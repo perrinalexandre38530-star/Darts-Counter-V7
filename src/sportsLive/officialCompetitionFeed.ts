@@ -15,6 +15,7 @@ export type VerifiedBracketMatch = {
   scoreB: number | null;
   status: "scheduled" | "live" | "finished" | "unknown";
   startsAt: string | null;
+  dateOnly?: string | null;
   nextMatchId: string | null;
 };
 export type VerifiedBracketRound = { id: string; name: string; order: number; matches: VerifiedBracketMatch[] };

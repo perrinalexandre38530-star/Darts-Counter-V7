@@ -104,6 +104,7 @@ function rowKey(row: any, fallback: string) {
   const players = Array.isArray(row?.players) ? row.players.map((p: any) => normalizedKey(p?.name)).join("|") : "";
   const date = String(row?.playedOn || row?.startsAt || row?.date || row?.dateLabel || row?.publishedAt || "").slice(0, 16);
 
+  if (String(row?.id || "").startsWith("dartconnect-") && ["event","result","fixture"].includes(fallback)) return `id:${row.id}`;
   // Semantic keys prevent the same story/result from being duplicated when it
   // arrives through CORE and DEEP with a different query index / generated id.
   if (fallback === "news" && title) return `news:${title}`;
@@ -194,7 +195,7 @@ export function mergeSportLiveOverview(previous: SportLiveOverview | null | unde
     live: phase === "fast" ? (Array.isArray(incoming.live) ? incoming.live : []) : ((incoming.live || []).length ? incoming.live : previous.live),
     fixtures: mergeRows(incoming.fixtures, previous.fixtures, CACHE_FIXTURE_LIMIT, "fixture"),
     results: mergeRows(incoming.results, previous.results, CACHE_RESULT_LIMIT, "result"),
-    events: mergeRows(incoming.events, previous.events, CACHE_EVENT_LIMIT, "event"),
+    events: mergeRows(incoming.events, previous.events?.filter(row=>!(row.id.startsWith("dartconnect-") && row.status==="live")), CACHE_EVENT_LIMIT, "event"),
     news: mergeRows(incoming.news, previous.news, CACHE_NEWS_LIMIT, "news"),
     intelligence: incoming.intelligence ?? previous.intelligence ?? null,
     warnings: uniqWarnings(incoming.warnings, previous.warnings),

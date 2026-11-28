@@ -1037,6 +1037,14 @@ function LiveStyles() {
       .msc-cd-bracket-column .msc-cd-round-head { min-height:38px; }
       .msc-cd-bracket-column .msc-cd-elim { padding:9px; }
       @media (max-width:600px) { .msc-cd-bracket-column { flex-basis:min(82vw,300px); } }
+      .msc-cd-match-stats,.msc-cd-match-link {grid-column:1/-1;min-width:0;}
+      .msc-cd-match-stats summary {cursor:pointer;color:#ff6b86;font-size:11px;font-weight:850;padding:6px 0;}
+      .msc-cd-stat-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);align-items:center;text-align:center;gap:1px;background:#263847;border-radius:7px;overflow:hidden;}
+      .msc-cd-stat-grid>* {background:#152331;padding:7px 3px;overflow-wrap:anywhere;min-width:0;}
+      .msc-cd-stat-grid span,.msc-cd-stat-grid small {font-size:10px;color:#aebdcc;}
+      .msc-cd-stat-grid strong {font-variant-numeric:tabular-nums;color:#fff;}
+      .msc-cd-match-link {font-size:10px;color:#aab7c6;}
+      .msc-cd-stats-search {width:100%;box-sizing:border-box;background:#101923;color:#fff;border:1px solid #364452;border-radius:8px;padding:10px;}
       .msc-cd-elim-names { display:grid; gap:8px; min-width:0; }
       .msc-cd-elim-names span { overflow-wrap:anywhere; }
       .msc-cd-elim-info { display:grid; gap:3px; text-align:right; justify-items:end; }
@@ -1579,6 +1587,7 @@ function GroupedResults({ rows, fixtures, source, lang, newsRows, allSources, sp
               sport={sport}
               competition={selectedCompetition.name}
               country={selectedCompetition.countryLabel}
+              countryCode={selectedCompetition.countryCode}
               season={selectedSeason}
               results={visible.find((item) => item.groupKey === selectedCompetition.groupKey)?.matches || []}
               fixtures={visible.find((item) => item.groupKey === selectedCompetition.groupKey)?.upcoming || []}
@@ -1755,7 +1764,7 @@ function OfficialEventCard({ event }: { event: SportLiveEvent }) {
         {event.dateLabel ? <div style={{ marginTop: 4, opacity: .75 }}>{event.dateLabel}</div> : null}
       </div>
       <div style={{ minWidth: 0 }}>
-        <div className="msc-event-title" translate="no" data-i18n-skip="true">{event.title}</div>
+        <div className="msc-event-title" translate="no" data-i18n-skip="true">{event.competitionMeta?.countryCode ? `${countryFlag(event.competitionMeta.countryCode)} ` : ""}{event.title}</div>
         {event.subtitle ? <div className="msc-event-sub" translate="no" data-i18n-skip="true">{event.subtitle}</div> : null}
         {event.resultLabel ? <div className="msc-event-result" translate="no" data-i18n-skip="true">{event.resultLabel}</div> : null}
       </div>
@@ -2153,7 +2162,8 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
     if (!query) return sources;
     return sources.filter((item) => [item.name, item.description, item.countryName, ...(item.badges || [])].join(" ").toLocaleLowerCase().includes(query));
   }, [sources, sourceSearch]);
-  const liveRows = feed?.live || [];
+  const isFreshDartConnect = (row: {id:string;liveAsOf?:string|null}) => !row.id.startsWith("dartconnect-") || (!!row.liveAsOf && Date.now()-Date.parse(row.liveAsOf)<=5*60000);
+  const liveRows = (feed?.live || []).filter(isFreshDartConnect);
   const fixtureRows = feed?.fixtures || [];
   const resultRows = React.useMemo(() => [...(feed?.results || [])].sort((a, b) => dateTs(b.playedOn) - dateTs(a.playedOn)), [feed?.results]);
   const competitionIndex = feed?.competitionIndex || [];
@@ -2165,7 +2175,7 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
   }, [resultRows, competitionIndex]);
   const eventRows = feed?.events || [];
   const newsRows = React.useMemo(() => orderNewsEditorial(feed?.news || []), [feed?.news]);
-  const liveEvents = eventRows.filter((event) => event.status === "live");
+  const liveEvents = eventRows.filter((event) => event.status === "live" && isFreshDartConnect(event));
   const upcomingEvents = eventRows.filter((event) => event.status === "upcoming" || event.status === "info");
   const resultEvents = eventRows.filter((event) => event.status === "result");
   const sourceForCards = recommended.find((source) => !!source.watchUrl) || recommended.find((source) => !!source.scoresUrl) || recommended[0] || null;
@@ -2279,7 +2289,7 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
       {supportedSport && view === "live" ? (
         <section className="msc-live-section">
           <SectionHeader title="EN DIRECT" count={(liveRows.length + liveEvents.length) ? `${liveRows.length + liveEvents.length} direct${(liveRows.length + liveEvents.length) > 1 ? "s" : ""}` : ""} />
-          {liveRows.length ? liveRows.map((item) => <LiveMatchCard key={item.id} item={item} source={sourceForCards} />) : liveEvents.length ? liveEvents.map((event) => <OfficialEventCard key={event.id} event={event} />) : <EmptySection title="Aucun direct détecté" copy="Les liens de suivi et de diffusion officiels restent disponibles ci-dessous." sources={recommended.filter((source) => source.scoresUrl || source.watchUrl)} />}
+          {liveRows.length ? liveRows.map((item) => <LiveMatchCard key={item.id} item={item} source={sourceForCards} />) : null}{liveEvents.map((event) => <OfficialEventCard key={event.id} event={event} />)}{!liveRows.length && !liveEvents.length ? <EmptySection title="Aucun direct détecté" copy="Les liens de suivi et de diffusion officiels restent disponibles ci-dessous." sources={recommended.filter((source) => source.scoresUrl || source.watchUrl)} /> : null}
         </section>
       ) : null}
 

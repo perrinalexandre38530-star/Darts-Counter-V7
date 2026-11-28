@@ -91,6 +91,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     homeUrl: "https://www.dartconnect.com/fans/",
     scoresUrl: "https://tv.dartconnect.com/",
     resultsUrl: "https://tv.dartconnect.com/",
+    accessMode: "agreement",
     badges: ["LIVE", "SCORES", "DCTV"],
   },
   {

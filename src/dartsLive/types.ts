@@ -72,7 +72,20 @@ export type DartsCompetitionMeta = {
   logoPageUrl?: string | null;
 };
 
+/** Published per-match statistics. Missing fields are unknown, not zero. */
+export type DartsMatchStats = {
+  average3?: number;
+  first9Average?: number;
+  count180?: number;
+  highestCheckout?: number;
+  checkoutHits?: number;
+  checkoutAttempts?: number;
+  legsWon?: number;
+  setsWon?: number;
+};
+
 export type DartsLivePlayer = {
+  matchStats?: DartsMatchStats;
   id?: string | null;
   name: string;
   score?: number | null;
@@ -110,6 +123,7 @@ export type DartsLiveResult = {
 
 export type DartsLiveMatch = {
   id: string;
+  liveAsOf?: string | null;
   competition?: string | null;
   round?: string | null;
   competitionMeta?: DartsCompetitionMeta | null;

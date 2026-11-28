@@ -1,3 +1,4 @@
+import type { DartsMatchStats } from "../../../src/dartsLive/types";
 import { footballCompetitionCode, projectFootballStandings } from "../../../src/sportsLive/officialStandings";
 import { managedCompetitionKey, managedFeedMatches, parseManagedCompetitionFeed } from "../../../src/sportsLive/officialCompetitionFeed";
 import type { ManagedCompetitionResponse } from "../../../src/sportsLive/officialCompetitionFeed";
@@ -9,6 +10,9 @@ type Env = {
   DARTS_API_KEY?: string;
   LIVE_DARTS_BACKFILL_FROM_YEAR?: string;
   DARTCONNECT_API_KEY?: string;
+  /** Licensed partner export only; not a public DartConnect endpoint. */
+  DARTCONNECT_PARTNER_FEED_URL?: string;
+  DARTCONNECT_PARTNER_FEED_TOKEN?: string;
   /** Only an explicit, licensed DartUP partner JSON endpoint; never the public HTML site. */
   DARTUP_PARTNER_FEED_URL?: string;
   DARTUP_PARTNER_FEED_TOKEN?: string;
@@ -33,9 +37,10 @@ type CompetitionMeta = {
   logoUrl?: string | null;
   logoPageUrl?: string | null;
 };
-type NormalPlayer = { id?: string | null; name: string; score?: number | null; countryCode?: string | null; photoUrl?: string | null; logoUrl?: string | null };
+type NormalPlayer = { matchStats?: DartsMatchStats; id?: string | null; name: string; score?: number | null; countryCode?: string | null; photoUrl?: string | null; logoUrl?: string | null };
 type NormalMatch = {
   id: string;
+  liveAsOf?: string | null;
   competition?: string | null;
   round?: string | null;
   competitionMeta?: CompetitionMeta | null;
@@ -624,7 +629,7 @@ async function dartsOverview(key: string, depth: "fast" | "deep" = "fast") {
 }
 
 type DartsSupplement = {
-  live: NormalMatch[]; fixtures: NormalMatch[]; results: NormalResult[]; events: NormalEvent[]; warnings: string[];
+  live: NormalMatch[]; fixtures: NormalMatch[]; results: NormalResult[]; events: NormalEvent[]; warnings: string[]; structures?: ManagedCompetitionResponse[];
 };
 const emptyDartsSupplement = (): DartsSupplement => ({ live: [], fixtures: [], results: [], events: [], warnings: [] });
 const partnerText = (v: unknown, max = 140): string => str(v).trim().slice(0, max);
@@ -711,58 +716,161 @@ async function authorizedDartUpFeed(env: Env): Promise<DartsSupplement> {
   return out;
 }
 
-/** The published DartConnect API exposes tournament metadata and UKDA fixtures,
- * not general public match-score results. Never convert it to completed matches. */
+/** The partner export is an MSS contract, not a documented DartConnect scores API. */
+function safeDartConnectLink(value: unknown): string | null {
+  try { const url = new URL(str(value)); if (url.protocol === "https:" && !url.username && !url.password && (url.hostname === "dartconnect.com" || url.hostname.endsWith(".dartconnect.com"))) return url.toString().slice(0, 600); } catch {}
+  return null;
+}
+function dartConnectDate(value: unknown): string | null {
+  const v = str(value).trim();
+  if (!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(v)) return null;
+  const day = new Date(v.slice(0,10) + "T00:00:00Z");
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0,10) !== v.slice(0,10) || !Number.isFinite(Date.parse(v))) return null;
+  return v.length === 10 ? v : new Date(v).toISOString();
+}
+function dartConnectMeta(row: any): CompetitionMeta {
+  const raw = row?.competitionMeta || {};
+  const cc = partnerText(raw.countryCode || row?.country_code, 8).toUpperCase();
+  const countryCode = /^[A-Z]{2}$/.test(cc) ? cc : null;
+  let countryName = partnerText(raw.countryName) || null;
+  if (!countryName && countryCode) try { countryName = new Intl.DisplayNames(["fr"], {type:"region"}).of(countryCode) || null; } catch {}
+  const family = ["national_teams","continental","domestic_league","domestic_cup","regional","amateur","youth","women","world","other"].includes(raw.family) ? raw.family : "other";
+  const level = ["elite","pro","semi_pro","amateur","grassroots","mixed"].includes(raw.level) ? raw.level : "mixed";
+  const geography: Record<string,string> = {"Europe":"AL AD AT BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO SM RS SK SI ES SE CH TR UA GB VA BY RU", "Amérique du Nord":"US CA MX BM GL AG BS BB BZ CR CU DM DO SV GD GT HT HN JM KN LC NI PA PR TT VC", "Amérique du Sud":"AR BO BR CL CO EC FK GF GY PY PE SR UY VE", "Asie":"AF AM AZ BH BD BT BN KH CN GE HK IN ID IR IQ IL JP JO KZ KW KG LA LB MO MY MV MN MM NP KP OM PK PS PH QA SA SG KR LK SY TW TJ TH TL TM AE UZ VN YE", "Océanie":"AU NZ FJ NC PG SB VU WS TO KI MH FM NR PW TV GU AS CK NU PF", "Afrique":"DZ AO BJ BW BF BI CM CV CF TD KM CG CD DJ EG GQ ER SZ ET GA GM GH GN GW CI KE LS LR LY MG MW ML MR MU MA MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG TN UG ZM ZW"};
+  const continent = Object.entries(geography).find(([,codes])=>!!countryCode && codes.split(" ").includes(countryCode))?.[0] || null;
+  return {countryCode,countryName,continent,family,level,regionLabel:partnerText(raw.regionLabel || row?.city) || null,tier:partnerText(raw.tier) || null,logoUrl:safeDartConnectLink(raw.logoUrl)};
+}
+const dartConnectConfigured = (env: Env) => !!(str(env.DARTCONNECT_PARTNER_FEED_URL).trim() && str(env.DARTCONNECT_PARTNER_FEED_TOKEN).trim());
+/** MSS partner extension: retain only numeric, bounded, published statistics. */
+function dartConnectMatchStats(raw: any): DartsMatchStats | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const result: DartsMatchStats = {};
+  const fields = {average3:180,first9Average:180,count180:10000,highestCheckout:170,checkoutHits:10000,checkoutAttempts:10000,legsWon:10000,setsWon:10000} as const;
+  for (const key of Object.keys(fields) as (keyof DartsMatchStats)[]) {
+    const n = raw[key];
+    if (typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= fields[key] && (key === "average3" || key === "first9Average" || Number.isInteger(n))) result[key] = n;
+  }
+  if (result.checkoutHits !== undefined && result.checkoutAttempts !== undefined && result.checkoutHits > result.checkoutAttempts) {
+    delete result.checkoutHits; delete result.checkoutAttempts;
+  }
+  return Object.keys(result).length ? result : undefined;
+}
+async function authorizedDartConnectScores(env: Env): Promise<DartsSupplement> {
+  const out = emptyDartsSupplement();
+  if (!dartConnectConfigured(env)) return out;
+  const url = safeDartConnectLink(env.DARTCONNECT_PARTNER_FEED_URL);
+  if (!url) {out.warnings.push("DartConnect : URL partenaire HTTPS officielle requise.");return out;}
+  try {
+    const response = await timedFetch(url,{headers:{Accept:"application/json",Authorization:`Bearer ${str(env.DARTCONNECT_PARTNER_FEED_TOKEN).trim()}`},redirect:"error"},5000);
+    if (!response.ok) {out.warnings.push(`DartConnect partenaire HTTP ${response.status}.`);return out;}
+    const body = await response.json().catch(()=>null) as any;
+    if (body?.source !== "dartconnect" || body?.schemaVersion !== 1) {out.warnings.push("DartConnect : format partenaire MSS v1 non reconnu.");return out;}
+    const generatedAt = dartConnectDate(body.generatedAt);
+    const fresh = !!generatedAt && generatedAt.includes("T") && Date.now()-Date.parse(generatedAt) <= 5*60000 && Date.parse(generatedAt) <= Date.now()+60000;
+    const link = (row:any) => safeDartConnectLink(row?.sourceUrl) || "https://tv.dartconnect.com/";
+    const identifier = (row:any) => partnerText(row?.id,120);
+    const player = (row:any) => ({matchStats:dartConnectMatchStats(row?.matchStats),id:partnerText(row?.id,100) || null,name:partnerText(row?.name),score:typeof row?.score === "number" ? validPartnerScore(row.score) : null,countryCode:/^[A-Z]{2}$/.test(str(row?.countryCode)) ? row.countryCode : null});
+    const ids = new Set<string>();
+    const add = (kind:string,id:string) => {const k=kind+":"+id;if(!id || ids.has(k))return false;ids.add(k);return true;};
+    // Snapshot limits are explicit; historical batches can use results-import.
+    for (const [field,limit] of [["results",5000],["fixtures",1500],["live",500],["events",1500]] as const) if (arr(body[field]).length>limit) out.warnings.push(`DartConnect : export ${field} tronqué à ${limit}; importer le reste par lots.`);
+    for (const row of arr(body.results).slice(0,5000)) {
+      const id=identifier(row),competition=partnerText(row?.competition),playedOn=dartConnectDate(row?.playedOn),winner=player(row?.winner),loser=player(row?.loser);
+      if(!id || !competition || !playedOn || playedOn.slice(0,10)>isoDate(new Date()) || !winner.name || !loser.name || winner.name===loser.name || winner.score===null || loser.score===null || winner.score<=loser.score || !add("match",id)) continue;
+      out.results.push({id:`dartconnect-match-${id}`,competition,playedOn,winner,loser,round:partnerText(row.round)||null,competitionMeta:dartConnectMeta(row),sourceName:"DartConnect",sourceUrl:link(row)});
+    }
+    for (const field of ["live","fixtures"] as const) {
+      if(field==="live" && !fresh) {if(arr(body.live).length)out.warnings.push("DartConnect : direct périmé ou non horodaté, masqué.");continue;}
+      for(const row of arr(body[field]).slice(0,field==="live"?500:1500)) {
+        const id=identifier(row),competition=partnerText(row?.competition),startsAt=dartConnectDate(row?.startsAt),players=arr(row?.players).map(player);
+        if(!id || !competition || !startsAt || players.length!==2 || players.some(p=>!p.name || (field==="live" && p.score===null)) || !add("match",id))continue;
+        out[field].push({id:`dartconnect-match-${id}`,liveAsOf:field==="live" ? generatedAt : null,competition,startsAt,date:startsAt.slice(0,10),players,round:partnerText(row.round)||null,competitionMeta:dartConnectMeta(row),sourceName:"DartConnect",sourceUrl:link(row)});
+      }
+    }
+    // Optional official tables/draws, using the existing authorized MSS format.
+    // Explicit country + edition required; no inferred season or live bracket score.
+    out.structures = [];
+    const structureIds = new Set<string>();
+    if (arr(body.structures).length > 100) out.warnings.push("DartConnect : structures limitées à 100 par export.");
+    for (const row of arr(body.structures).slice(0,100)) {
+      if (!/^[A-Z]{2}$/.test(str(row?.country)) || !/^(?:19[7-9]\d|20\d{2})$/.test(str(row?.season))) continue;
+      const sourceUrl = safeDartConnectLink(row?.sourceUrl);
+      if (!sourceUrl || !generatedAt || !generatedAt.includes("T") || Date.parse(generatedAt)>Date.now()+60000) continue;
+      const parsed = parseManagedCompetitionFeed({...row,sport:"darts",sourceName:"DartConnect",sourceUrl,matches:[]},"darts");
+      if (!parsed || (!parsed.tables.length && !parsed.bracket.length)) continue;
+      const identity = managedCompetitionKey("darts",parsed.country,parsed.competition,parsed.season!);
+      if (!identity || structureIds.has(identity)) continue;
+      structureIds.add(identity);
+      // Bracket live scores are not archived or presented as real-time; match feed is authoritative.
+      for (const round of parsed.bracket) for (const match of round.matches) {
+        if (match.status === "live") match.status = "unknown";
+        if (match.status !== "finished" || !Number.isInteger(match.scoreA) || !Number.isInteger(match.scoreB) || Number(match.scoreA)<0 || Number(match.scoreB)<0) {match.scoreA = null; match.scoreB = null;}
+      }
+      parsed.updatedAt = generatedAt;
+      out.structures.push(parsed);
+    }
+    for (const row of arr(body.events).slice(0,1500)) {
+      const id=identifier(row),title=partnerText(row?.title),startsAt=dartConnectDate(row?.startsAt);
+      if(!id || !title || !startsAt || !add("event",id))continue;
+      const status=row.status==="live" && fresh ? "live" : row.status==="result" ? "result" : row.status==="upcoming" && startsAt.slice(0,10)>=isoDate(new Date()) ? "upcoming" : "info";
+      out.events.push({id:`dartconnect-${id}`,title,startsAt,status,liveAsOf:status==="live"?generatedAt:null,subtitle:partnerText(row.subtitle)||null,dateLabel:partnerText(row.dateLabel)||startsAt.slice(0,10),competitionMeta:dartConnectMeta(row),sourceName:"DartConnect",sourceUrl:link(row),watchUrl:safeDartConnectLink(row.watchUrl),resultLabel:status==="result" ? partnerText(row.resultLabel)||null : null});
+    }
+  } catch {out.warnings.push("DartConnect : export partenaire indisponible.");}
+  return out;
+}
+/** Official API: only tournament metadata and UKDA fixtures, never live scores. */
 async function authorizedDartConnectCalendar(env: Env): Promise<DartsSupplement> {
   const out = emptyDartsSupplement();
   const key = str(env.DARTCONNECT_API_KEY).trim();
   if (!key) return out;
   const headers = { Accept: "application/json", Authorization: `Bearer ${key}` };
-  try {
-    const since = isoDate(new Date(Date.now() - 30 * 86400000));
-    const queries = [
-      `https://public-api.dartconnect.com/api/v1/tournaments?page%5Bnumber%5D=1&page%5Bsize%5D=100&filter%5Bstarts_after%5D=${since}&sort=-start_date`,
-      "https://public-api.dartconnect.com/api/v1/ukda-matches?page%5Bnumber%5D=1&page%5Bsize%5D=100",
-    ];
-    const [tour, ukda] = await Promise.allSettled(queries.map(url => timedFetch(url, { headers }, 5000)));
-    if (tour.status === "fulfilled" && tour.value.ok) {
-      const body = await tour.value.json().catch(() => null) as any;
-      for (const row of arr(body?.data).slice(0, 100)) {
-        const title = partnerText(row?.dctv_title);
-        const startsAt = validDartsPartnerDate(row?.start_date);
-        if (!title || !startsAt) continue;
-        out.events.push({ id: `dartconnect-${partnerText(row.id, 100)}`, title, startsAt,
-          status: row?.closed === "Y" ? "info" : Date.parse(startsAt) > Date.now() ? "upcoming" : "info",
-          sourceName: "DartConnect", sourceUrl: "https://tv.dartconnect.com/",
-          competitionMeta: { countryCode: partnerText(row.country_code, 2) || null, countryName: null, family: "other", level: "mixed" } });
-      }
-    } else out.warnings.push("DartConnect : catalogue privé de tournois indisponible ou droits insuffisants.");
-    if (ukda.status === "fulfilled" && ukda.value.ok) {
-      const body = await ukda.value.json().catch(() => null) as any;
-      for (const row of arr(body?.data).slice(0, 100)) {
-        const startsAt = validDartsPartnerDate(row?.start_date);
-        const left = partnerText(row?.home_team);
-        const right = partnerText(row?.away_team);
-        if (!startsAt || !left || !right || Date.parse(startsAt) < Date.now() - 7 * 86400000) continue;
-        out.fixtures.push({ id: `dartconnect-ukda-${partnerText(row?.id, 80)}`, competition: "UKDA · County Darts",
-          startsAt, date: startsAt.slice(0, 10), round: null,
-          players: [{ name: left }, { name: right }], sourceName: "DartConnect UKDA", sourceUrl: "https://public-api.dartconnect.com/ukda-matches",
-          competitionMeta: { countryCode: "GB", countryName: "Royaume-Uni", level: "amateur", family: "regional" } });
-      }
+  const today = isoDate(new Date());
+  const since = isoDate(new Date(Date.now() - 30 * 86400000));
+  const until = isoDate(new Date(Date.now() + 90 * 86400000));
+  async function pages(endpoint:string, filters:Record<string,string>, read:(row:any)=>void) {
+    for(let page=1;page<=5;page++) {
+      const query=new URLSearchParams({...filters,"page[number]":String(page),"page[size]":"100"});
+      try {
+        const response=await timedFetch(`https://public-api.dartconnect.com/api/v1/${endpoint}?${query}`,{headers,redirect:"error"},5000);
+        if(!response.ok){out.warnings.push(`DartConnect ${endpoint} HTTP ${response.status}.`);return;}
+        const body=await response.json() as any;
+        if(!Array.isArray(body?.data)){out.warnings.push(`DartConnect ${endpoint} : réponse invalide.`);return;}
+        body.data.forEach(read);
+        if(body.data.length<100)return;
+        if(page===5)out.warnings.push(`DartConnect ${endpoint} : limite de 500 entrées par collecte atteinte.`);
+      } catch {out.warnings.push(`DartConnect ${endpoint} indisponible.`);return;}
     }
-  } catch { out.warnings.push("DartConnect : accès API ou connexion temporairement indisponible."); }
+  }
+  const events=new Set<string>(),fixtures=new Set<string>();
+  const readTournament=(row:any)=>{
+    const id=partnerText(row?.id,120),title=partnerText(row?.dctv_title),startsAt=dartConnectDate(row?.start_date),end=dartConnectDate(row?.expiration_date);
+    if(!id || !title || !startsAt || events.has(id))return;events.add(id);
+    out.events.push({id:`dartconnect-${id}`,title,startsAt:startsAt.slice(0,10),dateLabel:startsAt.slice(0,10)+(end && end.slice(0,10)!==startsAt.slice(0,10)?` – ${end.slice(0,10)}`:""),subtitle:partnerText(row.city)||null,
+      status:row.closed!=="Y" && startsAt.slice(0,10)>today ? "upcoming" : "info",sourceName:"DartConnect",sourceUrl:"https://tv.dartconnect.com/",competitionMeta:dartConnectMeta(row)});
+  };
+  await Promise.all([
+    pages("tournaments",{"filter[starts_after]":since,"filter[starts_before]":until,sort:"start_date"},readTournament),
+    pages("tournaments",{"filter[active_on]":today,sort:"-start_date"},readTournament),
+    pages("ukda-matches",{},row=>{
+      const id=partnerText(row?.id,100),startsAt=dartConnectDate(row?.start_date),left=partnerText(row?.home_team),right=partnerText(row?.away_team);
+      if(!id || !startsAt || !left || !right || startsAt.slice(0,10)<today || fixtures.has(id))return;fixtures.add(id);
+      out.fixtures.push({id:`dartconnect-ukda-${id}`,competition:"UKDA · County Darts",startsAt,date:startsAt.slice(0,10),players:[{name:left},{name:right}],sourceName:"DartConnect UKDA",sourceUrl:"https://public-api.dartconnect.com/ukda-matches",competitionMeta:{countryCode:"GB",countryName:"Royaume-Uni",level:"amateur",family:"regional"}});
+    })
+  ]);
   return out;
 }
 
 async function extendDartsWithPartners(env: Env, base: { status: number; ttl: number; payload: any }) {
-  const [dartup, dartconnect] = await Promise.all([authorizedDartUpFeed(env), authorizedDartConnectCalendar(env)]);
-  const supplements = [dartup, dartconnect];
+  const [dartup, dartconnect, scores] = await Promise.all([authorizedDartUpFeed(env), authorizedDartConnectCalendar(env), authorizedDartConnectScores(env)]);
+  const supplements = [scores, dartup, dartconnect];
   const live = supplements.flatMap(item => item.live);
   const fixtures = supplements.flatMap(item => item.fixtures);
   const results = supplements.flatMap(item => item.results);
-  const events = supplements.flatMap(item => item.events);
+  const scoreEventIds = new Set(scores.events.map(event=>event.id));
+  const events = supplements.flatMap(item => item === dartconnect ? item.events.filter(event=>!scoreEventIds.has(event.id)) : item.events);
   return {
     ...base,
+    status: live.length || fixtures.length || results.length || events.length ? 200 : base.status,
     payload: {
       ...base.payload,
       configured: !!base.payload?.configured || !!live.length || !!fixtures.length || !!results.length || !!events.length,
@@ -954,6 +1062,7 @@ const FIPJP_HOME = "https://fipjp.org/en/";
 
 type NormalEvent = {
   id: string;
+  liveAsOf?: string | null;
   title: string;
   subtitle?: string | null;
   startsAt?: string | null;
@@ -1012,7 +1121,7 @@ async function fetchOfficialHtml(url: string) {
 function uniqEvents(rows: NormalEvent[]) {
   const seen = new Set<string>();
   return rows.filter((row) => {
-    const key = `${row.status}|${row.title}|${row.dateLabel || ""}|${row.resultLabel || ""}`.toLowerCase();
+    const key = str(row.id).startsWith("dartconnect-") ? row.id : `${row.status}|${row.title}|${row.dateLabel || ""}|${row.resultLabel || ""}`.toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -1176,7 +1285,7 @@ function mergeCentralResults(fresh: NormalResult[], previous: NormalResult[]) {
   const out: NormalResult[] = [];
   const seen = new Set<string>();
   for (const row of [...fresh, ...previous]) {
-    const key = centralResultKey(row);
+    const key = str(row.id).startsWith("dartconnect-match-") ? row.id : centralResultKey(row);
     if (!key || seen.has(key)) continue;
     seen.add(key); out.push(row);
     if (out.length >= CENTRAL_ARCHIVE_LIMIT) break;
@@ -1197,7 +1306,7 @@ function mergeCentralFixtures(fresh: NormalMatch[], previous: NormalMatch[]) {
 }
 
 function mergeCentralEvents(fresh: NormalEvent[], previous: NormalEvent[]) {
-  return uniqEvents([...fresh, ...previous]).slice(0, CENTRAL_ARCHIVE_LIMIT);
+  return uniqEvents([...fresh, ...previous.filter(row=>!(str(row.id).startsWith("dartconnect-") && row.status==="live"))]).filter(row=>!(str(row.id).startsWith("dartconnect-") && row.status==="live")).slice(0, CENTRAL_ARCHIVE_LIMIT);
 }
 
 async function readCentralLiveArchive(env: Env, sport: string, lang: string): Promise<CentralLiveArchive | null> {
@@ -3843,6 +3952,31 @@ async function managedOfficialStandings(env: Env, request: URL, sport: string): 
   } catch { return null; }
 }
 
+function dartConnectStructureKey(country:string, competition:string, season:string) {
+  const key = managedCompetitionKey("darts",country,competition,season);
+  return key ? `dartconnect-partner/${key}` : null;
+}
+async function dartConnectOfficialStructure(env:Env, request:URL) {
+  const country = str(request.searchParams.get("countryCode") || request.searchParams.get("country")).trim().toUpperCase();
+  const competition = str(request.searchParams.get("competition")).trim();
+  const season = str(request.searchParams.get("season")).trim();
+  if (!/^[A-Z]{2}$/.test(country) || !/^(?:19[7-9]\d|20\d{2})$/.test(season)) return null;
+  const key = dartConnectStructureKey(country,competition,season);
+  if (!key) return null;
+  if (dartConnectConfigured(env)) {
+    const feed = await authorizedDartConnectScores(env);
+    const found = feed.structures?.find(row=>managedFeedMatches(row,"darts",country,competition,season));
+    if (found) return found;
+  }
+  try {
+    const stored = await env.USER_DATA_BUCKET?.get(key);
+    const raw = await stored?.json() as any;
+    const parsed = parseManagedCompetitionFeed(raw,"darts");
+    if (parsed && managedFeedMatches(parsed,"darts",country,competition,season)) return {...parsed,updatedAt:raw.updatedAt || null};
+  } catch {}
+  return null;
+}
+
 /** Export contract for authorised federation, club or data-partner result feeds.
  * A link in SOURCES is not a feed; MSS never scrapes DartUP or private DCTV pages. */
 async function importAuthorizedDartsResults(env: Env, body: any) {
@@ -3990,7 +4124,8 @@ async function syncDartsArchiveV254(env: Env, payload: any) {
   const key = str(env.DARTS_API_KEY).trim();
   const mode:"recent"|"backfill" = payload?.mode === "backfill" ? "backfill" : "recent";
   const partnerConfigured=!!(env.DARTUP_PARTNER_FEED_URL && env.DARTUP_PARTNER_FEED_TOKEN);
-  if (!key && (mode === "backfill" || !partnerConfigured)) return {status:503,payload:{ok:false,error:"DARTS_API_KEY_missing",message:"Une clé DartsAPI est nécessaire pour ce rattrapage; le flux DartUP, s'il est autorisé, peut fonctionner seul pour les résultats récents."}};
+  const dcConfigured=dartConnectConfigured(env);
+  if (!key && (mode === "backfill" || (!partnerConfigured && !dcConfigured))) return {status:503,payload:{ok:false,error:"DARTS_API_KEY_missing",message:"Une clé DartsAPI est nécessaire pour ce rattrapage; les flux DartUP et DartConnect autorisés peuvent fonctionner seuls pour les résultats récents."}};
   const current = new Date().toISOString().slice(0,7);
   const previous = previousArchiveMonth(current);
   const saved = await loadDartsSyncJob(bucket,mode);
@@ -4066,7 +4201,26 @@ async function syncDartsArchiveV254(env: Env, payload: any) {
       }
     } catch(e:any) { partnerError=`Flux partenaire DartUP inaccessible : ${str(e?.message || e)}`; }
   }
-  if (!key && !partnerImported) providerError=partnerError || "Flux DartUP partenaire sans résultat valide et DartsAPI non configuré";
+  let dartConnectImported=0;
+  let dartConnectWarning:string|null=null;
+  if (mode === "recent" && dcConfigured) {
+    try {
+      const partner=await authorizedDartConnectScores(env);
+      const parts=await appendDartsArchiveBatch(bucket,"dartconnect",partner.results,24);
+      dartConnectImported=parts.reduce((sum,part)=>sum+part.accepted,0);
+      for (const structure of partner.structures || []) {
+        const key = dartConnectStructureKey(structure.country,structure.competition,structure.season || "");
+        if (!key || !structure.updatedAt) continue;
+        const previous = await bucket.get(key);
+        const stored = previous ? await previous.json() as any : null;
+        if (stored?.updatedAt && Date.parse(stored.updatedAt)>Date.parse(structure.updatedAt)) continue;
+        const written = await bucket.put(key,JSON.stringify(structure),{onlyIf:previous?{etagMatches:previous.etag}:{etagDoesNotMatch:"*"},httpMetadata:{contentType:"application/json"}});
+        if (!written) partner.warnings.push("DartConnect : écriture concurrente du tableau, prochaine synchronisation nécessaire.");
+      }
+      dartConnectWarning=partner.warnings.join(" · ") || null;
+    } catch {dartConnectWarning="DartConnect : écriture R2 impossible, relancer la collecte.";}
+  }
+  if (!key && !partnerImported && !dartConnectImported) providerError=partnerError || dartConnectWarning || "Flux partenaires sans résultat valide et DartsAPI non configuré";
   if (mode === "recent") await saveDartsSyncJob(bucket,{mode,period:current,nextCursor:null,completed:!providerError,totalFetched:runs.reduce((a,b)=>a+b.received,0),updatedAt:new Date().toISOString(),lastError:providerError});
   else if (providerError) {
     const latestCheckpoint=await loadDartsSyncJob(bucket,"backfill");
@@ -4074,7 +4228,7 @@ async function syncDartsArchiveV254(env: Env, payload: any) {
       completed:false,totalFetched:latestCheckpoint?.period===startPeriod ? latestCheckpoint.totalFetched : saved?.totalFetched || 0,
       updatedAt:new Date().toISOString(),lastError:providerError});
   }
-  return {status:providerError ? 503 : 200,payload:{ok:!providerError,mode,runs,partnerImported,error:providerError,partnerWarning:partnerError,updatedAt:new Date().toISOString()}};
+  return {status:providerError ? 503 : 200,payload:{ok:!providerError,mode,runs,partnerImported,dartConnectImported,dartConnectWarning,error:providerError,partnerWarning:partnerError,updatedAt:new Date().toISOString()}};
 }
 
 async function dartsResultsSearch(env: Env, request: URL, waitUntil?: (promise: Promise<unknown>) => void) {
@@ -4101,10 +4255,13 @@ async function dartsResultsSearch(env: Env, request: URL, waitUntil?: (promise: 
   const warnings:string[] = [];
   const key = str(env.DARTS_API_KEY).trim();
   const dartUpConfigured = !!(env.DARTUP_PARTNER_FEED_URL && env.DARTUP_PARTNER_FEED_TOKEN);
-  const [stored, apiResult, dartUpFeed, v2, recentJob, backfillJob] = await Promise.all([
+  const dcConfigured=dartConnectConfigured(env);
+  const wantDc=!skipProviders && (!filters.source || searchValue(filters.source)==="dartconnect");
+  const [stored, apiResult, dartUpFeed, dcFeed, v2, recentJob, backfillJob] = await Promise.all([
     readCentralLiveArchive(env,"darts","fr"),
     key && wantDartsApi ? dartsApiSearchResults(key,filters,cursor).catch(()=>({results:[] as NormalResult[],nextCursor:null,state:"unavailable" as const,detail:"Fournisseur momentanément inaccessible",warnings:["DartsAPI inaccessible"],partial:true})) : Promise.resolve(null),
     wantDartUp && dartUpConfigured ? authorizedDartUpFeed(env) : Promise.resolve(null),
+    wantDc && dcConfigured ? authorizedDartConnectScores(env) : Promise.resolve(null),
     searchDartsV2Archive(skipV2 ? null : env.USER_DATA_BUCKET,filters,archiveCursor).catch(()=>({
       results:[] as NormalResult[],nextCursor:null,archivePartitions:0,partitionsScanned:0,archivePartial:true,
       latestPartition:null,earliestPartition:null,
@@ -4120,25 +4277,27 @@ async function dartsResultsSearch(env: Env, request: URL, waitUntil?: (promise: 
   const partnerResults = (dartUpFeed?.results || []).filter((row)=>searchResultMatches(row,filters));
   // Persist real supplier responses even when found through a specific player or year search.
   // This grows the shared searchable archive without publishing the private API key.
-  const collected = [...apiRows,...partnerResults];
+  const dcResults=(dcFeed?.results || []).filter(row=>searchResultMatches(row,filters));
+  const collected = [...dcResults,...apiRows,...partnerResults];
+  if (dcFeed?.results.length && env.USER_DATA_BUCKET && waitUntil) waitUntil(appendDartsArchiveBatch(env.USER_DATA_BUCKET,"dartconnect",dcFeed.results,24).catch(()=>undefined));
   if (collected.length && env.USER_DATA_BUCKET && waitUntil) {
     waitUntil(persistAndMergeCentralArchive(env,"darts","fr",{results:collected.map(({raw: _raw,...row})=>row),fixtures:[],events:[]}).then(()=>undefined).catch(()=>undefined));
   }
-  const rows = mergeCentralResults([...apiRows,...partnerResults,...(v2.results as NormalResult[]),...archiveResults],[]).slice(0,350).sort((a,b)=>str(b.playedOn).localeCompare(str(a.playedOn)));
+  const rows = mergeCentralResults([...apiRows,...partnerResults,...dcResults,...(v2.results as NormalResult[]),...archiveResults],[]).sort((a,b)=>str(b.playedOn).localeCompare(str(a.playedOn)));
   const nextArchiveOffset = !skipLegacy && offset+80 < archived.length ? offset+80 : null;
-  warnings.push(...(apiResult?.warnings || []),...(dartUpFeed?.warnings || []));
-  if (!stored && !v2.archivePartitions && !key && !dartUpConfigured) warnings.push("Aucune archive serveur ni clé DartsAPI / flux DartUP partenaire connecté : seuls les résultats déjà collectés par MSS sont visibles dans l’application.");
+  warnings.push(...(apiResult?.warnings || []),...(dartUpFeed?.warnings || []),...(dcFeed?.warnings || []));
+  if (!stored && !v2.archivePartitions && !key && !dartUpConfigured && !dcConfigured) warnings.push("Aucune archive serveur ni clé DartsAPI / flux DartUP ou DartConnect partenaire connecté : seuls les résultats déjà collectés par MSS sont visibles dans l’application.");
   return {status:200,ttl:180,payload:{results:rows,returned:rows.length,archiveMatches:archiveResults.length+v2.results.length,archivePersistent:!!stored || v2.archivePartitions>0,
     archiveMatchesExact:false,archivePartitions:v2.archivePartitions,archiveScanned:v2.partitionsScanned,archivePartial:v2.archivePartial,
     nextArchiveCursor:v2.nextCursor,nextArchiveOffset,nextProviderCursor:apiResult?.nextCursor || null,
     syncStatus:{recent:recentJob,backfill:backfillJob},updatedAt:recentJob?.updatedAt || stored?.updatedAt || new Date().toISOString(),
-    partial:!!apiResult?.partial || !!warnings.length || !key || !dartUpConfigured || v2.archivePartial,
+    partial:!!apiResult?.partial || !!warnings.length || !key || !dartUpConfigured || !dcConfigured || v2.archivePartial,
     providers:[
       {id:"r2",label:"Archives MSS",state:(stored || v2.archivePartitions>0) ? "connected" : "unconfigured",count:v2.results.length+archiveResults.length,detail:v2.archivePartitions ? `${v2.archivePartitions} partitions mensuelles indexées; ${v2.partitionsScanned} consultées sur cette page` : stored ? `Ancienne archive R2 du ${stored.updatedAt}` : "Stockage R2 non alimenté ou indisponible"},
       {id:"dartsapi",label:"DartsAPI",state:!key ? "unconfigured" : (apiResult?.state || "directory"),count:apiRows.length,detail:!key ? "Clé DARTS_API_KEY absente" : (apiResult?.detail || "Pas de nouvel appel fournisseur sur cette page")},
       {id:"dartup",label:"DartUP",state:!dartUpConfigured ? "unconfigured" : !dartUpFeed ? "directory" : dartUpFeed.warnings.length ? "unavailable" : "connected",count:partnerResults.length,detail:dartUpConfigured ? "Export partenaire autorisé" : "Accord et export partenaire requis ; extraction automatisée interdite"},
-      {id:"dartconnect",label:"DartConnect",state:"directory",count:0,detail:"API actuelle utilisée pour le calendrier UKDA, pas pour les scores individuels"},
-      {id:"other",label:"Autres fédérations",state:stored ? "connected" : "directory",count:archiveResults.filter(row=>!(/dartsapi|dartup/i.test(str(row.sourceName)))).length,detail:"Seuls les scores effectivement collectés ou importés sont recherchables"},
+      {id:"dartconnect",label:"DartConnect",state:dcFeed ? (dcFeed.warnings.length ? "restricted" : "connected") : dcConfigured ? "directory" : env.DARTCONNECT_API_KEY ? "restricted" : "unconfigured",count:rows.filter(row=>searchValue(row.sourceName)==="dartconnect").length,detail:dcConfigured ? "Export partenaire autorisé MSS v1 ; historique R2" : "API calendrier seule ; accord et export de scores requis"},
+      {id:"other",label:"Autres fédérations",state:stored ? "connected" : "directory",count:archiveResults.filter(row=>!(/dartsapi|dartup|dartconnect/i.test(str(row.sourceName)))).length,detail:"Seuls les scores effectivement collectés ou importés sont recherchables"},
     ],warnings}};
 }
 
@@ -4244,6 +4403,32 @@ async function dartsCompetitionMatches(env: Env, url: URL) {
   const season = str(url.searchParams.get("season")).trim();
   const year = /^(?:19[7-9]\d|20\d{2})$/.test(season) ? season : null;
   if (!name || (season && !year)) return {status:200,ttl:300,payload:providerNoData("darts",name,year,"Compétition ou saison non reconnue.")};
+  if (dartConnectConfigured(env) || env.USER_DATA_BUCKET) {
+    const partner = dartConnectConfigured(env) ? await authorizedDartConnectScores(env) : emptyDartsSupplement();
+    const requestedCountry = str(url.searchParams.get("countryCode") || url.searchParams.get("country")).trim();
+    const same = (row:NormalMatch|NormalResult) => searchValue(row.competition)===searchValue(name) && (!requestedCountry || [row.competitionMeta?.countryCode,row.competitionMeta?.countryName].some(c=>searchValue(c)===searchValue(requestedCountry))) && (!year || str("playedOn" in row ? row.playedOn : (row as NormalMatch).startsAt).startsWith(year));
+    const results=partner.results.filter(same), fixtures=partner.fixtures.filter(same), live=partner.live.filter(same);
+    let archivePartial = false;
+    // Exact ISO country/year prevents pulling in similarly named foreign competitions.
+    if (year && /^[A-Z]{2}$/i.test(requestedCountry) && env.USER_DATA_BUCKET) {
+      try {
+        const page = await searchDartsV2Archive(env.USER_DATA_BUCKET,{q:"",year,competition:name,country:requestedCountry.toUpperCase(),level:"",source:"DartConnect"},"",5000,12);
+        archivePartial = page.archivePartial;
+        const seen = new Set(results.map(row=>row.id));
+        for (const row of page.results as NormalResult[]) if (same(row) && !seen.has(row.id)) {results.push(row);seen.add(row.id);}
+      } catch { archivePartial = true; }
+    }
+    const countries=new Set([...results,...fixtures,...live].map(row=>row.competitionMeta?.countryCode || ""));
+    const finishedIds = new Set(results.map(row=>row.id));
+    if (countries.size===1 && (results.length || fixtures.length || live.length)) {
+      const project=(row:NormalMatch|NormalResult,status:"scheduled"|"finished"|"live")=>{
+        const r=row as NormalResult, m=row as NormalMatch, sides=status==="finished"?[r.winner,r.loser]:m.players;
+        const date=str(status==="finished"?r.playedOn:m.startsAt);
+        return {id:row.id,participantA:sides[0].name,participantB:sides[1].name,statsA:status==="finished"?sides[0].matchStats:undefined,statsB:status==="finished"?sides[1].matchStats:undefined,sourceUrl:row.sourceUrl,scoreA:status==="scheduled"?null:sides[0].score??null,scoreB:status==="scheduled"?null:sides[1].score??null,status,startsAt:date.includes("T")?date:null,dateOnly:date.slice(0,10),stage:row.round||null,group:null,matchday:null};
+      };
+      return {status:200,ttl:60,payload:{available:true,sport:"darts",competition:name,season:year,sourceName:"DartConnect",sourceUrl:[...results,...live,...fixtures][0].sourceUrl,archivePartial,updatedAt:new Date().toISOString(),matches:[...results.map(row=>project(row,"finished")),...live.filter(row=>!finishedIds.has(row.id)).map(row=>project(row,"live")),...fixtures.filter(row=>!finishedIds.has(row.id)).map(row=>project(row,"scheduled"))]}};
+    }
+  }
   const key = str(env.DARTS_API_KEY).trim();
   if (!key) return {status:200,ttl:300,payload:providerNoData("darts",name,year,"Configure DARTS_API_KEY dans Cloudflare pour les rencontres vérifiées.")};
   try {
@@ -4478,7 +4663,7 @@ function uniqNormalResults(rows: NormalResult[]) {
     const scores = [row.winner?.score, row.loser?.score].map((v) => v == null ? "" : String(v)).sort().join("|");
     const date = String(row.playedOn || "").slice(0, 10);
     const round = normalizeHeadlineKey(String(row.round || ""));
-    const key = `${normalizeHeadlineKey(String(row.competition || ""))}|${date}|${round}|${names}|${scores}`;
+    const key = str(row.id).startsWith("dartconnect-match-") ? row.id : `${normalizeHeadlineKey(String(row.competition || ""))}|${date}|${round}|${names}|${scores}`;
     if (!names || seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -4608,7 +4793,7 @@ async function enrichWithLiveIntelligence(
     ...base.payload,
     configured: !!base.payload?.configured || news.length > 0 || direct.results.length > 0,
     automaticData: !!base.payload?.automaticData || news.length > 0 || direct.results.length > 0,
-    results: applyCompetitionMeta(sport, sport === "darts" ? diversifyDartsResults([...direct.results, ...intelligenceResults, ...(arr(base.payload?.results) as NormalResult[])], deep ? 50_000 : 220) : uniqNormalResults([...direct.results, ...intelligenceResults, ...(arr(base.payload?.results) as NormalResult[])]).slice(0, deep ? 50_000 : (sport === "foot" ? 340 : 220))),
+    results: applyCompetitionMeta(sport, sport === "darts" ? diversifyDartsResults([...(arr(base.payload?.results) as NormalResult[]), ...direct.results, ...intelligenceResults], deep ? 50_000 : 220) : uniqNormalResults([...direct.results, ...intelligenceResults, ...(arr(base.payload?.results) as NormalResult[])]).slice(0, deep ? 50_000 : (sport === "foot" ? 340 : 220))),
     fixtures: applyCompetitionMeta(sport, [...direct.fixtures, ...(arr(base.payload?.fixtures) as NormalMatch[])].slice(0, deep ? 50_000 : (sport === "foot" ? 160 : 110))),
     live: applyCompetitionMeta(sport, arr(base.payload?.live) as NormalMatch[]),
     events: mergedEvents,
@@ -4662,7 +4847,7 @@ async function fastOverview(env: Env, sport: string, lang: string) {
         ...base.payload,
         configured: !!base.payload?.configured || direct.results.length > 0 || direct.fixtures.length > 0,
         automaticData: true,
-        results: diversifyDartsResults([...direct.results, ...(arr(base.payload?.results) as NormalResult[])], 120),
+        results: diversifyDartsResults([...(arr(base.payload?.results) as NormalResult[]), ...direct.results], 120),
         fixtures: [...direct.fixtures, ...(arr(base.payload?.fixtures) as NormalMatch[])].slice(0, 60),
         events: uniqEvents([...(arr(base.payload?.events) as NormalEvent[]), ...direct.events]).slice(0, 60),
         news: arr(base.payload?.news),
@@ -4743,6 +4928,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     // import must not remain hidden behind an older cached "unavailable" answer.
     const managed = await managedOfficialStandings(context.env, requestUrl, sport);
     if (managed) return json(managed,200,60);
+    if (sport === "darts") { const partner = await dartConnectOfficialStructure(context.env,requestUrl); if (partner) return json(partner,200,60); }
     if (sport === "foot") return cachedResponse(context, async () => footballOfficialStandings(context.env, requestUrl));
     return json({available:false,sport,competition:str(requestUrl.searchParams.get("competition")),
       season:null,sourceName:null,sourceUrl:null,updatedAt:null,tables:[],bracket:[],

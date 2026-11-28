@@ -1,5 +1,5 @@
 import React from "react";
-import type { DartsLiveFixture, DartsLiveResult } from "../dartsLive/types";
+import type { DartsLiveFixture, DartsLiveResult, DartsMatchStats } from "../dartsLive/types";
 import type { SportLiveNewsItem } from "./types";
 import { InlineAdBanner } from "../monetization/AdSlot";
 import { buildCompetitionBracket, buildCompetitionStandings, competitionDate, competitionTextKey, completeMatchScore } from "./competitionModels";
@@ -9,7 +9,7 @@ import { verifiedKnockoutRounds, verifiedStageLabel } from "./officialCompetitio
 import type { CompetitionMatchesResponse, VerifiedCompetitionMatch } from "./officialCompetitionMatches";
 type SupplierResponse = OfficialStandingsResponse & { bracket?: VerifiedBracketRound[] };
 
-export type CompetitionDetailTab = "summary" | "results" | "fixtures" | "standings" | "bracket" | "news";
+export type CompetitionDetailTab = "summary" | "results" | "fixtures" | "standings" | "bracket" | "stats" | "news";
 
 const TABS: ReadonlyArray<{ key: CompetitionDetailTab; label: string; icon: string }> = [
   { key: "summary", label: "Résumé", icon: "▦" },
@@ -17,6 +17,7 @@ const TABS: ReadonlyArray<{ key: CompetitionDetailTab; label: string; icon: stri
   { key: "fixtures", label: "À venir", icon: "◷" },
   { key: "standings", label: "Classements", icon: "≡" },
   { key: "bracket", label: "Phase finale", icon: "⑂" },
+  { key: "stats", label: "Stats", icon: "▥" },
   { key: "news", label: "Actualités", icon: "▤" },
 ];
 
@@ -24,6 +25,7 @@ type Props = {
   sport: string;
   competition: string;
   country: string;
+  countryCode?: string | null;
   season: string;
   results: DartsLiveResult[];
   fixtures: DartsLiveFixture[];
@@ -72,13 +74,32 @@ function SupplierTable({ table }: { table: OfficialStandingTable }) {
 
 /** A verified match is shown as one scannable two-team row, never a simulated
  * victory or an inferred bracket link. Shared by all eleven sports. */
-function VerifiedMatchCard({match}:{match:VerifiedCompetitionMatch}) {
+const STAT_FIELDS: {key:keyof DartsMatchStats;label:string}[] = [
+  {key:"average3",label:"Moy. 3 fléchettes"}, {key:"first9Average",label:"Moy. 9 premières"},
+  {key:"count180",label:"180"}, {key:"highestCheckout",label:"Meilleur finish"},
+  {key:"checkoutHits",label:"Doubles réussis"}, {key:"checkoutAttempts",label:"Tentatives doubles"},
+  {key:"legsWon",label:"Legs gagnés"}, {key:"setsWon",label:"Sets gagnés"},
+];
+function MatchStats({match,expanded=false}:{match:VerifiedCompetitionMatch;expanded?:boolean}) {
+  const fields=STAT_FIELDS.filter(({key})=>match.statsA?.[key]!=null || match.statsB?.[key]!=null);
+  if (!fields.length) return null;
+  const value=(stats:DartsMatchStats|undefined,key:keyof DartsMatchStats)=>stats?.[key]==null?"–":stats[key]!.toLocaleString("fr-FR",{maximumFractionDigits:2});
+  return <details className="msc-cd-match-stats" open={expanded || undefined}>
+    <summary>Statistiques du match</summary>
+    <div className="msc-cd-stat-grid"><b>{match.participantA}</b><small>INDICATEUR</small><b>{match.participantB}</b>
+      {fields.map(({key,label})=><React.Fragment key={key}><strong>{value(match.statsA,key)}</strong><span>{label}</span><strong>{value(match.statsB,key)}</strong></React.Fragment>)}
+    </div>
+  </details>;
+}
+function VerifiedMatchCard({match,expanded=false}:{match:VerifiedCompetitionMatch;expanded?:boolean}) {
   const state = {scheduled:"À VENIR",live:"EN DIRECT",finished:"TERMINÉ",postponed:"REPORTÉ",cancelled:"ANNULÉ",unknown:"NON CONFIRMÉ"}[match.status];
   const hasScore = match.scoreA !== null && match.scoreB !== null && ["finished","live"].includes(match.status);
   return <div className={`msc-cd-elim msc-cd-verified${match.status === "live" ? " is-live" : ""}`} aria-label={`${match.participantA} contre ${match.participantB} · ${state}`}>
     <div className="msc-cd-elim-names"><span>{match.participantA}</span><span>{match.participantB}</span></div>
     <div className="msc-cd-elim-info"><b>{hasScore ? `${match.scoreA} : ${match.scoreB}` : "– : –"}</b><small className="msc-cd-state" data-state={match.status}>{state}</small>
       {match.startsAt ? <small>{timeLabel(match.startsAt)}</small> : match.dateOnly ? <small>{dayLabel(match.dateOnly)}</small> : null}</div>
+    <MatchStats match={match} expanded={expanded}/>
+    {match.sourceUrl && /^https:\/\//i.test(match.sourceUrl) ? <a className="msc-cd-match-link" href={match.sourceUrl} target="_blank" rel="noopener noreferrer">Fiche source ↗</a> : null}
   </div>;
 }
 function VerifiedMatchList({items,limit,onMore}:{items:VerifiedCompetitionMatch[];limit:number;onMore:()=>void}) {
@@ -102,7 +123,7 @@ function VerifiedMatchList({items,limit,onMore}:{items:VerifiedCompetitionMatch[
   </>;
 }
 
-export default function CompetitionDashboard({ sport, competition, country, season, results, fixtures, news, renderResult, renderFixture, renderNews }: Props) {
+export default function CompetitionDashboard({ sport, competition, country, countryCode, season, results, fixtures, news, renderResult, renderFixture, renderNews }: Props) {
   const [tab, setTab] = React.useState<CompetitionDetailTab>("summary");
   const [resultLimit, setResultLimit] = React.useState(120);
   const [fixtureLimit, setFixtureLimit] = React.useState(60);
@@ -126,13 +147,14 @@ export default function CompetitionDashboard({ sport, competition, country, seas
   // Never amalgamate Group A standings or quarter-finals from different editions.
   const chooseSeasonForTables = season === "__all__" && availableYears.size > 1;
   const providerSeason = season === "__all__" ? ([...availableYears][0] || "current") : season;
-  const officialKey = `${sport}|${competition}|${country}|${providerSeason}`;
+  const officialKey = `${sport}|${competition}|${country}|${countryCode || ""}|${providerSeason}`;
   const [official, setOfficial] = React.useState<{key:string;data:SupplierResponse} | null>(null);
   const [officialRequest, setOfficialRequest] = React.useState<{key:string;loading:boolean} | null>(null);
   React.useEffect(() => {
     if ((tab !== "standings" && tab !== "bracket") || chooseSeasonForTables || official?.key === officialKey) return;
     const controller = new AbortController();
     const params = new URLSearchParams({competition, country});
+    if (countryCode) params.set("countryCode",countryCode);
     if (/^(?:19|20)\d{2}$/.test(providerSeason)) params.set("season", providerSeason);
     setOfficialRequest({key:officialKey,loading:true});
     fetch(`/api/sports-live/${encodeURIComponent(sport)}/standings?${params}`, {signal:controller.signal,headers:{Accept:"application/json"}})
@@ -152,6 +174,7 @@ export default function CompetitionDashboard({ sport, competition, country, seas
     if (chooseSeasonForTables || tab === "news" || tab === "standings" || verifiedMatches?.key === officialKey) return;
     const controller = new AbortController();
     const params = new URLSearchParams({competition,country});
+    if (countryCode) params.set("countryCode",countryCode);
     if (/^(?:19|20)\d{2}$/.test(providerSeason)) params.set("season",providerSeason);
     setVerifiedPending(officialKey);
     fetch(`/api/sports-live/${encodeURIComponent(sport)}/matches?${params}`,{signal:controller.signal,headers:{Accept:"application/json"}})
@@ -164,6 +187,15 @@ export default function CompetitionDashboard({ sport, competition, country, seas
   const verifiedData = verifiedMatches?.key === officialKey && verifiedMatches.data.available ? verifiedMatches.data : null;
   const verifiedLoading = verifiedPending === officialKey;
   const supplierResults = React.useMemo(()=>verifiedData?.matches.filter(m=>m.status==="finished").sort((a,b)=>competitionDate(b.startsAt || b.dateOnly)-competitionDate(a.startsAt || a.dateOnly))||[],[verifiedData]);
+  const [statsQuery,setStatsQuery]=React.useState("");
+  const [statsLimit,setStatsLimit]=React.useState(40);
+  React.useEffect(()=>{setStatsQuery("");setStatsLimit(40);},[officialKey]);
+  const statsMatches=React.useMemo(()=>{
+    const byId=new Map<string,VerifiedCompetitionMatch>();
+    for(const row of sortedResults) if(row.winner.matchStats || row.loser.matchStats) byId.set(row.id,{id:row.id,participantA:row.winner.name,participantB:row.loser.name,scoreA:row.winner.score??null,scoreB:row.loser.score??null,status:"finished",startsAt:row.playedOn?.includes("T")?row.playedOn:null,dateOnly:row.playedOn?.slice(0,10),stage:row.round||null,group:null,matchday:null,statsA:row.winner.matchStats,statsB:row.loser.matchStats,sourceUrl:row.sourceUrl});
+    for(const row of supplierResults) if(row.statsA || row.statsB) byId.set(row.id,row);
+    return [...byId.values()].filter(row=>competitionTextKey(`${row.participantA} ${row.participantB} ${row.stage||""}`).includes(competitionTextKey(statsQuery))).sort((a,b)=>competitionDate(b.startsAt||b.dateOnly)-competitionDate(a.startsAt||a.dateOnly));
+  },[sortedResults,supplierResults,statsQuery]);
   const supplierFixtures = React.useMemo(()=>verifiedData?.matches.filter(m=>["scheduled","live"].includes(m.status)
     && (!(m.startsAt || m.dateOnly) || competitionDate(m.startsAt || m.dateOnly) >= Date.now()-24*60*60*1000))
     .sort((a,b)=>(competitionDate(a.startsAt || a.dateOnly)||Number.MAX_SAFE_INTEGER)-(competitionDate(b.startsAt || b.dateOnly)||Number.MAX_SAFE_INTEGER))||[],[verifiedData]);
@@ -217,7 +249,7 @@ export default function CompetitionDashboard({ sport, competition, country, seas
 
   return <div className="msc-cd" aria-label={`Fiche ${competition}`}>
     <div className="msc-cd-tabs" role="tablist" aria-label={`Rubriques ${competition}`}>
-      {TABS.map((item) => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={`msc-cd-tab${tab === item.key ? " is-active" : ""}`} onClick={() => setTab(item.key)}>
+      {TABS.filter(item=>item.key!=="stats" || sport==="darts").map((item) => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={`msc-cd-tab${tab === item.key ? " is-active" : ""}`} onClick={() => setTab(item.key)}>
         <span aria-hidden="true">{item.icon}</span>{item.label}
         {item.key === "results" && resultCount ? <small>{resultCount}</small> : null}
         {item.key === "fixtures" && fixtureCount ? <small>{fixtureCount}</small> : null}
@@ -226,7 +258,7 @@ export default function CompetitionDashboard({ sport, competition, country, seas
     <div className="msc-cd-context"><strong>{country}</strong><span>›</span><span>{season === "__all__" ? "Toutes saisons" : season}</span></div>
     {verifiedData?.available && verifiedData.matches.length ? <div className="msc-cd-context" role="status">
       <strong>Matchs vérifiés · {verifiedData.sourceName}</strong>
-      <span>{verifiedData.matches.length} rencontres disponibles</span>
+      <span>{verifiedData.matches.length} rencontres disponibles{verifiedData.archivePartial ? " · archives partielles" : ""}</span>
       {verifiedData.sourceUrl ? <a href={verifiedData.sourceUrl} target="_blank" rel="noopener noreferrer">Voir la source ↗</a> : null}
     </div> : null}
     {tab === "summary" ? <div className="msc-cd-panel">
@@ -269,7 +301,7 @@ export default function CompetitionDashboard({ sport, competition, country, seas
       {chooseSeasonForTables ? <NoData>Plusieurs saisons sont présentes : sélectionne une année au-dessus pour éviter de mélanger leurs classements.</NoData> : null}
       {!chooseSeasonForTables && officialLoading ? <p className="msc-cd-caution" role="status">Recherche du classement publié par le fournisseur…</p> : null}
       {!chooseSeasonForTables && officialTables && officialData ? <>
-        <p className="msc-cd-caution"><strong>CLASSEMENT FOURNISSEUR</strong> · {officialData.sourceName} · {officialData.season ? `Saison ${officialData.season}` : "Saison courante"}. Données transmises par le fournisseur, non recalculées dans l'application.</p>
+        <p className="msc-cd-caution"><strong>CLASSEMENT FOURNISSEUR</strong> · {officialData.sourceName} · {officialData.season ? `Saison ${officialData.season}` : "Saison courante"}. Données transmises par le fournisseur, non recalculées dans l'application.{officialData.updatedAt ? ` · Publication : ${timeLabel(officialData.updatedAt)}` : ""}</p>
         {officialTables.map((table, index) => <SupplierTable key={`${table.stage}-${table.group}-${index}`} table={table} />)}
         {officialData.sourceUrl ? <a className="msc-cd-source" href={officialData.sourceUrl} target="_blank" rel="noopener noreferrer">Source : {officialData.sourceName} ↗</a> : null}
       </> : null}
@@ -283,7 +315,7 @@ export default function CompetitionDashboard({ sport, competition, country, seas
       {chooseSeasonForTables ? <NoData>Plusieurs éditions sont mélangées dans cette sélection. Choisis une saison pour voir les tours éliminatoires d'une seule édition.</NoData> : null}
       {!chooseSeasonForTables && officialLoading ? <p className="msc-cd-caution" role="status">Recherche du tableau fournisseur…</p> : null}
       {!chooseSeasonForTables && displayedBracket && displayedBracketSource ? <>
-        <p className="msc-cd-caution"><strong>TABLEAU FOURNISSEUR</strong> · {displayedBracketSource.sourceName} · Les liens de progression sont affichés uniquement s'ils sont explicitement transmis par la source.</p>
+        <p className="msc-cd-caution"><strong>TABLEAU FOURNISSEUR</strong> · {displayedBracketSource.sourceName} · Les liens de progression sont affichés uniquement s'ils sont explicitement transmis par la source.{officialBrackets && displayedBracketSource.updatedAt ? ` · Publication : ${timeLabel(displayedBracketSource.updatedAt)}` : ""}</p>
         <div className="msc-cd-bracket-board" role="region" tabIndex={0} aria-label="Tableau des tours, défilement horizontal">
         {displayedBracket.slice().sort((a,b) => a.order - b.order).map((round) => <section key={round.id} className="msc-cd-round msc-cd-bracket-column">
           <div className="msc-cd-round-head"><strong>{round.name}</strong><span>{round.matches.length} rencontre{round.matches.length > 1 ? "s" : ""}</span></div>
@@ -306,6 +338,14 @@ export default function CompetitionDashboard({ sport, competition, country, seas
         {round.scheduled.slice(0, bracketLimit).map((match) => <div className="msc-cd-elim" key={`f-${match.id}`}><div className="msc-cd-elim-names"><span>{match.players?.[0]?.name || "À confirmer"}</span><span>{match.players?.[1]?.name || "À confirmer"}</span></div><div className="msc-cd-elim-info"><b>– : –</b><small>À VENIR</small><small>{timeLabel(match.startsAt || match.date)}</small></div></div>)}
         {round.completed.length > bracketLimit || round.scheduled.length > bracketLimit ? <button className="msc-cd-more" type="button" onClick={() => setBracketLimit((n) => n + 40)}>Afficher jusqu'à 40 matchs supplémentaires par tour</button> : null}
       </section>) : !chooseSeasonForTables && !displayedBracket && !officialLoading ? <NoData>Aucune phase éliminatoire identifiable dans les résultats ou les rencontres programmées.</NoData> : null}
+    </div> : null}
+    {tab === "stats" ? <div className="msc-cd-panel">
+      <p className="msc-cd-caution">Statistiques publiées par les fournisseurs, match par match. Une donnée absente est représentée par « – », jamais par zéro. Aucune moyenne de tournoi estimée.</p>
+      {chooseSeasonForTables ? <NoData>Sélectionne une année pour consulter ses statistiques.</NoData> : <>
+        <input className="msc-cd-stats-search" aria-label="Rechercher un joueur ou un tour" placeholder="Joueur ou tour…" value={statsQuery} onChange={e=>{setStatsQuery(e.target.value);setStatsLimit(40);}}/>
+        {verifiedLoading && !verifiedData ? <p role="status" className="msc-cd-caution">Chargement des statistiques…</p> : null}
+        {statsMatches.length ? <><p className="msc-cd-caution">{statsMatches.length} matchs avec statistiques disponibles pour cette recherche.</p>{statsMatches.slice(0,statsLimit).map(match=><VerifiedMatchCard key={match.id} match={match} expanded/>)}{statsMatches.length>statsLimit ? <button className="msc-cd-more" onClick={()=>setStatsLimit(n=>n+40)}>Afficher 40 matchs supplémentaires</button>:null}</> : <NoData>Aucune statistique détaillée disponible pour cette sélection.</NoData>}
+      </>}
     </div> : null}
     {tab === "news" ? <div className="msc-cd-panel"><div className="msc-cd-section-top"><h3>Actualités de {competition}</h3></div>{relatedNews.length ? relatedNews.map((item) => <React.Fragment key={item.id}>{renderNews(item)}</React.Fragment>) : <NoData>Pas d'actualité associée de façon fiable à cette compétition pour le moment.</NoData>}</div> : null}
   </div>;

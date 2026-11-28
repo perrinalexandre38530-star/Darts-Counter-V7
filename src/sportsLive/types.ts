@@ -118,6 +118,7 @@ export type SportLiveCompetitionMeta = {
 
 export type SportLiveEvent = {
   id: string;
+  liveAsOf?: string | null;
   title: string;
   subtitle?: string | null;
   startsAt?: string | null;

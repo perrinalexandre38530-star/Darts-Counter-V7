@@ -1,3 +1,4 @@
+import type { DartsMatchStats } from "../dartsLive/types";
 /** Competition match contract shared by every LIVE discipline. Only provider
  * matches or authenticated federation uploads belong in this feed; never
  * manufacture a match from a news headline or an unverified score.
@@ -15,6 +16,9 @@ export type VerifiedCompetitionMatch = {
   stage: string | null;
   group: string | null;
   matchday: number | null;
+  statsA?: DartsMatchStats;
+  statsB?: DartsMatchStats;
+  sourceUrl?: string | null;
 };
 export type CompetitionMatchesResponse = {
   available: boolean;
@@ -25,6 +29,7 @@ export type CompetitionMatchesResponse = {
   sourceUrl: string | null;
   updatedAt: string | null;
   matches: VerifiedCompetitionMatch[];
+  archivePartial?: boolean;
   reason?: string;
 };
 const num = (value: unknown): number | null => {

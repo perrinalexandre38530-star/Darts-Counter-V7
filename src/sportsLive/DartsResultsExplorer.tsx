@@ -17,8 +17,9 @@ function normalize(value: unknown) {
   return String(value || "").toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
 }
 function resultKey(row: DartsLiveResult) {
+  if (row.id.startsWith("dartconnect-match-")) return row.id;
   const names = [row.winner?.name, row.loser?.name].map(normalize).sort().join("/");
-  return `${normalize(row.competition)}|${String(row.playedOn || "").slice(0, 10)}|${names}|${row.winner?.score ?? ""}-${row.loser?.score ?? ""}`;
+  return `${normalize(row.competition)}|${normalize(row.round)}|${String(row.playedOn || "").slice(0, 10)}|${names}|${row.winner?.score ?? ""}-${row.loser?.score ?? ""}`;
 }
 function uniqueRows(rows: DartsLiveResult[]) {
   const seen = new Set<string>();
@@ -137,7 +138,7 @@ export default function DartsResultsExplorer({ localResults = [], sport = "darts
     <form className="msc-db-fields" onSubmit={(e) => {e.preventDefault();runSearch();}}>
       <input aria-label="Joueur, tournoi ou score" value={q} onChange={(e)=>setQ(e.target.value)} placeholder="Joueur, tournoi, ligue, club…" />
       <select aria-label="Année" value={year} onChange={(e)=>setYear(e.target.value)}><option value="">Toutes les années</option>{YEARS.map((v)=><option value={v} key={v}>{v}</option>)}</select>
-      <select aria-label="Source" value={source} onChange={(e)=>setSource(e.target.value)}><option value="">Toutes les sources</option>{(sport === "darts" ? ["DartsAPI","DartUP","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS"] : nonDartsSources).map(name=><option key={name} value={name}>{name}</option>)}</select>
+      <select aria-label="Source" value={source} onChange={(e)=>setSource(e.target.value)}><option value="">Toutes les sources</option>{(sport === "darts" ? ["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS"] : nonDartsSources).map(name=><option key={name} value={name}>{name}</option>)}</select>
       <select aria-label="Niveau" value={level} onChange={(e)=>setLevel(e.target.value)}><option value="">Tous niveaux</option><option value="elite">Élite</option><option value="pro">Pro</option><option value="semi_pro">Semi-pro</option><option value="amateur">Amateur</option><option value="grassroots">Clubs / ligues</option><option value="mixed">Mixte</option></select>
       <input aria-label="Compétition" value={competition} onChange={(e)=>setCompetition(e.target.value)} placeholder="Filtrer par compétition…" />
       <select aria-label="Pays" value={country} onChange={(e)=>setCountry(e.target.value)}><option value="">Tous pays</option>{COUNTRIES.map(({code,name})=><option key={code} value={code}>{name}</option>)}</select>
