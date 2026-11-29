@@ -136,16 +136,6 @@ function MicNavIcon({ size = 16 }: { size?: number }) {
   );
 }
 
-function progressiveSlice(text: string, ratio: number) {
-  const source = String(text || "");
-  if (ratio >= 1) return source;
-  if (ratio <= 0) return "";
-  const tokens = source.match(/\S+\s*/g) || [];
-  if (!tokens.length) return source;
-  const count = Math.max(1, Math.min(tokens.length, Math.ceil(tokens.length * ratio)));
-  return tokens.slice(0, count).join("").trimEnd();
-}
-
 function ProgressiveAwenaText({
   messageId,
   text,
@@ -159,54 +149,8 @@ function ProgressiveAwenaText({
   speechCue: AwenaSpeechCue | null;
   voicePreparing: string;
 }) {
-  const isTarget = speechCue?.messageId === messageId;
-  const [ratio, setRatio] = React.useState(isTarget && speechCue?.phase !== "done" ? 0.18 : 1);
-
-  React.useEffect(() => {
-    if (!isTarget || !speechCue) {
-      setRatio(1);
-      return;
-    }
-    if (speechCue.phase === "pending") {
-      // Le texte utile apparaît immédiatement pendant que le moteur neuronal
-      // prépare l'audio. On garde une partie à révéler lorsque la voix démarre.
-      setRatio(0.18);
-      return;
-    }
-    if (speechCue.phase === "done") {
-      setRatio(1);
-      return;
-    }
-
-    const startedAt = Number(speechCue.startedAt || Date.now());
-    const durationMs = Math.max(350, Number(speechCue.durationMs || 1200));
-    let frame = 0;
-
-    const tick = () => {
-      const elapsed = Math.max(0, Date.now() - startedAt);
-      const next = Math.min(1, Math.max(0.18, elapsed / durationMs));
-      setRatio(next);
-      if (next < 1) frame = window.requestAnimationFrame(tick);
-    };
-    frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
-  }, [isTarget, speechCue?.phase, speechCue?.startedAt, speechCue?.durationMs]);
-
-  if (isTarget && speechCue?.phase === "pending") {
-    return (
-      <div>
-        <RichAwenaText text={progressiveSlice(text, ratio)} primary={primary} />
-        <div
-          aria-label="Awena prépare sa voix"
-          style={{ marginTop: 7, color: primary, opacity: .72, fontSize: 9.5, fontWeight: 850, letterSpacing: .35 }}
-        >
-          {voicePreparing}
-        </div>
-      </div>
-    );
-  }
-
-  return <RichAwenaText text={progressiveSlice(text, ratio)} primary={primary} />;
+  const pending = speechCue?.messageId === messageId && speechCue.phase === "pending";
+  return <div><RichAwenaText text={text} primary={primary} />{pending && <div style={{ marginTop: 7, color: primary, opacity: .72, fontSize: 10 }}>{voicePreparing}</div>}</div>;
 }
 
 export default function AwenaOverlay(props: Props) {
@@ -422,7 +366,11 @@ function AwenaOverlayInner({ route, sport, go, inGame = false, landscapeHeaderDo
 
   function runAction(action: AwenaAction) {
     if (action.kind === "ask" && action.prompt) {
-      void submit(action.prompt);
+      if (action.id.startsWith("details-") && action.modeId === undefined && action.prompt.startsWith("MSS-REGLES-DETAIL:")) {
+        if (busy) return;
+        setBusy(true);
+        void ask(action.prompt, { canonicalFrench: true }).finally(() => setBusy(false));
+      } else void submit(action.prompt);
       return;
     }
     if (action.kind === "navigate" && action.route && go) {

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import GameDifficultyStars from '../../components/GameDifficultyStars';
 import TrainingExerciseListRow from './TrainingExerciseListRow';
 import GameDifficultyFilter from '../../components/GameDifficultyFilter';
+import { CHAIN_ID } from '../../lib/challengeChains';
 import { mssChallengeDifficulty } from '../../lib/mssVisualCharter';
 import {
   CHALLENGE_TRAINING_ALL, CHALLENGE_TRAINING_FAMILIES, challengeTrainingPlayable,
@@ -49,10 +50,14 @@ export default function TrainingChallengeCatalog({ sessions, participantId, canS
   const comparableById = React.useMemo(() => new Map(CHALLENGE_TRAINING_ALL.map((row) => [row.id, summarizeComparableChallengeSessions(row.id, sessions, participantId)])), [sessions, participantId]);
   const coaching = React.useMemo(() => buildChallengeTrainingRecommendations(CHALLENGE_TRAINING_ALL, sessions, participantId), [sessions, participantId]);
   const selected = CHALLENGE_TRAINING_ALL.find((row) => row.id === selectedId) || null;
+  const selectedIsChain = selected?.arcadeId === CHAIN_ID;
+  const selectedProgress = selected ? comparableById.get(selected.id) : undefined;
   React.useEffect(() => {
     if (!selectedId) return;
     const previous = document.activeElement as HTMLElement | null;
     const dialog = dialogRef.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     dialog?.querySelector<HTMLElement>('button')?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); setSelectedId(null); }
@@ -64,9 +69,9 @@ export default function TrainingChallengeCatalog({ sessions, participantId, canS
       else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => { document.removeEventListener('keydown', onKeyDown); if (previous?.isConnected) previous.focus(); };
+    return () => { document.removeEventListener('keydown', onKeyDown); document.body.style.overflow = previousOverflow; if (previous?.isConnected) previous.focus(); };
   }, [selectedId]);
-  const pendingById = React.useMemo(() => new Map(CHALLENGE_TRAINING_ALL.map((row) => [row.id, row.arcadeId ? loadTrainingArcadeDraft(participantId,row.id) : loadTrainingChallengeDraft(participantId, row.id)])), [participantId]);
+  const pendingById = React.useMemo(() => new Map(CHALLENGE_TRAINING_ALL.map((row) => [row.id, row.arcadeId ? loadTrainingArcadeDraft(participantId,row.id) : loadTrainingChallengeDraft(participantId, row.id)])), [participantId, sessions]);
   const list = CHALLENGE_TRAINING_ALL.filter((row) => {
     if (family !== 'all' && row.family !== family) return false;
     if (difficultyFilter !== 0 && mssChallengeDifficulty(row) !== difficultyFilter) return false;
@@ -111,8 +116,8 @@ export default function TrainingChallengeCatalog({ sessions, participantId, canS
       {list.map((preset) => {
         const progress = comparableById.get(preset.id)!;
         const pending = pendingById.get(preset.id);
-        const status = pending ? `En pause · ${draftDartCount(pending)} fléchettes` : !challengeTrainingPlayable(preset) ? 'À développer' : progress.attempts > 0 ? `${progress.attempts} essai${progress.attempts > 1 ? 's' : ''}${progress.best == null ? '' : ` · Record ${Math.round(progress.best)}%`}` : 'Pas encore commencé';
-        return <TrainingExerciseListRow key={preset.id} title={preset.title} description={preset.description} icon={familyIcons[preset.family]}
+        const status = pending ? `En pause · ${draftDartCount(pending)} fléchettes` : !challengeTrainingPlayable(preset) ? 'À développer' : progress.attempts > 0 ? `${progress.attempts} essai${progress.attempts > 1 ? 's' : ''}${progress.best == null ? '' : (preset.arcadeId === CHAIN_ID ? (progress.bestPoints == null ? '' : ` · Record ${progress.bestPoints} maillons`) : ` · Record ${Math.round(progress.best)}%`)}` : 'Pas encore commencé';
+        return <TrainingExerciseListRow key={preset.id} title={preset.title} description={preset.description} icon={preset.arcadeId === CHAIN_ID ? 'chain' : familyIcons[preset.family]}
           level={mssChallengeDifficulty(preset)} status={status} badge={CHALLENGE_TRAINING_FAMILIES[preset.family]}
           active={selectedId === preset.id} onClick={() => setSelectedId(preset.id)} />;
       })}
@@ -121,15 +126,16 @@ export default function TrainingChallengeCatalog({ sessions, participantId, canS
     {selected && typeof document !== 'undefined' && createPortal(<div className="mssChallengeCatalogOverlay" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) setSelectedId(null); }}>
       <section ref={dialogRef} className="mssChallengeCatalogDialog" role="dialog" aria-modal="true" aria-labelledby="mss-challenge-dialog-title">
         <header><div><small>{CHALLENGE_TRAINING_FAMILIES[selected.family]} · {selected.status === 'planned' ? 'À DÉVELOPPER' : (selected.minPlayers || 1) > 1 ? 'MULTIJOUEURS' : 'JOUABLE'}</small><h3 id="mss-challenge-dialog-title">{selected.title}</h3><GameDifficultyStars level={mssChallengeDifficulty(selected)} showValue={false} /></div><button type="button" aria-label="Fermer les détails" onClick={() => setSelectedId(null)}>×</button></header>
-        <p>{selected.description}</p><p>{selected.instructions}</p>
+        <p>{selected.description}</p>{selected.instructions !== selected.description && <p>{selected.instructions}</p>}
+        {selectedIsChain && <div className="mssChallengeCatalogNotice">10 variantes · FREE HYBRIDE : 67 types de chaînes. Choisis tes règles dans la configuration.</div>}
         {!canStart && <div className="mssChallengeCatalogNotice" role="status">Sélectionne un profil actif pour jouer.</div>}
         {selected.status === 'planned' ? <div className="mssChallengeCatalogNotice">Ce défi figure dans le catalogue officiel Challenge, mais ses règles ne disposent pas encore d’un moteur jouable. Aucun faux score n’est généré.</div> : null}
         {!selected.arcadeId && <div className="mssChallengeCatalogDialogMetrics"><div><small>TOURS</small><b>{selected.config.visits || 10}</b></div><div><small>FLECHETTES MAX</small><b>{(selected.config.visits || 10) * 3}</b></div><div><small>OBJECTIF DE VALIDATION</small><b>{selected.successValidationPct}%</b></div></div>}
-        <div className="mssChallengeCatalogDialogMetrics"><div><small>TENTATIVES</small><b>{comparableById.get(selected.id)?.attempts || 0}</b></div><div><small>MEILLEUR INDICE</small><b>{comparableById.get(selected.id)?.best == null ? '—' : `${Math.round(comparableById.get(selected.id)!.best!)}%`}</b></div><div><small>SCORE MESURÉ</small><b>{comparableById.get(selected.id)?.latestPoints ?? '—'}</b></div></div>
+        <div className="mssChallengeCatalogDialogMetrics"><div><small>TENTATIVES</small><b>{comparableById.get(selected.id)?.attempts || 0}</b></div><div><small>{selectedIsChain ? 'RECORD · MAILLONS' : 'MEILLEUR INDICE'}</small><b>{selectedIsChain ? (selectedProgress?.bestPoints ?? '—') : comparableById.get(selected.id)?.best == null ? '—' : `${Math.round(comparableById.get(selected.id)!.best!)}%`}</b></div><div><small>{selectedIsChain ? 'DERNIÈRE CHAÎNE MAX.' : 'SCORE MESURÉ'}</small><b>{comparableById.get(selected.id)?.latestPoints ?? '—'}</b></div></div>
         {comparableById.get(selected.id)?.latest != null && <div className="mssChallengeCatalogComparison"><b>PERFORMANCE MESURÉE</b><span>Dernier indice : {Math.round(comparableById.get(selected.id)!.latest!)} % · Meilleur indice : {Math.round(comparableById.get(selected.id)!.best!)} % · {comparableById.get(selected.id)!.comparableAttempts} essai(s) à règles identiques</span>{comparableById.get(selected.id)!.delta !== null && <strong>Évolution : {comparableById.get(selected.id)!.delta! > 0 ? '+' : ''}{Math.round(comparableById.get(selected.id)!.delta!)} point(s) vs séance précédente comparable</strong>}{comparableById.get(selected.id)!.comparisonExcluded > 0 && <small>{comparableById.get(selected.id)!.comparisonExcluded} tentative(s) avec d'autres réglages ou des données incomplètes : exclues du comparatif.</small>}</div>}
         {Boolean(comparableById.get(selected.id)?.attempts) && comparableById.get(selected.id)?.comparisonExcluded ? <small className="mssChallengeCatalogCompareHint">{comparableById.get(selected.id)!.comparisonExcluded} séance(s) non comparables à la dernière configuration mesurée.</small> : null}
-        {pendingById.get(selected.id) && <div className="mssChallengeCatalogResume"><span>Une tentative est en pause avec {draftDartCount(pendingById.get(selected.id))} fléchettes.</span><button type="button" disabled={!canStart} onClick={() => onResume(selected)}>REPRENDRE LA SÉANCE</button></div>}
-        <footer><button type="button" onClick={() => setSelectedId(null)}>RETOUR</button><button type="button" disabled={!canStart || !challengeTrainingPlayable(selected)} onClick={() => onCustomize(selected)}>PERSONNALISER</button><button type="button" disabled={!canStart || !challengeTrainingPlayable(selected)} onClick={() => onStart(selected)}>{challengeTrainingPlayable(selected) ? ((selected.minPlayers || 1) > 1 ? 'CHOISIR LES JOUEURS' : (pendingById.get(selected.id) ? 'NOUVEL ESSAI' : 'LANCER LA SÉANCE')) : 'À DÉVELOPPER'}</button></footer>
+        {pendingById.get(selected.id) && <div className="mssChallengeCatalogResume"><span>Une tentative est en pause avec {draftDartCount(pendingById.get(selected.id))} fléchettes.</span><button type="button" disabled={!canStart} onClick={() => { setSelectedId(null); onResume(selected); }}>REPRENDRE LA SÉANCE</button></div>}
+        <footer><button type="button" onClick={() => setSelectedId(null)}>RETOUR</button>{!selectedIsChain && <button type="button" disabled={!canStart || !challengeTrainingPlayable(selected)} onClick={() => { setSelectedId(null); onCustomize(selected); }}>PERSONNALISER</button>}<button type="button" disabled={!canStart || !challengeTrainingPlayable(selected)} onClick={() => { setSelectedId(null); onStart(selected); }}>{challengeTrainingPlayable(selected) ? (selectedIsChain ? 'CONFIGURER' : (selected.minPlayers || 1) > 1 ? 'CHOISIR LES JOUEURS' : (pendingById.get(selected.id) ? 'NOUVEL ESSAI' : 'LANCER LA SÉANCE')) : 'À DÉVELOPPER'}</button></footer>
       </section>
     </div>, document.body)}
   </section>;

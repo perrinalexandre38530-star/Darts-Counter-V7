@@ -139,16 +139,7 @@ export function AwenaProvider({ children }: { children: React.ReactNode }) {
   // On le précharge uniquement lorsque l'utilisateur ouvre réellement le panneau.
   React.useEffect(() => {
     if (!panelOpen) return;
-    let cancelled = false;
-    void Promise.all([
-      import("./AwenaCore"),
-      import("./AwenaKnowledge"),
-      import("./AwenaLiveScreen"),
-      import("./AwenaRecords"),
-    ]).then(([, , , records]) => {
-      if (!cancelled) return records.warmAwenaRecordsCache();
-    }).catch(() => undefined);
-    return () => { cancelled = true; };
+    void import("./AwenaCore").catch(() => undefined);
   }, [panelOpen]);
 
   // Awena follows the exact same language as the application. We prepare both
@@ -219,7 +210,7 @@ export function AwenaProvider({ children }: { children: React.ReactNode }) {
     // not be re-interpreted as English/German/etc. when the app language changes.
     // The user sees the localized version, while the knowledge engine receives
     // the untouched canonical French prompt.
-    const visibleQuestion = options?.canonicalFrench
+    const visibleQuestion = clean.startsWith("MSS-REGLES-DETAIL:") ? await awenaTranslation.textFromFrench("Oui, toutes les règles", String(lang || "fr")) : options?.canonicalFrench
       ? await awenaTranslation.textFromFrench(clean, String(lang || "fr"))
       : clean;
 
@@ -239,14 +230,14 @@ export function AwenaProvider({ children }: { children: React.ReactNode }) {
     // Chargement à la demande : le coût du moteur Awena n'est plus payé par tous
     // les utilisateurs ni à chaque démarrage/navigation. Les imports sont mis en
     // cache par le runtime après la première ouverture.
-    const [coreMod, knowledgeMod, liveScreenMod, recordsMod] = await Promise.all([
+    const [coreMod, knowledgeMod, liveScreenMod] = await Promise.all([
       import("./AwenaCore"),
       import("./AwenaKnowledge"),
       import("./AwenaLiveScreen"),
-      import("./AwenaRecords"),
     ]);
     const explicitMode = knowledgeMod.findAwenaMode(canonicalQuestion, runtime.mode || runtime.route);
-    const screenSnapshot = liveScreenMod.captureAwenaScreenSnapshot();
+    const fastRules = options?.modeTopic === "rules" || options?.modeTopic === "config" || /MSS-REGLES-DETAIL:|\b(regles?|règles?|configuration|but du jeu|objectif du jeu)\b/i.test(canonicalQuestion);
+    const screenSnapshot = fastRules ? null : liveScreenMod.captureAwenaScreenSnapshot();
     const baseContext: AwenaRuntimeContext = {
       ...runtime,
       extra: {
@@ -304,8 +295,9 @@ export function AwenaProvider({ children }: { children: React.ReactNode }) {
     // Séparation stricte des trois boutons de mode : une demande RÈGLES ou
     // CONFIGURATION ne passe jamais par le moteur Records, même si un libellé
     // statistique apparaît accidentellement dans la phrase traduite.
-    if (!canonicalReply && options?.modeTopic !== "rules" && options?.modeTopic !== "config") {
+    if (!canonicalReply && !fastRules && (options?.modeTopic === "records" || /record|stat|classement|ranking|top|moyenne|combien|meilleur|pire|victoire|ratio|taux|pourcentage|plus|moins|avg|best|leaderboard|%/i.test(canonicalQuestion))) {
       try {
+        const recordsMod = await import("./AwenaRecords");
         recordsReply = await recordsMod.buildAwenaRecordsReply(canonicalQuestion, contextForReply);
       } catch (error) {
         console.warn("[AwenaRecords] réponse records interrompue, fallback conversationnel", error);

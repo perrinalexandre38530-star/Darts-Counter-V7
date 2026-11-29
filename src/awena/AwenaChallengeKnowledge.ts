@@ -37,6 +37,8 @@ export function answerAwenaChallengeQuestion(question:string):AwenaReply|null{
   doublesTargets:[...DOUBLES_8_TARGETS],doublesTargetMode:'official',
   arcadeConfig:{catalogChallengeId:found.arcadeId||'perfect-line',catalogLine:firstNumber(/(?:DÉPART|NUMÉRO INITIAL)\s*[·:]\s*(\d+)/i,20),catalogVariant:/DOUBLES/i.test(text)?'doubles':/TRIPLES/i.test(text)?'triples':'classic',catalogRounds:rounds,catalogTarget:targetPoints},
  });
+ const full=/règles détaillées|regles detaillees|tous les détails/i.test(text);
+ if(!full) return {text:`## ${found.title} — BUT DU JEU\n${found.description}\n\nVeux-tu connaître les règles en détail ?`,knowledgeTopic:`challenge:${found.id}:rules-summary`,actions:[{id:`challenge-details-${found.id}`,kind:"ask",label:"Oui, toutes les règles",prompt:`${text} — règles détaillées`}]};
  return {
   text:`## ${found.title}\n${guide.intro}\n\n${guide.badges.map(t=>`**${t}**`).join(' · ')}\n\n${guide.steps.map((step,i)=>`${i+1}. **${step.title}** — ${step.text}${step.bullets?.length?` (${step.bullets.join(' ; ')})`:''}`).join('\n\n')}\n\n**${guide.footer}**\n\nPour jouer : Jeux > Fléchettes > CHALLENGE > ${found.family} > ${found.title}.`,
   knowledgeTopic:`challenge:${found.id}:rules`,

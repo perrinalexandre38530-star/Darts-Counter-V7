@@ -458,3 +458,14 @@
 .mssTrainingHub .mssTrainingHubMobileNext { background:rgba(255,159,139,.035);border-color:rgba(255,159,139,.22); }
 .mssTrainingHub .mssTrainingHubNextHead,.mssTrainingHub .mssTrainingHubReveal {color:#ffb3a1;}
 .mssTrainingHub .mssTrainingHubNextBody button {color:#ffd1c4;background:rgba(255,159,139,.10);border-color:rgba(255,159,139,.30);}
+
+/* Centre : même accent corail dans le catalogue et sa fiche (portail). */
+.mssChallengeCatalog,.mssChallengeCatalogOverlay { --cc-accent:#ff9f8b; }
+.mssTrainingHubNavAnchor { height:0; scroll-margin-top:var(--mss-training-header-height,92px); }
+.mssChallengeCatalogDialog { display:flex; flex-direction:column; gap:10px; }
+.mssChallengeCatalogDialog > header,.mssChallengeCatalogDialog > footer { position:sticky; background:var(--cc-card); z-index:1; }
+.mssChallengeCatalogDialog > header { top:-14px; padding:12px 0 8px; margin-top:-12px; }
+.mssChallengeCatalogDialog > footer { bottom:-14px; padding:8px 0 12px; margin-bottom:-12px; border-top:1px solid var(--cc-border); }
+.mssChallengeCatalogDialog footer button:only-child { grid-column:1/-1; }
+@media (max-width:600px) { .mssChallengeCatalogDialog { padding:12px; } .mssChallengeCatalogDialog > header { top:-12px; } .mssChallengeCatalogDialog > footer { bottom:-12px; } }
+@media (max-height:510px) and (orientation:landscape) { .mssChallengeCatalogDialog { gap:7px; } .mssChallengeCatalogDialog > header { position:static; } }

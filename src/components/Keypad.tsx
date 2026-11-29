@@ -149,6 +149,8 @@ type Props = {
 
   /** Espace horizontal entre BULL, score central et VALIDER. Défaut: 10px. */
   footerGap?: number;
+  /** Trois colonnes de même largeur pour BULL25 / BULL50 / VALIDER (HIDDEN CRICKET). */
+  equalFooterColumns?: boolean;
 };
 
 /* ---------- Helpers ---------- */
@@ -391,6 +393,7 @@ export default function Keypad({
   layoutVariant = "default",
   safeBottomPad = true,
   footerGap = 10,
+  equalFooterColumns = false,
   actionRowLayout = "default",
 }: Props) {
   const currentThrow = Array.isArray(_currentThrow) ? _currentThrow : [];
@@ -964,7 +967,7 @@ export default function Keypad({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "minmax(88px, .8fr) minmax(50px, .42fr) minmax(118px, 1fr)",
+          gridTemplateColumns: equalFooterColumns ? "repeat(3, minmax(0, 1fr))" : "minmax(88px, .8fr) minmax(50px, .42fr) minmax(118px, 1fr)",
           alignItems: "center",
           gap: footerGap,
           marginTop: 10,
@@ -999,6 +1002,7 @@ export default function Keypad({
             display: "flex",
             justifyContent: "center",
             minHeight: 40,
+            minWidth: 0,
             alignItems: "center",
             pointerEvents: "none",
           }}
@@ -1029,6 +1033,7 @@ export default function Keypad({
             style={{
               ...btnGold,
               width: "100%",
+              ...(equalFooterColumns ? { height: "clamp(44px, 8.5vw, 52px)" } : null),
               ...(validateAttention ? { color: "#050505", background: "linear-gradient(180deg, #ffffff, #ffd666)", border: "1px solid rgba(255,255,255,.92)", boxShadow: "0 0 24px rgba(255,255,255,.56), 0 10px 22px rgba(255,170,0,.28)", animation: "dcVoiceGlow .9s ease-in-out infinite" } : null),
               ...(validateDisabled ? { opacity: .48, cursor: "not-allowed", boxShadow: "none", filter: "saturate(.55)" } : null),
             }}

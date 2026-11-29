@@ -81,8 +81,8 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const [resetOpen,setResetOpen]=React.useState(false);
  const [persistError,setPersistError]=React.useState('');
  const [detailOpen,setDetailOpen]=React.useState(false);
- const [sessionId,setSessionId]=React.useState(()=>String(record?.matchId||record?.id||`challenge-arcade-${Date.now()}-${Math.random().toString(36).slice(2,8)}`));
- const [createdAt,setCreatedAt]=React.useState(()=>Number(record?.createdAt||Date.now()));
+ const [sessionId,setSessionId]=React.useState(()=>String(record?.matchId||record?.id||oldState.sessionId||`challenge-arcade-${Date.now()}-${Math.random().toString(36).slice(2,8)}`));
+ const [createdAt,setCreatedAt]=React.useState(()=>Number(record?.createdAt||oldState.createdAt||Date.now()));
  const rules:ArcadePlayConfig={catalogChallengeId:id,catalogLine:Number(game.catalogLine)||20,
   catalogVariant:game.catalogVariant==='doubles'?'doubles':game.catalogVariant==='triples'?'triples':'classic',
   catalogRounds:Number(game.catalogRounds)||5,catalogTarget:Number(game.catalogTarget)||100,
@@ -201,10 +201,11 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  React.useEffect(()=>{
   if(!fromTrainingLab||isHistoryView||!trainingOwnerId||!trainingPresetId)return;
   if(finished){clearTrainingArcadeDraft(trainingOwnerId,trainingPresetId);return;}
-  if(!hits.length)return;
-  saveTrainingArcadeDraft({participantId:trainingOwnerId,presetId:trainingPresetId,savedAt:Date.now(),
-   hits:[...hits],config:game,assignments,ghost});
- },[fromTrainingLab,isHistoryView,trainingOwnerId,trainingPresetId,finished,hits,assignments,ghost]);
+  if(!hits.length){clearTrainingArcadeDraft(trainingOwnerId,trainingPresetId);setPersistError('');return;}
+  const saved=saveTrainingArcadeDraft({participantId:trainingOwnerId,presetId:trainingPresetId,savedAt:Date.now(),
+   hits:[...hits],config:game,assignments,ghost,sessionId,createdAt});
+  setPersistError(saved?'':'Sauvegarde locale impossible : ne quitte pas cette séance avant de la terminer.');
+ },[fromTrainingLab,isHistoryView,trainingOwnerId,trainingPresetId,finished,hits,assignments,ghost,sessionId,createdAt]);
  React.useEffect(()=>{
   if(!fromTrainingLab||isHistoryView||!ready||!finished||trainingSavedRef.current===sessionId)return;
   trainingSavedRef.current=sessionId;

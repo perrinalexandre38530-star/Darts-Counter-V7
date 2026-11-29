@@ -1,4 +1,10 @@
 import React from "react";
+import DartsCoverageAudit from "./DartsCoverageAudit";
+import DartsOrganizationDirectory from "./DartsOrganizationDirectory";
+import type { SportLiveSource, SportLiveEvent, SportLiveCompetitionIndexEntry } from "./types";
+import type { DartsLiveFixture } from "../dartsLive/types";
+import DartsPlayerDirectory from "./DartsPlayerDirectory";
+import { directoryMatchKey, type PlayerRef, type CompetitionRef } from "./dartsPlayerDirectoryModel";
 import type { DartsLiveResult } from "../dartsLive/types";
 import { searchDartsResults, type DartsResultsFilters, type DartsResultsPage } from "./dartsResultsSearch";
 import { COUNTRY_NAME_TO_CODE } from "../lib/countryNames";
@@ -21,10 +27,10 @@ function resultKey(row: DartsLiveResult) {
   const names = [row.winner?.name, row.loser?.name].map(normalize).sort().join("/");
   return `${normalize(row.competition)}|${normalize(row.round)}|${String(row.playedOn || "").slice(0, 10)}|${names}|${row.winner?.score ?? ""}-${row.loser?.score ?? ""}`;
 }
-function uniqueRows(rows: DartsLiveResult[]) {
+function uniqueRows(rows: DartsLiveResult[], darts = false) {
   const seen = new Set<string>();
   return rows.filter((row) => {
-    const key = resultKey(row);
+    const key = darts ? directoryMatchKey(row) : resultKey(row);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -66,8 +72,9 @@ const css = `
 `;
 
 /** Search the server archives and DartsAPI; a source-directory item is never reported as an imported result. */
-export default function DartsResultsExplorer({ localResults = [], sport = "darts", lang = "fr" }: { localResults?: DartsLiveResult[]; sport?: string; lang?: string }) {
+export default function DartsResultsExplorer({ localResults = [], fixtures = [], events = [], sources = [], competitionIndex = [], sport = "darts", lang = "fr" }: { localResults?: DartsLiveResult[]; fixtures?: DartsLiveFixture[]; events?: SportLiveEvent[]; sources?: SportLiveSource[]; competitionIndex?: SportLiveCompetitionIndexEntry[]; sport?: string; lang?: string }) {
   const [q, setQ] = React.useState("");
+  const [mode,setMode] = React.useState<"results"|"players"|"organizations"|"coverage">("results");
   const [year, setYear] = React.useState("");
   const [competition, setCompetition] = React.useState("");
   const [source, setSource] = React.useState("");
@@ -90,10 +97,10 @@ export default function DartsResultsExplorer({ localResults = [], sport = "darts
   React.useEffect(() => {
     const currentId = ++requestId.current;
     const controller = new AbortController();
-    setLoading(true);setError("");setVisible(INITIAL_VISIBLE);setRemoteResults([]);setPage(null);setArchiveSeen(0);
+    setLoading(true);setLoadingMore(false);setError("");setVisible(INITIAL_VISIBLE);setRemoteResults([]);setPage(null);setArchiveSeen(0);
     void searchDartsResults({...query,lang}, controller.signal, sport).then((data) => {
       if (requestId.current !== currentId) return;
-      setPage(data);setArchiveSeen(data.archiveScanned || 0);setRemoteResults(uniqueRows(data.results));
+      setPage(data);setArchiveSeen(data.archiveScanned || 0);setRemoteResults(uniqueRows(data.results, sport === "darts"));
     }).catch((e: any) => {
       if (controller.signal.aborted || requestId.current !== currentId) return;
       setError(String(e?.message || e));
@@ -113,7 +120,7 @@ export default function DartsResultsExplorer({ localResults = [], sport = "darts
     return true;
   }, [query]);
   const fallback = React.useMemo(() => localResults.filter(matchesFilters), [localResults, matchesFilters]);
-  const rows = React.useMemo(() => uniqueRows([...remoteResults, ...fallback]), [remoteResults, fallback]);
+  const rows = React.useMemo(() => uniqueRows([...remoteResults, ...fallback], sport === "darts"), [remoteResults, fallback, sport]);
   const hasNextPage = !!(page?.nextProviderCursor || page?.nextArchiveCursor || (page?.nextArchiveOffset !== null && page?.nextArchiveOffset !== undefined));
 
   const loadMore = async () => {
@@ -125,20 +132,24 @@ export default function DartsResultsExplorer({ localResults = [], sport = "darts
         archiveCursor:page.nextArchiveCursor || undefined, providerCursor:page.nextProviderCursor || undefined,
         skipProviders:!page.nextProviderCursor,skipV2:!page.nextArchiveCursor,skipLegacy:page.nextArchiveOffset == null }, undefined, sport);
       if (requestId.current !== currentId) return;
-      setRemoteResults((previous) => uniqueRows([...previous,...next.results]));
+      setRemoteResults((previous) => uniqueRows([...previous,...next.results], sport === "darts"));
       setPage({...next,archivePartitions:next.archivePartitions || page.archivePartitions,syncStatus:next.syncStatus || page.syncStatus,providers:next.providers.length?next.providers:page.providers});setArchiveSeen((v)=>v+(next.archiveScanned || 0));setVisible((v) => v + INITIAL_VISIBLE);
     } catch (e:any) { if (requestId.current === currentId) setError(String(e?.message || e)); }
     finally { if (requestId.current === currentId) setLoadingMore(false); }
   };
   const runSearch = () => setQuery({q:q.trim().slice(0,100),year,competition:competition.trim().slice(0,100),country,level,source});
+  const searchHistory = (p:PlayerRef) => {setMode("players");setQ(p.name);setYear("");setCompetition("");setSource(p.source);setCountry("");setLevel("");setQuery({q:p.name.slice(0,100),source:p.source});setRevision(v=>v+1);};
+  const searchCompetition = (c:CompetitionRef) => {setMode("results");setQ("");setYear(c.season);setCompetition(c.name);setSource(c.source);setCountry(c.country);setLevel("");setQuery({year:c.season,competition:c.name.slice(0,100),source:c.source,country:c.country});setRevision(v=>v+1);};
   const reset = () => { setQ("");setYear("");setCompetition("");setSource("");setCountry("");setLevel("");setQuery({});setRevision((n) => n+1); };
   return <section className="msc-darts-bible" aria-label="Recherche mondiale des résultats de fléchettes">
     <style>{css}</style>
     <div className="msc-db-head"><strong>🏆 RÉSULTATS · {sportLabel.toLocaleUpperCase("fr")}</strong><small>Scores structurés · Sources identifiées lorsque disponibles</small></div>
+    {sport === "darts" && <div className="msc-db-actions"><button className={mode === "results" ? "msc-db-search" : "msc-db-reset"} type="button" aria-pressed={mode === "results"} onClick={()=>setMode("results")}>RÉSULTATS</button><button className={mode === "players" ? "msc-db-search" : "msc-db-reset"} type="button" aria-pressed={mode === "players"} onClick={()=>setMode("players")}>JOUEURS · ★ FAVORIS</button><button className={mode === "organizations" ? "msc-db-search" : "msc-db-reset"} type="button" aria-pressed={mode === "organizations"} onClick={()=>setMode("organizations")}>RÉPERTOIRE</button><button className={mode === "coverage" ? "msc-db-search" : "msc-db-reset"} type="button" aria-pressed={mode === "coverage"} onClick={()=>setMode("coverage")}>COUVERTURE</button></div>}
+    {sport === "darts" && mode === "coverage" ? <DartsCoverageAudit/> : <>
     <form className="msc-db-fields" onSubmit={(e) => {e.preventDefault();runSearch();}}>
       <input aria-label="Joueur, tournoi ou score" value={q} onChange={(e)=>setQ(e.target.value)} placeholder="Joueur, tournoi, ligue, club…" />
       <select aria-label="Année" value={year} onChange={(e)=>setYear(e.target.value)}><option value="">Toutes les années</option>{YEARS.map((v)=><option value={v} key={v}>{v}</option>)}</select>
-      <select aria-label="Source" value={source} onChange={(e)=>setSource(e.target.value)}><option value="">Toutes les sources</option>{(sport === "darts" ? ["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS"] : nonDartsSources).map(name=><option key={name} value={name}>{name}</option>)}</select>
+      <select aria-label="Source" value={source} onChange={(e)=>setSource(e.target.value)}><option value="">Toutes les sources</option>{(sport === "darts" ? Array.from(new Set(["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS",...nonDartsSources,...(source?[source]:[])])) : nonDartsSources).map(name=><option key={name} value={name}>{name}</option>)}</select>
       <select aria-label="Niveau" value={level} onChange={(e)=>setLevel(e.target.value)}><option value="">Tous niveaux</option><option value="elite">Élite</option><option value="pro">Pro</option><option value="semi_pro">Semi-pro</option><option value="amateur">Amateur</option><option value="grassroots">Clubs / ligues</option><option value="mixed">Mixte</option></select>
       <input aria-label="Compétition" value={competition} onChange={(e)=>setCompetition(e.target.value)} placeholder="Filtrer par compétition…" />
       <select aria-label="Pays" value={country} onChange={(e)=>setCountry(e.target.value)}><option value="">Tous pays</option>{COUNTRIES.map(({code,name})=><option key={code} value={code}>{name}</option>)}</select>
@@ -156,15 +167,16 @@ export default function DartsResultsExplorer({ localResults = [], sport = "darts
     {page?.partial && <div className="msc-db-warning">Couverture partielle : les plateformes sans API, sans licence ou sans export autorisé ne sont pas indexées. Le chargement par pages ne prouve pas l’exhaustivité d’un circuit.</div>}
     {page?.warnings?.map((warning,i)=><div key={`${i}-${warning}`} className="msc-db-warning">{warning}</div>)}
     {!rows.length && hasNextPage && !loading && <div className="msc-db-warning">Aucun match dans les premières archives consultées. La recherche peut continuer sur les mois plus anciens grâce au bouton ci-dessous.</div>}
-    {rows.length ? <div style={{display:"grid",gap:6}}>{rows.slice(0,visible).map((row)=>{
+    {sport === "darts" && mode === "organizations" ? <DartsOrganizationDirectory rows={rows} fixtures={fixtures} events={events} sources={sources} index={competitionIndex} loading={loading} more={hasNextPage} onCompetition={searchCompetition} onPlayer={searchHistory}/> : sport === "darts" && mode === "players" ? <DartsPlayerDirectory rows={rows} loading={loading} more={hasNextPage} onHistory={searchHistory} onCompetition={searchCompetition}/> : rows.length ? <div style={{display:"grid",gap:6}}>{rows.slice(0,visible).map((row)=>{
       const sourceUrl = /^https:\/\//i.test(String(row.sourceUrl || "")) ? row.sourceUrl : undefined;
-      return <article className="msc-db-result" key={resultKey(row)}>
+      return <article className="msc-db-result" key={sport === "darts" ? directoryMatchKey(row) : resultKey(row)}>
         <small>{dateText(row.playedOn)}<div className="msc-db-comp" translate="no">{row.competition || "Compétition non indiquée"}</div><div>{row.round ? String(row.round).replace(/_/g," ") : ""}</div></small>
         <div className="msc-db-names" translate="no"><span>{row.winner?.name || "—"}<b className="msc-db-score">{row.winner?.score ?? "—"}</b></span><span>{row.loser?.name || "—"}<b className="msc-db-score">{row.loser?.score ?? "—"}</b></span></div>
         {sourceUrl ? <a className="msc-db-source" href={sourceUrl} target="_blank" rel="noopener noreferrer">{row.sourceName || "Voir la source"} ↗</a> : <span style={{fontSize:10,color:"#99aabd"}}>{row.sourceName || "Source non indiquée"}</span>}
       </article>;
     })}</div> : !loading && !hasNextPage && <div className="msc-db-empty">Aucun score vérifié pour cette recherche. Essaie une autre année, un autre joueur ou vérifie la connexion des fournisseurs affichée ci-dessus.</div>}
-    {rows.length > visible && <button className="msc-db-more" type="button" onClick={()=>setVisible((n)=>n+INITIAL_VISIBLE)}>AFFICHER {Math.min(INITIAL_VISIBLE,rows.length-visible)} RÉSULTATS DE PLUS</button>}
-    {hasNextPage && rows.length <= visible && <button className="msc-db-more" type="button" disabled={loadingMore} onClick={()=>void loadMore()}>{loadingMore ? "CHARGEMENT…" : "CHARGER LA PAGE SUIVANTE DES FOURNISSEURS"}</button>}
+    {(sport !== "darts" || mode === "results") && rows.length > visible && <button className="msc-db-more" type="button" onClick={()=>setVisible((n)=>n+INITIAL_VISIBLE)}>AFFICHER {Math.min(INITIAL_VISIBLE,rows.length-visible)} RÉSULTATS DE PLUS</button>}
+    {hasNextPage && (sport === "darts" && mode !== "results" || rows.length <= visible) && <button className="msc-db-more" type="button" disabled={loadingMore} onClick={()=>void loadMore()}>{loadingMore ? "CHARGEMENT…" : "CHARGER LA PAGE SUIVANTE DES FOURNISSEURS"}</button>}
+    </>}
   </section>;
 }

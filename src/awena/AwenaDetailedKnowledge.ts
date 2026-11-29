@@ -1,3 +1,4 @@
+import { DARTS_PUBLIC_RULE_AUDIT } from "../games/dartsPublicRulesAudit";
 export type AwenaModeLike = {
   id: string;
   label: string;
@@ -1432,6 +1433,14 @@ function renderSections(sections: Section[]) {
 
 export function detailedRulesText(mode: AwenaModeLike) {
   const deep = DEEP[mode.id]?.rules;
+  const audit = DARTS_PUBLIC_RULE_AUDIT[mode.id];
+  if (audit?.status === "available" && audit.options.length) {
+    return renderSections([
+      { title: "PRINCIPE", body: mode.summary },
+      { title: "RÈGLES ET OPTIONS DOCUMENTÉES", bullets: audit.options },
+      ...(deep || []),
+    ]);
+  }
   if (deep?.length) return renderSections(deep);
 
   // RÈGLES = uniquement le fonctionnement du jeu. Les variantes réglables,

@@ -181,3 +181,57 @@ export async function searchDartsV2Archive(bucket:R2Bucket|null|undefined,filter
     partitionsScanned:inspected,archivePartial:truncated || part<periods.length,
     latestPartition:sorted[0]||null,earliestPartition:sorted.at(-1)||null};
 }
+
+/** P5: read-only inventory of persisted score records, not a world coverage estimate. */
+export type CoverageSource = "dartsapi"|"dartup"|"dartconnect";
+export type CoverageRun = {source:CoverageSource;mode:"recent"|"backfill"|"repair";state:"ok"|"empty"|"partial"|"error";accepted:number;updatedAt:string;periods:{period:string;pages:number;complete:boolean}[]};
+export type CoveragePartition = {key:string;source:string;period:string;state:"read"|"unreadable";count:number;countries:Record<string,number>;updatedAt:string|null};
+export type CoveragePage = {year:string;period:string;storage:boolean;indexComplete:boolean;months:{period:string;sources:string[]}[];partitions:CoveragePartition[];nextCursor:string|null;runs:CoverageRun[];providers:{id:CoverageSource;configured:boolean;calendarOnly?:boolean}[];asOf:string};
+const COVERAGE_RUN_PREFIX="sports-live-results/v2/coverage/runs";
+export async function saveDartsCoverageRun(bucket:R2Bucket,run:CoverageRun) {
+  // One latest record per source and mode; no token, URL, raw errors or player data.
+  await bucket.put(`${COVERAGE_RUN_PREFIX}/${run.source}/${run.mode}.json`,JSON.stringify(run),{httpMetadata:{contentType:"application/json"}});
+}
+export async function readDartsCoverage(bucket:R2Bucket|undefined,period:string,cursor:string,providers:CoveragePage["providers"]):Promise<CoveragePage> {
+  if (!PERIOD_REGEX.test(period)) throw new Error("invalid_period");
+  const year=period.slice(0,4);
+  const out:CoveragePage={year,period,storage:!!bucket,indexComplete:false,months:[],partitions:[],nextCursor:null,runs:[],providers,asOf:new Date().toISOString()};
+  if (!bucket) return out;
+  const prefix=`${DARTS_ARCHIVE_V2_PREFIX}/${year}/`;
+  // A bounded annual inventory; a truncated listing cannot prove missing months.
+  const index=await bucket.list({prefix,limit:1000});
+  const months=new Map<string,Set<string>>();
+  for (const obj of index.objects) {
+    const m=/\/(0[1-9]|1[0-2])\/([a-z0-9_-]{2,64})\.json$/.exec(obj.key.slice(prefix.length-1));
+    if (!m) continue;
+    const p=`${year}-${m[1]}`;const sources=months.get(p)||new Set<string>();sources.add(m[2]);months.set(p,sources);
+  }
+  out.indexComplete=!index.truncated;
+  out.months=Array.from(months,([period,sources])=>({period,sources:[...sources].sort()})).sort((a,b)=>a.period.localeCompare(b.period));
+  const list=await bucket.list({prefix:`${prefix}${period.slice(5)}/`,limit:6,...(cursor?{cursor}:{})});
+  if (list.truncated && !list.cursor) throw new Error("coverage_cursor_unavailable");
+  out.nextCursor=list.truncated?list.cursor:null;
+  out.partitions=await Promise.all(list.objects.filter(o=>/\/[a-z0-9_-]{2,64}\.json$/.test(o.key)).map(async o=>{
+    const source=o.key.split('/').at(-1)!.slice(0,-5);
+    const entry:CoveragePartition={key:o.key,source,period,state:"unreadable",count:0,countries:{},updatedAt:null};
+    try {
+      const object=await bucket.get(o.key);const doc=object?await object.json() as ArchiveDocument<VerifiedDartsScore>:null;
+      if (!doc || doc.version!==2 || doc.sport!=="darts" || doc.period!==period || doc.sourceId!==source || !Array.isArray(doc.results)) return entry;
+      for (const row of doc.results) {
+        if (!row || !validVerifiedResult(row) || archivePeriod(String(row.playedOn||""))!==period) continue;
+        const code=String(row.competitionMeta?.countryCode||"").toUpperCase();const country=/^[A-Z]{2}$/.test(code)?code:"unknown";
+        entry.countries[country]=(entry.countries[country]||0)+1;entry.count++;
+      }
+      entry.state="read";entry.updatedAt=typeof doc.updatedAt==="string"?doc.updatedAt:null;
+    } catch { /* unreadable is not zero coverage */ }
+    return entry;
+  }));
+  for(const source of ["dartsapi","dartup","dartconnect"] as const) {
+    for(const mode of (source==="dartsapi"?["recent","backfill","repair"]:["recent"]) as CoverageRun["mode"][]) {
+      const obj=await bucket.get(`${COVERAGE_RUN_PREFIX}/${source}/${mode}.json`);
+      const run=obj?await obj.json().catch(()=>null) as CoverageRun|null:null;
+      if(run?.source===source && run.mode===mode) out.runs.push(run);
+    }
+  }
+  return out;
+}

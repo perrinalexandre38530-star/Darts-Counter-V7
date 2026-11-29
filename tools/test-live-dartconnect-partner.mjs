@@ -10,6 +10,13 @@ const ts=(()=>{try{return require('typescript');}catch{return require(path.join(
 function transpile(src,name){return ts.transpileModule(src,{fileName:name,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;}
 const archiveModule={exports:{}};
 vm.runInNewContext(transpile(fs.readFileSync(new URL('../src/sportsLive/dartsArchiveV254.ts',import.meta.url),'utf8'),'archive.ts'),{module:archiveModule,exports:archiveModule.exports,Date,Map,Set,Number,String,URL,console},{filename:'archive.cjs'});
+const modules=new Map();
+function loadLocal(name){
+  if(modules.has(name))return modules.get(name).exports;
+  const mod={exports:{}};modules.set(name,mod);
+  vm.runInNewContext(transpile(fs.readFileSync(new URL(`../src/sportsLive/${name}.ts`,import.meta.url),'utf8'),`${name}.ts`),{module:mod,exports:mod.exports,require:id=>loadLocal(id.split('/').at(-1)),URL,Date,Map,Set,Number,String,console});
+  return mod.exports;
+}
 const source=fs.readFileSync(new URL('../functions/api/sports-live/[[path]].ts',import.meta.url),'utf8')+'\nexport {authorizedDartConnectCalendar,authorizedDartConnectScores,extendDartsWithPartners,dartsCompetitionMatches};';
 const module={exports:{}};
 const fakeR2=new Map();const etags=new Map();let etagSequence=0;
@@ -56,7 +63,7 @@ const upstream=async(uri,options)=>{
   return Response.json({data:[]});
 };
 vm.runInNewContext(transpile(source,'backend.ts'),{
-  module,exports:module.exports,require:(id)=>id.endsWith('dartsArchiveV254')?archiveModule.exports:{},
+  module,exports:module.exports,require:(id)=>id.endsWith('dartsArchiveV254')?archiveModule.exports:loadLocal(id.split('/').at(-1)),
   fetch:upstream,Request,Response,URL,URLSearchParams,TextEncoder,TextDecoder,AbortController,Buffer,Date,Map,Set,console,setTimeout,clearTimeout,crypto,
   caches:{default:{match:async()=>null,put:async()=>undefined}},
 },{filename:'backend.cjs'});
@@ -88,3 +95,10 @@ const stored=await (await get('darts/results-search?source=DartConnect&country=F
 assert.equal(stored.results.length,2);assert.equal(stored.results[0].sourceName,'DartConnect');
 assert.ok([...fakeR2.keys()].some(k=>k.endsWith('/dartconnect.json')));
 console.log('PASS DartConnect — official pagination, date-only, licensed snapshot, score validation, stale live, exact competition, R2 sync and search after disconnect');
+
+const audit=await (await get(`darts/coverage?period=${today.slice(0,7)}`,dcEnv)).json();
+assert.equal(audit.partitions.find(x=>x.source==='dartconnect').count,2);
+assert.equal(audit.partitions.find(x=>x.source==='dartconnect').countries.FR,2);
+assert.equal(audit.runs.find(x=>x.source==='dartconnect').state,'partial');
+assert.ok(!JSON.stringify(audit).includes('scores-secret'));
+console.log('PASS P5 DartConnect — persisted country count and partial snapshot telemetry');

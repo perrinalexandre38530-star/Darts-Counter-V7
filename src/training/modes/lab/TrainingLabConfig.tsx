@@ -225,7 +225,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
     if (preset.arcadeId) {
       const draft = loadTrainingArcadeDraft(accountParticipantId, preset.id);
       if (!draft) return;
-      onOpenChallenge(draft.config || makeChallengeTrainingConfig(preset, accountParticipantId), preset.id, {hits:draft.hits, assignments:draft.assignments, ghost:draft.ghost});
+      onOpenChallenge(draft.config || makeChallengeTrainingConfig(preset, accountParticipantId), preset.id, {hits:draft.hits, assignments:draft.assignments, ghost:draft.ghost, sessionId:draft.sessionId, createdAt:draft.createdAt});
     } else {
       const draft = loadTrainingChallengeDraft(accountParticipantId, preset.id);
       if (!draft) return;
@@ -807,7 +807,8 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
           </FloatingDetailSheet>}
 
 
-          <PrimaryNav items={tabs} activeId={tab} onChange={(id) => setTab(id as HubTab)} />
+          <div className="mssTrainingHubNavAnchor" aria-hidden="true" />
+          <PrimaryNav items={tabs} activeId={tab} onChange={(id) => { if (id === tab) return; setTab(id as HubTab); document.querySelector(".mssTrainingHubNavAnchor")?.scrollIntoView({block:"start", behavior:"instant"}); }} />
           {tab === "academy" && <TrainingAwenaAcademy participantId={accountParticipantId || null} />}
           {tab === "program" && <section className="mssTrainingHubWelcome" aria-label="Bienvenue au Centre d'entraînement" style={{ position: "relative", overflow: "hidden", margin: "12px 2px 8px", padding: "clamp(15px,3vw,25px)", borderRadius: 20, border: "1px solid rgba(255,142,112,.3)", background: "radial-gradient(circle at 92% 18%,rgba(255,159,139,.21),transparent 32%),radial-gradient(circle at 0 100%,rgba(216,110,96,.15),transparent 45%),linear-gradient(140deg,#15131c,#0a101d 60%,#15131c)", boxShadow: "0 14px 36px rgba(0,0,0,.22),inset 0 0 25px rgba(255,142,112,.035)" }}>
             <div aria-hidden style={{ position: "absolute", width: 158, height: 158, border: "2px solid rgba(255,142,112,.20)", borderRadius: "50%", top: -45, right: -58, boxShadow: "0 0 0 25px rgba(255,142,112,.045),0 0 0 54px rgba(255,142,112,.025)", pointerEvents: "none" }}/>

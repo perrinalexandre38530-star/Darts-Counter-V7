@@ -1,3 +1,4 @@
+import type { DartsOrganizationRef } from "./dartsOrganizationMetadata";
 import type { SportId } from "../contexts/SportContext";
 
 export type SportLiveSportId =
@@ -103,6 +104,7 @@ export type SportLiveLocaleProfile = {
 };
 
 export type SportLiveCompetitionMeta = {
+  organizations?: DartsOrganizationRef[];
   continent?: string | null;
   countryCode?: string | null;
   countryName?: string | null;

@@ -240,7 +240,7 @@ function toKnowledge(game: DartsGameDef): AwenaModeKnowledge {
     tip: override.tip || defaultTip(game),
     howToPlayInApp: override.howToPlayInApp || defaultHowToPlay(game),
     configRoute: game.tab === "mode_not_ready" ? undefined : game.tab,
-    tickerSrc: tickerFor(game),
+    get tickerSrc() { return tickerFor(game); },
     sport: "darts",
     category: CATEGORY_LABELS[game.category] || game.category,
     maxPlayers: game.maxPlayers,
@@ -260,7 +260,7 @@ const MODES: AwenaModeKnowledge[] = dartsGameRegistry.filter((game) => game.read
 function matches(mode: AwenaModeKnowledge, raw: string) {
   const value = normalize(raw);
   if (!value) return false;
-  return mode.aliases.some((alias) => value.includes(alias));
+  return mode.aliases.some((alias) => (` ${value} `).includes(` ${alias} `));
 }
 
 function actionFor(mode: AwenaModeKnowledge, currentRoute?: string): AwenaAction[] {
@@ -291,7 +291,9 @@ export function routeToAwenaMode(route?: string): AwenaModeKnowledge | null {
 }
 
 export function findAwenaMode(input?: string, rememberedModeOrRoute?: string): AwenaModeKnowledge | null {
-  const explicit = MODES.find((mode) => matches(mode, input || ""));
+  const value = normalize(input || "");
+  const explicit = MODES.map(mode => ({ mode, score: Math.max(0, ...mode.aliases.filter(alias => (` ${value} `).includes(` ${alias} `)).map(alias => alias.length)) }))
+    .filter(entry => entry.score > 0).sort((a, b) => b.score - a.score)[0]?.mode;
   if (explicit) return explicit;
 
   const rememberedById = MODES.find((mode) => normalize(mode.id) === normalize(rememberedModeOrRoute || ""));

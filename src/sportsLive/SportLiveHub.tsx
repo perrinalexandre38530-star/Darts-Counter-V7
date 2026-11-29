@@ -2315,7 +2315,7 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
             <div><b>{resultRows.length}</b><small>scores chargés</small></div>
           </div>
           <>
-              <DartsResultsExplorer sport={liveSport} lang={lang} localResults={resultRows} />
+              <DartsResultsExplorer sport={liveSport} lang={lang} localResults={resultRows} fixtures={fixtureRows} events={eventRows.filter(e=>e.status!=="live"||isFreshDartConnect(e))} sources={allSportSources} competitionIndex={competitionIndex} />
               <details style={{ marginTop: 12 }}>
                 <summary style={{ padding: "12px 14px", border: "1px solid #354353", borderRadius: 10, background: "#101a25", color: "#f2d85f", fontWeight: 900, fontSize: 12, cursor: "pointer" }}>VOIR AUSSI LES FICHES COMPÉTITIONS ET LES ARCHIVES DÉJÀ CHARGÉES · {resultRows.length}</summary>
                 <div style={{ marginTop: 10 }}>

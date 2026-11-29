@@ -37,7 +37,7 @@ const bucket={
 const calls=[];
 const today=new Date().toISOString().slice(0,10);
 const tournament={id:'cup',dctv_title:'Coupe test',start_date:today+'T00:00:00.000000Z',country_code:'FR',city:'Lyon',closed:'N'};
-const score={id:'match-1',competition:'Coupe test',playedOn:today,round:'Final',winner:{name:'A Test',score:6,matchStats:{average3:78.25,count180:0,highestCheckout:170,checkoutHits:6,checkoutAttempts:10}},loser:{name:'B Test',score:3,matchStats:{average3:999,count180:-1,highestCheckout:171,checkoutHits:5,checkoutAttempts:2,legsWon:3}},competitionMeta:{countryCode:'FR',level:'amateur'},sourceUrl:'https://tv.dartconnect.com/'};
+const score={id:'match-1',competition:'Coupe test',playedOn:today,round:'Final',winner:{name:'A Test',score:6,organizations:[{kind:'club',id:'club-a',name:'Club A',logoUrl:'https://tv.dartconnect.com/club.png'},{kind:'club',name:'Bad',websiteUrl:'javascript:alert(1)'}],matchStats:{average3:78.25,count180:0,highestCheckout:170,checkoutHits:6,checkoutAttempts:10}},loser:{name:'B Test',score:3,matchStats:{average3:999,count180:-1,highestCheckout:171,checkoutHits:5,checkoutAttempts:2,legsWon:3}},competitionMeta:{countryCode:'FR',level:'amateur',organizations:[{kind:'league',id:'league-1',name:'Ligue test',countryCode:'FR',logoUrl:'https://evil.test/logo.png'}]},sourceUrl:'https://tv.dartconnect.com/'};
 let snapshot={source:'dartconnect',schemaVersion:1,generatedAt:new Date().toISOString(),results:[score,{...score,id:'match-2'},{...score,id:'bad',winner:{name:'A',score:null}}],events:[{id:'cup',title:'Coupe test',startsAt:today,status:'live',competitionMeta:{countryCode:'FR'}}],live:[{id:'live-1',competition:'Coupe test',startsAt:today,players:[{name:'C',score:1},{name:'D',score:0}],competitionMeta:{countryCode:'FR'}}]};
 const structure={country:'FR',season:today.slice(0,4),competition:'Coupe test',sourceUrl:'https://tv.dartconnect.com/',tables:[{name:'Poule A',rows:[{position:1,name:'A Test',won:2,points:4}]}],bracket:[{id:'semi',name:'Demi-finale',order:1,matches:[{id:'semi1',participantA:'A Test',participantB:'C Test',scoreA:4,scoreB:1,status:'finished',nextMatchId:'final1'}]},{id:'final',name:'Finale',order:2,matches:[{id:'final1',participantA:'A Test',participantB:'B Test',scoreA:1,scoreB:0,status:'live',nextMatchId:'semi1'}]}]};
 snapshot.structures=[structure,{...structure,country:'BE'}];
@@ -83,6 +83,9 @@ const feed=await module.exports.authorizedDartConnectScores(dcEnv);
 assert.equal(feed.results.length,2);assert.equal(feed.live.length,1);assert.equal(feed.events[0].status,'live');
 assert.equal(feed.results[0].competitionMeta.countryCode,'FR');
 assert.equal(feed.results[0].winner.matchStats.average3,78.25);
+assert.equal(feed.results[0].winner.organizations[0].id,'club-a');
+assert.equal(feed.results[0].winner.organizations[1].websiteUrl,undefined);
+assert.equal(feed.results[0].competitionMeta.organizations[0].logoUrl,undefined);
 assert.equal(feed.results[0].winner.matchStats.count180,0);
 assert.equal(feed.results[0].loser.matchStats.average3,undefined);
 assert.equal(feed.results[0].loser.matchStats.checkoutHits,undefined);
@@ -109,6 +112,8 @@ assert.equal(sync.status,200);assert.equal((await sync.json()).dartConnectImport
 const stored=await (await get('darts/results-search?source=DartConnect&country=FR&level=amateur',{USER_DATA_BUCKET:bucket})).json();
 assert.equal(stored.results.length,2);assert.equal(stored.results[0].sourceName,'DartConnect');
 assert.equal(stored.results[0].winner.matchStats.average3,78.25);
+assert.equal(stored.results[0].winner.organizations[0].name,'Club A');
+assert.equal(stored.results[0].competitionMeta.organizations[0].name,'Ligue test');
 const offline={USER_DATA_BUCKET:bucket};
 const details=await module.exports.dartsCompetitionMatches(offline,new URL(`https://mss.test/?competition=Coupe%20test&countryCode=FR&season=${today.slice(0,4)}`));
 assert.equal(details.payload.matches.length,2);

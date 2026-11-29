@@ -1,3 +1,4 @@
+import type { DartsOrganizationRef } from "../sportsLive/dartsOrganizationMetadata";
 export type DartsLiveRegion =
   | "global"
   | "france"
@@ -59,6 +60,7 @@ export type DartsLiveLocaleProfile = {
 };
 
 export type DartsCompetitionMeta = {
+  organizations?: DartsOrganizationRef[];
   continent?: string | null;
   countryCode?: string | null;
   countryName?: string | null;
@@ -85,6 +87,7 @@ export type DartsMatchStats = {
 };
 
 export type DartsLivePlayer = {
+  organizations?: DartsOrganizationRef[];
   matchStats?: DartsMatchStats;
   id?: string | null;
   name: string;

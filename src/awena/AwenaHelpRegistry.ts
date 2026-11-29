@@ -84,6 +84,8 @@ export function registerAwenaHelp(route: string | undefined, title: string | und
   const t = clean(title || "");
   const body = clean(text || "");
   if (!r || !t || !body || body.length < 8) return;
+  const existing = registry.get(key(r, t));
+  if (existing?.text === body) return;
   registry.set(key(r, t), { route: r, title: t, text: body, updatedAt: Date.now() });
   if (registry.size > MAX_ENTRIES) {
     const oldest = Array.from(registry.entries()).sort((a, b) => a[1].updatedAt - b[1].updatedAt)[0]?.[0];

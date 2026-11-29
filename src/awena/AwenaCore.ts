@@ -148,6 +148,19 @@ export function buildAwenaReply(question: string, context: AwenaRuntimeContext):
   const navTopic = findAwenaNavigationTopic(question);
   const rememberedMode = findAwenaModeById(context.mode || rememberedModeId);
   const activeMode = mode || rememberedMode;
+  const previousTopic = String(context.extra?.awenaKnowledgeTopic || "");
+  const followup = /^(oui|oui merci|plus de details|details|detaille|explique davantage|vas y|je veux plus de details)$/.test(q);
+  const detailId = question.match(/^MSS-REGLES-DETAIL:([a-z0-9_-]+)$/i)?.[1] || (followup ? previousTopic.match(/^mode:([^:]+):rules-summary$/)?.[1] : undefined);
+  const detailedMode = detailId ? findAwenaModeById(detailId) : null;
+  if (detailedMode) return { text: detailedRulesText(detailedMode), modeId: detailedMode.id, knowledgeTopic: `mode:${detailedMode.id}:rules`, actions: actionsForAwenaMode(detailedMode, context.route) };
+  const rulesReply = (selected: NonNullable<typeof activeMode>): AwenaReply => {
+    const full = /detail|complet|exhaustif/.test(q);
+    const sentences = selected.summary.match(/[^.!?]+(?:[.!?]+|$)/g) || [selected.summary];
+    const summary = sentences.slice(0, 3).join("").trim();
+    return { text: full ? detailedRulesText(selected) : `## ${selected.label} — BUT DU JEU\n${summary}\n\nVeux-tu connaître les règles en détail ?`, modeId: selected.id,
+      knowledgeTopic: `mode:${selected.id}:${full ? "rules" : "rules-summary"}`,
+      actions: [...(!full ? [{ id: `details-${selected.id}`, label: "Oui, toutes les règles", kind: "ask" as const, prompt: `MSS-REGLES-DETAIL:${selected.id}` }] : []), ...actionsForAwenaMode(selected, context.route)] };
+  };
 
   if (!q) return { text: "Je suis là. Pose-moi une question sur l'application, un sport, un mode, sa configuration, ses règles ou ta partie.", modeId: mode?.id || context.mode || null };
 
@@ -188,12 +201,7 @@ Ma couche Guide Utilisateur V9.2 ajoute **${awenaUserGuideV92Count()} sujets pra
 
   // Un clic sur un bouton de mode est prioritaire sur tous les mots de la phrase.
   if (activeMode && forcedModeTopic === "rules") {
-    return {
-      text: detailedRulesText(activeMode),
-      modeId: activeMode.id,
-      actions: actionsForAwenaMode(activeMode, context.route),
-      knowledgeTopic: `mode:${activeMode.id}:rules`,
-    };
+    return rulesReply(activeMode);
   }
   if (activeMode && forcedModeTopic === "config") {
     return {
@@ -215,12 +223,7 @@ Ma couche Guide Utilisateur V9.2 ajoute **${awenaUserGuideV92Count()} sujets pra
     };
   }
   if (activeMode && explicitRulesIntent) {
-    return {
-      text: detailedRulesText(activeMode),
-      modeId: activeMode.id,
-      actions: actionsForAwenaMode(activeMode, context.route),
-      knowledgeTopic: `mode:${activeMode.id}:rules`,
-    };
+    return rulesReply(activeMode);
   }
 
   // Compréhension de l'écran courant : « que puis-je faire ici ? »,
@@ -492,11 +495,7 @@ If a player sets one of these zones, the next player must hit **that exact same 
           ],
         };
       }
-      return {
-        text: detailedRulesText(activeMode),
-        modeId: activeMode.id,
-        actions: actionsForAwenaMode(activeMode, context.route),
-      };
+      return rulesReply(activeMode);
     }
     if (sport) return { text: `${sport.description} Demande-moi le nom d'un mode précis pour sa règle détaillée. Modes connus : ${sport.modes.map((item) => item.label).join(", ")}.`, actions: actionForSport(sport) };
     return { text: `Dis-moi le mode que tu veux comprendre. Côté Fléchettes, ma base couvre maintenant les ${allAwenaModes().length} modes déclarés disponibles ; je connais aussi les principaux modes Pétanque, Baby-foot, Ping-pong, Mölkky, Dés et Football.` };

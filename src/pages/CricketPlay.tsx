@@ -41,6 +41,7 @@ import { History } from "../lib/history";
 import { SCORE_INPUT_LS_KEY } from "../lib/scoreInput/types";
 import { DartIconColorizable, CricketMarkIcon } from "../components/MaskIcon";
 import ShoveActivePlayerCard from "../components/ShoveActivePlayerCard";
+import Keypad from "../components/Keypad";
 import ShoveFloatingHeader from "../components/ShoveFloatingHeader";
 import CricketShoveMarksBoard from "../components/CricketShoveMarksBoard";
 import "../components/ShoveMatchMidZone.css";
@@ -2497,35 +2498,58 @@ return {
 ) : null}
 
 {/* Pavé MSS compact : seules les cibles de la variante et MISS sont proposées. */}
-{inputMethod === "keypad" ? (() => {
+{inputMethod === "keypad" ? (state.hiddenTargets ? (
+  /* HIDDEN : import direct du composant officiel X01, avec bulles distinctes. */
+  <div style={{ pointerEvents: finishedFlag || botThinking ? "none" : undefined, opacity: finishedFlag || botThinking ? .5 : 1 }}>
+    <Keypad
+      currentThrow={[]}
+      multiplier={hitMode === "T" ? 3 : hitMode === "D" ? 2 : 1}
+      onSimple={() => setHitMode("S")}
+      onDouble={() => setHitMode("D")}
+      onTriple={() => setHitMode("T")}
+      latchMultiplier
+      onNumber={(n) => registerHit(n)}
+      showMissOnZero
+      onBull={() => registerHit(25, 1)}
+      onCancel={handleUndo}
+      onBackspace={handleUndo}
+      onValidate={() => setShowEnd(true)}
+      validateLabel={finishedFlag ? "RÉSUMÉ" : "VALIDER"}
+      hidePreview
+      hideTotal
+      safeBottomPad={false}
+      equalFooterColumns
+      footerLeftSlot={<button type="button" onClick={() => registerHit(25, 1)} style={{ width: "100%", height: "clamp(44px, 8.5vw, 52px)", minWidth: 0, borderRadius: 12, border: "1px solid #22c55e", background: "#075b38", color: "#fff", fontSize: 11, fontWeight: 900, cursor: "pointer" }}>BULL25</button>}
+      centerSlot={<button type="button" onClick={() => registerHit(25, 2)} style={{ width: "100%", height: "clamp(44px, 8.5vw, 52px)", minWidth: 0, borderRadius: 12, border: "1px solid #ef4444", background: "#9b1c25", color: "#fff", fontSize: 10, fontWeight: 900, cursor: "pointer", pointerEvents: "auto" }}>BULL50</button>}
+    />
+  </div>
+) : (() => {
   const raw = (state.targets ?? (state.extended ? CRICKET_EXTENDED_UI_TARGETS : CRICKET_UI_TARGETS)) as number[];
-  // Hidden Cricket exige l'accès aux vingt secteurs pour découvrir les cibles invisibles.
-  const digits = (state.hiddenTargets
-    ? Array.from({ length: 20 }, (_, index) => index + 1)
-    : raw.filter((target) => target >= 1 && target <= 20))
+  const digits = raw.filter((target) => target >= 1 && target <= 20)
     .filter((value, index, values) => values.indexOf(value) === index)
     .sort((a, b) => b - a);
   const locked = finishedFlag || botThinking;
+  const compactHidden = !!state.hiddenTargets;
   const cell: React.CSSProperties = {
-    minHeight: 48, borderRadius: 12, border: "1px solid rgba(246,194,86,.43)",
+    minHeight: compactHidden ? 42 : 48, borderRadius: 12, border: "1px solid rgba(246,194,86,.43)",
     background: "linear-gradient(180deg,#292114,#100f13)", color: "#f6c256",
-    fontWeight: 1000, fontSize: 19, cursor: locked ? "not-allowed" : "pointer",
+    fontWeight: 1000, fontSize: compactHidden ? 17 : 19, cursor: locked ? "not-allowed" : "pointer",
     opacity: locked ? .45 : 1, touchAction: "manipulation",
   };
   const modButton = (mode: HitMode, label: string, tone: string) => {
     const active = hitMode === mode;
     return <button key={mode} type="button" disabled={locked} aria-pressed={active}
-      onClick={() => setHitMode(mode)} style={{ minHeight: 42, borderRadius: 12,
+      onClick={() => setHitMode(mode)} style={{ minHeight: compactHidden ? 40 : 42, borderRadius: 12,
         border: `1px solid ${tone}${active ? "" : "88"}`,
         background: active ? `${tone}42` : `${tone}16`, color: mode === "S" ? "#f2f3f5" : tone,
-        fontSize: 12, fontWeight: 1000, cursor: locked ? "not-allowed" : "pointer",
+        fontSize: compactHidden ? 11 : 12, fontWeight: 1000, cursor: locked ? "not-allowed" : "pointer",
         boxShadow: active ? `0 0 12px ${tone}66` : "none", opacity: locked ? .45 : 1,
       }}>{label}</button>;
   };
   const showModeButtons = !state.doubleOnly || !!state.allowTripleMaster;
   const forcedLabelPrefix = state.doubleOnly ? (hitMode === "T" && state.allowTripleMaster ? "T" : "D") : "";
-  return <div aria-label={state.hiddenTargets ? "Keypad complet Hidden Cricket" : "Pavé Cricket compact"} style={{ display: "grid", gap: 8 }}>
-    {showModeButtons ? <div style={{ display: "grid", gridTemplateColumns: `repeat(${state.doubleOnly ? 2 : 3},minmax(0,1fr))`, gap: 7 }}>
+  return <div aria-label={state.hiddenTargets ? "Keypad X01 complet Hidden Cricket" : "Pavé Cricket compact"} style={{ display: "grid", gap: compactHidden ? 6 : 8 }}>
+    {showModeButtons ? <div style={{ display: "grid", gridTemplateColumns: `repeat(${state.doubleOnly ? 2 : 3},minmax(0,1fr))`, gap: compactHidden ? 6 : 7 }}>
       {state.doubleOnly ? <>
         {modButton("D", "DOUBLE", "#28bce9")}
         {state.allowTripleMaster ? modButton("T", "TRIPLE", "#d946ef") : null}
@@ -2535,22 +2559,33 @@ return {
         {modButton("T", "TRIPLE", "#d946ef")}
       </>}
     </div> : null}
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${state.hiddenTargets ? 5 : Math.min(3, Math.max(1, digits.length))},minmax(0,1fr))`, gap: state.hiddenTargets ? 6 : 7 }}>
+    {state.hiddenTargets ? <div style={{ display: "grid", gap: 6 }}>
+      {hiddenKeypadRows.map((row, rowIndex) => <div key={rowIndex} style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: 6 }}>
+        {row.map((value) => {
+          const isMiss = value === 0;
+          return <button key={value} type="button" disabled={locked}
+            onClick={() => registerHit(isMiss ? 0 : value, state.doubleOnly ? (hitMode === "T" && state.allowTripleMaster ? 3 : 2) : undefined)}
+            style={isMiss ? { ...cell, background: "#bd812d", border: "1px solid #efad46", color: "#422709", fontSize: 11 } : cell}>
+            {isMiss ? "MISS" : (state.doubleOnly ? `${forcedLabelPrefix}${value}` : value)}
+          </button>;
+        })}
+      </div>)}
+    </div> : <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, digits.length))},minmax(0,1fr))`, gap: 7 }}>
       {digits.map((value) => <button key={value} type="button" disabled={locked}
-        onClick={() => registerHit(value, state.doubleOnly ? (hitMode === "T" && state.allowTripleMaster ? 3 : 2) : undefined)} style={state.hiddenTargets ? { ...cell, minHeight: 48, fontSize: 18, borderRadius: 12 } : cell}>{state.doubleOnly ? `${forcedLabelPrefix}${value}` : value}</button>)}
-    </div>
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${state.doubleOnly ? 2 : 3},minmax(0,1fr))`, gap: 7 }}>
-      {!state.doubleOnly ? <button type="button" disabled={locked} onClick={() => registerHit(25,1)} style={{ ...cell, minHeight: 43, background: "#075b38", border: "1px solid #22c55e", color: "#fff", fontSize: 12 }}>BULL25</button> : null}
-      <button type="button" disabled={locked} onClick={() => registerHit(25,2)} style={{ ...cell, minHeight: 43, background: "#9b1c25", border: "1px solid #ef4444", color: "#fff", fontSize: 12 }}>{state.doubleOnly ? "DBULL" : "BULL50"}</button>
-      <button type="button" disabled={locked} onClick={() => registerHit(0,1)} style={{ ...cell, minHeight: 43, background: "#bd812d", border: "1px solid #efad46", color: "#422709", fontSize: 12 }}>MISS</button>
+        onClick={() => registerHit(value, state.doubleOnly ? (hitMode === "T" && state.allowTripleMaster ? 3 : 2) : undefined)} style={cell}>{state.doubleOnly ? `${forcedLabelPrefix}${value}` : value}</button>)}
+    </div>}
+    <div style={{ display: "grid", gridTemplateColumns: state.hiddenTargets ? (state.doubleOnly ? "1fr" : "1fr 1fr") : `repeat(${state.doubleOnly ? 2 : 3},minmax(0,1fr))`, gap: 7 }}>
+      {!state.doubleOnly ? <button type="button" disabled={locked} onClick={() => registerHit(25,1)} style={{ ...cell, minHeight: compactHidden ? 41 : 43, background: "#075b38", border: "1px solid #22c55e", color: "#fff", fontSize: 12 }}>1/2 BULL</button> : null}
+      <button type="button" disabled={locked} onClick={() => registerHit(25,2)} style={{ ...cell, minHeight: compactHidden ? 41 : 43, background: "#9b1c25", border: "1px solid #ef4444", color: "#fff", fontSize: 12 }}>{state.doubleOnly ? "DBULL" : "BULL"}</button>
+      {!state.hiddenTargets ? <button type="button" disabled={locked} onClick={() => registerHit(0,1)} style={{ ...cell, minHeight: compactHidden ? 41 : 43, background: "#bd812d", border: "1px solid #efad46", color: "#422709", fontSize: 12 }}>MISS</button> : null}
     </div>
   </div>;
-})() : <div style={{ textAlign: "center", fontSize: 11, color: "#b1bacd", padding: 8 }}>Touche la cible pour enregistrer chaque fléchette, y compris les MISS.</div>}
+})()) : <div style={{ textAlign: "center", fontSize: 11, color: "#b1bacd", padding: 8 }}>Touche la cible pour enregistrer chaque fléchette, y compris les MISS.</div>}
 
 </section>
 
-{/* BAS : ANNULER / RESUME */}
-<div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+{/* HIDDEN dispose déjà des actions natives ANNULER / VALIDER du keypad X01. */}
+{!(inputMethod === "keypad" && state.hiddenTargets) ? <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
   <button
     type="button"
     onClick={handleUndo}
@@ -2595,7 +2630,7 @@ return {
   >
     {finishedFlag ? "Résumé" : "Valider"}
   </button>
-</div>
+</div> : null}
   </>);
 
   return (

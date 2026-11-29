@@ -58,6 +58,7 @@ export type ChallengeComparableSummary = {
   delta: number | null;
   best: number | null;
   latestPoints: number | null;
+  bestPoints: number | null;
   latestAt: number | null;
   rulesKey: string | null;
 };
@@ -73,13 +74,14 @@ export function summarizeComparableChallengeSessions(
   if (!latestRow) return {
     attempts: all.length, comparableAttempts: 0, comparisonExcluded: all.length,
     latest: null, previous: null, delta: null, best: null,
-    latestPoints: null, latestAt: null, rulesKey: null,
+    latestPoints: null, bestPoints: null, latestAt: null, rulesKey: null,
   };
   const key = challengeRulesFingerprint(latestRow.config);
   const same = all.filter((row) => challengeRulesFingerprint(row.config) === key
     && challengeSessionPerformance(row) !== null);
   const latest = challengeSessionPerformance(same[0]);
   const previous = same.length > 1 ? challengeSessionPerformance(same[1]) : null;
+  const measuredPoints = same.map(row => row.points).filter((points): points is number => typeof points === "number" && Number.isFinite(points));
   return {
     attempts: all.length,
     comparableAttempts: same.length,
@@ -88,6 +90,7 @@ export function summarizeComparableChallengeSessions(
     delta: latest !== null && previous !== null ? latest - previous : null,
     best: same.length ? Math.max(...same.map((row) => challengeSessionPerformance(row)!)) : null,
     latestPoints: Number.isFinite(Number(same[0].points)) ? Number(same[0].points) : null,
+    bestPoints: measuredPoints.length ? Math.max(...measuredPoints) : null,
     latestAt: Number(same[0].endedAt) || null,
     rulesKey: key,
   };

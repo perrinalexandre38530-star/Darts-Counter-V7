@@ -109,7 +109,7 @@ async function localizeAction(action: AwenaAction, target: string): Promise<Awen
   if (baseLang(target) === "fr") return action;
   const [label, prompt] = await Promise.all([
     translateText(action.label, "fr", target),
-    action.prompt ? translateText(action.prompt, "fr", target) : Promise.resolve(undefined),
+    action.prompt?.startsWith("MSS-REGLES-DETAIL:") ? Promise.resolve(action.prompt) : action.prompt ? translateText(action.prompt, "fr", target) : Promise.resolve(undefined),
   ]);
   return { ...action, label, prompt };
 }

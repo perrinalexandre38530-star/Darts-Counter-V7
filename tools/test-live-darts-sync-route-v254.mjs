@@ -10,6 +10,8 @@ const ts=(()=>{try{return require('typescript');}catch{return require(path.join(
 function transpile(src,name){return ts.transpileModule(src,{fileName:name,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;}
 const archiveModule={exports:{}};
 vm.runInNewContext(transpile(fs.readFileSync(new URL('../src/sportsLive/dartsArchiveV254.ts',import.meta.url),'utf8'),'archive.ts'),{module:archiveModule,exports:archiveModule.exports,Date,Map,Set,Number,String,URL,console},{filename:'archive.cjs'});
+const metadataModule={exports:{}};
+vm.runInNewContext(transpile(fs.readFileSync(new URL('../src/sportsLive/dartsOrganizationMetadata.ts',import.meta.url),'utf8'),'metadata.ts'),{module:metadataModule,exports:metadataModule.exports,URL,Set,Array});
 const source=fs.readFileSync(new URL('../functions/api/sports-live/[[path]].ts',import.meta.url),'utf8');
 const module={exports:{}};
 const fakeR2=new Map();const etags=new Map();let etagSequence=0;
@@ -42,7 +44,7 @@ const upstream=async(uri)=>{
   return Response.json({data:[]});
 };
 vm.runInNewContext(transpile(source,'backend.ts'),{
-  module,exports:module.exports,require:(id)=>id.endsWith('dartsArchiveV254')?archiveModule.exports:{},
+  module,exports:module.exports,require:(id)=>id.endsWith('dartsArchiveV254')?archiveModule.exports:id.endsWith('dartsOrganizationMetadata')?metadataModule.exports:{},
   fetch:upstream,Request,Response,URL,URLSearchParams,TextEncoder,TextDecoder,AbortController,Buffer,Date,Map,Set,console,setTimeout,clearTimeout,crypto,
   caches:{default:{match:async()=>null,put:async()=>undefined}},
 },{filename:'backend.cjs'});
@@ -70,3 +72,34 @@ assert.deepEqual(partner.results.map(x=>x.competition),['Club Open']);
 assert.equal(partner.archivePersistent,true);
 assert.equal((await (await get('darts/results-search?country=WRONG')).json()).error,'invalid_country');
 console.log('PASS V254 — secure scheduled POST, DartsAPI pages, R2 partitions, sync telemetry, import rights and searchable provider records');
+
+// P5: audit counts are independent of the result search and never include directory links.
+const now=new Date().toISOString().slice(0,7);
+const audit=await (await get(`darts/coverage?period=${now}`)).json();
+assert.equal(audit.storage,true);assert.ok(audit.months.some(x=>x.period===now&&x.sources.includes('dartsapi')));
+assert.equal(audit.partitions.find(x=>x.source==='dartsapi').count,1);
+assert.equal(audit.partitions.find(x=>x.source==='dartsapi').countries.GB,1);
+assert.equal(audit.runs.find(x=>x.source==='dartsapi'&&x.mode==='recent').state,'ok');
+assert.equal(audit.providers.find(x=>x.id==='dartconnect').configured,false);
+assert.ok(!JSON.stringify(audit).includes('fixture-api-key'));
+const catalogOnly=await (await get('darts/coverage?period=2024-09',{USER_DATA_BUCKET:bucket,DARTCONNECT_API_KEY:'private-calendar'})).json();
+assert.equal(catalogOnly.providers.find(x=>x.id==='dartconnect').calendarOnly,true);
+assert.equal(catalogOnly.partitions.find(x=>x.source==='partner-ligue-test').count,1);
+assert.equal(catalogOnly.partitions.find(x=>x.source==='partner-ligue-test').countries.unknown,1);
+const checkpoint=fakeR2.get('sports-live-results/v2/jobs/dartsapi/backfill.json');
+assert.equal((await post('darts/results-sync',{mode:'repair',period:'2024-08'},'')).status,401);
+assert.equal((await post('darts/results-sync',{mode:'repair',period:'2024-13'})).status,400);
+const repaired=await (await post('darts/results-sync',{mode:'repair',period:'2024-08'})).json();
+assert.equal(repaired.mode,'repair');assert.equal(repaired.runs[0].completed,true);
+assert.equal(fakeR2.get('sports-live-results/v2/jobs/dartsapi/backfill.json'),checkpoint);
+const repairAudit=await (await get('darts/coverage?period=2024-08')).json();
+assert.equal(repairAudit.partitions[0].count,1);assert.ok(repairAudit.runs.some(x=>x.mode==='repair'));
+const disconnected=await (await get('darts/coverage?period=2024-08',{})).json();assert.equal(disconnected.storage,false);assert.equal(disconnected.indexComplete,false);
+assert.equal((await get('darts/coverage?period=2024-13')).status,400);
+const fixture={id:'m',competition:'Club Cup',playedOn:'2024-08-01',winner:{name:'A',score:2},loser:{name:'B',score:0},competitionMeta:{countryCode:'FR'}};
+for(let i=0;i<7;i++)await archiveModule.exports.appendDartsArchiveMonth(bucket,'2024-08',`partner-test-${i}`,[fixture]);
+await bucket.put('sports-live-results/v2/darts/2024/08/partner-corrupt.json','not-json');
+const first=await (await get('darts/coverage?period=2024-08')).json();assert.equal(first.partitions.length,6);assert.ok(first.nextCursor);
+const second=await (await get(`darts/coverage?period=2024-08&cursor=${first.nextCursor}`)).json();assert.equal(second.nextCursor,null);
+const combined=[...first.partitions,...second.partitions];assert.equal(new Set(combined.map(x=>x.key)).size,9);assert.equal(combined.filter(x=>x.state==='unreadable').length,1);assert.equal(combined.filter(x=>x.state==='read').reduce((n,x)=>n+x.count,0),8);
+console.log('PASS P5 — inventory, counts by source and country, unknown country, missing storage, pagination, corrupt archive, restricted calendar, authorized repair and preserved checkpoint');
