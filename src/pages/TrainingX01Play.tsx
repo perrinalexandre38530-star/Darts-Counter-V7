@@ -5,9 +5,8 @@
 
 import React from "react";
 import Keypad from "../components/Keypad";
-import BackDot from "../components/BackDot";
-import InfoDot from "../components/InfoDot";
-import { useTheme } from "../contexts/ThemeContext";
+import cricketDartSvg from "../ui_assets/cricket-dart.svg";
+import { mssHitColor } from "../lib/mssVisualCharter";
 import { useFullscreenPlay } from "../hooks/useFullscreenPlay";
 import type { Dart as UIDart, Profile } from "../lib/types";
 import { playSound } from "../lib/sound";
@@ -25,9 +24,9 @@ import {
   type TrainingDetailedSession,
   type TrainingGroupSession,
 } from "../training/stats/trainingStatsHub";
+import TrainingPlayLayout from "../training/ui/TrainingPlayLayout";
 import TrainingComparisonSummary from "../training/ui/TrainingComparisonSummary";
 
-const NAV_HEIGHT = 64; // hauteur du BottomNav (approx)
 
 // --------------------------------------------------
 // PERSISTENCE LOCALSTORAGE — TRAINING X01
@@ -1035,99 +1034,10 @@ function ThrowPreviewBar({
   darts: UIDart[];
   isBustLocked: boolean;
 }) {
-  const total = throwTotal(darts);
-
-  const wrapperBorderTop = isBustLocked
-    ? "1px solid rgba(255,80,80,0.85)"
-    : "1px solid rgba(255,255,255,0.07)";
-
-  return (
-    <div
-      style={{
-        marginTop: 8,
-        paddingTop: 6,
-        borderTop: wrapperBorderTop,
-        width: "100%",
-        display: "flex",
-        justifyContent: "center",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 8,
-        }}
-      >
-        {/* 3 chips */}
-        {[0, 1, 2].map((idx) => {
-          const d = darts[idx];
-          const label = chipLabel(d);
-
-          const bg = isBustLocked
-            ? "linear-gradient(180deg,#5a1010,#2a0505)"
-            : chipBg(d);
-
-          const border = isBustLocked
-            ? "1px solid rgba(255,80,80,0.9)"
-            : d
-            ? "1px solid rgba(0,0,0,0.35)"
-            : "1px solid rgba(255,255,255,0.05)";
-
-          const color = isBustLocked
-            ? "#ffd6d6"
-            : d
-            ? "#fff7dc"
-            : "rgba(180,180,190,0.7)";
-
-          return (
-            <div
-              key={"chip" + idx}
-              style={{
-                minWidth: 44,
-                padding: "4px 12px",
-                borderRadius: 999,
-                background: bg,
-                boxShadow: d
-                  ? "0 4px 12px rgba(0,0,0,0.7)"
-                  : "0 2px 8px rgba(0,0,0,0.6)",
-                border,
-                fontSize: 11,
-                fontWeight: 700,
-                color,
-                textAlign: "center",
-              }}
-            >
-              {label}
-            </div>
-          );
-        })}
-
-        {/* TOTAL juste après la 3ᵉ flèche */}
-        <div
-          style={{
-            minWidth: 40,
-            padding: "4px 8px",
-            borderRadius: 8,
-            background: isBustLocked ? "#350707" : "#050506",
-            border: isBustLocked
-              ? "1px solid rgba(255,80,80,0.9)"
-              : "1px solid #ffcf61",
-            boxShadow: isBustLocked
-              ? "0 0 12px rgba(255,60,60,0.75), 0 0 0 1px rgba(0,0,0,0.9)"
-              : "0 0 12px rgba(255,195,80,0.55), 0 0 0 1px rgba(0,0,0,0.9)",
-            textAlign: "center",
-            fontSize: 13,
-            fontWeight: 900,
-            color: isBustLocked ? "#ffe0e0" : "#ffcf61",
-          }}
-        >
-          {total}
-        </div>
-      </div>
-    </div>
-  );
+  return <div className="mssX01TrainingVisit" aria-label="Volée en cours">
+    <div className="mssAdaptiveVisit">{[0,1,2].map(i=><div key={i} style={{color:mssHitColor(darts[i])}}><img src={cricketDartSvg} alt="" style={{opacity:darts[i]?1:.3}}/><strong>{chipLabel(darts[i])}</strong></div>)}</div>
+    <strong style={{textAlign:"center",color:isBustLocked?"#fc5361":"#ffc341"}}>{isBustLocked?"BUST":`${throwTotal(darts)} pts`}</strong>
+  </div>;
 }
 
 type X01TrainingParticipant = {
@@ -1193,7 +1103,6 @@ export default function TrainingX01Play({
   params?: any;
 }) {
   useFullscreenPlay();
-  const { theme } = useTheme();
   const fallbackProfile = useCurrentProfile() as Profile | null;
 
   // --------------------------------------------------
@@ -1276,7 +1185,6 @@ export default function TrainingX01Play({
   const [metricKey, setMetricKey] = React.useState<MetricKey>("darts");
   const [rangeKey, setRangeKey] = React.useState<RangeKey>("week");
 
-  const [showInfo, setShowInfo] = React.useState(false);
   const [showProgress, setShowProgress] = React.useState(false);
   const [checkoutAttempts, setCheckoutAttempts] = React.useState(0);
 
@@ -1385,7 +1293,7 @@ export default function TrainingX01Play({
     if (!started) setStarted(true);
     if (currentThrow.length >= 3) return;
 
-    const d: UIDart = { v: n, mult: multiplier };
+    const d: UIDart = { v: n, mult: n===0?1:multiplier };
     const nextThrow = [...currentThrow, d];
     const after = remaining - throwTotal(nextThrow);
 
@@ -1950,440 +1858,20 @@ export default function TrainingX01Play({
     );
   }
 
-  // RENDER — compact sans scroll
-
-  return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        paddingBottom: NAV_HEIGHT,
-        overflow: "hidden",
-        background: "#020205",
-        zIndex: 1,
-      }}
+  const rules = <><p>Départ : {startScore}. Sortie : {outMode === "double" ? "Double Out (double ou Bull50)" : outMode === "master" ? "Master Out (double, triple ou Bull50)" : "Simple Out"}.</p><p>Chaque impact est enregistré. Un BUST annule les points de la volée.</p></>;
+  const configPanel = <div className="mssTrainingActionList"><p>Départ : {startScore} · Sortie : {outMode}</p>{!started && !lockedCfg ? <><div className="mssTrainingChoiceRow">{START_CHOICES.map(sc=><button key={sc} type="button" aria-pressed={sc===startScore} onClick={()=>setStartScore(sc)}>{sc}</button>)}</div><div className="mssTrainingChoiceRow">{OUT_CHOICES.map(om=><button key={om} type="button" aria-pressed={om===outMode} onClick={()=>setOutMode(om)}>{om}</button>)}</div></> : <p>Paramètres verrouillés pour cette séance.</p>}</div>;
+  return (<>
+    <TrainingPlayLayout title="TRAINING X01" tickerId="training_x01" onExit={handleExit} rules={rules}
+      participant={{...currentProfile, avatarUrl:avatarSrc}} participantIndex={participantIndex+1} participantTotal={queue.length}
+      playerScore={bustLocked ? remaining : effectiveRemaining} playerScoreLabel="RESTE" target={`${startScore} ${outMode === "double" ? "DO" : outMode === "master" ? "MO" : "SO"}`}
+      eyebrow="TRAINING X01" dartsPlayed={totalDarts} roundLabel={visitCountRef.current+1}
+      targetHint={bustLocked ? "BUST · validez la volée" : undefined}
+      progress={{value:scoredSoFar,max:startScore,label:"POINTS VALIDÉS"}}
+      config={configPanel} statsContent={<><TrainingStatsTable avg3D={avg3D} avg1D={avg1D} bestVisit={bestVisit} darts={totalDarts} hitRate={hitRate} pctS={pctS} pctD={pctD} pctT={pctT} miss={missHits} bull={bullHits} dbull={dBullHits} bust={bustCount}/><RadarHitChart hitMap={hitMap}/><button type="button" className="mssTrainingUtilityButton" onClick={()=>setShowProgress(true)}>PROGRESSION</button></>}
     >
-      {/* HEADER FIXE */}
-      <div
-        style={{
-          position: "fixed",
-          top: 0,
-          left: "50%",
-          transform: "translateX(-50%)",
-          width: "min(100%,520px)",
-          zIndex: 50,
-          padding: "6px 10px 4px",
-          background: "rgba(0,0,0,0.55)",
-          backdropFilter: "blur(10px)",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 4,
-          }}
-        >
-          <div style={{ width: 44, display: "flex", alignItems: "center" }}>
-            <BackDot onClick={handleExit} />
-          </div>
-
-          <div style={{ flex: 1, textAlign: "center" }}>
-            <div
-              style={{
-                fontSize: 18,
-                fontWeight: 900,
-                letterSpacing: 0.8,
-                textTransform: "uppercase",
-                color: theme.primary,
-                textShadow: `0 0 12px ${theme.primary}66`,
-              }}
-            >
-              TRAINING X01
-            </div>
-          </div>
-
-          <div style={{ width: 44, display: "flex", justifyContent: "flex-end" }}>
-            <InfoDot onClick={() => setShowInfo(true)} />
-          </div>
-        </div>
-
-        {/* PARAMÈTRES — masqués une fois la partie commencée OU si config verrouillée via menu */}
-        {!started && !lockedCfg && (
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              gap: 10,
-            }}
-          >
-            <div style={{ display: "flex", gap: 6 }}>
-              {START_CHOICES.map((sc) => (
-                <button
-                  key={sc}
-                  onClick={() => setStartScore(sc)}
-                  style={{
-                    padding: "2px 8px",
-                    borderRadius: 999,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    border:
-                      startScore === sc
-                        ? "1px solid rgba(255,200,90,0.9)"
-                        : "1px solid rgba(255,255,255,0.16)",
-                    background:
-                      startScore === sc
-                        ? "linear-gradient(180deg,#ffcf61,#c17b0c)"
-                        : "rgba(10,10,12,0.9)",
-                    color:
-                      startScore === sc
-                        ? "#221600"
-                        : "rgba(230,230,240,0.95)",
-                  }}
-                >
-                  {sc}
-                </button>
-              ))}
-            </div>
-
-            <div style={{ display: "flex", gap: 6 }}>
-              {OUT_CHOICES.map((om) => (
-                <button
-                  key={om}
-                  onClick={() => setOutMode(om)}
-                  style={{
-                    padding: "2px 8px",
-                    borderRadius: 999,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    border:
-                      outMode === om
-                        ? "1px solid rgba(255,200,90,0.9)"
-                        : "1px solid rgba(255,255,255,0.16)",
-                    background:
-                      outMode === om
-                        ? "linear-gradient(180deg,#ffcf61,#c17b0c)"
-                        : "rgba(10,10,12,0.9)",
-                    color:
-                      outMode === om
-                        ? "#221600"
-                        : "rgba(230,230,240,0.95)",
-                    textTransform: "capitalize",
-                  }}
-                >
-                  {om}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* MARGE sous header */}
-      <div style={{ height: 55 }} />
-
-      {/* BLOC CENTRAL : 2 colonnes + volée */}
-      <div
-        style={{
-          width: "min(100%,520px)",
-          margin: "0 auto",
-          padding: "0 10px",
-        }}
-      >
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr",
-            gap: 10,
-          }}
-        >
-          {/* Colonne gauche : avatar + stats */}
-          <div
-            style={{
-              background:
-                "linear-gradient(180deg,rgba(10,10,15,0.96),rgba(5,5,9,0.96))",
-              borderRadius: 16,
-              padding: 8,
-              border: "1px solid rgba(255,255,255,0.1)",
-              boxShadow: "0 4px 14px rgba(0,0,0,0.35)",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "center",
-                marginBottom: 6,
-              }}
-            >
-              {/* Aura derrière */}
-              <div
-                style={{
-                  position: "relative",
-                  width: 65,
-                  height: 65,
-                  borderRadius: "50%",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                {/* Glow */}
-                <div
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    borderRadius: "50%",
-                    background:
-                      "radial-gradient(circle, rgba(255,220,140,0.9) 0%, rgba(255,190,80,0.45) 45%, rgba(0,0,0,0) 70%)",
-                    boxShadow: "0 0 25px rgba(255,200,70,0.75)",
-                    zIndex: 0,
-                  }}
-                />
-
-                {/* Avatar SANS MARGE / SANS FOND */}
-                <div
-                  style={{
-                    position: "relative",
-                    width: 65,
-                    height: 65,
-                    borderRadius: "50%",
-                    overflow: "hidden",
-                    zIndex: 1,
-                  }}
-                >
-                  {avatarSrc ? (
-                    <img
-                      src={avatarSrc}
-                      alt=""
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        objectFit: "cover",
-                        borderRadius: "50%",
-                      }}
-                    />
-                  ) : (
-                    <div
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        borderRadius: "50%",
-                        background: "rgba(255,255,255,0.2)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontWeight: 900,
-                        fontSize: 26,
-                        color: "#fff",
-                      }}
-                    >
-                      {currentProfile?.name?.[0]?.toUpperCase() ?? "?"}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <TrainingStatsTable
-              avg3D={avg3D}
-              avg1D={avg1D}
-              bestVisit={bestVisit}
-              darts={totalDarts}
-              hitRate={hitRate}
-              pctS={pctS}
-              pctD={pctD}
-              pctT={pctT}
-              miss={missHits}
-              bull={bullHits}
-              dbull={dBullHits}
-              bust={bustCount}
-            />
-          </div>
-
-          {/* Colonne droite : nom + score + radar + bouton Progression */}
-          <div
-            style={{
-              background:
-                "linear-gradient(180deg,rgba(10,10,15,0.96),rgba(5,5,9,0.96))",
-              borderRadius: 16,
-              padding: 8,
-              border: "1px solid rgba(255,255,255,0.1)",
-              boxShadow: "0 4px 14px rgba(0,0,0,0.35)",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-            }}
-          >
-            <div
-              style={{
-                fontSize: 15,
-                fontWeight: 800,
-                color: "#ffffff",
-                marginBottom: 2,
-                textAlign: "center",
-              }}
-            >
-              {currentProfile?.name ?? "Joueur"}
-            </div>
-
-            <div
-              style={{
-                fontSize: 40,
-                fontWeight: 900,
-                color: "#ffcf61",
-                textShadow: "0 4px 14px rgba(255,195,26,.3)",
-                marginBottom: 4,
-                lineHeight: 1,
-                textAlign: "center",
-              }}
-            >
-              {effectiveRemaining}
-            </div>
-
-            <RadarHitChart hitMap={hitMap} />
-
-            <button
-              type="button"
-              onClick={() => setShowProgress(true)}
-              style={{
-                marginTop: 6,
-                padding: "4px 12px",
-                borderRadius: 999,
-                border: "1px solid rgba(255,200,80,.6)",
-                background: "linear-gradient(180deg,#ffcf61,#c17b0c)",
-                color: "#221600",
-                fontWeight: 800,
-                fontSize: 11,
-              }}
-            >
-              Progression
-            </button>
-          </div>
-        </div>
-
-        {/* Volée */}
-        <ThrowPreviewBar darts={currentThrow} isBustLocked={bustLocked} />
-      </div>
-
-      {/* KEYPAD FIXE EN BAS (au-dessus du BottomNav) */}
-      <div
-        style={{
-          position: "fixed",
-          bottom: NAV_HEIGHT,
-          left: "50%",
-          transform: "translateX(-50%)",
-          width: "min(100%,520px)",
-          background: "rgba(0,0,0,0.9)",
-          padding: "6px 10px 10px",
-          zIndex: 60,
-          boxShadow: "0 -6px 18px rgba(0,0,0,0.55)",
-          borderTop: "1px solid rgba(255,255,255,0.1)",
-        }}
-      >
-        <Keypad
-          currentThrow={currentThrow}
-          multiplier={multiplier}
-          onSimple={() => setMultiplier(1)}
-          onDouble={() => setMultiplier(2)}
-          onTriple={() => setMultiplier(3)}
-          onNumber={handleNumber}
-          onBull={handleBull}
-          onBackspace={handleBackspace}
-          onCancel={handleCancel}
-          onValidate={handleValidate}
-          hidePreview={true}
-        />
-      </div>
-
-      {/* OVERLAY INFO ("i") */}
-      {showInfo && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.75)",
-            zIndex: 90,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 20,
-          }}
-          onClick={() => setShowInfo(false)}
-        >
-          <div
-            style={{
-              width: "min(100%,420px)",
-              background:
-                "linear-gradient(180deg,#14141a 0%,#07070a 100%)",
-              borderRadius: 16,
-              padding: 14,
-              border: "1px solid rgba(255,255,255,0.12)",
-              boxShadow: "0 12px 28px rgba(0,0,0,0.7)",
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              style={{
-                fontSize: 16,
-                fontWeight: 800,
-                color: "#ffffff",
-                marginBottom: 8,
-                display: "flex",
-                justifyContent: "space-between",
-              }}
-            >
-              <span>Règles du Training X01</span>
-              <button
-                onClick={() => setShowInfo(false)}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "#fff",
-                  fontSize: 20,
-                  fontWeight: 700,
-                }}
-              >
-                ×
-              </button>
-            </div>
-
-            <div
-              style={{
-                fontSize: 12.5,
-                lineHeight: 1.45,
-                color: "#e2e4ef",
-              }}
-            >
-              <ul style={{ paddingLeft: 18 }}>
-                <li>Score de départ : {startScore}.</li>
-                <li>
-                  Sortie : <b>{outMode}</b> (
-                  {outMode === "simple"
-                    ? "n'importe quel coup valide"
-                    : outMode === "double"
-                    ? "le dernier coup doit être un double ou DBULL"
-                    : "dernier coup simple/double/triple/DBULL"}
-                  ).
-                </li>
-                <li>
-                  Chaque fléchette est enregistrée dans l’historique Training
-                  pour suivre votre progression.
-                </li>
-                <li>
-                  Le radar montre les segments les plus touchés (1–20 + 25),
-                  pondérés par simple/double/triple.
-                </li>
-                <li>
-                  La fenêtre “Progression” affiche la Sparkline des parties
-                  terminées avec plusieurs métriques.
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      )}
-
+      <div className="mssTrainingFullPad"><ThrowPreviewBar darts={currentThrow} isBustLocked={bustLocked}/>
+      <Keypad currentThrow={currentThrow} multiplier={multiplier} onSimple={()=>setMultiplier(1)} onDouble={()=>setMultiplier(2)} onTriple={()=>setMultiplier(3)} onNumber={handleNumber} onBull={()=>handleBull(multiplier===2?50:25)} onBackspace={handleBackspace} onCancel={handleCancel} onValidate={handleValidate} hidePreview={true}/></div>
+    </TrainingPlayLayout>
       {/* OVERLAY PROGRESSION (Sparkline plein écran) */}
       {showProgress && (
         <div
@@ -2391,7 +1879,7 @@ export default function TrainingX01Play({
             position: "fixed",
             inset: 0,
             background: "rgba(0,0,0,0.85)",
-            zIndex: 95,
+            zIndex: 650,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -2460,7 +1948,7 @@ export default function TrainingX01Play({
             position: "fixed",
             inset: 0,
             background: "rgba(0,0,0,0.65)",
-            zIndex: 92,
+            zIndex: 650,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -2605,6 +2093,6 @@ export default function TrainingX01Play({
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

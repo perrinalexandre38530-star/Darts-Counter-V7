@@ -63,14 +63,21 @@ function validVerifiedResult(row: VerifiedDartsScore): boolean {
     Number.isFinite(row.winner.score) && Number.isFinite(row.loser.score) &&
     Number(row.winner.score) > Number(row.loser.score) && Number(row.loser.score) >= 0);
 }
+/** Normalize the query once, not once per stored match. Cheap metadata checks first. */
+export function prepareDartsArchiveMatcher(filters: DartsArchiveFilters) {
+  const q=valueKey(filters.q), competition=valueKey(filters.competition), source=valueKey(filters.source);
+  return (row: VerifiedDartsScore) => {
+    if (!row?.winner || !row?.loser) return false;
+    if (filters.year && !String(row.playedOn || "").startsWith(filters.year)) return false;
+    if (filters.country && filters.country !== String(row.competitionMeta?.countryCode || "").toUpperCase()) return false;
+    if (filters.level && filters.level !== String(row.competitionMeta?.level || "")) return false;
+    if (source && !valueKey(row.sourceName).includes(source)) return false;
+    if (competition && !valueKey(row.competition).includes(competition)) return false;
+    return !q || valueKey(`${row.winner.name} ${row.loser.name} ${row.competition} ${row.round || ""} ${row.sourceName || ""}`).includes(q);
+  };
+}
 export function dartsArchiveMatches(row: VerifiedDartsScore, filters: DartsArchiveFilters) {
-  if (filters.year && !String(row.playedOn || "").startsWith(filters.year)) return false;
-  if (filters.q && !valueKey(`${row.winner.name} ${row.loser.name} ${row.competition} ${row.round || ""} ${row.sourceName || ""}`).includes(valueKey(filters.q))) return false;
-  if (filters.competition && !valueKey(row.competition).includes(valueKey(filters.competition))) return false;
-  if (filters.country && filters.country !== String(row.competitionMeta?.countryCode || "").toUpperCase()) return false;
-  if (filters.level && filters.level !== String(row.competitionMeta?.level || "")) return false;
-  if (filters.source && !valueKey(row.sourceName).includes(valueKey(filters.source))) return false;
-  return true;
+  return prepareDartsArchiveMatcher(filters)(row);
 }
 
 /** Replace same-source matches by identity. NEVER truncate an archive silently. */
@@ -152,35 +159,52 @@ export async function searchDartsV2Archive(bucket:R2Bucket|null|undefined,filter
     const group=groups.get(period)||[];group.push(key);groups.set(period,group);
   }
   const periods=[...groups.keys()].sort((a,b)=>b.localeCompare(a));
-  const matchCursor=/^(\d{1,5})\.(\d{1,6})$/.exec(cursor);
-  let part=matchCursor ? Math.min(Number(matchCursor[1]),periods.length) : 0;
-  let rowIndex=matchCursor ? Number(matchCursor[2]):0;
+  // New cursors bind to a calendar month rather than the position in a mutable
+  // list of months. Old numeric cursors remain readable during rolling deployment.
+  const monthCursor=/^(\d{4}\/(?:0[1-9]|1[0-2]))\.(\d{1,7})$/.exec(cursor);
+  const legacyCursor=/^(\d{1,5})\.(\d{1,6})$/.exec(cursor);
+  let part=monthCursor ? periods.findIndex(period=>period<=monthCursor[1]) : legacyCursor ? Math.min(Number(legacyCursor[1]),periods.length) : 0;
+  if(part<0) part=periods.length;
+  let rowIndex=monthCursor && periods[part]===monthCursor[1] ? Number(monthCursor[2]) : legacyCursor ? Number(legacyCursor[2]) : 0;
+  let useLegacyOrder=!!legacyCursor;
+  const matches=prepareDartsArchiveMatcher(filters);
   const results:VerifiedDartsScore[]=[];
-  let inspected=0;
-  let months=0;
+  let inspected=0, months=0, unreadable=false;
+  const compare=(a:VerifiedDartsScore,b:VerifiedDartsScore)=>String(b.playedOn).localeCompare(String(a.playedOn)) || a.id.localeCompare(b.id);
   while(part<periods.length && months<maxPartitionsPerPage && results.length<limit){
     const matchingKeys=groups.get(periods[part])||[];
-    // This bounded parallel read joins scores from all authorized providers of
-    // the same month before paging, without fetching any external source.
-    const objects=await Promise.all(matchingKeys.map(key=>bucket.get(key)));
-    inspected+=matchingKeys.length;months++;
-    const documents=await Promise.all(objects.map(obj=>obj ? obj.json().catch(()=>null) : Promise.resolve(null))) as (ArchiveDocument<VerifiedDartsScore>|null)[];
-    const ordered=documents.flatMap(doc=>doc?.version===2 && Array.isArray(doc.results) ? doc.results:[])
-      .sort((a,b)=>String(b.playedOn).localeCompare(String(a.playedOn)) || a.id.localeCompare(b.id));
-    for(let i=rowIndex;i<ordered.length;i++) {
-      const row=ordered[i];
-      if(!dartsArchiveMatches(row,filters)) continue;
-      results.push(row);
-      if(results.length===limit){
-        const nextCursor = i+1<ordered.length ? `${part}.${i+1}` : part+1<periods.length ? `${part+1}.0` : null;
-        return {...empty,results,nextCursor,archivePartitions:sorted.length,partitionsScanned:inspected,
-          archivePartial:truncated || !!nextCursor,latestPartition:sorted[0]||null,earliestPartition:sorted.at(-1)||null};
+    const ordered:VerifiedDartsScore[]=[];
+    // Read at most four documents concurrently; release non-matching rows
+    // before sorting. The original monthly R2 documents remain authoritative.
+    for(let i=0;i<matchingKeys.length;i+=4){
+      const docs=await Promise.all(matchingKeys.slice(i,i+4).map(async key=>{
+        try {const object=await bucket.get(key);return object ? await object.json() as ArchiveDocument<VerifiedDartsScore> : null;}catch{return null;}
+      }));
+      for(const doc of docs){
+        if(doc?.version!==2 || !Array.isArray(doc.results)){unreadable=true;continue;}
+        for(const row of doc.results){if(row && typeof row.id==="string" && (useLegacyOrder || matches(row))) ordered.push(row);}
       }
     }
-    part++;rowIndex=0;
+    inspected+=matchingKeys.length;months++;
+    ordered.sort(compare);
+    let matchedIndex=useLegacyOrder ? 0 : rowIndex;
+    if(useLegacyOrder){for(let i=0;i<Math.min(rowIndex,ordered.length);i++)if(matches(ordered[i]))matchedIndex++;}
+    for(let i=rowIndex;i<ordered.length;i++) {
+      const row=ordered[i];
+      if(useLegacyOrder && !matches(row)) continue;
+      matchedIndex++;
+      results.push(row);
+      if(results.length===limit){
+        const hasMore=useLegacyOrder ? ordered.slice(i+1).some(matches) : i+1<ordered.length;
+        const nextCursor = hasMore ? `${periods[part]}.${matchedIndex}` : part+1<periods.length ? `${periods[part+1]}.0` : null;
+        return {...empty,results,nextCursor,archivePartitions:sorted.length,partitionsScanned:inspected,
+          archivePartial:truncated || unreadable || !!nextCursor,latestPartition:sorted[0]||null,earliestPartition:sorted.at(-1)||null};
+      }
+    }
+    part++;rowIndex=0;useLegacyOrder=false;
   }
-  return {...empty,results,nextCursor:part<periods.length?`${part}.0`:null,archivePartitions:sorted.length,
-    partitionsScanned:inspected,archivePartial:truncated || part<periods.length,
+  return {...empty,results,nextCursor:part<periods.length?`${periods[part]}.0`:null,archivePartitions:sorted.length,
+    partitionsScanned:inspected,archivePartial:truncated || unreadable || part<periods.length,
     latestPartition:sorted[0]||null,earliestPartition:sorted.at(-1)||null};
 }
 

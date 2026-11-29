@@ -1,4 +1,6 @@
 import React from "react";
+import AdaptiveTrainingKeypad from "./AdaptiveTrainingKeypad";
+import { usefulTrainingDarts, type TrainingInputProfile } from "../lib/adaptiveTrainingInput";
 import ScoreInputHub from "../../components/ScoreInputHub";
 import CameraAssistedOverlay from "../../components/CameraAssistedOverlay";
 import { useVoiceScoreInput } from "../../hooks/useVoiceScoreInput";
@@ -6,7 +8,7 @@ import { useLang } from "../../contexts/LangContext";
 import { loadCameraCalibration } from "../../lib/cameraCalibrationStore";
 import type { ScoreInputMethod } from "../../lib/scoreInput/types";
 import type { Dart as UIDart } from "../../lib/types";
-import { normalizeTrainingVisit, type TrainingDart } from "../lib/trainingDarts";
+import { normalizeTrainingDart, normalizeTrainingVisit, type TrainingDart } from "../lib/trainingDarts";
 import "./trainingResponsive.css";
 
 type TrainingMethod = ScoreInputMethod | "camera" | "external";
@@ -42,7 +44,7 @@ function parseExternalMessage(raw: any): UIDart[] {
 export default function TrainingDartPad({
   onVisit, onQuickVisit, allowQuickScore = false, enableMethods = false,
   maxQuickDarts = 3, storageKey, disabled = false, notice,
-  centerSlot, requireFullVisit = false,
+  centerSlot, requireFullVisit = false, inputProfile, onPreviewTarget,
 }: {
   onVisit: (darts: TrainingDart[]) => void;
   /** Total aggregated without inventing any locations or accuracy. */
@@ -55,6 +57,8 @@ export default function TrainingDartPad({
   notice?: React.ReactNode;
   centerSlot?: React.ReactNode;
   requireFullVisit?: boolean;
+  inputProfile?: TrainingInputProfile;
+  onPreviewTarget?: (target: string | null) => void;
 }) {
   const { lang } = useLang();
   const preferenceKey = `${PREFERENCE_PREFIX}${String(storageKey || "default")}`;
@@ -67,6 +71,7 @@ export default function TrainingDartPad({
     } catch {}
     return "keypad";
   });
+  const [exactOpen, setExactOpen] = React.useState(false);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [cameraOpen, setCameraOpen] = React.useState(false);
   const [currentThrow, setCurrentThrow] = React.useState<UIDart[]>([]);
@@ -128,6 +133,7 @@ export default function TrainingDartPad({
 
   React.useEffect(() => {
     if (!disabled) return;
+    setExactOpen(false);
     setCurrentThrow([]);
     setMultiplier(1);
     voice.resetTurn();
@@ -150,6 +156,7 @@ export default function TrainingDartPad({
     voice.resetTurn();
     setMultiplier(1);
     setMethod(next);
+    setExactOpen(false);
     setDrawerOpen(false);
     if (next === "camera") setCameraOpen(true);
     try { localStorage.setItem(preferenceKey, next); } catch {}
@@ -158,6 +165,7 @@ export default function TrainingDartPad({
   const validate = React.useCallback(() => {
     if (disabled || !currentThrow.length || requireFullVisit && currentThrow.length !== 3) return;
     const visit = normalizeTrainingVisit(currentThrow);
+    setExactOpen(false);
     setCurrentThrow([]);
     setMultiplier(1);
     voice.resetTurn();
@@ -167,26 +175,32 @@ export default function TrainingDartPad({
   const addDart = (dart: UIDart) => {
     if (disabled) return;
     setCurrentThrow((prev) => prev.length < 3 ? [...prev, dart] : prev);
+    setExactOpen(false);
     setMultiplier(1);
   };
 
   const methods: Array<{ id: TrainingMethod; label: string; icon: string; enabled: boolean; hint: string }> = [
-    { id: "keypad", label: "CLAVIER / FLÉCHETTES", icon: "⌗", enabled: true, hint: "Saisie précise S/D/T avec le clavier X01 de l'application" },
+    { id: "keypad", label: "CLAVIER / FLÉCHETTES", icon: "⌗", enabled: true, hint: inputProfile ? "Touches utiles à l’objectif, avec saisie exacte hors cible à la demande" : "Saisie précise S/D/T avec le clavier X01 de l’application" },
     { id: "visit_score", label: "SCORE VOLÉE", icon: "∑", enabled: canQuick, hint: canQuick ? "Total de 1 à 3 fléchettes, sans précision inventée" : "Uniquement pour les exercices acceptant un score total" },
     { id: "dartboard", label: "CIBLE INTERACTIVE", icon: "◎", enabled: true, hint: "Cible du moteur de saisie utilisé par les autres jeux" },
     { id: "voice", label: "SAISIE VOCALE", icon: "♫", enabled: voice.supported, hint: voice.supported ? "Dictée fléchette par fléchette, avec validation manuelle" : "Reconnaissance vocale non disponible sur cet appareil" },
-    { id: "presets", label: "PRESETS", icon: "ϟ", enabled: true, hint: "Combinaisons de fléchettes existantes, avec validation avant enregistrement" },
+    { id: "presets", label: "PRESETS", icon: "ϟ", enabled: !inputProfile, hint: "Combinaisons de fléchettes existantes, avec validation avant enregistrement" },
     { id: "camera", label: "CAMÉRA ASSISTÉE", icon: "▣", enabled: cameraAvailable, hint: cameraAvailable ? "Caméra calibrée : saisie assistée par l'outil existant" : "Configure la caméra et sa calibration dans les réglages avant de jouer" },
     { id: "external", label: "AUTODARTS / SCOLIA / GRANDARTS", icon: "◉", enabled: externalConnected, hint: externalConnected ? `${externalPrefs.mode.toUpperCase()} • connecté au bridge` : "Nécessite un appareil et une connexion bridge configurés et actifs en amont" },
   ];
   const currentMethod = methods.find((entry) => entry.id === method) || methods[0];
 
+  const previewDart = inputProfile && inputProfile.kind !== "fixed" && currentThrow.length ? usefulTrainingDarts(inputProfile, currentThrow) : [];
+  const previewLabel = previewDart.length ? previewDart.map(d=>normalizeTrainingDart(d).label).join(" / ") : null;
+  React.useEffect(() => { onPreviewTarget?.(previewLabel); }, [onPreviewTarget, previewLabel]);
+  React.useEffect(() => () => onPreviewTarget?.(null), [onPreviewTarget]);
+  const adaptive = !!inputProfile && (!enableMethods || method === "keypad" || method === "presets");
   return <div className="mssTrainingPad" aria-label="Saisie de l'entraînement">
     {enableMethods && <div className="mssTrainingInputToolbar">
       <button className="mssTrainingMethodButton" type="button" title="Choisir le mode de saisie" aria-label="Choisir le mode de saisie" aria-haspopup="dialog" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)} disabled={disabled}>
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 16h10"/></svg>
       </button>
-      <div className="mssTrainingMethodLabel"><small>MODE DE SAISIE</small><strong>{currentMethod.label}</strong></div>
+      <div className="mssTrainingMethodLabel"><small>MODE DE SAISIE</small><strong>{adaptive ? "CIBLES DE L’EXERCICE" : currentMethod.label}</strong></div>
       {method === "visit_score" && canQuick && <div className="mssTrainingQuickDarts" aria-label="Nombre de fléchettes du score de volée">
         {([1, 2, 3] as const).map((count) => <button key={count} type="button" disabled={count > maxQuickDarts || disabled}
           className={safeQuickDarts === count ? "isActive" : ""} onClick={() => setQuickDarts(count)}
@@ -197,6 +211,8 @@ export default function TrainingDartPad({
       {method === "external" && <span className="mssTrainingConnected">CONNECTÉ</span>}
     </div>}
     <div className="mssTrainingHubFit">
+      {adaptive && !exactOpen ? <AdaptiveTrainingKeypad profile={inputProfile!} pending={currentThrow} disabled={disabled} requireFullVisit={requireFullVisit} onDart={addDart} onUndo={()=>setCurrentThrow(prev=>prev.slice(0,-1))} onValidate={validate} onOther={()=>{setMultiplier(1);setExactOpen(true);}} /> : <>
+      {adaptive && <button className="mssAdaptiveOther" type="button" onClick={()=>setExactOpen(false)}>← Retour aux cibles utiles</button>}
       <ScoreInputHub
         currentThrow={currentThrow} multiplier={multiplier} disabled={disabled}
         onSimple={() => setMultiplier(1)} onDouble={() => setMultiplier(2)} onTriple={() => setMultiplier(3)}
@@ -215,8 +231,8 @@ export default function TrainingDartPad({
             onQuickVisit?.(scoreNumber, safeQuickDarts);
           }
         } : undefined}
-        preferredMethod={!enableMethods || method === "camera" || method === "external" ? "keypad" : method}
-        enablePresets={enableMethods}
+        preferredMethod={adaptive || !enableMethods || method === "camera" || method === "external" ? "keypad" : method}
+        enablePresets={enableMethods && !adaptive}
         allowVisitScore={canQuick}
         hideSwitcher switcherMode="hidden"
         fitToParent fitMinScale={0.30}
@@ -228,6 +244,7 @@ export default function TrainingDartPad({
           expectedIndex: voice.expectedIndex, awaitingConfirm: voice.awaitingConfirm,
           onStart: voice.beginTurn, onStop: voice.stop, onReset: voice.resetTurn }}
       />
+      </>}
     </div>
     {drawerOpen && <div className="mssTrainingMethodsBackdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) setDrawerOpen(false); }}>
       <section className="mssTrainingMethodsSheet" role="dialog" aria-modal="true" aria-label="Sélection du mode de saisie">

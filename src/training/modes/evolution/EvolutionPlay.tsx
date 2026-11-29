@@ -5,8 +5,9 @@
 // ============================================
 
 import React, { useMemo, useState } from "react";
-import TrainingHeader from "../../ui/TrainingHeader";
-import TrainingFooter from "../../ui/TrainingFooter";
+import TrainingPlayLayout from "../../ui/TrainingPlayLayout";
+import { mssHitColor } from "../../../lib/mssVisualCharter";
+import { normalizeTrainingDart, parseTrainingTarget } from "../../lib/trainingDarts";
 import TrainingResultModal from "../../ui/TrainingResultModal";
 import TrainingScoreInput from "../../ui/TrainingScoreInput";
 import { TrainingEngine } from "../../engine/trainingEngine";
@@ -39,6 +40,7 @@ export default function EvolutionPlay({ config, onExit }: { config: any; onExit:
   const engine = useMemo(() => new TrainingEngine({ mode: "EVOLUTION" }), []);
   const [level, setLevel] = useState(0);
   const [ended, setEnded] = useState(false);
+  const [exactOpen,setExactOpen]=useState(false);
   const startedAtRef = React.useRef(Date.now());
   const visitHistoryRef = React.useRef<any[]>([]);
   const recordedRef = React.useRef(false);
@@ -46,7 +48,8 @@ export default function EvolutionPlay({ config, onExit }: { config: any; onExit:
   const target = LEVELS[level][0];
 
   function onThrow(actualTarget: TrainingTarget | null, hit: boolean, score: number) {
-    if (ended) return;
+    if (ended || engine.state.finished) return;
+    setExactOpen(false);
     appendTrainingVisit(visitHistoryRef.current, [exactDartFromTrainingThrow(actualTarget, score)], {
       roundIndex: level,
       result: target.label,
@@ -82,45 +85,49 @@ export default function EvolutionPlay({ config, onExit }: { config: any; onExit:
       participantIds: Array.isArray(config?.selectedPlayerIds) ? config.selectedPlayerIds : [],
       startedAt: startedAtRef.current,
       endedAt,
-      darts: Number(stats.dartsThrown || 0),
+      darts: Number(stats.darts || 0),
       hits: Number(stats.hits || 0),
       points: Number(stats.score || 0),
       success: engine.state.success === true,
       visitHistory: visitHistoryRef.current,
       metrics: {
         score: Number(stats.score || 0),
-        accuracyPercent: Number(stats.accuracy || 0),
+        accuracyPercent: stats.hitRate * 100,
         levelReached: Math.min(LEVELS.length, level + 1),
         levelsTotal: LEVELS.length,
-        durationMs: Number(stats.durationMs || 0),
+        durationMs: Math.max(0, endedAt - startedAtRef.current),
       },
     });
   }, [config, ended, engine.state.endedAt, engine.state.success, level, stats]);
 
   return (
     <>
-      <TrainingHeader
-        onBack={onExit}
-        title="ticker_evolution"
+      <TrainingPlayLayout
+        onExit={onExit}
+        title="EVOLUTION" tickerId="training_evolution"
+        participant={config?.activeParticipant} playerScore={stats.score} dartsPlayed={stats.darts}
+        eyebrow={`NIVEAU ${level+1}/${LEVELS.length}`} target={target.label}
+        progress={{value:ended && engine.state.success ? LEVELS.length : level,max:LEVELS.length,label:"NIVEAUX VALIDÉS"}}
+        kpis={[{label:"SCORE",value:stats.score},{label:"FLÉCHETTES",value:stats.darts},{label:"PRÉCISION",value:`${Math.round(stats.hitRate*100)}%`}]}
         rules={
           <>
             <p>La difficulté augmente à chaque réussite.</p>
             <p>Une erreur met fin à la session.</p>
           </>
         }
-      />
-
-      <div className="training-target">
-        Niveau {level + 1} — Cible : {target.label}
-      </div>
-
-      <TrainingScoreInput
-        targetLabel={target.label}
-        disabled={ended}
-        onThrow={onThrow}
-      />
-
-      <TrainingFooter stats={stats} />
+      >
+        <div className="mssAdaptivePad">
+          {exactOpen ? <><button className="mssAdaptiveOther" type="button" onClick={()=>setExactOpen(false)}>← Retour à la cible utile</button><TrainingScoreInput disabled={ended} onThrow={onThrow}/></> : <>
+            <div className="mssAdaptiveKeys" style={{gridTemplateColumns:"repeat(2,minmax(0,1fr))"}}>
+              {[parseTrainingTarget(target.label),{v:0,mult:1 as const,label:"MISS"}].filter(Boolean).map(raw=>{
+                const dart=normalizeTrainingDart(raw);
+                return <button key={dart.label} type="button" disabled={ended} className={dart.miss?"isMiss":""} style={{"--hit":mssHitColor(dart),color:dart.miss?"#482a0c":"#fff"} as React.CSSProperties} onClick={()=>onThrow(dart.miss?null:target,!dart.miss,dart.score)}>{dart.bull ? "BULL 25" : dart.label}</button>;
+              })}
+            </div>
+            <button className="mssAdaptiveOther" type="button" disabled={ended} onClick={()=>setExactOpen(true)}>Autre impact · saisie exacte</button>
+          </>}
+        </div>
+      </TrainingPlayLayout>
 
       <TrainingResultModal
         open={ended}

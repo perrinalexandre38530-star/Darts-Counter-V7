@@ -1,7 +1,8 @@
 import React from "react";
 import { useTheme } from "../../contexts/ThemeContext";
 import TrainingHeader from "./TrainingHeader";
-import cricketDartSvg from "../../ui_assets/cricket-dart.svg";
+import HubGlyph from "./TrainingHubGlyph";
+import { BottomNavIcon } from "../../components/BottomNav";
 import "./trainingResponsive.css";
 
 export type TrainingKpi = {
@@ -17,7 +18,7 @@ export default function TrainingPlayLayout({
   title, tickerId, rules, onExit, eyebrow, target, targetHint, progress, kpis,
   participant, participantIndex, participantTotal, playerScore,
   playerScoreLabel = "POINTS", sessionObjective, roundLabel,
-  dartsPlayed = 0, stats, children,
+  dartsPlayed = 0, stats, coach, config, actions, statsContent, onStats, onConfig, onActions, children,
 }: {
   title: string;
   tickerId?: string;
@@ -37,16 +38,23 @@ export default function TrainingPlayLayout({
   roundLabel?: React.ReactNode;
   dartsPlayed?: number;
   stats?: TrainingKpi[];
+  coach?: React.ReactNode;
+  config?: React.ReactNode;
+  actions?: React.ReactNode;
+  statsContent?: React.ReactNode;
+  onStats?: () => void;
+  onConfig?: () => void;
+  onActions?: () => void;
   children: React.ReactNode;
 }) {
   const { theme } = useTheme();
-  const [statsOpen, setStatsOpen] = React.useState(false);
+  const [panel, setPanel] = React.useState<"stats" | "rules" | "actions" | "config" | "player" | null>(null);
   React.useEffect(() => {
-    if (!statsOpen) return;
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setStatsOpen(false); };
+    if (!panel) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setPanel(null); };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [statsOpen]);
+  }, [panel]);
 
   React.useEffect(() => {
     if (typeof document === "undefined") return;
@@ -78,72 +86,59 @@ export default function TrainingPlayLayout({
   const safeMax = Math.max(1, Number(progress?.max || 1));
   const safeValue = Math.max(0, Number(progress?.value || 0));
   const pct = Math.max(0, Math.min(100, safeValue / safeMax * 100));
-  const shownKpis = Array.isArray(kpis) ? kpis.slice(0, 4) : [];
-  // Three cricket darts, filled progressively during each visit; the full visit
-  // remains visible until the first dart of the next visit.
+  const shownKpis = Array.isArray(kpis) ? kpis : [];
   const dartCount = Math.max(0, Math.floor(Number(dartsPlayed) || 0));
-  const filledDarts = dartCount === 0 ? 0 : ((dartCount - 1) % 3) + 1;
   const portraitName = String(participant?.name || "Joueur");
   const avatar = participant?.avatarDataUrl || participant?.avatarUrl || undefined;
-  const detailStats = stats?.length ? stats : shownKpis;
+  const detailStats = [...(stats || []), ...shownKpis.filter(k => !(stats || []).some(s => s.label === k.label))];
+  const centerFamily = tickerId === "training_center" || tickerId === "finish_do";
+  const accent = centerFamily ? "#ff9f8b" : "#68eaff";
 
-  return <div className={`mssTrainingPlay${tickerId === "training_center" ? " mssTrainingCenterPlay" : ""}`} style={{ background: theme.bg, color: theme.text }}>
+  return <div className={`mssTrainingPlay${centerFamily ? " mssTrainingCenterPlay" : ""}`} style={{ background: theme.bg, color: theme.text, "--training-play-accent":accent } as React.CSSProperties}>
     <TrainingHeader title={title} tickerId={tickerId} onBack={onExit} rules={rules || <p>Suivez votre objectif et validez chaque volée.</p>} />
     <main className="mssTrainingPlayMain">
       <div className="mssTrainingPlayOverview">
         <section className="mssTrainingPlayer" aria-label="Joueur actif">
-          {avatar && <img className="mssTrainingPlayerGhost" src={avatar} alt="" aria-hidden="true" />}
           <div className="mssTrainingPlayerIdentity">
-            <span className="mssTrainingEyebrow">{Number(participantTotal || 1) > 1 ? `JOUEUR ${Number(participantIndex || 1)}/${Number(participantTotal || 1)}` : "JOUEUR ACTIF"}</span>
-            <strong className="mssTrainingPlayerName" title={portraitName}>{portraitName}</strong>
-            <div className="mssTrainingPlayerScore">{playerScore ?? 0}</div>
-            <span className="mssTrainingScoreLabel">{playerScoreLabel}</span>
+            {avatar && <img className="mssTrainingPlayerPortrait" src={avatar} alt="" />}
+            <div className="mssTrainingPlayerCopy"><span className="mssTrainingEyebrow">{Number(participantTotal || 1) > 1 ? `JOUEUR ${Number(participantIndex || 1)}/${Number(participantTotal || 1)}` : "JOUEUR ACTIF"}</span>
+            <strong className="mssTrainingPlayerName" title={portraitName}>{portraitName.toUpperCase()}</strong></div>
           </div>
+          <div className="mssTrainingScorePanel"><span className="mssTrainingScoreLabel">{playerScoreLabel}</span><div className="mssTrainingPlayerScore">{playerScore ?? 0}</div></div>
           <div className="mssTrainingTargetPanel">
-            <span className="mssTrainingEyebrow">CIBLE À JOUER</span>
+            <span className="mssTrainingEyebrow">OBJECTIF</span>
             <strong className="mssTrainingTarget">{target}</strong>
-            {targetHint && <small className="mssTrainingTargetHint">{targetHint}</small>}
           </div>
         </section>
-
-        {sessionObjective && <section className="mssTrainingObjective" aria-label="Objectif de l'exercice">
-          <span className="mssTrainingSectionTitle">◎ OBJECTIF</span>
-          <div>{sessionObjective}</div>
-        </section>}
-
-        <section className="mssTrainingLiveInfo" aria-label="Informations de l'exercice">
-          <div className="mssTrainingInfoExercise"><span>EXERCICE</span><strong title={eyebrow}>{eyebrow || title}</strong></div>
-          <div className="mssTrainingInfoRound"><span>TOUR</span><strong>{roundLabel ?? Math.floor(dartCount / 3) + 1}</strong></div>
-          <div className="mssTrainingInfoDarts"><span>FLÉCHETTES</span><div className="mssTrainingDarts" aria-label={`${filledDarts} fléchette(s) sur 3 jouées dans la volée`}>
-            {[0,1,2].map((index) => <img key={index} src={cricketDartSvg} alt="" className={index < filledDarts ? "isThrown" : ""} />)}
-          </div></div>
+        <section className="mssTrainingContext" aria-label="Exercice en cours">
+          <div><strong>{eyebrow || title}</strong>{sessionObjective && <small>{sessionObjective}</small>}</div>
+          <span>TOUR <b>{roundLabel ?? Math.floor(dartCount / 3) + 1}</b></span>
         </section>
-
         {progress && <section className="mssTrainingProgress" aria-label="Progression de l'exercice">
           <div className="mssTrainingProgressCopy"><span>{progress.label || "PROGRESSION"}</span><strong>{Math.min(safeValue, safeMax)} / {safeMax}</strong></div>
           <div className="mssTrainingProgressTrack"><div style={{ width: `${pct}%` }}/></div>
         </section>}
-
-        {shownKpis.length > 0 && <section className="mssTrainingKpis" aria-label="Indicateurs de séance">
-          {shownKpis.map((kpi, index) => <div key={`${kpi.label}-${index}`} className="mssTrainingKpi"><span>{kpi.label}</span><strong>{kpi.value}</strong></div>)}
-        </section>}
-
-        <button className="mssTrainingStatsButton" type="button" onClick={() => setStatsOpen(true)} aria-haspopup="dialog" aria-label="Ouvrir les statistiques et performances détaillées">
-          <span>▥ &nbsp; STATISTIQUES / PERFORMANCES</span>
-          <span className="mssTrainingStatsPreview">{shownKpis.slice(0, 2).map((item) => `${item.label}: ${String(item.value ?? "—")}`).join(" · ")}</span>
-          <span className="mssTrainingStatsDetail">DÉTAIL ›</span>
-        </button>
+        {targetHint && <div className="mssTrainingTargetHintLive">{targetHint}</div>}
       </div>
       <section className="mssTrainingInput" aria-label="Saisie des fléchettes">
         {children}
       </section>
     </main>
-    {statsOpen && <div className="mssTrainingStatsBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setStatsOpen(false); }}>
-      <section className="mssTrainingStatsSheet" role="dialog" aria-modal="true" aria-label="Statistiques et performances">
-        <div className="mssTrainingStatsTop"><div><small>SUIVI DE PERFORMANCE</small><h2>{eyebrow || title}</h2></div><button type="button" onClick={() => setStatsOpen(false)} aria-label="Fermer le bilan">×</button></div>
+    <nav className="mssTrainingPlayActions" aria-label="Options de jeu">
+      <button type="button" onClick={()=>setPanel("rules")}><HubGlyph name="library" size={22}/><span>RÈGLES</span></button>
+      <button type="button" onClick={onConfig || (()=>setPanel("config"))}><BottomNavIcon name="settings" size={22}/><span>CONFIG</span></button>
+      <button type="button" onClick={()=>setPanel("player")}><BottomNavIcon name="profiles" size={22}/><span>JOUEURS</span></button>
+      <button type="button" onClick={onActions || (()=>setPanel("actions"))}><BottomNavIcon name="games" size={22}/><span>ACTIONS</span></button>
+      <button type="button" onClick={onStats || (()=>setPanel("stats"))}><BottomNavIcon name="stats" size={22}/><span>STATS</span></button>
+    </nav>
+    {panel && <div className="mssTrainingStatsBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPanel(null); }}>
+      <section className="mssTrainingStatsSheet" role="dialog" aria-modal="true" aria-label={panel === "stats" ? "Statistiques et performances" : panel === "rules" ? "Règles" : panel === "actions" ? "Actions" : panel === "config" ? "Configuration" : "Joueur actif"}>
+        <div className="mssTrainingStatsTop"><div><small>{panel === "stats" ? "STATISTIQUES / PERFORMANCES" : panel === "rules" ? "RÈGLES" : panel === "actions" ? "ACTIONS" : panel === "config" ? "CONFIGURATION" : "JOUEUR ACTIF"}</small><h2>{eyebrow || title}</h2></div><button type="button" onClick={() => setPanel(null)} aria-label="Fermer">×</button></div>
+        {panel === "rules" ? <div>{rules || <p>Suivez votre objectif et validez chaque volée.</p>}</div> : panel === "config" ? <div>{config || <><p>{sessionObjective || eyebrow || title}</p>{progress && <p>{progress.label || "Objectif"} : {safeMax}</p>}<p>Les paramètres de cet exercice restent fixes pendant la séance.</p></>}</div> : panel === "actions" ? <div className="mssTrainingActionList">{actions}{coach && <div><strong>AWENA</strong>{coach}</div>}<button type="button" onClick={()=>setPanel(null)}>REPRENDRE</button><button type="button" onClick={()=>{setPanel(null);onExit();}}>QUITTER L’EXERCICE</button></div> : panel === "player" ? <div className="mssTrainingPlayerDetails">{avatar && <img src={avatar} alt=""/>}<strong>{portraitName}</strong><p>{playerScoreLabel} : {playerScore ?? 0}</p>{Number(participantTotal || 1)>1 && <p>Joueur {participantIndex || 1} / {participantTotal}</p>}</div> : <>
+        {statsContent}
         <div className="mssTrainingStatsGrid">{detailStats.map((item, i) => <div key={`${item.label}-${i}`}><small>{item.label}</small><strong>{item.value}</strong>{item.sub && <span>{item.sub}</span>}</div>)}</div>
         {progress && <div className="mssTrainingStatsSummary">Progression : {Math.round(pct)} % • {Math.min(safeValue, safeMax)} / {safeMax} · {progress.label || "EXERCICE"}</div>}
-        <p>Les indicateurs sont calculés à partir des fléchettes effectivement enregistrées. Une volée saisie uniquement par son total ne fournit pas de précision par segment.</p>
+        {!statsContent && <p>Les indicateurs sont calculés à partir des fléchettes effectivement enregistrées. Une volée saisie uniquement par son total ne fournit pas de précision par segment.</p>}</>}
       </section>
     </div>}
   </div>;

@@ -1,3 +1,4 @@
+import { cleanNews, cleanEvent, freshLive, isEditorialRecord } from "../../../src/sportsLive/liveDataQuality";
 import { safeLiveLogoUrl, shareCompetitionLogos } from "../../../src/sportsLive/liveLogoBank";
 import { logoAssetKey, logoContentType, fetchLogoAsset } from "../../../src/sportsLive/liveLogoCache";
 import { normalizeDartsOrganizations, directoryHttps, type DartsOrganizationRef } from "../../../src/sportsLive/dartsOrganizationMetadata";
@@ -484,13 +485,19 @@ function normalizeDartMatch(v: any, i: number): NormalMatch {
 
 function normalizeDartResult(v: any, i: number): NormalResult {
   const players = dartPlayers(v);
+  const resolveSide = (value:any, fallback:NormalPlayer|undefined):NormalPlayer => {
+    if (!value) return fallback || {name:"—",score:null};
+    const side = dartPlayer(value);
+    const matched = players.find(p=>(side.id && p.id === side.id) || (side.name !== "—" && p.name.toLowerCase() === side.name.toLowerCase()));
+    return {...matched,...side,score:side.score ?? matched?.score ?? null};
+  };
   return {
     id: str(v?.match_id || v?.id) || `darts-result-${i}`,
     playedOn: str(v?.played_on || v?.date || v?.finished_at) || null,
     competition: str(v?.event?.name || v?.competition?.name || v?.competition || v?.event_name) || null,
     round: str(v?.round?.name || v?.round) || null,
-    winner: v?.winner ? dartPlayer(v.winner) : (players[0] || { name: "—", score: null }),
-    loser: v?.loser ? dartPlayer(v.loser) : (players[1] || { name: "—", score: null }),
+    winner: resolveSide(v?.winner,players[0]),
+    loser: resolveSide(v?.loser,players[1]),
     raw: v,
     sourceName: "DartsAPI",
     sourceUrl: "https://dartsapi.com/",
@@ -1344,7 +1351,7 @@ function mergeCentralFixtures(fresh: NormalMatch[], previous: NormalMatch[]) {
 }
 
 function mergeCentralEvents(fresh: NormalEvent[], previous: NormalEvent[]) {
-  return uniqEvents([...fresh, ...previous.filter(row=>!(str(row.id).startsWith("dartconnect-") && row.status==="live"))]).filter(row=>!(str(row.id).startsWith("dartconnect-") && row.status==="live")).slice(0, CENTRAL_ARCHIVE_LIMIT);
+  return uniqEvents([...fresh, ...previous]).filter(row=>!isEditorialRecord(row) && row.status!=="live").map(cleanEvent).slice(0, CENTRAL_ARCHIVE_LIMIT);
 }
 
 async function readCentralLiveArchive(env: Env, sport: string, lang: string): Promise<CentralLiveArchive | null> {
@@ -1355,7 +1362,9 @@ async function readCentralLiveArchive(env: Env, sport: string, lang: string): Pr
     if (!object) return null;
     const parsed = JSON.parse(await object.text()) as CentralLiveArchive;
     if (!parsed || parsed.version !== 1 || parsed.sport !== sport) return null;
-    return parsed;
+    return {...parsed, results:(parsed.results || []).filter(row=>!isEditorialRecord(row)),
+      fixtures:(parsed.fixtures || []).filter(row=>!isEditorialRecord(row)),
+      events:(parsed.events || []).filter(row=>!isEditorialRecord(row) && row.status!=="live").map(cleanEvent)};
   } catch { return null; }
 }
 
@@ -3480,46 +3489,22 @@ async function archiveOverview(env: Env, sport: string, lang: string) {
       warnings:[],
     } };
   }
-  const pages = DIRECT_ARCHIVE_PAGES[sport] || [];
-  const currentYear = new Date().getUTCFullYear();
-  const archiveRanges: string[] = [];
-  for (let end = currentYear; end >= 1975; end -= 5) {
-    archiveRanges.push(`${end}-${Math.max(1975, end - 4)}`);
-  }
-  const aiPromise = str(env?.OPENAI_API_KEY).trim()
-    ? Promise.allSettled([
-        ...archiveRanges.map((range) => openAiFocusedHistory(env, sport, lang, "archive", range)),
-        ...ARCHIVE_GEOGRAPHY_SWEEPS.map((geo) => openAiFocusedHistory(env, sport, lang, "archive", undefined, geo)),
-      ])
-    : Promise.resolve([] as PromiseSettledResult<IntelligenceNews[]>[]);
-  const [directSettled, aiRanges] = await Promise.all([
-    Promise.allSettled([directEditorialIntelligence(sport, Math.min(72, pages.length || 1), pages)]),
-    aiPromise,
-  ]);
-  const direct = directSettled[0]?.status === "fulfilled" ? directSettled[0].value : [];
-  const ai = aiRanges.flatMap((result) => result.status === "fulfilled" ? result.value : []);
-  const rows = uniqNews([...direct, ...ai]);
-  const editorialResults = rows.map((row) => intelligenceNewsToStructuredResult(row, sport)).filter(Boolean) as NormalResult[];
-  // In Darts, use real provider match rows as the primary historical source.
-  // Editorial score extraction only supplements the archive; it never substitutes
-  // for provider-backed complete match records.
+  const base = await fastOverview(env,sport,lang);
   let providerHistory: NormalResult[] = [];
-  if (sport === "darts" && str(env.DARTS_API_KEY).trim()) {
-    try {
-      const first = await apiFetch(DARTS_BASE,str(env.DARTS_API_KEY).trim(),"/results?limit=200");
-      if (first.ok) providerHistory = (await dartsApiMorePages(str(env.DARTS_API_KEY).trim(),"results",first,8))
-        .map(normalizeDartResult).map(addDartsApiSearchMeta);
-    } catch {}
+  if (sport === "darts") {
+    const direct = await directDartsResults(lang,"deep").catch(()=>({results:[] as NormalResult[],fixtures:[] as NormalMatch[],events:[] as NormalEvent[]}));
+    providerHistory.push(...direct.results);
+    if (str(env.DARTS_API_KEY).trim()) {
+      try {
+        const first = await apiFetch(DARTS_BASE,str(env.DARTS_API_KEY).trim(),"/results?limit=200");
+        if (first.ok) providerHistory.push(...(await dartsApiMorePages(str(env.DARTS_API_KEY).trim(),"results",first,8)).map(normalizeDartResult).map(addDartsApiSearchMeta));
+      } catch {}
+    }
   }
-  const results = applyCompetitionMeta(sport, uniqNormalResults([...providerHistory,...editorialResults])).slice(0, 50_000);
-  const events = uniqEvents(rows.filter((row) => row.kind === "result").map((row) => newsToEvent(row, sport)).filter(Boolean) as NormalEvent[]).slice(0,50_000);
-  const logoPayload = await enrichCompetitionLogosInPayload(env, sport, {
-    sport, configured: results.length > 0 || events.length > 0, automaticData: true, provider:"official_links", plan:"archive",
-    dataAsOf:new Date().toISOString(), liveAvailable:false, liveReason:"Archives historiques chargées à la demande.", live:[], fixtures:[], results, events, news:[],
-    intelligence:{ enabled:rows.length>0, provider:ai.length?"openai_web":"news_rss", aiEnabled:ai.length>0, count:rows.length, localCount:rows.filter(r=>r.scope==='local').length, regionalCount:rows.filter(r=>r.scope==='regional').length, worldCount:rows.filter(r=>r.scope==='world'||!r.scope).length, queryCount:pages.length+(ai.length?(archiveRanges.length+ARCHIVE_GEOGRAPHY_SWEEPS.length):0), directResultCount:results.length, updatedAt:new Date().toISOString() }, warnings:[],
-  }, true);
-  const payload = await persistAndMergeCentralArchive(env, sport, lang, logoPayload);
-  return { status:200, ttl:21600, payload };
+  const results = applyCompetitionMeta(sport,uniqNormalResults([...arr(base.payload?.results),...providerHistory])).slice(0,50_000);
+  const payload = await persistAndMergeCentralArchive(env,sport,lang,{...base.payload,plan:"archive",live:[],liveAvailable:false,news:[],
+    results,configured:results.length>0||!!base.payload?.configured,automaticData:results.length>0||!!base.payload?.configured});
+  return {status:200,ttl:3600,payload};
 }
 
 async function calendarOverview(env: Env, sport: string, lang: string) {
@@ -3535,24 +3520,12 @@ async function calendarOverview(env: Env, sport: string, lang: string) {
       warnings:[],
     } };
   }
-  const pages = DIRECT_CALENDAR_PAGES[sport] || [];
-  const [directSettled, aiSettled] = await Promise.allSettled([
-    directEditorialIntelligence(sport, Math.min(52, pages.length || 1), pages),
-    str(env?.OPENAI_API_KEY).trim()
-      ? Promise.allSettled([
-          openAiFocusedHistory(env, sport, lang, "calendar"),
-          ...CALENDAR_GEOGRAPHY_SWEEPS.map((geo) => openAiFocusedHistory(env, sport, lang, "calendar", undefined, geo)),
-        ])
-      : Promise.resolve([] as PromiseSettledResult<IntelligenceNews[]>[]),
-  ]);
-  const direct = directSettled.status === "fulfilled" ? directSettled.value : [];
-  const ai = aiSettled.status === "fulfilled"
-    ? aiSettled.value.flatMap((result) => result.status === "fulfilled" ? result.value : [])
-    : [];
-  const rows = uniqNews([...direct, ...ai]).filter((row) => row.kind === "upcoming" || row.kind === "live" || /calendar|schedule|fixture|tournoi|tournament|event|championship|open/i.test(row.title));
-  const events = uniqEvents(rows.map((row) => newsToEvent({ ...row, kind: row.kind === "live" ? "live" : "upcoming" }, sport)).filter(Boolean) as NormalEvent[]).slice(0,50_000);
-  const payload = await persistAndMergeCentralArchive(env, sport, lang, { sport, configured:events.length>0, automaticData:true, provider:"official_links", plan:"calendar", dataAsOf:new Date().toISOString(), liveAvailable:false, liveReason:"Calendrier mondial chargé à la demande.", live:[], fixtures:[], results:[], events, news:[], intelligence:{ enabled:rows.length>0, provider:ai.length?"openai_web":"news_rss", aiEnabled:ai.length>0, count:rows.length, localCount:rows.filter(r=>r.scope==='local').length, regionalCount:rows.filter(r=>r.scope==='regional').length, worldCount:rows.filter(r=>r.scope==='world'||!r.scope).length, queryCount:pages.length+(ai.length?(1+CALENDAR_GEOGRAPHY_SWEEPS.length):0), directResultCount:0, updatedAt:new Date().toISOString() }, warnings:[] });
-  return { status:200, ttl:10800, payload };
+  const base = await fastOverview(env,sport,lang);
+  const events = (arr(base.payload?.events) as NormalEvent[]).filter(row=>row.status==="upcoming"&&!isEditorialRecord(row));
+  const fixtures = arr(base.payload?.fixtures) as NormalMatch[];
+  const payload = await persistAndMergeCentralArchive(env,sport,lang,{...base.payload,plan:"calendar",live:[],liveAvailable:false,
+    results:[],news:[],fixtures,events,configured:fixtures.length>0||events.length>0,automaticData:fixtures.length>0||events.length>0});
+  return {status:200,ttl:900,payload};
 }
 
 function parseLeadingScoreName(line: string) {
@@ -4343,15 +4316,16 @@ async function dartsResultsSearch(env: Env, request: URL, waitUntil?: (promise: 
   const cursor = partnerText(sp.get("cursor"),800);
   const archiveCursor = partnerText(sp.get("archiveCursor"),40);
   const skipProviders = sp.get("skipProviders") === "1";
+  const skipPartnerFeeds = sp.get("skipPartnerFeeds") === "1";
   const skipLegacy = sp.get("skipLegacy") === "1";
   const skipV2 = sp.get("skipV2") === "1";
   const wantDartsApi = !skipProviders && (!filters.source || searchValue(filters.source)==="dartsapi");
-  const wantDartUp = !skipProviders && (!filters.source || searchValue(filters.source)==="dartup");
+  const wantDartUp = !skipProviders && !skipPartnerFeeds && (!filters.source || searchValue(filters.source)==="dartup");
   const warnings:string[] = [];
   const key = str(env.DARTS_API_KEY).trim();
   const dartUpConfigured = !!(env.DARTUP_PARTNER_FEED_URL && env.DARTUP_PARTNER_FEED_TOKEN);
   const dcConfigured=dartConnectConfigured(env);
-  const wantDc=!skipProviders && (!filters.source || searchValue(filters.source)==="dartconnect");
+  const wantDc=!skipProviders && !skipPartnerFeeds && (!filters.source || searchValue(filters.source)==="dartconnect");
   const [stored, apiResult, dartUpFeed, dcFeed, v2, recentJob, backfillJob] = await Promise.all([
     readCentralLiveArchive(env,"darts","fr"),
     key && wantDartsApi ? dartsApiSearchResults(key,filters,cursor).catch(()=>({results:[] as NormalResult[],nextCursor:null,state:"unavailable" as const,detail:"Fournisseur momentanément inaccessible",warnings:["DartsAPI inaccessible"],partial:true})) : Promise.resolve(null),
@@ -4364,7 +4338,7 @@ async function dartsResultsSearch(env: Env, request: URL, waitUntil?: (promise: 
     env.USER_DATA_BUCKET ? loadDartsSyncJob(env.USER_DATA_BUCKET,"recent").catch(()=>null) : Promise.resolve(null),
     env.USER_DATA_BUCKET ? loadDartsSyncJob(env.USER_DATA_BUCKET,"backfill").catch(()=>null) : Promise.resolve(null),
   ]);
-  const archived = (stored?.results || []).filter((row)=>searchResultMatches(row,filters)).sort((a,b)=>str(b.playedOn).localeCompare(str(a.playedOn)));
+  const archived = (skipLegacy ? [] : stored?.results || []).filter((row)=>searchResultMatches(row,filters)).sort((a,b)=>str(b.playedOn).localeCompare(str(a.playedOn)));
   const archiveResults = skipLegacy ? [] : archived.slice(offset,offset+80);
   const rawDartApi = apiResult?.results || [];
   // Provider results are filtered by the same conditions used for R2 data.
@@ -4771,58 +4745,6 @@ function uniqNormalResults(rows: NormalResult[]) {
 }
 
 
-function intelligenceNewsToStructuredResult(row: IntelligenceNews, sport: string): NormalResult | null {
-  if (row.kind !== "result") return null;
-  const text = `${row.title || ""} ${row.resultLabel || ""}`.replace(/\b(\d{1,3})\s+v(?:s\.?)?\s+(\d{1,3})\b/gi, "$1-$2").replace(/\s+/g, " ").trim();
-  // Strict conversion only: require two named sides and an explicit numeric score.
-  const patterns = [
-    /^(.{2,80}?)\s+(\d{1,3})\s*[-–:]\s*(\d{1,3})\s+(.{2,80}?)(?:\s+[|·].*)?$/i,
-    /^(.{2,80}?)\s+(?:beat|beats|defeated|defeats|bt|batt?u|vence|gagne contre)\s+(.{2,80}?)\s+(\d{1,3})\s*[-–:]\s*(\d{1,3})/i,
-  ];
-  let left = "", right = "", a = NaN, b = NaN;
-  let competitionHint = "";
-  const first = text.match(patterns[0]);
-  if (first) { left = first[1].trim(); a = Number(first[2]); b = Number(first[3]); right = first[4].trim(); }
-  else {
-    const second = text.match(patterns[1]);
-    if (second) { left = second[1].trim(); right = second[2].trim(); a = Number(second[3]); b = Number(second[4]); }
-  }
-  if (!left || !right || !Number.isFinite(a) || !Number.isFinite(b) || (a === b && sport !== "foot")) return null;
-  if (left.length > 80 || right.length > 80 || /\b(results?|scores?|round|final|championship|tournament)\b/i.test(left) && left.split(/\s+/).length > 8) return null;
-  const lp: NormalPlayer = { name: left, score: a };
-  const rp: NormalPlayer = { name: right, score: b };
-  const winner = a > b ? lp : rp;
-  const loser = a > b ? rp : lp;
-  return {
-    id: `intel-result-${sport}-${normalizeHeadlineKey(`${left}-${a}-${b}-${right}`).replace(/\s+/g, "-").slice(0, 90)}`,
-    playedOn: row.publishedAt || null,
-    competition: competitionHint || (row.scopeLabel ? `${row.scopeLabel} · ${row.sourceName || "Résultats"}` : (row.sourceName || "Résultats publiés")),
-    round: null,
-    competitionMeta: competitionMetaFor(sport, competitionHint || row.scopeLabel || row.sourceName || null, row.sourceName || null, row.sourceUrl || null),
-    winner,
-    loser,
-    raw: { source: row.sourceName || "Web", sourceUrl: row.sourceUrl || null, ...(a === b ? { draw: true } : {}) },
-    sourceName: row.sourceName || "Web",
-    sourceUrl: row.sourceUrl || null,
-  };
-}
-
-function newsToEvent(row: IntelligenceNews, sport: string): NormalEvent | null {
-  if (row.kind === "news") return null;
-  return {
-    id: `intel-event-${row.id}`,
-    title: row.title,
-    subtitle: row.summary || row.sourceName || "Actualité sportive",
-    startsAt: row.publishedAt || null,
-    dateLabel: row.publishedAt ? row.publishedAt.slice(0, 10) : null,
-    status: row.kind === "result" ? "result" : row.kind === "live" ? "live" : "upcoming",
-    sourceName: row.sourceName || "Web",
-    sourceUrl: row.sourceUrl || null,
-    resultLabel: row.kind === "result" ? row.resultLabel || "Résultat publié" : null,
-    competitionMeta: competitionMetaFor(sport, row.scopeLabel || row.title || null, row.sourceName || null, row.sourceUrl || null),
-  };
-}
-
 async function enrichWithLiveIntelligence(
   env: Env,
   sport: string,
@@ -4871,9 +4793,9 @@ async function enrichWithLiveIntelligence(
   const chronologicalNews = uniqNews([...ai, ...directRss, ...google, ...bing, ...yahoo, ...directEditorial])
     .sort((a, b) => String(b.publishedAt || "").localeCompare(String(a.publishedAt || "")));
   const mergedNews = diversifyNews(chronologicalNews, deep ? (sport === "foot" ? 460 : sport === "darts" ? 560 : sport === "esports" ? 420 : 360) : (sport === "foot" ? 210 : sport === "darts" ? 210 : 170));
-  const news = deep ? await enrichNewsImages(mergedNews) : mergedNews;
-  const intelligenceEvents = news.map((row) => newsToEvent(row, sport)).filter(Boolean) as NormalEvent[];
-  const intelligenceResults = news.map((row) => intelligenceNewsToStructuredResult(row, sport)).filter(Boolean) as NormalResult[];
+  const news = (deep ? await enrichNewsImages(mergedNews) : mergedNews).map(cleanNews);
+  const intelligenceEvents: NormalEvent[] = [];
+  const intelligenceResults: NormalResult[] = [];
 
   let direct = { results: [] as NormalResult[], fixtures: [] as NormalMatch[], events: [] as NormalEvent[] };
   if (deep && sport === "darts") {
@@ -4891,8 +4813,8 @@ async function enrichWithLiveIntelligence(
 
   const enrichedPayload = await enrichCompetitionLogosInPayload(env, sport, {
     ...base.payload,
-    configured: !!base.payload?.configured || news.length > 0 || direct.results.length > 0,
-    automaticData: !!base.payload?.automaticData || news.length > 0 || direct.results.length > 0,
+    configured: !!base.payload?.configured || direct.results.length > 0,
+    automaticData: !!base.payload?.automaticData || direct.results.length > 0,
     results: applyCompetitionMeta(sport, sport === "darts" ? diversifyDartsResults([...(arr(base.payload?.results) as NormalResult[]), ...direct.results, ...intelligenceResults], deep ? 50_000 : 220) : uniqNormalResults([...direct.results, ...intelligenceResults, ...(arr(base.payload?.results) as NormalResult[])]).slice(0, deep ? 50_000 : (sport === "foot" ? 340 : 220))),
     fixtures: applyCompetitionMeta(sport, [...direct.fixtures, ...(arr(base.payload?.fixtures) as NormalMatch[])].slice(0, deep ? 50_000 : (sport === "foot" ? 160 : 110))),
     live: applyCompetitionMeta(sport, arr(base.payload?.live) as NormalMatch[]),
@@ -4986,7 +4908,17 @@ async function cachedResponse(context: any, loader: () => Promise<{ status: numb
   const out = await loader();
   const sport = String((Array.isArray(context.params?.path)?context.params.path[0]:null) || new URL(context.request.url).pathname.split("/").filter(Boolean)[2] || "").toLowerCase();
   const payload = sport === "darts" ? await enrichCompetitionLogosInPayload(context.env,sport,out.payload,false) : out.payload;
-  const response = json(payload, out.status, out.ttl);
+  if (Array.isArray(payload?.live) && Array.isArray(payload?.results)) {
+    const now = new Date().toISOString();
+    payload.live = payload.live.filter((row:NormalMatch)=>!isEditorialRecord(row))
+      .map((row:NormalMatch)=>({...row,liveAsOf:row.liveAsOf || now})).filter((row:NormalMatch)=>freshLive(row));
+    payload.results = payload.results.filter((row:NormalResult)=>!isEditorialRecord(row));
+    payload.fixtures = arr(payload.fixtures).filter((row:any)=>!isEditorialRecord(row));
+    // Official tournament events are not individual matches. Require a provider timestamp for LIVE.
+    payload.events = arr(payload.events).filter((row:any)=>!isEditorialRecord(row) && (row.status!=="live" || freshLive(row))).map(cleanEvent);
+    payload.news = arr(payload.news).map(cleanNews);
+  }
+  const response = json(payload, out.status, Array.isArray(payload?.live) && payload.live.length ? Math.min(out.ttl,60) : out.ttl);
   if (out.status >= 200 && out.status < 300) context.waitUntil(cache.put(cacheKey, response.clone()));
   return response;
 }
@@ -5093,7 +5025,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       if (arr(page.payload?.results).length) context.waitUntil(persistAndMergeCentralArchive(context.env,"darts","fr",page.payload).then(()=>undefined).catch(()=>undefined));
       return page;
     });
-    return cachedResponse(context, async () => fastOverview(context.env, sport, lang));
+    return cachedResponse(context, async () => {
+      const page = await fastOverview(context.env,sport,lang);
+      if (arr(page.payload?.results).length || arr(page.payload?.fixtures).length || arr(page.payload?.events).some(row=>row.status!=="live")) {
+        context.waitUntil(persistAndMergeCentralArchive(context.env,sport,lang,page.payload).then(()=>undefined).catch(()=>undefined));
+      }
+      return page;
+    });
   }
 
   const isDeep = phase === "deep";

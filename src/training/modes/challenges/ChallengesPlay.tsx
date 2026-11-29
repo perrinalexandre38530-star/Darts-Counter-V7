@@ -1,6 +1,8 @@
 import React from "react";
+import { MSS_HIT } from "../../../lib/mssVisualCharter";
 import TrainingPlayLayout from "../../ui/TrainingPlayLayout";
 import TrainingDartPad from "../../ui/TrainingDartPad";
+import { allDoubleTrainingTargets, sequenceTrainingTargets } from "../../lib/adaptiveTrainingInput";
 import TrainingResultModal from "../../ui/TrainingResultModal";
 import {
   countNonMisses,
@@ -51,10 +53,10 @@ function DoublesObjectivePad({ target, disabled, onVisit }: { target: number; di
         ))}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <button type="button" disabled={disabled} onClick={() => push(true)} style={{ minHeight: 82, borderRadius: 18, border: "1px solid rgba(255,65,84,.72)", background: "linear-gradient(180deg,rgba(255,58,78,.96),rgba(158,18,36,.98))", color: "#fff", fontSize: 24, fontWeight: 1100, boxShadow: "0 10px 28px rgba(255,40,64,.18)" }}>
+        <button type="button" disabled={disabled} onClick={() => push(true)} style={{ minHeight: 82, borderRadius: 18, border: `1px solid ${MSS_HIT.double}`, background: `linear-gradient(180deg,${MSS_HIT.double},#154863)`, color: "#fff", fontSize: 24, fontWeight: 1100, boxShadow: "0 10px 28px rgba(255,40,64,.18)" }}>
           D{target}<span style={{ display: "block", marginTop: 4, fontSize: 9, letterSpacing: 1.1, opacity: .78 }}>TOUCHÉ</span>
         </button>
-        <button type="button" disabled={disabled} onClick={() => push(false)} style={{ minHeight: 82, borderRadius: 18, border: "1px solid rgba(148,158,177,.38)", background: "linear-gradient(180deg,rgba(37,44,57,.98),rgba(16,20,28,.98))", color: "#e7ebf2", fontSize: 22, fontWeight: 1100 }}>
+        <button type="button" disabled={disabled} onClick={() => push(false)} style={{ minHeight: 82, borderRadius: 18, border: `1px solid ${MSS_HIT.miss}`, background: `linear-gradient(180deg,#ffc264,${MSS_HIT.miss})`, color: "#482a0c", fontSize: 22, fontWeight: 1100 }}>
           MISS<span style={{ display: "block", marginTop: 4, fontSize: 9, letterSpacing: 1.1, opacity: .65 }}>RATÉ</span>
         </button>
       </div>
@@ -84,7 +86,7 @@ function JdcObjectivePad({visitsCompleted,disabled,onVisit}:{visitsCompleted:num
  return <div style={{display:'grid',gap:10,padding:'5px 0 10px'}}>
   <div style={{textAlign:'center',padding:10,border:'1px solid #23556d',borderRadius:12,background:'#07141f'}}><small style={{display:'block',color:'#27dcff',fontSize:11,fontWeight:950}}>PHASE {objective.phase} · FLÉCHETTE {dartIndex+1}/57</small><strong style={{display:'block',fontSize:23,color:'#fff'}}>{objective.hit==='sector'?`SECTEUR ${objective.sector}`:objective.label}</strong><small>{objective.hit==='sector'?'SIMPLE · DOUBLE · TRIPLE · MISS | SHANGHAI +100':objective.hit==='bull'?'BULL ROUGE UNIQUEMENT · +100 PTS':'1 ESSAI SUR CE DOUBLE · +50 PTS'}</small></div>
   <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:7}}>{[0,1,2].map(i=><div key={i} style={{padding:9,border:'1px solid #33475a',borderRadius:9,textAlign:'center',fontWeight:900,fontSize:12,minHeight:36,color:pending[i]?'#fff':'#8293a8'}}>{pending[i]?.label||`#${i+1}`}</div>)}</div>
-  <div style={{display:'grid',gridTemplateColumns:`repeat(${options.length},minmax(0,1fr))`,gap:7}}>{options.map(hit=><button key={hit} type="button" disabled={disabled} onClick={()=>push(hit)} style={{minWidth:0,minHeight:74,borderRadius:13,border:'1px solid #566271',background:hit==='MISS'?'linear-gradient(#26313c,#141a22)':hit==='T'?'linear-gradient(#e9ab29,#83521a)':hit==='D'||hit==='50'?'linear-gradient(#ed4255,#871623)':'linear-gradient(#246ca0,#142e50)',color:'#fff',fontWeight:1000,fontSize:'clamp(12px,3.5vw,20px)'}}>{hit==='MISS'?'MISS':hit==='50'?'BULL 50':`${hit}${objective.sector}`}</button>)}</div>
+  <div style={{display:'grid',gridTemplateColumns:`repeat(${options.length},minmax(0,1fr))`,gap:7}}>{options.map(hit=><button key={hit} type="button" disabled={disabled} onClick={()=>push(hit)} style={{minWidth:0,minHeight:74,borderRadius:13,border:'1px solid #566271',background:hit==='MISS'?`linear-gradient(#ffc264,${MSS_HIT.miss})`:hit==='T'?`linear-gradient(${MSS_HIT.triple},#54284f)`:hit==='D'?`linear-gradient(${MSS_HIT.double},#154863)`:hit==='50'?`linear-gradient(${MSS_HIT.dbull},#971f33)`:`linear-gradient(${MSS_HIT.simple},#39414b)`,color:hit==='MISS'?'#482a0c':'#fff',fontWeight:1000,fontSize:'clamp(12px,3.5vw,20px)'}}>{hit==='MISS'?'MISS':hit==='50'?'BULL 50':`${hit}${objective.sector}`}</button>)}</div>
   {pending.length>0&&<button type="button" onClick={()=>setPending(old=>old.slice(0,-1))} style={{padding:11,border:'1px solid #324353',borderRadius:10,color:'#d6e5f5',background:'#101722'}}>↶ ANNULER DERNIÈRE FLÉCHETTE</button>}
   <small style={{opacity:.7,textAlign:'center'}}>Objectif automatique · volée de 3 fléchettes · score cumulé</small>
  </div>;
@@ -349,6 +351,7 @@ export default function ChallengesPlay({ config, onExit }: { config: any; onExit
         title="Challenges"
         tickerId="training_challenges"
         onExit={onExit}
+        playerScore={data.points} playerScoreLabel="SCORE" dartsPlayed={data.darts}
         participant={config?.activeParticipant}
         participantIndex={Number(config?.activeParticipantIndex || 0) + 1}
         participantTotal={Number(config?.activeParticipantTotal || 1)}
@@ -386,12 +389,13 @@ export default function ChallengesPlay({ config, onExit }: { config: any; onExit
                 <div style={{ marginTop: 4, fontSize: 10.5, opacity: .72 }}>Uniquement parmi les doubles de ce parcours · +50 pts par touche</div>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 8 }}>
-                {doublesTargets.map((target) => <button key={target} type="button" onClick={() => setBonusDouble(target)} style={{ minHeight: 56, borderRadius: 14, border: "1px solid rgba(255,69,83,.68)", background: "linear-gradient(180deg,rgba(255,62,81,.94),rgba(143,16,31,.98))", color: "#fff", fontSize: 19, fontWeight: 1000 }}>D{target}</button>)}
+                {doublesTargets.map((target) => <button key={target} type="button" onClick={() => setBonusDouble(target)} style={{ minHeight: 56, borderRadius: 14, border: `1px solid ${MSS_HIT.double}`, background: `linear-gradient(180deg,${MSS_HIT.double},#154863)`, color: "#fff", fontSize: 19, fontWeight: 1000 }}>D{target}</button>)}
               </div>
             </div>
           ) : <DoublesObjectivePad target={doubles8Target} disabled={!!result} onVisit={onVisit} />
         ) : (
           <TrainingDartPad
+            inputProfile={challengeId === "3_DOUBLES_9" ? allDoubleTrainingTargets() : challengeId === "BULL_T20_D20" ? sequenceTrainingTargets(sequence, data.sequenceIndex) : undefined}
             disabled={!!result}
             onVisit={onVisit}
             notice={

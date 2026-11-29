@@ -1,3 +1,4 @@
+import { publishDartsRules, entryExit, formatVictory } from "../awena/AwenaActiveDartsP14";
 // @ts-nocheck
 // =============================================================
 // src/pages/X01ConfigV3.tsx
@@ -2586,6 +2587,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
   const [matchMode, setMatchMode] = React.useState<MatchModeV3>("solo");
   const [multiFinishMode, setMultiFinishMode] = React.useState<MultiFinishModeV3>("stop_on_first");
 
+  React.useEffect(() => publishDartsRules({route:'x01_config_v3', mode:'x01',title:'X01 — Configuration',summary:`Pars de ${startScore} points et atteins exactement zéro. Entrée : ${entryExit(inMode)} ; sortie : ${entryExit(outMode)}.`,lines:[`Score initial : ${startScore}`,`Entrée : ${entryExit(inMode)}`,`Sortie : ${entryExit(outMode)}`,`Format : ${matchFormatUnit} · ${formatVictory(matchVictoryMode,setVictoryTarget)}`,`Manches : ${formatVictory(legVictoryMode,legVictoryTarget)}`,`Départ : ${serveMode}`,`Fin multijoueur : ${multiFinishMode}`]}), [startScore,inMode,outMode,matchFormatUnit,matchVictoryMode,setVictoryTarget,legVictoryMode,legVictoryTarget,serveMode,multiFinishMode]);
   const setVictoryOptions = React.useMemo(() => getVictoryOptions(matchVictoryMode, "sets"), [matchVictoryMode]);
   const legVictoryOptions = React.useMemo(() => getVictoryOptions(legVictoryMode, "legs"), [legVictoryMode]);
   const activeProPresetId = React.useMemo(

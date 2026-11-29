@@ -1,3 +1,4 @@
+import { publishDartsRules, yn } from "../../awena/AwenaActiveDartsP14";
 // @ts-nocheck
 import NativeStartOrderConfig from "../../components/NativeStartOrderConfig";
 import React from "react";
@@ -270,6 +271,7 @@ export default function NewDartsModeConfig(props: Props) {
   const [cradosAwenaEnabled, setCradosAwenaEnabled] = React.useState(saved.cradosAwenaEnabled !== false);
   const [cradosCoachEnabled, setCradosCoachEnabled] = React.useState(saved.cradosCoachEnabled !== false);
   const [cradosParticipantMode, setCradosParticipantMode] = React.useState<"players" | "teams">(saved.cradosParticipantMode === "teams" ? "teams" : "players");
+  React.useEffect(() => { if(mode!=='crados') return; return publishDartsRules({route:'crados_config',mode:'crados',title:'CRADOS',summary:`Contamine les secteurs avec ${cradosLayersToOwn} couches et évite d’atteindre ${cradosDirtLimit} crasses.`,lines:[`Limite de crasse : ${cradosDirtLimit}`,`Couches : ${cradosLayersToOwn}`,`Douche : ${yn(cradosBullWash)}`,`Secteurs adverses : ${cradosStealMode==='flip'?'vol':'blocage'}`,`Conquête : ${cradosSectorRaceMode==='race'?'course':'classique'}`,`Bull contagieux : ${yn(cradosCleanBullSplash)}`,`Fin au premier maximum de crasse : ${yn(cradosEndOnFirstMaxDirt)}`,`Participants : ${cradosParticipantMode}`,`Manches gagnantes : ${seriesWins}`]}); },[mode,cradosDirtLimit,cradosLayersToOwn,cradosBullWash,cradosStealMode,cradosSectorRaceMode,cradosCleanBullSplash,cradosEndOnFirstMaxDirt,cradosParticipantMode,seriesWins]);
   const [cradosTeamsSourceMode, setCradosTeamsSourceMode] = React.useState<"manual" | "saved" | "auto">(saved.cradosTeamsSourceMode === "saved" || saved.cradosTeamsSourceMode === "auto" ? saved.cradosTeamsSourceMode : "manual");
   const [cradosTeamAssignments, setCradosTeamAssignments] = React.useState<Record<string, string>>(() => {
     const raw = saved.cradosTeamAssignments && typeof saved.cradosTeamAssignments === "object" ? saved.cradosTeamAssignments : {};

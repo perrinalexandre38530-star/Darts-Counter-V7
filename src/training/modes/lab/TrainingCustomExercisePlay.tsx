@@ -1,6 +1,7 @@
 import React from "react";
 import TrainingPlayLayout from "../../ui/TrainingPlayLayout";
 import TrainingDartPad from "../../ui/TrainingDartPad";
+import { fixedTrainingTargets, sectorTrainingTargets, sequenceTrainingTargets, positionalTrainingTargets, sectorTargetLabels, clockMarksTrainingTargets, allDoubleTrainingTargets, allTripleTrainingTargets, type TrainingInputProfile } from "../../lib/adaptiveTrainingInput";
 import TrainingResultModal from "../../ui/TrainingResultModal";
 import { appendTrainingVisit, recordSoloTrainingResult, type TrainingVisitLogRow } from "../../stats/trainingSessionRecorder";
 import { makeTrainingStats, trainingDartMatches, type TrainingDart } from "../../lib/trainingDarts";
@@ -56,33 +57,98 @@ function targetText(rule:ExtendedTrainingRule,s:State){
   switch(rule.kind){
     case "progressive_checkout": return String((rule.params?.start||41)+s.index);
     case "clock_speed": return rule.params?.doubles?`D${s.index+1}`:String(s.index+1);
-    case "x01_restricted": return `${s.remaining}`;
+    case "x01_restricted": return s.remaining>170 ? rule.params?.variant === "switch" ? String([20,19,18][s.darts%3]) : "18 / 19 / 20" : `${s.remaining}`;
     case "cricket_count": return cricket[s.round]===25?"BULL":String(cricket[s.round]||20);
     case "bob27": return `D${Math.min(20,s.round+1)}`;
     case "half_it": return String(halfTargets[s.round]||"—").toUpperCase();
     case "hardcore_clock": return `S${s.index+1}`;
     case "deadline": return deadlineTargets[s.index]||"FIN";
-    case "brochette": return (rule.params?.targets||[])[s.index%3]||"—";
-    case "switcher": { const t=switcher[s.round]?.[s.index%3]||20; return t===25?"BULL":`T${t}`; }
+    case "brochette": return (rule.params?.targets||[])[0]||"—";
+    case "switcher": { const t=switcher[s.round]?.[0]||20; return t===25?"BULL":String(t); }
     case "small_finishes": return String(smallFinishSeq[s.round]||3);
     case "streak_sector": return String(rule.params?.sector||20);
     case "around_score": return s.round<20?String(s.round+1):"BULL";
     case "survival_score": return `≥ ${rule.params?.threshold||65}`;
     case "pekin": return s.round<6?String(20-s.round):"BULL";
-    case "route_targets": return rule.params?.variant==="routourne"?`D${routourne[s.round]?.[0]||20} • BULL • D${routourne[s.round]?.[1]||3}`:`TOUR ${s.round+1}`;
-    case "balanced_bull": return s.round<6?`${20-s.round} + BULL`:`${15+(s.round-5)} + BULL`;
+    case "route_targets": {
+      if (rule.params?.variant==="routourne") return `D${routourne[s.round]?.[0]||20} • BULL • D${routourne[s.round]?.[1]||3}`;
+      const phase=s.aux.phase||1;
+      if(phase===1) return s.round<11?String(10+s.round):"BULL";
+      if(phase===2) return "SCORING LIBRE";
+      return `FINISH ${Number(String(Math.max(0,(s.aux.marks||0)*(s.aux.baseScore||0))).slice(0,2))||0}`;
+    }
+    case "balanced_bull": return s.aux.phase === "bull" ? "BULL" : String(s.round<6?20-s.round:15+(s.round-5));
     case "deep_dive": return String(15+s.round);
     case "risk7": return "VERROUILLER UN SECTEUR";
     case "double_or_nothing": return String(finishSeq[s.round]||40);
     case "five_elements": return s.points<4?`PILIER ${s.points+1}/4`:"NOYAU";
-    case "card_missions": return `CARTE ${s.round+1}/32`;
-    case "endurance42": { const e=endurance42[s.round] as any; return e?.v?`${e.k.toUpperCase()} ${e.v}`:e?.t?e.t.join(" • "):`ÉTAPE ${s.round+1}/42`; }
+    case "card_missions": return cardMissions[s.round]?.t || "FIN";
+    case "endurance42": { const e=endurance42[s.round]; if(!e)return "FIN"; switch(e.k){case "ordered":return e.t[0];case "sector":return String(e.v);case "shanghai":return `SHANGHAI ${e.v}`;case "finish":return `FINISH ${e.v}`;case "double2":return "2 DOUBLES IDENTIQUES";case "triple2":return "2 TRIPLES IDENTIQUES";case "bull":return "BULL";case "letters":return "11";} }
     case "jdc": { const phase=s.aux.phase||1; if(phase===1)return String(10+(s.aux.step||0)); if(phase===2){const n=(s.aux.doubleIndex||1);return n<=20?`D${n}`:"DBULL";} return String(15+(s.aux.step||0)); }
     case "redemption": return `VOLÉE ${s.round+1}/12`;
     case "atomic": return `TOUR ${s.round+1}`;
-    case "rainbow": return `ROUTE ${(s.round%6)+1} • CYCLE ${Math.floor(s.round/6)+1}/3`;
+    case "rainbow": return rainbowRoutes[s.round%6]?.[0] || "—";
     case "technique": return "FOCUS TECHNIQUE";
     default:return `TOUR ${s.round+1}`;
+  }
+}
+
+function customInputProfile(rule: ExtendedTrainingRule, s: State): TrainingInputProfile | undefined {
+  switch (rule.kind) {
+    case "bull_stack": return sectorTrainingTargets(25);
+    case "half_it": {
+      const target = halfTargets[s.round];
+      if (target === "bull") return sectorTrainingTargets(25);
+      if (target === "double") return fixedTrainingTargets(...Array.from({length:20},(_,i)=>`D${i+1}`), "DBULL");
+      if (target === "triple") return fixedTrainingTargets(...Array.from({length:20},(_,i)=>`T${i+1}`));
+      return typeof target === "number" ? sectorTrainingTargets(target) : undefined;
+    }
+    case "switcher": return positionalTrainingTargets((switcher[s.round] || []).map(sectorTargetLabels));
+    case "deep_dive": return sectorTrainingTargets(15+s.round);
+    case "balanced_bull": {
+      const sector = s.round < 6 ? 20-s.round : 15+(s.round-5);
+      return s.aux.phase === "bull" ? sectorTrainingTargets(25) : sectorTrainingTargets(sector);
+    }
+    case "bob27": return fixedTrainingTargets(`D${s.round+1}`);
+    case "hardcore_clock": return fixedTrainingTargets(`S${s.index+1}`);
+    case "deadline": return sequenceTrainingTargets(deadlineTargets, s.index);
+    case "brochette": return positionalTrainingTargets((rule.params?.targets || []).map((t:string)=>[t]));
+    case "rainbow": return positionalTrainingTargets((rainbowRoutes[s.round%6] || []).map(t=>[t]));
+    case "cricket_count": return sectorTrainingTargets(cricket[s.round]);
+    case "streak_sector": return sectorTrainingTargets(rule.params?.sector || 20);
+    case "around_score": return sectorTrainingTargets(s.round < 20 ? s.round+1 : 25);
+    case "pekin": return sectorTrainingTargets(s.round < 6 ? 20-s.round : 25);
+    case "round_score": return rule.params?.target ? sectorTrainingTargets(rule.params.target) : rule.params?.chooseSegment ? sectorTrainingTargets(s.aux.segment || 20) : undefined;
+    case "clock_speed": return rule.params?.doubles ? fixedTrainingTargets(`D${s.index+1}`) : rule.params?.simpleClock ? sectorTrainingTargets(s.index+1) : clockMarksTrainingTargets(s.index+1);
+    case "route_targets": return rule.params?.variant === "routourne" && routourne[s.round] ? fixedTrainingTargets(`D${routourne[s.round][0]}`, "BULL", "DBULL", `D${routourne[s.round][1]}`) : (s.aux.phase || 1) === 1 ? sectorTrainingTargets(s.round < 11 ? 10+s.round : 25) : undefined;
+    case "x01_restricted": return s.remaining <= 170 ? undefined : rule.params?.variant === "switch" ? positionalTrainingTargets(Array.from({length:3},(_,i)=>sectorTargetLabels([20,19,18][(s.darts+i)%3]))) : fixedTrainingTargets(...[18,19,20].flatMap(sectorTargetLabels));
+    case "five_elements": return fixedTrainingTargets(...[15,16,17,18,19,20].flatMap(sectorTargetLabels), ...(s.points>=4 ? sectorTargetLabels(25) : []));
+    case "card_missions": {
+      const mission = cardMissions[s.round];
+      return mission?.k === "double" ? allDoubleTrainingTargets() : mission?.k === "triple" ? allTripleTrainingTargets() : mission?.k === "sector" ? sectorTrainingTargets(mission.v) : undefined;
+    }
+    case "endurance42": {
+      const step = endurance42[s.round];
+      if (!step) return undefined;
+      switch (step.k) {
+        case "sector": case "shanghai": return sectorTrainingTargets(step.v);
+        case "ordered": return positionalTrainingTargets(step.t.map(t=>[t]));
+        case "double2": return allDoubleTrainingTargets();
+        case "triple2": return allTripleTrainingTargets();
+        case "bull": return sectorTrainingTargets(25);
+        case "letters": return positionalTrainingTargets([11,6,25].map(sectorTargetLabels));
+        default: return undefined;
+      }
+    }
+    case "jdc": {
+      const phase = s.aux.phase || 1;
+      if (phase === 2) return positionalTrainingTargets(Array.from({length:3},(_,i)=>{
+        const n=(s.aux.doubleIndex||1)+i;
+        return n<=20 ? [`D${n}`] : n===21 ? ["DBULL"] : [];
+      }));
+      return sectorTrainingTargets((phase===1?10:15)+(s.aux.step||0));
+    }
+    default: return undefined;
   }
 }
 
@@ -101,6 +167,7 @@ export default function TrainingCustomExercisePlay({config,onExit,onStartCorrect
   const ruleMissing = !resolvedRule;
   const participantId = String(config?.activeParticipant?.id || config?.selectedPlayerIds?.[0] || "").trim() || null;
   const resumeExerciseDraft = config?.resumeExerciseDraft && String(config.resumeExerciseDraft.exerciseId || "") === String(exercise.id) ? config.resumeExerciseDraft : null;
+  const [previewTarget,setPreviewTarget]=React.useState<string|null>(null);
   const [state,setState]=React.useState<State>(()=>resumeExerciseDraft?.state ? { ...initial(rule), ...resumeExerciseDraft.state, visitHistory: Array.isArray(resumeExerciseDraft.visitHistory) ? resumeExerciseDraft.visitHistory : [], aux: resumeExerciseDraft.state.aux || {} } : initial(rule));
   const stateRef=React.useRef(state); React.useEffect(()=>{stateRef.current=state},[state]);
   const startedAt=React.useRef(Number(resumeExerciseDraft?.startedAt) || Date.now());
@@ -285,7 +352,7 @@ export default function TrainingCustomExercisePlay({config,onExit,onStartCorrect
       sessionObjective={rule.level1Label || (rule.durationSec ? `Objectif en ${Math.ceil(rule.durationSec / 60)} minutes` : "Atteindre la cible affichée")}
       roundLabel={rule.rounds ? `${Math.min(s.round+1,rule.rounds)}/${rule.rounds}` : s.round+1} dartsPlayed={s.darts}
       stats={[{label:"EXERCICE",value:exercise.title},{label:"TOURS",value:rule.rounds?`${Math.min(s.round+1,rule.rounds)}/${rule.rounds}`:s.round+1},{label:"FLÉCHETTES",value:s.darts},{label:"POINTS",value:s.points},{label:"TEMPS",value:timeText||"—"}]}
-      eyebrow={exercise.title} target={targetText(rule,s)} targetHint={`${timeText?`${timeText} • `:""}${s.darts} fléchettes • ${s.points} pts`}
+      eyebrow={exercise.title} target={previewTarget || targetText(rule,s)} targetHint={`${timeText?`${timeText} • `:""}${s.darts} fléchettes • ${s.points} pts`}
       progress={{value:rule.rounds?Math.min(rule.rounds,s.round):Math.min(100,s.points),max:rule.rounds||100,label:rule.family.toUpperCase()}}
       kpis={[{label:"DARTS",value:s.darts},{label:"POINTS",value:s.points},{label:"TOURS",value:rule.rounds?`${Math.min(s.round+1,rule.rounds)}/${rule.rounds}`:s.round+1},{label:"TEMPS",value:timeText||"—"}]}
     >
@@ -303,7 +370,7 @@ export default function TrainingCustomExercisePlay({config,onExit,onStartCorrect
         </div>
       </div> : manual ? <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:10,padding:12}}>
         {(rule.params?.manualScores||[0,1]).map((v:number,i:number)=><button key={v} onClick={()=>manualHit(v)} style={{minHeight:80,borderRadius:14,border:"1px solid rgba(255,255,255,.12)",background:v?"rgba(80,255,174,.08)":"rgba(255,80,80,.06)",color:"inherit",fontWeight:950,cursor:"pointer"}}>{rule.params?.manualLabels?.[i]|| (v?"TOUCHÉ":"RATÉ")}<div style={{marginTop:5,fontSize:12,opacity:.6}}>+{v}</div></button>)}
-      </div> : <TrainingDartPad enableMethods disabled={!!result} onVisit={applyVisit} onQuickVisit={onQuickVisit} allowQuickScore={quickScoreCompatible} storageKey={participantId || "training"} requireFullVisit={false} notice={<div style={{fontSize:11,textAlign:"center",opacity:.72}}>Saisis tes fléchettes normalement. Le moteur applique automatiquement les règles de l'exercice.</div>} />}
+      </div> : <TrainingDartPad inputProfile={customInputProfile(rule,s)} onPreviewTarget={setPreviewTarget} enableMethods disabled={!!result} onVisit={applyVisit} onQuickVisit={onQuickVisit} allowQuickScore={quickScoreCompatible} storageKey={participantId || "training"} requireFullVisit={false} />}
     </TrainingPlayLayout>
     <TrainingResultModal summaryCards={(result?.metrics?.precisionUnavailable || Number(result?.metrics?.aggregatedDarts || 0) > 0) ? [
       { label: "SCORE", value: result?.stats?.score ?? 0 }, { label: "FLÉCHETTES", value: result?.stats?.darts ?? 0 },

@@ -100,4 +100,14 @@ const up=await module.exports.authorizedDartUpFeed({}, {source:'dartup',schemaVe
 const fresh=await module.exports.authorizedDartUpFeed({}, {source:'dartup',schemaVersion:1,live:[live],generatedAt:new Date().toISOString()});assert.equal(fresh.live.length,1);assert.ok(fresh.live[0].liveAsOf);
 const over=await module.exports.authorizedDartUpFeed({}, {source:'dartup',schemaVersion:1,results:Array.from({length:1201},(_,i)=>({...historical,id:`x${i}`}))});assert.equal(over.results.length,1200);assert.ok(over.warnings.some(x=>x.includes('tronqué')));
 const corruptKey='sports-live-results/v2/darts/2024/07/dartconnect.json';await bucket.put(corruptKey,'not-json');await assert.rejects(()=>archiveModule.exports.appendDartsArchiveMonth(bucket,'2024-07','dartconnect',[{...historical,playedOn:'2024-07-01'}]),/invalid_existing_archive/);assert.equal(fakeR2.get(corruptKey),'not-json');
+// P11: DartsAPI continuation must not repeat independent partner snapshots.
+const mixedEnv={...dcEnv,DARTS_API_KEY:'fixture-api-key',DARTUP_PARTNER_FEED_URL:'https://partner.dartup.fr/feed',DARTUP_PARTNER_FEED_TOKEN:'up-secret'};
+const before=calls.length;
+await get('darts/results-search?year=2024&skipPartnerFeeds=1&cursor=page-2',mixedEnv);
+const continued=calls.slice(before);
+assert.ok(continued.some(u=>u.pathname.endsWith('/results')),'DartsAPI cursor remains active');
+assert.ok(!continued.some(u=>u.hostname==='partner.dartconnect.com'||u.hostname==='partner.dartup.fr'),'no partner snapshot requested during continuation');
+const start=calls.length;
+await get('darts/results-search?source=DartConnect',mixedEnv);
+assert.ok(calls.slice(start).some(u=>u.hostname==='partner.dartconnect.com'),'fresh search still reads partner');
 console.log('PASS P8 — partner authorization, pagination, correction, replay, month/score/ID validation, historical search, rematches, audit, DartUP freshness and truncation, corrupt archive preservation');

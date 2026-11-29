@@ -4,6 +4,7 @@ import awenaConseils from "../../assets/president/awena_conseils.webp";
 const tips = [
   "Dans SCRAM, un camp ferme les secteurs tandis que l’autre marque des points.",
   "Choisis JOUEURS ou ÉQUIPES avant de composer les camps.",
+  "Choisis DUEL (2) ou MULTI (4, 6 ou 8), ou prépare deux équipes équilibrées.",
   "Sélectionne les profils et bots IA des deux camps, puis vérifie leur composition.",
   "Règle le BULL, le premier bloqueur et la limite de volées par phase.",
   "Choisis le KEYPAD ou la cible interactive pour saisir les fléchettes.",

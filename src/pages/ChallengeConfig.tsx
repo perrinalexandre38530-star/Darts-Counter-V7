@@ -1,3 +1,4 @@
+import { publishDartsRules } from "../awena/AwenaActiveDartsP14";
 import { TRAINING_CHALLENGES } from "../training/modes/challenges/ChallengesConfig";
 import {useLangOptional} from '../contexts/LangContext';
 import {chainUi,localizedChainTitle,localizedChainRule} from '../i18n/challengeChainTranslations';
@@ -374,6 +375,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
       ? `${resolvedDoublesTargets.map(n=>`D${n}`).join(' · ')} · 3 volées chacun · bonus au choix en fin de parcours`
      : `${Math.min(groupingMin,groupingMax)}–${Math.max(groupingMin,groupingMax)} · ${groupingHits} fléchettes minimum sur le même secteur · ${visits} tours`;
 
+ React.useEffect(() => publishDartsRules({route:'challenge_config',mode:'challenge',title:`CHALLENGE — ${exerciseSummary}`,summary:exerciseRuleSummary,lines:[`Format : ${matchMode||'non choisi'}`,exerciseRuleSummary,...(exerciseType==='classic'?[`Impacts autorisés : ${resolvedRule}`]:[]),...(exerciseType==='sequence'?[`Séquence : ${sequenceObjectives.join(' → ')}`]:[]),...(exerciseType==='doubles8'?[`Double bonus : D${doublesBonusTarget}`]:[]),...(exerciseType==='arcade'?[`Variante : ${catalogVariant}`,...(catalogChallengeId===CHAIN_ID?[`Chaîne : ${chainVariant}`,`Format : ${chainFormat}`]:[])]:[])]}),[exerciseSummary,exerciseRuleSummary,matchMode,exerciseType,resolvedRule,sequenceObjectives,doublesBonusTarget,catalogVariant,catalogChallengeId,chainVariant,chainFormat]);
  const chooseExercise=(next:ChallengeExerciseType)=>{
   setExerciseType(next);
   if(next==='arcade'){setRule('all');setTarget('20');}

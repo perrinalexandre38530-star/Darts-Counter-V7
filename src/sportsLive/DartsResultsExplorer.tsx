@@ -1,7 +1,8 @@
-import {liveLogoProxy} from "./liveLogoBank";
+import CompactScoreCard, { CompactCompetition } from "./CompactScoreCard";
+import { hasCompleteResult, isEditorialRecord } from "./liveDataQuality";
 import {BottomNavIcon} from "../components/BottomNav";
 import {useLiveUi} from "./LiveUiP7";
-import {liveCountry,liveFlag} from "./liveUiP7";
+import {liveCountry} from "./liveUiP7";
 import React from "react";
 import DartsCoverageAudit from "./DartsCoverageAudit";
 import DartsOrganizationDirectory from "./DartsOrganizationDirectory";
@@ -16,7 +17,7 @@ import { COUNTRY_NAME_TO_CODE } from "../lib/countryNames";
 const CURRENT_YEAR = new Date().getUTCFullYear();
 const YEARS = Array.from({ length: CURRENT_YEAR - 1975 + 1 }, (_, i) => String(CURRENT_YEAR - i));
 const COUNTRY_CODES = Array.from(new Set(Object.values(COUNTRY_NAME_TO_CODE).filter(code=>/^[A-Z]{2}$/.test(code))));
-const INITIAL_VISIBLE = 36;
+const PAGE_SIZE = 36;
 
 function normalize(value: unknown) {
   return String(value || "").toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
@@ -29,16 +30,12 @@ function resultKey(row: DartsLiveResult) {
 function uniqueRows(rows: DartsLiveResult[], darts = false) {
   const seen = new Set<string>();
   return rows.filter((row) => {
+    if (isEditorialRecord(row)) return false;
     const key = darts ? directoryMatchKey(row) : resultKey(row);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   }).sort((a, b) => String(b.playedOn || "").localeCompare(String(a.playedOn || "")));
-}
-function ResultVisual({sport,logo,country}:{sport:string;logo?:string|null;country?:string|null}){
- const [failed,setFailed]=React.useState(false);React.useEffect(()=>setFailed(false),[logo]);
- const image=liveLogoProxy(sport,logo);
- return <>{image&&!failed?<img className="msc-p7-logo" alt="" loading="lazy" referrerPolicy="no-referrer" src={image} onError={()=>setFailed(true)}/>:null}{liveFlag(country)&&<span className="msc-p7-flag" aria-hidden="true">{liveFlag(country)}</span>}</>;
 }
 function dateText(date?: string | null,lang="fr") {
   if (!date) return "DATE NON PUBLIÉE";
@@ -92,10 +89,11 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
   const [loading, setLoading] = React.useState(false);
   const [loadingMore, setLoadingMore] = React.useState(false);
   const [error, setError] = React.useState("");
-  const [visible, setVisible] = React.useState(INITIAL_VISIBLE);
+  const [viewPage, setViewPage] = React.useState(0);
   const [revision, setRevision] = React.useState(0);
   const [archiveSeen, setArchiveSeen] = React.useState(0);
   const requestId = React.useRef(0);
+  const continuation = React.useRef<AbortController | null>(null);
   const sportLabel = ({darts:"Fléchettes",foot:"Football",pingpong:"Ping-pong",babyfoot:"Baby-foot",petanque:"Pétanque",molkky:"Mölkky"} as Record<string,string>)[sport] || sport;
   const nonDartsSources = React.useMemo(() => Array.from(new Set([...localResults,...remoteResults]
     .map(row=>String(row.sourceName || "").trim()).filter(Boolean))).sort((a,b)=>a.localeCompare(b)),[localResults,remoteResults]);
@@ -103,45 +101,51 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
   React.useEffect(() => {
     const currentId = ++requestId.current;
     const controller = new AbortController();
-    setLoading(true);setLoadingMore(false);setError("");setVisible(INITIAL_VISIBLE);setRemoteResults([]);setPage(null);setArchiveSeen(0);
+    setLoading(true);setLoadingMore(false);setError("");setViewPage(0);setRemoteResults([]);setPage(null);setArchiveSeen(0);
     void searchDartsResults({...query,lang}, controller.signal, sport).then((data) => {
-      if (requestId.current !== currentId) return;
+      if (controller.signal.aborted || requestId.current !== currentId) return;
       setPage(data);setArchiveSeen(data.archiveScanned || 0);setRemoteResults(uniqueRows(data.results, sport === "darts"));
     }).catch((e: any) => {
       if (controller.signal.aborted || requestId.current !== currentId) return;
       setError(String(e?.message || e));
-    }).finally(() => { if (requestId.current === currentId) setLoading(false); });
-    return () => controller.abort();
+    }).finally(() => { if (!controller.signal.aborted && requestId.current === currentId) setLoading(false); });
+    return () => { controller.abort(); continuation.current?.abort(); continuation.current=null; };
   }, [query, revision, sport, lang]);
 
-  const matchesFilters = React.useCallback((row: DartsLiveResult) => {
+  const matchesFilters = React.useMemo(() => {
+    const q=normalize(query.q), competition=normalize(query.competition), source=normalize(query.source), country=normalize(query.country), level=normalize(query.level);
+    return (row: DartsLiveResult) => {
     const meta = row.competitionMeta;
-    const tokens = normalize(`${row.competition} ${row.winner?.name} ${row.loser?.name} ${row.round} ${row.sourceName}`);
-    if (query.q && !tokens.includes(normalize(query.q))) return false;
+    if (q && !normalize(`${row.competition} ${row.winner?.name} ${row.loser?.name} ${row.round} ${row.sourceName}`).includes(q)) return false;
     if (query.year && !String(row.playedOn || "").startsWith(query.year)) return false;
-    if (query.competition && !normalize(row.competition).includes(normalize(query.competition))) return false;
-    if (query.source && !normalize(row.sourceName).includes(normalize(query.source))) return false;
-    if (query.country && normalize(meta?.countryCode || meta?.countryName) !== normalize(query.country)) return false;
-    if (query.level && normalize(meta?.level) !== normalize(query.level)) return false;
+    if (competition && !normalize(row.competition).includes(competition)) return false;
+    if (source && !normalize(row.sourceName).includes(source)) return false;
+    if (country && normalize(meta?.countryCode || meta?.countryName) !== country) return false;
+    if (level && normalize(meta?.level) !== level) return false;
     return true;
+    };
   }, [query]);
   const fallback = React.useMemo(() => localResults.filter(matchesFilters), [localResults, matchesFilters]);
   const rows = React.useMemo(() => uniqueRows([...remoteResults, ...fallback], sport === "darts"), [remoteResults, fallback, sport]);
+  const lastViewPage=Math.max(0,Math.ceil(rows.length/PAGE_SIZE)-1);
+  const currentViewPage=Math.min(viewPage,lastViewPage);
+  const visibleRows=rows.slice(currentViewPage*PAGE_SIZE,(currentViewPage+1)*PAGE_SIZE);
   const hasNextPage = !!(page?.nextProviderCursor || page?.nextArchiveCursor || (page?.nextArchiveOffset !== null && page?.nextArchiveOffset !== undefined));
 
   const loadMore = async () => {
-    if (!page || loadingMore) return;
+    if (!page || loading || loadingMore || continuation.current) return;
+    const controller=new AbortController(); continuation.current=controller;
     const currentId = requestId.current;
     setLoadingMore(true);setError("");
     try {
       const next = await searchDartsResults({ ...query, lang, archiveOffset:page.nextArchiveOffset ?? undefined,
         archiveCursor:page.nextArchiveCursor || undefined, providerCursor:page.nextProviderCursor || undefined,
-        skipProviders:!page.nextProviderCursor,skipV2:!page.nextArchiveCursor,skipLegacy:page.nextArchiveOffset == null }, undefined, sport);
-      if (requestId.current !== currentId) return;
+        skipProviders:!page.nextProviderCursor,skipPartnerFeeds:sport === "darts",skipV2:!page.nextArchiveCursor,skipLegacy:page.nextArchiveOffset == null }, controller.signal, sport);
+      if (controller.signal.aborted || requestId.current !== currentId) return;
       setRemoteResults((previous) => uniqueRows([...previous,...next.results], sport === "darts"));
-      setPage({...next,archivePartitions:next.archivePartitions || page.archivePartitions,syncStatus:next.syncStatus || page.syncStatus,providers:next.providers.length?next.providers:page.providers});setArchiveSeen((v)=>v+(next.archiveScanned || 0));setVisible((v) => v + INITIAL_VISIBLE);
-    } catch (e:any) { if (requestId.current === currentId) setError(String(e?.message || e)); }
-    finally { if (requestId.current === currentId) setLoadingMore(false); }
+      setPage({...next,archivePartitions:next.archivePartitions || page.archivePartitions,syncStatus:next.syncStatus || page.syncStatus,providers:next.providers.length?next.providers.map(p=>sport === "darts" && (p.id === "dartup" || p.id === "dartconnect") ? page.providers.find(old=>old.id===p.id)||p : p):page.providers});setArchiveSeen((v)=>v+(next.archiveScanned || 0));
+    } catch (e:any) { if (!controller.signal.aborted && requestId.current === currentId) setError(String(e?.message || e)); }
+    finally { if (continuation.current===controller) continuation.current=null; if (!controller.signal.aborted && requestId.current === currentId) setLoadingMore(false); }
   };
   const runSearch = () => setQuery({q:q.trim().slice(0,100),year,competition:competition.trim().slice(0,100),country,level,source});
   const searchHistory = (p:PlayerRef) => {setMode("players");setQ(p.name);setYear("");setCompetition("");setSource(p.source);setCountry("");setLevel("");setQuery({q:p.name.slice(0,100),source:p.source});setRevision(v=>v+1);};
@@ -152,7 +156,7 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
     <div className="msc-db-head"><strong>{l("RÉSULTATS")} · {l(sportLabel)}</strong><small>Scores structurés · Sources identifiées lorsque disponibles</small></div>
     {sport === "darts" && <div className="msc-p7-tabs">{([['results','stats','Résultats'],['players','profiles','Joueurs'],['organizations','organization_competitions','Répertoire'],['coverage','settings','Couverture']] as const).map(([id,icon,label])=><button key={id} className="msc-db-reset" type="button" aria-pressed={mode===id} onClick={()=>setMode(id)}><BottomNavIcon name={icon} size={19}/>{l(label)}</button>)}</div>}
     {sport === "darts" && mode === "coverage" ? <DartsCoverageAudit/> : <>
-    <form className="msc-db-fields" onSubmit={(e) => {e.preventDefault();runSearch();}}>
+    <details className="msc-cs-filter"><summary>Rechercher et filtrer les résultats</summary><form className="msc-db-fields" onSubmit={(e) => {e.preventDefault();runSearch();}}>
       <input aria-label={l('Joueur, tournoi ou score')} value={q} onChange={(e)=>setQ(e.target.value)} placeholder={l('Joueur, tournoi, ligue, club…')} />
       <select aria-label={l('Année')} value={year} onChange={(e)=>setYear(e.target.value)}><option value="">{l('Toutes les années')}</option>{YEARS.map((v)=><option value={v} key={v}>{v}</option>)}</select>
       <select aria-label={l('Source')} value={source} onChange={(e)=>setSource(e.target.value)}><option value="">{l('Toutes les sources')}</option>{(sport === "darts" ? Array.from(new Set(["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS",...sources.filter(s=>s.sport === "darts" && s.official && s.accessMode === "directory").map(s=>s.name),...nonDartsSources,...(source?[source]:[])])) : nonDartsSources).map(name=><option key={name} value={name}>{name}</option>)}</select>
@@ -160,9 +164,9 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
       <input aria-label={l('Compétition')} value={competition} onChange={(e)=>setCompetition(e.target.value)} placeholder={l('Filtrer par compétition…')} />
       <select aria-label={l('Pays')} value={country} onChange={(e)=>setCountry(e.target.value)}><option value="">{l('Tous pays')}</option>{countries.map(({code,name})=><option key={code} value={code}>{name}</option>)}</select>
       <button className="msc-db-search" type="submit" disabled={loading}>⌕ RECHERCHER LES RÉSULTATS</button>
-    </form>
-    <div className="msc-db-actions"><button className="msc-db-reset" type="button" onClick={reset}>{l('EFFACER LES FILTRES')}</button><button className="msc-db-reset" type="button" onClick={()=>setRevision((v)=>v+1)} disabled={loading}>{l('↻ ACTUALISER')}</button><span className="msc-db-stat">{loading ? "Recherche en cours…" : <><b>{rows.length}</b> matchs affichables · <b>{page?.archiveMatches ?? 0}</b> correspondances trouvées sur les pages consultées{page?.archivePersistent ? " · R2" : " · sans archive R2"}</>}</span></div>
-    {sport === "darts" && page && <div className="msc-db-stat" aria-live="polite">
+    </form></details>
+    <div className="msc-db-actions"><button className="msc-db-reset" type="button" onClick={reset}>{l('EFFACER LES FILTRES')}</button><button className="msc-db-reset" type="button" onClick={()=>setRevision((v)=>v+1)} disabled={loading}>{l('↻ ACTUALISER')}</button><span className="msc-db-stat">{loading ? "Recherche en cours…" : <><b>{rows.length}</b> matchs affichables · <b>{page?.archiveMatches ?? 0}</b> correspondances archivées sur la dernière page{page?.archivePersistent ? " · R2" : " · sans archive R2"}</>}</span></div>
+    <details className="msc-cs-filter"><summary>Couverture des sources · {rows.filter(hasCompleteResult).length} scores complets / {rows.length} rencontres</summary>{sport === "darts" && page && <div className="msc-db-stat" aria-live="polite">
       <b>Couverture vérifiable :</b> {page.archivePartitions || 0} archives mensuelles/source enregistrées · {archiveSeen} examinées depuis cette recherche.
       {page.syncStatus?.recent?.updatedAt ? <> · Collecte récente : {dateText(page.syncStatus.recent.updatedAt,lang)} ({page.syncStatus.recent.lastError ? "erreur" : "exécutée"})</> : " · Collecte planifiée non constatée"}.
       {page.syncStatus?.backfill?.period ? <> · Rattrapage historique : {page.syncStatus.backfill.period}</> : " · Rattrapage non démarré"}.
@@ -172,17 +176,21 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
     {error && <div className="msc-db-warning" role="alert">{error} · Les résultats déjà présents dans MSS restent consultables ci-dessous.</div>}
     {page?.partial && <div className="msc-db-warning">Couverture partielle : les plateformes sans API, sans licence ou sans export autorisé ne sont pas indexées. Le chargement par pages ne prouve pas l’exhaustivité d’un circuit.</div>}
     {page?.warnings?.map((warning,i)=><div key={`${i}-${warning}`} className="msc-db-warning">{warning}</div>)}
-    {!rows.length && hasNextPage && !loading && <div className="msc-db-warning">Aucun match dans les premières archives consultées. La recherche peut continuer sur les mois plus anciens grâce au bouton ci-dessous.</div>}
-    {sport === "darts" && mode === "organizations" ? <DartsOrganizationDirectory rows={rows} fixtures={fixtures} events={events} sources={sources} index={competitionIndex} loading={loading} more={hasNextPage} onCompetition={searchCompetition} onPlayer={searchHistory}/> : sport === "darts" && mode === "players" ? <DartsPlayerDirectory rows={rows} loading={loading} more={hasNextPage} onHistory={searchHistory} onCompetition={searchCompetition}/> : rows.length ? <div className="msc-p7-results" style={{display:"grid",gap:6}}>{rows.slice(0,visible).map((row)=>{
-      const sourceUrl = /^https:\/\//i.test(String(row.sourceUrl || "")) ? row.sourceUrl : undefined;
-      return <article className="msc-p7-result" key={sport === "darts" ? directoryMatchKey(row) : resultKey(row)}>
-        <div className="msc-p7-result-head"><ResultVisual sport={sport} logo={row.competitionMeta?.logoUrl} country={row.competitionMeta?.countryCode}/><div><div className="msc-db-comp" translate="no">{row.competition || l("Compétition non indiquée")}</div><div className="msc-p7-meta"><time>{dateText(row.playedOn,lang)}</time>{row.round && <span translate="no">· {String(row.round).replace(/_/g," ")}</span>}</div></div></div>
-        <div className="msc-db-names" translate="no">{[row.winner,row.loser].map((p,i)=><div key={i} className="msc-p7-player"><span aria-hidden="true">{liveFlag(p?.countryCode)}</span><div className="msc-p7-player-name">{p?.name || "—"}</div><b className="msc-db-score">{p?.score ?? "—"}</b></div>)}</div>
-        {sourceUrl ? <a className="msc-db-source" href={sourceUrl} target="_blank" rel="noopener noreferrer">{row.sourceName || l("Voir la source")} ↗</a> : <small className="msc-db-source">{row.sourceName || l("Source non indiquée")}</small>}
-      </article>;
+    </details>{!rows.length && hasNextPage && !loading && <div className="msc-db-warning">Aucun match dans les premières archives consultées. La recherche peut continuer sur les mois plus anciens grâce au bouton ci-dessous.</div>}
+    {sport === "darts" && mode === "organizations" ? <DartsOrganizationDirectory rows={rows} fixtures={fixtures} events={events} sources={sources} index={competitionIndex} loading={loading} more={hasNextPage} onCompetition={searchCompetition} onPlayer={searchHistory}/> : sport === "darts" && mode === "players" ? <DartsPlayerDirectory rows={rows} loading={loading} more={hasNextPage} onHistory={searchHistory} onCompetition={searchCompetition}/> : rows.length ? <div className="msc-p7-results" style={{display:"grid",gap:8}}>{visibleRows.map((row,i)=>{
+      const groupKey=(r:DartsLiveResult)=>`${r.competitionMeta?.countryCode||""}|${r.competition||""}`;
+      const first = i===0 || groupKey(row)!==groupKey(visibleRows[i-1]!);
+      return <React.Fragment key={sport === "darts" ? directoryMatchKey(row) : resultKey(row)}>
+        {first&&<CompactCompetition sport={sport} name={row.competition} logo={row.competitionMeta?.logoUrl} country={row.competitionMeta?.countryCode}/>}
+        <CompactScoreCard sport={sport} competition={row.competition} players={[row.winner,row.loser]} status="result" date={dateText(row.playedOn,lang)} round={row.round} sourceName={row.sourceName} sourceUrl={row.sourceUrl} showCompetition={false}/>
+      </React.Fragment>;
     })}</div> : !loading && !hasNextPage && <div className="msc-db-empty">Aucun score vérifié pour cette recherche. Essaie une autre année, un autre joueur ou vérifie la connexion des fournisseurs affichée ci-dessus.</div>}
-    {(sport !== "darts" || mode === "results") && rows.length > visible && <button className="msc-db-more" type="button" onClick={()=>setVisible((n)=>n+INITIAL_VISIBLE)}>AFFICHER {Math.min(INITIAL_VISIBLE,rows.length-visible)} RÉSULTATS DE PLUS</button>}
-    {hasNextPage && (sport === "darts" && mode !== "results" || rows.length <= visible) && <button className="msc-db-more" type="button" disabled={loadingMore} onClick={()=>void loadMore()}>{loadingMore ? "CHARGEMENT…" : "CHARGER LA PAGE SUIVANTE DES FOURNISSEURS"}</button>}
+    {(sport !== "darts" || mode === "results") && rows.length>PAGE_SIZE && <nav className="msc-db-actions" aria-label={l("Résultats")}>
+      <button className="msc-db-more" type="button" disabled={currentViewPage===0} onClick={()=>setViewPage(currentViewPage-1)}>‹ {l("Précédent")}</button>
+      <span className="msc-db-stat" aria-live="polite">{currentViewPage*PAGE_SIZE+1}–{Math.min((currentViewPage+1)*PAGE_SIZE,rows.length)} / {rows.length}</span>
+      <button className="msc-db-more" type="button" disabled={currentViewPage===lastViewPage} onClick={()=>setViewPage(currentViewPage+1)}>{l("Suivant")} ›</button>
+    </nav>}
+    {hasNextPage && (sport === "darts" && mode !== "results" || currentViewPage===lastViewPage) && <button className="msc-db-more" type="button" disabled={loadingMore} onClick={()=>void loadMore()}>{loadingMore ? "CHARGEMENT…" : "CHARGER LA PAGE SUIVANTE DES FOURNISSEURS"}</button>}
     </>}
   </section>;
 }

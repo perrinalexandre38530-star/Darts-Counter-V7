@@ -1,3 +1,4 @@
+import { publishDartsRules, yn } from "../awena/AwenaActiveDartsP14";
 // ============================================
 // src/pages/CricketPlay.tsx
 // Mode Cricket — profils réels + tableau centré
@@ -621,6 +622,7 @@ const scoringVariant = React.useMemo(() => {
 
 // ---- Match en cours ----
 const [state, setState] = React.useState<CricketState | null>(null);
+React.useEffect(() => { if(state) return; return publishDartsRules({route:'cricket',mode:cricketTickerKey,title:cricketRuleData.label,summary:cricketRuleData.description,lines:[`Scoring : ${scoringVariant}`,`Limite de volées : ${cricketRuleData.maxRounds ?? (maxRounds||'aucune')}`,`Équipes : ${yn(teamMode)}`,`Départ : ${startOrderMode}`,`Classement jusqu’au dernier : ${yn(cricketRule!=='quickie'&&!teamMode&&variantId!=='enculette'&&continueToLast)}`,...(cricketRuleData.pick?[`Cibles : ${pickItNumbers.join(', ')} + BULL`]:[]),...(cricketRuleData.doubleOnly?[`Triples également autorisés : ${yn(masterAllowsTriples)}`]:[])]}); },[state,cricketTickerKey,cricketRuleData,scoringVariant,maxRounds,teamMode,startOrderMode,pickItNumbers,masterAllowsTriples,continueToLast,variantId,cricketRule]);
 const [hitMode, setHitMode] = React.useState<HitMode>("S");
 const [showMasterOtherSectors, setShowMasterOtherSectors] = React.useState(false);
 

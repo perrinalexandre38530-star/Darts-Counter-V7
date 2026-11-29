@@ -5,6 +5,10 @@ import { useLang } from "../../../contexts/LangContext";
 import { BottomNavIcon } from "../../../components/BottomNav";
 import { MssSectionTabs, type MssSectionTab } from "../../../components/mss/MssSectionTabs";
 import TrainingHeader from "../../ui/TrainingHeader";
+import TrainingPlayLayout from "../../ui/TrainingPlayLayout";
+import AdaptiveTrainingKeypad from "../../ui/AdaptiveTrainingKeypad";
+import { useCurrentProfile } from "../../../hooks/useCurrentProfile";
+import { fixedTrainingTargets } from "../../lib/adaptiveTrainingInput";
 import cricketDartSvg from "../../../ui_assets/cricket-dart.svg";
 import { MSS_HIT } from "../../../lib/mssVisualCharter";
 import { recordTrainingDetailedSession } from "../../stats/trainingStatsHub";
@@ -207,7 +211,10 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
   const initialScore = initialTarget === "BULL50" ? 50 : /^D(?:[1-9]|1[0-9]|20)$/.test(initialTarget || "") ? Number(initialTarget!.slice(1)) * 2 : 40;
   const { lang } = useLang();
   const en = String(lang).toLowerCase().startsWith("en");
+  const profile = useCurrentProfile();
+  const [exactInput, setExactInput] = React.useState(false);
   const [score, setScore] = React.useState(initialScore);
+  const [draftScore,setDraftScore] = React.useState(initialScore);
   const [level, setLevel] = React.useState<"basic" | "advanced" | "random">("basic");
   const [visitStart, setVisitStart] = React.useState(initialScore);
   const [shots, setShots] = React.useState<Shot[]>([]);
@@ -331,6 +338,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
     attemptSet.current=participantId ? trainingSetSnapshot(participantId,dartSetId) : null;
     const v = Math.max(2, Math.min(170, Math.round(value) || 40));
     setScore(v);
+    setDraftScore(v);
     setVisitStart(v);
     setShots([]);
     setDartsUsed(0);
@@ -339,6 +347,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
     setStarted(true);
     setShowConfig(false);
     setShowCoachDetails(false);
+    setExactInput(false);
   };
 
   const record = (dart: Dart) => {
@@ -423,7 +432,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
   const bestFinish = history.filter((h) => h.won).reduce((best, h) => Math.max(best, h.score), 0);
   const fastestFinish = history.filter((h) => h.won).reduce((best, h) => Math.min(best, h.darts), Infinity);
   const previousFinishes = history.slice(0, 6);
-  const currentInputScore = started ? shots[0]?.before ?? score : score;
+  
   const routeTitle = activeRoutes.length
     ? en
       ? "Checkout routes"
@@ -438,73 +447,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
     { id: "session", label: en ? "Stats" : "Bilan", icon: "stats" },
   ];
 
-  return (
-    <div className={`mss-finish-do mss-ui-screen ${started && !showConfig ? "is-playing" : "is-configuring"} ${showCoachDetails ? "is-coach-open" : ""}`}>
-      <TrainingHeader
-        title={challenge ? "CHALLENGE FINISH DO" : "FINISHS DOUBLE OUT"}
-        tickerId="finish_do"
-        onBack={() => { savePending(); onExit(); }}
-        rules={<div><p>{en ? "Finish with a double or Bull50. Bust restores the visit start score." : "Termine sur un double ou BULL50. Un BUST restaure le score de début de volée."}</p><p>{en ? "Enter the actual hits, and follow the recalculated finish route." : "Saisis les touches réelles et suis la route recalculée après chaque fléchette."}</p></div>}
-      />
-      <div className="mss-finish-content">
-        <MssSectionTabs tabs={finishTabs} active={activeTab} onChange={setActiveTab} ariaLabel={en ? "Finish DO navigation" : "Navigation FINISH DO"}/>
-      {activeTab !== "exercise" && <section className="mss-finish-panel mss-finish-panel--hero" style={card}>
-        <div className="mss-finish-exercise-nav" aria-label={en ? "Checkout navigation" : "Navigation des finishes"}>
-          <button type="button" style={btn} onClick={() => moveFinish(-1)} aria-label={en ? "Previous checkout" : "Finish précédent"}>‹</button>
-          <div className="mss-finish-exercise-nav-status">
-            <span>{en ? "CURRENT EXERCISE" : "EXERCICE EN COURS"}</span>
-            <strong>{shots[0]?.before ?? score} <small>DO</small></strong>
-          </div>
-          <button type="button" style={btn} onClick={() => moveFinish(1)} aria-label={en ? "Next checkout" : "Finish suivant"}>›</button>
-        </div>
-
-        <div className="mss-finish-hero-grid">
-          <div className="mss-finish-scoreboard" aria-live="polite">
-            <div className="mss-finish-score-label">{en ? "REMAINING" : "RESTE"}</div>
-            <strong className="mss-finish-score-number" style={{ color: won ? "#74f0ad" : "#ff9f8b" }}>{score}</strong>
-            <div className="mss-finish-darts" aria-label={`${remainingDarts} ${en ? "darts available" : "fléchettes disponibles"}`}>
-              {Array.from({ length: 3 }, (_, i) => (
-                <img key={i} src={cricketDartSvg} alt="" className={i < remainingDarts && !finished ? "available" : "spent"}/>
-              ))}
-            </div>
-            <div className="mss-finish-score-status">
-              {won
-                ? en ? "Checkout completed" : "Checkout réussi"
-                : isBust
-                  ? en ? "BUST • visit restored" : "BUST • volée restaurée"
-                  : `${remainingDarts} ${en ? "dart(s) left" : "fléchette(s) restante(s)"}`}
-            </div>
-
-            {finished && (
-              <div className="mss-finish-result-banner">
-                <span>{won ? (en ? "FINISH VALIDATED" : "FINISH VALIDÉ") : (en ? "Challenge missed" : "Défi non réussi")}</span>
-                <button style={btn} onClick={() => selectFinish(nextScore())}>{en ? "Next" : "Suivant"}</button>
-              </div>
-            )}
-          </div>
-
-          <div className="mss-finish-hero-side">
-            <div className="mss-finish-live-route" aria-live="polite">
-              <div className="mss-finish-live-route-label">{activeRoutes.length ? (en ? "RECOMMENDED" : "FINISH CONSEILLÉ") : (en ? "NEXT VISIT" : "PROCHAINE VOLÉE")}</div>
-              {showRoutes ? (
-                activeRoutes.length ? (
-                  <div className="mss-finish-live-route-hits">{activeRoutes[0].map((d, i) => <React.Fragment key={`${d.label}-${i}`}>{i > 0 && <span className="mss-finish-arrow">→</span>}<strong className={d.finish ? "finish" : ""}>{d.label}</strong></React.Fragment>)}</div>
-                ) : setup ? (
-                  <div className="mss-finish-live-route-hits">{setup.route.map((d, i) => <React.Fragment key={`${d.label}-${i}`}>{i > 0 && <span className="mss-finish-arrow">→</span>}<strong>{d.label}</strong></React.Fragment>)}<span className="mss-finish-arrow">→</span><strong className="finish">{setup.leave}</strong></div>
-                ) : <span>{en ? "Play for a safe double" : "Prépare un double"}</span>
-              ) : <span>{en ? "Blind training" : "Entraînement à l’aveugle"}</span>}
-            </div>
-            {tacticalFeedback && activeTab === "coach" && <div className="mss-finish-tactical-feedback" role="status" aria-live="polite">
-              <strong>{en ? "AWENA • REACTION" : "AWENA • RÉACTION"}</strong>
-              <span>{tacticalFeedback}</span>
-            </div>}
-          </div>
-        </div>
-      </section>}
-
-      <div className="mss-finish-stage">
-        {activeTab === "exercise" && (
-          <section className="mss-finish-panel mss-finish-panel--workspace" style={card}>
+  const exercisePanel = (<section className="mss-finish-panel mss-finish-panel--workspace" style={card}>
             <div className="mss-finish-config-simple">
               {participantId && <TrainingDartSetChoice profileId={participantId} value={dartSetId} onChange={setDartSetId} />}
               <div className="mss-finish-config-title">
@@ -525,19 +468,19 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
                   <input
                     aria-label={en ? "Starting score" : "Score de départ"}
                     type="number" min="2" max="170"
-                    value={currentInputScore}
+                    value={draftScore}
                     onChange={e => {
                       const v = Number(e.target.value);
-                      if (Number.isFinite(v)) { setScore(v); setVisitStart(v); setStarted(false); }
+                      if (Number.isFinite(v)) setDraftScore(v);
                     }}
                   />
                 </label>
               </div>
               <div className="mss-finish-config-actions">
-                <button type="button" className="mss-finish-random" onClick={() => { setScore(nextScore()); setStarted(false); }}>
+                <button type="button" className="mss-finish-random" onClick={() => setDraftScore(nextScore())}>
                   {en ? "Random" : "Aléatoire"}
                 </button>
-                <button type="button" className="mss-finish-launch" onClick={() => selectFinish(score)}>
+                <button type="button" className="mss-finish-launch" onClick={() => selectFinish(draftScore)}>
                   <BottomNavIcon name="games" size={21} /> {en ? "START TRAINING" : "LANCER L’ENTRAÎNEMENT"}
                 </button>
               </div>
@@ -553,95 +496,8 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
                 </div>
               </details>
             </div>
-          </section>
-        )}
-
-        {activeTab === "input" && (
-          <section className="mss-finish-panel mss-finish-panel--workspace mss-finish-game-panel" style={card}>
-            {!started && <div className="mss-finish-start-prompt"><strong>{en ? "Ready to train?" : "Prêt à t'entraîner ?"}</strong><button type="button" style={btn} onClick={() => selectFinish(score)}>{en ? "Start checkout" : "Démarrer le finish"}</button></div>}
-            <div className="mss-finish-section-head">
-              <strong>{en ? "Dart input" : "SAISIE"}</strong>
-              <button style={btn} disabled={!shots.length} onClick={undo}>↶ {en ? "Undo" : "Annuler"}</button>
-            </div>
-
-            <details className="mss-finish-aim-panel">
-              <summary>{en ? "Target tracking" : "Suivi du double visé"}{trackAim ? ` · ${aimedDouble}` : ""}</summary>
-              <label className="mss-finish-aim-toggle">
-                <input type="checkbox" checked={trackAim} onChange={(e) => setTrackAim(e.target.checked)} />
-                <span>{en ? "Record intended double" : "Enregistrer la cible visée"}</span>
-              </label>
-              {trackAim && <div className="mss-finish-aim-selection">
-                <label htmlFor="mss-finish-aim-target">{en ? "Target before dart" : "Cible avant le lancer"}</label>
-                <select id="mss-finish-aim-target" value={aimedDouble} onChange={(e) => setAimedDouble(e.target.value)}>
-                  {AIMABLE_DOUBLES.map((d) => <option key={d} value={d}>{d}</option>)}
-                </select>
-                <span>{en ? "Enter the actual hit below" : "Saisis la touche réelle ci-dessous"}</span>
-              </div>}
-              {aimLastShot && <div className={`mss-finish-aim-feedback ${aimHit ? "hit" : "miss"}`} aria-live="polite">
-                <strong>{en ? "Aimed" : "Visé"} {aimLastShot.aimedDouble} → {en ? "hit" : "touché"} {aimLastShot.dart.label}</strong>
-                <span>{aimHit
-                  ? en ? "Target hit. Well done!" : "Cible atteinte !"
-                  : en ? "Target missed: Awena recalculates from the actual hit." : "Cible manquée : Awena recalcule depuis la touche réelle."}</span>
-              </div>}
-            </details>
-
-            <div className="mss-finish-multipliers">
-              {(["S", "D", "T"] as const).map((k) => (
-                <button key={k} style={{ ...btn, flex: 1, background: type === k ? ({ S: MSS_HIT.simple, D: MSS_HIT.double, T: MSS_HIT.triple }[k]) : "#1b2534", color: type === k ? "#101925" : "white" }} onClick={() => setType(k)}>
-                  {k === "S" ? "SIMPLE" : k === "D" ? "DOUBLE" : "TRIPLE"}
-                </button>
-              ))}
-            </div>
-
-            <div className="mss-finish-numbers">
-              {Array.from({ length: 20 }, (_, i) => i + 1).map((n) => (
-                <button
-                  key={n}
-                  disabled={!started || finished}
-                  style={{
-                    ...btn,
-                    padding: "10px 2px",
-                    opacity: finished ? 0.55 : 1,
-                    background: type === "S" ? MSS_HIT.simple : type === "D" ? MSS_HIT.double : MSS_HIT.triple,
-                    color: "#101925",
-                  }}
-                  onClick={() => record(DARTS.find((d) => d.label === `${type}${n}`)!)}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-
-            <div className="mss-finish-specials">
-              {["BULL25", "BULL50", "MISS"].map((name) => (
-                <button
-                  key={name}
-                  disabled={!started || finished}
-                  style={{
-                    ...btn,
-                    flex: 1,
-                    background: name === "BULL25" ? MSS_HIT.bull : name === "BULL50" ? MSS_HIT.dbull : MSS_HIT.miss,
-                    color: name === "MISS" ? "#362009" : name === "BULL25" ? "#083024" : "white",
-                  }}
-                  onClick={() => record(DARTS.find((d) => d.label === name)!)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-
-            <div className="mss-finish-visit-log">
-              {shots.length ? shots.slice(-6).map((s, i) => (
-                <span key={`${shots.length - 6 + i}-${s.dart.label}`} className={`mss-finish-log-pill ${s.bust ? "bust" : s.finish ? "finish" : ""}`}>
-                  {s.dart.label}{s.bust ? " • BUST" : ""}
-                </span>
-              )) : <span className="mss-finish-placeholder">{en ? "No dart recorded yet." : "Aucune fléchette saisie pour le moment."}</span>}
-            </div>
-          </section>
-        )}
-
-        {activeTab === "coach" && (
-          <section className="mss-finish-panel mss-finish-panel--workspace" style={card}>
+          </section>);
+  const coachPanel = (<section className="mss-finish-panel mss-finish-panel--workspace" style={card}>
             <div className="mss-finish-section-head">
               <span className="mss-finish-section-icon" aria-hidden="true"><BottomNavIcon name="live" size={19} /></span>
               <div>
@@ -734,11 +590,8 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
                 <li>{en ? "If a checkout is impossible, leave 40, 32 or 24 when possible." : "Si le finish est impossible, vise plutôt 40, 32 ou 24 quand c'est possible."}</li>
               </ul>
             </details>
-          </section>
-        )}
-
-        {activeTab === "session" && (
-          <section className="mss-finish-panel mss-finish-panel--workspace" style={card}>
+          </section>);
+  const sessionPanel = (<section className="mss-finish-panel mss-finish-panel--workspace" style={card}>
             <div className="mss-finish-section-head">
               <span className="mss-finish-section-icon" aria-hidden="true"><BottomNavIcon name="stats" size={19} /></span>
               <div>
@@ -821,8 +674,164 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
                 )) : <em>{en ? "No completed attempt yet" : "Aucune tentative terminée"}</em>}</div>
               </div>
             </div>
-          </section>
-        )}
+          </section>);
+  const aimPanel = (<details className="mss-finish-aim-panel">
+              <summary>{en ? "Target tracking" : "Suivi du double visé"}{trackAim ? ` · ${aimedDouble}` : ""}</summary>
+              <label className="mss-finish-aim-toggle">
+                <input type="checkbox" checked={trackAim} onChange={(e) => setTrackAim(e.target.checked)} />
+                <span>{en ? "Record intended double" : "Enregistrer la cible visée"}</span>
+              </label>
+              {trackAim && <div className="mss-finish-aim-selection">
+                <label htmlFor="mss-finish-aim-target">{en ? "Target before dart" : "Cible avant le lancer"}</label>
+                <select id="mss-finish-aim-target" value={aimedDouble} onChange={(e) => setAimedDouble(e.target.value)}>
+                  {AIMABLE_DOUBLES.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+                <span>{en ? "Enter the actual hit below" : "Saisis la touche réelle ci-dessous"}</span>
+              </div>}
+              {aimLastShot && <div className={`mss-finish-aim-feedback ${aimHit ? "hit" : "miss"}`} aria-live="polite">
+                <strong>{en ? "Aimed" : "Visé"} {aimLastShot.aimedDouble} → {en ? "hit" : "touché"} {aimLastShot.dart.label}</strong>
+                <span>{aimHit
+                  ? en ? "Target hit. Well done!" : "Cible atteinte !"
+                  : en ? "Target missed: Awena recalculates from the actual hit." : "Cible manquée : Awena recalcule depuis la touche réelle."}</span>
+              </div>}
+            </details>);
+  const exactPanel = <><div className="mss-finish-multipliers">
+              {(["S", "D", "T"] as const).map((k) => (
+                <button key={k} style={{ ...btn, flex: 1, background: type === k ? ({ S: MSS_HIT.simple, D: MSS_HIT.double, T: MSS_HIT.triple }[k]) : "#1b2534", color: type === k ? "#101925" : "white" }} onClick={() => setType(k)}>
+                  {k === "S" ? "SIMPLE" : k === "D" ? "DOUBLE" : "TRIPLE"}
+                </button>
+              ))}
+            </div>
+
+            <div className="mss-finish-numbers">
+              {Array.from({ length: 20 }, (_, i) => i + 1).map((n) => (
+                <button
+                  key={n}
+                  disabled={!started || finished}
+                  style={{
+                    ...btn,
+                    padding: "10px 2px",
+                    opacity: finished ? 0.55 : 1,
+                    background: type === "S" ? MSS_HIT.simple : type === "D" ? MSS_HIT.double : MSS_HIT.triple,
+                    color: "#101925",
+                  }}
+                  onClick={() => record(DARTS.find((d) => d.label === `${type}${n}`)!)}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+
+            <div className="mss-finish-specials">
+              {["BULL25", "BULL50", "MISS"].map((name) => (
+                <button
+                  key={name}
+                  disabled={!started || finished}
+                  style={{
+                    ...btn,
+                    flex: 1,
+                    background: name === "BULL25" ? MSS_HIT.bull : name === "BULL50" ? MSS_HIT.dbull : MSS_HIT.miss,
+                    color: name === "MISS" ? "#362009" : name === "BULL25" ? "#083024" : "white",
+                  }}
+                  onClick={() => record(DARTS.find((d) => d.label === name)!)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div></>;
+  const firstDarts = showRoutes ? [...activeRoutes.flatMap(route=>route.slice(0,1)), ...(setup?.route?.[0] ? [setup.route[0]] : [])].filter(Boolean) : [];
+  const inputProfile = fixedTrainingTargets(...firstDarts.map(d=>d.label === "BULL25" ? "BULL" : d.label === "BULL50" ? "DBULL" : d.label));
+  const visitDarts = (visitThrows ? shots.slice(-visitThrows) : []).map(({dart})=>({v:dart.kind === "MISS" ? 0 : dart.label.startsWith("BULL") ? 25 : Number(dart.label.slice(1)), mult: (dart.label === "BULL50" || dart.kind === "D" ? 2 : dart.kind === "T" ? 3 : 1) as 1|2|3}));
+  const recordShortcut = (dart: {v:number;mult:1|2|3}) => {
+    const label = dart.v===0 ? "MISS" : dart.v===25 ? (dart.mult===2 ? "BULL50" : "BULL25") : `${["","S","D","T"][dart.mult]}${dart.v}`;
+    const actual = DARTS.find(d=>d.label===label);
+    if(actual) record(actual);
+  };
+  if (started && activeTab === "input") return <TrainingPlayLayout key={attemptStart.current} title="FINISH DO" tickerId="finish_do" onExit={()=>{savePending();onExit();}}
+    participant={profile?.id && String(profile.id) === String(participantId) ? profile : undefined}
+    playerScore={score} playerScoreLabel={en?"REMAINING":"RESTE"} target={showRoutes && firstDarts.length && !finished ? firstDarts[0].label : "DO"}
+    eyebrow={challenge ? "CHALLENGE FINISH DO" : "FINISH DO"} dartsPlayed={dartsUsed}
+    targetHint={finished ? (won ? (en?"CHECKOUT COMPLETED":"FINISH VALIDÉ") : (en?"ATTEMPT MISSED":"DÉFI NON RÉUSSI")) : isBust ? "BUST · " + (en?"Visit restored":"Volée restaurée") : `${remainingDarts} ${en?"darts left":"fléchettes restantes"}`}
+    rules={<p>{en?"Finish with a double or Bull50. Enter the actual impact, including misses and busts.":"Termine sur un double ou BULL50. Saisis la touche réelle, y compris les échecs et les BUST."}</p>}
+    config={<div className="mssFinishSharedPanel">{aimPanel}{exercisePanel}</div>}
+    coach={<div className="mssFinishSharedPanel">{tacticalFeedback && <p>{tacticalFeedback}</p>}{coachPanel}</div>}
+    actions={<div className="mssTrainingChoiceRow"><button type="button" onClick={()=>moveFinish(-1)}>{en?"PREVIOUS":"PRÉCÉDENT"}</button><button type="button" onClick={()=>moveFinish(1)}>{en?"NEXT":"SUIVANT"}</button></div>}
+    statsContent={<div className="mssFinishSharedPanel">{sessionPanel}</div>}>
+    {finished ? <div className="mssTrainingActionList mssFinishEnded"><strong>{won ? (en?"CHECKOUT COMPLETED":"FINISH VALIDÉ") : (en?"ATTEMPT MISSED":"DÉFI NON RÉUSSI")}</strong><button type="button" onClick={undo}>{en?"UNDO LAST DART":"ANNULER LA DERNIÈRE FLÉCHETTE"}</button><button type="button" onClick={()=>selectFinish(nextScore())}>{en?"NEXT CHECKOUT":"FINISH SUIVANT"}</button></div> : !exactInput && inputProfile && showRoutes ? <AdaptiveTrainingKeypad profile={inputProfile} pending={visitDarts} immediate requireFullVisit={false} disabled={false} canUndo={shots.length>0} onDart={recordShortcut} onUndo={undo} onOther={()=>setExactInput(true)}/> : <div className="mssFinishSharedPanel mssFinishExactPad">{inputProfile && showRoutes && <button type="button" className="mssTrainingUtilityButton" onClick={()=>setExactInput(false)}>{en?"USE SUGGESTED TARGETS":"RETOUR AUX CIBLES CONSEILLÉES"}</button>}<div className="mss-finish-darts" aria-label={`${remainingDarts} fléchettes restantes`}>{[0,1,2].map(i=><img key={i} src={cricketDartSvg} alt="" className={i<remainingDarts?"available":"spent"}/>)}</div>{exactPanel}<button type="button" className="mssTrainingUtilityButton" disabled={!shots.length} onClick={undo}>↶ {en?"UNDO":"ANNULER"}</button></div>}
+  </TrainingPlayLayout>;
+
+  return (
+    <div className={`mss-finish-do mss-ui-screen ${started && !showConfig ? "is-playing" : "is-configuring"} ${showCoachDetails ? "is-coach-open" : ""}`}>
+      <TrainingHeader
+        title={challenge ? "CHALLENGE FINISH DO" : "FINISHS DOUBLE OUT"}
+        tickerId="finish_do"
+        onBack={() => { savePending(); onExit(); }}
+        rules={<div><p>{en ? "Finish with a double or Bull50. Bust restores the visit start score." : "Termine sur un double ou BULL50. Un BUST restaure le score de début de volée."}</p><p>{en ? "Enter the actual hits, and follow the recalculated finish route." : "Saisis les touches réelles et suis la route recalculée après chaque fléchette."}</p></div>}
+      />
+      <div className="mss-finish-content">
+        <MssSectionTabs tabs={finishTabs} active={activeTab} onChange={setActiveTab} ariaLabel={en ? "Finish DO navigation" : "Navigation FINISH DO"}/>
+      {activeTab !== "exercise" && <section className="mss-finish-panel mss-finish-panel--hero" style={card}>
+        <div className="mss-finish-exercise-nav" aria-label={en ? "Checkout navigation" : "Navigation des finishes"}>
+          <button type="button" style={btn} onClick={() => moveFinish(-1)} aria-label={en ? "Previous checkout" : "Finish précédent"}>‹</button>
+          <div className="mss-finish-exercise-nav-status">
+            <span>{en ? "CURRENT EXERCISE" : "EXERCICE EN COURS"}</span>
+            <strong>{shots[0]?.before ?? score} <small>DO</small></strong>
+          </div>
+          <button type="button" style={btn} onClick={() => moveFinish(1)} aria-label={en ? "Next checkout" : "Finish suivant"}>›</button>
+        </div>
+
+        <div className="mss-finish-hero-grid">
+          <div className="mss-finish-scoreboard" aria-live="polite">
+            <div className="mss-finish-score-label">{en ? "REMAINING" : "RESTE"}</div>
+            <strong className="mss-finish-score-number" style={{ color: won ? "#74f0ad" : "#ff9f8b" }}>{score}</strong>
+            <div className="mss-finish-darts" aria-label={`${remainingDarts} ${en ? "darts available" : "fléchettes disponibles"}`}>
+              {Array.from({ length: 3 }, (_, i) => (
+                <img key={i} src={cricketDartSvg} alt="" className={i < remainingDarts && !finished ? "available" : "spent"}/>
+              ))}
+            </div>
+            <div className="mss-finish-score-status">
+              {won
+                ? en ? "Checkout completed" : "Checkout réussi"
+                : isBust
+                  ? en ? "BUST • visit restored" : "BUST • volée restaurée"
+                  : `${remainingDarts} ${en ? "dart(s) left" : "fléchette(s) restante(s)"}`}
+            </div>
+
+            {finished && (
+              <div className="mss-finish-result-banner">
+                <span>{won ? (en ? "FINISH VALIDATED" : "FINISH VALIDÉ") : (en ? "Challenge missed" : "Défi non réussi")}</span>
+                <button style={btn} onClick={() => selectFinish(nextScore())}>{en ? "Next" : "Suivant"}</button>
+              </div>
+            )}
+          </div>
+
+          <div className="mss-finish-hero-side">
+            <div className="mss-finish-live-route" aria-live="polite">
+              <div className="mss-finish-live-route-label">{activeRoutes.length ? (en ? "RECOMMENDED" : "FINISH CONSEILLÉ") : (en ? "NEXT VISIT" : "PROCHAINE VOLÉE")}</div>
+              {showRoutes ? (
+                activeRoutes.length ? (
+                  <div className="mss-finish-live-route-hits">{activeRoutes[0].map((d, i) => <React.Fragment key={`${d.label}-${i}`}>{i > 0 && <span className="mss-finish-arrow">→</span>}<strong className={d.finish ? "finish" : ""}>{d.label}</strong></React.Fragment>)}</div>
+                ) : setup ? (
+                  <div className="mss-finish-live-route-hits">{setup.route.map((d, i) => <React.Fragment key={`${d.label}-${i}`}>{i > 0 && <span className="mss-finish-arrow">→</span>}<strong>{d.label}</strong></React.Fragment>)}<span className="mss-finish-arrow">→</span><strong className="finish">{setup.leave}</strong></div>
+                ) : <span>{en ? "Play for a safe double" : "Prépare un double"}</span>
+              ) : <span>{en ? "Blind training" : "Entraînement à l’aveugle"}</span>}
+            </div>
+            {tacticalFeedback && activeTab === "coach" && <div className="mss-finish-tactical-feedback" role="status" aria-live="polite">
+              <strong>{en ? "AWENA • REACTION" : "AWENA • RÉACTION"}</strong>
+              <span>{tacticalFeedback}</span>
+            </div>}
+          </div>
+        </div>
+      </section>}
+
+      <div className="mss-finish-stage">
+        {activeTab === "exercise" && exercisePanel}
+
+        {activeTab === "input" && <section className="mss-finish-panel mss-finish-panel--workspace" style={card}><button type="button" style={btn} onClick={()=>selectFinish(draftScore)}>{en?"START TRAINING":"LANCER L’ENTRAÎNEMENT"}</button></section>}
+
+        {activeTab === "coach" && coachPanel}
+
+        {activeTab === "session" && sessionPanel}
       </div>
       </div>
     </div>

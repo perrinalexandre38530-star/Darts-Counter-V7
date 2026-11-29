@@ -8333,6 +8333,7 @@ case "babyfoot_team_edit":
           <AwenaOverlay
             route={String(tab)}
             sport={String(activeSport || "")}
+            sportMode={String(routeParams?.mode || routeParams?.cfg?.mode || "")}
             go={go}
             landscapeHeaderDocked={landscapeHeaderDocked}
             inGame={!showBottomNav && HIDE_BOTTOM_NAV_TABS.has(tab) && tab !== "gameSelect" && tab !== "x01_device_camera" && tab !== "closest_center_device_camera"}

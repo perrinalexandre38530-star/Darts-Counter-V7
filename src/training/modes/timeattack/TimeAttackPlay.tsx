@@ -161,6 +161,7 @@ export default function TimeAttackPlay({ config, onExit }: { config: any; onExit
         title="TIME ATTACK"
         tickerId="training_time_attack"
         onExit={onExit}
+        playerScore={run.points} playerScoreLabel="SCORE" dartsPlayed={run.darts}
         participant={config?.activeParticipant}
         participantIndex={Number(config?.activeParticipantIndex || 0) + 1}
         participantTotal={Number(config?.activeParticipantTotal || 1)}

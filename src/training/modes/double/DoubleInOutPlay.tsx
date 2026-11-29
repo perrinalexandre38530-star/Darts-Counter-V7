@@ -1,6 +1,7 @@
 import React from "react";
 import TrainingPlayLayout from "../../ui/TrainingPlayLayout";
 import TrainingDartPad from "../../ui/TrainingDartPad";
+import { fixedTrainingTargets } from "../../lib/adaptiveTrainingInput";
 import TrainingResultModal from "../../ui/TrainingResultModal";
 import {
   makeTrainingStats,
@@ -167,6 +168,7 @@ export default function DoubleInOutPlay({ config, onExit }: { config: any; onExi
         title="Double In / Double Out"
         tickerId="training_doubleio"
         onExit={onExit}
+        playerScore={data.points} playerScoreLabel="SCORE" dartsPlayed={data.darts}
         participant={config?.activeParticipant}
         participantIndex={Number(config?.activeParticipantIndex || 0) + 1}
         participantTotal={Number(config?.activeParticipantTotal || 1)}
@@ -188,11 +190,12 @@ export default function DoubleInOutPlay({ config, onExit }: { config: any; onExi
         ]}
       >
         <TrainingDartPad
+          inputProfile={fixedTrainingTargets(target)}
           disabled={!!result}
           onVisit={onVisit}
           notice={
             <div style={{ fontSize: 10.5, textAlign: "center", opacity: 0.68 }}>
-              Sélectionne DOUBLE puis le numéro exact. Pour DBULL : DOUBLE puis BULL.
+              Touche directement le double affiché.
             </div>
           }
         />

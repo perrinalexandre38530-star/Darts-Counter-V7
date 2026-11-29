@@ -1,0 +1,33 @@
+// Run with node tools/test-training-adaptive-input-v48.cjs after npm ci.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const ts=require('typescript');
+require('./test-training-adaptive-input-v47.cjs');
+const input=require('../src/training/lib/adaptiveTrainingInput.ts');
+const {normalizeTrainingDart}=require('../src/training/lib/trainingDarts.ts');
+const {EXTENDED_RULE_BY_ID}=require('../src/training/catalog/trainingLabExtendedRules.ts');
+// Execute the actual profile selector with its constants, without loading React/native services.
+const src=fs.readFileSync(require('node:path').join(__dirname,'../src/training/modes/lab/TrainingCustomExercisePlay.tsx'),'utf8');
+const ast=ts.createSourceFile('selector.tsx',src,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const constants=new Set(['halfTargets','switcher','rainbowRoutes','deadlineTargets','cricket','routourne','cardMissions','endurance42']);
+const selected=ast.statements.filter(n=>ts.isVariableStatement(n)&&n.declarationList.declarations.some(d=>constants.has(d.name.getText(ast)))||ts.isFunctionDeclaration(n)&&n.name?.text==='customInputProfile');
+const js=ts.transpileModule(selected.map(n=>n.getText(ast)).join('\n')+'\nreturn customInputProfile;', {compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText;
+const profile=new Function(...Object.keys(input),js)(...Object.values(input));
+const t=(v,mult)=>({v,mult});const labels=(p,pending=[])=>input.usefulTrainingDarts(p,pending).map(d=>normalizeTrainingDart(d).label);
+const state=(patch={})=>({round:0,index:0,darts:0,points:0,remaining:501,aux:{},...patch});
+const rule=(id)=>{assert.ok(EXTENDED_RULE_BY_ID[id],id);return EXTENDED_RULE_BY_ID[id]};
+const miss=t(0,1);
+let p=input.positionalTrainingTargets([['S20','D20','T20'],['D16'],['DBULL']]);
+assert.deepEqual(labels(p),['S20','D20','T20']);assert.deepEqual(labels(p,[miss]),['D16']);assert.deepEqual(labels(p,[miss,miss]),['DBULL']);assert.deepEqual(labels(p,[miss,miss,miss]),[]);assert.deepEqual(labels(p,[miss]),['D16']);
+p=input.clockMarksTrainingTargets(17);assert.deepEqual(labels(p,[t(17,3)]),['S20','D20','T20']);assert.deepEqual(labels(p,[miss]),['S17','D17','T17']);assert.deepEqual(labels(p,[t(17,3),t(20,1)]),[]);
+p=profile(rule('lab_501_switch'),state({darts:2}));assert.deepEqual(labels(p),['S18','D18','T18']);assert.deepEqual(labels(p,[miss]),['S20','D20','T20']);assert.equal(profile(rule('lab_501_switch'),state({remaining:170})),undefined);
+assert.equal(labels(profile(rule('lab_501_premium'),state())).length,9);
+p=profile(rule('lab_endurance42'),state({round:1}));assert.deepEqual(labels(p),['S1']);assert.deepEqual(labels(p,[miss]),['D2']);assert.deepEqual(labels(p,[miss,miss]),['T3']);
+assert.equal(labels(profile(rule('lab_endurance42'),state({round:5}))).length,21);assert.equal(profile(rule('lab_endurance42'),state({round:11})),undefined);
+p=profile(rule('lab_endurance42'),state({round:41}));assert.deepEqual(labels(p,[miss,miss]),['BULL','DBULL']);
+p=profile(rule('lab_jdc'),state({aux:{phase:2,doubleIndex:19}}));assert.deepEqual(labels(p),['D19']);assert.deepEqual(labels(p,[miss]),['D20']);assert.deepEqual(labels(p,[miss,miss]),['DBULL']);
+assert.deepEqual(labels(profile(rule('lab_jdc'),state({aux:{phase:3,step:2}}))),['S17','D17','T17']);
+assert.equal(labels(profile(rule('lab_5elements'),state())).length,18);assert.equal(labels(profile(rule('lab_5elements'),state({points:4}))).length,20);
+assert.equal(labels(profile(rule('lab_cards'),state({round:1}))).length,21);assert.equal(labels(profile(rule('lab_cards'),state({round:6}))).length,20);assert.equal(profile(rule('lab_cards'),state({round:2})),undefined);
+assert.deepEqual(labels(profile(rule('lab_12works'),state())),['S10','D10','T10']);assert.equal(profile(rule('lab_12works'),state({aux:{phase:2}})),undefined);
+console.log('PASS: positional, clock marks, restricted X01, 42-step, JDC, missions, 5 elements, 12 works and checkout fallbacks.');

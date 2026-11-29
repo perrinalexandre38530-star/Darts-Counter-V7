@@ -1,3 +1,4 @@
+import { publishDartsRules, yn } from "../awena/AwenaActiveDartsP14";
 // @ts-nocheck
 // =============================================================
 // src/pages/KillerConfig.tsx
@@ -1036,6 +1037,7 @@ export default function KillerConfigPage(props: Props) {
   const [resurrectionMode, setResurrectionMode] = React.useState<KillerResurrectionMode>(!isProgressive && ["off", "one_player_once", "all_once", "all"].includes(String(savedCfg?.resurrectionMode)) ? savedCfg?.resurrectionMode! : "off");
   const [resurrectionLives, setResurrectionLives] = React.useState<number>(isProgressive ? 1 : clampInt(savedCfg?.resurrectionLives, 1, 6, 1));
 
+  React.useEffect(() => publishDartsRules({route:'killer_config',mode:isProgressive?'killer_progressive':'killer',title:isProgressive?'KILLER PROGRESSIF':'KILLER',summary:`Deviens Killer et élimine tes adversaires. Tu disposes de ${lives} vies ; dégâts : ${damageRule==='multiplier'?'multiplicateur S/D/T':'une vie par impact'}.`,lines:[`Vies : ${lives}`,`Devenir Killer : ${becomeRule==='double'?'double':'simple'}`,`Dégâts : ${damageRule==='multiplier'?'S/D/T':'1 par impact'}`,`Attribution : ${numberAssignMode}`,`Départ : ${startOrderMode}`,`Participants : ${participantMode}`,`Auto-pénalité : ${yn(selfHitWhileKiller)}`, ...(selfHitWhileKiller?[`Multiplicateur auto-pénalité : ${yn(selfHitUsesMultiplier)}`]:[]),`Vol de vies : ${yn(lifeSteal)}`,`Blind Killer : ${yn(blindKiller)}`,`Bull splash : ${yn(bullSplash)}`,`Bull soin : ${yn(bullHeal)}`, ...(bullHeal?[`Soin : ${bullHealFull?'complet':bullHealLives+' vie(s)'}`]:[]),`Rotation Bull : ${yn(bullRotate)}`,`Bouclier DBULL : ${yn(shieldOnDBull)}`,`Désarmement DBULL : ${yn(disarmOnDBull)}`,`Rotation DBULL : ${yn(dbullRotate)}`,`MISS auto-pénalité : ${yn(missAutoHit)}`,`Résurrection : ${resurrectionMode}`, ...(resurrectionMode!=='off'?[`Vies restaurées : ${resurrectionLives}`]:[])]}),[isProgressive,lives,becomeRule,damageRule,numberAssignMode,startOrderMode,participantMode,selfHitWhileKiller,selfHitUsesMultiplier,lifeSteal,blindKiller,bullSplash,bullHeal,bullHealFull,bullHealLives,bullRotate,shieldOnDBull,disarmOnDBull,dbullRotate,missAutoHit,resurrectionMode,resurrectionLives]);
   // Le mode progressif possède des règles fixes et isolées.
   // On neutralise les variantes du Killer classique même en cas de navigation réutilisant le composant.
   React.useEffect(() => {

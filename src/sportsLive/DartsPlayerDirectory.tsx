@@ -24,11 +24,14 @@ export default function DartsPlayerDirectory({rows,loading,more,onHistory,onComp
   const competitionStar=(c:CompetitionRef)=><button type="button" className="pd-star" aria-label={`Favori : ${c.name}`} aria-pressed={competitionFavorites.some(v=>v.key===c.key)} onClick={()=>toggleCompetition(c)}>{competitionFavorites.some(v=>v.key===c.key)?"★":"☆"}</button>;
   const open=(p:PlayerRef)=>{setSelected(p);setDetail("history");setOpponent("");setLimit(24);};
   const active=selected?(byKey.get(selected.key)||selected):null;
-  const matches=selected?(byKey.get(selected.key)?.matches||[]):[];
+  const matches=React.useMemo(()=>selected?(byKey.get(selected.key)?.matches||[]):[],[selected,byKey]);
   const summary=React.useMemo(()=>summarizePlayer(matches),[matches]);
   const opponents=React.useMemo(()=>playerOpponents(matches),[matches]);
-  const visible=(onlyFavorites?favorites.map(p=>byKey.get(p.key)||p):players).filter(p=>directoryText(`${p.name} ${p.country} ${p.source}`).includes(directoryText(filter)));
-  const history=detail==="h2h"?matches.filter(m=>m.opponent.key===opponent):matches;
+  // Keep a normalized search index for the loaded directory; changing pages or
+  // marking favorites no longer normalizes every player name again.
+  const playerIndex=React.useMemo(()=>new Map(players.map(p=>[p.key,directoryText(`${p.name} ${p.country} ${p.source}`)])),[players]);
+  const visible=React.useMemo(()=>{const q=directoryText(filter);return (onlyFavorites?favorites.map(p=>byKey.get(p.key)||p):players).filter(p=>!q||(playerIndex.get(p.key)??directoryText(`${p.name} ${p.country} ${p.source}`)).includes(q));},[onlyFavorites,favorites,byKey,players,playerIndex,filter]);
+  const history=React.useMemo(()=>detail==="h2h"?matches.filter(m=>m.opponent.key===opponent):matches,[detail,matches,opponent]);
   const star=(p:PlayerRef)=><button type="button" className="pd-star" aria-label={favoriteKeys.has(p.key)?`Retirer ${p.name} des favoris`:`Ajouter ${p.name} aux favoris`} aria-pressed={favoriteKeys.has(p.key)} onClick={()=>toggle(p)}>{favoriteKeys.has(p.key)?"★":"☆"}</button>;
   return <div className="msc-pd"><style>{css}</style>
     <div className="pd-note">Répertoire des joueurs présents dans les résultats chargés. Les identités restent séparées par source ; un profil sans identifiant peut regrouper des homonymes. {more?"D’autres pages sont disponibles.":"La couverture dépend des sources connectées."}</div>

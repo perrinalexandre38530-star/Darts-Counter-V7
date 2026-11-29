@@ -22,6 +22,7 @@ const AWENA_AVATAR = "/awena/awena-avatar.webp";
 type Props = {
   route?: string;
   sport?: string;
+  sportMode?: string;
   go?: (route: any, params?: any) => void;
   inGame?: boolean;
   landscapeHeaderDocked?: boolean;
@@ -163,7 +164,7 @@ export default function AwenaOverlay(props: Props) {
   return <AwenaOverlayInner {...props} awena={awena} />;
 }
 
-function AwenaOverlayInner({ route, sport, go, inGame = false, landscapeHeaderDocked = false, awena }: Props & { awena: AwenaContextValue }) {
+function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landscapeHeaderDocked = false, awena }: Props & { awena: AwenaContextValue }) {
   const { theme } = useTheme() as any;
   const langContext = useLangOptional();
   const lang = React.useMemo<Lang>(() => {
@@ -207,8 +208,9 @@ function AwenaOverlayInner({ route, sport, go, inGame = false, landscapeHeaderDo
       outMode: inGame ? runtime.outMode : null,
       startScore: inGame ? runtime.startScore : null,
       extra: inGame
-        ? runtime.extra
+        ? { ...runtime.extra, awenaSportMode: sportMode }
         : {
+            awenaSportMode: sportMode,
             awenaKnowledgeTopic: runtime.extra?.awenaKnowledgeTopic,
             awenaRememberedMode: runtime.extra?.awenaRememberedMode,
           },
@@ -216,7 +218,7 @@ function AwenaOverlayInner({ route, sport, go, inGame = false, landscapeHeaderDo
     // Runtime intentionnellement exclu : cet effet doit réagir aux changements d'écran,
     // pas à chaque mise à jour live du score.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route, sport, inGame, setRuntime]);
+  }, [route, sport, sportMode, inGame, setRuntime]);
 
   React.useEffect(() => {
     if (!open) return;

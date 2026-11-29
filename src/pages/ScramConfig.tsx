@@ -184,6 +184,11 @@ export default function ScramConfig(props: any) {
 
   const [participantMode, setParticipantMode] = React.useState<ParticipantMode>(saved.participantMode === "teams" ? "teams" : "players");
   const [scramStep, setScramStep] = React.useState(0);
+  // P5 : format explicite, séparé du choix JOUEURS / ÉQUIPES (rituel KILLER).
+  const [scramPlayerCount, setScramPlayerCount] = React.useState<2 | 4 | 6 | 8>(() => {
+    const count = Array.isArray(saved.selectedIds) ? saved.selectedIds.length : 0;
+    return count === 4 || count === 6 || count === 8 ? count : 2;
+  });
   const [scramHelpOpen, setScramHelpOpen] = React.useState(false);
   const [scramView, setScramView] = React.useState<"guided" | "complete">("guided");
   const [scramCreatedProfiles, setScramCreatedProfiles] = React.useState<any[]>([]);
@@ -388,7 +393,7 @@ export default function ScramConfig(props: any) {
         });
         return previous.filter((value) => value !== id);
       }
-      if (previous.length >= 8) return previous;
+      if (previous.length >= (participantMode === "players" ? scramPlayerCount : 8)) return previous;
       return [...previous, id];
     });
   }
@@ -581,7 +586,7 @@ export default function ScramConfig(props: any) {
     activeTeamConfigs[0].playerIds.length === activeTeamConfigs[1].playerIds.length;
   const validPlayerCounts = [2, 4, 6, 8];
   const validSelection = participantMode === "players"
-    ? validPlayerCounts.includes(playerModeSelectedIds.length) &&
+    ? playerModeSelectedIds.length === scramPlayerCount &&
       activeTeamConfigs.length === 2 &&
       sameTeamSize &&
       activeUniquePlayerIds.length === playerModeSelectedIds.length
@@ -594,8 +599,8 @@ export default function ScramConfig(props: any) {
   const selectionError = React.useMemo(() => {
     if (participantMode === "players") {
       const count = playerModeSelectedIds.length;
-      if (count === 0) return "Sélectionne 2 joueurs pour un duel solo, ou 4, 6 ou 8 profils pour deux camps équilibrés.";
-      return `${count} joueur${count > 1 ? "s" : ""} sélectionné${count > 1 ? "s" : ""} · le Scram accepte exactement 2, 4, 6 ou 8 joueurs.`;
+      if (count === 0) return `Sélectionne ${scramPlayerCount} participants pour le format choisi.`;
+      return `${count}/${scramPlayerCount} participants · ${scramPlayerCount === 2 ? "DUEL" : "MULTI"} : il faut exactement ${scramPlayerCount} joueurs ou bots.`;
     }
     if (activeTeamConfigs.length !== 2) return "Le Scram se joue avec exactement 2 équipes.";
     if (!sameTeamSize) return "Les deux équipes doivent contenir le même nombre de joueurs.";
@@ -603,7 +608,7 @@ export default function ScramConfig(props: any) {
       return "Un même profil ne peut pas jouer dans les deux équipes.";
     }
     return "Sélection incomplète : choisis entre 1 et 4 joueurs dans chacune des deux équipes.";
-  }, [participantMode, playerModeSelectedIds.length, activeTeamConfigs, sameTeamSize, activeUniquePlayerIds.length, activeTeamPlayerIds.length]);
+  }, [participantMode, scramPlayerCount, playerModeSelectedIds.length, activeTeamConfigs, sameTeamSize, activeUniquePlayerIds.length, activeTeamPlayerIds.length]);
 
   const selectedBotCount = selectedProfiles.filter(isBotLike).length;
 
@@ -695,7 +700,7 @@ export default function ScramConfig(props: any) {
       />
 
       <div style={{ width: "100%", maxWidth: "100%", minWidth: 0, boxSizing: "border-box", padding: "12px 12px 0", overflowX: "hidden" }}>
-        <MssClassicConfigFlow title="SCRAM" steps={["Awena vous explique", "Joueurs ou équipes", "Sélection", "Règles", "Saisie", "Récapitulatif"]}
+        <MssClassicConfigFlow title="SCRAM" steps={["Awena vous explique", "Joueurs ou équipes", "Format", "Sélection", "Règles", "Saisie", "Récapitulatif"]}
           step={scramStep} view={scramView} accent={primary} progressiveSingleLine summary={`${selectedIds.length} joueur(s) · ${participantMode === "teams" ? "équipes" : "individuel"}`}
           onStep={setScramStep} onView={setScramView} onHelp={() => setScramHelpOpen(true)} />
         {(scramView === "complete" || scramStep === 0) && <>
@@ -723,17 +728,36 @@ export default function ScramConfig(props: any) {
           </p>
         </section>}
 
-        {(scramView === "complete" || scramStep === 2) && <>
+        {(scramView === "complete" || scramStep === 2) && <section style={selectorCard}>
+          <div style={{fontSize:12,color:primary,fontWeight:900,letterSpacing:0.7,marginBottom:12}}>
+            {participantMode === "players" ? "FORMAT JOUEURS · DUEL / MULTI" : "FORMAT DES ÉQUIPES"}
+          </div>
+          {participantMode === "players" ? <>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:9}}>
+              {([2,4,6,8] as const).map(count => <button key={count} type="button"
+                aria-pressed={scramPlayerCount === count}
+                onClick={() => {setScramPlayerCount(count);setSelectedIds(prev=>prev.slice(0,count));}}
+                style={{minHeight:55,borderRadius:14,border:`1px solid ${scramPlayerCount===count?primary:"#ffffff30"}`,background:scramPlayerCount===count?`${primary}22`:"#ffffff08",color:scramPlayerCount===count?primary:"#fff",fontWeight:900}}>
+                {count === 2 ? "DUEL · 2" : `MULTI · ${count}`}
+              </button>)}
+            </div>
+            <p style={{fontSize:12,color:"#abb7ce",textAlign:"center",marginBottom:0}}>Deux camps équilibrés : 1, 2, 3 ou 4 joueurs par camp. Le nombre choisi s’applique à la sélection.</p>
+          </> : <p style={{fontSize:12,color:"#abb7ce",textAlign:"center",marginBottom:0}}>
+            SCRAM utilise exactement 2 équipes de même taille, avec 1 à 4 membres chacune. Leur composition se fait à l’étape suivante.
+          </p>}
+        </section>}
+
+        {(scramView === "complete" || scramStep === 3) && <>
         <section style={selectorCard}>
           <div style={{fontSize:12,color:primary,fontWeight:900,letterSpacing:0.7,marginBottom:12}}>SÉLECTION DES PARTICIPANTS</div>
           {participantMode === "players" ? (
             <>
               <MssKillerPlayersShared usageMode="scram" profiles={[...humanProfiles,...scramCreatedProfiles]} bots={[...botProfiles,...scramCreatedBots]}
-                selectedIds={selectedIds} onToggle={togglePlayer} accent={primary} maxSelection={8}
+                selectedIds={selectedIds} onToggle={togglePlayer} accent={primary} maxSelection={scramPlayerCount}
                 onCreateProfile={(profile:any) => setScramCreatedProfiles((prev:any[]) => [...prev,profile])}
                 onCreateBot={(bot:any) => setScramCreatedBots((prev:any[]) => [...prev,{...bot,isBot:true}])} />
               <p style={{ fontSize: 11, color: "#aeb8c9", textAlign: "center", marginBottom: 0 }}>
-                Duel : 2 joueurs · MULTI : 4, 6 ou 8 joueurs en deux camps.
+                Format choisi : {scramPlayerCount === 2 ? "DUEL" : "MULTI"} · {scramPlayerCount} joueurs/bots, répartis en deux camps.
               </p>
             </>          ) : (
             <TeamsSection
@@ -784,7 +808,7 @@ export default function ScramConfig(props: any) {
 
         </>}
 
-        {(scramView === "complete" || scramStep === 3) && <Section title="RÈGLES">
+        {(scramView === "complete" || scramStep === 4) && <Section title="RÈGLES">
           <div style={panel}>
             <MssKillerBooleanToggle label="BULL INCLUS" checked={useBull} accent={primary} onChange={setUseBull} />
             <OptionRow label="Premier bloqueur">
@@ -814,7 +838,7 @@ export default function ScramConfig(props: any) {
           </div>
         </Section>}
 
-        {(scramView === "complete" || scramStep === 4) && <Section title="MODE DE SAISIE">
+        {(scramView === "complete" || scramStep === 5) && <Section title="MODE DE SAISIE">
           <div style={panel}>
             <div style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(0,1fr))",gap:6,maxWidth:340,margin:"0 auto",width:"100%"}}>
               {(["keypad","dartboard","voice","camera","autodarts"] as const).map(method=><MssInputMethodChoice key={method} icon={method} label={method.toUpperCase()}
@@ -826,7 +850,7 @@ export default function ScramConfig(props: any) {
           </div>
         </Section>}
 
-        {(scramView === "complete" || scramStep === 5) && <div
+        {(scramView === "complete" || scramStep === 6) && <div
           style={{
             position: "relative",
             zIndex: 2,
@@ -842,7 +866,7 @@ export default function ScramConfig(props: any) {
           <div style={{ width: "min(560px, 92%)" }}>
             <MssClassicRecap accent={primary} ready={validSelection} entries={[
               ["Participants", participantMode === "teams" ? "2 équipes" : `${playerModeSelectedIds.length} joueurs / bots`],
-              ["Format", participantMode === "teams" ? "ÉQUIPES" : playerModeSelectedIds.length === 2 ? "DUEL" : "MULTI"],
+              ["Format", participantMode === "teams" ? "ÉQUIPES" : scramPlayerCount === 2 ? "DUEL" : "MULTI"],
               ["Bull", useBull ? "ACTIVÉ" : "DÉSACTIVÉ"],
               ["Premier bloqueur", firstStopper === "random" ? "ALÉATOIRE" : firstStopper === "A" ? (activeTeamConfigs[0]?.name || "Camp A") : (activeTeamConfigs[1]?.name || "Camp B")],
               ["Volées / phase", maxRoundsPerPhase === 0 ? "Sans limite" : String(maxRoundsPerPhase)],

@@ -131,6 +131,8 @@ type Props = {
   playersPanelTitle?: string;
   playersPanel?: React.ReactNode;
   playersRowRight?: React.ReactNode;
+  /** Commande facultative à gauche du bandeau JOUEURS, hors header et hors zone cliquable. */
+  playersRowLeading?: React.ReactNode;
   playersRowLabel?: string;
   /** Affiche la petite flèche ▾ à droite du bandeau joueurs */
   playersRowChevron?: boolean;
@@ -163,6 +165,7 @@ export default function GameplayLayout({
   playersPanelTitle = "Joueurs",
   playersPanel,
   playersRowRight,
+  playersRowLeading,
   playersRowLabel = "JOUEURS",
   playersRowChevron = true,
   playersPanelMode = "sidebar-auto",
@@ -205,6 +208,7 @@ export default function GameplayLayout({
       }
       style={{
         padding: "12px 12px",
+        ...(playersRowLeading ? { minWidth: 0, margin: 0 } : {}),
         cursor: showPlayersRowAsButton ? "pointer" : "default",
         userSelect: "none",
         WebkitTapHighlightColor: "transparent",
@@ -274,6 +278,15 @@ export default function GameplayLayout({
       </div>
     </div>
   );
+
+  // Le bandeau existant reste intact. Une commande indépendante ne doit jamais
+  // ouvrir la modale JOUEURS par propagation d'un clic.
+  const renderPlayersTools = () => playersRowLeading ? (
+    <div data-mss-players-tools="1" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 5, alignItems: "stretch", flex: "0 0 auto", minWidth: 0 }}>
+      {playersRowLeading}
+      {renderPlayersRow()}
+    </div>
+  ) : renderPlayersRow();
 
   // Safe-area (mobile) so nothing collides with system UI / rounded corners.
   const safeBottom = "calc(10px + env(safe-area-inset-bottom))";
@@ -481,7 +494,7 @@ export default function GameplayLayout({
 
             {/* 3) JOUEURS — verrouillé entre le score et le keypad sur téléphone.
                 On réutilise EXACTEMENT le bandeau/panneau historique via renderPlayersRow(). */}
-            {renderPlayersRow()}
+            {renderPlayersTools()}
 
             <RulesModal open={openPlayers} onClose={() => setOpenPlayers(false)} title={playersPanelTitle}>
               <div style={{ padding: 2 }}>{playersPanel}</div>
@@ -564,8 +577,10 @@ export default function GameplayLayout({
                       flex: 1,
                       minHeight: 0,
                       overflow: "hidden",
+                      ...(playersRowLeading ? { display: "flex", flexDirection: "column" as const } : {}),
                     }}
                   >
+                    {playersRowLeading ? <div data-mss-players-tools="1" style={{ flex: "0 0 auto", marginBottom: 4 }}>{playersRowLeading}</div> : null}
                     <div
                       style={{
                         display: "flex",
@@ -573,21 +588,22 @@ export default function GameplayLayout({
                         justifyContent: "space-between",
                         gap: 10,
                         marginBottom: 8,
+                        ...(playersRowLeading ? { flex: "0 0 auto" } : {}),
                       }}
                     >
-                      <div style={{ fontWeight: 900, letterSpacing: 0.4, color: theme.primary }}>
+                      <div style={{ fontWeight: 900, letterSpacing: 0.4, color: theme.primary, flex: playersRowLeading ? 1 : undefined }}>
                         {playersRowLabel}
                       </div>
                       {playersRowRight}
                     </div>
 
-                    <div style={{ overflow: "auto", maxHeight: "100%", paddingRight: 4 }}>
+                    <div style={{ overflow: "auto", maxHeight: "100%", paddingRight: 4, ...(playersRowLeading ? { flex: "1 1 auto", minHeight: 0 } : {}) }}>
                       {playersPanel}
                     </div>
                   </div>
                 ) : (
                   <>
-                    {renderPlayersRow()}
+                    {renderPlayersTools()}
                     <RulesModal open={openPlayers} onClose={() => setOpenPlayers(false)} title={playersPanelTitle}>
                       <div style={{ padding: 2 }}>{playersPanel}</div>
                     </RulesModal>

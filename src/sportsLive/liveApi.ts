@@ -1,10 +1,11 @@
+import { cleanNews, cleanEvent, freshLive, isEditorialRecord } from "./liveDataQuality";
 import {agendaBroadcastFromRaw} from "../pages/agenda/liveAgendaVisual";
 import type { SportId } from "../contexts/SportContext";
 import { compressToUTF16, decompressFromUTF16 } from "lz-string";
 import type { SportLiveOverview, SportLiveSportId } from "./types";
 
-const CACHE_PREFIX = "msc_sport_live_cache_v16:";
-const LEGACY_CACHE_PREFIXES = ["msc_sport_live_cache_v15:", "msc_sport_live_cache_v14:", "msc_sport_live_cache_v13:", "msc_sport_live_cache_v12:", "msc_sport_live_cache_v11:", "msc_sport_live_cache_v10:", "msc_sport_live_cache_v8:"];
+const CACHE_PREFIX = "msc_sport_live_cache_v17:";
+const LEGACY_CACHE_PREFIXES = ["msc_sport_live_cache_v16:", "msc_sport_live_cache_v15:", "msc_sport_live_cache_v14:", "msc_sport_live_cache_v13:", "msc_sport_live_cache_v12:", "msc_sport_live_cache_v11:", "msc_sport_live_cache_v10:", "msc_sport_live_cache_v8:"];
 const CACHE_RESULT_LIMIT = 50_000;
 const CACHE_FIXTURE_LIMIT = 50_000;
 const CACHE_EVENT_LIMIT = 50_000;
@@ -58,13 +59,24 @@ type CachedEnvelope = {
   data: SportLiveOverview;
 };
 
+function qualityOverview(data: SportLiveOverview): SportLiveOverview {
+  return {
+    ...data,
+    live: (data.live || []).filter(row => freshLive(row)),
+    results: (data.results || []).filter(row => !isEditorialRecord(row)),
+    fixtures: (data.fixtures || []).filter(row => !isEditorialRecord(row)),
+    events: (data.events || []).filter(row => !isEditorialRecord(row) && (row.status !== "live" || freshLive(row))).map(cleanEvent),
+    news: (data.news || []).map(cleanNews),
+  };
+}
+
 function readEnvelope(raw: string | null, sport: SportId): CachedEnvelope | null {
   if (!raw) return null;
   try {
     const json = raw.startsWith("lz:") ? (decompressFromUTF16(raw.slice(3)) || "") : raw;
     const parsed = JSON.parse(json);
     if (!parsed?.data || parsed?.sport !== sport) return null;
-    return parsed as CachedEnvelope;
+    return {...parsed, data:qualityOverview(parsed.data)} as CachedEnvelope;
   } catch {
     return null;
   }
@@ -182,7 +194,9 @@ function uniqWarnings(next: string[] | undefined, previous: string[] | undefined
  * latest page. LIVE rows remain authoritative and are never accumulated.
  */
 export function mergeSportLiveOverview(previous: SportLiveOverview | null | undefined, incoming: SportLiveOverview, phase: "fast" | "full" | "deep" | "archive" | "calendar" = "full"): SportLiveOverview {
+  incoming = qualityOverview(incoming);
   if (!previous || previous.sport !== incoming.sport) return incoming;
+  previous = qualityOverview(previous);
   return {
     ...previous,
     ...incoming,
@@ -196,7 +210,7 @@ export function mergeSportLiveOverview(previous: SportLiveOverview | null | unde
     live: phase === "fast" ? (Array.isArray(incoming.live) ? incoming.live : []) : ((incoming.live || []).length ? incoming.live : previous.live),
     fixtures: mergeRows(incoming.fixtures, previous.fixtures, CACHE_FIXTURE_LIMIT, "fixture"),
     results: mergeRows(incoming.results, previous.results, CACHE_RESULT_LIMIT, "result"),
-    events: mergeRows(incoming.events, previous.events?.filter(row=>!(row.id.startsWith("dartconnect-") && row.status==="live")), CACHE_EVENT_LIMIT, "event"),
+    events: mergeRows(incoming.events, previous.events?.filter(row=>row.status!=="live" || phase==="full" || phase==="archive" || phase==="calendar"), CACHE_EVENT_LIMIT, "event"),
     news: mergeRows(incoming.news, previous.news, CACHE_NEWS_LIMIT, "news"),
     intelligence: incoming.intelligence ?? previous.intelligence ?? null,
     warnings: uniqWarnings(incoming.warnings, previous.warnings),
@@ -235,7 +249,8 @@ function writeCache(sport: SportId, lang: string | undefined, incoming: SportLiv
 }
 
 export function getCachedSportLiveOverview(sport: SportId, lang?: string): SportLiveOverview | null {
-  return readCacheEnvelope(sport, lang)?.data || null;
+  const cached = readCacheEnvelope(sport, lang)?.data;
+  return cached ? qualityOverview(cached) : null;
 }
 
 export function getCachedSportLiveOverviewSavedAt(sport: SportId, lang?: string): number | null {
@@ -250,7 +265,7 @@ export async function fetchSportLiveOverview(sport: SportId, signal?: AbortSigna
 
   try {
     const locale = localeCode(lang);
-    const response = await fetch(`/api/sports-live/${encodeURIComponent(sport)}/overview?lang=${encodeURIComponent(locale)}&phase=${encodeURIComponent(phase)}&v=16`, {
+    const response = await fetch(`/api/sports-live/${encodeURIComponent(sport)}/overview?lang=${encodeURIComponent(locale)}&phase=${encodeURIComponent(phase)}&v=17`, {
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "default",

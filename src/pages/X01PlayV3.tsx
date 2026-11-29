@@ -1,3 +1,4 @@
+import { publishDartsRules, entryExit, formatVictory } from "../awena/AwenaActiveDartsP14";
 // =============================================================
 // src/pages/X01PlayV3.tsx
 // X01 V3 — moteur neuf + UI du "beau" X01Play
@@ -41,6 +42,7 @@ import { awenaVoice } from "../awena/AwenaVoice";
 import { loadAwenaSettings } from "../awena/AwenaSettings";
 
 import EndOfLegOverlay from "../components/EndOfLegOverlay";
+import X01FloatingStats, { X01GameTools, type X01InfoPanel } from "../components/X01FloatingStats";
 import type { LegStats } from "../lib/stats";
 import { buildLegStatsFromV3LiveForOverlay } from "../lib/x01v3/x01V3LegStatsAdapter";
 
@@ -1861,6 +1863,7 @@ const profileById = React.useMemo(() => {
 
 // Overlay "Résumé de la manche" (EndOfLegOverlay)
 const [summaryOpen, setSummaryOpen] = React.useState(false);
+const [floatingPanel, setFloatingPanel] = React.useState<X01InfoPanel | null>(null);
 const [summaryLegStats, setSummaryLegStats] = React.useState<LegStats | null>(
   null
 );
@@ -2971,6 +2974,9 @@ const activeTeam = React.useMemo(() => {
   }, [config]);
 
 
+  const awenaStart = Number((config as any)?.startScore ?? (config as any)?.start ?? 501);
+  const awenaIn = String((config as any)?.inMode ?? (config as any)?.entryMode ?? 'non précisé');
+  React.useEffect(() => publishDartsRules({route:'x01_play_v3',mode:'x01',title:'X01 — Partie en cours',summary:`Atteins exactement zéro à partir de ${awenaStart}. Sortie : ${entryExit(outMode)}.`,lines:[`Score de départ : ${awenaStart}`,`Entrée : ${entryExit(awenaIn)}`,`Sortie : ${entryExit(outMode)}`,`Format : ${matchFormatUnitForUi}`,`Objectif : ${formatVictory(matchVictoryModeForUi,configuredMatchTarget)}`]}),[awenaStart,awenaIn,outMode,matchFormatUnitForUi,matchVictoryModeForUi,configuredMatchTarget]);
   // AWENA CONTEXT V2 — expose uniquement le contexte utile du X01 en cours.
   // Le moteur de jeu ne dépend pas de l'UI d'Awena : il publie un événement local.
   React.useEffect(() => {
@@ -4283,13 +4289,14 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
 
   currentThrowFromEngineRef.current = false;
 
+  const batchReplayTimestamp = Date.now();
   const trackedInputs = inputs.map((input: any) => enrichReplayDart(input, pid, {
     ...currentReplayLegMeta(),
     source: input?.source || "manual",
     scoreInputMode: input?.scoreInputMode,
     visitScoreInput: input?.visitScoreInput,
     visitScoreSource: input?.visitScoreSource,
-    ts: Date.now(),
+    ts: batchReplayTimestamp,
   }));
   replayDartsRef.current = replayDartsRef.current.concat(trackedInputs as any);
   debugReplayDarts("manual-visit", trackedInputs as any);
@@ -4879,7 +4886,8 @@ React.useEffect(() => {
         throwDart(d);
       }
 
-      const trackedDarts = darts.map((d: any) => enrichReplayDart(d, pid, { ...currentReplayLegMeta(), source: "external_visit", ts: Date.now() }));
+      const batchReplayTimestamp = Date.now();
+      const trackedDarts = darts.map((d: any) => enrichReplayDart(d, pid, { ...currentReplayLegMeta(), source: "external_visit", ts: batchReplayTimestamp }));
       replayDartsRef.current = replayDartsRef.current.concat(trackedDarts as any);
       debugReplayDarts("external-visit", trackedDarts as any);
       persistAutosave();
@@ -5798,7 +5806,8 @@ try {
       throwVisit(inputs);
 
       // Autosave : on enregistre aussi les volées des bots
-      const trackedInputs = inputs.map((input) => enrichReplayDart(input, pid, { ...currentReplayLegMeta(), source: "bot", ts: Date.now() }));
+      const batchReplayTimestamp = Date.now();
+      const trackedInputs = inputs.map((input) => enrichReplayDart(input, pid, { ...currentReplayLegMeta(), source: "bot", ts: batchReplayTimestamp }));
       replayDartsRef.current = replayDartsRef.current.concat(trackedInputs as any);
       debugReplayDarts("bot-visit", trackedInputs as any);
       persistAutosave();
@@ -6086,7 +6095,13 @@ try {
                   compactLandscape
                 />}
               </div>
-              <div className="x01ql-players">{quickLandscapePlayers}</div>
+              <div className="x01ql-players" style={{ display: "flex", flexDirection: "column", gap: 4, overflow: "hidden" }}>
+                <X01GameTools accent={quickLandscapeAccent} open={floatingPanel} onOpen={setFloatingPanel} lang={lang} />
+                <div data-mss-players-tools="1" style={{ display: "grid", gap: 5, flex: "0 0 auto" }}>
+                  <div style={{ display: "grid", placeItems: "center", minWidth: 0, borderRadius: 13, border: `1px solid ${quickLandscapeAccent}38`, color: quickLandscapeAccent, fontWeight: 950, letterSpacing: .6, fontSize: 12, background: `linear-gradient(90deg,#050810c9,#05081080,#050810c9),url(${tickerX01}) center/cover no-repeat` }}>{t("x01v3.players", "JOUEURS").toUpperCase()}</div>
+                </div>
+                <div style={{ flex: "1 1 auto", minHeight: 0, overflow: "auto" }}>{quickLandscapePlayers}</div>
+              </div>
             </section>
             <section className="x01ql-input">{quickLandscapeInput}</section>
           </main>
@@ -6326,6 +6341,7 @@ try {
             )}
           </div>
         }
+        playersRowLeading={<X01GameTools accent={quickLandscapeAccent} open={floatingPanel} onOpen={setFloatingPanel} lang={lang} />}
         playersRowLabel="JOUEURS"
         playersPanelMode={isGameplayLandscape ? "sidebar-auto" : "modal"}
         // ⚠️ Identité visuelle : le ticker X01 doit rester en fond du bandeau JOUEURS.
@@ -6732,8 +6748,11 @@ try {
         onReplaySameConfig={handleReplaySameConfig}
         onReplayNewConfig={handleReplayNewConfigInternal}
         onShowSummary={handleShowSummary}
+        onShowStats={() => setFloatingPanel("stats")}
         onContinueMulti={players.length >= 3 ? handleContinueMulti : undefined}
       />
+
+      {floatingPanel && <X01FloatingStats key={`${state.matchId}:${floatingPanel}`} panel={floatingPanel} liveRanking={liveRanking} config={config} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} accent={quickLandscapeAccent} lang={lang} onClose={() => setFloatingPanel(null)} />}
 
       {/* OVERLAY RÉSUMÉ — gros tableau + graphs */}
       <EndOfLegOverlay

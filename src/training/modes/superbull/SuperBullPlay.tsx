@@ -1,4 +1,5 @@
 import React from "react";
+import AdaptiveTrainingKeypad from "../../ui/AdaptiveTrainingKeypad";
 import TrainingPlayLayout from "../../ui/TrainingPlayLayout";
 import TrainingResultModal from "../../ui/TrainingResultModal";
 import { makeTrainingStats, normalizeTrainingDart, type TrainingDart } from "../../lib/trainingDarts";
@@ -8,8 +9,6 @@ import { playGolfPerfSfx, playGolfTickerSound, unlockAudio } from "../../../lib/
 const dartFromKind = (kind: "bull25" | "bull50" | "miss"): TrainingDart =>
   normalizeTrainingDart(kind === "bull50" ? { v: 25, mult: 2 } : kind === "bull25" ? { v: 25, mult: 1 } : { v: 0, mult: 1 });
 
-const kindOf = (dart: TrainingDart) => dart.dbull ? "bull50" : dart.bull ? "bull25" : "miss";
-const labelOf = (dart?: TrainingDart | null) => !dart ? "—" : dart.dbull ? "50" : dart.bull ? "25" : "MISS";
 
 function TargetIcon({ kind, size = 46 }: { kind: "bull25" | "bull50"; size?: number }) {
   const bg = kind === "bull50"
@@ -172,7 +171,6 @@ export default function SuperBullPlay({ config, onExit }: { config: any; onExit:
   const accuracy = allDarts.length ? (hits / allDarts.length) * 100 : 0;
   const dbullRate = allDarts.length ? (dbulls / allDarts.length) * 100 : 0;
   const remaining = Math.max(0, maxDarts - allDarts.length);
-  const currentSlots = [0,1,2].map((slot) => pending[slot] || null);
   const recentVisits = visits.slice(-5).reverse();
 
   return (
@@ -186,9 +184,20 @@ export default function SuperBullPlay({ config, onExit }: { config: any; onExit:
         participantTotal={Number(config?.activeParticipantTotal || 1)}
         rules={<><p>BULL25 = 25 points, BULL50 = 50 points, MISS = 0.</p><p>Atteins {target} points avant la limite de {maxDarts} fléchettes. La saisie est volontairement limitée aux trois résultats utiles.</p></>}
         eyebrow="SUPER BULL · TRAINING"
-        target={`${points} / ${target}`}
+        playerScore={points}
+        playerScoreLabel="SCORE"
+        dartsPlayed={allDarts.length}
+        roundLabel={visits.length + 1}
+        target={target}
         targetHint={`${remaining} fléchettes restantes • volée ${visits.length + 1} • ${pending.length}/3`}
         progress={{ value: points, max: target, label: "PROGRESSION BULL" }}
+        stats={[
+          {label:"MISS",value:misses}, {label:"TAUX BULL50",value:`${Math.round(dbullRate)}%`},
+          {label:"BEST SÉRIE",value:streaks.best}, {label:"BEST VOLÉE",value:bestVisit},
+          {label:"VOLÉES 100%",value:perfectVisits}, {label:"FLÉCHETTES",value:`${allDarts.length}/${maxDarts}`},
+          ...positionStats.map(row=>({label:`FLÉCHETTE ${row.slot}`,value:`${row.precision}%`,sub:`${row.b25} BULL25 / ${row.b50} BULL50 / ${row.misses} MISS`})),
+          ...recentVisits.map((row,i)=>({label:`VOLÉE ${visits.length-i}`,value:`${row.reduce((sum,d)=>sum+d.score,0)} pts`,sub:`${row.filter(d=>d.bull||d.dbull).length}/${row.length} centre`}))
+        ]}
         kpis={[
           { label: "BULL25", value: bulls },
           { label: "BULL50", value: dbulls },
@@ -197,39 +206,10 @@ export default function SuperBullPlay({ config, onExit }: { config: any; onExit:
         ]}
       >
         <style>{`
-          .tsb-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.92fr);gap:8px}.tsb-card{border-radius:16px;border:1px solid rgba(39,220,255,.18);background:rgba(3,14,24,.86);padding:9px}.tsb-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.tsb-slot{height:52px;border-radius:12px;border:1px solid rgba(255,255,255,.09);display:grid;place-items:center;text-align:center;background:rgba(255,255,255,.035)}.tsb-slot small{font-size:8px;opacity:.55;font-weight:900}.tsb-slot b{font-size:17px}.tsb-slot.bull25{border-color:rgba(67,235,156,.55);color:#7af0b0}.tsb-slot.bull50{border-color:rgba(255,91,110,.58);color:#ff98a4}.tsb-slot.miss{color:#b7c0c8}.tsb-buttons{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:8px}.tsb-buttons button{min-height:112px;border-radius:16px;border:1px solid rgba(255,255,255,.14);color:#fff;font-weight:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;touch-action:manipulation}.tsb-buttons button b{font-size:18px}.tsb-buttons button small{font-size:8px;opacity:.76}.tsb-buttons .b25{background:linear-gradient(180deg,#0fa667,#075b3b);border-color:#54e7a2}.tsb-buttons .b50{background:linear-gradient(180deg,#e72c43,#7c1522);border-color:#ff7484}.tsb-buttons .miss{background:linear-gradient(180deg,#46525e,#1b242d);border-color:#8493a1}.tsb-buttons button.hit{animation:tsbHit .48s ease}.tsb-undo{width:100%;height:40px;margin-top:7px;border-radius:11px;border:1px solid rgba(255,255,255,.13);background:#081522;color:#d7e5ee;font-size:9px;font-weight:1000}.tsb-stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.tsb-stat{min-height:55px;border-radius:11px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.03);display:grid;place-items:center;text-align:center}.tsb-stat span{font-size:7.5px;opacity:.55;font-weight:950}.tsb-stat b{font-size:18px;color:#27dcff}.tsb-pos{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:6px}.tsb-pos>div{border-radius:10px;padding:7px 4px;text-align:center;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07)}.tsb-pos small{display:block;font-size:7px;opacity:.55;font-weight:950}.tsb-pos b{font-size:15px}.tsb-recent{display:flex;gap:5px;overflow:auto;margin-top:7px}.tsb-recent>div{min-width:74px;border-radius:10px;padding:6px;text-align:center;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.06)}.tsb-recent b{font-size:13px}.tsb-recent small{display:block;font-size:7.5px;opacity:.55}.tsb-fx{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:190;pointer-events:none;animation:tsbFx .68s ease both}.tsb-fx-card{min-width:160px;padding:14px 18px;border-radius:20px;text-align:center;background:rgba(3,10,18,.93);border:1px solid rgba(255,255,255,.15);box-shadow:0 20px 50px rgba(0,0,0,.48)}.tsb-fx-card strong{display:block;font-size:25px;margin-top:4px}.tsb-fx-card small{font-size:9px;color:#8edfff;font-weight:1000;letter-spacing:1px}@keyframes tsbFx{0%{opacity:0;transform:translate(-50%,-40%) scale(.72)}22%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}100%{opacity:0;transform:translate(-50%,-58%) scale(1)}}@keyframes tsbHit{0%{transform:scale(.92)}50%{transform:scale(1.04)}100%{transform:scale(1)}}@media(max-width:700px){.tsb-grid{grid-template-columns:1fr}.tsb-buttons button{min-height:92px}}@media(orientation:landscape) and (max-height:520px){.tsb-grid{grid-template-columns:minmax(0,1.2fr) minmax(250px,.8fr)}.tsb-buttons button{min-height:78px}.tsb-slot{height:42px}}
+          .tsb-fx{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:190;pointer-events:none;animation:tsbFx .68s ease both}.tsb-fx-card{min-width:160px;padding:14px 18px;border-radius:20px;text-align:center;background:rgba(3,10,18,.93);border:1px solid rgba(255,255,255,.15);box-shadow:0 20px 50px rgba(0,0,0,.48)}.tsb-fx-card strong{display:block;font-size:25px;margin-top:4px}.tsb-fx-card small{font-size:9px;color:#8edfff;font-weight:1000;letter-spacing:1px}@keyframes tsbFx{0%{opacity:0;transform:translate(-50%,-40%) scale(.72)}22%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}100%{opacity:0;transform:translate(-50%,-58%) scale(1)}}
         `}</style>
 
-        <div className="tsb-grid">
-          <section className="tsb-card">
-            <div style={{ fontSize:9, fontWeight:1000, letterSpacing:.8, color:"#27dcff", marginBottom:6 }}>VOLÉE EN COURS</div>
-            <div className="tsb-slots">
-              {currentSlots.map((dart, index) => <div key={index} className={`tsb-slot ${dart ? kindOf(dart) : ""}`}><div><small>D{index + 1}</small><b>{labelOf(dart)}</b></div></div>)}
-            </div>
-            <div className="tsb-buttons">
-              <button type="button" className={`b25 ${fx?.kind === "bull25" ? "hit" : ""}`} disabled={!!result} onClick={() => addDart("bull25")}><TargetIcon kind="bull25" /><b>BULL25</b><small>+25 PTS</small></button>
-              <button type="button" className={`b50 ${fx?.kind === "bull50" ? "hit" : ""}`} disabled={!!result} onClick={() => addDart("bull50")}><TargetIcon kind="bull50" /><b>BULL50</b><small>+50 PTS</small></button>
-              <button type="button" className={`miss ${fx?.kind === "miss" ? "hit" : ""}`} disabled={!!result} onClick={() => addDart("miss")}><span style={{ width:46,height:46,borderRadius:"50%",display:"grid",placeItems:"center",background:"#26313b",border:"3px solid rgba(255,255,255,.14)",fontSize:27 }}>×</span><b>MISS</b><small>0 PT</small></button>
-            </div>
-            <button type="button" className="tsb-undo" disabled={!!result || (!pending.length && !visits.length)} onClick={undo}>{pending.length ? "ANNULER LA DERNIÈRE FLÉCHETTE" : "CORRIGER D3 DE LA DERNIÈRE VOLÉE"}</button>
-          </section>
-
-          <aside className="tsb-card">
-            <div style={{ fontSize:9, fontWeight:1000, letterSpacing:.8, color:"#27dcff", marginBottom:6 }}>STATISTIQUES LIVE</div>
-            <div className="tsb-stat-grid">
-              <div className="tsb-stat"><span>MISS</span><b>{misses}</b></div>
-              <div className="tsb-stat"><span>TAUX BULL50</span><b>{Math.round(dbullRate)}%</b></div>
-              <div className="tsb-stat"><span>BEST SÉRIE</span><b>{streaks.best}</b></div>
-              <div className="tsb-stat"><span>BEST VOLÉE</span><b>{bestVisit}</b></div>
-              <div className="tsb-stat"><span>VOLÉES 100%</span><b>{perfectVisits}</b></div>
-              <div className="tsb-stat"><span>DARTS</span><b>{allDarts.length}/{maxDarts}</b></div>
-            </div>
-            <div className="tsb-pos">
-              {positionStats.map((row) => <div key={row.slot}><small>D{row.slot}</small><b>{row.precision}%</b><small>{row.b25}/{row.b50}/{row.misses}</small></div>)}
-            </div>
-            {recentVisits.length > 0 && <div className="tsb-recent">{recentVisits.map((row, index) => { const score=row.reduce((sum,dart)=>sum+dart.score,0); const centre=row.filter((dart)=>dart.bull||dart.dbull).length; return <div key={index}><b>{score} pts</b><small>{centre}/{row.length} centre</small></div>; })}</div>}
-          </aside>
-        </div>
+        <AdaptiveTrainingKeypad profile={{kind:"fixed",targets:["BULL","DBULL"]}} pending={pending} disabled={!!result} immediate requireFullVisit={false} canUndo={!!(pending.length || visits.length)} onDart={d=>addDart(d.v===0?"miss":d.mult===2?"bull50":"bull25")} onUndo={undo}/>
 
         {fx && <div className="tsb-fx" key={fx.id}><div className="tsb-fx-card">{fx.kind === "bull50" ? <TargetIcon kind="bull50" size={70} /> : fx.kind === "bull25" ? <TargetIcon kind="bull25" size={70} /> : <span style={{ width:70,height:70,borderRadius:"50%",display:"grid",placeItems:"center",margin:"0 auto",background:"#26313b",fontSize:42 }}>×</span>}<small>{fx.kind === "bull50" ? "IMPACT PARFAIT" : fx.kind === "bull25" ? "BON IMPACT" : "AUCUN POINT"}</small><strong>{fx.kind === "bull50" ? "BULL50" : fx.kind === "bull25" ? "BULL25" : "MISS"}</strong></div></div>}
       </TrainingPlayLayout>

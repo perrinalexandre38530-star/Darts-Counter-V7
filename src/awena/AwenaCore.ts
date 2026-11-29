@@ -1,3 +1,4 @@
+import { answerActiveDarts } from "./AwenaActiveDartsP14";
 import { answerAwenaLiveStats } from "./AwenaLiveStatsP5P6";
 import { answerAwenaTrainingP4 } from "./AwenaTrainingP4";
 import { RECENT_RULES } from "./AwenaRecentVariantsP2B";
@@ -154,6 +155,10 @@ export function buildAwenaReply(question: string, context: AwenaRuntimeContext):
   const activeMode = mode || rememberedMode;
   const previousTopic = String(context.extra?.awenaKnowledgeTopic || "");
   const followup = /^(oui|oui merci|plus de details|details|detaille|explique davantage|vas y|je veux plus de details)$/.test(q);
+  const activeDarts = answerActiveDarts(question, context, id => { const entry = findAwenaModeById(id); return entry ? detailedRulesText(entry) : undefined; });
+  if (activeDarts) return activeDarts;
+  const contextualSportsReply = answerAwenaSportsKnowledge(question, context, true);
+  if (contextualSportsReply && !context.extra?.awenaModeTopic) return contextualSportsReply;
   const liveStatsGuide = answerAwenaLiveStats(question, context);
   if (liveStatsGuide) return liveStatsGuide;
   const detailId = question.match(/^MSS-REGLES-DETAIL:([a-z0-9_-]+)$/i)?.[1] || (followup ? previousTopic.match(/^mode:([^:]+):rules-summary$/)?.[1] : undefined);

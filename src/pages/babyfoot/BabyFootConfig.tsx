@@ -1,3 +1,4 @@
+import { publishActiveSportRules, yesNo, specialRule } from "../../awena/AwenaActiveRulesP13";
 // =============================================================
 // src/pages/babyfoot/BabyFootConfig.tsx
 // Baby-Foot — Config (LOCAL)
@@ -587,6 +588,8 @@ export default function BabyFootConfig({ go, store, params }: Props) {
   const [allowRoulette, setAllowRoulette] = useState<boolean>(!!(saved as any).allowRoulette);
   const [allowTacles, setAllowTacles] = useState<boolean>(!!(saved as any).allowTacles);
   const [allowLobShot, setAllowLobShot] = useState<boolean>(!!(saved as any).allowLobShot);
+
+  useEffect(() => publishActiveSportRules({ sport: "babyfoot", mode: mode, lines: [`Format : ${mode}.`, scoreMode === 'target' ? `Cible : ${target} buts.` : scoreMode === 'chrono' ? 'Fin au chrono.' : `Format à ${scoreMode.replace('balls','')} balles.`, `Chrono : ${useTimer ? durationSec+' secondes' : 'non'}.`, `Sets : ${setsEnabled ? `meilleur de ${setsBestOf}, cible ${setTargetValue}` : 'non'}.`, `Handicap A : ${handicapA} ; B : ${handicapB}. Écart de deux buts : ${yesNo(requireTwoGoalLead)}.`, `Demi : ${specialRule(demiRule)} ; pissette : ${specialRule(pissetteRule)} ; gamelle : ${specialRule(gamelleRule)}.`, `Pêche offensive : ${specialRule(pecheOffRule)} ; défensive : ${specialRule(pecheDefRule)}.`, `Roulette : ${yesNo(allowRoulette)} ; tacles : ${yesNo(allowTacles)} ; lob : ${yesNo(allowLobShot)}.`] }), [mode, target, scoreMode, useTimer, durationSec, setsEnabled, setsBestOf, setTargetValue, handicapA, handicapB, requireTwoGoalLead, demiRule, pissetteRule, gamelleRule, pecheOffRule, pecheDefRule, allowRoulette, allowTacles, allowLobShot]);
 
   // IMPORTANT UX: la page de config ne doit jamais ressortir les joueurs
   // de la partie précédente. On repart volontairement de zéro à chaque

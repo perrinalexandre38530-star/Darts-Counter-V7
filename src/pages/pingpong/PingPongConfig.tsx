@@ -1,3 +1,4 @@
+import { publishActiveSportRules, yesNo } from "../../awena/AwenaActiveRulesP13";
 import NativeStartOrderConfig from '../../components/NativeStartOrderConfig';
 // =============================================================
 // src/pages/pingpong/PingPongConfig.tsx
@@ -169,6 +170,8 @@ export default function PingPongConfig({ go, params, store }: Props) {
       ? st.tournantePlayers.join("\n")
       : "Joueur 1\nJoueur 2\nJoueur 3\nJoueur 4"
   );
+
+  React.useEffect(() => publishActiveSportRules({ sport: "pingpong", mode: uiMode, lines: [...(isTournante || isTraining ? ['Format sélectionné : '+uiMode] : [`Cible : ${pointsPerSet} points par set ; ${setsToWin} set(s) à gagner.`, `Écart de deux points : ${yesNo(winByTwo)}.`, serveRule === 'winnerServes' ? 'Service au vainqueur de l’échange.' : `Alternance du service : ${serviceEvery} points ; à égalité de fin de set : ${deuceServiceEvery}.`, `Changement de côté entre sets : ${yesNo(switchEndsEachSet)} ; dernier set : ${switchEndsAtFinal ? switchEndsAtFinalPoints+' points' : 'non'}.`])] }), [uiMode, pointsPerSet, setsToWin, winByTwo, serveRule, serviceEvery, deuceServiceEvery, switchEndsEachSet, switchEndsAtFinal, switchEndsAtFinalPoints, isTournante, isTraining]);
 
   // Presets rapides
   React.useEffect(() => {

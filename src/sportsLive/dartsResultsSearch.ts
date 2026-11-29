@@ -39,6 +39,7 @@ export type DartsResultsFilters = {
   providerCursor?: string;
   archiveCursor?: string;
   skipProviders?: boolean;
+  skipPartnerFeeds?: boolean;
   skipLegacy?: boolean;
   skipV2?: boolean;
 };
@@ -54,6 +55,7 @@ export async function searchDartsResults(filters: DartsResultsFilters, signal?: 
   if (filters.providerCursor) params.set("cursor", filters.providerCursor);
   if (filters.archiveCursor) params.set("archiveCursor",filters.archiveCursor);
   if (filters.skipProviders) params.set("skipProviders","1");
+  if (filters.skipPartnerFeeds) params.set("skipPartnerFeeds","1");
   if (filters.skipLegacy) params.set("skipLegacy","1");
   if (filters.skipV2) params.set("skipV2","1");
   const res = await fetch(`/api/sports-live/${encodeURIComponent(sport)}/results-search?${params.toString()}`, {

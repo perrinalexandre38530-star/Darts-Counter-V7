@@ -1,6 +1,7 @@
 import React from "react";
 import TrainingPlayLayout from "../../ui/TrainingPlayLayout";
 import TrainingDartPad from "../../ui/TrainingDartPad";
+import { sequenceTrainingTargets } from "../../lib/adaptiveTrainingInput";
 import TrainingResultModal from "../../ui/TrainingResultModal";
 import {
   makeTrainingStats,
@@ -12,6 +13,7 @@ import { appendTrainingVisit, recordSoloTrainingResult } from "../../stats/train
 const FALLBACK_TARGETS = ["T20", "T19", "D18", "T17", "D16", "DBULL"];
 
 export default function PrecisionGauntletPlay({ config, onExit }: { config: any; onExit: () => void }) {
+  const [previewTarget, setPreviewTarget] = React.useState<string | null>(null);
   const targets = (Array.isArray(config?.targets) && config.targets.length
     ? config.targets
     : FALLBACK_TARGETS
@@ -131,6 +133,7 @@ export default function PrecisionGauntletPlay({ config, onExit }: { config: any;
         title="Precision Gauntlet"
         tickerId="training_precision_gauntlet"
         onExit={onExit}
+        playerScore={data.points} playerScoreLabel="SCORE" dartsPlayed={data.darts}
         participant={config?.activeParticipant}
         participantIndex={Number(config?.activeParticipantIndex || 0) + 1}
         participantTotal={Number(config?.activeParticipantTotal || 1)}
@@ -141,7 +144,7 @@ export default function PrecisionGauntletPlay({ config, onExit }: { config: any;
           </>
         }
         eyebrow={`CIBLE ${Math.min(data.targetIndex + 1, targets.length)} / ${targets.length}`}
-        target={currentTarget}
+        target={previewTarget || currentTarget}
         targetHint={`Erreurs ${data.mistakes}/${mistakesAllowed} • zone exacte obligatoire`}
         progress={{ value: data.targetIndex, max: targets.length, label: "PARCOURS" }}
         kpis={[
@@ -152,6 +155,7 @@ export default function PrecisionGauntletPlay({ config, onExit }: { config: any;
         ]}
       >
         <TrainingDartPad
+          inputProfile={sequenceTrainingTargets(targets, data.targetIndex)} onPreviewTarget={setPreviewTarget}
           disabled={!!result}
           onVisit={onVisit}
           notice={

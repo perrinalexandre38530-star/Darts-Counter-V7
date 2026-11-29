@@ -1,3 +1,4 @@
+import { getActiveSportRules } from "./AwenaActiveRulesP13";
 import type { AwenaAction, AwenaReply, AwenaRuntimeContext } from "./awena.types";
 
 type SportsEntry = {
@@ -516,47 +517,78 @@ La Ligue sert à organiser un suivi structuré des rencontres et des équipes da
   },
 ];
 
-function scoreEntry(question: string, entry: SportsEntry, context: AwenaRuntimeContext) {
+const summaries: Record<string, string> = {
+  "petanque-simple": "Place tes trois boules au plus près du cochonnet. Seul le camp le mieux placé marque à chaque mène ; atteins le score cible.",
+  "petanque-ffa3": "Trois joueurs indépendants disposent chacun de trois boules. Remporte les mènes en plaçant tes boules au plus près du cochonnet.",
+  "petanque-doublette": "Deux équipes de deux jouent six boules par camp. Marque en plaçant tes boules plus près du cochonnet que la meilleure adverse.",
+  "petanque-triplette": "Deux équipes de trois jouent six boules par camp. Remporte les mènes jusqu'au score cible.",
+  "petanque-quadrette": "Deux équipes de quatre jouent huit boules par camp. Remporte les mènes jusqu'au score cible choisi.",
+  "petanque-variants": "Des équipes de tailles différentes s'affrontent avec des quotas de boules ajustables pour équilibrer la partie.",
+  "pingpong-1v1": "Gagne les échanges pour atteindre le score du set, puis remporte le nombre de sets configuré.",
+  "pingpong-2v2": "Deux équipes de deux disputent des sets. Remporte le nombre de sets demandé avec ton partenaire.",
+  "pingpong-2v1": "Un joueur affronte une équipe de deux. Remporte le nombre de sets configuré.",
+  "pingpong-tournante": "Reste en jeu le plus longtemps possible dans un format à rotation des participants.",
+  "babyfoot-match": "Marque des buts pour atteindre l'objectif de score ou de sets choisi, en respectant les règles spéciales du preset.",
+  "babyfoot-rules": "Les actions spéciales peuvent modifier le score, être interdites ou seulement enregistrées selon le preset.",
+};
+const pingpongSettings = `## PARAMÈTRES MSS
+Le preset officiel active l'écart de deux points, le changement de service tous les deux points (un à égalité de fin de set), et le changement de côté. Il ne réinitialise pas forcément la cible déjà choisie. Le preset Fun propose 21 points si la cible était 11, désactive l'écart de deux, règle les intervalles de service à 5 et 2 et désactive le changement de côté en fin de dernier set. Les paramètres restent modifiables. Cible configurable de 5 à 99 et sets à gagner de 1 à 9. Le service peut aussi revenir au vainqueur de l'échange.`;
+const extras: Record<string,string> = {
+  "petanque-variants": `## COMPENSATION AUTOMATIQUE MSS
+Le total automatique est de 6 boules par camp, ou 8 si le plus grand camp comporte au moins quatre joueurs. Exemples : 1v2 = 6 contre 3+3 ; 2v3 = 3+3 contre 2+2+2 ; 3v4 = 3+3+2 contre 2+2+2+2. Le score automatique est 13 avec six boules, 15 avec huit. Les réglages peuvent être modifiés.`,
+  "pingpong-1v1": pingpongSettings, "pingpong-2v2": pingpongSettings, "pingpong-2v1": pingpongSettings,
+  "babyfoot-match": `## SCORE ET HANDICAP
+Le handicap A donne une avance initiale à B et inversement. Les buts et les actions spéciales sont enregistrés séparément ; les variations de score dépendent de la règle choisie. Le score ne descend pas sous zéro dans le calcul historique.`,
+  "babyfoot-rules": `## SCORE HISTORIQUE
+Un événement but ajoute les points enregistrés à son camp. Une action spéciale applique les variations enregistrées pour A et B. Une demi peut appliquer une pénalité de dernière balle. Le score historique est borné à zéro ; un changement de set réinitialise le score avec le handicap.`,
+};
+const contextIds: Record<string,Record<string,string>> = {
+  petanque: {singles:"simple", simple:"simple", ffa3:"ffa3", doublette:"doublette", triplette:"triplette", quadrette:"quadrette", variants:"variants", handicap:"variants", training:"training", tournament:"tournament"},
+  pingpong: {match_1v1:"1v1", match_2v2:"2v2", match_2v1:"2v1", tournante:"tournante", training:"training"},
+};
+export function answerAwenaSportsKnowledge(question: string, context: AwenaRuntimeContext, strict = false): AwenaReply | null {
   const q = norm(question);
-  let score = 0;
-  for (const alias of entry.aliases) {
-    const a = norm(alias);
-    if (q === a) score += 14;
-    else if (q.includes(a)) score += Math.max(5, a.split(" ").length * 3);
-  }
-  const sport = norm(context.sport || "");
-  if (sport && sport.includes(entry.sport)) score += 2;
+  const topic = String(context.extra?.awenaKnowledgeTopic || "");
+  const followup = /^(oui|oui merci|plus de details|details|detaille|explique davantage|vas y|je veux plus de details)$/.test(q);
+  const detailId = question.match(/^MSS-SPORT-DETAIL:([a-z0-9-]+)$/i)?.[1] || (followup ? topic.match(/^sport:([^:]+):summary$/)?.[1] : undefined);
+  const rules = /\b(regles?|comment jouer|objectif|but du jeu|principe|victoire)\b/.test(q);
+  const config = /\b(configuration|configurer|options?|parametres?)\b/.test(q);
+  const sport = norm(context.sport || "").replace(/ /g, "");
   const route = norm(context.route || "");
-  if (route.includes(entry.sport) || (entry.sport === "football" && route.startsWith("foot"))) score += 2;
-  return score;
-}
-
-export function answerAwenaSportsKnowledge(question: string, context: AwenaRuntimeContext): AwenaReply | null {
-  const q = norm(question);
-  if (!q) return null;
-
-  let best: SportsEntry | null = null;
-  let bestScore = 0;
-  for (const entry of ENTRIES) {
-    const score = scoreEntry(q, entry, context);
-    if (score > bestScore) {
-      best = entry;
-      bestScore = score;
+  const contextualSport = ["petanque","pingpong","babyfoot"].find(x => route.startsWith(x + " ") || route === x) || sport;
+  if (!detailId && /\b(statistiques?|stats|win rate|taux de victoire|difference de points)\b/.test(q)) {
+    const explicit = ["petanque", "babyfoot", "pingpong"].find(x => q.replace(/ /g, "").includes(x));
+    if (!/\b(x01|cricket|killer|darts|flechettes)\b/.test(q) && (explicit || contextualSport) === "petanque") return {text: "## STATISTIQUES PÉTANQUE\nLe taux de victoire des duos correspond aux victoires divisées par les matchs joués, y compris les matchs nuls. Exemple : 6 victoires sur 10 matchs = 60 %. La différence de points est le total marqué moins le total encaissé. Les duos sont triés d’abord par nombre de matchs, puis par taux de victoire et nombre de victoires."};
+  }
+  const active = getActiveSportRules(contextualSport, route);
+  let best = detailId ? ENTRIES.find(e => e.id === detailId) : undefined;
+  if (detailId && !best) return null;
+  if (!best) {
+    if (strict && !rules && !config) return null;
+    let score = 0;
+    for (const entry of ENTRIES) for (const alias of entry.aliases) {
+      const a = norm(alias);
+      if (!a || !(` ${q} `).includes(` ${a} `)) continue;
+      if (strict && !["petanque","pingpong","babyfoot"].includes(entry.sport)) continue;
+      const n = a.length * 10 + (entry.sport === contextualSport ? 1 : 0);
+      if (n > score) { best = entry; score = n; }
+    }
+    if (!best && (rules || config) && ["petanque","pingpong","babyfoot"].includes(contextualSport)) {
+      const explicitSport = ["petanque","pingpong","babyfoot"].find(x => q.replace(/ /g, "").includes(x));
+      if (explicitSport && explicitSport !== contextualSport) return null;
+      if (/\b(x01|cricket|killer|darts|flechettes|closest center)\b/.test(q)) return null;
+      const rawMode = String(active?.mode || context.extra?.awenaSportMode || "");
+      const suffix = contextIds[contextualSport]?.[rawMode] || (route.endsWith(" training") ? "training" : undefined);
+      best = suffix ? ENTRIES.find(e => e.id === `${contextualSport}-${suffix}`) : undefined;
+      if (!best && contextualSport === "babyfoot") best = ENTRIES.find(e => e.id === "babyfoot-match");
+      if (!best) return {text: `Quel format veux-tu connaître ? ${ENTRIES.filter(e => e.sport === contextualSport).map(e => e.title.split(" · ").pop()).join(", ")}.`, actions: ENTRIES.filter(e => e.sport === contextualSport).slice(0, 4).map(e => ({id: e.id, label:e.title, kind:"ask", prompt:`MSS-SPORT-DETAIL:${e.id}`}))};
     }
   }
-
-  // A sport-aware page can resolve a short question such as "et les règles ?",
-  // but only if a sport is clearly active. Otherwise require an explicit alias
-  // to avoid stealing generic questions from the rest of Awena.
-  const asksRulesOrConfig = /regle|comment jouer|configuration|configurer|option|variante|objectif|victoire|combien de joueur/.test(q);
-  if (bestScore < 5 && !(best && bestScore >= 2 && asksRulesOrConfig && context.sport)) return null;
   if (!best) return null;
-
-  return {
-    knowledgeTopic: `sport:${best.id}`,
-    text: best.text,
-    actions: actions(best),
-  };
+  const activeEntry = active && (contextualSport === "babyfoot" ? "babyfoot-match" : `${contextualSport}-${contextIds[contextualSport]?.[active.mode]}`);
+  const activeText = active && (best.id === activeEntry || (contextualSport === "babyfoot" && best.id === "babyfoot-rules")) ? `\n\n## TES RÉGLAGES ACTUELS\n${active.lines.join("\n")}` : "";
+  const full = !!detailId || config || /detail|complet|exhaustif/.test(q) || !rules || !summaries[best.id];
+  return { knowledgeTopic: `sport:${best.id}:${full ? "detail" : "summary"}`, text: full ? best.text + (extras[best.id] ? `\n\n${extras[best.id]}` : "") + activeText : `## ${best.title} — BUT DU JEU\n${summaries[best.id]}${activeText ? "\n\n" + active!.lines[0] : ""}\n\nVeux-tu connaître les règles en détail ?`, actions: full ? actions(best) : [{id:`details-${best.id}`,label:"Oui, toutes les règles",kind:"ask",prompt:`MSS-SPORT-DETAIL:${best.id}`}, ...(actions(best) || [])] };
 }
 
 export function awenaSportsKnowledgeCount() {

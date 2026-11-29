@@ -1,6 +1,7 @@
 import React from "react";
 import TrainingPlayLayout from "../../ui/TrainingPlayLayout";
 import TrainingDartPad from "../../ui/TrainingDartPad";
+import { fixedTrainingTargets } from "../../lib/adaptiveTrainingInput";
 import TrainingResultModal from "../../ui/TrainingResultModal";
 import {
   makeTrainingStats,
@@ -129,6 +130,7 @@ export default function RepeatMasterPlay({ config, onExit }: { config: any; onEx
         title="Repeat Master"
         tickerId="training_repeat_master"
         onExit={onExit}
+        playerScore={data.points} playerScoreLabel="SCORE" dartsPlayed={data.darts}
         participant={config?.activeParticipant}
         participantIndex={Number(config?.activeParticipantIndex || 0) + 1}
         participantTotal={Number(config?.activeParticipantTotal || 1)}
@@ -151,6 +153,7 @@ export default function RepeatMasterPlay({ config, onExit }: { config: any; onEx
         ]}
       >
         <TrainingDartPad
+          inputProfile={fixedTrainingTargets(target)}
           disabled={!!result}
           onVisit={onVisit}
           notice={

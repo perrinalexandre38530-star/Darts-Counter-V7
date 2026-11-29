@@ -1,3 +1,4 @@
+import { publishDartsRules, entryExit, formatVictory } from "../awena/AwenaActiveDartsP14";
 // @ts-nocheck
 import React from "react";
 import { quickPartyAvatar } from "../lib/quickPartyAvatars";
@@ -53,6 +54,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
   const [setVictoryTarget, setSetVictoryTarget] = React.useState(1);
   const [names, setNames] = React.useState<string[]>(["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10"]);
 
+  React.useEffect(() => publishDartsRules({route:'x01_config_v3',mode:'x01',title:'X01 — Partie rapide',summary:`Pars de ${startScore} points et atteins exactement zéro. Sortie : ${entryExit(outMode)}.`,lines:[`Score : ${startScore}`,`Entrée : ${entryExit(inMode)}`,`Sortie : ${entryExit(outMode)}`,`Format : ${mode}`,`Manches : ${formatVictory(legVictoryMode,legVictoryTarget)}`,`Sets : ${formatVictory(setVictoryMode,setVictoryTarget)}`,`Départ : ${serveMode}`]}),[startScore,inMode,outMode,mode,legVictoryMode,legVictoryTarget,setVictoryMode,setVictoryTarget,serveMode]);
   React.useEffect(() => {
     try {
       const raw = localStorage.getItem(LS_KEY);

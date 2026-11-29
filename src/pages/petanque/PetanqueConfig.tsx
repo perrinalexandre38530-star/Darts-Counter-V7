@@ -1,3 +1,4 @@
+import { publishActiveSportRules, yesNo } from "../../awena/AwenaActiveRulesP13";
 import NativeStartOrderConfig from '../../components/NativeStartOrderConfig';
 // =============================================================
 // src/pages/petanque/PetanqueConfig.tsx
@@ -520,6 +521,8 @@ export default function PetanqueConfig({ store, go, params }: Props) {
   const [selectedIds, setSelectedIds] = React.useState<string[]>(() =>
     profiles.slice(0, need).map((p: any) => p.id)
   );
+
+  React.useEffect(() => publishActiveSportRules({ sport: "petanque", mode: effectiveMode, lines: [`Objectif sélectionné : ${targetScore} points.`, `Mesure autorisée : ${yesNo(measurementAllowed)}.`, ...(isVariants ? [`Quota : ${ballsPerTeam} boules par camp ; A : ${ballsPerPlayerA.join('+')} ; B : ${ballsPerPlayerB.join('+')}.`] : []), ...(isTournament ? ['Configuration du format de base du tournoi.'] : [])] }), [effectiveMode, targetScore, measurementAllowed, isVariants, ballsPerTeam, ballsPerPlayerA, ballsPerPlayerB, isTournament]);
 
   // Init/reset quand le mode change
   React.useEffect(() => {
