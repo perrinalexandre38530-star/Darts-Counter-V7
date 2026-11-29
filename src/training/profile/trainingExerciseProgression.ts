@@ -34,13 +34,13 @@ function extendedTargetLadder(label: string) {
 }
 
 function metricValue(row: any) {
-  const value = Number(row?.metrics?.objectiveValue);
-  return Number.isFinite(value) ? value : null;
+  const value = row?.metrics?.objectiveValue;
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 function performance(row: any) {
-  const value = Number(row?.metrics?.performanceScore ?? row?.metrics?.score ?? 0);
-  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+  const value = row?.metrics?.performanceScore;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100 ? value : 0;
 }
 
 function formatObjective(direction: "higher" | "lower", target: number, noun: string) {
@@ -69,7 +69,7 @@ export function buildTrainingExerciseProgression(exercise: TrainingExerciseDefin
 
     const ladder = extendedTargetLadder(label);
     if (ladder) {
-      const metrics = sessions.map(metricValue).filter((value): value is number => value != null);
+      const metrics = sessions.filter(row=>ladder.direction!=="lower"||row.success===true).map(metricValue).filter((value): value is number => value != null);
       let level: 0 | 1 | 2 | 3 | 4 | 5 = 0;
       ladder.values.forEach((target, index) => {
         const passed = metrics.some((value) => ladder.direction === "lower" ? value < target : value > target);

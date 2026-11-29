@@ -1,3 +1,14 @@
+/** Never truncate an identifier or guess identity from a display name. */
+export function officialPlayerId(value:unknown):string|null {
+ if(typeof value!=='string'&&!(typeof value==='number'&&Number.isSafeInteger(value)&&value>=0))return null;
+ const id=String(value).trim();return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$/.test(id)?id:null;
+}
+export function distinctOfficialPlayers(a:{id?:unknown;name?:unknown},b:{id?:unknown;name?:unknown}):boolean {
+ const aid=officialPlayerId(a?.id),bid=officialPlayerId(b?.id);
+ if(aid&&bid)return aid!==bid;
+ const n=(v:unknown)=>String(v??'').trim().toLowerCase();return !!n(a?.name)&&!!n(b?.name)&&n(a.name)!==n(b.name);
+}
+
 /** V254: bounded, resumable, source-partitioned public score archive.
  * No browser scraping or source-directory entries are ingested here.
  * Objects live in a separate namespace from personal backups and LIVE v1.
@@ -10,13 +21,13 @@ export type VerifiedDartsScore = {
   playedOn?: string | null;
   competition?: string | null;
   round?: string | null;
-  winner: { name: string; score?: number | null };
-  loser: { name: string; score?: number | null };
+  winner: { id?:string|null; name: string; score?: number | null };
+  loser: { id?:string|null; name: string; score?: number | null };
   sourceName?: string | null;
   sourceUrl?: string | null;
   competitionMeta?: { countryCode?: string | null; level?: string | null } | null;
 };
-export type DartsArchiveFilters = { q:string; year:string; competition:string; country:string; level:string; source:string };
+export type DartsArchiveFilters = { q:string; year:string; competition:string; country:string; level:string; source:string; playerId?:string };
 export type DartsSyncJob = { mode:"recent"|"backfill"; period:string; nextCursor:string|null; completed:boolean; totalFetched:number; updatedAt:string; lastError?:string|null };
 
 type ArchiveDocument<T> = {version:2;sport:"darts";sourceId:string;period:string;updatedAt:string;results:T[]};
@@ -54,12 +65,13 @@ function scoreIdentity(row: VerifiedDartsScore): string {
   // Match IDs are stable at the source. Otherwise use date, competition and participants,
   // independent of the score, so corrected scores replace earlier publications.
   if (row.id && !/^darts-result-\d+$/.test(row.id) && !/^dartup-\d+-\d{4}-\d{2}-\d{2}/.test(row.id)) return row.id;
-  const players = [valueKey(row.winner?.name),valueKey(row.loser?.name)].sort().join("|");
+  const ids=[officialPlayerId(row.winner?.id),officialPlayerId(row.loser?.id)];
+  const players = ids.every(Boolean) ? JSON.stringify(ids.sort()) : [valueKey(row.winner?.name),valueKey(row.loser?.name)].sort().join("|");
   return `${row.playedOn}|${row.competitionMeta?.countryCode || ""}|${valueKey(row.competition)}|${valueKey(row.round)}|${players}|${row.winner.score}-${row.loser.score}`;
 }
 function validVerifiedResult(row: VerifiedDartsScore): boolean {
   return !!(archivePeriod(String(row.playedOn || "")) && row.competition &&
-    row.winner?.name?.trim() && row.loser?.name?.trim() && row.winner.name !== row.loser.name &&
+    row.winner?.name?.trim() && row.loser?.name?.trim() && distinctOfficialPlayers(row.winner,row.loser) &&
     Number.isFinite(row.winner.score) && Number.isFinite(row.loser.score) &&
     Number(row.winner.score) > Number(row.loser.score) && Number(row.loser.score) >= 0);
 }
@@ -68,6 +80,7 @@ export function prepareDartsArchiveMatcher(filters: DartsArchiveFilters) {
   const q=valueKey(filters.q), competition=valueKey(filters.competition), source=valueKey(filters.source);
   return (row: VerifiedDartsScore) => {
     if (!row?.winner || !row?.loser) return false;
+    if (filters.playerId && (valueKey(row.sourceName)!==source||![row.winner.id,row.loser.id].includes(filters.playerId))) return false;
     if (filters.year && !String(row.playedOn || "").startsWith(filters.year)) return false;
     if (filters.country && filters.country !== String(row.competitionMeta?.countryCode || "").toUpperCase()) return false;
     if (filters.level && filters.level !== String(row.competitionMeta?.level || "")) return false;

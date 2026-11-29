@@ -1,3 +1,6 @@
+import { answerCoachP19 } from "./AwenaCoachP19";
+import { answerTrainingCoach } from "./AwenaCoachP18";
+import type { PerformancePlan } from "../lib/x01PerformanceCoach";
 import { answerCoachP16 } from "./AwenaCoachP16";
 import { answerCoach } from "./AwenaCoachP15";
 import { answerActiveDarts } from "./AwenaActiveDartsP14";
@@ -146,7 +149,12 @@ function routeLooksLikeMode(route: string | undefined, modeId: string) {
 }
 
 export function buildAwenaReply(question: string, context: AwenaRuntimeContext): AwenaReply {
-  const coach = answerCoachP16(question, context) ?? answerCoach(question, context);
+  if (normalize(question) === "explique mon programme x01 pro") {
+    const plan = context.extra?.x01PerformancePlan as PerformancePlan | undefined;
+    if (plan && plan.sampleCount >= 5 && plan.program?.exerciseIds?.length) return {text: `Sur ${plan.sampleCount} matchs exacts compatibles : ${plan.evidence}. ${plan.reason} ${plan.goal} Lance le programme proposé dans le Centre d’entraînement. Les seuils sont des objectifs de travail, pas des normes professionnelles. Compare ensuite des matchs de même format.`, knowledgeTopic:"x01:performance-coach"};
+    return {text:"Ouvre ANALYSE PRO X01 > CONSEILS et utilise DEMANDER À AWENA après chargement des matchs compatibles."};
+  }
+  const coach = answerTrainingCoach(question, context) ?? answerCoachP19(question, context) ?? answerCoachP16(question, context) ?? answerCoach(question, context);
   if (coach) return coach;
   const q = normalize(question);
   const rememberedModeId = String(context.extra?.awenaRememberedMode || "");

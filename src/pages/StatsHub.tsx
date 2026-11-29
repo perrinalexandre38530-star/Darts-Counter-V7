@@ -1,3 +1,5 @@
+import { BottomNavIcon } from "../components/BottomNav";
+import { TrainingProgressForProfile } from "../training/ui/TrainingProgressOverview";
 import TrainingTeamRankings from "../components/stats/TrainingTeamRankings";
 import TrainingEquipmentReports from "../components/stats/TrainingEquipmentReports";
 import tickerTrainingStatsFr from "../assets/tickers/ticker_menu_training_fr.png";
@@ -6851,7 +6853,7 @@ const filteredPlayers = React.useMemo(() => {
 const [selectedPlayerId, setSelectedPlayerId] = React.useState<string | null>(
   activePlayerId ? String(activePlayerId) : null
 );
-const [trainingSubView, setTrainingSubView] = React.useState<"stats" | "challenge" | "modes" | "leaderboards" | "equipment">("stats");
+const [trainingSubView, setTrainingSubView] = React.useState<"overview" | "stats" | "challenge" | "modes" | "leaderboards" | "equipment">("overview");
 
 // Si le parent change initialPlayerId / playerId → on suit
   React.useEffect(() => {
@@ -9670,8 +9672,9 @@ if (tab === "training") {
     <div className="msc-landscape-page-shell msc-statshub-training-layout" style={{ padding: 12, paddingBottom: 80, display: "flex", flexDirection: "column", gap: 8, ["--mss-ui-accent" as any]: "#8cffcb" }}>
       <PageHeader tickerSrc={tickerTrainingStatsFr} tickerAlt="TRAINING" tickerHeight={92} tickerFit="contain" tickerBottomGap={6} left={<BackDot onClick={() => go("training" as any)} color="#8cffcb" glow="rgba(140,255,203,.5)" />} />
       <section className="msc-landscape-primary msc-statshub-training-primary">
-        <TrainingProfileCard />
+        <div className="mssTrainingP17Profile"><BottomNavIcon name="profiles" size={24}/><div><small>{lang === "fr" ? "PROFIL ANALYSÉ" : "SELECTED PROFILE"}</small><strong>{effectiveProfileId ? (selectedPlayerVisual?.name || selectedPlayer?.name || activeProfileName || (lang === "fr" ? "Joueur" : "Player")) : (lang === "fr" ? "Aucun profil" : "No profile")}</strong></div></div>
         <MssSectionTabs tabs={[
+          {id:"overview",label:lang === "fr" ? "Bilan" : "Overview",icon:"stats"},
           {id:"stats",label:"X01",icon:"stats"},
           {id:"challenge",label:"Challenge",icon:"tournaments"},
           {id:"modes",label:lang === "fr" ? "Exercices" : "Drills",icon:"games"},
@@ -9680,8 +9683,9 @@ if (tab === "training") {
         ]} active={trainingSubView} onChange={setTrainingSubView} ariaLabel="Training statistics" />
       </section>
       <aside className="msc-landscape-secondary msc-statshub-training-secondary" style={{minWidth:0}}>
-        {trainingSubView === "leaderboards" && <><TrainingTeamRankings /><StatsTrainingLeaderboards modeOptions={trainingModeOptions} defaultModeId="training_time_attack" /></>}
+        {trainingSubView === "leaderboards" && <><TrainingProfileCard /><TrainingTeamRankings /><StatsTrainingLeaderboards modeOptions={trainingModeOptions} defaultModeId="training_time_attack" /></>}
         {trainingSubView === "challenge" && <ChallengeTrainingCard playerId={effectiveProfileId || null} playerName={selectedPlayerVisual?.name || selectedPlayer?.name || null} go={go} renderDetailedStats={()=> <ChallengeStatsPanel records={detailRecords as any[]} playerId={effectiveProfileId || null} playerName={selectedPlayer?.name || null}/>} />}
+        {trainingSubView === "overview" && <TrainingProgressForProfile profileId={effectiveProfileId ? String(effectiveProfileId) : null} />}
         {trainingSubView === "stats" && <TrainingX01StatsTab />}
         {trainingSubView === "modes" && <StatsTrainingModesLocal />}
         {trainingSubView === "equipment" && <TrainingEquipmentReports profileId={effectiveProfileId} playerName={selectedPlayerVisual?.name || selectedPlayer?.name || null} avatarUrl={pickPlayerAvatar(selectedPlayerVisual || selectedPlayer)} />}
@@ -10403,6 +10407,8 @@ return (
                   <React.Suspense fallback={<LazyFallback label="Chargement du comparateur X01…" />}>
                     <StatsX01Compare
                       store={pseudoStoreForCompare as any}
+                      go={go}
+                      accountProfileId={cp?.id || null}
                       profileId={selectedPlayer.id}
                       compact
                     />

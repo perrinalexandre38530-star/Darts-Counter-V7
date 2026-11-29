@@ -53,7 +53,7 @@ function fromStoredStep(step: TrainingProgramStepStats): TrainingSessionExercise
     exerciseId: step.exerciseId,
     title: exerciseName(step.exerciseId, step.exerciseTitle),
     performance: pct(step.performanceScore),
-    accuracy: step.precisionUnavailable ? null : pct(step.accuracyPct),
+    accuracy: step.precisionUnavailable || step.aggregatedDarts ? null : pct(step.accuracyPct),
     darts: step.darts,
     hits: step.aggregatedDarts ? null : step.hits,
     aggregatedDarts: step.aggregatedDarts || 0,
@@ -70,7 +70,7 @@ function fromDetailedSession(row: TrainingDetailedSession): TrainingSessionExerc
     exerciseId,
     title: exerciseName(exerciseId, String(row.metrics?.exerciseTitle || "") || undefined),
     performance: pct(row.metrics?.performanceScore ?? row.metrics?.score),
-    accuracy: row.metrics?.precisionUnavailable ? null : pct(row.metrics?.accuracyPct ?? row.accuracyPct),
+    accuracy: row.metrics?.precisionUnavailable || row.metrics?.aggregatedDarts ? null : pct(row.metrics?.accuracyPct ?? row.accuracyPct),
     darts: asNumber(row.darts),
     hits: row.metrics?.aggregatedDarts ? null : asNumber(row.hits),
     aggregatedDarts: Math.max(0, Number(row.metrics?.aggregatedDarts || 0)),
@@ -122,7 +122,7 @@ export function buildTrainingSessionCards(
       return {
         id: program.id, at: program.endedAt, title: program.programTitle, kind: "program" as const,
         count: program.steps, darts: program.darts, performance: program.performanceScore,
-        accuracy: saved.length && saved.every((step) => step.precisionUnavailable) ? null : program.accuracyPct, successes: program.successes, exercises: steps,
+        accuracy: saved.length && saved.some((step) => step.precisionUnavailable || step.aggregatedDarts) ? null : program.accuracyPct, successes: program.successes, exercises: steps,
       };
     });
 
@@ -148,8 +148,10 @@ export function buildTrainingSessionCards(
       darts,
       performance: performances.length ? performances.reduce((sum, value) => sum + value, 0) / performances.length : 0,
       accuracy: (() => {
-        const preciseDarts = rows.reduce((sum, row) => sum + Math.max(0, row.darts - Math.max(0, Number(row.metrics?.aggregatedDarts || 0))), 0);
-        return preciseDarts ? rows.reduce((sum, row) => sum + row.hits, 0) / preciseDarts * 100 : null;
+        if (rows.some(row => row.metrics?.precisionUnavailable || Number(row.metrics?.aggregatedDarts || 0) > 0)) return null;
+        const preciseDarts = rows.reduce((sum, row) => sum + Math.max(0, row.darts), 0);
+        const hits = rows.reduce((sum,row)=>sum+row.hits,0);
+        return preciseDarts && hits >= 0 && hits <= preciseDarts ? hits / preciseDarts * 100 : null;
       })(),
       successes: rows.filter((row) => row.success).length,
       exercises: orderedRows.map(fromDetailedSession),
@@ -165,7 +167,7 @@ export function buildTrainingSessionCards(
         title: `Challenge · ${exercise.title || "Exercice"}`,
         kind: "practice" as const, count: 1, darts: row.darts,
         performance: pct(row.metrics?.trainingPerformancePct ?? row.metrics?.performanceScore) ?? 0,
-        accuracy: pct(row.accuracyPct), successes: row.success ? 1 : 0,
+        accuracy: exercise.accuracy, successes: row.success ? 1 : 0,
         exercises: [exercise],
       };
     });

@@ -1,3 +1,4 @@
+import { publishP19 } from "../awena/AwenaCoachP19";
 // @ts-nocheck
 import React from "react";
 import BackDot from "../components/BackDot";
@@ -290,6 +291,13 @@ export default function BssKingPlay(props: any) {
   const winReminder = throneMode
     ? "Phase TRÔNE : ici le score ne compte plus, seule la bonne touche donne la victoire."
     : `${badgesRemaining} écusson${badgesRemaining > 1 ? "s" : ""} avant le TRÔNE · meilleur score de la tournée = 1 écusson.`;
+  React.useEffect(() => {
+    if (state.phase !== "playing" || !active) return;
+    return publishP19("bss_king_play", () => ({route:"bss_king_play",sport:"darts",key:`${matchIdRef.current}-${state.round}-${active.id}-${throneMode}`,
+      title:"BSS KING · CONSEIL", situation:`${active.name} · ${activeBadges} écusson(s) · ${objective.goal}`,
+      advice:winReminder, detail:[objective.scoring,...pointsHelp,`Fléchettes saisies : ${currentThrow.length}/3. Le résultat du contrat est déterminé à la validation.`].join("\n")}));
+  }, [state.phase,state.round,active,activeBadges,objective,winReminder,pointsHelp,currentThrow.length,throneMode]);
+
   const currentThrowSummary = currentThrow.length ? currentThrow.map((d: any) => scoreLabel(uiToGameDart(d))).join(" · ") : (throneMode ? "👑 Tente le Trône" : "🎯 Jusqu’à 3 fléchettes");
   const currentGameDarts = React.useMemo(() => currentThrow.map(uiToGameDart), [currentThrow]);
   const decorateBssInputDart = React.useCallback((d:any) => ({ ...d, label: bssInputLabel(selectedColor, selectedArea, d?.label) }), [selectedColor, selectedArea]);

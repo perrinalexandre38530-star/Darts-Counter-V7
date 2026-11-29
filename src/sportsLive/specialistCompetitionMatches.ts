@@ -15,7 +15,7 @@ const rows = (body: any): any[] => {
   return [];
 };
 const numberOrNull = (value: unknown): number | null => {
-  if (value === null || value === undefined || value === "") return null;
+  if (typeof value !== "number" && (typeof value !== "string" || !/^\d+(?:\.\d+)?$/.test(value.trim()))) return null;
   const n = Number(value);
   return Number.isFinite(n) && n >= 0 ? n : null;
 };

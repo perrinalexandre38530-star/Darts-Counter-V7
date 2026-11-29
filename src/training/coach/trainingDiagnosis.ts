@@ -1,5 +1,6 @@
+import { comparableRecentDelta } from "../stats/trainingHistoryCompare";
 import type { TrainingDetailedSession } from "../stats/trainingStatsHub";
-import { TRAINING_FAMILY_META, getTrainingExercise, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
+import { TRAINING_FAMILY_META, TRAINING_EXERCISE_CATALOG, isTrainingTechnique, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
 
 export type TrainingFamilyDiagnosis = {
   family: TrainingExerciseFamily;
@@ -10,18 +11,21 @@ export type TrainingFamilyDiagnosis = {
   score: number;
   recentScore: number;
   trend: number;
+  trendMeasured?: boolean;
+  precisionMeasured?: boolean;
+  evidence?: "provisional" | "established";
 };
 
 const families = Object.keys(TRAINING_FAMILY_META) as TrainingExerciseFamily[];
 
 function inferredFamily(row: TrainingDetailedSession): TrainingExerciseFamily | null {
-  const explicit = String(row?.metrics?.family || row?.config?.family || "") as TrainingExerciseFamily;
-  if (families.includes(explicit)) return explicit;
   const exerciseId = String(row?.metrics?.exerciseId || row?.config?.exerciseId || "");
-  if (exerciseId) {
-    const family = getTrainingExercise(exerciseId)?.family;
-    if (family && families.includes(family)) return family;
-  }
+  const exercise = TRAINING_EXERCISE_CATALOG.find(e => e.id === exerciseId);
+  if (exercise && isTrainingTechnique(exercise)) return null;
+  if (row.modeId === "training_lab" && exerciseId && !exercise) return null;
+  const explicit = String(row?.metrics?.family || row?.config?.family || "") as TrainingExerciseFamily;
+  if (exercise && families.includes(exercise.family)) return exercise.family;
+  if (families.includes(explicit)) return explicit;
   const mode = String(row?.modeId || "");
   if (mode.includes("double")) return "doubles";
   if (mode.includes("precision") || mode.includes("clock")) return "precision";
@@ -31,37 +35,56 @@ function inferredFamily(row: TrainingDetailedSession): TrainingExerciseFamily | 
   return null;
 }
 
+function measuredPrecision(row: TrainingDetailedSession) {
+  return row.metrics?.precisionUnavailable !== true && !Number(row.metrics?.aggregatedDarts || 0)
+    && Number.isFinite(row.darts) && row.darts > 0 && Number.isFinite(row.hits) && row.hits >= 0 && row.hits <= row.darts;
+}
+function measuredPerformance(row: TrainingDetailedSession): number | null {
+  if (!(row.darts > 0)) return null;
+  const explicit = row.metrics?.performanceScore ?? row.metrics?.trainingPerformancePct;
+  if (typeof explicit === "number" && Number.isFinite(explicit) && explicit >= 0 && explicit <= 100) return explicit;
+  // Legacy without a measured performance: only use exact target-hit trials.
+  const exercise = TRAINING_EXERCISE_CATALOG.find(e => e.id === String(row.metrics?.exerciseId || row.config?.exerciseId || ""));
+  return measuredPrecision(row) && exercise && ["target_hits", "sequence"].includes(exercise.engine)
+    ? (row.hits / row.darts * 65 + (row.success ? 35 : 0)) : null;
+}
+function evidenceRows(sessions: TrainingDetailedSession[], family: TrainingExerciseFamily) {
+  const seen = new Set<string>();
+  return [...(sessions || [])].sort((a,b)=>Number(b.endedAt||0)-Number(a.endedAt||0)).filter(row=>{
+    if (inferredFamily(row)!==family || measuredPerformance(row)===null || (row.id && seen.has(row.id))) return false;
+    if(row.id) seen.add(row.id);
+    return true;
+  });
+}
 function computeScore(rows: TrainingDetailedSession[]) {
-  const darts = rows.reduce((sum, row) => sum + Math.max(0, Number(row.darts) || 0), 0);
-  const hits = rows.reduce((sum, row) => sum + Math.max(0, Number(row.hits) || 0), 0);
-  const successes = rows.reduce((sum, row) => sum + (row.success ? 1 : 0), 0);
-  const accuracyPct = darts > 0 ? (hits / darts) * 100 : 0;
-  const successPct = rows.length ? (successes / rows.length) * 100 : 0;
-  const evidence = Math.min(1, rows.length / 5);
-  const score = rows.length ? ((accuracyPct * 0.65 + successPct * 0.35) * evidence) : 0;
-  return { accuracyPct, successPct, score };
+  const exact = rows.filter(measuredPrecision);
+  const darts = exact.reduce((sum,row)=>sum+row.darts,0);
+  const hits = exact.reduce((sum,row)=>sum+row.hits,0);
+  const scores = rows.map(measuredPerformance).filter((v):v is number=>v!==null);
+  return { accuracyPct: darts ? hits/darts*100 : 0, precisionMeasured: darts>0,
+    successPct: rows.length ? rows.filter(r=>r.success).length/rows.length*100 : 0,
+    score: scores.length ? scores.reduce((a,b)=>a+b,0)/scores.length : 0 };
 }
 
 export function buildTrainingDiagnosis(sessions: TrainingDetailedSession[]): TrainingFamilyDiagnosis[] {
   return families.map((family) => {
-    const rows = (sessions || [])
-      .filter((row) => inferredFamily(row) === family)
-      .sort((a, b) => Number(b.endedAt || 0) - Number(a.endedAt || 0));
+    const rows = evidenceRows(sessions, family);
     const total = computeScore(rows);
     const recentRows = rows.slice(0, 5);
-    const previousRows = rows.slice(5, 10);
     const recent = computeScore(recentRows);
-    const previous = computeScore(previousRows);
-    const trend = recentRows.length && previousRows.length ? recent.score - previous.score : 0;
+    const measuredTrend = comparableRecentDelta(rows, sample => computeScore(sample).score);
     return {
       family,
       label: TRAINING_FAMILY_META[family].label,
       sessions: rows.length,
       accuracyPct: total.accuracyPct,
+      precisionMeasured: total.precisionMeasured,
+      evidence: rows.length >= 3 ? "established" : "provisional",
       successPct: total.successPct,
       score: total.score,
       recentScore: recent.score,
-      trend,
+      trend: measuredTrend ?? 0,
+      trendMeasured: measuredTrend !== null,
     };
   });
 }
@@ -90,11 +113,11 @@ export function buildCoachPrescription(rows: TrainingFamilyDiagnosis[]) {
     };
   }
 
-  const trendText = row.trend > 3 ? "La tendance récente est positive." : row.trend < -3 ? "La tendance récente recule : on remet cette compétence au centre de la séance." : "La tendance est stable : on cherche maintenant plus de régularité.";
+  const trendText = row.trendMeasured === false ? "Il faut davantage de séances comparables pour mesurer la tendance." : row.trend > 3 ? "La tendance récente est positive." : row.trend < -3 ? "La tendance récente recule : on remet cette compétence au centre de la séance." : "La tendance est stable : on cherche maintenant plus de régularité.";
   return {
     family,
     title: `Awena recommande : renforcer ${meta.label}`,
-    body: `${Math.round(row.accuracyPct)} % de précision sur ${row.sessions} séance${row.sessions > 1 ? "s" : ""}. ${trendText}${secondary ? ` En second axe : ${secondary.label}.` : ""}`,
+    body: `${row.precisionMeasured === false ? "Précision non mesurée" : `${Math.round(row.accuracyPct)} % de précision`} sur ${row.sessions} séance${row.sessions > 1 ? "s" : ""}. ${trendText}${secondary ? ` En second axe : ${secondary.label}.` : ""}`,
   };
 }
 
@@ -119,10 +142,7 @@ export type TrainingFamilyProgression = {
 };
 
 function performanceScoreOf(row: TrainingDetailedSession) {
-  const explicit = Number(row?.metrics?.performanceScore ?? row?.metrics?.score);
-  if (Number.isFinite(explicit)) return Math.max(0, Math.min(100, explicit));
-  const accuracy = Number(row?.accuracyPct || 0);
-  return Math.max(0, Math.min(100, accuracy));
+  return measuredPerformance(row) ?? 0;
 }
 
 function average(values: number[]) {
@@ -132,9 +152,7 @@ function average(values: number[]) {
 
 export function buildTrainingProgression(sessions: TrainingDetailedSession[]): TrainingFamilyProgression[] {
   return families.map((family) => {
-    const rows = (sessions || [])
-      .filter((row) => inferredFamily(row) === family)
-      .sort((a, b) => Number(b.endedAt || 0) - Number(a.endedAt || 0));
+    const rows = evidenceRows(sessions, family);
 
     const recentRows = rows.slice(0, 5);
     const previousRows = rows.slice(5, 10);
@@ -155,7 +173,7 @@ export function buildTrainingProgression(sessions: TrainingDetailedSession[]): T
       recentAverage,
       previousAverage,
       bestScore,
-      delta: previousRows.length ? recentAverage - previousAverage : 0,
+      delta: comparableRecentDelta(rows, sample => average(sample.map(performanceScoreOf))) ?? 0,
       streak,
       points: rows.slice(0, 10).reverse().map((row) => ({
         endedAt: Number(row.endedAt || 0),
@@ -192,7 +210,7 @@ export function buildTrainingGoalStatuses(
       current,
       goal,
       gap: Math.max(0, goal - current),
-      reached: current >= goal,
+      reached: Boolean(row && row.sessions >= 3 && current >= goal),
     };
   });
 }
@@ -252,6 +270,10 @@ export function buildGoalAwareCoachPrescription(
       deadline,
       daysLeft,
     };
+  }
+
+  if (row.evidence === "provisional") {
+    return { ...base, family, title: `Awena : référence ${label} provisoire`, body: "Encore quelques séances variées pour confirmer ce niveau.", goal, current, gap, deadline, daysLeft };
   }
 
   if (gap <= 0) {

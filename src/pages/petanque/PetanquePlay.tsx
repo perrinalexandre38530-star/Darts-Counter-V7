@@ -1,3 +1,4 @@
+import { publishP19 } from "../../awena/AwenaCoachP19";
 // ============================================
 // src/pages/petanque/PetanquePlay.tsx
 // ✅ Version MOBILE-SAFE (sheet scroll + LIVE stable) + ✅ FFA3 LOCAL (0..3 points)
@@ -1356,6 +1357,16 @@ const castTeams = React.useMemo(
   [stSafe, matchCfg, store?.profiles]
 );
 
+const awenaMatchKey = React.useRef(`petanque-${Date.now()}`);
+React.useEffect(() => {
+  const target = isFfa3 ? 13 : Number(stSafe.targetScore || 13);
+  const scores = isFfa3 ? ffaScores : [stSafe.scoreA, stSafe.scoreB];
+  if (scores.some(s => Number(s) >= target)) return;
+  return publishP19("petanque_play", () => ({route:"petanque_play", sport:"petanque", key:awenaMatchKey.current,
+    title:"PÉTANQUE · CONSEIL", situation:scores.map((s,i)=>`${isFfa3 ? String(ffaPlayers[i]) : i===0 ? castTeams.A.name : castTeams.B.name} : ${s}/${target}`).join(" · "),
+    advice:"Compte uniquement les points de la mène terminée. Si le point est contesté, mesure avant de valider.",
+    detail:`Mène ${ (isFfa3 ? ffaEnds.length : stSafe.ends.length)+1 }. ${scores.map((s,i)=>`${isFfa3 ? `Joueur ${i+1}` : `Équipe ${i===0?'A':'B'}`} : ${Math.max(0,target-Number(s))} point(s) avant l'objectif`).join(" · ")}. Le score seul ne permet pas de choisir entre pointer et tirer : il faut connaître la position des boules.`}));
+}, [isFfa3, ffaScores, ffaPlayers, ffaEnds, stSafe, castTeams]);
 React.useEffect(() => {
   try {
     if (isFfa3) {

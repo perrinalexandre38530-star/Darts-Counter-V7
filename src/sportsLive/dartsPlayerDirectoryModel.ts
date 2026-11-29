@@ -15,6 +15,7 @@ export function playerRef(player:DartsLivePlayer, sourceName?:string|null):Playe
 }
 export function directoryMatchKey(row:DartsLiveResult):string {
   const source=directoryText(row.sourceName), id=clean(row.id);
+  if (id.startsWith("managed-")) return id;
   // DartsAPI fallback IDs are page indices, not globally stable match IDs.
   if (id && (source === "dartconnect" && id.startsWith("dartconnect-match-") || source === "dartsapi" && !/^darts-result-\d+$/.test(id) || source === "dartup" && id.startsWith("dartup-") && !/^dartup-\d+-\d{4}-\d{2}-\d{2}/.test(id) || id.startsWith("partner-"))) return JSON.stringify([source,id]);
   return JSON.stringify([source,/^darts-result-\d+$/.test(id)||/^dartup-\d+-\d{4}-\d{2}-\d{2}/.test(id)?"":id,directoryText(row.competition),row.competitionMeta?.countryCode || "",row.playedOn || "",directoryText(row.round),playerRef(row.winner,row.sourceName)?.key,playerRef(row.loser,row.sourceName)?.key,row.winner?.score,row.loser?.score]);

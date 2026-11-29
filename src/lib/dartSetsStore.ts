@@ -2209,6 +2209,40 @@ export function getDartSetsForProfile(profileId: string): DartSet[] {
   return result.slice();
 }
 
+export function findRecoverableDartSetsForProfile(profileId: string): DartSet[] {
+  const pid = s(profileId);
+  if (!pid || !hasLocalStorageKey(STORAGE_KEY)) return [];
+  const current = loadPrimaryAuthoritative();
+  const meta = cleanupDeletedKeys(readMeta());
+  const owners = collectStrictProfileIds(pid);
+  const result: DartSet[] = [];
+  for (const raw of readRecoveryRaw()) {
+    if (!s(raw?.id || raw?.dartSetId || raw?.setId) || !s(raw?.name) || isLinkedRemoteLike(raw) || isLikelyBadRecoveredDartSet(raw)) continue;
+    // Ambiguous or contradictory ownership is not a recovery candidate.
+    const explicitPublic = isExplicitPublicDartSet(raw);
+    const explicitPrivate = isExplicitPrivateDartSet(raw);
+    const owner = readOwnerProfileId(raw);
+    if (explicitPublic && explicitPrivate) continue;
+    if (explicitPublic ? !isPublicOwnerProfileId(owner) : !owners.has(owner)) continue;
+    if (isDeletedByMeta(raw, meta)) continue;
+    const candidate = normalizeDartSetForRuntime(raw);
+    if (!candidate || readMutationLockForSet(candidate) || !profileCanSeeDartSet(candidate, pid)) continue;
+    const collision = (set: DartSet) => !!findSameIdentitySet([set],candidate) ||
+      (Boolean(exactDuplicateKey(candidate)) && exactDuplicateKey(candidate) === exactDuplicateKey(set));
+    if (current.some(collision) || result.some(collision)) continue;
+    result.push(candidate);
+  }
+  return result.sort((a,b)=>a.name.localeCompare(b.name));
+}
+
+/** Called only after a user explicitly selects a missing record in the picker. */
+export function recoverMissingDartSetForProfile(profileId: string, id: string): boolean {
+  const candidate = findRecoverableDartSetsForProfile(profileId).find(set=>set.id===id);
+  if (!candidate) return false;
+  const current = loadPrimaryAuthoritative();
+  return savePrimary([...current, candidate], "manualMissingDartSetRecovery");
+}
+
 export function getDartSetById(id: DartSetId): DartSet | undefined {
   return findDartSetByIdIn(loadAll(), id);
 }

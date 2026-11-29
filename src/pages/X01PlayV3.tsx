@@ -43,7 +43,7 @@ import { loadAwenaSettings } from "../awena/AwenaSettings";
 
 import EndOfLegOverlay from "../components/EndOfLegOverlay";
 import X01FloatingStats, { X01GameTools, X01DraftDoubleTools, type X01InfoPanel } from "../components/X01FloatingStats";
-import { getDraftDoubleCandidates, buildArchivedDoubleStats } from "../lib/x01FloatingStats";
+import { getDraftDoubleCandidates, buildArchivedDoubleStats, supportsX01ProEntry, isSyntheticX01Dart } from "../lib/x01FloatingStats";
 import { buildArchivedX01ProMatchReport } from "../lib/x01ProMatchReport";
 import type { LegStats } from "../lib/stats";
 import { buildLegStatsFromV3LiveForOverlay } from "../lib/x01v3/x01V3LegStatsAdapter";
@@ -4275,7 +4275,7 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
     [pid]: toSend,
   }));
 
-  const verifiedDoubleIntents = !effectiveOnline ? getDraftDoubleCandidates(toSend, visitScoreBefore, outMode) : [];
+  const verifiedDoubleIntents = !effectiveOnline && supportsX01ProEntry(config.inMode) ? getDraftDoubleCandidates(toSend, visitScoreBefore, outMode) : [];
   const inputs: X01DartInputV3[] = toSend.map((d: any, index) => ({
     segment: d.v === 25 ? 25 : d.v,
     multiplier: d.mult as 1 | 2 | 3,
@@ -4286,6 +4286,8 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
     scoreInputMode: d?.scoreInputMode,
     visitScoreInput: d?.visitScoreInput,
     visitScoreSource: d?.visitScoreSource,
+    autoFilled: d?.autoFilled,
+    missingAsMiss: d?.missingAsMiss,
     x01DoubleIntent: verifiedDoubleIntents.find(candidate => candidate.index === index)?.intent,
   } as any));
 
@@ -5896,7 +5898,7 @@ try {
   // PRO: a non-blocking optional control inside the existing game tools.
   // Draft-only annotations are attached to the dart object; undo/validation
   // follows the same lifecycle as the corresponding scoring dart.
-  const draftDoubleCandidates = !effectiveOnline && !isBotTurn && state.status === "playing" && !currentThrowFromEngineRef.current && !isValidatingRef.current
+  const draftDoubleCandidates = supportsX01ProEntry(config.inMode) && !effectiveOnline && !isBotTurn && state.status === "playing" && !currentThrowFromEngineRef.current && !isValidatingRef.current
     ? getDraftDoubleCandidates(currentThrow, currentScore, outMode).filter(d => !d.success)
     : [];
   const gameTools = <>
@@ -6775,10 +6777,10 @@ try {
         onContinueMulti={players.length >= 3 ? handleContinueMulti : undefined}
       />
 
-      {floatingPanel && <X01FloatingStats key={`${state.matchId}:${floatingPanel}`} panel={floatingPanel} liveRanking={liveRanking} config={config} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} accent={quickLandscapeAccent} lang={lang} onDoubleIntent={!effectiveOnline && state.status !== "match_end" ? (rawIndex, intent) => {
+      {floatingPanel && <X01FloatingStats key={`${state.matchId}:${floatingPanel}`} panel={floatingPanel} liveRanking={liveRanking} config={config} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} accent={quickLandscapeAccent} lang={lang} onDoubleIntent={supportsX01ProEntry(config.inMode) && !effectiveOnline && state.status !== "match_end" ? (rawIndex, intent) => {
         const replay = replayDartsRef.current;
         const dart = replay[rawIndex];
-        if (!dart || !Number.isInteger(rawIndex) || rawIndex < 0 || (dart as any).source === "visit_score" || (dart as any).scoreInputMode === "visit_score") return;
+        if (!dart || !Number.isInteger(rawIndex) || rawIndex < 0 || isSyntheticX01Dart(dart) || (dart as any).source === "visit_score" || (dart as any).scoreInputMode === "visit_score") return;
         const next = {...dart, x01DoubleIntent: intent};
         replayDartsRef.current = replay.map((d,i)=>i===rawIndex?next:d);
         persistAutosave();
@@ -8695,6 +8697,8 @@ function replayDartToUiDart(d: any): UIDart {
     scoreInputMode: d?.scoreInputMode,
     visitScoreInput: d?.visitScoreInput,
     visitScoreSource: d?.visitScoreSource,
+    autoFilled: d?.autoFilled,
+    missingAsMiss: d?.missingAsMiss,
     x01DoubleIntent: typeof d?.x01DoubleIntent === "boolean" ? d.x01DoubleIntent : undefined,
   } as any as UIDart;
 }

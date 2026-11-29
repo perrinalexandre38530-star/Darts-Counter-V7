@@ -800,3 +800,138 @@ body:has(.mssTrainingHub [role="dialog"][aria-modal="true"]) [data-mss-floating-
 /* Avoid the extra shell padding/min-height combination pushing actions below bottom navigation. */
 .mssTrainingShell:has(.mssTrainingHub[data-active-tab="program"][data-view-mode="essential"]) {min-height:100dvh!important;}
 .mssTrainingShell:has(.mssTrainingHub[data-active-tab="program"][data-view-mode="essential"])>div:nth-child(2) {flex:1 0 auto;}
+/* P14 – une action, un aperçu, des réglages accessibles sans empilement. */
+.mssTrainingProgramP14,.mssTrainingProgramFieldsP14,.mssTrainingProgramPreviewP14 {display:grid;gap:12px;min-width:0;}
+.mssTrainingProgramP14 {margin:10px 0;}
+.mssTrainingChoiceP14 {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;}
+.mssTrainingChoiceP14 button {display:grid;justify-items:center;align-content:center;gap:6px;min-height:54px;border-radius:12px;background:#151722;border:1px solid #ffffff24;color:#e9e6ed;font-size:clamp(11px,2.8vw,15px);font-weight:800;text-transform:uppercase;padding:6px;cursor:pointer;}
+.mssTrainingChoiceP14 button[aria-pressed=true] {border-color:#ff9f8b;background:#34212a;color:#ffb4a4;}
+.mssTrainingProgramFieldsP14 label {display:grid;gap:7px;font-size:12px;color:#ffb4a4;font-weight:850;}
+.mssTrainingProgramFieldsP14 select {width:100%;min-width:0;min-height:48px;padding:10px;background:#151722;border:1px solid #ffffff24;color:#fff;border-radius:12px;font-size:15px;}
+.mssTrainingProgramPreviewP14 {padding:16px;border:1px solid #ff9f8b55;border-radius:16px;background:linear-gradient(145deg,#231923,#121521);margin:8px 0;}
+.mssTrainingProgramPreviewP14 h2 {margin:4px 0;font-size:22px;line-height:1.2;}
+.mssTrainingProgramPreviewP14>strong {font-size:32px;color:#ffb4a4;}
+.mssTrainingProgramPreviewP14 small {color:#ffb4a4;font-weight:850;font-size:12px;}
+.mssTrainingProgramPreviewP14 span {color:#ddd4dd;font-size:14px;}
+.mssTrainingProgramPreviewP14 summary,.mssTrainingAdvancedP14>summary {padding:12px;min-height:44px;box-sizing:border-box;color:#ffb4a4;font-weight:850;font-size:14px;cursor:pointer;}
+.mssTrainingProgramPreviewP14 li {padding:5px 0;font-size:14px;}
+.mssTrainingAdvancedP14 {margin:8px 0;border:1px solid #ffffff24;background:#141620;border-radius:13px;padding:3px 10px 6px;}
+.mssTrainingHubSecondary .mssTrainingHubCompactNav button {flex:1 1 0!important;min-height:58px!important;}
+
+/* P15 – the program summary owns a bounded scroll region, never its exit action. */
+.mssTrainingSummaryBackdropP15{position:fixed;inset:0;z-index:450;display:grid;place-items:center;padding:12px;box-sizing:border-box;background:#05070de8;backdrop-filter:blur(8px);}
+.mssTrainingSummarySheetP15{display:flex;flex-direction:column;width:min(680px,100%);max-height:calc(100dvh - 24px);min-height:0;overflow:hidden;border:1px solid #ff9f8b55;border-radius:20px;background:#10131e;color:#f5f7fc;box-sizing:border-box;}
+.mssTrainingSummaryScrollP15{overflow:auto;min-height:0;padding:16px;overscroll-behavior:contain;}
+.mssTrainingSummaryDetailP15{margin-top:10px;border:1px solid #ff9f8b33;border-radius:12px;padding:10px 12px;}
+.mssTrainingSummaryDetailP15 summary{display:flex;align-items:center;gap:8px;color:#ffb4a4;cursor:pointer;min-height:28px;font-size:12px;font-weight:900;list-style:none;}
+.mssTrainingSummaryDetailP15 summary:after{content:'›';margin-left:auto;font-size:20px;}.mssTrainingSummaryDetailP15[open] summary:after{transform:rotate(90deg);}
+.mssTrainingSummaryFooterP15{flex:none;padding:10px 16px max(12px,env(safe-area-inset-bottom));border-top:1px solid #ffffff16;background:#10131e;}
+.mssTrainingSummaryFooterP15 button{width:100%;min-height:48px;border-radius:12px;border:1px solid #ff9f8b88;background:linear-gradient(120deg,#ffd0c3,#e88b77);color:#251510;font-weight:950;cursor:pointer;}
+.mssTrainingHistoryMetricsP15{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px;}
+.mssTrainingHistoryCardP15 .mssTrainingSessionStats{margin-top:8px!important;}
+.mssTrainingHistoryCardP15 .mssTrainingSessionStats>div{padding:8px 4px!important;}
+
+/* P16 — one analysis at a time; readable figures, details on demand. */
+.mssTrainingCompareTabs {grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;}
+.mssTrainingCompareTabs button {min-width:0;min-height:58px;font-size:clamp(9px,2.5vw,12px);padding:8px 2px;}
+.mssTrainingCompareTrend {padding:12px;gap:7px;align-items:center;}
+.mssTrainingCompareTrend b {font-size:18px;color:#ffb4a4;}
+.mssTrainingCompareTrend small {grid-column:1/-1;font-size:11px;color:#c0c4cf;}
+.mssTrainingStatsTop {position:sticky;top:-17px;z-index:2;background:linear-gradient(150deg,#12232c,#111723);padding:8px 0;}
+.mssTrainingCenterPlay .mssTrainingStatsTop {background:linear-gradient(150deg,#241b23,#15151d);}
+.mssTrainingStatsTop button {width:42px;height:42px;flex:0 0 auto;}
+.mssTrainingP16Hero {display:flex;align-items:center;gap:14px;border:1px solid #ff9f8b44;border-radius:14px;padding:14px;color:#ffb4a4;background:#201923;}
+.mssTrainingP16Hero>div {flex:1;min-width:0;display:grid;gap:5px;}
+.mssTrainingP16Hero small {font-size:10px;color:#c8c2cb;font-weight:800;}
+.mssTrainingP16Hero strong {font-size:25px;line-height:1.1;}
+.mssTrainingP16BedNav,.mssTrainingP16LevelActions {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;}
+.mssTrainingP16BedNav button {min-height:44px;border:1px solid #ffffff26;border-radius:10px;background:#171b24;color:#e9e9ee;font-weight:900;}
+.mssTrainingP16BedNav button[aria-pressed=true] {border-color:#ff9f8b;background:#412831;color:#ffb4a4;}
+.mssTrainingP16TargetRow {display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.3fr) minmax(0,.8fr);gap:8px;align-items:center;padding:12px 9px;background:#171b24;border:1px solid #ffffff16;border-radius:12px;}
+.mssTrainingP16TargetRow>div {min-width:0;display:grid;gap:5px;}
+.mssTrainingP16TargetRow strong,.mssTrainingP16TargetRow b {font-size:18px;color:#ffb4a4;}
+.mssTrainingP16TargetRow small,.mssTrainingP16Rhythm small {font-size:10px;color:#c9cbd5;line-height:1.3;}
+.mssTrainingP16TargetRow>span {font-size:11px;font-weight:800;text-align:right;overflow-wrap:anywhere;color:#bfc7d3;}
+.mssTrainingP16TargetRow[data-status=work]>span {color:#f3bd69;}
+.mssTrainingP16TargetRow[data-status=achieved]>span {color:#8cffcb;}
+.mssTrainingP16TargetTrack {position:relative;height:7px;border-radius:10px;background:#353b46;}
+.mssTrainingP16TargetTrack i {display:block;height:100%;background:#ff9f8b;border-radius:10px;}
+.mssTrainingP16TargetTrack em {position:absolute;top:-2px;height:11px;width:2px;background:#fff;}
+.mssTrainingP16Rhythm {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;}
+.mssTrainingP16Rhythm>div {display:grid;gap:7px;text-align:center;min-width:0;padding:12px 5px;background:#171b24;border-radius:12px;}
+.mssTrainingP16Rhythm strong {font-size:23px;color:#ffb4a4;}
+.mssTrainingP16LevelActions {grid-template-columns:repeat(2,minmax(0,1fr));}
+.mssTrainingP16LevelActions button {display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;}
+
+/* P17: clear hierarchy, full readable tap targets, modal header stays accessible. */
+.mssTrainingP17Sheet{display:flex;flex-direction:column;box-sizing:border-box;min-height:0;}
+.mssTrainingP17Sheet>div:first-child{flex:none;}
+.mssTrainingP17SheetBody{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 2px 4px;}
+.mssTrainingP17Overview{--p17-accent:#ff9f8b;display:grid;gap:12px;min-width:0;color:#eef1f6;font-size:14px;line-height:1.45;}
+.mssTrainingP17Overview[data-accent=green]{--p17-accent:#8cffcb;}
+.mssTrainingP17Tabs,.mssTrainingP17Periods,.mssTrainingP17Metrics,.mssTrainingP17Filters{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));}
+.mssTrainingP17Periods,.mssTrainingP17Metrics{grid-template-columns:repeat(3,minmax(0,1fr));}
+.mssTrainingP17Tabs button,.mssTrainingP17Periods button,.mssTrainingP17Pages button{min-height:46px;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;border:1px solid #ffffff24;border-radius:12px;background:#181c26;color:#e8ebf2;font-size:13px;font-weight:850;cursor:pointer;}
+.mssTrainingP17Tabs button{min-height:54px;}
+.mssTrainingP17Tabs button[aria-pressed=true],.mssTrainingP17Periods button[aria-pressed=true]{color:var(--p17-accent);border-color:var(--p17-accent);background:#252631;}
+.mssTrainingP17Metrics>div,.mssTrainingP17Card,.mssTrainingP17Record,.mssTrainingP17Equipment{min-width:0;box-sizing:border-box;background:#151a25;border:1px solid #ffffff18;border-radius:14px;padding:12px;}
+.mssTrainingP17Metrics>div{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:5px;}
+.mssTrainingP17Metrics svg,.mssTrainingP17Record svg{color:var(--p17-accent);flex:none;}
+.mssTrainingP17Metrics strong{font-size:clamp(21px,5vw,29px);font-variant-numeric:tabular-nums;line-height:1.1;overflow-wrap:anywhere;}
+.mssTrainingP17Overview small{font-size:12px;color:#c2c8d3;line-height:1.3;}
+.mssTrainingP17Card{display:grid;gap:9px;}
+.mssTrainingP17Card h3{margin:0;font-size:13px;letter-spacing:.4px;color:var(--p17-accent);}
+.mssTrainingP17Value{font-size:30px;line-height:1.15;color:var(--p17-accent);}
+.mssTrainingP17Value[data-negative=true]{color:#f5bf78;}
+.mssTrainingP17Activity{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;}
+.mssTrainingP17Activity>div{min-width:0;display:grid;justify-items:center;gap:5px;text-align:center;}
+.mssTrainingP17Activity>div>div{display:flex;align-items:flex-end;height:68px;width:min(100%,38px);border-radius:6px;background:#282e39;overflow:hidden;}
+.mssTrainingP17Activity i{display:block;width:100%;border-radius:6px;background:var(--p17-accent);}
+.mssTrainingP17Activity small{font-size:10px;overflow-wrap:anywhere;}
+.mssTrainingP17Filters label{display:grid;gap:4px;min-width:0;font-weight:850;font-size:11px;color:var(--p17-accent);}
+.mssTrainingP17Filters select{width:100%;min-width:0;min-height:44px;border:1px solid #ffffff35;border-radius:10px;padding:7px;color:#f4f6fb;background:#191d28;font-size:14px;}
+.mssTrainingP17Record summary{display:flex;align-items:center;gap:10px;min-height:42px;cursor:pointer;list-style:none;}
+.mssTrainingP17Record summary::-webkit-details-marker{display:none;}
+.mssTrainingP17Record summary>span{display:grid;flex:1;min-width:0;gap:4px;}
+.mssTrainingP17Record summary>strong{font-size:25px;color:var(--p17-accent);flex:none;}
+.mssTrainingP17Record summary>strong small{font-size:10px;}
+.mssTrainingP17Record summary:after{content:'›';font-size:20px;color:#b9c2ce;}
+.mssTrainingP17Record[open] summary:after{transform:rotate(90deg);}
+.mssTrainingP17Record p,.mssTrainingP17Card p{font-size:13px;margin:8px 0 0;color:#c5cbd5;opacity:1;}
+.mssTrainingP17Card summary{cursor:pointer;font-size:13px;min-height:32px;display:flex;align-items:center;color:#c5cbd5;}
+.mssTrainingP17Pages{display:flex;justify-content:space-between;align-items:center;gap:10px;}
+.mssTrainingP17Pages button{width:48px;font-size:22px;}.mssTrainingP17Pages button:disabled{opacity:.35;cursor:default;}
+.mssTrainingP17Equipment{display:grid;gap:9px;}.mssTrainingP17Equipment header{display:flex;justify-content:space-between;align-items:center;gap:8px;}.mssTrainingP17Equipment header b{font-size:15px;}.mssTrainingP17Equipment strong{color:#ffb4a4;font-size:23px;}.mssTrainingP17Equipment small{color:#c2c8d3;font-size:12px;}.mssTrainingP17Equipment .mssTrainingP16TargetTrack{height:9px;}
+.mssTrainingP17Equipment details summary{font-size:13px;cursor:pointer;padding:6px 0;}
+.mssTrainingP17Overview button:focus-visible,.mssTrainingP17Overview summary:focus-visible,.mssTrainingP17Overview select:focus-visible{outline:2px solid var(--p17-accent);outline-offset:2px;}
+.mssTrainingP17EquipmentPanel{display:grid;gap:10px;color:#f1f3f8;}.mssTrainingP17EquipmentPanel details{border:1px solid #ffffff22;border-radius:13px;padding:10px;}.mssTrainingP17EquipmentPanel summary{cursor:pointer;font-weight:850;font-size:14px;padding:7px 0;}.mssTrainingP17EquipmentPanel select{min-height:44px;width:100%;background:#171c26;color:#fff;border:1px solid #ffffff30;border-radius:10px;padding:8px;font-size:14px;}
+@media(min-width:650px){.mssTrainingP17Metrics>div{min-height:100px;}.mssTrainingP17Activity>div>div{height:90px;}}
+.mssTrainingP17Profile{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #8cffcb30;border-radius:12px;background:#15201f;color:#e9fff4;margin-bottom:8px;}
+.mssTrainingP17Profile>svg{flex:none;color:#8cffcb;}.mssTrainingP17Profile>div{display:grid;min-width:0;gap:3px;}.mssTrainingP17Profile small{font-size:10px;color:#8cffcb;}.mssTrainingP17Profile strong{font-size:16px;overflow-wrap:anywhere;}
+.msc-statshub-training-primary .mss-ui-tabbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;}.msc-statshub-training-primary .mss-ui-tabbar>button{min-height:54px;}.msc-statshub-training-primary .mss-ui-tabbar__label{font-size:11px;}
+.mssTrainingP17Advanced .mssTrainingHubCompactNav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px!important;}.mssTrainingP17Advanced .mssTrainingHubCompactNav button>span:last-child{font-size:11px!important;line-height:1.2;}
+.mssTrainingP17Advanced :is(button,input,select):not(.mssTrainingHubCompactNav button){min-height:42px!important;font-size:13px!important;}
+
+/* P18 : une seule fenêtre de détail, commandes fixes et contenu défilant. */
+.mssTrainingStatsSheetP18{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:14px;gap:8px;width:min(620px,100%);}
+.mssTrainingModalHeaderP18{flex:none;}
+.mssTrainingModalHeaderP18 .mssTrainingStatsTop{position:static;background:none;padding:0;}
+.mssTrainingModalBodyP18{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 2px 4px;}
+.mssTrainingStatsSheetP18 .mssTrainingInsightTabs{margin:5px 0 0;}
+.mssTrainingStatsSheetP18 .mssTrainingInsightTabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:52px;font-size:clamp(10px,2.6vw,12px);}
+.mssTrainingStatsSheetP18 .mssTrainingStatsGrid>div{min-width:0;padding:12px 8px;gap:4px;}
+.mssTrainingStatsSheetP18 .mssTrainingStatsGrid small{font-size:11px;line-height:1.25;overflow-wrap:anywhere;}
+.mssTrainingStatsSheetP18 .mssTrainingStatsGrid strong{font-size:clamp(20px,5vw,28px);overflow-wrap:anywhere;}
+.mssTrainingStatsSheetP18 .mssTrainingSectorDetails summary{min-height:44px;display:flex;align-items:center;font-size:13px;cursor:pointer;}
+.mssTrainingPlay .mssTrainingQuickInsights{grid-template-columns:repeat(2,minmax(0,1fr));}
+.mssTrainingPlay .mssTrainingQuickInsights button{display:grid;grid-template-columns:auto 1fr auto;text-align:left;padding:7px 9px;gap:5px;min-height:40px;}
+.mssTrainingQuickInsights button span{font-size:clamp(9px,2.3vw,12px);}
+.mssTrainingSkillMetricsP18{margin:10px 0;}
+.mssTrainingSkillHeroP18{padding:18px 12px;}
+.mssTrainingSkillLinkP18{display:flex;align-items:center;width:100%;box-sizing:border-box;gap:12px;text-align:left;min-height:64px;padding:12px;margin:10px 0;border-radius:13px;border:1px solid rgba(255,159,139,.26);background:rgba(255,159,139,.065);color:inherit;cursor:pointer;}
+.mssTrainingSkillLinkP18>svg{color:var(--training-play-accent,#ff9f8b);flex:none;}
+.mssTrainingSkillLinkP18>span:nth-child(2){display:grid;gap:4px;flex:1;min-width:0;}
+.mssTrainingSkillLinkP18 b{font-size:14px;line-height:1.25;}
+.mssTrainingSkillLinkP18 small{font-size:11px;opacity:.75;}
+.mssTrainingSkillLinkP18>span:last-child{font-size:24px;color:var(--training-play-accent,#ff9f8b);}
+@media (orientation:landscape) and (max-height:500px){.mssTrainingStatsSheetP18{padding:9px;gap:4px;}.mssTrainingStatsSheetP18 .mssTrainingInsightTabs button{min-height:40px;flex-direction:row;}.mssTrainingStatsSheetP18 .mssTrainingStatsTop h2{margin:0 0 2px;}}

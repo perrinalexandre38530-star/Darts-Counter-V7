@@ -1,5 +1,7 @@
 import { comparableTrainingPrograms } from "../../profile/trainingProgramComparison";
 import React from "react";
+import HubGlyph from "../../ui/TrainingHubGlyph";
+import "../../ui/trainingResponsive.css";
 import { buildLivePlanSteps } from "../../stats/trainingPlayInsights";
 import TrainingPlayLayout from "../../ui/TrainingPlayLayout";
 import TrainingDartPad from "../../ui/TrainingDartPad";
@@ -503,11 +505,12 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
       onClose={closeResult}
     />
 
-    {programSummaryOpen && <div style={{ position: "fixed", inset: 0, zIndex: 120, display: "grid", placeItems: "center", padding: 16, background: "rgba(0,0,0,.82)", backdropFilter: "blur(8px)" }}>
-      <div style={{ width: "min(680px,100%)", maxHeight: "90vh", overflowY: "auto", borderRadius: 20, border: "1px solid rgba(255,142,112,.34)", background: "linear-gradient(155deg,rgba(15,22,34,.98),rgba(8,10,18,.98))", boxShadow: "0 24px 80px rgba(0,0,0,.55)", padding: 16 }}>
+    {programSummaryOpen && <div className="mssTrainingSummaryBackdropP15" role="dialog" aria-modal="true" aria-label="Bilan de séance">
+      <div className="mssTrainingSummarySheetP15">
+        <div className="mssTrainingSummaryScrollP15">
         <div style={{ fontSize: 9.5, color: "#ff9f8b", fontWeight: 950, letterSpacing: 1.2 }}>BILAN DE SÉANCE</div>
         <div style={{ marginTop: 5, fontSize: 18, fontWeight: 950 }}>{config?.programTitle || "Programme Training"}</div>
-        <div style={{ marginTop: 5, fontSize: 10.5, opacity: .62 }}>Résultats des exercices réellement joués. La performance mesure ce plan, pas ton niveau global.</div>
+        <div style={{ marginTop: 5, fontSize: 10.5, opacity: .62 }}>Performance du plan · exercices réellement joués</div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 7, marginTop: 14 }}>
           {[
@@ -515,14 +518,14 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
             ["PERF.", `${Math.round(programSummary.performance)}/100`],
             ["CIBLES", programSummary.precisionUnavailable ? "—" : `${Math.round(programSummary.accuracy)}%`],
             ["DARTS", programSummary.darts],
-          ].map(([label, value]) => <div key={String(label)} style={{ padding: "10px 5px", borderRadius: 12, background: "rgba(255,255,255,.045)", border: "1px solid rgba(255,255,255,.07)", textAlign: "center" }}><b style={{ fontSize: 13 }}>{value}</b><div style={{ marginTop: 3, fontSize: 7.5, opacity: .45 }}>{label}</div></div>)}
+          ].map(([label, value]) => <div key={String(label)} style={{ padding: "12px 5px", borderRadius: 12, background: "rgba(255,255,255,.045)", border: "1px solid rgba(255,255,255,.07)", textAlign: "center" }}><b style={{ fontSize: 20 }}>{value}</b><div style={{ marginTop: 3, fontSize: 10, opacity: .7 }}>{label}</div></div>)}
         </div>
 
         {programSummary.best && <div style={{ marginTop: 10, padding: 10, borderRadius: 12, background: "rgba(255,142,112,.07)", border: "1px solid rgba(255,142,112,.16)", fontSize: 10 }}>
           <b>Meilleure étape :</b> {programSummary.best.exerciseTitle} • {programSummary.best.performanceScore}/100
         </div>}
 
-        <div style={{ marginTop: 10, padding: 11, borderRadius: 13, background: "linear-gradient(135deg,rgba(255,142,112,.055),rgba(140,90,255,.045))", border: "1px solid rgba(255,142,112,.17)" }}>
+        <details className="mssTrainingSummaryDetailP15"><summary><HubGlyph name="plans" size={20}/> PLAN & ADAPTATIONS</summary><div style={{ marginTop: 10, padding: 11, borderRadius: 13, background: "linear-gradient(135deg,rgba(255,142,112,.055),rgba(140,90,255,.045))", border: "1px solid rgba(255,142,112,.17)" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
             <div><div style={{ fontSize: 8, fontWeight: 950, letterSpacing: 1, opacity: .55 }}>PLAN PRÉVU → RÉALISÉ</div><div style={{ marginTop: 3, fontSize: 11.5, fontWeight: 950 }}>{sessionReview.headline}</div></div>
             <div style={{ display: "flex", gap: 5, flexWrap: "wrap", justifyContent: "flex-end" }}>
@@ -543,7 +546,7 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
             {sessionReview.adaptations.map((adaptation) => { const planned = getTrainingExercise(adaptation.plannedExerciseId); const actual = getTrainingExercise(adaptation.actualExerciseId); return <div key={`${adaptation.stepIndex}-${adaptation.actualExerciseId}`} style={{ fontSize: 8.3, opacity: .62 }}>Étape {adaptation.stepIndex + 1} • <span style={{ textDecoration: "line-through", opacity: .62 }}>{planned?.title || adaptation.plannedExerciseId}</span> → <b style={{ color: "#ffd86b" }}>{actual?.title || adaptation.actualExerciseId}</b></div>; })}
           </div>}
           <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid rgba(255,255,255,.06)", fontSize: 8.7, lineHeight: 1.4, opacity: .65 }}><b style={{ color: "#ff9f8b" }}>SUITE AWENA :</b> {sessionReview.nextReason}</div>
-        </div>
+        </div></details>
 
         {programRecordMessage && <div style={{ marginTop: 8, padding: 10, borderRadius: 12, background: "rgba(255,216,107,.08)", border: "1px solid rgba(255,216,107,.24)", color: "#ffd86b", fontSize: 9.5, fontWeight: 950, textAlign: "center", letterSpacing: .5 }}>{programRecordMessage}</div>}
 
@@ -551,7 +554,7 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
           <b style={{ fontSize: 11, color: "#ffd86b" }}>+{careerMessage.xp} XP</b><div style={{ marginTop: 3, fontSize: 8.5, fontWeight: 900, opacity: .7 }}>{careerMessage.text}</div>
         </div>}
 
-        {postSessionCoach && <div style={{ marginTop: 10, padding: 11, borderRadius: 13, background: postSessionCoach.tone === "positive" ? "rgba(80,255,174,.07)" : postSessionCoach.tone === "caution" ? "rgba(255,184,76,.07)" : "rgba(255,142,112,.06)", border: postSessionCoach.tone === "positive" ? "1px solid rgba(80,255,174,.20)" : postSessionCoach.tone === "caution" ? "1px solid rgba(255,184,76,.20)" : "1px solid rgba(255,142,112,.18)" }}>
+        {postSessionCoach && <details className="mssTrainingSummaryDetailP15"><summary><HubGlyph name="coach" size={20}/> {postSessionCoach.headline}</summary><div style={{ marginTop: 10, padding: 11, borderRadius: 13, background: postSessionCoach.tone === "positive" ? "rgba(80,255,174,.07)" : postSessionCoach.tone === "caution" ? "rgba(255,184,76,.07)" : "rgba(255,142,112,.06)", border: postSessionCoach.tone === "positive" ? "1px solid rgba(80,255,174,.20)" : postSessionCoach.tone === "caution" ? "1px solid rgba(255,184,76,.20)" : "1px solid rgba(255,142,112,.18)" }}>
           <div style={{ fontSize: 8, fontWeight: 950, letterSpacing: 1, opacity: .58 }}>BILAN COACH AWENA</div>
           <div style={{ marginTop: 4, fontSize: 11.5, fontWeight: 950 }}>{postSessionCoach.headline}</div>
           <div style={{ marginTop: 4, fontSize: 9.5, lineHeight: 1.42, opacity: .68 }}>{postSessionCoach.body}</div>
@@ -560,18 +563,18 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
             <span style={{ padding: "4px 7px", borderRadius: 999, background: "rgba(255,255,255,.045)", fontSize: 8, fontWeight: 900 }}>FOCUS • {postSessionCoach.nextFamilyLabel.toUpperCase()}</span>
             {Math.abs(postSessionCoach.delta) >= 1 && <span style={{ padding: "4px 7px", borderRadius: 999, background: "rgba(255,255,255,.045)", fontSize: 8, fontWeight: 900 }}>FORME • {postSessionCoach.delta > 0 ? "+" : ""}{Math.round(postSessionCoach.delta)} PTS</span>}
           </div>
-        </div>}
+        </div></details>}
 
         <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 12 }}>
           {programSummary.rows.map((row, index) => <div key={`${row.exerciseId}-${index}`} style={{ display: "grid", gridTemplateColumns: "26px 1fr auto auto", gap: 8, alignItems: "center", padding: 9, borderRadius: 11, background: "rgba(255,255,255,.025)", border: "1px solid rgba(255,255,255,.06)" }}>
             <div style={{ width: 24, height: 24, borderRadius: 999, display: "grid", placeItems: "center", background: row.success ? "rgba(80,255,174,.13)" : "rgba(255,255,255,.06)", fontSize: 9, fontWeight: 950 }}>{index + 1}</div>
-            <div><b style={{ fontSize: 9.5 }}>{row.exerciseTitle}</b><div style={{ marginTop: 2, fontSize: 7.5, opacity: .46 }}>{String(row.family || getTrainingExercise(row.exerciseId).family).toUpperCase()} • {row.darts} fléchettes</div></div>
-            <div style={{ textAlign: "right" }}><b style={{ fontSize: 10 }}>{row.precisionUnavailable ? "—" : `${Math.round(row.accuracyPct)}%`}</b><div style={{ fontSize: 7, opacity: .42 }}>{["target_hits","sequence"].includes(getTrainingExercise(row.exerciseId).engine) ? "CIBLES" : "TOUCHES"}</div></div>
-            <div style={{ minWidth: 38, textAlign: "right" }}><b style={{ fontSize: 11, color: row.success ? "#8cffcb" : "inherit" }}>{row.performanceScore}</b><div style={{ fontSize: 7, opacity: .42 }}>PERF.</div></div>
+            <div><b style={{ fontSize: 14 }}>{row.exerciseTitle}</b><div style={{ marginTop: 2, fontSize: 10, opacity: .65 }}>{String(row.family || getTrainingExercise(row.exerciseId).family).toUpperCase()} • {row.darts} fléchettes</div></div>
+            <div style={{ textAlign: "right" }}><b style={{ fontSize: 14 }}>{row.precisionUnavailable || row.aggregatedDarts ? "—" : `${Math.round(row.accuracyPct)}%`}</b><div style={{ fontSize: 7, opacity: .42 }}>{["target_hits","sequence"].includes(getTrainingExercise(row.exerciseId).engine) ? "CIBLES" : "TOUCHES"}</div></div>
+            <div style={{ minWidth: 38, textAlign: "right" }}><b style={{ fontSize: 15, color: row.success ? "#8cffcb" : "inherit" }}>{row.performanceScore}</b><div style={{ fontSize: 7, opacity: .42 }}>PERF.</div></div>
           </div>)}
         </div>
 
-        <button type="button" onClick={() => { clearTrainingProgramDraft(accountParticipantId); onExit(); }} style={{ width: "100%", marginTop: 14, padding: 12, borderRadius: 12, border: "1px solid rgba(255,142,112,.45)", background: "linear-gradient(135deg,rgba(255,142,112,.20),rgba(140,90,255,.18))", color: "inherit", fontWeight: 950, cursor: "pointer" }}>TERMINER LA SÉANCE</button>
+        </div><footer className="mssTrainingSummaryFooterP15"><button type="button" onClick={() => { clearTrainingProgramDraft(accountParticipantId); onExit(); }}>TERMINER LA SÉANCE</button></footer>
       </div>
     </div>}
   </>;

@@ -1,4 +1,5 @@
-import { readManagedOverview } from "../../../src/sportsLive/managedOverview";
+import { footballSearchPlan, footballFinalRows, footballProviderCountry } from "../../../src/sportsLive/footballHistorySearch";
+import { readManagedOverview, searchManagedResults } from "../../../src/sportsLive/managedOverview";
 import { cleanNews, cleanEvent, freshLive, isEditorialRecord } from "../../../src/sportsLive/liveDataQuality";
 import { safeLiveLogoUrl, shareCompetitionLogos } from "../../../src/sportsLive/liveLogoBank";
 import { logoAssetKey, logoContentType, fetchLogoAsset } from "../../../src/sportsLive/liveLogoCache";
@@ -7,9 +8,9 @@ import type { DartsMatchStats, LiveBroadcast } from "../../../src/dartsLive/type
 import { footballCompetitionCode, projectFootballStandings } from "../../../src/sportsLive/officialStandings";
 import { managedCompetitionKey, managedFeedMatches, parseManagedCompetitionFeed } from "../../../src/sportsLive/officialCompetitionFeed";
 import type { ManagedCompetitionResponse } from "../../../src/sportsLive/officialCompetitionFeed";
-import { projectFootballCompetitionMatches } from "../../../src/sportsLive/officialCompetitionMatches";
+import { normalizeVerifiedMatch, projectFootballCompetitionMatches } from "../../../src/sportsLive/officialCompetitionMatches";
 import { dartsCompetitionIdentity, projectDartsCompetitionMatches, tableTennisEventIdentity, projectTableTennisCompetitionMatches, providerNoData } from "../../../src/sportsLive/specialistCompetitionMatches";
-import { appendDartsArchiveBatch, appendDartsArchiveMonth, loadDartsSyncJob, monthQueryRange, previousArchiveMonth, saveDartsSyncJob, searchDartsV2Archive, readDartsCoverage, saveDartsCoverageRun, type CoverageRun } from "../../../src/sportsLive/dartsArchiveV254";
+import { officialPlayerId, distinctOfficialPlayers, appendDartsArchiveBatch, appendDartsArchiveMonth, loadDartsSyncJob, monthQueryRange, previousArchiveMonth, saveDartsSyncJob, searchDartsV2Archive, readDartsCoverage, saveDartsCoverageRun, type CoverageRun } from "../../../src/sportsLive/dartsArchiveV254";
 type Env = {
   USER_DATA_BUCKET?: R2Bucket;
   DARTS_API_KEY?: string;
@@ -451,7 +452,7 @@ function dartPlayer(v: any): NormalPlayer {
   const countryRaw = str(v?.country_code || v?.countryCode || v?.country?.code || v?.nationality_code || v?.nation_code).trim().toUpperCase();
   const photoUrl = str(v?.photo_url || v?.photoUrl || v?.image_url || v?.image || v?.avatar_url || v?.headshot).trim();
   return {
-    id: str(v?.player_id || v?.id) || null,
+    id: officialPlayerId(v?.player_id ?? v?.id),
     name: str(v?.name || v?.player_name) || "—",
     score: num(v?.score ?? v?.legs ?? v?.sets),
     countryCode: /^[A-Z]{2}$/.test(countryRaw) ? countryRaw : null,
@@ -489,8 +490,9 @@ function normalizeDartResult(v: any, i: number): NormalResult {
   const resolveSide = (value:any, fallback:NormalPlayer|undefined):NormalPlayer => {
     if (!value) return fallback || {name:"—",score:null};
     const side = dartPlayer(value);
-    const matched = players.find(p=>(side.id && p.id === side.id) || (side.name !== "—" && p.name.toLowerCase() === side.name.toLowerCase()));
-    return {...matched,...side,score:side.score ?? matched?.score ?? null};
+    const sameName = players.filter(p=>side.name !== "—" && p.name.toLowerCase() === side.name.toLowerCase());
+    const matched = side.id ? players.find(p=>p.id===side.id) : sameName.length===1 ? sameName[0] : undefined;
+    return {...matched,...side,id:side.id,score:side.score ?? matched?.score ?? null};
   };
   return {
     id: str(v?.match_id || v?.id) || `darts-result-${i}`,
@@ -708,7 +710,7 @@ async function authorizedDartUpFeed(env: Env, supplied?: any): Promise<DartsSupp
     const orgUrl = (v:unknown) => {const u=directoryHttps(v);return u && isDartUpHost(new URL(u).hostname) ? u : undefined;};
     const rowMeta = (row:any):CompetitionMeta => ({...meta,regionLabel:partnerText(row?.competitionMeta?.regionLabel)||meta.regionLabel,logoUrl:orgUrl(row?.competitionMeta?.logoUrl),logoPageUrl:orgUrl(row?.competitionMeta?.logoPageUrl),organizations:normalizeDartsOrganizations(row?.competitionMeta?.organizations,orgUrl)});
     const clubRefs = (p:any) => normalizeDartsOrganizations(p?.organizations,orgUrl).filter(o=>o.kind==="club");
-    const playerMetadata=(p:any)=>({logoUrl:orgUrl(p?.logoUrl),photoUrl:orgUrl(p?.photoUrl),id:partnerText(p?.id,100)||null,countryCode:/^[A-Z]{2}$/.test(str(p?.countryCode))?p.countryCode:null,matchStats:dartConnectMatchStats(p?.matchStats),organizations:clubRefs(p)});
+    const playerMetadata=(p:any)=>({logoUrl:orgUrl(p?.logoUrl),photoUrl:orgUrl(p?.photoUrl),id:officialPlayerId(p?.id),countryCode:/^[A-Z]{2}$/.test(str(p?.countryCode))?p.countryCode:null,matchStats:dartConnectMatchStats(p?.matchStats),organizations:clubRefs(p)});
     for (const [i, row] of arr(body?.results).slice(0, 1200).entries()) {
       const competition = partnerText(row?.competition);
       const date = dartConnectDate(row?.playedOn);
@@ -717,7 +719,7 @@ async function authorizedDartUpFeed(env: Env, supplied?: any): Promise<DartsSupp
       const ws = validPartnerScore(row?.winner?.score);
       const ls = validPartnerScore(row?.loser?.score);
       // Scores, identity, date and a declared winner must be present in source.
-      if (!competition || !date || date.slice(0,10)>isoDate(new Date()) || !wn || !ln || wn===ln || ws === null || ls === null || ws <= ls) continue;
+      if (!competition || !date || date.slice(0,10)>isoDate(new Date()) || !wn || !ln || !distinctOfficialPlayers({id:row?.winner?.id,name:wn},{id:row?.loser?.id,name:ln}) || ws === null || ls === null || ws <= ls) continue;
       out.results.push({
         id: `dartup-${partnerText(row?.id, 100) || `${i}-${date}`}`,
         competition, round: partnerText(row?.round) || null, playedOn: date, competitionMeta: rowMeta(row),
@@ -814,14 +816,14 @@ async function authorizedDartConnectScores(env: Env, supplied?: any): Promise<Da
     const fresh = !!generatedAt && generatedAt.includes("T") && Date.now()-Date.parse(generatedAt) <= 5*60000 && Date.parse(generatedAt) <= Date.now()+60000;
     const link = (row:any) => safeDartConnectLink(row?.sourceUrl) || "https://tv.dartconnect.com/";
     const identifier = (row:any) => partnerText(row?.id,120);
-    const player = (row:any) => ({logoUrl:safeDartConnectLink(row?.logoUrl),photoUrl:safeDartConnectLink(row?.photoUrl),organizations:normalizeDartsOrganizations(row?.organizations,v=>safeDartConnectLink(v)||undefined).filter(o=>o.kind==="club"),matchStats:dartConnectMatchStats(row?.matchStats),id:partnerText(row?.id,100) || null,name:partnerText(row?.name),score:typeof row?.score === "number" ? validPartnerScore(row.score) : null,countryCode:/^[A-Z]{2}$/.test(str(row?.countryCode)) ? row.countryCode : null});
+    const player = (row:any) => ({logoUrl:safeDartConnectLink(row?.logoUrl),photoUrl:safeDartConnectLink(row?.photoUrl),organizations:normalizeDartsOrganizations(row?.organizations,v=>safeDartConnectLink(v)||undefined).filter(o=>o.kind==="club"),matchStats:dartConnectMatchStats(row?.matchStats),id:officialPlayerId(row?.id),name:partnerText(row?.name),score:typeof row?.score === "number" ? validPartnerScore(row.score) : null,countryCode:/^[A-Z]{2}$/.test(str(row?.countryCode)) ? row.countryCode : null});
     const ids = new Set<string>();
     const add = (kind:string,id:string) => {const k=kind+":"+id;if(!id || ids.has(k))return false;ids.add(k);return true;};
     // Snapshot limits are explicit; historical batches can use results-import.
     for (const [field,limit] of [["results",5000],["fixtures",1500],["live",500],["events",1500]] as const) if (arr(body[field]).length>limit) out.warnings.push(`DartConnect : export ${field} tronqué à ${limit}; importer le reste par lots.`);
     for (const row of arr(body.results).slice(0,5000)) {
       const id=identifier(row),competition=partnerText(row?.competition),playedOn=dartConnectDate(row?.playedOn),winner=player(row?.winner),loser=player(row?.loser);
-      if(!id || !competition || !playedOn || playedOn.slice(0,10)>isoDate(new Date()) || !winner.name || !loser.name || winner.name===loser.name || winner.score===null || loser.score===null || winner.score<=loser.score || !add("match",id)) continue;
+      if(!id || !competition || !playedOn || playedOn.slice(0,10)>isoDate(new Date()) || !winner.name || !loser.name || !distinctOfficialPlayers(winner,loser) || winner.score===null || loser.score===null || winner.score<=loser.score || !add("match",id)) continue;
       out.results.push({id:`dartconnect-match-${id}`,competition,playedOn,winner,loser,round:partnerText(row.round)||null,competitionMeta:dartConnectMeta(row),sourceName:"DartConnect",sourceUrl:link(row)});
     }
     for (const field of ["live","fixtures"] as const) {
@@ -1310,15 +1312,22 @@ function buildCentralCompetitionIndex(sport: string, lang: string, results: Norm
 function stableDartsResultKey(row: NormalResult): string | null {
   const source = str(row.sourceName).trim().toLowerCase(), id = str(row.id);
   if (!id) return null;
-  if (id.startsWith("managed-") || (["football-data.org","thesportsdb"].includes(source) && !/^(sportsdb-foot|football-data)-\d+$/.test(id))) return JSON.stringify([source,id]);
+  if (id.startsWith("managed-")) return id;
+  if ((["football-data.org","thesportsdb","table tennis api"].includes(source) && !/^(sportsdb-foot|football-data|tt-result)-\d+$/.test(id))) return JSON.stringify([source,id]);
   if ((source === "dartconnect" && id.startsWith("dartconnect-match-")) ||
       (source === "dartsapi" && !/^darts-result-\d+$/.test(id)) ||
       (source === "dartup" && id.startsWith("dartup-") && !/^dartup-\d+-\d{4}-\d{2}-\d{2}/.test(id)) || id.startsWith("partner-")) return JSON.stringify([source,id]);
   return null;
 }
 
+function resultParticipantKey(row:NormalResult) {
+  const source=str(row.sourceName).trim().toLowerCase();
+  const ids=[officialPlayerId(row.winner?.id),officialPlayerId(row.loser?.id)];
+  if(["dartconnect","dartup","dartsapi"].includes(source)&&ids.every(Boolean))return JSON.stringify([source,...ids.sort()]);
+  return [row.winner?.name,row.loser?.name].map(v=>normalizeHeadlineKey(String(v||""))).sort().join("|");
+}
 function centralResultKey(row: NormalResult) {
-  const names = [row.winner?.name, row.loser?.name].map((v) => normalizeHeadlineKey(String(v || ""))).sort().join("|");
+  const names = resultParticipantKey(row);
   const scores = [row.winner?.score, row.loser?.score].map((v) => v == null ? "" : String(v)).sort().join("|");
   return `${normalizeHeadlineKey(String(row.competition || ""))}|${normalizeHeadlineKey(String(row.round || ""))}|${String(row.playedOn || "").slice(0,10)}|${names}|${scores}`;
 }
@@ -4017,7 +4026,7 @@ async function importAuthorizedDartsResults(env: Env, body: any) {
     const loserName = partnerText(item?.loser?.name, 100);
     const winnerScore = validPartnerScore(item?.winner?.score);
     const loserScore = validPartnerScore(item?.loser?.score);
-    if (!competition || !playedOn || !winnerName || !loserName || winnerScore === null || loserScore === null || winnerScore <= loserScore || winnerName === loserName) continue;
+    if (!competition || !playedOn || !winnerName || !loserName || winnerScore === null || loserScore === null || winnerScore <= loserScore || !distinctOfficialPlayers({id:item?.winner?.id,name:winnerName},{id:item?.loser?.id,name:loserName})) continue;
     const countryCode = partnerText(item?.countryCode || body.countryCode, 2).toUpperCase();
     const level = partnerText(item?.level || body.level, 30);
     const allowedLevels: CompetitionMeta["level"][] = ["elite","pro","semi_pro","amateur","grassroots","mixed"];
@@ -4033,7 +4042,7 @@ async function importAuthorizedDartsResults(env: Env, body: any) {
     let finalUrl = sourceUrl;
     try { if (exactUrl && directoryHttps(exactUrl)) finalUrl = exactUrl; } catch {}
     accepted.push({id:`partner-${sourceId}-${matchId}-${playedOn}`,playedOn,competition,
-      round:partnerText(item?.round,100) || null,winner:{id:partnerText(item?.winner?.id,120)||null,name:winnerName,score:winnerScore,matchStats:dartConnectMatchStats(item?.winner?.matchStats),organizations:normalizeDartsOrganizations(item?.winner?.organizations,orgUrl).filter(o=>o.kind==="club")},loser:{id:partnerText(item?.loser?.id,120)||null,name:loserName,score:loserScore,matchStats:dartConnectMatchStats(item?.loser?.matchStats),organizations:normalizeDartsOrganizations(item?.loser?.organizations,orgUrl).filter(o=>o.kind==="club")},
+      round:partnerText(item?.round,100) || null,winner:{id:officialPlayerId(item?.winner?.id),name:winnerName,score:winnerScore,matchStats:dartConnectMatchStats(item?.winner?.matchStats),organizations:normalizeDartsOrganizations(item?.winner?.organizations,orgUrl).filter(o=>o.kind==="club")},loser:{id:officialPlayerId(item?.loser?.id),name:loserName,score:loserScore,matchStats:dartConnectMatchStats(item?.loser?.matchStats),organizations:normalizeDartsOrganizations(item?.loser?.organizations,orgUrl).filter(o=>o.kind==="club")},
       sourceName,sourceUrl:finalUrl,competitionMeta:meta});
   }
   if (!accepted.length) return { error:"no_valid_result", message:"No completed match with a stable ID, a valid past date, two names and a non-tied score." };
@@ -4053,8 +4062,9 @@ function searchValue(value: unknown) {
   return str(value).toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^\p{L}\p{N}]+/gu," ").trim();
 }
-function searchResultMatches(row: NormalResult, filters: {q:string;year:string;competition:string;country:string;level:string;source:string}) {
+function searchResultMatches(row: NormalResult, filters: {q:string;year:string;competition:string;country:string;level:string;source:string;playerId?:string}) {
   if (!row?.winner?.name || !row?.loser?.name || !row?.competition) return false;
+  if (filters.playerId && (searchValue(row.sourceName)!==searchValue(filters.source)||![row.winner.id,row.loser.id].includes(filters.playerId))) return false;
   if (filters.year && !str(row.playedOn).startsWith(filters.year)) return false;
   if (filters.q && !searchValue(`${row.winner.name} ${row.loser.name} ${row.competition} ${row.round || ""} ${row.sourceName || ""}`).includes(searchValue(filters.q))) return false;
   if (filters.competition && !searchValue(row.competition).includes(searchValue(filters.competition))) return false;
@@ -4077,7 +4087,7 @@ function addDartsApiSearchMeta(row: NormalResult): NormalResult {
   return {...row,competitionMeta:meta,raw:undefined};
 }
 
-async function dartsApiSearchResults(key: string, filters: {q:string;year:string;competition:string;country:string;level:string;source:string}, cursor: string) {
+async function dartsApiSearchResults(key: string, filters: {q:string;year:string;competition:string;country:string;level:string;source:string;playerId?:string}, cursor: string) {
   const out: {results:NormalResult[]; nextCursor:string|null; state:"connected"|"restricted"|"unavailable"; detail:string; warnings:string[]; partial:boolean} = {
     results:[],nextCursor:null,state:"connected",detail:"API disponible",warnings:[],partial:false,
   };
@@ -4091,7 +4101,8 @@ async function dartsApiSearchResults(key: string, filters: {q:string;year:string
     return resp.ok ? payloadRows(resp.body,[kind]) : [];
   };
   let targets:Array<{key:"player_id"|"competition_id";value:string}> = [];
-  if (q || competitionQ) {
+  if (filters.playerId) targets=[{key:"player_id",value:filters.playerId}];
+  else if (q || competitionQ) {
     const [players, competitions] = await Promise.all([
       q && !competitionQ ? lookup("players",q) : Promise.resolve([]),
       competitionQ || q ? lookup("competitions",competitionQ || q) : Promise.resolve([]),
@@ -4311,7 +4322,9 @@ async function dartsResultsSearch(env: Env, request: URL, waitUntil?: (promise: 
     country:partnerText(sp.get("country"),8).toUpperCase(),
     level:partnerText(sp.get("level"),20).trim(),
     source:partnerText(sp.get("source"),70).trim(),
+    playerId:sp.get("playerId")||"",
   };
+  if (filters.playerId && (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$/.test(filters.playerId)||!["dartconnect","dartup","dartsapi"].includes(filters.source))) return {status:400,ttl:0,payload:{error:"invalid_player_id"}};
   if (filters.year && !/^(19[7-9]\d|20\d{2})$/.test(filters.year)) return {status:400,ttl:0,payload:{error:"invalid_year"}};
   if (filters.country && !/^[A-Z]{2}$/.test(filters.country)) return {status:400,ttl:0,payload:{error:"invalid_country"}};
   if (filters.level && !["elite","pro","semi_pro","amateur","grassroots","mixed"].includes(filters.level)) return {status:400,ttl:0,payload:{error:"invalid_level"}};
@@ -4329,7 +4342,8 @@ async function dartsResultsSearch(env: Env, request: URL, waitUntil?: (promise: 
   const dartUpConfigured = !!(env.DARTUP_PARTNER_FEED_URL && env.DARTUP_PARTNER_FEED_TOKEN);
   const dcConfigured=dartConnectConfigured(env);
   const wantDc=!skipProviders && !skipPartnerFeeds && (!filters.source || searchValue(filters.source)==="dartconnect");
-  const [stored, apiResult, dartUpFeed, dcFeed, v2, recentJob, backfillJob] = await Promise.all([
+  const [managed, stored, apiResult, dartUpFeed, dcFeed, v2, recentJob, backfillJob] = await Promise.all([
+    searchManagedResults(managedBucket(env),"darts", row=>searchResultMatches(row,filters),sp.get("managedCursor")||"",sp.get("skipManaged")==="1"),
     readCentralLiveArchive(env,"darts","fr"),
     key && wantDartsApi ? dartsApiSearchResults(key,filters,cursor).catch(()=>({results:[] as NormalResult[],nextCursor:null,state:"unavailable" as const,detail:"Fournisseur momentanément inaccessible",warnings:["DartsAPI inaccessible"],partial:true})) : Promise.resolve(null),
     wantDartUp && dartUpConfigured ? authorizedDartUpFeed(env) : Promise.resolve(null),
@@ -4360,11 +4374,12 @@ async function dartsResultsSearch(env: Env, request: URL, waitUntil?: (promise: 
   if (collected.length && env.USER_DATA_BUCKET && waitUntil) {
     waitUntil(persistAndMergeCentralArchive(env,"darts","fr",{results:collected.map(({raw: _raw,...row})=>row),fixtures:[],events:[]}).then(()=>undefined).catch(()=>undefined));
   }
-  const rows = mergeCentralResults([...apiRows,...partnerResults,...dcResults,...(v2.results as NormalResult[]),...archiveResults],[]).sort((a,b)=>str(b.playedOn).localeCompare(str(a.playedOn)));
+  const rows = mergeCentralResults([...managed.results,...apiRows,...partnerResults,...dcResults,...(v2.results as NormalResult[]),...archiveResults],[]).sort((a,b)=>str(b.playedOn).localeCompare(str(a.playedOn)));
   const nextArchiveOffset = !skipLegacy && offset+80 < archived.length ? offset+80 : null;
-  warnings.push(...(apiResult?.warnings || []),...(dartUpFeed?.warnings || []),...(dcFeed?.warnings || []));
-  if (!stored && !v2.archivePartitions && !key && !dartUpConfigured && !dcConfigured) warnings.push("Aucune archive serveur ni clé DartsAPI / flux DartUP ou DartConnect partenaire connecté : seuls les résultats déjà collectés par MSS sont visibles dans l’application.");
-  return {status:200,ttl:180,payload:{results:rows,returned:rows.length,archiveMatches:archiveResults.length+v2.results.length,archivePersistent:!!stored || v2.archivePartitions>0,
+  warnings.push(...managed.warnings,...(apiResult?.warnings || []),...(dartUpFeed?.warnings || []),...(dcFeed?.warnings || []));
+  if (!stored && !v2.archivePartitions && !key && !dartUpConfigured && !dcConfigured && !managed.results.length && !managed.nextCursor) warnings.push("Aucune archive serveur ni clé DartsAPI / flux DartUP ou DartConnect partenaire connecté : seuls les résultats déjà collectés par MSS sont visibles dans l’application.");
+  return {status:200,ttl:180,payload:{results:rows,returned:rows.length,archiveMatches:archiveResults.length+v2.results.length,archivePersistent:!!stored || v2.archivePartitions>0 || managed.results.length>0,
+    nextManagedCursor:managed.nextCursor,managedScanned:managed.scanned,
     archiveMatchesExact:false,archivePartitions:v2.archivePartitions,archiveScanned:v2.partitionsScanned,archivePartial:v2.archivePartial,
     nextArchiveCursor:v2.nextCursor,nextArchiveOffset,nextProviderCursor:apiResult?.nextCursor || null,
     syncStatus:{recent:recentJob,backfill:backfillJob},updatedAt:recentJob?.updatedAt || stored?.updatedAt || new Date().toISOString(),
@@ -4374,12 +4389,59 @@ async function dartsResultsSearch(env: Env, request: URL, waitUntil?: (promise: 
       {id:"dartsapi",label:"DartsAPI",state:!key ? "unconfigured" : (apiResult?.state || "directory"),count:apiRows.length,detail:!key ? "Clé DARTS_API_KEY absente" : (apiResult?.detail || "Pas de nouvel appel fournisseur sur cette page")},
       {id:"dartup",label:"DartUP",state:!dartUpConfigured ? "unconfigured" : !dartUpFeed ? "directory" : dartUpFeed.warnings.length ? "unavailable" : "connected",count:partnerResults.length,detail:dartUpConfigured ? "Export partenaire autorisé" : "Accord et export partenaire requis ; extraction automatisée interdite"},
       {id:"dartconnect",label:"DartConnect",state:dcFeed ? (dcFeed.warnings.length ? "restricted" : "connected") : dcConfigured ? "directory" : env.DARTCONNECT_API_KEY ? "restricted" : "unconfigured",count:rows.filter(row=>searchValue(row.sourceName)==="dartconnect").length,detail:dcConfigured ? "Export partenaire autorisé MSS v1 ; historique R2" : "API calendrier seule ; accord et export de scores requis"},
+      {id:"managed",label:"Imports officiels",state:managed.skipped ? "directory" : !managed.configured ? "unconfigured" : managed.warnings.length ? "unavailable" : managed.scanned ? "connected" : "directory",count:managed.results.length,detail:`${managed.scanned} fiches consultées sur cette page`},
       {id:"other",label:"Autres fédérations",state:stored ? "connected" : "directory",count:archiveResults.filter(row=>!(/dartsapi|dartup|dartconnect/i.test(str(row.sourceName)))).length,detail:"Seuls les scores effectivement collectés ou importés sont recherchables"},
     ],warnings}};
 }
 
 /** Searchable match archive for other supported sports. A directory entry is
  * never treated as a score. Actual coverage depends on the connected provider. */
+// On-demand structured football history: the archive is not the only search source.
+async function footballHistoryProvider(env:Env, filters:Parameters<typeof searchResultMatches>[1], cursor:string, skip:boolean) {
+  const out={results:[] as NormalResult[],nextCursor:null as string|null,state:"directory",detail:"Sélectionne une compétition et son pays pour une année historique.",warnings:[] as string[]};
+  if(skip || (filters.source&&!searchValue("football-data.org").includes(searchValue(filters.source))))return {...out,detail:"Fournisseur non demandé sur cette page."};
+  const key=str(env.FOOTBALL_DATA_API_KEY).trim();
+  if(!key)return {...out,state:"unconfigured",detail:"FOOTBALL_DATA_API_KEY non configurée."};
+  const plan=footballSearchPlan(filters,cursor);
+  if(!plan)return out;
+  try {
+    const response=await timedFetch(`${FOOTBALL_DATA_BASE}${plan.path}`,{headers:{Accept:"application/json","X-Auth-Token":key}},6000);
+    if(!response.ok){
+      const restricted=response.status===403||response.status===401;
+      return {...out,state:restricted?"restricted":"unavailable",nextCursor:restricted?plan.nextCursor:(cursor||null),detail:`football-data.org HTTP ${response.status}`,warnings:[`Football : ${response.status===429?"quota temporairement atteint":restricted?"édition non accessible avec cet abonnement":"fournisseur indisponible"}.`]};
+    }
+    const body=await response.json();
+    const rows=footballFinalRows(body,plan);
+    const results:NormalResult[]=rows.map((row:any)=>{
+      const [home,away]=footballDataPlayers(row);const reverse=Number(away.score)>Number(home.score);
+      const competition=str(row.competition?.name||body.competition?.name||filters.competition)||"Football";
+      const country=footballProviderCountry(row,plan.code);
+      const meta=footballDataCompetitionMeta({...row,competition:row.competition||body.competition},competition);
+      if(country)meta.countryCode=country;else if(!/^[A-Z]{2}$/.test(str(meta.countryCode)))meta.countryCode=null;
+      return {id:str(row.id),playedOn:row.utcDate,competition:filters.competition||competition,round:[str(row.stage),row.matchday?`Journée ${row.matchday}`:"",str(row.group)].filter(Boolean).join(" · ")||null,winner:reverse?away:home,loser:reverse?home:away,sourceName:"football-data.org",sourceUrl:"https://www.football-data.org/",competitionMeta:meta};
+    }).filter(row=>searchResultMatches(row,filters));
+    return {...out,results,nextCursor:plan.nextCursor,state:"connected",detail:`${rows.length} scores finaux reçus · ${results.length} correspondant aux filtres${plan.season?` · saison ${plan.season}`:" · période récente"}`};
+  } catch {return {...out,state:"unavailable",nextCursor:cursor||null,detail:"Réponse football-data.org indisponible ou incohérente.",warnings:["Le fournisseur football n’a pas pu répondre à cette recherche."]};}
+}
+
+// Historical ping-pong search uses the existing authorized event catalog and exact event resolver.
+async function pingpongHistoryProvider(env:Env,filters:Parameters<typeof searchResultMatches>[1],cursor:string,skip:boolean) {
+  const out={results:[] as NormalResult[],nextCursor:null as string|null,state:"directory",detail:"Sélectionne le nom exact d’une compétition de ping-pong et son année.",warnings:[] as string[]};
+  if(skip||cursor||(filters.source&&!searchValue("Table Tennis API").includes(searchValue(filters.source))))return out;
+  if(!str(env.TABLE_TENNIS_API_KEY).trim())return {...out,state:"unconfigured",detail:"TABLE_TENNIS_API_KEY non configurée."};
+  if(!filters.competition||!filters.year)return out;
+  try {
+    const url=new URL("https://mss.invalid/");url.searchParams.set("competition",filters.competition);url.searchParams.set("season",filters.year);
+    const {payload}=await tableTennisCompetitionMatches(env,url);
+    if(!payload.available)return {...out,state:"restricted",detail:payload.reason||"Aucun match accessible pour cette édition."};
+    const results:NormalResult[]=(payload.matches as import("../../../src/sportsLive/officialCompetitionMatches").VerifiedCompetitionMatch[]).filter(m=>m.status==="finished"&&Number.isInteger(m.scoreA)&&Number.isInteger(m.scoreB)&&m.scoreA!>=0&&m.scoreB!>=0&&m.scoreA!==m.scoreB&&m.participantA!=="À confirmer"&&m.participantB!=="À confirmer"&&(m.startsAt||m.dateOnly)).map(m=>{
+      const a={name:m.participantA,score:m.scoreA},b={name:m.participantB,score:m.scoreB};
+      return {id:m.id,playedOn:m.startsAt||m.dateOnly,competition:payload.competition,round:m.stage,winner:m.scoreA!>m.scoreB!?a:b,loser:m.scoreA!>m.scoreB!?b:a,sourceName:"Table Tennis API",sourceUrl:"https://tabletennisapi.com/"};
+    }).filter(row=>searchResultMatches(row,filters));
+    return {...out,state:"connected",results,detail:`${results.length} scores finaux correspondant aux filtres (pays/niveau non déduits ; couverture partielle).`};
+  }catch{return {...out,state:"unavailable",detail:"Table Tennis API momentanément indisponible.",warnings:["Historique ping-pong inaccessible."]};}
+}
+
 async function genericSportsResultsSearch(env: Env, sport: string, request: URL) {
   if (!/^[a-z][a-z0-9]{1,24}$/.test(sport)) return {status:400,ttl:0,payload:{error:"invalid_sport"}};
   const sp = request.searchParams;
@@ -4397,18 +4459,29 @@ async function genericSportsResultsSearch(env: Env, sport: string, request: URL)
   const offset = Math.min(50_000, Math.max(0, Math.floor(Number(sp.get("offset") || 0) || 0)));
   const lang = partnerText(sp.get("lang"),8).toLowerCase();
   const archiveLanguage = /^[a-z]{2}(-[a-z]{2})?$/.test(lang) ? lang : "fr";
-  const stored = await readCentralLiveArchive(env,sport,archiveLanguage) || (archiveLanguage !== "fr" ? await readCentralLiveArchive(env,sport,"fr") : null);
+  const [stored,managed,football,pingpong] = await Promise.all([
+    readCentralLiveArchive(env,sport,archiveLanguage).then(async value=>value || (archiveLanguage !== "fr" ? await readCentralLiveArchive(env,sport,"fr") : null)),
+    searchManagedResults(managedBucket(env),sport,row=>searchResultMatches(row,filters),sp.get("managedCursor")||"",sp.get("skipManaged")==="1"),
+    sport==="foot"?footballHistoryProvider(env,filters,sp.get("cursor")||"",sp.get("skipProviders")==="1"):Promise.resolve(null),
+    sport==="pingpong"?pingpongHistoryProvider(env,filters,sp.get("cursor")||"",sp.get("skipProviders")==="1"):Promise.resolve(null),
+  ]);
   const archived = (stored?.results || []).filter((row)=>searchResultMatches(row,filters))
     .sort((a,b)=>str(b.playedOn).localeCompare(str(a.playedOn)));
-  const results = archived.slice(offset,offset+80);
+  const skipLegacy=sp.get("skipLegacy")==="1";
+  const legacy=skipLegacy?[]:archived.slice(offset,offset+80);
+  const results=mergeCentralResults([...managed.results,...(football?.results||[]),...(pingpong?.results||[]),...legacy],[]).sort((a,b)=>str(b.playedOn).localeCompare(str(a.playedOn)));
   const sources = Array.from(new Set((stored?.results || []).map(row=>str(row.sourceName).trim()).filter(Boolean))).slice(0,100);
   return {status:200,ttl:120,payload:{results,returned:results.length,archiveMatches:archived.length,
-    archivePersistent:!!stored,nextArchiveOffset:offset+80<archived.length?offset+80:null,nextProviderCursor:null,
+    archivePersistent:!!stored||managed.results.length>0,nextArchiveOffset:!skipLegacy&&offset+80<archived.length?offset+80:null,nextProviderCursor:football?.nextCursor||null,
+    nextManagedCursor:managed.nextCursor,managedScanned:managed.scanned,
     partial:true,updatedAt:stored?.updatedAt || new Date().toISOString(),
     providers:[
-      {id:"r2",label:"Archives MSS",state:stored ? "connected" : "unconfigured",count:results.length,detail:stored ? `Archive ${sport} sauvegardée ${stored.updatedAt}` : "Aucune archive persistante pour ce sport"},
+      ...(pingpong?[{id:"tabletennisapi",label:"Table Tennis API",state:pingpong.state,count:pingpong.results.length,detail:pingpong.detail}]:[]),
+      ...(football?[{id:"football-data",label:"football-data.org",state:football.state,count:football.results.length,detail:football.detail}]:[]),
+      {id:"r2",label:"Archives MSS",state:stored ? "connected" : "unconfigured",count:legacy.length,detail:stored ? `Archive ${sport} sauvegardée ${stored.updatedAt}` : "Aucune archive persistante pour ce sport"},
+      {id:"managed",label:"Imports officiels",state:managed.skipped ? "directory" : !managed.configured ? "unconfigured" : managed.warnings.length ? "unavailable" : managed.scanned ? "connected" : "directory",count:managed.results.length,detail:`${managed.scanned} fiches consultées sur cette page`},
       {id:"sources",label:"Sources indexées",state:sources.length ? "connected" : "directory",count:sources.length,detail:sources.length ? sources.join(", ") : "Les annuaires ne garantissent pas des scores directement interrogeables"},
-    ],warnings:stored ? [] : ["Aucune archive de matchs constituée pour ce sport. Seuls les scores déjà reçus par MSS restent consultables dans cette page."]}};
+    ],warnings:[...managed.warnings,...(football?.warnings||[]),...(pingpong?.warnings||[]),...(!stored&&!managed.results.length&&!managed.nextCursor&&!football?.results.length&&!pingpong?.results.length?["Aucune archive de matchs trouvée sur cette page pour ce sport."]:[])]}};
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -4725,7 +4798,7 @@ async function footballOverview(env: Env, depth: "fast" | "deep" = "fast") {
 function uniqNormalResults(rows: NormalResult[]) {
   const seen = new Set<string>();
   return rows.filter((row) => {
-    const names = [row.winner?.name, row.loser?.name].map((v) => normalizeHeadlineKey(String(v || ""))).sort().join("|");
+    const names = resultParticipantKey(row);
     const scores = [row.winner?.score, row.loser?.score].map((v) => v == null ? "" : String(v)).sort().join("|");
     const date = String(row.playedOn || "").slice(0, 10);
     const round = normalizeHeadlineKey(String(row.round || ""));
@@ -4968,10 +5041,16 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (action === "results-search") return cachedResponse(context,async () => sport === "darts" ? dartsResultsSearch(context.env,requestUrl,context.waitUntil.bind(context)) : genericSportsResultsSearch(context.env,sport,requestUrl));
   if (action === "matches") {
     const managed = await managedOfficialStandings(context.env,requestUrl,sport);
-    if (managed?.matches?.length) {
-      return json({available:true,sport,competition:managed.competition,season:managed.season,
+    if (managed) {
+      const matches=[...(managed.matches||[])];
+      const ids=new Set(matches.map(m=>m.id));
+      for(const round of managed.bracket) for(const m of round.matches) if(!ids.has(m.id)) {
+        const projected=normalizeVerifiedMatch({...m,stage:round.name});
+        if(projected) {matches.push(projected);ids.add(m.id);}
+      }
+      if(matches.length) return json({available:true,sport,competition:managed.competition,season:managed.season,
         sourceName:managed.sourceName,sourceUrl:managed.sourceUrl,updatedAt:managed.updatedAt,
-        matches:managed.matches},200,60);
+        matches},200,60);
     }
     if (sport === "foot") return cachedResponse(context,async () => footballCompetitionMatches(context.env,requestUrl));
     if (sport === "darts") return cachedResponse(context,async () => dartsCompetitionMatches(context.env,requestUrl));

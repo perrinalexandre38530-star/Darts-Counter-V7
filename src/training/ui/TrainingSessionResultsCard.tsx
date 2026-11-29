@@ -1,9 +1,10 @@
 import React from "react";
+import HubGlyph from "./TrainingHubGlyph";
 import type { TrainingSessionCard, TrainingSessionExerciseRow } from "../profile/trainingSessionCards";
 import { buildTrainingSessionInsight } from "../profile/trainingSessionInsights";
 import "./trainingResponsive.css";
 
-const cyan = "#43e1f3";
+const cyan = "#ff9f8b";
 const mint = "#8cffcb";
 const red = "#ff8e9d";
 const textStyle: React.CSSProperties = { fontVariantNumeric: "tabular-nums" };
@@ -25,7 +26,7 @@ function ResultPill({ success }: { success: boolean | null }) {
 
 function ExerciseResultRow({ row, number }: { row: TrainingSessionExerciseRow; number: number }) {
   const value = (n: number | null, unit: string = "") => n === null ? "—" : `${Math.round(n)}${unit}`;
-  const accuracyColor = row.accuracy === null ? "inherit" : row.accuracy >= 50 ? cyan : red;
+  const accuracyColor = row.accuracy === null ? "inherit" : cyan;
   return <div style={{ padding: "11px 10px", borderRadius: 11, border: "1px solid rgba(39,220,255,.13)", background: "linear-gradient(110deg,rgba(18,47,60,.45),rgba(10,14,24,.62))", minWidth: 0 }}>
     <div style={{ display: "flex", gap: 9, alignItems: "center", minWidth: 0, justifyContent: "space-between" }}>
       <div style={{ minWidth: 0, flex: 1, display: "flex", alignItems: "center", gap: 9 }}>
@@ -64,23 +65,22 @@ export default function TrainingSessionResultsCard({ card, allCards = [], expand
   const insight = React.useMemo(() => buildTrainingSessionInsight(card, allCards), [card, allCards]);
   const previous = insight.comparison;
   const delta = (value: number) => `${value > 0 ? "+" : ""}${value}`;
-  return <article style={{ minWidth: 0, borderRadius: 18, padding: "clamp(12px,2.2vw,18px)", border: "1px solid rgba(39,220,255,.33)", background: "linear-gradient(145deg,rgba(6,26,37,.9),rgba(9,13,24,.94) 58%,rgba(10,24,34,.87))", boxShadow: "0 8px 22px rgba(0,0,0,.16)" }}>
+  return <article className="mssTrainingHistoryCardP15" style={{ minWidth: 0, borderRadius: 18, padding: "clamp(12px,2.2vw,18px)", border: "1px solid rgba(255,159,139,.26)", background: "linear-gradient(145deg,#181620,#0d111b)", boxShadow: "0 8px 22px rgba(0,0,0,.16)" }}>
     <div className="mssTrainingResultEyebrow" style={{ color: mint, fontSize: 10, fontWeight: 950, letterSpacing: .4 }}>{latest ? "DERNIER BILAN" : "TERMINÉE"} · {card.kind === "program" ? "PROGRAMME" : "ENTRAÎNEMENT LIBRE"}</div>
     <h3 style={{ margin: "5px 0 0", fontSize: "clamp(16px,3vw,19px)", lineHeight: 1.23, fontWeight: 950, overflowWrap: "anywhere" }}>{card.title}</h3>
     <div style={{ fontSize: 11, opacity: .67, marginTop: 5 }}>{new Date(card.at).toLocaleDateString("fr-FR")} · {card.count} exercice{card.count > 1 ? "s" : ""}</div>
     <div className="mssTrainingSessionStats" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 8, marginTop: 13 }}>
       <StatBox icon="▥" label="Performance" value={`${Math.round(card.performance)}/100`} />
       <StatBox icon="◎" label="Précision" value={card.accuracy == null ? "—" : `${Math.round(card.accuracy)} %`} />
-      <StatBox icon="➤" label="Fléchettes" value={String(card.darts)} />
-      <StatBox icon="★" label="Objectifs réussis" value={`${card.successes}/${card.count}`} warning={card.successes < card.count} />
+
     </div>
-    {previous && <div className="mssTrainingSessionComparison" aria-label="Comparaison avec la précédente séance de même contenu">
+    {expanded && previous && <div className="mssTrainingSessionComparison" aria-label="Comparaison avec la précédente séance de même contenu">
       <span>↗ MÊME PARCOURS · {new Date(previous.previousAt).toLocaleDateString("fr-FR")}</span>
       <strong className={previous.performanceDelta > 0 ? "isUp" : previous.performanceDelta < 0 ? "isDown" : ""}>PERF. {delta(previous.performanceDelta)} pts</strong>
       {previous.accuracyDelta !== null && <strong className={previous.accuracyDelta > 0 ? "isUp" : previous.accuracyDelta < 0 ? "isDown" : ""}>PRÉC. {delta(previous.accuracyDelta)} pts</strong>}
       <strong>OBJECTIFS {delta(previous.successesDelta)}</strong>
     </div>}
-    {latest && <section className="mssTrainingSessionCoach" aria-label="Prochaine étape conseillée par les résultats">
+    {expanded && latest && <section className="mssTrainingSessionCoach" aria-label="Prochaine étape conseillée par les résultats">
       <div className="mssTrainingSessionCoachTitle">◎ BILAN & PROCHAINE ÉTAPE</div>
       <p>{insight.guidance}</p>
       {insight.aggregatedDarts > 0 && <small>Précision partielle ou indisponible : {insight.aggregatedDarts} fléchettes saisies par total.</small>}
@@ -92,7 +92,8 @@ export default function TrainingSessionResultsCard({ card, allCards = [], expand
       {expanded ? "MASQUER LE DÉTAIL" : `VOIR LES ${card.exercises.length} RÉSULTATS`}
     </button>
     {expanded && <section aria-label={`Statistiques détaillées de ${card.title}`} style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid rgba(39,220,255,.20)" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 11, fontSize: 12, fontWeight: 950 }}>☷ DÉTAIL PAR EXERCICE</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 11, fontSize: 12, fontWeight: 950 }}><HubGlyph name="exercises" size={18}/> DÉTAIL PAR EXERCICE</div>
+      <div className="mssTrainingHistoryMetricsP15"><StatBox icon="➤" label="Fléchettes" value={String(card.darts)}/><StatBox icon="★" label="Objectifs réussis" value={`${card.successes}/${card.count}`}/></div>
       <div style={{ display: "grid", gap: 7 }}>
         {card.exercises.map((row, index) => <div key={`${card.id}:${index}:${row.exerciseId}`}>
           <ExerciseResultRow row={row} number={index + 1}/>

@@ -1,3 +1,4 @@
+import type { PerformancePlan } from "../lib/x01PerformanceCoach";
 import { isAwenaInternalPrompt, awenaLocalDetailLabel } from "./AwenaLocalIntentsP9";
 import React from "react";
 import { useLang } from "../contexts/LangContext";
@@ -20,7 +21,7 @@ type AwenaContextValue = {
   runtime: AwenaRuntimeContext;
   setRuntime: (next: Partial<AwenaRuntimeContext>) => void;
   messages: AwenaMessage[];
-  ask: (question: string, options?: { speak?: boolean; modeTopic?: "rules" | "config" | "records"; canonicalFrench?: boolean }) => Promise<string>;
+  ask: (question: string, options?: { speak?: boolean; modeTopic?: "rules" | "config" | "records"; canonicalFrench?: boolean; performancePlan?: PerformancePlan }) => Promise<string>;
   say: (text: string, messageId?: string) => Promise<void>;
   stop: () => Promise<void>;
   clearMessages: () => void;
@@ -203,7 +204,7 @@ export function AwenaProvider({ children }: { children: React.ReactNode }) {
     if (!ok) setSpeechCue((prev) => prev?.messageId === utteranceId ? { ...prev, phase: "done" } : prev);
   }, [lang, muted, settingsState]);
 
-  const ask = React.useCallback(async (question: string, options?: { speak?: boolean; modeTopic?: "rules" | "config" | "records"; canonicalFrench?: boolean }) => {
+  const ask = React.useCallback(async (question: string, options?: { speak?: boolean; modeTopic?: "rules" | "config" | "records"; canonicalFrench?: boolean; performancePlan?: PerformancePlan }) => {
     const clean = String(question || "").trim();
     if (!clean) return "";
 
@@ -245,6 +246,7 @@ export function AwenaProvider({ children }: { children: React.ReactNode }) {
         ...(runtime.extra || {}),
         ...(screenSnapshot ? { awenaScreenSnapshot: screenSnapshot } : {}),
         ...(options?.modeTopic ? { awenaModeTopic: options.modeTopic } : {}),
+        ...(options?.performancePlan ? { x01PerformancePlan: options.performancePlan } : {}),
       },
     };
     const contextForReply = explicitMode ? { ...baseContext, mode: explicitMode.id } : baseContext;

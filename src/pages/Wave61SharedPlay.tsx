@@ -1,3 +1,4 @@
+import { publishP19 } from "../awena/AwenaCoachP19";
 import "./wave61/MexicainFiesta.css";
 // @ts-nocheck
 // Architecture V10+ : socle Wave61 partagé, enrichi par passes dédiées.
@@ -1549,6 +1550,18 @@ export default function Wave61SharedPlay(props: any) {
   const shoveAdviceText = spec.id === "shove_a_penny"
     ? buildShoveAdvice(state, String(activePlayer?.id || ""), shoveProjectedMarks, currentThrow)
     : adviceText;
+
+  React.useEffect(() => {
+    if (state.phase !== "playing" || !activePlayer || activeIsBot || !targetAdviceEnabled || !["shove_a_penny","mexicain"].includes(spec.id)) return;
+    return publishP19("wave61_play", () => {
+      const shove = spec.id === "shove_a_penny";
+      return {route:"wave61_play",sport:"darts",key:`${matchIdRef.current}-${spec.id}-${state.turnIndex}-${activePlayer.id}`,
+        title:`${spec.label} · CONSEIL`,
+        situation:shove ? `${activePlayer.name} · ${shoveClosedCount} case(s) fermée(s) dans la projection de la volée.` : `${activePlayer.name} · ${Number(state.lives?.[activePlayer.id]||0)} vie(s) · ${target?.label || "Objectif de la manche"}.`,
+        advice:shove ? (shoveAdviceText || "Respecte les cases encore ouvertes.") : (buildWave61Advice(state) || "Respecte la cible commune de la manche."),
+        detail:shove ? `Version ${shoveRule === "traditional" ? "traditionnelle : 1 à 9 libres" : "électronique : 15 à 20 puis Bull dans l'ordre"}. ${shoveMarksPerBox} marques par case. Les marques affichées avant validation restent provisoires. Les surplus suivent la règle configurée.` : `Variante : ${state.config.variantId || "non précisée"}. ${currentThrow.length}/3 fléchettes saisies. Le plus petit score de la manche est pénalisé suivant la variante ; la sanction finale dépend de tous les scores validés.`};
+    });
+  }, [state,spec.id,spec.label,activePlayer,activeIsBot,targetAdviceEnabled,shoveRule,shoveMarksPerBox,shoveClosedCount,shoveAdviceText,target,currentThrow.length]);
 
   // L'annonce ne se déclenche qu'une fois par tour, et attend la fermeture du bilan précédent.
   React.useEffect(() => {

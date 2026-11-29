@@ -1,9 +1,9 @@
 import type { X01ConfigV3, X01MatchStateV3 } from '../types/x01v3';
-import { buildFloatingStats, summarizeFloatingVisits, summarizeOpeningNine, summarizeDoubleAttempts, summarizeProPerformance, summarizeHoldBreak, isX01Finishable, type StatsDart } from './x01FloatingStats';
+import { supportsX01ProEntry, isEstimatedX01Visit, buildFloatingStats, summarizeFloatingVisits, summarizeOpeningNine, summarizeDoubleAttempts, summarizeProPerformance, summarizeHoldBreak, isX01Finishable, type StatsDart } from './x01FloatingStats';
 import { exactWinningLegRecords } from './x01ProMatchReport';
 
 export type ProFilter = {startScore:number; variant:'solo'|'duo'|'multi'|'team'; outMode:'single'|'double'|'master'; scope:'local'|'online'; includeEstimated:boolean};
-export type ProSample = {id:string; date:number; estimated:boolean; dartSetId:string|null; opponent:{id:string;name:string}|null; won:boolean|null; points:number; darts:number; first9Points:number; first9Legs:number; scoringPoints:number; scoringDarts:number; finishPoints:number; finishDarts:number; finishes:number; opportunities:number; bestVisit:number; bestCheckout:number; max180:number; bestLeg:number|null; milestones:number[]|null; doubleAttempts:number; doubleSuccesses:number; doubleComplete:boolean; doubleTargets:{target:number;attempts:number;successes:number;unknown:number}[]; pressure:{opportunities:number;finishes:number;freeOpportunities:number;freeFinishes:number}|null; hold:{holds:number;started:number;breaks:number;receiving:number}|null};
+export type ProSample = {id:string; date:number; estimated:boolean; sectorHits?:number[][]; dartSetId:string|null; opponent:{id:string;name:string}|null; won:boolean|null; points:number; darts:number; first9Points:number; first9Legs:number; scoringPoints:number; scoringDarts:number; finishPoints:number; finishDarts:number; finishes:number; opportunities:number; bestVisit:number; bestCheckout:number; max180:number; bestLeg:number|null; milestones:number[]|null; doubleAttempts:number; doubleSuccesses:number; doubleComplete:boolean; doubleTargets:{target:number;attempts:number;successes:number;unknown:number}[]; pressure:{opportunities:number;finishes:number;freeOpportunities:number;freeFinishes:number}|null; hold:{holds:number;started:number;breaks:number;receiving:number}|null};
 export const proDefault:ProFilter={startScore:501,variant:'duo',outMode:'double',scope:'local',includeEstimated:false};
 const str=(v:unknown)=>String(v??'').trim();
 const dateValue=(v:any)=>typeof v==='number'?v:typeof v==='string'?Date.parse(v):NaN;
@@ -34,7 +34,7 @@ function parseExact(d:any):StatsDart|null {
   if(segment==null||multiplier==null||segment===''||multiplier==='')return null;
   const s=Number(segment),m=Number(multiplier);
   if(!Number.isInteger(s)||!Number.isInteger(m)||m<0||m>3)return null;
-  if(m===0&&s===0)return {segment:0,multiplier:0};
+  if(s===0&&(m===0||m===1))return {segment:0,multiplier:0};
   if(s>=1&&s<=20&&m>=1&&m<=3||s===25&&(m===1||m===2))return {segment:s,multiplier:m as StatsDart['multiplier']};
   return null;
 }
@@ -43,7 +43,7 @@ export function projectProSample(r:any,profileId:string,f:ProFilter):{sample:Pro
   const reject=(reason:'incompatible'|'incomplete'|'estimated')=>({sample:null,reason});
   if(!isProCandidate(r,profileId,f))return reject('incompatible');
   const p=r.payload,c=configOf(r) as X01ConfigV3|undefined, state=p?.state as X01MatchStateV3|undefined;
-  if(!c||!state||!Array.isArray(c.players)||c.inMode!=='single'||c.startScore!==f.startScore||c.outMode!==f.outMode||variantOf(c)!==f.variant||state.status!=='match_end')return reject('incompatible');
+  if(!c||!state||!Array.isArray(c.players)||!supportsX01ProEntry(c.inMode)||c.startScore!==f.startScore||(c.outMode!==f.outMode&&!(String(c.outMode)==='simple'&&f.outMode==='single'))||variantOf(c)!==f.variant||state.status!=='match_end')return reject('incompatible');
   const header=Array.isArray(r.players)?r.players:[];
   const linked=header.filter((h:any)=>matching(h,profileId));
   const own=c.players.filter(cp=>linked.some((h:any)=>str(h.id)===cp.id)||matching(cp,profileId));
@@ -60,7 +60,7 @@ export function projectProSample(r:any,profileId:string,f:ProFilter):{sample:Pro
   const all=legs.flatMap(l=>l.visits), visits=all.filter(v=>v.playerId===player.id);
   if(!visits.length)return reject('incomplete');
   const padded=(d:any)=>!!(d?.autoFilled||d?.missingAsMiss||d?.source==='missing_dart_miss');
-  const uncertain=(v:typeof visits[number])=>v.scoreOnly||(v.rawIndices||[]).some(i=>padded(raw[i]));
+  const uncertain=(v:typeof visits[number])=>isEstimatedX01Visit(v)||(v.rawIndices||[]).some(i=>padded(raw[i]));
   const estimated=all.some(uncertain);
   if(estimated&&!f.includeEstimated)return reject('estimated');
   const stats=summarizeFloatingVisits(visits,c.outMode), first9=summarizeOpeningNine(legs,v=>v.playerId===player.id), pro=summarizeProPerformance(visits,c.outMode), doubles=summarizeDoubleAttempts(visits,c.outMode);
@@ -88,8 +88,8 @@ export function projectProSample(r:any,profileId:string,f:ProFilter):{sample:Pro
   const headerPlayer=header.find((hp:any)=>str(hp.id)===player.id);
   const dartSetId=str(p.meta?.dartSetIdsByPlayer?.[player.id]??headerPlayer?.dartSetId??player.dartSetId)||null;
   // Never calculate a true percentage from partly qualified, synthetic or padded darts.
-  const doubleComplete=c.outMode!=='single'&&!visits.some(uncertain)&&!doubles.unknown&&!doubles.scoreOnly;
-  return {reason:'ok',sample:{id:str(r.matchId||r.id),date,estimated,dartSetId,opponent,won:winnerKnown?winner===side.id.slice(side.id.indexOf(':')+1):null,points:stats.points,darts:stats.darts,first9Points:(first9.avg??0)*3*first9.count,first9Legs:first9.count,scoringPoints:pro.scoring.points,scoringDarts:pro.scoring.darts,finishPoints:pro.finishing.points,finishDarts:pro.finishing.darts,finishes:stats.finishes,opportunities:stats.opportunities,bestVisit:stats.best,bestCheckout:stats.bestFinish,max180:stats.buckets[4],bestLeg:records?.best??null,milestones:records?.exact??null,doubleAttempts:doubles.attempts,doubleSuccesses:doubles.successes,doubleComplete,doubleTargets:doubles.targets.map(t=>({target:t.target,attempts:t.attempts,successes:t.successes,unknown:t.unknown})),pressure,hold:h}};
+  const doubleComplete=(c.outMode==='double'||c.outMode==='master')&&!visits.some(uncertain)&&!doubles.unknown&&!doubles.scoreOnly;
+  return {reason:'ok',sample:{id:str(r.matchId||r.id),date,estimated,sectorHits:estimated?undefined:stats.segments,dartSetId,opponent,won:winnerKnown?winner===side.id.slice(side.id.indexOf(':')+1):null,points:stats.points,darts:stats.darts,first9Points:(first9.avg??0)*3*first9.count,first9Legs:first9.count,scoringPoints:pro.scoring.points,scoringDarts:pro.scoring.darts,finishPoints:pro.finishing.points,finishDarts:pro.finishing.darts,finishes:stats.finishes,opportunities:stats.opportunities,bestVisit:stats.best,bestCheckout:stats.bestFinish,max180:stats.buckets[4],bestLeg:records?.best??null,milestones:records?.exact??null,doubleAttempts:doubles.attempts,doubleSuccesses:doubles.successes,doubleComplete,doubleTargets:doubles.targets.map(t=>({target:t.target,attempts:t.attempts,successes:t.successes,unknown:t.unknown})),pressure,hold:h}};
 }
 export function aggregateProSamples(rows:ProSample[]){
   const sum=(fn:(r:ProSample)=>number)=>rows.reduce((n,r)=>n+fn(r),0);

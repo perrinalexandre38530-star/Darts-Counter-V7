@@ -38,13 +38,13 @@ export function buildTrainingDiagnosticBoard(
   const totalSessions = diagnosis.reduce((sum, row) => sum + Math.max(0, row.sessions), 0);
   const overallScore = average(practiced.map((row) => row.recentScore));
   const coverage = diagnosis.length ? Math.round((practiced.length / diagnosis.length) * 100) : 0;
-  const strongest = [...practiced].sort((a, b) => b.recentScore - a.recentScore)[0] || null;
+  const strongest = [...practiced.filter(row=>row.sessions>=3)].sort((a, b) => b.recentScore - a.recentScore)[0] || null;
   const priority = diagnosis.find((row) => row.family === priorityFamily) || diagnosis[0];
   const priorityGoal = goals.find((row) => row.family === priorityFamily);
   const reachedGoals = goals.filter((row) => row.reached).length;
-  const confidence: TrainingDiagnosticBoard["confidence"] = totalSessions >= 24 && practiced.length >= 6
+  const confidence: TrainingDiagnosticBoard["confidence"] = totalSessions >= 24 && practiced.filter(row=>row.sessions>=3).length >= 6
     ? "SOLIDE"
-    : totalSessions >= 10 && practiced.length >= 4
+    : totalSessions >= 10 && practiced.filter(row=>row.sessions>=2).length >= 4
       ? "MOYENNE"
       : "FAIBLE";
 
@@ -62,7 +62,8 @@ export function buildTrainingDiagnosticBoard(
   }
   for (const goal of goals) {
     if (goal.gap >= 20 && practiced.some(row => row.family === goal.family)) {
-      alerts.push({ id: `goal-${goal.family}`, family: goal.family, level: "priority", title: `${goal.label} loin de l'objectif`, body: `${Math.ceil(goal.gap)} points restent à gagner pour atteindre ${goal.goal}/100.` });
+      const confirmed = practiced.some(row => row.family === goal.family && row.sessions >= 3);
+      alerts.push({ id: `goal-${goal.family}`, family: goal.family, level: confirmed ? "priority" : "info", title: confirmed ? `${goal.label} loin de l'objectif` : `${goal.label} à confirmer`, body: confirmed ? `${Math.ceil(goal.gap)} points restent à gagner pour atteindre ${goal.goal}/100.` : "Encore quelques séances pour confirmer cette référence." });
     }
   }
 

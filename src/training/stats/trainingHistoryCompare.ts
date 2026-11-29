@@ -9,7 +9,8 @@ export function trainingComparisonGroups(rows: readonly TrainingDetailedSession[
   const groups = new Map<string,{key:string;label:string;rows:TrainingDetailedSession[]}>();
   const seen=new Set<string>();
   for(const row of rows){
-    if(!row.id || seen.has(row.id) || row.participantType==='bot')continue;seen.add(row.id);
+    const identity=JSON.stringify([row.participantId,row.id]);
+    if(!row.id || seen.has(identity) || row.participantType==='bot')continue;seen.add(identity);
     const cfg=row.config||{};
     const exercise=String(row.metrics?.exerciseId||cfg.exerciseId||'');
     const rules=configFields.flatMap(k=>cfg[k] == null ? [] : [[k,cfg[k]]]);
@@ -51,5 +52,41 @@ export function comparisonPrecision(row:TrainingDetailedSession):{label:string;v
 export function comparableEquipment(rows:readonly TrainingDetailedSession[]){
   const sets=new Map<string,{name:string;rows:TrainingDetailedSession[]}>();
   for(const row of rows){if(!row.dartSet?.id)continue;const key=JSON.stringify([row.dartSet.id,row.dartSet.weightGrams??null]);const g=sets.get(key)||{name:row.dartSet.name+(row.dartSet.weightGrams?` · ${row.dartSet.weightGrams} g`:''),rows:[]};g.rows.push(row);sets.set(key,g);}
-  return [...sets.values()].map(g=>{const measured=g.rows.filter(r=>comparisonPrecision(r)!==null);const darts=measured.reduce((n,r)=>n+r.darts,0);const perf=g.rows.map(r=>r.metrics?.performanceScore).filter((v):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=100);return {name:g.name,sessions:g.rows.length,darts,performance:perf.length?perf.reduce((a,b)=>a+b,0)/perf.length:null,precision:darts?100*measured.reduce((n,r)=>n+r.hits,0)/darts:null,successes:g.rows.filter(r=>r.success).length};});
+  return [...sets.values()].map(g=>{const measured=g.rows.filter(r=>comparisonPrecision(r)!==null);const darts=measured.reduce((n,r)=>n+r.darts,0);const perf=g.rows.map(r=>r.metrics?.performanceScore).filter((v):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=100);return {name:g.name,sessions:g.rows.length,measuredSessions:measured.length,performanceSamples:perf.length,darts,performance:perf.length?perf.reduce((a,b)=>a+b,0)/perf.length:null,precision:darts?100*measured.reduce((n,r)=>n+r.hits,0)/darts:null,successes:g.rows.filter(r=>r.success).length};});
+}
+
+/** Compare two equal-sized samples of the same exercise/configuration only. */
+export function comparableRecentDelta(rows:readonly TrainingDetailedSession[], score:(rows:TrainingDetailedSession[])=>number):number|null {
+  let weighted=0, count=0;
+  for(const group of trainingComparisonGroups(rows)){
+    const valid=group.rows.filter(r=>Number.isFinite(r.darts)&&r.darts>0);
+    const n=Math.min(5,Math.floor(valid.length/2));
+    if(n<2)continue;
+    const recent=score(valid.slice(0,n)), prior=score(valid.slice(n,n*2));
+    if(!Number.isFinite(recent)||!Number.isFinite(prior))continue;
+    weighted+=(recent-prior)*n;count+=n;
+  }
+  return count?weighted/count:null;
+}
+export function precisionPeriodSummary(rows:readonly TrainingDetailedSession[]){
+  const measured=rows.filter(r=>comparisonPrecision(r)!==null).slice().sort((a,b)=>b.endedAt-a.endedAt);
+  const summarize=(list:TrainingDetailedSession[])=>{const darts=list.reduce((n,r)=>n+r.darts,0),hits=list.reduce((n,r)=>n+r.hits,0);return {sessions:list.length,darts,hits,rate:darts?100*hits/darts:null};};
+  const size=Math.min(5,Math.floor(measured.length/2));
+  const recent=summarize(measured.slice(0,size)), previous=summarize(measured.slice(size,2*size));
+  return {all:summarize(measured),recent,previous,delta:size>=2&&recent.darts>=30&&previous.darts>=30&&recent.rate!==null&&previous.rate!==null?recent.rate-previous.rate:null};
+}
+
+/** Only fully recorded visits, within one comparison group. Never score a missing impact as MISS. */
+export function historicalRhythm(rows:readonly TrainingDetailedSession[]) {
+  const groups=trainingComparisonGroups(rows);
+  const slots=Array.from({length:3},(_,i)=>({position:i+1,count:0,points:0,sumSquares:0,misses:0}));
+  let sessions=0;
+  if(groups.length===1)for(const row of groups[0].rows){
+    // Challenge logs may interleave players and reconstruct synthetic groups of three.
+    // Do not infer actual throw position from such logs.
+    if(row.modeId==='training_challenges'&&row.visitHistory?.some(v=>typeof v?.hit==='string'||typeof v?.zone==='string'))continue;
+    const a=compareSessionImpacts(row);if(a.exact!==1)continue;sessions++;
+    a.positions.forEach((p,i)=>{const s=slots[i];s.count+=p.known;s.points+=p.points;s.sumSquares+=p.sumSquares;s.misses+=p.misses;});
+  }
+  return {sessions,slots:slots.map(s=>({...s,average:s.count?s.points/s.count:null,deviation:s.count>=2?Math.sqrt(Math.max(0,s.sumSquares/s.count-(s.points/s.count)**2)):null,missRate:s.count?100*s.misses/s.count:null}))};
 }

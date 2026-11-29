@@ -4,6 +4,7 @@ import type { X01ConfigV3, X01MatchStateV3, X01PlayerV3 } from '../types/x01v3';
 import {
   buildFloatingStats,
   summarizeFloatingVisits,
+  isEstimatedX01Visit,
   summarizeOpeningNine,
   buildFloatingRanking,
   filterFloatingLog,
@@ -59,7 +60,7 @@ const words = {
     selected: 'Manche sélectionnée',
     known: 'Impacts renseignés',
     missing:
-      'Détail des impacts non disponible pour les volées saisies en score total. Le nombre de fléchettes et la moyenne peuvent être estimés.',
+      'Impacts fictifs (score total ou fléchettes ajoutées automatiquement) exclus des impacts réels. Le nombre de fléchettes et la moyenne peuvent être estimés.',
     incomplete:
       'Replay incomplet ou non concordant avec le score moteur : données disponibles uniquement.',
     detail: 'Détail de la volée',
@@ -110,7 +111,7 @@ const words = {
     selected: 'Selected leg',
     known: 'Known hits',
     missing:
-      'Hit details are unavailable for total-score visits. Dart counts and averages may be estimated.',
+      'Synthetic hits (total-score entries or auto-filled darts) excluded from actual impacts. Dart counts and averages may be estimated.',
     incomplete:
       'Replay incomplete or inconsistent with engine score: available data only.',
     detail: 'Visit details',
@@ -435,7 +436,7 @@ export default function X01FloatingStats({
   const holds = sides.map(s=>summarizeHoldBreak(legs,s.id,sides.length,model.incomplete));
   const pct = (v:number|null)=>v===null?'—':`${v.toFixed(1)} %`;
   const proSelector = <select className="xfs-player-select" aria-label={w.player} value={proPlayer?.id||''} onChange={e=>{setProPerson(e.target.value);setCandidateLimit(20);}}>{statsPeople.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>;
-  const showEstimate = (tab === 'legs' ? selected : tab === 'match' ? all : scoped).some((v) => v.scoreOnly);
+  const showEstimate = (tab === 'legs' ? selected : tab === 'match' ? all : scoped).some(isEstimatedX01Visit);
 
   const setLeg = (key: string) => {
     setLegKey(key);
@@ -649,6 +650,7 @@ export default function X01FloatingStats({
 
         <main className="xfs-body" key={`${panel}-${tab}`}>
           {panel !== 'ranking' && model.incomplete && <p className="xfs-note">{w.incomplete}</p>}
+          {model.unsupportedEntry && <p className="xfs-note" role="status">{tr('Double In / Master In : contrôle de l’entrée non implémenté dans le moteur V3. Les chiffres décrivent le score moteur, pas une partie certifiée selon ces règles. Rapport PRO indisponible.','Double In / Master In: the V3 engine does not enforce entry. Figures reflect engine scoring, not a certified match under these rules. PRO report unavailable.')}</p>}
 
           {panel === 'stats' && tab === 'legs' && (
             <>
@@ -744,7 +746,7 @@ export default function X01FloatingStats({
                     {activeDetail.scoreOnly ? (
                       <span>{w.scoreOnly}</span>
                     ) : (
-                      activeDetail.darts.map((d, i) => <Hit key={i} dart={d} />)
+                      activeDetail.darts.map((d, i) => activeDetail.syntheticDartIndices?.includes(i) ? <span key={i} className="xfs-note">{tr('MISS auto','Auto MISS')}</span> : <Hit key={i} dart={d} />)
                     )}
                   </div>
                 </section>
@@ -835,8 +837,8 @@ export default function X01FloatingStats({
                   <div><strong>{model.incomplete?'—':pct(doubleStats.rate)}</strong><small>{tr('Réussite réelle','Actual accuracy')}</small></div>
                 </div>
                 <p className="xfs-note">{tr('Une sortie sur double confirme automatiquement la tentative. Les autres lancers sur un reste finissable en double doivent être qualifiés. Le taux reste indisponible tant que des lancers sont non qualifiés, saisis en score total ou que le replay est incomplet.','A double checkout confirms the attempt automatically. Other darts on a double-finishable remainder need confirmation. Accuracy is unavailable with unclassified darts, total-score visits or incomplete replay.')}</p>
-                <p className="xfs-note">{tr('À qualifier','Unclassified')}: {doubleStats.unknown} · {tr('Volées score total','Total-score visits')}: {doubleStats.scoreOnly}</p>
-                <div className="xfs-table-scroll"><table className="xfs-table"><thead><tr><th>Double</th><th>{tr('Tent.','Att.')}</th><th>{tr('Réussis','Hit')}</th><th>?</th><th>%</th></tr></thead><tbody>{doubleStats.targets.filter(d=>d.attempts||d.unknown).map(d=><tr key={d.target}><th>{d.target===25?'BULL50':`D${d.target}`}</th><td>{d.attempts}</td><td>{d.successes}</td><td>{d.unknown}</td><td>{model.incomplete||doubleStats.scoreOnly?'—':pct(d.rate)}</td></tr>)}</tbody></table></div>
+                <p className="xfs-note">{tr('À qualifier','Unclassified')}: {doubleStats.unknown} · {tr('Volées score total','Total-score visits')}: {doubleStats.scoreOnly} · {tr('Fléchettes ajoutées','Auto-filled darts')}: {doubleStats.syntheticDarts}</p>
+                <div className="xfs-table-scroll"><table className="xfs-table"><thead><tr><th>Double</th><th>{tr('Tent.','Att.')}</th><th>{tr('Réussis','Hit')}</th><th>?</th><th>%</th></tr></thead><tbody>{doubleStats.targets.filter(d=>d.attempts||d.unknown).map(d=><tr key={d.target}><th>{d.target===25?'BULL50':`D${d.target}`}</th><td>{d.attempts}</td><td>{d.successes}</td><td>{d.unknown}</td><td>{model.incomplete||doubleStats.scoreOnly||doubleStats.syntheticDarts?'—':pct(d.rate)}</td></tr>)}</tbody></table></div>
                 {onDoubleIntent && doubleCandidates.some(d=>!d.success) && !model.incomplete && <details className="xfs-pro-details"><summary>{tr('Qualifier / corriger les tentatives','Confirm / correct attempts')}</summary>
                   {doubleCandidates.filter(d=>!d.success).slice().reverse().slice(0,candidateLimit).map(d=><div className="xfs-intent-row" key={`${d.visitId}:${d.index}`}><span>#{d.visitId} · {tr('Fl.','Dart')} {d.index+1} · {d.target===25?'BULL50':`D${d.target}`} <Hit dart={d.hit}/></span><div>{([true,false,undefined] as const).map((intent,i)=><button type="button" key={i} aria-pressed={d.intent===intent} disabled={d.rawIndex==null} onClick={()=>d.rawIndex!=null&&onDoubleIntent(d.rawIndex,intent)}>{i===0?tr('Visé','Aimed'):i===1?tr('Non','No'):'?'}</button>)}</div></div>)}
                   {doubleCandidates.filter(d=>!d.success).length>candidateLimit&&<button type="button" className="xfs-more" onClick={()=>setCandidateLimit(n=>n+20)}>{tr('Afficher la suite','Show more')}</button>}
@@ -967,7 +969,7 @@ export default function X01FloatingStats({
                 </table>
               </div>
               {model.incomplete && <p className="xfs-note">{w.incomplete}</p>}
-              {all.some((v) => v.scoreOnly) && <p className="xfs-note">* {w.missing}</p>}
+              {all.some(isEstimatedX01Visit) && <p className="xfs-note">* {w.missing}</p>}
             </>
           )}
 
@@ -1057,7 +1059,7 @@ export default function X01FloatingStats({
                               {v.enteredScore != null ? ` : ${v.enteredScore}` : ''}
                             </span>
                           ) : (
-                            v.darts.map((d, i) => <Hit key={i} dart={d} />)
+                            v.darts.map((d, i) => v.syntheticDartIndices?.includes(i) ? <span key={i} className="xfs-note">{tr('MISS auto','Auto MISS')}</span> : <Hit key={i} dart={d} />)
                           )}
                         </div>
                       </div>

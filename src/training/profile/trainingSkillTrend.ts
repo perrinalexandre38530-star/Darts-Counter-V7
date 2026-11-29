@@ -1,6 +1,7 @@
+import { trainingComparisonGroups } from "../stats/trainingHistoryCompare";
 import { TRAINING_EXERCISE_CATALOG, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
 
-export type TrainingSkillTrendStatus = "progress" | "stable" | "decline" | "new";
+export type TrainingSkillTrendStatus = "progress" | "stable" | "decline" | "new" | "insufficient";
 
 export type TrainingSkillTrendRow = {
   family: TrainingExerciseFamily;
@@ -52,8 +53,16 @@ export function buildTrainingSkillTrend(sessions: any[], now = Date.now()): Trai
     const previous = safe.filter((row) => familyOf(row) === family && sessionAt(row) >= previousStart && sessionAt(row) < currentStart);
     const currentAverage = average(current);
     const previousAverage = average(previous);
-    const delta = current.length && previous.length ? currentAverage - previousAverage : null;
-    const status: TrainingSkillTrendStatus = !current.length ? "new" : delta == null ? "stable" : delta >= 4 ? "progress" : delta <= -4 ? "decline" : "stable";
+    let weighted=0, weight=0;
+    for (const group of trainingComparisonGroups([...current,...previous])) {
+      const valid=group.rows.filter(r=>typeof r.metrics?.performanceScore==='number' && Number.isFinite(r.metrics.performanceScore) && r.darts>0);
+      const recent=valid.filter(r=>sessionAt(r)>=currentStart), older=valid.filter(r=>sessionAt(r)<currentStart);
+      const n=Math.min(5,recent.length,older.length);
+      if(n<2)continue;
+      weighted+=(average(recent.slice(0,n))-average(older.slice(0,n)))*n;weight+=n;
+    }
+    const delta = weight ? Math.round(weighted/weight) : null;
+    const status: TrainingSkillTrendStatus = !current.length ? "new" : delta == null ? "insufficient" : delta >= 4 ? "progress" : delta <= -4 ? "decline" : "stable";
     // Lower score = higher training priority. Decline and low performance are intentionally weighted most.
     const priorityScore = (current.length ? currentAverage : 58) + (status === "decline" ? -18 : status === "progress" ? 10 : 0) + Math.min(12, current.length * 2);
     return { family, attempts: current.length, currentAverage, previousAverage, delta, status, priorityScore };

@@ -71,16 +71,21 @@ export function buildLiveVisitInsights(visits: readonly LiveTrainingVisit[], dar
   if(represented>total) return {total,known:0,unknown:total,represented:0,counts:{S:0,D:0,T:0,BULL:0,DBULL:0,MISS:0},sectors:[],rows:[],invalid:true};
   return {total,known,unknown:total-known,represented,counts,sectors,rows,invalid:false};
 }
+export function dartSetInsightKey(set: {id:string;weightGrams?:number}|null|undefined) {
+  return set?.id ? JSON.stringify([String(set.id),set.weightGrams??null]) : '';
+}
 export function buildDartSetInsights(history: TrainingDetailedSession[]) {
-  const groups = new Map<string,{id:string;name:string;rows:TrainingDetailedSession[]}>();
+  const groups = new Map<string,{id:string;key:string;name:string;rows:TrainingDetailedSession[]}>();
+  const seen=new Set<string>();
   for(const row of history){
     const set=row.dartSet;
-    if(!set?.id) continue;
-    const id=String(set.id);
-    if(!groups.has(id)) groups.set(id,{id,name:set.name||"Dartset",rows:[]});
-    groups.get(id)!.rows.push(row);
+    if(!set?.id || !row.id || seen.has(row.id)) continue;
+    seen.add(row.id);
+    const id=String(set.id),key=dartSetInsightKey(set);
+    if(!groups.has(key)) groups.set(key,{id,key,name:(set.name||"Dartset")+(set.weightGrams?` · ${set.weightGrams} g`:''),rows:[]});
+    groups.get(key)!.rows.push(row);
   }
-  return Array.from(groups.values(),({id,name,rows})=>({id,name,sessions:rows.length, ...buildExerciseInsights(rows)}));
+  return Array.from(groups.values(),({id,key,name,rows})=>({id,key,name,sessions:rows.length, ...buildExerciseInsights(rows)}));
 }
 
 /** Only validated exact visits: aggregated scores cannot supply per-dart positions. */

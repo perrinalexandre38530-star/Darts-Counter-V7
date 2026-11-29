@@ -5,7 +5,7 @@ export type ImpactSession = { id:string; darts:number; endedAt:number; visitHist
 export function analyzeTrainingImpacts(sessions:readonly ImpactSession[]) {
   const beds:Record<Bed,number>={S:0,D:0,T:0,BULL:0,DBULL:0,MISS:0};
   const segments=Array.from({length:20},(_,i)=>({segment:i+1,S:0,D:0,T:0}));
-  const positions=Array.from({length:3},()=>({known:0,points:0,misses:0}));
+  const positions=Array.from({length:3},()=>({known:0,points:0,misses:0,sumSquares:0}));
   const history:{id:string;at:number;known:number;total:number;onBoardPct:number|null}[]=[];
   let total=0,known=0,exact=0,partial=0,missing=0,invalid=0;
   const seen=new Set<string>();
@@ -31,7 +31,7 @@ export function analyzeTrainingImpacts(sessions:readonly ImpactSession[]) {
     let misses=0;
     for(const e of entries){beds[e.bed]++;if(e.bed==='MISS')misses++;
       if(e.bed==='S'||e.bed==='D'||e.bed==='T')segments[e.n-1][e.bed]++;
-      if(complete&&e.pos<3){const p=positions[e.pos];p.known++;p.misses+=Number(e.bed==='MISS');p.points+=e.bed==='MISS'?0:e.bed==='BULL'?25:e.bed==='DBULL'?50:e.n*(e.bed==='T'?3:e.bed==='D'?2:1);}
+      if(complete&&e.pos<3){const p=positions[e.pos];p.known++;p.misses+=Number(e.bed==='MISS');const pts=e.bed==='MISS'?0:e.bed==='BULL'?25:e.bed==='DBULL'?50:e.n*(e.bed==='T'?3:e.bed==='D'?2:1);p.points+=pts;p.sumSquares+=pts*pts;}
     }
     known+=entries.length;
     if(complete)exact++;else if(entries.length)partial++;else missing++;

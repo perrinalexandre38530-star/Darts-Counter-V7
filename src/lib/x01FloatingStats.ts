@@ -2,9 +2,14 @@ import type { X01ConfigV3, X01MatchStateV3 } from '../types/x01v3';
 import { scoreDartV3, isFinishingDartValidV3 } from './x01v3/x01LogicV3';
 
 export type StatsDart = { segment: number; multiplier: 0|1|2|3 };
-export type StatsVisit = { id: number; playerId: string; sideId: string; before: number; after: number; score: number; bust: boolean; finish: boolean; darts: StatsDart[]; scoreOnly: boolean; enteredScore?: number | "BUST"; timestamp?: number; rawIndices?: number[]; doubleIntent?: (boolean | undefined)[] };
+export type StatsVisit = { id: number; playerId: string; sideId: string; before: number; after: number; score: number; bust: boolean; finish: boolean; darts: StatsDart[]; scoreOnly: boolean; enteredScore?: number | "BUST"; timestamp?: number; rawIndices?: number[]; doubleIntent?: (boolean | undefined)[]; syntheticDartIndices?: number[] };
 export type StatsLeg = { key: string; set: number; leg: number; visits: StatsVisit[]; remaining: Record<string, number>; current: boolean };
 export type StatsSide = { id: string; name: string; members: string[] };
+/** Runtime config uses both single (quick) and simple (Arcade). V3 scoring
+ * currently has no entry gate; do not certify Double/Master In statistics. */
+export function supportsX01ProEntry(mode: unknown): boolean { return mode === 'single' || mode === 'simple'; }
+export function isSyntheticX01Dart(d: any): boolean { return !!(d?.autoFilled || d?.missingAsMiss || d?.source === 'missing_dart_miss'); }
+export function isEstimatedX01Visit(v: StatsVisit): boolean { return v.scoreOnly || !!v.syntheticDartIndices?.length; }
 export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, raw: any[], parse: (d:any)=>StatsDart) {
   const players = config.players || [];
   const ids = players.map(p=>String(p.id));
@@ -23,15 +28,16 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     if (!map.has(key)) map.set(key,{key,set,leg,visits:[],remaining:Object.fromEntries(sides.map(s=>[s.id,config.startScore])),current:key===currentKey});
     return map.get(key)!;
   };
-  let incomplete = false;
-  let pending: {leg:StatsLeg;pid:string;darts:StatsDart[];scoreOnly:boolean;before:number;after:number;stamp:string;batch:boolean;enteredScore?:number|"BUST";timestamp?:number; rawIndices:number[]; doubleIntent:(boolean|undefined)[]} | null=null;
+  const unsupportedEntry = !supportsX01ProEntry(config.inMode);
+  let incomplete = unsupportedEntry;
+  let pending: {leg:StatsLeg;pid:string;darts:StatsDart[];scoreOnly:boolean;before:number;after:number;stamp:string;batch:boolean;enteredScore?:number|"BUST";timestamp?:number; rawIndices:number[]; doubleIntent:(boolean|undefined)[]; syntheticDartIndices:number[]} | null=null;
   let seq=0;
   let skipBatch: string|null=null;
   const finishVisit = (bust:boolean,finish:boolean) => {
     if (!pending) return;
     const p=pending, sideId=byPlayer[p.pid], after=bust?p.before:p.after;
     p.leg.remaining[sideId]=after;
-    p.leg.visits.push({id:++seq,playerId:p.pid,sideId,before:p.before,after,score:Math.max(0,p.before-after),bust,finish,darts:p.darts,scoreOnly:p.scoreOnly,enteredScore:p.enteredScore,timestamp:p.timestamp,rawIndices:p.rawIndices,doubleIntent:p.doubleIntent});
+    p.leg.visits.push({id:++seq,playerId:p.pid,sideId,before:p.before,after,score:Math.max(0,p.before-after),bust,finish,darts:p.darts,scoreOnly:p.scoreOnly,enteredScore:p.enteredScore,timestamp:p.timestamp,rawIndices:p.rawIndices,doubleIntent:p.doubleIntent,syntheticDartIndices:p.syntheticDartIndices});
     if ((bust||finish)&&p.batch&&p.stamp) skipBatch=p.stamp;
     pending=null;
   };
@@ -44,17 +50,19 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     if (hasMultipleLegs && (d?.setNo==null&&d?.setIndex==null&&d?.currentSet==null || d?.legInSet==null&&d?.currentLeg==null&&d?.matchLegNo==null&&d?.legNo==null)) {incomplete=true;continue;}
     if (!Number.isInteger(set)||!Number.isInteger(leg)||set<1||leg<1) {incomplete=true;continue;}
     const group=ensure(set,leg);
-    const batch=['manual','bot','visit_score','external_visit'].includes(String(d?.source)) || d?.scoreInputMode==='visit_score';
+    const batch=['manual','bot','visit_score','external_visit','missing_dart_miss'].includes(String(d?.source)) || d?.scoreInputMode==='visit_score';
     const stamp=batch&&d?.ts!=null?`${group.key}:${pid}:${d.ts}`:'';
     if (skipBatch && stamp===skipBatch) continue;
     if (skipBatch!==stamp) skipBatch=null;
-    if (pending && (pending.pid!==pid||pending.leg.key!==group.key)) {incomplete=true;pending=null;}
-    if (!pending) {const before: number=group.remaining[byPlayer[pid]];if(before===0){incomplete=true;continue;}pending={leg:group,pid,darts:[],scoreOnly:false,before,after:before,stamp,batch,timestamp:typeof d?.ts==='number'?d.ts:undefined,rawIndices:[],doubleIntent:[]};}
-    const hit=parse(d);
+    if (pending && (pending.pid!==pid||pending.leg.key!==group.key||(pending.stamp&&stamp&&pending.stamp!==stamp))) {incomplete=true;pending=null;}
+    if (!pending) {const before: number=group.remaining[byPlayer[pid]];if(before===0){incomplete=true;continue;}pending={leg:group,pid,darts:[],scoreOnly:false,before,after:before,stamp,batch,timestamp:typeof d?.ts==='number'?d.ts:undefined,rawIndices:[],doubleIntent:[],syntheticDartIndices:[]};}
+    const hit={...parse(d)};
+    if (!Number.isInteger(hit.segment)||!Number.isInteger(hit.multiplier)||hit.multiplier<0||hit.multiplier>3||hit.segment<0||(hit.segment>20&&hit.segment!==25)||(hit.segment===25&&hit.multiplier===3)) {incomplete=true;pending=null;continue;}
     if (Number(d?.multiplier??d?.mult??d?.m)===0) hit.multiplier=0;
     pending.scoreOnly ||= d?.source==='visit_score'||d?.scoreInputMode==='visit_score'||d?.visitScoreInput!=null;
     if(d?.visitScoreInput==='BUST'||typeof d?.visitScoreInput==='number') pending.enteredScore=d.visitScoreInput;
     const points=scoreDartV3(hit);
+    if (isSyntheticX01Dart(d)) pending.syntheticDartIndices.push(pending.darts.length);
     pending.darts.push(hit);pending.rawIndices.push(rawIndex);pending.doubleIntent.push(typeof d?.x01DoubleIntent==='boolean'?d.x01DoubleIntent:undefined);pending.after-=points;
     const out=String(config.outMode);
     const finish=pending.after===0&&isFinishingDartValidV3(config.outMode,{...hit,score:points});
@@ -64,11 +72,13 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
   // A partial (external) visit is not counted until the engine commits it.
   const current=ensure(state.currentSet||1,state.currentLeg||1);
   for (const side of sides) {
-    const remaining=state.scores?.[side.members[0]];
     const expected=pending?.leg===current&&byPlayer[pending.pid]===side.id?pending.after:current.remaining[side.id];
-    if (typeof remaining==='number'&&remaining!==expected) incomplete=true;
+    for (const member of side.members) {const remaining=state.scores?.[member];if (!Number.isFinite(remaining)||remaining!==expected) incomplete=true;}
   }
-  return {sides,legs:[...map.values()].sort((a,b)=>a.set-b.set||a.leg-b.leg),incomplete};
+  const legs=[...map.values()].sort((a,b)=>a.set-b.set||a.leg-b.leg);
+  if (pending && (state.status !== 'playing' || pending.leg !== current)) incomplete=true;
+  if (legs.some((l,i)=>i===0 ? l.set!==1||l.leg!==1 : l.set===legs[i-1].set ? l.leg!==legs[i-1].leg+1 : l.set!==legs[i-1].set+1||l.leg!==1) || legs.some(l=>!l.current&&!l.visits.some(v=>v.finish))) incomplete=true;
+  return {sides,legs,incomplete,unsupportedEntry};
 }
 
 const finishSets=new Map<string,Set<number>>();
@@ -98,12 +108,12 @@ export function summarizeFloatingVisits(visits:StatsVisit[],outMode:X01ConfigV3[
     if(v.finish||finishable.has(v.before)) opportunities++;
     if(v.finish){finishes++;finishTotal+=v.score;finish100+=Number(v.score>=100);bestFinish=Math.max(bestFinish,v.score);}
     if(v.scoreOnly)continue;
-    for(const d of v.darts){knownDarts++;const s=d.segment,m=d.multiplier;
+    for(const [i,d] of v.darts.entries()){if(v.syntheticDartIndices?.includes(i))continue;knownDarts++;const s=d.segment,m=d.multiplier;
       if(!s||!m){hits[0]++;continue;} if(s===25){hits[m===2?5:4]++;continue;}
       if(s>=1&&s<=20){hits[m]++;segments[s-1][m-1]++;}
     }
   }
-  return {points,darts,best,busts,finishes,opportunities,bestFinish,finish100,avgFinish:finishes?finishTotal/finishes:null,buckets,hits,segments,knownDarts,visits:visits.length,estimated:visits.some(v=>v.scoreOnly),avg:darts?points*3/darts:null};
+  return {points,darts,best,busts,finishes,opportunities,bestFinish,finish100,avgFinish:finishes?finishTotal/finishes:null,buckets,hits,segments,knownDarts,visits:visits.length,estimated:visits.some(isEstimatedX01Visit),avg:darts?points*3/darts:null};
 }
 
 /** Moyenne 3D sur les neuf premières fléchettes des manches qui en contiennent neuf. */
@@ -114,7 +124,7 @@ export function summarizeOpeningNine(legs: StatsLeg[], accepts: (v: StatsVisit) 
     for (const v of leg.visits.filter(accepts)) {
       const n=Math.min(9-darts,v.darts.length);
       if (n<=0) break;
-      hasEstimate ||= v.scoreOnly;
+      hasEstimate ||= isEstimatedX01Visit(v);
       if (!v.bust) points+=n===v.darts.length?v.score:v.darts.slice(0,n).reduce((a,d)=>a+scoreDartV3(d),0);
       darts+=n;
     }
@@ -152,7 +162,7 @@ export function summarizeLegPerformance(legs:StatsLeg[],sideId:string) {
   const wins=legs.filter(l=>l.visits.find(v=>v.finish)?.sideId===sideId);
   const counts=wins.map(l=>l.visits.filter(v=>v.sideId===sideId).reduce((n,v)=>n+v.darts.length,0));
   const played=legs.filter(l=>l.visits.some(v=>v.finish)&&l.visits.some(v=>v.sideId===sideId)).length;
-  return {wins:wins.length,played,winRate:played?100*wins.length/played:null,avgDarts:counts.length?counts.reduce((a,b)=>a+b,0)/counts.length:null,bestDarts:counts.length?Math.min(...counts):null,estimated:wins.some(l=>l.visits.some(v=>v.sideId===sideId&&v.scoreOnly))};
+  return {wins:wins.length,played,winRate:played?100*wins.length/played:null,avgDarts:counts.length?counts.reduce((a,b)=>a+b,0)/counts.length:null,bestDarts:counts.length?Math.min(...counts):null,estimated:wins.some(l=>l.visits.some(v=>v.sideId===sideId&&isEstimatedX01Visit(v)))};
 }
 
 /** A hit records outcome, not intent. Only a confirmed finishing double or explicit
@@ -166,7 +176,7 @@ export function getDoubleCandidates(visits: StatsVisit[], outMode: X01ConfigV3['
       const before = remaining;
       remaining -= scoreDartV3(d);
       const target = before === 50 ? 25 : before >= 2 && before <= 40 && before % 2 === 0 ? before / 2 : null;
-      if (target === null) return [];
+      if (target === null || v.syntheticDartIndices?.includes(i)) return [];
       const success = v.finish && i === v.darts.length - 1 && d.multiplier === 2 && d.segment === target;
       const intent = success ? true : v.doubleIntent?.[i];
       return [{visitId:v.id,playerId:v.playerId,index:i,rawIndex:v.rawIndices?.[i],before,target,success,intent,hit:d}];
@@ -183,7 +193,8 @@ export function summarizeDoubleAttempts(visits: StatsVisit[], outMode: X01Config
   };
   const total = count(candidates);
   const scoreOnly = visits.filter(v=>v.scoreOnly).length;
-  return {...total,rate:scoreOnly?null:total.rate,scoreOnly,targets:[...Array.from({length:20},(_,i)=>i+1),25].map(target=>({target,...count(candidates.filter(d=>d.target===target))}))};
+  const syntheticDarts = visits.reduce((n,v)=>n+(v.syntheticDartIndices?.length||0),0);
+  return {...total,rate:scoreOnly||syntheticDarts?null:total.rate,scoreOnly,syntheticDarts,targets:[...Array.from({length:20},(_,i)=>i+1),25].map(target=>({target,...count(candidates.filter(d=>d.target===target)),...(scoreOnly||syntheticDarts?{rate:null}:{})}))};
 }
 
 /** Only two opposing sides have an unambiguous hold/break interpretation. */
@@ -235,6 +246,7 @@ export function getDraftDoubleCandidates(darts: readonly any[], before: number, 
 
 /** Derived archive projection; original tagged replay remains the source. */
 export function buildArchivedDoubleStats(config: X01ConfigV3, state: X01MatchStateV3, raw: any[], parse: (d:any)=>StatsDart) {
+  if (!supportsX01ProEntry(config.inMode)) return undefined;
   if ((config.outMode !== 'double' && config.outMode !== 'master') || !Array.isArray(raw) || !raw.length) return undefined;
   const model = buildFloatingStats(config,state,raw,parse);
   const visits = model.legs.flatMap(l=>l.visits);

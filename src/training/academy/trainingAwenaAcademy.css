@@ -893,3 +893,14 @@
 .mssAcademyTabs .mssAcademyTabLabel {font-size:clamp(9px,1.8vw,12px)!important;}
 .mssAcademyLibraryButton {min-height:68px;}
 .mssAcademyFinishSpotlight,.mssAcademyBanner {min-height:76px;}
+
+/* P15 – one choice per tile; secondary details are opened intentionally. */
+.mssAcademyP15 .mssAcademyHero {padding:10px 12px;min-height:60px;}
+.mssAcademyP15 .mssAcademyHero h2{font-size:clamp(17px,4vw,23px);}
+.mssAcademyP15 .mssAcademyCoachHeading[hidden]{display:none!important;}
+.mssAcademyP15 .mssAcademyBanner,.mssAcademyP15 .mssAcademyFinishSpotlight{min-height:78px;align-items:center;}
+.mssAcademyP15 .mssAcademyFilterP15{min-height:44px;font-size:12px;}
+.mssAcademyP15 .mssAcademyLessonTile{min-height:76px;padding:10px 12px;}
+.mssAcademyP15 .mssAcademyLessonInfo strong{font-size:clamp(14px,3.4vw,18px);}
+.mssAcademyP15 .mssAcademyLessonRail .mssAcademyLessonIcon{display:none;}
+.mssAcademyP15 .mssAcademyLessonMeta{margin-top:3px;}

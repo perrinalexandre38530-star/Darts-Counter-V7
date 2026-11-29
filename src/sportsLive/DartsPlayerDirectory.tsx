@@ -1,3 +1,5 @@
+import SportIdentityPanel from "./SportIdentityPanel";
+import {dartsIdentityCandidate} from "./sportIdentityModel";
 import {useLiveUi} from "./LiveUiP7";
 import { FOLLOW_CHANGE } from "./dartsFollowingModel";
 import React from "react";
@@ -44,6 +46,7 @@ export default function DartsPlayerDirectory({rows,loading,more,onHistory,onComp
       {!visible.length&&!loading&&<div className="msc-db-empty">{onlyFavorites?"Aucun favori correspondant.":"Aucun joueur dans les résultats chargés. Lance une recherche par nom ou charge la page suivante."}</div>}
     </>:<><div className="pd-tabs"><button type="button" className="msc-db-reset" onClick={()=>{setSelected(null);setLimit(24);}}>{l('‹ RÉPERTOIRE')}</button><button type="button" className="msc-db-search" disabled={loading} onClick={()=>onHistory(active)}>RECHERCHER TOUT L’HISTORIQUE</button></div>
       <div className="pd-row"><div style={{flex:1}}><strong>{flag(active.country)} {active.name}</strong><div className="pd-note">{active.source} · {active.verifiedId?"Identifiant fournisseur":"Identité non confirmée"}</div></div>{star(active)}</div>
+      {dartsIdentityCandidate(active) && <SportIdentityPanel key={active.key} candidate={dartsIdentityCandidate(active)!}/>}
       <div className="pd-metrics">{[["Matchs chargés",n(summary.matches)],["Victoires / défaites",`${summary.wins} / ${summary.losses}`],["Victoires",summary.winRate===null?"—":`${n(summary.winRate,1)} %`],[`3DA · ${summary.avgCount} matchs`,n(summary.average,2)],[`9 premières · ${summary.first9Count} matchs`,n(summary.first9,2)],[`180 · ${summary.n180Count} matchs`,n(summary.count180)],["Meilleur finish",n(summary.highest)],[`Doubles · ${summary.checkoutCount} matchs`,summary.checkoutRate===null?"—":`${n(summary.checkoutRate,1)} %`]].map(([label,value])=><div key={label}><b>{value}</b><small>{l(label)}</small></div>)}</div>
       <div className="pd-note">Statistiques des matchs chargés uniquement. 3DA et 9 premières : moyenne arithmétique des moyennes publiées, non pondérée par les fléchettes. « — » = donnée non publiée ou non calculable. Aucun palmarès extrapolé.</div>
       <div className="pd-tabs">{([['history','MATCHS'],['competitions','COMPÉTITIONS'],['h2h','FACE-À-FACE']] as const).map(([id,label])=><button key={id} type="button" className="msc-db-reset" aria-pressed={detail===id} onClick={()=>{setDetail(id);setLimit(24);}}>{l(label)}</button>)}</div>

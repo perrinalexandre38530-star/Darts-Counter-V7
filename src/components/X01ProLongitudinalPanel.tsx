@@ -5,9 +5,13 @@ import type { loadProLongitudinal } from '../lib/x01ProLongitudinalLoader';
 import ShoveFloatingHeader from './ShoveFloatingHeader';
 import tickerX01 from '../assets/tickers/ticker_x01.png';
 import './X01ProLongitudinalPanel.css';
+import { buildPerformancePlan, periodComparison, trainingMatchComparison, observedScoringSectors, performanceProgramPrefix } from '../lib/x01PerformanceCoach';
+import { loadTrainingProgramSessions } from '../training/profile/trainingPlanTracker';
+import { TRAINING_EXERCISE_CATALOG } from '../training/catalog/trainingExerciseCatalog';
+import { useAwenaOptional } from '../awena/AwenaProvider';
 
 type Result=Awaited<ReturnType<typeof loadProLongitudinal>>;
-type Props={profileId:string;profileName:string;accent:string;lang:string};
+type Props={profileId:string;profileName:string;accent:string;lang:string;accountProfileId?:string|null;go?:(tab:string,params?:any)=>void};
 type Tab='progress'|'records'|'compare'|'coach';
 const fmt=(n:number|null,lang:string,dec=2)=>n==null||!Number.isFinite(n)?'—':n.toLocaleString(lang.startsWith('fr')?'fr-FR':'en-GB',{maximumFractionDigits:dec,minimumFractionDigits:dec});
 export default function X01ProLongitudinalPanel(props:Props){
@@ -16,8 +20,12 @@ export default function X01ProLongitudinalPanel(props:Props){
   const fr=props.lang.startsWith('fr');
   return <><button ref={button} type="button" className="xpl-launch" style={{'--xpl-accent':props.accent} as React.CSSProperties} onClick={()=>setOpen(true)}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 3v18h18M5 15l5-5 4 4 6-8"/></svg>{fr?'ANALYSE PRO · PROGRESSION':'PRO ANALYSIS · PROGRESS'}</button>{open&&<ProDialog {...props} onClose={()=>{setOpen(false);button.current?.focus();}}/>}</>;
 }
-function ProDialog({profileId,profileName,accent,lang,onClose}:Props&{onClose:()=>void}){
+function ProDialog({profileId,profileName,accent,lang,onClose,accountProfileId,go}:Props&{onClose:()=>void}){
   const fr=lang.startsWith('fr'), tr=(a:string,b:string)=>fr?a:b;
+  const awena=useAwenaOptional();
+  const [coachReply,setCoachReply]=React.useState('');
+  const [asking,setAsking]=React.useState(false);
+  const requestVersion=React.useRef(0);
   const [filter,setFilter]=React.useState<ProFilter>(proDefault);
   const [limit,setLimit]=React.useState(25);
   const [tab,setTab]=React.useState<Tab>('progress');
@@ -67,6 +75,15 @@ function ProDialog({profileId,profileName,accent,lang,onClose}:Props&{onClose:()
   const f=(n:number|null,d=2)=>fmt(n,lang,d), pc=(n:number|null)=>n==null?'—':`${f(n,1)} %`;
   const kpi=(label:string,value:string,sub?:string)=><div className="xpl-kpi"><small>{label}</small><b>{value}</b>{sub&&<span>{sub}</span>}</div>;
   const table=(columns:string[],data:(string|number)[][])=><div className="xpl-table-scroll"><table><thead><tr>{columns.map((v,i)=><th key={i} scope="col">{v}</th>)}</tr></thead><tbody>{data.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div>;
+  const plan=buildPerformancePlan(profileId,rows,filter);
+  const canTrain=!!go&&accountProfileId===profileId;
+  const sectors=observedScoringSectors(rows).slice(0,5);
+  React.useEffect(()=>{requestVersion.current++;setCoachReply('');setAsking(false);return()=>{requestVersion.current++;};},[profileId,filter,limit,result]);
+  const loadedRows=result?.rows||[];
+  const now=Date.now();
+  const windows=[7,30].map(days=>({days,...periodComparison(loadedRows,days,now)}));
+  const lastTraining=canTrain?loadTrainingProgramSessions(profileId).find(r=>r.programId.startsWith(performanceProgramPrefix(filter))):undefined;
+  const beforeAfter=lastTraining?trainingMatchComparison(loadedRows,lastTraining.endedAt,7,now):null;
   const advice:string[]=[];
   if(a.count>=5){
     if(a.qualifiedMatches>=3&&a.doubleAttempts>=20&&a.doubleRate!=null&&a.doubleRate<30)advice.push(tr('DOUBLES : travaille les doubles de finition (Bob’s 27 / Finish DO). Priorité aux doubles disposant d’au moins 10 tentatives confirmées.','DOUBLES: practise finishing doubles (Bob’s 27 / Finish DO). Prioritise targets with at least 10 confirmed attempts.'));
@@ -111,6 +128,22 @@ function ProDialog({profileId,profileName,accent,lang,onClose}:Props&{onClose:()
           {tab==='coach'&&<>
             <h3>{tr('CONSEILS D’ENTRAÎNEMENT','TRAINING ADVICE')}</h3>
             <p className="xpl-note">{tr('Conseils locaux calculés à partir des statistiques, sans inventer de diagnostic. Les seuils sont des repères d’entraînement, pas des normes professionnelles.','Local advice based on statistics, not a diagnosis. Thresholds are training heuristics, not professional standards.')}</p>
+            {plan&&<section className="xpl-performance-plan">
+              <h3>AWENA · PERFORMANCE COACH</h3>
+              <b>{plan.program.title}</b><p>{plan.reason}</p><small>{plan.evidence}</small>
+              <p><strong>{tr('Objectif proposé','Suggested goal')} :</strong> {plan.goal}</p>
+              <ol>{plan.program.exerciseIds.map(id=>{const e=TRAINING_EXERCISE_CATALOG.find(x=>x.id===id);return <li key={id}>{e?.title||id} · {e?.maxDarts} {tr('fléchettes max.','darts max.')}</li>;})}</ol>
+              <p className="xpl-note">{tr('15 min indicatives · conseils fondés sur les matchs exacts uniquement.','Approx. 15 min · advice uses exact matches only.')}</p>
+              <button type="button" disabled={!canTrain} onClick={()=>{if(canTrain){onClose();go?.('training_mode',{modeId:'training_lab',x01PerformancePlan:plan});}}}>{tr('OUVRIR LE PROGRAMME DANS LE CENTRE','OPEN PROGRAM IN TRAINING CENTRE')}</button>
+              {!canTrain&&<p className="xpl-note">{tr('Le Centre est réservé au profil du compte actif.','Training Centre is restricted to the active account profile.')}</p>}
+              {awena&&<button type="button" disabled={asking} onClick={async()=>{const version=++requestVersion.current;setAsking(true);setCoachReply('');try{const reply=await awena.ask('Explique mon programme X01 PRO',{canonicalFrench:true,speak:false,performancePlan:plan});if(version===requestVersion.current)setCoachReply(reply);}catch{if(version===requestVersion.current)setCoachReply(tr('AWENA indisponible.','AWENA unavailable.'));}finally{if(version===requestVersion.current)setAsking(false);}}}>{tr('DEMANDER À AWENA','ASK AWENA')}</button>}
+              {coachReply&&<p role="status" className="xpl-advice">{coachReply}</p>}
+              {lastTraining&&beforeAfter&&<><h3>{tr('AVANT / APRÈS LA DERNIÈRE SÉANCE','BEFORE / AFTER LAST SESSION')}</h3><small>{new Date(lastTraining.endedAt).toLocaleDateString()} · {lastTraining.successes}/{lastTraining.steps} {tr('exercices réussis','exercises passed')}</small>{table([tr('7 jours','7 days'),tr('Matchs','Matches'),'AVG3',tr('Finish / volée','Checkout / visit')],[[tr('Avant','Before'),beforeAfter.before.count,f(beforeAfter.before.avg3),pc(beforeAfter.before.checkout)],[tr('Après','After'),beforeAfter.after.count,f(beforeAfter.after.avg3),pc(beforeAfter.after.checkout)]])}<p className="xpl-note">{tr('Comparaison descriptive, pas une preuve de causalité. Fenêtre après potentiellement incomplète.','Descriptive comparison, not proof of causality. Post-session window may be incomplete.')}</p></>}
+            </section>}
+            {sectors.length>0&&<><h3>{tr('SECTEURS LES PLUS TOUCHÉS','MOST HIT SECTORS')}</h3>{table([tr('Secteur','Sector'),tr('Impacts','Hits'),tr('Triples','Triples')],sectors.map(t=>[t.sector,t.hits,t.triples]))}<p className="xpl-note">{tr('Fréquence observée, pas précision de visée : la cible voulue n’est pas connue.','Observed frequency, not aiming accuracy: intended targets are unknown.')}</p></>}
+            <h3>{tr('BILAN HEBDOMADAIRE / MENSUEL','WEEKLY / MONTHLY REVIEW')}</h3>
+            {table([tr('Période','Period'),tr('Matchs','Matches'),'AVG3',tr('Finish / volée','Checkout / visit')],windows.flatMap(v=>[[`${v.days} j · ${tr('actuel','current')}`,v.current.count,f(v.current.avg3),pc(v.current.checkout)],[`${v.days} j · ${tr('précédent','previous')}`,v.previous.count,f(v.previous.avg3),pc(v.previous.checkout)]]))}
+            <p className="xpl-note">{tr('Sur les 100 derniers replays compatibles chargés au maximum. Périodes potentiellement partielles ; les matchs estimés sont exclus.','Based on up to the latest 100 compatible replays loaded. Periods may be partial; estimated matches excluded.')}</p>
             {a.count<5?<p className="xpl-note">{tr('Au moins cinq matchs compatibles sont nécessaires pour proposer des conseils.','At least five compatible matches are required for advice.')}</p>:advice.length?advice.map((s,i)=><div className="xpl-advice" key={i}>{s}</div>):<div className="xpl-advice">{tr('Aucun axe prioritaire ne ressort des seuils disponibles. Poursuis le suivi des performances et renseigne les tentatives de doubles.','No priority area emerges from the available thresholds. Continue tracking performance and recording double attempts.')}</div>}
           </>}
         </>}

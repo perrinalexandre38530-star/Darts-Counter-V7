@@ -1,0 +1,14 @@
+# LIVE SPORTS V277 — Recherche paginée des scores officiels
+Base exacte : Darts-Counter-V7(75).zip. Aucun changement des versions Android ou autres modes de jeu.
+
+## Changements
+- `results-search` lit désormais directement les fiches officielles R2 de chaque sport, y compris darts, sans attendre le chargement de l'aperçu ni une copie dans l'archive centrale. Filtres existants appliqués aux résultats réels. Pagination indépendante des fournisseurs et de l'archive historique : `nextManagedCursor`, `managedCursor`, `skipManaged`, `managedScanned`. Maximum 8 lectures de fiches et 80 résultats d'import par appel (en plus des autres sources). Un tournoi plus volumineux reprend à la position suivante. Une page sans correspondance peut avoir une suite. Les clés sont isolées par sport et vérifiées par rapport à l'identité de la fiche.
+- Le curseur est une position dans une liste de fiches et dans les résultats filtrés d'une fiche, pas un instantané transactionnel. Relancer la recherche si une compétition est modifiée en cours de pagination. L'ordre par date est appliqué à la page et aux résultats chargés, pas garanti globalement avant la fin du parcours. Les filtres de niveau nécessitent des métadonnées fiables; aucun niveau n'est inventé. Pays : réutilisation du référentiel MSS et des noms FR/EN existants.
+- Dans Résultats, le bouton Charger plus de résultats parcourt aussi les imports. Le panneau couverture indique le nombre de lectures de fiches (une fiche longue peut être relue). Les identifiants d'import sont conservés pour éviter d'écraser deux matchs de même score et mêmes joueurs. Les fiches de compétition peuvent aussi afficher les rencontres d'un tableau officiel lorsqu'elles n'existent pas déjà dans la liste explicite.
+- L'aperçu rapide du Direct reste borné à 24 fiches et les anciennes archives restent consultables. Aucun nouvel accès externe, aucune licence, aucun import de scores réel n'est fourni par ce patch. Le catalogue de fournisseurs reste distinct des flux effectifs.
+
+## Validation
+Tests avec R2 simulé : `node tools/test-live-managed-search-v277.mjs` (33 compétitions françaises et une grande compétition de 181 matchs, plus Belgique et darts, pagination au-delà de 24, filtre, page vide, zéro, curseur indépendant, isolation, routes résultats et tableau). Régressions V275, V276 et P3 annuaire joueurs réussies. Transpilation syntaxique des 5 TS/TSX modifiés réussie. Le test ancien V270 utilise un compilateur de test à liste statique qui ne résout pas managedOverview, déjà présent dans V7(75) : non validé. Build complet, rendu Android et connexions réelles non vérifiés.
+
+## Déploiement
+Appliquer le ZIP différentiel à la racine. Redéployer frontend et Cloudflare Pages Functions ensemble, conserver les bindings R2 et secrets existants. Les connecteurs autorisés DartUP/DartConnect et nouveaux fournisseurs restent à vérifier/étendre en production.

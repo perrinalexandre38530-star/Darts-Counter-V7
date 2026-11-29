@@ -1,3 +1,4 @@
+import SportIdentityPanel from "../sportsLive/SportIdentityPanel";
 // ============================================
 // src/pages/Profiles.tsx
 // Espace Profils avec menu interne
@@ -4310,6 +4311,7 @@ React.useEffect(() => {
     />
   )}
 </Card>
+                {auth.status === "signed_in" && !forceAuth && <Card><SportIdentityPanel /></Card>}
               </>
             )}
             </section>

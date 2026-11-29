@@ -56,6 +56,8 @@ import {
   getDartSetsForProfile,
   getPublicDartSetsForSelector,
   getFavoriteDartSetForProfile,
+  findRecoverableDartSetsForProfile,
+  recoverMissingDartSetForProfile,
   bumpDartSetUsage,
   getDartSetThumbImageSrc,
   getDartSetMainImageSrc,
@@ -1608,6 +1610,9 @@ export const PlayerDartBadge: React.FC<PlayerDartBadgeProps> = ({
 
   const [sets, setSets] = React.useState<DartSet[]>([]);
   const [open, setOpen] = React.useState(false);
+  const [recoveryCandidates,setRecoveryCandidates] = React.useState<DartSet[] | null>(null);
+  const [recoveryMessage,setRecoveryMessage] = React.useState("");
+  React.useEffect(()=>{setRecoveryCandidates(null);setRecoveryMessage("");},[profileId,open]);
   const lastAutoOpenTokenRef = React.useRef<any>(null);
 
   const reloadSets = React.useCallback(() => {
@@ -1879,6 +1884,20 @@ export const PlayerDartBadge: React.FC<PlayerDartBadgeProps> = ({
                 <span style={{ fontSize: 10, fontWeight: 900, textTransform: "uppercase" }}>{noneLabel}</span>
               </button>
 
+              {trainingButton && <div style={{gridColumn:"1/-1",display:"grid",gap:6}}>
+                <button type="button" onClick={()=>{setRecoveryMessage("");setRecoveryCandidates(findRecoverableDartSetsForProfile(String(profileId || "")));}} style={{minHeight:40,borderRadius:10,border:`1px solid ${primary}55`,background:"#181a26",color:"inherit",fontWeight:800,cursor:"pointer"}}>RECHERCHER DES SETS MANQUANTS</button>
+                {recoveryCandidates !== null && <div style={{display:"grid",gap:6,padding:8,border:"1px solid #ffffff22",borderRadius:10}}>
+                  <small>{recoveryCandidates.length ? "Fiches retrouvées dans les collections locales. Choisis uniquement le matériel à restaurer." : "Aucune fiche récupérable dans les collections locales. Vérifie tes sauvegardes NAS/R2."}</small>
+                  {recoveryCandidates.map(set=><button type="button" key={set.id} style={{minHeight:44,borderRadius:8,border:"1px solid #ffffff33",background:"#171d29",color:"inherit",cursor:"pointer"}} onClick={()=>{
+                    if (!window.confirm(`Restaurer ${set.name} dans la bibliothèque de dartsets ?`)) return;
+                    const ok = recoverMissingDartSetForProfile(String(profileId || ""),set.id);
+                    setRecoveryMessage(ok ? `${set.name} restauré.` : "Récupération impossible ou fiche déjà présente.");
+                    x01InvalidateDartSetPickerCache(); reloadSets();
+                    setRecoveryCandidates(findRecoverableDartSetsForProfile(String(profileId || "")));
+                  }}>{set.name}{set.weightGrams ? ` · ${set.weightGrams} g` : ""} · RESTAURER</button>)}
+                </div>}
+                {recoveryMessage && <small role="status">{recoveryMessage}</small>}
+              </div>}
               {orderedSets.map((set: any) => {
                 const selected = String(set?.id) === String(dartSetId || "");
                 const ownerProfile = x01GetDartSetOwnerProfile(set, allProfiles);

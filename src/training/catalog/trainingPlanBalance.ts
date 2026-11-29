@@ -39,9 +39,12 @@ export function trainingFamilyDifficulty(family:TrainingExerciseFamily,intensity
   if(!rows.length)return 1;
   const avg=rows.reduce((sum,r)=>sum+r.perf,0)/rows.length;
   if(avg<45)return 1;
-  if(rows.length<2)return Math.min(ceiling,avg>=75&&rows[0]?.success?2:1);
-  const demonstrated=Math.max(1,...rows.filter(r=>r.success&&r.perf>=70).map(r=>r.e.difficulty));
-  return Math.min(ceiling,avg<65?Math.min(2,demonstrated):rows.length>=3&&avg>=82?demonstrated+1:Math.max(2,demonstrated));
+  if(rows.length<2)return 1; // a single success is not evidence to raise the target
+  const wins=rows.filter(r=>r.success&&r.perf>=70);
+  // A single difficult success or repeated easy wins cannot certify a higher tier.
+  const demonstrated=Math.max(1,...[2,3,4,5].filter(level=>wins.filter(r=>r.e.difficulty>=level).length>=2));
+  const ready= wins.filter(r=>r.e.difficulty>=demonstrated&&r.perf>=82).length>=3;
+  return Math.min(ceiling,avg<65?Math.min(2,demonstrated):ready&&avg>=82?demonstrated+1:demonstrated);
 }
 export function buildBalancedExerciseIds(options:{durationMin:15|30|45;focusFamily:TrainingExerciseFamily|'balanced';intensity:PlanIntensity;history?:readonly PlanEvidence[]}):string[]{
   const {durationMin,focusFamily,intensity,history}=options;

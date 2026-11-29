@@ -1,3 +1,4 @@
+import { publishP19 } from "../../awena/AwenaCoachP19";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useStore } from "../../contexts/StoreContext";
@@ -713,6 +714,14 @@ export default function BabyFootPlay({ go, onFinish, params }: Props) {
     state.scoreMode === "chrono" && !state.goldenGoal && (state.overtimeSec || 0) > 0 ? "PROL." : null,
     state.rulesPreset === "bar" ? "BAR" : "OFFICIAL",
   ].filter((entry): entry is string => Boolean(entry));
+
+  useEffect(() => {
+    if (state.finished) return;
+    return publishP19("babyfoot_play", () => ({route:"babyfoot_play",sport:"babyfoot",key:`${state.matchId}-${state.phase}`,
+      title:"BABY-FOOT · CONSEIL", situation:`${state.teamA} ${displayedScore.scoreA} – ${displayedScore.scoreB} ${state.teamB}.`,
+      advice:state.phase === "penalties" ? "Saisis le résultat de chaque tir au but selon la phase active." : state.phase === "overtime" ? "La prolongation est en cours : respecte les conditions de fin configurées." : "Continue selon le format actif : " + scoreRuleLabel + ".",
+      detail:`Preset : ${state.rulesPreset}. ${state.setsEnabled ? `Sets : ${state.setsA||0}–${state.setsB||0} (BO${state.setsBestOf||3}).` : "Sans sets."} ${state.scoreMode === "chrono" ? `Chrono affiché : ${clockLabel}.` : "Le score affiché inclut les actions spéciales déjà validées."} Une pénalité précise doit être vérifiée dans les actions enregistrées ; le score seul ne suffit pas.`}));
+  }, [state, displayedScore, scoreRuleLabel, clockLabel]);
 
   const liveContext = [
     `Leader ${leaderLabel}`,

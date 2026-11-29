@@ -139,6 +139,7 @@ type Props = {
   go?: (tab: any, params?: any) => void;
   profileId?: string | null;
   compact?: boolean;
+  accountProfileId?: string | null;
 };
 
 // ---------- Training X01 (localStorage) ----------
@@ -1717,7 +1718,7 @@ function directOnlineSamplesFromFullHistory(rows: any[], targetProfile: Pick<Pro
 
 // ----------------- Composant principal -----------------
 
-const StatsX01Compare: React.FC<Props> = ({ store, profileId, compact }) => {
+const StatsX01Compare: React.FC<Props> = ({ store, profileId, compact, go, accountProfileId }) => {
   const { theme } = useTheme();
   const { lang } = useLang();
 
@@ -2100,7 +2101,7 @@ const StatsX01Compare: React.FC<Props> = ({ store, profileId, compact }) => {
       </div>
 
       <React.Suspense fallback={null}>
-        <X01ProLongitudinalPanel key={targetProfile.id} profileId={targetProfile.id} profileName={targetProfile.name} accent={primary} lang={lang} />
+        <X01ProLongitudinalPanel key={targetProfile.id} profileId={targetProfile.id} profileName={targetProfile.name} accent={primary} lang={lang} go={go} accountProfileId={accountProfileId} />
       </React.Suspense>
 
       {/* Sélecteur période */}

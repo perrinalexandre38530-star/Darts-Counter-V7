@@ -1,6 +1,6 @@
 import type { X01ConfigV3, X01MatchStateV3 } from '../types/x01v3';
 import type { ChallengeExportReport, ChallengeExportSection, ChallengeExportPlayer } from './challengeResultsExport';
-import { buildFloatingStats, summarizeFloatingVisits, summarizeOpeningNine, summarizeDoubleAttempts, summarizeHoldBreak, summarizeProPerformance, type StatsDart, type StatsLeg, type StatsVisit } from './x01FloatingStats';
+import { supportsX01ProEntry, isEstimatedX01Visit, buildFloatingStats, summarizeFloatingVisits, summarizeOpeningNine, summarizeDoubleAttempts, summarizeHoldBreak, summarizeProPerformance, type StatsDart, type StatsLeg, type StatsVisit } from './x01FloatingStats';
 
 type Model = ReturnType<typeof buildFloatingStats>;
 export type X01ProMatchReportV1 = { version: 1; incomplete: boolean; estimated: boolean; report: ChallengeExportReport };
@@ -10,7 +10,7 @@ const metric = (label: string, value: string) => ({label, value});
 const hitLabel = (d: StatsDart) => !d.segment || !d.multiplier ? 'MISS' : d.segment === 25 ? (d.multiplier === 2 ? 'BULL50' : 'BULL25') : `${['','S','D','T'][d.multiplier]}${d.segment}`;
 
 /** Exact winning-leg milestones only. A score-total replay cannot establish a dart-count record. */
-export function exactWinningLegRecords(legs: StatsLeg[], sideId: string, incomplete: boolean, uncertain: (v: StatsVisit)=>boolean = v=>v.scoreOnly) {
+export function exactWinningLegRecords(legs: StatsLeg[], sideId: string, incomplete: boolean, uncertain: (v: StatsVisit)=>boolean = isEstimatedX01Visit) {
   if (incomplete) return null;
   const won = legs.filter(l => l.visits.find(v=>v.finish)?.sideId === sideId);
   const exact = won.filter(l => !l.visits.some(v=>v.sideId===sideId && uncertain(v)))
@@ -22,13 +22,13 @@ export function exactWinningLegRecords(legs: StatsLeg[], sideId: string, incompl
 export function buildX01ProMatchReport(config: X01ConfigV3, state: X01MatchStateV3, model: Model, date = new Date().toISOString(), raw: any[] = []): X01ProMatchReportV1 | undefined {
   // Floating replay currently does not model entry gates (double/master in).
   // Do not publish a derived report from a replay with unsupported entry rules.
-  if (config.inMode !== 'single' || !model.sides.length) return undefined;
+  if (!supportsX01ProEntry(config.inMode) || !model.sides.length) return undefined;
   const {legs, sides} = model;
   // A gap in a replay can leave the current score correct but invalidate earlier records.
   const gap = legs.some((l,i)=>i===0 ? l.set!==1||l.leg!==1 : l.set===legs[i-1].set ? l.leg!==legs[i-1].leg+1 : l.set!==legs[i-1].set+1||l.leg!==1)
     || legs.some(l=>!l.current&&!l.visits.some(v=>v.finish));
   const incomplete = model.incomplete || gap;
-  const uncertain=(v:StatsVisit)=>v.scoreOnly || (v.rawIndices||[]).some(i=>raw[i]?.autoFilled||raw[i]?.missingAsMiss||raw[i]?.source==='missing_dart_miss');
+  const uncertain=(v:StatsVisit)=>isEstimatedX01Visit(v) || (v.rawIndices||[]).some(i=>raw[i]?.autoFilled||raw[i]?.missingAsMiss||raw[i]?.source==='missing_dart_miss');
   const visits = legs.flatMap(l=>l.visits);
   if (!visits.length) return undefined;
   const estimated = visits.some(uncertain);

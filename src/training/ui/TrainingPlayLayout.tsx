@@ -1,11 +1,16 @@
 import React from "react";
+import { useAwenaOptional } from "../../awena/AwenaProvider";
+import { summarizeDartSets } from "../../awena/AwenaCoachP19";
+import { publishTrainingCoach } from "../../awena/AwenaCoachP18";
+import { TRAINING_EXERCISE_CATALOG } from "../catalog/trainingExerciseCatalog";
+import { buildTrainingExerciseDetail } from "../catalog/trainingExerciseDetails";
 import TrainingHistoryCompare from "./TrainingHistoryCompare";
 import { useTheme } from "../../contexts/ThemeContext";
 import TrainingHeader from "./TrainingHeader";
 import HubGlyph from "./TrainingHubGlyph";
 import { BottomNavIcon } from "../../components/BottomNav";
 import { getTrainingDetailedSessions } from "../stats/trainingStatsHub";
-import { buildExerciseInsights, previousExerciseSessions, buildLiveVisitInsights, buildDartSetInsights, buildVisitRhythm, TRAINING_BOARD_ORDER, trainingBoardWedge, type LiveTrainingVisit, type TrainingPlanStep } from "../stats/trainingPlayInsights";
+import { buildExerciseInsights, previousExerciseSessions, buildLiveVisitInsights, buildDartSetInsights, dartSetInsightKey, buildVisitRhythm, TRAINING_BOARD_ORDER, trainingBoardWedge, type LiveTrainingVisit, type TrainingPlanStep } from "../stats/trainingPlayInsights";
 import "./trainingResponsive.css";
 
 export type TrainingKpi = {
@@ -61,6 +66,7 @@ export default function TrainingPlayLayout({
   children: React.ReactNode;
 }) {
   const { theme } = useTheme();
+  const awena = useAwenaOptional();
   const [panel, setPanel] = React.useState<"stats" | "performance" | "records" | "rules" | "actions" | "config" | "player" | "plan" | "compare" | null>(null);
   React.useEffect(() => {
     if (!panel) return;
@@ -105,16 +111,47 @@ export default function TrainingPlayLayout({
   const avatar = participant?.avatarDataUrl || participant?.avatarUrl || undefined;
   const detailStats = [...(stats || []), ...shownKpis.filter(k => !(stats || []).some(s => s.label === k.label))];
   const historyId = historyParticipantId ?? participant?.id;
+  const [historyRevision, bumpHistoryRevision] = React.useReducer(n=>n+1,0);
+  React.useEffect(()=>{
+    if(!historyId)return;
+    const refresh=()=>bumpHistoryRevision();
+    window.addEventListener("dc-training-history-updated",refresh);
+    return ()=>window.removeEventListener("dc-training-history-updated",refresh);
+  },[historyId]);
   const history = React.useMemo(() => {
     if (!historyExerciseId || !historyId) return [];
     try { return previousExerciseSessions(getTrainingDetailedSessions({modeId:"training_lab",participantId:String(historyId)}), historyExerciseId, sessionStartedAt); }
     catch { return []; }
-  }, [historyExerciseId, historyId, panel, sessionStartedAt]);
+  }, [historyExerciseId, historyId, panel, sessionStartedAt, historyRevision]);
   const historyForCompare = React.useMemo(()=> {
     if (panel!=="compare" || !historyId) return [];
     try {return getTrainingDetailedSessions({participantId:String(historyId),modeId:historyModeId || (historyExerciseId?"training_lab":tickerId==="finish_do"?"training_finish_do":tickerId==="tour_horloge"?"training_clock":tickerId)}).filter(row=>!historyExerciseId || String(row.metrics?.exerciseId||row.config?.exerciseId||"")===historyExerciseId); } catch {return [];}
-  },[panel,historyId,historyModeId,historyExerciseId,tickerId]);
+  },[panel,historyId,historyModeId,historyExerciseId,tickerId,historyRevision]);
   const insights = React.useMemo(()=>buildExerciseInsights(history),[history]);
+  const exerciseDefinition = React.useMemo(() => TRAINING_EXERCISE_CATALOG.find(e=>e.id===historyExerciseId), [historyExerciseId]);
+  const exerciseDetail = React.useMemo(() => exerciseDefinition ? buildTrainingExerciseDetail(exerciseDefinition) : null, [exerciseDefinition]);
+  const coachEnabled = !!exerciseDefinition && !!exerciseDetail && tickerId === "training_center" && !!awena?.settings.enabled && awena.settings.interventionMode !== "off";
+  React.useLayoutEffect(() => {
+    if (!coachEnabled || !exerciseDefinition || !exerciseDetail) return;
+    return publishTrainingCoach(() => {
+      const data = buildLiveVisitInsights(liveVisits || [], dartCount);
+      const scalar = (value: React.ReactNode) => typeof value === "string" || typeof value === "number" ? String(value) : "";
+      const measured = typeof performance === "number" && Number.isFinite(performance) && performance >= 0 && performance <= 100 ? Math.round(performance) : null;
+      return { id: exerciseDefinition.id, title: exerciseDefinition.title, session: `${sessionStartedAt ?? "current"}-${participantIndex ?? 1}`,
+        target: scalar(target), objective: exerciseDetail.objective, darts: dartCount,
+        score: scalar(playerScore) ? `${playerScoreLabel} : ${scalar(playerScore)}.` : "", performance: measured,
+        goal: performanceTarget, final: !!performanceFinal, rules: exerciseDetail.rules, format: exerciseDetail.format,
+        next: exerciseDetail.nextObjective, previous: insights.last?.score ?? null, exact: data.known,
+        misses: data.counts.MISS, unknown: data.unknown,
+        compareSets: () => {
+          if(!historyId || !historyExerciseId || !sessionStartedAt) return {summary:"Historique comparable indisponible.",detail:"Il faut identifier le joueur, l’exercice et le début de la séance pour exclure la séance actuelle."};
+          try {
+            const rows=previousExerciseSessions(getTrainingDetailedSessions({modeId:"training_lab",participantId:String(historyId)}),historyExerciseId,sessionStartedAt);
+            return summarizeDartSets(buildDartSetInsights(rows),currentDartSet ? {...currentDartSet,key:dartSetInsightKey(currentDartSet)} : null);
+          } catch {return {summary:"Historique indisponible.",detail:"Réessaie après le chargement des données d’entraînement."};}
+        } };
+    });
+  });
   const bestPerformance = insights.best?.score ?? null;
   const scoreText = (value?: number | null) => value == null || !Number.isFinite(value) ? "—" : `${Math.round(value)}/100`;
   const dateText = (value?:number) => value && Number.isFinite(value) ? new Date(value).toLocaleDateString(undefined,{day:"2-digit",month:"short",year:"numeric"}) : "Date indisponible";
@@ -123,7 +160,7 @@ export default function TrainingPlayLayout({
   const live = panel === "stats" && liveVisits ? buildLiveVisitInsights(liveVisits,dartCount) : null;
   const rhythm = live && !live.invalid ? buildVisitRhythm(live) : [];
   const setInsights = panel === "performance" || panel === "records" ? buildDartSetInsights(history) : [];
-  const activeSet = setInsights.find(set=>set.id===currentDartSet?.id);
+  const activeSet = setInsights.find(set=>set.key===dartSetInsightKey(currentDartSet));
   const recordDelta = performance != null && Number.isFinite(performance) && bestPerformance != null ? Math.round(performance)-bestPerformance : null;
   const completedSteps = planSteps?.filter(step=>step.status === "success" || step.status === "failed" || step.status === "unknown").length ?? 0;
   const panelLabels = { stats:"STATISTIQUES", performance:"PERFORMANCES", records:"RECORDS PERSONNELS", rules:"RÈGLES", actions:"ACTIONS", config:"CONFIGURATION", player:"JOUEUR ACTIF", plan:"PROGRESSION DU PLAN", compare:"COMPARER MES SÉANCES" };
@@ -161,7 +198,6 @@ export default function TrainingPlayLayout({
         {historyExerciseId ? <>
           {!!shownKpis.length && <div className="mssTrainingLiveKpis" aria-label="Indicateurs en direct">{shownKpis.slice(0,3).map((item,i)=><div key={`${item.label}-${i}`}><span>{item.label}</span><strong>{item.value}</strong></div>)}</div>}
           <div className="mssTrainingQuickInsights" aria-label="Statistiques, performances et records">
-            <button type="button" onClick={()=>setPanel("stats")}><BottomNavIcon name="stats" size={20}/><span>STATS</span></button>
             <button type="button" onClick={()=>setPanel("performance")}><HubGlyph name="progress" size={20}/><span>PERFORMANCES</span><strong>{scoreText(performance)}</strong></button>
             <button type="button" onClick={()=>setPanel("records")}><HubGlyph name="records" size={20}/><span>RECORDS</span><strong>{scoreText(bestPerformance)}</strong></button>
           </div>
@@ -179,13 +215,13 @@ export default function TrainingPlayLayout({
       <button type="button" onClick={()=>setPanel("stats")}><BottomNavIcon name="stats" size={22}/><span>STATS</span></button>
     </nav>
     {panel && <div className="mssTrainingStatsBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPanel(null); }}>
-      <section className="mssTrainingStatsSheet" role="dialog" aria-modal="true" aria-label={panelLabels[panel]}>
-        <div className="mssTrainingStatsTop"><div><small>{panelLabels[panel]}</small><h2>{eyebrow || title}</h2></div><button type="button" onClick={() => setPanel(null)} aria-label="Fermer">×</button></div>
-        {(["stats","performance","records"].includes(panel) && historyExerciseId) && <nav className="mssTrainingInsightTabs" aria-label="Indicateurs"><button type="button" aria-pressed={panel==="stats"} onClick={()=>setPanel("stats")}>STATS</button><button type="button" aria-pressed={panel==="performance"} onClick={()=>setPanel("performance")}>PERFORMANCES</button><button type="button" aria-pressed={panel==="records"} onClick={()=>setPanel("records")}>RECORDS</button></nav>}
+      <section className="mssTrainingStatsSheet mssTrainingStatsSheetP18" role="dialog" aria-modal="true" aria-label={panelLabels[panel]}>
+        <div className="mssTrainingModalHeaderP18"><div className="mssTrainingStatsTop"><div><small>{panelLabels[panel]}</small><h2>{eyebrow || title}</h2></div><button type="button" onClick={() => setPanel(null)} aria-label="Fermer">×</button></div>
+        {(["stats","performance","records"].includes(panel) && historyExerciseId) && <nav className="mssTrainingInsightTabs" aria-label="Indicateurs"><button type="button" aria-pressed={panel==="stats"} onClick={()=>setPanel("stats")}><BottomNavIcon name="stats" size={20}/>STATS</button><button type="button" aria-pressed={panel==="performance"} onClick={()=>setPanel("performance")}><HubGlyph name="progress" size={20}/>PERFORMANCES</button><button type="button" aria-pressed={panel==="records"} onClick={()=>setPanel("records")}><HubGlyph name="records" size={20}/>RECORDS</button></nav>}</div><div className="mssTrainingModalBodyP18" key={panel}>
         {panel === "compare" ? <TrainingHistoryCompare rows={historyForCompare}/> : panel === "performance" ? <>
           <div className="mssTrainingInsightHero"><small>{performanceFinal ? "PERFORMANCE FINALE" : "PERFORMANCE EN COURS · PROVISOIRE"}</small><strong>{scoreText(performance)}</strong>{performanceTarget != null && <span>Objectif Awena : {scoreText(performanceTarget)}</span>}</div>
           <div className="mssTrainingStatsGrid"><div><small>DERNIÈRE PERFORMANCE</small><strong>{scoreText(insights.last?.score)}</strong>{insights.last && <span>{dateText(insights.last.row.endedAt)}</span>}</div><div><small>ÉCART À LA DERNIÈRE</small><strong>{deltaText}</strong>{!performanceFinal && <span>Comparaison provisoire</span>}</div><div><small>MOYENNE DES 5 DERNIÈRES</small><strong>{scoreText(insights.average)}</strong><span>{insights.recent.length} séance(s) mesurée(s)</span></div><div><small>SESSIONS MESURÉES</small><strong>{insights.measuredCount}</strong></div></div>
-          {insights.recent.length > 0 ? <div className="mssTrainingHistoryBars" aria-label="Cinq dernières performances"><h3>HISTORIQUE RÉCENT</h3>{insights.recent.map(({row,score},i)=><div key={row.id || i}><span>{dateText(row.endedAt)}</span><div><i style={{width:`${score}%`}}/></div><b>{score}/100</b></div>)}</div> : <p>Aucune performance précédente mesurée pour cet exercice et ce joueur.</p>}
+          {insights.recent.length > 0 ? <details className="mssTrainingSectorDetails"><summary>Historique des 5 dernières performances</summary><div className="mssTrainingHistoryBars" aria-label="Cinq dernières performances">{insights.recent.map(({row,score},i)=><div key={row.id || i}><span>{dateText(row.endedAt)}</span><div><i style={{width:`${score}%`}}/></div><b>{score}/100</b></div>)}</div></details> : <p>Aucune performance précédente mesurée pour cet exercice et ce joueur.</p>}
           {performance == null && <p>La performance sera affichée dès que cet exercice fournit un résultat mesurable.</p>}
           {recordDelta != null && <div className="mssTrainingRecordCompare"><small>ÉCART AU RECORD PERSONNEL{performanceFinal ? "" : " · PROVISOIRE"}</small><strong>{`${recordDelta>0?"+":""}${recordDelta} pts`}</strong><span>{recordDelta>0 ? (performanceFinal ? "Record dépassé" : "Au-dessus du record précédent") : recordDelta===0 ? "Record égalé" : "Sous le record précédent"}</span></div>}
           {currentDartSet && <div className="mssTrainingRecordCompare"><small>DARTSET ACTUEL</small><strong>{currentDartSet.name}</strong><span>{activeSet ? `Record : ${scoreText(activeSet.best?.score)} · ${activeSet.sessions} séance(s)` : "Aucune séance précédente avec ce dartset"}</span></div>}
@@ -193,19 +229,20 @@ export default function TrainingPlayLayout({
           <div className="mssTrainingInsightHero"><HubGlyph name="records" size={28}/><small>MEILLEURE PERFORMANCE</small><strong>{scoreText(bestPerformance)}</strong>{insights.best && <span>{dateText(insights.best.row.endedAt)}</span>}</div>
           <div className="mssTrainingStatsGrid"><div><small>SÉANCES ENREGISTRÉES</small><strong>{history.length}</strong></div><div><small>OBJECTIFS VALIDÉS</small><strong>{insights.successes}/{history.length}</strong><span>{insights.successRate == null ? "—" : `${insights.successRate} % de réussite`}</span></div><div><small>SCORE BRUT MAX.</small><strong>{insights.maxPoints ?? "—"}</strong></div><div><small>MOINS DE FLÉCHETTES · RÉUSSITE</small><strong>{insights.fewestDarts ?? "—"}</strong></div></div>
           {recordDelta != null && <div className="mssTrainingRecordCompare"><small>{performanceFinal ? "RÉSULTAT ACTUEL" : "TENTATIVE EN COURS · PROVISOIRE"}</small><strong>{scoreText(performance)}</strong><span>{`${recordDelta>0?"+":""}${recordDelta} pts`} par rapport au record précédent</span></div>}
-          {!!setInsights.length && <section className="mssTrainingVisitSection"><h3>RECORDS PAR DARTSET</h3>{setInsights.map(set=><div className="mssTrainingSetRow" key={set.id}><span><b>{set.name}</b>{set.id===currentDartSet?.id && <small> · ACTUEL</small>}<small>{set.sessions} séance(s) · moyenne récente {scoreText(set.average)} · {set.measuredCount} mesurée(s)<br/>Réussite : {set.successRate==null?"—":`${set.successRate} %`} · minimum réussi : {set.fewestDarts??"—"} fl.</small></span><strong>{scoreText(set.best?.score)}</strong></div>)}<p>Les séances sans dartset renseigné ne sont pas attribuées à un matériel.</p></section>}
+          {!!setInsights.length && <details className="mssTrainingSectorDetails"><summary>Records par dartset · {setInsights.length}</summary>{setInsights.map(set=><div className="mssTrainingSetRow" key={set.key}><span><b>{set.name}</b>{set.key===dartSetInsightKey(currentDartSet) && <small> · ACTUEL</small>}<small>{set.sessions} séance(s) · moyenne récente {scoreText(set.average)} · {set.measuredCount} mesurée(s)<br/>Réussite : {set.successRate==null?"—":`${set.successRate} %`} · minimum réussi : {set.fewestDarts??"—"} fl.</small></span><strong>{scoreText(set.best?.score)}</strong></div>)}<p>Les séances sans dartset renseigné ne sont pas attribuées à un matériel.</p></details>}
           <p>{history.length ? "Records des séances précédentes de cet exercice, pour le joueur actif. Le résultat actuel sera ajouté après la séance." : "Aucune séance précédente enregistrée pour cet exercice et ce joueur."}</p>
-        </> : panel === "plan" ? <div className="mssTrainingPlanDetails">{planSteps?.map((step,i)=><div key={i} data-status={step.status}><b>{i+1}</b><span>{step.title}<small>{({success:"Réussi",failed:"À retravailler",current:"En cours",pending:"À venir",unknown:"Terminée · résultat indisponible"})[step.status]}</small></span><strong>{scoreText(step.performance)}</strong></div>)}</div> : panel === "rules" ? <div>{rules || <p>Suivez votre objectif et validez chaque volée.</p>}</div> : panel === "config" ? <div>{config || <><p>{sessionObjective || eyebrow || title}</p>{progress && <p>{progress.label || "Objectif"} : {safeMax}</p>}<p>Les paramètres de cet exercice restent fixes pendant la séance.</p></>}</div> : panel === "actions" ? <div className="mssTrainingActionList">{actions}{coach && <div><strong>AWENA</strong>{coach}</div>}<button type="button" onClick={()=>setPanel(null)}>REPRENDRE</button><button type="button" onClick={()=>{setPanel(null);onExit();}}>QUITTER L’EXERCICE</button></div> : panel === "player" ? <div className="mssTrainingPlayerDetails">{avatar && <img src={avatar} alt=""/>}<strong>{portraitName}</strong><p>{playerScoreLabel} : {playerScore ?? 0}</p>{Number(participantTotal || 1)>1 && <p>Joueur {participantIndex || 1} / {participantTotal}</p>}</div> : <>
-        {historyId && <button className="mssTrainingUtilityButton" type="button" onClick={()=>setPanel("compare")}>COMPARER MES SÉANCES · DARTSETS</button>}
+        </> : panel === "plan" ? <div className="mssTrainingPlanDetails">{planSteps?.map((step,i)=><div key={i} data-status={step.status}><b>{i+1}</b><span>{step.title}<small>{({success:"Réussi",failed:"À retravailler",current:"En cours",pending:"À venir",unknown:"Terminée · résultat indisponible"})[step.status]}</small></span><strong>{scoreText(step.performance)}</strong></div>)}</div> : panel === "rules" ? <div>{rules || <p>Suivez votre objectif et validez chaque volée.</p>}</div> : panel === "config" ? <div>{config || <><p>{sessionObjective || eyebrow || title}</p>{progress && <p>{progress.label || "Objectif"} : {safeMax}</p>}<p>Les paramètres de cet exercice restent fixes pendant la séance.</p></>}</div> : panel === "actions" ? <div className="mssTrainingActionList">{actions}{coachEnabled && <button type="button" onClick={()=>{setPanel(null);awena?.openPanel();}}>DEMANDER À AWENA</button>}{coach && <div><strong>AWENA</strong>{coach}</div>}<button type="button" onClick={()=>setPanel(null)}>REPRENDRE</button><button type="button" onClick={()=>{setPanel(null);onExit();}}>QUITTER L’EXERCICE</button></div> : panel === "player" ? <div className="mssTrainingPlayerDetails">{avatar && <img src={avatar} alt=""/>}<strong>{portraitName}</strong><p>{playerScoreLabel} : {playerScore ?? 0}</p>{Number(participantTotal || 1)>1 && <p>Joueur {participantIndex || 1} / {participantTotal}</p>}</div> : <>
+        
         {onStats && <button className="mssTrainingUtilityButton" type="button" onClick={()=>{setPanel(null);onStats();}}>STATISTIQUES DÉTAILLÉES DU MODE</button>}
-        {statsContent}
-        <div className="mssTrainingStatsGrid">{detailStats.map((item, i) => <div key={`${item.label}-${i}`}><small>{item.label}</small><strong>{item.value}</strong>{item.sub && <span>{item.sub}</span>}</div>)}</div>
+        <div className="mssTrainingStatsGrid">{detailStats.slice(0,4).map((item, i) => <div key={`${item.label}-${i}`}><small>{item.label}</small><strong>{item.value}</strong>{item.sub && <span>{item.sub}</span>}</div>)}</div>
+        {detailStats.length>4&&<details className="mssTrainingSectorDetails"><summary>Autres indicateurs</summary><div className="mssTrainingStatsGrid">{detailStats.slice(4).map((item,i)=><div key={`${item.label}-${i}`}><small>{item.label}</small><strong>{item.value}</strong>{item.sub&&<span>{item.sub}</span>}</div>)}</div></details>}
+        {statsContent&&<details className="mssTrainingSectorDetails"><summary>Statistiques du mode</summary>{statsContent}</details>}
         {progress && <div className="mssTrainingStatsSummary">Progression : {Math.round(pct)} % • {Math.min(safeValue, safeMax)} / {safeMax} · {progress.label || "EXERCICE"}</div>}
         {live && <section className="mssTrainingVisitSection" aria-label="Détail des impacts">
-          <h3>VOLÉES VALIDÉES <span>{live.rows.length}</span></h3>
+          <h3>IMPACTS <span>{live.known}/{live.total}</span></h3>
           {live.invalid ? <p>Historique incohérent : détail indisponible.</p> : <>
             <p>{live.known}/{live.total} impacts exacts renseignés{live.unknown > 0 ? ` · ${live.unknown} sans zone connue` : ""}. Les points lancés ne sont pas nécessairement le score de jeu.</p>
-            {live.rows.length ? <div className="mssTrainingVisitList">{live.rows.slice().reverse().map(row=><div className="mssTrainingVisitRow" key={row.index}><b>#{row.number}</b><div className="mssTrainingVisitImpacts">{row.aggregate ? <span className="mssTrainingAggregate">Total seul · {row.darts} fl.</span> : row.labels.map((dart,i)=><span key={i} data-bed={dart.bed}>{dart.label}</span>)}</div><strong>{row.points ?? "—"}</strong></div>)}</div> : <p>Aucune volée détaillée enregistrée.</p>}
+            <details className="mssTrainingSectorDetails"><summary>Volées validées · {live.rows.length}</summary>{live.rows.length ? <div className="mssTrainingVisitList">{live.rows.slice().reverse().map(row=><div className="mssTrainingVisitRow" key={row.index}><b>#{row.number}</b><div className="mssTrainingVisitImpacts">{row.aggregate ? <span className="mssTrainingAggregate">Total seul · {row.darts} fl.</span> : row.labels.map((dart,i)=><span key={i} data-bed={dart.bed}>{dart.label}</span>)}</div><strong>{row.points ?? "—"}</strong></div>)}</div> : <p>Aucune volée détaillée enregistrée.</p>}</details>
             {!!live.known && <><h3>RÉPARTITION DES IMPACTS EXACTS</h3><div className="mssTrainingBedGrid">{(["S","D","T","BULL","DBULL","MISS"] as const).map(bed=><div key={bed} data-bed={bed}><small>{bed==="BULL"?"BULL25":bed==="DBULL"?"BULL50":bed}</small><strong>{live.counts[bed]}</strong></div>)}</div>
             <details className="mssTrainingSectorDetails"><summary>Cartographie des impacts · cible</summary>
               <TrainingImpactBoard live={live}/>
@@ -215,8 +252,10 @@ export default function TrainingPlayLayout({
             <details className="mssTrainingSectorDetails"><summary>Statistiques par secteur · S / D / T</summary><table><thead><tr><th>Secteur</th><th>S</th><th>D</th><th>T</th><th>Total</th></tr></thead><tbody>{live.sectors.map(row=><tr key={row.sector}><th>{row.sector}</th><td>{row.S}</td><td>{row.D}</td><td>{row.T}</td><td>{row.S+row.D+row.T}</td></tr>)}</tbody></table></details></>}
           </>}
         </section>}
-        {!statsContent && <p>Les indicateurs sont calculés à partir des fléchettes effectivement enregistrées. Une volée saisie uniquement par son total ne fournit pas de précision par segment.</p>}</>}
-      </section>
+        </>}
+        {historyId&&["stats","performance","records"].includes(panel)&&<button className="mssTrainingSkillLinkP18" type="button" onClick={()=>setPanel("compare")}><HubGlyph name="progress" size={24}/><span><b>COMPARER MES SÉANCES</b><small>Cartographies · précision · dartsets</small></span><span>›</span></button>}
+        {panel==="compare"&&<button type="button" className="mssTrainingUtilityButton" onClick={()=>setPanel("stats")}>‹ RETOUR AUX STATISTIQUES</button>}
+      </div></section>
     </div>}
   </div>;
 }

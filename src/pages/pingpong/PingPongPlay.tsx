@@ -1,3 +1,5 @@
+import { publishP19 } from "../../awena/AwenaCoachP19";
+import { useAwenaOptional } from "../../awena/AwenaProvider";
 // ============================================
 // src/pages/pingpong/PingPongPlay.tsx
 // ✅ UI calquée sur src/pages/petanque/PetanquePlay.tsx (mêmes helpers visuels wrap/card/boutons)
@@ -858,6 +860,7 @@ export default function PingPongPlay({ go, onFinish }: Props) {
     return resolveProfile(profilesList, id, sideBPlayers?.[idx] || String((st as any).sideB ?? ""));
   }, [isTeams, currentServe, teamBIds, profilesList, sideBPlayers, st]);
 
+  const awenaCoach = useAwenaOptional();
   const serverLabel = React.useMemo(() => {
     if (!currentServe) return "—";
     if (!is2v2 && !is2v1) return currentServe.side === "A" ? nameA : nameB;
@@ -866,6 +869,12 @@ export default function PingPongPlay({ go, onFinish }: Props) {
     const who = arr[currentServe.idx] || fallback;
     return `${who} (${currentServe.side}${currentServe.idx + 1})`;
   }, [currentServe, is2v2, is2v1, nameA, nameB, sideAPlayers, sideBPlayers]);
+  const p19Session = React.useRef(`ping-${Date.now()}`);
+  React.useLayoutEffect(()=>{
+    if (!awenaCoach?.settings.enabled || awenaCoach.settings.interventionMode === "off" || finished || !matchStarted || isTournante) return;
+    return publishP19("pingpong_play",()=>({route:"pingpong_play",sport:"pingpong",key:`${p19Session.current}-${matchStartedAt}-${setsA}-${setsB}`,title:"PING-PONG · CONSEIL",situation:`${nameA} ${ptsA} – ${ptsB} ${nameB}. Sets : ${setsA} – ${setsB}.`,advice:`${currentServe?`Service : ${serverLabel}. `:"Service non identifié. "}${winByTwo&&inDeuce?"Il faut deux points d’avance pour gagner le set.":`Objectif : ${pointsPerSet} points${winByTwo?" avec deux points d’avance":""}.`} Joue chaque échange sans précipitation.`,detail:`Match en ${setsToWin} set(s) gagnant(s). ${winByTwo?"Écart de deux points activé.":"Écart de deux points désactivé."} Le serveur indiqué provient du moteur de jeu, pas d’une estimation du score.`}));
+  });
+
 
   React.useEffect(() => {
     try {

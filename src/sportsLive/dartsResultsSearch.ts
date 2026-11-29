@@ -16,6 +16,8 @@ export type DartsResultsPage = {
   returned: number;
   nextArchiveOffset: number | null;
   nextArchiveCursor: string | null;
+  nextManagedCursor: string | null;
+  managedScanned: number;
   archivePartitions: number;
   archiveScanned: number;
   archiveMatchesExact: boolean;
@@ -29,6 +31,7 @@ export type DartsResultsPage = {
 
 export type DartsResultsFilters = {
   q?: string;
+  playerId?: string;
   year?: string;
   competition?: string;
   country?: string;
@@ -42,11 +45,13 @@ export type DartsResultsFilters = {
   skipPartnerFeeds?: boolean;
   skipLegacy?: boolean;
   skipV2?: boolean;
+  managedCursor?: string;
+  skipManaged?: boolean;
 };
 
 export async function searchDartsResults(filters: DartsResultsFilters, signal?: AbortSignal, sport = "darts"): Promise<DartsResultsPage> {
   const params = new URLSearchParams();
-  for (const key of ["q", "year", "competition", "country", "level", "source"] as const) {
+  for (const key of ["q", "playerId", "year", "competition", "country", "level", "source"] as const) {
     const value = String(filters[key] || "").trim();
     if (value) params.set(key, value);
   }
@@ -57,6 +62,9 @@ export async function searchDartsResults(filters: DartsResultsFilters, signal?: 
   if (filters.skipProviders) params.set("skipProviders","1");
   if (filters.skipPartnerFeeds) params.set("skipPartnerFeeds","1");
   if (filters.skipLegacy) params.set("skipLegacy","1");
+  if (filters.managedCursor) params.set("managedCursor",filters.managedCursor);
+  if (filters.skipManaged) params.set("skipManaged","1");
+  params.set("v","21");
   if (filters.skipV2) params.set("skipV2","1");
   const res = await fetch(`/api/sports-live/${encodeURIComponent(sport)}/results-search?${params.toString()}`, {
     method: "GET", headers: { Accept: "application/json" }, signal,
@@ -72,6 +80,8 @@ export async function searchDartsResults(filters: DartsResultsFilters, signal?: 
     returned: Number(body.returned) || body.results.length,
     nextArchiveOffset: Number.isInteger(body.nextArchiveOffset) ? body.nextArchiveOffset : null,
     nextArchiveCursor: typeof body.nextArchiveCursor === "string" ? body.nextArchiveCursor : null,
+    nextManagedCursor: typeof body.nextManagedCursor === "string" ? body.nextManagedCursor : null,
+    managedScanned: Number(body.managedScanned)||0,
     archivePartitions: Number(body.archivePartitions) || 0,
     archiveScanned: Number(body.archiveScanned) || 0,
     archiveMatchesExact: body.archiveMatchesExact === true,
