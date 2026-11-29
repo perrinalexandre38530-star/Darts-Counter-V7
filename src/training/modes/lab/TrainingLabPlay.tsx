@@ -1,3 +1,4 @@
+import { comparableTrainingPrograms } from "../../profile/trainingProgramComparison";
 import React from "react";
 import { buildLivePlanSteps } from "../../stats/trainingPlayInsights";
 import TrainingPlayLayout from "../../ui/TrainingPlayLayout";
@@ -6,7 +7,7 @@ import { standardTrainingInput } from "../../lib/adaptiveTrainingInput";
 import TrainingResultModal from "../../ui/TrainingResultModal";
 import TrainingCustomExercisePlay from "./TrainingCustomExercisePlay";
 import { appendTrainingVisit, recordSoloTrainingResult } from "../../stats/trainingSessionRecorder";
-import { getTrainingExercise } from "../../catalog/trainingExerciseCatalog";
+import { getTrainingExercise, sanitizeTrainingProgramIds } from "../../catalog/trainingExerciseCatalog";
 import { buildTrainingLiveAdaptation, buildTrainingLiveStepCoach, type TrainingLiveAdaptation } from "../../profile/trainingLiveCoach";
 import { buildTrainingSessionReview } from "../../profile/trainingSessionReview";
 import { chooseHistoryAwareNextFamily } from "../../profile/trainingSessionHistoryCoach";
@@ -28,7 +29,7 @@ type RunState = { darts: number; hits: number; points: number; progress: number;
 type ProgramStepResult = {
   exerciseId: string;
   exerciseTitle: string;
-  family: string;
+  family: TrainingExerciseFamily;
   success: boolean;
   darts: number;
   hits: number;
@@ -46,30 +47,43 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
   const accountParticipantId = String(config?.activeParticipant?.id || config?.selectedPlayerIds?.[0] || "").trim() || null;
   const initialProgramIds = React.useMemo(() => {
     const ids = Array.isArray(config?.programExerciseIds) ? config.programExerciseIds.map(String).filter(Boolean) : [];
+    if (ids.length > 1) {
+      const rows = Array.isArray(config?.resumeProgramResults) ? config.resumeProgramResults.slice(0,ids.length) : [];
+      rows.forEach((row:any,index:number)=>{if(row?.exerciseId)ids[index]=String(row.exerciseId);});
+      return sanitizeTrainingProgramIds(ids,rows.length);
+    }
     return ids.length ? ids : [String(config?.exerciseId || "")].filter(Boolean);
-  }, [config?.exerciseId, config?.programExerciseIds]);
+  }, [config?.exerciseId, config?.programExerciseIds, config?.resumeProgramResults]);
   const [programIds, setProgramIds] = React.useState<string[]>(initialProgramIds);
   const initialStepIndex = Math.max(0, Math.min(programIds.length - 1, Number(config?.resumeStepIndex) || 0));
   const [stepIndex, setStepIndex] = React.useState(initialStepIndex);
-  const [previewTarget, setPreviewTarget] = React.useState<string | null>(null);
+  const resumedComplete = programIds.length > 1 && Array.isArray(config?.resumeProgramResults) && config.resumeProgramResults.length >= programIds.length;
+  const [previewTarget, setPreviewTarget] = React.useState<{step:string;target:string}|null>(null);
   const exercise = React.useMemo(() => getTrainingExercise(programIds[Math.min(stepIndex, programIds.length - 1)] || config?.exerciseId), [config?.exerciseId, programIds, stepIndex]);
   const resumeExerciseDraft = config?.resumeExerciseDraft && String(config.resumeExerciseDraft.exerciseId || "") === String(exercise.id) ? config.resumeExerciseDraft : null;
   const startedAtRef = React.useRef(Number(resumeExerciseDraft?.startedAt) || Date.now());
-  const endedRef = React.useRef(false);
+  const endedRef = React.useRef(resumedComplete);
   const visitHistoryRef = React.useRef<any[]>(Array.isArray(resumeExerciseDraft?.visitHistory) ? resumeExerciseDraft.visitHistory : []);
   const stateRef = React.useRef<RunState>(resumeExerciseDraft?.state ? { ...emptyRun(), ...resumeExerciseDraft.state } : emptyRun());
   const [, force] = React.useReducer((n) => n + 1, 0);
   const [result, setResult] = React.useState<any>(null);
   const [programResults, setProgramResults] = React.useState<ProgramStepResult[]>(() => Array.isArray(config?.resumeProgramResults) ? config.resumeProgramResults : []);
-  const [programSummaryOpen, setProgramSummaryOpen] = React.useState(false);
+  const programResultsRef = React.useRef(programResults);
+  const [programSummaryOpen, setProgramSummaryOpen] = React.useState(resumedComplete);
   const [programRecordMessage, setProgramRecordMessage] = React.useState<string | null>(null);
   const [postSessionCoach, setPostSessionCoach] = React.useState<ReturnType<typeof buildPostSessionCoach> | null>(null);
   const [careerMessage, setCareerMessage] = React.useState<{ xp: number; text: string } | null>(null);
   const [liveAdaptation, setLiveAdaptation] = React.useState<TrainingLiveAdaptation | null>(null);
   const [exerciseFeedback, setExerciseFeedback] = React.useState<TrainingExercisePostSessionFeedback | null>(null);
   const programTrackedRef = React.useRef(false);
-  const plannedProgramIdsRef = React.useRef<string[]>(initialProgramIds.slice());
+  const plannedProgramIdsRef = React.useRef<string[]>(Array.isArray(config?.plannedProgramExerciseIds) ? config.plannedProgramExerciseIds.map(String) : initialProgramIds.slice());
 
+  const stepKey = `${stepIndex}:${exercise.id}`;
+  const activeStepRef = React.useRef(stepKey);
+  activeStepRef.current = stepKey;
+  const onPreviewTarget = React.useCallback((target:string|null)=>{
+    setPreviewTarget(prev=>target?{step:stepKey,target}:prev?.step===stepKey?null:prev);
+  },[stepKey]);
   const isProgram = programIds.length > 1;
   const totalSteps = programIds.length;
   const sequence = exercise.sequence || [];
@@ -111,12 +125,13 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
     startedAtRef.current = Date.now();
     endedRef.current = false;
     setResult(null);
+    setPreviewTarget(null);
     setLiveAdaptation(null);
     force();
   }, []);
 
   const finish = React.useCallback((success: boolean) => {
-    if (endedRef.current) return;
+    if (endedRef.current || activeStepRef.current !== stepKey) return;
     endedRef.current = true;
     const endedAt = Date.now();
     const s = stateRef.current;
@@ -174,8 +189,12 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
       performanceScore,
     };
     let adaptation: TrainingLiveAdaptation | null = null;
+    let nextAdaptIndex = stepIndex + 1;
     if (isProgram) {
-      const nextId = programIds[stepIndex + 1];
+      // Find the next exercise of this skill within the core, not an unrelated target.
+      const sameFamilyCore = programIds.findIndex((id,index)=>index>stepIndex&&getTrainingExercise(id).family===exercise.family&&buildTrainingLiveStepCoach(getTrainingExercise(id),index,totalSteps).phase==="core");
+      if (sameFamilyCore>=0) nextAdaptIndex=sameFamilyCore;
+      const nextId = programIds[nextAdaptIndex];
       const nextExercise = nextId ? getTrainingExercise(nextId) : null;
       adaptation = buildTrainingLiveAdaptation({
         exercise,
@@ -183,33 +202,36 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
         stepIndex,
         totalSteps,
         nextExercise,
+        nextStepIndex: nextAdaptIndex,
         usedExerciseIds: programIds,
         adaptive: !!config?.adaptiveDailyPlan,
       });
       setLiveAdaptation(adaptation);
-      if (adaptation.replacementExerciseId && stepIndex + 1 < programIds.length) {
-        setProgramIds((ids) => ids.map((id, index) => index === stepIndex + 1 ? adaptation!.replacementExerciseId! : id));
-      }
     }
     if (isProgram) {
-      const adaptedProgramIds = adaptation?.replacementExerciseId && stepIndex + 1 < programIds.length
-        ? programIds.map((id, index) => index === stepIndex + 1 ? adaptation!.replacementExerciseId! : id)
-        : programIds;
-      setProgramResults((rows) => {
-        const next = [...rows];
-        next[stepIndex] = stepResult;
-        saveTrainingProgramDraft({
-          programId: String(config?.programId || "program"),
-          programTitle: String(config?.programTitle || "Programme Training"),
-          durationMin: Math.max(0, Number(config?.programDurationMin) || 0),
-          exerciseIds: adaptedProgramIds,
-          focusFamily: (config?.programFocusFamily || config?.family || "balanced") as TrainingExerciseFamily | "balanced",
-          nextStepIndex: Math.min(totalSteps - 1, stepIndex + 1),
-          completedSteps: next.filter(Boolean) as any,
-          participantId: accountParticipantId,
-          dartSet: config?.dartSetsByParticipant?.[accountParticipantId || ""] ?? null,
-        });
-        return next;
+      const adaptedProgramIds = adaptation?.replacementExerciseId && nextAdaptIndex < programIds.length
+        ? programIds.map((id, index) => index === nextAdaptIndex ? adaptation!.replacementExerciseId! : id)
+        : [...programIds];
+      // Commit the exact exercise that supplied the objective, keypad and engine.
+      // No storage write inside a React updater (which can run twice in StrictMode).
+      const next = [...programResultsRef.current];
+      next[stepIndex] = stepResult;
+      programResultsRef.current = next;
+      adaptedProgramIds[stepIndex] = exercise.id;
+      setProgramIds([...adaptedProgramIds]);
+      setProgramResults(next);
+      saveTrainingProgramDraft({
+        programId: String(config?.programId || "program"),
+        programTitle: String(config?.programTitle || "Programme Training"),
+        durationMin: Math.max(0, Number(config?.programDurationMin) || 0),
+        exerciseIds: adaptedProgramIds,
+        plannedExerciseIds: plannedProgramIdsRef.current,
+        adaptiveDailyPlan: !!config?.adaptiveDailyPlan,
+        focusFamily: (config?.programFocusFamily || config?.family || "balanced") as TrainingExerciseFamily | "balanced",
+        nextStepIndex: stepIndex + 1,
+        completedSteps: next.filter(Boolean) as any,
+        participantId: accountParticipantId,
+        dartSet: config?.dartSetsByParticipant?.[accountParticipantId || ""] ?? null,
       });
     }
 
@@ -231,47 +253,51 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
       setExerciseFeedback(buildTrainingExercisePostSessionFeedback(exercise, accountParticipantId, progressionBefore, performanceScore));
     }
     setResult({ success: dailyChallengePassed, metrics, stats: makeTrainingStats({ darts: s.darts, hits: s.hits, points: s.points, startedAt: startedAtRef.current, endedAt }) });
-  }, [accountParticipantId, config, exercise, goal, individualExercise, isProgram, programIds, stepIndex, totalSteps]);
+  }, [accountParticipantId, config, exercise, goal, individualExercise, isProgram, programIds, stepIndex, stepKey, totalSteps]);
 
   const onVisit = React.useCallback((rawVisit: TrainingDart[]) => {
-    if (endedRef.current || !rawVisit.length) return;
+    if (endedRef.current || activeStepRef.current !== stepKey || !rawVisit.length) return;
     const s = stateRef.current;
     const allowed = Math.max(0, exercise.maxDarts - s.darts);
     const visit = rawVisit.slice(0, allowed);
     if (!visit.length) return;
-    appendTrainingVisit(visitHistoryRef.current, visit, { roundIndex: visitHistoryRef.current.length, exerciseId: exercise.id, programStep: stepIndex + 1 });
+    const processed: TrainingDart[] = [];
+    const recordVisit = () => appendTrainingVisit(visitHistoryRef.current, processed, { roundIndex: visitHistoryRef.current.length, exerciseId: exercise.id, programStep: stepIndex + 1 });
+    const finishVisit = (success: boolean) => { recordVisit(); force(); finish(success); };
 
     for (const dart of visit) {
       if (endedRef.current) break;
+      processed.push(dart);
       s.darts += 1;
       s.points += dart.score;
 
       if (exercise.engine === "target_hits") {
         if (trainingDartMatches(dart, exercise.target)) { s.hits += 1; s.progress += 1; }
-        if (s.progress >= goal) { force(); finish(true); return; }
+        if (s.progress >= goal) { finishVisit(true); return; }
       } else if (exercise.engine === "sequence") {
         const expected = sequence[s.progress];
         if (expected && trainingDartMatches(dart, expected)) { s.hits += 1; s.progress += 1; }
-        if (s.progress >= goal) { force(); finish(true); return; }
+        if (s.progress >= goal) { finishVisit(true); return; }
       } else if (exercise.engine === "score_darts") {
         if (!dart.miss) s.hits += 1;
-        if (s.points >= goal) { s.progress = goal; force(); finish(true); return; }
+        if (s.points >= goal) { s.progress = goal; finishVisit(true); return; }
       } else if (exercise.engine === "checkout") {
         s.checkoutTotal += dart.score;
         if (!dart.miss) s.hits += 1;
-        if (s.checkoutTotal === goal && isDoubleDart(dart)) { s.progress = goal; force(); finish(true); return; }
-        if (s.checkoutTotal >= goal) { force(); finish(false); return; }
+        if (s.checkoutTotal === goal && isDoubleDart(dart)) { s.progress = goal; finishVisit(true); return; }
+        if (s.checkoutTotal >= goal) { finishVisit(false); return; }
       }
 
-      if (s.darts >= exercise.maxDarts) { force(); finish(false); return; }
+      if (s.darts >= exercise.maxDarts) { finishVisit(false); return; }
     }
+    recordVisit();
     persistIndividualDraft();
     force();
-  }, [exercise, finish, goal, persistIndividualDraft, sequence, stepIndex]);
+  }, [exercise, finish, goal, persistIndividualDraft, sequence, stepIndex, stepKey]);
 
   const onQuickVisit = React.useCallback((total: number, dartCount: number) => {
     // Score-only is valid exclusively for the score_darts engine.
-    if (endedRef.current || exercise.engine !== "score_darts") return;
+    if (endedRef.current || activeStepRef.current !== stepKey || exercise.engine !== "score_darts") return;
     const remaining = Math.max(0, exercise.maxDarts - stateRef.current.darts);
     if (dartCount < 1 || dartCount > Math.min(3, remaining) || !Number.isInteger(total) || total < 0 || total > 60 * dartCount) return;
     const s = stateRef.current;
@@ -284,7 +310,7 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
     if (s.darts >= exercise.maxDarts) { force(); finish(false); return; }
     persistIndividualDraft();
     force();
-  }, [exercise, finish, goal, persistIndividualDraft, stepIndex]);
+  }, [exercise, finish, goal, persistIndividualDraft, stepIndex, stepKey]);
 
   const handleExit = React.useCallback(() => {
     if (isProgram && !programSummaryOpen) {
@@ -293,9 +319,11 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
         programTitle: String(config?.programTitle || "Programme Training"),
         durationMin: Math.max(0, Number(config?.programDurationMin) || 0),
         exerciseIds: programIds,
+        plannedExerciseIds: plannedProgramIdsRef.current,
+        adaptiveDailyPlan: !!config?.adaptiveDailyPlan,
         focusFamily: (config?.programFocusFamily || config?.family || "balanced") as TrainingExerciseFamily | "balanced",
-        nextStepIndex: result ? Math.min(totalSteps - 1, stepIndex + 1) : stepIndex,
-        completedSteps: programResults.filter(Boolean) as any,
+        nextStepIndex: programResultsRef.current.filter(Boolean).length,
+        completedSteps: programResultsRef.current.filter(Boolean) as any,
         participantId: accountParticipantId,
         dartSet: config?.dartSetsByParticipant?.[accountParticipantId || ""] ?? null,
       });
@@ -305,36 +333,40 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
   }, [accountParticipantId, config, individualExercise, isProgram, onExit, persistIndividualDraft, programIds, programResults, programSummaryOpen, result, stepIndex, totalSteps]);
 
   const closeResult = React.useCallback(() => {
+    if (!endedRef.current || !result || activeStepRef.current !== stepKey) return;
     if (isProgram && stepIndex + 1 < totalSteps) {
-      setStepIndex((index) => index + 1);
+      activeStepRef.current = `${stepIndex + 1}:${programIds[stepIndex + 1]}`;
+      setStepIndex(stepIndex + 1);
       resetForNextExercise();
       return;
     }
     if (isProgram) {
+      activeStepRef.current = "summary";
       setResult(null);
       setProgramSummaryOpen(true);
       return;
     }
     onExit();
-  }, [isProgram, onExit, resetForNextExercise, stepIndex, totalSteps]);
+  }, [isProgram, onExit, resetForNextExercise, result, programIds, stepIndex, stepKey, totalSteps]);
 
   const programSummary = React.useMemo(() => {
     const rows = programResults.filter(Boolean);
     const steps = rows.length;
     const successes = rows.filter((row) => row.success).length;
     const darts = rows.reduce((sum, row) => sum + row.darts, 0);
-    const hits = rows.reduce((sum, row) => sum + row.hits, 0);
+    const targetRows = rows.filter(row=>{const e=getTrainingExercise(row.exerciseId);return e.id===row.exerciseId&&(e.engine==="target_hits"||e.engine==="sequence")&&!row.precisionUnavailable;});
+    const hits = targetRows.reduce((sum, row) => sum + row.hits, 0);
     const performance = steps ? rows.reduce((sum, row) => sum + row.performanceScore, 0) / steps : 0;
-    const knownDarts = rows.reduce((sum, row) => sum + Math.max(0, row.darts - (row.aggregatedDarts || 0)), 0);
+    const knownDarts = targetRows.reduce((sum, row) => sum + Math.max(0, row.darts - (row.aggregatedDarts || 0)), 0);
     const accuracy = knownDarts ? (hits / knownDarts) * 100 : 0;
-    const precisionUnavailable = knownDarts === 0 && darts > 0;
+    const precisionUnavailable = knownDarts === 0;
     const best = rows.reduce<ProgramStepResult | null>((winner, row) => !winner || row.performanceScore > winner.performanceScore ? row : winner, null);
     return { rows, steps, successes, darts, accuracy, precisionUnavailable, performance, best };
   }, [programResults]);
 
   const sessionReview = React.useMemo(() => buildTrainingSessionReview({
     plannedExerciseIds: plannedProgramIdsRef.current,
-    actualExerciseIds: programIds,
+    actualExerciseIds: programSummary.rows.map(row=>row.exerciseId),
     rows: programSummary.rows as any,
   }), [programIds, programSummary.rows]);
 
@@ -343,7 +375,8 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
     programTrackedRef.current = true;
     clearTrainingProgramDraft(accountParticipantId);
     const previous = loadTrainingProgramSessions(accountParticipantId);
-    const previousBest = previous.reduce((best, row) => Math.max(best, row.performanceScore), 0);
+    const comparablePrevious = previous.filter(row=>comparableTrainingPrograms(row,{exerciseIds:programSummary.rows.map(r=>r.exerciseId)}));
+    const previousBest = comparablePrevious.reduce((best, row) => Math.max(best, row.performanceScore), 0);
     const currentRecord = recordTrainingProgramSession({
       programId: String(config?.programId || "program"),
       programTitle: String(config?.programTitle || "Programme Training"),
@@ -385,7 +418,7 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
       saveTrainingNextRecommendation(advice, accountParticipantId);
     }
     if (programSummary.performance > previousBest && programSummary.performance > 0) {
-      setProgramRecordMessage(previous.length ? `NOUVEAU RECORD DE SÉANCE • ${Math.round(programSummary.performance)}/100` : `PREMIÈRE RÉFÉRENCE • ${Math.round(programSummary.performance)}/100`);
+      setProgramRecordMessage(comparablePrevious.length ? `NOUVEAU RECORD DE SÉANCE • ${Math.round(programSummary.performance)}/100` : `PREMIÈRE RÉFÉRENCE • ${Math.round(programSummary.performance)}/100`);
     }
   }, [accountParticipantId, config?.programDurationMin, config?.programId, config?.programTitle, isProgram, programSummary, programSummaryOpen, sessionReview, totalSteps]);
 
@@ -408,6 +441,8 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
       participantTotal={Number(config?.activeParticipantTotal || 1)}
       historyExerciseId={exercise.id}
       historyParticipantId={accountParticipantId}
+      liveVisits={visitHistoryRef.current}
+      currentDartSet={config?.dartSetsByParticipant?.[accountParticipantId || ""] ?? null}
       sessionStartedAt={startedAtRef.current}
       performanceFinal={!!result}
       planSteps={isProgram ? buildLivePlanSteps(programIds.map(id=>getTrainingExercise(id).title),stepIndex,programResults) : undefined}
@@ -418,7 +453,7 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
       sessionObjective={exercise.engine === "target_hits" ? `Atteindre ${goal} impacts sur ${exercise.target}` : exercise.engine === "sequence" ? `Valider les ${goal} cibles du parcours` : exercise.engine === "score_darts" ? `Marquer ${goal} points en ${exercise.maxDarts} fléchettes maximum` : `Terminer ${goal} sur un double` }
       rules={<><p><b>{exercise.title}</b></p><p>{exercise.subtitle}</p>{isProgram && <p>Étape {stepIndex + 1} sur {totalSteps} du programme {config?.programTitle || "Training"}.</p>}</>}
       eyebrow={isProgram ? `ÉTAPE ${stepIndex + 1}/${totalSteps} • ${exercise.title}` : exercise.title}
-      target={previewTarget || target}
+      target={exercise.engine === "sequence" && previewTarget?.step===stepKey ? previewTarget.target : target}
       coach={isProgram ? <><strong>{liveStepCoach.phaseLabel} · {liveStepCoach.targetScore}/100</strong><p>{liveStepCoach.objective}</p><p>{liveStepCoach.cue}</p></> : undefined}
       roundLabel={Math.floor(s.darts / 3) + 1}
       dartsPlayed={s.darts}
@@ -438,13 +473,13 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
         { label: "RESTANTES", value: Math.max(0, exercise.maxDarts - s.darts) },
       ]}
     >
-      <TrainingDartPad key={`${stepIndex}:${exercise.id}`} inputProfile={standardTrainingInput(exercise, s.progress)} onPreviewTarget={setPreviewTarget} enableMethods disabled={!!result} onVisit={onVisit} onQuickVisit={onQuickVisit} allowQuickScore={exercise.engine === "score_darts"} maxQuickDarts={exercise.maxDarts - s.darts} maxVisitDarts={exercise.maxDarts - s.darts} storageKey={accountParticipantId || "training"} notice={<div style={{ fontSize: 10.5, textAlign: "center", opacity: .68 }}>{isProgram ? "Chaque étape est enregistrée séparément pour affiner le diagnostic Awena." : "Clavier et cible enregistrent les zones exactes. Score volée conserve le total sans inventer de précision."}</div>} />
+      <TrainingDartPad key={stepKey} inputProfile={standardTrainingInput(exercise, s.progress)} onPreviewTarget={onPreviewTarget} enableMethods disabled={!!result||programSummaryOpen} onVisit={onVisit} onQuickVisit={onQuickVisit} allowQuickScore={exercise.engine === "score_darts"} maxQuickDarts={exercise.maxDarts - s.darts} maxVisitDarts={exercise.maxDarts - s.darts} storageKey={accountParticipantId || "training"} notice={<div style={{ fontSize: 10.5, textAlign: "center", opacity: .68 }}>{isProgram ? "Chaque étape est enregistrée séparément pour affiner le diagnostic Awena." : "Clavier et cible enregistrent les zones exactes. Score volée conserve le total sans inventer de précision."}</div>} />
     </TrainingPlayLayout>
     <TrainingResultModal
       open={!!result}
       success={!!result?.success}
       title={isProgram ? `${result?.success ? "Étape réussie" : "Étape terminée"} — ${stepIndex + 1}/${totalSteps}` : result?.success ? "Exercice réussi" : "Objectif non atteint"}
-      coachFocus={exercise.title}
+      coachFocus={result?.metrics?.exerciseTitle || exercise.title}
       precisionAvailable={!!result && !result.metrics?.precisionUnavailable && !Number(result.metrics?.aggregatedDarts || 0)}
       correctiveRoute={result && individualExercise && onStartCorrection ? buildTrainingCorrectiveRoute(exercise, {
         success: !!result.success,
@@ -457,7 +492,7 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
         { label: "TOUCHES", value: "—" }, { label: "PRÉCISION", value: "Non mesurée" },
       ] : undefined}
       metrics={result ? [
-        { label: "EXERCICE", value: exercise.title },
+        { label: "EXERCICE", value: result.metrics.exerciseTitle },
         { label: "PROGRESSION", value: `${Math.round(result.metrics.completionPct)}%` },
         { label: "PRÉCISION", value: result.metrics.accuracyPct == null || Number(result.metrics?.aggregatedDarts || 0) > 0 ? "Non comparable" : `${Math.round(result.metrics.accuracyPct)}%` },
         { label: "PERFORMANCE", value: `${result.metrics.performanceScore}/100` },
@@ -472,13 +507,13 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
       <div style={{ width: "min(680px,100%)", maxHeight: "90vh", overflowY: "auto", borderRadius: 20, border: "1px solid rgba(255,142,112,.34)", background: "linear-gradient(155deg,rgba(15,22,34,.98),rgba(8,10,18,.98))", boxShadow: "0 24px 80px rgba(0,0,0,.55)", padding: 16 }}>
         <div style={{ fontSize: 9.5, color: "#ff9f8b", fontWeight: 950, letterSpacing: 1.2 }}>BILAN DE SÉANCE</div>
         <div style={{ marginTop: 5, fontSize: 18, fontWeight: 950 }}>{config?.programTitle || "Programme Training"}</div>
-        <div style={{ marginTop: 5, fontSize: 10.5, opacity: .62 }}>Toutes les étapes ont été enregistrées séparément dans ta progression.</div>
+        <div style={{ marginTop: 5, fontSize: 10.5, opacity: .62 }}>Résultats des exercices réellement joués. La performance mesure ce plan, pas ton niveau global.</div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 7, marginTop: 14 }}>
           {[
             ["RÉUSSIES", `${programSummary.successes}/${programSummary.steps}`],
             ["PERF.", `${Math.round(programSummary.performance)}/100`],
-            ["PRÉCISION", programSummary.precisionUnavailable ? "—" : `${Math.round(programSummary.accuracy)}%`],
+            ["CIBLES", programSummary.precisionUnavailable ? "—" : `${Math.round(programSummary.accuracy)}%`],
             ["DARTS", programSummary.darts],
           ].map(([label, value]) => <div key={String(label)} style={{ padding: "10px 5px", borderRadius: 12, background: "rgba(255,255,255,.045)", border: "1px solid rgba(255,255,255,.07)", textAlign: "center" }}><b style={{ fontSize: 13 }}>{value}</b><div style={{ marginTop: 3, fontSize: 7.5, opacity: .45 }}>{label}</div></div>)}
         </div>
@@ -530,8 +565,8 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
         <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 12 }}>
           {programSummary.rows.map((row, index) => <div key={`${row.exerciseId}-${index}`} style={{ display: "grid", gridTemplateColumns: "26px 1fr auto auto", gap: 8, alignItems: "center", padding: 9, borderRadius: 11, background: "rgba(255,255,255,.025)", border: "1px solid rgba(255,255,255,.06)" }}>
             <div style={{ width: 24, height: 24, borderRadius: 999, display: "grid", placeItems: "center", background: row.success ? "rgba(80,255,174,.13)" : "rgba(255,255,255,.06)", fontSize: 9, fontWeight: 950 }}>{index + 1}</div>
-            <div><b style={{ fontSize: 9.5 }}>{row.exerciseTitle}</b><div style={{ marginTop: 2, fontSize: 7.5, opacity: .46 }}>{row.family.toUpperCase()} • {row.darts} darts</div></div>
-            <div style={{ textAlign: "right" }}><b style={{ fontSize: 10 }}>{row.precisionUnavailable ? "—" : `${Math.round(row.accuracyPct)}%`}</b><div style={{ fontSize: 7, opacity: .42 }}>PRÉC.</div></div>
+            <div><b style={{ fontSize: 9.5 }}>{row.exerciseTitle}</b><div style={{ marginTop: 2, fontSize: 7.5, opacity: .46 }}>{String(row.family || getTrainingExercise(row.exerciseId).family).toUpperCase()} • {row.darts} fléchettes</div></div>
+            <div style={{ textAlign: "right" }}><b style={{ fontSize: 10 }}>{row.precisionUnavailable ? "—" : `${Math.round(row.accuracyPct)}%`}</b><div style={{ fontSize: 7, opacity: .42 }}>{["target_hits","sequence"].includes(getTrainingExercise(row.exerciseId).engine) ? "CIBLES" : "TOUCHES"}</div></div>
             <div style={{ minWidth: 38, textAlign: "right" }}><b style={{ fontSize: 11, color: row.success ? "#8cffcb" : "inherit" }}>{row.performanceScore}</b><div style={{ fontSize: 7, opacity: .42 }}>PERF.</div></div>
           </div>)}
         </div>
@@ -547,6 +582,6 @@ export default function TrainingLabPlay(props: { config: any; onExit: () => void
   const ids = Array.isArray(props.config?.programExerciseIds) ? props.config.programExerciseIds.map(String).filter(Boolean) : [];
   const exerciseId = ids.length ? ids[Math.max(0, Math.min(ids.length - 1, Number(props.config?.resumeStepIndex) || 0))] : String(props.config?.exerciseId || "");
   const exercise = getTrainingExercise(exerciseId);
-  if (exercise?.engine === "custom") return <TrainingCustomExercisePlay config={props.config} onExit={props.onExit} onStartCorrection={props.onStartCorrection} exercise={exercise} />;
+  if (ids.length <= 1 && exercise?.engine === "custom") return <TrainingCustomExercisePlay config={props.config} onExit={props.onExit} onStartCorrection={props.onStartCorrection} exercise={exercise} />;
   return <TrainingLabStandardPlay {...props} />;
 }

@@ -1,3 +1,4 @@
+import { compatiblePlanReplacement, trainingFamilyDifficulty } from "../../catalog/trainingPlanBalance";
 import TrainingDartSetChoice, { trainingSetSnapshot } from "../../ui/TrainingDartSetChoice";
 import React from "react";
 import GameDifficultyStars from "../../../components/GameDifficultyStars";
@@ -40,6 +41,7 @@ import { buildTrainingBlockCoach, buildTrainingCycleHistory } from "../../profil
 import { buildTrainingAdaptationCoach } from "../../profile/trainingAdaptationCoach";
 import { buildTrainingBlockHandoff, buildTrainingBlockReviews } from "../../profile/trainingBlockReview";
 import { buildTrainingActionCoach } from "../../profile/trainingActionCoach";
+import { buildTrainingTargetPriorities } from "../../profile/trainingTargetCoach";
 import { buildTrainingDailyPlan } from "../../profile/trainingDailyPlan";
 import { buildTrainingSessionHistoryCoach } from "../../profile/trainingSessionHistoryCoach";
 import { buildTrainingCoachingEffectiveness, chooseCoachingEffectiveNextFamily } from "../../profile/trainingCoachingEffectiveness";
@@ -212,8 +214,8 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
 
   const sessions = React.useMemo(() => {
     void revision;
-    return getTrainingDetailedSessions({ participantId: accountParticipantId || null, limit: 300 });
-  }, [revision]);
+    return accountParticipantId ? getTrainingDetailedSessions({ participantId: accountParticipantId, limit: 300 }) : [];
+  }, [revision, accountParticipantId]);
   const challengeSessions = React.useMemo(() => sessions.filter((row) => row.modeId === "training_challenges" && row.config?.trainingOrigin === "training_lab"), [sessions]);
   const launchChallengeExercise = React.useCallback((preset: ChallengeTrainingPreset) => {
     if (!onOpenChallenge || !accountParticipantId) return;
@@ -261,7 +263,8 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
   const cycleHistory = React.useMemo(() => buildTrainingCycleHistory(programSessions, 6), [programSessions]);
   const weekCoachPlan = React.useMemo(() => buildTrainingWeekCoachPlan(programSessions, preferences.weeklySessionTarget, recommendedFamily, loadSummary), [programSessions, preferences.weeklySessionTarget, recommendedFamily, loadSummary]);
   const actionCoach = React.useMemo(() => buildTrainingActionCoach(adaptationCoach, loadSummary, weekCoachPlan, cycleCoach, blockCoach), [adaptationCoach, loadSummary, weekCoachPlan, cycleCoach, blockCoach]);
-  const dailyPlan = React.useMemo(() => buildTrainingDailyPlan(actionCoach, loadSummary), [actionCoach, loadSummary]);
+  const targetPriorities = React.useMemo(() => buildTrainingTargetPriorities(sessions), [sessions]);
+  const dailyPlan = React.useMemo(() => buildTrainingDailyPlan(actionCoach, loadSummary, new Date(), targetPriorities, sessions), [actionCoach, loadSummary, targetPriorities, sessions]);
   const nextRecommendation = React.useMemo(() => { void revision; return loadTrainingNextRecommendation(accountParticipantId || null); }, [revision, accountParticipantId]);
   const progression = React.useMemo(() => buildTrainingProgression(sessions), [sessions]);
   const goalStatuses = React.useMemo(() => buildTrainingGoalStatuses(diagnosis, preferences.familyGoals), [diagnosis, preferences.familyGoals]);
@@ -274,7 +277,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
   const playerJourney = React.useMemo(() => buildTrainingPlayerJourney({ completedPrograms: career.completedPrograms, coveredFamilies: progression.filter((row) => row.sessions > 0).length, averagePerformance: career.averagePerformance, certifiedLevels: allSkillCertifications.map((item) => item.certifiedLevel) }), [career.completedPrograms, career.averagePerformance, progression, allSkillCertifications]);
   const dailyChallenge = React.useMemo(() => buildTrainingDailyChallenge(recommendedFamily, progression, sessions), [recommendedFamily, progression, sessions]);
   const prescription = React.useMemo(() => buildGoalAwareCoachPrescription(diagnosis, preferences.familyGoals, preferences.familyGoalDeadlines), [diagnosis, preferences.familyGoals, preferences.familyGoalDeadlines]);
-  const coachProgram = React.useMemo(() => buildCoachProgram(recommendedFamily), [recommendedFamily]);
+  const coachProgram = React.useMemo(() => buildCoachProgram(recommendedFamily, sessions), [recommendedFamily, sessions]);
   const programs = React.useMemo(() => {
     const base = [coachProgram, ...TRAINING_PROGRAMS];
     const baseIds = new Set(base.map((program) => program.id));
@@ -329,7 +332,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
     }
   }, [viewMode]);
   React.useEffect(() => { if (tab !== "exercises") setExerciseDetailId(null); }, [tab]);
-  const customProgram = React.useMemo(() => buildCustomProgram({ durationMin: customDuration, focusFamily: customFocus, intensity: customIntensity }), [customDuration, customFocus, customIntensity]);
+  const customProgram = React.useMemo(() => buildCustomProgram({ durationMin: customDuration, focusFamily: customFocus, intensity: customIntensity, history: sessions }), [customDuration, customFocus, customIntensity, sessions]);
   const quickStart = React.useMemo(() => buildTrainingQuickStart({
     hasDraft: Boolean(programDraft),
     assessmentAvailable: assessment.available,
@@ -392,15 +395,9 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
     });
   }, [unifiedCatalogItems, catalogProgressFilter, catalogSearch, catalogSort]);
   const focusNowItems = React.useMemo(() => {
-    const rows = TRAINING_EXERCISE_CATALOG.filter(exercise => !isTrainingTechnique(exercise)).map((exercise) => {
-      const personal = exerciseProgressionById.get(exercise.id) || buildTrainingExerciseProgression(exercise, []);
-      const priorityFamilyBoost = exercise.family === recommendedFamily ? -18 : 0;
-      const progressRank = personal.mastered ? 500 : personal.level > 0 ? 40 - personal.level * 7 : 180;
-      const difficultyFit = Math.abs(exercise.difficulty - Math.max(1, Math.min(5, personal.level || 1))) * 4;
-      return { exercise, personal, rank: progressRank + priorityFamilyBoost + difficultyFit };
-    });
-    return rows.filter((row) => !row.personal.mastered).sort((a, b) => a.rank - b.rank || a.exercise.title.localeCompare(b.exercise.title, "fr")).slice(0, 3);
-  }, [exerciseProgressionById, recommendedFamily]);
+    const ids=buildCustomProgram({durationMin:15,focusFamily:recommendedFamily,intensity:"standard",history:sessions}).exerciseIds.slice(0,3);
+    return ids.flatMap(id=>{const exercise=TRAINING_EXERCISE_CATALOG.find(e=>e.id===id);return exercise?[{exercise,personal:exerciseProgressionById.get(id)||buildTrainingExerciseProgression(exercise,[])}]:[];});
+  }, [exerciseProgressionById, recommendedFamily, sessions]);
   React.useEffect(() => {
     if (!focusNowItems.length) return;
     const before = loadTrainingDailyQueue(accountParticipantId || null);
@@ -454,18 +451,8 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
   const skillTrend = React.useMemo(() => buildTrainingSkillTrend(sessions as any[]), [sessions]);
   const priorityActionPlan = React.useMemo(() => {
     const priorityRow = skillTrend.rows.find((row) => row.family === skillTrend.priorityFamily);
-    const candidates = TRAINING_EXERCISE_CATALOG
-      .filter((exercise) => !isTrainingTechnique(exercise) && exercise.family === skillTrend.priorityFamily)
-      .map((exercise) => ({ exercise, personal: exerciseProgressionById.get(exercise.id) || buildTrainingExerciseProgression(exercise, []) }))
-      .filter((row) => !row.personal.mastered)
-      .sort((a, b) => {
-        const aStarted = a.personal.level > 0 ? 0 : 1;
-        const bStarted = b.personal.level > 0 ? 0 : 1;
-        if (aStarted !== bStarted) return aStarted - bStarted;
-        if (a.personal.level !== b.personal.level) return b.personal.level - a.personal.level;
-        return a.exercise.difficulty - b.exercise.difficulty || a.exercise.title.localeCompare(b.exercise.title, "fr");
-      })
-      .slice(0, 3);
+    const ids=buildCustomProgram({durationMin:15,focusFamily:skillTrend.priorityFamily,intensity:"standard",history:sessions}).exerciseIds.slice(0,3);
+    const candidates=ids.flatMap(id=>{const exercise=TRAINING_EXERCISE_CATALOG.find(e=>e.id===id);return exercise?[{exercise,personal:exerciseProgressionById.get(id)||buildTrainingExerciseProgression(exercise,[])}]:[];});
     const status = priorityRow?.status || "new";
     const headline = status === "decline"
       ? "Relancer cette compétence sans surcharger la séance"
@@ -475,7 +462,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
           ? "Sortir du plateau avec trois objectifs courts"
           : "Construire une première référence solide";
     return { family: skillTrend.priorityFamily, status, headline, items: candidates };
-  }, [exerciseProgressionById, skillTrend]);
+  }, [exerciseProgressionById, skillTrend, sessions]);
   const usePriorityPlanAsDailyQueue = React.useCallback(() => {
     if (!priorityActionPlan.items.length) return;
     saveTrainingDailyQueue(accountParticipantId || null, priorityActionPlan.items.map((row) => row.exercise.id));
@@ -484,7 +471,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
   const replaceDailyQueueItem = React.useCallback((exerciseId: string) => {
     const current = loadTrainingDailyQueue(accountParticipantId || null);
     const used = new Set(current.exerciseIds);
-    const candidates = TRAINING_EXERCISE_CATALOG.filter(exercise => !isTrainingTechnique(exercise)).map((exercise) => ({ exercise, personal: exerciseProgressionById.get(exercise.id) || buildTrainingExerciseProgression(exercise, []) }))
+    const candidates = TRAINING_EXERCISE_CATALOG.filter(exercise => compatiblePlanReplacement(exercise,current.exerciseIds,current.exerciseIds.indexOf(exerciseId))&&exercise.difficulty<=trainingFamilyDifficulty(exercise.family,"standard",sessions)&&!current.exerciseIds.some(id=>id!==exerciseId&&TRAINING_EXERCISE_CATALOG.find(e=>e.id===id)?.family===exercise.family)).map((exercise) => ({ exercise, personal: exerciseProgressionById.get(exercise.id) || buildTrainingExerciseProgression(exercise, []) }))
       .filter((row) => !row.personal.mastered && !used.has(row.exercise.id))
       .sort((a, b) => {
         const ar = (a.exercise.family === recommendedFamily ? -20 : 0) + (a.personal.level > 0 ? 0 : 40) + a.exercise.difficulty;
@@ -495,7 +482,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
     if (!replacement) return;
     saveTrainingDailyQueue(accountParticipantId || null, current.exerciseIds.map((id) => id === exerciseId ? replacement : id));
     setDailyQueueRevision((value) => value + 1);
-  }, [accountParticipantId, exerciseProgressionById, recommendedFamily]);
+  }, [accountParticipantId, exerciseProgressionById, recommendedFamily, sessions]);
   const rebuildDailyQueue = React.useCallback(() => {
     saveTrainingDailyQueue(accountParticipantId || null, focusNowItems.map((row) => row.exercise.id));
     setDailyQueueRevision((value) => value + 1);
@@ -670,6 +657,8 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
       sessionKind: "program",
       resumeStepIndex: programDraft.nextStepIndex,
       resumeProgramResults: programDraft.completedSteps,
+      plannedProgramExerciseIds: programDraft.plannedExerciseIds,
+      adaptiveDailyPlan: programDraft.adaptiveDailyPlan,
       dartSetsByParticipant: {[accountParticipantId]: programDraft.dartSet ?? null},
       ...accountParticipantConfig,
     });
@@ -776,7 +765,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
             <button type="button" onClick={() => { setDetailSheet(null); setShowQuickGuide(true); }} style={{ width: "100%", marginTop: 9, padding: 9, borderRadius: 11, border: "1px solid rgba(255,142,112,.15)", background: "rgba(255,142,112,.05)", color: "inherit", fontSize: 7.5, fontWeight: 950, cursor: "pointer" }}>OUVRIR LE GUIDE EXPRESS</button>
           </FloatingDetailSheet>}
           {detailSheet === "resume" && programDraft && <FloatingDetailSheet title={programDraft.programTitle} eyebrow="PROGRAMME INTERROMPU" icon="history" onClose={() => setDetailSheet(null)}>
-            <div style={{ fontSize: 9, lineHeight: 1.5, opacity: .68 }}>Étape {programDraft.nextStepIndex + 1}/{programDraft.exerciseIds.length} • {programDraft.completedSteps.length} déjà enregistrée{programDraft.completedSteps.length > 1 ? "s" : ""}.</div>
+            <div style={{ fontSize: 9, lineHeight: 1.5, opacity: .68 }}>Étape {Math.min(programDraft.nextStepIndex + 1,programDraft.exerciseIds.length)}/{programDraft.exerciseIds.length} • {programDraft.completedSteps.length} déjà enregistrée{programDraft.completedSteps.length > 1 ? "s" : ""}.</div>
             <div style={{ marginTop: 4, fontSize: 7.2, opacity: .42 }}>Sauvegardé {new Date(programDraft.savedAt).toLocaleString()}</div>
             <div style={{ display: "flex", gap: 7, marginTop: 11 }}>
               <button type="button" disabled={!resolved.length} onClick={() => { setDetailSheet(null); resumeProgramDraft(); }} style={{ flex: 1, padding: 10, borderRadius: 11, border: "1px solid rgba(255,159,139,.32)", background: "rgba(255,159,139,.08)", color: "inherit", fontSize: 8, fontWeight: 950, cursor: "pointer" }}>REPRENDRE</button>
@@ -822,6 +811,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
             <div className="mssTrainingWelcomeMetrics" style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8, position: "relative" }}>
               {[{ label: "SÉANCES", value: String(programSessions.length), color: "#ff9f8b" }, { label: "MOYENNE", value: `${Math.round(career.averagePerformance || 0)}/100`, color: "#9fffc2" }, { label: "PLAN", value: `${dailyPlan.durationMin} min`, color: "#ff9f8b" }].map(item => <div key={item.label} style={{ minWidth: 0, padding: "9px 6px", textAlign: "center", borderRadius: 12, border: "1px solid rgba(255,255,255,.12)", background: "rgba(2,7,13,.43)" }}><div style={{ fontSize: 9, fontWeight: 950, letterSpacing: .6, opacity: .7 }}>{item.label}</div><div style={{ marginTop: 4, fontSize: "clamp(13px,3.6vw,21px)", fontWeight: 1000, color: item.color }}>{item.value}</div></div>)}
             </div>
+            {dailyPlan.targetPriority && <div style={{marginTop:10,color:"#ffd1c4",fontSize:12,lineHeight:1.4}}><b>AWENA · {dailyPlan.targetPriority.target === "DBULL" ? "BULL50" : dailyPlan.targetPriority.target === "BULL" ? "BULL25" : dailyPlan.targetPriority.target}</b> · {Math.round(dailyPlan.targetPriority.rate)} % de réussite sur {dailyPlan.targetPriority.darts} tentatives. Cible renforcée dans le plan du jour.</div>}
             <div className="mssTrainingWelcomeActions" style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 13, position: "relative" }}>
               <button type="button" disabled={!resolved.length} onClick={() => startProgram(dailyPlan.program, { adaptiveDailyPlan: true, dailyPlanDateKey: dailyPlan.dateKey })} style={{ flex: "1 1 160px", minHeight: 44, padding: "10px 12px", borderRadius: 12, border: "1px solid rgba(255,142,112,.65)", color: "#24130f", background: "linear-gradient(120deg,#ffd1c4,#e88875)", boxShadow: "0 6px 20px rgba(216,110,96,.2)", fontWeight: 1000, cursor: resolved.length ? "pointer" : "not-allowed", opacity: resolved.length ? 1 : .5 }}>▶ LANCER MON PLAN</button>
               <button type="button" onClick={() => { setTab("exercises"); setExercisePanel("catalog"); }} style={{ flex: "1 1 120px", minHeight: 44, padding: "10px 12px", borderRadius: 12, border: "1px solid rgba(255,255,255,.18)", color: "inherit", background: "rgba(255,255,255,.08)", fontWeight: 900, cursor: "pointer" }}>CHOISIR UN EXERCICE</button>
@@ -835,7 +825,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
             </div>
             <div className="mssTrainingHubNextBody">
               <div className="mssTrainingHubNextCopy"><strong>{programDraft?.programTitle || pausedExerciseDrafts[0]?.exercise.title || actionCoach.title}</strong>
-                <small>{programDraft ? `Étape ${programDraft.nextStepIndex + 1}/${programDraft.exerciseIds.length}` : pausedExerciseDrafts.length ? "Reprendre sans perdre sa progression" : `${actionCoach.durationMin} MIN · ${actionCoach.familyLabel}`}</small></div>
+                <small>{programDraft ? `Étape ${Math.min(programDraft.nextStepIndex + 1,programDraft.exerciseIds.length)}/${programDraft.exerciseIds.length}` : pausedExerciseDrafts.length ? "Reprendre sans perdre sa progression" : `${actionCoach.durationMin} MIN · ${actionCoach.familyLabel}`}</small></div>
               <button type="button" disabled={!resolved.length} onClick={() => {
                 if (programDraft) { resumeProgramDraft(); return; }
                 if (pausedExerciseDrafts.length) { setTab("exercises"); setExercisePanel("catalog"); openExerciseDetail(pausedExerciseDrafts[0].exercise.id); return; }
@@ -926,7 +916,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
             <div style={{ marginTop: 6, display: "flex", justifyContent: "flex-end" }}><button type="button" onClick={() => setDetailSheet("display")} style={{ width: 38, height: 38, borderRadius: 12, border: "none", background: "rgba(255,255,255,.03)", color: "inherit", cursor: "pointer", display: "grid", placeItems: "center" }} title="Affichage / guide"><HubGlyph name="progress" size={17}/></button></div>
           </>}
 
-          {tab === "program" && viewMode === "complete" && programDraft && <div style={{ marginTop: 10, padding: 10, borderRadius: 14, border: "1px solid rgba(255,159,139,.24)", background: "rgba(255,159,139,.045)", display: "flex", alignItems: "center", gap: 8 }}><span style={{ width: 30, height: 30, borderRadius: 10, display: "grid", placeItems: "center", background: "rgba(255,159,139,.08)", color: "#ff9f8b" }}><HubGlyph name="history" size={15}/></span><div style={{ minWidth: 0, flex: 1 }}><div style={{ fontSize: 7, fontWeight: 950, color: "#ff9f8b" }}>PROGRAMME INTERROMPU</div><div style={{ marginTop: 2, fontSize: 8.4, fontWeight: 900, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{programDraft.programTitle} · étape {programDraft.nextStepIndex + 1}/{programDraft.exerciseIds.length}</div></div><button type="button" onClick={() => setDetailSheet("resume")} style={{ padding: "7px 9px", borderRadius: 9, border: "1px solid rgba(255,159,139,.20)", background: "rgba(255,159,139,.06)", color: "inherit", fontSize: 7, fontWeight: 950, cursor: "pointer" }}>OUVRIR</button></div>}
+          {tab === "program" && viewMode === "complete" && programDraft && <div style={{ marginTop: 10, padding: 10, borderRadius: 14, border: "1px solid rgba(255,159,139,.24)", background: "rgba(255,159,139,.045)", display: "flex", alignItems: "center", gap: 8 }}><span style={{ width: 30, height: 30, borderRadius: 10, display: "grid", placeItems: "center", background: "rgba(255,159,139,.08)", color: "#ff9f8b" }}><HubGlyph name="history" size={15}/></span><div style={{ minWidth: 0, flex: 1 }}><div style={{ fontSize: 7, fontWeight: 950, color: "#ff9f8b" }}>PROGRAMME INTERROMPU</div><div style={{ marginTop: 2, fontSize: 8.4, fontWeight: 900, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{programDraft.programTitle} · étape {Math.min(programDraft.nextStepIndex + 1,programDraft.exerciseIds.length)}/{programDraft.exerciseIds.length}</div></div><button type="button" onClick={() => setDetailSheet("resume")} style={{ padding: "7px 9px", borderRadius: 9, border: "1px solid rgba(255,159,139,.20)", background: "rgba(255,159,139,.06)", color: "inherit", fontSize: 7, fontWeight: 950, cursor: "pointer" }}>OUVRIR</button></div>}
 
           {tab === "program" && viewMode === "complete" && nextRecommendation && <button type="button" onClick={() => setDetailSheet("followup")} style={{ width: "100%", marginTop: 8, padding: "8px 10px", borderRadius: 12, border: "1px solid rgba(185,156,255,.14)", background: "rgba(140,90,255,.035)", color: "inherit", cursor: "pointer", display: "flex", alignItems: "center", gap: 8, textAlign: "left" }}><span style={{ width: 26, height: 26, borderRadius: 9, display: "grid", placeItems: "center", background: "rgba(185,156,255,.07)", color: "#b99cff" }}><HubGlyph name="cycle" size={13}/></span><span style={{ minWidth: 0, flex: 1 }}><span style={{ display: "block", fontSize: 6.4, fontWeight: 950, color: "#b99cff" }}>SUITE CONSEILLÉE</span><span style={{ display: "block", marginTop: 2, fontSize: 7.8, fontWeight: 900, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nextRecommendation.headline}</span></span><span style={{ fontSize: 6.7, opacity: .5 }}>{nextRecommendation.durationMin}′</span></button>}
 

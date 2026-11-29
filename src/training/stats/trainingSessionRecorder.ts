@@ -14,6 +14,9 @@ export type TrainingVisitLogRow = {
   endedAt?: number;
   darts: any[];
   score?: number;
+  source?: string;
+  visitScore?: number;
+  dartCount?: number;
   result?: string | null;
   bust?: boolean;
   meta?: Record<string, any>;

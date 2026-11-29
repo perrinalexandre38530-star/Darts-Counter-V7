@@ -309,7 +309,7 @@ export default function TrainingCustomExercisePlay({config,onExit,onStartCorrect
   const onQuickVisit = (total: number, dartCount: number) => {
     if (!quickScoreCompatible || finishedRef.current || result || dartCount < 1 || dartCount > 3 || !Number.isInteger(total) || total < 0 || total > dartCount * 60) return;
     setState(prev => {
-      const s: State = { ...prev, aux: { ...prev.aux, aggregateVisits: [...(prev.aux?.aggregateVisits || []), { score: total, darts: dartCount }] }, darts: prev.darts + dartCount, aggregatedDarts: (prev.aggregatedDarts || 0) + dartCount };
+      const s: State = { ...prev, visitHistory: [...prev.visitHistory, {source:"aggregate_visit",visitScore:total,dartCount,roundIndex:prev.round,darts:[]}], aux: { ...prev.aux, aggregateVisits: [...(prev.aux?.aggregateVisits || []), { score: total, darts: dartCount }] }, darts: prev.darts + dartCount, aggregatedDarts: (prev.aggregatedDarts || 0) + dartCount };
       if (rule.kind === "round_score") { s.points += total; s.round++; }
       else if (rule.kind === "survival_score") { if (total >= (rule.params?.threshold || 65)) s.points++; s.round++; }
       else if (rule.kind === "redemption") {
@@ -349,6 +349,8 @@ export default function TrainingCustomExercisePlay({config,onExit,onStartCorrect
       rules={<><p><b>{exercise.title}</b></p><p>{exercise.subtitle}</p><p>Objectif suivant : {rule.level1Label||"progresser"}.</p></>}
       historyExerciseId={exercise.id}
       historyParticipantId={participantId}
+      liveVisits={s.visitHistory}
+      currentDartSet={config?.dartSetsByParticipant?.[participantId || ""] ?? null}
       sessionStartedAt={startedAt.current}
       performanceFinal={!!result}
       performance={result?.metrics?.performanceScore ?? null}

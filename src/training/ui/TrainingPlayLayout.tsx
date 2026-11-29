@@ -4,7 +4,7 @@ import TrainingHeader from "./TrainingHeader";
 import HubGlyph from "./TrainingHubGlyph";
 import { BottomNavIcon } from "../../components/BottomNav";
 import { getTrainingDetailedSessions } from "../stats/trainingStatsHub";
-import { buildExerciseInsights, previousExerciseSessions, type TrainingPlanStep } from "../stats/trainingPlayInsights";
+import { buildExerciseInsights, previousExerciseSessions, buildLiveVisitInsights, buildDartSetInsights, buildVisitRhythm, TRAINING_BOARD_ORDER, trainingBoardWedge, type LiveTrainingVisit, type TrainingPlanStep } from "../stats/trainingPlayInsights";
 import "./trainingResponsive.css";
 
 export type TrainingKpi = {
@@ -20,7 +20,7 @@ export default function TrainingPlayLayout({
   title, tickerId, rules, onExit, eyebrow, target, targetHint, progress, kpis,
   participant, participantIndex, participantTotal, playerScore,
   playerScoreLabel = "POINTS", sessionObjective, roundLabel,
-  dartsPlayed = 0, stats, coach, config, actions, statsContent, onStats, onConfig, onActions, historyExerciseId, historyParticipantId, sessionStartedAt, performance, performanceTarget, planSteps, performanceFinal, children,
+  dartsPlayed = 0, stats, coach, config, actions, statsContent, onStats, onConfig, onActions, historyExerciseId, historyParticipantId, sessionStartedAt, performance, performanceTarget, planSteps, performanceFinal, liveVisits, currentDartSet, children,
 }: {
   title: string;
   tickerId?: string;
@@ -54,6 +54,8 @@ export default function TrainingPlayLayout({
   performanceFinal?: boolean;
   performance?: number | null;
   performanceTarget?: number;
+  liveVisits?: readonly LiveTrainingVisit[];
+  currentDartSet?: {id:string;name:string;weightGrams?:number} | null;
   children: React.ReactNode;
 }) {
   const { theme } = useTheme();
@@ -112,6 +114,11 @@ export default function TrainingPlayLayout({
   const dateText = (value?:number) => value && Number.isFinite(value) ? new Date(value).toLocaleDateString(undefined,{day:"2-digit",month:"short",year:"numeric"}) : "Date indisponible";
   const delta = performance != null && insights.last ? Math.round(performance) - insights.last.score : null;
   const deltaText = delta == null ? "—" : `${delta > 0 ? "+" : ""}${delta} pts`;
+  const live = panel === "stats" && liveVisits ? buildLiveVisitInsights(liveVisits,dartCount) : null;
+  const rhythm = live && !live.invalid ? buildVisitRhythm(live) : [];
+  const setInsights = panel === "performance" || panel === "records" ? buildDartSetInsights(history) : [];
+  const activeSet = setInsights.find(set=>set.id===currentDartSet?.id);
+  const recordDelta = performance != null && Number.isFinite(performance) && bestPerformance != null ? Math.round(performance)-bestPerformance : null;
   const completedSteps = planSteps?.filter(step=>step.status === "success" || step.status === "failed" || step.status === "unknown").length ?? 0;
   const panelLabels = { stats:"STATISTIQUES", performance:"PERFORMANCES", records:"RECORDS PERSONNELS", rules:"RÈGLES", actions:"ACTIONS", config:"CONFIGURATION", player:"JOUEUR ACTIF", plan:"PROGRESSION DU PLAN" };
   const centerFamily = tickerId === "training_center" || tickerId === "finish_do";
@@ -174,16 +181,48 @@ export default function TrainingPlayLayout({
           <div className="mssTrainingStatsGrid"><div><small>DERNIÈRE PERFORMANCE</small><strong>{scoreText(insights.last?.score)}</strong>{insights.last && <span>{dateText(insights.last.row.endedAt)}</span>}</div><div><small>ÉCART À LA DERNIÈRE</small><strong>{deltaText}</strong>{!performanceFinal && <span>Comparaison provisoire</span>}</div><div><small>MOYENNE DES 5 DERNIÈRES</small><strong>{scoreText(insights.average)}</strong><span>{insights.recent.length} séance(s) mesurée(s)</span></div><div><small>SESSIONS MESURÉES</small><strong>{insights.measuredCount}</strong></div></div>
           {insights.recent.length > 0 ? <div className="mssTrainingHistoryBars" aria-label="Cinq dernières performances"><h3>HISTORIQUE RÉCENT</h3>{insights.recent.map(({row,score},i)=><div key={row.id || i}><span>{dateText(row.endedAt)}</span><div><i style={{width:`${score}%`}}/></div><b>{score}/100</b></div>)}</div> : <p>Aucune performance précédente mesurée pour cet exercice et ce joueur.</p>}
           {performance == null && <p>La performance sera affichée dès que cet exercice fournit un résultat mesurable.</p>}
+          {recordDelta != null && <div className="mssTrainingRecordCompare"><small>ÉCART AU RECORD PERSONNEL{performanceFinal ? "" : " · PROVISOIRE"}</small><strong>{`${recordDelta>0?"+":""}${recordDelta} pts`}</strong><span>{recordDelta>0 ? (performanceFinal ? "Record dépassé" : "Au-dessus du record précédent") : recordDelta===0 ? "Record égalé" : "Sous le record précédent"}</span></div>}
+          {currentDartSet && <div className="mssTrainingRecordCompare"><small>DARTSET ACTUEL</small><strong>{currentDartSet.name}</strong><span>{activeSet ? `Record : ${scoreText(activeSet.best?.score)} · ${activeSet.sessions} séance(s)` : "Aucune séance précédente avec ce dartset"}</span></div>}
         </> : panel === "records" ? <>
           <div className="mssTrainingInsightHero"><HubGlyph name="records" size={28}/><small>MEILLEURE PERFORMANCE</small><strong>{scoreText(bestPerformance)}</strong>{insights.best && <span>{dateText(insights.best.row.endedAt)}</span>}</div>
           <div className="mssTrainingStatsGrid"><div><small>SÉANCES ENREGISTRÉES</small><strong>{history.length}</strong></div><div><small>OBJECTIFS VALIDÉS</small><strong>{insights.successes}/{history.length}</strong><span>{insights.successRate == null ? "—" : `${insights.successRate} % de réussite`}</span></div><div><small>SCORE BRUT MAX.</small><strong>{insights.maxPoints ?? "—"}</strong></div><div><small>MOINS DE FLÉCHETTES · RÉUSSITE</small><strong>{insights.fewestDarts ?? "—"}</strong></div></div>
+          {recordDelta != null && <div className="mssTrainingRecordCompare"><small>{performanceFinal ? "RÉSULTAT ACTUEL" : "TENTATIVE EN COURS · PROVISOIRE"}</small><strong>{scoreText(performance)}</strong><span>{`${recordDelta>0?"+":""}${recordDelta} pts`} par rapport au record précédent</span></div>}
+          {!!setInsights.length && <section className="mssTrainingVisitSection"><h3>RECORDS PAR DARTSET</h3>{setInsights.map(set=><div className="mssTrainingSetRow" key={set.id}><span><b>{set.name}</b>{set.id===currentDartSet?.id && <small> · ACTUEL</small>}<small>{set.sessions} séance(s) · moyenne récente {scoreText(set.average)} · {set.measuredCount} mesurée(s)<br/>Réussite : {set.successRate==null?"—":`${set.successRate} %`} · minimum réussi : {set.fewestDarts??"—"} fl.</small></span><strong>{scoreText(set.best?.score)}</strong></div>)}<p>Les séances sans dartset renseigné ne sont pas attribuées à un matériel.</p></section>}
           <p>{history.length ? "Records des séances précédentes de cet exercice, pour le joueur actif. Le résultat actuel sera ajouté après la séance." : "Aucune séance précédente enregistrée pour cet exercice et ce joueur."}</p>
         </> : panel === "plan" ? <div className="mssTrainingPlanDetails">{planSteps?.map((step,i)=><div key={i} data-status={step.status}><b>{i+1}</b><span>{step.title}<small>{({success:"Réussi",failed:"À retravailler",current:"En cours",pending:"À venir",unknown:"Terminée · résultat indisponible"})[step.status]}</small></span><strong>{scoreText(step.performance)}</strong></div>)}</div> : panel === "rules" ? <div>{rules || <p>Suivez votre objectif et validez chaque volée.</p>}</div> : panel === "config" ? <div>{config || <><p>{sessionObjective || eyebrow || title}</p>{progress && <p>{progress.label || "Objectif"} : {safeMax}</p>}<p>Les paramètres de cet exercice restent fixes pendant la séance.</p></>}</div> : panel === "actions" ? <div className="mssTrainingActionList">{actions}{coach && <div><strong>AWENA</strong>{coach}</div>}<button type="button" onClick={()=>setPanel(null)}>REPRENDRE</button><button type="button" onClick={()=>{setPanel(null);onExit();}}>QUITTER L’EXERCICE</button></div> : panel === "player" ? <div className="mssTrainingPlayerDetails">{avatar && <img src={avatar} alt=""/>}<strong>{portraitName}</strong><p>{playerScoreLabel} : {playerScore ?? 0}</p>{Number(participantTotal || 1)>1 && <p>Joueur {participantIndex || 1} / {participantTotal}</p>}</div> : <>
         {statsContent}
         <div className="mssTrainingStatsGrid">{detailStats.map((item, i) => <div key={`${item.label}-${i}`}><small>{item.label}</small><strong>{item.value}</strong>{item.sub && <span>{item.sub}</span>}</div>)}</div>
         {progress && <div className="mssTrainingStatsSummary">Progression : {Math.round(pct)} % • {Math.min(safeValue, safeMax)} / {safeMax} · {progress.label || "EXERCICE"}</div>}
+        {live && <section className="mssTrainingVisitSection" aria-label="Détail des impacts">
+          <h3>VOLÉES VALIDÉES <span>{live.rows.length}</span></h3>
+          {live.invalid ? <p>Historique incohérent : détail indisponible.</p> : <>
+            <p>{live.known}/{live.total} impacts exacts renseignés{live.unknown > 0 ? ` · ${live.unknown} sans zone connue` : ""}. Les points lancés ne sont pas nécessairement le score de jeu.</p>
+            {live.rows.length ? <div className="mssTrainingVisitList">{live.rows.slice().reverse().map(row=><div className="mssTrainingVisitRow" key={row.index}><b>#{row.number}</b><div className="mssTrainingVisitImpacts">{row.aggregate ? <span className="mssTrainingAggregate">Total seul · {row.darts} fl.</span> : row.labels.map((dart,i)=><span key={i} data-bed={dart.bed}>{dart.label}</span>)}</div><strong>{row.points ?? "—"}</strong></div>)}</div> : <p>Aucune volée détaillée enregistrée.</p>}
+            {!!live.known && <><h3>RÉPARTITION DES IMPACTS EXACTS</h3><div className="mssTrainingBedGrid">{(["S","D","T","BULL","DBULL","MISS"] as const).map(bed=><div key={bed} data-bed={bed}><small>{bed==="BULL"?"BULL25":bed==="DBULL"?"BULL50":bed}</small><strong>{live.counts[bed]}</strong></div>)}</div>
+            <details className="mssTrainingSectorDetails"><summary>Cartographie des impacts · cible</summary>
+              <TrainingImpactBoard live={live}/>
+              <p>Intensité de couleur = nombre d’impacts saisis dans la zone. Les deux anneaux simples partagent le même total ; aucune position précise ni dispersion physique n’est déduite. MISS peut désigner un échec hors objectif.</p>
+            </details>
+            <details className="mssTrainingSectorDetails"><summary>Régularité · fléchettes 1 / 2 / 3</summary><div className="mssTrainingRhythmGrid">{rhythm.map(p=><div key={p.position}><small>FLÉCHETTE {p.position}</small><strong>{p.average==null?"—":p.average.toFixed(1)}</strong><div className="mssTrainingRhythmTrack"><i style={{width:`${(p.average??0)/60*100}%`}}/></div><span>{p.count} impact(s) · moy. pts</span><span>Écart-type : {p.deviation==null?"—":p.deviation.toFixed(1)}</span><span>MISS : {p.count?`${Math.round(p.misses/p.count*100)} %`:"—"}</span></div>)}</div><p>Volées détaillées uniquement ; un écart-type faible indique des scores plus réguliers, pas nécessairement une meilleure précision.</p></details>
+            <details className="mssTrainingSectorDetails"><summary>Statistiques par secteur · S / D / T</summary><table><thead><tr><th>Secteur</th><th>S</th><th>D</th><th>T</th><th>Total</th></tr></thead><tbody>{live.sectors.map(row=><tr key={row.sector}><th>{row.sector}</th><td>{row.S}</td><td>{row.D}</td><td>{row.T}</td><td>{row.S+row.D+row.T}</td></tr>)}</tbody></table></details></>}
+          </>}
+        </section>}
         {!statsContent && <p>Les indicateurs sont calculés à partir des fléchettes effectivement enregistrées. Une volée saisie uniquement par son total ne fournit pas de précision par segment.</p>}</>}
       </section>
     </div>}
   </div>;
+}
+
+function TrainingImpactBoard({live}:{live:ReturnType<typeof buildLiveVisitInsights>}) {
+  const max=Math.max(1,live.counts.BULL,live.counts.DBULL,...live.sectors.flatMap(s=>[s.S,s.D,s.T]));
+  const opacity=(n:number)=>n?0.28+0.72*n/max:0.07;
+  return <div className="mssTrainingImpactBoard"><svg viewBox="0 0 300 300" role="img" aria-label="Carte des fréquences par zone ; les valeurs exactes figurent dans le tableau des secteurs">
+    <circle cx="150" cy="150" r="141" fill="#111722" stroke="#65707e"/>
+    {TRAINING_BOARD_ORDER.map((n,i)=>{const s=live.sectors[n-1];const angle=(i*18-90)*Math.PI/180;return <g key={n}>
+      {([{bed:"S",inner:15,outer:69,color:"#c6ced8"},{bed:"T",inner:69,outer:79,color:"#d674e6"},{bed:"S",inner:79,outer:119,color:"#c6ced8"},{bed:"D",inner:119,outer:129,color:"#4dbfea"}] as const).map(r=><path key={r.inner} d={trainingBoardWedge(i,r.inner,r.outer)} fill={r.color} fillOpacity={opacity(s[r.bed])} stroke="#66707c" strokeWidth=".55"><title>{r.bed}{n} : {s[r.bed]}</title></path>)}
+      <text x={150+135*Math.cos(angle)} y={150+135*Math.sin(angle)} textAnchor="middle" dominantBaseline="central" fontSize="10" fill="#e7ebf2">{n}</text>
+    </g>})}
+    <circle cx="150" cy="150" r="15" fill="#54d29a" fillOpacity={opacity(live.counts.BULL)} stroke="#66707c"><title>BULL25 : {live.counts.BULL}</title></circle>
+    <circle cx="150" cy="150" r="6" fill="#111722"/><circle cx="150" cy="150" r="6" fill="#ef4858" fillOpacity={opacity(live.counts.DBULL)} stroke="#66707c"><title>BULL50 : {live.counts.DBULL}</title></circle>
+    </svg><div className="mssTrainingMapLegend"><span data-bed="S">S</span><span data-bed="D">D</span><span data-bed="T">T</span><span data-bed="BULL">25 : {live.counts.BULL}</span><span data-bed="DBULL">50 : {live.counts.DBULL}</span><span data-bed="MISS">MISS : {live.counts.MISS}</span></div></div>;
 }

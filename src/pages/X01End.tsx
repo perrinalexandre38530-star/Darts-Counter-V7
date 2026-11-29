@@ -23,6 +23,7 @@ import {
 import { exportSharedMatchPack } from "../lib/backup/sharedMatch";
 import { shareOrDownload } from "../lib/backup/fileExport";
 import { getTeamAvatarUrl } from "../assets/teamAvatars";
+import type { buildArchivedDoubleStats } from "../lib/x01FloatingStats";
 
 /* ================================
    Types basiques
@@ -143,7 +144,7 @@ type VisitRow = {
   setNo?: number;
   legInSet?: number;
   playerId: string;
-  darts: { v: number; mult: 0 | 1 | 2 | 3; source?: string; scoreInputMode?: string; visitScoreInput?: number | string; visitScoreSource?: string }[];
+  darts: { v: number; mult: 0 | 1 | 2 | 3; source?: string; scoreInputMode?: string; visitScoreInput?: number | string; visitScoreSource?: string; x01DoubleIntent?: boolean }[];
   scoreBefore: number;
   scoreAfter: number;
   bust: boolean;
@@ -930,6 +931,16 @@ export default function X01End({ go, params }: Props) {
     })(),
   }));
 
+  const archiveDoubleStats: ReturnType<typeof buildArchivedDoubleStats> =
+    rec?.payload?.summary?.proDoubleStatsV1 ?? rec?.summary?.proDoubleStatsV1;
+  const archivedDoubles = archiveDoubleStats?.version === 1 && Array.isArray(archiveDoubleStats.players)
+    ? archiveDoubleStats.players.filter(row=>row && typeof row.id === "string") : [];
+  const archivedDoubleById = new Map(archivedDoubles.map(row=>[row.id,row]));
+  const archivedDoubleValue = (id:string,key:'attempts'|'successes'|'unknown'|'scoreOnly'|'rate') => {
+    const value = archivedDoubleById.get(id)?.[key];
+    return typeof value !== "number" || !Number.isFinite(value) ? '—' : key==='rate' ? `${value.toFixed(1)} %` : String(value);
+  };
+
   const tableStyle: React.CSSProperties = {
     width: "100%",
     borderCollapse: "separate",
@@ -1122,6 +1133,20 @@ export default function X01End({ go, params }: Props) {
           tableStyle={tableStyle}
         />
       </CardTable>
+
+      {/* PRO: separate from legacy checkout-opportunity aggregates. */}
+      {archivedDoubles.length>0 && <CardTable title="Doubles de finition — PRO">
+        <TableColMajor columns={cols} dataMap={M} tableStyle={tableStyle} rowGroups={[{rows:[
+          {label:"Tentatives confirmées",comparison:"none",get:m=>archivedDoubleValue(m.id,'attempts')},
+          {label:"Doubles réussis",get:m=>archivedDoubleValue(m.id,'successes')},
+          {label:"Non qualifiées",comparison:"none",get:m=>archivedDoubleValue(m.id,'unknown')},
+          {label:"Volées score total",comparison:"none",get:m=>archivedDoubleValue(m.id,'scoreOnly')},
+          {label:"Réussite réelle",comparison:archivedDoubles.length===cols.length && archivedDoubles.every(row=>typeof row.rate==="number" && Number.isFinite(row.rate))?"high":"none",get:m=>archivedDoubleValue(m.id,'rate')},
+        ]}]} />
+        <p style={{fontSize:10,color:'rgba(255,255,255,.65)',textAlign:'center'}}>{archiveDoubleStats?.incomplete?'Replay incomplet : taux indisponibles.':'Taux calculés uniquement si toutes les tentatives sont connues. Les volées en score total ne fournissent pas les impacts.'}</p>
+        <button type="button" style={{...btn(),marginBottom:5}} onClick={()=>{void shareOrDownload({version:1,kind:'x01_pro_doubles',matchId:rec?.id??rec?.matchId,complete:!archiveDoubleStats?.incomplete,players:archivedDoubles.map(row=>({...row,name:cols.find(c=>c.key===row.id)?.title??row.id}))},'MSS_X01_Doubles_PRO.json','X01 — Doubles PRO').catch(err=>{console.warn('[X01] Export doubles PRO',err);window.alert('Export indisponible.');});}}>Exporter les doubles · JSON</button>
+        {cols.map(c=>{const player=archivedDoubleById.get(c.key);if(!Array.isArray(player?.targets)||!player.targets.length)return null;return <details key={c.key} style={{marginTop:6,border:'1px solid rgba(255,255,255,.12)',borderRadius:10,padding:8}}><summary style={{color:THEME_ACCENT,fontWeight:850,cursor:'pointer',fontSize:12}}>{c.title} · Détail des doubles</summary><div style={{overflowX:'auto'}}><table style={tableStyle}><thead><tr><th>Double</th><th>Tent.</th><th>Réussis</th><th>?</th><th>%</th></tr></thead><tbody>{player.targets.map(t=><tr key={t.target}><td style={tdStyle(true)}>{t.target===25?'BULL50':`D${t.target}`}</td><td style={tdStyle(false)}>{t.attempts}</td><td style={tdStyle(false)}>{t.successes}</td><td style={tdStyle(false)}>{t.unknown}</td><td style={tdStyle(false)}>{typeof t.rate!=='number'||!Number.isFinite(t.rate)?'—':`${t.rate.toFixed(1)} %`}</td></tr>)}</tbody></table></div></details>;})}
+      </CardTable>}
 
       {/* ===== 4) DARTS / IMPACTS / RATES — bloc fusionné ===== */}
       {hideDetailedHitStats ? (
@@ -3634,7 +3659,7 @@ type Col = {
   rank?: number;
   remaining?: number | null;
 };
-type RowDef = { label: string; get: (m: PlayerMetrics) => string | number };
+type RowDef = { label: string; get: (m: PlayerMetrics) => string | number; comparison?: "none" | "high" | "low" };
 
 type CellTone = "best" | "neutral";
 
@@ -3653,12 +3678,13 @@ function TableColMajor({
   const isDuel = columns.length === 2;
 
   const rankForRow = (row: RowDef): Record<string, CellTone> => {
+    if (row.comparison === "none") return {};
     const vals = columns
       .map((c) => ({ key: c.key, value: parseStatNumber(row.get(dataMap[c.key] || emptyMetrics({ id: c.key }))) }))
       .filter((x) => Number.isFinite(x.value));
     if (!vals.length) return {};
     const sorted = [...vals].sort((a, b) =>
-      isLowBetterRow(row.label) ? a.value - b.value : b.value - a.value
+      (row.comparison === "low" || (row.comparison !== "high" && isLowBetterRow(row.label))) ? a.value - b.value : b.value - a.value
     );
     const best = sorted[0]?.value;
     if (!Number.isFinite(best)) return {};
@@ -4716,6 +4742,7 @@ function buildVisitHistory(
         scoreInputMode: d?.scoreInputMode,
         visitScoreInput: d?.visitScoreInput,
         visitScoreSource: d?.visitScoreSource,
+        x01DoubleIntent: typeof d?.x01DoubleIntent === "boolean" ? d.x01DoubleIntent : undefined,
       }));
       const visitScoreMode =
         v?.scoreInputMode === "visit_score" ||

@@ -207,3 +207,43 @@ export function summarizeProPerformance(visits: StatsVisit[], outMode: X01Config
   const deviation=full.length>=2?Math.sqrt(full.reduce((n,v)=>n+(v.score-mean)**2,0)/full.length):null;
   return {scoring:summarizeFloatingVisits(scoring,outMode),finishing:summarizeFloatingVisits(finishing,outMode),progression,deviation};
 }
+
+/** Optional pre-validation controls: only real, entered darts, stop at the
+ * first terminal dart. Never treat a padded or score-only hit as intent. */
+export function getDraftDoubleCandidates(darts: readonly any[], before: number, outMode: string) {
+  if (outMode !== 'double' && outMode !== 'master') return [];
+  if (!Number.isFinite(before) || before <= 0 || darts.some(d => d?.source === 'visit_score' || d?.scoreInputMode === 'visit_score' || d?.visitScoreInput != null)) return [];
+  const result: {index:number;target:number;success:boolean;intent:boolean|undefined;hit:StatsDart}[] = [];
+  let remaining = before;
+  for (let i = 0; i < Math.min(3, darts.length); i++) {
+    const raw = darts[i];
+    const hit: StatsDart = {segment:Number(raw?.v ?? raw?.segment ?? 0),multiplier:Number(raw?.mult ?? raw?.multiplier ?? 0) as StatsDart['multiplier']};
+    const target = remaining === 50 ? 25 : remaining >= 2 && remaining <= 40 && remaining % 2 === 0 ? remaining / 2 : null;
+    remaining -= scoreDartV3(hit);
+    const finish = remaining === 0 && isFinishingDartValidV3(outMode,{...hit});
+    if (target !== null && !raw?.autoFilled && !raw?.missingAsMiss && raw?.source !== 'missing_dart_miss') {
+      const success = finish && hit.multiplier === 2 && hit.segment === target;
+      const intent = success ? true : typeof raw?.x01DoubleIntent === 'boolean' ? raw.x01DoubleIntent : undefined;
+      result.push({index:i,target,success,intent,hit});
+    }
+    if (remaining <= 1) break;
+  }
+  return result;
+}
+
+/** Derived archive projection; original tagged replay remains the source. */
+export function buildArchivedDoubleStats(config: X01ConfigV3, state: X01MatchStateV3, raw: any[], parse: (d:any)=>StatsDart) {
+  if ((config.outMode !== 'double' && config.outMode !== 'master') || !Array.isArray(raw) || !raw.length) return undefined;
+  const model = buildFloatingStats(config,state,raw,parse);
+  const visits = model.legs.flatMap(l=>l.visits);
+  if (!visits.length) return undefined;
+  return {
+    version: 1 as const,
+    incomplete: model.incomplete,
+    players: config.players.map(p => {
+      const stats = summarizeDoubleAttempts(visits.filter(v=>v.playerId===p.id), config.outMode);
+      return {id:p.id, ...stats, rate:model.incomplete ? null : stats.rate,
+        targets:stats.targets.filter(t=>t.attempts||t.unknown).map(t=>({...t,rate:model.incomplete||stats.scoreOnly?null:t.rate}))};
+    }),
+  };
+}

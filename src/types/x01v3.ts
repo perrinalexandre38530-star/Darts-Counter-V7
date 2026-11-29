@@ -240,6 +240,8 @@ export interface X01DartV3 {
    (on laisse large pour compatibilité)
 ----------------------------------------------- */
 export interface X01DartInputV3 {
+  /** Optional confirmed intent for a finishing double; absent means unknown. */
+  x01DoubleIntent?: boolean;
   segment?: number | 25;
   multiplier?: 0 | 1 | 2 | 3;
   score?: number;

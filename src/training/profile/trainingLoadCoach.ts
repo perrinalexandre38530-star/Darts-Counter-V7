@@ -1,3 +1,4 @@
+import { comparableTrainingPrograms } from "./trainingProgramComparison";
 import type { TrainingProgramSessionRecord } from "./trainingPlanTracker";
 
 export type TrainingDayLoad = {
@@ -73,9 +74,10 @@ export function buildTrainingLoadSummary(
   const latest = sorted[0] || null;
   const hoursSinceLastSession = latest ? Math.max(0, (now - latest.endedAt) / 3_600_000) : null;
 
-  const recentPerformance = average(sorted.slice(0, 3).map((row) => row.performanceScore));
-  const previousPerformance = average(sorted.slice(3, 6).map((row) => row.performanceScore));
-  const formDelta = sorted.length >= 4 ? recentPerformance - previousPerformance : 0;
+  const comparable = latest ? sorted.filter(row=>comparableTrainingPrograms(row,latest)) : [];
+  const recentPerformance = average(comparable.slice(0, 3).map((row) => row.performanceScore));
+  const previousPerformance = average(comparable.slice(3, 6).map((row) => row.performanceScore));
+  const formDelta = comparable.length >= 4 ? recentPerformance - previousPerformance : 0;
 
   const weeklyRatio = last7.length / target;
   const recoverySignal = last24.length >= 2 || (hoursSinceLastSession !== null && hoursSinceLastSession < 8);

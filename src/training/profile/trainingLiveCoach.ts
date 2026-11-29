@@ -1,3 +1,4 @@
+import { compatiblePlanReplacement } from "../catalog/trainingPlanBalance";
 import { TRAINING_EXERCISE_CATALOG, isTrainingProgramExercise, type TrainingExerciseDefinition } from "../catalog/trainingExerciseCatalog";
 
 export type TrainingLivePhase = "warmup" | "core" | "finish";
@@ -70,11 +71,11 @@ export function buildTrainingLiveStepCoach(exercise: TrainingExerciseDefinition,
   };
 }
 
-function adaptiveCandidate(exercise: TrainingExerciseDefinition, direction: "easier" | "harder", usedIds: string[]) {
+function adaptiveCandidate(exercise: TrainingExerciseDefinition, usedIds: string[], nextIndex: number) {
   const candidates = TRAINING_EXERCISE_CATALOG
-    .filter((row) => isTrainingProgramExercise(row) && row.family === exercise.family && row.id !== exercise.id && !usedIds.includes(row.id))
-    .filter((row) => direction === "easier" ? row.difficulty < exercise.difficulty : row.difficulty > exercise.difficulty)
-    .sort((a, b) => direction === "easier" ? b.difficulty - a.difficulty : a.difficulty - b.difficulty);
+    .filter((row) => isTrainingProgramExercise(row) && row.family === exercise.family && row.id !== exercise.id && compatiblePlanReplacement(row,usedIds,nextIndex) && row.maxDarts <= exercise.maxDarts)
+    .filter((row) => row.difficulty < exercise.difficulty)
+    .sort((a, b) => b.difficulty - a.difficulty || a.maxDarts-b.maxDarts);
   return candidates[0] || null;
 }
 
@@ -84,37 +85,36 @@ export function buildTrainingLiveAdaptation(args: {
   stepIndex: number;
   totalSteps: number;
   nextExercise: TrainingExerciseDefinition | null;
+  nextStepIndex?: number;
   usedExerciseIds: string[];
   adaptive: boolean;
 }): TrainingLiveAdaptation {
   const { exercise, result, stepIndex, totalSteps, nextExercise, usedExerciseIds, adaptive } = args;
   const coach = buildTrainingLiveStepCoach(exercise, stepIndex, totalSteps);
-  const nextCoach = nextExercise ? buildTrainingLiveStepCoach(nextExercise, stepIndex + 1, totalSteps) : null;
-  const canAdaptCore = adaptive && nextExercise && coach.phase === "core" && nextCoach?.phase === "core";
+  const nextIndex = args.nextStepIndex ?? stepIndex + 1;
+  const nextCoach = nextExercise ? buildTrainingLiveStepCoach(nextExercise, nextIndex, totalSteps) : null;
+  const canAdaptCore = adaptive && nextExercise && nextExercise.family === exercise.family && coach.phase === "core" && nextCoach?.phase === "core";
 
   if (result.performanceScore >= 85 && result.accuracyPct !== null && result.accuracyPct >= 70) {
-    const harder = canAdaptCore ? adaptiveCandidate(nextExercise, "harder", usedExerciseIds) : null;
     return {
-      replacementExerciseId: harder?.id || null,
+      replacementExerciseId: null,
       tone: "positive",
       headline: "RYTHME SOLIDE",
-      body: harder
-        ? `Tu es au-dessus de la cible (${result.performanceScore}/100). Awena relève légèrement le prochain exercice : ${harder.title}.`
-        : `Tu es au-dessus de la cible (${result.performanceScore}/100). Garde exactement la même routine pour l’étape suivante.`,
-      nextLabel: harder ? `ADAPTÉ • ${harder.title}` : "MAINTIEN DU PLAN",
+      body: `Tu es au-dessus de la cible (${result.performanceScore}/100). Awena attend plusieurs résultats solides avant de relever le niveau.`,
+      nextLabel: "MAINTIEN DU PLAN",
     };
   }
 
   if (result.performanceScore < 45 || result.completionPct < 50) {
-    const easier = canAdaptCore ? adaptiveCandidate(nextExercise, "easier", usedExerciseIds) : null;
+    const easier = canAdaptCore ? adaptiveCandidate(nextExercise, usedExerciseIds, nextIndex) : null;
     return {
       replacementExerciseId: easier?.id || null,
       tone: "caution",
       headline: "CONSOLIDATION",
       body: easier
-        ? `La charge était trop haute sur cette étape (${result.performanceScore}/100). Awena allège légèrement la suivante : ${easier.title}.`
+        ? `La charge était trop haute sur cette étape (${result.performanceScore}/100). Awena allège le prochain exercice de cette compétence : ${easier.title}.`
         : "Ne cherche pas à compenser. Ralentis la routine, stabilise la visée et repars proprement sur l’étape suivante.",
-      nextLabel: easier ? `ADAPTÉ • ${easier.title}` : "REPRISE TECHNIQUE",
+      nextLabel: easier ? `ADAPTÉ • ${easier.title}` : "MAINTIEN DU PLAN",
     };
   }
 

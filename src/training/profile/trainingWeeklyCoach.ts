@@ -1,3 +1,4 @@
+import { comparableTrainingPrograms } from "./trainingProgramComparison";
 import type { TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
 import { TRAINING_FAMILY_META } from "../catalog/trainingExerciseCatalog";
 import type { TrainingLoadSummary } from "./trainingLoadCoach";
@@ -148,8 +149,9 @@ export function buildPostSessionCoach(
   nextFamily: TrainingExerciseFamily,
   loadAfter: TrainingLoadSummary
 ): TrainingPostSessionCoach {
-  const baseline = average(previousRecords.slice(0, 3).map((row) => row.performanceScore));
-  const delta = baseline ? current.performanceScore - baseline : 0;
+  const comparable = previousRecords.filter(row=>comparableTrainingPrograms(row,current)).slice(0,3);
+  const baseline = average(comparable.map((row) => row.performanceScore));
+  const delta = comparable.length ? current.performanceScore - baseline : 0;
   let tone: TrainingPostSessionCoach["tone"] = "steady";
   let headline = "SÉANCE CONSOLIDÉE";
   let body = "La séance est enregistrée. Awena conserve le même axe de travail pour construire de la régularité.";
@@ -162,9 +164,9 @@ export function buildPostSessionCoach(
     tone = "caution";
     headline = "SÉANCE PLUS DIFFICILE";
     body = `Cette séance est ${Math.abs(Math.round(delta))} points sous ta référence récente. Awena recommande de raccourcir le prochain bloc et de privilégier la qualité.`;
-  } else if (!baseline) {
+  } else if (!comparable.length) {
     headline = "NOUVELLE RÉFÉRENCE";
-    body = "Cette séance crée une nouvelle référence pour personnaliser les prochaines recommandations.";
+    body = "Ce plan crée sa propre référence. Les séances de composition différente ne mesurent pas une baisse de forme.";
   }
 
   if (loadAfter.status === "recovery") {

@@ -260,6 +260,41 @@ function Hit({ dart }: { dart: StatsDart }) {
   );
 }
 
+/** Optional, compact controls in the gameplay action area (not the keypad). */
+export function X01DraftDoubleTools({accent,lang,candidates,onIntent}: {
+  accent:string;lang:string;
+  candidates: {index:number;target:number;intent:boolean|undefined;hit:StatsDart}[];
+  onIntent:(index:number,intent:boolean|undefined)=>void;
+}) {
+  const fr=String(lang).toLowerCase().startsWith('fr');
+  const unknown=candidates.filter(d=>d.intent===undefined).length;
+  const [open,setOpen]=React.useState(false);
+  const trigger=React.useRef<HTMLButtonElement>(null);
+  const dialog=React.useRef<HTMLDivElement>(null);
+  React.useEffect(()=>{
+    if (!open) return;
+    dialog.current?.querySelector('button')?.focus();
+    const handler=(e:KeyboardEvent)=>{
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setOpen(false);}
+      if(e.key==='Tab') {const buttons=Array.from(dialog.current?.querySelectorAll('button')||[]);if(!buttons.length)return;if(e.shiftKey&&document.activeElement===buttons[0]){e.preventDefault();buttons[buttons.length-1].focus();}else if(!e.shiftKey&&document.activeElement===buttons[buttons.length-1]){e.preventDefault();buttons[0].focus();}}
+    };
+    document.addEventListener('keydown',handler,true);
+    return ()=>{document.removeEventListener('keydown',handler,true);trigger.current?.focus();};
+  },[open]);
+  const style={'--xfs-accent':accent,'--xfs-s':MSS_HIT.simple,'--xfs-d':MSS_HIT.double,'--xfs-t':MSS_HIT.triple,'--xfs-miss':MSS_HIT.miss,'--xfs-bull':MSS_HIT.bull,'--xfs-dbull':MSS_HIT.dbull} as React.CSSProperties;
+  return <>
+    <button ref={trigger} type="button" className="xfs-draft-trigger" style={style} aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}><SymbolIcon tab="finish"/><strong>DOUBLES</strong><span>{unknown ? `${unknown} ${fr?'à qualifier':'unclassified'}` : (fr?'Qualifiés':'Confirmed')}</span></button>
+    {open&&createPortal(<div className="xfs-backdrop" onClick={e=>e.target===e.currentTarget&&setOpen(false)}><div ref={dialog} className="xfs-draft-dialog" role="dialog" aria-modal="true" aria-label={fr?'Doubles de finition':'Finishing doubles'} style={style}>
+      <header><strong>{fr?'DOUBLES DE FINITION':'FINISHING DOUBLES'}</strong><button type="button" aria-label={fr?'Fermer':'Close'} onClick={()=>setOpen(false)}><SymbolIcon tab="close"/></button></header>
+      <div className="xfs-draft-content"><small>{fr?'Facultatif · double visé pour finir ?':'Optional · aiming at the finishing double?'}</small>
+      {candidates.map(d=><div className="xfs-draft-row" key={d.index}>
+        <span>#{d.index+1} · {d.target===25?'BULL50':`D${d.target}`} <Hit dart={d.hit}/></span>
+        <div className="xfs-draft-choices">{([true,false,undefined] as const).map((intent,i)=><button type="button" key={i} aria-pressed={d.intent===intent} aria-label={`${fr?'Fléchette':'Dart'} ${d.index+1}: ${i===0?(fr?'Double visé':'Double aimed'):i===1?(fr?'Non visé':'Not aimed'):(fr?'Inconnu':'Unknown')}`} onClick={()=>onIntent(d.index,intent)}>{i===0?(fr?'Visé':'Aimed'):i===1?(fr?'Non':'No'):'?'}</button>)}</div>
+      </div>)}<button className="xfs-draft-done" type="button" onClick={()=>setOpen(false)}>{fr?'RETOUR AU JEU':'BACK TO GAME'}</button></div>
+    </div></div>,document.body)}
+  </>;
+}
+
 function ProgressionChart({values,label}:{values:number[];label:string}) {
   if (!values.length) return <p className="xfs-empty">—</p>;
   const max=Math.max(10,Math.ceil(Math.max(...values)/10)*10);

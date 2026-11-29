@@ -1,3 +1,4 @@
+import { comparableTrainingPrograms } from "./trainingProgramComparison";
 import { normalizeTrainingSetSnapshot } from "./trainingExerciseDraft";
 import type { TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
 
@@ -7,6 +8,7 @@ const KEY = "dc_training_plan_tracker_v1";
 export type TrainingProgramStepStats = {
   exerciseId: string;
   exerciseTitle: string;
+  family?: TrainingExerciseFamily;
   success: boolean;
   darts: number;
   hits: number;
@@ -25,6 +27,7 @@ function sanitizeProgramStep(input: any): TrainingProgramStepStats | null {
   return {
     exerciseId: String(input.exerciseId),
     exerciseTitle: String(input.exerciseTitle || input.exerciseId),
+    family: input.family ? String(input.family) as TrainingExerciseFamily : undefined,
     success: input.success === true,
     darts,
     hits: Math.max(0, Math.min(darts, Math.round(Number(input.hits) || 0))),
@@ -203,6 +206,8 @@ export type TrainingProgramDraft = {
   exerciseIds: string[];
   focusFamily: TrainingExerciseFamily | "balanced";
   nextStepIndex: number;
+  plannedExerciseIds?: string[];
+  adaptiveDailyPlan?: boolean;
   completedSteps: TrainingProgramDraftStep[];
   participantId: string | null;
 };
@@ -220,6 +225,8 @@ function sanitizeDraftStep(input: any): TrainingProgramDraftStep | null {
     goal: input.goal != null && Number.isFinite(Number(input.goal)) ? Math.max(0, Number(input.goal)) : undefined,
     completionPct: Math.max(0, Math.min(100, Number(input.completionPct) || 0)),
     accuracyPct: Math.max(0, Math.min(100, Number(input.accuracyPct) || 0)),
+    aggregatedDarts: Math.max(0, Math.min(Number(input.darts)||0, Math.round(Number(input.aggregatedDarts)||0))),
+    precisionUnavailable: input.precisionUnavailable === true,
     performanceScore: Math.max(0, Math.min(100, Number(input.performanceScore) || 0)),
   };
 }
@@ -232,8 +239,10 @@ export function loadTrainingProgramDraft(participantId?: string | null): Trainin
     if (pid && String(raw.participantId || "") !== pid) return null;
     const exerciseIds = Array.isArray(raw.exerciseIds) ? raw.exerciseIds.map(String).filter(Boolean) : [];
     if (exerciseIds.length < 2) return null;
-    const completedSteps = (Array.isArray(raw.completedSteps) ? raw.completedSteps : []).map(sanitizeDraftStep).filter(Boolean) as TrainingProgramDraftStep[];
-    const nextStepIndex = Math.max(0, Math.min(exerciseIds.length - 1, Math.round(Number(raw.nextStepIndex) || completedSteps.length)));
+    const completedSteps = (Array.isArray(raw.completedSteps) ? raw.completedSteps : []).map(sanitizeDraftStep).filter(Boolean).slice(0,exerciseIds.length) as TrainingProgramDraftStep[];
+    // A completed result, not a stale cursor or plan, is the authority for played steps.
+    completedSteps.forEach((step,index)=>{ exerciseIds[index]=step.exerciseId; });
+    const nextStepIndex = completedSteps.length;
     return {
       savedAt: Number(raw.savedAt) || Date.now(),
       programId: String(raw.programId || "program"),
@@ -242,6 +251,8 @@ export function loadTrainingProgramDraft(participantId?: string | null): Trainin
       exerciseIds,
       focusFamily: (raw.focusFamily === "balanced" ? "balanced" : String(raw.focusFamily || "precision")) as TrainingExerciseFamily | "balanced",
       nextStepIndex,
+      plannedExerciseIds: Array.isArray(raw.plannedExerciseIds) ? raw.plannedExerciseIds.map(String) : undefined,
+      adaptiveDailyPlan: raw.adaptiveDailyPlan === true,
       completedSteps,
       participantId: raw.participantId ? String(raw.participantId) : null,
       dartSet: normalizeTrainingSetSnapshot(raw.dartSet),
@@ -256,10 +267,13 @@ export function saveTrainingProgramDraft(input: Omit<TrainingProgramDraft, "save
     ...input,
     savedAt: Number(input.savedAt) || Date.now(),
     exerciseIds: input.exerciseIds.map(String).filter(Boolean),
-    nextStepIndex: Math.max(0, Math.min(Math.max(0, input.exerciseIds.length - 1), Math.round(Number(input.nextStepIndex) || 0))),
+    nextStepIndex: Math.min(input.exerciseIds.length,input.completedSteps.length),
     completedSteps: input.completedSteps.map((row) => sanitizeDraftStep(row)).filter(Boolean) as TrainingProgramDraftStep[],
     participantId: input.participantId ? String(input.participantId) : null,
   };
+  value.completedSteps = value.completedSteps.slice(0,value.exerciseIds.length);
+  value.nextStepIndex = value.completedSteps.length;
+  value.completedSteps.forEach((step,index)=>{ value.exerciseIds[index]=step.exerciseId; });
   try {
     localStorage.setItem(DRAFT_KEY, JSON.stringify(value));
     window.dispatchEvent(new Event("dc-training-program-draft-updated"));
@@ -291,8 +305,10 @@ export type TrainingCycleComparison = {
 
 export function buildTrainingCycleComparison(records: TrainingProgramSessionRecord[], windowSize = 4): TrainingCycleComparison {
   const size = Math.max(2, Math.min(8, Math.round(Number(windowSize) || 4)));
-  const recent = records.slice(0, size);
-  const previous = records.slice(size, size * 2);
+  const latest = records[0];
+  const comparable = latest ? records.filter(row=>comparableTrainingPrograms(row,latest)) : [];
+  const recent = comparable.slice(0, size);
+  const previous = comparable.slice(size, size * 2);
   const avg = (rows: TrainingProgramSessionRecord[]) => rows.length ? rows.reduce((sum, row) => sum + row.performanceScore, 0) / rows.length : 0;
   const recentAverage = avg(recent);
   const previousAverage = avg(previous);

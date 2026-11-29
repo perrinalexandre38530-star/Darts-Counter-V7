@@ -42,7 +42,8 @@ import { awenaVoice } from "../awena/AwenaVoice";
 import { loadAwenaSettings } from "../awena/AwenaSettings";
 
 import EndOfLegOverlay from "../components/EndOfLegOverlay";
-import X01FloatingStats, { X01GameTools, type X01InfoPanel } from "../components/X01FloatingStats";
+import X01FloatingStats, { X01GameTools, X01DraftDoubleTools, type X01InfoPanel } from "../components/X01FloatingStats";
+import { getDraftDoubleCandidates, buildArchivedDoubleStats } from "../lib/x01FloatingStats";
 import type { LegStats } from "../lib/stats";
 import { buildLegStatsFromV3LiveForOverlay } from "../lib/x01v3/x01V3LegStatsAdapter";
 
@@ -4273,7 +4274,8 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
     [pid]: toSend,
   }));
 
-  const inputs: X01DartInputV3[] = toSend.map((d: any) => ({
+  const verifiedDoubleIntents = !effectiveOnline ? getDraftDoubleCandidates(toSend, visitScoreBefore, outMode) : [];
+  const inputs: X01DartInputV3[] = toSend.map((d: any, index) => ({
     segment: d.v === 25 ? 25 : d.v,
     multiplier: d.mult as 1 | 2 | 3,
     playerId: pid,
@@ -4283,6 +4285,7 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
     scoreInputMode: d?.scoreInputMode,
     visitScoreInput: d?.visitScoreInput,
     visitScoreSource: d?.visitScoreSource,
+    x01DoubleIntent: verifiedDoubleIntents.find(candidate => candidate.index === index)?.intent,
   } as any));
 
   setCurrentThrow([]);
@@ -5889,6 +5892,24 @@ try {
     />
   );
 
+  // PRO: a non-blocking optional control inside the existing game tools.
+  // Draft-only annotations are attached to the dart object; undo/validation
+  // follows the same lifecycle as the corresponding scoring dart.
+  const draftDoubleCandidates = !effectiveOnline && !isBotTurn && state.status === "playing" && !currentThrowFromEngineRef.current && !isValidatingRef.current
+    ? getDraftDoubleCandidates(currentThrow, currentScore, outMode).filter(d => !d.success)
+    : [];
+  const gameTools = <>
+    <X01GameTools accent={quickLandscapeAccent} open={floatingPanel} onOpen={setFloatingPanel} lang={lang} />
+    {draftDoubleCandidates.length > 0 && <X01DraftDoubleTools key={`${state.matchId}:${state.currentSet}:${state.currentLeg}:${activePlayerId}`} accent={quickLandscapeAccent} lang={lang} candidates={draftDoubleCandidates} onIntent={(index, intent) => {
+      if (isValidatingRef.current || currentThrowFromEngineRef.current) return;
+      setCurrentThrow(prev => {
+        const candidate = getDraftDoubleCandidates(prev, currentScore, outMode).find(d => d.index === index && !d.success);
+        if (!candidate) return prev;
+        return prev.map((dart, i) => i === index ? {...dart, x01DoubleIntent: intent} : dart);
+      });
+    }} />}
+  </>;
+
   const quickLandscapeInput = (
     <ScoreInputHub
       currentThrow={currentThrow}
@@ -6097,7 +6118,7 @@ try {
                 />}
               </div>
               <div className="x01ql-players" style={{ display: "flex", flexDirection: "column", gap: 4, overflow: "hidden" }}>
-                <X01GameTools accent={quickLandscapeAccent} open={floatingPanel} onOpen={setFloatingPanel} lang={lang} />
+                {gameTools}
                 <div data-mss-players-tools="1" style={{ display: "grid", gap: 5, flex: "0 0 auto" }}>
                   <div style={{ display: "grid", placeItems: "center", minWidth: 0, borderRadius: 13, border: `1px solid ${quickLandscapeAccent}38`, color: quickLandscapeAccent, fontWeight: 950, letterSpacing: .6, fontSize: 12, background: `linear-gradient(90deg,#050810c9,#05081080,#050810c9),url(${tickerX01}) center/cover no-repeat` }}>{t("x01v3.players", "JOUEURS").toUpperCase()}</div>
                 </div>
@@ -6342,7 +6363,7 @@ try {
             )}
           </div>
         }
-        playersRowLeading={<X01GameTools accent={quickLandscapeAccent} open={floatingPanel} onOpen={setFloatingPanel} lang={lang} />}
+        playersRowLeading={gameTools}
         playersRowLabel="JOUEURS"
         playersPanelMode={isGameplayLandscape ? "sidebar-auto" : "modal"}
         // ⚠️ Identité visuelle : le ticker X01 doit rester en fond du bandeau JOUEURS.
@@ -8673,6 +8694,7 @@ function replayDartToUiDart(d: any): UIDart {
     scoreInputMode: d?.scoreInputMode,
     visitScoreInput: d?.visitScoreInput,
     visitScoreSource: d?.visitScoreSource,
+    x01DoubleIntent: typeof d?.x01DoubleIntent === "boolean" ? d.x01DoubleIntent : undefined,
   } as any as UIDart;
 }
 
@@ -9155,6 +9177,7 @@ function buildReplayVisitsForX01History(
         scoreInputMode: raw?.scoreInputMode,
         visitScoreInput: raw?.visitScoreInput,
         visitScoreSource: raw?.visitScoreSource,
+        x01DoubleIntent: typeof raw?.x01DoubleIntent === "boolean" ? raw.x01DoubleIntent : undefined,
       };
     });
 
@@ -10276,8 +10299,13 @@ function saveX01V3MatchToHistory({
         .filter(Boolean)
     : finishOrderFromState;
 
+  // Optional analytics must never prevent the authoritative match save.
+  let proDoubleStatsV1: ReturnType<typeof buildArchivedDoubleStats>;
+  try { proDoubleStatsV1 = buildArchivedDoubleStats(config, state, replayDarts || [], parseReplayDartParts); }
+  catch (err) { console.warn('[X01] PRO double projection unavailable', err); }
   const summary = {
     ...engineSummary,
+    proDoubleStatsV1,
 
     kind: "x01" as const,
     scoreInputMethod: scoreInputDefaultMethodForHistory,

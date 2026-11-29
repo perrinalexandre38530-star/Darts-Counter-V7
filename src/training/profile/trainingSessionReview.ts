@@ -87,7 +87,7 @@ export function buildTrainingSessionReview(args: {
 
   for (let index = 0; index < total; index += 1) {
     const plannedId = planned[index] || actual[index] || "";
-    const actualId = actual[index] || plannedId;
+    const actualId = rows[index]?.exerciseId || actual[index] || "";
     if (plannedId && actualId && plannedId !== actualId) {
       adaptations.push({ stepIndex: index, plannedExerciseId: plannedId, actualExerciseId: actualId });
     } else if (plannedId && actualId) {

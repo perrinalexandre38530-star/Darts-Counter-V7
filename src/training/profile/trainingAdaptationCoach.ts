@@ -1,3 +1,4 @@
+import { comparableTrainingPrograms } from "./trainingProgramComparison";
 import { TRAINING_FAMILY_META, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
 import type { TrainingCycleCoach } from "./trainingCycleCoach";
 import type { TrainingBlockCoach } from "./trainingBlockCoach";
@@ -45,7 +46,9 @@ export function buildTrainingAdaptationCoach(
   blockCoach: TrainingBlockCoach,
   loadSummary: TrainingLoadSummary,
 ): TrainingAdaptationCoach {
-  const chronological = [...records].sort((a, b) => a.endedAt - b.endedAt);
+  const sorted = [...records].sort((a, b) => a.endedAt - b.endedAt);
+  const latest = sorted.at(-1);
+  const chronological = latest ? sorted.filter(row=>comparableTrainingPrograms(row,latest)) : [];
   const recent = chronological.slice(-4);
   const previous = chronological.slice(-8, -4);
   const recentAverage = avg(recent.map((row) => row.performanceScore));
@@ -79,7 +82,7 @@ export function buildTrainingAdaptationCoach(
     actionLabel = `CORRIGER • ${cycleCoach.priority.label.toUpperCase()}`;
   } else if (status === "progressing") {
     recommendedFamily = cycleCoach.priority.family;
-    duration = loadSummary.status === "low" ? 45 : 30;
+    duration = loadSummary.status === "light" ? 45 : 30;
     actionLabel = `CONSOLIDER • ${cycleCoach.priority.label.toUpperCase()}`;
   }
 
@@ -110,7 +113,7 @@ export function buildTrainingAdaptationCoach(
         ? `La moyenne récente recule de ${Math.abs(Math.round(delta))} pts. Priorité à une séance plus courte et ciblée avant de remonter la charge.`
         : status === "volatile"
           ? `Régularité récente ${Math.round(regularity)}/100. Le prochain levier n’est pas le volume : on cherche d’abord des performances plus stables.`
-          : `Il faut au moins 8 séances complètes pour comparer deux fenêtres de 4 séances et détecter progression, plateau ou recul de façon fiable.`;
+          : `Il faut au moins 8 séances de composition identique pour comparer deux fenêtres de 4 séances et détecter progression, plateau ou recul de façon fiable.`;
 
   return {
     status,

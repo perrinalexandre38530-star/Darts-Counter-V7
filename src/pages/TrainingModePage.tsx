@@ -137,9 +137,11 @@ export default function TrainingModePage({ modeId, onExit, profiles, initialChal
     if (id === "training_lab" && baseConfig?.sessionKind === "program" && Array.isArray(baseConfig.programExerciseIds)) {
       const previous = baseConfig.programExerciseIds.map(String);
       if (!previous.length) return;
-      const step = Math.max(0, Math.min(previous.length - 1, Math.floor(Number(baseConfig.resumeStepIndex) || 0)));
+      const rows = Array.isArray(baseConfig.resumeProgramResults) ? baseConfig.resumeProgramResults.slice(0,previous.length) : [];
+      const step = rows.length;
+      rows.forEach((row:any,index:number)=>{ if(row?.exerciseId)previous[index]=String(row.exerciseId); });
       const ids = sanitizeTrainingProgramIds(previous, step);
-      baseConfig = { ...baseConfig, programExerciseIds: ids, exerciseId: ids[step] };
+      baseConfig = { ...baseConfig, programExerciseIds: ids, resumeStepIndex: step, exerciseId: ids[Math.min(step,ids.length-1)] };
     }
     const requestedQueue = normalizeQueue(baseConfig, profiles);
     const accountQueue: TrainingQueuedParticipant[] = currentProfile?.id ? [{

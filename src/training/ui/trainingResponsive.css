@@ -655,3 +655,50 @@
 .mssTrainingPlanDetails strong {font-variant-numeric:tabular-nums;}
 @media (orientation:portrait) { .mssTrainingPlayMain:has(.mssTrainingPlanStrip) {overflow-y:auto;} .mssTrainingPlayMain:has(.mssTrainingPlanStrip) .mssTrainingPlayOverview {flex:0 0 auto;max-height:none;overflow:visible;} .mssTrainingPlayMain:has(.mssTrainingPlanStrip) .mssTrainingInput {min-height:240px;flex:1 0 auto;} }
 @media (orientation:landscape) { .mssTrainingPlayOverview {min-height:0;max-height:100%;overflow-y:auto;} }
+
+/* P8 — detailed data stays in the existing floating insights sheet. */
+.mssTrainingVisitSection {display:grid;gap:8px;margin:16px 0;min-width:0;}
+.mssTrainingVisitSection h3 {display:flex;justify-content:space-between;gap:8px;margin:6px 0 0;font-size:12px;color:var(--training-play-accent);}
+.mssTrainingVisitSection p {font-size:11px;line-height:1.5;margin:0;color:inherit;opacity:.8;}
+.mssTrainingVisitList {display:grid;gap:5px;max-height: min(34dvh,300px);overflow-y:auto;overscroll-behavior:contain;}
+.mssTrainingVisitRow {display:grid;grid-template-columns:30px minmax(0,1fr) 42px;align-items:center;gap:6px;padding:6px;border:1px solid #ffffff18;border-radius:9px;background:#ffffff05;font-size:12px;}
+.mssTrainingVisitRow > strong {text-align:right;font-variant-numeric:tabular-nums;}
+.mssTrainingVisitImpacts {display:flex;flex-wrap:wrap;gap:4px;}
+.mssTrainingVisitImpacts > span,.mssTrainingBedGrid > div {border:1px solid #ffffff20;border-radius:7px;background:#282e38;color:#e5e9f0;padding:4px 6px;font-weight:800;font-size:11px;}
+.mssTrainingVisitImpacts > span[data-bed="D"],.mssTrainingBedGrid > div[data-bed="D"] {background:#14394c;color:#8edcff;}
+.mssTrainingVisitImpacts > span[data-bed="T"],.mssTrainingBedGrid > div[data-bed="T"] {background:#512b50;color:#f2b6ef;}
+.mssTrainingVisitImpacts > span[data-bed="BULL"],.mssTrainingBedGrid > div[data-bed="BULL"] {background:#14563d;color:#a2edc4;}
+.mssTrainingVisitImpacts > span[data-bed="DBULL"],.mssTrainingBedGrid > div[data-bed="DBULL"] {background:#ad2739;color:#fff;}
+.mssTrainingVisitImpacts > span[data-bed="MISS"],.mssTrainingBedGrid > div[data-bed="MISS"] {background:#e5a13a;color:#482a0c;}
+.mssTrainingVisitImpacts > span.mssTrainingAggregate {background:transparent;color:inherit;font-weight:500;}
+.mssTrainingBedGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;}
+.mssTrainingBedGrid > div {display:grid;gap:3px;text-align:center;}
+.mssTrainingBedGrid strong {font-size:17px;}
+.mssTrainingSectorDetails summary {cursor:pointer;padding:10px 6px;border:1px solid #ffffff20;border-radius:8px;font-size:12px;}
+.mssTrainingSectorDetails table {width:100%;border-collapse:collapse;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;}
+.mssTrainingSectorDetails th,.mssTrainingSectorDetails td {padding:5px;border-bottom:1px solid #ffffff15;}
+.mssTrainingRecordCompare,.mssTrainingSetRow {display:grid;gap:5px;padding:10px;border:1px solid #ffffff20;border-radius:10px;margin-top:8px;}
+.mssTrainingRecordCompare small {color:var(--training-play-accent);font-size:10px;font-weight:800;}
+.mssTrainingRecordCompare strong {font-size:19px;overflow-wrap:anywhere;}
+.mssTrainingRecordCompare span,.mssTrainingSetRow small {font-size:11px;opacity:.8;}
+.mssTrainingSetRow {display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0;font-size:12px;}
+.mssTrainingSetRow span {min-width:0;overflow-wrap:anywhere;}
+.mssTrainingSetRow small:last-child {display:block;margin-top:4px;}
+.mssTrainingSetRow strong {white-space:nowrap;color:var(--training-play-accent);}
+
+/* P9 — analysis stays inside the existing stats sheet. */
+.mssTrainingImpactBoard {display:grid;justify-items:center;gap:8px;padding:10px 0;}
+.mssTrainingImpactBoard svg {width:min(100%,300px);height:auto;display:block;}
+.mssTrainingMapLegend {display:flex;flex-wrap:wrap;justify-content:center;gap:5px;}
+.mssTrainingMapLegend span {font-size:11px;font-weight:800;padding:4px 7px;border-radius:6px;background:#282e38;color:#e5e9f0;}
+.mssTrainingMapLegend [data-bed="D"] {background:#14394c;color:#8edcff;}
+.mssTrainingMapLegend [data-bed="T"] {background:#512b50;color:#f2b6ef;}
+.mssTrainingMapLegend [data-bed="BULL"] {background:#14563d;color:#a2edc4;}
+.mssTrainingMapLegend [data-bed="DBULL"] {background:#ad2739;color:white;}
+.mssTrainingMapLegend [data-bed="MISS"] {background:#e5a13a;color:#482a0c;}
+.mssTrainingRhythmGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0;}
+.mssTrainingRhythmGrid>div {display:grid;gap:5px;padding:8px 5px;border:1px solid #ffffff20;border-radius:9px;text-align:center;min-width:0;}
+.mssTrainingRhythmGrid small,.mssTrainingRhythmGrid span {font-size:10px;overflow-wrap:anywhere;}
+.mssTrainingRhythmGrid strong {font-size:20px;font-variant-numeric:tabular-nums;color:var(--training-play-accent);}
+.mssTrainingRhythmTrack {height:5px;border-radius:4px;background:#ffffff1c;overflow:hidden;}
+.mssTrainingRhythmTrack i {display:block;height:100%;background:var(--training-play-accent);border-radius:4px;}

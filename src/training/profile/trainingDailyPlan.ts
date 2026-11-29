@@ -1,3 +1,5 @@
+import type { PlanEvidence } from "../catalog/trainingPlanBalance";
+import { adaptDailyTargetCore, type TrainingTargetPriority } from "./trainingTargetCoach";
 import { TRAINING_EXERCISE_CATALOG, TRAINING_FAMILY_META, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
 import { buildCustomProgram, type TrainingProgramDefinition, type TrainingProgramBuildOptions } from "../catalog/trainingProgramCatalog";
 import type { TrainingActionCoach } from "./trainingActionCoach";
@@ -20,6 +22,7 @@ export type TrainingDailyPlan = {
   program: TrainingProgramDefinition;
   phases: TrainingDailyPlanPhase[];
   rationale: string;
+  targetPriority?: TrainingTargetPriority | null;
 };
 
 function dateKeyLocal(date: Date) {
@@ -31,7 +34,7 @@ function dateKeyLocal(date: Date) {
 
 function resolveIntensity(action: TrainingActionCoach, load: TrainingLoadSummary): TrainingProgramBuildOptions["intensity"] {
   if (action.reason === "recovery" || load.status === "high" || load.status === "recovery") return "accessible";
-  if (action.reason === "block" && action.durationMin === 45 && load.status === "low") return "intense";
+  if (action.reason === "block" && action.durationMin === 45 && load.status === "light") return "intense";
   return "standard";
 }
 
@@ -59,17 +62,22 @@ export function buildTrainingDailyPlan(
   action: TrainingActionCoach,
   load: TrainingLoadSummary,
   now = new Date(),
+  priorities: readonly TrainingTargetPriority[] = [],
+  history?: readonly PlanEvidence[],
 ): TrainingDailyPlan {
   const intensity = resolveIntensity(action, load);
   const base = buildCustomProgram({
     durationMin: action.durationMin,
     focusFamily: action.family,
     intensity,
+    history,
   });
+  const adapted = action.reason === "recovery" ? {ids:base.exerciseIds,priority:null} : adaptDailyTargetCore(base.exerciseIds, priorities, action.family);
   const dateKey = dateKeyLocal(now);
   const familyLabel = action.family === "balanced" ? "ÉQUILIBRÉ" : TRAINING_FAMILY_META[action.family].label;
   const program: TrainingProgramDefinition = {
     ...base,
+    exerciseIds: adapted.ids,
     id: `daily_${dateKey}_${action.durationMin}_${action.family}_${intensity}`,
     title: `PLAN DU JOUR • ${familyLabel}`,
     subtitle: `${action.title} • ${base.exerciseIds.length} étapes guidées par Awena.`,
@@ -88,6 +96,7 @@ export function buildTrainingDailyPlan(
     intensity,
     program,
     phases,
-    rationale: `${action.body} Départ sur ${first}, fin sur ${last}.`,
+    rationale: `${action.body} Difficulté adaptée à chaque compétence, avec des cibles variées. Départ sur ${first}, fin sur ${last}.${adapted.priority ? ` Awena renforce ${adapted.priority.target} (${Math.round(adapted.priority.rate)} % sur ${adapted.priority.darts} tentatives).` : ""}`,
+    targetPriority: adapted.priority,
   };
 }

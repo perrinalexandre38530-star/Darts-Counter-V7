@@ -111,3 +111,44 @@ assert.equal(perf.progression.at(-1),301*3/8);
 assert.equal(perf.progression[0],180);
 assert.equal(perf.deviation,31.5);
 console.log('X01 PRO: confirmed attempts, unknowns, per-double rates, bull, hold/break, phase averages, consistency — OK');
+
+// R9: qualification during draft, validated replay and archived projection.
+const {getDraftDoubleCandidates,buildArchivedDoubleStats}=require('../src/lib/x01FloatingStats.ts');
+const draft=[{v:0,mult:1,x01DoubleIntent:true},{v:20,mult:1,x01DoubleIntent:false},{v:10,mult:2}];
+assert.deepEqual(getDraftDoubleCandidates(draft,40,'double').map(d=>[d.index,d.target,d.intent,d.success]),[[0,20,true,false],[1,20,false,false],[2,10,true,true]]);
+assert.deepEqual(getDraftDoubleCandidates(draft.slice(0,1),40,'double').map(d=>d.intent),[true]);
+assert.equal(getDraftDoubleCandidates([{v:20,mult:3},{v:0,mult:1}],40,'double').length,1); // bust stops further candidates
+assert.equal(getDraftDoubleCandidates([{v:20,mult:2},{v:0,mult:1}],40,'double').length,1); // checkout stops further candidates
+assert.equal(getDraftDoubleCandidates([{v:0,mult:1,source:'missing_dart_miss'}],40,'double').length,0);
+assert.equal(getDraftDoubleCandidates([{v:20,mult:1,source:'visit_score'}],40,'double').length,0);
+assert.equal(getDraftDoubleCandidates([{v:20,mult:1,visitScoreInput:20}],40,'double').length,0);
+assert.equal(getDraftDoubleCandidates(draft,40,'single').length,0);
+assert.deepEqual(getDraftDoubleCandidates([{v:25,mult:1},{v:0,mult:1}],50,'master').map(d=>d.target),[25]);
+assert.deepEqual(getDraftDoubleCandidates([{v:20,mult:1},{v:20,mult:2}],60,'double').map(d=>[d.index,d.target]),[[1,20]]);
+const savedDraft=JSON.parse(JSON.stringify(annotated));
+const saved=buildArchivedDoubleStats(doublesConfig,state({A:0,B:40},1,1,'leg_end'),savedDraft,parse);
+assert.equal(saved.incomplete,false);assert.equal(saved.players[0].rate,50);assert.equal(saved.players[0].targets.find(t=>t.target===20).rate,0);
+assert.equal(saved.players[1].rate,null);assert.deepEqual(JSON.parse(JSON.stringify(saved)),saved);
+const unqualified=buildArchivedDoubleStats(doublesConfig,state({A:0,B:40},1,1,'leg_end'),doublesRaw,parse);
+assert.equal(unqualified.players[0].rate,null);assert.equal(unqualified.players[0].unknown,2);
+const incomplete=buildArchivedDoubleStats(doublesConfig,state({A:1,B:40},1,1,'leg_end'),savedDraft,parse);
+assert.equal(incomplete.incomplete,true);assert.equal(incomplete.players[0].rate,null);assert.ok(incomplete.players[0].targets.every(t=>t.rate===null));
+const totalOnly=buildArchivedDoubleStats(doublesConfig,state({A:0,B:40},1,1,'leg_end'),savedDraft.map(d=>({...d,source:'visit_score'})),parse);
+assert.equal(totalOnly.players[0].rate,null);assert.equal(totalOnly.players[0].scoreOnly,1);
+const teamDoubleConfig={...teams,startScore:40};
+const teamDoubleRaw=v('A',[s(0,0),s(0,0),s(0,0)]).map(d=>({...d,x01DoubleIntent:false})).concat(v('B',[s(20),s(0,0),s(0,0)]),v('C',[s(20,2)]));
+const teamSaved=buildArchivedDoubleStats(teamDoubleConfig,state({A:0,C:0,B:20,D:20},1,1,'leg_end'),teamDoubleRaw,parse);
+assert.equal(teamSaved.incomplete,false);assert.equal(teamSaved.players.find(p=>p.id==='C').rate,100);assert.equal(teamSaved.players.find(p=>p.id==='A').attempts,0);
+assert.equal(buildArchivedDoubleStats(doublesConfig,state({A:40,B:40}),[],parse),undefined);
+for(const f of ['src/pages/X01PlayV3.tsx','src/pages/X01End.tsx','src/types/x01v3.ts']) {
+  const file=path.join(root,f);const sf=ts.createSourceFile(file,fs.readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true);
+  assert.equal(sf.parseDiagnostics.length,0,`Syntax error: ${f}`);
+}
+const play=fs.readFileSync(path.join(root,'src/pages/X01PlayV3.tsx'),'utf8');
+assert.ok(play.includes('playersRowLeading={gameTools}'));
+assert.ok(play.includes('x01DoubleIntent: verifiedDoubleIntents.find'));
+assert.ok(play.includes('proDoubleStatsV1 = buildArchivedDoubleStats'));
+assert.ok(play.includes('x01DoubleIntent: typeof raw?.x01DoubleIntent'));
+const end=fs.readFileSync(path.join(root,'src/pages/X01End.tsx'),'utf8');
+assert.ok(end.includes('proDoubleStatsV1'));assert.ok(end.includes('MSS_X01_Doubles_PRO.json'));
+console.log('X01 R9: draft, bust, automatic checkout, undo slice, score-only exclusion, archived JSON, incomplete and team attribution — OK');
