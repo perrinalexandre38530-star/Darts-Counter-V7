@@ -47,6 +47,7 @@ export type ChallengeConfigData={
   trainingOrigin?: 'training_lab';
   trainingCatalogPresetId?: string;
   trainingOwnerId?: string;
+  dartSetsByParticipant?: Record<string,{id:string;name:string;weightGrams?:number}|null>;
   exerciseType?:ChallengeExerciseType;
   catalogChallengeId?:string;
   catalogLine?:number;

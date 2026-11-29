@@ -20,6 +20,7 @@ import ProfileAvatar from "../components/ProfileAvatar";
 import Keypad from "../components/Keypad";
 import AdaptiveTrainingKeypad from "../training/ui/AdaptiveTrainingKeypad";
 import TrainingPlayLayout from "../training/ui/TrainingPlayLayout";
+import { normalizeDart } from "../lib/dartsTelemetry";
 import { clockTargetCount, clockTargetLabels, fixedTrainingTargets } from "../training/lib/adaptiveTrainingInput";
 import { getCountryFlag } from "../lib/countryNames";
 import { getCountryFlagSrc } from "../lib/geoAssets";
@@ -2506,7 +2507,7 @@ function PlaySection(props: PlaySectionProps) {
     setSelectedMult(dart.mult);
   };
   return <>
-    <TrainingPlayLayout title="TOUR DE L’HORLOGE" tickerId="tour_horloge" onExit={_onAbort}
+    <TrainingPlayLayout historyParticipantId={currentPlayer?.id ? String(currentPlayer.id) : null} liveVisits={throwLog.map(label=>({darts:[normalizeDart(label)]}))} title="TOUR DE L’HORLOGE" tickerId="tour_horloge" onExit={_onAbort}
       participant={activeProfile} participantIndex={currentPlayerIndex+1} participantTotal={players.length}
       playerScore={targetsCompleted} playerScoreLabel="CIBLES" target={objectiveLabel} eyebrow="TOUR DE L’HORLOGE"
       dartsPlayed={dartsThrown} targetHint={`${dartsLimitLabel} fléchettes${config.showTimer ? ` · ${formatTime(elapsedNow)}` : ""}`}

@@ -99,6 +99,7 @@ export default function GhostModePlay({ config, onExit }: { config: any; onExit:
   return (
     <>
       <TrainingPlayLayout
+        liveVisits={visitHistoryRef.current}
         title="Ghost Mode"
         tickerId="training_ghost"
         onExit={onExit}

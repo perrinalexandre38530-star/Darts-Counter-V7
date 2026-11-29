@@ -61,7 +61,7 @@ export function buildTrainingDiagnosticBoard(
     }
   }
   for (const goal of goals) {
-    if (goal.gap >= 20) {
+    if (goal.gap >= 20 && practiced.some(row => row.family === goal.family)) {
       alerts.push({ id: `goal-${goal.family}`, family: goal.family, level: "priority", title: `${goal.label} loin de l'objectif`, body: `${Math.ceil(goal.gap)} points restent à gagner pour atteindre ${goal.goal}/100.` });
     }
   }

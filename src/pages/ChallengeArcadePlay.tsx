@@ -21,6 +21,7 @@ import {useFullscreenPlay} from '../hooks/useFullscreenPlay';
 import {History} from '../lib/history';
 import {chainCareerSession,summarizeChainCareer,type ChainCareerSession} from '../lib/challengeChainCareer';
 import {recordTrainingDetailedSession,getTrainingDetailedSessions} from '../training/stats/trainingStatsHub';
+import TrainingHistoryCompare from '../training/ui/TrainingHistoryCompare';
 import TrainingChallengeVoiceGuide from '../training/ui/TrainingChallengeVoiceGuide';
 import '../training/ui/trainingChallengeVoiceGuide.css';
 import {getChallengeTrainingPreset} from '../training/catalog/challengeTrainingCatalog';
@@ -90,6 +91,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const trainingSavedRef=React.useRef<string|null>(null);
  const trainingDraftSafeRef=React.useRef(false);
  const [detailOpen,setDetailOpen]=React.useState(false);
+ const [comparePlayer,setComparePlayer]=React.useState<string|null>(null);
  const [sessionId,setSessionId]=React.useState(()=>String(record?.matchId||record?.id||oldState.sessionId||`challenge-arcade-${Date.now()}-${Math.random().toString(36).slice(2,8)}`));
  const [createdAt,setCreatedAt]=React.useState(()=>Number(record?.createdAt||oldState.createdAt||Date.now()));
  const rules:ArcadePlayConfig={catalogChallengeId:id,catalogLine:Number(game.catalogLine)||20,
@@ -220,11 +222,13 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   setPersistError(saved?'':'Sauvegarde locale impossible : ne quitte pas cette séance avant de la terminer.');
  },[fromTrainingLab,isHistoryView,trainingOwnerId,trainingPresetId,finished,hits,assignments,ghost,sessionId,createdAt,chainEnded]);
  React.useEffect(()=>{
-  if(!fromTrainingLab||isHistoryView||!ready||!finished||trainingSavedRef.current===sessionId)return;
+  if(isHistoryView||!ready||!finished||trainingSavedRef.current===sessionId)return;
   let allSaved=true;
   const now=Date.now();
   const definition=getChallengeTrainingPreset(trainingPresetId);
   for(const row of progress){
+   if(!fromTrainingLab && (row.player.isBot || !store?.profiles?.some(p=>String(p.id)===row.player.id)))continue;
+   if(!row.attempts)continue;
    const participantHits=hits.filter(hit=>hit.pid===row.player.id);
    const completionPct=modeDetails.kind==='path'||modeDetails.kind==='team'
      ?Math.max(0,Math.min(100,Math.round(row.index/Math.max(1,row.totalObjectives)*100)))
@@ -239,7 +243,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
      participantName:row.player.name,participantType:row.player.isBot?'bot':'player',startedAt:createdAt,endedAt:now,
      durationMs:Math.max(0,now-createdAt),darts:row.attempts,hits:successful,
      misses:Math.max(0,row.attempts-successful),points:row.score,accuracyPct:row.accuracy,success:objectiveReached,
-     config:{...game,...rules,trainingOrigin:'training_lab',trainingCatalogPresetId:trainingPresetId,sourceMode:'challenge'},
+     config:{...game,...rules,comparisonPlayerCount:players.length, ...(fromTrainingLab?{trainingOrigin:'training_lab',trainingCatalogPresetId:trainingPresetId}:{}),sourceMode:'challenge'},
      metrics:{sourceMode:'challenge',exerciseId:trainingPresetId,
       exerciseTitle:definition?.title||getArcadeChallenge(id).title,score:row.score,
       performanceScore:completionPct,trainingPerformancePct:completionPct,completionPct,
@@ -253,10 +257,10 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   }
   if(allSaved){
    trainingSavedRef.current=sessionId;
-   if(trainingOwnerId&&trainingPresetId)clearTrainingArcadeDraft(trainingOwnerId,trainingPresetId);
-   setPersistError('');
-  }else setPersistError(trainingDraftSafeRef.current?'Séance terminée, brouillon conservé. Libère de l’espace puis relance l’enregistrement.':'Séance non enregistrée. Libère de l’espace puis relance sans quitter.');
- },[fromTrainingLab,isHistoryView,ready,finished,sessionId,trainingPresetId,trainingOwnerId,createdAt,hits,trainingFinalizeRetry,chainEnded]);
+   if(fromTrainingLab&&trainingOwnerId&&trainingPresetId)clearTrainingArcadeDraft(trainingOwnerId,trainingPresetId);
+   if(fromTrainingLab)setPersistError('');
+  }else if(fromTrainingLab)setPersistError(trainingDraftSafeRef.current?'Séance terminée, brouillon conservé. Libère de l’espace puis relance l’enregistrement.':'Séance non enregistrée. Libère de l’espace puis relance sans quitter.');
+ },[fromTrainingLab,isHistoryView,ready,finished,sessionId,trainingPresetId,trainingOwnerId,createdAt,hits,trainingFinalizeRetry,chainEnded,store?.profiles]);
  React.useEffect(()=>{
   if(!isHistoryView&&!fromTrainingLab&&ready&&hits.length)pendingSaveRef.current={record:historyRecord,dirty:true};
  },[historyRecord,isHistoryView,ready,hits.length]);
@@ -335,6 +339,10 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   }catch{onlineSubmitted.current='';setOnlineStatus('Record local conservé · ONLINE indisponible');}})();
  },[isChain,finished,hits.length,sessionId,isHistoryView,fromTrainingLab,onlineRetry]);
  const haveSetup=ready||(id!=='architects-duel');
+ const compareDialog=()=>comparePlayer!==null&&<div className="chain-modal-backdrop" onClick={()=>setComparePlayer(null)}><section role="dialog" aria-modal="true" aria-label="Historique personnel" className="chain-modal" onClick={e=>e.stopPropagation()}><header><h2>COMPARER MES SÉANCES</h2><button type="button" aria-label="Fermer" onClick={()=>setComparePlayer(null)}>×</button></header><select aria-label="Joueur" value={comparePlayer} onChange={e=>setComparePlayer(e.target.value)}>{players.filter(p=>!p.isBot&&store?.profiles?.some(x=>String(x.id)===p.id)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><TrainingHistoryCompare key={comparePlayer} rows={getTrainingDetailedSessions({modeId:'training_challenges',participantId:comparePlayer||'__missing__'}).filter(r=>r.config?.catalogChallengeId===id)}/></section></div>;
+ const openCompare=()=>{const local=players.filter(p=>!p.isBot&&store?.profiles?.some(x=>String(x.id)===p.id));const player=local.find(p=>p.id===activeId)||local[0];if(player)setComparePlayer(player.id);};
+ const canCompare=players.some(p=>!p.isBot&&store?.profiles?.some(x=>String(x.id)===p.id));
+
  if(isChain){
   const chainActive=liveChain?.chains?.primary||active.chains?.primary;
   const familyKeys=['S','D','T','BULL','25','50'];
@@ -384,10 +392,12 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
       <h3>DERNIÈRES SESSIONS</h3>{career.recent.map(r=><div className="chain-modal-row" key={r.id}><span>{r.playedAt?new Date(r.playedAt).toLocaleDateString():'—'}</span><b>{r.best} maillons</b></div>)}
      </>}
     </>:chainPanel==='rules'?<><p>{localizedChainRule(chainLang,rules)}</p><p>La chaîne traverse les volées. Chaque joueur possède ses propres chaînes. Le record ne diminue jamais après une erreur. En cas d’égalité, les chaînes suivantes départagent les joueurs.</p></>:chainPanel==='players'?standings.map((row,i)=><div className="chain-modal-row" key={row.player.id}><b>{i+1}. {row.player.name}</b><span>{row.bestStreak} maillons · {row.attempts} fl.</span></div>):<>
+     {canCompare&&<button type="button" className="chain-end" onClick={()=>{setChainPanel(null);openCompare();}}>COMPARER MES SÉANCES</button>}
      {chainVariant(rules)==='hybrid'&&<select value={chainFamily} onChange={e=>setChainFamily(e.target.value)}><option value="ALL">{ct('TOUTES LES CHAÎNES')}</option>{familyKeys.map(k=><option key={k} value={k}>{ct(chainLabel(k))}</option>)}<option value="HIT">{ct('SANS MISS')}</option></select>}
      {standings.map(row=><article key={row.player.id}><h3>{row.player.name} · {row.attempts} FL.</h3><div className="chain-stat-list">{Object.values(row.chains?.stats||{}).filter(st=>chainFamily==='ALL'||st.key===chainFamily||(['S','D','T'].includes(chainFamily)&&st.key.startsWith(chainFamily))).map((st:ChainStat)=><details key={st.key}><summary><span style={{color:chainColor(st.key)}}>{ct(st.label)}</span><b>{st.best}</b></summary><div>Actuelle : {st.current} · ruptures : {st.breaks} · moyenne : {st.mean.toFixed(1)}<p>{Object.entries(st.distribution).map(([n,count])=>`${n} × ${count}`).join(' · ')||'Aucune chaîne'}</p><small>Historique : {st.runs.join(' · ')||'—'}</small></div></details>)}</div></article>)}
     </>}
    </section></div>}
+   {compareDialog()}
   </div>;
  }
  return <div className="ca-page" style={{background:theme.bg,color:theme.text}}>
@@ -424,7 +434,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
     {board&&<div className="ca-territories"><h2>CARTE DES TERRITOIRES</h2><div>{numbers.map(n=><span key={n} className={board[n]?'owned':''} title={board[n]?`Occupé par ${players.find(p=>p.id===board[n]?.owner)?.name||'joueur'}`:'Libre'}>{n}<small>{board[n]?(players.find(p=>p.id===board[n]?.owner)?.name.slice(0,2)||'✓'):'—'}</small></span>)}</div></div>}
     <h2>CLASSEMENT EN DIRECT</h2>
     <div className="ca-standing">{standings.map((row,index)=><div key={row.player.id} className={activeId===row.player.id?'selected':''}><span>{index+1}</span><b>{row.player.name}</b><small>{row.complete?'TERMINÉ':`${row.successes}/${row.attempts} TOUCHE(S)`}</small><strong>{modeDetails.kind==='path'||modeDetails.kind==='team'?`${row.attempts} FL.`:`${row.score} PTS`}</strong></div>)}</div>
-    <div className="ca-more"><button onClick={()=>setDetailOpen(v=>!v)}>{detailOpen?'MASQUER LES STATISTIQUES':'SUIVI DE PERFORMANCE'}</button></div>
+    <div className="ca-more"><button onClick={()=>setDetailOpen(v=>!v)}>{detailOpen?'MASQUER LES STATISTIQUES':'SUIVI DE PERFORMANCE'}</button>{canCompare&&<button type="button" onClick={openCompare}>COMPARER MES SÉANCES</button>}</div>
     {detailOpen&&<div className="ca-detailed">{progress.map(row=>{const st=stats(row.player);return <article key={row.player.id}><h3>{row.player.name}</h3><div><span>PRÉCISION <b>{st.accuracy}%</b></span><span>FLÉCHETTES <b>{st.darts}</b></span><span>MEILLEURE SÉRIE <b>{st.bestStreak}</b></span>{(['G','P','D','T','BULL','DBULL','MISS'] as ArcadeZone[]).map(type=><span key={type}>{type} <b>{st[type]}</b></span>)}</div></article>})}</div>}
     <div className="ca-last"><h2>DERNIERS IMPACTS</h2><div>{lastHits.map((h,i)=><span key={i}>{players.find(p=>p.id===h.pid)?.name||'J'} · {formatArcadeHit(h)}</span>)}</div></div>
    </section>
@@ -447,5 +457,6 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
     <p className="ca-warning">{fromTrainingLab?"Séance privée du Centre d’entraînement : reprise locale et bilan dans Mes séances. Aucun match envoyé à l’Historique compétitif.":"Les lancers sont enregistrés dans l’Historique V4 après le début de la partie. Classements ONLINE : publication désactivée tant que les barèmes de chaque défi ne sont pas validés."}</p>
    </section>
   </main>
+ {compareDialog()}
  </div>;
 }

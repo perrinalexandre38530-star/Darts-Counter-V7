@@ -826,6 +826,7 @@ type PlayerDartBadgeProps = {
   compact?: boolean;
   allProfiles?: any[];
   autoOpenToken?: any;
+  trainingButton?: boolean;
 };
 
 function x01IsFavoriteDartSet(set: any): boolean {
@@ -1527,7 +1528,7 @@ function x01InvalidateDartSetPickerCache() {
 try {
   if (typeof window !== "undefined" && !(window as any).__mscX01DartSetCacheEventsV70) {
     (window as any).__mscX01DartSetCacheEventsV70 = true;
-    window.addEventListener("dc-dartsets-updated", x01InvalidateDartSetPickerCache as EventListener);
+    for (const event of ["dc-dartsets-updated","dc-profiles-updated","dc-background-restore-finished","dc-user-media-restored"]) window.addEventListener(event, x01InvalidateDartSetPickerCache as EventListener);
     window.addEventListener("storage", ((event: StorageEvent) => {
       const key = String(event?.key || "");
       if (key === "dc_dart_sets_v1" || key === "dc_dart_sets_v1_meta") {
@@ -1552,6 +1553,7 @@ function x01DartSetVisualSignature(list: DartSet[]): string {
       String(set?.id || ""),
       String(set?.mediaUpdatedAt || set?.updatedAt || 0),
       String(set?.kind || ""),
+      String(set?.name || ""), String(set?.weightGrams ?? ""), String(set?.brand || ""), String(set?.scope || ""), String(set?.profileId || ""), String(Boolean(set?.isFavorite)),
       compact(set?.mainImageUrl),
       compact(set?.thumbImageUrl),
       compact(set?.photoDataUrl),
@@ -1561,13 +1563,14 @@ function x01DartSetVisualSignature(list: DartSet[]): string {
     ].join("~");
   }).join("|");
 }
-function x01GetCachedPickerDartSets(profileId: string, allProfiles: any[] = []): DartSet[] {
+export function x01GetCachedPickerDartSets(profileId: string, allProfiles: any[] = []): DartSet[] {
   const pid = String(profileId || "").trim();
   const version = x01DartSetStorageVersion();
   if (!x01DartSetPickerCache || x01DartSetPickerCache.version !== version) {
     x01DartSetPickerCache = { version, byProfile: {} };
   }
-  if (!x01DartSetPickerCache.byProfile[pid]) {
+  const cacheKey = JSON.stringify([pid, [...x01ProfileIdentitySet(pid,allProfiles)].sort()]);
+  if (!x01DartSetPickerCache.byProfile[cacheKey]) {
     // Cache PAR PROFIL + invalidation par contenu localStorage : le changement
     // public/privé/favori est donc visible immédiatement dans X01, même si
     // l'évènement dc-dartsets-updated n'a pas été reçu par cette page.
@@ -1579,13 +1582,15 @@ function x01GetCachedPickerDartSets(profileId: string, allProfiles: any[] = []):
     // exclusifs au joueur, mais les publics passent enfin pour tout le monde.
     const allSelectable = getAllSelectableDartSets() || [];
     const allPublics = (allSelectable as any[]).filter((set: any) => x01IsPublicDartSet(set));
-    x01DartSetPickerCache.byProfile[pid] = x01DedupeDartSets([
+    const ownerSets = allSelectable.filter(set=>x01DartSetSelectableForProfile(set,pid,allProfiles));
+    x01DartSetPickerCache.byProfile[cacheKey] = x01DedupeDartSets([
       ...(getPublicDartSetsForSelector() || []),
       ...allPublics,
+      ...ownerSets,
       ...(getDartSetsForProfile(pid) || []),
     ] as any).filter((set: any) => x01DartSetSelectableForProfile(set, pid, allProfiles));
   }
-  return x01DartSetPickerCache.byProfile[pid] || [];
+  return x01DartSetPickerCache.byProfile[cacheKey] || [];
 }
 
 export const PlayerDartBadge: React.FC<PlayerDartBadgeProps> = ({
@@ -1595,6 +1600,7 @@ export const PlayerDartBadge: React.FC<PlayerDartBadgeProps> = ({
   compact = false,
   allProfiles = [],
   autoOpenToken,
+  trainingButton = false,
 }) => {
   const { theme, palette } = useTheme() as any;
   const { lang } = useLang() as any;
@@ -1647,8 +1653,9 @@ export const PlayerDartBadge: React.FC<PlayerDartBadgeProps> = ({
   React.useEffect(() => {
     if (typeof window === "undefined") return;
     const onUpdated = () => { x01InvalidateDartSetPickerCache(); reloadSets(); };
-    window.addEventListener("dc-dartsets-updated", onUpdated);
-    return () => window.removeEventListener("dc-dartsets-updated", onUpdated);
+    const events = ["dc-dartsets-updated", "dc-profiles-updated", "dc-background-restore-finished", "dc-user-media-restored", "focus", "pageshow", "storage"];
+    events.forEach(e => window.addEventListener(e, onUpdated));
+    return () => events.forEach(e => window.removeEventListener(e, onUpdated));
   }, [reloadSets]);
 
   React.useEffect(() => {
@@ -1709,7 +1716,8 @@ export const PlayerDartBadge: React.FC<PlayerDartBadgeProps> = ({
             fallbackDelayMs: 40,
           });
         }}
-        aria-label={chooseLabel}
+        className={trainingButton ? "mssTrainingDartsetButton" : undefined}
+        aria-label={trainingButton ? "DARTSET" : chooseLabel}
         title={titleLabel}
         style={{
           position: compact ? "absolute" : "relative",
@@ -1778,7 +1786,7 @@ export const PlayerDartBadge: React.FC<PlayerDartBadgeProps> = ({
         ) : (
           <span style={{ fontSize: 13, lineHeight: 1 }}>+</span>
         )}
-        {compact ? null : <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{selectedSet ? "SET" : chooseLabel}</span>}
+        {compact ? null : <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{trainingButton ? "DARTSET" : selectedSet ? "SET" : chooseLabel}</span>}
       </button>
 
       {open ? (

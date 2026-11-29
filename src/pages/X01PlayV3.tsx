@@ -44,6 +44,7 @@ import { loadAwenaSettings } from "../awena/AwenaSettings";
 import EndOfLegOverlay from "../components/EndOfLegOverlay";
 import X01FloatingStats, { X01GameTools, X01DraftDoubleTools, type X01InfoPanel } from "../components/X01FloatingStats";
 import { getDraftDoubleCandidates, buildArchivedDoubleStats } from "../lib/x01FloatingStats";
+import { buildArchivedX01ProMatchReport } from "../lib/x01ProMatchReport";
 import type { LegStats } from "../lib/stats";
 import { buildLegStatsFromV3LiveForOverlay } from "../lib/x01v3/x01V3LegStatsAdapter";
 
@@ -10303,9 +10304,13 @@ function saveX01V3MatchToHistory({
   let proDoubleStatsV1: ReturnType<typeof buildArchivedDoubleStats>;
   try { proDoubleStatsV1 = buildArchivedDoubleStats(config, state, replayDarts || [], parseReplayDartParts); }
   catch (err) { console.warn('[X01] PRO double projection unavailable', err); }
+  let proMatchReportV1: ReturnType<typeof buildArchivedX01ProMatchReport>;
+  try { proMatchReportV1 = buildArchivedX01ProMatchReport(config, state, replayDarts || [], parseReplayDartParts, new Date(createdAt).toISOString()); }
+  catch (err) { console.warn('[X01] PRO match report unavailable', err); }
   const summary = {
     ...engineSummary,
     proDoubleStatsV1,
+    proMatchReportV1,
 
     kind: "x01" as const,
     scoreInputMethod: scoreInputDefaultMethodForHistory,

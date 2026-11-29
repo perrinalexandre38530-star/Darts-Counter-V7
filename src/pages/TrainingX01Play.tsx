@@ -1861,7 +1861,7 @@ export default function TrainingX01Play({
   const rules = <><p>Départ : {startScore}. Sortie : {outMode === "double" ? "Double Out (double ou Bull50)" : outMode === "master" ? "Master Out (double, triple ou Bull50)" : "Simple Out"}.</p><p>Chaque impact est enregistré. Un BUST annule les points de la volée.</p></>;
   const configPanel = <div className="mssTrainingActionList"><p>Départ : {startScore} · Sortie : {outMode}</p>{!started && !lockedCfg ? <><div className="mssTrainingChoiceRow">{START_CHOICES.map(sc=><button key={sc} type="button" aria-pressed={sc===startScore} onClick={()=>setStartScore(sc)}>{sc}</button>)}</div><div className="mssTrainingChoiceRow">{OUT_CHOICES.map(om=><button key={om} type="button" aria-pressed={om===outMode} onClick={()=>setOutMode(om)}>{om}</button>)}</div></> : <p>Paramètres verrouillés pour cette séance.</p>}</div>;
   return (<>
-    <TrainingPlayLayout title="TRAINING X01" tickerId="training_x01" onExit={handleExit} rules={rules}
+    <TrainingPlayLayout liveVisits={visitHistoryRef.current} title="TRAINING X01" tickerId="training_x01" onExit={handleExit} rules={rules}
       participant={{...currentProfile, avatarUrl:avatarSrc}} participantIndex={participantIndex+1} participantTotal={queue.length}
       playerScore={bustLocked ? remaining : effectiveRemaining} playerScoreLabel="RESTE" target={`${startScore} ${outMode === "double" ? "DO" : outMode === "master" ? "MO" : "SO"}`}
       eyebrow="TRAINING X01" dartsPlayed={totalDarts} roundLabel={visitCountRef.current+1}

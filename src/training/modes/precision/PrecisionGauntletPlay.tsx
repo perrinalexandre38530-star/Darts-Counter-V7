@@ -130,6 +130,7 @@ export default function PrecisionGauntletPlay({ config, onExit }: { config: any;
   return (
     <>
       <TrainingPlayLayout
+        liveVisits={visitHistoryRef.current}
         title="Precision Gauntlet"
         tickerId="training_precision_gauntlet"
         onExit={onExit}

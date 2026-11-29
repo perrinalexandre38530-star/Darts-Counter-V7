@@ -877,3 +877,19 @@
 @media (orientation:landscape) and (max-height:520px) {
  .mssAcademyPad.isAdaptive:has(.mssAdaptivePad) {height:200px;}
 }
+
+/* P12: one screen at a time; labels visible on all tabs. */
+.mssAcademyTabs button,.mssAcademyTabs button.active {flex:1 1 0!important;display:flex!important;flex-direction:column;justify-content:center;align-items:center;min-height:60px!important;gap:5px!important;}
+.mssAcademyTabs .mssAcademyTabLabel,.mssAcademyTabs .active .mssAcademyTabLabel {display:block!important;text-align:center;font-size:clamp(8px,1.8vw,11px)!important;overflow-wrap:anywhere;}
+.mssAcademyLibraryButton {display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:60px;padding:12px;border:1px solid #ff9f8b55;border-radius:15px;background:#201922;color:#ffb4a4;font-weight:900;font-size:14px;cursor:pointer;}
+.mssAcademyLessonInfo>span:not(.mssAcademyLessonMeta) {display:none;}
+.mssAcademyHeroText p,.mssAcademyCoachDetail p,.mssAcademyCoachHeading>div>span {display:none;}
+/* P13: l'accueil est une porte d'entrée, pas un tableau de bord statistique. */
+.mssAcademyWeekP13 summary {display:flex;align-items:center;gap:9px;cursor:pointer;font-size:13px;font-weight:900;color:#ffb4a4;min-height:42px;list-style:none;}
+.mssAcademyWeekP13 summary strong {margin-left:auto;}
+.mssAcademyWeekP13:not([open]) {padding:10px 14px;}
+.mssAcademyWeekP13[open] summary {margin-bottom:14px;}
+.mssAcademyTabs button,.mssAcademyTabs button.active {min-height:65px!important;}
+.mssAcademyTabs .mssAcademyTabLabel {font-size:clamp(9px,1.8vw,12px)!important;}
+.mssAcademyLibraryButton {min-height:68px;}
+.mssAcademyFinishSpotlight,.mssAcademyBanner {min-height:76px;}

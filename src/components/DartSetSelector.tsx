@@ -68,8 +68,17 @@ const DartSetSelector: React.FC<Props> = ({ profileId, value, onChange }) => {
   React.useEffect(() => {
     if (typeof window === "undefined") return;
     const onUpdated = () => reloadSets();
-    window.addEventListener("dc-dartsets-updated", onUpdated);
-    return () => window.removeEventListener("dc-dartsets-updated", onUpdated);
+    const eventNames = [
+      "dc-dartsets-updated",
+      "dc-profiles-updated",
+      "dc-user-media-restored",
+      "dc-background-restore-finished",
+      "storage",
+      "focus",
+      "pageshow",
+    ] as const;
+    eventNames.forEach((eventName) => window.addEventListener(eventName, onUpdated));
+    return () => eventNames.forEach((eventName) => window.removeEventListener(eventName, onUpdated));
   }, [reloadSets]);
 
   if (!profileId) return null;

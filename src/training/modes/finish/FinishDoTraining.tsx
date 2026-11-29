@@ -747,7 +747,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
     const actual = DARTS.find(d=>d.label===label);
     if(actual) record(actual);
   };
-  if (started && activeTab === "input") return <TrainingPlayLayout key={attemptStart.current} title="FINISH DO" tickerId="finish_do" onExit={()=>{savePending();onExit();}}
+  if (started && activeTab === "input") return <TrainingPlayLayout historyParticipantId={participantId} historyModeId={challenge?"training_finish_challenge":"training_finish_do"} key={attemptStart.current} title="FINISH DO" tickerId="finish_do" onExit={()=>{savePending();onExit();}}
     participant={profile?.id && String(profile.id) === String(participantId) ? profile : undefined}
     playerScore={score} playerScoreLabel={en?"REMAINING":"RESTE"} target={showRoutes && firstDarts.length && !finished ? firstDarts[0].label : "DO"}
     eyebrow={challenge ? "CHALLENGE FINISH DO" : "FINISH DO"} dartsPlayed={dartsUsed}

@@ -165,6 +165,7 @@ export default function DoubleInOutPlay({ config, onExit }: { config: any; onExi
   return (
     <>
       <TrainingPlayLayout
+        liveVisits={visitHistoryRef.current}
         title="Double In / Double Out"
         tickerId="training_doubleio"
         onExit={onExit}

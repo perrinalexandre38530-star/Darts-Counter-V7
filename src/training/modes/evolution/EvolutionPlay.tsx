@@ -103,6 +103,7 @@ export default function EvolutionPlay({ config, onExit }: { config: any; onExit:
   return (
     <>
       <TrainingPlayLayout
+        liveVisits={visitHistoryRef.current}
         onExit={onExit}
         title="EVOLUTION" tickerId="training_evolution"
         participant={config?.activeParticipant} playerScore={stats.score} dartsPlayed={stats.darts}

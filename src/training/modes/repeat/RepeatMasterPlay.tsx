@@ -127,6 +127,7 @@ export default function RepeatMasterPlay({ config, onExit }: { config: any; onEx
   return (
     <>
       <TrainingPlayLayout
+        liveVisits={visitHistoryRef.current}
         title="Repeat Master"
         tickerId="training_repeat_master"
         onExit={onExit}

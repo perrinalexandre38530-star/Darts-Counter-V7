@@ -20,6 +20,7 @@ import { computeX01MultiAgg } from "../lib/x01MultiAgg";
 import { loadX01MultiSessions } from "../stats/X01MultiStatsTabFull";
 import type { X01StartScoreKey, X01VariantKey } from "../lib/x01StatsContext";
 import { writeDerivedStatsCacheRaw } from "../lib/statsRenderCacheStorage";
+const X01ProLongitudinalPanel = React.lazy(() => import("../components/X01ProLongitudinalPanel"));
 
 import {
   ResponsiveContainer,
@@ -1718,7 +1719,7 @@ function directOnlineSamplesFromFullHistory(rows: any[], targetProfile: Pick<Pro
 
 const StatsX01Compare: React.FC<Props> = ({ store, profileId, compact }) => {
   const { theme } = useTheme();
-  useLang();
+  const { lang } = useLang();
 
   const profiles: Profile[] = store.profiles || [];
   const activeFromStore =
@@ -2097,6 +2098,10 @@ const StatsX01Compare: React.FC<Props> = ({ store, profileId, compact }) => {
           </div>
         )}
       </div>
+
+      <React.Suspense fallback={null}>
+        <X01ProLongitudinalPanel key={targetProfile.id} profileId={targetProfile.id} profileName={targetProfile.name} accent={primary} lang={lang} />
+      </React.Suspense>
 
       {/* Sélecteur période */}
       <div

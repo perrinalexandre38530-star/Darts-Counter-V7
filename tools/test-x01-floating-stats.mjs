@@ -152,3 +152,45 @@ assert.ok(play.includes('x01DoubleIntent: typeof raw?.x01DoubleIntent'));
 const end=fs.readFileSync(path.join(root,'src/pages/X01End.tsx'),'utf8');
 assert.ok(end.includes('proDoubleStatsV1'));assert.ok(end.includes('MSS_X01_Doubles_PRO.json'));
 console.log('X01 R9: draft, bust, automatic checkout, undo slice, score-only exclusion, archived JSON, incomplete and team attribution — OK');
+
+// R10: report from the same replay, exact records, archived data, and conservative gaps.
+const {buildArchivedX01ProMatchReport,readX01ProMatchReport,exactWinningLegRecords}=require('../src/lib/x01ProMatchReport.ts');
+const cfg501={...config,startScore:501};
+const nineRaw=[...v('A',[s(20,3),s(20,3),s(20,3)]),...v('B',[s(20),s(20),s(20)]),...v('A',[s(20,3),s(20,3),s(20,3)]),...v('B',[s(20),s(20),s(20)]),...v('A',[s(20,3),s(19,3),s(12,2)])];
+const final501={...state({A:0,B:381},1,1,'match_end'),setsWon:{A:1,B:0}};
+const report=buildArchivedX01ProMatchReport(cfg501,final501,nineRaw,parse,'2026-01-01T00:00:00.000Z');
+assert.ok(report);assert.equal(report.incomplete,false);assert.equal(report.estimated,false);
+const section=(r,name)=>r.report.details.find(d=>d.title===name);
+const records=section(report,'RECORDS DU MATCH · MANCHES GAGNÉES');
+assert.deepEqual(records.rows[0],['A','9','1','0','0','0','0','1/1','0/0']);
+assert.deepEqual(section(report,'COMPARATIF PAR MANCHE').rows[0],['1/1','A','501','9','167,00','167,00','1','141']);
+assert.equal(section(report,'HISTORIQUE DES CHECKOUTS').rows[0][3],'T20 · T19 · D12');
+assert.equal(report.report.players[0].metrics.find(m=>m.label==='LEGS REMPORTÉS').value,'1');
+assert.deepEqual(readX01ProMatchReport(JSON.parse(JSON.stringify(report))),report);
+assert.equal(readX01ProMatchReport({version:1,report:{players:[null],details:[]}}),undefined);
+const estimatedReport=buildArchivedX01ProMatchReport(cfg501,final501,nineRaw.map(d=>({...d,source:'visit_score'})),parse);
+assert.equal(estimatedReport.estimated,true);
+assert.deepEqual(section(estimatedReport,'RECORDS DU MATCH · MANCHES GAGNÉES').rows[0].slice(1,7),['—','0','0','0','0','1']);
+assert.equal(section(estimatedReport,'DOUBLES DE FINITION CONFIRMÉS').rows[0].at(-1),'—');
+const paddedReport=buildArchivedX01ProMatchReport(cfg501,final501,nineRaw.map((d,i)=>i===0?{...d,autoFilled:true}:d),parse);
+assert.equal(paddedReport.estimated,true);assert.equal(section(paddedReport,'RECORDS DU MATCH · MANCHES GAGNÉES').rows[0][6],'1');
+const badReport=buildArchivedX01ProMatchReport(cfg501,{...final501,scores:{A:1,B:381}},nineRaw,parse);
+assert.equal(badReport.incomplete,true);assert.equal(section(badReport,'RECORDS DU MATCH · MANCHES GAGNÉES').rows[0][1],'—');
+const missingLegReport=buildArchivedX01ProMatchReport(cfg501,{...final501,currentSet:2,currentLeg:1},nineRaw.map(d=>({...d,setNo:2})),parse);
+assert.equal(missingLegReport.incomplete,true);
+assert.equal(buildArchivedX01ProMatchReport({...cfg501,inMode:'double'},final501,nineRaw,parse),undefined);
+assert.equal(buildArchivedX01ProMatchReport(cfg501,final501,[],parse),undefined);
+const nextRaw=nineRaw.concat(v('B',[s(20,3),s(20,3),s(20,3)],2,1),v('A',[s(20),s(20),s(20)],2,1));
+const nextReport=buildArchivedX01ProMatchReport(cfg501,{...state({A:441,B:321},2,1),setsWon:{A:1,B:0}},nextRaw,parse);
+assert.equal(nextReport.incomplete,false);assert.equal(section(nextReport,'COMPARATIF PAR SET').rows.length,4);
+const teamReport=buildArchivedX01ProMatchReport(teamDoubleConfig,{...state({A:0,C:0,B:20,D:20},1,1,'match_end'),teamSetsWon:{X:1,Y:0}},teamDoubleRaw,parse);
+assert.equal(teamReport.incomplete,false);assert.equal(teamReport.report.players.length,2);assert.equal(section(teamReport,'BILAN PRO · MATCH').rows.length,6);
+// New files and integration paths: parse and resolve local imports against actual project.
+for(const f of ['src/lib/x01ProMatchReport.ts','src/components/X01ProReportPanel.tsx','src/components/X01FloatingStats.tsx','src/pages/X01PlayV3.tsx','src/pages/X01End.tsx']) {
+ const file=path.join(root,f), sf=ts.createSourceFile(file,fs.readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true);
+ assert.equal(sf.parseDiagnostics.length,0,`Syntax error: ${f}`);
+}
+assert.ok(fs.existsSync(path.join(root,'src/lib/challengeResultsExport.ts')));
+assert.ok(fs.readFileSync(path.join(root,'src/pages/X01PlayV3.tsx'),'utf8').includes('proMatchReportV1 = buildArchivedX01ProMatchReport'));
+assert.ok(fs.readFileSync(path.join(root,'src/pages/X01End.tsx'),'utf8').includes('proMatchReportV1'));
+console.log('X01 R10: 9-dart records, score-only and padded exclusions, incomplete replay, set comparison, team/individual, JSON and integration — OK');

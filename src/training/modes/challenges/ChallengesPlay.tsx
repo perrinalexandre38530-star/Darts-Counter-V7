@@ -348,6 +348,7 @@ export default function ChallengesPlay({ config, onExit }: { config: any; onExit
   return (
     <>
       <TrainingPlayLayout
+        liveVisits={visitHistoryRef.current}
         title="Challenges"
         tickerId="training_challenges"
         onExit={onExit}

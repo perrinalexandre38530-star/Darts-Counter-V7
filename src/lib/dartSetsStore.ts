@@ -592,7 +592,7 @@ function exactDuplicateKey(set: any): string {
   const scope = effectiveDartSetScope(set);
   const owner = scope === "public" ? "public" : selectableOwnerKey(set);
   const name = normalizeText(set?.name || set?.label || set?.title || "");
-  return `exact|${scope}|${owner}|name:${name}|visual:${visual}`;
+  return `exact|${scope}|${owner}|name:${name}|visual:${visual}|weight:${s(set?.weightGrams ?? set?.weight)}|brand:${normalizeText(set?.brand)}`;
 }
 
 function normalizeDartSetArray(value: any): any[] {
@@ -869,7 +869,7 @@ function visibleDartSetKey(set: any): string {
   const name = normalizeText(set?.name || set?.label || set?.title || "");
   const visual = imageIdentity(set);
   // Même nom ne signifie pas même set. Sans visuel commun, l'id reste distinct.
-  if (name && visual) return `visible|${scope}|${owner}|name:${name}|visual:${visual}`;
+  if (name && visual) return `visible|${scope}|${owner}|name:${name}|visual:${visual}|weight:${s(set?.weightGrams ?? set?.weight)}|brand:${normalizeText(set?.brand)}`;
   const id = s(set?.id || set?.linkedSourceDartSetId || "");
   if (name) return `visible|${scope}|${owner}|name:${name}|id:${id}`;
   return `visible|${scope}|${owner}|visual:${visual || id}`;
@@ -1522,6 +1522,7 @@ function loadAll(): DartSet[] {
 try {
   if (typeof window !== "undefined" && !(window as any).__dcDartSetsStoreCacheV71) {
     (window as any).__dcDartSetsStoreCacheV71 = true;
+    for (const event of ["dc-dartsets-updated", "dc-profiles-updated", "dc-background-restore-finished"]) window.addEventListener(event, invalidateLoadAllCache);
     window.addEventListener("storage", (event: StorageEvent) => {
       const key = String(event?.key || "");
       if (!key || key === STORAGE_KEY || key === META_KEY || key === IMAGE_BANK_KEY || LEGACY_DARTSET_STORAGE_KEYS.includes(key)) {

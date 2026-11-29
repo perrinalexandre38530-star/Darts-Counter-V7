@@ -86,6 +86,8 @@ function getFinishable(outMode:X01ConfigV3['outMode']) {
   for(const a of values) for(const b of values) for(const c of last) finishable.add(a+b+c);
   finishSets.set(outMode,finishable);return finishable;
 }
+/** Read-only checkout availability for longitudinal pressure analysis. */
+export function isX01Finishable(remaining:number,outMode:X01ConfigV3['outMode']) {return getFinishable(outMode).has(remaining);}
 export function summarizeFloatingVisits(visits:StatsVisit[],outMode:X01ConfigV3['outMode']) {
   let points=0,darts=0,best=0,busts=0,finishes=0,opportunities=0,bestFinish=0,knownDarts=0,finishTotal=0,finish100=0;
   const buckets=[0,0,0,0,0],hits=[0,0,0,0,0,0],segments=Array.from({length:20},()=>[0,0,0]);

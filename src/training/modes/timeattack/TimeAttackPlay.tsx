@@ -158,6 +158,7 @@ export default function TimeAttackPlay({ config, onExit }: { config: any; onExit
   return (
     <>
       <TrainingPlayLayout
+        liveVisits={visitHistoryRef.current}
         title="TIME ATTACK"
         tickerId="training_time_attack"
         onExit={onExit}

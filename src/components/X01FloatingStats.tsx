@@ -17,6 +17,8 @@ import {
   type StatsVisit,
 } from '../lib/x01FloatingStats';
 import './X01FloatingStats.css';
+import { buildX01ProMatchReport } from '../lib/x01ProMatchReport';
+import X01ProReportPanel from './X01ProReportPanel';
 import { BottomNavIcon } from './BottomNav';
 import { MSS_HIT } from '../lib/mssVisualCharter';
 import ShoveFloatingHeader from './ShoveFloatingHeader';
@@ -405,6 +407,7 @@ export default function X01FloatingStats({
 
   const model = React.useMemo(() => buildFloatingStats(config, state, raw, parse), [config, state, raw, parse]);
   const { legs, sides } = model;
+  const proMatchReport = React.useMemo(() => panel==='stats' && tab==='match' ? buildX01ProMatchReport(config,state,model,undefined,raw) : undefined,[panel,tab,config,state,model,raw]);
   const leg = legs.find((l) => l.key === legKey) || legs.find((l) => l.current) || legs[legs.length - 1];
   const index = legs.indexOf(leg);
   const all = React.useMemo(() => legs.flatMap((l) => l.visits), [legs]);
@@ -751,6 +754,10 @@ export default function X01FloatingStats({
 
           {panel === 'stats' && tab === 'match' && (
             <>
+              <section className="xfs-pro-section">
+                <h3>{tr('RAPPORT DE MATCH PRO','PRO MATCH REPORT')}</h3>
+                <X01ProReportPanel snapshot={proMatchReport} accent={accent} lang={lang} live unavailableReason={config.inMode!=='single'?tr('Le rapport avancé nécessite une entrée simple. Les entrées double et master ne sont pas encore reconstituées par ce replay.','The advanced report requires straight in. Double/master entry is not reconstructed by this replay yet.'):undefined}/>
+              </section>
               {duel
                 ? duelStats(matchStats, matchRows, sides.map((s) => s.name), sides.map((s) => s.id))
                 : rowStats(matchStats, matchRows, sides.map((s) => s.name))}

@@ -59,6 +59,7 @@ function coachForProfile(profileId: string | null | undefined): AcademyCoachPlan
 
 export default function TrainingAwenaAcademy({ participantId }: { participantId?: string | null }) {
   const [screen, setScreen] = React.useState<AcademyScreen>("learn");
+  const [showLibrary,setShowLibrary]=React.useState(false);
   const [finishPracticeTarget, setFinishPracticeTarget] = React.useState<string | null>(null);
   const [lesson, setLesson] = React.useState<AcademyLesson | null>(null);
   const [phase, setPhase] = React.useState<LessonPhase>("intro");
@@ -182,6 +183,7 @@ export default function TrainingAwenaAcademy({ participantId }: { participantId?
   };
 
   const openFinishCourse = (practice = false) => {
+    setShowLibrary(true);
     void awenaVoice.stop(); voiceSeq.current += 1;
     setLesson(null);
     setFamilyFilter("checkout");
@@ -207,6 +209,7 @@ export default function TrainingAwenaAcademy({ participantId }: { participantId?
     speak(skipTheory ? `${next.title}. ${next.mission}` : `Bienvenue dans ${next.title}. ${next.intro}. ${next.insight}`);
   };
   const closeLesson = () => {
+    setShowLibrary(true);
     void awenaVoice.stop(); voiceSeq.current += 1;
     setLesson(null); setSavedScore(null); setPhase("intro"); setCoachActiveStep(null);
   };
@@ -249,6 +252,7 @@ export default function TrainingAwenaAcademy({ participantId }: { participantId?
     }
   };
   const switchScreen = (next: AcademyScreen) => {
+    setShowLibrary(false);
     void awenaVoice.stop(); voiceSeq.current += 1;
     setCoachActiveStep(null);
     setScreen(next); setLesson(null); setPhase("intro");
@@ -368,7 +372,7 @@ export default function TrainingAwenaAcademy({ participantId }: { participantId?
     <div className="mssAcademyHero">
       <img src="/awena/awena-bot-medallion.webp" alt="Awena, coach MSS" loading="lazy" />
       <div className="mssAcademyHeroText">
-        <small>MULTISPORTS SCORING · CENTRE D’ENTRAÎNEMENT</small>
+        
         <h2>ACADÉMIE AWENA</h2>
         <p>Mini-leçons, quiz et entraînements réels accompagnés par Awena.</p>
       </div>
@@ -377,23 +381,17 @@ export default function TrainingAwenaAcademy({ participantId }: { participantId?
         <span aria-hidden="true"><BottomNavIcon name="live" size={18} /></span><span>{voiceEnabled ? "VOIX ON" : "VOIX OFF"}</span>
       </button>
     </div>
-    <div className="mssAcademyHeroStats" aria-label="Résumé de l’Académie Awena">
-      <div className="mssAcademyHeroStat"><span><BottomNavIcon name="home" size={16} /></span><div><small>LEÇONS</small><strong>{CATALOGUE.length}</strong></div></div>
-      <div className="mssAcademyHeroStat"><span><BottomNavIcon name="messages" size={16} /></span><div><small>QUESTIONS</small><strong>{questionTotal}</strong></div></div>
-      <div className="mssAcademyHeroStat"><span><BottomNavIcon name="agenda" size={16} /></span><div><small>À REVOIR</small><strong>{reviewInsights.due}</strong></div></div>
-      <div className="mssAcademyHeroStat"><span><BottomNavIcon name="stats" size={16} /></span><div><small>MAÎTRISÉES</small><strong>{mastered}</strong></div></div>
-    </div>
     {voiceNotice && <div className="mssAcademyVoiceNotice" role="status">{voiceNotice}</div>}
     <div className="mssAcademyTabs" role="group" aria-label="Parcours Académie Awena">
       {SCREEN_TABS.map(({ id, label, icon }) =>
         <button key={id} type="button" aria-label={label} title={label} aria-pressed={screen === id} className={screen === id ? "active" : ""} onClick={() => switchScreen(id)}>
           <span className="mssAcademyTabIcon" aria-hidden="true"><BottomNavIcon name={icon} size={20} /></span>
-          <span className="mssAcademyTabLabel" aria-hidden={screen !== id}>{label}</span>
+          <span className="mssAcademyTabLabel" >{label}</span>
         </button>)}
     </div>
 
     {!lesson && (screen === "learn" || screen === "practice") && <>
-      {screen === "learn" && <section className="mssAcademyCoach" aria-label="Programme personnel Awena">
+      {screen === "learn" && !showLibrary && <details className="mssAcademyCoach mssAcademyWeekP13"><summary><BottomNavIcon name="agenda" size={22}/> PROGRAMME DE LA SEMAINE <strong>{coachDone}/3</strong></summary>
         <div className="mssAcademyCoachHeading">
           <span className="mssAcademyCoachLogo" aria-hidden="true"><BottomNavIcon name="stats" size={21} /></span>
           <div><small>AWENA · COACH PERSONNEL</small><strong>MON PROGRAMME DE LA SEMAINE</strong><span>3 séances courtes · parcours ajusté à ton profil</span></div>
@@ -421,26 +419,29 @@ export default function TrainingAwenaAcademy({ participantId }: { participantId?
           </div>
         </div>
         {coachDone === 3 && <p className="mssAcademyCoachComplete">Programme terminé ! Les trois séances sont enregistrées pour cette semaine. Tu peux refaire un exercice ou continuer librement.</p>}
-      </section>}
-      <div className="mssAcademyFinishSpotlight">
+      </details>}
+      {!showLibrary && <div className="mssAcademyFinishSpotlight">
         <div className="mssAcademyFinishIcon"><BottomNavIcon name="games" size={22} /></div>
-        <div><small>PARCOURS DOUBLE OUT</small><strong>FINISHS DO · COMBINAISONS & PLANS B</strong><span>Des sorties à mémoriser, des solutions après un raté et des quiz avec Awena.</span></div>
+        <div><strong>FINISH DO</strong><span>Combinaisons et plans B</span></div>
         <button type="button" onClick={() => openFinishCourse(screen === "practice")}>DÉCOUVRIR ›</button>
       </div>
-      {finishPriority && finishSuggestedLesson && <div className="mssAcademyFinishSpotlight mssAcademyFinishPersonal">
+      }
+      {!showLibrary && finishPriority && finishSuggestedLesson && <div className="mssAcademyFinishSpotlight mssAcademyFinishPersonal">
         <div className="mssAcademyFinishIcon"><BottomNavIcon name="stats" size={22} /></div>
         <div><small>AWENA · RÉVISION D'APRÈS TRAINING</small><strong>{finishPriority.label} · {finishPriority.hits}/{finishPriority.attempts} TOUCHES</strong>
           <span>Prochaine leçon conseillée : {finishSuggestedLesson.title}. Statistiques locales basées sur les doubles annoncés.</span></div>
         <button type="button" onClick={() => beginLesson(finishSuggestedLesson, screen === "practice")}>RÉVISER ›</button>
       </div>}
-      <div className="mssAcademyBanner">
+      {!showLibrary && <div className="mssAcademyBanner">
         <div className="mssAcademyBannerIcon" aria-hidden="true"><BottomNavIcon name={screen === "practice" ? "games" : "home"} size={22} /></div>
-        <div><small>PARCOURS PERSONNALISÉ</small><strong>{attempted} / {CATALOGUE.length} leçons explorées</strong>
-          <span>Prochaine étape : {recommended.title}</span>
+        <div><small>REPRENDRE MON PARCOURS · {attempted}/{CATALOGUE.length}</small><strong>{recommended.title}</strong>
+          
           {reviewInsights.due > 0 && <span className="mssAcademyReminder">{reviewInsights.due} question{reviewInsights.due > 1 ? "s" : ""} à revoir avec Awena</span>}</div>
         <button type="button" onClick={() => beginLesson(recommended, screen === "practice")}>COMMENCER ›</button>
       </div>
-      {renderList(screen === "practice")}
+      }
+      <button className="mssAcademyLibraryButton" type="button" onClick={()=>setShowLibrary(v=>!v)}><BottomNavIcon name="games" size={22}/>{showLibrary?"‹ RETOUR À L’ACADÉMIE":"CATALOGUE DES LEÇONS"}</button>
+      {showLibrary && renderList(screen === "practice")}
     </>}
 
     {lesson && <div className="mssAcademyPlayer">
@@ -619,6 +620,6 @@ export default function TrainingAwenaAcademy({ participantId }: { participantId?
         <button type="button" onClick={() => setProgressPage(page => Math.min(progressPageCount - 1, page + 1))} disabled={progressPage >= progressPageCount - 1} aria-label="Page suivante de progression">›</button>
       </nav>}
     </div>}
-    <p className="mssAcademyFoot">{VOICE_PLACEHOLDER} Les contenus et quiz sont des créations MSS, sans reproduction du livret de référence.</p>
+
   </section>;
 }

@@ -24,6 +24,8 @@ import { exportSharedMatchPack } from "../lib/backup/sharedMatch";
 import { shareOrDownload } from "../lib/backup/fileExport";
 import { getTeamAvatarUrl } from "../assets/teamAvatars";
 import type { buildArchivedDoubleStats } from "../lib/x01FloatingStats";
+import { readX01ProMatchReport } from "../lib/x01ProMatchReport";
+import X01ProReportPanel from "../components/X01ProReportPanel";
 
 /* ================================
    Types basiques
@@ -931,6 +933,7 @@ export default function X01End({ go, params }: Props) {
     })(),
   }));
 
+  const proMatchReport = readX01ProMatchReport(rec?.payload?.summary?.proMatchReportV1 ?? rec?.summary?.proMatchReportV1);
   const archiveDoubleStats: ReturnType<typeof buildArchivedDoubleStats> =
     rec?.payload?.summary?.proDoubleStatsV1 ?? rec?.summary?.proDoubleStatsV1;
   const archivedDoubles = archiveDoubleStats?.version === 1 && Array.isArray(archiveDoubleStats.players)
@@ -1133,6 +1136,10 @@ export default function X01End({ go, params }: Props) {
           tableStyle={tableStyle}
         />
       </CardTable>
+
+      {proMatchReport && <CardTable title="Rapport de match — PRO">
+        <X01ProReportPanel snapshot={proMatchReport} />
+      </CardTable>}
 
       {/* PRO: separate from legacy checkout-opportunity aggregates. */}
       {archivedDoubles.length>0 && <CardTable title="Doubles de finition — PRO">

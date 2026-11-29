@@ -176,6 +176,7 @@ export default function SuperBullPlay({ config, onExit }: { config: any; onExit:
   return (
     <>
       <TrainingPlayLayout
+        liveVisits={visits.map(row=>({darts:row.map(d=>({bed:d.miss?"MISS":d.dbull?"DBULL":d.bull?"BULL":"S",segment:d.v}))}))}
         title="Super Bull"
         tickerId="training_super_bull"
         onExit={onExit}
