@@ -1,4 +1,5 @@
 import React from "react";
+import TrainingIntegrityPanel from "./TrainingIntegrityPanel";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLang } from "../../contexts/LangContext";
 import {
@@ -265,6 +266,7 @@ export default function StatsTrainingModesLocal() {
 
   return (
     <div style={{ marginTop: 14 }}>
+      <TrainingIntegrityPanel />
       <div
         style={{
           fontWeight: 950,

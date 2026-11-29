@@ -1205,7 +1205,12 @@ function renderAvatarCircle(
   const variantTargetsValid = !cricketRuleData.pick ||
     (pickItNumbers.length === 6 && new Set(pickItNumbers).size === 6 &&
       pickItNumbers.every(n => Number.isInteger(n) && n >= 1 && n <= 20));
-  const canStart = canStartBase && teamValidCount && formatValid && variantTargetsValid;
+  // P4 : le récapitulatif ne doit jamais afficher PRÊT pour un ID devenu introuvable.
+  // Lancer avec un profil supprimé pouvait autrement produire moins de joueurs que prévu.
+  const selectedParticipantIds = [...selectedIds, ...selectedBotIds];
+  const participantsResolved = new Set(selectedParticipantIds).size === selectedParticipantIds.length &&
+    selectedParticipantIds.every(id => profileById.has(String(id)));
+  const canStart = canStartBase && teamValidCount && formatValid && variantTargetsValid && participantsResolved;
 
   function handleStartMatch() {
     if (!canStart) return;
@@ -2216,7 +2221,7 @@ return {
             <p style={{color:T.textSoft,fontSize:12,textAlign:'center',lineHeight:1.5}}>{isNoScoreRoute?'Cricket sans points : la victoire dépend uniquement de la fermeture des objectifs.':(isCutThroatRoute||variantId==='cut_throat')?'Cut-Throat impose le calcul des points.':scoreMode==='points'?'Les secteurs fermés peuvent rapporter des points tant qu’ils restent ouverts chez un adversaire.':'La victoire repose sur la fermeture des secteurs, sans comptabiliser de points.'}</p>
           </SectionCard>}
           {(mssCricketView === "complete" || mssCricketStep === cricketStepIndex("Volées")) && <SectionCard title={cricketRule === "quickie" ? "QUICKIE · 10 VOLÉES DE 3 FLÉCHETTES" : "VOLÉES DE 3 FLÉCHETTES"}>
-            <div style={{display:'flex',justifyContent:'center',gap:12}}>{(cricketRule === "quickie" ? [10] : [0,10,15,20]).map(n=><button key={n} type="button" aria-pressed={maxRounds===n} onClick={()=>{setMaxRounds(n);if(n>0)setContinueToLast(false);}} style={{width:62,height:55,borderRadius:15,border:`1px solid ${maxRounds===n?T.gold:'#ffffff30'}`,background:maxRounds===n?'#f6c25622':'#ffffff08',color:maxRounds===n?T.gold:'#fff',fontWeight:950,fontSize:17}}>{n===0?"∞":n}</button>)}</div>
+            <div style={{display:'flex',justifyContent:'center',gap:12}}>{(cricketRule === "quickie" ? [10] : [0,10,15,20]).map(n=><button key={n} type="button" aria-pressed={(cricketRule === "quickie" ? 10 : maxRounds)===n} onClick={()=>{setMaxRounds(n);if(n>0)setContinueToLast(false);}} style={{width:62,height:55,borderRadius:15,border:`1px solid ${(cricketRule === "quickie" ? 10 : maxRounds)===n?T.gold:'#ffffff30'}`,background:(cricketRule === "quickie" ? 10 : maxRounds)===n?'#f6c25622':'#ffffff08',color:(cricketRule === "quickie" ? 10 : maxRounds)===n?T.gold:'#fff',fontWeight:950,fontSize:17}}>{n===0?"∞":n}</button>)}</div>
             <p style={{textAlign:"center",color:T.textSoft,fontSize:12}}> {cricketRule === "quickie" ? "QUICKIE conserve sa limite de 10 volées." : maxRounds===0 ? "Sans limite : jouer jusqu’à la condition de victoire." : `Arrêt après ${maxRounds} volées de 3 fléchettes par joueur.`}</p>
             {cricketRule !== "quickie" && !teamMode && variantId !== "enculette" && <MssKillerBooleanToggle label="CONTINUER JUSQU’AU DERNIER JOUEUR" checked={continueToLast} accent={T.gold} onChange={(enabled: boolean)=>{setContinueToLast(enabled);if(enabled)setMaxRounds(0);}} />}
             {continueToLast && cricketRule !== "quickie" && !teamMode && variantId !== "enculette" && <p style={{textAlign:"center",color:T.textSoft,fontSize:12}}>Les joueurs qui terminent quittent la rotation. Le classement se complète jusqu’au dernier.</p>}
@@ -2291,7 +2296,7 @@ return {
               </div>
             </div>
             <button type="button" disabled={!canStartLocal} onClick={handleStartMatch} style={{width:"100%",marginTop:14,border:"none",borderRadius:999,padding:"14px 18px",background:canStartLocal?T.gold:"#555b67",color:canStartLocal?"#1a1408":"#eee",fontWeight:1000,fontSize:15,cursor:canStartLocal?"pointer":"not-allowed"}}>LANCER LE CRICKET</button>
-            {!canStartLocal&&<p style={{margin:"8px 0 0",fontSize:11,color:"#ff9c9c",textAlign:"center"}}>{!variantTargetsValid ? "PICK-IT : sélectionne exactement 6 numéros différents entre 1 et 20." : teamMode ? "Les équipes nécessitent 4 participants, ou 3 avec le complément BOT activé." : mssCricketFormat==="duel" ? "Le DUEL nécessite exactement 2 participants." : "Le MULTI nécessite au moins 3 participants."}</p>}
+            {!canStartLocal&&<p style={{margin:"8px 0 0",fontSize:11,color:"#ff9c9c",textAlign:"center"}}>{!participantsResolved ? "Un profil ou bot sélectionné est introuvable : actualise la sélection des participants." : !variantTargetsValid ? "PICK-IT : sélectionne exactement 6 numéros différents entre 1 et 20." : teamMode ? "Les équipes nécessitent 4 participants, ou 3 avec le complément BOT activé." : mssCricketFormat==="duel" ? "Le DUEL nécessite exactement 2 participants." : "Le MULTI nécessite au moins 3 participants."}</p>}
           </SectionCard>}
           {mssCricketView === "guided" && mssCricketStep > 0 && <MssCricketAwenaTip step={mssCricketStep} stepName={cricketSteps[mssCricketStep]} variant={isNoScoreRoute ? "no_score" : cricketRule} />}
         </div>
