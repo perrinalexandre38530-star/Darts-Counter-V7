@@ -198,7 +198,6 @@ export default function TrainingCustomExercisePlay({config,onExit,onStartCorrect
     const accuracyPct = preciseDarts ? (s.hits / preciseDarts) * 100 : null;
     const completionPct = rule.rounds ? Math.min(100, (s.round / Math.max(1, rule.rounds)) * 100) : success ? 100 : Math.min(99, outcome.performanceScore);
     const metrics={exerciseId:exercise.id,exerciseTitle:exercise.title,family:exercise.family,difficulty:exercise.difficulty,completionPct,accuracyPct,precisionUnavailable:accuracyPct===null,aggregatedDarts:s.aggregatedDarts||0,aggregateVisits:Array.isArray(s.aux?.aggregateVisits)?s.aux.aggregateVisits:[],performanceScore:outcome.performanceScore,score:scorePoints,customRule:rule.kind,objectivePassed:outcome.passed,objectiveMetric:outcome.metricLabel,objectiveValue:outcome.metricValue,objectiveTarget:outcome.targetValue,objectiveDirection:outcome.direction};
-    const participantId=String(config?.activeParticipant?.id||participantIds?.[0]||"").trim()||null;
     const progressionBefore=getTrainingExerciseProgressionSnapshot(exercise,participantId);
     recordSoloTrainingResult({modeId:"training_lab",config:{...config,exerciseId:exercise.id,family:exercise.family,customRule:rule.kind},participantIds,startedAt:startedAt.current,endedAt,darts:s.darts,hits:s.hits,points:scorePoints,success:outcome.passed,metrics,visitHistory:s.visitHistory});
     setExerciseFeedback(buildTrainingExercisePostSessionFeedback(exercise,participantId,progressionBefore,Number(metrics.performanceScore)||0));
@@ -348,13 +347,15 @@ export default function TrainingCustomExercisePlay({config,onExit,onStartCorrect
   return <>
     <TrainingPlayLayout title="Centre d'entraînement" tickerId="training_center" onExit={handleExit} participant={config?.activeParticipant}
       rules={<><p><b>{exercise.title}</b></p><p>{exercise.subtitle}</p><p>Objectif suivant : {rule.level1Label||"progresser"}.</p></>}
+      historyExerciseId={exercise.id}
+      performance={result?.metrics?.performanceScore ?? null}
       playerScore={rule.kind === "x01_restricted" ? s.remaining : s.points} playerScoreLabel={rule.kind === "x01_restricted" ? "RESTE" : "SCORE"}
       sessionObjective={rule.level1Label || (rule.durationSec ? `Objectif en ${Math.ceil(rule.durationSec / 60)} minutes` : "Atteindre la cible affichée")}
       roundLabel={rule.rounds ? `${Math.min(s.round+1,rule.rounds)}/${rule.rounds}` : s.round+1} dartsPlayed={s.darts}
       stats={[{label:"EXERCICE",value:exercise.title},{label:"TOURS",value:rule.rounds?`${Math.min(s.round+1,rule.rounds)}/${rule.rounds}`:s.round+1},{label:"FLÉCHETTES",value:s.darts},{label:"POINTS",value:s.points},{label:"TEMPS",value:timeText||"—"}]}
       eyebrow={exercise.title} target={previewTarget || targetText(rule,s)} targetHint={`${timeText?`${timeText} • `:""}${s.darts} fléchettes • ${s.points} pts`}
       progress={{value:rule.rounds?Math.min(rule.rounds,s.round):Math.min(100,s.points),max:rule.rounds||100,label:rule.family.toUpperCase()}}
-      kpis={[{label:"DARTS",value:s.darts},{label:"POINTS",value:s.points},{label:"TOURS",value:rule.rounds?`${Math.min(s.round+1,rule.rounds)}/${rule.rounds}`:s.round+1},{label:"TEMPS",value:timeText||"—"}]}
+      kpis={[{label:"FLÉCHETTES",value:s.darts},{label:"TOUCHES",value:s.aggregatedDarts ? "—" : s.hits},{label:timeText!==null?"TEMPS RESTANT":"TOURS",value:timeText??(rule.rounds?`${Math.min(s.round+1,rule.rounds)}/${rule.rounds}`:s.round+1)}]}
     >
       {technique ? <div style={{padding:"16px 12px",display:"grid",gap:12}}>
         <div style={{fontSize:10,fontWeight:950,letterSpacing:1,color:"#ff9f8b"}}>PARCOURS TECHNIQUE MSS • {techniqueStage < techniqueSteps.length ? `ÉTAPE ${techniqueStage+1}/${techniqueSteps.length}` : "PRATIQUE LIBRE"}</div>

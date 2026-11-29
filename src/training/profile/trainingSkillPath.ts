@@ -1,4 +1,4 @@
-import { TRAINING_EXERCISE_CATALOG, TRAINING_FAMILY_META, type TrainingExerciseDefinition, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
+import { TRAINING_EXERCISE_CATALOG, isTrainingTechnique, TRAINING_FAMILY_META, type TrainingExerciseDefinition, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
 import type { TrainingFamilyProgression } from "../coach/trainingDiagnosis";
 
 export type TrainingSkillPathStep = {
@@ -43,7 +43,7 @@ function levelFromProgress(row: TrainingFamilyProgression | undefined): 1 | 2 | 
 }
 
 function pickExercise(family: TrainingExerciseFamily, level: number, usage: Map<string, number>) {
-  const familyExercises = TRAINING_EXERCISE_CATALOG.filter((exercise) => exercise.family === family);
+  const familyExercises = TRAINING_EXERCISE_CATALOG.filter((exercise) => !isTrainingTechnique(exercise) && exercise.family === family);
   const exact = familyExercises.filter((exercise) => exercise.difficulty === level);
   const pool = exact.length ? exact : [...familyExercises].sort((a, b) => Math.abs(a.difficulty - level) - Math.abs(b.difficulty - level));
   return [...pool].sort((a, b) => (usage.get(a.id) || 0) - (usage.get(b.id) || 0) || a.maxDarts - b.maxDarts)[0] || familyExercises[0] || TRAINING_EXERCISE_CATALOG[0];
@@ -62,7 +62,7 @@ export function buildTrainingSkillPath(family: TrainingExerciseFamily, progressi
   const recommendedExercise = pickExercise(family, currentLevel, usage);
   const nextLevel = Math.min(5, currentLevel + (score >= 72 && sessions >= currentLevel * 2 ? 1 : 0)) as 1 | 2 | 3 | 4 | 5;
   const steps = ([1, 2, 3, 4, 5] as const).map((level) => {
-    const exercises = TRAINING_EXERCISE_CATALOG.filter((exercise) => exercise.family === family && exercise.difficulty === level);
+    const exercises = TRAINING_EXERCISE_CATALOG.filter((exercise) => !isTrainingTechnique(exercise) && exercise.family === family && exercise.difficulty === level);
     return {
       level,
       label: levelLabels[level],

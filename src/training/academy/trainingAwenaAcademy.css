@@ -871,3 +871,9 @@
   .mssAcademyCoachReportWeeks{gap:3px}
   .mssAcademyCoachReportWeek small{font-size:7px}
 }
+
+/* P4: target lessons need a compact practice area, not a full X01 keypad. */
+.mssAcademyPad.isAdaptive:has(.mssAdaptivePad) {height:clamp(200px,37dvh,360px);min-height:200px;padding:5px;background:transparent;}
+@media (orientation:landscape) and (max-height:520px) {
+ .mssAcademyPad.isAdaptive:has(.mssAdaptivePad) {height:200px;}
+}

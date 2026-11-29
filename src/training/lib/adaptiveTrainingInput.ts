@@ -64,3 +64,22 @@ export function clockTargetLabels(target: number | "BULL", mode: ClockInputMode,
   if (mode === "classic") return sectorTargetLabels(target);
   return [`${mode === "doubles" ? "D" : mode === "triples" ? "T" : ["S","D","T"][stage]}${target}`];
 }
+
+/** Chain scoring accepts the actual ring (D1..D20 does not include DBULL).
+ * Hybrid tracks every segment and therefore must keep exact input. */
+export function chainTrainingInput(key: string): TrainingInputProfile | undefined {
+  if (key === "HIT") return undefined;
+  if (key === "25") return fixedTrainingTargets("BULL");
+  if (key === "50") return fixedTrainingTargets("DBULL");
+  if (key === "BULL") return fixedTrainingTargets("BULL", "DBULL");
+  if (/^[SDT]$/.test(key)) return fixedTrainingTargets(...Array.from({length:20}, (_,i)=>`${key}${i+1}`));
+  return fixedTrainingTargets(key);
+}
+/** The academy target exercise ends on the first successful dart. */
+export function academyTrainingInput(practice: {kind: string; target?: string}): TrainingInputProfile | undefined {
+  return practice.kind === "target" ? sequenceTrainingTargets([practice.target || ""], 0) : undefined;
+}
+export type TrainingVisitSlots = 1 | 2 | 3;
+export function trainingVisitSlots(remaining: number): TrainingVisitSlots {
+  return Math.max(1, Math.min(3, Math.floor(remaining) || 1)) as TrainingVisitSlots;
+}

@@ -1,4 +1,4 @@
-import { TRAINING_EXERCISE_CATALOG, TRAINING_FAMILY_META, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
+import { TRAINING_EXERCISE_CATALOG, isTrainingTechnique, TRAINING_FAMILY_META, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
 import type { TrainingFamilyProgression } from "../coach/trainingDiagnosis";
 import type { TrainingDetailedSession } from "../stats/trainingStatsHub";
 
@@ -234,8 +234,8 @@ export function buildTrainingDailyChallenge(
   const form = recentChallengeForm(sessions, challengeFamily, dateKey);
   const adaptation = adaptChallengeLevel(baseLevel, form);
   const level = adaptation.level;
-  const exact = TRAINING_EXERCISE_CATALOG.filter((exercise) => exercise.family === challengeFamily && exercise.difficulty === level);
-  const fallback = TRAINING_EXERCISE_CATALOG.filter((exercise) => exercise.family === challengeFamily)
+  const exact = TRAINING_EXERCISE_CATALOG.filter((exercise) => !isTrainingTechnique(exercise) && exercise.family === challengeFamily && exercise.difficulty === level);
+  const fallback = TRAINING_EXERCISE_CATALOG.filter((exercise) => !isTrainingTechnique(exercise) && exercise.family === challengeFamily)
     .sort((a, b) => Math.abs(a.difficulty - level) - Math.abs(b.difficulty - level));
   const pool = exact.length ? exact : fallback;
   const exercise = pool[seededIndex(`${dateKey}:${challengeFamily}:L${level}`, pool.length)] || TRAINING_EXERCISE_CATALOG[0];

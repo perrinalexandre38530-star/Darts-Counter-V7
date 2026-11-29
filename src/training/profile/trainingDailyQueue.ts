@@ -1,3 +1,5 @@
+import { TRAINING_EXERCISE_CATALOG, isTrainingTechnique } from "../catalog/trainingExerciseCatalog";
+
 export type TrainingDailyQueue = {
   version: 1;
   dateKey: string;
@@ -29,7 +31,8 @@ function sanitizeIds(ids: unknown): string[] {
   const out: string[] = [];
   for (const value of ids) {
     const id = String(value || "").trim();
-    if (!id || out.includes(id)) continue;
+    const exercise = TRAINING_EXERCISE_CATALOG.find(row => row.id === id);
+    if (!exercise || isTrainingTechnique(exercise) || out.includes(id)) continue;
     out.push(id);
     if (out.length >= MAX_ITEMS) break;
   }

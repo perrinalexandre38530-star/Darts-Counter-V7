@@ -32,7 +32,7 @@ import RepeatMasterPlay from "../training/modes/repeat/RepeatMasterPlay";
 import ChallengesPlay from "../training/modes/challenges/ChallengesPlay";
 import EvolutionPlay from "../training/modes/evolution/EvolutionPlay";
 import TrainingLabPlay from "../training/modes/lab/TrainingLabPlay";
-import { getTrainingExercise } from "../training/catalog/trainingExerciseCatalog";
+import { getTrainingExercise, sanitizeTrainingProgramIds } from "../training/catalog/trainingExerciseCatalog";
 
 type Props = {
   modeId: string;
@@ -133,6 +133,14 @@ export default function TrainingModePage({ modeId, onExit, profiles, initialChal
   }, [onExit, online, user?.id]);
 
   const beginRun = React.useCallback((baseConfig: any) => {
+    // Normalize old favourites and resumed plans before they enter the standard runner.
+    if (id === "training_lab" && baseConfig?.sessionKind === "program" && Array.isArray(baseConfig.programExerciseIds)) {
+      const previous = baseConfig.programExerciseIds.map(String);
+      if (!previous.length) return;
+      const step = Math.max(0, Math.min(previous.length - 1, Math.floor(Number(baseConfig.resumeStepIndex) || 0)));
+      const ids = sanitizeTrainingProgramIds(previous, step);
+      baseConfig = { ...baseConfig, programExerciseIds: ids, exerciseId: ids[step] };
+    }
     const requestedQueue = normalizeQueue(baseConfig, profiles);
     const accountQueue: TrainingQueuedParticipant[] = currentProfile?.id ? [{
       id: String(currentProfile.id),

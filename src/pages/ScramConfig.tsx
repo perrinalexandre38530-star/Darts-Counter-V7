@@ -584,8 +584,12 @@ export default function ScramConfig(props: any) {
     activeTeamConfigs.length === 2 &&
     activeTeamConfigs[0].playerIds.length > 0 &&
     activeTeamConfigs[0].playerIds.length === activeTeamConfigs[1].playerIds.length;
-  const validPlayerCounts = [2, 4, 6, 8];
-  const validSelection = participantMode === "players"
+  // P6 : refuser les profils/bots supprimés, y compris dans les équipes sauvegardées.
+  // La même condition contrôle le récapitulatif et le lancement effectif.
+  const allActiveParticipantsResolved = activeTeamPlayerIds.every(
+    (id) => byId.has(String(id))
+  );
+  const validSelection = allActiveParticipantsResolved && (participantMode === "players"
     ? playerModeSelectedIds.length === scramPlayerCount &&
       activeTeamConfigs.length === 2 &&
       sameTeamSize &&
@@ -594,9 +598,10 @@ export default function ScramConfig(props: any) {
       sameTeamSize &&
       activeUniquePlayerIds.length === activeTeamPlayerIds.length &&
       activeUniquePlayerIds.length >= 2 &&
-      activeUniquePlayerIds.length <= 8;
+      activeUniquePlayerIds.length <= 8);
 
   const selectionError = React.useMemo(() => {
+    if (!allActiveParticipantsResolved) return "Un profil ou bot de la sélection est introuvable. Actualise les participants ou les équipes sauvegardées.";
     if (participantMode === "players") {
       const count = playerModeSelectedIds.length;
       if (count === 0) return `Sélectionne ${scramPlayerCount} participants pour le format choisi.`;
@@ -608,7 +613,7 @@ export default function ScramConfig(props: any) {
       return "Un même profil ne peut pas jouer dans les deux équipes.";
     }
     return "Sélection incomplète : choisis entre 1 et 4 joueurs dans chacune des deux équipes.";
-  }, [participantMode, scramPlayerCount, playerModeSelectedIds.length, activeTeamConfigs, sameTeamSize, activeUniquePlayerIds.length, activeTeamPlayerIds.length]);
+  }, [participantMode, scramPlayerCount, playerModeSelectedIds.length, activeTeamConfigs, sameTeamSize, activeUniquePlayerIds.length, activeTeamPlayerIds.length, allActiveParticipantsResolved]);
 
   const selectedBotCount = selectedProfiles.filter(isBotLike).length;
 

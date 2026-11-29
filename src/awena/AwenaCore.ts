@@ -1,3 +1,5 @@
+import { answerCoachP16 } from "./AwenaCoachP16";
+import { answerCoach } from "./AwenaCoachP15";
 import { answerActiveDarts } from "./AwenaActiveDartsP14";
 import { answerAwenaLiveStats } from "./AwenaLiveStatsP5P6";
 import { answerAwenaTrainingP4 } from "./AwenaTrainingP4";
@@ -144,6 +146,8 @@ function routeLooksLikeMode(route: string | undefined, modeId: string) {
 }
 
 export function buildAwenaReply(question: string, context: AwenaRuntimeContext): AwenaReply {
+  const coach = answerCoachP16(question, context) ?? answerCoach(question, context);
+  if (coach) return coach;
   const q = normalize(question);
   const rememberedModeId = String(context.extra?.awenaRememberedMode || "");
   const remembered = context.mode || rememberedModeId || context.route;

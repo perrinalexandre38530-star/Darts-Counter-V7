@@ -557,3 +557,59 @@
 .mssX01TrainingVisit {flex:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(55px,.25fr);align-items:center;gap:6px;}
 .mssTrainingFullPad > [data-mss-keypad] {flex:1 0 auto;}
 .mssTrainingInput > .mssTrainingUtilityButton {flex:0 0 auto;}
+
+/* P5 — compact CHALLENGE-style header and useful live insights. */
+.mssTrainingPlay .mssTrainingPlayer {min-height:84px;padding:8px;gap:6px;grid-template-columns:minmax(0,1.35fr) minmax(0,.8fr) minmax(0,1fr);border-radius:15px;}
+.mssTrainingCenterPlay .mssTrainingPlayer {background:radial-gradient(ellipse at left top,rgba(255,159,139,.13),transparent 64%),linear-gradient(125deg,#201820,#0c111a);box-shadow:inset 0 1px rgba(255,159,139,.12);}
+.mssTrainingPlay .mssTrainingPlayerIdentity {flex-direction:row;gap:7px;text-align:left;justify-content:flex-start;}
+.mssTrainingPlay .mssTrainingPlayerPortrait {flex:0 0 auto;width:clamp(32px,11vw,56px);height:clamp(32px,11vw,56px);box-shadow:0 0 12px rgba(255,159,139,.12);}
+.mssTrainingPlay .mssTrainingPlayerCopy {flex:1;min-width:0;}
+.mssTrainingPlay .mssTrainingEyebrow {font-size:clamp(7px,2vw,10px);letter-spacing:.25px;}
+.mssTrainingPlay .mssTrainingPlayerScore {font-size:clamp(28px,9vw,48px);}
+.mssTrainingContext {padding:2px 4px;}
+.mssTrainingContext > span {border:1px solid color-mix(in srgb,var(--training-play-accent) 32%,transparent);border-radius:10px;background:color-mix(in srgb,var(--training-play-accent) 7%,transparent);padding:4px 9px;font-weight:800;color:var(--training-play-accent);}
+.mssTrainingContext > span b {font-size:19px;color:inherit;line-height:1.1;}
+.mssTrainingLiveKpis,.mssTrainingQuickInsights {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;flex:none;}
+.mssTrainingLiveKpis > div {display:grid;gap:3px;text-align:center;min-width:0;padding:6px 2px;border:1px solid #ffffff16;border-radius:10px;background:#141923;}
+.mssTrainingLiveKpis span {font-size:clamp(7px,1.95vw,10px);font-weight:800;color:#a6b6c5;overflow-wrap:anywhere;}
+.mssTrainingLiveKpis strong {font-size:clamp(12px,3.7vw,18px);line-height:1.15;color:#e6f5ff;font-variant-numeric:tabular-nums;}
+.mssTrainingQuickInsights button {display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;min-width:0;min-height:48px;padding:5px 2px;border:1px solid color-mix(in srgb,var(--training-play-accent) 30%,transparent);background:color-mix(in srgb,var(--training-play-accent) 6%,#11151e);border-radius:11px;color:var(--training-play-accent);cursor:pointer;}
+.mssTrainingQuickInsights button:first-child {background:color-mix(in srgb,var(--training-play-accent) 13%,#11151e);}
+.mssTrainingQuickInsights button span {font-size:clamp(7px,2.2vw,11px);font-weight:900;}
+.mssTrainingQuickInsights button strong {font-size:12px;color:#f5f5f7;line-height:1;}
+.mssTrainingQuickInsights button:focus-visible {outline:2px solid var(--training-play-accent);outline-offset:2px;}
+.mssTrainingHistoryBars {display:grid;gap:9px;margin-top:15px;}
+.mssTrainingHistoryBars > div {display:grid;grid-template-columns:62px minmax(0,1fr) 60px;align-items:center;gap:8px;font-size:11px;}
+.mssTrainingHistoryBars > div > div {height:8px;background:#ffffff18;border-radius:10px;overflow:hidden;}
+.mssTrainingHistoryBars i {display:block;height:100%;border-radius:10px;background:var(--training-play-accent);}
+/* Do not stretch two or four keys to fill the entire viewport. Keep the action row reachable. */
+.mssAdaptiveKeys[data-compact="true"] {flex:0 0 auto;grid-auto-rows:clamp(48px,10dvh,76px);align-content:start;overflow:visible;}
+.mssAdaptiveKeys[data-compact="true"] button {font-size:clamp(17px,5vw,27px);}
+.mssAdaptiveVisit > div {background:#131a23;border:1px solid #ffffff12;border-radius:10px;min-height:35px;flex-direction:row;}
+.mssAdaptiveVisit img {filter:brightness(1.9);}
+.mssAdaptiveOther {border:1px solid #ffffff1d;border-radius:10px;background:#131a23;min-height:33px;}
+.mssAdaptivePad:has(.mssAdaptiveKeys[data-compact="true"]) {justify-content:flex-start;gap:8px;}
+.mssTrainingPlay .mssTrainingInput:has(.mssAdaptiveKeys[data-compact="true"]) .mssTrainingPad {overflow:auto;}
+.mssTrainingPlay .mssTrainingInput:has(.mssAdaptiveKeys[data-compact="true"]) .mssTrainingHubFit {overflow:auto;}
+@media (orientation:portrait) {
+ .mssTrainingPlayMain:has(.mssAdaptiveKeys[data-compact="true"]) {overflow-y:auto;}
+ .mssTrainingPlayMain:has(.mssAdaptiveKeys[data-compact="true"]) .mssTrainingInput {flex:1 0 auto;min-height:0;overflow:visible;}
+ .mssTrainingPlayMain:has(.mssAdaptiveKeys[data-compact="true"]) .mssTrainingPad,.mssTrainingPlayMain:has(.mssAdaptiveKeys[data-compact="true"]) .mssTrainingHubFit {flex:1 0 auto;overflow:visible;}
+ .mssTrainingPlayMain:has(.mssAdaptiveKeys[data-compact="true"]) .mssTrainingPlayOverview {max-height:none;overflow:visible;}
+}
+@media (orientation:landscape) {
+ .mssTrainingPlay .mssTrainingPlayer {min-height:64px;}
+ .mssTrainingPlay .mssTrainingPlayerPortrait {width:35px;height:35px;}
+ .mssTrainingPlay .mssTrainingPlayerName {font-size:11px;}
+ .mssTrainingQuickInsights button {min-height:37px;gap:2px;}
+ .mssTrainingQuickInsights button svg {width:16px;height:16px;}
+ .mssAdaptiveKeys[data-compact="true"] {grid-auto-rows:clamp(39px,13dvh,60px);}
+ .mssAdaptiveVisit > div {min-height:27px;}
+}
+@media (orientation:portrait) and (max-height:650px) {
+ .mssTrainingPlay .mssTrainingPlayer {min-height:65px;padding:5px;}
+ .mssTrainingQuickInsights button {min-height:39px;gap:2px;}
+ .mssTrainingQuickInsights button svg {width:16px;height:16px;}
+ .mssTrainingLiveKpis > div {padding:4px 2px;}
+ .mssAdaptiveKeys[data-compact="true"] {grid-auto-rows:52px;}
+}

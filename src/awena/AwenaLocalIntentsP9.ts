@@ -25,7 +25,7 @@ const phrases: Record<string, [string, string, string, string]> = {
  ja: ['はい|お願いします','もっと詳しく|詳細|すべてのルール','ルール|ゲームの目的','設定'],
 };
 export function isAwenaInternalPrompt(value: string): boolean {
- return /^MSS-(?:REGLES|GUIDE|TRAINING|SPORT|ACTIVE)-DETAIL:[a-z0-9_-]+(?::[a-z0-9_-]+)?$/i.test(value);
+ return /^MSS-(?:REGLES|GUIDE|TRAINING|SPORT|ACTIVE|COACH)-DETAIL:[a-z0-9_-]+(?::[a-z0-9_-]+)?$/i.test(value);
 }
 function normalize(value: string) { return value.normalize('NFC').toLowerCase().replace(/[!?.,。！？،؟]+$/u, '').trim().replace(/\s+/g,' '); }
 export function localAwenaQuestion(value: string, lang: string): string | undefined {

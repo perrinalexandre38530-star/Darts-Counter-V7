@@ -95,9 +95,9 @@ export function parseManagedCompetitionFeed(input: unknown, sport: string): Mana
       if (!id || matchIds.has(id)) return null;
       matchIds.add(id);
       matches.push({id,participantA:cleanText(m.participantA) || "À confirmer",participantB:cleanText(m.participantB) || "À confirmer",
-        scoreA:numberOrNull(m.scoreA),scoreB:numberOrNull(m.scoreB),
+        scoreA:normalizeVerifiedMatch({id,scoreA:m.scoreA})?.scoreA??null,scoreB:normalizeVerifiedMatch({id,scoreB:m.scoreB})?.scoreB??null,
         status:["scheduled","live","finished"].includes(m.status) ? m.status : "unknown",
-        startsAt: typeof m.startsAt === "string" && Number.isFinite(Date.parse(m.startsAt)) ? new Date(m.startsAt).toISOString() : null,
+        startsAt:normalizeVerifiedMatch({id,startsAt:m.startsAt})?.startsAt??null,dateOnly:normalizeVerifiedMatch({id,startsAt:m.startsAt,dateOnly:m.dateOnly})?.dateOnly??null,
         nextMatchId:cleanText(m.nextMatchId,100) || null});
     }
     bracket.push({id:cleanText(b.id,100) || `round-${bracket.length+1}`,name:cleanText(b.name),order:numberOrNull(b.order) ?? bracket.length+1,matches});

@@ -25,13 +25,14 @@ export function CompactCompetition({sport,name,logo,country}:{sport:string;name?
 export default function CompactScoreCard({sport,competition,logo,country,players,status,date,round,sourceName,sourceUrl,showCompetition=true}:Props) {
   const sides = [players[0],players[1]];
   const complete = sides.every(p=>knownScore(p?.score));
+  const tied = sport==="foot" && complete && sides[0]?.score===sides[1]?.score;
   const safeUrl = /^https?:\/\//i.test(sourceUrl||"") ? sourceUrl : null;
   const stats = sport==="darts" ? statLabels.filter(([key])=>sides.some(p=>knownScore(p?.matchStats?.[key]))) : [];
   return <details className={`msc-cs-card is-${status}`} >
     <summary>
       {showCompetition&&<CompactCompetition sport={sport} name={competition} logo={logo} country={country}/>}
       <div className="msc-cs-main">
-        <div className="msc-cs-state"><strong>{status==="live"?"● LIVE":status==="result"?(complete?"TERMINÉ":"SCORE INCOMPLET"):"À VENIR"}</strong>{date&&<small>{date}</small>}</div>
+        <div className="msc-cs-state"><strong>{status==="live"?"● LIVE":status==="result"?(complete?(tied?"SCORE ÉGAL":"TERMINÉ"):"SCORE INCOMPLET"):"À VENIR"}</strong>{date&&<small>{date}</small>}</div>
         <div className="msc-cs-sides">
           {sides.map((p,i)=><div className="msc-cs-side" key={i}>
             {p?.logoUrl||p?.photoUrl?<img className="msc-cs-avatar" src={p.logoUrl||p.photoUrl||""} alt="" loading="lazy" onError={ev=>{ev.currentTarget.style.display="none";}}/>:<span className="msc-cs-flag" aria-hidden="true">{liveFlag(p?.countryCode)}</span>}

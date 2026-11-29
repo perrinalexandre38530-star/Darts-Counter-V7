@@ -1,3 +1,4 @@
+import { publishCoach, killerCoach } from "../awena/AwenaCoachP15";
 // @ts-nocheck
 // ============================================
 // src/pages/KillerPlay.tsx
@@ -3505,6 +3506,11 @@ React.useEffect(() => {
   const w = winner(players);
   const aliveCount = players.filter((p) => !p.eliminated).length;
   const isBotTurn = !!current?.isBot;
+  React.useEffect(() => {
+    if (!current || current.eliminated || finished || w) return;
+    return publishCoach({route:'killer_play',mode:'killer',...killerCoach(current.number,current.lives,current.killerPhase,dartsLeft,assignActive)});
+  }, [current,finished,w,dartsLeft,assignActive]);
+
 
   React.useEffect(() => {
     if (!Array.isArray(players) || !players.length) return;

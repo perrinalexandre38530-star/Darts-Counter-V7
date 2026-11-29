@@ -3,6 +3,7 @@ import { awenaVoice } from "../../awena/AwenaVoice";
 import { BottomNavIcon } from "../../components/BottomNav";
 import { loadAwenaSettings } from "../../awena/AwenaSettings";
 import TrainingDartPad from "../ui/TrainingDartPad";
+import { academyTrainingInput } from "../lib/adaptiveTrainingInput";
 import type { TrainingDart } from "../lib/trainingDarts";
 import type { AcademyLesson } from "./academyLessons";
 import { MSS_ACADEMY_CATALOGUE } from "./academyCatalogue";
@@ -485,8 +486,8 @@ export default function TrainingAwenaAcademy({ participantId }: { participantId?
         {run.lastMessage && <div className="mssAcademyFeedback" role="status">{run.lastMessage} {run.lastVisit.length ? `(${run.lastVisit.join(" · ")})` : ""}</div>}
         {phase === "practice" && <>
           <p className="mssAcademyHint">Lance réellement, puis valide les touches avec le clavier MSS. MISS, BUST et finish sont comptés selon les fléchettes saisies.</p>
-          <div className="mssAcademyPad"><TrainingDartPad key={lesson.id} onVisit={onVisit} enableMethods={false} allowQuickScore={false}
-            storageKey="awena_academy" maxQuickDarts={Math.min(3, lesson.practice.maxDarts - run.darts)} /></div>
+          <div className={`mssAcademyPad ${lesson.practice.kind === "target" ? "isAdaptive" : ""}`}><TrainingDartPad key={lesson.id} onVisit={onVisit} inputProfile={academyTrainingInput(lesson.practice)} enableMethods={false} allowQuickScore={false}
+            storageKey="awena_academy" maxVisitDarts={lesson.practice.maxDarts - run.darts} /></div>
         </>}
         {phase === "result" && <div className="mssAcademyResult">
           <small>{run.won ? "MISSION RÉUSSIE" : "ENTRAÎNEMENT TERMINÉ"}</small>

@@ -33,7 +33,7 @@ export type CompetitionMatchesResponse = {
   reason?: string;
 };
 const num = (value: unknown): number | null => {
-  if (value === null || value === undefined || value === "") return null;
+  if (typeof value !== "number" && (typeof value !== "string" || !/^\d+(?:\.\d+)?$/.test(value.trim()))) return null;
   const n = Number(value);
   return Number.isFinite(n) && n >= 0 ? n : null;
 };
@@ -55,7 +55,7 @@ export function normalizeVerifiedMatch(row: unknown): VerifiedCompetitionMatch |
   return {
     id, participantA:text(r.participantA) || "À confirmer",participantB:text(r.participantB) || "À confirmer",
     scoreA:num(r.scoreA),scoreB:num(r.scoreB),status,
-    startsAt:iso(r.startsAt),dateOnly:/^\d{4}-\d{2}-\d{2}$/.test(text(r.dateOnly)) && Number.isFinite(Date.parse(text(r.dateOnly))) ? text(r.dateOnly) : null,stage:text(r.stage,90) || null,group:text(r.group,90) || null,
+    startsAt:/^\d{4}-\d{2}-\d{2}$/.test(text(r.startsAt))?null:iso(r.startsAt),dateOnly:/^\d{4}-\d{2}-\d{2}$/.test(text(r.dateOnly||r.startsAt)) && Number.isFinite(Date.parse(text(r.dateOnly||r.startsAt))) ? text(r.dateOnly||r.startsAt) : null,stage:text(r.stage,90) || null,group:text(r.group,90) || null,
     matchday:matchday !== null && Number.isInteger(matchday) && matchday > 0 ? matchday : null,
   };
 }

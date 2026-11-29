@@ -4,8 +4,8 @@ import type { SportId } from "../contexts/SportContext";
 import { compressToUTF16, decompressFromUTF16 } from "lz-string";
 import type { SportLiveOverview, SportLiveSportId } from "./types";
 
-const CACHE_PREFIX = "msc_sport_live_cache_v17:";
-const LEGACY_CACHE_PREFIXES = ["msc_sport_live_cache_v16:", "msc_sport_live_cache_v15:", "msc_sport_live_cache_v14:", "msc_sport_live_cache_v13:", "msc_sport_live_cache_v12:", "msc_sport_live_cache_v11:", "msc_sport_live_cache_v10:", "msc_sport_live_cache_v8:"];
+const CACHE_PREFIX = "msc_sport_live_cache_v18:";
+const LEGACY_CACHE_PREFIXES = ["msc_sport_live_cache_v17:","msc_sport_live_cache_v16:", "msc_sport_live_cache_v15:", "msc_sport_live_cache_v14:", "msc_sport_live_cache_v13:", "msc_sport_live_cache_v12:", "msc_sport_live_cache_v11:", "msc_sport_live_cache_v10:", "msc_sport_live_cache_v8:"];
 const CACHE_RESULT_LIMIT = 50_000;
 const CACHE_FIXTURE_LIMIT = 50_000;
 const CACHE_EVENT_LIMIT = 50_000;
@@ -60,12 +60,14 @@ type CachedEnvelope = {
 };
 
 function qualityOverview(data: SportLiveOverview): SportLiveOverview {
+  const results = (data.results || []).filter(row => !isEditorialRecord(row));
+  const footballIds = new Set(data.sport === "foot" ? results.filter(row=>["football-data.org","thesportsdb"].includes(String(row.sourceName||"").toLowerCase())).map(row=>`${String(row.sourceName||"").toLowerCase()}|draw-${row.id}`) : []);
   return {
     ...data,
     live: (data.live || []).filter(row => freshLive(row)),
-    results: (data.results || []).filter(row => !isEditorialRecord(row)),
+    results,
     fixtures: (data.fixtures || []).filter(row => !isEditorialRecord(row)),
-    events: (data.events || []).filter(row => !isEditorialRecord(row) && (row.status !== "live" || freshLive(row))).map(cleanEvent),
+    events: (data.events || []).filter(row => !isEditorialRecord(row) && !footballIds.has(`${String(row.sourceName||"").toLowerCase()}|${row.id}`) && (row.status !== "live" || freshLive(row))).map(cleanEvent),
     news: (data.news || []).map(cleanNews),
   };
 }
@@ -117,7 +119,8 @@ function rowKey(row: any, fallback: string) {
   const players = Array.isArray(row?.players) ? row.players.map((p: any) => normalizedKey(p?.name)).join("|") : "";
   const date = String(row?.playedOn || row?.startsAt || row?.date || row?.dateLabel || row?.publishedAt || "").slice(0, 16);
 
-  if (String(row?.id || "").startsWith("dartconnect-") && ["event","result","fixture"].includes(fallback)) return `id:${row.id}`;
+  if ((String(row?.id || "").startsWith("dartconnect-") || String(row?.id || "").startsWith("managed-")) && ["event","result","fixture"].includes(fallback)) return `id:${row.id}`;
+  if (fallback === "result" && row?.id && ["football-data.org","thesportsdb"].includes(String(row.sourceName||"").toLowerCase()) && !/^(sportsdb-foot|football-data)-\d+$/.test(String(row.id))) return `id:${row.sourceName}:${row.id}`;
   // Semantic keys prevent the same story/result from being duplicated when it
   // arrives through CORE and DEEP with a different query index / generated id.
   if (fallback === "news" && title) return `news:${title}`;
@@ -265,7 +268,7 @@ export async function fetchSportLiveOverview(sport: SportId, signal?: AbortSigna
 
   try {
     const locale = localeCode(lang);
-    const response = await fetch(`/api/sports-live/${encodeURIComponent(sport)}/overview?lang=${encodeURIComponent(locale)}&phase=${encodeURIComponent(phase)}&v=17`, {
+    const response = await fetch(`/api/sports-live/${encodeURIComponent(sport)}/overview?lang=${encodeURIComponent(locale)}&phase=${encodeURIComponent(phase)}&v=18`, {
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "default",

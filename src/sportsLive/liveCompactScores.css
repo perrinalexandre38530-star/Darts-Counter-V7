@@ -29,3 +29,4 @@
 .msc-cs-filter[open]>summary{margin-bottom:6px}
 .msc-darts-bible .msc-cs-filter{min-width:0}
 @media(max-width:380px){.msc-cs-main{grid-template-columns:58px minmax(0,1fr) 10px;gap:6px;padding:10px 7px}.msc-cs-name{font-size:12px}}
+.msc-cs-audit summary{padding:12px;display:grid;gap:8px}.msc-cs-audit summary>strong{font-size:12px;letter-spacing:.04em}.msc-cs-audit summary>small{font-size:11px;color:#9eacb9}.msc-cs-audit-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center;font-size:10px;color:#c4d0dd}.msc-cs-audit-totals span{background:#19232e;padding:8px 4px;border-radius:6px}.msc-cs-audit-totals b{display:block;font-size:19px;color:#f4f6fa;font-variant-numeric:tabular-nums}.msc-cs-audit-row{display:grid;gap:3px;border-bottom:1px solid #293643;padding:8px 0}.msc-cs-audit-row small{color:#9eacb9}

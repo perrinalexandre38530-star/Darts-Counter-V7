@@ -1,5 +1,6 @@
 import {
   TRAINING_EXERCISE_CATALOG,
+  isTrainingProgramExercise,
   type TrainingExerciseFamily,
 } from "./trainingExerciseCatalog";
 
@@ -85,7 +86,7 @@ function exerciseDifficulty(id: string) {
 }
 
 function uniqueExisting(ids: string[]) {
-  const known = new Set(TRAINING_EXERCISE_CATALOG.map((item) => item.id));
+  const known = new Set(TRAINING_EXERCISE_CATALOG.filter(isTrainingProgramExercise).map((item) => item.id));
   const seen = new Set<string>();
   return ids.filter((id) => {
     if (!known.has(id) || seen.has(id)) return false;

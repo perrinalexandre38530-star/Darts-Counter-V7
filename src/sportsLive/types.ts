@@ -209,5 +209,6 @@ export type SportLiveOverview = {
   intelligence?: SportLiveIntelligence | null;
   competitionIndex?: SportLiveCompetitionIndexEntry[];
   archiveStorage?: SportLiveArchiveStorage | null;
+  managedCoverage?: {read:number;partial:boolean;asOf:string};
   warnings?: string[];
 };

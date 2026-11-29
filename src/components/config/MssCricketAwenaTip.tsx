@@ -52,6 +52,9 @@ export default function MssCricketAwenaTip({step,stepName,quick=false,variant="c
   const rule = CRICKET_VARIANT_RULES[variant as keyof typeof CRICKET_VARIANT_RULES];
   const keyedTips:Record<string,string> = {
     "Joueurs ou équipes":"Choisis JOUEURS ou ÉQUIPES. Les profils et les bots seront sélectionnés plus loin.",
+    "Joueurs / Équipes":"ENGLISH CRICKET se joue à deux joueurs individuels : les équipes ne sont pas disponibles.",
+    "Format joueurs":"ENGLISH CRICKET : DUEL obligatoire entre deux joueurs distincts ; MULTI n’est pas disponible.",
+    "Sélection des joueurs":"Sélectionne exactement deux profils ou bots pour le batteur et le lanceur.",
     "Format":"En individuel, choisis DUEL ou MULTI. En équipes, définis ton format avant la sélection.",
     "Sélection":"Vérifie les avatars, les profils et les bots IA : chaque participant doit être présent.",
     "Règles de la variante": rule?.description || "Vérifie les règles spécifiques de cette variante.",
@@ -62,7 +65,7 @@ export default function MssCricketAwenaTip({step,stepName,quick=false,variant="c
     "Départ et saisie":"Vérifie l'ordre de départ et le mode de saisie avant de lancer.",
     "Récapitulatif":"Contrôle le nombre de participants, les cibles et les paramètres avant de jouer.",
     "Choix joueurs":"Choisis exactement deux joueurs : l'un bat, l'autre lance.",
-    "Règles et scoring":"ENGLISH : plus de 40 points par volée pour marquer ; BULL25 retire un guichet et BULL50 en retire deux.",
+    "Règles et scoring":"ENGLISH : le batteur marque seulement les points au-delà de 40 ; le lanceur retire 1 guichet avec BULL25, 2 avec DBULL50.",
   };
   const quickTips = [rule?.description || list[0],keyedTips["Sélection"],keyedTips["Scoring"],keyedTips["Départ et saisie"],keyedTips["Récapitulatif"],keyedTips["Volées"],keyedTips["Format"],keyedTips["Joueurs ou équipes"]];
   const tip=quick?quickTips[index%quickTips.length]:stepName && keyedTips[stepName] ? keyedTips[stepName] : list[Math.min(list.length-1,Math.max(0,step||0))];

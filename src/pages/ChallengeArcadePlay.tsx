@@ -4,6 +4,8 @@ import {BottomNavIcon} from '../components/BottomNav';
 import {playNewModeSfx} from '../lib/newModesArcadeSfx';
 import {CHAIN_ID,chainVariant,chainFormat,chainLimit,chainConfigKey,chainKey,chainLabel,chainImpactKeys,type ChainStat} from '../lib/challengeChains';
 import Keypad from '../components/Keypad';
+import AdaptiveTrainingKeypad from '../training/ui/AdaptiveTrainingKeypad';
+import {chainTrainingInput,trainingVisitSlots} from '../training/lib/adaptiveTrainingInput';
 import {MSS_HIT,mssHitColor} from '../lib/mssVisualCharter';
 import cricketDartSvg from '../ui_assets/cricket-dart.svg';
 import type {Dart} from '../lib/types';
@@ -70,6 +72,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const [hits,setHits]=React.useState<ArcadeHit[]>(()=>normalizedLog(oldState.hits||oldState.log||restored.entries));
  const [chainEnded,setChainEnded]=React.useState(Boolean(oldState.chainEnded||game.chainEnded||(isChain&&params?.historyStatsOnly&&record?.status==='finished')));
  const [chainDraft,setChainDraft]=React.useState<ArcadeHit[]>([]);
+ const [chainExact,setChainExact]=React.useState(false);
  const [chainMult,setChainMult]=React.useState<1|2|3>(1);
  const [chainPanel,setChainPanel]=React.useState<'rules'|'stats'|'players'|'career'|null>(null);
  const [careerSessions,setCareerSessions]=React.useState<ChainCareerSession[]>([]);
@@ -120,7 +123,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const stageChain=(z:ArcadeZone,n:number|null)=>{
   if(!activeId||finished||active.player.isBot||isHistoryView)return;
   setChainDraft(previous=>{if(previous.length>=chainDraftLimit||evaluateArcadeProgress([...currentPlayerHits,...previous],rules).complete)return previous;return [...previous,{pid:activeId,zone:z,segment:n}];});
-  setChainMult(1);
+  setChainMult(1);setChainExact(false);
  };
  const commitChain=()=>{if(!chainCanValidate||isHistoryView)return;
   const before=active.chains?.stats||{},after=liveChain?.chains?.stats||{};
@@ -128,7 +131,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   const rupture=keys.some(k=>(after[k]?.breaks||0)>(before[k]?.breaks||0));
   const linked=chainDraft.some(h=>chainImpactKeys(h).includes(chainKey(rules)));
   if(record||rupture||linked)playNewModeSfx(record?'chain-record':rupture?'chain-break':'chain-link',game.soundsEnabled!==false);
-  setHits(previous=>[...previous,...chainDraft]);setChainDraft([]);setChainMult(1);};
+  setHits(previous=>[...previous,...chainDraft]);setChainDraft([]);setChainMult(1);setChainExact(false);};
  const undoChain=()=>{if(isHistoryView||active.player.isBot)return;if(chainDraft.length)setChainDraft(v=>v.slice(0,-1));else {setChainEnded(false);setHits(v=>v.slice(0,-1));}};
  // Les bots ne sont activés que pour ce nouveau mode, avec le même journal que les humains.
  React.useEffect(()=>{
@@ -273,7 +276,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   if(isHistoryView)return;
   if(fromTrainingLab&&finished&&trainingSavedRef.current!==sessionId&&!window.confirm('Cette séance n’est pas enregistrée définitivement. Recommencer et abandonner ses résultats ?'))return;
   setPersistError('');
-  setHits([]);setChainDraft([]);setChainEnded(false);setOnlineStatus('');setGhost([]);setResetOpen(false);setCreatedAt(Date.now());
+  setHits([]);setChainDraft([]);setChainExact(false);setChainEnded(false);setOnlineStatus('');setGhost([]);setResetOpen(false);setCreatedAt(Date.now());
   if(fromTrainingLab&&trainingOwnerId&&trainingPresetId)clearTrainingArcadeDraft(trainingOwnerId,trainingPresetId);
   setSessionId(`challenge-arcade-${Date.now()}-${Math.random().toString(36).slice(2,8)}`);
  };
@@ -334,6 +337,8 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   const broken=Boolean(chainDraft.length&&Object.keys(liveStats||{}).some(k=>(liveStats?.[k]?.breaks||0)>(active.chains?.stats[k]?.breaks||0)));
   const newBest=!!chainDraft.length&&Object.keys(liveStats||{}).some(k=>(liveStats?.[k]?.best||0)>(active.chains?.stats[k]?.best||0));
   const displayHits=chainDraft.map(chainDart);
+  const chainProfile=chainTrainingInput(chainKey(rules));
+  const chainSlots=trainingVisitSlots(Math.min(chainDraftLimit,chainLimit(rules)-currentPlayerHits.length));
   const mayEnd=!finished&&!isHistoryView&&hits.length>0&&!chainDraft.length&&chainFormat(rules)==='free'&&(!active.player.isBot)&&progress.every(p=>p.attempts===progress[0]?.attempts);
   return <div className="ca-page ca-chain" style={{background:theme.bg,color:theme.text}}>
    <header className="ca-header"><img src="/challenge/ticker_challenge.png" alt="CHALLENGE"/><div className="ca-back"><BackDot onClick={()=>{if(!chainDraft.length||window.confirm('Quitter sans valider la volée ?'))back()}} size={44} color="#35e9ff" glow="#35e9ff77"/></div><button type="button" className="ca-awena" onClick={()=>awena?.openPanel?.()} aria-label="Awena"><img src="/awena/awena-avatar.webp" alt=""/></button></header>
@@ -343,7 +348,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
      {players.length>1&&<div className="chain-roster">{progress.map(row=><div key={row.player.id} className={row.player.id===activeId?'active':''}><small>{row.player.name}</small><b>{row.streak} <em>/ {row.bestStreak}</em></b></div>)}</div>}
      <div className="chain-hero" data-break={broken?'yes':'no'} data-record={newBest?'yes':'no'}>
       {active.player.avatar&&<img className="chain-avatar" src={active.player.avatar} alt=""/>}
-      <div className="chain-person"><strong>{active.player.name}</strong><b>{chainActive?.current||0}</b><small>RECORD {chainActive?.best||0}</small><div className="chain-darts" aria-label="Volée">{Array.from({length:3},(_,i)=><span key={i} style={{backgroundColor:displayHits[i]?mssHitColor(displayHits[i]):MSS_HIT.empty,opacity:displayHits[i]?1:.4,mask:`url(${cricketDartSvg}) center / contain no-repeat`,WebkitMask:`url(${cricketDartSvg}) center / contain no-repeat`}}/>)}</div></div>
+      <div className="chain-person"><strong>{active.player.name}</strong><b>{chainActive?.current||0}</b><small>RECORD {chainActive?.best||0}</small><div className="chain-darts" aria-label="Volée">{Array.from({length:chainSlots},(_,i)=><span key={i} style={{backgroundColor:displayHits[i]?mssHitColor(displayHits[i]):MSS_HIT.empty,opacity:displayHits[i]?1:.4,mask:`url(${cricketDartSvg}) center / contain no-repeat`,WebkitMask:`url(${cricketDartSvg}) center / contain no-repeat`}}/>)}</div></div>
       <button type="button" className="chain-objective" onClick={()=>setChainPanel('rules')}><small>OBJECTIF</small><strong>{localizedChainTitle(chainLang,rules)}</strong><small>{(liveChain?.attempts||active.attempts)}{Number.isFinite(chainLimit(rules))?` / ${chainLimit(rules)}`:''} FL.</small></button>
      </div>
      <div className="chain-links" aria-label={`${chainActive?.current||0} maillons`}>{Array.from({length:Math.min(12,chainActive?.current||0)},(_,i)=><span key={i} style={{animationDelay:`${Math.min(i,3)*40}ms`}}/>)}{(chainActive?.current||0)>12&&<b>+{(chainActive?.current||0)-12}</b>}<small>{newBest?ct('NOUVEAU RECORD'):broken?ct('CHAÎNE BRISÉE'):chainActive?.current?'CHAÎNE ACTIVE':'PRÊT À JOUER'}</small></div>
@@ -354,7 +359,10 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
     </section>
     <section className="ca-panel chain-input">
      {finished||isHistoryView?<div className="chain-finish"><h2>{finished?'CHALLENGE TERMINÉ':'PARTIE EN COURS'}</h2><strong>{finishLeader?.score||0} {ct('MAILLONS')}</strong><p>{onCompetitionFinish&&standings.length>1&&compareArcadeRanks(standings[0],standings[1],rules)===0?'ÉGALITÉ PARFAITE · rejouer le duel':`${finishLeader?.player.name} · ${finishLeader?.accuracy||0}% de réussite`}</p><button onClick={()=>{setChainFamily('ALL');setChainPanel('stats')}}>TOUS LES RECORDS</button>{!isHistoryView&&<>{!fromTrainingLab&&<button onClick={()=>go('challenge_leaderboard',{from:'challenge_config',prefilter:true,target:chainConfigKey(rules),rule:'arcade',visits:Number.isFinite(chainLimit(rules))?Math.ceil(chainLimit(rules)/3):1})} >CLASSEMENT ONLINE</button>}<button onClick={restart}>REJOUER</button></>}<button onClick={back}>RETOUR</button>{onlineStatus&&<small>{onlineStatus}</small>}{!fromTrainingLab&&!params?.onlineStatsOnly&&finished&&!onCompetitionFinish&&((isHistoryView&&!onlineStatus)||onlineStatus.includes('conservé'))&&<button onClick={()=>setOnlineRetry(n=>n+1)}>{isHistoryView&&!onlineStatus?'SYNCHRONISER ONLINE':'RELANCER ONLINE'}</button>}</div>:active.player.isBot?<div className="chain-finish"><strong>{active.player.name} joue…</strong></div>:<>
+      {chainProfile && (!chainExact || chainCanValidate) ? <AdaptiveTrainingKeypad profile={chainProfile} pending={displayHits} slots={chainSlots} disabled={false} requireFullVisit validateReady={chainCanValidate} inputLocked={Boolean(liveChain?.complete)} hideVisit canUndo={!!(chainDraft.length||hits.length)} onDart={d=>stageChain(d.v===0?'MISS':d.v===25?(d.mult===2?'DBULL':'BULL'):d.mult===3?'T':d.mult===2?'D':'G',d.v===0||d.v===25?null:d.v)} onUndo={undoChain} onValidate={commitChain} onOther={()=>{setChainMult(1);setChainExact(true);}}/> : <>
+      {chainProfile&&<button type="button" className="mssAdaptiveOther" onClick={()=>setChainExact(false)}>← Retour aux cibles utiles</button>}
       <Keypad currentThrow={displayHits} multiplier={chainMult} onSimple={()=>setChainMult(1)} onDouble={()=>setChainMult(2)} onTriple={()=>setChainMult(3)} onNumber={n=>stageChain(n===0?'MISS':chainMult===3?'T':chainMult===2?'D':'G',n||null)} onBull={()=>stageChain(chainMult===2?'DBULL':'BULL',null)} onCancel={undoChain} onValidate={commitChain} validateDisabled={!chainCanValidate} hideTotal hidePreview latchMultiplier={false} extraMainButtons={[{label:'DBULL 50',tone:'red',onClick:()=>stageChain('DBULL',null)}]} />
+      </>}
      </>}
      {mayEnd&&<button className="chain-end" onClick={()=>{if(window.confirm('Terminer et enregistrer les records de la session ?'))setChainEnded(true)}}>{ct('TERMINER LA SESSION')}</button>}
      {persistError&&<div role="alert"><p className="ca-warning ca-error">{persistError}</p>{fromTrainingLab&&finished&&trainingSavedRef.current!==sessionId&&<button className="chain-end" type="button" onClick={()=>setTrainingFinalizeRetry(n=>n+1)}>RELANCER L’ENREGISTREMENT</button>}</div>}

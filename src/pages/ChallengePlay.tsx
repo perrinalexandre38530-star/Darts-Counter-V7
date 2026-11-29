@@ -1,3 +1,4 @@
+import { publishCoachSnapshot } from "../awena/AwenaCoachP16";
 import React from 'react';
 import ChallengeArcadePlay from './ChallengeArcadePlay';
 import { exportChallengeResults, downloadChallengeFile, prepareChallengeShare, sharePreparedChallenge, type ChallengeExportReport, type ChallengeExportResult, type ChallengePreparedShare } from '../lib/challengeResultsExport';
@@ -679,6 +680,11 @@ function LegacyChallengePlay({go,params,onCompetitionFinish}:{go:(t:any,p?:any)=
  const doublesTargetVisitNumber=exerciseType==='doubles8'&&!currentObjective.startsWith('bonus-double:')?(currentVisitIndex%3)+1:1;
  const currentFailures=Math.max(0,currentHits.length-successful);
  const objectiveHint=jdcStep?(jdcStep.phase===2?`PHASE 2 · 1 ESSAI PAR DOUBLE / BULL · ${jdcStep.hit==='bull'?'+100':'+50'} PTS`: `PHASE ${jdcStep.phase} · SECTEUR ${jdcStep.sector} · S / D / T · SHANGHAI +100`):bonusChoiceRequired?'CHOISISSEZ VOTRE DOUBLE BONUS AVANT LA DERNIÈRE VOLÉE':groupingMode?`Au moins ${Number(cfg.groupingHits||2)} fléchettes dans le même secteur ${Math.min(Number(cfg.groupingMin||15),Number(cfg.groupingMax||20))}–${Math.max(Number(cfg.groupingMin||15),Number(cfg.groupingMax||20))}`:exerciseType==='half-it'?'Échec de la volée = score ÷ 2':exerciseType==='clock'?'L’objectif avance à chaque volée':exerciseType==='sequence'?'Objectif programmé pour cette volée':exerciseType==='doubles8'?(currentVisitIndex>=cfg.visits-1?'VOLÉE BONUS · +50 PAR TOUCHE':`VOLÉE ${doublesTargetVisitNumber}/3 SUR ${currentObjectiveText} · 10 / 30 / 100 PTS`):'';
+ React.useEffect(()=>{
+  if(done||historyStatsOnly)return;
+  const advice=bonusChoiceRequired?'Choisis ton double bonus avant de lancer.':groupingMode?objectiveHint:`Vise ${currentObjectiveText}. ${objectiveHint}`.trim();
+  return publishCoachSnapshot({route:'challenge_play',mode:'challenge',title:'CHALLENGE · CONSEIL',situation:`${current.name} : ${currentScore} points, volée ${turn}/${cfg.visits}.`,advice,detail:`${successful} impacts validés sur ${currentLog.length} fléchettes. ${groupingMode?'Respecte la zone et le regroupement demandés.':`Touches proposées : ${allowedHits.join(', ')}. Respecte la cible et la règle de l’exercice ; une touche proposée ne garantit pas un point.`}`});
+ },[done,historyStatsOnly,bonusChoiceRequired,groupingMode,objectiveHint,currentObjectiveText,current.name,currentScore,turn,cfg.visits,successful,currentLog.length,allowedHits]);
  const currentVisitBeforeScore=currentVisitIndex>0?Number(currentEvaluation.cumulativeScores[currentVisitIndex-1]||0):(exerciseType==='half-it'?Math.max(0,Number(cfg.halfItStartScore??40)||0):0);
  const groupingRequired=Math.max(2,Math.min(3,Number(cfg.groupingHits||2)));
  const groupingLive=React.useMemo(()=>{

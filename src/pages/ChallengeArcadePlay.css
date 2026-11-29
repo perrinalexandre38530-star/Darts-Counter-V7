@@ -58,3 +58,15 @@
  .ca-chain [data-mss-keypad="1"]{padding:4px!important;box-sizing:border-box}
  .ca-chain [data-mss-keypad="1"] button{min-height:30px!important;height:clamp(30px,5.8dvh,43px)!important;padding-block:2px!important}
 }
+
+/* P4: shared adaptive keypad occupies the play area, not a duplicate visit row. */
+.ca-chain .chain-input:has(.mssAdaptivePad) {display:flex;flex-direction:column;gap:6px;}
+.ca-chain .chain-input > .mssAdaptivePad {flex:1 1 auto;min-height:0;}
+.ca-chain .chain-input .mssAdaptiveKeys {min-height:60px;}
+.ca-chain .chain-input .mssAdaptiveKeys:has(button:nth-child(10)) {flex:1 0 auto;grid-auto-rows:minmax(38px,1fr);}
+@media (orientation:portrait) {
+ .ca-chain .chain-input:has(.mssAdaptivePad) {flex:1 1 0;max-height:none;}
+}
+@media (orientation:landscape) and (max-height:520px) {
+ .ca-chain .chain-input .mssAdaptiveKeys:has(button:nth-child(10)) {grid-auto-rows:minmax(32px,1fr);}
+}

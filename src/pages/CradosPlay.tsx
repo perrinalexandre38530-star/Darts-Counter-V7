@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { publishCoachSnapshot } from "../awena/AwenaCoachP16";
 import React from "react";
 import { createPortal } from "react-dom";
 import BackDot from "../components/BackDot";
@@ -1563,6 +1564,13 @@ export default function CradosPlay(props: any) {
   }, []);
 
   const coachHint = React.useMemo(() => buildCradosCoachHint(state, activeSideId, activePlayer?.name), [state.turnIndex, state.legIndex, state.sectors, state.dirt, state.phase, activeSideId, activePlayer?.name, config]);
+
+  React.useEffect(() => {
+    if (state.phase !== "playing" || !activePlayer || activeIsBot || config.awenaEnabled === false || config.coachEnabled === false || !coachHint.speech) return;
+    const dirt = Number(state.dirt?.[activeSideId] || 0);
+    const limit = Math.max(1, Number(config.rules?.dirtLimit || 10));
+    return publishCoachSnapshot({route:"crados_play", mode:"crados", title:"CRADOS · CONSEIL", situation:`Crasse : ${dirt}/${limit}.`, advice:coachHint.speech, detail:`Conquête : ${config.rules?.layersToOwn || 3} couches. Vol : ${config.rules?.stealMode === "flip" ? "autorisé" : "bloqué"}. Nettoyage Bull : ${config.rules?.bullWash !== false ? "activé" : "désactivé"}. Le conseil tient compte des zones et de ta crasse actuelles.`});
+  }, [state.phase, state.dirt, activeSideId, activePlayer, activeIsBot, config, coachHint.speech]);
 
   React.useEffect(() => {
     if (!awena || !activePlayer || activeIsBot || state.phase !== "playing") return;

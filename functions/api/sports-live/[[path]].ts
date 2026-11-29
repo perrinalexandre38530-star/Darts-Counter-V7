@@ -1,3 +1,4 @@
+import { readManagedOverview } from "../../../src/sportsLive/managedOverview";
 import { cleanNews, cleanEvent, freshLive, isEditorialRecord } from "../../../src/sportsLive/liveDataQuality";
 import { safeLiveLogoUrl, shareCompetitionLogos } from "../../../src/sportsLive/liveLogoBank";
 import { logoAssetKey, logoContentType, fetchLogoAsset } from "../../../src/sportsLive/liveLogoCache";
@@ -95,7 +96,7 @@ function str(v: unknown): string {
 }
 
 function num(v: unknown): number | null {
-  if (v === null || v === undefined || v === "") return null;
+  if (typeof v !== "number" && (typeof v !== "string" || !v.trim())) return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 }
@@ -1309,6 +1310,7 @@ function buildCentralCompetitionIndex(sport: string, lang: string, results: Norm
 function stableDartsResultKey(row: NormalResult): string | null {
   const source = str(row.sourceName).trim().toLowerCase(), id = str(row.id);
   if (!id) return null;
+  if (id.startsWith("managed-") || (["football-data.org","thesportsdb"].includes(source) && !/^(sportsdb-foot|football-data)-\d+$/.test(id))) return JSON.stringify([source,id]);
   if ((source === "dartconnect" && id.startsWith("dartconnect-match-")) ||
       (source === "dartsapi" && !/^darts-result-\d+$/.test(id)) ||
       (source === "dartup" && id.startsWith("dartup-") && !/^dartup-\d+-\d{4}-\d{2}-\d{2}/.test(id)) || id.startsWith("partner-")) return JSON.stringify([source,id]);
@@ -1322,6 +1324,7 @@ function centralResultKey(row: NormalResult) {
 }
 
 function centralFixtureKey(row: NormalMatch) {
+  if (String(row.id||"").startsWith("managed-")) return row.id;
   const players = arr(row.players).map((p) => normalizeHeadlineKey(String(p?.name || ""))).sort().join("|");
   return `${normalizeHeadlineKey(String(row.competition || ""))}|${normalizeHeadlineKey(String(row.round || ""))}|${String(row.startsAt || row.date || "").slice(0,16)}|${players}`;
 }
@@ -3964,7 +3967,7 @@ async function managedOfficialStandings(env: Env, request: URL, sport: string): 
     if (!object) return null;
     const raw = await object.json();
     const parsed = parseManagedCompetitionFeed(raw, sport);
-    return parsed && managedFeedMatches(parsed, sport, country, competition, season) ? parsed : null;
+    return parsed && managedFeedMatches(parsed, sport, country, competition, season) ? {...parsed,updatedAt: typeof (raw as any)?.updatedAt === "string" ? (raw as any).updatedAt : null} : null;
   } catch { return null; }
 }
 
@@ -4464,7 +4467,8 @@ function sportsDbStartsAt(row: any) {
   const time = str(row?.strTime || row?.strTimestamp);
   if (str(row?.strTimestamp)) return str(row?.strTimestamp);
   if (!date) return null;
-  const iso = `${date}T${time || "12:00:00"}`;
+  if (!time) return null;
+  const iso = `${date}T${time}Z`;
   const d = new Date(iso);
   return Number.isFinite(d.getTime()) ? d.toISOString() : date;
 }
@@ -4590,39 +4594,25 @@ async function sportsDbFootballOverview(depth: "fast" | "deep" = "fast") {
     const isLive = /live|in progress|1st half|2nd half|halftime|extra time|penalties/.test(status);
     const date = str(row?.dateEvent) || null;
     const match: NormalMatch = { id, competition, round, startsAt, date, players, raw: row, sourceName: "TheSportsDB", sourceUrl: "https://www.thesportsdb.com/", competitionMeta: competitionMetaFor("foot", competition, "TheSportsDB", "https://www.thesportsdb.com/") };
+    if (home.name==="—" || away.name==="—") return;
     if (isLive) {
       live.push(match);
       return;
     }
-    if (hasScore) {
-      const hs = Number(home.score), as = Number(away.score);
-      if (hs === as) {
-        events.push({
-          id: `draw-${id}`,
-          title: `${home.name} ${hs}-${as} ${away.name}`,
-          subtitle: competition,
-          startsAt,
-          dateLabel: date,
-          status: "result",
-          sourceName: "TheSportsDB",
-          sourceUrl: str(row?.strEventOfficial || row?.strVideo) || "https://www.thesportsdb.com/",
-          resultLabel: `${hs}-${as} · Match nul`,
-        });
-      } else {
-        const winner = hs > as ? home : away;
-        const loser = hs > as ? away : home;
-        results.push({ id, playedOn: date, competition, round, winner, loser, raw: row, sourceName: "TheSportsDB", sourceUrl: "https://www.thesportsdb.com/", competitionMeta: competitionMetaFor("foot", competition, "TheSportsDB", "https://www.thesportsdb.com/") });
-      }
+    if (/^(match finished|finished|ft|full time|aet|after extra time|after penalties|pen|awarded)$/i.test(status)) {
+      const reverse = hasScore && Number(away.score)>Number(home.score);
+      results.push({id,playedOn:startsAt||date,competition,round,winner:reverse?away:home,loser:reverse?home:away,sourceName:match.sourceName,sourceUrl:match.sourceUrl,competitionMeta:match.competitionMeta});
       return;
     }
-    fixtures.push(match);
+    if (/^(not started|ns|scheduled|timed|time to be defined|tbd)$/i.test(status) || (!status && !hasScore && !!date && date>=dateOffsetIso(0))) fixtures.push({...match,players:players.map(p=>({...p,score:null}))});
+
   });
 
   return { live: live.slice(0, 60), fixtures: fixtures.slice(0, depth === "deep" ? 220 : 80), results: results.slice(0, depth === "deep" ? 240 : 80), events: events.slice(0, depth === "deep" ? 120 : 40) };
 }
 
 function footballDataPlayers(row: any): NormalPlayer[] {
-  const score = row?.score?.fullTime || row?.score?.regularTime || row?.score?.halfTime || {};
+  const score = row?.score?.fullTime || {};
   return [
     { id: str(row?.homeTeam?.id) || null, name: str(row?.homeTeam?.name || row?.homeTeam?.shortName) || "—", score: num(score?.home), logoUrl: /^https:\/\//i.test(str(row?.homeTeam?.crest)) ? str(row?.homeTeam?.crest) : null },
     { id: str(row?.awayTeam?.id) || null, name: str(row?.awayTeam?.name || row?.awayTeam?.shortName) || "—", score: num(score?.away), logoUrl: /^https:\/\//i.test(str(row?.awayTeam?.crest)) ? str(row?.awayTeam?.crest) : null },
@@ -4674,16 +4664,18 @@ async function footballDataOverview(key: string, depth: "fast" | "deep" = "fast"
     const date = startsAt ? startsAt.slice(0, 10) : null;
     const status = str(row?.status).toUpperCase();
     const match: NormalMatch = { id, competition, round, startsAt, date, players, raw: row, sourceName: "football-data.org", sourceUrl: "https://www.football-data.org/", competitionMeta };
+    if (home.name==="—" || away.name==="—") return;
     if (["IN_PLAY", "PAUSED", "LIVE"].includes(status)) { live.push(match); return; }
-    if (status === "FINISHED" && home?.score != null && away?.score != null) {
-      const isDraw = Number(home.score) === Number(away.score);
-      const winner = isDraw ? home : (Number(home.score) > Number(away.score) ? home : away);
-      const loser = isDraw ? away : (Number(home.score) > Number(away.score) ? away : home);
-      results.push({ id, playedOn: date, competition, round, winner, loser, raw: isDraw ? { ...row, draw: true } : row, sourceName: "football-data.org", sourceUrl: "https://www.football-data.org/", competitionMeta });
-      if (isDraw) events.push({ id: `draw-${id}`, title: `${home.name} ${home.score}-${away.score} ${away.name}`, subtitle: competition, startsAt, dateLabel: date, status: "result", sourceName: "football-data.org", sourceUrl: "https://www.football-data.org/", resultLabel: `${home.score}-${away.score} · Match nul` });
+    if (["FINISHED","AWARDED"].includes(status)) {
+      const complete = home.score != null && away.score != null;
+      const isDraw = complete && Number(home.score) === Number(away.score);
+      const reverse = complete && Number(away.score)>Number(home.score);
+      const winner = reverse?away:home;
+      const loser = reverse?home:away;
+      results.push({ id, playedOn: startsAt||date, competition, round, winner, loser, raw: isDraw ? { ...row, draw: true } : row, sourceName: "football-data.org", sourceUrl: "https://www.football-data.org/", competitionMeta });
       return;
     }
-    fixtures.push(match);
+    if (["SCHEDULED","TIMED"].includes(status)) fixtures.push({...match,players:players.map(p=>({...p,score:null}))});
   });
   return { live: live.slice(0, 60), fixtures: fixtures.slice(0, depth === "deep" ? 220 : 90), results: results.slice(0, depth === "deep" ? 240 : 90), events: events.slice(0, depth === "deep" ? 120 : 40) };
 }
@@ -4842,7 +4834,7 @@ async function enrichWithLiveIntelligence(
   };
 }
 
-async function fastOverview(env: Env, sport: string, lang: string) {
+async function providerFastOverview(env: Env, sport: string, lang: string) {
   if (sport === "darts") {
     const key = str(env?.DARTS_API_KEY).trim();
     const basePromise = key
@@ -4898,6 +4890,21 @@ async function fastOverview(env: Env, sport: string, lang: string) {
   if (sport === "foot") return footballOverview(env);
   if (sport === "babyfoot" || sport === "molkky" || sport === "petanque") return officialEventOverview(sport);
   return { status: 200, ttl: 180, payload: { sport, configured: false, automaticData: false, provider: "official_links", plan: "fast", dataAsOf: new Date().toISOString(), liveAvailable: false, liveReason: "Enrichissement complet en cours.", live: [], fixtures: [], results: [], events: [], news: [], warnings: [] } };
+}
+
+async function fastOverview(env: Env, sport: string, lang: string) {
+  const [base, imported] = await Promise.all([providerFastOverview(env,sport,lang).catch(()=>({status:200,ttl:120,payload:{sport,configured:false,automaticData:false,provider:"official_links",liveAvailable:false,liveReason:"Collecteur principal indisponible.",live:[],fixtures:[],results:[],events:[],warnings:["Collecteur principal indisponible."]}})),readManagedOverview(managedBucket(env),sport)]);
+  const data = base.payload;
+  const hasMatches = imported.live.length + imported.fixtures.length + imported.results.length > 0;
+  return {...base,ttl:Math.min(base.ttl,120),status:hasMatches?200:base.status,payload:{...data,
+    configured:!!data.configured||hasMatches,automaticData:!!data.automaticData||hasMatches,
+    liveAvailable:!!data.liveAvailable||imported.live.length>0,
+    liveReason:imported.live.length?null:data.liveReason,
+    live:[...imported.live,...arr(data.live)],fixtures:[...imported.fixtures,...arr(data.fixtures)],
+    results:uniqNormalResults([...imported.results,...arr(data.results)]),
+    warnings:[...arr(data.warnings),...imported.warnings],
+    managedCoverage:{read:imported.read,partial:imported.partial,asOf:new Date().toISOString()},
+  }};
 }
 
 async function cachedResponse(context: any, loader: () => Promise<{ status: number; ttl: number; payload: any }>) {
@@ -5022,7 +5029,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (phase === "fast") {
     if (sport === "darts") return cachedResponse(context,async () => {
       const page = await fastOverview(context.env,sport,lang);
-      if (arr(page.payload?.results).length) context.waitUntil(persistAndMergeCentralArchive(context.env,"darts","fr",page.payload).then(()=>undefined).catch(()=>undefined));
+      if (arr(page.payload?.results).length || arr(page.payload?.fixtures).length) context.waitUntil(persistAndMergeCentralArchive(context.env,"darts","fr",page.payload).then(()=>undefined).catch(()=>undefined));
       return page;
     });
     return cachedResponse(context, async () => {

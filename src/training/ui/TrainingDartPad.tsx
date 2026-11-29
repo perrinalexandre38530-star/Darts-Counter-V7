@@ -1,6 +1,6 @@
 import React from "react";
 import AdaptiveTrainingKeypad from "./AdaptiveTrainingKeypad";
-import { usefulTrainingDarts, type TrainingInputProfile } from "../lib/adaptiveTrainingInput";
+import { usefulTrainingDarts, trainingVisitSlots, type TrainingInputProfile } from "../lib/adaptiveTrainingInput";
 import ScoreInputHub from "../../components/ScoreInputHub";
 import CameraAssistedOverlay from "../../components/CameraAssistedOverlay";
 import { useVoiceScoreInput } from "../../hooks/useVoiceScoreInput";
@@ -43,7 +43,7 @@ function parseExternalMessage(raw: any): UIDart[] {
 
 export default function TrainingDartPad({
   onVisit, onQuickVisit, allowQuickScore = false, enableMethods = false,
-  maxQuickDarts = 3, storageKey, disabled = false, notice,
+  maxQuickDarts = 3, maxVisitDarts = 3, storageKey, disabled = false, notice,
   centerSlot, requireFullVisit = false, inputProfile, onPreviewTarget,
 }: {
   onVisit: (darts: TrainingDart[]) => void;
@@ -52,6 +52,8 @@ export default function TrainingDartPad({
   allowQuickScore?: boolean;
   enableMethods?: boolean;
   maxQuickDarts?: number;
+  /** Remaining real darts, capped at three per visit. */
+  maxVisitDarts?: number;
   storageKey?: string;
   disabled?: boolean;
   notice?: React.ReactNode;
@@ -84,6 +86,7 @@ export default function TrainingDartPad({
   const [cameraAvailable] = React.useState(() => {
     try { return Boolean(loadCameraCalibration()) && !!navigator.mediaDevices?.getUserMedia; } catch { return false; }
   });
+  const visitSlots = trainingVisitSlots(maxVisitDarts);
   const safeQuickDarts = Math.min(quickDarts, Math.max(1, maxQuickDarts));
   const canQuick = allowQuickScore && !!onQuickVisit && maxQuickDarts >= 1;
   React.useEffect(() => {
@@ -107,23 +110,23 @@ export default function TrainingDartPad({
         const darts = parseExternalMessage(event.data);
         if (!darts.length) return;
         setCurrentThrow((previous) => {
-          if (previous.length >= 3) return previous;
-          if (darts.length === 3) return previous.length === 0 ? darts : previous;
+          if (previous.length >= visitSlots) return previous;
+          if (darts.length === 3) return previous.length === 0 ? darts.slice(0,visitSlots) : previous;
           // Bridges may publish one hit at a time, or an accumulated visit.
           if (darts.length > 1 && darts.slice(0, previous.length).every((d, i) =>
-            previous[i]?.v === d.v && previous[i]?.mult === d.mult)) return darts;
-          return [...previous, ...darts].slice(0, 3);
+            previous[i]?.v === d.v && previous[i]?.mult === d.mult)) return darts.slice(0,visitSlots);
+          return [...previous, ...darts].slice(0, visitSlots);
         });
       };
     } catch { setExternalConnected(false); }
     return () => { setExternalConnected(false); try { socket?.close(); } catch {} };
-  }, [enableMethods, disabled, externalConfigured, externalPrefs.bridgeUrl]);
+  }, [enableMethods, disabled, externalConfigured, externalPrefs.bridgeUrl, visitSlots]);
 
   const voice = useVoiceScoreInput({
     enabled: enableMethods && method === "voice" && !disabled,
     lang: String(lang || "fr"),
     onVisitDarts: (darts) => {
-      setCurrentThrow(darts.slice(0, 3).map((dart) => {
+      setCurrentThrow(darts.slice(0, visitSlots).map((dart) => {
         if (dart.kind === "BULL" || dart.kind === "DBULL") return { v: 25, mult: dart.kind === "DBULL" ? 2 : 1 };
         if (dart.kind === "MISS") return { v: 0, mult: 1 };
         return { v: dart.base, mult: dart.kind === "T" ? 3 : dart.kind === "D" ? 2 : 1 };
@@ -163,18 +166,18 @@ export default function TrainingDartPad({
   };
 
   const validate = React.useCallback(() => {
-    if (disabled || !currentThrow.length || requireFullVisit && currentThrow.length !== 3) return;
-    const visit = normalizeTrainingVisit(currentThrow);
+    if (disabled || !currentThrow.length || requireFullVisit && currentThrow.length !== visitSlots) return;
+    const visit = normalizeTrainingVisit(currentThrow.slice(0,visitSlots));
     setExactOpen(false);
     setCurrentThrow([]);
     setMultiplier(1);
     voice.resetTurn();
     onVisit(visit);
-  }, [disabled, currentThrow, requireFullVisit, onVisit, voice.resetTurn]);
+  }, [disabled, currentThrow, requireFullVisit, onVisit, voice.resetTurn, visitSlots]);
 
   const addDart = (dart: UIDart) => {
     if (disabled) return;
-    setCurrentThrow((prev) => prev.length < 3 ? [...prev, dart] : prev);
+    setCurrentThrow((prev) => prev.length < visitSlots ? [...prev, dart] : prev);
     setExactOpen(false);
     setMultiplier(1);
   };
@@ -206,12 +209,12 @@ export default function TrainingDartPad({
           className={safeQuickDarts === count ? "isActive" : ""} onClick={() => setQuickDarts(count)}
           title={`${count} fléchette${count > 1 ? "s" : ""}`}>{count}</button>)}
       </div>}
-      {currentThrow.length > 0 && <span className="mssTrainingPending">{currentThrow.length}/3</span>}
+      {currentThrow.length > 0 && <span className="mssTrainingPending">{currentThrow.length}/{visitSlots}</span>}
       {method === "camera" && <button className="mssTrainingOpenCamera" type="button" onClick={() => setCameraOpen(true)}>CAMÉRA</button>}
       {method === "external" && <span className="mssTrainingConnected">CONNECTÉ</span>}
     </div>}
     <div className="mssTrainingHubFit">
-      {adaptive && !exactOpen ? <AdaptiveTrainingKeypad profile={inputProfile!} pending={currentThrow} disabled={disabled} requireFullVisit={requireFullVisit} onDart={addDart} onUndo={()=>setCurrentThrow(prev=>prev.slice(0,-1))} onValidate={validate} onOther={()=>{setMultiplier(1);setExactOpen(true);}} /> : <>
+      {adaptive && !exactOpen ? <AdaptiveTrainingKeypad profile={inputProfile!} pending={currentThrow} slots={visitSlots} disabled={disabled} requireFullVisit={requireFullVisit} onDart={addDart} onUndo={()=>setCurrentThrow(prev=>prev.slice(0,-1))} onValidate={validate} onOther={()=>{setMultiplier(1);setExactOpen(true);}} /> : <>
       {adaptive && <button className="mssAdaptiveOther" type="button" onClick={()=>setExactOpen(false)}>← Retour aux cibles utiles</button>}
       <ScoreInputHub
         currentThrow={currentThrow} multiplier={multiplier} disabled={disabled}
@@ -221,9 +224,9 @@ export default function TrainingDartPad({
         onNumber={(v) => addDart({ v, mult: v === 0 ? 1 : multiplier })}
         onBull={() => addDart({ v: 25, mult: multiplier === 2 ? 2 : 1 })}
         onDirectDart={(d) => addDart(d)}
-        onSetVisitDarts={(darts) => setCurrentThrow(darts.slice(0,3))}
+        onSetVisitDarts={(darts) => setCurrentThrow(darts.slice(0,visitSlots))}
         onValidate={validate}
-        validateDisabled={requireFullVisit && currentThrow.length < 3}
+        validateDisabled={requireFullVisit && currentThrow.length < visitSlots}
         onSubmitVisitScore={canQuick ? (score) => {
           const scoreNumber = Number(score);
           if (!disabled && currentThrow.length === 0 && Number.isInteger(scoreNumber)

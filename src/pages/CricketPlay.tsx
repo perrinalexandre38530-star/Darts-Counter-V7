@@ -1,3 +1,4 @@
+import { publishCoach, cricketCoach } from "../awena/AwenaCoachP15";
 import { publishDartsRules, yn } from "../awena/AwenaActiveDartsP14";
 // ============================================
 // src/pages/CricketPlay.tsx
@@ -658,6 +659,12 @@ const currentPlayer =
     : null;
 
 const isFinished = !!state?.winnerId;
+React.useEffect(() => {
+  if (!state || !currentPlayer || isFinished) return;
+  const targets = state.targets ?? (state.extended ? CRICKET_EXTENDED_TARGETS : CRICKET_TARGETS);
+  return publishCoach({route:'cricket', mode:cricketTickerKey, ...cricketCoach(Number(currentPlayer.score ?? 0), closedCount(currentPlayer, !!state.extended, targets), targets.length, teamMode)});
+}, [state, currentPlayer, isFinished, cricketTickerKey, teamMode]);
+
 
 React.useEffect(() => {
   if (isFinished) setShowEnd(true);

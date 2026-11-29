@@ -1,11 +1,11 @@
-import { TRAINING_EXERCISE_CATALOG, type TrainingExerciseDefinition } from "../catalog/trainingExerciseCatalog";
+import { TRAINING_EXERCISE_CATALOG, isTrainingProgramExercise, type TrainingExerciseDefinition } from "../catalog/trainingExerciseCatalog";
 
 export type TrainingLivePhase = "warmup" | "core" | "finish";
 
 export type TrainingLiveStepResult = {
   success: boolean;
   performanceScore: number;
-  accuracyPct: number;
+  accuracyPct: number | null;
   completionPct: number;
 };
 
@@ -72,7 +72,7 @@ export function buildTrainingLiveStepCoach(exercise: TrainingExerciseDefinition,
 
 function adaptiveCandidate(exercise: TrainingExerciseDefinition, direction: "easier" | "harder", usedIds: string[]) {
   const candidates = TRAINING_EXERCISE_CATALOG
-    .filter((row) => row.family === exercise.family && row.id !== exercise.id && !usedIds.includes(row.id))
+    .filter((row) => isTrainingProgramExercise(row) && row.family === exercise.family && row.id !== exercise.id && !usedIds.includes(row.id))
     .filter((row) => direction === "easier" ? row.difficulty < exercise.difficulty : row.difficulty > exercise.difficulty)
     .sort((a, b) => direction === "easier" ? b.difficulty - a.difficulty : a.difficulty - b.difficulty);
   return candidates[0] || null;
@@ -92,7 +92,7 @@ export function buildTrainingLiveAdaptation(args: {
   const nextCoach = nextExercise ? buildTrainingLiveStepCoach(nextExercise, stepIndex + 1, totalSteps) : null;
   const canAdaptCore = adaptive && nextExercise && coach.phase === "core" && nextCoach?.phase === "core";
 
-  if (result.performanceScore >= 85 && result.accuracyPct >= 70) {
+  if (result.performanceScore >= 85 && result.accuracyPct !== null && result.accuracyPct >= 70) {
     const harder = canAdaptCore ? adaptiveCandidate(nextExercise, "harder", usedExerciseIds) : null;
     return {
       replacementExerciseId: harder?.id || null,

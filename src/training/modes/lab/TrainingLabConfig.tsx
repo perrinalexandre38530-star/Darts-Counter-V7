@@ -22,6 +22,8 @@ import { buildGoalAwareCoachPrescription, buildTrainingDiagnosis, buildTrainingG
 import {
   TRAINING_EXERCISE_CATALOG,
   TRAINING_FAMILY_META,
+  isTrainingTechnique,
+  sanitizeTrainingProgramIds,
   type TrainingExerciseFamily,
 } from "../../catalog/trainingExerciseCatalog";
 import { buildTrainingTechniqueTracks, TRAINING_TECHNIQUE_ITEMS, TRAINING_TECHNIQUE_TRACK_META, type TrainingTechniqueTrack } from "../../catalog/trainingTechniqueCatalog";
@@ -244,7 +246,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
   const cycleComparison = React.useMemo(() => buildTrainingCycleComparison(programSessions, 4), [programSessions]);
   const liveCoachHistory = React.useMemo(() => buildTrainingSessionHistoryCoach(programSessions, 6), [programSessions]);
   const assessment = React.useMemo(() => buildTrainingAssessment(programSessions, sessions), [programSessions, sessions]);
-  const programDraft = React.useMemo(() => { void revision; return loadTrainingProgramDraft(accountParticipantId || null); }, [revision, accountParticipantId]);
+  const programDraft = React.useMemo(() => { void revision; const draft = loadTrainingProgramDraft(accountParticipantId || null); return draft ? {...draft, exerciseIds: sanitizeTrainingProgramIds(draft.exerciseIds, draft.nextStepIndex)} : null; }, [revision, accountParticipantId]);
   const loadSummary = React.useMemo(() => buildTrainingLoadSummary(programSessions, preferences.weeklySessionTarget), [programSessions, preferences.weeklySessionTarget]);
   const diagnosis = React.useMemo(() => buildTrainingDiagnosis(sessions), [sessions]);
   const rawRecommendedFamily = React.useMemo(() => chooseGoalPriorityFamily(diagnosis, preferences.familyGoals, preferences.familyGoalDeadlines), [diagnosis, preferences.familyGoals, preferences.familyGoalDeadlines]);
@@ -276,7 +278,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
   const programs = React.useMemo(() => {
     const base = [coachProgram, ...TRAINING_PROGRAMS];
     const baseIds = new Set(base.map((program) => program.id));
-    return [...base, ...preferences.favoritePrograms.filter((program) => !baseIds.has(program.id))];
+    return [...base, ...preferences.favoritePrograms.filter((program) => !baseIds.has(program.id)).map(program => ({...program, exerciseIds:sanitizeTrainingProgramIds(program.exerciseIds)}))];
   }, [coachProgram, preferences.favoritePrograms]);
 
   const [tab, setTab] = React.useState<HubTab>(initialChallengeCatalog ? "exercises" : "program");
@@ -334,8 +336,8 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
     assessmentDue: assessment.due,
     hasFollowup: Boolean(nextRecommendation),
     dailyDurationMin: dailyPlan.durationMin,
-    dailyFocusLabel: TRAINING_FAMILY_META[dailyPlan.family].label,
-  }), [programDraft, assessment.available, assessment.due, nextRecommendation, dailyPlan.durationMin, dailyPlan.family]);
+    dailyFocusLabel: dailyPlan.familyLabel,
+  }), [programDraft, assessment.available, assessment.due, nextRecommendation, dailyPlan.durationMin, dailyPlan.familyLabel]);
 
   React.useEffect(() => {
     if (!TRAINING_EXERCISE_CATALOG.some((e) => e.id === exerciseId && e.family === family)) setExerciseId(firstInFamily.id);
@@ -390,7 +392,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
     });
   }, [unifiedCatalogItems, catalogProgressFilter, catalogSearch, catalogSort]);
   const focusNowItems = React.useMemo(() => {
-    const rows = TRAINING_EXERCISE_CATALOG.map((exercise) => {
+    const rows = TRAINING_EXERCISE_CATALOG.filter(exercise => !isTrainingTechnique(exercise)).map((exercise) => {
       const personal = exerciseProgressionById.get(exercise.id) || buildTrainingExerciseProgression(exercise, []);
       const priorityFamilyBoost = exercise.family === recommendedFamily ? -18 : 0;
       const progressRank = personal.mastered ? 500 : personal.level > 0 ? 40 - personal.level * 7 : 180;
@@ -453,7 +455,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
   const priorityActionPlan = React.useMemo(() => {
     const priorityRow = skillTrend.rows.find((row) => row.family === skillTrend.priorityFamily);
     const candidates = TRAINING_EXERCISE_CATALOG
-      .filter((exercise) => exercise.family === skillTrend.priorityFamily)
+      .filter((exercise) => !isTrainingTechnique(exercise) && exercise.family === skillTrend.priorityFamily)
       .map((exercise) => ({ exercise, personal: exerciseProgressionById.get(exercise.id) || buildTrainingExerciseProgression(exercise, []) }))
       .filter((row) => !row.personal.mastered)
       .sort((a, b) => {
@@ -482,7 +484,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, initialDet
   const replaceDailyQueueItem = React.useCallback((exerciseId: string) => {
     const current = loadTrainingDailyQueue(accountParticipantId || null);
     const used = new Set(current.exerciseIds);
-    const candidates = TRAINING_EXERCISE_CATALOG.map((exercise) => ({ exercise, personal: exerciseProgressionById.get(exercise.id) || buildTrainingExerciseProgression(exercise, []) }))
+    const candidates = TRAINING_EXERCISE_CATALOG.filter(exercise => !isTrainingTechnique(exercise)).map((exercise) => ({ exercise, personal: exerciseProgressionById.get(exercise.id) || buildTrainingExerciseProgression(exercise, []) }))
       .filter((row) => !row.personal.mastered && !used.has(row.exercise.id))
       .sort((a, b) => {
         const ar = (a.exercise.family === recommendedFamily ? -20 : 0) + (a.personal.level > 0 ? 0 : 40) + a.exercise.difficulty;

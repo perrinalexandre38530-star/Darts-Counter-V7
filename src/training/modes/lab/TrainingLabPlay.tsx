@@ -182,7 +182,7 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
         stepIndex,
         totalSteps,
         nextExercise,
-        usedExerciseIds: programIds.slice(0, stepIndex + 1),
+        usedExerciseIds: programIds,
         adaptive: !!config?.adaptiveDailyPlan,
       });
       setLiveAdaptation(adaptation);
@@ -391,6 +391,10 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
   const s = stateRef.current;
   const target = exercise.engine === "target_hits" ? exercise.target || "—" : exercise.engine === "sequence" ? sequence[Math.min(s.progress, Math.max(0, sequence.length - 1))] || "—" : exercise.engine === "checkout" ? String(Math.max(0, goal - s.checkoutTotal)) : String(Math.max(0, goal - s.points));
   const progressValue = exercise.engine === "score_darts" ? Math.min(s.points, goal) : exercise.engine === "checkout" ? Math.min(s.checkoutTotal, goal) : Math.min(s.progress, goal);
+  const preciseDartsLive = Math.max(0, s.darts - s.quickDarts);
+  const liveAccuracy = preciseDartsLive ? s.hits / preciseDartsLive * 100 : null;
+  const liveCompletion = Math.max(0, Math.min(100, progressValue / goal * 100));
+  const livePerformance = s.darts ? Math.round(liveAccuracy === null ? liveCompletion : liveCompletion * .65 + liveAccuracy * .35) : null;
   const title = isProgram ? String(config?.programTitle || "Programme Training") : "Centre d'entraînement";
 
   return <>
@@ -401,6 +405,9 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
       participant={config?.activeParticipant}
       participantIndex={Number(config?.activeParticipantIndex || 0) + 1}
       participantTotal={Number(config?.activeParticipantTotal || 1)}
+      historyExerciseId={exercise.id}
+      performance={result?.metrics?.performanceScore ?? livePerformance}
+      performanceTarget={isProgram ? liveStepCoach.targetScore : undefined}
       playerScore={s.points}
       playerScoreLabel={exercise.engine === "checkout" ? "POINTS LANCÉS" : "SCORE"}
       sessionObjective={exercise.engine === "target_hits" ? `Atteindre ${goal} impacts sur ${exercise.target}` : exercise.engine === "sequence" ? `Valider les ${goal} cibles du parcours` : exercise.engine === "score_darts" ? `Marquer ${goal} points en ${exercise.maxDarts} fléchettes maximum` : `Terminer ${goal} sur un double` }
@@ -421,13 +428,12 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
       targetHint={`${s.darts} / ${exercise.maxDarts} fléchettes`}
       progress={{ value: progressValue, max: goal, label: exercise.engine === "sequence" ? "CIBLES VALIDÉES" : exercise.engine === "target_hits" ? "IMPACTS VALIDÉS" : "PROGRESSION" }}
       kpis={[
-        { label: "DARTS", value: `${s.darts}/${exercise.maxDarts}` },
-        { label: "VALIDÉS", value: s.hits },
-        { label: "POINTS", value: s.points },
-        { label: isProgram ? "ÉTAPE" : "RESTE", value: isProgram ? `${stepIndex + 1}/${totalSteps}` : Math.max(0, exercise.maxDarts - s.darts) },
+        { label: "FLÉCHETTES", value: `${s.darts}/${exercise.maxDarts}` },
+        { label: "PRÉCISION", value: liveAccuracy === null ? "—" : `${Math.round(liveAccuracy)} %` },
+        { label: "RESTANTES", value: Math.max(0, exercise.maxDarts - s.darts) },
       ]}
     >
-      <TrainingDartPad key={`${stepIndex}:${exercise.id}`} inputProfile={standardTrainingInput(exercise, s.progress)} onPreviewTarget={setPreviewTarget} enableMethods disabled={!!result} onVisit={onVisit} onQuickVisit={onQuickVisit} allowQuickScore={exercise.engine === "score_darts"} maxQuickDarts={exercise.maxDarts - s.darts} storageKey={accountParticipantId || "training"} notice={<div style={{ fontSize: 10.5, textAlign: "center", opacity: .68 }}>{isProgram ? "Chaque étape est enregistrée séparément pour affiner le diagnostic Awena." : "Clavier et cible enregistrent les zones exactes. Score volée conserve le total sans inventer de précision."}</div>} />
+      <TrainingDartPad key={`${stepIndex}:${exercise.id}`} inputProfile={standardTrainingInput(exercise, s.progress)} onPreviewTarget={setPreviewTarget} enableMethods disabled={!!result} onVisit={onVisit} onQuickVisit={onQuickVisit} allowQuickScore={exercise.engine === "score_darts"} maxQuickDarts={exercise.maxDarts - s.darts} maxVisitDarts={exercise.maxDarts - s.darts} storageKey={accountParticipantId || "training"} notice={<div style={{ fontSize: 10.5, textAlign: "center", opacity: .68 }}>{isProgram ? "Chaque étape est enregistrée séparément pour affiner le diagnostic Awena." : "Clavier et cible enregistrent les zones exactes. Score volée conserve le total sans inventer de précision."}</div>} />
     </TrainingPlayLayout>
     <TrainingResultModal
       open={!!result}

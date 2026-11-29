@@ -113,3 +113,30 @@ export const TRAINING_FAMILY_META: Record<TrainingExerciseFamily, { label: strin
 export function getTrainingExercise(id: string | null | undefined) {
   return TRAINING_EXERCISE_CATALOG.find((exercise) => exercise.id === String(id || "")) || TRAINING_EXERCISE_CATALOG[0];
 }
+
+/** Technique lessons remain available only as intentional standalone practice. */
+export function isTrainingTechnique(exercise: TrainingExerciseDefinition): boolean {
+  return exercise.tags?.includes("technique") === true || exercise.id.startsWith("tech_") || String(exercise.ruleId || "").startsWith("tech_");
+}
+
+/** The current sequential program runner implements exactly these four engines. */
+export function isTrainingProgramExercise(exercise: TrainingExerciseDefinition): boolean {
+  return !isTrainingTechnique(exercise) && ["target_hits", "sequence", "checkout", "score_darts"].includes(exercise.engine);
+}
+
+/** Replace invalid future steps without shifting completed results or losing plan length. */
+export function sanitizeTrainingProgramIds(ids: string[], completedPrefix = 0): string[] {
+  const catalog = TRAINING_EXERCISE_CATALOG;
+  const allowed = catalog.filter(isTrainingProgramExercise);
+  const used = new Set(ids.filter(id => allowed.some(row => row.id === id)));
+  return ids.map((id, index) => {
+    if (index < completedPrefix) return id; // immutable, already played history
+    const current = catalog.find(row => row.id === id);
+    if (current && isTrainingProgramExercise(current)) return id;
+    const ranked = [...allowed].sort((a,b) => Number(used.has(a.id))-Number(used.has(b.id)) || Number(a.family !== current?.family)-Number(b.family !== current?.family) || Math.abs(a.difficulty-(current?.difficulty || 3))-Math.abs(b.difficulty-(current?.difficulty || 3)));
+    const replacement = ranked[0];
+    if (!replacement) return id;
+    used.add(replacement.id);
+    return replacement.id;
+  });
+}
