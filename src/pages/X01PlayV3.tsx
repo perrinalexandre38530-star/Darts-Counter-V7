@@ -1864,6 +1864,7 @@ const profileById = React.useMemo(() => {
 // Overlay "Résumé de la manche" (EndOfLegOverlay)
 const [summaryOpen, setSummaryOpen] = React.useState(false);
 const [floatingPanel, setFloatingPanel] = React.useState<X01InfoPanel | null>(null);
+const [, refreshFloatingStats] = React.useReducer((n:number)=>n+1,0);
 const [summaryLegStats, setSummaryLegStats] = React.useState<LegStats | null>(
   null
 );
@@ -6752,7 +6753,15 @@ try {
         onContinueMulti={players.length >= 3 ? handleContinueMulti : undefined}
       />
 
-      {floatingPanel && <X01FloatingStats key={`${state.matchId}:${floatingPanel}`} panel={floatingPanel} liveRanking={liveRanking} config={config} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} accent={quickLandscapeAccent} lang={lang} onClose={() => setFloatingPanel(null)} />}
+      {floatingPanel && <X01FloatingStats key={`${state.matchId}:${floatingPanel}`} panel={floatingPanel} liveRanking={liveRanking} config={config} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} accent={quickLandscapeAccent} lang={lang} onDoubleIntent={!effectiveOnline && state.status !== "match_end" ? (rawIndex, intent) => {
+        const replay = replayDartsRef.current;
+        const dart = replay[rawIndex];
+        if (!dart || !Number.isInteger(rawIndex) || rawIndex < 0 || (dart as any).source === "visit_score" || (dart as any).scoreInputMode === "visit_score") return;
+        const next = {...dart, x01DoubleIntent: intent};
+        replayDartsRef.current = replay.map((d,i)=>i===rawIndex?next:d);
+        persistAutosave();
+        refreshFloatingStats();
+      } : undefined} onClose={() => setFloatingPanel(null)} />}
 
       {/* OVERLAY RÉSUMÉ — gros tableau + graphs */}
       <EndOfLegOverlay

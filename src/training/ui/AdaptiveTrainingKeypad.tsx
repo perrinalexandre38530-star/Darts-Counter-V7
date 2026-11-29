@@ -23,7 +23,7 @@ export default function AdaptiveTrainingKeypad({ profile, pending, disabled, req
       {Array.from({length:slots},(_,i)=>i).map(i => <div key={i} style={{color:mssHitColor(pending[i])}}><img src={cricketDartSvg} alt="" style={{opacity:pending[i] ? 1 : .68}}/><strong>{pending[i] ? label(pending[i]) : "—"}</strong></div>)}
     </div>}
     {!keys.length && <div className="mssAdaptiveComplete" role="status">{full || inputLocked ? "VOLÉE PRÊTE · VALIDE" : "OBJECTIF TERMINÉ · VALIDE LA VOLÉE"}</div>}
-    {!!keys.length && <div className="mssAdaptiveKeys" data-compact={keys.length <= 4 ? "true" : undefined} style={{gridTemplateColumns:`repeat(${columns},minmax(0,1fr))`}}>
+    {!!keys.length && <div className="mssAdaptiveKeys" data-compact={keys.length <= 4 ? "true" : undefined} data-density={keys.length > 4 && keys.length <= 9 ? "medium" : undefined} style={{gridTemplateColumns:`repeat(${columns},minmax(0,1fr))`}}>
       {keys.map(d => <button key={`${d.v}:${d.mult}`} type="button" className={d.v===0?"isMiss":d.v===25&&d.mult===2?"isDbull":""} disabled={disabled||full||!targets.length} onClick={()=>onDart(d)} style={{"--hit":mssHitColor(d),color:foreground(d)} as React.CSSProperties}>{label(d)}</button>)}
     </div>}
     {onOther && !!keys.length && <button type="button" className="mssAdaptiveOther" disabled={disabled||full||!targets.length} onClick={onOther}>Autre impact · saisie exacte</button>}

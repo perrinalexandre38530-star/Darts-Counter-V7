@@ -5,6 +5,8 @@ import {playNewModeSfx} from '../lib/newModesArcadeSfx';
 import {CHAIN_ID,chainVariant,chainFormat,chainLimit,chainConfigKey,chainKey,chainLabel,chainImpactKeys,type ChainStat} from '../lib/challengeChains';
 import Keypad from '../components/Keypad';
 import AdaptiveTrainingKeypad from '../training/ui/AdaptiveTrainingKeypad';
+import ArcadeObjectiveKeypad from '../training/ui/ArcadeObjectiveKeypad';
+import {arcadeUsefulInputs} from '../lib/challengeArcadeInput';
 import {chainTrainingInput,trainingVisitSlots} from '../training/lib/adaptiveTrainingInput';
 import {MSS_HIT,mssHitColor} from '../lib/mssVisualCharter';
 import cricketDartSvg from '../ui_assets/cricket-dart.svg';
@@ -67,6 +69,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const [ready,setReady]=React.useState(id!=='architects-duel'||Boolean(oldState.assignments||game.catalogAssignments));
  const [ghost,setGhost]=React.useState<number[]>(()=>Array.isArray(oldState.ghost)?oldState.ghost:Array.isArray(game.catalogGhost)?game.catalogGhost:[]);
  const [zone,setZone]=React.useState<ArcadeZone>('D');
+ const [arcadeExact,setArcadeExact]=React.useState(false);
  const [risk,setRisk]=React.useState<ArcadeVariant>(game.catalogVariant==='doubles'?'doubles':game.catalogVariant==='triples'?'triples':'classic');
  const [intendedSegment,setIntendedSegment]=React.useState(20);
  const [hits,setHits]=React.useState<ArcadeHit[]>(()=>normalizedLog(oldState.hits||oldState.log||restored.entries));
@@ -104,6 +107,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const progress=players.map(player=>({player,...evaluateArcadeProgress(hits.filter(h=>h.pid===player.id),rules,hits,player.id)}));
  const active=progress.find(row=>row.player.id===activeId)||progress[0]!;
  const sequence=arcadeObjectives(rules,active.player.id);
+ const usefulInputs=isChain?null:arcadeUsefulInputs(rules,active,currentPlayerHits,visitChoice,modeDetails.kind);
  const finished=progress.every(row=>row.complete);
  const standings=[...progress].sort((a,b)=>compareArcadeRanks(a,b,rules));
  const board=id==='territory-war'?arcadeTerritories(hits):null;
@@ -153,10 +157,11 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   return {...grouped,accuracy:p.accuracy,darts:p.attempts,score:p.score,bestStreak:p.bestStreak,lives:p.lives,visitScores:p.visitScores};
  };
  const recordHit=(impact:ArcadeZone,segment:number|null)=>{
-  if(isHistoryView||!ready||finished)return;
+  if(isHistoryView||!ready||finished||active.player.isBot)return;
+  setArcadeExact(false);
   setHits(previous=>{
    const pid=currentArcadePlayer(previous,ids,rules);
-   return pid?[...previous,{pid,zone:impact,segment,choice:(id==='kings-choice'||id==='controlled-roulette')?(previous.filter(h=>h.pid===pid).length%3===0?risk:(previous.filter(h=>h.pid===pid)[previous.filter(h=>h.pid===pid).length-previous.filter(h=>h.pid===pid).length%3]?.choice||risk)):undefined,
+   return pid&&pid===activeId?[...previous,{pid,zone:impact,segment,choice:(id==='kings-choice'||id==='controlled-roulette')?(previous.filter(h=>h.pid===pid).length%3===0?risk:(previous.filter(h=>h.pid===pid)[previous.filter(h=>h.pid===pid).length-previous.filter(h=>h.pid===pid).length%3]?.choice||risk)):undefined,
     ...(impact==='MISS'&&id==='revenge'?{intendedSegment,intendedZone:zone}:{})}]:previous;
   });
  };
@@ -276,12 +281,12 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   if(isHistoryView)return;
   if(fromTrainingLab&&finished&&trainingSavedRef.current!==sessionId&&!window.confirm('Cette séance n’est pas enregistrée définitivement. Recommencer et abandonner ses résultats ?'))return;
   setPersistError('');
-  setHits([]);setChainDraft([]);setChainExact(false);setChainEnded(false);setOnlineStatus('');setGhost([]);setResetOpen(false);setCreatedAt(Date.now());
+  setHits([]);setArcadeExact(false);setChainDraft([]);setChainExact(false);setChainEnded(false);setOnlineStatus('');setGhost([]);setResetOpen(false);setCreatedAt(Date.now());
   if(fromTrainingLab&&trainingOwnerId&&trainingPresetId)clearTrainingArcadeDraft(trainingOwnerId,trainingPresetId);
   setSessionId(`challenge-arcade-${Date.now()}-${Math.random().toString(36).slice(2,8)}`);
  };
  const shownScore=modeDetails.kind==='path'||modeDetails.kind==='team'?`${active.attempts} FLÉCHETTES`:active.score+' PTS';
- const targetLabel=isChain?localizedChainTitle(chainLang,rules):active.current?.label||(['exact-copy'].includes(id)?'REPRODUIRE LA VOLÉE':id==='territory-war'?'CONQUÉRIR DES TERRITOIRES':id==='contracts'?'3 CONTRATS':id==='bounty-hunt'?'10 PRIMES':id==='ghost-challenge'?'BATS TON FANTÔME':'SCORE À RÉALISER');
+ const targetLabel=isChain?localizedChainTitle(chainLang,rules):id==='kings-choice'?(visitChoice==='doubles'?'DOUBLES':visitChoice==='triples'?'TRIPLES':'SIMPLES'):id==='controlled-roulette'&&active.current?.segment!=null?`${visitChoice==='doubles'?'D':visitChoice==='triples'?'T':'S'}${active.current.segment}`:id==='forbidden-zone'&&active.current?.segment!=null?`T${active.current.segment}`:id==='rescue'&&active.attempts%3!==2?'MISS':id==='armored-streak'&&active.current?.segment!=null?`SECTEUR ${active.current.segment}`:active.current?.label||(['exact-copy'].includes(id)?'REPRODUIRE LA VOLÉE':id==='territory-war'?'CONQUÉRIR DES TERRITOIRES':id==='contracts'?'3 CONTRATS':id==='bounty-hunt'?'10 PRIMES':id==='ghost-challenge'?'BATS TON FANTÔME':'SCORE À RÉALISER');
  const progressRatio=modeDetails.kind==='path'||modeDetails.kind==='team'?active.index/Math.max(1,active.totalObjectives):Math.min(1,active.attempts/(Math.max(1,Number(rules.catalogRounds))*3));
  const competitionSubmitted=React.useRef('');
  React.useEffect(()=>{
@@ -429,9 +434,12 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
      {finished?<div className="ca-result"><div>🏆</div><h2>CHALLENGE TERMINÉ</h2><p>{isTeam?'RELAIS COLLECTIF TERMINÉ':`${finishLeader?.player.name||'Joueur'} · ${modeDetails.kind==='path'?finishLeader?.attempts+' fléchettes':finishLeader?.score+' points'}`}</p>{!isHistoryView&&<button type="button" onClick={restart}>REJOUER</button>}<button type="button" onClick={back}>AUTRES CHALLENGES</button></div>:isHistoryView?<div className="ca-result"><h2>PARTIE EN COURS</h2><p>Reprends la partie depuis l'Historique pour continuer à saisir les impacts.</p></div>:<>
       {(id==='kings-choice'||id==='controlled-roulette')&&<div className="ca-risk"><b>CHOISIR LA ZONE DE LA VOLÉE</b><select value={visitChoice} disabled={riskLocked} onChange={e=>setRisk(e.target.value as ArcadeVariant)}><option value="classic">SIMPLES · RISQUE FAIBLE</option><option value="doubles">DOUBLES · BONUS ×3</option><option value="triples">TRIPLES · BONUS ×5</option></select>{riskLocked&&<small>Choix verrouillé jusqu'à la fin de la volée</small>}</div>}
      {id==='revenge'&&<div className="ca-risk"><b>NUMÉRO VISÉ EN CAS DE MISS</b><select value={intendedSegment} onChange={e=>setIntendedSegment(Number(e.target.value))}>{numbers.map(n=><option key={n} value={n}>{n}</option>)}</select><small>Les adversaires pourront récupérer la prime uniquement s'ils touchent ce secteur.</small></div>}
-     <div className="ca-zones">{(['G','P','D','T'] as ArcadeZone[]).map(value=><button type="button" key={value} className={zone===value?'selected':''} onClick={()=>setZone(value)}><b>{value}</b><small>{value==='G'?'GRAND SIMPLE':value==='P'?'PETIT SIMPLE':value==='D'?'DOUBLE':'TRIPLE'}</small></button>)}</div>
-      <div className="ca-sectors">{numbers.map(n=><button type="button" key={n} onClick={()=>recordHit(zone,n)}>{n}</button>)}</div>
-      <div className="ca-bulls"><button type="button" className="b25" onClick={()=>recordHit('BULL',null)}>BULL <b>25</b></button><button type="button" className="b50" onClick={()=>recordHit('DBULL',null)}>DBULL <b>50</b></button><button type="button" className="miss" onClick={()=>recordHit('MISS',null)}>MISS <b>×</b></button></div>
+     {usefulInputs!==null&&!arcadeExact ? <ArcadeObjectiveKeypad keys={usefulInputs} disabled={Boolean(active.player.isBot)} onHit={recordHit} onExact={()=>setArcadeExact(true)}/> : <>
+      {usefulInputs!==null&&<button type="button" className="ca-exact-toggle" onClick={()=>setArcadeExact(false)}>← Cibles de l’exercice</button>}
+     <div className="ca-zones">{(['G','P','D','T'] as ArcadeZone[]).map(value=><button type="button" key={value} className={zone===value?'selected':''} disabled={active.player.isBot} onClick={()=>setZone(value)}><b>{value}</b><small>{value==='G'?'GRAND SIMPLE':value==='P'?'PETIT SIMPLE':value==='D'?'DOUBLE':'TRIPLE'}</small></button>)}</div>
+      <div className="ca-sectors">{numbers.map(n=><button type="button" key={n} disabled={active.player.isBot} onClick={()=>recordHit(zone,n)}>{n}</button>)}</div>
+      <div className="ca-bulls"><button type="button" className="b25" disabled={active.player.isBot} onClick={()=>recordHit('BULL',null)}>BULL <b>25</b></button><button type="button" className="b50" disabled={active.player.isBot} onClick={()=>recordHit('DBULL',null)}>DBULL <b>50</b></button><button type="button" className="miss" disabled={active.player.isBot} onClick={()=>recordHit('MISS',null)}>MISS <b>×</b></button></div>
+     </>}
      </>}
     </>}
     {!isHistoryView&&<div className="ca-reset"><button type="button" onClick={()=>setResetOpen(v=>!v)}>{resetOpen?'ANNULER':'RECOMMENCER'}</button>{resetOpen&&<button type="button" onClick={restart}>CONFIRMER</button>}</div>}

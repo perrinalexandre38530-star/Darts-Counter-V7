@@ -1,4 +1,5 @@
-import { publishCoach, killerCoach } from "../awena/AwenaCoachP15";
+import { publishCoachSnapshot } from "../awena/AwenaCoachP16";
+import { killerTactics } from "../awena/AwenaCoachP17";
 // @ts-nocheck
 // ============================================
 // src/pages/KillerPlay.tsx
@@ -3508,8 +3509,11 @@ React.useEffect(() => {
   const isBotTurn = !!current?.isBot;
   React.useEffect(() => {
     if (!current || current.eliminated || finished || w) return;
-    return publishCoach({route:'killer_play',mode:'killer',...killerCoach(current.number,current.lives,current.killerPhase,dartsLeft,assignActive)});
-  }, [current,finished,w,dartsLeft,assignActive]);
+    const cfg = config as any;
+    const blind = truthy(cfg?.blindKiller ?? cfg?.blind_killer ?? cfg?.blind ?? cfg?.variants?.blindKiller ?? cfg?.variants?.blind_killer ?? cfg?.options?.blindKiller ?? cfg?.options?.blind_killer ?? cfg?.rules?.blindKiller ?? cfg?.rules?.blind_killer);
+    const snapshotPlayer = (p: KillerPlayerState) => ({...p, protected: playerHasShield(p) || !!p.resurrectShield});
+    return publishCoachSnapshot({route:'killer_play',mode:'killer',...killerTactics(snapshotPlayer(current),players.map(snapshotPlayer),{blind,assign:assignActive,remaining:dartsLeft,double:config.becomeRule==='double',progressive:progressiveMode})});
+  }, [current,players,finished,w,dartsLeft,assignActive,config,progressiveMode]);
 
 
   React.useEffect(() => {

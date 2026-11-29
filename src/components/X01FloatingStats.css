@@ -99,3 +99,20 @@
   .xfs-end-duel-value,.xfs-end-duel-label{font-size:12px;padding:9px 8px 7px}
   .xfs-end-player-avatar{width:84px;height:84px}
 }
+
+/* X01 PRO: keep existing tabs and add compact detail inside them. */
+.xfs-side-head-avatar{width:clamp(150px,37vw,230px);height:clamp(150px,37vw,230px);opacity:.18;transform:scale(1.18);bottom:-44px;left:-30px}
+.xfs-visits thead th:last-child .xfs-side-head-avatar{left:auto;right:-30px}
+.xfs-end-player-avatar{width:clamp(112px,25vw,165px);height:clamp(112px,25vw,165px);opacity:.18;bottom:-48px}
+.xfs-end-style-sheet{gap:0}
+.xfs-end-duel-row,.xfs-end-duel-head{grid-template-columns:minmax(0,1fr) minmax(100px,1.2fr) minmax(0,1fr)}
+.xfs-end-duel-label{white-space:normal;overflow-wrap:anywhere}
+.xfs-pro-section{margin:12px 0;padding:10px;border:1px solid #ffffff18;border-radius:14px;background:#10141c;min-width:0}
+.xfs-pro-section h3{text-align:center;color:var(--xfs-accent);font-size:12px;letter-spacing:.6px;margin:0 0 8px}
+.xfs-pro-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center}
+.xfs-pro-kpis>div{display:grid;gap:4px;padding:8px 3px;border-radius:9px;background:#ffffff06;min-width:0}
+.xfs-pro-kpis strong{font-size:19px;color:var(--xfs-accent)}.xfs-pro-kpis small{font-size:10px;color:#b6bac5;overflow-wrap:anywhere}
+.xfs-pro-chart{display:grid;justify-items:center;gap:4px}.xfs-pro-chart svg{width:100%;max-width:520px;height:auto}.xfs-pro-chart strong{color:var(--xfs-accent);font-size:20px}.xfs-pro-chart small{font-size:10px;color:#b6bac5}
+.xfs-heatmap{display:block;width:min(100%,280px);height:auto;margin:auto}
+.xfs-pro-details summary{cursor:pointer;padding:8px;font-size:12px;color:var(--xfs-accent);font-weight:800}
+.xfs-intent-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:8px 0;border-top:1px solid #ffffff12;font-size:11px}.xfs-intent-row>div{display:flex;gap:4px}.xfs-intent-row button{padding:6px 8px;border:1px solid #ffffff25;background:#151922;border-radius:8px;font-size:11px}.xfs-intent-row button[aria-pressed=true]{color:var(--xfs-accent);border-color:var(--xfs-accent)}

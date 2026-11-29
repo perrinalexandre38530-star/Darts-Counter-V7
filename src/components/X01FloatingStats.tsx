@@ -8,6 +8,10 @@ import {
   buildFloatingRanking,
   filterFloatingLog,
   summarizeLegPerformance,
+  getDoubleCandidates,
+  summarizeDoubleAttempts,
+  summarizeHoldBreak,
+  summarizeProPerformance,
   type LiveRankInput,
   type StatsDart,
   type StatsVisit,
@@ -21,7 +25,7 @@ import tickerX01 from '../assets/tickers/ticker_x01.png';
 type Tab = 'legs' | 'match' | 'finish' | 'hits';
 export type X01InfoPanel = 'stats' | 'ranking' | 'log';
 type Summary = ReturnType<typeof summarizeFloatingVisits>;
-type StatRow = { label: string; get: (s: Summary, i: number) => React.ReactNode };
+type StatRow = { label: string; comparison?: 'low' | 'high' | 'none'; get: (s: Summary, i: number) => React.ReactNode };
 
 const words = {
   fr: {
@@ -146,7 +150,7 @@ function parseStatNumber(value: React.ReactNode): number {
 
 function isLowBetterRow(label: string): boolean {
   const l = String(label || '').toLowerCase();
-  return l.includes('bust') || l.includes('miss') || l.includes('fléchettes') || l === 'darts';
+  return l.includes('bust') || l.includes('miss') || l.includes('manche gagnée la plus courte') || l.includes('fewest darts') || l.includes('fl. / manche') || l.includes('darts / won leg');
 }
 
 function SymbolIcon({ tab }: { tab: Tab | 'close' | 'prev' | 'next' }) {
@@ -256,6 +260,31 @@ function Hit({ dart }: { dart: StatsDart }) {
   );
 }
 
+function ProgressionChart({values,label}:{values:number[];label:string}) {
+  if (!values.length) return <p className="xfs-empty">—</p>;
+  const max=Math.max(10,Math.ceil(Math.max(...values)/10)*10);
+  const x=(i:number)=>28+i*276/Math.max(1,values.length-1);
+  const y=(v:number)=>112-92*v/max;
+  return <div className="xfs-pro-chart"><svg viewBox="0 0 320 140" role="img" aria-label={label}>
+    {[0,.5,1].map(r=><g key={r}><line x1="28" x2="304" y1={y(max*r)} y2={y(max*r)} stroke="#ffffff20"/><text x="23" y={y(max*r)+3} textAnchor="end" fill="#aeb3be" fontSize="9">{max*r}</text></g>)}
+    <polyline points={values.map((v,i)=>`${x(i)},${y(v)}`).join(' ')} fill="none" stroke="var(--xfs-accent)" strokeWidth="2" strokeLinejoin="round"/>
+    <circle cx={x(values.length-1)} cy={y(values[values.length-1])} r="3" fill="var(--xfs-accent)"/>
+    <text x="28" y="130" fill="#aeb3be" fontSize="9">1</text><text x="304" y="130" textAnchor="end" fill="#aeb3be" fontSize="9">{values.length}</text>
+  </svg><strong>{values[values.length-1].toFixed(2)}</strong><small>{label}</small></div>;
+}
+
+function SectorHeatmap({segments,bull,dbull}:{segments:number[][];bull:number;dbull:number}) {
+  const order=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+  const max=Math.max(1,bull,dbull,...segments.flat());
+  const point=(r:number,a:number)=>[120+r*Math.cos(a),120+r*Math.sin(a)];
+  const arc=(r1:number,r2:number,a:number,b:number)=>{const p=point(r2,a),q=point(r2,b),u=point(r1,b),v=point(r1,a);return `M${p.join(',')} A${r2},${r2} 0 0 1 ${q.join(',')} L${u.join(',')} A${r1},${r1} 0 0 0 ${v.join(',')} Z`;};
+  const color=(n:number)=>n?`rgba(246,194,86,${.20+.80*n/max})`:'#20252d';
+  return <svg className="xfs-heatmap" viewBox="0 0 240 240" role="img" aria-label="S / D / T · BULL25 / BULL50">
+    {order.map((n,i)=>{const a=-Math.PI/2+(i-.5)*Math.PI/10,b=a+Math.PI/10;const label=point(110,(a+b)/2);return <g key={n}>{[[9,54,0],[54,61,2],[61,94,0],[94,101,1]].map(([r1,r2,m],j)=><path key={j} d={arc(r1,r2,a,b)} fill={color(segments[n-1][m])} stroke="#080b10" strokeWidth=".7"><title>{['S','D','T'][m]}{n}: {segments[n-1][m]}</title></path>)}<text x={label[0]} y={label[1]+3} textAnchor="middle" fill="#eef0f4" fontSize="10" fontWeight="700">{n}</text></g>;})}
+    <circle cx="120" cy="120" r="9" fill={color(bull)} stroke="#080b10"><title>BULL25: {bull}</title></circle><circle cx="120" cy="120" r="4" fill={color(dbull)} stroke="#080b10"><title>BULL50: {dbull}</title></circle>
+  </svg>;
+}
+
 type Props = {
   config: X01ConfigV3;
   state: X01MatchStateV3;
@@ -264,6 +293,7 @@ type Props = {
   accent: string;
   lang: string;
   onClose: () => void;
+  onDoubleIntent?: (rawIndex: number, intent: boolean | undefined) => void;
   panel: X01InfoPanel;
   liveRanking: LiveRankInput[];
 };
@@ -276,6 +306,7 @@ export default function X01FloatingStats({
   accent,
   lang,
   onClose,
+  onDoubleIntent,
   panel,
   liveRanking,
 }: Props) {
@@ -300,6 +331,8 @@ export default function X01FloatingStats({
   const [detail, setDetail] = React.useState<number | null>(null);
   const [scope, setScope] = React.useState<'match' | 'leg'>('match');
   const [person, setPerson] = React.useState<string | null>(null);
+  const [proPerson, setProPerson] = React.useState<string | null>(null);
+  const [candidateLimit, setCandidateLimit] = React.useState(20);
 
   const box = React.useRef<HTMLDivElement>(null);
   const closeRef = React.useRef(onClose);
@@ -355,6 +388,15 @@ export default function X01FloatingStats({
   const matchStats = sides.map((s) => summaryFor(all.filter((v) => v.sideId === s.id)));
   const finishStats = statsPeople.map((p) => summaryFor(scoped.filter((v) => v.playerId === p.id)));
   const activeStats = summarizeFloatingVisits(scoped.filter((v) => v.playerId === chosen?.id), config.outMode);
+  const proPlayer = statsPeople.find(p=>p.id===proPerson)||statsPeople[0];
+  const proVisits = scoped.filter(v=>v.playerId===proPlayer?.id);
+  const doubleStats = summarizeDoubleAttempts(proVisits, config.outMode);
+  const doubleCandidates = getDoubleCandidates(proVisits, config.outMode);
+  const activePro = summarizeProPerformance(all.filter(v=>v.playerId===proPlayer?.id),config.outMode);
+  const sidePro = sides.map(s=>summarizeProPerformance(all.filter(v=>v.sideId===s.id),config.outMode));
+  const holds = sides.map(s=>summarizeHoldBreak(legs,s.id,sides.length,model.incomplete));
+  const pct = (v:number|null)=>v===null?'—':`${v.toFixed(1)} %`;
+  const proSelector = <select className="xfs-player-select" aria-label={w.player} value={proPlayer?.id||''} onChange={e=>{setProPerson(e.target.value);setCandidateLimit(20);}}>{statsPeople.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>;
   const showEstimate = (tab === 'legs' ? selected : tab === 'match' ? all : scoped).some((v) => v.scoreOnly);
 
   const setLeg = (key: string) => {
@@ -403,7 +445,8 @@ export default function X01FloatingStats({
       if (data.length !== 2) return [false, false] as const;
       const vals = data.map((summary, i) => parseStatNumber(row.get(summary, i)));
       if (!vals.every((n) => Number.isFinite(n))) return [false, false] as const;
-      const lowBetter = isLowBetterRow(row.label);
+      if (row.comparison === 'none') return [false, false] as const;
+      const lowBetter = row.comparison ? row.comparison === 'low' : isLowBetterRow(row.label);
       const best = lowBetter ? Math.min(vals[0], vals[1]) : Math.max(vals[0], vals[1]);
       if (vals[0] === vals[1]) return [false, false] as const;
       return [vals[0] === best, vals[1] === best] as const;
@@ -490,8 +533,8 @@ export default function X01FloatingStats({
       },
     },
     { label: w.points, get: (s) => s.points },
-    { label: w.darts, get: (s) => `${s.darts}${s.estimated ? '*' : ''}` },
-    { label: w.visits, get: (s) => s.visits },
+    { label: w.darts, comparison: 'none', get: (s) => `${s.darts}${s.estimated ? '*' : ''}` },
+    { label: w.visits, comparison: 'none', get: (s) => s.visits },
     { label: w.best, get: (s) => (s.visits ? s.best : '—') },
     { label: w.bestFinish, get: (s) => (s.finishes ? s.bestFinish : '—') },
     { label: w.finishes, get: (s) => s.finishes },
@@ -527,6 +570,15 @@ export default function X01FloatingStats({
         return fmt(a.bestDarts) + (a.estimated ? '*' : '');
       },
     },
+    { label: tr('Moy. phase scoring','Scoring-phase average'), get: (_,i)=>fmt(sidePro[i].scoring.avg,true) },
+    { label: tr('Moy. phase finition','Checkout-phase average'), comparison:'none', get: (_,i)=>fmt(sidePro[i].finishing.avg,true) },
+    { label: tr('Écart-type des volées (3 fl.)','3-dart visit standard deviation'), comparison:'none', get: (_,i)=>fmt(sidePro[i].deviation,true) },
+    ...(duel ? [
+      {label:tr('Holds (avec le lancer)','Holds (throw first)'), get:(_:Summary,i:number)=>holds[i]?.holds??'—'},
+      {label:tr('Breaks (contre le lancer)','Breaks (throw second)'), get:(_:Summary,i:number)=>holds[i]?.breaks??'—'},
+      {label:tr('Taux de hold','Hold rate'),get:(_:Summary,i:number)=>pct(holds[i]?.holdRate??null)},
+      {label:tr('Taux de break','Break rate'),get:(_:Summary,i:number)=>pct(holds[i]?.breakRate??null)},
+    ] : []),
     { label: '100+', get: (s) => s.buckets.slice(2).reduce((a, b) => a + b, 0) },
     { label: '140+', get: (s) => s.buckets[3] + s.buckets[4] },
     { label: w.bust, get: (s) => s.busts },
@@ -674,10 +726,16 @@ export default function X01FloatingStats({
                     { label: w.average, get: (s) => fmt(s.avg, true) + (s.estimated ? '*' : '') },
                     { label: w.points, get: (s) => s.points },
                     { label: w.best, get: (s) => s.best },
-                    { label: w.darts, get: (s) => `${s.darts}${s.estimated ? '*' : ''}` },
+                    { label: w.darts, comparison: 'none', get: (s) => `${s.darts}${s.estimated ? '*' : ''}` },
                   ],
                   statsPeople.map((p) => p.name),
                 )}
+              <section className="xfs-pro-section">
+                <h3>{tr('ÉVOLUTION DE LA MOYENNE','AVERAGE PROGRESSION')}</h3>
+                {proSelector}
+                <ProgressionChart values={activePro.progression} label={tr('Moyenne 3D cumulée','Cumulative 3-dart average')} />
+                <p className="xfs-note">{tr('Scoring / finition : classement selon la possibilité de sortir au début de la volée. Breaks et holds : deux camps uniquement, selon la première volée enregistrée de chaque manche terminée.','Scoring / finishing: classified by checkout availability at visit start. Breaks and holds: two sides only, based on the first recorded visit in completed legs.')}</p>
+              </section>
             </>
           )}
 
@@ -726,6 +784,22 @@ export default function X01FloatingStats({
                     </div>
                   ))}
               </div>
+              {(config.outMode==='double'||config.outMode==='master') && <section className="xfs-pro-section">
+                <h3>{tr('DOUBLES DE FINITION','FINISHING DOUBLES')}</h3>
+                {proSelector}
+                <div className="xfs-pro-kpis">
+                  <div><strong>{doubleStats.attempts}</strong><small>{tr('Tentatives confirmées','Confirmed attempts')}</small></div>
+                  <div><strong>{doubleStats.successes}</strong><small>{tr('Doubles réussis','Successful doubles')}</small></div>
+                  <div><strong>{model.incomplete?'—':pct(doubleStats.rate)}</strong><small>{tr('Réussite réelle','Actual accuracy')}</small></div>
+                </div>
+                <p className="xfs-note">{tr('Une sortie sur double confirme automatiquement la tentative. Les autres lancers sur un reste finissable en double doivent être qualifiés. Le taux reste indisponible tant que des lancers sont non qualifiés, saisis en score total ou que le replay est incomplet.','A double checkout confirms the attempt automatically. Other darts on a double-finishable remainder need confirmation. Accuracy is unavailable with unclassified darts, total-score visits or incomplete replay.')}</p>
+                <p className="xfs-note">{tr('À qualifier','Unclassified')}: {doubleStats.unknown} · {tr('Volées score total','Total-score visits')}: {doubleStats.scoreOnly}</p>
+                <div className="xfs-table-scroll"><table className="xfs-table"><thead><tr><th>Double</th><th>{tr('Tent.','Att.')}</th><th>{tr('Réussis','Hit')}</th><th>?</th><th>%</th></tr></thead><tbody>{doubleStats.targets.filter(d=>d.attempts||d.unknown).map(d=><tr key={d.target}><th>{d.target===25?'BULL50':`D${d.target}`}</th><td>{d.attempts}</td><td>{d.successes}</td><td>{d.unknown}</td><td>{model.incomplete||doubleStats.scoreOnly?'—':pct(d.rate)}</td></tr>)}</tbody></table></div>
+                {onDoubleIntent && doubleCandidates.some(d=>!d.success) && !model.incomplete && <details className="xfs-pro-details"><summary>{tr('Qualifier / corriger les tentatives','Confirm / correct attempts')}</summary>
+                  {doubleCandidates.filter(d=>!d.success).slice().reverse().slice(0,candidateLimit).map(d=><div className="xfs-intent-row" key={`${d.visitId}:${d.index}`}><span>#{d.visitId} · {tr('Fl.','Dart')} {d.index+1} · {d.target===25?'BULL50':`D${d.target}`} <Hit dart={d.hit}/></span><div>{([true,false,undefined] as const).map((intent,i)=><button type="button" key={i} aria-pressed={d.intent===intent} disabled={d.rawIndex==null} onClick={()=>d.rawIndex!=null&&onDoubleIntent(d.rawIndex,intent)}>{i===0?tr('Visé','Aimed'):i===1?tr('Non','No'):'?'}</button>)}</div></div>)}
+                  {doubleCandidates.filter(d=>!d.success).length>candidateLimit&&<button type="button" className="xfs-more" onClick={()=>setCandidateLimit(n=>n+20)}>{tr('Afficher la suite','Show more')}</button>}
+                </details>}
+              </section>}
             </>
           )}
 
@@ -755,6 +829,7 @@ export default function X01FloatingStats({
                       </div>
                     ))}
                   </div>
+                  <section className="xfs-pro-section"><h3>{tr('CARTE DES IMPACTS','HIT HEATMAP')}</h3><SectorHeatmap segments={activeStats.segments} bull={activeStats.hits[4]} dbull={activeStats.hits[5]}/><p className="xfs-note">{tr('Intensité = fréquence des impacts par secteur et multiplicateur. Les deux zones simples sont regroupées ; aucune position précise n’est déduite.','Intensity = hit frequency by sector and multiplier. Both single rings share one count; no precise position is inferred.')}</p></section>
                   <div className="xfs-table-scroll">
                     <table className="xfs-table xfs-segments">
                       <thead>

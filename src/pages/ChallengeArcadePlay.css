@@ -70,3 +70,16 @@
 @media (orientation:landscape) and (max-height:520px) {
  .ca-chain .chain-input .mssAdaptiveKeys:has(button:nth-child(10)) {grid-auto-rows:minmax(32px,1fr);}
 }
+
+/* P6 — direct objectives, exact G/P evidence, official MSS impact colours. */
+.ca-adaptive-input{display:grid;gap:8px;min-width:0}
+.ca-adaptive-keys,.ca-adaptive-zones{display:grid;gap:7px;min-width:0}
+.ca-adaptive-zones{grid-template-columns:repeat(auto-fit,minmax(70px,1fr))}
+.ca-adaptive-keys button,.ca-adaptive-zones button{min-width:0;min-height:clamp(43px,8dvh,66px);border:1px solid var(--hit);border-radius:12px;background:linear-gradient(150deg,color-mix(in srgb,var(--hit) 31%,#18202b),#101721);color:#fff;font-weight:950;font-size:clamp(13px,4.4vw,24px);touch-action:manipulation;cursor:pointer;overflow-wrap:anywhere}
+.ca-adaptive-zones button{font-size:10px;min-height:38px;opacity:.65}.ca-adaptive-zones button[aria-pressed=true]{opacity:1;background:color-mix(in srgb,var(--hit) 23%,#101721)}
+.ca-adaptive-keys button[data-zone=MISS]{background:#e5a13a;color:#482a0c}.ca-adaptive-keys button[data-zone=DBULL]{background:#a52b3d;color:#fff}
+.ca-exact-toggle{width:100%;min-height:36px;border:1px solid #ffffff24;border-radius:10px;background:#141d29;color:#d4dfed;font-size:12px;font-weight:750;cursor:pointer;margin:3px 0}
+.ca-adaptive-input button:disabled,.ca-zones button:disabled,.ca-sectors button:disabled,.ca-bulls button:disabled{opacity:.4;cursor:default}
+.ca-adaptive-input button:focus-visible,.ca-exact-toggle:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.ca-bulls .miss{background:#e5a13a;border-color:#e5a13a;color:#482a0c}
+@media(orientation:landscape) and (max-height:600px){.ca-adaptive-keys button{min-height:44px}.ca-adaptive-zones button{min-height:34px}}

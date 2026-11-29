@@ -79,3 +79,35 @@ assert.equal(filterFloatingLog(played,null,null,'finish',true)[0].score,4);
 assert.equal(summarizeLegPerformance(played,'player:A').bestDarts,8);
 assert.equal(summarizeFloatingVisits(played[0].visits.filter(v=>v.playerId==='A'),'double').avgFinish,4);
 console.log('X01 ranking/log: arrival order, final engine order, team standings, filters, leg/finish metrics — OK');
+
+const {getDoubleCandidates,summarizeDoubleAttempts,summarizeHoldBreak,summarizeProPerformance}=require('../src/lib/x01FloatingStats.ts');
+// 40 -> MISS -> S20 -> D10; only the last successful double is proven.
+const doublesConfig={...config,startScore:40};
+const doublesRaw=v('A',[s(0,0),s(20),s(10,2)]);
+let doublesModel=buildFloatingStats(doublesConfig,state({A:0,B:40},1,1,'leg_end'),doublesRaw,parse);
+assert.equal(doublesModel.incomplete,false);
+let doubles=summarizeDoubleAttempts(doublesModel.legs[0].visits,'double');
+assert.deepEqual([doubles.attempts,doubles.successes,doubles.unknown,doubles.rate],[1,1,2,null]);
+assert.deepEqual(getDoubleCandidates(doublesModel.legs[0].visits,'double').map(d=>[d.target,d.rawIndex,d.success]),[[20,0,false],[20,1,false],[10,2,true]]);
+const annotated=doublesRaw.map((d,i)=>i===0?{...d,x01DoubleIntent:true}:i===1?{...d,x01DoubleIntent:false}:d);
+doublesModel=buildFloatingStats(doublesConfig,state({A:0,B:40},1,1,'leg_end'),annotated,parse);
+doubles=summarizeDoubleAttempts(doublesModel.legs[0].visits,'double');
+assert.deepEqual([doubles.attempts,doubles.successes,doubles.unknown,doubles.rate],[2,1,0,50]);
+assert.equal(doubles.targets.find(d=>d.target===20).rate,0);
+assert.equal(doubles.targets.find(d=>d.target===10).rate,100);
+assert.equal(summarizeDoubleAttempts(doublesModel.legs[0].visits.map(d=>({...d,scoreOnly:true})),'double').rate,null);
+assert.equal(getDoubleCandidates(doublesModel.legs[0].visits,'single').length,0);
+// Score total must not fabricate doubles. Bull50 is a distinct finishing double.
+const bullRaw=v('A',[s(25,2)]);const bullModel=buildFloatingStats({...config,startScore:50},state({A:0,B:50},1,1,'leg_end'),bullRaw,parse);
+assert.equal(summarizeDoubleAttempts(bullModel.legs[0].visits,'double').targets.find(d=>d.target===25).successes,1);
+// Hold/break: first recorded side and first finisher, including shared team score.
+const holdLegs=[{visits:[{sideId:'team:X'},{sideId:'team:Y',finish:true}]},{visits:[{sideId:'team:Y'},{sideId:'team:Y',finish:true}]},{visits:[{sideId:'team:X'}]}];
+assert.deepEqual(summarizeHoldBreak(holdLegs,'team:Y',2,false),{holds:1,breaks:1,started:1,receiving:1,holdRate:100,breakRate:100});
+assert.equal(summarizeHoldBreak(holdLegs,'team:Y',3,false),null);
+assert.equal(summarizeHoldBreak(holdLegs,'team:Y',2,true),null);
+const perf=summarizeProPerformance(played[0].visits.filter(v=>v.playerId==='A'),'double');
+assert.equal(perf.scoring.points,180);assert.equal(perf.finishing.points,121);
+assert.equal(perf.progression.at(-1),301*3/8);
+assert.equal(perf.progression[0],180);
+assert.equal(perf.deviation,31.5);
+console.log('X01 PRO: confirmed attempts, unknowns, per-double rates, bull, hold/break, phase averages, consistency — OK');

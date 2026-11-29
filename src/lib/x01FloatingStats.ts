@@ -2,7 +2,7 @@ import type { X01ConfigV3, X01MatchStateV3 } from '../types/x01v3';
 import { scoreDartV3, isFinishingDartValidV3 } from './x01v3/x01LogicV3';
 
 export type StatsDart = { segment: number; multiplier: 0|1|2|3 };
-export type StatsVisit = { id: number; playerId: string; sideId: string; before: number; after: number; score: number; bust: boolean; finish: boolean; darts: StatsDart[]; scoreOnly: boolean; enteredScore?: number | "BUST"; timestamp?: number };
+export type StatsVisit = { id: number; playerId: string; sideId: string; before: number; after: number; score: number; bust: boolean; finish: boolean; darts: StatsDart[]; scoreOnly: boolean; enteredScore?: number | "BUST"; timestamp?: number; rawIndices?: number[]; doubleIntent?: (boolean | undefined)[] };
 export type StatsLeg = { key: string; set: number; leg: number; visits: StatsVisit[]; remaining: Record<string, number>; current: boolean };
 export type StatsSide = { id: string; name: string; members: string[] };
 export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, raw: any[], parse: (d:any)=>StatsDart) {
@@ -24,19 +24,19 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     return map.get(key)!;
   };
   let incomplete = false;
-  let pending: {leg:StatsLeg;pid:string;darts:StatsDart[];scoreOnly:boolean;before:number;after:number;stamp:string;batch:boolean;enteredScore?:number|"BUST";timestamp?:number} | null=null;
+  let pending: {leg:StatsLeg;pid:string;darts:StatsDart[];scoreOnly:boolean;before:number;after:number;stamp:string;batch:boolean;enteredScore?:number|"BUST";timestamp?:number; rawIndices:number[]; doubleIntent:(boolean|undefined)[]} | null=null;
   let seq=0;
   let skipBatch: string|null=null;
   const finishVisit = (bust:boolean,finish:boolean) => {
     if (!pending) return;
     const p=pending, sideId=byPlayer[p.pid], after=bust?p.before:p.after;
     p.leg.remaining[sideId]=after;
-    p.leg.visits.push({id:++seq,playerId:p.pid,sideId,before:p.before,after,score:Math.max(0,p.before-after),bust,finish,darts:p.darts,scoreOnly:p.scoreOnly,enteredScore:p.enteredScore,timestamp:p.timestamp});
+    p.leg.visits.push({id:++seq,playerId:p.pid,sideId,before:p.before,after,score:Math.max(0,p.before-after),bust,finish,darts:p.darts,scoreOnly:p.scoreOnly,enteredScore:p.enteredScore,timestamp:p.timestamp,rawIndices:p.rawIndices,doubleIntent:p.doubleIntent});
     if ((bust||finish)&&p.batch&&p.stamp) skipBatch=p.stamp;
     pending=null;
   };
   const hasMultipleLegs=(state.currentSet||1)>1||(state.currentLeg||1)>1;
-  for (const d of raw || []) {
+  for (const [rawIndex,d] of (raw || []).entries()) {
     const pid=String(d?.playerId??d?.pid??d?.profileId??d?.p??'');
     if (!byPlayer[pid]) {incomplete=true;continue;}
     const set=Number(d?.setNo??d?.setIndex??d?.currentSet??1);
@@ -49,13 +49,13 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     if (skipBatch && stamp===skipBatch) continue;
     if (skipBatch!==stamp) skipBatch=null;
     if (pending && (pending.pid!==pid||pending.leg.key!==group.key)) {incomplete=true;pending=null;}
-    if (!pending) {const before: number=group.remaining[byPlayer[pid]];if(before===0){incomplete=true;continue;}pending={leg:group,pid,darts:[],scoreOnly:false,before,after:before,stamp,batch,timestamp:typeof d?.ts==='number'?d.ts:undefined};}
+    if (!pending) {const before: number=group.remaining[byPlayer[pid]];if(before===0){incomplete=true;continue;}pending={leg:group,pid,darts:[],scoreOnly:false,before,after:before,stamp,batch,timestamp:typeof d?.ts==='number'?d.ts:undefined,rawIndices:[],doubleIntent:[]};}
     const hit=parse(d);
     if (Number(d?.multiplier??d?.mult??d?.m)===0) hit.multiplier=0;
     pending.scoreOnly ||= d?.source==='visit_score'||d?.scoreInputMode==='visit_score'||d?.visitScoreInput!=null;
     if(d?.visitScoreInput==='BUST'||typeof d?.visitScoreInput==='number') pending.enteredScore=d.visitScoreInput;
     const points=scoreDartV3(hit);
-    pending.darts.push(hit);pending.after-=points;
+    pending.darts.push(hit);pending.rawIndices.push(rawIndex);pending.doubleIntent.push(typeof d?.x01DoubleIntent==='boolean'?d.x01DoubleIntent:undefined);pending.after-=points;
     const out=String(config.outMode);
     const finish=pending.after===0&&isFinishingDartValidV3(config.outMode,{...hit,score:points});
     const bust=pending.after<0||(pending.after===0&&!finish)||(pending.after===1&&out!=='single'&&out!=='simple');
@@ -151,4 +151,59 @@ export function summarizeLegPerformance(legs:StatsLeg[],sideId:string) {
   const counts=wins.map(l=>l.visits.filter(v=>v.sideId===sideId).reduce((n,v)=>n+v.darts.length,0));
   const played=legs.filter(l=>l.visits.some(v=>v.finish)&&l.visits.some(v=>v.sideId===sideId)).length;
   return {wins:wins.length,played,winRate:played?100*wins.length/played:null,avgDarts:counts.length?counts.reduce((a,b)=>a+b,0)/counts.length:null,bestDarts:counts.length?Math.min(...counts):null,estimated:wins.some(l=>l.visits.some(v=>v.sideId===sideId&&v.scoreOnly))};
+}
+
+/** A hit records outcome, not intent. Only a confirmed finishing double or explicit
+ * annotation is a known attempt. Never manufacture missed-double counts. */
+export function getDoubleCandidates(visits: StatsVisit[], outMode: X01ConfigV3['outMode']) {
+  if (outMode !== 'double' && outMode !== 'master') return [];
+  return visits.flatMap(v => {
+    if (v.scoreOnly) return [];
+    let remaining = v.before;
+    return v.darts.flatMap((d,i) => {
+      const before = remaining;
+      remaining -= scoreDartV3(d);
+      const target = before === 50 ? 25 : before >= 2 && before <= 40 && before % 2 === 0 ? before / 2 : null;
+      if (target === null) return [];
+      const success = v.finish && i === v.darts.length - 1 && d.multiplier === 2 && d.segment === target;
+      const intent = success ? true : v.doubleIntent?.[i];
+      return [{visitId:v.id,playerId:v.playerId,index:i,rawIndex:v.rawIndices?.[i],before,target,success,intent,hit:d}];
+    });
+  });
+}
+export function summarizeDoubleAttempts(visits: StatsVisit[], outMode: X01ConfigV3['outMode']) {
+  const candidates = getDoubleCandidates(visits,outMode);
+  const count = (items: typeof candidates) => {
+    const attempts = items.filter(d=>d.intent===true).length;
+    const successes = items.filter(d=>d.success).length;
+    const unknown = items.filter(d=>d.intent===undefined).length;
+    return { attempts,successes,unknown,rate:attempts && !unknown ? successes*100/attempts : null };
+  };
+  const total = count(candidates);
+  const scoreOnly = visits.filter(v=>v.scoreOnly).length;
+  return {...total,rate:scoreOnly?null:total.rate,scoreOnly,targets:[...Array.from({length:20},(_,i)=>i+1),25].map(target=>({target,...count(candidates.filter(d=>d.target===target))}))};
+}
+
+/** Only two opposing sides have an unambiguous hold/break interpretation. */
+export function summarizeHoldBreak(legs: StatsLeg[], sideId: string, sideCount: number, incomplete: boolean) {
+  if (sideCount !== 2 || incomplete) return null;
+  let holds=0,breaks=0,started=0,receiving=0;
+  for (const leg of legs) {
+    const opener=leg.visits[0]?.sideId, winner=leg.visits.find(v=>v.finish)?.sideId;
+    if (!opener || !winner) continue;
+    if(opener===sideId){started++;if(winner===sideId) holds++;}
+    else {receiving++;if(winner===sideId) breaks++;}
+  }
+  return {holds,breaks,started,receiving,holdRate:started?holds*100/started:null,breakRate:receiving?breaks*100/receiving:null};
+}
+export function summarizeProPerformance(visits: StatsVisit[], outMode: X01ConfigV3['outMode']) {
+  const finishable=getFinishable(outMode);
+  const scoring=visits.filter(v=>!v.finish&&!finishable.has(v.before));
+  const finishing=visits.filter(v=>v.finish||finishable.has(v.before));
+  let points=0,darts=0;
+  const progression=visits.map(v=>{points+=v.score;darts+=v.darts.length;return darts?3*points/darts:0;});
+  const full=visits.filter(v=>v.darts.length===3);
+  const mean=full.length?full.reduce((n,v)=>n+v.score,0)/full.length:0;
+  const deviation=full.length>=2?Math.sqrt(full.reduce((n,v)=>n+(v.score-mean)**2,0)/full.length):null;
+  return {scoring:summarizeFloatingVisits(scoring,outMode),finishing:summarizeFloatingVisits(finishing,outMode),progression,deviation};
 }

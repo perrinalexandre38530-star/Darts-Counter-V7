@@ -613,3 +613,13 @@
  .mssTrainingLiveKpis > div {padding:4px 2px;}
  .mssAdaptiveKeys[data-compact="true"] {grid-auto-rows:52px;}
 }
+
+/* P6: medium target grids also have a bounded row height, not viewport-filling keys. */
+.mssAdaptiveKeys[data-density="medium"] {flex:0 0 auto;grid-auto-rows:clamp(44px,8dvh,64px);align-content:start;overflow:visible;}
+.mssAdaptivePad:has(.mssAdaptiveKeys[data-density="medium"]) {justify-content:flex-start;}
+@media (orientation:portrait) {
+ .mssTrainingPlayMain:has(.mssAdaptiveKeys[data-density="medium"]) {overflow-y:auto;}
+ .mssTrainingPlayMain:has(.mssAdaptiveKeys[data-density="medium"]) .mssTrainingInput,.mssTrainingPlayMain:has(.mssAdaptiveKeys[data-density="medium"]) .mssTrainingPad,.mssTrainingPlayMain:has(.mssAdaptiveKeys[data-density="medium"]) .mssTrainingHubFit {flex:1 0 auto;overflow:visible;max-height:none;}
+ .mssTrainingPlayMain:has(.mssAdaptiveKeys[data-density="medium"]) .mssTrainingPlayOverview {max-height:none;overflow:visible;}
+}
+@media (orientation:landscape) { .mssAdaptiveKeys[data-density="medium"] {grid-auto-rows:44px;} }
