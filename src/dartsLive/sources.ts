@@ -25,6 +25,7 @@ export const DARTS_LIVE_REGION_LABELS: Record<DartsLiveRegion, string> = {
   china_asia: "Chine & Asie",
   europe: "Europe",
   asia: "Asie",
+  africa: "Afrique",
 };
 
 export const DARTS_LIVE_LOCALE_PROFILES: Record<string, DartsLiveLocaleProfile> = {
@@ -110,7 +111,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["LIVE", "MODUS"],
   },
   {
-    id: "ffdarts",
+    id: "ffdarts", countryCode: "FR", countryName: "France",
     name: "Fédération Française de Darts",
     shortName: "FFD",
     description: "Calendrier, compétitions, classements et actualités officielles des fléchettes traditionnelles en France.",
@@ -124,14 +125,14 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["FRANCE", "FFD"],
   },
   {
-    id: "dartup", name: "DartUP · ligues, comités et clubs", shortName: "DartUP",
+    id: "dartup", countryCode: "FR", countryName: "France", name: "DartUP · ligues, comités et clubs", shortName: "DartUP",
     description: "Tournois amateurs français, opens, championnats, ligues et clubs. Pages de résultats publiques ; import des scores MSS uniquement via flux partenaire autorisé.",
     kind: "results", regions: ["france", "francophone", "europe"], locales: ["fr"], official: false,
     homeUrl: "https://www.dartup.fr/", resultsUrl: "https://www.dartup.fr/public", calendarUrl: "https://www.dartup.fr/public",
     accessMode: "agreement", badges: ["FRANCE", "AMATEUR", "LIGUES", "ACCORD REQUIS"],
   },
   {
-    id: "england_darts",
+    id: "england_darts", countryCode: "GB", countryName: "Angleterre",
     name: "England Darts",
     shortName: "ENGLAND",
     description: "Événements, sélections nationales, tournois classés et actualités de la scène anglaise.",
@@ -143,7 +144,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["ENGLAND", "WDF"],
   },
   {
-    id: "ukda",
+    id: "ukda", countryCode: "GB", countryName: "Royaume-Uni",
     name: "United Kingdom Darts Association",
     shortName: "UKDA",
     description: "Compétitions grassroots et structures de ligues/county au Royaume-Uni.",
@@ -155,7 +156,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["UK", "LEAGUES"],
   },
   {
-    id: "scotland_darts",
+    id: "scotland_darts", countryCode: "GB", countryName: "Écosse",
     name: "Scottish Darts Association",
     shortName: "SDA",
     description: "Circuit et compétitions nationales écossaises.",
@@ -167,7 +168,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["SCOTLAND", "WDF"],
   },
   {
-    id: "wales_darts",
+    id: "wales_darts", countryCode: "GB", countryName: "Pays de Galles",
     name: "Welsh Darts Organisation",
     shortName: "WDO",
     description: "Compétitions et équipes nationales du Pays de Galles.",
@@ -179,7 +180,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["WALES", "WDF"],
   },
   {
-    id: "ireland_darts",
+    id: "ireland_darts", countryCode: "IE", countryName: "Irlande",
     name: "Irish National Darts Organisation",
     shortName: "INDO",
     description: "Compétitions nationales et événements officiels en République d'Irlande.",
@@ -191,7 +192,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["IRELAND", "WDF"],
   },
   {
-    id: "northern_ireland_darts",
+    id: "northern_ireland_darts", countryCode: "GB", countryName: "Irlande du Nord",
     name: "Northern Ireland Darts Organisation",
     shortName: "NIDO",
     description: "Compétitions et sélections officielles d'Irlande du Nord.",
@@ -217,7 +218,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["USA", "CANADA", "PDC"],
   },
   {
-    id: "ndfc",
+    id: "ndfc", countryCode: "CA", countryName: "Canada",
     name: "National Darts Federation of Canada",
     shortName: "NDFC",
     description: "Calendrier, rankings et compétitions nationales canadiennes.",
@@ -229,7 +230,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["CANADA", "WDF"],
   },
   {
-    id: "darts_australia",
+    id: "darts_australia", countryCode: "AU", countryName: "Australie",
     name: "Darts Australia",
     shortName: "AUSTRALIA",
     description: "Compétitions, calendrier et scène nationale australienne.",
@@ -241,7 +242,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["AUSTRALIA", "WDF"],
   },
   {
-    id: "darts_nz",
+    id: "darts_nz", countryCode: "NZ", countryName: "Nouvelle-Zélande",
     name: "Darts New Zealand",
     shortName: "NEW ZEALAND",
     description: "Calendrier et résultats de la scène néo-zélandaise.",
@@ -253,7 +254,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["NEW ZEALAND"],
   },
   {
-    id: "ddv",
+    id: "ddv", countryCode: "DE", countryName: "Allemagne",
     name: "Deutscher Dart-Verband",
     shortName: "DDV",
     description: "Compétitions et structures nationales allemandes.",
@@ -265,7 +266,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["DEUTSCHLAND", "WDF"],
   },
   {
-    id: "ndb",
+    id: "ndb", countryCode: "NL", countryName: "Pays-Bas",
     name: "Nederlandse Darts Bond",
     shortName: "NDB",
     description: "Compétitions, classements et événements officiels aux Pays-Bas.",
@@ -277,7 +278,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["NEDERLAND", "WDF"],
   },
   {
-    id: "ddu",
+    id: "ddu", countryCode: "DK", countryName: "Danemark",
     name: "Dansk Dart Union",
     shortName: "DDU",
     description: "Tournois, calendriers, rankings et clubs au Danemark.",
@@ -302,7 +303,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["NORDIC", "BALTIC", "PDC"],
   },
   {
-    id: "catalonia_darts",
+    id: "catalonia_darts", countryCode: "ES", countryName: "Espagne",
     name: "Federació Catalana de Dards",
     shortName: "FCD",
     description: "Compétitions officielles de Catalogne et présence WDF.",
@@ -326,7 +327,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["LATAM", "CARIBBEAN", "PDC"],
   },
   {
-    id: "italy_steel",
+    id: "italy_steel", countryCode: "IT", countryName: "Italie",
     name: "FIGeST · Freccette Steel",
     shortName: "ITALIA STEEL",
     description: "Compétitions nationales steel, classements, live et actualités italiennes.",
@@ -340,7 +341,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["ITALIA", "WDF"],
   },
   {
-    id: "poland_pdo",
+    id: "poland_pdo", countryCode: "PL", countryName: "Pologne",
     name: "Polska Organizacja Darta",
     shortName: "PDO",
     description: "Tournois, livescore, rankings et compétitions steel en Pologne.",
@@ -352,7 +353,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["POLSKA", "STEEL"],
   },
   {
-    id: "czech_darts",
+    id: "czech_darts", countryCode: "CZ", countryName: "Tchéquie",
     name: "Česká šipková organizace",
     shortName: "ČŠO",
     description: "Organisation tchèque membre WDF : tournois, actualités et compétitions nationales.",
@@ -377,7 +378,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["WDF", "EUROPE"],
   },
   {
-    id: "bedarts",
+    id: "bedarts", countryCode: "BE", countryName: "Belgique",
     name: "BeDarts Belgium",
     shortName: "BeDarts",
     description: "Actualités et résultats des compétitions belges de darts.",
@@ -390,7 +391,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["BELGIQUE", "RESULTATS"],
   },
   {
-    id: "jsfd",
+    id: "jsfd", countryCode: "JP", countryName: "Japon",
     name: "Japan Sports Federation of Darts",
     shortName: "JSFD",
     description: "Tournois steel, classements, calendrier et actualités de la scène japonaise.",
@@ -404,7 +405,7 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
     badges: ["JAPAN", "STEEL"],
   },
   {
-    id: "japan_darts_org",
+    id: "japan_darts_org", countryCode: "JP", countryName: "Japon",
     name: "Japan Darts Organizations",
     shortName: "JDO",
     description: "Résultats, rankings et actualités de tournois au Japon.",
@@ -535,21 +536,37 @@ export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
   { id:"sportradar_darts", name:"Sportradar · Darts API", shortName:"SPORTRADAR", description:"Fournisseur de données darts sous licence : compétitions, calendriers, joueurs, résultats et scores temps réel lorsque disponibles. Accès professionnel API obligatoire.", kind:"live_scores", regions:["global","europe","uk_ireland","north_america","oceania","asia"], official:false, homeUrl:"https://developer.sportradar.com/darts/reference/darts-overview", resultsUrl:"https://developer.sportradar.com/darts/reference/darts-overview", accessMode:"api_key", badges:["API","PRO","LIVE","LICENCE"] },
   { id:"darters_calendar", name:"Darters · Calendrier mondial des circuits", shortName:"DARTERS", description:"Calendrier international par saison et par circuit incluant Asian Tour, Q-School, Challenge Tour, Development Tour, Women's Series et PDC. Consultation publique, sans API MSS autorisée connue.", kind:"calendar", regions:["global","europe","uk_ireland","asia","north_america","oceania"], official:false, homeUrl:"https://darters.org/en/calendar", calendarUrl:"https://darters.org/en/calendar?season=2026", resultsUrl:"https://darters.org/en/calendar", badges:["CALENDRIER","PDC","ASIA","SEMI-PRO"] },
   { id:"mastercaller", name:"Mastercaller", shortName:"Mastercaller", description:"Base mondiale de joueurs, tournois, classements et résultats darts couvrant de nombreux circuits.", kind:"results", regions:["global","europe","uk_ireland","north_america","oceania","asia"], official:false, homeUrl:"https://mastercaller.com/", resultsUrl:"https://mastercaller.com/", badges:["DATABASE","WORLD"] },
-  { id:"ado", name:"American Darts Organization", shortName:"ADO", description:"Calendrier et résultats de centaines de tournois américains, qualifiers, opens WDF et événements régionaux/amateurs.", kind:"governing_body", regions:["north_america"], locales:["en"], official:true, homeUrl:"https://www.adodarts.com/", calendarUrl:"https://www.adodarts.com/calendar/", resultsUrl:"https://www.adodarts.com/ado-results/", badges:["USA","WDF","AMATEUR"] },
+  { id:"ado", countryCode: "US", countryName: "États-Unis", name:"American Darts Organization", shortName:"ADO", description:"Calendrier et résultats de centaines de tournois américains, qualifiers, opens WDF et événements régionaux/amateurs.", kind:"governing_body", regions:["north_america"], locales:["en"], official:true, homeUrl:"https://www.adodarts.com/", calendarUrl:"https://www.adodarts.com/calendar/", resultsUrl:"https://www.adodarts.com/ado-results/", badges:["USA","WDF","AMATEUR"] },
   { id:"darts_atlas", name:"Darts Atlas", shortName:"Darts Atlas", description:"Recherche mondiale de tournois, compétitions ADC, événements locaux, amateurs et scoreboards conclus ou à venir.", kind:"results", regions:["global","north_america","europe","oceania","asia"], official:false, homeUrl:"https://www.dartsatlas.com/", resultsUrl:"https://www.dartsatlas.com/tournaments/search", badges:["WORLD","AMATEUR","ADC"] },
   { id:"dartsrec", name:"DartsRec", shortName:"DartsRec", description:"Archive structurée de tournois PDC et grands championnats avec historique événement par événement.", kind:"results", regions:["global","europe","uk_ireland","north_america","oceania","asia"], official:false, homeUrl:"https://www.dartsrec.com/", resultsUrl:"https://www.dartsrec.com/tournaments", badges:["PDC","ARCHIVE"] },
-  { id:"jda", name:"Japan Darts Association", shortName:"JDA", description:"Plus de 300 publications de résultats : championnats japonais, préfectoraux, professionnels, seniors et catégories locales.", kind:"governing_body", regions:["japan_asia","asia"], locales:["ja"], official:true, homeUrl:"https://www.darts.or.jp/", resultsUrl:"https://www.darts.or.jp/sokuhou/", badges:["JAPAN","RESULTATS","AMATEUR"] },
-  { id:"ndfp", name:"National Darts Federation of the Philippines", shortName:"NDFP", description:"Tournois nationaux et régionaux philippins, rankings et nombreuses compétitions sanctionnées dans tout le pays.", kind:"governing_body", regions:["asia"], locales:["en"], official:true, homeUrl:"https://ndfpdarts.com/", resultsUrl:"https://ndfpdarts.com/", badges:["PHILIPPINES","WDF","AMATEUR"] },
-  { id:"darts_india", name:"Darts Federation of India", shortName:"DFI", description:"Hub national avec tournois live, à venir et archive de résultats couvrant les circuits nationaux et d'États.", kind:"governing_body", regions:["india_asia","asia"], locales:["en","hi"], official:true, homeUrl:"https://dartsfederationofindia.com/", resultsUrl:"https://dartsfederationofindia.com/tournaments-hub/", badges:["INDIA","NATIONAL","AMATEUR"] },
-  { id:"obd_brazil", name:"Organização Brasileira de Dardos", shortName:"OBD", description:"Liga Nacional OBD, Grand Prix, Campeonato Brasileiro et documents de résultats/divisions au Brésil.", kind:"governing_body", regions:["latin_america"], locales:["pt"], official:true, homeUrl:"https://www.obdardos.com.br/", resultsUrl:"https://www.obdardos.com.br/", badges:["BRASIL","NATIONAL","LEAGUES"] },
-  { id:"saodc", name:"South African Online Darts Corporation", shortName:"SAODC", description:"Divisions sud-africaines, classements temps réel, résultats vérifiés et tournois réguliers.", kind:"results", regions:["global"], locales:["en"], official:true, homeUrl:"https://www.saodc.co.za/", resultsUrl:"https://www.saodc.co.za/", badges:["SOUTH AFRICA","LEAGUES","AMATEUR"] },
-  { id:"online_darts_za", name:"Online Darts South Africa", shortName:"OnlineDarts", description:"Brackets et tournois online par tiers, knockouts quotidiens et résultats accessibles publiquement.", kind:"results", regions:["global"], locales:["en"], official:false, homeUrl:"https://www.onlinedarts.co.za/", resultsUrl:"https://www.onlinedarts.co.za/", badges:["ONLINE","SOUTH AFRICA","AMATEUR"] },
-  { id:"finland_darts", name:"Suomen Dartsliitto", shortName:"FINLAND", description:"Fédération finlandaise : compétitions, clubs, ranking et événements nationaux WDF.", kind:"governing_body", regions:["nordic_baltic","europe"], locales:["en"], official:true, homeUrl:"https://www.darts.fi/", resultsUrl:"https://www.darts.fi/", badges:["FINLAND","WDF"] },
-  { id:"sweden_darts", name:"Svenska Dartförbundet", shortName:"SWEDEN", description:"Fédération suédoise et compétitions nationales, ligues et ranking.", kind:"governing_body", regions:["nordic_baltic","europe"], locales:["sv"], official:true, homeUrl:"https://dart.se/", resultsUrl:"https://dart.se/", badges:["SWEDEN","WDF"] },
-  { id:"swiss_darts", name:"Swiss Darts Association", shortName:"SDA", description:"Fédération suisse : tournois, championnats, ligues et résultats nationaux.", kind:"governing_body", regions:["dach","europe"], locales:["de","fr","it"], official:true, homeUrl:"https://darts.ch/", resultsUrl:"https://darts.ch/", badges:["SWITZERLAND","WDF"] },
-  { id:"estonia_darts", name:"Estonian Darts Federation", shortName:"ESTONIA", description:"Compétitions et événements nationaux estoniens, membre WDF.", kind:"governing_body", regions:["nordic_baltic","eastern_europe","europe"], official:true, homeUrl:"https://www.darts.ee/", resultsUrl:"https://www.darts.ee/", badges:["ESTONIA","WDF"] },
-  { id:"faroe_darts", name:"Faroe Islands Darts", shortName:"FAROE", description:"Compétitions nationales des Îles Féroé et événements WDF.", kind:"governing_body", regions:["nordic_baltic","europe"], official:true, homeUrl:"https://dartfo.com/", resultsUrl:"https://dartfo.com/", badges:["FAROE","WDF"] },
+  { id:"jda", countryCode: "JP", countryName: "Japon", name:"Japan Darts Association", shortName:"JDA", description:"Plus de 300 publications de résultats : championnats japonais, préfectoraux, professionnels, seniors et catégories locales.", kind:"governing_body", regions:["japan_asia","asia"], locales:["ja"], official:true, homeUrl:"https://www.darts.or.jp/", resultsUrl:"https://www.darts.or.jp/sokuhou/", badges:["JAPAN","RESULTATS","AMATEUR"] },
+  { id:"ndfp", countryCode: "PH", countryName: "Philippines", name:"National Darts Federation of the Philippines", shortName:"NDFP", description:"Tournois nationaux et régionaux philippins, rankings et nombreuses compétitions sanctionnées dans tout le pays.", kind:"governing_body", regions:["asia"], locales:["en"], official:true, homeUrl:"https://ndfpdarts.com/", resultsUrl:"https://ndfpdarts.com/", badges:["PHILIPPINES","WDF","AMATEUR"] },
+  { id:"darts_india", countryCode: "IN", countryName: "Inde", name:"Darts Federation of India", shortName:"DFI", description:"Hub national avec tournois live, à venir et archive de résultats couvrant les circuits nationaux et d'États.", kind:"governing_body", regions:["india_asia","asia"], locales:["en","hi"], official:true, homeUrl:"https://dartsfederationofindia.com/", resultsUrl:"https://dartsfederationofindia.com/tournaments-hub/", badges:["INDIA","NATIONAL","AMATEUR"] },
+  { id:"obd_brazil", countryCode: "BR", countryName: "Brésil", name:"Organização Brasileira de Dardos", shortName:"OBD", description:"Liga Nacional OBD, Grand Prix, Campeonato Brasileiro et documents de résultats/divisions au Brésil.", kind:"governing_body", regions:["latin_america"], locales:["pt"], official:true, homeUrl:"https://www.obdardos.com.br/", resultsUrl:"https://www.obdardos.com.br/", badges:["BRASIL","NATIONAL","LEAGUES"] },
+  { id:"saodc", countryCode: "ZA", countryName: "Afrique du Sud", name:"South African Online Darts Corporation", shortName:"SAODC", description:"Divisions sud-africaines, classements temps réel, résultats vérifiés et tournois réguliers.", kind:"results", regions:["africa"], locales:["en"], official:true, homeUrl:"https://www.saodc.co.za/", resultsUrl:"https://www.saodc.co.za/", badges:["SOUTH AFRICA","LEAGUES","AMATEUR"] },
+  { id:"online_darts_za", countryCode: "ZA", countryName: "Afrique du Sud", name:"Online Darts South Africa", shortName:"OnlineDarts", description:"Brackets et tournois online par tiers, knockouts quotidiens et résultats accessibles publiquement.", kind:"results", regions:["africa"], locales:["en"], official:false, homeUrl:"https://www.onlinedarts.co.za/", resultsUrl:"https://www.onlinedarts.co.za/", badges:["ONLINE","SOUTH AFRICA","AMATEUR"] },
+  { id:"finland_darts", countryCode: "FI", countryName: "Finlande", name:"Suomen Dartsliitto", shortName:"FINLAND", description:"Fédération finlandaise : compétitions, clubs, ranking et événements nationaux WDF.", kind:"governing_body", regions:["nordic_baltic","europe"], locales:["en"], official:true, homeUrl:"https://www.darts.fi/", resultsUrl:"https://www.darts.fi/", badges:["FINLAND","WDF"] },
+  { id:"sweden_darts", countryCode: "SE", countryName: "Suède", name:"Svenska Dartförbundet", shortName:"SWEDEN", description:"Fédération suédoise et compétitions nationales, ligues et ranking.", kind:"governing_body", regions:["nordic_baltic","europe"], locales:["sv"], official:true, homeUrl:"https://dart.se/", resultsUrl:"https://dart.se/", badges:["SWEDEN","WDF"] },
+  { id:"swiss_darts", countryCode: "CH", countryName: "Suisse", name:"Swiss Darts Association", shortName:"SDA", description:"Fédération suisse : tournois, championnats, ligues et résultats nationaux.", kind:"governing_body", regions:["dach","europe"], locales:["de","fr","it"], official:true, homeUrl:"https://darts.ch/", resultsUrl:"https://darts.ch/", badges:["SWITZERLAND","WDF"] },
+  { id:"estonia_darts", countryCode: "EE", countryName: "Estonie", name:"Estonian Darts Federation", shortName:"ESTONIA", description:"Compétitions et événements nationaux estoniens, membre WDF.", kind:"governing_body", regions:["nordic_baltic","eastern_europe","europe"], official:true, homeUrl:"https://www.darts.ee/", resultsUrl:"https://www.darts.ee/", badges:["ESTONIA","WDF"] },
+  { id:"faroe_darts", countryCode: "FO", countryName: "Îles Féroé", name:"Faroe Islands Darts", shortName:"FAROE", description:"Compétitions nationales des Îles Féroé et événements WDF.", kind:"governing_body", regions:["nordic_baltic","europe"], official:true, homeUrl:"https://dartfo.com/", resultsUrl:"https://dartfo.com/", badges:["FAROE","WDF"] },
   { id:"wdf_members", name:"WDF Member Federations", shortName:"WDF MEMBERS", description:"Annuaire des fédérations nationales WDF servant de point d’entrée vers les compétitions nationales du monde entier.", kind:"governing_body", regions:["global","europe","asia","north_america","oceania","latin_america","eastern_europe","balkans"], official:true, homeUrl:"https://dartswdf.com/", resultsUrl:"https://dartswdf.com/", badges:["WDF","FEDERATIONS","WORLD"] },
+  // P9: published official reference sites, not connected data feeds.
+  {"id": "hu_darts", "name": "Magyar Darts Szövetség", "shortName": "MDSZ", "description": "Base officielle de la ligue hongroise : groupes, compétitions régionales, résultats et classements.", "kind": "governing_body", "regions": ["eastern_europe", "europe"], "official": true, "homeUrl": "https://adatbank.magyardarts.hu/mdl", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL", "HONGRIE"], "countryCode": "HU", "countryName": "Hongrie", "resultsUrl": "https://adatbank.magyardarts.hu/mdl/results", "calendarUrl": "https://adatbank.magyardarts.hu/mdl"},
+  {"id": "sk_steel_darts", "name": "Slovak Steel Darts", "shortName": "SSD", "description": "Coupe nationale, ligues locales et résultats par tour.", "kind": "governing_body", "regions": ["eastern_europe", "europe"], "official": true, "homeUrl": "https://www.slovaksteeldarts.sk/", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL", "SLOVAQUIE"], "countryCode": "SK", "countryName": "Slovaquie", "resultsUrl": "https://www.slovaksteeldarts.sk/novinky/", "calendarUrl": "https://portal.slovaksteeldarts.sk/"},
+  {"id": "lv_darts", "name": "Latvijas Darts Organizācija", "shortName": "LDO", "description": "Tournois nationaux et jeunesse ; certains résultats renvoient à DartConnect.", "kind": "governing_body", "regions": ["nordic_baltic", "eastern_europe", "europe"], "official": true, "homeUrl": "https://www.latviadarts.com/", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL", "LETTONIE"], "countryCode": "LV", "countryName": "Lettonie", "resultsUrl": "https://www.latviadarts.com/lv/tournaments", "calendarUrl": "https://www.latviadarts.com/lv/tournaments"},
+  {"id": "lt_darts", "name": "Lietuvos Darts Federacija", "shortName": "LDF", "description": "Publications de compétitions et classements lituaniens.", "kind": "governing_body", "regions": ["nordic_baltic", "eastern_europe", "europe"], "official": true, "homeUrl": "https://www.dartsfederacija.lt/", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL", "LITUANIE"], "countryCode": "LT", "countryName": "Lituanie", "resultsUrl": "https://www.dartsfederacija.lt/"},
+  {"id": "mt_darts", "name": "Malta Darts Association", "shortName": "MDA", "description": "Portail officiel des rencontres, résultats approuvés et classements de ligue.", "kind": "governing_body", "regions": ["europe"], "official": true, "homeUrl": "https://mdaarena.com/public", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL", "MALTE"], "countryCode": "MT", "countryName": "Malte", "resultsUrl": "https://mdaarena.com/public", "calendarUrl": "https://mdaarena.com/public"},
+  {"id": "cy_nicosia", "name": "Nicosia Darts Association", "shortName": "Nicosia Darts", "description": "Association locale : calendrier, matchs et classement de ligue à Nicosie.", "kind": "tour", "regions": ["europe"], "official": true, "homeUrl": "https://www.nda.com.cy/", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL", "CHYPRE"], "countryCode": "CY", "countryName": "Chypre", "resultsUrl": "https://www.nda.com.cy/"},
+  {"id": "ke_darts", "name": "Kenya Darts Association", "shortName": "KDA", "description": "Tournois sanctionnés, calendrier et résultats nationaux.", "kind": "governing_body", "regions": ["africa"], "official": true, "homeUrl": "https://www.kenyadarts.co.ke/", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL", "KENYA"], "countryCode": "KE", "countryName": "Kenya", "resultsUrl": "https://www.kenyadarts.co.ke/", "calendarUrl": "https://www.kenyadarts.co.ke/"},
+  {"id": "za_darts", "name": "Darts South Africa", "shortName": "DSA", "description": "Site national avec archives de résultats.", "kind": "governing_body", "regions": ["africa"], "official": true, "homeUrl": "https://www.dartssa.org/", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL", "AFRIQUE DU SUD"], "countryCode": "ZA", "countryName": "Afrique du Sud", "resultsUrl": "https://www.dartssa.org/"},
+  {"id": "hk_darts", "name": "Hong Kong Darts Association", "shortName": "HKDA", "description": "Publications officielles de la ligue, des Masters et des compétitions jeunesse.", "kind": "governing_body", "regions": ["china_asia", "asia"], "official": true, "homeUrl": "https://www.dartory.com/en/organisation/hkda/announcement", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL", "HONG KONG"], "countryCode": "HK", "countryName": "Hong Kong", "resultsUrl": "https://www.dartory.com/en/organisation/hkda/announcement"},
+  {"id": "my_mido", "name": "Malaysia International Darts Organisation", "shortName": "MIDO", "description": "Organisation malaisienne : annonces de compétitions et circuit asiatique.", "kind": "governing_body", "regions": ["asia"], "official": true, "homeUrl": "https://midoofficial.org/", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL", "MALAISIE"], "countryCode": "MY", "countryName": "Malaisie"},
+  {"id": "ar_dardos", "name": "Dardos Argentina", "shortName": "Dardos Argentina", "description": "Association organisatrice de tournois et ligues ; portail Dardos Manager.", "kind": "tour", "regions": ["latin_america"], "official": true, "homeUrl": "https://dardosargentina.com.ar/", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL", "ARGENTINE"], "countryCode": "AR", "countryName": "Argentine", "resultsUrl": "https://app.dardosargentina.com.ar/"},
+  {"id": "us_nda", "name": "AMOA National Dart Association", "shortName": "NDA", "description": "Fléchettes électroniques : réseau de ligues et tournois régionaux.", "kind": "governing_body", "regions": ["north_america"], "official": true, "homeUrl": "https://ndadarts.com/", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL", "ÉTATS-UNIS"], "countryCode": "US", "countryName": "États-Unis", "calendarUrl": "https://ndadarts.com/events/regional-tournaments/"},
+  {"id": "nz_canterbury", "name": "Darts Canterbury Inc", "shortName": "Darts Canterbury", "description": "Association régionale : résultats, tableaux et classements de ligue.", "kind": "tour", "regions": ["oceania"], "official": true, "homeUrl": "https://www.darts.org.nz/", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL", "NOUVELLE-ZÉLANDE"], "countryCode": "NZ", "countryName": "Nouvelle-Zélande", "resultsUrl": "https://www.darts.org.nz/results.html"},
+  {"id": "idf_soft", "name": "International Dart Federation", "shortName": "IDF", "description": "Compétitions internationales de fléchettes électroniques.", "kind": "governing_body", "regions": ["global", "europe", "africa", "asia"], "official": true, "homeUrl": "https://www.idfdarts.org/", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL"], "resultsUrl": "https://www.idfdarts.org/news/categories/competition"},
+  {"id": "the_world_soft", "name": "THE WORLD Soft Darts World Championship Series", "shortName": "THE WORLD", "description": "Résultats de chaque étape du circuit international électronique.", "kind": "tour", "regions": ["global", "asia"], "official": true, "homeUrl": "https://www.darts-theworld.com/en/result/", "accessMode": "directory", "badges": ["ANNUAIRE", "OFFICIEL"], "resultsUrl": "https://www.darts-theworld.com/en/result/"},
 ];
 
 export function getLocaleProfile(locale: string | null | undefined): DartsLiveLocaleProfile {
@@ -566,7 +583,7 @@ export function getRecommendedSources(locale: string | null | undefined): DartsL
 export function getAvailableRegions(locale: string | null | undefined): DartsLiveRegion[] {
   const profile = getLocaleProfile(locale);
   const result: DartsLiveRegion[] = [];
-  for (const region of [...profile.preferredRegions, ...profile.fallbackRegions, "global" as DartsLiveRegion]) {
+  for (const region of [...profile.preferredRegions, ...profile.fallbackRegions, "global" as DartsLiveRegion, ...DARTS_LIVE_SOURCES.flatMap(source => source.regions)]) {
     if (!result.includes(region)) result.push(region);
   }
   return result;

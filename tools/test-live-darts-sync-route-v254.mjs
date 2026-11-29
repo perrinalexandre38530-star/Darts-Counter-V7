@@ -12,7 +12,7 @@ const archiveModule={exports:{}};
 vm.runInNewContext(transpile(fs.readFileSync(new URL('../src/sportsLive/dartsArchiveV254.ts',import.meta.url),'utf8'),'archive.ts'),{module:archiveModule,exports:archiveModule.exports,Date,Map,Set,Number,String,URL,console},{filename:'archive.cjs'});
 const metadataModule={exports:{}};
 vm.runInNewContext(transpile(fs.readFileSync(new URL('../src/sportsLive/dartsOrganizationMetadata.ts',import.meta.url),'utf8'),'metadata.ts'),{module:metadataModule,exports:metadataModule.exports,URL,Set,Array});
-const source=fs.readFileSync(new URL('../functions/api/sports-live/[[path]].ts',import.meta.url),'utf8');
+const source=fs.readFileSync(new URL('../functions/api/sports-live/[[path]].ts',import.meta.url),'utf8')+'\nexport {DARTS_P9_DISCOVERY_QUERIES, intelligenceFeedPlansFor,coreIntelligenceFeedPlansFor};';
 const module={exports:{}};
 const fakeR2=new Map();const etags=new Map();let etagSequence=0;
 const bucket={
@@ -103,3 +103,24 @@ const first=await (await get('darts/coverage?period=2024-08')).json();assert.equ
 const second=await (await get(`darts/coverage?period=2024-08&cursor=${first.nextCursor}`)).json();assert.equal(second.nextCursor,null);
 const combined=[...first.partitions,...second.partitions];assert.equal(new Set(combined.map(x=>x.key)).size,9);assert.equal(combined.filter(x=>x.state==='unreadable').length,1);assert.equal(combined.filter(x=>x.state==='read').reduce((n,x)=>n+x.count,0),8);
 console.log('PASS P5 — inventory, counts by source and country, unknown country, missing storage, pagination, corrupt archive, restricted calendar, authorized repair and preserved checkpoint');
+
+// P9: new official directory references are discovered without creating match scores from headlines.
+const {DARTS_P9_DISCOVERY_QUERIES,intelligenceFeedPlansFor,coreIntelligenceFeedPlansFor}=module.exports;
+assert.equal(DARTS_P9_DISCOVERY_QUERIES.length,15);
+for(const lang of ['fr','en','ja','de']){
+ const deep=intelligenceFeedPlansFor('darts',lang),core=coreIntelligenceFeedPlansFor('darts',lang);
+ assert.equal(deep.filter(p=>DARTS_P9_DISCOVERY_QUERIES.includes(p.query)).length,15);
+ assert.equal(core.filter(p=>DARTS_P9_DISCOVERY_QUERIES.includes(p.query)).length,2);
+ assert.equal(core.filter(p=>p.scope==='world').length,7);
+}
+const p9={schemaVersion:1,rightsConfirmed:true,sourceId:'hu_darts',sourceName:'Magyar Darts Szövetség',sourceUrl:'https://adatbank.magyardarts.hu/mdl/results',countryCode:'HU',countryName:'Hongrie',level:'amateur',results:[{id:'fixture-1',competition:'Sample test',playedOn:'2024-10-12',regionLabel:'Test region',winner:{id:'p1',name:'Test A',score:4,matchStats:{average3:75,count180:0}},loser:{id:'p2',name:'Test B',score:2,matchStats:{average3:999}}}]};
+assert.equal((await post('darts/results-import',p9,'')).status,401);
+assert.equal((await post('darts/results-import',{...p9,rightsConfirmed:false})).status,422);
+assert.equal((await post('darts/results-import',{...p9,results:[{...p9.results[0],id:''}]})).status,422);
+assert.equal((await post('darts/results-import',{...p9,results:[{...p9.results[0],playedOn:'2024-02-30'}]})).status,422);
+assert.equal((await post('darts/results-import',p9)).status,200);
+assert.equal((await post('darts/results-import',{...p9,results:[{...p9.results[0],winner:{...p9.results[0].winner,score:5}}]})).status,200);
+const p9doc=JSON.parse(fakeR2.get('sports-live-results/v2/darts/2024/10/partner-hu_darts.json'));
+assert.equal(p9doc.results.length,1);assert.equal(p9doc.results[0].winner.score,5);assert.equal(p9doc.results[0].winner.matchStats.count180,0);assert.equal(p9doc.results[0].loser.matchStats,undefined);assert.equal(p9doc.results[0].winner.id,'p1');assert.equal(p9doc.results[0].competitionMeta.regionLabel,'Test region');
+const p9search=await (await get('darts/results-search?year=2024&country=HU&source=Magyar',{USER_DATA_BUCKET:bucket})).json();assert.equal(p9search.results.length,1);assert.equal(p9search.results[0].winner.score,5);
+console.log('PASS P9 — discovery budgets, authorized federation import, stable IDs, validation, statistics and search after disconnect');

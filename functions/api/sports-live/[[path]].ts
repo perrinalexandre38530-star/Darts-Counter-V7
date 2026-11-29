@@ -2695,6 +2695,8 @@ const FOOTBALL_COMPETITION_QUERY_PACKS = [
   "grassroots amateur regional district county provincial football results scores",
 ];
 
+const DARTS_P9_DISCOVERY_QUERIES = ["site:adatbank.magyardarts.hu Magyar Darts Liga eredmények", "site:slovaksteeldarts.sk výsledky šípky", "site:latviadarts.com darts sacensības rezultāti", "site:dartsfederacija.lt smiginis varžybos rezultatai", "site:mdaarena.com darts results", "site:nda.com.cy darts league results", "site:kenyadarts.co.ke darts results", "site:dartssa.org darts results", "site:dartory.com HKDA darts league results", "site:midoofficial.org darts tournament", "site:dardosargentina.com.ar dardos resultados liga", "site:ndadarts.com darts tournament results", "site:darts.org.nz darts results Canterbury", "site:idfdarts.org competition results", "site:darts-theworld.com soft darts results"];
+
 function globalQueriesFor(sport: string) {
   const spec = INTELLIGENCE_SPECS[sport];
   if (!spec) return [];
@@ -2707,7 +2709,7 @@ function globalQueriesFor(sport: string) {
     `${spec.label} latest news results rankings performance`,
     ...domains.slice(0, 14).map((domain) => `site:${domain} ${spec.label} results news`),
   ];
-  if (sport === "darts") out.push("darts PDC WDF MODUS worldwide results scores", "PDC European Tour Players Championship results");
+  if (sport === "darts") out.splice(5, 0, ...DARTS_P9_DISCOVERY_QUERIES, "darts PDC WDF MODUS worldwide results scores", "PDC European Tour Players Championship results");
   if (sport === "foot") out.push("football FIFA UEFA worldwide results scores", "Champions League Europa Conference League results", "football lower divisions semi pro amateur grassroots results worldwide", "football regional county state provincial league results", "women youth reserve academy football results", "FA Full-Time grassroots results", "FUSSBALL.DE amateur results", "Tuttocampo dilettanti results", "FFF regional district football results", ...FOOTBALL_COMPETITION_QUERY_PACKS);
   if (sport === "padel") out.push("Premier Padel FIP Tour results finals rankings", "padel world cup results FIP");
   if (sport === "pingpong") out.push("WTT ITTF results champions rankings", "table tennis Europe Asia results");
@@ -2787,7 +2789,10 @@ function coreIntelligenceFeedPlansFor(sport: string, lang: string): Intelligence
   const all = intelligenceFeedPlansFor(sport, lang);
   const local = all.filter((plan) => plan.scope === "local").slice(0, 5);
   const regional = all.filter((plan) => plan.scope === "regional").slice(0, 5);
-  const world = all.filter((plan) => plan.scope === "world").slice(0, 7);
+  const worldPlans = all.filter((plan) => plan.scope === "world");
+  const targets = sport === "darts" ? worldPlans.filter(p => DARTS_P9_DISCOVERY_QUERIES.includes(p.query)) : [];
+  const start = targets.length ? (Math.floor(Date.now()/86400000)*2)%targets.length : 0;
+  const world = targets.length ? [...worldPlans.slice(0,5),targets[start],targets[(start+1)%targets.length]] : worldPlans.slice(0,7);
   return [...local, ...regional, ...world];
 }
 
@@ -3174,7 +3179,7 @@ async function googleNewsIntelligence(sport: string, lang: string, depth: "core"
       const publishedAt = Number.isFinite(parsed.getTime()) ? parsed.toISOString() : null;
       const sourceUrl = xmlTag(block, "link") || null;
       const imageUrl = xmlImage(block);
-      const kind = classifyHeadline(title, summary);
+      const kind = DARTS_P9_DISCOVERY_QUERIES.includes(plan.query) ? "news" as const : classifyHeadline(title, summary);
       const explicitScore = explicitScoreFromText(`${title} ${summary}`);
       return {
         id: `news-${sport}-${plan.scope}-${qIndex}-${index}-${normalizeHeadlineKey(title).replace(/\s+/g, "-").slice(0, 42)}`,
@@ -3257,7 +3262,7 @@ async function bingNewsIntelligence(sport: string, lang: string, depth: "core" |
       const sourceUrl = bingRealUrl(rawLink);
       const sourceName = xmlSource(block) || "Bing News";
       const imageUrl = xmlImage(block);
-      const kind = classifyHeadline(title, summary);
+      const kind = DARTS_P9_DISCOVERY_QUERIES.includes(plan.query) ? "news" as const : classifyHeadline(title, summary);
       const explicitScore = explicitScoreFromText(`${title} ${summary}`);
       return {
         id: `bing-${sport}-${plan.scope}-${qIndex}-${index}-${normalizeHeadlineKey(title).replace(/\s+/g, "-").slice(0, 42)}`,
@@ -4010,16 +4015,18 @@ async function dartConnectOfficialStructure(env:Env, request:URL) {
 async function importAuthorizedDartsResults(env: Env, body: any) {
   const sourceName = partnerText(body?.sourceName, 90);
   const sourceUrl = partnerText(body?.sourceUrl, 600);
-  const sourceId = partnerText(body?.sourceId, 64);
+  const sourceId = typeof body?.sourceId === "string" ? body.sourceId.trim() : "";
   const items = arr(body?.results);
   const origin = (() => { try { const u = new URL(sourceUrl); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; } })();
-  if (body?.schemaVersion !== 1 || body?.rightsConfirmed !== true || !sourceId || !/^[a-z0-9_-]{2,64}$/i.test(sourceId) || !sourceName || !origin || !items.length || items.length > 1000)
-    return { error: "invalid_results_feed", message: "schemaVersion=1, rightsConfirmed=true, sourceId, sourceName, HTTPS sourceUrl and 1-1000 authorised results required." };
+  if (body?.schemaVersion !== 1 || body?.rightsConfirmed !== true || !sourceId || !/^[a-z0-9_-]{2,56}$/i.test(sourceId) || !sourceName || !origin || !items.length || items.length > 1000)
+    return { error: "invalid_results_feed", message: "schemaVersion=1, rightsConfirmed=true, sourceId (2–56 chars), sourceName, HTTPS sourceUrl and 1-1000 authorised results required." };
   const accepted: NormalResult[] = [];
   const orgUrl = (v:unknown) => {const u=directoryHttps(v);return u && new URL(u).hostname===new URL(sourceUrl).hostname ? u : undefined;};
-  for (const [i, item] of items.entries()) {
+  for (const item of items) {
     const competition = partnerText(item?.competition);
     const playedOn = validDartsPartnerDate(item?.playedOn);
+    const matchId = typeof item?.id === "string" ? item.id.trim() : "";
+    if (!matchId || matchId.length > 120 || !playedOn || !/^(19[7-9]\d|20\d{2})-/.test(playedOn) || !Number.isFinite(Date.parse(playedOn.slice(0,10)+"T00:00:00Z")) || new Date(playedOn.slice(0,10)+"T00:00:00Z").toISOString().slice(0,10)!==playedOn.slice(0,10) || playedOn.slice(0,10)>new Date().toISOString().slice(0,10)) continue;
     const winnerName = partnerText(item?.winner?.name, 100);
     const loserName = partnerText(item?.loser?.name, 100);
     const winnerScore = validPartnerScore(item?.winner?.score);
@@ -4031,18 +4038,19 @@ async function importAuthorizedDartsResults(env: Env, body: any) {
     const meta: CompetitionMeta = {
       countryCode: /^[A-Z]{2}$/.test(countryCode) ? countryCode : null,
       countryName: partnerText(item?.countryName || body.countryName, 100) || null,
+      regionLabel: partnerText(item?.regionLabel || item?.competitionMeta?.regionLabel, 100) || null,
       level: allowedLevels.includes(level as CompetitionMeta["level"]) ? (level as CompetitionMeta["level"]) : "mixed",
       family: level === "grassroots" || level === "amateur" ? "amateur" : "other",
       organizations:normalizeDartsOrganizations(item?.competitionMeta?.organizations,orgUrl),
     };
     const exactUrl = partnerText(item?.sourceUrl, 600);
     let finalUrl = sourceUrl;
-    try { if (exactUrl && new URL(exactUrl).protocol === "https:") finalUrl = exactUrl; } catch {}
-    accepted.push({id:`partner-${sourceId}-${partnerText(item?.id,80) || i}-${playedOn}`,playedOn,competition,
-      round:partnerText(item?.round,100) || null,winner:{name:winnerName,score:winnerScore,organizations:normalizeDartsOrganizations(item?.winner?.organizations,orgUrl).filter(o=>o.kind==="club")},loser:{name:loserName,score:loserScore,organizations:normalizeDartsOrganizations(item?.loser?.organizations,orgUrl).filter(o=>o.kind==="club")},
+    try { if (exactUrl && directoryHttps(exactUrl)) finalUrl = exactUrl; } catch {}
+    accepted.push({id:`partner-${sourceId}-${matchId}-${playedOn}`,playedOn,competition,
+      round:partnerText(item?.round,100) || null,winner:{id:partnerText(item?.winner?.id,120)||null,name:winnerName,score:winnerScore,matchStats:dartConnectMatchStats(item?.winner?.matchStats),organizations:normalizeDartsOrganizations(item?.winner?.organizations,orgUrl).filter(o=>o.kind==="club")},loser:{id:partnerText(item?.loser?.id,120)||null,name:loserName,score:loserScore,matchStats:dartConnectMatchStats(item?.loser?.matchStats),organizations:normalizeDartsOrganizations(item?.loser?.organizations,orgUrl).filter(o=>o.kind==="club")},
       sourceName,sourceUrl:finalUrl,competitionMeta:meta});
   }
-  if (!accepted.length) return { error:"no_valid_result", message:"No completed match with a valid date, two names and a non-tied score." };
+  if (!accepted.length) return { error:"no_valid_result", message:"No completed match with a stable ID, a valid past date, two names and a non-tied score." };
   // The source-partitioned V2 archive is authoritative for new authorized imports;
   // legacy V1 is updated for compatibility but its 50k-row cap does not constrain V2.
   const bucket=env.USER_DATA_BUCKET;
@@ -4052,7 +4060,7 @@ async function importAuthorizedDartsResults(env: Env, body: any) {
   catch(e:any) { return {error:"archive_import_failed",message:str(e?.message || e)}; }
   const payload = await persistAndMergeCentralArchive(env, "darts", "fr", {results:accepted, fixtures:[],events:[]});
   return {ok:true,imported:accepted.length,monthlyPartitions:partitions.length,archiveResults:payload.archiveStorage?.results || 0,
-    persistent:true,legacyPersistent:!!payload.archiveStorage?.persistent};
+    persistent:true,rejected:items.length-accepted.length,legacyPersistent:!!payload.archiveStorage?.persistent};
 }
 
 function searchValue(value: unknown) {

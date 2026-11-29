@@ -1858,10 +1858,10 @@ function SourceDirectory({ sources }: { sources: SportLiveSource[] }) {
     <div className="msc-source-rail">
       {sources.map((source) => (
         <div className="msc-source-row" key={source.id}>
-          <div className="msc-source-logo">{sourceImageFromSource(source) ? <img src={sourceImageFromSource(source)!} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span>🌐</span>}</div>
+          <div className="msc-source-logo">{sourceImageFromSource(source) ? <img src={sourceImageFromSource(source)!} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span>{countryFlag(source.countryCode)||"🌐"}</span>}</div>
           <div style={{ minWidth: 0 }}>
-            <div className="msc-source-name" translate="no" data-i18n-skip="true">{source.name}</div>
-            <div className="msc-source-desc">{source.description}</div>
+            <div className="msc-source-name" translate="no" data-i18n-skip="true">{source.countryCode ? `${countryFlag(source.countryCode)} ` : ""}{source.name}</div>
+            <div className="msc-source-desc">{source.countryName ? `${source.countryName} · ` : ""}{source.accessMode === "directory" ? "Annuaire · flux non connecté · " : ""}{source.description}</div>
           </div>
           <div className="msc-source-actions">
             <a className="msc-mini-link is-primary" href={bestPrimaryLink(source) || source.homeUrl} target="_blank" rel="noreferrer noopener">OUVRIR</a>
@@ -2163,8 +2163,8 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
   const visibleSources = React.useMemo(() => {
     const query = sourceSearch.trim().toLocaleLowerCase();
     if (!query) return sources;
-    return sources.filter((item) => [item.name, item.description, item.countryName, ...(item.badges || [])].join(" ").toLocaleLowerCase().includes(query));
-  }, [sources, sourceSearch]);
+    return (liveSport === "darts" && region === "recommended" ? allSportSources : sources).filter((item) => [item.name, item.shortName, item.description, item.countryName, item.countryCode, ...(item.badges || [])].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().includes(query.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+  }, [sources, sourceSearch, liveSport, region, allSportSources]);
   const isFreshDartConnect = (row: {id:string;liveAsOf?:string|null}) => !row.id.startsWith("dartconnect-") || (!!row.liveAsOf && Date.now()-Date.parse(row.liveAsOf)<=5*60000);
   const liveRows = (feed?.live || []).filter(isFreshDartConnect);
   const fixtureRows = feed?.fixtures || [];

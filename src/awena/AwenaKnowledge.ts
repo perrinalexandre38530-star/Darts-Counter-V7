@@ -300,8 +300,16 @@ export function routeToAwenaMode(route?: string): AwenaModeKnowledge | null {
 
 export function findAwenaMode(input?: string, rememberedModeOrRoute?: string): AwenaModeKnowledge | null {
   const value = normalize(input || "");
-  const explicit = MODES.map(mode => ({ mode, score: Math.max(0, ...mode.aliases.filter(alias => (` ${value} `).includes(` ${alias} `)).map(alias => alias.length)) }))
-    .filter(entry => entry.score > 0).sort((a, b) => b.score - a.score)[0]?.mode;
+  // Same longest-alias precedence, without allocating and sorting every mode.
+  const padded = ` ${value} `;
+  let explicit: AwenaModeKnowledge | undefined;
+  let best = 0;
+  for (const mode of MODES) for (const alias of mode.aliases) {
+    if (alias.length > best && padded.includes(` ${alias} `)) {
+      explicit = mode;
+      best = alias.length;
+    }
+  }
   if (explicit) return explicit;
 
   const rememberedById = MODES.find((mode) => normalize(mode.id) === normalize(rememberedModeOrRoute || ""));

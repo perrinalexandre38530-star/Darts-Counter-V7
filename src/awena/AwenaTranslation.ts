@@ -1,3 +1,4 @@
+import { isAwenaInternalPrompt, localAwenaQuestion, awenaLocalDetailLabel } from "./AwenaLocalIntentsP9";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { AwenaAction, AwenaReply } from "./awena.types";
 
@@ -86,12 +87,13 @@ async function translateText(text: string, source: string, target: string): Prom
   if (cached != null) return cached;
 
   try {
-    await preparePair(s, t);
+    if (!(await preparePair(s, t))) return clean;
     const result = await NativeAwenaTranslation.translate({
       text: clean,
       sourceLanguage: s,
       targetLanguage: t,
     });
+    if (!result?.ok || !result.text?.trim()) return clean;
     const translated = normalizeTargetTranslation(String(result?.text || clean), t);
     cache.set(key, translated);
     if (cache.size > 12000) {
@@ -107,6 +109,7 @@ async function translateText(text: string, source: string, target: string): Prom
 
 async function localizeAction(action: AwenaAction, target: string): Promise<AwenaAction> {
   if (baseLang(target) === "fr") return action;
+  if (action.prompt && isAwenaInternalPrompt(action.prompt)) return { ...action, label: awenaLocalDetailLabel(target) };
   const [label, prompt] = await Promise.all([
     translateText(action.label, "fr", target),
     action.prompt?.startsWith("MSS-REGLES-DETAIL:") ? Promise.resolve(action.prompt) : action.prompt ? translateText(action.prompt, "fr", target) : Promise.resolve(undefined),
@@ -133,7 +136,7 @@ export const awenaTranslation = {
 
   async questionToFrench(question: string, sourceLanguage: string) {
     const source = baseLang(sourceLanguage);
-    return source === "fr" ? question : translateText(question, source, "fr");
+    return localAwenaQuestion(question, source) ?? (source === "fr" ? question : translateText(question, source, "fr"));
   },
 
   async replyFromFrench(reply: AwenaReply, targetLanguage: string): Promise<AwenaReply> {

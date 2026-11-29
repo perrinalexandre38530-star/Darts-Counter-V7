@@ -1486,3 +1486,12 @@ export function detailedConfigurationText(mode: AwenaModeLike) {
   }
   return renderSections(sections);
 }
+
+// Coverage classification, not a certification of rule correctness.
+export function awenaRulesCoverage(mode: Pick<AwenaModeLike, "id">): "verified-sheet" | "audit-options" | "deep-sheet" | "summary-only" {
+  if (verifiedRuleDetails(mode.id)) return "verified-sheet";
+  const audit = DARTS_PUBLIC_RULE_AUDIT[mode.id];
+  if (audit?.status === "available" && audit.options.length) return "audit-options";
+  if (DEEP[mode.id]?.rules?.length) return "deep-sheet";
+  return "summary-only";
+}

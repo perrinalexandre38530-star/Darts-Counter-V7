@@ -76,7 +76,7 @@ const css = `
 /** Search the server archives and DartsAPI; a source-directory item is never reported as an imported result. */
 export default function DartsResultsExplorer({ localResults = [], fixtures = [], events = [], sources = [], competitionIndex = [], sport = "darts", lang = "fr" }: { localResults?: DartsLiveResult[]; fixtures?: DartsLiveFixture[]; events?: SportLiveEvent[]; sources?: SportLiveSource[]; competitionIndex?: SportLiveCompetitionIndexEntry[]; sport?: string; lang?: string }) {
   const {l}=useLiveUi();
-  const countries=React.useMemo(()=>COUNTRY_CODES.map(code=>({code,name:liveCountry(lang,code)})).sort((a,b)=>a.name.localeCompare(b.name,lang)),[lang]);
+  const countries=React.useMemo(()=>Array.from(new Set([...COUNTRY_CODES,...sources.map(s=>s.countryCode||"").filter(code=>/^[A-Z]{2}$/.test(code))])).map(code=>({code,name:liveCountry(lang,code)})).sort((a,b)=>a.name.localeCompare(b.name,lang)),[lang,sources]);
   const [q, setQ] = React.useState("");
   const [mode,setMode] = React.useState<"results"|"players"|"organizations"|"coverage">("results");
   const [year, setYear] = React.useState("");
@@ -153,7 +153,7 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
     <form className="msc-db-fields" onSubmit={(e) => {e.preventDefault();runSearch();}}>
       <input aria-label={l('Joueur, tournoi ou score')} value={q} onChange={(e)=>setQ(e.target.value)} placeholder={l('Joueur, tournoi, ligue, club…')} />
       <select aria-label={l('Année')} value={year} onChange={(e)=>setYear(e.target.value)}><option value="">{l('Toutes les années')}</option>{YEARS.map((v)=><option value={v} key={v}>{v}</option>)}</select>
-      <select aria-label={l('Source')} value={source} onChange={(e)=>setSource(e.target.value)}><option value="">{l('Toutes les sources')}</option>{(sport === "darts" ? Array.from(new Set(["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS",...nonDartsSources,...(source?[source]:[])])) : nonDartsSources).map(name=><option key={name} value={name}>{name}</option>)}</select>
+      <select aria-label={l('Source')} value={source} onChange={(e)=>setSource(e.target.value)}><option value="">{l('Toutes les sources')}</option>{(sport === "darts" ? Array.from(new Set(["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS",...sources.filter(s=>s.sport === "darts" && s.official && s.accessMode === "directory").map(s=>s.name),...nonDartsSources,...(source?[source]:[])])) : nonDartsSources).map(name=><option key={name} value={name}>{name}</option>)}</select>
       <select aria-label={l('Niveau')} value={level} onChange={(e)=>setLevel(e.target.value)}><option value="">{l('Tous niveaux')}</option><option value="elite">Élite</option><option value="pro">Pro</option><option value="semi_pro">Semi-pro</option><option value="amateur">Amateur</option><option value="grassroots">Clubs / ligues</option><option value="mixed">Mixte</option></select>
       <input aria-label={l('Compétition')} value={competition} onChange={(e)=>setCompetition(e.target.value)} placeholder={l('Filtrer par compétition…')} />
       <select aria-label={l('Pays')} value={country} onChange={(e)=>setCountry(e.target.value)}><option value="">{l('Tous pays')}</option>{countries.map(({code,name})=><option key={code} value={code}>{name}</option>)}</select>

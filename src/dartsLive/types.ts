@@ -23,7 +23,8 @@ export type DartsLiveRegion =
   | "japan_asia"
   | "china_asia"
   | "europe"
-  | "asia";
+  | "asia"
+  | "africa";
 
 export type DartsLiveSourceKind =
   | "governing_body"
@@ -50,6 +51,8 @@ export type DartsLiveSource = {
   badges?: string[];
   /** Directory links are not automatically imported score feeds. */
   accessMode?: "directory" | "api_key" | "agreement";
+  countryCode?: string;
+  countryName?: string;
 };
 
 export type DartsLiveLocaleProfile = {

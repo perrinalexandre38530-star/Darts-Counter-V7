@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {execFileSync} from 'node:child_process';
+import {prepareFederationBatches} from './import-live-darts-federation-p9.mjs';
+const req=createRequire(import.meta.url);const ts=(()=>{try{return req('typescript');}catch{return req(path.join(execFileSync(process.platform==='win32'?'npm.cmd':'npm',['root','-g'],{encoding:'utf8'}).trim(),'typescript'));}})();
+const compile=file=>{const r=ts.transpileModule(fs.readFileSync(new URL('../'+file,import.meta.url),'utf8'),{fileName:file,reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}});assert.equal(r.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,file);return r.outputText;};
+const mod={exports:{}};new Function('module','exports',compile('src/dartsLive/sources.ts'))(mod,mod.exports);
+const {DARTS_LIVE_SOURCES:sources,getAvailableRegions}=mod.exports;
+const ids=['hu_darts','sk_steel_darts','lv_darts','lt_darts','mt_darts','cy_nicosia','ke_darts','za_darts','hk_darts','my_mido','ar_dardos','us_nda','nz_canterbury','idf_soft','the_world_soft'];
+assert.equal(new Set(sources.map(s=>s.id)).size,sources.length);
+for(const id of ids){const s=sources.find(x=>x.id===id);assert.ok(s,id);assert.equal(s.official,true);assert.equal(s.accessMode,'directory');assert.ok(s.homeUrl.startsWith('https://'));assert.ok(s.countryCode||s.regions.includes('global'));}
+assert.ok(getAvailableRegions('fr').includes('africa'));assert.ok(getAvailableRegions('ja').includes('latin_america'));assert.ok(getAvailableRegions('en').includes('eastern_europe'));
+const sample={schemaVersion:1,sourceId:'hu_darts',sourceName:'Magyar Darts Szövetség',sourceUrl:'https://adatbank.magyardarts.hu/mdl/results',results:[]};
+const row=(id,playedOn='2024-01-01')=>({id,playedOn,competition:'SAMPLE TEST',winner:{name:'A',score:4},loser:{name:'B',score:0}});
+const batches=prepareFederationBatches({...sample,results:[...Array.from({length:1001},(_,i)=>row(String(i))),row('last','2024-02-01')]});assert.deepEqual(batches.map(b=>b.body.results.length),[1000,1,1]);assert.ok(batches.every(b=>Buffer.byteLength(JSON.stringify(b.body))<=480000));
+for(const invalid of [row(''),row('bad','2024-02-30'),row('bad','2999-01-01'),{...row('bad'),loser:{name:'B',score:4}},{...row('bad'),sourceUrl:'http://example.com'}])assert.throws(()=>prepareFederationBatches({...sample,results:[invalid]}));
+assert.throws(()=>prepareFederationBatches({...sample,results:[row('same'),row('same')]}));
+for(const f of ['src/dartsLive/types.ts','src/sportsLive/dartsOrganizationDirectoryModel.ts','src/sportsLive/DartsResultsExplorer.tsx','src/sportsLive/SportLiveHub.tsx','functions/api/sports-live/[[path]].ts'])compile(f);
+console.log(`PASS P9 — ${sources.length} directory entries, 15 additions, all continents, batch sizing, strict validation and transpilation`);

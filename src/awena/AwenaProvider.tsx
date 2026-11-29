@@ -1,3 +1,4 @@
+import { isAwenaInternalPrompt, awenaLocalDetailLabel } from "./AwenaLocalIntentsP9";
 import React from "react";
 import { useLang } from "../contexts/LangContext";
 import { useAudio } from "../contexts/AudioContext";
@@ -210,7 +211,7 @@ export function AwenaProvider({ children }: { children: React.ReactNode }) {
     // not be re-interpreted as English/German/etc. when the app language changes.
     // The user sees the localized version, while the knowledge engine receives
     // the untouched canonical French prompt.
-    const visibleQuestion = clean.startsWith("MSS-REGLES-DETAIL:") ? await awenaTranslation.textFromFrench("Oui, toutes les règles", String(lang || "fr")) : options?.canonicalFrench
+    const visibleQuestion = isAwenaInternalPrompt(clean) ? awenaLocalDetailLabel(String(lang || "fr")) : options?.canonicalFrench
       ? await awenaTranslation.textFromFrench(clean, String(lang || "fr"))
       : clean;
 
@@ -236,7 +237,7 @@ export function AwenaProvider({ children }: { children: React.ReactNode }) {
       import("./AwenaLiveScreen"),
     ]);
     const explicitMode = knowledgeMod.findAwenaMode(canonicalQuestion, runtime.mode || runtime.route);
-    const fastRules = options?.modeTopic === "rules" || options?.modeTopic === "config" || /MSS-REGLES-DETAIL:|\b(regles?|règles?|configuration|but du jeu|objectif du jeu)\b/i.test(canonicalQuestion);
+    const fastRules = isAwenaInternalPrompt(canonicalQuestion) || /^(oui|oui merci|plus de détails|details|détails)$/i.test(canonicalQuestion) || options?.modeTopic === "rules" || options?.modeTopic === "config" || /MSS-REGLES-DETAIL:|\b(regles?|règles?|configuration|but du jeu|objectif du jeu)\b/i.test(canonicalQuestion);
     const screenSnapshot = fastRules ? null : liveScreenMod.captureAwenaScreenSnapshot();
     const baseContext: AwenaRuntimeContext = {
       ...runtime,
@@ -295,7 +296,7 @@ export function AwenaProvider({ children }: { children: React.ReactNode }) {
     // Séparation stricte des trois boutons de mode : une demande RÈGLES ou
     // CONFIGURATION ne passe jamais par le moteur Records, même si un libellé
     // statistique apparaît accidentellement dans la phrase traduite.
-    if (!canonicalReply && !fastRules && (options?.modeTopic === "records" || /record|stat|classement|ranking|top|moyenne|combien|meilleur|pire|victoire|ratio|taux|pourcentage|plus|moins|avg|best|leaderboard|%/i.test(canonicalQuestion))) {
+    if (!canonicalReply && !fastRules && (options?.modeTopic === "records" || /record|stat|classement|ranking|top|moyenne|combien|meilleur|pire|victoire|ratio|taux|pourcentage|avg|best|leaderboard|%/i.test(canonicalQuestion))) {
       try {
         const recordsMod = await import("./AwenaRecords");
         recordsReply = await recordsMod.buildAwenaRecordsReply(canonicalQuestion, contextForReply);
