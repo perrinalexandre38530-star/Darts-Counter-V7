@@ -1,3 +1,4 @@
+import {liveLogoProxy} from "./liveLogoBank";
 import {BottomNavIcon} from "../components/BottomNav";
 import {useLiveUi} from "./LiveUiP7";
 import {liveCountry,liveFlag} from "./liveUiP7";
@@ -36,7 +37,8 @@ function uniqueRows(rows: DartsLiveResult[], darts = false) {
 }
 function ResultVisual({sport,logo,country}:{sport:string;logo?:string|null;country?:string|null}){
  const [failed,setFailed]=React.useState(false);React.useEffect(()=>setFailed(false),[logo]);
- return <>{logo&&/^https?:\/\//i.test(logo)&&!failed?<img className="msc-p7-logo" alt="" loading="lazy" src={`/api/sports-live/${encodeURIComponent(sport)}/logo?url=${encodeURIComponent(logo)}`} onError={()=>setFailed(true)}/>:null}{liveFlag(country)&&<span className="msc-p7-flag" aria-hidden="true">{liveFlag(country)}</span>}</>;
+ const image=liveLogoProxy(sport,logo);
+ return <>{image&&!failed?<img className="msc-p7-logo" alt="" loading="lazy" referrerPolicy="no-referrer" src={image} onError={()=>setFailed(true)}/>:null}{liveFlag(country)&&<span className="msc-p7-flag" aria-hidden="true">{liveFlag(country)}</span>}</>;
 }
 function dateText(date?: string | null,lang="fr") {
   if (!date) return "DATE NON PUBLIÉE";

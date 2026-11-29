@@ -12,6 +12,8 @@ const archiveModule={exports:{}};
 vm.runInNewContext(transpile(fs.readFileSync(new URL('../src/sportsLive/dartsArchiveV254.ts',import.meta.url),'utf8'),'archive.ts'),{module:archiveModule,exports:archiveModule.exports,Date,Map,Set,Number,String,URL,console},{filename:'archive.cjs'});
 const metadataModule={exports:{}};
 vm.runInNewContext(transpile(fs.readFileSync(new URL('../src/sportsLive/dartsOrganizationMetadata.ts',import.meta.url),'utf8'),'metadata.ts'),{module:metadataModule,exports:metadataModule.exports,URL,Set,Array});
+const localModules=new Map();
+function loadLocal(name){if(localModules.has(name))return localModules.get(name).exports;const m={exports:{}};localModules.set(name,m);vm.runInNewContext(transpile(fs.readFileSync(new URL(`../src/sportsLive/${name}.ts`,import.meta.url),'utf8'),`${name}.ts`),{module:m,exports:m.exports,require:id=>loadLocal(id.split('/').at(-1)),URL,Date,Map,Set,Number,String,console});return m.exports;}
 const source=fs.readFileSync(new URL('../functions/api/sports-live/[[path]].ts',import.meta.url),'utf8')+'\nexport {DARTS_P9_DISCOVERY_QUERIES, intelligenceFeedPlansFor,coreIntelligenceFeedPlansFor};';
 const module={exports:{}};
 const fakeR2=new Map();const etags=new Map();let etagSequence=0;
@@ -44,7 +46,7 @@ const upstream=async(uri)=>{
   return Response.json({data:[]});
 };
 vm.runInNewContext(transpile(source,'backend.ts'),{
-  module,exports:module.exports,require:(id)=>id.endsWith('dartsArchiveV254')?archiveModule.exports:id.endsWith('dartsOrganizationMetadata')?metadataModule.exports:{},
+  module,exports:module.exports,require:(id)=>id.endsWith('dartsArchiveV254')?archiveModule.exports:id.endsWith('dartsOrganizationMetadata')?metadataModule.exports:loadLocal(id.split('/').at(-1)),
   fetch:upstream,Request,Response,URL,URLSearchParams,TextEncoder,TextDecoder,AbortController,Buffer,Date,Map,Set,console,setTimeout,clearTimeout,crypto,
   caches:{default:{match:async()=>null,put:async()=>undefined}},
 },{filename:'backend.cjs'});

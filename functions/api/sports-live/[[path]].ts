@@ -1,5 +1,7 @@
+import { safeLiveLogoUrl, shareCompetitionLogos } from "../../../src/sportsLive/liveLogoBank";
+import { logoAssetKey, logoContentType, fetchLogoAsset } from "../../../src/sportsLive/liveLogoCache";
 import { normalizeDartsOrganizations, directoryHttps, type DartsOrganizationRef } from "../../../src/sportsLive/dartsOrganizationMetadata";
-import type { DartsMatchStats } from "../../../src/dartsLive/types";
+import type { DartsMatchStats, LiveBroadcast } from "../../../src/dartsLive/types";
 import { footballCompetitionCode, projectFootballStandings } from "../../../src/sportsLive/officialStandings";
 import { managedCompetitionKey, managedFeedMatches, parseManagedCompetitionFeed } from "../../../src/sportsLive/officialCompetitionFeed";
 import type { ManagedCompetitionResponse } from "../../../src/sportsLive/officialCompetitionFeed";
@@ -43,6 +45,7 @@ type CompetitionMeta = {
 };
 type NormalPlayer = { organizations?: DartsOrganizationRef[]; matchStats?: DartsMatchStats; id?: string | null; name: string; score?: number | null; countryCode?: string | null; photoUrl?: string | null; logoUrl?: string | null };
 type NormalMatch = {
+  broadcast?: LiveBroadcast;
   id: string;
   liveAsOf?: string | null;
   competition?: string | null;
@@ -162,7 +165,8 @@ const KNOWN_COMPETITION_LOGOS: Array<{ sports?: string[]; pattern: RegExp; logoU
 ];
 
 function knownCompetitionLogoFor(sport: string, competition?: string | null, sourceName?: string | null, sourceUrl?: string | null) {
-  const raw = `${competition || ""} ${sourceName || ""} ${sourceUrl || ""}`;
+  if (sport === "darts") return null; // legacy name-only mappings can confuse PDC/WDF/local competitions
+  const raw = `${competition || ""}`;
   const slug = competitionSlug(raw);
   for (const rule of KNOWN_COMPETITION_LOGOS) {
     if (rule.sports?.length && !rule.sports.includes(String(sport || "").toLowerCase())) continue;
@@ -283,6 +287,15 @@ async function openAiCompetitionLogos(env: Env, sport: string, competitions: str
 }
 
 async function enrichCompetitionLogosInPayload(env: Env, sport: string, payload: any, deep = false) {
+  if (sport === "darts") {
+    const keys = (["results","fixtures","live","events"] as const).filter(key=>Array.isArray(payload?.[key]));
+    if (!keys.length) return payload;
+    const groups = keys.map(key=>arr(payload?.[key]));
+    const shared = shareCompetitionLogos(groups.flat());
+    let offset=0; const out={...payload};
+    for(let i=0;i<keys.length;i++){out[keys[i]]=shared.slice(offset,offset+groups[i].length);offset+=groups[i].length;}
+    return out;
+  }
   const rows = [
     ...arr(payload?.results),
     ...arr(payload?.fixtures),
@@ -685,9 +698,9 @@ async function authorizedDartUpFeed(env: Env, supplied?: any): Promise<DartsSupp
     if (!fresh && arr(body.live).length) out.warnings.push("DartUP : direct périmé ou non horodaté, masqué.");
     const meta: CompetitionMeta = { countryCode: "FR", countryName: "France", family: "amateur", level: "grassroots", regionLabel: "France · ligues et clubs" };
     const orgUrl = (v:unknown) => {const u=directoryHttps(v);return u && isDartUpHost(new URL(u).hostname) ? u : undefined;};
-    const rowMeta = (row:any):CompetitionMeta => ({...meta,organizations:normalizeDartsOrganizations(row?.competitionMeta?.organizations,orgUrl)});
+    const rowMeta = (row:any):CompetitionMeta => ({...meta,regionLabel:partnerText(row?.competitionMeta?.regionLabel)||meta.regionLabel,logoUrl:orgUrl(row?.competitionMeta?.logoUrl),logoPageUrl:orgUrl(row?.competitionMeta?.logoPageUrl),organizations:normalizeDartsOrganizations(row?.competitionMeta?.organizations,orgUrl)});
     const clubRefs = (p:any) => normalizeDartsOrganizations(p?.organizations,orgUrl).filter(o=>o.kind==="club");
-    const playerMetadata=(p:any)=>({id:partnerText(p?.id,100)||null,countryCode:/^[A-Z]{2}$/.test(str(p?.countryCode))?p.countryCode:null,matchStats:dartConnectMatchStats(p?.matchStats),organizations:clubRefs(p)});
+    const playerMetadata=(p:any)=>({logoUrl:orgUrl(p?.logoUrl),photoUrl:orgUrl(p?.photoUrl),id:partnerText(p?.id,100)||null,countryCode:/^[A-Z]{2}$/.test(str(p?.countryCode))?p.countryCode:null,matchStats:dartConnectMatchStats(p?.matchStats),organizations:clubRefs(p)});
     for (const [i, row] of arr(body?.results).slice(0, 1200).entries()) {
       const competition = partnerText(row?.competition);
       const date = dartConnectDate(row?.playedOn);
@@ -712,7 +725,7 @@ async function authorizedDartUpFeed(env: Env, supplied?: any): Promise<DartsSupp
       if (live && players.some(p => p.score === null)) return null;
       return { id: `dartup-${live ? "live" : "fixture"}-${partnerText(row?.id, 100) || i}`, liveAsOf:live?generatedAt:null,
         competition, round: partnerText(row?.round) || null, startsAt, date: startsAt.slice(0, 10), players,
-        competitionMeta: rowMeta(row), sourceName: "DartUP", sourceUrl: safeDartUpLink(row?.sourceUrl) };
+        competitionMeta: rowMeta(row), broadcast: explicitBroadcast(row?.broadcast), sourceName: "DartUP", sourceUrl: safeDartUpLink(row?.sourceUrl) };
     };
     for (const [i, row] of arr(body?.fixtures).slice(0, 900).entries()) {
       const match = readMatch(row, i, false); if (match) out.fixtures.push(match);
@@ -726,7 +739,7 @@ async function authorizedDartUpFeed(env: Env, supplied?: any): Promise<DartsSupp
       if (!title || !startsAt) continue;
       out.events.push({ id: `dartup-event-${partnerText(row?.id, 100) || i}`, title, startsAt,
         status: row?.status === "result" || row?.status === "upcoming" || (row?.status === "live" && fresh) ? row.status : "info", liveAsOf:row?.status==="live"&&fresh?generatedAt:null,
-        competitionMeta: rowMeta(row), sourceName: "DartUP", sourceUrl: safeDartUpLink(row?.sourceUrl) });
+        competitionMeta: rowMeta(row), broadcast: explicitBroadcast(row?.broadcast), sourceName: "DartUP", sourceUrl: safeDartUpLink(row?.sourceUrl) });
     }
   } catch { out.warnings.push("Flux DartUP partenaire non joignable (aucun score inventé)."); }
   return out;
@@ -754,7 +767,7 @@ function dartConnectMeta(row: any): CompetitionMeta {
   const level = ["elite","pro","semi_pro","amateur","grassroots","mixed"].includes(raw.level) ? raw.level : "mixed";
   const geography: Record<string,string> = {"Europe":"AL AD AT BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO SM RS SK SI ES SE CH TR UA GB VA BY RU", "Amérique du Nord":"US CA MX BM GL AG BS BB BZ CR CU DM DO SV GD GT HT HN JM KN LC NI PA PR TT VC", "Amérique du Sud":"AR BO BR CL CO EC FK GF GY PY PE SR UY VE", "Asie":"AF AM AZ BH BD BT BN KH CN GE HK IN ID IR IQ IL JP JO KZ KW KG LA LB MO MY MV MN MM NP KP OM PK PS PH QA SA SG KR LK SY TW TJ TH TL TM AE UZ VN YE", "Océanie":"AU NZ FJ NC PG SB VU WS TO KI MH FM NR PW TV GU AS CK NU PF", "Afrique":"DZ AO BJ BW BF BI CM CV CF TD KM CG CD DJ EG GQ ER SZ ET GA GM GH GN GW CI KE LS LR LY MG MW ML MR MU MA MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG TN UG ZM ZW"};
   const continent = Object.entries(geography).find(([,codes])=>!!countryCode && codes.split(" ").includes(countryCode))?.[0] || null;
-  return {countryCode,countryName,continent,family,level,regionLabel:partnerText(raw.regionLabel || row?.city) || null,tier:partnerText(raw.tier) || null,logoUrl:safeDartConnectLink(raw.logoUrl),organizations:normalizeDartsOrganizations(raw.organizations,v=>safeDartConnectLink(v)||undefined)};
+  return {countryCode,countryName,continent,family,level,regionLabel:partnerText(raw.regionLabel || row?.city) || null,tier:partnerText(raw.tier) || null,logoUrl:safeDartConnectLink(raw.logoUrl),logoPageUrl:safeDartConnectLink(raw.logoPageUrl),organizations:normalizeDartsOrganizations(raw.organizations,v=>safeDartConnectLink(v)||undefined)};
 }
 const dartConnectConfigured = (env: Env) => !!(str(env.DARTCONNECT_PARTNER_FEED_URL).trim() && str(env.DARTCONNECT_PARTNER_FEED_TOKEN).trim());
 /** MSS partner extension: retain only numeric, bounded, published statistics. */
@@ -770,6 +783,11 @@ function dartConnectMatchStats(raw: any): DartsMatchStats | undefined {
     delete result.checkoutHits; delete result.checkoutAttempts;
   }
   return Object.keys(result).length ? result : undefined;
+}
+function explicitBroadcast(value:any):LiveBroadcast|undefined {
+  const name=typeof value?.name==="string"?value.name.trim().slice(0,80):"";
+  if(!name||/^(n\/a|unknown|tbd|tbc|none|no)$/i.test(name))return;
+  return {name,logoUrl:safeLiveLogoUrl(value.logoUrl),watchUrl:safeLiveLogoUrl(value.watchUrl)};
 }
 async function authorizedDartConnectScores(env: Env, supplied?: any): Promise<DartsSupplement> {
   const out = emptyDartsSupplement();
@@ -788,7 +806,7 @@ async function authorizedDartConnectScores(env: Env, supplied?: any): Promise<Da
     const fresh = !!generatedAt && generatedAt.includes("T") && Date.now()-Date.parse(generatedAt) <= 5*60000 && Date.parse(generatedAt) <= Date.now()+60000;
     const link = (row:any) => safeDartConnectLink(row?.sourceUrl) || "https://tv.dartconnect.com/";
     const identifier = (row:any) => partnerText(row?.id,120);
-    const player = (row:any) => ({organizations:normalizeDartsOrganizations(row?.organizations,v=>safeDartConnectLink(v)||undefined).filter(o=>o.kind==="club"),matchStats:dartConnectMatchStats(row?.matchStats),id:partnerText(row?.id,100) || null,name:partnerText(row?.name),score:typeof row?.score === "number" ? validPartnerScore(row.score) : null,countryCode:/^[A-Z]{2}$/.test(str(row?.countryCode)) ? row.countryCode : null});
+    const player = (row:any) => ({logoUrl:safeDartConnectLink(row?.logoUrl),photoUrl:safeDartConnectLink(row?.photoUrl),organizations:normalizeDartsOrganizations(row?.organizations,v=>safeDartConnectLink(v)||undefined).filter(o=>o.kind==="club"),matchStats:dartConnectMatchStats(row?.matchStats),id:partnerText(row?.id,100) || null,name:partnerText(row?.name),score:typeof row?.score === "number" ? validPartnerScore(row.score) : null,countryCode:/^[A-Z]{2}$/.test(str(row?.countryCode)) ? row.countryCode : null});
     const ids = new Set<string>();
     const add = (kind:string,id:string) => {const k=kind+":"+id;if(!id || ids.has(k))return false;ids.add(k);return true;};
     // Snapshot limits are explicit; historical batches can use results-import.
@@ -803,7 +821,7 @@ async function authorizedDartConnectScores(env: Env, supplied?: any): Promise<Da
       for(const row of arr(body[field]).slice(0,field==="live"?500:1500)) {
         const id=identifier(row),competition=partnerText(row?.competition),startsAt=dartConnectDate(row?.startsAt),players=arr(row?.players).map(player);
         if(!id || !competition || !startsAt || players.length!==2 || players.some(p=>!p.name || (field==="live" && p.score===null)) || !add("match",id))continue;
-        out[field].push({id:`dartconnect-match-${id}`,liveAsOf:field==="live" ? generatedAt : null,competition,startsAt,date:startsAt.slice(0,10),players,round:partnerText(row.round)||null,competitionMeta:dartConnectMeta(row),sourceName:"DartConnect",sourceUrl:link(row)});
+        out[field].push({id:`dartconnect-match-${id}`,liveAsOf:field==="live" ? generatedAt : null,competition,startsAt,date:startsAt.slice(0,10),players,round:partnerText(row.round)||null,competitionMeta:dartConnectMeta(row),broadcast:explicitBroadcast(row?.broadcast),sourceName:"DartConnect",sourceUrl:link(row)});
       }
     }
     // Optional official tables/draws, using the existing authorized MSS format.
@@ -832,7 +850,7 @@ async function authorizedDartConnectScores(env: Env, supplied?: any): Promise<Da
       const id=identifier(row),title=partnerText(row?.title),startsAt=dartConnectDate(row?.startsAt);
       if(!id || !title || !startsAt || !add("event",id))continue;
       const status=row.status==="live" && fresh ? "live" : row.status==="result" ? "result" : row.status==="upcoming" && startsAt.slice(0,10)>=isoDate(new Date()) ? "upcoming" : "info";
-      out.events.push({id:`dartconnect-${id}`,title,startsAt,status,liveAsOf:status==="live"?generatedAt:null,subtitle:partnerText(row.subtitle)||null,dateLabel:partnerText(row.dateLabel)||startsAt.slice(0,10),competitionMeta:dartConnectMeta(row),sourceName:"DartConnect",sourceUrl:link(row),watchUrl:safeDartConnectLink(row.watchUrl),resultLabel:status==="result" ? partnerText(row.resultLabel)||null : null});
+      out.events.push({id:`dartconnect-${id}`,title,startsAt,status,liveAsOf:status==="live"?generatedAt:null,subtitle:partnerText(row.subtitle)||null,dateLabel:partnerText(row.dateLabel)||startsAt.slice(0,10),competitionMeta:dartConnectMeta(row),broadcast:explicitBroadcast(row?.broadcast),sourceName:"DartConnect",sourceUrl:link(row),watchUrl:safeDartConnectLink(row.watchUrl),resultLabel:status==="result" ? partnerText(row.resultLabel)||null : null});
     }
   } catch {out.warnings.push("DartConnect : export partenaire indisponible.");}
   return out;
@@ -1080,6 +1098,7 @@ const MOLKKY_WORLDS = "https://www.international-molkky.org/world-championships"
 const FIPJP_HOME = "https://fipjp.org/en/";
 
 type NormalEvent = {
+  broadcast?: LiveBroadcast;
   id: string;
   liveAsOf?: string | null;
   title: string;
@@ -1202,15 +1221,6 @@ function shortStableHash(value: string) {
   return (h >>> 0).toString(36);
 }
 
-function centralLogoAssetKey(sport: string, externalUrl: string) {
-  let ext = "img";
-  try {
-    const pathname = new URL(externalUrl).pathname;
-    const match = pathname.match(/\.([a-z0-9]{2,5})$/i);
-    if (match) ext = match[1].toLowerCase();
-  } catch {}
-  return `${CENTRAL_ARCHIVE_PREFIX}/logos/${safeArchiveSegment(sport)}/${shortStableHash(externalUrl)}.${ext}`;
-}
 
 function centralArchiveKey(sport: string, lang: string) {
   return `${CENTRAL_ARCHIVE_PREFIX}/${safeArchiveSegment(sport)}/${safeArchiveSegment(lang || "fr")}.json`;
@@ -4974,7 +4984,9 @@ async function cachedResponse(context: any, loader: () => Promise<{ status: numb
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
   const out = await loader();
-  const response = json(out.payload, out.status, out.ttl);
+  const sport = String((Array.isArray(context.params?.path)?context.params.path[0]:null) || new URL(context.request.url).pathname.split("/").filter(Boolean)[2] || "").toLowerCase();
+  const payload = sport === "darts" ? await enrichCompetitionLogosInPayload(context.env,sport,out.payload,false) : out.payload;
+  const response = json(payload, out.status, out.ttl);
   if (out.status >= 200 && out.status < 300) context.waitUntil(cache.put(cacheKey, response.clone()));
   return response;
 }
@@ -5041,50 +5053,20 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       reason:"Aucun classement ou tableau structuré fourni pour cette compétition."},200,120);
   }
   if (action === "logo") {
-    const external = safeExternalImageUrl(str(requestUrl.searchParams.get("url") || ""));
-    if (!external) return json({ error: "invalid_logo_url" }, 400, 60);
+    const external = safeLiveLogoUrl(requestUrl.searchParams.get("url"));
+    if (!external) return json({error:"invalid_logo_url"},400,0);
     const bucket = context.env?.USER_DATA_BUCKET;
-    const logoKey = centralLogoAssetKey(sport, external);
-    if (bucket) {
-      try {
-        const cachedLogo = await bucket.get(logoKey);
-        if (cachedLogo) {
-          const type = cachedLogo.httpMetadata?.contentType || cachedLogo.customMetadata?.contentType || "image/png";
-          const body = await cachedLogo.arrayBuffer();
-          return new Response(body, { status: 200, headers: { "content-type": type, "cache-control": "public, max-age=604800, s-maxage=2592000, stale-while-revalidate=7776000", "access-control-allow-origin": "*", "x-live-logo-cache": "r2-hit" } });
-        }
-      } catch {}
-    }
-    try {
-      const upstream = await timedFetch(external, { headers: { Accept: "image/avif,image/webp,image/png,image/svg+xml,image/jpeg,image/*;q=0.8", "User-Agent": "MULTISPORTS-SCORING-LIVE/1.0" } }, 5000);
-      if (!upstream.ok) return json({ error: "logo_fetch_failed", status: upstream.status }, 502, 300);
-      let type = upstream.headers.get("content-type") || "";
-      const body = await upstream.arrayBuffer();
-      if (body.byteLength > 5_000_000) return json({ error: "logo_too_large" }, 413, 300);
-      if (!type.toLowerCase().startsWith("image/")) {
-        const bytes = new Uint8Array(body.slice(0, 16));
-        const ascii = String.fromCharCode(...bytes);
-        const isPng = bytes[0] === 0x89 && ascii.slice(1,4) === "PNG";
-        const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
-        const isGif = ascii.startsWith("GIF8");
-        const textHead = new TextDecoder().decode(new Uint8Array(body.slice(0, 256))).trimStart().toLowerCase();
-        const isSvg = textHead.startsWith("<svg") || textHead.includes("<svg");
-        if (isPng) type = "image/png";
-        else if (isJpeg) type = "image/jpeg";
-        else if (isGif) type = "image/gif";
-        else if (isSvg) type = "image/svg+xml";
-        else return json({ error: "not_an_image" }, 415, 300);
-      }
-      if (bucket) {
-        try {
-          await bucket.put(logoKey, body, {
-            httpMetadata:{ contentType:type, cacheControl:"public, max-age=2592000" },
-            customMetadata:{ kind:"sports-live-logo", sport, sourceUrl:external.slice(0, 1024), contentType:type },
-          });
-        } catch {}
-      }
-      return new Response(body, { status: 200, headers: { "content-type": type, "cache-control": "public, max-age=604800, s-maxage=2592000, stale-while-revalidate=7776000", "access-control-allow-origin": "*", "x-live-logo-cache": bucket ? "r2-store" : "origin" } });
-    } catch { return json({ error: "logo_fetch_failed" }, 502, 300); }
+    const logoKey = await logoAssetKey(external);
+    const response = (body:ArrayBuffer,type:string,cache:string)=>new Response(body,{headers:{
+      "content-type":type,"cache-control":"public, max-age=604800, s-maxage=2592000, stale-while-revalidate=7776000",
+      "x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; sandbox",
+      "access-control-allow-origin":"*","x-live-logo-cache":cache}});
+    if(bucket){try{const hit=await bucket.get(logoKey);if(hit&&hit.size<=5_000_000){const bytes=await hit.arrayBuffer();const type=logoContentType(bytes);if(type&&hit.customMetadata?.sourceUrl===external)return response(bytes,type,"r2-hit");}}catch{}}
+    try{
+      const {body,type}=await fetchLogoAsset(external);
+      let stored=false;if(bucket){try{await bucket.put(logoKey,body,{httpMetadata:{contentType:type},customMetadata:{kind:"sports-live-logo-v2",sourceUrl:external,contentType:type}});stored=true;}catch{}}
+      return response(body,type,stored?"r2-store":"origin");
+    }catch(e){const error=e instanceof Error?e.message:"logo_fetch_failed";return json({error},error==="logo_too_large"?413:error==="not_a_supported_image"?415:502,300);}
   }
   if (action !== "overview") return json({ error: "not_found", message: "Unknown LIVE SPORTS endpoint." }, 404, 60);
   // TOSSIT and Dice Game are available in the sport selector, but there is

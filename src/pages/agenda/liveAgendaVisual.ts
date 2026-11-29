@@ -54,7 +54,7 @@ export function agendaCountryFlag(countryCode?: string | null): string | undefin
   return iso ? String.fromCodePoint(...[...iso].map((letter) => 127397 + letter.charCodeAt(0))) : undefined;
 }
 
-function broadcaster(rawValue: unknown): AgendaLiveVisual["broadcast"] {
+export function agendaBroadcastFromRaw(rawValue: unknown): AgendaLiveVisual["broadcast"] {
   const raw = record(rawValue);
   const provider = record(raw?.broadcast);
   const source = record(raw?.broadcastInfo);
@@ -90,17 +90,18 @@ export function agendaVisualFromFixture(sport: string, fixture: DartsLiveFixture
     countryName: label(fixture.competitionMeta?.countryName) || undefined,
     competitionLogoUrl: safeAgendaImageUrl(fixture.competitionMeta?.logoUrl),
     participants: (fixture.players || []).slice(0,2).map((p,index)=>participant(p,raw,index===0,international,sport)).filter((p):p is AgendaLiveParticipant=>!!p),
-    broadcast: broadcaster(raw),
+    broadcast: agendaBroadcastFromRaw(fixture.broadcast ? {broadcast:fixture.broadcast} : raw),
   };
 }
 
 export function agendaVisualFromEvent(event: SportLiveEvent): AgendaLiveVisual {
-  const competition = label(event.subtitle) || label(event.title) || "Compétition";
+  const competition = label(event.title) || label(event.subtitle) || "Compétition";
   return {
     competition,
     countryCode: code(event.competitionMeta?.countryCode),
     countryName: label(event.competitionMeta?.countryName) || undefined,
     competitionLogoUrl: safeAgendaImageUrl(event.competitionMeta?.logoUrl),
     participants: [],
+    broadcast: agendaBroadcastFromRaw({broadcast:event.broadcast}),
   };
 }

@@ -30,3 +30,8 @@
 .msc-live-root .msc-cd-tabs{display:flex;flex-wrap:wrap;gap:5px;overflow:visible}
 .msc-live-root .msc-cd-tab{display:flex;flex:1 1 88px;min-width:0;min-height:44px;align-items:center;justify-content:center;gap:5px;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
 .msc-live-root .msc-cd-tab span{display:inline-flex;flex:none}
+/* P10: reuse exact competition marks, not source favicons. */
+.msc-live-root .msc-p10-mark{width:32px;height:32px;flex:none;display:grid;place-items:center;border-radius:7px;overflow:hidden;background:var(--live-panel-2);color:var(--live-text);font-size:13px;line-height:1}
+.msc-live-root .msc-p10-mark img{width:88%;height:88%;object-fit:contain;display:block}
+.msc-live-root .msc-p10-event-title{display:flex;align-items:center;gap:7px;min-width:0}
+.msc-live-root .msc-source-logo img{object-fit:contain}

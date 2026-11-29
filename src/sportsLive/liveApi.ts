@@ -1,3 +1,4 @@
+import {agendaBroadcastFromRaw} from "../pages/agenda/liveAgendaVisual";
 import type { SportId } from "../contexts/SportContext";
 import { compressToUTF16, decompressFromUTF16 } from "lz-string";
 import type { SportLiveOverview, SportLiveSportId } from "./types";
@@ -206,7 +207,8 @@ function cacheSafeOverview(data: SportLiveOverview): SportLiveOverview {
   const stripRaw = <T,>(rows: T[] | undefined): T[] => (rows || []).map((row: any) => {
     if (!row || typeof row !== "object" || !("raw" in row)) return row;
     const { raw: _raw, ...rest } = row;
-    return rest as T;
+    const broadcast=rest.broadcast||agendaBroadcastFromRaw(_raw);
+    return (broadcast?{...rest,broadcast}:rest) as T;
   });
   return {
     ...data,

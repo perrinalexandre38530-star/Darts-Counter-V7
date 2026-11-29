@@ -1,3 +1,4 @@
+import {liveLogoProxy,sourceBrandLogo} from "./liveLogoBank";
 import "./liveP7.css";
 import {useLiveUi} from "./LiveUiP7";
 import React from "react";
@@ -175,21 +176,17 @@ function normalizedText(value?: string | null) {
 }
 
 function sourceImageFromSource(source?: SportLiveSource | null) {
-  return faviconUrl(bestPrimaryLink(source) || source?.homeUrl || null, 64);
+  const official=liveLogoProxy(source?.sport||"darts",sourceBrandLogo(source?.id,source?.homeUrl));
+  return official || (source?.sport==="darts"?null:faviconUrl(bestPrimaryLink(source) || source?.homeUrl || null, 64));
 }
 
 function sourceImageFromItem(item: { sourceUrl?: string | null } | null | undefined, fallback?: SportLiveSource | null) {
-  return faviconUrl(item?.sourceUrl || bestPrimaryLink(fallback) || fallback?.homeUrl || null, 64);
+  const url=item?.sourceUrl || bestPrimaryLink(fallback) || fallback?.homeUrl || null;
+  return liveLogoProxy(fallback?.sport||"darts",sourceBrandLogo(null,url)) || (fallback?.sport==="darts"?null:faviconUrl(url,64));
 }
 
 function competitionLogoSrc(sport: string, url?: string | null) {
-  const raw = String(url || "").trim();
-  if (!/^https?:\/\//i.test(raw)) return null;
-  try {
-    const parsed = new URL(raw);
-    if (!parsed.hostname || ["files", "styles", "image", "images"].includes(parsed.hostname.toLowerCase())) return null;
-  } catch { return null; }
-  return `/api/sports-live/${encodeURIComponent(sport)}/logo?url=${encodeURIComponent(raw)}`;
+  return liveLogoProxy(sport,url)||null;
 }
 
 function findCompetitionImage(competition: string, rows: DartsLiveResult[], _newsRows: SportLiveNewsItem[], _sources: SportLiveSource[]) {
@@ -215,25 +212,26 @@ function competitionInitials(name?: string | null) {
   return base.slice(0, 3).map((word) => word[0]).join("").toUpperCase();
 }
 
-function CompetitionMark({ sport, name, logoUrl, className = "msc-results-nav-visual" }: { sport: string; name: string; logoUrl?: string | null; className?: string }) {
+function CompetitionMark({ sport, name, logoUrl, country, className = "msc-results-nav-visual" }: { sport: string; name: string; logoUrl?: string | null; country?:string|null; className?: string }) {
   const [failed, setFailed] = React.useState(false);
   React.useEffect(() => { setFailed(false); }, [logoUrl]);
   const proxied = !failed && logoUrl ? competitionLogoSrc(sport, logoUrl) : null;
   return (
     <span className={`${className}${proxied ? " has-logo" : " is-fallback"}`} aria-hidden="true">
-      {proxied ? <img src={proxied} alt="" loading="lazy" onError={() => setFailed(true)} /> : <span>{competitionInitials(name)}</span>}
+      {proxied ? <img src={proxied} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : <span>{countryFlag(country)||competitionInitials(name)}</span>}
     </span>
   );
 }
 
 function PlayerAvatar({ player, sourceName, className }: { player?: DartsLivePlayer | null; sourceName?: string | null; className: string }) {
   const [failed, setFailed] = React.useState(false);
-  React.useEffect(() => { setFailed(false); }, [player?.photoUrl]);
+  const image=liveLogoProxy("darts",player?.logoUrl)||player?.photoUrl;
+  React.useEffect(() => { setFailed(false); }, [image]);
   const flag = countryFlag(inferredCountryCode(player, sourceName));
   const fallback = playerInitials(player?.name);
   return (
     <div className={className} aria-hidden="true">
-      {player?.photoUrl && !failed ? <img src={player.photoUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : <span>{fallback || flag || "?"}</span>}
+      {image && !failed ? <img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : <span>{fallback || flag || "?"}</span>}
     </div>
   );
 }
@@ -1120,6 +1118,7 @@ function PlayerBlock({ player, right = false, sourceName }: { player?: DartsLive
 
 function MatchCard({
   competition,
+  competitionMeta,
   round,
   status,
   live,
@@ -1133,6 +1132,7 @@ function MatchCard({
   footer,
 }: {
   competition?: string | null;
+  competitionMeta?: DartsLiveFixture["competitionMeta"];
   round?: string | null;
   status: string;
   live?: boolean;
@@ -1150,7 +1150,7 @@ function MatchCard({
   return (
     <article className="msc-match-card">
       <div className="msc-match-top">
-        <div className="msc-match-code">{shortCompetition(competition)}</div>
+        <CompetitionMark sport={source?.sport||"darts"} name={competition||""} logoUrl={competitionMeta?.logoUrl} country={competitionMeta?.countryCode} className="msc-match-code msc-p10-mark"/>
         <div className="msc-match-heading">
           <div className="msc-match-comp" translate="no" data-i18n-skip="true">{competition || "Compétition officielle"}</div>
           <div className="msc-match-round">{niceRound(round) || "Match"}</div>
@@ -1173,6 +1173,7 @@ function LiveMatchCard({ item, source }: { item: DartsLiveMatch; source?: SportL
   return (
     <MatchCard
       competition={item.competition}
+      competitionMeta={item.competitionMeta}
       round={item.round}
       status="LIVE"
       live
@@ -1193,6 +1194,7 @@ function FixtureMatchCard({ item, source, lang }: { item: DartsLiveFixture; sour
   return (
     <MatchCard
       competition={item.competition}
+      competitionMeta={item.competitionMeta}
       round={item.round}
       status={item.startsAt ? formatDateTime(item.startsAt, lang) : formatDate(item.date, lang)}
       left={left}
@@ -1226,7 +1228,7 @@ function ResultMatchCard({ item, source, lang }: { item: DartsLiveResult; source
   return (
     <article className="msc-result-card">
       <div className="msc-result-head">
-        <div className="msc-result-date">{formatDate(item.playedOn, lang)}</div>
+        <CompetitionMark sport={source?.sport||"darts"} name={item.competition||""} logoUrl={item.competitionMeta?.logoUrl} country={item.competitionMeta?.countryCode} className="msc-p10-mark"/><div className="msc-result-date">{formatDate(item.playedOn, lang)}</div>
         {!hasCompleteScore ? <span className={`msc-result-status${hasNoScore ? " is-unscored" : ""}`}>{hasNoScore ? "SCORE NON DISPONIBLE" : "SCORE PARTIEL"}</span> : null}
         <div className="msc-result-head-spacer" />
         {origin.url ? <a className="msc-result-source" href={origin.url} target="_blank" rel="noreferrer noopener">{sourceLogo ? <img src={sourceLogo} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}<span>{origin.name}</span></a> : <span className="msc-result-source">{sourceLogo ? <img src={sourceLogo} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}<span>{origin.name}</span></span>}
@@ -1767,7 +1769,7 @@ function OfficialEventCard({ event }: { event: SportLiveEvent }) {
         {event.dateLabel ? <div style={{ marginTop: 4, opacity: .75 }}>{event.dateLabel}</div> : null}
       </div>
       <div style={{ minWidth: 0 }}>
-        <div className="msc-event-title" translate="no" data-i18n-skip="true">{event.competitionMeta?.countryCode ? `${countryFlag(event.competitionMeta.countryCode)} ` : ""}{event.title}</div>
+        <div className="msc-p10-event-title"><CompetitionMark sport="darts" name={event.title} logoUrl={event.competitionMeta?.logoUrl} country={event.competitionMeta?.countryCode} className="msc-p10-mark"/><div className="msc-event-title" translate="no" data-i18n-skip="true">{event.competitionMeta?.countryCode ? `${countryFlag(event.competitionMeta.countryCode)} ` : ""}{event.title}</div></div>
         {event.subtitle ? <div className="msc-event-sub" translate="no" data-i18n-skip="true">{event.subtitle}</div> : null}
         {event.resultLabel ? <div className="msc-event-result" translate="no" data-i18n-skip="true">{event.resultLabel}</div> : null}
       </div>

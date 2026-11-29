@@ -1,3 +1,4 @@
+import {liveLogoProxy} from "../../sportsLive/liveLogoBank";
 import React from "react";
 import BackDot from "../../components/BackDot";
 import PlusDot from "../../components/PlusDot";
@@ -453,7 +454,7 @@ export default function MultisportAgendaPage({ go, params }: Props) {
         /* Agenda LIVE — editorial match cards, shared by portrait and landscape */
         .msa-live-card{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:10px 12px 11px;text-align:left;background:linear-gradient(105deg,rgba(10,15,22,.97),rgba(12,20,29,.92));min-height:106px}
         .msa-live-card>*:not(.msa-live-watermark){position:relative;z-index:2}
-        .msa-live-watermark{position:absolute!important;z-index:0!important;right:9%;top:-28px;width:145px;height:145px;object-fit:contain;opacity:.075;filter:grayscale(1);pointer-events:none}
+        .msa-live-watermark{position:absolute!important;z-index:0!important;right:9%;top:-28px;width:145px;height:145px;object-fit:contain;opacity:.11;pointer-events:none}
         .msa-live-head{display:flex;align-items:center;gap:8px;min-width:0;border-bottom:1px solid rgba(255,255,255,.075);padding-bottom:7px}
         .msa-live-kicker{min-width:0;flex:1;color:#bcecc9;font-size:9px;font-weight:850;letter-spacing:.45px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .msa-live-country{flex:0 0 auto;max-width:36%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;color:rgba(255,255,255,.67)}
@@ -815,23 +816,26 @@ function AgendaMetric({ label, value, accent }: { label: string; value: string; 
 function AgendaParticipantMark({ person, sport, color, size = 38 }: { person?: AgendaLiveParticipant; sport: MultisportEventSport; color: string; size?: number }) {
   const [failed, setFailed] = React.useState(false);
   React.useEffect(() => { setFailed(false); }, [person?.logoUrl]);
+  const image=liveLogoProxy(sport,person?.logoUrl);
   const flag = agendaCountryFlag(person?.countryCode);
   const initials = String(person?.name || "").trim().split(/\s+/).slice(0,2).map((part) => part[0] || "").join("").toUpperCase();
   return <span className="msa-participant-mark" style={{ width: size, height: size, borderColor: `${color}38` }} aria-hidden="true">
-    {person?.logoUrl && !failed ? <img src={person.logoUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)}/> : flag ? <span className="msa-participant-flag">{flag}</span> : initials ? <span className="msa-participant-initials">{initials}</span> : <TintedSportLogo sport={sport} color={color} size={Math.round(size * .62)}/>}
+    {image && !failed ? <img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)}/> : flag ? <span className="msa-participant-flag">{flag}</span> : initials ? <span className="msa-participant-initials">{initials}</span> : <TintedSportLogo sport={sport} color={color} size={Math.round(size * .62)}/>}
   </span>;
 }
 
-function AgendaLiveWatermark({ url }: { url?: string }) {
+function AgendaLiveWatermark({ url,sport }: { url?: string;sport:string }) {
   const [failed, setFailed] = React.useState(false);
   React.useEffect(() => { setFailed(false); }, [url]);
-  return url && !failed ? <img className="msa-live-watermark" src={url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)}/> : null;
+  const image=liveLogoProxy(sport,url);
+  return image && !failed ? <img className="msa-live-watermark" src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)}/> : null;
 }
 
-function AgendaBroadcastMark({ name, logoUrl }: { name: string; logoUrl?: string }) {
+function AgendaBroadcastMark({ name, logoUrl,sport }: { name: string; logoUrl?: string;sport:string }) {
   const [failed, setFailed] = React.useState(false);
   React.useEffect(() => { setFailed(false); }, [logoUrl]);
-  return <span className="msa-broadcast-mark" aria-hidden="true">{logoUrl && !failed ? <img src={logoUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)}/> : <span>TV</span>}</span>;
+  const image=liveLogoProxy(sport,logoUrl);
+  return <span className="msa-broadcast-mark" aria-hidden="true">{image && !failed ? <img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)}/> : <span>TV</span>}</span>;
 }
 
 function EventCard({ event, locale, onOpen, onDelete, conflict = false }: { event: MultisportAgendaEvent; locale: string; onOpen: () => void; onDelete?: () => void; conflict?: boolean }) {
@@ -840,7 +844,7 @@ function EventCard({ event, locale, onOpen, onDelete, conflict = false }: { even
   if (live) {
     const players = live.participants || [];
     return <button type="button" className={`msa-event msa-live-card${conflict ? " conflict" : ""}`} onClick={onOpen} style={{ borderColor: `${hot}50`, boxShadow: `inset 3px 0 0 ${hot}bb` }}>
-      <AgendaLiveWatermark url={live.competitionLogoUrl}/>
+      <AgendaLiveWatermark url={live.competitionLogoUrl} sport={event.sport}/>
       <div className="msa-live-head">
         <span className="msa-live-kicker">{meta.label} · {eventTypeLabel(event.type)} · {live.competition}</span>
         {live.countryCode ? <span className="msa-live-country">{agendaCountryFlag(live.countryCode)} {live.countryName || ""}</span> : live.countryName ? <span className="msa-live-country">{live.countryName}</span> : null}
@@ -857,7 +861,7 @@ function EventCard({ event, locale, onOpen, onDelete, conflict = false }: { even
       </div>
       <div className="msa-live-foot">
         {live.round ? <span className="msa-live-round">{live.round}</span> : null}
-        {live.broadcast ? <span className="msa-live-broadcast"><AgendaBroadcastMark name={live.broadcast.name} logoUrl={live.broadcast.logoUrl}/><b>{live.broadcast.name}</b><small>selon pays</small></span> : null}
+        {live.broadcast ? <span className="msa-live-broadcast"><AgendaBroadcastMark sport={event.sport} name={live.broadcast.name} logoUrl={live.broadcast.logoUrl}/><b>{live.broadcast.name}</b><small>selon pays</small></span> : null}
         {conflict ? <span className="msa-live-conflict">⚠ Conflit</span> : null}
         {!live.round && !live.broadcast && !conflict ? <span className="msa-live-source">{event.organizer || "LIVE SPORTS"}</span> : null}
       </div>
@@ -901,7 +905,7 @@ function EventDetailDialog({ event, locale, lang, conflict, onClose, onOpenModul
       {event.liveVisual ? <div className="msa-live-detail">
         <div className="msa-live-detail-title"><span>{event.liveVisual.countryCode ? `${agendaCountryFlag(event.liveVisual.countryCode)} · ` : ""}{event.liveVisual.competition}</span>{event.liveVisual.round ? <small>{event.liveVisual.round}</small> : null}</div>
         {event.liveVisual.participants.length ? <div className="msa-live-detail-duel">{event.liveVisual.participants.map((person, i) => <React.Fragment key={`${person.name}-${i}`}>{i > 0 ? <span className="msa-live-vs">VS</span> : null}<div className="msa-live-detail-person"><AgendaParticipantMark person={person} sport={event.sport} color={hot} size={47}/><span>{person.name}</span></div></React.Fragment>)}</div> : null}
-        {event.liveVisual.broadcast ? <div className="msa-live-detail-tv"><AgendaBroadcastMark name={event.liveVisual.broadcast.name} logoUrl={event.liveVisual.broadcast.logoUrl}/><span>Diffusion selon pays : <b>{event.liveVisual.broadcast.name}</b></span>{event.liveVisual.broadcast.watchUrl ? <a target="_blank" rel="noopener noreferrer" href={event.liveVisual.broadcast.watchUrl}>Site du diffuseur ↗</a> : null}</div> : null}
+        {event.liveVisual.broadcast ? <div className="msa-live-detail-tv"><AgendaBroadcastMark sport={event.sport} name={event.liveVisual.broadcast.name} logoUrl={event.liveVisual.broadcast.logoUrl}/><span>Diffusion selon pays : <b>{event.liveVisual.broadcast.name}</b></span>{event.liveVisual.broadcast.watchUrl ? <a target="_blank" rel="noopener noreferrer" href={event.liveVisual.broadcast.watchUrl}>Site du diffuseur ↗</a> : null}</div> : null}
       </div> : null}
       {event.participants?.length ? <div style={{ marginTop: 9, color: "rgba(255,255,255,.65)", fontSize: 9 }}><b style={{ color: "#fff" }}>{t("Participants", "Participants", "Participantes")}:</b> {event.participants.join(", ")}</div> : null}
       {event.notes ? <div style={{ marginTop: 9, borderRadius: 12, background: "rgba(255,255,255,.025)", padding: 9, color: "rgba(255,255,255,.62)", fontSize: 9, lineHeight: 1.45 }}>{event.notes}</div> : null}

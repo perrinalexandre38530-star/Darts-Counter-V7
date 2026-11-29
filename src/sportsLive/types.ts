@@ -119,6 +119,7 @@ export type SportLiveCompetitionMeta = {
 };
 
 export type SportLiveEvent = {
+  broadcast?: import("../dartsLive/types").LiveBroadcast;
   id: string;
   liveAsOf?: string | null;
   title: string;

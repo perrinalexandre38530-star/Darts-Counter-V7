@@ -1,3 +1,4 @@
+export type LiveBroadcast = { name:string; logoUrl?:string; watchUrl?:string };
 import type { DartsOrganizationRef } from "../sportsLive/dartsOrganizationMetadata";
 export type DartsLiveRegion =
   | "global"
@@ -102,6 +103,7 @@ export type DartsLivePlayer = {
 };
 
 export type DartsLiveFixture = {
+  broadcast?: LiveBroadcast;
   id: string;
   competition?: string | null;
   round?: string | null;
@@ -128,6 +130,7 @@ export type DartsLiveResult = {
 };
 
 export type DartsLiveMatch = {
+  broadcast?: LiveBroadcast;
   id: string;
   liveAsOf?: string | null;
   competition?: string | null;
