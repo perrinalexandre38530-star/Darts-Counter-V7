@@ -1,4 +1,5 @@
 import React from "react";
+import { buildLivePlanSteps } from "../../stats/trainingPlayInsights";
 import TrainingPlayLayout from "../../ui/TrainingPlayLayout";
 import TrainingDartPad from "../../ui/TrainingDartPad";
 import { standardTrainingInput } from "../../lib/adaptiveTrainingInput";
@@ -391,7 +392,7 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
   const s = stateRef.current;
   const target = exercise.engine === "target_hits" ? exercise.target || "—" : exercise.engine === "sequence" ? sequence[Math.min(s.progress, Math.max(0, sequence.length - 1))] || "—" : exercise.engine === "checkout" ? String(Math.max(0, goal - s.checkoutTotal)) : String(Math.max(0, goal - s.points));
   const progressValue = exercise.engine === "score_darts" ? Math.min(s.points, goal) : exercise.engine === "checkout" ? Math.min(s.checkoutTotal, goal) : Math.min(s.progress, goal);
-  const preciseDartsLive = Math.max(0, s.darts - s.quickDarts);
+  const preciseDartsLive = Math.max(0, s.darts - (s.quickDarts || 0));
   const liveAccuracy = preciseDartsLive ? s.hits / preciseDartsLive * 100 : null;
   const liveCompletion = Math.max(0, Math.min(100, progressValue / goal * 100));
   const livePerformance = s.darts ? Math.round(liveAccuracy === null ? liveCompletion : liveCompletion * .65 + liveAccuracy * .35) : null;
@@ -406,6 +407,10 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
       participantIndex={Number(config?.activeParticipantIndex || 0) + 1}
       participantTotal={Number(config?.activeParticipantTotal || 1)}
       historyExerciseId={exercise.id}
+      historyParticipantId={accountParticipantId}
+      sessionStartedAt={startedAtRef.current}
+      performanceFinal={!!result}
+      planSteps={isProgram ? buildLivePlanSteps(programIds.map(id=>getTrainingExercise(id).title),stepIndex,programResults) : undefined}
       performance={result?.metrics?.performanceScore ?? livePerformance}
       performanceTarget={isProgram ? liveStepCoach.targetScore : undefined}
       playerScore={s.points}

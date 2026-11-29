@@ -623,3 +623,35 @@
  .mssTrainingPlayMain:has(.mssAdaptiveKeys[data-density="medium"]) .mssTrainingPlayOverview {max-height:none;overflow:visible;}
 }
 @media (orientation:landscape) { .mssAdaptiveKeys[data-density="medium"] {grid-auto-rows:44px;} }
+
+/* P7 — compact plan strip, historical insights in dedicated floating panels. */
+.mssTrainingPlay .mssTrainingPlayerIdentity {padding:3px 2px;}
+.mssTrainingPlay .mssTrainingTargetPanel {margin:2px;}
+.mssTrainingPlanStrip {display:grid;gap:5px;padding:5px 4px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;flex:none;min-width:0;}
+.mssTrainingPlanStrip > span:first-child {display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:10px;color:var(--training-play-accent);}
+.mssTrainingPlanStrip small {color:#b8c6d2;font-size:10px;}
+.mssTrainingPlanSegments {display:flex;gap:3px;}
+.mssTrainingPlanSegments i {flex:1;height:6px;border-radius:4px;background:#ffffff19;}
+.mssTrainingPlanSegments i[data-status="current"] {background:var(--training-play-accent);box-shadow:0 0 5px var(--training-play-accent);}
+.mssTrainingPlanSegments i[data-status="success"] {background:#55dba3;}
+.mssTrainingPlanSegments i[data-status="failed"] {background:#d9a353;}
+.mssTrainingPlanSegments i[data-status="unknown"] {background:#8391a2;}
+.mssTrainingInsightTabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:4px 0 12px;}
+.mssTrainingInsightTabs button {min-height:40px;min-width:0;border:1px solid #ffffff24;background:#141a25;color:#c4cbd5;border-radius:9px;font-size:clamp(9px,2.4vw,12px);font-weight:850;cursor:pointer;}
+.mssTrainingInsightTabs button[aria-pressed="true"] {border-color:var(--training-play-accent);color:var(--training-play-accent);background:color-mix(in srgb,var(--training-play-accent) 12%,#141a25);}
+.mssTrainingInsightHero {display:grid;justify-items:center;gap:5px;text-align:center;margin-bottom:12px;padding:14px;border:1px solid color-mix(in srgb,var(--training-play-accent) 35%,transparent);border-radius:13px;background:color-mix(in srgb,var(--training-play-accent) 6%,#11151e);color:var(--training-play-accent);}
+.mssTrainingInsightHero small {font-size:10px;font-weight:850;letter-spacing:.4px;}
+.mssTrainingInsightHero strong {font-size:clamp(28px,8vw,40px);line-height:1.1;color:#f4f5f8;font-variant-numeric:tabular-nums;}
+.mssTrainingInsightHero span {font-size:12px;color:#c4cbd5;}
+.mssTrainingHistoryBars h3 {font-size:11px;margin:0;color:var(--training-play-accent);}
+.mssTrainingHistoryBars > div {grid-template-columns:minmax(72px,105px) minmax(0,1fr) 52px;}
+.mssTrainingHistoryBars b {text-align:right;}
+.mssTrainingPlanDetails {display:grid;gap:7px;}
+.mssTrainingPlanDetails > div {display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:9px;padding:9px;border:1px solid #ffffff18;border-radius:10px;background:#ffffff05;font-size:12px;}
+.mssTrainingPlanDetails > div[data-status="current"] {border-color:var(--training-play-accent);}
+.mssTrainingPlanDetails > div[data-status="success"] > b {color:#55dba3;}
+.mssTrainingPlanDetails > div[data-status="failed"] > b {color:#d9a353;}
+.mssTrainingPlanDetails small {display:block;margin-top:3px;color:#a7b4c1;font-size:10px;}
+.mssTrainingPlanDetails strong {font-variant-numeric:tabular-nums;}
+@media (orientation:portrait) { .mssTrainingPlayMain:has(.mssTrainingPlanStrip) {overflow-y:auto;} .mssTrainingPlayMain:has(.mssTrainingPlanStrip) .mssTrainingPlayOverview {flex:0 0 auto;max-height:none;overflow:visible;} .mssTrainingPlayMain:has(.mssTrainingPlanStrip) .mssTrainingInput {min-height:240px;flex:1 0 auto;} }
+@media (orientation:landscape) { .mssTrainingPlayOverview {min-height:0;max-height:100%;overflow-y:auto;} }

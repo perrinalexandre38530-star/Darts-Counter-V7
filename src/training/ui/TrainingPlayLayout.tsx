@@ -4,6 +4,7 @@ import TrainingHeader from "./TrainingHeader";
 import HubGlyph from "./TrainingHubGlyph";
 import { BottomNavIcon } from "../../components/BottomNav";
 import { getTrainingDetailedSessions } from "../stats/trainingStatsHub";
+import { buildExerciseInsights, previousExerciseSessions, type TrainingPlanStep } from "../stats/trainingPlayInsights";
 import "./trainingResponsive.css";
 
 export type TrainingKpi = {
@@ -19,7 +20,7 @@ export default function TrainingPlayLayout({
   title, tickerId, rules, onExit, eyebrow, target, targetHint, progress, kpis,
   participant, participantIndex, participantTotal, playerScore,
   playerScoreLabel = "POINTS", sessionObjective, roundLabel,
-  dartsPlayed = 0, stats, coach, config, actions, statsContent, onStats, onConfig, onActions, historyExerciseId, performance, performanceTarget, children,
+  dartsPlayed = 0, stats, coach, config, actions, statsContent, onStats, onConfig, onActions, historyExerciseId, historyParticipantId, sessionStartedAt, performance, performanceTarget, planSteps, performanceFinal, children,
 }: {
   title: string;
   tickerId?: string;
@@ -47,12 +48,16 @@ export default function TrainingPlayLayout({
   onConfig?: () => void;
   onActions?: () => void;
   historyExerciseId?: string;
+  historyParticipantId?: string | null;
+  sessionStartedAt?: number;
+  planSteps?: TrainingPlanStep[];
+  performanceFinal?: boolean;
   performance?: number | null;
   performanceTarget?: number;
   children: React.ReactNode;
 }) {
   const { theme } = useTheme();
-  const [panel, setPanel] = React.useState<"stats" | "performance" | "records" | "rules" | "actions" | "config" | "player" | null>(null);
+  const [panel, setPanel] = React.useState<"stats" | "performance" | "records" | "rules" | "actions" | "config" | "player" | "plan" | null>(null);
   React.useEffect(() => {
     if (!panel) return;
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setPanel(null); };
@@ -95,19 +100,20 @@ export default function TrainingPlayLayout({
   const portraitName = String(participant?.name || "Joueur");
   const avatar = participant?.avatarDataUrl || participant?.avatarUrl || undefined;
   const detailStats = [...(stats || []), ...shownKpis.filter(k => !(stats || []).some(s => s.label === k.label))];
+  const historyId = historyParticipantId ?? participant?.id;
   const history = React.useMemo(() => {
-    if (!historyExerciseId || !participant?.id) return [];
-    try { return getTrainingDetailedSessions({modeId:"training_lab",participantId:String(participant.id)})
-      .filter(row => String(row.metrics?.exerciseId || row.config?.exerciseId || "") === historyExerciseId); }
+    if (!historyExerciseId || !historyId) return [];
+    try { return previousExerciseSessions(getTrainingDetailedSessions({modeId:"training_lab",participantId:String(historyId)}), historyExerciseId, sessionStartedAt); }
     catch { return []; }
-  }, [historyExerciseId, participant?.id, panel]);
-  const historicalScores = history.filter(row => row.metrics?.performanceScore != null && Number.isFinite(Number(row.metrics.performanceScore)))
-    .map(row => Math.round(Math.max(0,Math.min(100,Number(row.metrics?.performanceScore)))));
-  const bestPerformance = historicalScores.length ? Math.max(...historicalScores) : null;
-  const recentScores = historicalScores.slice(0,5);
-  const recentAverage = recentScores.length ? Math.round(recentScores.reduce((a,b)=>a+b,0)/recentScores.length) : null;
-  const scoreText = (value?: number | null) => value == null ? "—" : `${Math.round(value)}/100`;
-  const panelLabels = { stats:"STATISTIQUES", performance:"PERFORMANCES", records:"RECORDS PERSONNELS", rules:"RÈGLES", actions:"ACTIONS", config:"CONFIGURATION", player:"JOUEUR ACTIF" };
+  }, [historyExerciseId, historyId, panel, sessionStartedAt]);
+  const insights = React.useMemo(()=>buildExerciseInsights(history),[history]);
+  const bestPerformance = insights.best?.score ?? null;
+  const scoreText = (value?: number | null) => value == null || !Number.isFinite(value) ? "—" : `${Math.round(value)}/100`;
+  const dateText = (value?:number) => value && Number.isFinite(value) ? new Date(value).toLocaleDateString(undefined,{day:"2-digit",month:"short",year:"numeric"}) : "Date indisponible";
+  const delta = performance != null && insights.last ? Math.round(performance) - insights.last.score : null;
+  const deltaText = delta == null ? "—" : `${delta > 0 ? "+" : ""}${delta} pts`;
+  const completedSteps = planSteps?.filter(step=>step.status === "success" || step.status === "failed" || step.status === "unknown").length ?? 0;
+  const panelLabels = { stats:"STATISTIQUES", performance:"PERFORMANCES", records:"RECORDS PERSONNELS", rules:"RÈGLES", actions:"ACTIONS", config:"CONFIGURATION", player:"JOUEUR ACTIF", plan:"PROGRESSION DU PLAN" };
   const centerFamily = tickerId === "training_center" || tickerId === "finish_do";
   const accent = centerFamily ? "#ff9f8b" : "#68eaff";
 
@@ -131,6 +137,10 @@ export default function TrainingPlayLayout({
           <div><strong>{eyebrow || title}</strong>{sessionObjective && <small>{sessionObjective}</small>}</div>
           <span>TOUR <b>{roundLabel ?? Math.floor(dartCount / 3) + 1}</b></span>
         </section>
+        {!!planSteps?.length && <button type="button" className="mssTrainingPlanStrip" onClick={()=>setPanel("plan")} aria-label={`Détail du plan : ${completedSteps} étapes terminées sur ${planSteps.length}`}>
+          <span><b>PLAN D’ENTRAÎNEMENT</b><small>{completedSteps}/{planSteps.length} terminées ›</small></span>
+          <span className="mssTrainingPlanSegments">{planSteps.map((step,i)=><i key={i} data-status={step.status} title={`${i+1}. ${step.title}`} />)}</span>
+        </button>}
         {progress && <section className="mssTrainingProgress" aria-label="Progression de l'exercice">
           <div className="mssTrainingProgressCopy"><span>{progress.label || "PROGRESSION"}</span><strong>{Math.min(safeValue, safeMax)} / {safeMax}</strong></div>
           <div className="mssTrainingProgressTrack"><div style={{ width: `${pct}%` }}/></div>
@@ -158,14 +168,17 @@ export default function TrainingPlayLayout({
     {panel && <div className="mssTrainingStatsBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPanel(null); }}>
       <section className="mssTrainingStatsSheet" role="dialog" aria-modal="true" aria-label={panelLabels[panel]}>
         <div className="mssTrainingStatsTop"><div><small>{panelLabels[panel]}</small><h2>{eyebrow || title}</h2></div><button type="button" onClick={() => setPanel(null)} aria-label="Fermer">×</button></div>
+        {(["stats","performance","records"].includes(panel) && historyExerciseId) && <nav className="mssTrainingInsightTabs" aria-label="Indicateurs"><button type="button" aria-pressed={panel==="stats"} onClick={()=>setPanel("stats")}>STATS</button><button type="button" aria-pressed={panel==="performance"} onClick={()=>setPanel("performance")}>PERFORMANCES</button><button type="button" aria-pressed={panel==="records"} onClick={()=>setPanel("records")}>RECORDS</button></nav>}
         {panel === "performance" ? <>
-          <div className="mssTrainingStatsGrid"><div><small>PERFORMANCE EN COURS</small><strong>{scoreText(performance)}</strong></div>{performanceTarget != null && <div><small>OBJECTIF AWENA</small><strong>{scoreText(performanceTarget)}</strong></div>}<div><small>MOYENNE DES 5 DERNIÈRES</small><strong>{scoreText(recentAverage)}</strong></div><div><small>SESSIONS MESURÉES</small><strong>{historicalScores.length}</strong></div></div>
-          {recentScores.length > 0 && <div className="mssTrainingHistoryBars" aria-label="Cinq dernières performances">{recentScores.map((score,i)=><div key={i}><span>{i===0?"Dernière":`−${i+1}`}</span><div><i style={{width:`${score}%`}}/></div><b>{score}/100</b></div>)}</div>}
+          <div className="mssTrainingInsightHero"><small>{performanceFinal ? "PERFORMANCE FINALE" : "PERFORMANCE EN COURS · PROVISOIRE"}</small><strong>{scoreText(performance)}</strong>{performanceTarget != null && <span>Objectif Awena : {scoreText(performanceTarget)}</span>}</div>
+          <div className="mssTrainingStatsGrid"><div><small>DERNIÈRE PERFORMANCE</small><strong>{scoreText(insights.last?.score)}</strong>{insights.last && <span>{dateText(insights.last.row.endedAt)}</span>}</div><div><small>ÉCART À LA DERNIÈRE</small><strong>{deltaText}</strong>{!performanceFinal && <span>Comparaison provisoire</span>}</div><div><small>MOYENNE DES 5 DERNIÈRES</small><strong>{scoreText(insights.average)}</strong><span>{insights.recent.length} séance(s) mesurée(s)</span></div><div><small>SESSIONS MESURÉES</small><strong>{insights.measuredCount}</strong></div></div>
+          {insights.recent.length > 0 ? <div className="mssTrainingHistoryBars" aria-label="Cinq dernières performances"><h3>HISTORIQUE RÉCENT</h3>{insights.recent.map(({row,score},i)=><div key={row.id || i}><span>{dateText(row.endedAt)}</span><div><i style={{width:`${score}%`}}/></div><b>{score}/100</b></div>)}</div> : <p>Aucune performance précédente mesurée pour cet exercice et ce joueur.</p>}
           {performance == null && <p>La performance sera affichée dès que cet exercice fournit un résultat mesurable.</p>}
         </> : panel === "records" ? <>
-          <div className="mssTrainingStatsGrid"><div><small>MEILLEURE PERFORMANCE</small><strong>{scoreText(bestPerformance)}</strong></div><div><small>SÉANCES ENREGISTRÉES</small><strong>{history.length}</strong></div><div><small>OBJECTIFS VALIDÉS</small><strong>{history.filter(row=>row.success).length}</strong></div><div><small>SCORE BRUT MAX.</small><strong>{history.length ? Math.max(...history.map(row=>row.points)) : "—"}</strong></div></div>
-          <p>{history.length ? "Records personnels de cet exercice, issus des séances enregistrées du joueur actif." : "Aucune séance enregistrée pour cet exercice et ce joueur."}</p>
-        </> : panel === "rules" ? <div>{rules || <p>Suivez votre objectif et validez chaque volée.</p>}</div> : panel === "config" ? <div>{config || <><p>{sessionObjective || eyebrow || title}</p>{progress && <p>{progress.label || "Objectif"} : {safeMax}</p>}<p>Les paramètres de cet exercice restent fixes pendant la séance.</p></>}</div> : panel === "actions" ? <div className="mssTrainingActionList">{actions}{coach && <div><strong>AWENA</strong>{coach}</div>}<button type="button" onClick={()=>setPanel(null)}>REPRENDRE</button><button type="button" onClick={()=>{setPanel(null);onExit();}}>QUITTER L’EXERCICE</button></div> : panel === "player" ? <div className="mssTrainingPlayerDetails">{avatar && <img src={avatar} alt=""/>}<strong>{portraitName}</strong><p>{playerScoreLabel} : {playerScore ?? 0}</p>{Number(participantTotal || 1)>1 && <p>Joueur {participantIndex || 1} / {participantTotal}</p>}</div> : <>
+          <div className="mssTrainingInsightHero"><HubGlyph name="records" size={28}/><small>MEILLEURE PERFORMANCE</small><strong>{scoreText(bestPerformance)}</strong>{insights.best && <span>{dateText(insights.best.row.endedAt)}</span>}</div>
+          <div className="mssTrainingStatsGrid"><div><small>SÉANCES ENREGISTRÉES</small><strong>{history.length}</strong></div><div><small>OBJECTIFS VALIDÉS</small><strong>{insights.successes}/{history.length}</strong><span>{insights.successRate == null ? "—" : `${insights.successRate} % de réussite`}</span></div><div><small>SCORE BRUT MAX.</small><strong>{insights.maxPoints ?? "—"}</strong></div><div><small>MOINS DE FLÉCHETTES · RÉUSSITE</small><strong>{insights.fewestDarts ?? "—"}</strong></div></div>
+          <p>{history.length ? "Records des séances précédentes de cet exercice, pour le joueur actif. Le résultat actuel sera ajouté après la séance." : "Aucune séance précédente enregistrée pour cet exercice et ce joueur."}</p>
+        </> : panel === "plan" ? <div className="mssTrainingPlanDetails">{planSteps?.map((step,i)=><div key={i} data-status={step.status}><b>{i+1}</b><span>{step.title}<small>{({success:"Réussi",failed:"À retravailler",current:"En cours",pending:"À venir",unknown:"Terminée · résultat indisponible"})[step.status]}</small></span><strong>{scoreText(step.performance)}</strong></div>)}</div> : panel === "rules" ? <div>{rules || <p>Suivez votre objectif et validez chaque volée.</p>}</div> : panel === "config" ? <div>{config || <><p>{sessionObjective || eyebrow || title}</p>{progress && <p>{progress.label || "Objectif"} : {safeMax}</p>}<p>Les paramètres de cet exercice restent fixes pendant la séance.</p></>}</div> : panel === "actions" ? <div className="mssTrainingActionList">{actions}{coach && <div><strong>AWENA</strong>{coach}</div>}<button type="button" onClick={()=>setPanel(null)}>REPRENDRE</button><button type="button" onClick={()=>{setPanel(null);onExit();}}>QUITTER L’EXERCICE</button></div> : panel === "player" ? <div className="mssTrainingPlayerDetails">{avatar && <img src={avatar} alt=""/>}<strong>{portraitName}</strong><p>{playerScoreLabel} : {playerScore ?? 0}</p>{Number(participantTotal || 1)>1 && <p>Joueur {participantIndex || 1} / {participantTotal}</p>}</div> : <>
         {statsContent}
         <div className="mssTrainingStatsGrid">{detailStats.map((item, i) => <div key={`${item.label}-${i}`}><small>{item.label}</small><strong>{item.value}</strong>{item.sub && <span>{item.sub}</span>}</div>)}</div>
         {progress && <div className="mssTrainingStatsSummary">Progression : {Math.round(pct)} % • {Math.min(safeValue, safeMax)} / {safeMax} · {progress.label || "EXERCICE"}</div>}

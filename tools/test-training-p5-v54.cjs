@@ -51,7 +51,7 @@ let panel=null; const react={createElement:(type,props,...children)=>({type,prop
 let scope;
 const fakeHistory=[{metrics:{exerciseId:'repeat_t20_6',performanceScore:81},success:true,points:120},{metrics:{exerciseId:'other',performanceScore:99},success:true,points:900}];
 const uiModule={exports:{}};const stub=()=>null;
-const req=name=>name==='react'?react:name.includes('ThemeContext')?{useTheme:()=>({theme:{bg:'#000',text:'#fff'}})}:name.includes('trainingStatsHub')?{getTrainingDetailedSessions:f=>(scope=f,fakeHistory)}:name.includes('BottomNav')?{BottomNavIcon:stub}:name.endsWith('.css')?{}:stub;
+const req=name=>name==='react'?react:name.includes('ThemeContext')?{useTheme:()=>({theme:{bg:'#000',text:'#fff'}})}:name.includes('trainingPlayInsights')?require('../src/training/stats/trainingPlayInsights.ts'):name.includes('trainingStatsHub')?{getTrainingDetailedSessions:f=>(scope=f,fakeHistory)}:name.includes('BottomNav')?{BottomNavIcon:stub}:name.endsWith('.css')?{}:stub;
 new Function('require','module','exports',layoutJS)(req,uiModule,uiModule.exports);
 const render=()=>uiModule.exports.default({title:'Test',tickerId:'training_center',onExit:()=>{},target:'T20',participant:{id:'ninja',name:'Ninja'},historyExerciseId:'repeat_t20_6',performance:47,performanceTarget:55,children:null});
 const find=(node,pred)=>node&&typeof node==='object'?[...(pred(node)?[node]:[]),...(node.children||[]).flatMap(x=>find(x,pred))]:[];

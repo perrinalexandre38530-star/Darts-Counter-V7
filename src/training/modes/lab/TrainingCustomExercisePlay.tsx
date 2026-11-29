@@ -348,6 +348,9 @@ export default function TrainingCustomExercisePlay({config,onExit,onStartCorrect
     <TrainingPlayLayout title="Centre d'entraînement" tickerId="training_center" onExit={handleExit} participant={config?.activeParticipant}
       rules={<><p><b>{exercise.title}</b></p><p>{exercise.subtitle}</p><p>Objectif suivant : {rule.level1Label||"progresser"}.</p></>}
       historyExerciseId={exercise.id}
+      historyParticipantId={participantId}
+      sessionStartedAt={startedAt.current}
+      performanceFinal={!!result}
       performance={result?.metrics?.performanceScore ?? null}
       playerScore={rule.kind === "x01_restricted" ? s.remaining : s.points} playerScoreLabel={rule.kind === "x01_restricted" ? "RESTE" : "SCORE"}
       sessionObjective={rule.level1Label || (rule.durationSec ? `Objectif en ${Math.ceil(rule.durationSec / 60)} minutes` : "Atteindre la cible affichée")}
