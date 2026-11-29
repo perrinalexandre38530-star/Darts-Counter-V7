@@ -1,3 +1,4 @@
+import { RECENT_RULES } from "./AwenaRecentVariantsP2B";
 import { dartsGameRegistry } from "../games/dartsGameRegistry";
 
 export type AwenaModeConfigDetail = {
@@ -442,6 +443,8 @@ function fallbackDetailFromRegistry(modeId: string): AwenaModeConfigDetail | nul
 export function getAwenaModeConfigDetail(modeId?: string | null): AwenaModeConfigDetail | null {
   if (!modeId) return null;
   const id = String(modeId);
+  const recent = RECENT_RULES[id];
+  if (recent) return { options: recent.options, variants: recent.variants, victory: recent.sections[recent.sections.length - 1][1] };
   return DETAILS[id] || fallbackDetailFromRegistry(id);
 }
 

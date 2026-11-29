@@ -1,3 +1,4 @@
+import { mergeTrainingArchive, persistTrainingArchive } from "./trainingSessionArchive";
 // ============================================
 // src/training/stats/trainingStatsHub.ts
 // Training V3 — agrégats locaux + sessions détaillées.
@@ -341,34 +342,34 @@ export function recordTrainingParticipantSession(
   } catch {}
 }
 
-function loadDetailedSessions(): TrainingDetailedSession[] {
+function loadDetailedSessions(includeArchive = true): TrainingDetailedSession[] {
   try {
     const raw = localStorage.getItem(KEY_SESSIONS_V3);
     const parsed = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
 
-    return parsed
+    const recent = parsed
       .filter((row) => row && typeof row === "object" && row.id && row.modeId)
-      .map((row) => ({
-        ...row,
-        modeId: canonicalModeId(row.modeId),
-      })) as TrainingDetailedSession[];
+      .map((row) => ({ ...row, modeId: canonicalModeId(row.modeId) })) as TrainingDetailedSession[];
+    return includeArchive ? mergeTrainingArchive("individual", recent) : recent;
   } catch {
     return [];
   }
 }
 
-function saveDetailedSessions(rows: TrainingDetailedSession[]) {
+function saveDetailedSessions(rows: TrainingDetailedSession[]): boolean {
   try {
     localStorage.setItem(
       KEY_SESSIONS_V3,
-      JSON.stringify(rows.slice(0, MAX_DETAILED_SESSIONS))
+      JSON.stringify(rows)
     );
-    window.dispatchEvent(new Event("dc-training-history-updated"));
-  } catch {}
+  } catch (error) { window.dispatchEvent(new CustomEvent("dc-training-storage-error", { detail: { message: String(error) } })); return false; }
+  persistTrainingArchive("individual", rows, MAX_DETAILED_SESSIONS);
+  try { window.dispatchEvent(new Event("dc-training-history-updated")); } catch {}
+  return true;
 }
 
-export function recordTrainingDetailedSession(input: TrainingDetailedSession) {
+export function recordTrainingDetailedSession(input: TrainingDetailedSession, _options?: { requireDurableSave?: boolean }) {
   const endedAt = Math.max(0, Number(input.endedAt || Date.now()) || Date.now());
   const startedAt = Math.min(endedAt, Math.max(0, Number(input.startedAt || endedAt) || endedAt));
   const darts = Math.max(0, Math.floor(Number(input.darts) || 0));
@@ -406,9 +407,10 @@ export function recordTrainingDetailedSession(input: TrainingDetailedSession) {
   const existing = loadDetailedSessions();
   const previous = existing.find(row => row.id === record.id);
   if (previous) return previous; // same session must not increment counters or emit twice
-  const rows = existing;
+  const rows = loadDetailedSessions(false);
   rows.unshift(record);
-  saveDetailedSessions(rows);
+  const saved = saveDetailedSessions(rows);
+  if (!saved) throw new Error("Enregistrement détaillé impossible : stockage local indisponible.");
 
   const meta = {
     ...(record.metrics || {}),
@@ -461,7 +463,7 @@ export function getTrainingDetailedSessions(filter?: {
   const modeId = filter?.modeId ? canonicalModeId(filter.modeId) : "";
   const participantId = filter?.participantId == null ? "" : String(filter.participantId);
   const groupSessionId = filter?.groupSessionId == null ? "" : String(filter.groupSessionId);
-  const limit = Math.max(1, Math.min(MAX_DETAILED_SESSIONS, Number(filter?.limit || MAX_DETAILED_SESSIONS)));
+  const limit = Math.max(1, Number(filter?.limit ?? Infinity) || 1);
 
   return loadDetailedSessions()
     .filter(
@@ -474,12 +476,12 @@ export function getTrainingDetailedSessions(filter?: {
     .slice(0, limit);
 }
 
-function loadGroupSessions(): TrainingGroupSession[] {
+function loadGroupSessions(includeArchive = true): TrainingGroupSession[] {
   try {
     const raw = localStorage.getItem(KEY_GROUP_SESSIONS_V4);
     const parsed = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
-    return parsed
+    const recent = parsed
       .filter((row) => row && typeof row === "object" && row.id && row.modeId)
       .map((row) => ({
         ...row,
@@ -490,6 +492,7 @@ function loadGroupSessions(): TrainingGroupSession[] {
         endedAt: Math.max(0, Number(row.endedAt) || 0),
         participants: Array.isArray(row.participants) ? row.participants : [],
       })) as TrainingGroupSession[];
+    return includeArchive ? mergeTrainingArchive("group", recent) : recent;
   } catch {
     return [];
   }
@@ -497,9 +500,13 @@ function loadGroupSessions(): TrainingGroupSession[] {
 
 function saveGroupSessions(rows: TrainingGroupSession[]) {
   try {
-    localStorage.setItem(KEY_GROUP_SESSIONS_V4, JSON.stringify(rows.slice(0, MAX_GROUP_SESSIONS)));
+    localStorage.setItem(KEY_GROUP_SESSIONS_V4, JSON.stringify(rows));
+    persistTrainingArchive("group", rows, MAX_GROUP_SESSIONS);
     window.dispatchEvent(new Event("dc-training-group-history-updated"));
-  } catch {}
+  } catch (error) {
+    window.dispatchEvent(new CustomEvent("dc-training-storage-error", { detail: { message: String(error) } }));
+    throw error;
+  }
 }
 
 export function recordTrainingGroupSession(input: TrainingGroupSession) {
@@ -534,7 +541,7 @@ export function recordTrainingGroupSession(input: TrainingGroupSession) {
     participants,
   };
 
-  const rows = loadGroupSessions().filter((row) => row.id !== record.id);
+  const rows = loadGroupSessions(false).filter((row) => row.id !== record.id);
   rows.unshift(record);
   saveGroupSessions(rows);
   return record;
@@ -542,7 +549,7 @@ export function recordTrainingGroupSession(input: TrainingGroupSession) {
 
 export function getTrainingGroupSessions(filter?: { modeId?: string; limit?: number }): TrainingGroupSession[] {
   const modeId = filter?.modeId ? canonicalModeId(filter.modeId) : "";
-  const limit = Math.max(1, Math.min(MAX_GROUP_SESSIONS, Number(filter?.limit || MAX_GROUP_SESSIONS)));
+  const limit = Math.max(1, Number(filter?.limit ?? Infinity) || 1);
   return loadGroupSessions()
     .filter((row) => !modeId || row.modeId === modeId)
     .sort((a, b) => b.endedAt - a.endedAt)

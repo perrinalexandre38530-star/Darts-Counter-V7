@@ -2,6 +2,7 @@
  * Ne lit ni l'Historique compétitif, ni les classements en ligne.
  * Les comparaisons ne sont autorisées qu'à fiche ET configuration de règles identiques.
  */
+import { CHAIN_ID, chainConfigKey, type ChainConfig } from '../../lib/challengeChains.ts';
 import type { ChallengeTrainingPreset } from '../catalog/challengeTrainingCatalog';
 import type { TrainingDetailedSession } from '../stats/trainingStatsHub';
 
@@ -38,6 +39,7 @@ function canonical(value: unknown): unknown {
 
 export function challengeRulesFingerprint(config: Record<string, unknown> | undefined): string {
   if (!config) return '';
+  if (config.catalogChallengeId === CHAIN_ID) return chainConfigKey(config as ChainConfig);
   return JSON.stringify(RULE_KEYS.map((key) => [key, canonical(config[key] ?? null)]));
 }
 

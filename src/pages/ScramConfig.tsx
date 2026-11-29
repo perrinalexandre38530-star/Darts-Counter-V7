@@ -1,5 +1,4 @@
 // @ts-nocheck
-import NativeStartOrderConfig from '../components/NativeStartOrderConfig';
 // =============================================================
 // src/pages/ScramConfig.tsx
 // SCRAM — configuration avec le sélecteur participants EXACT de X01
@@ -7,7 +6,7 @@ import NativeStartOrderConfig from '../components/NativeStartOrderConfig';
 
 import React from "react";
 import DartsRelatedModesPanel from "../components/DartsRelatedModesPanel";
-import { MssClassicConfigFlow, MssClassicOverview } from "../components/config/MssClassicConfigFlow";
+import { MssClassicConfigFlow, MssClassicOverview, MssClassicRecap } from "../components/config/MssClassicConfigFlow";
 import MssKillerPlayersShared from "../components/config/MssKillerPlayersShared";
 import { MssKillerParticipantMode } from "../components/config/MssKillerParticipantProtocol";
 import MssScramAwenaTip from "../components/config/MssScramAwenaTip";
@@ -18,6 +17,7 @@ import InfoDot from "../components/InfoDot";
 import OptionRow from "../components/OptionRow";
 import OptionSelect from "../components/OptionSelect";
 import MssKillerBooleanToggle from "../components/config/MssKillerBooleanToggle";
+import { MssInputMethodChoice } from "../components/config/MssPremiumConfig";
 import PageHeader from "../components/PageHeader";
 import PlayerPagedSelector from "../components/PlayerPagedSelector";
 import Section from "../components/Section";
@@ -695,7 +695,7 @@ export default function ScramConfig(props: any) {
       />
 
       <div style={{ width: "100%", maxWidth: "100%", minWidth: 0, boxSizing: "border-box", padding: "12px 12px 0", overflowX: "hidden" }}>
-        <MssClassicConfigFlow title="SCRAM" steps={["Awena vous explique", "Participants", "Règles", "Fiche de partie"]}
+        <MssClassicConfigFlow title="SCRAM" steps={["Awena vous explique", "Joueurs ou équipes", "Sélection", "Règles", "Saisie", "Récapitulatif"]}
           step={scramStep} view={scramView} accent={primary} progressiveSingleLine summary={`${selectedIds.length} joueur(s) · ${participantMode === "teams" ? "équipes" : "individuel"}`}
           onStep={setScramStep} onView={setScramView} onHelp={() => setScramHelpOpen(true)} />
         {(scramView === "complete" || scramStep === 0) && <>
@@ -704,8 +704,7 @@ export default function ScramConfig(props: any) {
             accent={primary} onHelp={() => setScramHelpOpen(true)} />
           <DartsRelatedModesPanel gameId="scram" accent={primary} compact onOpenGame={id => { const target=dartsFamilyGameNavigation(id); if(target) go?.(target.tab, target.params); }} />
         </>}
-        {(scramView === "complete" || scramStep === 1) && <>
-        <section style={selectorCard}>
+        {(scramView === "complete" || scramStep === 1) && <section style={selectorCard}>
           <div
             style={{
               fontSize: 12,
@@ -716,12 +715,17 @@ export default function ScramConfig(props: any) {
               marginBottom: 10,
             }}
           >
-            Participants
+            JOUEURS / ÉQUIPES
           </div>
-
           <MssKillerParticipantMode mode={participantMode} accent={primary} onChange={setParticipantMode} />
-          <div style={{height:12}} />
+          <p style={{fontSize:12,color:"#abb7ce",textAlign:"center",marginBottom:0}}>
+            {participantMode === "players" ? "Joueurs individuels, répartis en deux camps pour le SCRAM." : "Deux équipes : sélectionne leurs membres à l’étape suivante."}
+          </p>
+        </section>}
 
+        {(scramView === "complete" || scramStep === 2) && <>
+        <section style={selectorCard}>
+          <div style={{fontSize:12,color:primary,fontWeight:900,letterSpacing:0.7,marginBottom:12}}>SÉLECTION DES PARTICIPANTS</div>
           {participantMode === "players" ? (
             <>
               <MssKillerPlayersShared usageMode="scram" profiles={[...humanProfiles,...scramCreatedProfiles]} bots={[...botProfiles,...scramCreatedBots]}
@@ -780,7 +784,7 @@ export default function ScramConfig(props: any) {
 
         </>}
 
-        {(scramView === "complete" || scramStep === 2) && <Section title="RÈGLES">
+        {(scramView === "complete" || scramStep === 3) && <Section title="RÈGLES">
           <div style={panel}>
             <MssKillerBooleanToggle label="BULL INCLUS" checked={useBull} accent={primary} onChange={setUseBull} />
             <OptionRow label="Premier bloqueur">
@@ -794,7 +798,7 @@ export default function ScramConfig(props: any) {
                 onChange={setFirstStopper}
               />
             </OptionRow>
-            <OptionRow label="Cap de rounds / phase">
+            <OptionRow label="Volées de 3 fléchettes / phase">
               <OptionSelect
                 value={maxRoundsPerPhase}
                 options={[0, 10, 15, 20, 25, 30].map((value) => ({
@@ -804,23 +808,25 @@ export default function ScramConfig(props: any) {
                 onChange={(value: any) => setMaxRoundsPerPhase(Number(value) || 0)}
               />
             </OptionRow>
-            <OptionRow label="Saisie pendant la partie">
-              <OptionSelect
-                value={inputMethod}
-                options={[
-                  { value: "keypad", label: "Keypad compact" },
-                  { value: "dartboard", label: "Cible interactive" },
-                ]}
-                onChange={(value: any) => setInputMethod(value === "dartboard" ? "dartboard" : "keypad")}
-              />
-            </OptionRow>
             <div style={{ marginTop: 9, fontSize: 11.5, opacity: 0.68, lineHeight: 1.35 }}>
-              En duel solo, les noms des deux joueurs remplacent automatiquement les libellés d’équipe. La méthode de saisie choisie ici ne change plus dans l’écran Play.
+              Le bloqueur ferme les secteurs. Le scoreur marque uniquement sur ceux encore ouverts. Les rôles sont inversés à la deuxième phase.
             </div>
           </div>
         </Section>}
 
-        {(scramView === "complete" || scramStep === 3) && <div
+        {(scramView === "complete" || scramStep === 4) && <Section title="MODE DE SAISIE">
+          <div style={panel}>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(0,1fr))",gap:6,maxWidth:340,margin:"0 auto",width:"100%"}}>
+              {(["keypad","dartboard","voice","camera","autodarts"] as const).map(method=><MssInputMethodChoice key={method} icon={method} label={method.toUpperCase()}
+                accent={primary} active={inputMethod===method} disabled={method!=="keypad"&&method!=="dartboard"}
+                onClick={()=>setInputMethod(method as InputMethod)} />)}
+            </div>
+            <strong style={{display:"block",textAlign:"center",marginTop:10,color:primary,fontSize:13}}>{inputMethod==="dartboard" ? "CIBLE" : "KEYPAD"}</strong>
+            <p style={{fontSize:12,color:"#abb7ce",textAlign:"center",marginBottom:0}}>Les méthodes indisponibles restent grisées. Le mode de saisie ne change plus pendant la partie.</p>
+          </div>
+        </Section>}
+
+        {(scramView === "complete" || scramStep === 5) && <div
           style={{
             position: "relative",
             zIndex: 2,
@@ -834,8 +840,14 @@ export default function ScramConfig(props: any) {
           }}
         >
           <div style={{ width: "min(560px, 92%)" }}>
-            
-      <NativeStartOrderConfig />
+            <MssClassicRecap accent={primary} ready={validSelection} entries={[
+              ["Participants", participantMode === "teams" ? "2 équipes" : `${playerModeSelectedIds.length} joueurs / bots`],
+              ["Format", participantMode === "teams" ? "ÉQUIPES" : playerModeSelectedIds.length === 2 ? "DUEL" : "MULTI"],
+              ["Bull", useBull ? "ACTIVÉ" : "DÉSACTIVÉ"],
+              ["Premier bloqueur", firstStopper === "random" ? "ALÉATOIRE" : firstStopper === "A" ? (activeTeamConfigs[0]?.name || "Camp A") : (activeTeamConfigs[1]?.name || "Camp B")],
+              ["Volées / phase", maxRoundsPerPhase === 0 ? "Sans limite" : String(maxRoundsPerPhase)],
+              ["Saisie", inputMethod === "dartboard" ? "CIBLE" : "KEYPAD"],
+            ]} />
       <button
               type="button"
               disabled={!validSelection}

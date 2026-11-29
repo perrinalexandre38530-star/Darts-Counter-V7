@@ -1,3 +1,7 @@
+import { answerAwenaLiveStats } from "./AwenaLiveStatsP5P6";
+import { answerAwenaTrainingP4 } from "./AwenaTrainingP4";
+import { RECENT_RULES } from "./AwenaRecentVariantsP2B";
+import { verifiedRuleSummary } from "./AwenaVerifiedRulesP2";
 import { getAdaptiveCheckoutSuggestionV3, type X01OutModeV3 } from "../lib/x01v3/x01CheckoutV3";
 import { actionsForAwenaMode, allAwenaModes, awenaModesByCategory, findAwenaMode, findAwenaModeById } from "./AwenaKnowledge";
 import { actionForNavigation, actionForSport, actionForSportMode, findAwenaNavigationTopic, findAwenaSport, findAwenaSportMode } from "./AwenaAppKnowledge";
@@ -150,13 +154,15 @@ export function buildAwenaReply(question: string, context: AwenaRuntimeContext):
   const activeMode = mode || rememberedMode;
   const previousTopic = String(context.extra?.awenaKnowledgeTopic || "");
   const followup = /^(oui|oui merci|plus de details|details|detaille|explique davantage|vas y|je veux plus de details)$/.test(q);
+  const liveStatsGuide = answerAwenaLiveStats(question, context);
+  if (liveStatsGuide) return liveStatsGuide;
   const detailId = question.match(/^MSS-REGLES-DETAIL:([a-z0-9_-]+)$/i)?.[1] || (followup ? previousTopic.match(/^mode:([^:]+):rules-summary$/)?.[1] : undefined);
   const detailedMode = detailId ? findAwenaModeById(detailId) : null;
   if (detailedMode) return { text: detailedRulesText(detailedMode), modeId: detailedMode.id, knowledgeTopic: `mode:${detailedMode.id}:rules`, actions: actionsForAwenaMode(detailedMode, context.route) };
   const rulesReply = (selected: NonNullable<typeof activeMode>): AwenaReply => {
     const full = /detail|complet|exhaustif/.test(q);
     const sentences = selected.summary.match(/[^.!?]+(?:[.!?]+|$)/g) || [selected.summary];
-    const summary = sentences.slice(0, 3).join("").trim();
+    const summary = verifiedRuleSummary(selected.id) || sentences.slice(0, 3).join("").trim();
     return { text: full ? detailedRulesText(selected) : `## ${selected.label} — BUT DU JEU\n${summary}\n\nVeux-tu connaître les règles en détail ?`, modeId: selected.id,
       knowledgeTopic: `mode:${selected.id}:${full ? "rules" : "rules-summary"}`,
       actions: [...(!full ? [{ id: `details-${selected.id}`, label: "Oui, toutes les règles", kind: "ask" as const, prompt: `MSS-REGLES-DETAIL:${selected.id}` }] : []), ...actionsForAwenaMode(selected, context.route)] };
@@ -187,9 +193,15 @@ Ma couche Guide Utilisateur V9.2 ajoute **${awenaUserGuideV92Count()} sujets pra
     };
   }
 
+  // Les relances du Training doivent conserver leur sujet même si un mode est mémorisé.
+  if (/^MSS-TRAINING-DETAIL:/i.test(question) || (followup && previousTopic.startsWith("training:"))) {
+    const trainingReply = answerAwenaTrainingP4(question, context);
+    if (trainingReply) return trainingReply;
+  }
+
   // Une question sur un défi CHALLENGE précis passe par le guide partagé avec l'UI.
   // Prioritaire sur la correspondance générique des autres modes Awena.
-  const challengeReply=answerAwenaChallengeQuestion(question);
+  const challengeReply=answerAwenaChallengeQuestion(followup && previousTopic === "challenge:dont-break-the-chain:rules-summary" ? "NE BRISE PAS LA CHAÎNE ! — règles détaillées" : question);
   if(challengeReply)return challengeReply;
 
   // V9.3 MODE PRECISION : les trois actions RÈGLES / CONFIGURATION / RECORDS
@@ -212,6 +224,11 @@ Ma couche Guide Utilisateur V9.2 ajoute **${awenaUserGuideV92Count()} sujets pra
     };
   }
 
+  if (!forcedModeTopic && !context.inGame) {
+    const trainingReply = answerAwenaTrainingP4(question, context);
+    if (trainingReply) return trainingReply;
+  }
+
   // En langage libre, « configuration » est plus spécifique que « règles » :
   // « options/règles de configuration X01 » doit donc rester dans CONFIGURATION.
   if (activeMode && explicitConfigIntent) {
@@ -224,6 +241,11 @@ Ma couche Guide Utilisateur V9.2 ajoute **${awenaUserGuideV92Count()} sujets pra
   }
   if (activeMode && explicitRulesIntent) {
     return rulesReply(activeMode);
+  }
+  if (activeMode && RECENT_RULES[activeMode.id] && /\b(variante|variantes|comment fonctionne|explique|c est quoi|difference|quel bonus)\b/.test(q)) {
+    const recent = RECENT_RULES[activeMode.id];
+    const specific = recent.sections.filter(([title]) => title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).some(word => word.length >= 5 && !["mariachi", "joueurs", "partie"].includes(word) && (` ${q} `).includes(` ${word} `)));
+    return {text: (specific.length ? specific : recent.sections).map(([title, body]) => `## ${title}\n${body}`).join("\n\n"), modeId: activeMode.id, knowledgeTopic: `mode:${activeMode.id}:rules`, actions: actionsForAwenaMode(activeMode, context.route)};
   }
 
   // Compréhension de l'écran courant : « que puis-je faire ici ? »,

@@ -53,9 +53,9 @@ function valueKey(value: unknown): string {
 function scoreIdentity(row: VerifiedDartsScore): string {
   // Match IDs are stable at the source. Otherwise use date, competition and participants,
   // independent of the score, so corrected scores replace earlier publications.
-  if (row.id && !/^darts-result-\d+$/.test(row.id)) return row.id;
+  if (row.id && !/^darts-result-\d+$/.test(row.id) && !/^dartup-\d+-\d{4}-\d{2}-\d{2}/.test(row.id)) return row.id;
   const players = [valueKey(row.winner?.name),valueKey(row.loser?.name)].sort().join("|");
-  return `${row.playedOn}|${valueKey(row.competition)}|${valueKey(row.round)}|${players}`;
+  return `${row.playedOn}|${row.competitionMeta?.countryCode || ""}|${valueKey(row.competition)}|${valueKey(row.round)}|${players}|${row.winner.score}-${row.loser.score}`;
 }
 function validVerifiedResult(row: VerifiedDartsScore): boolean {
   return !!(archivePeriod(String(row.playedOn || "")) && row.competition &&
@@ -82,6 +82,7 @@ export async function appendDartsArchiveMonth(bucket:R2Bucket, period:string, so
   for (let attempt=0;attempt<4;attempt++) {
     const oldObject = await bucket.get(key);
     const prior = oldObject ? await oldObject.json().catch(()=>null) as ArchiveDocument<VerifiedDartsScore>|null : null;
+    if (oldObject && !prior) throw new Error("invalid_existing_archive");
     if (prior && (prior.version !== 2 || prior.sourceId !== sourceId || prior.period !== period || !Array.isArray(prior.results))) throw new Error("invalid_existing_archive");
     if (!prior && !valid.length) return {period,sourceId,received:incoming.length,accepted:0,stored:0,added:0};
     const map = new Map<string,VerifiedDartsScore>();
@@ -136,7 +137,8 @@ export async function searchDartsV2Archive(bucket:R2Bucket|null|undefined,filter
   for (let i=0;i<10;i++) {
     const listing=await bucket.list({prefix,limit:1000,...(marker?{cursor:marker}:{})});
     keys.push(...listing.objects.map((o)=>o.key).filter((key)=>/\/\d{4}\/\d{2}\/[a-z0-9_-]+\.json$/.test(key)));
-    if (!listing.truncated || !listing.cursor) break;
+    if (!listing.truncated) break;
+    if (!listing.cursor || listing.cursor === marker) {truncated=true;break;}
     if (i===9) {truncated=true;break;}
     marker=listing.cursor;
   }
@@ -186,7 +188,7 @@ export async function searchDartsV2Archive(bucket:R2Bucket|null|undefined,filter
 export type CoverageSource = "dartsapi"|"dartup"|"dartconnect";
 export type CoverageRun = {source:CoverageSource;mode:"recent"|"backfill"|"repair";state:"ok"|"empty"|"partial"|"error";accepted:number;updatedAt:string;periods:{period:string;pages:number;complete:boolean}[]};
 export type CoveragePartition = {key:string;source:string;period:string;state:"read"|"unreadable";count:number;countries:Record<string,number>;updatedAt:string|null};
-export type CoveragePage = {year:string;period:string;storage:boolean;indexComplete:boolean;months:{period:string;sources:string[]}[];partitions:CoveragePartition[];nextCursor:string|null;runs:CoverageRun[];providers:{id:CoverageSource;configured:boolean;calendarOnly?:boolean}[];asOf:string};
+export type CoveragePage = {year:string;period:string;storage:boolean;indexComplete:boolean;months:{period:string;sources:string[]}[];partitions:CoveragePartition[];nextCursor:string|null;runs:CoverageRun[];providers:{id:CoverageSource;configured:boolean;calendarOnly?:boolean;historyConfigured?:boolean}[];asOf:string};
 const COVERAGE_RUN_PREFIX="sports-live-results/v2/coverage/runs";
 export async function saveDartsCoverageRun(bucket:R2Bucket,run:CoverageRun) {
   // One latest record per source and mode; no token, URL, raw errors or player data.
@@ -227,7 +229,7 @@ export async function readDartsCoverage(bucket:R2Bucket|undefined,period:string,
     return entry;
   }));
   for(const source of ["dartsapi","dartup","dartconnect"] as const) {
-    for(const mode of (source==="dartsapi"?["recent","backfill","repair"]:["recent"]) as CoverageRun["mode"][]) {
+    for(const mode of (source==="dartsapi"?["recent","backfill","repair"]:["recent","repair"]) as CoverageRun["mode"][]) {
       const obj=await bucket.get(`${COVERAGE_RUN_PREFIX}/${source}/${mode}.json`);
       const run=obj?await obj.json().catch(()=>null) as CoverageRun|null:null;
       if(run?.source===source && run.mode===mode) out.runs.push(run);

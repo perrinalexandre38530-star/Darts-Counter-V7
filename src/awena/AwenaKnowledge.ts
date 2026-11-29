@@ -1,3 +1,4 @@
+import { verifiedRuleSummary } from "./AwenaVerifiedRulesP2";
 import type { AwenaAction } from "./awena.types";
 import { dartsGameRegistry, type DartsGameDef } from "../games/dartsGameRegistry";
 import { getTicker } from "../lib/tickers";
@@ -97,6 +98,13 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 const ALIAS_OVERRIDES: Record<string, string[]> = {
+  mexicain: ["le mexicain", "mariachi", "tortilla", "enchiladas", "mexico", "fiesta mexicaine"],
+  shove_a_penny: ["shove a penny", "shove ha penny", "shove hapenny"],
+  cricket_tactics: ["tactics", "cricket britannique", "cricket etendu"],
+  cricket_master: ["master cricket", "double only", "cricket double only"],
+  cricket_wild_mouse: ["wild mouse", "minnesota cricket"],
+  cricket_english: ["english cricket", "cricket anglais", "batters and bowlers"],
+  cricket_cut_throat: ["cut throat", "cricket cut throat"],
   x01: ["x01", "x zero un", "301", "501", "701", "901"],
   darts_firefighter: ["darts firefighter", "firefighter", "pompier", "pompiers", "incendie", "canadair"],
   darts_poker: ["darts poker", "poker flechettes"],
@@ -116,7 +124,7 @@ const ALIAS_OVERRIDES: Record<string, string[]> = {
   ocean_control: ["ocean control", "ocean's control", "bataille navale"],
   crados: ["crados", "crado", "crasse", "crasses", "contamination", "secteur sale", "zone crado", "zones crado", "douche", "bull douche", "blocage crados", "vol crados", "course au secteur", "course crados", "prise en main", "bull propre contagieux", "carte des zones", "radar crados", "journal crados", "filtres crados", "liste joueurs crados"],
   bss_king: ["bss king", "bss", "boit sans soif", "boit-sans-soif", "ecusson bss", "écusson bss", "trone bss", "trône bss", "couronnement bss", "defi bss", "défi bss"],
-  fifty_one_by_five: ["51 by 5", "51 par 5", "fifty one by five", "cinquante et un par cinq", "division par 5", "divisible par 5", "quotient", "bust 51 by 5"],
+  fifty_one_by_five: ["31 by 5", "71 by 5", "101 by 5", "31 par 5", "71 par 5", "101 par 5", "51 by 5", "51 par 5", "fifty one by five", "cinquante et un par cinq", "division par 5", "divisible par 5", "quotient", "bust 51 by 5"],
   looper: ["looper", "loop", "boucle", "boucles", "cible exacte", "segment exact", "simple interieur", "simple exterieur", "bouclier looper", "vies looper"],
   call_three: ["call three", "call 3", "appel trois", "appelle trois", "trois cibles", "full call", "caller", "phase d appel"],
   steeplechase: ["steeplechase", "steeple chase", "course obstacles", "course autour de la cible", "haies", "t13", "t17", "t8", "t5", "petit simple", "bull final"],
@@ -202,7 +210,7 @@ function aliasesFor(game: DartsGameDef) {
     game.infoTitle,
     game.variantId,
     game.presetVariantId,
-    game.tab,
+    ...(game.baseGame ? [] : [game.tab]),
     ...(ALIAS_OVERRIDES[game.id] || []),
   ].filter(Boolean) as string[];
   return Array.from(new Set(raw.map((value) => normalize(value)).filter(Boolean)));
@@ -236,7 +244,7 @@ function toKnowledge(game: DartsGameDef): AwenaModeKnowledge {
     id: game.id,
     label: game.label,
     aliases: aliasesFor(game),
-    summary: override.summary || game.infoBody,
+    summary: verifiedRuleSummary(game.id) || override.summary || game.infoBody,
     tip: override.tip || defaultTip(game),
     howToPlayInApp: override.howToPlayInApp || defaultHowToPlay(game),
     configRoute: game.tab === "mode_not_ready" ? undefined : game.tab,

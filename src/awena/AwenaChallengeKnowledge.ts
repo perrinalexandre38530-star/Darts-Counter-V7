@@ -1,3 +1,4 @@
+import { CHAIN_SUMMARY, CHAIN_DETAILS } from "./AwenaRecentVariantsP2B";
 /** Les 51 défis partagent leur source de règles avec les fiches CHALLENGE.
  * Aucune copie de textes divergente n'est maintenue côté Awena.
  */
@@ -18,6 +19,11 @@ const badge=(q:string,field:string)=>{
 };
 export function answerAwenaChallengeQuestion(question:string):AwenaReply|null{
  const text=String(question||'');
+ const chainQuestion = /ne brise pas la chaine|free hybride|dont break the chain/.test(norm(text));
+ if(chainQuestion){
+  const full = /detail|complet|exhaustif|variante|configuration|parametre/.test(norm(text));
+  return full ? {text:CHAIN_DETAILS,knowledgeTopic:'challenge:dont-break-the-chain:rules'} : {text:`## NE BRISE PAS LA CHAÎNE ! — BUT DU JEU\n${CHAIN_SUMMARY}\n\nVeux-tu connaître les règles en détail ?`,knowledgeTopic:'challenge:dont-break-the-chain:rules-summary',actions:[{id:'chain-details',kind:'ask',label:'Oui, toutes les règles',prompt:'NE BRISE PAS LA CHAÎNE ! — règles détaillées'}]};
+ }
  if(!/challenge|defi|défi/i.test(text))return null;
  // La fiche envoie toujours « CHALLENGE » et un titre explicite.
  const marker=text.match(/challenge\s*[«"']([^»"']+)[»"']/i)?.[1];

@@ -1,3 +1,6 @@
+import {BottomNavIcon} from "../components/BottomNav";
+import {useLiveUi} from "./LiveUiP7";
+import {liveCountry,liveFlag} from "./liveUiP7";
 import React from "react";
 import DartsCoverageAudit from "./DartsCoverageAudit";
 import DartsOrganizationDirectory from "./DartsOrganizationDirectory";
@@ -11,12 +14,7 @@ import { COUNTRY_NAME_TO_CODE } from "../lib/countryNames";
 
 const CURRENT_YEAR = new Date().getUTCFullYear();
 const YEARS = Array.from({ length: CURRENT_YEAR - 1975 + 1 }, (_, i) => String(CURRENT_YEAR - i));
-const COUNTRIES = Array.from(new Set(Object.values(COUNTRY_NAME_TO_CODE).filter((code) => /^[A-Z]{2}$/.test(code))))
-  .map((code) => {
-    let name = code;
-    try { name = new Intl.DisplayNames(["fr"],{type:"region"}).of(code) || code; } catch {}
-    return {code,name};
-  }).sort((a,b) => a.name.localeCompare(b.name,"fr"));
+const COUNTRY_CODES = Array.from(new Set(Object.values(COUNTRY_NAME_TO_CODE).filter(code=>/^[A-Z]{2}$/.test(code))));
 const INITIAL_VISIBLE = 36;
 
 function normalize(value: unknown) {
@@ -36,10 +34,14 @@ function uniqueRows(rows: DartsLiveResult[], darts = false) {
     return true;
   }).sort((a, b) => String(b.playedOn || "").localeCompare(String(a.playedOn || "")));
 }
-function dateText(date?: string | null) {
+function ResultVisual({sport,logo,country}:{sport:string;logo?:string|null;country?:string|null}){
+ const [failed,setFailed]=React.useState(false);React.useEffect(()=>setFailed(false),[logo]);
+ return <>{logo&&/^https?:\/\//i.test(logo)&&!failed?<img className="msc-p7-logo" alt="" loading="lazy" src={`/api/sports-live/${encodeURIComponent(sport)}/logo?url=${encodeURIComponent(logo)}`} onError={()=>setFailed(true)}/>:null}{liveFlag(country)&&<span className="msc-p7-flag" aria-hidden="true">{liveFlag(country)}</span>}</>;
+}
+function dateText(date?: string | null,lang="fr") {
   if (!date) return "DATE NON PUBLIÉE";
   const parsed = new Date(date.length === 10 ? `${date}T12:00:00Z` : date);
-  return Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat("fr", { day:"2-digit", month:"short", year:"numeric" }).format(parsed) : date;
+  return Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat(lang, { day:"2-digit", month:"short", year:"numeric" }).format(parsed) : date;
 }
 const css = `
 .msc-darts-bible{display:grid;gap:10px;padding:12px;background:linear-gradient(140deg,#131b27,#080d15);border:1px solid #3b4655;border-radius:16px;color:#e8f0f8;min-width:0}
@@ -73,6 +75,8 @@ const css = `
 
 /** Search the server archives and DartsAPI; a source-directory item is never reported as an imported result. */
 export default function DartsResultsExplorer({ localResults = [], fixtures = [], events = [], sources = [], competitionIndex = [], sport = "darts", lang = "fr" }: { localResults?: DartsLiveResult[]; fixtures?: DartsLiveFixture[]; events?: SportLiveEvent[]; sources?: SportLiveSource[]; competitionIndex?: SportLiveCompetitionIndexEntry[]; sport?: string; lang?: string }) {
+  const {l}=useLiveUi();
+  const countries=React.useMemo(()=>COUNTRY_CODES.map(code=>({code,name:liveCountry(lang,code)})).sort((a,b)=>a.name.localeCompare(b.name,lang)),[lang]);
   const [q, setQ] = React.useState("");
   const [mode,setMode] = React.useState<"results"|"players"|"organizations"|"coverage">("results");
   const [year, setYear] = React.useState("");
@@ -143,22 +147,22 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
   const reset = () => { setQ("");setYear("");setCompetition("");setSource("");setCountry("");setLevel("");setQuery({});setRevision((n) => n+1); };
   return <section className="msc-darts-bible" aria-label="Recherche mondiale des résultats de fléchettes">
     <style>{css}</style>
-    <div className="msc-db-head"><strong>🏆 RÉSULTATS · {sportLabel.toLocaleUpperCase("fr")}</strong><small>Scores structurés · Sources identifiées lorsque disponibles</small></div>
-    {sport === "darts" && <div className="msc-db-actions"><button className={mode === "results" ? "msc-db-search" : "msc-db-reset"} type="button" aria-pressed={mode === "results"} onClick={()=>setMode("results")}>RÉSULTATS</button><button className={mode === "players" ? "msc-db-search" : "msc-db-reset"} type="button" aria-pressed={mode === "players"} onClick={()=>setMode("players")}>JOUEURS · ★ FAVORIS</button><button className={mode === "organizations" ? "msc-db-search" : "msc-db-reset"} type="button" aria-pressed={mode === "organizations"} onClick={()=>setMode("organizations")}>RÉPERTOIRE</button><button className={mode === "coverage" ? "msc-db-search" : "msc-db-reset"} type="button" aria-pressed={mode === "coverage"} onClick={()=>setMode("coverage")}>COUVERTURE</button></div>}
+    <div className="msc-db-head"><strong>{l("RÉSULTATS")} · {l(sportLabel)}</strong><small>Scores structurés · Sources identifiées lorsque disponibles</small></div>
+    {sport === "darts" && <div className="msc-p7-tabs">{([['results','stats','Résultats'],['players','profiles','Joueurs'],['organizations','organization_competitions','Répertoire'],['coverage','settings','Couverture']] as const).map(([id,icon,label])=><button key={id} className="msc-db-reset" type="button" aria-pressed={mode===id} onClick={()=>setMode(id)}><BottomNavIcon name={icon} size={19}/>{l(label)}</button>)}</div>}
     {sport === "darts" && mode === "coverage" ? <DartsCoverageAudit/> : <>
     <form className="msc-db-fields" onSubmit={(e) => {e.preventDefault();runSearch();}}>
-      <input aria-label="Joueur, tournoi ou score" value={q} onChange={(e)=>setQ(e.target.value)} placeholder="Joueur, tournoi, ligue, club…" />
-      <select aria-label="Année" value={year} onChange={(e)=>setYear(e.target.value)}><option value="">Toutes les années</option>{YEARS.map((v)=><option value={v} key={v}>{v}</option>)}</select>
-      <select aria-label="Source" value={source} onChange={(e)=>setSource(e.target.value)}><option value="">Toutes les sources</option>{(sport === "darts" ? Array.from(new Set(["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS",...nonDartsSources,...(source?[source]:[])])) : nonDartsSources).map(name=><option key={name} value={name}>{name}</option>)}</select>
-      <select aria-label="Niveau" value={level} onChange={(e)=>setLevel(e.target.value)}><option value="">Tous niveaux</option><option value="elite">Élite</option><option value="pro">Pro</option><option value="semi_pro">Semi-pro</option><option value="amateur">Amateur</option><option value="grassroots">Clubs / ligues</option><option value="mixed">Mixte</option></select>
-      <input aria-label="Compétition" value={competition} onChange={(e)=>setCompetition(e.target.value)} placeholder="Filtrer par compétition…" />
-      <select aria-label="Pays" value={country} onChange={(e)=>setCountry(e.target.value)}><option value="">Tous pays</option>{COUNTRIES.map(({code,name})=><option key={code} value={code}>{name}</option>)}</select>
+      <input aria-label={l('Joueur, tournoi ou score')} value={q} onChange={(e)=>setQ(e.target.value)} placeholder={l('Joueur, tournoi, ligue, club…')} />
+      <select aria-label={l('Année')} value={year} onChange={(e)=>setYear(e.target.value)}><option value="">{l('Toutes les années')}</option>{YEARS.map((v)=><option value={v} key={v}>{v}</option>)}</select>
+      <select aria-label={l('Source')} value={source} onChange={(e)=>setSource(e.target.value)}><option value="">{l('Toutes les sources')}</option>{(sport === "darts" ? Array.from(new Set(["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS",...nonDartsSources,...(source?[source]:[])])) : nonDartsSources).map(name=><option key={name} value={name}>{name}</option>)}</select>
+      <select aria-label={l('Niveau')} value={level} onChange={(e)=>setLevel(e.target.value)}><option value="">{l('Tous niveaux')}</option><option value="elite">Élite</option><option value="pro">Pro</option><option value="semi_pro">Semi-pro</option><option value="amateur">Amateur</option><option value="grassroots">Clubs / ligues</option><option value="mixed">Mixte</option></select>
+      <input aria-label={l('Compétition')} value={competition} onChange={(e)=>setCompetition(e.target.value)} placeholder={l('Filtrer par compétition…')} />
+      <select aria-label={l('Pays')} value={country} onChange={(e)=>setCountry(e.target.value)}><option value="">{l('Tous pays')}</option>{countries.map(({code,name})=><option key={code} value={code}>{name}</option>)}</select>
       <button className="msc-db-search" type="submit" disabled={loading}>⌕ RECHERCHER LES RÉSULTATS</button>
     </form>
-    <div className="msc-db-actions"><button className="msc-db-reset" type="button" onClick={reset}>EFFACER LES FILTRES</button><button className="msc-db-reset" type="button" onClick={()=>setRevision((v)=>v+1)} disabled={loading}>↻ ACTUALISER</button><span className="msc-db-stat">{loading ? "Recherche en cours…" : <><b>{rows.length}</b> matchs affichables · <b>{page?.archiveMatches ?? 0}</b> correspondances trouvées sur les pages consultées{page?.archivePersistent ? " · R2" : " · sans archive R2"}</>}</span></div>
+    <div className="msc-db-actions"><button className="msc-db-reset" type="button" onClick={reset}>{l('EFFACER LES FILTRES')}</button><button className="msc-db-reset" type="button" onClick={()=>setRevision((v)=>v+1)} disabled={loading}>{l('↻ ACTUALISER')}</button><span className="msc-db-stat">{loading ? "Recherche en cours…" : <><b>{rows.length}</b> matchs affichables · <b>{page?.archiveMatches ?? 0}</b> correspondances trouvées sur les pages consultées{page?.archivePersistent ? " · R2" : " · sans archive R2"}</>}</span></div>
     {sport === "darts" && page && <div className="msc-db-stat" aria-live="polite">
       <b>Couverture vérifiable :</b> {page.archivePartitions || 0} archives mensuelles/source enregistrées · {archiveSeen} examinées depuis cette recherche.
-      {page.syncStatus?.recent?.updatedAt ? <> · Collecte récente : {dateText(page.syncStatus.recent.updatedAt)} ({page.syncStatus.recent.lastError ? "erreur" : "exécutée"})</> : " · Collecte planifiée non constatée"}.
+      {page.syncStatus?.recent?.updatedAt ? <> · Collecte récente : {dateText(page.syncStatus.recent.updatedAt,lang)} ({page.syncStatus.recent.lastError ? "erreur" : "exécutée"})</> : " · Collecte planifiée non constatée"}.
       {page.syncStatus?.backfill?.period ? <> · Rattrapage historique : {page.syncStatus.backfill.period}</> : " · Rattrapage non démarré"}.
       Ces chiffres ne représentent pas toutes les rencontres mondiales.
     </div>}
@@ -167,12 +171,12 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
     {page?.partial && <div className="msc-db-warning">Couverture partielle : les plateformes sans API, sans licence ou sans export autorisé ne sont pas indexées. Le chargement par pages ne prouve pas l’exhaustivité d’un circuit.</div>}
     {page?.warnings?.map((warning,i)=><div key={`${i}-${warning}`} className="msc-db-warning">{warning}</div>)}
     {!rows.length && hasNextPage && !loading && <div className="msc-db-warning">Aucun match dans les premières archives consultées. La recherche peut continuer sur les mois plus anciens grâce au bouton ci-dessous.</div>}
-    {sport === "darts" && mode === "organizations" ? <DartsOrganizationDirectory rows={rows} fixtures={fixtures} events={events} sources={sources} index={competitionIndex} loading={loading} more={hasNextPage} onCompetition={searchCompetition} onPlayer={searchHistory}/> : sport === "darts" && mode === "players" ? <DartsPlayerDirectory rows={rows} loading={loading} more={hasNextPage} onHistory={searchHistory} onCompetition={searchCompetition}/> : rows.length ? <div style={{display:"grid",gap:6}}>{rows.slice(0,visible).map((row)=>{
+    {sport === "darts" && mode === "organizations" ? <DartsOrganizationDirectory rows={rows} fixtures={fixtures} events={events} sources={sources} index={competitionIndex} loading={loading} more={hasNextPage} onCompetition={searchCompetition} onPlayer={searchHistory}/> : sport === "darts" && mode === "players" ? <DartsPlayerDirectory rows={rows} loading={loading} more={hasNextPage} onHistory={searchHistory} onCompetition={searchCompetition}/> : rows.length ? <div className="msc-p7-results" style={{display:"grid",gap:6}}>{rows.slice(0,visible).map((row)=>{
       const sourceUrl = /^https:\/\//i.test(String(row.sourceUrl || "")) ? row.sourceUrl : undefined;
-      return <article className="msc-db-result" key={sport === "darts" ? directoryMatchKey(row) : resultKey(row)}>
-        <small>{dateText(row.playedOn)}<div className="msc-db-comp" translate="no">{row.competition || "Compétition non indiquée"}</div><div>{row.round ? String(row.round).replace(/_/g," ") : ""}</div></small>
-        <div className="msc-db-names" translate="no"><span>{row.winner?.name || "—"}<b className="msc-db-score">{row.winner?.score ?? "—"}</b></span><span>{row.loser?.name || "—"}<b className="msc-db-score">{row.loser?.score ?? "—"}</b></span></div>
-        {sourceUrl ? <a className="msc-db-source" href={sourceUrl} target="_blank" rel="noopener noreferrer">{row.sourceName || "Voir la source"} ↗</a> : <span style={{fontSize:10,color:"#99aabd"}}>{row.sourceName || "Source non indiquée"}</span>}
+      return <article className="msc-p7-result" key={sport === "darts" ? directoryMatchKey(row) : resultKey(row)}>
+        <div className="msc-p7-result-head"><ResultVisual sport={sport} logo={row.competitionMeta?.logoUrl} country={row.competitionMeta?.countryCode}/><div><div className="msc-db-comp" translate="no">{row.competition || l("Compétition non indiquée")}</div><div className="msc-p7-meta"><time>{dateText(row.playedOn,lang)}</time>{row.round && <span translate="no">· {String(row.round).replace(/_/g," ")}</span>}</div></div></div>
+        <div className="msc-db-names" translate="no">{[row.winner,row.loser].map((p,i)=><div key={i} className="msc-p7-player"><span aria-hidden="true">{liveFlag(p?.countryCode)}</span><div className="msc-p7-player-name">{p?.name || "—"}</div><b className="msc-db-score">{p?.score ?? "—"}</b></div>)}</div>
+        {sourceUrl ? <a className="msc-db-source" href={sourceUrl} target="_blank" rel="noopener noreferrer">{row.sourceName || l("Voir la source")} ↗</a> : <small className="msc-db-source">{row.sourceName || l("Source non indiquée")}</small>}
       </article>;
     })}</div> : !loading && !hasNextPage && <div className="msc-db-empty">Aucun score vérifié pour cette recherche. Essaie une autre année, un autre joueur ou vérifie la connexion des fournisseurs affichée ci-dessus.</div>}
     {(sport !== "darts" || mode === "results") && rows.length > visible && <button className="msc-db-more" type="button" onClick={()=>setVisible((n)=>n+INITIAL_VISIBLE)}>AFFICHER {Math.min(INITIAL_VISIBLE,rows.length-visible)} RÉSULTATS DE PLUS</button>}

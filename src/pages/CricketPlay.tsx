@@ -1200,7 +1200,12 @@ function renderAvatarCircle(
   const teamNeedsBot = wantsTeam && selectedCount === 3 && fillWithBots;
   const teamValidCount = wantsTeam ? selectedCount === 4 || teamNeedsBot : true;
   const formatValid = teamMode || isQuickParty || (mssCricketFormat === "duel" ? selectedCount === 2 : selectedCount >= 3);
-  const canStart = canStartBase && teamValidCount && formatValid;
+  // P2: garde de lancement unique pour l'Arcade, le récapitulatif et l'auto-start.
+  // Pick-It ne peut pas démarrer avec une sélection de cibles incomplète.
+  const variantTargetsValid = !cricketRuleData.pick ||
+    (pickItNumbers.length === 6 && new Set(pickItNumbers).size === 6 &&
+      pickItNumbers.every(n => Number.isInteger(n) && n >= 1 && n <= 20));
+  const canStart = canStartBase && teamValidCount && formatValid && variantTargetsValid;
 
   function handleStartMatch() {
     if (!canStart) return;
@@ -1993,12 +1998,8 @@ return {
 
     const selectedCountLocal = selectedIds.length + selectedBotIds.length;
 
-    const canStartBaseLocal = selectedCountLocal >= 2 && selectedCountLocal <= cricketMaxParticipants && (!cricketRuleData.pick || pickItNumbers.length===6);
-    const wantsTeamLocal = teamMode;
-    const teamNeedsBotLocal = wantsTeamLocal && selectedCountLocal === 3 && fillWithBots;
-    const teamValidCountLocal = wantsTeamLocal ? selectedCountLocal === 4 || teamNeedsBotLocal : true;
-    const cricketFormatValidLocal = teamMode || isQuickParty || (mssCricketFormat === "duel" ? selectedCountLocal === 2 : selectedCountLocal >= 3);
-    const canStartLocal = canStartBaseLocal && teamValidCountLocal && cricketFormatValidLocal;
+    // Même validation que handleStartMatch() : aucun récapitulatif « prêt » trompeur.
+    const canStartLocal = canStart;
 
     const ArrowBtn = ({ dir, onClick }: { dir: "left" | "right"; onClick: () => void }) => (
       <button
@@ -2152,7 +2153,7 @@ return {
               accent={T.gold} compact onOpenGame={id => { const target=dartsFamilyGameNavigation(id); if(target) go?.(target.tab,target.params); }} />
           </>}
           {(mssCricketView === "complete" || mssCricketStep === cricketStepIndex("Joueurs ou équipes")) && <SectionCard title="JOUEURS / ÉQUIPES">
-            <MssKillerParticipantMode mode={teamMode ? "teams" : "players"} accent={T.gold} onChange={v=>{setTeamMode(v==="teams"); if(v==="teams"){setSelectedIds(prev=>prev.slice(0,4));setSelectedBotIds([]);} else if(mssCricketFormat==="duel" && !isQuickParty){const keep=[...selectedIds.map(id=>({id,bot:false})),...selectedBotIds.map(id=>({id,bot:true}))].slice(0,2);setSelectedIds(keep.filter(p=>!p.bot).map(p=>p.id));setSelectedBotIds(keep.filter(p=>p.bot).map(p=>p.id));}}} />
+            <MssKillerParticipantMode mode={teamMode ? "teams" : "players"} accent={T.gold} onChange={v=>{setTeamMode(v==="teams"); if(v==="teams"){const keep=[...selectedIds.map(id=>({id,bot:false})),...selectedBotIds.map(id=>({id,bot:true}))].slice(0,4);setSelectedIds(keep.filter(p=>!p.bot).map(p=>p.id));setSelectedBotIds(keep.filter(p=>p.bot).map(p=>p.id));} else if(mssCricketFormat==="duel" && !isQuickParty){const keep=[...selectedIds.map(id=>({id,bot:false})),...selectedBotIds.map(id=>({id,bot:true}))].slice(0,2);setSelectedIds(keep.filter(p=>!p.bot).map(p=>p.id));setSelectedBotIds(keep.filter(p=>p.bot).map(p=>p.id));}}} />
           </SectionCard>}
           {(mssCricketView === "complete" || mssCricketStep === cricketStepIndex("Format")) && <SectionCard title="FORMAT">
             <MssKillerFormat mode={teamMode ? "teams" : "players"} playerFormat={mssCricketFormat}
@@ -2274,6 +2275,13 @@ return {
                   <MssConfigFact label="Départ" value={cricketOrderOptions.find(option=>option.id===startOrderMode)?.label||"Alterné"}/>
                   <MssConfigFact label="Rotation" value={rotateFirstPlayer?"ON":"OFF"}/>
                   <MssConfigFact label="Classement" value={continueToLast && !teamMode && variantId!=="enculette"?"Jusqu’au dernier":"1er gagnant"}/>
+                  {cricketRuleData.pick && <MssConfigFact label="Cibles Pick-It" value={variantTargetsValid ? [...pickItNumbers].sort((a,b)=>a-b).join(" · ") : `${pickItNumbers.length}/6 · À COMPLÉTER`}/>}
+                  {cricketRuleData.doubleOnly && <MssConfigFact label="Validation" value={masterAllowsTriples ? "DOUBLES + TRIPLES" : "DOUBLES SEULS"}/>}
+                  {cricketRuleData.hidden && <MssConfigFact label="Cibles" value="6 cibles secrètes + BULL"/>}
+                  {cricketRuleData.random && <MssConfigFact label="Cibles" value="Tirage aléatoire + BULL"/>}
+                  {cricketRuleData.exclusiveSpecial && <MssConfigFact label="Impacts spéciaux" value="Une seule condition par impact"/>}
+                  {cricketRuleData.suddenDeath != null && <MssConfigFact label="Mort subite" value={`${cricketRuleData.suddenDeath} points de retard`}/>}
+                  {cricketRuleData.wildCard && <MssConfigFact label="Joker" value="Cible bonus évolutive"/>}
                 </div>
               </div>
               <div style={{borderTop:"1px solid rgba(255,255,255,.09)",paddingTop:8}}>
@@ -2283,7 +2291,7 @@ return {
               </div>
             </div>
             <button type="button" disabled={!canStartLocal} onClick={handleStartMatch} style={{width:"100%",marginTop:14,border:"none",borderRadius:999,padding:"14px 18px",background:canStartLocal?T.gold:"#555b67",color:canStartLocal?"#1a1408":"#eee",fontWeight:1000,fontSize:15,cursor:canStartLocal?"pointer":"not-allowed"}}>LANCER LE CRICKET</button>
-            {!canStartLocal&&<p style={{margin:"8px 0 0",fontSize:11,color:"#ff9c9c",textAlign:"center"}}>{!teamMode&&mssCricketFormat==="duel"?"Le DUEL nécessite exactement 2 participants.":!teamMode&&mssCricketFormat==="multi"?"Le MULTI nécessite au moins 3 participants.":"Sélectionne les participants nécessaires avant de lancer."}</p>}
+            {!canStartLocal&&<p style={{margin:"8px 0 0",fontSize:11,color:"#ff9c9c",textAlign:"center"}}>{!variantTargetsValid ? "PICK-IT : sélectionne exactement 6 numéros différents entre 1 et 20." : teamMode ? "Les équipes nécessitent 4 participants, ou 3 avec le complément BOT activé." : mssCricketFormat==="duel" ? "Le DUEL nécessite exactement 2 participants." : "Le MULTI nécessite au moins 3 participants."}</p>}
           </SectionCard>}
           {mssCricketView === "guided" && mssCricketStep > 0 && <MssCricketAwenaTip step={mssCricketStep} stepName={cricketSteps[mssCricketStep]} variant={isNoScoreRoute ? "no_score" : cricketRule} />}
         </div>

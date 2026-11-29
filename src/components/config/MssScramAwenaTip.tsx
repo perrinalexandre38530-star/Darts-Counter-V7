@@ -2,13 +2,15 @@ import React from "react";
 import awenaConseils from "../../assets/president/awena_conseils.webp";
 
 const tips = [
-  "Dans SCRAM, un camp ferme les secteurs pendant que l'autre cherche à marquer.",
-  "Compose deux camps équilibrés : 2, 4, 6 ou 8 joueurs, bots compris.",
-  "Le Bloqueur ferme les cibles ; le Scoreur ne marque que sur les secteurs encore ouverts.",
-  "Vérifie les deux camps et le premier bloqueur avant de démarrer.",
+  "Dans SCRAM, un camp ferme les secteurs tandis que l’autre marque des points.",
+  "Choisis JOUEURS ou ÉQUIPES avant de composer les camps.",
+  "Sélectionne les profils et bots IA des deux camps, puis vérifie leur composition.",
+  "Règle le BULL, le premier bloqueur et la limite de volées par phase.",
+  "Choisis le KEYPAD ou la cible interactive pour saisir les fléchettes.",
+  "Vérifie le récapitulatif, les participants et les règles avant de jouer.",
 ];
 export default function MssScramAwenaTip({step,quick=false}:{step:number;quick?:boolean}) {
-  const [tipIndex,setTipIndex] = React.useState(step);
+  const [tipIndex,setTipIndex] = React.useState(0);
   React.useEffect(()=>{if(!quick)return;const interval=window.setInterval(()=>setTipIndex(i=>(i+1)%tips.length),5000);return()=>window.clearInterval(interval)},[quick]);
   return <div role="note" aria-label="Astuce Awena SCRAM" style={{width:"100%",maxWidth:290,margin:"18px auto",position:"relative",containerType:"inline-size",pointerEvents:"none"}}>
     <img src={awenaConseils} alt="Awena te conseille" style={{display:"block",width:"100%",height:"auto"}} />

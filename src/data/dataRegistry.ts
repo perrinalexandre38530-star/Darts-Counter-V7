@@ -59,6 +59,11 @@ export const PERSISTENT_LOCAL_STORAGE_RULES: readonly PersistentLocalStorageRule
   // WAVE 9 — journal de migration legacy, account-scoped et portable.
   { key: "dc_legacy_migration_v1", domain: "legacy_migration", scope: "account", portable: true, maxBytes: 500_000, notes: "Journal idempotent des sources legacy déjà migrées et des quarantaines." },
 
+  { key: "dc_training_stats_v1", domain: "training", scope: "account", portable: true, notes: "État TRAINING historique, sauvegarde intégrale sans addition des agrégats." },
+  { key: "dc_training_stats_v2", domain: "training", scope: "account", portable: true, notes: "État TRAINING historique, sauvegarde intégrale sans addition des agrégats." },
+  { key: "dc_training_sessions_v3", domain: "training", scope: "account", portable: true, notes: "État TRAINING historique, sauvegarde intégrale sans addition des agrégats." },
+  { key: "dc_training_group_sessions_v4", domain: "training", scope: "account", portable: true, notes: "État TRAINING historique, sauvegarde intégrale sans addition des agrégats." },
+
   // FINISH DO — états par profil, distincts de History V4 et des caches statistiques.
   // Le suffixe :<profileId encodé> est reconnu par persistentLocalStorageRule.
   // Import idempotent (remplacement JSON, jamais addition des compteurs).

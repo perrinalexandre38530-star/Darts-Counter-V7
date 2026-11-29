@@ -4,7 +4,8 @@ import type {Profile} from '../lib/types';
 import ProfileAvatar from '../components/ProfileAvatar';
 import MssKillerPlayersShared from '../components/config/MssKillerPlayersShared';
 import tickerCricket from '../assets/tickers/ticker_cricket_english.webp';
-import { MssClassicConfigFlow } from '../components/config/MssClassicConfigFlow';
+import { MssClassicConfigFlow, MssClassicRecap } from '../components/config/MssClassicConfigFlow';
+import { MssParticipantTypeChoice } from '../components/config/MssGuidedConfigNav';
 import MssCricketAwenaTip from '../components/config/MssCricketAwenaTip';
 import {newEnglishCricket,englishCricketThrow,englishCricketUndo,englishCricketCurrentPlayer,type EnglishCricketHit,type EnglishCricketState} from '../lib/englishCricketEngine';
 
@@ -17,13 +18,19 @@ export default function EnglishCricketPlay({profiles=[],params,go}:Props){
  const [setupStep,setSetupStep]=React.useState(0);
  const [view,setView]=React.useState<'guided'|'complete'>('guided');
  const [created,setCreated]=React.useState<any[]>([]);
+ const [participantKind,setParticipantKind]=React.useState<'players'|'teams'>('players');
  const available=React.useMemo(()=>[...profiles,...(Array.isArray(params?.quickPlayers)?params.quickPlayers:[]),...created], [profiles,params?.quickPlayers,created]);
  const [selectedIds,setSelectedIds]=React.useState<string[]>(()=>Array.isArray(params?.quickPlayers)?params.quickPlayers.map((x:any)=>String(x.id)).slice(0,2):[]);
+ const addParticipant=React.useCallback((participant:any)=>{
+   const id=String(participant.id);
+   setCreated(prev=>prev.some(p=>String(p.id)===id)?prev:[...prev,participant]);
+ },[]);
  const [state,setState]=React.useState<EnglishCricketState|null>(null);
  const [mult,setMult]=React.useState<1|2|3>(1);
- const chosen=selectedIds.map(id=>available.find(p=>p.id===id)).filter(Boolean) as any[];
- const steps=['Awena vous explique','Choix joueurs','Règles et scoring','Récapitulatif'];
- const start=()=>{if(chosen.length!==2)return;setState(newEnglishCricket(chosen.map(p=>({id:String(p.id),name:String(p.name)}))));setPhase('play');};
+ const chosen=selectedIds.map(id=>available.find(p=>String(p.id)===id)).filter(Boolean) as any[];
+ const ready=participantKind==='players'&&chosen.length===2&&new Set(chosen.map(p=>String(p.id))).size===2;
+ const steps=['Awena vous explique','Joueurs / Équipes','Format joueurs','Sélection des joueurs','Règles et scoring','Récapitulatif'];
+ const start=()=>{if(!ready)return;setState(newEnglishCricket(chosen.map(p=>({id:String(p.id),name:String(p.name)}))));setPhase('play');};
  const hit=(sector:number,multiplier:1|2|3=mult)=>{setState(prev=>prev?englishCricketThrow(prev,{sector,multiplier}):prev);setMult(1);};
  const title=(s:string)=><strong style={{color:gold,letterSpacing:.6,fontWeight:1000}}>{s}</strong>;
  return <div style={{minHeight:'100%',background:'#050712',color:'#fff',padding:'12px 12px 28px',display:'grid',gap:13,alignContent:'start'}}>
@@ -31,11 +38,20 @@ export default function EnglishCricketPlay({profiles=[],params,go}:Props){
  {phase==='setup'?<>
   <MssClassicConfigFlow title="English Cricket" steps={steps} step={setupStep} view={view} accent={gold} progressiveSingleLine summary={`${chosen.length}/2 joueurs`} onStep={setSetupStep} onView={setView} onHelp={()=>setSetupStep(0)}/>
   {(view==='complete'||setupStep===0)&&<section style={pane}>{title('ENGLISH CRICKET · AWENA VOUS EXPLIQUE')}<p style={{fontSize:13,lineHeight:1.6,color:'#c8d0e5',margin:0}}>Un joueur bat, l'autre lance. Le batteur ne gagne des runs que sur les points au-dessus de 40 par volée de trois fléchettes. Le lanceur vise BULL25 (un guichet) et DBULL50 (deux guichets). À zéro guichet, on échange les rôles et on compare les runs.</p></section>}
-  {(view==='complete'||setupStep===1)&&<section style={pane}>{title('CHOIX JOUEURS · DEUX PARTICIPANTS')}
-    <MssKillerPlayersShared usageMode="cricket" profiles={available as any} bots={[]} selectedIds={selectedIds} maxSelection={2} accent={gold} onToggle={id=>setSelectedIds(prev=>prev.includes(id)?prev.filter(x=>x!==id):prev.length<2?[...prev,id]:prev)} onCreateProfile={(p:any)=>setCreated(prev=>[...prev,p])} onCreateBot={()=>{}} />
+  {(view==='complete'||setupStep===1)&&<section style={pane}>{title('TYPE DE PARTICIPANTS')}
+    <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10}}><MssParticipantTypeChoice kind="players" active={participantKind==='players'} accent={gold} onClick={()=>setParticipantKind('players')} /><MssParticipantTypeChoice kind="teams" active={participantKind==='teams'} accent={gold} onClick={()=>setParticipantKind('teams')} /></div>
+    {participantKind==='teams'&&<p role="status" style={{color:'#ffb6b6',fontSize:12,margin:0}}>English Cricket se joue en duel individuel : le moteur actuel ne prend pas en charge les équipes. Choisis JOUEURS pour lancer une partie.</p>}</section>}
+  {(view==='complete'||setupStep===2)&&<section style={pane}>{title('FORMAT JOUEURS')}
+    <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10}}><button type="button" style={{...choice(true),minHeight:72}}>DUEL · 2 JOUEURS</button><button type="button" disabled title="Non disponible dans English Cricket" style={{...choice(false),minHeight:72,opacity:.45,cursor:'not-allowed'}}>MULTI · INDISPONIBLE</button></div>
+    <p style={{color:'#bdc6db',fontSize:12,margin:0}}>Un batteur et un lanceur, puis inversion des rôles à la seconde manche. Deux joueurs distincts sont obligatoires.</p></section>}
+  {(view==='complete'||setupStep===3)&&<section style={pane}>{title('SÉLECTION · DEUX JOUEURS')}
+    <MssKillerPlayersShared usageMode="cricket" profiles={available.filter(p=>!p.isBot) as any} bots={available.filter(p=>p.isBot) as any} selectedIds={selectedIds} maxSelection={2} accent={gold} onToggle={(id:string)=>setSelectedIds(prev=>prev.includes(String(id))?prev.filter(x=>x!==String(id)):prev.length<2?[...prev,String(id)]:prev)} onCreateProfile={addParticipant} onCreateBot={addParticipant} />
     <div style={{textAlign:'center',color:gold,fontSize:12}}>{chosen.length}/2 sélectionnés</div></section>}
-  {(view==='complete'||setupStep===2)&&<section style={pane}>{title('RÈGLES · BATTEUR ET LANCEUR')}<div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:9}}>{[['10','GUICHETS'],['40','SEUIL PAR VOLÉE'],['25','BULL = −1'],['50','DBULL = −2']].map(([value,label])=><div key={label} style={{background:'#ffffff09',border:'1px solid #ffffff21',borderRadius:14,padding:11,textAlign:'center'}}><b style={{fontSize:25,color:gold}}>{value}</b><div style={{fontSize:11,marginTop:5}}>{label}</div></div>)}</div><p style={{fontSize:12,color:'#bdc6db',margin:0}}>Le premier joueur sélectionné bat en premier. Les rôles alternent à chaque manche. Chaque tour comporte trois fléchettes.</p></section>}
-  {(view==='complete'||setupStep===3)&&<section style={pane}>{title('FICHE DE PARTIE')}<div style={{display:'flex',justifyContent:'space-between',gap:9}}>{chosen.map(p=><div key={p.id} style={{display:'grid',placeItems:'center',gap:6,width:'50%',padding:8,border:'1px solid #ffffff22',borderRadius:13}}><ProfileAvatar profile={p} size={54}/><strong>{p.name}</strong></div>)}</div><button type="button" disabled={chosen.length!==2} onClick={start} style={{...choice(chosen.length===2),minHeight:54,background:chosen.length===2?gold:'#555',color:chosen.length===2?'#221500':'#ddd'}}>LANCER ENGLISH CRICKET</button></section>}
+  {(view==='complete'||setupStep===4)&&<section style={pane}>{title('RÈGLES · BATTEUR ET LANCEUR')}<div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:9}}>{[['10','GUICHETS'],['40','SEUIL PAR VOLÉE'],['25','BULL = −1'],['50','DBULL = −2']].map(([value,label])=><div key={label} style={{background:'#ffffff09',border:'1px solid #ffffff21',borderRadius:14,padding:11,textAlign:'center'}}><b style={{fontSize:25,color:gold}}>{value}</b><div style={{fontSize:11,marginTop:5}}>{label}</div></div>)}</div><p style={{fontSize:12,color:'#bdc6db',margin:0}}>Le premier joueur sélectionné bat en premier. Les rôles alternent à chaque manche. Chaque tour comporte trois fléchettes.</p></section>}
+  {(view==='complete'||setupStep===5)&&<section style={pane}>{title('FICHE DE PARTIE')}
+    <div style={{display:'flex',justifyContent:'space-between',gap:9}}>{chosen.map(p=><div key={p.id} style={{display:'grid',placeItems:'center',gap:6,width:'50%',padding:8,border:'1px solid #ffffff22',borderRadius:13}}><ProfileAvatar profile={p} size={54}/><strong>{p.name}</strong></div>)}</div>
+    <MssClassicRecap accent={gold} ready={ready} entries={[["Type",participantKind==='players'?'Joueurs':'Équipes indisponibles'],["Format",'DUEL · 2 joueurs'],["Joueurs",chosen.length===2?chosen.map(p=>p.name).join(' / '):`${chosen.length}/2 sélectionnés`],["Rôles",'Batteur / Lanceur, puis inversion'],["Guichets",10],["Scoring",'Surplus au-delà de 40 par volée de 3 fléchettes'],["Bulls",'BULL25 : −1 / DBULL50 : −2']]}/>
+    <button type="button" disabled={!ready} onClick={start} style={{...choice(ready),minHeight:54,background:ready?gold:'#555',color:ready?'#221500':'#ddd'}}>LANCER ENGLISH CRICKET</button></section>}
   {setupStep>0&&view==='guided'&&<MssCricketAwenaTip step={setupStep} stepName={steps[setupStep]} variant="english" />}
  </>:state&&<>
   <section style={pane}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>{title('ENGLISH CRICKET')}<span style={{fontSize:12,color:gold}}>MANCHE {Math.min(state.innings+1,2)}/2</span></div><div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>{state.players.map((p,i)=><div key={p.id} style={{background:'#ffffff08',padding:12,border:`1px solid ${state.innings===i?gold:'#ffffff21'}`,borderRadius:14,textAlign:'center'}}><b style={{fontSize:15}}>{p.name}</b><div style={{fontSize:26,fontWeight:1000,color:gold}}>{state.runs[i]}</div><small>RUNS</small></div>)}</div>

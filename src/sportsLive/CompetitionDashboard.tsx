@@ -1,3 +1,5 @@
+import {BottomNavIcon} from "../components/BottomNav";
+import {useLiveUi} from "./LiveUiP7";
 import React from "react";
 import type { DartsLiveFixture, DartsLiveResult, DartsMatchStats } from "../dartsLive/types";
 import type { SportLiveNewsItem } from "./types";
@@ -124,6 +126,7 @@ function VerifiedMatchList({items,limit,onMore}:{items:VerifiedCompetitionMatch[
 }
 
 export default function CompetitionDashboard({ sport, competition, country, countryCode, season, results, fixtures, news, renderResult, renderFixture, renderNews }: Props) {
+  const {l}=useLiveUi();
   const [tab, setTab] = React.useState<CompetitionDetailTab>("summary");
   const [resultLimit, setResultLimit] = React.useState(120);
   const [fixtureLimit, setFixtureLimit] = React.useState(60);
@@ -250,7 +253,7 @@ export default function CompetitionDashboard({ sport, competition, country, coun
   return <div className="msc-cd" aria-label={`Fiche ${competition}`}>
     <div className="msc-cd-tabs" role="tablist" aria-label={`Rubriques ${competition}`}>
       {TABS.filter(item=>item.key!=="stats" || sport==="darts").map((item) => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={`msc-cd-tab${tab === item.key ? " is-active" : ""}`} onClick={() => setTab(item.key)}>
-        <span aria-hidden="true">{item.icon}</span>{item.label}
+        <span aria-hidden="true"><BottomNavIcon name={({summary:"home",results:"stats",fixtures:"agenda",standings:"organization_stats",bracket:"organization_competitions",stats:"stats",news:"messages"} as const)[item.key]} size={18}/></span>{l(item.label)}
         {item.key === "results" && resultCount ? <small>{resultCount}</small> : null}
         {item.key === "fixtures" && fixtureCount ? <small>{fixtureCount}</small> : null}
       </button>)}

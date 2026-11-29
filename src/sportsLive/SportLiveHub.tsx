@@ -1,11 +1,13 @@
+import "./liveP7.css";
+import {useLiveUi} from "./LiveUiP7";
 import React from "react";
 import BackDot from "../components/BackDot";
 import CompetitionDashboard from "./CompetitionDashboard";
+import DartsFollowing, { useDartsFollowing } from "./DartsFollowing";
 import DartsResultsExplorer from "./DartsResultsExplorer";
 import { matchCompetitionIndex } from "./competitionModels";
 import { BottomNavIcon } from "../components/BottomNav";
 import { LIVE_SPORTS_APP_ORDER } from "./support";
-import { useLang } from "../contexts/LangContext";
 import { useSport } from "../contexts/SportContext";
 import type { SportId } from "../contexts/SportContext";
 import type { DartsLiveFixture, DartsLiveMatch, DartsLivePlayer, DartsLiveResult } from "../dartsLive/types";
@@ -20,7 +22,7 @@ import { fetchSportLiveOverview, getCachedSportLiveOverview, mergeSportLiveOverv
 import type { SportLiveCompetitionIndexEntry, SportLiveEvent, SportLiveNewsItem, SportLiveOverview, SportLiveRegion, SportLiveSource } from "./types";
 import { isLiveSportsSupportedSport } from "./support";
 
-type View = "overview" | "live" | "fixtures" | "results" | "news" | "sources";
+type View = "following" | "overview" | "live" | "fixtures" | "results" | "news" | "sources";
 type RegionFilter = "recommended" | "all" | SportLiveRegion;
 type FloatingPanel = "news" | "results" | "fixtures" | "sources" | null;
 
@@ -1092,10 +1094,11 @@ function ScoreTicker({ items, sportLabel }: { items: TickerItem[]; sportLabel: s
 }
 
 function SectionHeader({ title, count }: { title: string; count?: string }) {
+  const {l}=useLiveUi();
   return (
     <div className="msc-live-section-head">
       <div className="msc-live-section-mark" />
-      <div className="msc-live-section-title">{title}</div>
+      <div className="msc-live-section-title">{l(title)}</div>
       <div className="msc-live-section-line" />
       {count ? <div className="msc-live-section-count">{count}</div> : null}
     </div>
@@ -1964,7 +1967,7 @@ function FloatingDrawer({ title, onClose, children }: { title: string; onClose: 
 }
 
 export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?: any) => void; onBack?: () => void } = {}) {
-  const { lang } = useLang();
+  const { lang,l } = useLiveUi();
   const { sport } = useSport();
   const [selectedSport, setSelectedSport] = React.useState<SportId | null>(null);
   React.useEffect(() => { setSelectedSport(null); }, [sport]);
@@ -2070,7 +2073,7 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
   // This keeps the LIVE landing page fast while allowing the results/programme
   // drawers to grow into a long-term sports archive when the user opens them.
   React.useEffect(() => {
-    const wantsArchive = view === "results" || floatingPanel === "results";
+    const wantsArchive = view === "following" || view === "results" || floatingPanel === "results";
     if (!wantsArchive) return;
     const key = `${liveSport}:${lang}`;
     if (archiveLoadedRef.current === key) return;
@@ -2085,7 +2088,7 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
   }, [view, floatingPanel, liveSport, lang, applyFeed]);
 
   React.useEffect(() => {
-    const wantsCalendar = view === "fixtures" || floatingPanel === "fixtures";
+    const wantsCalendar = view === "following" || view === "fixtures" || floatingPanel === "fixtures";
     if (!wantsCalendar) return;
     const key = `${liveSport}:${lang}`;
     if (calendarLoadedRef.current === key) return;
@@ -2174,6 +2177,8 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
     return new Set(resultRows.map((row) => resultSeasonLabel(row.playedOn)).filter((value) => value !== "NON DATÉ")).size;
   }, [resultRows, competitionIndex]);
   const eventRows = feed?.events || [];
+  const following = useDartsFollowing(feed, supportedSport && liveSport === "darts", loading);
+  React.useEffect(() => { if (liveSport !== "darts" || !supportedSport) setView(v => v === "following" ? "overview" : v); }, [liveSport, supportedSport]);
   const newsRows = React.useMemo(() => orderNewsEditorial(feed?.news || []), [feed?.news]);
   const liveEvents = eventRows.filter((event) => event.status === "live" && isFreshDartConnect(event));
   const upcomingEvents = eventRows.filter((event) => event.status === "upcoming" || event.status === "info");
@@ -2220,6 +2225,8 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
       </div>
       <ScoreTicker items={ticker} sportLabel={meta.label} />
 
+      {supportedSport && liveSport === "darts" && <button type="button" className="msc-more-btn" aria-pressed={view === "following"} onClick={() => selectSection(view === "following" ? "overview" : "following")} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,margin:"6px auto",width:"calc(100% - 16px)"}}><BottomNavIcon name="live" size={20}/> {l("MON LIVE SPORTS")}{following.unread > 0 ? ` · ${following.unread} ${l("ALERTES")}` : ` · ★ ${l("FAVORIS")}`}</button>}
+      {supportedSport && liveSport === "darts" && view === "following" && <section className="msc-live-section"><SectionHeader title="MON LIVE SPORTS"/><DartsFollowing model={following} onDirectory={() => selectSection("results")} onAgenda={openAgenda}/></section>}
       {feedError ? <div className="msc-live-warning">LIVE PARTIEL · certaines sources n’ont pas répondu</div> : null}
 
 
@@ -2357,8 +2364,8 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
           ["sources", "settings", "Sources"],
           ["agenda", "agenda", "Agenda"],
         ] as Array<[View | "agenda", "home" | "live" | "stats" | "messages" | "settings" | "agenda", string]>).map(([destination, iconName, label]) => (
-          <button key={destination} className={`msc-live-fixed-action${(destination === view || (destination === "news" && floatingPanel === "news")) ? " is-active" : ""}`} type="button" aria-label={label} aria-current={destination === view ? "page" : undefined} onClick={() => destination === "agenda" ? openAgenda() : selectSection(destination)}>
-            <BottomNavIcon name={iconName} size={23} /><span>{label}</span>
+          <button key={destination} className={`msc-live-fixed-action${(destination === view || (destination === "news" && floatingPanel === "news")) ? " is-active" : ""}`} type="button" aria-label={l(label)} aria-current={destination === view ? "page" : undefined} onClick={() => destination === "agenda" ? openAgenda() : selectSection(destination)}>
+            <BottomNavIcon name={iconName} size={23} /><span>{l(label)}</span>
           </button>
         ))}
       </nav>

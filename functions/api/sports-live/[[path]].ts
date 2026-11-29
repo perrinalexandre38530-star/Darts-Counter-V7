@@ -14,9 +14,11 @@ type Env = {
   /** Licensed partner export only; not a public DartConnect endpoint. */
   DARTCONNECT_PARTNER_FEED_URL?: string;
   DARTCONNECT_PARTNER_FEED_TOKEN?: string;
+  DARTCONNECT_PARTNER_HISTORY_URL?: string;
   /** Only an explicit, licensed DartUP partner JSON endpoint; never the public HTML site. */
   DARTUP_PARTNER_FEED_URL?: string;
   DARTUP_PARTNER_FEED_TOKEN?: string;
+  DARTUP_PARTNER_HISTORY_URL?: string;
   TABLE_TENNIS_API_KEY?: string;
   OPENAI_API_KEY?: string;
   FOOTBALL_DATA_API_KEY?: string;
@@ -647,6 +649,7 @@ function validDartsPartnerDate(value: unknown): string | null {
   return v;
 }
 function validPartnerScore(value: unknown): number | null {
+  if (typeof value !== "number" && (typeof value !== "string" || !/^\d+$/.test(value.trim()))) return null;
   const n = num(value);
   return n !== null && Number.isInteger(n) && n >= 0 && n <= 100 ? n : null;
 }
@@ -655,51 +658,59 @@ function validPartnerScore(value: unknown): number | null {
  * authenticated partner export explicitly configured after obtaining consent.
  * This is an MSS JSON export contract (v1), NOT an undocumented DartUP API.
  */
-async function authorizedDartUpFeed(env: Env): Promise<DartsSupplement> {
+async function authorizedDartUpFeed(env: Env, supplied?: any): Promise<DartsSupplement> {
   const out = emptyDartsSupplement();
   const feedUrl = str(env.DARTUP_PARTNER_FEED_URL).trim();
   const token = str(env.DARTUP_PARTNER_FEED_TOKEN).trim();
-  if (!feedUrl || !token) return out;
+  if (supplied === undefined && (!feedUrl || !token)) return out;
   try {
+    let body = supplied;
+    if (supplied === undefined) {
     const url = new URL(feedUrl);
-    if (url.protocol !== "https:" || !isDartUpHost(url.hostname)) {
+    if (url.protocol !== "https:" || url.username || url.password || !isDartUpHost(url.hostname)) {
       out.warnings.push("Flux partenaire DartUP refusé : URL HTTPS DartUP officielle requise.");
       return out;
     }
-    const response = await timedFetch(url.toString(), { headers: { Accept: "application/json", Authorization: `Bearer ${token}` } }, 5000);
+    const response = await timedFetch(url.toString(), { headers: { Accept: "application/json", Authorization: `Bearer ${token}` }, redirect:"error" }, 5000);
     if (!response.ok) { out.warnings.push(`DartUP partenaire indisponible (HTTP ${response.status}).`); return out; }
-    const body = await response.json().catch(() => null) as any;
+    body = await response.json().catch(() => null);
+    }
     if (body?.source !== "dartup" || body?.schemaVersion !== 1) {
       out.warnings.push("DartUP partenaire : format d'export non reconnu (source=dartup, schemaVersion=1 attendu).");
       return out;
     }
+    for (const [field,limit] of [["results",1200],["fixtures",900],["live",200],["events",500]] as const) if (arr(body[field]).length>limit) out.warnings.push(`DartUP : export ${field} tronqué à ${limit}; reprise historique nécessaire.`);
+    const generatedAt=dartConnectDate(body.generatedAt);
+    const fresh=!!generatedAt && generatedAt.includes("T") && Date.now()-Date.parse(generatedAt)<=300000 && Date.parse(generatedAt)<=Date.now()+60000;
+    if (!fresh && arr(body.live).length) out.warnings.push("DartUP : direct périmé ou non horodaté, masqué.");
     const meta: CompetitionMeta = { countryCode: "FR", countryName: "France", family: "amateur", level: "grassroots", regionLabel: "France · ligues et clubs" };
     const orgUrl = (v:unknown) => {const u=directoryHttps(v);return u && isDartUpHost(new URL(u).hostname) ? u : undefined;};
     const rowMeta = (row:any):CompetitionMeta => ({...meta,organizations:normalizeDartsOrganizations(row?.competitionMeta?.organizations,orgUrl)});
     const clubRefs = (p:any) => normalizeDartsOrganizations(p?.organizations,orgUrl).filter(o=>o.kind==="club");
+    const playerMetadata=(p:any)=>({id:partnerText(p?.id,100)||null,countryCode:/^[A-Z]{2}$/.test(str(p?.countryCode))?p.countryCode:null,matchStats:dartConnectMatchStats(p?.matchStats),organizations:clubRefs(p)});
     for (const [i, row] of arr(body?.results).slice(0, 1200).entries()) {
       const competition = partnerText(row?.competition);
-      const date = validDartsPartnerDate(row?.playedOn);
+      const date = dartConnectDate(row?.playedOn);
       const wn = partnerText(row?.winner?.name);
       const ln = partnerText(row?.loser?.name);
       const ws = validPartnerScore(row?.winner?.score);
       const ls = validPartnerScore(row?.loser?.score);
       // Scores, identity, date and a declared winner must be present in source.
-      if (!competition || !date || !wn || !ln || ws === null || ls === null || ws <= ls) continue;
+      if (!competition || !date || date.slice(0,10)>isoDate(new Date()) || !wn || !ln || wn===ln || ws === null || ls === null || ws <= ls) continue;
       out.results.push({
         id: `dartup-${partnerText(row?.id, 100) || `${i}-${date}`}`,
         competition, round: partnerText(row?.round) || null, playedOn: date, competitionMeta: rowMeta(row),
-        winner: { name: wn, score: ws, organizations:clubRefs(row.winner) }, loser: { name: ln, score: ls, organizations:clubRefs(row.loser) },
+        winner: { name: wn, score: ws, ...playerMetadata(row.winner) }, loser: { name: ln, score: ls, ...playerMetadata(row.loser) },
         sourceName: "DartUP", sourceUrl: safeDartUpLink(row?.sourceUrl),
       });
     }
     const readMatch = (row: any, i: number, live: boolean): NormalMatch | null => {
       const competition = partnerText(row?.competition);
       const startsAt = validDartsPartnerDate(row?.startsAt);
-      const players = arr(row?.players).slice(0, 2).map((p: any) => ({ name: partnerText(p?.name), score: validPartnerScore(p?.score), organizations:clubRefs(p) }));
+      const players = arr(row?.players).slice(0, 2).map((p: any) => ({ name: partnerText(p?.name), score: validPartnerScore(p?.score), ...playerMetadata(p) }));
       if (!competition || !startsAt || players.length !== 2 || players.some(p => !p.name)) return null;
       if (live && players.some(p => p.score === null)) return null;
-      return { id: `dartup-${live ? "live" : "fixture"}-${partnerText(row?.id, 100) || i}`,
+      return { id: `dartup-${live ? "live" : "fixture"}-${partnerText(row?.id, 100) || i}`, liveAsOf:live?generatedAt:null,
         competition, round: partnerText(row?.round) || null, startsAt, date: startsAt.slice(0, 10), players,
         competitionMeta: rowMeta(row), sourceName: "DartUP", sourceUrl: safeDartUpLink(row?.sourceUrl) };
     };
@@ -707,14 +718,14 @@ async function authorizedDartUpFeed(env: Env): Promise<DartsSupplement> {
       const match = readMatch(row, i, false); if (match) out.fixtures.push(match);
     }
     for (const [i, row] of arr(body?.live).slice(0, 200).entries()) {
-      const match = readMatch(row, i, true); if (match) out.live.push(match);
+      const match = fresh ? readMatch(row, i, true) : null; if (match) out.live.push(match);
     }
     for (const [i, row] of arr(body?.events).slice(0, 500).entries()) {
       const title = partnerText(row?.title);
       const startsAt = validDartsPartnerDate(row?.startsAt);
       if (!title || !startsAt) continue;
       out.events.push({ id: `dartup-event-${partnerText(row?.id, 100) || i}`, title, startsAt,
-        status: row?.status === "result" || row?.status === "upcoming" || row?.status === "live" ? row.status : "info",
+        status: row?.status === "result" || row?.status === "upcoming" || (row?.status === "live" && fresh) ? row.status : "info", liveAsOf:row?.status==="live"&&fresh?generatedAt:null,
         competitionMeta: rowMeta(row), sourceName: "DartUP", sourceUrl: safeDartUpLink(row?.sourceUrl) });
     }
   } catch { out.warnings.push("Flux DartUP partenaire non joignable (aucun score inventé)."); }
@@ -760,15 +771,18 @@ function dartConnectMatchStats(raw: any): DartsMatchStats | undefined {
   }
   return Object.keys(result).length ? result : undefined;
 }
-async function authorizedDartConnectScores(env: Env): Promise<DartsSupplement> {
+async function authorizedDartConnectScores(env: Env, supplied?: any): Promise<DartsSupplement> {
   const out = emptyDartsSupplement();
-  if (!dartConnectConfigured(env)) return out;
+  if (supplied === undefined && !dartConnectConfigured(env)) return out;
   const url = safeDartConnectLink(env.DARTCONNECT_PARTNER_FEED_URL);
-  if (!url) {out.warnings.push("DartConnect : URL partenaire HTTPS officielle requise.");return out;}
+  if (supplied === undefined && !url) {out.warnings.push("DartConnect : URL partenaire HTTPS officielle requise.");return out;}
   try {
-    const response = await timedFetch(url,{headers:{Accept:"application/json",Authorization:`Bearer ${str(env.DARTCONNECT_PARTNER_FEED_TOKEN).trim()}`},redirect:"error"},5000);
+    let body=supplied;
+    if (supplied === undefined) {
+    const response = await timedFetch(url!,{headers:{Accept:"application/json",Authorization:`Bearer ${str(env.DARTCONNECT_PARTNER_FEED_TOKEN).trim()}`},redirect:"error"},5000);
     if (!response.ok) {out.warnings.push(`DartConnect partenaire HTTP ${response.status}.`);return out;}
-    const body = await response.json().catch(()=>null) as any;
+    body = await response.json().catch(()=>null);
+    }
     if (body?.source !== "dartconnect" || body?.schemaVersion !== 1) {out.warnings.push("DartConnect : format partenaire MSS v1 non reconnu.");return out;}
     const generatedAt = dartConnectDate(body.generatedAt);
     const fresh = !!generatedAt && generatedAt.includes("T") && Date.now()-Date.parse(generatedAt) <= 5*60000 && Date.parse(generatedAt) <= Date.now()+60000;
@@ -1275,6 +1289,15 @@ function buildCentralCompetitionIndex(sport: string, lang: string, results: Norm
   return { version:1, sport, lang, updatedAt:new Date().toISOString(), competitions };
 }
 
+function stableDartsResultKey(row: NormalResult): string | null {
+  const source = str(row.sourceName).trim().toLowerCase(), id = str(row.id);
+  if (!id) return null;
+  if ((source === "dartconnect" && id.startsWith("dartconnect-match-")) ||
+      (source === "dartsapi" && !/^darts-result-\d+$/.test(id)) ||
+      (source === "dartup" && id.startsWith("dartup-") && !/^dartup-\d+-\d{4}-\d{2}-\d{2}/.test(id)) || id.startsWith("partner-")) return JSON.stringify([source,id]);
+  return null;
+}
+
 function centralResultKey(row: NormalResult) {
   const names = [row.winner?.name, row.loser?.name].map((v) => normalizeHeadlineKey(String(v || ""))).sort().join("|");
   const scores = [row.winner?.score, row.loser?.score].map((v) => v == null ? "" : String(v)).sort().join("|");
@@ -1290,7 +1313,7 @@ function mergeCentralResults(fresh: NormalResult[], previous: NormalResult[]) {
   const out: NormalResult[] = [];
   const seen = new Set<string>();
   for (const row of [...fresh, ...previous]) {
-    const key = str(row.id).startsWith("dartconnect-match-") ? row.id : centralResultKey(row);
+    const key = stableDartsResultKey(row) || centralResultKey(row);
     if (!key || seen.has(key)) continue;
     seen.add(key); out.push(row);
     if (out.length >= CENTRAL_ARCHIVE_LIMIT) break;
@@ -4125,7 +4148,43 @@ async function dartsApiSearchResults(key: string, filters: {q:string;year:string
 /** Authenticated run invoked by the separate Cron Worker, never from the browser.
  * Each successful DartsAPI page is persisted before its cursor is advanced.
  * No supplier is claimed as synced unless it has yielded actual match rows. */
+/** P8: optional, explicitly licensed historical export. Not a documented vendor API.
+ * One page per authorized call. Only the configured HTTPS host is contacted.
+ */
+async function repairDartsPartnerMonth(env:Env, payload:any) {
+  const source=payload?.source, period=str(payload?.period), cursor=payload?.cursor ?? null;
+  const reply=(status:number,body:Record<string,unknown>)=>({status,payload:body});
+  if ((source!=="dartconnect" && source!=="dartup") || !/^(19[7-9]\d|20\d{2})-(0[1-9]|1[0-2])$/.test(period) || period>new Date().toISOString().slice(0,7) || (cursor!==null && (typeof cursor!=="string" || !cursor.length || cursor.length>2048))) return reply(400,{ok:false,error:"invalid_partner_repair"});
+  const bucket=env.USER_DATA_BUCKET;
+  if (!bucket) return reply(503,{ok:false,error:"archive_storage_unavailable"});
+  const dc=source==="dartconnect", endpoint=dc?env.DARTCONNECT_PARTNER_HISTORY_URL:env.DARTUP_PARTNER_HISTORY_URL, token=str(dc?env.DARTCONNECT_PARTNER_FEED_TOKEN:env.DARTUP_PARTNER_FEED_TOKEN).trim();
+  let url:URL;
+  try {url=new URL(str(endpoint));if(url.protocol!=="https:" || url.username || url.password || url.hash || !(dc?safeDartConnectLink(url.toString()):isDartUpHost(url.hostname)) || !token)throw new Error();}
+  catch{return reply(503,{ok:false,error:"partner_history_not_configured"});}
+  const range=monthQueryRange(period);url.searchParams.set("from",range.from);url.searchParams.set("to",range.to<isoDate(new Date())?range.to:isoDate(new Date()));url.searchParams.set("limit","1000");url.searchParams.delete("cursor");if(cursor)url.searchParams.set("cursor",cursor);
+  const audit=async(state:CoverageRun["state"],accepted:number,complete:boolean)=>{try{await saveDartsCoverageRun(bucket,{source,mode:"repair",state,accepted,periods:[{period,pages:state==="error"?0:1,complete}],updatedAt:new Date().toISOString()});}catch{/* no secrets or cursor in public telemetry */}};
+  const fail=async(error:string)=>{await audit("error",0,false);return reply(502,{ok:false,error});};
+  try {
+    const response=await timedFetch(url,{headers:{Accept:"application/json",Authorization:`Bearer ${token}`},redirect:"error"},8000);
+    if(!response.ok)return fail(`partner_history_http_${response.status}`);
+    const body=await response.json().catch(()=>null);
+    if(body?.source!==source || body?.schemaVersion!==1 || body?.period!==period || !Array.isArray(body.results) || body.results.length>1000 || !Object.prototype.hasOwnProperty.call(body,"nextCursor"))return fail("invalid_partner_history_page");
+    const next=body.nextCursor;
+    if(next!==null && (typeof next!=="string" || !next.length || next.length>2048 || next===cursor))return fail("invalid_partner_history_cursor");
+    const ids=new Set<string>();
+    for(const row of body.results){const id=typeof row?.id==="string"?row.id.trim():"";if(!id || id.length>(dc?120:100) || ids.has(id) || !dartConnectDate(row.playedOn)?.startsWith(period))return fail("invalid_partner_history_row");ids.add(id);}
+    const supplied={source,schemaVersion:1,results:body.results};
+    const parsed=dc?await authorizedDartConnectScores(env,supplied):await authorizedDartUpFeed(env,supplied);
+    if(parsed.warnings.length || parsed.results.length!==body.results.length)return fail("invalid_partner_history_scores");
+    const saved=await appendDartsArchiveMonth(bucket,period,source,parsed.results);
+    if(saved.accepted!==parsed.results.length)return fail("partner_history_archive_rejected");
+    await audit(next!==null?"partial":saved.accepted?"ok":"empty",saved.accepted,next===null);
+    return reply(200,{ok:true,mode:"partner-repair",source,period,accepted:saved.accepted,stored:saved.stored,completed:next===null,nextCursor:next});
+  }catch{return fail("partner_history_unavailable");}
+}
+
 async function syncDartsArchiveV254(env: Env, payload: any) {
+  if(payload?.mode === "partner-repair") return repairDartsPartnerMonth(env,payload);
   const bucket = env.USER_DATA_BUCKET;
   if (!bucket) return {status:503,payload:{ok:false,error:"R2_USER_DATA_BUCKET_missing"}};
   const key = str(env.DARTS_API_KEY).trim();
@@ -4297,7 +4356,12 @@ async function dartsResultsSearch(env: Env, request: URL, waitUntil?: (promise: 
   // This grows the shared searchable archive without publishing the private API key.
   const dcResults=(dcFeed?.results || []).filter(row=>searchResultMatches(row,filters));
   const collected = [...dcResults,...apiRows,...partnerResults];
-  if (dcFeed?.results.length && env.USER_DATA_BUCKET && waitUntil) waitUntil(appendDartsArchiveBatch(env.USER_DATA_BUCKET,"dartconnect",dcFeed.results,24).catch(()=>undefined));
+  if (env.USER_DATA_BUCKET && waitUntil) {
+    const bucket=env.USER_DATA_BUCKET;
+    for (const [source,found] of [["dartconnect",dcFeed?.results || []],["dartup",dartUpFeed?.results || []],["dartsapi",rawDartApi]] as const) {
+      if (found.length) waitUntil(appendDartsArchiveBatch(bucket,source,found.map(({raw: _raw,...row})=>row),24).catch(()=>undefined));
+    }
+  }
   if (collected.length && env.USER_DATA_BUCKET && waitUntil) {
     waitUntil(persistAndMergeCentralArchive(env,"darts","fr",{results:collected.map(({raw: _raw,...row})=>row),fixtures:[],events:[]}).then(()=>undefined).catch(()=>undefined));
   }
@@ -4681,7 +4745,7 @@ function uniqNormalResults(rows: NormalResult[]) {
     const scores = [row.winner?.score, row.loser?.score].map((v) => v == null ? "" : String(v)).sort().join("|");
     const date = String(row.playedOn || "").slice(0, 10);
     const round = normalizeHeadlineKey(String(row.round || ""));
-    const key = str(row.id).startsWith("dartconnect-match-") ? row.id : `${normalizeHeadlineKey(String(row.competition || ""))}|${date}|${round}|${names}|${scores}`;
+    const key = stableDartsResultKey(row) || `${normalizeHeadlineKey(String(row.competition || ""))}|${date}|${round}|${names}|${scores}`;
     if (!names || seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -4935,8 +4999,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         const env=context.env;
         const payload=await readDartsCoverage(env.USER_DATA_BUCKET,period,cursor,[
           {id:"dartsapi",configured:!!str(env.DARTS_API_KEY).trim()},
-          {id:"dartup",configured:!!(str(env.DARTUP_PARTNER_FEED_URL).trim() && str(env.DARTUP_PARTNER_FEED_TOKEN).trim())},
-          {id:"dartconnect",configured:dartConnectConfigured(env),calendarOnly:!!str(env.DARTCONNECT_API_KEY).trim() && !dartConnectConfigured(env)},
+          {id:"dartup",configured:!!(str(env.DARTUP_PARTNER_FEED_URL).trim() && str(env.DARTUP_PARTNER_FEED_TOKEN).trim()),historyConfigured:!!(str(env.DARTUP_PARTNER_HISTORY_URL).trim() && str(env.DARTUP_PARTNER_FEED_TOKEN).trim())},
+          {id:"dartconnect",configured:dartConnectConfigured(env),calendarOnly:!!str(env.DARTCONNECT_API_KEY).trim() && !dartConnectConfigured(env),historyConfigured:!!(str(env.DARTCONNECT_PARTNER_HISTORY_URL).trim() && str(env.DARTCONNECT_PARTNER_FEED_TOKEN).trim())},
         ]);
         return {status:200,ttl:180,payload};
       } catch {return {status:503,ttl:0,payload:{error:"coverage_storage_unavailable"}};}

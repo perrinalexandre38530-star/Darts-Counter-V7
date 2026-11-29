@@ -1,3 +1,5 @@
+import { RECENT_RULES } from "./AwenaRecentVariantsP2B";
+import { verifiedRuleDetails } from "./AwenaVerifiedRulesP2";
 import { DARTS_PUBLIC_RULE_AUDIT } from "../games/dartsPublicRulesAudit";
 export type AwenaModeLike = {
   id: string;
@@ -1432,6 +1434,8 @@ function renderSections(sections: Section[]) {
 }
 
 export function detailedRulesText(mode: AwenaModeLike) {
+  const verified = verifiedRuleDetails(mode.id);
+  if (verified) return verified;
   const deep = DEEP[mode.id]?.rules;
   const audit = DARTS_PUBLIC_RULE_AUDIT[mode.id];
   if (audit?.status === "available" && audit.options.length) {
@@ -1448,6 +1452,7 @@ export function detailedRulesText(mode: AwenaModeLike) {
   return renderSections([
     { title: "PRINCIPE", body: mode.summary },
     { title: "CONDITION DE VICTOIRE", body: mode.victoryCondition },
+    { title: "PRÉCISION", body: "La fiche détaillée de ce mode reste à compléter : les barèmes et cas particuliers non documentés ne sont pas inventés." },
   ]);
 }
 
@@ -1464,7 +1469,8 @@ export function detailedConfigurationText(mode: AwenaModeLike) {
     ? "Solo."
     : `Jusqu’à ${mode.maxPlayers} joueurs.${mode.supportsTeams ? " Équipes prises en charge." : " Pas d’équipes dans ce mode."}${mode.supportsBots ? " Bots IA pris en charge." : " Pas de bots IA dans ce mode."}`;
 
-  const configOnly = (deep?.length ? deep : [{ title: "OPTIONS DISPONIBLES", body: cleanConfigurationFallback(mode.configuration) }])
+  const recent = RECENT_RULES[mode.id];
+  const configOnly = (recent ? [{ title: "OPTIONS DISPONIBLES", bullets: recent.options }] : deep?.length ? deep : [{ title: "OPTIONS DISPONIBLES", body: cleanConfigurationFallback(mode.configuration) }])
     .filter((section) => !/^CONDITION DE VICTOIRE$/i.test(section.title.trim()));
 
   const sections: Section[] = [
@@ -1473,6 +1479,10 @@ export function detailedConfigurationText(mode: AwenaModeLike) {
   ];
   if (mode.variants?.length && !configOnly.some((section) => /variante/i.test(section.title))) {
     sections.push({ title: "VARIANTES / CHOIX DE CONFIGURATION", bullets: mode.variants });
+  }
+  const audit = DARTS_PUBLIC_RULE_AUDIT[mode.id];
+  if (!recent && !deep?.length && audit?.status === "available" && audit.options.length) {
+    sections.push({ title: "REPÈRES DOCUMENTÉS DU MODE", bullets: audit.options, note: "Ces repères incluent des règles fixes et des réglages ; seuls les contrôles réellement affichés dans le menu sont modifiables." });
   }
   return renderSections(sections);
 }

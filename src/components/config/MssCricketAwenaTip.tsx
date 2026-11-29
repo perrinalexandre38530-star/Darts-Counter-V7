@@ -9,17 +9,17 @@ const tips = {
     "En individuel, choisis DUEL ou MULTI. En équipes, le Cricket actuel reste en 2 contre 2.",
     "Vérifie tes profils et tes bots IA avant de lancer.",
     "Une fois une cible fermée, marque dessus tant qu'un adversaire l'a encore ouverte.",
-    "Adapte la limite des manches à la durée de partie souhaitée.",
+    "Adapte la limite des volées de trois fléchettes à la durée souhaitée.",
     "Choisis ton départ et le mode de saisie préféré.",
     "Vérifie le récapitulatif et la liste des participants avant de jouer.",
   ],
   extended: [
-    "CRICKET MASTER : neuf objectifs à fermer en trois marques chacun.",
+    "TACTICS : neuf objectifs à fermer en trois marques chacun.",
     "Le mode individuel n'impose pas de plafond de joueurs.",
     "DUEL pour deux joueurs, MULTI pour un nombre libre de participants.",
     "Le tableau de marques accueille tous les profils sélectionnés.",
     "Un double ou un triple compte aussi une marque dans sa catégorie.",
-    "Les neuf objectifs nécessitent chacun trois marques pour être fermés.",
+    "Les objectifs DOUBLE, TRIPLE et BULL demandent chacun trois marques pour être fermés.",
     "DBULL50 : choisis entre +2 BULL ou +1 DOUBLE si BULL est encore ouvert.",
     "Vérifie les neuf cibles, puis démarre la partie.",
   ],
@@ -29,7 +29,7 @@ const tips = {
     "Les équipes du Cricket utilisent actuellement le format 2 contre 2.",
     "Complète la sélection des profils avant le lancement.",
     "Les points vont aux adversaires qui n'ont pas fermé la cible.",
-    "Une longue partie offre plus de temps pour retourner la situation.",
+    "Une limite de volées plus longue offre davantage d’occasions de retourner la situation.",
     "Choisis l'ordre de départ puis le mode de saisie.",
     "Vérifie le tableau de départ avant de jouer.",
   ],
@@ -39,7 +39,7 @@ const tips = {
     "Choisis DUEL ou MULTI en individuel.",
     "Vérifie la sélection des profils et bots.",
     "Aucun point ne s'ajoute : ferme simplement 15 à 20 et BULL.",
-    "Une limite de manches plus large facilite les parties équilibrées.",
+    "Une limite de volées plus large facilite les parties équilibrées.",
     "Conserve l'ordre sélectionné ou tire au sort le premier joueur.",
     "L'objectif est de fermer toutes les cibles : vérifie le récapitulatif.",
   ],
@@ -56,7 +56,7 @@ export default function MssCricketAwenaTip({step,stepName,quick=false,variant="c
     "Sélection":"Vérifie les avatars, les profils et les bots IA : chaque participant doit être présent.",
     "Règles de la variante": rule?.description || "Vérifie les règles spécifiques de cette variante.",
     "Scoring": variant==="cut_throat" ? "En CUT-THROAT, les points vont aux adversaires encore ouverts." : variant==="sudden_death" ? "En mort subite, le retard de points peut provoquer une élimination." : variant==="no_score" ? "Sans points, seules les fermetures des objectifs décident du résultat." : "Avec points, une cible fermée rapporte tant qu'un adversaire l'a encore ouverte.",
-    "Manches":variant==="quickie" ? "QUICKIE : la partie est limitée à dix manches." : "Adapte la limite des manches à la durée souhaitée.",
+    "Volées":variant==="quickie" ? "QUICKIE : la partie est limitée à dix volées de trois fléchettes." : "Choisis une limite de volées ou laisse la partie sans limite jusqu’à la victoire.",
     "Départ":"Choisis l'ordre de départ et l'alternance des premiers joueurs, puis vérifie les équipes.",
     "Saisie":"Choisis le clavier ou la cible interactive ; les autres méthodes indisponibles restent grisées.",
     "Départ et saisie":"Vérifie l'ordre de départ et le mode de saisie avant de lancer.",
@@ -64,7 +64,7 @@ export default function MssCricketAwenaTip({step,stepName,quick=false,variant="c
     "Choix joueurs":"Choisis exactement deux joueurs : l'un bat, l'autre lance.",
     "Règles et scoring":"ENGLISH : plus de 40 points par volée pour marquer ; BULL25 retire un guichet et BULL50 en retire deux.",
   };
-  const quickTips = [rule?.description || list[0],keyedTips["Sélection"],keyedTips["Scoring"],keyedTips["Départ et saisie"],keyedTips["Récapitulatif"],keyedTips["Manches"],keyedTips["Format"],keyedTips["Joueurs ou équipes"]];
+  const quickTips = [rule?.description || list[0],keyedTips["Sélection"],keyedTips["Scoring"],keyedTips["Départ et saisie"],keyedTips["Récapitulatif"],keyedTips["Volées"],keyedTips["Format"],keyedTips["Joueurs ou équipes"]];
   const tip=quick?quickTips[index%quickTips.length]:stepName && keyedTips[stepName] ? keyedTips[stepName] : list[Math.min(list.length-1,Math.max(0,step||0))];
   return <div role="note" aria-label="Astuce Awena CRICKET" style={{width:"100%",maxWidth:290,margin:"14px auto",position:"relative",containerType:"inline-size",pointerEvents:"none"}}>
     <img src={awenaConseils} alt="Awena te conseille" style={{display:"block",width:"100%",height:"auto"}}/>

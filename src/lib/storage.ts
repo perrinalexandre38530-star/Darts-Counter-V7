@@ -1,3 +1,4 @@
+import { isolateTrainingArchiveAfterRestore, TRAINING_ARCHIVE_BACKUP_KEY, exportTrainingArchiveSnapshot, validateTrainingArchiveSnapshot, restoreTrainingArchiveSnapshot, trainingArchiveOwner } from "../training/stats/trainingSessionArchive";
 // ============================================
 // src/lib/storage.ts — IndexedDB + compression + utilitaires
 // Remplace totalement l'ancienne version localStorage
@@ -2144,14 +2145,29 @@ function importLocalStorageDc(map: Record<string, string>) {
   let restoredBots = false;
   let restoredTeams = false;
   let restoredFinishDo = false;
+  let restoredTraining = false;
 
   for (const [k, v] of Object.entries(map)) {
     if (!shouldExportLocalStorageDcKey(k, typeof v === "string" ? v : String(v ?? ""))) continue;
     try {
       const nextValue = String(v ?? "");
       if (!validPortableFinishDoState(k, nextValue)) continue;
+      if (["dc_training_stats_v1", "dc_training_stats_v2", "dc_training_sessions_v3", "dc_training_group_sessions_v4"].includes(k)) {
+        const parsed = JSON.parse(nextValue);
+        const isSessions = k === "dc_training_sessions_v3" || k === "dc_training_group_sessions_v4";
+        if (isSessions ? !Array.isArray(parsed) || parsed.some((row: any) => !row || typeof row.id !== "string" || !row.id || typeof row.modeId !== "string" || !row.modeId)
+          : !parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          console.warn("[storage] Invalid TRAINING backup key", k);
+          continue;
+        }
+      }
       const previousValue = window.localStorage.getItem(k);
       if (previousValue !== nextValue) window.localStorage.setItem(k, nextValue);
+      if (previousValue !== nextValue && ["dc_training_stats_v1", "dc_training_stats_v2", "dc_training_sessions_v3", "dc_training_group_sessions_v4"].includes(k)) {
+        restoredTraining = true;
+        if (k === "dc_training_sessions_v3") isolateTrainingArchiveAfterRestore("individual");
+        if (k === "dc_training_group_sessions_v4") isolateTrainingArchiveAfterRestore("group");
+      }
       if (LS_DARTSETS_KEYS.includes(k as any) || LS_ACTIVE_DARTSET_KEYS.includes(k as any)) restoredDartSets = restoredDartSets || previousValue !== nextValue;
       if ((k === "dc_bots_v1" || k === "dc_bots_avatars_v1") && previousValue !== nextValue) restoredBots = true;
       if (k === "dc-teams-v1" && previousValue !== nextValue) restoredTeams = true;
@@ -2168,6 +2184,11 @@ function importLocalStorageDc(map: Record<string, string>) {
   } catch {}
   try {
     if (restoredBots) window.dispatchEvent(new Event("dc:bots-changed"));
+  } catch {}
+  try {
+    if (restoredTraining) {
+      for (const event of ["dc-training-stats-updated", "dc-training-history-updated", "dc-training-group-history-updated"]) window.dispatchEvent(new Event(event));
+    }
   } catch {}
   try {
     if (restoredFinishDo) {
@@ -3086,6 +3107,9 @@ export async function exportAll(onProgress?: (progress: number, message: string)
 
   const lsDump = exportLocalStorageDc();
   const nextIdbDump = injectCollectionsIntoSnapshotStore(idbDump);
+  delete nextIdbDump[TRAINING_ARCHIVE_BACKUP_KEY];
+  const trainingArchive = await exportTrainingArchiveSnapshot(getStorageUser(), lsDump);
+  if (trainingArchive) nextIdbDump[TRAINING_ARCHIVE_BACKUP_KEY] = trainingArchive;
 
   report(40, "Collecte des compétitions…");
   const tournaments = await Promise.race([
@@ -3258,6 +3282,8 @@ export async function importAll(
   if ((dump._v === 1 || dump._v === 2) && dump.idb) {
     const idbDump = dump.idb || {};
     const lsDump = dump.localStorage || {};
+    const trainingArchive = validateTrainingArchiveSnapshot(idbDump[TRAINING_ARCHIVE_BACKUP_KEY], getStorageUser(), lsDump);
+    if (trainingArchive && (!historyReplace || trainingArchiveOwner() !== trainingArchive.ownerUserId)) throw new Error("TRAINING archive requires authoritative restore in the active account namespace");
     const legacyStatsOnlyCount = countLegacyStatsOnlyMatchesFromDump(dump);
 
     // V162 AUTHORITY LOCK: fail BEFORE mutating local state when a replace restore
@@ -3283,6 +3309,7 @@ export async function importAll(
     // importIdbEntryRaw le recopie déjà vers le scope actuellement connecté.
     const idbEntries = Object.entries(idbDump).filter(([rawKey]) => {
       const key = String(rawKey || "");
+      if (key === TRAINING_ARCHIVE_BACKUP_KEY) return false;
       if (key === STORE_KEY) return true;
       if (key.startsWith(`${STORE_KEY}:`)) return false;
       if (key === "dc_stats_index_v2" || key.startsWith("dc_stats_index_v2:")) return false;
@@ -3315,6 +3342,10 @@ export async function importAll(
     // 2) restore localStorage (dc_* + dc-*)
     report(32, "Restauration des préférences locales…");
     importLocalStorageDc(lsDump);
+    if (historyReplace) {
+      if (trainingArchive) await restoreTrainingArchiveSnapshot(trainingArchive, lsDump);
+      else { isolateTrainingArchiveAfterRestore("individual"); isolateTrainingArchiveAfterRestore("group"); }
+    }
     await yieldIfNeeded(true);
 
     // 2.0) ✅ RESTORE PROFILS LOCAUX PRIORITAIRE
@@ -4543,6 +4574,8 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
       if (missingRequired.length) console.warn(`[storage] Restore Media Vault V2 dégradé : ${missingRequired.length} référence(s) optionnelle(s) absente(s).`);
     }
 
+    const trainingArchive = validateTrainingArchiveSnapshot(dump?.idb?.[TRAINING_ARCHIVE_BACKUP_KEY], getStorageUser(), dump?.localStorage || {});
+    if (trainingArchive && (mode === "merge" || trainingArchiveOwner() !== trainingArchive.ownerUserId)) throw new Error("TRAINING archive requires authoritative restore in the active account namespace");
     if (mode === "replace") {
       report(1, "Nettoyage sécurisé de l’ancien état local…");
       await nukeAll();

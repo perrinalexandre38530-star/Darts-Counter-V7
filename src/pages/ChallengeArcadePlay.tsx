@@ -80,6 +80,9 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const [onlineStatus,setOnlineStatus]=React.useState('');
  const [resetOpen,setResetOpen]=React.useState(false);
  const [persistError,setPersistError]=React.useState('');
+ const [trainingFinalizeRetry,setTrainingFinalizeRetry]=React.useState(0);
+ const trainingSavedRef=React.useRef<string|null>(null);
+ const trainingDraftSafeRef=React.useRef(false);
  const [detailOpen,setDetailOpen]=React.useState(false);
  const [sessionId,setSessionId]=React.useState(()=>String(record?.matchId||record?.id||oldState.sessionId||`challenge-arcade-${Date.now()}-${Math.random().toString(36).slice(2,8)}`));
  const [createdAt,setCreatedAt]=React.useState(()=>Number(record?.createdAt||oldState.createdAt||Date.now()));
@@ -103,7 +106,10 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const board=id==='territory-war'?arcadeTerritories(hits):null;
  const isTeam=id==='perfect-relay';
  const isHistoryView=Boolean(params?.historyStatsOnly);
- const back=()=>isHistoryView?go(String(params?.returnTab||'history'),params?.returnParams):fromTrainingLab?go('training_mode',{modeId:'training_lab',challengeCatalog:true}):go('challenge_config');
+ const back=()=>{
+  if(fromTrainingLab&&!isHistoryView&&hits.length&&trainingSavedRef.current!==sessionId&&!trainingDraftSafeRef.current&&!window.confirm('La sauvegarde locale a échoué. Quitter risque de perdre cette séance. Continuer ?'))return;
+  if(isHistoryView)go(String(params?.returnTab||'history'),params?.returnParams);else if(fromTrainingLab)go('training_mode',{modeId:'training_lab',challengeCatalog:true});else go('challenge_config');
+ };
  const finishLeader=standings[0];
  const lastHits=hits.slice(-9).reverse();
  const liveChain=isChain?evaluateArcadeProgress([...hits.filter(h=>h.pid===active.player.id),...chainDraft],rules):null;
@@ -197,18 +203,17 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  // Sur le moteur central History V4, la partie commencée n'apparaît pas comme terminée.
  // Debounce pour éviter un accès IndexedDB par pression ; unflush de fin est immédiat.
  const pendingSaveRef=React.useRef<{record:any;dirty:boolean}>({record:null,dirty:false});
- const trainingSavedRef=React.useRef<string|null>(null);
  React.useEffect(()=>{
-  if(!fromTrainingLab||isHistoryView||!trainingOwnerId||!trainingPresetId)return;
-  if(finished){clearTrainingArcadeDraft(trainingOwnerId,trainingPresetId);return;}
-  if(!hits.length){clearTrainingArcadeDraft(trainingOwnerId,trainingPresetId);setPersistError('');return;}
+  if(!fromTrainingLab||isHistoryView||!trainingOwnerId||!trainingPresetId||trainingSavedRef.current===sessionId)return;
+  if(!hits.length){clearTrainingArcadeDraft(trainingOwnerId,trainingPresetId);trainingDraftSafeRef.current=false;setPersistError('');return;}
   const saved=saveTrainingArcadeDraft({participantId:trainingOwnerId,presetId:trainingPresetId,savedAt:Date.now(),
-   hits:[...hits],config:game,assignments,ghost,sessionId,createdAt});
+   hits:[...hits],config:{...game,chainEnded},assignments,ghost,sessionId,createdAt});
+  trainingDraftSafeRef.current=saved;
   setPersistError(saved?'':'Sauvegarde locale impossible : ne quitte pas cette séance avant de la terminer.');
- },[fromTrainingLab,isHistoryView,trainingOwnerId,trainingPresetId,finished,hits,assignments,ghost,sessionId,createdAt]);
+ },[fromTrainingLab,isHistoryView,trainingOwnerId,trainingPresetId,finished,hits,assignments,ghost,sessionId,createdAt,chainEnded]);
  React.useEffect(()=>{
   if(!fromTrainingLab||isHistoryView||!ready||!finished||trainingSavedRef.current===sessionId)return;
-  trainingSavedRef.current=sessionId;
+  let allSaved=true;
   const now=Date.now();
   const definition=getChallengeTrainingPreset(trainingPresetId);
   for(const row of progress){
@@ -235,10 +240,15 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
      visitHistory:participantHits,
      telemetry:{sourceMode:'challenge',arcadeId:id,hits:participantHits,scoreHistory:row.scoreHistory,
       visitScores:row.visitScores,hitResults:row.hitResults,...(row.chains?{chainStats:row.chains.stats}:{})},telemetryCoverage:'exact',
-    });
-   }catch(error){console.warn('[challenge-arcade] entraînement : enregistrement impossible',error)}
+    },{requireDurableSave:true});
+   }catch(error){allSaved=false;console.warn('[challenge-arcade] entraînement : enregistrement impossible',error)}
   }
- },[fromTrainingLab,isHistoryView,ready,finished,sessionId,trainingPresetId,createdAt,hits,progress,game,modeDetails.kind,id]);
+  if(allSaved){
+   trainingSavedRef.current=sessionId;
+   if(trainingOwnerId&&trainingPresetId)clearTrainingArcadeDraft(trainingOwnerId,trainingPresetId);
+   setPersistError('');
+  }else setPersistError(trainingDraftSafeRef.current?'Séance terminée, brouillon conservé. Libère de l’espace puis relance l’enregistrement.':'Séance non enregistrée. Libère de l’espace puis relance sans quitter.');
+ },[fromTrainingLab,isHistoryView,ready,finished,sessionId,trainingPresetId,trainingOwnerId,createdAt,hits,trainingFinalizeRetry,chainEnded]);
  React.useEffect(()=>{
   if(!isHistoryView&&!fromTrainingLab&&ready&&hits.length)pendingSaveRef.current={record:historyRecord,dirty:true};
  },[historyRecord,isHistoryView,ready,hits.length]);
@@ -261,6 +271,8 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  },[]);
  const restart=()=>{
   if(isHistoryView)return;
+  if(fromTrainingLab&&finished&&trainingSavedRef.current!==sessionId&&!window.confirm('Cette séance n’est pas enregistrée définitivement. Recommencer et abandonner ses résultats ?'))return;
+  setPersistError('');
   setHits([]);setChainDraft([]);setChainEnded(false);setOnlineStatus('');setGhost([]);setResetOpen(false);setCreatedAt(Date.now());
   if(fromTrainingLab&&trainingOwnerId&&trainingPresetId)clearTrainingArcadeDraft(trainingOwnerId,trainingPresetId);
   setSessionId(`challenge-arcade-${Date.now()}-${Math.random().toString(36).slice(2,8)}`);
@@ -345,7 +357,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
       <Keypad currentThrow={displayHits} multiplier={chainMult} onSimple={()=>setChainMult(1)} onDouble={()=>setChainMult(2)} onTriple={()=>setChainMult(3)} onNumber={n=>stageChain(n===0?'MISS':chainMult===3?'T':chainMult===2?'D':'G',n||null)} onBull={()=>stageChain(chainMult===2?'DBULL':'BULL',null)} onCancel={undoChain} onValidate={commitChain} validateDisabled={!chainCanValidate} hideTotal hidePreview latchMultiplier={false} extraMainButtons={[{label:'DBULL 50',tone:'red',onClick:()=>stageChain('DBULL',null)}]} />
      </>}
      {mayEnd&&<button className="chain-end" onClick={()=>{if(window.confirm('Terminer et enregistrer les records de la session ?'))setChainEnded(true)}}>{ct('TERMINER LA SESSION')}</button>}
-     {persistError&&<p className="ca-warning ca-error">{persistError}</p>}
+     {persistError&&<div role="alert"><p className="ca-warning ca-error">{persistError}</p>{fromTrainingLab&&finished&&trainingSavedRef.current!==sessionId&&<button className="chain-end" type="button" onClick={()=>setTrainingFinalizeRetry(n=>n+1)}>RELANCER L’ENREGISTREMENT</button>}</div>}
     </section>
    </main>
    {chainPanel&&<div className="chain-modal-backdrop" onClick={()=>setChainPanel(null)}><section role="dialog" aria-modal="true" aria-label={chainPanel==='career'?'Carrière':chainPanel==='stats'?'Statistiques':chainPanel==='rules'?'Règles':'Joueurs'} className="chain-modal" onClick={e=>e.stopPropagation()}><header><h2>{chainPanel==='career'?ct('RECORDS DE CARRIÈRE'):chainPanel==='stats'?'RECORDS & STATISTIQUES':chainPanel==='rules'?'RÈGLES':'CLASSEMENT'}</h2><button aria-label="Fermer" onClick={()=>setChainPanel(null)}>×</button></header>
@@ -415,7 +427,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
      </>}
     </>}
     {!isHistoryView&&<div className="ca-reset"><button type="button" onClick={()=>setResetOpen(v=>!v)}>{resetOpen?'ANNULER':'RECOMMENCER'}</button>{resetOpen&&<button type="button" onClick={restart}>CONFIRMER</button>}</div>}
-    {persistError&&<p className="ca-warning ca-error">{persistError}</p>}
+    {persistError&&<div role="alert"><p className="ca-warning ca-error">{persistError}</p>{fromTrainingLab&&finished&&trainingSavedRef.current!==sessionId&&<button className="chain-end" type="button" onClick={()=>setTrainingFinalizeRetry(n=>n+1)}>RELANCER L’ENREGISTREMENT</button>}</div>}
     <p className="ca-warning">{fromTrainingLab?"Séance privée du Centre d’entraînement : reprise locale et bilan dans Mes séances. Aucun match envoyé à l’Historique compétitif.":"Les lancers sont enregistrés dans l’Historique V4 après le début de la partie. Classements ONLINE : publication désactivée tant que les barèmes de chaque défi ne sont pas validés."}</p>
    </section>
   </main>

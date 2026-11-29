@@ -41,11 +41,11 @@ export default function QuickScramConfig({ go, onBack }: { go: (route: string, p
         label="Participants · 2 camps" info="Camps A et B composés en alternance, avec le même nombre de joueurs." sessionId={session} />}
       {step===1 && <MssQuickPanel title="RÈGLES · SCRAM">
         <MssKillerBooleanToggle label="BULL INCLUS" checked={useBull} onChange={setUseBull} accent="#f6c256" />
-        <MssQuickChoices label="Tours maximum par phase" options={[10, 20, 30].map(n => ({ value: n, label: String(n) }))} value={maxRoundsPerPhase} onChange={setMaxRounds} compact />
+        <MssQuickChoices label="Volées de 3 fléchettes / phase" options={[10, 20, 30].map(n => ({ value: n, label: String(n) }))} value={maxRoundsPerPhase} onChange={setMaxRounds} compact />
         <MssQuickChoices label="Premier bloqueur" options={[{ value: "random", label: "ALÉATOIRE" }, { value: "A", label: "ÉQUIPE A" }, { value: "B", label: "ÉQUIPE B" }]} value={firstStopper} onChange={setFirstStopper} />
       </MssQuickPanel>}
       {step===2 && <MssQuickRecap entries={[["Camps", `2 × ${count / 2} joueurs`], ["Bull", useBull ? "Inclus" : "Exclu"],
-        ["Tours par phase", maxRoundsPerPhase], ["Premier bloqueur", firstStopper === "random" ? "Aléatoire" : `Équipe ${firstStopper}`]]} />}
+        ["Volées / phase", maxRoundsPerPhase], ["Premier bloqueur", firstStopper === "random" ? "Aléatoire" : `Équipe ${firstStopper}`]]} />}
       {step===2 && <><MssScramAwenaTip step={3} quick /><MssQuickStart onClick={start} /></>}
     </main>
   </div>;
