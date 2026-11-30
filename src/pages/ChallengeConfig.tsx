@@ -1,3 +1,4 @@
+import {FISH_ID,fishDarts as normalizeFishDarts,fishMinutes as normalizeFishMinutes,fishAttempts as normalizeFishAttempts} from '../lib/challengeFishTheFish';
 import { publishDartsRules } from "../awena/AwenaActiveDartsP14";
 import { TRAINING_CHALLENGES } from "../training/modes/challenges/ChallengesConfig";
 import {useLangOptional} from '../contexts/LangContext';
@@ -54,6 +55,7 @@ export type ChallengeConfigData={
   catalogVariant?:ArcadeVariant;
   catalogRounds?:number;
  chainVariant?:ChainVariant;chainFormat?:ChainFormat;chainDarts?:number;chainGoal?:number;
+ fishDarts?:number;fishMinutes?:number;fishAttempts?:number;
  catalogTarget?:number;catalogStep?:number;catalogMin?:number;catalogMax?:number;catalogLives?:number;catalogSeed?:number;
   clockIncludeBull?:boolean;
   clockScoreMode?:ChallengeScoreMode;
@@ -85,6 +87,7 @@ type ChallengePreset={
  catalogVariant?:ArcadeVariant;
  catalogRounds?:number;
  chainVariant?:ChainVariant;chainFormat?:ChainFormat;chainDarts?:number;chainGoal?:number;
+ fishDarts?:number;fishMinutes?:number;fishAttempts?:number;
  catalogTarget?:number;catalogStep?:number;catalogMin?:number;catalogMax?:number;catalogLives?:number;catalogSeed?:number;
  clockIncludeBull:boolean;
  clockScoreMode:ChallengeScoreMode;
@@ -111,6 +114,7 @@ const writeChallengePreset=(key:string,preset:ChallengePreset)=>{try{localStorag
 const presetDescriptor=(preset:ChallengePreset|null)=>{
  if(!preset)return '';
  const type=preset.exerciseType||'classic';
+ if(type==='arcade'&&preset.catalogChallengeId===FISH_ID)return `FISH THE FISH · 170 DO · ${normalizeFishDarts(preset)} FL.`;
  if(type==='arcade'&&preset.catalogChallengeId===CHAIN_ID)return `NE BRISE PAS LA CHAÎNE ! · ${chainTitle(preset)}`;
  if(type==='arcade')return `${getArcadeChallenge(preset.catalogChallengeId).title} · ${preset.catalogRounds||5} ${arcadeRuleDetails({catalogChallengeId:preset.catalogChallengeId||'perfect-line',catalogLine:preset.catalogLine||20,catalogRounds:preset.catalogRounds||5,catalogVariant:preset.catalogVariant||'classic'}).roundUnit}`;
  if(type==='classic')return `${targetText(preset.target||'20')} · ${preset.visits||30} TOURS`;
@@ -163,6 +167,9 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
  const [chainFormat,setChainFormat]=React.useState<ChainFormat>('rounds');
  const [chainDarts,setChainDarts]=React.useState(30);
  const [chainGoal,setChainGoal]=React.useState(10);
+ const [fishDarts,setFishDarts]=React.useState(21);
+ const [fishMinutes,setFishMinutes]=React.useState(10);
+ const [fishAttempts,setFishAttempts]=React.useState(0);
  const [catalogRounds,setCatalogRounds]=React.useState(5);
  const [catalogTarget,setCatalogTarget]=React.useState(100);
  const [catalogStep,setCatalogStep]=React.useState(3);
@@ -208,6 +215,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
   setCatalogChallengeId(String(preset.catalogChallengeId||'perfect-line'));
   setCatalogLine(Math.max(1,Math.min(20,Number(preset.catalogLine)||20)));
   setCatalogVariant(preset.catalogVariant==='doubles'?'doubles':preset.catalogVariant==='triples'?'triples':'classic');
+  setFishDarts(normalizeFishDarts(preset));setFishMinutes(normalizeFishMinutes(preset));setFishAttempts(normalizeFishAttempts(preset));
   setCatalogRounds(Math.max(1,Math.min(20,Number(preset.catalogRounds)||5)));
   setChainVariant(resolveChainVariant(preset));setChainFormat(resolveChainFormat(preset));setChainDarts(Math.max(1,Math.min(100000,Math.round(Number(preset.chainDarts)||30))));setChainGoal(Math.max(1,Math.min(100000,Math.round(Number(preset.chainGoal)||10))));
   setCatalogTarget(Number(preset.catalogTarget)||100);setCatalogStep(Number(preset.catalogStep)||3);
@@ -263,10 +271,10 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
 
  const currentPreset=React.useMemo<ChallengePreset>(()=>({
   target,visits,rule,configMode:mode,matchMode,participantSource,soundsEnabled,exerciseType,
-  catalogChallengeId,catalogLine,catalogVariant,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,chainVariant,chainFormat,chainDarts,chainGoal,
+  catalogChallengeId,catalogLine,catalogVariant,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,fishDarts,fishMinutes,fishAttempts,chainVariant,chainFormat,chainDarts,chainGoal,
   clockIncludeBull,clockScoreMode,halfItStartScore,sequenceObjectives:[...sequenceObjectives],sequenceScoreMode,
   groupingMin,groupingMax,groupingHits,doublesBonusTarget,doublesTargets:[...doublesTargets],doublesTargetMode
- }),[target,visits,rule,mode,matchMode,participantSource,soundsEnabled,exerciseType,catalogChallengeId,catalogLine,catalogVariant,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,chainVariant,chainFormat,chainDarts,chainGoal,clockIncludeBull,clockScoreMode,halfItStartScore,sequenceObjectives,sequenceScoreMode,groupingMin,groupingMax,groupingHits,doublesBonusTarget,doublesTargets,doublesTargetMode]);
+ }),[target,visits,rule,mode,matchMode,participantSource,soundsEnabled,exerciseType,catalogChallengeId,catalogLine,catalogVariant,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,fishDarts,fishMinutes,fishAttempts,chainVariant,chainFormat,chainDarts,chainGoal,clockIncludeBull,clockScoreMode,halfItStartScore,sequenceObjectives,sequenceScoreMode,groupingMin,groupingMax,groupingHits,doublesBonusTarget,doublesTargets,doublesTargetMode]);
 
  React.useEffect(()=>{if(presetHydrated && !fromTrainingLab)writeChallengePreset(CHALLENGE_DRAFT_KEY,currentPreset)},[presetHydrated,currentPreset,fromTrainingLab]);
 
@@ -362,7 +370,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
  const resolvedRule:ChallengeRule=exerciseType==='classic'?rule:exerciseType==='doubles8'?'double':'all';
  const exerciseValid=(exerciseType!=='arcade'||(isArcadeChallengePlayable(catalogChallengeId)&&playerIds.length>=arcadeRuleDetails({catalogChallengeId,catalogLine,catalogVariant,catalogRounds}).minPlayers))&&(exerciseType!=='sequence'||sequenceObjectives.length>0)&&(exerciseType!=='doubles8'||resolvedDoublesTargets.length>0);
  const exerciseSummary=exerciseType==='arcade'?ct(getArcadeChallenge(catalogChallengeId).title):exerciseType==='classic'?`OBJECTIF ${targetText(target)}`:exerciseTitle({target:resolvedTarget,rule:resolvedRule,visits:resolvedVisits,exerciseType,doublesTargets:resolvedDoublesTargets,doublesBonusTarget});
- const arcadeConfig:ArcadePlayConfig={catalogChallengeId,catalogLine,catalogVariant,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,chainVariant,chainFormat,chainDarts,chainGoal};
+ const arcadeConfig:ArcadePlayConfig={catalogChallengeId,catalogLine,catalogVariant,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,fishDarts,fishMinutes,fishAttempts,chainVariant,chainFormat,chainDarts,chainGoal};
  const arcadeRule=arcadeRuleDetails(arcadeConfig);
  const exerciseRuleSummary=exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?localizedChainRule(chainLang,arcadeConfig):arcadeRuleDescription(arcadeConfig)):exerciseType==='jdc'?'Phase 1 : 10–15 · Phase 2 : D1→D20 + BULL · Phase 3 : 15–20 · SHANGHAI +100':exerciseType==='classic'
   ? `${targetText(target)} · ${resolvedVisits} tours`
@@ -418,7 +426,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
   go('challenge_play',{challengeReturn,config:{
    target:resolvedTarget,visits:resolvedVisits,rule:resolvedRule,
    exerciseType,
-   catalogChallengeId,catalogLine,catalogVariant,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,chainVariant,chainFormat,chainDarts,chainGoal,
+   catalogChallengeId,catalogLine,catalogVariant,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,fishDarts,fishMinutes,fishAttempts,chainVariant,chainFormat,chainDarts,chainGoal,
    clockIncludeBull,
    clockScoreMode,
    halfItStartScore,
@@ -595,6 +603,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
       {chainFormat==='rounds'&&<><label>NOMBRE DE VOLÉES<select value={[5,10,15,20,30,50,100].includes(chainDarts/3)?chainDarts/3:0} onChange={e=>{const n=Number(e.target.value);if(n)setChainDarts(n*3)}}><option value={0}>PERSONNALISÉ</option>{[5,10,15,20,30,50,100].map(n=><option value={n} key={n}>{n} VOLÉES</option>)}</select></label><label>{ct('FLÉCHETTES')}<input type="number" min={1} max={100000} value={chainDarts} onChange={e=>setChainDarts(Math.max(1,Math.min(100000,Math.round(Number(e.target.value)||1))))}/></label>{chainVariant==='hybrid'&&<div style={{display:'flex',flexWrap:'wrap',gap:5}}>{[30,60,100,300,500,1000].map(n=><button key={n} type="button" aria-pressed={chainDarts===n} onClick={()=>setChainDarts(n)} style={{flex:'1 0 28%',borderRadius:8,padding:6,border:`1px solid ${chainDarts===n?'#ffc341':'#44566b'}`,background:chainDarts===n?'#ffc34122':'#111c2a',color:chainDarts===n?'#ffc341':'#fff',cursor:'pointer'}}>{n}</button>)}</div>}</>}
       {chainFormat==='goal'&&<label>MAILLONS À ATTEINDRE<input type="number" min={1} max={100000} value={chainGoal} onChange={e=>setChainGoal(Math.max(1,Math.min(100000,Math.round(Number(e.target.value)||1))))}/></label>}
     </>}
+    {catalogChallengeId===FISH_ID&&<><label>FLÉCHETTES PAR TENTATIVE<select value={fishDarts} onChange={e=>setFishDarts(Number(e.target.value))}>{[9,12,15,18,21].map(n=><option key={n} value={n}>{n} FLÉCHETTES</option>)}</select></label><label>DURÉE PAR JOUEUR<select value={fishMinutes} onChange={e=>setFishMinutes(Number(e.target.value))}>{[0,5,10,15,20].map(n=><option key={n} value={n}>{n?n+' MIN':'LIBRE'}</option>)}</select></label><label>NOMBRE DE TENTATIVES<input type="number" min={0} max={100} value={fishAttempts} onChange={e=>setFishAttempts(normalizeFishAttempts({fishAttempts:Number(e.target.value)}))}/><small>0 = libre</small></label></>}
     {arcadeRule.usesLine&&<label>{catalogChallengeId===CHAIN_ID?'SECTEUR CIBLE':'NUMÉRO INITIAL'}<select value={catalogLine} onChange={e=>setCatalogLine(Number(e.target.value))}>{Array.from({length:20},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label>}
     {arcadeRule.usesRounds&&<label>{arcadeRule.roundUnit}<select value={catalogRounds} onChange={e=>setCatalogRounds(Number(e.target.value))}>{[1,2,3,5,7,10,15,20].map(n=><option value={n} key={n}>{n}</option>)}</select></label>}
     {arcadeRule.usesVariant&&<label>DIFFICULTÉ / ZONE<select value={catalogVariant} onChange={e=>setCatalogVariant(e.target.value as ArcadeVariant)}><option value="classic">SIMPLES / CLASSIQUE</option><option value="doubles">DOUBLES</option><option value="triples">TRIPLES / EXPERT</option></select></label>}
@@ -665,7 +674,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
   </main> : <main className="config-wrap">
    <section className="config-overview">
     <div className="overview-copy"><small>CONFIGURATION CHALLENGE</small><div className="mode-row"><button type="button" className={mode==='guided'?'on':''} onClick={()=>{setMode('guided');setStep(0)}}>GUIDÉE</button><button type="button" className={mode==='complete'?'on':''} onClick={()=>setMode('complete')}>COMPLÈTE</button></div><p>{mode==='guided'?'Configuration compacte, étape par étape, dans le même esprit que X01.':'Tous les réglages sont accessibles sur une seule page.'}</p>{!fromTrainingLab && <button type="button" className="challenge-leaderboard-access" onClick={()=>go('challenge_leaderboard',{from:'challenge_config'})}><span>🏆</span><b>CLASSEMENTS ONLINE</b><small>Meilleurs scores · filtres · équipes officielles</small></button>}</div>
-    <div className="summary"><b>{matchMode?matchMode.toUpperCase():'—'}</b><span>{playerIds.length} JOUEUR{playerIds.length>1?'S':''}</span><span>{exerciseSummary}</span><span>{exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?localizedChainTitle(chainLang,arcadeConfig):arcadeRule.roundUnit+' · '+catalogRounds):resolvedVisits+' TOURS'}</span><span>SONS {soundsEnabled?'ON':'OFF'}</span></div>
+    <div className="summary"><b>{matchMode?matchMode.toUpperCase():'—'}</b><span>{playerIds.length} JOUEUR{playerIds.length>1?'S':''}</span><span>{exerciseSummary}</span><span>{exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?localizedChainTitle(chainLang,arcadeConfig):catalogChallengeId===FISH_ID?`${fishDarts} FL. · ${fishMinutes?fishMinutes+' MIN':'LIBRE'}`:arcadeRule.roundUnit+' · '+catalogRounds):resolvedVisits+' TOURS'}</span><span>SONS {soundsEnabled?'ON':'OFF'}</span></div>
    </section>
    {(lastPlayedPreset||favoritePreset)&&<section className="quick-presets" aria-label="Raccourcis Challenge">
     {lastPlayedPreset&&<button type="button" className="quick-preset last" onClick={()=>replayPreset(lastPlayedPreset)}><i>↻</i><span><small>DERNIER CHALLENGE</small><b>{presetDescriptor(lastPlayedPreset)}</b><em>Réglages chargés · choisissez joueurs ou équipes</em></span><strong>REJOUER</strong></button>}
@@ -673,7 +682,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
    </section>}
    {mode==='guided'&&<section className="progress-card"><div><strong>CONFIGURATION GUIDÉE</strong><span>Étape {step+1}/{stages.length} • {stepLabels[step]}</span></div><div className="steps">{stepLabels.map((label,i)=><button type="button" onClick={()=>{if(i<=step||currentStepValid)setStep(i)}} className={i===step?'on':i<step?'done':''} key={label}><b>{i+1}</b><span>{label}</span></button>)}</div></section>}
    <div className={mode==='complete'?'complete-grid':'guided-stage'}>{shown}</div>
-   <section className="launch-preview" aria-label="Résumé du challenge"><span><small>{exerciseValid?'PRÊT À JOUER':'EN DÉVELOPPEMENT'}</small><b>{exerciseSummary}</b><em>{exerciseRuleSummary}</em></span><strong>{exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?(chainFormat==='rounds'?chainDarts:chainFormat==='goal'?chainGoal:'∞'):catalogRounds):resolvedVisits}<small>{exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?(chainFormat==='rounds'?'FLÉCHETTES':chainFormat==='goal'?'MAILLONS':'LIBRE'):arcadeRule.roundUnit):'TOURS'}</small></strong></section>
+   <section className="launch-preview" aria-label="Résumé du challenge"><span><small>{exerciseValid?'PRÊT À JOUER':'EN DÉVELOPPEMENT'}</small><b>{exerciseSummary}</b><em>{exerciseRuleSummary}</em></span><strong>{exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?(chainFormat==='rounds'?chainDarts:chainFormat==='goal'?chainGoal:'∞'):catalogChallengeId===FISH_ID?fishDarts:catalogRounds):resolvedVisits}<small>{exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?(chainFormat==='rounds'?'FLÉCHETTES':chainFormat==='goal'?'MAILLONS':'LIBRE'):catalogChallengeId===FISH_ID?'FL. / ESSAI':arcadeRule.roundUnit):'TOURS'}</small></strong></section>
    <div className="preset-actions"><button type="button" className={favoritePreset?'favorite-set on':'favorite-set'} onClick={saveFavorite}><span>{favoritePreset?'★':'☆'}</span><b>{favoritePreset?'METTRE À JOUR LE FAVORI':'ENREGISTRER COMME FAVORI'}</b></button><small>Les derniers réglages sont mémorisés automatiquement.</small></div>
    <div className="config-actions">
     {mode==='guided'&&step>0&&<button type="button" onClick={()=>setStep(s=>s-1)}>← PRÉCÉDENT</button>}

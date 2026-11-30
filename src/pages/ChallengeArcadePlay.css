@@ -83,3 +83,10 @@
 .ca-adaptive-input button:focus-visible,.ca-exact-toggle:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .ca-bulls .miss{background:#e5a13a;border-color:#e5a13a;color:#482a0c}
 @media(orientation:landscape) and (max-height:600px){.ca-adaptive-keys button{min-height:44px}.ca-adaptive-zones button{min-height:34px}}
+
+/* FISH THE FISH — reprend le layout Chain, avec quatre indicateurs compacts. */
+.ca-fish .fish-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:6px 0}
+.ca-fish .fish-kpis>div{display:grid;gap:3px;text-align:center;padding:8px 4px;background:#101722;border:1px solid #ffffff20;border-radius:10px}
+.ca-fish .fish-kpis small{font-size:9px;color:#aab8ca;font-weight:800}.ca-fish .fish-kpis b{font-size:clamp(15px,3vw,24px);color:#ffc341;font-variant-numeric:tabular-nums}
+.ca-fish .fish-message{text-align:center;font-size:11px;font-weight:800;color:#ffc341;min-height:18px}.ca-fish .fish-barème{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:10px 0}.ca-fish .fish-barème>div{display:flex;justify-content:space-between;gap:4px;padding:6px;border-radius:6px;background:#ffffff0b;font-size:11px}.ca-fish .fish-barème b{color:#ffc341}
+.ca-fish .chain-nav{display:flex;justify-content:center;gap:8px;margin:6px 0}.ca-fish .chain-nav button{flex:1;background:transparent;color:#ffc341;border:0;display:grid;justify-items:center;gap:2px;cursor:pointer}.ca-fish .chain-nav small{font-size:9px;font-weight:800}

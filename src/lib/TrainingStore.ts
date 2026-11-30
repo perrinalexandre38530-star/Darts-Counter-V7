@@ -92,6 +92,10 @@ export type TrainingX01Session = {
   avg1D: number;
   bestVisit: number;
   bestCheckout: number | null;
+  checkoutScoreSemantics?: "visit_remaining";
+  lastCheckoutDart?: number;
+  startScore?: number;
+  outMode?: "simple" | "double" | "master";
   best9Score?: number | null;
 
   // compteurs S / D / T / Miss / Bull / DBull / Bust

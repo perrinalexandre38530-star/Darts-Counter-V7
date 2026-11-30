@@ -1,3 +1,4 @@
+import {fishSubmission} from '../../../../src/lib/challengeFishSubmission.ts';
 // @ts-nocheck
 // Challenge Online — Cloudflare D1 (index) + R2 (détail meilleure partie).
 // Supabase reste utilisé pour l'authentification et, pendant la transition,
@@ -450,7 +451,7 @@ async function submitScope(env: Env, db: D1Database, bucket: R2Bucket | undefine
   const current = await db.prepare(`SELECT * FROM challenge_best_scores WHERE objective_key=?1 AND scope_key=?2 AND user_id=?3 LIMIT 1`)
     .bind(key, scopeKey, userId).first();
 
-  const verifiedChain = input?.stats?.chainEvidenceVersion === 1;
+  const verifiedChain = input?.stats?.chainEvidenceVersion === 1 || input?.stats?.fishEvidenceVersion === 1;
   if (verifiedChain && receipt && current) return {improved:false,bestScore:Number(current.score),playedCount:Number(current.played_count)};
   const mutations = [];
   const write = async (statement) => { if (verifiedChain) mutations.push(statement); else await statement.run(); };
@@ -631,10 +632,22 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       return json({ok:results.every(r=>r.ok),results,backend:'cloudflare-d1-r2-chain-v1'});
     }
 
+    if (method === 'POST' && parts[0] === 'fish-submit') {
+      if (!env.USER_DATA_BUCKET) return json({ok:false,code:'challenge_r2_not_configured'},503);
+      const body:any=await request.json().catch(()=>({}));
+      const matchId=safe(body?.matchId).slice(0,160);
+      if(!matchId)return json({ok:false,code:'match_id_required'},400);
+      if(body.expectedUserId!==identity.userId)return json({ok:false,code:'fish_account_changed'},403);
+      const input={...fishSubmission(body),matchId,displayName:clean(body.displayName,'Joueur'),avatarUrl:body.avatarUrl||null,countryCode:body.countryCode||null};
+      const result=await submitScope(env,db,env.USER_DATA_BUCKET,identity,input,objectiveFrom(input),'public');
+      return json({ok:true,...result});
+    }
     if (method === 'POST' && parts[0] === 'submit') {
       if (!env.USER_DATA_BUCKET) return json({ ok: false, code: 'challenge_r2_not_configured', error: 'Binding R2 USER_DATA_BUCKET manquant.' }, 503);
       const body: any = await request.json().catch(() => ({}));
       if (body?.stats?.chainEvidenceVersion) delete body.stats.chainEvidenceVersion;
+      if (body?.stats?.fishEvidenceVersion) delete body.stats.fishEvidenceVersion;
+      if (lower(body?.target).startsWith('arcade-fish-the-fish-')) return json({ok:false,code:'fish_evidence_required'},400);
       const objective = objectiveFrom(body);
       const requestedTeams = (Array.isArray(body?.teams) ? body.teams : []).map((team: any) => clean(team?.key)).filter(Boolean);
       const scopes = [{ scopeKey: 'public', teamName: '' }];

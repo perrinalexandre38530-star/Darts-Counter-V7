@@ -37,6 +37,8 @@ export function useTrainingLeaderboards(params: {
   const [error, setError] = useState<any>(null);
 
   const days = useMemo(() => periodToDays(period), [period]);
+  const requestKey = JSON.stringify([scope, modeId, days, includeBots, limit]);
+  const [resolvedKey, setResolvedKey] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -44,6 +46,7 @@ export function useTrainingLeaderboards(params: {
     async function run() {
       setLoading(true);
       setError(null);
+      setRows([]);
       try {
         if (scope === "global") {
           let data: any = null;
@@ -105,6 +108,7 @@ export function useTrainingLeaderboards(params: {
         setRows([]);
       } finally {
         if (!alive) return;
+        setResolvedKey(requestKey);
         setLoading(false);
       }
     }
@@ -115,5 +119,5 @@ export function useTrainingLeaderboards(params: {
     };
   }, [scope, modeId, days, includeBots, limit]);
 
-  return { rows, loading, error };
+  return resolvedKey === requestKey ? { rows, loading, error } : { rows: [], loading: true, error: null };
 }

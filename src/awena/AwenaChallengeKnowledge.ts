@@ -24,6 +24,7 @@ export function answerAwenaChallengeQuestion(question:string):AwenaReply|null{
   const full = /detail|complet|exhaustif|variante|configuration|parametre/.test(norm(text));
   return full ? {text:CHAIN_DETAILS,knowledgeTopic:'challenge:dont-break-the-chain:rules'} : {text:`## NE BRISE PAS LA CHAÎNE ! — BUT DU JEU\n${CHAIN_SUMMARY}\n\nVeux-tu connaître les règles en détail ?`,knowledgeTopic:'challenge:dont-break-the-chain:rules-summary',actions:[{id:'chain-details',kind:'ask',label:'Oui, toutes les règles',prompt:'NE BRISE PAS LA CHAÎNE ! — règles détaillées'}]};
  }
+ if(/fish the fish/.test(norm(text))){const full=/detail|regle|configuration|parametre/.test(norm(text));return {text:full?'FISH THE FISH : pars de 170, termine en Double Out (DBULL inclus). T20 + T20 + DBULL = 170. Un BUST annule la volée ; recommence à 170 après chaque finish ou limite. 9 à 21 fléchettes par essai, durée libre ou 5 à 20 minutes, nombre d’essais libre ou fixé. Le meilleur finish est conservé : 170 pts en 3 fléchettes, puis -10 jusqu’à 10 fléchettes (100 pts), -5 ensuite jusqu’à 21 (45 pts). Aucun finish = 10 pts.':'FISH THE FISH : termine 170 en double avec le moins de fléchettes possible. La sortie parfaite est T20 → T20 → DBULL. Retrouve ce défi dans Jeux, Training et le Centre d’entraînement.',knowledgeTopic:'challenge:fish-the-fish:rules'};}
  if(!/challenge|defi|défi/i.test(text))return null;
  // La fiche envoie toujours « CHALLENGE » et un titre explicite.
  const marker=text.match(/challenge\s*[«"']([^»"']+)[»"']/i)?.[1];

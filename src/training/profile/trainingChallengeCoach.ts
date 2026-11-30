@@ -1,3 +1,4 @@
+import {FISH_ID,fishConfigKey,type FishConfig} from '../../lib/challengeFishTheFish.ts';
 /** Awena / Centre d'entraînement — analyses locales Challenge.
  * Ne lit ni l'Historique compétitif, ni les classements en ligne.
  * Les comparaisons ne sont autorisées qu'à fiche ET configuration de règles identiques.
@@ -39,6 +40,7 @@ function canonical(value: unknown): unknown {
 
 export function challengeRulesFingerprint(config: Record<string, unknown> | undefined): string {
   if (!config) return '';
+  if (config.catalogChallengeId === FISH_ID) return fishConfigKey(config as FishConfig);
   if (config.catalogChallengeId === CHAIN_ID) return chainConfigKey(config as ChainConfig);
   return JSON.stringify(RULE_KEYS.map((key) => [key, canonical(config[key] ?? null)]));
 }

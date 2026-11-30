@@ -19,7 +19,8 @@ def synth(text,out,engine):
     if p.returncode or not out.is_file(): raise RuntimeError('Échec synthèse vocale : '+p.stderr.decode(errors='replace')[-300:])
     with wave.open(str(out),'rb') as f: return f.getnframes()/f.getframerate()
 
-def mix_args(project,scenes,total,transition,temp,music,volume,progress):
+def mix_args(project,scenes,total,transition,temp,music,volume,progress,lip_tracks=None):
+    lip_tracks={} if lip_tracks is None else lip_tracks
     engine=project.get('voice','none')
     if engine not in ('none','piper','espeak'): raise ValueError('Voix inconnue.')
     args=[]; filters=[]; labels=[]; idx=1; offset=0; overlap=12 if transition=='dissolve' else 0
@@ -30,7 +31,14 @@ def mix_args(project,scenes,total,transition,temp,music,volume,progress):
             out=temp/f'voice{i:03d}.wav'; progress(f'Scène {i+1} — synthèse {engine}')
             duration=synth(s['script'],out,engine); speed=max(1,duration/slot*1.01)
             if speed>1.35: raise RuntimeError(f'Scène {i+1} : voix {duration:.1f} s pour {slot:.1f} s. Allonger la scène ou raccourcir le texte.')
-            args+=['-i',out]; label=f'a{idx}'; filters.append(f'[{idx}:a]atempo={speed:.5f},aresample=48000,aformat=channel_layouts=stereo,adelay={round(start*1000/30)}:all=1,apad,atrim=duration={total}[{label}]'); labels.append(label); idx+=1
+            if s.get('lipSync'):
+                # A full-scene track including silent transition handles. Same PCM drives lips and final mix.
+                aligned=temp/f'lip{i:03d}.wav'; pre=(start-offset)*1600
+                p=subprocess.run(['ffmpeg','-v','error','-nostdin','-n','-i',str(out),'-af',f'atempo={speed:.5f},aresample=48000,adelay={pre}S:all=1,apad=whole_len={frames*1600},atrim=end_sample={frames*1600},asetpts=N/SR/TB', '-ac','1','-c:a','pcm_s16le',str(aligned)],capture_output=True,timeout=120)
+                if p.returncode: raise RuntimeError('Préparation voix lip-sync : '+p.stderr.decode(errors='replace')[-300:])
+                lip_tracks[i]=aligned; out=aligned; speed=1; start=offset
+            tempo='anull' if s.get('lipSync') else f'atempo={speed:.5f}'
+            args+=['-i',out]; label=f'a{idx}'; filters.append(f'[{idx}:a]{tempo},aresample=48000,aformat=channel_layouts=stereo,adelay={start*1600}S:all=1,apad,atrim=duration={total}[{label}]'); labels.append(label); idx+=1
         if s.get('kind')=='clip' and s.get('keepAudio'):
             args+=['-ss',str(s.get('start',0)),'-i',s['image']];label=f'a{idx}';dur=frames/30
             fades=(f',afade=t=in:st=0:d={overlap/30}' if overlap and i else '')+(f',afade=t=out:st={dur-overlap/30}:d={overlap/30}' if overlap and i<len(scenes)-1 else '')

@@ -21,6 +21,7 @@ export function canonicalFromRow(
     return Number.isFinite(value) && value > 0 ? value : null;
   }
 
+  if (row.best_score == null || row.best_score === "") return null;
   const value = Number(row.best_score);
   return Number.isFinite(value) ? value : null;
 }
@@ -46,6 +47,7 @@ export function performanceFromEvent(
     return 1_000_000 / duration;
   }
 
+  if (ev.score == null || ev.score === "") return null;
   const score = Number(ev.score);
   return Number.isFinite(score) ? score : null;
 }

@@ -208,7 +208,7 @@ const labelMap = {
 
 type FinishViewTab = "exercise" | "input" | "coach" | "session";
 
-export default function FinishDoTraining({ onExit, challenge = false, participantId, initialTarget }: { onExit: () => void; challenge?: boolean; participantId?: string | null; initialTarget?: string }) {
+export default function FinishDoTraining({ onExit, challenge = false, participantId, initialTarget, onFishChallenge }: { onExit: () => void; challenge?: boolean; participantId?: string | null; initialTarget?: string; onFishChallenge?:()=>void }) {
   const initialScore = initialTarget === "BULL50" ? 50 : /^D(?:[1-9]|1[0-9]|20)$/.test(initialTarget || "") ? Number(initialTarget!.slice(1)) * 2 : 40;
   const { lang } = useLang();
   const en = String(lang).toLowerCase().startsWith("en");
@@ -791,6 +791,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
         rules={<div><p>{en ? "Finish with a double or Bull50. Bust restores the visit start score." : "Termine sur un double ou BULL50. Un BUST restaure le score de début de volée."}</p><p>{en ? "Enter the actual hits, and follow the recalculated finish route." : "Saisis les touches réelles et suis la route recalculée après chaque fléchette."}</p></div>}
       />
       <div className="mss-finish-content">
+        {!started && onFishChallenge && <button type="button" className="mss-finish-panel" style={{...btn,width:"100%",padding:10,color:"#ff9f8b"}} onClick={()=>{savePending();onFishChallenge();}}>FISH THE FISH · 170 DOUBLE OUT →</button>}
         <MssSectionTabs tabs={finishTabs} active={activeTab} onChange={setActiveTab} ariaLabel={en ? "Finish DO navigation" : "Navigation FINISH DO"}/>
       {activeTab === "coach" && <section className="mss-finish-panel mss-finish-panel--hero" style={card}>
         <div className="mss-finish-exercise-nav" aria-label={en ? "Checkout navigation" : "Navigation des finishes"}>

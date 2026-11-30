@@ -1,3 +1,4 @@
+import {FISH_ID,fishDarts,fishMinutes,fishAttempts,fishConfigKey,evaluateFish,fishPoints} from '../lib/challengeFishTheFish';
 import {useLangOptional} from '../contexts/LangContext';
 import {chainUi,localizedChainTitle,localizedChainFormat,localizedChainRule} from '../i18n/challengeChainTranslations';
 import {BottomNavIcon} from '../components/BottomNav';
@@ -11,7 +12,7 @@ import {chainTrainingInput,trainingVisitSlots} from '../training/lib/adaptiveTra
 import {MSS_HIT,mssHitColor} from '../lib/mssVisualCharter';
 import cricketDartSvg from '../ui_assets/cricket-dart.svg';
 import type {Dart} from '../lib/types';
-import {getChallengeOnlineUserId,isChallengeProfileLinkedToUser,submitChainLeaderboardSession} from '../lib/challengeLeaderboard';
+import {getChallengeOnlineUserId,isChallengeProfileLinkedToUser,submitChainLeaderboardSession,submitFishLeaderboardSession} from '../lib/challengeLeaderboard';
 import React from 'react';
 import BackDot from '../components/BackDot';
 import {useTheme} from '../contexts/ThemeContext';
@@ -59,6 +60,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const id=String(game.catalogChallengeId||'perfect-line');
  const definition=getArcadeChallenge(id);
  const isChain=id===CHAIN_ID;
+ const isFish=id===FISH_ID;
  const players=React.useMemo(()=>{
   const saved=Array.isArray(record?.players)?record.players:[];
   const roster=Array.isArray(store?.profiles)?store.profiles:[];
@@ -75,6 +77,9 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const [intendedSegment,setIntendedSegment]=React.useState(20);
  const [hits,setHits]=React.useState<ArcadeHit[]>(()=>normalizedLog(oldState.hits||oldState.log||restored.entries));
  const [chainEnded,setChainEnded]=React.useState(Boolean(oldState.chainEnded||game.chainEnded||(isChain&&params?.historyStatsOnly&&record?.status==='finished')));
+ const [fishElapsed,setFishElapsed]=React.useState<Record<string,number>>(()=>oldState.fishElapsed||game.fishElapsed||{});
+ const [fishStopped,setFishStopped]=React.useState<Record<string,boolean>>(()=>oldState.fishStopped||game.fishStopped||{});
+ const [fishRunning,setFishRunning]=React.useState(false);
  const [chainDraft,setChainDraft]=React.useState<ArcadeHit[]>([]);
  const [chainExact,setChainExact]=React.useState(false);
  const [chainMult,setChainMult]=React.useState<1|2|3>(1);
@@ -99,7 +104,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   catalogRounds:Number(game.catalogRounds)||5,catalogTarget:Number(game.catalogTarget)||100,
   catalogStep:Number(game.catalogStep)||3,catalogMin:Number(game.catalogMin)||60,catalogMax:Number(game.catalogMax)||80,
   catalogLives:Number(game.catalogLives)||3,catalogSeed:Number(game.catalogSeed)||1,
-  catalogAssignments:assignments,catalogGhost:ghost,chainVariant:game.chainVariant,chainFormat:game.chainFormat,chainGoal:game.chainGoal,chainDarts:game.chainDarts,chainEnded};
+  catalogAssignments:assignments,catalogGhost:ghost,...(isFish?{fishDarts:game.fishDarts,fishMinutes:game.fishMinutes,fishAttempts:game.fishAttempts,fishElapsed,fishStopped}:{}),chainVariant:game.chainVariant,chainFormat:game.chainFormat,chainGoal:game.chainGoal,chainDarts:game.chainDarts,chainEnded};
  const modeDetails=arcadeRuleDetails(rules);
  const ids=players.map(p=>p.id);
  const activeId=currentArcadePlayer(hits,ids,rules);
@@ -117,9 +122,35 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const isHistoryView=Boolean(params?.historyStatsOnly);
  const back=()=>{
   if(fromTrainingLab&&!isHistoryView&&hits.length&&trainingSavedRef.current!==sessionId&&!trainingDraftSafeRef.current&&!window.confirm('La sauvegarde locale a échoué. Quitter risque de perdre cette séance. Continuer ?'))return;
-  if(isHistoryView)go(String(params?.returnTab||'history'),params?.returnParams);else if(fromTrainingLab)go('training_mode',{modeId:'training_lab',challengeCatalog:true});else go('challenge_config');
+  if(isHistoryView)go(String(params?.returnTab||'history'),params?.returnParams);else if(fromTrainingLab)go('training_mode',{modeId:'training_lab',challengeCatalog:true});else go('challenge_config',{challengeReturn:params?.challengeReturn});
  };
  const finishLeader=standings[0];
+ const fishLive=isFish?evaluateFish([...currentPlayerHits,...chainDraft],rules,activeId||undefined):null;
+ const fishDraftEnd=Boolean(fishLive&&chainDraft.length&&(fishLive.visitSlot===0||fishLive.complete));
+ const fishDraftRef=React.useRef(chainDraft);fishDraftRef.current=chainDraft;
+ const fishElapsedRef=React.useRef(fishElapsed);fishElapsedRef.current=fishElapsed;
+ const fishSeconds=fishMinutes(rules)*60;
+ React.useEffect(()=>{
+  if(!isFish||!fishRunning||!fishSeconds||!activeId||finished||isHistoryView)return;
+  let previous=Date.now();
+  const timer=window.setInterval(()=>{
+   const now=Date.now(),seconds=Math.floor((now-previous)/1000);if(seconds<1)return;previous+=seconds*1000;
+   const next=Math.min(fishSeconds,(fishElapsedRef.current[activeId]||0)+seconds);
+   if(next>=fishSeconds&&fishDraftRef.current.length){const pending=fishDraftRef.current;setHits(v=>[...v,...pending]);setChainDraft([]);fishDraftRef.current=[];}
+   setFishElapsed(v=>({...v,[activeId]:next}));fishElapsedRef.current={...fishElapsedRef.current,[activeId]:next};
+  },250);return()=>window.clearInterval(timer);
+ },[isFish,fishRunning,fishSeconds,activeId,finished,isHistoryView]);
+ const stageFish=(zone:ArcadeZone,segment:number|null)=>{
+  if(!activeId||finished||isHistoryView||active.player.isBot||!fishRunning)return;
+  setChainDraft(prev=>{
+   const state=evaluateFish([...currentPlayerHits,...prev],rules,activeId);
+   if(prev.length&&(state.visitSlot===0||state.complete))return prev;
+   if(prev.length>=3)return prev;
+   return [...prev,{pid:activeId,zone,segment}];
+  });setChainMult(1);
+ };
+ const commitFish=()=>{if(!fishDraftEnd||!fishRunning||finished||isHistoryView)return;setHits(v=>[...v,...chainDraft]);setChainDraft([]);setChainMult(1);};
+ const stopFish=()=>{if(!activeId||finished||isHistoryView||chainDraft.length||!fishRunning)return;setFishStopped(v=>({...v,[activeId]:true}));};
  const lastHits=hits.slice(-9).reverse();
  const liveChain=isChain?evaluateArcadeProgress([...hits.filter(h=>h.pid===active.player.id),...chainDraft],rules):null;
  const chainDraftLimit=3-currentPlayerHits.length%3;
@@ -141,8 +172,16 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const undoChain=()=>{if(isHistoryView||active.player.isBot)return;if(chainDraft.length)setChainDraft(v=>v.slice(0,-1));else {setChainEnded(false);setHits(v=>v.slice(0,-1));}};
  // Les bots ne sont activés que pour ce nouveau mode, avec le même journal que les humains.
  React.useEffect(()=>{
-  if(!isChain||!activeId||!active.player.isBot||finished||isHistoryView||chainDraft.length)return;
+  if((!isChain&&!isFish)||!activeId||!active.player.isBot||finished||isHistoryView||chainDraft.length||(isFish&&!fishRunning))return;
   const timer=window.setTimeout(()=>{
+   if(isFish){
+    if(!fishSeconds&&!fishAttempts(rules)&&(active.fish?.attempts.length||0)>=5){setFishStopped(v=>({...v,[activeId]:true}));return;}
+    const remaining=active.fish?.remaining||170,rate=active.player.botLevel==='hard'?.75:active.player.botLevel==='medium'?.48:.25;
+    let zone:ArcadeZone=remaining===50?'DBULL':remaining<=40&&remaining%2===0?'D':remaining<=41?'G':'T';
+    let segment:number|null=zone==='DBULL'?null:zone==='D'?remaining/2:zone==='G'?(remaining<=41&&remaining%2===1?1:Math.min(20,remaining-2)):remaining===170||remaining>=110?20:remaining>60?Math.min(20,Math.floor((remaining-2)/3)):20;
+    if(Math.random()>rate){zone=Math.random()<.25?'MISS':'G';segment=zone==='MISS'?null:Math.ceil(Math.random()*20);}
+    setHits(previous=>currentArcadePlayer(previous,ids,rules)===activeId?[...previous,{pid:activeId,zone,segment}]:previous);return;
+   }
    const key=chainKey(rules),n=Number(key.slice(1))||Math.floor(Math.random()*20)+1;
    const rate=active.player.botLevel==='hard'?.75:active.player.botLevel==='medium'?.48:.25;
    let z:ArcadeZone='G',segment:number|null=n;
@@ -151,7 +190,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
    if(Math.random()>rate){z=Math.random()<.28?'MISS':'G';segment=z==='MISS'?null:Math.floor(Math.random()*20)+1;}
    setHits(previous=>currentArcadePlayer(previous,ids,rules)===activeId?[...previous,{pid:activeId,zone:z,segment}]:previous);
   },420);return()=>window.clearTimeout(timer);
- },[isChain,activeId,active.player.isBot,active.player.botLevel,finished,isHistoryView,hits.length,chainDraft.length,chainEnded]);
+ },[isChain,isFish,fishRunning,activeId,active.player.isBot,active.player.botLevel,finished,isHistoryView,hits.length,chainDraft.length,chainEnded]);
  const stats=(player:Player)=>{
   const own=hits.filter(h=>h.pid===player.id);
   const grouped=Object.fromEntries((['G','P','D','T','BULL','DBULL','MISS'] as ArcadeZone[]).map(key=>[key,own.filter(h=>h.zone===key).length]));
@@ -187,20 +226,20 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
    avatarDataUrl:row.player.avatar||null,...(row.player.onlineUserId?{onlineUserId:row.player.onlineUserId,userId:row.player.onlineUserId}:{}),
    score:row.score,points:row.score,darts:row.attempts,dartsThrown:row.attempts,
    successRate:row.accuracy,accuracy:row.accuracy,hitCount:row.successes,misses:row.attempts-row.successes,
-   ...(row.chains?{chainStats:row.chains.stats}:{}),bestStreak:row.bestStreak,visitScores:row.visitScores,scoreHistory:row.scoreHistory,
-   exerciseStats:{type:'arcade',modeId:id,score:row.score,accuracy:row.accuracy,attempts:row.attempts,completed:row.complete,...(row.chains?{chainStats:row.chains.stats}:{})}}));
-  const topId=finished&&!isTeam&&standings.length>1&&(!isChain||compareArcadeRanks(standings[0]!,standings[1]!,rules)!==0)?standings[0]?.player.id:null;
+   ...(row.chains?{chainStats:row.chains.stats}:{}),...(row.fish?{fishStats:row.fish}:{}),bestStreak:row.bestStreak,visitScores:row.visitScores,scoreHistory:row.scoreHistory,
+   exerciseStats:{type:'arcade',modeId:id,score:row.score,accuracy:row.accuracy,attempts:row.attempts,completed:row.complete,...(row.fish?{fishStats:row.fish}:{}),...(row.chains?{chainStats:row.chains.stats}:{})}}));
+  const topId=finished&&!isTeam&&standings.length>1&&((!isChain&&!isFish)||compareArcadeRanks(standings[0]!,standings[1]!,rules)!==0)?standings[0]?.player.id:null;
   const status=finished?'finished':'in_progress';
-  const uniqueTarget=isChain?chainConfigKey(rules):`arcade-${id}-${rules.catalogLine}-${rules.catalogVariant}-${rules.catalogRounds}-${rules.catalogTarget}-${rules.catalogMin}-${rules.catalogMax}-${rules.catalogLives}`;
-  const storedVisits=isChain?(Number.isFinite(chainLimit(rules))?Math.ceil(chainLimit(rules)/3):1):rules.catalogRounds;
+  const uniqueTarget=isFish?fishConfigKey(rules):isChain?chainConfigKey(rules):`arcade-${id}-${rules.catalogLine}-${rules.catalogVariant}-${rules.catalogRounds}-${rules.catalogTarget}-${rules.catalogMin}-${rules.catalogMax}-${rules.catalogLives}`;
+  const storedVisits=isFish?fishDarts(rules)/3:isChain?(Number.isFinite(chainLimit(rules))?Math.ceil(chainLimit(rules)/3):1):rules.catalogRounds;
   const summary={title:definition.title,kind:'challenge',mode:'challenge',status,finished,winnerId:topId,
    matchMode:game.matchMode||'solo',scoreLine:rows.map(row=>`${row.name} ${row.score}`).join(' · '),
    rankings:rows,perPlayer:rows,finalScores:Object.fromEntries(rows.map(row=>[row.id,row.score])),
    target:uniqueTarget,leaderboardTarget:uniqueTarget,objective:definition.title,rule:'arcade',visits:storedVisits,exerciseType:'arcade'};
   const log=hits.map(h=>({hit:h.zone==='BULL'?'25':h.zone==='DBULL'?'50':h.zone==='MISS'?'MISS':h.zone==='G'||h.zone==='P'?'S':h.zone,
    zone:h.zone,segment:h.segment,pid:h.pid,choice:h.choice,intendedSegment:h.intendedSegment,intendedZone:h.intendedZone}));
-  const state={hits:[...hits],log:[...hits],updatedAt:now,assignments,ghost,chainEnded};
-  const config={...game,...rules,...(isChain?{visits:storedVisits,rule:'arcade'}:{}),playerIds:ids,exerciseType:'arcade',leaderboardTarget:uniqueTarget};
+  const state={hits:[...hits],log:[...hits],updatedAt:now,assignments,ghost,chainEnded,...(isFish?{fishElapsed,fishStopped}: {})};
+  const config={...game,...rules,...((isChain||isFish)?{visits:storedVisits,rule:'arcade'}:{}),playerIds:ids,exerciseType:'arcade',leaderboardTarget:uniqueTarget};
   const payload={kind:'challenge',mode:'challenge',sport:'darts',status,config,state,
    entries:log,events:log,players:rows,finalPlayers:rows,summary,
    stats:{kind:'challenge',mode:'challenge',players:rows,global:{matches:1,exerciseType:'arcade',arcadeId:id,visits:storedVisits}}};
@@ -209,7 +248,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
    players:players.map(p=>({id:p.id,name:p.name,avatarDataUrl:p.avatar||null,isBot:p.isBot,botLevel:p.botLevel,...(p.onlineUserId?{onlineUserId:p.onlineUserId,userId:p.onlineUserId}:{})})),
    game:{mode:'challenge',exerciseType:'arcade',catalogChallengeId:id,leaderboardTarget:uniqueTarget,target:uniqueTarget,rule:'arcade',visits:storedVisits},
    summary,payload,resume:finished?undefined:{config,state,livePayload:payload,summary}};
- },[hits.length,hits,finished,standings.map(p=>[p.player.id,p.score,p.index,p.complete].join(':')).join('|'),id,assignments,ghost,createdAt,sessionId,chainEnded]);
+ },[hits.length,hits,finished,standings.map(p=>[p.player.id,p.score,p.index,p.complete].join(':')).join('|'),id,assignments,ghost,createdAt,sessionId,chainEnded,fishElapsed,fishStopped]);
  // Sur le moteur central History V4, la partie commencée n'apparaît pas comme terminée.
  // Debounce pour éviter un accès IndexedDB par pression ; unflush de fin est immédiat.
  const pendingSaveRef=React.useRef<{record:any;dirty:boolean}>({record:null,dirty:false});
@@ -217,10 +256,10 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   if(!fromTrainingLab||isHistoryView||!trainingOwnerId||!trainingPresetId||trainingSavedRef.current===sessionId)return;
   if(!hits.length){clearTrainingArcadeDraft(trainingOwnerId,trainingPresetId);trainingDraftSafeRef.current=false;setPersistError('');return;}
   const saved=saveTrainingArcadeDraft({participantId:trainingOwnerId,presetId:trainingPresetId,savedAt:Date.now(),
-   hits:[...hits],config:{...game,chainEnded},assignments,ghost,sessionId,createdAt});
+   hits:[...hits],config:{...game,chainEnded,...(isFish?{fishElapsed,fishStopped}: {})},assignments,ghost,sessionId,createdAt});
   trainingDraftSafeRef.current=saved;
   setPersistError(saved?'':'Sauvegarde locale impossible : ne quitte pas cette séance avant de la terminer.');
- },[fromTrainingLab,isHistoryView,trainingOwnerId,trainingPresetId,finished,hits,assignments,ghost,sessionId,createdAt,chainEnded]);
+ },[fromTrainingLab,isHistoryView,trainingOwnerId,trainingPresetId,finished,hits,assignments,ghost,sessionId,createdAt,chainEnded,fishElapsed,fishStopped]);
  React.useEffect(()=>{
   if(isHistoryView||!ready||!finished||trainingSavedRef.current===sessionId)return;
   let allSaved=true;
@@ -228,13 +267,13 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   const definition=getChallengeTrainingPreset(trainingPresetId);
   for(const row of progress){
    if(!fromTrainingLab && (row.player.isBot || !store?.profiles?.some(p=>String(p.id)===row.player.id)))continue;
-   if(!row.attempts)continue;
+   if(!row.attempts&&!isFish)continue;
    const participantHits=hits.filter(hit=>hit.pid===row.player.id);
-   const completionPct=modeDetails.kind==='path'||modeDetails.kind==='team'
+   const completionPct=row.fish?Math.round(row.fish.score/170*100):modeDetails.kind==='path'||modeDetails.kind==='team'
      ?Math.max(0,Math.min(100,Math.round(row.index/Math.max(1,row.totalObjectives)*100)))
      :Math.max(0,Math.min(100,Math.round(row.accuracy)));
    const successful=participantHits.filter((_,index)=>row.hitResults[index]===true).length;
-   const objectiveReached=modeDetails.kind==='path'||modeDetails.kind==='team'
+   const objectiveReached=row.fish?row.fish.finishes>0:modeDetails.kind==='path'||modeDetails.kind==='team'
      ?row.index>=Math.max(1,row.totalObjectives)
      :modeDetails.kind==='streak'?row.bestStreak>0:row.score>0;
    try{
@@ -244,14 +283,14 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
      durationMs:Math.max(0,now-createdAt),darts:row.attempts,hits:successful,
      misses:Math.max(0,row.attempts-successful),points:row.score,accuracyPct:row.accuracy,success:objectiveReached,
      config:{...game,...rules,comparisonPlayerCount:players.length, ...(fromTrainingLab?{trainingOrigin:'training_lab',trainingCatalogPresetId:trainingPresetId}:{}),sourceMode:'challenge'},
-     metrics:{sourceMode:'challenge',exerciseId:trainingPresetId,
+     metrics:{sourceMode:'challenge',exerciseId:trainingPresetId||(isFish?`challenge_arcade_${FISH_ID}`:undefined),
       exerciseTitle:definition?.title||getArcadeChallenge(id).title,score:row.score,
       performanceScore:completionPct,trainingPerformancePct:completionPct,completionPct,
       goal:100,exerciseValidationRate:row.accuracy,bestStreak:row.bestStreak,
-      exerciseType:'arcade',arcadeId:id,matchId:sessionId,...(row.chains?{chainBest:row.bestStreak,chainTypes:Object.keys(row.chains.stats).length}:{})},
+      exerciseType:'arcade',arcadeId:id,matchId:sessionId,...(row.fish?{fishBestDarts:row.fish.bestDarts,fishFinishes:row.fish.finishes,fishAttempts:row.fish.attempts.length,fishMeanFinishDarts:row.fish.meanFinishDarts,fishFinishRate:row.fish.attempts.length?100*row.fish.finishes/row.fish.attempts.length:0,fishDoubleFinishes:row.fish.doubleFinishes,fishBullFinishes:row.fish.bullFinishes}:{}),...(row.chains?{chainBest:row.bestStreak,chainTypes:Object.keys(row.chains.stats).length}:{})},
      visitHistory:participantHits,
      telemetry:{sourceMode:'challenge',arcadeId:id,hits:participantHits,scoreHistory:row.scoreHistory,
-      visitScores:row.visitScores,hitResults:row.hitResults,...(row.chains?{chainStats:row.chains.stats}:{})},telemetryCoverage:'exact',
+      visitScores:row.visitScores,hitResults:row.hitResults,...(row.fish?{fishStats:row.fish}:{}),...(row.chains?{chainStats:row.chains.stats}:{})},telemetryCoverage:'exact',
     },{requireDurableSave:true});
    }catch(error){allSaved=false;console.warn('[challenge-arcade] entraînement : enregistrement impossible',error)}
   }
@@ -262,10 +301,10 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   }else if(fromTrainingLab)setPersistError(trainingDraftSafeRef.current?'Séance terminée, brouillon conservé. Libère de l’espace puis relance l’enregistrement.':'Séance non enregistrée. Libère de l’espace puis relance sans quitter.');
  },[fromTrainingLab,isHistoryView,ready,finished,sessionId,trainingPresetId,trainingOwnerId,createdAt,hits,trainingFinalizeRetry,chainEnded,store?.profiles]);
  React.useEffect(()=>{
-  if(!isHistoryView&&!fromTrainingLab&&ready&&hits.length)pendingSaveRef.current={record:historyRecord,dirty:true};
+  if(!isHistoryView&&!fromTrainingLab&&ready&&(hits.length||(isFish&&finished)))pendingSaveRef.current={record:historyRecord,dirty:true};
  },[historyRecord,isHistoryView,ready,hits.length]);
  React.useEffect(()=>{
-  if(isHistoryView||fromTrainingLab||!ready||!hits.length)return;
+  if(isHistoryView||fromTrainingLab||!ready||(!hits.length&&!(isFish&&finished)))return;
   const snapshot=historyRecord;
   const timer=window.setTimeout(()=>{
    void History.upsert(snapshot as any).then(()=>{
@@ -285,7 +324,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   if(isHistoryView)return;
   if(fromTrainingLab&&finished&&trainingSavedRef.current!==sessionId&&!window.confirm('Cette séance n’est pas enregistrée définitivement. Recommencer et abandonner ses résultats ?'))return;
   setPersistError('');
-  setHits([]);setArcadeExact(false);setChainDraft([]);setChainExact(false);setChainEnded(false);setOnlineStatus('');setGhost([]);setResetOpen(false);setCreatedAt(Date.now());
+  setHits([]);setFishElapsed({});setFishStopped({});setFishRunning(false);setArcadeExact(false);setChainDraft([]);setChainExact(false);setChainEnded(false);setOnlineStatus('');setGhost([]);setResetOpen(false);setCreatedAt(Date.now());
   if(fromTrainingLab&&trainingOwnerId&&trainingPresetId)clearTrainingArcadeDraft(trainingOwnerId,trainingPresetId);
   setSessionId(`challenge-arcade-${Date.now()}-${Math.random().toString(36).slice(2,8)}`);
  };
@@ -338,11 +377,47 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
    if(!response.ok)onlineSubmitted.current='';
   }catch{onlineSubmitted.current='';setOnlineStatus('Record local conservé · ONLINE indisponible');}})();
  },[isChain,finished,hits.length,sessionId,isHistoryView,fromTrainingLab,onlineRetry]);
+ React.useEffect(()=>{
+  if(!isFish||!finished||!hits.length||params?.onlineStatsOnly||fromTrainingLab||onCompetitionFinish||(isHistoryView&&onlineRetry===0)||onlineSubmitted.current===sessionId)return;
+  onlineSubmitted.current=sessionId;
+  void (async()=>{try{
+   const uid=await getChallengeOnlineUserId();const row=uid&&progress.find(p=>!p.player.isBot&&(p.player.id===uid||p.player.onlineUserId===uid||isChallengeProfileLinkedToUser((store?.profiles||[]).find((profile:any)=>String(profile.id)===p.player.id),uid)));
+   if(!row||!row.attempts){setOnlineStatus('Record local · profil ONLINE lié requis');onlineSubmitted.current='';return;}
+   const result=await submitFishLeaderboardSession({config:{fishDarts:fishDarts(rules),fishMinutes:fishMinutes(rules),fishAttempts:fishAttempts(rules)},entries:hits.filter(h=>h.pid===row.player.id).map(({zone,segment})=>({zone,segment})),elapsed:fishElapsed[row.player.id]||0,stopped:Boolean(fishStopped[row.player.id]),matchId:sessionId,displayName:row.player.name,avatarUrl:row.player.avatar||null});
+   setOnlineStatus(result.ok?'Record ONLINE synchronisé':'Record local conservé · ONLINE indisponible');if(!result.ok)onlineSubmitted.current='';
+  }catch{onlineSubmitted.current='';setOnlineStatus('Record local conservé · ONLINE indisponible');}})();
+ },[isFish,finished,hits.length,sessionId,isHistoryView,fromTrainingLab,onlineRetry]);
  const haveSetup=ready||(id!=='architects-duel');
  const compareDialog=()=>comparePlayer!==null&&<div className="chain-modal-backdrop" onClick={()=>setComparePlayer(null)}><section role="dialog" aria-modal="true" aria-label="Historique personnel" className="chain-modal" onClick={e=>e.stopPropagation()}><header><h2>COMPARER MES SÉANCES</h2><button type="button" aria-label="Fermer" onClick={()=>setComparePlayer(null)}>×</button></header><select aria-label="Joueur" value={comparePlayer} onChange={e=>setComparePlayer(e.target.value)}>{players.filter(p=>!p.isBot&&store?.profiles?.some(x=>String(x.id)===p.id)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><TrainingHistoryCompare key={comparePlayer} rows={getTrainingDetailedSessions({modeId:'training_challenges',participantId:comparePlayer||'__missing__'}).filter(r=>r.config?.catalogChallengeId===id)}/></section></div>;
  const openCompare=()=>{const local=players.filter(p=>!p.isBot&&store?.profiles?.some(x=>String(x.id)===p.id));const player=local.find(p=>p.id===activeId)||local[0];if(player)setComparePlayer(player.id);};
  const canCompare=players.some(p=>!p.isBot&&store?.profiles?.some(x=>String(x.id)===p.id));
 
+ if(isFish){
+  const f=finished?active.fish!:fishLive||active.fish!;
+  const remain=fishSeconds?Math.max(0,fishSeconds-(fishElapsed[active.player.id]||0)):0;
+  const clock=fishSeconds?`${Math.floor(remain/60)}:${String(remain%60).padStart(2,'0')}`:'LIBRE';
+  const pending=chainDraft.map(chainDart);
+  return <div className="ca-page ca-chain ca-fish" style={{background:theme.bg,color:theme.text}}>
+   <header className="ca-header"><img src="/challenge/ticker_challenge.png" alt="CHALLENGE"/><div className="ca-back"><BackDot onClick={()=>{if(!chainDraft.length||window.confirm('Quitter sans valider la volée ?'))back()}} size={44} color="#35e9ff" glow="#35e9ff77"/></div><button type="button" className="ca-awena" onClick={()=>awena?.openPanel?.()} aria-label="Awena"><img src="/awena/awena-avatar.webp" alt=""/></button></header>
+   <main className="ca-layout chain-layout"><section className="ca-panel chain-main">
+    <h1>FISH THE FISH</h1><div className="chain-subtitle">170 · DOUBLE OUT · {fishDarts(rules)} FL. / ESSAI</div>
+    {players.length>1&&<div className="chain-roster">{standings.map(row=><div key={row.player.id} className={row.player.id===activeId?'active':''}><small>{row.player.name}</small><b>{row.score} <em>PTS</em></b></div>)}</div>}
+    <div className="chain-hero">{active.player.avatar&&<img className="chain-avatar" src={active.player.avatar} alt=""/>}<div className="chain-person"><strong>{active.player.name}</strong><b>{finished?finishLeader?.score:fishDraftEnd&&f.lastEvent==='finish'?0:f.remaining}</b><small>{finished?'POINTS':'RESTE À FINIR'}</small><div className="chain-darts" aria-label="Volée">{Array.from({length:3},(_,i)=><span key={i} style={{backgroundColor:pending[i]?mssHitColor(pending[i]):MSS_HIT.empty,opacity:pending[i]?1:.4,mask:`url(${cricketDartSvg}) center / contain no-repeat`,WebkitMask:`url(${cricketDartSvg}) center / contain no-repeat`}}/>)}</div></div><div className="chain-objective"><small>OBJECTIF</small><strong>{f.remaining===50?'DBULL':f.remaining<=40&&f.remaining%2===0?`D${f.remaining/2}`:'170 DO'}</strong><small>{clock}</small></div></div>
+    <div className="fish-kpis"><div><small>TENTATIVE</small><b>{f.attempts.length+(finished?0:1)}{fishAttempts(rules)?` / ${fishAttempts(rules)}`:''}</b></div><div><small>FLÉCHETTES</small><b>{fishDraftEnd&&(f.lastEvent==='finish'||f.lastEvent==='limit')?f.attempts.at(-1)?.darts:f.dartsInAttempt} / {fishDarts(rules)}</b></div><div><small>RECORD</small><b>{f.bestDarts??'—'} FL.</b></div><div><small>POINTS</small><b>{f.score}</b></div></div>
+    <div className="fish-message" aria-live="polite">{f.lastEvent==='bust'?'BUST · RETOUR AU SCORE DE LA VOLÉE':f.lastEvent==='finish'?'FINISH VALIDÉ !':f.lastEvent==='limit'?'NOUVELLE TENTATIVE':'T20 · T20 · DBULL = 170'}</div>
+    <nav className="chain-nav chain-tools">{([['rules','RÈGLES','games'],['players','JOUEURS','profiles'],['stats','STATS','stats']] as const).map(([key,label,icon])=><button key={key} type="button" aria-label={label} aria-pressed={chainPanel===key} onClick={()=>setChainPanel(key)}><BottomNavIcon name={icon as React.ComponentProps<typeof BottomNavIcon>['name']} size={22}/>{chainPanel===key&&<small>{label}</small>}</button>)}{canCompare&&<button type="button" aria-label="Comparer les séances" onClick={openCompare}><BottomNavIcon name="stats" size={22}/><small>RECORDS</small></button>}</nav>
+    {fromTrainingLab&&!isHistoryView&&<TrainingChallengeVoiceGuide presetId={trainingPresetId} title={definition.title} playerName={active.player.name} goal={`${f.remaining} restant · Double Out`} phase={`Tentative ${f.attempts.length+1}`} stageKey={`${activeId}:${f.attempts.length}`} sessionKey={sessionId} finished={finished} darts={active.attempts} score={active.score} accuracy={finished?active.accuracy:null} objectivesDone={null} objectivesTotal={null}/>}
+   </section><section className="ca-panel chain-input">
+    {finished||isHistoryView?<div className="chain-finish"><h2>{finished?'CHALLENGE TERMINÉ':'SÉANCE EN PAUSE'}</h2><strong>{finishLeader?.score} PTS</strong><p>{finishLeader?.fish?.bestDarts?`Meilleur finish : ${finishLeader.fish.bestDarts} fléchettes`:'Aucun finish réussi'}</p><button onClick={()=>setChainPanel('stats')}>BILAN & RECORDS</button>{finished&&!fromTrainingLab&&!params?.onlineStatsOnly&&<><button onClick={()=>go('challenge_leaderboard',{from:'challenge_config',prefilter:true,target:fishConfigKey(rules),rule:'arcade',visits:fishDarts(rules)/3})}>CLASSEMENT ONLINE</button>{onlineStatus&&<small>{onlineStatus}</small>}{(!onlineStatus||onlineStatus.includes('local'))&&<button onClick={()=>setOnlineRetry(n=>n+1)}>SYNCHRONISER ONLINE</button>}</>}{!isHistoryView&&<button onClick={restart}>REJOUER</button>}<button onClick={back}>RETOUR</button></div>:!fishRunning?<div className="chain-finish"><h2>PRÊT POUR 170 ?</h2><p>{fishSeconds?`${fishMinutes(rules)} min de jeu par joueur`:'Durée libre'} · {fishDarts(rules)} fléchettes par tentative</p><button onClick={()=>setFishRunning(true)}>{hits.length?'REPRENDRE':'COMMENCER'}</button></div>:active.player.isBot?<div className="chain-finish"><strong>{active.player.name} joue…</strong></div>:<>
+     <Keypad currentThrow={pending} multiplier={chainMult} onSimple={()=>setChainMult(1)} onDouble={()=>setChainMult(2)} onTriple={()=>setChainMult(3)} onNumber={n=>stageFish(n===0?'MISS':chainMult===3?'T':chainMult===2?'D':'G',n||null)} onBull={()=>stageFish(chainMult===2?'DBULL':'BULL',null)} onCancel={()=>{if(chainDraft.length)setChainDraft(v=>v.slice(0,-1));else if(hits.at(-1)?.pid===activeId)setHits(v=>v.slice(0,-1));}} onValidate={commitFish} validateDisabled={!fishDraftEnd} hideTotal hidePreview latchMultiplier={false} extraMainButtons={[{label:'DBULL 50',tone:'red',onClick:()=>stageFish('DBULL',null)}]}/>
+     {!fishSeconds&&!chainDraft.length&&<button className="chain-end" onClick={()=>{if(window.confirm('Terminer la session de ce joueur ?'))stopFish();}}>TERMINER MA SESSION</button>}
+    </>}
+    {persistError&&<div role="alert"><p className="ca-warning ca-error">{persistError}</p>{fromTrainingLab&&finished&&<button className="chain-end" onClick={()=>setTrainingFinalizeRetry(n=>n+1)}>RELANCER L’ENREGISTREMENT</button>}</div>}
+   </section></main>
+   {chainPanel&&<div className="chain-modal-backdrop" onClick={()=>setChainPanel(null)}><section role="dialog" aria-modal="true" className="chain-modal" onClick={e=>e.stopPropagation()}><header><h2>{chainPanel==='rules'?'RÈGLES':chainPanel==='players'?'CLASSEMENT':'STATISTIQUES'}</h2><button aria-label="Fermer" onClick={()=>setChainPanel(null)}>×</button></header>{chainPanel==='rules'?<><p>{arcadeRuleDescription(rules)}</p><p>T20 + T20 + DBULL = 170. Un MISS compte comme une fléchette. Une volée s'arrête sur BUST, finish ou limite. Les fléchettes non lancées ne sont pas comptées.</p><div className="fish-barème">{Array.from({length:19},(_,i)=><div key={i}><span>{i+3} FL.</span><b>{fishPoints(i+3)} PTS</b></div>)}<div><span>NON RÉUSSI</span><b>10 PTS</b></div></div></>:standings.map((row,i)=><article key={row.player.id}><h3>{i+1}. {row.player.name} · {row.score} PTS</h3><div className="fish-kpis"><div><small>RECORD</small><b>{row.fish?.bestDarts??'—'} FL.</b></div><div><small>FINISHES</small><b>{row.fish?.finishes}/{row.fish?.attempts.length}</b></div><div><small>MOYENNE FINISH</small><b>{row.fish?.meanFinishDarts?.toFixed(1)??'—'}</b></div><div><small>DOUBLE / DBULL</small><b>{row.fish?.doubleFinishes} / {row.fish?.bullFinishes}</b></div></div>{chainPanel==='stats'&&<div className="fish-barème">{row.fish?.attempts.map((a,j)=><div key={j}><span>ESSAI {j+1} · {a.darts} FL.</span><b>{a.finished?a.points+' PTS':'ÉCHEC'}</b></div>)}</div>}</article>)}</section></div>}
+   {compareDialog()}
+  </div>;
+ }
  if(isChain){
   const chainActive=liveChain?.chains?.primary||active.chains?.primary;
   const familyKeys=['S','D','T','BULL','25','50'];

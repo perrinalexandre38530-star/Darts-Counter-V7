@@ -1,6 +1,7 @@
+import TrainingX01Overview from "../components/stats/TrainingX01Overview";
+import TrainingRankingsHub from "../components/stats/TrainingRankingsHub";
 import { BottomNavIcon } from "../components/BottomNav";
 import { TrainingProgressForProfile } from "../training/ui/TrainingProgressOverview";
-import TrainingTeamRankings from "../components/stats/TrainingTeamRankings";
 import TrainingEquipmentReports from "../components/stats/TrainingEquipmentReports";
 import tickerTrainingStatsFr from "../assets/tickers/ticker_menu_training_fr.png";
 import { MssSectionTabs } from "../components/mss/MssSectionTabs";
@@ -267,8 +268,6 @@ function buildMolkkyDashboardForPlayer(playerId: string, playerName: string, row
 }
 import StatsTrainingSummary from "../components/stats/StatsTrainingSummary";
 import StatsTrainingModesLocal from "../components/stats/StatsTrainingModesLocal";
-import StatsTrainingLeaderboards from "../components/stats/StatsTrainingLeaderboards";
-import TrainingProfileCard from "../components/profile/TrainingProfileCard";
 import { useCurrentProfile } from "../hooks/useCurrentProfile";
 import { withoutCanonicalProfileProjection } from "../lib/canonicalAccountProfile";
 import { useDevMode } from "../contexts/DevModeContext";
@@ -9683,10 +9682,10 @@ if (tab === "training") {
         ]} active={trainingSubView} onChange={setTrainingSubView} ariaLabel="Training statistics" />
       </section>
       <aside className="msc-landscape-secondary msc-statshub-training-secondary" style={{minWidth:0}}>
-        {trainingSubView === "leaderboards" && <><TrainingProfileCard /><TrainingTeamRankings /><StatsTrainingLeaderboards modeOptions={trainingModeOptions} defaultModeId="training_time_attack" /></>}
+        {trainingSubView === "leaderboards" && <TrainingRankingsHub modeOptions={trainingModeOptions} />}
         {trainingSubView === "challenge" && <ChallengeTrainingCard playerId={effectiveProfileId || null} playerName={selectedPlayerVisual?.name || selectedPlayer?.name || null} go={go} renderDetailedStats={()=> <ChallengeStatsPanel records={detailRecords as any[]} playerId={effectiveProfileId || null} playerName={selectedPlayer?.name || null}/>} />}
         {trainingSubView === "overview" && <TrainingProgressForProfile profileId={effectiveProfileId ? String(effectiveProfileId) : null} />}
-        {trainingSubView === "stats" && <TrainingX01StatsTab />}
+        {trainingSubView === "stats" && <TrainingX01Overview key={String(effectiveProfileId||"none")} profileId={effectiveProfileId ? String(effectiveProfileId) : null} />}
         {trainingSubView === "modes" && <StatsTrainingModesLocal key={String(effectiveProfileId||"none")} profileId={effectiveProfileId ? String(effectiveProfileId) : null} />}
         {trainingSubView === "equipment" && <TrainingEquipmentReports profileId={effectiveProfileId} playerName={selectedPlayerVisual?.name || selectedPlayer?.name || null} avatarUrl={pickPlayerAvatar(selectedPlayerVisual || selectedPlayer)} />}
       </aside>

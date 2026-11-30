@@ -34,7 +34,7 @@ export function useFreeConfigSettings(mode:string,scope:string,editKey=scope){
  const [edited,setEdited]=React.useState<{key:string;values:FreeSettings}|null>(null);
  const saved=React.useMemo(()=>loadFreeSettings(mode,scope),[mode,scope]);
  const values=edited?.key===editKey?edited.values:saved;
- const update=(patch:FreeSettings)=>setEdited({key:editKey,values:{...values,...patch}});
+ const update=(patch:FreeSettings)=>{const next={...values,...patch};setEdited({key:editKey,values:next});if(scope)saveFreeSettings(mode,scope,next);};
  return [values,update] as const;
 }
 export default function TrainingFreeConfig({mode,profiles,onStart,onExit}:{mode:string;profiles?:Profile[];onStart:(cfg:any)=>void;onExit:()=>void}){

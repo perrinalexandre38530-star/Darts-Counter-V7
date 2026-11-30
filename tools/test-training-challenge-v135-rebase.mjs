@@ -13,8 +13,8 @@ const arcade = read('src/pages/ChallengeArcadePlay.tsx');
 const cards = read('src/training/profile/trainingSessionCards.ts');
 const ui = read('src/training/ui/TrainingChallengeCatalog.tsx');
 
-assert.equal(CHALLENGE_ARCADE_CATALOG.length, 45, '44 official arcade entries');
-assert.equal(new Set(CHALLENGE_ARCADE_CATALOG.map(row => row.id)).size, 45, 'unique arcade IDs');
+assert.equal(CHALLENGE_ARCADE_CATALOG.length, 46, '44 official arcade entries');
+assert.equal(new Set(CHALLENGE_ARCADE_CATALOG.map(row => row.id)).size, 46, 'unique arcade IDs');
 assert.ok(CHALLENGE_ARCADE_CATALOG.every(row => row.status === 'ready'), 'V135 challenge states are playable');
 assert.equal((catalog.match(/\{ id: 'challenge_/g) || []).length, 12, '12 classic Challenge training presets');
 assert.match(catalog, /CHALLENGE_ARCADE_CATALOG\.map\(\(item\) =>/, 'mirror official arcade source, no stale copy');
@@ -37,12 +37,12 @@ assert.match(play, /if\(historyStatsOnly\|\|fromTrainingLab\|\|log\.length===0\)
 assert.match(play, /if\(historyStatsOnly\|\|fromTrainingLab\|\|!done\|\|onlineSubmittedRef/, 'no online submit in training');
 assert.match(play, /saveTrainingChallengeDraft/, 'classic draft persists');
 assert.match(play, /recordTrainingDetailedSession/, 'classic results persist privately');
-assert.match(arcade, /if\(isHistoryView\|\|fromTrainingLab\|\|!ready\|\|!hits\.length\)return;/, 'no arcade History writes in training');
+assert.match(arcade, /if\(isHistoryView\|\|fromTrainingLab\|\|!ready\|\|\(!hits\.length&&!\(isFish&&finished\)\)\)return;/, 'no arcade History writes in training');
 assert.match(arcade, /if\(!fromTrainingLab&&pendingSaveRef\.current\.dirty/, 'no arcade unmount History flush');
 assert.match(arcade, /recordTrainingDetailedSession/, 'arcade results persist privately');
 assert.match(arcade, /saveTrainingArcadeDraft/, 'arcade draft saves');
 assert.match(cards, /const challengeCards: TrainingSessionCard\[\]/, 'training challenge cards');
 assert.match(cards, /row\.config\?\.trainingOrigin === "training_lab"/, 'training cards exclude competitive rounds');
-assert.match(ui, /\(preset\.minPlayers \|\| 1\) > 1 \? 'CHOISIR JOUEURS'/, 'no invalid multiplayer solo start');
+assert.match(ui, /\(preset\.minPlayers \|\| 1\) > 1 \? 'CHOISIR (LES )?JOUEURS'/, 'no invalid multiplayer solo start');
 assert.doesNotMatch(ui, /les 42 autres présentent leurs règles/, 'outdated preview copy removed');
 console.log('✅ TRAINING CHALLENGE V135 REBASE: 56 linked sheets, 44 official ready modes, 5 multi prerequisites, routing, drafts, private results and History/ONLINE guards.');

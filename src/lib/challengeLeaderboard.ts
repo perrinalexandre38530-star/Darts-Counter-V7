@@ -7,6 +7,7 @@ import {
   fetchChallengeLeaderboardDetailCloud,
   submitChallengeScoreCloud,
   submitChallengeChainBatchCloud,
+  submitChallengeFishCloud,
   syncChallengeIdentityCloud,
 } from './challengeCloudflareApi';
 
@@ -479,6 +480,14 @@ export async function submitChainLeaderboardSession(input:{config:ChainConfig;en
   }
  }
  return {ok:acknowledged.size===total,submitted:acknowledged.size,total};
+}
+
+export async function submitFishLeaderboardSession(input:{config:any;entries:{zone:string;segment:number|null}[];elapsed:number;stopped:boolean;matchId:string;displayName:string;avatarUrl?:string|null}){
+ const uid=await getChallengeOnlineUserId();if(!uid)return {ok:false};
+ const identity=await publishChallengeAccountIdentity({displayName:input.displayName,avatarUrl:input.avatarUrl||null,countryCode:null});
+ if(await getChallengeOnlineUserId()!==uid)return {ok:false};
+ const response=await submitChallengeFishCloud({...input,...identity,expectedUserId:uid});
+ return {ok:Boolean(response.available&&response.data?.ok)};
 }
 
 export async function submitChallengeBestScore(input: ChallengeLeaderboardSubmit): Promise<{ ok: boolean; improved?: boolean; bestScore?: number; skipped?: string }> {

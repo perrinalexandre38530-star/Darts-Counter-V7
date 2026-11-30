@@ -42,6 +42,7 @@ function loadTrainingStatsFromStorage(): TrainingFinishStats[] {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.map((x, idx) => ({
+      ...x,
       id: typeof x?.id === "string" && x.id ? x.id : `${Number(x?.date) || Date.now()}-${idx}`,
       profileId:
         x?.profileId !== undefined && x?.profileId !== null && String(x.profileId).trim() !== ""
@@ -54,7 +55,11 @@ function loadTrainingStatsFromStorage(): TrainingFinishStats[] {
       pctD: Number(x.pctD) || 0,
       pctT: Number(x.pctT) || 0,
       bestVisit: Number(x.bestVisit) || 0,
-      checkout: Number(x.checkout) || 0,
+      checkout: Number(x.checkout ?? x.bestCheckout) || 0,
+      checkoutScoreSemantics: x.checkoutScoreSemantics === "visit_remaining" ? "visit_remaining" : undefined,
+      lastCheckoutDart: x.lastCheckoutDart,
+      startScore: x.startScore,
+      outMode: x.outMode,
       best9Score: Number(x.best9Score) || 0,
       // nouveaux champs (fallback 0 si absents dans les anciennes sessions)
       hitsS: Number(x.hitsS) || 0,
@@ -158,6 +163,10 @@ export type TrainingFinishStats = {
   pctT: number;
   bestVisit: number;
   checkout: number;
+  checkoutScoreSemantics?: "visit_remaining";
+  lastCheckoutDart?: number;
+  startScore?: number;
+  outMode?: "simple" | "double" | "master";
   best9Score?: number;
 
   // ✅ champs supplémentaires pour StatsHub / stats détaillées
@@ -1288,7 +1297,7 @@ export default function TrainingX01Play({
 
   function handleNumber(n: number) {
     // partie terminée ou bust verrouillé => on ignore
-    if (remaining <= 0 || bustLocked) return;
+    if (remaining <= 0 || bustLocked || remaining - throwTotal(currentThrow) <= 0) return;
 
     if (!started) setStarted(true);
     if (currentThrow.length >= 3) return;
@@ -1316,7 +1325,7 @@ export default function TrainingX01Play({
 
   function handleBull(bull: 25 | 50) {
     // partie terminée ou bust verrouillé => on ignore
-    if (remaining <= 0 || bustLocked) return;
+    if (remaining <= 0 || bustLocked || remaining - throwTotal(currentThrow) <= 0) return;
 
     if (!started) setStarted(true);
     if (currentThrow.length >= 3) return;
@@ -1404,7 +1413,7 @@ export default function TrainingX01Play({
       profileId: currentProfile?.id ?? null,
       value: dartValue(d),
       mult: d.mult,
-      isHit: d.v !== 0 && !isBust,
+      isHit: d.v !== 0,
       remainingBefore: remaining,
       remainingAfter: isBust ? remaining : after,
       mode: "x01_solo" as any,
@@ -1427,7 +1436,8 @@ export default function TrainingX01Play({
     if (isBust) {
       setBustCount((n) => n + 1);
       // score "remaining" ne bouge pas (on reste au début de la volée)
-    } else {
+    }
+    {
       const validHits = currentThrow.filter((d) => d.v !== 0);
       const addHits = validHits.length;
       let addS = 0;
@@ -1480,8 +1490,10 @@ export default function TrainingX01Play({
       setHitMapD(nextD);
       setHitMapT(nextT);
 
-      setBestVisit((b) => Math.max(b, volleyTotal));
-      setRemaining(after);
+      if (!isBust) {
+        setBestVisit((b) => Math.max(b, volleyTotal));
+        setRemaining(after);
+      }
 
       if (didCheckout) {
         playSound("doubleout");
@@ -1519,7 +1531,11 @@ export default function TrainingX01Play({
           pctD: newTotalHits > 0 ? (newD / newTotalHits) * 100 : 0,
           pctT: newTotalHits > 0 ? (newT / newTotalHits) * 100 : 0,
           bestVisit: Math.max(bestVisit, volleyTotal),
-          checkout: dartValue(currentThrow[currentThrow.length - 1]),
+          checkout: remaining,
+          checkoutScoreSemantics: "visit_remaining",
+          lastCheckoutDart: dartValue(currentThrow[currentThrow.length - 1]),
+          startScore,
+          outMode,
           best9Score,
           hitsS: newS,
           hitsD: newD,
@@ -1566,6 +1582,8 @@ export default function TrainingX01Play({
               avg3: stat.avg3D,
               bestVisit: stat.bestVisit,
               bestCheckout: stat.checkout || 0,
+              checkoutScoreSemantics: "visit_remaining",
+              lastCheckoutDart: stat.lastCheckoutDart,
               best9Score: stat.best9Score || 0,
               startScore,
               outMode,
@@ -1602,6 +1620,10 @@ export default function TrainingX01Play({
             avg1D: avgPerDartFinal,
             bestVisit: stat.bestVisit,
             bestCheckout: stat.checkout || null,
+            checkoutScoreSemantics: "visit_remaining",
+            lastCheckoutDart: stat.lastCheckoutDart,
+            startScore,
+            outMode,
             best9Score: stat.best9Score || 0,
             hitsS: stat.hitsS,
             hitsD: stat.hitsD,

@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {resolve,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {validateProject} from './mss-ai-video-studio/control.mjs';
+import {awenaCatalog} from './mss-ai-video-studio/awena.mjs';
+import {clipCatalog} from './mss-ai-video-studio/clips.mjs';
+import {studioPage} from './mss-ai-video-studio/page.mjs';
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'), a=awenaCatalog(root), c=clipCatalog(root).find(x=>x.id==='clip/killer');
+const s={id:a.id,sha:a.sha,title:'AWENA',script:'Bonjour !',seconds:2,engine:'liveportrait',reference:'portrait',driverId:c.id,driverSha:c.sha,driverStart:3.5,faceRegion:'eyes',lipSync:true};
+const check=(patch={},voice='espeak')=>validateProject({format:'9:16',voice,scenes:[{...s,...patch}]},root).scenes[0];
+assert.equal(check().driverPath,c.path);assert.equal(check().faceRegion,'eyes');assert.equal(check().lipSync,true);
+for(const p of [{faceRegion:'bad'},{lipSync:'true'},{driverSha:'bad'},{seconds:6},{driverStart:-1},{script:''},{engine:'2d'}])assert.throws(()=>check(p));
+assert.throws(()=>check({},'none'));assert.equal(check({lipSync:false},'none').engine,'liveportrait');assert.equal(check({engine:'wan'}).lipSync,true);
+const page=studioPage('test','nonce');assert.match(page,/LivePortrait — expressions et regard/);assert.match(page,/Synchroniser les lèvres — MuseTalk/);new Function(page.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/)[1]);
+console.log('PASS validation des moteurs, références, voix obligatoire, régions et syntaxe UI');

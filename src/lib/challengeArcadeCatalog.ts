@@ -26,6 +26,7 @@ export const CHALLENGE_ARCADE_CATALOG: readonly ArcadeChallenge[]=[
  {id:'three-kings',title:'LES TROIS ROIS',family:'COMBINAISONS',description:'20, 19, 18 dans une même volée ; variante triples en expert.',goal:'max',status:'ready'},
  {id:'ascension',title:'ASCENSION',family:'COMBINAISONS',description:'Chaque fléchette doit viser un numéro supérieur au précédent.',goal:'streak',status:'ready'},
  {id:'bull-sandwich',title:'BULL SANDWICH',family:'COMBINAISONS',description:'Bull 25, segment intermédiaire et DBull 50, dans cet ordre.',goal:'min',status:'ready'},
+ {id:'fish-the-fish',title:'FISH THE FISH — 170 FINISH',family:'SCORING',description:'Terminer 170 en Double Out avec le moins de fléchettes possible. Meilleur finish de la session.',goal:'max',status:'ready'},
  {id:'exact-count',title:'LE COMPTE JUSTE',family:'SCORING',description:'Atteindre exactement un total annoncé, sans dépassement.',goal:'max',status:'ready'},
  {id:'milestones',title:'LES PALIERS',family:'SCORING',description:'Réussir des paliers croissants de score par volée.',goal:'min',status:'ready'},
  {id:'green-zone',title:'LA ZONE VERTE',family:'SCORING',description:'Obtenir un score dans une fourchette définie.',goal:'max',status:'ready'},

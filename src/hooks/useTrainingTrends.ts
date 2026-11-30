@@ -7,7 +7,7 @@ type TrendState = {
   loading: boolean;
   error: any;
   // last 14 days performance (higher is better)
-  spark14: number[];
+  spark14: (number | null)[];
   best7: number | null;
   prev7: number | null;
   best30: number | null;
@@ -51,11 +51,11 @@ export function useTrainingTrends(params: { modeId?: string | null }) {
     let alive = true;
 
     async function run() {
-      if (!user || !online) {
+      if (!user || !online || !modeId) {
         setState((s) => ({ ...s, loading: false, error: null, spark14: [], best7: null, prev7: null, best30: null, prev30: null }));
         return;
       }
-      setState((s) => ({ ...s, loading: true, error: null }));
+      setState({ loading: true, error: null, spark14: [], best7: null, prev7: null, best30: null, prev30: null });
 
       try {
         // Fetch last ~60 days for trend windows
@@ -84,16 +84,16 @@ export function useTrainingTrends(params: { modeId?: string | null }) {
         }
 
         // build 14-day sparkline ending today (inclusive)
-        const spark: number[] = [];
+        const spark: (number | null)[] = [];
         for (let i = 13; i >= 0; i--) {
           const d = startOfDay(daysAgo(i));
           const key = d.toISOString().slice(0, 10);
-          spark.push(byDay.get(key) ?? 0);
+          spark.push(byDay.get(key) ?? null);
         }
 
         // window helpers
-        const bestLast7 = pickBest(spark.slice(7)); // last 7 points
-        const bestPrev7 = pickBest(spark.slice(0, 7));
+        const bestLast7 = pickBest(spark.slice(7).filter((v): v is number => v !== null)); // last 7 points
+        const bestPrev7 = pickBest(spark.slice(0, 7).filter((v): v is number => v !== null));
 
         // 30-day best / prev 30 (use byDay map)
         const best30List: number[] = [];
@@ -115,7 +115,7 @@ export function useTrainingTrends(params: { modeId?: string | null }) {
         setState({ loading: false, error: null, spark14: spark, best7: bestLast7, prev7: bestPrev7, best30, prev30 });
       } catch (e) {
         if (!alive) return;
-        setState((s) => ({ ...s, loading: false, error: e }));
+        setState({ loading: false, error: e, spark14: [], best7: null, prev7: null, best30: null, prev30: null });
       }
     }
 

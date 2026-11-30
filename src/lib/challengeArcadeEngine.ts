@@ -1,3 +1,4 @@
+import {FISH_ID,evaluateFish,fishDarts,fishMinutes,fishAttempts,type FishConfig,type FishResult} from './challengeFishTheFish.ts';
 import {CHAIN_ID,chainFixed,chainFormat,chainGoal,chainLimit,chainTitle,chainVariant,evaluateChains,compareChainResults,type ChainConfig,type ChainEvaluation} from './challengeChains.ts';
 /** CHALLENGE : moteur d'arcade pur et déterministe.
  * L'unique source du score est le journal des impacts exacts (avec G/P distincts).
@@ -6,7 +7,7 @@ import {CHAIN_ID,chainFixed,chainFormat,chainGoal,chainLimit,chainTitle,chainVar
 export type ArcadeZone='G'|'P'|'D'|'T'|'BULL'|'DBULL'|'MISS';
 export type ArcadeHit={pid:string;zone:ArcadeZone;segment:number|null;choice?:ArcadeVariant;intendedSegment?:number|null;intendedZone?:ArcadeZone};
 export type ArcadeVariant='classic'|'doubles'|'triples';
-export type ArcadePlayConfig=ChainConfig&{
+export type ArcadePlayConfig=ChainConfig&FishConfig&{
  catalogChallengeId:string;catalogLine:number;catalogVariant:ArcadeVariant;catalogRounds:number;
  catalogTarget?:number;catalogStep?:number;catalogMin?:number;catalogMax?:number;catalogLives?:number;
  catalogSeed?:number;catalogAssignments?:Record<string,ArcadeObjective[]>;catalogGhost?:number[];
@@ -14,6 +15,7 @@ export type ArcadePlayConfig=ChainConfig&{
 export type ArcadeObjective={zone:ArcadeZone|'S'|'ANY'|'NUMBER';segment:number|null;label:string};
 export type ArcadeProgress={
  chains?:ChainEvaluation;
+ fish?:FishResult;
  attempts:number;successes:number;index:number;score:number;complete:boolean;remaining:number;
  accuracy:number;current:ArcadeObjective|null;hitResults:boolean[];streak:number;bestStreak:number;
  lives:number;visitScores:number[];scoreHistory:number[];message:string;totalObjectives:number;
@@ -45,7 +47,7 @@ const visitOf=(hits:readonly ArcadeHit[],index:number)=>hits.slice(index*3,index
 const checksum=(c:ArcadePlayConfig,i:number)=>wheel(starting(c),i*7+cap(c.catalogSeed||1,1,1000)%7);
 
 /** Paramètres et aides affichés par le configurateur partagé. */
-export type ArcadeRuleDetails={kind:'path'|'score'|'streak'|'team';roundUnit:'OBJECTIFS'|'VOLÉES'|'PAIRES'|'TOURS';
+export type ArcadeRuleDetails={kind:'path'|'score'|'streak'|'team';roundUnit:'OBJECTIFS'|'VOLÉES'|'PAIRES'|'TOURS'|'TENTATIVES';
  minPlayers:number;hint:string;usesLine:boolean;usesRounds:boolean;usesTarget:boolean;usesRange:boolean;usesStep:boolean;usesLives:boolean;usesVariant:boolean};
 const PATH_IDS=new Set(['perfect-line','opposites','sniper','razor-edge','four-in-row','lock','snake','zigzag','spiral','compass','crazy-wheel','bull-sandwich','safe','collector','architects-duel','perfect-relay']);
 const STREAK_IDS=new Set(['ping-pong','odd-even','ascension','hundred-streak','no-safety-net','three-lives']);
@@ -53,6 +55,7 @@ const MULTI_IDS=new Set(['architects-duel','exact-copy','perfect-relay','territo
 const NO_ROUNDS=new Set(['perfect-line','compass','collector','contracts','bounty-hunt']);
 export function arcadeRuleDetails(c:ArcadePlayConfig):ArcadeRuleDetails{
  const id=mode(c);
+ if(id===FISH_ID)return {kind:'score',roundUnit:'TENTATIVES',minPlayers:1,hint:arcadeRuleDescription(c),usesLine:false,usesRounds:false,usesTarget:false,usesRange:false,usesStep:false,usesLives:false,usesVariant:false};
  if(id===CHAIN_ID)return {kind:'streak',roundUnit:'VOLÉES',minPlayers:1,hint:arcadeRuleDescription(c),usesLine:chainFixed(c),usesRounds:false,usesTarget:false,usesRange:false,usesStep:false,usesLives:false,usesVariant:false};
  const kind=id==='perfect-relay'?'team':PATH_IDS.has(id)?'path':STREAK_IDS.has(id)?'streak':'score';
  const usesTarget=['exact-count','upper-limit','milestones','hundred-streak','green-zone','controlled-roulette'].includes(id);
@@ -66,6 +69,7 @@ export function arcadeRuleDetails(c:ArcadePlayConfig):ArcadeRuleDetails{
 }
 export function arcadeRuleDescription(c:ArcadePlayConfig):string{
  const id=mode(c),n=starting(c),r=rounds(c),target=goal(c);
+ if(id===FISH_ID)return `170 points, sortie Double Out. BUST : retour au score de début de volée. ${fishDarts(c)} fléchettes par tentative · ${fishMinutes(c)?fishMinutes(c)+' min par joueur':'durée libre'} · ${fishAttempts(c)||'tentatives libres'}. Seul le meilleur finish compte (3 fl. = 170 pts ; aucun finish = 10 pts).`;
  if(id===CHAIN_ID)return `${chainTitle(c)} · ${chainFormat(c)==='rounds'?chainLimit(c)+' fléchettes':chainFormat(c)==='goal'?'objectif '+chainGoal(c)+' maillons':chainFormat(c)==='single'?'première erreur = fin':'session libre'}. ${chainVariant(c)==='hybrid'?'67 chaînes suivies indépendamment ; classement principal sans MISS.':'Chaque impact conforme prolonge la chaîne ; toute erreur la brise.'}`;
  const overrides:Record<string,string>={
   'perfect-line':`D${n} → G${n} → T${n} → P${n} → BULL25 → DBULL50. Chaque bonne touche avance immédiatement.`,
@@ -299,6 +303,7 @@ export function arcadeTerritories(hits:readonly ArcadeHit[]):Record<number,Arcad
 }
 export function evaluateArcadeProgress(hits:readonly ArcadeHit[],config:ArcadePlayConfig,globalHits:readonly ArcadeHit[]=hits,playerId?:string):ArcadeProgress{
  const id=mode(config);
+ if(id===FISH_ID){const fish=evaluateFish(hits,config,playerId||hits[0]?.pid),p=baseProgress();return finalise({...p,fish,attempts:fish.dartCount,successes:fish.hitResults.filter(Boolean).length,index:fish.attempts.length,score:fish.score,complete:fish.complete,hitResults:fish.hitResults,scoreHistory:fish.scoreHistory,visitScores:fish.visitScores,message:fish.lastEvent==='bust'?'BUST · score de début de volée rétabli':fish.lastEvent==='finish'?'FINISH VALIDÉ · nouvelle tentative':fish.lastEvent==='limit'?'LIMITE ATTEINTE · nouvelle tentative':'170 DOUBLE OUT',totalObjectives:fishAttempts(config)});}
  if(id===CHAIN_ID){const chains=evaluateChains(hits,config),p=baseProgress(),a=chains.primary;return finalise({...p,chains,attempts:chains.attempts,successes:a.successes,index:a.best,score:a.best,complete:chains.complete,hitResults:chains.hitResults,streak:a.current,bestStreak:a.best,visitScores:chains.visitScores,scoreHistory:chains.scoreHistory,totalObjectives:chainFormat(config)==='goal'?chainGoal(config):0,message:`Chaîne actuelle : ${a.current} · Record : ${a.best}`});}
  if(id==='perfect-relay'){
   const objectives=arcadeObjectives(config),p=baseProgress();let index=0;
@@ -324,13 +329,15 @@ export function currentArcadePlayer(hits:readonly ArcadeHit[],ids:readonly strin
  }
  const done=new Set(ids.filter(pid=>evaluateArcadeProgress(hits.filter(h=>h.pid===pid),config,hits,pid).complete));
  if(done.size===ids.length)return null;
- if(!hits.length)return ids[0]!;
+ if(!hits.length)return ids.find(pid=>!done.has(pid))||null;
  const last=hits[hits.length-1]!,index=ids.indexOf(last.pid),individual=hits.filter(h=>h.pid===last.pid).length;
- if(!done.has(last.pid)&&individual%3!==0)return last.pid;
+ if(id===FISH_ID){if(!done.has(last.pid)&&evaluateFish(hits.filter(h=>h.pid===last.pid),config,last.pid).visitSlot!==0)return last.pid;}
+ else if(!done.has(last.pid)&&individual%3!==0)return last.pid;
  for(let i=1;i<=ids.length;i++){const next=ids[(Math.max(0,index)+i)%ids.length]!;if(!done.has(next))return next;}
  return null;
 }
 export const compareArcadeRanks=(a:ArcadeProgress,b:ArcadeProgress,c:ArcadePlayConfig)=>{
+ if(mode(c)===FISH_ID)return b.score-a.score;
  if(mode(c)===CHAIN_ID&&a.chains&&b.chains)return compareChainResults(a.chains,b.chains);
  const lower=arcadeRuleDetails(c).kind==='path'||arcadeRuleDetails(c).kind==='team';
  if(lower)return Number(b.complete)-Number(a.complete)||b.index-a.index||a.attempts-b.attempts||b.accuracy-a.accuracy;

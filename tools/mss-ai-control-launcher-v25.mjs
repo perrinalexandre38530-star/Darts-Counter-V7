@@ -5,6 +5,7 @@ import { mkdirSync, appendFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { get } from 'node:http';
+import {VIDEO_STUDIO_VERSION} from './mss-ai-video-studio/version.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const script = resolve(root, 'tools', 'mss-ai-control-dev-agent-ui-v15.mjs');
@@ -31,7 +32,7 @@ function probe() {
       res.on('end',()=>{
         try {
           const data=JSON.parse(content);
-          if(res.statusCode===200 && data.service==='mss-ai-control-dev-agent' && data.protocol===1 && data.status==='ready')return complete('ready');
+          if(res.statusCode===200 && data.service==='mss-ai-control-dev-agent' && data.protocol===1 && data.status==='ready')return complete(data.videoStudioVersion===VIDEO_STUDIO_VERSION?'ready':'stale');
         } catch {}
         complete('occupied');
       });
@@ -52,7 +53,10 @@ log('--- Démarrage du robot développeur ---');
 log('Node : '+process.version+' | Projet : '+root);
 log('Journal : '+logfile);
 const initial=await probe();
-if(initial==='occupied') {
+if(initial==='stale') {
+  log('MISE À JOUR : ancienne console MSS encore active sur le port 4184. Attendre la fin des rendus, fermer le terminal de cette console (Ctrl+C), puis relancer. Version attendue : '+VIDEO_STUDIO_VERSION+'. Aucun processus arrêté automatiquement.');
+  process.exitCode=1;
+} else if(initial==='occupied') {
   log('ECHEC : port 4184 occupé par un serveur non reconnu ou une ancienne console MSS. Fermer uniquement cette console, puis relancer.');
   process.exitCode=1;
 } else if(initial==='ready') {

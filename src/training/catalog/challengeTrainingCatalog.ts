@@ -59,13 +59,14 @@ export const CHALLENGE_TRAINING_ARCADE_CATALOG: ChallengeTrainingPreset[] = CHAL
   title: item.title,
   description: item.description,
   instructions: item.description,
-  family: arcadeTrainingFamily[item.family],
+  family: item.id==='fish-the-fish'?'doubles':arcadeTrainingFamily[item.family],
   difficulty: mssChallengeDifficulty(item),
   // 100% = parcours terminé (jamais une précision de tir inventée).
   successValidationPct: 100,
   config: {
     exerciseType: 'arcade', target: '20', rule: 'all', visits: 5,
     catalogChallengeId: item.id, catalogLine: 20, catalogVariant: 'classic', catalogRounds: 5,
+    ...(item.id==='fish-the-fish'?{fishDarts:21,fishMinutes:10,fishAttempts:0,visits:7}:{}),
     ...(item.id==='dont-break-the-chain'?{chainVariant:'hybrid' as const,chainFormat:'rounds' as const,chainDarts:30,chainGoal:10,visits:10}:{}),
   },
 }));
