@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { hiddenGuide } from "../awena/AwenaHiddenP23";
 import { isAudioCategoryEnabled, resolveAudioVolume } from "./audioPreferences";
 import {
   getWave61Target,
@@ -149,6 +150,8 @@ function adviceForNoTarget(state: Wave61State): string | null {
 
 export function buildWave61Advice(state: Wave61State): string {
   if (!state || state.phase !== "playing") return "";
+  const hidden = hiddenGuide(state.modeId);
+  if (hidden) return hidden[0];
   const meta = WAVE61_GUIDANCE[state.modeId] || { verb: "Joue l’objectif", fallback: "Suis la cible active et protège ta progression." };
   const special = adviceForNoTarget(state);
   if (special) return special;
@@ -169,7 +172,7 @@ export function buildWave61VisitComment(state: Wave61State, visit?: Wave61Visit 
     const winner = state.players.find((p) => p.id === state.winnerId)?.name || "Le vainqueur";
     return `${winner} remporte la partie. Belle fin de match.`;
   }
-  if (!visit) return null;
+  if (!visit || hiddenGuide(state.modeId)) return null;
   const events = Array.isArray(visit.events) ? visit.events.map(stripEvent).filter(Boolean) : [];
   const important = events.find((event) => IMPORTANT_EVENT.test(event));
   if (important) return important.length > 95 ? `${important.slice(0, 92)}...` : important;

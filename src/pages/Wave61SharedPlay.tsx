@@ -1,3 +1,4 @@
+import { hiddenGuide, hiddenSettings } from "../awena/AwenaHiddenP23";
 import { publishP19 } from "../awena/AwenaCoachP19";
 import "./wave61/MexicainFiesta.css";
 // @ts-nocheck
@@ -155,6 +156,24 @@ import {
   DartsImpossiblePanel,
 } from "./wave61/Wave61FablePartyPanels";
 import Wave61EndSummary, { buildWave61EndRows, buildWave61MatchStats } from "./wave61/Wave61EndSummary";
+
+const P22_RULES: Readonly<Record<string, string>> = {
+  double_down: "Parcours 15 · 16 · DOUBLE · 17 · 18 · TRIPLE · 19 · 20 · BULL. Si aucun dart ne valide le contrat du round, le score est divisé par deux.",
+  nine_dart_century: "Neuf fléchettes maximum pour viser 100. À la fin, 100 exact est parfait ; sinon le plus proche sans dépasser gagne. Si tous dépassent, le plus petit dépassement l’emporte.",
+  hi_score: "Nombre de rounds configurable : additionne simplement le score de toutes les volées. Le meilleur total à la fin gagne.",
+  green_vs_red: "Trois formats : DUEL, TEAM ou MULTI. VERT suit 1·4·6·15·17·19·16·11·9·5 ; ROUGE suit 20·12·14·8·7·3·2·10·13·18. Les variantes règlent le nombre de D/T comptables par volée, le scoring (touches ou valeurs réelles), l’accès au BULL et le barème des pénalités. Le simple peut être saisi uniquement pour enregistrer une erreur et sa pénalité ; il ne valide jamais un objectif GREEN VS RED.",
+  black_vs_white: "Même écran et mêmes formats que GREEN VS RED, mais avec les pistes NOIRE et BLANCHE : les simples de sa piste marquent, la piste adverse et les MISS pénalisent, les D/T et le BULL suivent la configuration. Le meilleur total après les rounds gagne.",
+  three_colors: "Chaque volée doit contenir trois couleurs différentes parmi NOIR, BLANC, VERT et ROUGE. Les simples donnent NOIR/BLANC, les doubles et triples VERT/ROUGE selon le secteur. Les Bulls peuvent représenter VERT/ROUGE selon la configuration. Une combinaison valide marque la somme configurée des trois impacts ; sinon la volée vaut 0 ou applique la pénalité choisie.",
+  knockback: "Pars de 0 et atteins exactement l'objectif. Si ton nouveau score égale celui d'un adversaire, il est renvoyé à 0. Un dépassement provoque un BUST.",
+  saut_a_la_corde: "Enchaîne les secteurs dans le rythme. S/D/T valent 1/2/3 sauts, BULL donne un gros bonus et une erreur casse le combo.",
+  une_ptite_raclette: "Prépare des assiettes de raclette avant les autres. Les secteurs 1/4/7/10/13/16/19 donnent du fromage, 2/5/8/11/14/17/20 des pommes de terre et 3/6/9/12/15/18 de la charcuterie. Simple = 1 portion, Double = 2, Triple = 3 ; les Bulls chauffent tous les ingrédients et une recette complète sert immédiatement une raclette.",
+  tug_rush: "Deux camps tirent une corde virtuelle. Le secteur demandé donne de la traction, doubles/triples renforcent le tir et les BULL déclenchent les plus gros coups.",
+  tyrolien: "Franchis cinq sections de câble en maintenant ta vitesse. Les secteurs de checkpoint font progresser, BULL booste la glisse et le vent peut faire reculer.",
+  roller_coaster: "Gère vitesse et progression sur cinq sections. Les bons secteurs accélèrent ; trop de vitesse dans un looping ou virage provoque une pénalité.",
+  athletisme: "Meeting en six épreuves : Sprint, Haies, Longueur, Hauteur, Javelot et Relais. Chaque discipline transforme les darts en points spécifiques.",
+  jardinier: "Fais pousser puis récolte cinq cultures. Les bonnes cibles accélèrent la croissance, BULL arrose et les erreurs assèchent le jardin.",
+  disjoncte: "Alimente six circuits sans faire sauter l'installation. Doubles/triples sont puissants mais font grimper la surcharge ; BULL met à la terre.",
+};
 
 function familyRules(spec: any, preset: any) {
   const signature: Record<string, string> = {
@@ -1552,9 +1571,33 @@ export default function Wave61SharedPlay(props: any) {
     : adviceText;
 
   React.useEffect(() => {
-    if (state.phase !== "playing" || !activePlayer || activeIsBot || !targetAdviceEnabled || !["shove_a_penny","mexicain"].includes(spec.id)) return;
+    if (state.phase !== "playing" || !activePlayer || activeIsBot || !targetAdviceEnabled || (!["shove_a_penny","mexicain"].includes(spec.id) && !Object.prototype.hasOwnProperty.call(P22_RULES, spec.id) && !hiddenGuide(spec.id))) return;
     return publishP19("wave61_play", () => {
+      const hidden = hiddenGuide(spec.id);
+      if (hidden) return {route:"wave61_play",sport:"darts",key:`${matchIdRef.current}-${spec.id}-${state.turnIndex}-${activePlayer.id}`,
+        title:`${spec.label} · CONSEIL`, situation:`Manche ${state.roundIndex + 1} · ${currentThrow.length}/3 fléchettes saisies.`,
+        advice:hidden[0], detail:`${hidden[1]} ${hiddenSettings(spec.id, state.config.modeOptions, state.config.difficulty)} Les impacts saisis restent provisoires jusqu'à validation. AWENA ne révèle pas les solutions ni les informations privées.`};
       const shove = spec.id === "shove_a_penny";
+      if (Object.prototype.hasOwnProperty.call(P22_RULES, spec.id)) {
+        // Read only the active player's most recent validated visit, on demand.
+        const visits = state.visits || [];
+        let last: (typeof visits)[number] | undefined;
+        for (let i = visits.length - 1; i >= 0; i--) {
+          if (String(visits[i].playerId) === String(activePlayer.id)) { last = visits[i]; break; }
+        }
+        const events = (last?.events || []).filter((event): event is string => typeof event === "string" && !!event.trim());
+        const score = state.scores?.[activePlayer.id];
+        const progress = state.progress?.[activePlayer.id];
+        const situation = [`${activePlayer.name}`, `Manche ${state.roundIndex + 1}`, `${currentThrow.length}/3 fléchettes saisies`,
+          ...(typeof score === "number" && Number.isFinite(score) ? [`Score validé : ${score}`] : [])].join(" · ");
+        return {route:"wave61_play",sport:"darts",key:`${matchIdRef.current}-${spec.id}-${state.turnIndex}-${activePlayer.id}`,
+          title:`${spec.label} · CONSEIL`, situation,
+          advice:buildWave61Advice(state) || P22_RULES[spec.id],
+          detail:[`Règle : ${P22_RULES[spec.id]}`, `Variante : ${state.config.variantId || "non précisée"}.`,
+            ...(typeof progress === "number" && Number.isFinite(progress) ? [`Progression enregistrée : ${progress}.`] : []),
+            last ? `Dernière volée validée de ce joueur : ${events.length ? events.join(" ; ") : "aucun événement explicatif enregistré"}.` : "Aucune volée antérieure validée pour ce joueur.",
+            "Les fléchettes saisies dans la volée actuelle ne constituent pas encore un résultat validé."].join("\n\n")};
+      }
       return {route:"wave61_play",sport:"darts",key:`${matchIdRef.current}-${spec.id}-${state.turnIndex}-${activePlayer.id}`,
         title:`${spec.label} · CONSEIL`,
         situation:shove ? `${activePlayer.name} · ${shoveClosedCount} case(s) fermée(s) dans la projection de la volée.` : `${activePlayer.name} · ${Number(state.lives?.[activePlayer.id]||0)} vie(s) · ${target?.label || "Objectif de la manche"}.`,

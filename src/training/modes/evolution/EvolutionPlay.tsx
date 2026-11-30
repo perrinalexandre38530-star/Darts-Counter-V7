@@ -25,11 +25,11 @@ const LEVELS: TrainingTarget[][] = [
 function exactDartFromTrainingThrow(target: TrainingTarget | null, score: number) {
   if (!target) return "MISS";
   const label = String(target.label || "").trim().toUpperCase();
-  if (label) return label;
+  if (label && !/^\d+$/.test(label)) return label;
   if (target.value === "BULL") return "BULL";
   if (target.value === "DBULL") return "DBULL";
   const value = Number(target.value || 0);
-  const mult = Number(target.multiplier || 1);
+  const mult = Number(currentTarget.multiplier || 1);
   if (value >= 1 && value <= 20) return `${mult === 3 ? "T" : mult === 2 ? "D" : "S"}${value}`;
   if (score === 50) return "DBULL";
   if (score === 25) return "BULL";
@@ -38,7 +38,11 @@ function exactDartFromTrainingThrow(target: TrainingTarget | null, score: number
 
 export default function EvolutionPlay({ config, onExit }: { config: any; onExit: () => void }) {
   const engine = useMemo(() => new TrainingEngine({ mode: "EVOLUTION" }), []);
-  const [level, setLevel] = useState(0);
+  const startLevel = [1,2,3,4].includes(Number(config?.startLevel)) ? Number(config.startLevel) : 1;
+  const limitMs = ([60,120,180,300].includes(Number(config?.seconds)) ? Number(config.seconds) : 180)*1000;
+  const [level, setLevel] = useState(startLevel-1);
+  const levelRef=React.useRef(startLevel-1);
+  const [remainingMs,setRemainingMs]=useState(limitMs);
   const [ended, setEnded] = useState(false);
   const [exactOpen,setExactOpen]=useState(false);
   const startedAtRef = React.useRef(Date.now());
@@ -46,23 +50,30 @@ export default function EvolutionPlay({ config, onExit }: { config: any; onExit:
   const recordedRef = React.useRef(false);
 
   const target = LEVELS[level][0];
+  React.useEffect(()=>{
+    if(ended)return;
+    const tick=()=>{const left=Math.max(0,limitMs-(Date.now()-startedAtRef.current));setRemainingMs(left);if(!left&&!engine.state.finished){engine.finish(false);setEnded(true);}};
+    tick();const timer=window.setInterval(tick,250);return()=>window.clearInterval(timer);
+  },[ended,engine,limitMs]);
 
   function onThrow(actualTarget: TrainingTarget | null, hit: boolean, score: number) {
     if (ended || engine.state.finished) return;
+    if(Date.now()-startedAtRef.current>=limitMs){engine.finish(false);setEnded(true);return;}
+    const currentLevel=levelRef.current;const currentTarget=LEVELS[currentLevel][0];
     setExactOpen(false);
     appendTrainingVisit(visitHistoryRef.current, [exactDartFromTrainingThrow(actualTarget, score)], {
-      roundIndex: level,
-      result: target.label,
+      roundIndex: currentLevel,
+      result: currentTarget.label,
     });
 
     const exactTargetHit =
       hit &&
-      actualTarget?.value === target.value &&
-      Number(actualTarget?.multiplier || 1) === Number(target.multiplier || 1);
+      actualTarget?.value === currentTarget.value &&
+      Number(actualTarget?.multiplier || 1) === Number(currentTarget.multiplier || 1);
 
     engine.throw(actualTarget, exactTargetHit, score);
     if (exactTargetHit) {
-      if (level + 1 < LEVELS.length) setLevel((value) => value + 1);
+      if (currentLevel + 1 < LEVELS.length) {levelRef.current=currentLevel+1;setLevel(currentLevel+1);}
       else {
         engine.finish(true);
         setEnded(true);
@@ -81,7 +92,7 @@ export default function EvolutionPlay({ config, onExit }: { config: any; onExit:
     const endedAt = Number(engine.state.endedAt || Date.now()) || Date.now();
     recordSoloTrainingResult({
       modeId: "training_evolution",
-      config,
+      config:{...config,startLevel,seconds:limitMs/1000},
       participantIds: Array.isArray(config?.selectedPlayerIds) ? config.selectedPlayerIds : [],
       startedAt: startedAtRef.current,
       endedAt,
@@ -95,6 +106,7 @@ export default function EvolutionPlay({ config, onExit }: { config: any; onExit:
         accuracyPercent: stats.hitRate * 100,
         levelReached: Math.min(LEVELS.length, level + 1),
         levelsTotal: LEVELS.length,
+        levelsCompleted: Math.min(LEVELS.length-startLevel+1,stats.hits),
         durationMs: Math.max(0, endedAt - startedAtRef.current),
       },
     });
@@ -106,14 +118,14 @@ export default function EvolutionPlay({ config, onExit }: { config: any; onExit:
         liveVisits={visitHistoryRef.current}
         onExit={onExit}
         title="EVOLUTION" tickerId="training_evolution"
-        participant={config?.activeParticipant} playerScore={stats.score} dartsPlayed={stats.darts}
-        eyebrow={`NIVEAU ${level+1}/${LEVELS.length}`} target={target.label}
-        progress={{value:ended && engine.state.success ? LEVELS.length : level,max:LEVELS.length,label:"NIVEAUX VALIDÉS"}}
+        participant={config?.activeParticipant} participantIndex={Number(config?.activeParticipantIndex||0)+1} participantTotal={Number(config?.activeParticipantTotal||1)} playerScore={stats.score} dartsPlayed={stats.darts}
+        eyebrow={`NIVEAU ${level+1}/${LEVELS.length}`} target={target.label} targetHint={`${Math.ceil(remainingMs/1000)} s restantes`}
+        progress={{value:Math.min(stats.hits,LEVELS.length-startLevel+1),max:LEVELS.length-startLevel+1,label:"NIVEAUX VALIDÉS"}}
         kpis={[{label:"SCORE",value:stats.score},{label:"FLÉCHETTES",value:stats.darts},{label:"PRÉCISION",value:`${Math.round(stats.hitRate*100)}%`}]}
         rules={
           <>
             <p>La difficulté augmente à chaque réussite.</p>
-            <p>Une erreur met fin à la session.</p>
+            <p>Une erreur ou la fin du chrono termine la session.</p>
           </>
         }
       >

@@ -1,13 +1,12 @@
 import type { X01ConfigV3, X01MatchStateV3 } from '../types/x01v3';
-import { scoreDartV3, isFinishingDartValidV3 } from './x01v3/x01LogicV3';
+import { scoreDartV3, isFinishingDartValidV3, creditedX01Dart, hasX01EntryGate } from './x01v3/x01LogicV3';
 
 export type StatsDart = { segment: number; multiplier: 0|1|2|3 };
-export type StatsVisit = { id: number; playerId: string; sideId: string; before: number; after: number; score: number; bust: boolean; finish: boolean; darts: StatsDart[]; scoreOnly: boolean; enteredScore?: number | "BUST"; timestamp?: number; rawIndices?: number[]; doubleIntent?: (boolean | undefined)[]; syntheticDartIndices?: number[] };
+export type StatsVisit = { id: number; playerId: string; sideId: string; before: number; after: number; score: number; bust: boolean; finish: boolean; darts: StatsDart[]; scoreOnly: boolean; enteredScore?: number | "BUST"; timestamp?: number; rawIndices?: number[]; doubleIntent?: (boolean | undefined)[]; syntheticDartIndices?: number[]; creditedPoints?: number[] };
 export type StatsLeg = { key: string; set: number; leg: number; visits: StatsVisit[]; remaining: Record<string, number>; current: boolean };
 export type StatsSide = { id: string; name: string; members: string[] };
-/** Runtime config uses both single (quick) and simple (Arcade). V3 scoring
- * currently has no entry gate; do not certify Double/Master In statistics. */
-export function supportsX01ProEntry(mode: unknown): boolean { return mode === 'single' || mode === 'simple'; }
+/** Older restricted-entry matches cannot be certified retroactively. */
+export function supportsX01ProEntry(mode: unknown, version?: unknown): boolean { return mode === 'single' || mode === 'simple' || (version === 1 && (mode === 'double' || mode === 'master')); }
 export function isSyntheticX01Dart(d: any): boolean { return !!(d?.autoFilled || d?.missingAsMiss || d?.source === 'missing_dart_miss'); }
 export function isEstimatedX01Visit(v: StatsVisit): boolean { return v.scoreOnly || !!v.syntheticDartIndices?.length; }
 export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, raw: any[], parse: (d:any)=>StatsDart) {
@@ -28,16 +27,16 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     if (!map.has(key)) map.set(key,{key,set,leg,visits:[],remaining:Object.fromEntries(sides.map(s=>[s.id,config.startScore])),current:key===currentKey});
     return map.get(key)!;
   };
-  const unsupportedEntry = !supportsX01ProEntry(config.inMode);
+  const unsupportedEntry = !supportsX01ProEntry(config.inMode, config.entryRulesVersion);
   let incomplete = unsupportedEntry;
-  let pending: {leg:StatsLeg;pid:string;darts:StatsDart[];scoreOnly:boolean;before:number;after:number;stamp:string;batch:boolean;enteredScore?:number|"BUST";timestamp?:number; rawIndices:number[]; doubleIntent:(boolean|undefined)[]; syntheticDartIndices:number[]} | null=null;
+  let pending: {leg:StatsLeg;pid:string;darts:StatsDart[];scoreOnly:boolean;before:number;after:number;stamp:string;batch:boolean;enteredScore?:number|"BUST";timestamp?:number; rawIndices:number[]; doubleIntent:(boolean|undefined)[]; syntheticDartIndices:number[];creditedPoints:number[]} | null=null;
   let seq=0;
   let skipBatch: string|null=null;
   const finishVisit = (bust:boolean,finish:boolean) => {
     if (!pending) return;
     const p=pending, sideId=byPlayer[p.pid], after=bust?p.before:p.after;
     p.leg.remaining[sideId]=after;
-    p.leg.visits.push({id:++seq,playerId:p.pid,sideId,before:p.before,after,score:Math.max(0,p.before-after),bust,finish,darts:p.darts,scoreOnly:p.scoreOnly,enteredScore:p.enteredScore,timestamp:p.timestamp,rawIndices:p.rawIndices,doubleIntent:p.doubleIntent,syntheticDartIndices:p.syntheticDartIndices});
+    p.leg.visits.push({id:++seq,playerId:p.pid,sideId,before:p.before,after,score:Math.max(0,p.before-after),bust,finish,darts:p.darts,scoreOnly:p.scoreOnly,enteredScore:p.enteredScore,timestamp:p.timestamp,rawIndices:p.rawIndices,doubleIntent:p.doubleIntent,syntheticDartIndices:p.syntheticDartIndices,creditedPoints:p.creditedPoints});
     if ((bust||finish)&&p.batch&&p.stamp) skipBatch=p.stamp;
     pending=null;
   };
@@ -55,13 +54,15 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     if (skipBatch && stamp===skipBatch) continue;
     if (skipBatch!==stamp) skipBatch=null;
     if (pending && (pending.pid!==pid||pending.leg.key!==group.key||(pending.stamp&&stamp&&pending.stamp!==stamp))) {incomplete=true;pending=null;}
-    if (!pending) {const before: number=group.remaining[byPlayer[pid]];if(before===0){incomplete=true;continue;}pending={leg:group,pid,darts:[],scoreOnly:false,before,after:before,stamp,batch,timestamp:typeof d?.ts==='number'?d.ts:undefined,rawIndices:[],doubleIntent:[],syntheticDartIndices:[]};}
+    if (!pending) {const before: number=group.remaining[byPlayer[pid]];if(before===0){incomplete=true;continue;}pending={leg:group,pid,darts:[],scoreOnly:false,before,after:before,stamp,batch,timestamp:typeof d?.ts==='number'?d.ts:undefined,rawIndices:[],doubleIntent:[],syntheticDartIndices:[],creditedPoints:[]};}
     const hit={...parse(d)};
     if (!Number.isInteger(hit.segment)||!Number.isInteger(hit.multiplier)||hit.multiplier<0||hit.multiplier>3||hit.segment<0||(hit.segment>20&&hit.segment!==25)||(hit.segment===25&&hit.multiplier===3)) {incomplete=true;pending=null;continue;}
     if (Number(d?.multiplier??d?.mult??d?.m)===0) hit.multiplier=0;
     pending.scoreOnly ||= d?.source==='visit_score'||d?.scoreInputMode==='visit_score'||d?.visitScoreInput!=null;
     if(d?.visitScoreInput==='BUST'||typeof d?.visitScoreInput==='number') pending.enteredScore=d.visitScoreInput;
-    const points=scoreDartV3(hit);
+    const points=creditedX01Dart(config,pending.after,hit);
+    if (hasX01EntryGate(config) && pending.scoreOnly) incomplete=true;
+    pending.creditedPoints.push(points);
     if (isSyntheticX01Dart(d)) pending.syntheticDartIndices.push(pending.darts.length);
     pending.darts.push(hit);pending.rawIndices.push(rawIndex);pending.doubleIntent.push(typeof d?.x01DoubleIntent==='boolean'?d.x01DoubleIntent:undefined);pending.after-=points;
     const out=String(config.outMode);
@@ -125,7 +126,7 @@ export function summarizeOpeningNine(legs: StatsLeg[], accepts: (v: StatsVisit) 
       const n=Math.min(9-darts,v.darts.length);
       if (n<=0) break;
       hasEstimate ||= isEstimatedX01Visit(v);
-      if (!v.bust) points+=n===v.darts.length?v.score:v.darts.slice(0,n).reduce((a,d)=>a+scoreDartV3(d),0);
+      if (!v.bust) points+=n===v.darts.length?v.score:v.darts.slice(0,n).reduce((a,d,i)=>a+(v.creditedPoints?.[i]??scoreDartV3(d)),0);
       darts+=n;
     }
     if (darts===9) {total+=points;count++;estimated ||= hasEstimate;}
@@ -174,7 +175,7 @@ export function getDoubleCandidates(visits: StatsVisit[], outMode: X01ConfigV3['
     let remaining = v.before;
     return v.darts.flatMap((d,i) => {
       const before = remaining;
-      remaining -= scoreDartV3(d);
+      remaining -= v.creditedPoints?.[i] ?? scoreDartV3(d);
       const target = before === 50 ? 25 : before >= 2 && before <= 40 && before % 2 === 0 ? before / 2 : null;
       if (target === null || v.syntheticDartIndices?.includes(i)) return [];
       const success = v.finish && i === v.darts.length - 1 && d.multiplier === 2 && d.segment === target;
@@ -223,7 +224,7 @@ export function summarizeProPerformance(visits: StatsVisit[], outMode: X01Config
 
 /** Optional pre-validation controls: only real, entered darts, stop at the
  * first terminal dart. Never treat a padded or score-only hit as intent. */
-export function getDraftDoubleCandidates(darts: readonly any[], before: number, outMode: string) {
+export function getDraftDoubleCandidates(darts: readonly any[], before: number, outMode: string, config?: X01ConfigV3) {
   if (outMode !== 'double' && outMode !== 'master') return [];
   if (!Number.isFinite(before) || before <= 0 || darts.some(d => d?.source === 'visit_score' || d?.scoreInputMode === 'visit_score' || d?.visitScoreInput != null)) return [];
   const result: {index:number;target:number;success:boolean;intent:boolean|undefined;hit:StatsDart}[] = [];
@@ -232,8 +233,8 @@ export function getDraftDoubleCandidates(darts: readonly any[], before: number, 
     const raw = darts[i];
     const hit: StatsDart = {segment:Number(raw?.v ?? raw?.segment ?? 0),multiplier:Number(raw?.mult ?? raw?.multiplier ?? 0) as StatsDart['multiplier']};
     const target = remaining === 50 ? 25 : remaining >= 2 && remaining <= 40 && remaining % 2 === 0 ? remaining / 2 : null;
-    remaining -= scoreDartV3(hit);
-    const finish = remaining === 0 && isFinishingDartValidV3(outMode,{...hit});
+    remaining -= creditedX01Dart(config, remaining, hit);
+    const finish = remaining === 0 && isFinishingDartValidV3(outMode,{...hit,score:scoreDartV3(hit)});
     if (target !== null && !raw?.autoFilled && !raw?.missingAsMiss && raw?.source !== 'missing_dart_miss') {
       const success = finish && hit.multiplier === 2 && hit.segment === target;
       const intent = success ? true : typeof raw?.x01DoubleIntent === 'boolean' ? raw.x01DoubleIntent : undefined;
@@ -246,7 +247,7 @@ export function getDraftDoubleCandidates(darts: readonly any[], before: number, 
 
 /** Derived archive projection; original tagged replay remains the source. */
 export function buildArchivedDoubleStats(config: X01ConfigV3, state: X01MatchStateV3, raw: any[], parse: (d:any)=>StatsDart) {
-  if (!supportsX01ProEntry(config.inMode)) return undefined;
+  if (!supportsX01ProEntry(config.inMode, config.entryRulesVersion)) return undefined;
   if ((config.outMode !== 'double' && config.outMode !== 'master') || !Array.isArray(raw) || !raw.length) return undefined;
   const model = buildFloatingStats(config,state,raw,parse);
   const visits = model.legs.flatMap(l=>l.visits);

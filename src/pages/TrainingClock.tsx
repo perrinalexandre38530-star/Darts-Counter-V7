@@ -24,7 +24,9 @@ import { normalizeDart } from "../lib/dartsTelemetry";
 import { clockTargetCount, clockTargetLabels, fixedTrainingTargets } from "../training/lib/adaptiveTrainingInput";
 import { getCountryFlag } from "../lib/countryNames";
 import { getCountryFlagSrc } from "../lib/geoAssets";
-import { getDartSetsForProfile, getPublicDartSetsForSelector, getFavoriteDartSetForProfile, getDartSetById, getDartSetMainImageSrc, getDartSetThumbImageSrc, bumpDartSetUsage } from "../lib/dartSetsStore";
+import { bumpDartSetUsage } from "../lib/dartSetsStore";
+import { PlayerDartBadge } from "./X01ConfigV3";
+import { trainingSetSnapshot } from "../training/ui/TrainingDartSetChoice";
 import tickerTourHorloge from "../assets/tickers/ticker_tour_horloge.png";
 import tickerClockClassic from "../assets/tickers/clock_variants/classic.png";
 import tickerClockDoubles from "../assets/tickers/clock_variants/doubles.png";
@@ -39,6 +41,9 @@ import {
   type TrainingGroupSession,
 } from "../training/stats/trainingStatsHub";
 import TrainingComparisonSummary from "../training/ui/TrainingComparisonSummary";
+import { clockHit, analyzeClockSequence } from "../training/stats/trainingCheckoutClock";
+import TrainingSectorSummary from "../training/ui/TrainingSectorSummary";
+import { BottomNavIcon } from "../components/BottomNav";
 
 type ClockMode = "classic" | "doubles" | "triples" | "sdt";
 type ParticipantMode = "players" | "teams";
@@ -80,6 +85,7 @@ type ClockSession = {
   teamName?: string | null;
   dartSetId?: string | null;
   dartSetName?: string | null;
+  dartSetWeightGrams?: number | null;
   config: ClockConfig;
   startedAt: string;
   endedAt: string;
@@ -245,6 +251,7 @@ function normalizeClockSession(raw: any): ClockSession {
     teamName: raw?.teamName == null ? null : String(raw.teamName),
     dartSetId: raw?.dartSetId == null ? null : String(raw.dartSetId),
     dartSetName: raw?.dartSetName == null ? null : String(raw.dartSetName),
+    dartSetWeightGrams: Number(raw?.dartSetWeightGrams)>0?Number(raw.dartSetWeightGrams):null,
     config: {
       mode: (["classic", "doubles", "triples", "sdt"] as ClockMode[]).includes(raw?.config?.mode) ? raw.config.mode : "classic",
       showTimer: raw?.config?.showTimer !== false,
@@ -283,54 +290,8 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
-function getClockDartSetThumb(set: any): string | null {
-  return getDartSetMainImageSrc(set) || getDartSetThumbImageSrc(set) || null;
-}
-
-function isClockSetPublic(set: any): boolean {
-  return String(set?.scope || "").toLowerCase() === "public";
-}
-
-function isClockSetFavoriteForProfile(set: any, profileId: string): boolean {
-  const pid = String(profileId || "");
-  if (!pid || !set) return false;
-  const favs = Array.isArray(set?.favoriteProfileIds) ? set.favoriteProfileIds.map((x: any) => String(x)) : [];
-  if (favs.includes(pid)) return true;
-  if (!isClockSetPublic(set) && String(set?.profileId || "") === pid && set?.isFavorite) return true;
-  return false;
-}
-
-function getClockSelectableDartSets(profileId: string): any[] {
-  const pid = String(profileId || "");
-  if (!pid) return [];
-  const combined = [...(getPublicDartSetsForSelector() || []), ...(getDartSetsForProfile(pid) || [])];
-  const map = new Map<string, any>();
-  for (const set of combined) {
-    const id = String(set?.id || "");
-    if (!id || map.has(id)) continue;
-    map.set(id, set);
-  }
-  return [...map.values()].sort((a: any, b: any) => {
-    const aFav = isClockSetFavoriteForProfile(a, pid) ? 1 : 0;
-    const bFav = isClockSetFavoriteForProfile(b, pid) ? 1 : 0;
-    if (aFav !== bFav) return bFav - aFav;
-    const aPrivate = isClockSetPublic(a) ? 0 : 1;
-    const bPrivate = isClockSetPublic(b) ? 0 : 1;
-    if (aPrivate !== bPrivate) return bPrivate - aPrivate;
-    const aUsage = Number(a?.usageCount || 0);
-    const bUsage = Number(b?.usageCount || 0);
-    if (aUsage !== bUsage) return bUsage - aUsage;
-    return String(a?.name || "").localeCompare(String(b?.name || ""), undefined, { sensitivity: "base", numeric: true });
-  });
-}
-
-function guessClockDefaultDartSetId(profileId: string): string | null {
-  const pid = String(profileId || "");
-  if (!pid) return null;
-  const fav = getFavoriteDartSetForProfile(pid);
-  if (fav?.id) return String(fav.id);
-  const pool = getClockSelectableDartSets(pid);
-  return pool[0]?.id ? String(pool[0].id) : null;
+function guessClockDefaultDartSetId(profileId: string, profiles: Profile[]): string | null {
+  return trainingSetSnapshot(profileId, "", profiles)?.id ?? null;
 }
 
 function getClockProfileCountryRaw(profile: any): string {
@@ -512,7 +473,7 @@ const TrainingClock: React.FC<Props> = (props) => {
       for (const pid of participantIds) {
         if (Object.prototype.hasOwnProperty.call(prev, pid)) next[pid] = prev[pid] ?? null;
         else {
-          next[pid] = guessClockDefaultDartSetId(pid);
+          next[pid] = guessClockDefaultDartSetId(pid, profiles);
           changed = true;
         }
       }
@@ -537,7 +498,7 @@ const TrainingClock: React.FC<Props> = (props) => {
     };
   const isMulti = players.length > 1;
   const currentPlayerDartSetId = currentPlayer?.id ? (playerDartSets[String(currentPlayer.id)] ?? null) : null;
-  const currentPlayerDartSet = currentPlayerDartSetId ? getDartSetById(currentPlayerDartSetId) : null;
+  const currentPlayerDartSet = currentPlayer?.id ? trainingSetSnapshot(currentPlayer.id, currentPlayerDartSetId || "__none__", profiles) : null;
 
   const [config, setConfig] = React.useState<ClockConfig>({
     mode: "classic",
@@ -603,9 +564,9 @@ const TrainingClock: React.FC<Props> = (props) => {
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return;
-      const normalized = parsed.map(normalizeClockSession).slice(0, 100);
+      const normalized = parsed.map(normalizeClockSession);
       setHistory(normalized);
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+      if (!canonicalRaw) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
     } catch (e) {
       console.warn("Impossible de charger l'historique Tour de l'horloge", e);
     }
@@ -627,7 +588,10 @@ const TrainingClock: React.FC<Props> = (props) => {
   // sauver historique local
   function saveSessionToHistory(session: ClockSession) {
     try {
-      const next = [session, ...history].slice(0, 100);
+      const stored = window.localStorage.getItem(STORAGE_KEY);
+      const parsed = stored ? JSON.parse(stored) : history;
+      const existing = Array.isArray(parsed) ? parsed.map(normalizeClockSession) : history;
+      const next = [session, ...existing.filter(row=>row.id!==session.id)];
       setHistory(next);
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     } catch (e) {
@@ -642,69 +606,7 @@ const TrainingClock: React.FC<Props> = (props) => {
 
   // ------------ logique de hit / avance cible --------------
 
-  function isHit(
-    target: Target,
-    mode: ClockMode,
-    value: Target | null,
-    mult: 1 | 2 | 3,
-    stage: StageSDT
-  ): { hit: boolean; nextStage?: StageSDT; advanceTarget?: boolean } {
-    if (!value) return { hit: false };
-
-    // Gestion spéciale BULL
-    if (target === "BULL") {
-      if (value !== "BULL") return { hit: false };
-
-      if (mode === "classic") {
-        return { hit: true, advanceTarget: true };
-      }
-      if (mode === "doubles") {
-        return { hit: mult === 2, advanceTarget: mult === 2 };
-      }
-      if (mode === "triples") {
-        return { hit: false }; // pas de triple bull
-      }
-      if (mode === "sdt") {
-        if (stage === 0 && mult === 1) {
-          return { hit: true, nextStage: 1, advanceTarget: false };
-        }
-        if (stage === 1 && mult === 2) {
-          return { hit: true, nextStage: 0, advanceTarget: true };
-        }
-        return { hit: false };
-      }
-      return { hit: false };
-    }
-
-    // Cible numérique 1-20
-    if (typeof target === "number") {
-      if (value !== target) return { hit: false };
-
-      if (mode === "classic") {
-        return { hit: true, advanceTarget: true };
-      }
-      if (mode === "doubles") {
-        return { hit: mult === 2, advanceTarget: mult === 2 };
-      }
-      if (mode === "triples") {
-        return { hit: mult === 3, advanceTarget: mult === 3 };
-      }
-      if (mode === "sdt") {
-        if (stage === 0 && mult === 1) {
-          return { hit: true, nextStage: 1, advanceTarget: false };
-        }
-        if (stage === 1 && mult === 2) {
-          return { hit: true, nextStage: 2, advanceTarget: false };
-        }
-        if (stage === 2 && mult === 3) {
-          return { hit: true, nextStage: 0, advanceTarget: true };
-        }
-        return { hit: false };
-      }
-    }
-
-    return { hit: false };
-  }
+  const isHit = clockHit;
 
   function resetGameState() {
     setCurrentTargetIndex(0);
@@ -742,7 +644,7 @@ const TrainingClock: React.FC<Props> = (props) => {
   function snapshotClockSets() {
     clockSetSnapshots.current = Object.fromEntries(players.map(p => {
       const id = playerDartSets[String(p.id)];
-      const set = id ? getDartSetById(id) : null;
+      const set = p.id ? trainingSetSnapshot(p.id,id || "__none__",profiles) : null;
       return [String(p.id), set ? {id:set.id,name:set.name,weightGrams:set.weightGrams} : null];
     }));
   }
@@ -789,7 +691,7 @@ const TrainingClock: React.FC<Props> = (props) => {
     }));
     const elapsed = startTime != null ? Math.max(0, now - startTime) : 0;
     const targetReachedValue = completed
-      ? "Bull"
+      ? (config.mode === "triples" ? "20" : "Bull")
       : finalTargets > 0
       ? String(TARGETS[Math.min(clockTargetCount(config.mode) - 1, finalTargets - 1)] === "BULL" ? "Bull" : TARGETS[Math.min(clockTargetCount(config.mode) - 1, finalTargets - 1)])
       : "—";
@@ -814,6 +716,7 @@ const TrainingClock: React.FC<Props> = (props) => {
       teamName: player?.teamName ?? null,
       dartSetId: sessionDartSetId,
       dartSetName: sessionDartSet?.name ? String(sessionDartSet.name) : null,
+      dartSetWeightGrams: sessionDartSet?.weightGrams ?? null,
       config: sessionConfig,
       startedAt: startTime != null ? new Date(startTime).toISOString() : new Date().toISOString(),
       endedAt: new Date(now).toISOString(),
@@ -883,6 +786,7 @@ const TrainingClock: React.FC<Props> = (props) => {
           dartsUsed: session.dartsThrown,
           mode: session.config.mode,
           dartLimit: session.config.dartLimit ?? 0,
+          clockTargetEvidence: JSON.stringify(analyzeClockSequence(config.mode,finalThrowLabels,{darts:finalDarts,hits:finalHits,targets:finalTargets})?.rows ?? null),
         },
       });
     } catch (err) {
@@ -924,11 +828,13 @@ const TrainingClock: React.FC<Props> = (props) => {
       teamName: session.teamName ?? null,
       dartSetId: session.dartSetId ?? null,
       dartSetName: session.dartSetName ?? null,
+      dartSetWeightGrams: session.dartSetWeightGrams ?? null,
       special: {
         mode: session.config.mode,
         participantMode: session.config.participantMode || "players",
         dartSetId: session.dartSetId ?? null,
         dartSetName: session.dartSetName ?? null,
+      dartSetWeightGrams: session.dartSetWeightGrams ?? null,
         targetsCompleted: session.targetsCompleted,
         targetReached: session.targetReached,
         elapsedMs: session.elapsedMs,
@@ -1067,7 +973,8 @@ const TrainingClock: React.FC<Props> = (props) => {
   }
 
   function handleThrow() {
-    if (step !== "play") return;
+    if (step !== "play" || (!isMiss && !selectedValue)) return;
+    if (selectedValue === "BULL" && selectedMult === 3 && !isMiss) return;
     if (config.dartLimit != null && dartsThrown >= config.dartLimit) return;
 
     const newDarts = dartsThrown + 1;
@@ -1275,7 +1182,7 @@ const TrainingClock: React.FC<Props> = (props) => {
         <div
           style={{
             width: "100%",
-            maxWidth: 520,
+            maxWidth: 720,
             display: "flex",
             flexDirection: "column",
             gap: 12,
@@ -1482,132 +1389,6 @@ export default TrainingClock;
 
 type PlayerDartSetMap = Record<string, string | null>;
 
-type ClockDartSetPickerProps = {
-  profileId: string | null | undefined;
-  dartSetId: string | null | undefined;
-  onChange: (id: string | null) => void;
-  primary: string;
-  textSoft: string;
-  compact?: boolean;
-};
-
-function ClockDartSetPicker({ profileId, dartSetId, onChange, primary, textSoft, compact = false }: ClockDartSetPickerProps) {
-  const [open, setOpen] = React.useState(false);
-  const [refreshVersion, setRefreshVersion] = React.useState(0);
-
-  React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const refresh = () => setRefreshVersion((v) => v + 1);
-    window.addEventListener("dc-dartsets-updated", refresh);
-    window.addEventListener("storage", refresh);
-    return () => {
-      window.removeEventListener("dc-dartsets-updated", refresh);
-      window.removeEventListener("storage", refresh);
-    };
-  }, []);
-
-  const pid = String(profileId || "");
-  const sets = React.useMemo(() => getClockSelectableDartSets(pid), [pid, refreshVersion]);
-  const selectedSet = React.useMemo(() => {
-    if (!dartSetId) return null;
-    return getDartSetById(String(dartSetId)) || sets.find((set: any) => String(set?.id || "") === String(dartSetId)) || null;
-  }, [dartSetId, sets, refreshVersion]);
-
-  if (!pid) return null;
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); setOpen(true); }}
-        style={{
-          position: compact ? "absolute" : "relative",
-          left: compact ? 8 : undefined,
-          bottom: compact ? 6 : undefined,
-          zIndex: compact ? 6 : undefined,
-          minHeight: compact ? undefined : 40,
-          width: compact ? 30 : undefined,
-          height: compact ? 30 : undefined,
-          minWidth: compact ? 30 : undefined,
-          borderRadius: 999,
-          border: `1px solid ${selectedSet ? primary : "rgba(255,255,255,.12)"}`,
-          background: selectedSet ? `radial-gradient(circle at 0% 0%, ${hexToRgba(primary, 0.26)}, rgba(12,15,26,.96))` : "rgba(10,11,22,.92)",
-          padding: compact ? 0 : (selectedSet ? "5px 8px 5px 6px" : "0 12px"),
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: compact ? 0 : 8,
-          color: "#fff",
-          fontWeight: 900,
-          fontSize: 11,
-          cursor: "pointer",
-          boxShadow: selectedSet ? `0 0 12px ${hexToRgba(primary, 0.34)}` : "0 0 10px rgba(0,0,0,.55)",
-          maxWidth: compact ? 30 : 156,
-          overflow: "hidden",
-        }}
-      >
-        {selectedSet ? (
-          <span style={{ width: compact ? 24 : 28, height: compact ? 24 : 28, borderRadius: 999, overflow: "hidden", background: "rgba(0,0,0,.4)", border: `1px solid ${primary}`, display: "grid", placeItems: "center", flex: "0 0 auto", boxShadow: `0 0 10px ${hexToRgba(primary, 0.5)}` }}>
-            {getClockDartSetThumb(selectedSet) ? (
-              <img src={getClockDartSetThumb(selectedSet) as string} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-            ) : (
-              <span style={{ fontSize: 14 }}>🎯</span>
-            )}
-          </span>
-        ) : compact ? (
-          <span style={{ fontSize: 14, color: primary }}>🎯</span>
-        ) : (
-          <span style={{ fontSize: 14 }}>🎯</span>
-        )}
-        {compact ? null : <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{selectedSet ? selectedSet.name || "SET" : "Choisir set"}</span>}
-      </button>
-
-      {open ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setOpen(false)}
-          style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,.72)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{ width: "min(94vw, 460px)", maxHeight: "82vh", overflow: "hidden", borderRadius: 24, border: `1px solid ${hexToRgba(primary, 0.66)}`, background: "linear-gradient(180deg, rgba(12,17,30,.98), rgba(5,8,16,.99))", boxShadow: `0 0 36px ${hexToRgba(primary, 0.22)}, 0 24px 80px rgba(0,0,0,.75)`, color: "#fff" }}
-          >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 14px 10px" }}>
-              <div>
-                <div style={{ fontSize: 15, fontWeight: 1000, color: primary, letterSpacing: .8, textTransform: "uppercase" }}>Choisir un set</div>
-                <div style={{ fontSize: 11, color: textSoft, marginTop: 2 }}>{sets.length} set(s) disponible(s)</div>
-              </div>
-              <button type="button" onClick={() => setOpen(false)} style={{ width: 34, height: 34, borderRadius: 999, border: "1px solid rgba(255,255,255,.12)", background: "rgba(255,255,255,.05)", color: "#fff", fontWeight: 900, cursor: "pointer" }}>×</button>
-            </div>
-            <div className="dc-scroll-thin" style={{ padding: 14, paddingTop: 4, maxHeight: "calc(82vh - 64px)", overflowY: "auto" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
-                <button type="button" onClick={() => { onChange(null); setOpen(false); }} style={{ borderRadius: 16, border: !selectedSet ? `2px solid ${primary}` : "1px solid rgba(255,255,255,.10)", background: !selectedSet ? `radial-gradient(circle at 0% 0%, ${hexToRgba(primary, 0.26)}, rgba(12,15,26,.98))` : "rgba(255,255,255,.04)", color: "#fff", minHeight: 108, padding: 10, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}>
-                  <span style={{ fontSize: 24 }}>⛔</span>
-                  <span style={{ fontSize: 10, fontWeight: 900, textTransform: "uppercase" }}>Aucun set</span>
-                </button>
-                {sets.map((set: any) => {
-                  const thumb = getClockDartSetThumb(set);
-                  const selected = String(set?.id || "") === String(dartSetId || "");
-                  return (
-                    <button key={String(set.id)} type="button" onClick={() => { onChange(String(set.id)); setOpen(false); }} style={{ borderRadius: 16, border: selected ? `2px solid ${primary}` : "1px solid rgba(255,255,255,.10)", background: selected ? `radial-gradient(circle at 0% 0%, ${hexToRgba(primary, 0.24)}, rgba(12,15,26,.98))` : "rgba(255,255,255,.04)", color: "#fff", minHeight: 108, padding: 8, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 8, boxShadow: selected ? `0 0 16px ${hexToRgba(primary, 0.32)}` : "none" }}>
-                      <span style={{ width: "100%", aspectRatio: "1 / 1", borderRadius: 14, overflow: "hidden", background: set?.bgColor || "rgba(255,255,255,.06)", display: "grid", placeItems: "center", position: "relative" }}>
-                        {thumb ? <img src={thumb} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ fontSize: 24 }}>🎯</span>}
-                        {isClockSetFavoriteForProfile(set, pid) ? <span style={{ position: "absolute", left: 6, top: 5, color: "#f5c35b", fontSize: 17, textShadow: "0 0 8px rgba(245,195,91,.9)" }}>★</span> : null}
-                      </span>
-                      <span style={{ width: "100%", fontSize: 10, fontWeight: 900, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{set?.name || "SET"}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </>
-  );
-}
-
 type SetupSectionProps = {
   profiles: Profile[];
   participantMode: ParticipantMode;
@@ -1660,12 +1441,13 @@ function SetupSection(props: SetupSectionProps) {
   const softPanel = hexToRgba(primary, 0.1);
   const [configViewMode, setConfigViewMode] = React.useState<"guided" | "complete">(() => {
     try {
-      return String(window.localStorage.getItem("dc_training_clock_config_view_mode") || "guided") === "complete" ? "complete" : "guided";
+      return String(window.localStorage.getItem("dc_training_clock_config_view_mode") || "complete") === "complete" ? "complete" : "guided";
     } catch {
       return "guided";
     }
   });
   const [guidedStep, setGuidedStep] = React.useState(0);
+  const [quickTab,setQuickTab] = React.useState<"participants"|"variant"|"options"|"summary">("variant");
 
   React.useEffect(() => {
     try {
@@ -1780,39 +1562,13 @@ function SetupSection(props: SetupSectionProps) {
   }
 
   function CompactIntro() {
-    return (
-      <section style={{ background: cardBg, borderRadius: 20, padding: 14, border: `1px solid ${hexToRgba(primary, 0.3)}`, boxShadow: "0 16px 40px rgba(0,0,0,0.55)" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-          <div style={{ fontSize: 18, fontWeight: 1000, color: text, textTransform: "uppercase", letterSpacing: 0.8 }}>Configuration</div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <PillButton label="Guidée" active={configViewMode === "guided"} onClick={() => setConfigViewMode("guided")} />
-            <PillButton label="Complète" active={configViewMode === "complete"} onClick={() => setConfigViewMode("complete")} />
-          </div>
-        </div>
-
-        {configViewMode === "guided" ? (
-          <div style={{ marginTop: 12 }}>
-            <div style={{ fontSize: 12, color: text, fontWeight: 950 }}>Étape {guidedStep + 1}/{guidedSteps.length} • {guidedSteps[guidedStep]}</div>
-            <div style={{ display: "grid", gridTemplateColumns: `repeat(${guidedSteps.length}, minmax(0, 1fr))`, gap: 8, marginTop: 8 }}>
-              {guidedSteps.map((label, idx) => (
-                <div key={label} style={{ borderRadius: 14, padding: "8px 5px", textAlign: "center", fontSize: 10, fontWeight: 900, color: idx === guidedStep ? primary : idx < guidedStep ? text : textSoft, border: `1px solid ${idx === guidedStep ? hexToRgba(primary, 0.46) : borderSoft}`, background: idx === guidedStep ? hexToRgba(primary, 0.12) : idx < guidedStep ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.03)" }}>
-                  {idx + 1} • {label}
-                </div>
-              ))}
-            </div>
-            <div style={{ height: 7, borderRadius: 999, background: "rgba(255,255,255,0.06)", marginTop: 10, overflow: "hidden" }}>
-              <div style={{ width: `${((guidedStep + 1) / guidedSteps.length) * 100}%`, height: "100%", borderRadius: 999, background: `linear-gradient(90deg, ${primary}, ${accent})` }} />
-            </div>
-          </div>
-        ) : null}
-      </section>
-    );
+    return <><div className="mssClockTabsP21"><button type="button" aria-pressed={configViewMode==='guided'} onClick={()=>setConfigViewMode('guided')}><BottomNavIcon name="games" size={24}/>GUIDÉE</button><button type="button" aria-pressed={configViewMode==='complete'} onClick={()=>setConfigViewMode('complete')}><BottomNavIcon name="settings" size={24}/>RAPIDE</button></div>{configViewMode==='guided'?<div style={{display:'grid',gap:6}}><strong style={{color:primary,fontSize:15}}>{guidedStep+1}/{guidedSteps.length} · {guidedSteps[guidedStep]}</strong><progress style={{width:'100%',accentColor:primary}} value={guidedStep+1} max={guidedSteps.length}/></div>:<nav className="mssClockTabsP21" aria-label="Configuration Horloge">{(['variant','participants','options','summary'] as const).map((tab,i)=><button type="button" key={tab} aria-pressed={quickTab===tab} onClick={()=>setQuickTab(tab)}><BottomNavIcon name={(['games','profiles','settings','stats'] as const)[i]} size={24}/>{['VARIANTE','PARTICIPANTS','OPTIONS','RÉCAPITULATIF'][i]}</button>)}</nav>}</>;
   }
 
   function PlayerSummaryMedallion({ player, summary = false }: { player: PlayerLite; summary?: boolean }) {
     const profile = profiles.find((p) => String(p.id) === String(player.id));
     const selectedSetId = player.id ? (playerDartSets[String(player.id)] ?? null) : null;
-    const selectedSet = selectedSetId ? getDartSetById(String(selectedSetId)) : null;
+    const selectedSet = player.id ? trainingSetSnapshot(player.id,selectedSetId || "__none__",profiles) : null;
     return (
       <div
         key={`${summary ? "summary" : "card"}-${player.teamId || "solo"}-${String(player.id || player.name)}`}
@@ -1832,7 +1588,7 @@ function SetupSection(props: SetupSectionProps) {
           <div style={{ filter: `drop-shadow(0 0 12px ${hexToRgba(primary, 0.28)})` }}>
             <ProfileAvatar profile={profile || ({ id: player.id, name: player.name } as any)} size={summary ? 82 : 76} showStars={true} />
           </div>
-          <ClockDartSetPicker compact profileId={player.id} dartSetId={selectedSetId} onChange={(id) => setDartSetForProfile(player.id, id)} primary={primary} textSoft={textSoft} />
+          {!summary && <PlayerDartBadge compact profileId={player.id} dartSetId={selectedSet?.id ?? null} allProfiles={profiles} onChange={(id) => setDartSetForProfile(player.id, id)} />}
           <ClockCountryFlagBadge profile={profile} accent={primary} size={summary ? 30 : 28} style={{ right: summary ? 7 : 8, bottom: summary ? 8 : 8 }} />
         </div>
         <div style={{ color: text, fontSize: summary ? 13 : 12, fontWeight: 950, textAlign: "center", maxWidth: "100%", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{player.name}</div>
@@ -1900,13 +1656,12 @@ function SetupSection(props: SetupSectionProps) {
               modalTitle="Choisir des joueurs"
               showSelectedSummary={true}
               renderAvatarOverlay={(p: any) => (
-                <ClockDartSetPicker
+                <PlayerDartBadge
                   compact
                   profileId={p.id}
-                  dartSetId={(playerDartSets || {})[String(p.id)] ?? null}
+                  dartSetId={trainingSetSnapshot(String(p.id),playerDartSets[String(p.id)] || "__none__",profiles)?.id ?? null}
                   onChange={(id) => setDartSetForProfile(p.id, id)}
-                  primary={primary}
-                  textSoft={textSoft}
+                  allProfiles={profiles}
                 />
               )}
             />
@@ -1933,7 +1688,7 @@ function SetupSection(props: SetupSectionProps) {
           {configViewMode === "guided" ? <span style={{ width: 24, height: 24, borderRadius: 999, display: "grid", placeItems: "center", background: primary, color: bg, fontSize: 11, fontWeight: 1000 }}>3</span> : null}
           <div>
             <div style={{ fontSize: 14, fontWeight: 950, color: text }}>Variante de jeu</div>
-            <div style={{ fontSize: 11, color: textSoft }}>Tickers arcade dédiés pour chaque variante.</div>
+            
           </div>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 10 }}>
@@ -1989,14 +1744,14 @@ function SetupSection(props: SetupSectionProps) {
           {configViewMode === "guided" ? <span style={{ width: 24, height: 24, borderRadius: 999, display: "grid", placeItems: "center", background: primary, color: bg, fontSize: 11, fontWeight: 1000 }}>4</span> : null}
           <div>
             <div style={{ fontSize: 14, fontWeight: 950, color: text }}>Options de session</div>
-            <div style={{ fontSize: 11, color: textSoft }}>Timer et limite de fléchettes.</div>
+            
           </div>
         </div>
         <div style={{ display: "grid", gap: 14 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
             <div>
               <div style={{ fontSize: 13, fontWeight: 950, color: text }}>Afficher le timer</div>
-              <div style={{ fontSize: 11, color: textSoft }}>Chrono visible pendant la session.</div>
+              
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <PillButton label="Oui" active={config.showTimer} onClick={() => setConfig((c) => ({ ...c, showTimer: true }))} />
@@ -2024,7 +1779,7 @@ function SetupSection(props: SetupSectionProps) {
           {configViewMode === "guided" ? <span style={{ width: 24, height: 24, borderRadius: 999, display: "grid", placeItems: "center", background: primary, color: bg, fontSize: 11, fontWeight: 1000 }}>5</span> : null}
           <div>
             <div style={{ fontSize: 14, fontWeight: 950, color: text }}>Résumé de configuration</div>
-            <div style={{ fontSize: 11, color: textSoft }}>La partie ne peut être lancée qu’à cette étape.</div>
+            
           </div>
         </div>
 
@@ -2049,31 +1804,25 @@ function SetupSection(props: SetupSectionProps) {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <CompactIntro />
-      {configViewMode === "guided" && guidedStep === 0 ? <TypeBlock /> : null}
-      {(configViewMode === "guided" && guidedStep === 1) || configViewMode === "complete" ? <ParticipantsBlock /> : null}
-      {(configViewMode === "guided" && guidedStep === 2) || configViewMode === "complete" ? <VariantsBlock /> : null}
-      {(configViewMode === "guided" && guidedStep === 3) || configViewMode === "complete" ? <OptionsBlock /> : null}
-      {(configViewMode === "guided" && guidedStep === 4) || configViewMode === "complete" ? <SummaryBlock /> : null}
+    <div className="mssClockP21" style={{"--clock-accent":primary} as React.CSSProperties}>
+      {CompactIntro()}
+      {configViewMode === "guided" && guidedStep === 0 ? TypeBlock() : null}
+      {(configViewMode === "guided" && guidedStep === 1) || (configViewMode === "complete" && quickTab === "participants") ? ParticipantsBlock() : null}
+      {(configViewMode === "guided" && guidedStep === 2) || (configViewMode === "complete" && quickTab === "variant") ? VariantsBlock() : null}
+      {(configViewMode === "guided" && guidedStep === 3) || (configViewMode === "complete" && quickTab === "options") ? OptionsBlock() : null}
+      {(configViewMode === "guided" && guidedStep === 4) || (configViewMode === "complete" && quickTab === "summary") ? SummaryBlock() : null}
 
       {configViewMode === "guided" ? (
         <div style={{ display: "flex", gap: 8 }}>
           <button type="button" onClick={() => setGuidedStep((step) => Math.max(0, step - 1))} disabled={guidedStep <= 0} style={{ flex: "1 1 0", height: 44, borderRadius: 999, border: `1px solid ${borderSoft}`, background: guidedStep <= 0 ? "rgba(255,255,255,0.03)" : "rgba(255,255,255,0.06)", color: guidedStep <= 0 ? "#565b76" : text, fontWeight: 950, cursor: guidedStep <= 0 ? "default" : "pointer" }}>← Précédent</button>
           {guidedStep < guidedMaxStep ? (
             <button type="button" onClick={() => setGuidedStep((step) => Math.min(guidedMaxStep, step + 1))} disabled={(guidedStep === 1 && !canProceedSelection)} style={{ flex: "1 1 0", height: 44, borderRadius: 999, border: `1px solid ${hexToRgba(primary, 0.5)}`, background: (guidedStep === 1 && !canProceedSelection) ? "rgba(255,255,255,0.03)" : hexToRgba(primary, 0.12), color: (guidedStep === 1 && !canProceedSelection) ? "#565b76" : primary, fontWeight: 950, cursor: (guidedStep === 1 && !canProceedSelection) ? "default" : "pointer" }}>Suivant →</button>
-          ) : (
-            <button type="button" onClick={onStart} disabled={!canStart} style={{ flex: "1 1 0", height: 44, borderRadius: 999, border: `1px solid ${hexToRgba(primary, 0.5)}`, background: canStart ? hexToRgba(primary, 0.12) : "rgba(255,255,255,0.03)", color: canStart ? primary : "#565b76", fontWeight: 950, cursor: canStart ? "pointer" : "default" }}>Démarrer</button>
-          )}
+          ) : null}
         </div>
       ) : null}
 
-      {history.length > 0 ? (
-        <section style={{ marginTop: 2 }}>
-          <h2 style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>Dernières sessions</h2>
-          <HistoryList history={history.slice(0, 5)} />
-        </section>
-      ) : null}
+      {configViewMode==='complete' && quickTab==='summary' && history.length>0 && <details className="mssClockHistoryP21"><summary>Dernières sessions</summary><HistoryList history={history.filter(h=>players.some(p=>p.id===h.profileId)).slice(0,5)}/></details>}
+
     </div>
   );
 }
@@ -2252,7 +2001,7 @@ function PlaySection(props: PlaySectionProps) {
     const boardHits = total - misses;
     const points = parsedThrows.reduce((sum, t) => sum + t.score, 0);
     const avgPerDart = total ? Math.round((points / total) * 10) / 10 : 0;
-    const avgPerHit = hits ? Math.round((points / Math.max(1, hits)) * 10) / 10 : 0;
+    const avgPerHit = boardHits ? Math.round((points / boardHits) * 10) / 10 : 0;
     const completion = Math.round((targetsCompleted / clockTargetCount(config.mode)) * 1000) / 10;
     const boardHitPct = total ? Math.round((boardHits / total) * 1000) / 10 : 0;
     const rounds: { round: number; hits: number; points: number; darts: number }[] = [];
@@ -2263,10 +2012,11 @@ function PlaySection(props: PlaySectionProps) {
     const curve: { x: number; precision: number; score: number }[] = [];
     let runningHits = 0;
     let runningScore = 0;
+    const objectiveHits=analyzeClockSequence(config.mode,throwLog)?.objectiveHits;
     parsedThrows.forEach((t, idx) => {
-      if (t.hit) runningHits += 1;
+      if (objectiveHits?.[idx]) runningHits += 1;
       runningScore += t.score;
-      curve.push({ x: idx + 1, precision: Math.round((runningHits / (idx + 1)) * 100), score: runningScore });
+      if(objectiveHits) curve.push({ x: idx + 1, precision: Math.round((runningHits / (idx + 1)) * 100), score: runningScore });
     });
     const freq = new Map<string, number>();
     parsedThrows.filter((t) => t.hit).forEach((t) => freq.set(t.raw, (freq.get(t.raw) || 0) + 1));
@@ -2469,7 +2219,7 @@ function PlaySection(props: PlaySectionProps) {
     ],
     performance: [
       { label: "Moy. / dart", value: stats.avgPerDart, tone: cyan },
-      { label: "Moy. / hit", value: stats.avgPerHit, tone: green },
+      { label: "Moy. / impact cible", value: stats.avgPerHit, tone: green },
       { label: "Points", value: stats.points, tone: orange },
       { label: "Pts / round", value: stats.avgRound, tone: yellow },
       { label: "Simples", value: stats.singles, tone: "#20bff4" },
@@ -2489,7 +2239,7 @@ function PlaySection(props: PlaySectionProps) {
     ],
     graphs: [
       { label: "Darts", value: stats.total, tone: primary },
-      { label: "Rounds", value: stats.rounds.length, tone: cyan },
+      { label: "Groupes de 3", value: stats.rounds.length, tone: cyan },
       { label: "Points", value: stats.points, tone: orange },
       { label: "Pts / round", value: stats.avgRound, tone: yellow },
       { label: "Board %", value: `${stats.boardHitPct}%`, tone: green },
@@ -2514,6 +2264,7 @@ function PlaySection(props: PlaySectionProps) {
       progress={{value:targetsCompleted,max:clockTargetCount(config.mode),label:"CIBLES VALIDÉES"}}
       rules={<p>Valide les secteurs dans l’ordre, selon la variante. {config.mode === "triples" ? "Le parcours se termine à T20 : il n’existe pas de triple Bull." : "Le parcours se termine au Bull."} Une cible ratée ne fait pas avancer le parcours.</p>}
       config={<p>Variante : {config.mode} · Limite : {config.dartLimit ?? "illimitée"} · Dartset : {currentDartSetName || "—"}</p>}
+      statsContent={<TrainingSectorSummary mode={config.mode} labels={throwLog} expected={{darts:dartsThrown,hits,targets:targetsCompleted}}/>}
       onStats={()=>setStatsOpen(true)}>
       {exactInput ? <><button type="button" className="mssTrainingUtilityButton" onClick={()=>setExactInput(false)}>RETOUR AUX CIBLES UTILES</button><Keypad currentThrow={pendingThrow as any} multiplier={padMultiplier} onSimple={()=>setPadMultiplier(1)} onDouble={()=>setPadMultiplier(2)} onTriple={()=>setPadMultiplier(3)} onBackspace={clearPending} onCancel={clearPending} onNumber={chooseNumber} onBull={()=>chooseBull(padMultiplier===2?50:25)} onValidate={()=>{validatePending();setExactInput(false);}} hidePreview={false}/></> : <AdaptiveTrainingKeypad profile={inputProfile} pending={pendingThrow} disabled={false} slots={1} requireFullVisit={false} onDart={chooseTarget} onUndo={clearPending} onValidate={validatePending} onOther={()=>setExactInput(true)}/>}
     </TrainingPlayLayout>
@@ -2541,7 +2292,7 @@ function PlaySection(props: PlaySectionProps) {
             </div>
 
             <div className="clock-stats-tabs" style={{ marginTop: 13 }}>
-              {tabs.map((tab) => { const active = tab.key === statsTab; return <button key={tab.key} type="button" title={tab.label} onClick={() => setStatsTab(tab.key)} style={{ height: 48, borderRadius: 15, border: `1px solid ${active ? hexToRgba(cyan,.58) : "rgba(255,255,255,.075)"}`, background: active ? `linear-gradient(180deg,${hexToRgba(cyan,.15)},${hexToRgba(blue,.06)})` : "rgba(255,255,255,.025)", display: "grid", placeItems: "center", boxShadow: active ? `0 0 15px ${hexToRgba(cyan,.12)}` : "none" }}><StatIcon kind={tab.key} active={active} /></button>; })}
+              {tabs.map((tab) => { const active = tab.key === statsTab; return <button key={tab.key} type="button" title={tab.label} onClick={() => setStatsTab(tab.key)} style={{ height: 48, borderRadius: 15, border: `1px solid ${active ? hexToRgba(cyan,.58) : "rgba(255,255,255,.075)"}`, background: active ? `linear-gradient(180deg,${hexToRgba(cyan,.15)},${hexToRgba(blue,.06)})` : "rgba(255,255,255,.025)", display: "grid", placeItems: "center", boxShadow: active ? `0 0 15px ${hexToRgba(cyan,.12)}` : "none" }}><StatIcon kind={tab.key} active={active} /><small style={{fontSize:10,color:active?cyan:textSoft}}>{tab.label}</small></button>; })}
             </div>
 
             <div className="clock-stats-kpis" style={{ marginTop: 12 }}>{kpisByTab[statsTab].map((k) => <Kpi key={k.label} {...k} />)}</div>
@@ -2558,10 +2309,7 @@ function PlaySection(props: PlaySectionProps) {
               ].map((row)=>{const pct=stats.total?Math.round((row.value/stats.total)*100):0;return <div key={row.label}><div style={{display:"flex",justifyContent:"space-between",gap:8,marginBottom:4,fontSize:11.5}}><span>{row.label}</span><strong style={{color:row.color}}>{row.value} · {pct}%</strong></div><div style={{height:8,borderRadius:999,background:"rgba(255,255,255,.05)",overflow:"hidden"}}><div style={{height:"100%",width:`${pct}%`,background:`linear-gradient(90deg,${hexToRgba(row.color,.65)},${row.color})`}} /></div></div>})}</div></div>
             </div> : null}
 
-            {statsTab === "progression" ? <div className="clock-stats-grid2" style={{ marginTop: 10 }}>
-              <Pie3D data={targetPie} title="Avancement des cibles" />
-              <div style={{ ...overlayPanel, padding: 14 }}><SectionTitle tone={green}>Historique des cibles</SectionTitle><div style={{display:"grid",gap:7,marginTop:10}}>{targetsCompleted > 0 ? [...Array(targetsCompleted)].slice(-12).reverse().map((_,i)=>{const n=targetsCompleted-i; return <div key={n} style={{display:"grid",gridTemplateColumns:"36px 1fr auto",gap:8,alignItems:"center",borderRadius:11,padding:"8px 9px",background:"rgba(255,255,255,.025)",border:"1px solid rgba(255,255,255,.05)",fontSize:11}}><span style={{color:textSoft}}>#{n}</span><strong style={{color:textMain}}>{n===21?"Bull":n}</strong><span style={{color:green,fontWeight:900}}>VALIDÉE</span></div>}) : <div style={{color:textSoft,fontSize:11}}>Aucune cible validée.</div>}</div></div>
-            </div> : null}
+            {statsTab === "progression" ? <TrainingSectorSummary mode={config.mode} labels={throwLog} expected={{darts:dartsThrown,hits,targets:targetsCompleted}}/> : null}
 
             {statsTab === "graphs" ? <div className="clock-stats-grid2" style={{ marginTop: 10 }}>
               <div style={{ ...overlayPanel, padding: 14 }}><SectionTitle tone={cyan}>Courbe de précision</SectionTitle><svg viewBox="0 0 210 116" width="100%" height="160" style={{marginTop:8}}><defs><linearGradient id="clockLineFinal" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor={cyan}/><stop offset="55%" stopColor={yellow}/><stop offset="100%" stopColor={purple}/></linearGradient></defs><line x1="14" y1="102" x2="194" y2="102" stroke="rgba(255,255,255,.15)"/><line x1="14" y1="18" x2="14" y2="102" stroke="rgba(255,255,255,.15)"/><polyline fill="none" stroke="url(#clockLineFinal)" strokeWidth="3.2" points={curvePoints}/>{stats.curve.map((p,idx)=>{const x=stats.curve.length===1?104:14+idx*(180/Math.max(1,stats.curve.length-1));const y=102-(p.precision/100)*84;return <circle key={p.x} cx={x} cy={y} r="3.8" fill={idx%2?yellow:cyan} stroke="#06101d" strokeWidth="2"/>})}</svg></div>
@@ -2603,135 +2351,16 @@ function SummarySection(props: SummarySectionProps) {
     onNextPlayer,
   } = props;
 
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <section
-        className="card"
-        style={{
-          borderRadius: 18,
-          padding: 14,
-          background:
-            "linear-gradient(180deg, rgba(25,25,30,.98), rgba(5,5,8,.98))",
-          border: "1px solid rgba(255,255,255,.10)",
-          boxShadow: "0 0 16px rgba(0,0,0,.7)",
-          fontSize: 13,
-        }}
-      >
-        <h2
-          style={{
-            fontSize: 15,
-            fontWeight: 700,
-            marginBottom: 8,
-          }}
-        >
-          Résumé de la session
-        </h2>
-        <div style={{ marginBottom: 2 }}>
-          Joueur : <strong>{lastSession.profileName}</strong>
-          {lastSession.teamName ? <span style={{ color: "#ffc63a" }}> • {lastSession.teamName}</span> : null}
-          {lastSession.dartSetName ? <span style={{ color: "#70d8ff" }}> • {lastSession.dartSetName}</span> : null}
-        </div>
-        <div style={{ marginBottom: 2 }}>
-          Mode :{" "}
-          <strong>{labelMode(lastSession.config.mode)}</strong>
-        </div>
-        <div style={{ marginBottom: 2 }}>
-          Terminé ?{" "}
-          <strong>
-            {lastSession.completed ? "Oui 🎯" : "Non"}
-          </strong>
-        </div>
-        <div style={{ marginBottom: 2 }}>
-          Fléchettes :{" "}
-          <strong>{lastSession.dartsThrown}</strong>
-          {lastSession.config.dartLimit != null &&
-            ` / ${lastSession.config.dartLimit}`}
-        </div>
-        <div style={{ marginBottom: 2 }}>
-          Cibles validées : <strong>{lastSession.targetsCompleted} / {clockTargetCount(lastSession.config.mode)}</strong>
-        </div>
-        <div style={{ marginBottom: 2 }}>
-          Fléchettes valides : <strong>{lastSession.validHits}</strong> · Précision : <strong>{lastSession.accuracyPct}%</strong>
-        </div>
-        <div style={{ marginBottom: 2 }}>
-          Meilleure série :{" "}
-          <strong>{lastSession.bestStreak}</strong>
-        </div>
-        {lastSession.config.showTimer && (
-          <div style={{ marginTop: 2 }}>
-            Temps :{" "}
-            <strong>{formatTime(lastSession.elapsedMs)}</strong>
-          </div>
-        )}
-      </section>
-
-      {history.length > 0 && (
-        <section>
-          <h2
-            style={{
-              fontSize: 13,
-              fontWeight: 700,
-              marginBottom: 6,
-            }}
-          >
-            Historique (local)
-          </h2>
-          <HistoryList history={history.slice(0, 10)} />
-        </section>
-      )}
-
-      {/* Boutons bas : suivant / rejouer / retour */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {isMulti && currentPlayerIndex < players.length - 1 && (
-          <button
-            type="button"
-            className="btn-primary"
-            style={{
-              width: "100%",
-              padding: "10px 0",
-              borderRadius: 14,
-              fontSize: 13,
-              fontWeight: 700,
-            }}
-            onClick={onNextPlayer}
-          >
-            Joueur suivant :{" "}
-            {players[currentPlayerIndex + 1]?.teamName ? `${players[currentPlayerIndex + 1]?.name} • ${players[currentPlayerIndex + 1]?.teamName}` : (players[currentPlayerIndex + 1]?.name ?? "") }
-          </button>
-        )}
-
-        <div style={{ display: "flex", gap: 8 }}>
-          <button
-            type="button"
-            className="btn-ghost"
-            style={{
-              flex: 1,
-              padding: "10px 0",
-              borderRadius: 14,
-              fontSize: 13,
-            }}
-            onClick={onBackToSetup}
-          >
-            Retour au paramétrage
-          </button>
-          <button
-            type="button"
-            className="btn-primary"
-            style={{
-              flex: 1,
-              padding: "10px 0",
-              borderRadius: 14,
-              fontSize: 13,
-              fontWeight: 700,
-            }}
-            onClick={onReplayCurrent}
-          >
-            Rejouer ce joueur
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  const ownHistory=history.filter(h=>lastSession.profileId && h.profileId===lastSession.profileId && h.config.mode===lastSession.config.mode && h.config.dartLimit===lastSession.config.dartLimit);
+  return <div className="mssClockP21">
+    <div style={{textAlign:'center',padding:'12px 4px'}}><strong style={{fontSize:21,color:lastSession.completed?'#74f0ad':'#ffc63a'}}>{lastSession.completed?'PARCOURS TERMINÉ':'FIN DE SESSION'}</strong><div style={{fontSize:16,marginTop:8}}>{lastSession.profileName} · {labelMode(lastSession.config.mode)}</div>{lastSession.dartSetName&&<small>{lastSession.dartSetName}</small>}</div>
+    <div className="mssClockKpisP21">{[['CIBLES',`${lastSession.targetsCompleted}/${clockTargetCount(lastSession.config.mode)}`],['PRÉCISION',lastSession.dartsThrown?`${lastSession.accuracyPct}%`:'—'],['FLÉCHETTES',lastSession.dartsThrown],['MEILLEURE SÉRIE',lastSession.bestStreak]].map(([label,value])=><div key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>
+    {lastSession.config.showTimer&&<div style={{textAlign:'center',fontSize:18,fontWeight:800}}>{formatTime(lastSession.elapsedMs)}</div>}
+    <details><summary>Précision par cible</summary><TrainingSectorSummary mode={lastSession.config.mode} labels={lastSession.throwLabels} expected={{darts:lastSession.dartsThrown,hits:lastSession.validHits,targets:lastSession.targetsCompleted}}/></details>
+    {ownHistory.length>0&&<details className="mssClockHistoryP21"><summary>Historique comparable</summary><HistoryList history={ownHistory.slice(0,5)}/></details>}
+    <div className="mssClockFooterP21">{isMulti&&currentPlayerIndex<players.length-1?<button type="button" className="btn-primary" onClick={onNextPlayer}>JOUEUR SUIVANT · {players[currentPlayerIndex+1]?.name}</button>:<button type="button" className="btn-primary" onClick={onReplayCurrent}>REJOUER</button>}
+    <button type="button" className="mssClockActionP21" onClick={onBackToSetup}>RETOUR AUX RÉGLAGES</button>{isMulti&&currentPlayerIndex<players.length-1&&<button type="button" className="mssClockActionP21" onClick={onReplayCurrent}>REJOUER CE JOUEUR</button>}</div>
+  </div>;
 }
 
 // ============================================

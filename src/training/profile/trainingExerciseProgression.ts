@@ -1,4 +1,5 @@
 import type { TrainingExerciseDefinition } from "../catalog/trainingExerciseCatalog";
+import { trainingComparisonGroups } from "../stats/trainingHistoryCompare";
 import { EXTENDED_TRAINING_RULES } from "../catalog/trainingLabExtendedRules";
 
 export type TrainingExerciseProgression = {
@@ -49,7 +50,9 @@ function formatObjective(direction: "higher" | "lower", target: number, noun: st
 }
 
 export function buildTrainingExerciseProgression(exercise: TrainingExerciseDefinition, rows: any[]): TrainingExerciseProgression {
-  const sessions = (rows || []).filter((row) => String(row?.metrics?.exerciseId || row?.config?.exerciseId || "") === exercise.id);
+  const matching = (rows || []).filter((row) => String(row?.metrics?.exerciseId || row?.config?.exerciseId || "") === exercise.id && !(row.metrics?.exerciseId && row.config?.exerciseId && row.metrics.exerciseId !== row.config.exerciseId));
+  const groups = trainingComparisonGroups(matching.filter(row => row.id && row.participantId));
+  const sessions = groups.length ? groups[0].rows : matching.filter(row=>!row.id&&!row.participantId);
   const bestPerformance = sessions.reduce((best, row) => Math.max(best, performance(row)), 0);
   const rule = ruleById.get(exercise.id);
 

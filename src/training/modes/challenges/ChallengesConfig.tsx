@@ -1,9 +1,8 @@
 import React from "react";
 import type { Profile } from "../../../lib/types";
-import TrainingShell from "../../shell/TrainingShell";
+import { TrainingConfigPanels } from "../../ui/TrainingFreeConfig";
 import TrainingHeader from "../../ui/TrainingHeader";
 import TrainingOptionCard from "../../ui/TrainingOptionCard";
-import TrainingStartButton from "../../ui/TrainingStartButton";
 import TrainingParticipantsSelector, {
   buildTrainingParticipantConfig,
   resolveTrainingParticipants,
@@ -50,13 +49,6 @@ export const TRAINING_CHALLENGES = [
   },
 ] as const;
 
-const sectionLabel: React.CSSProperties = {
-  margin: "14px 2px 8px",
-  color: "#27dcff",
-  fontSize: 10.5,
-  fontWeight: 950,
-  letterSpacing: 1,
-};
 
 export default function ChallengesConfig({ profiles, onStart, onExit, initialChallengeId }: { profiles?: Profile[]; initialChallengeId?: string; onStart: (cfg: any) => void; onExit: () => void; }) {
   const [participants, setParticipants] = useTrainingParticipantSelection(profiles);
@@ -66,7 +58,7 @@ export default function ChallengesConfig({ profiles, onStart, onExit, initialCha
   const resolved = resolveTrainingParticipants(participants, profiles);
 
   return (
-    <TrainingShell
+    <TrainingConfigPanels title="Challenges"
       header={
         <TrainingHeader
           title="Challenges"
@@ -80,14 +72,15 @@ export default function ChallengesConfig({ profiles, onStart, onExit, initialCha
           }
         />
       }
-      body={
-        <div style={{ width: "min(760px,100%)", margin: "0 auto" }}>
-          <TrainingParticipantsSelector profiles={profiles} value={participants} onChange={setParticipants} />
-
-          <div style={sectionLabel}>DÉFI</div>
-          {TRAINING_CHALLENGES.filter(item => !initialChallengeId || item.id === initialChallengeId).map((challenge) => (
-            <TrainingOptionCard key={challenge.id} title={challenge.title} subtitle={challenge.subtitle} active={selected.id === challenge.id} onClick={() => setSelected(challenge)} />
-          ))}
+      participantCount={resolved.length}
+      participantLabel={resolved.length===1?resolved[0].name:undefined}
+      participants={<TrainingParticipantsSelector profiles={profiles} value={participants} onChange={setParticipants} />}
+      summary={selected.title}
+      settings={<>
+          <div className="mssTrainingConfigGroupP20"><h3>DÉFI</h3><div className="mssTrainingChallengeChoicesP20">
+          {TRAINING_CHALLENGES.filter(item => !TRAINING_CHALLENGES.some(c=>c.id===initialChallengeId) || item.id === initialChallengeId).map((challenge) => (
+            <TrainingOptionCard key={challenge.id} title={challenge.title} subtitle={selected.id===challenge.id?challenge.subtitle:undefined} active={selected.id === challenge.id} onClick={() => setSelected(challenge)} />
+          ))}</div></div>
 
           {selected.id === "DOUBLES_8_BONUS" && (() => {
             const official = [20, 18, 16, 12, 10, 8, 4, 2];
@@ -103,7 +96,7 @@ export default function ChallengesConfig({ profiles, onStart, onExit, initialCha
                 {doublesTargetMode === 'custom' && <>
                   <div style={{ fontSize: 10, opacity: 0.74, marginBottom: 7 }}>Touchez les doubles dans l'ordre souhaité. Une seconde pression retire la cible.</div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(5,minmax(0,1fr))", gap: 6 }}>
-                    {Array.from({ length: 20 }, (_, i) => i + 1).map((n) => { const index = doublesTargets.indexOf(n); return <button type="button" key={n} onClick={() => setDoublesTargets((prev) => prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n])} style={{ minHeight: 38, borderRadius: 9, border: index >= 0 ? "1px solid #ff5158" : "1px solid #41546a", background: index >= 0 ? "#3a1218" : "#0d1824", color: "#fff", fontWeight: 950 }}>D{n}{index >= 0 ? <small style={{ display: "block", fontSize: 7, opacity: 0.8 }}>#{index + 1}</small> : null}</button> })}
+                    {Array.from({ length: 20 }, (_, i) => i + 1).map((n) => { const index = doublesTargets.indexOf(n); return <button type="button" key={n} onClick={() => setDoublesTargets((prev) => prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n])} style={{ minHeight: 38, borderRadius: 9, border: index >= 0 ? "1px solid #4dbfea" : "1px solid #41546a", background: index >= 0 ? "#163344" : "#0d1824", color: "#fff", fontWeight: 950 }}>D{n}{index >= 0 ? <small style={{ display: "block", fontSize: 7, opacity: 0.8 }}>#{index + 1}</small> : null}</button> })}
                   </div>
                   {!targets.length && <div style={{ marginTop: 8, color: "#ff7379", fontSize: 10, fontWeight: 900 }}>Choisis au moins un double.</div>}
                 </>}
@@ -119,13 +112,9 @@ export default function ChallengesConfig({ profiles, onStart, onExit, initialCha
 
           {selected.id === "JDC_CHALLENGE" && <div style={{padding:12,margin:"10px 0",border:"1px solid #2c5266",borderRadius:13,background:"#091824",fontSize:11,lineHeight:1.7}}><b style={{color:"#27dcff"}}>JDC · 3 PHASES</b><div>① 6 volées : 10→15, S/D/T à valeur réelle, Shanghai +100.</div><div>② 7 volées : un essai par D1→D20 puis Bull rouge (+50 par double, +100 Bull).</div><div>③ 6 volées : 15→20, avec le même bonus Shanghai.</div><strong>19 volées · 57 fléchettes · maximum 3380 pts.</strong></div>}
 
-          <TrainingStartButton
-            label={resolved.length > 1 ? `LANCER LE DÉFI — ${resolved.length} JOUEURS` : "LANCER LE DÉFI"}
-            disabled={!resolved.length || (selected.id === 'DOUBLES_8_BONUS' && doublesTargetMode === 'custom' && doublesTargets.length === 0)}
-            onClick={() => { const targets = doublesTargetMode === 'official' ? [20, 18, 16, 12, 10, 8, 4, 2] : doublesTargets; onStart({ ...selected, challengeId: selected.id, doublesTargetMode, doublesTargets: targets, darts: selected.id === 'DOUBLES_8_BONUS' ? targets.length * 9 + 3 : selected.darts, ...buildTrainingParticipantConfig(participants, profiles) }); }}
-          />
-        </div>
-      }
+      </>}
+      canStart={!!resolved.length && !(selected.id === 'DOUBLES_8_BONUS' && doublesTargetMode === 'custom' && doublesTargets.length === 0)}
+      onStart={() => { const targets = doublesTargetMode === 'official' ? [20, 18, 16, 12, 10, 8, 4, 2] : doublesTargets; onStart({ ...selected, challengeId: selected.id, doublesTargetMode, doublesTargets: targets, darts: selected.id === 'DOUBLES_8_BONUS' ? targets.length * 9 + 3 : selected.darts, ...buildTrainingParticipantConfig(participants, profiles) }); }}
     />
   );
 }

@@ -65,8 +65,8 @@ export default function TrainingHeader({ title, rules, onBack, tickerId }: Props
   const fallbackTicker = lang === "fr" ? tickerTrainingFr : tickerTrainingEn;
   const ticker = isTrainingCenter ? trainingCenterTicker : (modeTicker || fallbackTicker);
   const isCenterFamily = isTrainingCenter || tickerId === "finish_do";
-  const accent = isCenterFamily ? "#ff9f8b" : "#27dcff";
-  const accentRgba = (opacity: number) => isCenterFamily ? `rgba(255,142,112,${opacity})` : `rgba(39,220,255,${opacity})`;
+  const accent = isCenterFamily ? "#ff9f8b" : tickerId === "training_x01" ? theme.primary : "#27dcff";
+  const accentRgba = (opacity: number) => isCenterFamily ? `rgba(255,142,112,${opacity})` : tickerId === "training_x01" && /^#[0-9a-f]{6}$/i.test(accent) ? `${accent}${Math.round(opacity*255).toString(16).padStart(2,"0")}` : `rgba(39,220,255,${opacity})`;
 
   return (
     <>

@@ -46,11 +46,12 @@ try{
   const importedKey=managedCompetitionKey("esports","France","Open régional","2026");
   const importedStore={list:async()=>({objects:[{key:importedKey}],truncated:true}),get:async()=>({json:async()=>({...data,sport:"esports"})})};
   const importedOverview=await(await onRequestGet(ctx("esports",{LIVE_OFFICIAL_BUCKET:importedStore}))).json();
-  assert.equal(importedOverview.results.length,3);assert.equal(importedOverview.configured,true);assert.equal(importedOverview.managedCoverage.partial,true);
+  assert.equal(importedOverview.results.length,1); // V282 overview only returns complete scores; raw import still retains incomplete rows.assert.equal(importedOverview.configured,true);assert.equal(importedOverview.managedCoverage.partial,true);
   globalThis.fetch=async url=>{assert.match(String(url),/football-data\.org/);return Response.json({matches:[match(1,'FINISHED',0,0),match(2,'FINISHED',null,null),match(3,'CANCELLED',0,0),match(4,'TIMED',0,0),match(5,'POSTPONED',null,null)]});};
-  const res=await (await onRequestGet(ctx('foot',{FOOTBALL_DATA_API_KEY:'test'}))).json();assert.equal(res.results.length,2);assert.equal(res.events.length,0);assert.equal(res.results[0].winner.score,0);assert.equal(res.results[1].winner.score,null);assert.equal(res.fixtures.length,1);
-  globalThis.fetch=async url=>{assert.match(String(url),/thesportsdb\.com/);return Response.json({events:[{idEvent:'1',strHomeTeam:'A',strAwayTeam:'B',strStatus:'Match Finished',intHomeScore:'0',intAwayScore:'0',dateEvent:day},{idEvent:'2',strHomeTeam:'C',strAwayTeam:'D',strStatus:'Not Started',intHomeScore:'0',intAwayScore:'0',dateEvent:day},{idEvent:'3',strHomeTeam:'E',strAwayTeam:'F',strStatus:'Cancelled',intHomeScore:'0',intAwayScore:'0',dateEvent:day}]});};
-  const fallback=await(await onRequestGet(ctx('foot',{}))).json();assert.equal(fallback.results.length,1);assert.equal(fallback.results[0].winner.score,0);assert.equal(fallback.fixtures.length,1);assert.equal(fallback.results[0].playedOn,day);
+  const res=await (await onRequestGet(ctx('foot',{FOOTBALL_DATA_API_KEY:'test'}))).json();assert.equal(res.results.length,1);assert.equal(res.events.length,0);assert.equal(res.results[0].winner.score,0);assert(res.warnings.some(w=>w.includes("incomplet")));assert.equal(res.fixtures.length,1);
+  // V282 replaces restricted demo key with OpenFootball and validates full-time only.
+  globalThis.fetch=async url=>{assert.match(String(url),/raw\.githubusercontent\.com/);return Response.json({name:'League test',matches:[{date:day,team1:'A',team2:'B',score:{ft:[0,0]}},{date:day,team1:'C',team2:'D',score:{ht:[0,0]}}]});};
+  const fallback=await(await onRequestGet(ctx('foot',{}))).json();assert.equal(fallback.results.length,9);assert.equal(fallback.results[0].winner.score,0);assert.equal(fallback.fixtures.length,0);assert.equal(fallback.results[0].playedOn,day);
  } finally{globalThis.fetch=originalFetch;globalThis.caches=originalCaches;}
  console.log('V276 OK: managed imports, source counts, stale LIVE, sport isolation, dates, true zero, unknown scores, football status & draws.');
 } finally {await rm(dir,{recursive:true,force:true});}

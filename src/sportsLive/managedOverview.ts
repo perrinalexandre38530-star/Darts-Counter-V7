@@ -15,8 +15,11 @@ function countryCodeFor(country:string):string|null {
   return null;
 }
 async function readManagedFeedRows(bucket: Bucket, sport: string, keyPath: string, now: number) {
-  const live: any[] = [], fixtures: any[] = [], results: any[] = [];
   const raw=await (await bucket.get(keyPath))?.json<any>();
+  return projectManagedFeedRows(raw,sport,keyPath,now);
+}
+export function projectManagedFeedRows(raw:any,sport:string,keyPath:string,now=Date.now()) {
+  const live: any[] = [], fixtures: any[] = [], results: any[] = [];
   const feed=parseManagedCompetitionFeed(raw,sport);
   if (!feed || managedCompetitionKey(sport,feed.country,feed.competition,feed.season||"current")!==keyPath) throw new Error("invalid feed");
   // The parser sets updatedAt to now on ingestion. Never refresh a stored live timestamp on read.

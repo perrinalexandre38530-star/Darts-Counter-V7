@@ -57,10 +57,6 @@ export default function TimeAttackPlay({ config, onExit }: { config: any; onExit
   const [ended, setEnded] = React.useState(false);
   const [remainingMs, setRemainingMs] = React.useState(limitMs);
 
-  React.useEffect(() => {
-    runRef.current = run;
-  }, [run]);
-
   const finish = React.useCallback(() => {
     if (endedRef.current) return;
     endedRef.current = true;
@@ -112,7 +108,8 @@ export default function TimeAttackPlay({ config, onExit }: { config: any; onExit
 
   const onVisit = React.useCallback(
     (darts: TrainingDart[]) => {
-      if (endedRef.current) return;
+      if (endedRef.current || !darts.length) return;
+      if (startedAtRef.current != null && Date.now() - startedAtRef.current >= limitMs) { finish(); return; }
 
       if (startedAtRef.current == null) {
         startedAtRef.current = Date.now();
@@ -123,8 +120,8 @@ export default function TimeAttackPlay({ config, onExit }: { config: any; onExit
       appendTrainingVisit(visitHistoryRef.current, darts, { roundIndex: runRef.current.visits });
       const score = visitScore(darts);
       const hits = countNonMisses(darts);
-      setRun((prev) => {
-        const next: RunData = {
+      const prev = runRef.current;
+      const next: RunData = {
           ...prev,
           darts: prev.darts + darts.length,
           hits: prev.hits + hits,
@@ -136,11 +133,10 @@ export default function TimeAttackPlay({ config, onExit }: { config: any; onExit
           v140: prev.v140 + (score >= 140 ? 1 : 0),
           v180: prev.v180 + (score === 180 ? 1 : 0),
         };
-        runRef.current = next;
-        return next;
-      });
+      runRef.current = next;
+      setRun(next);
     },
-    [limitMs]
+    [limitMs, finish]
   );
 
   const avg3 = calcAvg3(run.points, run.darts);

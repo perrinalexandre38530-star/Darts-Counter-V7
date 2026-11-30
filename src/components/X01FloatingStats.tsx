@@ -17,7 +17,7 @@ import {
   type StatsDart,
   type StatsVisit,
 } from '../lib/x01FloatingStats';
-import './X01FloatingStats.css';
+import './X01ProVisual.css';
 import { buildX01ProMatchReport } from '../lib/x01ProMatchReport';
 import X01ProReportPanel from './X01ProReportPanel';
 import { BottomNavIcon } from './BottomNav';
@@ -387,8 +387,8 @@ export default function X01FloatingStats({
       }
       if (e.key === 'Tab') {
         const a = Array.from(
-          box.current?.querySelectorAll<HTMLElement>('button:not([disabled]),select:not([disabled]),[tabindex="0"]') || [],
-        );
+          box.current?.querySelectorAll<HTMLElement>('button:not([disabled]),select:not([disabled]),input:not([disabled]),summary,[tabindex="0"]') || [],
+        ).filter(el => el.getClientRects().length > 0);
         if (!a.length) return;
         if (e.shiftKey && document.activeElement === a[0]) {
           e.preventDefault();
@@ -455,7 +455,7 @@ export default function X01FloatingStats({
   };
 
   const rowStats = (data: Summary[], rows: StatRow[], headers: string[]) => (
-    <div className="xfs-table-scroll">
+    <div className="xfs-table-scroll" tabIndex={0} role="region" aria-label={w.title}>
       <table className="xfs-table">
         <thead>
           <tr>
@@ -492,20 +492,20 @@ export default function X01FloatingStats({
     };
 
     return (
-      <section className="xfs-duel-sheet xfs-end-style-sheet">
-        <div className="xfs-end-duel-head">
-          <div className="xfs-end-player-head left" style={sideIds?.[0] ? sideAvatarStyle(sideIds[0]) : undefined}>
+      <section className="xfs-duel-sheet xfs-end-style-sheet" role="table" aria-label={w.match}>
+        <div className="xfs-end-duel-head" role="row">
+          <div className="xfs-end-player-head left" role="columnheader" style={sideIds?.[0] ? sideAvatarStyle(sideIds[0]) : undefined}>
             <div className="xfs-end-player-avatar" aria-hidden="true" />
             <span>{labels[0]}</span>
           </div>
-          <div className="xfs-end-stat-head">Stat</div>
-          <div className="xfs-end-player-head right" style={sideIds?.[1] ? sideAvatarStyle(sideIds[1]) : undefined}>
+          <div className="xfs-end-stat-head" role="columnheader">{tr('STAT','STAT')}</div>
+          <div className="xfs-end-player-head right" role="columnheader" style={sideIds?.[1] ? sideAvatarStyle(sideIds[1]) : undefined}>
             <div className="xfs-end-player-avatar" aria-hidden="true" />
             <span>{labels[1]}</span>
           </div>
         </div>
 
-        <div className="xfs-end-duel-table" role="table" aria-label={w.match}>
+        <div className="xfs-end-duel-table" role="rowgroup">
           {rows.map((row) => {
             const [leftBest, rightBest] = tonesForRow(row);
             return (
@@ -650,7 +650,7 @@ export default function X01FloatingStats({
 
         <main className="xfs-body" key={`${panel}-${tab}`}>
           {panel !== 'ranking' && model.incomplete && <p className="xfs-note">{w.incomplete}</p>}
-          {model.unsupportedEntry && <p className="xfs-note" role="status">{tr('Double In / Master In : contrôle de l’entrée non implémenté dans le moteur V3. Les chiffres décrivent le score moteur, pas une partie certifiée selon ces règles. Rapport PRO indisponible.','Double In / Master In: the V3 engine does not enforce entry. Figures reflect engine scoring, not a certified match under these rules. PRO report unavailable.')}</p>}
+          {model.unsupportedEntry && <p className="xfs-note" role="status">{tr('Double In / Master In : ancienne partie sans contrôle d’entrée certifié. Rapport PRO indisponible.','Double In / Master In: legacy match without certified entry enforcement. PRO report unavailable.')}</p>}
 
           {panel === 'stats' && tab === 'legs' && (
             <>
@@ -660,7 +660,7 @@ export default function X01FloatingStats({
                   {w.first} : {names[win.playerId]} · {win.score}
                 </div>
               )}
-              <div className="xfs-table-scroll">
+              <div className="xfs-table-scroll" tabIndex={0} role="region" aria-label={w.title}>
                 <table className={`xfs-visits ${duel ? 'duel' : ''}`}>
                   <thead>
                     <tr>
@@ -758,7 +758,7 @@ export default function X01FloatingStats({
             <>
               <section className="xfs-pro-section">
                 <h3>{tr('RAPPORT DE MATCH PRO','PRO MATCH REPORT')}</h3>
-                <X01ProReportPanel snapshot={proMatchReport} accent={accent} lang={lang} live unavailableReason={config.inMode!=='single'?tr('Le rapport avancé nécessite une entrée simple. Les entrées double et master ne sont pas encore reconstituées par ce replay.','The advanced report requires straight in. Double/master entry is not reconstructed by this replay yet.'):undefined}/>
+                <X01ProReportPanel snapshot={proMatchReport} accent={accent} lang={lang} live unavailableReason={model.unsupportedEntry?tr('Ancienne partie Double In / Master In sans règle d’entrée certifiée.','Legacy Double In / Master In match without certified entry rules.'):undefined}/>
               </section>
               {duel
                 ? duelStats(matchStats, matchRows, sides.map((s) => s.name), sides.map((s) => s.id))
@@ -838,7 +838,7 @@ export default function X01FloatingStats({
                 </div>
                 <p className="xfs-note">{tr('Une sortie sur double confirme automatiquement la tentative. Les autres lancers sur un reste finissable en double doivent être qualifiés. Le taux reste indisponible tant que des lancers sont non qualifiés, saisis en score total ou que le replay est incomplet.','A double checkout confirms the attempt automatically. Other darts on a double-finishable remainder need confirmation. Accuracy is unavailable with unclassified darts, total-score visits or incomplete replay.')}</p>
                 <p className="xfs-note">{tr('À qualifier','Unclassified')}: {doubleStats.unknown} · {tr('Volées score total','Total-score visits')}: {doubleStats.scoreOnly} · {tr('Fléchettes ajoutées','Auto-filled darts')}: {doubleStats.syntheticDarts}</p>
-                <div className="xfs-table-scroll"><table className="xfs-table"><thead><tr><th>Double</th><th>{tr('Tent.','Att.')}</th><th>{tr('Réussis','Hit')}</th><th>?</th><th>%</th></tr></thead><tbody>{doubleStats.targets.filter(d=>d.attempts||d.unknown).map(d=><tr key={d.target}><th>{d.target===25?'BULL50':`D${d.target}`}</th><td>{d.attempts}</td><td>{d.successes}</td><td>{d.unknown}</td><td>{model.incomplete||doubleStats.scoreOnly||doubleStats.syntheticDarts?'—':pct(d.rate)}</td></tr>)}</tbody></table></div>
+                <div className="xfs-table-scroll" tabIndex={0} role="region" aria-label={w.title}><table className="xfs-table"><thead><tr><th>Double</th><th>{tr('Tent.','Att.')}</th><th>{tr('Réussis','Hit')}</th><th>?</th><th>%</th></tr></thead><tbody>{doubleStats.targets.filter(d=>d.attempts||d.unknown).map(d=><tr key={d.target}><th>{d.target===25?'BULL50':`D${d.target}`}</th><td>{d.attempts}</td><td>{d.successes}</td><td>{d.unknown}</td><td>{model.incomplete||doubleStats.scoreOnly||doubleStats.syntheticDarts?'—':pct(d.rate)}</td></tr>)}</tbody></table></div>
                 {onDoubleIntent && doubleCandidates.some(d=>!d.success) && !model.incomplete && <details className="xfs-pro-details"><summary>{tr('Qualifier / corriger les tentatives','Confirm / correct attempts')}</summary>
                   {doubleCandidates.filter(d=>!d.success).slice().reverse().slice(0,candidateLimit).map(d=><div className="xfs-intent-row" key={`${d.visitId}:${d.index}`}><span>#{d.visitId} · {tr('Fl.','Dart')} {d.index+1} · {d.target===25?'BULL50':`D${d.target}`} <Hit dart={d.hit}/></span><div>{([true,false,undefined] as const).map((intent,i)=><button type="button" key={i} aria-pressed={d.intent===intent} disabled={d.rawIndex==null} onClick={()=>d.rawIndex!=null&&onDoubleIntent(d.rawIndex,intent)}>{i===0?tr('Visé','Aimed'):i===1?tr('Non','No'):'?'}</button>)}</div></div>)}
                   {doubleCandidates.filter(d=>!d.success).length>candidateLimit&&<button type="button" className="xfs-more" onClick={()=>setCandidateLimit(n=>n+20)}>{tr('Afficher la suite','Show more')}</button>}
@@ -874,7 +874,7 @@ export default function X01FloatingStats({
                     ))}
                   </div>
                   <section className="xfs-pro-section"><h3>{tr('CARTE DES IMPACTS','HIT HEATMAP')}</h3><SectorHeatmap segments={activeStats.segments} bull={activeStats.hits[4]} dbull={activeStats.hits[5]}/><p className="xfs-note">{tr('Intensité = fréquence des impacts par secteur et multiplicateur. Les deux zones simples sont regroupées ; aucune position précise n’est déduite.','Intensity = hit frequency by sector and multiplier. Both single rings share one count; no precise position is inferred.')}</p></section>
-                  <div className="xfs-table-scroll">
+                  <div className="xfs-table-scroll" tabIndex={0} role="region" aria-label={w.title}>
                     <table className="xfs-table xfs-segments">
                       <thead>
                         <tr>
@@ -923,7 +923,7 @@ export default function X01FloatingStats({
                       'Sets then current-set legs; finish order in Multi Continue. Engine result if available at match end.',
                     )}
               </p>
-              <div className="xfs-table-scroll">
+              <div className="xfs-table-scroll" tabIndex={0} role="region" aria-label={w.title}>
                 <table className="xfs-table xfs-rank">
                   <thead>
                     <tr>

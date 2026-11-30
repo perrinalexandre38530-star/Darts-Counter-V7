@@ -26,6 +26,7 @@ import type {
 import {
   startNewVisitV3,
   applyDartToCurrentPlayerV3,
+  hasX01EntryGate,
   isMultiContinueMode, // 👈 helper MULTI "continuer" (FF)
 } from "../lib/x01v3/x01LogicV3";
 
@@ -1760,6 +1761,7 @@ export function useX01EngineV3({
         const applied = applyDartWithFlow(config, nextState, nextLive, input);
         nextState = applied.state;
         nextLive = applied.liveStats;
+        if (hasX01EntryGate(config) && (nextState.status !== "playing" || nextState.activePlayer !== historyPlayerId || nextState.visit?.darts.length === 0)) break;
       }
 
       stateRef.current = nextState;

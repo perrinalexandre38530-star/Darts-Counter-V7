@@ -79,14 +79,13 @@ export default function RepeatMasterPlay({ config, onExit }: { config: any; onEx
     (darts: TrainingDart[]) => {
       if (endedRef.current || !darts.length) return;
       const data = dataRef.current;
-      const remaining = Math.max(0, maxDarts - data.darts);
-      appendTrainingVisit(visitHistoryRef.current, darts.slice(0, remaining), {
-        roundIndex: visitHistoryRef.current.length,
-        result: target,
-      });
+      const processed: TrainingDart[] = [];
+      const visitMeta = { roundIndex: visitHistoryRef.current.length, result: target };
+      const commitVisit = () => appendTrainingVisit(visitHistoryRef.current, processed, visitMeta);
 
       for (const dart of darts) {
         if (endedRef.current || data.darts >= maxDarts) break;
+        processed.push(dart);
         data.darts += 1;
         data.points += dart.score;
 
@@ -96,6 +95,7 @@ export default function RepeatMasterPlay({ config, onExit }: { config: any; onEx
           data.bestStreak = Math.max(data.bestStreak, data.streak);
           if (data.streak >= goal) {
             rerender();
+            commitVisit();
             finish(true);
             return;
           }
@@ -104,6 +104,7 @@ export default function RepeatMasterPlay({ config, onExit }: { config: any; onEx
           data.streak = 0;
           if (hardcore) {
             rerender();
+            commitVisit();
             finish(false);
             return;
           }
@@ -111,11 +112,13 @@ export default function RepeatMasterPlay({ config, onExit }: { config: any; onEx
 
         if (data.darts >= maxDarts) {
           rerender();
+          commitVisit();
           finish(false);
           return;
         }
       }
 
+      commitVisit();
       rerender();
     },
     [finish, goal, hardcore, maxDarts, target]
@@ -166,6 +169,7 @@ export default function RepeatMasterPlay({ config, onExit }: { config: any; onEx
       </TrainingPlayLayout>
 
       <TrainingResultModal
+        precisionAvailable={true}
         open={!!result}
         success={!!result?.success}
         title={result?.success ? "Série maîtrisée" : "Série interrompue"}

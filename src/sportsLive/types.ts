@@ -210,5 +210,8 @@ export type SportLiveOverview = {
   competitionIndex?: SportLiveCompetitionIndexEntry[];
   archiveStorage?: SportLiveArchiveStorage | null;
   managedCoverage?: {read:number;partial:boolean;asOf:string};
+  scoreDiagnostics?: import("./publicScoreProviders").ScoreDiagnostic[];
+  scoreCollectedAt?: string;
+  transportError?: string|null;
   warnings?: string[];
 };

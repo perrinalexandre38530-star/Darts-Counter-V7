@@ -1,3 +1,4 @@
+import { liveEndpoint } from "./liveEndpoint";
 /** P10 — verified brand references are NOT competition logos or broadcast rights. */
 export const LIVE_LOGO_BANK = [
  {id:'dartconnect',kind:'source',logoUrl:'https://www.dartconnect.com/wp-content/uploads/DC-Logo-Official-Use.png',pageUrl:'https://www.dartconnect.com/assets/'},
@@ -12,7 +13,7 @@ export function safeLiveLogoUrl(value:unknown):string|undefined {
  }catch{return;}
 }
 export function liveLogoProxy(sport:string,value:unknown):string|undefined {
- const url=safeLiveLogoUrl(value);return url?(/\.svg$/i.test(new URL(url).pathname)?url:`/api/sports-live/${encodeURIComponent(sport)}/logo?url=${encodeURIComponent(url)}`):undefined;
+ const url=safeLiveLogoUrl(value);return url?(/\.svg$/i.test(new URL(url).pathname)?url:liveEndpoint(`/api/sports-live/${encodeURIComponent(sport)}/logo?url=${encodeURIComponent(url)}`)):undefined;
 }
 export function sourceBrandLogo(id?:string|null,url?:string|null):string|undefined {
  if(id==='dartconnect'||id==='dartconnect_api')return LIVE_LOGO_BANK[1].logoUrl;

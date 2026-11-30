@@ -66,14 +66,15 @@ export default function TrainingSessionResultsCard({ card, allCards = [], expand
   const previous = insight.comparison;
   const delta = (value: number) => `${value > 0 ? "+" : ""}${value}`;
   return <article className="mssTrainingHistoryCardP15" style={{ minWidth: 0, borderRadius: 18, padding: "clamp(12px,2.2vw,18px)", border: "1px solid rgba(255,159,139,.26)", background: "linear-gradient(145deg,#181620,#0d111b)", boxShadow: "0 8px 22px rgba(0,0,0,.16)" }}>
-    <div className="mssTrainingResultEyebrow" style={{ color: mint, fontSize: 10, fontWeight: 950, letterSpacing: .4 }}>{latest ? "DERNIER BILAN" : "TERMINÉE"} · {card.kind === "program" ? "PROGRAMME" : "ENTRAÎNEMENT LIBRE"}</div>
-    <h3 style={{ margin: "5px 0 0", fontSize: "clamp(16px,3vw,19px)", lineHeight: 1.23, fontWeight: 950, overflowWrap: "anywhere" }}>{card.title}</h3>
-    <div style={{ fontSize: 11, opacity: .67, marginTop: 5 }}>{new Date(card.at).toLocaleDateString("fr-FR")} · {card.count} exercice{card.count > 1 ? "s" : ""}</div>
-    <div className="mssTrainingSessionStats" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 8, marginTop: 13 }}>
-      <StatBox icon="▥" label="Performance" value={`${Math.round(card.performance)}/100`} />
-      <StatBox icon="◎" label="Précision" value={card.accuracy == null ? "—" : `${Math.round(card.accuracy)} %`} />
-
-    </div>
+    <button type="button" className="mssTrainingHistorySummaryP20" aria-expanded={expanded} onClick={onToggle}>
+      <HubGlyph name={card.kind==='program'?'plans':'history'} size={25}/>
+      <span><b>{card.title}</b><small>{new Date(card.at).toLocaleDateString("fr-FR")} · {card.count} exercice{card.count>1?'s':''}</small></span>
+      <strong>{(card.kind==='program'&&Number.isFinite(card.performance)||card.exercises.some(row=>row.performance!==null))?`${Math.round(card.performance)}/100`:'—'}</strong><i aria-hidden="true">{expanded?'⌃':'›'}</i>
+    </button>
+    {expanded&&<div className="mssTrainingSessionStats" style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10}}>
+      <StatBox icon="▥" label="Performance" value={(card.kind==='program'&&Number.isFinite(card.performance)||card.exercises.some(row=>row.performance!==null))?`${Math.round(card.performance)}/100`:'—'}/>
+      <StatBox icon="◎" label="Précision" value={card.accuracy==null?'—':`${Math.round(card.accuracy)} %`}/>
+    </div>}
     {expanded && previous && <div className="mssTrainingSessionComparison" aria-label="Comparaison avec la précédente séance de même contenu">
       <span>↗ MÊME PARCOURS · {new Date(previous.previousAt).toLocaleDateString("fr-FR")}</span>
       <strong className={previous.performanceDelta > 0 ? "isUp" : previous.performanceDelta < 0 ? "isDown" : ""}>PERF. {delta(previous.performanceDelta)} pts</strong>
@@ -88,9 +89,6 @@ export default function TrainingSessionResultsCard({ card, allCards = [], expand
         <button type="button" className="mssTrainingFocusExercise" onClick={() => onFocusExercise(insight.weakest!.exerciseId)}>RETRAVAILLER CET EXERCICE ›</button>}
       {onNextAction && <button type="button" onClick={onNextAction}>VOIR LA SUITE AVEC AWENA ›</button>}
     </section>}
-    <button type="button" aria-expanded={expanded} aria-label={`${expanded ? "Masquer" : "Voir"} le détail de ${card.title}`} onClick={onToggle} style={{ marginTop: 13, padding: "10px 16px", minHeight: 42, borderRadius: 10, border: "1px solid rgba(39,220,255,.48)", background: "rgba(39,220,255,.11)", color: "inherit", cursor: "pointer", fontSize: 12, fontWeight: 900 }}>
-      {expanded ? "MASQUER LE DÉTAIL" : `VOIR LES ${card.exercises.length} RÉSULTATS`}
-    </button>
     {expanded && <section aria-label={`Statistiques détaillées de ${card.title}`} style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid rgba(39,220,255,.20)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 11, fontSize: 12, fontWeight: 950 }}><HubGlyph name="exercises" size={18}/> DÉTAIL PAR EXERCICE</div>
       <div className="mssTrainingHistoryMetricsP15"><StatBox icon="➤" label="Fléchettes" value={String(card.darts)}/><StatBox icon="★" label="Objectifs réussis" value={`${card.successes}/${card.count}`}/></div>

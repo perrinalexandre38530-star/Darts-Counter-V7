@@ -134,7 +134,7 @@ export function buildTrainingParticipantConfig(
     selectedTeamIds: cleanIds(selection.selectedTeamIds),
     selectedTeamPlayerIds: selection.selectedTeamPlayerIds || {},
     teamSize: Math.max(1, Number(selection.teamSize || 2)),
-    dartSetsByParticipant: Object.fromEntries(participants.map(p => [p.id, trainingSetSnapshot(p.id, selection.dartSetIds?.[p.id] || "")])),
+    dartSetsByParticipant: Object.fromEntries(participants.map(p => [p.id, trainingSetSnapshot(p.id, selection.dartSetIds?.[p.id] || "", profiles)])),
     trainingParticipants: participants.map((participant) => ({
       id: participant.id,
       name: participant.name,
@@ -318,23 +318,20 @@ export default function TrainingParticipantsSelector({
       }}
     >
       <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: 1, fontWeight: 950, color: ACCENT, marginBottom: 7 }}>
-        Participants Training
-      </div>
-      <div style={{ fontSize: 11, color: "#9298bb", lineHeight: 1.4, marginBottom: 11 }}>
-        1 joueur = entraînement solo. Plusieurs joueurs ou plusieurs équipes = même exercice à tour de rôle, puis tableau comparatif commun.
+        JOUEURS / ÉQUIPES
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 9, marginBottom: 12 }}>
         <ToggleButton
           active={value.participantMode === "players"}
           title="Joueurs"
-          subtitle="Solo ou groupe de profils locaux."
+          subtitle="Solo / Multi"
           onClick={() => update({ participantMode: "players" })}
         />
         <ToggleButton
           active={value.participantMode === "teams"}
           title="Équipes"
-          subtitle="Training collectif avec comparaison individuelle + équipe."
+          subtitle="Comparatif collectif"
           onClick={() => update({ participantMode: "teams" })}
         />
       </div>
@@ -398,7 +395,7 @@ export default function TrainingParticipantsSelector({
         </>
       )}
 
-      {resolvedParticipants.map(p => <TrainingDartSetChoice key={p.id} profileId={p.id} name={p.name} value={value.dartSetIds?.[p.id] || ""} onChange={id=>onChange({...value,dartSetIds:{...value.dartSetIds,[p.id]:id}})} />)}
+      {resolvedParticipants.length>0&&<details className="mssTrainingParticipantSetsP20"><summary>DARTSETS · {resolvedParticipants.length}</summary>{resolvedParticipants.map(p => <TrainingDartSetChoice key={p.id} profileId={p.id} name={p.name} profiles={safeProfiles} value={value.dartSetIds?.[p.id] || ""} onChange={id=>onChange({...value,dartSetIds:{...value.dartSetIds,[p.id]:id}})} />)}</details>}
       <div
         style={{
           marginTop: 10,

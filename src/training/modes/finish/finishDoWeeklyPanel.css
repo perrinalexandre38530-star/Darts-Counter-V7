@@ -24,3 +24,5 @@
 .mss-finish-next-cycle{width:100%;background:rgba(23,125,89,.22)!important;border-color:rgba(119,239,177,.55)!important;text-align:center;font-size:12px!important;min-height:42px}
 .mss-finish-week-plan-step-head small{white-space:nowrap}
 @media(max-width:480px){.mss-finish-week-plan summary{font-size:11px}.mss-finish-week-plan-step{padding:9px}.mss-finish-week-plan-step button{max-width:100%;white-space:normal;text-align:left}}
+/* P21 : keep today's programme and activity separate. */
+.mss-finish-week{display:grid;gap:12px;padding:16px}.mss-finish-week-kpis{margin:0;gap:9px}.mss-finish-week-kpis>div{min-height:86px;justify-content:center;text-align:center}.mss-finish-week-kpis strong{font-size:clamp(22px,6vw,32px)}.mss-finish-week-plan{margin:0}.mss-finish-week-plan summary{min-height:48px;display:flex;align-items:center;font-size:13px;font-weight:850}.mss-finish-week-next strong{font-size:17px}.mss-finish-week-next button{min-height:44px}.mss-finish-week-note,.mss-finish-week-foot{margin:0}

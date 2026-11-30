@@ -1,4 +1,6 @@
 import React from "react";
+import HubGlyph from "./TrainingHubGlyph";
+import "./trainingResponsive.css";
 import ProfileAvatar from "../../components/ProfileAvatar";
 import TrainingShell from "../shell/TrainingShell";
 import TrainingHeader from "./TrainingHeader";
@@ -43,6 +45,7 @@ export default function TrainingComparisonSummary({
   onReplay?: () => void;
 }) {
   const accent = "#27dcff";
+  const [view,setView]=React.useState<"players"|"teams">("players");
   const participants = Array.isArray(group?.participants) ? group.participants : [];
   const teamRows = React.useMemo(() => {
     const map = new Map<string, any>();
@@ -93,7 +96,7 @@ export default function TrainingComparisonSummary({
         />
       }
       body={
-        <div style={{ width: "min(760px,100%)", margin: "0 auto" }}>
+        <div className="mssTrainingGroupSummaryP20" style={{ width: "min(760px,100%)", margin: "0 auto" }}>
           <section style={{ borderRadius: 18, border: "1px solid rgba(39,220,255,.30)", background: "rgba(8,26,39,.88)", padding: 12 }}>
             <div style={{ color: accent, fontSize: 12, fontWeight: 950, textTransform: "uppercase", letterSpacing: 1 }}>Session Training terminée</div>
             <div style={{ marginTop: 5, fontSize: 15, fontWeight: 950 }}>{trainingModeLabel(group.modeId)}</div>
@@ -101,7 +104,9 @@ export default function TrainingComparisonSummary({
             <div style={{ marginTop: 4, fontSize: 10.5, color: "#7f87a5" }}>{participants.length} participant{participants.length > 1 ? "s" : ""} • {group.participantMode === "teams" ? "Training par équipes" : participants.length > 1 ? "Training multi-joueurs" : "Training solo"}</div>
           </section>
 
-          <div style={{ margin: "14px 2px 8px", color: accent, fontSize: 11, fontWeight: 950, letterSpacing: 1 }}>CLASSEMENT INDIVIDUEL</div>
+          {teamRows.length>0&&<nav className="mssTrainingConfigNavP20" style={{'--free-accent':accent} as React.CSSProperties}><button type="button" aria-pressed={view==='players'} onClick={()=>setView('players')}><HubGlyph name="records" size={24}/>JOUEURS</button><button type="button" aria-pressed={view==='teams'} onClick={()=>setView('teams')}><HubGlyph name="skills" size={24}/>ÉQUIPES</button></nav>}
+          {view==='players'&&<>
+          <h3>CLASSEMENT INDIVIDUEL</h3>
           <div style={{ display: "grid", gap: 7 }}>
             {participants.map((row: any, index: number) => (
               <div key={row.sessionId || `${row.participantId}-${index}`} style={{ display: "grid", gridTemplateColumns: "36px minmax(0,1fr) auto", gap: 9, alignItems: "center", borderRadius: 15, border: index === 0 ? "1px solid rgba(39,220,255,.58)" : "1px solid rgba(255,255,255,.08)", background: index === 0 ? "rgba(39,220,255,.08)" : "rgba(8,12,20,.82)", padding: 9 }}>
@@ -109,19 +114,20 @@ export default function TrainingComparisonSummary({
                 <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 8 }}>
                   <ProfileAvatar name={row.participantName || "Joueur"} size={38} />
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 950, fontSize: 12.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{row.participantName || "Joueur"}</div>
-                    <div style={{ marginTop: 2, fontSize: 9.5, color: "#8f97b3", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{row.teamName ? `${row.teamName} • ` : ""}{Math.round(row.accuracyPct || 0)}% précision • {row.darts || 0} darts</div>
+                    <div style={{ fontWeight: 950, fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{row.participantName || "Joueur"}</div>
+                    <div style={{ marginTop: 2, fontSize: 12, color: "#bdc6d6", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{row.teamName ? `${row.teamName} • ` : ""}{Math.round(row.accuracyPct || 0)}% précision • {row.darts || 0} darts</div>
                   </div>
                 </div>
                 <div style={{ textAlign: "right" }}>
-                  <div style={{ color: row.success ? accent : "#ff769f", fontWeight: 950, fontSize: 12 }}>{performanceLabel(group.modeId, row)}</div>
+                  <div style={{ color: row.success ? accent : "#ff769f", fontWeight: 950, fontSize: 18 }}>{performanceLabel(group.modeId, row)}</div>
                   <div style={{ marginTop: 2, fontSize: 9, opacity: .55 }}>{row.success ? "RÉUSSI" : "TERMINÉ"}</div>
                 </div>
               </div>
             ))}
           </div>
 
-          {teamRows.length ? (
+          </>}
+          {view==='teams'&&teamRows.length ? (
             <>
               <div style={{ margin: "14px 2px 8px", color: accent, fontSize: 11, fontWeight: 950, letterSpacing: 1 }}>COMPARATIF ÉQUIPES</div>
               <div style={{ display: "grid", gap: 8 }}>
@@ -129,8 +135,8 @@ export default function TrainingComparisonSummary({
                   <div key={team.id} style={{ display: "grid", gridTemplateColumns: "42px minmax(0,1fr) auto", gap: 9, alignItems: "center", borderRadius: 16, border: index === 0 ? "1px solid rgba(39,220,255,.55)" : "1px solid rgba(255,255,255,.08)", background: "rgba(8,12,20,.86)", padding: 10 }}>
                     <ProfileAvatar name={team.name} dataUrl={team.logo || undefined} size={40} />
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 950 }}>{index + 1}. {team.name}</div>
-                      <div style={{ marginTop: 2, fontSize: 9.5, color: "#8f97b3" }}>{team.players} joueurs • {Math.round(team.accuracy)}% précision moyenne • {team.successes}/{team.players} réussites</div>
+                      <div style={{ fontSize: 15, fontWeight: 950 }}>{index + 1}. {team.name}</div>
+                      <div style={{ marginTop: 2, fontSize: 12, color: "#bdc6d6" }}>{team.players} joueurs • {Math.round(team.accuracy)}% précision moyenne • {team.successes}/{team.players} réussites</div>
                     </div>
                     <div style={{ textAlign: "right", color: accent, fontWeight: 950 }}>{teamPerformanceLabel(group.modeId, team)}</div>
                   </div>

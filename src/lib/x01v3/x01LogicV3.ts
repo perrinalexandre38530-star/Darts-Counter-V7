@@ -111,6 +111,31 @@ export function scoreDartV3(input: X01DartInputV3): number {
   return segment * multiplier;
 }
 
+/** Versioned entry gate. A credited opening hit necessarily lowers the score;
+ * a bust restores the visit starting score, so no independent mutable flag is needed.
+ * The shared score is also the shared entry gate in teams. */
+export function hasX01EntryGate(config?: Pick<X01ConfigV3, 'inMode'|'startScore'|'entryRulesVersion'>): boolean {
+  return config?.entryRulesVersion === 1 && (config.inMode === 'double' || config.inMode === 'master');
+}
+export function creditedX01Dart(config: Pick<X01ConfigV3, 'inMode'|'startScore'|'entryRulesVersion'> | undefined, remaining: number, input: X01DartInputV3): number {
+  const points = scoreDartV3(input);
+  if (!hasX01EntryGate(config) || remaining !== config!.startScore) return points;
+  return input.multiplier === 2 || (config!.inMode === 'master' && input.multiplier === 3) ? points : 0;
+}
+/** Same termination rule for input previews, bot visits and engine. */
+export function previewX01Darts(config: Pick<X01ConfigV3, 'inMode'|'startScore'|'entryRulesVersion'> | undefined, before: number, outMode: X01OutMode | "simple", darts: readonly X01DartInputV3[]) {
+  let remaining = before, bust = false, isFinish = false, count = 0;
+  for (const dart of darts.slice(0, 3)) {
+    count++;
+    const points = creditedX01Dart(config, remaining, dart);
+    remaining -= points;
+    isFinish = remaining === 0 && isFinishingDartValidV3(outMode, {...dart, score: points});
+    bust = remaining < 0 || (remaining === 0 && !isFinish) || (remaining === 1 && outMode !== 'simple' && outMode !== 'single');
+    if (bust || isFinish) break;
+  }
+  return {remaining: bust ? before : remaining, visitScore: bust ? 0 : before - remaining, bust, isFinish, count};
+}
+
 /* -------------------------------------------------------
    2. Le dernier dart respecte-t-il le mode de sortie ?
    - simple / single : tout est autorisé
@@ -118,7 +143,7 @@ export function scoreDartV3(input: X01DartInputV3): number {
    - master : dernier dart doit être double ou triple
 ------------------------------------------------------- */
 export function isFinishingDartValidV3(
-  outMode: X01OutMode,
+  outMode: X01OutMode | "simple",
   dart: X01DartV3
 ): boolean {
   // On accepte les deux libellés "simple" et "single" pour
@@ -199,7 +224,7 @@ export function applyDartToCurrentPlayerV3(
   };
 
   // Nouveau score temporaire
-  let scoreAfter = scoreBefore - dart.score;
+  let scoreAfter = scoreBefore - creditedX01Dart(config, scoreBefore, input);
   let bust = false;
   let finishingAttempt = false;
 

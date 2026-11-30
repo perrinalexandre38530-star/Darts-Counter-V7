@@ -43,7 +43,9 @@ import { loadAwenaSettings } from "../awena/AwenaSettings";
 
 import EndOfLegOverlay from "../components/EndOfLegOverlay";
 import X01FloatingStats, { X01GameTools, X01DraftDoubleTools, type X01InfoPanel } from "../components/X01FloatingStats";
-import { getDraftDoubleCandidates, buildArchivedDoubleStats, supportsX01ProEntry, isSyntheticX01Dart } from "../lib/x01FloatingStats";
+import { hasX01EntryGate, previewX01Darts } from "../lib/x01v3/x01LogicV3";
+import { buildFloatingStats, getDraftDoubleCandidates, buildArchivedDoubleStats, supportsX01ProEntry, isSyntheticX01Dart } from "../lib/x01FloatingStats";
+import { canQualifyOnlineX01Draft, normalizeOnlineX01Replay, isX01OnlineRecord } from "../lib/x01OnlinePro";
 import { buildArchivedX01ProMatchReport } from "../lib/x01ProMatchReport";
 import type { LegStats } from "../lib/stats";
 import { buildLegStatsFromV3LiveForOverlay } from "../lib/x01v3/x01V3LegStatsAdapter";
@@ -94,6 +96,7 @@ type HeaderBlockProps = {
   currentPlayer: any;
   currentAvatar: string | null;
   currentRemaining: number;
+  entryPreviewRemaining?: number;
   currentThrow: UIDart[];
   doubleOut: boolean;
   liveRanking: { id: string; name: string; score: number }[];
@@ -486,9 +489,13 @@ function padManualX01VisitWithMisses(darts: UIDart[] | undefined | null): UIDart
   return out.slice(0, 3);
 }
 
-function getManualX01VisitPreview(dartsInput: UIDart[] | undefined | null, scoreBeforeInput: number, outModeInput: any) {
+function getManualX01VisitPreview(dartsInput: UIDart[] | undefined | null, scoreBeforeInput: number, outModeInput: any, config?: X01ConfigV3) {
   const darts = normalizeManualX01VisitDarts(dartsInput);
   const scoreBefore = Number(scoreBeforeInput || 0);
+  if (hasX01EntryGate(config)) {
+    const p = previewX01Darts(config, scoreBefore, outModeInput, darts.map(d => ({segment:d.v, multiplier:d.mult})));
+    return {...p, darts: darts.slice(0,p.count), terminal: p.bust || p.isFinish || darts.length >= 3};
+  }
   const visitScore = darts.reduce((sum, d: any) => sum + dartValue(d as UIDart), 0);
   const remaining = scoreBefore - visitScore;
   const out = String(outModeInput || "double").toLowerCase();
@@ -511,9 +518,9 @@ function getManualX01VisitPreview(dartsInput: UIDart[] | undefined | null, score
   };
 }
 
-function shouldAskForMissingDarts(dartsInput: UIDart[] | undefined | null, scoreBeforeInput: number, outModeInput: any): boolean {
+function shouldAskForMissingDarts(dartsInput: UIDart[] | undefined | null, scoreBeforeInput: number, outModeInput: any, config?: X01ConfigV3): boolean {
   if (isVisitScoreVisit(dartsInput)) return false;
-  const preview = getManualX01VisitPreview(dartsInput, scoreBeforeInput, outModeInput);
+  const preview = getManualX01VisitPreview(dartsInput, scoreBeforeInput, outModeInput, config);
   return preview.darts.length > 0 && preview.darts.length < 3 && !preview.terminal;
 }
 
@@ -806,7 +813,8 @@ type BotStyle = "balanced" | "aggressive" | "safe" | "clutch";
 function computeBotVisit(
   level: BotLevel,
   currentScore: number,
-  outMode: "double" | "simple" | "master"
+  outMode: "double" | "simple" | "master",
+  config?: X01ConfigV3
 ): UIDart[] {
   const doubleOut = outMode === "double";
   const singleOut = outMode === "simple";
@@ -1117,7 +1125,7 @@ function computeBotVisit(
 
     const dartsLeft = 3 - i;
 
-    const ideal = chooseIdealTarget(remaining, dartsLeft);
+    const ideal = hasX01EntryGate(config) && remaining === config!.startScore ? {v:20,mult:config!.inMode === "master" ? 3 : 2} as UIDart : chooseIdealTarget(remaining, dartsLeft);
 
     // Si on vise un double -> on applique la précision "double"
     const mode: "scoring" | "double" =
@@ -1127,6 +1135,12 @@ function computeBotVisit(
 
     darts.push(hit);
 
+    if (hasX01EntryGate(config)) {
+      const p = previewX01Darts(config, remaining, outMode, [{segment:hit.v,multiplier:hit.mult}]);
+      remaining = p.remaining;
+      if (p.bust || p.isFinish) break;
+      continue;
+    }
     const scored = dartScore(hit);
 
     // On ne simule pas les busts ultra précisément ici,
@@ -1737,19 +1751,20 @@ const themePrimary = (theme as any)?.colors?.primary ?? (theme as any)?.primary 
   // ONLINE STRICT : ordre de départ déterministe sur tous les appareils.
   // En online on ne laisse jamais le moteur tirer un ordre aléatoire localement,
   // sinon chaque téléphone peut démarrer avec un joueur actif différent.
-  const effectiveOnlinePre = !!online || !!(config as any)?.online || !!(config as any)?.lobbyCode || !!(config as any)?.onlineLobbyCode;
+  const effectiveOnlinePre = !!online || !!lobbyCode || !!(config as any)?.online || !!(config as any)?.lobbyCode || !!(config as any)?.onlineLobbyCode;
   const effectiveRuntimeConfig = React.useMemo(() => {
     if (!effectiveOnlinePre) return config;
     return {
       ...(config as any),
       online: true,
       onlineMode: (config as any)?.onlineMode || "x01",
+      lobbyCode: lobbyCode || (config as any)?.lobbyCode || (config as any)?.onlineLobbyCode || null,
       serveMode: "alternate",
       randomOrder: false,
       randomStart: false,
       shufflePlayers: false,
     } as any;
-  }, [config, effectiveOnlinePre]);
+  }, [config, effectiveOnlinePre, lobbyCode]);
 
  // =====================================================
 // ✅ Bot avatars fallback (si un BOT n'a pas avatarDataUrl dans config)
@@ -2348,21 +2363,6 @@ const onlineAppliedDartsCountRef = React.useRef(0);
 const onlinePublishingRef = React.useRef(false);
 const onlineLastRemoteSigRef = React.useRef("");
 
-const normalizeOnlineReplayDart = React.useCallback((raw: any): X01DartInputV3 | null => {
-  if (!raw || typeof raw !== "object") return null;
-  const segment = Number(raw.segment ?? raw.v ?? raw.value ?? 0);
-  const multiplier = Number(raw.multiplier ?? raw.mult ?? raw.m ?? 1);
-  if (!Number.isFinite(segment) || !Number.isFinite(multiplier)) return null;
-  return {
-    ...raw,
-    segment: segment === 25 ? 25 : Math.max(0, Math.min(20, segment)),
-    multiplier: Math.max(0, Math.min(3, multiplier || 1)) as any,
-    playerId: raw.playerId ?? raw.pid ?? raw.profileId ?? undefined,
-    pid: raw.pid ?? raw.playerId ?? raw.profileId ?? undefined,
-    profileId: raw.profileId ?? raw.playerId ?? raw.pid ?? undefined,
-  } as any;
-}, []);
-
 const publishOnlineReplayState = React.useCallback(async (reason: string = "visit") => {
   if (!isOnlineMatch || !onlineLobbyCode) return;
   if (onlinePublishingRef.current) return;
@@ -2372,7 +2372,7 @@ const publishOnlineReplayState = React.useCallback(async (reason: string = "visi
   try {
     await (onlineApi as any).updateMatchState?.({
       lobbyCode: onlineLobbyCode,
-      status: status === "match_end" ? "ended" : "started",
+      status: getCurrentEngineState()?.status === "match_end" ? "ended" : "started",
       state: {
         mode: "x01",
         onlineMode: "x01",
@@ -2395,7 +2395,7 @@ const publishOnlineReplayState = React.useCallback(async (reason: string = "visi
   } finally {
     onlinePublishingRef.current = false;
   }
-}, [isOnlineMatch, onlineLobbyCode, status, effectiveRuntimeConfig, players, onlineCurrentUserId]);
+}, [isOnlineMatch, onlineLobbyCode, getCurrentEngineState, effectiveRuntimeConfig, players, onlineCurrentUserId]);
 
 const rebuildOnlineLastVisitsFromDarts = React.useCallback((darts: X01DartInputV3[]) => {
   const visitsByPlayer: Record<string, UIDart[]> = {};
@@ -2514,28 +2514,17 @@ React.useEffect(() => {
           return next;
         });
       }
-      const remoteDarts = Array.isArray(statePayload.__x01OnlineDarts) ? statePayload.__x01OnlineDarts : [];
-      const remoteCount = Number(statePayload.__x01OnlineDartsCount ?? remoteDarts.length) || 0;
+      const remoteDarts = statePayload.__x01OnlineDarts;
+      if (!Array.isArray(remoteDarts)) return;
+      const remoteCount = statePayload.__x01OnlineDartsCount ?? remoteDarts.length;
       const sig = `${String(row?.id || onlineLobbyCode)}:${String(row?.updated_at || row?.updatedAt || statePayload.__x01OnlineUpdatedAt || "")}:${remoteCount}`;
       if (sig === onlineLastRemoteSigRef.current) return;
-      onlineLastRemoteSigRef.current = sig;
-
       const applied = Math.max(0, onlineAppliedDartsCountRef.current || 0);
-      if (remoteCount <= applied || remoteDarts.length <= applied) return;
-
-      // ONLINE HARD-SYNC : on reconstruit l'état complet depuis le replay autoritaire.
-      // L'ancien mode appliquait seulement les nouvelles fléchettes une par une avec des timers.
-      // Si une update caméra arrivait entre deux validations, un client pouvait rater une rotation
-      // et rester verrouillé sur le mauvais joueur actif. Le rebuild complet remet scores + tour
-      // dans un état déterministe, sans attendre WebRTC ni React timers.
-      const normalizedRemoteDarts = remoteDarts
-        .map(normalizeOnlineReplayDart)
-        .filter(Boolean) as X01DartInputV3[];
-
-      if (!normalizedRemoteDarts.length && remoteDarts.length) {
-        onlineAppliedDartsCountRef.current = remoteDarts.length;
-        return;
-      }
+      if (remoteDarts.length <= applied || onlinePublishingRef.current) return;
+      // Reject malformed snapshots as a whole; dropping a dart would shift every
+      // subsequent visit and could falsely certify a double or a checkout.
+      const normalizedRemoteDarts = normalizeOnlineX01Replay(remoteDarts, remoteCount, effectiveRuntimeConfig.players.map((p: any) => String(p.id)));
+      if (!normalizedRemoteDarts) return;
 
       try {
         isReplayingRef.current = true;
@@ -2543,6 +2532,7 @@ React.useEffect(() => {
         const rebuilt = rebuildFromDarts(normalizedRemoteDarts);
         replayDartsRef.current = normalizedRemoteDarts as any;
         onlineAppliedDartsCountRef.current = remoteDarts.length;
+        onlineLastRemoteSigRef.current = sig;
         setLastVisitsByPlayer((prev: Record<string, UIDart[]>) => ({
           ...prev,
           ...rebuildOnlineLastVisitsFromDarts(normalizedRemoteDarts),
@@ -2598,7 +2588,7 @@ React.useEffect(() => {
     document.removeEventListener("visibilitychange", onResume);
     if (typeof unsubscribe === "function") unsubscribe();
   };
-}, [isOnlineMatch, onlineLobbyCode, normalizeOnlineReplayDart, rebuildFromDarts, rebuildOnlineLastVisitsFromDarts, syncUiFromEngineState]);
+}, [isOnlineMatch, onlineLobbyCode, effectiveRuntimeConfig, rebuildFromDarts, rebuildOnlineLastVisitsFromDarts, syncUiFromEngineState]);
 
 // Métadonnées de replay : indispensable pour distinguer les legs/sets dans
 // le résumé final et dans l'historique détaillé. Sans ça, un match en plusieurs
@@ -2677,7 +2667,8 @@ const isBotTurn = React.useMemo(() => {
   // 🎤 Voice scoring (MVP) — dictée 3 fléchettes + confirmation
   // - Ignore automatiquement si scoringSource=external ou BOT
   // =====================================================
-  const configuredScoreInputBase = sanitizeScoreInputMethod((config as any)?.scoreInputDefaultMethod, { allowVisitScore: true });
+  const entryGate = hasX01EntryGate(config);
+  const configuredScoreInputBase = sanitizeScoreInputMethod((config as any)?.scoreInputDefaultMethod, { allowVisitScore: !entryGate });
   const [configuredScoreInputMethod, setConfiguredScoreInputMethod] = React.useState<any>(configuredScoreInputBase);
   React.useEffect(() => {
     setConfiguredScoreInputMethod(configuredScoreInputBase);
@@ -3679,7 +3670,7 @@ const bustSoundTimeoutRef = React.useRef<number | null>(null);
   if (status !== "running" && status !== "playing") return null;
 
   // remaining après la saisie en cours (preview)
-  const remaining = currentScore - sumThrow(currentThrow);
+  const remaining = entryGate ? getManualX01VisitPreview(currentThrow, currentScore, outMode, config).remaining : currentScore - sumThrow(currentThrow);
   const dartsLeft = Math.max(0, 3 - (currentThrow?.length || 0));
 
   // aucun checkout possible si <= 1 (impossible de finir) ou plus de darts
@@ -3697,7 +3688,7 @@ const bustSoundTimeoutRef = React.useRef<number | null>(null);
 
   const txt = formatCheckoutFromVisit(sug);
   return txt || null;
-}, [configuredScoreInputMethod, status, currentThrow, currentScore, outMode]);
+}, [configuredScoreInputMethod, status, currentThrow, currentScore, outMode, config, entryGate]);
   // de la saisie locale sur le keypad
 
   const currentThrowFromEngineRef = React.useRef(false);
@@ -3813,7 +3804,7 @@ function pushDart(value: number, multOverride?: 1 | 2 | 3) {
     );
 
     const remainingAfter = scoreBefore - visitScore;
-    const willBustNow =
+    const willBustNow = entryGate ? getManualX01VisitPreview(nextThrow, scoreBefore, outMode, config).bust :
       remainingAfter < 0 || ((outMode === "double" || outMode === "master") && remainingAfter === 1);
 
     if (willBustNow) {
@@ -3848,6 +3839,7 @@ function pushDart(value: number, multOverride?: 1 | 2 | 3) {
 }
 
 const currentThrowVisitScore = React.useMemo(() => {
+  if (entryGate) return getManualX01VisitPreview(currentThrow, currentScore, outMode, config).visitScore;
   return (Array.isArray(currentThrow) ? currentThrow : []).reduce(
     (sum, d: any) =>
       sum +
@@ -3856,14 +3848,15 @@ const currentThrowVisitScore = React.useMemo(() => {
         : Number(d?.v || 0) * Number(d?.mult || 1)),
     0
   );
-}, [currentThrow]);
+}, [currentThrow, currentScore, outMode, config, entryGate]);
 
 const currentThrowIsBust = React.useMemo(() => {
   if (!activePlayerId) return false;
   if (!Array.isArray(currentThrow) || currentThrow.length <= 0) return false;
+  if (entryGate) return getManualX01VisitPreview(currentThrow, currentScore, outMode, config).bust;
   const remainingAfter = Number(currentScore || 0) - currentThrowVisitScore;
   return remainingAfter < 0 || ((outMode === "double" || outMode === "master") && remainingAfter === 1);
-}, [activePlayerId, currentScore, currentThrow, currentThrowVisitScore, outMode]);
+}, [activePlayerId, currentScore, currentThrow, currentThrowVisitScore, outMode, config, entryGate]);
 
 // IMPORTANT : le BUST affiché dans la liste joueurs ne doit PAS verrouiller le tour suivant.
 // lastVisitIsBustByPlayer sert uniquement à garder la dernière volée rouge dans la modale.
@@ -3923,7 +3916,7 @@ const handleSetVisitDarts = (darts: UIDart[]) => {
     const scoreBefore = currentScore;
     const visitScore = nextThrow.reduce((s, d: any) => s + (d.v === 25 && d.mult === 2 ? 50 : Number(d.v || 0) * Number(d.mult || 0)), 0);
     const remainingAfter = scoreBefore - visitScore;
-    const willBustNow = remainingAfter < 0 || ((outMode === "double" || outMode === "master") && remainingAfter === 1);
+    const willBustNow = entryGate ? getManualX01VisitPreview(nextThrow, scoreBefore, outMode, config).bust : remainingAfter < 0 || ((outMode === "double" || outMode === "master") && remainingAfter === 1);
     setLastVisitsByPlayer((m) => ({ ...m, [activePlayerId]: nextThrow }));
     setLastVisitIsBustByPlayer((m) => ({ ...m, [activePlayerId]: !!willBustNow }));
     if (!willBustNow) bustPreviewPlayedRef.current = false;
@@ -3933,6 +3926,7 @@ const handleSetVisitDarts = (darts: UIDart[]) => {
 };
 
 const handleSubmitVisitScore = (score: number, opts?: { bust?: boolean; dartsUsed?: number; source?: "typed" | "quick" | "next" | "bust" }) => {
+  if (entryGate) { setVisitScoreFeedback("Double / Master In : saisie détaillée obligatoire."); return; }
   if (!onlineCanScore) return;
   if (!activePlayerId) return;
 
@@ -4217,7 +4211,7 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
   // Sécurité anti-blocage : une volée manuelle non terminale doit toujours
   // envoyer 3 fléchettes au moteur. Sinon le moteur garde une visite partielle
   // invisible et le X01 multi reste bloqué sur le même joueur.
-  if (shouldAskForMissingDarts(toSend, visitScoreBefore, outMode)) {
+  if (shouldAskForMissingDarts(toSend, visitScoreBefore, outMode, config)) {
     toSend = padManualX01VisitWithMisses(toSend);
   }
 
@@ -4229,6 +4223,13 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
     visitScoreBefore - visitScore < 0 || ((outMode === "double" || outMode === "master") && visitScoreBefore - visitScore === 1);
   let visitRemainingAfter = visitScoreBefore - visitScore;
   let visitWasCheckout = false;
+  if (entryGate) {
+    const preview = getManualX01VisitPreview(toSend, visitScoreBefore, outMode, config);
+    toSend = preview.darts;
+    visitScore = preview.visitScore;
+    visitWasBust = preview.bust;
+    visitRemainingAfter = preview.remaining;
+  }
 
   try {
     const playerName = visitPlayerName;
@@ -4275,7 +4276,7 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
     [pid]: toSend,
   }));
 
-  const verifiedDoubleIntents = !effectiveOnline && supportsX01ProEntry(config.inMode) ? getDraftDoubleCandidates(toSend, visitScoreBefore, outMode) : [];
+  const verifiedDoubleIntents = canQualifyOnlineX01Draft(effectiveOnline, onlineCanScore, onlineActivePlayerId, String(pid)) && supportsX01ProEntry(config.inMode, config.entryRulesVersion) ? getDraftDoubleCandidates(toSend, visitScoreBefore, outMode, config) : [];
   const inputs: X01DartInputV3[] = toSend.map((d: any, index) => ({
     segment: d.v === 25 ? 25 : d.v,
     multiplier: d.mult as 1 | 2 | 3,
@@ -4369,16 +4370,16 @@ const requestValidateThrow = () => {
   const playerForVisit = safePlayersForOnline.find((p: any) => String(p?.id) === String(pid)) || activePlayer;
   const freshEngineForRequest: any = typeof getCurrentEngineState === "function" ? getCurrentEngineState() : null;
   const scoreBefore = Number(freshEngineForRequest?.scores?.[pid] ?? scores?.[pid] ?? config.startScore ?? 501);
-  const preview = getManualX01VisitPreview(darts, scoreBefore, outMode);
+  const preview = getManualX01VisitPreview(darts, scoreBefore, outMode, config);
   const visitScore = preview.visitScore;
   const remaining = preview.remaining;
   const bust = preview.bust;
   const isFinish = preview.isFinish;
 
-  if (shouldAskForMissingDarts(darts, scoreBefore, outMode)) {
+  if (shouldAskForMissingDarts(darts, scoreBefore, outMode, config)) {
     const missing = Math.max(1, 3 - normalizeManualX01VisitDarts(darts).length);
     const completedDarts = padManualX01VisitWithMisses(darts);
-    const completedPreview = getManualX01VisitPreview(completedDarts, scoreBefore, outMode);
+    const completedPreview = getManualX01VisitPreview(completedDarts, scoreBefore, outMode, config);
     setPendingOnlineVisitConfirm({
       playerId: pid,
       playerName: playerForVisit?.name || activePlayer?.name || "Joueur",
@@ -4821,8 +4822,13 @@ React.useEffect(() => {
     try {
       const detail = ev?.detail;
       if (!canUseRemoteInput(detail)) return;
-      const darts = normalizeExternalVisit(detail);
+      let darts = normalizeExternalVisit(detail);
       if (!darts.length) return;
+      if (entryGate) {
+        const fresh = getCurrentEngineState();
+        const p = previewX01Darts(config, fresh?.scores?.[activePlayerId] ?? scores[activePlayerId] ?? config.startScore, outMode, darts);
+        darts = darts.slice(0,p.count);
+      }
 
       // ✅ alimente l’UI "dernière volée" (3 fléchettes) pour la PlayersListOnly
       const pid = activePlayerId as string;
@@ -4841,15 +4847,16 @@ React.useEffect(() => {
       // ✅ sons scores + voix (comme au keypad)
       try {
         const playerName = activePlayer?.name || profileById?.[pid as any]?.name || "Joueur";
-        const scoreBefore = scores[pid] ?? config.startScore;
+        const scoreBefore = getCurrentEngineState()?.scores?.[pid] ?? scores[pid] ?? config.startScore;
 
-        const visitScore = darts.reduce((s: number, d: any) => {
+        const entryPreview = entryGate ? previewX01Darts(config, scoreBefore, outMode, darts) : null;
+        const visitScore = entryPreview?.visitScore ?? darts.reduce((s: number, d: any) => {
           if (d.segment === 25 && d.multiplier === 2) return s + 50;
           return s + (d.segment || 0) * (d.multiplier || 1);
         }, 0);
 
-        const isBustNow =
-          scoreBefore - visitScore < 0 || ((outMode === "double" || outMode === "master") && scoreBefore - visitScore === 1);
+        const isBustNow = entryPreview?.bust ?? (
+          scoreBefore - visitScore < 0 || ((outMode === "double" || outMode === "master") && scoreBefore - visitScore === 1));
 
         const remainingAfter = scoreBefore - visitScore;
         const lastD = ui[ui.length - 1];
@@ -4920,6 +4927,7 @@ React.useEffect(() => {
   persistAutosave,
   playHitSfx,
   currentReplayLegMeta,
+  config, entryGate, outMode, getCurrentEngineState, scores,
 ]);
 
   // =====================================================
@@ -5420,7 +5428,7 @@ React.useEffect(() => {
 
     try {
       saveX01V3MatchToHistory({
-        config,
+        config: effectiveRuntimeConfig,
         state,
         scores,
         liveStatsByPlayer,
@@ -5440,7 +5448,7 @@ React.useEffect(() => {
     } catch {}
 
     return fallbackId;
-  }, [config, state, scores, liveStatsByPlayer]);
+  }, [effectiveRuntimeConfig, state, scores, liveStatsByPlayer]);
 
   // =====================================================
   // Quitter / Rejouer / Résumé / Continuer
@@ -5550,7 +5558,7 @@ React.useEffect(() => {
         replayDartsRef.current,
         players.map((p: any) => String(p.id)),
         config.startScore ?? 501,
-        (config as any).outMode ?? (config as any).checkoutMode ?? "double"
+        (config as any).outMode ?? (config as any).checkoutMode ?? "double", config, state
       );
       const summaryRaw: any = {
         ...((state as any)?.summary || {}),
@@ -5676,7 +5684,7 @@ try {
   // =====================================================
   try {
     saveX01V3MatchToHistory({
-      config,
+      config: effectiveRuntimeConfig,
       state,
       scores,
       liveStatsByPlayer,
@@ -5688,7 +5696,7 @@ try {
   }
 }, [
   status,
-  config,
+  effectiveRuntimeConfig,
   state,
   scores,
   liveStatsByPlayer,
@@ -5788,7 +5796,7 @@ try {
         return;
       }
 
-      const visit = computeBotVisit(level, scoreNow, outMode);
+      const visit = computeBotVisit(level, scoreNow, outMode, config);
       logX01Bot("[X01PlayV3][BOT] visit computed", visit);
 
       // UI : mémorise la volée du BOT
@@ -5898,15 +5906,16 @@ try {
   // PRO: a non-blocking optional control inside the existing game tools.
   // Draft-only annotations are attached to the dart object; undo/validation
   // follows the same lifecycle as the corresponding scoring dart.
-  const draftDoubleCandidates = supportsX01ProEntry(config.inMode) && !effectiveOnline && !isBotTurn && state.status === "playing" && !currentThrowFromEngineRef.current && !isValidatingRef.current
-    ? getDraftDoubleCandidates(currentThrow, currentScore, outMode).filter(d => !d.success)
+  const draftDoubleCandidates = supportsX01ProEntry(config.inMode, config.entryRulesVersion) && onlineCanScore && !isBotTurn && state.status === "playing" && !currentThrowFromEngineRef.current && !isValidatingRef.current
+    ? getDraftDoubleCandidates(currentThrow, currentScore, outMode, config).filter(d => !d.success)
     : [];
   const gameTools = <>
     <X01GameTools accent={quickLandscapeAccent} open={floatingPanel} onOpen={setFloatingPanel} lang={lang} />
     {draftDoubleCandidates.length > 0 && <X01DraftDoubleTools key={`${state.matchId}:${state.currentSet}:${state.currentLeg}:${activePlayerId}`} accent={quickLandscapeAccent} lang={lang} candidates={draftDoubleCandidates} onIntent={(index, intent) => {
-      if (isValidatingRef.current || currentThrowFromEngineRef.current) return;
+      if (isValidatingRef.current || currentThrowFromEngineRef.current || !onlineCanScore) return;
+      if (effectiveOnline && String(getCurrentEngineState()?.activePlayer || "") !== String(activePlayerId)) return;
       setCurrentThrow(prev => {
-        const candidate = getDraftDoubleCandidates(prev, currentScore, outMode).find(d => d.index === index && !d.success);
+        const candidate = getDraftDoubleCandidates(prev, currentScore, outMode, config).find(d => d.index === index && !d.success);
         if (!candidate) return prev;
         return prev.map((dart, i) => i === index ? {...dart, x01DoubleIntent: intent} : dart);
       });
@@ -5932,7 +5941,7 @@ try {
       onCorrectVisitScore={onlineCanScore ? handleCorrectVisitScore : (() => {})}
       visitScoreFeedback={visitScoreFeedback}
       preferredMethod={configuredScoreInputMethod}
-      allowVisitScore
+      allowVisitScore={!entryGate}
       quickVisitSwitcher
       onMethodChange={setConfiguredScoreInputMethod}
       voiceControl={{
@@ -5981,6 +5990,7 @@ try {
         activePlayerId={activePlayerId}
         teamScore={activeTeam.score}
         currentThrow={currentThrow}
+        entryPreviewRemaining={entryGate ? getManualX01VisitPreview(currentThrow, currentScore, outMode, config).remaining : undefined}
         liveRanking={liveRanking}
         curDarts={curDarts}
         curM3D={curM3D}
@@ -5998,6 +6008,7 @@ try {
         currentAvatar={activePlayer ? profileById[activePlayer.id]?.avatarDataUrl ?? null : null}
         currentRemaining={currentScore}
         currentThrow={currentThrow}
+        entryPreviewRemaining={entryGate ? getManualX01VisitPreview(currentThrow, currentScore, outMode, config).remaining : undefined}
         doubleOut={doubleOut}
         liveRanking={liveRanking}
         curDarts={curDarts}
@@ -6317,6 +6328,7 @@ try {
                 activePlayerId={activePlayerId}
                 teamScore={activeTeam.score}
                 currentThrow={currentThrow}
+                entryPreviewRemaining={entryGate ? getManualX01VisitPreview(currentThrow, currentScore, outMode, config).remaining : undefined}
                 liveRanking={liveRanking}
                 curDarts={curDarts}
                 curM3D={curM3D}
@@ -6341,6 +6353,7 @@ try {
                 }
                 currentRemaining={currentScore}
                 currentThrow={currentThrow}
+                entryPreviewRemaining={entryGate ? getManualX01VisitPreview(currentThrow, currentScore, outMode, config).remaining : undefined}
                 doubleOut={doubleOut}
                 liveRanking={liveRanking}
                 curDarts={curDarts}
@@ -6564,7 +6577,7 @@ try {
               onCorrectVisitScore={onlineCanScore ? handleCorrectVisitScore : (() => {})}
               visitScoreFeedback={visitScoreFeedback}
               preferredMethod={configuredScoreInputMethod}
-              allowVisitScore={isQuickParty || configuredScoreInputMethod === "visit_score"}
+              allowVisitScore={!entryGate && (isQuickParty || configuredScoreInputMethod === "visit_score")}
               quickVisitSwitcher={isQuickParty}
               onMethodChange={isQuickParty ? setConfiguredScoreInputMethod : undefined}
               voiceControl={{
@@ -6777,7 +6790,7 @@ try {
         onContinueMulti={players.length >= 3 ? handleContinueMulti : undefined}
       />
 
-      {floatingPanel && <X01FloatingStats key={`${state.matchId}:${floatingPanel}`} panel={floatingPanel} liveRanking={liveRanking} config={config} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} accent={quickLandscapeAccent} lang={lang} onDoubleIntent={supportsX01ProEntry(config.inMode) && !effectiveOnline && state.status !== "match_end" ? (rawIndex, intent) => {
+      {floatingPanel && <X01FloatingStats key={`${state.matchId}:${floatingPanel}`} panel={floatingPanel} liveRanking={liveRanking} config={effectiveRuntimeConfig} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} accent={quickLandscapeAccent} lang={lang} onDoubleIntent={supportsX01ProEntry(config.inMode, config.entryRulesVersion) && !effectiveOnline && state.status !== "match_end" ? (rawIndex, intent) => {
         const replay = replayDartsRef.current;
         const dart = replay[rawIndex];
         if (!dart || !Number.isInteger(rawIndex) || rawIndex < 0 || isSyntheticX01Dart(dart) || (dart as any).source === "visit_score" || (dart as any).scoreInputMode === "visit_score") return;
@@ -6793,7 +6806,7 @@ try {
         result={summaryLegStats}
         playersById={summaryPlayersById}
         teams={isTeamsMode ? (teamsView as any) : null}
-        visitHistory={buildReplayVisitsForX01History(replayDartsRef.current, (Array.isArray(players) ? players : []).map((p: any) => String(p.id)), config.startScore ?? 501, (config as any).outMode ?? (config as any).checkoutMode ?? "double")}
+        visitHistory={buildReplayVisitsForX01History(replayDartsRef.current, (Array.isArray(players) ? players : []).map((p: any) => String(p.id)), config.startScore ?? 501, (config as any).outMode ?? (config as any).checkoutMode ?? "double", config, state)}
         onClose={() => setSummaryOpen(false)}
         onReplay={handleReplaySameConfig}
       />
@@ -6844,7 +6857,7 @@ function HeaderBlock(props: HeaderBlockProps) {
     (currentPlayer && setsWon[currentPlayer.id]) ?? 0;
 
   const currentThrowUi = visibleDartsForUi(currentThrow);
-  const remainingAfterAll = Math.max(
+  const remainingAfterAll = props.entryPreviewRemaining ?? Math.max(
     currentRemaining -
       currentThrow.reduce(
         (s: number, d: UIDart) => s + dartValue(d),
@@ -7410,6 +7423,7 @@ function TeamHeaderBlock(props: {
   teamLogoUrl?: string | null;
   activePlayerId: string;
   teamScore: number;
+  entryPreviewRemaining?: number;
   currentThrow: UIDart[];
   liveRanking: { id: string; name: string; score: number }[];
   curDarts: number;
@@ -7484,7 +7498,7 @@ function TeamHeaderBlock(props: {
   const setsWonTotal = teamSetsWon?.[teamId] ?? 0;
 
   const currentThrowUi = visibleDartsForUi(currentThrow);
-  const remainingAfterAll = Math.max(
+  const remainingAfterAll = props.entryPreviewRemaining ?? Math.max(
     (teamScore ?? 0) -
       currentThrow.reduce((s: number, d: UIDart) => s + dartValue(d), 0),
     0
@@ -9058,8 +9072,20 @@ function buildReplayVisitsForX01History(
   allDarts: any,
   playerOrder: string[] = [],
   startScoreInput: number = 501,
-  outModeInput: any = "double"
+  outModeInput: any = "double",
+  entryConfig?: X01ConfigV3,
+  entryState?: X01MatchStateV3
 ) {
+  if (entryConfig && entryState && hasX01EntryGate(entryConfig)) {
+    const model = buildFloatingStats(entryConfig, entryState, Array.isArray(allDarts) ? allDarts : [], parseReplayDartParts);
+    return model.legs.flatMap((leg, legIndex) => leg.visits.map(v => ({
+      idx:v.id, legNo:legIndex+1, legIndex:legIndex+1, matchLegNo:legIndex+1, setNo:leg.set, setIndex:leg.set, legInSet:leg.leg,
+      playerId:v.playerId, pid:v.playerId, scoreBefore:v.before, before:v.before, scoreAfter:v.after, after:v.after,
+      bust:v.bust, isBust:v.bust, finish:v.finish, isFinish:v.finish, score:v.score,
+      scoreInputMode:v.scoreOnly ? "visit_score" : undefined, visitScoreInput:v.enteredScore,
+      darts:v.darts.map((d,i) => ({...allDarts[v.rawIndices?.[i] ?? -1], v:d.segment, segment:d.segment, value:d.segment, mult:d.multiplier, multiplier:d.multiplier, label:buildReplayDartLabel(d.segment,d.multiplier), creditedPoints:v.creditedPoints?.[i]}))
+    })));
+  }
   const arr = Array.isArray(allDarts) ? allDarts : [];
   const order = (Array.isArray(playerOrder) ? playerOrder : []).map(String).filter(Boolean);
   const startScore = Number(startScoreInput || 501) || 501;
@@ -9666,14 +9692,14 @@ function saveX01V3MatchToHistory({
   darts: replayDarts,
 }: X01V3HistoryPayload) {
   const players = Array.isArray((config as any)?.players) ? (config as any).players : [];
-  const isOnlineMatch = !!((config as any)?.online || (config as any)?.lobbyCode || (config as any)?.onlineMode);
+  const isOnlineMatch = isX01OnlineRecord(config);
   const onlineLobbyCode = String((config as any)?.lobbyCode || (config as any)?.lobby_code || "").trim().toUpperCase() || null;
   const playerOrderForReplay = (players as any[]).map((p: any) => String(p?.id || "")).filter(Boolean);
   const replayVisits = buildReplayVisitsForX01History(
     replayDarts,
     playerOrderForReplay,
     config.startScore ?? 501,
-    (config as any).outMode ?? (config as any).checkoutMode ?? (config as any).doubleOutMode ?? "double"
+    (config as any).outMode ?? (config as any).checkoutMode ?? (config as any).doubleOutMode ?? "double", config, state
   );
   const replayMetricsByPlayer = deriveX01MetricsFromReplayVisits(replayVisits, playerOrderForReplay, (config as any).outMode ?? (config as any).checkoutMode ?? (config as any).doubleOutMode ?? "double");
   const replayLegs = buildX01LegsFromReplayVisits(replayVisits, players as any[], {
@@ -9698,6 +9724,7 @@ function saveX01V3MatchToHistory({
   const x01StartScoreForHistory = Number((config as any)?.x01StartScore ?? config.startScore ?? 501) || 501;
   const x01HasTeamsForHistory = Array.isArray((config as any)?.teams) && (config as any).teams.length > 0;
   const x01VariantForHistory =
+    (isOnlineMatch && !x01HasTeamsForHistory && players.length === 2 ? "duo" : null) ||
     (config as any)?.x01Variant ||
     (x01HasTeamsForHistory || (config as any)?.gameMode === "teams" || (config as any)?.matchMode === "teams"
       ? "team"

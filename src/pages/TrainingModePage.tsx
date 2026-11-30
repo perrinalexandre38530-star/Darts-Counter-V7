@@ -321,7 +321,7 @@ export default function TrainingModePage({ modeId, onExit, profiles, initialChal
     }
   }
 
-  if (!activeParticipant && id !== "training_evolution") {
+  if (!activeParticipant) {
     return <div style={{ padding: 18 }}><button type="button" onClick={exitAndSync}>← Retour</button><p>Aucun participant Training valide.</p></div>;
   }
 
@@ -333,7 +333,7 @@ export default function TrainingModePage({ modeId, onExit, profiles, initialChal
     case "training_doubleio": return <DoubleInOutPlay key={`${config?.groupSessionId}-${participantIndex}`} {...playProps} />;
     case "training_challenges": return <ChallengesPlay key={`${config?.groupSessionId}-${participantIndex}`} {...playProps} />;
     case "training_super_bull": return <SuperBullPlay key={`${config?.groupSessionId}-${participantIndex}`} {...playProps} />;
-    case "training_evolution": return <EvolutionPlay {...playProps} />;
+    case "training_evolution": return <EvolutionPlay key={`${config?.groupSessionId}-${participantIndex}`} {...playProps} />;
     case "training_lab": return <TrainingLabPlay key={`${config?.groupSessionId}-${participantIndex}`} {...playProps} onStartCorrection={startCorrectiveExercise} />;
     default:
       return <div style={{ padding: 18 }}><button type="button" onClick={exitAndSync}>← Retour</button><p>Mode Training inconnu : {id}</p></div>;

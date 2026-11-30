@@ -10,6 +10,9 @@ export type AcademyResult = {
   updatedAt: number;
   quizCorrectCount?: number;
   quizQuestionCount?: number;
+  practiceAttempts?: number;
+  practiceSuccesses?: number;
+  practiceBestDarts?: number;
 };
 export type AcademyProgress = Record<string, AcademyResult>;
 const KEY = "mss.training.awena-academy.v1";
@@ -32,7 +35,10 @@ export function loadAcademyProgress(profileId: string | null | undefined): Acade
         practiceWon: !!r.practiceWon, darts: Math.max(0, Number(r.darts) || 0),
         busts: Math.max(0, Number(r.busts) || 0), updatedAt: Number(r.updatedAt) || 0,
         quizCorrectCount: Math.max(0, Number(r.quizCorrectCount) || 0),
-        quizQuestionCount: Math.max(0, Number(r.quizQuestionCount) || 0) };
+        quizQuestionCount: Math.max(0, Number(r.quizQuestionCount) || 0),
+        practiceAttempts: Math.max(0, Number(r.practiceAttempts) || 0),
+        practiceSuccesses: Math.max(0, Number(r.practiceSuccesses) || 0),
+        practiceBestDarts: Math.max(0, Number(r.practiceBestDarts) || 0) };
     }
     return valid;
   } catch { return {}; }
@@ -43,7 +49,8 @@ export function saveAcademyAttempt(profileId: string | null | undefined, id: str
   const score = Math.max(0, Math.min(100, Math.round(input.score)));
   progress[id] = { id, attempts: (old?.attempts || 0) + 1, best: Math.max(old?.best || 0, score), latest: score,
     quizCorrect: input.quizCorrect, practiceWon: input.practiceWon, darts: input.darts, busts: input.busts, updatedAt: Date.now(),
-    quizCorrectCount: Math.max(0, Number(input.quizCorrectCount) || 0), quizQuestionCount: Math.max(0, Number(input.quizQuestionCount) || 0) };
+    quizCorrectCount: Math.max(0, Number(input.quizCorrectCount) || 0), quizQuestionCount: Math.max(0, Number(input.quizQuestionCount) || 0),
+    practiceAttempts: old?.practiceAttempts, practiceSuccesses: old?.practiceSuccesses, practiceBestDarts: old?.practiceBestDarts };
   try { localStorage.setItem(academyStoreKey(profileId), JSON.stringify(progress)); } catch {}
   return progress;
 }
@@ -72,4 +79,15 @@ export function saveAcademyQuizRound(profileId: string | null | undefined, corre
     correct: prev.correct + earned, questions: prev.questions + total };
   try { localStorage.setItem(quizKey(profileId), JSON.stringify(next)); } catch {}
   return next;
+}
+
+/** Free target practice does not certify theory or alter a lesson's combined best. */
+export function saveAcademyPractice(profileId: string | null | undefined, id: string, won: boolean, darts: number): AcademyProgress {
+  const progress = loadAcademyProgress(profileId);
+  if (!Number.isInteger(darts) || darts <= 0) return progress;
+  const old = progress[id] || {id, attempts:0,best:0,latest:0,quizCorrect:false,practiceWon:false,darts:0,busts:0,updatedAt:0};
+  progress[id] = {...old, practiceAttempts:(old.practiceAttempts||0)+1, practiceSuccesses:(old.practiceSuccesses||0)+(won?1:0),
+    practiceBestDarts: won ? Math.min(old.practiceBestDarts||darts,darts) : old.practiceBestDarts||0};
+  try { localStorage.setItem(academyStoreKey(profileId), JSON.stringify(progress)); } catch {}
+  return progress;
 }

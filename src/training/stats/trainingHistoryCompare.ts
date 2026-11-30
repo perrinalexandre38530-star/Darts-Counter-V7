@@ -2,9 +2,10 @@ import type { TrainingDetailedSession } from './trainingStatsHub';
 import { trainingConfigSummary, trainingModeLabel } from '../lib/trainingConfigSummary';
 import { TRAINING_EXERCISE_CATALOG } from '../catalog/trainingExerciseCatalog';
 import { analyzeTrainingImpacts } from './trainingImpactStats';
+import { analyzeClockSequence, type ClockMode } from './trainingCheckoutClock';
 
 // Only explicit historical rule values; do not group legacy unknown exercises as equivalent.
-const configFields = ['mode','variant','variantId','target','targets','goal','maxDarts','dartLimit','rounds','visits','seconds','avg','preset','mistakesAllowed','hardcore','startScore','start','outMode','inMode','checkoutScore','rule','challengeTarget','challengeRule','challengeId','exerciseType','groupingHits','groupingMin','groupingMax','doublesTargets','sequence','bonusTarget','arcadeId','catalogChallengeId','catalogLine','catalogAssignments','catalogGhost','comparisonPlayerCount','catalogVariant','catalogRounds','catalogTarget','catalogStep','catalogMin','catalogMax','catalogLives','catalogSeed','chainVariant','chainFormat','chainDarts','chainGoal','clockIncludeBull','clockScoreMode','halfItStartScore','sequenceObjectives','sequenceScoreMode','doublesBonusTarget','doublesTargetMode'] as const;
+const configFields = ['mode','sourceMode','finishDoubleOut','clockIncludeBull','variant','variantId','target','targets','goal','maxDarts','dartLimit','rounds','visits','seconds','startLevel','avg','preset','mistakesAllowed','hardcore','startScore','start','outMode','inMode','checkoutScore','rule','challengeTarget','challengeRule','challengeId','exerciseType','groupingHits','groupingMin','groupingMax','doublesTargets','sequence','bonusTarget','arcadeId','catalogChallengeId','catalogLine','catalogAssignments','catalogGhost','comparisonPlayerCount','catalogVariant','catalogRounds','catalogTarget','catalogStep','catalogMin','catalogMax','catalogLives','catalogSeed','chainVariant','chainFormat','chainDarts','chainGoal','clockScoreMode','halfItStartScore','sequenceObjectives','sequenceScoreMode','doublesBonusTarget','doublesTargetMode'] as const;
 export function trainingComparisonGroups(rows: readonly TrainingDetailedSession[]) {
   const groups = new Map<string,{key:string;label:string;rows:TrainingDetailedSession[]}>();
   const seen=new Set<string>();
@@ -44,6 +45,24 @@ export function compareSessionImpacts(row:TrainingDetailedSession){return analyz
 export function comparisonPrecision(row:TrainingDetailedSession):{label:string;value:number}|null{
   const id=String(row.metrics?.exerciseId||row.config?.exerciseId||'');
   const exercise=TRAINING_EXERCISE_CATALOG.find(e=>e.id===id);
+  if(row.modeId==='training_clock'){
+    const mode=row.config?.mode as ClockMode,targets=row.metrics?.targetsCompleted;
+    if(!row.darts||typeof targets!=='number'||compareSessionImpacts(row).exact!==1)return null;
+    const visits=row.visitHistory?.length?row.visitHistory:row.telemetry?.visits;
+    if(!Array.isArray(visits))return null;
+    const labels=visits.flatMap(v=>v.darts.map((d:any)=>['S','D','T'].includes(d.bed)?`${d.bed}${d.segment??d.value}`:d.bed));
+    const result=analyzeClockSequence(mode,labels,{darts:row.darts,hits:row.hits,targets});
+    return result?{label:`Horloge · ${mode}`,value:100*result.hits/result.darts}:null;
+  }
+  if(row.modeId==='training_repeat_master'||row.modeId==='training_super_bull'){
+    const impacts=compareSessionImpacts(row);
+    if(impacts.exact!==1||!row.darts)return null;
+    const target=row.modeId==='training_super_bull'?'BULL25 + BULL50':String(row.config?.target||'').toUpperCase();
+    const segment=/^([SDT])([1-9]|1[0-9]|20)$/.exec(target);
+    const hits=target==='BULL25 + BULL50'?impacts.beds.BULL+impacts.beds.DBULL:target==='BULL'?impacts.beds.BULL:target==='DBULL'?impacts.beds.DBULL:segment?impacts.segments[Number(segment[2])-1][segment[1] as 'S'|'D'|'T']:null;
+    if(hits===null||hits!==row.hits)return null;
+    return {label:target,value:100*hits/row.darts};
+  }
   if(row.modeId!=='training_lab'||exercise?.engine!=='target_hits'||!exercise.target||row.metrics?.precisionUnavailable===true||Number(row.metrics?.aggregatedDarts||0)!==0||!Number.isInteger(row.darts)||row.darts<=0||!Number.isInteger(row.hits)||row.hits<0||row.hits>row.darts)return null;
   const measured=row.metrics?.accuracyPct;
   if(typeof measured!=='number'||!Number.isFinite(measured)||Math.abs(measured-100*row.hits/row.darts)>1)return null;
@@ -84,6 +103,7 @@ export function historicalRhythm(rows:readonly TrainingDetailedSession[]) {
   if(groups.length===1)for(const row of groups[0].rows){
     // Challenge logs may interleave players and reconstruct synthetic groups of three.
     // Do not infer actual throw position from such logs.
+    if(row.modeId==='training_clock')continue;
     if(row.modeId==='training_challenges'&&row.visitHistory?.some(v=>typeof v?.hit==='string'||typeof v?.zone==='string'))continue;
     const a=compareSessionImpacts(row);if(a.exact!==1)continue;sessions++;
     a.positions.forEach((p,i)=>{const s=slots[i];s.count+=p.known;s.points+=p.points;s.sumSquares+=p.sumSquares;s.misses+=p.misses;});

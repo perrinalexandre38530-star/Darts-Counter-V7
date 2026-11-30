@@ -1,4 +1,6 @@
-import { cleanNews, cleanEvent, freshLive, isEditorialRecord } from "./liveDataQuality";
+import { liveEndpoint } from "./liveEndpoint";
+import { fixtureIdentityKey, stableFixtureMatchId, withoutFinishedFixtures } from "./fixtureIdentity";
+import { cleanNews, cleanEvent, freshLive, isEditorialRecord, hasCompleteResult } from "./liveDataQuality";
 import {agendaBroadcastFromRaw} from "../pages/agenda/liveAgendaVisual";
 import type { SportId } from "../contexts/SportContext";
 import { compressToUTF16, decompressFromUTF16 } from "lz-string";
@@ -60,13 +62,13 @@ type CachedEnvelope = {
 };
 
 function qualityOverview(data: SportLiveOverview): SportLiveOverview {
-  const results = (data.results || []).filter(row => !isEditorialRecord(row));
+  const results = (data.results || []).filter(row => !isEditorialRecord(row) && hasCompleteResult(row));
   const footballIds = new Set(data.sport === "foot" ? results.filter(row=>["football-data.org","thesportsdb"].includes(String(row.sourceName||"").toLowerCase())).map(row=>`${String(row.sourceName||"").toLowerCase()}|draw-${row.id}`) : []);
   return {
     ...data,
     live: (data.live || []).filter(row => freshLive(row)),
     results,
-    fixtures: (data.fixtures || []).filter(row => !isEditorialRecord(row)),
+    fixtures: withoutFinishedFixtures((data.fixtures || []).filter(row => !isEditorialRecord(row)), results, (data.live || []).filter(row => freshLive(row))),
     events: (data.events || []).filter(row => !isEditorialRecord(row) && !footballIds.has(`${String(row.sourceName||"").toLowerCase()}|${row.id}`) && (row.status !== "live" || freshLive(row))).map(cleanEvent),
     news: (data.news || []).map(cleanNews),
   };
@@ -112,6 +114,9 @@ function normalizedKey(value: unknown) {
 }
 
 function rowKey(row: any, fallback: string) {
+  if(fallback==="result" && /^(openfootball|opendota|sportsdb)-/.test(String(row?.id||""))) return JSON.stringify([row.sourceName,row.id]);
+  if (fallback === "fixture") return fixtureIdentityKey(row);
+  if (fallback === "result") { const stable = stableFixtureMatchId(row,"result"); if(stable) return stable; }
   const competition = normalizedKey(row?.competition || row?.sourceName || "");
   const title = normalizedKey(row?.title || "");
   const winner = normalizedKey(row?.winner?.name || "");
@@ -127,9 +132,9 @@ function rowKey(row: any, fallback: string) {
   if (fallback === "event" && title) return `event:${title}|${date}|${normalizedKey(row?.status)}`;
   if (fallback === "result" && (winner || loser)) {
     const score = `${row?.winner?.score ?? ""}|${row?.loser?.score ?? ""}`;
-    return `result:${competition}|${winner}|${loser}|${score}|${date}`;
+    return JSON.stringify([normalizedKey(row?.sourceName),competition,normalizedKey(row?.round),row?.winner?.id?["id",row.winner.id]:["name",winner],row?.loser?.id?["id",row.loser.id]:["name",loser],score,date]);
   }
-  if (fallback === "fixture" && players) return `fixture:${competition}|${players}|${date}`;
+
 
   const id = String(row?.id || "").trim();
   if (id) return `id:${id}`;
@@ -200,6 +205,8 @@ export function mergeSportLiveOverview(previous: SportLiveOverview | null | unde
   incoming = qualityOverview(incoming);
   if (!previous || previous.sport !== incoming.sport) return incoming;
   previous = qualityOverview(previous);
+  const results = mergeRows(incoming.results, previous.results, CACHE_RESULT_LIMIT, "result");
+  const live = phase === "fast" ? (Array.isArray(incoming.live) ? incoming.live : []) : ((incoming.live || []).length ? incoming.live : previous.live);
   return {
     ...previous,
     ...incoming,
@@ -210,12 +217,14 @@ export function mergeSportLiveOverview(previous: SportLiveOverview | null | unde
     dataAsOf: incoming.dataAsOf || previous.dataAsOf || null,
     liveAvailable: phase === "fast" ? !!incoming.liveAvailable : (!!incoming.liveAvailable || !!previous.liveAvailable),
     liveReason: phase === "fast" ? (incoming.liveReason ?? previous.liveReason ?? null) : (incoming.liveAvailable ? incoming.liveReason : previous.liveReason ?? incoming.liveReason ?? null),
-    live: phase === "fast" ? (Array.isArray(incoming.live) ? incoming.live : []) : ((incoming.live || []).length ? incoming.live : previous.live),
-    fixtures: mergeRows(incoming.fixtures, previous.fixtures, CACHE_FIXTURE_LIMIT, "fixture"),
-    results: mergeRows(incoming.results, previous.results, CACHE_RESULT_LIMIT, "result"),
+    live,
+    fixtures: withoutFinishedFixtures(mergeRows(incoming.fixtures, previous.fixtures, CACHE_FIXTURE_LIMIT, "fixture"), results, (live || []).filter(row=>freshLive(row))),
+    results,
     events: mergeRows(incoming.events, previous.events?.filter(row=>row.status!=="live" || phase==="full" || phase==="archive" || phase==="calendar"), CACHE_EVENT_LIMIT, "event"),
     news: mergeRows(incoming.news, previous.news, CACHE_NEWS_LIMIT, "news"),
     intelligence: incoming.intelligence ?? previous.intelligence ?? null,
+    scoreDiagnostics: incoming.scoreDiagnostics ?? previous.scoreDiagnostics,
+    transportError: phase === "fast" ? incoming.transportError : incoming.transportError || previous.transportError,
     warnings: uniqWarnings(incoming.warnings, previous.warnings),
   };
 }
@@ -263,24 +272,25 @@ export function getCachedSportLiveOverviewSavedAt(sport: SportId, lang?: string)
 
 export type SportLiveFetchPhase = "fast" | "full" | "deep" | "archive" | "calendar";
 
-export async function fetchSportLiveOverview(sport: SportId, signal?: AbortSignal, lang?: string, phase: SportLiveFetchPhase = "full"): Promise<SportLiveOverview> {
+export async function fetchSportLiveOverview(sport: SportId, signal?: AbortSignal, lang?: string, phase: SportLiveFetchPhase = "fast"): Promise<SportLiveOverview> {
   if (!isSupportedSport(sport)) return emptyOverview(sport);
 
   try {
     const locale = localeCode(lang);
-    const response = await fetch(`/api/sports-live/${encodeURIComponent(sport)}/overview?lang=${encodeURIComponent(locale)}&phase=${encodeURIComponent(phase)}&v=18`, {
+    const response = await fetch(liveEndpoint(`/api/sports-live/${encodeURIComponent(sport)}/overview?lang=${encodeURIComponent(locale)}&phase=${encodeURIComponent(phase === "full" ? "journal" : phase)}&v=283`), {
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "default",
       signal,
     });
     const body = await response.json().catch(() => null) as any;
-    if (!response.ok) {
-      throw new Error(String(body?.message || body?.error || `LIVE SPORTS HTTP ${response.status}`));
+    if (!response.ok || !body || body.sport !== sport || !Array.isArray(body.results) || !Array.isArray(body.live)) {
+      throw new Error(String(body?.message || body?.error || `LIVE SPORTS : réponse API invalide (HTTP ${response.status})`));
     }
     const overview: SportLiveOverview = {
       ...emptyOverview(sport),
       ...(body || {}),
+      transportError: null,
       sport,
       automaticData: !!body?.automaticData,
       configured: !!body?.configured,
@@ -295,10 +305,13 @@ export async function fetchSportLiveOverview(sport: SportId, signal?: AbortSigna
     return writeCache(sport, lang, overview, phase);
   } catch (error) {
     const cached = getCachedSportLiveOverview(sport, lang);
+    if (signal?.aborted) throw error;
     if (cached) {
       return {
         ...cached,
-        warnings: uniqWarnings(["Mode hors ligne : dernière donnée LIVE mise en cache."], cached.warnings),
+        live: [], liveAvailable:false,
+        transportError: error instanceof Error?error.message:"Réseau indisponible",
+        warnings: uniqWarnings([`Connexion LIVE SPORTS impossible : ${error instanceof Error?error.message:"réseau indisponible"}. Dernières données en cache.`], cached.warnings),
       };
     }
     throw error;

@@ -200,6 +200,7 @@ export default function SuperBullPlay({ config, onExit }: { config: any; onExit:
           ...recentVisits.map((row,i)=>({label:`VOLÉE ${visits.length-i}`,value:`${row.reduce((sum,d)=>sum+d.score,0)} pts`,sub:`${row.filter(d=>d.bull||d.dbull).length}/${row.length} centre`}))
         ]}
         kpis={[
+          { label: "DARTS", value: `${allDarts.length}/${maxDarts}` },
           { label: "BULL25", value: bulls },
           { label: "BULL50", value: dbulls },
           { label: "PRÉCISION", value: `${Math.round(accuracy)}%` },
@@ -216,6 +217,7 @@ export default function SuperBullPlay({ config, onExit }: { config: any; onExit:
       </TrainingPlayLayout>
 
       <TrainingResultModal
+        precisionAvailable={true}
         open={!!result}
         success={!!result?.success}
         title={result?.success ? "SUPER BULL RÉUSSI" : "LIMITE ATTEINTE"}

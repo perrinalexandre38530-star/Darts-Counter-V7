@@ -85,13 +85,13 @@ export default function PrecisionGauntletPlay({ config, onExit }: { config: any;
     (darts: TrainingDart[]) => {
       if (endedRef.current || !darts.length) return;
       const data = dataRef.current;
-      appendTrainingVisit(visitHistoryRef.current, darts, {
-        roundIndex: data.targetIndex,
-        result: targets[data.targetIndex] || null,
-      });
+      const processed: TrainingDart[] = [];
+      const visitMeta = { roundIndex: data.targetIndex, result: targets[data.targetIndex] || null };
+      const commitVisit = () => appendTrainingVisit(visitHistoryRef.current, processed, visitMeta);
 
       for (const dart of darts) {
         if (endedRef.current || data.targetIndex >= targets.length) break;
+        processed.push(dart);
         const expected = targets[data.targetIndex];
         data.darts += 1;
         data.points += dart.score;
@@ -104,6 +104,7 @@ export default function PrecisionGauntletPlay({ config, onExit }: { config: any;
 
           if (data.targetIndex >= targets.length) {
             rerender();
+            commitVisit();
             finish(true);
             return;
           }
@@ -112,12 +113,14 @@ export default function PrecisionGauntletPlay({ config, onExit }: { config: any;
           data.currentStreak = 0;
           if (data.mistakes > mistakesAllowed) {
             rerender();
+            commitVisit();
             finish(false);
             return;
           }
         }
       }
 
+      commitVisit();
       rerender();
     },
     [finish, mistakesAllowed, targets]
@@ -151,7 +154,7 @@ export default function PrecisionGauntletPlay({ config, onExit }: { config: any;
         kpis={[
           { label: "VALIDÉS", value: `${data.targetIndex}/${targets.length}` },
           { label: "PRÉCISION", value: `${Math.round(accuracy)}%` },
-          { label: "ERREURS", value: data.mistakes },
+          { label: "ERREURS", value: `${data.mistakes}/${mistakesAllowed}` },
           { label: "DARTS", value: data.darts },
         ]}
       >
@@ -168,6 +171,7 @@ export default function PrecisionGauntletPlay({ config, onExit }: { config: any;
       </TrainingPlayLayout>
 
       <TrainingResultModal
+        precisionAvailable={true}
         open={!!result}
         success={!!result?.success}
         title={result?.success ? "Gauntlet terminé" : "Parcours interrompu"}

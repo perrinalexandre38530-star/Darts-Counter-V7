@@ -1,6 +1,8 @@
+import { collectPublicScores, collectOpenFootballHistory, type ScoreDiagnostic } from "../../../src/sportsLive/publicScoreProviders";
+import { fixtureIdentityKey, withoutFinishedFixtures } from "../../../src/sportsLive/fixtureIdentity";
 import { footballSearchPlan, footballFinalRows, footballProviderCountry } from "../../../src/sportsLive/footballHistorySearch";
-import { readManagedOverview, searchManagedResults } from "../../../src/sportsLive/managedOverview";
-import { cleanNews, cleanEvent, freshLive, isEditorialRecord } from "../../../src/sportsLive/liveDataQuality";
+import { readManagedOverview, searchManagedResults, projectManagedFeedRows } from "../../../src/sportsLive/managedOverview";
+import { cleanNews, cleanEvent, freshLive, isEditorialRecord, hasCompleteResult } from "../../../src/sportsLive/liveDataQuality";
 import { safeLiveLogoUrl, shareCompetitionLogos } from "../../../src/sportsLive/liveLogoBank";
 import { logoAssetKey, logoContentType, fetchLogoAsset } from "../../../src/sportsLive/liveLogoCache";
 import { normalizeDartsOrganizations, directoryHttps, type DartsOrganizationRef } from "../../../src/sportsLive/dartsOrganizationMetadata";
@@ -25,6 +27,12 @@ type Env = {
   DARTUP_PARTNER_FEED_TOKEN?: string;
   DARTUP_PARTNER_HISTORY_URL?: string;
   TABLE_TENNIS_API_KEY?: string;
+  SPORTSDB_API_KEY?: string;
+  OPENDOTA_API_KEY?: string;
+  /** Authorized score relay using the existing official competition JSON schema. */
+  LIVE_MULTISPORT_FEED_URL?: string;
+  LIVE_MULTISPORT_FEED_TOKEN?: string;
+  LIVE_MULTISPORT_FEED_SPORTS?: string;
   OPENAI_API_KEY?: string;
   FOOTBALL_DATA_API_KEY?: string;
   LIVE_OFFICIAL_BUCKET?: R2Bucket;
@@ -594,7 +602,7 @@ function normalizeTtResult(v: any, i: number): NormalResult {
 function payloadRows(body: any, keys: string[] = []): any[] {
   if (Array.isArray(body)) return body;
   if (Array.isArray(body?.data)) return body.data;
-  for (const key of keys) if (Array.isArray(body?.[key])) return body[key];
+  for (const key of keys) { if (Array.isArray(body?.[key])) return body[key]; if (Array.isArray(body?.data?.[key])) return body.data[key]; }
   return [];
 }
 
@@ -730,8 +738,8 @@ async function authorizedDartUpFeed(env: Env, supplied?: any): Promise<DartsSupp
     const readMatch = (row: any, i: number, live: boolean): NormalMatch | null => {
       const competition = partnerText(row?.competition);
       const startsAt = validDartsPartnerDate(row?.startsAt);
-      const players = arr(row?.players).slice(0, 2).map((p: any) => ({ name: partnerText(p?.name), score: validPartnerScore(p?.score), ...playerMetadata(p) }));
-      if (!competition || !startsAt || players.length !== 2 || players.some(p => !p.name)) return null;
+      const players = arr(row?.players).map((p: any) => ({ name: partnerText(p?.name), score: validPartnerScore(p?.score), ...playerMetadata(p) }));
+      if (!competition || !startsAt || players.length !== 2 || players.some(p => !p.name) || !distinctOfficialPlayers(players[0],players[1]) || /^(cancelled|canceled|postponed|finished|completed|abandoned)$/i.test(str(row?.status).trim())) return null;
       if (live && players.some(p => p.score === null)) return null;
       return { id: `dartup-${live ? "live" : "fixture"}-${partnerText(row?.id, 100) || i}`, liveAsOf:live?generatedAt:null,
         competition, round: partnerText(row?.round) || null, startsAt, date: startsAt.slice(0, 10), players,
@@ -830,7 +838,7 @@ async function authorizedDartConnectScores(env: Env, supplied?: any): Promise<Da
       if(field==="live" && !fresh) {if(arr(body.live).length)out.warnings.push("DartConnect : direct périmé ou non horodaté, masqué.");continue;}
       for(const row of arr(body[field]).slice(0,field==="live"?500:1500)) {
         const id=identifier(row),competition=partnerText(row?.competition),startsAt=dartConnectDate(row?.startsAt),players=arr(row?.players).map(player);
-        if(!id || !competition || !startsAt || players.length!==2 || players.some(p=>!p.name || (field==="live" && p.score===null)) || !add("match",id))continue;
+        if(!id || !competition || !startsAt || players.length!==2 || players.some(p=>!p.name || (field==="live" && p.score===null)) || !distinctOfficialPlayers(players[0],players[1]) || /^(cancelled|canceled|postponed|finished|completed|abandoned)$/i.test(str(row?.status).trim()) || !add("match",id))continue;
         out[field].push({id:`dartconnect-match-${id}`,liveAsOf:field==="live" ? generatedAt : null,competition,startsAt,date:startsAt.slice(0,10),players,round:partnerText(row.round)||null,competitionMeta:dartConnectMeta(row),broadcast:explicitBroadcast(row?.broadcast),sourceName:"DartConnect",sourceUrl:link(row)});
       }
     }
@@ -939,7 +947,7 @@ async function tableTennisOverview(key: string, depth: "fast" | "deep" = "fast")
     return {
       status: usage.status,
       ttl: 300,
-      payload: { configured: false, automaticData: false, provider: "tabletennisapi", liveAvailable: false, liveReason: "Clé Table Tennis API invalide ou indisponible.", live: [], fixtures: [], results: [], warnings: [`Table Tennis API usage HTTP ${usage.status}`] },
+      payload: { sport:"pingpong", plan:"free", dataAsOf:new Date().toISOString(), configured: false, automaticData: false, provider: "tabletennisapi", liveAvailable: false, liveReason: "Clé Table Tennis API invalide ou indisponible.", live: [], fixtures: [], results: [], warnings: [`Table Tennis API usage HTTP ${usage.status}`] },
     };
   }
   const plan = str(usage.body?.data?.plan?.key || usage.body?.data?.plan || usage.body?.meta?.plan || "free").toLowerCase();
@@ -1001,12 +1009,38 @@ async function tableTennisOverview(key: string, depth: "fast" | "deep" = "fast")
       dataAsOf: new Date().toISOString(),
       liveAvailable: !!live.ok,
       liveReason: live.ok ? null : "Le direct Ping-Pong à haute fréquence nécessite un plan Table Tennis API Live/Complete.",
-      live: liveRows.map(normalizeTtMatch).slice(0, 80),
-      fixtures: fixtureRows.map(normalizeTtMatch).slice(0, depth === "deep" ? 240 : 100),
-      results: resultRows.map(normalizeTtResult).slice(0, depth === "deep" ? 300 : 120),
+      live: liveRows.map(normalizeTtMatch).map(row=>({...row,sourceName:"Table Tennis API",sourceUrl:"https://tabletennisapi.com/"})).slice(0, 80),
+      fixtures: fixtureRows.map(normalizeTtMatch).map(row=>({...row,sourceName:"Table Tennis API",sourceUrl:"https://tabletennisapi.com/"})).slice(0, depth === "deep" ? 240 : 100),
+      results: resultRows.map(normalizeTtResult).map(row=>({...row,sourceName:"Table Tennis API",sourceUrl:"https://tabletennisapi.com/"})).slice(0, depth === "deep" ? 300 : 120),
       warnings,
     },
   };
+}
+
+
+// Quota-safe snapshot shared by the fast, calendar, archive and deep phases.
+// A free key has 50 counted calls/day; 2 calls per snapshot every 2 hours = 24/day
+// in steady state (manual history queries and simultaneous edge misses are additional).
+type TtSnapshotPage={status:number;ttl:number;payload:any};
+let ttSnapshotInFlight:Promise<TtSnapshotPage>|null=null;
+let ttLocalSnapshot:{savedAt:number;page:TtSnapshotPage}|null=null;
+async function cachedTableTennisOverview(env:Env,key:string) {
+  const storageKey="sports-live-provider/v282/tabletennis-overview.json";
+  const fresh=(snapshot:any)=>snapshot?.page?.payload?.sport==="pingpong" && Date.now()-Number(snapshot.savedAt)>=0 && Date.now()-Number(snapshot.savedAt)<(snapshot.page.payload.plan==="live"||snapshot.page.payload.plan==="complete"?60_000:2*60*60_000);
+  if(fresh(ttLocalSnapshot))return ttLocalSnapshot!.page;
+  if(ttSnapshotInFlight)return ttSnapshotInFlight;
+  ttSnapshotInFlight=(async()=>{
+    let previous=ttLocalSnapshot;
+    try{const hit=await env.USER_DATA_BUCKET?.get(storageKey);if(hit){const snapshot=JSON.parse(await hit.text());if(fresh(snapshot)){ttLocalSnapshot=snapshot;return snapshot.page;}if(snapshot?.page?.payload?.sport==="pingpong")previous=snapshot;}}catch{}
+    const page=await tableTennisOverview(key,"fast").catch(()=>({status:503,ttl:120,payload:{sport:"pingpong",configured:false,automaticData:false,provider:"tabletennisapi",plan:"free",dataAsOf:new Date().toISOString(),liveAvailable:false,liveReason:"Table Tennis API inaccessible.",live:[],fixtures:[],results:[],warnings:["Table Tennis API indisponible."]}}));
+    const observed=arr(page.payload.results).filter(hasCompleteResult);
+    const results=mergeCentralResults(observed,arr(previous?.page.payload.results).filter(hasCompleteResult)).slice(0,2000);
+    const merged={...page,payload:{...page.payload, sport:"pingpong",results,providerScoreCount:observed.length,providerScoreAt:page.payload.dataAsOf||new Date().toISOString(),configured:!!page.payload.configured||results.length>0,live:arr(page.payload.live).map(row=>({...row,liveAsOf:page.payload.dataAsOf})),warnings:page.payload.warnings||[]}};
+    const snapshot={savedAt:Date.now(),page:merged};ttLocalSnapshot=snapshot;
+    try{await env.USER_DATA_BUCKET?.put(storageKey,JSON.stringify(snapshot),{httpMetadata:{contentType:"application/json"}});}catch{}
+    return merged;
+  })();
+  try{return await ttSnapshotInFlight;}finally{ttSnapshotInFlight=null;}
 }
 
 
@@ -1181,6 +1215,7 @@ type CentralLiveArchive = {
   sport: string;
   lang: string;
   updatedAt: string;
+  calendarCollectedAt?: string;
   results: NormalResult[];
   fixtures: NormalMatch[];
   events: NormalEvent[];
@@ -1332,17 +1367,13 @@ function centralResultKey(row: NormalResult) {
   return `${normalizeHeadlineKey(String(row.competition || ""))}|${normalizeHeadlineKey(String(row.round || ""))}|${String(row.playedOn || "").slice(0,10)}|${names}|${scores}`;
 }
 
-function centralFixtureKey(row: NormalMatch) {
-  if (String(row.id||"").startsWith("managed-")) return row.id;
-  const players = arr(row.players).map((p) => normalizeHeadlineKey(String(p?.name || ""))).sort().join("|");
-  return `${normalizeHeadlineKey(String(row.competition || ""))}|${normalizeHeadlineKey(String(row.round || ""))}|${String(row.startsAt || row.date || "").slice(0,16)}|${players}`;
-}
+function centralFixtureKey(row: NormalMatch) { return fixtureIdentityKey(row); }
 
 function mergeCentralResults(fresh: NormalResult[], previous: NormalResult[]) {
   const out: NormalResult[] = [];
   const seen = new Set<string>();
   for (const row of [...fresh, ...previous]) {
-    const key = stableDartsResultKey(row) || centralResultKey(row);
+    const key = /^(openfootball|opendota|sportsdb)-/.test(row.id||"")?JSON.stringify([row.sourceName,row.id]):stableDartsResultKey(row) || centralResultKey(row);
     if (!key || seen.has(key)) continue;
     seen.add(key); out.push(row);
     if (out.length >= CENTRAL_ARCHIVE_LIMIT) break;
@@ -1375,7 +1406,7 @@ async function readCentralLiveArchive(env: Env, sport: string, lang: string): Pr
     const parsed = JSON.parse(await object.text()) as CentralLiveArchive;
     if (!parsed || parsed.version !== 1 || parsed.sport !== sport) return null;
     return {...parsed, results:(parsed.results || []).filter(row=>!isEditorialRecord(row)),
-      fixtures:(parsed.fixtures || []).filter(row=>!isEditorialRecord(row)),
+      fixtures:withoutFinishedFixtures((parsed.fixtures || []).filter(row=>!isEditorialRecord(row)), parsed.results || []),
       events:(parsed.events || []).filter(row=>!isEditorialRecord(row) && row.status!=="live").map(cleanEvent)};
   } catch { return null; }
 }
@@ -1409,10 +1440,10 @@ async function persistAndMergeCentralArchive(env: Env, sport: string, lang: stri
   if (!bucket) return { ...payload, archiveStorage: { enabled:false, persistent:false, reason:"R2 binding unavailable" } };
   const previous = await readCentralLiveArchive(env, sport, lang);
   const minimizeDarts = (rows: NormalResult[]) => sport === "darts" ? rows.map(({raw: _raw,...row})=>row) : rows;
-  const results = mergeCentralResults(minimizeDarts(arr(payload?.results) as NormalResult[]), minimizeDarts(previous?.results || []));
-  const fixtures = mergeCentralFixtures(arr(payload?.fixtures) as NormalMatch[], previous?.fixtures || []);
+  const results = mergeCentralResults(minimizeDarts(arr(payload?.results) as NormalResult[]).filter(hasCompleteResult), minimizeDarts(previous?.results || []).filter(hasCompleteResult));
+  const fixtures = withoutFinishedFixtures(mergeCentralFixtures(arr(payload?.fixtures) as NormalMatch[], previous?.fixtures || []), results);
   const events = mergeCentralEvents(arr(payload?.events) as NormalEvent[], previous?.events || []);
-  const doc: CentralLiveArchive = { version:1, sport, lang, updatedAt:new Date().toISOString(), results, fixtures, events };
+  const doc: CentralLiveArchive = { version:1, sport, lang, updatedAt:new Date().toISOString(), calendarCollectedAt:payload.plan==="calendar" && (arr(payload.fixtures).length||arr(payload.events).length) ? new Date().toISOString() : previous?.calendarCollectedAt, results, fixtures, events };
   try {
     await bucket.put(centralArchiveKey(sport, lang), JSON.stringify(doc), {
       httpMetadata:{ contentType:"application/json; charset=utf-8", cacheControl:"public, max-age=300" },
@@ -3490,7 +3521,7 @@ DIRECT_CALENDAR_PAGES.darts.push(
 
 async function archiveOverview(env: Env, sport: string, lang: string) {
   const central = await readCentralLiveArchive(env, sport, lang);
-  if (archiveIsFresh(central, CENTRAL_ARCHIVE_FRESH_MS) && !!(central?.results?.length || central?.events?.length)) {
+  if (archiveIsFresh(central, CENTRAL_ARCHIVE_FRESH_MS) && !!central?.results?.some(hasCompleteResult)) {
     const index = await readCentralCompetitionIndex(env, sport, lang);
     return { status:200, ttl:3600, payload:{
       sport, configured:true, automaticData:true, provider:"official_links", plan:"archive-central",
@@ -3521,7 +3552,7 @@ async function archiveOverview(env: Env, sport: string, lang: string) {
 
 async function calendarOverview(env: Env, sport: string, lang: string) {
   const central = await readCentralLiveArchive(env, sport, lang);
-  if (archiveIsFresh(central, CENTRAL_CALENDAR_FRESH_MS) && (central?.fixtures?.length || central?.events?.length)) {
+  if (central?.calendarCollectedAt && archiveIsFresh({...central,updatedAt:central.calendarCollectedAt}, CENTRAL_CALENDAR_FRESH_MS) && (central?.fixtures?.length || central?.events?.length)) {
     const index = await readCentralCompetitionIndex(env, sport, lang);
     return { status:200, ttl:900, payload:{
       sport, configured:true, automaticData:true, provider:"official_links", plan:"calendar-central",
@@ -3532,11 +3563,11 @@ async function calendarOverview(env: Env, sport: string, lang: string) {
       warnings:[],
     } };
   }
-  const base = await fastOverview(env,sport,lang);
+  const base = await fastOverview(env,sport,lang,true);
   const events = (arr(base.payload?.events) as NormalEvent[]).filter(row=>row.status==="upcoming"&&!isEditorialRecord(row));
-  const fixtures = arr(base.payload?.fixtures) as NormalMatch[];
+  const fixtures = withoutFinishedFixtures(arr(base.payload?.fixtures) as NormalMatch[], arr(base.payload?.results), arr(base.payload?.live).filter(row=>freshLive(row)));
   const payload = await persistAndMergeCentralArchive(env,sport,lang,{...base.payload,plan:"calendar",live:[],liveAvailable:false,
-    results:[],news:[],fixtures,events,configured:fixtures.length>0||events.length>0,automaticData:fixtures.length>0||events.length>0});
+    results:arr(base.payload?.results),news:[],fixtures,events,configured:fixtures.length>0||events.length>0,automaticData:fixtures.length>0||events.length>0});
   return {status:200,ttl:900,payload};
 }
 
@@ -3897,7 +3928,6 @@ async function directDartsResults(lang: string, depth: "fast" | "deep" = "deep")
   return { results: diversifyDartsResults(results, depth === "deep" ? 50_000 : 100), fixtures: fixtures.slice(0, depth === "deep" ? 50_000 : 64), events: events.slice(0, depth === "deep" ? 50_000 : 500) };
 }
 
-const SPORTSDB_BASE = "https://www.thesportsdb.com/api/v1/json/123";
 const FOOTBALL_DATA_BASE = "https://api.football-data.org/v4";
 
 // Authorized data only. The authenticated provider is queried lazily, when the
@@ -4459,29 +4489,39 @@ async function genericSportsResultsSearch(env: Env, sport: string, request: URL)
   const offset = Math.min(50_000, Math.max(0, Math.floor(Number(sp.get("offset") || 0) || 0)));
   const lang = partnerText(sp.get("lang"),8).toLowerCase();
   const archiveLanguage = /^[a-z]{2}(-[a-z]{2})?$/.test(lang) ? lang : "fr";
+  const providerCursor=sp.get("cursor")||"";
+  const skipProviders=sp.get("skipProviders")==="1";
   const [stored,managed,football,pingpong] = await Promise.all([
     readCentralLiveArchive(env,sport,archiveLanguage).then(async value=>value || (archiveLanguage !== "fr" ? await readCentralLiveArchive(env,sport,"fr") : null)),
     searchManagedResults(managedBucket(env),sport,row=>searchResultMatches(row,filters),sp.get("managedCursor")||"",sp.get("skipManaged")==="1"),
-    sport==="foot"?footballHistoryProvider(env,filters,sp.get("cursor")||"",sp.get("skipProviders")==="1"):Promise.resolve(null),
+    sport==="foot"&&!providerCursor.startsWith("of:")?footballHistoryProvider(env,filters,providerCursor,skipProviders):Promise.resolve(null),
     sport==="pingpong"?pingpongHistoryProvider(env,filters,sp.get("cursor")||"",sp.get("skipProviders")==="1"):Promise.resolve(null),
   ]);
-  const archived = (stored?.results || []).filter((row)=>searchResultMatches(row,filters))
+  const openFootball=sport==="foot"&&!skipProviders&&(!filters.source||searchValue("OpenFootball").includes(searchValue(filters.source)))&&(providerCursor.startsWith("of:")||!providerCursor&&!football?.results.length&&(!football?.nextCursor||football?.state==="restricted"||football?.state==="unavailable"))
+    ?await collectOpenFootballHistory(filters,providerCursor,(url)=>timedFetch(url,{headers:{Accept:"application/json"}},4500)).catch(()=>null):null;
+  const openRows=arr(openFootball?.results).filter(hasCompleteResult).filter(row=>searchResultMatches(row,filters)) as NormalResult[];
+  const archived = (stored?.results || []).filter((row)=>hasCompleteResult(row)&&searchResultMatches(row,filters))
     .sort((a,b)=>str(b.playedOn).localeCompare(str(a.playedOn)));
   const skipLegacy=sp.get("skipLegacy")==="1";
   const legacy=skipLegacy?[]:archived.slice(offset,offset+80);
-  const results=mergeCentralResults([...managed.results,...(football?.results||[]),...(pingpong?.results||[]),...legacy],[]).sort((a,b)=>str(b.playedOn).localeCompare(str(a.playedOn)));
+  const cold=(!offset&&!skipLegacy&&sp.get("skipProviders")!=="1"&&!archived.some(hasCompleteResult)&&!football?.results.some(hasCompleteResult)&&!pingpong?.results.some(hasCompleteResult)&&!managed.results.some(hasCompleteResult)&&!openRows.length&&!providerCursor)
+    ?await fastOverview(env,sport,archiveLanguage).catch(()=>null):null;
+  const coldRows=arr(cold?.payload?.results).filter(hasCompleteResult).filter(row=>searchResultMatches(row,filters));
+  const results=mergeCentralResults([...managed.results,...(football?.results||[]),...(pingpong?.results||[]),...openRows,...legacy,...coldRows],[]).filter(hasCompleteResult).sort((a,b)=>str(b.playedOn).localeCompare(str(a.playedOn)));
   const sources = Array.from(new Set((stored?.results || []).map(row=>str(row.sourceName).trim()).filter(Boolean))).slice(0,100);
   return {status:200,ttl:120,payload:{results,returned:results.length,archiveMatches:archived.length,
-    archivePersistent:!!stored||managed.results.length>0,nextArchiveOffset:!skipLegacy&&offset+80<archived.length?offset+80:null,nextProviderCursor:football?.nextCursor||null,
+    archivePersistent:!!stored||managed.results.length>0,nextArchiveOffset:!skipLegacy&&offset+80<archived.length?offset+80:null,nextProviderCursor:openFootball?openFootball.nextCursor:football?.nextCursor||null,
     nextManagedCursor:managed.nextCursor,managedScanned:managed.scanned,
     partial:true,updatedAt:stored?.updatedAt || new Date().toISOString(),
     providers:[
+      ...((cold?.payload?.scoreDiagnostics||[]) as ScoreDiagnostic[]).map(d=>({id:d.id,label:d.id,state:d.state==="connected"?"connected":d.state==="unconfigured"?"unconfigured":d.state==="unavailable"?"unavailable":"directory",count:d.count,detail:d.detail})),
       ...(pingpong?[{id:"tabletennisapi",label:"Table Tennis API",state:pingpong.state,count:pingpong.results.length,detail:pingpong.detail}]:[]),
       ...(football?[{id:"football-data",label:"football-data.org",state:football.state,count:football.results.length,detail:football.detail}]:[]),
+      ...(openFootball?[{id:"openfootball",label:"OpenFootball",state:openFootball.state,count:openRows.length,detail:openFootball.detail}]:[]),
       {id:"r2",label:"Archives MSS",state:stored ? "connected" : "unconfigured",count:legacy.length,detail:stored ? `Archive ${sport} sauvegardée ${stored.updatedAt}` : "Aucune archive persistante pour ce sport"},
       {id:"managed",label:"Imports officiels",state:managed.skipped ? "directory" : !managed.configured ? "unconfigured" : managed.warnings.length ? "unavailable" : managed.scanned ? "connected" : "directory",count:managed.results.length,detail:`${managed.scanned} fiches consultées sur cette page`},
       {id:"sources",label:"Sources indexées",state:sources.length ? "connected" : "directory",count:sources.length,detail:sources.length ? sources.join(", ") : "Les annuaires ne garantissent pas des scores directement interrogeables"},
-    ],warnings:[...managed.warnings,...(football?.warnings||[]),...(pingpong?.warnings||[]),...(!stored&&!managed.results.length&&!managed.nextCursor&&!football?.results.length&&!pingpong?.results.length?["Aucune archive de matchs trouvée sur cette page pour ce sport."]:[])]}};
+    ],warnings:[...managed.warnings,...(football?.warnings||[]),...(pingpong?.warnings||[]),...(openFootball?.warnings||[]),...(!stored&&!managed.results.length&&!managed.nextCursor&&!football?.results.length&&!pingpong?.results.length&&!coldRows.length&&!openRows.length?["Aucune archive de matchs trouvée sur cette page pour ce sport."]:[])]}};
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -4635,54 +4675,6 @@ async function tableTennisCompetitionMatches(env: Env, url: URL) {
   } catch { return {status:200,ttl:180,payload:providerNoData("pingpong",name,year,"Connexion Table Tennis API momentanément indisponible.")}; }
 }
 
-async function sportsDbFootballOverview(depth: "fast" | "deep" = "fast") {
-  const offsets = depth === "deep" ? [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7] : [-1, 0, 1, 2];
-  const settled = await Promise.allSettled(offsets.map(async (offset) => {
-    const date = dateOffsetIso(offset);
-    const response = await timedFetch(`${SPORTSDB_BASE}/eventsday.php?d=${encodeURIComponent(date)}&s=Soccer`, {
-      headers: { Accept: "application/json", "User-Agent": "MULTISPORTS-SCORING-LIVE/1.0" },
-    }, 3500);
-    if (!response.ok) throw new Error(`TheSportsDB HTTP ${response.status}`);
-    const body = await response.json().catch(() => ({})) as any;
-    return arr(body?.events);
-  }));
-  const rows = settled.flatMap((item) => item.status === "fulfilled" ? item.value : []);
-  const seen = new Set<string>();
-  const live: NormalMatch[] = [];
-  const fixtures: NormalMatch[] = [];
-  const results: NormalResult[] = [];
-  const events: NormalEvent[] = [];
-
-  rows.forEach((row, index) => {
-    const id = str(row?.idEvent) || `sportsdb-foot-${index}`;
-    if (seen.has(id)) return;
-    seen.add(id);
-    const players = sportsDbPlayers(row);
-    const [home, away] = players;
-    const competition = str(row?.strLeague || row?.strLeagueAlternate) || "Football";
-    const round = str(row?.intRound || row?.strSeason) || null;
-    const startsAt = sportsDbStartsAt(row);
-    const status = str(row?.strStatus || row?.strPostponed).toLowerCase();
-    const hasScore = home?.score !== null && home?.score !== undefined && away?.score !== null && away?.score !== undefined;
-    const isLive = /live|in progress|1st half|2nd half|halftime|extra time|penalties/.test(status);
-    const date = str(row?.dateEvent) || null;
-    const match: NormalMatch = { id, competition, round, startsAt, date, players, raw: row, sourceName: "TheSportsDB", sourceUrl: "https://www.thesportsdb.com/", competitionMeta: competitionMetaFor("foot", competition, "TheSportsDB", "https://www.thesportsdb.com/") };
-    if (home.name==="—" || away.name==="—") return;
-    if (isLive) {
-      live.push(match);
-      return;
-    }
-    if (/^(match finished|finished|ft|full time|aet|after extra time|after penalties|pen|awarded)$/i.test(status)) {
-      const reverse = hasScore && Number(away.score)>Number(home.score);
-      results.push({id,playedOn:startsAt||date,competition,round,winner:reverse?away:home,loser:reverse?home:away,sourceName:match.sourceName,sourceUrl:match.sourceUrl,competitionMeta:match.competitionMeta});
-      return;
-    }
-    if (/^(not started|ns|scheduled|timed|time to be defined|tbd)$/i.test(status) || (!status && !hasScore && !!date && date>=dateOffsetIso(0))) fixtures.push({...match,players:players.map(p=>({...p,score:null}))});
-
-  });
-
-  return { live: live.slice(0, 60), fixtures: fixtures.slice(0, depth === "deep" ? 220 : 80), results: results.slice(0, depth === "deep" ? 240 : 80), events: events.slice(0, depth === "deep" ? 120 : 40) };
-}
 
 function footballDataPlayers(row: any): NormalPlayer[] {
   const score = row?.score?.fullTime || {};
@@ -4755,7 +4747,7 @@ async function footballDataOverview(key: string, depth: "fast" | "deep" = "fast"
 
 async function footballOverview(env: Env, depth: "fast" | "deep" = "fast") {
   const warnings: string[] = [];
-  let provider = "thesportsdb";
+  let provider = "football_data";
   let data = { live: [] as NormalMatch[], fixtures: [] as NormalMatch[], results: [] as NormalResult[], events: [] as NormalEvent[] };
   const footballDataKey = str(env?.FOOTBALL_DATA_API_KEY).trim();
   if (footballDataKey) {
@@ -4763,17 +4755,11 @@ async function footballOverview(env: Env, depth: "fast" | "deep" = "fast") {
       data = await footballDataOverview(footballDataKey, depth);
       provider = "football_data";
     } catch (error: any) {
-      warnings.push(`football-data.org indisponible : ${str(error?.message || error)}. Fallback TheSportsDB activé.`);
+      warnings.push(`football-data.org indisponible : ${str(error?.message || error)}. Collecte de secours activée.`);
     }
   }
-  if (!data.live.length && !data.fixtures.length && !data.results.length && !data.events.length) {
-    try {
-      data = await sportsDbFootballOverview(depth);
-      provider = "thesportsdb";
-    } catch (error: any) {
-      warnings.push(`TheSportsDB indisponible : ${str(error?.message || error)}`);
-    }
-  }
+  // Independent score fallback is executed by fastOverview, even if fixtures exist.
+  if (!footballDataKey) warnings.push("FOOTBALL_DATA_API_KEY absente ; collecte OpenFootball sans clé activée.");
   return {
     status: 200,
     ttl: data.live.length ? 60 : 600,
@@ -4802,7 +4788,7 @@ function uniqNormalResults(rows: NormalResult[]) {
     const scores = [row.winner?.score, row.loser?.score].map((v) => v == null ? "" : String(v)).sort().join("|");
     const date = String(row.playedOn || "").slice(0, 10);
     const round = normalizeHeadlineKey(String(row.round || ""));
-    const key = stableDartsResultKey(row) || `${normalizeHeadlineKey(String(row.competition || ""))}|${date}|${round}|${names}|${scores}`;
+    const key = /^(openfootball|opendota|sportsdb)-/.test(row.id||"")?JSON.stringify([row.sourceName,row.id]):stableDartsResultKey(row) || `${normalizeHeadlineKey(String(row.competition || ""))}|${date}|${round}|${names}|${scores}`;
     if (!names || seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -4907,7 +4893,7 @@ async function enrichWithLiveIntelligence(
   };
 }
 
-async function providerFastOverview(env: Env, sport: string, lang: string) {
+async function providerFastOverview(env: Env, sport: string, lang: string, calendar = false) {
   if (sport === "darts") {
     const key = str(env?.DARTS_API_KEY).trim();
     const basePromise = key
@@ -4934,8 +4920,8 @@ async function providerFastOverview(env: Env, sport: string, lang: string) {
         ...base.payload,
         configured: !!base.payload?.configured || direct.results.length > 0 || direct.fixtures.length > 0,
         automaticData: true,
-        results: diversifyDartsResults([...(arr(base.payload?.results) as NormalResult[]), ...direct.results], 120),
-        fixtures: [...direct.fixtures, ...(arr(base.payload?.fixtures) as NormalMatch[])].slice(0, 60),
+        results: diversifyDartsResults([...(arr(base.payload?.results) as NormalResult[]), ...direct.results], calendar ? CENTRAL_ARCHIVE_LIMIT : 120),
+        fixtures: calendar ? [...(arr(base.payload?.fixtures) as NormalMatch[]), ...direct.fixtures].slice(0, CENTRAL_ARCHIVE_LIMIT) : [...direct.fixtures, ...(arr(base.payload?.fixtures) as NormalMatch[])].slice(0, 60),
         events: uniqEvents([...(arr(base.payload?.events) as NormalEvent[]), ...direct.events]).slice(0, 60),
         news: arr(base.payload?.news),
         intelligence: {
@@ -4956,8 +4942,8 @@ async function providerFastOverview(env: Env, sport: string, lang: string) {
 
   if (sport === "pingpong") {
     const key = str(env?.TABLE_TENNIS_API_KEY).trim();
-    if (key) return tableTennisOverview(key);
-    return { status: 200, ttl: 180, payload: { sport, configured: false, automaticData: false, provider: "official_links", plan: "fast", dataAsOf: new Date().toISOString(), liveAvailable: false, liveReason: "Enrichissement complet en cours.", live: [], fixtures: [], results: [], events: [], news: [], warnings: [] } };
+    if (key) return cachedTableTennisOverview(env,key);
+    return { status: 200, ttl: 180, payload: { sport, configured: false, automaticData: false, provider: "official_links", plan: "fast", dataAsOf: new Date().toISOString(), liveAvailable: false, liveReason: "TABLE_TENNIS_API_KEY absente côté Cloudflare.", live: [], fixtures: [], results: [], events: [], news: [], warnings: ["TABLE_TENNIS_API_KEY absente côté Cloudflare."] } };
   }
 
   if (sport === "foot") return footballOverview(env);
@@ -4965,17 +4951,61 @@ async function providerFastOverview(env: Env, sport: string, lang: string) {
   return { status: 200, ttl: 180, payload: { sport, configured: false, automaticData: false, provider: "official_links", plan: "fast", dataAsOf: new Date().toISOString(), liveAvailable: false, liveReason: "Enrichissement complet en cours.", live: [], fixtures: [], results: [], events: [], news: [], warnings: [] } };
 }
 
-async function fastOverview(env: Env, sport: string, lang: string) {
-  const [base, imported] = await Promise.all([providerFastOverview(env,sport,lang).catch(()=>({status:200,ttl:120,payload:{sport,configured:false,automaticData:false,provider:"official_links",liveAvailable:false,liveReason:"Collecteur principal indisponible.",live:[],fixtures:[],results:[],events:[],warnings:["Collecteur principal indisponible."]}})),readManagedOverview(managedBucket(env),sport)]);
+// A single authorized relay can deliver scores for every selectable discipline.
+// This adapter is dormant until an operator configures a real provider and token.
+async function multisportRelay(env:Env,sport:string){
+  const live:NormalMatch[]=[], fixtures:NormalMatch[]=[], results:NormalResult[]=[];
+  const id="Relais fédérations/partenaires";
+  const config=str(env.LIVE_MULTISPORT_FEED_URL).trim(),token=str(env.LIVE_MULTISPORT_FEED_TOKEN).trim();
+  const allowed=str(env.LIVE_MULTISPORT_FEED_SPORTS).split(",").map(x=>x.trim());
+  const out=(state:ScoreDiagnostic["state"],detail:string)=>({live,fixtures,results,diagnostic:{id,state,count:results.length,detail} as ScoreDiagnostic});
+  if(!config||!token||!allowed.includes(sport))return out("unconfigured","Aucun relais autorisé configuré pour cette discipline.");
+  try{
+    const url=new URL(config);if(url.protocol!=="https:"||url.username||url.password||url.port) return out("unavailable","Configuration HTTPS invalide.");
+    url.searchParams.set("sport",sport);
+    const response=await timedFetch(url,{redirect:"error",headers:{Accept:"application/json",Authorization:`Bearer ${token}`}},4500);
+    if(!response.ok)return out("unavailable",`HTTP ${response.status}`);
+    if(Number(response.headers.get("content-length"))>2_000_000)return out("unavailable","Réponse trop volumineuse.");
+    const raw=await response.text();if(raw.length>2_000_000)return out("unavailable","Réponse trop volumineuse.");
+    const body=JSON.parse(raw);if(body?.sport!==sport||!Array.isArray(body.competitions)||body.competitions.length>24)return out("unavailable","Format ou discipline invalide.");
+    let invalid=0;
+    for(const entry of body.competitions){
+      try{const parsed=parseManagedCompetitionFeed(entry,sport);if(!parsed)throw Error();
+        const key=managedCompetitionKey(sport,parsed.country,parsed.competition,parsed.season||"current");if(!key)throw Error();
+        const rows=projectManagedFeedRows(entry,sport,key);live.push(...rows.live);fixtures.push(...rows.fixtures);results.push(...rows.results.filter(hasCompleteResult));
+      }catch{invalid++;}
+    }
+    return out(results.length?"connected":invalid?"unavailable":"empty",`${body.competitions.length-invalid} fiche(s) valide(s) ; ${invalid} rejetée(s).`);
+  }catch{return out("unavailable","Relais inaccessible ou réponse invalide.");}
+}
+
+async function fastOverview(env: Env, sport: string, lang: string, calendar = false) {
+  const [base, imported, stored, relay] = await Promise.all([
+    providerFastOverview(env,sport,lang,calendar).catch(()=>({status:200,ttl:120,payload:{sport,configured:false,automaticData:false,provider:"official_links",liveAvailable:false,liveReason:"Collecteur principal indisponible.",live:[],fixtures:[],results:[],events:[],warnings:["Collecteur principal indisponible."]}})),
+    readManagedOverview(managedBucket(env),sport),
+    readCentralLiveArchive(env,sport,lang).then(value=>value || (lang!=="fr"?readCentralLiveArchive(env,sport,"fr"):null)),
+    multisportRelay(env,sport),
+  ]);
   const data = base.payload;
-  const hasMatches = imported.live.length + imported.fixtures.length + imported.results.length > 0;
-  return {...base,ttl:Math.min(base.ttl,120),status:hasMatches?200:base.status,payload:{...data,
+  const primary=arr(data.results).filter(hasCompleteResult);
+  const incomplete=arr(data.results).length-primary.length+imported.results.filter(r=>!hasCompleteResult(r)).length+arr(stored?.results).filter(r=>!hasCompleteResult(r)).length;
+  const official=imported.results.filter(hasCompleteResult);
+  const archived=arr(stored?.results).filter(hasCompleteResult);
+  const additional=calendar?{results:[],diagnostics:[]} : await collectPublicScores(sport,env,(url,init)=>timedFetch(url,{...init,headers:{Accept:"application/json"}},4500),Date.now(),primary.length);
+  const current=uniqNormalResults([...official,...relay.results,...primary,...additional.results]).filter(hasCompleteResult);
+  const results=mergeCentralResults(current,archived).sort((a,b)=>str(b.playedOn).localeCompare(str(a.playedOn)));
+  const observedCount=typeof (data as any).providerScoreCount==="number"?(data as any).providerScoreCount:primary.length;
+  const primaryDiagnostic:ScoreDiagnostic={id:sport==="pingpong"?"Table Tennis API":sport==="foot"?"football-data.org":str(data.provider)||"Collecteur principal",state:observedCount?"connected":base.status>=400||arr(data.warnings).some(w=>/HTTP [45]\d\d|indisponible/i.test(str(w)))?"unavailable":(sport==="pingpong"&&!str(env.TABLE_TENNIS_API_KEY).trim()||sport==="foot"&&!str(env.FOOTBALL_DATA_API_KEY).trim())?"unconfigured":data.configured?"empty":"unsupported",count:observedCount,detail:observedCount?`Scores reçus lors du dernier relevé fournisseur${(data as any).providerScoreAt?" : "+(data as any).providerScoreAt:""}.`:arr(data.warnings).map(str).join(" · ").slice(0,600)||"Aucun score complet reçu du collecteur principal."};
+  const scoreDiagnostics:ScoreDiagnostic[]=[primaryDiagnostic,...additional.diagnostics,relay.diagnostic,{id:"Imports officiels",state:official.length?"connected":imported.warnings.length?"unavailable":"empty",count:official.length,detail:`${imported.read} fiche(s) consultée(s).`},{id:"Archives MSS R2",state:archived.length?"connected":env.USER_DATA_BUCKET?"empty":"unconfigured",count:archived.length,detail:archived.length?`Dernier archivage : ${stored?.updatedAt}`:"Aucun score archivé accessible."}];
+  const hasMatches = results.length + imported.live.length + imported.fixtures.length + relay.live.length + relay.fixtures.length + arr(data.live).length + arr(data.fixtures).length > 0;
+  return {...base,ttl:current.length?120:60,status:200,payload:{...data,sport,
     configured:!!data.configured||hasMatches,automaticData:!!data.automaticData||hasMatches,
-    liveAvailable:!!data.liveAvailable||imported.live.length>0,
-    liveReason:imported.live.length?null:data.liveReason,
-    live:[...imported.live,...arr(data.live)],fixtures:[...imported.fixtures,...arr(data.fixtures)],
-    results:uniqNormalResults([...imported.results,...arr(data.results)]),
-    warnings:[...arr(data.warnings),...imported.warnings],
+    liveAvailable:!!data.liveAvailable||imported.live.length>0||relay.live.length>0,
+    liveReason:imported.live.length||relay.live.length?null:data.liveReason,
+    live:[...imported.live,...relay.live,...arr(data.live)],fixtures:withoutFinishedFixtures([...imported.fixtures,...relay.fixtures,...arr(data.fixtures)],results),
+    results:applyCompetitionMeta(sport,results),
+    warnings:[...arr(data.warnings),...imported.warnings,...(incomplete?[`${incomplete} résultat(s) incomplet(s) écarté(s) de cet aperçu.`]:[]),...(!results.length?["Aucun score complet disponible : voir le diagnostic des fournisseurs."]:[])],
+    scoreDiagnostics,scoreCollectedAt:new Date().toISOString(),
     managedCoverage:{read:imported.read,partial:imported.partial,asOf:new Date().toISOString()},
   }};
 }
@@ -4983,23 +5013,23 @@ async function fastOverview(env: Env, sport: string, lang: string) {
 async function cachedResponse(context: any, loader: () => Promise<{ status: number; ttl: number; payload: any }>) {
   const cache = (caches as any).default;
   const cacheKey = new Request(context.request.url, { method: "GET" });
-  const hit = await cache.match(cacheKey);
+  const hit = await cache?.match(cacheKey).catch(()=>null);
   if (hit) return hit;
-  const out = await loader();
+  const out = await loader().catch(()=>({status:503,ttl:0,payload:{error:"score_collection_unavailable",message:"Collecte LIVE SPORTS indisponible ; réessayer."}}));
   const sport = String((Array.isArray(context.params?.path)?context.params.path[0]:null) || new URL(context.request.url).pathname.split("/").filter(Boolean)[2] || "").toLowerCase();
-  const payload = sport === "darts" ? await enrichCompetitionLogosInPayload(context.env,sport,out.payload,false) : out.payload;
+  const payload = sport === "darts" ? await enrichCompetitionLogosInPayload(context.env,sport,out.payload,false).catch(()=>out.payload) : out.payload;
   if (Array.isArray(payload?.live) && Array.isArray(payload?.results)) {
     const now = new Date().toISOString();
     payload.live = payload.live.filter((row:NormalMatch)=>!isEditorialRecord(row))
       .map((row:NormalMatch)=>({...row,liveAsOf:row.liveAsOf || now})).filter((row:NormalMatch)=>freshLive(row));
-    payload.results = payload.results.filter((row:NormalResult)=>!isEditorialRecord(row));
+    payload.results = payload.results.filter((row:NormalResult)=>!isEditorialRecord(row) && hasCompleteResult(row));
     payload.fixtures = arr(payload.fixtures).filter((row:any)=>!isEditorialRecord(row));
     // Official tournament events are not individual matches. Require a provider timestamp for LIVE.
     payload.events = arr(payload.events).filter((row:any)=>!isEditorialRecord(row) && (row.status!=="live" || freshLive(row))).map(cleanEvent);
     payload.news = arr(payload.news).map(cleanNews);
   }
-  const response = json(payload, out.status, Array.isArray(payload?.live) && payload.live.length ? Math.min(out.ttl,60) : out.ttl);
-  if (out.status >= 200 && out.status < 300) context.waitUntil(cache.put(cacheKey, response.clone()));
+  const response = json(payload, out.status, Array.isArray(payload?.results) && !payload.results.some(hasCompleteResult) ? Math.min(out.ttl,60) : Array.isArray(payload?.live) && payload.live.length ? Math.min(out.ttl,60) : out.ttl);
+  if (out.status >= 200 && out.status < 300 && cache) context.waitUntil(cache.put(cacheKey, response.clone()).catch(()=>undefined));
   return response;
 }
 
@@ -5021,7 +5051,21 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const action = str(path[1] || "overview").toLowerCase();
   const requestUrl = new URL(context.request.url);
   const lang = str(requestUrl.searchParams.get("lang") || "fr").toLowerCase();
-  const phase = str(requestUrl.searchParams.get("phase") || "full").toLowerCase();
+  const phase = str(requestUrl.searchParams.get("phase") || "fast").toLowerCase();
+  if (action === "health") {
+    const env=context.env;
+    const configured={
+      dartsApi:!!str(env.DARTS_API_KEY).trim(),
+      dartConnect:dartConnectConfigured(env),
+      dartUp:!!(str(env.DARTUP_PARTNER_FEED_URL).trim()&&str(env.DARTUP_PARTNER_FEED_TOKEN).trim()),
+      tableTennis:!!str(env.TABLE_TENNIS_API_KEY).trim(),
+      footballData:!!str(env.FOOTBALL_DATA_API_KEY).trim(),
+      sportsDb:!!str(env.SPORTSDB_API_KEY).trim(),
+      relay:!!(str(env.LIVE_MULTISPORT_FEED_URL).trim()&&str(env.LIVE_MULTISPORT_FEED_TOKEN).trim()&&str(env.LIVE_MULTISPORT_FEED_SPORTS).split(",").map(x=>x.trim()).includes(sport)),
+      archive:!!env.USER_DATA_BUCKET,
+    };
+    return json({service:"mss-sports-live",revision:283,sport,configured,checkedAt:new Date().toISOString()},200,0);
+  }
   if (sport === "darts" && action === "coverage") {
     const period=requestUrl.searchParams.get("period") || new Date().toISOString().slice(0,7);
     const cursor=requestUrl.searchParams.get("cursor") || "";
@@ -5087,16 +5131,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }catch(e){const error=e instanceof Error?e.message:"logo_fetch_failed";return json({error},error==="logo_too_large"?413:error==="not_a_supported_image"?415:502,300);}
   }
   if (action !== "overview") return json({ error: "not_found", message: "Unknown LIVE SPORTS endpoint." }, 404, 60);
-  // TOSSIT and Dice Game are available in the sport selector, but there is
-  // currently no public competition-score provider for these local game modes.
-  // Never synthesize results by passing them through AI score extraction.
-  if (sport === "tossit" || sport === "dicegame") {
-    return json({ sport, configured: false, automaticData: false, provider: "official_links", plan: phase,
-      dataAsOf: new Date().toISOString(), liveAvailable: false,
-      liveReason: "Pas de flux public de scores vérifié pour ce sport. Les sources et les parties locales restent accessibles.",
-      live: [], fixtures: [], results: [], events: [], news: [], warnings: [] }, 200, 600);
-  }
-
   if (phase === "archive") {
     return cachedResponse(context, async () => archiveOverview(context.env, sport, lang));
   }
@@ -5105,7 +5139,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     return cachedResponse(context, async () => calendarOverview(context.env, sport, lang));
   }
 
-  if (phase === "fast") {
+  if (phase === "fast" || phase === "full") {
     if (sport === "darts") return cachedResponse(context,async () => {
       const page = await fastOverview(context.env,sport,lang);
       if (arr(page.payload?.results).length || arr(page.payload?.fixtures).length) context.waitUntil(persistAndMergeCentralArchive(context.env,"darts","fr",page.payload).then(()=>undefined).catch(()=>undefined));
@@ -5121,6 +5155,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   const isDeep = phase === "deep";
+  if (sport === "tossit" || sport === "dicegame") return cachedResponse(context,()=>fastOverview(context.env,sport,lang));
 
   // FULL is the fast journal layer. Structured scores were already requested by
   // phase=fast, so do not fetch the same slow federation/API pages twice before
@@ -5164,18 +5199,18 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const key = str(context.env?.TABLE_TENNIS_API_KEY).trim();
     return cachedResponse(context, async () => {
       const base = key
-        ? await tableTennisOverview(key, "deep")
+        ? await cachedTableTennisOverview(context.env,key)
         : { status: 200, ttl: 900, payload: { sport, configured: false, automaticData: false, provider: "tabletennisapi", plan: "deep", dataAsOf: null, liveAvailable: false, liveReason: "TABLE_TENNIS_API_KEY non configurée côté Cloudflare.", live: [], fixtures: [], results: [], events: [], warnings: ["LIVE Intelligence charge quand même l'actualité Ping-Pong ; ajoute TABLE_TENNIS_API_KEY pour les scores structurés."] } };
       return enrichWithLiveIntelligence(context.env, sport, lang, base, "deep");
     });
   }
 
   if (sport === "foot") {
-    return cachedResponse(context, async () => enrichWithLiveIntelligence(context.env, sport, lang, await footballOverview(context.env, "deep"), "deep"));
+    return cachedResponse(context, async () => enrichWithLiveIntelligence(context.env, sport, lang, await fastOverview(context.env,sport,lang), "deep"));
   }
 
   if (sport === "babyfoot" || sport === "molkky" || sport === "petanque") {
-    return cachedResponse(context, async () => enrichWithLiveIntelligence(context.env, sport, lang, await officialEventOverview(sport), "deep"));
+    return cachedResponse(context, async () => enrichWithLiveIntelligence(context.env, sport, lang, await fastOverview(context.env,sport,lang), "deep"));
   }
 
   return cachedResponse(context, async () => enrichWithLiveIntelligence(context.env, sport, lang, {

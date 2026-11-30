@@ -1,15 +1,15 @@
 import React from "react";
 import TrainingIntegrityPanel from "./TrainingIntegrityPanel";
-import { useTheme } from "../../contexts/ThemeContext";
-import { useLang } from "../../contexts/LangContext";
 import {
   getTrainingDetailedSessions,
   getTrainingGroupSessions,
-  getTrainingStats,
-  type TrainingDetailedSession,
-  type TrainingGroupSession,
+  getTrainingParticipantStore,
   type TrainingStatsRow,
 } from "../../training/stats/trainingStatsHub";
+import { BottomNavIcon } from "../BottomNav";
+import TrainingHistoryCompare from "../../training/ui/TrainingHistoryCompare";
+import { trainingComparisonGroups, comparisonPrecision } from "../../training/stats/trainingHistoryCompare";
+import "./statsTrainingModesP22.css";
 import { trainingConfigSummary } from "../../training/lib/trainingConfigSummary";
 
 type ModeDef = { id: string; label: string; short: string };
@@ -27,6 +27,7 @@ const MODES: ModeDef[] = [
   { id: "training_repeat_master", label: "Repeat Master", short: "Repeat" },
   { id: "training_super_bull", label: "Super Bull", short: "Bull" },
   { id: "training_time_attack", label: "Time Attack", short: "Chrono" },
+  { id: "training_evolution", label: "Evolution", short: "Evolution" },
 ];
 
 const EMPTY_ROW: TrainingStatsRow = {
@@ -71,30 +72,23 @@ function formatDate(ts: number) {
   }
 }
 
-function lastPerformance(session?: TrainingDetailedSession | null) {
-  if (!session) return "—";
-  const metrics: any = session.metrics || {};
-  if (typeof metrics.avg3 === "number") return `${one(metrics.avg3)} moy./3`;
-  if (typeof metrics.bestStreak === "number") return `série ${int(metrics.bestStreak)}`;
-  if (typeof metrics.objectiveRatePct === "number") return `${int(metrics.objectiveRatePct)}% objectifs`;
-  if (typeof metrics.completionPct === "number") return `${int(metrics.completionPct)}% parcours`;
-  return `${int(session.points)} pts`;
-}
-
-export default function StatsTrainingModesLocal() {
-  const { theme } = useTheme();
-  const { t } = useLang();
-  const accent = "#27dcff";
+export default function StatsTrainingModesLocal({profileId}: {profileId?:string|null}) {
+  const accent = "#8cffcb";
+  const [modeId,setModeId]=React.useState("");
+  const [view,setView]=React.useState<"summary"|"compare"|"sessions"|"groups"|"integrity"|"specific">("summary");
+  const [configKey,setConfigKey]=React.useState("");
+  const [page,setPage]=React.useState(0);
 
   const read = React.useCallback(() => {
-    const stats = getTrainingStats();
+    const pid=String(profileId||"");
+    const participant=pid?getTrainingParticipantStore()[pid]:undefined;
     return {
-      global: (stats?.global || EMPTY_ROW) as TrainingStatsRow,
-      byMode: (stats?.byMode || {}) as Record<string, TrainingStatsRow>,
-      recent: getTrainingDetailedSessions({ limit: 160 }),
-      groups: getTrainingGroupSessions({ limit: 80 }),
+      global: participant?.kind==='player' ? participant.global : EMPTY_ROW,
+      byMode: participant?.kind==='player' ? participant.byMode : {},
+      recent: pid?getTrainingDetailedSessions({participantId:pid}).filter(r=>r.participantType==='player' && r.participantId===pid):[],
+      groups: pid?getTrainingGroupSessions().filter(g=>g.participants?.some(r=>r.participantId===pid)):[],
     };
-  }, []);
+  }, [profileId]);
 
   const [data, setData] = React.useState(read);
 
@@ -113,49 +107,30 @@ export default function StatsTrainingModesLocal() {
     };
   }, [read]);
 
-  const lastByMode = React.useMemo(() => {
-    const map = new Map<string, TrainingDetailedSession>();
-    for (const session of data.recent || []) {
-      if (!session?.modeId || map.has(session.modeId)) continue;
-      map.set(session.modeId, session);
-    }
-    return map;
-  }, [data.recent]);
-
-  const variants = React.useMemo(() => {
-    const map = new Map<string, any>();
-    for (const session of data.recent || []) {
-      const summary = trainingConfigSummary(session.modeId, session.config);
-      const key = `${session.modeId}::${summary}`;
-      const current = map.get(key) || {
-        key,
-        modeId: session.modeId,
-        summary,
-        sessions: 0,
-        darts: 0,
-        hits: 0,
-        points: 0,
-        successes: 0,
-        lastAt: 0,
-      };
-      current.sessions += 1;
-      current.darts += Number(session.darts || 0);
-      current.hits += Number(session.hits || 0);
-      current.points += Number(session.points || 0);
-      current.successes += session.success ? 1 : 0;
-      current.lastAt = Math.max(current.lastAt, Number(session.endedAt || 0));
-      map.set(key, current);
-    }
-    return Array.from(map.values()).sort((a: any, b: any) => b.lastAt - a.lastAt);
-  }, [data.recent]);
+  React.useEffect(()=>{setModeId("");setConfigKey("");setPage(0);setView("summary");},[profileId]);
+  const modeRows=React.useMemo(()=>data.recent.filter(r=>r.modeId===modeId),[data.recent,modeId]);
+  const variants=React.useMemo(()=>trainingComparisonGroups(modeRows),[modeRows]);
+  const currentVariant=variants.find(g=>g.key===configKey)||variants[0];
+  const comparableRows=React.useMemo(()=>currentVariant?.rows||[],[currentVariant]);
+  const modeOptions=React.useMemo(()=>[...MODES,...Array.from(new Set([...Object.keys(data.byMode),...data.recent.map(r=>r.modeId)])).filter(id=>!MODES.some(m=>m.id===id)).map(id=>({id,label:id,short:id}))],[data]);
+  const selectedMode=modeOptions.find(m=>m.id===modeId);
+  const selectedGroups=data.groups.filter(g=>g.modeId===modeId);
+  const measured=React.useMemo(()=>comparableRows.filter(r=>comparisonPrecision(r)!==null),[comparableRows]);
+  const measuredDarts=measured.reduce((n,r)=>n+r.darts,0);
+  const modeAggregate=data.byMode[modeId]||EMPTY_ROW;
+  const sessionPageCount=Math.max(1,Math.ceil(modeRows.length/5));
+  const groupPageCount=Math.max(1,Math.ceil(selectedGroups.length/5));
+  const modePageCount=Math.max(1,Math.ceil(modeOptions.length/6));
+  const selectMode=(id:string)=>{setModeId(id);setConfigKey("");setPage(0);setView("summary");};
+  const changeView=(next:typeof view)=>{setPage(0);setView(next);};
 
   const challengeEvolution = React.useMemo(() => {
-    return (data.recent || [])
+    return comparableRows
       .filter((session) => session.modeId === "training_challenges" && String((session.config as any)?.sourceMode || "").toLowerCase() === "challenge")
       .slice()
       .sort((a, b) => Number(a.endedAt || 0) - Number(b.endedAt || 0))
       .slice(-20);
-  }, [data.recent]);
+  }, [comparableRows]);
 
   const challengePositionStats = React.useMemo(() => {
     return [1, 2, 3].map((position) => {
@@ -176,17 +151,17 @@ export default function StatsTrainingModesLocal() {
   }, [challengeEvolution]);
 
   const challengeBestPosition = React.useMemo(
-    () => challengePositionStats.slice().sort((a, b) => b.accuracy - a.accuracy)[0] || null,
+    () => challengePositionStats.filter(p=>p.attempts>0).sort((a, b) => b.accuracy - a.accuracy)[0] || null,
     [challengePositionStats],
   );
 
   const superBullEvolution = React.useMemo(() => {
-    return (data.recent || [])
+    return comparableRows
       .filter((session) => session.modeId === "training_super_bull")
       .slice()
       .sort((a, b) => Number(a.endedAt || 0) - Number(b.endedAt || 0))
       .slice(-30);
-  }, [data.recent]);
+  }, [comparableRows]);
 
   const superBullTotals = React.useMemo(() => {
     const totals = {
@@ -223,8 +198,8 @@ export default function StatsTrainingModesLocal() {
 
       const positions = Array.isArray(metrics.positionStats) ? metrics.positionStats : [];
       for (const row of positions) {
-        const slot = Math.max(1, Math.min(3, Number(row?.slot || 0))) - 1;
-        if (slot < 0 || slot > 2) continue;
+        const slot = Number(row?.slot) - 1;
+        if (!Number.isInteger(slot) || slot < 0 || slot > 2) continue;
         const target = totals.positions[slot];
         target.darts += Math.max(0, Number(row?.darts || 0));
         target.b25 += Math.max(0, Number(row?.b25 || 0));
@@ -236,6 +211,8 @@ export default function StatsTrainingModesLocal() {
     return totals;
   }, [superBullEvolution]);
 
+  const superBullMeasured=superBullEvolution.filter(r=>comparisonPrecision(r)!==null);
+  const superBullMeasuredDarts=superBullMeasured.reduce((n,r)=>n+r.darts,0);
   const superBullPositionStats = React.useMemo(() => superBullTotals.positions.map((row) => {
     const hits = row.b25 + row.b50;
     return {
@@ -248,152 +225,31 @@ export default function StatsTrainingModesLocal() {
   }), [superBullTotals]);
 
   const superBullBestPosition = React.useMemo(
-    () => superBullPositionStats.slice().sort((a, b) => b.precision - a.precision)[0] || null,
+    () => superBullPositionStats.filter(p=>p.darts>0).sort((a, b) => b.precision - a.precision)[0] || null,
     [superBullPositionStats],
   );
 
-  const global = data.global || EMPTY_ROW;
-  const globalAccuracy = pct(int(global.hits), int(global.darts));
-  const successRate = pct(int(global.successes), int(global.sessions));
-  const avg3 = global.darts > 0 ? (Number(global.points || 0) / Number(global.darts || 1)) * 3 : 0;
-
-  const shell: React.CSSProperties = {
-    borderRadius: 20,
-    border: "1px solid rgba(39,220,255,.28)",
-    background: "linear-gradient(145deg,rgba(5,24,37,.88),rgba(2,11,20,.92))",
-    boxShadow: "0 14px 34px rgba(0,0,0,.28)",
-  };
-
-  return (
-    <div style={{ marginTop: 14 }}>
-      <TrainingIntegrityPanel />
-      <div
-        style={{
-          fontWeight: 950,
-          letterSpacing: 0.9,
-          textTransform: "uppercase",
-          color: accent,
-          marginBottom: 9,
-        }}
-      >
-        {t("stats.training.custom.title", "Training — modes dédiés")}
-      </div>
-
-      <section style={{ ...shell, padding: 12 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
-          <div style={{ fontWeight: 950, fontSize: 13 }}>VUE GLOBALE TRAINING</div>
-          <div style={{ fontSize: 11, opacity: 0.64 }}>{int(global.sessions)} session{int(global.sessions) > 1 ? "s" : ""}</div>
-        </div>
-
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(4,minmax(0,1fr))",
-            gap: 7,
-            marginTop: 10,
-          }}
-        >
-          {[
-            ["FLÉCHETTES", int(global.darts)],
-            ["MOY./3", one(avg3)],
-            ["PRÉCISION", globalAccuracy],
-            ["RÉUSSITE", successRate],
-          ].map(([label, value]) => (
-            <div
-              key={String(label)}
-              style={{
-                minWidth: 0,
-                borderRadius: 13,
-                border: `1px solid ${theme.borderSoft}`,
-                background: "rgba(0,0,0,.26)",
-                padding: "8px 4px",
-                textAlign: "center",
-              }}
-            >
-              <div style={{ fontSize: 8.5, fontWeight: 950, letterSpacing: 0.5, opacity: 0.55 }}>{label}</div>
-              <div style={{ marginTop: 2, fontSize: 16, fontWeight: 950, color: accent }}>{value}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,230px),1fr))",
-          gap: 9,
-          marginTop: 9,
-        }}
-      >
-        {MODES.map((mode) => {
-          const row = data.byMode?.[mode.id] || EMPTY_ROW;
-          const darts = int(row.darts);
-          const hits = int(row.hits);
-          const sessions = int(row.sessions);
-          const successes = int(row.successes);
-          const modeAvg3 = darts > 0 ? (Number(row.points || 0) / darts) * 3 : 0;
-          const last = lastByMode.get(mode.id) || null;
-
-          return (
-            <section key={mode.id} style={{ ...shell, padding: 11 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 950, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {mode.label}
-                  </div>
-                  <div style={{ marginTop: 2, fontSize: 9.5, opacity: 0.52 }}>{formatDate(Number(row.lastSessionAt || last?.endedAt || 0))}</div>
-                </div>
-                <div
-                  style={{
-                    flex: "0 0 auto",
-                    borderRadius: 999,
-                    border: "1px solid rgba(39,220,255,.28)",
-                    background: "rgba(39,220,255,.08)",
-                    padding: "3px 7px",
-                    fontSize: 9,
-                    fontWeight: 950,
-                    color: accent,
-                  }}
-                >
-                  {sessions}
-                </div>
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 6, marginTop: 9 }}>
-                {[
-                  ["Précision", pct(hits, darts)],
-                  ["Réussite", pct(successes, sessions)],
-                  ["Moy./3", one(modeAvg3)],
-                  ["Best perf.", int(row.bestPerformance ?? row.bestPoints)],
-                ].map(([label, value]) => (
-                  <div key={String(label)} style={{ borderRadius: 11, background: "rgba(0,0,0,.24)", padding: "6px 7px" }}>
-                    <div style={{ fontSize: 8.5, opacity: 0.5, fontWeight: 900 }}>{label}</div>
-                    <div style={{ marginTop: 1, fontSize: 13, fontWeight: 950, color: accent }}>{value}</div>
-                  </div>
-                ))}
-              </div>
-
-              <div
-                style={{
-                  marginTop: 7,
-                  borderTop: "1px solid rgba(255,255,255,.07)",
-                  paddingTop: 6,
-                  display: "flex",
-                  justifyContent: "space-between",
-                  gap: 8,
-                  fontSize: 9.5,
-                  opacity: 0.62,
-                }}
-              >
-                <span>{darts} fléchettes</span>
-                <span>{lastPerformance(last)}</span>
-              </div>
-            </section>
-          );
-        })}
-      </div>
-
-      {challengeEvolution.length ? (
+  const shell: React.CSSProperties = {borderRadius:16,border:"1px solid #8cffcb38",background:"#151d24",padding:14};
+  const pager=(count:number)=>count>1&&<nav className="mssModesP22Pager" aria-label="Pagination"><button type="button" disabled={page<=0} onClick={()=>setPage(p=>Math.max(0,p-1))}>‹</button><strong>{Math.min(page+1,count)} / {count}</strong><button type="button" disabled={page>=count-1} onClick={()=>setPage(p=>Math.min(count-1,p+1))}>›</button></nav>;
+  const cards=(entries:[string,React.ReactNode][])=> <div className="mssModesP22Kpis">{entries.map(([label,value])=><div key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>;
+  if(!profileId)return <p>Sélectionne un profil pour consulter ses entraînements.</p>;
+  return <section className="mssModesP22" aria-label="Statistiques personnelles des entraînements">
+    {!selectedMode ? <>
+      {cards([["SÉANCES DÉTAILLÉES",data.recent.length],["FLÉCHETTES",data.recent.reduce((n,r)=>n+r.darts,0)]])}
+      <nav className="mssModesP22Top"><button type="button" aria-pressed={view!=="integrity"} onClick={()=>changeView("summary")}><BottomNavIcon name="games" size={24}/> MODES</button><button type="button" aria-pressed={view==="integrity"} onClick={()=>changeView("integrity")}><BottomNavIcon name="settings" size={24}/> INTÉGRITÉ</button></nav>
+      {view==="integrity"?<><small>Contrôle global du stockage de l’appareil, distinct du profil sélectionné.</small><TrainingIntegrityPanel/></>:<><div className="mssModesP22List">{modeOptions.slice(Math.min(page,modePageCount-1)*6,Math.min(page,modePageCount-1)*6+6).map(m=><button type="button" key={m.id} onClick={()=>selectMode(m.id)}><BottomNavIcon name="games" size={28}/><span><b>{m.label}</b><small>{data.recent.filter(r=>r.modeId===m.id).length} séances détaillées</small></span><b>›</b></button>)}</div>{pager(modePageCount)}</>}
+    </>:<>
+      <button type="button" className="mssModesP22Back" onClick={()=>selectMode("")}>‹ TOUS LES MODES</button>
+      <h3>{selectedMode.label}</h3>
+      <nav className="mssModesP22Top">{([['summary','BILAN','stats'],['compare','ANALYSES','games'],['sessions','SÉANCES','agenda'],['groups','GROUPES','profiles']] as const).map(([id,label,icon])=><button type="button" key={id} aria-pressed={view===id||(id==='compare'&&view==='specific')} onClick={()=>changeView(id)}><BottomNavIcon name={icon} size={24}/>{label}</button>)}</nav>
+      {view==="summary"&&<>{cards([["SÉANCES DÉTAILLÉES",modeRows.length],["FLÉCHETTES",modeRows.reduce((n,r)=>n+r.darts,0)]])}<details><summary>Compteurs historiques</summary>{cards([["SÉANCES",modeAggregate.sessions||"—"],["FLÉCHETTES",modeAggregate.darts||"—"]])}<small>Les compteurs peuvent inclure des séances dont le détail n'est plus disponible.</small></details></>}
+      {(view==="summary"||view==="compare"||view==="specific")&&<>{variants.length?<label className="mssModesP22Config">CONFIGURATION<select value={currentVariant?.key||""} onChange={e=>setConfigKey(e.target.value)}>{variants.map((v,i)=><option key={v.key} value={v.key}>{v.label} · {v.rows.length} séance(s) · {i+1}</option>)}</select></label>:<p>Aucune séance détaillée pour ce mode.</p>}</>}
+      {view==="summary"&&comparableRows.length>0&&<>{cards([["RÉUSSITES",`${comparableRows.filter(r=>r.success===true).length}/${comparableRows.length}`],["PRÉCISION",measuredDarts?`${one(100*measured.reduce((n,r)=>n+r.hits,0)/measuredDarts)}%`:"—"]])}<small>Précision mesurée sur {measured.length} séance(s) exploitables de cette configuration.</small></>}
+      {(view==="compare"||view==="specific")&&comparableRows.length>0&&<>{(modeId==="training_challenges"||modeId==="training_super_bull")&&<nav className="mssModesP22Top"><button type="button" aria-pressed={view==="compare"} onClick={()=>changeView("compare")}>COMPARER</button><button type="button" aria-pressed={view==="specific"} onClick={()=>changeView("specific")}>INDICATEURS</button></nav>}{view==="compare"&&<TrainingHistoryCompare key={currentVariant?.key} rows={comparableRows}/>}</>}
+      {view==="sessions"&&<><div className="mssModesP22List">{modeRows.slice(Math.min(page,sessionPageCount-1)*5,Math.min(page,sessionPageCount-1)*5+5).map(r=><details key={r.id}><summary><span><b>{formatDate(r.endedAt)}</b><small>{trainingConfigSummary(r.modeId,r.config)}</small></span><strong>{r.success?"RÉUSSI":"TERMINÉ"}</strong></summary>{cards([["FLÉCHETTES",r.darts],["POINTS",r.points],["PRÉCISION",comparisonPrecision(r)?`${one(comparisonPrecision(r)!.value)}%`:"—"],["MATÉRIEL",r.dartSet?.name||"—"]])}</details>)}</div>{!modeRows.length&&<p>Aucune séance.</p>}{pager(sessionPageCount)}</>}
+      {view==="groups"&&<><div className="mssModesP22List">{selectedGroups.slice(Math.min(page,groupPageCount-1)*5,Math.min(page,groupPageCount-1)*5+5).map(g=><details key={g.id}><summary><span><b>{formatDate(g.endedAt)}</b><small>{trainingConfigSummary(g.modeId,g.config)}</small></span><strong>{g.participantMode==="teams"?"ÉQUIPES":"JOUEURS"}</strong></summary>{g.participants.filter(r=>r.participantId===profileId).map(r=><div key={r.sessionId}>{cards([["RANG",r.rank??"—"],["FLÉCHETTES",r.darts],["POINTS",r.points],["RÉSULTAT",r.success?"Réussi":"Terminé"]])}</div>)}</details>)}</div>{!selectedGroups.length&&<p>Aucune séance collective.</p>}{pager(groupPageCount)}</>}
+      {view==="specific"&&!challengeEvolution.length&&!superBullEvolution.length&&<p>Aucun indicateur spécifique disponible pour cette configuration.</p>}
+      {view==="specific" && challengeEvolution.length ? (
         <section style={{ ...shell, marginTop: 10, padding: 11 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline", marginBottom: 7 }}>
             <div style={{ fontSize: 11, fontWeight: 950, color: "#ff5a61", letterSpacing: 0.7 }}>CHALLENGE — ÉVOLUTION SOLO</div>
@@ -449,7 +305,7 @@ export default function StatsTrainingModesLocal() {
         </section>
       ) : null}
 
-      {superBullEvolution.length ? (
+      {view==="specific" && superBullEvolution.length ? (
         <section style={{ ...shell, marginTop: 10, padding: 11 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline", marginBottom: 7 }}>
             <div style={{ fontSize: 11, fontWeight: 950, color: "#27dcff", letterSpacing: 0.7 }}>SUPER BULL — TRAINING DÉTAILLÉ</div>
@@ -458,7 +314,7 @@ export default function StatsTrainingModesLocal() {
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(105px,1fr))", gap: 6 }}>
             {[
-              ["PRÉCISION", superBullTotals.darts ? `${one((superBullTotals.hits / superBullTotals.darts) * 100)}%` : "—"],
+              ["PRÉCISION", superBullMeasuredDarts ? `${one(100*superBullMeasured.reduce((n,r)=>n+r.hits,0)/superBullMeasuredDarts)}%` : "—"],
               ["BULL25", int(superBullTotals.bulls)],
               ["BULL50", int(superBullTotals.dbulls)],
               ["MISS", int(superBullTotals.misses)],
@@ -504,9 +360,10 @@ export default function StatsTrainingModesLocal() {
           </div>
 
           {(() => {
-            const rows = superBullEvolution.slice(-20);
+            const rows = superBullMeasured.slice(-20);
+            if(!rows.length)return <p>Aucune précision mesurée exploitable.</p>;
             const width = 620, height = 170, pad = 26;
-            const values = rows.map((session) => Math.max(0, Math.min(100, Number(session.accuracyPct || 0))));
+            const values = rows.map((session) => Math.max(0, Math.min(100, (comparisonPrecision(session)?.value ?? 0))));
             const points = rows.map((session, index) => {
               const x = rows.length <= 1 ? width / 2 : pad + (index / (rows.length - 1)) * (width - pad * 2);
               const y = height - pad - (values[index] / 100) * (height - pad * 2);
@@ -535,122 +392,6 @@ export default function StatsTrainingModesLocal() {
         </section>
       ) : null}
 
-      {variants.length ? (
-        <section style={{ ...shell, marginTop: 10, padding: 11 }}>
-          <div style={{ fontSize: 11, fontWeight: 950, color: accent, letterSpacing: 0.7, marginBottom: 7 }}>
-            STATS PAR CONFIGURATION
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,220px),1fr))", gap: 7 }}>
-            {variants.slice(0, 16).map((variant: any) => {
-              const mode = MODES.find((item) => item.id === variant.modeId);
-              const accuracy = variant.darts > 0 ? `${Math.round((variant.hits / variant.darts) * 100)}%` : "—";
-              const avg3Variant = variant.darts > 0 ? (variant.points / variant.darts) * 3 : 0;
-              return (
-                <div key={variant.key} style={{ borderRadius: 12, border: "1px solid rgba(255,255,255,.07)", background: "rgba(0,0,0,.20)", padding: 8 }}>
-                  <div style={{ fontSize: 10.5, fontWeight: 950 }}>{mode?.short || mode?.label || variant.modeId}</div>
-                  <div style={{ marginTop: 2, fontSize: 9.2, color: "#9aa2bc", lineHeight: 1.3 }}>{variant.summary}</div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 4, marginTop: 6 }}>
-                    <div><div style={{ fontSize: 7.8, opacity: .45 }}>SESSIONS</div><b style={{ color: accent, fontSize: 11 }}>{variant.sessions}</b></div>
-                    <div><div style={{ fontSize: 7.8, opacity: .45 }}>PRÉCISION</div><b style={{ color: accent, fontSize: 11 }}>{accuracy}</b></div>
-                    <div><div style={{ fontSize: 7.8, opacity: .45 }}>MOY./3</div><b style={{ color: accent, fontSize: 11 }}>{one(avg3Variant)}</b></div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
-
-      {(data.groups || []).length ? (
-        <section style={{ ...shell, marginTop: 10, padding: 11 }}>
-          <div style={{ fontSize: 11, fontWeight: 950, color: accent, letterSpacing: 0.7, marginBottom: 7 }}>
-            HISTORIQUE DES SESSIONS TRAINING
-          </div>
-          <div style={{ display: "grid", gap: 7 }}>
-            {(data.groups || []).slice(0, 10).map((group: TrainingGroupSession) => {
-              const mode = MODES.find((item) => item.id === group.modeId);
-              const winner = Array.isArray(group.participants) ? group.participants[0] : null;
-              return (
-                <div
-                  key={group.id}
-                  style={{
-                    borderRadius: 13,
-                    border: "1px solid rgba(255,255,255,.08)",
-                    background: "rgba(0,0,0,.22)",
-                    padding: "8px 9px",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
-                    <div style={{ minWidth: 0, fontSize: 11, fontWeight: 950, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {mode?.label || group.modeId}
-                    </div>
-                    <div style={{ flex: "0 0 auto", fontSize: 9, color: accent, fontWeight: 950 }}>
-                      {group.participantMode === "teams" ? "ÉQUIPES" : (group.participants?.length || 0) > 1 ? "MULTI" : "SOLO"}
-                    </div>
-                  </div>
-                  <div style={{ marginTop: 3, fontSize: 9.5, color: "#9aa2bc", lineHeight: 1.35 }}>
-                    {trainingConfigSummary(group.modeId, group.config)}
-                  </div>
-                  <div style={{ marginTop: 4, display: "flex", justifyContent: "space-between", gap: 8, fontSize: 8.8, opacity: .55 }}>
-                    <span>{formatDate(group.endedAt)} • {group.participants?.length || 0} participant{(group.participants?.length || 0) > 1 ? "s" : ""}</span>
-                    <span>{winner?.participantName ? `#1 ${winner.participantName}` : "Session enregistrée"}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
-
-      {(data.recent || []).length ? (
-        <section style={{ ...shell, marginTop: 10, padding: 11 }}>
-          <div style={{ fontSize: 11, fontWeight: 950, color: accent, letterSpacing: 0.7, marginBottom: 7 }}>
-            DERNIÈRES SESSIONS TRAINING
-          </div>
-          <div style={{ display: "grid", gap: 6 }}>
-            {(data.recent || []).slice(0, 8).map((session) => {
-              const mode = MODES.find((item) => item.id === session.modeId);
-              return (
-                <div
-                  key={session.id}
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "minmax(0,1fr) auto",
-                    gap: 8,
-                    alignItems: "center",
-                    borderRadius: 11,
-                    border: "1px solid rgba(255,255,255,.07)",
-                    background: "rgba(0,0,0,.20)",
-                    padding: "7px 8px",
-                  }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 10.5, fontWeight: 900, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {mode?.short || mode?.label || session.modeId}
-                    </div>
-                    <div style={{ marginTop: 1, fontSize: 8.5, opacity: 0.48 }}>
-                      {formatDate(session.endedAt)} • {trainingConfigSummary(session.modeId, session.config)} • {session.darts} fléchettes • précision {Math.round(session.accuracyPct || 0)}%
-                    </div>
-                  </div>
-                  <div style={{ textAlign: "right" }}>
-                    <div style={{ fontSize: 10.5, fontWeight: 950, color: session.success ? accent : "#ff6d98" }}>
-                      {session.success ? "RÉUSSI" : "TERMINÉ"}
-                    </div>
-                    <div style={{ marginTop: 1, fontSize: 8.5, opacity: 0.52 }}>{lastPerformance(session)}</div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
-
-      <div style={{ marginTop: 9, fontSize: 10.5, lineHeight: 1.4, opacity: 0.55 }}>
-        {t(
-          "stats.training.custom.note",
-          "Ces données sont réservées au Training : elles ne sont pas mélangées aux statistiques de matchs classiques."
-        )}
-      </div>
-    </div>
-  );
+    </>}
+  </section>;
 }

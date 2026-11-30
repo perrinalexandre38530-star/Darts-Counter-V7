@@ -25,7 +25,10 @@ import { shareOrDownload } from "../lib/backup/fileExport";
 import { getTeamAvatarUrl } from "../assets/teamAvatars";
 import type { buildArchivedDoubleStats } from "../lib/x01FloatingStats";
 import { readX01ProMatchReport } from "../lib/x01ProMatchReport";
+import { recoverX01ProReports } from "../lib/x01ProArchiveRecovery";
 import X01ProReportPanel from "../components/X01ProReportPanel";
+import { useLangOptional } from "../contexts/LangContext";
+import "../components/X01ProVisual.css";
 
 /* ================================
    Types basiques
@@ -315,6 +318,7 @@ function x01EndRawTeams(rec: any): any[] {
    Composant principal
 ================================ */
 export default function X01End({ go, params }: Props) {
+  const lang = useLangOptional()?.lang ?? "fr";
   // --- Hooks toujours au même ordre ---
   const [rec, setRec] = React.useState<any | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
@@ -746,6 +750,15 @@ export default function X01End({ go, params }: Props) {
     }
   }
 
+  // Recover missing PRO reports in memory only, from the hydrated archive.
+  const savedProReport = readX01ProMatchReport(rec?.payload?.summary?.proMatchReportV1 ?? rec?.summary?.proMatchReportV1);
+  const savedDoubles = rec?.payload?.summary?.proDoubleStatsV1 ?? rec?.summary?.proDoubleStatsV1;
+  const recoveredPro = React.useMemo(() => {
+    if (!rec || (savedProReport && savedDoubles?.version === 1 && Array.isArray(savedDoubles.players))) return undefined;
+    try { return recoverX01ProReports(rec); }
+    catch (error) { console.warn('[X01] historical PRO recovery', error); return undefined; }
+  }, [rec, savedProReport, savedDoubles]);
+
   // --- Rendus (aucun hook après ceci) ---
   if (err)
     return (
@@ -933,9 +946,9 @@ export default function X01End({ go, params }: Props) {
     })(),
   }));
 
-  const proMatchReport = readX01ProMatchReport(rec?.payload?.summary?.proMatchReportV1 ?? rec?.summary?.proMatchReportV1);
+  const proMatchReport = savedProReport ?? recoveredPro?.report;
   const archiveDoubleStats: ReturnType<typeof buildArchivedDoubleStats> =
-    rec?.payload?.summary?.proDoubleStatsV1 ?? rec?.summary?.proDoubleStatsV1;
+    savedDoubles?.version === 1 && Array.isArray(savedDoubles.players) ? savedDoubles : recoveredPro?.doubles;
   const archivedDoubles = archiveDoubleStats?.version === 1 && Array.isArray(archiveDoubleStats.players)
     ? archiveDoubleStats.players.filter(row=>row && typeof row.id === "string") : [];
   const archivedDoubleById = new Map(archivedDoubles.map(row=>[row.id,row]));
@@ -1137,8 +1150,8 @@ export default function X01End({ go, params }: Props) {
         />
       </CardTable>
 
-      {proMatchReport && <CardTable title="Rapport de match — PRO">
-        <X01ProReportPanel snapshot={proMatchReport} />
+      {(proMatchReport || (rec?.kind === "x01" && rec?.status === "finished")) && <CardTable title="Rapport de match — PRO">
+        <X01ProReportPanel snapshot={proMatchReport} accent={THEME_ACCENT} lang={lang} reconstructed={!savedProReport && !!recoveredPro?.report} unavailableReason={lang === "fr" ? "Archive sans replay complet et compatible : les statistiques historiques disponibles sont conservées." : "No complete compatible replay: existing historical statistics are preserved."} />
       </CardTable>}
 
       {/* PRO: separate from legacy checkout-opportunity aggregates. */}
@@ -3717,20 +3730,20 @@ function TableColMajor({
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "1fr minmax(104px, .82fr) 1fr",
+            gridTemplateColumns: "minmax(0,1fr) minmax(94px,1.15fr) minmax(0,1fr)",
             alignItems: "stretch",
             background: "rgba(255,255,255,.035)",
             borderBottom: "1px solid rgba(255,255,255,.06)",
           }}
         >
-          <div className="x-th" style={{ ...thStyle(false), textAlign: "left", position: "relative", top: "auto" }}>
-            <PlayerColHeader col={left} align="left" />
+          <div className="x-th x01-end-duel-player left" style={{ ...thStyle(false), textAlign: "left", position: "relative", top: "auto", background: "transparent" }}>
+            <DuelPlayerHeader col={left} align="left" />
           </div>
           <div className="x-th" style={{ ...thStyle(false), textAlign: "center", color: THEME_ACCENT, position: "relative", top: "auto" }}>
             Stat
           </div>
-          <div className="x-th" style={{ ...thStyle(false), textAlign: "right", position: "relative", top: "auto" }}>
-            <PlayerColHeader col={right} align="right" />
+          <div className="x-th x01-end-duel-player right" style={{ ...thStyle(false), textAlign: "right", position: "relative", top: "auto", background: "transparent" }}>
+            <DuelPlayerHeader col={right} align="right" />
           </div>
         </div>
 
@@ -3807,20 +3820,20 @@ function DuelStatRow({
   const whiteStrong = "rgba(255,255,255,.72)";
   const whiteSoft = "rgba(255,255,255,.18)";
 
-  // Barres façon ATP/TennisTV : elles partent du libellé central en fondu
-  // invisible, puis deviennent plus visibles vers l'extérieur.
+  // Charte X01 R7 : transparent aux extrémités, lumineux vers le libellé central.
   const leftLine = leftBest
-    ? `linear-gradient(90deg, ${accentStrong} 0%, ${accentSoft} 46%, rgba(255,255,255,0) 100%)`
-    : `linear-gradient(90deg, ${whiteStrong} 0%, ${whiteSoft} 46%, rgba(255,255,255,0) 100%)`;
-  const rightLine = rightBest
     ? `linear-gradient(90deg, rgba(255,255,255,0) 0%, ${accentSoft} 54%, ${accentStrong} 100%)`
     : `linear-gradient(90deg, rgba(255,255,255,0) 0%, ${whiteSoft} 54%, ${whiteStrong} 100%)`;
+  const rightLine = rightBest
+    ? `linear-gradient(90deg, ${accentStrong} 0%, ${accentSoft} 46%, rgba(255,255,255,0) 100%)`
+    : `linear-gradient(90deg, ${whiteStrong} 0%, ${whiteSoft} 46%, rgba(255,255,255,0) 100%)`;
 
   const valueBase: React.CSSProperties = {
     position: "relative",
     padding: `${D.padCellV}px ${D.padCellH}px 7px`,
     color: "#e8e8ec",
-    whiteSpace: "nowrap",
+    whiteSpace: "normal",
+    overflowWrap: "anywhere",
     fontVariantNumeric: "tabular-nums",
     borderTop: "1px solid rgba(255,255,255,.05)",
     fontSize: D.fsBody,
@@ -3844,11 +3857,11 @@ function DuelStatRow({
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "1fr minmax(104px, .82fr) 1fr",
+        gridTemplateColumns: "minmax(0,1fr) minmax(94px,1.15fr) minmax(0,1fr)",
         alignItems: "stretch",
       }}
     >
-      <div style={{ ...valueBase, textAlign: "left", ...valueToneStyle(leftBest ? "best" : "neutral") }}>
+      <div className="x01-end-duel-value" style={{ ...valueBase, textAlign: "left", ...valueToneStyle(leftBest ? "best" : "neutral") }}>
         {leftValue}
         <span
           aria-hidden="true"
@@ -3859,7 +3872,7 @@ function DuelStatRow({
           }}
         />
       </div>
-      <div
+      <div className="x01-end-duel-label"
         style={{
           ...valueBase,
           textAlign: "center",
@@ -3872,7 +3885,7 @@ function DuelStatRow({
       >
         {label}
       </div>
-      <div style={{ ...valueBase, textAlign: "right", ...valueToneStyle(rightBest ? "best" : "neutral") }}>
+      <div className="x01-end-duel-value" style={{ ...valueBase, textAlign: "right", ...valueToneStyle(rightBest ? "best" : "neutral") }}>
         {rightValue}
         <span
           aria-hidden="true"
@@ -3894,6 +3907,18 @@ function tableWrapStyle(): React.CSSProperties {
     borderRadius: D.radius,
     background: "linear-gradient(90deg, rgba(255,255,255,.025), rgba(255,255,255,.01))",
   };
+}
+
+function DuelPlayerHeader({ col, align }: { col: Col; align: "left" | "right" }) {
+  const player = col.player || { id: col.key, name: col.title };
+  const src = getAvatarSrc(player);
+  return <>
+    {src && <img className="x01-end-duel-avatar" src={src} alt="" aria-hidden="true" />}
+    <div style={{display:"flex", flexDirection:"column", alignItems:align === "left" ? "flex-start" : "flex-end", minWidth:0, gap:4}}>
+      <span className="x01-end-duel-name">{col.title}</span>
+      <PlayerColHeader col={col} align={align} />
+    </div>
+  </>;
 }
 
 function PlayerColHeader({ col, align = "center" }: { col: Col; align?: "left" | "center" | "right" }) {
@@ -4008,7 +4033,8 @@ function tdStyle(isRowHeader: boolean): React.CSSProperties {
     textAlign: isRowHeader ? "left" : "right",
     padding: `${D.padCellV}px ${D.padCellH}px`,
     color: "#e8e8ec",
-    whiteSpace: "nowrap",
+    whiteSpace: "normal",
+    overflowWrap: "anywhere",
     fontVariantNumeric: "tabular-nums",
     borderTop: "1px solid rgba(255,255,255,.05)",
   };

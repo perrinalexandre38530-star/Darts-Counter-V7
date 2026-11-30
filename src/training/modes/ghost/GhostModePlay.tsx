@@ -119,6 +119,7 @@ export default function GhostModePlay({ config, onExit }: { config: any; onExit:
         progress={{ value: completedVisits, max: maxVisits, label: "VOLÉES" }}
         kpis={[
           { label: "MOY./3", value: avg3.toFixed(1) },
+          { label: "GHOST SCORE", value: Math.round(ghostScore) },
           { label: "GHOST", value: ghostAvg.toFixed(0) },
           { label: "BEST", value: bestVisit },
           { label: "SCORE", value: data.points },

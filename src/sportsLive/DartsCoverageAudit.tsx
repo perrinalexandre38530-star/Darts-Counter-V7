@@ -1,3 +1,4 @@
+import { liveEndpoint } from "./liveEndpoint";
 import {useLiveUi} from "./LiveUiP7";
 import React from "react";
 import type { CoveragePage, CoveragePartition } from "./dartsArchiveV254";
@@ -23,7 +24,7 @@ export default function DartsCoverageAudit(){
     setBusy(true);setError("");
     try{
       const qs=new URLSearchParams({period});if(cursor)qs.set("cursor",cursor);
-      const res=await fetch(`/api/sports-live/darts/coverage?${qs}`,{signal:ctl.signal,headers:{Accept:"application/json"}});
+      const res=await fetch(liveEndpoint(`/api/sports-live/darts/coverage?${qs}`),{signal:ctl.signal,headers:{Accept:"application/json"}});
       const data=await res.json() as CoveragePage;
       if(!res.ok||!Array.isArray(data.partitions)||data.period!==period)throw new Error("Audit serveur indisponible.");
       if(ctl.signal.aborted)return;

@@ -1,0 +1,25 @@
+// node --experimental-strip-types tools/test-live-personal-agenda-v281.mjs
+import assert from 'node:assert/strict';
+import {fixtureIdentityKey,stableFixtureMatchId,verifiedFixtureKeys,withoutFinishedFixtures} from '../src/sportsLive/fixtureIdentity.ts';
+const fixture=(id='dartconnect-match-abc',sourceName='DartConnect',a='A1',b='B1')=>({id,sourceName,competition:'Open',round:'R1',startsAt:'2026-12-01',players:[{id:a,name:'Alex'},{id:b,name:'Alex'}]});
+const claim={sport:'darts',provider:'dartconnect',external_id:'A1',status:'verified'};
+assert.equal(verifiedFixtureKeys('darts',fixture(),[claim]),true);
+for(const status of ['pending','rejected','revoked'])assert.equal(verifiedFixtureKeys('darts',fixture(),[{...claim,status}]),false);
+assert.equal(verifiedFixtureKeys('darts',fixture(undefined,'DartUP'),[claim]),false);
+assert.equal(verifiedFixtureKeys('pingpong',fixture(),[claim]),false);
+assert.equal(verifiedFixtureKeys('darts',fixture(undefined,undefined,'a1'),[claim]),false);
+assert.equal(verifiedFixtureKeys('darts',fixture(undefined,undefined,null),[claim]),false);
+assert.equal(verifiedFixtureKeys('darts',fixture(undefined,undefined,'A1','A1'),[claim]),false);
+assert.equal(verifiedFixtureKeys('darts',{...fixture(),players:[{id:'A1',name:'Alex'}]},[claim]),false);
+assert.equal(verifiedFixtureKeys('darts',fixture(),[]),false);
+assert.notEqual(fixtureIdentityKey(fixture()),fixtureIdentityKey(fixture('dartconnect-match-def')));
+assert.notEqual(fixtureIdentityKey(fixture('dartup-fixture-1','DartUP','A1')),fixtureIdentityKey(fixture('dartup-fixture-1','DartUP','A2')));
+assert.equal(fixtureIdentityKey(fixture()),fixtureIdentityKey({...fixture(),startsAt:'2026-12-02'}));
+const result={...fixture(),winner:{id:'A1',score:3},loser:{id:'B1',score:0}};
+assert.equal(withoutFinishedFixtures([fixture(),fixture('dartconnect-match-def')],[result]).length,1);
+assert.equal(withoutFinishedFixtures([fixture()],[{...result,loser:{score:null}}]).length,1);
+assert.equal(withoutFinishedFixtures([fixture()],[{...result,sourceName:'DartUP'}]).length,1);
+assert.equal(stableFixtureMatchId(fixture('darts-0','DartsAPI'),'fixture'),null);
+assert.equal(stableFixtureMatchId(fixture('dartup-fixture-0','DartUP'),'fixture'),null);
+assert.equal(withoutFinishedFixtures([fixture('dartup-fixture-m123','DartUP')],[{...result,id:'dartup-m123',sourceName:'DartUP'}]).length,0);
+console.log('V281 OK — exact provider ID, verified-only, same names, source isolation, completed/unknown scores, stable fixture IDs.');

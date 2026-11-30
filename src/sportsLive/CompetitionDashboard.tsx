@@ -1,3 +1,4 @@
+import { liveEndpoint } from "./liveEndpoint";
 import {BottomNavIcon} from "../components/BottomNav";
 import {useLiveUi} from "./LiveUiP7";
 import React from "react";
@@ -160,7 +161,7 @@ export default function CompetitionDashboard({ sport, competition, country, coun
     if (countryCode) params.set("countryCode",countryCode);
     if (/^(?:19|20)\d{2}$/.test(providerSeason)) params.set("season", providerSeason);
     setOfficialRequest({key:officialKey,loading:true});
-    fetch(`/api/sports-live/${encodeURIComponent(sport)}/standings?${params}`, {signal:controller.signal,headers:{Accept:"application/json"}})
+    fetch(liveEndpoint(`/api/sports-live/${encodeURIComponent(sport)}/standings?${params}`), {signal:controller.signal,headers:{Accept:"application/json"}})
       .then((response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); })
       .then((data:SupplierResponse) => { if (!controller.signal.aborted) setOfficial({key:officialKey,data}); })
       .catch(() => { if (!controller.signal.aborted) setOfficial({key:officialKey,data:{available:false,sport,competition,season:null,sourceName:null,sourceUrl:null,updatedAt:null,tables:[],bracket:[],reason:"Source indisponible."}}); })
@@ -180,7 +181,7 @@ export default function CompetitionDashboard({ sport, competition, country, coun
     if (countryCode) params.set("countryCode",countryCode);
     if (/^(?:19|20)\d{2}$/.test(providerSeason)) params.set("season",providerSeason);
     setVerifiedPending(officialKey);
-    fetch(`/api/sports-live/${encodeURIComponent(sport)}/matches?${params}`,{signal:controller.signal,headers:{Accept:"application/json"}})
+    fetch(liveEndpoint(`/api/sports-live/${encodeURIComponent(sport)}/matches?${params}`),{signal:controller.signal,headers:{Accept:"application/json"}})
       .then(r=>{if(!r.ok)throw new Error(`HTTP ${r.status}`);return r.json();})
       .then((data:CompetitionMatchesResponse)=>{if(!controller.signal.aborted)setVerifiedMatches({key:officialKey,data});})
       .catch(()=>{if(!controller.signal.aborted)setVerifiedMatches({key:officialKey,data:{available:false,sport,competition,season:null,sourceName:null,sourceUrl:null,updatedAt:null,matches:[]}});})

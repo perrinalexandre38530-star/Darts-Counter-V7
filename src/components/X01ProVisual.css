@@ -1,0 +1,42 @@
+@import './X01FloatingStats.css';
+@import './X01ProLongitudinalPanel.css';
+/* R17 — shared visual contract for X01 PRO only. No gameplay layout overrides. */
+.xfs-dialog,.xpl-dialog{--xpro-accent:var(--xfs-accent,var(--xpl-accent,#f6c256));min-width:0;width:100%;max-width:920px;width:min(100%,920px);height:92vh;max-height:100%;height:min(92vh,820px);height:min(92dvh,820px);background:#0b0e14;box-shadow:0 12px 40px #0009;border-radius:16px}
+.xfs-body,.xpl-body{min-width:0;padding:12px;overflow-x:hidden;scrollbar-color:#58606c transparent}
+.xfs-mss-header,.xpl-header{background:#10141c;padding:6px 12px;border-bottom:1px solid #ffffff16}
+.xfs-mss-header [data-shove-floating-header] img,.xpl-header [data-shove-floating-header] img{max-height:76px!important;max-height:clamp(38px,10dvh,76px)!important}
+.xfs-mss-header [data-shove-floating-header] button,.xpl-header [data-shove-floating-header] button{top:50%!important;transform:translateY(-50%);width:38px!important;height:38px!important}
+.xfs-tabs,.xpl-tabs{padding:6px;gap:4px;background:#11151d}
+.xfs-tabs button,.xpl-tabs button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-height:48px;line-height:1.15;font-size:11px;letter-spacing:0;border-radius:10px;overflow-wrap:anywhere;white-space:normal}
+.xfs-tabs button svg,.xpl-tabs button svg{flex-shrink:0;width:20px;height:20px}
+.xfs-dialog button:focus-visible,.xpl-dialog button:focus-visible,.xfs-dialog select:focus-visible,.xpl-dialog select:focus-visible,.xfs-dialog summary:focus-visible,.xpl-dialog summary:focus-visible,.xpr-panel :is(button,select):focus-visible,.xpr-scroll:focus-visible,.xpl-table-scroll:focus-visible,.xfs-table-scroll:focus-visible{outline:2px solid var(--xpro-accent,#f6c256);outline-offset:-2px}
+.xfs-end-duel-head,.xfs-end-duel-row,.x-end .x01-end-duel-grid{grid-template-columns:minmax(0,1fr) minmax(94px,1.15fr) minmax(0,1fr)}
+.xfs-end-player-head span,.xfs-name,.x-end .x01-end-duel-name{min-width:0;overflow-wrap:anywhere;word-break:normal}
+.xfs-end-duel-value,.x-end .x01-end-duel-value{white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.xfs-end-duel-label,.x-end .x01-end-duel-label{white-space:normal;overflow-wrap:anywhere}
+.xfs-end-player-head,.x-end .x01-end-duel-player{min-width:0;isolation:isolate;overflow:hidden;position:relative}
+.x-end .x01-end-duel-player{display:flex;align-items:center;padding:10px;min-height:76px}
+.x-end .x01-end-duel-player.right{justify-content:flex-end;text-align:right}
+.x-end .x01-end-duel-avatar{position:absolute;width:clamp(112px,25vw,165px);height:clamp(112px,25vw,165px);object-fit:cover;border-radius:50%;left:0;bottom:-48px;opacity:.18;pointer-events:none;z-index:-1}
+.x-end .x01-end-duel-player.right .x01-end-duel-avatar{left:auto;right:0}
+.x-end .x01-end-duel-name{font-weight:900;color:var(--dc-accent,#f6c256);font-size:clamp(12px,3vw,17px);display:block;max-width:100%}
+.xfs-end-style-sheet{gap:0}.xfs-end-duel-value,.xfs-end-duel-label{padding-block:11px 9px}
+.xfs-pro-section,.xpl-performance-plan,.xpl-chart{background:#11151d;box-shadow:none;border-radius:12px;padding:10px}
+.xpl-filters label{font-size:11px}.xpl-dialog select,.xpl-window button,.xpl-options button{min-height:40px}
+.xpl-kpis{gap:6px}.xpl-kpi{background:#141922;border-radius:10px;padding:10px 6px}.xpl-kpi b{font-size:clamp(20px,4vw,30px);overflow-wrap:anywhere}.xpl-kpi small,.xpl-kpi span{overflow-wrap:anywhere}
+.xpl-kpi small{font-size:12px}.xpl-kpi span,.xpl-note,.xfs-note{font-size:12px;line-height:1.45}
+.xpl-filters-panel{border-bottom:1px solid #ffffff16;padding-bottom:8px;margin-bottom:8px}.xpl-filters-panel>summary{cursor:pointer;list-style-position:inside;color:var(--xpl-accent);font-weight:850;font-size:12px;padding:9px 2px;overflow-wrap:anywhere}.xpl-filters-panel[open]>summary{margin-bottom:5px}
+.xpl-filter-summary{display:inline;color:#b9bfca;font-weight:650;margin-inline-start:6px}
+.xpl-table-scroll,.xpr-scroll,.xfs-table-scroll{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+.xpl-table-scroll table,.xpr-scroll table{border-collapse:separate;border-spacing:0;width:100%;font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
+.xpl-table-scroll th,.xpl-table-scroll td,.xpr-scroll th,.xpr-scroll td{padding:9px 7px;border-bottom:1px solid #ffffff12;overflow-wrap:anywhere;min-width:48px}
+.xpl-table-scroll th,.xpr-scroll th{color:var(--xpro-accent);background:#1b2029;font-weight:850}
+.xpl-table-scroll td:first-child,.xpr-scroll td:first-child{text-align:start;font-weight:850}
+.xpl-table-scroll tbody tr:nth-child(even),.xpr-scroll tbody tr:nth-child(even){background:#ffffff04}
+.xpr-panel{--xpro-accent:var(--xpr-accent,#f6c256);display:grid;gap:8px;min-width:0;color:inherit;font-variant-numeric:tabular-nums}
+.xpr-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.xpr-control{border:1px solid var(--xpro-accent);color:var(--xpro-accent);background:#141922;border-radius:10px;padding:8px;min-height:42px;font:inherit;font-size:12px;font-weight:850;cursor:pointer;min-width:0;overflow-wrap:anywhere}.xpr-control:disabled{opacity:.5;cursor:default}.xpr-control svg{width:18px;height:18px;flex-shrink:0}.xpr-actions button{display:flex;align-items:center;justify-content:center;gap:6px}.xpr-select{width:100%;text-align:center}.xpr-note{font-size:12px;line-height:1.4;text-align:center;color:#b8bfcc}.xpr-status{color:var(--xpro-accent)}.xpr-scroll td{font-weight:650}.xpr-scroll th:first-child{min-width:68px}
+@media (min-width:700px){.xpl-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.xfs-body,.xpl-body{padding:14px 18px}.xpl-table-scroll table,.xpr-scroll table{font-size:13px}}
+@media (max-width:380px){.xfs-body,.xpl-body{padding:7px}.xfs-tabs button,.xpl-tabs button{font-size:9px}.xpr-actions button{flex-direction:column}.xfs-end-duel-row,.xfs-end-duel-head,.x-end .x01-end-duel-grid{grid-template-columns:minmax(0,1fr) minmax(88px,1.15fr) minmax(0,1fr)}.xfs-side-head small{grid-template-columns:auto;gap:2px}.xfs-side-head{padding:8px 4px;min-height:108px}}
+@media (orientation:landscape) and (max-height:520px){.xfs-dialog,.xpl-dialog{max-width:1050px;width:min(100%,1050px);height:100%;border-radius:12px}.xfs-mss-header,.xpl-header{padding:3px 8px}.xfs-mss-header [data-shove-floating-header] img,.xpl-header [data-shove-floating-header] img{max-height:36px!important}.xfs-mss-header [data-shove-floating-header] button,.xpl-header [data-shove-floating-header] button{width:32px!important;height:32px!important}.xfs-tabs button,.xpl-tabs button{flex-direction:row;min-height:34px;padding:3px 4px;gap:5px}.xfs-body,.xpl-body{padding:6px 10px}.xpl-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.xfs-side-head{min-height:96px}.xpl-header>strong{font-size:11px;margin-top:1px}}
+@media (min-width:1200px) and (min-height:650px){.xfs-dialog,.xpl-dialog{max-width:1120px;width:min(96%,1120px);height:min(92vh,1000px);height:min(92dvh,1000px)}.xfs-tabs button,.xpl-tabs button{font-size:13px;min-height:54px}.xfs-end-duel-value,.xfs-end-duel-label,.xpl-table-scroll table,.xpr-scroll table{font-size:15px}.xpl-kpi small,.xpl-kpi span,.xpl-note,.xfs-note,.xpr-note{font-size:13px}.xfs-body,.xpl-body{padding:16px 24px}}
+@media (prefers-reduced-motion:reduce){.xfs-dialog *,.xpl-dialog *{scroll-behavior:auto!important;transition:none!important}}

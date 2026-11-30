@@ -29,13 +29,13 @@ export default function FinishDoWeeklyPanel({ progress, onReview, onPractice, ac
   const targets = Object.values(progress.aims).filter(row => row.attempts > 0)
     .sort((a, b) => b.attempts - a.attempts).slice(0, 4);
   return <section className="mss-finish-week" aria-label="Progression FINISH DO">
-    <div className="mss-finish-week-head"><div><small>TRAINING • DOUBLE OUT</small><h3>Ma progression FINISH DO</h3></div><span>7 derniers jours</span></div>
+    <div className="mss-finish-week-head"><div><h3>FINISH DO</h3></div><span>7 derniers jours</span></div>
     <div className="mss-finish-week-kpis">
       <div><small>Séances</small><strong>{week.sessions}<em> / 3</em></strong></div>
       <div><small>Fléchettes</small><strong>{week.darts}</strong></div>
       <div><small>Précision annoncée</small><strong>{week.attempts ? `${Math.round(100 * week.hits / week.attempts)}%` : "—"}</strong></div>
     </div>
-    <div className="mss-finish-week-days" aria-label="Séances par jour">
+    <details className="mss-finish-week-plan"><summary>Activité et comparaison sur 7 jours</summary><div className="mss-finish-week-plan-body"><div className="mss-finish-week-days" aria-label="Séances par jour">
       {week.days.map(day => <div key={day.date} title={`${day.date} : ${day.sessions} séance(s)`}>
         <span className={day.sessions ? "active" : ""} style={{ height: `${Math.max(5, Math.min(34, day.sessions * 11))}px` }} />
         <small>{new Date(`${day.date}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "short" }).slice(0, 2)}</small>
@@ -47,7 +47,7 @@ export default function FinishDoWeeklyPanel({ progress, onReview, onPractice, ac
       <div><span>Séances</span><b>{comparison.previous.sessions} → {comparison.current.sessions}</b></div>
       <div><span>Précision</span><b>{comparison.previousPrecision === null ? "—" : `${comparison.previousPrecision}%`} → {comparison.currentPrecision === null ? "—" : `${comparison.currentPrecision}%`}</b></div>
       <small>{comparison.deltaPoints === null ? "Comparaison de précision indisponible : il faut des doubles annoncés sur les deux périodes." : `${comparison.deltaPoints > 0 ? "+" : ""}${comparison.deltaPoints} points de précision par rapport aux 7 jours précédents.`}</small>
-    </div>
+    </div></div></details>
     <details className="mss-finish-week-plan">
       <summary>Programme Awena · {cycle.focus} · {evidence.complete ? "Cycle terminé" : `${Number(evidence.placementComplete) + Number(evidence.precisionComplete) + Number(evidence.checkoutComplete)}/3`}</summary>
       <div className="mss-finish-week-plan-body">
@@ -69,9 +69,9 @@ export default function FinishDoWeeklyPanel({ progress, onReview, onPractice, ac
         <small>{journal.completed.length} cycle(s) clôturé(s) sur cet appareil.</small>
       </div>
     </details>
-    {targets.length > 0 && <div className="mss-finish-week-targets">
+    {targets.length > 0 && <details className="mss-finish-week-plan"><summary>Doubles les plus travaillés</summary><div className="mss-finish-week-plan-body"><div className="mss-finish-week-targets">
       {targets.map(row => <div key={row.label}><span>{row.label}</span><div className="mss-finish-week-track"><i style={{ width: `${100 * row.hits / row.attempts}%` }} /></div><strong>{row.hits}/{row.attempts}</strong></div>)}
-    </div>}
+    </div></div></details>}
     {priority ? <div className="mss-finish-week-next">
       <div><small>PROCHAINE RÉVISION AWENA</small><strong>{priority.label} • {Math.round(100 * priority.hits / priority.attempts)}% sur {priority.attempts} essais</strong><p>Revois le plan B puis entraîne ce double sur une courte série.</p></div>
       {onReview && <button type="button" onClick={() => onReview(priority.label)}>Réviser ›</button>}

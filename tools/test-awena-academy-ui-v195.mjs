@@ -55,7 +55,7 @@ const css = readFileSync(resolve(root, 'src/training/academy/trainingAwenaAcadem
 const parsed = ts.transpileModule(ui, { fileName: 'TrainingAwenaAcademy.tsx', reportDiagnostics: true,
   compilerOptions: { jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } });
 assert.equal((parsed.diagnostics || []).filter(d => d.category === ts.DiagnosticCategory.Error).length, 0, 'TSX syntax');
-for (const token of ['SCREEN_TABS.map', 'BottomNavIcon', 'LESSONS_PER_PAGE = 6', 'PROGRESS_PER_PAGE = 8',
+for (const token of ['SCREEN_TABS.map', 'BottomNavIcon', 'LESSONS_PER_PAGE = 6', 'PROGRESS_PER_PAGE = 5',
   'visibleLessons.map', 'visibleProgress.map', 'setLessonPage(0)', 'mssAcademyPager', 'makeAcademyReviewRound',
   'TrainingDartPad', 'saveAcademyAttempt']) assert(ui.includes(token), `UI integration: ${token}`);
 for (const token of ['.mssAcademyTabs .active .mssAcademyTabLabel', '.mssAcademyPager', '@media (max-width: 420px)'])

@@ -23,7 +23,7 @@ function normalize(value: unknown) {
   return String(value || "").toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
 }
 function resultKey(row: DartsLiveResult) {
-  if (row.id.startsWith("managed-") || row.id.startsWith("dartconnect-match-")) return row.id;
+  if (row.id.startsWith("managed-") || row.id.startsWith("dartconnect-match-") || /^(openfootball|opendota|sportsdb)-/.test(row.id)) return row.id;
   if (normalize(row.sourceName)==="football-data.org" && /^\d+$/.test(row.id)) return `football-data:${row.id}`;
   const names = [row.winner?.name, row.loser?.name].map(normalize).sort().join("/");
   return `${normalize(row.competition)}|${normalize(row.round)}|${String(row.playedOn || "").slice(0, 10)}|${names}|${row.winner?.score ?? ""}-${row.loser?.score ?? ""}`;
@@ -31,7 +31,7 @@ function resultKey(row: DartsLiveResult) {
 function uniqueRows(rows: DartsLiveResult[], darts = false) {
   const seen = new Set<string>();
   return rows.filter((row) => {
-    if (isEditorialRecord(row)) return false;
+    if (isEditorialRecord(row) || !hasCompleteResult(row)) return false;
     const key = darts ? directoryMatchKey(row) : resultKey(row);
     if (seen.has(key)) return false;
     seen.add(key);
@@ -162,13 +162,14 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
     <details className="msc-cs-filter"><summary>Rechercher et filtrer les résultats</summary><form className="msc-db-fields" onSubmit={(e) => {e.preventDefault();runSearch();}}>
       <input aria-label={l('Joueur, tournoi ou score')} value={q} onChange={(e)=>setQ(e.target.value)} placeholder={l('Joueur, tournoi, ligue, club…')} />
       <select aria-label={l('Année')} value={year} onChange={(e)=>setYear(e.target.value)}><option value="">{l('Toutes les années')}</option>{YEARS.map((v)=><option value={v} key={v}>{v}</option>)}</select>
-      <select aria-label={l('Source')} value={source} onChange={(e)=>setSource(e.target.value)}><option value="">{l('Toutes les sources')}</option>{(sport === "darts" ? Array.from(new Set(["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS",...sources.filter(s=>s.sport === "darts" && s.official && s.accessMode === "directory").map(s=>s.name),...nonDartsSources,...(source?[source]:[])])) : Array.from(new Set([...(sport==="foot"?["football-data.org"]:[]),...nonDartsSources]))).map(name=><option key={name} value={name}>{name}</option>)}</select>
+      <select aria-label={l('Source')} value={source} onChange={(e)=>setSource(e.target.value)}><option value="">{l('Toutes les sources')}</option>{(sport === "darts" ? Array.from(new Set(["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS",...sources.filter(s=>s.sport === "darts" && s.official && s.accessMode === "directory").map(s=>s.name),...nonDartsSources,...(source?[source]:[])])) : Array.from(new Set([...(sport==="foot"?["football-data.org","OpenFootball"]:sport==="pingpong"?["Table Tennis API"]:sport==="esports"?["OpenDota"]:[]),...nonDartsSources]))).map(name=><option key={name} value={name}>{name}</option>)}</select>
       <select aria-label={l('Niveau')} value={level} onChange={(e)=>setLevel(e.target.value)}><option value="">{l('Tous niveaux')}</option><option value="elite">Élite</option><option value="pro">Pro</option><option value="semi_pro">Semi-pro</option><option value="amateur">Amateur</option><option value="grassroots">Clubs / ligues</option><option value="mixed">Mixte</option></select>
       <input aria-label={l('Compétition')} value={competition} onChange={(e)=>setCompetition(e.target.value)} placeholder={l('Filtrer par compétition…')} />
       <select aria-label={l('Pays')} value={country} onChange={(e)=>setCountry(e.target.value)}><option value="">{l('Tous pays')}</option>{countries.map(({code,name})=><option key={code} value={code}>{name}</option>)}</select>
       <button className="msc-db-search" type="submit" disabled={loading}>⌕ RECHERCHER LES RÉSULTATS</button>
     </form>{sport==="foot"&&<small className="msc-db-stat">Archives fournisseur : indique une compétition reconnue et son pays (ex. Ligue 1 / France), puis une année. Les deux saisons chevauchant l’année sont interrogées successivement.</small>}</details>
     <div className="msc-db-actions"><button className="msc-db-reset" type="button" onClick={reset}>{l('EFFACER LES FILTRES')}</button><button className="msc-db-reset" type="button" onClick={()=>setRevision((v)=>v+1)} disabled={loading}>{l('↻ ACTUALISER')}</button><span className="msc-db-stat">{loading ? "Recherche en cours…" : <><b>{rows.length}</b> matchs affichables · <b>{page?.returned ?? 0}</b> résultats reçus sur la dernière page{page?.archivePersistent ? " · R2" : " · sans archive R2"}</>}</span></div>
+    {error && <div className="msc-db-warning" role="alert">{error} · Les résultats déjà présents dans MSS restent consultables.</div>}
     <details className="msc-cs-filter"><summary>Couverture des sources · {rows.filter(hasCompleteResult).length} scores complets / {rows.length} rencontres</summary>{sport === "darts" && page && <div className="msc-db-stat" aria-live="polite">
       <b>Couverture vérifiable :</b> {page.archivePartitions || 0} archives mensuelles/source enregistrées · {archiveSeen} examinées depuis cette recherche.
       {page.syncStatus?.recent?.updatedAt ? <> · Collecte récente : {dateText(page.syncStatus.recent.updatedAt,lang)} ({page.syncStatus.recent.lastError ? "erreur" : "exécutée"})</> : " · Collecte planifiée non constatée"}.
@@ -177,7 +178,7 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
     </div>}
     {page && <div className="msc-db-stat">Imports officiels : {managedSeen} lectures de fiches{page.nextManagedCursor ? " · autres fiches à parcourir" : ""}.</div>}
     {!!page?.providers?.length && <div className="msc-db-sources">{page.providers.map((provider)=><span key={provider.id} title={provider.detail} className="msc-db-source-pill">{provider.label} · <em>{provider.state === "connected" ? `${provider.count} chargés` : provider.state === "directory" ? "annuaire seul" : provider.state === "unconfigured" ? "non connecté" : provider.state === "restricted" ? "accès limité" : "indisponible"}</em></span>)}</div>}
-    {error && <div className="msc-db-warning" role="alert">{error} · Les résultats déjà présents dans MSS restent consultables ci-dessous.</div>}
+    
     {page?.partial && <div className="msc-db-warning">Couverture partielle : les plateformes sans API, sans licence ou sans export autorisé ne sont pas indexées. Le chargement par pages ne prouve pas l’exhaustivité d’un circuit.</div>}
     {page?.warnings?.map((warning,i)=><div key={`${i}-${warning}`} className="msc-db-warning">{warning}</div>)}
     </details>{!rows.length && hasNextPage && !loading && <div className="msc-db-warning">Aucun match sur les pages consultées. D’autres fiches ou archives restent à parcourir.</div>}

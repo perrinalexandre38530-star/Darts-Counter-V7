@@ -9687,7 +9687,7 @@ if (tab === "training") {
         {trainingSubView === "challenge" && <ChallengeTrainingCard playerId={effectiveProfileId || null} playerName={selectedPlayerVisual?.name || selectedPlayer?.name || null} go={go} renderDetailedStats={()=> <ChallengeStatsPanel records={detailRecords as any[]} playerId={effectiveProfileId || null} playerName={selectedPlayer?.name || null}/>} />}
         {trainingSubView === "overview" && <TrainingProgressForProfile profileId={effectiveProfileId ? String(effectiveProfileId) : null} />}
         {trainingSubView === "stats" && <TrainingX01StatsTab />}
-        {trainingSubView === "modes" && <StatsTrainingModesLocal />}
+        {trainingSubView === "modes" && <StatsTrainingModesLocal key={String(effectiveProfileId||"none")} profileId={effectiveProfileId ? String(effectiveProfileId) : null} />}
         {trainingSubView === "equipment" && <TrainingEquipmentReports profileId={effectiveProfileId} playerName={selectedPlayerVisual?.name || selectedPlayer?.name || null} avatarUrl={pickPlayerAvatar(selectedPlayerVisual || selectedPlayer)} />}
       </aside>
     </div>

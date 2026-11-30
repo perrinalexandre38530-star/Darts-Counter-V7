@@ -1,6 +1,7 @@
-import type { X01ConfigV3, X01MatchStateV3 } from '../types/x01v3';
-import { supportsX01ProEntry, isEstimatedX01Visit, buildFloatingStats, summarizeFloatingVisits, summarizeOpeningNine, summarizeDoubleAttempts, summarizeProPerformance, summarizeHoldBreak, isX01Finishable, type StatsDart } from './x01FloatingStats';
+import { supportsX01ProEntry, isEstimatedX01Visit, summarizeFloatingVisits, summarizeOpeningNine, summarizeDoubleAttempts, summarizeProPerformance, summarizeHoldBreak, isX01Finishable } from './x01FloatingStats';
 import { exactWinningLegRecords } from './x01ProMatchReport';
+import { recoverX01Archive } from './x01ProArchiveRecovery';
+import { isX01OnlineRecord } from './x01OnlinePro';
 
 export type ProFilter = {startScore:number; variant:'solo'|'duo'|'multi'|'team'; outMode:'single'|'double'|'master'; scope:'local'|'online'; includeEstimated:boolean};
 export type ProSample = {id:string; date:number; estimated:boolean; sectorHits?:number[][]; dartSetId:string|null; opponent:{id:string;name:string}|null; won:boolean|null; points:number; darts:number; first9Points:number; first9Legs:number; scoringPoints:number; scoringDarts:number; finishPoints:number; finishDarts:number; finishes:number; opportunities:number; bestVisit:number; bestCheckout:number; max180:number; bestLeg:number|null; milestones:number[]|null; doubleAttempts:number; doubleSuccesses:number; doubleComplete:boolean; doubleTargets:{target:number;attempts:number;successes:number;unknown:number}[]; pressure:{opportunities:number;finishes:number;freeOpportunities:number;freeFinishes:number}|null; hold:{holds:number;started:number;breaks:number;receiving:number}|null};
@@ -8,53 +9,41 @@ export const proDefault:ProFilter={startScore:501,variant:'duo',outMode:'double'
 const str=(v:unknown)=>String(v??'').trim();
 const dateValue=(v:any)=>typeof v==='number'?v:typeof v==='string'?Date.parse(v):NaN;
 const validDate=(r:any)=>[r?.finishedAt,r?.createdAt,r?.summary?.finishedAt].map(dateValue).find(n=>Number.isFinite(n)&&n>0)??0;
-const online=(r:any)=>[r,r?.summary,r?.payload,r?.payload?.config].some(o=>o?.online===true||o?.isOnline===true||!!o?.lobbyCode||!!o?.onlineMode||o?.source==='online'||o?.mode==='x01_online');
 const matching=(p:any,id:string)=>!!p && (str(p.profileId)===id || (!p.isTemporary&&!p.temporaryPlayerId&&!str(p.profileId)&&str(p.id)===id));
-const configOf=(r:any)=>r?.payload?.config;
 const variantOf=(c:any)=>c?.gameMode==='teams'?'team':c?.gameMode==='solo'||c?.players?.length===1?'solo':c?.players?.length===2?'duo':'multi';
 /** Header prefilter only. No display-name identity matching or inferred profile assignment. */
 export function isProCandidate(r:any,profileId:string,f:ProFilter){
   if(!profileId||r?.deleted||r?.status!=='finished'||r?.kind!=='x01')return false;
-  if((online(r)?'online':'local')!==f.scope)return false;
+  if((isX01OnlineRecord(r)?'online':'local')!==f.scope)return false;
   const start=r.x01StartScore??r.startScore??r.summary?.x01StartScore;
   const out=r.x01OutMode??r.outMode??r.summary?.outMode;
   const variant=r.x01Variant??r.summary?.x01Variant;
   if(start!=null&&Number(start)!==f.startScore)return false;
   if(out!=null&&out!==f.outMode&&!(out==='simple'&&f.outMode==='single'))return false;
-  if(['solo','duo','multi','team'].includes(variant)&&variant!==f.variant)return false;
   const rows=Array.isArray(r.players)?r.players:[];
+  // Old Online duel headers were tagged multi; the hydrated config remains authoritative.
+  const legacyDuel=f.scope==='online'&&variant==='multi'&&f.variant==='duo'&&(rows.length===2||!rows.length);
+  if(['solo','duo','multi','team'].includes(variant)&&variant!==f.variant&&!legacyDuel)return false;
   return !rows.length||rows.some((p:any)=>matching(p,profileId));
 }
 export function proCandidateDate(r:any){return validDate(r);}
 
-/** The V3 writer persists explicit segment/multiplier on every replay dart.
- * Reject malformed or legacy ambiguous hits instead of silently fabricating misses. */
-function parseExact(d:any):StatsDart|null {
-  const segment=d?.segment??d?.v, multiplier=d?.multiplier??d?.mult??d?.m;
-  if(segment==null||multiplier==null||segment===''||multiplier==='')return null;
-  const s=Number(segment),m=Number(multiplier);
-  if(!Number.isInteger(s)||!Number.isInteger(m)||m<0||m>3)return null;
-  if(s===0&&(m===0||m===1))return {segment:0,multiplier:0};
-  if(s>=1&&s<=20&&m>=1&&m<=3||s===25&&(m===1||m===2))return {segment:s,multiplier:m as StatsDart['multiplier']};
-  return null;
-}
 const pct=(n:number,d:number)=>d?100*n/d:null;
 export function projectProSample(r:any,profileId:string,f:ProFilter):{sample:ProSample|null;reason:'incompatible'|'incomplete'|'estimated'|'ok'} {
   const reject=(reason:'incompatible'|'incomplete'|'estimated')=>({sample:null,reason});
   if(!isProCandidate(r,profileId,f))return reject('incompatible');
-  const p=r.payload,c=configOf(r) as X01ConfigV3|undefined, state=p?.state as X01MatchStateV3|undefined;
-  if(!c||!state||!Array.isArray(c.players)||!supportsX01ProEntry(c.inMode)||c.startScore!==f.startScore||(c.outMode!==f.outMode&&!(String(c.outMode)==='simple'&&f.outMode==='single'))||variantOf(c)!==f.variant||state.status!=='match_end')return reject('incompatible');
+  const p=r.payload||{};
+  const recovered=recoverX01Archive(r);
+  if(!recovered.data)return reject(recovered.reason);
+  const {config:c,state,raw,model}=recovered.data;
+  // Preserve the existing straight-in cohort. Restricted entry needs its own filter.
+  if(!supportsX01ProEntry(c.inMode)||c.startScore!==f.startScore||(c.outMode!==f.outMode&&!(String(c.outMode)==='simple'&&f.outMode==='single'))||variantOf(c)!==f.variant)return reject('incompatible');
   const header=Array.isArray(r.players)?r.players:[];
   const linked=header.filter((h:any)=>matching(h,profileId));
   const own=c.players.filter(cp=>linked.some((h:any)=>str(h.id)===cp.id)||matching(cp,profileId));
   if(own.length!==1||((c as any).quickParty||r.profileStatsDeferred)&&!linked.some((h:any)=>str(h.profileId)===profileId))return reject('incompatible');
   const player=own[0];
-  const raw=Array.isArray(p.replayDarts)&&p.replayDarts.length?p.replayDarts:p.darts;
-  if(!Array.isArray(raw)||!raw.length||raw.some(d=>!parseExact(d)))return reject('incomplete');
-  if(!state.scores||!Number.isInteger(state.currentSet)||!Number.isInteger(state.currentLeg)||c.players.some(cp=>!Number.isFinite(state.scores[cp.id])))return reject('incomplete');
-  const model=buildFloatingStats(c,state,raw,d=>parseExact(d)!);
   const legs=model.legs;
-  if(model.incomplete||!legs.length||legs.some((l,i)=>!l.visits.length||!l.visits.some(v=>v.finish)||(i===0?l.set!==1||l.leg!==1:l.set===legs[i-1].set?l.leg!==legs[i-1].leg+1:l.set!==legs[i-1].set+1||l.leg!==1)))return reject('incomplete');
   const side=model.sides.find(s=>s.members.includes(player.id));
   if(!side)return reject('incomplete');
   const all=legs.flatMap(l=>l.visits), visits=all.filter(v=>v.playerId===player.id);

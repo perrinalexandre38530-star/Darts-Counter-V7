@@ -1,4 +1,5 @@
 import type { TrainingExerciseDefinition } from "../catalog/trainingExerciseCatalog";
+import { trainingComparisonGroups } from "../stats/trainingHistoryCompare";
 import { getTrainingDetailedSessions } from "../stats/trainingStatsHub";
 import { buildTrainingExerciseProgression, type TrainingExerciseProgression } from "./trainingExerciseProgression";
 
@@ -21,15 +22,17 @@ export type TrainingExercisePostSessionFeedback = {
 };
 
 function exerciseRows(exerciseId: string, participantId: string | null) {
-  return getTrainingDetailedSessions({ modeId: "training_lab", participantId, limit: 600 })
-    .filter((row) => String(row?.metrics?.exerciseId || row?.config?.exerciseId || "") === exerciseId);
+  if (!participantId) return [];
+  const rows=getTrainingDetailedSessions({ modeId: "training_lab", participantId, limit: 600 })
+    .filter((row) => row.participantId===participantId && String(row?.metrics?.exerciseId || row?.config?.exerciseId || "") === exerciseId);
+  return trainingComparisonGroups(rows)[0]?.rows || [];
 }
 
 export function getTrainingExerciseProgressionSnapshot(exercise: TrainingExerciseDefinition, participantId: string | null): TrainingExerciseProgressionSnapshot {
   const rows = exerciseRows(exercise.id, participantId);
   return {
     progression: buildTrainingExerciseProgression(exercise, rows),
-    bestPerformance: rows.reduce((best, row) => Math.max(best, Number(row?.metrics?.performanceScore ?? row?.metrics?.score ?? 0) || 0), 0),
+    bestPerformance: buildTrainingExerciseProgression(exercise, rows).bestPerformance,
     attempts: rows.length,
   };
 }

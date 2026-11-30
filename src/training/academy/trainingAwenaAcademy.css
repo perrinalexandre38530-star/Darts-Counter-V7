@@ -904,3 +904,28 @@
 .mssAcademyP15 .mssAcademyLessonInfo strong{font-size:clamp(14px,3.4vw,18px);}
 .mssAcademyP15 .mssAcademyLessonRail .mssAcademyLessonIcon{display:none;}
 .mssAcademyP15 .mssAcademyLessonMeta{margin-top:3px;}
+
+/* P22 – dedicated screens, no overlapping dashboard during a lesson or quiz. */
+.mssAcademyP22 {display:flex;flex-direction:column;gap:14px;min-width:0;margin:6px auto 18px;}
+.mssAcademyP22 .mssAcademyHero {box-shadow:none;background:transparent;border:0;padding:4px 8px;}
+.mssAcademyP22 .mssAcademyHero img {width:46px;height:46px;}
+.mssAcademyP22 .mssAcademyTabs {margin:0;gap:8px;}
+.mssAcademyP22 .mssAcademyTabs button {min-height:70px!important;}
+.mssAcademyP22 .mssAcademyBanner,.mssAcademyP22 .mssAcademyFinishSpotlight {padding:16px;gap:12px;flex-wrap:wrap;}
+.mssAcademyP22 .mssAcademyBanner strong,.mssAcademyP22 .mssAcademyFinishSpotlight strong {font-size:clamp(16px,4vw,22px);}
+.mssAcademyP22 .mssAcademyBanner button,.mssAcademyP22 .mssAcademyFinishSpotlight button {min-height:44px;}
+.mssAcademyP22 .mssAcademyProgress {display:grid;gap:14px;}
+.mssAcademyP22ProgressNav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+.mssAcademyP22ProgressNav button {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:70px;padding:8px 3px;border:1px solid #ff9f8b40;border-radius:12px;color:#ffb4a4;background:#191923;font-size:clamp(9px,2.4vw,13px);font-weight:850;}
+.mssAcademyP22ProgressNav button[aria-pressed=true] {border-color:#ff9f8b;background:#38252d;color:#fff;}
+.mssAcademyP22 .mssAcademyStats {gap:10px;margin:0;}
+.mssAcademyP22 .mssAcademyStats>div {padding:16px 6px;min-height:76px;}
+.mssAcademyP22 .mssAcademyStats strong {font-size:clamp(20px,5vw,30px);}
+.mssAcademyP22 .mssAcademyProgressRow {min-height:68px;margin:0;}
+.mssAcademyP22 .mssAcademyProgressRow strong {font-size:15px;}
+.mssAcademyP22 .mssAcademyProgressRow>span:not(.mssAcademyProgressIcon) {display:block;font-size:12px;}
+.mssAcademyP22 .mssAcademyStory>p {font-size:clamp(17px,4vw,23px);line-height:1.55;}
+.mssAcademyP22 .mssAcademyAnswers button {min-height:56px;padding:12px;font-size:15px;}
+.mssAcademyP22 .mssAcademyActions button {min-height:46px;font-size:12px;}
+.mssAcademyP22 .mssAcademyCoachDetail p {display:block;font-size:13px;line-height:1.4;}
+@media (min-width:800px) {.mssAcademyP22 .mssAcademyLessonGrid {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}}

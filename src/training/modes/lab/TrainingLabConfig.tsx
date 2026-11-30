@@ -287,7 +287,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const missionBoard = React.useMemo(() => buildTrainingMissionBoard(programSessions, progression, recommendedFamily, preferences.weeklySessionTarget, cycleComparison), [programSessions, progression, recommendedFamily, preferences.weeklySessionTarget, cycleComparison]);
   const coachHistory = React.useMemo(() => buildTrainingCoachHistory(programSessions, preferences.weeklySessionTarget, recommendedFamily), [programSessions, preferences.weeklySessionTarget, recommendedFamily]);
   const coachDashboard = React.useMemo(() => buildTrainingCoachDashboard(coachHistory, liveCoachHistory, coachingEffectiveness), [coachHistory, liveCoachHistory, coachingEffectiveness]);
-  const allSkillCertifications = React.useMemo(() => familyOrder.map((familyId) => buildTrainingSkillCertification(buildTrainingSkillPath(familyId, progression), sessions)), [progression, sessions]);
+  const allSkillCertifications = React.useMemo(() => familyOrder.map((familyId) => buildTrainingSkillCertification(buildTrainingSkillPath(familyId, progression, sessions), sessions)), [progression, sessions]);
   const playerJourney = React.useMemo(() => buildTrainingPlayerJourney({ completedPrograms: career.completedPrograms, coveredFamilies: progression.filter((row) => row.sessions > 0).length, averagePerformance: career.averagePerformance, certifiedLevels: allSkillCertifications.map((item) => item.certifiedLevel) }), [career.completedPrograms, career.averagePerformance, progression, allSkillCertifications]);
   const dailyChallenge = React.useMemo(() => buildTrainingDailyChallenge(recommendedFamily, progression, sessions), [recommendedFamily, progression, sessions]);
   const prescription = React.useMemo(() => buildGoalAwareCoachPrescription(diagnosis, preferences.familyGoals, preferences.familyGoalDeadlines), [diagnosis, preferences.familyGoals, preferences.familyGoalDeadlines]);
@@ -508,7 +508,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const techniqueItems = React.useMemo(() => TRAINING_TECHNIQUE_ITEMS, []);
   const techniqueTracks = React.useMemo(() => buildTrainingTechniqueTracks(), []);
   const selectedTechniqueTrack = techniqueTracks.find((row) => row.track === techniqueTrack) || techniqueTracks[0];
-  const skillPath = React.useMemo(() => buildTrainingSkillPath(family, progression), [family, progression]);
+  const skillPath = React.useMemo(() => buildTrainingSkillPath(family, progression, sessions), [family, progression, sessions]);
   const skillCertification = React.useMemo(() => buildTrainingSkillCertification(skillPath, sessions), [skillPath, sessions]);
   const selected = TRAINING_EXERCISE_CATALOG.find((e) => e.id === exerciseId) || firstInFamily;
   const detailExercise = exerciseDetailId ? TRAINING_EXERCISE_CATALOG.find((e) => e.id === exerciseDetailId) || null : null;
@@ -764,8 +764,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             const row=diagnosis.find(r=>r.family===diagnosisFamily);
             if(!row)return null;
             const level=trainingFamilyDifficulty(row.family,"standard",sessions);
-            const candidates=TRAINING_EXERCISE_CATALOG.filter(e=>e.family===row.family&&!isTrainingTechnique(e)&&e.difficulty<=level);
-            const suggested=candidates.find(e=>e.difficulty===level)||candidates[0];
+            const suggested=buildTrainingSkillPath(row.family, progression, sessions).recommendedExercise;
             return <FloatingDetailSheet title={row.label.toUpperCase()} icon={row.family} onClose={()=>setDetailSheet(null)}>
               <div className="mssTrainingHomeHero mssTrainingSkillHeroP18"><small>INDICE RÉCENT</small><strong className="mssTrainingBigValue">{row.sessions?`${Math.round(row.recentScore)}/100`:"À mesurer"}</strong><small>{row.sessions?`${row.sessions} séances · ${row.evidence==='established'?'Indice confirmé':'Indice provisoire'}`:"Aucune mesure disponible"}</small></div>
               <div className="mssTrainingHomeMetrics mssTrainingSkillMetricsP18">{[["RÉUSSITE",row.sessions?pct(row.successPct):"—"],["ÉVOLUTION",row.trendMeasured?`${row.trend>0?"+":""}${Math.round(row.trend)} pts`:"—"],["PALIER CONSEILLÉ",`${level}/5`]].map(([label,value])=><div key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>
@@ -798,9 +797,9 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             <button type="button" onClick={() => { setDetailSheet(null); setTab("program"); setViewMode("complete"); setProgramPanel("library"); prepareRecommendedSession(nextRecommendation.durationMin, nextRecommendation.family); }} style={{ width: "100%", marginTop: 11, padding: 10, borderRadius: 11, border: "1px solid rgba(185,156,255,.28)", background: "rgba(140,90,255,.08)", color: "inherit", fontSize: 8, fontWeight: 950, cursor: "pointer" }}>PRÉPARER CETTE SÉANCE</button>
           </FloatingDetailSheet>}
           {detailSheet === "plan" && <FloatingDetailSheet title="Plan du jour" eyebrow={`${dailyPlan.durationMin} MIN • ${dailyPlan.familyLabel}`} icon="today" onClose={() => setDetailSheet(null)}>
-            <div style={{ fontSize: 10.5, lineHeight: 1.5, opacity: .72 }}>{actionCoach.body}</div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8, marginTop: 12 }}>
-              {dailyPlan.phases.map((phase) => <div key={phase.id} style={{ padding: 10, borderRadius: 12, background: "rgba(255,255,255,.025)" }}><div style={{ fontSize: 9, fontWeight: 950 }}>{phase.label}</div><div style={{ marginTop: 5, display: "grid", gap: 4 }}>{phase.exerciseIds.map((id) => { const ex = TRAINING_EXERCISE_CATALOG.find((exercise) => exercise.id === id); return <div key={id} style={{ fontSize: 9.5, opacity: .7 }}>{ex?.title || id}</div>; })}</div></div>)}
+            <div style={{ fontSize: 13, lineHeight: 1.5, opacity: .72 }}>{actionCoach.body}</div>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 10, marginTop: 12 }}>
+              {dailyPlan.phases.map((phase) => <div key={phase.id} style={{ padding: 14, borderRadius: 12, background: "rgba(255,255,255,.025)" }}><div style={{ fontSize: 13, fontWeight: 950 }}>{phase.label}</div><div style={{ marginTop: 8, display: "grid", gap: 8 }}>{phase.exerciseIds.map((id) => { const ex = TRAINING_EXERCISE_CATALOG.find((exercise) => exercise.id === id); return <div key={id} style={{ fontSize: 14, opacity: .9 }}>{ex?.title || id}</div>; })}</div></div>)}
             </div>
           <button className="mssTrainingPrimaryAction" type="button" disabled={!resolved.length||Boolean(programDraft)} onClick={()=>{setDetailSheet(null); startProgram(dailyPlan.program,{adaptiveDailyPlan:true,dailyPlanDateKey:dailyPlan.dateKey});}}>{programDraft?"SÉANCE À REPRENDRE D’ABORD":"LANCER LE PLAN"}</button></FloatingDetailSheet>}
           {detailSheet === "challenge" && <FloatingDetailSheet title={dailyChallenge.headline} eyebrow="DÉFI DU JOUR" icon="badges" onClose={() => setDetailSheet(null)}>
@@ -1206,55 +1205,12 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             {(exercisePanel === "catalog" || exercisePanel === "path") && <label className="mssTrainingFamilyP13"><HubGlyph name={family} size={24}/><span>COMPÉTENCE</span><select aria-label="Compétence" value={family} onChange={e=>setFamily(e.target.value as TrainingExerciseFamily)}>{familyOrder.map(id=><option key={id} value={id}>{TRAINING_FAMILY_META[id].label}</option>)}</select></label>}
             {exercisePanel === "challenge" && <TrainingChallengeCatalog participantId={accountParticipantId} sessions={challengeSessions} canStart={Boolean(accountParticipantId && onOpenChallenge)} onStart={launchChallengeExercise} onResume={resumeChallengeExercise} onCustomize={customizeChallengeExercise} />}
 
-            {exercisePanel === "path" && viewMode === "essential" && <div className="mssTrainingSimplePanel"><HomeTile icon="progress" label={skillPath.headline} sub={`Niveau ${skillPath.currentLevel}/5`} onClick={()=>{setViewMode("complete");setExercisePanel("path");}}/><HomeTile icon="precision" label={skillPath.recommendedExercise.title} sub="Exercice conseillé · jouer" onClick={()=>openExerciseDetail(skillPath.recommendedExercise.id)}/><HomeTile icon="records" label="TEST DE NIVEAU" sub={skillCertification.statusLabel} onClick={()=>{setViewMode("complete");setExercisePanel("path");}}/></div>}
-            {exercisePanel === "path" && viewMode === "complete" && <>
-              <div style={{ marginTop: 10, padding: 13, borderRadius: 15, border: "1px solid rgba(255,142,112,.22)", background: "linear-gradient(135deg,rgba(255,142,112,.08),rgba(140,90,255,.04))" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
-                  <div style={{ minWidth: 0, flex: "1 1 280px" }}>
-                    <div style={{ fontSize: 8, fontWeight: 950, letterSpacing: 1, color: "#ff9f8b" }}>TON PARCOURS · {skillPath.label}</div>
-                    <div style={{ marginTop: 4, fontSize: 13, fontWeight: 950 }}>{skillPath.headline}</div>
-                    <div style={{ marginTop: 4, fontSize: 9, opacity: .62, lineHeight: 1.4 }}>{skillPath.body}</div>
-                  </div>
-                  <div style={{ textAlign: "right" }}><b style={{ fontSize: 18 }}>{Math.round(skillPath.score)}</b><div style={{ fontSize: 7, opacity: .45 }}>NIVEAU RÉCENT</div></div>
-                </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(5,minmax(0,1fr))", gap: 5, marginTop: 10 }}>
-                  {skillPath.steps.map((step) => <button key={step.level} type="button" disabled={!step.unlocked || !step.exercise} onClick={() => { if (step.exercise) openExerciseDetail(step.exercise.id); }} style={{ minWidth: 0, padding: "9px 4px", borderRadius: 10, border: step.exercise?.id === exerciseId ? "1px solid #ff9f8b" : step.mastered ? "1px solid rgba(80,255,174,.22)" : "1px solid rgba(255,255,255,.07)", background: step.exercise?.id === exerciseId ? "rgba(255,142,112,.10)" : step.mastered ? "rgba(80,255,174,.05)" : "rgba(255,255,255,.025)", color: "inherit", opacity: step.unlocked ? 1 : .34, cursor: step.unlocked && step.exercise ? "pointer" : "default" }}>
-                    <div style={{ fontSize: 12, fontWeight: 950 }}>{step.mastered ? "✓" : step.unlocked ? step.level : "⌁"}</div>
-                    <div style={{ marginTop: 2, fontSize: 6.5, fontWeight: 950 }}>{step.label}</div>
-                    <div style={{ marginTop: 2, fontSize: 5.8, opacity: .42 }}>{step.exerciseCount} EX.</div>
-                  </button>)}
-                </div>
-              </div>
-
-              <div style={{ marginTop: 9, padding: 12, borderRadius: 14, border: skillCertification.status === "ready" ? "1px solid rgba(80,255,174,.24)" : "1px solid rgba(255,255,255,.08)", background: skillCertification.status === "ready" ? "rgba(80,255,174,.045)" : "rgba(255,255,255,.025)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <div>
-                    <div style={{ fontSize: 7.2, fontWeight: 950, letterSpacing: .9, color: skillCertification.status === "ready" ? "#8cffcb" : "#aeb7c8" }}>DÉFI DE NIVEAU</div>
-                    <div style={{ marginTop: 3, fontSize: 11.2, fontWeight: 950 }}>{skillCertification.headline}</div>
-                  </div>
-                  <span style={{ padding: "4px 7px", borderRadius: 999, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.035)", fontSize: 6.8, fontWeight: 950 }}>{skillCertification.statusLabel}</span>
-                </div>
-                <div style={{ marginTop: 4, fontSize: 8.2, opacity: .58, lineHeight: 1.38 }}>{skillCertification.body}</div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 5, marginTop: 8 }}>
-                  <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.025)", textAlign: "center" }}><b>{skillCertification.score}/100</b><div style={{ fontSize: 6.2, opacity: .42 }}>ACTUEL</div></div>
-                  <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.025)", textAlign: "center" }}><b>{skillCertification.requiredScore}/100</b><div style={{ fontSize: 6.2, opacity: .42 }}>SEUIL TEST</div></div>
-                  <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.025)", textAlign: "center" }}><b>{skillCertification.certifiedLevel}/5</b><div style={{ fontSize: 6.2, opacity: .42 }}>CERTIFIÉ</div></div>
-                  <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.025)", textAlign: "center" }}><b>{skillCertification.attempts ? `${skillCertification.bestAttemptScore}/100` : "—"}</b><div style={{ fontSize: 6.2, opacity: .42 }}>MEILLEUR TEST</div></div>
-                </div>
-                {skillCertification.status === "ready" ? <button type="button" onClick={startCertification} style={{ width: "100%", marginTop: 8, padding: 9, borderRadius: 10, border: "1px solid rgba(80,255,174,.28)", background: "rgba(80,255,174,.08)", color: "inherit", fontSize: 8, fontWeight: 950, cursor: "pointer" }}>LANCER LE TEST · NIV. {skillCertification.targetLevel}</button> : null}
-              </div>
-
-              <div style={{ marginTop: 9, padding: 12, borderRadius: 14, border: "1px solid rgba(255,159,139,.18)", background: "rgba(255,159,139,.045)" }}>
-                <div style={{ fontSize: 7.5, fontWeight: 950, letterSpacing: .9, color: "#ff9f8b" }}>À TOI DE JOUER</div>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", marginTop: 5, flexWrap: "wrap" }}>
-                  <div style={{ minWidth: 0, flex: "1 1 240px" }}>
-                    <div style={{ fontSize: 11.5, fontWeight: 950 }}>{skillPath.recommendedExercise.title}</div>
-                    <div style={{ marginTop: 3, fontSize: 8.5, opacity: .58 }}>{skillPath.recommendedExercise.subtitle}</div>
-                  </div>
-                  <button type="button" onClick={() => openExerciseDetail(skillPath.recommendedExercise.id)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,159,139,.24)", background: "rgba(255,159,139,.07)", color: "inherit", fontSize: 8, fontWeight: 950, cursor: "pointer" }}>SÉLECTIONNER</button>
-                </div>
-              </div>
-            </>}
+            {exercisePanel === "path" && <div className="mssTrainingPathP19">
+              <div className="mssTrainingHomeHero"><small>PALIER CONSEILLÉ · {skillPath.label}</small><strong className="mssTrainingBigValue">{skillPath.currentLevel}/5</strong><small>{skillPath.sessions ? `${skillPath.sessions} séances mesurées` : "Première référence à établir"}</small></div>
+              <div className="mssTrainingPathStepsP19" aria-label="Paliers du parcours">{skillPath.steps.map(step=><button key={step.level} type="button" disabled={!step.unlocked||!step.exercise} aria-current={step.level===skillPath.currentLevel?"step":undefined} onClick={()=>step.exercise&&openExerciseDetail(step.exercise.id)}><strong>{step.level}</strong><small>{step.label}</small></button>)}</div>
+              <button className="mssTrainingSkillLinkP18" type="button" onClick={()=>openExerciseDetail(skillPath.recommendedExercise.id)}><HubGlyph name={family} size={28}/><span><small>EXERCICE CONSEILLÉ</small><b>{skillPath.recommendedExercise.title}</b></span><span>›</span></button>
+              <details className="mssTrainingDetailAccordionP13"><summary><HubGlyph name="records" size={24}/> TEST DE NIVEAU <span>{skillCertification.statusLabel}</span></summary><p>{skillCertification.body}</p><div className="mssTrainingHomeMetrics">{[["CERTIFIÉ",`${skillCertification.certifiedLevel}/5`],["PROCHAIN TEST",`${skillCertification.targetLevel}/5`],["SEUIL",`${skillCertification.requiredScore}/100`]].map(([label,value])=><div key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>{skillCertification.status === "ready" && <button type="button" className="mssTrainingPrimaryAction" disabled={!resolved.length} onClick={startCertification}>LANCER LE TEST</button>}</details>
+            </div>}
 
             {exercisePanel === "catalog" && viewMode === "essential" && <div className="mssTrainingCatalogP13">
               <div className="mssTrainingCatalogToolsP13"><input aria-label="Rechercher un exercice" placeholder="Rechercher…" value={catalogSearch} onChange={e=>setCatalogSearch(e.target.value)}/><button type="button" className="mssTrainingIconButton" onClick={()=>setCatalogFiltersOpen(v=>!v)} aria-expanded={catalogFiltersOpen}><HubGlyph name="skills" size={20}/> FILTRES</button></div>
@@ -1467,7 +1423,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
                 const row = diagnosis.find((item) => item.family === diagnosisFamily)!;
                 const prog = progression.find((item) => item.family === diagnosisFamily);
                 const mastery = career.mastery.find((item) => item.family === diagnosisFamily);
-                const path = buildTrainingSkillPath(diagnosisFamily, progression);
+                const path = buildTrainingSkillPath(diagnosisFamily, progression, sessions);
                 const trend = !row.sessions ? "—" : row.trend > 3 ? `+${Math.round(row.trend)}` : Math.round(row.trend);
                 return <div style={{ marginTop: 9, padding: 13, borderRadius: 15, border: diagnosisFamily === recommendedFamily ? "1px solid rgba(255,142,112,.30)" : "1px solid rgba(255,255,255,.085)", background: "rgba(255,255,255,.025)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}><div><div style={{ fontSize: 8, opacity: .45 }}>COMPÉTENCE</div><div style={{ marginTop: 2, fontSize: 14, fontWeight: 950 }}>{row.label}{diagnosisFamily === recommendedFamily ? " ★" : ""}</div></div><div style={{ textAlign: "right" }}><b style={{ fontSize: 18 }}>{row.sessions ? Math.round(row.recentScore) : "—"}</b><div style={{ fontSize: 6.8, opacity: .42 }}>INDICE RÉCENT</div></div></div>

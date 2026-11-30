@@ -1,4 +1,4 @@
-import type { TrainingExerciseDefinition, TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
+import { TRAINING_EXERCISE_CATALOG, isTrainingProgramExercise, type TrainingExerciseDefinition, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
 import type { TrainingDetailedSession } from "../stats/trainingStatsHub";
 import type { TrainingSkillPath } from "./trainingSkillPath";
 
@@ -50,8 +50,13 @@ function clampLevel(value: unknown): 1 | 2 | 3 | 4 | 5 {
 }
 
 function certificationAttempts(family: TrainingExerciseFamily, sessions: TrainingDetailedSession[]) {
+  const seen = new Set<string>();
   return sessions
-    .filter((row) => row.modeId === "training_lab" && row.config?.sessionKind === "certification" && row.config?.certificationFamily === family)
+    .filter((row) => {
+      const exercise=TRAINING_EXERCISE_CATALOG.find(e=>e.id===String(row.metrics?.exerciseId||row.config?.exerciseId||""));
+      if(row.modeId!=="training_lab"||row.config?.sessionKind!=="certification"||row.config?.certificationFamily!==family||!row.id||seen.has(row.id)||!exercise||!isTrainingProgramExercise(exercise)||exercise.family!==family||exercise.difficulty!==Number(row.config?.certificationTargetLevel)||!(row.darts>0))return false;
+      seen.add(row.id);return true;
+    })
     .map((row): TrainingSkillCertificationAttempt => ({
       endedAt: Number(row.endedAt) || 0,
       level: clampLevel(row.config?.certificationTargetLevel),
@@ -78,9 +83,8 @@ export function buildTrainingSkillCertification(path: TrainingSkillPath, detaile
   const scoreReady = score >= requiredScore;
   const sessionsReady = sessions >= requiredSessions;
   const confirmed = certifiedLevel >= 5;
-  const status = confirmed ? "confirmed" : scoreReady && sessionsReady ? "ready" : "locked";
-  const targetStep = path.steps.find((step) => step.level === targetLevel && step.exercise)
-    || path.steps.find((step) => step.level === currentLevel && step.exercise);
+  const targetStep = path.steps.find((step) => step.level === targetLevel && step.exercise);
+  const status = confirmed ? "confirmed" : scoreReady && sessionsReady && targetStep ? "ready" : "locked";
   const testExercise = targetStep?.exercise || path.recommendedExercise;
   const targetAttempts = allAttempts.filter((attempt) => attempt.level === targetLevel);
   const bestAttemptScore = targetAttempts.reduce((best, attempt) => Math.max(best, attempt.performanceScore), 0);
@@ -94,6 +98,7 @@ export function buildTrainingSkillCertification(path: TrainingSkillPath, detaile
       : `${path.label} • prochain test niveau ${targetLevel}`;
 
   const missing: string[] = [];
+  if (!targetStep) missing.push("un test dédié disponible");
   if (!scoreReady) missing.push(`${Math.max(0, requiredScore - score)} pts`);
   if (!sessionsReady) missing.push(`${Math.max(0, requiredSessions - sessions)} séance${requiredSessions - sessions > 1 ? "s" : ""}`);
   const attemptNote = lastAttempt

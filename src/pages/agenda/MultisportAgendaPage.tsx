@@ -1,3 +1,6 @@
+import { fixtureIdentityKey, verifiedFixtureKeys, withoutFinishedFixtures } from "../../sportsLive/fixtureIdentity";
+import { useVerifiedSportIdentities } from "../../sportsLive/useVerifiedSportIdentities";
+import type { DartsLiveFixture } from "../../dartsLive/types";
 import {liveLogoProxy} from "../../sportsLive/liveLogoBank";
 import React from "react";
 import BackDot from "../../components/BackDot";
@@ -89,17 +92,20 @@ function liveSportToAgendaSport(value: string): MultisportEventSport {
   return value === "foot" ? "foot" : value as MultisportEventSport;
 }
 
-function mapLiveOverviewToAgenda(sportId: string, overview: SportLiveOverview): MultisportAgendaEvent[] {
+type LiveAgendaEvent = MultisportAgendaEvent & { officialFixture?: Pick<DartsLiveFixture,"id"|"sourceName"|"players"> };
+
+function mapLiveOverviewToAgenda(sportId: string, overview: SportLiveOverview): LiveAgendaEvent[] {
   const sport = liveSportToAgendaSport(sportId);
   const meta = multisportSportMeta(sport);
-  const out: MultisportAgendaEvent[] = [];
-  for (const fixture of overview.fixtures || []) {
+  const out: LiveAgendaEvent[] = [];
+  for (const fixture of withoutFinishedFixtures(overview.fixtures || [], overview.results || [])) {
     const parsed = parseLiveAgendaStart(fixture.startsAt || fixture.date || null);
     if (!parsed) continue;
     const startAt = parsed.startAt;
     const participants = (fixture.players || []).map((player) => player?.name).filter(Boolean) as string[];
     out.push({
-      id: `live:fixture:${sportId}:${fixture.id}`,
+      id: `live:fixture:${sportId}:${fixtureIdentityKey(fixture)}`,
+      officialFixture: {id:fixture.id,sourceName:fixture.sourceName,players:(fixture.players||[]).map(p=>({id:p.id,name:p.name}))},
       title: participants.length ? participants.join(" vs ") : (fixture.competition || "Événement sportif"),
       sport,
       discipline: fixture.competition || undefined,
@@ -144,7 +150,7 @@ function mapLiveOverviewToAgenda(sportId: string, overview: SportLiveOverview): 
   }
   const seen = new Set<string>();
   return out.filter((event) => {
-    const key = `${event.sport}|${event.startAt}|${event.title.toLowerCase()}`;
+    const key = event.officialFixture ? event.id : `${event.sport}|${event.startAt}|${event.title.toLowerCase()}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -318,8 +324,14 @@ export default function MultisportAgendaPage({ go, params }: Props) {
   const [createOpen, setCreateOpen] = React.useState(() => Boolean(params?.agendaCreate));
   const [sportFilter, setSportFilter] = React.useState<MultisportEventSport | "all">("all");
   const [showLiveEvents, setShowLiveEvents] = React.useState(true);
-  const [liveAgendaEvents, setLiveAgendaEvents] = React.useState<MultisportAgendaEvent[]>([]);
+  const [liveAgendaEvents, setLiveAgendaEvents] = React.useState<LiveAgendaEvent[]>([]);
+  const [personalLiveOnly,setPersonalLiveOnly]=React.useState(false);
+  const identities=useVerifiedSportIdentities(!isOrganizationAgenda&&personalLiveOnly);
+  const personalLiveActive=!isOrganizationAgenda&&personalLiveOnly;
+  const togglePersonalLive=()=>{setPersonalLiveOnly(v=>!v);setShowLiveEvents(true);setSportFilter("all");setSelectedEvent(null);};
+  const personalLiveMessage=identities.status==="loading"||identities.status==="idle"?t("Vérification des identités…","Checking identities…","Verificando identidades…"):identities.status==="signed-out"?t("Connecte-toi à ton compte MSS.","Sign in to MSS.","Inicia sesión en MSS."):identities.status==="error"?t("Identités indisponibles. Désactive puis réactive le filtre.","Identities unavailable. Toggle the filter to retry.","Identidades no disponibles. Reactiva el filtro."):!identities.claims.some(c=>c.sport==="darts"&&["dartup","dartconnect","dartsapi"].includes(c.provider))?t("Aucune identité compatible vérifiée.","No supported verified identity.","Sin identidad compatible verificada."):t("Matchs Darts annoncés avec ton ID officiel. Calendrier partiel.","Published darts matches with your official ID. Partial schedule.","Partidas de dardos con tu ID oficial. Calendario parcial.");
   const [selectedEvent, setSelectedEvent] = React.useState<MultisportAgendaEvent | null>(null);
+  React.useEffect(()=>{if(personalLiveActive&&identities.status!=="ready")setSelectedEvent(null);},[personalLiveActive,identities.status]);
   const availableSports = React.useMemo(() => {
     const all = enabledAgendaSports();
     if (!organizationAgenda?.sports?.length || organizationAgenda.sports.some((value) => String(value).toLowerCase() === "multisport")) return all;
@@ -351,11 +363,11 @@ export default function MultisportAgendaPage({ go, params }: Props) {
   React.useEffect(() => {
     if (isOrganizationAgenda) { setLiveAgendaEvents([]); return; }
     let cancelled = false;
-    const applyRows = (rows: MultisportAgendaEvent[][]) => {
+    const applyRows = (rows: LiveAgendaEvent[][]) => {
       if (cancelled) return;
       const seen = new Set<string>();
       setLiveAgendaEvents(rows.flat().sort((a,b) => a.startAt - b.startAt).filter((event) => {
-        const key = `${event.sport}|${event.startAt}|${event.title.toLowerCase()}`;
+        const key = event.officialFixture ? event.id : `${event.sport}|${event.startAt}|${event.title.toLowerCase()}`;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -363,7 +375,7 @@ export default function MultisportAgendaPage({ go, params }: Props) {
     };
     // Show the cached schedule immediately. A temporary API failure must not make
     // fixtures disappear or delay other sports until the slowest API responds.
-    const rowsBySport = new Map<string, MultisportAgendaEvent[]>();
+    const rowsBySport = new Map<string, LiveAgendaEvent[]>();
     for (const sport of LIVE_SPORTS_APP_ORDER) {
       const cached = getCachedSportLiveOverview(sport as any, String(lang || "fr"));
       if (cached) rowsBySport.set(String(sport), mapLiveOverviewToAgenda(String(sport), cached));
@@ -396,7 +408,10 @@ export default function MultisportAgendaPage({ go, params }: Props) {
     refresh();
   }, [isOrganizationAgenda, organizationAgenda?.organizationId, organizationAgenda?.userId, refresh]);
 
-  const combinedEvents = React.useMemo(() => showLiveEvents ? [...events, ...liveAgendaEvents] : events, [events, liveAgendaEvents, showLiveEvents]);
+  const combinedEvents = React.useMemo(() => {
+    if(personalLiveActive)return identities.status==="ready"?liveAgendaEvents.filter(event=>event.officialFixture && event.startAt>=localDayStart(Date.now()) && verifiedFixtureKeys(event.sport,event.officialFixture,identities.claims)):[];
+    return showLiveEvents ? [...events, ...liveAgendaEvents] : events;
+  }, [events, liveAgendaEvents, showLiveEvents, personalLiveActive, identities]);
   const filteredEvents = React.useMemo(() => sportFilter === "all" ? combinedEvents : combinedEvents.filter((event) => event.sport === sportFilter), [combinedEvents, sportFilter]);
   const pending = React.useMemo(() => events.filter((event) => event.status === "pending"), [events]);
   const range = React.useMemo(() => {
@@ -528,9 +543,10 @@ export default function MultisportAgendaPage({ go, params }: Props) {
           <button type="button" onClick={() => setCursor(Date.now())} style={{ minHeight: 42, borderRadius: 12, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.035)", color: "#fff", fontWeight: 1000, textTransform: "capitalize" }}>{title}</button>
           <button type="button" className="msa-action" onClick={() => shift(1)}>›</button>
         </div>
+        {!isOrganizationAgenda&&<div style={{display:"grid",gap:4,marginTop:6}}><button type="button" className="msa-action" aria-pressed={personalLiveActive} onClick={togglePersonalLive} style={{borderColor:personalLiveActive?accent:undefined,color:personalLiveActive?accent:undefined}}>{t("🛡 MES MATCHS OFFICIELS","🛡 MY OFFICIAL MATCHES","🛡 MIS PARTIDAS OFICIALES")}</button>{personalLiveActive&&<small className="msa-muted" role="status">{personalLiveMessage}</small>}</div>}
         <div className="msa-sport-filter">
           <button type="button" onClick={() => setSportFilter("all")} className="msa-sport-icon-btn" aria-label={t("Tous les sports", "All sports", "Todos los deportes")} title={t("Tous", "All", "Todos")} style={{ border: `1px solid ${sportFilter === "all" ? accent : "rgba(255,255,255,.10)"}`, background: sportFilter === "all" ? `${accent}1b` : "rgba(255,255,255,.025)", color: sportFilter === "all" ? accent : "#fff", fontWeight: 1000, fontSize: 8 }}>{t("TOUS", "ALL", "TODOS")}</button>
-          <button type="button" onClick={() => setShowLiveEvents((value) => !value)} className="msa-sport-icon-btn" aria-label={t("Afficher les événements LIVE", "Show LIVE events", "Mostrar eventos LIVE")} title={t("Événements LIVE", "LIVE events", "Eventos LIVE")} style={{ border: `1px solid ${showLiveEvents ? "#ff3048" : "rgba(255,255,255,.10)"}`, background: showLiveEvents ? "rgba(255,48,72,.16)" : "rgba(255,255,255,.025)", color: showLiveEvents ? "#ff3048" : "#fff", fontWeight: 1000, fontSize: 8 }}>LIVE</button>
+          <button type="button" onClick={() => {setPersonalLiveOnly(false);setShowLiveEvents((value) => !value);}} className="msa-sport-icon-btn" aria-label={t("Afficher les événements LIVE", "Show LIVE events", "Mostrar eventos LIVE")} title={t("Événements LIVE", "LIVE events", "Eventos LIVE")} style={{ border: `1px solid ${showLiveEvents ? "#ff3048" : "rgba(255,255,255,.10)"}`, background: showLiveEvents ? "rgba(255,48,72,.16)" : "rgba(255,255,255,.025)", color: showLiveEvents ? "#ff3048" : "#fff", fontWeight: 1000, fontSize: 8 }}>LIVE</button>
           {availableSports.map((entry) => <button key={entry.id} type="button" className="msa-sport-icon-btn" onClick={() => setSportFilter(entry.id)} aria-label={entry.label} title={entry.label} style={{ border: `1px solid ${sportFilter === entry.id ? entry.accent : "rgba(255,255,255,.08)"}`, background: sportFilter === entry.id ? `${entry.accent}18` : "rgba(255,255,255,.022)", boxShadow: sportFilter === entry.id ? `0 0 14px ${entry.accent}28` : "none" }}><TintedSportLogo sport={entry.id} color={entry.accent} size={29}/></button>)}
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 6, marginTop: 5 }}>
@@ -591,6 +607,7 @@ export default function MultisportAgendaPage({ go, params }: Props) {
               <div className="msa-board-title">{title}</div>
               <button type="button" className="msa-board-nav" onClick={() => shift(1)}>›</button>
             </div>
+            {!isOrganizationAgenda&&view!=="invitations"&&<div style={{display:"grid",gap:4,marginBottom:4}}><button type="button" className="msa-action" aria-pressed={personalLiveActive} onClick={togglePersonalLive} style={{borderColor:personalLiveActive?accent:undefined,color:personalLiveActive?accent:undefined}}>{t("🛡 MES MATCHS OFFICIELS","🛡 MY OFFICIAL MATCHES","🛡 MIS PARTIDAS OFICIALES")}</button>{personalLiveActive&&<small className="msa-muted" role="status">{personalLiveMessage}</small>}</div>}
             <div className="msa-board-meta">
               <AgendaMetric label={t("ACTIVITÉS", "ACTIVITIES", "ACTIVIDADES")} value={String(view === "invitations" ? pending.length : visible.length)} accent={accent} />
               <AgendaMetric label={t("SPORTS", "SPORTS", "DEPORTES")} value={String(view === "invitations" ? new Set(pending.map((event) => event.sport)).size : visibleSports)} accent="#72def4" />
@@ -612,7 +629,7 @@ export default function MultisportAgendaPage({ go, params }: Props) {
           </div>
           <div className="msa-sport-rail">
             <button type="button" onClick={() => setSportFilter("all")} className="msa-sport-icon-btn" aria-label={t("Tous les sports", "All sports", "Todos los deportes")} title={t("Tous", "All", "Todos")} style={{ width: "100%", minHeight: 40, border: `1px solid ${sportFilter === "all" ? accent : "rgba(255,255,255,.10)"}`, background: sportFilter === "all" ? `${accent}1b` : "rgba(255,255,255,.025)", color: sportFilter === "all" ? accent : "#fff", fontWeight: 1000, fontSize: 7 }}>{t("TOUS", "ALL", "TODOS")}</button>
-            <button type="button" onClick={() => setShowLiveEvents((value) => !value)} className="msa-sport-icon-btn" aria-label={t("Afficher les événements LIVE", "Show LIVE events", "Mostrar eventos LIVE")} title={t("Événements LIVE", "LIVE events", "Eventos LIVE")} style={{ width: "100%", minHeight: 40, border: `1px solid ${showLiveEvents ? "#ff3048" : "rgba(255,255,255,.10)"}`, background: showLiveEvents ? "rgba(255,48,72,.16)" : "rgba(255,255,255,.025)", color: showLiveEvents ? "#ff3048" : "#fff", fontWeight: 1000, fontSize: 7 }}>LIVE</button>
+            <button type="button" onClick={() => {setPersonalLiveOnly(false);setShowLiveEvents((value) => !value);}} className="msa-sport-icon-btn" aria-label={t("Afficher les événements LIVE", "Show LIVE events", "Mostrar eventos LIVE")} title={t("Événements LIVE", "LIVE events", "Eventos LIVE")} style={{ width: "100%", minHeight: 40, border: `1px solid ${showLiveEvents ? "#ff3048" : "rgba(255,255,255,.10)"}`, background: showLiveEvents ? "rgba(255,48,72,.16)" : "rgba(255,255,255,.025)", color: showLiveEvents ? "#ff3048" : "#fff", fontWeight: 1000, fontSize: 7 }}>LIVE</button>
             {availableSports.map((entry) => <button key={entry.id} type="button" className="msa-sport-icon-btn" onClick={() => setSportFilter(entry.id)} aria-label={entry.label} title={entry.label} style={{ width: "100%", minHeight: 38, border: `1px solid ${sportFilter === entry.id ? entry.accent : "rgba(255,255,255,.08)"}`, background: sportFilter === entry.id ? `${entry.accent}18` : "rgba(255,255,255,.022)", boxShadow: sportFilter === entry.id ? `0 0 12px ${entry.accent}28` : "none" }}><TintedSportLogo sport={entry.id} color={entry.accent} size={22}/></button>)}
           </div>
         </div>
@@ -777,7 +794,7 @@ function LandscapeMonthGrid({ cursor, events, locale, onSelectDay }: { cursor: n
         <strong>{d.getDate()}</strong>
         <div className="msa-landscape-month-events">{rows.slice(0, 3).map((event) => {
           const color = event.accent || multisportSportMeta(event.sport).accent;
-          return <span key={event.id} title={event.title} style={{ borderColor: `${color}66`, background: `${color}1b`, color }}><AgendaParticipantMark person={event.liveVisual?.participants[0]} sport={event.sport} color={color} size={14}/><b>{formatTime(event.startAt, locale)}</b></span>;
+          return <span key={event.id} title={event.title} style={{ borderColor: `${color}66`, background: `${color}1b`, color }}><AgendaParticipantMark person={event.liveVisual?.participants[0]} sport={event.sport} color={color} size={14}/><b>{formatAgendaLiveTime(event, locale)}</b></span>;
         })}{rows.length > 3 ? <em>+{rows.length - 3}</em> : null}</div>
       </button>;
     })}</div>

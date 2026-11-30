@@ -24,6 +24,7 @@
 // ============================================
 
 import React, { useLayoutEffect } from "react";
+import { useCurrentProfile } from "../hooks/useCurrentProfile";
 import { useTheme } from "../contexts/ThemeContext";
 import { useLang } from "../contexts/LangContext";
 import { useDevMode } from "../contexts/DevModeContext";
@@ -195,6 +196,8 @@ function TickerOverlay({ src }: { src?: string | null }) {
 
 export default function TrainingMenu({ go, section }: Props) {
   const { theme } = useTheme();
+  const currentProfile=useCurrentProfile();
+  const participantId=String(currentProfile?.id||"");
   const { t, lang } = useLang();
   const dev = useDevMode() as any;
   
@@ -220,8 +223,8 @@ export default function TrainingMenu({ go, section }: Props) {
 
   const trainingDiagnosis = React.useMemo(() => {
     void trainingRevision;
-    return buildTrainingDiagnosis(getTrainingDetailedSessions({ limit: 250 }));
-  }, [trainingRevision]);
+    return buildTrainingDiagnosis(participantId ? getTrainingDetailedSessions({participantId,limit:250}) : []);
+  }, [trainingRevision,participantId]);
   const recommendedFamily = React.useMemo(() => chooseRecommendedFamily(trainingDiagnosis), [trainingDiagnosis]);
 
   const PAGE_BG = theme.bg;
@@ -345,7 +348,6 @@ export default function TrainingMenu({ go, section }: Props) {
       tab: "training_mode",
       params: { modeId: "training_lab" },
       enabled: true,
-      badge: "NOUVEAU",
       accentHex: "#ff9f8b",
       accentBorder: "rgba(255,142,112,0.34)",
       accentGlow: "rgba(255,140,116,0.44)",
@@ -425,7 +427,7 @@ export default function TrainingMenu({ go, section }: Props) {
 
   const renderCard = (m: ModeDef, accent: { hex: string; border: string; glow: string }) => {
     const title = t(m.titleKey, m.titleDefault);
-    const subtitle = t(m.subtitleKey, m.subtitleDefault);
+    const subtitle = m.id === "lab" && trainingDiagnosis.some(row => row.sessions > 0) ? `Priorité Awena : ${TRAINING_FAMILY_META[recommendedFamily].label}` : t(m.subtitleKey, m.subtitleDefault);
     const visuallyDisabled = devVisuallyDisabled(!!m.enabled);
     const clickable = devClickable(!!m.enabled, !!dev?.enabled);
 
@@ -458,7 +460,7 @@ export default function TrainingMenu({ go, section }: Props) {
         <div style={{ position: "relative", zIndex: 1 }}>
           <div
             style={{
-              fontSize: 14,
+              fontSize: 16,
               fontWeight: 800,
               letterSpacing: 0.8,
               color: visuallyDisabled ? theme.textSoft : accent.hex,
@@ -572,38 +574,9 @@ export default function TrainingMenu({ go, section }: Props) {
   </div>
 </div>
 
-      {section === "free" && <h2 style={{fontSize:16,textAlign:"center",color:theme.primary}}>{t("training.menu.free.title", "Entraînements libres")}</h2>}
+      
       {!section && <PageAdBanner placement="games" slotKey="page-games-training-under-header" style={{ marginBottom: 14 }} />}
 
-      {!section && <div
-        style={{
-          marginBottom: 14,
-          padding: 14,
-          borderRadius: 18,
-          border: "1px solid rgba(255,143,119,.28)",
-          background: "linear-gradient(135deg, rgba(90,20,32,.94) 0%, rgba(132,38,46,.92) 30%, rgba(186,87,57,.34) 72%, rgba(18,24,40,.98) 100%)",
-          boxShadow: "0 14px 30px rgba(96,34,34,.30)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-          <div>
-            <div style={{ fontSize: 10, fontWeight: 950, letterSpacing: 1.2, color: "#ff9f88", textShadow: "0 0 12px rgba(255,145,120,.25)" }}>COACH TRAINING</div>
-            <div style={{ marginTop: 3, fontSize: 15, fontWeight: 950, color: "#fff7f2" }}>Programme recommandé : {TRAINING_FAMILY_META[recommendedFamily].label}</div>
-          </div>
-          <button type="button" onClick={() => navigate("training_mode", { modeId: "training_lab" })} style={{ border: "1px solid rgba(255,153,126,.48)", background: "linear-gradient(135deg, rgba(255,126,112,.22), rgba(255,171,90,.14))", color: "#fff7f2", borderRadius: 999, padding: "8px 12px", fontSize: 10.5, fontWeight: 900, cursor: "pointer", boxShadow: "0 6px 18px rgba(120,48,35,.22)" }}>OUVRIR LE CENTRE</button>
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 7, marginTop: 11 }}>
-          {trainingDiagnosis.slice(0, 6).map((row) => (
-            <div key={row.family} style={{ padding: "8px 9px", borderRadius: 12, background: row.family === recommendedFamily ? "linear-gradient(135deg, rgba(255,135,112,.14), rgba(255,195,118,.08))" : "rgba(0,0,0,.16)", border: row.family === recommendedFamily ? "1px solid rgba(255,153,126,.38)" : "1px solid rgba(255,255,255,.07)" }}>
-              <div style={{ fontSize: 9.5, fontWeight: 900, opacity: .82, color: row.family === recommendedFamily ? "#ffd7c7" : undefined }}>{row.label}</div>
-              <div style={{ marginTop: 3, fontSize: 12, fontWeight: 950, color: "#fff7f2" }}>{row.sessions ? `${Math.round(row.accuracyPct)}%` : "—"}</div>
-              <div style={{ fontSize: 8.5, opacity: .6 }}>{row.sessions} séance{row.sessions > 1 ? "s" : ""}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      }
       {/* Pinned modes */}
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {MODES.map((m) => {

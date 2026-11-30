@@ -489,9 +489,11 @@ function TrainingLabStandardPlay({ config, onExit, onStartCorrection }: { config
       }) : null}
       onStartCorrection={individualExercise ? onStartCorrection : undefined}
       stats={result?.stats || makeTrainingStats({ darts: 0, hits: 0, points: 0, startedAt: Date.now() })}
-      summaryCards={(result?.metrics?.precisionUnavailable || Number(result?.metrics?.aggregatedDarts || 0) > 0) ? [
-        { label: "SCORE", value: Math.round(result.stats.score) }, { label: "FLÉCHETTES", value: result.stats.darts },
-        { label: "TOUCHES", value: "—" }, { label: "PRÉCISION", value: "Non mesurée" },
+      summaryCards={result ? [
+        {label:"PERFORMANCE",value:`${result.metrics.performanceScore}/100`},
+        {label:"OBJECTIF",value:`${Math.round(result.metrics.completionPct)}%`},
+        {label:"DARTS",value:result.stats.darts},
+        {label:"PRÉCISION",value:result.metrics.accuracyPct==null||Number(result.metrics.aggregatedDarts||0)>0?"—":`${Math.round(result.metrics.accuracyPct)}%`},
       ] : undefined}
       metrics={result ? [
         { label: "EXERCICE", value: result.metrics.exerciseTitle },

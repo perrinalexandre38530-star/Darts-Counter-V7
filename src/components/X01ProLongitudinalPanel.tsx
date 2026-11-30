@@ -4,11 +4,14 @@ import { aggregateProSamples, groupProSamples, proDefault, type ProFilter, type 
 import type { loadProLongitudinal } from '../lib/x01ProLongitudinalLoader';
 import ShoveFloatingHeader from './ShoveFloatingHeader';
 import tickerX01 from '../assets/tickers/ticker_x01.png';
-import './X01ProLongitudinalPanel.css';
+import './X01ProVisual.css';
+import { BottomNavIcon } from './BottomNav';
 import { buildPerformancePlan, periodComparison, trainingMatchComparison, observedScoringSectors, performanceProgramPrefix } from '../lib/x01PerformanceCoach';
 import { loadTrainingProgramSessions } from '../training/profile/trainingPlanTracker';
 import { TRAINING_EXERCISE_CATALOG } from '../training/catalog/trainingExerciseCatalog';
 import { useAwenaOptional } from '../awena/AwenaProvider';
+import X01PerformanceGoalPanel from './X01PerformanceGoalPanel';
+import { performanceGoalKey } from '../lib/x01PerformanceGoals';
 
 type Result=Awaited<ReturnType<typeof loadProLongitudinal>>;
 type Props={profileId:string;profileName:string;accent:string;lang:string;accountProfileId?:string|null;go?:(tab:string,params?:any)=>void};
@@ -29,6 +32,8 @@ function ProDialog({profileId,profileName,accent,lang,onClose,accountProfileId,g
   const [filter,setFilter]=React.useState<ProFilter>(proDefault);
   const [limit,setLimit]=React.useState(25);
   const [tab,setTab]=React.useState<Tab>('progress');
+  const bodyRef=React.useRef<HTMLDivElement>(null);
+  const [filtersOpen,setFiltersOpen]=React.useState(false);
   const [result,setResult]=React.useState<Result|null>(null);
   const [status,setStatus]=React.useState<'loading'|'ready'|'error'>('loading');
   const [progress,setProgress]=React.useState([0,0]);
@@ -41,7 +46,7 @@ function ProDialog({profileId,profileName,accent,lang,onClose,accountProfileId,g
     const handle=(e:KeyboardEvent)=>{
       if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeRef.current();}
       if(e.key==='Tab'){
-        const items=[...ref.current?.querySelectorAll<HTMLElement>('button:not([disabled]),select:not([disabled]),input:not([disabled])')||[]];
+        const items=[...ref.current?.querySelectorAll<HTMLElement>('button:not([disabled]),select:not([disabled]),input:not([disabled]),summary,[tabindex="0"]')||[]].filter(el=>el.getClientRects().length>0);
         if(!items.length)return;
         if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items[items.length-1].focus();}
         if(!e.shiftKey&&document.activeElement===items[items.length-1]){e.preventDefault();items[0].focus();}
@@ -74,7 +79,7 @@ function ProDialog({profileId,profileName,accent,lang,onClose,accountProfileId,g
   const delta=rows.length>=20&&previous.avg3!=null&&recent.avg3!=null?recent.avg3-previous.avg3:null;
   const f=(n:number|null,d=2)=>fmt(n,lang,d), pc=(n:number|null)=>n==null?'—':`${f(n,1)} %`;
   const kpi=(label:string,value:string,sub?:string)=><div className="xpl-kpi"><small>{label}</small><b>{value}</b>{sub&&<span>{sub}</span>}</div>;
-  const table=(columns:string[],data:(string|number)[][])=><div className="xpl-table-scroll"><table><thead><tr>{columns.map((v,i)=><th key={i} scope="col">{v}</th>)}</tr></thead><tbody>{data.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div>;
+  const table=(columns:string[],data:(string|number)[][])=><div className="xpl-table-scroll" tabIndex={0} role="region" aria-label={columns.join(' · ')}><table><thead><tr>{columns.map((v,i)=><th key={i} scope="col">{v}</th>)}</tr></thead><tbody>{data.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div>;
   const plan=buildPerformancePlan(profileId,rows,filter);
   const canTrain=!!go&&accountProfileId===profileId;
   const sectors=observedScoringSectors(rows).slice(0,5);
@@ -95,18 +100,21 @@ function ProDialog({profileId,profileName,accent,lang,onClose,accountProfileId,g
   }
   return createPortal(<div className="xpl-overlay" onClick={e=>{if(e.currentTarget===e.target)onClose();}}><section ref={ref} className="xpl-dialog" role="dialog" aria-modal="true" aria-label={tr('Analyse PRO X01','X01 PRO analysis')} style={{'--xpl-accent':accent} as React.CSSProperties}>
     <div className="xpl-header"><ShoveFloatingHeader title={tr('ANALYSE PRO X01','X01 PRO ANALYSIS')} accent={accent} onClose={onClose} tickerSrc={tickerX01} tickerAlt="X01"/><strong>{profileName}</strong></div>
-    <div className="xpl-body">
+    <div className="xpl-body" ref={bodyRef}>
+      <details className="xpl-filters-panel" open={filtersOpen} onToggle={e=>setFiltersOpen(e.currentTarget.open)}><summary>{tr('FILTRES','FILTERS')} <span className="xpl-filter-summary">{filter.startScore} · {filter.outMode.toUpperCase()} OUT · {filter.scope.toUpperCase()} · {({solo:tr('Solo','Solo'),duo:tr('Duel','Duel'),multi:tr('Multi','Multi'),team:tr('Équipes','Teams')})[filter.variant]}{filter.includeEstimated?' *':''}</span></summary>
       <div className="xpl-filters">
         <label>{tr('Départ','Start')}<select value={filter.startScore} onChange={e=>update('startScore',Number(e.target.value))}>{[301,501,701,901,1001].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
         <label>{tr('Format','Format')}<select value={filter.variant} onChange={e=>update('variant',e.target.value as ProFilter['variant'])}>{(['solo','duo','multi','team'] as const).map((v,i)=><option key={v} value={v}>{[tr('Solo','Solo'),tr('Duel','Duel'),tr('Multi','Multi'),tr('Équipes','Teams')][i]}</option>)}</select></label>
         <label>{tr('Sortie','Out')}<select value={filter.outMode} onChange={e=>update('outMode',e.target.value as ProFilter['outMode'])}>{(['single','double','master'] as const).map(v=><option key={v} value={v}>{v.toUpperCase()} OUT</option>)}</select></label>
         <label>{tr('Source','Source')}<select value={filter.scope} onChange={e=>update('scope',e.target.value as ProFilter['scope'])}><option value="local">LOCAL</option><option value="online">ONLINE</option></select></label>
       </div>
-      <div className="xpl-options"><label><input type="checkbox" checked={filter.includeEstimated} onChange={e=>update('includeEstimated',e.target.checked)}/>{tr('Inclure les scores estimés','Include estimated scores')}</label><button type="button" onClick={()=>setRevision(v=>v+1)}>{tr('Actualiser','Refresh')}</button></div>
-      <div className="xpl-window">{[10,25,50,100].map(n=><button key={n} type="button" aria-pressed={limit===n} onClick={()=>setLimit(n)}>{n}</button>)}</div>
-      <p className="xpl-note">{tr('Derniers matchs compatibles · entrée simple uniquement','Latest compatible matches · straight in only')}</p>
+      <div className="xpl-options"><label><input type="checkbox" checked={filter.includeEstimated} onChange={e=>update('includeEstimated',e.target.checked)}/>{tr('Inclure les scores estimés','Include estimated scores')}</label></div>
+      </details>
+      <div className="xpl-window" role="group" aria-label={tr('Nombre de matchs','Number of matches')}>{[10,25,50,100].map(n=><button key={n} type="button" aria-pressed={limit===n} onClick={()=>setLimit(n)}>{n}</button>)}</div>
+      <div className="xpl-options"><span>{tr('Derniers matchs compatibles · entrée simple uniquement','Latest compatible matches · straight in only')}</span><button type="button" onClick={()=>setRevision(v=>v+1)}>{tr('Actualiser','Refresh')}</button></div>
       {status==='loading'?<p role="status" className="xpl-note">{tr('Lecture de l’historique V4…','Reading History V4…')} {progress[1]>0?`${progress[0]}/${progress[1]}`:''}</p>:status==='error'?<p role="alert" className="xpl-note">{tr('Historique indisponible. Utilise Actualiser pour réessayer.','History unavailable. Use Refresh to retry.')}</p>:result&&<>
         <p className="xpl-note">{rows.length}/{limit} {tr('matchs analysés','matches analysed')} · {a.estimated} {tr('estimés','estimated')} · {result.scanned}/{result.total} {tr('archives candidates lues','candidate archives read')}{result.estimated>0?` · ${result.estimated} ${tr('estimées exclues','estimated excluded')}`:''}{result.incomplete+result.incompatible+result.failed>0?` · ${result.incomplete+result.incompatible+result.failed} ${tr('inexploitables / non compatibles','unusable / incompatible')}`:''}</p>
+        {tab==='coach'&&accountProfileId===profileId&&<X01PerformanceGoalPanel key={performanceGoalKey(profileId,filter)} profileId={profileId} filter={filter} plan={plan} rows={loadedRows} scanned={result.scanned} total={result.total} failed={result.failed} lang={lang} onTrain={canTrain?(p)=>{onClose();go?.('training_mode',{modeId:'training_lab',x01PerformancePlan:p});}:undefined}/>}
         {!rows.length?<p className="xpl-note">{tr('Aucun replay terminé et compatible pour ce profil. Les matchs anciens sans replay exploitable ne sont pas remplacés par des zéros.','No completed compatible replay for this profile. Older matches without usable replay are not replaced with zeros.')}</p>:<>
           {tab==='progress'&&<>
             <div className="xpl-kpis">{kpi('AVG 3D',f(a.avg3))}{kpi('FIRST 9',f(a.first9))}{kpi(tr('Victoires','Wins'),pc(a.winRate),`${a.knownResults}/${rows.length} ${tr('résultats connus','known results')}`)}{kpi(tr('Évolution 10 vs 10','Trend 10 vs 10'),delta==null?'—':`${delta>=0?'+':''}${f(delta)}`,tr('20 matchs nécessaires','20 matches required'))}</div>
@@ -149,7 +157,7 @@ function ProDialog({profileId,profileName,accent,lang,onClose,accountProfileId,g
         </>}
       </>}
     </div>
-    <nav className="xpl-tabs" aria-label={tr('Analyse PRO','PRO analysis')}>{(['progress','records','compare','coach'] as Tab[]).map((v,i)=><button type="button" key={v} aria-pressed={tab===v} onClick={()=>setTab(v)}>{[tr('ÉVOLUTION','PROGRESS'),'RECORDS',tr('COMPARER','COMPARE'),tr('CONSEILS','ADVICE')][i]}</button>)}</nav>
+    <nav className="xpl-tabs" aria-label={tr('Analyse PRO','PRO analysis')}>{(['progress','records','compare','coach'] as Tab[]).map((v,i)=><button type="button" key={v} aria-pressed={tab===v} onClick={()=>{setTab(v);if(bodyRef.current)bodyRef.current.scrollTop=0;}}>{v==='progress'?<BottomNavIcon name="stats" size={20}/>:v==='records'?<BottomNavIcon name="tournaments" size={20}/>:v==='compare'?<BottomNavIcon name="profiles" size={20}/>:<BottomNavIcon name="games" size={20}/>}<span>{[tr('ÉVOLUTION','PROGRESS'),'RECORDS',tr('COMPARER','COMPARE'),tr('CONSEILS','ADVICE')][i]}</span></button>)}</nav>
   </section></div>,document.body);
 }
 function ProgressChart({rows,lang,accent}:{rows:ProSample[];lang:string;accent:string}){

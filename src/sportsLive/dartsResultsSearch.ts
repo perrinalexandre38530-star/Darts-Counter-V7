@@ -1,3 +1,4 @@
+import { liveEndpoint } from "./liveEndpoint";
 /** The worldwide search endpoint returns verified match rows only, not scraped headlines. */
 import type { DartsLiveResult } from "../dartsLive/types";
 
@@ -64,9 +65,9 @@ export async function searchDartsResults(filters: DartsResultsFilters, signal?: 
   if (filters.skipLegacy) params.set("skipLegacy","1");
   if (filters.managedCursor) params.set("managedCursor",filters.managedCursor);
   if (filters.skipManaged) params.set("skipManaged","1");
-  params.set("v","21");
+  params.set("v","283");
   if (filters.skipV2) params.set("skipV2","1");
-  const res = await fetch(`/api/sports-live/${encodeURIComponent(sport)}/results-search?${params.toString()}`, {
+  const res = await fetch(liveEndpoint(`/api/sports-live/${encodeURIComponent(sport)}/results-search?${params.toString()}`), {
     method: "GET", headers: { Accept: "application/json" }, signal,
   });
   const body = await res.json().catch(() => null);

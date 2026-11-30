@@ -64,6 +64,8 @@ export interface X01TeamV3 {
 export interface X01ConfigV3 {
   startScore: 301 | 501 | 701 | 901 | 1001;
   inMode: X01InMode;
+  /** New local games only; absent on legacy games without entry enforcement. */
+  entryRulesVersion?: 1;
   outMode: X01OutMode;
 
   gameMode: X01GameMode;

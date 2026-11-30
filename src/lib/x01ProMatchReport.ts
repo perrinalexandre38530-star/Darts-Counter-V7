@@ -1,4 +1,5 @@
 import type { X01ConfigV3, X01MatchStateV3 } from '../types/x01v3';
+import { isX01OnlineRecord } from './x01OnlinePro';
 import type { ChallengeExportReport, ChallengeExportSection, ChallengeExportPlayer } from './challengeResultsExport';
 import { supportsX01ProEntry, isEstimatedX01Visit, buildFloatingStats, summarizeFloatingVisits, summarizeOpeningNine, summarizeDoubleAttempts, summarizeHoldBreak, summarizeProPerformance, type StatsDart, type StatsLeg, type StatsVisit } from './x01FloatingStats';
 
@@ -20,9 +21,9 @@ export function exactWinningLegRecords(legs: StatsLeg[], sideId: string, incompl
 
 /** Compact, read-only archive projection. No media or replay duplication. */
 export function buildX01ProMatchReport(config: X01ConfigV3, state: X01MatchStateV3, model: Model, date = new Date().toISOString(), raw: any[] = []): X01ProMatchReportV1 | undefined {
-  // Floating replay currently does not model entry gates (double/master in).
+  // Restricted-entry replays are only supported for versioned engine rules.
   // Do not publish a derived report from a replay with unsupported entry rules.
-  if (!supportsX01ProEntry(config.inMode) || !model.sides.length) return undefined;
+  if (!supportsX01ProEntry(config.inMode, config.entryRulesVersion) || !model.sides.length) return undefined;
   const {legs, sides} = model;
   // A gap in a replay can leave the current score correct but invalidate earlier records.
   const gap = legs.some((l,i)=>i===0 ? l.set!==1||l.leg!==1 : l.set===legs[i-1].set ? l.leg!==legs[i-1].leg+1 : l.set!==legs[i-1].set+1||l.leg!==1)
@@ -91,7 +92,7 @@ export function buildX01ProMatchReport(config: X01ConfigV3, state: X01MatchState
     const metrics=[metric('SETS REMPORTÉS',fmt(setsWon)),metric('LEGS REMPORTÉS',fmt(wins)),metric('AVG3',estimate(s,s.avg,true)),metric('FIRST 9',fmt(f9.avg,true)+(f9.avg!=null&&f9.estimated?'*':'')),metric('PTS MARQUÉS',fmt(s.points)),metric('BEST VOLÉE',s.visits?fmt(s.best):'—'),metric('CHECKOUT',s.finishes?fmt(s.bestFinish):'—'),metric('FLÉCHETTES',estimate(s,s.darts)),metric('180',fmt(s.buckets[4])),metric('140+',fmt(s.buckets[3]+s.buckets[4]))];
     return {name:side.name,participantId:id,score:setsWon??Number.NaN,scoreDisplay:`${fmt(setsWon)} SETS · ${fmt(wins)} LEGS`,accuracy:null,darts:s.estimated?null:s.darts,bestStreak:null,avgVisit:s.avg,metrics,headlineMetrics:metrics.slice(2,6),visits:[]};
   });
-  const configSummary=[metric('DÉPART',String(config.startScore)),metric('ENTRÉE',String(config.inMode).toUpperCase()),metric('SORTIE',String(config.outMode).toUpperCase()),metric('FORMAT',`${config.legFormat?.target??config.legsPerSet} legs / ${config.setFormat?.target??config.setsToWin} sets`),metric('STATUT',incomplete?'Replay incomplet':state.status==='match_end'?'Match terminé':'Instantané en cours')];
+  const configSummary=[metric('SOURCE',isX01OnlineRecord(config)?'ONLINE':'LOCAL'),metric('DÉPART',String(config.startScore)),metric('ENTRÉE',String(config.inMode).toUpperCase()),metric('SORTIE',String(config.outMode).toUpperCase()),metric('FORMAT',`${config.legFormat?.target??config.legsPerSet} legs / ${config.setFormat?.target??config.setsToWin} sets`),metric('STATUT',incomplete?'Replay incomplet':state.status==='match_end'?'Match terminé':'Instantané en cours')];
   if(estimated) configSummary.push(metric('QUALITÉ','* Score total / fléchettes complétées automatiquement : précision limitée'));
   details.unshift({title:'PÉRIMÈTRE ET QUALITÉ DES DONNÉES',columns:['PARAMÈTRE','VALEUR'],rows:configSummary.map(m=>[m.label,m.value])});
   return {version:1,incomplete,estimated,report:{title:`X01 ${config.startScore} · RAPPORT PRO`,date:new Date(date).toLocaleString('fr-FR'),rounds:usedLegs.length,unit:'manches enregistrées',highlight:players.slice(0,3).map(p=>metric(p.name,p.scoreDisplay||'—')),players,configSummary,details,headerAccent:'#f6c256',sportLabel:'DARTS',matchType:'x01'}};

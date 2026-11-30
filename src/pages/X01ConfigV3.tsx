@@ -4035,6 +4035,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
       setFormat,
       legFormat,
       inMode,
+      entryRulesVersion: 1,
       outMode,
       legsPerSet,
       setsToWin,
@@ -4064,7 +4065,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
       voiceScoreInputEnabled: voiceScoreEnabled,
 
       // ✅ NEW: méthode de saisie préférée (persistée aussi en localStorage)
-      scoreInputDefaultMethod: scoreInputMethod,
+      scoreInputDefaultMethod: (inMode === "double" || inMode === "master") && scoreInputMethod === "visit_score" ? "keypad" : scoreInputMethod,
 
       // ✅ audio config consommée par X01PlayV3
       audio: { arcadeEnabled, hitEnabled, voiceEnabled, voiceId, sfxVolume: profileSfxVolume },

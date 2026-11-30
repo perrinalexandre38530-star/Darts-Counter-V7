@@ -137,19 +137,18 @@ export default function DoubleInOutPlay({ config, onExit }: { config: any; onExi
       if (endedRef.current || !darts.length) return;
       const data = dataRef.current;
       const target = targetFor(mode, data.round, data.phase);
-      appendTrainingVisit(visitHistoryRef.current, darts.slice(0, 3), {
-        roundIndex: data.round,
-        result: `${data.phase}:${target}`,
-      });
+      const processed: TrainingDart[] = [];
       let hit = false;
 
       for (const dart of darts.slice(0, 3)) {
         if (hit) break;
+        processed.push(dart);
         data.darts += 1;
         data.points += dart.score;
         if (trainingDartMatches(dart, target)) hit = true;
       }
 
+      appendTrainingVisit(visitHistoryRef.current, processed, {roundIndex: data.round, result: `${data.phase}:${target}`});
       advanceObjective(hit);
     },
     [advanceObjective, mode]
@@ -203,6 +202,7 @@ export default function DoubleInOutPlay({ config, onExit }: { config: any; onExi
       </TrainingPlayLayout>
 
       <TrainingResultModal
+        precisionAvailable={true}
         open={!!result}
         success={!!result?.success}
         title="Session Doubles terminée"

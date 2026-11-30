@@ -11,7 +11,8 @@ import { useCurrentProfile } from "../../../hooks/useCurrentProfile";
 import { fixedTrainingTargets } from "../../lib/adaptiveTrainingInput";
 import cricketDartSvg from "../../../ui_assets/cricket-dart.svg";
 import { MSS_HIT } from "../../../lib/mssVisualCharter";
-import { recordTrainingDetailedSession } from "../../stats/trainingStatsHub";
+import { checkoutRecords } from "../../stats/trainingCheckoutClock";
+import { recordTrainingDetailedSession, getTrainingDetailedSessions } from "../../stats/trainingStatsHub";
 import { appendTrainingVisit, type TrainingVisitLogRow } from "../../stats/trainingSessionRecorder";
 import { buildDartsTelemetry } from "../../../lib/dartsTelemetry";
 import { loadFinishDoProgress, saveFinishDoAttempt, getFinishDoPriority } from "./finishDoProgress";
@@ -241,7 +242,9 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
   React.useEffect(() => { setCareer(loadFinishDoProgress(participantId)); }, [participantId]);
 
   const [dartSetId,setDartSetId] = React.useState("");
-  const attemptSet = React.useRef<TrainingSetSnapshot|null>(null);
+  const [sessionTab,setSessionTab] = React.useState<"summary"|"doubles"|"records">("summary");
+  const [recordPage,setRecordPage] = React.useState(0);
+  const attemptSet = React.useRef<TrainingSetSnapshot|null>(initialTarget && participantId ? trainingSetSnapshot(participantId,dartSetId) : null);
   const attemptStart = React.useRef(Date.now());
   const pendingResult = React.useRef<{ score: number; won: boolean; darts: number; shots: Shot[] } | null>(null);
   const savePending = () => {
@@ -318,7 +321,9 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
     return pool[Math.floor(Math.random() * pool.length)];
   };
 
-  const selectFinish = (value: number, recoveryId: string | null = null) => {
+  const selectFinish = (value: number, recoveryId: string | null = null, aim?: string) => {
+    if (started && shots.length && !finished && !window.confirm(en ? "Abandon the current attempt?" : "Abandonner la tentative en cours ?")) return;
+    if(aim){setAimedDouble(aim);setTrackAim(true);}
     setActiveDrill(recoveryId);
     setActiveTab("input");
     reset(value);
@@ -334,7 +339,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
 
   const reset = (value: number) => {
     savePending();
-    attemptStart.current=Date.now();
+    attemptStart.current=Math.max(Date.now(),attemptStart.current+1);
     attemptSet.current=participantId ? trainingSetSnapshot(participantId,dartSetId) : null;
     const v = Math.max(2, Math.min(170, Math.round(value) || 40));
     setScore(v);
@@ -428,7 +433,15 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
   };
 
   const presetScores = level === "basic" ? BASIC_SCORES : level === "advanced" ? ADVANCED_SCORES : RANDOM_VISIBLE_SCORES;
-  const rate = attempts > 0 ? Math.round((100 * successes) / attempts) : 0;
+  const rate = attempts > 0 ? Math.round((100 * successes) / attempts) : null;
+  const modeId=challenge?"training_finish_challenge":"training_finish_do";
+  const historicalRecords=React.useMemo(()=>checkoutRecords(participantId?getTrainingDetailedSessions({participantId,modeId}):[],participantId,modeId),[participantId,modeId,career]);
+  const recordPages=Math.max(1,Math.ceil(historicalRecords.length/5));
+  const visibleRecordPage=Math.min(recordPage,recordPages-1);
+  const liveVisits:TrainingVisitLogRow[]=[];
+  let visitLabels:string[]=[];
+  for(const shot of shots){visitLabels.push(shot.dart.label==="BULL25"?"BULL":shot.dart.label==="BULL50"?"DBULL":shot.dart.label);if(visitLabels.length===3||shot.bust||shot.finish){appendTrainingVisit(liveVisits,visitLabels);visitLabels=[];}}
+  if(visitLabels.length)appendTrainingVisit(liveVisits,visitLabels);
   const bestFinish = history.filter((h) => h.won).reduce((best, h) => Math.max(best, h.score), 0);
   const fastestFinish = history.filter((h) => h.won).reduce((best, h) => Math.min(best, h.darts), Infinity);
   const previousFinishes = history.slice(0, 6);
@@ -530,7 +543,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
               <>
                 {activeRoutes.length ? (
                   <div className="mss-finish-routes-stack">
-                    {activeRoutes.map((r, i) => (
+                    {activeRoutes.slice(0,1).map((r, i) => (
                       <div key={i} className="mss-finish-route">
                         <b className="mss-finish-route-label">{i === 0 ? "PLAN A" : `PLAN ${i + 1}`}</b>
                         <div className="mss-finish-route-darts">
@@ -543,6 +556,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
                         </div>
                       </div>
                     ))}
+                    {activeRoutes.length>1&&<details className="mss-finish-details"><summary>{en?'Other routes':'Autres combinaisons'}</summary>{activeRoutes.slice(1).map((route,i)=><div className="mss-finish-route" key={i}><b>PLAN {i+2}</b><div className="mss-finish-route-darts">{route.map((d,j)=><span className={`mss-finish-dart-pill ${d.finish?'final':''}`} key={j}>{d.label}</span>)}</div></div>)}</details>}
                   </div>
                 ) : (
                   <div className="mss-finish-empty-state">
@@ -596,23 +610,33 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
               <span className="mss-finish-section-icon" aria-hidden="true"><BottomNavIcon name="stats" size={19} /></span>
               <div>
                 <small>{en ? "SESSION & PROGRESSION" : "BILAN & PROGRESSION"}</small>
-                <strong>{en ? "Track your session, doubles and long-term progress" : "Suis ta séance, tes doubles et ta progression"}</strong>
+                <strong>{en ? "Results" : "Résultats"}</strong>
               </div>
             </div>
             <div className="mss-finish-session-details mss-finish-session-details--standalone">
+              <nav className="mssFinishStatsNavP21">{([['summary',en?'SESSION':'BILAN','stats'],['doubles',en?'DOUBLES':'DOUBLES','games'],['records','RECORDS','stats']] as const).map(([id,label,icon])=><button type="button" key={id} aria-pressed={sessionTab===id} onClick={()=>setSessionTab(id)}><BottomNavIcon name={icon} size={24}/>{label}</button>)}</nav>
+              {sessionTab==='summary'&&<>
               <div className="mss-finish-session-kpis">
-                <span><small>{en ? "Success rate" : "Réussite"}</small><strong>{rate}%</strong></span>
+                <span><small>{en ? "Success rate" : "Réussite"}</small><strong>{rate===null?"—":`${rate}%`}</strong></span>
                 <span><small>{en ? "Best checkout" : "Meilleur finish"}</small><strong>{bestFinish || "—"}</strong></span>
                 <span><small>{en ? "Fewest darts" : "Minimum fléchettes"}</small><strong>{Number.isFinite(fastestFinish) ? fastestFinish : "—"}</strong></span>
               </div>
+              <div className="mss-finish-session-recent">
+                <small>{en ? "Latest attempts" : "Dernières tentatives"}</small>
+                <div>{previousFinishes.length ? previousFinishes.map((h, i) => (
+                  <span key={i} className={h.won ? "success" : "failure"}>{h.score} {h.won ? `✓ ${h.darts}` : "✗"}</span>
+                )) : <em>{en ? "No completed attempt yet" : "Aucune tentative terminée"}</em>}</div>
+              </div>
+              </>}
+              {sessionTab==='doubles'&&<>
               <div className="mss-finish-career" aria-label={en ? "Double-out precision over sessions" : "Précision DO entre les séances"}>
                 <div className="mss-finish-career-title"><strong>{en ? "OVER MULTIPLE SESSIONS" : "PROGRESSION ENTRE LES SÉANCES"}</strong><small>{career.sessions} {en ? "saved attempts" : "tentatives enregistrées"} · {career.darts} {en ? "darts" : "fléchettes"}</small></div>
-                {Object.values(career.aims).length ? Object.values(career.aims).sort((a,b) => a.hits/a.attempts - b.hits/b.attempts).slice(0,5).map(item => <div className="mss-finish-career-item" key={item.label}>
+                {Object.values(career.aims).some(row=>row.attempts>0) ? Object.values(career.aims).filter(row=>row.attempts>0).sort((a,b) => a.hits/a.attempts - b.hits/b.attempts).slice(0,5).map(item => <div className="mss-finish-career-item" key={item.label}>
                   <b>{item.label}</b><span>{item.hits}/{item.attempts} · {Math.round(item.hits * 100 / item.attempts)}%</span>
                 </div>) : <small>{en ? "Validate an attempt with announced doubles to start tracking." : "Valide une tentative avec des doubles annoncés pour commencer le suivi."}</small>}
-                {careerPriority && <button type="button" style={btn} onClick={() => { setAimedDouble(careerPriority.label); setTrackAim(true); selectFinish(doubleValue(careerPriority.label)); setActiveTab("input"); }}>{en ? "Practice priority" : "Travailler en priorité"} {careerPriority.label}</button>}
+                {careerPriority && <button type="button" style={btn} onClick={() => { selectFinish(doubleValue(careerPriority.label),null,careerPriority.label); }}>{en ? "Practice priority" : "Travailler en priorité"} {careerPriority.label}</button>}
               </div>
-              <div className="mss-finish-aim-progress">
+              <details className="mss-finish-details mss-finish-aim-progress"><summary>{en?"Current attempts":"Tentatives en cours"}</summary>
                 <strong>{en ? "Intended double accuracy" : "Précision par double visé"}</strong>
                 <small>{en ? "Only targets explicitly selected before the dart are measured." : "Seules les cibles annoncées avant le lancer sont mesurées."}</small>
                 {aimStats.length ? aimStats.map((item) => (
@@ -621,11 +645,11 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
                     <div className="mss-finish-aim-track"><span style={{ width: `${item.rate}%` }} /></div>
                     <div className="mss-finish-aim-stat-footer">
                       <small>{item.singleHits ? (en ? `${item.singleHits} single/bull outer hits` : `${item.singleHits} simple(s)/bull extérieur`) : (en ? `${item.misses} other misses` : `${item.misses} autre(s) échec(s)`)}</small>
-                      <button type="button" style={btn} onClick={() => { setAimedDouble(item.label); setTrackAim(true); selectFinish(doubleValue(item.label)); setActiveTab("input"); }}>{en ? "Practice" : "Travailler"} {item.label}</button>
+                      <button type="button" style={btn} onClick={() => { selectFinish(doubleValue(item.label),null,item.label); }}>{en ? "Practice" : "Travailler"} {item.label}</button>
                     </div>
                   </div>
                 )) : <em>{en ? "Enable target tracking, pick a double and record a dart." : "Active le suivi de visée, choisis un double et saisis une fléchette."}</em>}
-              </div>
+              </details>
               {revision && (
                 <section className="mss-finish-revision" aria-label={en ? "Personal checkout revision" : "Révision checkout personnalisée"}>
                   <div className="mss-finish-revision-head">
@@ -637,7 +661,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
                   </div>
                   <div className="mss-finish-revision-focus">
                     <b>{revision.label}</b> <span>{revisionAim!.hits}/{revisionAim!.attempts} · {revisionAim!.rate}%</span>
-                    <button type="button" style={btn} onClick={() => { setAimedDouble(revision.label); setTrackAim(true); selectFinish(doubleValue(revision.label)); setActiveTab("input"); }}>{en ? "Practice this double" : "Travailler ce double"}</button>
+                    <button type="button" style={btn} onClick={() => { selectFinish(doubleValue(revision.label),null,revision.label); }}>{en ? "Practice this double" : "Travailler ce double"}</button>
                   </div>
                   {showRevision && (
                     <div className="mss-finish-revision-quiz">
@@ -658,7 +682,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
                   )}
                 </section>
               )}
-              <div className="mss-finish-double-progress">
+              <details className="mss-finish-details mss-finish-double-progress"><summary>{en?"Actual double hits":"Doubles réellement touchés"}</summary>
                 <strong>{en ? "Doubles recorded" : "Doubles saisis"}</strong>
                 <small>{en ? "Only actual D / Bull50 inputs are counted, not aimed-but-missed doubles." : "Seuls les D / BULL50 réellement saisis sont comptés, pas les doubles visés et manqués."}</small>
                 <div className="mss-finish-double-list">
@@ -666,13 +690,10 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
                     <span key={item.label}><b>{item.label}</b><small>{item.checkouts}/{item.attempts} {en ? "finishes / entries" : "sorties / saisies"}</small></span>
                   )) : <em>{en ? "No double recorded yet" : "Aucun double saisi pour le moment"}</em>}
                 </div>
-              </div>
-              <div className="mss-finish-session-recent">
-                <small>{en ? "Latest attempts" : "Dernières tentatives"}</small>
-                <div>{previousFinishes.length ? previousFinishes.map((h, i) => (
-                  <span key={i} className={h.won ? "success" : "failure"}>{h.score} {h.won ? `✓ ${h.darts}` : "✗"}</span>
-                )) : <em>{en ? "No completed attempt yet" : "Aucune tentative terminée"}</em>}</div>
-              </div>
+              </details>
+
+              </>}
+              {sessionTab==='records'&&<section className="mssFinishRecordsP21"><h3>{en?'SAVED CHECKOUTS BY SCORE':'FINISH PAR SCORE DE DÉPART'}</h3>{!historicalRecords.length?<p>{en?'No saved checkout attempts':'Aucune tentative enregistrée'}</p>:<>{historicalRecords.slice(visibleRecordPage*5,visibleRecordPage*5+5).map(r=><div key={r.score} className="mssFinishRecordP21"><strong>{r.score}</strong><div><b>{r.successes}/{r.attempts} · {Math.round(r.rate)}%</b><small>{en?'Best':'Record'} : {r.bestDarts??'—'} {en?'darts':'fl.'} · {en?'Mean on wins':'Moy. réussites'} : {r.averageDarts===null?'—':r.averageDarts.toFixed(1)}</small></div></div>)}{recordPages>1&&<nav><button type="button" disabled={visibleRecordPage===0} onClick={()=>setRecordPage(visibleRecordPage-1)}>‹</button><span>{visibleRecordPage+1}/{recordPages}</span><button type="button" disabled={visibleRecordPage+1>=recordPages} onClick={()=>setRecordPage(visibleRecordPage+1)}>›</button></nav>}</>}</section>}
             </div>
           </section>);
   const aimPanel = (<details className="mss-finish-aim-panel">
@@ -747,7 +768,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
     const actual = DARTS.find(d=>d.label===label);
     if(actual) record(actual);
   };
-  if (started && activeTab === "input") return <TrainingPlayLayout historyParticipantId={participantId} historyModeId={challenge?"training_finish_challenge":"training_finish_do"} key={attemptStart.current} title="FINISH DO" tickerId="finish_do" onExit={()=>{savePending();onExit();}}
+  if (started && activeTab === "input") return <TrainingPlayLayout historyParticipantId={participantId} historyModeId={modeId} liveVisits={liveVisits} currentDartSet={attemptSet.current} key={attemptStart.current} title="FINISH DO" tickerId="finish_do" onExit={()=>{savePending();onExit();}}
     participant={profile?.id && String(profile.id) === String(participantId) ? profile : undefined}
     playerScore={score} playerScoreLabel={en?"REMAINING":"RESTE"} target={showRoutes && firstDarts.length && !finished ? firstDarts[0].label : "DO"}
     eyebrow={challenge ? "CHALLENGE FINISH DO" : "FINISH DO"} dartsPlayed={dartsUsed}
@@ -757,6 +778,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
     coach={<div className="mssFinishSharedPanel">{tacticalFeedback && <p>{tacticalFeedback}</p>}{coachPanel}</div>}
     actions={<div className="mssTrainingChoiceRow"><button type="button" onClick={()=>moveFinish(-1)}>{en?"PREVIOUS":"PRÉCÉDENT"}</button><button type="button" onClick={()=>moveFinish(1)}>{en?"NEXT":"SUIVANT"}</button></div>}
     statsContent={<div className="mssFinishSharedPanel">{sessionPanel}</div>}>
+    {trackAim&&!finished&&<div className="mssFinishAimQuickP21"><label>{en?"AIM":"CIBLE VISÉE"}<select value={aimedDouble} onChange={e=>setAimedDouble(e.target.value)}>{AIMABLE_DOUBLES.map(d=><option key={d}>{d}</option>)}</select></label><small>{en?"Choose before throwing":"Choisir avant de lancer"}</small></div>}
     {finished ? <div className="mssTrainingActionList mssFinishEnded"><strong>{won ? (en?"CHECKOUT COMPLETED":"FINISH VALIDÉ") : (en?"ATTEMPT MISSED":"DÉFI NON RÉUSSI")}</strong><button type="button" onClick={undo}>{en?"UNDO LAST DART":"ANNULER LA DERNIÈRE FLÉCHETTE"}</button><button type="button" onClick={()=>selectFinish(nextScore())}>{en?"NEXT CHECKOUT":"FINISH SUIVANT"}</button></div> : !exactInput && inputProfile && showRoutes ? <AdaptiveTrainingKeypad profile={inputProfile} pending={visitDarts} immediate requireFullVisit={false} disabled={false} canUndo={shots.length>0} onDart={recordShortcut} onUndo={undo} onOther={()=>setExactInput(true)}/> : <div className="mssFinishSharedPanel mssFinishExactPad">{inputProfile && showRoutes && <button type="button" className="mssTrainingUtilityButton" onClick={()=>setExactInput(false)}>{en?"USE SUGGESTED TARGETS":"RETOUR AUX CIBLES CONSEILLÉES"}</button>}<div className="mss-finish-darts" aria-label={`${remainingDarts} fléchettes restantes`}>{[0,1,2].map(i=><img key={i} src={cricketDartSvg} alt="" className={i<remainingDarts?"available":"spent"}/>)}</div>{exactPanel}<button type="button" className="mssTrainingUtilityButton" disabled={!shots.length} onClick={undo}>↶ {en?"UNDO":"ANNULER"}</button></div>}
   </TrainingPlayLayout>;
 
@@ -770,7 +792,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
       />
       <div className="mss-finish-content">
         <MssSectionTabs tabs={finishTabs} active={activeTab} onChange={setActiveTab} ariaLabel={en ? "Finish DO navigation" : "Navigation FINISH DO"}/>
-      {activeTab !== "exercise" && <section className="mss-finish-panel mss-finish-panel--hero" style={card}>
+      {activeTab === "coach" && <section className="mss-finish-panel mss-finish-panel--hero" style={card}>
         <div className="mss-finish-exercise-nav" aria-label={en ? "Checkout navigation" : "Navigation des finishes"}>
           <button type="button" style={btn} onClick={() => moveFinish(-1)} aria-label={en ? "Previous checkout" : "Finish précédent"}>‹</button>
           <div className="mss-finish-exercise-nav-status">
@@ -827,7 +849,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
       <div className="mss-finish-stage">
         {activeTab === "exercise" && exercisePanel}
 
-        {activeTab === "input" && <section className="mss-finish-panel mss-finish-panel--workspace" style={card}><button type="button" style={btn} onClick={()=>selectFinish(draftScore)}>{en?"START TRAINING":"LANCER L’ENTRAÎNEMENT"}</button></section>}
+        {activeTab === "input" && exercisePanel}
 
         {activeTab === "coach" && coachPanel}
 

@@ -4,6 +4,7 @@
  */
 import type { AcademyLesson } from "./academyLessons";
 import type { AcademyProgress } from "./academyStore";
+import { recommendAcademyLesson } from "./academyRecommendations";
 import { getAcademyReviewInsights, type AcademyReviewJournal } from "./academyRevision";
 
 export type AcademyCoachAction = "review" | "lesson" | "practice" | "quiz";
@@ -116,11 +117,11 @@ function chooseLesson(catalogue: readonly AcademyLesson[], progress: AcademyProg
 
 export function createAcademyCoachPlan(
   catalogue: readonly AcademyLesson[], progress: AcademyProgress, journal: AcademyReviewJournal,
-  finishLessonId: string | null = null, now = new Date(),
+  finishLessonId: string | null = null, now = new Date(), priorityFamily?: string,
 ): AcademyCoachPlan {
   if (!catalogue.length) throw new Error("Académie Awena : catalogue vide");
   const insights = getAcademyReviewInsights(catalogue, journal, now.getTime());
-  const first = chooseLesson(catalogue, progress, insights.focusLessonId);
+  const first = recommendAcademyLesson(catalogue,progress,journal,priorityFamily,now.getTime()) || chooseLesson(catalogue, progress);
   const next = catalogue.find(item => item.id === finishLessonId) ||
     catalogue.find(item => item.id !== first.id && item.family === "doubles" && (!progress[item.id] || progress[item.id]!.best < 80)) ||
     catalogue.find(item => item.id !== first.id && (!progress[item.id] || progress[item.id]!.best < 80)) || first;
@@ -163,7 +164,7 @@ function validPlan(value: unknown, week: string, ids: Set<string>): value is Aca
 export function loadOrCreateAcademyCoachPlan(
   profileId: string | null | undefined,
   catalogue: readonly AcademyLesson[], progress: AcademyProgress,
-  journal: AcademyReviewJournal, finishLessonId: string | null = null, now = new Date(),
+  journal: AcademyReviewJournal, finishLessonId: string | null = null, now = new Date(), priorityFamily?: string,
 ): AcademyCoachPlan {
   const week = academyCoachWeek(now);
   try {
@@ -176,7 +177,7 @@ export function loadOrCreateAcademyCoachPlan(
       appendCoachHistory(profileId, previous);
     }
   } catch { /* Off-line/private storage may be disabled. */ }
-  const plan = createAcademyCoachPlan(catalogue, progress, journal, finishLessonId, now);
+  const plan = createAcademyCoachPlan(catalogue, progress, journal, finishLessonId, now, priorityFamily);
   try { localStorage.setItem(academyCoachKey(profileId), JSON.stringify(plan)); } catch {}
   return plan;
 }
@@ -188,8 +189,18 @@ export function completeAcademyCoachStep(
   if (!Number.isInteger(index) || index < 0 || index >= plan.steps.length) return plan;
   if (plan.week !== academyCoachWeek(new Date(now))) return plan;
   if (plan.steps[index]!.completedAt !== null) return plan;
-  const steps = plan.steps.map((step, i) => i === index ? { ...step, completedAt: now } : step) as AcademyCoachPlan["steps"];
-  const next: AcademyCoachPlan = { ...plan, steps };
+  // Another tab may have completed a different step of this same week's plan.
+  // Re-read and merge only if the underlying assignments still match.
+  let base = plan;
+  try {
+    const stored = JSON.parse(localStorage.getItem(academyCoachKey(profileId)) || "null") as AcademyCoachPlan | null;
+    if(stored?.week===plan.week && Array.isArray(stored.steps) && stored.steps.length===plan.steps.length){
+      if(!stored.steps.every((step,i)=>step?.id===plan.steps[i]?.id && step.action===plan.steps[i]?.action && step.lessonId===plan.steps[i]?.lessonId))return plan;
+      base={...plan,steps:plan.steps.map((step,i)=>({...step,completedAt:step.completedAt??(typeof stored.steps[i]?.completedAt==='number'&&Number.isFinite(stored.steps[i].completedAt)?stored.steps[i].completedAt:null)})) as AcademyCoachPlan["steps"]};
+    }
+  } catch {}
+  const steps = base.steps.map((step, i) => i === index && step.completedAt===null ? { ...step, completedAt: now } : step) as AcademyCoachPlan["steps"];
+  const next: AcademyCoachPlan = { ...base, steps };
   try { localStorage.setItem(academyCoachKey(profileId), JSON.stringify(next)); } catch {}
   return next;
 }

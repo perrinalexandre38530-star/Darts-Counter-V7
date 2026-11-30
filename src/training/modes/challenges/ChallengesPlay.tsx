@@ -223,9 +223,10 @@ export default function ChallengesPlay({ config, onExit }: { config: any; onExit
       const remaining = Math.max(0, maxDarts - data.darts);
       const darts = visit.slice(0, remaining);
       if (!darts.length) return;
-      appendTrainingVisit(visitHistoryRef.current, darts, { roundIndex: visitHistoryRef.current.length });
+      const commitVisit = (processed: TrainingDart[]) => appendTrainingVisit(visitHistoryRef.current, processed, { roundIndex: visitHistoryRef.current.length });
 
       if (challengeId === "CHECKOUT_40_3") {
+        commitVisit(darts);
         data.darts += darts.length;
         data.hits += countNonMisses(darts);
         const score = visitScore(darts);
@@ -238,6 +239,7 @@ export default function ChallengesPlay({ config, onExit }: { config: any; onExit
       }
 
       if(challengeId === "JDC_CHALLENGE"){
+        commitVisit(darts);
         const offset=jdcEntriesRef.current.length;
         const entries=darts.map((dart,j)=>{
           const objective=jdcObjectiveForDart(offset+j);
@@ -254,6 +256,7 @@ export default function ChallengesPlay({ config, onExit }: { config: any; onExit
       }
 
       if (challengeId === "DOUBLES_8_BONUS") {
+        commitVisit(darts);
         const visitIndex = Math.max(0, visitHistoryRef.current.length - 1);
         const bonusVisit = visitIndex >= doublesTargets.length * 3;
         const target = bonusVisit ? Number(bonusDouble) : doublesTargets[Math.min(doublesTargets.length - 1, Math.floor(visitIndex / 3))];
@@ -279,8 +282,10 @@ export default function ChallengesPlay({ config, onExit }: { config: any; onExit
         return;
       }
 
+      const processed: TrainingDart[] = [];
       for (const dart of darts) {
         if (endedRef.current) break;
+        processed.push(dart);
         data.darts += 1;
         data.points += dart.score;
 
@@ -290,6 +295,7 @@ export default function ChallengesPlay({ config, onExit }: { config: any; onExit
             data.doubles += 1;
             if (data.doubles >= 3) {
               rerender();
+              commitVisit(processed);
               finish(true);
               return;
             }
@@ -301,6 +307,7 @@ export default function ChallengesPlay({ config, onExit }: { config: any; onExit
             data.sequenceIndex += 1;
             if (data.sequenceIndex >= sequence.length) {
               rerender();
+              commitVisit(processed);
               finish(true);
               return;
             }
@@ -309,11 +316,13 @@ export default function ChallengesPlay({ config, onExit }: { config: any; onExit
 
         if (data.darts >= maxDarts) {
           rerender();
+          commitVisit(processed);
           finish(false);
           return;
         }
       }
 
+      commitVisit(processed);
       rerender();
     },
     [bonusDouble, challengeId, doubles8VisitsMax, doublesTargets, finish, maxDarts, sequence]

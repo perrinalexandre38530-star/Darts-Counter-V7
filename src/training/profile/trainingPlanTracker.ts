@@ -180,6 +180,20 @@ export function buildTrainingWeeklyPlanStats(records: TrainingProgramSessionReco
 
 
 const DRAFT_KEY = "dc_training_program_draft_v1";
+const DRAFTS_KEY = "dc_training_program_drafts_v2";
+const draftOwner = (id?: string | null) => String(id ?? "");
+function readDraftRegistry(): any[] {
+  const raw = JSON.parse(localStorage.getItem(DRAFTS_KEY) || "[]");
+  const rows = Array.isArray(raw) ? raw.filter(r => r && typeof r === "object") : [];
+  let legacy: any = null;
+  try { legacy = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch {}
+  if (legacy && typeof legacy === "object" && !rows.some(r => draftOwner(r.participantId) === draftOwner(legacy.participantId))) rows.push(legacy);
+  return rows;
+}
+function writeDraftRegistry(rows: any[]) {
+  localStorage.setItem(DRAFTS_KEY, JSON.stringify(rows));
+  localStorage.removeItem(DRAFT_KEY);
+}
 
 export type TrainingProgramDraftStep = {
   exerciseId: string;
@@ -233,10 +247,9 @@ function sanitizeDraftStep(input: any): TrainingProgramDraftStep | null {
 
 export function loadTrainingProgramDraft(participantId?: string | null): TrainingProgramDraft | null {
   try {
-    const raw = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    const rows = readDraftRegistry();
+    const raw = participantId === undefined ? [...rows].sort((a,b)=>Number(b.savedAt||0)-Number(a.savedAt||0))[0] : rows.find(r => draftOwner(r.participantId) === draftOwner(participantId));
     if (!raw || typeof raw !== "object") return null;
-    const pid = participantId == null ? "" : String(participantId);
-    if (pid && String(raw.participantId || "") !== pid) return null;
     const exerciseIds = Array.isArray(raw.exerciseIds) ? raw.exerciseIds.map(String).filter(Boolean) : [];
     if (exerciseIds.length < 2) return null;
     const completedSteps = (Array.isArray(raw.completedSteps) ? raw.completedSteps : []).map(sanitizeDraftStep).filter(Boolean).slice(0,exerciseIds.length) as TrainingProgramDraftStep[];
@@ -275,7 +288,7 @@ export function saveTrainingProgramDraft(input: Omit<TrainingProgramDraft, "save
   value.nextStepIndex = value.completedSteps.length;
   value.completedSteps.forEach((step,index)=>{ value.exerciseIds[index]=step.exerciseId; });
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(value));
+    writeDraftRegistry([...readDraftRegistry().filter(r=>draftOwner(r.participantId)!==draftOwner(value.participantId)),value]);
     window.dispatchEvent(new Event("dc-training-program-draft-updated"));
   } catch {}
   return value;
@@ -283,11 +296,8 @@ export function saveTrainingProgramDraft(input: Omit<TrainingProgramDraft, "save
 
 export function clearTrainingProgramDraft(participantId?: string | null) {
   try {
-    if (participantId) {
-      const current = loadTrainingProgramDraft();
-      if (current && current.participantId && current.participantId !== String(participantId)) return;
-    }
-    localStorage.removeItem(DRAFT_KEY);
+    const owner = participantId === undefined ? loadTrainingProgramDraft()?.participantId : participantId;
+    writeDraftRegistry(readDraftRegistry().filter(r=>draftOwner(r.participantId)!==draftOwner(owner)));
     window.dispatchEvent(new Event("dc-training-program-draft-updated"));
   } catch {}
 }
