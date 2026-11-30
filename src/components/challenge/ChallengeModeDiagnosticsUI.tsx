@@ -29,6 +29,7 @@ function MiniCurve({series,unit,title,higherBetter=true}:{series:number[];unit:s
 export function ChallengeModeDiagnosticsUI({items,modeId,view}:{items:readonly ChallengeArchiveItem[];modeId:string;view:View}){
  const report=React.useMemo(()=>buildChallengeModeDiagnostics(items,modeId),[items,modeId]);
  const [showAll,setShowAll]=React.useState(false);
+ const isFish=modeId==='arcade:fish-the-fish';
  const cards=view==='records'?report.recordCards:report.cards;
  const entries=showAll?report.objectives:report.objectives.slice(0,10);
  const label=view==='records'?'RECORDS TECHNIQUES':'ANALYSE SPÉCIFIQUE DU DÉFI';
@@ -52,11 +53,11 @@ export function ChallengeModeDiagnosticsUI({items,modeId,view}:{items:readonly C
       <div className="mss-md-visit-bar"><i style={{height:row.rate+'%'}}/></div><small>V{row.visit}</small><b>{number(row.rate)}%</b>
      </div>)}</div>
     </div>}
-    <MiniCurve title="PROGRESSION DES OBJECTIFS VALIDÉS" series={report.sessions.slice(-20).map(row=>row.progress)} unit="objectifs"/>
+    <MiniCurve title={isFish?"FINISHES RÉUSSIS PAR SESSION":"PROGRESSION DES OBJECTIFS VALIDÉS"} series={report.sessions.slice(-20).map(row=>row.progress)} unit={isFish?"finishes":"objectifs"}/>
    </>:<>
-    <MiniCurve title="PROGRESSION DE LA MEILLEURE SÉRIE" series={report.sessions.slice(-20).map(row=>row.bestStreak)} unit="touches"/>
+    {isFish?<MiniCurve title="ÉVOLUTION DU MEILLEUR FINISH" series={report.sessions.slice(-20).flatMap(row=>row.fish?.bestDarts!=null?[row.fish.bestDarts]:[])} unit="fl." higherBetter={false}/>:<MiniCurve title="PROGRESSION DE LA MEILLEURE SÉRIE" series={report.sessions.slice(-20).map(row=>row.bestStreak)} unit="touches"/>}
     {report.sessions.length>1&&<div className="mss-md-record-list"><b>DERNIERS RÉSULTATS DOCUMENTÉS</b>
-     {report.sessions.slice(-6).reverse().map(row=><div key={row.id}><span>{date(row.playedAt)}</span><strong>{row.successes} touches conformes</strong><small>{row.failures} erreur{row.failures>1?'s':''} · {row.attempts} fl.</small></div>)}
+     {report.sessions.slice(-6).reverse().map(row=><div key={row.id}><span>{date(row.playedAt)}</span><strong>{isFish?(row.fish?.bestDarts!=null?`${row.fish.bestDarts} fl. · ${row.score} pts`:`Aucun finish · ${row.score} pts`):`${row.successes} touches conformes`}</strong><small>{isFish?`${row.fish?.finishes??0}/${row.fish?.attempts??0} finishes`:`${row.failures} erreur${row.failures>1?'s':''}`} · {row.attempts} fl.</small></div>)}
     </div>}
    </>}
   </>}

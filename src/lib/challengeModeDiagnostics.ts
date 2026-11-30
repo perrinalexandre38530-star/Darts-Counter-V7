@@ -10,7 +10,7 @@ import {arcadeObjectives,arcadeRuleDetails,evaluateArcadeProgress,type ArcadeHit
 export type ChallengeDiagnosticCard={label:string;value:string;detail:string};
 export type ChallengeObjectiveDiagnostic={key:string;label:string;attempts:number;validated:number;points:number;rate:number};
 export type ChallengeVisitDiagnostic={visit:number;attempts:number;successful:number;points:number;productive:number;rate:number};
-export type ChallengeSessionDiagnostic={id:string;playedAt:number;attempts:number;successes:number;failures:number;successfulVisits:number;perfectVisits:number;visits:number;bestVisit:number;bestStreak:number;penalties:number;progress:number;score:number};
+export type ChallengeSessionDiagnostic={id:string;playedAt:number;attempts:number;successes:number;failures:number;successfulVisits:number;perfectVisits:number;visits:number;bestVisit:number;bestStreak:number;penalties:number;progress:number;score:number;fish?:{bestDarts:number|null;finishes:number;attempts:number;finishDarts:number;doubleFinishes:number;bullFinishes:number}};
 export type ChallengeModeDiagnostics={
  modeId:string;title:string;unit:'fléchettes'|'volées';
  finished:number;documented:number;missing:number;darts:number;successes:number;failures:number;
@@ -117,7 +117,7 @@ const titles:Record<string,string>={
  'arcade:collector':'COLLECTION DES COURONNES','arcade:architects-duel':'DUEL DES ARCHITECTES · OBJECTIFS',
  'arcade:exact-copy':'COPIE CONFORME · REPRODUCTIONS','arcade:perfect-relay':'RELAIS PARFAIT · CONTRIBUTIONS',
  'arcade:territory-war':'GUERRE DES TERRITOIRES · CONQUÊTES','arcade:ghost-challenge':'DÉFI FANTÔME · PERFORMANCE',
- 'arcade:revenge':'REVANCHE · CIBLES REPRISES',
+ 'arcade:revenge':'REVANCHE · CIBLES REPRISES','arcade:fish-the-fish':'FISH THE FISH · 170 DOUBLE OUT',
 };
 function titleFor(modeId:string){
  if(titles[modeId])return titles[modeId];
@@ -129,6 +129,17 @@ function finishCards(modeId:string,sessions:ChallengeSessionDiagnostic[],summed:
  const push=(label:string,value:string,detail:string)=>cards.push({label,value,detail});
  const n=sessions.length;
  const kind=goalKind(modeId);
+ if(modeId==='arcade:fish-the-fish'){
+  const fish=sessions.flatMap(s=>s.fish?[s.fish]:[]),finishes=fish.reduce((n,f)=>n+f.finishes,0),attempts=fish.reduce((n,f)=>n+f.attempts,0);
+  const best=fish.flatMap(f=>f.bestDarts===null?[]:[f.bestDarts]);
+  push('FINISHES RÉUSSIS',`${finishes} / ${attempts}`,'Tentatives terminées ou interrompues à la fin de la session');
+  push('TAUX DE FINISH',attempts?percent(finishes,attempts)+' %':'—','Sorties Double Out réussies');
+  push('MOYENNE FINISH',finishes?round(fish.reduce((n,f)=>n+f.finishDarts,0)/finishes)+' fl.':'—','Uniquement les tentatives réussies');
+  push('BUSTS',String(summed.penalties),'Volées annulées selon les règles X01');
+  push('DOUBLE / DBULL',`${fish.reduce((n,f)=>n+f.doubleFinishes,0)} / ${fish.reduce((n,f)=>n+f.bullFinishes,0)}`,'Dernier impact des finishes réussis');
+  const recordCards:ChallengeDiagnosticCard[]=[{label:'MEILLEUR FINISH',value:best.length?Math.min(...best)+' fl.':'—',detail:'Minimum de fléchettes dans une tentative réussie'},{label:'MEILLEUR SCORE',value:Math.max(...sessions.map(s=>s.score))+' pts',detail:'Barème FISH THE FISH'},{label:'MEILLEURE VOLÉE',value:Math.max(...sessions.map(s=>s.bestVisit))+' pts',detail:'Score net après application des BUSTS'}];
+  return {cards,recordCards};
+ }
  if(kind==='path'||kind==='team'){
   const objectives=sessions.reduce((sum,s)=>sum+s.progress,0);
   push('OBJECTIFS VALIDÉS',String(objectives),'Progression cumulée documentée');
@@ -175,6 +186,7 @@ export function buildChallengeModeDiagnostics(input:readonly ChallengeArchiveIte
   const logs=playerLog(item);
   let summary:any=null;
   let attempts=0,successes=0,visits=0,productive=0,perfect=0,bestVisit=0,penalties=0,progress=0,bestStreak=0;
+  let fish:ChallengeSessionDiagnostic['fish'];
   let visitRows:Array<{index:number;darts:number;successful:number;points:number;validated:boolean;perfect:boolean}>=[];
   if(arcade){
    const globalRows=fullLog(item);
@@ -194,8 +206,8 @@ export function buildChallengeModeDiagnostics(input:readonly ChallengeArchiveIte
    }
    attempts=flags.length;successes=flags.filter(Boolean).length;bestStreak=p.bestStreak;
    progress=modeId==='arcade:perfect-relay'?successes:p.index;
-   visits=Math.ceil(attempts/3);
-   visitRows=Array.from({length:visits},(_,index)=>{
+   visits=p.fish?p.fish.visits.length:Math.ceil(attempts/3);
+   visitRows=p.fish?p.fish.visits.map((v,index)=>({index,darts:v.darts,successful:v.successful,points:v.points,validated:!v.bust&&v.points>0,perfect:v.darts===3&&v.successful===3&&!v.bust})):Array.from({length:visits},(_,index)=>{
     const part=flags.slice(index*3,index*3+3);
     const successes=part.filter(Boolean).length;
     return {index,darts:part.length,successful:successes,points:p.visitScores[index]??0,validated:successes>0,perfect:part.length===3&&successes===3};
@@ -203,6 +215,7 @@ export function buildChallengeModeDiagnostics(input:readonly ChallengeArchiveIte
    productive=visitRows.filter(row=>goalKind(modeId)==='score'?row.points>0:row.validated).length;perfect=visitRows.filter(row=>row.perfect).length;
    if(!['path','team'].includes(goalKind(modeId))&&!['arcade:milestones','arcade:contracts','arcade:bounty-hunt','arcade:territory-war','arcade:collector'].includes(modeId))progress=productive;
    bestVisit=Math.max(0,...visitRows.map(row=>row.points));
+   if(p.fish){penalties=p.fish.busts;progress=p.fish.finishes;fish={bestDarts:p.fish.bestDarts,finishes:p.fish.finishes,attempts:p.fish.attempts.length,finishDarts:p.fish.attempts.filter(a=>a.finished).reduce((n,a)=>n+a.darts,0),doubleFinishes:p.fish.doubleFinishes,bullFinishes:p.fish.bullFinishes};}
    if(modeId==='arcade:three-lives'||modeId==='arcade:forbidden-zone')penalties=Math.max(0,(Number(cfg.catalogLives)||3)-p.lives);
    // Scoring goals are validated per whole volley, never merely by hitting a
    // non-MISS segment. A total of 99 must not validate the COMPTE JUSTE 100.
@@ -275,7 +288,7 @@ export function buildChallengeModeDiagnostics(input:readonly ChallengeArchiveIte
   for(const row of visitRows){
    const agg=ensureVisit(visitMap,row.index);agg.attempts+=row.darts;agg.successful+=row.successful;agg.points+=row.points;if(row.validated)agg.productive++;
   }
-  sessions.push({id:item.id,playedAt:item.playedAt,attempts,successes,failures:Math.max(0,attempts-successes),successfulVisits:productive,perfectVisits:perfect,visits,bestVisit,bestStreak,penalties,progress,score:item.score});
+  sessions.push({id:item.id,playedAt:item.playedAt,attempts,successes,failures:Math.max(0,attempts-successes),successfulVisits:productive,perfectVisits:perfect,visits,bestVisit,bestStreak,penalties,progress,score:item.score,...(fish?{fish}:{})});
  }
  const objectives=[...objectiveMap.values()].map(row=>({...row,label:row.key,rate:percent(row.validated,row.attempts)})).sort((a,b)=>b.attempts-a.attempts||a.label.localeCompare(b.label)).slice(0,25);
  const visits=[...visitMap.values()].map(row=>({...row,rate:percent(row.successful,row.attempts)})).sort((a,b)=>a.visit-b.visit).slice(0,25);

@@ -13,6 +13,7 @@ from wan import generate, DEFAULT_PROMPT
 import animate
 import face
 import ltx
+import blender_engine
 from effects import MOTIONS, TRANSITIONS, motion_filter, fade_filter, total_frames, dissolve_graph, awena_filter
 
 FORMATS = {'16:9': (1920,1080), '9:16': (1080,1920), '1:1': (1080,1080)}
@@ -46,7 +47,7 @@ def render(project, output, base=Path.cwd(), progress=print):
         title=s.get('title','')
         caption=str(s.get('caption',''))
         if kind=='awena' and (not isinstance(title,str) or not title.strip() or len(title)>32 or len(caption)>100 or any(ord(c)<32 for c in title+caption)): raise ValueError('Texte Awena invalide.')
-        if kind=='cinema' and s.get('engine')!='ltx': raise ValueError('Scène cinéma : LTX requis.')
+        if kind=='cinema' and s.get('engine') not in ('ltx','blender'): raise ValueError('Scène cinéma : LTX ou Blender requis.')
         prepared.append((None if kind=='cinema' else asset(s['image']),frames,caption,motion,kind,title))
     music=asset(project['music']) if project.get('music') else None
     if project.get('local_music'):
@@ -74,13 +75,13 @@ def render(project, output, base=Path.cwd(), progress=print):
         audio_args=mix_args(project,[{**s,'image':str(prepared[i][0])} for i,s in enumerate(scenes)],total,transition,t,music,volume,progress,lip_tracks)
         names=[]
         for i,(img,frames,caption,motion,kind,title) in enumerate(prepared):
-            progress(f'Scène {i+1}/{len(prepared)} — {img.name if img else 'LTX texte-vers-vidéo'}')
+            progress(f"Scène {i+1}/{len(prepared)} — {img.name if img else scenes[i].get('engine','cinéma')}")
             name=f'scene{i:03d}.mp4'; names.append(name)
             source=scenes[i]; ai=source.get('engine','2d')
             if kind=='clip':
                 start=float(source.get('start',0))
                 if not math.isfinite(start) or start<0: raise ValueError('Début du clip invalide.')
-            if ai not in ('2d','wan','animate','liveportrait','ltx'): raise ValueError('Moteur inconnu.')
+            if ai not in ('2d','wan','animate','liveportrait','ltx','blender'): raise ValueError('Moteur inconnu.')
             if ai=='wan':
                 if kind!='awena': raise ValueError('Wan réservé au portrait Awena dans cette version.')
                 clip=base/f'wan-{i+1}.mp4'
@@ -99,6 +100,9 @@ def render(project, output, base=Path.cwd(), progress=print):
                 clip=base/f'ltx-{i+1}.mp4'
                 ltx.generate(img,clip,source.get('prompt') or ltx.DEFAULT_PROMPT,frames/30,source.get('quality','draft'),fmt,progress)
                 img=clip
+            if ai=='blender':
+                if kind!='cinema': raise ValueError('Blender réservé aux scènes 3D.')
+                img=blender_engine.generate(base/f'blender-{i+1}.mp4',source.get('preset','logo'),source.get('camera','hero'),source.get('quality','draft'),frames,fmt,asset(source['logo']) if source.get('logo') else None,progress)
             if source.get('lipSync'):
                 if i not in lip_tracks: raise RuntimeError('Piste de synchronisation absente.')
                 voice=base/f'lip-voice-{i+1}.wav'; shutil.copyfile(lip_tracks[i],voice)
@@ -119,8 +123,8 @@ def render(project, output, base=Path.cwd(), progress=print):
                 file=f'caption{i:03d}.txt'; (t/file).write_text('\n'.join(lines),encoding='utf-8')
                 vf+=f',drawtext=fontfile=font.ttf:textfile={file}:expansion=none:fontsize={size}:fontcolor=white:box=1:boxcolor=black@0.78:boxborderw=16:line_spacing=8:x=(w-tw)/2:y=h-th-h*0.09'
             vf+=fade_filter(transition,frames,i,len(prepared))+',format=yuv420p'
-            run([*(['-ss',str(start),'-i',img] if kind=='clip' else ['-i',img] if ai in ('wan','animate','liveportrait','ltx') else [*(['-loop','1'] if motion=='static' else []),'-framerate','30','-i',img]),'-an','-filter_threads','2','-vf',vf,'-frames:v',frames,'-c:v','libx264','-threads','2','-preset','fast','-crf','21','-movflags','+faststart',name],t)
-            if ai in ('wan','animate','liveportrait','ltx') or kind=='clip':
+            run([*(['-ss',str(start),'-i',img] if kind=='clip' else ['-i',img] if ai in ('wan','animate','liveportrait','ltx','blender') else [*(['-loop','1'] if motion=='static' else []),'-framerate','30','-i',img]),'-an','-filter_threads','2','-vf',vf,'-frames:v',frames,'-c:v','libx264','-threads','2','-preset','fast','-crf','21','-movflags','+faststart',name],t)
+            if ai in ('wan','animate','liveportrait','ltx','blender') or kind=='clip':
                 probe=subprocess.run(['ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=nb_frames','-of','csv=p=0',name],cwd=t,capture_output=True,text=True,timeout=20)
                 if probe.returncode or probe.stdout.strip()!=str(frames): raise RuntimeError(f'Scène {i+1} : clip trop court ou incomplet.')
         (t/'concat.txt').write_text(''.join(f"file '{n}'\n" for n in names),encoding='ascii')

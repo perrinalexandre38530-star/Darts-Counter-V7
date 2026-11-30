@@ -88,7 +88,7 @@ export function makeChallengeTrainingConfig(preset: ChallengeTrainingPreset, par
     participantMode: 'players', participantSource: 'direct', playerIds: [id], teamIds: [], soundsEnabled: true,
     ...preset.config,
     // Métadonnées d'origine : préservent les exercices du Centre hors Historique compétitif.
-    trainingOrigin: 'training_lab', trainingCatalogPresetId: preset.id,
+    trainingOrigin: 'training_lab', trainingCatalogPresetId: preset.id, trainingOwnerId:id,
   } as ChallengeConfigData;
 }
 
