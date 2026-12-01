@@ -1,5 +1,6 @@
 import CompactScoreCard, { CompactCompetition } from "./CompactScoreCard";
 import { hasCompleteResult, isEditorialRecord } from "./liveDataQuality";
+import { sourceResultsKey } from "./sourceResultsKey";
 import {BottomNavIcon} from "../components/BottomNav";
 import {useLiveUi} from "./LiveUiP7";
 import {liveCountry} from "./liveUiP7";
@@ -163,7 +164,7 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
     <details className="msc-cs-filter"><summary>Rechercher et filtrer les résultats</summary><form className="msc-db-fields" onSubmit={(e) => {e.preventDefault();runSearch();}}>
       <input aria-label={l('Joueur, tournoi ou score')} value={q} onChange={(e)=>setQ(e.target.value)} placeholder={l('Joueur, tournoi, ligue, club…')} />
       <select aria-label={l('Année')} value={year} onChange={(e)=>setYear(e.target.value)}><option value="">{l('Toutes les années')}</option>{YEARS.map((v)=><option value={v} key={v}>{v}</option>)}</select>
-      <select aria-label={l('Source')} value={source} onChange={(e)=>setSource(e.target.value)}><option value="">{l('Toutes les sources')}</option>{Array.from(new Set([...(sport==="darts"?["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS"]:sport==="foot"?["football-data.org","OpenFootball"]:sport==="pingpong"?["Table Tennis API"]:sport==="esports"?["OpenDota"]:[]),...sources.filter(s=>s.sport===sport).map(s=>s.shortName||s.name),...nonDartsSources,...(source?[source]:[])])).map(name=><option key={name} value={name}>{name}</option>)}</select>
+      <select aria-label={l('Source')} value={source} onChange={(e)=>setSource(e.target.value)}><option value="">{l('Toutes les sources')}</option>{Array.from(new Set([...(sport==="darts"?["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS"]:sport==="foot"?["football-data.org","OpenFootball"]:sport==="pingpong"?["Table Tennis API"]:sport==="esports"?["OpenDota"]:[]),...sources.filter(s=>s.sport===sport).map(sourceResultsKey),...nonDartsSources,...(source?[source]:[])])).map(name=><option key={name} value={name}>{name}</option>)}</select>
       <select aria-label={l('Niveau')} value={level} onChange={(e)=>setLevel(e.target.value)}><option value="">{l('Tous niveaux')}</option><option value="elite">Élite</option><option value="pro">Pro</option><option value="semi_pro">Semi-pro</option><option value="amateur">Amateur</option><option value="grassroots">Clubs / ligues</option><option value="mixed">Mixte</option></select>
       <input aria-label={l('Compétition')} value={competition} onChange={(e)=>setCompetition(e.target.value)} placeholder={l('Filtrer par compétition…')} />
       <select aria-label={l('Pays')} value={country} onChange={(e)=>setCountry(e.target.value)}><option value="">{l('Tous pays')}</option>{countries.map(({code,name})=><option key={code} value={code}>{name}</option>)}</select>
