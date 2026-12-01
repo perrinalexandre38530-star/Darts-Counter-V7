@@ -1741,7 +1741,7 @@ function EmptySection({ title, copy, sources }: { title: string; copy: string; s
   );
 }
 
-function SourceDirectory({ sources }: { sources: SportLiveSource[] }) {
+function SourceDirectory({ sources, onResults }: { sources: SportLiveSource[]; onResults: (source: SportLiveSource)=>void }) {
   return (
     <div className="msc-source-rail">
       {sources.map((source) => (
@@ -1752,9 +1752,8 @@ function SourceDirectory({ sources }: { sources: SportLiveSource[] }) {
             <div className="msc-source-desc">{source.countryName ? `${source.countryName} · ` : ""}{source.accessMode === "directory" ? "Annuaire · flux non connecté · " : ""}{source.description}</div>
           </div>
           <div className="msc-source-actions">
-            <a className="msc-mini-link is-primary" href={bestPrimaryLink(source) || source.homeUrl} target="_blank" rel="noreferrer noopener">OUVRIR</a>
-            {source.watchUrl ? <a className="msc-mini-link" href={source.watchUrl} target="_blank" rel="noreferrer noopener">TV</a> : null}
-            {source.resultsUrl ? <a className="msc-mini-link" href={source.resultsUrl} target="_blank" rel="noreferrer noopener">RÉSULTATS</a> : null}
+            <button type="button" className="msc-mini-link is-primary" onClick={()=>onResults(source)}>RÉSULTATS MSS</button>
+            <a className="msc-mini-link" href={source.homeUrl} target="_blank" rel="noreferrer noopener">SITE ↗</a>
           </div>
         </div>
       ))}
@@ -1796,7 +1795,7 @@ function buildTicker(feed: SportLiveOverview | null, lang: string, sportLabel: s
         id: `source-${source.id}`,
         sport: sportLabel,
         label: source.shortName || source.name,
-        meta: source.resultsUrl ? "Résultats officiels disponibles" : source.watchUrl ? "Diffusion officielle" : "Source officielle",
+        meta: "Source référencée · aucun score reçu",
       });
     });
   }
@@ -1837,7 +1836,10 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
   React.useEffect(()=>{const timer=window.setInterval(()=>setLiveClock(Date.now()),30000);return ()=>window.clearInterval(timer);},[]);
   const [region, setRegion] = React.useState<RegionFilter>("recommended");
   const [sourceSearch, setSourceSearch] = React.useState("");
-  const [feed, setFeed] = React.useState<SportLiveOverview | null>(() => getCachedSportLiveOverview(liveSport, lang));
+  const [selectedResultSource, setSelectedResultSource] = React.useState<{sport:string;name:string}|null>(null);
+  const resultSource = selectedResultSource?.sport === liveSport ? selectedResultSource.name : "";
+  const [rawFeed, setFeed] = React.useState<SportLiveOverview | null>(() => getCachedSportLiveOverview(liveSport, lang));
+  const feed = rawFeed?.sport === liveSport ? rawFeed : null;
   const [loading, setLoading] = React.useState(() => !getCachedSportLiveOverview(liveSport, lang));
   const [feedError, setFeedError] = React.useState<string | null>(null);
   const [floatingPanel, setFloatingPanel] = React.useState<FloatingPanel>(null);
@@ -1863,6 +1865,7 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
     const cached = getCachedSportLiveOverview(liveSport, lang);
     setRegion("recommended");
     setSourceSearch("");
+    setSelectedResultSource(null);
     setFeed(cached);
     setLoading(!cached);
     setFeedError(null);
@@ -2037,15 +2040,24 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
   const newsRows = React.useMemo(() => orderNewsEditorial(feed?.news || []), [feed?.news]);
   const liveEvents = eventRows.filter((event) => event.status === "live" && isFreshDartConnect(event)); // tournaments, not match count
   const upcomingEvents = eventRows.filter((event) => event.status === "upcoming" || event.status === "info");
-  const resultEvents = eventRows.filter((event) => event.status === "result");
+  
   const sourceForCards = recommended.find((source) => !!source.watchUrl) || recommended.find((source) => !!source.scoresUrl) || recommended[0] || null;
   const ticker = React.useMemo(() => buildTicker(feed, lang, meta.label, recommended), [feed, lang, meta.label, recommended, liveClock]);
 
   const selectSection = React.useCallback((next: View) => {
     setFloatingPanel(null);
+    setSelectedResultSource(null);
     setView(next);
     try { window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); } catch {}
   }, []);
+
+  const openSourceResults = React.useCallback((source:SportLiveSource) => {
+    if (source.sport !== liveSport) return;
+    setSelectedResultSource({sport:liveSport,name:source.shortName || source.name});
+    setFloatingPanel(null);
+    setView("results");
+    try { window.scrollTo({top:0,behavior:"instant" as ScrollBehavior}); } catch {}
+  },[liveSport]);
 
   const cssVars = {
     "--live-accent": "#ff3048",
@@ -2117,9 +2129,7 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
               {resultRows.filter(hasCompleteResult).slice(0, 3).map((item) => (
                 <div className="msc-compact-row" key={item.id}><div className="msc-compact-tag">RÉSULTAT</div><div className="msc-compact-main" translate="no">{item.winner.name} · {item.loser.name}</div><div className="msc-compact-score">{scoreValue(item.winner.score)}-{scoreValue(item.loser.score)}</div></div>
               ))}
-              {!resultRows.length ? resultEvents.slice(0, 3).map((event) => (
-                <div className="msc-compact-row" key={event.id}><div className="msc-compact-tag">RÉSULTAT</div><div className="msc-compact-main" translate="no">{event.title}</div><div className="msc-compact-score">{event.resultLabel || "PUBLIÉ"}</div></div>
-              )) : null}
+
             </div>
             {!resultRows.length && !loading && <div className="msc-empty-card"><div className="msc-empty-title">Aucun score reçu pour cette discipline</div><div className="msc-empty-copy">{feedError || feed?.transportError || "Ouvre le diagnostic des sources pour vérifier la connexion aux résultats."}</div><button className="msc-more-btn" type="button" onClick={refresh}>RELANCER LA COLLECTE</button></div>}
             <div style={{ marginTop: 7 }}><button className="msc-more-btn" type="button" onClick={() => selectSection("results")}>VOIR TOUS LES RÉSULTATS</button></div>
@@ -2182,14 +2192,13 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
           </div>
           {!resultRows.length&&!loading&&<><div className="msc-empty-card"><div className="msc-empty-title">Aucun score complet chargé</div><div className="msc-empty-copy">{feedError||"Vérifie les connexions aux fournisseurs. Un annuaire ou une actualité ne constitue pas un résultat."}</div><button className="msc-more-btn" type="button" onClick={refresh}>RELANCER LA COLLECTE</button></div><SourceScoreAudit feed={feed}/></>}
           <>
-              <DartsResultsExplorer key={liveSport} sport={liveSport} lang={lang} localResults={resultRows} fixtures={fixtureRows} events={eventRows.filter(e=>e.status!=="live"||isFreshDartConnect(e))} sources={allSportSources} competitionIndex={competitionIndex} />
-              <details style={{ marginTop: 12 }}>
-                <summary style={{ padding: "12px 14px", border: "1px solid #354353", borderRadius: 10, background: "#101a25", color: "#f2d85f", fontWeight: 900, fontSize: 12, cursor: "pointer" }}>VOIR AUSSI LES FICHES COMPÉTITIONS ET LES ARCHIVES DÉJÀ CHARGÉES · {resultRows.length}</summary>
+              <DartsResultsExplorer key={`${liveSport}:${resultSource}`} initialSource={resultSource} sport={liveSport} lang={lang} localResults={resultRows} fixtures={fixtureRows} events={eventRows.filter(e=>e.status!=="live"||isFreshDartConnect(e))} sources={allSportSources} competitionIndex={competitionIndex} />
+              {!resultSource && resultRows.length>0 && <details style={{ marginTop: 12 }}>
+                <summary style={{ padding: "12px 14px", border: "1px solid #354353", borderRadius: 10, background: "#101a25", color: "#f2d85f", fontWeight: 900, fontSize: 12, cursor: "pointer" }}>FICHES DES COMPÉTITIONS AVEC MATCHS · {resultRows.length}</summary>
                 <div style={{ marginTop: 10 }}>
                   {resultRows.length || fixtureRows.length ? <GroupedResults rows={resultRows} fixtures={fixtureRows} source={sourceForCards} lang={lang} newsRows={newsRows} allSources={allSportSources} sport={liveSport} competitionIndex={competitionIndex} /> : <EmptySection title="Archives locales vides" copy="Les nouvelles archives seront visibles ici à mesure que les flux autorisés sont importés." sources={[]} />}
                 </div>
-              </details>
-              {resultEvents.length ? <details style={{marginTop:12}}><summary>Palmarès / podiums publiés · {resultEvents.length}</summary>{resultEvents.map(event=><OfficialEventCard key={event.id} event={event}/>)}</details> : null}
+              </details>}
           </>
         </section>
       ) : null}
@@ -2212,7 +2221,7 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
             <button className={`msc-region-btn${region === "all" ? " is-active" : ""}`} type="button" onClick={() => setRegion("all")}>TOUTES</button>
           </div>
           <input className="msc-live-source-search" value={sourceSearch} onChange={(e) => setSourceSearch(e.target.value)} placeholder="Rechercher une fédération, un pays, une compétition…" aria-label="Rechercher les sources" />
-          <SourceDirectory sources={visibleSources} />
+          <SourceDirectory sources={visibleSources} onResults={openSourceResults} />
         </section>
       ) : null}
 
@@ -2232,9 +2241,9 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
       </nav>
 
       {floatingPanel === "news" ? <FloatingDrawer title={`ACTUALITÉS · ${meta.label.toUpperCase()}`} onClose={() => setFloatingPanel(null)}>{newsRows.length ? <div className="msc-news-grid">{newsRows.slice(0, 80).map((item) => <NewsCard key={item.id} item={item} lang={lang} />)}</div> : <EmptySection title="Aucune actualité détectée" copy="Réessaie l’actualisation dans quelques instants." sources={recommended.slice(0, 2)} />}</FloatingDrawer> : null}
-      {floatingPanel === "results" ? <FloatingDrawer title={`RÉSULTATS · ${meta.label.toUpperCase()}`} onClose={() => setFloatingPanel(null)}><div className="msc-archive-summary" style={{ marginBottom: 8 }}><div><strong>{archiveLoading ? "ARCHIVES · CHARGEMENT…" : `ARCHIVES · ${archiveSeasonCount || 0} SAISON${archiveSeasonCount === 1 ? "" : "S"}`}</strong></div><div><b>{Math.max(competitionIndex.length, archiveStorage?.competitions || 0)}</b><small>compétitions</small></div><div><b>{Math.max(resultRows.length, archiveStorage?.results || 0)}</b><small>résultats</small></div></div>{resultRows.length || fixtureRows.length ? <><GroupedResults rows={resultRows} fixtures={fixtureRows} source={sourceForCards} lang={lang} newsRows={newsRows} allSources={allSportSources} sport={liveSport} competitionIndex={competitionIndex} />{resultEvents.length ? <div style={{ marginTop: 12 }}><div className="msc-round-head"><span>AUTRES RÉSULTATS / PODIUMS</span><span>{resultEvents.length}</span></div>{resultEvents.map((event) => <OfficialEventCard key={event.id} event={event} />)}</div> : null}</> : resultEvents.length ? resultEvents.map((event) => <OfficialEventCard key={event.id} event={event} />) : <EmptySection title="Aucun résultat détecté" copy="Les sources officielles restent disponibles." sources={recommended.filter((source) => source.resultsUrl).slice(0, 2)} />}</FloatingDrawer> : null}
+      {floatingPanel === "results" ? <FloatingDrawer title={`RÉSULTATS · ${meta.label.toUpperCase()}`} onClose={() => setFloatingPanel(null)}><DartsResultsExplorer key={`drawer:${liveSport}`} sport={liveSport} lang={lang} localResults={resultRows} fixtures={fixtureRows} events={eventRows.filter(e=>e.status!=="live"||isFreshDartConnect(e))} sources={allSportSources} competitionIndex={competitionIndex}/></FloatingDrawer> : null}
       {floatingPanel === "fixtures" ? <FloatingDrawer title={`AGENDA · ${meta.label.toUpperCase()}`} onClose={() => setFloatingPanel(null)}><div className="msc-empty-card"><div className="msc-empty-title">AGENDA MULTISPORTS</div><div className="msc-empty-copy">Le calendrier LIVE n’est plus dupliqué dans cette page. Les événements réels sont affichés dans l’Agenda principal avec le filtre LIVE.</div><button className="msc-more-btn" type="button" onClick={openAgenda}>OUVRIR L’AGENDA</button></div></FloatingDrawer> : null}
-      {floatingPanel === "sources" ? <FloatingDrawer title={`SOURCES · ${meta.label.toUpperCase()}`} onClose={() => setFloatingPanel(null)}><input className="msc-live-source-search" value={sourceSearch} onChange={(e) => setSourceSearch(e.target.value)} placeholder="Rechercher une source, un pays…" aria-label="Rechercher les sources" /><SourceScoreAudit feed={feed}/><SourceDirectory sources={visibleSources} /></FloatingDrawer> : null}
+      {floatingPanel === "sources" ? <FloatingDrawer title={`SOURCES · ${meta.label.toUpperCase()}`} onClose={() => setFloatingPanel(null)}><input className="msc-live-source-search" value={sourceSearch} onChange={(e) => setSourceSearch(e.target.value)} placeholder="Rechercher une source, un pays…" aria-label="Rechercher les sources" /><SourceScoreAudit feed={feed}/><SourceDirectory sources={visibleSources} onResults={openSourceResults} /></FloatingDrawer> : null}
 
     </div>
   );

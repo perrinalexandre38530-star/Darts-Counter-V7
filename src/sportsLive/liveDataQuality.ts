@@ -10,7 +10,7 @@ export function cleanLiveText(value: unknown): string {
 }
 
 export function isEditorialRecord(row: {id?: string | null; sourceUrl?: string | null}): boolean {
-  return /^intel-(event|result)-/i.test(String(row.id ?? "")) ||
+  return /^(?:intel-(?:event|result)-|pdc-result-)/i.test(String(row.id ?? "")) ||
     /^https?:\/\/(?:news\.google\.com|www\.bing\.com\/news)(?:[/:?]|$)/i.test(String(row.sourceUrl ?? ""));
 }
 export function knownScore(value: unknown): boolean {

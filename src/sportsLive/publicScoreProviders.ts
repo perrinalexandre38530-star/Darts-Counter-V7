@@ -39,7 +39,7 @@ export function sportsDbRows(body:any,expected:string,now=Date.now()){
  });
 }
 export type ScoreFetch=(url:string,init?:RequestInit)=>Promise<Response>;
-export async function collectPublicScores(sport:string,env:{SPORTSDB_API_KEY?:string;OPENDOTA_API_KEY?:string},get:ScoreFetch,now=Date.now(),existing=0){
+export async function collectPublicScores(sport:string,env:{SPORTSDB_API_KEY?:string;OPENDOTA_API_KEY?:string},get:ScoreFetch,now=Date.now(),_existing=0){
  const results:any[]=[],diagnostics:ScoreDiagnostic[]=[];
  async function collect(id:string,requests:Array<{url:string;parse:(b:any)=>any[]}>){
   const settled=await Promise.allSettled(requests.map(async r=>{const response=await get(r.url);if(!response.ok)throw Error(`HTTP ${response.status}`);return r.parse(await response.json());}));
@@ -49,20 +49,20 @@ export async function collectPublicScores(sport:string,env:{SPORTSDB_API_KEY?:st
  const year=new Date(now).getUTCFullYear(),start=new Date(now).getUTCMonth()>=6?year:year-1;
  const season=(y:number)=>`${y}-${String(y+1).slice(-2)}`;
  const footballRequests=(y:number,leagues:ReadonlyArray<readonly [string,string]>=OPEN_FOOTBALL_LEAGUES)=>leagues.map(([code,country])=>({url:`https://raw.githubusercontent.com/openfootball/football.json/master/${season(y)}/${code}.json`,parse:(b:any)=>openFootballRows(b,code,country,season(y),now)}));
- if(sport==='foot'&&!existing){await collect('OpenFootball',footballRequests(start));if(!results.length)await collect('OpenFootball (saison précédente)',footballRequests(start-1,OPEN_FOOTBALL_LEAGUES.slice(0,2)));}
+ if(sport==='foot'){await collect('OpenFootball',footballRequests(start));if(!results.length)await collect('OpenFootball (saison précédente)',footballRequests(start-1,OPEN_FOOTBALL_LEAGUES.slice(0,2)));}
  if(sport==='esports'){
   const url=new URL('https://api.opendota.com/api/proMatches');if(env.OPENDOTA_API_KEY)url.searchParams.set('api_key',env.OPENDOTA_API_KEY);
   await collect('OpenDota',[{url:url.toString(),parse:b=>openDotaRows(b,now)}]);
  }
  const key=String(env.SPORTSDB_API_KEY||'').trim(),label=SPORTSDB_SPORTS[sport];
- if(label&&key&&/^[a-zA-Z0-9_-]+$/.test(key)&&!existing){
+ if(label&&key&&/^[a-zA-Z0-9_-]+$/.test(key)){
   // Ask the provider for its own supported sports before querying; no cross-sport fallback.
   try {const response=await get(`https://www.thesportsdb.com/api/v1/json/${key}/all_sports.php`);if(!response.ok)throw Error(`HTTP ${response.status}`);const body:any=await response.json();if(!Array.isArray(body.sports))throw Error('format invalide');
    const actual=body.sports.find((v:any)=>text(v.strSport).toLowerCase()===label.toLowerCase());
    if(!actual)diagnostics.push({id:'TheSportsDB',state:'unsupported',count:0,detail:'Discipline absente du catalogue accessible avec cette clé.'});
    else await collect('TheSportsDB',[-3,-2,-1,0].map(offset=>({url:`https://www.thesportsdb.com/api/v1/json/${key}/eventsday.php?d=${day(now+offset*86400000)}&s=${encodeURIComponent(actual.strSport)}`,parse:b=>sportsDbRows(b,actual.strSport,now)})));
   }catch(e:any){diagnostics.push({id:'TheSportsDB',state:'unavailable',count:0,detail:/^HTTP \d+$/.test(String(e?.message))?e.message:'Catalogue inaccessible/invalide.'});}
- }else if(label&&!existing&&!key)diagnostics.push({id:'TheSportsDB',state:'unconfigured',count:0,detail:'SPORTSDB_API_KEY non configurée ; couverture dépendante du forfait.'});
+ }else if(label&&!key)diagnostics.push({id:'TheSportsDB',state:'unconfigured',count:0,detail:'SPORTSDB_API_KEY non configurée ; couverture dépendante du forfait.'});
  return {results,diagnostics};
 }
 

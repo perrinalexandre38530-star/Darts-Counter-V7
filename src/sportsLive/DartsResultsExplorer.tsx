@@ -74,17 +74,17 @@ const css = `
 `;
 
 /** Search the server archives and DartsAPI; a source-directory item is never reported as an imported result. */
-export default function DartsResultsExplorer({ localResults = [], fixtures = [], events = [], sources = [], competitionIndex = [], sport = "darts", lang = "fr" }: { localResults?: DartsLiveResult[]; fixtures?: DartsLiveFixture[]; events?: SportLiveEvent[]; sources?: SportLiveSource[]; competitionIndex?: SportLiveCompetitionIndexEntry[]; sport?: string; lang?: string }) {
+export default function DartsResultsExplorer({ localResults = [], fixtures = [], events = [], sources = [], competitionIndex = [], sport = "darts", lang = "fr", initialSource = "" }: { initialSource?: string; localResults?: DartsLiveResult[]; fixtures?: DartsLiveFixture[]; events?: SportLiveEvent[]; sources?: SportLiveSource[]; competitionIndex?: SportLiveCompetitionIndexEntry[]; sport?: string; lang?: string }) {
   const {l}=useLiveUi();
   const countries=React.useMemo(()=>Array.from(new Set([...COUNTRY_CODES,...sources.map(s=>s.countryCode||"").filter(code=>/^[A-Z]{2}$/.test(code))])).map(code=>({code,name:liveCountry(lang,code)})).sort((a,b)=>a.name.localeCompare(b.name,lang)),[lang,sources]);
   const [q, setQ] = React.useState("");
   const [mode,setMode] = React.useState<"results"|"players"|"organizations"|"coverage">("results");
   const [year, setYear] = React.useState("");
   const [competition, setCompetition] = React.useState("");
-  const [source, setSource] = React.useState("");
+  const [source, setSource] = React.useState(initialSource);
   const [country, setCountry] = React.useState("");
   const [level, setLevel] = React.useState("");
-  const [query, setQuery] = React.useState<DartsResultsFilters>({});
+  const [query, setQuery] = React.useState<DartsResultsFilters>(()=>initialSource?{source:initialSource}:{});
   const [page, setPage] = React.useState<DartsResultsPage | null>(null);
   const [remoteResults, setRemoteResults] = React.useState<DartsLiveResult[]>([]);
   const [loading, setLoading] = React.useState(false);
@@ -128,7 +128,7 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
     };
   }, [query]);
   const fallback = React.useMemo(() => localResults.filter(matchesFilters), [localResults, matchesFilters]);
-  const rows = React.useMemo(() => uniqueRows([...remoteResults, ...fallback], sport === "darts"), [remoteResults, fallback, sport]);
+  const rows = React.useMemo(() => uniqueRows([...remoteResults.filter(matchesFilters), ...fallback], sport === "darts"), [remoteResults, fallback, sport, matchesFilters]);
   const lastViewPage=Math.max(0,Math.ceil(rows.length/PAGE_SIZE)-1);
   const currentViewPage=Math.min(viewPage,lastViewPage);
   const visibleRows=rows.slice(currentViewPage*PAGE_SIZE,(currentViewPage+1)*PAGE_SIZE);
@@ -159,10 +159,11 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
     <div className="msc-db-head"><strong>{l("RÉSULTATS")} · {l(sportLabel)}</strong><small>Scores structurés · Sources identifiées lorsque disponibles</small></div>
     {sport === "darts" && <div className="msc-p7-tabs">{([['results','stats','Résultats'],['players','profiles','Joueurs'],['organizations','organization_competitions','Répertoire'],['coverage','settings','Couverture']] as const).map(([id,icon,label])=><button key={id} className="msc-db-reset" type="button" aria-pressed={mode===id} onClick={()=>setMode(id)}><BottomNavIcon name={icon} size={19}/>{l(label)}</button>)}</div>}
     {sport === "darts" && mode === "coverage" ? <DartsCoverageAudit/> : <>
+    {query.source && <div className="msc-db-actions"><b>Source : {query.source}</b><button className="msc-db-reset" type="button" onClick={reset}>TOUTES LES SOURCES</button></div>}
     <details className="msc-cs-filter"><summary>Rechercher et filtrer les résultats</summary><form className="msc-db-fields" onSubmit={(e) => {e.preventDefault();runSearch();}}>
       <input aria-label={l('Joueur, tournoi ou score')} value={q} onChange={(e)=>setQ(e.target.value)} placeholder={l('Joueur, tournoi, ligue, club…')} />
       <select aria-label={l('Année')} value={year} onChange={(e)=>setYear(e.target.value)}><option value="">{l('Toutes les années')}</option>{YEARS.map((v)=><option value={v} key={v}>{v}</option>)}</select>
-      <select aria-label={l('Source')} value={source} onChange={(e)=>setSource(e.target.value)}><option value="">{l('Toutes les sources')}</option>{(sport === "darts" ? Array.from(new Set(["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS",...sources.filter(s=>s.sport === "darts" && s.official && s.accessMode === "directory").map(s=>s.name),...nonDartsSources,...(source?[source]:[])])) : Array.from(new Set([...(sport==="foot"?["football-data.org","OpenFootball"]:sport==="pingpong"?["Table Tennis API"]:sport==="esports"?["OpenDota"]:[]),...nonDartsSources]))).map(name=><option key={name} value={name}>{name}</option>)}</select>
+      <select aria-label={l('Source')} value={source} onChange={(e)=>setSource(e.target.value)}><option value="">{l('Toutes les sources')}</option>{Array.from(new Set([...(sport==="darts"?["DartsAPI","DartUP","DartConnect","PDC","MODUS","WDF","CDC","DartsInfo","DartsNZ","MSS"]:sport==="foot"?["football-data.org","OpenFootball"]:sport==="pingpong"?["Table Tennis API"]:sport==="esports"?["OpenDota"]:[]),...sources.filter(s=>s.sport===sport).map(s=>s.shortName||s.name),...nonDartsSources,...(source?[source]:[])])).map(name=><option key={name} value={name}>{name}</option>)}</select>
       <select aria-label={l('Niveau')} value={level} onChange={(e)=>setLevel(e.target.value)}><option value="">{l('Tous niveaux')}</option><option value="elite">Élite</option><option value="pro">Pro</option><option value="semi_pro">Semi-pro</option><option value="amateur">Amateur</option><option value="grassroots">Clubs / ligues</option><option value="mixed">Mixte</option></select>
       <input aria-label={l('Compétition')} value={competition} onChange={(e)=>setCompetition(e.target.value)} placeholder={l('Filtrer par compétition…')} />
       <select aria-label={l('Pays')} value={country} onChange={(e)=>setCountry(e.target.value)}><option value="">{l('Tous pays')}</option>{countries.map(({code,name})=><option key={code} value={code}>{name}</option>)}</select>

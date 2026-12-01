@@ -79,7 +79,7 @@ function readEnvelope(raw: string | null, sport: SportId): CachedEnvelope | null
   try {
     const json = raw.startsWith("lz:") ? (decompressFromUTF16(raw.slice(3)) || "") : raw;
     const parsed = JSON.parse(json);
-    if (!parsed?.data || parsed?.sport !== sport) return null;
+    if (!parsed?.data || parsed?.sport !== sport || parsed.data.sport !== sport) return null;
     return {...parsed, data:qualityOverview(parsed.data)} as CachedEnvelope;
   } catch {
     return null;
@@ -277,7 +277,7 @@ export async function fetchSportLiveOverview(sport: SportId, signal?: AbortSigna
 
   try {
     const locale = localeCode(lang);
-    const response = await fetch(liveEndpoint(`/api/sports-live/${encodeURIComponent(sport)}/overview?lang=${encodeURIComponent(locale)}&phase=${encodeURIComponent(phase === "full" ? "journal" : phase)}&v=283`), {
+    const response = await fetch(liveEndpoint(`/api/sports-live/${encodeURIComponent(sport)}/overview?lang=${encodeURIComponent(locale)}&phase=${encodeURIComponent(phase === "full" ? "journal" : phase)}&v=284`), {
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "default",
