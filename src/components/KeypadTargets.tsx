@@ -27,7 +27,7 @@ type Props = {
 
 function formatDart(dart: TargetedKeypadHit): string {
   if (!dart || dart.v === 0) return "MISS";
-  if (dart.v === 25 || dart.v === 50) return dart.mult === 2 || dart.v === 50 ? "DBULL" : "BULL";
+  if (dart.v === 25 || dart.v === 50) return dart.mult === 2 || dart.v === 50 ? "BULL50" : "BULL25";
   return (dart.mult === 3 ? "T" : dart.mult === 2 ? "D" : "S") + dart.v;
 }
 
@@ -93,8 +93,8 @@ export default function KeypadTargets({
       </div>
       <div className={isNine ? "mss-targetpad-targets is-nine" : isBullStage ? "mss-targetpad-targets is-bull" : "mss-targetpad-targets is-compact"}>
         {allowedNumbers.map((number) => <button className="mss-targetpad-number" type="button" key={number} onClick={() => push(number, selectedMultiplier)} disabled={!canThrow}><strong>{number}</strong></button>)}
-        {showBull ? <button className="mss-targetpad-bull" type="button" onClick={() => push(25, 1)} disabled={!canThrow}><strong>BULL</strong></button> : null}
-        {showDBull ? <button className="mss-targetpad-dbull" type="button" onClick={() => push(25, 2)} disabled={!canThrow}><strong>DBULL</strong></button> : null}
+        {showBull ? <button className="mss-targetpad-bull" type="button" onClick={() => push(25, 1)} disabled={!canThrow}><strong>BULL25</strong></button> : null}
+        {showDBull ? <button className="mss-targetpad-dbull" type="button" onClick={() => push(25, 2)} disabled={!canThrow}><strong>BULL50</strong></button> : null}
         {noTarget ? <div className="mss-targetpad-complete">✓</div> : null}
       </div>
       <button type="button" className="mss-targetpad-validate" onClick={onValidate} disabled={!canValidate}>{validateLabel}</button>

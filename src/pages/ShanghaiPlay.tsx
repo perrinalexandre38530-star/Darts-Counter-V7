@@ -1,3 +1,4 @@
+import { mssHitStyle } from "../components/MssDartHit";
 // ============================================
 // src/pages/ShanghaiPlay.tsx
 // FIN DE PARTIE + RESUME + SAVE HISTORY
@@ -121,7 +122,7 @@ function fmtChip(d?: UIDart) {
   const v = d.v ?? 0;
   const m = d.mult ?? 1;
   if (v === 0) return "MISS";
-  if (v === 25) return m === 2 ? "DBULL" : "BULL";
+  if (v === 25) return m === 2 ? "BULL50" : "BULL25";
   return `${m === 3 ? "T" : m === 2 ? "D" : "S"}${v}`;
 }
 
@@ -1188,6 +1189,7 @@ export default function ShanghaiPlay(props: Props) {
             fontWeight: 950,
             fontSize: 11,
             letterSpacing: 0.2,
+            ...mssHitStyle(d),
             boxShadow: empty ? "none" : `0 0 9px ${accent}`,
             lineHeight: 1.05,
           }}

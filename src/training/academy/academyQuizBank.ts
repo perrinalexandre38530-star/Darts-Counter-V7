@@ -4,7 +4,7 @@ import type { AcademyLesson, AcademyQuizQuestion } from "./academyLessons";
 const extras: Record<string, AcademyQuizQuestion[]> = {
   "reading-board": [
     {question:"Combien vaut T12 ?",answers:["24","36","48"],correct:1,explanation:"T12 = 3 × 12 = 36."},
-    {question:"Sur une cible classique, quelle touche vaut 50 ?",answers:["BULL","DBULL","D20"],correct:1,explanation:"DBULL rapporte 50. BULL vaut 25 et D20 vaut 40."},
+    {question:"Sur une cible classique, quelle touche vaut 50 ?",answers:["BULL25","BULL50","D20"],correct:1,explanation:"BULL50 rapporte 50. BULL25 vaut 25 et D20 vaut 40."},
   ],
   "mental-score": [
     {question:"Combien vaut un double 17 ?",answers:["17","34","51"],correct:1,explanation:"D17 = 2 × 17 = 34."},

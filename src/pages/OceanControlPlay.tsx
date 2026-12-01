@@ -281,8 +281,8 @@ function GameplayWeaponGuide({ multiplier, tactical, focusNumber, onSelect, disa
     { id: "S", mult: 1, icon: "S", title: "SIMPLE", detail: weaponEffectLabel("S", tactical), color: BLUE },
     { id: "D", mult: 2, icon: "D", title: "DOUBLE", detail: weaponEffectLabel("D", tactical), color: GREEN },
     { id: "T", mult: 3, icon: "T", title: "TRIPLE", detail: weaponEffectLabel("T", tactical), color: RED },
-    { id: "B", mult: 1, icon: "B", title: "BULL", detail: weaponEffectLabel("B", tactical), color: CYAN, special: true },
-    { id: "DB", mult: 2, icon: "DB", title: "DBULL", detail: weaponEffectLabel("DB", tactical), color: GOLD, special: true },
+    { id: "B", mult: 1, icon: "B", title: "BULL25", detail: weaponEffectLabel("B", tactical), color: "#36d99d", special: true },
+    { id: "DB", mult: 2, icon: "DB", title: "BULL50", detail: weaponEffectLabel("DB", tactical), color: "#fc5361", special: true },
   ];
   return <div className="ocean-gameplay-weapons" aria-label="Effet des armes">
     {items.map((item: any) => {

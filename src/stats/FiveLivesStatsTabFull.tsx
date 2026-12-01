@@ -909,7 +909,7 @@ export default function FiveLivesStatsTabFull({ records, playerId, playerName }:
                         <div style={{ color: TEXT55, fontSize: 9, fontWeight: 1000 }}>#{ev.turn || index + 1}</div>
                         <div style={{ minWidth: 0 }}>
                           <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                            {(ev.darts || []).length ? ev.darts.map((dart, dartIndex) => <span key={dartIndex} style={{ borderRadius: 7, padding: "2px 5px", background: "rgba(0,0,0,.28)", color: TEXT70, fontSize: 8.5, fontWeight: 900 }}>{dartLabel(dart)}</span>) : <span style={{ color: TEXT55, fontSize: 8.5 }}>Saisie du total</span>}
+                            {(ev.darts || []).length ? ev.darts.map((dart, dartIndex) => <span key={dartIndex} style={{ borderRadius: 7, padding: "2px 5px", background: "rgba(0,0,0,.28)", color: TEXT70, fontSize: 8.5, fontWeight: 900 }}>{dartLabel(dart) === "BULL" ? "BULL25" : dartLabel(dart) === "DBULL" ? "BULL50" : dartLabel(dart)}</span>) : <span style={{ color: TEXT55, fontSize: 8.5 }}>Saisie du total</span>}
                           </div>
                           <div style={{ color: TEXT55, fontSize: 8.5, marginTop: 3 }}>{ev.openingVisit ? "Volée libre" : `À battre : ${ev.target} · marge ${n(ev.margin) >= 0 ? "+" : ""}${n(ev.margin)}`}</div>
                         </div>

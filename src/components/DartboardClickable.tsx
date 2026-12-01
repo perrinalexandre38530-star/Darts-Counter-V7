@@ -308,7 +308,7 @@ export default function DartboardClickable(props: Props) {
               pointerEvents: "none",
             }}
           >
-            {(last.mul === 3 ? "T" : last.mul === 2 ? "D" : "S") + (last.seg === 25 ? "BULL" : String(last.seg))}
+            {last.seg === 25 ? (last.mul === 2 ? "BULL50" : "BULL25") : (last.mul === 3 ? "T" : last.mul === 2 ? "D" : "S") + String(last.seg)}
           </div>
 
           {/* Point visuel */}

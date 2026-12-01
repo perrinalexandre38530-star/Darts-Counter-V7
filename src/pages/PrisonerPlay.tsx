@@ -100,7 +100,7 @@ function toPrisonerDart(dart: UiDart): PrisonerDart {
 function uiLabel(dart?: UiDart | null) {
   if (!dart) return "—";
   if (dart.v === 0) return "MISS";
-  if (dart.v === 25) return dart.mult === 2 ? "DBULL" : "BULL";
+  if (dart.v === 25) return dart.mult === 2 ? "BULL50" : "BULL25";
   if (dart.mult === 3) return `T${dart.v}`;
   if (dart.mult === 2) return `D${dart.v}`;
   return `${dart.singleRing === "inner" ? "SI" : "SE"}${dart.v}`;

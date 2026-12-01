@@ -16,6 +16,17 @@ const r2BackfilledBotIds = new Set<string>();
 const LS_BOT_AVATAR_ITEM_PREFIX = "dc_bot_avatar_v1:";
 const BOTS_STORAGE_VERSION = 2;
 const BOTS_CHANGED_EVENT = "dc:bots-changed";
+const BOTS_EXPLICIT_EMPTY_KEY = "mss_bots_explicit_empty_v1";
+function botEmptyIntentKey(): string { return accountScopedLocalStorageKey(BOTS_EXPLICIT_EMPTY_KEY, getAccountScopeId()); }
+export function hasExplicitlyEmptyBots(): boolean {
+  try { return localStorage.getItem(botEmptyIntentKey()) === "1" && !readBotsMeta().some(b => !isOfficialBotId(b.id) && !(b as any).systemBot); } catch { return false; }
+}
+function recordBotEmptyIntent(empty: boolean) {
+  try { if (empty) localStorage.setItem(botEmptyIntentKey(), "1"); else localStorage.removeItem(botEmptyIntentKey()); } catch {}
+}
+function customBotRows(list: any[]): any[] {
+  return (Array.isArray(list) ? list : []).filter(b => b && typeof b.id === "string" && b.id.trim() && typeof b.name === "string" && b.name.trim() && !isOfficialBotId(b.id) && !b.systemBot);
+}
 
 function botsMetaStorageKey(): string {
   const uid = getAccountScopeId();
@@ -633,6 +644,7 @@ export function saveBots(list: any[]): boolean {
     dispatch: true,
   });
   if (ok) {
+    recordBotEmptyIntent(customBotRows(list).length === 0);
     for (const raw of Array.isArray(list) ? list : []) {
       const bot = normalizeBotRecord(raw);
       if (isOfficialBotId(bot.id) || (bot as any)?.systemBot) continue;
@@ -647,12 +659,25 @@ export function saveBots(list: any[]): boolean {
   return ok;
 }
 
-export function restoreBotsFromSnapshot(list: any[]): boolean {
-  return persistBots(list, {
-    triggerCloud: false,
-    updateAppStore: false,
-    dispatch: true,
-  });
+export function restoreBotsFromSnapshot(list: any[], options?: { protectEmpty?: boolean; explicitEmpty?: boolean }): boolean {
+  if (!Array.isArray(list)) return false;
+  const incoming = customBotRows(list);
+  if (options?.protectEmpty && !options.explicitEmpty && !incoming.length && customBotRows(loadBots()).length) return false;
+  const ok = persistBots(incoming, { triggerCloud: false, updateAppStore: false, dispatch: true });
+  if (ok && (incoming.length || options?.explicitEmpty)) recordBotEmptyIntent(!incoming.length);
+  return ok;
+}
+
+/** Rehydrate the UI namespace from the same account's IndexedDB store. */
+export function recoverBotsFromPersistedStore(list: unknown): boolean {
+  if (!Array.isArray(list) || hasExplicitlyEmptyBots() || customBotRows(loadBots()).length) return false;
+  const rows = customBotRows(list);
+  if (!rows.length) return false;
+  return restoreBotsFromSnapshot(rows, { protectEmpty: true });
+}
+
+export function getCustomBotsForPersistence(): BotRecord[] {
+  return customBotRows(readBotsMeta()) as BotRecord[];
 }
 
 function firstNonEmptyString(...values: any[]): string | null {

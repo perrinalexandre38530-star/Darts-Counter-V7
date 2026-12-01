@@ -26,6 +26,7 @@ export function applyAcademyVisit(practice: AcademyPractice, state: AcademyRun, 
   const space = Math.max(0, practice.maxDarts - state.darts);
   for (const dart of visit.slice(0, Math.min(3, space))) {
     result.darts += 1;
+    const displayLabel = dart.label === "BULL" ? "BULL25" : dart.label === "DBULL" ? "BULL50" : dart.label;
     result.lastVisit.push(dart.label);
     if (practice.kind === "target") {
       result.points += dart.score;
@@ -33,10 +34,10 @@ export function applyAcademyVisit(practice: AcademyPractice, state: AcademyRun, 
         result.hit = true;
         result.won = true;
         result.ended = true;
-        result.lastMessage = `Bravo ! ${dart.label} est bien la zone visée.`;
+        result.lastMessage = `Bravo ! ${displayLabel} est bien la zone visée.`;
         break;
       }
-      result.lastMessage = dart.miss ? "Fléchette manquée : vise à nouveau." : `${dart.label} : continue, la bonne zone n'est pas encore touchée.`;
+      result.lastMessage = dart.miss ? "Fléchette manquée : vise à nouveau." : `${displayLabel} : continue, la bonne zone n'est pas encore touchée.`;
     } else if (practice.kind === "points") {
       result.points += dart.score;
       if (result.points >= (practice.minimum || 0)) {
@@ -51,14 +52,14 @@ export function applyAcademyVisit(practice: AcademyPractice, state: AcademyRun, 
       if (after < 0 || after === 1 || (after === 0 && dart.mult !== 2)) {
         result.busts += 1;
         result.remaining = startOfVisit;
-        result.lastMessage = `BUST sur ${dart.label} : la volée est annulée, retour à ${startOfVisit}.`;
+        result.lastMessage = `BUST sur ${displayLabel} : la volée est annulée, retour à ${startOfVisit}.`;
         break;
       }
       result.remaining = after;
       if (after === 0) {
         result.won = true;
         result.ended = true;
-        result.lastMessage = `Finish validé sur ${dart.label}, en ${result.darts} fléchette${result.darts > 1 ? "s" : ""} !`;
+        result.lastMessage = `Finish validé sur ${displayLabel}, en ${result.darts} fléchette${result.darts > 1 ? "s" : ""} !`;
         break;
       }
       result.lastMessage = `Il reste ${after}. Recalcule avant ta prochaine fléchette.`;

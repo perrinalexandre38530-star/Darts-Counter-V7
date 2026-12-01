@@ -5,6 +5,7 @@
 // ============================================
 
 import React from "react";
+import { mssHitStyle } from "../../components/MssDartHit";
 import DartboardClickable from "../../components/DartboardClickable";
 import { useTheme } from "../../contexts/ThemeContext";
 import type { TrainingTarget } from "../engine/trainingTypes";
@@ -108,20 +109,20 @@ export default function TrainingScoreInput({
 
         <button
           type="button"
-          style={btnGold}
+          style={{...btnGold,...mssHitStyle({v:25,mult:1})}}
           disabled={disabled}
           onClick={() => onThrow({ label: "BULL", value: "BULL" }, true, 25)}
         >
-          BULL
+          BULL25
         </button>
 
         <button
           type="button"
-          style={btnGold}
+          style={{...btnGold,...mssHitStyle({v:25,mult:2})}}
           disabled={disabled}
           onClick={() => onThrow({ label: "DBULL", value: "DBULL" }, true, 50)}
         >
-          DBULL
+          BULL50
         </button>
       </div>
     </div>

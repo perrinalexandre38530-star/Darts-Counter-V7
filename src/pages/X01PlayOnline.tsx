@@ -181,11 +181,13 @@ export default function X01PlayOnline({
       <footer className="x01-keypad-footer">
         <ScoreInputHub
           currentThrow={currentThrow}
+          keypadSplitBull
+          keypadLatchMultiplier
           multiplier={multiplier}
           disabled={!isLocalTurn}
           onSimple={() => setMultiplier(1)}
-          onDouble={() => setMultiplier(2)}
-          onTriple={() => setMultiplier(3)}
+          onDouble={() => setMultiplier(m=>m===2?1:2)}
+          onTriple={() => setMultiplier(m=>m===3?1:3)}
           onBackspace={() => {
             if (!isLocalTurn) return;
             online.sendLocalUndo();
@@ -213,7 +215,7 @@ export default function X01PlayOnline({
           onDirectDart={(d) => {
             if (!isLocalTurn) return;
             if (d.v === 0) return pushDart(0, 0);
-            if (d.v === 25) return pushDart(25, d.mult === 2 ? 2 : 1);
+            if (d.v === 25) { setMultiplier(1); return pushDart(25, d.mult === 2 ? 2 : 1); }
             pushDart(d.v, d.mult);
           }}
           showPlaceholders

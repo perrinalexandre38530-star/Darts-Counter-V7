@@ -1655,8 +1655,8 @@ function OriginalPartyModeSummaryTables({ mode, rec, rows, accent }: { mode: "pe
 
 function simpleDartLabel(d: any): string {
   if (!d || d?.bed === "MISS") return "MISS";
-  if (d?.bed === "IB") return "DBULL";
-  if (d?.bed === "OB") return "BULL";
+  if (d?.bed === "IB") return "BULL50";
+  if (d?.bed === "OB") return "BULL25";
   return `${String(d?.bed || "")}${num(d?.number, 0) || ""}`;
 }
 
@@ -2128,7 +2128,7 @@ function DartsRacerSummaryTables({ rec, accent }: { rec: any; accent: string }) 
     <section style={card(accent)}>
       <div style={sectionTitle(accent)}>Statistiques joueurs</div>
       <div style={{ overflowX: "auto" }}><table style={{ width: "100%", minWidth: 1160, borderCollapse: "collapse", fontSize: 11.5 }}>
-        <thead><tr style={{ color: accent, textAlign: "left" }}>{["Joueur","Rang","Case","Préc.","Darts","Distance","Best","D","T","BULL","DBULL","Boost","Att.","Shield","Piège","Coll.","Leader"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+        <thead><tr style={{ color: accent, textAlign: "left" }}>{["Joueur","Rang","Case","Préc.","Darts","Distance","Best","D","T","BULL25","BULL50","Boost","Att.","Shield","Piège","Coll.","Leader"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
         <tbody>{players.slice().sort((a:any,b:any)=>num(a?.rank,99)-num(b?.rank,99)).map((p:any,index:number)=>{const darts=num(p?.darts??p?.dartsThrown);const hits=num(p?.hits);const acc=num(p?.accuracy,darts?(hits/darts)*100:0);return <tr key={String(p?.id||index)}><td style={td}>{String(p?.name||p?.playerName||`Joueur ${index+1}`)}{p?.winner?" 🏆":""}</td><td style={td}>{num(p?.rank,index+1)}</td><td style={td}>{num(p?.position??p?.distance)}/{distance||"?"}</td><td style={td}>{Math.round(acc*10)/10}%</td><td style={td}>{darts}</td><td style={td}>{num(p?.netDistance)}</td><td style={td}>+{num(p?.bestVisitDistance)}</td><td style={td}>{num(p?.doubles)}</td><td style={td}>{num(p?.triples)}</td><td style={td}>{num(p?.bulls)}</td><td style={td}>{num(p?.dbulls)}</td><td style={td}>{num(p?.specialBoosts)}</td><td style={td}>{num(p?.attacksLanded)}</td><td style={td}>{num(p?.shieldsPicked)}</td><td style={td}>{num(p?.hazards)}</td><td style={td}>{num(p?.collisions)}</td><td style={td}>{num(p?.leadVisits)}</td></tr>})}</tbody>
       </table></div>
     </section>
@@ -2482,7 +2482,7 @@ function CapitalSummaryTables({ rec, rows, accent }: { rec: any; rows: any[]; ac
     ["Flèches", (p) => num(p.dartsThrown, 0)],
     ["Hit %", (p) => `${num(p.hitRate, 0).toFixed(1)}%`],
     ["S", (p) => num(p.singles, 0)], ["D", (p) => num(p.doubles, 0)], ["T", (p) => num(p.triples, 0)],
-    ["Bull", (p) => num(p.bulls, 0)], ["DBull", (p) => num(p.dbulls, 0)], ["Miss", (p) => num(p.misses, 0)],
+    ["BULL25", (p) => num(p.bulls, 0)], ["BULL50", (p) => num(p.dbulls, 0)], ["Miss", (p) => num(p.misses, 0)],
     ["60+", (p) => num(p.visits60Plus, 0)], ["100+", (p) => num(p.visits100Plus, 0)], ["140+", (p) => num(p.visits140Plus, 0)], ["180", (p) => num(p.visits180, 0)],
     ["57 exact", (p) => num(p.exact57, 0)],
     ["Top secteur", (p) => p.topSector ? `${p.topSector} (${num(p.topSectorHits, 0)})` : "—"],
@@ -2492,7 +2492,7 @@ function CapitalSummaryTables({ rec, rows, accent }: { rec: any; rows: any[]; ac
     const value = num(dart?.v, 0);
     const mult = num(dart?.mult, 1);
     if (!value) return "MISS";
-    if (value === 25) return mult === 2 ? "DBULL" : "BULL";
+    if (value === 25) return mult === 2 ? "BULL50" : "BULL25";
     return `${mult === 3 ? "T" : mult === 2 ? "D" : "S"}${value}`;
   };
   const matchKpis = [
@@ -2633,7 +2633,7 @@ function ScramSummaryTables({ rec, rows, accent }: { rec: any; rows: any[]; acce
     ["Score hits", (p) => num(p.scoringHits, 0)], ["Score %", (p) => `${num(p.scorerEfficiency, 0).toFixed(1)}%`],
     ["Bloquées", (p) => num(p.blockedDarts, 0)], ["Bloc %", (p) => `${num(p.blockedRate, 0).toFixed(1)}%`], ["Hors cible", (p) => num(p.wastedDarts, 0)],
     ["S", (p) => num(p.singles, 0)], ["D", (p) => num(p.doubles, 0)], ["T", (p) => num(p.triples, 0)],
-    ["Bull", (p) => num(p.bulls, 0)], ["DBull", (p) => num(p.dbulls, 0)], ["Miss", (p) => num(p.misses, 0)],
+    ["BULL25", (p) => num(p.bulls, 0)], ["BULL50", (p) => num(p.dbulls, 0)], ["Miss", (p) => num(p.misses, 0)],
   ];
   const total = (key: string) => rows.reduce((sum, row) => sum + num(row?.raw?.[key], 0), 0);
   const best = (key: string) => rows.reduce((value, row) => Math.max(value, num(row?.raw?.[key], 0)), 0);

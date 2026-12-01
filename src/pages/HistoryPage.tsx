@@ -1,3 +1,4 @@
+import { mssHitStyle } from "../components/MssDartHit";
 import { uniqueHistoryParticipants } from "../lib/historyIdentityDedupe";
 // @ts-nocheck
 import { dartsFamilyHistoryKey } from "../lib/historyDartsVariants";
@@ -7101,7 +7102,7 @@ function historyDartValue(d: { v: number; mult: number }) {
 
 function historyDartLabel(d: { v: number; mult: number }) {
   if (!d.v) return "MISS";
-  if (d.v === 25) return d.mult === 2 ? "DBULL" : "BULL";
+  if (d.v === 25) return d.mult === 2 ? "BULL50" : "BULL25";
   return `${d.mult === 3 ? "T" : d.mult === 2 ? "D" : "S"}${d.v}`;
 }
 
@@ -7157,11 +7158,8 @@ function historyVisitTag(kind: "finish" | "bust"): React.CSSProperties {
 }
 
 function historyDartBadge(label: string): React.CSSProperties {
-  const isMiss = label === "MISS";
-  const isBull = label === "BULL" || label === "DBULL";
-  const isTriple = label.startsWith("T");
-  const isDouble = label.startsWith("D") && label !== "DBULL";
-  return { padding: "5px 8px", minWidth: 42, textAlign: "center", borderRadius: 10, border: isMiss ? "1px solid rgba(248,113,113,.30)" : isBull ? "1px solid rgba(96,165,250,.34)" : isTriple ? "1px solid rgba(249,115,207,.32)" : isDouble ? "1px solid rgba(61,214,140,.32)" : "1px solid rgba(255,255,255,.10)", background: isMiss ? "rgba(248,113,113,.18)" : isBull ? "rgba(96,165,250,.18)" : isTriple ? "rgba(249,115,207,.16)" : isDouble ? "rgba(61,214,140,.16)" : "rgba(255,255,255,.06)", color: "rgba(255,255,255,.92)", fontSize: 10, fontWeight: 900 };
+  const d = label === "MISS" ? {v:0,mult:1} : label === "BULL50" ? {v:25,mult:2} : label === "BULL25" ? {v:25,mult:1} : {v:Number(label.slice(1)),mult:label.startsWith("T")?3:label.startsWith("D")?2:1};
+  return {padding:"5px 8px",minWidth:42,textAlign:"center",borderRadius:10,fontSize:10,fontWeight:900,...mssHitStyle(d)};
 }
 
 const historyScoreBadge: React.CSSProperties = { padding: "5px 7px", borderRadius: 9, border: "1px solid rgba(255,255,255,.12)", background: "rgba(255,255,255,.045)", color: "rgba(255,255,255,.88)", fontSize: 10, fontWeight: 900 };

@@ -184,8 +184,8 @@ function ptit1TokenMeta(raw: any, accent = ACCENT) {
   if (!raw) return { label: "—", color: "#7a8496", border: "rgba(255,255,255,.08)", bg: "rgba(255,255,255,.03)", badge: "" };
   const g:any = raw?.bed ? raw : uiToGameDart(raw);
   const txt = String(ptit1DisplayDartLabel(g) || "").toUpperCase();
-  if (txt === "BULL25" || txt === "BULL") return { label: "BULL", color: "#ffdde2", border: "rgba(255,111,120,.48)", bg: "linear-gradient(180deg,rgba(114,25,38,.92),rgba(31,10,14,.97))", badge: "×" };
-  if (txt === "DBULL") return { label: "DBULL", color: "#dcfff0", border: "rgba(120,243,212,.55)", bg: "linear-gradient(180deg,rgba(14,92,70,.92),rgba(5,28,22,.97))", badge: "÷" };
+  if (txt === "BULL25" || txt === "BULL") return { label: "BULL25", color: "var(--mss-hit-bull25-text)", border: "var(--mss-hit-bull25-border)", bg: "var(--mss-hit-bull25-bg)", badge: "×" };
+  if (txt === "DBULL" || txt === "BULL50") return { label: "BULL50", color: "var(--mss-hit-bull50-text)", border: "var(--mss-hit-bull50-border)", bg: "var(--mss-hit-bull50-bg)", badge: "÷" };
   if (txt === "MISS" || txt.includes("HORS") || txt.includes("OFF-TARGET")) return { label: txt === "MISS" ? "MISS" : "ZONE", color: "#ffe3e7", border: "rgba(255,97,122,.46)", bg: "linear-gradient(180deg,rgba(101,22,34,.94),rgba(35,8,12,.97))", badge: "!" };
   if (txt.startsWith("GROS")) return { label: txt.replace("GROS ", "G"), color: "#fff1d7", border: "rgba(255,176,72,.5)", bg: "linear-gradient(180deg,rgba(180,93,19,.92),rgba(54,24,8,.97))", badge: "×10" };
   if (txt.startsWith("PETIT")) return { label: txt.replace("PETIT ", "P"), color: "#5b3610", border: "rgba(255,232,150,.56)", bg: "linear-gradient(180deg,rgba(255,239,156,.96),rgba(214,188,101,.96))", badge: "+" };
@@ -1283,7 +1283,7 @@ export default function PtitHunPlay(props: any) {
           keypadDisableSegmentNumbers={!segmentZoneSelected}
           keypadAuxActionOverride={{ label: fr ? "ZONE SPÉCIALES" : "SPECIAL ZONES", icon: <img src={gros6ZonesKeypad} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}} />, onClick: () => setSpecialOpen(true), tone: "gold", title: fr ? "Ouvrir les zones spéciales" : "Open special zones", ariaLabel: fr ? "Ouvrir les zones spéciales" : "Open special zones", fullBleedIcon: true }}
           keypadSecondaryAction={currentThrow.length < 3 ? { icon: <span style={{ fontSize: 10.5, fontWeight: 1100, letterSpacing: .4 }}>MISS</span>, onClick: () => appendKeypadDart({ v: 0, mult: 1 } as any), tone: "red", title: fr ? "Ajouter un MISS" : "Add a MISS", ariaLabel: fr ? "Ajouter un MISS" : "Add a MISS" } : null}
-          keypadFooterAction={currentThrow.length >= 3 ? { label: fr ? "VALIDER" : "VALIDATE", title: fr ? "Valider la volée" : "Validate visit", tone: "gold", onClick: validate } : { label: "DBULL", title: "Double Bull", tone: "bull50", onClick: addDbull }}
+          keypadFooterAction={currentThrow.length >= 3 ? { label: fr ? "VALIDER" : "VALIDATE", title: fr ? "Valider la volée" : "Validate visit", tone: "gold", onClick: validate } : { label: "BULL50", title: "Double Bull", tone: "red", onClick: addDbull }}
           hidePreview
           hideTotal
           showPlaceholders={false}

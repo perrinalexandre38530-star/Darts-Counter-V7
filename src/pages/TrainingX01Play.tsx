@@ -366,9 +366,9 @@ export function chipBg(d?: UIDart) {
 
   if (d.v === 25) {
     if (d.mult === 2) {
-      return "linear-gradient(180deg,#ffcf61,#c17b0c)";
+      return "var(--mss-hit-bull50-bg)";
     }
-    return "linear-gradient(180deg,#0ca86b,#05563c)";
+    return "var(--mss-hit-bull25-bg)";
   }
 
   if (d.mult === 3) {
@@ -383,7 +383,7 @@ export function chipBg(d?: UIDart) {
 export function chipLabel(d?: UIDart): string {
   if (!d) return "—";
   if (d.v === 0) return "MISS";
-  if (d.v === 25) return d.mult === 2 ? "DBULL" : "BULL";
+  if (d.v === 25) return d.mult === 2 ? "BULL50" : "BULL25";
   const prefix = d.mult === 2 ? "D" : d.mult === 3 ? "T" : "S";
   return `${prefix}${d.v}`;
 }
@@ -1892,7 +1892,7 @@ export default function TrainingX01Play({
       config={configPanel} statsContent={<><TrainingStatsTable avg3D={avg3D} avg1D={avg1D} bestVisit={bestVisit} darts={totalDarts} hitRate={hitRate} pctS={pctS} pctD={pctD} pctT={pctT} miss={missHits} bull={bullHits} dbull={dBullHits} bust={bustCount}/><RadarHitChart hitMap={hitMap}/><button type="button" className="mssTrainingUtilityButton" onClick={()=>setShowProgress(true)}>PROGRESSION</button></>}
     >
       <div className="mssTrainingFullPad"><ThrowPreviewBar darts={currentThrow} isBustLocked={bustLocked}/>
-      <Keypad currentThrow={currentThrow} multiplier={multiplier} onSimple={()=>setMultiplier(1)} onDouble={()=>setMultiplier(2)} onTriple={()=>setMultiplier(3)} onNumber={handleNumber} onBull={()=>handleBull(multiplier===2?50:25)} onBackspace={handleBackspace} onCancel={handleCancel} onValidate={handleValidate} hidePreview={true}/></div>
+      <Keypad currentThrow={currentThrow} multiplier={multiplier} onSimple={()=>setMultiplier(1)} onDouble={()=>setMultiplier(m=>m===2?1:2)} onTriple={()=>setMultiplier(m=>m===3?1:3)} onNumber={handleNumber} onBull={()=>handleBull(multiplier===2?50:25)} onBullValue={m=>handleBull(m===2?50:25)} latchMultiplier onBackspace={handleBackspace} onCancel={handleCancel} onValidate={handleValidate} hidePreview={true}/></div>
     </TrainingPlayLayout>
       {/* OVERLAY PROGRESSION (Sparkline plein écran) */}
       {showProgress && (

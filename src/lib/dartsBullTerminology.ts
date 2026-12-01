@@ -35,3 +35,9 @@ export function localizeBullTerminology(language: BullLanguage, value: string): 
   }
   return text.replaceAll(OUTER, "BULL 25").replaceAll(INNER, "BULL 50");
 }
+
+/** Physical bull, never the generic centre. Use only at the UI boundary. */
+export function bullZoneLabel(mult: number, language: BullLanguage = "fr"): string {
+  const lang = String(language || "fr").toLowerCase().split(/[-_]/)[0];
+  return mult === 2 ? (lang === "fr" ? "BULL" : "BULL 50") : (lang === "fr" ? "1/2 BULL" : "BULL 25");
+}

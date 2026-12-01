@@ -59,14 +59,14 @@ function visitScore(darts: UIDart[]) {
 function dartLabel(d?: UIDart | null) {
   if (!d) return "—";
   if (Number(d.v) === 0) return "MISS";
-  if (Number(d.v) === 25) return Number(d.mult) === 2 ? "DBULL" : "BULL";
+  if (Number(d.v) === 25) return Number(d.mult) === 2 ? "BULL50" : "BULL25";
   return `${Number(d.mult) === 3 ? "T" : Number(d.mult) === 2 ? "D" : "S"}${Number(d.v)}`;
 }
 
 function roundLabel(round?: BatardRound | null) {
   if (!round) return "—";
   const mult = String(round.multiplierRule || "ANY");
-  if (round.type === "TARGET_BULL") return mult === "DOUBLE" ? "DBULL" : "BULL";
+  if (round.type === "TARGET_BULL") return mult === "DOUBLE" ? "BULL50" : "BULL25";
   if (round.type === "ANY_SCORE") {
     if (mult === "SINGLE") return "SIMPLE";
     if (mult === "DOUBLE") return "DOUBLE";
@@ -79,7 +79,7 @@ function roundLabel(round?: BatardRound | null) {
 
 function roundDetail(round?: BatardRound | null) {
   if (!round) return "Aucune cible";
-  if (round.type === "TARGET_BULL") return "Toucher le Bull ou DBull";
+  if (round.type === "TARGET_BULL") return "Toucher le BULL25 ou BULL50";
   if (round.type === "ANY_SCORE") {
     if (round.multiplierRule === "DOUBLE") return "N’importe quel double";
     if (round.multiplierRule === "TRIPLE") return "N’importe quel triple";

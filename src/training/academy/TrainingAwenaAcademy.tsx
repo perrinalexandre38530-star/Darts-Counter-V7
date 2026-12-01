@@ -470,7 +470,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         <div className="mssAcademyAnswers">{activeQuestion.answers.map((answer, index) =>
           <button key={`${index}:${answer}`} type="button" disabled={checked} onClick={() => setChoice(index)}
             aria-pressed={choice === index} className={`${choice === index ? "chosen" : ""} ${checked && index === activeQuestion.correct ? "correct" : ""} ${checked && choice === index && choice !== activeQuestion.correct ? "incorrect" : ""}`}>
-            <span>{LETTERS[index]}</span>{answer}</button>)}</div>
+            <span>{LETTERS[index]}</span>{answer === "BULL" && activeQuestion.answers.some(a=>a === "DBULL" || a === "BULL50") ? "BULL25" : answer}</button>)}</div>
         {checked && <div role="status" className="mssAcademyInsight">
           {choice === activeQuestion.correct ? "✓ Bien joué ! " : "↻ Awena t’explique : "}{activeQuestion.explanation}
         </div>}
@@ -489,7 +489,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
           <div><small>FLÉCHETTES JOUÉES</small><strong>{run.darts} / {lesson.practice.maxDarts}</strong></div>
           {lesson.practice.kind === "checkout" ? <div><small>BUST</small><strong>{run.busts}</strong></div> : <div><small>QUIZ</small><strong>{quizAnswers.length ? `${quizEarned}/${questions.length}` : "—"}</strong></div>}
         </div>
-        {run.lastMessage && <div className="mssAcademyFeedback" role="status">{run.lastMessage} {run.lastVisit.length ? `(${run.lastVisit.join(" · ")})` : ""}</div>}
+        {run.lastMessage && <div className="mssAcademyFeedback" role="status">{run.lastMessage} {run.lastVisit.length ? `(${run.lastVisit.map(label=>label === "BULL" ? "BULL25" : label === "DBULL" ? "BULL50" : label).join(" · ")})` : ""}</div>}
         {phase === "practice" && <>
           
           <div className={`mssAcademyPad ${lesson.practice.kind === "target" ? "isAdaptive" : ""}`}><TrainingDartPad key={lesson.id} onVisit={onVisit} inputProfile={academyTrainingInput(lesson.practice)} enableMethods={false} allowQuickScore={false}
@@ -544,7 +544,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         <div className="mssAcademyAnswers">{currentRoundQuestion.answers.map((answer,index) =>
           <button type="button" key={`${index}:${answer}`} aria-pressed={roundChoice === index} disabled={roundChecked}
             className={`${roundChoice === index ? "chosen" : ""} ${roundChecked && currentRoundQuestion.correct === index ? "correct" : ""} ${roundChecked && roundChoice === index && roundChoice !== currentRoundQuestion.correct ? "incorrect" : ""}`}
-            onClick={() => setRoundChoice(index)}><span>{LETTERS[index]}</span>{answer}</button>)}</div>
+            onClick={() => setRoundChoice(index)}><span>{LETTERS[index]}</span>{answer === "BULL" && currentRoundQuestion.answers.some(a=>a === "DBULL" || a === "BULL50") ? "BULL25" : answer}</button>)}</div>
         {roundChecked && <div className="mssAcademyInsight" role="status">
           {roundChoice === currentRoundQuestion.correct ? "✓ Bonne réponse ! " : "↻ Correction d'Awena : "}{currentRoundQuestion.explanation}
         </div>}

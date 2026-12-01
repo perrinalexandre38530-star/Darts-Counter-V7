@@ -1,3 +1,4 @@
+import { mssHitStyle } from "../components/MssDartHit";
 import { publishCoachSnapshot } from "../awena/AwenaCoachP16";
 import { killerTactics } from "../awena/AwenaCoachP17";
 // @ts-nocheck
@@ -644,7 +645,7 @@ function toKeypadThrow(visit: ThrowInput[]): UIDart[] {
 function fmtChip(d?: UIDart) {
   if (!d) return "—";
   if (d.v === 0) return "MISS";
-  if (d.v === 25) return d.mult === 2 ? "DBULL" : "BULL";
+  if (d.v === 25) return d.mult === 2 ? "BULL50" : "BULL25";
   return `${d.mult === 3 ? "T" : d.mult === 2 ? "D" : "S"}${d.v}`;
 }
 
@@ -665,45 +666,7 @@ function chipStyleBig(d?: UIDart): React.CSSProperties {
     boxShadow: "0 0 22px rgba(250,213,75,.18)",
   };
 
-  if (!d) return base;
-  if (d.v === 0) return { ...base, color: "rgba(255,255,255,.65)" };
-
-  if (d.v === 25) {
-    return d.mult === 2
-      ? {
-          ...base,
-          background: "rgba(255,80,80,.14)",
-          border: "1px solid rgba(255,80,80,.30)",
-          color: "#ffd2d2",
-        }
-      : {
-          ...base,
-          background: "rgba(80,180,255,.14)",
-          border: "1px solid rgba(80,180,255,.30)",
-          color: "#d6efff",
-        };
-  }
-
-  if (d.mult === 3)
-    return {
-      ...base,
-      background: "rgba(164,80,255,.14)",
-      border: "1px solid rgba(164,80,255,.30)",
-      color: "#e8d6ff",
-    };
-  if (d.mult === 2)
-    return {
-      ...base,
-      background: "rgba(80,200,255,.12)",
-      border: "1px solid rgba(80,200,255,.30)",
-      color: "#d6f3ff",
-    };
-  return {
-    ...base,
-    background: "rgba(255,198,58,.10)",
-    border: "1px solid rgba(255,198,58,.22)",
-    color: "#ffe7b0",
-  };
+  return { ...base, ...mssHitStyle(d) };
 }
 
 function chipStyleMini(d?: UIDart): React.CSSProperties {
@@ -723,45 +686,7 @@ function chipStyleMini(d?: UIDart): React.CSSProperties {
     transform: "translateY(-1px)",
   };
 
-  if (!d) return base;
-  if (d.v === 0) return { ...base, color: "rgba(255,255,255,.60)" };
-
-  if (d.v === 25) {
-    return d.mult === 2
-      ? {
-          ...base,
-          background: "rgba(255,80,80,.14)",
-          border: "1px solid rgba(255,80,80,.30)",
-          color: "#ffd2d2",
-        }
-      : {
-          ...base,
-          background: "rgba(80,180,255,.14)",
-          border: "1px solid rgba(80,180,255,.30)",
-          color: "#d6efff",
-        };
-  }
-
-  if (d.mult === 3)
-    return {
-      ...base,
-      background: "rgba(164,80,255,.14)",
-      border: "1px solid rgba(164,80,255,.30)",
-      color: "#e8d6ff",
-    };
-  if (d.mult === 2)
-    return {
-      ...base,
-      background: "rgba(80,200,255,.12)",
-      border: "1px solid rgba(80,200,255,.30)",
-      color: "#d6f3ff",
-    };
-  return {
-    ...base,
-    background: "rgba(255,198,58,.10)",
-    border: "1px solid rgba(255,198,58,.22)",
-    color: "#ffe7b0",
-  };
+  return { ...base, ...mssHitStyle(d) };
 }
 
 function chipStyleVisit(d?: UIDart) {

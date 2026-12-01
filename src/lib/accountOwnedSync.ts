@@ -13,10 +13,10 @@
 
 import { supabase, isSupabaseRestCircuitOpen, isSupabaseTransientUnavailableError, supabaseRestRetryAfterMs } from "./supabaseClient";
 import { History, ACCOUNT_HISTORY_LOCAL_CHANGE_EVENT, type SavedMatch } from "./history";
-import { loadBots, restoreBotsFromSnapshot } from "./bots";
+import { loadBots, restoreBotsFromSnapshot, hasExplicitlyEmptyBots } from "./bots";
 import { isOfficialBotId } from "./officialBots";
 import { loadTeams, saveTeams, type TeamEntity } from "./petanqueTeamsStore";
-import { getAllDartSets, setAllDartSets, type DartSet } from "./dartSetsStore";
+import { getAllDartSets, mergeDartSetsFromAccountSync, hasExplicitlyEmptyDartSets, type DartSet } from "./dartSetsStore";
 import { AVATAR_GALLERY_EVENT, readAvatarGallery, writeAvatarGallery, type AvatarGalleryItem } from "./avatarGallery";
 import { scheduleStatsIndexRefresh } from "./stats/rebuildStatsFromHistory";
 import {
@@ -830,6 +830,12 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   const pushDocument = async (type: DocumentType, payload: any, id = DEFAULT_DOCUMENT_ID, explicitTs?: number): Promise<boolean> => {
     if (stopped || tableUnavailable || remotePaused() || remoteApplyDepth > 0) return false;
     const ts = Math.max(Date.now(), Number(explicitTs || 0) || 0);
+    // A missing/unhydrated library is not evidence that the user deleted it.
+    if (Array.isArray(payload) && payload.length === 0) {
+      if (type === DOC.bots && !hasExplicitlyEmptyBots()) return false;
+      if (type === DOC.dartSets && !hasExplicitlyEmptyDartSets()) return false;
+      if (type === DOC.bots) payload = { items: [], explicitEmpty: true };
+    }
     const safePayload = cloudSafe(payload);
     const row = {
       owner_user_id: userId,
@@ -892,7 +898,8 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const rows = collectionPayloadItems(payload);
     if (!rows) return;
     const hydrated = await hydrateBots(rows);
-    restoreBotsFromSnapshot(hydrated);
+    if (stopped) return;
+    restoreBotsFromSnapshot(hydrated, { protectEmpty: true, explicitEmpty: payload?.explicitEmpty === true });
   };
 
   const applyTeamsPayload = async (payload: any) => {
@@ -917,7 +924,8 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const rows = collectionPayloadItems(payload);
     if (!rows) return;
     const hydrated = await hydrateDartSets(rows);
-    setAllDartSets(hydrated);
+    if (stopped) return;
+    mergeDartSetsFromAccountSync(hydrated);
   };
 
   const applyStatsSourcesPayload = async (payload: any) => {
@@ -1003,7 +1011,13 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const localRevision = getRevision(type);
     const remoteRevision = Number(remote.client_updated_at || 0) || toTimestamp(remote.updated_at);
 
-    if (localRevision > remoteRevision) {
+    // An empty local cache with no deletion intent must be hydrated even when
+    // its revision counter is newer than the remote collection.
+    const emptyWithoutIntent = !localPayload.length && remotePayload.length > 0 && (
+      (type === DOC.bots && !hasExplicitlyEmptyBots()) ||
+      (type === DOC.dartSets && !hasExplicitlyEmptyDartSets())
+    );
+    if (localRevision > remoteRevision && !emptyWithoutIntent) {
       if (type === DOC.profiles) {
         // Le local plus récent ne doit pas effacer un profil créé entre-temps
         // sur un autre appareil. Union distante + priorité locale par ID.
@@ -1019,8 +1033,15 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
 
     // Première connexion d'un appareil : union par ID pour ne pas perdre ses
     // anciennes données locales, mais le serveur gagne les conflits/égalités.
+    if (type === DOC.bots && !remotePayload.length && localPayload.length && remote.payload?.explicitEmpty !== true) {
+      // A legacy empty remote document is ambiguous. Preserve and republish the local records.
+      await pushDocument(type, localPayload);
+      return;
+    }
     const merged = localRevision === 0 ? mergeById(localPayload, remotePayload) : remotePayload;
-    await runRemoteApply(() => applyMerged(merged));
+    const applyPayload = type === DOC.bots && remote.payload?.explicitEmpty === true && !merged.length
+      ? { items: [], explicitEmpty: true } : merged;
+    await runRemoteApply(() => applyMerged(applyPayload as any));
     setRevision(type, DEFAULT_DOCUMENT_ID, remoteRevision || Date.now());
     signatures.set(revisionKey(type), fingerprint(merged));
     if (remotePayloadWasSanitized || fingerprint(merged) !== fingerprint(remotePayload)) {

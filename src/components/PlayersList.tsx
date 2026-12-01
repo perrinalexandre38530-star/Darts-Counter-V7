@@ -1,3 +1,4 @@
+import { MssHitLabel, mssHitStyle } from "./MssDartHit";
 // ============================================
 // src/components/PlayersList.tsx
 // Liste joueurs : avatar rond, nom doré, dernière volée en badges
@@ -28,13 +29,6 @@ export type PlayerRow = {
   sets?: number;          // sets gagnés
 };
 
-function fmt(d?: { v: number; mult: 1 | 2 | 3 }) {
-  if (!d) return "—";
-  if (d.v === 0) return "MISS";
-  if (d.v === 25) return d.mult === 2 ? "DBULL" : "BULL";
-  return `${d.mult === 3 ? "T" : d.mult === 2 ? "D" : "S"}${d.v}`;
-}
-
 export default function PlayersList({
   players,
   currentId,
@@ -62,9 +56,9 @@ export default function PlayersList({
     borderRadius: 14,
   };
 
-  const badge = (label: string, style: React.CSSProperties = {}) => (
+  const badge = (label: React.ReactNode, style: React.CSSProperties = {}, key?: React.Key) => (
     <span
-      key={label}
+      key={key ?? String(label)}
       style={{
         display: "inline-flex",
         alignItems: "center",
@@ -110,38 +104,7 @@ export default function PlayersList({
           const last = p.last?.darts || [];
           const wasBust = Boolean(p.last?.bust);
 
-          const chipStyles = (d?: { v: number; mult: 1 | 2 | 3 }): React.CSSProperties =>
-            d?.v === 0
-              ? { background: "rgba(255,255,255,.06)", color: "#bbb" }
-              : d?.v === 25 && d?.mult === 2
-              ? {
-                  background: "rgba(13,160,98,.18)",
-                  color: "#8ee6bf",
-                  borderColor: "rgba(13,160,98,.35)",
-                }
-              : d?.v === 25
-              ? {
-                  background: "rgba(13,160,98,.12)",
-                  color: "#7bd6b0",
-                  borderColor: "rgba(13,160,98,.3)",
-                }
-              : d?.mult === 3
-              ? {
-                  background: "rgba(179,68,151,.18)",
-                  color: "#ffd0ff",
-                  borderColor: "rgba(179,68,151,.35)",
-                }
-              : d?.mult === 2
-              ? {
-                  background: "rgba(46,150,193,.18)",
-                  color: "#cfeaff",
-                  borderColor: "rgba(46,150,193,.35)",
-                }
-              : {
-                  background: "rgba(255,187,51,.12)",
-                  color: "#ffc63a",
-                  borderColor: "rgba(255,187,51,.4)",
-                };
+
 
           return (
             <div
@@ -232,7 +195,7 @@ export default function PlayersList({
                     }}
                   >
                     {last.length === 0 && badge("—")}
-                    {last.map((d, i) => badge(fmt(d), chipStyles(d)))}
+                    {last.map((d, i) => badge(<MssHitLabel dart={d}/>, mssHitStyle(d), i))}
                     {wasBust &&
                       badge("BUST", {
                         background: "rgba(215,58,73,.18)",

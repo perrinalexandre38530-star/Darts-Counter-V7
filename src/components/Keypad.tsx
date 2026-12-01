@@ -9,6 +9,8 @@ import "../styles/mss-scoring-palette.css";
 // ✅ PRESETS/VOICE: action compacte intégrée dans la rangée du haut, à côté d'ANNULER
 // ============================================
 import React from "react";
+import { useLangOptional } from "../contexts/LangContext";
+import { MssHitLabel, mssHitStyle, mssBullLabel } from "./MssDartHit";
 import type { Dart as UIDart } from "../lib/types";
 
 type KeypadAuxAction = {
@@ -84,7 +86,8 @@ type Props = {
   onNumber: (n: number) => void; // 0..20 (0 = MISS)
   /** MISS affiché par défaut à la place du 0 numérique ; conserve onNumber(0). Mettre false seulement pour un cas d’usage explicite. */
   showMissOnZero?: boolean;
-  onBull: () => void; // OB/DBULL (25/50)
+  onBull: (value: 25 | 50) => void; // OB/DBULL (25/50)
+  onBullValue?: (mult: 1 | 2) => void; // deux impacts directs, indépendants du multiplicateur
   onValidate: () => void; // bouton Valider
 
   /** Masquer les 3 badges d’aperçu (si affichés ailleurs) */
@@ -154,12 +157,8 @@ type Props = {
 };
 
 /* ---------- Helpers ---------- */
-function fmt(d?: UIDart) {
-  if (!d) return "—";
-  if (d.v === 0) return "MISS";
-  if (d.v === 25) return d.mult === 2 ? "DBULL" : "BULL";
-  return `${d.mult === 3 ? "T" : d.mult === 2 ? "D" : "S"}${d.v}`;
-}
+
+
 function throwTotal(throwDarts: UIDart[]) {
   return (throwDarts || []).reduce((acc, d) => {
     if (!d) return acc;
@@ -367,6 +366,7 @@ export default function Keypad({
   onNumber,
   showMissOnZero = true,
   onBull,
+  onBullValue,
   onValidate,
   hidePreview = false,
   previewRenderer,
@@ -396,6 +396,7 @@ export default function Keypad({
   equalFooterColumns = false,
   actionRowLayout = "default",
 }: Props) {
+  const lang = useLangOptional()?.lang;
   const currentThrow = Array.isArray(_currentThrow) ? _currentThrow : [];
   const total = throwTotal(currentThrow);
 
@@ -506,7 +507,7 @@ export default function Keypad({
           {[0,1,2].map((index) => (
             <React.Fragment key={index}>
               {previewRenderer ? previewRenderer(currentThrow[index], index) : (
-                <span style={{ ...chip, color: index === 0 ? "#eec7ff" : index === 1 ? "#cfe6ff" : "#ffe7c0" }}>{fmt(currentThrow[index])}</span>
+                <span style={{ ...chip, ...mssHitStyle(currentThrow[index]), minWidth: 0, padding: "10px 8px" }}><MssHitLabel dart={currentThrow[index]} /></span>
               )}
             </React.Fragment>
           ))}
@@ -567,7 +568,13 @@ export default function Keypad({
       ) : null}
 
       {/* Actions principales. P’TIT 1 possède volontairement son ordre propre. */}
-      {usePtit1ActionRows ? (
+      {onBullValue ? (
+        <div data-mss-x01-action-row="1" style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:6,marginBottom:10}}>
+          <button type="button" data-mss-multiplier="d" aria-pressed={multiplier===2} onClick={onDouble} style={{...btnDouble,fontSize:"clamp(10px,2.7vw,15px)",padding:"0 2px"}}>DOUBLE</button>
+          <button type="button" data-mss-multiplier="t" aria-pressed={multiplier===3} onClick={onTriple} style={{...btnTriple,fontSize:"clamp(10px,2.7vw,15px)",padding:"0 2px"}}>TRIPLE</button>
+          {([1,2] as const).map(m => <button key={m} type="button" data-mss-bull={m*25} translate="no" aria-label={`${mssBullLabel(m,lang)} · ${m*25} pts`} style={{...btnBase,...mssHitStyle({v:25,mult:m}),fontSize:"clamp(10px,2.7vw,15px)",padding:"0 2px",lineHeight:1.05,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:3}} onClick={()=>onBullValue(m)}><span>{mssBullLabel(m,lang)}</span><small style={{fontSize:".78em",fontWeight:650}}>{m*25} pts</small></button>)}
+        </div>
+      ) : usePtit1ActionRows ? (
         <>
           <div
             data-mss-ptit1-keypad-row="primary"
@@ -581,6 +588,7 @@ export default function Keypad({
             <button
               type="button"
               style={{ ...btnDouble, borderColor: multiplier === 2 ? "var(--mss-hit-d-border)" : "var(--mss-hit-d-border)" }}
+              data-mss-multiplier="d"
               aria-pressed={multiplier === 2}
               onClick={onDouble}
               onMouseUp={latchMultiplier ? undefined : onSimple}
@@ -591,6 +599,7 @@ export default function Keypad({
             <button
               type="button"
               style={{ ...btnTriple, borderColor: multiplier === 3 ? "var(--mss-hit-t-border)" : "var(--mss-hit-t-border)" }}
+              data-mss-multiplier="t"
               aria-pressed={multiplier === 3}
               onClick={onTriple}
               onMouseUp={latchMultiplier ? undefined : onSimple}
@@ -697,6 +706,7 @@ export default function Keypad({
                 ...btnDouble,
                 borderColor: multiplier === 2 ? "var(--mss-hit-d-border)" : "var(--mss-hit-d-border)",
               }}
+              data-mss-multiplier="d"
               aria-pressed={multiplier === 2}
               onClick={onDouble}
               onMouseUp={latchMultiplier ? undefined : onSimple}
@@ -711,6 +721,7 @@ export default function Keypad({
                 ...btnTriple,
                 borderColor: multiplier === 3 ? "var(--mss-hit-t-border)" : "var(--mss-hit-t-border)",
               }}
+              data-mss-multiplier="t"
               aria-pressed={multiplier === 3}
               onClick={onTriple}
               onMouseUp={latchMultiplier ? undefined : onSimple}
@@ -864,7 +875,8 @@ export default function Keypad({
               borderColor: guideMultiplier === 2 ? `${guideColor}dd` : multiplier === 2 ? "var(--mss-hit-d-border)" : "var(--mss-hit-d-border)",
               boxShadow: guideMultiplier === 2 ? `0 0 18px ${guideColor}30` : undefined,
             }}
-            aria-pressed={multiplier === 2}
+            data-mss-multiplier="d"
+              aria-pressed={multiplier === 2}
             onClick={onDouble}
             onMouseUp={latchMultiplier ? undefined : onSimple}
             title="Double"
@@ -879,7 +891,8 @@ export default function Keypad({
               borderColor: guideMultiplier === 3 ? `${guideColor}dd` : multiplier === 3 ? "var(--mss-hit-t-border)" : "var(--mss-hit-t-border)",
               boxShadow: guideMultiplier === 3 ? `0 0 18px ${guideColor}30` : undefined,
             }}
-            aria-pressed={multiplier === 3}
+            data-mss-multiplier="t"
+              aria-pressed={multiplier === 3}
             onClick={onTriple}
             onMouseUp={latchMultiplier ? undefined : onSimple}
             title="Triple"
@@ -967,9 +980,9 @@ export default function Keypad({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: equalFooterColumns ? "repeat(3, minmax(0, 1fr))" : "minmax(88px, .8fr) minmax(50px, .42fr) minmax(118px, 1fr)",
+          gridTemplateColumns: onBullValue ? "minmax(0, 1fr) minmax(42px, .38fr) minmax(0, 1fr)" : equalFooterColumns ? "repeat(3, minmax(0, 1fr))" : "minmax(88px, .8fr) minmax(50px, .42fr) minmax(118px, 1fr)",
           alignItems: "center",
-          gap: footerGap,
+          gap: onBullValue ? Math.min(footerGap, 6) : footerGap,
           marginTop: 10,
         }}
       >
@@ -978,11 +991,17 @@ export default function Keypad({
             <div style={{ width: "100%" }}>{footerLeftSlot}</div>
           ) : footerHideBull ? (
             <div style={{ width: "100%", minHeight: 40 }} />
+          ) : onBullValue ? (
+            <div style={{display:"grid",gridTemplateColumns:auxAction?"minmax(0,1fr) 40px":"1fr",gap:5,width:"100%"}}>
+              <button type="button" style={{...btnCancel,width:"100%",padding:"0 2px",fontSize:"clamp(10px,2.7vw,15px)"}} onClick={onCancel} onContextMenu={e=>{e.preventDefault();onBackspace?.();}} aria-label="Annuler">ANNULER</button>
+              {auxAction && <button type="button" style={{...splitActionBase,...auxToneStyles(auxAction.tone || "dark",!!auxAction.active),opacity:auxAction.disabled ? .45 : 1}} onClick={auxAction.onClick} disabled={auxAction.disabled} aria-label={auxAction.ariaLabel||auxAction.label} title={auxAction.title||auxAction.label}>{auxAction.icon}</button>}
+            </div>
           ) : (
             <button
               type="button"
               style={{
                 ...btnBull,
+                ...mssHitStyle({v:25,mult:multiplier===2&&!footerAction?2:1}),
                 width: "100%",
                 ...(highlightBull ? {
                   borderColor: `${guideColor}dd`,
@@ -990,9 +1009,10 @@ export default function Keypad({
                   filter: "brightness(1.12)",
                 } : null),
               }}
-              onClick={onBull}
+              onClick={() => onBull(multiplier === 2 && !footerAction ? 50 : 25)}
+              translate="no"
             >
-              BULL
+              {mssBullLabel(multiplier === 2 && !footerAction ? 2 : 1,lang)}
             </button>
           )}
         </div>
@@ -1012,7 +1032,7 @@ export default function Keypad({
               {centerSlot}
             </div>
           ) : hideTotal ? null : (
-            <span style={totalPill}>{total}</span>
+            <span style={onBullValue ? {...totalPill, minWidth:0, padding:"8px 4px", fontSize:"clamp(15px,4.5vw,21px)"} : totalPill}>{total}</span>
           )}
         </div>
 

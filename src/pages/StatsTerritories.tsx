@@ -768,8 +768,8 @@ return {
             <div style={row}><span>Forteresses construites</span><strong>{breakdown.totalFortresses}</strong></div>
             <div style={row}><span>Brèches</span><strong>{breakdown.totalBreaches}</strong></div>
             <div style={row}><span>Volées</span><strong>{breakdown.totalVisits}</strong></div>
-            <div style={row}><span>BULL</span><strong>{breakdown.totalBulls}</strong></div>
-            <div style={row}><span>DBULL</span><strong>{breakdown.totalDBulls}</strong></div>
+            <div style={row}><span>BULL25</span><strong>{breakdown.totalBulls}</strong></div>
+            <div style={row}><span>BULL50</span><strong>{breakdown.totalDBulls}</strong></div>
             <div style={row}><span>MISS</span><strong>{breakdown.totalMisses}</strong></div>
             <div style={row}><span>Bonus Bull rejoués</span><strong>{breakdown.totalBullReplays}</strong></div>
             <div style={row}><span>MISS passe-tour</span><strong>{breakdown.totalMissPasses}</strong></div>

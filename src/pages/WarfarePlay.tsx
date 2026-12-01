@@ -1,3 +1,4 @@
+import { mssHitStyle } from "../components/MssDartHit";
 // ============================================
 // src/pages/WarfarePlay.tsx
 // WARFARE — PLAY
@@ -81,7 +82,7 @@ function makeWarfareBotVolley(opts: { activeRule: WarfareZoneRule; enemyTargets:
 
 function fmtDart(d: Dart) {
   if (d.v === 0) return "MISS";
-  if (d.v === 25) return d.mult === 2 ? "DBULL" : "BULL";
+  if (d.v === 25) return d.mult === 2 ? "BULL50" : "BULL25";
   return `${d.mult === 3 ? "T" : d.mult === 2 ? "D" : "S"}${d.v}`;
 }
 
@@ -528,9 +529,9 @@ export default function WarfarePlay({ go, config, onFinish }: Props) {
     };
     return (
       <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-        <div style={{ ...chipBase, color: "#eec7ff" }}>{fmt(c[0])}</div>
-        <div style={{ ...chipBase, color: "#cfe6ff" }}>{fmt(c[1])}</div>
-        <div style={{ ...chipBase, color: "#ffe7c0" }}>{fmt(c[2])}</div>
+        <div style={{ ...chipBase, ...mssHitStyle(c[0]) }}>{fmt(c[0])}</div>
+        <div style={{ ...chipBase, ...mssHitStyle(c[1]) }}>{fmt(c[1])}</div>
+        <div style={{ ...chipBase, ...mssHitStyle(c[2]) }}>{fmt(c[2])}</div>
       </div>
     );
   };

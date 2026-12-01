@@ -10772,12 +10772,12 @@ return (
                   </div>
 
                   <div style={box}>
-                    <div style={label}>BULL</div>
+                    <div style={label}>BULL25</div>
                     <div style={value}>{agg.bull}</div>
                     <div style={sub}>Birdie</div>
                   </div>
                   <div style={box}>
-                    <div style={label}>DBULL</div>
+                    <div style={label}>BULL50</div>
                     <div style={value}>{agg.dbull}</div>
                     <div style={sub}>Eagle</div>
                   </div>

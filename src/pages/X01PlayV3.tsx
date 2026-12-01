@@ -21,6 +21,7 @@ import { useX01EngineV3 } from "../hooks/useX01EngineV3";
 import type { Dart as UIDart } from "../lib/types";
 
 import ScoreInputHub from "../components/ScoreInputHub";
+import { MssHitLabel, mssHitStyle } from "../components/MssDartHit";
 import BackDot from "../components/BackDot";
 // Caméra assistée (dartsmind-like UX)
 import CameraAssistedOverlay from "../components/CameraAssistedOverlay";
@@ -348,69 +349,8 @@ type X01V3AutosaveSnapshot = {
   darts: X01DartInputV3[];
 };
 
-function fmt(d?: UIDart) {
-  if (!d) return "—";
-  if (d.v === 0) return "MISS";
-  if (d.v === 25) return d.mult === 2 ? "DBULL" : "BULL";
-  const prefix = d.mult === 3 ? "T" : d.mult === 2 ? "D" : "S";
-  return `${prefix}${d.v}`;
-}
-
 function chipStyle(d?: UIDart, red = false): React.CSSProperties {
-  if (!d)
-    return {
-      background: "rgba(255,255,255,.06)",
-      color: "#bbb",
-      border: "1px solid rgba(255,255,255,.08)",
-    };
-
-  if (red)
-    return {
-      background: "rgba(200,30,30,.18)",
-      color: "#ff8a8a",
-      border: "1px solid rgba(255,80,80,.35)",
-    };
-
-  if (d.v <= 0)
-    return {
-      background: "rgba(200,30,30,.18)",
-      color: "#ff8a8a",
-      border: "1px solid rgba(255,80,80,.45)",
-    };
-
-  if (d.v === 25 && d.mult === 2)
-    return {
-      background: "rgba(13,160,98,.18)",
-      color: "#8ee6bf",
-      border: "1px solid rgba(13,160,98,.35)",
-    };
-
-  if (d.v === 25)
-    return {
-      background: "rgba(13,160,98,.12)",
-      color: "#7bd6b0",
-      border: "1px solid rgba(13,160,98,.3)",
-    };
-
-  if (d.mult === 3)
-    return {
-      background: "rgba(179,68,151,.18)",
-      color: "#ffd0ff",
-      border: "1px solid rgba(179,68,151,.35)",
-    };
-
-  if (d.mult === 2)
-    return {
-      background: "rgba(46,150,193,.18)",
-      color: "#cfeaff",
-      border: "1px solid rgba(46,150,193,.35)",
-    };
-
-  return {
-    background: "rgba(255,187,51,.12)",
-    color: "#ffc63a",
-    border: "1px solid rgba(255,187,51,.4)",
-  };
+  return mssHitStyle(d, red);
 }
 
 function dartValue(d: UIDart) {
@@ -534,7 +474,8 @@ function formatCheckoutFromVisit(suggestion: any): string {
   if (!suggestion?.darts || !Array.isArray(suggestion.darts)) return "";
   return suggestion.darts
     .map((d: any) => {
-      const seg = d.segment === 25 ? "BULL" : String(d.segment);
+      if (d.segment === 25) return d.multiplier === 2 ? "BULL50" : "BULL25";
+      const seg = String(d.segment);
       if (d.multiplier === 1) return seg;
       if (d.multiplier === 2) return `D${seg}`;
       if (d.multiplier === 3) return `T${seg}`;
@@ -587,13 +528,11 @@ function renderLastVisitChips(
   return (
     <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
       {darts.map((d, i) => {
-        const st = chipStyle(d, false);
+        const st = chipStyle(d, !!isBust);
 
-        const bg = isBust
-          ? "linear-gradient(180deg, rgba(255,50,50,.34), rgba(130,0,0,.38))"
-          : (st.background as string);
-        const bd = isBust ? "1px solid rgba(255,85,85,.82)" : (st.border as string);
-        const co = isBust ? "#ffb0b0" : (st.color as string);
+        const bg = st.background as string;
+        const bd = st.border as string;
+        const co = st.color as string;
 
         return (
           <span
@@ -607,11 +546,13 @@ function renderLastVisitChips(
               background: bg,
               border: bd,
               color: co,
+              outline: st.outline,
+              outlineOffset: st.outlineOffset,
               boxShadow: isBust ? "0 0 10px rgba(255,40,40,.42)" : undefined,
               textShadow: isBust ? "0 0 8px rgba(255,80,80,.55)" : undefined,
             }}
           >
-            {fmt(d)}
+            <MssHitLabel dart={d} />
           </span>
         );
       })}
@@ -3869,11 +3810,11 @@ const handleSimple = () => {
 };
 const handleDouble = () => {
   if (isBustLocked || !onlineCanScore) return;
-  setMultiplier(2);
+  setMultiplier(multiplier === 2 ? 1 : 2);
 };
 const handleTriple = () => {
   if (isBustLocked || !onlineCanScore) return;
-  setMultiplier(3);
+  setMultiplier(multiplier === 3 ? 1 : 3);
 };
 
 const handleNumber = (value: number) => {
@@ -4352,8 +4293,8 @@ const buildVisitLabelForConfirm = (darts: UIDart[]) => {
   return (Array.isArray(darts) ? darts : []).map((d) => {
     const v = Number((d as any)?.v || 0);
     const m = Number((d as any)?.mult || 1);
-    if (v === 25 && m === 2) return "DBULL";
-    if (v === 25) return "BULL";
+    if (v === 25 && m === 2) return "BULL50";
+    if (v === 25) return "BULL25";
     if (m === 3) return `T${v}`;
     if (m === 2) return `D${v}`;
     if (v === 0) return "MISS";
@@ -5925,6 +5866,8 @@ try {
   const quickLandscapeInput = (
     <ScoreInputHub
       currentThrow={currentThrow}
+              keypadSplitBull
+              keypadLatchMultiplier
       multiplier={multiplier}
       onSimple={onlineCanScore ? handleSimple : (() => {})}
       onDouble={onlineCanScore ? handleDouble : (() => {})}
@@ -6561,6 +6504,8 @@ try {
             {onlineTurnLocked ? (onlineStandbyChat || null) : (
             <ScoreInputHub
               currentThrow={currentThrow}
+              keypadSplitBull
+              keypadLatchMultiplier
               multiplier={multiplier}
               onSimple={onlineCanScore ? handleSimple : (() => {})}
               onDouble={onlineCanScore ? handleDouble : (() => {})}
@@ -7178,7 +7123,7 @@ function HeaderBlock(props: HeaderBlockProps) {
                           animation: voiceBlink ? "dcVoiceBlink .85s ease-in-out infinite" : undefined,
                         }}
                       >
-                        {fmt(d)}
+                        <MssHitLabel dart={d} />
                       </span>
                     );
                   })}
@@ -7298,7 +7243,7 @@ function HeaderBlock(props: HeaderBlockProps) {
                     justifyContent: "center",
                     flex: "1 1 0",
                     minWidth: 0,
-                    maxWidth: 54,
+                    maxWidth: d?.v === 25 && d?.mult !== 2 ? 74 : 54,
                     height: 28,
                     padding: "0 4px",
                     borderRadius: 10,
@@ -7306,13 +7251,13 @@ function HeaderBlock(props: HeaderBlockProps) {
                     background: voiceBlink ? "rgba(255,255,255,.20)" : (st.background as string),
                     color: voiceBlink ? "#fff" : (st.color as string),
                     fontWeight: 800,
-                    fontSize: "clamp(10px, 3.2vw, 13px)",
+                    fontSize: d?.v === 25 && d?.mult !== 2 ? 10 : "clamp(10px, 3.2vw, 13px)",
                     overflow: "hidden",
                     boxShadow: voiceBlink ? "0 0 22px rgba(255,255,255,.58)" : undefined,
                     animation: voiceBlink ? "dcVoiceBlink .85s ease-in-out infinite" : undefined,
                   }}
                 >
-                  {fmt(d)}
+                  <MssHitLabel dart={d} />
                 </span>
               );
             })}
@@ -7799,7 +7744,7 @@ function TeamHeaderBlock(props: {
                     justifyContent: "center",
                     flex: "1 1 0",
                     minWidth: 0,
-                    maxWidth: 54,
+                    maxWidth: d?.v === 25 && d?.mult !== 2 ? 74 : 54,
                     height: 28,
                     padding: "0 4px",
                     borderRadius: 10,
@@ -7810,7 +7755,7 @@ function TeamHeaderBlock(props: {
                     fontSize: 13,
                   }}
                 >
-                  {fmt(d)}
+                  <MssHitLabel dart={d} />
                 </span>
               );
             })}

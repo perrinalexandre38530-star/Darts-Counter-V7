@@ -3074,16 +3074,16 @@ const throwChips = [0, 1, 2].map((i) => {
                   padding: "10px 8px",
                   minHeight: 42,
                   borderRadius: 12,
-                  border: "1px solid rgba(180,120,255,0.38)",
-                  background: "rgba(120,60,170,0.22)",
-                  color: "white",
+                  border: "1px solid var(--mss-hit-bull50-border)",
+                  background: "var(--mss-hit-bull50-bg)",
+                  color: "var(--mss-hit-bull50-text)",
                   fontWeight: 1000,
                   fontSize: 12,
                   opacity: turnThrows.length >= 3 ? 0.55 : 1,
                 }}
               >
                 <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-                  <span style={{ letterSpacing: 0.4 }}>DBULL</span>
+                  <span style={{ letterSpacing: 0.4 }}>BULL50</span>
                   {keyValueBadge("DB", kindToScore("DB", missStrokesVal))}
                 </span>
               </button>
@@ -3095,16 +3095,16 @@ const throwChips = [0, 1, 2].map((i) => {
                   padding: "10px 8px",
                   minHeight: 42,
                   borderRadius: 12,
-                  border: "1px solid rgba(255,120,220,0.45)",
-                  background: "rgba(160,35,115,0.22)",
-                  color: "white",
+                  border: "1px solid var(--mss-hit-bull25-border)",
+                  background: "var(--mss-hit-bull25-bg)",
+                  color: "var(--mss-hit-bull25-text)",
                   fontWeight: 1000,
                   fontSize: 12,
                   opacity: turnThrows.length >= 3 ? 0.55 : 1,
                 }}
               >
                 <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-                  <span style={{ letterSpacing: 0.4 }}>BULL</span>
+                  <span style={{ letterSpacing: 0.4 }}>BULL25</span>
                   {keyValueBadge("B", kindToScore("B", missStrokesVal))}
                 </span>
               </button>

@@ -33,7 +33,7 @@ export function loadBots(): Bot[] {
 }
 
 export function saveBots(bots: Bot[]) {
-  saveStoredBots(bots);
+  return saveStoredBots(bots);
 }
 
 function levelLabel(level: BotLevel, t: (k: string, f?: string) => string) {

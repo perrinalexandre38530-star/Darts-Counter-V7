@@ -1,3 +1,4 @@
+import { mssHitStyle } from "../components/MssDartHit";
 
 /* FINAL TENNIS TV PATCH
 - underline bars only under values
@@ -4549,7 +4550,7 @@ function LegendDot({
 ================================ */
 function dartToString(v: number, mult: 1 | 2 | 3) {
   if (!v) return "MISS";
-  if (v === 25) return mult === 2 ? "DBULL" : "BULL";
+  if (v === 25) return mult === 2 ? "BULL50" : "BULL25";
   const prefix = mult === 3 ? "T" : mult === 2 ? "D" : "S";
   return `${prefix}${v}`;
 }
@@ -5289,95 +5290,7 @@ function VisitsList({
 }
 
 function dartBadgeStyle(v: number, mult: 1 | 2 | 3): React.CSSProperties {
-  const label = dartToString(v, mult);
-
-  if (label === "MISS") {
-    return {
-      padding: "7px 10px",
-      minWidth: 52,
-      textAlign: "center",
-      borderRadius: 12,
-      border: "1px solid rgba(248,113,113,.30)",
-      background: "linear-gradient(180deg, rgba(248,113,113,.24), rgba(127,29,29,.18))",
-      color: "#ffd4d4",
-      fontSize: 11,
-      fontWeight: 900,
-      boxShadow: "0 0 12px rgba(248,113,113,.18)",
-    };
-  }
-
-  if (label === "BULL") {
-    return {
-      padding: "7px 10px",
-      minWidth: 52,
-      textAlign: "center",
-      borderRadius: 12,
-      border: "1px solid rgba(96,165,250,.34)",
-      background: "linear-gradient(180deg, rgba(96,165,250,.24), rgba(29,78,216,.18))",
-      color: "#d9ecff",
-      fontSize: 11,
-      fontWeight: 900,
-      boxShadow: "0 0 12px rgba(96,165,250,.18)",
-    };
-  }
-
-  if (label === "DBULL") {
-    return {
-      padding: "7px 10px",
-      minWidth: 52,
-      textAlign: "center",
-      borderRadius: 12,
-      border: "1px solid rgba(74,222,128,.34)",
-      background: "linear-gradient(180deg, rgba(74,222,128,.24), rgba(21,128,61,.18))",
-      color: "#dcffe8",
-      fontSize: 11,
-      fontWeight: 900,
-      boxShadow: "0 0 12px rgba(74,222,128,.18)",
-    };
-  }
-
-  if (mult === 3) {
-    return {
-      padding: "7px 10px",
-      minWidth: 52,
-      textAlign: "center",
-      borderRadius: 12,
-      border: "1px solid rgba(244,114,182,.34)",
-      background: "linear-gradient(180deg, rgba(244,114,182,.22), rgba(157,23,77,.18))",
-      color: "#ffd9ef",
-      fontSize: 11,
-      fontWeight: 900,
-      boxShadow: "0 0 12px rgba(244,114,182,.18)",
-    };
-  }
-
-  if (mult === 2) {
-    return {
-      padding: "7px 10px",
-      minWidth: 52,
-      textAlign: "center",
-      borderRadius: 12,
-      border: "1px solid rgba(74,222,128,.34)",
-      background: "linear-gradient(180deg, rgba(74,222,128,.22), rgba(21,128,61,.18))",
-      color: "#dcffe8",
-      fontSize: 11,
-      fontWeight: 900,
-      boxShadow: "0 0 12px rgba(74,222,128,.18)",
-    };
-  }
-
-  return {
-    padding: "7px 10px",
-    minWidth: 52,
-    textAlign: "center",
-    borderRadius: 12,
-    border: "1px solid rgba(96,165,250,.28)",
-    background: "linear-gradient(180deg, rgba(96,165,250,.18), rgba(30,41,59,.22))",
-    color: "#e4f1ff",
-    fontSize: 11,
-    fontWeight: 900,
-    boxShadow: "0 0 12px rgba(96,165,250,.12)",
-  };
+  return {display:"inline-flex",alignItems:"center",justifyContent:"center",padding:"7px 10px",minWidth:52,borderRadius:12,fontSize:11,fontWeight:900,...mssHitStyle({v,mult})};
 }
 
 function scoreBoxStyle(isAfter: boolean): React.CSSProperties {

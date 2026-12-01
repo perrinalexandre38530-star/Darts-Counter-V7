@@ -312,7 +312,7 @@ function specialZoneLabel(code: string, lang: string) {
 function targetUiLabel(target: any, lang: string) {
   if (!target) return "—";
   if (target.kind === "special") return specialZoneLabel(String(target.code || ""), lang);
-  if (target.kind === "bull") return target.bull === "DB" ? "DBULL" : "BULL";
+  if (target.kind === "bull") return target.bull === "DB" ? "BULL50" : "BULL25";
   if (target.kind === "segment") {
     if (target.ring === "S") {
       const prefix = target.singleArea === "small"
@@ -464,7 +464,9 @@ function compactHistoryLabel(value: any, lang: string) {
   if (m) return `${lang === "fr" ? "G" : "B"}${m[1]}`;
   m = upper.match(/^PETIT\s*(\d+)$/);
   if (m) return `${lang === "fr" ? "P" : "L"}${m[1]}`;
-  if (/^(D|T)\d+$/.test(upper) || upper === "BULL" || upper === "DBULL" || upper === "MISS") return upper;
+  if (upper === "BULL" || upper === "BULL25") return "BULL25";
+  if (upper === "DBULL" || upper === "BULL50") return "BULL50";
+  if (/^(D|T)\d+$/.test(upper) || upper === "MISS") return upper;
   return raw.length <= 6 ? raw : raw.slice(0, 6);
 }
 
@@ -480,8 +482,8 @@ function HistoryDartChip({ value, lang, accent, size = 30 }: any) {
   }
   const label = compactHistoryLabel(target || value, lang);
   const chipStyle = (() => {
-    if (label === "DBULL") return { color: "#d9ffe9", border: "rgba(96,255,182,.55)", bg: "linear-gradient(180deg, rgba(34,102,68,.92), rgba(11,30,19,.96))" };
-    if (label === "BULL") return { color: "#c9ffe1", border: "rgba(96,255,182,.42)", bg: "linear-gradient(180deg, rgba(26,82,56,.92), rgba(9,25,16,.96))" };
+    if (label === "BULL50") return { color: "var(--mss-hit-bull50-text)", border: "var(--mss-hit-bull50-border)", bg: "var(--mss-hit-bull50-bg)" };
+    if (label === "BULL25") return { color: "var(--mss-hit-bull25-text)", border: "var(--mss-hit-bull25-border)", bg: "var(--mss-hit-bull25-bg)" };
     if (label === "MISS") return { color: "#ffd2d7", border: "rgba(255,97,122,.46)", bg: "linear-gradient(180deg, rgba(101,22,34,.94), rgba(35,8,12,.97))" };
     if (String(label).startsWith("G") || String(label).startsWith("B")) return { color: "#fff2cf", border: "rgba(255,176,72,.5)", bg: "linear-gradient(180deg, rgba(180,93,19,.92), rgba(54,24,8,.97))" };
     if (String(label).startsWith("P") || String(label).startsWith("L")) return { color: "#6b3f12", border: "rgba(255,232,150,.56)", bg: "linear-gradient(180deg, rgba(255,239,156,.96), rgba(214,188,101,.96))" };
@@ -1159,9 +1161,9 @@ export default function Gros6Play({ store, go, config, onFinish, initialSnapshot
               ariaLabel: voiceListening ? L("Arrêter l'écoute", "Stop listening") : L("Saisie vocale", "Voice input"),
             } : null}
             keypadFooterAction={{
-              label: "DBULL",
+              label: "BULL50",
               onClick: submitDoubleBull,
-              tone: "bull50",
+              tone: "red",
               title: L("Double Bull", "Double Bull"),
               ariaLabel: L("Double Bull", "Double Bull"),
             }}

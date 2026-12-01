@@ -8,6 +8,7 @@
 // ============================================
 
 import React from "react";
+import { MssHitLabel, mssHitStyle } from "./MssDartHit";
 import { createPortal } from "react-dom";
 import Keypad, { LightningMiniIcon, MicroMiniIcon } from "./Keypad";
 import DartboardClickable, { type DartboardGuideTarget, type DartboardHitDetail } from "./DartboardClickable";
@@ -96,6 +97,7 @@ type Props = {
   onCancel: () => void;
   onNumber: (n: number) => void;
   onBull: () => void;
+  keypadSplitBull?: boolean;
   onValidate: () => void;
 
   /** Injection directe d'une fléchette (cible / fallback presets) */
@@ -256,6 +258,7 @@ export default function ScoreInputHub({
   onCancel,
   onNumber,
   onBull,
+  keypadSplitBull = false,
   onValidate,
   onDirectDart,
   onDartboardDetailedHit,
@@ -534,6 +537,7 @@ export default function ScoreInputHub({
       onCancel={onCancel}
       onNumber={onNumber}
       onBull={onBull}
+      onBullValue={keypadSplitBull && onDirectDart ? m => { if (!disabled) onDirectDart({v:25,mult:m} as UIDart); } : undefined}
       onValidate={handleValidateFromKeypad}
       hidePreview={hidePreview}
       previewRenderer={keypadPreviewRenderer}
@@ -1382,13 +1386,8 @@ function QuickPresetInput({
   const secondary = String(themeSecondary || primary);
   const light = `color-mix(in srgb, ${primary} 28%, white 72%)`;
   const dark = `color-mix(in srgb, ${secondary} 30%, #071019 70%)`;
-  const dartLabel = (d: UIDart) => {
-    const v = Number((d as any)?.v || 0);
-    const m = Number((d as any)?.mult || 1);
-    if (!v) return "MISS";
-    if (v === 25) return m === 2 ? "DBULL" : "BULL";
-    return `${m === 3 ? "T" : m === 2 ? "D" : "S"}${v}`;
-  };
+
+
   return (
     <div ref={fitToParent ? fitOuterRef : null} style={{ ...contentBoxStyle, ...(fitToParent ? { flex: 1, minHeight: 0, overflow: "hidden" } : null) }}>
       <div
@@ -1404,7 +1403,7 @@ function QuickPresetInput({
           <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8, alignItems: "center", marginTop: 2, marginBottom: 10 }}>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", minHeight: 32, alignItems: "center" }}>
               {currentThrow.length ? currentThrow.map((d, i) => (
-                <span key={i} style={{ minWidth: 46, minHeight: 30, padding: "0 8px", borderRadius: 10, display: "grid", placeItems: "center", background: dark, color: light, border: `1px solid color-mix(in srgb, ${primary} 36%, rgba(255,255,255,.12) 64%)`, fontWeight: 950, fontSize: 11 }}>{dartLabel(d)}</span>
+                <span key={i} style={{ minWidth: 46, minHeight: 30, padding: "0 8px", borderRadius: 10, display: "grid", placeItems: "center", ...mssHitStyle(d), fontWeight: 950, fontSize: 11 }}><MssHitLabel dart={d} /></span>
               )) : <span style={{ color: "rgba(255,255,255,.46)", fontSize: 10.5, fontWeight: 800 }}>Aucune volée sélectionnée</span>}
             </div>
             <div style={{ minWidth: 58, minHeight: 38, borderRadius: 12, display: "grid", placeItems: "center", background: light, color: dark, fontWeight: 1000, fontSize: 18 }}>{currentTotal}</div>

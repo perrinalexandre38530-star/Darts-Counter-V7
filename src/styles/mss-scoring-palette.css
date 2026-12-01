@@ -41,3 +41,7 @@
 .mss-dart-s{color:var(--mss-hit-s-tone)!important}.mss-dart-d{color:var(--mss-hit-d-tone)!important}
 .mss-dart-t{color:var(--mss-hit-t-tone)!important}.mss-dart-miss{color:var(--mss-hit-miss-tone)!important}
 .mss-dart-bull25{color:var(--mss-hit-bull25-tone)!important}.mss-dart-bull50{color:var(--mss-hit-bull50-tone)!important}
+
+/* Sélection réelle du multiplicateur : toutes les variantes du keypad partagé. */
+button[data-mss-multiplier="d"][aria-pressed="true"]{border-color:var(--mss-hit-d-tone)!important;box-shadow:0 0 0 1px var(--mss-hit-d-tone),0 0 18px rgba(0,196,255,.68),inset 0 0 13px rgba(0,196,255,.30)!important;filter:brightness(1.25)}
+button[data-mss-multiplier="t"][aria-pressed="true"]{border-color:var(--mss-hit-t-tone)!important;box-shadow:0 0 0 1px var(--mss-hit-t-tone),0 0 18px rgba(255,105,214,.68),inset 0 0 13px rgba(255,105,214,.30)!important;filter:brightness(1.25)}

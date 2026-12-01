@@ -31,8 +31,8 @@ import {
   readLocalUserMediaFallback,
   migrateLegacyUserMediaFallbackToV2,
 } from "./userMediaFallback";
-import { getAllDartSets, replaceAllDartSets, getCanonicalDartSetMediaRefs } from "./dartSetsStore";
-import { loadBots as loadStoredBots, restoreBotsFromSnapshot, getCanonicalBotMediaRef } from "./bots";
+import { getAllDartSets, replaceAllDartSets, getCanonicalDartSetMediaRefs, recoverDartSetsFromPersistedStore, hasExplicitlyEmptyDartSets, mergeDartSetsFromAccountSync } from "./dartSetsStore";
+import { loadBots as loadStoredBots, restoreBotsFromSnapshot, getCanonicalBotMediaRef, recoverBotsFromPersistedStore, getCustomBotsForPersistence, hasExplicitlyEmptyBots } from "./bots";
 import { loadTeams as loadStoredTeams, saveTeams as saveStoredTeams, getCanonicalTeamMediaRefs } from "./petanqueTeamsStore";
 import { exportLocalTournamentsSnapshot, importLocalTournamentsSnapshot } from "./tournaments/storeLocal";
 import { createCooperativeYielder } from "./mainThreadYield";
@@ -2449,9 +2449,11 @@ async function normalizeStoreAll<T extends Store>(store: T): Promise<{ store: T;
 function attachAuthoritativeDartSetsToStore<T extends any>(store: T): T {
   try {
     const dartSets = getAllDartSets();
-    if (Array.isArray(dartSets) && dartSets.length > 0) {
-      return { ...(store as any), dartSets } as T;
-    }
+    const bots = getCustomBotsForPersistence();
+    const next: any = { ...(store as any) };
+    if (dartSets.length || hasExplicitlyEmptyDartSets()) next.dartSets = dartSets;
+    if (bots.length || hasExplicitlyEmptyBots()) next.bots = bots;
+    return next as T;
   } catch {}
   return store;
 }
@@ -2501,6 +2503,8 @@ async function loadStoreInternal<T extends Store>(scopeKey: string, runId: numbe
       () => idbGet<ArrayBuffer | Uint8Array | string>(scopeKey),
       { scope: scopeKey, runId },
     )) ?? null;
+
+    const exactScopeRead = raw != null;
 
     // Si la clé attendue n'existe pas, on autorise le scan de secours. Ce scan
     // est volontairement absent du chemin normal : il peut décoder plusieurs
@@ -2554,6 +2558,13 @@ async function loadStoreInternal<T extends Store>(scopeKey: string, runId: numbe
       );
 
       if (!parsed) return null;
+
+      // Recover ONLY from the exact selected IDB key, before alias/profile scans.
+      // Never use a fallback from another account to recreate private collections.
+      if (exactScopeRead && scopeKey === getActiveStoreScopeKey()) {
+        try { recoverDartSetsFromPersistedStore((parsed as any).dartSets); } catch (e) { console.warn("[storage] dartsets boot recovery", e); }
+        try { recoverBotsFromPersistedStore((parsed as any).bots); } catch (e) { console.warn("[storage] bots boot recovery", e); }
+      }
 
       // MIGRATION ONE-WAY V15 : les anciens scopes usr_*/profil local sont lus
       // uniquement pour réparer le scope Supabase canonique. Une fois la fusion
@@ -4083,7 +4094,7 @@ async function restorePortableAccountData(
 
   try {
     if (Array.isArray(portable?.bots) && safeJsonStringify(loadStoredBots()) !== safeJsonStringify(portable.bots)) {
-      restoreBotsFromSnapshot(portable.bots as any[]);
+      restoreBotsFromSnapshot(portable.bots as any[], { protectEmpty: true });
     }
   } catch (error) { recordError("portable bots restore failed", error); }
   progress(45, "Bots restaurés. Activation des dartsets…");
@@ -4092,7 +4103,7 @@ async function restorePortableAccountData(
       ? restoredDartSetsForRuntime
       : (Array.isArray(portable?.dartSets) ? portable.dartSets : null);
     if (incomingDartSets && safeJsonStringify(getAllDartSets()) !== safeJsonStringify(incomingDartSets)) {
-      replaceAllDartSets(incomingDartSets as any[]);
+      mergeDartSetsFromAccountSync(incomingDartSets as any[]);
     }
   } catch (error) { recordError("portable dartsets restore failed", error); }
   progress(58, "Dartsets restaurés. Activation des équipes…");
@@ -4769,10 +4780,11 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
   if (activeId) writeActiveDartSetIdToLocalStorage(activeId);
 
   const { bots } = extractBotsFromSnapshot(dump);
-  if (Array.isArray(bots)) {
+  const portableBots = ((dump as any)?.portableAccountData || (dump as any)?.portable_account_data)?.bots;
+  if (Array.isArray(bots) && (!Array.isArray(portableBots) || !portableBots.length)) {
     try {
       if (safeJsonStringify(loadStoredBots()) !== safeJsonStringify(bots)) {
-        restoreBotsFromSnapshot(bots as any[]);
+        restoreBotsFromSnapshot(bots as any[], { protectEmpty: true });
       }
     } catch (e) {
       console.warn("[storage] restore bots from snapshot failed", e);

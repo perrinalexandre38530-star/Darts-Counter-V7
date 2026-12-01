@@ -2612,8 +2612,8 @@ return {
         onClick={() => registerHit(value, state.doubleOnly ? (hitMode === "T" && state.allowTripleMaster ? 3 : 2) : undefined)} style={cell}>{state.doubleOnly ? `${forcedLabelPrefix}${value}` : value}</button>)}
     </div>}
     <div style={{ display: "grid", gridTemplateColumns: state.hiddenTargets ? (state.doubleOnly ? "1fr" : "1fr 1fr") : `repeat(${state.doubleOnly ? 2 : 3},minmax(0,1fr))`, gap: 7 }}>
-      {!state.doubleOnly ? <button type="button" disabled={locked} onClick={() => registerHit(25,1)} style={{ ...cell, minHeight: compactHidden ? 41 : 43, background: "#075b38", border: "1px solid #22c55e", color: "#fff", fontSize: 12 }}>1/2 BULL</button> : null}
-      <button type="button" disabled={locked} onClick={() => registerHit(25,2)} style={{ ...cell, minHeight: compactHidden ? 41 : 43, background: "#9b1c25", border: "1px solid #ef4444", color: "#fff", fontSize: 12 }}>{state.doubleOnly ? "DBULL" : "BULL"}</button>
+      {!state.doubleOnly ? <button type="button" disabled={locked} onClick={() => registerHit(25,1)} style={{ ...cell, minHeight: compactHidden ? 41 : 43, background: "#075b38", border: "1px solid #22c55e", color: "#fff", fontSize: 12 }}>BULL25</button> : null}
+      <button type="button" disabled={locked} onClick={() => registerHit(25,2)} style={{ ...cell, minHeight: compactHidden ? 41 : 43, background: "#9b1c25", border: "1px solid #ef4444", color: "#fff", fontSize: 12 }}>BULL50</button>
       {!state.hiddenTargets ? <button type="button" disabled={locked} onClick={() => registerHit(0,1)} style={{ ...cell, minHeight: compactHidden ? 41 : 43, background: "#bd812d", border: "1px solid #efad46", color: "#422709", fontSize: 12 }}>MISS</button> : null}
     </div>
   </div>;

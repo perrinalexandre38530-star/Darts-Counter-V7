@@ -110,6 +110,7 @@ type DartSetMutationLock = {
 
 type DartSetsMeta = {
   initialized?: boolean;
+  explicitlyEmpty?: boolean;
   updatedAt?: number;
   deletedKeys?: Record<string, number>;
   // Anti-réinjection : mémorise les derniers champs éditables modifiés par l'utilisateur.
@@ -298,7 +299,8 @@ function isLikelyBadRecoveredDartSet(raw: any): boolean {
   const hasProductMeta = Boolean(s(raw?.brand) || Number.isFinite(Number(raw?.weightGrams ?? raw?.weight)));
   const profileOrTeamName = storeNames.has(normName);
 
-  if (profileOrTeamName && !hasProductMeta && !hasPreset) return true;
+  const canonicalCreatedSet = /^dartset_\d+_[a-f0-9]+$/i.test(id) && hasDartField && !objectLooksLikeProfileOrTeam(raw);
+  if (profileOrTeamName && !hasProductMeta && !hasPreset && !canonicalCreatedSet) return true;
   if (/profile|profil|team|equipe|équipe|avatar|bot|league|ligue|tournament|tournoi/.test(lowerId) && !hasProductMeta && !hasPreset) return true;
 
   // Un objet doit avoir au moins un vrai indice dartset. Une simple image + nom
@@ -1420,7 +1422,7 @@ function releaseDisposableDartSetLocalStorageSpace(list: DartSet[]) {
   } catch {}
 }
 
-function savePrimary(list: DartSet[], reason = "save"): boolean {
+function savePrimary(list: DartSet[], reason = "save", bootRecovery = false): boolean {
   const cleanInput = filterOutPollutedDartSets(Array.isArray(list) ? list : []);
   rememberImagesForSets(cleanInput);
   releaseDisposableDartSetLocalStorageSpace(cleanInput);
@@ -1448,8 +1450,14 @@ function savePrimary(list: DartSet[], reason = "save"): boolean {
   }
 
   const meta = cleanupDeletedKeys(readMeta());
-  writeMeta({ ...meta, initialized: true });
+  writeMeta({ ...meta, initialized: true, ...(reason === "delete" && sanitized.length === 0 ? { explicitlyEmpty: true } : sanitized.length ? { explicitlyEmpty: false } : {}) });
   invalidateLoadAllCache();
+  // During boot, the persisted store has not yet been installed in React.
+  // Do not write to the previous account or queue a flush of its store.
+  if (bootRecovery) {
+    try { window.dispatchEvent(new Event("dc-dartsets-updated")); } catch {}
+    return true;
+  }
 
   // IMPORTANT PERF : savePrimary() peut être appelé pour un simple favori, un
   // compteur d'utilisation ou une édition de texte. On ne doit surtout pas
@@ -1484,7 +1492,7 @@ function savePrimary(list: DartSet[], reason = "save"): boolean {
         // mutation utilisateur. Forcer ici un flush du store global pouvait
         // persister un snapshot React capturé AVANT un changement d'avatar/stats.
         // Les vraies mutations (create/update/delete/...) gardent le flush immédiat.
-        const forceGlobalFlush = String(reason || "") !== "replaceAll";
+        const forceGlobalFlush = !["replaceAll", "accountSync"].includes(String(reason || ""));
         if (forceGlobalFlush && typeof w?.__flushLocalStoreNow === "function") {
           setTimeout(() => {
             try { w.__flushLocalStoreNow(`dartsets_${reason}`); } catch {}
@@ -2015,6 +2023,29 @@ export function getCanonicalDartSetMediaRefs(set: DartSet | null | undefined): {
     main: s(set?.mainMediaKey || set?.r2MainMediaKey) || dartSetMainMediaKey(id),
     thumb: s(set?.thumbMediaKey || set?.r2ThumbMediaKey) || dartSetThumbMediaKey(id),
   };
+}
+
+/** Recovery only from the already selected, persisted account store, not media or another namespace. */
+export function recoverDartSetsFromPersistedStore(list: unknown): boolean {
+  if (!Array.isArray(list)) return false;
+  invalidateLoadAllCache();
+  const current = mergePrimaryDuplicates(filterOutPollutedDartSets(readPrimaryRaw()));
+  if (current.length || readMeta().explicitlyEmpty) return false;
+  const candidates = mergeExplicitLibrarySources([], list.filter(raw => s(raw?.id) && s(raw?.name)));
+  return candidates.length > 0 && savePrimary(candidates as DartSet[], "bootRecovery", true);
+}
+
+export function hasExplicitlyEmptyDartSets(): boolean {
+  return readMeta().explicitlyEmpty === true && loadAll().length === 0;
+}
+
+/** Authenticated account sync is an explicit collection source, unlike image recovery. */
+export function mergeDartSetsFromAccountSync(list: DartSet[]): boolean {
+  if (!Array.isArray(list) || !list.length) return false;
+  const current = loadAll();
+  const merged = mergeExplicitLibrarySources(current, list);
+  const enriched = enrichImagesFromRecovery(merged as DartSet[], [...current, ...list]);
+  return savePrimary(enriched, "accountSync");
 }
 
 export function getAllDartSets(): DartSet[] {

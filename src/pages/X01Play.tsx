@@ -19,6 +19,7 @@ import { useX01EngineV3 } from "../hooks/useX01EngineV3";
 import type { Dart as UIDart } from "../lib/types";
 
 import ScoreInputHub from "../components/ScoreInputHub";
+import { MssHitLabel, mssHitStyle } from "../components/MssDartHit";
 import { DuelHeaderCompact } from "../components/DuelHeaderCompact";
 import BackDot from "../components/BackDot";
 import X01LegOverlayV3 from "../lib/x01v3/x01LegOverlayV3";
@@ -126,62 +127,8 @@ type X01V3AutosaveSnapshot = {
   darts: X01DartInputV3[];
 };
 
-function fmt(d?: UIDart) {
-  if (!d) return "—";
-  if (d.v === 0) return "MISS";
-  if (d.v === 25) return d.mult === 2 ? "DBULL" : "BULL";
-  const prefix = d.mult === 3 ? "T" : d.mult === 2 ? "D" : "S";
-  return `${prefix}${d.v}`;
-}
-
 function chipStyle(d?: UIDart, red = false): React.CSSProperties {
-  if (!d)
-    return {
-      background: "rgba(255,255,255,.06)",
-      color: "#bbb",
-      border: "1px solid rgba(255,255,255,.08)",
-    };
-
-  if (red)
-    return {
-      background: "rgba(200,30,30,.18)",
-      color: "#ff8a8a",
-      border: "1px solid rgba(255,80,80,.35)",
-    };
-
-  if (d.v === 25 && d.mult === 2)
-    return {
-      background: "rgba(13,160,98,.18)",
-      color: "#8ee6bf",
-      border: "1px solid rgba(13,160,98,.35)",
-    };
-
-  if (d.v === 25)
-    return {
-      background: "rgba(13,160,98,.12)",
-      color: "#7bd6b0",
-      border: "1px solid rgba(13,160,98,.3)",
-    };
-
-  if (d.mult === 3)
-    return {
-      background: "rgba(179,68,151,.18)",
-      color: "#ffd0ff",
-      border: "1px solid rgba(179,68,151,.35)",
-    };
-
-  if (d.mult === 2)
-    return {
-      background: "rgba(46,150,193,.18)",
-      color: "#cfeaff",
-      border: "1px solid rgba(46,150,193,.35)",
-    };
-
-  return {
-    background: "rgba(255,187,51,.12)",
-    color: "#ffc63a",
-    border: "1px solid rgba(255,187,51,.4)",
-  };
+  return mssHitStyle(d, red);
 }
 
 function dartValue(d: UIDart) {
@@ -194,7 +141,8 @@ function formatCheckoutFromVisit(suggestion: any): string {
   if (!suggestion?.darts || !Array.isArray(suggestion.darts)) return "";
   return suggestion.darts
     .map((d: any) => {
-      const seg = d.segment === 25 ? "BULL" : String(d.segment);
+      if (d.segment === 25) return d.multiplier === 2 ? "BULL50" : "BULL25";
+      const seg = String(d.segment);
       if (d.multiplier === 1) return seg;
       if (d.multiplier === 2) return `D${seg}`;
       if (d.multiplier === 3) return `T${seg}`;
@@ -215,11 +163,11 @@ function renderLastVisitChips(
   return (
     <span style={{ display: "inline-flex", gap: 6 }}>
       {darts.map((d, i) => {
-        const st = chipStyle(d, false);
+        const st = chipStyle(d, !!isBust);
 
-        const bg = isBust ? "rgba(200,30,30,.18)" : (st.background as string);
-        const bd = isBust ? "1px solid rgba(255,80,80,.35)" : (st.border as string);
-        const co = isBust ? "#ff8a8a" : (st.color as string);
+        const bg = st.background as string;
+        const bd = st.border as string;
+        const co = st.color as string;
 
         return (
           <span
@@ -233,9 +181,11 @@ function renderLastVisitChips(
               background: bg,
               border: bd,
               color: co,
+              outline: st.outline,
+              outlineOffset: st.outlineOffset,
             }}
           >
-            {fmt(d)}
+            <MssHitLabel dart={d} />
           </span>
         );
       })}
@@ -1774,11 +1724,11 @@ const handleSimple = () => {
 };
 const handleDouble = () => {
   if (isBustLocked) return;
-  setMultiplier(2);
+  setMultiplier(multiplier === 2 ? 1 : 2);
 };
 const handleTriple = () => {
   if (isBustLocked) return;
-  setMultiplier(3);
+  setMultiplier(multiplier === 3 ? 1 : 3);
 };
 
 const handleNumber = (value: number) => {
@@ -2724,6 +2674,8 @@ try {
                     >
                       <ScoreInputHub
                         currentThrow={currentThrow}
+              keypadSplitBull
+              keypadLatchMultiplier
                         multiplier={multiplier}
                         onSimple={handleSimple}
                         onDouble={handleDouble}
@@ -3012,6 +2964,8 @@ try {
 
           <ScoreInputHub
             currentThrow={currentThrow}
+              keypadSplitBull
+              keypadLatchMultiplier
             multiplier={multiplier}
             onSimple={handleSimple}
             onDouble={handleDouble}
@@ -3307,7 +3261,7 @@ function HeaderBlock(props: {
                     fontSize: 13,
                   }}
                 >
-                  {fmt(d)}
+                  <MssHitLabel dart={d} />
                 </span>
               );
             })}

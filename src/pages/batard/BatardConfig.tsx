@@ -89,7 +89,7 @@ function presetFor(id: PresetId): BatardRulesConfig {
 function roundShort(r: BatardRound | null | undefined) {
   if (!r) return "—";
   const mult = String(r.multiplierRule || "ANY");
-  if (r.type === "TARGET_BULL") return mult === "DOUBLE" ? "DBULL" : "BULL";
+  if (r.type === "TARGET_BULL") return mult === "DOUBLE" ? "BULL50" : "BULL25";
   if (r.type === "ANY_SCORE") {
     if (mult === "DOUBLE") return "D ANY";
     if (mult === "TRIPLE") return "T ANY";

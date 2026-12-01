@@ -4,6 +4,7 @@
 // Interface Killer-like, objectif dynamique, saisie X01 et stats complètes.
 // ============================================
 
+import { MssHitLabel, mssHitStyle } from "../components/MssDartHit";
 import React from "react";
 import { parseBotLevelValue } from "../lib/bots";
 import { useFullscreenPlay } from "../hooks/useFullscreenPlay";
@@ -1664,8 +1665,8 @@ export default function FiveLivesPlay({ go, config, resumeDraft = false, onFinis
                 }}
               >
                 {[0, 1, 2].map((i) => (
-                  <span key={i} style={visitChipStyle(currentThrow[i])}>
-                    {currentThrow[i] ? fmtDart(currentThrow[i]) : "—"}
+                  <span key={i} style={{...visitChipStyle(currentThrow[i]),...mssHitStyle(currentThrow[i])}}>
+                    <MssHitLabel dart={currentThrow[i]}/>
                   </span>
                 ))}
               </div>

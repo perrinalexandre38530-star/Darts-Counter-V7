@@ -40,8 +40,8 @@ const PRESETS: Preset[] = [
   { id: "p45", label: "45", darts: [{ v: 15, mult: 3 }], hint: "T15" },
   { id: "p41", label: "41", darts: [{ v: 9, mult: 3 }, { v: 14, mult: 1 }], hint: "T9 S14" },
   { id: "p26", label: "26", darts: [{ v: 20, mult: 1 }, { v: 5, mult: 1 }, { v: 1, mult: 1 }], hint: "S20 S5 S1" },
-  { id: "pBull3", label: "BULL×3", darts: [{ v: 25, mult: 1 }, { v: 25, mult: 1 }, { v: 25, mult: 1 }], hint: "BULL BULL BULL" },
-  { id: "pDBull", label: "DBULL", darts: [{ v: 25, mult: 2 }], hint: "DBULL" },
+  { id: "pBull3", label: "BULL25×3", darts: [{ v: 25, mult: 1 }, { v: 25, mult: 1 }, { v: 25, mult: 1 }], hint: "BULL25 BULL25 BULL25" },
+  { id: "pDBull", label: "BULL50", darts: [{ v: 25, mult: 2 }], hint: "BULL50" },
   { id: "pMiss3", label: "MISS×3", darts: [{ v: 0, mult: 1 }, { v: 0, mult: 1 }, { v: 0, mult: 1 }], hint: "MISS MISS MISS" },
 ];
 

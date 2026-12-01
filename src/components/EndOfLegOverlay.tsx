@@ -1,3 +1,4 @@
+import { mssHitStyle } from "./MssDartHit";
 import { uniqueHistoryParticipants } from "../lib/historyIdentityDedupe";
 // ============================================
 // src/components/EndOfLegOverlay.tsx
@@ -1868,7 +1869,7 @@ function overlayDartToString(d: any) {
   const v = Number(d?.v ?? d?.segment ?? d?.value ?? 0) || 0;
   const m = Number(d?.mult ?? d?.multiplier ?? 0) || (v > 0 ? 1 : 0);
   if (!v) return "MISS";
-  if (v === 25) return m === 2 ? "DBULL" : "BULL";
+  if (v === 25) return m === 2 ? "BULL50" : "BULL25";
   return `${m === 3 ? "T" : m === 2 ? "D" : "S"}${v}`;
 }
 
@@ -1947,21 +1948,8 @@ function overlayVisitTag(kind: "finish" | "bust"): React.CSSProperties {
 }
 
 function overlayDartBadge(label: string): React.CSSProperties {
-  const isMiss = label === "MISS";
-  const isBull = label === "BULL" || label === "DBULL";
-  const isTriple = label.startsWith("T");
-  const isDouble = label.startsWith("D") && label !== "DBULL";
-  return {
-    padding: "5px 8px",
-    minWidth: 44,
-    textAlign: "center",
-    borderRadius: 10,
-    border: isMiss ? "1px solid rgba(248,113,113,.30)" : isBull ? "1px solid rgba(96,165,250,.34)" : isTriple ? "1px solid rgba(249,115,207,.32)" : isDouble ? "1px solid rgba(61,214,140,.32)" : "1px solid rgba(255,255,255,.10)",
-    background: isMiss ? "rgba(248,113,113,.18)" : isBull ? "rgba(96,165,250,.18)" : isTriple ? "rgba(249,115,207,.16)" : isDouble ? "rgba(61,214,140,.16)" : "rgba(255,255,255,.06)",
-    color: "#f6f6f8",
-    fontSize: 10,
-    fontWeight: 900,
-  };
+  const d = label === "MISS" ? {v:0,mult:1} : label === "BULL50" ? {v:25,mult:2} : label === "BULL25" ? {v:25,mult:1} : {v:Number(label.slice(1)),mult:label.startsWith("T")?3:label.startsWith("D")?2:1};
+  return {padding:"5px 8px",minWidth:42,textAlign:"center",borderRadius:10,fontSize:10,fontWeight:900,...mssHitStyle(d)};
 }
 
 const overlayTotalBadge: React.CSSProperties = {

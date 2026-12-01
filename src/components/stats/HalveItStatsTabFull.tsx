@@ -137,7 +137,7 @@ export default function HalveItStatsTabFull({ records = [], playerId, playerName
 
       <Section title="Impacts lancés">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 7 }}>
-          {[["Singles",singles],["Doubles",doubles],["Triples",triples],["BULL",bulls],["DBULL",dbulls],["MISS",misses]].map(([label,value]: any) => <div key={label} style={{ padding: 9, borderRadius: 12, background: "rgba(0,0,0,.22)", textAlign: "center" }}><div style={{ color: "#959aad", fontSize: 9 }}>{label}</div><div style={{ color: label === "MISS" ? BAD : ACCENT, fontWeight: 1000, fontSize: 18 }}>{value}</div></div>)}
+          {[["Singles",singles],["Doubles",doubles],["Triples",triples],["BULL25",bulls],["BULL50",dbulls],["MISS",misses]].map(([label,value]: any) => <div key={label} style={{ padding: 9, borderRadius: 12, background: "rgba(0,0,0,.22)", textAlign: "center" }}><div style={{ color: "#959aad", fontSize: 9 }}>{label}</div><div style={{ color: label === "MISS" ? BAD : ACCENT, fontWeight: 1000, fontSize: 18 }}>{value}</div></div>)}
         </div>
       </Section>
 

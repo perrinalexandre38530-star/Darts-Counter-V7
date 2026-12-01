@@ -54,7 +54,7 @@ function toGameDart(dart: UiDart): GameDart {
 }
 function uiLabel(dart: UiDart) {
   if (!dart || dart.v === 0) return "MISS";
-  if (dart.v === 25) return dart.mult === 2 ? "DBULL" : "BULL";
+  if (dart.v === 25) return dart.mult === 2 ? "BULL50" : "BULL25";
   return `${dart.mult === 3 ? "T" : dart.mult === 2 ? "D" : "S"}${dart.v}`;
 }
 
