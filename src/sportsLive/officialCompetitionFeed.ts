@@ -6,6 +6,7 @@ import type { OfficialStandingsResponse, OfficialStandingRow, OfficialStandingTa
 import { LIVE_SPORTS_APP_ORDER } from "./support";
 import { normalizeVerifiedMatch } from "./officialCompetitionMatches";
 import type { VerifiedCompetitionMatch } from "./officialCompetitionMatches";
+import type { SportLiveCompetitionMeta } from "./types";
 
 export type VerifiedBracketMatch = {
   id: string;
@@ -21,6 +22,7 @@ export type VerifiedBracketMatch = {
 export type VerifiedBracketRound = { id: string; name: string; order: number; matches: VerifiedBracketMatch[] };
 export type ManagedCompetitionResponse = OfficialStandingsResponse & {
   country: string;
+  competitionMeta?: SportLiveCompetitionMeta;
   bracket: VerifiedBracketRound[];
   matches?: VerifiedCompetitionMatch[];
 };
@@ -66,6 +68,19 @@ export function parseManagedCompetitionFeed(input: unknown, sport: string): Mana
   const sourceName = cleanText(raw.sourceName, 100);
   const sourceUrl = safeUrl(raw.sourceUrl);
   if (!competition || !country || !season || !sourceName || !sourceUrl) return null;
+  // Preserve explicit provider metadata for amateur, regional and national imports.
+  const metadata=raw.competitionMeta && typeof raw.competitionMeta==="object" && !Array.isArray(raw.competitionMeta) ? raw.competitionMeta : {};
+  const level=cleanText(metadata.level ?? raw.level,100);
+  const family=cleanText(metadata.family ?? raw.family,100);
+  const code=cleanText(metadata.countryCode ?? raw.countryCode,100).toUpperCase();
+  const competitionMeta:SportLiveCompetitionMeta={
+    ...(["elite","pro","semi_pro","amateur","grassroots","mixed"].includes(level)?{level:level as SportLiveCompetitionMeta["level"]}:{}),
+    ...(["national_teams","continental","domestic_league","domestic_cup","regional","amateur","youth","women","world","other"].includes(family)?{family:family as SportLiveCompetitionMeta["family"]}:{}),
+    ...(/^[A-Z]{2}$/.test(code)?{countryCode:code}:{}),
+    ...(cleanText(metadata.regionLabel ?? raw.regionLabel,100)?{regionLabel:cleanText(metadata.regionLabel ?? raw.regionLabel,100)}:{}),
+    ...(cleanText(metadata.tier ?? raw.tier,100)?{tier:cleanText(metadata.tier ?? raw.tier,100)}:{}),
+    ...(cleanText(metadata.continent ?? raw.continent,100)?{continent:cleanText(metadata.continent ?? raw.continent,100)}:{}),
+  };
   if (!Array.isArray(raw.tables) || !Array.isArray(raw.bracket) || raw.tables.length > 30 || raw.bracket.length > 32 || (raw.matches !== undefined && (!Array.isArray(raw.matches) || raw.matches.length > 3000))) return null;
   const tables: OfficialStandingTable[] = [];
   for (const t of raw.tables) {
@@ -118,7 +133,7 @@ export function parseManagedCompetitionFeed(input: unknown, sport: string): Mana
     matches.push(match);
   }
   if (!tables.length && !bracket.length && !matches.length) return null;
-  return {available:true,sport,competition,country,season:season === "current" ? null : season,sourceName,sourceUrl,
+  return {available:true,sport,competition,country,season:season === "current" ? null : season,sourceName,sourceUrl,competitionMeta,
     updatedAt:new Date().toISOString(),tables,bracket,matches};
 }
 
