@@ -23,6 +23,7 @@ import {
   getSportSources,
 } from "./catalog";
 import { fetchSportLiveOverview, getCachedSportLiveOverview } from "./liveApi";
+import { sourceResultsKey } from "./sourceResultsKey";
 import type { SportLiveCompetitionIndexEntry, SportLiveEvent, SportLiveNewsItem, SportLiveOverview, SportLiveRegion, SportLiveSource } from "./types";
 import { isLiveSportsSupportedSport } from "./support";
 
@@ -2028,12 +2029,6 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
   const fixtureRows = feed?.fixtures || [];
   const resultRows = React.useMemo(() => [...(feed?.results || [])].filter(hasCompleteResult).sort((a, b) => dateTs(b.playedOn) - dateTs(a.playedOn)), [feed?.results]);
   const competitionIndex = feed?.competitionIndex || [];
-  const archiveStorage = feed?.archiveStorage || null;
-  const archiveSeasonCount = React.useMemo(() => {
-    const indexed = new Set(competitionIndex.flatMap((entry) => entry.seasons || []).filter((value) => value && value !== "UNKNOWN"));
-    if (indexed.size) return indexed.size;
-    return new Set(resultRows.map((row) => resultSeasonLabel(row.playedOn)).filter((value) => value !== "NON DATÉ")).size;
-  }, [resultRows, competitionIndex]);
   const eventRows = feed?.events || [];
   const following = useDartsFollowing(feed, supportedSport && liveSport === "darts", loading);
   React.useEffect(() => { if (liveSport !== "darts" || !supportedSport) setView(v => v === "following" ? "overview" : v); }, [liveSport, supportedSport]);
@@ -2053,7 +2048,7 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
 
   const openSourceResults = React.useCallback((source:SportLiveSource) => {
     if (source.sport !== liveSport) return;
-    setSelectedResultSource({sport:liveSport,name:source.shortName || source.name});
+    setSelectedResultSource({sport:liveSport,name:sourceResultsKey(source)});
     setFloatingPanel(null);
     setView("results");
     try { window.scrollTo({top:0,behavior:"instant" as ScrollBehavior}); } catch {}
@@ -2184,13 +2179,9 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
 
       {supportedSport && view === "results" ? (
         <section className="msc-live-section">
-          <SectionHeader title="RÉSULTATS" count={(resultRows.filter(hasCompleteResult).length) ? `${resultRows.filter(hasCompleteResult).length} résultat${(resultRows.filter(hasCompleteResult).length) > 1 ? "s" : ""}` : ""} />
-          <div className="msc-archive-summary" style={{ marginBottom: 8 }}>
-            <div><strong>{archiveLoading ? "ARCHIVES · CHARGEMENT…" : `ARCHIVES · ${archiveSeasonCount || 0} SAISON${archiveSeasonCount === 1 ? "" : "S"}`}</strong></div>
-            <div><b>{archiveStorage?.competitions ?? competitionIndex.length}</b><small>compétitions</small></div>
-            <div><b>{resultRows.filter(hasCompleteResult).length}</b><small>scores complets</small></div>
-          </div>
-          {!resultRows.length&&!loading&&<><div className="msc-empty-card"><div className="msc-empty-title">Aucun score complet chargé</div><div className="msc-empty-copy">{feedError||"Vérifie les connexions aux fournisseurs. Un annuaire ou une actualité ne constitue pas un résultat."}</div><button className="msc-more-btn" type="button" onClick={refresh}>RELANCER LA COLLECTE</button></div><SourceScoreAudit feed={feed}/></>}
+          <SectionHeader title="RÉSULTATS" count={resultSource||""} />
+          {!resultSource && archiveLoading && <small>Actualisation des archives…</small>}
+          {feedError && <div className="msc-empty-copy" role="status">{feedError}</div>}
           <>
               <DartsResultsExplorer key={`${liveSport}:${resultSource}`} initialSource={resultSource} sport={liveSport} lang={lang} localResults={resultRows} fixtures={fixtureRows} events={eventRows.filter(e=>e.status!=="live"||isFreshDartConnect(e))} sources={allSportSources} competitionIndex={competitionIndex} />
               {!resultSource && resultRows.length>0 && <details style={{ marginTop: 12 }}>
