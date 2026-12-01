@@ -23,7 +23,7 @@ import {
 import { exportSharedMatchPack } from "../lib/backup/sharedMatch";
 import { shareOrDownload } from "../lib/backup/fileExport";
 import { getTeamAvatarUrl } from "../assets/teamAvatars";
-import type { buildArchivedDoubleStats } from "../lib/x01FloatingStats";
+import { readArchivedDoubleStats, type buildArchivedDoubleStats } from "../lib/x01FloatingStats";
 import { readX01ProMatchReport } from "../lib/x01ProMatchReport";
 import { recoverX01ProReports } from "../lib/x01ProArchiveRecovery";
 import X01ProReportPanel from "../components/X01ProReportPanel";
@@ -752,9 +752,9 @@ export default function X01End({ go, params }: Props) {
 
   // Recover missing PRO reports in memory only, from the hydrated archive.
   const savedProReport = readX01ProMatchReport(rec?.payload?.summary?.proMatchReportV1 ?? rec?.summary?.proMatchReportV1);
-  const savedDoubles = rec?.payload?.summary?.proDoubleStatsV1 ?? rec?.summary?.proDoubleStatsV1;
+  const savedDoubles = readArchivedDoubleStats(rec?.payload?.summary?.proDoubleStatsV1 ?? rec?.summary?.proDoubleStatsV1);
   const recoveredPro = React.useMemo(() => {
-    if (!rec || (savedProReport && savedDoubles?.version === 1 && Array.isArray(savedDoubles.players))) return undefined;
+    if (!rec || (savedProReport && savedDoubles)) return undefined;
     try { return recoverX01ProReports(rec); }
     catch (error) { console.warn('[X01] historical PRO recovery', error); return undefined; }
   }, [rec, savedProReport, savedDoubles]);
@@ -948,7 +948,7 @@ export default function X01End({ go, params }: Props) {
 
   const proMatchReport = savedProReport ?? recoveredPro?.report;
   const archiveDoubleStats: ReturnType<typeof buildArchivedDoubleStats> =
-    savedDoubles?.version === 1 && Array.isArray(savedDoubles.players) ? savedDoubles : recoveredPro?.doubles;
+    savedDoubles ?? recoveredPro?.doubles;
   const archivedDoubles = archiveDoubleStats?.version === 1 && Array.isArray(archiveDoubleStats.players)
     ? archiveDoubleStats.players.filter(row=>row && typeof row.id === "string") : [];
   const archivedDoubleById = new Map(archivedDoubles.map(row=>[row.id,row]));
@@ -3368,14 +3368,6 @@ function MatchLegDetails({
 }) {
   const cols = players.map((p) => ({ key: p.id, title: p.name || "—" }));
 
-  if (!breakdown.length) {
-    return (
-      <InfoCard>
-        Aucun détail de leg disponible pour ce match. Pour les anciennes sauvegardes, seuls le score cumulé sets/legs et les stats globales peuvent être récupérés.
-      </InfoCard>
-    );
-  }
-
   const sets = React.useMemo(() => {
     const map = new Map<number, LegBreakdown[]>();
     for (const leg of breakdown) {
@@ -3407,6 +3399,14 @@ function MatchLegDetails({
   const selectedSet = sets.find((s) => s.setNo === activeSet) || sets[0];
   const selectedLeg =
     selectedSet?.legs.find((leg) => leg.key === activeLegKey) || selectedSet?.legs?.[0];
+
+  if (!breakdown.length) {
+    return (
+      <InfoCard>
+        Aucun détail de leg disponible pour ce match. Pour les anciennes sauvegardes, seuls le score cumulé sets/legs et les stats globales peuvent être récupérés.
+      </InfoCard>
+    );
+  }
 
   const pill = (active: boolean): React.CSSProperties => ({
     border: active ? "1px solid rgba(255,190,36,.85)" : "1px solid rgba(255,255,255,.10)",

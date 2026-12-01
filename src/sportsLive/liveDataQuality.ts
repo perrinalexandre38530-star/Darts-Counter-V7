@@ -10,14 +10,18 @@ export function cleanLiveText(value: unknown): string {
 }
 
 export function isEditorialRecord(row: {id?: string | null; sourceUrl?: string | null}): boolean {
-  return /^intel-(event|result)-/i.test(String(row.id ?? "")) ||
+  return /^(?:intel-(?:event|result)-|pdc-result-)/i.test(String(row.id ?? "")) ||
     /^https?:\/\/(?:news\.google\.com|www\.bing\.com\/news)(?:[/:?]|$)/i.test(String(row.sourceUrl ?? ""));
 }
 export function knownScore(value: unknown): boolean {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
-export function hasCompleteResult(row: {winner?: {score?: unknown}; loser?: {score?: unknown}}): boolean {
-  return knownScore(row.winner?.score) && knownScore(row.loser?.score);
+export function hasCompleteResult(row: {winner?: {score?: unknown}; loser?: {score?: unknown}; sourceName?: string|null}): boolean {
+  const a=row.winner?.score,b=row.loser?.score;
+  if(!knownScore(a)||!knownScore(b))return false;
+  // Old TT snapshots could assign the wrong winner when the API returned side "b".
+  if(row.sourceName?.trim().toLowerCase()==="table tennis api")return Number.isInteger(a)&&Number.isInteger(b)&&Number(a)>Number(b);
+  return true;
 }
 export function freshLive(row: {id?: string; sourceUrl?: string|null; liveAsOf?: string|null}, now = Date.now()): boolean {
   if (isEditorialRecord(row)) return false;

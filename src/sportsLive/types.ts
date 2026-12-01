@@ -196,7 +196,7 @@ export type SportLiveOverview = {
   sport: SportLiveSportId;
   automaticData: boolean;
   configured: boolean;
-  provider: "dartsapi" | "pdc_official" | "tabletennisapi" | "thesportsdb" | "football_data" | "itsf_official" | "molkky_world" | "fipjp_official" | "official_links";
+  provider: "dartsapi" | "pdc_official" | "tabletennisapi" | "thesportsdb" | "football_data" | "itsf_official" | "molkky_world" | "fipjp_official" | "official_links" | "public_direct";
   plan?: string | null;
   dataAsOf?: string | null;
   liveAvailable: boolean;

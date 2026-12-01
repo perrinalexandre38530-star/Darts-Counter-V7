@@ -171,5 +171,5 @@ export function buildTrainingSessionCards(
         exercises: [exercise],
       };
     });
-  return [...programCards, ...practiceCards, ...challengeCards].sort((a, b) => b.at - a.at).slice(0, 80);
+  return [...programCards, ...practiceCards, ...challengeCards].sort((a, b) => b.at - a.at);
 }

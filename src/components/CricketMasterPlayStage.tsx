@@ -16,6 +16,7 @@ type Props = {
   withPoints: boolean;
   onObjective: () => void;
   onActions: () => void;
+  tools?: React.ReactNode;
 };
 const TARGETS = [15, 16, 17, 18, 19, 20, 26, 27, 25] as const;
 const GOLD = '#ffbf46';
@@ -25,7 +26,7 @@ const PLAYER_TONES = ['#ffbd49', '#f472b6', '#22c55e', '#38bdf8', '#a78bfa', '#f
 function avatarUrl(profile: any): string | null {
   return profile?.avatarDataUrl || profile?.avatarUrl || profile?.photoDataUrl || profile?.avatar || null;
 }
-export default function CricketMasterPlayStage({ players, targets: configuredTargets, gameLabel = "TACTICS", activePlayerId, profiles, dartsThrown, round, maxRounds, withPoints, onObjective, onActions }: Props) {
+export default function CricketMasterPlayStage({ players, targets: configuredTargets, gameLabel = "TACTICS", activePlayerId, profiles, dartsThrown, round, maxRounds, withPoints, onObjective, onActions, tools }: Props) {
   const targets = configuredTargets?.length ? configuredTargets : TARGETS;
   const active = players.find(p => p.id === activePlayerId) || players[0];
   if (!active) return null;
@@ -47,6 +48,7 @@ export default function CricketMasterPlayStage({ players, targets: configuredTar
       objectiveTitle={`${targets.length} CIBLES`}
       objectiveSubtitle="3 IMPACTS"
     />
+    {tools}
     {/* SHOVE-like bottom navigation: functional objective and actions. */}
     <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:7}}>
       <button type="button" onClick={onObjective} style={{border:'1px solid #ffc04c55',background:'#101521',borderRadius:13,padding:'11px 6px',fontWeight:900,color:accent,fontSize:12,cursor:'pointer'}}>◎ OBJECTIFS / RÈGLES</button>

@@ -51,10 +51,11 @@ export default function TrainingResultModal({
     focus: coachFocus || title, success, darts: safeDarts, hits: safeHits, score, precisionAvailable,
   });
 
+  const exerciseMetric = metrics.find(m=>/^EXERCICE$/i.test(m.label));
   const mainCards = summaryCards?.length ? summaryCards.slice(0,4) : metrics.length
-    ? [...metrics.filter(m => !/^(DARTS|FLÉCHETTES|FLÉCHETTES UTILISÉES)$/i.test(m.label)).slice(0,3), {label:"DARTS",value:safeDarts}]
+    ? [...metrics.filter(m => !/^(EXERCICE|DARTS|FLÉCHETTES|FLÉCHETTES UTILISÉES)$/i.test(m.label)).slice(0,3), {label:"DARTS",value:safeDarts}]
     : [{label:"SCORE",value:Math.round(score)},{label:"DARTS",value:safeDarts},{label:"HITS",value:precisionAvailable?safeHits:"—"},{label:"PRÉCISION",value:precisionAvailable&&safeDarts>0?`${Math.round(hitRate*100)}%`:"—"}];
-  const secondary = metrics.filter(m => !mainCards.some(c => c.label === m.label));
+  const secondary = metrics.filter(m => m !== exerciseMetric && !mainCards.some(c => c.label === m.label || (/^DARTS$/i.test(c.label) && /^(DARTS|FLÉCHETTES|FLÉCHETTES UTILISÉES)$/i.test(m.label))));
   return (
     <div
       style={{
@@ -96,6 +97,7 @@ export default function TrainingResultModal({
         >
           <HubGlyph name={success ? "mastery" : "precision"} size={26}/>{title || (success ? "Session réussie" : "Session terminée")}
         </div>
+        {exerciseMetric && <div className="mssTrainingP25ResultExercise">{exerciseMetric.value}</div>}
         <div className="mssTrainingResultBodyP19">
         <div
           className="mssTrainingResultKpis"

@@ -1,5 +1,5 @@
 import type { X01ConfigV3, X01MatchStateV3 } from '../types/x01v3';
-import { scoreDartV3, isFinishingDartValidV3, creditedX01Dart, hasX01EntryGate } from './x01v3/x01LogicV3';
+import { scoreDartV3, isFinishingDartValidV3, creditedX01Dart, hasX01EntryGate, isMultiContinueMode } from './x01v3/x01LogicV3';
 
 export type StatsDart = { segment: number; multiplier: 0|1|2|3 };
 export type StatsVisit = { id: number; playerId: string; sideId: string; before: number; after: number; score: number; bust: boolean; finish: boolean; darts: StatsDart[]; scoreOnly: boolean; enteredScore?: number | "BUST"; timestamp?: number; rawIndices?: number[]; doubleIntent?: (boolean | undefined)[]; syntheticDartIndices?: number[]; creditedPoints?: number[] };
@@ -32,11 +32,15 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
   let pending: {leg:StatsLeg;pid:string;darts:StatsDart[];scoreOnly:boolean;before:number;after:number;stamp:string;batch:boolean;enteredScore?:number|"BUST";timestamp?:number; rawIndices:number[]; doubleIntent:(boolean|undefined)[]; syntheticDartIndices:number[];creditedPoints:number[]} | null=null;
   let seq=0;
   let skipBatch: string|null=null;
+  let lastSet=1, lastLeg=1;
+  const finishedLegs = new Set<string>();
+  const continuesRanking = isMultiContinueMode(config) && players.length > 2;
   const finishVisit = (bust:boolean,finish:boolean) => {
     if (!pending) return;
     const p=pending, sideId=byPlayer[p.pid], after=bust?p.before:p.after;
     p.leg.remaining[sideId]=after;
     p.leg.visits.push({id:++seq,playerId:p.pid,sideId,before:p.before,after,score:Math.max(0,p.before-after),bust,finish,darts:p.darts,scoreOnly:p.scoreOnly,enteredScore:p.enteredScore,timestamp:p.timestamp,rawIndices:p.rawIndices,doubleIntent:p.doubleIntent,syntheticDartIndices:p.syntheticDartIndices,creditedPoints:p.creditedPoints});
+    if (finish) finishedLegs.add(p.leg.key);
     if ((bust||finish)&&p.batch&&p.stamp) skipBatch=p.stamp;
     pending=null;
   };
@@ -48,11 +52,14 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     const leg=Number(d?.legInSet??d?.currentLeg??d?.matchLegNo??d?.legNo??1);
     if (hasMultipleLegs && (d?.setNo==null&&d?.setIndex==null&&d?.currentSet==null || d?.legInSet==null&&d?.currentLeg==null&&d?.matchLegNo==null&&d?.legNo==null)) {incomplete=true;continue;}
     if (!Number.isInteger(set)||!Number.isInteger(leg)||set<1||leg<1) {incomplete=true;continue;}
+    if (set > (state.currentSet||1) || (set === (state.currentSet||1) && leg > (state.currentLeg||1)) || set < lastSet || (set === lastSet && leg < lastLeg)) {incomplete=true;continue;}
+    lastSet=set;lastLeg=leg;
     const group=ensure(set,leg);
     const batch=['manual','bot','visit_score','external_visit','missing_dart_miss'].includes(String(d?.source)) || d?.scoreInputMode==='visit_score';
     const stamp=batch&&d?.ts!=null?`${group.key}:${pid}:${d.ts}`:'';
     if (skipBatch && stamp===skipBatch) continue;
     if (skipBatch!==stamp) skipBatch=null;
+    if (!continuesRanking && finishedLegs.has(group.key)) {incomplete=true;continue;}
     if (pending && (pending.pid!==pid||pending.leg.key!==group.key||(pending.stamp&&stamp&&pending.stamp!==stamp))) {incomplete=true;pending=null;}
     if (!pending) {const before: number=group.remaining[byPlayer[pid]];if(before===0){incomplete=true;continue;}pending={leg:group,pid,darts:[],scoreOnly:false,before,after:before,stamp,batch,timestamp:typeof d?.ts==='number'?d.ts:undefined,rawIndices:[],doubleIntent:[],syntheticDartIndices:[],creditedPoints:[]};}
     const hit={...parse(d)};
@@ -77,6 +84,7 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     for (const member of side.members) {const remaining=state.scores?.[member];if (!Number.isFinite(remaining)||remaining!==expected) incomplete=true;}
   }
   const legs=[...map.values()].sort((a,b)=>a.set-b.set||a.leg-b.leg);
+  if (state.status === 'match_end' && !current.visits.some(v=>v.finish)) incomplete=true;
   if (pending && (state.status !== 'playing' || pending.leg !== current)) incomplete=true;
   if (legs.some((l,i)=>i===0 ? l.set!==1||l.leg!==1 : l.set===legs[i-1].set ? l.leg!==legs[i-1].leg+1 : l.set!==legs[i-1].set+1||l.leg!==1) || legs.some(l=>!l.current&&!l.visits.some(v=>v.finish))) incomplete=true;
   return {sides,legs,incomplete,unsupportedEntry};
@@ -261,4 +269,25 @@ export function buildArchivedDoubleStats(config: X01ConfigV3, state: X01MatchSta
         targets:stats.targets.filter(t=>t.attempts||t.unknown).map(t=>({...t,rate:model.incomplete||stats.scoreOnly?null:t.rate}))};
     }),
   };
+}
+
+/** Validate persisted double projections before using them in history/UI. Old V1
+ * snapshots may omit syntheticDarts; do not require new fields retroactively. */
+export function readArchivedDoubleStats(value: unknown): ReturnType<typeof buildArchivedDoubleStats> {
+  const v=value as NonNullable<ReturnType<typeof buildArchivedDoubleStats>>|undefined;
+  const count=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
+  const validCounts=(r:any)=>!!r&&count(r.attempts)&&count(r.successes)&&count(r.unknown)&&r.successes<=r.attempts;
+  const validRate=(r:any,blocked:boolean)=>r.rate===null||(!blocked&&r.attempts>0&&!r.unknown&&typeof r.rate==='number'&&Number.isFinite(r.rate)&&Math.abs(r.rate-100*r.successes/r.attempts)<1e-8);
+  if(v?.version!==1||typeof v.incomplete!=='boolean'||!Array.isArray(v.players)||!v.players.length)return undefined;
+  const ids=new Set<string>();
+  for(const p of v.players){
+    if(!p||typeof p.id!=='string'||!p.id||ids.has(p.id)||!validCounts(p)||!count(p.scoreOnly)||(p.syntheticDarts!=null&&!count(p.syntheticDarts))||!validRate(p,v.incomplete||!!p.scoreOnly||!!p.syntheticDarts)||!Array.isArray(p.targets))return undefined;
+    ids.add(p.id);const targets=new Set<number>();
+    for(const t of p.targets){
+      if(!t||!count(t.target)||!((t.target>=1&&t.target<=20)||t.target===25)||targets.has(t.target)||!validCounts(t)||!validRate(t,v.incomplete||!!p.scoreOnly||!!p.syntheticDarts))return undefined;
+      targets.add(t.target);
+    }
+    if(['attempts','successes','unknown'].some(key=>p.targets.reduce((n,t)=>n+t[key as 'attempts'|'successes'|'unknown'],0)!==p[key as 'attempts'|'successes'|'unknown']))return undefined;
+  }
+  return v;
 }

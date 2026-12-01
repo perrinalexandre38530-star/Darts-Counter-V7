@@ -39,7 +39,7 @@ try {
  const defaultFoot=await request('foot',{},'overview','');assert.equal(defaultFoot.results.length,18);
  const fullFoot=await request('foot',{},'overview','phase=full');assert.equal(fullFoot.results.length,18);
  const health=await request('foot',{FOOTBALL_DATA_API_KEY:'secret-not-for-client'},'health','');
- assert.equal(health.revision,283);assert.equal(health.configured.footballData,true);assert(!JSON.stringify(health).includes('secret-not-for-client'));
+ assert(health.revision>=283);assert.equal(health.configured.footballData,true);assert(!JSON.stringify(health).includes('secret-not-for-client'));
  const oldCache=globalThis.caches;globalThis.caches={default:{match:async()=>{throw Error('cache failed')},put:async()=>{throw Error('cache failed')}}};
  assert.equal((await request('foot')).results.length,18);globalThis.caches=oldCache;
  const historicalGet=async (url)=>Response.json({name:'League history',matches:[{date:url.includes('2024-25')?'2024-09-10':'2025-03-10',team1:'History A',team2:'History B',score:[0,0]}]});

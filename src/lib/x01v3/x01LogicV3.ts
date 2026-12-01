@@ -245,7 +245,7 @@ export function applyDartToCurrentPlayerV3(
     }
   } else if (
     scoreAfter === 1 &&
-    config.outMode !== "simple" &&
+    String(config.outMode) !== "simple" &&
     config.outMode !== "single"
   ) {
     // Double-out / Master-out : score de 1 = impossible → bust
@@ -290,7 +290,7 @@ export function applyDartToCurrentPlayerV3(
   // 🔁 Recalcule la suggestion de checkout après CE dart
   // - seulement si encore des fléchettes disponibles
   // - seulement si un finish raisonnable est possible
-  if (visit.dartsLeft > 0 && scoreAfter > 1 && scoreAfter <= 170) {
+  if (visit.dartsLeft > 0 && scoreAfter > 0 && scoreAfter <= (config.outMode === "double" ? 170 : 180)) {
     visit.checkoutSuggestion = getAdaptiveCheckoutSuggestionV3({
       score: scoreAfter,
       dartsLeft: visit.dartsLeft,

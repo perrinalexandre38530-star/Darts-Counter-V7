@@ -6,6 +6,19 @@ const dayMs=86400000;
 export const trainingPeriods=[7,30,90] as const;
 export type TrainingPeriod=typeof trainingPeriods[number];
 const catalog=new Map(TRAINING_EXERCISE_CATALOG.map(e=>[e.id,e]));
+/** Highest floor across five successive measured attempts of one configuration.
+ * Ties favour a tighter spread, then the most recent window. Missing measurements break the series. */
+export function trainingRegularityRecord(rows:readonly TrainingDetailedSession[]){
+ let best:{floor:number;median:number;range:number;date:number;start:number}|null=null;
+ for(let i=0;i+5<=rows.length;i++){
+  const window=rows.slice(i,i+5), values=window.map(r=>measuredScore(r.metrics?.performanceScore));
+  if(values.some(v=>v===null))continue;
+  const ordered=(values as number[]).slice().sort((a,b)=>a-b);
+  const candidate={floor:ordered[0],median:ordered[2],range:ordered[4]-ordered[0],date:window[0].endedAt,start:window[4].endedAt};
+  if(!best||candidate.floor>best.floor||(candidate.floor===best.floor&&(candidate.range<best.range||(candidate.range===best.range&&candidate.date>best.date))))best=candidate;
+ }
+ return best;
+}
 export function buildTrainingProgressOverview(rows:readonly TrainingDetailedSession[],profileId:string|null,days:TrainingPeriod,now=Date.now()){
  const valid=profileId?rows.filter(r=>r.participantId===profileId&&r.participantType==='player'&&Number.isFinite(r.endedAt)&&r.endedAt<=now&&Number.isFinite(r.darts)&&r.darts>0&&!(r.metrics?.exerciseId&&r.config?.exerciseId&&r.metrics.exerciseId!==r.config.exerciseId)):[];
  const groups=trainingComparisonGroups(valid).filter(g=>{const r=g.rows[0];const e=catalog.get(String(r.metrics?.exerciseId||r.config?.exerciseId||''));return !e||!isTrainingTechnique(e);});
@@ -18,7 +31,7 @@ export function buildTrainingProgressOverview(rows:readonly TrainingDetailedSess
   const measured=g.rows.flatMap(r=>{const score=measuredScore(r.metrics?.performanceScore);return score===null?[]:[{row:r,score}];});
   if(!measured.length)return [];
   const best=measured.reduce((a,b)=>b.score>a.score?b:a);
-  return [{key:g.key,title:e.title,family:e.family,difficulty:e.difficulty,configuration:g.label,best:best.score,date:best.row.endedAt,sessions:g.rows.length,measured:measured.length}];
+  return [{key:g.key,title:e.title,family:e.family,difficulty:e.difficulty,configuration:g.label,best:best.score,date:best.row.endedAt,sessions:g.rows.length,measured:measured.length,regularity:trainingRegularityRecord(g.rows)}];
  }).sort((a,b)=>b.date-a.date);
  let weighted=0,samples=0,comparableGroups=0;
  for(const g of groups){

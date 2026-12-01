@@ -1,3 +1,4 @@
+import { compareTrainingProgramPeriods } from "./trainingProgramComparison";
 import { TRAINING_FAMILY_META, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
 import type { TrainingCycleCoach } from "./trainingCycleCoach";
 import type { TrainingProgramSessionRecord } from "./trainingPlanTracker";
@@ -29,7 +30,8 @@ export type TrainingBlockCoach = {
   currentAverage: number;
   targetAverage: number;
   previousBlockAverage: number;
-  deltaVsPreviousBlock: number;
+  deltaVsPreviousBlock: number | null;
+  comparablePairs: number;
   consistency: number;
   familyCoverage: number;
   familyCoverageTarget: number;
@@ -117,7 +119,8 @@ export function buildTrainingBlockCoach(
   const currentCycleIndex = Math.min(BLOCK_CYCLES, completedCycles + 1);
   const remainingSessions = BLOCK_SIZE - currentCount;
   const bestSession = currentBlock.reduce<TrainingProgramSessionRecord | null>((best, row) => !best || row.performanceScore > best.performanceScore ? row : best, null);
-  const deltaVsPreviousBlock = previousBlock.length ? currentAverage - previousBlockAverage : 0;
+  const comparison=compareTrainingProgramPeriods(currentBlock,previousBlock);
+  const deltaVsPreviousBlock = comparison.delta;
   const blockConsistency = consistency(currentBlock);
 
   let headline = `Bloc ${completedBlocks + 1} prêt à démarrer`;
@@ -150,6 +153,7 @@ export function buildTrainingBlockCoach(
     targetAverage,
     previousBlockAverage,
     deltaVsPreviousBlock,
+    comparablePairs: comparison.pairs,
     consistency: blockConsistency,
     familyCoverage,
     familyCoverageTarget,

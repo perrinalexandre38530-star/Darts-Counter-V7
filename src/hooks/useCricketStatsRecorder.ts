@@ -28,6 +28,7 @@ type LogDartArgs = {
   ring: CricketRing;
 
   marks: number;
+  goalCredits?: CricketDartEvent["goalCredits"];
   rawScore: number;
   scoredPoints: number;
   inflictedPoints?: number;
@@ -78,6 +79,7 @@ export function useCricketStatsRecorder(initialLegId: string) {
       segment: args.segment,
       ring: args.ring,
       marks: args.marks,
+      goalCredits: args.goalCredits,
       rawScore: args.rawScore,
       scoredPoints: args.scoredPoints,
       inflictedPoints: args.inflictedPoints,
@@ -89,7 +91,13 @@ export function useCricketStatsRecorder(initialLegId: string) {
       timestamp: now,
     };
 
-    eventsRef.current.push(evt);
+    const last = eventsRef.current[eventsRef.current.length - 1];
+    if (last && last.legId === evt.legId && last.playerId === evt.playerId &&
+        last.visitIndex === evt.visitIndex && last.dartIndex === evt.dartIndex) {
+      eventsRef.current[eventsRef.current.length - 1] = evt;
+    } else {
+      eventsRef.current.push(evt);
+    }
   };
 
   // À utiliser en fin de manche pour UN joueur

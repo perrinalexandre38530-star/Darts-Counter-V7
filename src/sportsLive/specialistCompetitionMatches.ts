@@ -117,7 +117,9 @@ export function projectTableTennisCompetitionMatches(body: any, id: string, comp
     if (!matchId || seen.has(matchId)) continue;
     const day = row?.start_time || row?.starts_at || row?.date;
     if (year && yearOf(day) !== year) continue;
-    const sides = Array.isArray(row?.sides) ? row.sides : [];
+    const rawSides = Array.isArray(row?.sides) ? row.sides : [];
+    const aSide=rawSides.find((s:any)=>s?.side==="a"), bSide=rawSides.find((s:any)=>s?.side==="b");
+    const sides=aSide&&bSide?[aSide,bSide]:rawSides;
     if (sides.length < 2) continue;
     const participant = (side:any) => clean(side?.name || side?.display_name || side?.team_name) ||
       (Array.isArray(side?.players) ? side.players.map((p:any) => clean(p?.name || p?.full_name)).filter(Boolean).join(" / ") : "");

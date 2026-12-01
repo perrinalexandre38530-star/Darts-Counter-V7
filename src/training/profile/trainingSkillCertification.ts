@@ -13,6 +13,7 @@ export type TrainingSkillCertification = {
   family: TrainingExerciseFamily;
   currentLevel: 1 | 2 | 3 | 4 | 5;
   certifiedLevel: 1 | 2 | 3 | 4 | 5;
+  validatedLevels: Array<1 | 2 | 3 | 4 | 5>;
   targetLevel: 1 | 2 | 3 | 4 | 5;
   status: "locked" | "ready" | "confirmed";
   statusLabel: string;
@@ -55,6 +56,12 @@ function certificationAttempts(family: TrainingExerciseFamily, sessions: Trainin
     .filter((row) => {
       const exercise=TRAINING_EXERCISE_CATALOG.find(e=>e.id===String(row.metrics?.exerciseId||row.config?.exerciseId||""));
       if(row.modeId!=="training_lab"||row.config?.sessionKind!=="certification"||row.config?.certificationFamily!==family||!row.id||seen.has(row.id)||!exercise||!isTrainingProgramExercise(exercise)||exercise.family!==family||exercise.difficulty!==Number(row.config?.certificationTargetLevel)||!(row.darts>0))return false;
+      const score=row.metrics?.performanceScore ?? row.metrics?.score;
+      if(typeof score!=="number"||!Number.isFinite(score)||score<0||score>100)return false;
+      const goal=exercise.engine==="target_hits"?Math.max(1,exercise.hitsGoal||1):exercise.engine==="sequence"?Math.max(1,exercise.sequence?.length||0):exercise.engine==="score_darts"?Math.max(1,exercise.scoreGoal||1):Math.max(1,exercise.checkoutScore||1);
+      if(row.metrics?.goal!=null && Number(row.metrics.goal)!==goal)return false;
+      if(row.metrics?.maxDarts!=null && Number(row.metrics.maxDarts)!==exercise.maxDarts)return false;
+      if(row.darts>exercise.maxDarts)return false;
       seen.add(row.id);return true;
     })
     .map((row): TrainingSkillCertificationAttempt => ({
@@ -69,9 +76,13 @@ function certificationAttempts(family: TrainingExerciseFamily, sessions: Trainin
 export function buildTrainingSkillCertification(path: TrainingSkillPath, detailedSessions: TrainingDetailedSession[] = []): TrainingSkillCertification {
   const allAttempts = certificationAttempts(path.family, detailedSessions);
   let certifiedLevel: 1 | 2 | 3 | 4 | 5 = 1;
+  const validatedLevels: TrainingSkillCertification["validatedLevels"] = [];
   for (const attempt of allAttempts) {
     const required = REQUIRED_SCORE[attempt.level];
-    if (attempt.success && attempt.performanceScore >= required && attempt.level > certifiedLevel) certifiedLevel = attempt.level;
+    if (attempt.success && attempt.performanceScore >= required) {
+      if (!validatedLevels.includes(attempt.level)) validatedLevels.push(attempt.level);
+      if (attempt.level > certifiedLevel) certifiedLevel = attempt.level;
+    }
   }
 
   const currentLevel = path.currentLevel;
@@ -105,7 +116,7 @@ export function buildTrainingSkillCertification(path: TrainingSkillPath, detaile
     ? ` Dernière tentative : ${lastAttempt.performanceScore}/100 (${lastAttempt.success ? "validée" : "non validée"}).`
     : "";
   const body = status === "confirmed"
-    ? `Référence certifiée : les cinq paliers ont été validés par un test dédié. Awena passe maintenant en maintien de maîtrise.`
+    ? `Le palier 5 a été validé par un test dédié. Awena passe maintenant en maintien de maîtrise.`
     : status === "ready"
       ? `Prérequis atteints (${score}/100 · ${sessions} séances). Le passage n'est validé que si le test dédié atteint ${requiredScore}/100.${attemptNote}`
       : `Encore ${missing.join(" et ")} avant le test. Le niveau affiché reste indicatif tant que le passage n'est pas certifié.${attemptNote}`;
@@ -114,6 +125,7 @@ export function buildTrainingSkillCertification(path: TrainingSkillPath, detaile
     family: path.family,
     currentLevel,
     certifiedLevel,
+    validatedLevels: validatedLevels.sort((a,b)=>a-b),
     targetLevel,
     status,
     statusLabel,

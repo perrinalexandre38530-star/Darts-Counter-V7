@@ -61,7 +61,7 @@ function parseStore(raw: string | null): Record<string, TrainingExerciseDraft> {
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw, reviver);
-    if (!parsed || typeof parsed !== "object") return {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     const next: Record<string, TrainingExerciseDraft> = {};
     Object.entries(parsed).forEach(([key, value]) => {
       const draft = normalizeDraft(value);
@@ -75,8 +75,9 @@ function parseStore(raw: string | null): Record<string, TrainingExerciseDraft> {
 
 function loadStore(): Record<string, TrainingExerciseDraft> {
   try {
-    const current = parseStore(localStorage.getItem(KEY));
-    if (Object.keys(current).length) return current;
+    const raw = localStorage.getItem(KEY);
+    // An explicit empty registry is authoritative; legacy data must not reappear.
+    if (raw !== null) return parseStore(raw);
     const legacy = parseStore(localStorage.getItem(LEGACY_KEY));
     if (Object.keys(legacy).length) {
       localStorage.setItem(KEY, JSON.stringify(legacy, replacer));
@@ -88,7 +89,18 @@ function loadStore(): Record<string, TrainingExerciseDraft> {
 }
 
 function saveStore(store: Record<string, TrainingExerciseDraft>) {
-  try { localStorage.setItem(KEY, JSON.stringify(store, replacer)); } catch {}
+  try {
+    const raw=localStorage.getItem(KEY);
+    if(raw!==null){
+      const parsed=JSON.parse(raw,reviver);
+      if(!parsed||typeof parsed!=="object"||Array.isArray(parsed)||Object.values(parsed).some(value=>!normalizeDraft(value)))throw new Error("Invalid Training exercise draft registry");
+    }
+    localStorage.setItem(KEY, JSON.stringify(store, replacer));
+    return true;
+  } catch (error) {
+    try { window.dispatchEvent(new CustomEvent("dc-training-storage-error",{detail:{message:String(error)}})); } catch {}
+    return false;
+  }
 }
 
 function draftKey(exerciseId: string, participantId?: string | null) {
@@ -104,17 +116,16 @@ export function pruneTrainingExerciseDrafts(participantId?: string | null) {
   const now = Date.now();
   let changed = false;
   Object.entries(store).forEach(([key, draft]) => {
-    const participantMatches = participantId === undefined || String(draft.participantId || "account") === String(participantId || "account");
+    const participantMatches = participantId === undefined || (draft.participantId??null) === (participantId?String(participantId):null);
     if ((participantMatches && isExpired(draft, now)) || !normalizeDraft(draft)) {
       delete store[key];
       changed = true;
     }
   });
-  if (changed) {
-    saveStore(store);
-    emitDraftUpdate();
-  }
-  return changed;
+  if (!changed) return false;
+  if(!saveStore(store))return false;
+  emitDraftUpdate();
+  return true;
 }
 
 export function loadTrainingExerciseDraft(exerciseId: string, participantId?: string | null): TrainingExerciseDraft | null {
@@ -122,11 +133,12 @@ export function loadTrainingExerciseDraft(exerciseId: string, participantId?: st
   const store = loadStore();
   const key = draftKey(exerciseId, participantId);
   const draft = store[key] || null;
-  if (!draft || draft.exerciseId !== exerciseId || isExpired(draft)) {
+  // Keys alone are not proof of ownership (legacy restore / separator collisions).
+  if(!draft || draft.exerciseId!==exerciseId || (draft.participantId??null)!==(participantId ? String(participantId):null))return null;
+  if (isExpired(draft)) {
     if (draft) {
       delete store[key];
-      saveStore(store);
-      emitDraftUpdate();
+      if(saveStore(store)) emitDraftUpdate();
     }
     return null;
   }
@@ -137,19 +149,21 @@ export function saveTrainingExerciseDraft(draft: TrainingExerciseDraft) {
   const normalized = normalizeDraft({ ...draft, savedAt: Date.now() });
   if (!normalized) return;
   const store = loadStore();
-  store[draftKey(normalized.exerciseId, normalized.participantId)] = normalized;
-  saveStore(store);
-  emitDraftUpdate();
+  const key=draftKey(normalized.exerciseId, normalized.participantId);
+  const existing=store[key];
+  if(existing&&(existing.exerciseId!==normalized.exerciseId||existing.participantId!==normalized.participantId))return;
+  store[key] = normalized;
+  if(saveStore(store)) emitDraftUpdate();
 }
 
 export function clearTrainingExerciseDraft(exerciseId: string, participantId?: string | null) {
   if (!exerciseId) return;
   const store = loadStore();
   const key = draftKey(exerciseId, participantId);
-  if (!(key in store)) return;
+  const existing=store[key];
+  if (!existing || existing.exerciseId!==exerciseId || (existing.participantId??null)!==(participantId?String(participantId):null)) return;
   delete store[key];
-  saveStore(store);
-  emitDraftUpdate();
+  if(saveStore(store)) emitDraftUpdate();
 }
 
 export function hasMeaningfulTrainingExerciseDraft(draft: TrainingExerciseDraft | null) {

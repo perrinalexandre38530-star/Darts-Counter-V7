@@ -24,7 +24,7 @@ export function projectManagedFeedRows(raw:any,sport:string,keyPath:string,now=D
   if (!feed || managedCompetitionKey(sport,feed.country,feed.competition,feed.season||"current")!==keyPath) throw new Error("invalid feed");
   // The parser sets updatedAt to now on ingestion. Never refresh a stored live timestamp on read.
   const asOf=typeof raw.updatedAt==="string"?raw.updatedAt:null;
-  const countryCode=countryCodeFor(feed.country);
+  const countryCode=countryCodeFor(feed.country)||feed.competitionMeta?.countryCode||null;
   const countryName=feed.country;
   const key=keyPath.slice(`sports-live-official/v1/${sport}/`.length);
   const rows: Array<{id:string;participantA:string;participantB:string;scoreA:number|null;scoreB:number|null;status:string;startsAt:string|null;dateOnly?:string|null;round:string|null}>=(feed.matches||[]).map(m=>({...m,round:m.stage}));
@@ -39,7 +39,7 @@ export function projectManagedFeedRows(raw:any,sport:string,keyPath:string,now=D
     const players=[{name:a,score:knownScore(m.scoreA)?m.scoreA:null},{name:b,score:knownScore(m.scoreB)?m.scoreB:null}];
     const id=`managed-${key}-${m.id}`;
     const day=m.dateOnly||m.startsAt?.slice(0,10)||null;
-    const base={id,competition:feed.competition,round:m.round,competitionMeta:{countryCode,countryName},sourceName:feed.sourceName,sourceUrl:feed.sourceUrl};
+    const base={id,competition:feed.competition,round:m.round,competitionMeta:{...feed.competitionMeta,countryCode,countryName},sourceName:feed.sourceName,sourceUrl:feed.sourceUrl};
     if(m.status==="finished") {
       // Legacy result fields: for a draw or missing score, retain source order.
       const reverse=knownScore(players[0].score)&&knownScore(players[1].score)&&players[1].score!>players[0].score!;

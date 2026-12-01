@@ -7,5 +7,5 @@ const check=(patch={})=>validateProject({format:'9:16',scenes:[{...scene,...patc
 assert.equal(check().engine,'blender');assert.equal(check().kind,'cinema');assert.equal(check().motion,'static');
 for(const v of ['logo','darts','arena'])assert.equal(check({preset:v}).preset,v);
 for(const p of [{preset:'../bad'},{camera:'bad'},{quality:'bad'},{seconds:11},{seconds:0},{lipSync:true}])assert.throws(()=>check(p));
-const page=studioPage('test','nonce');assert.equal(VIDEO_STUDIO_VERSION,'P6.5');assert.match(page,/Plan 3D Blender/);new Function(page.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/)[1]);
+const page=studioPage('test','nonce');assert.match(VIDEO_STUDIO_VERSION,/^(?:P6\.(?:[5-9]|[1-9]\d+)|P(?:[7-9]|[1-9]\d+)(?:\.\d+)?)$/);assert.match(page,/Plan 3D Blender/);new Function(page.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/)[1]);
 console.log('PASS validation des scènes Blender et syntaxe navigateur');

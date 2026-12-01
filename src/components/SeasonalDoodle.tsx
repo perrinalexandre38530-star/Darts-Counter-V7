@@ -90,6 +90,48 @@ const FallingFlake = ({ x, y, s = 1, delay = 0, drift = 26, drop = 240, duration
   );
 };
 
+
+const BranchFlurryFlake = ({ x, y, s = 1, delay = 0, drift = 20, drop = 88, duration = 6.8, spin = 120 }: Motif & { drift?: number; drop?: number; duration?: number; spin?: number }) => {
+  const start = `-${delay}s`;
+  return (
+    <g aria-hidden="true" stroke="#dff9ff" strokeWidth="2.6" strokeLinecap="round" fill="none">
+      <g>
+        <animateTransform
+          attributeName="transform"
+          type="translate"
+          values={`${x} ${y};${x + drift * 0.18} ${y + drop * 0.28};${x + drift} ${y + drop * 0.72};${x + drift * 0.7} ${y + drop}`}
+          keyTimes="0;.28;.72;1"
+          dur={`${duration}s`}
+          begin={start}
+          repeatCount="indefinite"
+        />
+        <animate
+          attributeName="opacity"
+          values="0;1;1;0"
+          keyTimes="0;.1;.82;1"
+          dur={`${duration}s`}
+          begin={start}
+          repeatCount="indefinite"
+        />
+        <g transform={`scale(${s})`}>
+          <g>
+            <animateTransform
+              attributeName="transform"
+              type="rotate"
+              values={`0;${spin * 0.35};${spin * 0.74};${spin}`}
+              keyTimes="0;.28;.72;1"
+              dur={`${duration}s`}
+              begin={start}
+              repeatCount="indefinite"
+            />
+            <FlakeShape />
+          </g>
+        </g>
+      </g>
+    </g>
+  );
+};
+
 const Fir = ({ x, y, s = 1 }: Motif) => (
   <g transform={`translate(${x} ${y}) scale(${s})`}>
     <path d="M-7 0V-115H8V0" fill="#58463a"/>
@@ -211,7 +253,45 @@ const WinterDetails = ({ cover, compact }: { cover: boolean; compact: boolean })
       <Fir x={cover ? 150 : 128} y={cover ? 420 : 308} s={cover ? .63 : .45} />
       <Fir x={cover ? 922 : 938} y={cover ? 410 : 302} s={cover ? 1.06 : .7} />
       <Fir x={cover ? 850 : 872} y={cover ? 420 : 308} s={cover ? .63 : .45} />
-      {[[96,90,1.0,1],[190,150,.72,2],[310,88,.56,3],[435,170,.5,4],[582,90,.62,1],[700,160,.7,5],[815,104,.85,2],[910,170,.62,6],[140, cover ? 290 : 240, .42,3],[865, cover ? 290 : 240, .42,4]].filter((_,i) => !compact || i % 2 === 0).map(([x,y,s,d],i)=><Flake key={i} x={x as number} y={y as number} s={s as number} delay={d as number} className="mss-doodle-soft-drift" />)}
+      {/* Aucun flocon statique dans le ciel d'hiver : tous les flocons visibles sont animés. */}
+      {[
+        [96,90,1.0,1,14,96,7.6,90],
+        [190,150,.72,2,-12,84,8.2,-80],
+        [310,88,.56,3,16,92,7.4,110],
+        [435,170,.5,4,-14,82,8.6,-95],
+        [582,90,.62,1,12,90,7.8,85],
+        [700,160,.7,5,-15,86,8.9,-105],
+        [815,104,.85,2,17,94,7.3,120],
+        [910,170,.62,6,-13,84,8.4,-88],
+      ].filter((_,i) => !compact || i % 2 === 0).map(([x,y,s,d,drift,dropV,duration,spin],i)=>(
+        <BranchFlurryFlake
+          key={`mid-flurry-${i}`}
+          x={x as number}
+          y={y as number}
+          s={s as number}
+          delay={d as number}
+          drift={drift as number}
+          drop={dropV as number}
+          duration={duration as number}
+          spin={spin as number}
+        />
+      ))}
+      {[
+        [cover ? 138 : 138, cover ? 246 : 206, .46, 1.1, 16, cover ? 78 : 58, 6.6, 110],
+        [cover ? 860 : 862, cover ? 246 : 206, .46, 2.9, -16, cover ? 78 : 58, 6.9, -110],
+      ].map(([x,y,s,d,drift,dropV,duration,spin],i)=>(
+        <BranchFlurryFlake
+          key={`branch-flurry-${i}`}
+          x={x as number}
+          y={y as number}
+          s={s as number}
+          delay={d as number}
+          drift={drift as number}
+          drop={dropV as number}
+          duration={duration as number}
+          spin={spin as number}
+        />
+      ))}
     </>
   );
 };

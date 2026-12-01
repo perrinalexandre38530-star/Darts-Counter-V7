@@ -3,6 +3,7 @@ import type { ChallengeExportReport, ChallengeExportMetric } from './challengeRe
 // Translate authored labels at presentation time, never participant names or persisted data.
 // Historic French snapshots remain readable; the same projection is used for preview and export.
 const EN: Record<string,string> = {
+  'ORIGINE':'ORIGIN','Volées historiques vérifiées':'Verified historical visits','Replay historique vérifié':'Verified historical replay',
   'PÉRIMÈTRE ET QUALITÉ DES DONNÉES':'SCOPE AND DATA QUALITY', 'PARAMÈTRE':'PARAMETER', 'VALEUR':'VALUE',
   'RECORDS DU MATCH · MANCHES GAGNÉES':'MATCH RECORDS · WON LEGS', 'CAMP':'SIDE', 'MIN. FL.':'MIN. DARTS', '9 FL.':'9 DARTS', '12 FL.':'12 DARTS', '15 FL.':'15 DARTS', '18 FL.':'18 DARTS', 'ESTIMÉES':'ESTIMATED',
   'BILAN PRO · MATCH':'PRO MATCH SUMMARY', 'PARTICIPANT':'PARTICIPANT', 'FLÉCHETTES':'DARTS', 'BEST VOLÉE':'BEST VISIT',
@@ -22,7 +23,7 @@ const EN: Record<string,string> = {
   '* Score total / fléchettes complétées automatiquement : précision limitée':'* Total-score / automatically padded darts: limited accuracy',
 };
 const label=(v:string)=>Object.prototype.hasOwnProperty.call(EN,v)?EN[v]:v;
-function title(v:string){return v.startsWith('IMPACTS PAR SECTEUR · ')?'HITS BY SECTOR · '+v.slice('IMPACTS PAR SECTEUR · '.length):label(v);}
+function title(v:string){return v.startsWith('IMPACTS PAR SECTEUR · ')?'HITS BY SECTOR · '+v.slice('IMPACTS PAR SECTEUR · '.length):v.startsWith('DOUBLES · ')?'DOUBLES · '+v.slice('DOUBLES · '.length):label(v);}
 const decimal=(v:string)=>/^[-+]?\d+,\d+(?:\s*%|\*)?$/.test(v)?v.replace(',','.'):v;
 const configMetric=(m:ChallengeExportMetric)=>({...m,label:label(m.label),value:label(m.value)});
 export function presentX01ProReport(report:ChallengeExportReport,lang:string):ChallengeExportReport {

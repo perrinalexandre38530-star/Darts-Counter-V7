@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {createRequire} from "node:module";
+const require=createRequire(import.meta.url),ts=require("typescript");
+require.extensions[".ts"]=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,f);
+const {createCricketMatch,applyCricketHit,undoLastCricketHit}=require("../src/lib/cricketEngine.ts");
+const {cricketHistoryForPlayer,cricketDartPosition,cricketPhysicalHit,cricketGoalCredits}=require("../src/lib/cricketProProjection.ts");
+const {computeCricketLegStats}=require("../src/lib/cricketStats.ts");
+const players=[{id:"A",name:"A"},{id:"B",name:"B"}];
+let state=createCricketMatch(players);
+const events=[];
+function dart(target,mult,choice,special){
+  const before=state, idx=before.currentPlayerIndex, playerId=before.players[idx].id;
+  const position=cricketDartPosition(before,playerId);
+  state=applyCricketHit(before,target,mult,choice,special);
+  const goalCredits=cricketGoalCredits(before,state,idx);
+  const hit=cricketPhysicalHit(target,mult);
+  const ring=hit==="MISS"?"MISS":hit==="DBULL"?"DB":hit==="SBULL"?"SB":hit[0];
+  const event={legId:"leg",playerId,...position,segment:target||"MISS",ring,marks:goalCredits.reduce((s,e)=>s+e.marks,0),goalCredits,rawScore:target*mult,scoredPoints:state.players[idx].score-before.players[idx].score,closedSegmentNow:goalCredits.some(e=>e.closed),timestamp:events.length+1};
+  events.push(event);return event;
+}
+const a=dart(20,3); assert.equal(a.marks,3); assert.equal(a.goalCredits[0].closed,true);
+const off=dart(1,3);assert.equal(off.marks,0);assert.equal(off.ring,"T");
+dart(0,1);dart(19,2);dart(18,1);dart(25,2);const again=dart(20,3);
+assert.equal(again.visitIndex,1);assert.equal(again.dartIndex,0);
+assert.deepEqual(cricketHistoryForPlayer(state,"A").map(h=>cricketPhysicalHit(h.target,h.mult)),["T20","T1","MISS","T20"]);
+assert.deepEqual(cricketHistoryForPlayer(state,"B").map(h=>cricketPhysicalHit(h.target,h.mult)),["D19","S18","DBULL"]);
+let stats=computeCricketLegStats("leg","A",events);
+assert.equal(stats.darts,4);assert.equal(stats.visits,2);assert.equal(stats.totalMarks,6);assert.equal(stats.mpr,3);assert.equal(stats.totalPoints,60);assert.equal(stats.hitRate,.75);
+state=undoLastCricketHit(state);events.pop();
+assert.equal(cricketHistoryForPlayer(state,"A").length,3);assert.equal(cricketDartPosition(state,"A").visitIndex,1);
+assert.equal(computeCricketLegStats("leg","A",events).darts,3);
+state=createCricketMatch(players,{targets:[1,15,25],extended:true});
+events.length=0;
+const extended=dart(1,2);assert.deepEqual(extended.goalCredits,[{segment:1,marks:1,closed:false},{segment:26,marks:1,closed:false}]);
+const bull=dart(25,2,"double");assert.deepEqual(bull.goalCredits,[{segment:26,marks:1,closed:false}]);
+stats=computeCricketLegStats("leg","A",events);assert.equal(stats.perSegment[1].marks,1);assert.equal(stats.perSegment[26].marks,2);
+assert.equal(stats.darts,2);assert.equal(stats.totalMarks,3);
+state=createCricketMatch(players,{doubleOnly:true});
+events.length=0;
+assert.equal(dart(20,1).marks,0);assert.equal(dart(20,2).marks,1);
+const legacy={...events[0],goalCredits:undefined,segment:1,marks:1};
+assert.equal(computeCricketLegStats("leg","A",[legacy]).perSegment[1].marks,1);
+assert.equal(computeCricketLegStats("leg","A",[{...legacy,legId:"other"}]).darts,0);
+const sources=["src/lib/cricketStats.ts","src/lib/cricketProProjection.ts","src/hooks/useCricketStatsRecorder.ts","src/pages/CricketPlay.tsx","src/pages/CricketMatchDetail.tsx"];
+for(const file of sources){
+ const source=ts.createSourceFile(file,fs.readFileSync(new URL("../"+file,import.meta.url),"utf8"),ts.ScriptTarget.Latest,true,file.endsWith(".tsx")?ts.ScriptKind.TSX:ts.ScriptKind.TS);
+ assert.deepEqual(source.parseDiagnostics.map(d=>d.messageText),[],file);
+}
+console.log("Cricket PRO P1: ownership, visit order, undo, off-target impacts, classic/extended/double-only goal credits, legacy guard and syntax — OK");

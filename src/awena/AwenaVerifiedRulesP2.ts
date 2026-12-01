@@ -1,3 +1,5 @@
+import { adventureGuide } from "./AwenaAdventureP24";
+import { hiddenGuide } from "./AwenaHiddenP23";
 import { RECENT_RULES } from "./AwenaRecentVariantsP2B";
 import { CRICKET_RULE_VARIANT_BY_GAME, CRICKET_VARIANT_RULES } from '../lib/cricketVariantRules';
 import { ptit1RulesMarkdown, ptit1RulesCopy } from '../games/ptit1/ptit1LocalizedRules';
@@ -46,9 +48,11 @@ for (const [id, variant] of Object.entries(CRICKET_RULE_VARIANT_BY_GAME)) {
 }
 export function verifiedRuleSummary(id: string): string | undefined {
  if (id === 'ptit_hun') { const copy = ptit1RulesCopy('fr'); return `${copy.principle} ${copy.victory}`; }
- return RECENT_RULES[id]?.summary || sheets[id]?.summary;
+ return adventureGuide(id)?.[0] || hiddenGuide(id)?.[0] || RECENT_RULES[id]?.summary || sheets[id]?.summary;
 }
 export function verifiedRuleDetails(id: string): string | undefined {
  if (id === 'ptit_hun') return ptit1RulesMarkdown('fr');
+ const guide = adventureGuide(id) || hiddenGuide(id);
+ if (guide) return `## BUT DU JEU\n${guide[0]}\n\n## RÈGLES ET BARÈMES\n${guide[1]}`;
  return (RECENT_RULES[id] || sheets[id])?.sections.map(([title, body]) => `## ${title}\n${body}`).join('\n\n');
 }

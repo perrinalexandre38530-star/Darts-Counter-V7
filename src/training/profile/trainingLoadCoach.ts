@@ -21,6 +21,7 @@ export type TrainingLoadSummary = {
   recentPerformance: number;
   previousPerformance: number;
   formDelta: number;
+  formSamples: number;
   status: TrainingLoadStatus;
   statusLabel: string;
   statusMessage: string;
@@ -75,9 +76,11 @@ export function buildTrainingLoadSummary(
   const hoursSinceLastSession = latest ? Math.max(0, (now - latest.endedAt) / 3_600_000) : null;
 
   const comparable = latest ? sorted.filter(row=>comparableTrainingPrograms(row,latest)) : [];
-  const recentPerformance = average(comparable.slice(0, 3).map((row) => row.performanceScore));
-  const previousPerformance = average(comparable.slice(3, 6).map((row) => row.performanceScore));
-  const formDelta = comparable.length >= 4 ? recentPerformance - previousPerformance : 0;
+  const n = Math.min(3, Math.floor(comparable.length / 2));
+  const formSamples = n >= 2 ? n : 0;
+  const recentPerformance = average(comparable.slice(0, formSamples || 3).map((row) => row.performanceScore));
+  const previousPerformance = formSamples ? average(comparable.slice(formSamples, formSamples * 2).map((row) => row.performanceScore)) : 0;
+  const formDelta = formSamples ? recentPerformance - previousPerformance : 0;
 
   const weeklyRatio = last7.length / target;
   const recoverySignal = last24.length >= 2 || (hoursSinceLastSession !== null && hoursSinceLastSession < 8);
@@ -132,6 +135,7 @@ export function buildTrainingLoadSummary(
     recentPerformance,
     previousPerformance,
     formDelta,
+    formSamples,
     status,
     statusLabel,
     statusMessage,

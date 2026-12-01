@@ -6,6 +6,8 @@ const provider=(r:Row)=>text(r.sourceName).toLowerCase();
 export function stableFixtureMatchId(row:Row, kind:'fixture'|'result'|'live'):string|null {
  const source=provider(row), id=text(row.id);
  if(!id)return null;
+ if(id.startsWith("managed-"))return JSON.stringify(["managed",id]);
+ if(source==="table tennis api"&&!/^tt-(?:result-)?\d+$/.test(id))return JSON.stringify([source,id]);
  if(source==='dartconnect' && id.startsWith('dartconnect-match-'))return JSON.stringify([source,id]);
  if(source==='dartsapi' && !/^darts-(?:result-)?\d+$/.test(id))return JSON.stringify([source,id]);
  if(source==='dartup'){

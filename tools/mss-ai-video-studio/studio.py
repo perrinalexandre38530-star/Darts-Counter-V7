@@ -14,6 +14,7 @@ import animate
 import face
 import ltx
 import blender_engine
+import postproduction
 from effects import MOTIONS, TRANSITIONS, motion_filter, fade_filter, total_frames, dissolve_graph, awena_filter
 
 FORMATS = {'16:9': (1920,1080), '9:16': (1080,1920), '1:1': (1080,1080)}
@@ -35,6 +36,8 @@ def render(project, output, base=Path.cwd(), progress=print):
         p = (base / path).expanduser().resolve()
         if not p.is_file(): raise FileNotFoundError(p)
         return p
+    post=postproduction.options(project)
+    if (post["rife"] or post["upscale"] or post["grade"]!="none") and not any(s.get("engine") in postproduction.ENGINES for s in scenes): raise ValueError("Post-production IA : ajouter au moins un plan généré.")
     prepared=[]
     for s in scenes:
         d=float(s.get('seconds',5))
@@ -107,6 +110,8 @@ def render(project, output, base=Path.cwd(), progress=print):
                 if i not in lip_tracks: raise RuntimeError('Piste de synchronisation absente.')
                 voice=base/f'lip-voice-{i+1}.wav'; shutil.copyfile(lip_tracks[i],voice)
                 img=face.musetalk(img,voice,base/f'musetalk-{i+1}.mp4',frames,progress)
+            if ai in postproduction.ENGINES and (post["rife"] or post["upscale"] or post["grade"]!="none"):
+                img=postproduction.render(img,base/f"post-{i+1}.mp4",frames,post,progress)
             vf=motion_filter(w,h,frames,'static' if kind in ('clip','cinema') else motion)
             if kind in ('clip','cinema'): vf+=',fps=30,tpad=stop_mode=clone:stop_duration=0.1'
             if kind=='awena':

@@ -1,3 +1,4 @@
+import { adventureGuide } from "../awena/AwenaAdventureP24";
 import { hiddenGuide, hiddenSettings } from "../awena/AwenaHiddenP23";
 import { publishP19 } from "../awena/AwenaCoachP19";
 import "./wave61/MexicainFiesta.css";
@@ -1571,12 +1572,29 @@ export default function Wave61SharedPlay(props: any) {
     : adviceText;
 
   React.useEffect(() => {
-    if (state.phase !== "playing" || !activePlayer || activeIsBot || !targetAdviceEnabled || (!["shove_a_penny","mexicain"].includes(spec.id) && !Object.prototype.hasOwnProperty.call(P22_RULES, spec.id) && !hiddenGuide(spec.id))) return;
+    if (state.phase !== "playing" || !activePlayer || activeIsBot || !targetAdviceEnabled || (!["shove_a_penny","mexicain"].includes(spec.id) && !Object.prototype.hasOwnProperty.call(P22_RULES, spec.id) && !hiddenGuide(spec.id) && !adventureGuide(spec.id))) return;
     return publishP19("wave61_play", () => {
       const hidden = hiddenGuide(spec.id);
       if (hidden) return {route:"wave61_play",sport:"darts",key:`${matchIdRef.current}-${spec.id}-${state.turnIndex}-${activePlayer.id}`,
         title:`${spec.label} · CONSEIL`, situation:`Manche ${state.roundIndex + 1} · ${currentThrow.length}/3 fléchettes saisies.`,
         advice:hidden[0], detail:`${hidden[1]} ${hiddenSettings(spec.id, state.config.modeOptions, state.config.difficulty)} Les impacts saisis restent provisoires jusqu'à validation. AWENA ne révèle pas les solutions ni les informations privées.`};
+      const adventure = adventureGuide(spec.id);
+      if (adventure) {
+        const metric = wave61PrimaryMetric(state, activePlayer.id);
+        const visits = state.visits || [];
+        let last: (typeof visits)[number] | undefined;
+        for (let i = visits.length - 1; i >= 0; i--) {
+          if (String(visits[i].playerId) === String(activePlayer.id)) { last = visits[i]; break; }
+        }
+        const events = (last?.events || []).filter((event): event is string => typeof event === "string" && !!event.trim());
+        return {route:"wave61_play",sport:"darts",key:`${matchIdRef.current}-${spec.id}-${state.turnIndex}-${activePlayer.id}`,
+          title:`${spec.label} · CONSEIL`,
+          situation:`${activePlayer.name} · ${metric.label} : ${metric.value} · ${metric.sub} · ${currentThrow.length}/3 fléchettes saisies.`,
+          advice: `${adventure[0]} ${target?.label ? `Objectif actuel : ${target.label}.` : ""}`,
+          detail:[adventure[1], `Variante : ${state.config.variantId || "non précisée"}. Difficulté : ${state.config.difficulty}.`,
+            last ? `Dernière volée validée : ${events.length ? events.join(" ; ") : "aucun événement explicatif enregistré"}.` : "Aucune volée antérieure validée pour ce joueur.",
+            "Les fléchettes saisies restent provisoires jusqu'à validation."].join("\n\n")};
+      }
       const shove = spec.id === "shove_a_penny";
       if (Object.prototype.hasOwnProperty.call(P22_RULES, spec.id)) {
         // Read only the active player's most recent validated visit, on demand.
@@ -1934,7 +1952,7 @@ export default function Wave61SharedPlay(props: any) {
       : `🇲🇽 ${mexCompletedRound.losers.map((id:string) => next.players.find((p) => p.id === id)?.name || id).join(", ")} : −${mexCompletedRound.lifeLoss} vie(s)`;
     setNotice(seriesNotice || (committed.phase === "finished" ? `🏆 ${next.players.find((p) => p.id === next.winnerId)?.name || "Victoire"} remporte ${spec.label}` : mexRoundNotice || (last?.events || []).join(" · ")));
     playWave61FeedbackTone(wave61ToneForVisit(next, last), wave61SfxEnabled);
-    if (awenaCommentaryEnabled && spec.id !== "shove_a_penny") {
+    if (awenaCommentaryEnabled && spec.id !== "shove_a_penny" && !hiddenGuide(spec.id)) {
       const comment = buildWave61VisitComment(next, last);
       if (comment && awena?.say) {
         lastVoiceAtRef.current = Date.now();
@@ -2102,7 +2120,7 @@ export default function Wave61SharedPlay(props: any) {
       ? (shoveRule === "traditional"
         ? "Choisis librement une case de 1 à 9 encore ouverte. Trois marques ferment une case ; une marque de victoire doit être obtenue par toi-même."
         : "Ferme la case " + (shoveCurrentTarget === 25 ? "BULL" : shoveCurrentTarget ?? "finale") + " avant de passer à la suivante.")
-      : buildWave61Advice(state);
+      : (hiddenGuide(spec.id)?.[0] || buildWave61Advice(state));
     if (!advice) return;
     setAdviceText(advice);
     playWave61FeedbackTone("turn", wave61SfxEnabled);

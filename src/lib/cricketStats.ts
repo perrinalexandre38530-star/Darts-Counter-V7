@@ -6,8 +6,10 @@
 // - Agrégat profil (CricketProfileStats) + KPIs globaux
 // ============================================
 
+import type { CricketGoalCredit } from "./cricketProProjection";
+
 // Segments utiles en Cricket
-export type CricketSegmentId = 15 | 16 | 17 | 18 | 19 | 20 | 25; // 25 = Bull
+export type CricketSegmentId = number; // 1..20, 25=Bull, 26..28=objectifs virtuels
 
 export type CricketRing =
   | "S" // simple
@@ -37,7 +39,8 @@ export type CricketDartEvent = {
   ring: CricketRing;
 
   // LOGIQUE CRICKET
-  marks: number; // 0..3 (DB = 2 marks sur bull)
+  marks: number; // marques créditées par les règles (peut dépasser 3 en variante)
+  goalCredits?: CricketGoalCredit[]; // nouveau journal, distinction impact / objectifs
   rawScore: number; // points théoriques (ex: T20 => 60)
   scoredPoints: number; // points réellement ajoutés (0 si pas de score)
 
@@ -144,12 +147,10 @@ export function computeCricketLegStats(
     cutThroat?: boolean;
   }
 ): CricketLegStats {
-  const playerEvents = events.filter((e) => e.playerId === playerId);
+  const playerEvents = events.filter((e) => e.playerId === playerId && (!e.legId || e.legId === legId));
 
   const darts = playerEvents.length;
-  const visits = playerEvents.length
-    ? 1 + Math.max(...playerEvents.map((e) => e.visitIndex))
-    : 0;
+  const visits = new Set(playerEvents.map(e => e.visitIndex)).size;
 
   let totalMarks = 0;
   let totalPoints = 0;
@@ -179,18 +180,20 @@ export function computeCricketLegStats(
     if (e.ring !== "MISS") hits++;
     if (e.scoredPoints > 0 || ((e as any).inflictedPoints ?? 0) > 0) scoringHits++;
 
-    if (e.segment !== "MISS") {
-      const segId = e.segment as CricketSegmentId;
-      const segStats = perSegment[segId];
-
-      segStats.marks += e.marks;
-      segStats.pointsScored += e.scoredPoints;
-
-      if (segStats.firstHitVisitIndex === undefined && e.marks > 0) {
+    const credits = e.goalCredits ?? (e.segment !== "MISS" ? [
+      { segment: e.segment, marks: e.marks, closed: e.closedSegmentNow }
+    ] : []);
+    for (const credit of credits) {
+      const segId = credit.segment;
+      if (!Number.isInteger(segId) || !((segId >= 1 && segId <= 20) || (segId >= 25 && segId <= 28))) continue;
+      const segStats = perSegment[segId] ??= { segment: segId, marks: 0, closes: 0, pointsScored: 0 };
+      segStats.marks += credit.marks;
+      // A score increase belongs to the physical numeric target, not a simultaneous virtual objective.
+      if (segId === e.segment) segStats.pointsScored += e.scoredPoints;
+      if (segStats.firstHitVisitIndex === undefined && credit.marks > 0) {
         segStats.firstHitVisitIndex = e.visitIndex;
       }
-
-      if (e.closedSegmentNow) {
+      if (credit.closed) {
         segStats.closes = 1;
         if (segStats.firstCloseVisitIndex === undefined) {
           segStats.firstCloseVisitIndex = e.visitIndex;

@@ -110,3 +110,51 @@ export function historicalRhythm(rows:readonly TrainingDetailedSession[]) {
   }
   return {sessions,slots:slots.map(s=>({...s,average:s.count?s.points/s.count:null,deviation:s.count>=2?Math.sqrt(Math.max(0,s.sumSquares/s.count-(s.points/s.count)**2)):null,missRate:s.count?100*s.misses/s.count:null}))};
 }
+
+export type EquipmentSample = {
+  key:string; name:string; sessions:number;
+};
+const equipmentKey=(r:TrainingDetailedSession)=>r.dartSet?.id?JSON.stringify([r.dartSet.id,r.dartSet.weightGrams??null]):null;
+export function equipmentOptions(rows:readonly TrainingDetailedSession[]):EquipmentSample[] {
+  const groups=trainingComparisonGroups(rows);
+  if(groups.length!==1)return [];
+  const sets=new Map<string,EquipmentSample>();
+  for(const row of groups[0].rows){
+    const key=equipmentKey(row);if(!key||!row.dartSet)continue;
+    const existing=sets.get(key);
+    if(existing)existing.sessions++;
+    else sets.set(key,{key,name:row.dartSet.name+(row.dartSet.weightGrams!=null?` · ${row.dartSet.weightGrams} g`:' · poids inconnu'),sessions:1});
+  }
+  return [...sets.values()];
+}
+/** Equal numbers of recent, measurable sessions per set and per metric.
+ * Descriptive only: a difference is not evidence that the hardware caused it. */
+export function pairedEquipmentComparison(rows:readonly TrainingDetailedSession[],left:string,right:string){
+  const groups=trainingComparisonGroups(rows);
+  if(groups.length!==1||!left||!right||left===right)return null;
+  const sets=equipmentOptions(groups[0].rows);
+  const a=sets.find(x=>x.key===left),b=sets.find(x=>x.key===right);
+  if(!a||!b)return null;
+  const lists=[left,right].map(key=>groups[0].rows.filter(r=>equipmentKey(r)===key));
+  const performance=(r:TrainingDetailedSession):number|null=>{
+    const v=r.metrics?.performanceScore;
+    return typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=100?v:null;
+  };
+  const eligiblePrecision=lists.map(list=>list.filter(r=>comparisonPrecision(r)!==null));
+  const eligiblePerformance=lists.map(list=>list.filter(r=>performance(r)!==null));
+  const precisionN=Math.min(5,...eligiblePrecision.map(x=>x.length));
+  const performanceN=Math.min(5,...eligiblePerformance.map(x=>x.length));
+  const successN=Math.min(5,...lists.map(x=>x.length));
+  const sides=[a,b].map((set,i)=>{
+    const precisionRows=eligiblePrecision[i].slice(0,precisionN);
+    const performanceRows=eligiblePerformance[i].slice(0,performanceN);
+    const darts=precisionRows.reduce((n,r)=>n+r.darts,0),hits=precisionRows.reduce((n,r)=>n+r.hits,0);
+    return {...set,darts,hits,precision:darts?100*hits/darts:null,
+      performance:performanceN?performanceRows.reduce((n,r)=>n+performance(r)!,0)/performanceN:null,
+      successes:lists[i].slice(0,successN).filter(r=>r.success).length,
+      lastUsed:lists[i][0].endedAt};
+  });
+  const deltaPrecision=precisionN>=2&&sides.every(x=>x.darts>=30)&&sides[0].precision!==null&&sides[1].precision!==null?sides[1].precision-sides[0].precision:null;
+  const deltaPerformance=performanceN>=2&&sides[0].performance!==null&&sides[1].performance!==null?sides[1].performance-sides[0].performance:null;
+  return {sides,precisionN,performanceN,successN,deltaPrecision,deltaPerformance};
+}

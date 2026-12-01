@@ -27,14 +27,15 @@ function ResultPill({ success }: { success: boolean | null }) {
 function ExerciseResultRow({ row, number }: { row: TrainingSessionExerciseRow; number: number }) {
   const value = (n: number | null, unit: string = "") => n === null ? "—" : `${Math.round(n)}${unit}`;
   const accuracyColor = row.accuracy === null ? "inherit" : cyan;
-  return <div style={{ padding: "11px 10px", borderRadius: 11, border: "1px solid rgba(39,220,255,.13)", background: "linear-gradient(110deg,rgba(18,47,60,.45),rgba(10,14,24,.62))", minWidth: 0 }}>
-    <div style={{ display: "flex", gap: 9, alignItems: "center", minWidth: 0, justifyContent: "space-between" }}>
+  return <details className="mssTrainingP25ExerciseResult">
+    <summary className="mssTrainingP25ExerciseSummary">
       <div style={{ minWidth: 0, flex: 1, display: "flex", alignItems: "center", gap: 9 }}>
         <span style={{ width: 26, height: 26, borderRadius: 7, flex: "0 0 26px", display: "grid", placeItems: "center", background: "rgba(39,220,255,.10)", border: "1px solid rgba(39,220,255,.35)", color: cyan, fontSize: 12, fontWeight: 900 }}>{number}</span>
         <span style={{ minWidth: 0, fontSize: 12.5, fontWeight: 850, lineHeight: 1.25, overflowWrap: "anywhere" }}>{row.title}</span>
       </div>
+      <span className="mssTrainingP25ExerciseScore">{value(row.performance,"/100")}</span>
       <ResultPill success={row.success}/>
-    </div>
+    </summary>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 5, marginTop: 10 }}>
       {([
         ["PERF.", value(row.performance, "/100"), "#f5f9ff"],
@@ -53,7 +54,7 @@ function ExerciseResultRow({ row, number }: { row: TrainingSessionExerciseRow; n
     </div>}
     {!!row.aggregatedDarts && <div style={{ marginTop: 6, fontSize: 10, color: "#ffd86b" }}>Saisie du score global : {row.aggregatedDarts} fléchette(s) sans détail S/D/T.</div>}
     {row.darts === null && <div style={{ marginTop: 6, fontSize: 10, color: "#c6d0db" }}>Détail indisponible pour cet ancien enregistrement.</div>}
-  </div>;
+  </details>;
 }
 
 /** Display-only, no writes to Training stats or competitive match History. */
@@ -81,14 +82,14 @@ export default function TrainingSessionResultsCard({ card, allCards = [], expand
       {previous.accuracyDelta !== null && <strong className={previous.accuracyDelta > 0 ? "isUp" : previous.accuracyDelta < 0 ? "isDown" : ""}>PRÉC. {delta(previous.accuracyDelta)} pts</strong>}
       <strong>OBJECTIFS {delta(previous.successesDelta)}</strong>
     </div>}
-    {expanded && latest && <section className="mssTrainingSessionCoach" aria-label="Prochaine étape conseillée par les résultats">
-      <div className="mssTrainingSessionCoachTitle">◎ BILAN & PROCHAINE ÉTAPE</div>
+    {expanded && latest && <details className="mssTrainingSessionCoach mssTrainingDetailAccordionP13" aria-label="Prochaine étape conseillée par les résultats">
+      <summary><HubGlyph name="coach" size={24}/> CONSEIL AWENA</summary>
       <p>{insight.guidance}</p>
       {insight.aggregatedDarts > 0 && <small>Précision partielle ou indisponible : {insight.aggregatedDarts} fléchettes saisies par total.</small>}
       {insight.weakest && insight.weakest.score < 70 && onFocusExercise &&
         <button type="button" className="mssTrainingFocusExercise" onClick={() => onFocusExercise(insight.weakest!.exerciseId)}>RETRAVAILLER CET EXERCICE ›</button>}
       {onNextAction && <button type="button" onClick={onNextAction}>VOIR LA SUITE AVEC AWENA ›</button>}
-    </section>}
+    </details>}
     {expanded && <section aria-label={`Statistiques détaillées de ${card.title}`} style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid rgba(39,220,255,.20)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 11, fontSize: 12, fontWeight: 950 }}><HubGlyph name="exercises" size={18}/> DÉTAIL PAR EXERCICE</div>
       <div className="mssTrainingHistoryMetricsP15"><StatBox icon="➤" label="Fléchettes" value={String(card.darts)}/><StatBox icon="★" label="Objectifs réussis" value={`${card.successes}/${card.count}`}/></div>

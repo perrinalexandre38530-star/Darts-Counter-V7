@@ -218,7 +218,7 @@ Ma couche Guide Utilisateur V9.2 ajoute **${awenaUserGuideV92Count()} sujets pra
 
   // Une question sur un défi CHALLENGE précis passe par le guide partagé avec l'UI.
   // Prioritaire sur la correspondance générique des autres modes Awena.
-  const challengeReply=answerAwenaChallengeQuestion(followup && previousTopic === "challenge:dont-break-the-chain:rules-summary" ? "NE BRISE PAS LA CHAÎNE ! — règles détaillées" : question);
+  const challengeReply=answerAwenaChallengeQuestion(followup && previousTopic === "challenge:dont-break-the-chain:rules-summary" ? "NE BRISE PAS LA CHAÎNE ! — règles détaillées" : followup && previousTopic === "challenge:fish-the-fish:rules-summary" ? "FISH THE FISH — règles détaillées" : question);
   if(challengeReply)return challengeReply;
 
   // V9.3 MODE PRECISION : les trois actions RÈGLES / CONFIGURATION / RECORDS

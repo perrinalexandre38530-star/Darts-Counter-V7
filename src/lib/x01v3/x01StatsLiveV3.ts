@@ -96,7 +96,7 @@ function normalizeOutModeForCheckout(input: any): "simple" | "double" | "master"
 }
 
 function isCheckoutFinishableScore(score: number, outMode: any): boolean {
-  if (!Number.isFinite(score) || score <= 1 || score > 170) return false;
+  if (!Number.isInteger(score) || score <= 0 || score > 180) return false;
   return !!getAdaptiveCheckoutSuggestionV3({
     score,
     dartsLeft: 3,

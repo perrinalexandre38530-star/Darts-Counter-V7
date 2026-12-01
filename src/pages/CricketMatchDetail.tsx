@@ -117,7 +117,13 @@ function buildPlayerStats(record: any, p: any) {
   const leg = p?.legStats || {};
   const hitsRaw = Array.isArray(p?.hits) ? p.hits : [];
   const ev = playerEvents(record, pid);
-  const parsedHits = hitsRaw.length ? hitsRaw.map(parseHit) : ev;
+  const compactDarts = compactGet(cp, "legstats_darts", "leg_darts");
+  const expectedDarts = Number(leg?.darts ?? (compactDarts > 0 ? compactDarts : p?.darts));
+  const knownDarts = Number.isInteger(expectedDarts) && expectedDarts >= 0;
+  // A legacy hits array can contain the entire match instead of the player's darts.
+  const parsedHits = ev.length && (!knownDarts || ev.length === expectedDarts)
+    ? ev : hitsRaw.length && (!knownDarts || hitsRaw.length === expectedDarts)
+    ? hitsRaw.map(parseHit) : [];
 
   const marksBySegment: Record<string, number> = {};
   for (const seg of SEGMENTS) {
@@ -141,7 +147,7 @@ function buildPlayerStats(record: any, p: any) {
 
   // legStats is per-player. Some legacy/recovered cricketStats.darts values are
   // match-wide and were copied onto both players, so never prefer them over legStats.
-  const darts = n(leg?.darts, n(compactGet(cp, "legstats_darts", "leg_darts"), n(p?.darts, n(cricket?.darts, parsedHits.length))));
+  const darts = n(leg?.darts, compactGet(cp, "legstats_darts", "leg_darts") || n(p?.darts, n(cricket?.darts, parsedHits.length)));
   const visits = n(leg?.visits, compactGet(cp, "legstats_visits", "leg_visits")) || (darts ? Math.ceil(darts / 3) : 0);
   const mpr = n(leg?.mpr, n(cricket?.mpr, compactGet(cp, "legstats_mpr", "leg_mpr"))) || (visits ? totalMarks / visits : 0);
   const hitRateRaw = n(leg?.hitRate, n(cricket?.hitRate, compactGet(cp, "legstats_hitrate", "leg_hitrate")));
@@ -162,7 +168,7 @@ function buildPlayerStats(record: any, p: any) {
   // Old recovery snapshots kept only one match-wide hitSummary (114 darts) duplicated
   // on both players, so using it here would fabricate individual ring statistics.
   const rings = { S: 0, D: 0, T: 0, BULL: 0, DBULL: 0, MISS: 0 };
-  let ringsAvailable = parsedHits.length > 0;
+  let ringsAvailable = parsedHits.length > 0 && (!darts || parsedHits.length === darts);
   if (ringsAvailable) {
     for (const h of parsedHits) {
       const r = String(h?.ring || "MISS").toUpperCase();
@@ -178,7 +184,7 @@ function buildPlayerStats(record: any, p: any) {
     // Accept it only if its dart count matches this player's leg dart count.
     const hs = p?.hitSummary && typeof p.hitSummary === "object" ? p.hitSummary : null;
     const hsDarts = n(hs?.darts);
-    if (hs && darts > 0 && hsDarts > 0 && Math.abs(hsDarts - darts) <= 1) {
+    if (hs && darts > 0 && hsDarts > 0 && hsDarts === darts) {
       rings.S = n(hs?.S ?? hs?.s);
       rings.D = n(hs?.D ?? hs?.d);
       rings.T = n(hs?.T ?? hs?.t);

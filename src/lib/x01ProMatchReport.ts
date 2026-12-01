@@ -87,7 +87,7 @@ export function buildX01ProMatchReport(config: X01ConfigV3, state: X01MatchState
   const players:ChallengeExportPlayer[]=sides.map(side=>{
     const list=visits.filter(v=>v.sideId===side.id), s=summarizeFloatingVisits(list,config.outMode), f9=summarizeOpeningNine(legs,v=>v.sideId===side.id);
     const id=side.id.slice(side.id.indexOf(':')+1);
-    const setsWon=(teams?state.teamSetsWon:state.setsWon)?.[id];
+    const setsWon=incomplete?undefined:(teams?state.teamSetsWon:state.setsWon)?.[id];
     const wins=incomplete?null:usedLegs.filter(l=>l.visits.find(v=>v.finish)?.sideId===side.id).length;
     const metrics=[metric('SETS REMPORTÉS',fmt(setsWon)),metric('LEGS REMPORTÉS',fmt(wins)),metric('AVG3',estimate(s,s.avg,true)),metric('FIRST 9',fmt(f9.avg,true)+(f9.avg!=null&&f9.estimated?'*':'')),metric('PTS MARQUÉS',fmt(s.points)),metric('BEST VOLÉE',s.visits?fmt(s.best):'—'),metric('CHECKOUT',s.finishes?fmt(s.bestFinish):'—'),metric('FLÉCHETTES',estimate(s,s.darts)),metric('180',fmt(s.buckets[4])),metric('140+',fmt(s.buckets[3]+s.buckets[4]))];
     return {name:side.name,participantId:id,score:setsWon??Number.NaN,scoreDisplay:`${fmt(setsWon)} SETS · ${fmt(wins)} LEGS`,accuracy:null,darts:s.estimated?null:s.darts,bestStreak:null,avgVisit:s.avg,metrics,headlineMetrics:metrics.slice(2,6),visits:[]};
@@ -105,8 +105,11 @@ export function buildArchivedX01ProMatchReport(config:X01ConfigV3,state:X01Match
 
 export function readX01ProMatchReport(value: unknown): X01ProMatchReportV1 | undefined {
   const v = value as X01ProMatchReportV1|undefined;
-  if(v?.version!==1 || !Array.isArray(v.report?.players) || !Array.isArray(v.report?.details) || !v.report.players.length || typeof v.report.title!=='string') return undefined;
-  if(!v.report.players.every(p=>p&&typeof p.name==='string'&&Array.isArray(p.metrics)&&Array.isArray(p.visits))) return undefined;
-  if(!v.report.details.every(d=>d&&typeof d.title==='string'&&Array.isArray(d.columns)&&Array.isArray(d.rows)&&d.rows.every(r=>Array.isArray(r)))) return undefined;
+  const strings=(a:unknown):a is string[]=>Array.isArray(a)&&a.every(x=>typeof x==='string');
+  const metrics=(a:unknown)=>Array.isArray(a)&&a.every(m=>m&&typeof m.label==='string'&&typeof m.value==='string');
+  const r=v?.report;
+  if(v?.version!==1||typeof v.incomplete!=='boolean'||typeof v.estimated!=='boolean'||!r||typeof r.title!=='string'||typeof r.date!=='string'||typeof r.unit!=='string'||!Number.isSafeInteger(r.rounds)||r.rounds<0||!metrics(r.highlight)||!Array.isArray(r.players)||!r.players.length||!Array.isArray(r.details)||(r.configSummary!==undefined&&!metrics(r.configSummary)))return undefined;
+  if(!r.players.every(p=>p&&typeof p.name==='string'&&metrics(p.metrics)&&(p.headlineMetrics===undefined||metrics(p.headlineMetrics))&&Array.isArray(p.visits)&&p.visits.every(n=>typeof n==='number'&&Number.isFinite(n))))return undefined;
+  if(!r.details.every(d=>d&&typeof d.title==='string'&&strings(d.columns)&&d.columns.length>0&&Array.isArray(d.rows)&&d.rows.every(row=>strings(row)&&row.length===d.columns.length)&&(d.note===undefined||typeof d.note==='string')))return undefined;
   return v;
 }

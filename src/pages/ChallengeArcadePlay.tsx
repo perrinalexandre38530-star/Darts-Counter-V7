@@ -1,3 +1,4 @@
+import { publishP19 } from '../awena/AwenaCoachP19';
 import {FISH_ID,fishDarts,fishMinutes,fishAttempts,fishConfigKey,evaluateFish,fishPoints,fishNextAim,fishCheckoutRoute,fishAimLabel,fishHasClock} from '../lib/challengeFishTheFish';
 import {useLangOptional} from '../contexts/LangContext';
 import {chainUi,localizedChainTitle,localizedChainFormat,localizedChainRule} from '../i18n/challengeChainTranslations';
@@ -128,6 +129,20 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const finishLeader=standings[0];
  const fishLive=isFish?evaluateFish([...currentPlayerHits,...chainDraft],rules,activeId||undefined):null;
  const fishDraftEnd=Boolean(fishLive&&chainDraft.length&&(fishLive.visitSlot===0||fishLive.complete));
+ React.useEffect(()=>{
+  if(!isFish||!fishLive||!activeId||!active||active.player.isBot||finished||isHistoryView)return;
+  return publishP19('challenge_play',()=>{
+   const f=fishLive;
+   const pending=chainDraft.length>0;
+   const left=Math.min(3-f.visitSlot,fishDarts(rules)-f.dartsInAttempt);
+   const route=fishCheckoutRoute(f.remaining,left);
+   const advice=f.complete?'La session est terminée.':fishDraftEnd?'Valide la volée avant de poursuivre.':!fishRunning?'Démarre ou reprends le défi.':route.length?`Sortie possible : ${route.map(fishAimLabel).join(' → ')}.`:`Cible de préparation : ${fishAimLabel(fishNextAim(f.remaining,left))}.`;
+   return {route:'challenge_play',sport:'darts',key:`fish-${sessionId}-${activeId}`,title:'FISH THE FISH · CONSEIL',
+    situation:`${pending?'Projection avant validation':'État validé'} : reste ${f.remaining}, ${f.dartsInAttempt}/${fishDarts(rules)} fléchettes dans l’essai, ${f.finishes} finish(s), ${f.score} points.`,
+    advice,detail:`Double Out obligatoire. Un dépassement, un reste de 1 ou un zéro sans double annule la volée. Après un finish ou la limite de fléchettes, un nouvel essai repart à 170. Meilleur finish : ${f.bestDarts??'aucun'} ; BUST : ${f.busts}. ${pending?'Les impacts saisis ne sont pas encore validés.':''}`};
+  });
+ },[isFish,fishLive,activeId,active,finished,isHistoryView,chainDraft.length,fishDraftEnd,fishRunning,rules,sessionId]);
+
  const fishDraftRef=React.useRef(chainDraft);fishDraftRef.current=chainDraft;
  const fishElapsedRef=React.useRef(fishElapsed);fishElapsedRef.current=fishElapsed;
  const fishSeconds=fishMinutes(rules)*60;

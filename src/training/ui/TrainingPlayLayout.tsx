@@ -68,12 +68,25 @@ export default function TrainingPlayLayout({
   const { theme } = useTheme();
   const awena = useAwenaOptional();
   const [panel, setPanel] = React.useState<"stats" | "performance" | "records" | "rules" | "actions" | "config" | "player" | "plan" | "compare" | null>(null);
+  const panelOpen=panel!==null;
   React.useEffect(() => {
-    if (!panel) return;
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setPanel(null); };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [panel]);
+    if (!panelOpen || typeof document==="undefined") return;
+    const previous=document.activeElement as HTMLElement|null;
+    const dialog=document.querySelector<HTMLElement>(".mssTrainingStatsSheetP18");
+    dialog?.querySelector<HTMLElement>('[aria-label="Fermer"]')?.focus();
+    const onKey=(event:KeyboardEvent)=>{
+      if(event.key==="Escape"){event.preventDefault();setPanel(null);return;}
+      if(event.key!=="Tab"||!dialog)return;
+      const focusable=Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href], summary, [tabindex="0"]')).filter(el=>el.getClientRects().length>0);
+      if(!focusable.length)return;
+      const first=focusable[0],last=focusable[focusable.length-1];
+      if(!dialog.contains(document.activeElement)){event.preventDefault();(event.shiftKey?last:first).focus();}
+      else if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+      else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+    };
+    window.addEventListener("keydown",onKey);
+    return ()=>{window.removeEventListener("keydown",onKey);if(previous?.isConnected)previous.focus();};
+  }, [panelOpen]);
 
   React.useEffect(() => {
     if (typeof document === "undefined") return;
@@ -115,7 +128,8 @@ export default function TrainingPlayLayout({
   const portraitName = String(participant?.name || "Joueur");
   const avatar = participant?.avatarDataUrl || participant?.avatarUrl || undefined;
   const detailStats = [...(stats || []), ...shownKpis.filter(k => !(stats || []).some(s => s.label === k.label))];
-  const historyId = historyParticipantId ?? participant?.id;
+  const centerLiveKpis = shownKpis.filter(k => ![playerScoreLabel, progress?.label, "SCORE", "POINTS"].includes(k.label)).slice(0,2);
+  const historyId = historyParticipantId === undefined ? participant?.id : historyParticipantId;
   const [historyRevision, bumpHistoryRevision] = React.useReducer(n=>n+1,0);
   React.useEffect(()=>{
     if(!historyId)return;
@@ -130,7 +144,9 @@ export default function TrainingPlayLayout({
   }, [historyExerciseId, historyId, panel, sessionStartedAt, historyRevision]);
   const historyForCompare = React.useMemo(()=> {
     if (panel!=="compare" || !historyId) return [];
-    try {return getTrainingDetailedSessions({participantId:String(historyId),modeId:historyModeId || (historyExerciseId?"training_lab":tickerId==="finish_do"?"training_finish_do":tickerId==="tour_horloge"?"training_clock":tickerId)}).filter(row=>!historyExerciseId || String(row.metrics?.exerciseId||row.config?.exerciseId||"")===historyExerciseId); } catch {return [];}
+    const modeId=historyModeId || (historyExerciseId?"training_lab":tickerId==="finish_do"?"training_finish_do":tickerId==="tour_horloge"?"training_clock":tickerId);
+    if(!modeId)return [];
+    try {return getTrainingDetailedSessions({participantId:String(historyId),modeId}).filter(row=>!historyExerciseId || String(row.metrics?.exerciseId||row.config?.exerciseId||"")===historyExerciseId); } catch {return [];}
   },[panel,historyId,historyModeId,historyExerciseId,tickerId,historyRevision]);
   const insights = React.useMemo(()=>buildExerciseInsights(history),[history]);
   const exerciseDefinition = React.useMemo(() => TRAINING_EXERCISE_CATALOG.find(e=>e.id===historyExerciseId), [historyExerciseId]);
@@ -201,7 +217,7 @@ export default function TrainingPlayLayout({
           <div className="mssTrainingProgressTrack"><div style={{ width: `${pct}%` }}/></div>
         </section>}
         {historyExerciseId ? <>
-          {!!shownKpis.length && <div className="mssTrainingLiveKpis" aria-label="Indicateurs en direct">{shownKpis.slice(0,3).map((item,i)=><div key={`${item.label}-${i}`}><span>{item.label}</span><strong>{item.value}</strong></div>)}</div>}
+          {!!centerLiveKpis.length && <div className="mssTrainingLiveKpis mssTrainingAutonomousKpisP22" aria-label="Indicateurs en direct">{centerLiveKpis.map((item,i)=><div key={`${item.label}-${i}`}><span>{item.label}</span><strong>{item.value}</strong></div>)}</div>}
           <div className="mssTrainingQuickInsights" aria-label="Statistiques, performances et records">
             <button type="button" onClick={()=>setPanel("performance")}><HubGlyph name="progress" size={20}/><span>PERFORMANCES</span><strong>{scoreText(performance)}</strong></button>
             <button type="button" onClick={()=>setPanel("records")}><HubGlyph name="records" size={20}/><span>RECORDS</span><strong>{scoreText(bestPerformance)}</strong></button>
@@ -222,7 +238,7 @@ export default function TrainingPlayLayout({
     {panel && <div className="mssTrainingStatsBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPanel(null); }}>
       <section className="mssTrainingStatsSheet mssTrainingStatsSheetP18" role="dialog" aria-modal="true" aria-label={panelLabels[panel]}>
         <div className="mssTrainingModalHeaderP18"><div className="mssTrainingStatsTop"><div><small>{panelLabels[panel]}</small><h2>{eyebrow || title}</h2></div><button type="button" onClick={() => setPanel(null)} aria-label="Fermer">×</button></div>
-        {(["stats","performance","records"].includes(panel) && historyExerciseId) && <nav className="mssTrainingInsightTabs" aria-label="Indicateurs"><button type="button" aria-pressed={panel==="stats"} onClick={()=>setPanel("stats")}><BottomNavIcon name="stats" size={20}/>STATS</button><button type="button" aria-pressed={panel==="performance"} onClick={()=>setPanel("performance")}><HubGlyph name="progress" size={20}/>PERFORMANCES</button><button type="button" aria-pressed={panel==="records"} onClick={()=>setPanel("records")}><HubGlyph name="records" size={20}/>RECORDS</button></nav>}</div><div className="mssTrainingModalBodyP18" key={panel}>
+        {(["stats","performance","records","compare"].includes(panel) && historyExerciseId) && <nav className="mssTrainingInsightTabs" aria-label="Indicateurs"><button type="button" aria-pressed={panel==="stats"} onClick={()=>setPanel("stats")}><BottomNavIcon name="stats" size={20}/>STATS</button><button type="button" aria-pressed={panel==="performance"} onClick={()=>setPanel("performance")}><HubGlyph name="progress" size={20}/>PERFORMANCES</button><button type="button" aria-pressed={panel==="records"} onClick={()=>setPanel("records")}><HubGlyph name="records" size={20}/>RECORDS</button>{historyId&&<button type="button" aria-pressed={panel==="compare"} onClick={()=>setPanel("compare")}><HubGlyph name="progress" size={20}/>ANALYSES</button>}</nav>}</div><div className="mssTrainingModalBodyP18" key={panel}>
         {panel === "compare" ? <TrainingHistoryCompare rows={historyForCompare}/> : panel === "performance" ? <>
           <div className="mssTrainingInsightHero"><small>{performanceFinal ? "PERFORMANCE FINALE" : "PERFORMANCE EN COURS · PROVISOIRE"}</small><strong>{scoreText(performance)}</strong>{performanceTarget != null && <span>Objectif Awena : {scoreText(performanceTarget)}</span>}</div>
           <div className="mssTrainingStatsGrid"><div><small>DERNIÈRE PERFORMANCE</small><strong>{scoreText(insights.last?.score)}</strong>{insights.last && <span>{dateText(insights.last.row.endedAt)}</span>}</div><div><small>ÉCART À LA DERNIÈRE</small><strong>{deltaText}</strong>{!performanceFinal && <span>Comparaison provisoire</span>}</div><div><small>MOYENNE DES 5 DERNIÈRES</small><strong>{scoreText(insights.average)}</strong><span>{insights.recent.length} séance(s) mesurée(s)</span></div><div><small>SESSIONS MESURÉES</small><strong>{insights.measuredCount}</strong></div></div>
@@ -258,8 +274,8 @@ export default function TrainingPlayLayout({
           </>}
         </section>}
         </>}
-        {historyId&&["stats","performance","records"].includes(panel)&&<button className="mssTrainingSkillLinkP18" type="button" onClick={()=>setPanel("compare")}><HubGlyph name="progress" size={24}/><span><b>COMPARER MES SÉANCES</b><small>Cartographies · précision · dartsets</small></span><span>›</span></button>}
-        {panel==="compare"&&<button type="button" className="mssTrainingUtilityButton" onClick={()=>setPanel("stats")}>‹ RETOUR AUX STATISTIQUES</button>}
+        {historyId&&!historyExerciseId&&["stats","performance","records"].includes(panel)&&<button className="mssTrainingSkillLinkP18" type="button" onClick={()=>setPanel("compare")}><HubGlyph name="progress" size={24}/><span><b>COMPARER MES SÉANCES</b><small>Cartographies · précision · dartsets</small></span><span>›</span></button>}
+        {panel==="compare"&&!historyExerciseId&&<button type="button" className="mssTrainingUtilityButton" onClick={()=>setPanel("stats")}>‹ RETOUR AUX STATISTIQUES</button>}
       </div></section>
     </div>}
   </div>;

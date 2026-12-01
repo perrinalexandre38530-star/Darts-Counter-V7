@@ -1,6 +1,6 @@
 import { comparableTrainingPrograms } from "./trainingProgramComparison";
 import { normalizeTrainingSetSnapshot } from "./trainingExerciseDraft";
-import type { TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
+import { TRAINING_EXERCISE_CATALOG, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
 
 const KEY = "dc_training_plan_tracker_v1";
 
@@ -104,32 +104,35 @@ function sanitizeRecord(input: any): TrainingProgramSessionRecord | null {
   };
 }
 
+function readProgramHistory(strict = true): any[] {
+  const raw = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+  if (!Array.isArray(raw) || (strict && raw.some(row=>!sanitizeRecord(row)))) throw new Error("Invalid Training program history");
+  return raw;
+}
 export function loadTrainingProgramSessions(participantId?: string | null): TrainingProgramSessionRecord[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || "[]");
-    if (!Array.isArray(raw)) return [];
     const pid = participantId == null ? "" : String(participantId);
-    return raw
-      .map(sanitizeRecord)
-      .filter(Boolean)
-      .filter((row) => !pid || row!.participantId === pid)
-      .sort((a, b) => b!.endedAt - a!.endedAt)
-      .slice(0, 160) as TrainingProgramSessionRecord[];
-  } catch {
-    return [];
-  }
+    const rows = readProgramHistory(false).map(sanitizeRecord).filter((row):row is TrainingProgramSessionRecord=>row!==null).filter(row=>!pid||row.participantId===pid).sort((a,b)=>b.endedAt-a.endedAt);
+    const seen=new Set<string>();
+    return rows.filter(row=>{const key=JSON.stringify([row.participantId,row.id]);if(seen.has(key))return false;seen.add(key);return true;});
+  } catch { return []; }
 }
 
-export function recordTrainingProgramSession(input: Omit<TrainingProgramSessionRecord, "id" | "endedAt"> & { endedAt?: number }) {
+export function recordTrainingProgramSession(input: Omit<TrainingProgramSessionRecord, "id" | "endedAt"> & { endedAt?: number; runId?:string }) {
   const endedAt = Number(input.endedAt) || Date.now();
-  const record = sanitizeRecord({ ...input, endedAt, id: `program_${endedAt}_${Math.random().toString(36).slice(2, 7)}` });
+  const id = input.runId || `program_${endedAt}_${Math.random().toString(36).slice(2, 7)}`;
+  const record = sanitizeRecord({ ...input, endedAt, id });
   if (!record) return null;
   try {
-    const existing = loadTrainingProgramSessions();
-    const next = [record, ...existing].slice(0, 160);
-    localStorage.setItem(KEY, JSON.stringify(next));
-    window.dispatchEvent(new Event("dc-training-plan-updated"));
-  } catch {}
+    const existing = readProgramHistory();
+    const prior = existing.map(sanitizeRecord).find(r=>r?.id===id&&r?.participantId===record.participantId);
+    if(prior)return prior;
+    localStorage.setItem(KEY, JSON.stringify([record, ...existing]));
+  } catch (error) {
+    try { window.dispatchEvent(new CustomEvent("dc-training-storage-error",{detail:{message:String(error)}})); } catch {}
+    return null;
+  }
+  try {window.dispatchEvent(new Event("dc-training-plan-updated"));}catch{}
   return record;
 }
 
@@ -184,11 +187,18 @@ const DRAFTS_KEY = "dc_training_program_drafts_v2";
 const draftOwner = (id?: string | null) => String(id ?? "");
 function readDraftRegistry(): any[] {
   const raw = JSON.parse(localStorage.getItem(DRAFTS_KEY) || "[]");
-  const rows = Array.isArray(raw) ? raw.filter(r => r && typeof r === "object") : [];
+  if(!Array.isArray(raw)||raw.some(r=>!r||typeof r!=="object"||Array.isArray(r)))throw new Error("Invalid Training program draft registry");
+  const rows = raw.slice();
   let legacy: any = null;
   try { legacy = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch {}
-  if (legacy && typeof legacy === "object" && !rows.some(r => draftOwner(r.participantId) === draftOwner(legacy.participantId))) rows.push(legacy);
-  return rows;
+  if (legacy && typeof legacy === "object" && !Array.isArray(legacy) && !rows.some(r => draftOwner(r.participantId) === draftOwner(legacy.participantId))) rows.push(legacy);
+  // A restore may contain multiple revisions of the same draft.
+  const newest=new Map<string,any>();
+  for(const row of rows){
+    const owner=draftOwner(row.participantId),old=newest.get(owner);
+    if(!old||Number(row.savedAt||0)>Number(old.savedAt||0))newest.set(owner,row);
+  }
+  return [...newest.values()];
 }
 function writeDraftRegistry(rows: any[]) {
   localStorage.setItem(DRAFTS_KEY, JSON.stringify(rows));
@@ -211,7 +221,47 @@ export type TrainingProgramDraftStep = {
   performanceScore: number;
 };
 
+/** Checkpoint of the validated darts of the currently unfinished standard step. */
+export type TrainingProgramActiveStep = {
+  exerciseId: string;
+  participantId: string | null;
+  stepIndex: number;
+  startedAt: number;
+  state: { darts: number; hits: number; points: number; progress: number; checkoutTotal: number; quickDarts: number };
+  visitHistory: any[];
+};
+
+export function normalizeTrainingProgramActiveStep(input: any, exerciseId: string | undefined, stepIndex: number, participantId: string | null): TrainingProgramActiveStep | undefined {
+  if (!input || !exerciseId || input.exerciseId !== exerciseId || input.stepIndex !== stepIndex || input.participantId !== participantId) return undefined;
+  const exercise = TRAINING_EXERCISE_CATALOG.find(e => e.id === exerciseId);
+  if (!exercise || exercise.engine === "custom" || !Number.isFinite(input.startedAt) || input.startedAt <= 0) return undefined;
+  const state = input.state;
+  if (!state || !["darts","hits","points","progress","checkoutTotal","quickDarts"].every(k => Number.isInteger(state[k]) && state[k] >= 0)) return undefined;
+  const {darts,hits,points,progress,checkoutTotal,quickDarts} = state;
+  if (darts <= 0 || darts >= exercise.maxDarts || quickDarts > darts || hits > darts - quickDarts || points > 60*darts || checkoutTotal > points) return undefined;
+  if (exercise.engine !== "score_darts" && quickDarts) return undefined;
+  if (exercise.engine === "target_hits" && (progress !== hits || progress >= (exercise.hitsGoal || 1))) return undefined;
+  if (exercise.engine === "sequence" && (progress !== hits || progress >= (exercise.sequence?.length || 1))) return undefined;
+  if (exercise.engine === "score_darts" && (progress !== 0 || points >= (exercise.scoreGoal || 1))) return undefined;
+  if (exercise.engine === "checkout" && (progress !== 0 || checkoutTotal >= (exercise.checkoutScore || 1))) return undefined;
+  if (!Array.isArray(input.visitHistory) || input.visitHistory.length > darts) return undefined;
+  let count = 0, aggregate = 0;
+  for (const visit of input.visitHistory) {
+    if (!visit || !Array.isArray(visit.darts)) return undefined;
+    if (visit.source === "aggregate_visit") {
+      if (visit.darts.length || !Number.isInteger(visit.dartCount) || visit.dartCount < 1 || visit.dartCount > 3 || !Number.isInteger(visit.visitScore) || visit.visitScore < 0 || visit.visitScore > 60*visit.dartCount) return undefined;
+      count += visit.dartCount; aggregate += visit.dartCount;
+    } else {
+      if (visit.darts.length < 1 || visit.darts.length > 3 || visit.darts.some((d:any) => !d || typeof d !== "object")) return undefined;
+      count += visit.darts.length;
+    }
+  }
+  if (count !== darts || aggregate !== quickDarts) return undefined;
+  return {exerciseId,stepIndex,participantId,startedAt:input.startedAt,state:{darts,hits,points,progress,checkoutTotal,quickDarts},visitHistory:input.visitHistory};
+}
+
 export type TrainingProgramDraft = {
+  runId?: string;
   dartSet?: import("../ui/TrainingDartSetChoice").TrainingSetSnapshot | null;
   savedAt: number;
   programId: string;
@@ -222,6 +272,8 @@ export type TrainingProgramDraft = {
   nextStepIndex: number;
   plannedExerciseIds?: string[];
   adaptiveDailyPlan?: boolean;
+  dailyPlanDateKey?: string;
+  activeStep?: TrainingProgramActiveStep;
   completedSteps: TrainingProgramDraftStep[];
   participantId: string | null;
 };
@@ -258,6 +310,7 @@ export function loadTrainingProgramDraft(participantId?: string | null): Trainin
     const nextStepIndex = completedSteps.length;
     return {
       savedAt: Number(raw.savedAt) || Date.now(),
+      runId: typeof raw.runId === "string" && raw.runId ? raw.runId : raw.savedAt ? `program_legacy_${raw.savedAt}_${encodeURIComponent(draftOwner(raw.participantId))}` : undefined,
       programId: String(raw.programId || "program"),
       programTitle: String(raw.programTitle || "Programme Training"),
       durationMin: Math.max(0, Math.round(Number(raw.durationMin) || 0)),
@@ -266,6 +319,8 @@ export function loadTrainingProgramDraft(participantId?: string | null): Trainin
       nextStepIndex,
       plannedExerciseIds: Array.isArray(raw.plannedExerciseIds) ? raw.plannedExerciseIds.map(String) : undefined,
       adaptiveDailyPlan: raw.adaptiveDailyPlan === true,
+      dailyPlanDateKey: typeof raw.dailyPlanDateKey === "string" ? raw.dailyPlanDateKey : undefined,
+      activeStep: normalizeTrainingProgramActiveStep(raw.activeStep, exerciseIds[nextStepIndex], nextStepIndex, raw.participantId ? String(raw.participantId) : null),
       completedSteps,
       participantId: raw.participantId ? String(raw.participantId) : null,
       dartSet: normalizeTrainingSetSnapshot(raw.dartSet),
@@ -287,19 +342,22 @@ export function saveTrainingProgramDraft(input: Omit<TrainingProgramDraft, "save
   value.completedSteps = value.completedSteps.slice(0,value.exerciseIds.length);
   value.nextStepIndex = value.completedSteps.length;
   value.completedSteps.forEach((step,index)=>{ value.exerciseIds[index]=step.exerciseId; });
+  value.activeStep = normalizeTrainingProgramActiveStep(value.activeStep, value.exerciseIds[value.nextStepIndex], value.nextStepIndex, value.participantId);
   try {
     writeDraftRegistry([...readDraftRegistry().filter(r=>draftOwner(r.participantId)!==draftOwner(value.participantId)),value]);
     window.dispatchEvent(new Event("dc-training-program-draft-updated"));
-  } catch {}
+  } catch (error) { try { window.dispatchEvent(new CustomEvent("dc-training-storage-error",{detail:{message:String(error)}})); } catch {} }
   return value;
 }
 
-export function clearTrainingProgramDraft(participantId?: string | null) {
+export function clearTrainingProgramDraft(participantId?: string | null, expectedRunId?: string) {
   try {
     const owner = participantId === undefined ? loadTrainingProgramDraft()?.participantId : participantId;
-    writeDraftRegistry(readDraftRegistry().filter(r=>draftOwner(r.participantId)!==draftOwner(owner)));
+    const rows=readDraftRegistry();
+    if(expectedRunId && loadTrainingProgramDraft(owner)?.runId!==expectedRunId) return;
+    writeDraftRegistry(rows.filter(r=>draftOwner(r.participantId)!==draftOwner(owner)));
     window.dispatchEvent(new Event("dc-training-program-draft-updated"));
-  } catch {}
+  } catch (error) { try { window.dispatchEvent(new CustomEvent("dc-training-storage-error",{detail:{message:String(error)}})); } catch {} }
 }
 
 export type TrainingCycleComparison = {
@@ -317,8 +375,9 @@ export function buildTrainingCycleComparison(records: TrainingProgramSessionReco
   const size = Math.max(2, Math.min(8, Math.round(Number(windowSize) || 4)));
   const latest = records[0];
   const comparable = latest ? records.filter(row=>comparableTrainingPrograms(row,latest)) : [];
-  const recent = comparable.slice(0, size);
-  const previous = comparable.slice(size, size * 2);
+  const n = Math.min(size, Math.floor(comparable.length / 2));
+  const recent = comparable.slice(0, n >= 2 ? n : size);
+  const previous = n >= 2 ? comparable.slice(n, n * 2) : [];
   const avg = (rows: TrainingProgramSessionRecord[]) => rows.length ? rows.reduce((sum, row) => sum + row.performanceScore, 0) / rows.length : 0;
   const recentAverage = avg(recent);
   const previousAverage = avg(previous);

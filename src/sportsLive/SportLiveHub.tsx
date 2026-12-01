@@ -1,6 +1,8 @@
+import { ScoresV285, LiveV285 } from "./ScoreListV285";
 import SourceScoreAudit from "./SourceScoreAudit";
 import CompactScoreCard, { CompactCompetition } from "./CompactScoreCard";
-import { cleanLiveText, freshLive, hasCompleteResult } from "./liveDataQuality";
+import { cleanLiveText, freshLive, hasCompleteResult, isEditorialRecord } from "./liveDataQuality";
+import { sourceResultsKey } from "./sourceResultsKey";
 import {liveLogoProxy,sourceBrandLogo} from "./liveLogoBank";
 import "./liveP7.css";
 import {useLiveUi} from "./LiveUiP7";
@@ -22,7 +24,7 @@ import {
   getRecommendedSportSources,
   getSportSources,
 } from "./catalog";
-import { fetchSportLiveOverview, getCachedSportLiveOverview } from "./liveApi";
+import { fetchSportLiveOverview, getCachedSportLiveOverview, fetchSportLiveRevision } from "./liveApi";
 import type { SportLiveCompetitionIndexEntry, SportLiveEvent, SportLiveNewsItem, SportLiveOverview, SportLiveRegion, SportLiveSource } from "./types";
 import { isLiveSportsSupportedSport } from "./support";
 
@@ -1741,7 +1743,7 @@ function EmptySection({ title, copy, sources }: { title: string; copy: string; s
   );
 }
 
-function SourceDirectory({ sources }: { sources: SportLiveSource[] }) {
+function SourceDirectory({ sources,onResults }: { sources: SportLiveSource[]; onResults:(source:SportLiveSource)=>void }) {
   return (
     <div className="msc-source-rail">
       {sources.map((source) => (
@@ -1752,9 +1754,8 @@ function SourceDirectory({ sources }: { sources: SportLiveSource[] }) {
             <div className="msc-source-desc">{source.countryName ? `${source.countryName} · ` : ""}{source.accessMode === "directory" ? "Annuaire · flux non connecté · " : ""}{source.description}</div>
           </div>
           <div className="msc-source-actions">
-            <a className="msc-mini-link is-primary" href={bestPrimaryLink(source) || source.homeUrl} target="_blank" rel="noreferrer noopener">OUVRIR</a>
-            {source.watchUrl ? <a className="msc-mini-link" href={source.watchUrl} target="_blank" rel="noreferrer noopener">TV</a> : null}
-            {source.resultsUrl ? <a className="msc-mini-link" href={source.resultsUrl} target="_blank" rel="noreferrer noopener">RÉSULTATS</a> : null}
+            <button type="button" className="msc-mini-link is-primary" onClick={()=>onResults(source)}>RÉSULTATS MSS</button>
+            <a className="msc-mini-link" href={source.homeUrl} target="_blank" rel="noreferrer noopener">SITE ↗</a>
           </div>
         </div>
       ))}
@@ -1796,7 +1797,7 @@ function buildTicker(feed: SportLiveOverview | null, lang: string, sportLabel: s
         id: `source-${source.id}`,
         sport: sportLabel,
         label: source.shortName || source.name,
-        meta: source.resultsUrl ? "Résultats officiels disponibles" : source.watchUrl ? "Diffusion officielle" : "Source officielle",
+        meta: "Source référencée · aucun score reçu",
       });
     });
   }
@@ -1832,13 +1833,19 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
   const recommended = React.useMemo(() => getRecommendedSportSources(liveSport, lang), [liveSport, lang]);
   const allSportSources = React.useMemo(() => getSportSources(liveSport), [liveSport]);
 
-  const [view, setView] = React.useState<View>("overview");
+  const [view, setView] = React.useState<View>("results");
   const [liveClock,setLiveClock] = React.useState(Date.now);
   React.useEffect(()=>{const timer=window.setInterval(()=>setLiveClock(Date.now()),30000);return ()=>window.clearInterval(timer);},[]);
   const [region, setRegion] = React.useState<RegionFilter>("recommended");
   const [sourceSearch, setSourceSearch] = React.useState("");
-  const [feed, setFeed] = React.useState<SportLiveOverview | null>(() => getCachedSportLiveOverview(liveSport, lang));
+  const [selectedResultSource,setSelectedResultSource]=React.useState<{sport:string;name:string}|null>(null);
+  const resultSource=selectedResultSource?.sport===liveSport?selectedResultSource.name:"";
+  const [storedFeed, setFeed] = React.useState<SportLiveOverview | null>(() => getCachedSportLiveOverview(liveSport, lang));
+  const feed = storedFeed?.sport === liveSport ? storedFeed : null;
   const [loading, setLoading] = React.useState(() => !getCachedSportLiveOverview(liveSport, lang));
+  const [apiRevision,setApiRevision]=React.useState<number|null>(null);
+  React.useEffect(()=>{const controller=new AbortController();setApiRevision(null);void fetchSportLiveRevision(liveSport,controller.signal).then(rev=>{if(!controller.signal.aborted)setApiRevision(rev);});return ()=>controller.abort();},[liveSport]);
+  const scoreReason=feed?.scoreDiagnostics?.find(d=>d.state==="unavailable"||d.state==="unconfigured"&&d.id==="Table Tennis API")?.detail || feed?.liveReason || null;
   const [feedError, setFeedError] = React.useState<string | null>(null);
   const [floatingPanel, setFloatingPanel] = React.useState<FloatingPanel>(null);
   const [archiveLoading, setArchiveLoading] = React.useState(false);
@@ -1863,6 +1870,7 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
     const cached = getCachedSportLiveOverview(liveSport, lang);
     setRegion("recommended");
     setSourceSearch("");
+    setSelectedResultSource(null);
     setFeed(cached);
     setLoading(!cached);
     setFeedError(null);
@@ -1870,77 +1878,24 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
     setArchiveLoading(false);
   }, [liveSport, lang]);
 
-  // Progressive pipeline: local cache is rendered synchronously by state above,
-  // then structured scores/results, then the news journal, then the expensive
-  // deep enrichment while the page is already fully usable.
+  // Score-first: one structured request; journal only when explicitly selected.
   React.useEffect(() => {
-    let active = true;
-    const controllers = new Set<AbortController>();
-    let deepTimer: number | null = null;
-    let idleHandle: number | null = null;
-
-    const phase = async (name: "fast" | "full" | "deep") => {
-      const controller = new AbortController();
-      controllers.add(controller);
-      try {
-        const next = await fetchSportLiveOverview(liveSport, controller.signal, lang, name);
-        if (!active) return false;
-        applyFeed(next);
-        if (name === "fast") setFeedError(next.transportError || null);
-        return true;
-      } catch (error: any) {
-        if (!active || error?.name === "AbortError") return false;
-        if (!getCachedSportLiveOverview(liveSport, lang)) setFeedError(String(error?.message || error || "LIVE partiel"));
-        return false;
-      } finally {
-        controllers.delete(controller);
-      }
-    };
-
-    const scheduleDeep = () => {
-      const run = () => { if (active) void phase("deep"); };
-      if (typeof window !== "undefined" && "requestIdleCallback" in window) {
-        idleHandle = (window as any).requestIdleCallback(run, { timeout: 1800 });
-      } else {
-        deepTimer = window.setTimeout(run, 900);
-      }
-    };
-
-    const load = async () => {
-      const cached = getCachedSportLiveOverview(liveSport, lang);
-      if (!cached) setLoading(true);
-      await phase("fast");
-      if (active) setLoading(false);
-      await phase("full");
-      if (active) scheduleDeep();
-    };
-
-    void load();
-    return () => {
-      active = false;
-      controllers.forEach((controller) => controller.abort());
-      if (deepTimer !== null) window.clearTimeout(deepTimer);
-      if (idleHandle !== null && typeof (window as any).cancelIdleCallback === "function") (window as any).cancelIdleCallback(idleHandle);
-    };
-  }, [liveSport, lang, applyFeed]);
-
-  // Heavy historical archives and the year-long calendar are demand-loaded.
-  // This keeps the LIVE landing page fast while allowing the results/programme
-  // drawers to grow into a long-term sports archive when the user opens them.
-  React.useEffect(() => {
-    const wantsArchive = view === "following" || view === "results" || floatingPanel === "results";
-    if (!wantsArchive) return;
-    const key = `${liveSport}:${lang}`;
-    if (archiveLoadedRef.current === key) return;
-    archiveLoadedRef.current = key;
-    let active = true;
-    setArchiveLoading(true);
-    void fetchSportLiveOverview(liveSport, undefined, lang, "archive")
-      .then((archive) => { if (active) applyFeed(archive); })
-      .catch(() => { if (active) archiveLoadedRef.current = ""; })
-      .finally(() => { if (active) setArchiveLoading(false); });
-    return () => { active = false; };
-  }, [view, floatingPanel, liveSport, lang, applyFeed]);
+    const controller=new AbortController();let active=true;
+    setLoading(true);
+    void fetchSportLiveOverview(liveSport,controller.signal,lang,"fast").then(next=>{if(active){applyFeed(next);setFeedError(next.transportError||null);}}).catch(e=>{if(active&&!controller.signal.aborted)setFeedError(String(e?.message||e));}).finally(()=>{if(active)setLoading(false);});
+    return ()=>{active=false;controller.abort();};
+  },[liveSport,lang,applyFeed]);
+  React.useEffect(()=>{
+    if(view!=="news")return;
+    const controller=new AbortController();
+    void fetchSportLiveOverview(liveSport,controller.signal,lang,"full").then(next=>{if(!controller.signal.aborted)applyFeed(next);}).catch(()=>undefined);
+    return ()=>controller.abort();
+  },[view,liveSport,lang,applyFeed]);
+  // Preserve archive loading for personal following, not the initial score list.
+  React.useEffect(()=>{
+    if(view!=="following")return;const controller=new AbortController();
+    setArchiveLoading(true);void fetchSportLiveOverview(liveSport,controller.signal,lang,"archive").then(next=>{if(!controller.signal.aborted)applyFeed(next);}).catch(()=>undefined).finally(()=>{if(!controller.signal.aborted)setArchiveLoading(false);});return ()=>controller.abort();
+  },[view,liveSport,lang,applyFeed]);
 
   React.useEffect(() => {
     const wantsCalendar = view === "following" || view === "fixtures" || floatingPanel === "fixtures";
@@ -1972,9 +1927,7 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
           if (!active) return;
           applyFeed(fast);
           setFeedError(fast.transportError || null);
-          const full = await fetchSportLiveOverview(liveSport, controller.signal, lang, "full");
-          if (!active) return;
-          applyFeed(full);
+
         } catch (error: any) {
           if (active && error?.name !== "AbortError" && !getCachedSportLiveOverview(liveSport, lang)) {
             setFeedError(String(error?.message || error || "LIVE partiel"));
@@ -1994,20 +1947,17 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
     setFeedError(null);
     try {
       const fast = await fetchSportLiveOverview(liveSport, undefined, lang, "fast");
+      if(liveSportRef.current!==liveSport)return;
       applyFeed(fast);
+      setFeedError(fast.transportError||null);
       setLoading(false);
-      const full = await fetchSportLiveOverview(liveSport, undefined, lang, "full");
-      applyFeed(full);
-      // Deep enrichment deliberately happens after the visible refresh is done.
-      void fetchSportLiveOverview(liveSport, undefined, lang, "deep")
-        .then((deep) => applyFeed(deep))
-        .catch(() => undefined);
+      if(view==="news")applyFeed(await fetchSportLiveOverview(liveSport,undefined,lang,"full"));
     } catch (error: any) {
-      setFeedError(String(error?.message || error || "LIVE indisponible"));
+      if(liveSportRef.current===liveSport)setFeedError(String(error?.message || error || "LIVE indisponible"));
     } finally {
-      setLoading(false);
+      if(liveSportRef.current===liveSport)setLoading(false);
     }
-  }, [liveSport, lang, applyFeed]);
+  }, [liveSport, lang, view, applyFeed]);
 
   const sources = React.useMemo(() => {
     if (region === "all") return allSportSources;
@@ -2023,29 +1973,30 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
   const isFreshDartConnect = (row:{id:string;liveAsOf?:string|null;sourceUrl?:string|null}) => freshLive(row,liveClock);
   const liveRows = (feed?.live || []).filter(row=>isFreshDartConnect(row));
   const fixtureRows = feed?.fixtures || [];
-  const resultRows = React.useMemo(() => [...(feed?.results || [])].filter(hasCompleteResult).sort((a, b) => dateTs(b.playedOn) - dateTs(a.playedOn)), [feed?.results]);
+  const resultRows = React.useMemo(() => [...(feed?.results || [])].filter(row=>!isEditorialRecord(row)&&hasCompleteResult(row)).sort((a, b) => dateTs(b.playedOn) - dateTs(a.playedOn)), [feed?.results]);
   const competitionIndex = feed?.competitionIndex || [];
-  const archiveStorage = feed?.archiveStorage || null;
-  const archiveSeasonCount = React.useMemo(() => {
-    const indexed = new Set(competitionIndex.flatMap((entry) => entry.seasons || []).filter((value) => value && value !== "UNKNOWN"));
-    if (indexed.size) return indexed.size;
-    return new Set(resultRows.map((row) => resultSeasonLabel(row.playedOn)).filter((value) => value !== "NON DATÉ")).size;
-  }, [resultRows, competitionIndex]);
   const eventRows = feed?.events || [];
   const following = useDartsFollowing(feed, supportedSport && liveSport === "darts", loading);
   React.useEffect(() => { if (liveSport !== "darts" || !supportedSport) setView(v => v === "following" ? "overview" : v); }, [liveSport, supportedSport]);
   const newsRows = React.useMemo(() => orderNewsEditorial(feed?.news || []), [feed?.news]);
   const liveEvents = eventRows.filter((event) => event.status === "live" && isFreshDartConnect(event)); // tournaments, not match count
   const upcomingEvents = eventRows.filter((event) => event.status === "upcoming" || event.status === "info");
-  const resultEvents = eventRows.filter((event) => event.status === "result");
   const sourceForCards = recommended.find((source) => !!source.watchUrl) || recommended.find((source) => !!source.scoresUrl) || recommended[0] || null;
   const ticker = React.useMemo(() => buildTicker(feed, lang, meta.label, recommended), [feed, lang, meta.label, recommended, liveClock]);
 
   const selectSection = React.useCallback((next: View) => {
     setFloatingPanel(null);
+    setSelectedResultSource(null);
     setView(next);
     try { window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); } catch {}
   }, []);
+
+  const openSourceResults=React.useCallback((source:SportLiveSource)=>{
+    if(source.sport!==liveSport)return;
+    setSelectedResultSource({sport:liveSport,name:sourceResultsKey(source)});
+    setFloatingPanel(null);setView("results");
+    try{window.scrollTo({top:0,behavior:"instant" as ScrollBehavior});}catch{}
+  },[liveSport]);
 
   const cssVars = {
     "--live-accent": "#ff3048",
@@ -2056,33 +2007,24 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
   } as React.CSSProperties;
 
   return (
-    <div className="msc-live-root" style={cssVars}>
+    <div className="msc-live-root msc-v285" style={cssVars}>
       <LiveStyles />
 
       <header className="msc-live-header">
         <BackDot onClick={() => onBack ? onBack() : go?.("home")} size={38} title="Retour à la page précédente" />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div className="msc-live-kicker">LIVE SPORTS</div>
-          <div className="msc-live-title"><strong>{meta.label.toUpperCase()}</strong> <span>LIVE</span></div>
-          <div className="msc-live-subtitle">Matchs en direct, à venir et résultats officiels</div>
+          <div className="msc-live-title"><strong>{meta.label}</strong></div>
         </div>
         <button className="msc-live-refresh" type="button" onClick={() => void refresh()} disabled={loading} aria-label="Actualiser">
           {loading ? "…" : "↻"}
         </button>
       </header>
 
-      <div className="msc-live-sport-picker" aria-label="Choisir la discipline">
-        {LIVE_SPORTS_APP_ORDER.map((item) => (
-          <button key={item} type="button" className={`msc-live-sport-choice${liveSport === item ? " is-active" : ""}`} onClick={() => { setSelectedSport(item); setFloatingPanel(null); }} aria-pressed={liveSport === item}>
-            <span aria-hidden="true">{SPORT_LIVE_META[item].icon}</span><span>{SPORT_LIVE_META[item].shortLabel}</span>
-          </button>
-        ))}
-      </div>
-      {view==="overview" && <ScoreTicker items={ticker} sportLabel={meta.label} />}
-
+      <div className="msc-v285-picker"><select aria-label="Choisir la discipline" value={supportedSport?liveSport:""} onChange={e=>{setSelectedSport(e.target.value as SportId);setFloatingPanel(null);}}>{!supportedSport&&<option value="">Choisir un sport</option>}{LIVE_SPORTS_APP_ORDER.map(item=><option key={item} value={item}>{SPORT_LIVE_META[item].icon} {SPORT_LIVE_META[item].label}</option>)}</select><small>UI V286 · API {apiRevision??"?"}</small></div>
       {supportedSport && liveSport === "darts" && (view==="overview"||view==="following") && <button type="button" className="msc-more-btn" aria-pressed={view === "following"} onClick={() => selectSection(view === "following" ? "overview" : "following")} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,margin:"6px auto",width:"calc(100% - 16px)"}}><BottomNavIcon name="live" size={20}/> {l("MON LIVE SPORTS")}{following.unread > 0 ? ` · ${following.unread} ${l("ALERTES")}` : ` · ★ ${l("FAVORIS")}`}</button>}
-      {supportedSport && liveSport === "darts" && view === "following" && <section className="msc-live-section"><SectionHeader title="MON LIVE SPORTS"/><DartsFollowing model={following} onDirectory={() => selectSection("results")} onAgenda={openAgenda}/></section>}
-      {feedError||feed?.transportError ? <div className="msc-live-warning" role="alert">LIVE PARTIEL · {feedError||feed?.transportError}</div> : null}
+      {supportedSport && liveSport === "darts" && view === "following" && <section className="msc-live-section"><SectionHeader title="MON LIVE SPORTS" count={archiveLoading?"Archives…":undefined}/><DartsFollowing model={following} onDirectory={() => selectSection("results")} onAgenda={openAgenda}/></section>}
+      {feedError||feed?.transportError ? <details className="msc-v285-advanced"><summary>Connexion partielle · détails</summary><div className="msc-live-warning" role="alert">{feedError||feed?.transportError}</div></details> : null}
 
 
 
@@ -2094,70 +2036,8 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
         </section>
       ) : null}
 
-      {supportedSport && view === "overview" ? (
-        <>
-
-          {(liveRows.length) > 0 ? (
-            <section className="msc-live-section">
-              <SectionHeader title="EN DIRECT" count={`${liveRows.length}`} />
-              <div className="msc-compact-list">
-                {liveRows.slice(0, 2).map((item) => {
-                  const [left, right] = item.players || [];
-                  return <div className="msc-compact-row" key={item.id}><div className="msc-compact-tag">● LIVE</div><div className="msc-compact-main" translate="no">{left?.name || "—"} · {right?.name || "—"}</div><div className="msc-compact-score">{scoreValue(left?.score)}-{scoreValue(right?.score)}</div></div>;
-                })}
-                {!liveRows.length ? liveEvents.slice(0, 2).map((event) => <div className="msc-compact-row" key={event.id}><div className="msc-compact-tag">● LIVE</div><div className="msc-compact-main" translate="no">{event.title}</div><div className="msc-compact-score">{event.resultLabel || "EN COURS"}</div></div>) : null}
-              </div>
-              <div style={{ marginTop: 7 }}><button className="msc-more-btn" type="button" onClick={() => setView("live")}>OUVRIR LES DIRECTS</button></div>
-            </section>
-          ) : null}
-
-          <section className="msc-live-section">
-            <SectionHeader title="DERNIERS RÉSULTATS" count={`${resultRows.filter(hasCompleteResult).length}`} />
-            <div className="msc-compact-list">
-              {resultRows.filter(hasCompleteResult).slice(0, 3).map((item) => (
-                <div className="msc-compact-row" key={item.id}><div className="msc-compact-tag">RÉSULTAT</div><div className="msc-compact-main" translate="no">{item.winner.name} · {item.loser.name}</div><div className="msc-compact-score">{scoreValue(item.winner.score)}-{scoreValue(item.loser.score)}</div></div>
-              ))}
-              {!resultRows.length ? resultEvents.slice(0, 3).map((event) => (
-                <div className="msc-compact-row" key={event.id}><div className="msc-compact-tag">RÉSULTAT</div><div className="msc-compact-main" translate="no">{event.title}</div><div className="msc-compact-score">{event.resultLabel || "PUBLIÉ"}</div></div>
-              )) : null}
-            </div>
-            {!resultRows.length && !loading && <div className="msc-empty-card"><div className="msc-empty-title">Aucun score reçu pour cette discipline</div><div className="msc-empty-copy">{feedError || feed?.transportError || "Ouvre le diagnostic des sources pour vérifier la connexion aux résultats."}</div><button className="msc-more-btn" type="button" onClick={refresh}>RELANCER LA COLLECTE</button></div>}
-            <div style={{ marginTop: 7 }}><button className="msc-more-btn" type="button" onClick={() => selectSection("results")}>VOIR TOUS LES RÉSULTATS</button></div>
-          </section>
-
-          <section className="msc-live-section">
-            <SectionHeader title="À LA UNE" count={newsRows.length ? `${newsRows.length} actus` : ""} />
-            {newsRows.length ? (
-              <>
-                <LeadNewsCard item={newsRows.find((item) => !!item.imageUrl) || newsRows[0]} lang={lang} />
-                <div style={{ marginTop: 7 }}><button className="msc-more-btn" type="button" onClick={() => selectSection("news")}>TOUTES LES ACTUS · {newsRows.length}</button></div>
-              </>
-            ) : <EmptySection title="Actualités en cours de chargement" copy="LIVE Intelligence recherche les dernières informations publiées." sources={recommended.slice(0, 1)} />}
-          </section>
-
-          <section className="msc-live-section">
-            <SectionHeader title="À VENIR" count={`${fixtureRows.length + upcomingEvents.length}`} />
-            <div className="msc-compact-list">
-              {fixtureRows.slice(0, 2).map((item) => (
-                <div className="msc-compact-row" key={item.id}><div className="msc-compact-tag" style={{ color: "#64b8ff" }}>À VENIR</div><div className="msc-compact-main" translate="no">{item.players.map((p) => p.name).filter(Boolean).join(" vs ") || item.competition || "Match"}</div><div className="msc-compact-score" style={{ color: "#dbe5ee" }}>{item.startsAt ? formatDateTime(item.startsAt, lang) : formatDate(item.date, lang)}</div></div>
-              ))}
-              {!fixtureRows.length ? upcomingEvents.slice(0, 2).map((event) => (
-                <div className="msc-compact-row" key={event.id}><div className="msc-compact-tag" style={{ color: "#64b8ff" }}>À VENIR</div><div className="msc-compact-main" translate="no">{event.title}</div><div className="msc-compact-score" style={{ color: "#dbe5ee" }}>{event.dateLabel || "BIENTÔT"}</div></div>
-              )) : null}
-            </div>
-            <div style={{ marginTop: 7 }}><button className="msc-more-btn" type="button" onClick={openAgenda}>OUVRIR DANS L’AGENDA</button></div>
-          </section>
-        </>
-      ) : null}
-
-      {supportedSport && view === "live" ? (
-        <section className="msc-live-section">
-          <SectionHeader title="EN DIRECT" count={(liveRows.length) ? `${liveRows.length} direct${(liveRows.length) > 1 ? "s" : ""}` : ""} />
-          {liveRows.length ? <LiveMatchGroups rows={liveRows} source={sourceForCards} sport={liveSport}/> : null}{liveEvents.length>0&&<details><summary>Tournois en cours · {liveEvents.length}</summary>{liveEvents.map(event=><OfficialEventCard key={event.id} event={event}/>)}</details>}{!liveRows.length && !liveEvents.length ? <div className="msc-empty-card"><div className="msc-empty-title">{loading?"Recherche des matchs en cours…":"Aucun direct confirmé"}</div><div className="msc-empty-copy">{feed?.liveReason || "Le flux n’a transmis aucun match en cours."}</div><button className="msc-more-btn" onClick={refresh}>ACTUALISER</button></div> : null}
-          {!liveRows.length&&resultRows.length>0&&<><SectionHeader title="DERNIERS RÉSULTATS" count={`${Math.min(resultRows.length,8)}`}/><div className="msc-compact-list">{resultRows.slice(0,8).map(row=><CompactScoreCard key={`${row.sourceName}-${row.id}`} sport={liveSport} competition={row.competition} players={[row.winner,row.loser]} status="result" date={formatDate(row.playedOn,lang)} round={row.round} sourceName={row.sourceName} sourceUrl={row.sourceUrl}/>)}</div><button className="msc-more-btn" onClick={()=>selectSection("results")}>TOUS LES RÉSULTATS</button></>}
-          {!liveRows.length&&!resultRows.length&&!loading&&<SourceScoreAudit feed={feed}/>}
-        </section>
-      ) : null}
+      {supportedSport && view === "overview" && <section className="msc-live-section"><SectionHeader title="DERNIERS RÉSULTATS"/><ScoresV285 key={liveSport} sport={liveSport} lang={lang} rows={resultRows} loading={loading} error={feedError} reason={scoreReason} refresh={refresh} limit={12}/><button className="msc-v285-link" onClick={()=>selectSection("results")}>Tous les résultats</button></section>}
+      {supportedSport && view === "live" && <section className="msc-live-section"><SectionHeader title="EN DIRECT" count={String(liveRows.length)}/>{liveRows.length?<LiveV285 sport={liveSport} lang={lang} rows={liveRows}/>:<p className="msc-v285-empty">{loading?"Recherche des directs…":"Aucun direct confirmé"}</p>}<SectionHeader title="DERNIERS RÉSULTATS"/><ScoresV285 key={liveSport} sport={liveSport} lang={lang} rows={resultRows} loading={loading} error={feedError} reason={scoreReason} refresh={refresh} limit={12}/></section>}
 
       {supportedSport && view === "fixtures" ? (
         <section className="msc-live-section">
@@ -2172,27 +2052,13 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
         </section>
       ) : null}
 
-      {supportedSport && view === "results" ? (
-        <section className="msc-live-section">
-          <SectionHeader title="RÉSULTATS" count={(resultRows.filter(hasCompleteResult).length) ? `${resultRows.filter(hasCompleteResult).length} résultat${(resultRows.filter(hasCompleteResult).length) > 1 ? "s" : ""}` : ""} />
-          <div className="msc-archive-summary" style={{ marginBottom: 8 }}>
-            <div><strong>{archiveLoading ? "ARCHIVES · CHARGEMENT…" : `ARCHIVES · ${archiveSeasonCount || 0} SAISON${archiveSeasonCount === 1 ? "" : "S"}`}</strong></div>
-            <div><b>{archiveStorage?.competitions ?? competitionIndex.length}</b><small>compétitions</small></div>
-            <div><b>{resultRows.filter(hasCompleteResult).length}</b><small>scores complets</small></div>
-          </div>
-          {!resultRows.length&&!loading&&<><div className="msc-empty-card"><div className="msc-empty-title">Aucun score complet chargé</div><div className="msc-empty-copy">{feedError||"Vérifie les connexions aux fournisseurs. Un annuaire ou une actualité ne constitue pas un résultat."}</div><button className="msc-more-btn" type="button" onClick={refresh}>RELANCER LA COLLECTE</button></div><SourceScoreAudit feed={feed}/></>}
-          <>
-              <DartsResultsExplorer key={liveSport} sport={liveSport} lang={lang} localResults={resultRows} fixtures={fixtureRows} events={eventRows.filter(e=>e.status!=="live"||isFreshDartConnect(e))} sources={allSportSources} competitionIndex={competitionIndex} />
-              <details style={{ marginTop: 12 }}>
-                <summary style={{ padding: "12px 14px", border: "1px solid #354353", borderRadius: 10, background: "#101a25", color: "#f2d85f", fontWeight: 900, fontSize: 12, cursor: "pointer" }}>VOIR AUSSI LES FICHES COMPÉTITIONS ET LES ARCHIVES DÉJÀ CHARGÉES · {resultRows.length}</summary>
-                <div style={{ marginTop: 10 }}>
-                  {resultRows.length || fixtureRows.length ? <GroupedResults rows={resultRows} fixtures={fixtureRows} source={sourceForCards} lang={lang} newsRows={newsRows} allSources={allSportSources} sport={liveSport} competitionIndex={competitionIndex} /> : <EmptySection title="Archives locales vides" copy="Les nouvelles archives seront visibles ici à mesure que les flux autorisés sont importés." sources={[]} />}
-                </div>
-              </details>
-              {resultEvents.length ? <details style={{marginTop:12}}><summary>Palmarès / podiums publiés · {resultEvents.length}</summary>{resultEvents.map(event=><OfficialEventCard key={event.id} event={event}/>)}</details> : null}
-          </>
-        </section>
-      ) : null}
+      {supportedSport && view === "results" && <section className="msc-live-section">
+        <SectionHeader title="RÉSULTATS"/>
+        {resultSource ? <><button type="button" className="msc-v285-link" onClick={()=>setSelectedResultSource(null)}>‹ Tous les résultats</button><DartsResultsExplorer key={`${liveSport}:${resultSource}`} initialSource={resultSource} sport={liveSport} lang={lang} localResults={resultRows} fixtures={fixtureRows} events={eventRows} sources={allSportSources} competitionIndex={competitionIndex}/></> : <>
+        <ScoresV285 key={liveSport} sport={liveSport} lang={lang} rows={resultRows} loading={loading} error={feedError} reason={scoreReason} refresh={refresh}/>
+        <AdvancedResults key={liveSport} sport={liveSport} lang={lang} rows={resultRows} fixtures={fixtureRows} events={eventRows} sources={allSportSources} competitionIndex={competitionIndex}/></>}
+
+      </section>}
 
       {supportedSport && view === "news" ? (
         <section className="msc-live-section">
@@ -2212,7 +2078,7 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
             <button className={`msc-region-btn${region === "all" ? " is-active" : ""}`} type="button" onClick={() => setRegion("all")}>TOUTES</button>
           </div>
           <input className="msc-live-source-search" value={sourceSearch} onChange={(e) => setSourceSearch(e.target.value)} placeholder="Rechercher une fédération, un pays, une compétition…" aria-label="Rechercher les sources" />
-          <SourceDirectory sources={visibleSources} />
+          <SourceDirectory sources={visibleSources} onResults={openSourceResults} />
         </section>
       ) : null}
 
@@ -2232,10 +2098,16 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
       </nav>
 
       {floatingPanel === "news" ? <FloatingDrawer title={`ACTUALITÉS · ${meta.label.toUpperCase()}`} onClose={() => setFloatingPanel(null)}>{newsRows.length ? <div className="msc-news-grid">{newsRows.slice(0, 80).map((item) => <NewsCard key={item.id} item={item} lang={lang} />)}</div> : <EmptySection title="Aucune actualité détectée" copy="Réessaie l’actualisation dans quelques instants." sources={recommended.slice(0, 2)} />}</FloatingDrawer> : null}
-      {floatingPanel === "results" ? <FloatingDrawer title={`RÉSULTATS · ${meta.label.toUpperCase()}`} onClose={() => setFloatingPanel(null)}><div className="msc-archive-summary" style={{ marginBottom: 8 }}><div><strong>{archiveLoading ? "ARCHIVES · CHARGEMENT…" : `ARCHIVES · ${archiveSeasonCount || 0} SAISON${archiveSeasonCount === 1 ? "" : "S"}`}</strong></div><div><b>{Math.max(competitionIndex.length, archiveStorage?.competitions || 0)}</b><small>compétitions</small></div><div><b>{Math.max(resultRows.length, archiveStorage?.results || 0)}</b><small>résultats</small></div></div>{resultRows.length || fixtureRows.length ? <><GroupedResults rows={resultRows} fixtures={fixtureRows} source={sourceForCards} lang={lang} newsRows={newsRows} allSources={allSportSources} sport={liveSport} competitionIndex={competitionIndex} />{resultEvents.length ? <div style={{ marginTop: 12 }}><div className="msc-round-head"><span>AUTRES RÉSULTATS / PODIUMS</span><span>{resultEvents.length}</span></div>{resultEvents.map((event) => <OfficialEventCard key={event.id} event={event} />)}</div> : null}</> : resultEvents.length ? resultEvents.map((event) => <OfficialEventCard key={event.id} event={event} />) : <EmptySection title="Aucun résultat détecté" copy="Les sources officielles restent disponibles." sources={recommended.filter((source) => source.resultsUrl).slice(0, 2)} />}</FloatingDrawer> : null}
+      {floatingPanel === "results" ? <FloatingDrawer title={`RÉSULTATS · ${meta.label.toUpperCase()}`} onClose={()=>setFloatingPanel(null)}><DartsResultsExplorer key={`drawer:${liveSport}`} sport={liveSport} lang={lang} localResults={resultRows} fixtures={fixtureRows} events={eventRows} sources={allSportSources} competitionIndex={competitionIndex}/></FloatingDrawer> : null}
       {floatingPanel === "fixtures" ? <FloatingDrawer title={`AGENDA · ${meta.label.toUpperCase()}`} onClose={() => setFloatingPanel(null)}><div className="msc-empty-card"><div className="msc-empty-title">AGENDA MULTISPORTS</div><div className="msc-empty-copy">Le calendrier LIVE n’est plus dupliqué dans cette page. Les événements réels sont affichés dans l’Agenda principal avec le filtre LIVE.</div><button className="msc-more-btn" type="button" onClick={openAgenda}>OUVRIR L’AGENDA</button></div></FloatingDrawer> : null}
-      {floatingPanel === "sources" ? <FloatingDrawer title={`SOURCES · ${meta.label.toUpperCase()}`} onClose={() => setFloatingPanel(null)}><input className="msc-live-source-search" value={sourceSearch} onChange={(e) => setSourceSearch(e.target.value)} placeholder="Rechercher une source, un pays…" aria-label="Rechercher les sources" /><SourceScoreAudit feed={feed}/><SourceDirectory sources={visibleSources} /></FloatingDrawer> : null}
+      {floatingPanel === "sources" ? <FloatingDrawer title={`SOURCES · ${meta.label.toUpperCase()}`} onClose={() => setFloatingPanel(null)}><input className="msc-live-source-search" value={sourceSearch} onChange={(e) => setSourceSearch(e.target.value)} placeholder="Rechercher une source, un pays…" aria-label="Rechercher les sources" /><SourceScoreAudit feed={feed}/><SourceDirectory sources={visibleSources} onResults={openSourceResults} /></FloatingDrawer> : null}
 
     </div>
   );
+}
+
+function AdvancedResults({sport,lang,rows,fixtures,events,sources,competitionIndex}:{sport:SportId;lang:string;rows:DartsLiveResult[];fixtures:DartsLiveFixture[];events:SportLiveEvent[];sources:SportLiveSource[];competitionIndex:SportLiveCompetitionIndexEntry[]}){
+ const [open,setOpen]=React.useState(false);
+ const [tables,setTables]=React.useState(false);
+ return <details className="msc-v285-advanced" onToggle={e=>setOpen(e.currentTarget.open)}><summary>Recherche mondiale · archives · joueurs</summary>{open&&<DartsResultsExplorer sport={sport} lang={lang} localResults={rows} fixtures={fixtures} events={events} sources={sources} competitionIndex={competitionIndex}/>} {open&&<details onToggle={e=>setTables(e.currentTarget.open)}><summary>Compétitions et tableaux</summary>{tables&&<GroupedResults rows={rows} fixtures={fixtures} source={sources[0]} lang={lang} newsRows={[]} allSources={sources} sport={sport} competitionIndex={competitionIndex}/>}</details>}</details>;
 }

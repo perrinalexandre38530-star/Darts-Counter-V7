@@ -1,3 +1,5 @@
+import { matchesTrainingExercise } from "../../catalog/trainingExerciseSearch";
+import TrainingCycleArchive from "../../ui/TrainingCycleArchive";
 import { loadProgramSettings, saveProgramSettings, type ProgramSettings } from "../../preferences/trainingProgramSettings";
 import { summarizeExercise } from "../../stats/trainingExerciseSummary";
 import TrainingProgressOverview from "../../ui/TrainingProgressOverview";
@@ -34,7 +36,7 @@ import {
 } from "../../catalog/trainingExerciseCatalog";
 import { buildTrainingTechniqueTracks, TRAINING_TECHNIQUE_ITEMS, TRAINING_TECHNIQUE_TRACK_META, type TrainingTechniqueTrack } from "../../catalog/trainingTechniqueCatalog";
 import { buildCoachProgram, buildCustomProgram, TRAINING_ASSESSMENT_PROGRAM, TRAINING_PROGRAMS, type TrainingProgramDefinition } from "../../catalog/trainingProgramCatalog";
-import { loadTrainingLabPreferences, setTrainingFamilyGoal, setTrainingFamilyGoalDeadline, setTrainingWeeklySessionTarget, toggleFavoriteExercise, toggleFavoriteProgram, type TrainingLabPreferences } from "../../preferences/trainingLabPreferences";
+import { hasLegacyTrainingLabPreferences, importLegacyTrainingLabPreferences, loadTrainingLabPreferences, setTrainingFamilyGoal, setTrainingFamilyGoalDeadline, setTrainingWeeklySessionTarget, toggleFavoriteExercise, toggleFavoriteProgram, type TrainingLabPreferences } from "../../preferences/trainingLabPreferences";
 import { buildTrainingCycleComparison, buildTrainingWeeklyPlanStats, clearTrainingProgramDraft, loadTrainingProgramDraft, loadTrainingProgramSessions } from "../../profile/trainingPlanTracker";
 import { buildTrainingLoadSummary } from "../../profile/trainingLoadCoach";
 import { buildTrainingWeekCoachPlan, loadTrainingNextRecommendation } from "../../profile/trainingWeeklyCoach";
@@ -149,12 +151,29 @@ function ActionTile({ icon, title, body, tone = "cyan", onClick, disabled = fals
 }
 
 function FloatingDetailSheet({ title, eyebrow, icon = "coach", onClose, children }: { title: string; eyebrow?: string; icon?: string; onClose: () => void; children: React.ReactNode }) {
-  return <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, zIndex: 10000, display: "grid", placeItems: "center", padding: 12, background: "rgba(3,5,10,.72)", backdropFilter: "blur(10px)" }} onClick={onClose}>
-    <div className="mssTrainingP17Sheet" onClick={(event) => event.stopPropagation()} style={{ width: "min(620px,100%)", maxHeight: "calc(100dvh - 32px)", overflow: "hidden", padding: 14, borderRadius: 20, border: "1px solid rgba(255,142,112,.18)", background: "linear-gradient(160deg,rgba(14,18,28,.99),rgba(8,10,16,.99))", boxShadow: "0 22px 70px rgba(0,0,0,.55)" }}>
+  const panelRef=React.useRef<HTMLDivElement>(null);
+  const closeRef=React.useRef(onClose);
+  closeRef.current=onClose;
+  React.useEffect(()=>{
+    const previous=document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    panelRef.current?.focus();
+    const keydown=(e:KeyboardEvent)=>{
+      if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeRef.current();return;}
+      if(e.key!=="Tab" || !panelRef.current)return;
+      const items=Array.from(panelRef.current.querySelectorAll<HTMLElement>('button:not([disabled]),select:not([disabled]),input:not([disabled]),textarea:not([disabled]),a[href],summary,[tabindex="0"]')).filter(el=>el.getClientRects().length>0);
+      if(!items.length){e.preventDefault();panelRef.current.focus();return;}
+      if(e.shiftKey && (document.activeElement===items[0] || !items.includes(document.activeElement as HTMLElement))){e.preventDefault();items[items.length-1].focus();}
+      else if(!e.shiftKey && (document.activeElement===items[items.length-1] || !items.includes(document.activeElement as HTMLElement))){e.preventDefault();items[0].focus();}
+    };
+    document.addEventListener("keydown",keydown,true);
+    return ()=>{document.removeEventListener("keydown",keydown,true);if(previous?.isConnected)previous.focus();};
+  },[]);
+  return <div role="dialog" aria-modal="true" aria-label={title} className="mssTrainingP25Overlay" style={{ position: "fixed", inset: 0, zIndex: 10000, display: "grid", placeItems: "center", padding: 12, background: "rgba(3,5,10,.72)", backdropFilter: "blur(10px)" }} onClick={onClose}>
+    <div ref={panelRef} tabIndex={-1} className="mssTrainingP17Sheet" onClick={(event) => event.stopPropagation()} style={{ width: "min(620px,100%)", maxHeight: "calc(100dvh - 32px)", overflow: "hidden", padding: 14, borderRadius: 20, border: "1px solid rgba(255,142,112,.18)", background: "linear-gradient(160deg,rgba(14,18,28,.99),rgba(8,10,16,.99))", boxShadow: "0 22px 70px rgba(0,0,0,.55)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
         <span style={{ width: 34, height: 34, borderRadius: 11, display: "grid", placeItems: "center", background: "rgba(255,142,112,.08)", border: "1px solid rgba(255,142,112,.15)", color: "#ff9f8b" }}><HubGlyph name={icon} size={17} /></span>
         <div style={{ minWidth: 0, flex: 1 }}>{eyebrow && <div style={{ fontSize: 8.5, fontWeight: 950, letterSpacing: .8, color: "#ff9f8b" }}>{eyebrow}</div>}<div style={{ marginTop: eyebrow ? 2 : 0, fontSize: 16, fontWeight: 950 }}>{title}</div></div>
-        <button type="button" aria-label="Fermer" onClick={onClose} style={{ width: 32, height: 32, borderRadius: 10, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.03)", color: "inherit", fontSize: 16, cursor: "pointer" }}>×</button>
+        <button type="button" aria-label="Fermer" onClick={onClose} style={{ width: 44, height: 44, borderRadius: 10, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.03)", color: "inherit", fontSize: 16, cursor: "pointer" }}>×</button>
       </div>
       <div className="mssTrainingP17SheetBody" style={{ marginTop: 12 }}>{children}</div>
     </div>
@@ -195,7 +214,9 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
     trainingParticipants: accountParticipant ? [accountParticipant] : [],
   }), [accountParticipant]);
   const resolved = accountParticipant ? [accountParticipant] : [];
-  const [preferences, setPreferences] = React.useState<TrainingLabPreferences>(() => loadTrainingLabPreferences());
+  const [preferenceState,setPreferenceState]=React.useState(()=>({owner:accountParticipantId,value:loadTrainingLabPreferences(accountParticipantId)}));
+  const preferences=preferenceState.owner===accountParticipantId?preferenceState.value:loadTrainingLabPreferences(accountParticipantId);
+  const setPreferences=(value:TrainingLabPreferences)=>setPreferenceState({owner:accountParticipantId,value});
   const [revision, setRevision] = React.useState(0);
   React.useEffect(() => {
     const refresh = () => setRevision((x) => x + 1);
@@ -223,10 +244,11 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
     pruneTrainingExerciseDrafts(accountParticipantId || null);
   }, [accountParticipantId]);
   React.useEffect(() => {
-    const refreshPreferences = () => setPreferences(loadTrainingLabPreferences());
+    const refreshPreferences = () => setPreferenceState({owner:accountParticipantId,value:loadTrainingLabPreferences(accountParticipantId)});
+    refreshPreferences();
     window.addEventListener("dc-training-lab-preferences-updated", refreshPreferences);
     return () => window.removeEventListener("dc-training-lab-preferences-updated", refreshPreferences);
-  }, []);
+  }, [accountParticipantId]);
 
   const longTermSessions = React.useMemo(() => accountParticipantId ? getTrainingDetailedSessions({ participantId: accountParticipantId }) : [], [accountParticipantId, revision]);
   const sessions = React.useMemo(() => longTermSessions.slice(0,300), [longTermSessions]);
@@ -273,8 +295,8 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const blockCoach = React.useMemo(() => buildTrainingBlockCoach(programSessions, cycleCoach), [programSessions, cycleCoach]);
   const adaptationCoach = React.useMemo(() => buildTrainingAdaptationCoach(programSessions, cycleCoach, blockCoach, loadSummary), [programSessions, cycleCoach, blockCoach, loadSummary]);
   const blockHandoff = React.useMemo(() => buildTrainingBlockHandoff(programSessions, recommendedFamily), [programSessions, recommendedFamily]);
-  const blockReviews = React.useMemo(() => buildTrainingBlockReviews(programSessions, recommendedFamily, 4), [programSessions, recommendedFamily]);
-  const cycleHistory = React.useMemo(() => buildTrainingCycleHistory(programSessions, 6), [programSessions]);
+  const blockReviews = React.useMemo(() => buildTrainingBlockReviews(programSessions, recommendedFamily, Number.MAX_SAFE_INTEGER), [programSessions, recommendedFamily]);
+  const cycleHistory = React.useMemo(() => buildTrainingCycleHistory(programSessions, Number.MAX_SAFE_INTEGER), [programSessions]);
   const weekCoachPlan = React.useMemo(() => buildTrainingWeekCoachPlan(programSessions, preferences.weeklySessionTarget, recommendedFamily, loadSummary), [programSessions, preferences.weeklySessionTarget, recommendedFamily, loadSummary]);
   const actionCoach = React.useMemo(() => buildTrainingActionCoach(adaptationCoach, loadSummary, weekCoachPlan, cycleCoach, blockCoach), [adaptationCoach, loadSummary, weekCoachPlan, cycleCoach, blockCoach]);
   const targetPriorities = React.useMemo(() => buildTrainingTargetPriorities(sessions), [sessions]);
@@ -287,7 +309,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const missionBoard = React.useMemo(() => buildTrainingMissionBoard(programSessions, progression, recommendedFamily, preferences.weeklySessionTarget, cycleComparison), [programSessions, progression, recommendedFamily, preferences.weeklySessionTarget, cycleComparison]);
   const coachHistory = React.useMemo(() => buildTrainingCoachHistory(programSessions, preferences.weeklySessionTarget, recommendedFamily), [programSessions, preferences.weeklySessionTarget, recommendedFamily]);
   const coachDashboard = React.useMemo(() => buildTrainingCoachDashboard(coachHistory, liveCoachHistory, coachingEffectiveness), [coachHistory, liveCoachHistory, coachingEffectiveness]);
-  const allSkillCertifications = React.useMemo(() => familyOrder.map((familyId) => buildTrainingSkillCertification(buildTrainingSkillPath(familyId, progression, sessions), sessions)), [progression, sessions]);
+  const allSkillCertifications = React.useMemo(() => familyOrder.map((familyId) => buildTrainingSkillCertification(buildTrainingSkillPath(familyId, progression, sessions), longTermSessions)), [progression, sessions, longTermSessions]);
   const playerJourney = React.useMemo(() => buildTrainingPlayerJourney({ completedPrograms: career.completedPrograms, coveredFamilies: progression.filter((row) => row.sessions > 0).length, averagePerformance: career.averagePerformance, certifiedLevels: allSkillCertifications.map((item) => item.certifiedLevel) }), [career.completedPrograms, career.averagePerformance, progression, allSkillCertifications]);
   const dailyChallenge = React.useMemo(() => buildTrainingDailyChallenge(recommendedFamily, progression, sessions), [recommendedFamily, progression, sessions]);
   const prescription = React.useMemo(() => buildGoalAwareCoachPrescription(diagnosis, preferences.familyGoals, preferences.familyGoalDeadlines), [diagnosis, preferences.familyGoals, preferences.familyGoalDeadlines]);
@@ -307,11 +329,17 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const [diagnosisFamily, setDiagnosisFamily] = React.useState<TrainingExerciseFamily>(recommendedFamily);
   const [skillProgressPanel, setSkillProgressPanel] = React.useState<SkillProgressPanel>("mastery");
   const [coachPanel, setCoachPanel] = React.useState<CoachPanel>("brief");
+  const [badgePage,setBadgePage] = React.useState(0);
+  const [badgeFilter,setBadgeFilter] = React.useState<"all"|"earned"|"pending">("all");
   const [historyPanel, setHistoryPanel] = React.useState<HistoryPanel>("plans");
   const [todayPanel, setTodayPanel] = React.useState<TodayPanel>("plan");
   const [viewMode, setViewMode] = React.useState<TrainingViewMode>("essential");
   const [sessionPage,setSessionPage] = React.useState(0);
+  const [sessionsView,setSessionsView] = React.useState<"completed"|"paused">("completed");
+  const [pausedPage,setPausedPage] = React.useState(0);
   const [catalogPage,setCatalogPage] = React.useState(0);
+  const [favoritePage,setFavoritePage] = React.useState(0);
+  React.useEffect(()=>setFavoritePage(0),[accountParticipantId]);
   const [catalogFiltersOpen,setCatalogFiltersOpen] = React.useState(false);
   const isCompleteView = () => viewMode === "complete";
   const [showQuickGuide, setShowQuickGuide] = React.useState(() => {
@@ -321,7 +349,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const [showPlanDetails, setShowPlanDetails] = React.useState(false);
   const [showMissionDetails, setShowMissionDetails] = React.useState(false);
   const [showCycleDetails, setShowCycleDetails] = React.useState(false);
-  const [detailSheet, setDetailSheet] = React.useState<null | "coach" | "display" | "resume" | "followup" | "plan" | "challenge" | "assessment" | "dartset" | "analytics" | "targets" | "progressOverview" | "personalRecords" | "skillDetail">(null);
+  const [detailSheet, setDetailSheet] = React.useState<null | "coach" | "display" | "resume" | "followup" | "plan" | "challenge" | "assessment" | "dartset" | "analytics" | "targets" | "progressOverview" | "personalRecords" | "skillDetail" | "weeklyMissions" | "weeklyLoad" | "cycleAnalysis" | "coachProgress" | "masteryProgress" | "cycleArchive">(null);
   const [difficultyFilter, setDifficultyFilter] = React.useState<0 | 1 | 2 | 3 | 4 | 5>(0);
   const [catalogProgressFilter, setCatalogProgressFilter] = React.useState<CatalogProgressFilter>("all");
   const [catalogSearch, setCatalogSearch] = React.useState("");
@@ -371,33 +399,23 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   }, [diagnosisFamily, recommendedFamily]);
 
   const exercises = TRAINING_EXERCISE_CATALOG.filter((e) => e.family === family);
-  const filteredExercises = exercises.filter((exercise) => difficultyFilter === 0 || exercise.difficulty === difficultyFilter);
   const exerciseProgressionById = React.useMemo(() => {
     const map = new Map<string, ReturnType<typeof buildTrainingExerciseProgression>>();
     TRAINING_EXERCISE_CATALOG.forEach((exercise) => map.set(exercise.id, buildTrainingExerciseProgression(exercise, sessions)));
     return map;
   }, [sessions]);
-  const familyProgressSummary = React.useMemo(() => {
-    const rows = exercises.map((exercise) => exerciseProgressionById.get(exercise.id)).filter(Boolean) as Array<ReturnType<typeof buildTrainingExerciseProgression>>;
-    const mastered = rows.filter((row) => row.mastered).length;
-    const started = rows.filter((row) => row.level > 0).length;
-    const averageLevel = rows.length ? rows.reduce((sum, row) => sum + row.level, 0) / rows.length : 0;
-    return { mastered, started, averageLevel };
-  }, [exercises, exerciseProgressionById]);
-  const unifiedCatalogItems = React.useMemo(() => exercises
+  const unifiedCatalogItems = React.useMemo(() => (catalogSearch.trim()?TRAINING_EXERCISE_CATALOG:exercises)
     .filter((exercise) => difficultyFilter === 0 || exercise.difficulty === difficultyFilter)
     .map((exercise) => {
       const personal = exerciseProgressionById.get(exercise.id) || buildTrainingExerciseProgression(exercise, []);
-      return { key: `native:${exercise.id}`, title: exercise.title, subtitle: exercise.subtitle, difficulty: exercise.difficulty, playable: true, exerciseId: exercise.id, personal };
-    }), [exercises, difficultyFilter, exerciseProgressionById]);
+      return { definition:exercise, family:exercise.family, key: `native:${exercise.id}`, title: exercise.title, subtitle: exercise.subtitle, difficulty: exercise.difficulty, playable: true, exerciseId: exercise.id, personal };
+    }), [exercises, difficultyFilter, exerciseProgressionById, catalogSearch]);
   const visibleCatalogItems = React.useMemo(() => {
-    const normalize = (value: string) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-    const query = normalize(catalogSearch);
     const filtered = unifiedCatalogItems.filter((item) => {
       if (catalogProgressFilter === "new" && item.personal.level !== 0) return false;
       if (catalogProgressFilter === "in_progress" && !(item.personal.level > 0 && !item.personal.mastered)) return false;
       if (catalogProgressFilter === "mastered" && !item.personal.mastered) return false;
-      if (query && !normalize(`${item.title} ${item.subtitle}`).includes(query)) return false;
+      if (!matchesTrainingExercise(item.definition,catalogSearch)) return false;
       return true;
     });
     const smartRank = (item: (typeof filtered)[number]) => {
@@ -509,7 +527,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const techniqueTracks = React.useMemo(() => buildTrainingTechniqueTracks(), []);
   const selectedTechniqueTrack = techniqueTracks.find((row) => row.track === techniqueTrack) || techniqueTracks[0];
   const skillPath = React.useMemo(() => buildTrainingSkillPath(family, progression, sessions), [family, progression, sessions]);
-  const skillCertification = React.useMemo(() => buildTrainingSkillCertification(skillPath, sessions), [skillPath, sessions]);
+  const skillCertification = React.useMemo(() => buildTrainingSkillCertification(skillPath, longTermSessions), [skillPath, longTermSessions]);
   const selected = TRAINING_EXERCISE_CATALOG.find((e) => e.id === exerciseId) || firstInFamily;
   const detailExercise = exerciseDetailId ? TRAINING_EXERCISE_CATALOG.find((e) => e.id === exerciseDetailId) || null : null;
   React.useEffect(() => {
@@ -542,16 +560,18 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const detailExerciseProgression = React.useMemo(() => detailExercise ? buildTrainingExerciseProgression(detailExercise, sessions) : null, [detailExercise, sessions]);
   const openExerciseDetail = (id: string) => { const exercise = TRAINING_EXERCISE_CATALOG.find((e) => e.id === id); if (!exercise) return; setFamily(exercise.family); setExerciseId(exercise.id); setExerciseDetailId(exercise.id); };
   const selectedProgram = programs.find((p) => p.id === programId) || (programId.startsWith("custom_") ? customProgram : coachProgram);
-  const labSessions = sessions.filter((row) => row.modeId === "training_lab").slice(0, 12);
   // Immutable program step snapshots, with legacy per-step Training stats fallback.
   // Free practice stays grouped by day and NEVER enters competitive History.
   const trainingSessionCards = React.useMemo(
-    () => buildTrainingSessionCards(programSessions, sessions),
-    [programSessions, sessions],
+    () => buildTrainingSessionCards(programSessions, longTermSessions),
+    [programSessions, longTermSessions],
   );
-  const pausedExerciseDrafts = React.useMemo(() => TRAINING_EXERCISE_CATALOG
+  const pausedExerciseDrafts = React.useMemo(() => !accountParticipantId ? [] : TRAINING_EXERCISE_CATALOG
     .map((exercise) => ({ exercise, draft: loadTrainingExerciseDraft(exercise.id, accountParticipantId || null) }))
-    .filter((item) => hasMeaningfulTrainingExerciseDraft(item.draft)), [accountParticipantId, revision]);
+    .filter((item) => hasMeaningfulTrainingExerciseDraft(item.draft)).sort((a,b)=>(b.draft?.savedAt||0)-(a.draft?.savedAt||0)), [accountParticipantId, revision]);
+  const pausedCount = pausedExerciseDrafts.length + (programDraft ? 1 : 0);
+  const pausedPageCount = Math.max(1,Math.ceil(pausedExerciseDrafts.length/4));
+  const currentPausedPage = Math.min(pausedPage,pausedPageCount-1);
 
   const startExercise = () => onStart({
     exerciseId: selected.id,
@@ -560,7 +580,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
     ...accountParticipantConfig,
   });
 
-  const startCertification = () => onStart({
+  const startCertification = () => {if(skillCertification.status!=="ready"||!accountParticipantId||!resolved.length)return;onStart({
     exerciseId: skillCertification.testExercise.id,
     family: skillCertification.family,
     sessionKind: "certification",
@@ -568,7 +588,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
     certificationTargetLevel: skillCertification.targetLevel,
     certificationRequiredScore: skillCertification.requiredScore,
     ...accountParticipantConfig,
-  });
+  });};
 
   const startDailyChallenge = () => onStart({
     exerciseId: dailyChallenge.exerciseId,
@@ -597,33 +617,33 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
 
   const favoriteExerciseIds = new Set(preferences.favoriteExerciseIds);
   const favoriteProgramIds = new Set(preferences.favoritePrograms.map((program) => program.id));
-  const favoriteExercises = preferences.favoriteExerciseIds
+  const favoriteExercises = [...new Set(preferences.favoriteExerciseIds)]
     .map((id) => TRAINING_EXERCISE_CATALOG.find((exercise) => exercise.id === id))
     .filter(Boolean);
 
   const toggleExerciseFavorite = (id: string) => {
-    setPreferences(toggleFavoriteExercise(preferences, id));
+    setPreferences(toggleFavoriteExercise(preferences, id,accountParticipantId));
   };
 
   const toggleProgramFavorite = (program: TrainingProgramDefinition) => {
     const snapshot = program.id === customProgram.id
       ? { ...program, id: `saved_${Date.now()}`, title: `${program.title} ★` }
       : program;
-    const next = toggleFavoriteProgram(preferences, snapshot);
+    const next = toggleFavoriteProgram(preferences, snapshot,accountParticipantId);
     setPreferences(next);
     if (snapshot.id !== program.id) setProgramId(snapshot.id);
   };
 
   const updateGoal = (familyId: TrainingExerciseFamily, value: number) => {
-    setPreferences(setTrainingFamilyGoal(preferences, familyId, value));
+    setPreferences(setTrainingFamilyGoal(preferences, familyId, value,accountParticipantId));
   };
 
   const updateGoalDeadline = (familyId: TrainingExerciseFamily, value: string) => {
-    setPreferences(setTrainingFamilyGoalDeadline(preferences, familyId, value || null));
+    setPreferences(setTrainingFamilyGoalDeadline(preferences, familyId, value || null,accountParticipantId));
   };
 
   const updateWeeklyTarget = (value: number) => {
-    setPreferences(setTrainingWeeklySessionTarget(preferences, value));
+    setPreferences(setTrainingWeeklySessionTarget(preferences, value,accountParticipantId));
   };
 
   const dismissQuickGuide = () => {
@@ -632,6 +652,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   };
 
   function prepareRecommendedSession(duration: 15 | 30 | 45, focus: TrainingExerciseFamily | "balanced") {
+    setDetailSheet(null);
     setProgramSource("custom");
     setProgramPanel("library");
     setTab("program");
@@ -653,6 +674,9 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
       sessionKind: "program",
       resumeStepIndex: programDraft.nextStepIndex,
       resumeProgramResults: programDraft.completedSteps,
+      resumeProgramActiveStep: programDraft.activeStep,
+      resumeProgramRunId: programDraft.runId,
+      dailyPlanDateKey: programDraft.dailyPlanDateKey,
       plannedProgramExerciseIds: programDraft.plannedExerciseIds,
       adaptiveDailyPlan: programDraft.adaptiveDailyPlan,
       dartSetsByParticipant: {[accountParticipantId]: programDraft.dartSet ?? null},
@@ -716,6 +740,21 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
     { id: "assessment", label: "BILAN", icon: "diagnosis", status: assessment.due ? "À FAIRE" : assessment.available ? `${Math.round(assessment.overallScore)}/100` : "NOUVEAU" },
   ];
 
+  const coachMetrics = (items: Array<[string,string|number]>) => <div className="mssTrainingP27Metrics">{items.map(([label,value])=><div key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>;
+  const coachBrief = () => <div className="mssTrainingP27Stack">
+    <div className="mssTrainingP27Hero"><HubGlyph name="coach" size={34}/><small>{coachDashboard.statusLabel}</small><strong>{coachDashboard.headline}</strong><p>{coachDashboard.body}</p></div>
+    <button className="mssTrainingSkillLinkP18" type="button" onClick={()=>{setDetailSheet(null);prepareRecommendedSession(loadSummary.recommendedDurationMin,recommendedFamily);}}><HubGlyph name={recommendedFamily} size={28}/><span><small>PROCHAINE PRIORITÉ</small><b>{TRAINING_FAMILY_META[recommendedFamily].label}</b></span><span>›</span></button>
+    <details className="mssTrainingDetailAccordionP13"><summary>INDICATEURS DU COACH</summary>{coachMetrics(coachDashboard.signals.map(signal=>[signal.label,signal.value] as [string,string]))}<p>{coachDashboard.nextRule}</p></details>
+  </div>;
+  const coachWeeks = () => <div className="mssTrainingP27Stack"><div className="mssTrainingP27Hero"><small>MISSIONS DE LA SEMAINE</small><strong>{coachHistory.current.completedMissions}/{coachHistory.current.totalMissions}</strong><p>{coachHistory.recommendation}</p></div>
+    {coachMetrics([["SÉANCES",coachHistory.current.sessions],["ÉVOLUTION",coachHistory.comparablePairs>=2?`${coachHistory.performanceDelta>=0?"+":""}${Math.round(coachHistory.performanceDelta)} pts`:"À mesurer"]])}
+    <details className="mssTrainingDetailAccordionP13"><summary>OBJECTIFS DE LA SEMAINE</summary>{coachHistory.current.missions.map(m=><div className="mssTrainingP27Line" key={m.id}><b>{m.label}</b><strong>{Math.round(m.progress)}/{m.target}{m.suffix}</strong></div>)}</details>
+    <details className="mssTrainingDetailAccordionP13"><summary>HISTORIQUE · {coachHistory.weeks.length} SEMAINES</summary>{coachHistory.weeks.map(week=><div className="mssTrainingP27Line" key={week.weekStart}><span><b>{week.label}</b><small>{week.sessions} séances</small></span><strong>{week.completedMissions}/{week.totalMissions}</strong></div>)}</details></div>;
+  const coachLive = () => <div className="mssTrainingP27Stack"><div className="mssTrainingP27Hero"><small>COACH EN DIRECT</small><strong>{liveCoachHistory.headline}</strong><p>{liveCoachHistory.body}</p></div>{coachMetrics([["SÉANCES",liveCoachHistory.sampleSize],["ADAPTÉES",liveCoachHistory.adaptedSessions]])}<details className="mssTrainingDetailAccordionP13"><summary>DÉTAILS DES PLANS</summary>{coachMetrics([["STABLES",liveCoachHistory.stableSessions],["ADHÉRENCE",liveCoachHistory.sampleSize?`${Math.round(liveCoachHistory.adherenceAverage)}%`:"—"]])}</details></div>;
+  const coachEffect = () => <div className="mssTrainingP27Stack"><div className="mssTrainingP27Hero"><small>{coachingEffectiveness.adaptationEffectLabel}</small><strong>{coachingEffectiveness.comparablePairs>=2?`${coachingEffectiveness.postAdaptationLift>=0?"+":""}${Math.round(coachingEffectiveness.postAdaptationLift)} pts`:"À mesurer"}</strong><p>{coachingEffectiveness.body}</p></div>{coachMetrics([["PAIRES COMPARABLES",coachingEffectiveness.comparablePairs],["PLANS ANALYSÉS",coachingEffectiveness.sampleSize]])}{coachingEffectiveness.stagnatingFamily&&<div className="mssTrainingP27Line"><span><b>{coachingEffectiveness.stagnatingFamilyLabel}</b><small>Plateau observé · {coachingEffectiveness.stagnationSamples} prescriptions comparables</small></span><strong>{coachingEffectiveness.stagnationDelta.toFixed(1)} pts</strong></div>}<details className="mssTrainingDetailAccordionP13"><summary>COMMENT COMPARONS-NOUS ?</summary><p>Les écarts ne sont calculés que sur des plans de composition identique. Un plateau exige quatre mesures sur le même exercice prescrit et le même objectif. Ce sont des observations, pas une preuve d'effet causal.</p></details></div>;
+  const masteryView = () => <div className="mssTrainingP27Stack"><div className="mssTrainingP27MasteryGrid">{career.mastery.map(item=>{const cert=allSkillCertifications.find(c=>c.family===item.family);return <button key={item.family} type="button" className="mssTrainingP27Mastery" onClick={()=>{setDiagnosisFamily(item.family);setDetailSheet("skillDetail");}}><HubGlyph name={item.family} size={30}/><b>{item.label}</b><strong>{item.sessions?`${Math.round(item.score)}/100`:"À mesurer"}</strong><small>{cert && cert.validatedLevels.length?`Test validé : ${cert.certifiedLevel}/5`:"Non certifié"}</small></button>})}</div><p className="mssTrainingP27Note">Le niveau mesuré et les certifications sont indépendants. Ouvre une compétence pour consulter le parcours ou préparer son test.</p></div>;
+  const badgesView = () => {const filtered=career.badges.filter(b=>badgeFilter==="all"||(badgeFilter==="earned"?b.unlocked:!b.unlocked));const pages=Math.max(1,Math.ceil(filtered.length/5));const page=Math.min(badgePage,pages-1);return <div className="mssTrainingP27Stack"><div className="mssTrainingP27Hero"><HubGlyph name="badges" size={32}/><small>BADGES OBTENUS</small><strong>{career.unlockedBadges}/{career.totalBadges}</strong></div><div className="mssTrainingP27Filters">{([['all','TOUS'],['earned','OBTENUS'],['pending','À OBTENIR']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={badgeFilter===id} onClick={()=>{setBadgeFilter(id);setBadgePage(0);}}>{label}</button>)}</div>{filtered.slice(page*5,page*5+5).map(b=><details key={b.id} className="mssTrainingDetailAccordionP13"><summary><HubGlyph name="badges" size={24}/><b>{b.title}</b><span>{b.unlocked?"✓":`${Math.min(b.progress,b.target)}/${b.target}`}</span></summary><p>{b.description}</p></details>)}{!filtered.length&&<p>Aucun badge dans cette catégorie.</p>}{pages>1&&<div className="mssTrainingP27Filters"><button type="button" disabled={page===0} onClick={()=>setBadgePage(page-1)} aria-label="Page précédente">‹</button><span>{page+1} / {pages}</span><button type="button" disabled={page===pages-1} onClick={()=>setBadgePage(page+1)} aria-label="Page suivante">›</button></div>}</div>};
+
   return (
     <TrainingShell
       fullWidth
@@ -765,15 +804,21 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             if(!row)return null;
             const level=trainingFamilyDifficulty(row.family,"standard",sessions);
             const suggested=buildTrainingSkillPath(row.family, progression, sessions).recommendedExercise;
+            const cert=allSkillCertifications.find(c=>c.family===row.family);
             return <FloatingDetailSheet title={row.label.toUpperCase()} icon={row.family} onClose={()=>setDetailSheet(null)}>
               <div className="mssTrainingHomeHero mssTrainingSkillHeroP18"><small>INDICE RÉCENT</small><strong className="mssTrainingBigValue">{row.sessions?`${Math.round(row.recentScore)}/100`:"À mesurer"}</strong><small>{row.sessions?`${row.sessions} séances · ${row.evidence==='established'?'Indice confirmé':'Indice provisoire'}`:"Aucune mesure disponible"}</small></div>
               <div className="mssTrainingHomeMetrics mssTrainingSkillMetricsP18">{[["RÉUSSITE",row.sessions?pct(row.successPct):"—"],["ÉVOLUTION",row.trendMeasured?`${row.trend>0?"+":""}${Math.round(row.trend)} pts`:"—"],["PALIER CONSEILLÉ",`${level}/5`]].map(([label,value])=><div key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>
               {suggested&&<button type="button" className="mssTrainingSkillLinkP18" onClick={()=>{setDetailSheet(null);setTab("exercises");setViewMode("essential");setExercisePanel("catalog");openExerciseDetail(suggested.id);}}><HubGlyph name="exercises" size={26}/><span><small>EXERCICE CONSEILLÉ</small><b>{suggested.title}</b></span><span>›</span></button>}
               <button type="button" className="mssTrainingSkillLinkP18" onClick={()=>{setDetailSheet(null);prepareRecommendedSession(15,row.family);}}><HubGlyph name="today" size={26}/><span><b>PRÉPARER UN PLAN</b><small>15 min · {row.label}</small></span><span>›</span></button>
+              {cert&&<button type="button" className="mssTrainingSkillLinkP18" onClick={()=>{setDetailSheet(null);setTab("exercises");setViewMode("essential");setFamily(row.family);setExercisePanel("path");}}><HubGlyph name="records" size={26}/><span><b>PARCOURS & CERTIFICATION</b><small>{cert.validatedLevels.length?`Palier ${cert.certifiedLevel} validé` : "Aucun test validé"} · {cert.statusLabel}</small></span><span>›</span></button>}
+              <details className="mssTrainingDetailAccordionP13 mssTrainingP28Goal"><summary><HubGlyph name="records" size={24}/> MON OBJECTIF <span>{preferences.familyGoals[row.family]??70}/100</span></summary><label>Indice cible <span className="mssTrainingP28GoalStepper"><button type="button" aria-label="Réduire l’objectif" disabled={(preferences.familyGoals[row.family]??70)<=20} onClick={()=>updateGoal(row.family,(preferences.familyGoals[row.family]??70)-5)}>−</button><strong>{preferences.familyGoals[row.family]??70}/100</strong><button type="button" aria-label="Augmenter l’objectif" disabled={(preferences.familyGoals[row.family]??70)>=100} onClick={()=>updateGoal(row.family,(preferences.familyGoals[row.family]??70)+5)}>+</button></span></label><label>Échéance facultative<input type="date" value={preferences.familyGoalDeadlines[row.family]||""} onChange={e=>updateGoalDeadline(row.family,e.target.value)}/></label><p>{row.sessions?`Indice récent : ${Math.round(row.recentScore)}/100`:"Établis d'abord une référence."}</p></details>
               <details className="mssTrainingDetailAccordionP13"><summary><HubGlyph name="diagnosis" size={22}/> COMMENT ESTIMONS-NOUS LE NIVEAU ?</summary><p>L’indice résume les performances récentes de cette compétence. L’évolution exige des exercices de configuration identique. Un palier conseillé n’est pas un niveau certifié.</p></details>
             </FloatingDetailSheet>;
           })()}
-          {detailSheet === "targets" && <FloatingDetailSheet title="DIAGNOSTIC PAR CIBLE" icon="precision" onClose={()=>setDetailSheet(null)}><TrainingTargetDiagnostics rows={sessions}/></FloatingDetailSheet>}
+          {detailSheet === "coachProgress" && <FloatingDetailSheet title="COACH AWENA" icon="coach" onClose={()=>setDetailSheet(null)}><div className="mssTrainingP27Nav"><CompactIconNav items={coachPanels} activeId={coachPanel} onChange={id=>setCoachPanel(id as CoachPanel)}/></div>{coachPanel==="brief"?coachBrief():coachPanel==="weeks"?coachWeeks():coachPanel==="live"?coachLive():coachEffect()}</FloatingDetailSheet>}
+          {detailSheet === "masteryProgress" && <FloatingDetailSheet title="COMPÉTENCES & BADGES" icon="skills" onClose={()=>setDetailSheet(null)}><div className="mssTrainingP27Nav"><CompactIconNav items={skillProgressPanels} activeId={skillProgressPanel} onChange={id=>setSkillProgressPanel(id as SkillProgressPanel)}/></div>{skillProgressPanel==="mastery"?masteryView():skillProgressPanel==="badges"?badgesView():<TrainingProgressOverview rows={longTermSessions} profileId={accountParticipantId||null} initialTab="records"/>}</FloatingDetailSheet>}
+          {detailSheet === "cycleArchive" && <FloatingDetailSheet title="MES CYCLES" icon="cycle" onClose={()=>setDetailSheet(null)}><TrainingCycleArchive cycles={cycleHistory} blocks={blockReviews}/></FloatingDetailSheet>}
+          {detailSheet === "targets" && <FloatingDetailSheet title="DIAGNOSTIC PAR CIBLE" icon="precision" onClose={()=>setDetailSheet(null)}><TrainingTargetDiagnostics rows={longTermSessions} onExercise={id=>{setDetailSheet(null);setTab("exercises");setExercisePanel("catalog");openExerciseDetail(id);}}/></FloatingDetailSheet>}
           {(detailSheet === "progressOverview" || detailSheet === "personalRecords") && <FloatingDetailSheet title={detailSheet === "personalRecords" ? "RECORDS PERSONNELS" : "MON ÉVOLUTION"} icon={detailSheet === "personalRecords" ? "records" : "progress"} onClose={()=>setDetailSheet(null)}><TrainingProgressOverview rows={longTermSessions} profileId={accountParticipantId || null} initialTab={detailSheet === "personalRecords" ? "records" : "progress"}/></FloatingDetailSheet>}
           {detailSheet === "analytics" && <FloatingDetailSheet title="STATISTIQUES & DARTSETS" icon="progress" onClose={()=>setDetailSheet(null)}><TrainingHistoryCompare rows={longTermSessions}/></FloatingDetailSheet>}
           {detailSheet === "display" && <FloatingDetailSheet title="Affichage du Centre" eyebrow="PRÉFÉRENCES" icon="progress" onClose={() => setDetailSheet(null)}>
@@ -785,7 +830,8 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
           </FloatingDetailSheet>}
           {detailSheet === "resume" && programDraft && <FloatingDetailSheet title={programDraft.programTitle} eyebrow="PROGRAMME INTERROMPU" icon="history" onClose={() => setDetailSheet(null)}>
             <div style={{ fontSize: 9, lineHeight: 1.5, opacity: .68 }}>Étape {Math.min(programDraft.nextStepIndex + 1,programDraft.exerciseIds.length)}/{programDraft.exerciseIds.length} • {programDraft.completedSteps.length} déjà enregistrée{programDraft.completedSteps.length > 1 ? "s" : ""}.</div>
-            <div style={{ marginTop: 4, fontSize: 7.2, opacity: .42 }}>Sauvegardé {new Date(programDraft.savedAt).toLocaleString()}</div>
+            {programDraft.activeStep&&<p className="mssTrainingP25Checkpoint">{programDraft.activeStep.state.darts} fléchettes enregistrées sur l’exercice actuel.</p>}
+            <div style={{ marginTop: 4, fontSize: 12, opacity: .72 }}>Sauvegardé {new Date(programDraft.savedAt).toLocaleString()}</div>
             <div style={{ display: "flex", gap: 7, marginTop: 11 }}>
               <button type="button" disabled={!resolved.length} onClick={() => { setDetailSheet(null); resumeProgramDraft(); }} style={{ flex: 1, padding: 10, borderRadius: 11, border: "1px solid rgba(255,159,139,.32)", background: "rgba(255,159,139,.08)", color: "inherit", fontSize: 8, fontWeight: 950, cursor: "pointer" }}>REPRENDRE</button>
               <button type="button" onClick={() => { if (!window.confirm("Abandonner cette séance en cours ?")) return; clearTrainingProgramDraft(accountParticipantId || null); setDetailSheet(null); }} style={{ padding: "10px 12px", borderRadius: 11, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.025)", color: "inherit", fontSize: 8, fontWeight: 900, cursor: "pointer" }}>ABANDONNER</button>
@@ -818,7 +864,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
 
 
           <div className="mssTrainingHubNavAnchor" aria-hidden="true" />
-          <PrimaryNav items={tabs} activeId={tab} onChange={(id) => { if (id === tab) return; setViewMode("essential"); setTab(id as HubTab); setSessionPage(0); setCatalogFiltersOpen(false); document.querySelector(".mssTrainingHubNavAnchor")?.scrollIntoView({block:"start", behavior:"instant"}); }} />
+          <PrimaryNav items={tabs} activeId={tab} onChange={(id) => { if (id === tab) return; setViewMode("essential"); setTab(id as HubTab); setSessionPage(0); setPausedPage(0); setSessionsView("completed"); setCatalogFiltersOpen(false); document.querySelector(".mssTrainingHubNavAnchor")?.scrollIntoView({block:"start", behavior:"instant"}); }} />
           {(tab === "program" || tab === "exercises") && <div className="mssTrainingUtilityRow">
             {accountParticipantId && <TrainingDartSetChoice profileId={accountParticipantId} value={dartSetId} onChange={setDartSetId} profiles={profiles} />}
             {viewMode === "complete" && <button className="mssTrainingIconButton" type="button" onClick={()=>setViewMode("essential")}>‹ RETOUR</button>}
@@ -827,9 +873,9 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
           {tab === "academy" && <TrainingAwenaAcademy key={accountParticipantId || "guest"} participantId={accountParticipantId || null} priorityFamily={recommendedFamily} />}
           {tab === "program" && viewMode === "essential" && <div className="mssTrainingHomeV72">
             <div className="mssTrainingHomeHero"><div className="mssTrainingHomeIdentity">{(accountParticipant?.avatarUrl||accountParticipant?.avatarDataUrl) && <img src={String(accountParticipant.avatarUrl||accountParticipant.avatarDataUrl)} alt=""/>}<div><small>MON ENTRAÎNEMENT</small><strong>{accountParticipant?.name || "Joueur"}</strong></div><button type="button" className="mssTrainingIconButton" onClick={()=>setDetailSheet("coach")} aria-label="Conseil Awena"><HubGlyph name="coach" size={24}/></button></div>
-              <div className="mssTrainingHomeMetrics"><div><strong>{programSessions.length}</strong><small>SÉANCES</small></div><div><strong>{programSessions.length ? `${Math.round(career.averagePerformance||0)}/100` : "—"}</strong><small>PERFORMANCE</small></div><div><strong>{dailyPlan.durationMin}′</strong><small>PLAN DU JOUR</small></div></div>
+              <div className="mssTrainingP25Today"><strong>{programDraft ? `${programDraft.completedSteps.length}/${programDraft.exerciseIds.length}` : pausedExerciseDrafts.length ? pausedExerciseDrafts[0].exercise.title : `${dailyPlan.durationMin} min`}</strong><small>{programDraft ? "EXERCICES TERMINÉS" : pausedExerciseDrafts.length ? "EXERCICE À REPRENDRE" : `${dailyPlan.program.exerciseIds.length} EXERCICES · ${dailyPlan.familyLabel}`}</small></div>
               <button className="mssTrainingPrimaryAction" type="button" disabled={!resolved.length} onClick={()=>programDraft?resumeProgramDraft():pausedExerciseDrafts.length?(setTab("exercises"),openExerciseDetail(pausedExerciseDrafts[0].exercise.id)):startProgram(dailyPlan.program,{adaptiveDailyPlan:true,dailyPlanDateKey:dailyPlan.dateKey})}>{programDraft?"REPRENDRE LA SÉANCE":pausedExerciseDrafts.length?"REPRENDRE L’EXERCICE":"LANCER MON PLAN"}<span>›</span></button>
-              {(programDraft||pausedExerciseDrafts.length>0) && <div className="mssTrainingResumeP13"><small>{programDraft?`${programDraft.programTitle} · ${programDraft.completedSteps.length}/${programDraft.exerciseIds.length}`:pausedExerciseDrafts[0].exercise.title}</small>{programDraft&&<button type="button" className="mssTrainingIconButton" onClick={()=>setDetailSheet("resume")}>GÉRER</button>}</div>}
+              {(programDraft||pausedExerciseDrafts.length>0) && <div className="mssTrainingResumeP13"><small>{programDraft?`${programDraft.programTitle}${programDraft.activeStep?` · ${programDraft.activeStep.state.darts} darts sur l’exercice en cours`:""}`:pausedExerciseDrafts[0].exercise.title}</small>{programDraft&&<button type="button" className="mssTrainingIconButton" onClick={()=>setDetailSheet("resume")}>GÉRER</button>}</div>}
             </div>
             <div className="mssTrainingHomeTiles mssTrainingHomeActionsP13">
               <HomeTile icon="today" label="VOIR LE PLAN DU JOUR" sub={`${dailyPlan.program.exerciseIds.length} exercices · ${dailyPlan.durationMin} min`} onClick={()=>setDetailSheet("plan")}/>
@@ -839,10 +885,12 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             </div>
           </div>}
           {tab === "sessions" && <section className="mssTrainingSessionsP13" style={{ paddingTop: 8 }}>
-            <div style={{ marginBottom: 12 }}>
-              <div style={{ fontSize: 16, fontWeight: 950 }}>MES SÉANCES</div>
-
+            <div className="mssTrainingP25SessionTabs" aria-label="Historique des entraînements">
+              <button type="button" aria-pressed={sessionsView==="completed"} onClick={()=>setSessionsView("completed")}><HubGlyph name="history" size={24}/><b>TERMINÉES</b><strong>{trainingSessionCards.length}</strong></button>
+              <button type="button" aria-pressed={sessionsView==="paused"} onClick={()=>setSessionsView("paused")}><HubGlyph name="today" size={24}/><b>À REPRENDRE</b><strong>{pausedCount}</strong></button>
             </div>
+            {sessionsView==="paused" && <div className="mssTrainingP25SessionList">
+              {!pausedCount && <p className="mssTrainingP25Empty">Aucun entraînement interrompu.</p>}
             {programDraft && <div style={{ padding: 14, marginBottom: 10, borderRadius: 14, border: "1px solid rgba(255,159,139,.32)", background: "rgba(255,159,139,.06)" }}>
               <div style={{ fontSize: 9, color: "#ff9f8b", fontWeight: 950 }}>EN COURS · PROGRAMME</div>
               <div style={{ fontSize: 13, fontWeight: 900, marginTop: 5 }}>{programDraft.programTitle}</div>
@@ -850,13 +898,16 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
               <div style={{ height: 5, borderRadius: 8, background: "rgba(255,255,255,.1)", marginTop: 10, overflow: "hidden" }}><div style={{ height: "100%", width: `${Math.min(100, programDraft.completedSteps.length / Math.max(1, programDraft.exerciseIds.length) * 100)}%`, background: "#ff9f8b" }} /></div>
               <button type="button" onClick={resumeProgramDraft} disabled={!resolved.length} style={{ marginTop: 12, padding: "10px 15px", borderRadius: 10, background: "rgba(255,159,139,.18)", color: "inherit", border: "1px solid rgba(255,159,139,.3)", fontWeight: 900, cursor: "pointer" }}>REPRENDRE LA SÉANCE</button>
             </div>}
-            {pausedExerciseDrafts.map(({ exercise, draft }) => <div key={`draft:${exercise.id}`} style={{ padding: 13, marginBottom: 8, borderRadius: 13, border: "1px solid rgba(255,159,139,.23)", background: "rgba(255,159,139,.035)" }}>
+            {pausedExerciseDrafts.slice(currentPausedPage*4,currentPausedPage*4+4).map(({ exercise, draft }) => <div key={`draft:${exercise.id}`} style={{ padding: 13, marginBottom: 8, borderRadius: 13, border: "1px solid rgba(255,159,139,.23)", background: "rgba(255,159,139,.035)" }}>
               <div style={{ fontSize: 9, color: "#ff9f8b", fontWeight: 900 }}>EN COURS · EXERCICE</div>
               <div style={{ fontWeight: 900, fontSize: 12, marginTop: 4 }}>{exercise.title}</div>
               <div style={{ fontSize: 9, opacity: .6, marginTop: 5 }}>{Number(draft?.state?.darts || 0)} fléchettes · progression conservée</div>
               <button type="button" onClick={() => { setTab("exercises"); setExercisePanel("catalog"); openExerciseDetail(exercise.id); }} style={{ marginTop: 10, padding: "9px 12px", borderRadius: 9, border: "1px solid rgba(255,159,139,.26)", background: "rgba(255,159,139,.1)", color: "inherit", fontWeight: 900, cursor: "pointer" }}>OUVRIR ET REPRENDRE</button>
             </div>)}
-            <div style={{ fontSize: 11, fontWeight: 950, margin: "18px 0 10px" }}>SÉANCES TERMINÉES</div>
+            {pausedPageCount>1 && <div className="mssTrainingPagerP13"><button aria-label="Page précédente" disabled={currentPausedPage===0} onClick={()=>setPausedPage(Math.max(0,currentPausedPage-1))}>‹</button><strong>{currentPausedPage+1} / {pausedPageCount}</strong><button aria-label="Page suivante" disabled={currentPausedPage>=pausedPageCount-1} onClick={()=>setPausedPage(currentPausedPage+1)}>›</button></div>}
+            </div>}
+            {sessionsView==="completed" && <div className="mssTrainingP25SessionList">
+
             {!trainingSessionCards.length && <div style={{ opacity: .66, fontSize: 11, padding: 16 }}>Aucune séance terminée pour le moment.</div>}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,375px),1fr))", gap: 12 }}>
               {trainingSessionCards.slice(Math.min(sessionPage,Math.max(0,Math.ceil(trainingSessionCards.length/4)-1))*4,Math.min(sessionPage,Math.max(0,Math.ceil(trainingSessionCards.length/4)-1))*4+4).map((card, index) => <TrainingSessionResultsCard
@@ -871,10 +922,11 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
               />)}
             </div>
             {trainingSessionCards.length>4 && <div className="mssTrainingPagerP13"><button disabled={sessionPage===0} onClick={()=>setSessionPage(p=>Math.max(0,p-1))}>‹</button><strong>{Math.min(sessionPage+1,Math.ceil(trainingSessionCards.length/4))} / {Math.ceil(trainingSessionCards.length/4)}</strong><button disabled={sessionPage>=Math.ceil(trainingSessionCards.length/4)-1} onClick={()=>setSessionPage(p=>p+1)}>›</button></div>}
+            </div>}
           </section>}
 
           {tab === "program" && isCompleteView() && <div className="mssTrainingHubSecondary">
-            {viewMode === "complete" && <CompactIconNav items={programPanels.map((item) => ({ ...item, status: item.id === "today" ? `${dailyPlan.durationMin} MIN` : item.id === "week" ? `${weeklyPlan.completed}/${weeklyPlan.target}` : item.id === "cycle" ? `${cycleCoach.completedSessions}/${cycleCoach.cycleSize}` : `${programs.length} PLANS` }))} activeId={programPanel} onChange={(id) => { if(id === "today") setViewMode("essential"); else setProgramPanel(id as ProgramPanel); }} />}
+            {viewMode === "complete" && <CompactIconNav items={programPanels.map((item) => ({ ...item, status: item.id === "today" ? `${dailyPlan.durationMin} MIN` : item.id === "week" ? `${weeklyPlan.completed}/${weeklyPlan.target}` : item.id === "cycle" ? `${cycleCoach.completedSessions}/${cycleCoach.cycleSize}` : `${programs.length} PLANS` }))} activeId={programPanel} onChange={(id) => { if(id === "today") setViewMode("essential"); else { setDetailSheet(null); setProgramPanel(id as ProgramPanel); } }} />}
 
             {programPanel === "today" && <>
             {viewMode === "essential" && <CompactIconNav items={todayPanels} activeId={todayPanel} onChange={(id) => setTodayPanel(id as TodayPanel)} tone="gold" />}
@@ -975,39 +1027,39 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             </div>}
             </>}
 
-            {programPanel === "week" && <><div className="mssTrainingProgramPreviewP14"><small>MA SEMAINE</small><strong>{weeklyPlan.completed}/{weeklyPlan.target}</strong><span>Séances terminées</span><button className="mssTrainingPrimaryAction" type="button" onClick={()=>prepareRecommendedSession(loadSummary.recommendedDurationMin,recommendedFamily)}>PRÉPARER UNE SÉANCE</button></div><details className="mssTrainingAdvancedP14"><summary>Objectifs et missions</summary>
+            {programPanel === "week" && <><div className="mssTrainingProgramPreviewP14"><small>MA SEMAINE</small><strong>{weeklyPlan.completed}/{weeklyPlan.target}</strong><span>Séances terminées</span><button className="mssTrainingPrimaryAction" type="button" onClick={()=>prepareRecommendedSession(loadSummary.recommendedDurationMin,recommendedFamily)}>PRÉPARER UNE SÉANCE</button></div><HomeTile icon="badges" label="OBJECTIFS & MISSIONS" onClick={()=>setDetailSheet("weeklyMissions")}/>{detailSheet === "weeklyMissions" && <FloatingDetailSheet title="OBJECTIFS & MISSIONS" icon="badges" onClose={()=>setDetailSheet(null)}><div className="mssTrainingP26Advanced">
             <div style={{ marginTop: 8, padding: 13, borderRadius: 16, border: "1px solid rgba(80,255,174,.24)", background: "linear-gradient(135deg,rgba(80,255,174,.09),rgba(255,142,112,.045))" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                 <div>
-                  <div style={{ fontSize: 9.5, fontWeight: 950, letterSpacing: 1, color: "#8cffcb" }}>PLAN HEBDOMADAIRE</div>
+                  <div style={{ fontSize: 12, fontWeight: 950, letterSpacing: 1, color: "#8cffcb" }}>PLAN HEBDOMADAIRE</div>
                   <div style={{ marginTop: 4, fontSize: 13, fontWeight: 950 }}>{weeklyPlan.completed}/{weeklyPlan.target} séances complètes cette semaine</div>
-                  <div style={{ marginTop: 4, fontSize: 9.5, opacity: .62 }}>{weeklyPlan.remaining ? `Encore ${weeklyPlan.remaining} séance${weeklyPlan.remaining > 1 ? "s" : ""} pour tenir le rythme.` : "Objectif hebdomadaire atteint. Awena peut maintenir ou augmenter progressivement la charge."}</div>
+                  <div style={{ marginTop: 4, fontSize: 12, opacity: .62 }}>{weeklyPlan.remaining ? `Encore ${weeklyPlan.remaining} séance${weeklyPlan.remaining > 1 ? "s" : ""} pour tenir le rythme.` : "Objectif hebdomadaire atteint. Awena peut maintenir ou augmenter progressivement la charge."}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
                   <button type="button" onClick={() => updateWeeklyTarget(preferences.weeklySessionTarget - 1)} style={{ width: 28, height: 28, borderRadius: 9, border: "1px solid rgba(255,255,255,.10)", background: "rgba(255,255,255,.04)", color: "inherit", cursor: "pointer" }}>−</button>
-                  <b style={{ minWidth: 58, textAlign: "center", fontSize: 10 }}>{preferences.weeklySessionTarget}/SEM.</b>
+                  <b style={{ minWidth: 58, textAlign: "center", fontSize: 12 }}>{preferences.weeklySessionTarget}/SEM.</b>
                   <button type="button" onClick={() => updateWeeklyTarget(preferences.weeklySessionTarget + 1)} style={{ width: 28, height: 28, borderRadius: 9, border: "1px solid rgba(255,255,255,.10)", background: "rgba(255,255,255,.04)", color: "inherit", cursor: "pointer" }}>+</button>
                 </div>
               </div>
               <div style={{ height: 7, borderRadius: 999, background: "rgba(255,255,255,.07)", overflow: "hidden", marginTop: 10 }}><div style={{ width: `${Math.max(2, weeklyPlan.completionPct)}%`, height: "100%", background: "linear-gradient(90deg,#8cffcb,#ff9f8b)" }} /></div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 7, marginTop: 9, textAlign: "center" }}>
-                <div style={{ padding: 8, borderRadius: 10, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 12 }}>{weeklyPlan.streakWeeks}</b><div style={{ fontSize: 7.5, opacity: .48 }}>SEMAINES DE SÉRIE</div></div>
-                <div style={{ padding: 8, borderRadius: 10, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 12 }}>{weeklyPlan.bestSession ? Math.round(weeklyPlan.bestSession.performanceScore) : 0}</b><div style={{ fontSize: 7.5, opacity: .48 }}>MEILLEURE SÉANCE</div></div>
-                <div style={{ padding: 8, borderRadius: 10, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 12 }}>{programSessions.length}</b><div style={{ fontSize: 7.5, opacity: .48 }}>SÉANCES SUIVIES</div></div>
+                <div style={{ padding: 8, borderRadius: 10, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 12 }}>{weeklyPlan.streakWeeks}</b><div style={{ fontSize: 12, opacity: .48 }}>SEMAINES DE SÉRIE</div></div>
+                <div style={{ padding: 8, borderRadius: 10, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 12 }}>{weeklyPlan.bestSession ? Math.round(weeklyPlan.bestSession.performanceScore) : 0}</b><div style={{ fontSize: 12, opacity: .48 }}>MEILLEURE SÉANCE</div></div>
+                <div style={{ padding: 8, borderRadius: 10, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 12 }}>{programSessions.length}</b><div style={{ fontSize: 12, opacity: .48 }}>SÉANCES SUIVIES</div></div>
               </div>
-              <button type="button" onClick={() => { setProgramId(coachProgram.id); }} style={{ width: "100%", marginTop: 9, padding: 9, borderRadius: 10, border: "1px solid rgba(80,255,174,.28)", background: "rgba(80,255,174,.08)", color: "inherit", fontSize: 9.5, fontWeight: 950, cursor: "pointer" }}>PROCHAINE SÉANCE AWENA • {coachProgram.title}</button>
+              <button type="button" onClick={() => { setDetailSheet(null); setProgramSource("guided"); setProgramId(coachProgram.id); setProgramPanel("library"); }} style={{ width: "100%", marginTop: 9, padding: 9, borderRadius: 10, border: "1px solid rgba(80,255,174,.28)", background: "rgba(80,255,174,.08)", color: "inherit", fontSize: 12, fontWeight: 950, cursor: "pointer" }}>PROCHAINE SÉANCE AWENA • {coachProgram.title}</button>
             </div>
 
             <div style={{ marginTop: 10, padding: 13, borderRadius: 16, border: "1px solid rgba(255,159,139,.22)", background: "linear-gradient(135deg,rgba(255,159,139,.075),rgba(255,142,112,.035))" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "start", flexWrap: "wrap" }}>
                 <div>
-                  <div style={{ fontSize: 9.5, fontWeight: 950, letterSpacing: 1, color: "#ff9f8b" }}>MISSIONS AWENA</div>
+                  <div style={{ fontSize: 12, fontWeight: 950, letterSpacing: 1, color: "#ff9f8b" }}>MISSIONS AWENA</div>
                   <div style={{ marginTop: 4, fontSize: 13, fontWeight: 950 }}>{missionBoard.headline} • {missionBoard.completed}/{missionBoard.total}</div>
-                  <div style={{ marginTop: 4, fontSize: 9.5, lineHeight: 1.4, opacity: .62 }}>{missionBoard.summary}</div>
+                  <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.4, opacity: .62 }}>{missionBoard.summary}</div>
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {missionBoard.nextMission && <button type="button" onClick={() => prepareRecommendedSession(missionBoard.nextMission!.recommendedDurationMin, missionBoard.nextMission!.family)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,159,139,.28)", background: "rgba(255,159,139,.08)", color: "inherit", fontSize: 8.5, fontWeight: 950, cursor: "pointer" }}>MISSION SUIVANTE</button>}
-                  <button type="button" onClick={() => setShowMissionDetails((v) => !v)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.03)", color: "inherit", fontSize: 7.8, fontWeight: 900, cursor: "pointer" }}>{showMissionDetails ? "MASQUER" : "VOIR TOUTES"}</button>
+                  {missionBoard.nextMission && <button type="button" onClick={() => prepareRecommendedSession(missionBoard.nextMission!.recommendedDurationMin, missionBoard.nextMission!.family)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,159,139,.28)", background: "rgba(255,159,139,.08)", color: "inherit", fontSize: 12, fontWeight: 950, cursor: "pointer" }}>MISSION SUIVANTE</button>}
+                  <button type="button" onClick={() => setShowMissionDetails((v) => !v)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.03)", color: "inherit", fontSize: 12, fontWeight: 900, cursor: "pointer" }}>{showMissionDetails ? "MASQUER" : "VOIR TOUTES"}</button>
                 </div>
               </div>
               <div style={{ height: 7, borderRadius: 999, background: "rgba(255,255,255,.07)", overflow: "hidden", marginTop: 10 }}><div style={{ width: `${Math.max(2, missionBoard.completionPct)}%`, height: "100%", background: "linear-gradient(90deg,#ff9f8b,#ff9f8b,#8c5aff)" }} /></div>
@@ -1015,74 +1067,74 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
                 {missionBoard.missions.map((mission) => {
                   const ratio = Math.max(0, Math.min(100, (mission.progress / Math.max(1, mission.target)) * 100));
                   return <div key={mission.id} style={{ padding: 10, borderRadius: 12, border: mission.completed ? "1px solid rgba(80,255,174,.22)" : "1px solid rgba(255,255,255,.075)", background: mission.completed ? "rgba(80,255,174,.05)" : "rgba(255,255,255,.025)" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b style={{ fontSize: 9.5 }}>{mission.completed ? "✓ " : ""}{mission.title}</b><span style={{ fontSize: 8, color: mission.completed ? "#8cffcb" : "#ff9f8b" }}>{Math.round(mission.progress)}/{mission.target}{mission.unit === "%" ? "%" : ""}</span></div>
-                    <div style={{ marginTop: 4, minHeight: 28, fontSize: 8, lineHeight: 1.35, opacity: .5 }}>{mission.description}</div>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b style={{ fontSize: 12 }}>{mission.completed ? "✓ " : ""}{mission.title}</b><span style={{ fontSize: 12, color: mission.completed ? "#8cffcb" : "#ff9f8b" }}>{Math.round(mission.progress)}/{mission.target}{mission.unit === "%" ? "%" : ""}</span></div>
+                    <div style={{ marginTop: 4, minHeight: 28, fontSize: 12, lineHeight: 1.35, opacity: .5 }}>{mission.description}</div>
                     <div style={{ height: 5, borderRadius: 999, background: "rgba(255,255,255,.06)", overflow: "hidden", marginTop: 7 }}><div style={{ width: `${Math.max(2, ratio)}%`, height: "100%", background: mission.completed ? "linear-gradient(90deg,#8cffcb,#ff9f8b)" : "linear-gradient(90deg,#ff9f8b,#8c5aff)" }} /></div>
                   </div>;
                 })}
               </div>
             </div>
-</details>
+</div></FloatingDetailSheet>}
             </>}
 
-            {programPanel === "cycle" && <><div className="mssTrainingProgramPreviewP14"><small>CYCLE EN COURS</small><strong>{cycleCoach.completedSessions}/{cycleCoach.cycleSize}</strong><span>{cycleCoach.priority.label} · {cycleCoach.secondary.label}</span><button className="mssTrainingPrimaryAction" type="button" onClick={()=>prepareRecommendedSession(loadSummary.recommendedDurationMin,cycleCoach.priority.family)}>PRÉPARER UNE SÉANCE</button></div><details className="mssTrainingAdvancedP14"><summary>Analyses du cycle</summary>
+            {programPanel === "cycle" && <><div className="mssTrainingProgramPreviewP14"><small>CYCLE EN COURS</small><strong>{cycleCoach.completedSessions}/{cycleCoach.cycleSize}</strong><span>{cycleCoach.priority.label} · {cycleCoach.secondary.label}</span><button className="mssTrainingPrimaryAction" type="button" onClick={()=>prepareRecommendedSession(loadSummary.recommendedDurationMin,cycleCoach.priority.family)}>PRÉPARER UNE SÉANCE</button></div><HomeTile icon="cycle" label="ANALYSES DU CYCLE" onClick={()=>setDetailSheet("cycleAnalysis")}/>{detailSheet === "cycleAnalysis" && <FloatingDetailSheet title="ANALYSES DU CYCLE" icon="cycle" onClose={()=>setDetailSheet(null)}><div className="mssTrainingP26Advanced">
             <div style={{ marginTop: 8, padding: 12, borderRadius: 15, border: cycleComparison.direction === "up" ? "1px solid rgba(80,255,174,.22)" : cycleComparison.direction === "down" ? "1px solid rgba(255,184,76,.24)" : "1px solid rgba(255,255,255,.09)", background: cycleComparison.direction === "up" ? "rgba(80,255,174,.045)" : cycleComparison.direction === "down" ? "rgba(255,184,76,.045)" : "rgba(255,255,255,.025)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                 <div>
-                  <div style={{ fontSize: 8.5, fontWeight: 950, letterSpacing: 1, opacity: .58 }}>COMPARAISON DE CYCLES</div>
+                  <div style={{ fontSize: 12, fontWeight: 950, letterSpacing: 1, opacity: .58 }}>COMPARAISON DE CYCLES</div>
                   <div style={{ marginTop: 3, fontSize: 12, fontWeight: 950 }}>{cycleComparison.headline}</div>
-                  <div style={{ marginTop: 3, fontSize: 8.8, opacity: .56 }}>4 dernières séances vs 4 précédentes • régularité {Math.round(cycleComparison.consistency)}/100</div>
+                  <div style={{ marginTop: 3, fontSize: 12, opacity: .56 }}>Séances de composition identique • régularité {cycleComparison.recentSessions >= 2 ? `${Math.round(cycleComparison.consistency)}/100` : "À mesurer"}</div>
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3,auto)", gap: 6, textAlign: "center" }}>
-                  <div style={{ padding: "6px 8px", borderRadius: 9, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 11 }}>{Math.round(cycleComparison.recentAverage)}</b><div style={{ fontSize: 6.8, opacity: .43 }}>ACTUEL</div></div>
-                  <div style={{ padding: "6px 8px", borderRadius: 9, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 11 }}>{cycleComparison.previousSessions ? Math.round(cycleComparison.previousAverage) : "—"}</b><div style={{ fontSize: 6.8, opacity: .43 }}>AVANT</div></div>
-                  <div style={{ padding: "6px 8px", borderRadius: 9, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 11, color: cycleComparison.delta > 3 ? "#8cffcb" : cycleComparison.delta < -3 ? "#ff9f8b" : "inherit" }}>{cycleComparison.previousSessions ? `${cycleComparison.delta > 0 ? "+" : ""}${Math.round(cycleComparison.delta)}` : "—"}</b><div style={{ fontSize: 6.8, opacity: .43 }}>DELTA</div></div>
+                  <div style={{ padding: "6px 8px", borderRadius: 9, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 12 }}>{cycleComparison.recentSessions ? Math.round(cycleComparison.recentAverage) : "—"}</b><div style={{ fontSize: 12, opacity: .43 }}>ACTUEL</div></div>
+                  <div style={{ padding: "6px 8px", borderRadius: 9, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 12 }}>{cycleComparison.previousSessions ? Math.round(cycleComparison.previousAverage) : "—"}</b><div style={{ fontSize: 12, opacity: .43 }}>AVANT</div></div>
+                  <div style={{ padding: "6px 8px", borderRadius: 9, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 12, color: cycleComparison.delta > 3 ? "#8cffcb" : cycleComparison.delta < -3 ? "#ff9f8b" : "inherit" }}>{cycleComparison.previousSessions ? `${cycleComparison.delta > 0 ? "+" : ""}${Math.round(cycleComparison.delta)}` : "—"}</b><div style={{ fontSize: 12, opacity: .43 }}>DELTA</div></div>
                 </div>
               </div>
             </div>
-            <button type="button" onClick={() => setShowCycleDetails((v) => !v)} style={{ width: "100%", marginTop: 8, padding: 8, borderRadius: 10, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.025)", color: "inherit", fontSize: 7.8, fontWeight: 900, cursor: "pointer" }}>{showCycleDetails ? "MASQUER LES DÉTAILS COACH" : "VOIR LES DÉTAILS DU CAP"}</button>
+            <button type="button" onClick={() => setShowCycleDetails((v) => !v)} style={{ width: "100%", marginTop: 8, padding: 8, borderRadius: 10, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.025)", color: "inherit", fontSize: 12, fontWeight: 900, cursor: "pointer" }}>{showCycleDetails ? "MASQUER LES DÉTAILS COACH" : "VOIR LES DÉTAILS DU CAP"}</button>
             <div style={{ display: showCycleDetails ? "block" : "none" }}>
 
             <div style={{ marginTop: 10, padding: 13, borderRadius: 16, border: adaptationCoach.status === "progressing" ? "1px solid rgba(80,255,174,.24)" : adaptationCoach.status === "plateau" || adaptationCoach.status === "regressing" ? "1px solid rgba(255,184,76,.26)" : "1px solid rgba(255,142,112,.18)", background: adaptationCoach.status === "progressing" ? "linear-gradient(135deg,rgba(80,255,174,.06),rgba(255,142,112,.035))" : adaptationCoach.status === "plateau" || adaptationCoach.status === "regressing" ? "linear-gradient(135deg,rgba(255,184,76,.07),rgba(140,90,255,.035))" : "rgba(255,255,255,.025)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
                 <div style={{ minWidth: 0, flex: "1 1 260px" }}>
-                  <div style={{ fontSize: 9.5, fontWeight: 950, letterSpacing: 1, color: adaptationCoach.status === "progressing" ? "#8cffcb" : adaptationCoach.status === "plateau" || adaptationCoach.status === "regressing" ? "#ff9f8b" : "#ff9f8b" }}>PILOTAGE AWENA • {adaptationCoach.label}</div>
+                  <div style={{ fontSize: 12, fontWeight: 950, letterSpacing: 1, color: adaptationCoach.status === "progressing" ? "#8cffcb" : adaptationCoach.status === "plateau" || adaptationCoach.status === "regressing" ? "#ff9f8b" : "#ff9f8b" }}>PILOTAGE AWENA • {adaptationCoach.label}</div>
                   <div style={{ marginTop: 4, fontSize: 13, fontWeight: 950 }}>{adaptationCoach.headline}</div>
-                  <div style={{ marginTop: 4, fontSize: 9.5, lineHeight: 1.4, opacity: .64 }}>{adaptationCoach.summary}</div>
+                  <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.4, opacity: .64 }}>{adaptationCoach.summary}</div>
                 </div>
-                <button type="button" onClick={() => prepareRecommendedSession(adaptationCoach.recommendedDurationMin, adaptationCoach.recommendedFamily)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,142,112,.22)", background: "rgba(255,142,112,.07)", color: "inherit", fontSize: 8.5, fontWeight: 950, cursor: "pointer" }}>{adaptationCoach.actionLabel} • {adaptationCoach.recommendedDurationMin} MIN</button>
+                <button type="button" onClick={() => prepareRecommendedSession(adaptationCoach.recommendedDurationMin, adaptationCoach.recommendedFamily)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,142,112,.22)", background: "rgba(255,142,112,.07)", color: "inherit", fontSize: 12, fontWeight: 950, cursor: "pointer" }}>{adaptationCoach.actionLabel} • {adaptationCoach.recommendedDurationMin} MIN</button>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 6, marginTop: 10, textAlign: "center" }}>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{programSessions.length >= 4 ? Math.round(adaptationCoach.recentAverage) : "—"}</b><div style={{ fontSize: 7, opacity: .45 }}>4 DERNIÈRES</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{programSessions.length >= 8 ? Math.round(adaptationCoach.previousAverage) : "—"}</b><div style={{ fontSize: 7, opacity: .45 }}>4 AVANT</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{programSessions.length >= 8 ? `${adaptationCoach.delta > 0 ? "+" : ""}${Math.round(adaptationCoach.delta)}` : "—"}</b><div style={{ fontSize: 7, opacity: .45 }}>DELTA</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{programSessions.length >= 4 ? Math.round(adaptationCoach.consistency) : "—"}</b><div style={{ fontSize: 7, opacity: .45 }}>RÉGULARITÉ</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{adaptationCoach.confidence !== "low" ? Math.round(adaptationCoach.recentAverage) : "—"}</b><div style={{ fontSize: 12, opacity: .45 }}>4 DERNIÈRES</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{adaptationCoach.confidence !== "low" ? Math.round(adaptationCoach.previousAverage) : "—"}</b><div style={{ fontSize: 12, opacity: .45 }}>4 AVANT</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{adaptationCoach.confidence !== "low" ? `${adaptationCoach.delta > 0 ? "+" : ""}${Math.round(adaptationCoach.delta)}` : "—"}</b><div style={{ fontSize: 12, opacity: .45 }}>DELTA</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{programSessions.length >= 4 ? Math.round(adaptationCoach.consistency) : "—"}</b><div style={{ fontSize: 12, opacity: .45 }}>RÉGULARITÉ</div></div>
               </div>
-              {adaptationCoach.targetRequiredAverage !== null && <div style={{ marginTop: 8, padding: 9, borderRadius: 10, background: adaptationCoach.targetFeasible ? "rgba(80,255,174,.035)" : "rgba(255,184,76,.055)", border: adaptationCoach.targetFeasible ? "1px solid rgba(80,255,174,.12)" : "1px solid rgba(255,184,76,.18)", fontSize: 8.8, lineHeight: 1.4, opacity: .75 }}><b>Cible du bloc :</b> il faut environ {Math.round(adaptationCoach.targetRequiredAverage)}/100 de moyenne sur les {blockCoach.remainingSessions} séance{blockCoach.remainingSessions > 1 ? "s" : ""} restante{blockCoach.remainingSessions > 1 ? "s" : ""}.{!adaptationCoach.targetFeasible ? " Awena considère la cible trop agressive : privilégie d’abord la reconstruction du niveau." : ""}</div>}
+              {adaptationCoach.targetRequiredAverage !== null && <div style={{ marginTop: 8, padding: 9, borderRadius: 10, background: adaptationCoach.targetFeasible ? "rgba(80,255,174,.035)" : "rgba(255,184,76,.055)", border: adaptationCoach.targetFeasible ? "1px solid rgba(80,255,174,.12)" : "1px solid rgba(255,184,76,.18)", fontSize: 12, lineHeight: 1.4, opacity: .75 }}><b>Cible du bloc :</b> il faut environ {Math.round(adaptationCoach.targetRequiredAverage)}/100 de moyenne sur les {blockCoach.remainingSessions} séance{blockCoach.remainingSessions > 1 ? "s" : ""} restante{blockCoach.remainingSessions > 1 ? "s" : ""}.{!adaptationCoach.targetFeasible ? " Awena considère la cible trop agressive : privilégie d’abord la reconstruction du niveau." : ""}</div>}
             </div>
 
             <div style={{ marginTop: 10, padding: 13, borderRadius: 16, border: "1px solid rgba(255,142,112,.20)", background: "linear-gradient(135deg,rgba(255,142,112,.065),rgba(140,90,255,.045))" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "start", flexWrap: "wrap" }}>
                 <div>
-                  <div style={{ fontSize: 9.5, fontWeight: 950, letterSpacing: 1, color: "#ff9f8b" }}>BLOC DE PROGRESSION AWENA • 12 SÉANCES</div>
+                  <div style={{ fontSize: 12, fontWeight: 950, letterSpacing: 1, color: "#ff9f8b" }}>BLOC DE PROGRESSION AWENA • 12 SÉANCES</div>
                   <div style={{ marginTop: 4, fontSize: 13, fontWeight: 950 }}>{blockCoach.headline}</div>
-                  <div style={{ marginTop: 4, fontSize: 9.5, lineHeight: 1.4, opacity: .64 }}>{blockCoach.summary}</div>
+                  <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.4, opacity: .64 }}>{blockCoach.summary}</div>
                 </div>
-                <button type="button" onClick={() => prepareRecommendedSession(loadSummary.recommendedDurationMin, blockCoach.recommendedFamily)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,142,112,.24)", background: "rgba(255,142,112,.08)", color: "inherit", fontSize: 8.5, fontWeight: 950, cursor: "pointer" }}>POURSUIVRE • {blockCoach.recommendedLabel.toUpperCase()}</button>
+                <button type="button" onClick={() => prepareRecommendedSession(loadSummary.recommendedDurationMin, blockCoach.recommendedFamily)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,142,112,.24)", background: "rgba(255,142,112,.08)", color: "inherit", fontSize: 12, fontWeight: 950, cursor: "pointer" }}>POURSUIVRE • {blockCoach.recommendedLabel.toUpperCase()}</button>
               </div>
               <div style={{ height: 7, borderRadius: 999, background: "rgba(255,255,255,.07)", overflow: "hidden", marginTop: 10 }}><div style={{ width: `${Math.max(2, blockCoach.completionPct)}%`, height: "100%", background: "linear-gradient(90deg,#ff9f8b,#8c5aff,#ff9f8b)" }} /></div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 6, marginTop: 9, textAlign: "center" }}>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{blockCoach.completedSessions}/{blockCoach.blockSize}</b><div style={{ fontSize: 7, opacity: .45 }}>SÉANCES</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{blockCoach.completedCycles}/3</b><div style={{ fontSize: 7, opacity: .45 }}>CYCLES</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{blockCoach.completedSessions ? Math.round(blockCoach.currentAverage) : "—"}</b><div style={{ fontSize: 7, opacity: .45 }}>MOY. / {blockCoach.targetAverage}</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{blockCoach.familyCoverage}/{blockCoach.familyCoverageTarget}</b><div style={{ fontSize: 7, opacity: .45 }}>COUVERTURE</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{blockCoach.completedSessions}/{blockCoach.blockSize}</b><div style={{ fontSize: 12, opacity: .45 }}>SÉANCES</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{blockCoach.completedCycles}/3</b><div style={{ fontSize: 12, opacity: .45 }}>CYCLES</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{blockCoach.completedSessions ? Math.round(blockCoach.currentAverage) : "—"}</b><div style={{ fontSize: 12, opacity: .45 }}>MOY. / {blockCoach.targetAverage}</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{blockCoach.familyCoverage}/{blockCoach.familyCoverageTarget}</b><div style={{ fontSize: 12, opacity: .45 }}>COUVERTURE</div></div>
               </div>
-              <div style={{ marginTop: 8, padding: 9, borderRadius: 10, background: "rgba(255,255,255,.025)", border: "1px solid rgba(255,255,255,.06)", fontSize: 8.8, lineHeight: 1.4, opacity: .7 }}><b>Prochain jalon :</b> {blockCoach.milestone}</div>
+              <div style={{ marginTop: 8, padding: 9, borderRadius: 10, background: "rgba(255,255,255,.025)", border: "1px solid rgba(255,255,255,.06)", fontSize: 12, lineHeight: 1.4, opacity: .7 }}><b>Prochain jalon :</b> {blockCoach.milestone}</div>
               {!!blockCoach.cycles.length && <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 6, marginTop: 8 }}>
                 {blockCoach.cycles.map((cycle) => <div key={cycle.cycleNumber} style={{ padding: 8, borderRadius: 10, border: "1px solid rgba(255,255,255,.07)", background: "rgba(0,0,0,.12)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 6, fontSize: 7.5, opacity: .5 }}><span>CYCLE {cycle.cycleNumber}</span><span>{cycle.sessions}/4</span></div>
-                  <div style={{ marginTop: 3, fontSize: 12, fontWeight: 950 }}>{Math.round(cycle.average)}<span style={{ fontSize: 7.5, opacity: .45 }}>/100</span></div>
-                  <div style={{ marginTop: 2, fontSize: 7, opacity: .48 }}>{cycle.dominantLabel} • rég. {Math.round(cycle.consistency)}</div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 6, fontSize: 12, opacity: .5 }}><span>CYCLE {cycle.cycleNumber}</span><span>{cycle.sessions}/4</span></div>
+                  <div style={{ marginTop: 3, fontSize: 12, fontWeight: 950 }}>{Math.round(cycle.average)}<span style={{ fontSize: 12, opacity: .45 }}>/100</span></div>
+                  <div style={{ marginTop: 2, fontSize: 12, opacity: .48 }}>{cycle.dominantLabel} • rég. {Math.round(cycle.consistency)}</div>
                 </div>)}
               </div>}
             </div>
@@ -1090,93 +1142,93 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             {blockHandoff.justStartedNewBlock && blockHandoff.latest && <div style={{ marginTop: 10, padding: 13, borderRadius: 16, border: blockHandoff.latest.outcome === "rebuild" ? "1px solid rgba(255,184,76,.28)" : "1px solid rgba(80,255,174,.26)", background: blockHandoff.latest.outcome === "rebuild" ? "linear-gradient(135deg,rgba(255,184,76,.08),rgba(140,90,255,.035))" : "linear-gradient(135deg,rgba(80,255,174,.07),rgba(255,142,112,.04))" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
                 <div style={{ minWidth: 0, flex: "1 1 260px" }}>
-                  <div style={{ fontSize: 9.5, fontWeight: 950, letterSpacing: 1, color: blockHandoff.latest.outcome === "rebuild" ? "#ff9f8b" : "#8cffcb" }}>BILAN DE BLOC • {blockHandoff.latest.outcomeLabel}</div>
+                  <div style={{ fontSize: 12, fontWeight: 950, letterSpacing: 1, color: blockHandoff.latest.outcome === "rebuild" ? "#ff9f8b" : "#8cffcb" }}>BILAN DE BLOC • {blockHandoff.latest.outcomeLabel}</div>
                   <div style={{ marginTop: 4, fontSize: 13, fontWeight: 950 }}>{blockHandoff.latest.headline}</div>
-                  <div style={{ marginTop: 4, fontSize: 9.5, lineHeight: 1.4, opacity: .64 }}>{blockHandoff.latest.summary}</div>
+                  <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.4, opacity: .64 }}>{blockHandoff.latest.summary}</div>
                 </div>
-                <button type="button" onClick={() => prepareRecommendedSession(loadSummary.recommendedDurationMin, blockHandoff.recommendedFamily)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(80,255,174,.24)", background: "rgba(80,255,174,.07)", color: "inherit", fontSize: 8.5, fontWeight: 950, cursor: "pointer" }}>OUVRIR LE BLOC {blockHandoff.nextBlockNumber} • {blockHandoff.recommendedLabel.toUpperCase()}</button>
+                <button type="button" onClick={() => prepareRecommendedSession(loadSummary.recommendedDurationMin, blockHandoff.recommendedFamily)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(80,255,174,.24)", background: "rgba(80,255,174,.07)", color: "inherit", fontSize: 12, fontWeight: 950, cursor: "pointer" }}>OUVRIR LE BLOC {blockHandoff.nextBlockNumber} • {blockHandoff.recommendedLabel.toUpperCase()}</button>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 6, marginTop: 10, textAlign: "center" }}>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{Math.round(blockHandoff.latest.average)}</b><div style={{ fontSize: 7, opacity: .45 }}>MOYENNE</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{Math.round(blockHandoff.latest.consistency)}</b><div style={{ fontSize: 7, opacity: .45 }}>RÉGULARITÉ</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{blockHandoff.latest.familyCoverage}/6</b><div style={{ fontSize: 7, opacity: .45 }}>COUVERTURE</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{blockHandoff.latest.bestScore ? Math.round(blockHandoff.latest.bestScore) : "—"}</b><div style={{ fontSize: 7, opacity: .45 }}>MEILLEURE</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{Math.round(blockHandoff.latest.average)}</b><div style={{ fontSize: 12, opacity: .45 }}>MOYENNE</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{Math.round(blockHandoff.latest.consistency)}</b><div style={{ fontSize: 12, opacity: .45 }}>RÉGULARITÉ</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{blockHandoff.latest.familyCoverage}/6</b><div style={{ fontSize: 12, opacity: .45 }}>COUVERTURE</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{blockHandoff.latest.bestScore ? Math.round(blockHandoff.latest.bestScore) : "—"}</b><div style={{ fontSize: 12, opacity: .45 }}>MEILLEURE</div></div>
               </div>
-              <div style={{ marginTop: 8, padding: 9, borderRadius: 10, background: "rgba(255,255,255,.025)", border: "1px solid rgba(255,255,255,.06)", fontSize: 8.8, lineHeight: 1.4, opacity: .72 }}><b>Passage au bloc {blockHandoff.nextBlockNumber} :</b> nouvelle cible {blockHandoff.targetAverage}/100 • priorité d’ouverture {blockHandoff.recommendedLabel}. Aucune donnée n’est remise à zéro : le nouveau bloc repart de la référence réellement atteinte.</div>
+              <div style={{ marginTop: 8, padding: 9, borderRadius: 10, background: "rgba(255,255,255,.025)", border: "1px solid rgba(255,255,255,.06)", fontSize: 12, lineHeight: 1.4, opacity: .72 }}><b>Passage au bloc {blockHandoff.nextBlockNumber} :</b> nouvelle cible {blockHandoff.targetAverage}/100 • priorité d’ouverture {blockHandoff.recommendedLabel}. Aucune donnée n’est remise à zéro : le nouveau bloc repart de la référence réellement atteinte.</div>
             </div>}
 
             <div style={{ marginTop: 10, padding: 13, borderRadius: 16, border: cycleCoach.onTrack ? "1px solid rgba(80,255,174,.22)" : "1px solid rgba(255,184,76,.24)", background: cycleCoach.onTrack ? "linear-gradient(135deg,rgba(80,255,174,.055),rgba(255,142,112,.035))" : "linear-gradient(135deg,rgba(255,184,76,.07),rgba(140,90,255,.035))" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
                 <div style={{ minWidth: 0, flex: "1 1 250px" }}>
-                  <div style={{ fontSize: 9.5, fontWeight: 950, letterSpacing: 1, color: cycleCoach.onTrack ? "#8cffcb" : "#ff9f8b" }}>CAP DE CYCLE AWENA • 4 SÉANCES</div>
+                  <div style={{ fontSize: 12, fontWeight: 950, letterSpacing: 1, color: cycleCoach.onTrack ? "#8cffcb" : "#ff9f8b" }}>CAP DE CYCLE AWENA • 4 SÉANCES</div>
                   <div style={{ marginTop: 4, fontSize: 13, fontWeight: 950 }}>{cycleCoach.headline}</div>
-                  <div style={{ marginTop: 4, fontSize: 9.5, lineHeight: 1.4, opacity: .64 }}>{cycleCoach.summary}</div>
+                  <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.4, opacity: .64 }}>{cycleCoach.summary}</div>
                 </div>
-                <button type="button" onClick={() => prepareRecommendedSession(loadSummary.recommendedDurationMin, cycleCoach.priority.family)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,142,112,.22)", background: "rgba(255,142,112,.07)", color: "inherit", fontSize: 8.5, fontWeight: 950, cursor: "pointer" }}>TRAVAILLER {cycleCoach.priority.label.toUpperCase()}</button>
+                <button type="button" onClick={() => prepareRecommendedSession(loadSummary.recommendedDurationMin, cycleCoach.priority.family)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,142,112,.22)", background: "rgba(255,142,112,.07)", color: "inherit", fontSize: 12, fontWeight: 950, cursor: "pointer" }}>TRAVAILLER {cycleCoach.priority.label.toUpperCase()}</button>
               </div>
               <div style={{ height: 7, borderRadius: 999, background: "rgba(255,255,255,.07)", overflow: "hidden", marginTop: 10 }}><div style={{ width: `${Math.max(2, cycleCoach.completionPct)}%`, height: "100%", background: "linear-gradient(90deg,#8cffcb,#ff9f8b,#8c5aff)" }} /></div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 6, marginTop: 10, textAlign: "center" }}>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{cycleCoach.completedSessions}/{cycleCoach.cycleSize}</b><div style={{ fontSize: 7, opacity: .45 }}>SÉANCES</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{cycleCoach.completedSessions ? Math.round(cycleCoach.currentAverage) : "—"}</b><div style={{ fontSize: 7, opacity: .45 }}>MOY. / {cycleCoach.targetAverage}</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{cycleCoach.focusCompleted}/{cycleCoach.focusTarget}</b><div style={{ fontSize: 7, opacity: .45 }}>FOCUS</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{cycleCoach.varietyCompleted}/{cycleCoach.varietyTarget}</b><div style={{ fontSize: 7, opacity: .45 }}>VARIÉTÉ</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{cycleCoach.completedSessions}/{cycleCoach.cycleSize}</b><div style={{ fontSize: 12, opacity: .45 }}>SÉANCES</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{cycleCoach.completedSessions ? Math.round(cycleCoach.currentAverage) : "—"}</b><div style={{ fontSize: 12, opacity: .45 }}>MOY. / {cycleCoach.targetAverage}</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{cycleCoach.focusCompleted}/{cycleCoach.focusTarget}</b><div style={{ fontSize: 12, opacity: .45 }}>FOCUS</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{cycleCoach.varietyCompleted}/{cycleCoach.varietyTarget}</b><div style={{ fontSize: 12, opacity: .45 }}>VARIÉTÉ</div></div>
               </div>
-              <div style={{ marginTop: 8, display: "flex", gap: 7, flexWrap: "wrap", fontSize: 8.2, opacity: .56 }}>
+              <div style={{ marginTop: 8, display: "flex", gap: 7, flexWrap: "wrap", fontSize: 12, opacity: .56 }}>
                 <span>Priorité : <b>{cycleCoach.priority.label}</b> ({cycleCoach.priority.reason})</span>
                 <span>• Relais : <b>{cycleCoach.secondary.label}</b></span>
               </div>
             </div>
             </div>
-</details>
+</div></FloatingDetailSheet>}
             </>}
 
-            {programPanel === "week" && <><details className="mssTrainingAdvancedP14"><summary>Charge et calendrier</summary>
+            {programPanel === "week" && <><HomeTile icon="week" label="CHARGE & CALENDRIER" onClick={()=>setDetailSheet("weeklyLoad")}/>{detailSheet === "weeklyLoad" && <FloatingDetailSheet title="CHARGE & CALENDRIER" icon="week" onClose={()=>setDetailSheet(null)}><div className="mssTrainingP26Advanced">
             <div style={{ marginTop: 8, padding: 13, borderRadius: 16, border: loadSummary.status === "recovery" || loadSummary.status === "high" ? "1px solid rgba(255,184,76,.28)" : "1px solid rgba(255,142,112,.20)", background: loadSummary.status === "recovery" || loadSummary.status === "high" ? "linear-gradient(135deg,rgba(255,184,76,.08),rgba(255,255,255,.02))" : "linear-gradient(135deg,rgba(255,142,112,.07),rgba(140,90,255,.035))" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
                 <div style={{ minWidth: 0, flex: "1 1 260px" }}>
-                  <div style={{ fontSize: 9.5, fontWeight: 950, letterSpacing: 1, color: loadSummary.status === "recovery" || loadSummary.status === "high" ? "#ff9f8b" : "#ff9f8b" }}>CHARGE & FORME</div>
+                  <div style={{ fontSize: 12, fontWeight: 950, letterSpacing: 1, color: loadSummary.status === "recovery" || loadSummary.status === "high" ? "#ff9f8b" : "#ff9f8b" }}>CHARGE & FORME</div>
                   <div style={{ marginTop: 4, fontSize: 13, fontWeight: 950 }}>{loadSummary.statusLabel}</div>
-                  <div style={{ marginTop: 4, fontSize: 9.5, lineHeight: 1.4, opacity: .64 }}>{loadSummary.statusMessage} {loadSummary.recommendedAction}</div>
+                  <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.4, opacity: .64 }}>{loadSummary.statusMessage} {loadSummary.recommendedAction}</div>
                 </div>
                 <div style={{ padding: "8px 10px", borderRadius: 11, border: "1px solid rgba(255,255,255,.10)", background: "rgba(255,255,255,.035)", textAlign: "center" }}>
-                  <div style={{ fontSize: 7.5, opacity: .5 }}>PROCHAINE DURÉE</div>
-                  <b style={{ display: "block", marginTop: 2, fontSize: 17 }}>{loadSummary.recommendedDurationMin}<span style={{ fontSize: 9, opacity: .55 }}> MIN</span></b>
+                  <div style={{ fontSize: 12, opacity: .5 }}>PROCHAINE DURÉE</div>
+                  <b style={{ display: "block", marginTop: 2, fontSize: 17 }}>{loadSummary.recommendedDurationMin}<span style={{ fontSize: 12, opacity: .55 }}> MIN</span></b>
                 </div>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 6, marginTop: 10, textAlign: "center" }}>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{loadSummary.last7Sessions}</b><div style={{ fontSize: 7, opacity: .45 }}>SÉANCES / 7J</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{loadSummary.last7Minutes}</b><div style={{ fontSize: 7, opacity: .45 }}>MINUTES / 7J</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11 }}>{loadSummary.activeDays7}</b><div style={{ fontSize: 7, opacity: .45 }}>JOURS ACTIFS</div></div>
-                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 11, color: loadSummary.formDelta > 5 ? "#8cffcb" : loadSummary.formDelta < -5 ? "#ff9f8b" : "inherit" }}>{loadSummary.formDelta > 0 ? "+" : ""}{Math.round(loadSummary.formDelta)}</b><div style={{ fontSize: 7, opacity: .45 }}>FORME</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{loadSummary.last7Sessions}</b><div style={{ fontSize: 12, opacity: .45 }}>SÉANCES / 7J</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{loadSummary.last7Minutes}</b><div style={{ fontSize: 12, opacity: .45 }}>MINUTES / 7J</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12 }}>{loadSummary.activeDays7}</b><div style={{ fontSize: 12, opacity: .45 }}>JOURS ACTIFS</div></div>
+                <div style={{ padding: 7, borderRadius: 9, background: "rgba(255,255,255,.03)" }}><b style={{ fontSize: 12, color: loadSummary.formDelta > 5 ? "#8cffcb" : loadSummary.formDelta < -5 ? "#ff9f8b" : "inherit" }}>{loadSummary.formSamples ? `${loadSummary.formDelta>0?"+":""}${Math.round(loadSummary.formDelta)}` : "À mesurer"}</b><div style={{ fontSize: 12, opacity: .45 }}>FORME</div></div>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: 4, marginTop: 10 }}>
                 {loadSummary.calendar.map((day) => <div key={day.dayStart} title={`${day.sessions} séance(s) • ${day.minutes} min`} style={{ textAlign: "center", padding: "6px 2px", borderRadius: 8, border: day.sessions ? "1px solid rgba(255,142,112,.18)" : "1px solid rgba(255,255,255,.055)", background: day.sessions ? "rgba(255,142,112,.07)" : "rgba(255,255,255,.018)" }}>
-                  <div style={{ fontSize: 6.5, opacity: .45 }}>{day.label}</div>
-                  <div style={{ marginTop: 3, fontSize: 10, fontWeight: 950 }}>{day.sessions || "·"}</div>
-                  <div style={{ marginTop: 1, fontSize: 6.5, opacity: .42 }}>{day.minutes ? `${day.minutes}m` : "—"}</div>
+                  <div style={{ fontSize: 12, opacity: .45 }}>{day.label}</div>
+                  <div style={{ marginTop: 3, fontSize: 12, fontWeight: 950 }}>{day.sessions || "·"}</div>
+                  <div style={{ marginTop: 1, fontSize: 12, opacity: .42 }}>{day.minutes ? `${day.minutes}m` : "—"}</div>
                 </div>)}
               </div>
-              <button type="button" onClick={() => prepareRecommendedSession(loadSummary.recommendedDurationMin, recommendedFamily)} style={{ width: "100%", marginTop: 9, padding: 9, borderRadius: 10, border: "1px solid rgba(255,142,112,.20)", background: "rgba(255,142,112,.06)", color: "inherit", fontSize: 9, fontWeight: 950, cursor: "pointer" }}>PRÉPARER LA SÉANCE CONSEILLÉE • {loadSummary.recommendedDurationMin} MIN • {TRAINING_FAMILY_META[recommendedFamily].label.toUpperCase()}</button>
+              <button type="button" onClick={() => prepareRecommendedSession(loadSummary.recommendedDurationMin, recommendedFamily)} style={{ width: "100%", marginTop: 9, padding: 9, borderRadius: 10, border: "1px solid rgba(255,142,112,.20)", background: "rgba(255,142,112,.06)", color: "inherit", fontSize: 12, fontWeight: 950, cursor: "pointer" }}>PRÉPARER LA SÉANCE CONSEILLÉE • {loadSummary.recommendedDurationMin} MIN • {TRAINING_FAMILY_META[recommendedFamily].label.toUpperCase()}</button>
             </div>
 
             <div style={{ marginTop: 10, padding: 13, borderRadius: 16, border: "1px solid rgba(140,90,255,.22)", background: "linear-gradient(135deg,rgba(140,90,255,.08),rgba(255,142,112,.035))" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "start", flexWrap: "wrap" }}>
                 <div>
-                  <div style={{ fontSize: 9.5, fontWeight: 950, letterSpacing: 1, color: "#b99cff" }}>FIL CONDUCTEUR AWENA</div>
+                  <div style={{ fontSize: 12, fontWeight: 950, letterSpacing: 1, color: "#b99cff" }}>FIL CONDUCTEUR AWENA</div>
                   <div style={{ marginTop: 4, fontSize: 12.5, fontWeight: 950 }}>{weekCoachPlan.cadenceLabel}</div>
-                  <div style={{ marginTop: 4, fontSize: 9.5, lineHeight: 1.4, opacity: .62 }}>{weekCoachPlan.summary}</div>
+                  <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.4, opacity: .62 }}>{weekCoachPlan.summary}</div>
                 </div>
-                {weekCoachPlan.nextSlot && <button type="button" onClick={() => prepareRecommendedSession(weekCoachPlan.nextSlot!.durationMin as 15 | 30 | 45, weekCoachPlan.nextSlot!.focusFamily)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(140,90,255,.28)", background: "rgba(140,90,255,.09)", color: "inherit", fontSize: 8.5, fontWeight: 950, cursor: "pointer" }}>PRÉPARER {weekCoachPlan.nextSlot.label}</button>}
+                {weekCoachPlan.nextSlot && <button type="button" onClick={() => prepareRecommendedSession(weekCoachPlan.nextSlot!.durationMin as 15 | 30 | 45, weekCoachPlan.nextSlot!.focusFamily)} style={{ padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(140,90,255,.28)", background: "rgba(140,90,255,.09)", color: "inherit", fontSize: 12, fontWeight: 950, cursor: "pointer" }}>PRÉPARER {weekCoachPlan.nextSlot.label}</button>}
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: 5, marginTop: 10 }}>
                 {weekCoachPlan.slots.map((slot) => <div key={slot.dayStart} title={`${slot.focusLabel}${slot.durationMin ? ` • ${slot.durationMin} min` : ""}`} style={{ minWidth: 0, padding: "7px 3px", borderRadius: 9, textAlign: "center", border: slot.state === "done" ? "1px solid rgba(80,255,174,.22)" : slot.state === "planned" ? "1px solid rgba(140,90,255,.24)" : "1px solid rgba(255,255,255,.055)", background: slot.state === "done" ? "rgba(80,255,174,.07)" : slot.state === "planned" ? "rgba(140,90,255,.07)" : "rgba(255,255,255,.018)" }}>
-                  <div style={{ fontSize: 7.5, opacity: .48 }}>{slot.label}</div>
-                  <div style={{ marginTop: 4, fontSize: 11, fontWeight: 950, color: slot.state === "done" ? "#8cffcb" : slot.state === "planned" ? "#b99cff" : "inherit" }}>{slot.state === "done" ? "✓" : slot.state === "planned" ? `${slot.durationMin}'` : "—"}</div>
-                  <div style={{ marginTop: 3, fontSize: 6.5, opacity: .44, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{slot.state === "done" && slot.performanceScore != null ? `${Math.round(slot.performanceScore)}/100` : slot.focusLabel}</div>
+                  <div style={{ fontSize: 12, opacity: .48 }}>{slot.label}</div>
+                  <div style={{ marginTop: 4, fontSize: 12, fontWeight: 950, color: slot.state === "done" ? "#8cffcb" : slot.state === "planned" ? "#b99cff" : "inherit" }}>{slot.state === "done" ? "✓" : slot.state === "planned" ? `${slot.durationMin}'` : "—"}</div>
+                  <div style={{ marginTop: 3, fontSize: 12, opacity: .44, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{slot.state === "done" && slot.performanceScore != null ? `${Math.round(slot.performanceScore)}/100` : slot.focusLabel}</div>
                 </div>)}
               </div>
             </div>
-</details>
+</div></FloatingDetailSheet>}
             </>}
 
             {programPanel === "library" && <div className="mssTrainingProgramP14">
@@ -1209,18 +1261,18 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
               <div className="mssTrainingHomeHero"><small>PALIER CONSEILLÉ · {skillPath.label}</small><strong className="mssTrainingBigValue">{skillPath.currentLevel}/5</strong><small>{skillPath.sessions ? `${skillPath.sessions} séances mesurées` : "Première référence à établir"}</small></div>
               <div className="mssTrainingPathStepsP19" aria-label="Paliers du parcours">{skillPath.steps.map(step=><button key={step.level} type="button" disabled={!step.unlocked||!step.exercise} aria-current={step.level===skillPath.currentLevel?"step":undefined} onClick={()=>step.exercise&&openExerciseDetail(step.exercise.id)}><strong>{step.level}</strong><small>{step.label}</small></button>)}</div>
               <button className="mssTrainingSkillLinkP18" type="button" onClick={()=>openExerciseDetail(skillPath.recommendedExercise.id)}><HubGlyph name={family} size={28}/><span><small>EXERCICE CONSEILLÉ</small><b>{skillPath.recommendedExercise.title}</b></span><span>›</span></button>
-              <details className="mssTrainingDetailAccordionP13"><summary><HubGlyph name="records" size={24}/> TEST DE NIVEAU <span>{skillCertification.statusLabel}</span></summary><p>{skillCertification.body}</p><div className="mssTrainingHomeMetrics">{[["CERTIFIÉ",`${skillCertification.certifiedLevel}/5`],["PROCHAIN TEST",`${skillCertification.targetLevel}/5`],["SEUIL",`${skillCertification.requiredScore}/100`]].map(([label,value])=><div key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>{skillCertification.status === "ready" && <button type="button" className="mssTrainingPrimaryAction" disabled={!resolved.length} onClick={startCertification}>LANCER LE TEST</button>}</details>
+              <details className="mssTrainingDetailAccordionP13"><summary><HubGlyph name="records" size={24}/> TEST DE NIVEAU <span>{skillCertification.statusLabel}</span></summary><p>{skillCertification.body}</p><p className="mssTrainingP27Note">Tests validés : {skillCertification.validatedLevels.length?skillCertification.validatedLevels.join(", "):"aucun"}</p><div className="mssTrainingHomeMetrics">{[["CERTIFIÉ",skillCertification.validatedLevels.length?`${skillCertification.certifiedLevel}/5`:"—"],["PROCHAIN TEST",`${skillCertification.targetLevel}/5`],["SEUIL",`${skillCertification.requiredScore}/100`]].map(([label,value])=><div key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>{skillCertification.status === "ready" && <button type="button" className="mssTrainingPrimaryAction" disabled={!resolved.length} onClick={startCertification}>LANCER LE TEST</button>}</details>
             </div>}
 
-            {exercisePanel === "catalog" && viewMode === "essential" && <div className="mssTrainingCatalogP13">
-              <div className="mssTrainingCatalogToolsP13"><input aria-label="Rechercher un exercice" placeholder="Rechercher…" value={catalogSearch} onChange={e=>setCatalogSearch(e.target.value)}/><button type="button" className="mssTrainingIconButton" onClick={()=>setCatalogFiltersOpen(v=>!v)} aria-expanded={catalogFiltersOpen}><HubGlyph name="skills" size={20}/> FILTRES</button></div>
+            {exercisePanel === "catalog" && <div className="mssTrainingCatalogP13">
+              <div className="mssTrainingCatalogToolsP13"><input aria-label="Rechercher un exercice" placeholder="Toutes compétences : D16, bull…" value={catalogSearch} onChange={e=>setCatalogSearch(e.target.value)}/><button type="button" className="mssTrainingIconButton" onClick={()=>setCatalogFiltersOpen(v=>!v)} aria-expanded={catalogFiltersOpen}><HubGlyph name="skills" size={20}/> FILTRES</button></div>
               {catalogFiltersOpen && <div className="mssTrainingCatalogFiltersP13"><select aria-label="Tri" value={catalogSort} onChange={e=>setCatalogSort(e.target.value as CatalogSort)}><option value="smart">Conseillés</option><option value="name">Nom</option><option value="difficulty">Difficulté</option><option value="level">Niveau</option></select><select aria-label="Progression" value={catalogProgressFilter} onChange={e=>setCatalogProgressFilter(e.target.value as CatalogProgressFilter)}><option value="all">Tous</option><option value="new">À découvrir</option><option value="in_progress">En cours</option><option value="mastered">Maîtrisés</option></select><GameDifficultyFilter compact levels={[1,2,3,4,5]} value={difficultyFilter} onChange={v=>setDifficultyFilter(v as 0|1|2|3|4|5)} label="Difficulté"/></div>}
-              <small>{visibleCatalogItems.length} exercices · {TRAINING_FAMILY_META[family].label}</small>
-              <div className="mssTrainingCatalogRowsP13">{visibleCatalogItems.slice(Math.min(catalogPage,Math.max(0,Math.ceil(visibleCatalogItems.length/5)-1))*5,Math.min(catalogPage,Math.max(0,Math.ceil(visibleCatalogItems.length/5)-1))*5+5).map(item=><TrainingExerciseListRow key={item.key} title={item.title} description={item.subtitle} icon={family} level={Math.max(1,Math.min(5,Number(item.difficulty)||2)) as 1|2|3|4|5} status={item.personal.mastered?"Maîtrisé":item.personal.level>0?`Niveau ${item.personal.level}/5`:"À découvrir"} onClick={()=>openExerciseDetail(item.exerciseId)}/>)}</div>
+              <small>{visibleCatalogItems.length} exercices · {catalogSearch.trim()?"Toutes compétences":TRAINING_FAMILY_META[family].label}</small>
+              <div className="mssTrainingCatalogRowsP13">{visibleCatalogItems.slice(Math.min(catalogPage,Math.max(0,Math.ceil(visibleCatalogItems.length/5)-1))*5,Math.min(catalogPage,Math.max(0,Math.ceil(visibleCatalogItems.length/5)-1))*5+5).map(item=><TrainingExerciseListRow key={item.key} title={item.title} description={item.subtitle} icon={item.family} level={Math.max(1,Math.min(5,Number(item.difficulty)||2)) as 1|2|3|4|5} status={item.personal.mastered?"Maîtrisé":item.personal.level>0?`Niveau ${item.personal.level}/5`:"À découvrir"} onClick={()=>openExerciseDetail(item.exerciseId)}/>)}</div>
               {!visibleCatalogItems.length && <button className="mssTrainingIconButton" onClick={()=>{setCatalogSearch("");setDifficultyFilter(0);setCatalogProgressFilter("all");}}>RÉINITIALISER LES FILTRES</button>}
               {visibleCatalogItems.length>5 && <div className="mssTrainingPagerP13"><button disabled={catalogPage===0} onClick={()=>setCatalogPage(p=>Math.max(0,p-1))}>‹</button><strong>{Math.min(catalogPage+1,Math.ceil(visibleCatalogItems.length/5))} / {Math.ceil(visibleCatalogItems.length/5)}</strong><button disabled={(catalogPage+1)*5>=visibleCatalogItems.length} onClick={()=>setCatalogPage(p=>p+1)}>›</button></div>}
             </div>}
-            {exercisePanel === "catalog" && viewMode === "complete" && <>
+            {exercisePanel === "catalog" && viewMode === "complete" && <details className="mssTrainingAdvancedP14"><summary>Plan du jour et analyses avancées</summary>
               {dailyQueueItems.length && viewMode === "complete" ? <div style={{ marginTop: 10, padding: 11, borderRadius: 14, border: "1px solid rgba(255,142,112,.18)", background: "linear-gradient(145deg,rgba(255,142,112,.055),rgba(80,255,174,.02))" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                   <div><div style={{ fontSize: 8, fontWeight: 950, letterSpacing: .9, color: "#ff9f8b" }}>MA SÉANCE DU JOUR</div><div style={{ marginTop: 3, fontSize: 9, opacity: .54 }}>3 exercices maximum • avance à ton rythme • reprise possible.</div></div>
@@ -1319,46 +1371,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
                   </button>)}
                 </div>
               </div>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 10, paddingBottom: 9, borderBottom: "1px solid rgba(255,255,255,.07)", flexWrap: "wrap" }}>
-                <div style={{ minWidth: 0, flex: "1 1 220px" }}><div style={{ fontSize: 11.5, fontWeight: 950 }}>Tous les exercices</div><div style={{ marginTop: 2, fontSize: 9.2, opacity: .52 }}>{visibleCatalogItems.length} exercice{visibleCatalogItems.length > 1 ? "s" : ""} affiché{visibleCatalogItems.length > 1 ? "s" : ""} dans {TRAINING_FAMILY_META[family].label}</div></div>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                  <MetricChip icon="progress" label="COMMENCÉS" value={`${familyProgressSummary.started}/${exercises.length}`} tone="cyan" />
-                  <MetricChip icon="mastery" label="MAÎTRISÉS" value={`${familyProgressSummary.mastered}/${exercises.length}`} tone="green" />
-                  <MetricChip icon="skills" label="NIVEAU MOY." value={`${familyProgressSummary.averageLevel.toFixed(1)}/5`} tone="purple" />
-                </div>
-              </div>
-              <div style={{ marginTop: 9, display: "grid", gap: 8 }}>
-                <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 7, alignItems: "center" }}>
-                  <label style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 7, minHeight: 38, padding: "0 10px", borderRadius: 11, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.025)" }}>
-                    <HubGlyph name="diagnosis" size={14}/>
-                    <input value={catalogSearch} onChange={(event) => setCatalogSearch(event.target.value)} placeholder="Rechercher un exercice…" aria-label="Rechercher un exercice" style={{ minWidth: 0, flex: 1, border: "none", outline: "none", background: "transparent", color: "inherit", fontSize: 9.2, fontWeight: 800 }} />
-                    {catalogSearch ? <button type="button" onClick={() => setCatalogSearch("")} aria-label="Effacer la recherche" style={{ border: "none", background: "transparent", color: "inherit", opacity: .5, cursor: "pointer", fontSize: 14 }}>×</button> : null}
-                  </label>
-                  <select value={catalogSort} onChange={(event) => setCatalogSort(event.target.value as CatalogSort)} aria-label="Trier le catalogue" style={{ minHeight: 38, maxWidth: 150, padding: "0 9px", borderRadius: 11, border: "1px solid rgba(255,255,255,.08)", background: "rgba(18,22,31,.98)", color: "inherit", fontSize: 8.2, fontWeight: 900 }}>
-                    <option value="smart">TRI · CONSEILLÉ</option>
-                    <option value="name">TRI · NOM</option>
-                    <option value="difficulty">TRI · DIFFICULTÉ</option>
-                    <option value="level">TRI · TON NIVEAU</option>
-                  </select>
-                </div>
-                <div className="mssTrainingExerciseFilters">
-                  <select aria-label="Progression" value={catalogProgressFilter} onChange={event => setCatalogProgressFilter(event.target.value as CatalogProgressFilter)}>
-                    <option value="all">TOUTE PROGRESSION</option><option value="new">À DÉCOUVRIR</option><option value="in_progress">EN COURS</option><option value="mastered">MAÎTRISÉS</option>
-                  </select>
-                  <GameDifficultyFilter compact levels={[1,2,3,4,5]} value={difficultyFilter} onChange={value => setDifficultyFilter(value as 0 | 1 | 2 | 3 | 4 | 5)} label="Difficulté des exercices" />
-                </div>
-              </div>
-              {!visibleCatalogItems.length ? <div style={{ marginTop: 8, padding: 15, borderRadius: 13, border: "1px dashed rgba(255,255,255,.12)", textAlign: "center", background: "rgba(255,255,255,.015)" }}><div style={{ fontSize: 10, fontWeight: 950 }}>Aucun exercice ne correspond</div><div style={{ marginTop: 4, fontSize: 8.2, opacity: .5 }}>Modifie la recherche ou réinitialise les filtres.</div><button type="button" onClick={() => { setCatalogSearch(""); setCatalogProgressFilter("all"); setDifficultyFilter(0); setCatalogSort("smart"); }} style={{ marginTop: 9, padding: "7px 10px", borderRadius: 9, border: "1px solid rgba(255,142,112,.24)", background: "rgba(255,142,112,.07)", color: "inherit", fontSize: 7.8, fontWeight: 950, cursor: "pointer" }}>RÉINITIALISER</button></div> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,240px),1fr))", gap: 8, marginTop: 6 }}>
-                {visibleCatalogItems.map((item) => {
-                  const active = Boolean(item.exerciseId && item.exerciseId === exerciseId);
-                  const personal = item.personal;
-                  return <TrainingExerciseListRow key={item.key} title={item.title} description={item.subtitle} icon={family}
-                    level={Math.max(1, Math.min(5, Number(item.difficulty) || 2)) as 1 | 2 | 3 | 4 | 5}
-                    active={active} mastered={personal.mastered} status={personal.mastered ? "MAÎTRISE VALIDÉE" : personal.level > 0 ? `Prochain : ${personal.nextObjective}` : "Pas encore commencé"}
-                    badge={personal.mastered ? "MAX" : `NIV. ${personal.level}/5`} onClick={() => openExerciseDetail(item.exerciseId)} />;
-                })}
-              </div>}
-            </>}
+            </details>}
 
             {exercisePanel === "technique" && <>
               <div style={{ marginTop: 10, paddingBottom: 9, borderBottom: "1px solid rgba(255,255,255,.07)" }}>
@@ -1381,11 +1394,13 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
               </div>}
             </>}
 
-            {exercisePanel === "favorites" && <>
-              {!favoriteExercises.length ? <div style={{ marginTop: 10, padding: 14, borderRadius: 13, border: "1px dashed rgba(255,255,255,.12)", textAlign: "center", fontSize: 9, opacity: .5 }}>Aucun exercice favori. Sélectionne un exercice puis utilise ☆ AJOUTER AUX FAVORIS.</div> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(205px,1fr))", gap: 7, marginTop: 10 }}>
-                {favoriteExercises.map((favorite: any) => { const personal = exerciseProgressionById.get(favorite.id) || buildTrainingExerciseProgression(favorite, []); return <button key={favorite.id} type="button" onClick={() => openExerciseDetail(favorite.id)} style={{ textAlign: "left", padding: 10, borderRadius: 12, border: exerciseId === favorite.id ? "1px solid #ff9f8b" : personal.mastered ? "1px solid rgba(80,255,174,.18)" : "1px solid rgba(255,159,139,.16)", background: exerciseId === favorite.id ? "rgba(255,159,139,.08)" : personal.mastered ? "rgba(80,255,174,.025)" : "rgba(255,255,255,.025)", color: "inherit", cursor: "pointer" }}><div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}><div style={{ minWidth: 0, fontSize: 10, fontWeight: 950, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>★ {favorite.title}</div><span style={{ flex: "0 0 auto", fontSize: 7.5, fontWeight: 950, color: personal.mastered ? "#8cffcb" : "#b99cff" }}>{personal.mastered ? "MAX" : `NIV. ${personal.level}/5`}</span></div><div style={{ marginTop: 4, fontSize: 8.2, opacity: .56 }}>{TRAINING_FAMILY_META[favorite.family as TrainingExerciseFamily].label} • difficulté {favorite.difficulty}/5</div><div style={{ marginTop: 4, fontSize: 7.4, color: personal.mastered ? "#8cffcb" : "rgba(255,255,255,.44)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{personal.mastered ? "Maîtrise validée" : personal.level > 0 ? personal.nextObjective : "Pas encore commencé"}</div></button>; })}
-              </div>}
-            </>}
+            {exercisePanel === "favorites" && <div className="mssTrainingCatalogP13 mssTrainingP28Favorites">
+              <div className="mssTrainingP28SectionTitle"><HubGlyph name="library" size={26}/><b>MES FAVORIS</b><strong>{favoriteExercises.length}</strong></div>
+              {hasLegacyTrainingLabPreferences(accountParticipantId)&&<button type="button" className="mssTrainingIconButton" onClick={()=>{if(window.confirm("Importer les anciens favoris de cet appareil dans ce profil ? Leur propriétaire n’a pas été enregistré. Les objectifs existants sont conservés ; les anciens objectifs ne sont repris que si ce profil n’a pas encore de réglages."))setPreferences(importLegacyTrainingLabPreferences(accountParticipantId));}}>IMPORTER LES ANCIENS FAVORIS</button>}
+              {!favoriteExercises.length?<p className="mssTrainingP28Empty">Ajoute un exercice aux favoris depuis sa fiche.</p>:<div className="mssTrainingCatalogRowsP13">{favoriteExercises.slice(Math.min(favoritePage,Math.max(0,Math.ceil(favoriteExercises.length/5)-1))*5,Math.min(favoritePage,Math.max(0,Math.ceil(favoriteExercises.length/5)-1))*5+5).map(favorite=>{if(!favorite)return null;const personal=exerciseProgressionById.get(favorite.id);return <TrainingExerciseListRow key={favorite.id} title={favorite.title} description={favorite.subtitle} icon={favorite.family} level={favorite.difficulty} status={personal?.mastered?"Maîtrisé":personal?.level?`Niveau ${personal.level}/5`:"À découvrir"} onClick={()=>openExerciseDetail(favorite.id)}/>;})}</div>}
+              {favoriteExercises.length>5&&<div className="mssTrainingPagerP13"><button type="button" aria-label="Page précédente" disabled={favoritePage===0} onClick={()=>setFavoritePage(p=>Math.max(0,Math.min(p,Math.ceil(favoriteExercises.length/5)-1)-1))}>‹</button><strong>{Math.min(favoritePage+1,Math.ceil(favoriteExercises.length/5))} / {Math.ceil(favoriteExercises.length/5)}</strong><button type="button" aria-label="Page suivante" disabled={(favoritePage+1)*5>=favoriteExercises.length} onClick={()=>setFavoritePage(p=>p+1)}>›</button></div>}
+              <button type="button" className="mssTrainingIconButton" onClick={()=>setExercisePanel("catalog")}>OUVRIR LE CATALOGUE</button>
+            </div>}
 
             </>}
           </div>}
@@ -1445,7 +1460,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
               </div>; })()}
             </>}
           </div>}
-          {tab === "progress" && viewMode === "essential" && <div className="mssTrainingSimplePanel"><div className="mssTrainingHomeHero"><small>CARRIÈRE TRAINING</small><strong className="mssTrainingBigValue">Niveau {career.level.level}</strong></div><div className="mssTrainingHomeTiles"><HomeTile icon="progress" label="ÉVOLUTION" sub="7 · 30 · 90 jours" onClick={()=>setDetailSheet("progressOverview")}/><HomeTile icon="records" label="RECORDS" sub="Par compétence" onClick={()=>setDetailSheet("personalRecords")}/><HomeTile icon="precision" label="ANALYSES" sub="Cibles et dartsets" onClick={()=>setDetailSheet("analytics")}/><HomeTile icon="skills" label="COMPÉTENCES" onClick={()=>{setViewMode("complete");setProgressPanel("skills");setSkillProgressPanel("mastery");}}/><HomeTile icon="coach" label="COACH" onClick={()=>{setViewMode("complete");setProgressPanel("coach");}}/><HomeTile icon="cycle" label="CYCLES & BADGES" onClick={()=>{setViewMode("complete");setProgressPanel("cycles");}}/></div></div>}
+          {tab === "progress" && viewMode === "essential" && <div className="mssTrainingSimplePanel"><div className="mssTrainingHomeHero"><small>CARRIÈRE TRAINING</small><strong className="mssTrainingBigValue">Niveau {career.level.level}</strong></div><div className="mssTrainingHomeTiles"><HomeTile icon="progress" label="ÉVOLUTION" sub="7 · 30 · 90 jours" onClick={()=>setDetailSheet("progressOverview")}/><HomeTile icon="records" label="RECORDS" sub="Par compétence" onClick={()=>setDetailSheet("personalRecords")}/><HomeTile icon="precision" label="ANALYSES" sub="Cibles et dartsets" onClick={()=>setDetailSheet("analytics")}/><HomeTile icon="skills" label="COMPÉTENCES & BADGES" onClick={()=>{setSkillProgressPanel("mastery");setDetailSheet("masteryProgress");}}/><HomeTile icon="coach" label="COACH" onClick={()=>{setCoachPanel("brief");setDetailSheet("coachProgress");}}/><HomeTile icon="cycle" label="CYCLES" onClick={()=>setDetailSheet("cycleArchive")}/></div></div>}
           {tab === "progress" && isCompleteView() && <div className="mssTrainingP17Advanced" style={{ minHeight: TRAINING_CENTER_MIN_HEIGHT }}>
             {viewMode === "complete" && <CompactIconNav items={progressPanels.map((item) => ({ ...item, status: item.id === "overview" ? `NIV. ${career.level.level}` : item.id === "skills" ? `${progression.filter((row) => row.sessions > 0).length}/6` : item.id === "coach" ? `${liveCoachHistory.sampleSize} SÉANCES` : item.id === "cycles" ? `${cycleHistory.length} CYCLES` : `${programSessions.length} PLANS` }))} activeId={progressPanel} onChange={(id) => setProgressPanel(id as ProgressPanel)} />}
 
@@ -1479,23 +1494,9 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             </div>
             </>}
 
-            {progressPanel === "skills" && skillProgressPanel === "mastery" && <>
-            <div style={{ margin: "10px 0 7px", fontSize: 9.5, fontWeight: 950, letterSpacing: 1, color: "#b99cff" }}>MAÎTRISES</div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 6 }}>
-              {career.mastery.map((item) => <div key={`mastery-${item.family}`} style={{ padding: 9, borderRadius: 11, border: "1px solid rgba(185,156,255,.12)", background: "rgba(140,90,255,.03)" }}>
-                <div style={{ fontSize: 7.2, opacity: .5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.label.toUpperCase()}</div><div style={{ marginTop: 2, fontSize: 11.5, fontWeight: 950 }}>{item.tier}</div><div style={{ marginTop: 2, fontSize: 7.3, opacity: .46 }}>{Math.round(item.score)}/100 • {item.sessions} séances</div>{item.nextTarget && <div style={{ marginTop: 4, fontSize: 6.6, color: "#ff9f8b" }}>PALIER {item.nextTarget}</div>}
-              </div>)}
-            </div>
-            </>}
+            {progressPanel === "skills" && skillProgressPanel === "mastery" && masteryView()}
 
-            {progressPanel === "skills" && skillProgressPanel === "badges" && <>
-            <div style={{ margin: "10px 0 7px", fontSize: 9.5, fontWeight: 950, letterSpacing: 1, color: "#ff9f8b" }}>BADGES TRAINING • {career.unlockedBadges}/{career.totalBadges}</div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 6 }}>
-              {career.badges.map((badge) => <div key={badge.id} style={{ padding: 9, borderRadius: 11, border: badge.unlocked ? "1px solid rgba(255,159,139,.26)" : "1px solid rgba(255,255,255,.07)", background: badge.unlocked ? "rgba(255,159,139,.055)" : "rgba(255,255,255,.02)", opacity: badge.unlocked ? 1 : .58 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 7 }}><b style={{ fontSize: 8.8 }}>{badge.unlocked ? "◆ " : "◇ "}{badge.title}</b><span style={{ fontSize: 7.2, color: badge.unlocked ? "#ff9f8b" : "inherit" }}>{badge.unlocked ? "OK" : `${Math.min(badge.progress,badge.target)}/${badge.target}`}</span></div><div style={{ marginTop: 3, fontSize: 7.4, lineHeight: 1.3, opacity: .48 }}>{badge.description}</div>
-              </div>)}
-            </div>
-            </>}
+            {progressPanel === "skills" && skillProgressPanel === "badges" && badgesView()}
 
             {viewMode === "complete" && progressPanel === "overview" && <>
             <div style={{ marginTop: 10, padding: 13, borderRadius: 15, border: "1px solid rgba(255,142,112,.16)", background: "linear-gradient(135deg,rgba(255,142,112,.055),rgba(140,90,255,.035))" }}>
@@ -1516,99 +1517,13 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             </div>
             </>}
 
-            {progressPanel === "coach" && coachPanel === "brief" && <>
-            <div style={{ marginTop: 10, padding: 13, borderRadius: 15, border: coachDashboard.status === "recalibrate" ? "1px solid rgba(255,184,76,.24)" : "1px solid rgba(255,142,112,.17)", background: coachDashboard.status === "recalibrate" ? "linear-gradient(135deg,rgba(255,184,76,.06),rgba(140,90,255,.025))" : "linear-gradient(135deg,rgba(255,142,112,.05),rgba(140,90,255,.025))" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
-                <div style={{ minWidth: 180, flex: 1 }}><div style={{ fontSize: 8, fontWeight: 950, color: "#ff9f8b", letterSpacing: 1 }}>ÉTAT DU COACHING</div><div style={{ marginTop: 3, fontSize: 12.5, fontWeight: 950 }}>{coachDashboard.headline}</div><div style={{ marginTop: 4, fontSize: 8.6, lineHeight: 1.4, opacity: .58 }}>{coachDashboard.body}</div></div>
-                <span style={{ padding: "5px 8px", borderRadius: 999, background: "rgba(255,255,255,.045)", fontSize: 7.5, fontWeight: 950 }}>{coachDashboard.statusLabel}</span>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 6, marginTop: 10 }}>{coachDashboard.signals.map((signal) => <div key={signal.id} style={{ padding: 8, borderRadius: 10, textAlign: "center", background: "rgba(255,255,255,.025)", border: "1px solid rgba(255,255,255,.055)" }}><b style={{ fontSize: 10.5, color: signal.tone === "watch" ? "#ff9f8b" : signal.tone === "good" ? "#8cffcb" : "inherit" }}>{signal.value}</b><div style={{ marginTop: 2, fontSize: 6.3, opacity: .42 }}>{signal.label}</div></div>)}</div>
-              <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid rgba(255,255,255,.055)", fontSize: 8, opacity: .58 }}><b>RÈGLE ACTIVE :</b> {coachDashboard.nextRule}</div>
-            </div>
-            </>}
+            {progressPanel === "coach" && coachPanel === "brief" && coachBrief()}
 
-            {progressPanel === "coach" && coachPanel === "weeks" && <>
-            <div style={{ margin: "12px 0 8px", fontSize: 11, fontWeight: 950, letterSpacing: 1, color: "#8cffcb" }}>BILAN COACH HEBDOMADAIRE</div>
-            <div style={{ padding: 13, borderRadius: 15, border: "1px solid rgba(80,255,174,.16)", background: "linear-gradient(135deg,rgba(80,255,174,.05),rgba(255,142,112,.025))" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "start", flexWrap: "wrap" }}>
-                <div style={{ flex: "1 1 260px" }}>
-                  <div style={{ fontSize: 8.5, fontWeight: 950, letterSpacing: 1, color: "#8cffcb" }}>AWENA · SYNTHÈSE DE LA SEMAINE</div>
-                  <div style={{ marginTop: 3, fontSize: 12.5, fontWeight: 950 }}>{coachHistory.headline}</div>
-                  <div style={{ marginTop: 4, fontSize: 8.8, lineHeight: 1.45, opacity: .58 }}>{coachHistory.body}</div>
-                  <div style={{ marginTop: 6, fontSize: 8.5, lineHeight: 1.45, color: "#ff9f8b" }}>{coachHistory.recommendation}</div>
-                </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3,auto)", gap: 6, textAlign: "center" }}>
-                  <div style={{ padding: "7px 8px", borderRadius: 9, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 11 }}>{coachHistory.current.completedMissions}/{coachHistory.current.totalMissions}</b><div style={{ fontSize: 6.8, opacity: .42 }}>MISSIONS</div></div>
-                  <div style={{ padding: "7px 8px", borderRadius: 9, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 11 }}>{Math.round(coachHistory.consistencyPct)}%</b><div style={{ fontSize: 6.8, opacity: .42 }}>RÉGULARITÉ</div></div>
-                  <div style={{ padding: "7px 8px", borderRadius: 9, background: "rgba(255,255,255,.035)" }}><b style={{ fontSize: 11, color: coachHistory.performanceDelta >= 0 ? "#8cffcb" : "#ff9f8b" }}>{coachHistory.previous ? `${coachHistory.performanceDelta >= 0 ? "+" : ""}${Math.round(coachHistory.performanceDelta)}` : "—"}</b><div style={{ fontSize: 6.8, opacity: .42 }}>VS SEM. -1</div></div>
-                </div>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(115px,1fr))", gap: 6, marginTop: 10 }}>
-                {coachHistory.current.missions.map((mission) => <div key={mission.id} style={{ padding: 8, borderRadius: 10, border: mission.completed ? "1px solid rgba(80,255,174,.18)" : "1px solid rgba(255,255,255,.07)", background: mission.completed ? "rgba(80,255,174,.04)" : "rgba(255,255,255,.02)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 5 }}><b style={{ fontSize: 8.5 }}>{mission.completed ? "✓ " : ""}{mission.label}</b><span style={{ fontSize: 7.5, opacity: .55 }}>{Math.round(mission.progress)}/{mission.target}</span></div>
-                </div>)}
-              </div>
-            </div>
+            {progressPanel === "coach" && coachPanel === "weeks" && coachWeeks()}
 
-            <div style={{ margin: "12px 0 8px", fontSize: 10, fontWeight: 950, letterSpacing: 1, color: "#b99cff" }}>HISTORIQUE DES MISSIONS · 6 SEMAINES</div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {coachHistory.weeks.map((week, index) => <div key={week.weekStart} style={{ display: "grid", gridTemplateColumns: "minmax(110px,1fr) auto auto auto", gap: 8, alignItems: "center", padding: 9, borderRadius: 11, border: index === 0 ? "1px solid rgba(255,142,112,.16)" : "1px solid rgba(255,255,255,.065)", background: index === 0 ? "rgba(255,142,112,.035)" : "rgba(255,255,255,.018)", opacity: week.sessions ? 1 : .52 }}>
-                <div><b style={{ fontSize: 8.8 }}>{index === 0 ? "CETTE SEMAINE" : week.label}</b><div style={{ marginTop: 2, fontSize: 7.3, opacity: .45 }}>{week.headline} • {week.dominantFamilyLabel}</div></div>
-                <div style={{ textAlign: "center" }}><b style={{ fontSize: 9.5 }}>{week.sessions}</b><div style={{ fontSize: 6.4, opacity: .4 }}>SÉANCES</div></div>
-                <div style={{ textAlign: "center" }}><b style={{ fontSize: 9.5 }}>{week.completedMissions}/{week.totalMissions}</b><div style={{ fontSize: 6.4, opacity: .4 }}>MISSIONS</div></div>
-                <div style={{ minWidth: 42, textAlign: "center" }}><b style={{ fontSize: 10.5, color: week.status === "mastered" ? "#8cffcb" : week.status === "solid" ? "#ff9f8b" : "inherit" }}>{week.sessions ? Math.round(week.averagePerformance) : "—"}</b><div style={{ fontSize: 6.4, opacity: .4 }}>MOY.</div></div>
-              </div>)}
-            </div>
-            </>}
 
-            {progressPanel === "skills" && skillProgressPanel === "mastery" && <>
-            <div style={{ margin: "12px 0 7px", fontSize: 9.5, fontWeight: 950, letterSpacing: 1, color: "#ff9f8b" }}>ÉVOLUTION DÉTAILLÉE</div>
-            <CompactIconNav items={familyOrder.map((familyId) => ({ id: familyId, label: TRAINING_FAMILY_META[familyId].label.toUpperCase(), icon: familyId }))} activeId={diagnosisFamily} onChange={(id) => setDiagnosisFamily(id as TrainingExerciseFamily)} />
-            {(() => {
-              const row = progression.find((item) => item.family === diagnosisFamily) || progression[0];
-              if (!row) return null;
-              const deltaLabel = row.delta > 2 ? `+${Math.round(row.delta)}` : row.delta < -2 ? `${Math.round(row.delta)}` : "stable";
-              const points = row.points;
-              const maxScore = Math.max(100, ...points.map((point) => point.score));
-              return <div style={{ padding: 12, borderRadius: 14, border: "1px solid rgba(255,255,255,.09)", background: "rgba(255,255,255,.025)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}><b style={{ fontSize: 10.5 }}>{row.label}</b><span style={{ fontSize: 9, color: row.delta >= 0 ? "#8cffcb" : "#ff9f8b", opacity: .78 }}>{deltaLabel}</span></div>
-                <div style={{ marginTop: 9, height: 52, display: "flex", gap: 3, alignItems: "end" }}>{points.length ? points.map((point, index) => <div key={`${point.endedAt}-${index}`} title={`${Math.round(point.score)}/100`} style={{ flex: 1, minWidth: 4, height: `${Math.max(5, (point.score / maxScore) * 100)}%`, borderRadius: "4px 4px 2px 2px", background: point.success ? "linear-gradient(180deg,#ff9f8b,#8c5aff)" : "rgba(255,255,255,.18)" }} />) : <div style={{ fontSize: 9, opacity: .45, alignSelf: "center" }}>Pas encore de données</div>}</div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 5, marginTop: 9, textAlign: "center" }}><div><b style={{ fontSize: 11 }}>{Math.round(row.recentAverage)}</b><div style={{ fontSize: 7, opacity: .45 }}>RÉCENT</div></div><div><b style={{ fontSize: 11 }}>{Math.round(row.previousAverage)}</b><div style={{ fontSize: 7, opacity: .45 }}>AVANT</div></div><div><b style={{ fontSize: 11 }}>{Math.round(row.bestScore)}</b><div style={{ fontSize: 7, opacity: .45 }}>RECORD</div></div><div><b style={{ fontSize: 11 }}>{row.streak}</b><div style={{ fontSize: 7, opacity: .45 }}>SÉRIE</div></div></div>
-                <div style={{ marginTop: 8, fontSize: 7.6, opacity: .5 }}>Objectifs et échéances sont désormais regroupés dans <b>DIAGNOSTIC → OBJECTIF</b>.</div>
-              </div>;
-            })()}
-            </>}
 
-            {progressPanel === "cycles" && <><div className="mssTrainingProgramPreviewP14"><small>MES CYCLES</small><strong>{cycleHistory.length}</strong><span>Cycles terminés · {blockReviews.length} blocs</span></div><details className="mssTrainingAdvancedP14"><summary>Historique détaillé</summary>
-            <div style={{ margin: "12px 0 8px", fontSize: 11, fontWeight: 950, letterSpacing: 1, color: "#ff9f8b" }}>BILANS DE BLOCS • 12 SÉANCES</div>
-            {!blockReviews.length ? <div style={{ padding: 14, borderRadius: 13, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.025)", fontSize: 9.5, opacity: .58 }}>Le premier bilan complet apparaîtra après 12 programmes terminés.</div> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 7 }}>
-              {blockReviews.map((review, index) => <div key={`block-review-${review.blockNumber}`} style={{ padding: 11, borderRadius: 13, border: index === 0 ? "1px solid rgba(255,142,112,.22)" : "1px solid rgba(255,255,255,.075)", background: index === 0 ? "rgba(255,142,112,.045)" : "rgba(255,255,255,.022)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}><b style={{ fontSize: 9.5 }}>Bloc {review.blockNumber}</b><span style={{ fontSize: 7.5, color: review.outcome === "rebuild" ? "#ff9f8b" : review.outcome === "breakthrough" || review.outcome === "progress" ? "#8cffcb" : "#ff9f8b" }}>{review.outcomeLabel}</span></div>
-                <div style={{ marginTop: 6, fontSize: 8.2, lineHeight: 1.35, opacity: .52 }}>{new Date(review.startAt).toLocaleDateString()} → {new Date(review.endAt).toLocaleDateString()} • dominante {review.dominantLabel}</div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 5, marginTop: 9, textAlign: "center" }}>
-                  <div><b style={{ fontSize: 11 }}>{Math.round(review.average)}</b><div style={{ fontSize: 6.2, opacity: .42 }}>MOY.</div></div>
-                  <div><b style={{ fontSize: 11 }}>{Math.round(review.accuracy)}%</b><div style={{ fontSize: 6.2, opacity: .42 }}>PRÉC.</div></div>
-                  <div><b style={{ fontSize: 11 }}>{Math.round(review.consistency)}</b><div style={{ fontSize: 6.2, opacity: .42 }}>RÉG.</div></div>
-                  <div><b style={{ fontSize: 11 }}>{review.familyCoverage}/6</b><div style={{ fontSize: 6.2, opacity: .42 }}>FAMILLES</div></div>
-                </div>
-                <div style={{ marginTop: 8, paddingTop: 7, borderTop: "1px solid rgba(255,255,255,.05)", fontSize: 7.6, opacity: .55 }}>Bloc suivant : <b>{review.nextPriorityLabel}</b> • cible {review.nextTargetAverage}/100{review.blockNumber > 1 ? ` • ${review.deltaVsPrevious >= 0 ? "+" : ""}${Math.round(review.deltaVsPrevious)} pts` : ""}</div>
-              </div>)}
-            </div>}
-
-            <div style={{ margin: "16px 0 8px", fontSize: 11, fontWeight: 950, letterSpacing: 1, color: "#8cffcb" }}>HISTORIQUE DES CYCLES</div>
-            {!cycleHistory.length ? <div style={{ padding: 14, borderRadius: 13, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.025)", fontSize: 9.5, opacity: .58 }}>Il faut 4 programmes complets pour fermer un premier cycle.</div> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 7 }}>
-              {cycleHistory.map((cycle, index) => <div key={`cycle-history-${cycle.cycleNumber}`} style={{ padding: 10, borderRadius: 12, border: index === 0 ? "1px solid rgba(80,255,174,.22)" : "1px solid rgba(255,255,255,.075)", background: index === 0 ? "rgba(80,255,174,.04)" : "rgba(255,255,255,.022)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}><b style={{ fontSize: 9.5 }}>Cycle {cycle.cycleNumber}</b><span style={{ fontSize: 8, opacity: .5 }}>{cycle.families.length}/6 familles</span></div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 5, marginTop: 8, textAlign: "center" }}>
-                  <div><b style={{ fontSize: 12 }}>{Math.round(cycle.average)}</b><div style={{ fontSize: 6.5, opacity: .42 }}>MOY.</div></div>
-                  <div><b style={{ fontSize: 12 }}>{Math.round(cycle.consistency)}</b><div style={{ fontSize: 6.5, opacity: .42 }}>RÉG.</div></div>
-                  <div><b style={{ fontSize: 12 }}>{Math.round(cycle.bestScore)}</b><div style={{ fontSize: 6.5, opacity: .42 }}>BEST</div></div>
-                </div>
-                <div style={{ marginTop: 7, fontSize: 7.5, opacity: .5 }}>Dominante : <b>{cycle.dominantLabel}</b> • précision {Math.round(cycle.accuracy)}%</div>
-              </div>)}
-            </div>}
-</details>
-            </>}
+            {progressPanel === "cycles" && <TrainingCycleArchive cycles={cycleHistory} blocks={blockReviews}/>}
 
             {progressPanel === "skills" && skillProgressPanel === "records" && <TrainingProgressOverview rows={longTermSessions} profileId={accountParticipantId || null} initialTab="records"/>}
 
@@ -1628,80 +1543,12 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             </div>
             </>}
 
-            {progressPanel === "coach" && coachPanel === "live" && <>
-            <div style={{ margin: "12px 0 8px", fontSize: 11, fontWeight: 950, letterSpacing: 1, color: "#ff9f8b" }}>LIVE COACH • 6 DERNIÈRES SÉANCES</div>
-            <div style={{ padding: 12, borderRadius: 14, border: "1px solid rgba(255,142,112,.16)", background: "linear-gradient(135deg,rgba(255,142,112,.045),rgba(140,90,255,.03))" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
-                <div style={{ minWidth: 180, flex: 1 }}><b style={{ fontSize: 10.5 }}>{liveCoachHistory.headline}</b><div style={{ marginTop: 4, fontSize: 8.5, lineHeight: 1.4, opacity: .58 }}>{liveCoachHistory.body}</div></div>
-                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                  <span style={{ padding: "4px 7px", borderRadius: 999, background: "rgba(255,255,255,.04)", fontSize: 7.5, fontWeight: 900 }}>STABLE • {Math.round(liveCoachHistory.adherenceAverage)}%</span>
-                  <span style={{ padding: "4px 7px", borderRadius: 999, background: "rgba(255,255,255,.04)", fontSize: 7.5, fontWeight: 900 }}>CIBLES • {Math.round(liveCoachHistory.targetRate)}%</span>
-                  <span style={{ padding: "4px 7px", borderRadius: 999, background: "rgba(255,255,255,.04)", fontSize: 7.5, fontWeight: 900 }}>ADAPTÉES • {liveCoachHistory.adaptedSessions}/{Math.max(1, liveCoachHistory.sampleSize)}</span>
-                </div>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 6, marginTop: 10 }}>
-                {[
-                  ["ÉCHAUFF.", liveCoachHistory.warmupAverage],
-                  ["BLOC", liveCoachHistory.coreAverage],
-                  ["FINISH", liveCoachHistory.finishAverage],
-                ].map(([label, value]) => <div key={String(label)} style={{ padding: 8, borderRadius: 10, textAlign: "center", background: "rgba(255,255,255,.025)", border: "1px solid rgba(255,255,255,.055)" }}><b style={{ fontSize: 12 }}>{Number(value) > 0 ? Math.round(Number(value)) : "—"}</b><div style={{ marginTop: 2, fontSize: 6.8, opacity: .42 }}>{label}</div></div>)}
-              </div>
-              {liveCoachHistory.recurringFamily && <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid rgba(255,255,255,.055)", fontSize: 8.2, opacity: .62 }}>Signal récurrent : <b style={{ color: "#ff9f8b" }}>{liveCoachHistory.recurringFamilyLabel}</b> • {liveCoachHistory.recurringFamilyCount}/{liveCoachHistory.sampleSize} séances. Ce signal peut désormais peser davantage que l'incident isolé de la dernière séance.</div>}
-              <div style={{ marginTop: 7, fontSize: 7.8, opacity: .48 }}>Plans stables : <b>{liveCoachHistory.stableSessions}</b> • plans adaptés : <b>{liveCoachHistory.adaptedSessions}</b>{liveCoachHistory.stableAverage > 0 && liveCoachHistory.adaptedAverage > 0 ? ` • perf. stable ${Math.round(liveCoachHistory.stableAverage)} vs adaptée ${Math.round(liveCoachHistory.adaptedAverage)}` : ""}</div>
-            </div>
+            {progressPanel === "coach" && coachPanel === "live" && coachLive()}
 
-            </>}
+            {progressPanel === "coach" && coachPanel === "effectiveness" && coachEffect()}
 
-            {progressPanel === "coach" && coachPanel === "effectiveness" && <>
-            <div style={{ margin: "12px 0 8px", fontSize: 11, fontWeight: 950, letterSpacing: 1, color: "#8cffcb" }}>EFFICACITÉ DU COACHING • 10 SÉANCES</div>
-            <div style={{ padding: 12, borderRadius: 14, border: coachingEffectiveness.adaptationEffect === "negative" ? "1px solid rgba(255,184,76,.22)" : "1px solid rgba(80,255,174,.16)", background: coachingEffectiveness.adaptationEffect === "negative" ? "linear-gradient(135deg,rgba(255,184,76,.055),rgba(140,90,255,.025))" : "linear-gradient(135deg,rgba(80,255,174,.045),rgba(255,142,112,.025))" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
-                <div style={{ minWidth: 180, flex: 1 }}><b style={{ fontSize: 10.5 }}>{coachingEffectiveness.headline}</b><div style={{ marginTop: 4, fontSize: 8.5, lineHeight: 1.4, opacity: .6 }}>{coachingEffectiveness.body}</div></div>
-                <span style={{ padding: "5px 8px", borderRadius: 999, background: coachingEffectiveness.adaptationEffect === "positive" ? "rgba(80,255,174,.10)" : coachingEffectiveness.adaptationEffect === "negative" ? "rgba(255,184,76,.10)" : "rgba(255,255,255,.045)", fontSize: 7.5, fontWeight: 950 }}>{coachingEffectiveness.adaptationEffectLabel}</span>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 6, marginTop: 10 }}>
-                {[
-                  ["GAIN APRÈS ADAPT.", coachingEffectiveness.sampleSize >= 3 ? `${coachingEffectiveness.postAdaptationLift >= 0 ? "+" : ""}${Math.round(coachingEffectiveness.postAdaptationLift)}` : "—"],
-                  ["TAUX ADAPT.", `${Math.round(coachingEffectiveness.recentAdaptationRate)}%`],
-                  ["PERF. STABLE", coachingEffectiveness.stableAverage > 0 ? Math.round(coachingEffectiveness.stableAverage) : "—"],
-                  ["PERF. ADAPTÉE", coachingEffectiveness.adaptedAverage > 0 ? Math.round(coachingEffectiveness.adaptedAverage) : "—"],
-                ].map(([label, value]) => <div key={String(label)} style={{ padding: 8, borderRadius: 10, textAlign: "center", background: "rgba(255,255,255,.025)", border: "1px solid rgba(255,255,255,.055)" }}><b style={{ fontSize: 11.5 }}>{value}</b><div style={{ marginTop: 2, fontSize: 6.4, opacity: .42 }}>{label}</div></div>)}
-              </div>
-              {coachingEffectiveness.stagnatingFamily && <div style={{ marginTop: 8, padding: 9, borderRadius: 10, background: "rgba(255,159,139,.055)", border: "1px solid rgba(255,159,139,.14)", fontSize: 8.2, lineHeight: 1.4 }}>
-                <b style={{ color: "#ff9f8b" }}>FOCUS EN STAGNATION :</b> {coachingEffectiveness.stagnatingFamilyLabel} • {coachingEffectiveness.stagnationSamples} prescriptions suivies • évolution {coachingEffectiveness.stagnationDelta >= 0 ? "+" : ""}{Math.round(coachingEffectiveness.stagnationDelta)} pts.
-                {coachingEffectiveness.relayFamily && <> Relais conseillé : <b style={{ color: "#8cffcb" }}>{coachingEffectiveness.relayFamilyLabel}</b>.</>}
-              </div>}
-              <div style={{ marginTop: 7, fontSize: 7.7, opacity: .48 }}>Évolution du taux d'adaptation : <b>{coachingEffectiveness.adaptationRateDelta >= 0 ? "+" : ""}{Math.round(coachingEffectiveness.adaptationRateDelta)} pts</b> vs période précédente. Awena privilégie désormais la stabilité si les adaptations n'apportent plus de gain mesurable.</div>
-            </div>
-            </>}
+            {progressPanel === "history" && <div className="mssTrainingP27Stack"><div className="mssTrainingP27Hero"><small>HISTORIQUE PERSONNEL</small><strong>{historyPanel==="plans"?programSessions.length:longTermSessions.filter(row=>row.modeId==="training_lab").length}</strong><p>{historyPanel==="plans"?"Programmes enregistrés":"Exercices enregistrés"}</p></div><HomeTile icon="history" label="MES SÉANCES" onClick={()=>{setTab("sessions");setViewMode("essential");setSessionsView("completed");}}/></div>}
 
-            {progressPanel === "history" && historyPanel === "plans" && <>
-            <div style={{ margin: "12px 0 8px", fontSize: 11, fontWeight: 950, letterSpacing: 1, color: "#b99cff" }}>HISTORIQUE DES PLANS</div>
-            {!programSessions.length ? <div style={{ padding: 14, borderRadius: 13, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.025)", fontSize: 9.5, opacity: .58 }}>Aucun programme complet enregistré pour le moment.</div> : <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {programSessions.slice(0, 8).map((session) => <div key={session.id} style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto", gap: 8, alignItems: "center", padding: 10, borderRadius: 12, border: "1px solid rgba(185,156,255,.10)", background: "rgba(140,90,255,.025)" }}>
-                <div><b style={{ fontSize: 9.5 }}>{session.programTitle}</b><div style={{ marginTop: 2, fontSize: 7.8, opacity: .45 }}>{new Date(session.endedAt).toLocaleDateString()} • {session.durationMin || "—"} min • {session.steps} étapes</div></div>
-                <div style={{ textAlign: "center" }}><b style={{ fontSize: 10 }}>{session.successes}/{session.steps}</b><div style={{ fontSize: 6.8, opacity: .4 }}>RÉUSSIES</div></div>
-                <div style={{ textAlign: "center" }}><b style={{ fontSize: 10 }}>{Math.round(session.accuracyPct)}%</b><div style={{ fontSize: 6.8, opacity: .4 }}>PRÉC.</div></div>
-                <div style={{ minWidth: 38, textAlign: "center" }}><b style={{ fontSize: 12, color: session.performanceScore >= 75 ? "#8cffcb" : session.performanceScore < 50 ? "#ff9f8b" : "inherit" }}>{Math.round(session.performanceScore)}</b><div style={{ fontSize: 6.8, opacity: .4 }}>PERF.</div></div>
-              </div>)}
-            </div>}
-            </>}
-
-            {progressPanel === "history" && historyPanel === "exercises" && <>
-            <div style={{ margin: "12px 0 8px", fontSize: 11, fontWeight: 950, letterSpacing: 1, color: "#ff9f8b" }}>DERNIÈRES SÉANCES DU CENTRE</div>
-            {!labSessions.length ? <div style={{ padding: 18, borderRadius: 15, border: "1px solid rgba(255,255,255,.09)", background: "rgba(255,255,255,.03)", fontSize: 11, opacity: .7 }}>Aucune séance du Centre enregistrée pour le moment. Lance un exercice ou un programme pour créer ta courbe de progression.</div> : <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-              {labSessions.map((row) => {
-                const exerciseId = String(row.metrics?.exerciseId || row.config?.exerciseId || "");
-                const ex = TRAINING_EXERCISE_CATALOG.find((item) => item.id === exerciseId);
-                const performance = Number(row.metrics?.performanceScore || row.metrics?.score || 0);
-                return <div key={row.id} style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 10, alignItems: "center", padding: 11, borderRadius: 13, border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.025)" }}>
-                  <div><b style={{ fontSize: 10.5 }}>{ex?.title || String(row.metrics?.exerciseTitle || "Centre d'entraînement")}</b><div style={{ marginTop: 3, fontSize: 8.5, opacity: .48 }}>{new Date(row.endedAt).toLocaleDateString()} • {row.darts} darts</div></div>
-                  <div style={{ textAlign: "center" }}><b style={{ fontSize: 11 }}>{pct(row.accuracyPct)}</b><div style={{ fontSize: 7.5, opacity: .45 }}>PRÉC.</div></div>
-                  <div style={{ textAlign: "center", minWidth: 42 }}><b style={{ fontSize: 12, color: row.success ? "#8cffcb" : "inherit" }}>{Math.round(performance)}</b><div style={{ fontSize: 7.5, opacity: .45 }}>PERF.</div></div>
-                </div>;
-              })}
-            </div>}
-            </>}
           </div>}
         </div>
       }

@@ -8,10 +8,18 @@ export function recommendAcademyLesson(catalogue: readonly AcademyLesson[], prog
   const available = catalogue.filter(l=>l.id!==excludeId);
   const dueQuestion = makeAcademyReviewRound(available,journal,1,now)[0];
   if(dueQuestion){const due=available.find(l=>l.id===dueQuestion.lessonId);if(due)return due;}
-  const pending = available.filter(l=>(progress[l.id]?.best??0)<80);
+  // Excluding the current lesson is a display/navigation choice, not a passed prerequisite.
+  const pending = catalogue.filter(l=>(progress[l.id]?.best??0)<80);
   const levelByFamily = new Map<string,number>();
   for(const l of pending)levelByFamily.set(l.family,Math.min(levelByFamily.get(l.family)??Infinity,l.level));
-  const accessible = pending.filter(l=>l.level===levelByFamily.get(l.family));
+  const accessible = pending.filter(l=>l.id!==excludeId&&l.level===levelByFamily.get(l.family));
   const order=(a:AcademyLesson,b:AcademyLesson)=>a.level-b.level || (progress[a.id]?.attempts??0)-(progress[b.id]?.attempts??0) || catalogue.indexOf(a)-catalogue.indexOf(b);
-  return accessible.filter(l=>l.family===priorityFamily).sort(order)[0] || accessible.sort(order)[0] || available.slice().sort((a,b)=>(progress[a.id]?.updatedAt??0)-(progress[b.id]?.updatedAt??0)||order(a,b))[0];
+  const next=accessible.filter(l=>l.family===priorityFamily).sort(order)[0] || accessible.sort(order)[0];
+  if(next)return next;
+  if(pending.length){
+    // If all remaining accessible lessons were excluded, return no next lesson
+    // rather than bypassing an unfinished foundation.
+    return undefined;
+  }
+  return available.slice().sort((a,b)=>(progress[a.id]?.updatedAt??0)-(progress[b.id]?.updatedAt??0)||order(a,b))[0];
 }

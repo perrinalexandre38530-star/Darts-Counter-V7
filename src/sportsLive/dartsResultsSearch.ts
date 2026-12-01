@@ -1,3 +1,4 @@
+import { belongsToSport } from "./sportIsolation";
 import { liveEndpoint } from "./liveEndpoint";
 /** The worldwide search endpoint returns verified match rows only, not scraped headlines. */
 import type { DartsLiveResult } from "../dartsLive/types";
@@ -65,17 +66,17 @@ export async function searchDartsResults(filters: DartsResultsFilters, signal?: 
   if (filters.skipLegacy) params.set("skipLegacy","1");
   if (filters.managedCursor) params.set("managedCursor",filters.managedCursor);
   if (filters.skipManaged) params.set("skipManaged","1");
-  params.set("v","283");
+  params.set("v","286");
   if (filters.skipV2) params.set("skipV2","1");
   const res = await fetch(liveEndpoint(`/api/sports-live/${encodeURIComponent(sport)}/results-search?${params.toString()}`), {
     method: "GET", headers: { Accept: "application/json" }, signal,
   });
   const body = await res.json().catch(() => null);
-  if (!res.ok || !body || !Array.isArray(body.results)) {
+  if (!res.ok || !body || (body.sport && body.sport!==sport) || !Array.isArray(body.results)) {
     throw new Error(String(body?.message || body?.error || `Recherche de résultats indisponible (HTTP ${res.status})`));
   }
   return {
-    results: body.results,
+    results: body.results.filter((row:any)=>belongsToSport(row,sport)),
     archiveMatches: Number(body.archiveMatches) || 0,
     archivePersistent: !!body.archivePersistent,
     returned: Number(body.returned) || body.results.length,

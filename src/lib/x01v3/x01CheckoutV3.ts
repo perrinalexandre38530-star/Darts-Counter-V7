@@ -2,21 +2,22 @@
 // src/lib/x01v3/x01CheckoutV3.ts
 // Helper de suggestion de check-out pour X01 V3
 // - BULL = 25, DBull = 50
-// - outMode : "simple" | "double" | "master"
+// - outMode : "simple" / "single" | "double" | "master"
 // - dartsLeft : 1 | 2 | 3
 // - Retourne au maximum 3 fléchettes, toujours avec une dernière
 //   fléchette valide selon le mode de sortie.
 // =============================================================
 
-export type X01OutModeV3 = "simple" | "double" | "master";
+export type X01OutModeV3 = "simple" | "single" | "double" | "master";
 
 export type X01DartSuggestionV3 = {
   segment: number; // 1–20 ou 25 (Bull)
-  multiplier: 0 | 1 | 2 | 3; // 0 = miss (normalement pas utilisé ici)
+  multiplier: 1 | 2 | 3; // une suggestion ne contient jamais de MISS
 };
 
 export type X01CheckoutSuggestionV3 = {
   score: number;
+  total: number; // contrat X01VisitStateV3
   darts: X01DartSuggestionV3[];
 };
 
@@ -72,7 +73,7 @@ const ALL_DARTS: DartDef[] = buildAllDarts();
 
 // Darts pouvant terminer le leg selon le outMode
 function isValidFinisher(dart: DartDef, outMode: X01OutModeV3): boolean {
-  if (outMode === "simple") {
+  if (outMode === "simple" || outMode === "single") {
     // tout est autorisé pour finir
     return true;
   }
@@ -92,6 +93,7 @@ function toSuggestion(
 ): X01CheckoutSuggestionV3 {
   return {
     score,
+    total: score,
     darts: darts.map((d) => ({
       segment: d.seg,
       multiplier: d.mul,
@@ -109,17 +111,19 @@ export function getAdaptiveCheckoutSuggestionV3(params: {
 }): X01CheckoutSuggestionV3 | null {
   const { score, dartsLeft, outMode } = params;
 
-  // Pas de finish raisonnable au-delà de 170
-  if (score <= 0 || score > 170) return null;
+  // DO plafonne à 170, SO/MO à 180. Les limites à 1 ou 2 fléchettes
+  // sont déduites des impacts disponibles, sans supposer un checkout possible.
+  if (!Number.isInteger(score) || score <= 0 || score > (outMode === "double" ? 170 : 180) || !Number.isInteger(dartsLeft) || dartsLeft <= 0) return null;
 
-  const maxDarts = Math.min(3, Math.max(1, dartsLeft));
+  const maxDarts = Math.min(3, dartsLeft);
 
   // Liste des finishers possibles (dernière fléchette)
-  const finishers = ALL_DARTS.filter((d) => isValidFinisher(d, outMode));
+  const finishers = new Map<number, DartDef>();
+  for (const dart of ALL_DARTS) if (isValidFinisher(dart,outMode) && !finishers.has(dart.value)) finishers.set(dart.value,dart);
 
   // ===== 1 dart =====
   if (maxDarts >= 1) {
-    const one = finishers.find((d) => d.value === score);
+    const one = finishers.get(score);
     if (one) {
       return toSuggestion([one], score);
     }
@@ -131,7 +135,7 @@ export function getAdaptiveCheckoutSuggestionV3(params: {
       const remaining = score - first.value;
       if (remaining <= 0) continue;
 
-      const fin = finishers.find((d) => d.value === remaining);
+      const fin = finishers.get(remaining);
       if (fin) {
         return toSuggestion([first, fin], score);
       }
@@ -148,7 +152,7 @@ export function getAdaptiveCheckoutSuggestionV3(params: {
         const remaining = afterFirst - second.value;
         if (remaining <= 0) continue;
 
-        const fin = finishers.find((d) => d.value === remaining);
+        const fin = finishers.get(remaining);
         if (fin) {
           return toSuggestion([first, second, fin], score);
         }

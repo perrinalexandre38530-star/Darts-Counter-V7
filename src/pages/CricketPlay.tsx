@@ -38,6 +38,7 @@ import {
 } from "../lib/cricketEngine";
 import { playSound } from "../lib/sound";
 import { useCricketStatsRecorder } from "../hooks/useCricketStatsRecorder";
+import { cricketHistoryForPlayer, cricketDartPosition, cricketPhysicalHit, cricketGoalCredits } from "../lib/cricketProProjection";
 import type { Profile } from "../lib/types";
 import type { SavedMatch } from "../lib/history";
 import { History } from "../lib/history";
@@ -46,6 +47,7 @@ import { DartIconColorizable, CricketMarkIcon } from "../components/MaskIcon";
 import ShoveActivePlayerCard from "../components/ShoveActivePlayerCard";
 import Keypad from "../components/Keypad";
 import ShoveFloatingHeader from "../components/ShoveFloatingHeader";
+import CricketProLivePanel, { CricketProTools, type CricketProPanel } from "../components/CricketProLivePanel";
 import CricketShoveMarksBoard from "../components/CricketShoveMarksBoard";
 import "../components/ShoveMatchMidZone.css";
 import shovePlayersTicker from "../assets/tickers/ticker_shove_players.webp";
@@ -649,7 +651,7 @@ React.useEffect(() => {
 }, [inputMethod]);
 const [showHelp, setShowHelp] = React.useState(false);
 const [showEnd, setShowEnd] = React.useState(false);
-const [cricketPanel, setCricketPanel] = React.useState<"players"|"ranking"|"marks"|"stats"|"actions"|null>(null);
+const [cricketPanel, setCricketPanel] = React.useState<"players"|"marks"|"actions"|CricketProPanel|null>(null);
 
 // 🕒 timestamp de début de manche (pour createdAt)
 const [legStartAt, setLegStartAt] = React.useState<number | null>(null);
@@ -678,7 +680,7 @@ React.useEffect(() => {
       const leg = computeLegStatsForPlayer(p);
       const totalThrows = Number(leg?.darts ?? p?.dartsThrown ?? p?.darts ?? 0);
       const totalMarks = Number(leg?.totalMarks ?? 0);
-      const misses = Math.max(0, totalThrows - totalMarks);
+      const misses = Math.max(0, totalThrows - Math.round(Number(leg?.hitRate ?? 0) * totalThrows));
       return {
         id: String(p?.id ?? idx),
         name: String(p?.name || "Joueur"),
@@ -688,7 +690,7 @@ React.useEffect(() => {
         stats: {
           avg3d: Number(leg?.mpr ?? 0).toFixed(2),
           bestVisit: Number(leg?.bestVisitMarks ?? 0),
-          hits: totalMarks,
+          hits: totalThrows - misses,
           miss: misses,
           simple: 0,
           double: 0,
@@ -950,9 +952,7 @@ React.useEffect(() => {
           const beforeMarksRaw = beforeP?.marks?.[recordedGoal] ?? 0;
           const beforeMarks = Math.min(3, Number(beforeMarksRaw ?? 0));
 
-          const hitsSoFar = extractHitsForPlayerFromState(before, pid).length;
-          const visitIndex = Math.floor(hitsSoFar / 3);
-          const dartIndex = (hitsSoFar % 3) as 0 | 1 | 2;
+           const { visitIndex, dartIndex } = cricketDartPosition(before, pid);
 
           let seg: any = "MISS";
           let ring: any = "MISS";
@@ -976,7 +976,11 @@ React.useEffect(() => {
 
           let next = applyCricketHit(before as any, pick.target as any, mult, undefined, botSpecialChoice as any) as any;
 
-          const afterP = next.players?.[before.currentPlayerIndex];
+           if (next.history.length !== before.history.length + 1) return before;
+           const goalCredits = before.variant === "enculette" ? undefined : cricketGoalCredits(before, next, before.currentPlayerIndex);
+           if (goalCredits) marks = goalCredits.reduce((sum, credit) => sum + credit.marks, 0);
+           else if (!(before.targets ?? CRICKET_TARGETS).includes(rawTarget)) marks = 0;
+           const afterP = next.players?.[before.currentPlayerIndex];
           const afterScore = Number(afterP?.score ?? 0);
           const scoredPoints = Math.max(0, afterScore - beforeScore);
 
@@ -1007,6 +1011,7 @@ React.useEffect(() => {
             segment: seg,
             ring,
             marks,
+            goalCredits,
             rawScore,
             scoredPoints,
             inflictedPoints,
@@ -1294,6 +1299,7 @@ function renderAvatarCircle(
     // new legId + reset recorder
     legIdRef.current = `cricket:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
     cricketRecorder.resetLeg(legIdRef.current);
+    setCricketPanel(null);
 
     setPendingBull50(false);
     setPendingWildMouse(null);
@@ -1397,9 +1403,7 @@ function renderAvatarCircle(
       const beforeMarksRaw = beforeP?.marks?.[recordedGoal] ?? 0;
       const beforeMarks = Math.min(3, Number(beforeMarksRaw ?? 0));
 
-      const hitsSoFar = extractHitsForPlayerFromState(prev, pid).length;
-      const visitIndex = Math.floor(hitsSoFar / 3);
-      const dartIndex = (hitsSoFar % 3) as 0 | 1 | 2;
+       const { visitIndex, dartIndex } = cricketDartPosition(prev, pid);
 
       let seg: any = "MISS";
       let ring: any = "MISS";
@@ -1421,7 +1425,11 @@ function renderAvatarCircle(
 
       let nextTmp = applyCricketHit(prev, rawTarget as any, mult, bull50Choice, specialChoice) as any;
 
-      const afterP = nextTmp.players?.[nextTmp.history?.[nextTmp.history.length - 1]?.playerIndex ?? nextTmp.currentPlayerIndex] ?? nextTmp.players?.[prev.currentPlayerIndex];
+       if (nextTmp.history.length !== prev.history.length + 1) return;
+       const goalCredits = prev.variant === "enculette" ? undefined : cricketGoalCredits(prev, nextTmp, prev.currentPlayerIndex);
+       if (goalCredits) marks = goalCredits.reduce((sum, credit) => sum + credit.marks, 0);
+       else if (!(prev.targets ?? CRICKET_TARGETS).includes(rawTarget)) marks = 0;
+       const afterP = nextTmp.players?.[prev.currentPlayerIndex];
       const afterScore = Number(afterP?.score ?? 0);
       const scoredPoints = Math.max(0, afterScore - beforeScore);
 
@@ -1444,7 +1452,7 @@ function renderAvatarCircle(
       const winningThrow = !prev.winnerId && !!nextTmp.winnerId;
 
       cricketRecorder.logDart({
-        matchId: (prev as any)?.matchId,
+        matchId: matchIdRef.current,
         setId: (prev as any)?.setId,
         legId: legIdRef.current,
 
@@ -1456,6 +1464,7 @@ function renderAvatarCircle(
         ring,
 
         marks,
+        goalCredits,
         rawScore,
         scoredPoints,
         inflictedPoints,
@@ -1539,6 +1548,7 @@ function renderAvatarCircle(
     // new legId + reset recorder
     legIdRef.current = `cricket:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
     cricketRecorder.resetLeg(legIdRef.current);
+    setCricketPanel(null);
 
     setPendingBull50(false);
     setPendingWildMouse(null);
@@ -1685,6 +1695,9 @@ function toHitStringFromObj(h: any): string | null {
 
 function extractHitsForPlayerFromState(st: any, playerId: string): string[] {
   if (!st) return [];
+  if (Array.isArray(st.history) && st.history.every((e: any) => Number.isInteger(e?.playerIndex))) {
+    return cricketHistoryForPlayer(st, playerId).map(e => cricketPhysicalHit(e.target, e.mult)).filter(Boolean) as string[];
+  }
 
   // priorité : p.hits s’il existe
   const p = (st.players || []).find((x: any) => String(x.id) === String(playerId));
@@ -1706,7 +1719,8 @@ function extractHitsForPlayerFromState(st: any, playerId: string): string[] {
     const out: string[] = [];
     for (const e of src) {
       if (!e) continue;
-      if (e.playerId && String(e.playerId) !== String(playerId)) continue;
+      const owner = e.playerId ?? e.profileId ?? (Number.isInteger(e.playerIndex) ? st.players?.[e.playerIndex]?.id : undefined);
+      if (owner == null || String(owner) !== String(playerId)) continue;
 
       if (Array.isArray(e.darts)) {
         e.darts.forEach((d: any) => {
@@ -1823,10 +1837,8 @@ const playersPayload = state.players.map((p: any) => {
       .filter((ev: any) => String(ev?.playerId ?? ev?.profileId ?? "") === pid)
       .map((ev: any) => toHitStringFromObj(ev))
       .filter(Boolean) as string[];
-    // Source prioritaire : le recorder Cricket est alimenté à chaque fléchette.
-    // L'ancien state ne conservait pas toujours p.hits/history, ce qui faisait
-    // disparaître S/D/T au moment de sauver la partie. On garde la source la plus riche.
-    const hits = recorderHits.length > stateHits.length ? recorderHits : stateHits;
+    // Source autoritative des impacts : le journal du moteur, isolé par joueur.
+    const hits = Array.isArray(state.history) ? stateHits : (recorderHits.length > stateHits.length ? recorderHits : stateHits);
     const prof = profileById.get(pid);
     const pDartSetId =
       (prof as any)?.dartSetId ?? (prof as any)?.favoriteDartSetId ?? dartSetId ?? null;
@@ -1834,9 +1846,9 @@ const playersPayload = state.players.map((p: any) => {
     const legStats = computeLegStatsForPlayer(p);
     const hitSummary = summarizeCricketHitStrings(Array.isArray(hits) ? hits : []);
     const marksObj = p.marks && typeof p.marks === "object" ? p.marks : null;
-    const marksTotal = Number(legStats?.totalMarks ?? 0) || Number(hitSummary?.marks ?? 0) || (marksObj
-      ? Object.values(marksObj).reduce((a: any, b: any) => (Number(a) || 0) + (Number(b) || 0), 0)
-      : 0);
+    const marksTotal = legStats.darts === hits.length
+      ? legStats.totalMarks
+      : marksObj ? Object.values(marksObj).reduce((a: number, b: any) => a + (Number(b) || 0), 0) : 0;
     const closedSegments = marksObj
       ? Object.values(marksObj).filter((v: any) => Number(v || 0) >= 3).length
       : 0;
@@ -1851,15 +1863,16 @@ const playersPayload = state.players.map((p: any) => {
       hits,
       hitSummary,
       cricketStats: {
+        journalComplete: legStats.darts === cricketHistoryForPlayer(state, pid).length && hits.length === legStats.darts,
         totalMarks: marksTotal,
         totalPoints: Number(p.score ?? legStats?.totalPoints ?? 0) || 0,
         darts: Array.isArray(hits) ? hits.length : Number(legStats?.darts ?? 0) || 0,
         hitCount: Array.isArray(hits) ? hits.filter((h: any) => String(h || '').toUpperCase() !== "MISS").length : 0,
         mpr: Number(legStats?.mpr ?? 0) || 0,
         hitRate: Number(legStats?.hitRate ?? 0) || 0,
-        bestVisitMarks: Math.max(Number(legStats?.bestVisitMarks ?? 0) || 0, Number(hitSummary?.bestVisitMarks ?? 0) || 0),
+        bestVisitMarks: Number(legStats?.bestVisitMarks ?? 0),
         closedSegments,
-        byNumber: hitSummary.byNumber,
+        byNumber: Object.fromEntries(Object.entries(legStats.perSegment).map(([segment, stats]) => [segment, stats.marks])),
         byRing: hitSummary.byRing,
         cutThroatDamage: Number(legStats?.totalInflictedPoints ?? 0) || 0,
       },
@@ -1920,7 +1933,7 @@ return {
 	        players: (playersPayload || []).map((p: any) => {
 	          const hitsArr = Array.isArray(p?.hits) ? p.hits : [];
 	          const marksObj = p?.marks && typeof p.marks === "object" ? p.marks : null;
-	          const marksTotal = marksObj ? Object.values(marksObj).reduce((a: any, b: any) => (Number(a) || 0) + (Number(b) || 0), 0) : 0;
+            const marksTotal = Number(p?.marksTotal ?? 0);
 	          return {
 	            id: String(p?.id ?? p?.profileId ?? ""),
 	            name: String(p?.name ?? ""),
@@ -2503,6 +2516,7 @@ return {
   const roundDisplay = Math.max(1, clampRoundNumber(state) || 1);
   const boardTargets = (state.targets ?? (state.extended ? CRICKET_EXTENDED_UI_TARGETS : CRICKET_UI_TARGETS)) as CricketTarget[];
   const currentClosedCount = closedCount(currentPlayer, !!state.extended, state.targets);
+  const proPanel = cricketPanel === "stats" || cricketPanel === "ranking" || cricketPanel === "log" ? cricketPanel : null;
   const currentProfileData = profileById.get(currentPlayer.id) ?? ({ id: currentPlayer.id, name: currentPlayer.name } as any);
   const cricketInputControls = (<>
 
@@ -2756,15 +2770,15 @@ return {
             onObjective={()=>setShowHelp(true)}
           />
         </div>
-        <div data-cricket-shove-tools="1" style={{display:"grid",gridTemplateColumns:".85fr 1fr 2fr .85fr",gap:5,marginBottom:7}}>
+        <div data-cricket-shove-tools="1">
+          <CricketProTools accent={activeAccent} open={proPanel} onOpen={setCricketPanel}>
           {([
-            {id:"stats",label:"STATS",symbol:"▥"},
-            {id:"ranking",label:"CLASSEMENT",symbol:"🏆"},
             {id:"players",label:"JOUEURS",symbol:""},
             {id:"actions",label:"ACTIONS",symbol:"↺"},
-          ] as const).map(b=><button key={b.id} type="button" onClick={()=>setCricketPanel(b.id)} aria-label={b.label} title={b.label} style={{position:"relative",overflow:"hidden",minHeight:48,borderRadius:13,border:`1px solid ${activeAccent}60`,background:b.id==="players"?`url(${shovePlayersTicker}) center/100% 100% no-repeat`:`linear-gradient(180deg,${activeAccent}0b,rgba(7,10,16,.96))`,color:activeAccent,display:"grid",placeItems:"center",cursor:"pointer",padding:4,minWidth:0}}>
-            {b.id==="players"?<><span aria-hidden="true" style={{position:"absolute",inset:0,background:"linear-gradient(180deg,rgba(5,8,14,.18),rgba(5,8,14,.58))"}}/><b style={{position:"relative",fontSize:"clamp(10px,2.5vw,16px)",letterSpacing:.6,textShadow:"0 1px 5px #000"}}>JOUEURS</b></>:<><span style={{fontSize:18,lineHeight:1}}>{b.symbol}</span><small style={{fontSize:8,fontWeight:950}}>{b.label}</small></>}
+          ] as const).map(b=><button key={b.id} type="button" onClick={()=>setCricketPanel(b.id)} aria-label={b.label} title={b.label} style={{position:"relative",overflow:"hidden",minHeight:44,borderRadius:13,border:`1px solid ${activeAccent}60`,background:b.id==="players"?`url(${shovePlayersTicker}) center/100% 100% no-repeat`:`linear-gradient(180deg,${activeAccent}0b,rgba(7,10,16,.96))`,color:activeAccent,display:"grid",placeItems:"center",cursor:"pointer",padding:4,minWidth:0}}>
+            {b.id==="players"?<><span aria-hidden="true" style={{position:"absolute",inset:0,background:"linear-gradient(180deg,rgba(5,8,14,.18),rgba(5,8,14,.58))"}}/><b style={{position:"relative",fontSize:"clamp(9px,1.9vw,13px)",letterSpacing:.6,textShadow:"0 1px 5px #000"}}>JOUEURS</b></>:<><span style={{fontSize:18,lineHeight:1}}>{b.symbol}</span><small style={{fontSize:8,fontWeight:950}}>{b.label}</small></>}
           </button>)}
+          </CricketProTools>
         </div>
         <button type="button" data-cricket-shove-board-trigger="1" onClick={()=>setCricketPanel("marks")} aria-label="Ouvrir le tableau des marques de tous les joueurs" style={{position:"relative",width:"100%",height:67,borderRadius:12,border:`1px solid ${activeAccent}85`,background:"#0a0c13",padding:0,overflow:"hidden",cursor:"pointer",marginBottom:7}}>
           <img src={shoveMarksTicker} alt="TABLEAU DES MARQUES" style={{display:"block",width:"100%",height:"100%",objectFit:"fill"}}/>
@@ -2792,17 +2806,18 @@ return {
           </div>
         </div>
       </> : null}
-      {cricketPanel && !state.extended ? <div role="dialog" aria-modal="true" aria-label={`Cricket · ${cricketPanel}`} onClick={()=>setCricketPanel(null)} style={{position:"fixed",inset:0,zIndex:3100,background:"rgba(0,0,0,.76)",backdropFilter:"blur(8px)",display:"grid",placeItems:"center",padding:14}}>
+      {(cricketPanel==="players" || cricketPanel==="marks" || cricketPanel==="actions") && !state.extended ? <div role="dialog" aria-modal="true" aria-label={`Cricket · ${cricketPanel}`} onClick={()=>setCricketPanel(null)} style={{position:"fixed",inset:0,zIndex:3100,background:"rgba(0,0,0,.76)",backdropFilter:"blur(8px)",display:"grid",placeItems:"center",padding:14}}>
         <div onClick={e=>e.stopPropagation()} style={{width:"min(560px,96vw)",maxHeight:"78dvh",overflow:"auto",background:"linear-gradient(155deg,rgba(14,18,29,.99),rgba(5,7,13,.99))",border:`1px solid ${activeAccent}66`,borderRadius:20,padding:13,boxShadow:`0 22px 70px rgba(0,0,0,.7),0 0 34px ${activeAccent}20`}}>
-          <ShoveFloatingHeader title={({players:"LISTE DES JOUEURS",ranking:"CLASSEMENT LIVE",marks:"TABLEAU DES MARQUES",stats:"STATISTIQUES DE LA PARTIE",actions:"ACTIONS"} as const)[cricketPanel]} accent={activeAccent} onClose={()=>setCricketPanel(null)} tickerSrc={cricketVariantTicker} tickerAlt={cricketRuleData.label} />
+          <ShoveFloatingHeader title={({players:"LISTE DES JOUEURS",marks:"TABLEAU DES MARQUES",actions:"ACTIONS"} as const)[cricketPanel]} accent={activeAccent} onClose={()=>setCricketPanel(null)} tickerSrc={cricketVariantTicker} tickerAlt={cricketRuleData.label} />
           <div style={{height:12}} />
           {cricketPanel==="marks"?<CricketShoveMarksBoard players={state.players as any} targets={boardTargets} activeId={currentPlayer.id} accent={activeAccent} profiles={[...allProfiles,...botProfiles]} hiddenTargets={!!state.hiddenTargets}/>:null}
           {cricketPanel==="players"?<div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>{state.players.map((p,idx)=>{const prof=profileById.get(p.id)??p;return <div key={p.id} style={{border:`1px solid ${p.id===currentPlayer.id?activeAccent:"#ffffff25"}`,borderRadius:12,padding:12,display:"grid",justifyItems:"center",gap:6,background:p.id===currentPlayer.id?`${activeAccent}18`:"rgba(255,255,255,.035)"}}>{renderAvatarCircle(prof as any,{selected:p.id===currentPlayer.id,size:58,mode:"play"})}<b style={{fontSize:13}}>{p.name}</b><strong style={{fontSize:20,color:ACCENTS[idx%ACCENTS.length]}}>{p.score}</strong><small>{closedCount(p,!!state.extended,state.targets)}/{boardTargets.length} cibles fermées</small></div>})}</div>:null}
-          {cricketPanel==="ranking"?<div style={{display:"grid",gap:7}}>{[...state.players].sort((a,b)=>closedCount(b,!!state.extended,state.targets)-closedCount(a,!!state.extended,state.targets)|| (state.withPoints?b.score-a.score:0)).map((p,i)=><div key={p.id} style={{border:`1px solid ${activeAccent}35`,borderRadius:12,padding:10,background:"rgba(255,255,255,.035)",display:"grid",gridTemplateColumns:"32px minmax(0,1fr) auto",gap:8,alignItems:"center"}}><b style={{color:activeAccent}}>{i+1}</b><strong>{p.name}</strong><small>{closedCount(p,!!state.extended,state.targets)} fermées · {p.score} pts</small></div>)}</div>:null}
-          {cricketPanel==="stats"?<div style={{display:"grid",gap:8}}>{state.players.map(p=><div key={p.id} style={{border:`1px solid ${activeAccent}35`,borderRadius:12,padding:11,background:"rgba(255,255,255,.035)"}}><b style={{color:activeAccent}}>{p.name}</b><div style={{marginTop:5,fontSize:12,color:"#dce3f1"}}>Score : {p.score} · Cibles fermées : {closedCount(p,!!state.extended,state.targets)}/{boardTargets.length} · Marques : {marksTotal(p,!!state.extended,state.targets)}</div></div>)}</div>:null}
           {cricketPanel==="actions"?<div style={{display:"grid",gap:8}}><button type="button" onClick={()=>{setCricketPanel(null);setShowHelp(true)}} style={{border:`1px solid ${activeAccent}88`,borderRadius:12,background:"#161b29",color:"#fff",minHeight:42,fontWeight:900}}>RÈGLES / OBJECTIFS</button><button type="button" onClick={()=>{setCricketPanel(null);setShowEnd(true)}} style={{border:`1px solid ${activeAccent}88`,borderRadius:12,background:"#161b29",color:"#fff",minHeight:42,fontWeight:900}}>FIN DE PARTIE / QUITTER</button></div>:null}
         </div>
       </div>:null}
+      {proPanel && <CricketProLivePanel panel={proPanel} onPanel={setCricketPanel} onClose={()=>setCricketPanel(null)}
+        state={state} events={cricketRecorder.eventsRef.current} legId={legIdRef.current} teamMode={teamMode}
+        profiles={profileById} accent={activeAccent} tickerSrc={cricketVariantTicker} gameLabel={cricketRuleData.label}/>}
       {/* MODAL AIDE */}
       {showHelp && (
         <div
@@ -3080,6 +3095,7 @@ return {
         withPoints={state.withPoints}
         onObjective={() => setShowHelp(true)}
         onActions={() => setShowEnd(true)}
+        tools={<CricketProTools accent={activeAccent} open={proPanel} onOpen={setCricketPanel}/>}
       /> : <>
       {/* SHOVE: les joueurs et la grille intégrale sont accessibles via les boutons flottants. */}
       </>}

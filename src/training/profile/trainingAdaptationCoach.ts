@@ -82,7 +82,7 @@ export function buildTrainingAdaptationCoach(
     actionLabel = `CORRIGER • ${cycleCoach.priority.label.toUpperCase()}`;
   } else if (status === "progressing") {
     recommendedFamily = cycleCoach.priority.family;
-    duration = loadSummary.status === "light" ? 45 : 30;
+    duration = loadSummary.status === "high" || loadSummary.status === "recovery" ? 15 : loadSummary.status === "light" ? 45 : 30;
     actionLabel = `CONSOLIDER • ${cycleCoach.priority.label.toUpperCase()}`;
   }
 

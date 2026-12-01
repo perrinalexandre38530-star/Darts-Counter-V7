@@ -191,7 +191,7 @@ export default function TrainingCustomExercisePlay({config,onExit,onStartCorrect
   const finish=React.useCallback((success=true,finalState?:State)=>{
     if(finishedRef.current)return; finishedRef.current=true;
     const s=finalState||stateRef.current; const endedAt=Date.now();
-    clearTrainingExerciseDraft(exercise.id,participantId);
+    if (String(config?.sessionKind || "exercise") === "exercise") clearTrainingExerciseDraft(exercise.id,participantId);
     const scorePoints = rule.kind==="bull_stack" ? Math.max(s.best,s.points) : rule.kind==="fish170" ? (s.best||99) : s.points;
     const outcome = evaluateExtendedOutcome(rule, s, success);
     const preciseDarts = Math.max(0, s.darts - (s.aggregatedDarts || 0));

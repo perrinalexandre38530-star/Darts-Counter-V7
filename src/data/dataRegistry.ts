@@ -64,6 +64,7 @@ export const PERSISTENT_LOCAL_STORAGE_RULES: readonly PersistentLocalStorageRule
   { key: "dc_training_sessions_v3", domain: "training", scope: "account", portable: true, notes: "État TRAINING historique, sauvegarde intégrale sans addition des agrégats." },
   { key: "dc_training_group_sessions_v4", domain: "training", scope: "account", portable: true, notes: "État TRAINING historique, sauvegarde intégrale sans addition des agrégats." },
   { key: "dc_training_free_settings_p20", domain: "training", scope: "account", portable: true, maxBytes: 4096, notes: "Réglages Training libre par mode et profil, sans résultats." },
+  { key: "dc_training_lab_preferences_p28", domain: "training", scope: "account", portable: true, notes: "Favoris, objectifs et échéances du Centre par profil." },
   { key: "dc_training_program_settings_p18", domain: "training", scope: "account", portable: true, maxBytes: 4096, notes: "Préférences programmes par profil." },
 
   // FINISH DO — états par profil, distincts de History V4 et des caches statistiques.

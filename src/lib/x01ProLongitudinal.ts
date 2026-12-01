@@ -34,7 +34,7 @@ export function projectProSample(r:any,profileId:string,f:ProFilter):{sample:Pro
   if(!isProCandidate(r,profileId,f))return reject('incompatible');
   const p=r.payload||{};
   const recovered=recoverX01Archive(r);
-  if(!recovered.data)return reject(recovered.reason);
+  if(recovered.reason!=='ok')return reject(recovered.reason);
   const {config:c,state,raw,model}=recovered.data;
   // Preserve the existing straight-in cohort. Restricted entry needs its own filter.
   if(!supportsX01ProEntry(c.inMode)||c.startScore!==f.startScore||(c.outMode!==f.outMode&&!(String(c.outMode)==='simple'&&f.outMode==='single'))||variantOf(c)!==f.variant)return reject('incompatible');
@@ -72,7 +72,10 @@ export function projectProSample(r:any,profileId:string,f:ProFilter):{sample:Pro
     }
   }
   const winner=str(c.gameMode==='teams'?(r.teamWinnerId??p.teamWinnerId??p.summary?.teamWinnerId):(r.winnerId??p.summary?.winnerId??(state as any).winnerId));
-  const winnerKnown=model.sides.some(s=>s.id===`${c.gameMode==='teams'?'team':'player'}:${winner}`);
+  // A finished archive may carry a stale winner header after restore. The final
+  // leg's first checkout must agree with the declared match winner.
+  const finalWinner=legs[legs.length-1]?.visits.find(v=>v.finish)?.sideId;
+  const winnerKnown=!!winner&&finalWinner===`${c.gameMode==='teams'?'team':'player'}:${winner}`;
   const date=validDate(r); if(!date)return reject('incomplete');
   const headerPlayer=header.find((hp:any)=>str(hp.id)===player.id);
   const dartSetId=str(p.meta?.dartSetIdsByPlayer?.[player.id]??headerPlayer?.dartSetId??player.dartSetId)||null;

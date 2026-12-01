@@ -1,3 +1,5 @@
+import { scopeSportPayload } from "./sportIsolation";
+import { collectPublicScores } from "./publicScoreProviders";
 import { liveEndpoint } from "./liveEndpoint";
 import { fixtureIdentityKey, stableFixtureMatchId, withoutFinishedFixtures } from "./fixtureIdentity";
 import { cleanNews, cleanEvent, freshLive, isEditorialRecord, hasCompleteResult } from "./liveDataQuality";
@@ -62,6 +64,7 @@ type CachedEnvelope = {
 };
 
 function qualityOverview(data: SportLiveOverview): SportLiveOverview {
+  data = scopeSportPayload(data,data.sport);
   const results = (data.results || []).filter(row => !isEditorialRecord(row) && hasCompleteResult(row));
   const footballIds = new Set(data.sport === "foot" ? results.filter(row=>["football-data.org","thesportsdb"].includes(String(row.sourceName||"").toLowerCase())).map(row=>`${String(row.sourceName||"").toLowerCase()}|draw-${row.id}`) : []);
   return {
@@ -79,7 +82,7 @@ function readEnvelope(raw: string | null, sport: SportId): CachedEnvelope | null
   try {
     const json = raw.startsWith("lz:") ? (decompressFromUTF16(raw.slice(3)) || "") : raw;
     const parsed = JSON.parse(json);
-    if (!parsed?.data || parsed?.sport !== sport) return null;
+    if (!parsed?.data || parsed?.sport !== sport || parsed.data.sport !== sport) return null;
     return {...parsed, data:qualityOverview(parsed.data)} as CachedEnvelope;
   } catch {
     return null;
@@ -277,15 +280,20 @@ export async function fetchSportLiveOverview(sport: SportId, signal?: AbortSigna
 
   try {
     const locale = localeCode(lang);
-    const response = await fetch(liveEndpoint(`/api/sports-live/${encodeURIComponent(sport)}/overview?lang=${encodeURIComponent(locale)}&phase=${encodeURIComponent(phase === "full" ? "journal" : phase)}&v=283`), {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      cache: "default",
-      signal,
-    });
-    const body = await response.json().catch(() => null) as any;
-    if (!response.ok || !body || body.sport !== sport || !Array.isArray(body.results) || !Array.isArray(body.live)) {
-      throw new Error(String(body?.message || body?.error || `LIVE SPORTS : réponse API invalide (HTTP ${response.status})`));
+    const path=`/api/sports-live/${encodeURIComponent(sport)}/overview?lang=${encodeURIComponent(locale)}&phase=${encodeURIComponent(phase === "full" ? "journal" : phase)}&v=286`;
+    const endpoint=liveEndpoint(path), canonical="https://multisports-scoring.pages.dev"+path;
+    const timeout=phase==="fast"?14000:45000;
+    const read=async(url:string)=>{
+      const response=await timedClientFetch(url,{method:"GET",headers:{Accept:"application/json"},cache:"no-store",signal},timeout);
+      const body=await response.json().catch(()=>null);
+      if(!response.ok||!body||body.sport!==sport||!Array.isArray(body.results)||!Array.isArray(body.live))throw new Error(`LIVE SPORTS : réponse API invalide (HTTP ${response.status})`);
+      return body;
+    };
+    let body:any;
+    const sameCanonical=endpoint===canonical || (typeof window!=="undefined"&&window.location.origin==="https://multisports-scoring.pages.dev");
+    try{body=await read(endpoint);}catch(error){if(sameCanonical||signal?.aborted)throw error;body=await read(canonical);}
+    if(phase==="fast"&&!sameCanonical&&!body.results.length&&!signal?.aborted){
+      try{const rescue=await read(canonical);if(rescue.results.length||rescue.live.length)body=rescue;}catch{}
     }
     const overview: SportLiveOverview = {
       ...emptyOverview(sport),
@@ -302,10 +310,20 @@ export async function fetchSportLiveOverview(sport: SportId, signal?: AbortSigna
       intelligence: body?.intelligence && typeof body.intelligence === "object" ? body.intelligence : null,
       warnings: Array.isArray(body?.warnings) ? body.warnings : [],
     };
+    // Public, credential-free sources can also serve the browser if Cloudflare is empty.
+    if (phase === "fast" && !qualityOverview(overview).results.length && !overview.scoreDiagnostics?.some(d=>d.id==="OpenDota"&&/429/.test(d.detail))) {
+      const fallback = await publicFallback(sport,signal);
+      if (fallback.results.length) {overview.results=fallback.results; overview.configured=true;overview.automaticData=true;overview.scoreDiagnostics=[...(overview.scoreDiagnostics||[]),...fallback.diagnostics];}
+    }
     return writeCache(sport, lang, overview, phase);
   } catch (error) {
     const cached = getCachedSportLiveOverview(sport, lang);
     if (signal?.aborted) throw error;
+    if (phase === "fast") {
+      const fallback = await publicFallback(sport,signal);
+      if (signal?.aborted) throw error;
+      if (fallback.results.length) return writeCache(sport,lang,{...emptyOverview(sport),configured:true,automaticData:true,provider:"public_direct",dataAsOf:new Date().toISOString(),results:fallback.results,scoreDiagnostics:fallback.diagnostics,transportError:"Serveur MSS indisponible · résultats publics de secours",warnings:[]},phase);
+    }
     if (cached) {
       return {
         ...cached,
@@ -316,4 +334,28 @@ export async function fetchSportLiveOverview(sport: SportId, signal?: AbortSigna
     }
     throw error;
   }
+}
+
+// Only sources explicitly supported by the public adapter. No secret in the client.
+async function publicFallback(sport:string,signal?:AbortSignal){
+  if(!["foot","esports"].includes(sport)||signal?.aborted)return {results:[],diagnostics:[]};
+  try {return await collectPublicScores(sport,{},async (url,init)=>{
+    const controller=new AbortController();const abort=()=>controller.abort();signal?.addEventListener("abort",abort,{once:true});
+    const timer=setTimeout(abort,8000);try {if(signal?.aborted)abort();return await fetch(url,{...init,signal:controller.signal,headers:{Accept:"application/json"}});}finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
+  });}catch{return {results:[],diagnostics:[]};}
+}
+
+async function timedClientFetch(url:string,init:RequestInit,ms:number){
+  const controller=new AbortController();const abort=()=>controller.abort();const signal=init.signal;
+  signal?.addEventListener("abort",abort,{once:true});const timer=setTimeout(abort,ms);
+  try {if(signal?.aborted)abort();return await fetch(url,{...init,signal:controller.signal});}
+  finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
+}
+
+/** Independent revision check; never uses the overview cache. */
+export async function fetchSportLiveRevision(sport:SportId,signal?:AbortSignal):Promise<number|null>{
+ const path=`/api/sports-live/${sport}/health?v=286&check=${Date.now()}`;
+ for(const url of new Set([liveEndpoint(path),"https://multisports-scoring.pages.dev"+path])){
+  try{const response=await timedClientFetch(url,{signal,cache:"no-store",headers:{Accept:"application/json"}},5000);if(!response.ok)continue;const data=await response.json();if(data.service==="mss-sports-live"&&data.sport===sport&&Number.isInteger(data.revision))return data.revision;}catch{if(signal?.aborted)return null;}
+ }return null;
 }

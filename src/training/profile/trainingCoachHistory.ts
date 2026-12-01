@@ -1,3 +1,4 @@
+import { comparableCoachingPrograms } from "./trainingProgramComparison";
 import { TRAINING_FAMILY_META, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
 import type { TrainingProgramSessionRecord } from "./trainingPlanTracker";
 
@@ -36,6 +37,7 @@ export type TrainingCoachHistory = {
   current: TrainingCoachWeekSummary;
   previous: TrainingCoachWeekSummary | null;
   performanceDelta: number;
+  comparablePairs: number;
   missionDelta: number;
   masteredWeeks: number;
   consistencyPct: number;
@@ -87,7 +89,7 @@ function buildWeek(
   const prior = records.filter((row) => row.endedAt < weekStart).slice(0, 8);
   const safeTarget = clamp(Math.round(Number(weeklyTarget) || 3), 1, 7);
   const priorAverage = average(prior.slice(0, 4).map((row) => row.performanceScore));
-  const reference = priorAverage || average(records.slice(-8).map((row) => row.performanceScore)) || 60;
+  const reference = priorAverage || 60;
   const qualityTarget = clamp(Math.round(reference + 4), 65, 90);
   const precisionTarget = clamp(Math.round(72 + Math.max(0, (reference - 60) * 0.28)), 72, 88);
   const diversityTarget = Math.min(3, Math.max(2, safeTarget));
@@ -133,13 +135,22 @@ export function buildTrainingCoachHistory(
   now = Date.now(),
   weekCount = 6,
 ): TrainingCoachHistory {
+  records=Array.from(new Map([...records].sort((a,b)=>a.endedAt-b.endedAt).map(row=>[row.id,row])).values()).sort((a,b)=>b.endedAt-a.endedAt);
   const currentStart = startOfWeek(now);
   const weeks = Array.from({ length: Math.max(2, Math.min(12, weekCount)) }, (_, index) =>
     buildWeek(records, currentStart - index * WEEK, weeklyTarget, now),
   );
-  const current = weeks[0];
+  const current = weeks[0]!;
   const previous = weeks[1]?.sessions ? weeks[1] : null;
-  const performanceDelta = previous ? current.averagePerformance - previous.averagePerformance : 0;
+  const thisWeek = records.filter(r=>r.endedAt>=currentStart && r.endedAt<=now).sort((a,b)=>b.endedAt-a.endedAt);
+  const lastWeek = records.filter(r=>r.endedAt>=currentStart-WEEK && r.endedAt<currentStart).sort((a,b)=>b.endedAt-a.endedAt);
+  const used = new Set<string>(); const deltas: number[] = [];
+  for (const row of thisWeek) {
+    const match=lastWeek.find(old=>!used.has(old.id)&&old.participantId===row.participantId&&comparableCoachingPrograms(old,row)&&Number.isFinite(old.performanceScore)&&Number.isFinite(row.performanceScore));
+    if(match){used.add(match.id);deltas.push(row.performanceScore-match.performanceScore);}
+  }
+  const comparablePairs=deltas.length;
+  const performanceDelta = comparablePairs>=2 ? average(deltas) : 0;
   const missionDelta = previous ? current.completedMissions - previous.completedMissions : 0;
   const completedWeeks = weeks.filter((week) => week.sessions > 0);
   const masteredWeeks = completedWeeks.filter((week) => week.status === "mastered").length;
@@ -165,11 +176,11 @@ export function buildTrainingCoachHistory(
     else if (missing?.id === "variety") recommendation = `Ajoute une famille différente à la prochaine séance, avec priorité ${TRAINING_FAMILY_META[recommendedFamily].label.toLowerCase()}.`;
   }
 
-  if (previous && performanceDelta <= -8) {
+  if (comparablePairs >= 2 && performanceDelta <= -8) {
     recommendation = `${recommendation} La moyenne recule de ${Math.abs(Math.round(performanceDelta))} points vs semaine précédente : privilégie la qualité et la récupération.`;
-  } else if (previous && performanceDelta >= 8) {
+  } else if (comparablePairs >= 2 && performanceDelta >= 8) {
     recommendation = `${recommendation} La forme progresse de ${Math.round(performanceDelta)} points vs semaine précédente.`;
   }
 
-  return { weeks, current, previous, performanceDelta, missionDelta, masteredWeeks, consistencyPct, headline, body, recommendation };
+  return { weeks, current, previous, performanceDelta, comparablePairs, missionDelta, masteredWeeks, consistencyPct, headline, body, recommendation };
 }

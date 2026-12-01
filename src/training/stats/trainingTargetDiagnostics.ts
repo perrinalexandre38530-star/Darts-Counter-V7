@@ -1,4 +1,5 @@
 import { TRAINING_EXERCISE_CATALOG, isTrainingProgramExercise, type TrainingExerciseFamily } from '../catalog/trainingExerciseCatalog';
+import { trainingFamilyDifficulty } from "../catalog/trainingPlanBalance";
 import type { TrainingDetailedSession } from './trainingStatsHub';
 
 const catalog = new Map(TRAINING_EXERCISE_CATALOG.filter(e=>isTrainingProgramExercise(e)&&e.engine==='target_hits'&&e.target&&e.hitsGoal).map(e=>[e.id,e]));
@@ -16,6 +17,7 @@ export function trainingTargetDiagnostics(rows:readonly TrainingDetailedSession[
     if(row.metrics?.exerciseId&&row.config?.exerciseId&&row.metrics.exerciseId!==row.config.exerciseId)continue;
     const ex=catalog.get(id);
     if(!ex?.target||!ex.hitsGoal||row.metrics?.precisionUnavailable===true||Number(row.metrics?.aggregatedDarts||0)!==0||!Number.isInteger(row.darts)||row.darts<=0||row.darts>ex.maxDarts||!Number.isInteger(row.hits)||row.hits<0||row.hits>Math.min(row.darts,ex.hitsGoal))continue;
+    if ((row.metrics?.goal != null && row.metrics.goal !== ex.hitsGoal) || (row.metrics?.maxDarts != null && row.metrics.maxDarts !== ex.maxDarts)) continue;
     const accuracy=row.metrics?.accuracyPct;
     if(typeof accuracy!=='number'||!Number.isFinite(accuracy)||Math.abs(accuracy-100*row.hits/row.darts)>1)continue;
     seen.add(row.id);
@@ -25,4 +27,11 @@ export function trainingTargetDiagnostics(rows:readonly TrainingDetailedSession[
     g.darts+=row.darts;g.hits+=row.hits;g.expected+=row.darts*ex.hitsGoal/ex.maxDarts;g.sessions++;map.set(key,g);
   }
   return [...map.values()].map(g=>{const ratio=g.hits/g.expected;const status:TargetDiagnostic['status']=g.sessions<2||g.darts<30?'insufficient':ratio<.8?'work':ratio<1?'consolidate':'achieved';return {...g,ratio,rate:100*g.hits/g.darts,reference:100*g.expected/g.darts,status};}).sort((a,b)=>a.ratio-b.ratio||b.darts-a.darts||a.target.localeCompare(b.target));
+}
+
+/** Pick a supported drill for the actual target, without raising the current difficulty. */
+export function recommendedTargetExercise(row:TargetDiagnostic,history:readonly TrainingDetailedSession[]) {
+  const ceiling=trainingFamilyDifficulty(row.family,'standard',history);
+  return [...catalog.values()].filter(e=>e.family===row.family&&e.target===row.target&&e.difficulty<=ceiling&&100*(e.hitsGoal||0)/e.maxDarts<=row.reference+1e-6)
+    .sort((a,b)=>a.difficulty-b.difficulty||(a.hitsGoal||0)/a.maxDarts-(b.hitsGoal||0)/b.maxDarts||a.maxDarts-b.maxDarts)[0]||null;
 }

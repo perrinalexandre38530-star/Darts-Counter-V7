@@ -1,3 +1,4 @@
+import { compareTrainingProgramPeriods } from "./trainingProgramComparison";
 import { TRAINING_FAMILY_META, type TrainingExerciseFamily } from "../catalog/trainingExerciseCatalog";
 import type { TrainingProgramSessionRecord } from "./trainingPlanTracker";
 
@@ -21,7 +22,8 @@ export type TrainingBlockReview = {
   dominantFamily: TrainingExerciseFamily | null;
   dominantLabel: string;
   underexposedFamilies: TrainingExerciseFamily[];
-  deltaVsPrevious: number;
+  deltaVsPrevious: number | null;
+  comparablePairs: number;
   outcome: TrainingBlockOutcome;
   outcomeLabel: string;
   headline: string;
@@ -69,8 +71,8 @@ function buildReview(
   fallbackFamily: TrainingExerciseFamily,
 ): TrainingBlockReview {
   const average = avg(rows.map((row) => row.performanceScore));
-  const previousAverage = avg(previousRows.map((row) => row.performanceScore));
-  const deltaVsPrevious = previousRows.length ? average - previousAverage : 0;
+  const comparison = compareTrainingProgramPeriods(rows, previousRows);
+  const deltaVsPrevious = comparison.delta;
   const accuracy = avg(rows.map((row) => row.accuracyPct));
   const blockConsistency = consistency(rows);
   const successes = rows.reduce((sum, row) => sum + row.successes, 0);
@@ -86,12 +88,12 @@ function buildReview(
   const bestSession = rows.reduce<TrainingProgramSessionRecord | null>((best, row) => !best || row.performanceScore > best.performanceScore ? row : best, null);
 
   let outcome: TrainingBlockOutcome = "foundation";
-  if (previousRows.length) {
-    if (deltaVsPrevious >= 6 && average >= 72) outcome = "breakthrough";
+  if (deltaVsPrevious !== null) {
+    if (deltaVsPrevious >= 6 && (comparison.current ?? 0) >= 72) outcome = "breakthrough";
     else if (deltaVsPrevious >= 2.5) outcome = "progress";
-    else if (deltaVsPrevious <= -4 || blockConsistency < 55) outcome = "rebuild";
+    else if (deltaVsPrevious <= -4) outcome = "rebuild";
     else outcome = "solid";
-  } else if (average >= 75 && blockConsistency >= 65) outcome = "solid";
+  }
 
   const outcomeLabel = outcome === "breakthrough" ? "CAP FRANCHI"
     : outcome === "progress" ? "PROGRESSION"
@@ -108,9 +110,9 @@ function buildReview(
     : outcome === "progress" ? `Bloc ${blockNumber} : progression confirmée`
       : outcome === "solid" ? `Bloc ${blockNumber} : niveau consolidé`
         : outcome === "rebuild" ? `Bloc ${blockNumber} : base à reconstruire`
-          : `Bloc ${blockNumber} : première référence établie`;
+          : `Bloc ${blockNumber} : référence descriptive`;
 
-  const summary = `${Math.round(average)}/100 de moyenne • ${Math.round(accuracy)}% de précision • régularité ${Math.round(blockConsistency)}/100 • ${familyCoverage}/6 familles couvertes${previousRows.length ? ` • ${deltaVsPrevious >= 0 ? "+" : ""}${Math.round(deltaVsPrevious)} pts vs bloc précédent` : ""}.`;
+  const summary = `${Math.round(average)}/100 de moyenne • ${Math.round(accuracy)}% de précision • régularité ${Math.round(blockConsistency)}/100 • ${familyCoverage}/6 familles couvertes${deltaVsPrevious !== null ? ` • ${deltaVsPrevious >= 0 ? "+" : ""}${Math.round(deltaVsPrevious)} pts sur ${comparison.pairs} paires comparables` : " • évolution à mesurer"}.`;
 
   return {
     blockNumber,
@@ -128,6 +130,7 @@ function buildReview(
     dominantLabel: dominant ? TRAINING_FAMILY_META[dominant].label : "—",
     underexposedFamilies,
     deltaVsPrevious,
+    comparablePairs: comparison.pairs,
     outcome,
     outcomeLabel,
     headline,

@@ -25,7 +25,7 @@ function normalizeOutModeForCheckout(input: any): X01OutModeV3 {
 }
 
 function isCheckoutFinishableScore(score: number, outMode: any): boolean {
-  if (!Number.isFinite(score) || score <= 1 || score > 170) return false;
+  if (!Number.isInteger(score) || score <= 0 || score > 180) return false;
   return !!getAdaptiveCheckoutSuggestionV3({ score, dartsLeft: 3, outMode: normalizeOutModeForCheckout(outMode) });
 }
 

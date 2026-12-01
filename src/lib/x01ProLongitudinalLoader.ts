@@ -10,15 +10,16 @@ export async function loadProLongitudinal(profileId:string,filter:ProFilter,sign
   const rows:ProSample[]=[];const seen=new Set<string>();let scanned=0,estimated=0,incomplete=0,incompatible=0,failed=0;
   for(const header of candidates){
     if(signal.aborted||rows.length>=100)break;
-    const id=String(header.matchId||header.id||'');if(!id||seen.has(id))continue;seen.add(id);
+    const id=String(header.matchId||header.id||'');if(!id||seen.has(id)){scanned++;if(!signal.aborted)onProgress(scanned,candidates.length);continue;}
     try{
       const row=await getCanonicalHistoryV4(header.id,{hydratePayload:true,includeDeleted:false});
       if(signal.aborted)break;
       if(!row||(filter.scope==='online'&&isOnlineStatsExcluded(row))){incompatible++;}
-      else {const result=projectProSample(row,profileId,filter);if(result.sample)rows.push(result.sample);else if(result.reason==='estimated')estimated++;else if(result.reason==='incomplete')incomplete++;else incompatible++;}
+      else {const result=projectProSample(row,profileId,filter);if(result.sample){if(!seen.has(result.sample.id))rows.push(result.sample);seen.add(id);seen.add(result.sample.id);}else if(result.reason==='estimated')estimated++;else if(result.reason==='incomplete')incomplete++;else incompatible++;}
     }catch{failed++;}
     scanned++;if(!signal.aborted)onProgress(scanned,candidates.length);
     if(scanned%6===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
   }
+  rows.sort((a,b)=>b.date-a.date||a.id.localeCompare(b.id));
   return {rows,scanned,total:candidates.length,estimated,incomplete,incompatible,failed};
 }
