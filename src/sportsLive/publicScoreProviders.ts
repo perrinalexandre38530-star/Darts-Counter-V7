@@ -17,7 +17,7 @@ export function openFootballRows(body:any,code:string,country:string,season:stri
   const final=Array.isArray(m?.score)?m.score:m?.score?.ft;
   const date=iso(m?.date),a=text(m?.team1),b=text(m?.team2),x=score(final?.[0]),y=score(final?.[1]);
   if(!date||date.slice(0,10)>day(now)||!a||!b||a===b||x===null||y===null)return [];
-  return [result(`openfootball-${code}-${season}-${date}-${encodeURIComponent(a)}-${encodeURIComponent(b)}`,competition,date,a,b,x,y,'OpenFootball',sourceUrl,{round:text(m.round)||null,competitionMeta:{countryCode:country}})];
+  return [result(`openfootball-${code}-${season}-${date}-${encodeURIComponent(a)}-${encodeURIComponent(b)}`,competition,date,a,b,x,y,'OpenFootball',sourceUrl,{round:text(m.round)||null,competitionMeta:{countryCode:country,level:"pro",family:"domestic_league",tier:`D${code.endsWith(".2")?2:1}`}})];
  });
 }
 export function openDotaRows(body:any,now=Date.now()){
