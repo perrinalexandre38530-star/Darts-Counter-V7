@@ -31,6 +31,7 @@ import {
   readLocalUserMediaFallback,
   migrateLegacyUserMediaFallbackToV2,
 } from "./userMediaFallback";
+import { unpackJsonFromStorage } from "./imageStorageCodec";
 import { getAllDartSets, replaceAllDartSets, getCanonicalDartSetMediaRefs, recoverDartSetsFromPersistedStore, hasExplicitlyEmptyDartSets, mergeDartSetsFromAccountSync } from "./dartSetsStore";
 import { loadBots as loadStoredBots, restoreBotsFromSnapshot, getCanonicalBotMediaRef, recoverBotsFromPersistedStore, getCustomBotsForPersistence, hasExplicitlyEmptyBots } from "./bots";
 import { loadTeams as loadStoredTeams, saveTeams as saveStoredTeams, getCanonicalTeamMediaRefs } from "./petanqueTeamsStore";
@@ -867,6 +868,61 @@ async function findBestPersistedStoreAcrossKeys(opts?: { excludeKey?: string | n
   } catch {
     return null;
   }
+}
+
+
+// Recovery is independent of the number of profiles: a full profile store can
+// coexist with an older, richer DartSets partition of the SAME account.
+async function recoverDartSetsAcrossAccountStores(scopeKey: string, selected: any): Promise<number> {
+  if (scopeKey !== getActiveStoreScopeKey() || getAllDartSets().length || hasExplicitlyEmptyDartSets()) return 0;
+  const aliases = currentAccountStoreAliases();
+  const accountScope = scopeKey !== STORE_KEY;
+  const rows: any[] = [];
+  const profileIds = new Set<string>();
+  const addStore = (store: any) => {
+    if (!store || typeof store !== "object") return;
+    for (const p of validProfileList(store.profiles)) profileIds.add(String(p.id || ""));
+    const list = store.dartSets ?? store.dartsets;
+    if (Array.isArray(list)) rows.push(...list);
+    else if (list && typeof list === "object") rows.push(...Object.values(list));
+  };
+  addStore(selected);
+  for (const rawKey of await idbKeys()) {
+    if (scopeKey !== getActiveStoreScopeKey()) return 0;
+    const key = String(rawKey || "");
+    if (key === scopeKey) continue;
+    const alias = key.match(/^store:([^:]+)$/)?.[1];
+    if (key !== STORE_KEY && !alias) continue;
+    if (!accountScope) continue; // never import a signed-in account into guest mode
+    const candidate = await readStoreFromRawPayload(await idbGet<any>(rawKey));
+    if (!candidate) continue;
+    if (!(alias && aliases.has(alias)) && !storeBelongsToCurrentAliasFamily(candidate, aliases)) continue;
+    if (!aliases.size) continue;
+    addStore(candidate);
+  }
+  // Legacy browser collections are unscoped: only rows whose owner is proven
+  // by a local profile or account identifier may be added for a signed-in user.
+  for (const key of ["dc-dartsets-v1", "dc-dartSets-v1", "dc_lite_dartsets_v1", "dc-lite-dartsets-v1"]) {
+    try {
+      const raw = unpackJsonFromStorage<any>(localStorage.getItem(key), null);
+      const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? Object.values(raw) : [];
+      for (const row of list) {
+        const owner = String(row?.profileId || row?.ownerProfileId || row?.localProfileId || "");
+        const uid = String(row?.ownerUserId || row?.userId || row?.accountId || "");
+        if ((!accountScope && !uid) || (uid ? aliases.has(uid) : profileIds.has(owner))) rows.push(row);
+      }
+    } catch {}
+  }
+  if (scopeKey !== getActiveStoreScopeKey()) return 0;
+  if (rows.length) recoverDartSetsFromPersistedStore(rows);
+  return getAllDartSets().length;
+}
+
+/** Manual recheck is read-only until confirmed same-account rows are found. */
+export async function recoverMissingLocalDartSets(): Promise<number> {
+  const scope = getActiveStoreScopeKey();
+  const selected = await readStoreFromRawPayload(await idbGet<any>(scope));
+  return recoverDartSetsAcrossAccountStores(scope, selected);
 }
 
 
@@ -2162,6 +2218,12 @@ function importLocalStorageDc(map: Record<string, string>) {
         }
       }
       const previousValue = window.localStorage.getItem(k);
+      if (LS_DARTSETS_KEYS.includes(k as any)) {
+        const incoming = unpackJsonFromStorage<any>(nextValue, null);
+        const existing = unpackJsonFromStorage<any>(previousValue, null);
+        const count = (value: any) => Array.isArray(value) ? value.length : value && typeof value === "object" ? Object.keys(value).length : 0;
+        if (!count(incoming) && count(existing)) continue;
+      }
       if (previousValue !== nextValue) window.localStorage.setItem(k, nextValue);
       if (previousValue !== nextValue && ["dc_training_stats_v1", "dc_training_stats_v2", "dc_training_sessions_v3", "dc_training_group_sessions_v4"].includes(k)) {
         restoredTraining = true;
@@ -2238,7 +2300,7 @@ function injectCollectionsIntoSnapshotStore(idbDump: Record<string, any>): Recor
     const baseStore = isRecord(nextIdb[storeKey]) ? { ...(nextIdb[storeKey] as any) } : {};
 
     const dartSets = getAllDartSets();
-    if (Array.isArray(dartSets)) baseStore.dartSets = dartSets;
+    if (dartSets.length || hasExplicitlyEmptyDartSets() || !Array.isArray(baseStore.dartSets)) baseStore.dartSets = dartSets;
 
     const bots = loadStoredBots();
     if (Array.isArray(bots)) baseStore.bots = bots;
@@ -2562,7 +2624,8 @@ async function loadStoreInternal<T extends Store>(scopeKey: string, runId: numbe
       // Recover ONLY from the exact selected IDB key, before alias/profile scans.
       // Never use a fallback from another account to recreate private collections.
       if (exactScopeRead && scopeKey === getActiveStoreScopeKey()) {
-        try { recoverDartSetsFromPersistedStore((parsed as any).dartSets); } catch (e) { console.warn("[storage] dartsets boot recovery", e); }
+        // Scan known copies before publishing the first (possibly partial) library.
+        try { await recoverDartSetsAcrossAccountStores(scopeKey, parsed); } catch (e) { console.warn("[storage] dartsets boot recovery", e); }
         try { recoverBotsFromPersistedStore((parsed as any).bots); } catch (e) { console.warn("[storage] bots boot recovery", e); }
       }
 
@@ -2601,6 +2664,15 @@ async function loadStoreInternal<T extends Store>(scopeKey: string, runId: numbe
       } catch (error) {
         console.warn("[storage] account alias recovery skipped", error);
       }
+
+      // Recover the collection even if profile migration was skipped or the exact
+      // scope existed but held an empty DartSets array.
+      try {
+        if (!exactScopeRead && scopeKey === getActiveStoreScopeKey() && !getAllDartSets().length && !hasExplicitlyEmptyDartSets()) {
+          const trusted = exactScopeRead || (scopeKey !== STORE_KEY && storeBelongsToCurrentAliasFamily(parsed, currentAccountStoreAliases()));
+          await recoverDartSetsAcrossAccountStores(scopeKey, trusted ? parsed : null);
+        }
+      } catch (e) { console.warn("[storage] dartsets alias recovery", e); }
 
       // MIGRATION PERF/MEMORY : les anciennes versions ont pu conserver history,
       // stats/caches ou snapshots directement dans le store principal. On les
@@ -2734,6 +2806,7 @@ async function loadStoreInternal<T extends Store>(scopeKey: string, runId: numbe
       );
     }
 
+    try { await recoverDartSetsAcrossAccountStores(scopeKey, null); } catch {}
     const legacy = localStorage.getItem(LEGACY_LS_KEY);
     if (legacy) {
       const parsed = await runLoadStoreStage<T | null>(
@@ -2788,7 +2861,21 @@ const saveStoreQueueByScope = new Map<string, Promise<void>>();
 
 async function saveStoreInternal<T extends Store>(store: T, opts?: SaveOpts): Promise<void> {
   invalidateLoadStoreBurstCache(getActiveStoreScopeKey());
-  const guardedInput = await protectProfilesAgainstEmptyOverwrite(guardStoreShape(store), "saveStore");
+  let guardedInput = await protectProfilesAgainstEmptyOverwrite(guardStoreShape(store), "saveStore");
+  // Last-line protection against an early empty React snapshot overwriting the
+  // exact account's previous IDB copy. No reads of foreign scopes here.
+  if (!getAllDartSets().length && !hasExplicitlyEmptyDartSets() && !(Array.isArray((guardedInput as any).dartSets) && (guardedInput as any).dartSets.length)) {
+    const scope = getActiveStoreScopeKey();
+    try {
+      const previousJson = lastSavedStoreJsonByScope.get(scope);
+      const previous = previousJson != null
+        ? (/"dartSets"\s*:\s*\[\s*\{/.test(previousJson) ? safeJsonParse<any>(previousJson, null) : null)
+        : await readStoreFromRawPayload(await idbGet<any>(scope));
+      if (scope === getActiveStoreScopeKey() && Array.isArray(previous?.dartSets) && previous.dartSets.length) {
+        guardedInput = { ...guardedInput, dartSets: previous.dartSets } as T;
+      }
+    } catch {}
+  }
   const __freezeOp = beginFreezeOperation("storage.saveStore", {
     profiles: Array.isArray((guardedInput as any)?.profiles) ? (guardedInput as any).profiles.length : 0,
     scope: getActiveStoreScopeKey(),
@@ -3600,7 +3687,7 @@ function extractDartSetsFromSnapshot(snap: any) {
   const { store, data } = extractStoreObjectFromSnapshot(snap);
 
   const dartSets =
-    pickFirst(store?.dartSets, store?.dartsets, data?.dartSets, data?.dartsets, snap.dartSets, snap.dartsets) ?? null;
+    [snap?.portableAccountData?.dartSets, snap?.portable_account_data?.dartSets, store?.dartSets, store?.dartsets, data?.dartSets, data?.dartsets, snap.dartSets, snap.dartsets].find(value => Array.isArray(value) && value.length) ?? null;
 
   const activeId =
     pickFirst(
@@ -4068,7 +4155,7 @@ async function restorePortableAccountData(
     // répétées étaient le vrai palier 81-83 % sur Android. On restaure d'abord
     // les métadonnées en un seul batch ; l'hydratation image se fera ensuite
     // en tâche de fond et ne bloque plus la restauration.
-    restoredDartSetsForRuntime = Array.isArray(portable?.dartSets)
+    restoredDartSetsForRuntime = Array.isArray(portable?.dartSets) && portable.dartSets.length
       ? portable.dartSets
       : (Array.isArray(current?.dartSets) ? current.dartSets : null);
     // Diff profil uniquement. importAll() a déjà restauré le store complet juste
@@ -4769,12 +4856,7 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
   if (dartSets) {
     // Ne jamais réécraser les dartsets déjà hydratés avec la copie brute du
     // snapshot. C'était la cause des cartes restaurées sans leur photo.
-    const canonical = Array.isArray(getAllDartSets()) && getAllDartSets().length > 0
-      ? getAllDartSets()
-      : dartSets;
-    if (safeJsonStringify(getAllDartSets()) !== safeJsonStringify(canonical)) {
-      writeDartSetsToLocalStorage(canonical);
-    }
+    if (Array.isArray(dartSets) && dartSets.length) mergeDartSetsFromAccountSync(dartSets);
     await yieldIfNeeded(true);
   }
   if (activeId) writeActiveDartSetIdToLocalStorage(activeId);

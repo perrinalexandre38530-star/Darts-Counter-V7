@@ -263,7 +263,8 @@ function objectHasDartSpecificField(obj: any): boolean {
       obj.weightGrams || obj.weight || obj.brand || obj.grip || obj.barrel || obj.shaft || obj.flight ||
       obj.kind === "preset" || obj.kind === "photo" || obj.kind === "plain" ||
       obj.mainImageUrl || obj.thumbImageUrl || obj.photoDataUrl || obj.imageDataUrl || obj.mainImageDataUrl || obj.dartSetImageDataUrl ||
-      obj.mainImageAssetId || obj.thumbImageAssetId || obj.photoAssetId || obj.dartSetImageAssetId || obj.imageAssetId
+      obj.mainImageAssetId || obj.thumbImageAssetId || obj.photoAssetId || obj.dartSetImageAssetId || obj.imageAssetId ||
+      obj.mainMediaKey || obj.thumbMediaKey || obj.r2MainMediaKey || obj.r2ThumbMediaKey
   );
 }
 
@@ -607,7 +608,11 @@ function normalizeDartSetArray(value: any): any[] {
       return [];
     }
   }
-  if (typeof value === "object") return Object.values(value).filter((item) => item && typeof item === "object");
+  if (typeof value === "object") {
+    const nested = value.items ?? value.dartSets ?? value.dartsets ?? value.sets;
+    if (Array.isArray(nested)) return normalizeDartSetArray(nested);
+    return Object.values(value).filter((item) => item && typeof item === "object" && !Array.isArray(item));
+  }
   return [];
 }
 
@@ -1413,12 +1418,9 @@ function releaseDisposableDartSetLocalStorageSpace(list: DartSet[]) {
       if (!hasInline) return true;
       return !!(item?.mainImageAssetId || item?.thumbImageAssetId || item?.photoAssetId || item?.mediaAssetId || item?.assetId);
     });
-    if (allInlineHaveDurableAsset) localStorage.removeItem(IMAGE_BANK_KEY);
-
-    // Les anciennes clés sont des duplications de la source officielle.
-    for (const key of LEGACY_DARTSET_STORAGE_KEYS) {
-      if (key !== STORAGE_KEY) localStorage.removeItem(key);
-    }
+    // Les anciennes clés et la banque peuvent être les dernières copies valides.
+    // Ne jamais les supprimer lors d’une écriture de la bibliothèque, même vide.
+    void allInlineHaveDurableAsset;
   } catch {}
 }
 
@@ -1444,6 +1446,23 @@ function savePrimary(list: DartSet[], reason = "save", bootRecovery = false): bo
     saved = false;
   }
 
+  if (!saved && localStoragePayload.length && ["bootRecovery", "accountSync"].includes(reason)) {
+    // Un seul essai léger : une photo volumineuse ne doit pas rendre toute la
+    // bibliothèque invisible. Les sources IDB/R2/legacy restent intactes.
+    try {
+      const metadata = localStoragePayload.map((row: any) => {
+        const next = { ...row };
+        for (const key of Object.keys(next)) {
+          if (typeof next[key] === "string" && next[key].startsWith("data:image/")) {
+            if (key === "mainImageUrl") next[key] = ""; else delete next[key];
+          }
+        }
+        return next;
+      });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(metadata));
+      saved = true;
+    } catch {}
+  }
   if (!saved) {
     diag("save:failed", { reason, count: sanitized.length });
     return false;
@@ -1866,6 +1885,7 @@ function mergeIncomingWithCurrentPrimary(incomingRaw: any[], reason: string): Da
 }
 
 function replacePrimaryWith(list: any[], reason: string): boolean {
+  if (!list.length && !hasExplicitlyEmptyDartSets()) return false;
   const merged = mergeIncomingWithCurrentPrimary(Array.isArray(list) ? list : [], reason);
   const enriched = enrichImagesFromRecovery(merged, [...loadPrimaryAuthoritative(), ...readImageRecoveryRaw(), ...(Array.isArray(list) ? list : [])]);
   return savePrimary(enriched, reason);
@@ -2027,11 +2047,12 @@ export function getCanonicalDartSetMediaRefs(set: DartSet | null | undefined): {
 
 /** Recovery only from the already selected, persisted account store, not media or another namespace. */
 export function recoverDartSetsFromPersistedStore(list: unknown): boolean {
-  if (!Array.isArray(list)) return false;
+  const incoming = normalizeDartSetArray(list);
+  if (!incoming.length) return false;
   invalidateLoadAllCache();
   const current = mergePrimaryDuplicates(filterOutPollutedDartSets(readPrimaryRaw()));
   if (current.length || readMeta().explicitlyEmpty) return false;
-  const candidates = mergeExplicitLibrarySources([], list.filter(raw => s(raw?.id) && s(raw?.name)));
+  const candidates = mergeExplicitLibrarySources([], incoming.filter(raw => s(raw?.id || raw?.dartSetId || raw?.setId) && s(raw?.name || raw?.label || raw?.title)));
   return candidates.length > 0 && savePrimary(candidates as DartSet[], "bootRecovery", true);
 }
 
@@ -2045,6 +2066,8 @@ export function mergeDartSetsFromAccountSync(list: DartSet[]): boolean {
   const current = loadAll();
   const merged = mergeExplicitLibrarySources(current, list);
   const enriched = enrichImagesFromRecovery(merged as DartSet[], [...current, ...list]);
+  if (!enriched.length) return false;
+  if (JSON.stringify(enriched) === JSON.stringify(current) && hasLocalStorageKey(STORAGE_KEY)) return true;
   return savePrimary(enriched, "accountSync");
 }
 

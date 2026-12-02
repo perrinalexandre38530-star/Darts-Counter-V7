@@ -29,6 +29,7 @@ import {
   type DartSet,
   getAllDartSets, // ✅ PATCH B
   getAllSelectableDartSets,
+  hasExplicitlyEmptyDartSets,
   getDartSetsForProfile,
   createDartSet,
   deleteDartSet,
@@ -497,6 +498,9 @@ const DartSetsPanel: React.FC<Props> = ({ profile, availableProfiles = [], showA
   const primary = palette?.primary || "#f5c35b";
 
   const [sets, setSets] = React.useState<DartSet[]>([]);
+  const [recovering, setRecovering] = React.useState(false);
+  const [recoveryStatus, setRecoveryStatus] = React.useState("");
+  const recoveryBusyRef = React.useRef(false);
   const [form, setForm] = React.useState<FormState>(createEmptyForm(primary, String(profile?.id || "")));
   const [isCreating, setIsCreating] = React.useState(false);
 
@@ -529,6 +533,7 @@ const DartSetsPanel: React.FC<Props> = ({ profile, availableProfiles = [], showA
   const syncAllDartSetsToAppStore = React.useCallback((reason: string = "dartsets_mutation") => {
     try {
       const all = getAllDartSets();
+      if (!all.length && !hasExplicitlyEmptyDartSets()) return;
       const sig = JSON.stringify((all || []).map((s: any) => [
         s?.id,
         s?.profileId,
@@ -633,6 +638,36 @@ const DartSetsPanel: React.FC<Props> = ({ profile, availableProfiles = [], showA
       console.warn("[DartSetsPanel] load error", err);
     }
   }, [profile?.id, showAllOwners, syncAllDartSetsToAppStore]);
+
+  const recoverSets = React.useCallback(async () => {
+    if (recoveryBusyRef.current) return;
+    recoveryBusyRef.current = true;
+    setRecovering(true);
+    try {
+      const { recoverDartSetsFromAvailableBackups } = await import("../lib/dartSetsRecovery");
+      const result = await recoverDartSetsFromAvailableBackups(setRecoveryStatus);
+      await loadSets();
+      setRecoveryStatus(result.count
+        ? `${result.count} set(s) récupéré(s).`
+        : `Aucun set récupérable dans les sources consultées (${result.checked}/${result.available} sauvegardes, ${result.failed} illisible(s)). Les données existantes n’ont pas été effacées.`);
+    } catch (error: any) {
+      setRecoveryStatus(`Récupération non terminée : ${String(error?.message || error)}`);
+    } finally { recoveryBusyRef.current = false; setRecovering(false); }
+  }, [loadSets]);
+
+  const recoverFromFile = React.useCallback(async (file?: File) => {
+    if (!file || recoveryBusyRef.current) return;
+    recoveryBusyRef.current = true;
+    setRecovering(true);
+    try {
+      setRecoveryStatus("Lecture de la sauvegarde sélectionnée…");
+      const { recoverDartSetsFromBackupFile } = await import("../lib/dartSetsRecovery");
+      const count = await recoverDartSetsFromBackupFile(file);
+      await loadSets();
+      setRecoveryStatus(count ? `${count} set(s) récupéré(s).` : "Aucun set récupérable dans ce fichier.");
+    } catch (error: any) { setRecoveryStatus(`Récupération non terminée : ${String(error?.message || error)}`); }
+    finally { recoveryBusyRef.current = false; setRecovering(false); }
+  }, [loadSets]);
 
   React.useEffect(() => {
     loadSets();
@@ -2059,7 +2094,15 @@ const DartSetsPanel: React.FC<Props> = ({ profile, availableProfiles = [], showA
             border: "1px solid rgba(255,255,255,.06)",
           }}
         >
-          {pickLegacyLocalizedTextWithOverrides(lang, "Tu n'as pas encore enregistré de jeu de fléchettes. Crée ton premier set pour commencer à comparer tes stats.", "You haven't saved any dart sets yet. Create your first set to start comparing your stats.", "Aún no has registrado ningún juego de dardos. Crea tu primer set para empezar a comparar tus estadísticas.", { de: "Du hast noch keine Dart-Sets gespeichert. Erstelle dein erstes Set, um deine Statistiken zu vergleichen." })}
+          {pickLegacyBilingualText(lang, "Aucun set affiché. Si tu avais déjà créé des sets, recherche-les avant d’en créer de nouveaux.", "No sets displayed. If you already created sets, try recovery before creating new ones.")}
+          <button type="button" disabled={recovering} onClick={() => void recoverSets()} style={{ display: "block", margin: "12px auto 0", padding: "10px 16px", borderRadius: 12, border: `1px solid ${primary}77`, background: `${primary}18`, color: primary, fontWeight: 900, cursor: recovering ? "wait" : "pointer" }}>
+            {recovering ? pickLegacyBilingualText(lang, "RECHERCHE…", "SEARCHING…") : pickLegacyBilingualText(lang, "RÉCUPÉRER MES SETS", "RECOVER MY SETS")}
+          </button>
+          <label style={{ display: "block", marginTop: 10, color: primary, cursor: recovering ? "default" : "pointer", textDecoration: "underline" }}>
+            {pickLegacyBilingualText(lang, "Ou choisir une sauvegarde JSON", "Or select a JSON backup")}
+            <input type="file" accept=".json,application/json" disabled={recovering} style={{ position: "absolute", width: 1, height: 1, opacity: 0 }} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void recoverFromFile(file); }} />
+          </label>
+          {recoveryStatus && <div role="status" style={{ marginTop: 10, lineHeight: 1.4 }}>{recoveryStatus}</div>}
         </div>
       )}
 

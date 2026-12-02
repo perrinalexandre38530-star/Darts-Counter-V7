@@ -923,9 +923,10 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   const applyDartSetsPayload = async (payload: any) => {
     const rows = collectionPayloadItems(payload);
     if (!rows) return;
-    const hydrated = await hydrateDartSets(rows);
-    if (stopped) return;
-    mergeDartSetsFromAccountSync(hydrated);
+    if (stopped || !rows.length) return;
+    // Activate records now. A missing photo or slow R2 download must never
+    // keep the entire library empty. The card image resolver remains lazy.
+    mergeDartSetsFromAccountSync(rows);
   };
 
   const applyStatsSourcesPayload = async (payload: any) => {
@@ -1017,6 +1018,14 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       (type === DOC.bots && !hasExplicitlyEmptyBots()) ||
       (type === DOC.dartSets && !hasExplicitlyEmptyDartSets())
     );
+    if (type === DOC.dartSets && remotePayload.length && !hasExplicitlyEmptyDartSets()) {
+      await runRemoteApply(() => applyMerged(remotePayload));
+      const reconciled = await getLocal();
+      setRevision(type, DEFAULT_DOCUMENT_ID, remoteRevision || Date.now());
+      signatures.set(revisionKey(type), fingerprint(remotePayload));
+      if (reconciled.length && fingerprint(reconciled) !== fingerprint(remotePayload)) await pushDocument(type, reconciled);
+      return;
+    }
     if (localRevision > remoteRevision && !emptyWithoutIntent) {
       if (type === DOC.profiles) {
         // Le local plus récent ne doit pas effacer un profil créé entre-temps
@@ -1344,10 +1353,10 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       applyProfilesPayload,
       (rows) => getAccountOwnedLocalProfiles(rows, userId),
     );
+    await syncCollection(DOC.dartSets, () => serializeDartSets(), applyDartSetsPayload);
     await syncCollection(DOC.bots, () => serializeBots(), applyBotsPayload);
     await syncCollection(DOC.teams, () => serializeTeams(), applyTeamsPayload, (rows) => accountOwnedTeams(rows));
     await syncCollection(DOC.gallery, () => serializeGallery(userId), applyGalleryPayload);
-    await syncCollection(DOC.dartSets, () => serializeDartSets(), applyDartSetsPayload);
 
     const statsValues = sanitizeStatsSources(readStatsSources());
     await syncScalarDocument(DOC.statsSources, { values: statsValues }, applyStatsSourcesPayload);

@@ -215,7 +215,7 @@ import { getX01CriticalCheckpoint } from "./lib/x01CriticalCheckpoint";
 import { recordProfileUsageFromMatch } from "./lib/profileUsage";
 
 // ✅ DartSets localStorage store (synced into App store)
-import { getAllDartSets, replaceAllDartSets } from "./lib/dartSetsStore";
+import { getAllDartSets, replaceAllDartSets, hasExplicitlyEmptyDartSets } from "./lib/dartSetsStore";
 
 // ✅ NEW: rebuild stats cache when history changes (FAST STATS HUB)
 
@@ -4577,6 +4577,7 @@ useEffect(() => {
         const list = getAllDartSets();
         setStore((prev) => {
           const prevList = Array.isArray((prev as any)?.dartSets) ? (prev as any).dartSets : [];
+          if (!list.length && prevList.length && !hasExplicitlyEmptyDartSets()) return prev;
           try {
             if (JSON.stringify(prevList) === JSON.stringify(list)) return prev as any;
           } catch {}
