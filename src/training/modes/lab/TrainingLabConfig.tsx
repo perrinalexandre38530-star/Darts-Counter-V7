@@ -105,12 +105,20 @@ function CompactIconNav({ items, activeId, onChange, tone = "cyan" }: { items: C
 }
 
 function PrimaryNav({ items, activeId, onChange }: { items: CompactNavItem[]; activeId: string; onChange: (id: string) => void }) {
-  return <div className="mssTrainingHubPrimaryNav" style={{ display: "flex", gap: 6, padding: "8px 0 10px", borderBottom: "1px solid rgba(255,255,255,.08)", position: "sticky", top: "var(--mss-training-header-height, 92px)", zIndex: 4, background: "#080a10" }}>
-    {items.map((item) => {
+  return <div className="mssTrainingHubPrimaryNav" role="tablist" aria-label="Rubriques du centre d’entraînement">
+    {items.map(item => {
       const active = item.id === activeId;
-      return <button key={item.id} type="button" onClick={() => onChange(item.id)} aria-label={item.label} aria-pressed={active} title={item.label} style={{ flex: "1 1 0", minWidth: 0, minHeight: 54, padding: "7px 4px", border: "none", borderRadius: 12, background: active ? "rgba(255,142,112,.09)" : "transparent", color: active ? "#eafcff" : "rgba(234,252,255,.58)", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 5, boxShadow: active ? "inset 0 -2px 0 rgba(255,142,112,.78)" : "none" }}>
-        <HubGlyph name={item.icon} size={23} />
-        <span style={{ fontSize: 10, lineHeight: 1.15, fontWeight: 850, textAlign:"center", maxWidth: "100%" }}>{item.label}</span>
+      return <button key={item.id} role="tab" type="button" onClick={() => onChange(item.id)}
+        aria-label={item.label} aria-selected={active} aria-pressed={active} title={item.label}
+        style={{ flex: active ? "1 1 auto" : "0 0 clamp(32px,8vw,46px)", minWidth: 0, minHeight: 44,
+          padding: active ? "6px 9px" : "6px 2px", border: "none", borderRadius: 12,
+          background: active ? "rgba(255,142,112,.11)" : "transparent",
+          color: active ? "#ffb4a4" : "rgba(234,252,255,.58)", cursor: "pointer",
+          display: "flex", flexDirection: "row", alignItems: "center", justifyContent: "center",
+          gap: active ? 5 : 0, whiteSpace: "nowrap", overflow: "hidden",
+          boxShadow: active ? "inset 0 -2px 0 rgba(255,142,112,.78)" : "none" }}>
+        <HubGlyph name={item.icon} size={21} />
+        {active && <span className="mssTrainingActiveTabLabel">{item.label}</span>}
       </button>;
     })}
   </div>;
@@ -761,7 +769,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
       bodyPadding={0}
       header={<TrainingHeader title="Centre d'entraînement" tickerId="training_center" onBack={onExit} rules={<><p>Le centre regroupe programmes guidés, exercices unitaires, diagnostic et progression.</p><p>Awena utilise tes résultats Training enregistrés pour déterminer le prochain axe à travailler.</p></>} />}
       body={
-        <div className="mssTrainingHub" data-mobile-details="open" data-active-tab={tab} data-view-mode={viewMode} style={{ width: "100%", boxSizing: "border-box", margin: 0, padding: "0 clamp(8px,1.3vw,18px) 28px", minHeight: TRAINING_CENTER_MIN_HEIGHT, display: "flex", flexDirection: "column" }}>
+        <div className="mssTrainingHub" data-mobile-details="closed" data-active-tab={tab} data-view-mode={viewMode} style={{ width: "100%", boxSizing: "border-box", margin: 0, padding: "0 clamp(8px,1.3vw,18px) 28px", minHeight: TRAINING_CENTER_MIN_HEIGHT, display: "flex", flexDirection: "column" }}>
           {performancePlan && <section style={{margin:"8px 0",padding:12,borderRadius:14,border:"1px solid rgba(255,159,139,.35)",background:"rgba(255,159,139,.07)",fontSize:12}}>
             <strong style={{color:"#ff9f8b"}}>AWENA · X01 PERFORMANCE COACH</strong><p>{performancePlan.reason}</p><p>{performancePlan.goal}</p>
             <ol style={{paddingLeft:20}}>{performancePlan.program.exerciseIds.map(id=><li key={id}>{TRAINING_EXERCISE_CATALOG.find(e=>e.id===id)?.title}</li>)}</ol>
@@ -842,6 +850,10 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             <div style={{ marginTop: 10, fontSize: 8.8, lineHeight: 1.5, opacity: .66 }}>{nextRecommendation.body}</div>
             <button type="button" onClick={() => { setDetailSheet(null); setTab("program"); setViewMode("complete"); setProgramPanel("library"); prepareRecommendedSession(nextRecommendation.durationMin, nextRecommendation.family); }} style={{ width: "100%", marginTop: 11, padding: 10, borderRadius: 11, border: "1px solid rgba(185,156,255,.28)", background: "rgba(140,90,255,.08)", color: "inherit", fontSize: 8, fontWeight: 950, cursor: "pointer" }}>PRÉPARER CETTE SÉANCE</button>
           </FloatingDetailSheet>}
+          {detailSheet === "dartset" && <FloatingDetailSheet title="MES FLÉCHETTES" eyebrow="CHOISIR MON DARTSET" icon="precision" onClose={() => setDetailSheet(null)}>
+            {accountParticipantId ? <TrainingDartSetChoice profileId={accountParticipantId} value={dartSetId} onChange={(id) => { setDartSetId(id); setDetailSheet(null); }} profiles={profiles} /> : <p>Aucun profil actif.</p>}
+            <p style={{marginTop:12,fontSize:11,opacity:.65}}>Le set choisi s'applique aux prochains entraînements. Tu peux aussi gérer tes sets dans Profil.</p>
+          </FloatingDetailSheet>}
           {detailSheet === "plan" && <FloatingDetailSheet title="Plan du jour" eyebrow={`${dailyPlan.durationMin} MIN • ${dailyPlan.familyLabel}`} icon="today" onClose={() => setDetailSheet(null)}>
             <div style={{ fontSize: 13, lineHeight: 1.5, opacity: .72 }}>{actionCoach.body}</div>
             <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 10, marginTop: 12 }}>
@@ -864,15 +876,15 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
 
 
           <div className="mssTrainingHubNavAnchor" aria-hidden="true" />
-          <PrimaryNav items={tabs} activeId={tab} onChange={(id) => { if (id === tab) return; setViewMode("essential"); setTab(id as HubTab); setSessionPage(0); setPausedPage(0); setSessionsView("completed"); setCatalogFiltersOpen(false); document.querySelector(".mssTrainingHubNavAnchor")?.scrollIntoView({block:"start", behavior:"instant"}); }} />
+          <PrimaryNav items={tabs} activeId={tab} onChange={(id) => { if (id === tab) return; setViewMode("essential"); setTab(id as HubTab); setSessionPage(0); setPausedPage(0); setSessionsView("completed"); setCatalogFiltersOpen(false);  }} />
           {(tab === "program" || tab === "exercises") && <div className="mssTrainingUtilityRow">
-            {accountParticipantId && <TrainingDartSetChoice profileId={accountParticipantId} value={dartSetId} onChange={setDartSetId} profiles={profiles} />}
+            
             {viewMode === "complete" && <button className="mssTrainingIconButton" type="button" onClick={()=>setViewMode("essential")}>‹ RETOUR</button>}
           </div>}
           {viewMode === "complete" && tab !== "program" && tab !== "exercises" && <button className="mssTrainingIconButton" type="button" onClick={()=>setViewMode("essential")}>‹ RETOUR</button>}
           {tab === "academy" && <TrainingAwenaAcademy key={accountParticipantId || "guest"} participantId={accountParticipantId || null} priorityFamily={recommendedFamily} />}
           {tab === "program" && viewMode === "essential" && <div className="mssTrainingHomeV72">
-            <div className="mssTrainingHomeHero"><div className="mssTrainingHomeIdentity">{(accountParticipant?.avatarUrl||accountParticipant?.avatarDataUrl) && <img src={String(accountParticipant.avatarUrl||accountParticipant.avatarDataUrl)} alt=""/>}<div><small>MON ENTRAÎNEMENT</small><strong>{accountParticipant?.name || "Joueur"}</strong></div><button type="button" className="mssTrainingIconButton" onClick={()=>setDetailSheet("coach")} aria-label="Conseil Awena"><HubGlyph name="coach" size={24}/></button></div>
+            <div className="mssTrainingHomeHero"><div className="mssTrainingHomeIdentity">{(accountParticipant?.avatarUrl||accountParticipant?.avatarDataUrl) && <img src={String(accountParticipant.avatarUrl||accountParticipant.avatarDataUrl)} alt=""/>}<div><small>MON ENTRAÎNEMENT</small><strong>{accountParticipant?.name || "Joueur"}</strong></div><div className="mssTrainingHeroTools"><button type="button" className="mssTrainingIconButton" onClick={()=>setDetailSheet("dartset")} aria-label="Choisir mon Dartset" title="Mes fléchettes"><HubGlyph name="precision" size={22}/></button><button type="button" className="mssTrainingIconButton" onClick={()=>setDetailSheet("coach")} aria-label="Conseil Awena"><HubGlyph name="coach" size={24}/></button></div></div>
               <div className="mssTrainingP25Today"><strong>{programDraft ? `${programDraft.completedSteps.length}/${programDraft.exerciseIds.length}` : pausedExerciseDrafts.length ? pausedExerciseDrafts[0].exercise.title : `${dailyPlan.durationMin} min`}</strong><small>{programDraft ? "EXERCICES TERMINÉS" : pausedExerciseDrafts.length ? "EXERCICE À REPRENDRE" : `${dailyPlan.program.exerciseIds.length} EXERCICES · ${dailyPlan.familyLabel}`}</small></div>
               <button className="mssTrainingPrimaryAction" type="button" disabled={!resolved.length} onClick={()=>programDraft?resumeProgramDraft():pausedExerciseDrafts.length?(setTab("exercises"),openExerciseDetail(pausedExerciseDrafts[0].exercise.id)):startProgram(dailyPlan.program,{adaptiveDailyPlan:true,dailyPlanDateKey:dailyPlan.dateKey})}>{programDraft?"REPRENDRE LA SÉANCE":pausedExerciseDrafts.length?"REPRENDRE L’EXERCICE":"LANCER MON PLAN"}<span>›</span></button>
               {(programDraft||pausedExerciseDrafts.length>0) && <div className="mssTrainingResumeP13"><small>{programDraft?`${programDraft.programTitle}${programDraft.activeStep?` · ${programDraft.activeStep.state.darts} darts sur l’exercice en cours`:""}`:pausedExerciseDrafts[0].exercise.title}</small>{programDraft&&<button type="button" className="mssTrainingIconButton" onClick={()=>setDetailSheet("resume")}>GÉRER</button>}</div>}
