@@ -406,9 +406,50 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const [sessionsView,setSessionsView] = React.useState<"completed"|"paused">("completed");
   const [pausedPage,setPausedPage] = React.useState(0);
   const [catalogPage,setCatalogPage] = React.useState(0);
+  // Visible items depend on the space above BottomNav: never hide page 1's
+  // pagination or let the exercise cards slide behind the footer.
+  const [catalogPageSize,setCatalogPageSize] = React.useState(3);
+
   const [favoritePage,setFavoritePage] = React.useState(0);
   React.useEffect(()=>setFavoritePage(0),[accountParticipantId]);
   const [catalogFiltersOpen,setCatalogFiltersOpen] = React.useState(false);
+  React.useLayoutEffect(() => {
+    if (tab !== "exercises" || exercisePanel !== "catalog" || exerciseDetailId) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const hub = document.querySelector<HTMLElement>('.mssTrainingHub[data-active-tab="exercises"]');
+        const root = hub?.querySelector<HTMLElement>(".mssTrainingExercisesView");
+        const rows = root?.querySelector<HTMLElement>(".mssTrainingCatalogRowsP13");
+        if (!root || !rows) return;
+        const bounds = root.getBoundingClientRect();
+        const top = rows.getBoundingClientRect().top;
+        const footer = document.querySelector<HTMLElement>(".bottom-nav");
+        const footerTop = footer && footer.getBoundingClientRect().height > 0
+          ? footer.getBoundingClientRect().top
+          : window.visualViewport?.height || window.innerHeight;
+        // Reserve room for previous/next controls; density is capped so rows
+        // remain comfortable to tap even on smaller phones.
+        const usable = Math.max(0, Math.min(bounds.bottom, footerTop - 5) - top - 48);
+        const count = Math.max(1, Math.min(5, Math.floor((usable + 6) / 67)));
+        setCatalogPageSize(old => old === count ? old : count);
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    const shell = hub?.closest<HTMLElement>(".mssTrainingShell");
+    if (shell) observer.observe(shell);
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+    };
+  }, [tab, exercisePanel, exerciseDetailId, catalogFiltersOpen]);
+  React.useEffect(() => setCatalogPage(0), [catalogPageSize]);
   const isCompleteView = () => viewMode === "complete";
   const [showQuickGuide, setShowQuickGuide] = React.useState(() => {
     return false;
@@ -1316,7 +1357,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             </div>}
           </div>}
 
-          {tab === "exercises" && <div style={{ minHeight: TRAINING_CENTER_MIN_HEIGHT }}>
+          {tab === "exercises" && <div className="mssTrainingExercisesView" data-exercise-panel={exercisePanel} data-exercise-detail={detailExercise ? "1" : "0"} style={{ minHeight: 0 }}>
             {detailExercise ? <TrainingExerciseDetail exercise={detailExercise} summary={detailSessionSummary} progression={detailExerciseProgression || undefined} resumeAvailable={detailExerciseResumeAvailable} resumeLabel={detailExerciseResumeLabel} isFavorite={favoriteExerciseIds.has(detailExercise.id)} onToggleFavorite={() => toggleExerciseFavorite(detailExercise.id)} onBack={() => setExerciseDetailId(null)} onStart={() => onStart({ exerciseId: detailExercise.id, family: detailExercise.family, sessionKind: "exercise", returnExerciseDetailId: detailExercise.id, ...accountParticipantConfig })} onResume={() => { const draft = loadTrainingExerciseDraft(detailExercise.id, accountParticipantId || null); if (!draft) return; onStart({ exerciseId: detailExercise.id, family: detailExercise.family, sessionKind: "exercise", returnExerciseDetailId: detailExercise.id, resumeExerciseDraft: draft, ...accountParticipantConfig }); }} onRestart={() => { clearTrainingExerciseDraft(detailExercise.id, accountParticipantId || null); onStart({ exerciseId: detailExercise.id, family: detailExercise.family, sessionKind: "exercise", returnExerciseDetailId: detailExercise.id, ...accountParticipantConfig }); }} /> : <>
             <CompactIconNav items={[
               { id: "path", label: "PARCOURS", icon: "progress", status: `NIV. ${skillPath.currentLevel}/5` },
@@ -1340,9 +1381,9 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
               <div className="mssTrainingCatalogToolsP13"><input aria-label="Rechercher un exercice" placeholder="Toutes compétences : D16, bull…" value={catalogSearch} onChange={e=>setCatalogSearch(e.target.value)}/><button type="button" className="mssTrainingIconButton" onClick={()=>setCatalogFiltersOpen(v=>!v)} aria-expanded={catalogFiltersOpen}><HubGlyph name="skills" size={20}/> FILTRES</button></div>
               {catalogFiltersOpen && <div className="mssTrainingCatalogFiltersP13"><select aria-label="Tri" value={catalogSort} onChange={e=>setCatalogSort(e.target.value as CatalogSort)}><option value="smart">Conseillés</option><option value="name">Nom</option><option value="difficulty">Difficulté</option><option value="level">Niveau</option></select><select aria-label="Progression" value={catalogProgressFilter} onChange={e=>setCatalogProgressFilter(e.target.value as CatalogProgressFilter)}><option value="all">Tous</option><option value="new">À découvrir</option><option value="in_progress">En cours</option><option value="mastered">Maîtrisés</option></select><GameDifficultyFilter compact levels={[1,2,3,4,5]} value={difficultyFilter} onChange={v=>setDifficultyFilter(v as 0|1|2|3|4|5)} label="Difficulté"/></div>}
               <small>{visibleCatalogItems.length} exercices · {catalogSearch.trim()?"Toutes compétences":TRAINING_FAMILY_META[family].label}</small>
-              <div className="mssTrainingCatalogRowsP13">{visibleCatalogItems.slice(Math.min(catalogPage,Math.max(0,Math.ceil(visibleCatalogItems.length/5)-1))*5,Math.min(catalogPage,Math.max(0,Math.ceil(visibleCatalogItems.length/5)-1))*5+5).map(item=><TrainingExerciseListRow key={item.key} title={item.title} description={item.subtitle} icon={item.family} level={Math.max(1,Math.min(5,Number(item.difficulty)||2)) as 1|2|3|4|5} status={item.personal.mastered?"Maîtrisé":item.personal.level>0?`Niveau ${item.personal.level}/5`:"À découvrir"} onClick={()=>openExerciseDetail(item.exerciseId)}/>)}</div>
+              <div className="mssTrainingCatalogRowsP13">{visibleCatalogItems.slice(Math.min(catalogPage,Math.max(0,Math.ceil(visibleCatalogItems.length/catalogPageSize)-1))*catalogPageSize,Math.min(catalogPage,Math.max(0,Math.ceil(visibleCatalogItems.length/catalogPageSize)-1))*catalogPageSize+catalogPageSize).map(item=><TrainingExerciseListRow key={item.key} title={item.title} description={item.subtitle} icon={item.family} level={Math.max(1,Math.min(5,Number(item.difficulty)||2)) as 1|2|3|4|5} status={item.personal.mastered?"Maîtrisé":item.personal.level>0?`Niveau ${item.personal.level}/5`:"À découvrir"} onClick={()=>openExerciseDetail(item.exerciseId)}/>)}</div>
               {!visibleCatalogItems.length && <button className="mssTrainingIconButton" onClick={()=>{setCatalogSearch("");setDifficultyFilter(0);setCatalogProgressFilter("all");}}>RÉINITIALISER LES FILTRES</button>}
-              {visibleCatalogItems.length>5 && <div className="mssTrainingPagerP13"><button disabled={catalogPage===0} onClick={()=>setCatalogPage(p=>Math.max(0,p-1))}>‹</button><strong>{Math.min(catalogPage+1,Math.ceil(visibleCatalogItems.length/5))} / {Math.ceil(visibleCatalogItems.length/5)}</strong><button disabled={(catalogPage+1)*5>=visibleCatalogItems.length} onClick={()=>setCatalogPage(p=>p+1)}>›</button></div>}
+              {visibleCatalogItems.length>catalogPageSize && <div className="mssTrainingPagerP13"><button aria-label="Page précédente des exercices" disabled={catalogPage===0} onClick={()=>setCatalogPage(p=>Math.max(0,p-1))}>‹</button><strong>{Math.min(catalogPage+1,Math.ceil(visibleCatalogItems.length/catalogPageSize))} / {Math.ceil(visibleCatalogItems.length/catalogPageSize)}</strong><button aria-label="Page suivante des exercices" disabled={(catalogPage+1)*catalogPageSize>=visibleCatalogItems.length} onClick={()=>setCatalogPage(p=>p+1)}>›</button></div>}
             </div>}
             {exercisePanel === "catalog" && viewMode === "complete" && <details className="mssTrainingAdvancedP14"><summary>Plan du jour et analyses avancées</summary>
               {dailyQueueItems.length && viewMode === "complete" ? <div style={{ marginTop: 10, padding: 11, borderRadius: 14, border: "1px solid rgba(255,142,112,.18)", background: "linear-gradient(145deg,rgba(255,142,112,.055),rgba(80,255,174,.02))" }}>
