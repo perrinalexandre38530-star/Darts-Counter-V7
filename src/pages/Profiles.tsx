@@ -9121,7 +9121,13 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
                   title="Modifier le nom et le pays"
                   accent={primary}
                   active={isEditing}
-                  onClick={() => setIsEditing((value) => !value)}
+                  onClick={() => {
+                    if (!isEditing && current?.id) {
+                      const selected = getDartSetsForProfile(String(current.id)).find((set) => isDartSetFavoriteForProfile(set, String(current.id)));
+                      setEditDartSetId(String(selected?.id || ""));
+                    }
+                    setIsEditing((value) => !value);
+                  }}
                 />
                 <LocalProfileActionButton
                   icon="avatar"
