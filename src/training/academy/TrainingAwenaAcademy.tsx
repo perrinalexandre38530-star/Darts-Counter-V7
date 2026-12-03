@@ -437,7 +437,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
       setFinishProgress(loadFinishDoProgress(participantId));
       setScreen("progress"); setProgressView("finish");
     }}
-  /> : <section data-academy-screen={screen} data-academy-progress-view={screen === "progress" ? progressView : undefined} data-academy-live={Boolean(lesson || (round.length && !roundFinished))} className={`mssAwenaAcademy mssAcademyP15 mssAcademyP22 ${!lesson && !showLibrary && (!round.length || roundFinished) && (screen === "learn" || screen === "practice") ? "mssAcademyLanding" : ""} ${!lesson && !showLibrary && (screen === "practice" || (screen === "quiz" && (!round.length || roundFinished)) || (screen === "review" && (!round.length || roundFinished)) || (screen === "progress" && progressView === "summary")) ? "mssAcademyDashboard" : ""}`} aria-label="Académie Awena, leçons et quiz de fléchettes MSS">
+  /> : <section data-academy-screen={screen} data-academy-progress-view={screen === "progress" ? "summary" : undefined} data-academy-live={Boolean(lesson || (round.length && !roundFinished))} className={`mssAwenaAcademy mssAcademyP15 mssAcademyP22 ${!lesson && !showLibrary && (!round.length || roundFinished) && (screen === "learn" || screen === "practice") ? "mssAcademyLanding" : ""} ${!lesson && !showLibrary && (screen === "practice" || (screen === "quiz" && (!round.length || roundFinished)) || (screen === "review" && (!round.length || roundFinished)) || screen === "progress") ? "mssAcademyDashboard" : ""}`} aria-label="Académie Awena, leçons et quiz de fléchettes MSS">
     <div className="mssAcademyHero">
       <img src="/awena/awena-bot-medallion.webp" alt="Awena, coach MSS" loading="lazy" />
       <div className="mssAcademyHeroText">
