@@ -42,7 +42,7 @@ import { hasCricketVariantPreview } from "../components/MssCricketVariantPreview
 import { dartsGameFamily, dartsGameRelatedIds, dartsGameHasAlliedFamilies, dartsFamilyGameNavigation } from "../games/dartsGameFamilies";
 import { mssGameDifficulty } from "../lib/mssVisualCharter";
 import BackDot from "../components/BackDot";
-import { PageAdBanner } from "../monetization/AdSlot";
+import { InlineAdBanner, PageAdBanner } from "../monetization/AdSlot";
 import { preloadInterstitialAd, showInterstitialAd } from "../monetization/provider";
 import X01AwenaRulesVideo from "../components/X01AwenaRulesVideo";
 import KillerAwenaRulesVideo from "../components/KillerAwenaRulesVideo";
@@ -1939,6 +1939,17 @@ export default function Games({ setTab, params }: Props) {
           slotKey={`page-games-darts-${gamesView}-under-header`}
           style={{ marginBottom: gamesView === "hub" ? 0 : 14 }}
         />
+        {gamesView === "hub" && !isSamsungSharedTv ? (
+          <div className="mss-games-left-ad-secondary">
+            <InlineAdBanner
+              placement="games"
+              slotKey="page-games-darts-hub-landscape-second-promo"
+              compact
+              offset={1}
+              style={{ margin: 0 }}
+            />
+          </div>
+        ) : null}
       </div>
 
       {gamesView === "all" ? renderCategoryKpis("landscape") : null}
