@@ -18,6 +18,8 @@ import ArcadeTicker, {
   type ArcadeTickerItem,
 } from "../components/home/ArcadeTicker";
 import { InlineAdBanner } from "../monetization/AdSlot";
+import { STORE_PACKS } from "../monetization/catalog";
+import { monetizationUiText } from "../i18n/monetizationUiLiteralRegistry";
 import SportWelcomeWatermark from "../components/home/SportWelcomeWatermark";
 import { getSeasonHeaderBackground, getAppSeason } from "../lib/seasonalThemes";
 import SeasonalDoodle from "../components/SeasonalDoodle";
@@ -2782,6 +2784,15 @@ export default function Home({ store, go, activeSport }: Props) {
       ? tickerItems[Math.min(tickerIndex, tickerItems.length - 1)]
       : null;
 
+  // Publicité interne : distincte des 2 seuls emplacements AdMob autorisés sur HOME.
+  const rightHousePromo = STORE_PACKS.length
+    ? STORE_PACKS[(tickerIndex + 3) % STORE_PACKS.length]
+    : null;
+  const rightHousePromoEnabled =
+    !!rightHousePromo && loadMonetizationPrefs().houseAdsEnabled &&
+    !getVerifiedAdFreeState().active;
+  void monetizationRevision;
+
   const detailRows: DetailRow[] = useMemo(() => {
     if (!currentTicker) return [];
     if (isFootSport) return buildFootTickerDetailRows(currentTicker.id, footStats);
@@ -3032,6 +3043,18 @@ React.useEffect(() => {
         </section>
 
         <aside className="msc-landscape-secondary msc-home-secondary">
+          {/* Bandeau promotionnel interne supplémentaire, haut de colonne droite.
+              Ce n'est pas un troisième emplacement AdMob. */}
+          {rightHousePromoEnabled && rightHousePromo && (
+            <aside className="msc-home-right-house-promo msc-home-right-house-promo--top" aria-label={t("home.promo.internal", "Promotion MULTISPORTS SCORING")}>
+              <div className="msc-home-right-house-promo__content">
+                <div className="msc-home-right-house-promo__eyebrow">MULTISPORTS SCORING · {t("home.promo.label", "PUB")}</div>
+                <div className="msc-home-right-house-promo__title">{monetizationUiText(lang, STORE_PACKS[(tickerIndex + 5) % STORE_PACKS.length]?.title ?? rightHousePromo.title)}</div>
+                <div className="msc-home-right-house-promo__subtitle">{monetizationUiText(lang, STORE_PACKS[(tickerIndex + 5) % STORE_PACKS.length]?.subtitle ?? rightHousePromo.subtitle)}</div>
+              </div>
+              <span className="msc-home-right-house-promo__tag">{t("home.promo.soon", "BIENTÔT")}</span>
+            </aside>
+          )}
           {/* Petit bandeau arcade : stats + pages PUB dans une seule rotation */}
         <ArcadeTicker
           items={tickerItems} // ✅ IMPORTANT
@@ -3247,6 +3270,17 @@ React.useEffect(() => {
               </div>
             </div>
           </div>
+        )}
+        {/* Promotion interne compacte : sous les deux cartes d'information, sur écrans hauts seulement. */}
+        {rightHousePromoEnabled && rightHousePromo && (
+          <aside className="msc-home-right-house-promo" aria-label={t("home.promo.internal", "Promotion MULTISPORTS SCORING")}>
+            <div className="msc-home-right-house-promo__content">
+              <div className="msc-home-right-house-promo__eyebrow">MULTISPORTS SCORING · {t("home.promo.label", "PUB")}</div>
+              <div className="msc-home-right-house-promo__title">{monetizationUiText(lang, rightHousePromo.title)}</div>
+              <div className="msc-home-right-house-promo__subtitle">{monetizationUiText(lang, rightHousePromo.subtitle)}</div>
+            </div>
+            <span className="msc-home-right-house-promo__tag">{t("home.promo.soon", "BIENTÔT")}</span>
+          </aside>
         )}
         </aside>
       </div>

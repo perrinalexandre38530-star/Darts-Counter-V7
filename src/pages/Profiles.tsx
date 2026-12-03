@@ -11,6 +11,8 @@ import SportIdentityPanel from "../sportsLive/SportIdentityPanel";
 import { pickLegacyLocalizedText, pickLegacyLocalizedValue } from "../i18n/legacyLocalizedText";
 import React, { useDeferredValue } from "react";
 import { PageAdBanner } from "../monetization/AdSlot";
+import { STORE_PACKS } from "../monetization/catalog";
+import { monetizationUiText } from "../i18n/monetizationUiLiteralRegistry";
 import { SaveToast } from "../components/ui/SaveToast";
 import ProfileAvatar from "../components/ProfileAvatar";
 import AvatarLite from "../components/profile/AvatarLite";
@@ -63,6 +65,7 @@ import { loadLinkedProfileProjection, mergeLinkedProfiles, invalidateLinkedProfi
 import {
   assignPreferredDartSetToProfile,
   getDartSetsForProfile,
+  getPublicDartSetsForSelector,
   getFavoriteDartSetForProfile,
   isDartSetFavoriteForProfile,
   type DartSet,
@@ -4591,30 +4594,32 @@ function ProfilesMenuView({
 
   return (
     <div className="msc-landscape-page-shell msc-profiles-menu-layout" style={{ paddingTop: 8, paddingBottom: 8 }}>
-      <div className="msc-landscape-header msc-profiles-menu-header" style={{ marginBottom: 12 }}>
-        <div
-          style={{
-            fontSize: 30,
-            fontWeight: 900,
-            letterSpacing: 1.6,
-            textTransform: "uppercase",
-            color: primary,
-            textAlign: "center",
-            width: "100%",
-          }}
-        >
-          {contextualProfileTitle}
-        </div>
-        <div
-          className="subtitle"
-          style={{ fontSize: 12, marginTop: 4, color: theme.textSoft }}
-        >
-          {contextualProfileSubtitle}
+      <div className="msc-landscape-header msc-profiles-menu-header msc-profiles-menu-header--ticker" style={{ marginBottom: 12 }}>
+        <div className="msc-profiles-menu-ticker">
+          <TopTicker
+            src={lang === "fr"
+              ? "/images/profiles/ticker-profils-fr.webp"
+              : "/images/profiles/ticker-profiles-en.webp"}
+            alt={lang === "fr" ? "PROFILS" : "PROFILES"}
+            maxWidth="100%"
+            marginBottom={0}
+            imageStyle={{ display: "block", objectFit: "contain", width: "100%", height: "auto" }}
+          />
         </div>
       </div>
 
       <section className="msc-landscape-primary msc-profiles-menu-primary">
         <PageAdBanner placement="profiles" slotKey="page-profiles-under-header" />
+        {STORE_PACKS.length > 1 && (
+          <aside className="msc-profiles-menu-house-promo msc-profiles-menu-house-promo--top-left" aria-label={pickLegacyLocalizedText(lang, "Promotion MULTISPORTS SCORING", "MULTISPORTS SCORING promotion", "Promoción MULTISPORTS SCORING")}>
+            <div className="msc-profiles-menu-house-promo__content">
+              <div className="msc-profiles-menu-house-promo__eyebrow">MULTISPORTS SCORING · PUB</div>
+              <div className="msc-profiles-menu-house-promo__title">{monetizationUiText(lang, STORE_PACKS[1].title)}</div>
+              <div className="msc-profiles-menu-house-promo__subtitle">{monetizationUiText(lang, STORE_PACKS[1].subtitle)}</div>
+            </div>
+            <span className="msc-profiles-menu-house-promo__badge">{pickLegacyLocalizedText(lang, "BIENTÔT", "SOON", "PRÓXIMAMENTE")}</span>
+          </aside>
+        )}
 
         <CardBtn
           title={t("profiles.menu.avatar.title", "CREER AVATAR")}
@@ -4643,9 +4648,29 @@ function ProfilesMenuView({
           )}
           onClick={onSelectMe}
         />
+
+        <CardBtn
+          title={t("profiles.menu.locals.title", "PROFILS LOCAUX")}
+          subtitle={t(
+            "profiles.menu.locals.subtitle",
+            "Profils enregistrés sur cet appareil avec leurs statistiques."
+          )}
+          onClick={onSelectLocals}
+        />
+
       </section>
 
       <aside className="msc-landscape-secondary msc-profiles-menu-secondary">
+        {STORE_PACKS.length > 2 && (
+          <aside className="msc-profiles-menu-house-promo msc-profiles-menu-house-promo--top-right" aria-label={pickLegacyLocalizedText(lang, "Promotion MULTISPORTS SCORING", "MULTISPORTS SCORING promotion", "Promoción MULTISPORTS SCORING")}>
+            <div className="msc-profiles-menu-house-promo__content">
+              <div className="msc-profiles-menu-house-promo__eyebrow">MULTISPORTS SCORING · PUB</div>
+              <div className="msc-profiles-menu-house-promo__title">{monetizationUiText(lang, STORE_PACKS[2].title)}</div>
+              <div className="msc-profiles-menu-house-promo__subtitle">{monetizationUiText(lang, STORE_PACKS[2].subtitle)}</div>
+            </div>
+            <span className="msc-profiles-menu-house-promo__badge">{pickLegacyLocalizedText(lang, "BIENTÔT", "SOON", "PRÓXIMAMENTE")}</span>
+          </aside>
+        )}
         {(isOutdoorPerf || isFitPerf) ? <div style={{ margin: "12px 2px 9px", color: primary, fontSize: 9, fontWeight: 1000, letterSpacing: 1.1 }}>{pickLegacyLocalizedText(lang, "MON SPORT", "MY SPORT", "MI DEPORTE")}</div> : null}
         {isOutdoorPerf ? <>
           <CardBtn
@@ -4688,15 +4713,6 @@ function ProfilesMenuView({
           />
         )}
 
-        <CardBtn
-          title={t("profiles.menu.locals.title", "PROFILS LOCAUX")}
-          subtitle={t(
-            "profiles.menu.locals.subtitle",
-            "Profils enregistrés sur cet appareil avec leurs statistiques."
-          )}
-          onClick={onSelectLocals}
-        />
-
         {isDarts && (
           <CardBtn
             title={t("profiles.menu.dartsets.title", "SETS DE FLÉCHETTES")}
@@ -4726,6 +4742,16 @@ function ProfilesMenuView({
           badge={t("profiles.menu.teams.badge", "NEW")}
           onClick={() => go?.("petanque_teams", { sport: sportResolved || "darts", returnTo: "profiles" })}
         /> : null}
+        {STORE_PACKS.length > 3 && (
+          <aside className="msc-profiles-menu-house-promo msc-profiles-menu-house-promo--bottom-right" aria-label={pickLegacyLocalizedText(lang, "Promotion MULTISPORTS SCORING", "MULTISPORTS SCORING promotion", "Promoción MULTISPORTS SCORING")}>
+            <div className="msc-profiles-menu-house-promo__content">
+              <div className="msc-profiles-menu-house-promo__eyebrow">MULTISPORTS SCORING · PUB</div>
+              <div className="msc-profiles-menu-house-promo__title">{monetizationUiText(lang, STORE_PACKS[3].title)}</div>
+              <div className="msc-profiles-menu-house-promo__subtitle">{monetizationUiText(lang, STORE_PACKS[3].subtitle)}</div>
+            </div>
+            <span className="msc-profiles-menu-house-promo__badge">{pickLegacyLocalizedText(lang, "BIENTÔT", "SOON", "PRÓXIMAMENTE")}</span>
+          </aside>
+        )}
       </aside>
     </div>
   );
@@ -8222,11 +8248,18 @@ function LocalProfilesRefonte({
       privateInfo?: Partial<{ country?: string }>
     ) => {
       const teamIds = Array.isArray((privateInfo as any)?.teamIds) ? (privateInfo as any).teamIds.map(String) : [];
+      const preferredDartSetId = String((privateInfo as any)?.preferredDartSetId || "").trim();
       const cleanPrivateInfo = { ...(privateInfo || {}) } as any;
       delete cleanPrivateInfo.teamIds;
+      delete cleanPrivateInfo.preferredDartSetId;
       const created = await Promise.resolve(onCreate(name, file, cleanPrivateInfo));
       const createdId = String((created as Profile | undefined)?.id || "").trim();
       if (createdId) assignProfileTeams(createdId, teamIds);
+      if (createdId && preferredDartSetId && isDarts) {
+        const assigned = assignPreferredDartSetToProfile(createdId, preferredDartSetId);
+        if (!assigned) window.alert(t("profiles.dartset.assignFailed", "Le profil a été créé, mais le DartSet choisi n’a pas pu être attribué."));
+        setGridDartSetRevision((value) => value + 1);
+      }
 
       if (!onboardingMode && createdId) {
         setPendingCreatedProfileId(createdId);
@@ -8236,7 +8269,7 @@ function LocalProfilesRefonte({
 
       return created;
     },
-    [onCreate, onboardingMode, assignProfileTeams]
+    [onCreate, onboardingMode, assignProfileTeams, isDarts, t]
   );
 
   const gridPageSize = 9;
@@ -8386,6 +8419,7 @@ function LocalProfilesRefonte({
   const [avatarRefreshKey, setAvatarRefreshKey] = React.useState(0);
   const [avatarPickerOpen, setAvatarPickerOpen] = React.useState(false);
   const [dartSetPickerOpen, setDartSetPickerOpen] = React.useState(false);
+  const [editDartSetId, setEditDartSetId] = React.useState("");
 
   React.useEffect(() => {
     if (index >= locals.length && locals.length > 0) {
@@ -8493,9 +8527,12 @@ function LocalProfilesRefonte({
       setEditName(current.name || "");
       setEditCountry(pi.country || String((current as any)?.country || ""));
       setEditTeamIds(teams.filter((team) => (team.playerIds || []).map(String).includes(String(current.id))).map((team) => String(team.id)));
+      const selectedSet = getDartSetsForProfile(String(current.id)).find((set) => isDartSetFavoriteForProfile(set, String(current.id)));
+      setEditDartSetId(String(selectedSet?.id || ""));
     } else {
       setEditName("");
       setEditCountry("");
+      setEditDartSetId("");
     }
   }, [current?.id, teamsRevision]);
 
@@ -8516,6 +8553,17 @@ function LocalProfilesRefonte({
     const trimmedName = editName.trim();
     const trimmedCountry = editCountry.trim();
 
+    if (isDarts) {
+      const savedId = String(currentPreferredDartSet?.id || "");
+      if (editDartSetId !== savedId) {
+        const ok = assignPreferredDartSetToProfile(String(current.id), editDartSetId || null);
+        if (!ok) {
+          window.alert(t("profiles.dartset.assignFailed", "Impossible d’attribuer ce DartSet au profil."));
+          return;
+        }
+        setGridDartSetRevision((value) => value + 1);
+      }
+    }
     if (trimmedName) await onRename(current.id, trimmedName);
     await onPatchPrivateInfo(current.id, { country: trimmedCountry || "" });
     assignProfileTeams(current.id, editTeamIds);
@@ -9073,7 +9121,13 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
                   title="Modifier le nom et le pays"
                   accent={primary}
                   active={isEditing}
-                  onClick={() => setIsEditing((value) => !value)}
+                  onClick={() => {
+                    if (!isEditing && current?.id) {
+                      const selected = getDartSetsForProfile(String(current.id)).find((set) => isDartSetFavoriteForProfile(set, String(current.id)));
+                      setEditDartSetId(String(selected?.id || ""));
+                    }
+                    setIsEditing((value) => !value);
+                  }}
                 />
                 <LocalProfileActionButton
                   icon="avatar"
@@ -9264,6 +9318,23 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
                     </div>
                   </div>
 
+                  {isDarts && (
+                    <label style={{ display: "grid", gap: 6, color: primary, fontSize: 12, fontWeight: 800 }}>
+                      {t("profiles.dartset.choose", "DARTSET DU PROFIL")}
+                      <select
+                        aria-label={t("profiles.dartset.choose", "DartSet du profil")}
+                        value={editDartSetId}
+                        onChange={(event) => setEditDartSetId(event.target.value)}
+                        style={{ width: "100%", minHeight: 44, padding: "8px 10px", borderRadius: 12, border: `1px solid ${theme.borderSoft}`, background: "rgba(4,12,20,.94)", color: theme.textMain }}
+                      >
+                        <option value="">{t("profiles.dartset.none", "Aucun DartSet attribué")}</option>
+                        {currentDartSets.map((set) => (
+                          <option key={String(set.id)} value={String(set.id)}>{String(set.name || "DartSet")}</option>
+                        ))}
+                      </select>
+                      {currentDartSets.length === 0 && <span className="subtitle">{t("profiles.dartset.empty", "Aucun DartSet public ou appartenant à ce profil n’est disponible.")}</span>}
+                    </label>
+                  )}
                   <div
                     className="row"
                     style={{
@@ -9572,6 +9643,7 @@ function AddLocalProfile({
     privateInfo?: Partial<{
       country?: string;
       teamIds?: string[];
+      preferredDartSetId?: string;
     }>
   ) => Profile | void | Promise<Profile | void>;
   autoFocus?: boolean;
@@ -9580,6 +9652,8 @@ function AddLocalProfile({
   const [name, setName] = React.useState("");
   const [country, setCountry] = React.useState("");
   const [teamIds, setTeamIds] = React.useState<string[]>([]);
+  const [preferredDartSetId, setPreferredDartSetId] = React.useState("");
+  const [publicDartSets, setPublicDartSets] = React.useState<DartSet[]>(() => getPublicDartSetsForSelector());
   const [teamsRevision, setTeamsRevision] = React.useState(0);
   const teams = React.useMemo(() => loadTeams(), [teamsRevision]);
   const [file, setFile] = React.useState<File | null>(null);
@@ -9603,6 +9677,14 @@ function AddLocalProfile({
   }, []);
 
   React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const refresh = () => setPublicDartSets(getPublicDartSetsForSelector());
+    const events = ["dc-dartsets-updated", "dc-user-media-restored", "dc-background-restore-finished", "focus"];
+    events.forEach((name) => window.addEventListener(name, refresh));
+    return () => events.forEach((name) => window.removeEventListener(name, refresh));
+  }, []);
+
+  React.useEffect(() => {
     if (autoFocus) {
       try { nameInputRef.current?.focus(); } catch {}
     }
@@ -9622,6 +9704,7 @@ function AddLocalProfile({
     setName("");
     setCountry("");
     setTeamIds([]);
+    setPreferredDartSetId("");
     setFile(null);
     setPreview(null);
   }
@@ -9641,9 +9724,10 @@ function AddLocalProfile({
   
     const trimmedName = name.trim();
     const trimmedCountry = country.trim();
-    const privateInfo: { country?: string; teamIds?: string[] } = {};
+    const privateInfo: { country?: string; teamIds?: string[]; preferredDartSetId?: string } = {};
     if (trimmedCountry) privateInfo.country = trimmedCountry;
     if (teamIds.length) privateInfo.teamIds = teamIds;
+    if (sportResolved === "darts" && preferredDartSetId) privateInfo.preferredDartSetId = preferredDartSetId;
   
     if ((window as any).__profilesDiag?.consoleEnabled) console.log("[AddLocalProfile] calling onCreate()", {
       trimmedName,
@@ -9780,6 +9864,23 @@ function AddLocalProfile({
             onChange={(e) => setCountry(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") void submit(); }}
           />
+          {sportResolved === "darts" && (
+            <label style={{ display: "grid", gap: 5, minWidth: 0, color: primary, fontWeight: 800, fontSize: 11 }}>
+              {t("profiles.dartset.choose", "DARTSET À ATTRIBUER")}
+              <select
+                aria-label={t("profiles.dartset.choose", "DartSet à attribuer au profil")}
+                value={preferredDartSetId}
+                onChange={(event) => setPreferredDartSetId(event.target.value)}
+                style={{ minHeight: 44, width: "100%", borderRadius: 12, border: `1px solid ${theme.borderSoft}`, background: "rgba(4,12,20,.94)", color: theme.textMain, padding: "8px 10px" }}
+              >
+                <option value="">{t("profiles.dartset.none", "Aucun DartSet attribué")}</option>
+                {publicDartSets.map((set) => (
+                  <option key={String(set.id)} value={String(set.id)}>{String(set.name || "DartSet")}</option>
+                ))}
+              </select>
+              {publicDartSets.length === 0 && <span className="subtitle">{t("profiles.dartset.createHint", "Aucun DartSet public disponible. Crée un DartSet public dans Sets de fléchettes.")}</span>}
+            </label>
+          )}
 
         </div>
 
