@@ -263,8 +263,7 @@ function objectHasDartSpecificField(obj: any): boolean {
       obj.weightGrams || obj.weight || obj.brand || obj.grip || obj.barrel || obj.shaft || obj.flight ||
       obj.kind === "preset" || obj.kind === "photo" || obj.kind === "plain" ||
       obj.mainImageUrl || obj.thumbImageUrl || obj.photoDataUrl || obj.imageDataUrl || obj.mainImageDataUrl || obj.dartSetImageDataUrl ||
-      obj.mainImageAssetId || obj.thumbImageAssetId || obj.photoAssetId || obj.dartSetImageAssetId || obj.imageAssetId ||
-      obj.mainMediaKey || obj.thumbMediaKey || obj.r2MainMediaKey || obj.r2ThumbMediaKey
+      obj.mainImageAssetId || obj.thumbImageAssetId || obj.photoAssetId || obj.dartSetImageAssetId || obj.imageAssetId
   );
 }
 
@@ -608,11 +607,7 @@ function normalizeDartSetArray(value: any): any[] {
       return [];
     }
   }
-  if (typeof value === "object") {
-    const nested = value.items ?? value.dartSets ?? value.dartsets ?? value.sets;
-    if (Array.isArray(nested)) return normalizeDartSetArray(nested);
-    return Object.values(value).filter((item) => item && typeof item === "object" && !Array.isArray(item));
-  }
+  if (typeof value === "object") return Object.values(value).filter((item) => item && typeof item === "object");
   return [];
 }
 
@@ -850,12 +845,21 @@ function readImageRecoveryRaw(): any[] {
   // Sources autorisées pour les IMAGES uniquement. Ces objets ne doivent jamais
   // créer de nouveaux sets sélectionnables, sinon profils/teams/URLs reviennent
   // dans “Choisir un set”.
+  //
+  // Correctif V7(42) : lors d’une récupération de dartsets, les fiches peuvent
+  // être réinjectées sans leurs photos si les références image sont encore dans
+  // une ancienne clé locale / un ancien snapshot de compte. Pour la réparation
+  // visuelle, on autorise donc TOUTES les sources explicites dartSets en lecture
+  // seule, en plus de la banque d’images et du store React.
   const store = appStoreSnapshot();
-  return [
+  const out: any[] = [
     ...readImageBankRaw(),
     ...readDeepRecoveryRaw(),
     ...normalizeDartSetArray(store?.dartSets || store?.dartsets),
+    ...readPrimaryRaw(),
   ];
+  for (const key of LEGACY_DARTSET_STORAGE_KEYS) out.push(...readDartSetArrayFromLocalStorageKey(key));
+  return out;
 }
 
 function selectableOwnerKey(set: any): string {
@@ -1243,7 +1247,17 @@ function enrichImagesFromRecovery(primary: DartSet[], recoveryRaw: any[]): DartS
     const hasThumb = !!readThumbImage(item);
     const candidateMain = readMainImage(candidate);
     const candidateThumb = readThumbImage(candidate);
-    if (hasMain && hasThumb) return item;
+    const itemHasMediaRef = Boolean(
+      s((item as any)?.mainMediaKey || (item as any)?.r2MainMediaKey || (item as any)?.thumbMediaKey || (item as any)?.r2ThumbMediaKey) ||
+      (item as any)?.mainImageAssetId || (item as any)?.thumbImageAssetId || (item as any)?.photoAssetId
+    );
+    const candidateHasMediaRef = Boolean(
+      s((candidate as any)?.mainMediaKey || (candidate as any)?.r2MainMediaKey || (candidate as any)?.thumbMediaKey || (candidate as any)?.r2ThumbMediaKey) ||
+      (candidate as any)?.mainImageAssetId || (candidate as any)?.thumbImageAssetId || (candidate as any)?.photoAssetId ||
+      candidateMain || candidateThumb
+    );
+    if (hasMain && hasThumb && itemHasMediaRef) return item;
+    if (!candidateHasMediaRef) return item;
 
     const next: any = { ...item };
     if (!hasMain && candidateMain) next.mainImageUrl = candidateMain;
@@ -1252,14 +1266,17 @@ function enrichImagesFromRecovery(primary: DartSet[], recoveryRaw: any[]): DartS
     for (const key of ["photoDataUrl", "imageDataUrl", "mainImageDataUrl", "dartSetImageDataUrl", "photoThumbDataUrl", "thumbDataUrl", "thumbImageDataUrl"]) {
       if (!next[key] && (candidate as any)[key]) next[key] = (candidate as any)[key];
     }
-    for (const key of ["mainImageAssetId", "thumbImageAssetId", "photoAssetId"]) {
+    for (const key of ["mainImageAssetId", "thumbImageAssetId", "photoAssetId", "mainMediaKey", "thumbMediaKey", "r2MainMediaKey", "r2ThumbMediaKey"]) {
       if (!next[key] && (candidate as any)[key]) next[key] = (candidate as any)[key];
     }
+    next.duplicateIds = uniqStrings([next.id, candidate.id, next.linkedSourceDartSetId, candidate.linkedSourceDartSetId, ...(next.duplicateIds || []), ...(candidate.duplicateIds || []), ...(next.aliasIds || []), ...(candidate.aliasIds || [])]).filter((id) => id && id !== next.id);
+    next.aliasIds = uniqStrings([...(next.aliasIds || []), ...(candidate.aliasIds || []), candidate.id, candidate.linkedSourceDartSetId]).filter((id) => id && id !== next.id);
     if ((!next.presetId || next.kind === "plain") && candidate.presetId) {
       next.presetId = candidate.presetId;
       if (!next.kind || next.kind === "plain") next.kind = "preset";
     }
     if ((!next.kind || next.kind === "plain") && (candidateMain || candidateThumb)) next.kind = candidate.kind || "photo";
+    next.mediaUpdatedAt = Math.max(n(next.mediaUpdatedAt, 0), n((candidate as any).mediaUpdatedAt, 0), n(candidate.updatedAt, 0));
 
     return sanitizeDartSetForStorage(next) as DartSet;
   });
@@ -1418,9 +1435,12 @@ function releaseDisposableDartSetLocalStorageSpace(list: DartSet[]) {
       if (!hasInline) return true;
       return !!(item?.mainImageAssetId || item?.thumbImageAssetId || item?.photoAssetId || item?.mediaAssetId || item?.assetId);
     });
-    // Les anciennes clés et la banque peuvent être les dernières copies valides.
-    // Ne jamais les supprimer lors d’une écriture de la bibliothèque, même vide.
-    void allInlineHaveDurableAsset;
+    if (allInlineHaveDurableAsset) localStorage.removeItem(IMAGE_BANK_KEY);
+
+    // Les anciennes clés sont des duplications de la source officielle.
+    for (const key of LEGACY_DARTSET_STORAGE_KEYS) {
+      if (key !== STORAGE_KEY) localStorage.removeItem(key);
+    }
   } catch {}
 }
 
@@ -1446,23 +1466,6 @@ function savePrimary(list: DartSet[], reason = "save", bootRecovery = false): bo
     saved = false;
   }
 
-  if (!saved && localStoragePayload.length && ["bootRecovery", "accountSync"].includes(reason)) {
-    // Un seul essai léger : une photo volumineuse ne doit pas rendre toute la
-    // bibliothèque invisible. Les sources IDB/R2/legacy restent intactes.
-    try {
-      const metadata = localStoragePayload.map((row: any) => {
-        const next = { ...row };
-        for (const key of Object.keys(next)) {
-          if (typeof next[key] === "string" && next[key].startsWith("data:image/")) {
-            if (key === "mainImageUrl") next[key] = ""; else delete next[key];
-          }
-        }
-        return next;
-      });
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(metadata));
-      saved = true;
-    } catch {}
-  }
   if (!saved) {
     diag("save:failed", { reason, count: sanitized.length });
     return false;
@@ -1831,8 +1834,15 @@ function mergeImageFieldsKeepMetadata(authoritative: DartSet, imageSource: DartS
     mainImageAssetId: authoritative.mainImageAssetId || imageSource.mainImageAssetId || null,
     thumbImageAssetId: authoritative.thumbImageAssetId || imageSource.thumbImageAssetId || null,
     photoAssetId: authoritative.photoAssetId || imageSource.photoAssetId || null,
+    mainMediaKey: authoritative.mainMediaKey || imageSource.mainMediaKey || imageSource.r2MainMediaKey || null,
+    thumbMediaKey: authoritative.thumbMediaKey || imageSource.thumbMediaKey || imageSource.r2ThumbMediaKey || null,
+    r2MainMediaKey: authoritative.r2MainMediaKey || imageSource.r2MainMediaKey || imageSource.mainMediaKey || null,
+    r2ThumbMediaKey: authoritative.r2ThumbMediaKey || imageSource.r2ThumbMediaKey || imageSource.thumbMediaKey || null,
+    mediaUpdatedAt: Math.max(n(authoritative.mediaUpdatedAt, 0), n(imageSource.mediaUpdatedAt, 0), n(authoritative.updatedAt, 0), n(imageSource.updatedAt, 0)),
+    kind: authoritative.kind === "plain" && imageSource.kind ? imageSource.kind : authoritative.kind,
+    presetId: authoritative.presetId || imageSource.presetId,
     duplicateIds: uniqStrings([authoritative.id, imageSource.id, authoritative.linkedSourceDartSetId, imageSource.linkedSourceDartSetId, ...(authoritative.duplicateIds || []), ...(imageSource.duplicateIds || []), ...(authoritative.aliasIds || []), ...(imageSource.aliasIds || [])]).filter((id) => id !== authoritative.id),
-    aliasIds: uniqStrings([...(authoritative.aliasIds || []), ...(imageSource.aliasIds || []), imageSource.id]).filter((id) => id !== authoritative.id),
+    aliasIds: uniqStrings([...(authoritative.aliasIds || []), ...(imageSource.aliasIds || []), imageSource.id, imageSource.linkedSourceDartSetId]).filter((id) => id !== authoritative.id),
   }) as DartSet;
 }
 
@@ -1885,7 +1895,6 @@ function mergeIncomingWithCurrentPrimary(incomingRaw: any[], reason: string): Da
 }
 
 function replacePrimaryWith(list: any[], reason: string): boolean {
-  if (!list.length && !hasExplicitlyEmptyDartSets()) return false;
   const merged = mergeIncomingWithCurrentPrimary(Array.isArray(list) ? list : [], reason);
   const enriched = enrichImagesFromRecovery(merged, [...loadPrimaryAuthoritative(), ...readImageRecoveryRaw(), ...(Array.isArray(list) ? list : [])]);
   return savePrimary(enriched, reason);
@@ -2047,12 +2056,11 @@ export function getCanonicalDartSetMediaRefs(set: DartSet | null | undefined): {
 
 /** Recovery only from the already selected, persisted account store, not media or another namespace. */
 export function recoverDartSetsFromPersistedStore(list: unknown): boolean {
-  const incoming = normalizeDartSetArray(list);
-  if (!incoming.length) return false;
+  if (!Array.isArray(list)) return false;
   invalidateLoadAllCache();
   const current = mergePrimaryDuplicates(filterOutPollutedDartSets(readPrimaryRaw()));
   if (current.length || readMeta().explicitlyEmpty) return false;
-  const candidates = mergeExplicitLibrarySources([], incoming.filter(raw => s(raw?.id || raw?.dartSetId || raw?.setId) && s(raw?.name || raw?.label || raw?.title)));
+  const candidates = mergeExplicitLibrarySources([], list.filter(raw => s(raw?.id) && s(raw?.name)));
   return candidates.length > 0 && savePrimary(candidates as DartSet[], "bootRecovery", true);
 }
 
@@ -2066,8 +2074,6 @@ export function mergeDartSetsFromAccountSync(list: DartSet[]): boolean {
   const current = loadAll();
   const merged = mergeExplicitLibrarySources(current, list);
   const enriched = enrichImagesFromRecovery(merged as DartSet[], [...current, ...list]);
-  if (!enriched.length) return false;
-  if (JSON.stringify(enriched) === JSON.stringify(current) && hasLocalStorageKey(STORAGE_KEY)) return true;
   return savePrimary(enriched, "accountSync");
 }
 
@@ -2375,6 +2381,14 @@ export async function resolveDartSetLocalImageSrc(set: any, preferThumb = false)
   const local = await readFirstLocalUserMediaFallback(localKeys);
   if (local) return local;
 
+  const recoveredSet = recoverImageForSet(set);
+  if (recoveredSet && recoveredSet !== set) {
+    const recoveredLocal = preferThumb
+      ? (getDartSetThumbImageSrc(recoveredSet) || getDartSetMainImageSrc(recoveredSet) || "")
+      : (getDartSetMainImageSrc(recoveredSet) || getDartSetThumbImageSrc(recoveredSet) || "");
+    if (recoveredLocal && /^(data:image\/|blob:|\/assets\/|\/images\/|\.\.?\/)/i.test(recoveredLocal)) return recoveredLocal;
+  }
+
   // IMPORTANT V73 : cette fonction s'appelle LOCAL. Une ancienne URL /media ou
   // https cassée ne doit donc plus être renvoyée comme si elle avait été retrouvée
   // localement. X01 arrêtait alors son pipeline et n'essayait jamais le fallback R2.
@@ -2434,6 +2448,21 @@ export async function resolveDartSetRecoveryImageSrc(
       mirrorRecoveredToR2: true,
     }).catch(() => "");
     if (recovered && recovered !== failedSrc) return recovered;
+  }
+
+  const candidate = recoverImageForSet(set);
+  if (candidate && candidate !== set) {
+    const candidateIds = uniqStrings([
+      candidate?.id,
+      candidate?.linkedSourceDartSetId,
+      ...(Array.isArray(candidate?.duplicateIds) ? candidate.duplicateIds : []),
+      ...(Array.isArray(candidate?.aliasIds) ? candidate.aliasIds : []),
+    ]);
+    const candidateLocalKeys = preferThumb
+      ? [...candidateIds.map(dartSetThumbMediaKey), ...candidateIds.map(dartSetMainMediaKey)]
+      : [...candidateIds.map(dartSetMainMediaKey), ...candidateIds.map(dartSetThumbMediaKey)];
+    const candidateLocal = await readFirstLocalUserMediaFallback(candidateLocalKeys);
+    if (candidateLocal && candidateLocal !== failedSrc) return candidateLocal;
   }
 
   const preset = getDartSetPresetImageSrc(set, preferThumb);
