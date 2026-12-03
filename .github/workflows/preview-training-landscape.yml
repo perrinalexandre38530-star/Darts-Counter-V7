@@ -1,0 +1,36 @@
+name: MSS Training landscape preview (Cloudflare Pages)
+on:
+  push:
+    branches:
+      - preview/saisons-astronomiques-2026-12
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mss-training-landscape-preview
+  cancel-in-progress: true
+
+jobs:
+  deploy-preview:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build preview (without changing production)
+        run: npx vite build
+      - name: Verify Cloudflare credentials
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || (echo "Repository secret CLOUDFLARE_API_TOKEN is missing" && exit 1)
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || (echo "Repository secret CLOUDFLARE_ACCOUNT_ID is missing" && exit 1)
+      - name: Deploy preview branch to darts-counter-v7
+        run: npx wrangler pages deploy dist --project-name darts-counter-v7 --branch 'preview/saisons-astronomiques-2026-12'
