@@ -762,7 +762,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   }
 
   const tabs: Array<{ id: HubTab; label: string; icon: string }> = [
-    { id: "program", label: "AUJOURD’HUI", icon: "today" },
+    { id: "program", label: "AUJOURD’HUI", icon: "sun" },
     { id: "academy", label: "ACADÉMIE", icon: "coach" },
     { id: "exercises", label: "EXERCICES", icon: "exercises" },
     { id: "sessions", label: "SÉANCES", icon: "history" },
