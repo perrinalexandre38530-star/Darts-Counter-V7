@@ -6295,13 +6295,24 @@ html[data-msc-orientation="landscape"]
   }
 }
 @media (orientation: portrait) {
+  /* The paired Awena/Sport medallions occupy the top ~72px of the viewport.
+     Put the ticker immediately underneath them, rather than centering it in
+     a tall, empty 145px header. Keep the whole header in the page flow. */
   .msc-profiles-menu-header--ticker {
     position: relative !important;
-    padding: 70px 8px 8px !important;
-    min-height: 145px !important;
-    margin-bottom: 12px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    box-sizing: border-box !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 76px 8px 4px !important;
+    margin-top: 0 !important;
+    margin-bottom: 10px !important;
   }
   .msc-profiles-menu-ticker {
     width: min(100%, 620px);
+    flex: 0 0 auto !important;
   }
 }
