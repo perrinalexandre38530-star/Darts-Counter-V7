@@ -6011,3 +6011,92 @@ html[data-msc-orientation="landscape"]
     height: 74px !important;
   }
 }
+
+
+/* MSS HOME V8: same diameter/axis for Awena and Sport + additional top-right house promo */
+/* Existing organisation control stays on the LEFT; only its vertical center is
+   aligned with the two right controls. Awena's 58px button is bottom-aligned
+   inside a 74px launcher, hence the 16px top compensation. */
+@media (orientation: landscape) {
+  html[data-msc-orientation="landscape"]:has(.dc-themed-route[data-msc-route="home"]) {
+    --mss-home-orb-axis-top: max(14px, calc(var(--msc-safe-top, 0px) + 13px));
+    --mss-home-orb-right-edge: max(14px, calc(var(--msc-safe-right, 0px) + 14px));
+    --mss-home-orb-diameter: 58px;
+  }
+  html[data-msc-orientation="landscape"]:has(.dc-themed-route[data-msc-route="home"])
+  [data-mss-header-docked="1"][data-mss-floating-control="sport-switch"] {
+    top: var(--mss-home-orb-axis-top) !important;
+    right: var(--mss-home-orb-right-edge) !important;
+    bottom: auto !important;
+    left: auto !important;
+    transform: none !important;
+    width: var(--mss-home-orb-diameter) !important;
+    height: var(--mss-home-orb-diameter) !important;
+    min-width: var(--mss-home-orb-diameter) !important;
+    min-height: var(--mss-home-orb-diameter) !important;
+    padding: 0 !important;
+  }
+  html[data-msc-orientation="landscape"]:has(.dc-themed-route[data-msc-route="home"])
+  [data-mss-header-docked="1"][data-mss-floating-control="sport-switch"] > img {
+    width: var(--mss-home-orb-diameter) !important;
+    height: var(--mss-home-orb-diameter) !important;
+    max-width: var(--mss-home-orb-diameter) !important;
+    max-height: var(--mss-home-orb-diameter) !important;
+    object-fit: contain !important;
+  }
+  html[data-msc-orientation="landscape"]:has(.dc-themed-route[data-msc-route="home"])
+  [data-mss-header-docked="1"][data-mss-floating-control="awena-launcher"] {
+    top: calc(var(--mss-home-orb-axis-top) - 16px) !important;
+    right: calc(var(--mss-home-orb-right-edge) + var(--mss-home-orb-diameter) + 16px) !important;
+    bottom: auto !important;
+    left: auto !important;
+    width: 74px !important;
+    height: 74px !important;
+    transform: none !important;
+  }
+  html[data-msc-orientation="landscape"]:has(.dc-themed-route[data-msc-route="home"])
+  [data-mss-header-docked="1"][data-mss-floating-control="workspace-switch"] {
+    top: calc(var(--mss-home-orb-axis-top) + 2px) !important;
+    /* Its original left coordinate must stay untouched. */
+  }
+}
+
+/* The new TOP banner is house content, never a third native AdMob slot.
+   The right panel now has 4 children: top promo / carousel / details / bottom. */
+@media (orientation: landscape) and (min-width: 840px) and (min-height: 650px) {
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .dc-themed-route[data-msc-route="home"] .msc-home-secondary > .msc-home-right-house-promo--top {
+    margin-top: 0 !important;
+    margin-bottom: 10px !important;
+    min-height: 58px !important;
+    max-height: 68px !important;
+  }
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .dc-themed-route[data-msc-route="home"] .msc-home-secondary > :nth-child(2) {
+    display: block !important;
+    flex: 0 0 auto !important;
+    min-height: auto !important;
+    margin-bottom: 0 !important;
+  }
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .dc-themed-route[data-msc-route="home"] .msc-home-secondary > :nth-child(3) {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    margin-bottom: 0 !important;
+    box-sizing: border-box !important;
+  }
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .dc-themed-route[data-msc-route="home"] .msc-home-secondary > :nth-child(3) > div {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    align-items: stretch !important;
+  }
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .dc-themed-route[data-msc-route="home"] .msc-home-secondary > :nth-child(3) > div > div {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+  }
+}
