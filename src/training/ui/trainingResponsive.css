@@ -1918,3 +1918,72 @@ body:has(.mssTrainingHub [role="dialog"][aria-modal="true"]) [data-mss-floating-
   .mssTrainingHub:is([data-active-tab="diagnosis"],[data-active-tab="progress"])[data-view-mode="essential"] .mssTrainingSimplePanel>.mssTrainingHomeTiles{gap:5px!important;}
   .mssTrainingHub:is([data-active-tab="diagnosis"],[data-active-tab="progress"])[data-view-mode="essential"] .mssTrainingHomeTile small{display:none!important;}
 }
+
+
+/* Academy P6: one measured viewport, a fixed title and tab rail, and a
+   SEPARATE bounded scroll region for everything below. The page itself never
+   scrolls underneath the fixed bottom-nav. This replaces earlier P3 overflow. */
+@media (max-width:700px) {
+  .mssTrainingShell:has(.mssTrainingHub[data-active-tab="academy"]){
+    box-sizing:border-box!important;
+    height:var(--mss-training-fit-height, calc(100dvh - 156px))!important;
+    min-height:0!important;
+    max-height:var(--mss-training-fit-height, calc(100dvh - 156px))!important;
+    padding-bottom:0!important;
+    overflow:hidden!important;
+    display:flex!important;
+    flex-direction:column!important;
+  }
+  .mssTrainingShell:has(.mssTrainingHub[data-active-tab="academy"])>div:nth-child(2){
+    display:flex!important;flex-direction:column!important;
+    flex:1 1 0%!important;height:0!important;
+    min-height:0!important;overflow:hidden!important;
+    padding:0!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"]{
+    display:flex!important;flex-direction:column!important;
+    flex:1 1 0%!important;height:0!important;
+    min-height:0!important;max-height:100%!important;
+    padding:0 10px!important;
+    gap:4px!important;overflow:hidden!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"]>.mssTrainingHubPrimaryNav{
+    flex:0 0 auto!important;position:relative!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"]>.mssAwenaAcademy{
+    box-sizing:border-box!important;display:flex!important;
+    flex:1 1 0%!important;flex-direction:column!important;
+    height:0!important;min-height:0!important;max-height:100%!important;
+    margin:0!important;padding:4px 2px 0!important;
+    overflow:hidden!important;overscroll-behavior:contain;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAwenaAcademy>.mssAcademyHero,
+  .mssTrainingHub[data-active-tab="academy"] .mssAwenaAcademy>.mssAcademyTabs,
+  .mssTrainingHub[data-active-tab="academy"] .mssAwenaAcademy>.mssAcademyVoiceNotice{
+    flex:0 0 auto!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAwenaAcademy>.mssAcademyContent{
+    box-sizing:border-box!important;
+    display:flex;flex-direction:column;
+    flex:1 1 0%!important;
+    height:0!important;min-height:0!important;max-height:100%!important;
+    margin:0!important;padding:5px 2px 12px!important;
+    overflow-x:hidden!important;overflow-y:auto!important;
+    overscroll-behavior-y:contain!important;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(255,159,139,.28) transparent;
+    scroll-padding-bottom:16px;
+  }
+}
+/* In landscape the same scrolling rules apply, with no portrait-only
+   100dvh min-height that could push content behind navigation. */
+@media (orientation:landscape) and (max-height:650px){
+  .mssTrainingShell:has(.mssTrainingHub[data-active-tab="academy"]){
+    height:var(--mss-training-fit-height,calc(100dvh - 16px))!important;
+    min-height:0!important;
+    max-height:var(--mss-training-fit-height,calc(100dvh - 16px))!important;
+    padding-bottom:0!important;
+    overflow:hidden!important;
+  }
+}
