@@ -69,11 +69,19 @@ function coachForProfile(profileId: string | null | undefined, priorityFamily?: 
 }
 
 
+// Book-outline matching MSS BottomNav strokes and geometry.
+function AcademyBookIcon({ size=22 }: { size?:number }) {
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 5.2C9.2 3.6 6.1 3.7 3 4.7v14.2c3.1-1 6.2-1.1 9 .6 2.8-1.7 5.9-1.6 9-.6V4.7c-3.1-1-6.2-1.1-9 .5Z"/>
+    <path d="M12 5.2v14.3"/>
+  </svg>;
+}
+
 // Fenêtre MSS : le portail évite le clipping des conteneurs Academy/BottomNav.
 // Les onglets restent en place sous la fenêtre, sans sous-page supplémentaire.
 function AcademyFloatingPanel({ title, icon = "home", onClose, children }: {
   title: string;
-  icon?: React.ComponentProps<typeof BottomNavIcon>["name"];
+  icon?: React.ComponentProps<typeof BottomNavIcon>["name"] | "book";
   onClose: () => void;
   children: React.ReactNode;
 }) {
@@ -124,7 +132,7 @@ function AcademyFloatingPanel({ title, icon = "home", onClose, children }: {
     <div className="mssAcademyFloatingBackdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="mssAcademyFloatingSheet mssAwenaAcademy mssAcademyP15 mssAcademyP22" ref={panelRef} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <header className="mssAcademyFloatingHeader">
-          <span className="mssAcademyFloatingIcon" aria-hidden="true"><BottomNavIcon name={icon} size={21}/></span>
+          <span className="mssAcademyFloatingIcon" aria-hidden="true">{icon === "book" ? <AcademyBookIcon size={21}/> : <BottomNavIcon name={icon} size={21}/>}</span>
           <strong>{title}</strong>
           <button type="button" className="mssAcademyFloatingClose" aria-label={`Fermer ${title}`} onClick={onClose}>×</button>
         </header>
@@ -138,6 +146,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
   const [screen, setScreen] = React.useState<AcademyScreen>("learn");
   const [progressView,setProgressView]=React.useState<"summary"|"lessons"|"coach"|"finish">("summary");
   const [showLibrary,setShowLibrary]=React.useState(false);
+  const [progressSummaryOpen,setProgressSummaryOpen] = React.useState(false);
   const [floatingPanel, setFloatingPanel] = React.useState<null | "catalog" | "week" | "finish-tip">(null);
   const [filtersOpen,setFiltersOpen]=React.useState(false);
   const [finishPracticeTarget, setFinishPracticeTarget] = React.useState<string | null>(null);
@@ -279,6 +288,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
   };
   const beginLesson = (next: AcademyLesson, skipTheory = false, coachStep: number | null = null) => {
     setFloatingPanel(null);
+    setProgressSummaryOpen(false);
     setProgressView("summary");
     void awenaVoice.stop(); voiceSeq.current += 1;
     setCoachActiveStep(coachStep);
@@ -340,6 +350,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
     }
   };
   const switchScreen = (next: AcademyScreen) => {
+    setProgressSummaryOpen(false);
     setShowLibrary(false);
     setFloatingPanel(null); setProgressView("summary");
     void awenaVoice.stop(); voiceSeq.current += 1;
@@ -487,12 +498,12 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
 
     <div key={screen} className="mssAcademyContent" role="region" aria-label="Contenu de la rubrique Académie" tabIndex={0} data-academy-workspace={lesson ? "lesson" : round.length && !roundFinished ? "quiz" : "overview"}>
     {!lesson && (screen === "learn" || screen === "practice") && <>
-      {!showLibrary && <div className="mssAcademyBanner">
+      {!showLibrary && <div className={`mssAcademyBanner ${screen === "practice" ? "mssAcademyPracticeBanner" : ""}`}>
         <div className="mssAcademyBannerIcon" aria-hidden="true"><BottomNavIcon name={screen === "practice" ? "games" : "home"} size={22} /></div>
-        <div><small>REPRENDRE MON PARCOURS · {attempted}/{CATALOGUE.length}</small><strong>{recommended.title}</strong>
+        <div><small>{screen === "practice" ? "ENTRAÎNEMENT CONSEILLÉ" : "REPRENDRE MON PARCOURS"} · {attempted}/{CATALOGUE.length}</small><strong>{recommended.title}</strong>
           
           {reviewInsights.due > 0 && <span className="mssAcademyReminder">{reviewInsights.due} question{reviewInsights.due > 1 ? "s" : ""} à revoir avec Awena</span>}</div>
-        <button type="button" onClick={() => beginLesson(recommended, screen === "practice")}>COMMENCER ›</button>
+        <button type="button" onClick={() => beginLesson(recommended, screen === "practice")}>{screen === "practice" ? "LANCER ›" : "COMMENCER ›"}</button>
       </div>
       }
       {screen === "learn" && !showLibrary && <button type="button" className="mssAcademyCoach mssAcademyWeekP13 mssAcademyWeekLaunch" aria-haspopup="dialog" aria-expanded={floatingPanel === "week"} onClick={() => setFloatingPanel("week")}><BottomNavIcon name="agenda" size={22}/> <span>PROGRAMME DE LA SEMAINE</span><strong>{coachDone}/3</strong></button>}
@@ -505,12 +516,20 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         <div className="mssAcademyCoachTrack" role="progressbar" aria-label="Avancement du programme hebdomadaire" aria-valuemin={0} aria-valuemax={3} aria-valuenow={coachDone}>
           <span style={{ width: `${coachDone / 3 * 100}%` }} />
         </div>
-        <div className="mssAcademyCoachSteps" role="group" aria-label="Choisir une séance de la semaine">
+        <div className="mssAcademyCoachSteps mssAcademyWeekCalendar" role="group" aria-label="Agenda des trois séances conseillées cette semaine">
           {coachPlan.steps.map((step, index) => <button key={step.id} type="button" onClick={() => setCoachSelectedIndex(index)}
             className={`${index === coachSelectedIndex ? "active" : ""} ${step.completedAt !== null ? "done" : ""}`}
             aria-label={`Séance ${index + 1} : ${step.title}${step.completedAt !== null ? ", réalisée" : ""}`} aria-pressed={index === coachSelectedIndex}>
             <span aria-hidden="true"><BottomNavIcon name={COACH_ICONS[step.action]} size={18} /></span>
-            <span>SÉANCE {index + 1}</span><b aria-hidden="true">{step.completedAt !== null ? "✓" : index === coachSelectedIndex ? "•" : ""}</b>
+            <span className="mssAcademyWeekDay">{["LUN","MER","VEN"][index] || "JOUR"}</span>
+            <strong className="mssAcademyWeekDayNumber">{(() => {
+              const today = new Date();
+              const monday = new Date(today);
+              monday.setDate(today.getDate() - ((today.getDay()+6)%7) + index*2);
+              return String(monday.getDate()).padStart(2,"0");
+            })()}</strong>
+            <span className="mssAcademyWeekSession">SÉANCE {index + 1}</span>
+            <b aria-hidden="true">{step.completedAt !== null ? "✓" : index === coachSelectedIndex ? "•" : ""}</b>
           </button>)}
         </div>
         <div className="mssAcademyCoachDetail">
@@ -531,13 +550,13 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         <button type="button" onClick={() => openFinishCourse(screen === "practice")}>DÉCOUVRIR ›</button>
       </div>
       }
-      {!showLibrary && finishPriority && finishSuggestedLesson && <button type="button" className="mssAcademyCoach mssAcademyWeekP13 mssAcademyWeekLaunch" aria-haspopup="dialog" aria-expanded={floatingPanel === "finish-tip"} onClick={()=>setFloatingPanel("finish-tip")}><BottomNavIcon name="stats" size={22}/> CONSEIL FINISH DO <span className="mssAcademyWeekChevron">›</span></button>}
+      {!showLibrary && screen === "learn" && finishPriority && finishSuggestedLesson && <button type="button" className="mssAcademyCoach mssAcademyWeekP13 mssAcademyWeekLaunch" aria-haspopup="dialog" aria-expanded={floatingPanel === "finish-tip"} onClick={()=>setFloatingPanel("finish-tip")}><BottomNavIcon name="stats" size={22}/> CONSEIL FINISH DO <span className="mssAcademyWeekChevron">›</span></button>}
       {floatingPanel === "finish-tip" && finishPriority && finishSuggestedLesson && <AcademyFloatingPanel title="CONSEIL FINISH DO" icon="games" onClose={()=>setFloatingPanel(null)}><p className="mssAcademyFloatingDescription">{finishPriority.label} · {finishPriority.hits}/{finishPriority.attempts} touches</p><button type="button" className="mssAcademyLibraryButton" onClick={()=>beginLesson(finishSuggestedLesson,screen==="practice")}>{finishSuggestedLesson.title} ›</button></AcademyFloatingPanel>}
       <button className="mssAcademyLibraryButton" type="button" aria-haspopup="dialog" aria-expanded={floatingPanel === "catalog"} onClick={()=>{
         setFinishOnly(false);setFamilyFilter("all");setLevelFilter("all");setSearch("");
         setLessonPage(0);setFiltersOpen(false);setFloatingPanel("catalog");
-      }}><BottomNavIcon name="games" size={22}/>CATALOGUE DES LEÇONS</button>
-      {floatingPanel === "catalog" && <AcademyFloatingPanel title={finishOnly ? "FINISH DO" : "CATALOGUE DES LEÇONS"} icon="games" onClose={()=>{setFloatingPanel(null);setFiltersOpen(false);}}>
+      } }><AcademyBookIcon size={22}/>CATALOGUE DES LEÇONS</button>
+      {floatingPanel === "catalog" && <AcademyFloatingPanel title={finishOnly ? "FINISH DO" : "CATALOGUE DES LEÇONS"} icon="book" onClose={()=>{setFloatingPanel(null);setFiltersOpen(false);}}>
         {renderList(screen === "practice")}
       </AcademyFloatingPanel>}
     </>}
