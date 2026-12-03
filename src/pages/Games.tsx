@@ -1801,7 +1801,7 @@ export default function Games({ setTab, params }: Props) {
 
   return (
     <div
-      className={`msc-landscape-page-shell msc-games-layout${isSamsungSharedTv && gamesView === "hub" ? " mss-tv-games-hub-mode" : ""}`}
+      className={`msc-landscape-page-shell msc-games-layout mss-games-hub-p26${isSamsungSharedTv && gamesView === "hub" ? " mss-tv-games-hub-mode" : ""}`}
       style={{
         minHeight: "100vh",
         padding: 16,
