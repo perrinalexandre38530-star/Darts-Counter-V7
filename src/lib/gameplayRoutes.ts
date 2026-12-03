@@ -5,7 +5,8 @@ const GAMEPLAY_ROUTE_ALIASES = new Set<string>([
   "x01",
   "cricket",
   "training_clock",
-  "training_mode",
+  // training_mode is a shared configuration + play route; its live phase is
+  // published explicitly by TrainingModePage. Menus must keep music playing.
   "x01_device_camera",
 
   // Active scoring/training screens with historical route names.
@@ -40,11 +41,11 @@ export type GameplayRouteStateDetail = {
  * This lets persistent audio stop synchronously on the same navigation action
  * that launches a game, rather than one render later.
  */
-export function publishGameplayRouteState(routeLike: unknown): GameplayRouteStateDetail {
+export function publishGameplayRouteState(routeLike: unknown, gameplayOverride?: boolean): GameplayRouteStateDetail {
   const route = String(routeLike || "").trim();
   const detail: GameplayRouteStateDetail = {
     route,
-    gameplay: isGameplayRouteName(route),
+    gameplay: typeof gameplayOverride === "boolean" ? gameplayOverride : isGameplayRouteName(route),
   };
 
   if (typeof document !== "undefined") {
