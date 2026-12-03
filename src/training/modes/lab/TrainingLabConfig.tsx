@@ -455,7 +455,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
     };
     measure();
     const observer = new ResizeObserver(measure);
-    const shell = hub?.closest<HTMLElement>(".mssTrainingShell");
+    const shell = document.querySelector<HTMLElement>('.mssTrainingShell:has(.mssTrainingHub[data-active-tab="exercises"])');
     if (shell) observer.observe(shell);
     window.addEventListener("resize", measure);
     window.visualViewport?.addEventListener("resize", measure);
