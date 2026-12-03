@@ -877,7 +877,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
 
           <div className="mssTrainingHubNavAnchor" aria-hidden="true" />
           <PrimaryNav items={tabs} activeId={tab} onChange={(id) => { if (id === tab) return; setViewMode("essential"); setTab(id as HubTab); setSessionPage(0); setPausedPage(0); setSessionsView("completed"); setCatalogFiltersOpen(false);  }} />
-          {(tab === "program" || tab === "exercises") && <div className="mssTrainingUtilityRow">
+          {(tab === "program" || tab === "exercises") && viewMode === "complete" && <div className="mssTrainingUtilityRow">
             
             {viewMode === "complete" && <button className="mssTrainingIconButton" type="button" onClick={()=>setViewMode("essential")}>‹ RETOUR</button>}
           </div>}
