@@ -145,9 +145,12 @@ function TickerOverlay({ src }: { src?: string | null }) {
           right: 0,
           top: 0,
           bottom: 0,
-          width: "75%",
-          opacity: 0.22,
+          width: "89%",
+          opacity: 0.34,
           overflow: "hidden",
+          // Real transparency mask (not an abrupt rectangle starting at 25%).
+          WebkitMaskImage: "linear-gradient(90deg, transparent 0%, rgba(0,0,0,.08) 8%, rgba(0,0,0,.38) 27%, rgba(0,0,0,.86) 53%, black 70%)",
+          maskImage: "linear-gradient(90deg, transparent 0%, rgba(0,0,0,.08) 8%, rgba(0,0,0,.38) 27%, rgba(0,0,0,.86) 53%, black 70%)",
         }}
       >
         <img
@@ -164,18 +167,7 @@ function TickerOverlay({ src }: { src?: string | null }) {
           draggable={false}
         />
 
-        {/* ✅ fondu gauche */}
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: "45%",
-            background:
-              "linear-gradient(90deg, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.55) 40%, rgba(0,0,0,0.0) 100%)",
-          }}
-        />
+        {/* Left edge fades through the alpha mask above; no hard overlay seam. */}
 
         {/* ✅ fondu droit */}
         <div
