@@ -2,10 +2,13 @@ import React from 'react';
 import { PlayerDartBadge, x01GetCachedPickerDartSets } from '../../pages/X01ConfigV3';
 import { getFavoriteDartSetForProfile } from '../../lib/dartSetsStore';
 export type TrainingSetSnapshot = { id: string; name: string; weightGrams?: number };
+export function trainingSetFull(profileId: string, id: string, profiles: any[] = []) {
+  const visible = x01GetCachedPickerDartSets(profileId, profiles);
+  const preferred = getFavoriteDartSetForProfile(profileId);
+  return id === '__none__' ? null : id ? visible.find(set => set.id === id || set.aliasIds?.includes(id) || set.duplicateIds?.includes(id)) || null : visible.find(set => set.id === preferred?.id) || visible.find(set => set.isFavorite) || visible[0] || null;
+}
 export function trainingSetSnapshot(profileId: string, id: string, profiles: any[] = []): TrainingSetSnapshot | null {
-  const visible=x01GetCachedPickerDartSets(profileId,profiles);
-  const preferred=getFavoriteDartSetForProfile(profileId);
-  const set = id === "__none__" ? undefined : id ? visible.find(s => s.id === id || s.aliasIds?.includes(id) || s.duplicateIds?.includes(id)) : visible.find(s=>s.id===preferred?.id)||visible.find(s=>s.isFavorite)||visible[0];
+  const set = trainingSetFull(profileId, id, profiles);
   return set ? {id: set.id, name: set.name, weightGrams: set.weightGrams} : null;
 }
 const EMPTY_PROFILES: any[] = [];

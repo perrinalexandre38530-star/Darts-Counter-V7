@@ -1,4 +1,5 @@
 import React from "react";
+import { publishGameplayRouteState } from "../lib/gameplayRoutes";
 import FinishDoTraining from "../training/modes/finish/FinishDoTraining";
 import { useAuthOnline } from "../hooks/useAuthOnline";
 import { useCurrentProfile } from "../hooks/useCurrentProfile";
@@ -111,6 +112,12 @@ export default function TrainingModePage({ modeId, onExit, profiles, initialChal
   const currentProfile = useCurrentProfile();
   const id = canonicalTrainingId(modeId);
   const [phase, setPhase] = React.useState<"config" | "play" | "summary">("config");
+  // The training route hosts both the Centre d'entraînement menu and playable
+  // exercises. Only PLAY should silence the persistent navigation soundtrack.
+  // This also restores navigation music when an exercise returns to its menu.
+  React.useEffect(() => {
+    publishGameplayRouteState("training_mode", phase === "play");
+  }, [phase]);
   const [config, setConfig] = React.useState<any>(() => getLastConfig(id));
   const [participantIndex, setParticipantIndex] = React.useState(0);
   const [summary, setSummary] = React.useState<TrainingGroupSession | null>(null);

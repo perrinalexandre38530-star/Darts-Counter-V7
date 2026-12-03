@@ -5,7 +5,9 @@ import { summarizeExercise } from "../../stats/trainingExerciseSummary";
 import TrainingProgressOverview from "../../ui/TrainingProgressOverview";
 import { acceptPerformancePlan } from "../../../lib/x01PerformanceCoach";
 import { compatiblePlanReplacement, trainingFamilyDifficulty } from "../../catalog/trainingPlanBalance";
-import TrainingDartSetChoice, { trainingSetSnapshot } from "../../ui/TrainingDartSetChoice";
+import TrainingDartSetChoice, { trainingSetSnapshot, trainingSetFull } from "../../ui/TrainingDartSetChoice";
+import DartSetImage from "../../../components/DartSetImage";
+import cricketDartSvg from "../../../ui_assets/cricket-dart.svg";
 import React from "react";
 import TrainingHistoryCompare from "../../ui/TrainingHistoryCompare";
 import TrainingTargetDiagnostics from "../../ui/TrainingTargetDiagnostics";
@@ -83,6 +85,19 @@ type TodayPanel = "plan" | "challenge" | "assessment";
 const TRAINING_CENTER_MIN_HEIGHT = "0px";
 
 
+// Réutilisation exacte du visuel SVG officiel de Cricket : aucune fléchette redessinée.
+function SmallDartIcon({ size = 27 }: { size?: number }) {
+  return <span aria-hidden="true" style={{
+    display: "block", width: size, height: size,
+    backgroundColor: "currentColor",
+    WebkitMaskImage: `url("${cricketDartSvg}")`,
+    maskImage: `url("${cricketDartSvg}")`,
+    WebkitMaskSize: "contain", maskSize: "contain",
+    WebkitMaskRepeat: "no-repeat", maskRepeat: "no-repeat",
+    WebkitMaskPosition: "center", maskPosition: "center",
+  }} />;
+}
+
 type CompactNavItem = { id: string; label: string; icon: string; status?: string };
 
 function CompactIconNav({ items, activeId, onChange, tone = "cyan" }: { items: CompactNavItem[]; activeId: string; onChange: (id: string) => void; tone?: "cyan" | "green" | "purple" | "gold" }) {
@@ -105,12 +120,20 @@ function CompactIconNav({ items, activeId, onChange, tone = "cyan" }: { items: C
 }
 
 function PrimaryNav({ items, activeId, onChange }: { items: CompactNavItem[]; activeId: string; onChange: (id: string) => void }) {
-  return <div className="mssTrainingHubPrimaryNav" style={{ display: "flex", gap: 6, padding: "8px 0 10px", borderBottom: "1px solid rgba(255,255,255,.08)", position: "sticky", top: "var(--mss-training-header-height, 92px)", zIndex: 4, background: "#080a10" }}>
-    {items.map((item) => {
+  return <div className="mssTrainingHubPrimaryNav" role="tablist" aria-label="Rubriques du centre d’entraînement">
+    {items.map(item => {
       const active = item.id === activeId;
-      return <button key={item.id} type="button" onClick={() => onChange(item.id)} aria-label={item.label} aria-pressed={active} title={item.label} style={{ flex: "1 1 0", minWidth: 0, minHeight: 54, padding: "7px 4px", border: "none", borderRadius: 12, background: active ? "rgba(255,142,112,.09)" : "transparent", color: active ? "#eafcff" : "rgba(234,252,255,.58)", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 5, boxShadow: active ? "inset 0 -2px 0 rgba(255,142,112,.78)" : "none" }}>
-        <HubGlyph name={item.icon} size={23} />
-        <span style={{ fontSize: 10, lineHeight: 1.15, fontWeight: 850, textAlign:"center", maxWidth: "100%" }}>{item.label}</span>
+      return <button key={item.id} role="tab" type="button" onClick={() => onChange(item.id)}
+        aria-label={item.label} aria-selected={active} aria-pressed={active} title={item.label}
+        style={{ flex: active ? "1 1 auto" : "0 0 clamp(32px,8vw,46px)", minWidth: 0, minHeight: 44,
+          padding: active ? "6px 9px" : "6px 2px", border: "none", borderRadius: 12,
+          background: active ? "rgba(255,142,112,.11)" : "transparent",
+          color: active ? "#ffb4a4" : "rgba(234,252,255,.58)", cursor: "pointer",
+          display: "flex", flexDirection: "row", alignItems: "center", justifyContent: "center",
+          gap: active ? 5 : 0, whiteSpace: "nowrap", overflow: "hidden",
+          boxShadow: active ? "inset 0 -2px 0 rgba(255,142,112,.78)" : "none" }}>
+        <HubGlyph name={item.icon} size={21} />
+        {active && <span className="mssTrainingActiveTabLabel">{item.label}</span>}
       </button>;
     })}
   </div>;
@@ -195,6 +218,16 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
     setSettingsState({owner:accountParticipantId,value:saveProgramSettings(accountParticipantId,patch,settings)});
   };
   const dartSetId=settings.dartSetId;
+  const [dartSetRevision, refreshDartSet] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => {
+    const refresh = () => refreshDartSet();
+    ["dc-dartsets-updated", "dc-user-media-restored", "dc-background-restore-finished", "storage"].forEach(event => window.addEventListener(event, refresh));
+    return () => ["dc-dartsets-updated", "dc-user-media-restored", "dc-background-restore-finished", "storage"].forEach(event => window.removeEventListener(event, refresh));
+  }, []);
+  const selectedDartSet = React.useMemo(
+    () => accountParticipantId ? trainingSetFull(accountParticipantId, dartSetId, profiles) : null,
+    [accountParticipantId, dartSetId, profiles, dartSetRevision]
+  );
   const setDartSetId=(id:string)=>updateSettings({dartSetId:id});
   const onStart = React.useCallback((cfg:any)=>launchTraining({...cfg,dartSetsByParticipant:cfg.resumeExerciseDraft ? {[accountParticipantId]:cfg.resumeExerciseDraft.dartSet ?? null} : cfg.resumeStepIndex != null ? (cfg.dartSetsByParticipant || {}) : {[accountParticipantId]:trainingSetSnapshot(accountParticipantId,dartSetId,profiles)}}),[launchTraining,accountParticipantId,dartSetId,profiles]);
   const accountParticipant = React.useMemo(() => accountParticipantId ? {
@@ -321,6 +354,68 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   }, [coachProgram, preferences.favoritePrograms]);
 
   const [tab, setTab] = React.useState<HubTab>(initialChallengeCatalog ? "exercises" : "program");
+
+  // TRAINING SAFE VIEWPORT: the same React component stays mounted while the
+  // user switches Aujourd'hui / Académie / Exercices / Séances / etc.
+  // Therefore a mount-only measurement becomes stale when entering Académie
+  // again. Re-measure every tab transition and each geometry/viewport change.
+  React.useLayoutEffect(() => {
+    const shell = document.querySelector<HTMLElement>(".mssTrainingShell:has(.mssTrainingHub)");
+    if (!shell) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!shell.isConnected) return;
+        const nav = document.querySelector<HTMLElement>(".bottom-nav");
+        const top = shell.getBoundingClientRect().top;
+        const navRect = nav?.getBoundingClientRect();
+        // visualViewport is important on Android browser custom tabs and
+        // dynamic toolbars; the fixed app bottom nav is the hard lower limit.
+        const viewportBottom = window.visualViewport
+          ? window.visualViewport.offsetTop + window.visualViewport.height
+          : window.innerHeight;
+        const navTop = navRect && navRect.height > 0 && navRect.top >= 0
+          ? Math.min(navRect.top, viewportBottom)
+          : viewportBottom;
+        const available = Math.max(100, Math.floor(navTop - top - 4));
+        const next = `${available}px`;
+        if (shell.style.getPropertyValue("--mss-training-fit-height") !== next) {
+          shell.style.setProperty("--mss-training-fit-height", next);
+        }
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    const nav = document.querySelector<HTMLElement>(".bottom-nav");
+    const header = shell.firstElementChild;
+    const tabs = shell.querySelector(".mssTrainingHubPrimaryNav");
+    if (nav) observer.observe(nav);
+    if (header) observer.observe(header);
+    if (tabs) observer.observe(tabs);
+    window.addEventListener("resize", measure, { passive: true });
+    window.addEventListener("scroll", measure, { passive: true });
+    window.visualViewport?.addEventListener("resize", measure, { passive: true });
+    window.visualViewport?.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("orientationchange", measure);
+    window.addEventListener("pageshow", measure);
+    const onVisible = () => { if (!document.hidden) measure(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("scroll", measure);
+      window.removeEventListener("orientationchange", measure);
+      window.removeEventListener("pageshow", measure);
+      document.removeEventListener("visibilitychange", onVisible);
+      // Do not wipe the measured height between tab changes: the new layout
+      // effect replaces it before paint. It is only an inline style on shell.
+    };
+  }, [tab]);
+
   const [programPanel, setProgramPanel] = React.useState<ProgramPanel>("today");
   const [progressPanel, setProgressPanel] = React.useState<ProgressPanel>("overview");
   const [exercisePanel, setExercisePanel] = React.useState<ExercisePanel>(initialChallengeCatalog ? "challenge" : "catalog");
@@ -335,12 +430,20 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const [todayPanel, setTodayPanel] = React.useState<TodayPanel>("plan");
   const [viewMode, setViewMode] = React.useState<TrainingViewMode>("essential");
   const [sessionPage,setSessionPage] = React.useState(0);
+  // One or two session summaries per screen, based on the real space above
+  // the bottom navigation. Expanded statistics remain in a bounded inner view.
+  const [sessionPageSize,setSessionPageSize] = React.useState(2);
   const [sessionsView,setSessionsView] = React.useState<"completed"|"paused">("completed");
   const [pausedPage,setPausedPage] = React.useState(0);
   const [catalogPage,setCatalogPage] = React.useState(0);
+  // Visible items depend on the space above BottomNav: never hide page 1's
+  // pagination or let the exercise cards slide behind the footer.
+  const [catalogPageSize,setCatalogPageSize] = React.useState(3);
+
   const [favoritePage,setFavoritePage] = React.useState(0);
   React.useEffect(()=>setFavoritePage(0),[accountParticipantId]);
   const [catalogFiltersOpen,setCatalogFiltersOpen] = React.useState(false);
+
   const isCompleteView = () => viewMode === "complete";
   const [showQuickGuide, setShowQuickGuide] = React.useState(() => {
     return false;
@@ -357,6 +460,43 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const [dailyQueueRevision, setDailyQueueRevision] = React.useState(0);
   const [expandedTrainingSessionId, setExpandedTrainingSessionId] = React.useState<string | null>(null);
   const [exerciseDetailId, setExerciseDetailId] = React.useState<string | null>(() => initialDetailExerciseId && TRAINING_EXERCISE_CATALOG.some((e) => e.id === initialDetailExerciseId) ? initialDetailExerciseId : null);
+  React.useLayoutEffect(() => {
+    if (tab !== "exercises" || exercisePanel !== "catalog" || exerciseDetailId) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const hub = document.querySelector<HTMLElement>('.mssTrainingHub[data-active-tab="exercises"]');
+        const root = hub?.querySelector<HTMLElement>(".mssTrainingExercisesView");
+        const rows = root?.querySelector<HTMLElement>(".mssTrainingCatalogRowsP13");
+        if (!root || !rows) return;
+        const bounds = root.getBoundingClientRect();
+        const top = rows.getBoundingClientRect().top;
+        const footer = document.querySelector<HTMLElement>(".bottom-nav");
+        const footerTop = footer && footer.getBoundingClientRect().height > 0
+          ? footer.getBoundingClientRect().top
+          : window.visualViewport?.height || window.innerHeight;
+        // Reserve room for previous/next controls; density is capped so rows
+        // remain comfortable to tap even on smaller phones.
+        const usable = Math.max(0, Math.min(bounds.bottom, footerTop - 5) - top - 48);
+        const count = Math.max(1, Math.min(5, Math.floor((usable + 6) / 67)));
+        setCatalogPageSize(old => old === count ? old : count);
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    const shell = document.querySelector<HTMLElement>('.mssTrainingShell:has(.mssTrainingHub[data-active-tab="exercises"])');
+    if (shell) observer.observe(shell);
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+    };
+  }, [tab, exercisePanel, exerciseDetailId, catalogFiltersOpen]);
+  React.useEffect(() => setCatalogPage(0), [catalogPageSize]);
   const [family, setFamily] = React.useState<TrainingExerciseFamily>(recommendedFamily);
   const firstInFamily = React.useMemo(() => TRAINING_EXERCISE_CATALOG.find((e) => e.family === family) || TRAINING_EXERCISE_CATALOG[0], [family]);
   const [exerciseId, setExerciseId] = React.useState(firstInFamily.id);
@@ -570,8 +710,44 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
     .map((exercise) => ({ exercise, draft: loadTrainingExerciseDraft(exercise.id, accountParticipantId || null) }))
     .filter((item) => hasMeaningfulTrainingExerciseDraft(item.draft)).sort((a,b)=>(b.draft?.savedAt||0)-(a.draft?.savedAt||0)), [accountParticipantId, revision]);
   const pausedCount = pausedExerciseDrafts.length + (programDraft ? 1 : 0);
-  const pausedPageCount = Math.max(1,Math.ceil(pausedExerciseDrafts.length/4));
+  const pausedPageCount = Math.max(1,Math.ceil(pausedExerciseDrafts.length/sessionPageSize));
   const currentPausedPage = Math.min(pausedPage,pausedPageCount-1);
+  React.useEffect(() => {
+    if (tab !== "sessions") return;
+    let raf = 0;
+    const measure = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const panel = document.querySelector<HTMLElement>(".mssTrainingHub[data-active-tab='sessions'] .mssTrainingSessionsP13");
+        const tabs = panel?.querySelector<HTMLElement>(".mssTrainingP25SessionTabs");
+        if (!panel || !tabs) return;
+        const nav = document.querySelector<HTMLElement>(".bottom-nav");
+        const floor = nav && nav.getBoundingClientRect().height > 0
+          ? nav.getBoundingClientRect().top : (window.visualViewport?.height || window.innerHeight);
+        const available = Math.max(0, Math.min(panel.getBoundingClientRect().bottom, floor - 5) - tabs.getBoundingClientRect().bottom - 52);
+        // Keep at least one generously sized, tappable summary. Large
+        // sessions never force additional cards under BottomNav.
+        const count = available >= 270 ? 2 : 1;
+        setSessionPageSize(old => old === count ? old : count);
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    const shell = document.querySelector<HTMLElement>(".mssTrainingShell:has(.mssTrainingHub[data-active-tab='sessions'])");
+    if (shell) observer.observe(shell);
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+    };
+  }, [tab]);
+  React.useEffect(() => {
+    setSessionPage(0);
+    setPausedPage(0);
+  }, [sessionPageSize, sessionsView]);
 
   const startExercise = () => onStart({
     exerciseId: selected.id,
@@ -694,7 +870,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   }
 
   const tabs: Array<{ id: HubTab; label: string; icon: string }> = [
-    { id: "program", label: "AUJOURD’HUI", icon: "today" },
+    { id: "program", label: "AUJOURD’HUI", icon: "sun" },
     { id: "academy", label: "ACADÉMIE", icon: "coach" },
     { id: "exercises", label: "EXERCICES", icon: "exercises" },
     { id: "sessions", label: "SÉANCES", icon: "history" },
@@ -761,7 +937,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
       bodyPadding={0}
       header={<TrainingHeader title="Centre d'entraînement" tickerId="training_center" onBack={onExit} rules={<><p>Le centre regroupe programmes guidés, exercices unitaires, diagnostic et progression.</p><p>Awena utilise tes résultats Training enregistrés pour déterminer le prochain axe à travailler.</p></>} />}
       body={
-        <div className="mssTrainingHub" data-mobile-details="open" data-active-tab={tab} data-view-mode={viewMode} style={{ width: "100%", boxSizing: "border-box", margin: 0, padding: "0 clamp(8px,1.3vw,18px) 28px", minHeight: TRAINING_CENTER_MIN_HEIGHT, display: "flex", flexDirection: "column" }}>
+        <div className="mssTrainingHub" data-mobile-details="closed" data-active-tab={tab} data-view-mode={viewMode} style={{ width: "100%", boxSizing: "border-box", margin: 0, padding: "0 clamp(8px,1.3vw,18px) 28px", minHeight: TRAINING_CENTER_MIN_HEIGHT, display: "flex", flexDirection: "column" }}>
           {performancePlan && <section style={{margin:"8px 0",padding:12,borderRadius:14,border:"1px solid rgba(255,159,139,.35)",background:"rgba(255,159,139,.07)",fontSize:12}}>
             <strong style={{color:"#ff9f8b"}}>AWENA · X01 PERFORMANCE COACH</strong><p>{performancePlan.reason}</p><p>{performancePlan.goal}</p>
             <ol style={{paddingLeft:20}}>{performancePlan.program.exerciseIds.map(id=><li key={id}>{TRAINING_EXERCISE_CATALOG.find(e=>e.id===id)?.title}</li>)}</ol>
@@ -842,6 +1018,10 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             <div style={{ marginTop: 10, fontSize: 8.8, lineHeight: 1.5, opacity: .66 }}>{nextRecommendation.body}</div>
             <button type="button" onClick={() => { setDetailSheet(null); setTab("program"); setViewMode("complete"); setProgramPanel("library"); prepareRecommendedSession(nextRecommendation.durationMin, nextRecommendation.family); }} style={{ width: "100%", marginTop: 11, padding: 10, borderRadius: 11, border: "1px solid rgba(185,156,255,.28)", background: "rgba(140,90,255,.08)", color: "inherit", fontSize: 8, fontWeight: 950, cursor: "pointer" }}>PRÉPARER CETTE SÉANCE</button>
           </FloatingDetailSheet>}
+          {detailSheet === "dartset" && <FloatingDetailSheet title="MES FLÉCHETTES" eyebrow="CHOISIR MON DARTSET" icon="precision" onClose={() => setDetailSheet(null)}>
+            {accountParticipantId ? <TrainingDartSetChoice profileId={accountParticipantId} value={dartSetId} onChange={(id) => { setDartSetId(id); setDetailSheet(null); }} profiles={profiles} /> : <p>Aucun profil actif.</p>}
+            <p style={{marginTop:12,fontSize:11,opacity:.65}}>Le set choisi s'applique aux prochains entraînements. Tu peux aussi gérer tes sets dans Profil.</p>
+          </FloatingDetailSheet>}
           {detailSheet === "plan" && <FloatingDetailSheet title="Plan du jour" eyebrow={`${dailyPlan.durationMin} MIN • ${dailyPlan.familyLabel}`} icon="today" onClose={() => setDetailSheet(null)}>
             <div style={{ fontSize: 13, lineHeight: 1.5, opacity: .72 }}>{actionCoach.body}</div>
             <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 10, marginTop: 12 }}>
@@ -864,15 +1044,15 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
 
 
           <div className="mssTrainingHubNavAnchor" aria-hidden="true" />
-          <PrimaryNav items={tabs} activeId={tab} onChange={(id) => { if (id === tab) return; setViewMode("essential"); setTab(id as HubTab); setSessionPage(0); setPausedPage(0); setSessionsView("completed"); setCatalogFiltersOpen(false); document.querySelector(".mssTrainingHubNavAnchor")?.scrollIntoView({block:"start", behavior:"instant"}); }} />
-          {(tab === "program" || tab === "exercises") && <div className="mssTrainingUtilityRow">
-            {accountParticipantId && <TrainingDartSetChoice profileId={accountParticipantId} value={dartSetId} onChange={setDartSetId} profiles={profiles} />}
+          <PrimaryNav items={tabs} activeId={tab} onChange={(id) => { if (id === tab) return; setViewMode("essential"); setTab(id as HubTab); setSessionPage(0); setPausedPage(0); setSessionsView("completed"); setCatalogFiltersOpen(false);  }} />
+          {(tab === "program" || tab === "exercises") && viewMode === "complete" && <div className="mssTrainingUtilityRow">
+            
             {viewMode === "complete" && <button className="mssTrainingIconButton" type="button" onClick={()=>setViewMode("essential")}>‹ RETOUR</button>}
           </div>}
           {viewMode === "complete" && tab !== "program" && tab !== "exercises" && <button className="mssTrainingIconButton" type="button" onClick={()=>setViewMode("essential")}>‹ RETOUR</button>}
           {tab === "academy" && <TrainingAwenaAcademy key={accountParticipantId || "guest"} participantId={accountParticipantId || null} priorityFamily={recommendedFamily} />}
           {tab === "program" && viewMode === "essential" && <div className="mssTrainingHomeV72">
-            <div className="mssTrainingHomeHero"><div className="mssTrainingHomeIdentity">{(accountParticipant?.avatarUrl||accountParticipant?.avatarDataUrl) && <img src={String(accountParticipant.avatarUrl||accountParticipant.avatarDataUrl)} alt=""/>}<div><small>MON ENTRAÎNEMENT</small><strong>{accountParticipant?.name || "Joueur"}</strong></div><button type="button" className="mssTrainingIconButton" onClick={()=>setDetailSheet("coach")} aria-label="Conseil Awena"><HubGlyph name="coach" size={24}/></button></div>
+            <div className="mssTrainingHomeHero"><div className="mssTrainingHomeIdentity">{(accountParticipant?.avatarUrl||accountParticipant?.avatarDataUrl) && <img src={String(accountParticipant.avatarUrl||accountParticipant.avatarDataUrl)} alt=""/>}<div><small>MON ENTRAÎNEMENT</small><strong>{accountParticipant?.name || "Joueur"}</strong></div><div className="mssTrainingHeroTools"><button type="button" className="mssTrainingIconButton mssTrainingDartsetHeroButton" onClick={()=>setDetailSheet("dartset")} aria-label={selectedDartSet ? `Dartset : ${selectedDartSet.name}. Changer de fléchettes` : "Choisir mon Dartset"} title={selectedDartSet?.name || "Mes fléchettes"}>{selectedDartSet ? <DartSetImage set={selectedDartSet} alt={selectedDartSet.name} preferThumb loading="eager" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:12}} fallback={<SmallDartIcon size={28}/>} /> : <SmallDartIcon size={28}/>}</button><button type="button" className="mssTrainingIconButton mssTrainingCoachHeroButton" onClick={()=>setDetailSheet("coach")} aria-label="Conseil Awena"><HubGlyph name="coach" size={29}/></button></div></div>
               <div className="mssTrainingP25Today"><strong>{programDraft ? `${programDraft.completedSteps.length}/${programDraft.exerciseIds.length}` : pausedExerciseDrafts.length ? pausedExerciseDrafts[0].exercise.title : `${dailyPlan.durationMin} min`}</strong><small>{programDraft ? "EXERCICES TERMINÉS" : pausedExerciseDrafts.length ? "EXERCICE À REPRENDRE" : `${dailyPlan.program.exerciseIds.length} EXERCICES · ${dailyPlan.familyLabel}`}</small></div>
               <button className="mssTrainingPrimaryAction" type="button" disabled={!resolved.length} onClick={()=>programDraft?resumeProgramDraft():pausedExerciseDrafts.length?(setTab("exercises"),openExerciseDetail(pausedExerciseDrafts[0].exercise.id)):startProgram(dailyPlan.program,{adaptiveDailyPlan:true,dailyPlanDateKey:dailyPlan.dateKey})}>{programDraft?"REPRENDRE LA SÉANCE":pausedExerciseDrafts.length?"REPRENDRE L’EXERCICE":"LANCER MON PLAN"}<span>›</span></button>
               {(programDraft||pausedExerciseDrafts.length>0) && <div className="mssTrainingResumeP13"><small>{programDraft?`${programDraft.programTitle}${programDraft.activeStep?` · ${programDraft.activeStep.state.darts} darts sur l’exercice en cours`:""}`:pausedExerciseDrafts[0].exercise.title}</small>{programDraft&&<button type="button" className="mssTrainingIconButton" onClick={()=>setDetailSheet("resume")}>GÉRER</button>}</div>}
@@ -884,12 +1064,12 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
               <HomeTile icon="library" label="AUTRES PROGRAMMES" onClick={()=>{setProgramSource("guided");setProgramId(coachProgram.id);setViewMode("complete");setProgramPanel("library");}}/>
             </div>
           </div>}
-          {tab === "sessions" && <section className="mssTrainingSessionsP13" style={{ paddingTop: 8 }}>
+          {tab === "sessions" && <section className="mssTrainingSessionsP13" style={{ paddingTop: 0 }}>
             <div className="mssTrainingP25SessionTabs" aria-label="Historique des entraînements">
               <button type="button" aria-pressed={sessionsView==="completed"} onClick={()=>setSessionsView("completed")}><HubGlyph name="history" size={24}/><b>TERMINÉES</b><strong>{trainingSessionCards.length}</strong></button>
               <button type="button" aria-pressed={sessionsView==="paused"} onClick={()=>setSessionsView("paused")}><HubGlyph name="today" size={24}/><b>À REPRENDRE</b><strong>{pausedCount}</strong></button>
             </div>
-            {sessionsView==="paused" && <div className="mssTrainingP25SessionList">
+            {sessionsView==="paused" && <div className="mssTrainingP25SessionList mssTrainingP25PausedSessions">
               {!pausedCount && <p className="mssTrainingP25Empty">Aucun entraînement interrompu.</p>}
             {programDraft && <div style={{ padding: 14, marginBottom: 10, borderRadius: 14, border: "1px solid rgba(255,159,139,.32)", background: "rgba(255,159,139,.06)" }}>
               <div style={{ fontSize: 9, color: "#ff9f8b", fontWeight: 950 }}>EN COURS · PROGRAMME</div>
@@ -898,7 +1078,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
               <div style={{ height: 5, borderRadius: 8, background: "rgba(255,255,255,.1)", marginTop: 10, overflow: "hidden" }}><div style={{ height: "100%", width: `${Math.min(100, programDraft.completedSteps.length / Math.max(1, programDraft.exerciseIds.length) * 100)}%`, background: "#ff9f8b" }} /></div>
               <button type="button" onClick={resumeProgramDraft} disabled={!resolved.length} style={{ marginTop: 12, padding: "10px 15px", borderRadius: 10, background: "rgba(255,159,139,.18)", color: "inherit", border: "1px solid rgba(255,159,139,.3)", fontWeight: 900, cursor: "pointer" }}>REPRENDRE LA SÉANCE</button>
             </div>}
-            {pausedExerciseDrafts.slice(currentPausedPage*4,currentPausedPage*4+4).map(({ exercise, draft }) => <div key={`draft:${exercise.id}`} style={{ padding: 13, marginBottom: 8, borderRadius: 13, border: "1px solid rgba(255,159,139,.23)", background: "rgba(255,159,139,.035)" }}>
+            {pausedExerciseDrafts.slice(currentPausedPage*sessionPageSize,currentPausedPage*sessionPageSize+sessionPageSize).map(({ exercise, draft }) => <div key={`draft:${exercise.id}`} style={{ padding: 13, marginBottom: 8, borderRadius: 13, border: "1px solid rgba(255,159,139,.23)", background: "rgba(255,159,139,.035)" }}>
               <div style={{ fontSize: 9, color: "#ff9f8b", fontWeight: 900 }}>EN COURS · EXERCICE</div>
               <div style={{ fontWeight: 900, fontSize: 12, marginTop: 4 }}>{exercise.title}</div>
               <div style={{ fontSize: 9, opacity: .6, marginTop: 5 }}>{Number(draft?.state?.darts || 0)} fléchettes · progression conservée</div>
@@ -906,11 +1086,11 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             </div>)}
             {pausedPageCount>1 && <div className="mssTrainingPagerP13"><button aria-label="Page précédente" disabled={currentPausedPage===0} onClick={()=>setPausedPage(Math.max(0,currentPausedPage-1))}>‹</button><strong>{currentPausedPage+1} / {pausedPageCount}</strong><button aria-label="Page suivante" disabled={currentPausedPage>=pausedPageCount-1} onClick={()=>setPausedPage(currentPausedPage+1)}>›</button></div>}
             </div>}
-            {sessionsView==="completed" && <div className="mssTrainingP25SessionList">
+            {sessionsView==="completed" && <div className="mssTrainingP25SessionList mssTrainingP25CompletedSessions">
 
             {!trainingSessionCards.length && <div style={{ opacity: .66, fontSize: 11, padding: 16 }}>Aucune séance terminée pour le moment.</div>}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,375px),1fr))", gap: 12 }}>
-              {trainingSessionCards.slice(Math.min(sessionPage,Math.max(0,Math.ceil(trainingSessionCards.length/4)-1))*4,Math.min(sessionPage,Math.max(0,Math.ceil(trainingSessionCards.length/4)-1))*4+4).map((card, index) => <TrainingSessionResultsCard
+              {trainingSessionCards.slice(Math.min(sessionPage,Math.max(0,Math.ceil(trainingSessionCards.length/sessionPageSize)-1))*sessionPageSize,Math.min(sessionPage,Math.max(0,Math.ceil(trainingSessionCards.length/sessionPageSize)-1))*sessionPageSize+sessionPageSize).map((card, index) => <TrainingSessionResultsCard
                 key={card.id}
                 card={card}
                 allCards={trainingSessionCards}
@@ -921,7 +1101,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
                 onToggle={() => setExpandedTrainingSessionId((id) => id === card.id ? null : card.id)}
               />)}
             </div>
-            {trainingSessionCards.length>4 && <div className="mssTrainingPagerP13"><button disabled={sessionPage===0} onClick={()=>setSessionPage(p=>Math.max(0,p-1))}>‹</button><strong>{Math.min(sessionPage+1,Math.ceil(trainingSessionCards.length/4))} / {Math.ceil(trainingSessionCards.length/4)}</strong><button disabled={sessionPage>=Math.ceil(trainingSessionCards.length/4)-1} onClick={()=>setSessionPage(p=>p+1)}>›</button></div>}
+            {trainingSessionCards.length>sessionPageSize && <div className="mssTrainingPagerP13"><button aria-label="Page précédente des séances" disabled={sessionPage===0} onClick={()=>setSessionPage(p=>Math.max(0,p-1))}>‹</button><strong>{Math.min(sessionPage+1,Math.ceil(trainingSessionCards.length/sessionPageSize))} / {Math.ceil(trainingSessionCards.length/sessionPageSize)}</strong><button aria-label="Page suivante des séances" disabled={sessionPage>=Math.ceil(trainingSessionCards.length/sessionPageSize)-1} onClick={()=>setSessionPage(p=>p+1)}>›</button></div>}
             </div>}
           </section>}
 
@@ -1244,7 +1424,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             </div>}
           </div>}
 
-          {tab === "exercises" && <div style={{ minHeight: TRAINING_CENTER_MIN_HEIGHT }}>
+          {tab === "exercises" && <div className="mssTrainingExercisesView" data-exercise-panel={exercisePanel} data-exercise-detail={detailExercise ? "1" : "0"} style={{ minHeight: 0 }}>
             {detailExercise ? <TrainingExerciseDetail exercise={detailExercise} summary={detailSessionSummary} progression={detailExerciseProgression || undefined} resumeAvailable={detailExerciseResumeAvailable} resumeLabel={detailExerciseResumeLabel} isFavorite={favoriteExerciseIds.has(detailExercise.id)} onToggleFavorite={() => toggleExerciseFavorite(detailExercise.id)} onBack={() => setExerciseDetailId(null)} onStart={() => onStart({ exerciseId: detailExercise.id, family: detailExercise.family, sessionKind: "exercise", returnExerciseDetailId: detailExercise.id, ...accountParticipantConfig })} onResume={() => { const draft = loadTrainingExerciseDraft(detailExercise.id, accountParticipantId || null); if (!draft) return; onStart({ exerciseId: detailExercise.id, family: detailExercise.family, sessionKind: "exercise", returnExerciseDetailId: detailExercise.id, resumeExerciseDraft: draft, ...accountParticipantConfig }); }} onRestart={() => { clearTrainingExerciseDraft(detailExercise.id, accountParticipantId || null); onStart({ exerciseId: detailExercise.id, family: detailExercise.family, sessionKind: "exercise", returnExerciseDetailId: detailExercise.id, ...accountParticipantConfig }); }} /> : <>
             <CompactIconNav items={[
               { id: "path", label: "PARCOURS", icon: "progress", status: `NIV. ${skillPath.currentLevel}/5` },
@@ -1268,9 +1448,9 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
               <div className="mssTrainingCatalogToolsP13"><input aria-label="Rechercher un exercice" placeholder="Toutes compétences : D16, bull…" value={catalogSearch} onChange={e=>setCatalogSearch(e.target.value)}/><button type="button" className="mssTrainingIconButton" onClick={()=>setCatalogFiltersOpen(v=>!v)} aria-expanded={catalogFiltersOpen}><HubGlyph name="skills" size={20}/> FILTRES</button></div>
               {catalogFiltersOpen && <div className="mssTrainingCatalogFiltersP13"><select aria-label="Tri" value={catalogSort} onChange={e=>setCatalogSort(e.target.value as CatalogSort)}><option value="smart">Conseillés</option><option value="name">Nom</option><option value="difficulty">Difficulté</option><option value="level">Niveau</option></select><select aria-label="Progression" value={catalogProgressFilter} onChange={e=>setCatalogProgressFilter(e.target.value as CatalogProgressFilter)}><option value="all">Tous</option><option value="new">À découvrir</option><option value="in_progress">En cours</option><option value="mastered">Maîtrisés</option></select><GameDifficultyFilter compact levels={[1,2,3,4,5]} value={difficultyFilter} onChange={v=>setDifficultyFilter(v as 0|1|2|3|4|5)} label="Difficulté"/></div>}
               <small>{visibleCatalogItems.length} exercices · {catalogSearch.trim()?"Toutes compétences":TRAINING_FAMILY_META[family].label}</small>
-              <div className="mssTrainingCatalogRowsP13">{visibleCatalogItems.slice(Math.min(catalogPage,Math.max(0,Math.ceil(visibleCatalogItems.length/5)-1))*5,Math.min(catalogPage,Math.max(0,Math.ceil(visibleCatalogItems.length/5)-1))*5+5).map(item=><TrainingExerciseListRow key={item.key} title={item.title} description={item.subtitle} icon={item.family} level={Math.max(1,Math.min(5,Number(item.difficulty)||2)) as 1|2|3|4|5} status={item.personal.mastered?"Maîtrisé":item.personal.level>0?`Niveau ${item.personal.level}/5`:"À découvrir"} onClick={()=>openExerciseDetail(item.exerciseId)}/>)}</div>
+              <div className="mssTrainingCatalogRowsP13">{visibleCatalogItems.slice(Math.min(catalogPage,Math.max(0,Math.ceil(visibleCatalogItems.length/catalogPageSize)-1))*catalogPageSize,Math.min(catalogPage,Math.max(0,Math.ceil(visibleCatalogItems.length/catalogPageSize)-1))*catalogPageSize+catalogPageSize).map(item=><TrainingExerciseListRow key={item.key} title={item.title} description={item.subtitle} icon={item.family} level={Math.max(1,Math.min(5,Number(item.difficulty)||2)) as 1|2|3|4|5} status={item.personal.mastered?"Maîtrisé":item.personal.level>0?`Niveau ${item.personal.level}/5`:"À découvrir"} onClick={()=>openExerciseDetail(item.exerciseId)}/>)}</div>
               {!visibleCatalogItems.length && <button className="mssTrainingIconButton" onClick={()=>{setCatalogSearch("");setDifficultyFilter(0);setCatalogProgressFilter("all");}}>RÉINITIALISER LES FILTRES</button>}
-              {visibleCatalogItems.length>5 && <div className="mssTrainingPagerP13"><button disabled={catalogPage===0} onClick={()=>setCatalogPage(p=>Math.max(0,p-1))}>‹</button><strong>{Math.min(catalogPage+1,Math.ceil(visibleCatalogItems.length/5))} / {Math.ceil(visibleCatalogItems.length/5)}</strong><button disabled={(catalogPage+1)*5>=visibleCatalogItems.length} onClick={()=>setCatalogPage(p=>p+1)}>›</button></div>}
+              {visibleCatalogItems.length>catalogPageSize && <div className="mssTrainingPagerP13"><button aria-label="Page précédente des exercices" disabled={catalogPage===0} onClick={()=>setCatalogPage(p=>Math.max(0,p-1))}>‹</button><strong>{Math.min(catalogPage+1,Math.ceil(visibleCatalogItems.length/catalogPageSize))} / {Math.ceil(visibleCatalogItems.length/catalogPageSize)}</strong><button aria-label="Page suivante des exercices" disabled={(catalogPage+1)*catalogPageSize>=visibleCatalogItems.length} onClick={()=>setCatalogPage(p=>p+1)}>›</button></div>}
             </div>}
             {exercisePanel === "catalog" && viewMode === "complete" && <details className="mssTrainingAdvancedP14"><summary>Plan du jour et analyses avancées</summary>
               {dailyQueueItems.length && viewMode === "complete" ? <div style={{ marginTop: 10, padding: 11, borderRadius: 14, border: "1px solid rgba(255,142,112,.18)", background: "linear-gradient(145deg,rgba(255,142,112,.055),rgba(80,255,174,.02))" }}>

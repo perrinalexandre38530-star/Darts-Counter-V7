@@ -42,7 +42,7 @@ import { hasCricketVariantPreview } from "../components/MssCricketVariantPreview
 import { dartsGameFamily, dartsGameRelatedIds, dartsGameHasAlliedFamilies, dartsFamilyGameNavigation } from "../games/dartsGameFamilies";
 import { mssGameDifficulty } from "../lib/mssVisualCharter";
 import BackDot from "../components/BackDot";
-import { PageAdBanner } from "../monetization/AdSlot";
+import { InlineAdBanner, PageAdBanner } from "../monetization/AdSlot";
 import { preloadInterstitialAd, showInterstitialAd } from "../monetization/provider";
 import X01AwenaRulesVideo from "../components/X01AwenaRulesVideo";
 import KillerAwenaRulesVideo from "../components/KillerAwenaRulesVideo";
@@ -1801,7 +1801,7 @@ export default function Games({ setTab, params }: Props) {
 
   return (
     <div
-      className={`msc-landscape-page-shell msc-games-layout${isSamsungSharedTv && gamesView === "hub" ? " mss-tv-games-hub-mode" : ""}`}
+      className={`msc-landscape-page-shell msc-games-layout${gamesView === "hub" ? " mss-games-hub-p26" : ""}${isSamsungSharedTv && gamesView === "hub" ? " mss-tv-games-hub-mode" : ""}`}
       style={{
         minHeight: "100vh",
         padding: 16,
@@ -1933,24 +1933,39 @@ export default function Games({ setTab, params }: Props) {
         </div>
       ) : null}
 
-      <PageAdBanner
-        placement="games"
-        slotKey={`page-games-darts-${gamesView}-under-header`}
-        style={{ marginBottom: 14 }}
-      />
+      <div className={gamesView === "hub" ? "mss-games-left-slot mss-games-left-ad" : undefined}>
+        <PageAdBanner
+          placement="games"
+          slotKey={`page-games-darts-${gamesView}-under-header`}
+          style={{ marginBottom: gamesView === "hub" ? 0 : 14 }}
+        />
+        {gamesView === "hub" && !isSamsungSharedTv ? (
+          <div className="mss-games-left-ad-secondary">
+            <InlineAdBanner
+              placement="games"
+              slotKey="page-games-darts-hub-landscape-second-promo"
+              compact
+              offset={1}
+              style={{ margin: 0 }}
+            />
+          </div>
+        ) : null}
+      </div>
 
       {gamesView === "all" ? renderCategoryKpis("landscape") : null}
       {gamesView === "all" ? renderSubcategoryTabs("landscape") : null}
 
 
       {(gamesView === "hub" || gamesView === "favorites") ? (
-        <NewModesTicker
-          items={newModes}
-          intervalMs={3000}
-          leftLogoSrc={newGameBadge}
-          playLogoSrc={playBadge}
-          onNavigate={(path) => navSmart(String(path || ""))}
-        />
+        <div className={gamesView === "hub" ? "mss-games-left-slot mss-games-left-news" : undefined}>
+          <NewModesTicker
+            items={newModes}
+            intervalMs={3000}
+            leftLogoSrc={newGameBadge}
+            playLogoSrc={playBadge}
+            onNavigate={(path) => navSmart(String(path || ""))}
+          />
+        </div>
       ) : null}
 
       {gamesView === "hub" && isSamsungSharedTv ? (
@@ -1983,7 +1998,7 @@ export default function Games({ setTab, params }: Props) {
       ) : null}
 
       {gamesView === "hub" && !isSamsungSharedTv ? (
-        <div className="msc-games-hub-favorite-landscape">
+        <div className="msc-games-hub-favorite-landscape mss-games-favorite-extra">
           {renderHubCard({
             title: HUB_COPY.favorites.title,
             infoTitle: HUB_COPY.favorites.infoTitle,
@@ -1995,7 +2010,7 @@ export default function Games({ setTab, params }: Props) {
         </div>
       ) : null}
 
-      {gamesView === "hub" ? <div className="msc-games-hub-quick-landscape">{renderQuickLaunchTicker("msc-games-hub-quick-card")}</div> : null}
+      {gamesView === "hub" ? <div className="msc-games-hub-quick-landscape mss-games-left-slot mss-games-left-feature">{renderQuickLaunchTicker("msc-games-hub-quick-card")}</div> : null}
       {gamesView === "all" ? <div className="msc-games-primary-quick">{renderQuickLaunchTicker("msc-games-primary-quick-card")}</div> : null}
       {gamesView === "all" ? renderCategoryKpis("portrait") : null}
       {gamesView === "all" ? renderSubcategoryTabs("portrait") : null}
@@ -2006,9 +2021,9 @@ export default function Games({ setTab, params }: Props) {
           HUB JEUX : NEW GAME + 3 cartes + lancement rapide défilant
          ============================================================ */}
       {gamesView === "hub" && !isSamsungSharedTv && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div className="msc-games-hub-favorite-portrait">
+        <div className="mss-games-right-stack" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div className="mss-games-right-cards" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div className="msc-games-hub-favorite-portrait mss-games-right-card">
               {renderHubCard({
                 title: HUB_COPY.favorites.title,
                 infoTitle: HUB_COPY.favorites.infoTitle,
@@ -2019,23 +2034,27 @@ export default function Games({ setTab, params }: Props) {
               })}
             </div>
 
-            {renderHubCard({
-              title: HUB_COPY.all.title,
-              infoTitle: HUB_COPY.all.infoTitle,
-              infoBody: HUB_COPY.all.infoBody,
-              tickerId: "all_games",
-              tint: TINT_CHALLENGE,
-              onClick: () => openGamesView("all"),
-            })}
+            <div className="mss-games-right-card">
+              {renderHubCard({
+                title: HUB_COPY.all.title,
+                infoTitle: HUB_COPY.all.infoTitle,
+                infoBody: HUB_COPY.all.infoBody,
+                tickerId: "all_games",
+                tint: TINT_CHALLENGE,
+                onClick: () => openGamesView("all"),
+              })}
+            </div>
 
-            {renderHubCard({
-              title: HUB_COPY.training.title,
-              infoTitle: HUB_COPY.training.infoTitle,
-              infoBody: HUB_COPY.training.infoBody,
-              tickerId: "training",
-              tint: TINT_TRAINING,
-              onClick: () => navigate("training"),
-            })}
+            <div className="mss-games-right-card">
+              {renderHubCard({
+                title: HUB_COPY.training.title,
+                infoTitle: HUB_COPY.training.infoTitle,
+                infoBody: HUB_COPY.training.infoBody,
+                tickerId: "training",
+                tint: TINT_TRAINING,
+                onClick: () => navigate("training"),
+              })}
+            </div>
           </div>
 
           <div className="msc-games-hub-secondary-quick">

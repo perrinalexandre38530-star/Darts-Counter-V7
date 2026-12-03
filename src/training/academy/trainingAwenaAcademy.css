@@ -929,3 +929,1104 @@
 .mssAcademyP22 .mssAcademyActions button {min-height:46px;font-size:12px;}
 .mssAcademyP22 .mssAcademyCoachDetail p {display:block;font-size:13px;line-height:1.4;}
 @media (min-width:800px) {.mssAcademyP22 .mssAcademyLessonGrid {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}}
+
+
+/* Academy P3 — a clean mobile reading layout, no oversized spacing.
+   Other tabs/lesson interactions remain intact, long content scrolls INSIDE Academy. */
+@media (max-width:700px) {
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22 {
+    display:flex!important;
+    flex-direction:column!important;
+    gap:clamp(7px,1.1dvh,12px)!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22 .mssAcademyHero {
+    min-height:45px!important;
+    display:grid!important;
+    grid-template-columns:42px minmax(0,1fr) 44px!important;
+    gap:9px!important;
+    align-items:center!important;
+    padding:3px 4px!important;
+    margin:0!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyHero img {
+    width:42px!important;height:42px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyHeroText h2 {
+    font-size:clamp(16px,4vw,20px)!important;
+    line-height:1.15!important;
+    margin:0!important;
+    letter-spacing:.25px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyVoice {
+    width:42px!important;min-width:42px!important;
+    height:42px!important;min-height:42px!important;
+    padding:8px!important;border-radius:12px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22 .mssAcademyTabs {
+    display:grid!important;
+    grid-template-columns:repeat(5,minmax(0,1fr))!important;
+    gap:5px!important;
+    margin:0!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22 .mssAcademyTabs button,
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22 .mssAcademyTabs button.active{
+    display:flex!important;flex-direction:column!important;
+    gap:3px!important;padding:5px 1px!important;
+    min-width:0!important;min-height:58px!important;height:58px!important;
+    border-radius:11px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyTabs .mssAcademyTabIcon{
+    display:grid!important;place-items:center!important;
+    width:23px!important;height:23px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyTabs .mssAcademyTabLabel,
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyTabs .active .mssAcademyTabLabel {
+    display:block!important;
+    text-align:center!important;
+    font-size:clamp(8px,2.1vw,10px)!important;
+    font-weight:850!important;
+    line-height:1.12!important;
+    letter-spacing:0!important;
+    white-space:nowrap!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22 .mssAcademyBanner {
+    display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;
+    align-items:center!important;
+    min-height:0!important;
+    padding:12px!important;gap:8px!important;
+    border-radius:15px!important;
+    margin:0!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyBannerIcon{display:none!important;}
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyBanner>div:not(.mssAcademyBannerIcon){
+    min-width:0!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyBanner small {
+    font-size:10px!important;
+    line-height:1.2!important;
+    letter-spacing:.25px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyBanner strong{
+    display:block!important;
+    font-size:clamp(14px,3.8vw,18px)!important;
+    line-height:1.3!important;margin-top:3px!important;
+    overflow-wrap:anywhere!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyBanner button {
+    min-height:39px!important;
+    max-width:110px!important;
+    padding:8px 10px!important;
+    font-size:10px!important;
+    border-radius:11px!important;
+    white-space:normal!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22 .mssAcademyWeekP13{
+    min-height:0!important;margin:0!important;
+    border-radius:14px!important;
+    padding:4px 12px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyWeekP13 summary{
+    min-height:48px!important;
+    font-size:clamp(11px,3.1vw,14px)!important;
+    gap:9px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyWeekP13 summary strong {
+    margin-left:auto!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22 .mssAcademyFinishSpotlight {
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto!important;
+    gap:8px!important;align-items:center!important;
+    min-height:0!important;
+    padding:11px 12px!important;margin:0!important;
+    border-radius:14px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyFinishIcon {display:none!important}
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyFinishSpotlight strong{
+    font-size:clamp(14px,3.8vw,18px)!important;
+    margin:0!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyFinishSpotlight span{
+    display:block!important;
+    font-size:10px!important;line-height:1.25!important;
+    margin-top:3px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyFinishSpotlight button {
+    min-height:40px!important;
+    font-size:10px!important;
+    padding:8px 10px!important;
+    border-radius:11px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyLibraryButton {
+    min-height:48px!important;margin:0!important;
+    padding:9px 12px!important;
+    font-size:clamp(11px,3vw,13px)!important;
+    border-radius:13px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyLessonTile{
+    min-height:0!important;
+    padding:10px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22 .mssAcademyStory>p{
+    font-size:clamp(15px,3.8vw,18px)!important;line-height:1.45!important;
+  }
+}
+@media (max-width:380px){
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyTabs .mssAcademyTabLabel {
+    font-size:7.7px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22 .mssAcademyBanner{
+    padding:9px!important;
+  }
+}
+
+
+/* Academy P6 — unified safe full-height CONTENT layout for all five tabs.
+   Important: cards now live inside .mssAcademyContent. Older large card
+   minimums on the outer section must not force overflow beneath bottomnav. */
+@media (max-width:700px){
+ .mssTrainingHub[data-active-tab="academy"] .mssAwenaAcademy.mssAcademyP22{
+   min-height:0!important;height:0!important;max-height:100%!important;
+   overflow:hidden!important;margin:0!important;gap:clamp(5px,.9dvh,9px)!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAwenaAcademy>.mssAcademyContent{
+   width:100%;min-width:0!important;
+   align-content:stretch;
+   gap:clamp(4px,.75dvh,7px)!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyBanner,
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyFinishSpotlight,
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyWeekP13,
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyLibraryButton{
+   flex:0 1 auto!important;
+   margin:0!important;
+   min-height:0!important;
+   height:auto!important;
+   border-radius:15px!important;
+ }
+ /* Apprendre: four cards distributed in the free vertical space. If an
+    optional coaching block expands, scroll THIS region (never the page). */
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyLanding[data-academy-screen="learn"]>.mssAcademyContent:has(>.mssAcademyBanner):not(:has(details[open])){
+   display:grid!important;
+   grid-template-columns:minmax(0,1fr)!important;
+   grid-template-rows:minmax(70px,1.35fr) minmax(47px,.87fr) minmax(57px,1fr) minmax(44px,.65fr)!important;
+   align-content:stretch!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyBanner{
+   display:grid!important;
+   grid-template-columns:minmax(0,1fr) auto!important;
+   align-items:center!important;
+   gap:7px!important;
+   padding:clamp(9px,1.3dvh,13px)!important;
+   overflow:hidden;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyBanner strong{
+   font-size:clamp(15px,3.8vw,20px)!important;line-height:1.2!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyBanner button{
+   min-height:40px!important;
+   font-size:clamp(10px,2.4vw,12px)!important;
+   padding:7px 10px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyWeekP13{
+   display:flex!important;flex-direction:column!important;justify-content:center!important;
+   padding:4px 11px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyWeekP13 summary{
+   min-height:0!important;line-height:1.3!important;font-size:clamp(10px,2.8vw,14px)!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyFinishSpotlight{
+   display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;
+   align-items:center!important;gap:6px!important;padding:9px 11px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyFinishSpotlight strong{
+   font-size:clamp(15px,3.8vw,19px)!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyFinishSpotlight button{
+   min-height:39px!important;padding:7px 9px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyLibraryButton{
+   min-height:48px!important;padding:7px 10px!important;
+   font-size:clamp(10px,2.7vw,13px)!important;
+ }
+ /* S'exercer: three substantial cards, but no imposed 124px/102px
+    minimums that previously pushed Catalogue beneath the bottomnav. */
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent:has(>.mssAcademyBanner):not(:has(details[open])){
+   display:grid!important;
+   grid-template-rows:minmax(70px,1.35fr) minmax(58px,1.07fr) minmax(45px,.72fr)!important;
+   grid-template-columns:minmax(0,1fr)!important;
+   align-content:stretch!important;
+ }
+ /* Quiz / Révisions home: the card fills the remaining space. Natural
+    content can grow and is then scrolled inside the bounded content slot. */
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyQuizPanel,
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyReviewDashboard{
+   box-sizing:border-box!important;flex:0 0 auto!important;
+   min-height:100%!important;max-height:none!important;
+   padding:clamp(11px,1.7dvh,17px)!important;
+   border-radius:16px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyQuizPanel .mssAcademyEmpty{
+   margin:0!important;padding:14px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyReviewDashboard .mssAcademyQuizHeader{
+   gap:8px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyReviewDashboard .mssAcademyQuizHeader h3{
+   font-size:clamp(15px,3.8vw,19px)!important;
+   line-height:1.22!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyReviewDashboard .mssAcademyQuizHeader p{
+   font-size:clamp(11px,2.7vw,13px)!important;line-height:1.35!important;margin:5px 0!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewStats{
+   margin:6px 0!important;gap:5px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewStats>div{
+   min-height:60px!important;padding:6px 3px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyReviewDashboard .mssAcademyReviewAdvice{
+   margin:5px 0 0!important;padding:9px!important;
+ }
+ /* Progrès / Bilan: 4 navigation icons, 6 metrics, review CTA and detail
+    disclosure; all stay in one safely bounded scrollport. */
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress{
+   box-sizing:border-box!important;display:flex!important;flex-direction:column!important;
+   flex:0 0 auto!important;min-height:100%!important;height:auto!important;
+   gap:clamp(6px,1dvh,10px)!important;margin:0!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>.mssAcademyP22ProgressNav{
+   flex:0 0 auto!important;
+   display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;
+   gap:5px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyP22ProgressNav button{
+   min-height:47px!important;height:47px!important;gap:3px!important;
+   border-radius:11px!important;padding:4px 2px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>.mssAcademyStats{
+   display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+   gap:5px!important;flex:1 1 68px!important;
+   min-height:63px!important;margin:0!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>.mssAcademyStats>div{
+   min-height:0!important;height:100%!important;
+   padding:6px 3px!important;border-radius:12px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>.mssAcademyStats strong{
+   font-size:clamp(18px,4.7vw,26px)!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>.mssAcademyStats small{
+   font-size:clamp(8px,2vw,10px)!important;line-height:1.15!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>.mssAcademyReviewFocus{
+   flex:0 0 auto!important;min-height:59px!important;margin:0!important;
+   padding:8px!important;border-radius:13px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>details{
+   flex:0 0 auto!important;margin:0!important;padding:4px 7px!important;
+ }
+ /* For lesson player, live quiz, lists and detailed analysis, never impose
+    a fixed card height: their contents scroll INSIDE mssAcademyContent. */
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyPlayer,
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyQuizPanel:has(.mssAcademyStory),
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyLessonGrid{
+   flex:0 0 auto!important;height:auto!important;min-height:0!important;
+   overflow:visible!important;
+ }
+}
+
+/* Academy P7 — prevent any stale min-height from forcing the landing
+   offscreen. Sizes below describe the mobile visible viewport, not 100vh.
+   Additional detail panels remain available in the internal scrollport. */
+@media (max-width:700px){
+ .mssTrainingHub[data-active-tab="academy"] .mssAwenaAcademy.mssAcademyP22.mssAcademyLanding,
+ .mssTrainingHub[data-active-tab="academy"] .mssAwenaAcademy.mssAcademyP22.mssAcademyDashboard{
+   min-height:0!important;height:0!important;max-height:100%!important;
+   overflow:hidden!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent{
+   min-height:0!important;
+   padding:3px 2px 8px!important;
+   gap:clamp(4px,.75dvh,7px)!important;
+   align-content:stretch;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyLanding[data-academy-screen="learn"]>.mssAcademyContent:has(>.mssAcademyBanner):not(:has(details[open])){
+   grid-template-rows:minmax(70px,1.35fr) minmax(47px,.87fr) minmax(57px,1fr) minmax(44px,.65fr)!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent:has(>.mssAcademyBanner):not(:has(details[open])){
+   grid-template-rows:minmax(70px,1.35fr) minmax(58px,1.07fr) minmax(45px,.72fr)!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyBanner,
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyWeekP13,
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyFinishSpotlight,
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyLibraryButton{
+   box-sizing:border-box!important;min-height:0!important;
+   margin:0!important;padding-block:6px!important;
+   max-height:none!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyLibraryButton{
+   min-height:40px!important;
+   padding-block:5px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyWeekP13 summary{
+   min-height:0!important;padding:0!important;margin:0!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyFinishSpotlight button,
+ .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyBanner button{
+   min-height:36px!important;
+ }
+}
+
+
+/* Academy P8 — MSS floating secondary views.
+   Portaled to body so neither TrainingShell nor BottomNav clips their data. */
+.mssAcademyFloatingBackdrop {
+  position:fixed;inset:0;z-index:10120;
+  display:flex;align-items:center;justify-content:center;
+  padding:clamp(10px,2.4vw,20px);
+  padding-top:max(12px,env(safe-area-inset-top));
+  padding-bottom:max(12px,env(safe-area-inset-bottom));
+  background:rgba(2,5,12,.78);
+  -webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);
+  box-sizing:border-box;
+}
+.mssAcademyFloatingSheet.mssAwenaAcademy.mssAcademyP15.mssAcademyP22 {
+  box-sizing:border-box;
+  width:min(620px,100%);max-width:620px;
+  min-width:0;min-height:0;
+  height:auto;max-height:min(80dvh,760px);
+  margin:0;padding:0;gap:0;
+  display:flex;flex-direction:column;overflow:hidden;
+  color:#f0f9ff;
+  background:linear-gradient(155deg,#181923 0%,#0b1019 92%);
+  border:1px solid rgba(255,159,139,.36);
+  border-radius:20px;
+  box-shadow:0 24px 80px rgba(0,0,0,.7),0 0 0 1px rgba(255,159,139,.05);
+}
+.mssAcademyFloatingHeader {
+  display:flex;align-items:center;gap:10px;
+  flex:0 0 auto;min-height:60px;
+  padding:10px 12px;
+  border-bottom:1px solid rgba(255,159,139,.16);
+  background:linear-gradient(95deg,rgba(255,142,112,.09),rgba(12,15,24,.98));
+}
+.mssAcademyFloatingHeader strong {
+  flex:1 1 0;min-width:0;
+  text-align:center;
+  font-size:clamp(12px,3.8vw,16px);
+  line-height:1.2;color:#fff4ef;
+  font-weight:900;letter-spacing:.35px;
+}
+.mssAcademyFloatingIcon {
+  display:grid;place-items:center;flex:0 0 37px;
+  width:37px;height:37px;border-radius:12px;
+  border:1px solid rgba(255,159,139,.22);
+  background:rgba(255,142,112,.12);color:#ffaf9e;
+}
+.mssAcademyFloatingClose {
+  flex:0 0 40px;height:40px;width:40px;border-radius:12px;
+  display:grid;place-items:center;
+  border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.045);color:#f4faff;
+  font-size:28px;line-height:1;cursor:pointer;
+}
+.mssAcademyFloatingBody {
+  box-sizing:border-box;flex:1 1 auto;min-height:0;
+  display:flex;flex-direction:column;gap:10px;
+  width:100%;padding:12px 13px max(16px,env(safe-area-inset-bottom));
+  overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(255,159,139,.36) transparent;
+}
+.mssAcademyFloatingBody .mssAcademyWeekP13.mssAcademyWeekModal {
+  display:flex;flex-direction:column;gap:12px;
+  min-height:0!important;
+  height:auto!important;margin:0;padding:0;
+  border:0;background:transparent;
+}
+.mssAcademyFloatingBody .mssAcademyWeekHeading {
+  display:flex;gap:9px;align-items:center;
+  color:#ffb4a4;font-size:12px;font-weight:900;
+}
+.mssAcademyFloatingBody .mssAcademyWeekHeading strong {margin-left:auto;}
+.mssAcademyWeekLaunch.mssAcademyWeekP13 {
+  display:flex!important;align-items:center;gap:9px;
+  width:100%;min-width:0;text-align:left;
+  font-family:inherit;font-weight:900;
+  color:#ffb4a4;cursor:pointer;
+}
+.mssAcademyWeekLaunch.mssAcademyWeekP13 span:not(.mssAcademyWeekChevron){
+  flex:1 1 auto;min-width:0;
+}
+.mssAcademyWeekLaunch.mssAcademyWeekP13 strong,.mssAcademyWeekChevron{
+  margin-left:auto;flex:0 0 auto;
+}
+.mssAcademyFloatingBody .mssAcademyLessonGrid{
+  grid-template-columns:repeat(1,minmax(0,1fr));
+  gap:7px;
+}
+.mssAcademyFloatingBody .mssAcademyLessonTile{
+  min-height:64px!important;padding:8px 10px!important;
+}
+.mssAcademyFloatingBody .mssAcademyLessonInfo strong{
+  font-size:clamp(12px,3.3vw,16px)!important;
+}
+.mssAcademyFloatingBody .mssAcademyProgressRow{
+  min-height:65px!important;
+  margin:0!important;padding:8px!important;
+  border-radius:12px;
+}
+.mssAcademyFloatingBody .mssAcademyPager{
+  flex:0 0 auto;position:sticky;bottom:0;
+  background:#10141e;padding:5px 0;
+  border-top:1px solid rgba(255,159,139,.1);
+}
+.mssAcademyFloatingBody .mssAcademyCoachReport{
+  margin:0!important;
+}
+.mssAcademyFloatingDescription {
+  color:#c0d0db;font-size:13px;
+  line-height:1.4;margin:0;
+}
+@media (max-width:700px) {
+  .mssAcademyFloatingSheet.mssAwenaAcademy.mssAcademyP15.mssAcademyP22 {
+    max-height:78dvh;
+    border-radius:17px;
+  }
+  .mssAcademyFloatingBody{
+    padding:9px 10px 14px;gap:8px;
+  }
+  .mssAcademyFloatingBody .mssAcademyCourseSwitch{
+    flex-wrap:nowrap;gap:5px;
+  }
+  .mssAcademyFloatingBody .mssAcademyCourseSwitch button{
+    min-height:40px;font-size:clamp(9px,2.6vw,11px);
+    padding:7px 8px;
+  }
+  .mssAcademyFloatingBody .mssAcademyCoachSteps{
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:6px;
+  }
+}
+@media (orientation:landscape) and (max-height:650px){
+  .mssAcademyFloatingSheet.mssAwenaAcademy.mssAcademyP15.mssAcademyP22{
+    max-height:calc(100dvh - 16px);
+  }
+  .mssAcademyFloatingHeader{min-height:46px;padding:5px 10px;}
+}
+@media (prefers-reduced-motion: reduce){
+  .mssAcademyFloatingBackdrop *, .mssAcademyFloatingSheet *{transition:none!important;animation:none!important;}
+}
+
+
+/* Academy P9 — normalized secondary screens, single MSS coral design system.
+   Five main tabs remain stable; data views stay in floating sheets, long play
+   interfaces use ONLY the bounded Academy content scroller. */
+.mssAcademyFloatingSheet :is(button,input,select,textarea):focus-visible,
+.mssTrainingHub[data-active-tab="academy"] .mssAwenaAcademy :is(button,input,select,textarea,summary):focus-visible {
+  outline:2px solid #ffb59f!important;
+  outline-offset:2px;
+}
+.mssAcademyFloatingSheet:focus {outline:none;}
+.mssAcademyFloatingBody button {touch-action:manipulation;}
+.mssAcademyFloatingBody .mssAcademyFilters {
+  margin:0!important;
+  gap:7px!important;
+  padding:10px!important;
+  border-radius:14px;
+  background:rgba(255,255,255,.025);
+  border:1px solid rgba(255,142,112,.15);
+}
+.mssAcademyFloatingBody .mssAcademyFilters label {
+  flex:1 1 135px;
+  font-size:10px;
+}
+.mssAcademyFloatingBody .mssAcademyLessonGrid {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  gap:7px!important;
+  min-height:0!important;
+}
+.mssAcademyFloatingBody .mssAcademyLessonTile {
+  min-height:72px!important;
+  width:100%;
+  border-radius:13px;
+  padding:9px 10px!important;
+}
+.mssAcademyFloatingBody .mssAcademyLessonMeta {
+  display:flex;
+  flex-wrap:wrap;
+  gap:5px!important;
+}
+.mssAcademyFloatingBody .mssAcademyPager {
+  position:sticky!important;
+  bottom:0;
+  z-index:2;
+  flex:0 0 auto;
+  margin-top:auto;
+  padding:7px 0!important;
+  background:linear-gradient(180deg,rgba(16,20,30,.97),#10141e);
+}
+.mssAcademyFloatingBody .mssAcademyPager button {
+  min-width:44px;
+  min-height:42px;
+}
+.mssAcademyFloatingBody .mssAcademyWeekHeading {
+  min-height:32px;
+  letter-spacing:.3px;
+  font-size:13px;
+}
+.mssAcademyFloatingBody :is(.mssAcademyCoachActions,.mssAcademyActions) {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:5px 0 0;
+}
+.mssAcademyFloatingBody :is(.mssAcademyCoachActions,.mssAcademyActions) button {
+  min-height:43px!important;
+  flex:1 1 auto;
+  border-radius:12px;
+}
+.mssAcademyFloatingBody .mssAcademyCoachReport {
+  padding:10px!important;
+  overflow:visible!important;
+  border-radius:14px;
+}
+.mssAcademyReviewExplanation {
+  margin:7px 0 0;
+  border:1px solid rgba(255,142,112,.15);
+  background:rgba(255,255,255,.025);
+  border-radius:10px;
+}
+.mssAcademyReviewExplanation summary {
+  list-style:none;
+  padding:9px 10px;
+  cursor:pointer;
+  color:#ffc0b0;
+  font-size:clamp(10px,2.4vw,12px);
+  font-weight:850;
+  letter-spacing:.15px;
+}
+.mssAcademyReviewExplanation summary::-webkit-details-marker {display:none;}
+.mssAcademyReviewExplanation summary::after {
+  content:"+";float:right;font-size:16px;
+}
+.mssAcademyReviewExplanation[open] summary::after {content:"−";}
+.mssAcademyReviewExplanation p {
+  margin:0!important;
+  padding:3px 11px 11px;
+  color:#c8d7dc;
+  font-size:12px;
+  line-height:1.45;
+}
+@media (max-width:700px) {
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent {
+    scroll-padding-bottom:14px!important;
+    padding-bottom:max(10px,env(safe-area-inset-bottom))!important;
+    overflow-y:auto!important;
+    overflow-x:hidden!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent[data-academy-workspace="lesson"],
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent[data-academy-workspace="quiz"] {
+    overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent[data-academy-workspace="lesson"]>.mssAcademyPlayer,
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent[data-academy-workspace="quiz"]>.mssAcademyQuizPanel{
+    flex:0 0 auto!important;
+    min-height:0!important;
+    max-height:none!important;
+    height:auto!important;
+    overflow:visible!important;
+    padding:clamp(10px,1.6dvh,16px)!important;
+    border-radius:16px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent :is(.mssAcademyAnswers button,.mssAcademyActions button) {
+    touch-action:manipulation;
+    min-height:44px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyStory{
+    padding:8px 0!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyStory>p{
+    font-size:clamp(15px,3.8vw,19px)!important;
+    line-height:1.43!important;
+    margin:9px 0 12px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyActions{
+    margin-top:10px!important;
+    gap:7px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewDashboard {
+    min-height:100%!important;
+    max-height:none!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewDashboard .mssAcademyQuizHeader {
+    display:flex!important;
+    align-items:flex-start!important;
+    gap:9px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewDashboard .mssAcademyQuizHeader h3{
+    font-size:clamp(15px,3.8vw,19px)!important;
+    line-height:1.24!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewDashboard .mssAcademyQuizHeader button{
+    min-height:42px!important;
+    padding:7px 8px!important;
+    font-size:clamp(9px,2.4vw,11px)!important;
+    border-radius:12px!important;
+  }
+  /* Larger MSS stats like Today, in a true 2x3 responsive dashboard instead
+     of two cramped 3-column strips. */
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>.mssAcademyStats.mssAcademyStatsSix {
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    grid-template-rows:repeat(3,minmax(45px,1fr))!important;
+    gap:6px!important;
+    flex:1 1 0%!important;
+    min-height:152px!important;
+    width:100%;
+    margin:0!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyStatsSix>div {
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    justify-content:center!important;
+    min-height:0!important;
+    height:100%!important;
+    padding:5px 6px!important;
+    border-radius:13px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyStatsSix>div small{
+    font-size:clamp(9px,2.5vw,11px)!important;
+    line-height:1.12!important;
+    letter-spacing:0!important;
+    text-align:center;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyStatsSix>div strong {
+    font-size:clamp(19px,4.7vw,27px)!important;
+    line-height:1.15!important;
+    margin-top:3px;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>.mssAcademyP22ProgressNav {
+    position:sticky;
+    top:0;
+    z-index:2;
+    padding-bottom:3px;
+    background:#080a13;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>.mssAcademyP22ProgressNav button{
+    min-height:49px!important;
+    height:49px!important;
+    font-size:clamp(9px,2.25vw,11px)!important;
+  }
+  .mssAcademyFloatingSheet.mssAwenaAcademy.mssAcademyP15.mssAcademyP22 {
+    max-height:min(80dvh,680px);
+    min-height:0!important;
+  }
+  .mssAcademyFloatingBody .mssAcademyCourseSwitch {
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+}
+@media (max-width:370px){
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewDashboard .mssAcademyQuizHeader {
+    flex-direction:column!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewDashboard .mssAcademyQuizHeader button {
+    width:100%;
+  }
+}
+
+
+/* Academy P10 — coherent MSS large cards, week calendar, Quiz Show and modal
+   navigation. Desktop/lanscape use deliberate grids rather than portrait
+   scaling. All data remains in its proper accessible scrollport. */
+.mssAcademyWeekCalendar {
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:9px!important;
+}
+.mssAcademyWeekCalendar button {
+  position:relative;
+  display:flex!important;
+  flex-direction:column!important;
+  justify-content:center!important;
+  align-items:center!important;
+  gap:3px!important;
+  min-height:116px!important;
+  padding:12px 6px!important;
+  border-radius:15px!important;
+  background:linear-gradient(150deg,#1d202e,#11141f)!important;
+  border:1px solid rgba(255,255,255,.11)!important;
+  color:#d5e0e9!important;
+}
+.mssAcademyWeekCalendar button.active {
+  background:linear-gradient(150deg,rgba(252,125,94,.22),rgba(29,23,34,.96))!important;
+  border-color:rgba(255,164,143,.67)!important;
+  box-shadow:inset 0 -3px 0 #f18e77,0 0 16px rgba(255,146,118,.09);
+}
+.mssAcademyWeekCalendar button.done {border-color:rgba(111,239,178,.43)!important}
+.mssAcademyWeekCalendar button>.mssAcademyWeekDay {
+  font-size:10px;font-weight:900;letter-spacing:1px;color:#ffae9c;
+}
+.mssAcademyWeekCalendar button>.mssAcademyWeekDayNumber {
+  font-size:clamp(27px,6.6vw,35px);line-height:1.04;font-variant-numeric:tabular-nums;color:#f8fafc;
+}
+.mssAcademyWeekCalendar button>.mssAcademyWeekSession {
+  font-size:9px;color:#b9cbda;font-weight:800;
+}
+.mssAcademyWeekCalendar button>b {
+  position:absolute;right:9px;top:7px;
+  font-size:13px;
+}
+.mssAcademyFloatingBody .mssAcademyCoachTrack{margin:0!important;height:6px;border-radius:20px!important}
+.mssAcademyFloatingBody .mssAcademyCoachDetail{
+  border-radius:16px!important;
+  background:linear-gradient(145deg,rgba(255,143,112,.09),rgba(17,22,32,.98))!important;
+  border:1px solid rgba(255,153,129,.23)!important;
+  padding:13px!important;
+}
+.mssAcademyFloatingBody .mssAcademyCoachDetail p{line-height:1.42!important;font-size:clamp(12px,2.7vw,14px)!important}
+/* Catalogue footer no longer overlays the bottom two lessons.
+   The six-card list has its OWN scrollport, and the pager is a real flex
+   sibling, not a sticky overlay drawn on top of list rows. */
+.mssAcademyFloatingBody:has(>.mssAcademyLessonGrid){
+  overflow-y:hidden!important;
+  display:flex!important;
+  flex-direction:column!important;
+  min-height:0!important;
+}
+.mssAcademyFloatingBody>.mssAcademyLessonGrid {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  flex:1 1 0%!important;
+  min-height:0!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+  align-content:start!important;
+  gap:7px!important;
+  padding:3px 3px 10px!important;
+  scroll-padding-bottom:12px!important;
+  scrollbar-width:thin;
+}
+.mssAcademyFloatingBody:has(>.mssAcademyLessonGrid)>.mssAcademyPager {
+  position:relative!important;
+  inset:auto!important;
+  bottom:auto!important;
+  margin:0!important;
+  padding:9px 0 2px!important;
+  flex:0 0 auto!important;
+  min-height:48px!important;
+  border-top:1px solid rgba(255,151,121,.2);
+  background:#10141e;
+  z-index:1!important;
+}
+.mssAcademyFloatingBody:has(>.mssAcademyProgressRow)>.mssAcademyPager {
+  position:relative!important;
+  inset:auto!important;
+  bottom:auto!important;
+  margin:9px 0 0!important;
+  padding:8px 0 1px!important;
+}
+.mssAcademyFloatingBody>.mssAcademyLessonGrid>.mssAcademyLessonTile{
+  min-height:74px!important;
+  flex-shrink:0;
+  overflow:visible!important;
+}
+.mssAcademyFloatingBody>.mssAcademyCourseSwitch,
+.mssAcademyFloatingBody>.mssAcademyFilterP15,
+.mssAcademyFloatingBody>.mssAcademyFilters{flex:0 0 auto!important;}
+/* No obsolete stretched Quiz panel with a large empty foot. */
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyQuizPanel:has(.mssAcademyQuizShow){
+  display:flex!important;flex-direction:column!important;
+  min-height:0!important;height:100%!important;
+  gap:clamp(8px,1.4dvh,15px)!important;
+  padding:clamp(12px,1.7dvh,19px)!important;
+  justify-content:flex-start!important;
+}
+.mssAcademyContent .mssAcademyQuizShow{
+  flex:1 1 0%!important;min-height:0!important;
+  display:grid!important;grid-template-rows:auto minmax(78px,1fr) auto!important;
+  gap:clamp(9px,1.5dvh,17px)!important;
+  align-content:stretch;
+}
+.mssAcademyQuizPresenter {
+  display:flex;align-items:center;
+  gap:13px;min-width:0;
+  padding:10px 12px;
+  border-radius:17px;
+  border:1px solid rgba(120,226,240,.21);
+  background:linear-gradient(115deg,rgba(8,51,60,.85),rgba(15,18,29,.97));
+}
+.mssAcademyQuizPresenter img {
+  flex:0 0 auto;
+  width:clamp(56px,8dvh,85px);height:clamp(56px,8dvh,85px);
+  object-fit:cover;border-radius:50%;
+  border:2px solid rgba(255,166,135,.54);
+  box-shadow:0 0 16px rgba(255,138,117,.2);
+}
+.mssAcademyQuizPresenter>div{display:flex;flex-direction:column;gap:4px;min-width:0;}
+.mssAcademyQuizPresenter small{font-size:10px;color:#f9ad9c;font-weight:900;letter-spacing:.8px}
+.mssAcademyQuizPresenter strong{font-size:clamp(17px,4vw,25px);line-height:1.1;color:#f8fbff;font-weight:950}
+.mssAcademyQuizPresenter span{color:#c3d6e0;font-size:clamp(11px,2.7vw,13px);line-height:1.3}
+.mssAcademyQuizBuzzer {
+  cursor:pointer;
+  justify-self:stretch;
+  align-self:stretch;
+  min-height:78px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  border-radius:20px;
+  border:2px solid rgba(255,174,157,.68);
+  background:radial-gradient(ellipse at 50% 12%,#ffb49a 0%,#f17958 38%,#b83929 100%);
+  box-shadow:inset 0 3px 12px rgba(255,255,255,.38),inset 0 -5px 15px rgba(70,0,0,.24),0 10px 24px rgba(255,94,69,.17);
+  color:#25100d;
+  transition:transform .15s,filter .15s;
+}
+.mssAcademyQuizBuzzer:active{transform:scale(.97);filter:brightness(.91)}
+.mssAcademyQuizBuzzer>.mssAcademyBuzzerLight {
+  color:#fff9cf;text-shadow:0 0 12px #fff8cc;font-size:15px;line-height:1;
+}
+.mssAcademyQuizBuzzer strong{font-size:clamp(22px,6vw,32px);font-weight:1000;letter-spacing:1px}
+.mssAcademyQuizBuzzer small{font-size:clamp(10px,2.7vw,13px);font-weight:900;letter-spacing:.3px}
+.mssAcademyQuizKpis{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:7px;min-width:0;
+}
+.mssAcademyQuizKpis>div {
+  min-height:68px;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  padding:8px 4px;gap:5px;text-align:center;
+  background:rgba(255,255,255,.035);border:1px solid rgba(255,159,139,.19);
+  border-radius:13px;
+}
+.mssAcademyQuizKpis small{font-size:clamp(8px,2.1vw,10px);color:#e3a18f;font-weight:900;line-height:1.18}
+.mssAcademyQuizKpis strong{font-size:clamp(18px,4.7vw,28px);font-weight:950;color:#effaff;line-height:1}
+.mssAcademyProgressTeaser{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px;flex:1 1 auto;min-height:0;
+}
+.mssAcademyProgressTeaser>div{
+  min-height:100px;
+  padding:clamp(10px,2dvh,18px);
+  border:1px solid rgba(255,159,139,.2);
+  border-radius:18px;
+  background:linear-gradient(135deg,#1c1b27,#111620);
+  display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;
+  text-align:center;
+}
+.mssAcademyProgressTeaser small{font-size:11px;font-weight:900;color:#f9ae9d}
+.mssAcademyProgressTeaser strong{font-size:clamp(27px,6vw,44px);color:#fff;font-weight:950;line-height:1.06}
+.mssAcademyProgressTeaser span{font-size:12px;color:#bdc9d4}
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyProgressIconRail{
+  display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  gap:8px!important;
+}
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyProgressIconRail button{
+  display:flex!important;
+  flex-direction:column!important;
+  justify-content:center!important;
+  align-items:center!important;
+  gap:5px!important;
+  min-height:61px!important;
+  height:auto!important;
+  border-radius:14px!important;
+  padding:7px 3px!important;
+}
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyProgressIconRail button span{
+  display:none;
+  font-size:clamp(10px,2.4vw,12px)!important;
+  font-weight:900;
+}
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyProgressIconRail button[aria-pressed="true"] span {
+  display:block;
+}
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyProgressIconRail button[aria-pressed="true"]{
+  border-color:rgba(255,163,138,.72)!important;
+  background:rgba(255,142,112,.14)!important;
+}
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>.mssAcademyReviewFocus{
+  flex:0 0 auto;
+}
+/* Better lesson / exercise editing, without artificial overflow. */
+.mssAcademyContent[data-academy-workspace="lesson"]>.mssAcademyPlayer{
+  margin:0!important;min-height:0!important;height:auto!important;
+  padding:clamp(12px,1.6vw,20px)!important;
+  border-radius:18px!important;
+  background:linear-gradient(145deg,rgba(31,28,40,.98),rgba(13,17,28,.98))!important;
+  box-shadow:0 12px 25px rgba(0,0,0,.22);
+}
+.mssAcademyContent[data-academy-workspace="lesson"] .mssAcademyPlayerHead{
+  display:flex;gap:9px!important;
+  align-items:center;
+  padding-bottom:12px;
+  border-bottom:1px solid rgba(255,156,136,.16);
+}
+.mssAcademyContent[data-academy-workspace="lesson"] .mssAcademyStory{
+  padding:14px 0!important;
+}
+.mssAcademyContent[data-academy-workspace="lesson"] .mssAcademyStory>p{
+  font-size:clamp(16px,2.7vw,22px)!important;
+  line-height:1.4!important;
+  font-weight:850;
+  max-width:67ch;
+}
+.mssAcademyContent[data-academy-workspace="lesson"] .mssAcademyInsight{
+  border-radius:13px;
+  padding:12px!important;
+}
+.mssAcademyContent[data-academy-workspace="lesson"] .mssAcademyActions{
+  display:flex!important;gap:8px!important;flex-wrap:wrap;
+  align-items:stretch;
+}
+.mssAcademyContent[data-academy-workspace="lesson"] .mssAcademyActions button {
+  flex:1 1 auto;min-height:44px!important;
+  border-radius:12px!important;
+}
+@media (orientation:landscape) and (min-width:750px){
+  .mssTrainingHub[data-active-tab="academy"] .mssAwenaAcademy {
+    min-height:0!important;
+    max-height:100%!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent[data-academy-workspace="overview"]:has(>.mssAcademyBanner){
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    grid-auto-rows:minmax(70px,1fr)!important;
+    gap:clamp(8px,1vw,15px)!important;
+    align-content:stretch!important;
+    padding-bottom:8px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyBanner,
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyFinishSpotlight,
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyWeekP13,
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyLibraryButton{
+    min-height:64px!important;margin:0!important;
+    height:100%!important;
+    padding:clamp(8px,1vw,16px)!important;
+    align-self:stretch!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyQuizPanel:has(.mssAcademyQuizShow){
+    width:min(920px,100%);
+    margin:0 auto!important;
+    height:auto!important;
+    min-height:0!important;
+    max-height:100%!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyQuizPanel:has(.mssAcademyQuizShow) .mssAcademyQuizShow{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) minmax(210px,.8fr)!important;
+    grid-template-rows:minmax(115px,1fr) auto!important;
+    align-items:stretch;
+    gap:12px!important;
+  }
+  .mssAcademyQuizPresenter{grid-area:1/1/2/2;}
+  .mssAcademyQuizBuzzer{grid-area:1/2/2/3;}
+  .mssAcademyQuizKpis{grid-area:2/1/3/3;}
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyProgressIconRail button span{
+    display:block!important;
+  }
+}
+@media (max-width:520px) {
+  .mssAcademyQuizKpis{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .mssAcademyQuizPresenter img{width:53px;height:53px;}
+  .mssAcademyWeekCalendar button{min-height:95px!important;}
+  .mssAcademyWeekCalendar button>.mssAcademyWeekDayNumber{font-size:25px;}
+  .mssAcademyFloatingSheet.mssAwenaAcademy.mssAcademyP15.mssAcademyP22{
+    max-height:calc(100dvh - 32px)!important;
+  }
+}
+
+
+/* Academy P11 — S'EXERCER horizontal: two generous equal-height hero cards,
+   one true full-width Catalogue control underneath. One viewport, no overflow.
+   Other tabs and portrait retain their own pre-existing layout. */
+@media (orientation:landscape) and (min-width:750px){
+  .mssTrainingHub[data-active-tab="academy"]
+  .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent[data-academy-workspace="overview"]:has(>.mssAcademyPracticeBanner){
+    display:grid!important;
+    box-sizing:border-box!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    grid-template-rows:minmax(116px,1fr) clamp(65px,12vh,94px)!important;
+    grid-auto-rows:auto!important;
+    align-content:stretch!important;
+    gap:clamp(10px,1.3vw,17px)!important;
+    height:100%!important;
+    max-height:100%!important;
+    min-height:0!important;
+    overflow:hidden!important;
+    padding:clamp(5px,.8vw,10px)!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"]
+  .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent>.mssAcademyPracticeBanner{
+    grid-column:1!important;grid-row:1!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"]
+  .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent>.mssAcademyFinishSpotlight{
+    grid-column:2!important;grid-row:1!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"]
+  .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent>.mssAcademyLibraryButton{
+    grid-column:1/-1!important;
+    grid-row:2!important;
+    width:100%!important;
+    min-width:0!important;
+    max-width:none!important;
+    height:100%!important;
+    margin:0!important;
+    padding:12px 18px!important;
+    justify-content:center!important;
+    align-self:stretch!important;
+    font-size:clamp(13px,1.25vw,19px)!important;
+    gap:clamp(9px,1vw,15px)!important;
+    border-radius:17px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"]
+  .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent>.mssAcademyPracticeBanner,
+  .mssTrainingHub[data-active-tab="academy"]
+  .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent>.mssAcademyFinishSpotlight{
+    display:flex!important;
+    align-items:center!important;
+    min-width:0!important;
+    min-height:0!important;
+    height:100%!important;
+    max-height:100%!important;
+    padding:clamp(13px,1.6vw,23px)!important;
+    gap:clamp(9px,1.2vw,17px)!important;
+    margin:0!important;
+    border-radius:18px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"]
+  .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent>.mssAcademyPracticeBanner>div:not(.mssAcademyBannerIcon),
+  .mssTrainingHub[data-active-tab="academy"]
+  .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent>.mssAcademyFinishSpotlight>div:not(.mssAcademyFinishIcon){
+    flex:1 1 0%!important;
+    min-width:0!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"]
+  .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent>.mssAcademyPracticeBanner strong,
+  .mssTrainingHub[data-active-tab="academy"]
+  .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent>.mssAcademyFinishSpotlight strong{
+    font-size:clamp(17px,1.75vw,26px)!important;
+    line-height:1.15!important;
+    display:block!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"]
+  .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent>.mssAcademyPracticeBanner button,
+  .mssTrainingHub[data-active-tab="academy"]
+  .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyContent>.mssAcademyFinishSpotlight button{
+    flex:0 0 auto!important;
+    min-width:100px!important;
+    min-height:48px!important;
+    padding:10px 15px!important;
+    font-size:clamp(11px,1vw,14px)!important;
+    border-radius:13px!important;
+  }
+}

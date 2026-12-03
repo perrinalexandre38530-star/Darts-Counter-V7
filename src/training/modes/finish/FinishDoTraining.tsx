@@ -756,7 +756,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
                   }}
                   onClick={() => record(DARTS.find((d) => d.label === name)!)}
                 >
-                  {name}
+                  {en ? name : name === "BULL25" ? "1/2 BULL" : name === "BULL50" ? "BULL" : name}
                 </button>
               ))}
             </div></>;
@@ -785,7 +785,7 @@ export default function FinishDoTraining({ onExit, challenge = false, participan
   return (
     <div className={`mss-finish-do mss-ui-screen ${started && !showConfig ? "is-playing" : "is-configuring"} ${showCoachDetails ? "is-coach-open" : ""}`}>
       <TrainingHeader
-        title={challenge ? "CHALLENGE FINISH DO" : "FINISHS DOUBLE OUT"}
+        title={challenge ? "CHALLENGE FINISH DO" : "FINISH DO"}
         tickerId="finish_do"
         onBack={() => { savePending(); onExit(); }}
         rules={<div><p>{en ? "Finish with a double or Bull50. Bust restores the visit start score." : "Termine sur un double ou BULL50. Un BUST restaure le score de début de volée."}</p><p>{en ? "Enter the actual hits, and follow the recalculated finish route." : "Saisis les touches réelles et suis la route recalculée après chaque fléchette."}</p></div>}

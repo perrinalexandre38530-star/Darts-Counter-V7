@@ -24,6 +24,7 @@
 // ============================================
 
 import React, { useLayoutEffect } from "react";
+import "../styles/mss-training-landscape-images.css";
 import { useCurrentProfile } from "../hooks/useCurrentProfile";
 import { useTheme } from "../contexts/ThemeContext";
 import { useLang } from "../contexts/LangContext";
@@ -145,9 +146,12 @@ function TickerOverlay({ src }: { src?: string | null }) {
           right: 0,
           top: 0,
           bottom: 0,
-          width: "75%",
-          opacity: 0.22,
+          width: "89%",
+          opacity: 0.34,
           overflow: "hidden",
+          // Real transparency mask (not an abrupt rectangle starting at 25%).
+          WebkitMaskImage: "linear-gradient(90deg, transparent 0%, rgba(0,0,0,.08) 8%, rgba(0,0,0,.38) 27%, rgba(0,0,0,.86) 53%, black 70%)",
+          maskImage: "linear-gradient(90deg, transparent 0%, rgba(0,0,0,.08) 8%, rgba(0,0,0,.38) 27%, rgba(0,0,0,.86) 53%, black 70%)",
         }}
       >
         <img
@@ -164,18 +168,7 @@ function TickerOverlay({ src }: { src?: string | null }) {
           draggable={false}
         />
 
-        {/* ✅ fondu gauche */}
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: "45%",
-            background:
-              "linear-gradient(90deg, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.55) 40%, rgba(0,0,0,0.0) 100%)",
-          }}
-        />
+        {/* Left edge fades through the alpha mask above; no hard overlay seam. */}
 
         {/* ✅ fondu droit */}
         <div
@@ -426,6 +419,19 @@ export default function TrainingMenu({ go, section }: Props) {
   }, [t, lang, pinnedRegistryIds]);
 
   const renderCard = (m: ModeDef, accent: { hex: string; border: string; glow: string }) => {
+    // Les quatre visuels comprennent leurs propres textes FR/EN.
+    // Les autres cartes et l'affichage portrait conservent leur rendu actuel.
+    const landscapeImages: Record<string, string> = {
+      lab: "training-center",
+      evolution: "progress",
+      free_training: "free-training",
+      challenges: "challenge",
+    };
+    const landscapeImageId = landscapeImages[m.id];
+    const landscapeImageSrc = landscapeImageId
+      ? `/images/training/landscape/${landscapeImageId}-${String(lang).toLowerCase().startsWith("en") ? "en" : "fr"}.webp`
+      : null;
+
     const title = t(m.titleKey, m.titleDefault);
     const subtitle = m.id === "lab" && trainingDiagnosis.some(row => row.sessions > 0) ? `Priorité Awena : ${TRAINING_FAMILY_META[recommendedFamily].label}` : t(m.subtitleKey, m.subtitleDefault);
     const visuallyDisabled = devVisuallyDisabled(!!m.enabled);
@@ -436,6 +442,8 @@ export default function TrainingMenu({ go, section }: Props) {
     return (
       <button
         key={m.id}
+        className={`mss-training-menu-card${landscapeImageSrc ? " mss-training-menu-card--hero" : ""}`}
+        aria-label={`${title} — ${subtitle}`}
         onClick={() => clickable && navigate(m.tab, m.params)}
         style={{
           position: "relative",
@@ -453,11 +461,22 @@ export default function TrainingMenu({ go, section }: Props) {
           filter: visuallyDisabled ? "grayscale(0.65)" : "none",
         }}
       >
-        {/* ✅ ticker discret dans la carte */}
-        <TickerOverlay src={m.tickerSrc} />
+        {/* Paysage : le WebP FR/EN remplace le ticker et les textes au-dessus. */}
+        {landscapeImageSrc && (
+          <img
+            className="mss-training-card-landscape-image"
+            src={landscapeImageSrc}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+          />
+        )}
+        <div className="mss-training-card-original-ticker">
+          <TickerOverlay src={m.tickerSrc} />
+        </div>
 
-        {/* contenu au-dessus */}
-        <div style={{ position: "relative", zIndex: 1 }}>
+        {/* Les titres et descriptions restent visibles en portrait uniquement. */}
+        <div className="mss-training-card-copy" style={{ position: "relative", zIndex: 1 }}>
           <div
             style={{
               fontSize: 16,
@@ -521,7 +540,7 @@ export default function TrainingMenu({ go, section }: Props) {
 
   return (
     <div
-      className="container"
+      className="container mss-training-menu-responsive"
       style={{
         minHeight: "100vh",
         padding: 16,
@@ -578,7 +597,7 @@ export default function TrainingMenu({ go, section }: Props) {
       {!section && <PageAdBanner placement="games" slotKey="page-games-training-under-header" style={{ marginBottom: 14 }} />}
 
       {/* Pinned modes */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div className="mss-training-menu-cards" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {MODES.map((m) => {
           const accentHex = m.accentHex || theme.primary;
           const accentBorder = m.accentBorder || theme.borderSoft;
