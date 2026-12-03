@@ -263,6 +263,10 @@ html[data-mss-samsung-tv-shared-app="1"] .dc-themed-route :is(
   }
 }
 
+/* Two promo cards are landscape-only: portrait retains the original single ad,
+   and hidden slots have no visible box or Android ad rectangle. */
+.msc-games-layout .mss-games-left-ad-secondary { display:none!important; }
+
 /* P28 — GAMES landscape: NATURAL CARD SIZES.
    The 800×180 cards never receive forced row heights; only the real
    advertisement well grows to compensate the shorter column.
@@ -430,7 +434,16 @@ html[data-mss-samsung-tv-shared-app="1"] .dc-themed-route :is(
     flex-direction:column!important;
     align-items:stretch!important;
     justify-content:center!important;
+    gap:clamp(7px,1vh,12px)!important;
     overflow:hidden!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-left-ad .mss-games-left-ad-secondary {
+    display:block!important;
+    width:100%!important;
+    min-width:0!important;
+    flex:0 0 auto!important;
+    margin:0!important;
+    padding:0!important;
   }
   .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-left-ad>* {
     flex:0 0 auto!important;
