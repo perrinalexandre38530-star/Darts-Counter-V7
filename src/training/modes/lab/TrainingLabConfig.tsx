@@ -5,7 +5,8 @@ import { summarizeExercise } from "../../stats/trainingExerciseSummary";
 import TrainingProgressOverview from "../../ui/TrainingProgressOverview";
 import { acceptPerformancePlan } from "../../../lib/x01PerformanceCoach";
 import { compatiblePlanReplacement, trainingFamilyDifficulty } from "../../catalog/trainingPlanBalance";
-import TrainingDartSetChoice, { trainingSetSnapshot } from "../../ui/TrainingDartSetChoice";
+import TrainingDartSetChoice, { trainingSetSnapshot, trainingSetFull } from "../../ui/TrainingDartSetChoice";
+import DartSetImage from "../../../components/DartSetImage";
 import React from "react";
 import TrainingHistoryCompare from "../../ui/TrainingHistoryCompare";
 import TrainingTargetDiagnostics from "../../ui/TrainingTargetDiagnostics";
@@ -82,6 +83,17 @@ type TodayPanel = "plan" | "challenge" | "assessment";
 
 const TRAINING_CENTER_MIN_HEIGHT = "0px";
 
+
+function SmallDartIcon({ size = 27 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    <g transform="rotate(-35 16 16)" stroke="currentColor" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M16 28V4" strokeWidth="2.2"/>
+      <path d="M16 28l-2.5-5h5L16 28Z" fill="currentColor" strokeWidth="1"/>
+      <path d="M16 4 9 2l3 9 4-2 4 2 3-9-7 2Z" fill="currentColor" fillOpacity=".22" strokeWidth="1.8"/>
+      <path d="M12 16h8M12 20h8" strokeWidth="2.3"/>
+    </g>
+  </svg>;
+}
 
 type CompactNavItem = { id: string; label: string; icon: string; status?: string };
 
@@ -203,6 +215,51 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
     setSettingsState({owner:accountParticipantId,value:saveProgramSettings(accountParticipantId,patch,settings)});
   };
   const dartSetId=settings.dartSetId;
+  const [dartSetRevision, refreshDartSet] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => {
+    const refresh = () => refreshDartSet();
+    ["dc-dartsets-updated", "dc-user-media-restored", "dc-background-restore-finished", "storage"].forEach(event => window.addEventListener(event, refresh));
+    return () => ["dc-dartsets-updated", "dc-user-media-restored", "dc-background-restore-finished", "storage"].forEach(event => window.removeEventListener(event, refresh));
+  }, []);
+  const selectedDartSet = React.useMemo(
+    () => accountParticipantId ? trainingSetFull(accountParticipantId, dartSetId, profiles) : null,
+    [accountParticipantId, dartSetId, profiles, dartSetRevision]
+  );
+  // Fit the compact Today screen to the actual bottom-navigation top rather than
+  // guessing a 76px footer. This accounts for Android bars, in-app browser chrome
+  // and responsive bottom-nav sizes.
+  React.useLayoutEffect(() => {
+    const shell = document.querySelector<HTMLElement>(".mssTrainingShell:has(.mssTrainingHub)");
+    if (!shell) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const nav = document.querySelector<HTMLElement>(".bottom-nav");
+        const top = shell.getBoundingClientRect().top;
+        const navTop = nav && nav.getBoundingClientRect().height > 0
+          ? nav.getBoundingClientRect().top
+          : window.visualViewport?.height || window.innerHeight;
+        const available = Math.max(100, Math.floor(navTop - top - 4));
+        shell.style.setProperty("--mss-training-fit-height", `${available}px`);
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    const nav = document.querySelector<HTMLElement>(".bottom-nav");
+    if (nav) observer.observe(nav);
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    window.addEventListener("orientationchange", measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+      window.removeEventListener("orientationchange", measure);
+      shell.style.removeProperty("--mss-training-fit-height");
+    };
+  }, []);
   const setDartSetId=(id:string)=>updateSettings({dartSetId:id});
   const onStart = React.useCallback((cfg:any)=>launchTraining({...cfg,dartSetsByParticipant:cfg.resumeExerciseDraft ? {[accountParticipantId]:cfg.resumeExerciseDraft.dartSet ?? null} : cfg.resumeStepIndex != null ? (cfg.dartSetsByParticipant || {}) : {[accountParticipantId]:trainingSetSnapshot(accountParticipantId,dartSetId,profiles)}}),[launchTraining,accountParticipantId,dartSetId,profiles]);
   const accountParticipant = React.useMemo(() => accountParticipantId ? {
@@ -884,7 +941,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
           {viewMode === "complete" && tab !== "program" && tab !== "exercises" && <button className="mssTrainingIconButton" type="button" onClick={()=>setViewMode("essential")}>‹ RETOUR</button>}
           {tab === "academy" && <TrainingAwenaAcademy key={accountParticipantId || "guest"} participantId={accountParticipantId || null} priorityFamily={recommendedFamily} />}
           {tab === "program" && viewMode === "essential" && <div className="mssTrainingHomeV72">
-            <div className="mssTrainingHomeHero"><div className="mssTrainingHomeIdentity">{(accountParticipant?.avatarUrl||accountParticipant?.avatarDataUrl) && <img src={String(accountParticipant.avatarUrl||accountParticipant.avatarDataUrl)} alt=""/>}<div><small>MON ENTRAÎNEMENT</small><strong>{accountParticipant?.name || "Joueur"}</strong></div><div className="mssTrainingHeroTools"><button type="button" className="mssTrainingIconButton" onClick={()=>setDetailSheet("dartset")} aria-label="Choisir mon Dartset" title="Mes fléchettes"><HubGlyph name="precision" size={22}/></button><button type="button" className="mssTrainingIconButton" onClick={()=>setDetailSheet("coach")} aria-label="Conseil Awena"><HubGlyph name="coach" size={24}/></button></div></div>
+            <div className="mssTrainingHomeHero"><div className="mssTrainingHomeIdentity">{(accountParticipant?.avatarUrl||accountParticipant?.avatarDataUrl) && <img src={String(accountParticipant.avatarUrl||accountParticipant.avatarDataUrl)} alt=""/>}<div><small>MON ENTRAÎNEMENT</small><strong>{accountParticipant?.name || "Joueur"}</strong></div><div className="mssTrainingHeroTools"><button type="button" className="mssTrainingIconButton mssTrainingDartsetHeroButton" onClick={()=>setDetailSheet("dartset")} aria-label={selectedDartSet ? `Dartset : ${selectedDartSet.name}. Changer de fléchettes` : "Choisir mon Dartset"} title={selectedDartSet?.name || "Mes fléchettes"}>{selectedDartSet ? <DartSetImage set={selectedDartSet} alt={selectedDartSet.name} preferThumb loading="eager" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:12}} fallback={<SmallDartIcon size={28}/>} /> : <SmallDartIcon size={28}/>}</button><button type="button" className="mssTrainingIconButton mssTrainingCoachHeroButton" onClick={()=>setDetailSheet("coach")} aria-label="Conseil Awena"><HubGlyph name="coach" size={29}/></button></div></div>
               <div className="mssTrainingP25Today"><strong>{programDraft ? `${programDraft.completedSteps.length}/${programDraft.exerciseIds.length}` : pausedExerciseDrafts.length ? pausedExerciseDrafts[0].exercise.title : `${dailyPlan.durationMin} min`}</strong><small>{programDraft ? "EXERCICES TERMINÉS" : pausedExerciseDrafts.length ? "EXERCICE À REPRENDRE" : `${dailyPlan.program.exerciseIds.length} EXERCICES · ${dailyPlan.familyLabel}`}</small></div>
               <button className="mssTrainingPrimaryAction" type="button" disabled={!resolved.length} onClick={()=>programDraft?resumeProgramDraft():pausedExerciseDrafts.length?(setTab("exercises"),openExerciseDetail(pausedExerciseDrafts[0].exercise.id)):startProgram(dailyPlan.program,{adaptiveDailyPlan:true,dailyPlanDateKey:dailyPlan.dateKey})}>{programDraft?"REPRENDRE LA SÉANCE":pausedExerciseDrafts.length?"REPRENDRE L’EXERCICE":"LANCER MON PLAN"}<span>›</span></button>
               {(programDraft||pausedExerciseDrafts.length>0) && <div className="mssTrainingResumeP13"><small>{programDraft?`${programDraft.programTitle}${programDraft.activeStep?` · ${programDraft.activeStep.state.darts} darts sur l’exercice en cours`:""}`:pausedExerciseDrafts[0].exercise.title}</small>{programDraft&&<button type="button" className="mssTrainingIconButton" onClick={()=>setDetailSheet("resume")}>GÉRER</button>}</div>}
