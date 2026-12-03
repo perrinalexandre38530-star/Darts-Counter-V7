@@ -11,6 +11,8 @@ import SportIdentityPanel from "../sportsLive/SportIdentityPanel";
 import { pickLegacyLocalizedText, pickLegacyLocalizedValue } from "../i18n/legacyLocalizedText";
 import React, { useDeferredValue } from "react";
 import { PageAdBanner } from "../monetization/AdSlot";
+import { STORE_PACKS } from "../monetization/catalog";
+import { monetizationUiText } from "../i18n/monetizationUiLiteralRegistry";
 import { SaveToast } from "../components/ui/SaveToast";
 import ProfileAvatar from "../components/ProfileAvatar";
 import AvatarLite from "../components/profile/AvatarLite";
@@ -4615,6 +4617,16 @@ function ProfilesMenuView({
 
       <section className="msc-landscape-primary msc-profiles-menu-primary">
         <PageAdBanner placement="profiles" slotKey="page-profiles-under-header" />
+        {STORE_PACKS.length > 1 && (
+          <aside className="msc-profiles-menu-house-promo msc-profiles-menu-house-promo--top-left" aria-label={pickLegacyLocalizedText(lang, "Promotion MULTISPORTS SCORING", "MULTISPORTS SCORING promotion", "Promoción MULTISPORTS SCORING")}>
+            <div className="msc-profiles-menu-house-promo__content">
+              <div className="msc-profiles-menu-house-promo__eyebrow">MULTISPORTS SCORING · PUB</div>
+              <div className="msc-profiles-menu-house-promo__title">{monetizationUiText(lang, STORE_PACKS[1].title)}</div>
+              <div className="msc-profiles-menu-house-promo__subtitle">{monetizationUiText(lang, STORE_PACKS[1].subtitle)}</div>
+            </div>
+            <span className="msc-profiles-menu-house-promo__badge">{pickLegacyLocalizedText(lang, "BIENTÔT", "SOON", "PRÓXIMAMENTE")}</span>
+          </aside>
+        )}
 
         <CardBtn
           title={t("profiles.menu.avatar.title", "CREER AVATAR")}
@@ -4646,6 +4658,16 @@ function ProfilesMenuView({
       </section>
 
       <aside className="msc-landscape-secondary msc-profiles-menu-secondary">
+        {STORE_PACKS.length > 2 && (
+          <aside className="msc-profiles-menu-house-promo msc-profiles-menu-house-promo--top-right" aria-label={pickLegacyLocalizedText(lang, "Promotion MULTISPORTS SCORING", "MULTISPORTS SCORING promotion", "Promoción MULTISPORTS SCORING")}>
+            <div className="msc-profiles-menu-house-promo__content">
+              <div className="msc-profiles-menu-house-promo__eyebrow">MULTISPORTS SCORING · PUB</div>
+              <div className="msc-profiles-menu-house-promo__title">{monetizationUiText(lang, STORE_PACKS[2].title)}</div>
+              <div className="msc-profiles-menu-house-promo__subtitle">{monetizationUiText(lang, STORE_PACKS[2].subtitle)}</div>
+            </div>
+            <span className="msc-profiles-menu-house-promo__badge">{pickLegacyLocalizedText(lang, "BIENTÔT", "SOON", "PRÓXIMAMENTE")}</span>
+          </aside>
+        )}
         {(isOutdoorPerf || isFitPerf) ? <div style={{ margin: "12px 2px 9px", color: primary, fontSize: 9, fontWeight: 1000, letterSpacing: 1.1 }}>{pickLegacyLocalizedText(lang, "MON SPORT", "MY SPORT", "MI DEPORTE")}</div> : null}
         {isOutdoorPerf ? <>
           <CardBtn
@@ -4726,6 +4748,16 @@ function ProfilesMenuView({
           badge={t("profiles.menu.teams.badge", "NEW")}
           onClick={() => go?.("petanque_teams", { sport: sportResolved || "darts", returnTo: "profiles" })}
         /> : null}
+        {STORE_PACKS.length > 3 && (
+          <aside className="msc-profiles-menu-house-promo msc-profiles-menu-house-promo--bottom-right" aria-label={pickLegacyLocalizedText(lang, "Promotion MULTISPORTS SCORING", "MULTISPORTS SCORING promotion", "Promoción MULTISPORTS SCORING")}>
+            <div className="msc-profiles-menu-house-promo__content">
+              <div className="msc-profiles-menu-house-promo__eyebrow">MULTISPORTS SCORING · PUB</div>
+              <div className="msc-profiles-menu-house-promo__title">{monetizationUiText(lang, STORE_PACKS[3].title)}</div>
+              <div className="msc-profiles-menu-house-promo__subtitle">{monetizationUiText(lang, STORE_PACKS[3].subtitle)}</div>
+            </div>
+            <span className="msc-profiles-menu-house-promo__badge">{pickLegacyLocalizedText(lang, "BIENTÔT", "SOON", "PRÓXIMAMENTE")}</span>
+          </aside>
+        )}
       </aside>
     </div>
   );
