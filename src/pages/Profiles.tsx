@@ -4593,25 +4593,17 @@ function ProfilesMenuView({
 
   return (
     <div className="msc-landscape-page-shell msc-profiles-menu-layout" style={{ paddingTop: 8, paddingBottom: 8 }}>
-      <div className="msc-landscape-header msc-profiles-menu-header" style={{ marginBottom: 12 }}>
-        <div
-          style={{
-            fontSize: 30,
-            fontWeight: 900,
-            letterSpacing: 1.6,
-            textTransform: "uppercase",
-            color: primary,
-            textAlign: "center",
-            width: "100%",
-          }}
-        >
-          {contextualProfileTitle}
-        </div>
-        <div
-          className="subtitle"
-          style={{ fontSize: 12, marginTop: 4, color: theme.textSoft }}
-        >
-          {contextualProfileSubtitle}
+      <div className="msc-landscape-header msc-profiles-menu-header msc-profiles-menu-header--ticker" style={{ marginBottom: 12 }}>
+        <div className="msc-profiles-menu-ticker">
+          <TopTicker
+            src={lang === "fr"
+              ? "/images/profiles/ticker-profils-fr.webp"
+              : "/images/profiles/ticker-profiles-en.webp"}
+            alt={lang === "fr" ? "PROFILS" : "PROFILES"}
+            maxWidth="100%"
+            marginBottom={0}
+            imageStyle={{ display: "block", objectFit: "contain", width: "100%", height: "auto" }}
+          />
         </div>
       </div>
 
