@@ -1326,3 +1326,73 @@ body:has(.mssTrainingHub [role="dialog"][aria-modal="true"]) [data-mss-floating-
  }
  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeTile small{display:none!important}
 }
+
+
+/* Preview Training P3 — Academy in a measured viewport bounded by the REAL bottomnav.
+   Keep the main 6-tab navigation fixed, and scroll only the Academy content when needed.
+   No card can disappear under the application bottom navigation. */
+@media (orientation:portrait) and (max-width:700px) {
+  .mssTrainingShell:has(.mssTrainingHub[data-active-tab="academy"]) {
+    height:var(--mss-training-fit-height,calc(100dvh - 150px))!important;
+    max-height:var(--mss-training-fit-height,calc(100dvh - 150px))!important;
+    min-height:0!important;
+    padding-bottom:0!important;
+    display:flex!important;
+    flex-direction:column!important;
+    overflow:hidden!important;
+  }
+  .mssTrainingShell:has(.mssTrainingHub[data-active-tab="academy"]) > div:nth-child(2) {
+    display:flex!important;
+    flex:1 1 0!important;
+    min-height:0!important;
+    height:auto!important;
+    padding:0!important;
+    overflow:hidden!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] {
+    flex:1 1 0!important;
+    min-height:0!important;
+    height:100%!important;
+    max-height:100%!important;
+    padding:0 10px 0!important;
+    gap:4px!important;
+    display:flex!important;
+    flex-direction:column!important;
+    overflow:hidden!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] > .mssTrainingHubPrimaryNav{
+    flex:0 0 auto!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] > .mssAwenaAcademy {
+    flex:1 1 0!important;
+    min-height:0!important;
+    max-height:100%!important;
+    margin:0!important;
+    padding:4px 2px max(10px,env(safe-area-inset-bottom))!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(255,142,112,.25) transparent;
+    -webkit-overflow-scrolling:touch;
+  }
+}
+/* In landscape the same containment prevents Academy from extending beneath nav. */
+@media (orientation:landscape) and (max-height:650px) {
+ .mssTrainingShell:has(.mssTrainingHub[data-active-tab="academy"]){
+   height:var(--mss-training-fit-height,calc(100dvh - 90px))!important;
+   max-height:var(--mss-training-fit-height,calc(100dvh - 90px))!important;
+   min-height:0!important;overflow:hidden!important;padding-bottom:0!important;
+   display:flex!important;flex-direction:column!important;
+ }
+ .mssTrainingShell:has(.mssTrainingHub[data-active-tab="academy"])>div:nth-child(2){
+   flex:1 1 0!important;min-height:0!important;overflow:hidden!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"]{
+   flex:1 1 0!important;min-height:0!important;overflow:hidden!important;gap:4px!important;
+ }
+ .mssTrainingHub[data-active-tab="academy"] > .mssAwenaAcademy {
+   flex:1 1 0!important;min-height:0!important;overflow-y:auto!important;
+   overscroll-behavior:contain;margin:0!important;
+ }
+}
