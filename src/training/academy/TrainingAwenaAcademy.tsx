@@ -469,7 +469,8 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         <button type="button" onClick={() => beginLesson(recommended, screen === "practice")}>COMMENCER ›</button>
       </div>
       }
-      {screen === "learn" && !showLibrary && <details className="mssAcademyCoach mssAcademyWeekP13"><summary><BottomNavIcon name="agenda" size={22}/> PROGRAMME DE LA SEMAINE <strong>{coachDone}/3</strong></summary>
+      {screen === "learn" && !showLibrary && <button type="button" className="mssAcademyCoach mssAcademyWeekP13 mssAcademyWeekLaunch" onClick={() => setFloatingPanel("week")}><BottomNavIcon name="agenda" size={22}/> <span>PROGRAMME DE LA SEMAINE</span><strong>{coachDone}/3</strong></button>}
+      {floatingPanel === "week" && <AcademyFloatingPanel title="PROGRAMME DE LA SEMAINE" icon="agenda" onClose={() => setFloatingPanel(null)}><div className="mssAcademyCoach mssAcademyWeekP13 mssAcademyWeekModal"><div className="mssAcademyWeekHeading"><BottomNavIcon name="agenda" size={22}/> PROGRAMME DE LA SEMAINE <strong>{coachDone}/3</strong></div>
         <div className="mssAcademyCoachHeading" hidden>
           <span className="mssAcademyCoachLogo" aria-hidden="true"><BottomNavIcon name="stats" size={21} /></span>
           <div><small>AWENA · COACH PERSONNEL</small><strong>MON PROGRAMME DE LA SEMAINE</strong><span>3 séances courtes · parcours ajusté à ton profil</span></div>
@@ -497,16 +498,19 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
           </div>
         </div>
         {coachDone === 3 && <p className="mssAcademyCoachComplete">Programme terminé ! Les trois séances sont enregistrées pour cette semaine. Tu peux refaire un exercice ou continuer librement.</p>}
-      </details>}
+      </div></AcademyFloatingPanel>}
       {!showLibrary && <div className="mssAcademyFinishSpotlight">
         <div className="mssAcademyFinishIcon"><BottomNavIcon name="games" size={22} /></div>
         <div><strong>FINISH DO</strong><span>Combinaisons et plans B</span></div>
         <button type="button" onClick={() => openFinishCourse(screen === "practice")}>DÉCOUVRIR ›</button>
       </div>
       }
-      {!showLibrary && finishPriority && finishSuggestedLesson && <details className="mssAcademyCoach mssAcademyWeekP13"><summary><BottomNavIcon name="stats" size={22}/> CONSEIL FINISH DO</summary><p>{finishPriority.label} · {finishPriority.hits}/{finishPriority.attempts} touches</p><button type="button" className="mssAcademyLibraryButton" onClick={()=>beginLesson(finishSuggestedLesson,screen==="practice")}>{finishSuggestedLesson.title} ›</button></details>}
-      <button className="mssAcademyLibraryButton" type="button" onClick={()=>setShowLibrary(v=>!v)}><BottomNavIcon name="games" size={22}/>{showLibrary?"‹ RETOUR À L’ACADÉMIE":"CATALOGUE DES LEÇONS"}</button>
-      {showLibrary && renderList(screen === "practice")}
+      {!showLibrary && finishPriority && finishSuggestedLesson && <button type="button" className="mssAcademyCoach mssAcademyWeekP13 mssAcademyWeekLaunch" onClick={()=>setFloatingPanel("finish-tip")}><BottomNavIcon name="stats" size={22}/> CONSEIL FINISH DO <span className="mssAcademyWeekChevron">›</span></button>}
+      {floatingPanel === "finish-tip" && finishPriority && finishSuggestedLesson && <AcademyFloatingPanel title="CONSEIL FINISH DO" icon="games" onClose={()=>setFloatingPanel(null)}><p className="mssAcademyFloatingDescription">{finishPriority.label} · {finishPriority.hits}/{finishPriority.attempts} touches</p><button type="button" className="mssAcademyLibraryButton" onClick={()=>beginLesson(finishSuggestedLesson,screen==="practice")}>{finishSuggestedLesson.title} ›</button></AcademyFloatingPanel>}
+      <button className="mssAcademyLibraryButton" type="button" onClick={()=>setFloatingPanel("catalog")}><BottomNavIcon name="games" size={22}/>CATALOGUE DES LEÇONS</button>
+      {floatingPanel === "catalog" && <AcademyFloatingPanel title={finishOnly ? "FINISHS DO" : "CATALOGUE DES LEÇONS"} icon="games" onClose={()=>{setFloatingPanel(null);setFiltersOpen(false);}}>
+        {renderList(screen === "practice")}
+      </AcademyFloatingPanel>}
     </>}
 
     {lesson && <div className="mssAcademyPlayer">
