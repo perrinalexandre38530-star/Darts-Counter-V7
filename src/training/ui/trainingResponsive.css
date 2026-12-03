@@ -1248,3 +1248,81 @@ body:has(.mssTrainingHub [role="dialog"][aria-modal="true"]) [data-mss-floating-
    height:34px!important;min-width:34px!important;width:34px!important;
  }
 }
+
+
+/* Preview Training P2: actual remaining viewport height above the bottom navigation. */
+@media (orientation:portrait) and (max-width:700px){
+  .mssTrainingShell:has(.mssTrainingHub[data-active-tab="program"][data-view-mode="essential"]){
+    height:var(--mss-training-fit-height, calc(100dvh - 150px))!important;
+    max-height:var(--mss-training-fit-height, calc(100dvh - 150px))!important;
+    min-height:0!important;
+    padding-bottom:0!important;
+    overflow:hidden!important;
+    display:flex!important;
+    flex-direction:column!important;
+  }
+  .mssTrainingShell:has(.mssTrainingHub[data-active-tab="program"][data-view-mode="essential"]) > .mssTrainingHeader{
+    flex:none!important;
+  }
+  .mssTrainingShell:has(.mssTrainingHub[data-active-tab="program"][data-view-mode="essential"]) > div:nth-child(2){
+    flex:1 1 0!important;height:auto!important;min-height:0!important;
+    overflow:hidden!important;display:flex!important;flex-direction:column!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"]{
+    height:100%!important;max-height:100%!important;
+    min-height:0!important;overflow:hidden!important;
+    display:flex!important;flex-direction:column!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeV72{
+    flex:1 1 0!important;min-height:0!important;
+    height:100%!important;max-height:100%!important;
+    grid-template-rows:minmax(0,1.12fr) minmax(0,.88fr)!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeIdentity{
+    min-height:0!important;flex:none;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeTiles{
+    height:100%;max-height:100%;min-height:0!important;
+    grid-template-rows:repeat(2,minmax(0,1fr))!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeTile{
+    min-height:0!important;height:100%!important;overflow:hidden;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeTile strong{
+    max-width:100%;text-align:center;overflow-wrap:anywhere;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeTile small{
+    font-size:clamp(7px,1.15dvh,10px)!important;
+  }
+}
+.mssTrainingHub .mssTrainingHeroTools{
+  display:flex!important;align-items:center!important;gap:7px!important;flex:none!important;
+}
+.mssTrainingHub .mssTrainingHeroTools .mssTrainingIconButton{
+  width:clamp(47px,11vw,60px)!important;
+  min-width:clamp(47px,11vw,60px)!important;
+  height:clamp(47px,11vw,60px)!important;
+  padding:0!important;
+  border-radius:14px!important;
+  display:grid!important;
+  place-items:center!important;
+  overflow:hidden!important;
+}
+.mssTrainingHub .mssTrainingHeroTools .mssTrainingIconButton svg{
+  width:28px!important;height:28px!important;
+}
+.mssTrainingHub .mssTrainingHeroTools .mssTrainingDartsetHeroButton > span{
+  width:100%;height:100%;
+}
+.mssTrainingHub .mssTrainingHeroTools .mssTrainingDartsetHeroButton img{
+  width:100%!important;height:100%!important;
+  object-fit:cover!important;display:block;
+}
+@media (orientation:portrait) and (max-width:700px) and (max-height:670px){
+ .mssTrainingHub .mssTrainingHeroTools .mssTrainingIconButton{
+   height:clamp(39px,8.5dvh,52px)!important;
+   width:clamp(39px,8.5dvh,52px)!important;
+   min-width:clamp(39px,8.5dvh,52px)!important;
+ }
+ .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeTile small{display:none!important}
+}
