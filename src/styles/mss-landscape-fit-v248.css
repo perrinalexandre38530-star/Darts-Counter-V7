@@ -354,10 +354,29 @@ html[data-mss-samsung-tv-shared-app="1"] .dc-themed-route :is(
     background:none!important;
     overflow:visible!important;
   }
-  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-left-news>* {
+  /* NewModesTicker's inline height is 56px. Do NOT set height:auto:
+     its children use height:100%, which otherwise resolve against their
+     source image intrinsic height and expand the entire page (regression). */
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-left-news {
+    height:56px!important;
+    max-height:56px!important;
+    min-height:56px!important;
+    overflow:hidden!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-left-news > :first-child {
+    box-sizing:border-box!important;
     width:100%!important;
-    height:auto!important;
+    min-width:0!important;
+    height:56px!important;
+    min-height:56px!important;
+    max-height:56px!important;
+    overflow:hidden!important;
+    flex:0 0 56px!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-left-news img {
+    max-height:100%!important;
     max-width:100%!important;
+    object-fit:contain!important;
   }
   /* Featured game remains exactly 800×230 at available column width. */
   .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-left-feature {
