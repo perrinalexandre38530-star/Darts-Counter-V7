@@ -45,7 +45,9 @@ export function navigationMusicZoneForRoute(
   gameplayActive = false,
 ): NavigationMusicZone {
   const route = String(routeLike || "").trim().toLowerCase();
-  if (!route || gameplayActive || isGameplayRouteName(route)) return null;
+  // training_mode hosts both menu/config and live training. The live phase is
+  // supplied via the gameplayActive override from TrainingModePage.
+  if (!route || gameplayActive || (route !== "training_mode" && isGameplayRouteName(route))) return null;
   return "navigation";
 }
 
