@@ -7,6 +7,7 @@ import { acceptPerformancePlan } from "../../../lib/x01PerformanceCoach";
 import { compatiblePlanReplacement, trainingFamilyDifficulty } from "../../catalog/trainingPlanBalance";
 import TrainingDartSetChoice, { trainingSetSnapshot, trainingSetFull } from "../../ui/TrainingDartSetChoice";
 import DartSetImage from "../../../components/DartSetImage";
+import cricketDartSvg from "../../../ui_assets/cricket-dart.svg";
 import React from "react";
 import TrainingHistoryCompare from "../../ui/TrainingHistoryCompare";
 import TrainingTargetDiagnostics from "../../ui/TrainingTargetDiagnostics";
@@ -84,15 +85,17 @@ type TodayPanel = "plan" | "challenge" | "assessment";
 const TRAINING_CENTER_MIN_HEIGHT = "0px";
 
 
+// Réutilisation exacte du visuel SVG officiel de Cricket : aucune fléchette redessinée.
 function SmallDartIcon({ size = 27 }: { size?: number }) {
-  return <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-    <g transform="rotate(-35 16 16)" stroke="currentColor" strokeLinejoin="round" strokeLinecap="round">
-      <path d="M16 28V4" strokeWidth="2.2"/>
-      <path d="M16 28l-2.5-5h5L16 28Z" fill="currentColor" strokeWidth="1"/>
-      <path d="M16 4 9 2l3 9 4-2 4 2 3-9-7 2Z" fill="currentColor" fillOpacity=".22" strokeWidth="1.8"/>
-      <path d="M12 16h8M12 20h8" strokeWidth="2.3"/>
-    </g>
-  </svg>;
+  return <span aria-hidden="true" style={{
+    display: "block", width: size, height: size,
+    backgroundColor: "currentColor",
+    WebkitMaskImage: `url("${cricketDartSvg}")`,
+    maskImage: `url("${cricketDartSvg}")`,
+    WebkitMaskSize: "contain", maskSize: "contain",
+    WebkitMaskRepeat: "no-repeat", maskRepeat: "no-repeat",
+    WebkitMaskPosition: "center", maskPosition: "center",
+  }} />;
 }
 
 type CompactNavItem = { id: string; label: string; icon: string; status?: string };
