@@ -1152,3 +1152,99 @@ body:has(.mssTrainingHub [role="dialog"][aria-modal="true"]) [data-mss-floating-
 .mssTrainingP28GoalStepper{display:flex;gap:8px;align-items:center;}.mssTrainingP28GoalStepper button{width:44px;height:44px;border:1px solid #ff9f8b44;background:#251d27;color:inherit;border-radius:10px;font-size:22px;}.mssTrainingP28GoalStepper button:disabled{opacity:.35;}
 .mssTrainingP28Archive button:focus-visible,.mssTrainingP28Goal button:focus-visible{outline:2px solid #ff9f8b;outline-offset:2px;}
 @media (orientation:landscape) and (max-height:520px){.mssTrainingP28Archive{gap:8px}.mssTrainingP28ArchiveRow{min-height:60px;padding:9px 12px;}.mssTrainingP28Archive .mssTrainingChoiceP14 button{min-height:44px;}}
+
+
+/* Preview Training P1: one row, only selected label. Override legacy 3-column mobile nav. */
+.mssTrainingHub .mssTrainingHubPrimaryNav{
+  display:flex!important;flex-wrap:nowrap!important;grid-template-columns:none!important;
+  align-items:center!important;gap:3px!important;padding:4px 0 6px!important;
+  position:relative!important;top:auto!important;width:100%;min-width:0;
+}
+.mssTrainingHub .mssTrainingHubPrimaryNav button{
+  display:flex!important;flex-direction:row!important;min-width:0!important;
+  min-height:40px!important;height:40px!important;padding:4px 2px!important;
+  gap:0!important;align-items:center!important;justify-content:center!important;overflow:hidden;
+}
+.mssTrainingHub .mssTrainingHubPrimaryNav button[aria-selected="true"]{
+  flex:1 1 auto!important;gap:5px!important;padding:4px 7px!important;
+}
+.mssTrainingHub .mssTrainingHubPrimaryNav button:not([aria-selected="true"]){
+  flex:0 0 clamp(31px,8vw,44px)!important;
+}
+.mssTrainingHub .mssTrainingHubPrimaryNav button svg{height:20px!important;width:20px!important;flex-shrink:0}
+.mssTrainingHub .mssTrainingHubPrimaryNav .mssTrainingActiveTabLabel{
+  display:block!important;max-width:100%;min-width:0;font-size:clamp(8px,2.4vw,12px)!important;
+  font-weight:900;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.mssTrainingHub .mssTrainingHeroTools{display:flex;align-items:center;gap:5px;margin-left:auto;flex:none}
+.mssTrainingHub .mssTrainingHomeIdentity>div:not(.mssTrainingHeroTools){min-width:0;flex:1}
+.mssTrainingHub .mssTrainingHeroTools .mssTrainingIconButton{
+  width:40px;min-width:40px;height:40px;display:grid;place-items:center;
+}
+
+/* The initial Today screen fits above the actual bottom navigation, no page scroll.
+   The other tabs retain their usual scrolling for long archives and catalogs. */
+@media (orientation:portrait) and (max-width:700px){
+  .mssTrainingShell:has(.mssTrainingHub[data-active-tab="program"][data-view-mode="essential"]){
+    height:calc(100dvh - 76px - env(safe-area-inset-bottom))!important;
+    min-height:0!important;max-height:calc(100dvh - 76px - env(safe-area-inset-bottom))!important;
+    box-sizing:border-box;overflow:hidden!important;padding-bottom:0!important;
+  }
+  .mssTrainingShell:has(.mssTrainingHub[data-active-tab="program"][data-view-mode="essential"])>div:nth-child(2){
+    flex:1 1 0!important;min-height:0!important;overflow:hidden!important;padding:0!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"]{
+    flex:1 1 0!important;height:100%;min-height:0!important;overflow:hidden!important;
+    padding:0 9px 5px!important;gap:0!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeV72{
+    flex:1 1 0!important;min-height:0!important;display:grid!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    grid-template-rows:minmax(0,1.15fr) minmax(0,.85fr)!important;gap:7px!important;
+    overflow:hidden;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeHero{
+    min-height:0!important;overflow:hidden;gap:5px!important;padding:clamp(7px,1.2dvh,12px)!important;
+    align-content:space-between!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingP25Today{
+    padding:3px 0!important;gap:2px!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingP25Today strong{
+    font-size:clamp(21px,4.7dvh,37px)!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingP25Today small{
+    font-size:clamp(9px,1.45dvh,12px)!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingPrimaryAction{
+    min-height:clamp(35px,5.3dvh,52px)!important;padding:6px 9px!important;
+    font-size:clamp(11px,1.9dvh,15px)!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeTiles{
+    min-height:0!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    grid-template-rows:repeat(2,minmax(0,1fr))!important;grid-auto-rows:auto!important;gap:6px!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeTile{
+    min-height:0!important;height:100%;padding:5px 4px!important;gap:3px!important;
+    border-radius:12px!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeTile svg{
+    width:clamp(19px,3.3dvh,28px)!important;height:clamp(19px,3.3dvh,28px)!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeTile strong{
+    font-size:clamp(9px,1.5dvh,13px)!important;line-height:1.1!important;
+  }
+  .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeTile small{
+    font-size:clamp(8px,1.2dvh,11px)!important;line-height:1.12!important;
+  }
+}
+@media (orientation:portrait) and (max-width:700px) and (max-height:670px){
+ .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeV72{
+   grid-template-rows:minmax(0,1fr) minmax(0,.9fr)!important;gap:4px!important;
+ }
+ .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeTile small{display:none!important}
+ .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHomeIdentity{gap:4px!important}
+ .mssTrainingHub[data-active-tab="program"][data-view-mode="essential"] .mssTrainingHeroTools .mssTrainingIconButton{
+   height:34px!important;min-width:34px!important;width:34px!important;
+ }
+}
