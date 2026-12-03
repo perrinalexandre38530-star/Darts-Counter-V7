@@ -1641,3 +1641,13 @@ body:has(.mssTrainingHub [role="dialog"][aria-modal="true"]) [data-mss-floating-
    overscroll-behavior:contain;
  }
 }
+
+/* Session paging stays anchored while expanded statistics scroll above it. */
+@media (orientation:portrait) and (max-width:700px) {
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingP25SessionList > .mssTrainingPagerP13{
+    position:sticky!important;bottom:0!important;z-index:5!important;
+    flex-shrink:0!important;
+    background:linear-gradient(180deg,rgba(8,10,16,.91),#080a10)!important;
+    padding:3px 0!important;box-shadow:0 -7px 12px rgba(8,10,16,.65)!important;
+  }
+}
