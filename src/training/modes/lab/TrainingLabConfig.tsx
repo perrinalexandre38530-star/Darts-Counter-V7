@@ -403,6 +403,9 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const [todayPanel, setTodayPanel] = React.useState<TodayPanel>("plan");
   const [viewMode, setViewMode] = React.useState<TrainingViewMode>("essential");
   const [sessionPage,setSessionPage] = React.useState(0);
+  // One or two session summaries per screen, based on the real space above
+  // the bottom navigation. Expanded statistics remain in a bounded inner view.
+  const [sessionPageSize,setSessionPageSize] = React.useState(2);
   const [sessionsView,setSessionsView] = React.useState<"completed"|"paused">("completed");
   const [pausedPage,setPausedPage] = React.useState(0);
   const [catalogPage,setCatalogPage] = React.useState(0);
@@ -680,8 +683,44 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
     .map((exercise) => ({ exercise, draft: loadTrainingExerciseDraft(exercise.id, accountParticipantId || null) }))
     .filter((item) => hasMeaningfulTrainingExerciseDraft(item.draft)).sort((a,b)=>(b.draft?.savedAt||0)-(a.draft?.savedAt||0)), [accountParticipantId, revision]);
   const pausedCount = pausedExerciseDrafts.length + (programDraft ? 1 : 0);
-  const pausedPageCount = Math.max(1,Math.ceil(pausedExerciseDrafts.length/4));
+  const pausedPageCount = Math.max(1,Math.ceil(pausedExerciseDrafts.length/sessionPageSize));
   const currentPausedPage = Math.min(pausedPage,pausedPageCount-1);
+  React.useEffect(() => {
+    if (tab !== "sessions") return;
+    let raf = 0;
+    const measure = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const panel = document.querySelector<HTMLElement>(".mssTrainingHub[data-active-tab='sessions'] .mssTrainingSessionsP13");
+        const tabs = panel?.querySelector<HTMLElement>(".mssTrainingP25SessionTabs");
+        if (!panel || !tabs) return;
+        const nav = document.querySelector<HTMLElement>(".bottom-nav");
+        const floor = nav && nav.getBoundingClientRect().height > 0
+          ? nav.getBoundingClientRect().top : (window.visualViewport?.height || window.innerHeight);
+        const available = Math.max(0, Math.min(panel.getBoundingClientRect().bottom, floor - 5) - tabs.getBoundingClientRect().bottom - 52);
+        // Keep at least one generously sized, tappable summary. Large
+        // sessions never force additional cards under BottomNav.
+        const count = available >= 270 ? 2 : 1;
+        setSessionPageSize(old => old === count ? old : count);
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    const shell = document.querySelector<HTMLElement>(".mssTrainingShell:has(.mssTrainingHub[data-active-tab='sessions'])");
+    if (shell) observer.observe(shell);
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+    };
+  }, [tab]);
+  React.useEffect(() => {
+    setSessionPage(0);
+    setPausedPage(0);
+  }, [sessionPageSize, sessionsView]);
 
   const startExercise = () => onStart({
     exerciseId: selected.id,
@@ -998,12 +1037,12 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
               <HomeTile icon="library" label="AUTRES PROGRAMMES" onClick={()=>{setProgramSource("guided");setProgramId(coachProgram.id);setViewMode("complete");setProgramPanel("library");}}/>
             </div>
           </div>}
-          {tab === "sessions" && <section className="mssTrainingSessionsP13" style={{ paddingTop: 8 }}>
+          {tab === "sessions" && <section className="mssTrainingSessionsP13" style={{ paddingTop: 0 }}>
             <div className="mssTrainingP25SessionTabs" aria-label="Historique des entraînements">
               <button type="button" aria-pressed={sessionsView==="completed"} onClick={()=>setSessionsView("completed")}><HubGlyph name="history" size={24}/><b>TERMINÉES</b><strong>{trainingSessionCards.length}</strong></button>
               <button type="button" aria-pressed={sessionsView==="paused"} onClick={()=>setSessionsView("paused")}><HubGlyph name="today" size={24}/><b>À REPRENDRE</b><strong>{pausedCount}</strong></button>
             </div>
-            {sessionsView==="paused" && <div className="mssTrainingP25SessionList">
+            {sessionsView==="paused" && <div className="mssTrainingP25SessionList mssTrainingP25PausedSessions">
               {!pausedCount && <p className="mssTrainingP25Empty">Aucun entraînement interrompu.</p>}
             {programDraft && <div style={{ padding: 14, marginBottom: 10, borderRadius: 14, border: "1px solid rgba(255,159,139,.32)", background: "rgba(255,159,139,.06)" }}>
               <div style={{ fontSize: 9, color: "#ff9f8b", fontWeight: 950 }}>EN COURS · PROGRAMME</div>
@@ -1012,7 +1051,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
               <div style={{ height: 5, borderRadius: 8, background: "rgba(255,255,255,.1)", marginTop: 10, overflow: "hidden" }}><div style={{ height: "100%", width: `${Math.min(100, programDraft.completedSteps.length / Math.max(1, programDraft.exerciseIds.length) * 100)}%`, background: "#ff9f8b" }} /></div>
               <button type="button" onClick={resumeProgramDraft} disabled={!resolved.length} style={{ marginTop: 12, padding: "10px 15px", borderRadius: 10, background: "rgba(255,159,139,.18)", color: "inherit", border: "1px solid rgba(255,159,139,.3)", fontWeight: 900, cursor: "pointer" }}>REPRENDRE LA SÉANCE</button>
             </div>}
-            {pausedExerciseDrafts.slice(currentPausedPage*4,currentPausedPage*4+4).map(({ exercise, draft }) => <div key={`draft:${exercise.id}`} style={{ padding: 13, marginBottom: 8, borderRadius: 13, border: "1px solid rgba(255,159,139,.23)", background: "rgba(255,159,139,.035)" }}>
+            {pausedExerciseDrafts.slice(currentPausedPage*sessionPageSize,currentPausedPage*sessionPageSize+sessionPageSize).map(({ exercise, draft }) => <div key={`draft:${exercise.id}`} style={{ padding: 13, marginBottom: 8, borderRadius: 13, border: "1px solid rgba(255,159,139,.23)", background: "rgba(255,159,139,.035)" }}>
               <div style={{ fontSize: 9, color: "#ff9f8b", fontWeight: 900 }}>EN COURS · EXERCICE</div>
               <div style={{ fontWeight: 900, fontSize: 12, marginTop: 4 }}>{exercise.title}</div>
               <div style={{ fontSize: 9, opacity: .6, marginTop: 5 }}>{Number(draft?.state?.darts || 0)} fléchettes · progression conservée</div>
@@ -1020,11 +1059,11 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             </div>)}
             {pausedPageCount>1 && <div className="mssTrainingPagerP13"><button aria-label="Page précédente" disabled={currentPausedPage===0} onClick={()=>setPausedPage(Math.max(0,currentPausedPage-1))}>‹</button><strong>{currentPausedPage+1} / {pausedPageCount}</strong><button aria-label="Page suivante" disabled={currentPausedPage>=pausedPageCount-1} onClick={()=>setPausedPage(currentPausedPage+1)}>›</button></div>}
             </div>}
-            {sessionsView==="completed" && <div className="mssTrainingP25SessionList">
+            {sessionsView==="completed" && <div className="mssTrainingP25SessionList mssTrainingP25CompletedSessions">
 
             {!trainingSessionCards.length && <div style={{ opacity: .66, fontSize: 11, padding: 16 }}>Aucune séance terminée pour le moment.</div>}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,375px),1fr))", gap: 12 }}>
-              {trainingSessionCards.slice(Math.min(sessionPage,Math.max(0,Math.ceil(trainingSessionCards.length/4)-1))*4,Math.min(sessionPage,Math.max(0,Math.ceil(trainingSessionCards.length/4)-1))*4+4).map((card, index) => <TrainingSessionResultsCard
+              {trainingSessionCards.slice(Math.min(sessionPage,Math.max(0,Math.ceil(trainingSessionCards.length/sessionPageSize)-1))*sessionPageSize,Math.min(sessionPage,Math.max(0,Math.ceil(trainingSessionCards.length/sessionPageSize)-1))*sessionPageSize+sessionPageSize).map((card, index) => <TrainingSessionResultsCard
                 key={card.id}
                 card={card}
                 allCards={trainingSessionCards}
@@ -1035,7 +1074,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
                 onToggle={() => setExpandedTrainingSessionId((id) => id === card.id ? null : card.id)}
               />)}
             </div>
-            {trainingSessionCards.length>4 && <div className="mssTrainingPagerP13"><button disabled={sessionPage===0} onClick={()=>setSessionPage(p=>Math.max(0,p-1))}>‹</button><strong>{Math.min(sessionPage+1,Math.ceil(trainingSessionCards.length/4))} / {Math.ceil(trainingSessionCards.length/4)}</strong><button disabled={sessionPage>=Math.ceil(trainingSessionCards.length/4)-1} onClick={()=>setSessionPage(p=>p+1)}>›</button></div>}
+            {trainingSessionCards.length>sessionPageSize && <div className="mssTrainingPagerP13"><button aria-label="Page précédente des séances" disabled={sessionPage===0} onClick={()=>setSessionPage(p=>Math.max(0,p-1))}>‹</button><strong>{Math.min(sessionPage+1,Math.ceil(trainingSessionCards.length/sessionPageSize))} / {Math.ceil(trainingSessionCards.length/sessionPageSize)}</strong><button aria-label="Page suivante des séances" disabled={sessionPage>=Math.ceil(trainingSessionCards.length/sessionPageSize)-1} onClick={()=>setSessionPage(p=>p+1)}>›</button></div>}
             </div>}
           </section>}
 
