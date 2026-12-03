@@ -81,7 +81,10 @@ export default function NavigationBackgroundMusic({
   const { muted } = useAudio();
   const awena = useAwenaOptional();
   const { theme } = useTheme();
-  const zone = navigationMusicZoneForRoute(route, gameplayActive);
+  // Training shares one route for its menu and active exercise. Do not silence
+  // the ambient player until the training runner actually enters PLAY.
+  const [trainingPlayActive, setTrainingPlayActive] = React.useState(false);
+  const zone = navigationMusicZoneForRoute(route, gameplayActive || (route === "training_mode" && trainingPlayActive));
   const [prefs, setPrefs] = React.useState<AudioPreferences>(() => getAudioPreferences());
   const [nowPlaying, setNowPlaying] = React.useState<NowPlayingBanner | null>(null);
   const [nowPlayingVisible, setNowPlayingVisible] = React.useState(false);
@@ -474,6 +477,13 @@ export default function NavigationBackgroundMusic({
     if (typeof window === "undefined") return;
     const onGameplayRouteState = (event: Event) => {
       const detail = (event as CustomEvent<GameplayRouteStateDetail>).detail;
+      if (String(detail?.route || "").toLowerCase() === "training_mode") {
+        // Live training play = no navigation music. Config, daily plan,
+        // academy and floating sheets all remain navigation surfaces.
+        setTrainingPlayActive(Boolean(detail.gameplay));
+        if (detail.gameplay) hardStopForGameplay();
+        return;
+      }
       if (detail?.gameplay || isGameplayRouteName(detail?.route)) {
         hardStopForGameplay();
       }
