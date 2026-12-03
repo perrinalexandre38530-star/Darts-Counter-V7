@@ -537,7 +537,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         setFinishOnly(false);setFamilyFilter("all");setLevelFilter("all");setSearch("");
         setLessonPage(0);setFiltersOpen(false);setFloatingPanel("catalog");
       }}><BottomNavIcon name="games" size={22}/>CATALOGUE DES LEÇONS</button>
-      {floatingPanel === "catalog" && <AcademyFloatingPanel title={finishOnly ? "FINISHS DO" : "CATALOGUE DES LEÇONS"} icon="games" onClose={()=>{setFloatingPanel(null);setFiltersOpen(false);}}>
+      {floatingPanel === "catalog" && <AcademyFloatingPanel title={finishOnly ? "FINISH DO" : "CATALOGUE DES LEÇONS"} icon="games" onClose={()=>{setFloatingPanel(null);setFiltersOpen(false);}}>
         {renderList(screen === "practice")}
       </AcademyFloatingPanel>}
     </>}
