@@ -6255,3 +6255,53 @@ html[data-msc-orientation="landscape"]
   border: 1px solid rgba(255,196,85,.45); border-radius: 999px;
   padding: 5px 8px; font-size: 10px; font-weight: 800;
 }
+
+
+/* MSS PROFILES — FR/EN ticker in place of text header */
+.msc-profiles-menu-header--ticker {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  overflow: visible !important;
+}
+.msc-profiles-menu-ticker {
+  width: min(100%, 620px);
+  max-width: 100%;
+  margin: 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.msc-profiles-menu-ticker img {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  object-fit: contain !important;
+  object-position: center center !important;
+}
+@media (orientation: landscape) {
+  html[data-msc-orientation="landscape"] .msc-profiles-menu-header--ticker {
+    overflow: visible !important;
+    padding: 2px 10px !important;
+  }
+  html[data-msc-orientation="landscape"] .msc-profiles-menu-ticker {
+    /* Keep the complete 6:1 banner inside the header's available height,
+       clear of the paired Awena + Sport medallions at top right. */
+    width: min(58vw, 600px, calc(var(--msc-landscape-header-height, 112px) * 5.45));
+    max-width: calc(100% - 164px);
+  }
+  html[data-msc-short-landscape="1"] .msc-profiles-menu-ticker {
+    width: min(54vw, calc(var(--msc-landscape-header-height, 92px) * 5.2));
+  }
+}
+@media (orientation: portrait) {
+  .msc-profiles-menu-header--ticker {
+    position: relative !important;
+    padding: 70px 8px 8px !important;
+    min-height: 145px !important;
+    margin-bottom: 12px !important;
+  }
+  .msc-profiles-menu-ticker {
+    width: min(100%, 620px);
+  }
+}
