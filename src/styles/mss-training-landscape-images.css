@@ -20,6 +20,12 @@
     pointer-events: none;
     z-index: 0;
   }
+  /* CENTRE D'ENTRAÎNEMENT comporte deux lignes dans le WebP.
+     Sur les cartes paysage très larges, le recadrage centré masquait « CENTRE ».
+     Remonter uniquement ce fond conserve le titre entier et le sous-titre lisible. */
+  .mss-training-menu-card--hero:has(.mss-training-card-landscape-image[src*="training-center-"]) .mss-training-card-landscape-image {
+    object-position: 50% 10%;
+  }
   .mss-training-menu-card--hero .mss-training-card-copy,
   .mss-training-menu-card--hero .mss-training-card-original-ticker {
     display: none !important;
