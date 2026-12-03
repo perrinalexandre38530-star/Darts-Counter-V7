@@ -65,6 +65,7 @@ import { loadLinkedProfileProjection, mergeLinkedProfiles, invalidateLinkedProfi
 import {
   assignPreferredDartSetToProfile,
   getDartSetsForProfile,
+  getPublicDartSetsForSelector,
   getFavoriteDartSetForProfile,
   isDartSetFavoriteForProfile,
   type DartSet,
@@ -8247,11 +8248,18 @@ function LocalProfilesRefonte({
       privateInfo?: Partial<{ country?: string }>
     ) => {
       const teamIds = Array.isArray((privateInfo as any)?.teamIds) ? (privateInfo as any).teamIds.map(String) : [];
+      const preferredDartSetId = String((privateInfo as any)?.preferredDartSetId || "").trim();
       const cleanPrivateInfo = { ...(privateInfo || {}) } as any;
       delete cleanPrivateInfo.teamIds;
+      delete cleanPrivateInfo.preferredDartSetId;
       const created = await Promise.resolve(onCreate(name, file, cleanPrivateInfo));
       const createdId = String((created as Profile | undefined)?.id || "").trim();
       if (createdId) assignProfileTeams(createdId, teamIds);
+      if (createdId && preferredDartSetId && isDarts) {
+        const assigned = assignPreferredDartSetToProfile(createdId, preferredDartSetId);
+        if (!assigned) window.alert(t("profiles.dartset.assignFailed", "Le profil a été créé, mais le DartSet choisi n’a pas pu être attribué."));
+        setGridDartSetRevision((value) => value + 1);
+      }
 
       if (!onboardingMode && createdId) {
         setPendingCreatedProfileId(createdId);
@@ -8261,7 +8269,7 @@ function LocalProfilesRefonte({
 
       return created;
     },
-    [onCreate, onboardingMode, assignProfileTeams]
+    [onCreate, onboardingMode, assignProfileTeams, isDarts, t]
   );
 
   const gridPageSize = 9;
@@ -8411,6 +8419,7 @@ function LocalProfilesRefonte({
   const [avatarRefreshKey, setAvatarRefreshKey] = React.useState(0);
   const [avatarPickerOpen, setAvatarPickerOpen] = React.useState(false);
   const [dartSetPickerOpen, setDartSetPickerOpen] = React.useState(false);
+  const [editDartSetId, setEditDartSetId] = React.useState("");
 
   React.useEffect(() => {
     if (index >= locals.length && locals.length > 0) {
@@ -8518,9 +8527,12 @@ function LocalProfilesRefonte({
       setEditName(current.name || "");
       setEditCountry(pi.country || String((current as any)?.country || ""));
       setEditTeamIds(teams.filter((team) => (team.playerIds || []).map(String).includes(String(current.id))).map((team) => String(team.id)));
+      const selectedSet = getDartSetsForProfile(String(current.id)).find((set) => isDartSetFavoriteForProfile(set, String(current.id)));
+      setEditDartSetId(String(selectedSet?.id || ""));
     } else {
       setEditName("");
       setEditCountry("");
+      setEditDartSetId("");
     }
   }, [current?.id, teamsRevision]);
 
@@ -8541,6 +8553,17 @@ function LocalProfilesRefonte({
     const trimmedName = editName.trim();
     const trimmedCountry = editCountry.trim();
 
+    if (isDarts) {
+      const savedId = String(currentPreferredDartSet?.id || "");
+      if (editDartSetId !== savedId) {
+        const ok = assignPreferredDartSetToProfile(String(current.id), editDartSetId || null);
+        if (!ok) {
+          window.alert(t("profiles.dartset.assignFailed", "Impossible d’attribuer ce DartSet au profil."));
+          return;
+        }
+        setGridDartSetRevision((value) => value + 1);
+      }
+    }
     if (trimmedName) await onRename(current.id, trimmedName);
     await onPatchPrivateInfo(current.id, { country: trimmedCountry || "" });
     assignProfileTeams(current.id, editTeamIds);
@@ -9289,6 +9312,23 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
                     </div>
                   </div>
 
+                  {isDarts && (
+                    <label style={{ display: "grid", gap: 6, color: primary, fontSize: 12, fontWeight: 800 }}>
+                      {t("profiles.dartset.choose", "DARTSET DU PROFIL")}
+                      <select
+                        aria-label={t("profiles.dartset.choose", "DartSet du profil")}
+                        value={editDartSetId}
+                        onChange={(event) => setEditDartSetId(event.target.value)}
+                        style={{ width: "100%", minHeight: 44, padding: "8px 10px", borderRadius: 12, border: `1px solid ${theme.borderSoft}`, background: "rgba(4,12,20,.94)", color: theme.textMain }}
+                      >
+                        <option value="">{t("profiles.dartset.none", "Aucun DartSet attribué")}</option>
+                        {currentDartSets.map((set) => (
+                          <option key={String(set.id)} value={String(set.id)}>{String(set.name || "DartSet")}</option>
+                        ))}
+                      </select>
+                      {currentDartSets.length === 0 && <span className="subtitle">{t("profiles.dartset.empty", "Aucun DartSet public ou appartenant à ce profil n’est disponible.")}</span>}
+                    </label>
+                  )}
                   <div
                     className="row"
                     style={{
