@@ -209,7 +209,7 @@ html[data-mss-samsung-tv-shared-app="1"] .dc-themed-route :is(
    2-column Games & Training, compact authentic tickers, scroll only inside
    dedicated content when the physical viewport is shorter. */
 @media (orientation:landscape) and (min-width:700px) {
-  .msc-games-layout.mss-games-hub-p26 {
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) {
     display:grid!important;
     grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
     grid-template-rows:minmax(72px,16vh) minmax(0,1fr)!important;
@@ -223,7 +223,7 @@ html[data-mss-samsung-tv-shared-app="1"] .dc-themed-route :is(
     padding:clamp(7px,1vw,14px)!important;
     padding-bottom:clamp(7px,1vw,14px)!important;
   }
-  .msc-games-layout.mss-games-hub-p26>.msc-games-header {
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode)>.msc-games-header {
     grid-area:1/1/2/3!important;
     width:100%!important;
     min-height:0!important;
@@ -233,15 +233,15 @@ html[data-mss-samsung-tv-shared-app="1"] .dc-themed-route :is(
     overflow:hidden!important;
     border-radius:15px;
   }
-  .msc-games-layout.mss-games-hub-p26>.msc-games-header>img {
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode)>.msc-games-header>img {
     width:100%!important;
     max-width:100%!important;
     height:100%!important;
     max-height:100%!important;
     object-fit:contain!important;
   }
-  .msc-games-layout.mss-games-hub-p26>.msc-games-primary,
-  .msc-games-layout.mss-games-hub-p26>.msc-games-secondary {
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode)>.msc-games-primary,
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode)>.msc-games-secondary {
     align-self:stretch!important;
     min-width:0!important;
     min-height:0!important;
@@ -251,36 +251,36 @@ html[data-mss-samsung-tv-shared-app="1"] .dc-themed-route :is(
     overscroll-behavior:contain;
     scrollbar-width:thin;
   }
-  .msc-games-layout.mss-games-hub-p26>.msc-games-primary {
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode)>.msc-games-primary {
     grid-area:2/1/3/2!important;
     display:flex!important;
     flex-direction:column!important;
     justify-content:space-evenly!important;
     gap:clamp(10px,1.5vh,16px)!important;
   }
-  .msc-games-layout.mss-games-hub-p26>.msc-games-secondary {
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode)>.msc-games-secondary {
     grid-area:2/2/3/3!important;
     display:flex!important;
     flex-direction:column!important;
     justify-content:space-evenly!important;
   }
   /* Favorite already lives in left column. Avoid redundant copy at right. */
-  .msc-games-layout.mss-games-hub-p26 .msc-games-hub-favorite-portrait {
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .msc-games-hub-favorite-portrait {
     display:none!important;
   }
-  .msc-games-layout.mss-games-hub-p26 .msc-games-hub-secondary-quick {
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .msc-games-hub-secondary-quick {
     display:none!important;
   }
-  .msc-games-layout.mss-games-hub-p26 .msc-games-hub-quick-landscape {
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .msc-games-hub-quick-landscape {
     flex:0 0 auto!important;
     margin:0!important;
   }
-  .msc-games-layout.mss-games-hub-p26 .msc-games-hub-favorite-landscape {
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .msc-games-hub-favorite-landscape {
     flex:0 0 auto!important;
     margin:0!important;
   }
   /* Prevent original cover banner aspect ratio from consuming entire viewport. */
-  .msc-games-layout.mss-games-hub-p26 .msc-games-secondary img {
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .msc-games-secondary img {
     max-height:min(24vh,175px);
     object-fit:cover!important;
   }
@@ -336,6 +336,6 @@ html[data-mss-samsung-tv-shared-app="1"] .dc-themed-route :is(
     grid-template-rows:repeat(2,minmax(80px,1fr))!important;
     overflow-y:auto!important;
   }
-  .msc-games-layout.mss-games-hub-p26 {grid-template-rows:60px minmax(0,1fr)!important;}
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) {grid-template-rows:60px minmax(0,1fr)!important;}
 }
 /* Preserve Game/Training portrait layout unmodified. */
