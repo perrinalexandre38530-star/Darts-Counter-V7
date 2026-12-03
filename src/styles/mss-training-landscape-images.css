@@ -1,0 +1,27 @@
+/* MSS Training — fonds WebP paysage FR/EN ; portrait inchangé */
+.mss-training-card-landscape-image { display: none; }
+@media (orientation: landscape) {
+  .mss-training-menu-card--hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-height: clamp(150px, 28vh, 300px);
+    padding: 0 !important;
+    background: #070b12 !important;
+  }
+  .mss-training-menu-card--hero .mss-training-card-landscape-image {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center center;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .mss-training-menu-card--hero .mss-training-card-copy,
+  .mss-training-menu-card--hero .mss-training-card-original-ticker {
+    display: none !important;
+  }
+}

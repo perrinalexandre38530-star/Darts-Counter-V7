@@ -24,6 +24,7 @@
 // ============================================
 
 import React, { useLayoutEffect } from "react";
+import "../styles/mss-training-landscape-images.css";
 import { useCurrentProfile } from "../hooks/useCurrentProfile";
 import { useTheme } from "../contexts/ThemeContext";
 import { useLang } from "../contexts/LangContext";
@@ -418,6 +419,19 @@ export default function TrainingMenu({ go, section }: Props) {
   }, [t, lang, pinnedRegistryIds]);
 
   const renderCard = (m: ModeDef, accent: { hex: string; border: string; glow: string }) => {
+    // Les quatre visuels comprennent leurs propres textes FR/EN.
+    // Les autres cartes et l'affichage portrait conservent leur rendu actuel.
+    const landscapeImages: Record<string, string> = {
+      lab: "training-center",
+      evolution: "progress",
+      free_training: "free-training",
+      challenges: "challenge",
+    };
+    const landscapeImageId = landscapeImages[m.id];
+    const landscapeImageSrc = landscapeImageId
+      ? `/images/training/landscape/${landscapeImageId}-${String(lang).toLowerCase().startsWith("en") ? "en" : "fr"}.webp`
+      : null;
+
     const title = t(m.titleKey, m.titleDefault);
     const subtitle = m.id === "lab" && trainingDiagnosis.some(row => row.sessions > 0) ? `Priorité Awena : ${TRAINING_FAMILY_META[recommendedFamily].label}` : t(m.subtitleKey, m.subtitleDefault);
     const visuallyDisabled = devVisuallyDisabled(!!m.enabled);
@@ -428,7 +442,8 @@ export default function TrainingMenu({ go, section }: Props) {
     return (
       <button
         key={m.id}
-        className="mss-training-menu-card"
+        className={`mss-training-menu-card${landscapeImageSrc ? " mss-training-menu-card--hero" : ""}`}
+        aria-label={`${title} — ${subtitle}`}
         onClick={() => clickable && navigate(m.tab, m.params)}
         style={{
           position: "relative",
@@ -446,11 +461,22 @@ export default function TrainingMenu({ go, section }: Props) {
           filter: visuallyDisabled ? "grayscale(0.65)" : "none",
         }}
       >
-        {/* ✅ ticker discret dans la carte */}
-        <TickerOverlay src={m.tickerSrc} />
+        {/* Paysage : le WebP FR/EN remplace le ticker et les textes au-dessus. */}
+        {landscapeImageSrc && (
+          <img
+            className="mss-training-card-landscape-image"
+            src={landscapeImageSrc}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+          />
+        )}
+        <div className="mss-training-card-original-ticker">
+          <TickerOverlay src={m.tickerSrc} />
+        </div>
 
-        {/* contenu au-dessus */}
-        <div style={{ position: "relative", zIndex: 1 }}>
+        {/* Les titres et descriptions restent visibles en portrait uniquement. */}
+        <div className="mss-training-card-copy" style={{ position: "relative", zIndex: 1 }}>
           <div
             style={{
               fontSize: 16,
