@@ -1420,3 +1420,224 @@
 @media (prefers-reduced-motion: reduce){
   .mssAcademyFloatingBackdrop *, .mssAcademyFloatingSheet *{transition:none!important;animation:none!important;}
 }
+
+
+/* Academy P9 — normalized secondary screens, single MSS coral design system.
+   Five main tabs remain stable; data views stay in floating sheets, long play
+   interfaces use ONLY the bounded Academy content scroller. */
+.mssAcademyFloatingSheet :is(button,input,select,textarea):focus-visible,
+.mssTrainingHub[data-active-tab="academy"] .mssAwenaAcademy :is(button,input,select,textarea,summary):focus-visible {
+  outline:2px solid #ffb59f!important;
+  outline-offset:2px;
+}
+.mssAcademyFloatingSheet:focus {outline:none;}
+.mssAcademyFloatingBody button {touch-action:manipulation;}
+.mssAcademyFloatingBody .mssAcademyFilters {
+  margin:0!important;
+  gap:7px!important;
+  padding:10px!important;
+  border-radius:14px;
+  background:rgba(255,255,255,.025);
+  border:1px solid rgba(255,142,112,.15);
+}
+.mssAcademyFloatingBody .mssAcademyFilters label {
+  flex:1 1 135px;
+  font-size:10px;
+}
+.mssAcademyFloatingBody .mssAcademyLessonGrid {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  gap:7px!important;
+  min-height:0!important;
+}
+.mssAcademyFloatingBody .mssAcademyLessonTile {
+  min-height:72px!important;
+  width:100%;
+  border-radius:13px;
+  padding:9px 10px!important;
+}
+.mssAcademyFloatingBody .mssAcademyLessonMeta {
+  display:flex;
+  flex-wrap:wrap;
+  gap:5px!important;
+}
+.mssAcademyFloatingBody .mssAcademyPager {
+  position:sticky!important;
+  bottom:0;
+  z-index:2;
+  flex:0 0 auto;
+  margin-top:auto;
+  padding:7px 0!important;
+  background:linear-gradient(180deg,rgba(16,20,30,.97),#10141e);
+}
+.mssAcademyFloatingBody .mssAcademyPager button {
+  min-width:44px;
+  min-height:42px;
+}
+.mssAcademyFloatingBody .mssAcademyWeekHeading {
+  min-height:32px;
+  letter-spacing:.3px;
+  font-size:13px;
+}
+.mssAcademyFloatingBody :is(.mssAcademyCoachActions,.mssAcademyActions) {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:5px 0 0;
+}
+.mssAcademyFloatingBody :is(.mssAcademyCoachActions,.mssAcademyActions) button {
+  min-height:43px!important;
+  flex:1 1 auto;
+  border-radius:12px;
+}
+.mssAcademyFloatingBody .mssAcademyCoachReport {
+  padding:10px!important;
+  overflow:visible!important;
+  border-radius:14px;
+}
+.mssAcademyReviewExplanation {
+  margin:7px 0 0;
+  border:1px solid rgba(255,142,112,.15);
+  background:rgba(255,255,255,.025);
+  border-radius:10px;
+}
+.mssAcademyReviewExplanation summary {
+  list-style:none;
+  padding:9px 10px;
+  cursor:pointer;
+  color:#ffc0b0;
+  font-size:clamp(10px,2.4vw,12px);
+  font-weight:850;
+  letter-spacing:.15px;
+}
+.mssAcademyReviewExplanation summary::-webkit-details-marker {display:none;}
+.mssAcademyReviewExplanation summary::after {
+  content:"+";float:right;font-size:16px;
+}
+.mssAcademyReviewExplanation[open] summary::after {content:"−";}
+.mssAcademyReviewExplanation p {
+  margin:0!important;
+  padding:3px 11px 11px;
+  color:#c8d7dc;
+  font-size:12px;
+  line-height:1.45;
+}
+@media (max-width:700px) {
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent {
+    scroll-padding-bottom:14px!important;
+    padding-bottom:max(10px,env(safe-area-inset-bottom))!important;
+    overflow-y:auto!important;
+    overflow-x:hidden!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent[data-academy-workspace="lesson"],
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent[data-academy-workspace="quiz"] {
+    overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent[data-academy-workspace="lesson"]>.mssAcademyPlayer,
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent[data-academy-workspace="quiz"]>.mssAcademyQuizPanel{
+    flex:0 0 auto!important;
+    min-height:0!important;
+    max-height:none!important;
+    height:auto!important;
+    overflow:visible!important;
+    padding:clamp(10px,1.6dvh,16px)!important;
+    border-radius:16px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent :is(.mssAcademyAnswers button,.mssAcademyActions button) {
+    touch-action:manipulation;
+    min-height:44px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyStory{
+    padding:8px 0!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyStory>p{
+    font-size:clamp(15px,3.8vw,19px)!important;
+    line-height:1.43!important;
+    margin:9px 0 12px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyActions{
+    margin-top:10px!important;
+    gap:7px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewDashboard {
+    min-height:100%!important;
+    max-height:none!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewDashboard .mssAcademyQuizHeader {
+    display:flex!important;
+    align-items:flex-start!important;
+    gap:9px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewDashboard .mssAcademyQuizHeader h3{
+    font-size:clamp(15px,3.8vw,19px)!important;
+    line-height:1.24!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewDashboard .mssAcademyQuizHeader button{
+    min-height:42px!important;
+    padding:7px 8px!important;
+    font-size:clamp(9px,2.4vw,11px)!important;
+    border-radius:12px!important;
+  }
+  /* Larger MSS stats like Today, in a true 2x3 responsive dashboard instead
+     of two cramped 3-column strips. */
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>.mssAcademyStats.mssAcademyStatsSix {
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    grid-template-rows:repeat(3,minmax(45px,1fr))!important;
+    gap:6px!important;
+    flex:1 1 0%!important;
+    min-height:152px!important;
+    width:100%;
+    margin:0!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyStatsSix>div {
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    justify-content:center!important;
+    min-height:0!important;
+    height:100%!important;
+    padding:5px 6px!important;
+    border-radius:13px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyStatsSix>div small{
+    font-size:clamp(9px,2.5vw,11px)!important;
+    line-height:1.12!important;
+    letter-spacing:0!important;
+    text-align:center;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyStatsSix>div strong {
+    font-size:clamp(19px,4.7vw,27px)!important;
+    line-height:1.15!important;
+    margin-top:3px;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>.mssAcademyP22ProgressNav {
+    position:sticky;
+    top:0;
+    z-index:2;
+    padding-bottom:3px;
+    background:#080a13;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyProgress>.mssAcademyP22ProgressNav button{
+    min-height:49px!important;
+    height:49px!important;
+    font-size:clamp(9px,2.25vw,11px)!important;
+  }
+  .mssAcademyFloatingSheet.mssAwenaAcademy.mssAcademyP15.mssAcademyP22 {
+    max-height:min(80dvh,680px);
+    min-height:0!important;
+  }
+  .mssAcademyFloatingBody .mssAcademyCourseSwitch {
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+}
+@media (max-width:370px){
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewDashboard .mssAcademyQuizHeader {
+    flex-direction:column!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent .mssAcademyReviewDashboard .mssAcademyQuizHeader button {
+    width:100%;
+  }
+}
