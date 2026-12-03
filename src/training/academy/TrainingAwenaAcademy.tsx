@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import { awenaVoice } from "../../awena/AwenaVoice";
 import { BottomNavIcon } from "../../components/BottomNav";
 import { loadAwenaSettings } from "../../awena/AwenaSettings";
@@ -58,10 +59,61 @@ function coachForProfile(profileId: string | null | undefined, priorityFamily?: 
   );
 }
 
+
+// Fenêtre MSS : le portail évite le clipping des conteneurs Academy/BottomNav.
+// Les onglets restent en place sous la fenêtre, sans sous-page supplémentaire.
+function AcademyFloatingPanel({ title, icon = "home", onClose, children }: {
+  title: string;
+  icon?: React.ComponentProps<typeof BottomNavIcon>["name"];
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const closeRef = React.useRef(onClose);
+  closeRef.current = onClose;
+  React.useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    panelRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeRef.current();
+      } else if (event.key === "Tab" && panelRef.current) {
+        const items = Array.from(panelRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]'
+        )).filter(el => el.getClientRects().length > 0);
+        if (!items.length) { event.preventDefault(); panelRef.current.focus(); return; }
+        const first = items[0]!, last = items[items.length - 1]!;
+        if (event.shiftKey && (document.activeElement === first || !items.includes(document.activeElement as HTMLElement))) {
+          event.preventDefault(); last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !items.includes(document.activeElement as HTMLElement))) {
+          event.preventDefault(); first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => { document.removeEventListener("keydown", onKey, true); if (previous?.isConnected) previous.focus(); };
+  }, []);
+  return createPortal(
+    <div className="mssAcademyFloatingBackdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="mssAcademyFloatingSheet" ref={panelRef} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+        <header className="mssAcademyFloatingHeader">
+          <span className="mssAcademyFloatingIcon" aria-hidden="true"><BottomNavIcon name={icon} size={21}/></span>
+          <strong>{title}</strong>
+          <button type="button" className="mssAcademyFloatingClose" aria-label={`Fermer ${title}`} onClick={onClose}>×</button>
+        </header>
+        <div className="mssAcademyFloatingBody">{children}</div>
+      </div>
+    </div>, document.body
+  );
+}
+
 export default function TrainingAwenaAcademy({ participantId, priorityFamily }: { participantId?: string | null; priorityFamily?: string }) {
   const [screen, setScreen] = React.useState<AcademyScreen>("learn");
   const [progressView,setProgressView]=React.useState<"summary"|"lessons"|"coach"|"finish">("summary");
   const [showLibrary,setShowLibrary]=React.useState(false);
+  const [floatingPanel, setFloatingPanel] = React.useState<null | "catalog" | "week" | "finish-tip">(null);
   const [filtersOpen,setFiltersOpen]=React.useState(false);
   const [finishPracticeTarget, setFinishPracticeTarget] = React.useState<string | null>(null);
   const [lesson, setLesson] = React.useState<AcademyLesson | null>(null);
@@ -185,7 +237,8 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
   };
 
   const openFinishCourse = (practice = false) => {
-    setShowLibrary(true);
+    setShowLibrary(false);
+    setFloatingPanel("catalog");
     void awenaVoice.stop(); voiceSeq.current += 1;
     setLesson(null);
     setFamilyFilter("checkout");
@@ -200,6 +253,8 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
     setReviewJournal(saveAcademyAnswer(participantId, questionId, isCorrect, origin));
   };
   const beginLesson = (next: AcademyLesson, skipTheory = false, coachStep: number | null = null) => {
+    setFloatingPanel(null);
+    setProgressView("summary");
     void awenaVoice.stop(); voiceSeq.current += 1;
     setCoachActiveStep(coachStep);
     const fresh = newAcademyRun(next.practice);
@@ -212,7 +267,8 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
   };
   const closeLesson = () => {
     if(lesson && phase!=="result" && (runRef.current.darts>0 || quizAnswers.length>0) && !window.confirm("Quitter la leçon ? Les réponses validées restent enregistrées, mais la mission en cours sera interrompue."))return;
-    setShowLibrary(true);
+    setShowLibrary(false);
+    setFloatingPanel("catalog");
     void awenaVoice.stop(); voiceSeq.current += 1;
     setLesson(null); setSavedScore(null); setPhase("intro"); setCoachActiveStep(null);
   };
@@ -259,7 +315,8 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
     }
   };
   const switchScreen = (next: AcademyScreen) => {
-    setShowLibrary(false); setProgressView("summary");
+    setShowLibrary(false);
+    setFloatingPanel(null); setProgressView("summary");
     void awenaVoice.stop(); voiceSeq.current += 1;
     setCoachActiveStep(null);
     setScreen(next); setLesson(null); setPhase("intro");
@@ -268,6 +325,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
     setRoundMode(next === "review" ? "review" : "express");
   };
   const startQuizRound = (coachStep: number | null = null) => {
+    setFloatingPanel(null);
     setCoachActiveStep(coachStep); answerLock.current=""; roundSaved.current=false;
     const items = makeAcademyQuizRound(CATALOGUE, 10, quizStats.rounds + 1);
     setRoundMode("express");
@@ -278,6 +336,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
   };
   const newQuizRound = () => startQuizRound(null);
   const startReviewRound = (coachStep: number | null = null) => {
+    setFloatingPanel(null);
     setCoachActiveStep(coachStep); answerLock.current=""; roundSaved.current=false;
     const items = makeAcademyReviewRound(CATALOGUE, reviewJournal, 10);
     setRoundMode("review"); setRound(items); setRoundIndex(0); setRoundAnswers([]);
