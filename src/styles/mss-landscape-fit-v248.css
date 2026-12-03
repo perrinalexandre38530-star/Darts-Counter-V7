@@ -339,3 +339,135 @@ html[data-mss-samsung-tv-shared-app="1"] .dc-themed-route :is(
   .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) {grid-template-rows:60px minmax(0,1fr)!important;}
 }
 /* Preserve Game/Training portrait layout unmodified. */
+
+
+/* P27: Games landscape HUB — symmetric, COMPACT columns; never distribute
+   isolated cards with space-evenly. Both sides share the same 3-row matrix.
+   Preserve Favorites/All pages, portrait, and Samsung TV hub unchanged. */
+@media (orientation:landscape) and (min-width:700px) {
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) {
+    --mss-games-hub-gap:clamp(9px,1.3vh,17px);
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode)>.msc-games-primary,
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode)>.msc-games-secondary {
+    height:100%!important;
+    min-height:0!important;
+    max-height:100%!important;
+    overflow:hidden!important;
+    justify-content:stretch!important;
+    align-content:stretch!important;
+    padding:0!important;
+    margin:0!important;
+    gap:0!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode)>.msc-games-primary {
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    grid-template-rows:repeat(3,minmax(0,1fr))!important;
+    row-gap:var(--mss-games-hub-gap)!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode)>.msc-games-primary>.mss-games-favorite-extra {
+    display:none!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-left-slot {
+    box-sizing:border-box!important;
+    position:relative;
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    min-height:0!important;
+    height:100%!important;
+    width:100%!important;
+    padding:clamp(7px,.9vw,13px)!important;
+    margin:0!important;
+    overflow:hidden!important;
+    border-radius:17px!important;
+    border:1px solid rgba(152,211,226,.20);
+    background:linear-gradient(112deg,rgba(18,26,42,.95),rgba(17,21,34,.91));
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-left-news {
+    border-color:rgba(255,191,110,.25);
+    background:linear-gradient(112deg,rgba(28,27,42,.96),rgba(17,21,34,.94));
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-left-feature {
+    border-color:rgba(108,242,200,.30);
+    background:linear-gradient(112deg,rgba(13,42,45,.75),rgba(16,23,37,.96));
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-left-slot>* {
+    box-sizing:border-box;
+    flex:1 1 0%!important;
+    width:100%!important;
+    max-width:100%!important;
+    min-width:0!important;
+    min-height:0!important;
+    margin:0!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-left-feature .msc-games-quick-launch{
+    display:flex!important;
+    height:100%!important;
+    min-height:0!important;
+    align-items:center!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-left-feature .msc-games-quick-launch-card {
+    display:block!important;
+    height:100%!important;
+    aspect-ratio:auto!important;
+    max-height:100%!important;
+    object-fit:contain!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-right-stack {
+    display:flex!important;
+    flex-direction:column!important;
+    height:100%!important;
+    min-height:0!important;
+    width:100%!important;
+    gap:0!important;
+    margin:0!important;
+    padding:0!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-right-cards {
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    grid-template-rows:repeat(3,minmax(0,1fr))!important;
+    gap:var(--mss-games-hub-gap)!important;
+    flex:1 1 0%!important;
+    height:100%!important;
+    min-height:0!important;
+    width:100%!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-right-card {
+    display:block!important;
+    min-width:0!important;
+    min-height:0!important;
+    height:100%!important;
+    width:100%!important;
+    overflow:hidden!important;
+    border-radius:18px!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-right-card>div{
+    display:flex!important;
+    align-items:stretch!important;
+    justify-content:stretch!important;
+    min-width:0!important;
+    min-height:0!important;
+    height:100%!important;
+    width:100%!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .mss-games-right-card>div>button{
+    display:block!important;
+    min-height:0!important;
+    height:100%!important;
+    max-height:100%!important;
+    width:100%!important;
+    max-width:100%!important;
+    aspect-ratio:auto!important;
+    border-radius:16px!important;
+  }
+  /* A single NEW GAME strip lives in the left stack. It must not be repeated. */
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .msc-games-hub-secondary-quick {
+    display:none!important;
+  }
+  .msc-games-layout.mss-games-hub-p26:not(.mss-tv-games-hub-mode) .msc-games-hub-favorite-portrait {
+    display:block!important;
+  }
+}
