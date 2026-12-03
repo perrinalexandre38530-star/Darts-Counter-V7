@@ -1987,3 +1987,33 @@ body:has(.mssTrainingHub [role="dialog"][aria-modal="true"]) [data-mss-floating-
     overflow:hidden!important;
   }
 }
+
+
+/* Academy → FINISH DO practice/config: the Academy component is temporarily
+   replaced by FinishDoTraining, so the standard .mssAwenaAcademy scrollport
+   is absent. Bound that nested route to the exact same measured safe height. */
+@media (max-width:700px) {
+  .mssTrainingShell:has(.mssTrainingHub[data-active-tab="academy"] > .mss-finish-do) {
+    height:var(--mss-training-fit-height,calc(100dvh - 150px))!important;
+    max-height:var(--mss-training-fit-height,calc(100dvh - 150px))!important;
+    min-height:0!important;
+    padding-bottom:0!important;
+    overflow:hidden!important;
+    display:flex!important;
+    flex-direction:column!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] > .mss-finish-do{
+    box-sizing:border-box!important;
+    flex:1 1 0%!important;
+    height:100%!important;max-height:100%!important;
+    min-height:0!important;
+    overflow-x:hidden!important;overflow-y:auto!important;
+    overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+    padding-bottom:max(12px,env(safe-area-inset-bottom))!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] > .mss-finish-do .mss-finish-stage{
+    max-height:none!important;
+    min-height:0!important;
+  }
+}
