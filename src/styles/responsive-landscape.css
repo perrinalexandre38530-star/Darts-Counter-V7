@@ -6100,3 +6100,158 @@ html[data-msc-orientation="landscape"]
     min-height: 0 !important;
   }
 }
+
+/* MSS V7 profiles hub + shared two-medallion alignment (2026-12-03) */
+/* Keep the validated HOME design unchanged. Other top-level headers with
+   both global controls share the same 58px medallion axis and safe right edge.
+   AWENA is bottom-aligned in a 74px launcher, hence the 16px offset. */
+@media (orientation: landscape) {
+  html[data-msc-orientation="landscape"]:has(.dc-themed-route:is(
+    [data-msc-route="profiles"],[data-msc-route="games"],
+    [data-msc-route="tournaments"],[data-msc-route="stats"],
+    [data-msc-route="settings"],[data-msc-route="online"],
+    [data-msc-route="messages"],[data-msc-route="agenda"]
+  )):has([data-mss-header-docked="1"][data-mss-floating-control="sport-switch"]):has([data-mss-header-docked="1"][data-mss-floating-control="awena-launcher"]) {
+    --mss-shared-orb-top: max(14px, calc(var(--msc-safe-top, 0px) + 13px));
+    --mss-shared-orb-right: max(14px, calc(var(--msc-safe-right, 0px) + 14px));
+    --mss-shared-orb-size: 58px;
+  }
+  html[data-msc-orientation="landscape"]:has(.dc-themed-route:is(
+    [data-msc-route="profiles"],[data-msc-route="games"],
+    [data-msc-route="tournaments"],[data-msc-route="stats"],
+    [data-msc-route="settings"],[data-msc-route="online"],
+    [data-msc-route="messages"],[data-msc-route="agenda"]
+  )) [data-mss-header-docked="1"][data-mss-floating-control="sport-switch"] {
+    top: var(--mss-shared-orb-top) !important;
+    right: var(--mss-shared-orb-right) !important;
+    bottom: auto !important;
+    left: auto !important;
+    transform: none !important;
+    width: var(--mss-shared-orb-size) !important;
+    height: var(--mss-shared-orb-size) !important;
+    min-width: var(--mss-shared-orb-size) !important;
+    min-height: var(--mss-shared-orb-size) !important;
+  }
+  html[data-msc-orientation="landscape"]:has(.dc-themed-route:is(
+    [data-msc-route="profiles"],[data-msc-route="games"],
+    [data-msc-route="tournaments"],[data-msc-route="stats"],
+    [data-msc-route="settings"],[data-msc-route="online"],
+    [data-msc-route="messages"],[data-msc-route="agenda"]
+  )) [data-mss-header-docked="1"][data-mss-floating-control="sport-switch"] > img {
+    width: var(--mss-shared-orb-size) !important;
+    height: var(--mss-shared-orb-size) !important;
+    max-width: var(--mss-shared-orb-size) !important;
+    max-height: var(--mss-shared-orb-size) !important;
+  }
+  html[data-msc-orientation="landscape"]:has(.dc-themed-route:is(
+    [data-msc-route="profiles"],[data-msc-route="games"],
+    [data-msc-route="tournaments"],[data-msc-route="stats"],
+    [data-msc-route="settings"],[data-msc-route="online"],
+    [data-msc-route="messages"],[data-msc-route="agenda"]
+  )) [data-mss-header-docked="1"][data-mss-floating-control="awena-launcher"] {
+    position: fixed !important;
+    top: calc(var(--mss-shared-orb-top) - 16px) !important;
+    right: calc(var(--mss-shared-orb-right) + 74px) !important;
+    left: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    width: 74px !important;
+    height: 74px !important;
+  }
+}
+/* Profiles portrait: AWENA moves out of the lower card and into the header,
+   sharing the visible horizontal centerline with the sport icon. */
+@media (orientation: portrait) {
+  html:has(.dc-themed-route[data-msc-route="profiles"]):has([data-mss-floating-control="sport-switch"]) 
+  [data-mss-floating-control="sport-switch"] {
+    top: max(14px, calc(env(safe-area-inset-top, 0px) + 12px)) !important;
+    right: max(14px, env(safe-area-inset-right, 0px)) !important;
+    bottom: auto !important;
+    left: auto !important;
+    transform: none !important;
+    width: 58px !important;
+    height: 58px !important;
+  }
+  html:has(.dc-themed-route[data-msc-route="profiles"]):has([data-mss-floating-control="sport-switch"])
+  [data-mss-floating-control="sport-switch"] > img {
+    width: 58px !important;
+    height: 58px !important;
+  }
+  html:has(.dc-themed-route[data-msc-route="profiles"]):has([data-mss-floating-control="sport-switch"])
+  [data-mss-floating-control="awena-launcher"] {
+    top: calc(max(14px, env(safe-area-inset-top, 0px) + 12px) - 16px) !important;
+    right: calc(max(14px, env(safe-area-inset-right, 0px)) + 74px) !important;
+    bottom: auto !important;
+    left: auto !important;
+    transform: none !important;
+    width: 74px !important;
+    height: 74px !important;
+  }
+}
+/* The ordinary portrait menu stays vertical. The extra house promos are
+   strictly for roomy landscape layouts. */
+.msc-profiles-menu-house-promo { display: none; }
+@media (orientation: landscape) and (min-width: 840px) and (min-height: 650px) {
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .msc-profiles-menu-primary,
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .msc-profiles-menu-secondary {
+    justify-content: flex-start !important;
+    align-content: start !important;
+    gap: clamp(9px, 1.25vh, 15px) !important;
+    overflow-y: auto !important;
+  }
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .msc-profiles-menu-primary > .dc-postapoc-menu-card,
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .msc-profiles-menu-secondary > .dc-postapoc-menu-card {
+    flex: 0 0 auto !important;
+    min-height: 62px !important;
+    max-height: 82px !important;
+    margin: 0 !important;
+  }
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .msc-profiles-menu-house-promo {
+    display: flex !important;
+    width: 100% !important;
+    flex: 0 0 auto !important;
+    min-height: 58px !important;
+    max-height: 74px !important;
+    align-items: center !important;
+    gap: 12px !important;
+    padding: 9px 11px !important;
+    border-radius: 16px !important;
+    border: 1px solid rgba(255,196,85,.35) !important;
+    background: linear-gradient(110deg,rgba(8,13,28,.98),rgba(22,25,42,.95),rgba(8,13,28,.99)) !important;
+    box-shadow: 0 10px 24px rgba(0,0,0,.4) !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    color: #fff !important;
+  }
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .msc-profiles-menu-house-promo--top-left {
+    order: 20 !important;
+    margin-top: auto !important;
+  }
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .msc-profiles-menu-house-promo--bottom-right {
+    margin-top: auto !important;
+  }
+}
+.msc-profiles-menu-house-promo__content { min-width: 0; flex: 1 1 auto; }
+.msc-profiles-menu-house-promo__eyebrow {
+  color: #f7c865; font-size: 9px; font-weight: 850; letter-spacing: .9px;
+}
+.msc-profiles-menu-house-promo__title {
+  margin-top: 2px; font-size: 12px; font-weight: 850;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.msc-profiles-menu-house-promo__subtitle {
+  margin-top: 2px; font-size: 10px; opacity: .76;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.msc-profiles-menu-house-promo__badge {
+  flex: 0 0 auto; color: #f7c865;
+  border: 1px solid rgba(255,196,85,.45); border-radius: 999px;
+  padding: 5px 8px; font-size: 10px; font-weight: 800;
+}
