@@ -97,7 +97,7 @@ function AcademyFloatingPanel({ title, icon = "home", onClose, children }: {
   }, []);
   return createPortal(
     <div className="mssAcademyFloatingBackdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="mssAcademyFloatingSheet" ref={panelRef} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+      <div className="mssAcademyFloatingSheet mssAwenaAcademy mssAcademyP15 mssAcademyP22" ref={panelRef} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <header className="mssAcademyFloatingHeader">
           <span className="mssAcademyFloatingIcon" aria-hidden="true"><BottomNavIcon name={icon} size={21}/></span>
           <strong>{title}</strong>
@@ -673,15 +673,15 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         if (selected) beginLesson(selected);
       }} />
       </AcademyFloatingPanel>}
-      {<>
-      <div className="mssAcademyStats"><div><small>LEÇONS EXPLORÉES</small><strong>{attempted}/{CATALOGUE.length}</strong></div><div><small>MAÎTRISÉES (80+)</small><strong>{mastered}</strong></div><div><small>LEÇONS JOUÉES</small><strong>{attempts}</strong></div></div>
+      <>
+      <div className="mssAcademyStats"<div><small>LEÇONS EXPLORÉES</small><strong>{attempted}/{CATALOGUE.length}</strong></div><div><small>MAÎTRISÉES (80+)</small><strong>{mastered}</strong></div><div><small>LEÇONS JOUÉES</small><strong>{attempts}</strong></div></div>
       <div className="mssAcademyStats mssAcademyQuizStats"><div><small>QUIZ EXPRESS</small><strong>{quizStats.rounds}</strong></div><div><small>MEILLEUR QUIZ</small><strong>{quizStats.best}%</strong></div><div><small>RÉPONSES JUSTES</small><strong>{quizStats.correct}/{quizStats.questions}</strong></div></div>
       <button type="button" className="mssAcademyReviewFocus" onClick={() => switchScreen("review")}>
         <span className="mssAcademyReviewFocusIcon" aria-hidden="true"><BottomNavIcon name="agenda" size={18} /></span>
         <span><small>RÉVISIONS ADAPTATIVES</small><strong>{reviewInsights.due} question{reviewInsights.due > 1 ? "s" : ""} à revoir maintenant</strong><span>{reviewInsights.mastered} question{reviewInsights.mastered > 1 ? "s" : ""} consolidée{reviewInsights.mastered > 1 ? "s" : ""} après trois réussites</span></span><b>›</b>
       </button>
       <details><summary>À propos des données</summary><p>Les résultats sont conservés sur cet appareil pour ce profil. Les missions libres ne valident pas la théorie.</p></details>
-      </>}
+      </>
       {progressView==='lessons' && <AcademyFloatingPanel title="PROGRESSION PAR LEÇON" icon="home" onClose={()=>setProgressView('summary')}>
       <div className="mssAcademyProgressTitle"><strong>Parcours par leçon</strong><span>{CATALOGUE.length} leçons · page {progressPage + 1}/{progressPageCount}</span></div>
       {visibleProgress.map(item => {
