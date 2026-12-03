@@ -533,7 +533,10 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
       }
       {!showLibrary && finishPriority && finishSuggestedLesson && <button type="button" className="mssAcademyCoach mssAcademyWeekP13 mssAcademyWeekLaunch" aria-haspopup="dialog" aria-expanded={floatingPanel === "finish-tip"} onClick={()=>setFloatingPanel("finish-tip")}><BottomNavIcon name="stats" size={22}/> CONSEIL FINISH DO <span className="mssAcademyWeekChevron">›</span></button>}
       {floatingPanel === "finish-tip" && finishPriority && finishSuggestedLesson && <AcademyFloatingPanel title="CONSEIL FINISH DO" icon="games" onClose={()=>setFloatingPanel(null)}><p className="mssAcademyFloatingDescription">{finishPriority.label} · {finishPriority.hits}/{finishPriority.attempts} touches</p><button type="button" className="mssAcademyLibraryButton" onClick={()=>beginLesson(finishSuggestedLesson,screen==="practice")}>{finishSuggestedLesson.title} ›</button></AcademyFloatingPanel>}
-      <button className="mssAcademyLibraryButton" type="button" aria-haspopup="dialog" aria-expanded={floatingPanel === "catalog"} onClick={()=>setFloatingPanel("catalog")}><BottomNavIcon name="games" size={22}/>CATALOGUE DES LEÇONS</button>
+      <button className="mssAcademyLibraryButton" type="button" aria-haspopup="dialog" aria-expanded={floatingPanel === "catalog"} onClick={()=>{
+        setFinishOnly(false);setFamilyFilter("all");setLevelFilter("all");setSearch("");
+        setLessonPage(0);setFiltersOpen(false);setFloatingPanel("catalog");
+      }}><BottomNavIcon name="games" size={22}/>CATALOGUE DES LEÇONS</button>
       {floatingPanel === "catalog" && <AcademyFloatingPanel title={finishOnly ? "FINISHS DO" : "CATALOGUE DES LEÇONS"} icon="games" onClose={()=>{setFloatingPanel(null);setFiltersOpen(false);}}>
         {renderList(screen === "practice")}
       </AcademyFloatingPanel>}
@@ -601,7 +604,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
     {screen === "review" && !lesson && !round.length && <div className="mssAcademyReviewDashboard">
       <div className="mssAcademyQuizHeader">
         <div><small>AWENA SE SOUVIENT DE TES DIFFICULTÉS</small><h3>MES RÉVISIONS PERSONNALISÉES</h3>
-          <p>Les erreurs aux leçons et aux Quiz express deviennent de petites séances de rattrapage. Chaque réussite espace la prochaine révision : 1, 3 puis 7 jours.</p></div>
+          <details className="mssAcademyReviewExplanation"><summary>COMMENT FONCTIONNENT LES RÉVISIONS ?</summary><p>Les erreurs aux leçons et aux Quiz express deviennent de petites séances de rattrapage. Chaque réussite espace la prochaine révision : 1, 3 puis 7 jours.</p></details></div>
         {!round.length && <button type="button" disabled={reviewInsights.due === 0} onClick={newReviewRound}>{reviewInsights.due ? `RÉVISER ${Math.min(10, reviewInsights.due)} QUESTION${Math.min(10, reviewInsights.due) > 1 ? "S" : ""} ›` : "AUCUNE RÉVISION DUE"}</button>}
       </div>
       <div className="mssAcademyStats mssAcademyReviewStats">
