@@ -5790,3 +5790,107 @@ html[data-msc-orientation="landscape"]
     overflow-x: clip !important;
   }
 }
+
+
+/* MSS HOME V7 — fixed LIVE SPORTS + elastic active profile (2026-12-03) */
+/* Keep the home grid's small rows intrinsic. The prior 3-row template
+   assigned 1fr to LIVE SPORTS (second child), hiding the active player. */
+@media (orientation: landscape) {
+  html[data-msc-orientation="landscape"]
+  .dc-themed-route[data-msc-route="home"] .msc-home-primary {
+    display: grid !important;
+    grid-template-rows: auto 46px minmax(0, 1fr) auto !important;
+    align-content: stretch !important;
+    min-height: 0 !important;
+  }
+  html[data-msc-orientation="landscape"]
+  .dc-themed-route[data-msc-route="home"] .msc-home-primary > .msc-home-ad--top {
+    grid-row: 1 !important;
+    align-self: start !important;
+  }
+  html[data-msc-orientation="landscape"]
+  .dc-themed-route[data-msc-route="home"] .msc-home-primary > button[aria-label^="LIVE SPORTS"] {
+    grid-row: 2 !important;
+    align-self: start !important;
+    height: 46px !important;
+    min-height: 46px !important;
+    max-height: 46px !important;
+    margin: 0 !important;
+    padding: 6px 10px !important;
+  }
+  html[data-msc-orientation="landscape"]
+  .dc-themed-route[data-msc-route="home"] .msc-home-primary > .msc-home-profile-slot {
+    grid-row: 3 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    overflow: hidden !important;
+  }
+  html[data-msc-orientation="landscape"]
+  .dc-themed-route[data-msc-route="home"] .msc-home-primary > .msc-home-ad--secondary {
+    grid-row: 4 !important;
+    align-self: end !important;
+  }
+
+  /* Sports without LIVE SPORTS: do not reserve an empty 46px track. */
+  html[data-msc-orientation="landscape"]
+  .dc-themed-route[data-msc-route="home"]
+  .msc-home-primary:not(:has(> button[aria-label^="LIVE SPORTS"])) {
+    grid-template-rows: auto minmax(0, 1fr) auto !important;
+  }
+  html[data-msc-orientation="landscape"]
+  .dc-themed-route[data-msc-route="home"]
+  .msc-home-primary:not(:has(> button[aria-label^="LIVE SPORTS"])) > .msc-home-profile-slot {
+    grid-row: 2 !important;
+  }
+  html[data-msc-orientation="landscape"]
+  .dc-themed-route[data-msc-route="home"]
+  .msc-home-primary:not(:has(> button[aria-label^="LIVE SPORTS"])) > .msc-home-ad--secondary {
+    grid-row: 3 !important;
+  }
+}
+
+/* A phone's short landscape viewport retains compact, readable cards.
+   The second ad stays hidden (existing rule); do not enlarge statistics. */
+@media (orientation: landscape) and (max-height: 600px) {
+  html[data-msc-orientation="landscape"]
+  .dc-themed-route[data-msc-route="home"] .msc-home-primary:has(> button[aria-label^="LIVE SPORTS"]) {
+    grid-template-rows: auto 46px minmax(0, 1fr) !important;
+  }
+}
+
+/* PC, TV and adequately tall tablets: use unused vertical room for the
+   actual active player and right-hand STATS/INFO panels, never LIVE SPORTS. */
+@media (orientation: landscape) and (min-height: 650px) and (min-width: 840px) {
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .dc-themed-route[data-msc-route="home"] .msc-home-secondary {
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+  }
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .dc-themed-route[data-msc-route="home"] .msc-home-secondary > :first-child {
+    flex: 0 0 auto !important;
+  }
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .dc-themed-route[data-msc-route="home"] .msc-home-secondary > :nth-child(2) {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    margin-bottom: 0 !important;
+    box-sizing: border-box !important;
+  }
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .dc-themed-route[data-msc-route="home"] .msc-home-secondary > :nth-child(2) > div {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    align-items: stretch !important;
+  }
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .dc-themed-route[data-msc-route="home"] .msc-home-secondary > :nth-child(2) > div > div {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+  }
+}
