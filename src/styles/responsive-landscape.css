@@ -6295,24 +6295,52 @@ html[data-msc-orientation="landscape"]
   }
 }
 @media (orientation: portrait) {
-  /* The paired Awena/Sport medallions occupy the top ~72px of the viewport.
-     Put the ticker immediately underneath them, rather than centering it in
-     a tall, empty 145px header. Keep the whole header in the page flow. */
-  .msc-profiles-menu-header--ticker {
-    position: relative !important;
+  /* Profiles mobile: ONE shared top row. The ticker uses the left space;
+     AWENA and Sport keep their separate fixed controls on the right. Never
+     reserve a second 76px high empty row above the banner. */
+  .msc-profiles-page--menu .msc-profiles-menu-layout {
     display: flex !important;
     flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0 !important;
+    padding-top: 0 !important;
+  }
+  .msc-profiles-page--menu .msc-profiles-menu-header--ticker {
+    position: relative !important;
+    display: flex !important;
+    flex-direction: row !important;
     align-items: center !important;
     justify-content: flex-start !important;
     box-sizing: border-box !important;
-    height: auto !important;
-    min-height: 0 !important;
-    padding: 76px 8px 4px !important;
-    margin-top: 0 !important;
-    margin-bottom: 10px !important;
+    width: 100% !important;
+    height: 84px !important;
+    min-height: 84px !important;
+    max-height: 84px !important;
+    padding: 8px 144px 8px 4px !important;
+    margin: 0 0 10px !important;
+    overflow: visible !important;
   }
-  .msc-profiles-menu-ticker {
-    width: min(100%, 620px);
-    flex: 0 0 auto !important;
+  .msc-profiles-page--menu .msc-profiles-menu-ticker {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex: 1 1 auto !important;
+    margin: 0 !important;
+  }
+  .msc-profiles-page--menu .msc-profiles-menu-ticker img {
+    width: 100% !important;
+    height: auto !important;
+    object-fit: contain !important;
+  }
+  /* Ensure right controls share the header's centerline (58px circles).
+     Launcher is 74px high with the AWENA medal at its lower edge. */
+  html:has(.dc-themed-route[data-msc-route="profiles"])
+  [data-mss-floating-control="sport-switch"] {
+    top: max(16px, env(safe-area-inset-top, 0px)) !important;
+  }
+  html:has(.dc-themed-route[data-msc-route="profiles"])
+  [data-mss-floating-control="awena-launcher"] {
+    top: max(0px, calc(env(safe-area-inset-top, 0px) - 0px)) !important;
   }
 }
