@@ -400,6 +400,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         </button>)}
     </div>}
 
+    <div key={screen} className="mssAcademyContent" role="region" aria-label="Contenu de la rubrique Académie" tabIndex={0}>
     {!lesson && (screen === "learn" || screen === "practice") && <>
       {!showLibrary && <div className="mssAcademyBanner">
         <div className="mssAcademyBannerIcon" aria-hidden="true"><BottomNavIcon name={screen === "practice" ? "games" : "home"} size={22} /></div>
@@ -634,5 +635,6 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
       </>}
     </div>}
 
+    </div>
   </section>;
 }
