@@ -436,6 +436,7 @@ export default function TrainingMenu({ go, section }: Props) {
     return (
       <button
         key={m.id}
+        className="mss-training-menu-card"
         onClick={() => clickable && navigate(m.tab, m.params)}
         style={{
           position: "relative",
@@ -521,7 +522,7 @@ export default function TrainingMenu({ go, section }: Props) {
 
   return (
     <div
-      className="container"
+      className="container mss-training-menu-responsive"
       style={{
         minHeight: "100vh",
         padding: 16,
@@ -578,7 +579,7 @@ export default function TrainingMenu({ go, section }: Props) {
       {!section && <PageAdBanner placement="games" slotKey="page-games-training-under-header" style={{ marginBottom: 14 }} />}
 
       {/* Pinned modes */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div className="mss-training-menu-cards" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {MODES.map((m) => {
           const accentHex = m.accentHex || theme.primary;
           const accentBorder = m.accentBorder || theme.borderSoft;
