@@ -4655,6 +4655,16 @@ function ProfilesMenuView({
           )}
           onClick={onSelectMe}
         />
+
+        <CardBtn
+          title={t("profiles.menu.locals.title", "PROFILS LOCAUX")}
+          subtitle={t(
+            "profiles.menu.locals.subtitle",
+            "Profils enregistrés sur cet appareil avec leurs statistiques."
+          )}
+          onClick={onSelectLocals}
+        />
+
       </section>
 
       <aside className="msc-landscape-secondary msc-profiles-menu-secondary">
@@ -4709,15 +4719,6 @@ function ProfilesMenuView({
             onClick={onSelectFriends}
           />
         )}
-
-        <CardBtn
-          title={t("profiles.menu.locals.title", "PROFILS LOCAUX")}
-          subtitle={t(
-            "profiles.menu.locals.subtitle",
-            "Profils enregistrés sur cet appareil avec leurs statistiques."
-          )}
-          onClick={onSelectLocals}
-        />
 
         {isDarts && (
           <CardBtn
