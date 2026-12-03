@@ -1518,3 +1518,126 @@ body:has(.mssTrainingHub [role="dialog"][aria-modal="true"]) [data-mss-floating-
     overflow-y:auto!important;overscroll-behavior:contain;
   }
 }
+
+
+/* Preview Training P6 — Séances: full-height, fixed pager, no underlapping
+   bottom nav. Summary cards use available height; opening detailed stats
+   scrolls only within the session list, not the whole application page. */
+@media (orientation:portrait) and (max-width:700px) {
+  .mssTrainingShell:has(.mssTrainingHub[data-active-tab="sessions"]){
+    height:var(--mss-training-fit-height,calc(100dvh - 150px))!important;
+    max-height:var(--mss-training-fit-height,calc(100dvh - 150px))!important;
+    min-height:0!important;
+    padding-bottom:0!important;overflow:hidden!important;
+    display:flex!important;flex-direction:column!important;
+  }
+  .mssTrainingShell:has(.mssTrainingHub[data-active-tab="sessions"])>div:nth-child(2){
+    flex:1 1 0!important;min-height:0!important;height:auto!important;
+    padding:0!important;overflow:hidden!important;
+    display:flex!important;flex-direction:column!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"]{
+    height:100%!important;max-height:100%!important;
+    min-height:0!important;flex:1 1 0!important;
+    padding:0 10px 0!important;gap:4px!important;
+    display:flex!important;flex-direction:column!important;
+    overflow:hidden!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"]>.mssTrainingHubPrimaryNav{
+    flex:0 0 auto!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"]>.mssTrainingSessionsP13{
+    display:flex!important;flex:1 1 0!important;flex-direction:column!important;
+    min-height:0!important;height:100%!important;
+    overflow:hidden!important;gap:8px!important;margin:0!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingP25SessionTabs{
+    flex:0 0 auto!important;display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    margin:0!important;gap:7px!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingP25SessionTabs button{
+    min-height:58px!important;height:58px!important;
+    border-radius:14px!important;padding:9px!important;
+    gap:6px!important;
+    grid-template-columns:22px minmax(0,1fr) auto!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingP25SessionTabs button b{
+    font-size:clamp(10px,2.7vw,13px)!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingP25SessionTabs button strong{
+    font-size:clamp(17px,4.4vw,23px)!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingP25SessionList{
+    flex:1 1 0!important;min-height:0!important;
+    height:100%!important;max-height:100%!important;
+    margin:0!important;padding:1px 2px 3px!important;
+    display:flex!important;flex-direction:column!important;
+    gap:7px!important;align-content:stretch!important;
+    overflow-y:auto!important;overflow-x:hidden!important;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(255,142,112,.25) transparent;
+    -webkit-overflow-scrolling:touch;
+  }
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingP25CompletedSessions>div[style*="grid"]{
+    width:100%!important;min-height:0!important;
+    display:flex!important;flex-direction:column!important;
+    gap:7px!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingHistoryCardP15{
+    border-radius:16px!important;
+    padding:clamp(10px,1.5dvh,15px)!important;
+    flex:0 0 auto!important;
+    box-shadow:none!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingHistorySummaryP20{
+    min-height:65px!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingP25PausedSessions>div:not(.mssTrainingPagerP13){
+    margin:0!important;
+    padding:clamp(12px,1.7dvh,17px)!important;
+    border-radius:16px!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingP25PausedSessions button{
+    min-height:40px!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingPagerP13{
+    flex:0 0 42px!important;min-height:42px!important;
+    margin-top:auto!important;
+    padding:0!important;gap:18px!important;
+    display:flex!important;align-items:center!important;
+    justify-content:center!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingPagerP13 button{
+    width:44px!important;height:38px!important;
+    min-height:38px!important;border-radius:12px!important;
+  }
+  .mssTrainingHub[data-active-tab="sessions"] .mssTrainingP25Empty{
+    margin:auto!important;
+    padding:16px!important;
+    text-align:center!important;
+    font-size:clamp(12px,3vw,15px)!important;
+  }
+}
+/* Landscape keeps the same viewport boundary but lets the session details
+   scroll internally if the available vertical height is short. */
+@media (orientation:landscape) and (max-height:650px){
+ .mssTrainingShell:has(.mssTrainingHub[data-active-tab="sessions"]){
+   height:var(--mss-training-fit-height,calc(100dvh - 90px))!important;
+   max-height:var(--mss-training-fit-height,calc(100dvh - 90px))!important;
+   min-height:0!important;padding-bottom:0!important;overflow:hidden!important;
+ }
+ .mssTrainingHub[data-active-tab="sessions"]{
+   height:100%!important;min-height:0!important;
+   overflow:hidden!important;display:flex!important;flex-direction:column!important;
+ }
+ .mssTrainingHub[data-active-tab="sessions"]>.mssTrainingSessionsP13{
+   flex:1 1 0!important;min-height:0!important;overflow:hidden!important;
+   display:flex!important;flex-direction:column!important;
+ }
+ .mssTrainingHub[data-active-tab="sessions"] .mssTrainingP25SessionList{
+   min-height:0!important;overflow-y:auto!important;
+   overscroll-behavior:contain;
+ }
+}
