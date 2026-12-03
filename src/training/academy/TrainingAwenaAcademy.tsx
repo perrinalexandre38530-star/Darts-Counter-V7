@@ -378,7 +378,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
       setFinishProgress(loadFinishDoProgress(participantId));
       setScreen("progress"); setProgressView("finish");
     }}
-  /> : <section className={`mssAwenaAcademy mssAcademyP15 mssAcademyP22 ${!lesson && !showLibrary && !round.length && (screen === "learn" || screen === "practice") ? "mssAcademyLanding" : ""}`} aria-label="Académie Awena, leçons et quiz de fléchettes MSS">
+  /> : <section className={`mssAwenaAcademy mssAcademyP15 mssAcademyP22 ${!lesson && !showLibrary && (!round.length || roundFinished) && (screen === "learn" || screen === "practice") ? "mssAcademyLanding" : ""}`} aria-label="Académie Awena, leçons et quiz de fléchettes MSS">
     <div className="mssAcademyHero">
       <img src="/awena/awena-bot-medallion.webp" alt="Awena, coach MSS" loading="lazy" />
       <div className="mssAcademyHeroText">
