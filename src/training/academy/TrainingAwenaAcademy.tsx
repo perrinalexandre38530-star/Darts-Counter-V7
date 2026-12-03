@@ -32,6 +32,15 @@ type LessonPhase = "intro" | "quiz" | "practice" | "result";
 const LETTERS = ["A", "B", "C"];
 const LESSONS_PER_PAGE = 6;
 const PROGRESS_PER_PAGE = 5;
+
+// Academy display only: retain underlying target values and scoring rules.
+// This is the shared MSS distinction used by the dart keypad.
+function academyDisplayTarget(label: string): string {
+  const key = label.trim().toUpperCase();
+  if (key === "BULL" || key === "BULL25") return "1/2 BULL";
+  if (key === "BULL50" || key === "DBULL") return "BULL";
+  return label;
+}
 const LEVELS = ["", "DÉCOUVERTE", "FONDATIONS", "MAÎTRISE", "EXPERT"];
 const FAMILIES: Record<AcademyLesson["family"], string> = {
   scoring: "Calcul mental", doubles: "Doubles", checkout: "Finishs", precision: "Précision",
@@ -551,7 +560,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         <div className="mssAcademyAnswers">{activeQuestion.answers.map((answer, index) =>
           <button key={`${index}:${answer}`} type="button" disabled={checked} onClick={() => setChoice(index)}
             aria-pressed={choice === index} className={`${choice === index ? "chosen" : ""} ${checked && index === activeQuestion.correct ? "correct" : ""} ${checked && choice === index && choice !== activeQuestion.correct ? "incorrect" : ""}`}>
-            <span>{LETTERS[index]}</span>{answer === "BULL" && activeQuestion.answers.some(a=>a === "DBULL" || a === "BULL50") ? "BULL25" : answer}</button>)}</div>
+            <span>{LETTERS[index]}</span>{academyDisplayTarget(answer)}</button>)}</div>
         {checked && <div role="status" className="mssAcademyInsight">
           {choice === activeQuestion.correct ? "✓ Bien joué ! " : "↻ Awena t’explique : "}{activeQuestion.explanation}
         </div>}
@@ -566,11 +575,11 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         <div className="mssAcademyMission"><small>EXERCICE RÉEL · SAISIE MSS</small><strong>{lesson.mission}</strong></div>
         <div className="mssAcademyScoreboard">
           {lesson.practice.kind === "checkout" ? <div><small>RESTANT</small><strong>{run.remaining}</strong></div> :
-            <div><small>{lesson.practice.kind === "target" ? "CIBLE À TOUCHER" : "POINTS"}</small><strong>{lesson.practice.kind === "target" ? lesson.practice.target === "BULL" ? "BULL25" : lesson.practice.target : run.points}</strong></div>}
+            <div><small>{lesson.practice.kind === "target" ? "CIBLE À TOUCHER" : "POINTS"}</small><strong>{lesson.practice.kind === "target" ? academyDisplayTarget(lesson.practice.target) : run.points}</strong></div>}
           <div><small>FLÉCHETTES JOUÉES</small><strong>{run.darts} / {lesson.practice.maxDarts}</strong></div>
           {lesson.practice.kind === "checkout" ? <div><small>BUST</small><strong>{run.busts}</strong></div> : <div><small>QUIZ</small><strong>{quizAnswers.length ? `${quizEarned}/${questions.length}` : "—"}</strong></div>}
         </div>
-        {run.lastMessage && <div className="mssAcademyFeedback" role="status">{run.lastMessage} {run.lastVisit.length ? `(${run.lastVisit.map(label=>label === "BULL" ? "BULL25" : label === "DBULL" ? "BULL50" : label).join(" · ")})` : ""}</div>}
+        {run.lastMessage && <div className="mssAcademyFeedback" role="status">{run.lastMessage} {run.lastVisit.length ? `(${run.lastVisit.map(academyDisplayTarget).join(" · ")})` : ""}</div>}
         {phase === "practice" && <>
           
           <div className={`mssAcademyPad ${lesson.practice.kind === "target" ? "isAdaptive" : ""}`}><TrainingDartPad key={lesson.id} onVisit={onVisit} inputProfile={academyTrainingInput(lesson.practice)} enableMethods={false} allowQuickScore={false}
@@ -625,7 +634,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         <div className="mssAcademyAnswers">{currentRoundQuestion.answers.map((answer,index) =>
           <button type="button" key={`${index}:${answer}`} aria-pressed={roundChoice === index} disabled={roundChecked}
             className={`${roundChoice === index ? "chosen" : ""} ${roundChecked && currentRoundQuestion.correct === index ? "correct" : ""} ${roundChecked && roundChoice === index && roundChoice !== currentRoundQuestion.correct ? "incorrect" : ""}`}
-            onClick={() => setRoundChoice(index)}><span>{LETTERS[index]}</span>{answer === "BULL" && currentRoundQuestion.answers.some(a=>a === "DBULL" || a === "BULL50") ? "BULL25" : answer}</button>)}</div>
+            onClick={() => setRoundChoice(index)}><span>{LETTERS[index]}</span>{academyDisplayTarget(answer)}</button>)}</div>
         {roundChecked && <div className="mssAcademyInsight" role="status">
           {roundChoice === currentRoundQuestion.correct ? "✓ Bonne réponse ! " : "↻ Correction d'Awena : "}{currentRoundQuestion.explanation}
         </div>}
@@ -691,8 +700,14 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
       }} />
       </AcademyFloatingPanel>}
       <>
-      <div className="mssAcademyStats"><div><small>LEÇONS EXPLORÉES</small><strong>{attempted}/{CATALOGUE.length}</strong></div><div><small>MAÎTRISÉES (80+)</small><strong>{mastered}</strong></div><div><small>LEÇONS JOUÉES</small><strong>{attempts}</strong></div></div>
-      <div className="mssAcademyStats mssAcademyQuizStats"><div><small>QUIZ EXPRESS</small><strong>{quizStats.rounds}</strong></div><div><small>MEILLEUR QUIZ</small><strong>{quizStats.best}%</strong></div><div><small>RÉPONSES JUSTES</small><strong>{quizStats.correct}/{quizStats.questions}</strong></div></div>
+      <div className="mssAcademyStats mssAcademyStatsSix">
+        <div><small>LEÇONS EXPLORÉES</small><strong>{attempted}/{CATALOGUE.length}</strong></div>
+        <div><small>MAÎTRISÉES (80+)</small><strong>{mastered}</strong></div>
+        <div><small>LEÇONS JOUÉES</small><strong>{attempts}</strong></div>
+        <div><small>QUIZ EXPRESS</small><strong>{quizStats.rounds}</strong></div>
+        <div><small>MEILLEUR QUIZ</small><strong>{quizStats.best}%</strong></div>
+        <div><small>RÉPONSES JUSTES</small><strong>{quizStats.correct}/{quizStats.questions}</strong></div>
+      </div>
       <button type="button" className="mssAcademyReviewFocus" onClick={() => switchScreen("review")}>
         <span className="mssAcademyReviewFocusIcon" aria-hidden="true"><BottomNavIcon name="agenda" size={18} /></span>
         <span><small>RÉVISIONS ADAPTATIVES</small><strong>{reviewInsights.due} question{reviewInsights.due > 1 ? "s" : ""} à revoir maintenant</strong><span>{reviewInsights.mastered} question{reviewInsights.mastered > 1 ? "s" : ""} consolidée{reviewInsights.mastered > 1 ? "s" : ""} après trois réussites</span></span><b>›</b>
