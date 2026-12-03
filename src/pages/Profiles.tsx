@@ -9637,6 +9637,7 @@ function AddLocalProfile({
     privateInfo?: Partial<{
       country?: string;
       teamIds?: string[];
+      preferredDartSetId?: string;
     }>
   ) => Profile | void | Promise<Profile | void>;
   autoFocus?: boolean;
@@ -9645,6 +9646,8 @@ function AddLocalProfile({
   const [name, setName] = React.useState("");
   const [country, setCountry] = React.useState("");
   const [teamIds, setTeamIds] = React.useState<string[]>([]);
+  const [preferredDartSetId, setPreferredDartSetId] = React.useState("");
+  const [publicDartSets, setPublicDartSets] = React.useState<DartSet[]>(() => getPublicDartSetsForSelector());
   const [teamsRevision, setTeamsRevision] = React.useState(0);
   const teams = React.useMemo(() => loadTeams(), [teamsRevision]);
   const [file, setFile] = React.useState<File | null>(null);
@@ -9668,6 +9671,14 @@ function AddLocalProfile({
   }, []);
 
   React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const refresh = () => setPublicDartSets(getPublicDartSetsForSelector());
+    const events = ["dc-dartsets-updated", "dc-user-media-restored", "dc-background-restore-finished", "focus"];
+    events.forEach((name) => window.addEventListener(name, refresh));
+    return () => events.forEach((name) => window.removeEventListener(name, refresh));
+  }, []);
+
+  React.useEffect(() => {
     if (autoFocus) {
       try { nameInputRef.current?.focus(); } catch {}
     }
@@ -9687,6 +9698,7 @@ function AddLocalProfile({
     setName("");
     setCountry("");
     setTeamIds([]);
+    setPreferredDartSetId("");
     setFile(null);
     setPreview(null);
   }
@@ -9706,9 +9718,10 @@ function AddLocalProfile({
   
     const trimmedName = name.trim();
     const trimmedCountry = country.trim();
-    const privateInfo: { country?: string; teamIds?: string[] } = {};
+    const privateInfo: { country?: string; teamIds?: string[]; preferredDartSetId?: string } = {};
     if (trimmedCountry) privateInfo.country = trimmedCountry;
     if (teamIds.length) privateInfo.teamIds = teamIds;
+    if (sportResolved === "darts" && preferredDartSetId) privateInfo.preferredDartSetId = preferredDartSetId;
   
     if ((window as any).__profilesDiag?.consoleEnabled) console.log("[AddLocalProfile] calling onCreate()", {
       trimmedName,
@@ -9845,6 +9858,23 @@ function AddLocalProfile({
             onChange={(e) => setCountry(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") void submit(); }}
           />
+          {sportResolved === "darts" && (
+            <label style={{ display: "grid", gap: 5, minWidth: 0, color: primary, fontWeight: 800, fontSize: 11 }}>
+              {t("profiles.dartset.choose", "DARTSET À ATTRIBUER")}
+              <select
+                aria-label={t("profiles.dartset.choose", "DartSet à attribuer au profil")}
+                value={preferredDartSetId}
+                onChange={(event) => setPreferredDartSetId(event.target.value)}
+                style={{ minHeight: 44, width: "100%", borderRadius: 12, border: `1px solid ${theme.borderSoft}`, background: "rgba(4,12,20,.94)", color: theme.textMain, padding: "8px 10px" }}
+              >
+                <option value="">{t("profiles.dartset.none", "Aucun DartSet attribué")}</option>
+                {publicDartSets.map((set) => (
+                  <option key={String(set.id)} value={String(set.id)}>{String(set.name || "DartSet")}</option>
+                ))}
+              </select>
+              {publicDartSets.length === 0 && <span className="subtitle">{t("profiles.dartset.createHint", "Aucun DartSet public disponible. Crée un DartSet public dans Sets de fléchettes.")}</span>}
+            </label>
+          )}
 
         </div>
 
