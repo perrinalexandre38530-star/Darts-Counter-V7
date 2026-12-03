@@ -5959,3 +5959,55 @@ html[data-msc-orientation="landscape"]
   font-size: 10px;
   font-weight: 800;
 }
+
+
+/* MSS V7 — HOME header orbs: workspace left, Awena and sport right; common centerline */
+/* Keep three independent interactive controls, but synchronize their visible
+   medallion centers. Awena's 58px button sits at the bottom of its 74px
+   launcher, so the launcher's top is 18px above the 54px medallions. */
+@media (orientation: landscape) {
+  html[data-msc-orientation="landscape"] {
+    --mss-home-orb-top: max(20px, calc(var(--msc-safe-top, 0px) + 15px));
+    --mss-home-orb-right: max(12px, calc(var(--msc-landscape-shell-pad, 10px) + var(--msc-safe-right, 0px)));
+  }
+
+  /* ORGANISATIONS: do not move it to the right; retain its existing left dock. */
+  html[data-msc-orientation="landscape"]
+  .dc-themed-route:is([data-msc-route="home"], [data-msc-route="organization_home"])
+  ~ [data-mss-floating-control="workspace-switch"] {
+    top: var(--mss-home-orb-top) !important;
+    left: max(10px, calc(var(--msc-landscape-rail-width, 0px) + var(--msc-landscape-shell-pad, 10px) + var(--msc-safe-left, 0px))) !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+  }
+
+  /* SPORT: outermost right medallion, wholly inside the safe area. */
+  html[data-msc-orientation="landscape"]
+  .dc-themed-route:is([data-msc-route="home"], [data-msc-route="organization_home"])
+  ~ [data-mss-floating-control="sport-switch"] {
+    top: var(--mss-home-orb-top) !important;
+    right: var(--mss-home-orb-right) !important;
+    left: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    width: 54px !important;
+    height: 54px !important;
+  }
+
+  /* AWENA: visibly on the same axis as Organisation/Sport, with 14px of
+     horizontal clearance from Sport including its voice control. */
+  html[data-msc-orientation="landscape"]
+  .dc-themed-route:is([data-msc-route="home"], [data-msc-route="organization_home"])
+  ~ [data-mss-floating-control="awena-launcher"] {
+    position: fixed !important;
+    top: calc(var(--mss-home-orb-top) - 18px) !important;
+    right: calc(var(--mss-home-orb-right) + 68px) !important;
+    left: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    transform-origin: center center !important;
+    width: 74px !important;
+    height: 74px !important;
+  }
+}
