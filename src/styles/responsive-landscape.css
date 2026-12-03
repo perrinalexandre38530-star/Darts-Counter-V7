@@ -5894,3 +5894,68 @@ html[data-msc-orientation="landscape"]
     min-height: 0 !important;
   }
 }
+
+
+/* MSS HOME — house promo below right info panels, large screens only */
+.msc-home-right-house-promo {
+  display: none;
+}
+@media (orientation: landscape) and (min-width: 840px) and (min-height: 650px) {
+  html[data-msc-orientation="landscape"]:not([data-msc-device="phone"])
+  .dc-themed-route[data-msc-route="home"] .msc-home-secondary > .msc-home-right-house-promo {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    min-height: 62px !important;
+    max-height: 72px !important;
+    margin-top: 10px !important;
+    padding: 8px 12px !important;
+    gap: 12px !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    background: linear-gradient(110deg,rgba(8,13,28,.98),rgba(22,25,42,.96),rgba(7,12,25,.99)) !important;
+    border: 1px solid rgba(255,195,82,.35) !important;
+    border-radius: 17px !important;
+    box-shadow: 0 10px 24px rgba(0,0,0,.4) !important;
+    color: #fff !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+}
+.msc-home-right-house-promo__content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.msc-home-right-house-promo__eyebrow {
+  font-size: 9px;
+  line-height: 1.2;
+  font-weight: 850;
+  letter-spacing: .9px;
+  color: #f7c865;
+}
+.msc-home-right-house-promo__title {
+  margin-top: 2px;
+  font-weight: 850;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.msc-home-right-house-promo__subtitle {
+  margin-top: 2px;
+  opacity: .76;
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.msc-home-right-house-promo__tag {
+  flex: 0 0 auto;
+  border: 1px solid rgba(255,195,82,.48);
+  color: #f7c865;
+  border-radius: 999px;
+  padding: 5px 9px;
+  font-size: 10px;
+  font-weight: 800;
+}
