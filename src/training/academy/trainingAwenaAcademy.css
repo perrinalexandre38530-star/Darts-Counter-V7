@@ -1178,3 +1178,226 @@
    flex-basis:62px!important;min-height:62px!important;
  }
 }
+
+
+/* Academy P5 — consistent "Aujourd'hui" experience in EVERY Academy subpage.
+   The bounded Academy viewport is owned by trainingResponsive.css.
+   These rules stretch short dashboards; long lessons, quizzes, libraries and
+   analyses scroll only inside Academy, never behind the bottom navigation. */
+@media (orientation:portrait) and (max-width:700px) {
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22{
+    min-width:0!important;
+    padding-bottom:12px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22 > .mssAcademyHero,
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22 > .mssAcademyTabs{
+    flex:0 0 auto!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22 .mssAcademyTabLabel{
+    overflow-wrap:normal!important;
+  }
+  /* S'EXERCER: three principal large blocks filling the remainder, including
+     the favorite-course route. Do not trap expanded optional advice cards. */
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="practice"]:not(:has(details[open])){
+    min-height:100%!important;
+    display:flex!important;
+    flex-direction:column!important;
+    gap:clamp(9px,1.3dvh,15px)!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="practice"]:not(:has(details[open]))>.mssAcademyBanner{
+    flex:2 0 124px!important;
+    min-height:124px!important;
+    align-content:center!important;
+    padding:clamp(12px,2dvh,20px)!important;
+    border-radius:18px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="practice"]:not(:has(details[open]))>.mssAcademyFinishSpotlight{
+    flex:1.55 0 102px!important;
+    min-height:102px!important;
+    padding:clamp(12px,2dvh,19px)!important;
+    border-radius:18px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="practice"]:not(:has(details[open]))>.mssAcademyLibraryButton{
+    flex:1.15 0 83px!important;
+    min-height:83px!important;
+    border-radius:18px!important;
+    font-size:clamp(13px,3.8vw,16px)!important;
+  }
+  /* Quiz: roomy welcome screen; active questions intentionally keep an
+     internal scroll so options, corrections and validation are never cut. */
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="quiz"]{
+    min-height:100%!important;
+    display:flex!important;flex-direction:column!important;
+    gap:clamp(10px,1.4dvh,15px)!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="quiz"]>.mssAcademyQuizPanel{
+    flex:1 0 200px!important;
+    display:flex!important;flex-direction:column!important;
+    justify-content:space-evenly!important;
+    gap:clamp(10px,1.8dvh,18px)!important;
+    min-height:200px!important;
+    padding:clamp(15px,2.4dvh,24px)!important;
+    border-radius:19px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="quiz"] .mssAcademyQuizHeader{
+    gap:10px!important;
+    align-items:center!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="quiz"] .mssAcademyQuizHeader button{
+    min-height:48px!important;padding:10px 14px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="quiz"] .mssAcademyEmpty{
+    border:1px solid rgba(255,142,112,.14)!important;
+    background:rgba(255,255,255,.025)!important;
+    border-radius:15px!important;
+    padding:clamp(15px,2.5dvh,26px)!important;
+    font-size:clamp(13px,3vw,16px)!important;
+    line-height:1.5!important;
+  }
+  /* Personalized reviews: action card, 3 statistics and advice occupy the
+     available height. Recommended lessons remain accessible below when present. */
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="review"]{
+    min-height:100%!important;
+    display:flex!important;flex-direction:column!important;
+    gap:clamp(10px,1.35dvh,15px)!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="review"]>.mssAcademyReviewDashboard{
+    flex:1 0 220px!important;
+    display:flex!important;flex-direction:column!important;
+    justify-content:space-between!important;
+    min-height:220px!important;
+    gap:clamp(10px,1.6dvh,18px)!important;
+    padding:clamp(14px,2.1dvh,22px)!important;
+    border-radius:18px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyReviewDashboard .mssAcademyQuizHeader{
+    display:flex!important;gap:12px!important;
+    align-items:flex-start!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyReviewDashboard .mssAcademyQuizHeader h3{
+    font-size:clamp(15px,3.9vw,19px)!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyReviewDashboard .mssAcademyQuizHeader p{
+    font-size:clamp(11px,2.7vw,13px)!important;
+    line-height:1.4!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyReviewDashboard .mssAcademyQuizHeader button{
+    min-height:43px!important;
+    font-size:11px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyReviewDashboard .mssAcademyReviewStats{
+    margin:0!important;gap:6px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyReviewDashboard .mssAcademyReviewStats>div{
+    min-height:77px!important;
+    padding:10px 3px!important;
+    border-radius:14px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyReviewDashboard .mssAcademyReviewStats strong{
+    font-size:clamp(21px,5.2vw,29px)!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyReviewDashboard .mssAcademyReviewAdvice{
+    margin:0!important;
+    font-size:clamp(11px,2.8vw,13px)!important;
+    border-radius:14px!important;
+  }
+  /* Progress summary: make each statistic a genuinely readable dashboard tile.
+     The progress navigation stays fixed at the top of its internal content. */
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="progress"][data-academy-progress-view="summary"]{
+    min-height:100%!important;
+    gap:clamp(9px,1.3dvh,14px)!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="progress"][data-academy-progress-view="summary"]>.mssAcademyProgress{
+    flex:1 0 330px!important;
+    min-height:330px!important;
+    display:flex!important;
+    flex-direction:column!important;
+    gap:clamp(8px,1.1dvh,13px)!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyProgress .mssAcademyP22ProgressNav{
+    flex:0 0 auto!important;
+    display:grid!important;
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+    gap:5px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyProgress .mssAcademyP22ProgressNav button{
+    min-height:57px!important;
+    height:57px!important;
+    gap:4px!important;
+    padding:5px 2px!important;
+    border-radius:12px!important;
+    font-size:clamp(9px,2.2vw,11px)!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-progress-view="summary"] .mssAcademyProgress>.mssAcademyStats{
+    flex:1 1 0!important;
+    display:grid!important;
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+    min-height:87px!important;
+    gap:6px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-progress-view="summary"] .mssAcademyStats>div{
+    min-height:0!important;
+    height:100%!important;
+    padding:7px 3px!important;
+    border-radius:15px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-progress-view="summary"] .mssAcademyStats strong{
+    font-size:clamp(19px,4.7vw,27px)!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-progress-view="summary"] .mssAcademyStats small{
+    font-size:clamp(8px,2vw,10px)!important;
+    line-height:1.2!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-progress-view="summary"] .mssAcademyProgress>.mssAcademyReviewFocus{
+    flex:0 0 auto!important;
+    min-height:74px!important;
+    margin:0!important;padding:10px!important;
+    border-radius:15px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-progress-view="summary"] .mssAcademyProgress>details{
+    flex:0 0 auto!important;
+    margin:0!important;
+    padding:4px 8px!important;
+  }
+  /* Real learning and quizzes: large touch targets but maintain scroll inside
+     the Academy content region; never force-scroll the page or crop answers. */
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22[data-academy-live="true"] .mssAcademyPlayer,
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22[data-academy-live="true"] .mssAcademyQuizPanel{
+    min-height:0!important;
+    padding:clamp(10px,1.8dvh,18px)!important;
+    border-radius:17px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22[data-academy-live="true"] .mssAcademyStory{
+    padding:8px 0!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22[data-academy-live="true"] .mssAcademyStory>p{
+    font-size:clamp(15px,3.7vw,19px)!important;
+    line-height:1.42!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22[data-academy-live="true"] .mssAcademyAnswers button{
+    min-height:49px!important;
+    padding:9px 10px!important;
+  }
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22[data-academy-live="true"] .mssAcademyActions{
+    margin-top:10px!important;
+    gap:7px!important;
+  }
+  /* Long catalog / lesson progress, coach and Finish DO reports remain
+     internally scrollable rather than being clipped in a fixed-height grid. */
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22:has(.mssAcademyLessonGrid),
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22[data-academy-progress-view="lessons"],
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22[data-academy-progress-view="coach"],
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyP22[data-academy-progress-view="finish"]{
+    height:auto!important;
+    min-height:0!important;
+  }
+}
+/* Short phone viewports: prioritize readable controls and internal scrolling. */
+@media (orientation:portrait) and (max-width:700px) and (max-height:730px){
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyBanner{flex-basis:102px!important;min-height:102px!important}
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyFinishSpotlight{flex-basis:85px!important;min-height:85px!important}
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="practice"]>.mssAcademyLibraryButton{flex-basis:66px!important;min-height:66px!important}
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-screen="review"]>.mssAcademyReviewDashboard{flex-basis:190px!important;min-height:190px!important}
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-progress-view="summary"]>.mssAcademyProgress{flex-basis:295px!important;min-height:295px!important}
+  .mssTrainingHub[data-active-tab="academy"] .mssAcademyDashboard[data-academy-progress-view="summary"] .mssAcademyProgress>.mssAcademyStats{min-height:76px!important}
+}
