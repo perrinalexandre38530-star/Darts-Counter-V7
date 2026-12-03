@@ -635,7 +635,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
 
     {screen === "progress" && !lesson && <div className="mssAcademyProgress">
       <nav className="mssAcademyP22ProgressNav" aria-label="Bilan pédagogique">{([['summary','BILAN','stats'],['lessons','LEÇONS','home'],['coach','COACH','agenda'],['finish','FINISH DO','games']] as const).map(([id,label,icon])=><button key={id} type="button" aria-pressed={progressView===id} onClick={()=>setProgressView(id)}><BottomNavIcon name={icon} size={24}/>{label}</button>)}</nav>
-      {progressView==='coach' && <>
+      {progressView==='coach' && <AcademyFloatingPanel title="COACH AWENA" icon="agenda" onClose={()=>setProgressView('summary')}>
       <button type="button" className="mssAcademyCoachProgress" onClick={() => { switchScreen("learn"); setCoachSelectedIndex(academyCoachNextStep(coachPlan)); }}>
         <span className="mssAcademyCoachLogo" aria-hidden="true"><BottomNavIcon name="stats" size={20} /></span>
         <span><small>MON PROGRAMME AWENA</small><strong>{coachDone} / 3 séances réalisées cette semaine</strong></span>
@@ -666,12 +666,14 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         <p>{coachSummary}</p>
         <small className="mssAcademyCoachReportNote">Les semaines précédentes sont conservées à partir de cette mise à jour, sur cet appareil et pour ce profil. Seules les séances terminées sont comptées.</small>
       </section>
-      </> }
-      {progressView==='finish' && <FinishDoWeeklyPanel progress={finishProgress} academyProgress={progress} participantId={participantId} onPractice={(target) => setFinishPracticeTarget(target)} onReview={(aim) => {
+      </AcademyFloatingPanel>}
+      {progressView==='finish' && <AcademyFloatingPanel title="FINISH DO · MON SUIVI" icon="games" onClose={()=>setProgressView('summary')}>
+        <FinishDoWeeklyPanel progress={finishProgress} academyProgress={progress} participantId={participantId} onPractice={(target) => setFinishPracticeTarget(target)} onReview={(aim) => {
         const selected = CATALOGUE.find(item => item.id === finishDoLessonForAim(aim));
         if (selected) beginLesson(selected);
-      }} />}
-      {progressView==='summary' && <>
+      }} />
+      </AcademyFloatingPanel>}
+      {<>
       <div className="mssAcademyStats"><div><small>LEÇONS EXPLORÉES</small><strong>{attempted}/{CATALOGUE.length}</strong></div><div><small>MAÎTRISÉES (80+)</small><strong>{mastered}</strong></div><div><small>LEÇONS JOUÉES</small><strong>{attempts}</strong></div></div>
       <div className="mssAcademyStats mssAcademyQuizStats"><div><small>QUIZ EXPRESS</small><strong>{quizStats.rounds}</strong></div><div><small>MEILLEUR QUIZ</small><strong>{quizStats.best}%</strong></div><div><small>RÉPONSES JUSTES</small><strong>{quizStats.correct}/{quizStats.questions}</strong></div></div>
       <button type="button" className="mssAcademyReviewFocus" onClick={() => switchScreen("review")}>
@@ -680,7 +682,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
       </button>
       <details><summary>À propos des données</summary><p>Les résultats sont conservés sur cet appareil pour ce profil. Les missions libres ne valident pas la théorie.</p></details>
       </>}
-      {progressView==='lessons' && <>
+      {progressView==='lessons' && <AcademyFloatingPanel title="PROGRESSION PAR LEÇON" icon="home" onClose={()=>setProgressView('summary')}>
       <div className="mssAcademyProgressTitle"><strong>Parcours par leçon</strong><span>{CATALOGUE.length} leçons · page {progressPage + 1}/{progressPageCount}</span></div>
       {visibleProgress.map(item => {
         const row = progress[item.id];
@@ -695,7 +697,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         <span>Page {progressPage + 1} / {progressPageCount}</span>
         <button type="button" onClick={() => setProgressPage(page => Math.min(progressPageCount - 1, page + 1))} disabled={progressPage >= progressPageCount - 1} aria-label="Page suivante de progression">›</button>
       </nav>}
-      </>}
+      </AcademyFloatingPanel>}
     </div>}
 
     </div>
