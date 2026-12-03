@@ -413,6 +413,23 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const [favoritePage,setFavoritePage] = React.useState(0);
   React.useEffect(()=>setFavoritePage(0),[accountParticipantId]);
   const [catalogFiltersOpen,setCatalogFiltersOpen] = React.useState(false);
+
+  const isCompleteView = () => viewMode === "complete";
+  const [showQuickGuide, setShowQuickGuide] = React.useState(() => {
+    return false;
+  });
+  const [showCoachDetails, setShowCoachDetails] = React.useState(false);
+  const [showPlanDetails, setShowPlanDetails] = React.useState(false);
+  const [showMissionDetails, setShowMissionDetails] = React.useState(false);
+  const [showCycleDetails, setShowCycleDetails] = React.useState(false);
+  const [detailSheet, setDetailSheet] = React.useState<null | "coach" | "display" | "resume" | "followup" | "plan" | "challenge" | "assessment" | "dartset" | "analytics" | "targets" | "progressOverview" | "personalRecords" | "skillDetail" | "weeklyMissions" | "weeklyLoad" | "cycleAnalysis" | "coachProgress" | "masteryProgress" | "cycleArchive">(null);
+  const [difficultyFilter, setDifficultyFilter] = React.useState<0 | 1 | 2 | 3 | 4 | 5>(0);
+  const [catalogProgressFilter, setCatalogProgressFilter] = React.useState<CatalogProgressFilter>("all");
+  const [catalogSearch, setCatalogSearch] = React.useState("");
+  const [catalogSort, setCatalogSort] = React.useState<CatalogSort>("smart");
+  const [dailyQueueRevision, setDailyQueueRevision] = React.useState(0);
+  const [expandedTrainingSessionId, setExpandedTrainingSessionId] = React.useState<string | null>(null);
+  const [exerciseDetailId, setExerciseDetailId] = React.useState<string | null>(() => initialDetailExerciseId && TRAINING_EXERCISE_CATALOG.some((e) => e.id === initialDetailExerciseId) ? initialDetailExerciseId : null);
   React.useLayoutEffect(() => {
     if (tab !== "exercises" || exercisePanel !== "catalog" || exerciseDetailId) return;
     let frame = 0;
@@ -450,22 +467,6 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
     };
   }, [tab, exercisePanel, exerciseDetailId, catalogFiltersOpen]);
   React.useEffect(() => setCatalogPage(0), [catalogPageSize]);
-  const isCompleteView = () => viewMode === "complete";
-  const [showQuickGuide, setShowQuickGuide] = React.useState(() => {
-    return false;
-  });
-  const [showCoachDetails, setShowCoachDetails] = React.useState(false);
-  const [showPlanDetails, setShowPlanDetails] = React.useState(false);
-  const [showMissionDetails, setShowMissionDetails] = React.useState(false);
-  const [showCycleDetails, setShowCycleDetails] = React.useState(false);
-  const [detailSheet, setDetailSheet] = React.useState<null | "coach" | "display" | "resume" | "followup" | "plan" | "challenge" | "assessment" | "dartset" | "analytics" | "targets" | "progressOverview" | "personalRecords" | "skillDetail" | "weeklyMissions" | "weeklyLoad" | "cycleAnalysis" | "coachProgress" | "masteryProgress" | "cycleArchive">(null);
-  const [difficultyFilter, setDifficultyFilter] = React.useState<0 | 1 | 2 | 3 | 4 | 5>(0);
-  const [catalogProgressFilter, setCatalogProgressFilter] = React.useState<CatalogProgressFilter>("all");
-  const [catalogSearch, setCatalogSearch] = React.useState("");
-  const [catalogSort, setCatalogSort] = React.useState<CatalogSort>("smart");
-  const [dailyQueueRevision, setDailyQueueRevision] = React.useState(0);
-  const [expandedTrainingSessionId, setExpandedTrainingSessionId] = React.useState<string | null>(null);
-  const [exerciseDetailId, setExerciseDetailId] = React.useState<string | null>(() => initialDetailExerciseId && TRAINING_EXERCISE_CATALOG.some((e) => e.id === initialDetailExerciseId) ? initialDetailExerciseId : null);
   const [family, setFamily] = React.useState<TrainingExerciseFamily>(recommendedFamily);
   const firstInFamily = React.useMemo(() => TRAINING_EXERCISE_CATALOG.find((e) => e.family === family) || TRAINING_EXERCISE_CATALOG[0], [family]);
   const [exerciseId, setExerciseId] = React.useState(firstInFamily.id);
