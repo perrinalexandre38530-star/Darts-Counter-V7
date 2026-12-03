@@ -228,41 +228,6 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
     () => accountParticipantId ? trainingSetFull(accountParticipantId, dartSetId, profiles) : null,
     [accountParticipantId, dartSetId, profiles, dartSetRevision]
   );
-  // Fit the compact Today screen to the actual bottom-navigation top rather than
-  // guessing a 76px footer. This accounts for Android bars, in-app browser chrome
-  // and responsive bottom-nav sizes.
-  React.useLayoutEffect(() => {
-    const shell = document.querySelector<HTMLElement>(".mssTrainingShell:has(.mssTrainingHub)");
-    if (!shell) return;
-    let frame = 0;
-    const measure = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const nav = document.querySelector<HTMLElement>(".bottom-nav");
-        const top = shell.getBoundingClientRect().top;
-        const navTop = nav && nav.getBoundingClientRect().height > 0
-          ? nav.getBoundingClientRect().top
-          : window.visualViewport?.height || window.innerHeight;
-        const available = Math.max(100, Math.floor(navTop - top - 4));
-        shell.style.setProperty("--mss-training-fit-height", `${available}px`);
-      });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    const nav = document.querySelector<HTMLElement>(".bottom-nav");
-    if (nav) observer.observe(nav);
-    window.addEventListener("resize", measure);
-    window.visualViewport?.addEventListener("resize", measure);
-    window.addEventListener("orientationchange", measure);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-      window.visualViewport?.removeEventListener("resize", measure);
-      window.removeEventListener("orientationchange", measure);
-      shell.style.removeProperty("--mss-training-fit-height");
-    };
-  }, []);
   const setDartSetId=(id:string)=>updateSettings({dartSetId:id});
   const onStart = React.useCallback((cfg:any)=>launchTraining({...cfg,dartSetsByParticipant:cfg.resumeExerciseDraft ? {[accountParticipantId]:cfg.resumeExerciseDraft.dartSet ?? null} : cfg.resumeStepIndex != null ? (cfg.dartSetsByParticipant || {}) : {[accountParticipantId]:trainingSetSnapshot(accountParticipantId,dartSetId,profiles)}}),[launchTraining,accountParticipantId,dartSetId,profiles]);
   const accountParticipant = React.useMemo(() => accountParticipantId ? {
@@ -389,6 +354,68 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   }, [coachProgram, preferences.favoritePrograms]);
 
   const [tab, setTab] = React.useState<HubTab>(initialChallengeCatalog ? "exercises" : "program");
+
+  // TRAINING SAFE VIEWPORT: the same React component stays mounted while the
+  // user switches Aujourd'hui / Académie / Exercices / Séances / etc.
+  // Therefore a mount-only measurement becomes stale when entering Académie
+  // again. Re-measure every tab transition and each geometry/viewport change.
+  React.useLayoutEffect(() => {
+    const shell = document.querySelector<HTMLElement>(".mssTrainingShell:has(.mssTrainingHub)");
+    if (!shell) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!shell.isConnected) return;
+        const nav = document.querySelector<HTMLElement>(".bottom-nav");
+        const top = shell.getBoundingClientRect().top;
+        const navRect = nav?.getBoundingClientRect();
+        // visualViewport is important on Android browser custom tabs and
+        // dynamic toolbars; the fixed app bottom nav is the hard lower limit.
+        const viewportBottom = window.visualViewport
+          ? window.visualViewport.offsetTop + window.visualViewport.height
+          : window.innerHeight;
+        const navTop = navRect && navRect.height > 0 && navRect.top >= 0
+          ? Math.min(navRect.top, viewportBottom)
+          : viewportBottom;
+        const available = Math.max(100, Math.floor(navTop - top - 4));
+        const next = `${available}px`;
+        if (shell.style.getPropertyValue("--mss-training-fit-height") !== next) {
+          shell.style.setProperty("--mss-training-fit-height", next);
+        }
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    const nav = document.querySelector<HTMLElement>(".bottom-nav");
+    const header = shell.firstElementChild;
+    const tabs = shell.querySelector(".mssTrainingHubPrimaryNav");
+    if (nav) observer.observe(nav);
+    if (header) observer.observe(header);
+    if (tabs) observer.observe(tabs);
+    window.addEventListener("resize", measure, { passive: true });
+    window.addEventListener("scroll", measure, { passive: true });
+    window.visualViewport?.addEventListener("resize", measure, { passive: true });
+    window.visualViewport?.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("orientationchange", measure);
+    window.addEventListener("pageshow", measure);
+    const onVisible = () => { if (!document.hidden) measure(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("scroll", measure);
+      window.removeEventListener("orientationchange", measure);
+      window.removeEventListener("pageshow", measure);
+      document.removeEventListener("visibilitychange", onVisible);
+      // Do not wipe the measured height between tab changes: the new layout
+      // effect replaces it before paint. It is only an inline style on shell.
+    };
+  }, [tab]);
+
   const [programPanel, setProgramPanel] = React.useState<ProgramPanel>("today");
   const [progressPanel, setProgressPanel] = React.useState<ProgressPanel>("overview");
   const [exercisePanel, setExercisePanel] = React.useState<ExercisePanel>(initialChallengeCatalog ? "challenge" : "catalog");
