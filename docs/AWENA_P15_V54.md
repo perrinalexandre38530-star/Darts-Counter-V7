@@ -1,3 +1,0 @@
-# AWENA P15 — Coach local (V54)
-Cricket et Killer : snapshots de situation, conseils prudents, nettoyage au démontage et fin de partie. Aucun changement de scoring ni réseau. Les questions explicites sur un autre jeu restent traitées par le moteur existant. Le coach ne simule pas de pénalité ni de stratégie optimale. X01 conserve son contexte existant. CRADOS, Challenge et Training restent à raccorder.
-Test : tsc --strict --target ES2020 --module commonjs --outDir /tmp/p15test tools/test-awena-p15.ts puis node /tmp/p15test/tools/test-awena-p15.js. 9 assertions réussies. Build global et tests UI non réalisés.

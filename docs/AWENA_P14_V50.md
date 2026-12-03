@@ -1,4 +1,0 @@
-# AWENA P14 — paramètres actifs Darts
-Base V7(50). Snapshots locaux sans identité de joueur ni requête réseau. Nettoyage au démontage, contrôle de route et de sport, relance liée au sujet et identifiant protégé de traduction. X01 rapide/arcade et partie en cours, Killer Arcade, Cricket Arcade avant lancement, Crados et Challenge configuration. Les règles générales sont séparées des réglages actifs. Questions explicites sur d'autres jeux conservées dans le moteur existant. Pas de modification du scoring.
-Limites : les configurations rapides génériques et les parties autres que X01 ne sont pas raccordées ; pas de build intégral ni test appareil. Les libellés internes de certains paramètres restent à traduire. Le registre Challenge manque toujours maxPlayers (multi sans plafond explicite dans son écran) : non modifié.
-Test : compiler tools/test-awena-p14.ts avec tsc --strict --target ES2020 --module commonjs puis exécuter le JS généré.

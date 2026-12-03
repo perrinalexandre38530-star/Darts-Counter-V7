@@ -1,9 +1,0 @@
-{
-  "format": "9:16",
-  "scenes": [
-    {"image": "mon-logo.png", "seconds": 3, "caption": "MULTISPORTS SCORING"},
-    {"image": "ma-capture.png", "seconds": 5, "caption": "Découvrez nos modes de jeu"}
-  ],
-  "music": "",
-  "music_volume": 0.3
-}

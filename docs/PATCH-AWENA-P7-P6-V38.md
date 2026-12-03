@@ -1,5 +1,0 @@
-# AWENA P7 / P6 — V7(38)
-13 fiches : 11 guides sociaux/organisation, 2 guides statistiques. Réponses statiques sans appels réseau ; résumé puis détail par bouton ou relance. Le résolveur commun privilégie l'alias le plus long et conserve les commandes explicites de navigation/lancement. Les fiches P5/P6 précédentes restent en place.
-Sources vérifiées : OnlineHub, MessagesPage, Profiles, TournamentsHome, TournamentCreate, teamsStore, clubsApi, cricketStats, statsKiller.
-Limites : aucune validation du service distant ni de la livraison des messages ; salons locaux explicitement distingués. Les calculs décrits correspondent aux bibliothèques citées, pas à toutes les vues historiques. Aucun changement aux moteurs. P2E Warfare BR et contrats Chaos non traités dans ce lot. Build global, intégration Android et traduction à vérifier.
-Test isolé : `tsc --target es2020 --module commonjs --strict --skipLibCheck --outDir /tmp/awena-p7 src/awena/AwenaLiveStatsP5P6.ts src/awena/AwenaSocialP7.ts` puis `node tests/awena-social-p7.cjs /tmp/awena-p7` (répertoire externe au projet ESM).
