@@ -624,7 +624,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
     </div>}
     {(screen === "quiz" || screen === "review") && !lesson && (screen === "quiz" || !!round.length) && <div className="mssAcademyQuizPanel">
       <div className="mssAcademyQuizHeader">
-        <div><h3>{roundMode === "review" ? `RÉVISION CIBLÉE · ${round.length} QUESTIONS` : "QUIZZ EXPRESS · 10 QUESTIONS"}</h3>
+        <div><h3>{roundMode === "review" ? `RÉVISION CIBLÉE · ${round.length} QUESTIONS` : "QUIZ EXPRESS · 10 QUESTIONS"}</h3>
           {!round.length && <p>Calcul, doubles et finishs. Aucun lancer nécessaire.</p>}</div>
         {!round.length && <button type="button" onClick={newQuizRound}>COMMENCER ›</button>}
         {!!round.length && !roundFinished && <button type="button" onClick={()=>{if(window.confirm("Quitter ce quiz ? Les réponses déjà validées restent enregistrées."))switchScreen(screen);}}>QUITTER</button>}
