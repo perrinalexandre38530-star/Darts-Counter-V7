@@ -4712,6 +4712,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
   const [poolRound, setPoolRound] = React.useState<number | null>(null);
   const [standingsScope, setStandingsScope] = React.useState<"overall" | "group">("group");
   const [quickMenuOpen, setQuickMenuOpen] = React.useState(false);
+  const [matchScope, setMatchScope] = React.useState<"next" | "done" | "all">("next");
+  const [matchPage, setMatchPage] = React.useState(0);
 
   const rrMatchesByGroup = React.useMemo(() => {
     const out: any[] = Array.from({ length: groupsMeta }, () => []);
@@ -6338,15 +6340,28 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
           {/* MATCHES */}
           {tab === "matches" ? (
-            <Card title="Matchs" subtitle={sectionTitleForMatches()} accent={TAB_COLORS.matches} icon="≡">
+            <Card title="Matchs" subtitle="" accent={TAB_COLORS.matches} icon="≡">
+              <div className="mss-comp-subtabs mss-comp-three-tabs" role="tablist" aria-label="Filtrer les matchs">
+                {([["next","À jouer"],["done","Terminés"],["all","Tous"]] as const).map(([key,label])=>(
+                  <button type="button" key={key} role="tab" className={matchScope===key?"active":""}
+                    aria-selected={matchScope===key} onClick={()=>{setMatchScope(key);setMatchPage(0);}}>{label}</button>
+                ))}
+              </div>
               {(() => {
                 let arr: any[] = [];
                 if (viewKind === "round_robin") arr = byPhase.groups.slice();
                 else if (viewKind === "groups_ko") arr = displayMatches.slice();
                 else arr = byPhase.ko.slice();
 
-                arr = arr.filter((m) => !isByeMatch(m)).filter((m) => !isVoidByeMatch(m));
-                if (!arr.length) return <div style={{ fontSize: 12, opacity: 0.78 }}>Aucun match à afficher.</div>;
+                arr = arr.filter((m) => !isByeMatch(m)).filter((m) => !isVoidByeMatch(m))
+                  .filter((m) => matchScope==="all" || (matchScope==="done"
+                    ? String(m?.status||"") === "done"
+                    : String(m?.status||"") !== "done"));
+                const totalMatches=arr.length;
+                if (!arr.length) return <div className="mss-comp-empty">Aucun match dans cette catégorie.</div>;
+                const pageCount=Math.max(1,Math.ceil(totalMatches/8));
+                const safePage=Math.min(matchPage,pageCount-1);
+                arr=arr.slice(safePage*8,(safePage+1)*8);
 
                 const byBlock: Record<string, any[]> = {};
                 for (const m of arr) {
@@ -6382,6 +6397,13 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
                 return (
                   <div style={{ display: "grid", gap: 12 }}>
+                    <div className="mss-comp-pagination">
+                      <span>{totalMatches} match{totalMatches>1?"s":""} · Page {safePage+1}/{pageCount}</span>
+                      <div>
+                        <button type="button" disabled={safePage===0} aria-label="Page précédente" onClick={()=>setMatchPage(Math.max(0,safePage-1))}>‹</button>
+                        <button type="button" disabled={safePage>=pageCount-1} aria-label="Page suivante" onClick={()=>setMatchPage(Math.min(pageCount-1,safePage+1))}>›</button>
+                      </div>
+                    </div>
                     {keys.map((k) => {
                       const items = (byBlock[k] || [])
                         .slice()
