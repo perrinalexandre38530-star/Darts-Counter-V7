@@ -59,7 +59,7 @@ export default function TournamentGroupDrawEditor({
   const defaultPots = React.useMemo(() => createCompetitionPots(players, count, ratings), [players, count, ratings]);
   const emptyPots = React.useMemo(() =>
     defaultPots.map(pot => ({ ...pot, playerIds: [] as string[] })), [defaultPots]);
-  const currentPots = pots?.length === count ? pots : mode === "manual" ? emptyPots : defaultPots;
+  const currentPots = pots?.length === count ? pots : defaultPots;
   const roster = React.useMemo(() => new Map(players.map(p => [p.id, p])), [players]);
   const assignedById = React.useMemo(() => {
     const map = new Map<string, number>();
