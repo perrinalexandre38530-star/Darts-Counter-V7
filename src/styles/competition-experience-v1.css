@@ -236,3 +236,8 @@
 .mss-comp-pagination button{display:grid;place-items:center;width:39px;height:36px;border-radius:10px;border:1px solid rgba(168,185,209,.25);background:#192b3a;color:#ffdd9c;font-size:23px;cursor:pointer;}
 .mss-comp-pagination button:disabled{opacity:.35;cursor:default;}
 .mss-comp-pagination button:focus-visible{outline:2px solid #f3c96c;outline-offset:2px;}
+
+/* P3 icon language is shared with the bottom navigation. */
+.mss-comp-subtabs button,.mss-comp-dialog-actions button{display:flex;align-items:center;justify-content:center;gap:8px;}
+.mss-comp-dialog-actions button{justify-content:flex-start;}
+.mss-comp-subtabs button svg,.mss-comp-dialog-actions button svg{width:18px;height:18px;flex-shrink:0;}
