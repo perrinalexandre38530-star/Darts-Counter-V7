@@ -115,6 +115,8 @@ export default function TournamentGroupDrawEditor({
 
   function commitPots(next: CompetitionPot[]) {
     onPotsChange(next);
+    // Once an organizer edits the default seeded/random allocation, honor their custom hats.
+    if (mode !== "manual") onModeChange("manual");
     onAssignmentsChange(null); // Draw must be recalculated after any roster change.
     setPickedInGroup(null);
     setNotice("");
