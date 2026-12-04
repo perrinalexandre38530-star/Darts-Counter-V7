@@ -566,8 +566,8 @@ export function buildInitialMatches(tour: Tournament): TournamentMatch[] {
     const roundsRR = Math.max(1, Number(stRR?.rounds || 1));
 
     const draw = drawCompetitionGroups(tour.players || [], groups,
-      st?.groupAssignments ? "manual" : st?.drawMode === "by_level" ? "by_level" : "random",
-      { manualGroups: st?.groupAssignments, pots: st?.pots, ratings: Object.fromEntries((tour.players || []).map(p => [p.id, Number(p.rating) || 0])) },
+      stRR?.groupAssignments ? "manual" : stRR?.drawMode === "by_level" ? "by_level" : "random",
+      { manualGroups: stRR?.groupAssignments, pots: stRR?.pots, ratings: Object.fromEntries((tour.players || []).map(p => [p.id, Number(p.rating) || 0])) },
     );
     const buckets = draw.groups;
 
