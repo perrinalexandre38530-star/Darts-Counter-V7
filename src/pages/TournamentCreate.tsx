@@ -5219,7 +5219,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         <aside className="msc-landscape-secondary msc-competition-create-secondary">
         <div className="mss-comp-guided-workspace-bar">
           <strong className="mss-comp-guided-workspace-title">{guidedSteps[step]} <small>{step + 1}/{guidedSteps.length}</small></strong>
-          <nav ref={guidedTabsRef} className="mss-comp-guided-header-steps" aria-label="Étapes de la configuration">
+          <div ref={guidedTabsRef} role="navigation" className="mss-comp-guided-header-steps" aria-label="Étapes de la configuration">
             {guidedSteps.map((label, idx) => (
               <button
                 key={`${idx}-${label}`}
@@ -5233,7 +5233,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 data-complete={idx < step ? "true" : "false"}
               >{idx + 1}</button>
             ))}
-          </nav>
+          </div>
           <div className="mss-comp-guided-workspace-actions">
             {step > 0 ? <button type="button" className="mss-comp-guided-back-button" onClick={()=>goGuidedStep(-1)} aria-label="Étape précédente" title="Retour à l’étape précédente">←</button> : null}
             <button type="button" className="mss-comp-guided-mode-button" onClick={()=>setConfigMode("full")}
