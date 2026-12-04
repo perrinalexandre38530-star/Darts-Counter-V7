@@ -41,21 +41,34 @@ jobs:
           done
           cat /tmp/competition-vite.log
           exit 1
-      - name: Start Cloudflare Quick Tunnel without a token
+      - name: Create temporary HTTPS preview (Pinggy, localtunnel fallback)
         run: |
-          curl -fLSs --retry 4 https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
-          chmod +x /tmp/cloudflared
-          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:4173 > /tmp/competition-tunnel.log 2>&1 &
-          for i in {1..80}; do
-            URL=$(grep -Eo 'https://[a-z0-9-]+[.]trycloudflare[.]com' /tmp/competition-tunnel.log | head -n 1 || true)
+          echo "Starting Pinggy tunnel over SSH port 443"
+          nohup ssh -T -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=30 -p 443 -R0:127.0.0.1:4173 a.pinggy.io > /tmp/competition-pinggy.log 2>&1 &
+          for i in {1..30}; do
+            URL=$(grep -Eo 'https://[a-zA-Z0-9.-]+[.]pinggy[.]link' /tmp/competition-pinggy.log | head -n 1 || true)
             if [ -n "$URL" ]; then
               echo "$URL" > preview-url.txt
-              echo "PREVIEW LINK: $URL"
+              echo "LIVE PREVIEW: $URL"
               exit 0
             fi
-            sleep 3
+            sleep 2
           done
-          cat /tmp/competition-tunnel.log
+          echo "Pinggy unavailable; trying localtunnel"
+          cat /tmp/competition-pinggy.log
+          nohup npx -y localtunnel --port 4173 --host https://localtunnel.me > /tmp/competition-localtunnel.log 2>&1 &
+          for i in {1..50}; do
+            URL=$(grep -Eo 'https://[a-zA-Z0-9-]+[.]loca[.]lt' /tmp/competition-localtunnel.log | head -n 1 || true)
+            if [ -n "$URL" ]; then
+              echo "$URL" > preview-url.txt
+              PASS=$(curl -fsSL --max-time 15 https://loca.lt/mytunnelpassword || true)
+              echo "Tunnel access password (if prompted): $PASS" >> preview-url.txt
+              echo "LIVE PREVIEW: $URL"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/competition-localtunnel.log
           exit 1
       - name: Save preview URL for inspection
         uses: actions/upload-artifact@v4
