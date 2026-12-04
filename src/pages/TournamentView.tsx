@@ -5686,15 +5686,15 @@ async function createSyntheticHistoryForSimulation(args: any) {
               <button type="button" className="mss-comp-icon-control" aria-label="Fermer" onClick={()=>setQuickMenuOpen(false)}>×</button>
             </div>
             <div className="mss-comp-dialog-actions">
-              <button type="button" onClick={()=>{setQuickMenuOpen(false);setTab("admin");}}>⚙ Administration</button>
-              <button type="button" onClick={()=>{setQuickMenuOpen(false);simulateTournament();}}>▶ Simuler le tournoi</button>
+              <button type="button" onClick={()=>{setQuickMenuOpen(false);setTab("admin");}}><Icon name="admin" color="#ffcf73"/> Administration</button>
+              <button type="button" onClick={()=>{setQuickMenuOpen(false);simulateTournament();}}><Icon name="play" color="#ffcf73"/> Simuler le tournoi</button>
               <button type="button" className="danger" onClick={async ()=>{
                 if (!id || !window.confirm("Supprimer ce tournoi et tous ses matchs ?")) return;
                 setQuickMenuOpen(false);
                 try { await deleteMatchesForTournamentLocal(id); await deleteTournamentLocal(id); }
                 catch (error) { console.error("[TournamentView] delete error:", error); }
                 finally { go("tournaments"); }
-              }}>♻ Supprimer le tournoi</button>
+              }}><Icon name="trash" color="#ff8ea8"/> Supprimer le tournoi</button>
             </div>
           </div>
         </div>
@@ -6012,9 +6012,9 @@ async function createSyntheticHistoryForSimulation(args: any) {
             <Card title="Poules" subtitle="" accent={TAB_COLORS.pools} icon="▦">
               <div className="mss-comp-subtabs" role="tablist" aria-label="Contenu des poules">
                 <button type="button" role="tab" aria-selected={poolSubTab==="matches"}
-                  className={poolSubTab==="matches"?"active":""} onClick={()=>setPoolSubTab("matches")}>◷ Matchs</button>
+                  className={poolSubTab==="matches"?"active":""} onClick={()=>setPoolSubTab("matches")}><Icon name="matches" color="#ffcf73"/> Matchs</button>
                 <button type="button" role="tab" aria-selected={poolSubTab==="standings"}
-                  className={poolSubTab==="standings"?"active":""} onClick={()=>setPoolSubTab("standings")}>▤ Classement</button>
+                  className={poolSubTab==="standings"?"active":""} onClick={()=>setPoolSubTab("standings")}><Icon name="standings" color="#ffcf73"/> Classement</button>
               </div>
               <div className="mss-comp-group-pills" role="group" aria-label="Choisir la poule">
                 {Array.from({ length: groupsMeta }, (_, i) => (
@@ -6278,9 +6278,9 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 <div className="mss-comp-rank-workspace">
                   <div className="mss-comp-subtabs" role="tablist" aria-label="Vue des classements">
                     <button type="button" role="tab" className={standingsScope==="overall"?"active":""}
-                      aria-selected={standingsScope==="overall"} onClick={()=>setStandingsScope("overall")}>🏆 Général</button>
+                      aria-selected={standingsScope==="overall"} onClick={()=>setStandingsScope("overall")}><Icon name="standings" color="#ffcf73"/> Général</button>
                     <button type="button" role="tab" className={standingsScope==="group"?"active":""}
-                      aria-selected={standingsScope==="group"} onClick={()=>setStandingsScope("group")}>▤ Par poule</button>
+                      aria-selected={standingsScope==="group"} onClick={()=>setStandingsScope("group")}><Icon name="pools" color="#ffcf73"/> Par poule</button>
                   </div>
                   {standingsScope==="group" ? (
                     <div className="mss-comp-group-pills" role="group" aria-label="Poule du classement">
@@ -6344,7 +6344,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
               <div className="mss-comp-subtabs mss-comp-three-tabs" role="tablist" aria-label="Filtrer les matchs">
                 {([["next","À jouer"],["done","Terminés"],["all","Tous"]] as const).map(([key,label])=>(
                   <button type="button" key={key} role="tab" className={matchScope===key?"active":""}
-                    aria-selected={matchScope===key} onClick={()=>{setMatchScope(key);setMatchPage(0);}}>{label}</button>
+                    aria-selected={matchScope===key} onClick={()=>{setMatchScope(key);setMatchPage(0);}}><Icon name={key==="next"?"play":key==="done"?"archive":"matches"} color="#ffcf73"/>{label}</button>
                 ))}
               </div>
               {(() => {
