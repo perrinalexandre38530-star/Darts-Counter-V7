@@ -23,6 +23,9 @@ import {CHAIN_ID,CHAIN_VARIANTS,chainConfigKey,type ChainVariant} from '../lib/c
 // ============================================
 
 import React from "react";
+import TournamentGroupDrawEditor from "../components/tournament/TournamentGroupDrawEditor";
+import { validateGroupAssignments } from "../lib/tournaments/groupDraw";
+import type { CompetitionPot, GroupDrawMode } from "../lib/tournaments/groupDraw";
 import type { Store } from "../lib/types";
 
 // ✅ ENGINE + STORE (comme Tournaments.tsx)
@@ -2006,6 +2009,9 @@ const petanqueTeamsReady = React.useMemo(() => {
 
   // ✅ seedMode + repechage
   const [seedMode, setSeedMode] = React.useState<"random" | "byLevel">("random");
+  const [groupDrawMode, setGroupDrawMode] = React.useState<GroupDrawMode>("random");
+  const [groupAssignments, setGroupAssignments] = React.useState<string[][] | null>(null);
+  const [groupPots, setGroupPots] = React.useState<CompetitionPot[] | null>(null);
   const [repechageEnabled, setRepechageEnabled] = React.useState(false);
 
   // ---- Params match X01
@@ -2228,6 +2234,9 @@ const petanqueTeamsReady = React.useMemo(() => {
           rounds,
           qualifiersPerGroup: q,
           seeding,
+          drawMode: groupDrawMode,
+          groupAssignments: groupAssignments || undefined,
+          pots: groupPots || undefined,
         },
         { id: "ko", type: "single_elim", role: "ko", name: "Phase finale", seeding },
       ];
@@ -2430,7 +2439,16 @@ async function createTournament() {
       canAttachExternalMatches: true,
     };
 
-    const tour: Tournament = createTournamentDraft({
+    if (format === "groups_ko" && groupAssignments) {
+    const expectedGroupCount = Math.max(1, Math.ceil(Math.max(2, finalPlayers.length) / clamp(Number(playersPerGroup) || 4, 2, 9999)));
+    const errors = validateGroupAssignments(finalPlayers.map((p:any) => String(p.id)), groupAssignments, expectedGroupCount);
+    if (errors.length) {
+      window.alert("Composition des poules invalide : " + errors.join(" "));
+      return;
+    }
+  }
+
+  const tour: Tournament = createTournamentDraft({
       name: name.trim(),
       source: source as any,
       sport: forceMode || mode || "darts",
@@ -2756,7 +2774,7 @@ async function createTournament() {
   const selectedBots = participantKind === "teams" ? [] : botsCatalog
     .filter((b: any) => botIds.includes(String(b.id)))
     .map((b: any, idx: number) => ({
-      id: `bot_${String(b.id)}_${idx}_${Date.now()}`,
+      id: `bot_${String(b.id)}_${idx}`,
       name: b.name,
       avatarDataUrl: b.avatar ?? null,
       source: "bot",
@@ -2968,6 +2986,8 @@ async function createTournament() {
       avatarDataUrl: p.avatarDataUrl || null,
       source: p.source || "local",
       isBot: !!p.isBot,
+      rating: Number(p.avg3D) || null,
+      seed: effectiveSeedMode === "byLevel" ? finalPlayers.findIndex((v:any)=>String(v.id)===String(p.id)) + 1 : null,
       isTeam: !!p.isTeam,
       memberIds: Array.isArray(p.memberIds) ? p.memberIds : undefined,
     })),
@@ -3193,6 +3213,19 @@ async function createTournament() {
 
   go("tournament_view", { id: tour.id, forceMode, source, competitionScope, competitionKind });
 }
+
+  const groupPreviewPlayers = React.useMemo(() => {
+    if (participantKind === "teams") return (teamsInput || []).map((t:any,i:number)=>({
+      id: String(t.id || `team_${i+1}`), name: String(t.name || `Équipe ${i+1}`), rating: null,
+    }));
+    const selectedProfiles = profiles.filter((p:any)=>playerIds.includes(String(p.id))).map((p:any)=>({
+      id: String(p.id), name: String(p.name || "Joueur"), rating: Number(avgMap[String(p.id)]) || null,
+    }));
+    const selectedBots = botsCatalog.filter((b:any)=>botIds.includes(String(b.id))).map((b:any,i:number)=>({
+      id: `bot_${String(b.id)}_${i}`, name: String(b.name || "Bot"), rating: Number(b.avg3D) || null,
+    }));
+    return [...selectedProfiles, ...selectedBots];
+  }, [participantKind, teamsInput, profiles, playerIds, botsCatalog, botIds, avgMap]);
 
   const computedGroups = React.useMemo(() => {
   if (format !== "groups_ko") return 1;
@@ -6501,6 +6534,19 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
             </div>
             <div style={{ height: 14 }} />
           </>
+        ) : null}
+
+        {format === "groups_ko" && !isPetanque && !autoFillBots ? (
+          <TournamentGroupDrawEditor
+            players={groupPreviewPlayers as any}
+            groupCount={computedGroups}
+            mode={groupDrawMode}
+            onModeChange={setGroupDrawMode}
+            assignments={groupAssignments}
+            onAssignmentsChange={setGroupAssignments}
+            pots={groupPots}
+            onPotsChange={setGroupPots}
+          />
         ) : null}
 
         {format !== "round_robin" ? (
