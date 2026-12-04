@@ -423,8 +423,85 @@ export default function TournamentGroupDrawEditor({
       {notice && <p role="alert" className="mss-pot-warning">{notice}</p>}
     </section>
 
+    {activePot && expandedPot !== null && typeof document !== "undefined" && createPortal(
+      <div className="mss-pot-modal-backdrop" style={potPalette} onMouseDown={event => {
+        if (event.target === event.currentTarget) setExpandedPot(null);
+      }}>
+        <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true"
+          className="mss-pot-modal mss-pot-edit-dialog" aria-label={`Modifier ${activePot.name}`}>
+          <div className="mss-pot-modal-head">
+            <div><div className="mss-pot-eyebrow">CHAPEAU DE NIVEAU</div>
+              <h3>{activePot.name}</h3>
+              <p>{activePot.playerIds.length}/{capacities[expandedPot]} joueurs</p></div>
+            <button type="button" className="mss-pot-modal-close" onClick={() => setExpandedPot(null)} aria-label="Fermer">✕</button>
+          </div>
+          <div className="mss-pot-edit-members">
+            {activePot.playerIds.filter(id => roster.has(id)).map(id => {
+              const player = roster.get(id)!;
+              return <div key={id} className="mss-pot-member mss-pot-member-editable">
+                <Medal player={player} size={39}/>
+                <span className="mss-pot-member-name">{player.name}</span>
+                <button type="button" className="mss-pot-replace-button" title="Remplacer"
+                  aria-label={`Remplacer ${player.name}`} onClick={() => openPicker(expandedPot,id)}>✎</button>
+                <button type="button" className="mss-pot-remove-button" title="Retirer"
+                  aria-label={`Retirer ${player.name}`} onClick={() => removePlayer(id)}>×</button>
+              </div>;
+            })}
+            {activePot.playerIds.length < capacities[expandedPot] &&
+              <button type="button" className="mss-pot-card-add" onClick={() => openPicker(expandedPot)}>
+                ＋ Ajouter un joueur
+              </button>}
+          </div>
+          <div className="mss-pot-modal-footer">
+            <span>Les autres chapeaux restent visibles et ne bougent pas.</span>
+            <button type="button" onClick={() => setExpandedPot(null)}>Terminé</button>
+          </div>
+        </div>
+      </div>, document.body,
+    )}
+
+    {activeGroup && expandedGroup !== null && groups && typeof document !== "undefined" && createPortal(
+      <div className="mss-pot-modal-backdrop" style={potPalette} onMouseDown={event => {
+        if (event.target === event.currentTarget) setExpandedGroup(null);
+      }}>
+        <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true"
+          className="mss-pot-modal mss-pot-edit-dialog" aria-label={`Modifier la poule ${String.fromCharCode(65+expandedGroup)}`}>
+          <div className="mss-pot-modal-head">
+            <div><div className="mss-pot-eyebrow">COMPOSITION MANUELLE</div>
+              <h3>Poule {String.fromCharCode(65+expandedGroup)}</h3>
+              <p>{activeGroup.length} joueur(s) · {levelPotsEnabled ? "Un par chapeau maximum" : "Répartition libre"}</p></div>
+            <button type="button" className="mss-pot-modal-close" onClick={() => setExpandedGroup(null)} aria-label="Fermer">✕</button>
+          </div>
+          <div className="mss-pot-edit-members">
+            {activeGroup.map(id => {
+              const player=roster.get(id);
+              return <div className="mss-pot-member mss-pot-member-editable" key={id}>
+                {player && <Medal player={player} size={39}/>}
+                <span className="mss-pot-member-name">{player?.name || id}</span>
+                <button type="button" className="mss-pot-replace-button" title="Remplacer"
+                  aria-label={`Remplacer ${player?.name || id}`} onClick={() => openGroupPicker(expandedGroup,id)}>✎</button>
+                <button type="button" className="mss-pot-remove-button" title="Retirer"
+                  aria-label={`Retirer ${player?.name || id}`}
+                  onClick={() => applyGroupEdit({kind:"remove",playerId:id})}>×</button>
+              </div>;
+            })}
+            {activeGroup.length < Math.ceil(players.length/count) &&
+              <button type="button" className="mss-pot-card-add" onClick={() => openGroupPicker(expandedGroup)}>
+                ＋ Ajouter un joueur disponible
+              </button>}
+            {availableForGroups.length === 0 && activeGroup.length === 0 &&
+              <p className="mss-pot-no-results">Tous les joueurs sont dans d'autres poules. Remplace un joueur pour l'échanger.</p>}
+          </div>
+          <div className="mss-pot-modal-footer">
+            <span>{availableForGroups.length} joueur(s) encore disponibles.</span>
+            <button type="button" onClick={() => setExpandedGroup(null)}>Terminé</button>
+          </div>
+        </div>
+      </div>, document.body,
+    )}
+
     {dialog && targetPot && typeof document !== "undefined" && createPortal(
-      <div className="mss-pot-modal-backdrop" onMouseDown={ev => { if (ev.target === ev.currentTarget) setDialog(null); }}>
+      <div className="mss-pot-modal-backdrop" style={potPalette} onMouseDown={ev => { if (ev.target === ev.currentTarget) setDialog(null); }}>
         <div className="mss-pot-modal mss-pot-picker" role="dialog" aria-modal="true"
           aria-label={replacing ? `Remplacer ${replacing.name}` : `Ajouter dans ${targetPot.name}`}
           ref={dialogRef} tabIndex={-1}>
@@ -469,7 +546,7 @@ export default function TournamentGroupDrawEditor({
     )}
 
     {groupDialog && targetGroup && groups && typeof document !== "undefined" && createPortal(
-      <div className="mss-pot-modal-backdrop" onMouseDown={ev => {
+      <div className="mss-pot-modal-backdrop" style={potPalette} onMouseDown={ev => {
         if (ev.target === ev.currentTarget) setGroupDialog(null);
       }}>
         <div className="mss-pot-modal mss-pot-picker" role="dialog" aria-modal="true" tabIndex={-1}
