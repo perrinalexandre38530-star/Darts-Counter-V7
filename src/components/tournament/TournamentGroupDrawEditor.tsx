@@ -92,7 +92,7 @@ export default function TournamentGroupDrawEditor({ players, groupCount, mode, o
     <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
       {([["random","Aléatoire"],["by_level","Par niveau"],["manual","Manuel"]] as const).map(([value,label]) =>
         <button key={value} type="button" aria-pressed={mode===value} style={{ ...button, borderColor: mode===value ? "#e1b45a" : "rgba(255,255,255,.2)", background:mode===value?"#503b18":"#142238" }}
-          onClick={() => { onModeChange(value); if (value !== mode) onAssignmentsChange(null); setNotice(""); }}>{label}</button>)}
+          onClick={() => { onModeChange(value); if (value !== mode && value !== "manual") onAssignmentsChange(null); setNotice(""); }}>{label}</button>)}
     </div>
     {mode !== "random" && <div style={{ display: "grid", gap: 8 }}>
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
