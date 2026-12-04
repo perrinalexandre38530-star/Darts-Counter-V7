@@ -100,10 +100,10 @@ export default function TournamentGroupDrawEditor({ players, groupCount, mode, o
         <div style={{display:"flex",alignItems:"center",gap:7}}>
           <button type="button" aria-label="Retirer le dernier chapeau" disabled={currentPots.length<=1}
             onClick={()=>changePotCount(-1)}
-            style={{...button,minWidth:42,padding:"7px 10px",opacity:currentPots.length<=1?.4:1}}>−</button>
+            style={{...button,minWidth:42,padding:"7px 10px",opacity:currentPots.length <= 1 ? 0.4 : 1}}>−</button>
           <button type="button" aria-label="Ajouter un chapeau" disabled={currentPots.length>=Math.min(12,players.length)}
             onClick={()=>changePotCount(1)}
-            style={{...button,minWidth:42,padding:"7px 10px",opacity:currentPots.length>=Math.min(12,players.length)?.4:1}}>＋</button>
+            style={{...button,minWidth:42,padding:"7px 10px",opacity:currentPots.length >= Math.min(12,players.length) ? 0.4 : 1}}>＋</button>
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 245px), 1fr))", gap: 12 }}>
