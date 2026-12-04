@@ -5668,7 +5668,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
               aria-label="Ouvrir les outils du tournoi" aria-haspopup="dialog"
               aria-expanded={quickMenuOpen}
               onClick={() => setQuickMenuOpen(true)}>
-              <Icon name="settings" color="#ffcf73" />
+              <Icon name="admin" color="#ffcf73" />
             </button>
           ) : null}
         </div> : null}
