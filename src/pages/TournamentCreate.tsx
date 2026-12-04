@@ -3388,6 +3388,13 @@ const petanqueTeamsUI = React.useMemo(() => {
   };
   const guidedKindLabel = isLeague ? "ligue / championnat" : "tournoi";
   const guidedStepSafe = Math.max(0, Math.min(guidedSteps.length - 1, Number(guidedStep) || 0));
+  // Les informations validées restent visibles dans le résumé si l'on revient
+  // modifier une étape antérieure du parcours guidé.
+  const [guidedFurthestStep, setGuidedFurthestStep] = React.useState(0);
+  React.useEffect(() => {
+    setGuidedFurthestStep((previous) => Math.max(previous, guidedStepSafe));
+  }, [guidedStepSafe]);
+
   const currentGuidedKey = guidedStepKeys[guidedStepSafe] || "type";
   const guidedStepTitle = (key: string, label: string) => `${Math.max(1, guidedStepKeys.indexOf(key) + 1)}. ${label}`;
 
@@ -5098,6 +5105,64 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
   if (configMode === "guided") {
     const step = guidedStepSafe;
 
+    const reached = (key: string) => {
+      const index = guidedStepKeys.indexOf(key);
+      return index >= 0 && index <= Math.max(step, guidedFurthestStep);
+    };
+    const summaryGroups: Array<{ key: string; label: string; entries: Array<[string, string]> }> = [
+      { key: "type", label: "Compétition", entries: [
+        ["Type", isLeague ? "Ligue / championnat" : "Tournoi"],
+        ["Nom", String(name || "").trim() || "À renseigner"],
+        ["Sport", sportLabel],
+        ["Accès", competitionScope === "team" ? "Organisation" : competitionScope === "online" ? "En ligne" : "Local"],
+        ...(competitionScope === "team" && hostOrganizationId ? [["Club", String(organizations.find((o: any) => String(o.id) === String(hostOrganizationId))?.name || "Organisation")] as [string,string]] : []),
+      ] },
+      { key: "identity", label: "Identité visuelle", entries: [
+        ["Logo", competitionAvatar ? "Sélectionné" : "Sans logo"],
+        ["Bannière", competitionCover ? "Sélectionnée" : "Sans bannière"],
+      ] },
+      { key: "mode", label: "Jeu", entries: [
+        ["Mode", mode ? String(MODE_LABEL[mode] || mode) : "À définir"],
+      ] },
+      { key: "format", label: "Format", entries: [
+        ["Compétition", mode === "challenge" ?
+          (challengeCompetitionFormat === "objectives" ? "Objectifs" : challengeCompetitionFormat === "duels" ? "Confrontations" : challengeCompetitionFormat === "free" ? "Libre" : "Divisions") :
+          isLeague ? (leagueFormat === "return" ? "Aller / retour" : leagueFormat === "free" ? "Saison libre" : leagueFormat === "multi" ? "Ligue multi" : "Championnat simple") :
+          format === "groups_ko" ? "Poules + élimination" :
+          format === "round_robin" ? "Championnat" :
+          format === "double_ko" ? "Double élimination" : "Élimination directe"],
+      ] },
+      { key: "participantKind", label: "Participants", entries: [
+        ["Catégorie", participantKind === "teams" ? "Équipes" : "Joueurs"],
+      ] },
+      { key: "participants", label: "Sélection", entries: [
+        ["Inscrits", String(participantKind === "teams" ? (teamsInput || []).length : totalSelectedIds.length)],
+        ...(selectedNames.length ? [["Aperçu", selectedNames.slice(0,3).join(", ")]] as Array<[string,string]> : []),
+      ] },
+      { key: "pools_setup", label: "Poules", entries: [
+        ["Nombre", String(computedGroups)],
+        ["Chapeaux", levelPotsEnabled === null ? "À choisir" : levelPotsEnabled ? "Avec niveaux" : "Sans niveaux"],
+        ["Qualifiés / poule", String(qualifiersPerGroup)],
+      ] },
+      { key: "pools_hats", label: "Chapeaux de niveau", entries: [
+        ["Chapeaux", groupPots ? String(groupPots.length) : "À préparer"],
+      ] },
+      { key: "pools_draw", label: "Tirage", entries: [
+        ["Poules", groupAssignments ? String(groupAssignments.length) + " composées" : "À effectuer"],
+      ] },
+      { key: "rules", label: "Règles", entries: [
+        ["Manches", "BO" + bestOf],
+        ...(mode === "x01" ? [["Départ", String(x01Start)], ["Sortie", String(x01Out).toUpperCase()]] as Array<[string,string]> : []),
+      ] },
+      { key: "multiRules", label: "Barème", entries: [
+        ["Places classées", String(leagueMultiPaidPlaces)],
+        ["1re place", String(leagueMultiFirstPoints) + " pts"],
+      ] },
+      { key: "recap", label: "Validation", entries: [
+        ["Statut", canCreate ? "Prêt à créer" : "À compléter"],
+      ] },
+    ].filter((group) => reached(group.key));
+
     return (
       <div
         className={`container msc-landscape-page-shell msc-competition-create-layout ${currentGuidedKey === "type" ? "msc-competition-create-type-step" : ""} ${currentGuidedKey.startsWith("pools_") ? "msc-competition-create-pool-step" : ""}`}
@@ -5130,73 +5195,45 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           competitionLogo={competitionAvatar}
         />
 
-        <section className="mss-comp-guided-side-summary" aria-label="Progression de la configuration">
-          <div className="mss-comp-guided-step-eyebrow">{step + 1} / {guidedSteps.length}</div>
-          <div className="mss-comp-guided-step-title">{guidedSteps[step] || "Configuration du tournoi"}</div>
-          <div className="mss-comp-guided-step-info">{({
-            type: "Définis le type et le périmètre de la compétition.",
-            identity: "Choisis l'identité visuelle du tournoi, son logo et sa bannière.",
-            mode: "Sélectionne le mode qui servira pour chaque rencontre.",
-            format: "Construis le calendrier : championnat, élimination ou poules suivies d'un tableau final.",
-            participantKind: "Choisis si les rencontres opposeront des joueurs ou des équipes.",
-            participants: "Sélectionne les profils, les bots et les équipes qui prendront part au tournoi.",
-            rules: "Paramètre le jeu, les manches et le déroulement des rencontres.",
-            pools_setup: "Choisis le nombre de poules et décide si tu veux utiliser des chapeaux de niveau.",
-            pools_hats: "Répartis les têtes de série dans des chapeaux équilibrés.",
-            pools_draw: "Lance le tirage puis ajuste librement les poules sans mélanger les chapeaux.",
-            recap: "Vérifie tous les réglages avant la création définitive.",
-            multiRules: "Définis le barème sportif et les places qui marquent des points.",
-          } as Record<string, string>)[currentGuidedKey] || "Configure ta compétition étape par étape."}</div>
-          <div className="mss-comp-guided-sidebar-counts">
-            <span>{participantKind === "teams" ? (teamsInput || []).length : groupPreviewPlayers.length} participants</span>
-            <span>{format === "groups_ko" ? `${computedGroups} poules` : format === "round_robin" ? "Championnat" : "Phase finale KO"}</span>
-            {format === "groups_ko" && groupAssignments ? <span>✓ Tirage préparé</span> : null}
+        <section className="mss-comp-guided-side-summary" aria-label="Résumé des paramètres de la compétition">
+          <div className="mss-comp-summary-heading">
+            <span>RÉSUMÉ DE LA COMPÉTITION</span>
+            <small>{guidedSteps.length ? step + 1 : 0} / {guidedSteps.length}</small>
           </div>
-          <div className="mss-comp-guided-progress" aria-label={`Étape ${step + 1} sur ${guidedSteps.length}`}>
-            {guidedSteps.map((label, index)=><i key={label} data-complete={index<=step?"true":"false"}/>)}
+          <div className="mss-comp-summary-groups">
+            {summaryGroups.map((group) => (
+              <div className="mss-comp-summary-group" key={group.key}>
+                <div className="mss-comp-summary-group-label">{group.label}</div>
+                {group.entries.map(([label, value]) => (
+                  <div className="mss-comp-summary-row" key={label}>
+                    <span>{label}</span>
+                    <strong title={value}>{value}</strong>
+                  </div>
+                ))}
+              </div>
+            ))}
           </div>
-
-        <div ref={guidedTabsRef} className="mss-comp-guided-steps" style={{ marginTop: 12, display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, scrollbarWidth: "none" as any, scrollBehavior: "smooth" }}>
-          {guidedSteps.map((s, idx) => Math.abs(idx - step) > 2 ? null : (
-            <button
-              key={s}
-              className="mss-comp-guided-tab"
-              ref={(el) => { guidedTabRefs.current[idx] = el; }}
-              type="button"
-              onClick={() => setGuidedStep(idx)}
-              aria-label={s}
-              aria-current={idx===step ? "step" : undefined}
-              style={{
-                flex: "0 0 auto",
-                minWidth: 92,
-                borderRadius: 999,
-                padding: "9px 12px",
-                border: idx === step ? `1px solid ${primary}AA` : "1px solid rgba(255,255,255,.10)",
-                background: idx === step
-                  ? `radial-gradient(120% 140% at 0% 0%, ${primary}24, transparent 56%), linear-gradient(180deg, rgba(24,24,30,.98), rgba(10,10,14,.99))`
-                  : "linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.025))",
-                color: idx === step ? primary : "rgba(255,255,255,.74)",
-                fontSize: 11.5,
-                fontWeight: 1000,
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-                boxShadow: idx === step ? `0 0 18px ${primary}20` : "0 10px 22px rgba(0,0,0,.18)",
-              }}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
-                strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width="17" height="17">
-                <path d={guidedStepIconPaths[s] || guidedStepIconPaths.recap}/>
-              </svg>
-              <span className="mss-comp-guided-tab-caption">{idx === step ? s : ""}</span>
-            </button>
-          ))}
-        </div>
         </section>
         </section>
 
         <aside className="msc-landscape-secondary msc-competition-create-secondary">
         <div className="mss-comp-guided-workspace-bar">
-          <strong>{guidedSteps[step]} <small>{step + 1}/{guidedSteps.length}</small></strong>
+          <strong className="mss-comp-guided-workspace-title">{guidedSteps[step]} <small>{step + 1}/{guidedSteps.length}</small></strong>
+          <nav ref={guidedTabsRef} className="mss-comp-guided-header-steps" aria-label="Étapes de la configuration">
+            {guidedSteps.map((label, idx) => (
+              <button
+                key={`${idx}-${label}`}
+                ref={(el) => { guidedTabRefs.current[idx] = el; }}
+                type="button"
+                className="mss-comp-guided-step-number"
+                onClick={() => setGuidedStep(idx)}
+                title={`Étape ${idx + 1} : ${label}`}
+                aria-label={`Étape ${idx + 1} sur ${guidedSteps.length} : ${label}`}
+                aria-current={idx === step ? "step" : undefined}
+                data-complete={idx < step ? "true" : "false"}
+              >{idx + 1}</button>
+            ))}
+          </nav>
           <div className="mss-comp-guided-workspace-actions">
             {step > 0 ? <button type="button" className="mss-comp-guided-back-button" onClick={()=>goGuidedStep(-1)} aria-label="Étape précédente" title="Retour à l’étape précédente">←</button> : null}
             <button type="button" className="mss-comp-guided-mode-button" onClick={()=>setConfigMode("full")}
@@ -5205,19 +5242,6 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               aria-label={`Aide : ${guidedSteps[step]}`} title="Aide pour cette étape">?</button>
           </div>
         </div>
-        <nav className="mss-comp-guided-mobile-steps" aria-label="Étapes de la configuration">
-          {guidedSteps.map((s, idx) => Math.abs(idx - step) > 1 ? null : (
-            <button type="button" key={s} onClick={() => setGuidedStep(idx)}
-              aria-label={s} aria-current={idx===step ? "step" : undefined}
-              className="mss-comp-guided-mobile-step">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d={guidedStepIconPaths[s] || guidedStepIconPaths.recap}/>
-              </svg>
-              <span>{s}</span>
-            </button>
-          ))}
-        </nav>
         <div className="mss-comp-guided-step-scroll" key={currentGuidedKey}>
         {currentGuidedKey === "type" ? (
           <Section title={guidedStepTitle("type", "Type de compétition")} subtitle={isLeague ? "Choisir un nom de ligue" : "Choisir un nom de tournoi"} accent={primary} watermark={kindWatermark}>
