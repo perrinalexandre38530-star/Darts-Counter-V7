@@ -3399,13 +3399,22 @@ const petanqueTeamsUI = React.useMemo(() => {
   const guidedStepTitle = (key: string, label: string) => `${Math.max(1, guidedStepKeys.indexOf(key) + 1)}. ${label}`;
 
   React.useEffect(() => {
-    const btn = guidedTabRefs.current[guidedStepSafe];
-    if (!btn) return;
-    try {
-      btn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
-    } catch {
-      try { btn.scrollIntoView({ block: "nearest", inline: "center" } as any); } catch {}
-    }
+    // Center on the current stage inside the ribbon, not the browser viewport.
+    // Avoid scrollIntoView() here: it can scroll the whole competition workspace.
+    const ribbon = guidedTabsRef.current;
+    const active = guidedTabRefs.current[guidedStepSafe];
+    if (!ribbon || !active) return;
+    const center = () => {
+      const current = guidedTabRefs.current[guidedStepSafe];
+      const nav = guidedTabsRef.current;
+      if (!current || !nav) return;
+      const left = current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2;
+      nav.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+    };
+    const animationFrame = requestAnimationFrame(center);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(center) : null;
+    observer?.observe(ribbon);
+    return () => { cancelAnimationFrame(animationFrame); observer?.disconnect(); };
   }, [guidedStepSafe, guidedStepKeys.join("|")]);
 
   React.useEffect(() => {
