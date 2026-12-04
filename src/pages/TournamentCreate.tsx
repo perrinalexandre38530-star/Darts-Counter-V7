@@ -3296,6 +3296,14 @@ async function createTournament() {
     return Math.max(1, Math.min(maxGroups, requested));
   }, [format, playersPerGroup, totalSelectedIds.length, isPetanque, petanqueTeamsCountEffective, participantKind, teamsInput, groupCountMode, manualGroupCount]);
 
+  // Qualification cannot exceed the smallest group: adapt if participant count
+  // or group size changes in a preceding step.
+  React.useEffect(() => {
+    if (format !== "groups_ko") return;
+    const smallest = Math.max(1, Math.floor(groupPreviewPlayers.length / Math.max(1, computedGroups)));
+    setQualifiersPerGroup(previous => Math.max(1, Math.min(previous, smallest)));
+  }, [format, groupPreviewPlayers.length, computedGroups]);
+
   function updateGroupCountMode(value: "auto" | "manual") {
     if (value === groupCountMode) return;
     if (value === "manual") setManualGroupCount(computedGroups);
@@ -6068,6 +6076,15 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 <div><small>RENCONTRES</small><strong>BO{bestOf}</strong></div>
                 <div><small>IDENTITÉ</small><strong>{competitionAvatar ? "Logo ✓" : "Logo —"} · {competitionCover ? "Bannière ✓" : "Bannière —"}</strong></div>
               </div>
+              {format === "groups_ko" && !isLeague && !isPetanque ? (
+                <div className="mss-comp-recap-scoring">
+                  <strong>CLASSEMENT ET QUALIFICATION</strong>
+                  <span>{poolStandingsRules.winPoints} pts / victoire · {poolStandingsRules.drawPoints} pt(s) / nul · {poolStandingsRules.lossPoints} pt(s) / défaite</span>
+                  <span>Classement : {poolStandingsRules.ranking === "points" ? "points" : poolStandingsRules.ranking === "wins" ? "victoires" : "différence de scores"}</span>
+                  <span>Départage : {poolStandingsRules.tieBreak === "head_to_head" ? "confrontations directes" : poolStandingsRules.tieBreak === "wins" ? "victoires" : poolStandingsRules.tieBreak === "scored" ? "scores marqués" : "différence de scores"}</span>
+                  <span>Qualification : {qualifiersPerGroup} joueur(s) par poule</span>
+                </div>
+              ) : null}
               {format === "groups_ko" && !isLeague && !isPetanque ? (
                 <div className="mss-comp-recap-draw">
                   <div className="mss-comp-recap-section-heading">
