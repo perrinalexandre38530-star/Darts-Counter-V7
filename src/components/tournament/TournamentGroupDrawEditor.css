@@ -333,3 +333,64 @@
  .mss-pot-editor-stepped .mss-pot-card-head h4{font-size:11px!important;}
  .mss-pot-editor-stepped .mss-pot-member-name{font-size:10px!important;}
 }
+
+
+/* COMPETITIONS P3 — readable draw cards, one expanded pot/group, no nested endless scroll. */
+.mss-pot-editor-stepped{
+ gap:9px!important;padding:clamp(7px,1vw,12px)!important;
+ border-radius:15px!important;background:linear-gradient(145deg,#172231,#0c1724)!important;
+ box-shadow:none!important;
+}
+.mss-pot-editor-stepped .mss-pot-header{gap:7px!important;}
+.mss-pot-editor-stepped .mss-pot-compact-header .mss-pot-eyebrow{display:none!important;}
+.mss-pot-editor-stepped .mss-pot-compact-header h3{margin:0!important;font-size:clamp(16px,2vw,20px)!important;}
+.mss-pot-editor-stepped .mss-pot-compact-header p{display:none!important;}
+.mss-pot-editor-stepped .mss-pot-summary{font-size:10px!important;padding:5px 8px!important;}
+.mss-pot-editor-stepped .mss-pot-group-settings{gap:9px!important;padding:13px!important;border-radius:14px!important;}
+.mss-pot-editor-stepped .mss-pot-seeding-choice p:not(.mss-pot-warning){display:none!important;}
+.mss-pot-editor-stepped .mss-pot-modes button{min-height:43px!important;padding:10px 12px!important;font-size:12px!important;flex:1 1 auto;}
+.mss-pot-editor-stepped .mss-pot-group-setting-input{font-size:12px!important;}
+.mss-pot-editor-stepped .mss-pot-group-setting-input select{min-height:43px!important;}
+.mss-pot-editor-stepped .mss-pot-card,.mss-pot-editor-stepped .mss-pot-group-card{
+ min-width:0!important;padding:11px!important;border-radius:15px!important;
+ background:linear-gradient(160deg,#223448,#132338)!important;box-shadow:none!important;
+}
+.mss-pot-editor-stepped .mss-pot-card-head,
+.mss-pot-editor-stepped .mss-pot-group-head{padding-bottom:6px!important;min-height:39px!important;}
+.mss-pot-editor-stepped .mss-pot-card-head h4{font-size:14px!important;}
+.mss-pot-editor-stepped .mss-pot-group-head strong{font-size:13px!important;}
+.mss-pot-editor-stepped .mss-pot-card-head span{font-size:10px!important;}
+.mss-pot-editor-stepped .mss-pot-avatar-strip{gap:8px!important;min-height:44px!important;}
+.mss-pot-editor-stepped .mss-pot-avatar-strip .mss-pot-medal{width:37px!important;height:37px!important;}
+.mss-pot-editor-stepped .mss-pot-members,
+.mss-pot-editor-stepped .mss-pot-group-members{
+ max-height:none!important;overflow-y:visible!important;min-height:0!important;
+}
+.mss-pot-editor-stepped .mss-pot-member-editable{min-height:44px!important;grid-template-columns:37px minmax(0,1fr) 34px 32px!important;gap:8px!important;}
+.mss-pot-editor-stepped .mss-pot-member-editable .mss-pot-medal{width:35px!important;height:35px!important;}
+.mss-pot-editor-stepped .mss-pot-member-name{font-size:12px!important;}
+.mss-pot-editor-stepped .mss-pot-replace-button,
+.mss-pot-editor-stepped .mss-pot-remove-button{min-width:32px!important;width:32px!important;min-height:34px!important;height:34px!important;}
+.mss-pot-editor-stepped .mss-pot-card-add{min-height:41px!important;margin-top:8px!important;font-size:12px!important;}
+.mss-pot-editor-stepped .mss-pot-draw-button,
+.mss-pot-editor-stepped .mss-pot-stage-next{min-height:44px!important;font-size:12px!important;}
+.mss-pot-editor-stepped .mss-pot-no-draw{min-height:100px!important;gap:4px!important;padding:9px!important;}
+.mss-pot-editor-stepped .mss-pot-no-draw p{display:none!important;}
+.mss-pot-editor-stepped .mss-pot-drawn-groups{gap:8px!important;}
+@media (max-width:530px){
+ .mss-pot-editor-stepped .mss-pot-grid,
+ .mss-pot-editor-stepped .mss-pot-groups-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;}
+ .mss-pot-editor-stepped .mss-pot-card,
+ .mss-pot-editor-stepped .mss-pot-group-card{padding:9px!important;}
+ .mss-pot-editor-stepped .mss-pot-card-head h4{font-size:12px!important;}
+ .mss-pot-editor-stepped .mss-pot-avatar-strip{gap:3px!important;}
+ .mss-pot-editor-stepped .mss-pot-avatar-strip .mss-pot-medal{width:29px!important;height:29px!important;}
+ .mss-pot-editor-stepped .mss-pot-member-editable{grid-template-columns:28px minmax(0,1fr) 29px 27px!important;gap:3px!important;min-height:37px!important;}
+ .mss-pot-editor-stepped .mss-pot-member-editable .mss-pot-medal{width:27px!important;height:27px!important;}
+ .mss-pot-editor-stepped .mss-pot-member-name{font-size:10px!important;}
+ .mss-pot-editor-stepped .mss-pot-replace-button,
+ .mss-pot-editor-stepped .mss-pot-remove-button{min-width:26px!important;width:26px!important;min-height:29px!important;height:29px!important;}
+}
+@container(max-width:300px){
+ .mss-pot-editor-stepped .mss-pot-grid,.mss-pot-editor-stepped .mss-pot-groups-grid{grid-template-columns:minmax(0,1fr)!important;}
+}
