@@ -26,6 +26,18 @@ assert.doesNotMatch(create, /mss-comp-guided-mobile-steps/, "Portrait must share
 assert.match(createCss, /msc-competition-create-ticker-frame/, "Portrait ticker must have a centered frame");
 assert.match(createCss, /mss-comp-summary-row/, "Competition summary rows must have readable responsive layout");
 assert.match(create, /TournamentGroupDrawEditor/, "Chapeau/group editor must stay connected");
+assert.match(create, /"pools_draw", "pools_scoring", "rules", "match_format", "recap"/,
+  "Scoring and encounter format are two separate stages after pool draw");
+assert.match(create, /mss-comp-scoring-layout/, "Group standings need a dedicated setup screen");
+assert.match(create, /mss-comp-match-settings/, "Best-of, tours and bracket must be moved out of game rules");
+assert.match(create, /standingsRules: \{ \.\.\.poolStandingsRules \}/,
+  "Group ranking policy must be persisted in tournament stages");
+assert.match(create, /poolStandingsRules: \{ \.\.\.poolStandingsRules \}/,
+  "Group ranking policy must also be retained in tournament metadata");
+assert.match(create, /setQualifiersPerGroup\(value\)/, "The organizer can select qualifying places per pool");
+assert.match(createCss, /msc-competition-create-scoring-step/, "Scoring has responsive section styling");
+assert.match(createCss, /msc-competition-create-match-step/, "Encounter format has responsive section styling");
+
 assert.match(viewCss, /@media \(orientation:portrait\)/, "Portrait view layout is required");
 assert.match(viewCss, /@media \(orientation:landscape\)/, "Landscape view layout is required");
 assert.match(createCss, /mss-comp-guided-workspace-bar/, "Guided configuration must have compact toolbar");
