@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createCompetitionPots, competitionPotCapacities, drawCompetitionGroups, validateGroupAssignments } from "../src/lib/tournaments/groupDraw";
 import { buildInitialMatches, createTournamentDraft } from "../src/lib/tournaments/engine";
-import { reassignPotPlayer } from "../src/lib/tournaments/potAssignments";
+import { reassignPotPlayer, addPotPlayer, removePotPlayer, replacePotPlayer } from "../src/lib/tournaments/potAssignments";
 import type { TournamentPlayer } from "../src/lib/tournaments/types";
 
 const players: TournamentPlayer[] = [
@@ -74,5 +74,32 @@ const moved = reassignPotPlayer([{ ...full[0] }, { ...full[1], playerIds: ["p3"]
 assert.deepEqual(moved.map(p => p.playerIds), [["p1"], ["p3", "p2"]]);
 assert.deepEqual(reassignPotPlayer(full, "p1", 0).map(p=>p.playerIds), full.map(p=>p.playerIds));
 console.log("✅ Competition chapeau reassignment passed — full-pot swap, direct move, no duplicates.");
+
+
+// Direct one-tap assignment: any free player can be inserted, and removal makes it free again.
+const withOneFree = [
+  { id: "c1", name: "Chapeau 1", playerIds: ["p1"] },
+  { id: "c2", name: "Chapeau 2", playerIds: ["p3", "p4"] },
+];
+const added = addPotPlayer(withOneFree, "p2", 0, 2);
+assert.deepEqual(added[0].playerIds, ["p1", "p2"]);
+assert.throws(() => addPotPlayer(added, "p4", 0, 2), /déjà attribué/);
+assert.throws(() => addPotPlayer(added, "p5", 0, 2), /complet/);
+assert.deepEqual(removePotPlayer(added, "p2")[0].playerIds, ["p1"]);
+assert.deepEqual(added[0].playerIds, ["p1", "p2"], "Add/remove must not mutate previous state");
+
+// Replacing by an available player frees the incumbent and preserves the strict capacity.
+const newFace = replacePotPlayer(full, "p2", "p5");
+assert.deepEqual(newFace.map(p => p.playerIds), [["p1", "p5"], ["p3", "p4"]]);
+assert.equal(newFace.flatMap(p => p.playerIds).includes("p2"), false, "Incumbent becomes available");
+assert.deepEqual(full[0].playerIds, ["p1", "p2"], "Source not mutated");
+
+// Replacing by a selected player from another full chapeau swaps the two positions, in one click.
+const exchanged = replacePotPlayer(full, "p2", "p4");
+assert.deepEqual(exchanged.map(p => p.playerIds), [["p1", "p4"], ["p3", "p2"]]);
+assert.deepEqual(exchanged.flatMap(p => p.playerIds).slice().sort(), ["p1", "p2", "p3", "p4"]);
+assert.throws(() => replacePotPlayer(full, "p1", "p2"), /même chapeau/);
+assert.throws(() => replacePotPlayer(full, "p1", "p1"), /autre joueur/);
+console.log("✅ Competition direct editing passed — add, remove, replace with free participant, one-click swap.");
 
 console.log("✅ Competition draw regression passed — manual groups, seeded draw and groups_ko engine.");
