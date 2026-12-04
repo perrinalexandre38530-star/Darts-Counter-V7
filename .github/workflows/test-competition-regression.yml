@@ -20,6 +20,8 @@ jobs:
         run: node ./tools/run-ts-regressions.mjs --only tools/test-competition-groupdraw-regression.ts
       - name: Verify chapeau cards and medallion UI
         run: node ./tools/run-ts-regressions.mjs --only tools/test-competition-groupdraw-ui-regression.tsx
+      - name: Verify tournament P3 UI navigation
+        run: node ./tools/test-competition-ux-p3.mjs
       - name: Build preview assets
         env:
           NODE_OPTIONS: --max-old-space-size=4096
