@@ -3,31 +3,31 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 // Structural UI regression: the deployment build separately compiles the complete React app.
-// This test runs in the project's ESM esbuild regression runner without bundling react-dom/server.
+// The project regression runner reads source without bundling react-dom/server.
 const path = resolve(process.cwd(), "src/components/tournament/TournamentGroupDrawEditor.tsx");
 const styles = resolve(process.cwd(), "src/components/tournament/TournamentGroupDrawEditor.css");
 const source = readFileSync(path, "utf8");
 const css = readFileSync(styles, "utf8");
-assert.match(source, /currentPots\.map\(\(pot, index\) => \(/, "Each pot must have its own card");
-assert.match(source, /<article key=\{pot\.id\} className="mss-pot-card"/, "Pot cards replace the old select layout");
-assert.match(source, /aria-label=\{`Modifier \$\{pot\.name\}`\}/, "One edit button per chapeau");
-assert.match(source, /<Medal player=\{player\}/, "The real participant medallion is displayed in each pot");
-assert.match(source, /avatarDataUrl \|\| player\.avatarUrl \|\| player\.avatar/, "Reuse existing user and bot avatar fields");
-assert.equal((source.match(/<select/g) || []).length, 2, "Only the auto/manual group configuration may have selects; never one per player");
-assert.match(source, /createPortal\(/, "Floating dialog must escape the guided column's clipping");
-assert.match(source, /Joueurs sélectionnés/, "Selection tab with assigned players must exist");
-assert.match(source, /Joueurs disponibles/, "Unselected tab must contain only available players");
-assert.match(source, /modalTab === "selected" \? !isAssigned : isAssigned/, "Selected players must disappear from the available tab");
-assert.match(source, /groupCountMode === "manual"/, "Organizer must be able to set the number of groups");
-assert.match(source, /capacityFor\(destination\)/, "A chapeau must reject additions once full");
-assert.ok(!source.includes("changePotCount("), "Pot count must be controlled by group count, not separate plus/minus controls");
-assert.ok(!source.includes("disabled={assigned}"), "Assigned players stay editable in both tabs");
-assert.match(source, /beginMove\(player\.id\)/, "A selected player can initiate a move");
-assert.match(source, /moveTarget\.playerIds\.filter/, "Full destination exposes individual occupants to exchange");
-assert.match(source, /commitMove\(id\)/, "Clicking an occupant commits the exchange");
-assert.match(source, /targetIsFull/, "Full destination must require an exchange instead of overflowing");
-assert.match(source, /currentPots\[assignedIndex\]\?\.name/, "Assigned participant must show their chapeau");
-assert.match(source, /onClick=\{\(\) => beginMove/, "Organizer can move participants between chapeaux");
-assert.match(css, /\.mss-pot-grid/, "Responsive card grid must be styled");
-assert.match(css, /\.mss-pot-modal-backdrop/, "Accessible floating modal must be styled");
-console.log("✅ Competition UI contract passed — chapeau cards, medallions, no per-player selects, one modal.");
+
+assert.match(source, /currentPots\.map\(\(pot, index\) =>/, "One visual pot card per configured chapeau");
+assert.match(source, /<article key=\{pot\.id\} className="mss-pot-card"/, "Use individual chapeau cards");
+assert.match(source, /<Medal player=\{player\}/, "Show player medallions");
+assert.match(source, /avatarDataUrl \|\| player\.avatarUrl \|\| player\.avatar/, "Reuse original profile avatars");
+assert.equal((source.match(/<select/g) || []).length, 2, "Only group count controls use selects");
+assert.match(source, /aria-label=\{"Remplacer " \+ player\.name\}/, "Replace is direct on each existing player");
+assert.match(source, /onClick=\{\(\) => removePlayer\(id\)\}/, "Remove is direct on each existing player");
+assert.match(source, /openPicker\(\{ type: "add", potIndex: index \}\)/, "A single add action per chapeau");
+assert.match(source, /disabled=\{full \|\| availablePlayers\.length === 0\}/, "Cannot overfill a chapeau");
+assert.match(source, /createPortal\(/, "Candidate picker must float outside the scrolling wizard");
+assert.match(source, /Joueurs disponibles/, "List of free players");
+assert.match(source, /Joueurs sélectionnés — autres chapeaux/, "List of assigned players from the other chapeaux");
+assert.match(source, /players\.filter\(player => !assignmentsByPlayer\.has\(player\.id\)\)/, "Assigned players disappear from the available list");
+assert.match(source, /replacePotPlayer\(currentPots, picker\.playerId, candidateId\)/, "One tap performs replacement or swap");
+assert.match(source, /addPotPlayer\(currentPots, candidateId, picker\.potIndex, capacityFor\(picker\.potIndex\)\)/, "Add obeys pot capacity");
+assert.match(source, /groupCountMode === "manual"/, "Group count can be set manually");
+assert.ok(!source.includes("chooseDestination("), "No multi-step destination selection");
+assert.ok(!source.includes("movingPlayerId"), "No old multi-step move wizard");
+assert.ok(!source.includes("changePotCount("), "Pot count follows group count");
+assert.match(css, /\.mss-pot-simple-member/, "Readable inline card actions");
+assert.match(css, /\.mss-pot-picker-option/, "Large click targets in the one-step candidate picker");
+console.log("✅ Competition UI simplified: one-click add, remove, replace or swap; no intermediate destination wizard.");
