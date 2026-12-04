@@ -41,9 +41,29 @@ jobs:
           done
           cat /tmp/competition-vite.log
           exit 1
-      - name: Open temporary public preview without credentials
+      - name: Start Cloudflare Quick Tunnel without a token
         run: |
           curl -fLSs --retry 4 https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
           chmod +x /tmp/cloudflared
-          echo "Creating temporary public competition preview tunnel"
-          timeout 6900 /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:4173 2>&1 | tee /tmp/competition-tunnel.log
+          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:4173 > /tmp/competition-tunnel.log 2>&1 &
+          for i in {1..80}; do
+            URL=$(grep -Eo 'https://[a-z0-9-]+[.]trycloudflare[.]com' /tmp/competition-tunnel.log | head -n 1 || true)
+            if [ -n "$URL" ]; then
+              echo "$URL" > preview-url.txt
+              echo "PREVIEW LINK: $URL"
+              exit 0
+            fi
+            sleep 3
+          done
+          cat /tmp/competition-tunnel.log
+          exit 1
+      - name: Save preview URL for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: competition-live-preview-link
+          path: preview-url.txt
+          retention-days: 1
+      - name: Keep preview reachable while testing
+        run: |
+          echo "Tunnel live, URL stored in competition-live-preview-link artifact."
+          sleep 6900
