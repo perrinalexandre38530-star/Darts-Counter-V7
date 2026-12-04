@@ -59,6 +59,22 @@ export default function TournamentGroupDrawEditor({ players, groupCount, mode, o
     setPicked(null);
   }
 
+  function changePotCount(delta: number) {
+    if (delta > 0) {
+      if (currentPots.length >= Math.min(12, players.length)) return;
+      onPotsChange([...currentPots.map(pot => ({ ...pot, playerIds: [...pot.playerIds] })), {
+        id: `pot-${currentPots.length + 1}`, name: `Chapeau ${currentPots.length + 1}`, playerIds: [],
+      }]);
+    } else {
+      if (currentPots.length <= 1) return;
+      const next = currentPots.slice(0, -1).map(pot => ({ ...pot, playerIds: [...pot.playerIds] }));
+      next[next.length - 1].playerIds.push(...currentPots[currentPots.length - 1].playerIds);
+      onPotsChange(next);
+    }
+    onAssignmentsChange(null);
+    setPotMenuFor(null);
+  }
+
   function shiftPot(playerId: string, destination: number) {
     const next = currentPots.map(pot => ({ ...pot, playerIds: pot.playerIds.filter(id => id !== playerId) }));
     next[destination].playerIds.push(playerId);
@@ -79,12 +95,22 @@ export default function TournamentGroupDrawEditor({ players, groupCount, mode, o
           onClick={() => { onModeChange(value); if (value !== mode) onAssignmentsChange(null); setNotice(""); }}>{label}</button>)}
     </div>
     {mode !== "random" && <div style={{ display: "grid", gap: 8 }}>
-      <strong style={{ color: "#e1b45a", fontSize: 12 }}>CHAPEAUX MODIFIABLES</strong>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
+        <strong style={{ color: "#f0ca7a", fontSize: 13 }}>CHAPEAUX MODIFIABLES · {currentPots.length}</strong>
+        <div style={{display:"flex",alignItems:"center",gap:7}}>
+          <button type="button" aria-label="Retirer le dernier chapeau" disabled={currentPots.length<=1}
+            onClick={()=>changePotCount(-1)}
+            style={{...button,minWidth:42,padding:"7px 10px",opacity:currentPots.length<=1?.4:1}}>−</button>
+          <button type="button" aria-label="Ajouter un chapeau" disabled={currentPots.length>=Math.min(12,players.length)}
+            onClick={()=>changePotCount(1)}
+            style={{...button,minWidth:42,padding:"7px 10px",opacity:currentPots.length>=Math.min(12,players.length)?.4:1}}>＋</button>
+        </div>
+      </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 245px), 1fr))", gap: 12 }}>
         {currentPots.map((pot,i)=><div key={pot.id} style={{ padding: 13, minWidth: 0, borderRadius: 14, background: "#112137", border: "1px solid rgba(227,183,95,.25)" }}>
           <strong style={{ fontSize: 14, display: "block", color: "#efce87", marginBottom: 8 }}>{pot.name} <span style={{ fontWeight: 500, color: "#a9b5c7", fontSize: 12 }}>· {pot.playerIds.length} joueurs</span></strong>
-          {pot.playerIds.map(id=><div key={id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(130px,auto)", gap: 10, alignItems: "center", marginTop: 9, minWidth: 0 }}>
-            <span style={{ minWidth: 0, fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#f6f7fa" }} title={roster.get(id)?.name || id}>{roster.get(id)?.name || id}</span>
+          {pot.playerIds.map(id=><div key={id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 5, alignItems: "center", marginTop: 9, minWidth: 0 }}>
+            <span style={{ minWidth: 0, fontSize: 13, fontWeight: 700, overflowWrap: "anywhere", whiteSpace: "normal", color: "#f6f7fa" }} title={roster.get(id)?.name || id}>{roster.get(id)?.name || id}</span>
             <button type="button" aria-expanded={potMenuFor === id}
               aria-label={`Chapeau de ${roster.get(id)?.name || id} : ${pot.name}. Modifier`}
               title={`Changer le chapeau de ${roster.get(id)?.name || id}`}
