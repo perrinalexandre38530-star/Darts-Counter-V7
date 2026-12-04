@@ -203,3 +203,28 @@
  .mss-competition-view-v3 .mss-competition-banner>div>div:last-child>div:last-child{display:none!important;}
  .mss-competition-view-v3 .mss-competition-tab{min-height:43px!important;}
 }
+
+
+/* P3 landscape: stable summary rail at left, active tournament workspace at right. */
+@media (orientation:landscape) and (min-width:630px){
+ .mss-competition-view-v3{
+   display:grid!important;
+   grid-template-columns:clamp(170px,24vw,285px) minmax(0,1fr);
+   column-gap:12px;row-gap:0;align-items:start;align-content:start;
+   height:calc(100dvh - var(--msc-bottom-nav-space,72px));
+   max-height:calc(100dvh - var(--msc-bottom-nav-space,72px));
+   overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+ }
+ .mss-competition-view-v3>.mss-competition-banner{
+   grid-column:1!important;grid-row:1 / span 60!important;
+   align-self:start!important;position:sticky!important;top:6px;min-width:0;
+   padding:12px!important;margin:0!important;
+ }
+ .mss-competition-view-v3>*:not(.mss-competition-banner){
+   grid-column:2;min-width:0;
+ }
+ .mss-competition-view-v3>.mss-competition-toolbar{grid-column:2!important;grid-row:1!important;}
+ .mss-competition-view-v3>.mss-competition-heading{grid-column:2!important;grid-row:2!important;}
+ .mss-competition-view-v3>.mss-competition-kpis{grid-column:2!important;grid-row:3!important;}
+ .mss-competition-view-v3>.mss-competition-card{grid-column:2!important;}
+}
