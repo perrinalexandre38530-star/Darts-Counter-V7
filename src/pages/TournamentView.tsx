@@ -5698,7 +5698,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
         </div>
       ) : null}
 
-      {isChallengePerformanceCompetition ?      {isChallengePerformanceCompetition ? <div className="chv-view-context"><span>{challengeViewDescription[tab]||""}</span></div> : (
+      {isChallengePerformanceCompetition ? <div className="chv-view-context"><span>{challengeViewDescription[tab]||""}</span></div> : (
         <div className="mss-competition-heading">
           <strong>{tabLabel[tab] || "Compétition"}</strong>
           <span>{({
