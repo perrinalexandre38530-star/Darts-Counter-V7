@@ -24,6 +24,7 @@ import {CHAIN_ID,CHAIN_VARIANTS,chainConfigKey,type ChainVariant} from '../lib/c
 
 import React from "react";
 import TournamentGroupDrawEditor from "../components/tournament/TournamentGroupDrawEditor";
+import "../styles/competition-create-refresh-v1.css";
 import { validateGroupAssignments } from "../lib/tournaments/groupDraw";
 import type { CompetitionPot, GroupDrawMode } from "../lib/tournaments/groupDraw";
 import type { Store } from "../lib/types";
@@ -5011,6 +5012,30 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           info={heroInfoContent}
           competitionLogo={competitionAvatar}
         />
+
+        <section className="mss-comp-guided-side-summary" aria-label="Progression de la configuration">
+          <div className="mss-comp-guided-step-eyebrow">ÉTAPE {step + 1} SUR {guidedSteps.length} · CONFIGURATION GUIDÉE</div>
+          <div className="mss-comp-guided-step-title">{guidedSteps[step] || "Configuration du tournoi"}</div>
+          <div className="mss-comp-guided-step-info">{({
+            type: "Définis le type et le périmètre de la compétition.",
+            identity: "Choisis l'identité visuelle du tournoi, son logo et sa bannière.",
+            mode: "Sélectionne le mode qui servira pour chaque rencontre.",
+            format: "Construis le calendrier : championnat, élimination ou poules suivies d'un tableau final.",
+            participantKind: "Choisis si les rencontres opposeront des joueurs ou des équipes.",
+            participants: "Sélectionne les profils, les bots et les équipes qui prendront part au tournoi.",
+            rules: format === "groups_ko" ? "Compose ici les chapeaux, répartis les joueurs dans les poules puis règle les confrontations." : "Paramètre le jeu, les manches et le déroulement des rencontres.",
+            recap: "Vérifie tous les réglages avant la création définitive.",
+            multiRules: "Définis le barème sportif et les places qui marquent des points.",
+          } as Record<string, string>)[currentGuidedKey] || "Configure ta compétition étape par étape."}</div>
+          <div className="mss-comp-guided-sidebar-counts">
+            <span>{participantKind === "teams" ? (teamsInput || []).length : groupPreviewPlayers.length} participants</span>
+            <span>{format === "groups_ko" ? `${computedGroups} poules` : format === "round_robin" ? "Championnat" : "Phase finale KO"}</span>
+            {format === "groups_ko" && groupAssignments ? <span>✓ Tirage préparé</span> : null}
+          </div>
+          <div className="mss-comp-guided-progress" aria-label={`Étape ${step + 1} sur ${guidedSteps.length}`}>
+            {guidedSteps.map((label, index)=><i key={label} data-complete={index<=step?"true":"false"}/>)}
+          </div>
+        </section>
 
         <div ref={guidedTabsRef} style={{ marginTop: 12, display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, scrollbarWidth: "none" as any, scrollBehavior: "smooth" }}>
           {guidedSteps.map((s, idx) => (
