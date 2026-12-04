@@ -227,102 +227,167 @@ export default function TournamentGroupDrawEditor({
   if (players.length < 2) return <section className="mss-pot-editor mss-pot-editor-empty">Sélectionne au moins deux participants pour préparer les chapeaux.</section>;
 
   return <>
-    <section className="mss-pot-editor mss-pot-editor-simple" aria-label="Configuration des chapeaux et des poules">
-      <header className="mss-pot-header">
-        <div>
-          <div className="mss-pot-eyebrow">TIRAGE DU TOURNOI</div>
-          <h3>Chapeaux et poules</h3>
-          <p>Choisis les poules, puis ajoute, retire ou remplace les joueurs directement dans les chapeaux.</p>
-        </div>
-        <span className="mss-pot-summary">{count} chapeaux · {players.length} joueurs</span>
-      </header>
 
-      <div className="mss-pot-group-settings" aria-label="Nombre de poules et chapeaux">
-        <div className="mss-pot-group-settings-top">
-          <div><strong>Combien de poules ?</strong><p>Un chapeau par poule.</p></div>
-          <span className="mss-pot-group-count">{count} poules = {count} chapeaux</span>
-        </div>
-        <div className="mss-pot-modes" role="group" aria-label="Mode de répartition des groupes">
-          <button type="button" className={groupCountMode === "auto" ? "active" : ""}
-            aria-pressed={groupCountMode === "auto"} onClick={() => onGroupCountModeChange("auto")}>Automatique</button>
-          <button type="button" className={groupCountMode === "manual" ? "active" : ""}
-            aria-pressed={groupCountMode === "manual"} onClick={() => onGroupCountModeChange("manual")}>Manuel</button>
-        </div>
-        <label className="mss-pot-group-setting-input">
-          <span>{groupCountMode === "auto" ? "Joueurs par poule" : "Nombre de poules"}</span>
-          {groupCountMode === "auto"
-            ? <select value={autoPlayersPerGroup} onChange={ev => onAutoPlayersPerGroupChange(Number(ev.target.value))}>
-                {[2,3,4,5,6,7,8,10,12,16].map(n => <option value={n} key={n}>{n}</option>)}
-              </select>
-            : <select value={count} onChange={ev => onManualGroupCountChange(Number(ev.target.value))}>
-                {Array.from({ length: Math.max(1, Math.floor(players.length / 2)) }, (_, i) => i + 1).map(n =>
-                  <option value={n} key={n}>{n} poule{n > 1 ? "s" : ""}</option>)}
-              </select>}
-        </label>
-      </div>
+    <section className="mss-pot-editor mss-pot-editor-simple mss-pot-editor-stepped"
+      aria-label="Configuration des chapeaux et des poules">
+      {phase === "all" && <nav className="mss-pot-step-tabs" aria-label="Étapes du tirage">
+        <button type="button" className={activePanel === "setup" ? "active" : ""}
+          onClick={() => setPanel("setup")}><span>◫</span> Configuration</button>
+        {levelPotsEnabled && <button type="button" className={activePanel === "hats" ? "active" : ""}
+          onClick={() => setPanel("hats")}><span>♙</span> Chapeaux</button>}
+        <button type="button" className={activePanel === "groups" ? "active" : ""}
+          onClick={() => setPanel("groups")}><span>⊞</span> Poules</button>
+      </nav>}
 
-      <div className="mss-pot-simple-toolbar">
-        <div><strong>Composition des chapeaux</strong><span>{selected}/{players.length} joueurs affectés</span></div>
-        <div className="mss-pot-modes" role="group" aria-label="Attribution">
-          {([["random","Aléatoire"],["by_level","Par niveau"],["manual","Manuel"]] as const).map(([v,label]) =>
-            <button type="button" key={v} className={mode === v ? "active" : ""} aria-pressed={mode === v}
-              onClick={() => {
-                if (v !== mode) {
-                  onPotsChange(v === "manual" ? currentPots.map(p => ({ ...p, playerIds: mode === "random" ? [] : [...p.playerIds] })) : null);
-                  onAssignmentsChange(null);
-                  onModeChange(v);
-                }
-              }}>{label}</button>)}
+      {activePanel === "setup" && <>
+        <header className="mss-pot-header mss-pot-compact-header">
+          <div><div className="mss-pot-eyebrow">ORGANISATION · ÉTAPE 1</div>
+            <h3>Créer les poules</h3></div>
+          <span className="mss-pot-summary">{players.length} joueurs · {count} poules</span>
+        </header>
+        <div className="mss-pot-group-settings" aria-label="Choisir le nombre de poules">
+          <div className="mss-pot-group-settings-top"><strong>Combien de poules ?</strong>
+            <span className="mss-pot-group-count">{count} poules</span></div>
+          <div className="mss-pot-modes" role="group" aria-label="Mode de calcul du nombre de poules">
+            <button type="button" className={groupCountMode === "auto" ? "active" : ""}
+              aria-pressed={groupCountMode === "auto"} onClick={() => onGroupCountModeChange("auto")}>◈ Automatique</button>
+            <button type="button" className={groupCountMode === "manual" ? "active" : ""}
+              aria-pressed={groupCountMode === "manual"} onClick={() => onGroupCountModeChange("manual")}>☷ Manuel</button>
+          </div>
+          <label className="mss-pot-group-setting-input">
+            <span>{groupCountMode === "auto" ? "Joueurs par poule" : "Nombre de poules"}</span>
+            {groupCountMode === "auto"
+              ? <select value={autoPlayersPerGroup} onChange={ev => onAutoPlayersPerGroupChange(Number(ev.target.value))}>
+                  {[2,3,4,5,6,7,8,10,12,16].map(n => <option value={n} key={n}>{n}</option>)}
+                </select>
+              : <select value={count} onChange={ev => onManualGroupCountChange(Number(ev.target.value))}>
+                  {Array.from({ length: Math.max(1, Math.floor(players.length / 2)) }, (_, i) => i + 1).map(n =>
+                    <option value={n} key={n}>{n} poule{n > 1 ? "s" : ""}</option>)}
+                </select>}
+          </label>
         </div>
-      </div>
+        <div className="mss-pot-seeding-choice">
+          <strong>Souhaites-tu utiliser des chapeaux de niveau ?</strong>
+          <p>Oui : répartition des têtes de série, avec au maximum un joueur de chaque chapeau par poule. Non : tirage libre.</p>
+          <div className="mss-pot-modes" role="group" aria-label="Utiliser des chapeaux de niveau">
+            <button type="button" aria-pressed={levelPotsEnabled === true}
+              className={levelPotsEnabled === true ? "active" : ""}
+              onClick={() => onLevelPotsEnabledChange(true)}>✓ Oui, chapeaux de niveau</button>
+            <button type="button" aria-pressed={levelPotsEnabled === false}
+              className={levelPotsEnabled === false ? "active" : ""}
+              onClick={() => onLevelPotsEnabledChange(false)}>Non, tirage libre</button>
+          </div>
+          {incompatiblePots && <p className="mss-pot-warning" role="alert">
+            Ce nombre de poules ne permet pas un joueur maximum par chapeau dans chaque poule.
+            Passe à au moins {Math.ceil(Math.sqrt(players.length))} poules, ou choisis un tirage libre.
+          </p>}
+        </div>
+        {phase === "all" && <button type="button" className="mss-pot-stage-next"
+          disabled={levelPotsEnabled === null || !!incompatiblePots}
+          onClick={() => setPanel(levelPotsEnabled ? "hats" : "groups")}>Étape suivante <span aria-hidden>→</span></button>}
+      </>}
 
-      <div className="mss-pot-grid">
-        {currentPots.map((pot, index) => (
-          <article key={pot.id} className="mss-pot-card">
-            <div className="mss-pot-card-head">
-              <div><h4>{pot.name}</h4><span>{pot.playerIds.length}/{capacities[index]} joueurs</span></div>
-              <button type="button" className="mss-pot-edit-button" disabled={pot.playerIds.length >= capacities[index]}
-                aria-label={`Ajouter un joueur au ${pot.name}`} onClick={() => openPicker(index)}>
-                ＋ Ajouter
-              </button>
-            </div>
-            <div className="mss-pot-members">
-              {pot.playerIds.filter(id => roster.has(id)).map(id => {
-                const player = roster.get(id)!;
-                return <div key={id} className="mss-pot-member mss-pot-member-editable">
-                  <Medal player={player} />
-                  <span className="mss-pot-member-name">{player.name}</span>
-                  <button type="button" className="mss-pot-replace-button" aria-label={`Remplacer ${player.name}`}
-                    onClick={() => openPicker(index, id)}>Remplacer</button>
-                  <button type="button" className="mss-pot-remove-button" aria-label={`Retirer ${player.name}`}
-                    title="Retirer ce joueur" onClick={() => removePlayer(id)}>×</button>
-                </div>;
-              })}
-              {pot.playerIds.length === 0 && <div className="mss-pot-no-members">Chapeau vide. Clique sur Ajouter.</div>}
-            </div>
-          </article>
-        ))}
-      </div>
-      <div className="mss-pot-helper">
-        <span>{available.length ? `${available.length} joueur(s) disponibles` : "Tous les joueurs sont attribués"}</span>
-        {mode === "manual" && <button type="button" onClick={clearPots}>Vider les chapeaux</button>}
-      </div>
+      {activePanel === "hats" && levelPotsEnabled && <>
+        <header className="mss-pot-header mss-pot-compact-header">
+          <div><div className="mss-pot-eyebrow">TÊTES DE SÉRIE · ÉTAPE 2</div>
+            <h3>Chapeaux</h3></div>
+          <span className="mss-pot-summary">{selected}/{players.length} affectés · {count} chapeaux</span>
+        </header>
+        <div className="mss-pot-modes mss-pot-seeding-modes" role="group" aria-label="Répartition des chapeaux">
+          <button type="button" aria-pressed={mode === "by_level"}
+            className={mode === "by_level" ? "active" : ""}
+            onClick={() => { onPotsChange(null); onModeChange("by_level"); onAssignmentsChange(null); }}>
+            Par niveau
+          </button>
+          <button type="button" aria-pressed={mode === "manual"}
+            className={mode === "manual" ? "active" : ""}
+            onClick={() => { onPotsChange(currentPots.map(p => ({ ...p, playerIds: [...p.playerIds] }))); onModeChange("manual"); }}>
+            Ajuster manuellement
+          </button>
+        </div>
+        <div className="mss-pot-grid">
+          {currentPots.map((pot, index) => (
+            <article key={pot.id} className="mss-pot-card">
+              <div className="mss-pot-card-head">
+                <div><h4>{pot.name}</h4><span>{pot.playerIds.length}/{capacities[index]} joueurs</span></div>
+                <button type="button" className="mss-pot-edit-button"
+                  disabled={pot.playerIds.length >= capacities[index]}
+                  aria-label={`Ajouter un joueur au ${pot.name}`} onClick={() => openPicker(index)}>
+                  ＋ Ajouter
+                </button>
+              </div>
+              <div className="mss-pot-members">
+                {pot.playerIds.filter(id => roster.has(id)).map(id => {
+                  const player = roster.get(id)!;
+                  return <div key={id} className="mss-pot-member mss-pot-member-editable">
+                    <Medal player={player} />
+                    <span className="mss-pot-member-name">{player.name}</span>
+                    <button type="button" className="mss-pot-replace-button" aria-label={`Remplacer ${player.name}`}
+                      onClick={() => openPicker(index, id)}>Remplacer</button>
+                    <button type="button" className="mss-pot-remove-button" aria-label={`Retirer ${player.name}`}
+                      title="Retirer ce joueur" onClick={() => removePlayer(id)}>×</button>
+                  </div>;
+                })}
+                {pot.playerIds.length === 0 && <div className="mss-pot-no-members">Chapeau vide. Clique sur Ajouter.</div>}
+              </div>
+            </article>
+          ))}
+        </div>
+        <div className="mss-pot-helper">
+          <span>{available.length ? `${available.length} joueur(s) disponibles` : "Tous les chapeaux sont remplis"}</span>
+          {mode === "manual" && <button type="button" onClick={clearPots}>Vider les chapeaux</button>}
+        </div>
+        {phase === "all" && <button type="button" className="mss-pot-stage-next"
+          onClick={() => setPanel("groups")}>Voir les poules <span aria-hidden>→</span></button>}
+      </>}
 
-      <button type="button" className="mss-pot-draw-button" onClick={createDraw}>
-        {groups ? "Refaire le tirage" : "Préparer les poules"}
-      </button>
-      {groups && <div className="mss-pot-drawn-groups">
-        <div className="mss-pot-section-bar"><strong>Composition des poules</strong><span>Sélectionne deux joueurs pour les échanger.</span></div>
-        <div className="mss-pot-groups-grid">{groups.map((group,index) => <div className="mss-pot-group-card" key={index}>
-          <strong>POULE {String.fromCharCode(65+index)} <small>· {group.length}</small></strong>
-          {group.map(id => <button type="button" key={id} className={pickedInGroup === id ? "selected" : ""}
-            aria-pressed={pickedInGroup === id} onClick={() => exchangeInGroups(index,id)}>
-            {roster.get(id) && <Medal player={roster.get(id)!} size={29} />}
-            <span>{roster.get(id)?.name || id}</span>
-          </button>)}
-        </div>)}</div>
-      </div>}
-      {invalid.length > 0 && <p role="alert" className="mss-pot-warning">{invalid.join(" ")}</p>}
+      {activePanel === "groups" && <>
+        <header className="mss-pot-header mss-pot-compact-header">
+          <div><div className="mss-pot-eyebrow">TIRAGE · ÉTAPE {levelPotsEnabled ? "3" : "2"}</div>
+            <h3>Composition des poules</h3>
+            <p>{levelPotsEnabled
+              ? "Un seul joueur par chapeau dans chaque poule, y compris après un échange."
+              : "Tirage libre, modifiable joueur par joueur."}</p>
+          </div>
+          <span className="mss-pot-summary">{count} poules · {players.length} joueurs</span>
+        </header>
+        {!groups && <div className="mss-pot-no-draw">
+          <span aria-hidden>⊞</span>
+          <strong>Prêt à répartir les joueurs</strong>
+          <p>{levelPotsEnabled ? "Les chapeaux seront respectés." : "Répartition équilibrée et aléatoire."}</p>
+        </div>}
+        <button type="button" className="mss-pot-draw-button" onClick={createDraw}>
+          {groups ? "↻ Refaire le tirage" : "Lancer le tirage"}
+        </button>
+        {groups && <div className="mss-pot-drawn-groups">
+          <div className="mss-pot-section-bar">
+            <strong>Modifier les poules</strong>
+            <span>{availableForGroups.length ? `${availableForGroups.length} joueur(s) à placer` : "Tous les joueurs sont placés"}</span>
+          </div>
+          <div className="mss-pot-groups-grid">{groups.map((group,index) => (
+            <article className="mss-pot-group-card" key={index}>
+              <div className="mss-pot-group-head">
+                <strong>POULE {String.fromCharCode(65+index)} <small>· {group.length}</small></strong>
+                <button type="button" disabled={group.length >= Math.ceil(players.length/count) || availableForGroups.length === 0}
+                  onClick={() => openGroupPicker(index)}>＋ Ajouter</button>
+              </div>
+              {group.map(id => <div key={id} className="mss-pot-member mss-pot-member-editable">
+                {roster.get(id) && <Medal player={roster.get(id)!} size={34} />}
+                <span className="mss-pot-member-name">{roster.get(id)?.name || id}</span>
+                <button type="button" className="mss-pot-replace-button"
+                  onClick={() => openGroupPicker(index,id)}>Remplacer</button>
+                <button type="button" className="mss-pot-remove-button"
+                  onClick={() => applyGroupEdit({kind:"remove",playerId:id})} title="Retirer de la poule">×</button>
+              </div>)}
+            </article>
+          ))}</div>
+        </div>}
+        {groups && invalid.length === 0 && <div className="mss-pot-draw-valid">✓ Poules équilibrées et valides</div>}
+        {groups && invalid.length > 0 && <div className="mss-pot-draw-info" role="status">
+          Composition incomplète ou incorrecte : {invalid[0]}
+        </div>}
+      </>}
+
       {notice && <p role="alert" className="mss-pot-warning">{notice}</p>}
     </section>
 
