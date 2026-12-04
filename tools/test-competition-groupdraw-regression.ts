@@ -120,7 +120,7 @@ const copySeed0 = seedPots[0].playerIds[0];
 const origin = invalidSeedGroups.findIndex(g=>g.includes(copySeed0));
 assert.notEqual(origin,holder);
 const targetId = invalidSeedGroups[holder].find(id => !seedPots[0].playerIds.includes(id))!;
-invalidSeedGroups[holder][0]=copySeed0;
+invalidSeedGroups[holder][invalidSeedGroups[holder].indexOf(targetId)]=copySeed0;
 invalidSeedGroups[origin][invalidSeedGroups[origin].indexOf(copySeed0)]=targetId;
 assert.ok(validateGroupAssignments(sixteen.map(p=>p.id), invalidSeedGroups,4,seedPots).some(e=>e.includes("même chapeau")));
 assert.throws(()=>drawCompetitionGroups(sixteen,4,"manual",{manualGroups:invalidSeedGroups,pots:seedPots}),/même chapeau/);
