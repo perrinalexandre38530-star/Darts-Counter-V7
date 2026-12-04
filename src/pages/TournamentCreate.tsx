@@ -5100,7 +5100,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
     return (
       <div
-        className={`container msc-landscape-page-shell msc-competition-create-layout ${currentGuidedKey.startsWith("pools_") ? "msc-competition-create-pool-step" : ""}`}
+        className={`container msc-landscape-page-shell msc-competition-create-layout ${currentGuidedKey === "type" ? "msc-competition-create-type-step" : ""} ${currentGuidedKey.startsWith("pools_") ? "msc-competition-create-pool-step" : ""}`}
         style={{
           padding: 16,
           paddingBottom: 96,
@@ -5155,7 +5155,6 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           <div className="mss-comp-guided-progress" aria-label={`Étape ${step + 1} sur ${guidedSteps.length}`}>
             {guidedSteps.map((label, index)=><i key={label} data-complete={index<=step?"true":"false"}/>)}
           </div>
-        </section>
 
         <div ref={guidedTabsRef} className="mss-comp-guided-steps" style={{ marginTop: 12, display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, scrollbarWidth: "none" as any, scrollBehavior: "smooth" }}>
           {guidedSteps.map((s, idx) => Math.abs(idx - step) > 2 ? null : (
@@ -5192,6 +5191,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
             </button>
           ))}
         </div>
+        </section>
         </section>
 
         <aside className="msc-landscape-secondary msc-competition-create-secondary">
