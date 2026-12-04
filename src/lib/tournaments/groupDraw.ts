@@ -52,6 +52,15 @@ export function validateGroupAssignments(
   return errors;
 }
 
+/** Balanced maximum number of participants in each chapeau (extra places in the first pots). */
+export function competitionPotCapacities(playerCount: number, potCount: number): number[] {
+  const count = Math.max(1, Math.floor(potCount) || 1);
+  const total = Math.max(0, Math.floor(playerCount) || 0);
+  const min = Math.floor(total / count);
+  const remainder = total % count;
+  return Array.from({ length: count }, (_, index) => min + (index < remainder ? 1 : 0));
+}
+
 export function createCompetitionPots(
   players: TournamentPlayer[],
   potCount: number,
@@ -66,7 +75,12 @@ export function createCompetitionPots(
   const pots = Array.from({ length: count }, (_, i) => ({
     id: `pot-${i + 1}`, name: `Chapeau ${i + 1}`, playerIds: [] as string[],
   }));
-  sorted.forEach((player, index) => pots[Math.min(count - 1, Math.floor(index * count / Math.max(1, sorted.length)))].playerIds.push(player.id));
+  const capacities = competitionPotCapacities(players.length, count);
+  let current = 0;
+  for (const player of sorted) {
+    while (current < count - 1 && pots[current].playerIds.length >= capacities[current]) current++;
+    pots[current].playerIds.push(player.id);
+  }
   return pots;
 }
 
