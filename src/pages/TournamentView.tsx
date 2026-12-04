@@ -5893,7 +5893,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             <>
               <section className="mss-competition-overview" aria-label="Pilotage du tournoi">
                 <div>
-                  <span className="mss-competition-overview-tag">CENTRE DE COMPÉTITION · ${viewKind === "groups_ko" ? "POULES + KO" : viewKind === "round_robin" ? "CHAMPIONNAT" : "ÉLIMINATION DIRECTE"}</span>
+                  <span className="mss-competition-overview-tag">CENTRE DE COMPÉTITION · {viewKind === "groups_ko" ? "POULES + KO" : viewKind === "round_robin" ? "CHAMPIONNAT" : "ÉLIMINATION DIRECTE"}</span>
                   <div className="mss-competition-overview-title">Tout ton tournoi, au même endroit</div>
                   <div className="mss-competition-overview-caption">
                     {tournamentPlayers.length} participants · {1+adminProfileIds.length} organisateur{adminProfileIds.length ? "s" : ""} · {playableMatches.length} matchs prêts à jouer
