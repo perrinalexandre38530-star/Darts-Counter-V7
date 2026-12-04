@@ -6072,3 +6072,21 @@ html[data-msc-orientation="landscape"] .msc-competitions-header .msc-competition
    transform:none!important;bottom:auto!important;
  }
 }
+
+
+/* COMPÉTITIONS P6 — l'en-tête guidé est à l'intérieur de la route .container,
+   qui réserve 18px en haut en portrait. Ancrer l'avatar au centre réel du BackDot. */
+@media (orientation:portrait){
+ html:has(.dc-themed-route[data-msc-route="tournament_create"])
+ [data-mss-floating-control="awena-launcher"]{
+   top:calc(23px + (clamp(58px,10dvh,83px) - 58px)/2)!important;
+   width:58px!important;height:58px!important;
+   right:calc(16px + env(safe-area-inset-right,0px))!important;
+   bottom:auto!important;transform:none!important;
+ }
+ html:has(.dc-themed-route[data-msc-route="tournament_create"])
+ [data-mss-floating-control="awena-launcher"]>button:first-of-type{
+   top:0!important;bottom:auto!important;right:0!important;
+   width:58px!important;height:58px!important;
+ }
+}
