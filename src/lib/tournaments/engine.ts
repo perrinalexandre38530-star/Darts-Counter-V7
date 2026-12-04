@@ -14,6 +14,7 @@
 //   Sinon l'UI croit que tous les KO appartiennent à la "Poule A".
 // ============================================
 
+import { drawCompetitionGroups } from "./groupDraw";
 import type {
   Tournament,
   TournamentMatch,
@@ -469,11 +470,11 @@ export function buildInitialMatches(tour: Tournament): TournamentMatch[] {
     const st = stageAt(0);
     const groups = Math.max(1, Number(st?.groups || 1));
     const roundsRR = Math.max(1, Number(st?.rounds || 1));
-    const ids = shuffle(players);
-
-    // split into groups
-    const buckets: string[][] = Array.from({ length: groups }, () => []);
-    for (let i = 0; i < ids.length; i++) buckets[i % groups].push(ids[i]);
+    const draw = drawCompetitionGroups(tour.players || [], groups,
+      st?.groupAssignments ? "manual" : st?.drawMode === "by_level" ? "by_level" : "random",
+      { manualGroups: st?.groupAssignments, pots: st?.pots, ratings: Object.fromEntries((tour.players || []).map(p => [p.id, Number(p.rating) || 0])) },
+    );
+    const buckets = draw.groups;
 
     let orderIndex = 0;
     for (let g = 0; g < groups; g++) {
@@ -564,11 +565,11 @@ export function buildInitialMatches(tour: Tournament): TournamentMatch[] {
     const qualifiers = Math.max(1, Number(stRR?.qualifiersPerGroup || 2));
     const roundsRR = Math.max(1, Number(stRR?.rounds || 1));
 
-    const ids = shuffle(players);
-
-    // split into groups
-    const buckets: string[][] = Array.from({ length: groups }, () => []);
-    for (let i = 0; i < ids.length; i++) buckets[i % groups].push(ids[i]);
+    const draw = drawCompetitionGroups(tour.players || [], groups,
+      st?.groupAssignments ? "manual" : st?.drawMode === "by_level" ? "by_level" : "random",
+      { manualGroups: st?.groupAssignments, pots: st?.pots, ratings: Object.fromEntries((tour.players || []).map(p => [p.id, Number(p.rating) || 0])) },
+    );
+    const buckets = draw.groups;
 
     let orderIndex = 0;
 
