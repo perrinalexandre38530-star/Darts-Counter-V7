@@ -5169,10 +5169,12 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         style={{
           padding: 16,
           paddingBottom: 96,
+          "--msc-comp-accent": primary,
+          "--msc-comp-accent-soft": primary + "24",
           color: "#f5f5f7",
           background: `radial-gradient(circle at top, ${primaryAura} 0, rgba(10,10,14,0) 40%), radial-gradient(circle at 40% 0%, rgba(40,40,56,0.65), rgba(5,5,8,1) 55%, rgba(0,0,0,1) 100%)`,
           minHeight: "100vh",
-        }}
+        } as React.CSSProperties}
       >
         <div className="msc-landscape-header msc-competition-create-header">
           <GuidedVisualHeader
@@ -5730,6 +5732,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               : "Tirage modifiable, avec respect des chapeaux de niveau."}
             accent={primary} watermark={kindWatermark}>
             <TournamentGroupDrawEditor
+              accent={primary}
               phase={currentGuidedKey === "pools_setup" ? "setup" : currentGuidedKey === "pools_hats" ? "hats" : "groups"}
               levelPotsEnabled={levelPotsEnabled}
               onLevelPotsEnabledChange={changeLevelPots}
@@ -6791,6 +6794,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
         {format === "groups_ko" && !isPetanque ? (
           <TournamentGroupDrawEditor
+              accent={primary}
                     phase="all"
                     levelPotsEnabled={levelPotsEnabled}
                     onLevelPotsEnabledChange={changeLevelPots}
