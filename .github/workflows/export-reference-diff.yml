@@ -1,0 +1,50 @@
+name: Export candidate changes for reference ZIP comparison
+on:
+  push:
+    branches:
+      - feature/competition-modernisation-2026-12
+    paths:
+      - .github/workflows/export-reference-diff.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch other development branches
+        run: git fetch origin main preview/saisons-astronomiques-2026-12
+      - name: Collect source files from both branches
+        run: |
+          python3 - <<'PY'
+          import os,subprocess,pathlib
+          roots=[('feature','HEAD','origin/main'),('preview','origin/preview/saisons-astronomiques-2026-12','origin/main')]
+          root=pathlib.Path('source_candidates');root.mkdir()
+          lines=[]
+          for category,head,base in roots:
+              merge=subprocess.check_output(['git','merge-base',head,base],text=True).strip()
+              names=subprocess.check_output(['git','diff','--name-only','--diff-filter=ACMRT',merge,head],text=True).splitlines()
+              for name in names:
+                  if name.startswith('.env') or '/.env' in name or name.startswith('.wrangler/'): continue
+                  try:
+                      data=subprocess.check_output(['git','show',f'{head}:{name}'])
+                  except subprocess.CalledProcessError:
+                      continue
+                  if len(data)>20_000_000: continue
+                  path=root/category/name
+                  path.parent.mkdir(parents=True,exist_ok=True)
+                  path.write_bytes(data)
+                  lines.append(f'{category}\t{name}\t{len(data)}')
+          (root/'sources_manifest.tsv').write_text('\n'.join(lines)+'\n')
+          print('Collected',len(lines),'source files')
+          print('\n'.join(lines))
+          PY
+      - name: Upload source candidates for exact ZIP byte comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: mss-source-candidates-20261204
+          path: source_candidates/
+          retention-days: 7
