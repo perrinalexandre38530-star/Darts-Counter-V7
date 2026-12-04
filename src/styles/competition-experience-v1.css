@@ -73,3 +73,54 @@
   .mss-competition-refresh .mss-competition-heading span{display:block;max-width:none;margin-top:4px;}
 }
 @media(prefers-reduced-motion:reduce){.mss-competition-refresh .mss-competition-tab{transition:none;}}
+
+/* Universal tournament section cards — professional sports scorecard look. */
+.mss-competition-refresh .mss-competition-card{
+  margin-top:14px!important;padding:clamp(14px,1.8vw,22px)!important;
+  border:1px solid var(--mss-comp-border)!important;border-radius:20px!important;
+  background:linear-gradient(145deg,#172231,#111925 64%,#101722)!important;
+  box-shadow:0 10px 24px rgba(0,0,0,.15)!important;min-width:0!important;
+}
+.mss-competition-refresh .mss-competition-card>div:first-child>div:first-child>div:last-child>div:first-child{
+  font-size:clamp(16px,1.7vw,21px)!important;line-height:1.2!important;
+  font-weight:850!important;letter-spacing:-.02em!important;text-shadow:none!important;
+}
+.mss-competition-refresh .mss-competition-card>div:first-child>div:first-child>div:last-child>div:nth-child(2){
+  font-size:12px!important;line-height:1.45!important;color:#a6b8c9!important;
+}
+.mss-competition-refresh .mss-competition-match{
+  border-radius:15px!important;border:1px solid rgba(152,176,207,.23)!important;
+  background:linear-gradient(180deg,#121d2b,#0d1622)!important;
+  box-shadow:none!important;padding:clamp(12px,1.3vw,17px)!important;
+}
+.mss-competition-refresh .mss-competition-match:hover{border-color:rgba(242,200,112,.50)!important;}
+.mss-competition-refresh .mss-competition-match:focus-visible{outline:2px solid #f3c96c!important;outline-offset:3px!important;}
+.mss-competition-refresh .mss-competition-match>div:first-child>div:first-child>div:last-child>div:first-child{
+ font-size:13px!important;font-weight:800!important;
+}
+.mss-competition-refresh .mss-competition-match button{min-height:36px;font-size:12px!important;}
+.mss-competition-refresh .mss-competition-standings-table{
+ border:1px solid rgba(165,188,216,.23)!important;border-radius:15px!important;
+ background:#0c1622!important;
+}
+.mss-competition-refresh .mss-competition-standings-table th{
+ font-size:11px!important;letter-spacing:.04em!important;line-height:1.2!important;
+ padding:13px 10px!important;background:#1a2938!important;
+}
+.mss-competition-refresh .mss-competition-standings-table td{
+ font-size:12px!important;padding:12px 9px!important;line-height:1.3!important;
+}
+.mss-competition-refresh .mss-competition-standings-table tbody tr:nth-child(even){
+ background:rgba(255,255,255,.025);
+}
+.mss-competition-refresh .mss-competition-standings-table tbody tr:first-child{
+ background:rgba(243,201,108,.065);
+}
+.mss-competition-refresh .mss-competition-standings-table td span{
+ font-size:12px!important;
+}
+@media(max-width:650px){
+ .mss-competition-refresh .mss-competition-card{padding:12px!important;border-radius:16px!important;}
+ .mss-competition-refresh .mss-competition-standings-table th{font-size:10px!important;padding:10px 7px!important;}
+ .mss-competition-refresh .mss-competition-standings-table td{font-size:11px!important;padding:10px 7px!important;}
+}
