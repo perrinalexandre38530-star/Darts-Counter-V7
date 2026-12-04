@@ -16,8 +16,13 @@ assert.match(source,/levelPotsEnabled && incompatiblePots/,"Impossible seeding c
 assert.match(source,/groupCountMode === "manual"/,"Automatic/manual group count remains available");
 assert.match(source,/currentPots\.map\(\(pot, index\) =>/,"One chapeau card per pot");
 assert.match(source,/className="mss-pot-avatar-strip"/,"Collapsed cards show medallions");
-assert.match(source,/aria-expanded=\{expandedPot === index\}/,"Chapeau card may expand for editing");
-assert.match(source,/aria-expanded=\{expandedGroup === index\}/,"Each pool card may expand for editing");
+assert.match(source,/className="mss-pot-modal mss-pot-edit-dialog"/,"Chapeau card opens an accessible floating editor");
+assert.match(source,/expandedPot !== null/,"Chapeau modal is controlled independently from the grid");
+assert.match(source,/expandedGroup !== null/,"Each group can open a floating editor");
+assert.match(source,/createManualGroups\(\)/,"Organizer can manually compose groups");
+assert.match(source,/onAssignmentsChange\(Array\.from\(/,"Manual composition begins with explicit empty groups");
+assert.match(source,/onModeChange\("manual"\)/,"Manual group editing persists as manual draw mode");
+assert.match(source,/if \(levelPotsEnabled\) onPotsChange\(currentPots\)/,"Seed hats must be preserved before entering manual edit");
 assert.match(source,/className="mss-pot-replace-button"/,"Direct player replacement");
 assert.match(source,/className="mss-pot-remove-button"/,"Direct player removal");
 assert.match(source,/className="mss-pot-card-add"/,"Direct add controls");
@@ -34,4 +39,4 @@ assert.match(responsive,/overflow-y:auto!important/,"Configuration uses bounded 
 assert.match(css,/\.mss-pot-editor-stepped/,"Compact competition step panels styled");
 assert.match(css,/\.mss-pot-avatar-strip/,"Avatar strips styled");
 assert.ok(!source.includes("beginMove(") && !source.includes("chooseDestination("),"Old multi-step exchange wizard removed");
-console.log("✅ Competition P2 UI contract — separate steps, seeded question, compact landscape/portrait, editable pools.");
+console.log("✅ Competition P7 UI contract — modals, manual draw, strict seed question and responsive layouts.");
