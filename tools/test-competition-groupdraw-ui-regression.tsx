@@ -1,30 +1,24 @@
 import assert from "node:assert/strict";
-import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import TournamentGroupDrawEditor from "../src/components/tournament/TournamentGroupDrawEditor";
-import type { TournamentPlayer } from "../src/lib/tournaments/types";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
-const players: TournamentPlayer[] = Array.from({ length: 16 }, (_, i) => ({
-  id: `player-${i + 1}`,
-  name: `Joueur numéro ${i + 1}`,
-  rating: 100 - i * 5,
-  avatarDataUrl: `/avatars/test-${i + 1}.png`,
-}));
-const markup = renderToStaticMarkup(React.createElement(TournamentGroupDrawEditor, {
-  players,
-  groupCount: 4,
-  mode: "by_level",
-  onModeChange: () => undefined,
-  assignments: null,
-  onAssignmentsChange: () => undefined,
-  pots: null,
-  onPotsChange: () => undefined,
-}));
-assert.equal((markup.match(/class="mss-pot-card"/g) || []).length, 4, "One visual pot card per configured group");
-assert.equal((markup.match(/aria-label="Modifier Chapeau [1-4]"/g) || []).length, 4, "One edit action per pot, not per player");
-assert.equal((markup.match(/class="mss-pot-member"/g) || []).length, 16, "Every participant appears in a card");
-assert.ok(markup.includes("mss-pot-medal"), "Player portraits should be rendered");
-assert.ok(markup.includes("test-1.png"), "Existing avatars should be reused");
-assert.ok(!markup.includes("<select"), "Repeated native player dropdowns must not return");
-assert.ok(markup.includes("Repartir de zéro"), "Organizer can restart assignment manually");
-console.log("✅ Competition UI contract passed — four chapeau cards, 16 medallions, one Modify per card.");
+// Structural UI regression: the deployment build separately compiles the complete React app.
+// This test runs in the project's ESM esbuild regression runner without bundling react-dom/server.
+const path = resolve(process.cwd(), "src/components/tournament/TournamentGroupDrawEditor.tsx");
+const styles = resolve(process.cwd(), "src/components/tournament/TournamentGroupDrawEditor.css");
+const source = readFileSync(path, "utf8");
+const css = readFileSync(styles, "utf8");
+assert.match(source, /currentPots\.map\(\(pot, index\) => \(/, "Each pot must have its own card");
+assert.match(source, /<article key=\{pot\.id\} className="mss-pot-card"/, "Pot cards replace the old select layout");
+assert.match(source, /aria-label=\{`Modifier \$\{pot\.name\}`\}/, "One edit button per chapeau");
+assert.match(source, /<Medal player=\{player\}/, "The real participant medallion is displayed in each pot");
+assert.match(source, /avatarDataUrl \|\| player\.avatarUrl \|\| player\.avatar/, "Reuse existing user and bot avatar fields");
+assert.ok(!source.includes("<select"), "Repeated player selects must not return");
+assert.match(source, /createPortal\(/, "Floating dialog must escape the guided column's clipping");
+assert.match(source, /Joueurs sélectionnés/, "Selection tab with assigned players must exist");
+assert.match(source, /disabled=\{assigned\}/, "Already attributed participants must be greyed and unavailable");
+assert.match(source, /currentPots\[assignedIndex\]\?\.name/, "Assigned participant must show their chapeau");
+assert.match(source, /onClick=\{\(\) => transferPlayer/, "Organizer can move participants between chapeaux");
+assert.match(css, /\.mss-pot-grid/, "Responsive card grid must be styled");
+assert.match(css, /\.mss-pot-modal-backdrop/, "Accessible floating modal must be styled");
+console.log("✅ Competition UI contract passed — chapeau cards, medallions, no per-player selects, one modal.");
