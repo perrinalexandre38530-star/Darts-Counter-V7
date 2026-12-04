@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createCompetitionPots, competitionPotCapacities, drawCompetitionGroups, validateGroupAssignments } from "../src/lib/tournaments/groupDraw";
 import { buildInitialMatches, createTournamentDraft } from "../src/lib/tournaments/engine";
 import { reassignPotPlayer, addPotPlayer, removePotPlayer, replacePotPlayer } from "../src/lib/tournaments/potAssignments";
+import { editCompetitionGroup } from "../src/lib/tournaments/groupEdits";
 import type { TournamentPlayer } from "../src/lib/tournaments/types";
 
 const players: TournamentPlayer[] = [
@@ -101,5 +102,50 @@ assert.deepEqual(exchanged.flatMap(p => p.playerIds).slice().sort(), ["p1", "p2"
 assert.throws(() => replacePotPlayer(full, "p1", "p2"), /même chapeau/);
 assert.throws(() => replacePotPlayer(full, "p1", "p1"), /autre joueur/);
 console.log("✅ Competition direct editing passed — add, remove, replace with free participant, one-click swap.");
+
+// Strict seed-pots: each pool receives at most ONE player from each hat.
+const sixteen = Array.from({length:16}, (_, i) => ({ id: `seed-${i}`, name: `Joueur ${i+1}`, rating: 100 - i }));
+const seedPots = createCompetitionPots(sixteen, 4);
+const seededGroups = drawCompetitionGroups(sixteen, 4, "by_level", { pots: seedPots, random: () => .48 }).groups;
+assert.equal(seededGroups.length, 4);
+assert.ok(seededGroups.every(g=>g.length===4));
+assert.deepEqual(validateGroupAssignments(sixteen.map(p=>p.id), seededGroups, 4, seedPots), []);
+for(const group of seededGroups){
+  assert.equal(new Set(group.map(id=>seedPots.findIndex(p=>p.playerIds.includes(id)))).size,4);
+}
+const invalidSeedGroups = seededGroups.map(g=>g.slice());
+const sameSeedDifferentPool = seedPots[0].playerIds[1];
+const holder = invalidSeedGroups.findIndex(g=>g.includes(sameSeedDifferentPool));
+const copySeed0 = seedPots[0].playerIds[0];
+const origin = invalidSeedGroups.findIndex(g=>g.includes(copySeed0));
+assert.notEqual(origin,holder);
+const targetId = invalidSeedGroups[holder][0];
+invalidSeedGroups[holder][0]=copySeed0;
+invalidSeedGroups[origin][invalidSeedGroups[origin].indexOf(copySeed0)]=targetId;
+assert.ok(validateGroupAssignments(sixteen.map(p=>p.id), invalidSeedGroups,4,seedPots).some(e=>e.includes("même chapeau")));
+assert.throws(()=>drawCompetitionGroups(sixteen,4,"manual",{manualGroups:invalidSeedGroups,pots:seedPots}),/même chapeau/);
+// 18 entrants in 4 hats cannot obey the one-per-pot rule; fail explicitly.
+assert.throws(()=>drawCompetitionGroups(eighteen,4,"by_level",{pots:fourPots}),/Choisis au moins 5 poules/);
+assert.deepEqual(validateGroupAssignments(eighteen.map(p=>p.id),
+  drawCompetitionGroups(eighteen,4,"random").groups,4),[]);
+const seed0a = seedPots[0].playerIds[0], seed0b=seedPots[0].playerIds[1];
+const otherPotId = seedPots[1].playerIds[0];
+const validSwap=editCompetitionGroup(seededGroups,{kind:"replace",incumbentId:seed0a,candidateId:seed0b},
+ {playerIds:sixteen.map(p=>p.id),pots:seedPots});
+assert.deepEqual(validateGroupAssignments(sixteen.map(p=>p.id),validSwap,4,seedPots),[]);
+assert.deepEqual(validateGroupAssignments(sixteen.map(p=>p.id),seededGroups,4,seedPots),[], "Original draw unchanged");
+assert.throws(()=>editCompetitionGroup(seededGroups,{kind:"replace",incumbentId:seed0a,candidateId:otherPotId},
+ {playerIds:sixteen.map(p=>p.id),pots:seedPots}),/même chapeau/);
+// A removed player can be added back; an incomplete schedule is never accepted at creation.
+const partial=editCompetitionGroup(seededGroups,{kind:"remove",playerId:seed0a},
+ {playerIds:sixteen.map(p=>p.id),pots:seedPots});
+assert.ok(validateGroupAssignments(sixteen.map(p=>p.id),partial,4,seedPots).some(e=>e.includes("non affecté")));
+const reinstated=editCompetitionGroup(partial,{kind:"add",playerId:seed0a,groupIndex:origin},
+ {playerIds:sixteen.map(p=>p.id),pots:seedPots});
+assert.deepEqual(validateGroupAssignments(sixteen.map(p=>p.id),reinstated,4,seedPots),[]);
+const noSeedSwap=editCompetitionGroup(seededGroups,{kind:"replace",incumbentId:seed0a,candidateId:otherPotId},
+ {playerIds:sixteen.map(p=>p.id)});
+assert.deepEqual(validateGroupAssignments(sixteen.map(p=>p.id),noSeedSwap,4),[]);
+console.log("✅ Competition strict seed-group invariant & editable pools passed.");
 
 console.log("✅ Competition draw regression passed — manual groups, seeded draw and groups_ko engine.");
