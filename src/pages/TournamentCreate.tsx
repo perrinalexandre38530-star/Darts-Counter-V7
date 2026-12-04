@@ -3239,12 +3239,15 @@ async function createTournament() {
   const groupPreviewPlayers = React.useMemo(() => {
     if (participantKind === "teams") return (teamsInput || []).map((t:any,i:number)=>({
       id: String(t.id || `team_${i+1}`), name: String(t.name || `Équipe ${i+1}`), rating: null,
+      avatarDataUrl: t.logo || t.logoDataUrl || t.avatar || t.avatarDataUrl || null,
     }));
     const selectedProfiles = profiles.filter((p:any)=>playerIds.includes(String(p.id))).map((p:any)=>({
       id: String(p.id), name: String(p.name || "Joueur"), rating: Number(avgMap[String(p.id)]) || null,
+      avatarDataUrl: p.avatar || p.avatarDataUrl || p.avatarUrl || null,
     }));
     const selectedBots = botsCatalog.filter((b:any)=>botIds.includes(String(b.id))).map((b:any,i:number)=>({
       id: `bot_${String(b.id)}_${i}`, name: String(b.name || "Bot"), rating: Number(b.avg3D) || null,
+      avatarDataUrl: b.avatar || b.avatarDataUrl || null,
     }));
     return [...selectedProfiles, ...selectedBots];
   }, [participantKind, teamsInput, profiles, playerIds, botsCatalog, botIds, avgMap]);
