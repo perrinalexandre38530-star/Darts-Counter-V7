@@ -108,7 +108,8 @@ export default function TournamentGroupDrawEditor({
 
   function openEditor(index: number) {
     setEditingIndex(index);
-    setModalTab("all");
+    // When the automatic seeding already assigned everyone, show where to move them first.
+    setModalTab(unassignedCount === 0 ? "selected" : "all");
     setSearch("");
   }
 
