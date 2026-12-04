@@ -189,6 +189,7 @@ function CompetitionCard({
   return (
     <div
       role="button"
+      className="msc-competition-card"
       tabIndex={0}
       onClick={onClick}
       onKeyDown={(e) => {
@@ -257,9 +258,9 @@ function CompetitionCard({
         <span
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
-          style={{ display: "inline-flex", position: "relative", zIndex: 4 }}
+          className="msc-competition-card-info" style={{ display: "inline-flex", position: "relative", zIndex: 4 }}
         >
-          <InfoDot title={tag} size={35} color={accent} glow={`${accent}77`} content={info} />
+          <InfoDot title={tag} size={35} color={accent} glow={`${accent}77`} content={info} disableAwenaTakeover />
         </span>
       </div>
 
@@ -395,7 +396,7 @@ export default function TournamentsHome({ store, go, params }: Props) {
 
         <aside className="msc-landscape-secondary msc-competitions-secondary">
           {entryMode === "menu" ? (
-            <div style={{ display: "grid", gap: 12 }}>
+            <div className="msc-competitions-menu-stack" style={{ display: "grid", gap: 12 }}>
               <CompetitionCard
                 tag={L("REPRENDRE", "RESUME", "REANUDAR")}
                 title={L("Reprendre une Compétition en cours", "Resume an Ongoing Competition", "Reanudar una competición en curso")}
