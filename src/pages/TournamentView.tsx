@@ -555,7 +555,7 @@ function Pill({ active, label, onClick, accent = "#ffcf57" }: any) {
 
 function Card({ title, subtitle, badge, children, accent = "#ffcf57", icon }: any) {
   return (
-    <div
+    <div className="mss-competition-card"
       style={{
         borderRadius: 18,
         padding: 14,
@@ -1865,7 +1865,7 @@ function StandingsTable({
 
   return (
     <div
-      className="dc-scroll-thin"
+      className="dc-scroll-thin mss-competition-standings-table"
       style={{
         width: "100%",
         overflowX: "auto",
@@ -4880,7 +4880,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const hideActions = publicSpectator || !!opts?.hideActions;
 
     return (
-      <div
+      <div className="mss-competition-match"
         key={m.id}
         onClick={clickable ? () => onOpenMatchDetails(m) : undefined}
         role={clickable ? "button" : undefined}
