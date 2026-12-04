@@ -28,7 +28,8 @@ export default function TournamentGroupDrawEditor({ players, groupCount, mode, o
   const roster = React.useMemo(() => new Map(players.map(p => [p.id, p])), [players]);
   const groups = assignments && assignments.length === count ? assignments : null;
   const invalid = groups ? validateGroupAssignments(players.map(p => p.id), groups, count) : [];
-  React.useEffect(() => { onAssignmentsChange(null); onPotsChange(null); setPicked(null); setNotice(""); }, [signature, count]);
+  // Keep the draw when this panel unmounts between guided steps.
+  // The parent validates stale rosters before creating any match.
 
   function draw(nextMode: GroupDrawMode) {
     try {
@@ -42,10 +43,18 @@ export default function TournamentGroupDrawEditor({ players, groupCount, mode, o
     }
   }
 
-  function moveTo(groupIndex: number) {
+  function moveTo(groupIndex: number, swapWith?: string) {
     if (!picked || !groups) return;
-    const updated = groups.map((group, i) => i === groupIndex ? [...group.filter(id => id !== picked), picked] : group.filter(id => id !== picked));
+    const origin = groups.findIndex(group => group.includes(picked));
+    if (origin === -1 || origin === groupIndex) { setPicked(null); return; }
+    // A replacement keeps the roster balanced: useful for reproducing actual draw sheets.
+    const updated = groups.map(group => group.slice());
+    updated[origin] = updated[origin].filter(id => id !== picked);
+    updated[groupIndex] = updated[groupIndex].filter(id => id !== swapWith);
+    updated[groupIndex].push(picked);
+    if (swapWith) updated[origin].push(swapWith);
     onAssignmentsChange(updated);
+    onModeChange("manual");
     setPicked(null);
   }
 
@@ -65,7 +74,7 @@ export default function TournamentGroupDrawEditor({ players, groupCount, mode, o
     <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
       {([["random","Aléatoire"],["by_level","Par niveau"],["manual","Manuel"]] as const).map(([value,label]) =>
         <button key={value} type="button" aria-pressed={mode===value} style={{ ...button, borderColor: mode===value ? "#e1b45a" : "rgba(255,255,255,.2)", background:mode===value?"#503b18":"#142238" }}
-          onClick={() => { onModeChange(value); onAssignmentsChange(null); setNotice(""); }}>{label}</button>)}
+          onClick={() => { onModeChange(value); if (value !== mode) onAssignmentsChange(null); setNotice(""); }}>{label}</button>)}
     </div>
     {mode !== "random" && <div style={{ display: "grid", gap: 8 }}>
       <strong style={{ color: "#e1b45a", fontSize: 12 }}>CHAPEAUX MODIFIABLES</strong>
@@ -87,13 +96,13 @@ export default function TournamentGroupDrawEditor({ players, groupCount, mode, o
     {groups && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 9 }}>
       {groups.map((group,i)=><div key={i} style={{ background: "#101e30", borderRadius: 12, padding: 10, display: "grid", alignContent: "start", gap: 6 }}>
         <strong style={{ fontSize: 12, color: "#e1b45a" }}>POULE {String.fromCharCode(65+i)} · {group.length}</strong>
-        {group.map(id=><button type="button" key={id} onClick={() => { onModeChange("manual"); setPicked(picked===id?null:id); }}
+        {group.map(id=><button type="button" key={id} onClick={() => { if (picked && picked!==id) moveTo(i,id); else { onModeChange("manual"); setPicked(picked===id?null:id); } }}
           style={{ ...chip, borderColor: picked===id?"#48bad4":"rgba(255,255,255,.12)" }} aria-pressed={picked===id}>{roster.get(id)?.name || id}</button>)}
-        {picked && !group.includes(picked) && <button type="button" style={{ ...button, color: "#9ce3ce" }} onClick={() => moveTo(i)}>Placer ici</button>}
+        {picked && !group.includes(picked) && <button type="button" style={{ ...button, color: "#9ce3ce" }} onClick={() => moveTo(i)}>Déplacer ici</button>}
       </div>)}
     </div>}
     {invalid.length>0 && <p role="alert" style={{ margin:0, fontSize: 11, color:"#ffb28e" }}>{invalid.join(" ")}</p>}
     {notice && <p role="alert" style={{ margin:0, fontSize:11,color:"#ffb28e" }}>{notice}</p>}
-    <p style={{ margin:0, fontSize:11, color:"#a9b5c7" }}>Toute composition doit contenir exactement les inscrits, sans doublons, avec des poules équilibrées. La validation définitive se fait à la création du tournoi.</p>
+    <p style={{ margin:0, fontSize:11, color:"#a9b5c7" }}>Composition manuelle : sélectionne un joueur puis un autre pour les échanger entre poules. Tu peux aussi déplacer un joueur vers une autre poule. Tous les inscrits doivent être présents sans doublon et les poules équilibrées.</p>
   </section>;
 }
