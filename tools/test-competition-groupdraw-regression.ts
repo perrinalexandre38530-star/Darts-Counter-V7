@@ -119,7 +119,7 @@ const holder = invalidSeedGroups.findIndex(g=>g.includes(sameSeedDifferentPool))
 const copySeed0 = seedPots[0].playerIds[0];
 const origin = invalidSeedGroups.findIndex(g=>g.includes(copySeed0));
 assert.notEqual(origin,holder);
-const targetId = invalidSeedGroups[holder][0];
+const targetId = invalidSeedGroups[holder].find(id => !seedPots[0].playerIds.includes(id))!;
 invalidSeedGroups[holder][0]=copySeed0;
 invalidSeedGroups[origin][invalidSeedGroups[origin].indexOf(copySeed0)]=targetId;
 assert.ok(validateGroupAssignments(sixteen.map(p=>p.id), invalidSeedGroups,4,seedPots).some(e=>e.includes("même chapeau")));
@@ -129,7 +129,7 @@ assert.throws(()=>drawCompetitionGroups(eighteen,4,"by_level",{pots:fourPots}),/
 assert.deepEqual(validateGroupAssignments(eighteen.map(p=>p.id),
   drawCompetitionGroups(eighteen,4,"random").groups,4),[]);
 const seed0a = seedPots[0].playerIds[0], seed0b=seedPots[0].playerIds[1];
-const otherPotId = seedPots[1].playerIds[0];
+const otherPotId = seedPots[1].playerIds.find(id=>!seededGroups[origin].includes(id))!;
 const validSwap=editCompetitionGroup(seededGroups,{kind:"replace",incumbentId:seed0a,candidateId:seed0b},
  {playerIds:sixteen.map(p=>p.id),pots:seedPots});
 assert.deepEqual(validateGroupAssignments(sixteen.map(p=>p.id),validSwap,4,seedPots),[]);
