@@ -34,7 +34,7 @@ jobs:
         run: npx vite build
       - name: Launch isolated local web preview
         run: |
-          nohup npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/competition-vite.log 2>&1 &
+          nohup npx vite preview --host 0.0.0.0 --port 4173 --strictPort > /tmp/competition-vite.log 2>&1 &
           for i in {1..30}; do
             if curl -fsS http://127.0.0.1:4173/ > /dev/null; then exit 0; fi
             sleep 2
@@ -56,7 +56,7 @@ jobs:
           done
           echo "Pinggy unavailable; trying localtunnel"
           cat /tmp/competition-pinggy.log
-          nohup npx -y localtunnel --port 4173 --host https://localtunnel.me > /tmp/competition-localtunnel.log 2>&1 &
+          nohup npx -y localtunnel --port 4173 --local-host 127.0.0.1 --host https://localtunnel.me > /tmp/competition-localtunnel.log 2>&1 &
           for i in {1..50}; do
             URL=$(grep -Eo 'https://[a-zA-Z0-9-]+[.]loca[.]lt' /tmp/competition-localtunnel.log | head -n 1 || true)
             if [ -n "$URL" ]; then
@@ -64,7 +64,17 @@ jobs:
               PASS=$(curl -fsSL --max-time 15 https://loca.lt/mytunnelpassword || true)
               echo "Tunnel access password (if prompted): $PASS" >> preview-url.txt
               echo "LIVE PREVIEW: $URL"
-              exit 0
+              for attempt in {1..15}; do
+                status=$(curl -sS -o /tmp/public-preview-check.html -w '%{http_code}' --max-time 10 -H 'bypass-tunnel-reminder: true' "$URL/" || true)
+                if [ "$status" = "200" ] && grep -q '<html' /tmp/public-preview-check.html; then
+                  echo "External preview verified: HTTP $status"
+                  exit 0
+                fi
+                echo "External preview not ready: HTTP $status"
+                sleep 3
+              done
+              echo "Preview link could not be verified"
+              exit 1
             fi
             sleep 2
           done
