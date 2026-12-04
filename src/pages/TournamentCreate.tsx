@@ -5165,7 +5165,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
     return (
       <div
-        className={`container msc-landscape-page-shell msc-competition-create-layout ${currentGuidedKey === "type" ? "msc-competition-create-type-step" : ""} ${currentGuidedKey.startsWith("pools_") ? "msc-competition-create-pool-step" : ""}`}
+        className={`container msc-landscape-page-shell msc-competition-create-layout ${currentGuidedKey === "type" ? "msc-competition-create-type-step" : ""} ${currentGuidedKey === "rules" ? "msc-competition-create-rules-step" : ""} ${currentGuidedKey === "recap" ? "msc-competition-create-recap-step" : ""} ${currentGuidedKey.startsWith("pools_") ? "msc-competition-create-pool-step" : ""}`}
         style={{
           padding: 16,
           paddingBottom: 96,
@@ -5904,25 +5904,75 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         ) : null}
 
         {currentGuidedKey === "recap" ? (
-          <Section title={guidedStepTitle("recap", "Récapitulatif")} subtitle="Vérifie puis crée la compétition." accent={primary} watermark={kindWatermark}>
-            <div style={{ display: "grid", gap: 9, fontSize: 13, lineHeight: 1.35 }}>
-              <div><b style={{ color: primary }}>Nom :</b> {name || "—"}</div>
-              <div><b style={{ color: primary }}>Type :</b> {guidedKindLabel}</div>
-              <div><b style={{ color: primary }}>Sport :</b> {sportLabel}</div>
-              <div><b style={{ color: primary }}>Source :</b> {source === "online" ? "Online" : "Local"}</div>
-              <div><b style={{ color: primary }}>Portée :</b> {competitionScope === "team" ? "ORGANISATION" : competitionScope === "online" ? "ONLINE" : "LOCAL"}</div>
-              <div><b style={{ color: primary }}>Participants :</b> {competitionScope === "online" && enrollmentPolicy !== "fixed" ? `Inscriptions ${enrollmentPolicy === "open" ? "ouvertes" : enrollmentPolicy === "approval" ? "sur validation" : "sur invitation"} · ${totalSelectedIds.length} inscrit(s) initial(aux)` : isParticipantlessLeague ? "Dynamiques, ajoutés par les parties" : participantKind === "teams" && !isPetanque ? (teamsInput || []).length : isPetanque && petanqueEntry === "teams" ? petanqueTeamsCountEffective : totalSelectedIds.length}</div>
-              <div><b style={{ color: primary }}>Format :</b> {mode === "challenge" ? (challengeCompetitionFormat === "objectives" ? "Championnat objectifs" : challengeCompetitionFormat === "duels" ? "Confrontations" : challengeCompetitionFormat === "free" ? "Compétition libre" : "Ligues & divisions") : isLeagueMulti ? "Ligue MULTI" : isLeague ? (leagueFormat === "return" ? "Aller / retour" : leagueFormat === "free" ? "Saison libre" : "Championnat simple") : (TYPE_INFO[format] ? format : "—")}</div>
-              {isLeagueMulti ? <div><b style={{ color: primary }}>Barème :</b> {parsedLeagueMultiPoints.map((p, idx) => `${idx + 1}${idx === 0 ? "er" : "e"}=${p}`).join(" · ")} · puis 0 pt</div> : null}
-              <div><b style={{ color: primary }}>Identité :</b> {competitionAvatar ? "Logo OK" : "Sans logo"} · {competitionCover ? "Couverture OK" : "Sans couverture"}</div>
-              {selectedNames.length ? <div style={{ opacity: .78 }}>Aperçu : {selectedNames.join(", ")}{selectedNames.length >= 6 ? "…" : ""}</div> : null}
-            </div>
-            {!canCreate ? (
-              <div style={{ marginTop: 10, fontSize: 12, opacity: .75 }}>
-                ⚠️ {isParticipantlessLeague ? "Nom requis pour créer cette ligue." : isPetanque ? `Nom + au moins ${petanqueMinPlayers} joueurs / équipes valides.` : "Nom + au moins 2 participants."}
+          <Section title={guidedStepTitle("recap", "Récapitulatif")}
+            subtitle="Vérifie les paramètres, les joueurs et les poules avant validation."
+            accent={primary} watermark={kindWatermark}>
+            <div className="mss-comp-recap-layout">
+              <div className="mss-comp-recap-hero">
+                <div>
+                  <span className="mss-comp-recap-kicker">{isLeague ? "CHAMPIONNAT" : "TOURNOI"} · {sportLabel.toUpperCase()}</span>
+                  <h3>{name || "Compétition sans nom"}</h3>
+                  <p>{mode ? String(MODE_LABEL[mode] || mode) : sportLabel} · {competitionScope === "team" ? "Organisation" : competitionScope === "online" ? "En ligne" : "Local"}</p>
+                </div>
+                <span className={`mss-comp-recap-status ${canCreate ? "ready" : "incomplete"}`}>
+                  {canCreate ? "✓ PRÊT À CRÉER" : "À COMPLÉTER"}
+                </span>
               </div>
-            ) : null}
-            
+              <div className="mss-comp-recap-facts">
+                <div><small>FORMAT</small><strong>{
+                  isLeague ? (leagueFormat === "return" ? "Aller / retour" : leagueFormat === "free" ? "Saison libre" : leagueFormat === "multi" ? "Ligue multi" : "Championnat simple") :
+                  format === "groups_ko" ? "Poules + élimination" : format === "round_robin" ? "Championnat" :
+                  format === "double_ko" ? "Double élimination" : "Élimination directe"
+                }</strong></div>
+                <div><small>PARTICIPANTS</small><strong>{participantKind === "teams" ? (teamsInput || []).length : totalSelectedIds.length}</strong></div>
+                <div><small>RENCONTRES</small><strong>BO{bestOf}</strong></div>
+                <div><small>IDENTITÉ</small><strong>{competitionAvatar ? "Logo ✓" : "Logo —"} · {competitionCover ? "Bannière ✓" : "Bannière —"}</strong></div>
+              </div>
+              {format === "groups_ko" && !isLeague && !isPetanque ? (
+                <div className="mss-comp-recap-draw">
+                  <div className="mss-comp-recap-section-heading">
+                    <strong>Composition des poules</strong>
+                    <span>{groupAssignments?.length || 0} / {computedGroups} poules · {levelPotsEnabled ? "Avec chapeaux" : "Tirage libre"}</span>
+                  </div>
+                  {groupAssignments?.length ? (
+                    <div className="mss-comp-recap-groups">
+                      {groupAssignments.map((group,index)=> (
+                        <div className="mss-comp-recap-group" key={index}>
+                          <div className="mss-comp-recap-group-head">
+                            <strong>POULE {String.fromCharCode(65+index)}</strong><small>{group.length} joueur(s)</small>
+                          </div>
+                          <div className="mss-comp-recap-player-list">
+                            {group.map(id => {
+                              const player = groupPreviewPlayers.find(p => String(p.id) === String(id));
+                              const originPot = levelPotsEnabled ? (groupPots || createCompetitionPots(groupPreviewPlayers as any, computedGroups,
+                                Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])))).find(p => p.playerIds.includes(id)) : null;
+                              return <div key={id} className="mss-comp-recap-player">
+                                <span className="mss-comp-recap-avatar">
+                                  {player?.avatarDataUrl ? <img src={String(player.avatarDataUrl)} alt="" loading="lazy"/> :
+                                    <span>{String(player?.name || "?").slice(0,1).toUpperCase()}</span>}
+                                </span>
+                                <span className="mss-comp-recap-player-name">{player?.name || id}</span>
+                                {originPot ? <small className="mss-comp-recap-pot">{originPot.name}</small> : null}
+                              </div>;
+                            })}
+                            {group.length === 0 && <span className="mss-comp-recap-empty">Poule non composée</span>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p className="mss-comp-recap-empty">Le tirage des poules n'a pas encore été effectué.</p>}
+                </div>
+              ) : null}
+              {format !== "groups_ko" && selectedNames.length > 0 ? (
+                <div className="mss-comp-recap-draw">
+                  <div className="mss-comp-recap-section-heading"><strong>Participants</strong></div>
+                  <p className="mss-comp-recap-names">{selectedNames.join(" · ")}</p>
+                </div>
+              ) : null}
+              {!canCreate && <p className="mss-comp-recap-warning" role="status">
+                La configuration n'est pas terminée. Reviens sur les étapes numérotées pour compléter les informations nécessaires.
+              </p>}
+            </div>
           </Section>
         ) : null}
 
