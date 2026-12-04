@@ -5918,3 +5918,17 @@ html[data-msc-orientation="landscape"]
    bottom:auto!important;
  }
 }
+
+
+/* P4 — priorité explicite sur les anciens masques 7 % et largeurs forcées V4/V5. */
+html[data-msc-orientation="landscape"] .msc-competitions-header > .msc-competition-ticker-frame{
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ overflow:visible!important;
+}
+html[data-msc-orientation="landscape"] .msc-competitions-header .msc-competition-ticker-image{
+ width:auto!important;height:calc(100% - 6px)!important;
+ max-width:100%!important;max-height:100%!important;
+ object-fit:contain!important;object-position:center!important;
+ -webkit-mask-image:none!important;mask-image:none!important;
+ border-radius:clamp(10px,1.2vw,17px)!important;
+}
