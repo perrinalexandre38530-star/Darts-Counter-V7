@@ -1,0 +1,24 @@
+name: Competition group draw regression
+on:
+  push:
+    branches:
+      - feature/competition-modernisation-2026-12
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Verify tournament engine draw and regression
+        run: node ./tools/run-ts-regressions.mjs --only tools/test-competition-groupdraw-regression.ts
+      - name: Build preview assets
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: npx vite build
