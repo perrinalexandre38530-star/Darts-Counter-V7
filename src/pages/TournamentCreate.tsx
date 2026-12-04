@@ -5306,7 +5306,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               aria-label={`Aide : ${guidedSteps[step]}`} title="Aide pour cette étape">?</button>
           </div>
         </div>
-        <div className="mss-comp-guided-step-scroll" key={currentGuidedKey}>
+        <div className="mss-comp-guided-step-scroll" key={currentGuidedKey} role="region" tabIndex={0}\n          aria-label={`Contenu défilant de l’étape ${guidedStepSafe + 1} : ${guidedSteps[guidedStepSafe]}`} >
         {currentGuidedKey === "type" ? (
           <Section title={guidedStepTitle("type", "Type de compétition")} subtitle={isLeague ? "Choisir un nom de ligue" : "Choisir un nom de tournoi"} accent={primary} watermark={kindWatermark}>
             <div style={{ display: "grid", gap: 14 }}>
