@@ -2,32 +2,29 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-// Structural UI regression: the deployment build separately compiles the complete React app.
-// The project regression runner reads source without bundling react-dom/server.
-const path = resolve(process.cwd(), "src/components/tournament/TournamentGroupDrawEditor.tsx");
-const styles = resolve(process.cwd(), "src/components/tournament/TournamentGroupDrawEditor.css");
-const source = readFileSync(path, "utf8");
-const css = readFileSync(styles, "utf8");
-
-assert.match(source, /currentPots\.map\(\(pot, index\) =>/, "One visual pot card per configured chapeau");
-assert.match(source, /<article key=\{pot\.id\} className="mss-pot-card"/, "Use individual chapeau cards");
-assert.match(source, /<Medal player=\{player\}/, "Show player medallions");
+// Structural UI guard; GitHub workflow separately runs an actual Vite production build.
+const source = readFileSync(resolve(process.cwd(), "src/components/tournament/TournamentGroupDrawEditor.tsx"), "utf8");
+const css = readFileSync(resolve(process.cwd(), "src/components/tournament/TournamentGroupDrawEditor.css"), "utf8");
+assert.match(source, /currentPots\.map\(\(pot, index\) =>/, "One visual card per chapeau");
+assert.match(source, /<article key=\{pot\.id\} className="mss-pot-card"/, "Chapeau card layout");
+assert.match(source, /<Medal player=\{player\}/, "Existing portrait medallions");
 assert.match(source, /avatarDataUrl \|\| player\.avatarUrl \|\| player\.avatar/, "Reuse original profile avatars");
-assert.equal((source.match(/<select/g) || []).length, 2, "Only group count controls use selects");
-assert.match(source, /aria-label=\{"Remplacer " \+ player\.name\}/, "Replace is direct on each existing player");
-assert.match(source, /onClick=\{\(\) => removePlayer\(id\)\}/, "Remove is direct on each existing player");
-assert.match(source, /openPicker\(\{ type: "add", potIndex: index \}\)/, "A single add action per chapeau");
-assert.match(source, /disabled=\{full \|\| availablePlayers\.length === 0\}/, "Cannot overfill a chapeau");
-assert.match(source, /createPortal\(/, "Candidate picker must float outside the scrolling wizard");
+assert.equal((source.match(/<select/g) || []).length, 2, "Only group-count controls use select, never each player");
+assert.match(source, /mss-pot-add/, "Card has Add");
+assert.match(source, /mss-pot-replace/, "Card has Replace per occupied slot");
+assert.match(source, /mss-pot-remove/, "Card has direct Remove");
+assert.match(source, /onClick=\{\(\) => remove\(player\)\}/, "Removal requires only one click");
+assert.match(source, /onClick=\{\(\) => edit\(index, id\)\}/, "Replacement opens the single picker");
+assert.match(source, /replacePotPlayer\(currentPots, picker\.replaceId, candidate\.id\)/, "Replacement is an atomic one-tap swap");
+assert.match(source, /addPotPlayer\(currentPots, player\.id, picker\.potIndex, capacityFor\(picker\.potIndex\)\)/, "Add respects capacity");
+assert.match(source, /players\.filter\(p => !assignedById\.has\(p\.id\)\)/, "Available list excludes selected");
 assert.match(source, /Joueurs disponibles/, "List of free players");
-assert.match(source, /Joueurs sélectionnés — autres chapeaux/, "List of assigned players from the other chapeaux");
-assert.match(source, /players\.filter\(player => !assignmentsByPlayer\.has\(player\.id\)\)/, "Assigned players disappear from the available list");
-assert.match(source, /replacePotPlayer\(currentPots, picker\.playerId, candidateId\)/, "One tap performs replacement or swap");
-assert.match(source, /addPotPlayer\(currentPots, candidateId, picker\.potIndex, capacityFor\(picker\.potIndex\)\)/, "Add obeys pot capacity");
-assert.match(source, /groupCountMode === "manual"/, "Group count can be set manually");
-assert.ok(!source.includes("chooseDestination("), "No multi-step destination selection");
-assert.ok(!source.includes("movingPlayerId"), "No old multi-step move wizard");
-assert.ok(!source.includes("changePotCount("), "Pot count follows group count");
-assert.match(css, /\.mss-pot-simple-member/, "Readable inline card actions");
-assert.match(css, /\.mss-pot-picker-option/, "Large click targets in the one-step candidate picker");
+assert.match(source, /Joueurs des autres chapeaux/, "Replace can use a player from another pot");
+assert.match(source, /createPortal\(/, "Candidate picker must float outside the scrolling wizard");
+assert.match(source, /groupCountMode === "manual"/, "Auto/manual group count remains configurable");
+assert.ok(!source.includes("chooseDestination("), "Old multi-step destination screen is gone");
+assert.ok(!source.includes("movingPlayerId"), "Old move wizard is gone");
+assert.ok(!source.includes("changePotCount("), "Number of pots is controlled by number of groups");
+assert.match(css, /\.mss-pot-member/, "Readable inline card actions");
+assert.match(css, /\.mss-pot-picker-player/, "Large click targets for replacement candidates");
 console.log("✅ Competition UI simplified: one-click add, remove, replace or swap; no intermediate destination wizard.");
