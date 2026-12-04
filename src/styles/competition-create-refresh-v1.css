@@ -344,3 +344,119 @@
  .msc-competition-create-layout .mss-comp-scope-card small{display:none;}
  .msc-competition-create-layout .mss-comp-guided-footer button{min-height:41px!important;}
 }
+
+
+/* COMPÉTITIONS P5 — rituel de configuration : colonne progression COMPACTE,
+   contenu principal plein cadre et CTA attaché au pied, jamais au flux scrollé. */
+.msc-competition-create-layout>.msc-competition-create-primary{
+ align-content:start!important;justify-content:flex-start!important;align-items:stretch!important;
+ overflow:hidden!important;
+}
+.msc-competition-create-layout .msc-competition-create-primary>.mss-comp-guided-side-summary{
+ display:flex!important;flex-direction:column!important;justify-content:flex-start!important;
+ align-items:stretch!important;align-content:start!important;
+ flex:0 0 auto!important;width:100%!important;height:auto!important;max-height:none!important;
+ min-height:0!important;margin:0!important;
+ padding:clamp(10px,1.15vw,16px)!important;
+ gap:clamp(6px,1vh,10px)!important;border-radius:16px!important;
+ overflow:visible!important;
+}
+.msc-competition-create-layout .mss-comp-guided-side-summary .mss-comp-guided-steps{
+ width:100%!important;max-width:100%!important;
+ display:flex!important;flex-wrap:wrap!important;justify-content:flex-start!important;
+ gap:5px!important;flex:0 0 auto!important;
+ margin:7px 0 0!important;padding:5px 0 0!important;
+ overflow:visible!important;
+ border-top:1px solid rgba(238,196,105,.14);
+}
+.msc-competition-create-layout .mss-comp-guided-side-summary .mss-comp-guided-tab{
+ flex:1 0 39px!important;max-width:56px!important;
+ min-width:38px!important;min-height:44px!important;height:auto!important;
+ padding:5px 3px!important;gap:2px!important;
+ border-radius:12px!important;
+}
+.msc-competition-create-layout .mss-comp-guided-side-summary .mss-comp-guided-tab svg{
+ width:18px!important;height:18px!important;
+}
+.msc-competition-create-layout .mss-comp-guided-side-summary .mss-comp-guided-tab-caption{
+ font-size:9px!important;
+}
+.msc-competition-create-layout .mss-comp-guided-side-summary .mss-comp-guided-step-title{
+ font-size:clamp(17px,1.6vw,22px)!important;letter-spacing:-.02em;
+}
+.msc-competition-create-layout>.msc-competition-create-secondary{
+ height:100%!important;min-height:0!important;overflow:hidden!important;
+}
+.msc-competition-create-layout .mss-comp-guided-step-scroll{
+ display:flex!important;flex-direction:column!important;min-height:0!important;
+ padding:0 4px 10px 0!important;
+}
+.msc-competition-create-type-step .mss-comp-guided-step-scroll>.mss-comp-section{
+ display:flex!important;flex:1 0 auto!important;flex-direction:column!important;
+ width:100%!important;min-height:100%!important;max-width:100%!important;
+ border-radius:17px!important;
+}
+.msc-competition-create-type-step .mss-comp-guided-step-scroll>.mss-comp-section>div:last-child{
+ display:flex!important;flex:1 1 auto!important;min-height:0!important;flex-direction:column!important;
+ justify-content:space-between!important;
+}
+.msc-competition-create-type-step .mss-comp-guided-step-scroll>.mss-comp-section>div:last-child>div:last-child{
+ display:grid!important;flex:1 1 auto!important;min-height:0!important;
+ grid-template-rows:auto minmax(150px,1fr) auto!important;
+ align-content:stretch!important;gap:clamp(9px,1.7vh,17px)!important;
+}
+.msc-competition-create-type-step .mss-comp-guided-step-scroll .mss-comp-scope-grid{
+ min-height:0!important;align-items:stretch!important;
+}
+.msc-competition-create-type-step .mss-comp-guided-step-scroll .mss-comp-scope-card{
+ min-height:clamp(110px,21vh,210px)!important;height:100%!important;
+}
+.msc-competition-create-layout .mss-comp-guided-footer{
+ position:relative!important;bottom:0!important;
+ flex:0 0 auto!important;z-index:10!important;
+ margin:0!important;width:100%!important;
+ padding:9px 0 max(8px,env(safe-area-inset-bottom,0px))!important;
+ box-shadow:0 -10px 22px rgba(0,0,0,.37)!important;
+}
+@media (orientation:landscape){
+ html[data-msc-orientation="landscape"] .msc-competition-create-layout>.msc-competition-create-primary{
+   display:flex!important;flex-direction:column!important;gap:0!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competition-create-layout .msc-competition-create-primary>.mss-comp-guided-side-summary{
+   display:flex!important;flex:0 0 auto!important;height:auto!important;
+   min-height:0!important;max-height:calc(100% - 6px)!important;
+   overflow-y:auto!important;align-content:start!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competition-create-layout .msc-competition-create-secondary{
+   display:flex!important;flex-direction:column!important;overflow:hidden!important;
+ }
+}
+@media (orientation:landscape) and (max-height:560px){
+ .msc-competition-create-layout .mss-comp-guided-side-summary .mss-comp-guided-steps{gap:3px!important;}
+ .msc-competition-create-layout .mss-comp-guided-side-summary .mss-comp-guided-tab{
+   min-height:36px!important;max-height:39px!important;padding:3px!important;
+ }
+ .msc-competition-create-layout .mss-comp-guided-side-summary .mss-comp-guided-sidebar-counts{display:none!important;}
+ .msc-competition-create-type-step .mss-comp-guided-step-scroll>.mss-comp-section>div:last-child>div:last-child{
+   grid-template-rows:auto minmax(105px,1fr) auto!important;
+ }
+ .msc-competition-create-type-step .mss-comp-guided-step-scroll .mss-comp-scope-card{
+   min-height:105px!important;
+ }
+}
+@media (orientation:portrait){
+ .msc-competition-create-layout .msc-competition-create-primary>.mss-comp-guided-side-summary{
+   display:none!important;
+ }
+ .msc-competition-create-layout .mss-comp-guided-step-scroll>.mss-comp-section{
+   min-height:auto!important;
+ }
+ .msc-competition-create-layout .mss-comp-scope-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
+ .msc-competition-create-layout .mss-comp-guided-footer{
+   position:relative!important;
+   padding-bottom:max(8px,env(safe-area-inset-bottom,0px))!important;
+ }
+ .msc-competition-create-type-step .mss-comp-guided-step-scroll>.mss-comp-section>div:last-child>div:last-child{
+   grid-template-rows:auto minmax(115px,1fr) auto!important;
+ }
+}
