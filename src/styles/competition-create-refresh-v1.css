@@ -491,3 +491,155 @@
    max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
  }
 }
+
+
+/* COMPÉTITIONS P6 — résumé vivant dans la colonne gauche, progression numérotée
+   dans le bandeau Type / Identité / etc. (paysage ET portrait). */
+.msc-competition-create-layout .mss-comp-guided-workspace-bar{
+  display:flex!important;align-items:center!important;justify-content:space-between!important;
+  flex:0 0 auto!important;min-height:51px!important;gap:clamp(5px,.8vw,10px)!important;
+  padding:6px clamp(6px,1vw,12px)!important;
+  overflow:hidden!important;
+}
+.msc-competition-create-layout .mss-comp-guided-workspace-title{
+  flex:0 0 auto!important;max-width:clamp(75px,11vw,155px)!important;
+  font-size:clamp(13px,1.5vw,17px)!important;
+  line-height:1.15!important;white-space:nowrap!important;
+  overflow:hidden!important;text-overflow:ellipsis!important;
+}
+.msc-competition-create-layout .mss-comp-guided-workspace-title small{
+  display:block!important;font-size:10px!important;
+  padding-left:0!important;margin-top:3px!important;
+}
+.msc-competition-create-layout .mss-comp-guided-header-steps{
+  display:flex!important;align-items:center!important;justify-content:flex-start!important;
+  flex:1 1 0%!important;min-width:0!important;max-width:100%!important;
+  height:39px!important;gap:clamp(3px,.5vw,7px)!important;
+  overflow-x:auto!important;overflow-y:hidden!important;
+  scrollbar-width:none!important;scroll-behavior:smooth!important;
+  overscroll-behavior-x:contain!important;
+  padding:3px 2px!important;
+}
+.msc-competition-create-layout .mss-comp-guided-header-steps::-webkit-scrollbar{display:none!important;}
+.msc-competition-create-layout .mss-comp-guided-step-number{
+  display:grid!important;place-items:center!important;
+  flex:0 0 clamp(25px,2.4vw,32px)!important;
+  width:clamp(25px,2.4vw,32px)!important;height:clamp(25px,2.4vw,32px)!important;
+  min-width:25px!important;min-height:25px!important;
+  padding:0!important;margin:0!important;
+  background:rgba(35,47,63,.95)!important;
+  border:1px solid rgba(220,229,242,.21)!important;
+  border-radius:9px!important;
+  color:#e4ebf6!important;font-size:12px!important;font-weight:900!important;
+  cursor:pointer;box-shadow:none!important;
+}
+.msc-competition-create-layout .mss-comp-guided-step-number[data-complete="true"]{
+  border-color:rgba(255,201,125,.53)!important;
+  color:#fbd190!important;background:rgba(89,65,41,.52)!important;
+}
+.msc-competition-create-layout .mss-comp-guided-step-number[aria-current="step"]{
+  border-color:#ffa6d8!important;
+  color:#090e18!important;
+  background:linear-gradient(135deg,#fc8bd4,#ffe5a7)!important;
+  box-shadow:0 0 12px rgba(255,141,216,.36)!important;
+}
+.msc-competition-create-layout .mss-comp-guided-step-number:focus-visible{
+  outline:2px solid #ffd78f;outline-offset:2px;
+}
+.msc-competition-create-layout .mss-comp-guided-workspace-actions{
+  flex:0 0 auto!important;gap:clamp(3px,.5vw,7px)!important;
+}
+.msc-competition-create-layout .mss-comp-guided-workspace-actions button{
+  min-width:clamp(29px,3vw,35px)!important;width:clamp(29px,3vw,35px)!important;
+  height:clamp(29px,3vw,35px)!important;padding:0!important;
+}
+.msc-competition-create-layout .msc-competition-create-primary>.mss-comp-guided-side-summary{
+  display:flex!important;flex-direction:column!important;
+  flex:1 1 auto!important;min-height:0!important;max-height:100%!important;
+  height:100%!important;overflow:hidden!important;
+  background:linear-gradient(170deg,rgba(31,35,48,.93),rgba(12,21,34,.97))!important;
+  border:1px solid rgba(246,202,120,.31)!important;
+  padding:clamp(12px,1.25vw,19px)!important;gap:clamp(8px,1.2vh,14px)!important;
+}
+.msc-competition-create-layout .mss-comp-summary-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  flex:0 0 auto;min-width:0;padding:0 0 11px;
+  border-bottom:1px solid rgba(243,201,120,.25);
+}
+.msc-competition-create-layout .mss-comp-summary-heading span{
+  font-size:clamp(11px,1.12vw,14px);font-weight:1000;
+  color:#f9d78d;letter-spacing:.055em;
+}
+.msc-competition-create-layout .mss-comp-summary-heading small{
+  flex:0 0 auto;font-size:11px;font-weight:900;color:#d9e2f1;
+}
+.msc-competition-create-layout .mss-comp-summary-groups{
+  flex:1 1 auto;min-height:0;display:grid;align-content:start;
+  gap:clamp(10px,1.8vh,19px);overflow-y:auto;overflow-x:hidden;
+  scrollbar-width:thin;padding:0 3px 8px 0;
+}
+.msc-competition-create-layout .mss-comp-summary-group{
+  display:grid;gap:5px;min-width:0;
+}
+.msc-competition-create-layout .mss-comp-summary-group-label{
+  color:#ffe09f;font-size:11px;font-weight:900;text-transform:uppercase;
+  letter-spacing:.04em;margin-bottom:3px;
+}
+.msc-competition-create-layout .mss-comp-summary-row{
+  display:grid;grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr);
+  column-gap:6px;align-items:start;min-width:0;
+  font-size:clamp(10px,.95vw,12px);line-height:1.4;
+}
+.msc-competition-create-layout .mss-comp-summary-row span{color:#a7b6c8;min-width:0;}
+.msc-competition-create-layout .mss-comp-summary-row strong{
+  color:#f3f5fa;font-size:inherit;font-weight:800;
+  min-width:0;overflow-wrap:anywhere;text-align:right;
+}
+@media (orientation:landscape){
+ html[data-msc-orientation="landscape"] .msc-competition-create-layout .msc-competition-create-primary>.mss-comp-guided-side-summary{
+  flex:1 1 auto!important;height:100%!important;max-height:100%!important;
+  overflow:hidden!important;align-content:start!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competition-create-layout>.msc-competition-create-primary{
+  height:100%!important;min-height:0!important;
+ }
+}
+@media (orientation:portrait){
+ .msc-competition-create-layout>.msc-competition-create-primary{
+  display:none!important;
+ }
+ .msc-competition-create-layout .mss-comp-guided-workspace-title{
+  max-width:90px!important;min-width:61px!important;font-size:13px!important;
+ }
+ .msc-competition-create-layout .mss-comp-guided-header-steps{
+  gap:4px!important;scroll-snap-type:x proximity;
+ }
+ .msc-competition-create-layout .mss-comp-guided-step-number{scroll-snap-align:center;}
+ .msc-competition-create-layout .msc-competition-create-ticker-frame{
+  width:100%!important;height:100%!important;max-width:100%!important;
+  margin:0!important;padding:0!important;
+  display:grid!important;place-items:center!important;position:relative!important;
+  overflow:visible!important;
+ }
+ .msc-competition-create-layout .msc-competition-create-ticker-image{
+  display:block!important;justify-self:center!important;align-self:center!important;
+  width:auto!important;height:calc(100% - 5px)!important;
+  max-width:calc(100% - 108px)!important;max-height:100%!important;
+  object-fit:contain!important;object-position:center center!important;
+  margin:0 auto!important;border-radius:12px!important;
+ }
+ .msc-competition-create-layout .msc-competition-create-ticker-frame .msc-competition-back-control{
+  left:clamp(11px,3vw,22px)!important;
+  top:50%!important;transform:translateY(-50%)!important;
+ }
+ .msc-competition-create-layout .mss-comp-guided-footer{
+  z-index:12!important;flex:0 0 auto!important;
+ }
+}
+@media (orientation:portrait) and (max-width:390px){
+ .msc-competition-create-layout .mss-comp-guided-workspace-title{max-width:62px!important;min-width:55px!important;}
+ .msc-competition-create-layout .mss-comp-guided-workspace-actions{gap:3px!important;}
+ .msc-competition-create-layout .mss-comp-guided-step-number{
+  flex-basis:25px!important;width:25px!important;height:25px!important;
+ }
+}
