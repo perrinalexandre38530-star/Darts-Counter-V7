@@ -3357,6 +3357,20 @@ const petanqueTeamsUI = React.useMemo(() => {
   };
 
   const guidedSteps = guidedStepKeys.map((k) => guidedStepLabels[k] || k);
+  const guidedStepIconPaths: Record<string, string> = {
+    type: "M8 3h8v4a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4M16 5h4v2a4 4 0 0 1-4 4M12 11v6m-4 4h8m-8 0v-4h8v4",
+    identity: "M12 2l3 6 6 1-4.5 4.5L18 21l-6-3.5L6 21l1.5-7.5L3 9l6-1z",
+    mode: "M7 3h10v18H7zM10 6h4m-4 4h4m-4 4h4",
+    format: "M6 4v5h12V4M6 15v5h12v-5M12 9v6M6 17h12",
+    participantKind: "M6 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm12 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM2 21v-2a4 4 0 0 1 8 0v2m4 0v-2a4 4 0 0 1 8 0v2",
+    participants: "M16 21v-2a4 4 0 0 0-8 0v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm8 10v-2a4 4 0 0 0-3-3.9",
+    pools_setup: "M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z",
+    pools_hats: "M4 5h16M4 12h16M4 19h16M8 2v6m8 1v6m-8 1v6",
+    pools_draw: "M16 3h5v5M4 20l6-6 4 4 7-7m0 8v-5h-5",
+    rules: "M4 6h16M4 12h16M4 18h16M9 3v6m6 0v6m-6 0v6",
+    recap: "M4 4h16v16H4zM8 12l3 3 5-6",
+    multiRules: "M4 6h16M4 12h16M4 18h16",
+  };
   const guidedKindLabel = isLeague ? "ligue / championnat" : "tournoi";
   const guidedStepSafe = Math.max(0, Math.min(guidedSteps.length - 1, Number(guidedStep) || 0));
   const currentGuidedKey = guidedStepKeys[guidedStepSafe] || "type";
@@ -4870,7 +4884,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
   function GuidedFooter({ final = false }: any) {
     return (
-      <div style={{ display: "grid", gridTemplateColumns: guidedStepSafe <= 0 ? "1fr" : "1fr 1fr", gap: 10, marginTop: 14 }}>
+      <div className="mss-comp-guided-footer" style={{ display: "grid", gridTemplateColumns: guidedStepSafe <= 0 ? "1fr" : "1fr 1fr", gap: 10, marginTop: 14 }}>
         {guidedStepSafe > 0 ? (
           <button
             type="button"
@@ -5080,7 +5094,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
     return (
       <div
-        className="container msc-landscape-page-shell msc-competition-create-layout"
+        className={`container msc-landscape-page-shell msc-competition-create-layout ${currentGuidedKey.startsWith("pools_") ? "msc-competition-create-pool-step" : ""}`}
         style={{
           padding: 16,
           paddingBottom: 96,
@@ -5137,10 +5151,11 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           </div>
         </section>
 
-        <div ref={guidedTabsRef} style={{ marginTop: 12, display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, scrollbarWidth: "none" as any, scrollBehavior: "smooth" }}>
+        <div ref={guidedTabsRef} className="mss-comp-guided-steps" style={{ marginTop: 12, display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, scrollbarWidth: "none" as any, scrollBehavior: "smooth" }}>
           {guidedSteps.map((s, idx) => (
             <button
               key={s}
+              className="mss-comp-guided-tab"
               ref={(el) => { guidedTabRefs.current[idx] = el; }}
               type="button"
               onClick={() => setGuidedStep(idx)}
@@ -5161,7 +5176,11 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 boxShadow: idx === step ? `0 0 18px ${primary}20` : "0 10px 22px rgba(0,0,0,.18)",
               }}
             >
-              {idx + 1}. {s}
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+                strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width="17" height="17">
+                <path d={guidedStepIconPaths[s] || guidedStepIconPaths.recap}/>
+              </svg>
+              <span>{s}</span>
             </button>
           ))}
         </div>
