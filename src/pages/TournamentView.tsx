@@ -39,6 +39,7 @@
 import React from "react";
 import QRCode from "qrcode";
 import MatchDetailCard from "../components/tournament/MatchDetailCard";
+import TournamentAdvancedStats from "../components/tournament/TournamentAdvancedStats";
 import type { Store } from "../lib/types";
 import type { Tournament, TournamentMatch } from "../lib/tournaments/types";
 import { PageAdBanner } from "../monetization/AdSlot";
@@ -7013,6 +7014,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <MiniBadge label="En cours" value={stats.global.runningMatches} accent="#4fb4ff" />
                   <MiniBadge label="À jouer" value={stats.global.playableMatches} accent="#ffcf57" />
                 </div>
+
+                <TournamentAdvancedStats players={tournamentPlayers as any} matches={matches as any} />
 
                 <div style={{ marginTop: 12, display: "grid", gap: 8 }}>
                   {stats.list.map((r: any, idx: number) => (
