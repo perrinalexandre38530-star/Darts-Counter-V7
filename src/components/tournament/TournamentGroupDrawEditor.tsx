@@ -1,8 +1,11 @@
 import React from "react";
 import { createPortal } from "react-dom";
-import { createCompetitionPots, competitionPotCapacities, drawCompetitionGroups, validateGroupAssignments, type GroupDrawMode, type CompetitionPot } from "../../lib/tournaments/groupDraw";
+import {
+  createCompetitionPots, competitionPotCapacities, drawCompetitionGroups,
+  validateGroupAssignments, type GroupDrawMode, type CompetitionPot,
+} from "../../lib/tournaments/groupDraw";
+import { addPotPlayer, removePotPlayer, replacePotPlayer } from "../../lib/tournaments/potAssignments";
 import type { TournamentPlayer } from "../../lib/tournaments/types";
-import { reassignPotPlayer } from "../../lib/tournaments/potAssignments";
 import "./TournamentGroupDrawEditor.css";
 
 type Props = {
@@ -22,12 +25,8 @@ type Props = {
   onPotsChange: (pots: CompetitionPot[] | null) => void;
 };
 
-type ModalTab = "available" | "selected";
-const action: React.CSSProperties = {
-  minHeight: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,.22)",
-  padding: "8px 13px", color: "#f6f7fa", background: "#1a2c41", fontSize: 12, fontWeight: 800, cursor: "pointer",
-};
-const capLabel = (index: number) => String.fromCharCode(65 + index);
+type Picker = { type: "add"; potIndex: number } | { type: "replace"; potIndex: number; playerId: string };
+const groupLetter = (index: number) => String.fromCharCode(65 + index);
 
 function Medal({ player, size = 40 }: { player: TournamentPlayer; size?: number }) {
   const avatar = player.avatarDataUrl || player.avatarUrl || player.avatar || null;
@@ -38,26 +37,26 @@ function Medal({ player, size = 40 }: { player: TournamentPlayer; size?: number 
 }
 
 /**
- * Chapeaux = seeding pools, not the group draw itself.
- * Cards have a single edit button; all assignment actions live in one floating editor.
+ * Chapeaux: direct, one-action editing.
+ * - Add a free player to an available slot.
+ * - Remove a player to make a free slot.
+ * - Replace a player by a free player, or instantly swap with someone in another chapeau.
+ * Nothing requires first choosing a destination and then an incumbent.
  */
 export default function TournamentGroupDrawEditor({
-  players, groupCount, groupCountMode, onGroupCountModeChange, manualGroupCount, onManualGroupCountChange,
-  autoPlayersPerGroup, onAutoPlayersPerGroupChange,
+  players, groupCount, groupCountMode, onGroupCountModeChange, manualGroupCount,
+  onManualGroupCountChange, autoPlayersPerGroup, onAutoPlayersPerGroupChange,
   mode, onModeChange, assignments, onAssignmentsChange, pots, onPotsChange,
 }: Props) {
-  const [picked, setPicked] = React.useState<string | null>(null);
-  const [editingIndex, setEditingIndex] = React.useState<number | null>(null);
-  const [modalTab, setModalTab] = React.useState<ModalTab>("available");
+  const [pickedInGroup, setPickedInGroup] = React.useState<string | null>(null);
+  const [picker, setPicker] = React.useState<Picker | null>(null);
   const [search, setSearch] = React.useState("");
   const [notice, setNotice] = React.useState("");
-  const [movingPlayerId, setMovingPlayerId] = React.useState<string | null>(null);
-  const [moveTargetIndex, setMoveTargetIndex] = React.useState<number | null>(null);
-  const [modalNotice, setModalNotice] = React.useState("");
+  const [pickerError, setPickerError] = React.useState("");
   const dialogRef = React.useRef<HTMLDivElement | null>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
+
   const count = Math.max(1, Math.min(players.length || 1, groupCount));
-  const signature = players.map(p => p.id).join("|");
   const ratings = React.useMemo(
     () => Object.fromEntries(players.map(p => [p.id, p.rating ?? Number.NaN])),
     [players],
@@ -66,7 +65,9 @@ export default function TournamentGroupDrawEditor({
   const defaultPots = React.useMemo(
     () => createCompetitionPots(players, count, ratings), [players, count, ratings],
   );
-  const emptyPots = React.useMemo(() => defaultPots.map(pot => ({ ...pot, playerIds: [] as string[] })), [defaultPots]);
+  const emptyPots = React.useMemo(
+    () => defaultPots.map(pot => ({ ...pot, playerIds: [] as string[] })), [defaultPots],
+  );
   const currentPots = pots?.length === count ? pots : mode === "manual" ? emptyPots : defaultPots;
   const capacityFor = (index: number) => capacities[index] ?? 0;
   const roster = React.useMemo(() => new Map(players.map(p => [p.id, p])), [players]);
@@ -77,165 +78,161 @@ export default function TournamentGroupDrawEditor({
     });
     return result;
   }, [currentPots, roster]);
-  const unassignedCount = players.filter(p => !assignmentsByPlayer.has(p.id)).length;
-  const selectedCount = players.length - unassignedCount;
-  const moveSourceIndex = movingPlayerId ? assignmentsByPlayer.get(movingPlayerId) : undefined;
-  const movePlayer = movingPlayerId ? roster.get(movingPlayerId) : undefined;
-  const moveTarget = moveTargetIndex !== null ? currentPots[moveTargetIndex] : undefined;
-  const targetIsFull = !!moveTarget && moveTargetIndex !== null && moveTarget.playerIds.length >= capacityFor(moveTargetIndex);
+
+  const availablePlayers = players.filter(player => !assignmentsByPlayer.has(player.id));
+  const selectedCount = players.length - availablePlayers.length;
   const groups = assignments && assignments.length === count ? assignments : null;
   const invalid = groups ? validateGroupAssignments(players.map(p => p.id), groups, count) : [];
-  const editingPot = editingIndex !== null ? currentPots[editingIndex] : null;
-  const filteredPlayers = React.useMemo(() => {
-    const query = search.trim().toLocaleLowerCase();
-    return players.filter(p => {
-      const isAssigned = assignmentsByPlayer.has(p.id);
-      if (modalTab === "selected" ? !isAssigned : isAssigned) return false;
-      return !query || p.name.toLocaleLowerCase().includes(query);
-    });
-  }, [players, search, modalTab, assignmentsByPlayer]);
+  const targetPot = picker ? currentPots[picker.potIndex] : null;
+  const incumbent = picker?.type === "replace" ? roster.get(picker.playerId) : null;
+  const normalizedSearch = search.trim().toLocaleLowerCase();
+  const matchesSearch = (player: TournamentPlayer) =>
+    !normalizedSearch || player.name.toLocaleLowerCase().includes(normalizedSearch);
+  const filteredAvailable = availablePlayers.filter(matchesSearch);
+  const filteredAssignedElsewhere = picker?.type === "replace"
+    ? players.filter(player => {
+      const assignedIndex = assignmentsByPlayer.get(player.id);
+      return assignedIndex !== undefined && assignedIndex !== picker.potIndex && matchesSearch(player);
+    })
+    : [];
 
   React.useEffect(() => {
-    if (editingIndex === null) return;
-    if (editingIndex >= currentPots.length) setEditingIndex(null);
-  }, [editingIndex, currentPots.length]);
+    if (!picker || picker.potIndex < currentPots.length) return;
+    setPicker(null);
+  }, [picker?.potIndex, currentPots.length]);
 
   React.useEffect(() => {
-    if (editingIndex === null || typeof document === "undefined") return;
+    if (!picker || typeof document === "undefined") return;
     previousFocusRef.current = document.activeElement as HTMLElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     dialogRef.current?.focus();
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setEditingIndex(null);
+
+    function keyHandler(event: KeyboardEvent) {
+      if (event.key === "Escape") setPicker(null);
       if (event.key === "Tab" && dialogRef.current) {
         const tabbable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ));
         if (!tabbable.length) return;
-        const first = tabbable[0], last = tabbable[tabbable.length - 1];
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+        const first = tabbable[0];
+        const last = tabbable[tabbable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault(); last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault(); first.focus();
+        }
       }
     }
-    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", keyHandler);
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", keyHandler);
       document.body.style.overflow = previousOverflow;
       previousFocusRef.current?.focus();
     };
-  }, [editingIndex !== null]);
+  }, [picker !== null]);
 
-  function openEditor(index: number) {
-    setEditingIndex(index);
-    // When the automatic seeding already assigned everyone, show where to move them first.
-    setModalTab(unassignedCount === 0 ? "selected" : "available");
-    setSearch("");
-    setMovingPlayerId(null);
-    setMoveTargetIndex(null);
-    setModalNotice("");
-  }
-
-  function savePots(next: CompetitionPot[]) {
+  function savePots(next: CompetitionPot[], message?: string) {
     onPotsChange(next);
-    onAssignmentsChange(null);
-    setNotice("");
+    onAssignmentsChange(null); // A change in the seeding invalidates the previously prepared draw.
+    setPickedInGroup(null);
+    setNotice(message || "");
   }
 
-  function assignPlayer(playerId: string, destination: number) {
-    if (!roster.has(playerId) || assignmentsByPlayer.has(playerId) || !currentPots[destination]) return;
-    if (currentPots[destination].playerIds.length >= capacityFor(destination)) {
-      setModalNotice(`${currentPots[destination].name} est complet : choisis un autre chapeau, ou échange deux joueurs depuis « Joueurs sélectionnés ».`);
-      return;
-    }
-    const next = currentPots.map(pot => ({ ...pot, playerIds: [...pot.playerIds] }));
-    next[destination].playerIds.push(playerId);
-    savePots(next);
-    setModalNotice(`✓ ${roster.get(playerId)?.name || "Joueur"} ajouté à ${currentPots[destination].name}.`);
+  function openPicker(next: Picker) {
+    if (next.type === "add" && currentPots[next.potIndex].playerIds.length >= capacityFor(next.potIndex)) return;
+    setPicker(next);
+    setSearch("");
+    setPickerError("");
   }
 
-  function beginMove(playerId: string) {
-    if (!assignmentsByPlayer.has(playerId)) return;
-    setMovingPlayerId(playerId);
-    setMoveTargetIndex(null);
-    setModalNotice("");
-  }
-
-  function cancelMove() {
-    setMovingPlayerId(null);
-    setMoveTargetIndex(null);
-    setModalNotice("");
-  }
-
-  function chooseDestination(destination: number) {
-    if (!movingPlayerId || !currentPots[destination]) return;
-    if (assignmentsByPlayer.get(movingPlayerId) === destination) return;
-    setMoveTargetIndex(destination);
-    setModalNotice("");
-  }
-
-  function commitMove(swapWith?: string) {
-    if (!movingPlayerId || moveTargetIndex === null) return;
+  function choosePlayer(candidateId: string) {
+    if (!picker || !roster.has(candidateId)) return;
     try {
-      const next = reassignPotPlayer(currentPots, movingPlayerId, moveTargetIndex, {
-        swapWith,
-        maxTargetSize: capacityFor(moveTargetIndex),
-      });
-      const name = roster.get(movingPlayerId)?.name || "Le joueur";
-      const other = swapWith ? roster.get(swapWith)?.name || "son remplaçant" : null;
-      const destinationName = currentPots[moveTargetIndex].name;
-      savePots(next);
-      setModalNotice(other
-        ? `✓ ${name} et ${other} ont échangé leurs chapeaux.`
-        : `✓ ${name} a été déplacé vers ${destinationName}.`);
-      setMovingPlayerId(null);
-      setMoveTargetIndex(null);
-      setModalTab("selected");
+      const candidate = roster.get(candidateId)!;
+      const potName = currentPots[picker.potIndex].name;
+      if (picker.type === "add") {
+        const next = addPotPlayer(currentPots, candidateId, picker.potIndex, capacityFor(picker.potIndex));
+        savePots(next, candidate.name + " ajouté à " + potName + ".");
+        setSearch("");
+        if (next[picker.potIndex].playerIds.length >= capacityFor(picker.potIndex)) setPicker(null);
+      } else {
+        const replaced = roster.get(picker.playerId);
+        const wasAssigned = assignmentsByPlayer.has(candidateId);
+        const next = replacePotPlayer(currentPots, picker.playerId, candidateId);
+        savePots(next, replaced?.name + (wasAssigned ? " échangé avec " : " remplacé par ") + candidate.name + ".");
+        setPicker(null);
+      }
+      setPickerError("");
     } catch (error) {
-      setModalNotice(error instanceof Error ? error.message : "Déplacement impossible.");
+      setPickerError(error instanceof Error ? error.message : "Modification impossible.");
     }
   }
 
-  function unassignPlayer(playerId: string) {
-    const next = currentPots.map(pot => ({ ...pot, playerIds: pot.playerIds.filter(id => id !== playerId) }));
-    savePots(next);
+  function removePlayer(playerId: string) {
+    try {
+      const next = removePotPlayer(currentPots, playerId);
+      savePots(next, (roster.get(playerId)?.name || "Joueur") + " retiré du chapeau.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Retrait impossible.");
+    }
   }
 
   function clearPots() {
-    if (!window.confirm("Retirer tous les joueurs des chapeaux pour recommencer la répartition manuelle ?")) return;
+    if (!window.confirm("Vider les chapeaux pour recommencer la répartition des joueurs ?")) return;
     savePots(currentPots.map(pot => ({ ...pot, playerIds: [] })));
-    setModalTab("available");
-    cancelMove();
+    setPicker(null);
   }
 
-  function draw(nextMode: GroupDrawMode) {
-    if (nextMode !== "random" && unassignedCount > 0) {
-      setNotice(`Il reste ${unassignedCount} joueur(s) sans chapeau. Attribue-les avant de préparer les poules.`);
+  function draw() {
+    if (mode !== "random" && availablePlayers.length > 0) {
+      setNotice("Il reste " + availablePlayers.length + " joueur(s) sans chapeau. Attribue-les avant de préparer les poules.");
       return;
     }
     try {
-      const result = drawCompetitionGroups(players, count, nextMode === "manual" ? "by_level" : nextMode, {
-        ratings, pots: nextMode === "random" ? undefined : currentPots,
+      const result = drawCompetitionGroups(players, count, mode === "manual" ? "by_level" : mode, {
+        ratings, pots: mode === "random" ? undefined : currentPots,
       });
       onAssignmentsChange(result.groups);
+      setPickedInGroup(null);
       setNotice("");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Tirage impossible.");
     }
   }
 
-  function moveTo(groupIndex: number, swapWith?: string) {
-    if (!picked || !groups) return;
-    const origin = groups.findIndex(g => g.includes(picked));
-    if (origin < 0 || origin === groupIndex) { setPicked(null); return; }
-    const updated = groups.map(g => [...g]);
-    updated[origin] = updated[origin].filter(id => id !== picked);
-    updated[groupIndex] = updated[groupIndex].filter(id => id !== swapWith);
-    updated[groupIndex].push(picked);
-    if (swapWith) updated[origin].push(swapWith);
-    onAssignmentsChange(updated);
+  function switchDrawMode(nextMode: GroupDrawMode) {
+    if (mode === nextMode) return;
+    if (nextMode === "manual") {
+      onPotsChange(currentPots.map(pot => ({
+        ...pot, playerIds: mode === "random" ? [] : [...pot.playerIds],
+      })));
+    } else {
+      onPotsChange(null);
+    }
+    onAssignmentsChange(null);
+    onModeChange(nextMode);
+    setNotice("");
+    setPickedInGroup(null);
+  }
+
+  function swapInGroup(groupIndex: number, playerId: string) {
+    if (!groups) return;
+    if (!pickedInGroup || pickedInGroup === playerId) {
+      setPickedInGroup(pickedInGroup === playerId ? null : playerId);
+      return;
+    }
+    const source = groups.findIndex(g => g.includes(pickedInGroup));
+    if (source < 0 || source === groupIndex) {
+      setPickedInGroup(null);
+      return;
+    }
+    const next = groups.map(group => [...group]);
+    next[source][next[source].indexOf(pickedInGroup)] = playerId;
+    next[groupIndex][next[groupIndex].indexOf(playerId)] = pickedInGroup;
+    onAssignmentsChange(next);
     onModeChange("manual");
-    setPicked(null);
+    setPickedInGroup(null);
   }
 
   if (players.length < 2) {
@@ -248,16 +245,16 @@ export default function TournamentGroupDrawEditor({
         <div>
           <div className="mss-pot-eyebrow">TIRAGE DU TOURNOI</div>
           <h3>Chapeaux et composition des poules</h3>
-          <p>Un chapeau regroupe les joueurs de même niveau. Prépare les chapeaux, puis lance la répartition dans les poules.</p>
+          <p>Choisis les poules, puis ajoute ou remplace directement les joueurs dans les chapeaux.</p>
         </div>
-        <span className="mss-pot-summary">{currentPots.length} chapeaux · {players.length} joueurs</span>
+        <span className="mss-pot-summary">{count} chapeaux · {players.length} joueurs</span>
       </header>
 
       <div className="mss-pot-group-settings" aria-label="Nombre de poules et chapeaux">
         <div className="mss-pot-group-settings-top">
           <div>
             <strong>1. Combien de poules ?</strong>
-            <p>Un chapeau par poule, avec un nombre de joueurs limité et équilibré.</p>
+            <p>Le nombre de chapeaux sera identique au nombre de poules.</p>
           </div>
           <span className="mss-pot-group-count">{count} poule{count !== 1 ? "s" : ""} = {count} chapeau{count !== 1 ? "x" : ""}</span>
         </div>
@@ -275,7 +272,7 @@ export default function TournamentGroupDrawEditor({
             <select value={autoPlayersPerGroup} onChange={event => onAutoPlayersPerGroupChange(Number(event.target.value))}>
               {[2,3,4,5,6,7,8,10,12,16].map(n => <option key={n} value={n}>{n}</option>)}
             </select>
-            <small>{players.length} joueurs → {count} poule{count > 1 ? "s" : ""} automatiquement</small>
+            <small>{players.length} joueurs → {count} poule{count > 1 ? "s" : ""}</small>
           </label>
         ) : (
           <label className="mss-pot-group-setting-input">
@@ -284,28 +281,19 @@ export default function TournamentGroupDrawEditor({
               {Array.from({ length: Math.max(1, Math.floor(players.length / 2)) }, (_, index) => index + 1).map(n =>
                 <option key={n} value={n}>{n} poule{n > 1 ? "s" : ""}</option>)}
             </select>
-            <small>Chaque poule contient au moins deux joueurs.</small>
           </label>
         )}
         <div className="mss-pot-capacity-hint">
-          {capacities.map((capacity, index) => <span key={index}>{`Chapeau ${index + 1} : ${capacity} places`}</span>)}
+          {capacities.map((capacity, index) => <span key={index}>Chapeau {index + 1} : {capacity} places</span>)}
         </div>
       </div>
 
-      <div className="mss-pot-stage-heading"><strong>2. Répartition dans les chapeaux</strong><span>Choisis la méthode d'attribution puis ajuste les joueurs.</span></div>
+      <div className="mss-pot-stage-heading"><strong>2. Préparer les chapeaux</strong><span>Trois actions : Ajouter · Remplacer · Retirer</span></div>
       <div className="mss-pot-modes" role="group" aria-label="Méthode de tirage">
         {([["random", "Aléatoire"], ["by_level", "Par niveau"], ["manual", "Manuel"]] as const).map(([value, label]) => (
           <button key={value} type="button" aria-pressed={mode === value}
             className={mode === value ? "active" : ""}
-            onClick={() => {
-              if (value !== mode) {
-                if (value === "manual") onPotsChange(currentPots.map(pot => ({ ...pot, playerIds: mode === "random" ? [] : [...pot.playerIds] })));
-                else onPotsChange(null);
-                onAssignmentsChange(null);
-              }
-              onModeChange(value);
-              setNotice("");
-            }}>{label}</button>
+            onClick={() => switchDrawMode(value)}>{label}</button>
         ))}
       </div>
 
@@ -315,181 +303,141 @@ export default function TournamentGroupDrawEditor({
             <strong>Chapeaux</strong>
             <span className="mss-pot-section-meta">{selectedCount}/{players.length} joueurs attribués</span>
           </div>
-          <span className="mss-pot-section-meta">Nombre de chapeaux fixé par les poules</span>
+          {mode === "manual" && <button className="mss-pot-erase-button" type="button" onClick={clearPots}>Réinitialiser</button>}
         </div>
+
         <div className="mss-pot-grid">
-          {currentPots.map((pot, index) => (
-            <article key={pot.id} className="mss-pot-card">
+          {currentPots.map((pot, index) => {
+            const full = pot.playerIds.length >= capacityFor(index);
+            return <article key={pot.id} className="mss-pot-card">
               <div className="mss-pot-card-head">
                 <div>
                   <h4>{pot.name}</h4>
-                  <span>{pot.playerIds.length}/{capacityFor(index)} joueurs{pot.playerIds.length >= capacityFor(index) ? " · Complet" : ""}</span>
+                  <span>{pot.playerIds.length}/{capacityFor(index)} joueur{capacityFor(index) > 1 ? "s" : ""}</span>
                 </div>
-                <button type="button" className="mss-pot-edit-button"
-                  onClick={() => openEditor(index)} aria-label={`Modifier ${pot.name}`}>
-                  <span aria-hidden="true">✎</span> Modifier
-                </button>
+                <span className={"mss-pot-capacity-state " + (full ? "full" : "")}>{full ? "Complet" : "À compléter"}</span>
               </div>
+
               <div className="mss-pot-members">
                 {pot.playerIds.filter(id => roster.has(id)).map(id => {
                   const player = roster.get(id)!;
-                  return <div key={id} className="mss-pot-member">
-                    <Medal player={player} />
+                  return <div key={id} className="mss-pot-member mss-pot-simple-member">
+                    <Medal player={player} size={38} />
                     <span title={player.name}>{player.name}</span>
+                    <div className="mss-pot-inline-actions">
+                      <button type="button" onClick={() => openPicker({ type: "replace", potIndex: index, playerId: id })}
+                        aria-label={"Remplacer " + player.name} title={"Remplacer " + player.name}>↔ <span>Remplacer</span></button>
+                      <button type="button" className="mss-pot-remove-button" onClick={() => removePlayer(id)}
+                        aria-label={"Retirer " + player.name} title={"Retirer " + player.name}>×</button>
+                    </div>
                   </div>;
                 })}
-                {pot.playerIds.every(id => !roster.has(id)) && (
-                  <div className="mss-pot-no-members">Aucun joueur. Utilise « Modifier » pour en ajouter.</div>
-                )}
+                {pot.playerIds.length === 0 && <div className="mss-pot-no-members">Chapeau vide. Ajoute des joueurs ci-dessous.</div>}
               </div>
-            </article>
-          ))}
+              <button type="button" className="mss-pot-card-add" disabled={full || availablePlayers.length === 0}
+                onClick={() => openPicker({ type: "add", potIndex: index })}
+                aria-label={"Ajouter un joueur au " + pot.name}>
+                {full ? "✓ Chapeau complet" : availablePlayers.length ? "＋ Ajouter un joueur" : "Tous les joueurs sont attribués"}
+              </button>
+            </article>;
+          })}
         </div>
         <div className="mss-pot-helper">
-          <span>{unassignedCount ? `${unassignedCount} joueur(s) à attribuer` : "Tous les joueurs ont un chapeau"}</span>
-          {mode === "manual" && <button type="button" onClick={clearPots}>Repartir de zéro</button>}
+          <span>{availablePlayers.length ? availablePlayers.length + " joueur(s) encore disponibles" : "Tous les joueurs sont répartis"}</span>
+          <span>Pour échanger deux joueurs : « Remplacer » puis choisir l'autre joueur.</span>
         </div>
       </>}
 
-      <button type="button" className="mss-pot-draw-button" onClick={() => draw(mode)}>
+      <button type="button" className="mss-pot-draw-button" onClick={draw}>
         {groups ? "Refaire le tirage des poules" : "Préparer les poules"}
       </button>
 
       {groups && <div className="mss-pot-drawn-groups">
-        <div className="mss-pot-section-bar"><strong>Composition des poules</strong><span>Cliquer sur deux joueurs pour les échanger</span></div>
+        <div className="mss-pot-section-bar">
+          <strong>Composition des poules</strong>
+          <span>Choisis deux joueurs pour les échanger entre poules.</span>
+        </div>
         <div className="mss-pot-groups-grid">
           {groups.map((group, index) => (
             <div className="mss-pot-group-card" key={index}>
-              <strong>POULE {capLabel(index)} <small>· {group.length}</small></strong>
+              <strong>POULE {groupLetter(index)} <small>· {group.length}</small></strong>
               {group.map(id => (
-                <button type="button" key={id} className={picked === id ? "selected" : ""}
-                  aria-pressed={picked === id}
-                  onClick={() => {
-                    if (picked && picked !== id) moveTo(index, id);
-                    else { onModeChange("manual"); setPicked(picked === id ? null : id); }
-                  }}>{roster.get(id) ? <Medal player={roster.get(id)!} size={29} /> : null}<span>{roster.get(id)?.name || id}</span></button>
+                <button type="button" key={id} className={pickedInGroup === id ? "selected" : ""}
+                  aria-pressed={pickedInGroup === id} onClick={() => swapInGroup(index, id)}>
+                  {roster.get(id) ? <Medal player={roster.get(id)!} size={29} /> : null}
+                  <span>{roster.get(id)?.name || id}</span>
+                </button>
               ))}
-              {picked && !group.includes(picked) && <button type="button" className="mss-pot-move" onClick={() => moveTo(index)}>Déplacer ici</button>}
             </div>
           ))}
         </div>
       </div>}
 
       {invalid.length > 0 && <p role="alert" className="mss-pot-warning">{invalid.join(" ")}</p>}
-      {notice && <p role="alert" className="mss-pot-warning">{notice}</p>}
+      {notice && <p role="status" className="mss-pot-feedback">{notice}</p>}
     </section>
 
-    {editingPot && typeof document !== "undefined" && createPortal(
+    {picker && targetPot && typeof document !== "undefined" && createPortal(
       <div className="mss-pot-modal-backdrop" onMouseDown={event => {
-        if (event.target === event.currentTarget) setEditingIndex(null);
+        if (event.target === event.currentTarget) setPicker(null);
       }}>
         <div className="mss-pot-modal" role="dialog" aria-modal="true"
-          aria-label={`Modifier ${editingPot.name}`} ref={dialogRef} tabIndex={-1}>
+          aria-label={picker.type === "add" ? "Ajouter au " + targetPot.name : "Remplacer dans " + targetPot.name}
+          ref={dialogRef} tabIndex={-1}>
           <div className="mss-pot-modal-head">
             <div>
-              <div className="mss-pot-eyebrow">ATTRIBUTION DES JOUEURS</div>
-              <h3>{editingPot.name}</h3>
-              <p>{editingPot.playerIds.length} joueurs dans ce chapeau · {unassignedCount} disponibles</p>
+              <div className="mss-pot-eyebrow">{picker.type === "add" ? "AJOUTER UN JOUEUR" : "REMPLACER UN JOUEUR"}</div>
+              <h3>{targetPot.name}</h3>
+              <p>{targetPot.playerIds.length}/{capacityFor(picker.potIndex)} places occupées</p>
             </div>
-            <button type="button" className="mss-pot-modal-close" onClick={() => { cancelMove(); setEditingIndex(null); }}
-              aria-label="Fermer la fenêtre">✕</button>
+            <button type="button" className="mss-pot-modal-close" onClick={() => setPicker(null)}
+              aria-label="Fermer">✕</button>
           </div>
-          <div className="mss-pot-modal-tabs" role="tablist" aria-label="Listes de joueurs">
-            <button role="tab" type="button" aria-selected={modalTab === "available"} className={modalTab === "available" ? "active" : ""}
-              onClick={() => { setModalTab("available"); cancelMove(); }}>Joueurs disponibles <small>{unassignedCount}</small></button>
-            <button role="tab" type="button" aria-selected={modalTab === "selected"} className={modalTab === "selected" ? "active" : ""}
-              onClick={() => { setModalTab("selected"); cancelMove(); }}>Joueurs sélectionnés <small>{selectedCount}</small></button>
-          </div>
+
+          {incumbent && <div className="mss-pot-picker-incumbent">
+            <Medal player={incumbent} size={40} />
+            <span>À remplacer : <strong>{incumbent.name}</strong></span>
+          </div>}
           <div className="mss-pot-modal-search">
             <input type="search" value={search} onChange={event => setSearch(event.target.value)}
               placeholder="Rechercher un joueur…" aria-label="Rechercher un joueur" />
-            <span>{filteredPlayers.length} résultat{filteredPlayers.length !== 1 ? "s" : ""}</span>
+            <span>{filteredAvailable.length + filteredAssignedElsewhere.length} choix</span>
           </div>
-          {modalTab === "available" && selectedCount === players.length && !movingPlayerId && (
-            <div className="mss-pot-modal-hint">Tous les joueurs ont un chapeau. Utilise « Déplacer » sur un joueur, puis choisis sa destination. Si elle est complète, échange avec un de ses joueurs.</div>
-          )}
-          {modalNotice && !movingPlayerId && <div className="mss-pot-modal-feedback" role="status">{modalNotice}</div>}
+          {pickerError && <p role="alert" className="mss-pot-warning">{pickerError}</p>}
 
-          {movingPlayerId && movePlayer && moveSourceIndex !== undefined && (
-            <div className="mss-pot-move-panel" aria-live="polite">
-              <div className="mss-pot-move-panel-top">
-                <Medal player={movePlayer} size={44} />
-                <div>
-                  <strong>Déplacer {movePlayer.name}</strong>
-                  <span>Actuellement : {currentPots[moveSourceIndex]?.name}</span>
-                </div>
-                <button type="button" className="mss-pot-move-cancel" onClick={cancelMove}>Annuler</button>
+          <div className="mss-pot-modal-list mss-pot-picker-list">
+            <section aria-label="Joueurs disponibles">
+              <div className="mss-pot-picker-list-title">
+                <strong>Joueurs disponibles</strong>
+                <span>{filteredAvailable.length}</span>
               </div>
-              <div className="mss-pot-move-instruction">1. Choisis le chapeau de destination</div>
-              <div className="mss-pot-destination-grid">
-                {currentPots.map((pot, index) => (
-                  <button type="button" key={pot.id} disabled={index === moveSourceIndex}
-                    aria-pressed={moveTargetIndex === index}
-                    className={moveTargetIndex === index ? "active" : ""}
-                    onClick={() => chooseDestination(index)}>
-                    <strong>{pot.name}</strong>
-                    <span>{index === moveSourceIndex ? "Actuel" : `${pot.playerIds.length} joueurs`}</span>
-                  </button>
-                ))}
+              {filteredAvailable.length ? filteredAvailable.map(player => (
+                <button key={player.id} type="button" className="mss-pot-picker-option"
+                  onClick={() => choosePlayer(player.id)}>
+                  <Medal player={player} size={39} />
+                  <span><strong>{player.name}</strong><small>Sans chapeau</small></span>
+                  <b>{picker.type === "add" ? "＋ Ajouter" : "↔ Remplacer"}</b>
+                </button>
+              )) : <p className="mss-pot-picker-empty">Aucun joueur disponible.</p>}
+            </section>
+            {picker.type === "replace" && <section aria-label="Joueurs sélectionnés">
+              <div className="mss-pot-picker-list-title">
+                <strong>Joueurs sélectionnés — autres chapeaux</strong>
+                <span>{filteredAssignedElsewhere.length}</span>
               </div>
-              {moveTarget && moveTargetIndex !== null && (
-                <div className="mss-pot-move-target">
-                  <div className="mss-pot-move-instruction">
-                    {targetIsFull
-                      ? `2. ${moveTarget.name} est complet : choisis le joueur à échanger`
-                      : `2. ${moveTarget.name} dispose d'une place : déplace le joueur ou échange-le`}
-                  </div>
-                  {!targetIsFull && (
-                    <button type="button" className="mss-pot-move-direct" onClick={() => commitMove()}>
-                      Déplacer vers {moveTarget.name}
-                    </button>
-                  )}
-                  <div className="mss-pot-move-target-list">
-                    {moveTarget.playerIds.filter(id => id !== movingPlayerId && roster.has(id)).map(id => (
-                      <button type="button" key={id} onClick={() => commitMove(id)}
-                        aria-label={`Échanger ${movePlayer.name} avec ${roster.get(id)?.name}`}>
-                        <Medal player={roster.get(id)!} size={34} />
-                        <span>{roster.get(id)?.name}</span>
-                        <strong>Échanger</strong>
-                      </button>
-                    ))}
-                  </div>
-                  {moveTarget.playerIds.length === 0 && <span className="mss-pot-move-empty">Aucun joueur à échanger ; utilise « Déplacer ».</span>}
-                </div>
-              )}
-              {modalNotice && <div role="alert" className="mss-pot-modal-feedback">{modalNotice}</div>}
-            </div>
-          )}
-          <div className="mss-pot-modal-list" role="tabpanel" style={movingPlayerId ? { display: "none" } : undefined}>
-            {filteredPlayers.length === 0 && <p className="mss-pot-no-results">{modalTab === "available" ? "Aucun joueur disponible : tous les participants ont déjà un chapeau." : "Aucun joueur sélectionné pour cette recherche."}</p>}
-            {filteredPlayers.map(player => {
-              const assignedIndex = assignmentsByPlayer.get(player.id);
-              const assigned = assignedIndex !== undefined;
-              return <div key={player.id} className={assigned ? "mss-pot-modal-player assigned" : "mss-pot-modal-player"}>
-                <Medal player={player} size={44} />
-                <div className="mss-pot-modal-player-name">
-                  <strong>{player.name}</strong>
-                  <span>{assigned ? currentPots[assignedIndex]?.name || "Chapeau attribué" : "Disponible"}</span>
-                </div>
-                {modalTab === "available" ? (
-                  <button type="button" className={assigned ? "mss-pot-select-player mss-pot-player-move" : "mss-pot-select-player"}
-                    aria-label={assigned ? `Déplacer ${player.name}, actuellement dans ${currentPots[assignedIndex]?.name}` : `Ajouter ${player.name} à ${editingPot.name}`}
-                    disabled={editingPot.playerIds.length >= capacityFor(editingIndex!)}
-                    onClick={() => assignPlayer(player.id, editingIndex!)}>
-                    {editingPot.playerIds.length >= capacityFor(editingIndex!) ? "Complet" : "＋ Ajouter"}
-                  </button>
-                ) : (
-                  <div className="mss-pot-modal-assigned-actions">
-                    <button type="button" onClick={() => beginMove(player.id)}>↔ Déplacer</button>
-                    <button type="button" className="remove" onClick={() => unassignPlayer(player.id)}>Retirer</button>
-                  </div>
-                )}
-              </div>;
-            })}
+              {filteredAssignedElsewhere.length ? filteredAssignedElsewhere.map(player => (
+                <button key={player.id} type="button" className="mss-pot-picker-option"
+                  onClick={() => choosePlayer(player.id)}>
+                  <Medal player={player} size={39} />
+                  <span><strong>{player.name}</strong><small>{currentPots[assignmentsByPlayer.get(player.id)!]?.name}</small></span>
+                  <b>↔ Échanger</b>
+                </button>
+              )) : <p className="mss-pot-picker-empty">Aucun autre joueur correspondant.</p>}
+            </section>}
           </div>
           <div className="mss-pot-modal-footer">
-            <div>{editingPot.playerIds.length}/{capacityFor(editingIndex!)} places utilisées dans {editingPot.name}</div>
-            <button type="button" onClick={() => setEditingIndex(null)}>Terminé</button>
+            <div>{picker.type === "replace" ? "Choisir un joueur applique immédiatement le remplacement ou l'échange." : "Choisis les joueurs à ajouter ; la liste se met à jour."}</div>
+            <button type="button" onClick={() => setPicker(null)}>Terminé</button>
           </div>
         </div>
       </div>,
