@@ -5839,8 +5839,7 @@ html[data-msc-orientation="landscape"]
  min-width:0;width:100%;
 }
 .msc-competitions-layout .msc-competitions-create-right>*{margin:0!important;}
-.msc-competitions-layout .msc-competitions-primary>div[role="button"],
-.msc-competitions-layout .msc-competitions-secondary div[role="button"]{
+.msc-competitions-layout .msc-competition-card{
  flex:0 0 auto;min-width:0;min-height:clamp(112px,17vh,155px);
 }
 @media (orientation:landscape) and (min-width:650px){
@@ -5894,7 +5893,7 @@ html[data-msc-orientation="landscape"]
    gap:6px!important;
  }
  html[data-msc-orientation="landscape"] .msc-competitions-layout
- :is(.msc-competitions-primary,.msc-competitions-secondary) div[role="button"]{
+ :is(.msc-competitions-primary,.msc-competitions-secondary) .msc-competition-card{
    min-height:94px!important;padding:12px!important;
  }
 }
@@ -5931,4 +5930,120 @@ html[data-msc-orientation="landscape"] .msc-competitions-header .msc-competition
  object-fit:contain!important;object-position:center!important;
  -webkit-mask-image:none!important;mask-image:none!important;
  border-radius:clamp(10px,1.2vw,17px)!important;
+}
+
+
+/* COMPÉTITIONS P5 : mêmes bas de colonnes, vrais médaillons circulaires,
+   même axe optique du header que les rubriques HOME et GAMES. */
+.msc-competitions-layout .msc-competition-card{
+ box-sizing:border-box!important;display:flex!important;flex-direction:column!important;
+ justify-content:space-between!important;align-items:stretch!important;
+ height:100%!important;min-height:0!important;overflow:hidden!important;
+}
+.msc-competitions-layout .msc-competition-card-info{
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ flex:0 0 35px!important;width:35px!important;height:35px!important;
+ min-width:35px!important;min-height:35px!important;max-width:35px!important;max-height:35px!important;
+ aspect-ratio:1!important;align-self:flex-start!important;
+ position:relative!important;z-index:5!important;
+}
+.msc-competitions-layout .msc-competition-card-info [data-mss-protected-control]{
+ display:grid!important;place-items:center!important;flex:0 0 35px!important;
+ box-sizing:border-box!important;width:35px!important;height:35px!important;
+ min-width:35px!important;min-height:35px!important;
+ max-width:35px!important;max-height:35px!important;
+ border-radius:50%!important;aspect-ratio:1!important;align-self:center!important;
+ padding:0!important;overflow:visible!important;
+}
+@media (orientation:landscape) and (min-width:650px){
+ html[data-msc-orientation="landscape"] .msc-competitions-layout{
+   align-items:stretch!important;align-content:stretch!important;
+   grid-template-rows:var(--msc-landscape-header-height) minmax(0,1fr)!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout
+ :is(.msc-competitions-primary,.msc-competitions-secondary){
+   min-width:0!important;min-height:0!important;height:100%!important;
+   overflow:hidden!important;align-content:stretch!important;align-items:stretch!important;
+   justify-content:stretch!important;margin:0!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout--menu>.msc-competitions-primary{
+   display:grid!important;
+   grid-template-columns:minmax(0,1fr)!important;
+   grid-template-rows:clamp(56px,8vh,78px) minmax(0,1fr) clamp(56px,8vh,78px)!important;
+   gap:clamp(8px,1.3vh,14px)!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout--menu>.msc-competitions-secondary{
+   display:block!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout--menu .msc-competitions-menu-stack{
+   display:grid!important;grid-template-columns:1fr!important;
+   grid-template-rows:repeat(2,minmax(0,1fr))!important;
+   gap:clamp(8px,1.3vh,14px)!important;
+   width:100%!important;height:100%!important;min-height:0!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout--create>.msc-competitions-primary{
+   display:grid!important;grid-template-columns:1fr!important;
+   grid-template-rows:clamp(56px,8vh,78px) minmax(0,1fr)!important;
+   gap:clamp(8px,1.3vh,14px)!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout--create>.msc-competitions-secondary{
+   display:block!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout--create .msc-competitions-create-right{
+   display:grid!important;grid-template-columns:1fr!important;
+   grid-template-rows:clamp(56px,8vh,78px) minmax(0,1fr)!important;
+   gap:clamp(8px,1.3vh,14px)!important;
+   width:100%!important;height:100%!important;min-height:0!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout
+ :is(.msc-competitions-primary,.msc-competitions-secondary) .msc-competition-card{
+   width:100%!important;height:100%!important;min-height:0!important;
+   flex:1 1 0%!important;margin:0!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout
+ .msc-competitions-primary>.msc-competitions-ad-secondary{
+   height:100%!important;min-height:0!important;overflow:hidden!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout
+ .msc-competitions-primary>.msc-competitions-ad-secondary>div{
+   width:100%!important;height:100%!important;min-height:0!important;
+ }
+}
+/* Header axis: the route is not a sibling preceding SportQuickSwitch.
+   :has() targets both real floating controls regardless of DOM order. */
+@media (orientation:landscape){
+ html[data-msc-orientation="landscape"]:has(.dc-themed-route[data-msc-route="tournaments"]){
+   --msc-landscape-header-height:clamp(118px,22dvh,170px);
+ }
+ html[data-msc-orientation="landscape"]:has(.dc-themed-route[data-msc-route="tournaments"])
+ [data-mss-floating-control="sport-switch"]{
+   top:calc(var(--msc-landscape-shell-pad,12px) + (var(--msc-landscape-header-height) - 54px)/2)!important;
+   right:calc(var(--msc-landscape-shell-pad,12px) + var(--msc-safe-right,0px))!important;
+   transform:none!important;
+ }
+ html[data-msc-orientation="landscape"]:has(.dc-themed-route[data-msc-route="tournaments"])
+ [data-mss-floating-control="awena-launcher"]{
+   top:calc(var(--msc-landscape-shell-pad,12px) + (var(--msc-landscape-header-height) - 68px)/2)!important;
+   right:calc(var(--msc-landscape-shell-pad,12px) + var(--msc-safe-right,0px) + 60px)!important;
+   width:68px!important;height:68px!important;
+   transform:none!important;transform-origin:center!important;
+   bottom:auto!important;
+ }
+}
+@media (orientation:landscape) and (max-height:540px){
+ html[data-msc-orientation="landscape"]:has(.dc-themed-route[data-msc-route="tournaments"]){
+   --msc-landscape-header-height:clamp(72px,17dvh,104px);
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout--menu>.msc-competitions-primary{
+   grid-template-rows:clamp(43px,8vh,58px) minmax(0,1fr) clamp(43px,8vh,58px)!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout--create>.msc-competitions-primary,
+ html[data-msc-orientation="landscape"] .msc-competitions-layout--create .msc-competitions-create-right{
+   grid-template-rows:clamp(43px,8vh,58px) minmax(0,1fr)!important;
+ }
+}
+@media (orientation:portrait){
+ .msc-competitions-layout .msc-competition-card{height:auto!important;min-height:118px!important;}
+ .msc-competitions-layout .msc-competitions-menu-stack,
+ .msc-competitions-layout .msc-competitions-create-right{height:auto!important;}
 }
