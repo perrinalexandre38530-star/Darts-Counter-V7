@@ -24,6 +24,7 @@ import {CHAIN_ID,CHAIN_VARIANTS,chainConfigKey,type ChainVariant} from '../lib/c
 
 import React from "react";
 import TournamentGroupDrawEditor from "../components/tournament/TournamentGroupDrawEditor";
+import { DEFAULT_POOL_STANDINGS_RULES, type PoolStandingsRules } from "../lib/tournaments/poolStandings";
 import "../styles/competition-create-refresh-v1.css";
 import { validateGroupAssignments, createCompetitionPots } from "../lib/tournaments/groupDraw";
 import type { CompetitionPot, GroupDrawMode } from "../lib/tournaments/groupDraw";
@@ -2011,6 +2012,7 @@ const petanqueTeamsReady = React.useMemo(() => {
   const [rrRounds, setRrRounds] = React.useState(1); // 1..5
   const [playersPerGroup, setPlayersPerGroup] = React.useState<string>("4"); // libre
   const [qualifiersPerGroup, setQualifiersPerGroup] = React.useState(2);
+  const [poolStandingsRules, setPoolStandingsRules] = React.useState<PoolStandingsRules>({ ...DEFAULT_POOL_STANDINGS_RULES });
 
   // ✅ NEW : Bracket Auto / Manuel
   const [bracketAuto, setBracketAuto] = React.useState(true);
@@ -2255,6 +2257,7 @@ const petanqueTeamsReady = React.useMemo(() => {
           groups,
           rounds,
           qualifiersPerGroup: q,
+          standingsRules: { ...poolStandingsRules },
           seeding,
           drawMode: groupDrawMode,
           groupAssignments: groupAssignments || undefined,
@@ -3047,6 +3050,7 @@ async function createTournament() {
       rrRounds: Math.max(1, Number(rrRounds) || 1),
       playersPerGroup: Math.floor(numFromText(playersPerGroup)) || 0,
       qualifiersPerGroup: Math.floor(Number(qualifiersPerGroup) || 0),
+      poolStandingsRules: { ...poolStandingsRules },
       bracketAuto: !!bracketAuto,
       bracketTarget: Math.floor(numFromText(bracketTarget)) || 0,
       desiredSize: desiredSize || 0,
@@ -3338,22 +3342,22 @@ const petanqueTeamsUI = React.useMemo(() => {
     // Le mode de jeu DOIT être choisi avant le format : certains modes,
     // notamment Challenge, disposent de formats de compétition dédiés.
     if (mode === "challenge") {
-      return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "recap"];
+      return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "match_format", "recap"];
     }
     if (isLeague && leagueFormat === "multi") {
       return ["type", "identity", "mode", "format", "multiRules", "recap"];
     }
     if (isLeague && leagueFormat === "free") {
-      return ["type", "identity", "mode", "format", "rules", "recap"];
+      return ["type", "identity", "mode", "format", "rules", "match_format", "recap"];
     }
     if (isLeague) {
-      return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "recap"];
+      return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "match_format", "recap"];
     }
     if (format === "groups_ko" && !isPetanque) {
       return ["type", "identity", "mode", "format", "participantKind", "participants", "pools_setup",
-        ...(levelPotsEnabled ? ["pools_hats"] : []), "pools_draw", "rules", "recap"];
+        ...(levelPotsEnabled ? ["pools_hats"] : []), "pools_draw", "pools_scoring", "rules", "match_format", "recap"];
     }
-    return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "recap"];
+    return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "match_format", "recap"];
   }, [isLeague, leagueFormat, mode, format, isPetanque, levelPotsEnabled]);
 
   const guidedStepLabels: Record<string, string> = {
@@ -3363,7 +3367,9 @@ const petanqueTeamsUI = React.useMemo(() => {
     format: "Format",
     participantKind: "Solo / équipe",
     participants: "Participants",
-    rules: "Règles",
+    rules: "Jeu",
+    match_format: "Rencontres",
+    pools_scoring: "Classement",
     pools_setup: "Poules",
     pools_hats: "Chapeaux",
     pools_draw: "Tirage",
@@ -3382,6 +3388,8 @@ const petanqueTeamsUI = React.useMemo(() => {
     pools_setup: "M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z",
     pools_hats: "M4 5h16M4 12h16M4 19h16M8 2v6m8 1v6m-8 1v6",
     pools_draw: "M16 3h5v5M4 20l6-6 4 4 7-7m0 8v-5h-5",
+    pools_scoring: "M5 5h14v14H5zM9 10h6m-6 4h6M16 18h4",
+    match_format: "M4 4h16v16H4zM8 9h8M8 13h8M8 17h8",
     rules: "M4 6h16M4 12h16M4 18h16M9 3v6m6 0v6m-6 0v6",
     recap: "M4 4h16v16H4zM8 12l3 3 5-6",
     multiRules: "M4 6h16M4 12h16M4 18h16",
@@ -4998,6 +5006,8 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         pools_setup: "Détermine le nombre de poules, puis active les chapeaux seulement si nécessaire.",
         pools_hats: "Affecte les joueurs aux niveaux. Un chapeau ne peut fournir qu'un joueur par poule.",
         pools_draw: "Lance le tirage, puis utilise les icônes de chaque poule pour ajouter, remplacer ou retirer.",
+        pools_scoring: "Fixe les points, le classement, le départage et le nombre de qualifiés. Ces règles déterminent réellement la phase finale.",
+        match_format: "Règle les manches, les tours et le tableau final indépendamment des règles du jeu.",
         rules: "Ajuste les règles et le score des rencontres.",
         multiRules: "Choisis le barème de points attribués à chaque place.",
         recap: "Contrôle le récapitulatif et crée le tournoi.",
@@ -5181,9 +5191,20 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
       { key: "pools_draw", label: "Tirage", entries: [
         ["Poules", groupAssignments ? String(groupAssignments.length) + " composées" : "À effectuer"],
       ] },
-      { key: "rules", label: "Règles", entries: [
-        ["Manches", "BO" + bestOf],
+      { key: "pools_scoring", label: "Classement", entries: [
+        ["Victoire", String(poolStandingsRules.winPoints) + " pts"],
+        ["Nul", String(poolStandingsRules.drawPoints) + " pts"],
+        ["Défaite", String(poolStandingsRules.lossPoints) + " pts"],
+        ["Qualifiés / poule", String(Math.min(qualifiersPerGroup, Math.max(1, Math.floor(groupPreviewPlayers.length / computedGroups))))],
+      ] },
+      { key: "rules", label: "Jeu", entries: [
+        ["Mode", mode ? String(MODE_LABEL[mode] || mode) : sportLabel],
         ...(mode === "x01" ? [["Départ", String(x01Start)], ["Sortie", String(x01Out).toUpperCase()]] as Array<[string,string]> : []),
+      ] },
+      { key: "match_format", label: "Rencontres", entries: [
+        ["Manches", "BO" + bestOf],
+        ["Tours", String(rrRounds)],
+        ["Tableau", bracketAuto ? "Automatique" : "Manuel"],
       ] },
       { key: "multiRules", label: "Barème", entries: [
         ["Places classées", String(leagueMultiPaidPlaces)],
