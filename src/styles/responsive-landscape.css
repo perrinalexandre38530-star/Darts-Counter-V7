@@ -5898,3 +5898,23 @@ html[data-msc-orientation="landscape"]
    min-height:94px!important;padding:12px!important;
  }
 }
+
+
+/* P4 — Awena / sélecteur réellement centrés sur l'axe du header COMPÉTITIONS.
+   La route et les contrôles flottants sont des frères dans App. */
+@media (orientation:landscape){
+ html[data-msc-orientation="landscape"] .dc-themed-route:is(
+  [data-msc-route="tournaments"],[data-msc-route="tournament_create"]
+ ) ~ [data-mss-floating-control="awena-launcher"]{
+   top:calc(var(--msc-landscape-shell-pad,10px) + (var(--msc-landscape-header-height,128px) - 68px)/2)!important;
+   right:calc(var(--msc-landscape-shell-pad,10px) + var(--msc-safe-right,0px) + 66px)!important;
+   bottom:auto!important;transform:none!important;
+ }
+ html[data-msc-orientation="landscape"] .dc-themed-route:is(
+  [data-msc-route="tournaments"],[data-msc-route="tournament_create"]
+ ) ~ [data-mss-floating-control="sport-switch"]{
+   top:calc(var(--msc-landscape-shell-pad,10px) + (var(--msc-landscape-header-height,128px) - 64px)/2)!important;
+   right:calc(var(--msc-landscape-shell-pad,10px) + var(--msc-safe-right,0px))!important;
+   bottom:auto!important;
+ }
+}
