@@ -1,0 +1,47 @@
+/* MSS COMPETITIONS — guided editor layout V1.
+   Purpose: do not sacrifice configuration width to decorative empty space. */
+.msc-competition-create-layout .mss-comp-guided-side-summary{display:grid;align-content:center;gap:12px;padding:20px;border-radius:20px;border:1px solid rgba(238,196,105,.27);background:linear-gradient(145deg,rgba(30,29,39,.88),rgba(14,22,34,.97));min-height:130px;overflow:auto;min-width:0;}
+.msc-competition-create-layout .mss-comp-guided-step-eyebrow{font-size:11px;font-weight:850;letter-spacing:.11em;color:#e5b968;}
+.msc-competition-create-layout .mss-comp-guided-step-title{font-size:clamp(17px,2.4vw,25px);line-height:1.16;font-weight:850;color:#fff;letter-spacing:-.03em;}
+.msc-competition-create-layout .mss-comp-guided-step-info{font-size:13px;line-height:1.5;color:#bac6d6;}
+.msc-competition-create-layout .mss-comp-guided-progress{display:flex;gap:5px;width:100%;margin-top:5px;}
+.msc-competition-create-layout .mss-comp-guided-progress i{height:6px;min-width:0;flex:1;border-radius:999px;background:rgba(255,255,255,.13);}
+.msc-competition-create-layout .mss-comp-guided-progress i[data-complete="true"]{background:linear-gradient(90deg,#c59e51,#f7d582);}
+.msc-competition-create-layout .mss-comp-guided-sidebar-counts{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:#c9d6e5;}
+.msc-competition-create-layout .mss-comp-guided-sidebar-counts span{padding:7px 10px;border:1px solid rgba(255,255,255,.13);border-radius:11px;background:rgba(5,11,19,.65);}
+.msc-competition-create-layout .msc-competition-create-secondary{min-width:0;}
+.msc-competition-create-layout .msc-competition-create-secondary input,
+.msc-competition-create-layout .msc-competition-create-secondary select{max-width:100%;}
+.msc-competition-create-layout .msc-competition-create-secondary button:focus-visible{outline:2px solid #f5ca77;outline-offset:2px;}
+@media (min-width:900px){
+ html[data-msc-orientation="landscape"] .msc-competition-create-layout{
+   --msc-landscape-primary-track:.7fr;
+   --msc-landscape-secondary-track:1.3fr;
+ }
+ html[data-msc-orientation="landscape"] .msc-competition-create-primary>:first-child{
+   flex:0 0 auto!important;min-height:0!important;overflow:hidden!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competition-create-primary>.mss-comp-guided-side-summary{
+   flex:1 1 auto;min-height:0;overflow-y:auto;
+ }
+ html[data-msc-orientation="landscape"] .msc-competition-create-secondary{
+   scrollbar-gutter:stable;
+   padding:0 6px 6px 0!important;
+ }
+}
+@media(min-width:650px) and (max-width:899px){
+ html[data-msc-orientation="landscape"] .msc-competition-create-layout{
+   --msc-landscape-primary-track:.83fr;
+   --msc-landscape-secondary-track:1.17fr;
+ }
+ html[data-msc-orientation="landscape"] .msc-competition-create-primary>:first-child{flex:0 0 auto!important;}
+ html[data-msc-orientation="landscape"] .msc-competition-create-primary>.mss-comp-guided-side-summary{flex:1 1 auto;min-height:0;}
+}
+@media(max-width:649px){
+ .msc-competition-create-layout .mss-comp-guided-side-summary{min-height:0;padding:13px;gap:6px;}
+ .msc-competition-create-layout .mss-comp-guided-step-title{font-size:17px;}
+ .msc-competition-create-layout .mss-comp-guided-step-info{font-size:12px;}
+ html[data-msc-orientation="landscape"] .msc-competition-create-layout{--msc-landscape-primary-track:.95fr;--msc-landscape-secondary-track:1.05fr;}
+ html[data-msc-orientation="landscape"] .msc-competition-create-primary>.mss-comp-guided-side-summary{display:none;}
+ html[data-msc-orientation="landscape"] .msc-competition-create-primary>:first-child{flex:1 1 auto!important;}
+}
