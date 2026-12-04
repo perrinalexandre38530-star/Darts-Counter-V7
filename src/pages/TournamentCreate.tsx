@@ -4913,23 +4913,37 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
     );
   }
 
+  // A direct click on a stage number may skip the draw step; never mark the
+  // recap ready or enable creation until every pool is valid and seeded safely.
+  const requiresGuidedDraw = format === "groups_ko" && !isPetanque && !isLeague &&
+    !(competitionScope === "online" && enrollmentPolicy !== "fixed" && groupPreviewPlayers.length < 2) &&
+    !(mode === "challenge" && challengeCompetitionFormat !== "duels");
+  const guidedDrawValid = !requiresGuidedDraw ||
+    (levelPotsEnabled !== null && !!groupAssignments &&
+      validateGroupAssignments(groupPreviewPlayers.map(p => String(p.id)), groupAssignments, computedGroups,
+        levelPotsEnabled
+          ? groupPots || createCompetitionPots(groupPreviewPlayers as any, computedGroups,
+              Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])))
+          : null).length === 0);
+  const guidedCanCreate = canCreate && guidedDrawValid;
+
   function GuidedFooter({ final = false }: any) {
     return (
       <div className="mss-comp-guided-footer" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 10, marginTop: 14 }}>
         {final ? (
           <button
             type="button"
-            disabled={!canCreate}
+            disabled={!guidedCanCreate}
             onClick={createTournament}
             style={{
               borderRadius: 999,
               border: "none",
               padding: "12px 10px",
-              background: canCreate ? `linear-gradient(90deg, ${primary}, ${isLeague ? "#ffe5b6" : "#ffd5f4"})` : "rgba(255,255,255,.10)",
-              color: canCreate ? "#181008" : "rgba(255,255,255,.50)",
+              background: guidedCanCreate ? `linear-gradient(90deg, ${primary}, ${isLeague ? "#ffe5b6" : "#ffd5f4"})` : "rgba(255,255,255,.10)",
+              color: guidedCanCreate ? "#181008" : "rgba(255,255,255,.50)",
               fontWeight: 1000,
-              cursor: canCreate ? "pointer" : "not-allowed",
-              boxShadow: canCreate ? `0 18px 34px rgba(0,0,0,.34), 0 0 22px ${primary}44` : "none",
+              cursor: guidedCanCreate ? "pointer" : "not-allowed",
+              boxShadow: guidedCanCreate ? `0 18px 34px rgba(0,0,0,.34), 0 0 22px ${primary}44` : "none",
             }}
           >
             {isLeague ? "Créer la ligue" : "Créer le tournoi"}
@@ -5923,8 +5937,8 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   <h3>{name || "Compétition sans nom"}</h3>
                   <p>{mode ? String(MODE_LABEL[mode] || mode) : sportLabel} · {competitionScope === "team" ? "Organisation" : competitionScope === "online" ? "En ligne" : "Local"}</p>
                 </div>
-                <span className={`mss-comp-recap-status ${canCreate ? "ready" : "incomplete"}`}>
-                  {canCreate ? "✓ PRÊT À CRÉER" : "À COMPLÉTER"}
+                <span className={`mss-comp-recap-status ${guidedCanCreate ? "ready" : "incomplete"}`}>
+                  {guidedCanCreate ? "✓ PRÊT À CRÉER" : "À COMPLÉTER"}
                 </span>
               </div>
               <div className="mss-comp-recap-facts">
@@ -5978,7 +5992,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   <p className="mss-comp-recap-names">{selectedNames.join(" · ")}</p>
                 </div>
               ) : null}
-              {!canCreate && <p className="mss-comp-recap-warning" role="status">
+              {!guidedCanCreate && <p className="mss-comp-recap-warning" role="status">
                 La configuration n'est pas terminée. Reviens sur les étapes numérotées pour compléter les informations nécessaires.
               </p>}
             </div>
