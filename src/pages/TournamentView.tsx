@@ -5963,7 +5963,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     {!publicSpectator&&isCompetitionAdmin?<button type="button" onClick={()=>{setTab("admin");setAdminPlayerPickerOpen(true)}} style={{minHeight:38,borderRadius:11,border:"1px solid rgba(79,180,255,.35)",background:"rgba(8,35,58,.94)",color:"#fff",fontWeight:1000}}>＋ AJOUTER DES JOUEURS</button>:null}
                   </div>
                 </div> : <div className="mss-competition-next" style={{borderRadius:18,border:"1px solid rgba(79,180,255,.24)",background:"linear-gradient(180deg,rgba(12,21,30,.98),rgba(5,8,13,.99))",padding:12}}>
-                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,marginBottom:playableMatches.length?9:0}}><div><b style={{fontSize:13,color:TAB_COLORS.home}}>⚡ PROCHAINS MATCHS</b><div style={{fontSize:9,opacity:.65,marginTop:2}}>{playableMatches.length?"Lance directement une rencontre prête à jouer.":"Aucune rencontre jouable actuellement."}</div></div><MiniBadge label="À jouer" value={playableMatches.length} accent={TAB_COLORS.home}/></div>
+                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,marginBottom:playableMatches.length?9:0}}><div><h3>⚡ Prochains matchs</h3><div className="mss-competition-caption" style={{marginTop:2}}>{playableMatches.length?"Lance directement une rencontre prête à jouer.":"Aucune rencontre jouable actuellement."}</div></div><MiniBadge label="À jouer" value={playableMatches.length} accent={TAB_COLORS.home}/></div>
                   {playableMatches.length?<div style={{display:"grid",gap:8}}>{playableMatches.slice(0,4).map((m:any)=>renderMatchCard(m,TAB_COLORS.home))}</div>:null}
                 </div>}
                 {isChallengePerformanceCompetition&&challengeCompetitionFormat==="divisions"&&challengeDivisionState.enabled?<div style={{display:"grid",gap:9}}>
@@ -6002,15 +6002,13 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     <div style={{fontSize:8.5,opacity:.62,marginTop:4}}>Chaque objectif conserve son classement, puis attribue ses points au général.</div>
                   </div>
                 </div> : <>
-                  <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:10}}>
-                    <div style={{borderRadius:18,border:"1px solid rgba(101,230,162,.22)",background:"linear-gradient(180deg,rgba(8,22,17,.98),rgba(5,8,13,.99))",padding:11,minWidth:0}}>
-                      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:7}}><b style={{fontSize:11,color:TAB_COLORS.standings}}>✓ RÉSULTATS</b><strong style={{color:TAB_COLORS.standings,fontSize:16}}>{doneMatches.length}</strong></div>
-                      <div style={{fontSize:8.5,opacity:.62,marginTop:4}}>{doneMatches.length?"Dernières rencontres terminées":"Aucun résultat pour le moment"}</div>
-                    </div>
-                    <div style={{borderRadius:18,border:"1px solid rgba(255,230,138,.22)",background:"linear-gradient(180deg,rgba(27,23,10,.98),rgba(5,8,13,.99))",padding:11,minWidth:0}}>
-                      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:7}}><b style={{fontSize:11,color:TAB_COLORS.linked}}>＋ HISTORIQUE</b><strong style={{color:TAB_COLORS.linked,fontSize:16}}>{linkedHistoryMatches.length}</strong></div>
-                      {!publicSpectator?<button type="button" onClick={loadAttachableHistory} style={{marginTop:7,width:"100%",border:"1px solid rgba(255,230,138,.25)",borderRadius:10,padding:"7px 8px",fontWeight:950,fontSize:8.5,cursor:"pointer",color:"#ffe68a",background:"rgba(255,230,138,.07)"}}>AJOUTER UNE PARTIE</button>:null}
-                    </div>
+                  <div className="mss-competition-history" aria-label="Résultats et historique">
+                    <button className="mss-competition-overview-btn" type="button" onClick={()=>setTab("matches")}>
+                      ✓ Voir les résultats enregistrés
+                    </button>
+                    {!publicSpectator ? <button className="mss-competition-overview-btn" type="button" onClick={loadAttachableHistory}>
+                      ＋ Associer une partie jouée
+                    </button> : null}
                   </div>
                   {doneMatches.length?<div style={{display:"grid",gap:8}}>{doneMatches.slice().sort((a:any,b:any)=>(b.updatedAt??0)-(a.updatedAt??0)).slice(0,3).map((m:any)=>renderMatchCard(m,TAB_COLORS.standings))}</div>:null}
                 </>}
