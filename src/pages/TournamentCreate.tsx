@@ -5807,6 +5807,77 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           </Section>
         ) : null}
 
+        {currentGuidedKey === "pools_scoring" ? (
+          <Section title={guidedStepTitle("pools_scoring", "Points, classement et qualification")}
+            subtitle="Les règles choisies s'appliquent au classement affiché et déterminent les joueurs qualifiés pour le KO."
+            accent={primary} watermark={kindWatermark}>
+            <div className="mss-comp-scoring-layout">
+              <div className="mss-comp-scoring-card">
+                <strong>Points par résultat</strong>
+                <div className="mss-comp-scoring-results">
+                  {([
+                    { key:"winPoints" as const, label:"VICTOIRE", choices:[2,3,4,5] },
+                    { key:"drawPoints" as const, label:"MATCH NUL", choices:[0,1,2] },
+                    { key:"lossPoints" as const, label:"DÉFAITE", choices:[0,1,2] },
+                  ]).map(item=><div className="mss-comp-scoring-result" key={item.key}>
+                    <span>{item.label}</span>
+                    <div className="mss-comp-scoring-choices">
+                      {item.choices.map(value=><button type="button" key={value}
+                        className={poolStandingsRules[item.key]===value?"selected":""}
+                        aria-pressed={poolStandingsRules[item.key]===value}
+                        onClick={()=>setPoolStandingsRules(prev=>({...prev,[item.key]:value}))}>
+                        {value} pt{value>1?"s":""}
+                      </button>)}
+                    </div>
+                  </div>)}
+                </div>
+              </div>
+              <div className="mss-comp-scoring-card">
+                <strong>Ordre du classement</strong>
+                <div className="mss-comp-scoring-choices">
+                  {([
+                    {id:"points",label:"Points obtenus"},
+                    {id:"wins",label:"Victoires"},
+                    {id:"difference",label:"Différence de scores"},
+                  ] as const).map(item=><button type="button" key={item.id}
+                    className={poolStandingsRules.ranking===item.id?"selected":""}
+                    aria-pressed={poolStandingsRules.ranking===item.id}
+                    onClick={()=>setPoolStandingsRules(prev=>({...prev,ranking:item.id}))}>{item.label}</button>)}
+                </div>
+              </div>
+              <div className="mss-comp-scoring-card">
+                <strong>Départage en cas d'égalité</strong>
+                <div className="mss-comp-scoring-choices">
+                  {([
+                    {id:"difference",label:"Différence de scores"},
+                    {id:"wins",label:"Nombre de victoires"},
+                    {id:"scored",label:"Scores marqués"},
+                    {id:"head_to_head",label:"Confrontations directes"},
+                  ] as const).map(item=><button type="button" key={item.id}
+                    className={poolStandingsRules.tieBreak===item.id?"selected":""}
+                    aria-pressed={poolStandingsRules.tieBreak===item.id}
+                    onClick={()=>setPoolStandingsRules(prev=>({...prev,tieBreak:item.id}))}>{item.label}</button>)}
+                </div>
+              </div>
+              <div className="mss-comp-scoring-card">
+                <strong>Qualification pour la phase finale</strong>
+                <p>Les mieux classés de chaque poule accèdent au tableau KO.</p>
+                <div className="mss-comp-scoring-choices">
+                  {Array.from({length:Math.max(1,Math.floor(groupPreviewPlayers.length/Math.max(1,computedGroups)))},
+                    (_,index)=>index+1).map(value=><button type="button" key={value}
+                    className={qualifiersPerGroup===value?"selected":""}
+                    aria-pressed={qualifiersPerGroup===value}
+                    onClick={()=>setQualifiersPerGroup(value)}>{value} / poule</button>)}
+                </div>
+                <p className="mss-comp-scoring-qualifier-preview">
+                  {Math.min(qualifiersPerGroup,Math.max(1,Math.floor(groupPreviewPlayers.length/Math.max(1,computedGroups))))*computedGroups}
+                  {" "}places qualificatives au maximum · {computedGroups} poules
+                </p>
+              </div>
+            </div>
+          </Section>
+        ) : null}
+
         {currentGuidedKey === "rules" ? (
           <Section title={guidedStepTitle("rules", "Règles")} subtitle={`Réglages du mode ${mode ? MODE_LABEL[mode] : sportLabel}. Le mode et le format sont déjà fixés aux étapes précédentes.`} accent={primary} watermark={kindWatermark}>
             <div style={{ display: "grid", gap: 14 }}>
@@ -5831,6 +5902,21 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </div>
               ) : null}
 
+              {mode !== "x01" && mode !== "challenge" ? (
+                <div className="mss-comp-rules-info">
+                  <strong>{mode ? String(MODE_LABEL[mode] || mode) : sportLabel}</strong>
+                  <span>Le mode de jeu est sélectionné. Les manches et la structure des rencontres sont configurées dans l'étape suivante.</span>
+                </div>
+              ) : null}
+            </div>
+          </Section>
+        ) : null}
+
+        {currentGuidedKey === "match_format" ? (
+          <Section title={guidedStepTitle("match_format", "Format des rencontres")}
+            subtitle="Réglages de compétition : manches, tours de poules et phase finale. Chaque bloc reste accessible dans cette étape."
+            accent={primary} watermark={kindWatermark}>
+            <div className="mss-comp-match-settings">
               {!isPetanque ? (
                 <div>
                   <RowTitle label="Best-of" />
