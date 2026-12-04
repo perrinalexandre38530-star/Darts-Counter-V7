@@ -546,3 +546,150 @@
   .mss-pot-modal-footer { padding: 12px 14px max(12px, env(safe-area-inset-bottom)); }
 }
 @media(prefers-reduced-motion:reduce){.mss-pot-editor *, .mss-pot-modal * {transition:none!important;animation:none!important;}}
+
+
+/* Selected participants remain editable: movement and full-pot swaps. */
+.mss-pot-modal-player.assigned .mss-pot-player-move {
+  border-color: rgba(100,205,234,.56);
+  background: #193d51;
+  color: #bceffd;
+  cursor: pointer;
+}
+.mss-pot-modal-player.assigned .mss-pot-player-move:hover {
+  background: #20546c;
+  border-color: #87e3f7;
+}
+.mss-pot-modal-feedback {
+  margin: 0 20px 11px;
+  padding: 10px 12px;
+  border: 1px solid rgba(112,224,184,.38);
+  background: rgba(19,97,77,.22);
+  border-radius: 10px;
+  color: #b7f4df;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.mss-pot-move-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #647d96 transparent;
+  padding: 4px 20px 18px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.mss-pot-move-panel-top {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px;
+  border: 1px solid rgba(240,197,107,.26);
+  border-radius: 12px;
+  background: #1a2a3a;
+}
+.mss-pot-move-panel-top > div { min-width: 0; display: grid; gap: 4px; flex: 1; }
+.mss-pot-move-panel-top strong { font-size: 14px; color: #fff1d2; }
+.mss-pot-move-panel-top span { font-size: 12px; color: #b5c5d6; }
+.mss-pot-move-cancel {
+  flex-shrink: 0;
+  border: 1px solid rgba(204,214,228,.25);
+  border-radius: 9px;
+  background: #263547;
+  padding: 9px 10px;
+  min-height: 36px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #dae6f3;
+  cursor: pointer;
+}
+.mss-pot-move-instruction {
+  color: #f3d392;
+  font-size: 12px;
+  font-weight: 850;
+  line-height: 1.45;
+}
+.mss-pot-destination-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  gap: 8px;
+}
+.mss-pot-destination-grid button {
+  display: grid;
+  gap: 5px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 1px solid rgba(150,175,209,.35);
+  border-radius: 11px;
+  background: #1e3247;
+  color: #eef4fa;
+  text-align: left;
+  cursor: pointer;
+}
+.mss-pot-destination-grid button strong { font-size: 12px; }
+.mss-pot-destination-grid button span { font-size: 11px; color: #b6c4d5; }
+.mss-pot-destination-grid button.active {
+  border-color: #ffe09e;
+  background: #594524;
+  box-shadow: inset 0 0 0 1px rgba(245,198,100,.32);
+}
+.mss-pot-destination-grid button:disabled {
+  opacity: .43;
+  cursor: default;
+}
+.mss-pot-move-target {
+  display: grid;
+  gap: 10px;
+  padding: 13px;
+  border: 1px solid rgba(240,201,125,.25);
+  background: #101f30;
+  border-radius: 12px;
+}
+.mss-pot-move-direct {
+  min-height: 39px;
+  border-radius: 10px;
+  background: #1c6b75;
+  color: #efffff;
+  border: 1px solid #68cbd0;
+  font-size: 12px;
+  font-weight: 850;
+  cursor: pointer;
+}
+.mss-pot-move-target-list { display: grid; gap: 7px; }
+.mss-pot-move-target-list button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 11px;
+  min-height: 53px;
+  border: 1px solid rgba(163,188,216,.27);
+  border-radius: 10px;
+  background: #203348;
+  color: #f3f6fb;
+  cursor: pointer;
+  text-align: left;
+}
+.mss-pot-move-target-list button:hover { border-color: #e7c37a; background: #2b3d51; }
+.mss-pot-move-target-list button > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 750;
+}
+.mss-pot-move-target-list button strong {
+  font-size: 11px;
+  color: #f7d794;
+  flex-shrink: 0;
+}
+.mss-pot-move-empty { font-size: 12px; color: #adbdcd; }
+@media(max-width:430px){
+  .mss-pot-move-panel { padding: 4px 12px 14px; }
+  .mss-pot-move-panel-top { padding: 9px; gap: 9px; }
+  .mss-pot-move-panel-top .mss-pot-medal { width: 35px!important; height: 35px!important; }
+  .mss-pot-move-panel-top strong { font-size: 12px; }
+  .mss-pot-modal-feedback { margin-inline: 12px; }
+  .mss-pot-destination-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mss-pot-move-target { padding: 10px; }
+}
