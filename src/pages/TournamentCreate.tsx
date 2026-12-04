@@ -2439,19 +2439,6 @@ async function createTournament() {
       canAttachExternalMatches: true,
     };
 
-    if (format === "groups_ko" && groupDrawMode === "manual" && !groupAssignments) {
-    window.alert("Compose les poules puis valide la composition avant de créer le tournoi.");
-    return;
-  }
-  if (format === "groups_ko" && groupAssignments) {
-    const expectedGroupCount = Math.max(1, Math.ceil(Math.max(2, finalPlayers.length) / clamp(Number(playersPerGroup) || 4, 2, 9999)));
-    const errors = validateGroupAssignments(finalPlayers.map((p:any) => String(p.id)), groupAssignments, expectedGroupCount);
-    if (errors.length) {
-      window.alert("Composition des poules invalide : " + errors.join(" "));
-      return;
-    }
-  }
-
   const tour: Tournament = createTournamentDraft({
       name: name.trim(),
       source: source as any,
@@ -2963,6 +2950,21 @@ async function createTournament() {
 
   const registrationOnly = competitionScope === "online" && enrollmentPolicy !== "fixed" && finalPlayers.length < 2;
   const challengeNoMatchMode = mode === "challenge" && challengeCompetitionFormat !== "duels";
+  if (format === "groups_ko" && !registrationOnly && !challengeNoMatchMode) {
+    if (groupDrawMode === "manual" && !groupAssignments) {
+      window.alert("Compose les poules avant de créer le tournoi.");
+      return;
+    }
+    if (groupAssignments) {
+      const expectedGroupCount = Math.max(1, Math.ceil(Math.max(2, finalPlayers.length) / clamp(Number(playersPerGroup) || 4, 2, 9999)));
+      const errors = validateGroupAssignments(finalPlayers.map((p: any) => String(p.id)), groupAssignments, expectedGroupCount);
+      if (errors.length) {
+        window.alert("Composition des poules invalide : " + errors.join(" "));
+        return;
+      }
+    }
+  }
+
   const stages = (registrationOnly || challengeNoMatchMode) ? [] : buildStagesForEngine(format, finalPlayers.length);
   const viewKind = viewKindFromFormat(format);
 
@@ -5590,6 +5592,21 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </div>
               ) : null}
 
+              {format === "groups_ko" && !isPetanque ? (
+                <div style={{ display: "grid", gap: 8 }}>
+                  <TournamentGroupDrawEditor
+                    players={groupPreviewPlayers as any}
+                    groupCount={computedGroups}
+                    mode={groupDrawMode}
+                    onModeChange={setGroupDrawMode}
+                    assignments={groupAssignments}
+                    onAssignmentsChange={setGroupAssignments}
+                    pots={groupPots}
+                    onPotsChange={setGroupPots}
+                  />
+                </div>
+              ) : null}
+
               {format !== "round_robin" ? (
                 <div>
                   <RowTitle label="Bracket" />
@@ -6540,7 +6557,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           </>
         ) : null}
 
-        {format === "groups_ko" && !isPetanque && !autoFillBots ? (
+        {format === "groups_ko" && !isPetanque ? (
           <TournamentGroupDrawEditor
             players={groupPreviewPlayers as any}
             groupCount={computedGroups}
