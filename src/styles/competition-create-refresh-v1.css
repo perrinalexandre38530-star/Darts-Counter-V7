@@ -37,6 +37,7 @@
  html[data-msc-orientation="landscape"] .msc-competition-create-primary>:first-child{flex:0 0 auto!important;}
  html[data-msc-orientation="landscape"] .msc-competition-create-primary>.mss-comp-guided-side-summary{flex:1 1 auto;min-height:0;}
 }
+@media(orientation:portrait){.msc-competition-create-layout .mss-comp-guided-side-summary{display:none;}}
 @media(max-width:649px){
  .msc-competition-create-layout .mss-comp-guided-side-summary{min-height:0;padding:13px;gap:6px;}
  .msc-competition-create-layout .mss-comp-guided-step-title{font-size:17px;}
