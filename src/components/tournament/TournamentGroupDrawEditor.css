@@ -693,3 +693,95 @@
   .mss-pot-destination-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mss-pot-move-target { padding: 10px; }
 }
+
+
+/* Step 1: the number of groups determines the same number of locked-capacity hats. */
+.mss-pot-group-settings {
+  display:grid;
+  min-width:0;
+  gap:12px;
+  padding:15px;
+  background:linear-gradient(145deg,#172e3e,#121f30);
+  border:1px solid rgba(123,181,212,.34);
+  border-radius:15px;
+}
+.mss-pot-group-settings-top {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:10px;
+}
+.mss-pot-group-settings-top strong,
+.mss-pot-stage-heading strong {
+  color:#f6d48f;
+  font-size:15px;
+  font-weight:850;
+}
+.mss-pot-group-settings-top p,
+.mss-pot-stage-heading span {
+  color:#aabed2;
+  font-size:12px;
+  margin:5px 0 0;
+  line-height:1.45;
+}
+.mss-pot-group-count {
+  padding:8px 11px;
+  background:rgba(221,177,106,.13);
+  border:1px solid rgba(241,193,101,.33);
+  border-radius:10px;
+  color:#f9ddaa;
+  font-size:12px;
+  font-weight:850;
+}
+.mss-pot-group-setting-input {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  align-items:center;
+  color:#dce7f1;
+  font-size:12px;
+  font-weight:750;
+}
+.mss-pot-group-setting-input select {
+  min-height:40px;
+  min-width:115px;
+  padding:8px 12px;
+  background:#243c51;
+  border:1px solid #7996b6;
+  color:#fff;
+  border-radius:10px;
+  font-size:13px;
+  font-weight:850;
+  color-scheme:dark;
+}
+.mss-pot-group-setting-input small {font-size:11px;color:#aabacb;font-weight:600;}
+.mss-pot-capacity-hint {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+}
+.mss-pot-capacity-hint span {
+  background:#142436;
+  border:1px solid rgba(170,197,224,.22);
+  border-radius:999px;
+  padding:6px 9px;
+  color:#bdd1e4;
+  font-size:11px;
+}
+.mss-pot-stage-heading {
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:8px;
+  min-width:0;
+}
+.mss-pot-card-head>div>span {font-size:11px!important;color:#c0cfdf;}
+@media(max-width:430px) {
+  .mss-pot-group-settings{padding:12px;}
+  .mss-pot-group-settings-top {display:grid;gap:7px;}
+  .mss-pot-group-setting-input {align-items:stretch;}
+  .mss-pot-group-setting-input select {flex:1;min-width:80px;}
+  .mss-pot-group-setting-input small{flex:1 0 100%;}
+}
