@@ -1003,8 +1003,22 @@ function LineOption({ label, active, onClick, onInfo, primary = THEME, disabled 
 }
 
 
-function ScopeCard({label,icon,active,onClick,primary=THEME}:{label:string;icon:string;active:boolean;onClick:()=>void;primary?:string}){
-  return <button type="button" onClick={onClick} style={{minHeight:74,borderRadius:16,border:active?`1px solid ${primary}CC`:"1px solid rgba(255,255,255,.12)",background:active?`linear-gradient(180deg,${primary}20,rgba(0,0,0,.28))`:"rgba(255,255,255,.035)",color:"#fff",fontWeight:1000,display:"grid",placeItems:"center",alignContent:"center",gap:5,padding:"10px 7px",minWidth:0,overflow:"hidden",boxShadow:active?`0 0 18px ${primary}33`:"none"}}><span style={{fontSize:16,lineHeight:1}}>{icon}</span><strong style={{fontSize:11.5,lineHeight:1.1,letterSpacing:.25,textAlign:"center",maxWidth:"100%",whiteSpace:"normal",overflowWrap:"anywhere"}}>{label}</strong></button>;
+function ScopeCard({label,icon,active,onClick,primary=THEME}:{label:string;icon:"local"|"organization"|"online";active:boolean;onClick:()=>void;primary?:string}){
+  const help = icon === "local" ? "Sur cet appareil" : icon === "organization" ? "Club, ligue ou association" : "Joueurs connectés";
+  return (
+    <button type="button" className="mss-comp-scope-card" aria-pressed={active} onClick={onClick}
+      style={{borderColor:active?`${primary}CC`:"rgba(255,255,255,.17)",
+        background:active?`linear-gradient(160deg,${primary}2A,rgba(8,15,28,.98))`:"linear-gradient(160deg,rgba(22,35,54,.96),rgba(8,13,22,.96))",
+        boxShadow:active?`inset 0 0 0 1px ${primary}55, 0 0 24px ${primary}33`:"none"}}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {icon === "local" ? <><path d="m3 10 9-7 9 7v11H3V10Z"/><path d="M9 21v-8h6v8"/></> :
+         icon === "organization" ? <><circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2H5Z"/><path d="M4.5 9.5a2.5 2.5 0 1 0-2-4M2 19v-2a5 5 0 0 1 3-4.6M19.5 9.5a2.5 2.5 0 1 1 2-4M22 19v-2a5 5 0 0 0-3-4.6"/></> :
+         <><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></>}
+      </svg>
+      <strong>{label}</strong>
+      <small>{help}</small>
+    </button>
+  );
 }
 function RowTitle({ label }: any) {
   return <div style={{ fontSize: 11.5, opacity: 0.82, marginBottom: 8 }}>{label}</div>;
@@ -1038,8 +1052,9 @@ function smartBack(go: Props["go"], fallbackTab: any, fallbackParams?: any) {
 
 function GuidedVisualHeader({ onBack, accent = THEME }: any) {
   return (
-    <div style={{ position: "relative", marginBottom: 14 }}>
+    <div className="msc-competition-create-ticker-frame" style={{ position: "relative", marginBottom: 14 }}>
       <img
+        className="msc-competition-create-ticker-image"
         src={tickerCompetitions}
         alt="Compétitions"
         draggable={false}
@@ -1055,7 +1070,7 @@ function GuidedVisualHeader({ onBack, accent = THEME }: any) {
           userSelect: "none",
         }}
       />
-      <div style={{ position: "absolute", left: 10, top: 10, zIndex: 4 }}>
+      <div className="msc-competition-back-control" style={{ position: "absolute", left: 22, top: "50%", transform:"translateY(-50%)", zIndex: 4 }}>
         <BackDot onClick={onBack} size={40} title="Retour" color={accent} glow={`${accent}88`} />
       </div>
     </div>
@@ -4884,33 +4899,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
   function GuidedFooter({ final = false }: any) {
     return (
-      <div className="mss-comp-guided-footer" style={{ display: "grid", gridTemplateColumns: guidedStepSafe <= 0 ? "1fr" : "1fr 1fr", gap: 10, marginTop: 14 }}>
-        {guidedStepSafe > 0 ? (
-          <button
-            type="button"
-            onPointerDown={(e: any) => {
-              e.preventDefault();
-              goGuidedStep(-1);
-            }}
-            onClick={(e: any) => {
-              if (e.detail === 0) goGuidedStep(-1);
-            }}
-            style={{
-              borderRadius: 999,
-              border: "1px solid rgba(255,255,255,.12)",
-              padding: "12px 10px",
-              background: "linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.03))",
-              color: "#fff",
-              fontWeight: 950,
-              cursor: "pointer",
-              touchAction: "manipulation",
-              userSelect: "none",
-              boxShadow: "0 14px 28px rgba(0,0,0,.28)",
-            }}
-          >
-            ← Retour
-          </button>
-        ) : null}
+      <div className="mss-comp-guided-footer" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 10, marginTop: 14 }}>
         {final ? (
           <button
             type="button"
@@ -5209,28 +5198,30 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         <div className="mss-comp-guided-workspace-bar">
           <strong>{guidedSteps[step]} <small>{step + 1}/{guidedSteps.length}</small></strong>
           <div className="mss-comp-guided-workspace-actions">
+            {step > 0 ? <button type="button" className="mss-comp-guided-back-button" onClick={()=>goGuidedStep(-1)} aria-label="Étape précédente" title="Retour à l’étape précédente">←</button> : null}
             <button type="button" className="mss-comp-guided-mode-button" onClick={()=>setConfigMode("full")}
               aria-label="Ouvrir la configuration complète" title="Configuration complète">☷</button>
             <button type="button" className="mss-comp-guided-help-button" onClick={()=>openInfo("guided_help")}
               aria-label={`Aide : ${guidedSteps[step]}`} title="Aide pour cette étape">?</button>
           </div>
         </div>
+        <div className="mss-comp-guided-step-scroll" key={currentGuidedKey}>
         {currentGuidedKey === "type" ? (
           <Section title={guidedStepTitle("type", "Type de compétition")} subtitle={isLeague ? "Choisir un nom de ligue" : "Choisir un nom de tournoi"} accent={primary} watermark={kindWatermark}>
             <div style={{ display: "grid", gap: 14 }}>
               <div>
                 <TextInput value={name} onChange={(e: any) => setName(e.target.value)} placeholder={isLeague ? "Nom de la ligue" : "Nom du tournoi"} />
               </div>
-              <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(3,minmax(0,1fr))" }}>
-                <ScopeCard label="LOCAL" icon="⌂" active={competitionScope==="local"} onClick={()=>setCompetitionScope("local")} primary={primary}/>
-                <ScopeCard label="ORGANISATION" icon="⬢" active={competitionScope==="team"} onClick={()=>setCompetitionScope("team")} primary={primary}/>
-                <ScopeCard label="ONLINE" icon="◎" active={competitionScope==="online"} onClick={()=>setCompetitionScope("online")} primary="#4fb4ff"/>
+              <div className="mss-comp-scope-grid">
+                <ScopeCard label="LOCAL" icon="local" active={competitionScope==="local"} onClick={()=>setCompetitionScope("local")} primary={primary}/>
+                <ScopeCard label="ORGANISATION" icon="organization" active={competitionScope==="team"} onClick={()=>setCompetitionScope("team")} primary={primary}/>
+                <ScopeCard label="ONLINE" icon="online" active={competitionScope==="online"} onClick={()=>setCompetitionScope("online")} primary="#4fb4ff"/>
               </div>
               <div style={{fontSize:10.5,lineHeight:1.38,opacity:.72,padding:"0 2px"}}>{competitionScope==="local"?"Compétition jouée physiquement sur cet appareil, immédiatement ou sur une période longue.":competitionScope==="team"?"Compétition rattachée à une organisation. Son logo et sa couverture deviennent automatiquement l’identité de la compétition.":"Compétition publiée dans l’espace ONLINE et accessible aux comptes autorisés."}</div>
               {competitionScope === "team" ? <div style={{display:"grid",gap:7}}><RowTitle label="Organisation organisatrice"/><div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{organizations.length?organizations.map((org:any)=><NeonPill key={org.id} active={String(hostOrganizationId)===String(org.id)} label={String(org.name||"ORGANISATION")} onClick={()=>setHostOrganizationId(String(org.id))} primary={primary}/>):<div style={{fontSize:11,opacity:.7}}>Aucune organisation disponible. Crée ou rejoins d’abord un club, une association ou une structure.</div>}</div></div>:null}
               {competitionScope === "online" ? <div style={{display:"grid",gap:8}}><RowTitle label="Inscriptions"/><div style={{display:"flex",gap:7,flexWrap:"wrap"}}><NeonPill active={enrollmentPolicy==="open"} label="OUVERTES" onClick={()=>setEnrollmentPolicy("open")} primary={primary}/><NeonPill active={enrollmentPolicy==="approval"} label="SUR VALIDATION" onClick={()=>setEnrollmentPolicy("approval")} primary={primary}/><NeonPill active={enrollmentPolicy==="invite"} label="SUR INVITATION" onClick={()=>setEnrollmentPolicy("invite")} primary={primary}/><NeonPill active={enrollmentPolicy==="fixed"} label="LISTE FIXE" onClick={()=>setEnrollmentPolicy("fixed")} primary={primary}/></div></div>:null}
             </div>
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5247,7 +5238,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               />
               <CoverPickerCard />
             </div>
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5269,7 +5260,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </div>
               </div>
             ) : null}
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5557,7 +5548,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 />
               </div>
             ) : null}
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5600,7 +5591,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 <div style={{ fontSize: 12.5, opacity: .86 }}>Mode verrouillé : <b style={{ color: primary }}>{MODE_LABEL[lockedSportMode]}</b></div>
               )}
             </div>
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5691,7 +5682,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </>
               )}
             </div>
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5720,7 +5711,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               pots={groupPots}
               onPotsChange={setGroupPots}
             />
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5820,7 +5811,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </div>
               ) : null}
             </div>
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5868,7 +5859,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 ))}
               </div>
             </div>
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5891,10 +5882,13 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 ⚠️ {isParticipantlessLeague ? "Nom requis pour créer cette ligue." : isPetanque ? `Nom + au moins ${petanqueMinPlayers} joueurs / équipes valides.` : "Nom + au moins 2 participants."}
               </div>
             ) : null}
-            <GuidedFooter final />
+            
           </Section>
         ) : null}
 
+
+        </div>
+        <GuidedFooter final={currentGuidedKey === "recap"} />
         </aside>
 
         <Sheet open={sheetMode && !isPetanque} title="Choisir un mode" onClose={() => setSheetMode(false)} primary={primary}>
