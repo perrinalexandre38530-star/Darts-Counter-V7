@@ -1,0 +1,43 @@
+name: Competition preview independent deployment
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/competition-independent-preview.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: mss-competition-independent-preview
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout competition feature (not production)
+        uses: actions/checkout@v4
+        with:
+          ref: feature/competition-modernisation-2026-12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build competition feature preview
+        run: npx vite build --base=/Darts-Counter-V7/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+      - name: Deploy separate GitHub Pages preview
+        id: deployment
+        uses: actions/deploy-pages@v4
