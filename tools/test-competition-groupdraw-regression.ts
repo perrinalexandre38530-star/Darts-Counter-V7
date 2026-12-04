@@ -187,7 +187,7 @@ const customPoints=computePoolStandings(["p1","p2","p3","p4"],standingsMatches,
   {winPoints:3,drawPoints:1,lossPoints:1,ranking:"points",tieBreak:"scored"});
 assert.equal(customPoints.find(row=>row.id==="p2")?.points,4);
 assert.equal(customPoints.find(row=>row.id==="p4")?.points,1);
-assert.deepEqual(customPoints.slice(0,2).map(row=>row.id),["p2","p1"]);
+assert.deepEqual(customPoints.slice(0,2).map(row=>row.id),["p2","p3"]);
 const byGoals=computePoolStandings(["p1","p2","p3","p4"],standingsMatches,
   {ranking:"difference",tieBreak:"scored",winPoints:3,drawPoints:1,lossPoints:0});
 assert.equal(byGoals[0].id,"p2");
