@@ -19,6 +19,7 @@ const chip: React.CSSProperties = { ...button, textAlign: "left", width: "100%",
 
 export default function TournamentGroupDrawEditor({ players, groupCount, mode, onModeChange, assignments, onAssignmentsChange, pots, onPotsChange }: Props) {
   const [picked, setPicked] = React.useState<string | null>(null);
+  const [potMenuFor, setPotMenuFor] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState("");
   const count = Math.max(1, Math.min(players.length || 1, groupCount));
   const signature = players.map(p => p.id).join("|");
@@ -63,6 +64,7 @@ export default function TournamentGroupDrawEditor({ players, groupCount, mode, o
     next[destination].playerIds.push(playerId);
     onPotsChange(next);
     onAssignmentsChange(null);
+    setPotMenuFor(null);
   }
 
   if (players.length < 2) return <div style={{ ...shell, fontSize: 12 }}>Sélectionne au moins deux participants pour préparer le tirage.</div>;
@@ -81,11 +83,24 @@ export default function TournamentGroupDrawEditor({ players, groupCount, mode, o
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 245px), 1fr))", gap: 12 }}>
         {currentPots.map((pot,i)=><div key={pot.id} style={{ padding: 13, minWidth: 0, borderRadius: 14, background: "#112137", border: "1px solid rgba(227,183,95,.25)" }}>
           <strong style={{ fontSize: 14, display: "block", color: "#efce87", marginBottom: 8 }}>{pot.name} <span style={{ fontWeight: 500, color: "#a9b5c7", fontSize: 12 }}>· {pot.playerIds.length} joueurs</span></strong>
-          {pot.playerIds.map(id=><div key={id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 126px", gap: 9, alignItems: "center", marginTop: 8, minWidth: 0 }}>
-            <span style={{ minWidth: 0, fontSize: 13, fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#f6f7fa" }} title={roster.get(id)?.name || id}>{roster.get(id)?.name || id}</span>
-            <select aria-label={`Changer le chapeau de ${roster.get(id)?.name || id}`} value={i} onChange={event => shiftPot(id, Number(event.target.value))} style={{ width: "100%", minHeight: 38, fontSize: 12, fontWeight: 750, padding: "6px 8px", background: "#223c56", color: "#ffffff", border: "1px solid #6f91b8", borderRadius: 9, colorScheme: "dark", cursor: "pointer" }}>
-              {currentPots.map((target,j)=><option key={target.id} value={j}>{target.name}</option>)}
-            </select>
+          {pot.playerIds.map(id=><div key={id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(130px,auto)", gap: 10, alignItems: "center", marginTop: 9, minWidth: 0 }}>
+            <span style={{ minWidth: 0, fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#f6f7fa" }} title={roster.get(id)?.name || id}>{roster.get(id)?.name || id}</span>
+            <button type="button" aria-expanded={potMenuFor === id}
+              aria-label={`Chapeau de ${roster.get(id)?.name || id} : ${pot.name}. Modifier`}
+              title={`Changer le chapeau de ${roster.get(id)?.name || id}`}
+              onClick={() => setPotMenuFor(potMenuFor === id ? null : id)}
+              style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:7,width:"100%",minWidth:0,minHeight:42,padding:"9px 10px",borderRadius:10,border:potMenuFor === id?"1px solid #ffd782":"1px solid #6889af",background:potMenuFor === id?"#38516a":"#22364e",color:"#fff",cursor:"pointer",fontSize:12,fontWeight:800,textAlign:"left"}}>
+              <span style={{minWidth:0,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>{pot.name}</span>
+              <span aria-hidden style={{fontSize:13,color:"#f3cb76"}}>{potMenuFor===id?"▴":"▾"}</span>
+            </button>
+            {potMenuFor === id ? <div role="group" aria-label={`Attribuer un chapeau à ${roster.get(id)?.name || id}`}
+              style={{gridColumn:"1 / -1",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(110px,1fr))",gap:7,padding:"10px",background:"#0b1725",border:"1px solid rgba(247,207,129,.3)",borderRadius:11}}>
+              {currentPots.map((target,j)=><button type="button" key={target.id}
+                aria-pressed={i===j} onClick={() => { if (i!==j) shiftPot(id,j); else setPotMenuFor(null); }}
+                style={{minHeight:39,padding:"9px 10px",fontSize:12,fontWeight:750,background:i===j?"#5c441c":"#20364c",color:"#fff",border:i===j?"1px solid #f3cb76":"1px solid #536a83",borderRadius:9,cursor:"pointer"}}>
+                {i===j?"✓ ":""}{target.name}
+              </button>)}
+            </div> : null}
           </div>)}
         </div>)}
       </div>
