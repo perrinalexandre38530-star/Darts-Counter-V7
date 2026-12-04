@@ -16,6 +16,11 @@ assert.match(source, /avatarDataUrl \|\| player\.avatarUrl \|\| player\.avatar/,
 assert.ok(!source.includes("<select"), "Repeated player selects must not return");
 assert.match(source, /createPortal\(/, "Floating dialog must escape the guided column's clipping");
 assert.match(source, /Joueurs sélectionnés/, "Selection tab with assigned players must exist");
+assert.match(source, /Joueurs disponibles/, "Unselected tab must contain only available players");
+assert.match(source, /modalTab === "selected" \? !isAssigned : isAssigned/, "Selected players must disappear from the available tab");
+assert.match(source, /groupCountMode === "manual"/, "Organizer must be able to set the number of groups");
+assert.match(source, /capacityFor\(destination\)/, "A chapeau must reject additions once full");
+assert.ok(!source.includes("changePotCount("), "Pot count must be controlled by group count, not separate plus/minus controls");
 assert.ok(!source.includes("disabled={assigned}"), "Assigned players stay editable in both tabs");
 assert.match(source, /beginMove\(player\.id\)/, "A selected player can initiate a move");
 assert.match(source, /moveTarget\.playerIds\.filter/, "Full destination exposes individual occupants to exchange");
