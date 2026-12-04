@@ -1,6 +1,6 @@
 import { pickLegacyLocalizedText } from "../i18n/legacyLocalizedText";
 import React from "react";
-import { PageAdBanner } from "../monetization/AdSlot";
+import { InlineAdBanner, PageAdBanner } from "../monetization/AdSlot";
 import type { Store } from "../lib/types";
 import BackDot from "../components/BackDot";
 import InfoDot from "../components/InfoDot";
@@ -83,7 +83,7 @@ function CompetitionHeader({ onBack, tickerSrc = tickerCompetitions, backTitle, 
         }}
       />
 
-      <div style={{ position: "absolute", left: 10, top: 10, zIndex: 5 }}>
+      <div className="msc-competition-back-control" style={{ position: "absolute", left: 22, top: "50%", transform: "translateY(-50%)", zIndex: 5 }}>
         <BackDot onClick={onBack} size={40} title={backTitle} />
       </div>
     </div>
@@ -333,13 +333,13 @@ export default function TournamentsHome({ store, go, params }: Props) {
 
   return (
     <div className="msc-competitions-page" style={{ padding: 18, paddingBottom: 108, color: "white" }}>
-      <div className="msc-landscape-page-shell msc-competitions-layout">
+      <div className={`msc-landscape-page-shell msc-competitions-layout msc-competitions-layout--${entryMode}`}>
         <div className="msc-landscape-header msc-competitions-header">
           <CompetitionHeader onBack={back} tickerSrc={competitionTicker} backTitle={L("Retour", "Back", "Volver")} alt={L("Compétitions", "Competitions", "Competiciones")} />
         </div>
 
         <section className="msc-landscape-primary msc-competitions-primary">
-          <PageAdBanner placement="competitions" slotKey={`page-competitions-${entryMode}-under-header`} />
+          <PageAdBanner placement="competitions" slotKey={`page-competitions-${entryMode}-under-header`} style={{marginBottom:0}} />
 
           {entryMode === "menu" ? (
             <CompetitionCard
@@ -351,9 +351,13 @@ export default function TournamentsHome({ store, go, params }: Props) {
               onClick={() => setEntryMode("create")}
             />
           ) : null}
+          {entryMode === "menu" ? (
+            <div className="msc-competitions-ad-secondary">
+              <InlineAdBanner placement="competitions" slotKey="page-competitions-hub-landscape-second-promo" compact offset={1} style={{margin:0}} />
+            </div>
+          ) : null}
 
           {entryMode === "create" ? <>
-            <SectionLabel>{L("Créer", "Create", "Crear")}</SectionLabel>
             <CompetitionCard
               tag={L("LIGUE / CHAMPIONNAT", "LEAGUE / CHAMPIONSHIP", "LIGA / CAMPEONATO")}
               title={`${L("Créer une ligue", "Create a league", "Crear una liga")} ${label}`}
@@ -411,7 +415,10 @@ export default function TournamentsHome({ store, go, params }: Props) {
             </div>
           ) : null}
 
-          {entryMode === "create" ? <CompetitionCard tag={L("TOURNOI", "TOURNAMENT", "TORNEO")} title={`${L("Créer un tournoi", "Create a tournament", "Crear un torneo")} ${label}`} tone="pink" watermark={tournamentWatermark2} info={<InfoContent kind="tournament" sportLabel={label} lang={lang} />} onClick={() => go("tournament_create", createParams("tournament"))} /> : null}
+          {entryMode === "create" ? <div className="msc-competitions-create-right">
+            <PageAdBanner placement="competitions" slotKey="page-competitions-create-right-promo" style={{marginBottom:0}} />
+            <CompetitionCard tag={L("TOURNOI", "TOURNAMENT", "TORNEO")} title={`${L("Créer un tournoi", "Create a tournament", "Crear un torneo")} ${label}`} tone="pink" watermark={tournamentWatermark2} info={<InfoContent kind="tournament" sportLabel={label} lang={lang} />} onClick={() => go("tournament_create", createParams("tournament"))} />
+          </div> : null}
 
           {entryMode === "resume" ? <CompetitionCard tag={L("TOURNOIS EN COURS", "ONGOING TOURNAMENTS", "TORNEOS EN CURSO")} title={`${L("Reprendre un tournoi", "Resume a tournament", "Reanudar un torneo")} ${label}`} tone="pink" watermark={tournamentWatermark2} info={<div style={{ display: "grid", gap: 10, lineHeight: 1.35 }}><p style={{ margin: 0 }}>{L("Affiche les tournois non terminés pour", "Show unfinished tournaments for", "Muestra torneos sin terminar para")} <b>{label}</b>.</p></div>} onClick={() => go("tournament_list", listParams("tournament", "active"))} /> : null}
 
