@@ -6047,3 +6047,28 @@ html[data-msc-orientation="landscape"] .msc-competitions-header .msc-competition
  .msc-competitions-layout .msc-competitions-menu-stack,
  .msc-competitions-layout .msc-competitions-create-right{height:auto!important;}
 }
+
+
+/* COMPÉTITIONS P5 — centre des contrôles du header en portrait également. */
+@media (orientation:portrait){
+ html:has(.dc-themed-route[data-msc-route="tournaments"])
+ [data-mss-floating-control="sport-switch"]{
+   top:calc(clamp(8px,1.3vw,16px) + (clamp(66px,12dvh,116px) - 54px)/2)!important;
+   right:max(7px,env(safe-area-inset-right,0px))!important;
+   transform:none!important;
+ }
+ html:has(.dc-themed-route[data-msc-route="tournaments"])
+ [data-mss-floating-control="awena-launcher"]{
+   top:calc(clamp(8px,1.3vw,16px) + (clamp(66px,12dvh,116px) - 60px)/2)!important;
+   right:calc(max(7px,env(safe-area-inset-right,0px)) + 58px)!important;
+   width:60px!important;height:60px!important;
+   transform:none!important;bottom:auto!important;
+ }
+ html:has(.dc-themed-route[data-msc-route="tournament_create"])
+ [data-mss-floating-control="awena-launcher"]{
+   top:calc(5px + (clamp(58px,10dvh,83px) - 58px)/2)!important;
+   right:max(8px,env(safe-area-inset-right,0px))!important;
+   width:58px!important;height:58px!important;
+   transform:none!important;bottom:auto!important;
+ }
+}
