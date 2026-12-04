@@ -394,3 +394,163 @@
 @container(max-width:300px){
  .mss-pot-editor-stepped .mss-pot-grid,.mss-pot-editor-stepped .mss-pot-groups-grid{grid-template-columns:minmax(0,1fr)!important;}
 }
+
+
+/* P7 — thème unique par compétition (rose tournoi, or championnat), cartes compactes
+   et éditeurs en fenêtres : aucune carte ne grandit sous le bouton Continuer. */
+.mss-pot-editor-stepped{
+ --mss-pot-accent:#ff7fe2;
+ --mss-pot-accent-light:rgba(255,127,226,.27);
+ --mss-pot-accent-soft:rgba(255,127,226,.09);
+ container-type:inline-size;
+ color:#f5f0f8!important;
+ border:1px solid var(--mss-pot-accent-light)!important;
+ background:linear-gradient(160deg,#261729,#10131f 95%)!important;
+}
+.mss-pot-editor-stepped :is(.mss-pot-eyebrow,.mss-pot-group-settings-top strong,
+ .mss-pot-seeding-choice>strong,.mss-pot-section-bar strong,
+ .mss-pot-card-head h4,.mss-pot-group-head strong,
+ .mss-pot-simple-toolbar strong,.mss-pot-summary){
+ color:var(--mss-pot-accent)!important;
+}
+.mss-pot-editor-stepped :is(.mss-pot-group-settings,.mss-pot-seeding-choice,
+ .mss-pot-card,.mss-pot-group-card,.mss-pot-no-draw){
+ background:linear-gradient(155deg,#292034,#111522)!important;
+ border-color:var(--mss-pot-accent-light)!important;
+}
+.mss-pot-editor-stepped :is(.mss-pot-modes button,.mss-pot-group-setting-input select){
+ background:linear-gradient(145deg,#2c2436,#1b2030)!important;
+ border:1px solid rgba(219,180,224,.24)!important;
+ color:#edf0f9!important;
+}
+.mss-pot-editor-stepped .mss-pot-modes button.active,
+.mss-pot-editor-stepped .mss-pot-modes button[aria-pressed="true"]{
+ background:var(--mss-pot-accent-soft)!important;
+ border-color:var(--mss-pot-accent)!important;
+ color:var(--mss-pot-accent)!important;
+ box-shadow:inset 0 0 0 1px var(--mss-pot-accent-light)!important;
+}
+.mss-pot-editor-stepped .mss-pot-card,
+.mss-pot-editor-stepped .mss-pot-group-card{
+ cursor:pointer;transition:border-color .15s,background .15s;
+ min-height:110px!important;height:auto!important;overflow:hidden!important;
+}
+.mss-pot-editor-stepped .mss-pot-card:is(:hover,:focus-visible),
+.mss-pot-editor-stepped .mss-pot-group-card:is(:hover,:focus-visible){
+ border-color:var(--mss-pot-accent)!important;
+ outline:none;box-shadow:0 0 0 1px var(--mss-pot-accent-light)!important;
+}
+.mss-pot-editor-stepped .mss-pot-card-head,
+.mss-pot-editor-stepped .mss-pot-group-head{padding-bottom:8px!important;}
+.mss-pot-editor-stepped .mss-pot-edit-button,
+.mss-pot-editor-stepped .mss-pot-group-head button{
+ color:var(--mss-pot-accent)!important;
+ background:var(--mss-pot-accent-soft)!important;
+ border-color:var(--mss-pot-accent-light)!important;
+}
+.mss-pot-editor-stepped .mss-pot-avatar-strip{
+ display:flex!important;flex-wrap:wrap!important;
+ min-height:41px!important;align-items:center!important;
+ gap:6px!important;padding:4px 2px!important;
+}
+.mss-pot-editor-stepped .mss-pot-draw-choices{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;min-width:0;
+}
+.mss-pot-editor-stepped .mss-pot-draw-choices button{
+ min-height:45px!important;width:100%!important;
+ display:grid;place-items:center;min-width:0;
+ border:1px solid var(--mss-pot-accent-light)!important;
+ border-radius:12px!important;font-weight:900;font-size:clamp(10px,1vw,12px)!important;
+ padding:8px 10px!important;white-space:normal;
+}
+.mss-pot-editor-stepped .mss-pot-draw-button{
+ background:var(--mss-pot-accent)!important;color:#201426!important;
+}
+.mss-pot-editor-stepped .mss-pot-manual-button{
+ background:var(--mss-pot-accent-soft)!important;color:var(--mss-pot-accent)!important;
+}
+.mss-pot-editor-stepped .mss-pot-draw-valid{
+ background:rgba(39,93,76,.18)!important;color:#b5eddb!important;
+ border-color:rgba(103,223,174,.32)!important;
+}
+.mss-pot-editor-stepped :is(.mss-pot-no-draw>span,.mss-pot-draw-info){
+ color:var(--mss-pot-accent)!important;
+}
+.mss-pot-editor-stepped :is(.mss-pot-stage-next,.mss-pot-card-add){
+ border-color:var(--mss-pot-accent-light)!important;
+ background:var(--mss-pot-accent-soft)!important;
+ color:var(--mss-pot-accent)!important;
+}
+.mss-pot-modal-backdrop{
+ --mss-pot-accent:#ff7fe2;--mss-pot-accent-light:rgba(255,127,226,.27);
+ --mss-pot-accent-soft:rgba(255,127,226,.10);
+}
+.mss-pot-modal-backdrop .mss-pot-modal{
+ border-color:var(--mss-pot-accent-light)!important;
+ background:linear-gradient(160deg,#291c30,#101522 90%)!important;
+}
+.mss-pot-modal-backdrop :is(.mss-pot-modal-head h3,.mss-pot-eyebrow,
+ .mss-pot-simple-option-name strong){color:var(--mss-pot-accent)!important;}
+.mss-pot-modal-backdrop .mss-pot-simple-option{
+ border-color:rgba(245,198,229,.13)!important;
+}
+.mss-pot-modal-backdrop :is(.mss-pot-simple-option-action,
+ .mss-pot-modal-footer button,.mss-pot-card-add){
+ border-color:var(--mss-pot-accent-light)!important;
+ background:var(--mss-pot-accent-soft)!important;
+ color:var(--mss-pot-accent)!important;
+}
+.mss-pot-edit-dialog{
+ width:min(580px,94vw)!important;
+ height:min(570px,87dvh)!important;
+ max-height:87dvh!important;
+ display:flex!important;flex-direction:column!important;
+ overflow:hidden!important;
+}
+.mss-pot-edit-dialog .mss-pot-modal-head{
+ flex:0 0 auto!important;
+}
+.mss-pot-edit-dialog .mss-pot-edit-members{
+ flex:1 1 0%!important;min-height:0!important;
+ display:grid;align-content:start;gap:8px;
+ overflow-y:auto;overflow-x:hidden;
+ padding:8px clamp(13px,3vw,20px) 18px;
+ scrollbar-width:thin;
+}
+.mss-pot-edit-dialog .mss-pot-member-editable{
+ display:grid!important;
+ grid-template-columns:44px minmax(0,1fr) 36px 36px!important;
+ gap:9px!important;align-items:center!important;
+ min-height:57px!important;padding:8px 4px!important;
+ border-bottom:1px solid rgba(255,255,255,.10);
+}
+.mss-pot-edit-dialog .mss-pot-member-name{
+ font-size:clamp(12px,1.3vw,15px)!important;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.mss-pot-edit-dialog .mss-pot-replace-button,
+.mss-pot-edit-dialog .mss-pot-remove-button{
+ display:grid!important;place-items:center!important;
+ width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;
+ padding:0!important;border-radius:10px!important;
+}
+.mss-pot-edit-dialog .mss-pot-replace-button{
+ border-color:var(--mss-pot-accent-light)!important;
+ background:var(--mss-pot-accent-soft)!important;color:var(--mss-pot-accent)!important;
+}
+.mss-pot-edit-dialog .mss-pot-card-add{
+ width:100%;min-height:46px;font-weight:900;border-radius:12px;
+ margin-top:10px;cursor:pointer;
+}
+.mss-pot-edit-dialog .mss-pot-modal-footer{flex:0 0 auto!important;}
+@media (max-width:530px){
+ .mss-pot-editor-stepped .mss-pot-draw-choices{grid-template-columns:minmax(0,1fr);}
+ .mss-pot-edit-dialog{width:100%!important;height:min(75dvh,580px)!important;max-height:80dvh!important;}
+ .mss-pot-edit-dialog .mss-pot-member-editable{
+  grid-template-columns:36px minmax(0,1fr) 32px 32px!important;gap:6px!important;
+ }
+ .mss-pot-edit-dialog .mss-pot-replace-button,.mss-pot-edit-dialog .mss-pot-remove-button{
+  min-width:32px!important;width:32px!important;min-height:32px!important;height:32px!important;
+ }
+}
