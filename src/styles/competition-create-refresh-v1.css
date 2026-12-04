@@ -229,3 +229,118 @@
  .msc-competition-create-layout .mss-comp-guided-tab{min-height:41px!important;padding:3px!important;}
  .msc-competition-create-layout .mss-comp-guided-tab svg{width:16px!important;height:16px!important;}
 }
+
+
+/* P4 — configuration KILLER/X01 : workspace défilant indépendant et CTA permanent. */
+.msc-competition-create-layout>.msc-competition-create-secondary{
+ display:flex!important;flex-direction:column!important;align-items:stretch!important;
+ overflow:hidden!important;min-height:0!important;position:relative;
+ isolation:isolate;gap:0!important;
+}
+.msc-competition-create-layout .mss-comp-guided-workspace-bar{
+ flex:0 0 auto!important;position:relative!important;top:auto!important;margin:0 0 7px!important;
+}
+.msc-competition-create-layout .mss-comp-guided-back-button{
+ display:grid;place-items:center;min-width:35px;height:35px;padding:0;
+ border:1px solid rgba(238,193,101,.36);border-radius:11px;background:#1f3143;
+ color:#f8d994;font-size:21px;font-weight:850;cursor:pointer;
+}
+.msc-competition-create-layout .mss-comp-guided-step-scroll{
+ flex:1 1 0%!important;min-height:0!important;min-width:0!important;
+ overflow-y:auto!important;overflow-x:hidden!important;
+ overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;
+ padding:1px 5px 16px 1px;
+}
+.msc-competition-create-layout .mss-comp-guided-step-scroll>.mss-comp-section{
+ min-width:0!important;margin:0!important;min-height:0;
+ padding:clamp(12px,1.5vw,19px)!important;
+}
+.msc-competition-create-layout .mss-comp-guided-footer{
+ flex:0 0 auto!important;position:relative!important;bottom:auto!important;z-index:12;
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+ width:100%!important;box-sizing:border-box!important;margin:0!important;
+ padding:10px 0 max(9px,env(safe-area-inset-bottom,0px))!important;
+ border-top:1px solid rgba(240,197,105,.16);
+ background:linear-gradient(180deg,rgba(8,13,23,.91),rgba(8,13,23,.99) 38%)!important;
+ box-shadow:0 -16px 24px rgba(0,0,0,.26);
+}
+.msc-competition-create-layout .mss-comp-guided-footer button{
+ width:100%!important;min-height:clamp(44px,6vh,56px)!important;
+ padding:10px 16px!important;border-radius:13px!important;
+ font-size:clamp(13px,1.3vw,16px)!important;font-weight:900!important;
+}
+.msc-competition-create-layout .mss-comp-scope-grid{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,1vw,13px);
+}
+.msc-competition-create-layout .mss-comp-scope-card{
+ display:flex;flex-direction:column;justify-content:center;align-items:center;
+ gap:clamp(6px,1.3vh,12px);min-height:clamp(116px,22vh,185px);
+ min-width:0;padding:clamp(12px,1.3vw,19px) 7px;
+ border:1px solid;border-radius:17px;color:#fff;cursor:pointer;text-align:center;
+ -webkit-tap-highlight-color:transparent;transition:border-color .15s,background .15s;
+}
+.msc-competition-create-layout .mss-comp-scope-card svg{
+ width:clamp(29px,4.2vw,48px);height:clamp(29px,4.2vw,48px);flex:0 0 auto;
+ color:rgba(255,255,255,.92);
+}
+.msc-competition-create-layout .mss-comp-scope-card[aria-pressed="true"] svg{color:#f3c375;}
+.msc-competition-create-layout .mss-comp-scope-card strong{
+ font-size:clamp(11px,1.3vw,15px);font-weight:900;letter-spacing:.025em;
+ line-height:1.15;overflow-wrap:anywhere;
+}
+.msc-competition-create-layout .mss-comp-scope-card small{
+ font-size:clamp(10px,1.05vw,12px);line-height:1.25;color:#c5cfdd;
+ max-width:18ch;font-weight:550;
+}
+.msc-competition-create-layout .msc-competition-create-ticker-frame{
+ height:100%!important;max-height:100%!important;min-height:0!important;
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ overflow:visible!important;margin:0!important;padding:0 clamp(98px,12vw,170px) 0 clamp(62px,8vw,125px);
+ box-sizing:border-box!important;
+}
+.msc-competition-create-layout .msc-competition-create-ticker-image{
+ width:auto!important;height:calc(100% - 6px)!important;
+ max-width:100%!important;max-height:100%!important;object-fit:contain!important;
+ object-position:center!important;border-radius:13px!important;
+}
+.msc-competition-create-layout .msc-competition-create-ticker-frame .msc-competition-back-control{
+ left:clamp(24px,3vw,43px)!important;top:50%!important;transform:translateY(-50%)!important;
+}
+@media (orientation:portrait){
+ .msc-competition-create-layout>.msc-competition-create-secondary{
+   flex:1 1 0%!important;overflow:hidden!important;padding:1px 3px 0!important;
+ }
+ .msc-competition-create-layout .msc-competition-create-ticker-frame{
+   padding-left:clamp(42px,11vw,62px)!important;
+   padding-right:clamp(70px,24vw,110px)!important;
+ }
+ .msc-competition-create-layout .msc-competition-create-ticker-frame .msc-competition-back-control{
+   left:clamp(10px,3vw,22px)!important;
+ }
+ .msc-competition-create-layout .mss-comp-scope-grid{gap:7px;}
+ .msc-competition-create-layout .mss-comp-scope-card{
+   min-height:clamp(104px,17dvh,158px);padding:10px 5px;
+ }
+ .msc-competition-create-layout .mss-comp-scope-card svg{width:30px;height:30px;}
+ .msc-competition-create-layout .mss-comp-scope-card small{font-size:10px;}
+ .msc-competition-create-layout .mss-comp-guided-footer{
+   padding-bottom:max(7px,env(safe-area-inset-bottom,0px))!important;
+ }
+}
+@media (orientation:landscape){
+ html[data-msc-orientation="landscape"] .msc-competition-create-layout>.msc-competition-create-secondary{
+   display:flex!important;overflow:hidden!important;padding:0 6px 0 0!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competition-create-layout .mss-comp-guided-step-scroll{
+   overflow-y:auto!important;overflow-x:hidden!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competition-create-layout .msc-competition-create-ticker-frame{
+   height:100%!important;max-height:100%!important;
+ }
+}
+@media (orientation:landscape) and (max-height:500px){
+ .msc-competition-create-layout .mss-comp-scope-card{min-height:88px;padding:7px;}
+ .msc-competition-create-layout .mss-comp-scope-card svg{height:25px;width:25px;}
+ .msc-competition-create-layout .mss-comp-scope-card small{display:none;}
+ .msc-competition-create-layout .mss-comp-guided-footer button{min-height:41px!important;}
+}
