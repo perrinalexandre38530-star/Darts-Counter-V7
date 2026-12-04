@@ -46,3 +46,84 @@
  html[data-msc-orientation="landscape"] .msc-competition-create-primary>.mss-comp-guided-side-summary{display:none;}
  html[data-msc-orientation="landscape"] .msc-competition-create-primary>:first-child{flex:1 1 auto!important;}
 }
+
+
+/* COMPETITIONS P2: one functional step per viewport. Only the right workspace scrolls. */
+.msc-competition-create-pool-step .msc-competition-create-secondary{
+  min-width:0!important;min-height:0!important;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:#506985 transparent;
+}
+.msc-competition-create-pool-step .mss-comp-guided-steps{
+  align-items:center!important;gap:4px!important;
+  margin-top:4px!important;padding:4px 0!important;max-width:100%;
+  overscroll-behavior-x:contain;
+}
+.msc-competition-create-pool-step .mss-comp-guided-tab{
+  min-width:67px!important;padding:7px 8px!important;display:flex!important;
+  flex:0 0 auto!important;flex-direction:column;align-items:center;
+  gap:4px!important;border-radius:12px!important;font-size:10px!important;
+  line-height:1.1!important;letter-spacing:0!important;box-shadow:none!important;
+}
+.msc-competition-create-pool-step .mss-comp-guided-tab svg{width:20px;height:20px;flex-shrink:0;}
+.msc-competition-create-pool-step .mss-comp-guided-footer{
+  position:sticky;bottom:0;z-index:5;
+  margin-top:10px!important;padding:7px 2px max(7px,env(safe-area-inset-bottom,0px));
+  background:linear-gradient(180deg,rgba(8,13,23,.80),rgba(8,13,23,.99) 38%);
+  backdrop-filter:blur(8px);
+}
+.msc-competition-create-pool-step .mss-comp-guided-footer button{
+  min-height:40px!important;padding:9px 10px!important;
+  font-size:12px!important;
+}
+@media (orientation:portrait){
+  .msc-competition-create-pool-step{
+    display:flex!important;flex-direction:column!important;gap:4px!important;
+    height:calc(100dvh - var(--msc-bottom-nav-space,92px))!important;
+    max-height:calc(100dvh - var(--msc-bottom-nav-space,92px))!important;
+    min-height:0!important;overflow:hidden!important;
+    padding:6px 10px 0!important;
+  }
+  .msc-competition-create-pool-step>.msc-competition-create-header{
+    flex:0 0 clamp(63px,11dvh,103px)!important;
+    min-height:0!important;overflow:hidden!important;
+  }
+  .msc-competition-create-pool-step>.msc-competition-create-primary{
+    flex:0 0 auto!important;min-height:0!important;
+    max-height:76px!important;overflow:hidden!important;
+  }
+  .msc-competition-create-pool-step .msc-competition-create-primary>:first-child{display:none!important;}
+  .msc-competition-create-pool-step>.msc-competition-create-secondary{
+    flex:1 1 0%!important;min-height:0!important;max-height:100%!important;
+    overflow-y:auto!important;overflow-x:hidden!important;
+    padding:1px 3px 4px!important;
+  }
+  .msc-competition-create-pool-step .mss-comp-guided-side-summary{display:none!important;}
+}
+@media (orientation:landscape){
+  html[data-msc-orientation="landscape"] .msc-competition-create-pool-step{
+    --msc-landscape-primary-track:.55fr;
+    --msc-landscape-secondary-track:1.45fr;
+    height:100%!important;min-height:0!important;overflow:hidden!important;
+  }
+  html[data-msc-orientation="landscape"] .msc-competition-create-pool-step .msc-competition-create-primary>:first-child{
+    display:none!important;
+  }
+  html[data-msc-orientation="landscape"] .msc-competition-create-pool-step .mss-comp-guided-side-summary{
+    display:grid!important;flex:1 1 auto!important;
+    min-height:0!important;overflow:hidden!important;
+    align-content:center!important;gap:7px!important;padding:13px!important;
+  }
+  html[data-msc-orientation="landscape"] .msc-competition-create-pool-step .msc-competition-create-secondary{
+    overflow-y:auto!important;overflow-x:hidden!important;
+    padding:0 7px 0 0!important;
+  }
+  html[data-msc-orientation="landscape"] .msc-competition-create-pool-step .mss-comp-guided-tab{
+    min-width:57px!important;padding:5px!important;font-size:9px!important;
+  }
+  html[data-msc-orientation="landscape"] .msc-competition-create-pool-step .mss-comp-guided-tab svg{width:18px;height:18px;}
+}
+@media (orientation:landscape) and (max-height:520px){
+  html[data-msc-orientation="landscape"] .msc-competition-create-pool-step .mss-comp-guided-step-info{display:none;}
+  html[data-msc-orientation="landscape"] .msc-competition-create-pool-step .mss-comp-guided-step-title{font-size:17px;}
+  html[data-msc-orientation="landscape"] .msc-competition-create-pool-step .mss-comp-guided-side-summary{gap:4px!important;}
+}
