@@ -148,4 +148,28 @@ const noSeedSwap=editCompetitionGroup(seededGroups,{kind:"replace",incumbentId:s
 assert.deepEqual(validateGroupAssignments(sixteen.map(p=>p.id),noSeedSwap,4),[]);
 console.log("✅ Competition strict seed-group invariant & editable pools passed.");
 
+// Regression P7: a purely manual composition starts empty and builds one entrant
+// per pot and per group; impossible hat collisions are rejected while editing.
+const completelyEmpty = Array.from({ length: 4 }, () => [] as string[]);
+assert.ok(validateGroupAssignments(sixteen.map(p => p.id), completelyEmpty, 4, seedPots).some(e => e.includes("non affecté")));
+const seedFirst = editCompetitionGroup(completelyEmpty,
+ {kind:"add",playerId:seedPots[0].playerIds[0],groupIndex:0},
+ {playerIds:sixteen.map(p=>p.id),pots:seedPots});
+assert.throws(() => editCompetitionGroup(seedFirst,
+ {kind:"add",playerId:seedPots[0].playerIds[1],groupIndex:0},
+ {playerIds:sixteen.map(p=>p.id),pots:seedPots}), /même chapeau/);
+let composedManual = completelyEmpty;
+for (const pot of seedPots) {
+  pot.playerIds.forEach((id, groupIndex) => {
+    composedManual = editCompetitionGroup(composedManual,
+      {kind:"add",playerId:id,groupIndex},
+      {playerIds:sixteen.map(p=>p.id),pots:seedPots});
+  });
+}
+assert.deepEqual(validateGroupAssignments(sixteen.map(p=>p.id), composedManual,4,seedPots),[]);
+assert.deepEqual(drawCompetitionGroups(sixteen,4,"manual",{
+ manualGroups:composedManual,pots:seedPots,
+}).groups,composedManual);
+console.log("✅ Competition P7 manual composition — empty groups, hats constraint and final validation.");
+
 console.log("✅ Competition draw regression passed — manual groups, seeded draw and groups_ko engine.");
