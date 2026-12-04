@@ -618,7 +618,7 @@ function pickBotsToFill(fromCatalog: any[], need: number, avgTarget: number) {
 
 function Section({ title, subtitle, children, accent = THEME, watermark }: any) {
   return (
-    <div
+    <div className="mss-comp-section"
       style={{
         position: "relative",
         overflow: "hidden",
@@ -4968,6 +4968,23 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
   const infoContent = (() => {
     const k = String(infoKey || "");
+    if (k === "guided_help") {
+      const help: Record<string,string> = {
+        type: "Nomme la compétition et précise son organisation.",
+        identity: "Choisis le logo et la bannière. Ces éléments restent facultatifs.",
+        mode: "Détermine le jeu utilisé pendant les rencontres.",
+        format: "Choisis championnat, élimination directe ou poules avec phase finale.",
+        participantKind: "Sélectionne le format individuel ou par équipes.",
+        participants: "Sélectionne les profils, les bots et les équipes.",
+        pools_setup: "Détermine le nombre de poules, puis active les chapeaux seulement si nécessaire.",
+        pools_hats: "Affecte les joueurs aux niveaux. Un chapeau ne peut fournir qu'un joueur par poule.",
+        pools_draw: "Lance le tirage, puis utilise les icônes de chaque poule pour ajouter, remplacer ou retirer.",
+        rules: "Ajuste les règles et le score des rencontres.",
+        multiRules: "Choisis le barème de points attribués à chaque place.",
+        recap: "Contrôle le récapitulatif et crée le tournoi.",
+      };
+      return { title: guidedStepLabels[currentGuidedKey] || "Aide", body: <p style={{margin:0,lineHeight:1.55}}>{help[currentGuidedKey] || "Configure cette étape puis avance avec Suivant."}</p> };
+    }
     if (k === "players") return { title: "Joueurs", body: <>{OTHER_INFO.players}</> };
     if (k === "botsSelect") return { title: "Bots IA", body: <>{OTHER_INFO.botsSelect}</> };
 
@@ -5125,7 +5142,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         />
 
         <section className="mss-comp-guided-side-summary" aria-label="Progression de la configuration">
-          <div className="mss-comp-guided-step-eyebrow">ÉTAPE {step + 1} SUR {guidedSteps.length} · CONFIGURATION GUIDÉE</div>
+          <div className="mss-comp-guided-step-eyebrow">{step + 1} / {guidedSteps.length}</div>
           <div className="mss-comp-guided-step-title">{guidedSteps[step] || "Configuration du tournoi"}</div>
           <div className="mss-comp-guided-step-info">{({
             type: "Définis le type et le périmètre de la compétition.",
@@ -5152,13 +5169,15 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         </section>
 
         <div ref={guidedTabsRef} className="mss-comp-guided-steps" style={{ marginTop: 12, display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, scrollbarWidth: "none" as any, scrollBehavior: "smooth" }}>
-          {guidedSteps.map((s, idx) => (
+          {guidedSteps.map((s, idx) => Math.abs(idx - step) > 2 ? null : (
             <button
               key={s}
               className="mss-comp-guided-tab"
               ref={(el) => { guidedTabRefs.current[idx] = el; }}
               type="button"
               onClick={() => setGuidedStep(idx)}
+              aria-label={s}
+              aria-current={idx===step ? "step" : undefined}
               style={{
                 flex: "0 0 auto",
                 minWidth: 92,
@@ -5180,13 +5199,22 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width="17" height="17">
                 <path d={guidedStepIconPaths[s] || guidedStepIconPaths.recap}/>
               </svg>
-              <span>{s}</span>
+              <span className="mss-comp-guided-tab-caption">{idx === step ? s : ""}</span>
             </button>
           ))}
         </div>
         </section>
 
         <aside className="msc-landscape-secondary msc-competition-create-secondary">
+        <div className="mss-comp-guided-workspace-bar">
+          <strong>{guidedSteps[step]} <small>{step + 1}/{guidedSteps.length}</small></strong>
+          <div className="mss-comp-guided-workspace-actions">
+            <button type="button" className="mss-comp-guided-mode-button" onClick={()=>setConfigMode("full")}
+              aria-label="Ouvrir la configuration complète" title="Configuration complète">☷</button>
+            <button type="button" className="mss-comp-guided-help-button" onClick={()=>openInfo("guided_help")}
+              aria-label={`Aide : ${guidedSteps[step]}`} title="Aide pour cette étape">?</button>
+          </div>
+        </div>
         {currentGuidedKey === "type" ? (
           <Section title={guidedStepTitle("type", "Type de compétition")} subtitle={isLeague ? "Choisir un nom de ligue" : "Choisir un nom de tournoi"} accent={primary} watermark={kindWatermark}>
             <div style={{ display: "grid", gap: 14 }}>
