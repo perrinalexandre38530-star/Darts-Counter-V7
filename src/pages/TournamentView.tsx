@@ -48,6 +48,7 @@ import { getChallengeObjectiveImage } from "../lib/challengeObjectiveVisuals";
 import { challengeExerciseConfigFromRules, challengeExerciseType, challengeOnlineTargetLabel, compareChallengeRankRows } from "../lib/challengeExercises";
 
 import { startMatch, submitResult, buildInitialMatches } from "../lib/tournaments/engine";
+import { computePoolStandings, type PoolStandingsRules } from "../lib/tournaments/poolStandings";
 import {
   getTournamentLocal,
   listMatchesForTournamentLocal,
@@ -897,56 +898,13 @@ function renderPlayerOrTbd(allMatches: any[], current: any, side: "a" | "b", pla
   );
 }
 
-function computeStandings(groupPlayerIds: string[], groupMatches: any[], winPoints = 2) {
-  const rows: Record<
-    string,
-    { id: string; played: number; wins: number; losses: number; points: number; scored: number; conceded: number }
-  > = {};
-  for (const pid of groupPlayerIds) rows[pid] = { id: pid, played: 0, wins: 0, losses: 0, points: 0, scored: 0, conceded: 0 };
-
-  for (const m of groupMatches) {
-    if (m?.status !== "done") continue;
-
-    const a = String(m?.aPlayerId || "");
-    const b = String(m?.bPlayerId || "");
-    if (!a || !b) continue;
-    if (isByeId(a) || isByeId(b)) continue;
-    if (isTbdId(a) || isTbdId(b)) continue;
-
-    if (!rows[a]) rows[a] = { id: a, played: 0, wins: 0, losses: 0, points: 0, scored: 0, conceded: 0 };
-    if (!rows[b]) rows[b] = { id: b, played: 0, wins: 0, losses: 0, points: 0, scored: 0, conceded: 0 };
-
-    const sa = typeof m?.scoreA === "number" ? m.scoreA : 0;
-    const sb = typeof m?.scoreB === "number" ? m.scoreB : 0;
-
-    rows[a].played += 1;
-    rows[b].played += 1;
-    rows[a].scored += sa;
-    rows[a].conceded += sb;
-    rows[b].scored += sb;
-    rows[b].conceded += sa;
-
-    const w = String(m?.winnerId || "");
-    if (w && w === a) {
-      rows[a].wins += 1;
-      rows[b].losses += 1;
-      rows[a].points += winPoints;
-    } else if (w && w === b) {
-      rows[b].wins += 1;
-      rows[a].losses += 1;
-      rows[b].points += winPoints;
-    }
-  }
-
-  const arr = Object.values(rows);
-  arr.sort((r1, r2) => {
-    if (r2.points !== r1.points) return r2.points - r1.points;
-    const diff1 = r1.scored - r1.conceded;
-    const diff2 = r2.scored - r2.conceded;
-    if (diff2 !== diff1) return diff2 - diff1;
-    return r2.wins - r1.wins;
+function computeStandings(
+  groupPlayerIds: string[], groupMatches: any[], winPoints = 2,
+  rules?: Partial<PoolStandingsRules> | null,
+) {
+  return computePoolStandings(groupPlayerIds, groupMatches, {
+    winPoints, ...rules,
   });
-  return arr;
 }
 
 /* -------------------------
@@ -4742,11 +4700,13 @@ async function createSyntheticHistoryForSimulation(args: any) {
     return out;
   }, [rrMatchesByGroup, groupsMeta]);
 
+  const poolRankingRules = (tour?.stages?.[0] as any)?.standingsRules || (tour?.meta as any)?.poolStandingsRules || null;
+
   const rrStandingsByGroup = React.useMemo(() => {
     const out: any[] = [];
-    for (let g = 0; g < groupsMeta; g++) out[g] = computeStandings(rrPlayersByGroup[g] || [], rrMatchesByGroup[g] || []);
+    for (let g = 0; g < groupsMeta; g++) out[g] = computeStandings(rrPlayersByGroup[g] || [], rrMatchesByGroup[g] || [], 2, poolRankingRules);
     return out;
-  }, [rrPlayersByGroup, rrMatchesByGroup, groupsMeta]);
+  }, [rrPlayersByGroup, rrMatchesByGroup, groupsMeta, poolRankingRules]);
 
   const koRoundsCount = React.useMemo(() => {
     const ko = (byPhase.ko || []).filter((m: any) => typeof m.roundIndex === "number");
@@ -6293,7 +6253,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     </div>
                   ) : null}
                   <StandingsTable rows={standingsScope==="overall"
-                    ? computeStandings(Object.keys(playersById),byPhase.groups)
+                    ? computeStandings(Object.keys(playersById),byPhase.groups,2,poolRankingRules)
                     : rrStandingsByGroup[activeGroupIdx] || []}
                     playersById={playersById} accent={TAB_COLORS.standings}/>
                 </div>
