@@ -15,6 +15,7 @@
 // ============================================
 
 import { drawCompetitionGroups } from "./groupDraw";
+import { computePoolStandings, type PoolStandingsRules } from "./poolStandings";
 import type {
   Tournament,
   TournamentMatch,
@@ -132,55 +133,12 @@ function buildRoundRobinSchedule(playerIds: string[]) {
   return pairsByRound; // rounds -> pairs
 }
 
-function computeStandingsFromMatches(playerIds: string[], matches: TournamentMatch[]) {
-  const rows: Record<string, { id: string; played: number; wins: number; losses: number; points: number; scored: number; conceded: number }> = {};
-  for (const pid of playerIds) {
-    rows[pid] = { id: pid, played: 0, wins: 0, losses: 0, points: 0, scored: 0, conceded: 0 };
-  }
-
-  for (const m of matches) {
-    if (String(m.status) !== "done") continue;
-    const a = String(m.aPlayerId || "");
-    const b = String(m.bPlayerId || "");
-    if (!a || !b) continue;
-    if (isByeId(a) || isByeId(b) || isTbdId(a) || isTbdId(b)) continue;
-
-    if (!rows[a]) rows[a] = { id: a, played: 0, wins: 0, losses: 0, points: 0, scored: 0, conceded: 0 };
-    if (!rows[b]) rows[b] = { id: b, played: 0, wins: 0, losses: 0, points: 0, scored: 0, conceded: 0 };
-
-    const sa = typeof (m as any).scoreA === "number" ? (m as any).scoreA : 0;
-    const sb = typeof (m as any).scoreB === "number" ? (m as any).scoreB : 0;
-
-    rows[a].played += 1;
-    rows[b].played += 1;
-    rows[a].scored += sa;
-    rows[a].conceded += sb;
-    rows[b].scored += sb;
-    rows[b].conceded += sa;
-
-    const w = String(m.winnerId || "");
-    if (w === a) {
-      rows[a].wins += 1;
-      rows[b].losses += 1;
-      rows[a].points += 2;
-    } else if (w === b) {
-      rows[b].wins += 1;
-      rows[a].losses += 1;
-      rows[b].points += 2;
-    }
-  }
-
-  const arr = Object.values(rows);
-  arr.sort((r1, r2) => {
-    if (r2.points !== r1.points) return r2.points - r1.points;
-    const d1 = r1.scored - r1.conceded;
-    const d2 = r2.scored - r2.conceded;
-    if (d2 !== d1) return d2 - d1;
-    return r2.wins - r1.wins;
-  });
-
-  return arr;
+function computeStandingsFromMatches(
+  playerIds: string[], matches: TournamentMatch[], policy?: Partial<PoolStandingsRules> | null,
+) {
+  return computePoolStandings(playerIds, matches, policy);
 }
+
 
 /* -------------------------------------------
    Bracket Single Elim builder
@@ -776,7 +734,7 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
         for (let g = 0; g < groups; g++) {
           const pids = groupPlayers[g].filter((x) => x && !isByeId(x));
           const groupMatches = rrMatches.filter((m) => m.groupIndex === g);
-          const standings = computeStandingsFromMatches(pids, groupMatches);
+          const standings = computeStandingsFromMatches(pids, groupMatches, (stRR as any)?.standingsRules || (tour.meta as any)?.poolStandingsRules);
           qualifiersIds.push(...standings.slice(0, qualifiers).map((r) => r.id));
         }
 
