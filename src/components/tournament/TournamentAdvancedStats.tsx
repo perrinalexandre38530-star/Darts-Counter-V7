@@ -14,7 +14,7 @@ export default function TournamentAdvancedStats({ players, matches }: { players:
   const groups = React.useMemo(()=>Array.from(new Set(matches.filter(m=>m.groupIndex>=0 && m.phase!=="ko").map(m=>m.groupIndex))).sort((a,b)=>a-b),[matches]);
   const applicable = React.useMemo(()=>matches.filter(m=>scope==="all" || (m.groupIndex===Number(scope) && m.phase!=="ko")),[matches,scope]);
   const rows = React.useMemo(()=>{
-    const map = new Map(players.map(p=>[p.id,{id:p.id,name:p.name,played:0,wins:0,losses:0,scored:0,conceded:0,points:0,winrate:0,diff:0}]));
+    const map = new Map<string,{id:string;name:string;played:number;wins:number;losses:number;scored:number;conceded:number;points:number;winrate:number;diff:number}>(players.map(p=>[p.id,{id:p.id,name:p.name,played:0,wins:0,losses:0,scored:0,conceded:0,points:0,winrate:0,diff:0}]));
     for(const m of applicable){
       if(m.status!=="done" || !m.aPlayerId || !m.bPlayerId || m.aPlayerId.startsWith("__") || m.bPlayerId.startsWith("__")) continue;
       const a=map.get(m.aPlayerId), b=map.get(m.bPlayerId);
