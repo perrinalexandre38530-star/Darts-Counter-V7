@@ -2439,7 +2439,11 @@ async function createTournament() {
       canAttachExternalMatches: true,
     };
 
-    if (format === "groups_ko" && groupAssignments) {
+    if (format === "groups_ko" && groupDrawMode === "manual" && !groupAssignments) {
+    window.alert("Compose les poules puis valide la composition avant de créer le tournoi.");
+    return;
+  }
+  if (format === "groups_ko" && groupAssignments) {
     const expectedGroupCount = Math.max(1, Math.ceil(Math.max(2, finalPlayers.length) / clamp(Number(playersPerGroup) || 4, 2, 9999)));
     const errors = validateGroupAssignments(finalPlayers.map((p:any) => String(p.id)), groupAssignments, expectedGroupCount);
     if (errors.length) {
