@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createCompetitionPots, drawCompetitionGroups, validateGroupAssignments } from "../src/lib/tournaments/groupDraw";
 import { buildInitialMatches, createTournamentDraft } from "../src/lib/tournaments/engine";
+import { reassignPotPlayer } from "../src/lib/tournaments/potAssignments";
 import type { TournamentPlayer } from "../src/lib/tournaments/types";
 
 const players: TournamentPlayer[] = [
@@ -48,4 +49,22 @@ for (let index = 0; index < 2; index++) {
   assert.deepEqual([match.aPlayerId, match.bPlayerId].sort(), manualGroups[index].slice().sort());
 }
 assert.ok(matches.some(m => m.stageIndex === 1 && m.groupIndex === -1));
+
+// Full chapeaux: an exchange must be atomic, balanced, and must preserve every participant.
+const full = [
+  { id: "c1", name: "Chapeau 1", playerIds: ["p1", "p2"] },
+  { id: "c2", name: "Chapeau 2", playerIds: ["p3", "p4"] },
+];
+assert.throws(() => reassignPotPlayer(full, "p1", 1, { maxTargetSize: 2 }), /complet/);
+assert.throws(() => reassignPotPlayer(full, "p1", 1, { swapWith: "p2" }), /destination/);
+const swapped = reassignPotPlayer(full, "p1", 1, { swapWith: "p4", maxTargetSize: 2 });
+assert.deepEqual(swapped[0].playerIds, ["p4", "p2"]);
+assert.deepEqual(swapped[1].playerIds, ["p3", "p1"]);
+assert.deepEqual(full[0].playerIds, ["p1", "p2"], "Original objects must not mutate");
+assert.deepEqual(swapped.flatMap(p => p.playerIds).slice().sort(), ["p1","p2","p3","p4"]);
+const moved = reassignPotPlayer([{ ...full[0] }, { ...full[1], playerIds: ["p3"] }], "p2", 1, { maxTargetSize: 2 });
+assert.deepEqual(moved.map(p => p.playerIds), [["p1"], ["p3", "p2"]]);
+assert.deepEqual(reassignPotPlayer(full, "p1", 0).map(p=>p.playerIds), full.map(p=>p.playerIds));
+console.log("✅ Competition chapeau reassignment passed — full-pot swap, direct move, no duplicates.");
+
 console.log("✅ Competition draw regression passed — manual groups, seeded draw and groups_ko engine.");
