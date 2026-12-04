@@ -13,7 +13,7 @@ assert.match(source, /<article key=\{pot\.id\} className="mss-pot-card"/, "Pot c
 assert.match(source, /aria-label=\{`Modifier \$\{pot\.name\}`\}/, "One edit button per chapeau");
 assert.match(source, /<Medal player=\{player\}/, "The real participant medallion is displayed in each pot");
 assert.match(source, /avatarDataUrl \|\| player\.avatarUrl \|\| player\.avatar/, "Reuse existing user and bot avatar fields");
-assert.ok(!source.includes("<select"), "Repeated player selects must not return");
+assert.equal((source.match(/<select/g) || []).length, 2, "Only the auto/manual group configuration may have selects; never one per player");
 assert.match(source, /createPortal\(/, "Floating dialog must escape the guided column's clipping");
 assert.match(source, /Joueurs sélectionnés/, "Selection tab with assigned players must exist");
 assert.match(source, /Joueurs disponibles/, "Unselected tab must contain only available players");
