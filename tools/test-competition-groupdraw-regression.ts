@@ -3,6 +3,7 @@ import { createCompetitionPots, competitionPotCapacities, drawCompetitionGroups,
 import { buildInitialMatches, createTournamentDraft } from "../src/lib/tournaments/engine";
 import { reassignPotPlayer, addPotPlayer, removePotPlayer, replacePotPlayer } from "../src/lib/tournaments/potAssignments";
 import { editCompetitionGroup } from "../src/lib/tournaments/groupEdits";
+import { computePoolStandings, normalizePoolStandingsRules } from "../src/lib/tournaments/poolStandings";
 import type { TournamentPlayer } from "../src/lib/tournaments/types";
 
 const players: TournamentPlayer[] = [
@@ -171,5 +172,35 @@ assert.deepEqual(drawCompetitionGroups(sixteen,4,"manual",{
  manualGroups:composedManual,pots:seedPots,
 }).groups,composedManual);
 console.log("✅ Competition P7 manual composition — empty groups, hats constraint and final validation.");
+
+// P8: points, rankings and direct confrontations are real match engine inputs,
+// and are shared between the display and the qualifying slots.
+const standingsMatches: any[] = [
+  {status:"done",aPlayerId:"p1",bPlayerId:"p2",winnerId:"p1",scoreA:2,scoreB:1},
+  {status:"done",aPlayerId:"p3",bPlayerId:"p4",winnerId:"p3",scoreA:1,scoreB:0},
+  {status:"done",aPlayerId:"p2",bPlayerId:"p3",winnerId:"p2",scoreA:8,scoreB:0},
+];
+const defaultRank=computePoolStandings(["p1","p2","p3","p4"],standingsMatches);
+assert.equal(defaultRank.find(row=>row.id==="p1")?.points,2);
+assert.equal(defaultRank.find(row=>row.id==="p2")?.points,2);
+const customPoints=computePoolStandings(["p1","p2","p3","p4"],standingsMatches,
+  {winPoints:3,drawPoints:1,lossPoints:1,ranking:"points",tieBreak:"scored"});
+assert.equal(customPoints.find(row=>row.id==="p2")?.points,4);
+assert.equal(customPoints.find(row=>row.id==="p4")?.points,1);
+assert.deepEqual(customPoints.slice(0,2).map(row=>row.id),["p2","p1"]);
+const byGoals=computePoolStandings(["p1","p2","p3","p4"],standingsMatches,
+  {ranking:"difference",tieBreak:"scored",winPoints:3,drawPoints:1,lossPoints:0});
+assert.equal(byGoals[0].id,"p2");
+const direct=computePoolStandings(["p1","p2"],[standingsMatches[0]], {
+  winPoints:0,lossPoints:0,ranking:"points",tieBreak:"head_to_head",
+});
+assert.equal(direct[0].id,"p1");
+const drawn=computePoolStandings(["p1","p2"],[
+  {status:"done",aPlayerId:"p1",bPlayerId:"p2",winnerId:null,scoreA:1,scoreB:1},
+], {drawPoints:2});
+assert.equal(drawn[0].points,2);
+assert.equal(drawn[1].draws,1);
+assert.equal(normalizePoolStandingsRules({winPoints:999}).winPoints,20);
+console.log("✅ Competition P8 standings: configurable points, ranking, head-to-head and draws.");
 
 console.log("✅ Competition draw regression passed — manual groups, seeded draw and groups_ko engine.");
