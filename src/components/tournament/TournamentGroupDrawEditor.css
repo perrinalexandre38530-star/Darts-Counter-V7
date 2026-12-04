@@ -1,982 +1,175 @@
-/* Tournament seed-pots editor: cards, portraits and one floating editor.
-   Scoped to avoid changing other games, tournament cards and modals. */
+/* MSS COMPETITIONS — simple chapeau editor. Scoped to tournament draw only. */
 .mss-pot-editor,
 .mss-pot-editor * { box-sizing: border-box; }
 .mss-pot-editor {
-  display: grid;
-  container-type: inline-size;
-  min-width: 0;
-  gap: 16px;
-  padding: clamp(14px, 2vw, 21px);
-  border-radius: 20px;
-  border: 1px solid rgba(241,194,100,.32);
-  background: linear-gradient(160deg, #162131 0%, #0c1522 100%);
-  color: #f2f5f9;
+  display:grid;container-type:inline-size;min-width:0;gap:14px;
+  padding:clamp(12px,1.8vw,20px);border:1px solid rgba(241,194,100,.32);
+  border-radius:18px;background:linear-gradient(160deg,#172231,#0c1522);
+  color:#f2f5f9;
 }
-.mss-pot-editor-empty { color: #b6c4d6; font-size: 13px; }
-.mss-pot-header {
-  display: flex;
-  gap: 15px;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  min-width: 0;
+.mss-pot-editor-empty{font-size:13px;color:#b8c5d5;}
+.mss-pot-header { display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap; }
+.mss-pot-eyebrow {color:#ebc273;font-size:10px;letter-spacing:.1em;font-weight:850;}
+.mss-pot-header h3{margin:3px 0 0;font-size:clamp(18px,2vw,22px);font-weight:850;}
+.mss-pot-summary{
+  padding:7px 11px;border:1px solid rgba(246,205,126,.25);
+  border-radius:99px;background:rgba(233,182,88,.07);font-size:11px;
+  font-weight:800;color:#f5dcad;white-space:nowrap;
 }
-.mss-pot-header h3 {
-  margin: 3px 0 7px;
-  font-size: clamp(17px, 1.8vw, 22px);
-  line-height: 1.18;
-  font-weight: 850;
-  color: #f5f6fb;
-  letter-spacing: -.025em;
-}
-.mss-pot-header p {
-  margin: 0;
-  color: #aab9cc;
-  font-size: 12px;
-  line-height: 1.48;
-  max-width: 550px;
-}
-.mss-pot-eyebrow {
-  font-size: 10px;
-  letter-spacing: .13em;
-  font-weight: 850;
-  color: #e8ba6e;
-}
-.mss-pot-summary {
-  flex-shrink: 0;
-  border: 1px solid rgba(246,205,126,.28);
-  border-radius: 999px;
-  padding: 8px 11px;
-  font-size: 11px;
-  font-weight: 800;
-  color: #ead4a6;
-  background: rgba(233,182,88,.08);
-}
-.mss-pot-modes {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
+.mss-pot-group-settings { display:grid;gap:10px;padding:13px;border:1px solid rgba(129,177,208,.26);border-radius:13px;background:#152536; }
+.mss-pot-group-settings-top {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.mss-pot-group-settings-top strong {font-size:13px;color:#f1d398;}
+.mss-pot-group-count {font-size:11px;color:#b9d1e4;font-weight:750;}
+.mss-pot-group-controls {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;}
+.mss-pot-modes {display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
 .mss-pot-modes button {
-  min-height: 39px;
-  padding: 8px 16px;
-  border-radius: 11px;
-  border: 1px solid rgba(134,164,203,.27);
-  background: #19293a;
-  color: #c9d6e5;
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
+  min-height:36px;border-radius:9px;padding:7px 12px;
+  background:#24364b;border:1px solid rgba(163,184,212,.23);
+  color:#ccd8e5;font-size:11px;font-weight:800;cursor:pointer;
 }
-.mss-pot-modes button.active,
-.mss-pot-modes button[aria-pressed="true"] {
-  border-color: #e6bb65;
-  background: #4a3b25;
-  color: #fff3cf;
+.mss-pot-modes button.active {background:#574328;border-color:#e4b85e;color:#ffe9bb;}
+.mss-pot-group-setting-input {display:flex;align-items:center;gap:9px;min-width:0;font-size:12px;color:#c5d5e5;}
+.mss-pot-group-setting-input select {
+  min-height:37px;min-width:72px;padding:7px 9px;border-radius:9px;
+  border:1px solid #7998b9;background:#263f56;color:#fff;
+  color-scheme:dark;font-size:12px;font-weight:800;
 }
-.mss-pot-section-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 9px;
-  min-width: 0;
-  font-size: 12px;
-}
-.mss-pot-section-bar > div:first-child {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.mss-pot-section-bar strong { font-size: 14px; color: #edcc8c; font-weight: 850; }
-.mss-pot-section-meta,
-.mss-pot-section-bar > span { color: #a9bacb; font-size: 11px; }
-.mss-pot-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px;
-  border: 1px solid rgba(255,255,255,.13);
-  border-radius: 12px;
-  background: #111d2b;
-}
-.mss-pot-controls button {
-  width: 35px;
-  height: 33px;
-  border: 0;
-  border-radius: 9px;
-  background: #25364a;
-  color: #fff;
-  cursor: pointer;
-  font-size: 20px;
-  font-weight: 600;
-}
-.mss-pot-controls button:disabled { opacity: .35; cursor: default; }
-.mss-pot-controls span { min-width: 26px; font-size: 13px; font-weight: 900; text-align: center; }
-.mss-pot-grid,
-.mss-pot-groups-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: stretch;
-  gap: 12px;
-  min-width: 0;
-}
+.mss-pot-toolbar {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;}
+.mss-pot-toolbar>span {font-size:11px;color:#aabed2;}
+.mss-pot-grid,.mss-pot-groups-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;min-width:0;}
 .mss-pot-card {
-  min-width: 0;
-  border-radius: 16px;
-  border: 1px solid rgba(192,202,223,.22);
-  background: linear-gradient(165deg, #1d2b40 0%, #122034 100%);
-  overflow: hidden;
-  padding: 14px;
+  min-width:0;display:grid;align-content:start;gap:9px;padding:13px;
+  border:1px solid rgba(191,205,226,.23);border-radius:15px;
+  background:linear-gradient(160deg,#1d2c41,#132035);
 }
-.mss-pot-card-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  align-items: center;
-  border-bottom: 1px solid rgba(207,222,239,.13);
-  padding-bottom: 12px;
-  margin-bottom: 11px;
+.mss-pot-card-head {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:10px;}
+.mss-pot-card-head h4 {margin:0 0 3px;color:#f2ce86;font-size:15px;font-weight:900;}
+.mss-pot-card-head span{font-size:11px;color:#a9bfd2;}
+.mss-pot-add {
+  min-height:34px;padding:7px 10px;border:1px solid rgba(114,204,182,.47);
+  border-radius:10px;background:#20463e;color:#c6f4df;font-weight:850;font-size:11px;cursor:pointer;
 }
-.mss-pot-card-head h4 {
-  color: #f3cf86;
-  font-size: clamp(13px, 1.25vw, 16px);
-  font-weight: 900;
-  margin: 0 0 3px;
-  white-space: normal;
-}
-.mss-pot-card-head span {
-  color: #aab9cb;
-  font-size: 11px;
-  font-weight: 650;
-}
-.mss-pot-edit-button {
-  flex-shrink: 0;
-  min-height: 34px;
-  padding: 7px 10px;
-  border: 1px solid rgba(241,193,101,.44);
-  background: rgba(225,172,78,.13);
-  border-radius: 10px;
-  color: #ffe2a8;
-  font-size: 11px;
-  font-weight: 850;
-  cursor: pointer;
-}
-.mss-pot-edit-button:hover { background: rgba(225,172,78,.23); }
-.mss-pot-members {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  min-height: 80px;
-  align-content: start;
-}
-.mss-pot-member {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 11px;
-  padding: 4px 0;
-}
-.mss-pot-member > span:last-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  color: #edf2fb;
-  font-weight: 750;
-}
+.mss-pot-add:disabled{opacity:.42;cursor:default;}
+.mss-pot-members {display:grid;align-content:start;gap:4px;min-height:44px;}
+.mss-pot-member {display:flex;align-items:center;gap:9px;min-width:0;min-height:54px;padding:5px 0;}
 .mss-pot-medal {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: 50%;
-  border: 2px solid #dcb365;
-  box-shadow: 0 0 0 2px #0e1625, 0 0 0 3px rgba(235,193,115,.30);
-  background: radial-gradient(circle at 30% 20%, #5d6576, #222b3b 70%);
-  color: #ffe7b0;
+  display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;overflow:hidden;
+  border-radius:50%;border:2px solid #dfb86c;background:radial-gradient(circle at 30% 20%,#657488,#243042 70%);
+  box-shadow:0 0 0 2px #111b29,0 0 0 3px rgba(235,193,115,.24);color:#ffe7b0;
 }
-.mss-pot-medal img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
+.mss-pot-medal img {width:100%;height:100%;object-fit:cover;display:block;}
+.mss-pot-medal-fallback{font-size:12px;font-weight:900;}
+.mss-pot-member-name {flex:1;min-width:0;font-size:12px;font-weight:750;color:#eef3fa;overflow-wrap:anywhere;line-height:1.28;}
+.mss-pot-replace {
+  flex-shrink:0;border:1px solid rgba(107,183,224,.43);border-radius:8px;
+  background:#21415b;color:#d4efff;min-height:32px;padding:7px 9px;
+  font-size:10px;font-weight:800;cursor:pointer;
 }
-.mss-pot-medal-fallback {
-  font-size: 12px;
-  font-weight: 950;
-  letter-spacing: -.015em;
-  color: #ffe2a0;
+.mss-pot-remove {
+  display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
+  width:29px;height:32px;border:1px solid rgba(210,160,160,.28);
+  border-radius:8px;background:#3a2a35;color:#ffd2d4;font-size:22px;cursor:pointer;line-height:1;
 }
-.mss-pot-no-members {
-  min-height: 75px;
-  border: 1px dashed rgba(160,181,212,.23);
-  border-radius: 11px;
-  padding: 14px;
-  display: flex;
-  align-items: center;
-  color: #a8b8cb;
-  font-size: 12px;
-  line-height: 1.4;
-}
-.mss-pot-helper {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 9px;
-  color: #abbfd0;
-  font-size: 11px;
-}
-.mss-pot-helper button {
-  min-height: 34px;
-  padding: 6px 12px;
-  background: transparent;
-  border: 1px solid rgba(177,191,213,.30);
-  border-radius: 9px;
-  color: #d3dded;
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 750;
+.mss-pot-replace:hover,.mss-pot-add:not(:disabled):hover{filter:brightness(1.2);}
+.mss-pot-remove:hover{background:#63323b;}
+.mss-pot-no-members {display:flex;align-items:center;min-height:56px;padding:11px;color:#a8b8cb;border:1px dashed rgba(160,181,212,.25);border-radius:10px;font-size:11px;}
+.mss-pot-bottom {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:9px;}
+.mss-pot-reset {
+  min-height:40px;padding:8px 13px;border:1px solid rgba(176,193,218,.26);
+  border-radius:10px;background:#223146;color:#c7d6e5;font-size:11px;font-weight:750;cursor:pointer;
 }
 .mss-pot-draw-button {
-  min-height: 48px;
-  border: 1px solid #50b5c5;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #18536a, #1d606a);
-  color: #f3fcff;
-  font-size: 14px;
-  font-weight: 900;
-  cursor: pointer;
-}
-.mss-pot-draw-button:hover { background: #207788; }
-.mss-pot-drawn-groups { display: grid; gap: 12px; }
-.mss-pot-group-card {
-  display: grid;
-  align-content: start;
-  gap: 7px;
-  min-width: 0;
-  padding: 12px;
-  border-radius: 13px;
-  border: 1px solid rgba(218,185,112,.25);
-  background: #132133;
-}
-.mss-pot-group-card > strong {
-  margin-bottom: 3px;
-  color: #eec676;
-  font-size: 13px;
-}
-.mss-pot-group-card > strong small { font-size: 11px; color: #aabaca; }
-.mss-pot-group-card button {
-  display: flex;
-  align-items: center;
-  text-align: left;
-  min-height: 38px;
-  gap: 8px;
-  border: 1px solid rgba(193,207,232,.16);
-  border-radius: 9px;
-  background: #1b2b3d;
-  color: #f1f5fa;
-  padding: 7px 8px;
-  cursor: pointer;
-  font-size: 12px;
-}
-.mss-pot-group-card button.selected { border-color: #7fd9ec; box-shadow: 0 0 0 1px #5ec0d1; }
-.mss-pot-group-card button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mss-pot-group-card button.mss-pot-move { color: #a4ead5; }
-.mss-pot-warning {
-  padding: 10px 12px;
-  border: 1px solid rgba(251,156,129,.45);
-  border-radius: 10px;
-  background: rgba(129,58,43,.2);
-  color: #ffbaaa;
-  font-size: 12px;
-  margin: 0;
-  line-height: 1.5;
-}
-.mss-pot-editor button:focus-visible,
-.mss-pot-modal button:focus-visible,
-.mss-pot-modal input:focus-visible {
-  outline: 2px solid #ffe29a;
-  outline-offset: 3px;
-}
-
-/* Floating modal is portaled to body, outside scroll-clipped configuration column. */
-.mss-pot-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 30000;
-  background: rgba(3,8,15,.78);
-  display: grid;
-  place-items: center;
-  padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
-  backdrop-filter: blur(7px);
-}
-.mss-pot-modal {
-  display: flex;
-  flex-direction: column;
-  width: min(94vw, 800px);
-  max-height: min(90dvh, 880px);
-  min-height: 0;
-  overflow: hidden;
-  border: 1px solid rgba(236,191,106,.55);
-  border-radius: 21px;
-  background: linear-gradient(160deg, #152236, #0d1624);
-  color: #f4f7fc;
-  box-shadow: 0 22px 75px rgba(0,0,0,.7);
-}
-.mss-pot-modal-head {
-  padding: 20px 21px 12px;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-.mss-pot-modal-head h3 {
-  margin: 5px 0 5px;
-  font-size: 23px;
-  font-weight: 900;
-  color: #f6d693;
-}
-.mss-pot-modal-head p {
-  margin: 0;
-  color: #a8bbce;
-  font-size: 12px;
-}
-.mss-pot-modal-close {
-  width: 39px;
-  height: 39px;
-  border-radius: 11px;
-  background: #243248;
-  border: 1px solid rgba(255,255,255,.20);
-  color: #fff;
-  font-size: 18px;
-  cursor: pointer;
-}
-.mss-pot-modal-tabs {
-  display: flex;
-  gap: 8px;
-  padding: 0 20px 13px;
-  border-bottom: 1px solid rgba(255,255,255,.1);
-  overflow-x: auto;
-}
-.mss-pot-modal-tabs button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 8px 15px;
-  border-radius: 10px;
-  background: #1d2d40;
-  border: 1px solid rgba(210,223,243,.14);
-  color: #c6d3e2;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-.mss-pot-modal-tabs button.active,
-.mss-pot-modal-tabs button[aria-selected="true"] {
-  border-color: #f0c77c;
-  background: #4b3b26;
-  color: #fff1cc;
-}
-.mss-pot-modal-tabs small {
-  padding: 3px 7px;
-  border-radius: 100px;
-  background: rgba(255,255,255,.15);
-  font-size: 10px;
-}
-.mss-pot-modal-search {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 13px 20px;
-}
-.mss-pot-modal-search input {
-  flex: 1;
-  min-width: 0;
-  min-height: 43px;
-  border: 1px solid rgba(173,197,225,.30);
-  border-radius: 11px;
-  background: #1d2d40;
-  color: white;
-  padding: 10px 14px;
-  font-size: 13px;
-}
-.mss-pot-modal-search span { white-space: nowrap; font-size: 11px; color: #a8b8ca; }
-.mss-pot-modal-hint {
-  margin: 0 20px 10px;
-  padding: 9px 12px;
-  font-size: 11px;
-  line-height: 1.45;
-  border-radius: 10px;
-  border: 1px solid rgba(237,193,112,.26);
-  color: #f1d59f;
-  background: rgba(218,156,64,.1);
-}
-.mss-pot-modal-list {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  min-height: 70px;
-  flex: 1;
-  padding: 0 20px 15px;
-  scrollbar-color: #63758b transparent;
-}
-.mss-pot-modal-player {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  min-width: 0;
-  min-height: 70px;
-  padding: 12px 10px;
-  border-bottom: 1px solid rgba(189,211,240,.12);
-}
-.mss-pot-modal-player.assigned .mss-pot-medal {
-  filter: grayscale(.95);
-  border-color: #74849a;
-  opacity: .68;
-}
-.mss-pot-modal-player-name { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.mss-pot-modal-player-name strong {
-  font-size: 13px;
-  line-height: 1.2;
-  font-weight: 800;
-  overflow-wrap: anywhere;
-}
-.mss-pot-modal-player-name span { font-size: 11px; color: #abbace; }
-.mss-pot-modal-player.assigned .mss-pot-modal-player-name strong { color: #95a5b8; }
-.mss-pot-select-player {
-  min-width: 110px;
-  min-height: 38px;
-  padding: 8px 12px;
-  border: 1px solid #dcb769;
-  border-radius: 10px;
-  background: #574222;
-  color: #fff4d1;
-  font-size: 12px;
-  font-weight: 850;
-  cursor: pointer;
-}
-.mss-pot-select-player:disabled {
-  border-color: #536171;
-  color: #909fb1;
-  background: #222f3e;
-  cursor: not-allowed;
-}
-.mss-pot-modal-assigned-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.mss-pot-modal-assigned-actions button {
-  min-height: 36px;
-  border: 1px solid #b68b49;
-  border-radius: 9px;
-  background: rgba(221,177,106,.13);
-  color: #edd4a7;
-  font-size: 11px;
-  font-weight: 800;
-  padding: 7px 10px;
-  cursor: pointer;
-}
-.mss-pot-modal-assigned-actions button.remove {
-  border-color: rgba(177,188,207,.30);
-  background: #202b39;
-  color: #c3cedb;
-}
-.mss-pot-no-results { padding: 24px; color: #a8b8cc; font-size: 13px; text-align: center; }
-.mss-pot-modal-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 20px;
-  border-top: 1px solid rgba(210,221,241,.13);
-  background: #101927;
-}
-.mss-pot-modal-footer > div { color: #adc0d3; font-size: 12px; }
-.mss-pot-modal-footer button {
-  min-height: 41px;
-  border-radius: 10px;
-  border: 1px solid #f1d186;
-  background: #e6bd68;
-  color: #131824;
-  font-weight: 900;
-  font-size: 12px;
-  padding: 9px 22px;
-  cursor: pointer;
-}
-/* A balanced 2x2 grid for four pots in guided landscape, four columns only when space allows. */
-@container (min-width: 860px) {
-  .mss-pot-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@container (max-width: 445px) {
-  .mss-pot-grid { grid-template-columns: minmax(0, 1fr); }
-}
-@media(max-width:680px){
-  .mss-pot-grid { gap: 9px; }
-  .mss-pot-card { padding: 11px; }
-  .mss-pot-card-head { flex-wrap: wrap; align-items: flex-start; }
-  .mss-pot-card-head h4 { font-size: 13px; }
-  .mss-pot-card-head .mss-pot-edit-button { min-height: 32px; }
-  .mss-pot-member { gap: 8px; }
-  .mss-pot-member .mss-pot-medal { width: 34px!important; height: 34px!important; }
-  .mss-pot-member > span:last-child { font-size: 11px; }
-}
-@media(max-width:430px){
-  .mss-pot-grid { gap: 9px; }
-  .mss-pot-member .mss-pot-medal { width: 40px!important; height: 40px!important; }
-  .mss-pot-card-head { flex-wrap: nowrap; align-items: center; }
-  .mss-pot-modal-backdrop { align-items: end; padding: 0; }
-  .mss-pot-modal { width: 100%; max-height: 92dvh; border-radius: 19px 19px 0 0; }
-  .mss-pot-modal-head { padding: 16px 15px 11px; }
-  .mss-pot-modal-tabs { padding: 0 12px 12px; gap: 5px; }
-  .mss-pot-modal-tabs button { font-size: 11px; padding: 9px 11px; }
-  .mss-pot-modal-search { padding: 10px 13px; }
-  .mss-pot-modal-search span { display: none; }
-  .mss-pot-modal-list { padding: 0 12px 12px; }
-  .mss-pot-modal-player { padding: 10px 3px; gap: 9px; }
-  .mss-pot-modal-player-name strong { font-size: 12px; }
-  .mss-pot-select-player { min-width: 95px; font-size: 11px; }
-  .mss-pot-modal-assigned-actions button { min-height: 32px; padding: 6px 7px; font-size: 10px; }
-  .mss-pot-modal-footer { padding: 12px 14px max(12px, env(safe-area-inset-bottom)); }
-}
-@media(prefers-reduced-motion:reduce){.mss-pot-editor *, .mss-pot-modal * {transition:none!important;animation:none!important;}}
-
-
-/* Selected participants remain editable: movement and full-pot swaps. */
-.mss-pot-modal-player.assigned .mss-pot-player-move {
-  border-color: rgba(100,205,234,.56);
-  background: #193d51;
-  color: #bceffd;
-  cursor: pointer;
-}
-.mss-pot-modal-player.assigned .mss-pot-player-move:hover {
-  background: #20546c;
-  border-color: #87e3f7;
-}
-.mss-pot-modal-feedback {
-  margin: 0 20px 11px;
-  padding: 10px 12px;
-  border: 1px solid rgba(112,224,184,.38);
-  background: rgba(19,97,77,.22);
-  border-radius: 10px;
-  color: #b7f4df;
-  font-size: 12px;
-  line-height: 1.4;
-}
-.mss-pot-move-panel {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: #647d96 transparent;
-  padding: 4px 20px 18px;
-  display: grid;
-  align-content: start;
-  gap: 12px;
-}
-.mss-pot-move-panel-top {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 12px;
-  border: 1px solid rgba(240,197,107,.26);
-  border-radius: 12px;
-  background: #1a2a3a;
-}
-.mss-pot-move-panel-top > div { min-width: 0; display: grid; gap: 4px; flex: 1; }
-.mss-pot-move-panel-top strong { font-size: 14px; color: #fff1d2; }
-.mss-pot-move-panel-top span { font-size: 12px; color: #b5c5d6; }
-.mss-pot-move-cancel {
-  flex-shrink: 0;
-  border: 1px solid rgba(204,214,228,.25);
-  border-radius: 9px;
-  background: #263547;
-  padding: 9px 10px;
-  min-height: 36px;
-  font-size: 11px;
-  font-weight: 800;
-  color: #dae6f3;
-  cursor: pointer;
-}
-.mss-pot-move-instruction {
-  color: #f3d392;
-  font-size: 12px;
-  font-weight: 850;
-  line-height: 1.45;
-}
-.mss-pot-destination-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
-  gap: 8px;
-}
-.mss-pot-destination-grid button {
-  display: grid;
-  gap: 5px;
-  min-height: 64px;
-  padding: 10px 12px;
-  border: 1px solid rgba(150,175,209,.35);
-  border-radius: 11px;
-  background: #1e3247;
-  color: #eef4fa;
-  text-align: left;
-  cursor: pointer;
-}
-.mss-pot-destination-grid button strong { font-size: 12px; }
-.mss-pot-destination-grid button span { font-size: 11px; color: #b6c4d5; }
-.mss-pot-destination-grid button.active {
-  border-color: #ffe09e;
-  background: #594524;
-  box-shadow: inset 0 0 0 1px rgba(245,198,100,.32);
-}
-.mss-pot-destination-grid button:disabled {
-  opacity: .43;
-  cursor: default;
-}
-.mss-pot-move-target {
-  display: grid;
-  gap: 10px;
-  padding: 13px;
-  border: 1px solid rgba(240,201,125,.25);
-  background: #101f30;
-  border-radius: 12px;
-}
-.mss-pot-move-direct {
-  min-height: 39px;
-  border-radius: 10px;
-  background: #1c6b75;
-  color: #efffff;
-  border: 1px solid #68cbd0;
-  font-size: 12px;
-  font-weight: 850;
-  cursor: pointer;
-}
-.mss-pot-move-target-list { display: grid; gap: 7px; }
-.mss-pot-move-target-list button {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 8px 11px;
-  min-height: 53px;
-  border: 1px solid rgba(163,188,216,.27);
-  border-radius: 10px;
-  background: #203348;
-  color: #f3f6fb;
-  cursor: pointer;
-  text-align: left;
-}
-.mss-pot-move-target-list button:hover { border-color: #e7c37a; background: #2b3d51; }
-.mss-pot-move-target-list button > span:nth-child(2) {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 12px;
-  font-weight: 750;
-}
-.mss-pot-move-target-list button strong {
-  font-size: 11px;
-  color: #f7d794;
-  flex-shrink: 0;
-}
-.mss-pot-move-empty { font-size: 12px; color: #adbdcd; }
-@media(max-width:430px){
-  .mss-pot-move-panel { padding: 4px 12px 14px; }
-  .mss-pot-move-panel-top { padding: 9px; gap: 9px; }
-  .mss-pot-move-panel-top .mss-pot-medal { width: 35px!important; height: 35px!important; }
-  .mss-pot-move-panel-top strong { font-size: 12px; }
-  .mss-pot-modal-feedback { margin-inline: 12px; }
-  .mss-pot-destination-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mss-pot-move-target { padding: 10px; }
-}
-
-
-/* Step 1: the number of groups determines the same number of locked-capacity hats. */
-.mss-pot-group-settings {
-  display:grid;
-  min-width:0;
-  gap:12px;
-  padding:15px;
-  background:linear-gradient(145deg,#172e3e,#121f30);
-  border:1px solid rgba(123,181,212,.34);
-  border-radius:15px;
-}
-.mss-pot-group-settings-top {
-  display:flex;
-  align-items:flex-start;
-  justify-content:space-between;
-  flex-wrap:wrap;
-  gap:10px;
-}
-.mss-pot-group-settings-top strong,
-.mss-pot-stage-heading strong {
-  color:#f6d48f;
-  font-size:15px;
-  font-weight:850;
-}
-.mss-pot-group-settings-top p,
-.mss-pot-stage-heading span {
-  color:#aabed2;
-  font-size:12px;
-  margin:5px 0 0;
-  line-height:1.45;
-}
-.mss-pot-group-count {
-  padding:8px 11px;
-  background:rgba(221,177,106,.13);
-  border:1px solid rgba(241,193,101,.33);
-  border-radius:10px;
-  color:#f9ddaa;
-  font-size:12px;
-  font-weight:850;
-}
-.mss-pot-group-setting-input {
-  display:flex;
-  flex-wrap:wrap;
-  gap:10px;
-  align-items:center;
-  color:#dce7f1;
-  font-size:12px;
-  font-weight:750;
-}
-.mss-pot-group-setting-input select {
-  min-height:40px;
-  min-width:115px;
-  padding:8px 12px;
-  background:#243c51;
-  border:1px solid #7996b6;
-  color:#fff;
-  border-radius:10px;
-  font-size:13px;
-  font-weight:850;
-  color-scheme:dark;
-}
-.mss-pot-group-setting-input small {font-size:11px;color:#aabacb;font-weight:600;}
-.mss-pot-capacity-hint {
-  display:flex;
-  flex-wrap:wrap;
-  gap:6px;
-}
-.mss-pot-capacity-hint span {
-  background:#142436;
-  border:1px solid rgba(170,197,224,.22);
-  border-radius:999px;
-  padding:6px 9px;
-  color:#bdd1e4;
-  font-size:11px;
-}
-.mss-pot-stage-heading {
-  display:flex;
-  align-items:baseline;
-  flex-wrap:wrap;
-  justify-content:space-between;
-  gap:8px;
-  min-width:0;
-}
-.mss-pot-card-head>div>span {font-size:11px!important;color:#c0cfdf;}
-@media(max-width:430px) {
-  .mss-pot-group-settings{padding:12px;}
-  .mss-pot-group-settings-top {display:grid;gap:7px;}
-  .mss-pot-group-setting-input {align-items:stretch;}
-  .mss-pot-group-setting-input select {flex:1;min-width:80px;}
-  .mss-pot-group-setting-input small{flex:1 0 100%;}
-}
-
-
-/* COMPÉTITION P3 — direct, frictionless player editing on each seed-pot card. */
-.mss-pot-simple-member {
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 0;
-  border-bottom: 1px solid rgba(202,217,239,.09);
-}
-.mss-pot-simple-member:last-child { border-bottom: 0; }
-.mss-pot-simple-member > span:nth-child(2) {
-  min-width: 0;
-  color: #eef4fa;
-  font-size: 12px;
-  line-height: 1.3;
-  font-weight: 780;
-  overflow-wrap: anywhere;
-}
-.mss-pot-simple-member .mss-pot-medal { width: 38px!important; height: 38px!important; }
-.mss-pot-card { container-type: inline-size; }
-.mss-pot-inline-actions {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: flex-end;
-}
-.mss-pot-inline-actions button {
-  min-height: 31px;
-  padding: 7px 9px;
-  border: 1px solid rgba(130,192,218,.45);
-  border-radius: 9px;
-  background: #1b4052;
-  color: #d7effa;
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 800;
-}
-.mss-pot-inline-actions button:hover {
-  border-color: #9ce8f4;
-  background: #25576c;
-}
-.mss-pot-inline-actions button.mss-pot-remove-button {
-  padding: 2px 9px;
-  font-size: 20px;
-  line-height: 1.25;
-  border-color: rgba(215,151,154,.4);
-  background: #422c39;
-  color: #f9d1d1;
-}
-.mss-pot-inline-actions button.mss-pot-remove-button:hover { background: #603644; }
-.mss-pot-card-add {
-  width: 100%;
-  min-height: 40px;
-  margin-top: 11px;
-  padding: 9px 12px;
-  border: 1px dashed rgba(131,220,200,.60);
-  border-radius: 11px;
-  background: #17473f;
-  color: #c7f7e9;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 860;
-}
-.mss-pot-card-add:hover:not(:disabled) { background: #205a4e; }
-.mss-pot-card-add:disabled {
-  border-style: solid;
-  border-color: rgba(168,185,208,.16);
-  background: rgba(123,143,171,.08);
-  color: #99aabd;
-  cursor: default;
-}
-.mss-pot-capacity-state {
-  flex-shrink: 0;
-  padding: 5px 8px;
-  border-radius: 999px;
-  background: rgba(102,185,168,.14);
-  border: 1px solid rgba(102,185,168,.24);
-  color: #a7e8d7;
-  font-size: 10px;
-  font-weight: 800;
-}
-.mss-pot-capacity-state.full {
-  background: rgba(218,180,107,.11);
-  border-color: rgba(218,180,107,.24);
-  color: #efcf97;
-}
-.mss-pot-erase-button {
-  min-height: 33px;
-  border: 1px solid rgba(191,205,225,.21);
-  border-radius: 9px;
-  padding: 6px 12px;
-  background: rgba(23,36,53,.86);
-  color: #c4cfdf;
-  font-size: 11px;
-  font-weight: 750;
-  cursor: pointer;
+  min-height:43px;min-width:170px;padding:10px 17px;border-radius:11px;
+  border:1px solid #55b4c3;background:#1a586b;color:#f1fbff;
+  font-size:12px;font-weight:900;cursor:pointer;
 }
 .mss-pot-feedback {
-  padding: 10px 12px;
-  margin: 0;
-  border-radius: 10px;
-  border: 1px solid rgba(107,208,169,.35);
-  background: rgba(33,101,77,.18);
-  font-size: 12px;
-  line-height: 1.45;
-  color: #b6eed2;
+  padding:10px 12px;border:1px solid rgba(109,214,178,.37);border-radius:9px;
+  margin:0;background:rgba(25,107,79,.19);color:#bdf4de;font-size:12px;line-height:1.45;
 }
-.mss-pot-picker-incumbent {
-  margin: 0 19px 10px;
-  padding: 11px 12px;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  border: 1px solid rgba(224,182,105,.33);
-  background: rgba(227,177,89,.1);
-  border-radius: 11px;
-  color: #c8d6e4;
-  font-size: 12px;
+.mss-pot-drawn-groups{display:grid;gap:10px;}
+.mss-pot-section-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;}
+.mss-pot-section-bar strong{font-size:14px;color:#f0d091;}
+.mss-pot-section-bar span{font-size:11px;color:#aebfd0;}
+.mss-pot-group-card {display:grid;gap:7px;align-content:start;padding:12px;border-radius:12px;border:1px solid rgba(223,186,111,.25);background:#152539;}
+.mss-pot-group-card>strong{font-size:12px;color:#f0d091;}
+.mss-pot-group-card button{
+  display:flex;align-items:center;gap:9px;min-height:39px;text-align:left;
+  padding:6px 9px;border:1px solid rgba(160,184,218,.22);
+  border-radius:9px;background:#213347;color:#f1f5fa;font-size:12px;cursor:pointer;
 }
-.mss-pot-picker-incumbent strong { color: #f6dbac; font-weight: 850; }
-.mss-pot-picker-list { display: grid; align-content: start; gap: 15px; }
-.mss-pot-picker-list section { display: grid; align-content: start; gap: 5px; }
-.mss-pot-picker-list-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 9px;
-  padding: 7px 3px 8px;
-  border-bottom: 1px solid rgba(208,226,250,.17);
+.mss-pot-group-card button.selected{border-color:#8bdfeb;background:#31516a;}
+.mss-pot-group-card button span:last-child{min-width:0;overflow-wrap:anywhere;}
+.mss-pot-warning{margin:0;padding:10px;border:1px solid rgba(241,153,129,.45);border-radius:9px;color:#ffbbab;background:rgba(125,57,38,.22);font-size:12px;}
+.mss-pot-editor button:focus-visible,.mss-pot-modal button:focus-visible,.mss-pot-modal input:focus-visible {outline:2px solid #ffe29a;outline-offset:3px;}
+@container(min-width:850px){.mss-pot-grid{grid-template-columns:repeat(4,minmax(0,1fr));}}
+@container(max-width:440px){.mss-pot-grid,.mss-pot-groups-grid{grid-template-columns:minmax(0,1fr);}}
+@container(max-width:550px){
+ .mss-pot-member {gap:7px;}
+ .mss-pot-member>.mss-pot-medal{width:34px!important;height:34px!important;}
+ .mss-pot-replace{padding:7px;font-size:10px;}
+ .mss-pot-card{padding:11px;}
 }
-.mss-pot-picker-list-title strong { color: #edcc8f; font-size: 12px; }
-.mss-pot-picker-list-title span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 25px;
-  height: 24px;
-  padding: 0 6px;
-  border-radius: 99px;
-  color: #d9e3f0;
-  background: #2a3c53;
-  font-size: 11px;
-  font-weight: 850;
+/* Modal: one searchable list for Add; two clearly separated sections for Replace. */
+.mss-pot-modal-backdrop{
+  position:fixed;inset:0;z-index:30000;background:rgba(4,8,15,.8);
+  display:grid;place-items:center;padding:16px;backdrop-filter:blur(6px);
 }
-.mss-pot-picker-empty {
-  margin: 2px 0;
-  padding: 12px;
-  color: #acbcce;
-  font-size: 12px;
-  line-height: 1.4;
+.mss-pot-modal {
+  display:flex;flex-direction:column;min-height:0;width:min(94vw,680px);
+  max-height:min(90dvh,800px);overflow:hidden;
+  border:1px solid rgba(236,191,106,.55);border-radius:18px;
+  background:linear-gradient(155deg,#17263b,#0d1624);
+  box-shadow:0 22px 65px rgba(0,0,0,.7);color:#f3f6fb;
 }
-.mss-pot-picker-option {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 60px;
-  width: 100%;
-  padding: 9px 10px;
-  border: 1px solid transparent;
-  border-bottom-color: rgba(201,215,236,.13);
-  border-radius: 10px;
-  background: transparent;
-  color: #f2f6fb;
-  cursor: pointer;
-  text-align: left;
+.mss-pot-modal-head{display:flex;justify-content:space-between;gap:14px;align-items:start;padding:18px 19px 10px;}
+.mss-pot-modal-head h3{margin:4px 0;font-size:20px;font-weight:900;color:#f4d18c;}
+.mss-pot-modal-head p{margin:5px 0 0;color:#aebed0;font-size:12px;}
+.mss-pot-modal-head p strong{color:#fff3dc;}
+.mss-pot-modal-close{
+  flex-shrink:0;width:38px;height:38px;border:1px solid rgba(255,255,255,.23);
+  border-radius:10px;background:#24374d;color:#fff;font-size:22px;cursor:pointer;
 }
-.mss-pot-picker-option:hover, .mss-pot-picker-option:focus-visible {
-  border-color: rgba(230,189,111,.45);
-  background: #22354a;
+.mss-pot-modal-search{padding:10px 18px 11px;}
+.mss-pot-modal-search input{
+  width:100%;min-height:43px;padding:9px 13px;border-radius:10px;
+  border:1px solid rgba(173,197,225,.35);background:#21344a;color:#fff;font-size:13px;
 }
-.mss-pot-picker-option > span:nth-child(2) { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.mss-pot-picker-option strong { font-size: 13px; overflow-wrap: anywhere; }
-.mss-pot-picker-option small { font-size: 11px; color: #adc0d3; }
-.mss-pot-picker-option b {
-  flex-shrink: 0;
-  padding: 7px 9px;
-  border: 1px solid rgba(161,212,220,.35);
-  background: #203d4d;
-  border-radius: 9px;
-  color: #b9ecf2;
-  font-size: 11px;
-  font-weight: 850;
+.mss-pot-modal-list{flex:1;min-height:70px;overflow-y:auto;overscroll-behavior:contain;padding:0 18px 13px;scrollbar-color:#5f7893 transparent;}
+.mss-pot-picker-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  position:sticky;top:0;z-index:1;margin:7px 0;
+  padding:10px 0 7px;background:#142338;color:#f4d48e;font-size:12px;font-weight:850;
 }
-@container (max-width: 350px) {
-  .mss-pot-simple-member { grid-template-columns: 38px minmax(0,1fr); gap: 8px; }
-  .mss-pot-inline-actions { grid-column: 2; justify-content: flex-start; }
+.mss-pot-picker-heading small{border-radius:99px;padding:3px 8px;background:#293f55;font-size:11px;color:#cfdded;}
+.mss-pot-picker-empty{padding:12px 4px;color:#9eb1c5;font-size:12px;}
+.mss-pot-picker-player{
+  display:flex;align-items:center;gap:12px;text-align:left;min-height:60px;width:100%;
+  border:0;border-bottom:1px solid rgba(198,213,233,.13);
+  background:transparent;color:#f2f5f9;padding:9px 3px;cursor:pointer;
 }
-@media (max-width: 430px) {
-  .mss-pot-picker-incumbent { margin-inline: 12px; padding: 9px 11px; }
-  .mss-pot-picker-option { padding: 8px 3px; gap: 9px; }
-  .mss-pot-picker-option b { padding: 7px 6px; font-size: 10px; }
-  .mss-pot-picker-list { gap: 10px; }
+.mss-pot-picker-player:hover{background:rgba(93,143,184,.14);}
+.mss-pot-picker-player>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px;font-weight:750;}
+.mss-pot-picker-player>span:nth-child(2) small{display:block;color:#9eb9d1;font-size:11px;font-weight:550;margin-top:3px;}
+.mss-pot-picker-player>strong{flex-shrink:0;color:#bfead6;font-size:11px;border:1px solid rgba(128,217,180,.32);background:#1d443d;border-radius:9px;padding:8px 10px;}
+.mss-pot-modal-footer{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:12px 18px;border-top:1px solid rgba(204,222,239,.16);background:#101b2b;
 }
+.mss-pot-modal-footer>span{font-size:11px;line-height:1.4;color:#aebfd1;}
+.mss-pot-modal-footer button{
+  min-height:38px;border-radius:10px;padding:8px 16px;
+  border:1px solid #f1d186;background:#e6bd68;color:#192034;font-size:12px;font-weight:900;cursor:pointer;
+}
+@media(max-width:480px){
+ .mss-pot-modal-backdrop{align-items:end;padding:0;}
+ .mss-pot-modal{width:100%;max-height:91dvh;border-radius:18px 18px 0 0;}
+ .mss-pot-modal-head{padding:15px 13px 9px;}
+ .mss-pot-modal-search{padding:9px 13px;}
+ .mss-pot-modal-list{padding:0 13px 12px;}
+ .mss-pot-modal-footer{padding:10px 13px max(12px,env(safe-area-inset-bottom));}
+ .mss-pot-picker-player{gap:9px;}
+ .mss-pot-picker-player>strong{padding:7px;font-size:10px;}
+ .mss-pot-bottom>*{flex:1;}
+}
+@media(prefers-reduced-motion:reduce){.mss-pot-editor *, .mss-pot-modal *{transition:none!important;animation:none!important;}}
