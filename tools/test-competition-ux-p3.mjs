@@ -17,7 +17,14 @@ assert.match(view, /standingsScope.*useState/, "General and group rankings must 
 assert.match(view, /mss-comp-dialog-overlay/, "Admin controls must use floating dialog");
 assert.match(view, /quickMenuOpen && !publicSpectator && isCompetitionAdmin/, "Only admins may open the tools modal");
 assert.match(create, /openInfo\("guided_help"\)/, "Help must be available as a floating icon");
-assert.match(create, /Math\.abs\(idx - step\) > 2/, "Keep at most five guided steps visible");
+assert.match(create, /mss-comp-guided-header-steps/, "Numbered stages must be inside the compact Type toolbar");
+assert.match(create, /mss-comp-guided-step-number/, "Every stage needs a numbered control");
+assert.match(create, /\{idx \+ 1\}<\/button>/, "Stage navigation must display its step number");
+assert.match(create, /summaryGroups\.map/, "Left competition summary must populate from current settings");
+assert.match(create, /guidedFurthestStep/, "Previously reached settings must remain in the live summary");
+assert.doesNotMatch(create, /mss-comp-guided-mobile-steps/, "Portrait must share the same toolbar stage strip");
+assert.match(createCss, /msc-competition-create-ticker-frame/, "Portrait ticker must have a centered frame");
+assert.match(createCss, /mss-comp-summary-row/, "Competition summary rows must have readable responsive layout");
 assert.match(create, /TournamentGroupDrawEditor/, "Chapeau/group editor must stay connected");
 assert.match(viewCss, /@media \(orientation:portrait\)/, "Portrait view layout is required");
 assert.match(viewCss, /@media \(orientation:landscape\)/, "Landscape view layout is required");
