@@ -643,3 +643,244 @@
   flex-basis:25px!important;width:25px!important;height:25px!important;
  }
 }
+
+
+/* COMPÉTITIONS P7 — palette héritée du TYPE (tournoi rose, ligue or)
+   résumé plus large et aéré, rubrique règles X01/KILLER, récapitulatif premium. */
+.msc-competition-create-layout{
+ --msc-comp-accent:#ff7fe2;
+ --msc-comp-accent-soft:rgba(255,127,226,.14);
+}
+.msc-competition-create-layout .mss-comp-summary-heading span,
+.msc-competition-create-layout .mss-comp-summary-group-label,
+.msc-competition-create-layout .mss-comp-guided-workspace-bar small,
+.msc-competition-create-layout .mss-comp-guided-back-button,
+.msc-competition-create-layout .mss-comp-guided-help-button,
+.msc-competition-create-layout .mss-comp-guided-mode-button{
+ color:var(--msc-comp-accent)!important;
+}
+.msc-competition-create-layout .mss-comp-guided-workspace-bar,
+.msc-competition-create-layout .mss-comp-summary-heading{
+ border-color:var(--msc-comp-accent-soft)!important;
+}
+.msc-competition-create-layout .msc-competition-create-primary>.mss-comp-guided-side-summary{
+ border-color:var(--msc-comp-accent-soft)!important;
+ padding:clamp(12px,1.3vw,19px) clamp(13px,1.45vw,22px)!important;
+}
+.msc-competition-create-layout .mss-comp-guided-step-number[aria-current="step"]{
+ background:var(--msc-comp-accent)!important;
+ border-color:var(--msc-comp-accent)!important;
+ color:#17101d!important;box-shadow:0 0 14px var(--msc-comp-accent-soft)!important;
+}
+.msc-competition-create-layout .mss-comp-guided-step-number[data-complete="true"]{
+ background:var(--msc-comp-accent-soft)!important;
+ border-color:var(--msc-comp-accent)!important;
+ color:var(--msc-comp-accent)!important;
+}
+.msc-competition-create-layout .mss-comp-guided-header-steps{
+ position:relative!important;
+ scroll-padding-inline:calc(50% - 13px)!important;
+}
+.msc-competition-create-layout .mss-comp-summary-groups{
+ padding:2px clamp(13px,1.15vw,19px) 12px 0!important;
+ margin-right:clamp(5px,.6vw,11px)!important;
+ scrollbar-gutter:stable!important;
+ scrollbar-color:var(--msc-comp-accent) transparent!important;
+ scrollbar-width:thin!important;
+ gap:clamp(11px,1.5vh,20px)!important;
+}
+.msc-competition-create-layout .mss-comp-summary-group-label{
+ font-size:clamp(10px,1vw,12px)!important;letter-spacing:.045em!important;
+}
+.msc-competition-create-layout .mss-comp-summary-row{
+ font-size:clamp(9.5px,.93vw,11.3px)!important;
+ grid-template-columns:minmax(0,.70fr) minmax(0,1.3fr)!important;
+ gap:7px!important;
+}
+.msc-competition-create-layout .mss-comp-summary-row strong{
+ font-weight:800!important;white-space:normal!important;
+}
+@media (orientation:landscape){
+ html[data-msc-orientation="landscape"] .msc-competition-create-layout{
+  --msc-landscape-primary-track:.52fr!important;
+  --msc-landscape-secondary-track:1.48fr!important;
+ }
+}
+@media (orientation:portrait){
+ .msc-competition-create-layout .mss-comp-guided-step-number{
+  flex:0 0 22px!important;width:22px!important;height:24px!important;
+  min-width:22px!important;min-height:24px!important;
+  font-size:10px!important;border-radius:7px!important;
+ }
+ .msc-competition-create-layout .mss-comp-guided-header-steps{
+  gap:4px!important;scroll-padding-inline:calc(50% - 11px)!important;
+  overflow-x:auto!important;scroll-snap-type:x proximity;
+ }
+ .msc-competition-create-layout .mss-comp-guided-header-steps::before,
+ .msc-competition-create-layout .mss-comp-guided-header-steps::after{
+  content:"";display:block;flex:0 0 calc(50% - 12px);
+ }
+ .msc-competition-create-layout .mss-comp-guided-workspace-title{
+  flex:0 0 63px!important;min-width:0!important;max-width:63px!important;
+  font-size:12px!important;
+ }
+ .msc-competition-create-layout .mss-comp-guided-workspace-actions button{
+  min-width:27px!important;width:27px!important;height:29px!important;
+ }
+}
+
+/* Règles — deux grandes zones, libellés lisibles et touches segmentées,
+   sans multiplication de mini-cartes décoratives. */
+.msc-competition-create-rules-step .mss-comp-section>div:last-child>div:last-child{
+ display:grid!important;
+ grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:clamp(10px,1.5vw,17px)!important;
+ align-items:start!important;
+}
+.msc-competition-create-rules-step .mss-comp-section>div:last-child>div:last-child>div{
+ min-width:0!important;
+ border:1px solid var(--msc-comp-accent-soft)!important;
+ background:linear-gradient(155deg,#261b30,#111722)!important;
+ border-radius:17px!important;
+ padding:clamp(13px,1.3vw,20px)!important;
+ display:grid!important;align-content:start!important;gap:12px!important;
+ box-shadow:none!important;
+}
+.msc-competition-create-rules-step .mss-comp-section>div:last-child>div:last-child>div:first-child{
+ grid-column:1 / -1!important;
+}
+.msc-competition-create-rules-step .mss-comp-section>div:last-child>div:last-child>div>div[style*="display: flex"]{
+ display:flex!important;flex-wrap:wrap!important;gap:7px!important;
+}
+.msc-competition-create-rules-step .mss-comp-section button{
+ border-radius:11px!important;min-height:42px!important;
+ font-size:clamp(11px,1vw,12px)!important;
+ padding:9px 13px!important;
+}
+.msc-competition-create-rules-step .mss-comp-section>div:last-child>div:last-child>div:first-child>div:not(:first-child){
+ display:flex!important;align-items:center!important;flex-wrap:wrap!important;
+}
+.msc-competition-create-rules-step .mss-comp-section>div:last-child>div:last-child>div:first-child>div:nth-child(2)::before{
+ content:"SCORE DE DÉPART";flex:0 0 100%;font-size:10px;letter-spacing:.05em;
+ font-weight:850;color:var(--msc-comp-accent);margin-bottom:3px;
+}
+.msc-competition-create-rules-step .mss-comp-section>div:last-child>div:last-child>div:first-child>div:nth-child(3)::before{
+ content:"ENTRÉE";flex:0 0 100%;font-size:10px;letter-spacing:.05em;
+ font-weight:850;color:var(--msc-comp-accent);margin-bottom:3px;
+}
+.msc-competition-create-rules-step .mss-comp-section>div:last-child>div:last-child>div:first-child>div:nth-child(4)::before{
+ content:"SORTIE";flex:0 0 100%;font-size:10px;letter-spacing:.05em;
+ font-weight:850;color:var(--msc-comp-accent);margin-bottom:3px;
+}
+@media (orientation:portrait), (max-width:850px){
+ .msc-competition-create-rules-step .mss-comp-section>div:last-child>div:last-child{
+  grid-template-columns:minmax(0,1fr)!important;
+ }
+ .msc-competition-create-rules-step .mss-comp-section>div:last-child>div:last-child>div:first-child{
+  grid-column:auto!important;
+ }
+}
+
+/* Récapitulatif — vrai tableau visuel avec poules, portraits et chapeaux d'origine. */
+.msc-competition-create-recap-step .mss-comp-recap-layout{
+ display:grid!important;gap:clamp(12px,1.4vw,20px)!important;
+ font-size:clamp(11px,1vw,13px)!important;
+}
+.msc-competition-create-recap-step .mss-comp-recap-hero{
+ display:flex;align-items:center;justify-content:space-between;
+ gap:16px;flex-wrap:wrap;
+ border-radius:17px;padding:clamp(15px,1.6vw,23px);
+ border:1px solid var(--msc-comp-accent-soft);
+ background:linear-gradient(130deg,var(--msc-comp-accent-soft),rgba(17,21,34,.97));
+}
+.msc-competition-create-recap-step .mss-comp-recap-kicker{
+ display:block;color:var(--msc-comp-accent);font-weight:900;
+ font-size:10px;letter-spacing:.11em;margin-bottom:7px;
+}
+.msc-competition-create-recap-step .mss-comp-recap-hero h3{
+ margin:0 0 6px;font-size:clamp(18px,2.1vw,27px);line-height:1.16;
+}
+.msc-competition-create-recap-step .mss-comp-recap-hero p{margin:0;color:#d0d5e0;}
+.msc-competition-create-recap-step .mss-comp-recap-status{
+ display:inline-flex;align-items:center;justify-content:center;
+ border:1px solid var(--msc-comp-accent-soft);border-radius:999px;
+ padding:8px 13px;background:var(--msc-comp-accent-soft);color:var(--msc-comp-accent);
+ font-weight:950;font-size:11px;white-space:nowrap;
+}
+.msc-competition-create-recap-step .mss-comp-recap-status.incomplete{
+ border-color:rgba(255,125,124,.34);color:#ffc0bf;background:rgba(125,40,44,.20);
+}
+.msc-competition-create-recap-step .mss-comp-recap-facts{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;
+}
+.msc-competition-create-recap-step .mss-comp-recap-facts>div{
+ display:grid;align-content:center;gap:7px;min-height:76px;
+ padding:12px;border-radius:14px;background:rgba(26,31,44,.85);
+ border:1px solid rgba(255,255,255,.09);
+}
+.msc-competition-create-recap-step .mss-comp-recap-facts small{
+ font-size:10px;font-weight:800;color:#9eafbf;letter-spacing:.06em;
+}
+.msc-competition-create-recap-step .mss-comp-recap-facts strong{
+ color:#f8f4fc;font-size:clamp(12px,1.15vw,15px);overflow-wrap:anywhere;
+}
+.msc-competition-create-recap-step .mss-comp-recap-draw{
+ display:grid;gap:10px;padding:clamp(12px,1.2vw,17px);
+ border:1px solid var(--msc-comp-accent-soft);border-radius:17px;
+ background:rgba(19,24,37,.85);
+}
+.msc-competition-create-recap-step .mss-comp-recap-section-heading{
+ display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;
+}
+.msc-competition-create-recap-step .mss-comp-recap-section-heading>strong{
+ color:var(--msc-comp-accent);font-size:clamp(13px,1.3vw,17px);
+}
+.msc-competition-create-recap-step .mss-comp-recap-section-heading span{color:#c4cbd7;font-size:11px;}
+.msc-competition-create-recap-step .mss-comp-recap-groups{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
+}
+.msc-competition-create-recap-step .mss-comp-recap-group{
+ min-width:0;padding:12px;border-radius:13px;
+ border:1px solid rgba(255,255,255,.10);background:rgba(31,35,51,.88);
+}
+.msc-competition-create-recap-step .mss-comp-recap-group-head{
+ display:flex;justify-content:space-between;align-items:center;gap:8px;
+ border-bottom:1px solid var(--msc-comp-accent-soft);padding-bottom:9px;margin-bottom:8px;
+}
+.msc-competition-create-recap-step .mss-comp-recap-group-head strong{
+ color:var(--msc-comp-accent);font-size:12px;
+}
+.msc-competition-create-recap-step .mss-comp-recap-group-head small{color:#bfc7d4;font-size:10px;}
+.msc-competition-create-recap-step .mss-comp-recap-player-list{display:grid;gap:5px;}
+.msc-competition-create-recap-step .mss-comp-recap-player{
+ display:grid;grid-template-columns:30px minmax(0,1fr) auto;
+ gap:8px;align-items:center;min-height:34px;
+}
+.msc-competition-create-recap-step .mss-comp-recap-avatar{
+ display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;
+ border:2px solid var(--msc-comp-accent);border-radius:50%;
+ background:#232b38;overflow:hidden;font-size:12px;color:#f5e1f4;
+}
+.msc-competition-create-recap-step .mss-comp-recap-avatar img{
+ width:100%;height:100%;display:block;object-fit:cover;
+}
+.msc-competition-create-recap-step .mss-comp-recap-player-name{
+ min-width:0;font-size:11px;font-weight:800;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.msc-competition-create-recap-step .mss-comp-recap-pot{
+ color:var(--msc-comp-accent);font-size:10px;
+ white-space:nowrap;border:1px solid var(--msc-comp-accent-soft);
+ background:var(--msc-comp-accent-soft);padding:4px 6px;border-radius:7px;
+}
+.msc-competition-create-recap-step .mss-comp-recap-empty{
+ color:#c0c6d2;font-size:12px;margin:6px;
+}
+.msc-competition-create-recap-step .mss-comp-recap-warning{
+ padding:10px 12px;border:1px solid rgba(255,122,127,.36);
+ background:rgba(125,48,57,.16);border-radius:12px;color:#ffd2d4;margin:0;
+}
+@media(max-width:850px){
+ .msc-competition-create-recap-step .mss-comp-recap-facts{grid-template-columns:repeat(2,minmax(0,1fr));}
+ .msc-competition-create-recap-step .mss-comp-recap-groups{grid-template-columns:minmax(0,1fr);}
+}
