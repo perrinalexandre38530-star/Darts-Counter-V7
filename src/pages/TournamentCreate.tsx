@@ -25,7 +25,7 @@ import {CHAIN_ID,CHAIN_VARIANTS,chainConfigKey,type ChainVariant} from '../lib/c
 import React from "react";
 import TournamentGroupDrawEditor from "../components/tournament/TournamentGroupDrawEditor";
 import "../styles/competition-create-refresh-v1.css";
-import { validateGroupAssignments } from "../lib/tournaments/groupDraw";
+import { validateGroupAssignments, createCompetitionPots } from "../lib/tournaments/groupDraw";
 import type { CompetitionPot, GroupDrawMode } from "../lib/tournaments/groupDraw";
 import type { Store } from "../lib/types";
 
@@ -2011,6 +2011,7 @@ const petanqueTeamsReady = React.useMemo(() => {
   // ✅ seedMode + repechage
   const [seedMode, setSeedMode] = React.useState<"random" | "byLevel">("random");
   const [groupDrawMode, setGroupDrawMode] = React.useState<GroupDrawMode>("random");
+  const [levelPotsEnabled, setLevelPotsEnabled] = React.useState<boolean | null>(null);
   const [groupCountMode, setGroupCountMode] = React.useState<"auto" | "manual">("auto");
   const [manualGroupCount, setManualGroupCount] = React.useState(4);
   const [groupAssignments, setGroupAssignments] = React.useState<string[][] | null>(null);
@@ -2242,7 +2243,7 @@ const petanqueTeamsReady = React.useMemo(() => {
           seeding,
           drawMode: groupDrawMode,
           groupAssignments: groupAssignments || undefined,
-          pots: groupPots || undefined,
+          pots: levelPotsEnabled ? (groupPots || createCompetitionPots(groupPreviewPlayers as any, groups, Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])))) : undefined,
         },
         { id: "ko", type: "single_elim", role: "ko", name: "Phase finale", seeding },
       ];
@@ -2963,18 +2964,24 @@ async function createTournament() {
 
   const registrationOnly = competitionScope === "online" && enrollmentPolicy !== "fixed" && finalPlayers.length < 2;
   const challengeNoMatchMode = mode === "challenge" && challengeCompetitionFormat !== "duels";
-  if (format === "groups_ko" && !registrationOnly && !challengeNoMatchMode) {
-    if (groupDrawMode === "manual" && !groupAssignments) {
-      window.alert("Compose les poules avant de créer le tournoi.");
+  if (format === "groups_ko" && !isPetanque && !registrationOnly && !challengeNoMatchMode) {
+    if (levelPotsEnabled === null) {
+      window.alert("Choisis d'abord si tu souhaites utiliser des chapeaux de niveau.");
       return;
     }
-    if (groupAssignments) {
-      const expectedGroupCount = Math.max(1, Math.min(Math.floor(Math.max(2, finalPlayers.length) / 2), !isPetanque && groupCountMode === "manual" ? manualGroupCount : Math.ceil(Math.max(2, finalPlayers.length) / clamp(Number(playersPerGroup) || 4, 2, 9999))));
-      const errors = validateGroupAssignments(finalPlayers.map((p: any) => String(p.id)), groupAssignments, expectedGroupCount);
-      if (errors.length) {
-        window.alert("Composition des poules invalide : " + errors.join(" "));
-        return;
-      }
+    if (!groupAssignments) {
+      window.alert("Prépare et valide la composition des poules avant de créer le tournoi.");
+      return;
+    }
+    const expectedGroupCount = Math.max(1, Math.min(Math.floor(Math.max(2, finalPlayers.length) / 2),
+      groupCountMode === "manual" ? manualGroupCount : Math.ceil(Math.max(2, finalPlayers.length) / clamp(Number(playersPerGroup) || 4, 2, 9999))));
+    const checkPots = levelPotsEnabled
+      ? groupPots || createCompetitionPots(groupPreviewPlayers as any, expectedGroupCount, Object.fromEntries(groupPreviewPlayers.map(p=>[p.id,p.rating ?? 0])))
+      : null;
+    const errors = validateGroupAssignments(finalPlayers.map((p: any) => String(p.id)), groupAssignments, expectedGroupCount, checkPots);
+    if (errors.length) {
+      window.alert("Composition des poules invalide : " + errors.join(" "));
+      return;
     }
   }
 
@@ -3327,8 +3334,12 @@ const petanqueTeamsUI = React.useMemo(() => {
     if (isLeague) {
       return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "recap"];
     }
+    if (format === "groups_ko" && !isPetanque) {
+      return ["type", "identity", "mode", "format", "participantKind", "participants", "pools_setup",
+        ...(levelPotsEnabled ? ["pools_hats"] : []), "pools_draw", "rules", "recap"];
+    }
     return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "recap"];
-  }, [isLeague, leagueFormat, mode]);
+  }, [isLeague, leagueFormat, mode, format, isPetanque, levelPotsEnabled]);
 
   const guidedStepLabels: Record<string, string> = {
     type: "Type",
@@ -3338,6 +3349,9 @@ const petanqueTeamsUI = React.useMemo(() => {
     participantKind: "Solo / équipe",
     participants: "Participants",
     rules: "Règles",
+    pools_setup: "Poules",
+    pools_hats: "Chapeaux",
+    pools_draw: "Tirage",
     multiRules: "Barème",
     recap: "Récap",
   };
@@ -3362,8 +3376,55 @@ const petanqueTeamsUI = React.useMemo(() => {
     setGuidedStep((prev) => Math.max(0, Math.min(guidedStepKeys.length - 1, Number(prev || 0))));
   }, [guidedStepKeys.length]);
 
+  function canAdvanceCompetitionPools(): boolean {
+    if (currentGuidedKey === "pools_setup") {
+      if (levelPotsEnabled === null) {
+        window.alert("Indique si tu souhaites utiliser des chapeaux de niveau.");
+        return false;
+      }
+      if (levelPotsEnabled && Math.ceil(groupPreviewPlayers.length / computedGroups) > computedGroups) {
+        window.alert("Pour éviter deux joueurs du même chapeau dans une poule, augmente le nombre de poules ou désactive les chapeaux.");
+        return false;
+      }
+    }
+    if (currentGuidedKey === "pools_hats" && levelPotsEnabled) {
+      const activePots = groupPots || createCompetitionPots(groupPreviewPlayers as any, computedGroups,
+        Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])));
+      const activeIds = activePots.flatMap(p => p.playerIds);
+      if (activeIds.length !== groupPreviewPlayers.length || new Set(activeIds).size !== groupPreviewPlayers.length ||
+        activePots.some((p, index) => p.playerIds.length !== Math.floor(groupPreviewPlayers.length / computedGroups) + (index < (groupPreviewPlayers.length % computedGroups) ? 1 : 0))) {
+        window.alert("Termine la composition des chapeaux avant de préparer les poules.");
+        return false;
+      }
+    }
+    if (currentGuidedKey === "pools_draw") {
+      if (!groupAssignments) {
+        window.alert("Lance le tirage et vérifie les poules avant de continuer.");
+        return false;
+      }
+      const activePots = levelPotsEnabled
+        ? groupPots || createCompetitionPots(groupPreviewPlayers as any, computedGroups,
+          Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])))
+        : null;
+      const errors = validateGroupAssignments(groupPreviewPlayers.map(p => p.id), groupAssignments, computedGroups, activePots);
+      if (errors.length) {
+        window.alert("Corrige les poules avant de continuer : " + errors[0]);
+        return false;
+      }
+    }
+    return true;
+  }
+
   function goGuidedStep(delta: number) {
-    setGuidedStep((prev) => Math.max(0, Math.min(guidedSteps.length - 1, Number(prev || 0) + delta)));
+    if (delta > 0 && !canAdvanceCompetitionPools()) return;
+    setGuidedStep(prev => Math.max(0, Math.min(guidedSteps.length - 1, Number(prev || 0) + delta)));
+  }
+
+  function changeLevelPots(value: boolean) {
+    setLevelPotsEnabled(value);
+    setGroupPots(null);
+    setGroupAssignments(null);
+    setGroupDrawMode(value ? "by_level" : "random");
   }
 
   function setParticipantChoice(next: "solo" | "teams") {
@@ -5059,7 +5120,10 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
             format: "Construis le calendrier : championnat, élimination ou poules suivies d'un tableau final.",
             participantKind: "Choisis si les rencontres opposeront des joueurs ou des équipes.",
             participants: "Sélectionne les profils, les bots et les équipes qui prendront part au tournoi.",
-            rules: format === "groups_ko" ? "Compose ici les chapeaux, répartis les joueurs dans les poules puis règle les confrontations." : "Paramètre le jeu, les manches et le déroulement des rencontres.",
+            rules: "Paramètre le jeu, les manches et le déroulement des rencontres.",
+            pools_setup: "Choisis le nombre de poules et décide si tu veux utiliser des chapeaux de niveau.",
+            pools_hats: "Répartis les têtes de série dans des chapeaux équilibrés.",
+            pools_draw: "Lance le tirage puis ajuste librement les poules sans mélanger les chapeaux.",
             recap: "Vérifie tous les réglages avant la création définitive.",
             multiRules: "Définis le barème sportif et les places qui marquent des points.",
           } as Record<string, string>)[currentGuidedKey] || "Configure ta compétition étape par étape."}</div>
@@ -5584,6 +5648,35 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           </Section>
         ) : null}
 
+        {(["pools_setup", "pools_hats", "pools_draw"] as const).includes(currentGuidedKey as any) ? (
+          <Section title={guidedStepTitle(currentGuidedKey, guidedStepLabels[currentGuidedKey])}
+            subtitle={currentGuidedKey === "pools_setup" ? "Choisis les poules et les têtes de série."
+              : currentGuidedKey === "pools_hats" ? "Une étape courte pour composer les chapeaux."
+              : "Tirage modifiable, avec respect des chapeaux de niveau."}
+            accent={primary} watermark={kindWatermark}>
+            <TournamentGroupDrawEditor
+              phase={currentGuidedKey === "pools_setup" ? "setup" : currentGuidedKey === "pools_hats" ? "hats" : "groups"}
+              levelPotsEnabled={levelPotsEnabled}
+              onLevelPotsEnabledChange={changeLevelPots}
+              groupCountMode={groupCountMode}
+              onGroupCountModeChange={updateGroupCountMode}
+              manualGroupCount={manualGroupCount}
+              onManualGroupCountChange={updateManualGroupCount}
+              autoPlayersPerGroup={Math.floor(numFromText(playersPerGroup)) || 4}
+              onAutoPlayersPerGroupChange={updateAutoGroupSize}
+              players={groupPreviewPlayers as any}
+              groupCount={computedGroups}
+              mode={groupDrawMode}
+              onModeChange={setGroupDrawMode}
+              assignments={groupAssignments}
+              onAssignmentsChange={setGroupAssignments}
+              pots={groupPots}
+              onPotsChange={setGroupPots}
+            />
+            <GuidedFooter />
+          </Section>
+        ) : null}
+
         {currentGuidedKey === "rules" ? (
           <Section title={guidedStepTitle("rules", "Règles")} subtitle={`Réglages du mode ${mode ? MODE_LABEL[mode] : sportLabel}. Le mode et le format sont déjà fixés aux étapes précédentes.`} accent={primary} watermark={kindWatermark}>
             <div style={{ display: "grid", gap: 14 }}>
@@ -5665,27 +5758,6 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   <RowTitle label="Poules" />
                   <TextInput value={playersPerGroup} onChange={(e: any) => setPlayersPerGroup(e.target.value)} placeholder="Équipes par poule" />
                   <div style={{ fontSize: 11.5, opacity: .72 }}>Poules auto : <b style={{ color: primary }}>{computedGroups}</b></div>
-                </div>
-              ) : null}
-
-              {format === "groups_ko" && !isPetanque ? (
-                <div style={{ display: "grid", gap: 8 }}>
-                  <TournamentGroupDrawEditor
-                    groupCountMode={groupCountMode}
-                    onGroupCountModeChange={updateGroupCountMode}
-                    manualGroupCount={manualGroupCount}
-                    onManualGroupCountChange={updateManualGroupCount}
-                    autoPlayersPerGroup={Math.floor(numFromText(playersPerGroup)) || 4}
-                    onAutoPlayersPerGroupChange={updateAutoGroupSize}
-                    players={groupPreviewPlayers as any}
-                    groupCount={computedGroups}
-                    mode={groupDrawMode}
-                    onModeChange={setGroupDrawMode}
-                    assignments={groupAssignments}
-                    onAssignmentsChange={setGroupAssignments}
-                    pots={groupPots}
-                    onPotsChange={setGroupPots}
-                  />
                 </div>
               ) : null}
 
@@ -6641,6 +6713,9 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
         {format === "groups_ko" && !isPetanque ? (
           <TournamentGroupDrawEditor
+                    phase="all"
+                    levelPotsEnabled={levelPotsEnabled}
+                    onLevelPotsEnabledChange={changeLevelPots}
                     groupCountMode={groupCountMode}
                     onGroupCountModeChange={updateGroupCountMode}
                     manualGroupCount={manualGroupCount}
