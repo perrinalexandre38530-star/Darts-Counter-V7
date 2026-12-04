@@ -1,4 +1,4 @@
-name: Competition preview independent deployment
+name: Competition instant preview tunnel
 on:
   push:
     branches: [main]
@@ -8,21 +8,17 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: mss-competition-independent-preview
+  group: mss-competition-instant-preview-tunnel
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  temporary-preview:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    timeout-minutes: 120
     steps:
-      - name: Checkout competition feature (not production)
+      - name: Checkout competition feature (never deploy production)
         uses: actions/checkout@v4
         with:
           ref: feature/competition-modernisation-2026-12
@@ -32,14 +28,20 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
-      - name: Build competition feature preview
-        run: npx vite build --base=/Darts-Counter-V7/
-      - uses: actions/configure-pages@v5
-        with:
-          enablement: true
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./dist
-      - name: Deploy separate GitHub Pages preview
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Build preview
+        run: npx vite build
+      - name: Launch isolated local web preview
+        run: |
+          nohup npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/competition-vite.log 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4173/ > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/competition-vite.log
+          exit 1
+      - name: Open temporary public preview without credentials
+        run: |
+          curl -fLSs --retry 4 https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
+          chmod +x /tmp/cloudflared
+          echo "Creating temporary public competition preview tunnel"
+          timeout 6900 /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:4173 2>&1 | tee /tmp/competition-tunnel.log
