@@ -5195,6 +5195,8 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         ["Victoire", String(poolStandingsRules.winPoints) + " pts"],
         ["Nul", String(poolStandingsRules.drawPoints) + " pts"],
         ["Défaite", String(poolStandingsRules.lossPoints) + " pts"],
+        ["Classement", poolStandingsRules.ranking === "points" ? "Points" : poolStandingsRules.ranking === "wins" ? "Victoires" : "Différence de scores"],
+        ["Départage", poolStandingsRules.tieBreak === "head_to_head" ? "Face-à-face" : poolStandingsRules.tieBreak === "scored" ? "Scores marqués" : poolStandingsRules.tieBreak === "wins" ? "Victoires" : "Différence de scores"],
         ["Qualifiés / poule", String(Math.min(qualifiersPerGroup, Math.max(1, Math.floor(groupPreviewPlayers.length / computedGroups))))],
       ] },
       { key: "rules", label: "Jeu", entries: [
@@ -5217,7 +5219,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
     return (
       <div
-        className={`container msc-landscape-page-shell msc-competition-create-layout ${currentGuidedKey === "type" ? "msc-competition-create-type-step" : ""} ${currentGuidedKey === "rules" ? "msc-competition-create-rules-step" : ""} ${currentGuidedKey === "recap" ? "msc-competition-create-recap-step" : ""} ${currentGuidedKey.startsWith("pools_") ? "msc-competition-create-pool-step" : ""}`}
+        className={`container msc-landscape-page-shell msc-competition-create-layout ${currentGuidedKey === "type" ? "msc-competition-create-type-step" : ""} ${currentGuidedKey === "rules" ? "msc-competition-create-rules-step" : ""} ${currentGuidedKey === "pools_scoring" ? "msc-competition-create-scoring-step" : ""} ${currentGuidedKey === "match_format" ? "msc-competition-create-match-step" : ""} ${currentGuidedKey === "recap" ? "msc-competition-create-recap-step" : ""} ${currentGuidedKey.startsWith("pools_") ? "msc-competition-create-pool-step" : ""}`}
         style={{
           padding: 16,
           paddingBottom: 96,
