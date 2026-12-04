@@ -18,6 +18,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Verify tournament engine draw and regression
         run: node ./tools/run-ts-regressions.mjs --only tools/test-competition-groupdraw-regression.ts
+      - name: Verify chapeau cards and medallion UI
+        run: node ./tools/run-ts-regressions.mjs --only tools/test-competition-groupdraw-ui-regression.tsx
       - name: Build preview assets
         env:
           NODE_OPTIONS: --max-old-space-size=4096
