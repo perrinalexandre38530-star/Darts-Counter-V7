@@ -29,11 +29,6 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: npx vite build
-      - name: Deploy COMPETITIONS preview to Cloudflare Pages
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          test -n "$CLOUDFLARE_API_TOKEN" || (echo "Cloudflare API token missing" && exit 1)
-          test -n "$CLOUDFLARE_ACCOUNT_ID" || (echo "Cloudflare account ID missing" && exit 1)
-          npx wrangler pages deploy dist --project-name darts-counter-v7 --branch 'feature/competition-modernisation-2026-12'
+      # Cloudflare Pages has an active native GitHub integration for this branch.
+      # Its deployment and branch preview URL are reported as separate GitHub checks.
+      # Do not require a second, token-based Wrangler deployment here.
