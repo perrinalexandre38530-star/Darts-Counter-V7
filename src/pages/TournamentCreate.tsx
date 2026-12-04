@@ -5132,6 +5132,14 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
       const index = guidedStepKeys.indexOf(key);
       return index >= 0 && index <= Math.max(step, guidedFurthestStep);
     };
+    // Precompute recap lookups once: large tournaments must not rebuild pots
+    // and scan every player for each member in each group.
+    const recapRosterById = new Map(groupPreviewPlayers.map(p => [String(p.id), p]));
+    const recapPots = levelPotsEnabled
+      ? groupPots || createCompetitionPots(groupPreviewPlayers as any, computedGroups,
+          Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])))
+      : [];
+    const recapPotById = new Map(recapPots.flatMap(pot => pot.playerIds.map(id => [String(id), pot.name] as [string,string])));
     const summaryGroups: Array<{ key: string; label: string; entries: Array<[string, string]> }> = [
       { key: "type", label: "Compétition", entries: [
         ["Type", isLeague ? "Ligue / championnat" : "Tournoi"],
@@ -5966,16 +5974,15 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                           </div>
                           <div className="mss-comp-recap-player-list">
                             {group.map(id => {
-                              const player = groupPreviewPlayers.find(p => String(p.id) === String(id));
-                              const originPot = levelPotsEnabled ? (groupPots || createCompetitionPots(groupPreviewPlayers as any, computedGroups,
-                                Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])))).find(p => p.playerIds.includes(id)) : null;
+                              const player = recapRosterById.get(String(id));
+                              const originPot = recapPotById.get(String(id));
                               return <div key={id} className="mss-comp-recap-player">
                                 <span className="mss-comp-recap-avatar">
                                   {player?.avatarDataUrl ? <img src={String(player.avatarDataUrl)} alt="" loading="lazy"/> :
                                     <span>{String(player?.name || "?").slice(0,1).toUpperCase()}</span>}
                                 </span>
                                 <span className="mss-comp-recap-player-name">{player?.name || id}</span>
-                                {originPot ? <small className="mss-comp-recap-pot">{originPot.name}</small> : null}
+                                {originPot ? <small className="mss-comp-recap-pot">{originPot}</small> : null}
                               </div>;
                             })}
                             {group.length === 0 && <span className="mss-comp-recap-empty">Poule non composée</span>}
