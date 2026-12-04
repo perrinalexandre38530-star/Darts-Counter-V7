@@ -12,6 +12,7 @@ import "./TournamentGroupDrawEditor.css";
 type Props = {
   players: TournamentPlayer[];
   groupCount: number;
+  accent?: string;
   phase?: "all" | "setup" | "hats" | "groups";
   levelPotsEnabled: boolean | null;
   onLevelPotsEnabledChange: (enabled: boolean) => void;
@@ -39,7 +40,7 @@ function Medal({ player, size = 39 }: { player: TournamentPlayer; size?: number 
 
 /** Simple seed draw: card actions + a single-step player picker. */
 export default function TournamentGroupDrawEditor({
-  players, groupCount, phase = "all", levelPotsEnabled, onLevelPotsEnabledChange,
+  players, groupCount, accent = "#ff7fe2", phase = "all", levelPotsEnabled, onLevelPotsEnabledChange,
   groupCountMode, onGroupCountModeChange,
   manualGroupCount, onManualGroupCountChange, autoPlayersPerGroup, onAutoPlayersPerGroupChange,
   mode, onModeChange, assignments, onAssignmentsChange, pots, onPotsChange,
@@ -70,8 +71,8 @@ export default function TournamentGroupDrawEditor({
   const activePanel = phase === "all" ? panel : phase;
 
   const [dialog, setDialog] = React.useState<{ potIndex: number; replaceId: string | null } | null>(null);
-  const [expandedPot, setExpandedPot] = React.useState<number | null>(0);
-  const [expandedGroup, setExpandedGroup] = React.useState<number | null>(0);
+  const [expandedPot, setExpandedPot] = React.useState<number | null>(null);
+  const [expandedGroup, setExpandedGroup] = React.useState<number | null>(null);
   const [groupDialog, setGroupDialog] = React.useState<{ groupIndex: number; replaceId: string | null } | null>(null);
   const [search, setSearch] = React.useState("");
   const [notice, setNotice] = React.useState("");
@@ -80,6 +81,9 @@ export default function TournamentGroupDrawEditor({
   const dialogRef = React.useRef<HTMLDivElement | null>(null);
   const previousFocus = React.useRef<HTMLElement | null>(null);
   const targetPot = dialog ? currentPots[dialog.potIndex] : null;
+  const activePot = expandedPot !== null ? currentPots[expandedPot] : null;
+  const activeGroup = expandedGroup !== null && groups ? groups[expandedGroup] : null;
+  const potPalette = { "--mss-pot-accent": accent, "--mss-pot-accent-light": accent + "44", "--mss-pot-accent-soft": accent + "15" } as React.CSSProperties;
   const targetGroup = groupDialog && groups ? groups[groupDialog.groupIndex] : null;
   const groupReplacing = groupDialog?.replaceId ? roster.get(groupDialog.replaceId) : null;
   const availableForGroups = groups ? players.filter(p => !groups.some(group => group.includes(p.id))) : [];
@@ -95,13 +99,13 @@ export default function TournamentGroupDrawEditor({
   }, [players, search, dialog, assignedTo]);
 
   React.useEffect(() => {
-    if ((!dialog && !groupDialog) || typeof document === "undefined") return;
+    if ((!dialog && !groupDialog && expandedPot === null && expandedGroup === null) || typeof document === "undefined") return;
     previousFocus.current = document.activeElement as HTMLElement;
     const oldOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     dialogRef.current?.focus();
     function keyHandler(ev: KeyboardEvent) {
-      if (ev.key === "Escape") { setDialog(null); setGroupDialog(null); }
+      if (ev.key === "Escape") { setDialog(null); setGroupDialog(null); setExpandedPot(null); setExpandedGroup(null); }
       if (ev.key !== "Tab" || !dialogRef.current) return;
       const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -119,9 +123,10 @@ export default function TournamentGroupDrawEditor({
       document.body.style.overflow = oldOverflow;
       previousFocus.current?.focus();
     };
-  }, [dialog !== null, groupDialog !== null]);
+  }, [dialog !== null, groupDialog !== null, expandedPot !== null, expandedGroup !== null]);
 
   function openPicker(potIndex: number, replaceId: string | null = null) {
+    setExpandedPot(null);
     setDialog({ potIndex, replaceId });
     setSearch("");
     setDialogError("");
@@ -187,6 +192,23 @@ export default function TournamentGroupDrawEditor({
     }
   }
 
+  function createManualGroups() {
+    if (levelPotsEnabled === null) {
+      setNotice("Choisis d’abord si tu veux utiliser les chapeaux.");
+      return;
+    }
+    if (levelPotsEnabled && (incompatiblePots || available.length ||
+        currentPots.some((pot, index) => pot.playerIds.length !== capacities[index]))) {
+      setNotice("Les chapeaux doivent être complets et compatibles avant de composer manuellement les poules.");
+      return;
+    }
+    if (levelPotsEnabled) onPotsChange(currentPots);
+    onAssignmentsChange(Array.from({ length: count }, () => [] as string[]));
+    onModeChange("manual");
+    setExpandedGroup(null);
+    setNotice("Choisis une poule pour y ajouter les joueurs. Les chapeaux restent respectés.");
+  }
+
   function applyGroupEdit(action: { kind: "remove"; playerId: string } |
                             { kind: "add"; playerId: string; groupIndex: number } |
                             { kind: "replace"; incumbentId: string; candidateId: string }) {
@@ -205,6 +227,7 @@ export default function TournamentGroupDrawEditor({
   }
 
   function openGroupPicker(groupIndex: number, replaceId: string | null = null) {
+    setExpandedGroup(null);
     setGroupDialog({ groupIndex, replaceId });
     setSearch("");
     setDialogError("");
@@ -230,7 +253,7 @@ export default function TournamentGroupDrawEditor({
 
   return <>
 
-    <section className="mss-pot-editor mss-pot-editor-simple mss-pot-editor-stepped"
+    <section className="mss-pot-editor mss-pot-editor-simple mss-pot-editor-stepped" style={potPalette}
       aria-label="Configuration des chapeaux et des poules">
       {phase === "all" && <nav className="mss-pot-step-tabs" aria-label="Étapes du tirage">
         <button type="button" className={activePanel === "setup" ? "active" : ""}
@@ -309,38 +332,26 @@ export default function TournamentGroupDrawEditor({
         </div>
         <div className="mss-pot-grid">
           {currentPots.map((pot, index) => (
-            <article key={pot.id} className="mss-pot-card">
+            <article key={pot.id} className="mss-pot-card mss-pot-card-openable"
+              role="button" tabIndex={0} aria-label={`Ouvrir ${pot.name}`}
+              onClick={() => setExpandedPot(index)}
+              onKeyDown={event => {
+                if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                  event.preventDefault(); setExpandedPot(index);
+                }
+              }}>
               <div className="mss-pot-card-head">
                 <div><h4>{pot.name}</h4><span>{pot.playerIds.length}/{capacities[index]} joueurs</span></div>
                 <button type="button" className="mss-pot-edit-button"
-                  aria-expanded={expandedPot === index}
-                  aria-label={`${expandedPot === index ? "Masquer" : "Modifier"} ${pot.name}`}
-                  onClick={() => setExpandedPot(expandedPot === index ? null : index)}>
-                  {expandedPot === index ? "✓" : "✎"}
-                </button>
+                  aria-label={`Modifier ${pot.name} dans une fenêtre`}
+                  onClick={event => {event.stopPropagation();setExpandedPot(index);}}>✎</button>
               </div>
-              {expandedPot !== index && <div className="mss-pot-avatar-strip">
+              <div className="mss-pot-avatar-strip">
                 {pot.playerIds.filter(id => roster.has(id)).map(id => <span title={roster.get(id)?.name} key={id}>
                   <Medal player={roster.get(id)!} size={34} />
                 </span>)}
-                {pot.playerIds.length === 0 && <span className="mss-pot-strip-empty">Vide</span>}
-              </div>}
-              {expandedPot === index && <div className="mss-pot-members">
-                {pot.playerIds.filter(id => roster.has(id)).map(id => {
-                  const player = roster.get(id)!;
-                  return <div key={id} className="mss-pot-member mss-pot-member-editable">
-                    <Medal player={player} />
-                    <span className="mss-pot-member-name">{player.name}</span>
-                    <button type="button" className="mss-pot-replace-button" aria-label={`Remplacer ${player.name}`}
-                      title="Remplacer" onClick={() => openPicker(index, id)}>✎</button>
-                    <button type="button" className="mss-pot-remove-button" aria-label={`Retirer ${player.name}`}
-                      title="Retirer ce joueur" onClick={() => removePlayer(id)}>×</button>
-                  </div>;
-                })}
-                {pot.playerIds.length === 0 && <div className="mss-pot-no-members">Chapeau vide.</div>}
-                {pot.playerIds.length < capacities[index] && <button type="button" className="mss-pot-card-add"
-                  onClick={() => openPicker(index)}>＋ Ajouter un joueur</button>}
-              </div>}
+                {pot.playerIds.length === 0 && <span className="mss-pot-strip-empty">Chapeau vide</span>}
+              </div>
             </article>
           ))}
         </div>
@@ -364,46 +375,42 @@ export default function TournamentGroupDrawEditor({
         </header>
         {!groups && <div className="mss-pot-no-draw">
           <span aria-hidden>⊞</span>
-          <strong>Prêt à répartir les joueurs</strong>
-          <p>{levelPotsEnabled ? "Les chapeaux seront respectés." : "Répartition équilibrée et aléatoire."}</p>
+          <strong>Choisis comment composer les poules</strong>
+          <p>Les chapeaux seront respectés si tu les as activés.</p>
         </div>}
-        <button type="button" className="mss-pot-draw-button" onClick={createDraw}>
-          {groups ? "↻ Refaire le tirage" : "Lancer le tirage"}
-        </button>
+        <div className="mss-pot-draw-choices">
+          <button type="button" className="mss-pot-draw-button" onClick={createDraw}>
+            {groups ? "↻ Refaire le tirage automatique" : "Tirage automatique"}
+          </button>
+          <button type="button" className="mss-pot-manual-button" onClick={createManualGroups}>
+            {groups ? "✎ Recommencer manuellement" : "✎ Composer manuellement"}
+          </button>
+        </div>
         {groups && <div className="mss-pot-drawn-groups">
           <div className="mss-pot-section-bar">
-            <strong>Modifier les poules</strong>
+            <strong>Composition des poules</strong>
             <span>{availableForGroups.length ? `${availableForGroups.length} joueur(s) à placer` : "Tous les joueurs sont placés"}</span>
           </div>
           <div className="mss-pot-groups-grid">{groups.map((group,index) => (
-            <article className="mss-pot-group-card" key={index}>
+            <article className="mss-pot-group-card mss-pot-card-openable" key={index}
+              role="button" tabIndex={0} aria-label={`Ouvrir la poule ${String.fromCharCode(65+index)}`}
+              onClick={() => setExpandedGroup(index)}
+              onKeyDown={event => {
+                if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                  event.preventDefault(); setExpandedGroup(index);
+                }
+              }}>
               <div className="mss-pot-group-head">
                 <strong>POULE {String.fromCharCode(65+index)} <small>· {group.length}</small></strong>
-                <button type="button" aria-expanded={expandedGroup === index}
-                  onClick={() => setExpandedGroup(expandedGroup === index ? null : index)}>
-                  {expandedGroup === index ? "✓" : "✎"}
-                </button>
+                <button type="button" aria-label={`Modifier la poule ${String.fromCharCode(65+index)}`}
+                  onClick={event => {event.stopPropagation();setExpandedGroup(index);}}>✎</button>
               </div>
-              {expandedGroup !== index && <div className="mss-pot-avatar-strip">
+              <div className="mss-pot-avatar-strip">
                 {group.map(id => roster.get(id) ? <span key={id} title={roster.get(id)?.name}>
                   <Medal player={roster.get(id)!} size={34}/>
                 </span> : null)}
-              </div>}
-              {expandedGroup === index && <div className="mss-pot-group-members">
-              {group.map(id => <div key={id} className="mss-pot-member mss-pot-member-editable">
-                {roster.get(id) && <Medal player={roster.get(id)!} size={34} />}
-                <span className="mss-pot-member-name">{roster.get(id)?.name || id}</span>
-                <button type="button" className="mss-pot-replace-button" title="Remplacer"
-                  aria-label={`Remplacer ${roster.get(id)?.name || id}`}
-                  onClick={() => openGroupPicker(index,id)}>✎</button>
-                <button type="button" className="mss-pot-remove-button"
-                  onClick={() => applyGroupEdit({kind:"remove",playerId:id})} title="Retirer de la poule">×</button>
-              </div>)}
-              {group.length < Math.ceil(players.length/count) && availableForGroups.length > 0 &&
-                <button type="button" className="mss-pot-card-add" onClick={() => openGroupPicker(index)}>
-                  ＋ Ajouter un joueur
-                </button>}
-              </div>}
+                {group.length === 0 && <span className="mss-pot-strip-empty">Sélectionne pour ajouter des joueurs</span>}
+              </div>
             </article>
           ))}</div>
         </div>}
