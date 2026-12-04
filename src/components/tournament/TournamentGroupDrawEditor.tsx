@@ -193,6 +193,7 @@ export default function TournamentGroupDrawEditor({
   }
 
   function createManualGroups() {
+    if (groups && !window.confirm("Recommencer la composition manuelle ? Les poules déjà créées seront vidées.")) return;
     if (levelPotsEnabled === null) {
       setNotice("Choisis d’abord si tu veux utiliser les chapeaux.");
       return;
