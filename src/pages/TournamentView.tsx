@@ -1799,6 +1799,7 @@ function StandingsTable({
   const displayRows = averageMode && eligibleRows.length > 0 ? eligibleRows : sortedRows;
   const hiddenUnderMin = averageMode && eligibleRows.length > 0 ? Math.max(0, sortedRows.length - eligibleRows.length) : 0;
   const showDelta = !averageMode;
+  const showDraws = !averageMode && displayRows.some((row:any) => typeof row?.draws === "number");
 
   const thStyle: React.CSSProperties = {
     padding: "8px 6px",
@@ -1850,7 +1851,7 @@ function StandingsTable({
       <table
         style={{
           width: "100%",
-          minWidth: averageMode ? 450 : 430,
+          minWidth: averageMode ? 450 : showDraws ? 462 : 430,
           borderCollapse: "collapse",
           tableLayout: "fixed",
         }}
@@ -1863,6 +1864,7 @@ function StandingsTable({
           <col style={{ width: 42 }} />
           <col style={{ width: 34 }} />
           <col style={{ width: 34 }} />
+          {showDraws ? <col style={{ width: 34 }} /> : null}
           <col style={{ width: 38 }} />
           {showDelta ? <col style={{ width: 42 }} /> : null}
         </colgroup>
@@ -1879,6 +1881,7 @@ function StandingsTable({
             <th style={{ ...thStyle, ...right, color: averageMode ? "rgba(255,255,255,0.80)" : accent }}>Pts</th>
             <th style={{ ...thStyle, ...right }}>J</th>
             <th style={{ ...thStyle, ...right }}>{averageMode ? "1er" : "V"}</th>
+            {showDraws ? <th style={{ ...thStyle, ...right }} title="Matchs nuls">N</th> : null}
             <th style={{ ...thStyle, ...right }}>{averageMode ? "Aut." : "D"}</th>
             {showDelta ? <th style={{ ...thStyle, ...right }}>Δ</th> : null}
           </tr>
@@ -1920,6 +1923,7 @@ function StandingsTable({
                 <td style={{ ...tdStyle, ...right, fontWeight: 950, color: averageMode ? "rgba(255,255,255,0.86)" : accent }}>{r.points ?? 0}</td>
                 <td style={{ ...tdStyle, ...right, opacity: 0.9 }}>{played}</td>
                 <td style={{ ...tdStyle, ...right, opacity: 0.9 }}>{r.wins ?? 0}</td>
+                {showDraws ? <td style={{ ...tdStyle, ...right, opacity: 0.9 }}>{r.draws ?? 0}</td> : null}
                 <td style={{ ...tdStyle, ...right, opacity: 0.9 }}>{r.losses ?? 0}</td>
                 {showDelta ? <td style={{ ...tdStyle, ...right, opacity: 0.9 }}>{diff}</td> : null}
               </tr>
