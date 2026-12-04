@@ -554,3 +554,13 @@
   min-width:32px!important;width:32px!important;min-height:32px!important;height:32px!important;
  }
 }
+
+/* Les fenêtres de composition restent devant AWENA et le bas de page. */
+.mss-pot-modal-backdrop{
+ z-index:40000!important;
+}
+.mss-pot-modal-backdrop .mss-pot-modal-list{
+ scrollbar-color:var(--mss-pot-accent) transparent!important;
+ scrollbar-gutter:stable;
+ padding-right:19px;
+}
