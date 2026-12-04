@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createCompetitionPots, drawCompetitionGroups, validateGroupAssignments } from "../src/lib/tournaments/groupDraw";
+import { createCompetitionPots, competitionPotCapacities, drawCompetitionGroups, validateGroupAssignments } from "../src/lib/tournaments/groupDraw";
 import { buildInitialMatches, createTournamentDraft } from "../src/lib/tournaments/engine";
 import { reassignPotPlayer } from "../src/lib/tournaments/potAssignments";
 import type { TournamentPlayer } from "../src/lib/tournaments/types";
@@ -49,6 +49,14 @@ for (let index = 0; index < 2; index++) {
   assert.deepEqual([match.aPlayerId, match.bPlayerId].sort(), manualGroups[index].slice().sort());
 }
 assert.ok(matches.some(m => m.stageIndex === 1 && m.groupIndex === -1));
+
+// Group count determines pot count and hard per-pot capacities.
+assert.deepEqual(competitionPotCapacities(16, 4), [4, 4, 4, 4]);
+assert.deepEqual(competitionPotCapacities(18, 4), [5, 5, 4, 4]);
+const eighteen = Array.from({ length: 18 }, (_, i) => ({ id: `test-${i}`, name: `Player ${i}`, rating: 100 - i }));
+const fourPots = createCompetitionPots(eighteen, 4);
+assert.equal(fourPots.length, 4);
+assert.deepEqual(fourPots.map(p => p.playerIds.length), [5, 5, 4, 4]);
 
 // Full chapeaux: an exchange must be atomic, balanced, and must preserve every participant.
 const full = [
