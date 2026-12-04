@@ -16,9 +16,13 @@ assert.match(source, /avatarDataUrl \|\| player\.avatarUrl \|\| player\.avatar/,
 assert.ok(!source.includes("<select"), "Repeated player selects must not return");
 assert.match(source, /createPortal\(/, "Floating dialog must escape the guided column's clipping");
 assert.match(source, /Joueurs sélectionnés/, "Selection tab with assigned players must exist");
-assert.match(source, /disabled=\{assigned\}/, "Already attributed participants must be greyed and unavailable");
+assert.ok(!source.includes("disabled={assigned}"), "Assigned players stay editable in both tabs");
+assert.match(source, /beginMove\(player\.id\)/, "A selected player can initiate a move");
+assert.match(source, /moveTarget\.playerIds\.filter/, "Full destination exposes individual occupants to exchange");
+assert.match(source, /commitMove\(id\)/, "Clicking an occupant commits the exchange");
+assert.match(source, /targetIsFull/, "Full destination must require an exchange instead of overflowing");
 assert.match(source, /currentPots\[assignedIndex\]\?\.name/, "Assigned participant must show their chapeau");
-assert.match(source, /onClick=\{\(\) => transferPlayer/, "Organizer can move participants between chapeaux");
+assert.match(source, /onClick=\{\(\) => beginMove/, "Organizer can move participants between chapeaux");
 assert.match(css, /\.mss-pot-grid/, "Responsive card grid must be styled");
 assert.match(css, /\.mss-pot-modal-backdrop/, "Accessible floating modal must be styled");
 console.log("✅ Competition UI contract passed — chapeau cards, medallions, no per-player selects, one modal.");
