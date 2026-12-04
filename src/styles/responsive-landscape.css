@@ -5790,3 +5790,111 @@ html[data-msc-orientation="landscape"]
     overflow-x: clip !important;
   }
 }
+
+
+/* COMPETITIONS P4 — marque-page du header non rogné, contrôles sur le même axe,
+   tailles intrinsèques des cartes et blocs publicitaires symétriques. */
+.msc-competitions-page{
+ box-sizing:border-box;min-width:0!important;
+ padding:clamp(8px,1.3vw,16px)!important;
+ padding-bottom:max(18px,var(--msc-bottom-nav-space,88px))!important;
+}
+.msc-competitions-layout{min-width:0!important;align-items:start;}
+.msc-competitions-header{
+ position:relative!important;z-index:2;
+ box-sizing:border-box!important;min-width:0!important;
+ overflow:visible!important;
+ border-radius:0!important;
+ background:linear-gradient(90deg,rgba(8,15,28,.34),rgba(4,8,15,.20),rgba(8,15,28,.34))!important;
+}
+.msc-competitions-header>.msc-competition-ticker-frame{
+ position:relative!important;box-sizing:border-box!important;
+ display:flex!important;justify-content:center!important;align-items:center!important;
+ width:100%!important;height:100%!important;max-height:100%!important;min-height:0!important;
+ margin:0!important;padding:0 clamp(102px,13vw,164px) 0 clamp(66px,8vw,130px)!important;
+ overflow:visible!important;background:transparent!important;
+}
+.msc-competitions-header .msc-competition-ticker-image{
+ display:block!important;width:auto!important;height:calc(100% - 6px)!important;
+ max-width:100%!important;max-height:100%!important;
+ min-width:0!important;object-fit:contain!important;object-position:center!important;
+ -webkit-mask-image:none!important;mask-image:none!important;
+ border-radius:clamp(10px,1.2vw,17px)!important;
+ box-shadow:0 6px 21px rgba(0,0,0,.35)!important;
+}
+.msc-competitions-header .msc-competition-back-control{
+ position:absolute!important;left:clamp(26px,3vw,46px)!important;
+ top:50%!important;transform:translateY(-50%)!important;
+ z-index:6!important;overflow:visible!important;
+}
+.msc-competitions-layout .msc-competitions-primary,
+.msc-competitions-layout .msc-competitions-secondary{min-width:0!important;}
+.msc-competitions-layout .msc-competitions-primary>div,
+.msc-competitions-layout .msc-competitions-secondary>div{box-sizing:border-box;}
+.msc-competitions-layout .msc-competitions-primary>.msc-competitions-ad-secondary{
+ width:100%;margin:0;min-width:0;flex:0 0 auto;
+}
+.msc-competitions-layout .msc-competitions-create-right{
+ display:flex;flex-direction:column;align-items:stretch;gap:clamp(8px,1vh,12px);
+ min-width:0;width:100%;
+}
+.msc-competitions-layout .msc-competitions-create-right>*{margin:0!important;}
+.msc-competitions-layout .msc-competitions-primary>div[role="button"],
+.msc-competitions-layout .msc-competitions-secondary div[role="button"]{
+ flex:0 0 auto;min-width:0;min-height:clamp(112px,17vh,155px);
+}
+@media (orientation:landscape) and (min-width:650px){
+ html[data-msc-orientation="landscape"] .msc-competitions-layout{
+   --msc-landscape-primary-track:1fr;--msc-landscape-secondary-track:1fr;
+   grid-template-columns:repeat(2,minmax(0,1fr))!important;
+   align-items:stretch!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-header{
+   height:100%!important;min-height:0!important;overflow:visible!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-header>.msc-competition-ticker-frame{
+   height:100%!important;padding-left:clamp(70px,8vw,130px)!important;
+   padding-right:clamp(122px,14vw,200px)!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-primary{
+   gap:clamp(8px,1.2vh,13px)!important;overflow-y:auto!important;
+   justify-content:flex-start!important;align-items:stretch!important;
+   scrollbar-width:thin;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-secondary{
+   overflow-y:auto!important;scrollbar-width:thin;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout--create
+   :is(.msc-competitions-primary,.msc-competitions-secondary){
+   display:flex!important;flex-direction:column!important;gap:clamp(8px,1.2vh,13px)!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-ad-secondary{display:block!important;}
+ html[data-msc-orientation="landscape"] .msc-competitions-layout .msc-competitions-create-right{
+   gap:clamp(8px,1.2vh,13px);
+ }
+}
+@media (orientation:portrait){
+ .msc-competitions-header{
+   height:clamp(66px,12dvh,116px)!important;margin:0 0 11px!important;
+ }
+ .msc-competitions-header>.msc-competition-ticker-frame{
+   padding-left:clamp(43px,10vw,61px)!important;
+   padding-right:clamp(66px,19vw,108px)!important;
+ }
+ .msc-competitions-header .msc-competition-back-control{left:clamp(10px,3vw,25px)!important;}
+ .msc-competitions-layout .msc-competitions-ad-secondary{display:none!important;}
+ .msc-competitions-layout .msc-competitions-create-right{margin-top:11px;}
+}
+@media (orientation:landscape) and (max-height:540px){
+ html[data-msc-orientation="landscape"] .dc-themed-route[data-msc-route="tournaments"]{
+   --msc-landscape-header-height:clamp(72px,17vh,104px);
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout
+ :is(.msc-competitions-primary,.msc-competitions-secondary){
+   gap:6px!important;
+ }
+ html[data-msc-orientation="landscape"] .msc-competitions-layout
+ :is(.msc-competitions-primary,.msc-competitions-secondary) div[role="button"]{
+   min-height:94px!important;padding:12px!important;
+ }
+}
