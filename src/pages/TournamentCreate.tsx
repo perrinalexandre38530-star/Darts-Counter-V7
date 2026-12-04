@@ -2699,7 +2699,14 @@ async function createTournament() {
     (tour as any).updatedAt = Date.now();
     (tour as any).createdAt = (tour as any).createdAt || Date.now();
 
-    const matches = buildInitialMatches(tour);
+    let matches: ReturnType<typeof buildInitialMatches>;
+    try {
+      matches = buildInitialMatches(tour);
+    } catch (error) {
+      console.error("[TournamentCreate] bracket generation failed:", error);
+      window.alert("Impossible de générer le calendrier : " + (error instanceof Error ? error.message : "composition invalide"));
+      return;
+    }
 
     try {
       upsertTournamentLocal(tour as any);
@@ -3189,7 +3196,15 @@ async function createTournament() {
     archivedAt: null,
   };
 
-  const matches = (registrationOnly || challengeNoMatchMode) ? [] : buildInitialMatches(tour);
+  let matches: ReturnType<typeof buildInitialMatches>;
+  try {
+    matches = (registrationOnly || challengeNoMatchMode) ? [] : buildInitialMatches(tour);
+  } catch (error) {
+    console.error("[TournamentCreate] group draw generation failed:", error);
+    window.alert("Impossible de générer les matchs. Vérifie les chapeaux et la composition des poules : " +
+      (error instanceof Error ? error.message : "Erreur inconnue"));
+    return;
+  }
 
   try {
     upsertTournamentLocal(tour as any);
