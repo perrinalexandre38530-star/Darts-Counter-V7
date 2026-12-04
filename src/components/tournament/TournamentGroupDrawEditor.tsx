@@ -5,12 +5,16 @@ import {
   validateGroupAssignments, type GroupDrawMode, type CompetitionPot,
 } from "../../lib/tournaments/groupDraw";
 import { addPotPlayer, removePotPlayer, replacePotPlayer } from "../../lib/tournaments/potAssignments";
+import { editCompetitionGroup } from "../../lib/tournaments/groupEdits";
 import type { TournamentPlayer } from "../../lib/tournaments/types";
 import "./TournamentGroupDrawEditor.css";
 
 type Props = {
   players: TournamentPlayer[];
   groupCount: number;
+  phase?: "all" | "setup" | "hats" | "groups";
+  levelPotsEnabled: boolean | null;
+  onLevelPotsEnabledChange: (enabled: boolean) => void;
   groupCountMode: "auto" | "manual";
   onGroupCountModeChange: (value: "auto" | "manual") => void;
   manualGroupCount: number;
@@ -35,7 +39,8 @@ function Medal({ player, size = 39 }: { player: TournamentPlayer; size?: number 
 
 /** Simple seed draw: card actions + a single-step player picker. */
 export default function TournamentGroupDrawEditor({
-  players, groupCount, groupCountMode, onGroupCountModeChange,
+  players, groupCount, phase = "all", levelPotsEnabled, onLevelPotsEnabledChange,
+  groupCountMode, onGroupCountModeChange,
   manualGroupCount, onManualGroupCountChange, autoPlayersPerGroup, onAutoPlayersPerGroupChange,
   mode, onModeChange, assignments, onAssignmentsChange, pots, onPotsChange,
 }: Props) {
@@ -59,16 +64,23 @@ export default function TournamentGroupDrawEditor({
   const available = players.filter(p => !assignedTo.has(p.id));
   const selected = players.length - available.length;
   const groups = assignments && assignments.length === count ? assignments : null;
-  const invalid = groups ? validateGroupAssignments(players.map(p => p.id), groups, count) : [];
+  const invalid = groups ? validateGroupAssignments(players.map(p => p.id), groups, count, levelPotsEnabled ? currentPots : null) : [];
+  const incompatiblePots = levelPotsEnabled && capacities.some(size => size > count);
+  const [panel, setPanel] = React.useState<"setup" | "hats" | "groups">("setup");
+  const activePanel = phase === "all" ? panel : phase;
 
   const [dialog, setDialog] = React.useState<{ potIndex: number; replaceId: string | null } | null>(null);
+  const [groupDialog, setGroupDialog] = React.useState<{ groupIndex: number; replaceId: string | null } | null>(null);
   const [search, setSearch] = React.useState("");
   const [notice, setNotice] = React.useState("");
   const [dialogError, setDialogError] = React.useState("");
-  const [pickedInGroup, setPickedInGroup] = React.useState<string | null>(null);
+
   const dialogRef = React.useRef<HTMLDivElement | null>(null);
   const previousFocus = React.useRef<HTMLElement | null>(null);
   const targetPot = dialog ? currentPots[dialog.potIndex] : null;
+  const targetGroup = groupDialog && groups ? groups[groupDialog.groupIndex] : null;
+  const groupReplacing = groupDialog?.replaceId ? roster.get(groupDialog.replaceId) : null;
+  const availableForGroups = groups ? players.filter(p => !groups.some(group => group.includes(p.id))) : [];
   const replacing = dialog?.replaceId ? roster.get(dialog.replaceId) : null;
   const candidates = React.useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
@@ -81,13 +93,13 @@ export default function TournamentGroupDrawEditor({
   }, [players, search, dialog, assignedTo]);
 
   React.useEffect(() => {
-    if (!dialog || typeof document === "undefined") return;
+    if ((!dialog && !groupDialog) || typeof document === "undefined") return;
     previousFocus.current = document.activeElement as HTMLElement;
     const oldOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     dialogRef.current?.focus();
     function keyHandler(ev: KeyboardEvent) {
-      if (ev.key === "Escape") setDialog(null);
+      if (ev.key === "Escape") { setDialog(null); setGroupDialog(null); }
       if (ev.key !== "Tab" || !dialogRef.current) return;
       const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -105,7 +117,7 @@ export default function TournamentGroupDrawEditor({
       document.body.style.overflow = oldOverflow;
       previousFocus.current?.focus();
     };
-  }, [dialog !== null]);
+  }, [dialog !== null, groupDialog !== null]);
 
   function openPicker(potIndex: number, replaceId: string | null = null) {
     setDialog({ potIndex, replaceId });
@@ -118,7 +130,6 @@ export default function TournamentGroupDrawEditor({
     // Once an organizer edits the default seeded/random allocation, honor their custom hats.
     if (mode !== "manual") onModeChange("manual");
     onAssignmentsChange(null); // Draw must be recalculated after any roster change.
-    setPickedInGroup(null);
     setNotice("");
   }
 
@@ -149,18 +160,24 @@ export default function TournamentGroupDrawEditor({
   }
 
   function createDraw() {
-    if (available.length) {
-      setNotice(`Il reste ${available.length} joueur(s) sans chapeau. Complète la répartition avant de préparer les poules.`);
+    if (levelPotsEnabled === null) {
+      setNotice("Choisis d'abord si tu souhaites utiliser des chapeaux de niveau.");
       return;
     }
-    if (currentPots.some((p, index) => p.playerIds.length !== capacities[index])) {
-      setNotice("Vérifie les places de chaque chapeau avant de lancer le tirage.");
+    if (levelPotsEnabled && incompatiblePots) {
+      setNotice(`Un chapeau comporte plus de joueurs que le nombre de poules. Choisis au moins ${Math.ceil(Math.sqrt(players.length))} poules, ou désactive les chapeaux de niveau.`);
+      return;
+    }
+    if (levelPotsEnabled && (available.length || currentPots.some((p, index) => p.playerIds.length !== capacities[index]))) {
+      setNotice("Tous les joueurs doivent être répartis dans les chapeaux, sans dépasser leur capacité.");
       return;
     }
     try {
-      const result = drawCompetitionGroups(players, count, mode === "manual" ? "by_level" : mode, {
-        ratings, pots: mode === "random" ? undefined : currentPots,
+      const result = drawCompetitionGroups(players, count, levelPotsEnabled ? "by_level" : "random", {
+        ratings, pots: levelPotsEnabled ? currentPots : undefined,
       });
+      if (levelPotsEnabled) onPotsChange(currentPots);
+      else onPotsChange(null);
       onAssignmentsChange(result.groups);
       setNotice("");
     } catch (error) {
@@ -168,22 +185,44 @@ export default function TournamentGroupDrawEditor({
     }
   }
 
-  function exchangeInGroups(index: number, targetId: string) {
+  function applyGroupEdit(action: { kind: "remove"; playerId: string } |
+                            { kind: "add"; playerId: string; groupIndex: number } |
+                            { kind: "replace"; incumbentId: string; candidateId: string }) {
     if (!groups) return;
-    if (!pickedInGroup || pickedInGroup === targetId) {
-      setPickedInGroup(pickedInGroup === targetId ? null : targetId); return;
+    try {
+      const updated = editCompetitionGroup(groups, action, {
+        playerIds: players.map(p => p.id), pots: levelPotsEnabled ? currentPots : null,
+      });
+      onAssignmentsChange(updated);
+      onModeChange("manual");
+      setGroupDialog(null);
+      setNotice("");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Modification de poule refusée.");
     }
-    const sourceIndex = groups.findIndex(g => g.includes(pickedInGroup));
-    if (sourceIndex < 0 || sourceIndex === index) { setPickedInGroup(null); return; }
-    const next = groups.map(g => [...g]);
-    const oldIndex = next[sourceIndex].indexOf(pickedInGroup);
-    const newIndex = next[index].indexOf(targetId);
-    next[sourceIndex][oldIndex] = targetId;
-    next[index][newIndex] = pickedInGroup;
-    onAssignmentsChange(next);
-    onModeChange("manual");
-    setPickedInGroup(null);
   }
+
+  function openGroupPicker(groupIndex: number, replaceId: string | null = null) {
+    setGroupDialog({ groupIndex, replaceId });
+    setSearch("");
+    setDialogError("");
+  }
+
+  const groupCandidates = groupDialog && groups
+    ? players.filter(p => {
+      if (p.id === groupDialog.replaceId) return false;
+      if (!groupDialog.replaceId && groups.some(g => g.includes(p.id))) return false;
+      if (groupDialog.replaceId && groups[groupDialog.groupIndex].includes(p.id)) return false;
+      if (search.trim() && !p.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) return false;
+      try {
+        editCompetitionGroup(groups, groupDialog.replaceId
+          ? { kind: "replace", incumbentId: groupDialog.replaceId, candidateId: p.id }
+          : { kind: "add", playerId: p.id, groupIndex: groupDialog.groupIndex },
+          { playerIds: players.map(item => item.id), pots: levelPotsEnabled ? currentPots : null });
+        return true;
+      } catch { return false; }
+    })
+    : [];
 
   if (players.length < 2) return <section className="mss-pot-editor mss-pot-editor-empty">Sélectionne au moins deux participants pour préparer les chapeaux.</section>;
 
