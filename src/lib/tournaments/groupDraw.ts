@@ -26,6 +26,7 @@ export function validateGroupAssignments(
   playerIds: string[],
   groups: string[][],
   groupCount: number,
+  pots?: CompetitionPot[] | null,
 ): string[] {
   const errors: string[] = [];
   if (!Number.isInteger(groupCount) || groupCount < 1 || groups.length !== groupCount) {
@@ -48,6 +49,32 @@ export function validateGroupAssignments(
   const sizes = groups.map(group => group.length);
   if (sizes.length && Math.max(...sizes) - Math.min(...sizes) > 1) {
     errors.push("Les poules doivent avoir des tailles équilibrées (écart maximum : un joueur).");
+  }
+  if (pots?.length) {
+    if (pots.length !== groupCount) errors.push("Le nombre de chapeaux doit correspondre au nombre de poules.");
+    const potByPlayer = new Map<string, number>();
+    for (let p = 0; p < pots.length; p++) {
+      if (pots[p].playerIds.length > groupCount) {
+        errors.push(`${pots[p].name} contient ${pots[p].playerIds.length} joueurs pour ${groupCount} poules : impossible d'en placer un seul par poule. Augmente le nombre de poules.`);
+      }
+      for (const id of pots[p].playerIds) {
+        if (potByPlayer.has(id)) errors.push(`Joueur présent dans plusieurs chapeaux : ${id}`);
+        potByPlayer.set(id, p);
+      }
+    }
+    for (const id of playerIds) if (!potByPlayer.has(id)) errors.push(`Joueur sans chapeau : ${id}`);
+    for (const [g, group] of groups.entries()) {
+      const seenPots = new Set<number>();
+      for (const id of group) {
+        const pot = potByPlayer.get(id);
+        if (pot === undefined) continue;
+        if (seenPots.has(pot)) {
+          errors.push(`Poule ${g + 1} : deux joueurs du même chapeau. Remplace un joueur par celui d'un autre chapeau.`);
+          break;
+        }
+        seenPots.add(pot);
+      }
+    }
   }
   return errors;
 }
@@ -95,7 +122,7 @@ export function drawCompetitionGroups(
   if (new Set(ids).size !== ids.length) throw new Error("Un participant apparaît plusieurs fois.");
   if (mode === "manual") {
     const groups = options.manualGroups?.map(g => g.slice()) || [];
-    const errors = validateGroupAssignments(ids, groups, count);
+    const errors = validateGroupAssignments(ids, groups, count, options.pots);
     if (errors.length) throw new Error(errors.join(" "));
     return { mode, groupCount: count, groups, pots: options.pots };
   }
@@ -108,17 +135,21 @@ export function drawCompetitionGroups(
     const allPotIds = pots.flatMap(p => p.playerIds);
     if (allPotIds.length !== ids.length || new Set(allPotIds).size !== ids.length ||
       allPotIds.some(id => !ids.includes(id))) throw new Error("Les chapeaux ne couvrent pas exactement les inscrits.");
-    // Each pot goes to distinct groups whenever possible, preserving near-even sizes.
+    if (pots.length !== count) throw new Error("Un chapeau par poule est obligatoire pour ce tirage.");
+    // Strict invariant: no pot may contribute twice to one group. Every pot must have
+    // at most one participant per group, otherwise the request is impossible.
     for (const pot of pots) {
-      const order = shuffled(Array.from({ length: count }, (_, i) => i), random);
-      for (const id of shuffled(pot.playerIds, random)) {
-        const min = Math.min(...groups.map(group => group.length));
-        const target = order.find(i => groups[i].length === min);
-        groups[target === undefined ? 0 : target].push(id);
-      }
+      if (pot.playerIds.length > count) throw new Error(
+        `${pot.name} contient ${pot.playerIds.length} joueurs pour ${count} poules. Choisis au moins ${pot.playerIds.length} poules pour un tirage par chapeaux.`,
+      );
+      const order = shuffled(Array.from({ length: count }, (_, i) => i), random)
+        .sort((a, b) => groups[a].length - groups[b].length);
+      shuffled(pot.playerIds, random).forEach((id, index) => {
+        groups[order[index]].push(id);
+      });
     }
   }
-  const errors = validateGroupAssignments(ids, groups, count);
+  const errors = validateGroupAssignments(ids, groups, count, mode === "by_level" ? options.pots || createCompetitionPots(players, count, options.ratings) : null);
   if (errors.length) throw new Error(errors.join(" "));
   return { mode, groupCount: count, groups, pots: options.pots };
 }
