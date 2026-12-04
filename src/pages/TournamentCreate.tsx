@@ -2011,6 +2011,8 @@ const petanqueTeamsReady = React.useMemo(() => {
   // ✅ seedMode + repechage
   const [seedMode, setSeedMode] = React.useState<"random" | "byLevel">("random");
   const [groupDrawMode, setGroupDrawMode] = React.useState<GroupDrawMode>("random");
+  const [groupCountMode, setGroupCountMode] = React.useState<"auto" | "manual">("auto");
+  const [manualGroupCount, setManualGroupCount] = React.useState(4);
   const [groupAssignments, setGroupAssignments] = React.useState<string[][] | null>(null);
   const [groupPots, setGroupPots] = React.useState<CompetitionPot[] | null>(null);
   const [repechageEnabled, setRepechageEnabled] = React.useState(false);
@@ -2222,8 +2224,11 @@ const petanqueTeamsReady = React.useMemo(() => {
 
     if (fmt === "groups_ko") {
       const ppg = clamp(Number(playersPerGroup) || 4, 2, 9999);
-      const groups = Math.max(1, Math.ceil(Math.max(2, nPlayers) / ppg));
-      const q = clamp(Number(qualifiersPerGroup) || 2, 1, Math.max(1, ppg));
+      const maxGroups = Math.max(1, Math.floor(Math.max(2, nPlayers) / 2));
+      const groups = Math.max(1, Math.min(maxGroups,
+        !isPetanque && groupCountMode === "manual" ? manualGroupCount : Math.ceil(Math.max(2, nPlayers) / ppg)));
+      const smallestGroupSize = Math.floor(Math.max(2, nPlayers) / groups);
+      const q = clamp(Number(qualifiersPerGroup) || 2, 1, Math.max(1, smallestGroupSize));
 
       const stages: any[] = [
         {
@@ -2964,7 +2969,7 @@ async function createTournament() {
       return;
     }
     if (groupAssignments) {
-      const expectedGroupCount = Math.max(1, Math.ceil(Math.max(2, finalPlayers.length) / clamp(Number(playersPerGroup) || 4, 2, 9999)));
+      const expectedGroupCount = Math.max(1, Math.min(Math.floor(Math.max(2, finalPlayers.length) / 2), !isPetanque && groupCountMode === "manual" ? manualGroupCount : Math.ceil(Math.max(2, finalPlayers.length) / clamp(Number(playersPerGroup) || 4, 2, 9999))));
       const errors = validateGroupAssignments(finalPlayers.map((p: any) => String(p.id)), groupAssignments, expectedGroupCount);
       if (errors.length) {
         window.alert("Composition des poules invalide : " + errors.join(" "));
@@ -3253,15 +3258,43 @@ async function createTournament() {
   }, [participantKind, teamsInput, profiles, playerIds, botsCatalog, botIds, avgMap]);
 
   const computedGroups = React.useMemo(() => {
-  if (format !== "groups_ko") return 1;
-  const ppg = clamp(Math.floor(numFromText(playersPerGroup)) || 4, 2, 9999);
-  const entrants = isPetanque
-    ? Math.max(2, petanqueTeamsCountEffective)
-    : participantKind === "teams"
-      ? Math.max(2, (teamsInput || []).length)
+    if (format !== "groups_ko") return 1;
+    const entrants = isPetanque
+      ? Math.max(2, petanqueTeamsCountEffective)
+      : participantKind === "teams" ? Math.max(2, (teamsInput || []).length)
       : Math.max(2, totalSelectedIds.length);
-  return Math.max(1, Math.ceil(entrants / ppg));
-}, [format, playersPerGroup, totalSelectedIds.length, isPetanque, petanqueTeamsCountEffective, participantKind, teamsInput]);
+    const maxGroups = Math.max(1, Math.floor(entrants / 2));
+    const perGroup = clamp(Math.floor(numFromText(playersPerGroup)) || 4, 2, 9999);
+    const requested = !isPetanque && groupCountMode === "manual"
+      ? manualGroupCount : Math.ceil(entrants / perGroup);
+    return Math.max(1, Math.min(maxGroups, requested));
+  }, [format, playersPerGroup, totalSelectedIds.length, isPetanque, petanqueTeamsCountEffective, participantKind, teamsInput, groupCountMode, manualGroupCount]);
+
+  function updateGroupCountMode(value: "auto" | "manual") {
+    if (value === groupCountMode) return;
+    if (value === "manual") setManualGroupCount(computedGroups);
+    setGroupCountMode(value);
+    setGroupAssignments(null);
+    setGroupPots(null);
+  }
+
+  function updateManualGroupCount(value: number) {
+    const entrants = Math.max(2, groupPreviewPlayers.length);
+    const max = Math.max(1, Math.floor(entrants / 2));
+    const next = Math.max(1, Math.min(max, Math.floor(value) || 1));
+    if (manualGroupCount === next) return;
+    setManualGroupCount(next);
+    setGroupAssignments(null);
+    setGroupPots(null);
+  }
+
+  function updateAutoGroupSize(value: number) {
+    const next = String(Math.max(2, Math.floor(value) || 4));
+    if (playersPerGroup === next) return;
+    setPlayersPerGroup(next);
+    setGroupAssignments(null);
+    setGroupPots(null);
+  }
 
   const desiredSizePreview = React.useMemo(() => {
   const entrants = isPetanque
@@ -5627,10 +5660,10 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </div>
               ) : null}
 
-              {format === "groups_ko" ? (
+              {format === "groups_ko" && isPetanque ? (
                 <div style={{ display: "grid", gap: 8 }}>
                   <RowTitle label="Poules" />
-                  <TextInput value={playersPerGroup} onChange={(e: any) => setPlayersPerGroup(e.target.value)} placeholder="Joueurs par poule" />
+                  <TextInput value={playersPerGroup} onChange={(e: any) => setPlayersPerGroup(e.target.value)} placeholder="Équipes par poule" />
                   <div style={{ fontSize: 11.5, opacity: .72 }}>Poules auto : <b style={{ color: primary }}>{computedGroups}</b></div>
                 </div>
               ) : null}
@@ -5638,6 +5671,12 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               {format === "groups_ko" && !isPetanque ? (
                 <div style={{ display: "grid", gap: 8 }}>
                   <TournamentGroupDrawEditor
+                    groupCountMode={groupCountMode}
+                    onGroupCountModeChange={updateGroupCountMode}
+                    manualGroupCount={manualGroupCount}
+                    onManualGroupCountChange={updateManualGroupCount}
+                    autoPlayersPerGroup={Math.floor(numFromText(playersPerGroup)) || 4}
+                    onAutoPlayersPerGroupChange={updateAutoGroupSize}
                     players={groupPreviewPlayers as any}
                     groupCount={computedGroups}
                     mode={groupDrawMode}
@@ -6602,6 +6641,12 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
         {format === "groups_ko" && !isPetanque ? (
           <TournamentGroupDrawEditor
+                    groupCountMode={groupCountMode}
+                    onGroupCountModeChange={updateGroupCountMode}
+                    manualGroupCount={manualGroupCount}
+                    onManualGroupCountChange={updateManualGroupCount}
+                    autoPlayersPerGroup={Math.floor(numFromText(playersPerGroup)) || 4}
+                    onAutoPlayersPerGroupChange={updateAutoGroupSize}
             players={groupPreviewPlayers as any}
             groupCount={computedGroups}
             mode={groupDrawMode}
