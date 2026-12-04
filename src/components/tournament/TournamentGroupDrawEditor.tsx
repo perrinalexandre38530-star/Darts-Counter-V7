@@ -13,8 +13,8 @@ type Props = {
   onPotsChange: (pots: CompetitionPot[] | null) => void;
 };
 
-const shell: React.CSSProperties = { padding: 14, borderRadius: 16, border: "1px solid rgba(255,255,255,.13)", background: "rgba(8,15,26,.84)", display: "grid", gap: 12 };
-const button: React.CSSProperties = { minHeight: 34, borderRadius: 10, border: "1px solid rgba(255,255,255,.2)", color: "#f1f5fa", background: "#142238", padding: "7px 12px", cursor: "pointer", fontWeight: 700, fontSize: 12 };
+const shell: React.CSSProperties = { padding: "clamp(12px, 2vw, 20px)", borderRadius: 18, border: "1px solid rgba(227,183,95,.32)", background: "linear-gradient(180deg,rgba(18,30,45,.97),rgba(7,15,27,.98))", display: "grid", gap: 14, minWidth: 0 };
+const button: React.CSSProperties = { minHeight: 39, borderRadius: 10, border: "1px solid rgba(255,255,255,.23)", color: "#f1f5fa", background: "#142238", padding: "8px 12px", cursor: "pointer", fontWeight: 750, fontSize: 13 };
 const chip: React.CSSProperties = { ...button, textAlign: "left", width: "100%", background: "#0f1b2b" };
 
 export default function TournamentGroupDrawEditor({ players, groupCount, mode, onModeChange, assignments, onAssignmentsChange, pots, onPotsChange }: Props) {
@@ -78,13 +78,13 @@ export default function TournamentGroupDrawEditor({ players, groupCount, mode, o
     </div>
     {mode !== "random" && <div style={{ display: "grid", gap: 8 }}>
       <strong style={{ color: "#e1b45a", fontSize: 12 }}>CHAPEAUX MODIFIABLES</strong>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 8 }}>
-        {currentPots.map((pot,i)=><div key={pot.id} style={{ padding: 10, borderRadius: 12, background: "#101e30", border: "1px solid rgba(255,255,255,.1)" }}>
-          <strong style={{ fontSize: 12 }}>{pot.name}</strong>
-          {pot.playerIds.map(id=><div key={id} style={{ display: "flex", gap: 4, alignItems: "center", marginTop: 6 }}>
-            <span style={{ flex: 1, fontSize: 11 }}>{roster.get(id)?.name || id}</span>
-            <select aria-label={`Changer le chapeau de ${roster.get(id)?.name || id}`} value={i} onChange={event => shiftPot(id, Number(event.target.value))} style={{ maxWidth: 48, background: "#1d3148", color: "white", borderRadius: 6 }}>
-              {currentPots.map((_,j)=><option key={j} value={j}>{j+1}</option>)}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 245px), 1fr))", gap: 12 }}>
+        {currentPots.map((pot,i)=><div key={pot.id} style={{ padding: 13, minWidth: 0, borderRadius: 14, background: "#112137", border: "1px solid rgba(227,183,95,.25)" }}>
+          <strong style={{ fontSize: 14, display: "block", color: "#efce87", marginBottom: 8 }}>{pot.name} <span style={{ fontWeight: 500, color: "#a9b5c7", fontSize: 12 }}>· {pot.playerIds.length} joueurs</span></strong>
+          {pot.playerIds.map(id=><div key={id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 126px", gap: 9, alignItems: "center", marginTop: 8, minWidth: 0 }}>
+            <span style={{ minWidth: 0, fontSize: 13, fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#f6f7fa" }} title={roster.get(id)?.name || id}>{roster.get(id)?.name || id}</span>
+            <select aria-label={`Changer le chapeau de ${roster.get(id)?.name || id}`} value={i} onChange={event => shiftPot(id, Number(event.target.value))} style={{ width: "100%", minHeight: 38, fontSize: 12, fontWeight: 750, padding: "6px 8px", background: "#223c56", color: "#ffffff", border: "1px solid #6f91b8", borderRadius: 9, colorScheme: "dark", cursor: "pointer" }}>
+              {currentPots.map((target,j)=><option key={target.id} value={j}>{target.name}</option>)}
             </select>
           </div>)}
         </div>)}
