@@ -5205,6 +5205,19 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               aria-label={`Aide : ${guidedSteps[step]}`} title="Aide pour cette étape">?</button>
           </div>
         </div>
+        <nav className="mss-comp-guided-mobile-steps" aria-label="Étapes de la configuration">
+          {guidedSteps.map((s, idx) => Math.abs(idx - step) > 1 ? null : (
+            <button type="button" key={s} onClick={() => setGuidedStep(idx)}
+              aria-label={s} aria-current={idx===step ? "step" : undefined}
+              className="mss-comp-guided-mobile-step">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={guidedStepIconPaths[s] || guidedStepIconPaths.recap}/>
+              </svg>
+              <span>{s}</span>
+            </button>
+          ))}
+        </nav>
         <div className="mss-comp-guided-step-scroll" key={currentGuidedKey}>
         {currentGuidedKey === "type" ? (
           <Section title={guidedStepTitle("type", "Type de compétition")} subtitle={isLeague ? "Choisir un nom de ligue" : "Choisir un nom de tournoi"} accent={primary} watermark={kindWatermark}>
