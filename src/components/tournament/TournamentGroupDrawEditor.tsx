@@ -435,5 +435,56 @@ export default function TournamentGroupDrawEditor({
         </div>
       </div>, document.body,
     )}
+
+    {groupDialog && targetGroup && groups && typeof document !== "undefined" && createPortal(
+      <div className="mss-pot-modal-backdrop" onMouseDown={ev => {
+        if (ev.target === ev.currentTarget) setGroupDialog(null);
+      }}>
+        <div className="mss-pot-modal mss-pot-picker" role="dialog" aria-modal="true" tabIndex={-1}
+          ref={dialogRef} aria-label={groupReplacing ? `Remplacer ${groupReplacing.name}` : "Ajouter un joueur à la poule"}>
+          <div className="mss-pot-modal-head">
+            <div><div className="mss-pot-eyebrow">POULE ${String.fromCharCode(65 + groupDialog.groupIndex)}</div>
+              <h3>{groupReplacing ? `Remplacer ${groupReplacing.name}` : "Ajouter un joueur"}</h3>
+              <p>{levelPotsEnabled
+                ? "Seuls les échanges respectant un joueur maximum par chapeau sont proposés."
+                : "Choisis un joueur : le remplacement ou l'échange est immédiat."}</p>
+            </div>
+            <button type="button" className="mss-pot-modal-close" onClick={() => setGroupDialog(null)}
+              aria-label="Fermer">✕</button>
+          </div>
+          <div className="mss-pot-modal-search">
+            <input type="search" value={search} onChange={ev => setSearch(ev.target.value)}
+              placeholder="Rechercher un joueur…" aria-label="Rechercher un joueur" />
+            <span>{groupCandidates.length} choix</span>
+          </div>
+          <div className="mss-pot-modal-list" role="list">
+            {groupCandidates.length === 0 && <p className="mss-pot-no-results">
+              Aucun échange compatible. {levelPotsEnabled
+                ? "Deux joueurs d'un même chapeau ne peuvent jamais être placés dans la même poule."
+                : "Tous les joueurs sont déjà dans cette poule, ou aucune place n'est disponible."}
+            </p>}
+            {groupCandidates.map(player => {
+              const from = groups.findIndex(g => g.includes(player.id));
+              const seed = levelPotsEnabled ? currentPots.find(pot => pot.playerIds.includes(player.id))?.name : null;
+              return <button type="button" key={player.id} className="mss-pot-simple-option"
+                onClick={() => applyGroupEdit(groupDialog.replaceId
+                  ? {kind:"replace",incumbentId:groupDialog.replaceId,candidateId:player.id}
+                  : {kind:"add",playerId:player.id,groupIndex:groupDialog.groupIndex})}>
+                <Medal player={player} size={42}/>
+                <span className="mss-pot-simple-option-name"><strong>{player.name}</strong>
+                  <small>{from >= 0 ? `Poule ${String.fromCharCode(65+from)}` : "Disponible"}
+                    {seed ? ` · ${seed}` : ""}</small>
+                </span>
+                <span className="mss-pot-simple-option-action">{from >= 0 ? "↔ Échanger" : groupReplacing ? "Remplacer" : "＋ Ajouter"}</span>
+              </button>;
+            })}
+          </div>
+          <div className="mss-pot-modal-footer">
+            <div>Un clic suffit pour effectuer la modification.</div>
+            <button type="button" onClick={() => setGroupDialog(null)}>Fermer</button>
+          </div>
+        </div>
+      </div>, document.body,
+    )}
   </>;
 }
