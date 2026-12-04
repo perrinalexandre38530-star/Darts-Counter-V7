@@ -272,6 +272,7 @@ export type TournamentPlayer = {
   avatar?: string | null;
   isBot?: boolean;
   seed?: number | null; // tête de série (1 = meilleur)
+  rating?: number | null; // indicateur de niveau, optionnel
   countryCode?: string | null; // ✅ pour drapeaux UI (FR, GB, etc.)
 };
 
@@ -294,6 +295,9 @@ export type TournamentStage = {
   // poules (round robin)
   groups?: number; // nb de poules (si absent => 1 poule)
   qualifiersPerGroup?: number; // nb qualifiés par poule vers stage suivant
+  drawMode?: "random" | "by_level" | "manual";
+  groupAssignments?: string[][]; // validated before match generation
+  pots?: Array<{ id: string; name: string; playerIds: string[] }>;
 
   // seeding / têtes de série
   seeding?: SeedingMode;
