@@ -225,6 +225,11 @@ function formatDate(ts?: number) {
   }
 }
 
+function matchDateLabel(m: any): string {
+  const scheduledAt = Number(m?.scheduledAt);
+  return Number.isFinite(scheduledAt) && scheduledAt > 0 ? formatDate(scheduledAt) : "";
+}
+
 function getInitials(name?: string) {
   const s = String(name || "").trim();
   if (!s) return "?";
