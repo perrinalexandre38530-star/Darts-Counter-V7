@@ -1,3 +1,4 @@
+import type {OnlinePeriod} from './challengeOnlinePeriods';
 import { supabase } from './supabaseClient';
 
 const CHALLENGE_API_BASE = (() => {
@@ -124,10 +125,12 @@ export const fetchChallengeCatalogCloud=(mode='all',page=0)=>request<any>('/cata
 
 export const submitArcadeCloud=(input:any)=>request<any>('/arcade-submit',{method:'POST',body:JSON.stringify(input)});
 
-export const fetchChallengeStandingsCloud=(input:any,scope:any,page=0,country='')=>request<any>(`/standings?${query(input,scope,{page,country})}`);
+export const fetchChallengeStandingsCloud=(input:any,scope:any,page=0,country='',period:OnlinePeriod='all')=>request<any>(`/standings?${query(input,scope,{page,country,period})}`);
 
 export const fetchOnlineDuelsCloud=(page=0)=>request<any>(`/duels?page=${page}`);
 export const createOnlineDuelCloud=(target:string,recipientId:string)=>request<any>('/duels',{method:'POST',body:JSON.stringify({target,recipientId})});
 export const actOnlineDuelCloud=(action:'decline'|'cancel',duelId:string)=>request<any>(`/duels/${action}`,{method:'POST',body:JSON.stringify({duelId})});
 export const finishOnlineDuelCloud=(input:any)=>request<any>('/duels/finish',{method:'POST',body:JSON.stringify(input)});
 export const publishOnlineRulesCloud=(target:string)=>request<any>('/publish-rules',{method:'POST',body:JSON.stringify({target})});
+
+export const fetchChallengeActivityCloud=(page=0)=>request<any>(`/activity?page=${page}`);

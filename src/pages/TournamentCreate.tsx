@@ -25,6 +25,7 @@ import {CHAIN_ID,CHAIN_VARIANTS,chainConfigKey,type ChainVariant} from '../lib/c
 import React from "react";
 import TournamentGroupDrawEditor from "../components/tournament/TournamentGroupDrawEditor";
 import { DEFAULT_POOL_STANDINGS_RULES, type PoolStandingsRules } from "../lib/tournaments/poolStandings";
+import { getX01ProfileStats } from "../lib/statsBridge";
 import "../styles/competition-create-refresh-v1.css";
 import { validateGroupAssignments, createCompetitionPots } from "../lib/tournaments/groupDraw";
 import type { CompetitionPot, GroupDrawMode } from "../lib/tournaments/groupDraw";
@@ -395,11 +396,8 @@ function numFromText(txt: any) {
    Optional stats bridge (safe)
 ------------------------------ */
 
-let getBasicProfileStatsAsync: any = null;
-try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  getBasicProfileStatsAsync = require("../lib/statsBridge")?.getBasicProfileStatsAsync;
-} catch {}
+// The X01 stats bridge is an ES module: using `require()` here silently failed in Vite.
+// A real level must come from recorded games, not a profile's cosmetic rating.
 
 /* -----------------------------
    Rating -> stars + stats resolver
@@ -440,38 +438,21 @@ function resolveAvg3D(obj: any): number {
   return 0;
 }
 
-async function safeAvg3DForProfile(profileRaw: any, store?: any): Promise<number> {
-  // 1) store caches éventuels
+async function safeAvg3DForProfile(profileRaw: any, _store?: any): Promise<number> {
+  const id = String(profileRaw?.id || "");
+  if (!id) return 0;
   try {
-    const pid = String(profileRaw?.id || "");
-    const fromStore = [
-      store?.statsByProfile?.[pid]?.avg3D,
-      store?.quickStatsByProfile?.[pid]?.avg3D,
-      store?.profilesStats?.[pid]?.avg3D,
-      store?.statsByProfile?.[pid]?.avg3,
-      store?.quickStatsByProfile?.[pid]?.avg3,
-      store?.profilesStats?.[pid]?.avg3,
-    ];
-    for (const v of fromStore) {
-      const n = Number(v);
-      if (Number.isFinite(n) && n > 0) return n;
-    }
-  } catch {}
-
-  // 2) raw profile
-  const direct = resolveAvg3D(profileRaw);
-  if (direct > 0) return direct;
-
-  // 3) statsBridge fallback
-  if (typeof getBasicProfileStatsAsync === "function") {
-    try {
-      const st = await getBasicProfileStatsAsync(profileRaw?.id);
-      const v = resolveAvg3D(st);
-      if (v > 0) return v;
-    } catch {}
+    // Strict X01 history, not the general profile quick-stats aggregation.
+    const stats = await getX01ProfileStats(id, "all", "all");
+    // Do not seed an unplayed profile, including when it has a legacy "rating" field.
+    const games = Number(stats?.games || 0);
+    const darts = Number(stats?.darts || 0);
+    const avg = Number(stats?.avg3 || 0);
+    return games > 0 && darts > 0 && Number.isFinite(avg) && avg > 0 ? avg : 0;
+  } catch (error) {
+    console.warn("[Competition] X01 profile level unavailable", id, error);
+    return 0;
   }
-
-  return 0;
 }
 
 /* -----------------------------
@@ -1577,9 +1558,12 @@ const [teamOfPlayer, setTeamOfPlayer] = React.useState<Record<string, number>>({
       setLoadingAvg(true);
       try {
         const out: Record<string, number> = {};
-        for (const p of profiles) {
-          const avg = await safeAvg3DForProfile(p.raw, store as any);
-          out[p.id] = Number.isFinite(avg) ? avg : 0;
+        // Limited parallelism avoids serial loading for 64+ entrants while keeping
+        // the History / Stats index responsive on mobile devices.
+        for (let offset = 0; offset < profiles.length; offset += 6) {
+          const batch = profiles.slice(offset, offset + 6);
+          const found = await Promise.all(batch.map(p => safeAvg3DForProfile(p.raw, store as any)));
+          batch.forEach((p, index) => { out[p.id] = Number.isFinite(found[index]) ? found[index] : 0; });
         }
         if (!mounted) return;
         setAvgMap(out);
@@ -2040,6 +2024,13 @@ const petanqueTeamsReady = React.useMemo(() => {
   const [consolationBottom, setConsolationBottom] = React.useState(1);
   const [consolationDraw, setConsolationDraw] = React.useState<"random" | "by_group" | "by_rank">("by_group");
   const [consolationRounds, setConsolationRounds] = React.useState<1 | 2>(1);
+  // Matchs au chrono : points cumulés jusqu'à l'expiration (pas de nul aux fléchettes).
+  const [timerVictoryEnabled, setTimerVictoryEnabled] = React.useState(false);
+  const [timerVictoryMinutes, setTimerVictoryMinutes] = React.useState(10);
+  const [timerVictoryUnit, setTimerVictoryUnit] = React.useState<"leg" | "set">("leg");
+  const [consolationTimerUnit, setConsolationTimerUnit] = React.useState<"leg" | "set">("leg");
+  const [consolationTimerMode, setConsolationTimerMode] = React.useState<"inherit" | "off" | "custom">("inherit");
+  const [consolationTimerMinutes, setConsolationTimerMinutes] = React.useState(10);
   const [consolationBestOf, setConsolationBestOf] = React.useState<number | null>(null);
   const [consolationMatchRules, setConsolationMatchRules] = React.useState<"inherit" | "simple" | "double">("inherit");
   const [consolationName, setConsolationName] = React.useState("Consolante");
@@ -2050,6 +2041,7 @@ const petanqueTeamsReady = React.useMemo(() => {
     bottomPerGroup: consolationBottom, draw: consolationDraw,
     rounds: consolationRounds, name: consolationName.trim() || "Consolante",
     bestOf: consolationBestOf,
+    timeVictory: { mode: consolationTimerMode, durationSeconds: consolationTimerMinutes * 60, unit: consolationTimerUnit },
     finishMode: consolationMatchRules,
     standingsRules: { ...consolationStandingsRules },
   } as const;
@@ -2981,6 +2973,18 @@ async function createTournament() {
           teamConfrontation,
         };
 
+  // Conservé dans game.rules pour chaque type de compétition, y compris les poules.
+  // Limité à X01 : le match chronométré possède un compteur de points par volée.
+  if (mode === "x01") {
+    (rules as any).timeVictory = {
+      enabled: timerVictoryEnabled,
+      durationSeconds: timerVictoryMinutes * 60,
+      unit: timerVictoryUnit,
+      scoring: "points_total",
+      tieBreak: "bull_shootout",
+    };
+  }
+
   // Règles dédiées des quatre modes Darts récents. Elles restent dans le tournoi
   // afin que TournamentMatchPlay puisse reconstruire exactement le moteur choisi.
   if (mode === "fifty_one_by_five") {
@@ -3306,7 +3310,7 @@ async function createTournament() {
       avatarDataUrl: t.logo || t.logoDataUrl || t.avatar || t.avatarDataUrl || null,
     }));
     const selectedProfiles = profiles.filter((p:any)=>playerIds.includes(String(p.id))).map((p:any)=>({
-      id: String(p.id), name: String(p.name || "Joueur"), rating: Number(avgMap[String(p.id)] || resolveAvg3D(p.raw)) || null,
+      id: String(p.id), name: String(p.name || "Joueur"), rating: Number(avgMap[String(p.id)] || 0) || null,
       avatarDataUrl: p.avatar || p.avatarDataUrl || p.avatarUrl || null,
     }));
     const selectedBots = botsCatalog.filter((b:any)=>botIds.includes(String(b.id))).map((b:any,i:number)=>({
@@ -3504,6 +3508,10 @@ const petanqueTeamsUI = React.useMemo(() => {
       }
     }
     if (currentGuidedKey === "pools_hats" && levelPotsEnabled) {
+      if (loadingAvg) {
+        window.alert("Les moyennes X01 des profils sont encore en cours de chargement. La répartition définitive des chapeaux sera disponible dès leur calcul.");
+        return false;
+      }
       const activePots = groupPots || createCompetitionPots(groupPreviewPlayers as any, computedGroups,
         Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])));
       const activeIds = activePots.flatMap(p => p.playerIds);
@@ -5089,6 +5097,8 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
       cons_format: ["Format de la Consolante", "Élimination directe : un perdant sort à chaque match, avec éventuelles exemptions. Championnat : tous les joueurs retenus se rencontrent une ou deux fois selon Aller simple ou Aller / retour."],
       cons_draw: ["Conditions d'affrontement", "Poules différentes : évite autant que possible une revanche au premier tour. Têtes de série : mieux classés contre moins bien classés. Même poule : privilégie des retrouvailles entre anciens adversaires. Tirage libre : aléatoire. Dans un championnat, tous s'affrontent et ce choix joue seulement sur l'ordre des matchs."],
       cons_standings: ["Classement Consolante", "Barème victoire / nul / défaite, classement et départage entièrement séparés des poules principales. Uniquement disponible en Consolante championnat."],
+      time_victory: ["Victoire au chrono", "Durée de 3 à 60 minutes par rencontre X01. Les joueurs jouent des volées de trois fléchettes ; chaque volée ajoute ses points au total. Le chrono est démarré par l'arbitre et peut être mis en pause. Quand il expire, le plus haut total gagne. En cas d'égalité, un tir au Bull départage les joueurs ; aucun match nul n'est enregistré."],
+      cons_timer: ["Consolante · chrono par leg ou set", "Reprendre les réglages du tournoi, désactiver le chrono ou utiliser une limite indépendante par leg ou set. Le BO Consolante est toujours réglable séparément. Chaque manche chronométrée possède son propre compteur."],
       cons_matches: ["Format des matchs Consolante", "Best-of : nombre de manches prévu pour chaque rencontre de Consolante. Même BO reprend le paramètre principal ; BO1, BO3, BO5 ou BO7 le remplacent uniquement pour cette phase."],
       cons_finish: ["Sortie X01 Consolante", "Le réglage de sortie s'applique au X01 : Simple OUT autorise une fermeture sur un simple, Double OUT exige une double, Même sortie reprend la règle du tournoi."],
     };
@@ -5293,7 +5303,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         ...(mode === "x01" ? [["Départ", String(x01Start)], ["Sortie", String(x01Out).toUpperCase()]] as Array<[string,string]> : []),
       ] },
       { key: "match_format", label: "Rencontres", entries: [
-        ["Manches", "BO" + bestOf],
+        ["Victoire", mode === "x01" && timerVictoryEnabled ? `BO${bestOf} · ${timerVictoryMinutes} min/${timerVictoryUnit}` : `BO${bestOf}`],
         ["Tours", String(rrRounds)],
         ["Tableau", bracketAuto ? "Automatique" : "Manuel"],
       ] },
@@ -5888,6 +5898,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               autoPlayersPerGroup={Math.floor(numFromText(playersPerGroup)) || 4}
               onAutoPlayersPerGroupChange={updateAutoGroupSize}
               players={groupPreviewPlayers as any}
+              ratingsLoading={loadingAvg}
               groupCount={computedGroups}
               mode={groupDrawMode}
               onModeChange={setGroupDrawMode}
@@ -5910,7 +5921,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 <div className="mss-comp-scoring-results">
                   {([
                     { key:"winPoints" as const, label:"VICTOIRE", choices:[2,3,4,5] },
-                    { key:"drawPoints" as const, label:"MATCH NUL", choices:[0,1,2] },
+                    ...((mode === "x01" || forceMode === "darts") ? [] : [{ key:"drawPoints" as const, label:"MATCH NUL", choices:[0,1,2] }]),
                     { key:"lossPoints" as const, label:"DÉFAITE", choices:[0,1,2] },
                   ]).map(item=><div className="mss-comp-scoring-result" key={item.key}>
                     <span>{item.label}</span>
@@ -6016,7 +6027,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   <p className="mss-comp-consolation-draw-note">{consolationFormat === "round_robin" ? "En championnat, chaque joueur affronte tous les autres ; ce choix détermine uniquement l'ordre initial des rencontres." : consolationDraw === "by_group" ? "Le tirage privilégie les joueurs issus de poules différentes au premier tour." : consolationDraw === "same_group" ? "Revanche des poules : le tirage regroupe d'abord les joueurs de la même poule." : consolationDraw === "by_rank" ? "Les joueurs les mieux classés sont opposés aux moins bien classés." : "Toutes les rencontres du premier tour sont tirées au sort."}</p>
                 </div>
                 {consolationFormat === "round_robin" ? <div className="mss-comp-consolation-card"><div className="mss-comp-setting-title"><strong>Barème du championnat Consolante</strong><InfoIconButton onClick={()=>openInfo("cons_standings")}/></div>
-                  {([ ["winPoints", "Victoire", [2,3,4,5]], ["drawPoints","Nul",[0,1,2]], ["lossPoints","Défaite",[0,1,2]] ] as const).map(([field,label,values])=><div key={field} className="mss-comp-consolation-points"><span>{label}</span><div className="mss-comp-consolation-options">{values.map(value=><button type="button" className={consolationStandingsRules[field]===value?"selected":""} key={value} onClick={()=>setConsolationStandingsRules(prev=>({...prev,[field]:value}))}>{value} pt{value>1?"s":""}</button>)}</div></div>)}
+                  {([ ["winPoints", "Victoire", [2,3,4,5]], ...((mode === "x01" || forceMode === "darts") ? [] : [["drawPoints","Nul",[0,1,2]]]), ["lossPoints","Défaite",[0,1,2]] ] as const).map(([field,label,values])=><div key={field} className="mss-comp-consolation-points"><span>{label}</span><div className="mss-comp-consolation-options">{values.map(value=><button type="button" className={consolationStandingsRules[field]===value?"selected":""} key={value} onClick={()=>setConsolationStandingsRules(prev=>({...prev,[field]:value}))}>{value} pt{value>1?"s":""}</button>)}</div></div>)}
                   <strong>Critère de classement</strong><div className="mss-comp-consolation-options">{([ ["points","Points"],["wins","Victoires"],["difference","Différence de scores"] ] as const).map(([value,label])=><button type="button" key={value} className={consolationStandingsRules.ranking===value?"selected":""} onClick={()=>setConsolationStandingsRules(prev=>({...prev,ranking:value}))}>{label}</button>)}</div>
                   <strong>Départage</strong><div className="mss-comp-consolation-options">{([ ["head_to_head","Confrontations"],["difference","Différence de scores"],["wins","Victoires"],["scored","Scores marqués"] ] as const).map(([value,label])=><button type="button" key={value} className={consolationStandingsRules.tieBreak===value?"selected":""} onClick={()=>setConsolationStandingsRules(prev=>({...prev,tieBreak:value}))}>{label}</button>)}</div>
                 </div> : null}
@@ -6064,13 +6075,36 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("match_format", "Format des rencontres")}
             subtitle="Réglages de compétition : manches, tours de poules et phase finale. Chaque bloc reste accessible dans cette étape."
             accent={primary} watermark={kindWatermark}>
-            <div className="mss-comp-match-settings">
+            <div className={`mss-comp-match-settings${format === "groups_ko" && consolationConfig.enabled ? " mss-comp-match-settings--with-consolante" : ""}`}>
               {!isPetanque ? (
-                <div>
-                  <div className="mss-comp-setting-title"><RowTitle label="Best-of"/><InfoIconButton onClick={()=>openInfo("bestof")}/></div>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    {tournamentBestOfOptions.map((v) => <NeonPill key={v} active={bestOf === v} label={`BO${v}`} onClick={() => setBestOf(v)} primary={primary} />)}
+                <div className="mss-comp-match-bo">
+                  <div className="mss-comp-setting-title"><RowTitle label="Best-of · legs / sets"/><InfoIconButton onClick={()=>openInfo("bestof")}/></div>
+                  <p>BO1 = une manche gagnante ; BO3 = deux manches ; BO5 = trois manches.</p>
+                  <div className="mss-comp-consolation-options">
+                    {tournamentBestOfOptions.map(v=><NeonPill key={v} active={bestOf === v} label={`BO${v}`} onClick={()=>setBestOf(v)} primary={primary}/>)}
                   </div>
+                </div>
+              ) : null}
+              {mode === "x01" ? (
+                <div className="mss-comp-match-timer">
+                  <div className="mss-comp-setting-title"><RowTitle label="Limite de temps par manche"/><InfoIconButton onClick={()=>openInfo("time_victory")}/></div>
+                  <p>Le BO reste actif : chaque leg ou set possède son propre chrono. En BO1, la première manche détermine directement le vainqueur.</p>
+                  <div className="mss-comp-consolation-options">
+                    <button type="button" className={!timerVictoryEnabled ? "selected" : ""} onClick={()=>setTimerVictoryEnabled(false)}>Sans chrono</button>
+                    <button type="button" className={timerVictoryEnabled ? "selected" : ""} onClick={()=>setTimerVictoryEnabled(true)}>Chrono par manche</button>
+                  </div>
+                  {timerVictoryEnabled ? <div className="mss-comp-timer-duration">
+                    <strong>Chrono sur</strong>
+                    <div className="mss-comp-consolation-options">
+                      <button type="button" className={timerVictoryUnit === "leg" ? "selected" : ""} onClick={()=>setTimerVictoryUnit("leg")}>Chaque leg</button>
+                      <button type="button" className={timerVictoryUnit === "set" ? "selected" : ""} onClick={()=>setTimerVictoryUnit("set")}>Chaque set</button>
+                    </div>
+                    <strong>Durée maximale par {timerVictoryUnit === "leg" ? "leg" : "set"}</strong>
+                    <div className="mss-comp-consolation-options">
+                      {[3,5,10,15,20,30,45,60].map(min=><button type="button" key={min} className={timerVictoryMinutes===min ? "selected" : ""} onClick={()=>setTimerVictoryMinutes(min)}>{min} min</button>)}
+                    </div>
+                    <small>Compteur remis à zéro à chaque manche. En cas d'égalité : Bull décisif, jamais de nul.</small>
+                  </div> : null}
                 </div>
               ) : null}
 
@@ -6110,13 +6144,31 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
               {format === "groups_ko" && consolationConfig.enabled ? (
                 <div className="mss-comp-match-consolante">
-                  <div className="mss-comp-setting-title"><RowTitle label="Consolante · format des rencontres"/><InfoIconButton onClick={()=>openInfo("cons_matches")}/></div>
-                  <p>Règles de manches indépendantes du tournoi principal.</p>
+                  {mode === "x01" ? <div className="mss-comp-timer-duration">
+                    <div className="mss-comp-setting-title"><RowTitle label="Consolante · limite par manche"/><InfoIconButton onClick={()=>openInfo("cons_timer")}/></div>
+                    <div className="mss-comp-consolation-options">
+                      <button type="button" className={consolationTimerMode === "inherit" ? "selected" : ""} onClick={()=>setConsolationTimerMode("inherit")}>Même règle que le tournoi</button>
+                      <button type="button" className={consolationTimerMode === "off" ? "selected" : ""} onClick={()=>setConsolationTimerMode("off")}>Sans chrono</button>
+                      <button type="button" className={consolationTimerMode === "custom" ? "selected" : ""} onClick={()=>setConsolationTimerMode("custom")}>Chrono personnalisé</button>
+                    </div>
+                    {consolationTimerMode === "custom" ? <>
+                      <div className="mss-comp-consolation-options">
+                        <button type="button" className={consolationTimerUnit === "leg" ? "selected" : ""} onClick={()=>setConsolationTimerUnit("leg")}>Par leg</button>
+                        <button type="button" className={consolationTimerUnit === "set" ? "selected" : ""} onClick={()=>setConsolationTimerUnit("set")}>Par set</button>
+                      </div>
+                      <div className="mss-comp-consolation-options">
+                        {[3,5,10,15,20,30,45,60].map(min=><button type="button" key={min} className={consolationTimerMinutes===min ? "selected" : ""} onClick={()=>setConsolationTimerMinutes(min)}>{min} min</button>)}
+                      </div>
+                    </> : null}
+                  </div> : null}
+                  <>
+                  <div className="mss-comp-setting-title"><RowTitle label="Consolante · Best-of"/><InfoIconButton onClick={()=>openInfo("cons_matches")}/></div>
+                  <p>Manches spécifiques à la Consolante, indépendantes du tournoi principal.</p>
                   <div className="mss-comp-consolation-options">
                     <button type="button" className={consolationBestOf === null ? "selected" : ""} onClick={()=>setConsolationBestOf(null)}>Même BO que le tournoi</button>
                     {[1,3,5,7].map(value=><button type="button" key={value} className={consolationBestOf === value ? "selected" : ""} onClick={()=>setConsolationBestOf(value)}>BO{value}</button>)}
-                  </div>
-                  <div className="mss-comp-setting-title"><strong>Conditions de sortie X01</strong><InfoIconButton onClick={()=>openInfo("cons_finish")}/></div>
+                  </div></>
+                  <div className="mss-comp-setting-title mss-comp-consolante-finish-heading"><strong>Conditions de sortie X01</strong><InfoIconButton onClick={()=>openInfo("cons_finish")}/></div>
                   <div className="mss-comp-consolation-options">
                     <button type="button" className={consolationMatchRules === "inherit" ? "selected" : ""} onClick={()=>setConsolationMatchRules("inherit")}>Même sortie</button>
                     <button type="button" className={consolationMatchRules === "simple" ? "selected" : ""} onClick={()=>setConsolationMatchRules("simple")}>Simple OUT</button>
@@ -6229,13 +6281,13 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   format === "double_ko" ? "Double élimination" : "Élimination directe"
                 }</strong></div>
                 <div><small>PARTICIPANTS</small><strong>{participantKind === "teams" ? (teamsInput || []).length : totalSelectedIds.length}</strong></div>
-                <div><small>RENCONTRES</small><strong>BO{bestOf}</strong></div>
+                <div><small>RENCONTRES</small><strong>{mode === "x01" && timerVictoryEnabled ? `BO${bestOf} · ${timerVictoryMinutes} min/${timerVictoryUnit}` : `BO${bestOf}`}</strong></div>
                 <div><small>IDENTITÉ</small><strong>{competitionAvatar ? "Logo ✓" : "Logo —"} · {competitionCover ? "Bannière ✓" : "Bannière —"}</strong></div>
               </div>
               {format === "groups_ko" && !isLeague && !isPetanque ? (
                 <div className="mss-comp-recap-scoring">
                   <strong>CLASSEMENT ET QUALIFICATION</strong>
-                  <span>{poolStandingsRules.winPoints} pts / victoire · {poolStandingsRules.drawPoints} pt(s) / nul · {poolStandingsRules.lossPoints} pt(s) / défaite</span>
+                  <span>{poolStandingsRules.winPoints} pts / victoire · {(mode === "x01" || forceMode === "darts") ? "Matchs nuls impossibles" : `${poolStandingsRules.drawPoints} pt(s) / nul`} · {poolStandingsRules.lossPoints} pt(s) / défaite</span>
                   <span>Classement : {poolStandingsRules.ranking === "points" ? "points" : poolStandingsRules.ranking === "wins" ? "victoires" : "différence de scores"}</span>
                   <span>Départage : {poolStandingsRules.tieBreak === "head_to_head" ? "confrontations directes" : poolStandingsRules.tieBreak === "wins" ? "victoires" : poolStandingsRules.tieBreak === "scored" ? "scores marqués" : "différence de scores"}</span>
                   <span>Qualification : {qualifiersPerGroup} joueur(s) par poule</span>
@@ -6248,7 +6300,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   <span>{consolationEntry === "all" ? "Tous les non-qualifiés" : `${consolationBottom} derniers par poule`}</span>
                   <span>{consolationFormat === "single_elim" ? "Élimination directe" : `Championnat ${consolationRounds === 2 ? "aller-retour" : "aller simple"}`}</span>
                   <span>{consolationDraw === "random" ? "Tirage aléatoire" : consolationDraw === "by_rank" ? "Selon le classement" : consolationDraw === "same_group" ? "Même poule" : "Poules différentes"}</span>
-                  <span>Rencontres : {consolationBestOf == null ? `BO${bestOf} (tournoi)` : `BO${consolationBestOf}`} · {consolationMatchRules === "inherit" ? "Sortie identique" : consolationMatchRules === "double" ? "Double OUT" : "Simple OUT"}</span>
+                  <span>Rencontres : {mode === "x01" && (consolationTimerMode === "custom" || (consolationTimerMode === "inherit" && timerVictoryEnabled)) ? `BO${consolationBestOf == null ? bestOf : consolationBestOf} · ${consolationTimerMode === "custom" ? consolationTimerMinutes : timerVictoryMinutes} min/${consolationTimerMode === "custom" ? consolationTimerUnit : timerVictoryUnit}` : (consolationBestOf == null ? `BO${bestOf} (tournoi)` : `BO${consolationBestOf}`)} · {consolationMatchRules === "inherit" ? "Sortie identique" : consolationMatchRules === "double" ? "Double OUT" : "Simple OUT"}</span>
                 </> : null}
               </div> : null}
               {format === "groups_ko" && !isLeague && !isPetanque ? (
@@ -7241,7 +7293,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
             {consolationFormat==="round_robin" ? <button type="button" onClick={()=>setConsolationRounds(consolationRounds===1?2:1)}>{consolationRounds===1?"Aller simple":"Aller / retour"}</button> : null}
           </div></div>
           {consolationFormat === "round_robin" ? <div className="mss-comp-consolation-card"><strong>Barème des rencontres</strong>
-            <div className="mss-comp-consolation-options">{([ ["winPoints","Victoire"],["drawPoints","Nul"],["lossPoints","Défaite"] ] as const).map(([field,label])=><label key={field}>{label} <input type="number" min={0} max={20} value={consolationStandingsRules[field]} onChange={event=>setConsolationStandingsRules(prev=>({...prev,[field]:Math.min(20,Math.max(0,Number(event.target.value)||0))}))}/></label>)}</div>
+            <div className="mss-comp-consolation-options">{([ ["winPoints","Victoire"], ...((mode === "x01" || forceMode === "darts") ? [] : [["drawPoints","Nul"]]), ["lossPoints","Défaite"] ] as const).map(([field,label])=><label key={field}>{label} <input type="number" min={0} max={20} value={consolationStandingsRules[field]} onChange={event=>setConsolationStandingsRules(prev=>({...prev,[field]:Math.min(20,Math.max(0,Number(event.target.value)||0))}))}/></label>)}</div>
             <div className="mss-comp-consolation-options">{([ ["points","Points"],["wins","Victoires"],["difference","Différence"] ] as const).map(([value,label])=><button type="button" key={value} className={consolationStandingsRules.ranking===value?"selected":""} onClick={()=>setConsolationStandingsRules(prev=>({...prev,ranking:value}))}>{label}</button>)}</div>
           </div> : null}
           <div className="mss-comp-consolation-card"><strong>Tirage</strong><div className="mss-comp-consolation-options">

@@ -7,7 +7,7 @@ import {FISH_ID} from './challengeFishTheFish.ts';
 const PREFIX='arcade-v1-';
 const SPECIAL=new Set([IMPACT_ID,CHAIN_ID,FISH_ID]);
 // Opponent-dependent objectives require a common match/contract protocol, not an individual score.
-const CONTEXTUAL=new Set(['architects-duel','exact-copy','perfect-relay','territory-war','revenge','ghost-challenge']);
+const CONTEXTUAL=new Set(['architects-duel','exact-copy','perfect-relay','territory-war','revenge']);
 const validVariant=(v:unknown):v is ArcadeVariant=>v==='classic'||v==='doubles'||v==='triples';
 const integer=(v:unknown,def:number,min:number,max:number)=>Math.max(min,Math.min(max,Number.isFinite(Number(v))&&v!=null?Math.round(Number(v)):def));
 export const arcadeOnlineEligible=(id:string)=>!SPECIAL.has(id)&&!CONTEXTUAL.has(id)&&CHALLENGE_ARCADE_CATALOG.some(c=>c.id===id&&c.status==='ready');

@@ -66,6 +66,7 @@ export type ChallengeLeaderboardRow = {
   updatedAt?: string | null;
   matchId?: string | null;
   detailAvailable?: boolean;
+  verified?: boolean;
   teamName?: string | null;
   teamLogoUrl?: string | null;
 };
@@ -356,7 +357,7 @@ async function resolveCurrentChallengeAccountIdentity(fallback: Partial<Challeng
   return { displayName, avatarUrl, countryCode };
 }
 
-async function publishChallengeAccountIdentity(fallback: Partial<ChallengeAccountIdentity> = {}, force = false): Promise<ChallengeAccountIdentity> {
+export async function publishChallengeAccountIdentity(fallback: Partial<ChallengeAccountIdentity> = {}, force = false): Promise<ChallengeAccountIdentity> {
   const userId = clean(await getChallengeOnlineUserId());
   const now = Date.now();
   if (!force && userId && challengeIdentityCache?.userId === userId && now - challengeIdentityCache.at < CHALLENGE_IDENTITY_CACHE_MS) {

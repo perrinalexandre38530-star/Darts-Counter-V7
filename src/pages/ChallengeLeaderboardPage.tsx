@@ -1,3 +1,5 @@
+import {ChallengeOnlineActivity,ChallengePeriodDetail,OnlineVerifiedLabel,type ChallengeActivityEvent} from '../components/challenge/ChallengeOnlineActivity';
+import type {OnlinePeriod} from '../lib/challengeOnlinePeriods';
 import ChallengeOnlineDuels,{OnlineReplayActions,OnlineReplayImport} from '../components/challenge/ChallengeOnlineDuels';
 import {onlineReplayRules,replayGameConfig,type OnlineBenchmark} from '../lib/challengeOnlineReplay';
 import {createOnlineDuelCloud} from '../lib/challengeCloudflareApi';
@@ -33,6 +35,9 @@ import { challengeOnlineTargetLabel, exerciseTitle } from '../lib/challengeExerc
 const TARGETS=[...Array.from({length:20},(_,i)=>String(i+1)),'bull'];
 const VISITS=[5,10,15,20,30,50,100];
 const RULES=['all','single','double','triple','bull'];
+const PERIOD_LABELS:Record<OnlinePeriod,string>={all:'GLOBAL',week:'SEMAINE',month:'MOIS',year:'ANNÉE'};
+function OnlineNavIcon({tab}:{tab:'catalog'|'rank'|'activity'|'duels'}){return <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{tab==='catalog'?<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>:tab==='rank'?<><path d="M7 3h10v6a5 5 0 0 1-10 0V3ZM7 5H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4m-5 3v5m-4 2h8"/></>:tab==='activity'?<path d="M2 12h5l3-7 4 14 3-7h5"/>:<><path d="m3 3 4 1 11 11-3 3L4 7 3 3Zm14 14 4 4m-4-1 3-3M21 3l-4 1-5 5m-3 3-3 3 3 3 3-3m-5 2-4 4m1-4 3 3"/></>}</svg>}
+
 const ruleLabel=(v:string)=>v==='arcade'?'CHALLENGE':v==='single'?'S':v==='double'?'D':v==='triple'?'T':v==='bull'||v==='bull25'||v==='bull50'?'BULL':'TOUS';
 
 function FilterIcon(){return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/><circle cx="8" cy="6" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="12" cy="18" r="1.8"/></svg>}
@@ -55,6 +60,9 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
  const [visits,setVisits]=React.useState(Math.max(1,Number(usePrefilter&&params?.visits?params.visits:20)));
  const [catalogOpen,setCatalogOpen]=React.useState(!usePrefilter);
  const [duelsOpen,setDuelsOpen]=React.useState(params?.duelsOpen===true);
+ const [activityOpen,setActivityOpen]=React.useState(false);
+ const [period,setPeriod]=React.useState<OnlinePeriod>('all');
+ const [periodDetail,setPeriodDetail]=React.useState<ChallengeLeaderboardRow|null>(null);
  const [duelStatus,setDuelStatus]=React.useState('');
  const [actionBusy,setActionBusy]=React.useState(false);
  const candidateRules=onlineReplayRules(target);
@@ -74,7 +82,7 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
   if(actionBusy)return;if(!window.confirm(`Envoyer un défi à ${row.displayName} sur ce règlement ? Votre meilleur résultat public sera figé comme objectif.`))return;
   setActionBusy(true);setDuelStatus('');try{const result=await createOnlineDuelCloud(target,row.userId);if(!result.available||!result.data?.ok)throw new Error('Défi non envoyé : service ONLINE indisponible.');setRecordAction(null);setDuelStatus(result.data.existing?'Une invitation est déjà en attente.':'Défi envoyé ! Retrouvez-le dans MES DÉFIS.')}catch(e:any){setDuelStatus(e.message||'Défi non envoyé.')}finally{setActionBusy(false)}
  };
- const openShared=(key:string)=>{const r=onlineReplayRules(key);if(!r)return;setFormat({setMode:null,setTarget:null,legMode:null,legTarget:null});setTarget(r.target);setRule(r.rule);setVisits(r.visits);setScope('public');setDuelsOpen(false);setCatalogOpen(false);};
+ const openShared=(key:string)=>{const r=onlineReplayRules(key);if(!r)return;setFormat({setMode:null,setTarget:null,legMode:null,legTarget:null});setTarget(r.target);setRule(r.rule);setVisits(r.visits);setScope('public');setDuelsOpen(false);setActivityOpen(false);setPeriod('all');setCatalogOpen(false);};
 
  const [catalog,setCatalog]=React.useState<any[]>([]);
  const [catalogStatus,setCatalogStatus]=React.useState('');
@@ -93,7 +101,7 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
  const [compare,setCompare]=React.useState<ChallengeLeaderboardRow[]>([]);
 
  const [format,setFormat]=React.useState({setMode:params?.setMode||null,setTarget:params?.setTarget||null,legMode:params?.legMode||null,legTarget:params?.legTarget||null});
- React.useEffect(()=>{if(!catalogOpen||duelsOpen)return;let alive=true;setCatalog([]);setCatalogMore(false);setCatalogStatus('Chargement…');fetchChallengeCatalogCloud(catalogMode,catalogPage).then(r=>{if(alive){setCatalog(r.data?.configurations||[]);setCatalogMore(!!r.data?.hasMore);setCatalogStatus(r.available?'':'Catalogue ONLINE indisponible');}}).catch(()=>{if(alive)setCatalogStatus('Catalogue ONLINE indisponible')});return()=>{alive=false}},[catalogOpen,catalogMode,catalogPage,duelsOpen]);
+ React.useEffect(()=>{if(!catalogOpen||duelsOpen||activityOpen)return;let alive=true;setCatalog([]);setCatalogMore(false);setCatalogStatus('Chargement…');fetchChallengeCatalogCloud(catalogMode,catalogPage).then(r=>{if(alive){setCatalog(r.data?.configurations||[]);setCatalogMore(!!r.data?.hasMore);setCatalogStatus(r.available?'':'Catalogue ONLINE indisponible');}}).catch(()=>{if(alive)setCatalogStatus('Catalogue ONLINE indisponible')});return()=>{alive=false}},[catalogOpen,catalogMode,catalogPage,duelsOpen,activityOpen]);
  const [scope,setScope]=React.useState<'public'|'team'>('public');
  const [teams,setTeams]=React.useState<ChallengeLeaderboardTeam[]>([]);
  const [teamKey,setTeamKey]=React.useState('');
@@ -148,24 +156,24 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
 
  const activeTeamKey=scope==='team'?teamKey:'';
  const refreshVersion=React.useRef(0);
- React.useEffect(()=>{setRankPage(0);setCountry('');setCountries([]);setCompare([]);setRecordAction(null)},[objective,scope,activeTeamKey]);
+ React.useEffect(()=>{setRankPage(0);setCountry('');setCountries([]);setCompare([]);setRecordAction(null);setPeriodDetail(null)},[objective,scope,activeTeamKey]);
 
  const refresh=React.useCallback(async()=>{
   const version=++refreshVersion.current;setLoading(true);setError('');setRows([]);setPersonal(null);setParticipants(null);setRankMore(false);
   try{
    if(scope==='team'&&!activeTeamKey){setRows([]);return}
    const requestedScope=scope==='team'?{type:'team' as const,teamKey:activeTeamKey}:{type:'public' as const};
-   const result=await fetchChallengeStandingsCloud(objective,requestedScope,rankPage,country);
+   const result=await fetchChallengeStandingsCloud(objective,requestedScope,rankPage,country,period);
    if(version!==refreshVersion.current)return;
-   if(result.available&&result.data){const d=result.data;setRows(d.rows||[]);setPersonal(d.personal||null);setParticipants(d.participants??null);setCountries(d.countries||[]);setRankMore(!!d.hasMore);}
-   else if(!country&&rankPage===0){const data=await fetchChallengeLeaderboard(objective,100,requestedScope);if(version===refreshVersion.current){setRows(data.slice(0,8));setError('Mode de secours : pagination et rang personnel indisponibles.');}}
-   else throw new Error('Classement Cloudflare indisponible');
+   if(result.available&&result.data?.ok&&(period==='all'||result.data.period===period)){const d=result.data;setRows(d.rows||[]);setPersonal(d.personal||null);setParticipants(d.participants??null);setCountries(d.countries||[]);setRankMore(!!d.hasMore);}
+   else if(period==='all'&&!country&&rankPage===0){const data=await fetchChallengeLeaderboard(objective,100,requestedScope);if(version===refreshVersion.current){setRows(data.slice(0,8));setError('Mode de secours : pagination et rang personnel indisponibles.');}}
+   else throw new Error(period!=='all'?'PERIOD_UNAVAILABLE':'Classement Cloudflare indisponible');
   }catch(e:any){
    if(version!==refreshVersion.current)return;
    const msg=String(e?.message||'');
-   setError(msg.includes('PRIVATE_TEAM')?'Classement privé réservé aux membres officiels de cette équipe.':'Classement indisponible pour le moment.');
+   setError(msg.includes('PRIVATE_TEAM')?'Classement privé réservé aux membres officiels de cette équipe.':period!=='all'?'Classement de période indisponible. Vérifiez le déploiement ONLINE P4.':'Classement indisponible pour le moment.');
   }finally{if(version===refreshVersion.current)setLoading(false)}
- },[objective,scope,activeTeamKey,rankPage,country]);
+ },[objective,scope,activeTeamKey,rankPage,country,period]);
 
  // P0 V10: l'ouverture du classement ne doit JAMAIS resynchroniser tout l'historique.
  // Les données ONLINE se chargent directement ; l'identité du compte est rafraîchie
@@ -174,7 +182,7 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
   void refreshTeams();
   void syncChallengeAccountIdentity(profiles).catch((e)=>console.warn('[challenge leaderboard] identity sync',e));
  },[refreshTeams,profiles]);
- React.useEffect(()=>{if(!catalogOpen&&!duelsOpen)void refresh()},[refresh,catalogOpen,duelsOpen]);
+ React.useEffect(()=>{if(!catalogOpen&&!duelsOpen&&!activityOpen)void refresh()},[refresh,catalogOpen,duelsOpen,activityOpen]);
 
  const hasMeaningfulStats=React.useCallback((data:ChallengeLeaderboardDetail)=>{
   const stats:any=data?.stats&&typeof data.stats==='object'?data.stats:{};
@@ -264,6 +272,7 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
  },[go,params?.from,target,rule,visits,format]);
 
  const openDetail=async(row:ChallengeLeaderboardRow)=>{
+  if(period!=='all'){setPeriodDetail(row);return;}
   setDetailLoading(true);setError('');setChainJournalPage(0);
   try{
    // P0 V11 — ONLINE = ONLINE. Ce clic ne doit JAMAIS ouvrir IndexedDB/History.
@@ -298,6 +307,11 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
  const visitScores=Array.isArray(stats?.visitScores)?stats.visitScores:[];
  const detailFish=detail?parseFishConfigKey(detail.target):null;
  const detailChain=detail?parseChainOnlineTarget(detail.target):null;
+ const openActivity=(event:ChallengeActivityEvent)=>{
+  setFormat({setMode:event.set_mode||null,setTarget:event.set_target||null,legMode:event.leg_mode||null,legTarget:event.leg_target||null});setTarget(event.target);setRule(event.rule);setVisits(event.visits);setScope('public');setPeriod('all');setCountry('');setRankPage(0);setCompare([]);setRecordAction(null);setPeriodDetail(null);setActivityOpen(false);setDuelsOpen(false);setCatalogOpen(false);
+ };
+ const activeOnlineTab=activityOpen?'activity':duelsOpen?'duels':catalogOpen?'catalog':'rank';
+ const selectOnlineTab=(tab:'catalog'|'rank'|'activity'|'duels')=>{setActivityOpen(tab==='activity');setDuelsOpen(tab==='duels');setCatalogOpen(tab==='catalog');setFiltersOpen(false);setRecordAction(null);setPeriodDetail(null);setDuelStatus('');};
  const unit=arcadeOnlineMin(target)?'FL.':chainSelection?ct('MAILLONS'):'PTS';
  const toggleCompare=(row:ChallengeLeaderboardRow)=>setCompare(old=>old.some(x=>x.userId===row.userId)?old.filter(x=>x.userId!==row.userId):[...old.slice(-1),row]);
  const detailChainStat=detailChain?stats.chainStats?.[detailChain.key]:null;
@@ -308,13 +322,13 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
  return <div className="challenge-lb-page" style={{background:theme.bg,color:theme.text}}>
   <header className="challenge-lb-head">
    <BackDot onClick={()=>go(params?.from==='online'?'online':'challenge_config')} size={44} color="#35e9ff" glow="#35e9ff77"/>
-   <div><small>CHALLENGE</small><h1>{duelsOpen?'MES DÉFIS':catalogOpen?'VITRINE ONLINE':'CLASSEMENTS ONLINE'}</h1></div>
-   <button type="button" className="challenge-filter-button" disabled={duelsOpen} onClick={()=>setFiltersOpen(true)} aria-label="Filtres"><FilterIcon/><span>FILTRES</span></button>
+   <div><small>CHALLENGE</small><h1>{activityOpen?'ACTIVITÉ ONLINE':duelsOpen?'MES DÉFIS':catalogOpen?'VITRINE ONLINE':'CLASSEMENTS ONLINE'}</h1></div>
+   <button type="button" className="challenge-filter-button" disabled={duelsOpen||activityOpen} onClick={()=>setFiltersOpen(true)} aria-label="Filtres"><FilterIcon/><span>FILTRES</span></button>
   </header>
 
-  <nav className="mss-online-tabs" aria-label="Navigation Challenge Online"><button aria-pressed={catalogOpen&&!duelsOpen} onClick={()=>{setDuelsOpen(false);setCatalogOpen(true)}}>▦ VITRINE</button><button aria-pressed={!catalogOpen&&!duelsOpen} onClick={()=>{setDuelsOpen(false);setCatalogOpen(false)}}>🏆 CLASSEMENTS</button><button aria-pressed={duelsOpen} onClick={()=>{setDuelsOpen(true);setFiltersOpen(false);setRecordAction(null);setDuelStatus('')}}>⚔ MES DÉFIS</button></nav>
+  <nav className="mss-online-tabs" aria-label="Navigation Challenge Online">{(['catalog','rank','activity','duels'] as const).map(tab=>{const label={catalog:'VITRINE',rank:'CLASSEMENTS',activity:'ACTIVITÉ',duels:'MES DÉFIS'}[tab];return <button key={tab} aria-label={label} aria-pressed={activeOnlineTab===tab} onClick={()=>selectOnlineTab(tab)}><OnlineNavIcon tab={tab}/>{activeOnlineTab===tab&&<span>{label}</span>}</button>})}</nav>
   {duelStatus&&<div className="challenge-lb-status" role="status">{duelStatus}</div>}
-  {duelsOpen?<ChallengeOnlineDuels onPlay={(key,id,benchmark)=>void startReplay(key,id,benchmark)}/>:catalogOpen?<main className="challenge-lb-card"><div className="challenge-lb-title"><div><b>CATALOGUE MONDIAL</b><small>Une catégorie par règlement · performances publiées</small></div></div>
+  {activityOpen?<ChallengeOnlineActivity targetLabel={targetLabel} onOpen={openActivity}/>:duelsOpen?<ChallengeOnlineDuels onPlay={(key,id,benchmark)=>void startReplay(key,id,benchmark)}/>:catalogOpen?<main className="challenge-lb-card"><div className="challenge-lb-title"><div><b>CATALOGUE MONDIAL</b><small>Une catégorie par règlement · performances publiées</small></div></div>
    <OnlineReplayImport onOpen={openShared}/><div className="mss-online-directory"><label>RECHERCHER UN CHALLENGE<input value={directorySearch} onChange={e=>{setDirectorySearch(e.target.value);setDirectoryPage(0)}} placeholder="Nom ou catégorie"/></label><div className="mss-online-directory-grid">{directory.slice(directoryPage*6,directoryPage*6+6).map(m=><button key={m.id} className={catalogMode===m.id?'active':''} onClick={()=>{setCatalogMode(m.id);setCatalogPage(0)}}><span>{m.icon}</span><b>{m.title}</b><small>{m.family}</small></button>)}</div><div className="mss-online-pager"><button disabled={!directoryPage} onClick={()=>setDirectoryPage(p=>p-1)}>‹</button><small>{directory.length} challenges · {directoryPage+1}/{Math.max(1,Math.ceil(directory.length/6))}</small><button disabled={(directoryPage+1)*6>=directory.length} onClick={()=>setDirectoryPage(p=>p+1)}>›</button></div></div><select aria-label="Challenge" value={catalogMode} onChange={e=>{setCatalogMode(e.target.value);setCatalogPage(0)}} style={{width:'100%',padding:10,borderRadius:10,background:'var(--card-bg,#181820)',color:'inherit'}}><option value="all">TOUS LES CHALLENGES</option>{CHALLENGE_MODE_OPTIONS.map(m=><option key={m.id} value={m.id}>{m.title}</option>)}</select>
    {catalogStatus&&<p>{catalogStatus}</p>}
    {!catalogStatus&&!catalog.length&&<p className="challenge-lb-empty">Aucune performance publiée pour ce filtre.</p>}
@@ -337,19 +351,20 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
 
   <main className="challenge-lb-card">
    <div className="challenge-lb-title"><div><b>MEILLEURS SCORES</b><small>Une seule ligne par joueur : sa meilleure performance pour cette configuration exacte.</small></div><button type="button" onClick={()=>void (async()=>{await syncChallengeAccountIdentity(profiles).catch(()=>undefined);await Promise.all([refreshTeams(),refresh()])})()}>↻</button></div>
-   {scope==='public'&&replayRules&&<OnlineReplayActions target={target} onPlay={()=>void startReplay(target)}/>}<div className="mss-online-controls"><label>ZONE <select value={country} onChange={e=>{setCountry(e.target.value);setRankPage(0);setCompare([]);setRecordAction(null)}}><option value="">MONDE</option>{countries.map(c=><option key={c} value={c}>{onlineFlag(c)} {c}</option>)}</select></label><small>{participants===null?'':`${participants} participants`}</small></div>
+   {scope==='public'&&replayRules&&<OnlineReplayActions target={target} onPlay={()=>void startReplay(target)}/>}<div className="mss-online-periods" role="group" aria-label="Période du classement">{(['all','week','month','year'] as const).map(value=><button type="button" key={value} aria-pressed={period===value} onClick={()=>{if(value===period)return;setRows([]);setPersonal(null);setParticipants(null);setRankMore(false);setLoading(true);setError('');setPeriod(value);setRankPage(0);setCountry('');setCountries([]);setCompare([]);setRecordAction(null);setPeriodDetail(null)}}>{PERIOD_LABELS[value]}</button>)}</div>{period!=='all'&&<small className="mss-online-period-note">Publications de la période civile (UTC), enregistrées depuis P4.</small>}<div className="mss-online-controls"><label>ZONE <select value={country} onChange={e=>{setCountry(e.target.value);setRankPage(0);setCompare([]);setRecordAction(null)}}><option value="">MONDE</option>{countries.map(c=><option key={c} value={c}>{onlineFlag(c)} {c}</option>)}</select></label><small>{participants===null?'':`${participants} participants`}</small></div>
    {!loading&&rankPage===0&&rows.length>0&&<ChallengeOnlinePodium rows={rows.slice(0,3)} unit={unit} onSelect={row=>void openDetail(row)}/>}
-   {!loading&&personal&&<div className="mss-online-personal"><span>MON RECORD · #{personal.rank}</span><b>{personal.score} {unit}</b><button onClick={()=>toggleCompare(personal)}>Comparer</button></div>}
+   {!loading&&personal&&<div className="mss-online-personal"><span>{period==='all'?'MON RECORD':'MON MEILLEUR SCORE'} · #{personal.rank}</span><b>{personal.score} {unit}</b><button onClick={()=>toggleCompare(personal)}>Comparer</button></div>}
    {!loading&&compare.length>0&&<ChallengeOnlineCompare rows={compare} unit={unit} onClear={()=>setCompare([])}/>}
    {loading?<div className="challenge-lb-empty">CHARGEMENT…</div>:rows.length===0?<div className="challenge-lb-empty">{error?'Résultats indisponibles.':'Aucun score pour cette configuration.'}</div>:<div className="challenge-lb-list">{rows.map(row=><div className={`mss-online-row-wrap${scope==='public'&&replayRules?' has-record-action':''}`} key={row.userId}><button type="button" className="challenge-lb-row" onClick={()=>void openDetail(row)}>
-    <strong>#{row.rank}</strong><span className="challenge-lb-player">{row.avatarUrl?<img src={row.avatarUrl} alt=""/>:<i>{String(row.displayName||'?').slice(0,1).toUpperCase()}</i>}<span><b>{onlineFlag(row.countryCode)} {row.displayName}</b><small>{row.playedCount} partie{row.playedCount>1?'s':''} · meilleur résultat</small></span></span><em>{row.score}<small>{arcadeOnlineMin(target)?'FL.':chainSelection?ct('MAILLONS'):'PTS'}</small></em><span className="challenge-lb-meta">{row.accuracy.toFixed(1)}% · suite {row.bestStreak} · {row.darts} fl.</span><span className="challenge-lb-detail">STATS ›</span>
+    <strong>#{row.rank}</strong><span className="challenge-lb-player">{row.avatarUrl?<img src={row.avatarUrl} alt=""/>:<i>{String(row.displayName||'?').slice(0,1).toUpperCase()}</i>}<span><b>{onlineFlag(row.countryCode)} {row.displayName}</b><small>{row.playedCount} partie{row.playedCount>1?'s':''} · meilleur résultat</small></span></span><em>{row.score}<small>{arcadeOnlineMin(target)?'FL.':chainSelection?ct('MAILLONS'):'PTS'}</small></em><span className="challenge-lb-meta">{row.accuracy.toFixed(1)}% · suite {row.bestStreak} · {row.darts} fl.{period!=='all'&&<OnlineVerifiedLabel verified={row.verified===true}/>}</span><span className="challenge-lb-detail">{period==='all'?'STATS':'RÉSUMÉ'} ›</span>
    </button><button type="button" className="mss-online-compare-button" aria-label={`Comparer ${row.displayName}`} aria-pressed={compare.some(x=>x.userId===row.userId)} onClick={()=>toggleCompare(row)}>⇄</button>{scope==='public'&&replayRules&&<button type="button" className="mss-online-compare-button mss-online-record-button" title="Jouer ou défier" aria-label={`Actions du record de ${row.displayName}`} onClick={()=>{setRecordAction(row);setDuelStatus('')}}>⚔</button>}</div>)}</div>}
    <div className="mss-online-pager"><button disabled={loading||rankPage===0} onClick={()=>setRankPage(p=>p-1)}>‹</button><small>Page {rankPage+1}</small><button disabled={loading||!rankMore} onClick={()=>setRankPage(p=>p+1)}>›</button></div>
   </main>
 
   </>}
-  {recordAction&&replayRules&&scope==='public'&&<div className="challenge-filter-overlay" onClick={()=>!actionBusy&&setRecordAction(null)}><div className="challenge-filter-modal mss-online-record-modal" role="dialog" aria-modal="true" aria-label="Actions du record" onClick={e=>e.stopPropagation()}><header><div className="filter-title-icon"><TargetIcon/></div><div><b>{onlineFlag(recordAction.countryCode)} {recordAction.displayName}</b><small>{targetLabel(target)} · {replayRules.label}</small></div><button disabled={actionBusy} aria-label="Fermer" onClick={()=>setRecordAction(null)}>×</button></header><section><div className="mss-online-record-score"><small>RECORD PUBLIC · #{recordAction.rank}</small><strong>{recordAction.score} {unit}</strong></div><div className="mss-online-actions"><button disabled={actionBusy} onClick={()=>void startReplay(target,undefined,{displayName:recordAction.displayName,score:recordAction.score,accuracy:recordAction.accuracy,bestStreak:recordAction.bestStreak,darts:recordAction.darts})}>▶ BATTRE CE RECORD</button>{(accountUid||personal?.userId)!==recordAction.userId&&<button disabled={actionBusy} onClick={()=>void invite(recordAction)}>⚔ DÉFIER CE JOUEUR</button>}</div><small>Rejouer les règles à l'identique, ou envoyer votre propre record comme défi.</small>{duelStatus&&<p role="status">{duelStatus}</p>}</section></div></div>}
-  {filtersOpen&&!duelsOpen&&<div className="challenge-filter-overlay" onClick={()=>setFiltersOpen(false)}><div className="challenge-filter-modal" onClick={e=>e.stopPropagation()}>
+  {recordAction&&replayRules&&scope==='public'&&<div className="challenge-filter-overlay" onClick={()=>!actionBusy&&setRecordAction(null)}><div className="challenge-filter-modal mss-online-record-modal" role="dialog" aria-modal="true" aria-label="Actions du record" onClick={e=>e.stopPropagation()}><header><div className="filter-title-icon"><TargetIcon/></div><div><b>{onlineFlag(recordAction.countryCode)} {recordAction.displayName}</b><small>{targetLabel(target)} · {replayRules.label}</small></div><button disabled={actionBusy} aria-label="Fermer" onClick={()=>setRecordAction(null)}>×</button></header><section><div className="mss-online-record-score"><small>{period==='all'?'RECORD PUBLIC':PERIOD_LABELS[period]} · #{recordAction.rank}</small><strong>{recordAction.score} {unit}</strong></div><div className="mss-online-actions"><button disabled={actionBusy} onClick={()=>void startReplay(target,undefined,{displayName:recordAction.displayName,score:recordAction.score,accuracy:recordAction.accuracy,bestStreak:recordAction.bestStreak,darts:recordAction.darts})}>▶ BATTRE CE RECORD</button>{period==='all'&&(accountUid||personal?.userId)!==recordAction.userId&&<button disabled={actionBusy} onClick={()=>void invite(recordAction)}>⚔ DÉFIER CE JOUEUR</button>}</div><small>{period==='all'?"Rejouer les règles à l'identique, ou envoyer votre propre record comme défi.":"Rejouer le règlement exact pour battre ce score de période."}</small>{duelStatus&&<p role="status">{duelStatus}</p>}</section></div></div>}
+  {periodDetail&&!activityOpen&&!duelsOpen&&!catalogOpen&&<ChallengePeriodDetail row={periodDetail} unit={unit} periodLabel={PERIOD_LABELS[period]} onClose={()=>setPeriodDetail(null)} onCompare={()=>{toggleCompare(periodDetail);setPeriodDetail(null)}}/>}
+  {filtersOpen&&!duelsOpen&&!activityOpen&&<div className="challenge-filter-overlay" onClick={()=>setFiltersOpen(false)}><div className="challenge-filter-modal" onClick={e=>e.stopPropagation()}>
    <header><div className="filter-title-icon"><FilterIcon/></div><div><b>FILTRES DU CLASSEMENT</b><small>Seules les performances strictement comparables sont regroupées.</small></div><button onClick={()=>setFiltersOpen(false)}>×</button></header>
    <section><h3>CLASSEMENT</h3><div className="filter-choice-grid scope"><button className={scope==='public'?'on':''} onClick={()=>setScope('public')}>🌍 PUBLIC</button><button className={scope==='team'?'on':''} disabled={isReplayOnlineTarget(target)||!!chainSelection||!!fishSelection||!teams.length} onClick={()=>setScope('team')}>🛡️ ÉQUIPE OFFICIELLE</button></div>{chainSelection&&<small>Les records de chaîne ONLINE sont publics. Les ligues et tournois conservent leurs propres classements.</small>}</section>
    {scope==='team'&&<section><h3>ÉQUIPE OFFICIELLE</h3>{teams.length?<div className="filter-choice-grid teams">{teams.map(team=><button key={team.key} className={teamKey===team.key?'on':''} onClick={()=>setTeamKey(team.key)}><span>✓ OFFICIEL</span><b>{team.name}</b><small>{team.organizationName||'Organisation MSS'}</small></button>)}</div>:<p>Aucune équipe officielle : il faut être membre actif d’une Organisation MSS et être affecté à une de ses équipes Darts.</p>}</section>}

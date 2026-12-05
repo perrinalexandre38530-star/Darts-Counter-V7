@@ -1156,3 +1156,43 @@ html[data-msc-orientation="landscape"] .msc-competition-create-recap-step .mss-c
  .msc-competition-create-scoring-step .mss-comp-scoring-layout{grid-template-columns:minmax(0,1fr)!important;}
  .msc-competition-create-scoring-step .mss-comp-scoring-card{padding:12px!important;}
 }
+
+/* P4 : Rencontre / Consolante — exploite la largeur en paysage, jamais d'espace mort. */
+.msc-competition-create-match-step .mss-comp-match-settings--with-consolante{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:10px!important;align-content:start!important;align-items:stretch!important;
+}
+.msc-competition-create-match-step .mss-comp-match-settings--with-consolante>div{
+ min-width:0!important;min-height:0!important;padding:12px 14px!important;
+ border-radius:14px!important;gap:7px!important;
+}
+.msc-competition-create-match-step .mss-comp-match-settings--with-consolante .mss-comp-match-consolante{
+ grid-column:2!important;grid-row:1 / span 2!important;
+ display:grid!important;align-content:start!important;grid-template-columns:minmax(0,1fr)!important;
+ gap:6px!important;padding:12px 14px!important;
+}
+.msc-competition-create-match-step .mss-comp-match-consolante .mss-comp-setting-title{
+ margin:0!important;min-height:26px!important;
+}
+.msc-competition-create-match-step .mss-comp-match-consolante .mss-comp-consolation-options{
+ display:flex!important;flex-wrap:wrap!important;gap:5px!important;
+}
+.msc-competition-create-match-step .mss-comp-match-consolante .mss-comp-consolation-options button{
+ min-width:0!important;min-height:33px!important;padding:5px 9px!important;
+ font-size:11px!important;flex:0 1 auto!important;
+}
+.msc-competition-create-match-step .mss-comp-match-consolante>p,
+.msc-competition-create-match-step .mss-comp-match-consolante>small{
+ font-size:10px!important;line-height:1.35!important;
+}
+.msc-competition-create-match-step .mss-comp-match-settings--with-consolante>div:not(.mss-comp-match-consolante) button{
+ min-height:34px!important;padding:6px 10px!important;font-size:11px!important;
+}
+@media (orientation:portrait),(max-width:780px){
+ .msc-competition-create-match-step .mss-comp-match-settings--with-consolante{
+  grid-template-columns:minmax(0,1fr)!important;gap:8px!important;
+ }
+ .msc-competition-create-match-step .mss-comp-match-settings--with-consolante .mss-comp-match-consolante{
+  grid-column:auto!important;grid-row:auto!important;
+ }
+}

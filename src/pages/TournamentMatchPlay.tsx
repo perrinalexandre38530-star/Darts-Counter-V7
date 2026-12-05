@@ -298,6 +298,103 @@ function resolveChallengeObjective(rules:any, tm:any): string {
   return pool[0];
 }
 
+/** Mode de tournoi au temps : une volée de trois fléchettes est saisie par le marqueur.
+ * Les scores et l'horloge sont propres à ce match et n'affectent pas les règles X01 classiques.
+ * Une égalité nécessite un départage manuel au Bull, jamais une victoire arbitraire.
+ */
+function TimedTournamentX01({title,playerA,playerB,durationSeconds,bestOf,unit,onExit,onComplete}:{
+  title:string;playerA:string;playerB:string;durationSeconds:number;bestOf:number;unit:"leg"|"set";
+  onExit:()=>void;onComplete:(winner:"a"|"b",scoreA:number,scoreB:number,durationSeconds:number,details:any)=>void;
+}) {
+  const targetWins=Math.floor(Math.max(1,bestOf)/2)+1;
+  const [remaining,setRemaining]=React.useState(durationSeconds);
+  const [running,setRunning]=React.useState(false);
+  const [expired,setExpired]=React.useState(false);
+  const [turn,setTurn]=React.useState<"a"|"b">("a");
+  const [input,setInput]=React.useState("0");
+  const [visits,setVisits]=React.useState<Array<{side:"a"|"b";points:number}>>([]);
+  const [rounds,setRounds]=React.useState<Array<{winner:"a"|"b";scoreA:number;scoreB:number;tieBreak:boolean}>>([]);
+  const [submitted,setSubmitted]=React.useState(false);
+  const [error,setError]=React.useState("");
+  const deadline=React.useRef<number|null>(null);
+  React.useEffect(()=>{
+    if(!running||expired) return;
+    deadline.current=Date.now()+remaining*1000;
+    const tick=()=>{
+      const left=Math.max(0,Math.ceil(((deadline.current??Date.now())-Date.now())/1000));
+      setRemaining(left);
+      if(left===0){setRunning(false);setExpired(true);}
+    };
+    const id=window.setInterval(tick,200);
+    return ()=>{window.clearInterval(id);if(deadline.current){setRemaining(v=>Math.max(0,Math.ceil((deadline.current!-Date.now())/1000)));deadline.current=null;}};
+  },[running,expired]);
+  const scoreA=visits.filter(v=>v.side==="a").reduce((n,v)=>n+v.points,0);
+  const scoreB=visits.filter(v=>v.side==="b").reduce((n,v)=>n+v.points,0);
+  const winsA=rounds.filter(r=>r.winner==="a").length;
+  const winsB=rounds.filter(r=>r.winner==="b").length;
+  const totalA=rounds.reduce((n,r)=>n+r.scoreA,0)+scoreA;
+  const totalB=rounds.reduce((n,r)=>n+r.scoreB,0)+scoreB;
+  const matchWinner=winsA>=targetWins?"a":winsB>=targetWins?"b":null;
+  const roundWinner=scoreA>scoreB?"a":scoreB>scoreA?"b":null;
+  const completeRound=(side:"a"|"b")=>{
+    if(submitted||!expired||matchWinner)return;
+    const next=[...rounds,{winner:side,scoreA,scoreB,tieBreak:scoreA===scoreB}];
+    setRounds(next);setRunning(false);
+    const newWins=next.filter(r=>r.winner===side).length;
+    if(newWins>=targetWins){
+      setSubmitted(true);
+      onComplete(side,next.reduce((n,r)=>n+r.scoreA,0),next.reduce((n,r)=>n+r.scoreB,0),durationSeconds,{
+        bestOf,unit,rounds:next,roundWinsA:next.filter(r=>r.winner==="a").length,roundWinsB:next.filter(r=>r.winner==="b").length,
+      });
+    } else {
+      setRunning(false);setExpired(false);setRemaining(durationSeconds);setVisits([]);
+      setTurn(next.length%2===0?"a":"b");setInput("0");setError("");
+    }
+  };
+  const record=()=>{
+    if(!running||expired||submitted)return;
+    const n=Number(input);
+    if(!Number.isInteger(n)||n<0||n>180){setError("Entre 0 et 180 points pour une volée de 3 fléchettes.");return;}
+    setError("");setVisits(a=>[...a,{side:turn,points:n}]);setTurn(turn==="a"?"b":"a");setInput("0");
+  };
+  const buttonStyle:React.CSSProperties={minHeight:42,padding:"10px 16px",borderRadius:12,border:"1px solid rgba(243,201,108,.4)",color:"#fff",background:"#233146",fontWeight:800,cursor:"pointer"};
+  return <main className="mss-timed-tournament" style={{minHeight:"100dvh",background:"radial-gradient(circle at 50% 0%,#253446,#080e18 70%)",color:"#f2f5fc",padding:"clamp(14px,3vw,34px)"}}>
+    <div style={{maxWidth:820,margin:"auto",display:"grid",gap:18}}>
+      <button style={{...buttonStyle,justifySelf:"start"}} onClick={onExit}>← Tournoi</button>
+      <header style={{textAlign:"center"}}>
+        <small style={{color:"#f3c96c",fontWeight:850,letterSpacing:2}}>CHRONO PAR {unit==="set"?"SET":"LEG"} · BO{bestOf}</small>
+        <h2 style={{fontSize:"clamp(23px,3vw,38px)",margin:"8px 0"}}>{title}</h2>
+        <p style={{color:"#bdc9db"}}>Manche {rounds.length+1} · Premier à {targetWins} {unit==="set"?"sets":"legs"} · points cumulés par volée</p>
+        <div style={{display:"flex",justifyContent:"center",gap:14,fontSize:21,fontWeight:850}}><span>{playerA} : {winsA}</span><span>—</span><span>{winsB} : {playerB}</span></div>
+      </header>
+      <section style={{textAlign:"center",borderRadius:24,border:"1px solid #4b5c77",background:"#121d2e",padding:22}}>
+        <div role="timer" aria-live={expired?"polite":"off"} style={{fontSize:"clamp(48px,8vw,80px)",fontVariantNumeric:"tabular-nums",fontWeight:950,color:remaining<=30?"#ff8b91":"#f8d57d"}}>{String(Math.floor(remaining/60)).padStart(2,"0")}:{String(remaining%60).padStart(2,"0")}</div>
+        <div style={{display:"flex",justifyContent:"center",gap:10,flexWrap:"wrap"}}>
+          {!expired?<button style={buttonStyle} onClick={()=>setRunning(v=>!v)}>{running?"⏸ Pause":remaining===durationSeconds?"▶ Démarrer":"▶ Reprendre"}</button>:<strong style={{color:"#ffc18d"}}>TEMPS ÉCOULÉ</strong>}
+          {running?<span style={{alignSelf:"center",color:"#b7c8db"}}>Chrono en cours</span>:null}
+        </div>
+      </section>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:12}}>
+        {([{id:"a",name:playerA,score:scoreA},{id:"b",name:playerB,score:scoreB}] as const).map(p=><div key={p.id} style={{borderRadius:18,padding:18,border:`2px solid ${turn===p.id&&!expired?"#f0ca6c":"#314052"}`,background:"#162337",textAlign:"center"}}><strong style={{display:"block",overflowWrap:"anywhere"}}>{p.name}</strong><div style={{fontSize:"clamp(34px,6vw,58px)",fontWeight:950,color:"#f4d184"}}>{p.score}</div><small>POINTS DE CETTE MANCHE</small></div>)}
+      </div>
+      {!expired?<section style={{padding:18,border:"1px solid #33425a",background:"#111b2b",borderRadius:19,display:"grid",gap:12}}>
+        <strong>Volée de {turn==="a"?playerA:playerB}</strong>
+        <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+          <input type="number" min="0" max="180" step="1" inputMode="numeric" value={input} onChange={e=>setInput(e.target.value)} disabled={!running} aria-label="Points de la volée" style={{flex:"1 1 140px",minWidth:0,minHeight:44,borderRadius:12,background:"#080f1c",color:"white",border:"1px solid #53627a",padding:12,fontSize:21}}/>
+          <button style={{...buttonStyle,background:"#dba949",color:"#131a24"}} disabled={!running} onClick={record}>Valider la volée</button>
+          <button style={buttonStyle} disabled={!visits.length||!running} onClick={()=>{const last=visits[visits.length-1];setVisits(v=>v.slice(0,-1));setTurn(last.side)}}>Annuler</button>
+        </div>
+        {error?<p role="alert" style={{color:"#ff9da7",margin:0}}>{error}</p>:null}
+        <small style={{color:"#b7c6d6"}}>Saisie manuelle de 0 à 180 points par volée. Chaque manche possède son propre compteur.</small>
+      </section>:<section style={{padding:20,border:"1px solid #6f5c35",borderRadius:18,background:"#272219",display:"grid",gap:12,textAlign:"center"}}>
+        {roundWinner?<><h3 style={{margin:0}}>Manche gagnée par {roundWinner==="a"?playerA:playerB}</h3><button style={{...buttonStyle,background:"#e8c66d",color:"#171b20"}} disabled={submitted} onClick={()=>completeRound(roundWinner)}>Valider cette manche</button></>:<><h3 style={{margin:0}}>Égalité : départage au Bull</h3><p style={{margin:0,color:"#f2dcc2"}}>Un tir chacun vers le Bull. Le plus proche gagne cette manche.</p><div style={{display:"flex",gap:8,flexWrap:"wrap",justifyContent:"center"}}><button style={buttonStyle} disabled={submitted} onClick={()=>completeRound("a")}>{playerA}</button><button style={buttonStyle} disabled={submitted} onClick={()=>completeRound("b")}>{playerB}</button></div></>}
+      </section>}
+      {rounds.length>0?<small style={{textAlign:"center",color:"#b9d1c7"}}>Manches terminées : {rounds.length} · Total des points : {totalA} – {totalB}</small>:null}
+      <small style={{textAlign:"center",color:"#a2b3c9"}}>Mode chrono à points : la victoire de la rencontre est enregistrée après le BO complet. Pas de match nul.</small>
+    </div>
+  </main>;
+}
+
 export default function TournamentMatchPlay({ store, go, params }: any) {
   const { theme } = useTheme();
   const { t } = useLang();
@@ -316,11 +413,17 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
     const common = (tour as any)?.game?.rules || {};
     if (String((tm as any)?.phase || "") !== "repechage" || (tour as any)?.viewKind === "double_ko") return common;
     const consolation = (tour as any)?.repechage || {};
+    const chronoConfig = consolation.timeVictory || {};
+    const inheritedChrono = common.timeVictory || {enabled:false};
+    const timeVictory = chronoConfig.mode === "custom"
+      ? {enabled:true,durationSeconds:Number(chronoConfig.durationSeconds)||600,unit:chronoConfig.unit === "set" ? "set" : "leg",scoring:"points_total",tieBreak:"bull_shootout"}
+      : chronoConfig.mode === "off" ? {enabled:false} : inheritedChrono;
     const mode = String(consolation.finishMode || "inherit");
     const mainX01 = common?.x01v3 || {};
     const bestOf = Number(consolation.bestOf);
     return {
       ...common,
+      timeVictory,
       ...(Number.isFinite(bestOf) && bestOf > 0 ? {bestOf:Math.floor(bestOf)} : {}),
       ...(mode === "simple" || mode === "double" ? {
         doubleOut:mode === "double",
@@ -1107,6 +1210,24 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
   // ------------------------------------------------------------
   // ✅ X01 V3  (FIX NaN + header dans X01)
   // ------------------------------------------------------------
+  if ((mode === "x01" || mode.includes("x01") || mode.includes("501") || mode.includes("301") || mode === "") && matchGameRules?.timeVictory?.enabled) {
+    return <TimedTournamentX01
+      key={`${tournamentId}:${matchId}`}
+      title={String(tour?.name || "Tournoi")}
+      playerA={nameOf(tour,aId)} playerB={nameOf(tour,bId)}
+      durationSeconds={Math.max(60,Math.min(7200,Number(matchGameRules.timeVictory.durationSeconds)||600))}
+      bestOf={Math.max(1,Math.floor(Number(matchGameRules.bestOf ?? (tour as any)?.settings?.bestOf ?? 1)||1))}
+      unit={matchGameRules.timeVictory.unit === "set" ? "set" : "leg"}
+      onExit={()=>go("tournament_view",{id:tournamentId})}
+      onComplete={(winnerSide:"a"|"b",scoreA:number,scoreB:number,duration:number,details:any)=>void finishAndSubmit({
+        kind:"x01_timed",mode:"x01",winnerId:winnerSide==="a"?aId:bId,scoreA,scoreB,
+        players:[{id:aId,name:nameOf(tour,aId),avatarDataUrl:avatarOf(tour,aId),score:scoreA},{id:bId,name:nameOf(tour,bId),avatarDataUrl:avatarOf(tour,bId),score:scoreB}],
+        summary:{kind:"x01_timed",winnerId:winnerSide==="a"?aId:bId,scoreA,scoreB,durationSeconds:duration,...details},
+        payload:{kind:"x01_timed",winnerId:winnerSide==="a"?aId:bId,scoreA,scoreB,durationSeconds:duration,...details},
+      })}
+    />;
+  }
+
   if (mode === "x01" || mode.includes("x01") || mode.includes("501") || mode.includes("301") || mode === "") {
     const cfgFromTour = (matchGameRules?.x01v3 ?? null) as any;
 

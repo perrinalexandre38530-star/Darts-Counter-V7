@@ -288,6 +288,7 @@ export type TournamentRepechageConfig = {
   bottomPerGroup?: number;
   draw?: "random" | "by_group" | "by_rank" | "same_group";
   bestOf?: number | null;
+  timeVictory?: { mode: "inherit" | "off" | "custom"; durationSeconds: number; unit?: "leg" | "set" };
   finishMode?: "inherit" | "simple" | "double";
   rounds?: 1 | 2;
   name?: string;

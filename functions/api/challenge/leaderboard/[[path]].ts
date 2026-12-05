@@ -1,3 +1,4 @@
+import {ONLINE_PERIODS,onlinePeriodBounds} from '../../../../src/lib/challengeOnlinePeriods.ts';
 // @ts-nocheck
 import {onlineReplayRules,onlineReplaySubmission,compareOnlineBenchmark} from '../../../../src/lib/challengeOnlineReplay.ts';
 import {arcadeOnlineSubmission,arcadeOnlineMin,isReplayOnlineTarget,parseArcadeOnlineKey} from '../../../../src/lib/challengeArcadeOnline.ts';
@@ -228,6 +229,7 @@ async function mapLeaderboard(rows: any[], bucket?: R2Bucket) {
     detailAvailable: row.detail_state === 'available' || Boolean(row.stats_key),
     teamName: clean(team?.name) || null,
     teamLogoUrl: clean(team?.logoUrl) || null,
+    ...(row.verified == null ? {} : {verified:Number(row.verified)===1}),
   });
   }));
 }
@@ -462,7 +464,7 @@ async function submitScope(env: Env, db: D1Database, bucket: R2Bucket | undefine
   const verifiedChain = input?.stats?.chainEvidenceVersion === 1 || input?.stats?.fishEvidenceVersion === 1 || input?.stats?.impactEvidenceVersion === 1 || input?.stats?.arcadeEvidenceVersion === 1;
   if (verifiedChain && receipt && current) return {improved:false,bestScore:Number(current.score),playedCount:Number(current.played_count)};
   const mutations = [];
-  const write = async (statement) => { if (verifiedChain) mutations.push(statement); else await statement.run(); };
+  const write = async (statement) => { mutations.push(statement); };
   const candidate = {
     score: isReplayOnlineTarget(objective.target) ? int(input?.score, 0) : Math.max(0, int(input?.score, 0)),
     darts: Math.max(0, int(input?.darts, 0)),
@@ -551,11 +553,19 @@ async function submitScope(env: Env, db: D1Database, bucket: R2Bucket | undefine
   }
 
   if (!receipt) {
+    await write(db.prepare(`INSERT OR IGNORE INTO challenge_online_attempts(
+      objective_key,scope_key,user_id,match_id,target,rule,visits,set_mode,set_target,leg_mode,leg_target,
+      score,darts,best_streak,accuracy,verified,published_at
+    ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)`).bind(
+      key,scopeKey,userId,matchId,objective.target,objective.rule,objective.visits,
+      objective.setMode||'none',objective.setTarget||0,objective.legMode||'none',objective.legTarget||0,
+      candidate.score,candidate.darts,candidate.bestStreak,candidate.accuracy,verifiedChain?1:0,timestamp,
+    ));
     await write(db.prepare(`INSERT OR IGNORE INTO challenge_submission_receipts(user_id, objective_key, scope_key, match_id, submitted_at) VALUES(?1,?2,?3,?4,?5)`)
       .bind(userId, key, scopeKey, matchId, timestamp));
   }
 
-  if (verifiedChain && mutations.length) await db.batch(mutations);
+  if (mutations.length) await db.batch(mutations);
 
   if (improved && previousStatsKey && previousStatsKey !== statsKey && bucket) {
     // Scope-specific keys: safe to delete the former best detail for this scope.
@@ -722,6 +732,22 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       await db.prepare(`INSERT OR IGNORE INTO challenge_public_rules(objective_key,target,rule,visits,created_by,created_at) VALUES(?1,?2,?3,?4,?5,?6)`).bind(key,r.target,r.rule,r.visits,identity.userId,nowIso()).run();
       return json({ok:true,target:r.target});
     }
+    if (method === 'GET' && parts[0] === 'activity') {
+      const url=new URL(request.url),page=Math.max(0,Math.min(10000,int(url.searchParams.get('page'),0))),size=6;
+      // Only a public score may be displayed. Group hybrid chain categories from one session.
+      const result=await db.prepare(`SELECT s.objective_key,s.target,s.rule,s.visits,s.set_mode,s.set_target,s.leg_mode,s.leg_target,
+        s.score,s.darts,s.best_streak,s.accuracy,s.verified,s.published_at,
+        (SELECT COUNT(*) FROM challenge_online_attempts c WHERE c.scope_key='public' AND c.user_id=s.user_id AND c.match_id=s.match_id) AS objectives,
+        b.display_name,b.avatar_url,b.country_code
+      FROM challenge_online_attempts s JOIN challenge_best_scores b ON b.objective_key=s.objective_key AND b.scope_key=s.scope_key AND b.user_id=s.user_id
+      WHERE s.scope_key='public' AND NOT EXISTS(
+        SELECT 1 FROM challenge_online_attempts c WHERE c.scope_key='public' AND c.user_id=s.user_id AND c.match_id=s.match_id
+          AND (c.published_at<s.published_at OR (c.published_at=s.published_at AND c.objective_key<s.objective_key))
+      ) ORDER BY s.published_at DESC,s.user_id ASC,s.match_id ASC LIMIT ?1 OFFSET ?2`).bind(size+1,page*size).all();
+      const rows=result.results||[];
+      return json({ok:true,events:rows.slice(0,size),hasMore:rows.length>size});
+    }
+
     if (method === 'GET' && parts[0] === 'catalog') {
       const url=new URL(request.url),mode=clean(url.searchParams.get('mode'),'all');
       const page=Math.max(0,Math.min(100000,int(url.searchParams.get('page'),0))),pageSize=8;
@@ -755,7 +781,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       if (!env.USER_DATA_BUCKET) return json({ok:false,code:'challenge_r2_not_configured'},503);
       const body=await request.json();
       if(body.expectedUserId!==identity.userId)return json({ok:false,code:'impact_account_changed'},403);
-      const input={...impactSubmission(body),matchId:body.matchId,displayName:clean(body.displayName,'Joueur'),avatarUrl:body.avatarUrl||null};
+      const input={...impactSubmission(body),matchId:body.matchId,displayName:clean(body.displayName,'Joueur'),avatarUrl:body.avatarUrl||null,countryCode:body.countryCode||null};
       return json({ok:true,...await submitScope(env,db,env.USER_DATA_BUCKET,identity,input,objectiveFrom(input),'public')});
     }
     if (method === 'POST' && parts[0] === 'submit') {
@@ -832,8 +858,35 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       const key = objectiveKey(objective), country = clean(url.searchParams.get('country')).toUpperCase();
       if (country && !/^[A-Z]{2}$/.test(country)) return json({ok:false,code:'invalid_country'},400);
       const page = Math.max(0,Math.min(100000,int(url.searchParams.get('page'),0))), size=8;
-      await importLegacyLeaderboardIfNeeded(env, db, identity, objective, scope.scopeKey);
+      const period=clean(url.searchParams.get('period'),'all')||'all';
+      if(!ONLINE_PERIODS.includes(period))return json({ok:false,code:'invalid_period'},400);
       const ordering=arcadeOnlineMin(objective.target)?'score ASC, accuracy DESC, best_streak DESC, darts ASC':parseArcadeOnlineKey(objective.target)?'score DESC, best_streak DESC, accuracy DESC, darts ASC':'score DESC, accuracy DESC, best_streak DESC, darts ASC';
+      if(period!=='all'){
+        const {start,end}=onlinePeriodBounds(period);
+        const attemptOrdering=ordering.replace(/\b(score|accuracy|best_streak|darts)\b/g,'a.$1');
+        const qualified=`WITH candidates AS (
+          SELECT a.user_id,a.match_id AS best_match_id,a.score,a.darts,a.best_streak,a.accuracy,a.verified,a.published_at AS updated_at,
+            b.display_name,b.avatar_url,b.country_code,
+            COUNT(*) OVER(PARTITION BY a.user_id) AS played_count,
+            ROW_NUMBER() OVER(PARTITION BY a.user_id ORDER BY ${attemptOrdering},a.published_at ASC,a.match_id ASC) AS attempt_rank
+          FROM challenge_online_attempts a JOIN challenge_best_scores b
+          ON b.objective_key=a.objective_key AND b.scope_key=a.scope_key AND b.user_id=a.user_id
+          WHERE a.objective_key=?1 AND a.scope_key=?2 AND (?3='' OR UPPER(b.country_code)=?3) AND a.published_at>=?4 AND a.published_at<=?5
+        ), ranked AS (
+          SELECT *,ROW_NUMBER() OVER(ORDER BY ${ordering},updated_at ASC,user_id ASC) AS standing_rank
+          FROM candidates WHERE attempt_rank=1
+        )`;
+        const args=[key,scope.scopeKey,country,start,end];
+        const [list,mine,totals,countries]=await Promise.all([
+          db.prepare(`${qualified} SELECT * FROM ranked ORDER BY standing_rank LIMIT ?6 OFFSET ?7`).bind(...args,size+1,page*size).all(),
+          db.prepare(`${qualified} SELECT * FROM ranked WHERE user_id=?6`).bind(...args,identity.userId).first(),
+          db.prepare(`${qualified} SELECT COUNT(*) AS participants FROM ranked`).bind(...args).first(),
+          db.prepare(`SELECT DISTINCT UPPER(b.country_code) AS code FROM challenge_online_attempts a JOIN challenge_best_scores b ON b.objective_key=a.objective_key AND b.scope_key=a.scope_key AND b.user_id=a.user_id WHERE a.objective_key=?1 AND a.scope_key=?2 AND a.published_at>=?3 AND a.published_at<=?4 AND LENGTH(b.country_code)=2 ORDER BY code`).bind(key,scope.scopeKey,start,end).all(),
+        ]);
+        const raw=list.results||[],visible=raw.slice(0,size),rows=await mapLeaderboard(visible),personal=mine?(await mapLeaderboard([mine]))[0]:null;
+        return json({ok:true,period,periodStart:start,periodEnd:end,rows:rows.map((r,i)=>({...r,rank:Number(visible[i].standing_rank)})),personal:personal?{...personal,rank:Number(mine.standing_rank)}:null,participants:Number(totals?.participants||0),countries:(countries.results||[]).map(r=>r.code).filter(c=>/^[A-Z]{2}$/.test(c)),hasMore:raw.length>size});
+      }
+      await importLegacyLeaderboardIfNeeded(env, db, identity, objective, scope.scopeKey);
       const base = `WITH ranked AS (SELECT *, ROW_NUMBER() OVER (ORDER BY ${ordering}, updated_at ASC, user_id ASC) AS standing_rank FROM challenge_best_scores WHERE objective_key=?1 AND scope_key=?2 AND (?3='' OR UPPER(country_code)=?3))`;
       const args=[key,scope.scopeKey,country];
       const [list,mine,totals,countries]=await Promise.all([
@@ -845,7 +898,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       const raw=list.results||[], visible=raw.slice(0,size);
       const rows=await mapLeaderboard(visible,env.USER_DATA_BUCKET);
       const personal=mine?(await mapLeaderboard([mine],env.USER_DATA_BUCKET))[0]:null;
-      return json({ok:true,rows:rows.map((r,i)=>({...r,rank:Number((visible[i] as any).standing_rank)})),personal:personal?{...personal,rank:Number((mine as any).standing_rank)}:null,participants:Number((totals as any)?.participants||0),countries:(countries.results||[]).map((r:any)=>r.code).filter((c:any)=>/^[A-Z]{2}$/.test(c)),hasMore:raw.length>size});
+      return json({ok:true,period,rows:rows.map((r,i)=>({...r,rank:Number((visible[i] as any).standing_rank)})),personal:personal?{...personal,rank:Number((mine as any).standing_rank)}:null,participants:Number((totals as any)?.participants||0),countries:(countries.results||[]).map((r:any)=>r.code).filter((c:any)=>/^[A-Z]{2}$/.test(c)),hasMore:raw.length>size});
     }
 
     if (method === 'GET' && parts.length === 0) {

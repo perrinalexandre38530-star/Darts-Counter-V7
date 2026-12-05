@@ -15,6 +15,7 @@ type Props = {
   accent?: string;
   phase?: "all" | "setup" | "hats" | "groups";
   levelPotsEnabled: boolean | null;
+  ratingsLoading?: boolean;
   onLevelPotsEnabledChange: (enabled: boolean) => void;
   groupCountMode: "auto" | "manual";
   onGroupCountModeChange: (value: "auto" | "manual") => void;
@@ -40,7 +41,7 @@ function Medal({ player, size = 39 }: { player: TournamentPlayer; size?: number 
 
 /** Simple seed draw: card actions + a single-step player picker. */
 export default function TournamentGroupDrawEditor({
-  players, groupCount, accent = "#ff7fe2", phase = "all", levelPotsEnabled, onLevelPotsEnabledChange,
+  players, groupCount, accent = "#ff7fe2", phase = "all", levelPotsEnabled, ratingsLoading = false, onLevelPotsEnabledChange,
   groupCountMode, onGroupCountModeChange,
   manualGroupCount, onManualGroupCountChange, autoPlayersPerGroup, onAutoPlayersPerGroupChange,
   mode, onModeChange, assignments, onAssignmentsChange, pots, onPotsChange,
@@ -331,7 +332,7 @@ export default function TournamentGroupDrawEditor({
             Ajuster manuellement
           </button>
         </div>
-        <p className="mss-pot-ratings-note">Classement automatique : moyennes 3 fléchettes connues et niveau estimé des bots. Les profils sans historique restent non classés et passent après les joueurs évalués. Pour corriger un placement, utilise « Ajuster manuellement ».</p>
+        <p className="mss-pot-ratings-note" role="status">{ratingsLoading ? "Chargement des statistiques X01 réelles… La répartition définitive se mettra à jour après le calcul." : "Par niveau : moyenne X01 sur 3 fléchettes issue des parties enregistrées ; bots classés selon leur difficulté. Les profils sans historique X01 restent non classés et passent après les joueurs évalués."}</p>
         <div className="mss-pot-grid">
           {currentPots.map((pot, index) => (
             <article key={pot.id} className="mss-pot-card mss-pot-card-openable"
