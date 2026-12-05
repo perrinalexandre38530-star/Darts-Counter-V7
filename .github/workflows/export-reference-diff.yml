@@ -52,7 +52,13 @@ jobs:
            except Exception as exc:
             metadata.append({'branch':branch,'error':str(exc)})
           out=pathlib.Path('audit');out.mkdir(exist_ok=True)
-          (out/'manifest.json').write_text(json.dumps({'branches':metadata,'changed_blobs':rows},ensure_ascii=False))
+          main_tree=cmd('ls-tree','-r','-z',main).split(b'\0')
+          main_blobs=[]
+          for item in main_tree:
+           if not item: continue
+           meta,name=item.split(b'\t',1)
+           main_blobs.append([name.decode('utf-8','surrogateescape'),meta.split(b' ')[2].decode()])
+          (out/'manifest.json').write_text(json.dumps({'branches':metadata,'changed_blobs':rows,'main_blobs':main_blobs},ensure_ascii=False))
           print('total branches',len(metadata),'rows',len(rows))
           PY
       - name: Upload manifest
