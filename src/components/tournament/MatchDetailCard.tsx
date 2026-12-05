@@ -307,7 +307,7 @@ export default function MatchDetailCard({
         </div>
 
         <div style={{ padding: 18, display: "grid", gap: 16 }}>
-          <div style={{ borderRadius: 22, overflow: "hidden", border: "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(90deg, rgba(14,80,160,0.55) 0%, rgba(15,32,58,0.22) 42%, rgba(84,24,18,0.22) 58%, rgba(177,64,30,0.55) 100%)", padding: 18 }}>
+          <div className="mss-comp-detail-hero" style={{ borderRadius: 22, overflow: "hidden", border: "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(90deg, rgba(14,80,160,0.55) 0%, rgba(15,32,58,0.22) 42%, rgba(84,24,18,0.22) 58%, rgba(177,64,30,0.55) 100%)", padding: 18 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
               <div style={{ fontSize: 11, fontWeight: 1000, letterSpacing: 0.6, color: "#ffd572" }}>{phaseSplit.main}{phaseSplit.sub ? ` · ${phaseSplit.sub}` : ""} · {formatLabel?.includes("Set") ? formatLabel : `${formatLabel || "BO1"} ${hasRealSetBreakdown ? "sets" : "legs"}`}</div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -316,23 +316,23 @@ export default function MatchDetailCard({
 
               </div>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 16, alignItems: "center" }}>
+            <div className="mss-comp-detail-hero-row" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 16, alignItems: "center" }}>
               <div style={{ display: "grid", justifyItems: "center", gap: 10, textAlign: "center" }}>
                 <AvatarCircle name={sideA?.label} avatarUrl={sideA?.player?.avatar || sideA?.player?.avatarDataUrl || sideA?.player?.avatarUrl} dim={sideA?.dim} size={96} />
                 <div>
-                  <div style={{ fontWeight: 1000, fontSize: 22, lineHeight: 1.1, color: done ? winnerA ? "#75f3ac" : "#ff9887" : "#fff" }}>{sideTitle(sideA)}</div>
+                  <div className="mss-comp-detail-hero-name" style={{ fontWeight: 1000, fontSize: 22, lineHeight: 1.1, color: done ? winnerA ? "#75f3ac" : "#ff9887" : "#fff" }}>{sideTitle(sideA)}</div>
                   {sideA?.subtitle ? <div style={{ marginTop: 4, fontSize: 12, opacity: 0.72 }}>{sideA.subtitle}</div> : null}
                 </div>
               </div>
-              <div style={{ minWidth: 140, textAlign: "center" }}>
-                <div style={{ fontSize: 52, lineHeight: 1, fontWeight: 1000, color: done ? "#ffcc6a" : "#ffb347", textShadow: "0 4px 22px rgba(255,140,0,0.42)" }}>{centerScore}</div>
+              <div className="mss-comp-detail-hero-center" style={{ minWidth: 140, textAlign: "center" }}>
+                <div className="mss-comp-detail-hero-score" style={{ fontSize: 52, lineHeight: 1, fontWeight: 1000, color: done ? "#ffcc6a" : "#ffb347", textShadow: "0 4px 22px rgba(255,140,0,0.42)" }}>{centerScore}</div>
                 {hasRealSetBreakdown ? <div className="mss-comp-detail-setscore">{scoreBySet.map(s=><span key={s.key}>Set {s.key} : {s.a}–{s.b}</span>)}</div> : null}
                 <div style={{ marginTop: 8, fontSize: 12, fontWeight: 900, letterSpacing: 1.2, color: "rgba(255,255,255,0.72)" }}>{done ? "SCORE FINAL" : "VS"}</div>
               </div>
               <div style={{ display: "grid", justifyItems: "center", gap: 10, textAlign: "center" }}>
                 <AvatarCircle name={sideB?.label} avatarUrl={sideB?.player?.avatar || sideB?.player?.avatarDataUrl || sideB?.player?.avatarUrl} dim={sideB?.dim} size={96} />
                 <div>
-                  <div style={{ fontWeight: 1000, fontSize: 22, lineHeight: 1.1, color: done ? winnerB ? "#75f3ac" : "#ff9887" : "#fff" }}>{sideTitle(sideB)}</div>
+                  <div className="mss-comp-detail-hero-name" style={{ fontWeight: 1000, fontSize: 22, lineHeight: 1.1, color: done ? winnerB ? "#75f3ac" : "#ff9887" : "#fff" }}>{sideTitle(sideB)}</div>
                   {sideB?.subtitle ? <div style={{ marginTop: 4, fontSize: 12, opacity: 0.72 }}>{sideB.subtitle}</div> : null}
                 </div>
               </div>
@@ -380,7 +380,7 @@ export default function MatchDetailCard({
             <StatTile label="Fléchettes totales" value={historyAvailable ? metricsA.darts+metricsB.darts : "—"}/>
             <StatTile label="Moyenne des joueurs" value={historyAvailable ? fmt((metricsA.avg3+metricsB.avg3)/2,2) : "—"}/>
           </div> : null}
-          {detailTab==="stats" ? <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 14 }}>
+          {detailTab==="stats" ? <div className="mss-comp-detail-stats-grid" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 14 }}>
             <div style={{ borderRadius: 18, border: winnerA ? "1px solid rgba(127,226,169,0.40)" : "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.03))", padding: 14 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
                 <AvatarCircle name={sideA?.label} avatarUrl={sideA?.player?.avatar || sideA?.player?.avatarDataUrl || sideA?.player?.avatarUrl} size={46} />

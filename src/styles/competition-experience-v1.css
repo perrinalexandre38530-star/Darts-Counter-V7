@@ -1356,3 +1356,316 @@
  .mss-competition-refresh .mss-competition-right-content .mss-comp-tournament-phase-picker{gap:4px;}
  .mss-competition-refresh .mss-competition-right-content .mss-comp-tournament-phase-picker>button{min-height:39px;font-size:11px;}
 }
+
+/* P26 — Vue spectateur sur téléphone.
+   L'interface de l'organisateur et la navigation desktop sont conservées.
+   Deux mises en page dédiées : téléphone portrait et téléphone paysage court. */
+.mss-competition-refresh .mss-spectator-mobile-nav { display:none; }
+
+@media (max-width:720px), (orientation:landscape) and (max-height:600px) and (max-width:1024px) {
+  .mss-competition-refresh.mss-competition-view-v3[data-mss-spectator="true"] {
+    width:100%!important;
+    min-width:0!important;
+    margin:0!important;
+    padding:8px max(8px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))!important;
+    height:auto!important;
+    max-height:calc(100dvh - var(--msc-bottom-nav-space,0px))!important;
+    overflow-y:auto!important;
+    overflow-x:hidden!important;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;
+    overscroll-behavior:contain;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-layout,
+  .mss-competition-refresh.mss-competition-view-v3[data-mss-spectator="true"] > .mss-competition-layout {
+    display:block!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    min-height:0!important;
+    width:100%!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-left-navigation {display:none!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-right-content {width:100%!important;min-width:0!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-right-content > .mss-competition-toolbar {display:none!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-mobile-nav {
+    display:flex!important;
+    gap:6px;
+    overflow-x:auto;
+    overflow-y:hidden;
+    overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+    position:sticky;
+    top:0;
+    z-index:30;
+    isolation:isolate;
+    background:rgba(7,15,27,.95);
+    border-radius:12px;
+    backdrop-filter:blur(9px);
+    min-width:0;
+    width:100%;
+    padding:5px 5px 7px;
+    margin:0 0 4px;
+    scroll-snap-type:x proximity;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-mobile-nav::-webkit-scrollbar {display:none;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-mobile-tab {
+    display:flex;align-items:center;justify-content:center;gap:6px;
+    flex:0 0 auto;min-height:43px;min-width:85px;
+    padding:8px 11px;border-radius:12px;
+    border:1px solid rgba(165,188,213,.23);
+    background:linear-gradient(180deg,#1b2c42,#0e1929);
+    color:#c5d5e7;font-size:12px;font-weight:850;
+    line-height:1;cursor:pointer;
+    scroll-snap-align:start;
+    touch-action:pan-x;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-mobile-tab svg {flex:0 0 auto;width:17px;height:17px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-mobile-tab.is-active {
+    background:linear-gradient(120deg,rgba(248,192,87,.26),rgba(176,106,65,.14));
+    border-color:rgba(255,215,119,.7);
+    box-shadow:inset 0 -3px 0 #f4c561;
+    color:#ffe6ae;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-mobile-tab:focus-visible {outline:2px solid #ffcf73;outline-offset:2px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-right-content > .mss-competition-card {
+    padding:10px!important;border-radius:14px!important;
+    margin:0!important;min-width:0!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-right-content > .mss-competition-card > div:first-child {
+    display:none!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-kpis {
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+    gap:5px!important;margin:4px 0 9px!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-kpi {
+    min-width:0;padding:7px 3px!important;border-radius:11px!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-kpi b {font-size:clamp(17px,4vw,25px)!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-kpi span {font-size:clamp(8px,1.8vw,10px)!important;line-height:1.15;white-space:normal!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-home-stage--summary {gap:8px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-home-summary-grid,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-home-insights-grid {
+    gap:8px!important;align-items:stretch;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-home-stage-card {
+    padding:10px!important;min-width:0;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-feature-head {
+    gap:6px!important;margin-bottom:7px!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-feature-head h3 {font-size:15px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-compact-row-main {grid-template-columns:26px minmax(0,1fr) 26px;gap:5px;min-height:32px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-compact-row-score {font-size:15px;min-width:0;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-compact-row-center small {font-size:9px;white-space:normal;text-align:center;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-insight-grid {gap:6px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-insight-card {min-width:0;padding:9px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-insight-card strong {font-size:clamp(16px,4vw,23px)!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-pool-picker,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-group-pills {
+    display:grid!important;grid-template-columns:repeat(auto-fit,minmax(45px,1fr))!important;gap:5px!important;
+    width:100%;max-width:100%;overflow-x:auto;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-subtabs,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-subtabs[aria-label="Contenu des poules"] {
+    display:grid!important;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-round-pills,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-round-pills--wide {display:flex!important;gap:6px!important;overflow-x:auto;flex-wrap:nowrap!important;padding-bottom:4px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-round-pills button {flex:0 0 auto;min-height:39px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-topline {gap:8px!important;align-items:center!important;margin-bottom:5px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-filters,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-cascade {gap:5px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-cascade>button {min-height:39px;font-size:11px;padding:7px 10px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-layout-switch button {min-width:40px;min-height:40px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-count {font-size:10px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-catalog--compact,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-catalog {gap:7px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-duel-card {min-width:0;min-height:140px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-actions button {min-height:40px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-list-person>span {display:block!important;font-size:11px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-list-row,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-list--two-columns .mss-comp-list-row {
+    grid-template-columns: minmax(46px,.55fr) minmax(0,1fr) 46px minmax(0,1fr)!important;
+    padding:7px 5px!important;gap:4px!important;min-height:42px!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-list-row>small{display:none!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-list-label{font-size:9px;overflow-wrap:anywhere;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-list-row>strong{font-size:13px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-list-person {gap:4px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-tournament-bracket-workspace {min-width:0;overflow:hidden;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-bracket-views button {min-height:42px;min-width:44px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-bracket-tree-viewport {max-height:calc(100dvh - 240px);min-height:150px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-bracket-tree-head strong {font-size:11px;white-space:normal;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-dashboard {min-width:0;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-dashboard [role="tablist"] {flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;padding-bottom:5px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-dashboard [role="tablist"] button {white-space:nowrap;min-height:40px;flex:0 0 auto;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-donut-panel {min-width:0;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-comparison-grid,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-charts-grid {gap:8px;}
+  /* Public status: one compact ribbon, no redundant QR control on a phone. */
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-public-info {padding:8px 10px!important;margin:0 0 8px!important;border-radius:12px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-public-info-row {align-items:center!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-public-info-row>div:first-child>div:last-child {display:none;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-public-info-row>div:first-child>b {font-size:11px!important;margin-top:3px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-public-info-actions {display:flex!important;flex:0 0 auto;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-public-info-actions>button:nth-child(2) {display:none!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-public-info-actions>button {font-size:10px!important;min-height:38px!important;}
+}
+
+/* Portrait : header en 2 lignes, rubrique lisible, sections sur une colonne. */
+@media (orientation:portrait) and (max-width:720px) {
+  .mss-competition-refresh.mss-competition-view-v3[data-mss-spectator="true"] > .mss-competition-full-header {
+    display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;
+    grid-template-rows:40px auto!important;
+    min-height:104px!important;height:auto!important;gap:5px 8px!important;
+    padding:9px 10px 11px!important;margin-bottom:8px!important;
+    border-radius:15px!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-back {
+    grid-column:1!important;grid-row:1!important;justify-self:start!important;
+    align-self:center!important;gap:6px!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-back > * {flex:0 0 auto;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-header-qr {width:40px!important;height:40px!important;padding:3px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-center {
+    grid-column:1 / -1!important;grid-row:2!important;
+    justify-self:stretch!important;justify-content:center!important;min-width:0!important;
+    text-align:center!important;gap:6px!important;padding:0 2px!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-logo {display:none!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-name {font-size:clamp(18px,5.3vw,26px)!important;line-height:1.1!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-title-wrap {gap:4px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-subtitle {font-size:10px!important;line-height:1.2;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-tags {gap:4px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-tags span {padding:2px 6px!important;font-size:9px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-home-summary-grid,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-home-insights-grid {
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-compact-columns {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-feature-card {min-width:0!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-round-matches,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-catalog,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-catalog--compact {grid-template-columns:minmax(0,1fr)!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-list--two-columns {grid-template-columns:minmax(0,1fr)!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-comparison-grid,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-charts-grid {grid-template-columns:minmax(0,1fr)!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-records,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-kpis {grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+}
+
+/* Paysage sur téléphone : une ligne d'en-tête courte et 2 colonnes de contenus,
+   sans la sidebar desktop de 222 px qui écrasait la zone du tournoi. */
+@media (orientation:landscape) and (max-height:600px) and (max-width:1024px) {
+  .mss-competition-refresh.mss-competition-view-v3[data-mss-spectator="true"] > .mss-competition-full-header {
+    display:grid!important;grid-template-columns:112px minmax(0,1fr) 14px!important;
+    min-height:62px!important;height:auto!important;
+    gap:7px!important;padding:6px 10px!important;
+    margin-bottom:6px!important;border-radius:13px!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-back {grid-column:1!important;gap:5px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-header-qr {width:42px!important;height:42px!important;padding:3px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-center {grid-column:2!important;justify-content:center!important;gap:7px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-logo {width:37px!important;height:37px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-name {font-size:clamp(17px,3vw,25px)!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-subtitle {font-size:9px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-title-wrap {gap:2px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-header-tags span {font-size:8px!important;padding:2px 5px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-home-summary-grid,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-home-insights-grid {grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-competition-compact-columns {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-round-matches,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-catalog,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-catalog--compact {grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-comp-match-list--two-columns {grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-comparison-grid,
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-charts-grid {grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+}
+
+/* Fiche de match (portail spectateur et interface standard) : ne jamais laisser
+   l'avatar, le score ou les tableaux déborder d'un téléphone. */
+@media (max-width:720px), (orientation:landscape) and (max-height:600px) and (max-width:1024px) {
+  .mss-comp-match-detail-overlay {padding:6px!important;}
+  .mss-comp-match-detail-panel {
+    width:min(100%,100vw - 12px)!important;
+    max-height:calc(100dvh - 12px)!important;
+    border-radius:14px!important;
+    overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+  }
+  .mss-comp-match-detail-panel > div:first-child {padding:9px 10px!important;gap:6px!important;}
+  .mss-comp-match-detail-panel > div:first-child > div:first-child > div:first-child {font-size:15px!important;}
+  .mss-comp-match-detail-panel > div:nth-child(2) {padding:9px!important;gap:9px!important;}
+  .mss-comp-detail-hero {padding:9px!important;border-radius:12px!important;}
+  .mss-comp-detail-hero-row {grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr)!important;gap:5px!important;}
+  .mss-comp-detail-hero-center {min-width:0!important;}
+  .mss-comp-detail-hero-score {font-size:clamp(24px,6vw,39px)!important;white-space:nowrap!important;}
+  .mss-comp-detail-hero-name {font-size:clamp(11px,3vw,16px)!important;overflow-wrap:anywhere;}
+  .mss-comp-detail-tabs {gap:3px;padding:4px;}
+  .mss-comp-detail-tabs button {min-height:48px;gap:2px;padding:3px 0;}
+  .mss-comp-detail-tabs button b {font-size:clamp(8px,2.1vw,11px)!important;}
+  .mss-comp-detail-player-panel {min-height:0;}
+  .mss-comp-detail-player-panel-content {padding:9px;}
+  .mss-comp-detail-visit-grids {gap:8px;}
+  .mss-comp-detail-stats-grid {grid-template-columns:minmax(0,1fr)!important;gap:8px!important;}
+  .mss-comp-detail-chart-panel {padding:10px!important;}
+}
+
+/* Classement spectateur mobile : remplace les 590px de table horizontale
+   par une lecture compacte, sans cacher F et PPR. */
+.mss-competition-refresh .mss-spectator-standings-mobile{display:none;}
+@media (max-width:720px), (orientation:landscape) and (max-height:600px) and (max-width:1024px) {
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standings-desktop{display:none!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standings-mobile{display:grid;gap:7px;min-width:0;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standings-controls{
+    display:flex;align-items:center;gap:8px;min-width:0;padding:2px 0 7px;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standings-controls label{font-size:10px;font-weight:850;color:#9eb4cd;white-space:nowrap;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standings-controls select{flex:1;min-width:0;min-height:39px;border-radius:10px;border:1px solid rgba(255,215,119,.35);background:#142538;color:#fff;padding:6px 9px;font-size:12px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standings-controls button{width:39px;height:39px;border-radius:10px;border:1px solid rgba(255,215,119,.38);background:#192b40;color:#ffcf73;font-size:20px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standings-list{display:grid;gap:5px;min-width:0;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standing-row{
+    display:grid;grid-template-columns:24px minmax(0,1fr) 57px;grid-template-rows:auto auto;
+    align-items:center;gap:4px 7px;min-width:0;
+    padding:9px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.10);
+    background:linear-gradient(100deg,rgba(18,34,52,.95),rgba(8,16,27,.97));
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standing-rank{color:#ffcf73;font-size:14px;text-align:center;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standing-identity{display:flex;align-items:center;gap:8px;min-width:0;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standing-identity>span{font-size:12px;font-weight:900;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standing-points{display:grid;justify-items:end;align-items:center;gap:2px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standing-points strong{font-size:17px;font-weight:1000;color:#7fe2a9;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standing-points small{font-size:8px;color:#a6bad0;font-weight:950;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standing-metrics{grid-column:2 / -1;display:flex;gap:7px;flex-wrap:wrap;min-width:0;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standing-metrics>span{font-size:10px;color:#9aadc2;white-space:nowrap;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standing-metrics b{color:#eaf1f8;font-weight:950;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-bar-row{
+    grid-template-columns:minmax(62px,30%) minmax(0,1fr) auto!important;gap:5px!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-bar-row>span{font-size:10px!important;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-radar-layout{
+    grid-template-columns:minmax(0,1fr)!important;justify-items:center;gap:7px!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-radar-layout>svg{max-width:240px;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-radar-layout>div{width:100%;}
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-duel-row{
+    grid-template-columns:minmax(0,1fr) minmax(105px,40%) minmax(0,1fr)!important;gap:5px!important;padding:8px!important;
+  }
+  .mss-competition-refresh[data-mss-spectator="true"] .mss-stats-duel-row>div{min-width:0;font-size:13px!important;}
+}
+@media (orientation:landscape) and (max-height:600px) and (max-width:1024px) {
+ .mss-competition-refresh[data-mss-spectator="true"] .mss-spectator-standings-list{
+   grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;
+ }
+}
+
+/* Résumé match détaillé : médaillons non tronqués et hauteur resserrée. */
+@media (max-width:720px), (orientation:landscape) and (max-height:600px) and (max-width:1024px) {
+ .mss-comp-detail-hero-row>div:first-child>div:first-child,
+ .mss-comp-detail-hero-row>div:last-child>div:first-child{
+   width:clamp(54px,13vw,74px)!important;height:clamp(54px,13vw,74px)!important;
+ }
+ .mss-comp-detail-hero-row>div:first-child,
+ .mss-comp-detail-hero-row>div:last-child{gap:5px!important;min-width:0!important;}
+}

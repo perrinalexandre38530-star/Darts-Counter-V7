@@ -1852,6 +1852,7 @@ function StandingsTable({
   averageMode = false,
   matches = [],
   dartsMode = false,
+  mobileSpectator = false,
 }: {
   rows: any[];
   playersById: Record<string, any>;
@@ -1859,6 +1860,7 @@ function StandingsTable({
   averageMode?: boolean;
   matches?: any[];
   dartsMode?: boolean;
+  mobileSpectator?: boolean;
 }) {
   const [sortColumn,setSortColumn]=React.useState('rank');
   const [sortAsc,setSortAsc]=React.useState(false);
@@ -1886,7 +1888,7 @@ function StandingsTable({
   const sortedRows = averageMode ? sortAverageStandingsRows(withPointsAverage(rows || [])) : (rows || []);
   const eligibleRows = averageMode ? sortedRows.filter((r: any) => getPlayedCount(r) >= AVERAGE_STANDINGS_MIN_PLAYED) : sortedRows;
   const baseRows = averageMode && eligibleRows.length > 0 ? eligibleRows : sortedRows;
-  const displayRows = React.useMemo(()=>sortColumn==='rank'?baseRows:baseRows.slice().sort((a:any,b:any)=>{
+  const displayRows = React.useMemo(()=>sortColumn==='rank'?(sortAsc?baseRows.slice().reverse():baseRows):baseRows.slice().sort((a:any,b:any)=>{
     const va=metricFor(a,sortColumn),vb=metricFor(b,sortColumn);
     return (sortAsc?va-vb:vb-va)||String(a.name||playersById[String(a.id)]?.name||'').localeCompare(String(b.name||playersById[String(b.id)]?.name||''));
   }),[baseRows,sortColumn,sortAsc,dartMetrics,playersById]);
@@ -1915,8 +1917,49 @@ function StandingsTable({
   const right: React.CSSProperties = { textAlign: "right", whiteSpace: "nowrap" };
 
   return (
+    <>
+      {mobileSpectator ? (
+        <section className="mss-spectator-standings-mobile" aria-label="Classement accessible sur téléphone">
+          <div className="mss-spectator-standings-controls">
+            <label htmlFor="mss-mobile-standings-sort">Trier par</label>
+            <select id="mss-mobile-standings-sort" value={sortColumn} onChange={(event) => {setSortColumn(event.target.value);setSortAsc(false);}}>
+              <option value="rank">Classement</option>
+              <option value="points">Points</option>
+              <option value="played">Matchs joués</option>
+              <option value="wins">Victoires</option>
+              <option value="diff">Différence</option>
+              {dartsMode ? <option value="darts">Fléchettes</option> : null}
+              {dartsMode ? <option value="ppr">PPR</option> : null}
+            </select>
+            <button type="button" onClick={() => setSortAsc((value) => !value)} aria-label="Inverser le tri" title="Inverser le tri">{sortAsc ? "↑" : "↓"}</button>
+          </div>
+          <div className="mss-spectator-standings-list">
+            {displayRows.map((r: any, idx: number) => {
+              const player = playersById[String(r.id)] || {};
+              const avatar = player.avatarDataUrl || player.avatar || player.avatarUrl || null;
+              const darts = dartMetrics.get(String(r.id))?.darts || 0;
+              const ppr = metricFor(r, 'ppr');
+              return <div key={`mobile-rank-${String(r.id)}`} className="mss-spectator-standing-row">
+                <strong className="mss-spectator-standing-rank">{idx + 1}</strong>
+                <div className="mss-spectator-standing-identity">
+                  <AvatarCircle name={player.name || "Joueur"} avatarUrl={avatar} size={33}/>
+                  <span>{player.name || "Joueur"}</span>
+                </div>
+                <div className="mss-spectator-standing-points"><strong>{r.points ?? 0}</strong><small>PTS</small></div>
+                <div className="mss-spectator-standing-metrics">
+                  <span><b>{getPlayedCount(r)}</b> J</span>
+                  <span><b>{r.wins ?? 0}</b> V</span>
+                  <span><b>{(r.scored ?? 0) - (r.conceded ?? 0)}</b> Δ</span>
+                  {dartsMode ? <span><b>{darts || "—"}</b> F</span> : null}
+                  {dartsMode ? <span><b>{ppr ? ppr.toFixed(2) : "—"}</b> PPR</span> : null}
+                </div>
+              </div>;
+            })}
+          </div>
+        </section>
+      ) : null}
     <div
-      className="dc-scroll-thin mss-competition-standings-table"
+      className={`dc-scroll-thin mss-competition-standings-table${mobileSpectator ? " mss-spectator-standings-desktop" : ""}`}
       style={{
         width: "100%",
         overflowX: "auto",
@@ -2031,6 +2074,7 @@ function StandingsTable({
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
@@ -6041,6 +6085,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
       className={`container ${isChallengeCompetition ? "chv-page" : "mss-competition-refresh mss-competition-view-v3"}`}
       data-mss-match-art={getTournamentSport(tour) === "darts" ? "darts" : "neutral"}
       data-mss-active-tab={tab}
+      data-mss-spectator={publicSpectator ? "true" : "false"}
       style={{ padding: 16, paddingBottom: 96, color: "#f5f5f7" }}
     >
       <style>{CHALLENGE_VIEW_CSS}</style>
@@ -6106,14 +6151,14 @@ async function createSyntheticHistoryForSimulation(args: any) {
       ) : null}
 
       {sharedEntry && tour ? (
-        <section style={{marginBottom:12,borderRadius:18,border:"1px solid rgba(79,180,255,.26)",background:"linear-gradient(180deg,rgba(4,10,18,.995),rgba(3,6,11,.995))",padding:12,boxShadow:"0 16px 36px rgba(0,0,0,.5)"}}>
-          <div style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"flex-start"}}>
+        <section className={publicSpectator ? "mss-spectator-public-info" : ""} style={{marginBottom:12,borderRadius:18,border:"1px solid rgba(79,180,255,.26)",background:"linear-gradient(180deg,rgba(4,10,18,.995),rgba(3,6,11,.995))",padding:12,boxShadow:"0 16px 36px rgba(0,0,0,.5)"}}>
+          <div className="mss-spectator-public-info-row" style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"flex-start"}}>
             <div>
               <span style={{display:"inline-flex",padding:"4px 7px",borderRadius:999,border:"1px solid rgba(79,180,255,.34)",background:"rgba(79,180,255,.08)",color:"#7bc8ff",fontSize:7.2,fontWeight:1000}}>● SUIVI PUBLIC</span>
               <b style={{display:"block",fontSize:12,marginTop:6}}>Consultation depuis le lien de la compétition</b>
               <div style={{fontSize:8.2,opacity:.64,marginTop:3}}>Classements, objectifs et résultats se mettent à jour automatiquement.</div>
             </div>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(3,auto)",gap:5}}>
+            <div className="mss-spectator-public-info-actions" style={{display:"grid",gridTemplateColumns:"repeat(3,auto)",gap:5}}>
               <button type="button" onClick={()=>void refreshPublicCompetition()} disabled={publicRefreshing||!isOnlineCompetition} style={{minWidth:74,minHeight:32,borderRadius:10,border:"1px solid rgba(79,180,255,.28)",background:"rgba(8,35,58,.92)",color:"#fff",fontSize:7.1,fontWeight:1000,opacity:publicRefreshing?.55:1}}>{publicRefreshing?"SYNC…":"↻ ACTUALISER"}</button>
               <button type="button" onClick={()=>void openCompetitionQr()} disabled={shareQrBusy} style={{minWidth:42,minHeight:32,borderRadius:10,border:"1px solid rgba(255,207,115,.24)",background:"rgba(72,49,8,.48)",color:"#ffcf73",fontSize:7.1,fontWeight:1000,opacity:shareQrBusy?.55:1}}>{shareQrBusy?"…":"QR"}</button>
               {!readOnlyPublicEntry && !currentTournamentPlayer ? <button type="button" onClick={()=>void togglePublicFollow()} disabled={!isOnlineCompetition} style={{minWidth:68,minHeight:32,borderRadius:10,border:`1px solid ${currentFollower?"rgba(101,230,162,.28)":"rgba(79,180,255,.28)"}`,background:currentFollower?"rgba(14,62,43,.72)":"rgba(8,35,58,.72)",color:currentFollower?"#9cf1c0":"#9fd8ff",fontSize:7.1,fontWeight:1000}}>{currentFollower?"✓ SUIVIE":"☆ SUIVRE"}</button> : null}
@@ -6167,6 +6212,21 @@ async function createSyntheticHistoryForSimulation(args: any) {
           </aside>
         ) : null}
         <main className="mss-competition-right-content" aria-label="Contenu de la rubrique">
+
+      {/* Navigation spectateur lisible sur téléphone : portraits ET paysages courts.
+          La colonne de navigation desktop reste inchangée. */}
+      {publicSpectator && !isChallengeCompetition ? (
+        <nav className="mss-spectator-mobile-nav" aria-label="Navigation spectateur" role="tablist">
+          {TABS.map((key: string) => (
+            <button type="button" key={`spectator-${key}`} role="tab" aria-selected={tab === key}
+              className={`mss-spectator-mobile-tab${tab === key ? " is-active" : ""}`}
+              onClick={() => setTab(key)}>
+              <Icon name={({home:"home",matches:"matches",pools:"pools",standings:"standings",bracket:"bracket",stats:"stats",spectator:"qrcode",linked:"results"} as Record<string,string>)[key] || "home"} color={tab === key ? "#ffd782" : "#b0c1d3"}/>
+              <span>{tabLabel[key] || key}</span>
+            </button>
+          ))}
+        </nav>
+      ) : null}
 
       {/* NAVIGATION PRINCIPALE : titre supprimé, icônes intégrées à la place */}
       <div className={isChallengeCompetition ? "" : "mss-competition-toolbar"} style={{ display: "grid", gridTemplateColumns: isChallengePerformanceCompetition ? "minmax(0, 1fr)" : "minmax(0, 1fr) 52px", alignItems: "center", gap: 8 }}>
@@ -6705,7 +6765,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     <MiniBadge label={isLeagueMulti ? "Parties liées" : "Matchs"} value={isLeagueMulti ? linkedHistoryMatches.length : byPhase.groups.length} accent={TAB_COLORS.standings} />
                     <button type="button" onClick={loadAttachableHistory} style={{ borderRadius: 999, border: "1px solid rgba(255,207,87,.45)", background: "rgba(255,207,87,.10)", color: "#ffcf57", fontWeight: 950, padding: "8px 10px", cursor: "pointer" }}>+ Partie jouée</button>
                   </div>
-                  <StandingsTable rows={isLeagueMulti ? linkedMultiStandings : computeStandings(Object.keys(playersById), byPhase.groups, isLeagueFree ? 3 : 2)} playersById={playersById} accent={TAB_COLORS.standings} averageMode={isAveragePointsLeague} dartsMode={getTournamentSport(tour)==='darts'} matches={detailedStatsMatches.filter((m:any)=>byPhase.groups.some((g:any)=>g.id===m.id))} />
+                  <StandingsTable rows={isLeagueMulti ? linkedMultiStandings : computeStandings(Object.keys(playersById), byPhase.groups, isLeagueFree ? 3 : 2)} playersById={playersById} accent={TAB_COLORS.standings} averageMode={isAveragePointsLeague} dartsMode={getTournamentSport(tour)==='darts'} mobileSpectator={publicSpectator} matches={detailedStatsMatches.filter((m:any)=>byPhase.groups.some((g:any)=>g.id===m.id))} />
                 </>
               ) : (
                 <div className="mss-comp-rank-workspace">
@@ -6728,7 +6788,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <StandingsTable rows={standingsScope==="overall"
                     ? computeStandings(Object.keys(playersById),byPhase.groups,2,poolRankingRules)
                     : rrStandingsByGroup[activeGroupIdx] || []}
-                    playersById={playersById} accent={TAB_COLORS.standings} dartsMode={getTournamentSport(tour)==='darts'} matches={detailedStatsMatches.filter((m:any)=>standingsScope==='overall'?byPhase.groups.some((g:any)=>g.id===m.id):(rrMatchesByGroup[activeGroupIdx]||[]).some((g:any)=>g.id===m.id))}/>
+                    playersById={playersById} accent={TAB_COLORS.standings} dartsMode={getTournamentSport(tour)==='darts'} mobileSpectator={publicSpectator} matches={detailedStatsMatches.filter((m:any)=>standingsScope==='overall'?byPhase.groups.some((g:any)=>g.id===m.id):(rrMatchesByGroup[activeGroupIdx]||[]).some((g:any)=>g.id===m.id))}/>
                 </div>
               )}
             </Card>
@@ -6778,7 +6838,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                         <div className="mss-comp-consolation-counts"><span>{entrants.length} participants</span><span>{rep.filter((m:any)=>m.status === "done").length}/{rep.length} terminés</span></div>
                         <div className="mss-comp-consolation-table">
                           <StandingsTable rows={computeStandings(entrants,rep,0,(tour as any)?.repechage?.standingsRules || (tour?.stages?.[0] as any)?.standingsRules || (tour?.meta as any)?.poolStandingsRules)}
-                            playersById={playersById} accent={TAB_COLORS.repechage} dartsMode={getTournamentSport(tour)==='darts'} matches={detailedStatsMatches.filter((m:any)=>rep.some((r:any)=>r.id===m.id))}/>
+                            playersById={playersById} accent={TAB_COLORS.repechage} dartsMode={getTournamentSport(tour)==='darts'} mobileSpectator={publicSpectator} matches={detailedStatsMatches.filter((m:any)=>rep.some((r:any)=>r.id===m.id))}/>
                         </div>
                         {rounds.map((round:any)=><section className="mss-comp-consolation-round" key={round}>
                           <strong>R{Number(round)+1}</strong>
