@@ -1,7 +1,9 @@
 import React from "react";
+import { History } from "../../lib/history";
 
 type Props = {
   match: any;
+  historyMatchId?: string;
   playersById: Record<string, any>;
   allMatches: any[];
   score?: { a: number; b: number } | null;
@@ -181,12 +183,21 @@ function CompareRow({ label, a, b, accentA = "#5cc8ff", accentB = "#ffb347", suf
   );
 }
 
+function DetailTabIcon({name}:{name:string}) {
+  const common={width:21,height:21,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.9,strokeLinecap:"round" as const,strokeLinejoin:"round" as const,role:"presentation"};
+  if(name==="summary") return <svg {...common}><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h7M7 17h5"/></svg>;
+  if(name==="stats") return <svg {...common}><path d="M5 20V12M10 20V5M15 20v-9M20 20V8"/></svg>;
+  if(name==="legs") return <svg {...common}><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/></svg>;
+  return <svg {...common}><path d="M3 19V5M3 19h18M6 15l4-5 4 2 5-7"/><circle cx="10" cy="10" r="1" fill="currentColor"/><circle cx="19" cy="5" r="1" fill="currentColor"/></svg>;
+}
+
 function sideTitle(side: any) {
   return side?.label || "Joueur";
 }
 
 export default function MatchDetailCard({
   match,
+  historyMatchId,
   playersById,
   allMatches,
   score,
@@ -197,6 +208,22 @@ export default function MatchDetailCard({
   onPlay,
   onOpenResult,
 }: Props) {
+  const [detailTab, setDetailTab] = React.useState<"summary" | "stats" | "legs" | "charts">("summary");
+  const [storedHistory, setStoredHistory] = React.useState<any>(null);
+  const [historyLoading, setHistoryLoading] = React.useState(false);
+  React.useEffect(() => {
+    let alive = true;
+    setDetailTab("summary");
+    setStoredHistory(null);
+    if (!historyMatchId) return () => { alive = false; };
+    setHistoryLoading(true);
+    void (History as any).get(String(historyMatchId)).then((record: any) => {
+      if (alive) setStoredHistory(record || null);
+    }).catch((e:any) => {
+      if (alive) console.warn("[MatchDetailCard] Historique indisponible",e);
+    }).finally(() => { if (alive) setHistoryLoading(false); });
+    return () => { alive = false; };
+  }, [historyMatchId, match?.id]);
   if (!match) return null;
 
   const status = String(match?.status || "pending");
@@ -214,8 +241,8 @@ export default function MatchDetailCard({
   const badgeLabel = done ? "TERMINÉ" : running ? "EN COURS" : playable ? "À JOUER" : "ATTENTE";
   const phaseSplit = splitPhaseLabel(phaseLabel);
 
-  const summary = extractSummary(match);
-  const legs = extractLegs(match, summary);
+  const summary = storedHistory?.summary || storedHistory?.payload?.summary || extractSummary(match);
+  const legs = extractLegs(storedHistory || match, summary);
   const setsWonA = readFromMap(summary?.setsWon, aId);
   const setsWonB = readFromMap(summary?.setsWon, bId);
   const legsWonA = readFromMap(summary?.legsWon, aId) ?? score?.a ?? null;
@@ -229,6 +256,18 @@ export default function MatchDetailCard({
     return acc;
   }, {});
   const groupKeys = Object.keys(groupedLegs).sort((a, b) => n(a, 1) - n(b, 1));
+  const hasRealSetBreakdown = legs.some((leg:any) => leg?.setNo != null) && groupKeys.length > 1;
+  const scoreBySet = groupKeys.map(key => {
+    const group = groupedLegs[key] || [];
+    return {key, a: group.filter((leg:any)=>String(leg.winnerId)===aId).length, b:group.filter((leg:any)=>String(leg.winnerId)===bId).length};
+  });
+  const perLegAvgs = legs.map((leg:any,idx:number)=>({index:idx+1,a:Number(leg?.summary?.perPlayer?.[aId]?.avg3||leg?.summary?.avg3ByPlayer?.[aId]||0),b:Number(leg?.summary?.perPlayer?.[bId]?.avg3||leg?.summary?.avg3ByPlayer?.[bId]||0)}));
+  const historyAvailable = !!summary && !!legs.length;
+  const graphValues = perLegAvgs.map(v=>[v.a,v.b]).flat();
+  const graphMax = Math.max(100, ...graphValues);
+  const graphCoords = (key:"a"|"b") => perLegAvgs.map((r,i)=>`${30+(i*580/Math.max(1,perLegAvgs.length-1))},${166-(r[key]/graphMax)*140}`).join(" ");
+  const allVisitsA = summary?.visitsHistoryByPlayer?.[aId] || summary?.perPlayer?.[aId]?.visitsHistory || [];
+  const allVisitsB = summary?.visitsHistoryByPlayer?.[bId] || summary?.perPlayer?.[bId]?.visitsHistory || [];
 
   const centerScore = score ? `${score?.a ?? 0} - ${score?.b ?? 0}` : "VS";
   const updatedLabel = match?.updatedAt ? `Dernière activité • ${new Date(match.updatedAt).toLocaleDateString("fr-FR")} ${new Date(match.updatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}` : "Match du tournoi";
@@ -262,43 +301,77 @@ export default function MatchDetailCard({
         <div style={{ padding: 18, display: "grid", gap: 16 }}>
           <div style={{ borderRadius: 22, overflow: "hidden", border: "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(90deg, rgba(14,80,160,0.55) 0%, rgba(15,32,58,0.22) 42%, rgba(84,24,18,0.22) 58%, rgba(177,64,30,0.55) 100%)", padding: 18 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
-              <div style={{ fontSize: 11, fontWeight: 1000, letterSpacing: 0.6, color: "#ffd572" }}>{phaseSplit.main}{phaseSplit.sub ? ` · ${phaseSplit.sub}` : ""}</div>
+              <div style={{ fontSize: 11, fontWeight: 1000, letterSpacing: 0.6, color: "#ffd572" }}>{phaseSplit.main}{phaseSplit.sub ? ` · ${phaseSplit.sub}` : ""} · {formatLabel?.includes("Set") ? formatLabel : `${formatLabel || "BO1"} ${hasRealSetBreakdown ? "sets" : "legs"}`}</div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 {formatLabel ? <span style={{ padding: "5px 9px", borderRadius: 999, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(0,0,0,0.28)", fontSize: 10.5, fontWeight: 900 }}>{formatLabel}</span> : null}
                 {setsWonA != null || setsWonB != null ? <span style={{ padding: "5px 9px", borderRadius: 999, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(0,0,0,0.28)", fontSize: 10.5, fontWeight: 900 }}>Sets {setsWonA ?? 0} - {setsWonB ?? 0}</span> : null}
-                {legsWonA != null || legsWonB != null ? <span style={{ padding: "5px 9px", borderRadius: 999, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(0,0,0,0.28)", fontSize: 10.5, fontWeight: 900 }}>Manches {legsWonA ?? 0} - {legsWonB ?? 0}</span> : null}
+
               </div>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 16, alignItems: "center" }}>
               <div style={{ display: "grid", justifyItems: "center", gap: 10, textAlign: "center" }}>
                 <AvatarCircle name={sideA?.label} avatarUrl={sideA?.player?.avatar || sideA?.player?.avatarDataUrl || sideA?.player?.avatarUrl} dim={sideA?.dim} size={96} />
                 <div>
-                  <div style={{ fontWeight: 1000, fontSize: 22, lineHeight: 1.1 }}>{sideTitle(sideA)}</div>
+                  <div style={{ fontWeight: 1000, fontSize: 22, lineHeight: 1.1, color: done ? winnerA ? "#75f3ac" : "#ff9887" : "#fff" }}>{sideTitle(sideA)}</div>
                   {sideA?.subtitle ? <div style={{ marginTop: 4, fontSize: 12, opacity: 0.72 }}>{sideA.subtitle}</div> : null}
                 </div>
               </div>
               <div style={{ minWidth: 140, textAlign: "center" }}>
                 <div style={{ fontSize: 52, lineHeight: 1, fontWeight: 1000, color: done ? "#ffcc6a" : "#ffb347", textShadow: "0 4px 22px rgba(255,140,0,0.42)" }}>{centerScore}</div>
+                {hasRealSetBreakdown ? <div className="mss-comp-detail-setscore">{scoreBySet.map(s=><span key={s.key}>Set {s.key} : {s.a}–{s.b}</span>)}</div> : null}
                 <div style={{ marginTop: 8, fontSize: 12, fontWeight: 900, letterSpacing: 1.2, color: "rgba(255,255,255,0.72)" }}>{done ? "SCORE FINAL" : "VS"}</div>
               </div>
               <div style={{ display: "grid", justifyItems: "center", gap: 10, textAlign: "center" }}>
                 <AvatarCircle name={sideB?.label} avatarUrl={sideB?.player?.avatar || sideB?.player?.avatarDataUrl || sideB?.player?.avatarUrl} dim={sideB?.dim} size={96} />
                 <div>
-                  <div style={{ fontWeight: 1000, fontSize: 22, lineHeight: 1.1 }}>{sideTitle(sideB)}</div>
+                  <div style={{ fontWeight: 1000, fontSize: 22, lineHeight: 1.1, color: done ? winnerB ? "#75f3ac" : "#ff9887" : "#fff" }}>{sideTitle(sideB)}</div>
                   {sideB?.subtitle ? <div style={{ marginTop: 4, fontSize: 12, opacity: 0.72 }}>{sideB.subtitle}</div> : null}
                 </div>
               </div>
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 10 }}>
-            <StatTile label="Statut" value={badgeLabel} accent={badgeColor} />
-            <StatTile label="Vainqueur" value={done ? (playersById?.[winnerId]?.name || "—") : "À venir"} accent="#7fe2a9" />
-            <StatTile label="Best checkout" value={Math.max(metricsA.bestCheckout, metricsB.bestCheckout) || "—"} accent="#ffb347" />
-            <StatTile label="Best visit" value={Math.max(metricsA.bestVisit, metricsB.bestVisit) || "—"} accent="#5cc8ff" />
+          <div className="mss-comp-detail-player-stats">
+            {([{
+              side:sideA,metrics:metricsA,winner:winnerA,color:"#52c9ff",
+            },{
+              side:sideB,metrics:metricsB,winner:winnerB,color:"#ffb25a",
+            }] as any[]).map((player, index) => {
+              const portrait=player.side?.player?.avatarDataUrl || player.side?.player?.avatar || player.side?.player?.avatarUrl;
+              return <div key={index} className="mss-comp-detail-player-panel" style={{borderColor:done ? player.winner?"rgba(117,243,172,.48)":"rgba(255,145,112,.38)" : `${player.color}44`}}>
+                {portrait ? <img className="mss-comp-detail-zoom-avatar" src={portrait} alt=""/> : null}
+                <div className="mss-comp-detail-player-panel-content">
+                  <span className="mss-comp-detail-player-panel-label" style={{color:done?player.winner?"#75f3ac":"#ff9887":player.color}}>{done?player.winner?"VAINQUEUR":"FINALISTE":`JOUEUR ${index+1}`}</span>
+                  <strong className="mss-comp-detail-player-panel-name">{player.side.label}</strong>
+                  <div className="mss-comp-detail-big-values">
+                    <div><small>AVG/3</small><strong style={{color:player.color}}>{historyAvailable ? fmt(player.metrics.avg3,2) : "—"}</strong></div>
+                    <div><small>FLÉCHETTES</small><strong style={{color:player.color}}>{historyAvailable ? player.metrics.darts : "—"}</strong></div>
+                    <div><small>MEILLEURE VOLÉE</small><strong style={{color:player.color}}>{historyAvailable ? player.metrics.bestVisit : "—"}</strong></div>
+                    <div><small>CHECKOUT</small><strong style={{color:player.color}}>{historyAvailable ? player.metrics.bestCheckout || "—" : "—"}</strong></div>
+                  </div>
+                </div>
+              </div>;
+            })}
           </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 14 }}>
+          <nav className="mss-comp-detail-tabs" aria-label="Rubriques du match">
+            {([["summary","Résumé","home"],["stats","Statistiques","stats"],["legs","Sets / Legs","matches"],["charts","Graphiques","standings"]] as any[]).map(([key,label,icon])=>
+              <button type="button" className={detailTab===key?"active":""} key={key} onClick={()=>setDetailTab(key)} aria-pressed={detailTab===key}>
+                <DetailTabIcon name={key}/><b>{label}</b>
+              </button>
+            )}
+          </nav>
+          {historyLoading ? <div className="mss-comp-detail-loading">Chargement des données détaillées…</div> : null}
+          {detailTab==="summary" ? <div className="mss-comp-detail-summary-grid">
+            <StatTile label="Statut" value={badgeLabel} accent={badgeColor}/>
+            <StatTile label="Vainqueur" value={done ? playersById?.[winnerId]?.name || "—" : "À venir"} accent="#75f3ac"/>
+            <StatTile label="Meilleure descente" value={historyAvailable ? Math.max(metricsA.bestCheckout,metricsB.bestCheckout) || "—" : "—"} accent="#ffb347"/>
+            <StatTile label="Meilleure volée" value={historyAvailable ? Math.max(metricsA.bestVisit,metricsB.bestVisit) : "—"} accent="#5cc8ff"/>
+            <StatTile label="Manches jouées" value={historyAvailable ? legs.length : "—"}/>
+            <StatTile label="Sets joués" value={historyAvailable && hasRealSetBreakdown ? groupKeys.length : "—"}/>
+            <StatTile label="Fléchettes totales" value={historyAvailable ? metricsA.darts+metricsB.darts : "—"}/>
+            <StatTile label="Moyenne des joueurs" value={historyAvailable ? fmt((metricsA.avg3+metricsB.avg3)/2,2) : "—"}/>
+          </div> : null}
+          {detailTab==="stats" ? <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 14 }}>
             <div style={{ borderRadius: 18, border: winnerA ? "1px solid rgba(127,226,169,0.40)" : "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.03))", padding: 14 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
                 <AvatarCircle name={sideA?.label} avatarUrl={sideA?.player?.avatar || sideA?.player?.avatarDataUrl || sideA?.player?.avatarUrl} size={46} />
@@ -324,9 +397,9 @@ export default function MatchDetailCard({
                 {done ? "Tous les détails disponibles ci-dessous : sets, manches, darts et principaux records par joueur." : "Le détail complet s’enrichira une fois le match lancé ou terminé."}
               </div>
             </div>
-          </div>
+          </div> : null}
 
-          <div style={{ borderRadius: 18, border: "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02))", padding: 14 }}>
+          {detailTab==="legs" ? <div style={{ borderRadius: 18, border: "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02))", padding: 14 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
               <div>
                 <div style={{ fontSize: 11, fontWeight: 1000, letterSpacing: 0.6, color: "#ffcf57" }}>DÉROULÉ DU MATCH</div>
@@ -380,7 +453,22 @@ export default function MatchDetailCard({
                 );
               })}
             </div>}
-          </div>
+          </div> : null}
+
+          {detailTab==="charts" ? <div className="mss-comp-detail-chart-panel">
+            <h3>Évolution AVG/3 par leg</h3>
+            {perLegAvgs.length ? <svg viewBox="0 0 640 190" width="100%" role="img" aria-label="Courbes des moyennes des deux joueurs par manche">
+              {[0,1,2,3,4].map(t=><g key={t}><line x1="30" x2="610" y1={166-t*35} y2={166-t*35} stroke="rgba(255,255,255,.14)" strokeDasharray="4 5"/><text x="4" y={169-t*35} fill="#b9cddd" fontSize="11">{Math.round(graphMax*t/4)}</text></g>)}
+              <polyline fill="none" stroke="#52c9ff" strokeWidth="3" strokeLinejoin="round" points={graphCoords("a")}/>
+              <polyline fill="none" stroke="#ffb25a" strokeWidth="3" strokeLinejoin="round" points={graphCoords("b")}/>
+              {perLegAvgs.map((r,i)=><g key={i}><circle cx={30+i*580/Math.max(1,perLegAvgs.length-1)} cy={166-(r.a/graphMax)*140} r="4" fill="#52c9ff"/><circle cx={30+i*580/Math.max(1,perLegAvgs.length-1)} cy={166-(r.b/graphMax)*140} r="4" fill="#ffb25a"/></g>)}
+            </svg> : <p>Aucune moyenne de leg enregistrée.</p>}
+            <div className="mss-comp-chart-legend"><span style={{color:"#52c9ff"}}>● {sideA.label}</span><span style={{color:"#ffb25a"}}>● {sideB.label}</span></div>
+            <h3>Comparaison des performances</h3>
+            {[ ["Moyenne / 3",metricsA.avg3,metricsB.avg3], ["Fléchettes",metricsA.darts,metricsB.darts], ["Visites",metricsA.visits,metricsB.visits], ["Meilleure volée",metricsA.bestVisit,metricsB.bestVisit], ["Checkout",metricsA.bestCheckout,metricsB.bestCheckout] ].map(([label,a,b]:any)=><div key={label} className="mss-comp-compare-bars"><span>{label}</span><div><i style={{width:`${Math.round((a / Math.max(1,a,b))*100)}%`,background:"#52c9ff"}}/><i style={{width:`${Math.round((b / Math.max(1,a,b))*100)}%`,background:"#ffb25a"}}/></div><b>{historyAvailable ? `${fmt(a)} / ${fmt(b)}` : "—"}</b></div>)}
+            <h3>Historique des volées</h3>
+            <div className="mss-comp-detail-visit-grids">{[[sideA.label,allVisitsA],[sideB.label,allVisitsB]].map(([name,visits]:any)=><div key={name}><b>{name}</b>{Array.isArray(visits)&&visits.length?visits.map((visit:any,i:number)=><div key={i}><span>Volée {i+1}</span><strong>{String(visit?.score ?? visit?.total ?? "—")}</strong><small>{Array.isArray(visit?.darts)?visit.darts.map((d:any)=>typeof d==="string"?d:d?.label||"—").join(" · "):""}</small></div>):<p>Aucune volée enregistrée.</p>}</div>)}</div>
+          </div> : null}
 
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <button

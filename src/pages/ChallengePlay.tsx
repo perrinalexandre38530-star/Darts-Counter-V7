@@ -1,3 +1,6 @@
+import {legacyOnlineKey,legacyOnlineSubmission} from '../lib/challengeLegacyOnline';
+import {compareOnlineBenchmark} from '../lib/challengeOnlineReplay';
+import {submitLegacyCloud,finishOnlineDuelCloud} from '../lib/challengeCloudflareApi';
 import { publishCoachSnapshot } from "../awena/AwenaCoachP16";
 import React from 'react';
 import ChallengeArcadePlay from './ChallengeArcadePlay';
@@ -22,6 +25,7 @@ import { saveTrainingChallengeDraft, clearTrainingChallengeDraft } from '../trai
 import {
  fetchChallengeLeaderboard,
  getChallengeOnlineUserId,
+ publishChallengeAccountIdentity,
  listChallengeTeamScopes,
  challengeTeamsForProfile,
  syncChallengeHistoricalScores,
@@ -542,6 +546,14 @@ function LegacyChallengePlay({go,params,onCompetitionFinish}:{go:(t:any,p?:any)=
  const resumePayload=resumeRecord?.decoded||resumeRecord?.payload||resumeRecord?.resume?.livePayload||{};
  const resumeSnapshot=params?.snapshot||resumeRecord?.resume?.state||resumePayload?.state||resumePayload?.snapshot||null;
  const cfg:ChallengeConfigData=params?.config||resumeRecord?.resume?.config||resumePayload?.config||{target:'20',visits:30,rule:'all',playerIds:[],teamIds:[],participantMode:'players',participantSource:'direct',configMode:'guided',matchMode:'solo'};
+ const verifiedTarget=legacyOnlineKey(cfg);
+ const duelId=String((cfg as any).onlineDuelId||'');
+ const replayTarget=String((cfg as any).onlineReplayTarget||'');
+ const benchmark=(cfg as any).onlineBenchmark;
+ const [verifiedOpen,setVerifiedOpen]=React.useState(false);
+ const [verifiedStatus,setVerifiedStatus]=React.useState('');
+ const [verifiedBusy,setVerifiedBusy]=React.useState(false);
+ const [duelConfirmed,setDuelConfirmed]=React.useState(false);
  const fromTrainingLab = Boolean(params?.fromTrainingLab === true || cfg.trainingOrigin === 'training_lab');
  const backToTraining = () => go('training_mode', { modeId: 'training_lab', challengeCatalog: true });
  const soundsEnabled=React.useMemo(()=>{if(typeof cfg.soundsEnabled==='boolean')return cfg.soundsEnabled;try{return localStorage.getItem('dc_challenge_sounds_v1')!=='0'}catch{return true}},[cfg.soundsEnabled]);
@@ -663,6 +675,20 @@ function LegacyChallengePlay({go,params,onCompetitionFinish}:{go:(t:any,p?:any)=
   const entries=log.filter(e=>e.pid===p.id);
   const st=participantStats(p);
   return {score:st.score,tieBreakPoints:entries.reduce((sum,e)=>sum+tieBreakValue(e,cfg),0),accuracy:st.pct,bestStreak:st.streak,bestVisit:st.detailed.bestVisit,darts:st.darts,exerciseStats:analyzeChallengeExercise(entries,cfg)};
+ };
+ const publishVerified=async(answer=false)=>{
+  if(verifiedBusy||!done||!verifiedTarget||historyStatsOnly)return;
+  if(replayTarget&&replayTarget!==verifiedTarget){setVerifiedStatus('Le règlement du défi a changé.');return;}
+  setVerifiedBusy(true);setVerifiedStatus('Synchronisation…');
+  try{
+   const uid=await getChallengeOnlineUserId();const player=uid&&safeParticipants.find(p=>isChallengeProfileLinkedToUser(p.profile,uid));
+   if(!uid||!player)throw new Error('Profil ONLINE lié requis.');
+   const entries=log.filter(e=>e.pid===player.id).map(({hit,segment,bonusTarget})=>({hit,segment,bonusTarget}));
+   const evidence={target:verifiedTarget,entries,expectedUserId:uid,matchId:matchIdRef.current};
+   const verified=legacyOnlineSubmission(evidence);
+   if(answer){const result=await finishOnlineDuelCloud({...evidence,duelId});if(!result.available||!result.data?.ok)throw new Error('Réponse non confirmée.');setDuelConfirmed(true);setVerifiedStatus(result.data.duel?.outcome==='recipient'?'VICTOIRE · Défi validé':result.data.duel?.outcome==='draw'?'ÉGALITÉ · Défi validé':'DÉFAITE · Défi validé');}
+   else{const profile:any=player.profile||{};const identity=await publishChallengeAccountIdentity({displayName:player.name,avatarUrl:avatarSrc(profile)||null,countryCode:profile.countryCode||profile.country||profile.privateInfo?.countryCode||null});if(await getChallengeOnlineUserId()!==uid)throw new Error('Compte ONLINE changé.');const result=await submitLegacyCloud({...evidence,...identity});if(!result.available||!result.data?.ok)throw new Error('Publication non confirmée.');const cmp=benchmark?compareOnlineBenchmark(verifiedTarget,verified,benchmark):null;setVerifiedStatus('Performance ONLINE synchronisée'+(cmp===null?'':cmp<0?' · RECORD BATTU':cmp===0?' · RECORD ÉGALÉ':' · RECORD NON BATTU'));}
+  }catch(e:any){setVerifiedStatus(e.message||'Performance locale conservée · ONLINE indisponible');}finally{setVerifiedBusy(false);}
  };
  const allowedHits=React.useMemo<Hit[]>(()=>{
   if(groupingMode)return ['MISS'];
@@ -886,7 +912,7 @@ function LegacyChallengePlay({go,params,onCompetitionFinish}:{go:(t:any,p?:any)=
  },[rankOpen,onlineTarget,onlineRule,onlineVisits,onlineScope,onlineTeamKey,refreshOnlineTeams,refreshOnlineRanking]);
 
  React.useEffect(()=>{
-  if(historyStatsOnly||fromTrainingLab||!done||onlineSubmittedRef.current||onlineSubmittingRef.current) return;
+  if(historyStatsOnly||fromTrainingLab||replayTarget||!done||onlineSubmittedRef.current||onlineSubmittingRef.current) return;
   onlineSubmittingRef.current=true;
   void (async()=>{
    try{
@@ -1497,7 +1523,7 @@ function LegacyChallengePlay({go,params,onCompetitionFinish}:{go:(t:any,p?:any)=
 
  return <div className={`cp exercise-${exerciseType}`} style={{background:theme.bg,color:theme.text}}>
   <header className="cp-head">
-   <div className="cp-back"><BackDot onClick={()=>historyStatsOnly?go(statsReturnTab,statsReturnParams):fromTrainingLab?backToTraining():go('challenge_config')} size={44} color="#35e9ff" glow="#35e9ff77"/></div>
+   <div className="cp-back"><BackDot onClick={()=>historyStatsOnly?go(statsReturnTab,statsReturnParams):fromTrainingLab?backToTraining():replayTarget?go('challenge_leaderboard',params?.returnParams):go('challenge_config')} size={44} color="#35e9ff" glow="#35e9ff77"/></div>
    <img className="cp-ticker" src="/challenge/ticker_challenge.png" alt="Challenge"/>
    <button className="cp-awena" type="button" aria-label="Ouvrir Awena" title="Awena" onClick={()=>awena?.openPanel?.()}><span><img src="/awena/awena-avatar.webp" alt="Awena"/></span><i aria-hidden>🎙</i></button>
   </header>
@@ -1512,7 +1538,7 @@ function LegacyChallengePlay({go,params,onCompetitionFinish}:{go:(t:any,p?:any)=
       <div className="player-avatar-label"><b style={{color:theme.primary}}>{String(current.name||'Joueur').toUpperCase()}</b>{current.teamName?<span>{current.teamName}</span>:null}</div>
      </div>
      <div className="player-side">
-      <div className="player-score"><small>SCORE</small><b>{currentScore}</b></div>
+      <div className="player-score"><small title={benchmark?`Record de ${benchmark.displayName}`:undefined}>{benchmark&&!historyStatsOnly?`SCORE / OBJ. ${benchmark.score}`:'SCORE'}</small><b>{currentScore}</b></div>
       <div className="player-objective"><img src={groupingMode?challengeBoard:(targetBoards[currentBoardKey]||target20)} alt={`Objectif ${currentObjectiveText}`}/><b className="player-objective-value">{currentObjectiveText}</b><span>OBJECTIF</span></div>
      </div>
     </div>
@@ -1675,13 +1701,15 @@ function LegacyChallengePlay({go,params,onCompetitionFinish}:{go:(t:any,p?:any)=
   <strong className="finish-row-score">{participantScore(p)}<small>PTS</small></strong>
   <div className="finish-row-metrics">{rowMetrics.map(metric=><div key={metric.label}><small>{metric.label}</small><strong>{metric.value}</strong></div>)}</div>
  </div>})}</div><div className="finish-actions">
+ {verifiedTarget&&!historyStatsOnly&&<button className="finish-menu" type="button" onClick={()=>setVerifiedOpen(true)}>{duelId?duelConfirmed?'DÉFI VALIDÉ':'VALIDER LE DÉFI':'CHALLENGE ONLINE'}</button>}
  <button className="finish-stats" onClick={()=>{setDetailTab('global');setDetailSection(exerciseType==='classic'?'PERF':'EXERCICE');setDetailOpen(true)}}>{exerciseType==='classic'?'STATS DÉTAILLÉES':'STATS EXERCICE'}</button>
- <button onClick={()=>fromTrainingLab?backToTraining():go('challenge_config')}>{fromTrainingLab?'AUTRES EXERCICES':'REJOUER'}</button>
+ <button onClick={()=>fromTrainingLab?backToTraining():replayTarget?go('challenge_leaderboard',params?.returnParams||{prefilter:true,target:verifiedTarget,rule:'arcade',visits:cfg.visits,duelsOpen:!!duelId}):go('challenge_config')}>{fromTrainingLab?'AUTRES EXERCICES':replayTarget?'RETOUR CLASSEMENT':'REJOUER'}</button>
  <div className="finish-export-actions"><ChallengeReportActions busy={challengeExportBusy} onExport={format=>void handleChallengeExport(format)}/></div>
  {challengeExportInfo&&<div className="finish-export-info" role="status">{challengeExportInfo}</div>}
  {challengeExportError&&<div className="finish-export-error" role="alert">{challengeExportError}</div>}
  <button className="finish-menu" onClick={()=>fromTrainingLab?backToTraining():go('games')}>{fromTrainingLab?'CENTRE D’ENTRAÎNEMENT':'MENU PRINCIPAL'}</button>
 </div></div></div>}
+  {done&&verifiedOpen&&verifiedTarget&&!historyStatsOnly&&<div className="stats-modal" style={{zIndex:10060}} onClick={()=>{if(!verifiedBusy)setVerifiedOpen(false)}}><section className="stats-modal-card" role="dialog" aria-modal="true" aria-label="Challenge Online" onClick={e=>e.stopPropagation()}><header className="stats-modal-head"><div><strong style={{color:'#35e9ff'}}>CHALLENGE ONLINE</strong><span>{exerciseTitle(cfg)} · {cfg.visits} volées</span></div><button type="button" disabled={verifiedBusy} aria-label="Fermer" onClick={()=>setVerifiedOpen(false)}>×</button></header>{benchmark&&<p style={{fontSize:12}}>RECORD À BATTRE · {benchmark.displayName} : <b>{benchmark.score} PTS</b>{benchmark.tieBreakPoints!=null&&<small> · départage {benchmark.tieBreakPoints}</small>}</p>}<p style={{fontSize:11,opacity:.8}}>Votre journal d'impacts est recalculé par le serveur. Seul le résultat du profil ONLINE lié est publié.</p><div style={{display:'grid',gap:7}}>{duelId&&<button className="online-open" type="button" disabled={verifiedBusy||duelConfirmed} onClick={()=>void publishVerified(true)}>{duelConfirmed?'DÉFI VALIDÉ':'VALIDER MA RÉPONSE'}</button>}<button className="online-open" type="button" disabled={verifiedBusy} onClick={()=>void publishVerified(false)}>{verifiedBusy?'SYNCHRONISATION…':'PUBLIER MA PERFORMANCE'}</button><button className="online-open" type="button" disabled={verifiedBusy} onClick={()=>go('challenge_leaderboard',{prefilter:true,target:verifiedTarget,rule:'arcade',visits:cfg.visits,duelsOpen:!!duelId})}>{duelId?'MES DÉFIS':'CLASSEMENT MONDIAL'}</button></div>{verifiedStatus&&<p role="status" style={{fontSize:12}}>{verifiedStatus}</p>}</section></div>}
   <ChallengeReportShareDialog open={challengeShareOpen} busy={challengeExportBusy} error={challengeShareError} onClose={()=>setChallengeShareOpen(false)} onShare={format=>void handleChallengeExport(format,true)}/>
   <ChallengeReportPreview result={challengeExportPreview} onClose={()=>setChallengeExportPreview(null)} onDownload={()=>{try{if(challengeLastReportRef.current)downloadChallengeFile(challengeLastReportRef.current,challengeLastFormatRef.current);}catch(error){setChallengeExportError(String((error as Error)?.message||error));setChallengeExportPreview(null);}}}/>
   <style>{css}</style>

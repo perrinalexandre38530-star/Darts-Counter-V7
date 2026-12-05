@@ -138,3 +138,5 @@ export const fetchChallengeActivityCloud=(page=0)=>request<any>(`/activity?page=
 export const fetchOnlineNotificationsCloud=()=>request<any>('/duels/notifications');
 export const readOnlineNotificationsCloud=(expectedUserId:string,events:{duel_id:string;event_kind:string}[])=>request<any>('/duels/notifications/read',{method:'POST',body:JSON.stringify({expectedUserId,events})});
 export const fetchOnlineDuelDetailCloud=(id:string)=>request<any>(`/duels/detail?${new URLSearchParams({id})}`);
+
+export const submitLegacyCloud=(input:any)=>request<any>('/legacy-submit',{method:'POST',body:JSON.stringify(input)});

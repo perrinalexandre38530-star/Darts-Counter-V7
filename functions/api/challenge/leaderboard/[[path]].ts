@@ -1,5 +1,6 @@
-import {ONLINE_PERIODS,onlinePeriodBounds} from '../../../../src/lib/challengeOnlinePeriods.ts';
 // @ts-nocheck
+import {legacyOnlineSubmission,legacyOnlineFamilyTarget} from '../../../../src/lib/challengeLegacyOnline.ts';
+import {ONLINE_PERIODS,onlinePeriodBounds} from '../../../../src/lib/challengeOnlinePeriods.ts';
 import {onlineReplayRules,onlineReplaySubmission,compareOnlineBenchmark} from '../../../../src/lib/challengeOnlineReplay.ts';
 import {arcadeOnlineSubmission,arcadeOnlineMin,isReplayOnlineTarget,parseArcadeOnlineKey} from '../../../../src/lib/challengeArcadeOnline.ts';
 import {impactSubmission} from '../../../../src/lib/challengeImpactSubmission.ts';
@@ -162,9 +163,14 @@ async function validateScope(env: Env, identity: Identity, scopeType: string, te
   return { scopeKey: `official:${key}`, teamName: team.name };
 }
 
+function onlineOrdering(target:string){return arcadeOnlineMin(target)?'score ASC, accuracy DESC, best_streak DESC, darts ASC':parseArcadeOnlineKey(target)?'score DESC, best_streak DESC, accuracy DESC, darts ASC':legacyOnlineFamilyTarget(target)?'score DESC, tie_break_points DESC, accuracy DESC, best_streak DESC, darts ASC':'score DESC, accuracy DESC, best_streak DESC, darts ASC';}
+function legacyTieExpression(alias:string,matchColumn:string){return `COALESCE((SELECT t.points FROM challenge_legacy_tie_breaks t WHERE t.objective_key=${alias}.objective_key AND t.scope_key=${alias}.scope_key AND t.user_id=${alias}.user_id AND t.match_id=${alias}.${matchColumn}),0)`;}
+async function readLegacyTie(db:any,key:string,scope:string,user:string,match:string){return Number((await db.prepare('SELECT points FROM challenge_legacy_tie_breaks WHERE objective_key=?1 AND scope_key=?2 AND user_id=?3 AND match_id=?4').bind(key,scope,user,match).first())?.points||0);}
+async function withDuelTie(db:any,row:any){return row&&legacyOnlineFamilyTarget(row.target)?{...row,benchmark_tie_break_points:await readLegacyTie(db,row.objective_key,'public',row.sender_id,row.benchmark_match_id)}:row;}
 function better(next: any, current: any | null, target = ''): boolean {
   if (!current) return true;
   if (Number(next.score) !== Number(current.score)) return arcadeOnlineMin(target) ? Number(next.score) < Number(current.score) : Number(next.score) > Number(current.score);
+  if(legacyOnlineFamilyTarget(target)&&Number(next.tieBreakPoints||0)!==Number(current.tie_break_points||0))return Number(next.tieBreakPoints||0)>Number(current.tie_break_points||0);
   if (parseArcadeOnlineKey(target) && !arcadeOnlineMin(target) && Number(next.bestStreak) !== Number(current.best_streak)) return Number(next.bestStreak) > Number(current.best_streak);
   if (Number(next.accuracy) !== Number(current.accuracy)) return Number(next.accuracy) > Number(current.accuracy);
   if (Number(next.bestStreak) !== Number(current.best_streak)) return Number(next.bestStreak) > Number(current.best_streak);
@@ -196,12 +202,12 @@ async function readDetail(bucket: R2Bucket | undefined, key: string | null): Pro
 
 async function queryBestRows(db: D1Database, objective: string, scopeKey: string, limit: number) {
   const target=objective.split(':')[2]||'';
-  const ordering=arcadeOnlineMin(target)?'score ASC, accuracy DESC, best_streak DESC, darts ASC':parseArcadeOnlineKey(target)?'score DESC, best_streak DESC, accuracy DESC, darts ASC':'score DESC, accuracy DESC, best_streak DESC, darts ASC';
+  const ordering=onlineOrdering(target);
   const result = await db.prepare(`
     SELECT objective_key, scope_key, user_id, display_name, avatar_url, country_code,
            target, rule, visits, score, darts, best_streak, accuracy, played_count,
-           best_match_id, stats_key, detail_state, updated_at
-    FROM challenge_best_scores
+           best_match_id, stats_key, detail_state, updated_at${legacyOnlineFamilyTarget(target)?`, ${legacyTieExpression('b','best_match_id')} AS tie_break_points`:''}
+    FROM challenge_best_scores b
     WHERE objective_key = ?1 AND scope_key = ?2
     ORDER BY ${ordering}, updated_at ASC, user_id ASC
     LIMIT ?3
@@ -230,6 +236,7 @@ async function mapLeaderboard(rows: any[], bucket?: R2Bucket) {
     teamName: clean(team?.name) || null,
     teamLogoUrl: clean(team?.logoUrl) || null,
     ...(row.verified == null ? {} : {verified:Number(row.verified)===1}),
+    ...(row.tie_break_points == null ? {} : {tieBreakPoints:Number(row.tie_break_points)}),
   });
   }));
 }
@@ -461,7 +468,7 @@ async function submitScope(env: Env, db: D1Database, bucket: R2Bucket | undefine
   const current = await db.prepare(`SELECT * FROM challenge_best_scores WHERE objective_key=?1 AND scope_key=?2 AND user_id=?3 LIMIT 1`)
     .bind(key, scopeKey, userId).first();
 
-  const verifiedChain = input?.stats?.chainEvidenceVersion === 1 || input?.stats?.fishEvidenceVersion === 1 || input?.stats?.impactEvidenceVersion === 1 || input?.stats?.arcadeEvidenceVersion === 1;
+  const verifiedChain = input?.stats?.chainEvidenceVersion === 1 || input?.stats?.fishEvidenceVersion === 1 || input?.stats?.impactEvidenceVersion === 1 || input?.stats?.arcadeEvidenceVersion === 1 || input?.stats?.legacyEvidenceVersion === 1;
   if (verifiedChain && receipt && current) return {improved:false,bestScore:Number(current.score),playedCount:Number(current.played_count)};
   const mutations = [];
   const write = async (statement) => { mutations.push(statement); };
@@ -471,6 +478,8 @@ async function submitScope(env: Env, db: D1Database, bucket: R2Bucket | undefine
     bestStreak: Math.max(0, int(input?.bestStreak, 0)),
     accuracy: Math.max(0, Math.min(100, num(input?.accuracy, 0))),
   };
+  const family=legacyOnlineFamilyTarget(objective.target);
+  if(family){candidate.tieBreakPoints=Math.max(0,int(input?.tieBreakPoints,0));if(current)current.tie_break_points=await readLegacyTie(db,key,scopeKey,userId,current.best_match_id);}
   const improved = better(candidate, current, objective.target);
   const timestamp = nowIso();
   const previousStatsKey = clean(current?.stats_key) || null;
@@ -553,6 +562,7 @@ async function submitScope(env: Env, db: D1Database, bucket: R2Bucket | undefine
   }
 
   if (!receipt) {
+    if(family)await write(db.prepare('INSERT OR IGNORE INTO challenge_legacy_tie_breaks(objective_key,scope_key,user_id,match_id,points) VALUES(?1,?2,?3,?4,?5)').bind(key,scopeKey,userId,matchId,candidate.tieBreakPoints));
     await write(db.prepare(`INSERT OR IGNORE INTO challenge_online_attempts(
       objective_key,scope_key,user_id,match_id,target,rule,visits,set_mode,set_target,leg_mode,leg_target,
       score,darts,best_streak,accuracy,verified,published_at
@@ -628,14 +638,14 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       if(method==='GET' && parts[1]==='detail' && parts.length===2){
         const id=clean(new URL(request.url).searchParams.get('id'));
         const duel=await db.prepare(`SELECT * FROM challenge_online_duels WHERE id=?1 AND (sender_id=?2 OR recipient_id=?2)`).bind(id,uid).first();
-        return duel?json({ok:true,userId:uid,duel}):json({ok:false,code:'duel_not_found'},404);
+        return duel?json({ok:true,userId:uid,duel:await withDuelTie(db,duel)}):json({ok:false,code:'duel_not_found'},404);
       }
       if(method==='GET' && parts.length===1){
         const page=Math.max(0,Math.min(10000,int(new URL(request.url).searchParams.get('page'),0)));
         const filter=new URL(request.url).searchParams.get('filter')||'all';
         const predicate=filter==='received'?'recipient_id=?1':filter==='sent'?'sender_id=?1':filter==='closed'?"(sender_id=?1 OR recipient_id=?1) AND status<>'pending'":'(sender_id=?1 OR recipient_id=?1)';
         const list=await db.prepare(`SELECT * FROM challenge_online_duels WHERE ${predicate} ORDER BY created_at DESC,id DESC LIMIT 9 OFFSET ?2`).bind(uid,page*8).all();
-        const rows=list.results||[];return json({ok:true,userId:uid,duels:rows.slice(0,8),hasMore:rows.length>8});
+        const rows=list.results||[];return json({ok:true,userId:uid,duels:await Promise.all(rows.slice(0,8).map(row=>withDuelTie(db,row))),hasMore:rows.length>8});
       }
       if(method==='POST' && parts.length===1){
         const body:any=await request.json();const r=onlineReplayRules(body.target),recipient=clean(body.recipientId);
@@ -654,7 +664,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
         // Legacy unverified scores remain visible, but cannot seed a verified duel.
         const detail=await readDetail(env.USER_DATA_BUCKET,clean(mine.stats_key)||null);
         const proof=detail?.performance?.stats;
-        const validVersion=proof&&(proof.arcadeEvidenceVersion===1||proof.impactEvidenceVersion===1||proof.chainEvidenceVersion===1||proof.fishEvidenceVersion===1);
+        const validVersion=proof&&(proof.arcadeEvidenceVersion===1||proof.impactEvidenceVersion===1||proof.chainEvidenceVersion===1||proof.fishEvidenceVersion===1||proof.legacyEvidenceVersion===1);
         if(!validVersion||detail.source!=='cloudflare'||detail.objective?.objectiveKey!==key||detail.objective?.scopeKey!=='public'||detail.performance?.userId!==uid||detail.performance?.matchId!==mine.best_match_id||Number(detail.performance?.score)!==Number(mine.score))return json({ok:false,code:'duel_verified_record_required',error:'Votre record doit avoir un journal validé par le serveur. Publiez une nouvelle performance compatible.'},400);
 
         const id=crypto.randomUUID();
@@ -682,7 +692,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
         if(used)return json({ok:false,code:'duel_match_used',error:'Cette partie a déjà servi de réponse à un autre défi.'},409);
         const r=onlineReplayRules(duel.target);if(!r||objectiveKey(objectiveFrom(r))!==duel.objective_key)return json({ok:false,code:'duel_invalid'},400);
         const result=onlineReplaySubmission(r.target,body);
-        const cmp=compareOnlineBenchmark(r.target,result,{score:duel.benchmark_score,accuracy:duel.benchmark_accuracy,bestStreak:duel.benchmark_streak,darts:duel.benchmark_darts});
+        const cmp=compareOnlineBenchmark(r.target,result,{score:duel.benchmark_score,accuracy:duel.benchmark_accuracy,bestStreak:duel.benchmark_streak,darts:duel.benchmark_darts,tieBreakPoints:legacyOnlineFamilyTarget(r.target)?await readLegacyTie(db,duel.objective_key,'public',duel.sender_id,duel.benchmark_match_id):undefined});
         const outcome=cmp<0?'recipient':cmp>0?'sender':'draw';
         const write=await db.prepare(`UPDATE challenge_online_duels SET status='completed',response_match_id=?1,response_score=?2,response_accuracy=?3,response_streak=?4,response_darts=?5,outcome=?6,completed_at=?7 WHERE id=?8 AND recipient_id=?9 AND status='pending' AND NOT EXISTS(SELECT 1 FROM challenge_online_duels AS used WHERE used.recipient_id=?9 AND used.response_match_id=?1 AND used.id<>?8)`).bind(matchId,result.score,result.accuracy,result.bestStreak,result.darts,outcome,nowIso(),id,uid).run();
         if(!write.meta.changes)return json({ok:false,code:'duel_closed'},409);
@@ -782,8 +792,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       const page=Math.max(0,Math.min(100000,int(url.searchParams.get('page'),0))),pageSize=8;
       let where='1=1',values:any[]=[];
       const classicPrefixes:Record<string,string>={clock:'clock-', 'half-it':'halfit-',sequence:'sequence-',grouping:'grouping-',jdc:'jdc-challenge',doubles8:'doubles8'};
-      if(mode==='classic'){where+=" AND (target IN ('bull','bull25','bull50','any-double','any-triple') OR target IN ('1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20'))";}
-      else if(Object.prototype.hasOwnProperty.call(classicPrefixes,mode)){where+=' AND target LIKE ?';values.push(classicPrefixes[mode]+'%');}
+      if(mode==='classic'){where+=" AND (target IN ('bull','bull25','bull50','any-double','any-triple') OR target IN ('1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20') OR target LIKE 'legacy-v1-classic--%')";}
+      else if(Object.prototype.hasOwnProperty.call(classicPrefixes,mode)){where+=' AND (target LIKE ? OR target LIKE ?)';values.push(classicPrefixes[mode]+'%','legacy-v1-'+mode+'--%');}
       else if(mode.startsWith('arcade:')&&/^[a-z0-9-]+$/.test(mode.slice(7))){where+=' AND (target LIKE ? OR target LIKE ?)';values.push('arcade-'+mode.slice(7)+'-%','arcade-v1-'+mode.slice(7)+'--%');}
       else if(mode!=='all')return json({ok:false,code:'catalog_mode_invalid'},400);
       let rows;
@@ -798,6 +808,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
         rows=await db.prepare(`SELECT objective_key,target,rule,visits,COUNT(*) AS participants,SUM(played_count) AS attempts,MIN(score) AS min_score,MAX(score) AS max_score,0 AS shared FROM challenge_best_scores WHERE scope_key='public' AND (${where}) GROUP BY objective_key,target,rule,visits ORDER BY participants DESC,objective_key ASC LIMIT ? OFFSET ?`).bind(...values,pageSize+1,page*pageSize).all();
       }
       const result=rows.results||[];return json({ok:true,configurations:result.slice(0,pageSize),hasMore:result.length>pageSize});
+    }
+    if (method === 'POST' && parts[0] === 'legacy-submit') {
+      if(!env.USER_DATA_BUCKET)return json({ok:false,code:'challenge_r2_not_configured'},503);
+      const body:any=await request.json();if(body.expectedUserId!==identity.userId)return json({ok:false,code:'legacy_account_changed'},403);
+      const input={...legacyOnlineSubmission(body),matchId:body.matchId,displayName:clean(body.displayName,'Joueur'),avatarUrl:body.avatarUrl||null,countryCode:body.countryCode||null};
+      return json({ok:true,...await submitScope(env,db,env.USER_DATA_BUCKET,identity,input,objectiveFrom(input),'public')});
     }
     if (method === 'POST' && parts[0] === 'arcade-submit') {
       if (!env.USER_DATA_BUCKET) return json({ok:false,code:'challenge_r2_not_configured'},503);
@@ -816,6 +832,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
     if (method === 'POST' && parts[0] === 'submit') {
       if (!env.USER_DATA_BUCKET) return json({ ok: false, code: 'challenge_r2_not_configured', error: 'Binding R2 USER_DATA_BUCKET manquant.' }, 503);
       const body: any = await request.json().catch(() => ({}));
+      if(lower(body?.target).startsWith('legacy-v1-'))return json({ok:false,code:'legacy_evidence_required'},400);
+      if(body?.stats?.legacyEvidenceVersion)delete body.stats.legacyEvidenceVersion;
       if (lower(body?.target).startsWith('arcade-v1-')) return json({ok:false,code:'arcade_evidence_required'},400);
       if (body?.stats?.arcadeEvidenceVersion) delete body.stats.arcadeEvidenceVersion;
       if (lower(body?.target).startsWith('arcade-triple-impact-')) return json({ok:false,code:'impact_evidence_required'},400);
@@ -889,12 +907,13 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       const page = Math.max(0,Math.min(100000,int(url.searchParams.get('page'),0))), size=8;
       const period=clean(url.searchParams.get('period'),'all')||'all';
       if(!ONLINE_PERIODS.includes(period))return json({ok:false,code:'invalid_period'},400);
-      const ordering=arcadeOnlineMin(objective.target)?'score ASC, accuracy DESC, best_streak DESC, darts ASC':parseArcadeOnlineKey(objective.target)?'score DESC, best_streak DESC, accuracy DESC, darts ASC':'score DESC, accuracy DESC, best_streak DESC, darts ASC';
+      const ordering=onlineOrdering(objective.target);
+      const family=legacyOnlineFamilyTarget(objective.target);
       if(period!=='all'){
         const {start,end}=onlinePeriodBounds(period);
-        const attemptOrdering=ordering.replace(/\b(score|accuracy|best_streak|darts)\b/g,'a.$1');
+        const attemptOrdering=ordering.replace(/\b(score|accuracy|best_streak|darts)\b/g,'a.$1').replace('tie_break_points',family?legacyTieExpression('a','match_id'):'tie_break_points');
         const qualified=`WITH candidates AS (
-          SELECT a.user_id,a.match_id AS best_match_id,a.score,a.darts,a.best_streak,a.accuracy,a.verified,a.published_at AS updated_at,
+          SELECT a.user_id,a.match_id AS best_match_id,a.score,a.darts,a.best_streak,a.accuracy,a.verified,a.published_at AS updated_at${family?`, ${legacyTieExpression('a','match_id')} AS tie_break_points`:''},
             b.display_name,b.avatar_url,b.country_code,
             COUNT(*) OVER(PARTITION BY a.user_id) AS played_count,
             ROW_NUMBER() OVER(PARTITION BY a.user_id ORDER BY ${attemptOrdering},a.published_at ASC,a.match_id ASC) AS attempt_rank
@@ -916,7 +935,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
         return json({ok:true,period,periodStart:start,periodEnd:end,rows:rows.map((r,i)=>({...r,rank:Number(visible[i].standing_rank)})),personal:personal?{...personal,rank:Number(mine.standing_rank)}:null,participants:Number(totals?.participants||0),countries:(countries.results||[]).map(r=>r.code).filter(c=>/^[A-Z]{2}$/.test(c)),hasMore:raw.length>size});
       }
       await importLegacyLeaderboardIfNeeded(env, db, identity, objective, scope.scopeKey);
-      const base = `WITH ranked AS (SELECT *, ROW_NUMBER() OVER (ORDER BY ${ordering}, updated_at ASC, user_id ASC) AS standing_rank FROM challenge_best_scores WHERE objective_key=?1 AND scope_key=?2 AND (?3='' OR UPPER(country_code)=?3))`;
+      const base = `WITH candidates AS (SELECT b.*${family?`, ${legacyTieExpression('b','best_match_id')} AS tie_break_points`:''} FROM challenge_best_scores b WHERE objective_key=?1 AND scope_key=?2 AND (?3='' OR UPPER(country_code)=?3)), ranked AS (SELECT *, ROW_NUMBER() OVER (ORDER BY ${ordering}, updated_at ASC, user_id ASC) AS standing_rank FROM candidates)`;
       const args=[key,scope.scopeKey,country];
       const [list,mine,totals,countries]=await Promise.all([
         db.prepare(`${base} SELECT * FROM ranked ORDER BY standing_rank LIMIT ?4 OFFSET ?5`).bind(...args,size+1,page*size).all(),

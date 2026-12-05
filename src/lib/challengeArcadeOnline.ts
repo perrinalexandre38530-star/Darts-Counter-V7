@@ -1,3 +1,4 @@
+import {parseLegacyOnlineKey} from './challengeLegacyOnline.ts';
 /** Canonical online rules for independent arcade performances. The journal is replayed on the server. */
 import {CHALLENGE_ARCADE_CATALOG,getArcadeChallenge} from './challengeArcadeCatalog.ts';
 import {arcadeRuleDetails,evaluateArcadeProgress,type ArcadeHit,type ArcadePlayConfig,type ArcadeVariant} from './challengeArcadeEngine.ts';
@@ -28,7 +29,7 @@ export function parseArcadeOnlineKey(key:string):ArcadePlayConfig|null{
  const c=arcadeOnlineConfig({catalogChallengeId:m[1],catalogLine:Number(m[2]),catalogVariant:m[3] as ArcadeVariant,catalogRounds:Number(m[4]),catalogTarget:Number(m[5]),catalogStep:Number(m[6]),catalogMin:Number(m[7]),catalogMax:Number(m[8]),catalogLives:Number(m[9]),catalogSeed:Number(m[10])});return arcadeOnlineKey(c)===key?c:null;
 }
 export const arcadeOnlineObjective=(c:Partial<ArcadePlayConfig>)=>({target:arcadeOnlineKey(c),rule:'arcade',visits:arcadeOnlineConfig(c).catalogRounds});
-export const isReplayOnlineTarget=(key:string)=>Boolean(parseArcadeOnlineKey(key)||impactConfigFromKey(key));
+export const isReplayOnlineTarget=(key:string)=>Boolean(parseLegacyOnlineKey(key)||parseArcadeOnlineKey(key)||impactConfigFromKey(key));
 export function arcadeOnlineMin(key:string){if(impactConfigFromKey(key))return true;const c=parseArcadeOnlineKey(key);return !!c&&arcadeRuleDetails(c).kind==='path';}
 export function arcadeOnlineLabel(key:string){const c=parseArcadeOnlineKey(key);return c?getArcadeChallenge(c.catalogChallengeId).title:null;}
 export function arcadeOnlineConfigLabel(c:ArcadePlayConfig){const r=arcadeRuleDetails(c);const labels=[r.usesLine?`N° ${c.catalogLine}`:'',r.usesVariant?(c.catalogVariant==='doubles'?'Doubles':c.catalogVariant==='triples'?'Triples':'Classique'):'',r.usesRounds?`${c.catalogRounds} ${r.roundUnit.toLowerCase()}`:'',r.usesTarget&&c.catalogChallengeId!=='controlled-roulette'&&c.catalogChallengeId!=='green-zone'?`Cible ${c.catalogTarget}`:'',r.usesStep?`Pas ${c.catalogStep}`:'',r.usesRange?`Plage ${c.catalogMin}–${c.catalogMax}`:'',r.usesLives?`${c.catalogLives} vies`:'',['safe','controlled-roulette'].includes(c.catalogChallengeId)?`Parcours ${c.catalogSeed}`:''];return labels.filter(Boolean).join(' · ')||'Règlement standard';}

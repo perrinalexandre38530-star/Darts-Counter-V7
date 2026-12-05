@@ -1,3 +1,4 @@
+import {parseLegacyOnlineKey,legacyOnlineLabel,legacyOnlineSubmission,legacyOnlineFamilyTarget} from './challengeLegacyOnline.ts';
 /** Portable, versioned rule keys and the same replay/ordering contract for clients and Cloudflare. */
 import {arcadeOnlineConfigLabel,arcadeOnlineKey,arcadeOnlineMin,arcadeOnlineSubmission,parseArcadeOnlineKey} from './challengeArcadeOnline.ts';
 import {IMPACT_ID,impactKey,impactConfigLabel,impactConfigFromKey} from './challengeTripleImpact.ts';
@@ -11,6 +12,7 @@ export const onlineReplayCode=(target:string)=>`MSS1:${target}`;
 export function onlineReplayRules(value:unknown){
  const key=String(value??'').trim();const target=key.startsWith('MSS1:')?key.slice(5):key;
  if(target.length>180)return null;
+ const legacy=parseLegacyOnlineKey(target);if(legacy)return {target,rule:'arcade' as const,visits:legacy.visits,config:{...legacy,catalogChallengeId:''},label:legacyOnlineLabel(legacy),min:false,unit:'PTS'};
  const variant=impactConfigFromKey(target),arcade=parseArcadeOnlineKey(target),chain=parseChainOnlineTarget(target),fish=parseFishConfigKey(target);
  if(!variant&&!arcade&&!chain&&!fish)return null;
  const base={catalogVariant:'classic' as const,catalogLine:20,catalogRounds:5};
@@ -23,19 +25,20 @@ export function onlineReplayRules(value:unknown){
 }
 export function replayGameConfig(target:string,playerId:string,duelId?:string,benchmark?:OnlineBenchmark){
  const r=onlineReplayRules(target);if(!r||!playerId)return null;
- return {...r.config,target:r.target,rule:r.rule,visits:r.visits,exerciseType:'arcade' as const,playerIds:[playerId],teamIds:[],participantMode:'players',participantSource:'direct',matchMode:'solo',configMode:'complete',soundsEnabled:true,onlineReplayTarget:r.target,...(duelId?{onlineDuelId:duelId}:{}),...(benchmark?{onlineBenchmark:benchmark}:{})};
+ const legacy=parseLegacyOnlineKey(r.target);
+ return {...r.config,...(legacy||{target:r.target,rule:r.rule,visits:r.visits,exerciseType:'arcade' as const}),playerIds:[playerId],teamIds:[],participantMode:'players',participantSource:'direct',matchMode:'solo',configMode:'complete',soundsEnabled:true,onlineReplayTarget:r.target,...(duelId?{onlineDuelId:duelId}:{}),...(benchmark?{onlineBenchmark:benchmark}:{})};
 }
 /** Recompute a response from the server's frozen configuration, never the supplied score. */
 export function onlineReplaySubmission(target:string,input:any){
  const r=onlineReplayRules(target);if(!r||r.target!==input?.target)throw Object.assign(new Error('Règlement du défi invalide.'),{status:400,code:'duel_configuration_changed'});
  const chain=parseChainOnlineTarget(target),fish=parseFishConfigKey(target);
- const result=chain?chainSubmissionBatch({config:{...chain.config,chainEnded:input.chainEnded===true},entries:input.entries,keys:[chain.key]})[0]!:fish?fishSubmission({config:fish,entries:input.entries,elapsed:input.elapsed,stopped:input.stopped===true}):impactConfigFromKey(target)?impactSubmission(input):arcadeOnlineSubmission(input);
+ const result=parseLegacyOnlineKey(target)?legacyOnlineSubmission(input):chain?chainSubmissionBatch({config:{...chain.config,chainEnded:input.chainEnded===true},entries:input.entries,keys:[chain.key]})[0]!:fish?fishSubmission({config:fish,entries:input.entries,elapsed:input.elapsed,stopped:input.stopped===true}):impactConfigFromKey(target)?impactSubmission(input):arcadeOnlineSubmission(input);
  if(!result||result.target!==r.target||result.rule!==r.rule||result.visits!==r.visits)throw Object.assign(new Error('Règlement du défi incohérent.'),{status:400,code:'duel_configuration_changed'});
  return result;
 }
-export type OnlineBenchmark={score:number;accuracy:number;bestStreak:number;darts:number;displayName:string};
-export type OnlineDuel={id:string;sender_id:string;recipient_id:string;sender_name:string;recipient_name:string;target:string;status:'pending'|'completed'|'declined'|'cancelled';created_at:string;benchmark_score:number;benchmark_accuracy:number;benchmark_streak:number;benchmark_darts:number;response_score:number|null;response_accuracy:number|null;response_streak:number|null;response_darts:number|null;outcome:string|null};
+export type OnlineBenchmark={score:number;accuracy:number;bestStreak:number;darts:number;displayName:string;tieBreakPoints?:number};
+export type OnlineDuel={id:string;sender_id:string;recipient_id:string;sender_name:string;recipient_name:string;target:string;status:'pending'|'completed'|'declined'|'cancelled';created_at:string;benchmark_score:number;benchmark_accuracy:number;benchmark_streak:number;benchmark_darts:number;benchmark_tie_break_points?:number;response_score:number|null;response_accuracy:number|null;response_streak:number|null;response_darts:number|null;outcome:string|null};
 export function compareOnlineBenchmark(target:string,a:Omit<OnlineBenchmark,'displayName'>,b:Omit<OnlineBenchmark,'displayName'>){
  const min=arcadeOnlineMin(target);const first=min?a.score-b.score:b.score-a.score;
- return first||(!min&&parseArcadeOnlineKey(target)?b.bestStreak-a.bestStreak:0)||b.accuracy-a.accuracy||b.bestStreak-a.bestStreak||a.darts-b.darts;
+ return first||(legacyOnlineFamilyTarget(target)?Number(b.tieBreakPoints||0)-Number(a.tieBreakPoints||0):0)||(!min&&parseArcadeOnlineKey(target)?b.bestStreak-a.bestStreak:0)||b.accuracy-a.accuracy||b.bestStreak-a.bestStreak||a.darts-b.darts;
 }

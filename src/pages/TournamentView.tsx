@@ -39,6 +39,7 @@
 import React from "react";
 import QRCode from "qrcode";
 import MatchDetailCard from "../components/tournament/MatchDetailCard";
+import BackDot from "../components/BackDot";
 import TournamentAdvancedStats from "../components/tournament/TournamentAdvancedStats";
 import "../styles/competition-experience-v1.css";
 import type { Store } from "../lib/types";
@@ -301,6 +302,12 @@ function Icon({ name, color = THEME }: any) {
         <path d="M15 6 9 12l6 6" stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     );
+
+  if (name === "edit")
+    return <svg {...common}><path d="M4 20h4l11-11-4-4L4 16v4Z" stroke={stroke} strokeWidth={sw} strokeLinejoin="round"/><path d="m13 7 4 4" stroke={stroke} strokeWidth={sw}/></svg>;
+
+  if (name === "arrow-right")
+    return <svg {...common}><path d="M4 12h16m-6-6 6 6-6 6" stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round"/></svg>;
 
   if (name === "trash")
     return (
@@ -1945,6 +1952,13 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const [loading, setLoading] = React.useState(true);
   const [resultMatch, setResultMatch] = React.useState<TournamentMatch | null>(null);
   const [selectedMatch, setSelectedMatch] = React.useState<TournamentMatch | null>(null);
+  const [editingMatch, setEditingMatch] = React.useState<any>(null);
+  const [movingMatch, setMovingMatch] = React.useState<any>(null);
+  const [editMatchA, setEditMatchA] = React.useState("");
+  const [editMatchB, setEditMatchB] = React.useState("");
+  const [editMatchNote, setEditMatchNote] = React.useState("");
+  const [editMatchDate, setEditMatchDate] = React.useState("");
+
   const [attachOpen, setAttachOpen] = React.useState(false);
   const [attachLoading, setAttachLoading] = React.useState(false);
   const [attachRows, setAttachRows] = React.useState<any[]>([]);
@@ -3021,8 +3035,8 @@ function syntheticDartsForTotal(total: number, options?: { checkout?: boolean })
   const presets = [
     { total: 180, darts: ["T20", "T20", "T20"] },
     { total: 140, darts: ["T20", "T20", "20"] },
-    { total: 121, darts: ["T20", "11", "BULL"] },
-    { total: 120, darts: ["20", "T20", "20"] },
+    { total: 121, darts: ["T20", "T20", "1"] },
+    { total: 120, darts: ["T20", "T20", "MISS"] },
     { total: 100, darts: ["20", "T20", "20"] },
     { total: 95, darts: ["T19", "18", "20"] },
     { total: 81, darts: ["T19", "12", "12"] },
@@ -3037,87 +3051,44 @@ function syntheticDartsForTotal(total: number, options?: { checkout?: boolean })
 }
 
 function buildSyntheticVisits(playerId: string, stats: any, opts?: any) {
-  const rounds = Math.max(3, Math.floor(Number(opts?.rounds || stats?.visits || 5)));
+  // X01 demo: each visit contains actual dart labels, valid score movement and a real
+  // finishing double. A leg never "jumps" from an impossible remainder to zero.
+  const rounds = Math.max(4, Math.min(12, Math.floor(Number(opts?.rounds || stats?.visits || 6))));
   const wonLeg = !!opts?.wonLeg;
-  const targetAvg = Math.max(36, Math.min(110, Math.round(Number(stats?.avg3 || 60))));
+  const checkoutTargets = rounds <= 4 ? [96,110,120] : [32,40,52,64,80,96,110,120];
+  const checkoutTarget = checkoutTargets[randInt(0, checkoutTargets.length - 1)];
+  const remainingForNonFinal = wonLeg ? 501 - checkoutTarget : randInt(300, 410);
+  const nonFinalCount = wonLeg ? rounds - 1 : rounds;
+  let allocated = 0;
   let remain = 501;
   const rows: any[] = [];
-
-  for (let i = 0; i < rounds; i++) {
-    const last = i === rounds - 1;
-    const remainBefore = remain;
-    let total = 0;
-    let checkout = false;
-
-    if (wonLeg && last) {
-      total = remain;
-      if (total > 170 || total <= 1) {
-        total = Math.max(2, Math.min(170, Number(stats?.bestCheckout || 40) || 40));
-        remain = total;
-      }
-      checkout = total === remain;
-    } else {
-      const roundsLeftAfter = rounds - i - 1;
-      const wiggle = randInt(-16, 16);
-      const desired = Math.max(18, Math.min(140, targetAvg + wiggle));
-      let minKeep = 2;
-      let maxKeep = 500;
-
-      if (wonLeg) {
-        if (roundsLeftAfter <= 1) {
-          minKeep = 2;
-          maxKeep = 170;
-        } else {
-          minKeep = 2 + 18 * (roundsLeftAfter - 1);
-          maxKeep = 170 + 140 * (roundsLeftAfter - 1);
-        }
-      } else {
-        minKeep = 2;
-        maxKeep = 500;
-      }
-
-      const minTotal = Math.max(18, remain - maxKeep);
-      const maxTotal = Math.max(minTotal, Math.min(140, remain - minKeep));
-      total = Math.max(minTotal, Math.min(maxTotal, desired));
-
-      if (!Number.isFinite(total) || total <= 0 || total >= remain) {
-        total = Math.max(18, Math.min(60, remain - minKeep));
-      }
-    }
-
-    const safeTotal = Math.max(0, Math.min(remainBefore, Math.floor(total)));
-    remain = Math.max(0, remainBefore - safeTotal);
-
-    rows.push({
-      playerId,
-      visitIndex: i,
-      total: safeTotal,
-      darts: syntheticDartsForTotal(safeTotal, { checkout }),
-      remainBefore,
-      remainAfter: remain,
-      bust: false,
-      checkout,
-    });
+  for (let i=0;i<nonFinalCount;i++) {
+    const left = nonFinalCount - i;
+    const balance = remainingForNonFinal - allocated;
+    const min = Math.max(0, balance - 140*(left-1));
+    const max = Math.min(140, balance);
+    const ideal = Math.round(balance / left + randInt(-20,20));
+    const total = i===nonFinalCount-1 ? balance : Math.max(min, Math.min(max, ideal));
+    const darts = syntheticDartsForTotal(total);
+    const record = {playerId,visitIndex:i,total,darts,dartsThrown:3,remainBefore:remain,remainAfter:remain-total,bust:false,checkout:false};
+    rows.push(record);
+    allocated += total;
+    remain -= total;
   }
-
-  if (wonLeg && rows.length) {
-    const last = rows[rows.length - 1];
-    last.total = last.remainBefore;
-    last.darts = syntheticDartsForTotal(last.total, { checkout: true });
-    last.remainAfter = 0;
-    last.checkout = true;
-    remain = 0;
+  if (wonLeg) {
+    const darts=syntheticDartsForTotal(remain,{checkout:true});
+    const dartsThrown=Math.max(1,darts.filter(x=>x!=="MISS").length);
+    rows.push({playerId,visitIndex:rows.length,total:remain,darts,dartsThrown,remainBefore:remain,remainAfter:0,bust:false,checkout:true});
   }
-
   return rows;
 }
 
 function summarizeSyntheticVisits(playerId: string, rows: any[]) {
   const visits = Array.isArray(rows) ? rows.length : 0;
-  const darts = visits * 3;
+  const darts = (rows||[]).reduce((sum:number,r:any)=>sum+Number(r?.dartsThrown||3),0);
   const totals = (rows || []).map((r: any) => Number(r?.total || 0));
-  const totalScored = totals.reduce((s: number, x: number) => s + x, 0);
-  const avg3 = visits ? round2(totalScored / visits) : 0;
+  const totalScored = totals.reduce((sum: number, x: number) => sum + x, 0);
+  const avg3 = darts ? round2((totalScored * 3) / darts) : 0;
   const bestVisit = totals.length ? Math.max(...totals) : 0;
   const bestCheckout = (rows || []).reduce((best: number, r: any) => r?.checkout ? Math.max(best, Number(r?.total || 0)) : best, 0);
   return { playerId, avg3, darts, visits, bestVisit, bestCheckout };
@@ -3440,11 +3411,22 @@ async function createSyntheticHistoryForSimulation(args: any) {
   // ------------------------------------------------------------
   // PERSIST (MERGE + FREEZE META)
   // ------------------------------------------------------------
-  const persist = React.useCallback(async (nextTour: Tournament, nextMatches: TournamentMatch[]) => {
+  const persist = React.useCallback(async (nextTour: Tournament, nextMatches: TournamentMatch[], options?: { allowOrderChanges?: boolean }) => {
     // 1) merge anti-undefined + verrouillage depuis prev
     const merged = mergeStableMatchMeta(matchesRef.current as any, Array.isArray(nextMatches) ? nextMatches : []);
     // 2) 🔒 override structurel depuis snapshot
     const stabilized = applyStableMeta(Array.isArray(merged) ? merged : []);
+    // L'ordre est normalement une meta stable. Le menu « Déplacer » est l'unique
+    // opération autorisée à le modifier explicitement : on actualise le snapshot.
+    if (options?.allowOrderChanges) {
+      const wanted = new Map((nextMatches as any[]).map(m => [String(m.id), Number(m.orderIndex ?? 0)]));
+      for (const row of stabilized as any[]) {
+        if (!wanted.has(String(row.id))) continue;
+        row.orderIndex = wanted.get(String(row.id));
+        const old = stableMetaRef.current.get(String(row.id)) || {};
+        stableMetaRef.current.set(String(row.id), {...old, orderIndex:row.orderIndex});
+      }
+    }
     // 3) ✅ on met à jour le snapshot avec les meta désormais “propres”
     updateStableMetaFromMatches(stabilized as any[]);
 
@@ -4843,7 +4825,53 @@ async function createSyntheticHistoryForSimulation(args: any) {
     return `${sc.a} - ${sc.b}`;
   }
 
-  function renderMatchCard(m: any, accent: string, opts?: { clickable?: boolean; hideActions?: boolean }) {
+  const openMatchEditor = (m:any) => {
+    if (!isCompetitionAdmin) return;
+    if (String(m?.status || "") === "done") { if (m?.historyMatchId) onOpenResult(m); else onOpenMatchDetails(m); return; }
+    setEditingMatch(m);
+    setEditMatchA(String(m?.aPlayerId || ""));
+    setEditMatchB(String(m?.bPlayerId || ""));
+    setEditMatchNote(String(m?.organizerNote || ""));
+    const stamp = Number(m?.scheduledAt || 0);
+    setEditMatchDate(stamp ? new Date(stamp - new Date().getTimezoneOffset()*60000).toISOString().slice(0,16) : "");
+  };
+  const saveEditedMatch = async () => {
+    if (!isCompetitionAdmin || !tour || !editingMatch) return;
+    const groupMatch=String(editingMatch.phase)==="groups" && String(editingMatch.status)==="pending";
+    if (groupMatch && (!editMatchA || !editMatchB || editMatchA===editMatchB)) {
+      window.alert("Sélectionne deux participants différents."); return;
+    }
+    const stamp=editMatchDate ? new Date(editMatchDate).getTime() : null;
+    if (editMatchDate && !Number.isFinite(stamp)) {window.alert("Date invalide.");return;}
+    const now=Date.now();
+    const updated=(safeMatches as any[]).map(row=>String(row.id)!==String(editingMatch.id)?row:{...row,
+      ...(groupMatch?{aPlayerId:editMatchA,bPlayerId:editMatchB}:{}),
+      organizerNote:editMatchNote.trim(),scheduledAt:stamp,updatedAt:now});
+    await persist(tour,updated as any);
+    setEditingMatch(null);
+  };
+
+  const moveMatchInRound = async (m: any, targetId: string) => {
+    if (!isCompetitionAdmin || !tour || String(m?.status || "") !== "pending") return;
+    const siblings = (safeMatches as any[]).filter(row => String(row.phase) === String(m.phase) && Number(row.groupIndex ?? -1) === Number(m.groupIndex ?? -1) && Number(row.roundIndex ?? 0) === Number(m.roundIndex ?? 0) && String(row.status || "pending") === "pending")
+      .sort((a,b) => Number(a.orderIndex ?? 0) - Number(b.orderIndex ?? 0));
+    const i = siblings.findIndex(row => String(row.id) === String(m.id));
+    const other = siblings.find(row=>String(row.id)===targetId);
+    if (i<0 || !other || String(other.id)===String(m.id)) return;
+    const updated = (safeMatches as any[]).map(row => String(row.id) === String(m.id) ? {...row, orderIndex:Number(other.orderIndex ?? i),updatedAt:Date.now()} : String(row.id) === String(other.id) ? {...row,orderIndex:Number(m.orderIndex ?? i),updatedAt:Date.now()} : row);
+    await persist(tour,updated as any,{allowOrderChanges:true});
+    setMovingMatch(null);
+  };
+
+  const deletePendingMatch = async (m: any) => {
+    if (!isCompetitionAdmin || !tour || String(m?.phase || "") !== "groups" || !isRealPlayable(m)) return;
+    if (!window.confirm("Supprimer cette rencontre non jouée ? Elle sera retirée du calendrier et du classement de la poule.")) return;
+    const next = (safeMatches as any[]).filter(row => String(row.id) !== String(m.id));
+    await persist(tour,next as any);
+    if (String(selectedMatch?.id) === String(m.id)) setSelectedMatch(null);
+  };
+
+  function renderMatchCard(m: any, accent: string, opts?: { clickable?: boolean; hideActions?: boolean; manageActions?: boolean }) {
     const status = String(m?.status || "pending");
     const playable = isRealPlayable(m);
     const running = status === "running" || status === "playing";
@@ -4852,7 +4880,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const topColor = done ? "#7fe2a9" : running ? "#4fb4ff" : playable ? "#ffcf57" : "rgba(255,255,255,0.62)";
     const phaseLabel = matchPhaseLabel(m, viewKind, koRoundsCount);
     const clickable = opts?.clickable !== false;
-    const hideActions = publicSpectator || !!opts?.hideActions;
+    const hideActions = publicSpectator || !!opts?.hideActions || !!opts?.manageActions;
 
     const getSideInfo = (side: "a" | "b") => {
       const pid = String(side === "a" ? m?.aPlayerId : m?.bPlayerId || "");
@@ -4883,7 +4911,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const sideB = getSideInfo("b");
     const sc = getScoreForAnyMatch(m);
     const centerText = done && sc ? `${sc.a} - ${sc.b}` : "VS";
-    const footText = done && m?.winnerId ? `Vainqueur : ${playersById[String(m.winnerId)]?.name || "—"}` : (m?.updatedAt ? `Mis à jour ${formatDate(m.updatedAt)}` : phaseLabel);
+    const footText = done && m?.winnerId ? `Vainqueur : ${playersById[String(m.winnerId)]?.name || "—"}` : phaseLabel;
 
     const sideNode = (side: any, align: "left" | "right") => (
       <div className={`mss-comp-duel-side mss-comp-duel-side--${align}`}>
@@ -4954,6 +4982,21 @@ async function createSyntheticHistoryForSimulation(args: any) {
             </button>
           ) : <span className="mss-comp-duel-mini-label">Cliquer pour ouvrir la fiche match</span>}
         </div>
+        {opts?.manageActions && !publicSpectator ? (
+          <div className="mss-comp-match-actions" role="group" aria-label={`Actions du match ${phaseLabel}`} onClick={e=>e.stopPropagation()}>
+            {([
+              ["Détails","stats",()=>onOpenMatchDetails(m),false],
+              ["Jouer","play",()=>onStartMatch(String(m.id)),!playable && !running],
+              ["Éditer","edit",()=>openMatchEditor(m),!isCompetitionAdmin],
+              ["Déplacer","arrow-right",()=>setMovingMatch(m),!isCompetitionAdmin || done || running],
+              ["Simuler","play",()=>void simulateMatch(m),!isCompetitionAdmin || !playable],
+              ["Supprimer","trash",()=>void deletePendingMatch(m),!isCompetitionAdmin || !playable || String(m?.phase||"")!=="groups"],
+            ] as Array<[string,string,()=>void,boolean]>).map(([label, icon, action, disabled]) => (
+              <button key={label} type="button" title={label} aria-label={`${label} : ${phaseLabel}`} disabled={disabled}
+                onClick={action}><Icon name={icon} color={disabled ? "#79889c" : label === "Supprimer" ? "#ff8b89" : "#ffe2a6"}/><span>{label}</span></button>
+            ))}
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -5519,15 +5562,9 @@ async function createSyntheticHistoryForSimulation(args: any) {
             : "linear-gradient(115deg,#121a31,#31203d 50%,#101a32)",
         }}
       >
-        <button
-          type="button"
-          className="mss-competition-header-back"
-          title="Retour aux compétitions"
-          aria-label="Retour aux compétitions"
-          onClick={() => sharedEntry ? go("online") : go("tournaments")}
-        >
-          <Icon name="back" color="#ffcf57" />
-        </button>
+        <div className="mss-competition-header-back" aria-label="Retour aux compétitions">
+          <BackDot size={48} title="Retour aux compétitions" color="#ffcf57" onClick={() => sharedEntry ? go("online") : go("tournaments")} />
+        </div>
         <div className="mss-competition-header-center">
           {tournamentLogoSrc ? (
             <img className="mss-competition-header-logo" src={tournamentLogoSrc} alt="Logo de la compétition" draggable={false}/>
@@ -5547,6 +5584,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             </div>
           </div>
         </div>
+        <span className="mss-competition-header-updated">Mise à jour : {formatDate((tour as any)?.updatedAt || (tour as any)?.createdAt || Date.now())}</span>
         <div className="mss-competition-header-awena" aria-label="Awena">
           <img src="/awena/awena-bot-medallion.webp" alt="Awena" draggable={false}/>
         </div>
@@ -5627,26 +5665,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 </button>
               ))}
             </nav>
-            {tab === "standings" && viewKind !== "round_robin" ? (
-              <div className="mss-competition-side-submenu" aria-label="Choix du classement">
-                <div className="mss-competition-side-subtitle">CLASSEMENTS</div>
-                <button type="button" className={standingsScope === "overall" ? "is-active" : ""}
-                  onClick={() => setStandingsScope("overall")}>Général</button>
-                <button type="button" className={standingsScope === "group" ? "is-active" : ""}
-                  onClick={() => setStandingsScope("group")}>Poules</button>
-                {standingsScope === "group" ? (
-                  <div className="mss-competition-side-groups" aria-label="Choisir une poule">
-                    {Array.from({length: groupsMeta}, (_, i) => (
-                      <button key={i} type="button" className={activeGroupIdx === i ? "is-active" : ""}
-                        aria-pressed={activeGroupIdx === i}
-                        onClick={() => setActiveGroupIdx(i)}>
-                        Poule {String.fromCharCode(65 + i)}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
             {tab === "pools" ? (
               <div className="mss-competition-side-submenu" aria-label="Choix des poules">
                 <div className="mss-competition-side-subtitle">POULES</div>
@@ -6202,7 +6220,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
           {/* STANDINGS */}
           {tab === "standings" ? (
-            <Card title={isChallengePerformanceCompetition?"Classement général":"Classement"} subtitle={isChallengePerformanceCompetition?"Points acquis par objectif.":""} accent={TAB_COLORS.standings} icon="🏁">
+            <Card title={isChallengePerformanceCompetition?"Classement général":"Classement"} subtitle={isChallengePerformanceCompetition?"Points acquis par objectif.":""} accent={TAB_COLORS.standings} icon={<Icon name="standings" color={TAB_COLORS.standings}/>}>
               {isChallengePerformanceCompetition ? (() => {
                 const standingsRows = challengeStandingScope === "season" ? (challengeCycleHistory.length ? challengeSeasonStandings : challengeSeasonStandings.filter((row:any)=>Number(row?.points||0)>0||Number(row?.wins||0)>0||Number(row?.podiums||0)>0)) : challengeDisplayGeneralStandings;
                 const podiumRows = standingsRows.slice(0, 3);
@@ -6258,7 +6276,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                       {Array.from({ length: groupsMeta }, (_, i) => (
                         <button type="button" key={i} className={activeGroupIdx===i?"active":""}
                           aria-pressed={activeGroupIdx===i} onClick={()=>setActiveGroupIdx(i)}>
-                          Poule {String.fromCharCode(65+i)}
+                          {String.fromCharCode(65+i)}
                         </button>
                       ))}
                     </div>
@@ -6402,7 +6420,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                       return (
                         <div key={k} style={{ borderRadius: 16, border: "1px solid rgba(255,255,255,0.10)", background: "rgba(255,255,255,0.03)", padding: 12, overflow: "hidden" }}>
                           <div style={{ fontWeight: 950, color: isUnassigned ? "#ff8f2b" : TAB_COLORS.matches, marginBottom: 10 }}>{title}</div>
-                          <div style={{ display: "grid", gap: 10 }}>{items.map((m: any) => renderMatchCard(m, TAB_COLORS.matches))}</div>
+                          <div className="mss-comp-match-catalog">{items.map((m: any) => renderMatchCard(m, TAB_COLORS.matches, {manageActions:true}))}</div>
                         </div>
                       );
                     })}
@@ -7143,13 +7161,40 @@ async function createSyntheticHistoryForSimulation(args: any) {
         </div>
       ) : null}
 
+      {movingMatch ? <div className="mss-comp-match-edit-overlay" onMouseDown={()=>setMovingMatch(null)}>
+        <section className="mss-comp-match-edit-modal" role="dialog" aria-modal="true" aria-label="Déplacer la rencontre" onMouseDown={e=>e.stopPropagation()}>
+          <h3>Déplacer une rencontre</h3>
+          <p>Choisis un match de la même poule et de la même journée pour échanger leurs positions dans le calendrier. Les joueurs et les qualifications restent inchangés.</p>
+          {(safeMatches as any[]).filter(row=>String(row.id)!==String(movingMatch.id) && String(row.phase)===String(movingMatch.phase) && Number(row.groupIndex??-1)===Number(movingMatch.groupIndex??-1) && Number(row.roundIndex??0)===Number(movingMatch.roundIndex??0) && String(row.status||"pending")==="pending").map(row=><button type="button" className="mss-comp-move-choice" key={String(row.id)} onClick={()=>void moveMatchInRound(movingMatch,String(row.id))}>
+            <Icon name="matches" color="#ffd782"/> {playersById[String(row.aPlayerId)]?.name||"Joueur A"} — {playersById[String(row.bPlayerId)]?.name||"Joueur B"}
+          </button>)}
+          <button type="button" onClick={()=>setMovingMatch(null)}>Annuler</button>
+        </section>
+      </div> : null}
+
+      {editingMatch ? <div className="mss-comp-match-edit-overlay" onMouseDown={()=>setEditingMatch(null)}>
+        <section className="mss-comp-match-edit-modal" role="dialog" aria-modal="true" aria-label="Éditer la rencontre" onMouseDown={e=>e.stopPropagation()}>
+          <h3>Éditer la rencontre</h3>
+          <p>Les résultats terminés et les dépendances des tableaux ne sont pas modifiables ici.</p>
+          {String(editingMatch.phase)==="groups" && String(editingMatch.status)==="pending" ? <div className="mss-comp-match-edit-participants">
+            {([ ["Joueur A",editMatchA,setEditMatchA], ["Joueur B",editMatchB,setEditMatchB] ] as any[]).map(([label,value,setter])=><label key={label}>{label}<select value={value} onChange={e=>setter(e.target.value)}>
+              {(rrPlayersByGroup[Number(editingMatch.groupIndex)||0] || []).map((pid:string)=><option key={pid} value={pid}>{playersById[pid]?.name || pid}</option>)}
+            </select></label>)}
+          </div> : null}
+          <label>Date et heure prévues <input type="datetime-local" value={editMatchDate} onChange={e=>setEditMatchDate(e.target.value)}/></label>
+          <label>Note organisateur<input value={editMatchNote} onChange={e=>setEditMatchNote(e.target.value)} maxLength={140} placeholder="Informations utiles sur cette rencontre"/></label>
+          <div className="mss-comp-match-edit-buttons"><button type="button" onClick={()=>setEditingMatch(null)}>Annuler</button><button type="button" onClick={()=>void saveEditedMatch()}>Enregistrer</button></div>
+        </section>
+      </div> : null}
+
       {selectedMatch ? (
         <MatchDetailCard
           match={selectedMatch}
+          historyMatchId={String((selectedMatch as any)?.historyMatchId || (safeMatches as any[]).find(x => String(x?.id) === String(selectedMatch.id))?.historyMatchId || "")}
           playersById={playersById}
           allMatches={safeMatches as any}
           score={getScoreForAnyMatch(selectedMatch)}
-          phaseLabel={matchPhaseShortLabel(selectedMatch, viewKind, koRoundsCount)}
+          phaseLabel={matchPhaseLabel(selectedMatch, viewKind, koRoundsCount)}
           formatLabel={`BO${tournamentBestOf}`}
           onClose={() => setSelectedMatch(null)}
           onSimulate={publicSpectator ? undefined : () => simulateMatch(selectedMatch)}

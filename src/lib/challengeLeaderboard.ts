@@ -67,6 +67,7 @@ export type ChallengeLeaderboardRow = {
   matchId?: string | null;
   detailAvailable?: boolean;
   verified?: boolean;
+  tieBreakPoints?: number;
   teamName?: string | null;
   teamLogoUrl?: string | null;
 };
@@ -164,6 +165,7 @@ function normalizeLeaderboardRows(rows: any[]): ChallengeLeaderboardRow[] {
     score: Number(row?.score || row?.bestScore || row?.best_score || 0),
     darts: Number(row?.darts || row?.bestDarts || row?.best_darts || 0),
     bestStreak: Number(row?.bestStreak || row?.best_streak || 0),
+    ...(row?.tieBreakPoints==null?{}:{tieBreakPoints:Number(row.tieBreakPoints)}),
     accuracy: Number(row?.accuracy || row?.bestAccuracy || row?.best_accuracy || 0),
     playedCount: Number(row?.playedCount || row?.played_count || 1),
     updatedAt: row?.updatedAt || row?.updated_at || null,
