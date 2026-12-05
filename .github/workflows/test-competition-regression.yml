@@ -1,0 +1,34 @@
+name: Competition group draw regression
+on:
+  push:
+    branches:
+      - feature/competition-modernisation-2026-12
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mss-competition-preview
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Verify tournament engine draw and regression
+        run: node ./tools/run-ts-regressions.mjs --only tools/test-competition-groupdraw-regression.ts
+      - name: Verify chapeau cards and medallion UI
+        run: node ./tools/run-ts-regressions.mjs --only tools/test-competition-groupdraw-ui-regression.tsx
+      - name: Verify tournament P3 UI navigation
+        run: node ./tools/test-competition-ux-p3.mjs
+      - name: Build preview assets
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: npx vite build
+      # Cloudflare Pages has an active native GitHub integration for this branch.
+      # Its deployment and branch preview URL are reported as separate GitHub checks.
+      # Do not require a second, token-based Wrangler deployment here.

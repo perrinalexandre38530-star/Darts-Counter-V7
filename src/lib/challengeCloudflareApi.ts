@@ -118,3 +118,8 @@ export async function fetchChallengeLeaderboardCloud(input: any, limit: number, 
 export async function fetchChallengeLeaderboardDetailCloud(input: any, userId: string, scope: any): Promise<ChallengeCloudResult<any>> {
   return request(`/detail?${query(input, scope, { userId })}`);
 }
+
+export const submitImpactCloud=(input:any)=>request<any>('/impact-submit',{method:'POST',body:JSON.stringify(input)});
+export const fetchChallengeCatalogCloud=(mode='all',page=0)=>request<any>('/catalog?'+new URLSearchParams({mode,page:String(page)}).toString());
+
+export const submitArcadeCloud=(input:any)=>request<any>('/arcade-submit',{method:'POST',body:JSON.stringify(input)});

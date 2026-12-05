@@ -1,3 +1,4 @@
+import {IMPACT_ID,evaluateImpact,impactObjectives,impactName} from './challengeTripleImpact.ts';
 import {FISH_ID,evaluateFish,fishDarts,fishMinutes,fishAttempts,type FishConfig,type FishResult} from './challengeFishTheFish.ts';
 import {CHAIN_ID,chainFixed,chainFormat,chainGoal,chainLimit,chainTitle,chainVariant,evaluateChains,compareChainResults,type ChainConfig,type ChainEvaluation} from './challengeChains.ts';
 /** CHALLENGE : moteur d'arcade pur et déterministe.
@@ -16,6 +17,7 @@ export type ArcadeObjective={zone:ArcadeZone|'S'|'ANY'|'NUMBER';segment:number|n
 export type ArcadeProgress={
  chains?:ChainEvaluation;
  fish?:FishResult;
+ impact?:ReturnType<typeof evaluateImpact>;
  attempts:number;successes:number;index:number;score:number;complete:boolean;remaining:number;
  accuracy:number;current:ArcadeObjective|null;hitResults:boolean[];streak:number;bestStreak:number;
  lives:number;visitScores:number[];scoreHistory:number[];message:string;totalObjectives:number;
@@ -55,6 +57,7 @@ const MULTI_IDS=new Set(['architects-duel','exact-copy','perfect-relay','territo
 const NO_ROUNDS=new Set(['perfect-line','compass','collector','contracts','bounty-hunt']);
 export function arcadeRuleDetails(c:ArcadePlayConfig):ArcadeRuleDetails{
  const id=mode(c);
+ if(id===IMPACT_ID)return {kind:'path',roundUnit:'OBJECTIFS',minPlayers:1,hint:arcadeRuleDescription(c),usesLine:false,usesRounds:false,usesTarget:false,usesRange:false,usesStep:false,usesLives:false,usesVariant:true};
  if(id===FISH_ID)return {kind:'score',roundUnit:'TENTATIVES',minPlayers:1,hint:arcadeRuleDescription(c),usesLine:false,usesRounds:false,usesTarget:false,usesRange:false,usesStep:false,usesLives:false,usesVariant:false};
  if(id===CHAIN_ID)return {kind:'streak',roundUnit:'VOLÉES',minPlayers:1,hint:arcadeRuleDescription(c),usesLine:chainFixed(c),usesRounds:false,usesTarget:false,usesRange:false,usesStep:false,usesLives:false,usesVariant:false};
  const kind=id==='perfect-relay'?'team':PATH_IDS.has(id)?'path':STREAK_IDS.has(id)?'streak':'score';
@@ -69,6 +72,7 @@ export function arcadeRuleDetails(c:ArcadePlayConfig):ArcadeRuleDetails{
 }
 export function arcadeRuleDescription(c:ArcadePlayConfig):string{
  const id=mode(c),n=starting(c),r=rounds(c),target=goal(c);
+ if(id===IMPACT_ID)return `${impactName(c.catalogVariant)} · PRÉCISION → MAÎTRISE → FINITION · minimum de fléchettes. Les cibles de précision tournent par volées, puis doubles et checkouts Double Out.`;
  if(id===FISH_ID)return `170 points, sortie Double Out. BUST : retour au score de début de volée. ${fishDarts(c)} fléchettes par tentative · ${fishMinutes(c)?fishMinutes(c)+' min par joueur':'durée libre'} · ${fishAttempts(c)||'tentatives libres'}. Seul le meilleur finish compte (3 fl. = 170 pts ; aucun finish = 10 pts).`;
  if(id===CHAIN_ID)return `${chainTitle(c)} · ${chainFormat(c)==='rounds'?chainLimit(c)+' fléchettes':chainFormat(c)==='goal'?'objectif '+chainGoal(c)+' maillons':chainFormat(c)==='single'?'première erreur = fin':'session libre'}. ${chainVariant(c)==='hybrid'?'67 chaînes suivies indépendamment ; classement principal sans MISS.':'Chaque impact conforme prolonge la chaîne ; toute erreur la brise.'}`;
  const overrides:Record<string,string>={
@@ -122,6 +126,7 @@ export function arcadeRuleDescription(c:ArcadePlayConfig):string{
 export const arcadeBountyNumbers=(c:ArcadePlayConfig):number[]=>Array.from({length:10},(_,i)=>wheel(starting(c),i));
 export function arcadeObjectives(c:ArcadePlayConfig,playerId?:string):ArcadeObjective[]{
  const id=mode(c),n=starting(c),r=rounds(c);
+ if(id===IMPACT_ID)return impactObjectives(c.catalogVariant);
  if(id==='perfect-line')return [Z('D',n),Z('G',n),Z('T',n),Z('P',n),Z('BULL',null),Z('DBULL',null)];
  if(id==='opposites'||id==='zigzag'){
   const zone=id==='opposites'?(c.catalogVariant==='doubles'?'D':c.catalogVariant==='triples'?'T':'S'):'S';
@@ -303,6 +308,7 @@ export function arcadeTerritories(hits:readonly ArcadeHit[]):Record<number,Arcad
 }
 export function evaluateArcadeProgress(hits:readonly ArcadeHit[],config:ArcadePlayConfig,globalHits:readonly ArcadeHit[]=hits,playerId?:string):ArcadeProgress{
  const id=mode(config);
+ if(id===IMPACT_ID){const p=evaluateImpact(hits,config.catalogVariant);return finalise({...baseProgress(),...p,impact:p});}
  if(id===FISH_ID){const fish=evaluateFish(hits,config,playerId||hits[0]?.pid),p=baseProgress();return finalise({...p,fish,attempts:fish.dartCount,successes:fish.hitResults.filter(Boolean).length,index:fish.attempts.length,score:fish.score,complete:fish.complete,hitResults:fish.hitResults,scoreHistory:fish.scoreHistory,visitScores:fish.visitScores,message:fish.lastEvent==='bust'?'BUST · score de début de volée rétabli':fish.lastEvent==='finish'?'FINISH VALIDÉ · nouvelle tentative':fish.lastEvent==='limit'?'LIMITE ATTEINTE · nouvelle tentative':'170 DOUBLE OUT',totalObjectives:fishAttempts(config)});}
  if(id===CHAIN_ID){const chains=evaluateChains(hits,config),p=baseProgress(),a=chains.primary;return finalise({...p,chains,attempts:chains.attempts,successes:a.successes,index:a.best,score:a.best,complete:chains.complete,hitResults:chains.hitResults,streak:a.current,bestStreak:a.best,visitScores:chains.visitScores,scoreHistory:chains.scoreHistory,totalObjectives:chainFormat(config)==='goal'?chainGoal(config):0,message:`Chaîne actuelle : ${a.current} · Record : ${a.best}`});}
  if(id==='perfect-relay'){
@@ -331,7 +337,8 @@ export function currentArcadePlayer(hits:readonly ArcadeHit[],ids:readonly strin
  if(done.size===ids.length)return null;
  if(!hits.length)return ids.find(pid=>!done.has(pid))||null;
  const last=hits[hits.length-1]!,index=ids.indexOf(last.pid),individual=hits.filter(h=>h.pid===last.pid).length;
- if(id===FISH_ID){if(!done.has(last.pid)&&evaluateFish(hits.filter(h=>h.pid===last.pid),config,last.pid).visitSlot!==0)return last.pid;}
+ if(id===IMPACT_ID){if(!done.has(last.pid)&&evaluateImpact(hits.filter(h=>h.pid===last.pid),config.catalogVariant).slot!==0)return last.pid;}
+ else if(id===FISH_ID){if(!done.has(last.pid)&&evaluateFish(hits.filter(h=>h.pid===last.pid),config,last.pid).visitSlot!==0)return last.pid;}
  else if(!done.has(last.pid)&&individual%3!==0)return last.pid;
  for(let i=1;i<=ids.length;i++){const next=ids[(Math.max(0,index)+i)%ids.length]!;if(!done.has(next))return next;}
  return null;

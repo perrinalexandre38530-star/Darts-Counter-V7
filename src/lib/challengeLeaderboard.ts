@@ -1,3 +1,4 @@
+import {isReplayOnlineTarget} from './challengeArcadeOnline';
 import {CHAIN_ONLINE_BATCH_SIZE,CHAIN_ONLINE_MAX_DARTS} from './challengeChainSubmission';
 import {CHAIN_ID,chainOnlinePerformances,type ChainConfig,type ChainImpact} from './challengeChains';
 import { supabase } from './supabaseClient';
@@ -607,6 +608,9 @@ export async function fetchChallengeLeaderboard(
     console.warn('[challenge] Cloudflare leaderboard read failed, Supabase fallback enabled', error);
   }
 
+  // These versioned categories are server-replayed only. Do not mix with legacy RPC scores or reorder server ranks.
+  if(isReplayOnlineTarget(input.target)){if(!cloudAvailable)throw new Error('Classement Cloudflare indisponible');return cloudRows;}
+
   // D1 est la source principale. MAIS pendant la migration, une réponse D1 vide
   // ne doit jamais masquer un classement Supabase qui contenait déjà des joueurs.
   // Dès qu'au moins une ligne D1 existe pour cette configuration, on reste 100% D1.
@@ -692,6 +696,7 @@ export async function fetchChallengeLeaderboardDetail(
     console.warn('[challenge] Cloudflare detail read failed, Supabase fallback enabled', error);
   }
 
+  if(isReplayOnlineTarget(input.target))throw new Error('Détail Cloudflare indisponible');
   const scopeKey = scope.type === 'team' && clean(scope.teamKey) ? `official:${clean(scope.teamKey)}` : 'public';
   const { data, error } = await supabase.rpc('ms_challenge_score_detail_v3', {
     p_objective_key: challengeObjectiveKey(input),

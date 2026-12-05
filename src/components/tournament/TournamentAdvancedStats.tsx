@@ -43,7 +43,7 @@ export default function TournamentAdvancedStats({ players, matches }: { players:
     </div>
     <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8}}>
       {[
-        ["MATCHS JOUÉS", applicable.filter(m=>m.status==="done"&&!m.aPlayerId.startsWith("__")&&!m.bPlayerId.startsWith("__")).length],
+        ["MATCHS JOUÉS", applicable.filter(m=>m.status==="done" && !!m.aPlayerId && !!m.bPlayerId && !String(m.aPlayerId).startsWith("__") && !String(m.bPlayerId).startsWith("__")).length],
         ["JOUEURS ACTIFS", rows.length],["LEADER",rows.length?rows[0].name:"—"],
       ].map(([label,value])=><div key={String(label)} style={{padding:11,borderRadius:12,background:"#101d2e",minWidth:0}}>
         <div style={{fontSize:9,color:"#9db0c5"}}>{label}</div><div style={{fontWeight:800,fontSize:typeof value==="number"?19:12,marginTop:5,overflow:"hidden",textOverflow:"ellipsis"}}>{value}</div>

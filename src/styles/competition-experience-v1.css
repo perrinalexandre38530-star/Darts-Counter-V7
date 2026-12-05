@@ -1,0 +1,243 @@
+/* MSS COMPETITIONS — visual refresh V1.
+   Applied only to ordinary tournament views, never to Challenge layouts. */
+.mss-competition-refresh{--mss-comp-bg:#0d121c;--mss-comp-card:#141c29;--mss-comp-card-deep:#0b111c;--mss-comp-border:rgba(193,207,232,.16);--mss-comp-text:#eff3fa;--mss-comp-muted:#a8b7c9;--mss-comp-gold:#f3c96c;box-sizing:border-box;max-width:1480px!important;margin-inline:auto;min-width:0;}
+.mss-competition-refresh *, .mss-competition-refresh *::before,.mss-competition-refresh *::after{box-sizing:border-box;}
+.mss-competition-refresh .mss-competition-banner{border-radius:20px!important;border-color:rgba(232,192,103,.35)!important;box-shadow:0 12px 30px rgba(0,0,0,.24)!important;}
+.mss-competition-refresh .mss-competition-toolbar{display:grid!important;grid-template-columns:42px minmax(0,1fr) auto!important;align-items:center!important;gap:12px!important;margin:10px 0 0!important;}
+.mss-competition-refresh .mss-competition-toolbar>div:nth-child(2){justify-content:stretch!important;overflow:visible!important;}
+.mss-competition-refresh .mss-competition-tabs{width:100%;display:flex;align-items:stretch;gap:6px;min-width:0;overflow-x:auto;overflow-y:hidden;padding:4px 1px 9px;scrollbar-width:thin;scrollbar-color:#40536a transparent;-webkit-overflow-scrolling:touch;}
+.mss-competition-refresh .mss-competition-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;flex:0 0 88px;min-height:62px;padding:8px 7px;border-radius:13px;border:1px solid rgba(255,255,255,.10);background:linear-gradient(180deg,#172231,#101825);color:#bfcbda;font-size:11px;font-weight:750;cursor:pointer;transition:background .12s,border-color .12s,transform .12s;}
+.mss-competition-refresh .mss-competition-tab:hover{background:#1b2c40;border-color:rgba(255,255,255,.28);}
+.mss-competition-refresh .mss-competition-tab:focus-visible{outline:2px solid #f3c96c;outline-offset:2px;}
+.mss-competition-refresh .mss-competition-tab[aria-selected="true"]{color:#f9e4b2;border-color:rgba(243,201,108,.65);background:linear-gradient(155deg,#3b3225,#1e2630);box-shadow:inset 0 0 0 1px rgba(243,201,108,.1);}
+.mss-competition-refresh .mss-competition-tab svg{width:21px;height:21px;}
+.mss-competition-refresh .mss-competition-tab-name{white-space:nowrap;line-height:1.15;}
+.mss-competition-refresh .mss-competition-heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:17px 0 11px;text-align:left!important;}
+.mss-competition-refresh .mss-competition-heading strong{font-size:clamp(20px,2.4vw,27px);line-height:1.15;color:var(--mss-comp-text);letter-spacing:-.02em;}
+.mss-competition-refresh .mss-competition-heading span{font-size:12px;color:var(--mss-comp-muted);font-weight:500;max-width:55%;}
+.mss-competition-refresh .mss-competition-kpis{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:11px!important;margin:0 0 13px!important;}
+.mss-competition-refresh .mss-competition-kpi{padding:14px 12px!important;text-align:left!important;min-width:0;border-radius:15px!important;border:1px solid var(--mss-comp-border)!important;background:linear-gradient(165deg,#192333,#101925)!important;box-shadow:none!important;}
+.mss-competition-refresh .mss-competition-kpi b{font-size:clamp(23px,3vw,34px)!important;font-weight:800;line-height:1.1;}
+.mss-competition-refresh .mss-competition-kpi span{font-size:10px!important;letter-spacing:.07em;color:var(--mss-comp-muted);font-weight:700;line-height:1.4;margin-top:8px!important;}
+.mss-competition-refresh .mss-competition-overview{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:18px 20px;border:1px solid rgba(235,197,111,.25);border-radius:18px;background:linear-gradient(118deg,rgba(49,39,30,.76),rgba(17,26,38,.96) 58%,#111b29);margin-bottom:13px;}
+.mss-competition-refresh .mss-competition-overview-title{color:#fbf0d7;font-weight:850;font-size:18px;line-height:1.25;letter-spacing:-.02em;}
+.mss-competition-refresh .mss-competition-overview-caption{font-size:12px;color:#b9c6d5;line-height:1.55;margin-top:6px;}
+.mss-competition-refresh .mss-competition-overview-tag{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#f1ce7b;font-weight:850;display:block;margin-bottom:6px;}
+.mss-competition-refresh .mss-competition-overview-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
+.mss-competition-refresh .mss-competition-overview-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:41px;padding:9px 16px;border:1px solid rgba(255,255,255,.23);border-radius:11px;background:#1a2939;color:#eff4fc;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;}
+.mss-competition-refresh .mss-competition-overview-btn.primary{background:#e2b95e;color:#171712;border-color:#f5dc9a;}
+.mss-competition-refresh .mss-competition-overview-btn:disabled{opacity:.42;cursor:not-allowed;}
+.mss-competition-refresh .mss-competition-overview-btn:focus-visible{outline:2px solid #f7d388;outline-offset:2px;}
+.mss-competition-refresh .mss-competition-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px;}
+.mss-competition-refresh .mss-competition-shortcut{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:81px;padding:13px 15px;gap:6px;text-align:left;color:#e8eef8;border-radius:15px;border:1px solid var(--mss-comp-border);background:linear-gradient(150deg,#1b2635,#0f1825);cursor:pointer;}
+.mss-competition-refresh .mss-competition-shortcut:hover{border-color:rgba(243,201,108,.45);background:#243042;}
+.mss-competition-refresh .mss-competition-shortcut:focus-visible{outline:2px solid #f3c96c;outline-offset:2px;}
+.mss-competition-refresh .mss-competition-shortcut strong{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:800;line-height:1.2;}
+.mss-competition-refresh .mss-competition-shortcut span{font-size:11px;color:#a6b8ca;line-height:1.35;}
+.mss-competition-refresh .mss-competition-next{border-radius:18px!important;padding:18px!important;border:1px solid rgba(75,172,221,.26)!important;background:linear-gradient(145deg,#132739,#101b2a 50%,#0d1624)!important;box-shadow:none!important;}
+.mss-competition-refresh .mss-competition-next h3{margin:0 0 6px;font-size:19px;color:#e9f4ff;}
+.mss-competition-refresh .mss-competition-next .mss-competition-caption{font-size:12px;color:#acbdcf;}
+.mss-competition-refresh .mss-competition-next button{font-size:12px;}
+.mss-competition-refresh .mss-competition-history{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:2px;}
+.mss-competition-refresh .mss-competition-history button{min-height:58px!important;padding:10px 13px!important;font-size:12px!important;font-weight:800!important;}
+.mss-competition-refresh .mss-competition-mini-title{font-size:13px;letter-spacing:.02em;color:#e5eefa;}
+.mss-competition-refresh .mss-competition-shortcut-stat{font-size:12px;color:#a8b8cb;}
+.mss-competition-refresh .mss-competition-section{margin-top:14px;}
+.mss-competition-refresh .mss-competition-section>div:first-child{padding:2px 2px 4px;}
+/* More readable table, card, and section titles without touching the Challenge microscale stylesheet. */
+.mss-competition-refresh .mss-competition-section label{font-size:12px;}
+@media(max-width:980px){
+  .mss-competition-refresh .mss-competition-overview{grid-template-columns:1fr;}
+  .mss-competition-refresh .mss-competition-overview-actions{justify-content:flex-start;}
+  .mss-competition-refresh .mss-competition-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(max-width:650px){
+  .mss-competition-refresh{padding:10px!important;}
+  .mss-competition-refresh .mss-competition-banner{border-radius:15px!important;}
+  .mss-competition-refresh .mss-competition-toolbar{grid-template-columns:38px minmax(0,1fr) auto!important;gap:6px!important;}
+  .mss-competition-refresh .mss-competition-tabs{gap:5px;}
+  .mss-competition-refresh .mss-competition-tab{flex-basis:73px;min-height:57px;font-size:10px;padding:7px 4px;}
+  .mss-competition-refresh .mss-competition-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important;}
+  .mss-competition-refresh .mss-competition-kpi{padding:11px!important;}
+  .mss-competition-refresh .mss-competition-overview{padding:14px;gap:13px;}
+  .mss-competition-refresh .mss-competition-overview-title{font-size:16px;}
+  .mss-competition-refresh .mss-competition-overview-actions{width:100%;}
+  .mss-competition-refresh .mss-competition-overview-btn{flex:1;min-width:92px;}
+  .mss-competition-refresh .mss-competition-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+  .mss-competition-refresh .mss-competition-shortcut{min-height:72px;padding:11px;gap:4px;}
+  .mss-competition-refresh .mss-competition-shortcut strong{font-size:12px;}
+  .mss-competition-refresh .mss-competition-shortcut span{font-size:10px;}
+  .mss-competition-refresh .mss-competition-next{padding:13px!important;}
+  .mss-competition-refresh .mss-competition-heading{display:block;}
+  .mss-competition-refresh .mss-competition-heading strong{font-size:21px;}
+  .mss-competition-refresh .mss-competition-heading span{display:block;max-width:none;margin-top:4px;}
+}
+@media(prefers-reduced-motion:reduce){.mss-competition-refresh .mss-competition-tab{transition:none;}}
+
+/* Universal tournament section cards — professional sports scorecard look. */
+.mss-competition-refresh .mss-competition-card{
+  margin-top:14px!important;padding:clamp(14px,1.8vw,22px)!important;
+  border:1px solid var(--mss-comp-border)!important;border-radius:20px!important;
+  background:linear-gradient(145deg,#172231,#111925 64%,#101722)!important;
+  box-shadow:0 10px 24px rgba(0,0,0,.15)!important;min-width:0!important;
+}
+.mss-competition-refresh .mss-competition-card>div:first-child>div:first-child>div:last-child>div:first-child{
+  font-size:clamp(16px,1.7vw,21px)!important;line-height:1.2!important;
+  font-weight:850!important;letter-spacing:-.02em!important;text-shadow:none!important;
+}
+.mss-competition-refresh .mss-competition-card>div:first-child>div:first-child>div:last-child>div:nth-child(2){
+  font-size:12px!important;line-height:1.45!important;color:#a6b8c9!important;
+}
+.mss-competition-refresh .mss-competition-match{
+  border-radius:15px!important;border:1px solid rgba(152,176,207,.23)!important;
+  background:linear-gradient(180deg,#121d2b,#0d1622)!important;
+  box-shadow:none!important;padding:clamp(12px,1.3vw,17px)!important;
+}
+.mss-competition-refresh .mss-competition-match:hover{border-color:rgba(242,200,112,.50)!important;}
+.mss-competition-refresh .mss-competition-match:focus-visible{outline:2px solid #f3c96c!important;outline-offset:3px!important;}
+.mss-competition-refresh .mss-competition-match>div:first-child>div:first-child>div:last-child>div:first-child{
+ font-size:13px!important;font-weight:800!important;
+}
+.mss-competition-refresh .mss-competition-match button{min-height:36px;font-size:12px!important;}
+.mss-competition-refresh .mss-competition-standings-table{
+ border:1px solid rgba(165,188,216,.23)!important;border-radius:15px!important;
+ background:#0c1622!important;
+}
+.mss-competition-refresh .mss-competition-standings-table th{
+ font-size:11px!important;letter-spacing:.04em!important;line-height:1.2!important;
+ padding:13px 10px!important;background:#1a2938!important;
+}
+.mss-competition-refresh .mss-competition-standings-table td{
+ font-size:12px!important;padding:12px 9px!important;line-height:1.3!important;
+}
+.mss-competition-refresh .mss-competition-standings-table tbody tr:nth-child(even){
+ background:rgba(255,255,255,.025);
+}
+.mss-competition-refresh .mss-competition-standings-table tbody tr:first-child{
+ background:rgba(243,201,108,.065);
+}
+.mss-competition-refresh .mss-competition-standings-table td span{
+ font-size:12px!important;
+}
+@media(max-width:650px){
+ .mss-competition-refresh .mss-competition-card{padding:12px!important;border-radius:16px!important;}
+ .mss-competition-refresh .mss-competition-standings-table th{font-size:10px!important;padding:10px 7px!important;}
+ .mss-competition-refresh .mss-competition-standings-table td{font-size:11px!important;padding:10px 7px!important;}
+}
+
+
+/* COMPETITIONS P3 — focus navigation. Tournament interface only. */
+.mss-competition-view-v3{padding:9px 12px max(86px,env(safe-area-inset-bottom,0px))!important;min-width:0;}
+.mss-competition-view-v3 .mss-competition-banner{
+  min-height:68px!important;padding:9px 12px!important;margin-bottom:5px!important;
+  border-radius:15px!important;box-shadow:none!important;
+}
+.mss-competition-view-v3 .mss-competition-banner>div{gap:9px!important;}
+.mss-competition-view-v3 .mss-competition-toolbar{gap:7px!important;margin:3px 0 0!important;}
+.mss-competition-view-v3 .mss-competition-heading{margin:5px 0 6px!important;align-items:center;}
+.mss-competition-view-v3 .mss-competition-heading strong{font-size:clamp(17px,2.4vw,23px)!important;}
+.mss-competition-view-v3 .mss-competition-heading span{display:none!important;}
+.mss-competition-view-v3 .mss-competition-tabs{padding:3px 0!important;gap:5px!important;scrollbar-width:none!important;}
+.mss-competition-view-v3 .mss-competition-tabs::-webkit-scrollbar{display:none;}
+.mss-competition-view-v3 .mss-competition-tab{
+  flex:0 0 57px!important;min-height:51px!important;gap:3px!important;
+  font-size:9px!important;border-radius:12px!important;padding:5px 3px!important;
+}
+.mss-competition-view-v3 .mss-competition-tab svg{width:20px!important;height:20px!important;}
+.mss-competition-view-v3 .mss-competition-kpis{gap:6px!important;margin:6px 0!important;}
+.mss-competition-view-v3 .mss-competition-kpi{padding:9px!important;border-radius:12px!important;}
+.mss-competition-view-v3 .mss-competition-kpi b{font-size:clamp(18px,2.5vw,25px)!important;}
+.mss-competition-view-v3 .mss-competition-kpi span{font-size:9px!important;margin-top:3px!important;}
+.mss-competition-view-v3 .mss-competition-card{margin-top:7px!important;padding:clamp(12px,1.4vw,18px)!important;}
+.mss-comp-subtabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:2px 0 10px;}
+.mss-comp-subtabs button{
+ min-height:44px;padding:8px 11px;border:1px solid rgba(164,184,212,.23);border-radius:13px;
+ background:#152133;color:#b9c9de;font-size:12px;font-weight:850;cursor:pointer;
+}
+.mss-comp-subtabs button.active,.mss-comp-subtabs button[aria-selected="true"]{
+ color:#ffdd97;border-color:#e6be72;background:linear-gradient(140deg,#403225,#1b2b3c);
+ box-shadow:inset 0 0 0 1px rgba(235,202,125,.09);
+}
+.mss-comp-group-pills,.mss-comp-round-pills{
+ display:flex;gap:7px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#40556a transparent;
+ padding:2px 1px 9px;min-width:0;-webkit-overflow-scrolling:touch;
+}
+.mss-comp-group-pills button,.mss-comp-round-pills button{
+ flex:0 0 auto;min-width:75px;min-height:38px;padding:7px 12px;border-radius:11px;
+ border:1px solid rgba(163,187,209,.23);color:#c6d3e2;background:#172534;
+ font-weight:800;font-size:11px;cursor:pointer;
+}
+.mss-comp-round-pills button{min-width:44px;}
+.mss-comp-group-pills button.active,.mss-comp-round-pills button.active{
+ color:#ffe2a6;border-color:rgba(238,193,101,.72);background:#453725;
+}
+.mss-comp-round-workspace,.mss-comp-rank-workspace{display:grid;gap:9px;min-width:0;align-content:start;}
+.mss-comp-round-matches{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;}
+.mss-comp-empty{font-size:12px;color:#aabed2;padding:20px 10px;text-align:center;}
+.mss-comp-tools-anchor{display:flex;justify-content:flex-end;align-items:center;}
+.mss-comp-icon-control{display:grid;place-items:center;min-width:39px;height:39px;padding:0;border-radius:12px;border:1px solid rgba(216,187,128,.25);background:#172231;color:#ffdd99;font-size:23px;cursor:pointer;}
+.mss-comp-icon-control:focus-visible,.mss-comp-subtabs button:focus-visible,.mss-comp-group-pills button:focus-visible,.mss-comp-round-pills button:focus-visible{outline:2px solid #ffcf73;outline-offset:2px;}
+.mss-comp-dialog-overlay{position:fixed;inset:0;z-index:11000;background:rgba(1,5,11,.76);backdrop-filter:blur(7px);display:grid;place-items:center;padding:15px;}
+.mss-comp-dialog{width:min(410px,94vw);max-height:calc(100dvh - 40px);overflow-y:auto;border-radius:20px;padding:18px;border:1px solid rgba(232,194,122,.35);background:linear-gradient(165deg,#172231,#09121e);box-shadow:0 28px 80px rgba(0,0,0,.7);}
+.mss-comp-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px;}
+.mss-comp-dialog-head strong{font-size:18px;}
+.mss-comp-dialog-actions{display:grid;gap:9px;}
+.mss-comp-dialog-actions button{min-height:48px;border-radius:13px;border:1px solid rgba(161,187,212,.25);background:#1b2d40;color:#f1f5fa;text-align:left;padding:10px 15px;font-size:13px;font-weight:850;cursor:pointer;}
+.mss-comp-dialog-actions button.danger{border-color:rgba(242,112,137,.42);background:rgba(91,31,45,.4);color:#ffb5c3;}
+@media (orientation:portrait){
+ .mss-competition-view-v3{max-height:calc(100dvh - var(--msc-bottom-nav-space,88px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;}
+ .mss-competition-view-v3 .mss-competition-banner>div>div:last-child>div:last-child{margin-top:3px!important;}
+ .mss-competition-view-v3 .mss-competition-kpis{grid-template-columns:repeat(4,minmax(0,1fr))!important;}
+ .mss-competition-view-v3 .mss-competition-kpi{padding:7px 3px!important;text-align:center!important;}
+ .mss-competition-view-v3 .mss-competition-kpi b{font-size:19px!important;}
+ .mss-competition-view-v3 .mss-competition-kpi span{font-size:7px!important;}
+}
+@media (orientation:landscape){
+ .mss-competition-view-v3{padding:7px 13px max(65px,env(safe-area-inset-bottom,0px))!important;}
+ .mss-competition-view-v3 .mss-competition-banner{min-height:60px!important;}
+ .mss-competition-view-v3 .mss-comp-round-matches{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;}
+ .mss-competition-view-v3 .mss-competition-card{max-width:100%!important;}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .mss-competition-view-v3 .mss-competition-banner{min-height:48px!important;padding:5px 10px!important;}
+ .mss-competition-view-v3 .mss-competition-banner>div>div:last-child>div:last-child{display:none!important;}
+ .mss-competition-view-v3 .mss-competition-tab{min-height:43px!important;}
+}
+
+
+/* P3 landscape: stable summary rail at left, active tournament workspace at right. */
+@media (orientation:landscape) and (min-width:630px){
+ .mss-competition-view-v3{
+   display:grid!important;
+   grid-template-columns:clamp(170px,24vw,285px) minmax(0,1fr);
+   column-gap:12px;row-gap:0;align-items:start;align-content:start;
+   height:calc(100dvh - var(--msc-bottom-nav-space,72px));
+   max-height:calc(100dvh - var(--msc-bottom-nav-space,72px));
+   overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+ }
+ .mss-competition-view-v3>.mss-competition-banner{
+   grid-column:1!important;grid-row:1 / span 60!important;
+   align-self:start!important;position:sticky!important;top:6px;min-width:0;
+   padding:12px!important;margin:0!important;
+ }
+ .mss-competition-view-v3>*:not(.mss-competition-banner){
+   grid-column:2;min-width:0;
+ }
+ .mss-competition-view-v3>.mss-competition-toolbar{grid-column:2!important;grid-row:1!important;}
+ .mss-competition-view-v3>.mss-competition-heading{grid-column:2!important;grid-row:2!important;}
+ .mss-competition-view-v3>.mss-competition-kpis{grid-column:2!important;grid-row:3!important;}
+ .mss-competition-view-v3>.mss-competition-card{grid-column:2!important;}
+}
+
+/* P3 matches: one compact page of fixtures at a time. */
+.mss-comp-three-tabs{grid-template-columns:repeat(3,minmax(0,1fr));}
+.mss-comp-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 1px;color:#b8c6d6;font-size:11px;font-weight:800;}
+.mss-comp-pagination>div{display:flex;gap:7px;}
+.mss-comp-pagination button{display:grid;place-items:center;width:39px;height:36px;border-radius:10px;border:1px solid rgba(168,185,209,.25);background:#192b3a;color:#ffdd9c;font-size:23px;cursor:pointer;}
+.mss-comp-pagination button:disabled{opacity:.35;cursor:default;}
+.mss-comp-pagination button:focus-visible{outline:2px solid #f3c96c;outline-offset:2px;}
+
+/* P3 icon language is shared with the bottom navigation. */
+.mss-comp-subtabs button,.mss-comp-dialog-actions button{display:flex;align-items:center;justify-content:center;gap:8px;}
+.mss-comp-dialog-actions button{justify-content:flex-start;}
+.mss-comp-subtabs button svg,.mss-comp-dialog-actions button svg{width:18px;height:18px;flex-shrink:0;}

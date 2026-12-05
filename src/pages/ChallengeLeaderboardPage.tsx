@@ -1,3 +1,8 @@
+import {CHALLENGE_MODE_OPTIONS} from '../lib/challengeUnifiedCatalog';
+import {arcadeOnlineLabel,arcadeOnlineConfigLabel,parseArcadeOnlineKey,arcadeOnlineEligible,arcadeOnlineObjective,arcadeOnlineMin,isReplayOnlineTarget} from '../lib/challengeArcadeOnline';
+import {fetchChallengeCatalogCloud} from '../lib/challengeCloudflareApi';
+import {impactKey,impactVariantFromKey,impactName} from '../lib/challengeTripleImpact';
+import {CHALLENGE_ARCADE_CATALOG} from '../lib/challengeArcadeCatalog';
 import {parseFishConfigKey,fishConfigKey,fishDarts,fishMinutes,fishAttempts,type FishConfig} from '../lib/challengeFishTheFish';
 import {chainDetailJournal} from '../lib/challengeChainDetail';
 import {useLangOptional} from '../contexts/LangContext';
@@ -22,7 +27,7 @@ import { challengeOnlineTargetLabel, exerciseTitle } from '../lib/challengeExerc
 const TARGETS=[...Array.from({length:20},(_,i)=>String(i+1)),'bull'];
 const VISITS=[5,10,15,20,30,50,100];
 const RULES=['all','single','double','triple','bull'];
-const ruleLabel=(v:string)=>v==='arcade'?'CHAÎNE':v==='single'?'S':v==='double'?'D':v==='triple'?'T':v==='bull'||v==='bull25'||v==='bull50'?'BULL':'TOUS';
+const ruleLabel=(v:string)=>v==='arcade'?'CHALLENGE':v==='single'?'S':v==='double'?'D':v==='triple'?'T':v==='bull'||v==='bull25'||v==='bull50'?'BULL':'TOUS';
 
 function FilterIcon(){return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/><circle cx="8" cy="6" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="12" cy="18" r="1.8"/></svg>}
 function TargetIcon(){return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.6"/></svg>}
@@ -35,13 +40,21 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
  const theme=useTheme();
  const chainLang=useLangOptional()?.lang||'fr';
  const ct=(source:string)=>chainUi(chainLang,source);
- const targetLabel=(v:string)=>{const fish=parseFishConfigKey(v);if(fish)return 'FISH THE FISH';const chain=parseChainOnlineTarget(v);return chain?`${chain.config.chainVariant==='hybrid'?ct('FREE HYBRIDE')+' · ':''}${ct(chainLabel(chain.key))} · ${localizedChainFormat(chainLang,chain.config)}`:challengeOnlineTargetLabel(v);};
+ const targetLabel=(v:string)=>{const impact=impactVariantFromKey(v);if(impact)return 'TRIPLE IMPACT · '+impactName(impact);const generic=arcadeOnlineLabel(v);if(generic)return generic;const mode=CHALLENGE_ARCADE_CATALOG.find(x=>v.startsWith('arcade-'+x.id+'-'));if(mode&&mode.id!=='fish-the-fish'&&mode.id!=='dont-break-the-chain')return mode.title;const fish=parseFishConfigKey(v);if(fish)return 'FISH THE FISH';const chain=parseChainOnlineTarget(v);return chain?`${chain.config.chainVariant==='hybrid'?ct('FREE HYBRIDE')+' · ':''}${ct(chainLabel(chain.key))} · ${localizedChainFormat(chainLang,chain.config)}`:challengeOnlineTargetLabel(v);};
  const {store}=useStore();
  const profiles=store?.profiles||[];
  const usePrefilter=params?.prefilter===true;
  const [target,setTarget]=React.useState(String(usePrefilter&&params?.target?params.target:'20'));
  const [rule,setRule]=React.useState(String(usePrefilter&&params?.rule?params.rule:'all'));
  const [visits,setVisits]=React.useState(Math.max(1,Number(usePrefilter&&params?.visits?params.visits:20)));
+ const [catalogOpen,setCatalogOpen]=React.useState(!usePrefilter);
+ const [catalog,setCatalog]=React.useState<any[]>([]);
+ const [catalogStatus,setCatalogStatus]=React.useState('');
+ const [catalogMode,setCatalogMode]=React.useState('all');
+ const [catalogPage,setCatalogPage]=React.useState(0);
+ const [catalogMore,setCatalogMore]=React.useState(false);
+ const [format,setFormat]=React.useState({setMode:params?.setMode||null,setTarget:params?.setTarget||null,legMode:params?.legMode||null,legTarget:params?.legTarget||null});
+ React.useEffect(()=>{if(!catalogOpen)return;let alive=true;setCatalog([]);setCatalogMore(false);setCatalogStatus('Chargement…');fetchChallengeCatalogCloud(catalogMode,catalogPage).then(r=>{if(alive){setCatalog(r.data?.configurations||[]);setCatalogMore(!!r.data?.hasMore);setCatalogStatus(r.available?'':'Catalogue ONLINE indisponible');}}).catch(()=>{if(alive)setCatalogStatus('Catalogue ONLINE indisponible')});return()=>{alive=false}},[catalogOpen,catalogMode,catalogPage]);
  const [scope,setScope]=React.useState<'public'|'team'>('public');
  const [teams,setTeams]=React.useState<ChallengeLeaderboardTeam[]>([]);
  const [teamKey,setTeamKey]=React.useState('');
@@ -60,14 +73,14 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
  const selectFish=(c:FishConfig)=>{setScope('public');setTarget(fishConfigKey(c));setRule('arcade');setVisits(fishDarts(c)/3);};
  const selectChain=(config:ChainConfig,key?:string)=>{setScope('public');setTarget(chainOnlineTarget(config,key||chainKey(config)));setRule('arcade');setVisits(chainOnlineVisits(config));};
  const defaultChain:ChainConfig={chainVariant:'hybrid',chainFormat:'rounds',chainDarts:30,catalogLine:20,chainGoal:10};
- const objective=React.useMemo(()=>({target,rule,visits,setMode:rule==='arcade'?null:params?.setMode||null,setTarget:rule==='arcade'?null:params?.setTarget||null,legMode:rule==='arcade'?null:params?.legMode||null,legTarget:rule==='arcade'?null:params?.legTarget||null}),[target,rule,visits,params?.setMode,params?.setTarget,params?.legMode,params?.legTarget]);
+ const objective=React.useMemo(()=>({target,rule,visits,setMode:rule==='arcade'?null:format.setMode,setTarget:rule==='arcade'?null:format.setTarget,legMode:rule==='arcade'?null:format.legMode,legTarget:rule==='arcade'?null:format.legTarget}),[target,rule,visits,format]);
 
  const cycleInList=React.useCallback((values:Array<string|number>,current:string|number)=>{if(!values.length)return current;const index=values.findIndex(value=>String(value)===String(current));return values[(index+1+values.length)%values.length]??values[0]},[]);
- const cycleTarget=()=>chainSelection||fishSelection?setFiltersOpen(true):setTarget(current=>String(cycleInList(TARGETS,current))); 
- const cycleVisits=()=>chainSelection||fishSelection?setFiltersOpen(true):setVisits(current=>Number(cycleInList(visitOptions,current))); 
- const cycleRule=()=>chainSelection||fishSelection?setFiltersOpen(true):setRule(current=>String(cycleInList(RULES,current))); 
+ const cycleTarget=()=>rule==='arcade'?setFiltersOpen(true):setTarget(current=>String(cycleInList(TARGETS,current))); 
+ const cycleVisits=()=>rule==='arcade'?setFiltersOpen(true):setVisits(current=>Number(cycleInList(visitOptions,current))); 
+ const cycleRule=()=>rule==='arcade'?setFiltersOpen(true):setRule(current=>String(cycleInList(RULES,current))); 
  const cycleScope=React.useCallback(()=>{
-  if(parseChainOnlineTarget(target)||parseFishConfigKey(target)||!teams.length){setScope('public');return;}
+  if(isReplayOnlineTarget(target)||parseChainOnlineTarget(target)||parseFishConfigKey(target)||!teams.length){setScope('public');return;}
   if(scope==='public'){
    setScope('team');
    if(!teamKey&&teams[0]) setTeamKey(teams[0].key);
@@ -116,7 +129,7 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
   void refreshTeams();
   void syncChallengeAccountIdentity(profiles).catch((e)=>console.warn('[challenge leaderboard] identity sync',e));
  },[refreshTeams,profiles]);
- React.useEffect(()=>{void refresh()},[refresh]);
+ React.useEffect(()=>{if(!catalogOpen)void refresh()},[refresh,catalogOpen]);
 
  const hasMeaningfulStats=React.useCallback((data:ChallengeLeaderboardDetail)=>{
   const stats:any=data?.stats&&typeof data.stats==='object'?data.stats:{};
@@ -137,7 +150,7 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
   const pid=String(data.userId||'online-player');
   const entries=(Array.isArray(rawEntries)?rawEntries:[])
    .filter((entry:any)=>entry&&['S','D','T','25','50','MISS'].includes(String(entry?.hit||'').toUpperCase()))
-   .map((entry:any)=>({hit:String(entry.hit).toUpperCase(),pid,segment:Number(entry.segment)||null,zone:entry.zone||({S:'G',D:'D',T:'T','25':'BULL','50':'DBULL',MISS:'MISS'} as Record<string,string>)[String(entry.hit).toUpperCase()]}));
+   .map((entry:any)=>({hit:String(entry.hit).toUpperCase(),pid,segment:Number(entry.segment)||null,choice:entry.choice,zone:entry.zone||({S:'G',D:'D',T:'T','25':'BULL','50':'DBULL',MISS:'MISS'} as Record<string,string>)[String(entry.hit).toUpperCase()]}));
   const player={
    id:pid,
    userId:pid,
@@ -171,7 +184,7 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
    target:(exerciseConfig?.target||data.target) as any,
    visits:Number(exerciseConfig?.visits||data.visits),
    rule:(exerciseConfig?.rule||data.rule) as any,
-   playerIds:exerciseConfig?.catalogChallengeId==='dont-break-the-chain'?[pid]:[],teamIds:[],participantMode:'players',participantSource:'direct',configMode:'complete',matchMode:'solo',
+   playerIds:exerciseConfig?.exerciseType==='arcade'?[pid]:[],teamIds:[],participantMode:'players',participantSource:'direct',configMode:'complete',matchMode:'solo',
   };
   const summary={
    title:'CHALLENGE',kind:'challenge',mode:'challenge',status:'finished',finished:true,winnerId:null,
@@ -199,11 +212,11 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
    },
    initialDetailTab:'global',
    returnTab:'challenge_leaderboard',
-   returnParams:{from:params?.from||'online',prefilter:true,target,rule,visits},
+   returnParams:{from:params?.from||'online',prefilter:true,target,rule,visits,...format},
    rec,
   });
   return true;
- },[go,params?.from,target,rule,visits]);
+ },[go,params?.from,target,rule,visits,format]);
 
  const openDetail=async(row:ChallengeLeaderboardRow)=>{
   setDetailLoading(true);setError('');setChainJournalPage(0);
@@ -248,10 +261,21 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
  return <div className="challenge-lb-page" style={{background:theme.bg,color:theme.text}}>
   <header className="challenge-lb-head">
    <BackDot onClick={()=>go(params?.from==='online'?'online':'challenge_config')} size={44} color="#35e9ff" glow="#35e9ff77"/>
-   <div><small>CHALLENGE</small><h1>CLASSEMENTS ONLINE</h1></div>
+   <div><small>CHALLENGE</small><h1>{catalogOpen?'VITRINE ONLINE':'CLASSEMENTS ONLINE'}</h1></div>
    <button type="button" className="challenge-filter-button" onClick={()=>setFiltersOpen(true)} aria-label="Filtres"><FilterIcon/><span>FILTRES</span></button>
   </header>
 
+  <button type="button" className="challenge-filter-button" onClick={()=>setCatalogOpen(x=>!x)}>{catalogOpen?'VOIR LE CLASSEMENT':'VITRINE MONDIALE'}</button>
+  {catalogOpen?<main className="challenge-lb-card"><div className="challenge-lb-title"><div><b>CATALOGUE MONDIAL</b><small>Une catégorie par règlement · performances publiées</small></div></div>
+   <select aria-label="Challenge" value={catalogMode} onChange={e=>{setCatalogMode(e.target.value);setCatalogPage(0)}} style={{width:'100%',padding:10,borderRadius:10,background:'var(--card-bg,#181820)',color:'inherit'}}><option value="all">TOUS LES CHALLENGES</option>{CHALLENGE_MODE_OPTIONS.map(m=><option key={m.id} value={m.id}>{m.title}</option>)}</select>
+   {catalogStatus&&<p>{catalogStatus}</p>}
+   {!catalogStatus&&!catalog.length&&<p className="challenge-lb-empty">Aucune performance publiée pour ce filtre.</p>}
+   <div className="challenge-lb-list">{catalog.map(c=>{const cfg=parseArcadeOnlineKey(c.target);return <button type="button" key={c.objective_key} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:6,textAlign:'left',padding:10,borderRadius:10,border:'1px solid #ffffff20',background:'#ffffff06',color:'inherit',width:'100%'}} onClick={()=>{const parts=String(c.objective_key).split(':');setFormat({setMode:parts[5]||null,setTarget:Number(parts[6])||null,legMode:parts[7]||null,legTarget:Number(parts[8])||null});setTarget(c.target);setRule(c.rule);setVisits(c.visits);setScope('public');setCatalogOpen(false)}}><b>{targetLabel(c.target)}</b><b>{arcadeOnlineMin(c.target)?c.min_score:c.max_score} {arcadeOnlineMin(c.target)?'FL.':'PTS'}</b><small style={{overflowWrap:'anywhere'}}>{cfg?arcadeOnlineConfigLabel(cfg):impactVariantFromKey(c.target)?'3 phases':`${c.visits} · ${ruleLabel(c.rule)} · ${c.target}`}</small><small>{c.participants} joueur(s) · {c.attempts} essais</small></button>})}</div>
+   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}><button disabled={catalogPage===0} onClick={()=>setCatalogPage(p=>p-1)}>‹</button><small>Page {catalogPage+1}</small><button disabled={!catalogMore} onClick={()=>setCatalogPage(p=>p+1)}>›</button></div>
+   {catalogMode.startsWith('arcade:')&&arcadeOnlineEligible(catalogMode.slice(7))&&<button className="challenge-filter-button" onClick={()=>{const c=arcadeOnlineObjective({catalogChallengeId:catalogMode.slice(7) as any});setTarget(c.target);setRule(c.rule);setVisits(c.visits);setScope('public');setCatalogOpen(false)}}>CLASSEMENT STANDARD</button>}
+   {(catalogMode==='all'||catalogMode==='arcade:triple-impact')&&<div className="filter-choice-grid">{(['doubles','classic','triples'] as const).map(v=><button key={v} onClick={()=>{setTarget(impactKey(v));setRule('arcade');setVisits(1);setScope('public');setCatalogOpen(false)}}>TRIPLE IMPACT · {impactName(v)}</button>)}</div>}
+   {catalogMode.startsWith('arcade:')&&!arcadeOnlineEligible(catalogMode.slice(7))&&!['arcade:triple-impact','arcade:fish-the-fish','arcade:dont-break-the-chain'].includes(catalogMode)&&<small>Ce défi dépend des adversaires ou de la composition des équipes. Classement individuel non disponible.</small>}
+  </main>:<>
   <div className="challenge-lb-kpis">
    <button type="button" className="challenge-kpi-block" onClick={cycleTarget} aria-label="Changer la cible"><span className="challenge-kpi-icon"><TargetIcon/></span><span className="challenge-kpi-label">CIBLE</span><i className="challenge-kpi-sep"/><b className="challenge-kpi-value">{targetLabel(target)}</b></button>
    <button type="button" className="challenge-kpi-block" onClick={cycleVisits} aria-label="Changer le nombre de tours"><span className="challenge-kpi-icon"><TurnsIcon/></span><span className="challenge-kpi-label">TOURS</span><i className="challenge-kpi-sep"/><b className="challenge-kpi-value">{fishSelection?`${fishDarts(fishSelection)} FL. / ${fishMinutes(fishSelection)||'LIBRE'} MIN`:chainSelection?localizedChainFormat(chainLang,chainSelection.config):visits}</b></button>
@@ -264,16 +288,17 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
   <main className="challenge-lb-card">
    <div className="challenge-lb-title"><div><b>MEILLEURS SCORES</b><small>Une seule ligne par joueur : sa meilleure performance pour cette configuration exacte.</small></div><button type="button" onClick={()=>void (async()=>{await syncChallengeAccountIdentity(profiles).catch(()=>undefined);await Promise.all([refreshTeams(),refresh()])})()}>↻</button></div>
    {loading?<div className="challenge-lb-empty">CHARGEMENT…</div>:rows.length===0?<div className="challenge-lb-empty">Aucun score pour cette configuration.</div>:<div className="challenge-lb-list">{rows.map(row=><button type="button" className="challenge-lb-row" key={row.userId} onClick={()=>void openDetail(row)}>
-    <strong>#{row.rank}</strong><span className="challenge-lb-player">{row.avatarUrl?<img src={row.avatarUrl} alt=""/>:<i>{String(row.displayName||'?').slice(0,1).toUpperCase()}</i>}<span><b>{row.displayName}</b><small>{row.playedCount} partie{row.playedCount>1?'s':''} · meilleur résultat</small></span></span><em>{row.score}<small>{chainSelection?ct('MAILLONS'):'PTS'}</small></em><span className="challenge-lb-meta">{row.accuracy.toFixed(1)}% · suite {row.bestStreak} · {row.darts} fl.</span><span className="challenge-lb-detail">STATS ›</span>
+    <strong>#{row.rank}</strong><span className="challenge-lb-player">{row.avatarUrl?<img src={row.avatarUrl} alt=""/>:<i>{String(row.displayName||'?').slice(0,1).toUpperCase()}</i>}<span><b>{row.displayName}</b><small>{row.playedCount} partie{row.playedCount>1?'s':''} · meilleur résultat</small></span></span><em>{row.score}<small>{arcadeOnlineMin(target)?'FL.':chainSelection?ct('MAILLONS'):'PTS'}</small></em><span className="challenge-lb-meta">{row.accuracy.toFixed(1)}% · suite {row.bestStreak} · {row.darts} fl.</span><span className="challenge-lb-detail">STATS ›</span>
    </button>)}</div>}
   </main>
 
+  </>}
   {filtersOpen&&<div className="challenge-filter-overlay" onClick={()=>setFiltersOpen(false)}><div className="challenge-filter-modal" onClick={e=>e.stopPropagation()}>
    <header><div className="filter-title-icon"><FilterIcon/></div><div><b>FILTRES DU CLASSEMENT</b><small>Seules les performances strictement comparables sont regroupées.</small></div><button onClick={()=>setFiltersOpen(false)}>×</button></header>
-   <section><h3>CLASSEMENT</h3><div className="filter-choice-grid scope"><button className={scope==='public'?'on':''} onClick={()=>setScope('public')}>🌍 PUBLIC</button><button className={scope==='team'?'on':''} disabled={!!chainSelection||!!fishSelection||!teams.length} onClick={()=>setScope('team')}>🛡️ ÉQUIPE OFFICIELLE</button></div>{chainSelection&&<small>Les records de chaîne ONLINE sont publics. Les ligues et tournois conservent leurs propres classements.</small>}</section>
+   <section><h3>CLASSEMENT</h3><div className="filter-choice-grid scope"><button className={scope==='public'?'on':''} onClick={()=>setScope('public')}>🌍 PUBLIC</button><button className={scope==='team'?'on':''} disabled={isReplayOnlineTarget(target)||!!chainSelection||!!fishSelection||!teams.length} onClick={()=>setScope('team')}>🛡️ ÉQUIPE OFFICIELLE</button></div>{chainSelection&&<small>Les records de chaîne ONLINE sont publics. Les ligues et tournois conservent leurs propres classements.</small>}</section>
    {scope==='team'&&<section><h3>ÉQUIPE OFFICIELLE</h3>{teams.length?<div className="filter-choice-grid teams">{teams.map(team=><button key={team.key} className={teamKey===team.key?'on':''} onClick={()=>setTeamKey(team.key)}><span>✓ OFFICIEL</span><b>{team.name}</b><small>{team.organizationName||'Organisation MSS'}</small></button>)}</div>:<p>Aucune équipe officielle : il faut être membre actif d’une Organisation MSS et être affecté à une de ses équipes Darts.</p>}</section>}
    <section><h3>MODE</h3><div className="filter-choice-grid"><button className={!chainSelection&&!fishSelection?'on':''} onClick={()=>{setTarget('20');setRule('all');setVisits(20)}}>CHALLENGE CLASSIQUE</button><button className={chainSelection?'on':''} onClick={()=>selectChain(chainSelection?.config||defaultChain,chainSelection?.key)}>{ct('NE BRISE PAS LA CHAÎNE !')}</button><button className={fishSelection?'on':''} onClick={()=>selectFish(fishSelection||{})}>FISH THE FISH</button></div></section>
-   {fishSelection?<section className="chain-online-filters"><h3>170 DOUBLE OUT</h3><label>FLÉCHETTES PAR ESSAI<select value={fishDarts(fishSelection)} onChange={e=>selectFish({...fishSelection,fishDarts:Number(e.target.value)})}>{[9,12,15,18,21].map(n=><option key={n}>{n}</option>)}</select></label><label>MINUTES PAR JOUEUR<select value={fishMinutes(fishSelection)} onChange={e=>selectFish({...fishSelection,fishMinutes:Number(e.target.value)})}>{[0,5,10,15,20].map(n=><option key={n} value={n}>{n||'LIBRE'}</option>)}</select></label><label>ESSAIS (0 = LIBRE)<input type="number" min={0} max={100} key={target} defaultValue={fishAttempts(fishSelection)} onBlur={e=>selectFish({...fishSelection,fishAttempts:Number(e.target.value)})}/></label></section>:chainSelection?<section className="chain-online-filters"><h3>CONFIGURATION DE LA CHAÎNE</h3>
+   {isReplayOnlineTarget(target)?<section><b>{targetLabel(target)}</b><p>Règlement fixe. Choisissez une autre configuration dans la vitrine.</p><button onClick={()=>{setFiltersOpen(false);setCatalogOpen(true)}}>VITRINE ONLINE</button></section>:fishSelection?<section className="chain-online-filters"><h3>170 DOUBLE OUT</h3><label>FLÉCHETTES PAR ESSAI<select value={fishDarts(fishSelection)} onChange={e=>selectFish({...fishSelection,fishDarts:Number(e.target.value)})}>{[9,12,15,18,21].map(n=><option key={n}>{n}</option>)}</select></label><label>MINUTES PAR JOUEUR<select value={fishMinutes(fishSelection)} onChange={e=>selectFish({...fishSelection,fishMinutes:Number(e.target.value)})}>{[0,5,10,15,20].map(n=><option key={n} value={n}>{n||'LIBRE'}</option>)}</select></label><label>ESSAIS (0 = LIBRE)<input type="number" min={0} max={100} key={target} defaultValue={fishAttempts(fishSelection)} onBlur={e=>selectFish({...fishSelection,fishAttempts:Number(e.target.value)})}/></label></section>:chainSelection?<section className="chain-online-filters"><h3>CONFIGURATION DE LA CHAÎNE</h3>
     <label>VARIANTE<select value={chainSelection.config.chainVariant} onChange={e=>selectChain({...chainSelection.config,chainVariant:e.target.value as ChainVariant,chainFormat:e.target.value==='hybrid'&&chainSelection.config.chainFormat==='single'?'rounds':chainSelection.config.chainFormat})}>{CHAIN_VARIANTS.map(([v,label])=><option key={v} value={v}>{ct(label)}</option>)}</select></label>
     {chainSelection.config.chainVariant?.endsWith('-fixed')&&<label>SECTEUR<select value={chainSelection.config.catalogLine} onChange={e=>selectChain({...chainSelection.config,catalogLine:Number(e.target.value)})}>{Array.from({length:20},(_,i)=><option key={i+1}>{i+1}</option>)}</select></label>}
     {chainSelection.config.chainVariant==='hybrid'&&<label>CHAÎNE MESURÉE<select value={chainSelection.key} onChange={e=>selectChain(chainSelection.config,e.target.value)}>{CHAIN_KEYS.map(k=><option key={k} value={k}>{ct(chainLabel(k))}</option>)}</select></label>}
@@ -288,7 +313,7 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
   </div></div>}
 
   {(detail||detailLoading)&&<div className="challenge-detail-overlay" onClick={()=>!detailLoading&&setDetail(null)}><div className="challenge-detail-modal" onClick={e=>e.stopPropagation()}>
-   {detailLoading?<div className="challenge-lb-empty">CHARGEMENT DES STATS…</div>:detail&&<><header><div className="challenge-detail-avatar">{detail.avatarUrl?<img src={detail.avatarUrl} alt=""/>:<span>{detail.displayName.slice(0,1).toUpperCase()}</span>}</div><div><small>MEILLEURE PERFORMANCE ONLINE</small><b>{detail.displayName}</b><em>🎯 {targetLabel(detail.target)} · 🔁 {detail.visits} tours · ✦ {ruleLabel(detail.rule)}</em></div><strong>{detail.score}<small>{detailChain?'MAILLONS':'PTS'}</small></strong><button onClick={()=>setDetail(null)}>×</button></header>
+   {detailLoading?<div className="challenge-lb-empty">CHARGEMENT DES STATS…</div>:detail&&<><header><div className="challenge-detail-avatar">{detail.avatarUrl?<img src={detail.avatarUrl} alt=""/>:<span>{detail.displayName.slice(0,1).toUpperCase()}</span>}</div><div><small>MEILLEURE PERFORMANCE ONLINE</small><b>{detail.displayName}</b><em>🎯 {targetLabel(detail.target)} · 🔁 {detail.visits} tours · ✦ {ruleLabel(detail.rule)}</em></div><strong>{detail.score}<small>{arcadeOnlineMin(detail.target)?'FL.':detailChain?'MAILLONS':'PTS'}</small></strong><button onClick={()=>setDetail(null)}>×</button></header>
     {detailFish?<><div className="challenge-detail-kpis"><div><span>MEILLEUR FINISH</span><b>{stats.fishStats?.bestDarts??'—'} FL.</b></div><div><span>FINISHES</span><b>{stats.fishStats?.finishes??0}/{stats.fishStats?.attempts?.length??0}</b></div><div><span>FLÉCHETTES</span><b>{detail.darts}</b></div><div><span>MOYENNE FINISH</span><b>{stats.fishStats?.meanFinishDarts?.toFixed(1)??'—'}</b></div></div><section><h3>TENTATIVES</h3><div className="challenge-detail-visits">{(stats.fishStats?.attempts||[]).map((a:any,i:number)=><span key={i}><small>{i+1} · {a.darts} FL.</small><b>{a.finished?a.points:'ÉCHEC'}</b></span>)}</div></section></>:detailChain?<><div className="challenge-detail-kpis"><div><span>RECORD</span><b>{detailChainStat?.best??detail.score}</b></div><div><span>RÉUSSITE</span><b>{detail.accuracy.toFixed(1)}%</b></div><div><span>FLÉCHETTES</span><b>{detail.darts}</b></div><div><span>RUPTURES</span><b>{detailChainStat?.breaks??'—'}</b></div><div><span>LONGUEUR MOYENNE</span><b>{detailChainStat?Number(detailChainStat.mean||0).toFixed(1):'—'}</b></div></div><section><h3>DISTRIBUTION DES CHAÎNES</h3><div className="challenge-detail-visits">{Object.entries(detailChainStat?.distribution||{}).map(([length,count])=><span key={length}><small>{length} MAILLONS</small><b>{String(count)}</b></span>)}</div></section>{chainJournal?<section><h3>JOURNAL DES IMPACTS · {ct(chainLabel(detailChain.key))}</h3><div className="chain-journal-grid">{chainJournal.slice(chainJournalPage*journalPageSize,(chainJournalPage+1)*journalPageSize).map((hit,i)=><div key={i} data-success={hit.success}><small>#{chainJournalPage*journalPageSize+i+1}</small><b>{hit.label}</b><small>{hit.success?`${hit.current} ✓`:'×'}</small></div>)}</div><div className="chain-journal-nav"><button disabled={chainJournalPage===0} onClick={()=>setChainJournalPage(v=>v-1)}>‹</button><span>{chainJournalPage+1} / {journalPageCount}</span><button disabled={chainJournalPage+1>=journalPageCount} onClick={()=>setChainJournalPage(v=>v+1)}>›</button></div></section>:<p className="chain-journal-note">Journal non disponible pour cette ancienne performance. Les records enregistrés restent valides.</p>}</>:<>
     <div className="challenge-detail-kpis"><div><span>PRÉCISION</span><b>{detail.accuracy.toFixed(1)}%</b></div><div><span>SUITE MAX</span><b>{detail.bestStreak}</b></div><div><span>FLÉCHETTES</span><b>{detail.darts}</b></div><div><span>BEST VOLÉE</span><b>{Number(stats?.bestVisit||0)}</b></div><div><span>MOY. / VOLÉE</span><b>{Number(stats?.avgVisit||0).toFixed(1)}</b></div></div>
     <section><h3>IMPACTS</h3><div className="challenge-detail-hits">{['S','D','T','25','50','MISS'].map(k=><span key={k}><small>{k}</small><b>{Number(hitCounts?.[k]||0)}</b></span>)}</div></section>

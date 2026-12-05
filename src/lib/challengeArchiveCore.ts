@@ -1,3 +1,4 @@
+import {IMPACT_ID,impactKey,impactName} from './challengeTripleImpact.ts';
 import {FISH_ID,fishConfigKey,fishDarts,fishMinutes,fishAttempts,parseFishConfigKey} from './challengeFishTheFish.ts';
 import {CHAIN_ID,chainConfigKey,chainTitle,chainFormat,chainLimit,chainGoal} from './challengeChains.ts';
 /** CHALLENGE archive, stored in the canonical History V4 pipeline.
@@ -69,6 +70,7 @@ export function challengeRecordConfigKey(rec:any):string{
   const cfg=rec?.payload?.config||rec?.decoded?.config||rec?.resume?.config||{};
   const mode=challengeRecordModeId(rec);
   if(mode==='arcade:'+CHAIN_ID)return mode+':'+chainConfigKey(cfg);
+ if(mode==='arcade:'+IMPACT_ID)return mode+':'+impactKey(cfg.catalogVariant);
   if(mode==='arcade:'+FISH_ID){const parsed=parseFishConfigKey(txt(cfg.leaderboardTarget||rec?.game?.leaderboardTarget||rec?.summary?.leaderboardTarget));return mode+':'+fishConfigKey(parsed||cfg);}
   const official=txt(cfg.leaderboardTarget||rec?.game?.leaderboardTarget||rec?.summary?.leaderboardTarget);
   // A target alone is NOT a complete configuration: classic 20 with 5 vs 30 rounds
@@ -97,6 +99,7 @@ export function challengeRecordConfigKey(rec:any):string{
 export function challengeConfigDisplay(rec:any):string{
  const cfg=rec?.payload?.config||rec?.decoded?.config||rec?.resume?.config||{};
  const mode=challengeRecordModeId(rec);
+ if(mode==='arcade:'+IMPACT_ID)return impactName(cfg.catalogVariant)+' · 3 PHASES';
  if(mode==='arcade:'+FISH_ID){const c=parseFishConfigKey(txt(cfg.leaderboardTarget||rec?.game?.leaderboardTarget||rec?.summary?.leaderboardTarget))||cfg;return `170 DO · ${fishDarts(c)} FL./ESSAI · ${fishMinutes(c)?fishMinutes(c)+' MIN':'DURÉE LIBRE'} · ${fishAttempts(c)||'ESSAIS LIBRES'}${fishAttempts(c)?' ESSAIS':''}`;}
  if(mode==='arcade:'+CHAIN_ID)return `${chainTitle(cfg)} · ${chainFormat(cfg)==='rounds'?chainLimit(cfg)+' FLÉCHETTES':chainFormat(cfg)==='goal'?chainGoal(cfg)+' MAILLONS':chainFormat(cfg)==='single'?'CHAÎNE UNIQUE':'LIBRE'}`;
  if(mode.startsWith('arcade:')){

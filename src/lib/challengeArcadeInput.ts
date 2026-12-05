@@ -16,6 +16,7 @@ function keysFor(zone: ArcadeObjective['zone'], segment: number|null): ArcadeInp
 export function arcadeUsefulInputs(config: ArcadePlayConfig, progress: ArcadeProgress, ownHits: readonly ArcadeHit[], choice: ArcadeVariant, kind: 'path'|'team'|'score'|'streak'): ArcadeInputKey[]|null {
   if (progress.complete) return [];
   const id=config.catalogChallengeId;
+  if(id==='triple-impact'){if(progress.impact?.phase===3)return null;if(progress.impact?.phase===1&&progress.current?.zone==='ANY')return [{zone:'BULL',segment:null},{zone:'DBULL',segment:null},miss];}
   const current=progress.current;
   let keys: ArcadeInputKey[];
   if (id==='collector') {

@@ -24,7 +24,9 @@ import {CHAIN_ID,CHAIN_VARIANTS,chainConfigKey,type ChainVariant} from '../lib/c
 
 import React from "react";
 import TournamentGroupDrawEditor from "../components/tournament/TournamentGroupDrawEditor";
-import { validateGroupAssignments } from "../lib/tournaments/groupDraw";
+import { DEFAULT_POOL_STANDINGS_RULES, type PoolStandingsRules } from "../lib/tournaments/poolStandings";
+import "../styles/competition-create-refresh-v1.css";
+import { validateGroupAssignments, createCompetitionPots } from "../lib/tournaments/groupDraw";
 import type { CompetitionPot, GroupDrawMode } from "../lib/tournaments/groupDraw";
 import type { Store } from "../lib/types";
 
@@ -617,7 +619,7 @@ function pickBotsToFill(fromCatalog: any[], need: number, avgTarget: number) {
 
 function Section({ title, subtitle, children, accent = THEME, watermark }: any) {
   return (
-    <div
+    <div className="mss-comp-section"
       style={{
         position: "relative",
         overflow: "hidden",
@@ -1002,8 +1004,22 @@ function LineOption({ label, active, onClick, onInfo, primary = THEME, disabled 
 }
 
 
-function ScopeCard({label,icon,active,onClick,primary=THEME}:{label:string;icon:string;active:boolean;onClick:()=>void;primary?:string}){
-  return <button type="button" onClick={onClick} style={{minHeight:74,borderRadius:16,border:active?`1px solid ${primary}CC`:"1px solid rgba(255,255,255,.12)",background:active?`linear-gradient(180deg,${primary}20,rgba(0,0,0,.28))`:"rgba(255,255,255,.035)",color:"#fff",fontWeight:1000,display:"grid",placeItems:"center",alignContent:"center",gap:5,padding:"10px 7px",minWidth:0,overflow:"hidden",boxShadow:active?`0 0 18px ${primary}33`:"none"}}><span style={{fontSize:16,lineHeight:1}}>{icon}</span><strong style={{fontSize:11.5,lineHeight:1.1,letterSpacing:.25,textAlign:"center",maxWidth:"100%",whiteSpace:"normal",overflowWrap:"anywhere"}}>{label}</strong></button>;
+function ScopeCard({label,icon,active,onClick,primary=THEME}:{label:string;icon:"local"|"organization"|"online";active:boolean;onClick:()=>void;primary?:string}){
+  const help = icon === "local" ? "Sur cet appareil" : icon === "organization" ? "Club, ligue ou association" : "Joueurs connectés";
+  return (
+    <button type="button" className="mss-comp-scope-card" aria-pressed={active} onClick={onClick}
+      style={{borderColor:active?`${primary}CC`:"rgba(255,255,255,.17)",
+        background:active?`linear-gradient(160deg,${primary}2A,rgba(8,15,28,.98))`:"linear-gradient(160deg,rgba(22,35,54,.96),rgba(8,13,22,.96))",
+        boxShadow:active?`inset 0 0 0 1px ${primary}55, 0 0 24px ${primary}33`:"none"}}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {icon === "local" ? <><path d="m3 10 9-7 9 7v11H3V10Z"/><path d="M9 21v-8h6v8"/></> :
+         icon === "organization" ? <><circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2H5Z"/><path d="M4.5 9.5a2.5 2.5 0 1 0-2-4M2 19v-2a5 5 0 0 1 3-4.6M19.5 9.5a2.5 2.5 0 1 1 2-4M22 19v-2a5 5 0 0 0-3-4.6"/></> :
+         <><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></>}
+      </svg>
+      <strong>{label}</strong>
+      <small>{help}</small>
+    </button>
+  );
 }
 function RowTitle({ label }: any) {
   return <div style={{ fontSize: 11.5, opacity: 0.82, marginBottom: 8 }}>{label}</div>;
@@ -1037,8 +1053,9 @@ function smartBack(go: Props["go"], fallbackTab: any, fallbackParams?: any) {
 
 function GuidedVisualHeader({ onBack, accent = THEME }: any) {
   return (
-    <div style={{ position: "relative", marginBottom: 14 }}>
+    <div className="msc-competition-create-ticker-frame" style={{ position: "relative", marginBottom: 14 }}>
       <img
+        className="msc-competition-create-ticker-image"
         src={tickerCompetitions}
         alt="Compétitions"
         draggable={false}
@@ -1054,7 +1071,7 @@ function GuidedVisualHeader({ onBack, accent = THEME }: any) {
           userSelect: "none",
         }}
       />
-      <div style={{ position: "absolute", left: 10, top: 10, zIndex: 4 }}>
+      <div className="msc-competition-back-control" style={{ position: "absolute", left: 22, top: "50%", transform:"translateY(-50%)", zIndex: 4 }}>
         <BackDot onClick={onBack} size={40} title="Retour" color={accent} glow={`${accent}88`} />
       </div>
     </div>
@@ -1995,6 +2012,7 @@ const petanqueTeamsReady = React.useMemo(() => {
   const [rrRounds, setRrRounds] = React.useState(1); // 1..5
   const [playersPerGroup, setPlayersPerGroup] = React.useState<string>("4"); // libre
   const [qualifiersPerGroup, setQualifiersPerGroup] = React.useState(2);
+  const [poolStandingsRules, setPoolStandingsRules] = React.useState<PoolStandingsRules>({ ...DEFAULT_POOL_STANDINGS_RULES });
 
   // ✅ NEW : Bracket Auto / Manuel
   const [bracketAuto, setBracketAuto] = React.useState(true);
@@ -2010,6 +2028,9 @@ const petanqueTeamsReady = React.useMemo(() => {
   // ✅ seedMode + repechage
   const [seedMode, setSeedMode] = React.useState<"random" | "byLevel">("random");
   const [groupDrawMode, setGroupDrawMode] = React.useState<GroupDrawMode>("random");
+  const [levelPotsEnabled, setLevelPotsEnabled] = React.useState<boolean | null>(null);
+  const [groupCountMode, setGroupCountMode] = React.useState<"auto" | "manual">("auto");
+  const [manualGroupCount, setManualGroupCount] = React.useState(4);
   const [groupAssignments, setGroupAssignments] = React.useState<string[][] | null>(null);
   const [groupPots, setGroupPots] = React.useState<CompetitionPot[] | null>(null);
   const [repechageEnabled, setRepechageEnabled] = React.useState(false);
@@ -2221,8 +2242,11 @@ const petanqueTeamsReady = React.useMemo(() => {
 
     if (fmt === "groups_ko") {
       const ppg = clamp(Number(playersPerGroup) || 4, 2, 9999);
-      const groups = Math.max(1, Math.ceil(Math.max(2, nPlayers) / ppg));
-      const q = clamp(Number(qualifiersPerGroup) || 2, 1, Math.max(1, ppg));
+      const maxGroups = Math.max(1, Math.floor(Math.max(2, nPlayers) / 2));
+      const groups = Math.max(1, Math.min(maxGroups,
+        !isPetanque && groupCountMode === "manual" ? manualGroupCount : Math.ceil(Math.max(2, nPlayers) / ppg)));
+      const smallestGroupSize = Math.floor(Math.max(2, nPlayers) / groups);
+      const q = clamp(Number(qualifiersPerGroup) || 2, 1, Math.max(1, smallestGroupSize));
 
       const stages: any[] = [
         {
@@ -2233,10 +2257,11 @@ const petanqueTeamsReady = React.useMemo(() => {
           groups,
           rounds,
           qualifiersPerGroup: q,
+          standingsRules: { ...poolStandingsRules },
           seeding,
           drawMode: groupDrawMode,
           groupAssignments: groupAssignments || undefined,
-          pots: groupPots || undefined,
+          pots: levelPotsEnabled ? (groupPots || createCompetitionPots(groupPreviewPlayers as any, groups, Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])))) : undefined,
         },
         { id: "ko", type: "single_elim", role: "ko", name: "Phase finale", seeding },
       ];
@@ -2957,18 +2982,24 @@ async function createTournament() {
 
   const registrationOnly = competitionScope === "online" && enrollmentPolicy !== "fixed" && finalPlayers.length < 2;
   const challengeNoMatchMode = mode === "challenge" && challengeCompetitionFormat !== "duels";
-  if (format === "groups_ko" && !registrationOnly && !challengeNoMatchMode) {
-    if (groupDrawMode === "manual" && !groupAssignments) {
-      window.alert("Compose les poules avant de créer le tournoi.");
+  if (format === "groups_ko" && !isPetanque && !registrationOnly && !challengeNoMatchMode) {
+    if (levelPotsEnabled === null) {
+      window.alert("Choisis d'abord si tu souhaites utiliser des chapeaux de niveau.");
       return;
     }
-    if (groupAssignments) {
-      const expectedGroupCount = Math.max(1, Math.ceil(Math.max(2, finalPlayers.length) / clamp(Number(playersPerGroup) || 4, 2, 9999)));
-      const errors = validateGroupAssignments(finalPlayers.map((p: any) => String(p.id)), groupAssignments, expectedGroupCount);
-      if (errors.length) {
-        window.alert("Composition des poules invalide : " + errors.join(" "));
-        return;
-      }
+    if (!groupAssignments) {
+      window.alert("Prépare et valide la composition des poules avant de créer le tournoi.");
+      return;
+    }
+    const expectedGroupCount = Math.max(1, Math.min(Math.floor(Math.max(2, finalPlayers.length) / 2),
+      groupCountMode === "manual" ? manualGroupCount : Math.ceil(Math.max(2, finalPlayers.length) / clamp(Number(playersPerGroup) || 4, 2, 9999))));
+    const checkPots = levelPotsEnabled
+      ? groupPots || createCompetitionPots(groupPreviewPlayers as any, expectedGroupCount, Object.fromEntries(groupPreviewPlayers.map(p=>[p.id,p.rating ?? 0])))
+      : null;
+    const errors = validateGroupAssignments(finalPlayers.map((p: any) => String(p.id)), groupAssignments, expectedGroupCount, checkPots);
+    if (errors.length) {
+      window.alert("Composition des poules invalide : " + errors.join(" "));
+      return;
     }
   }
 
@@ -3019,6 +3050,7 @@ async function createTournament() {
       rrRounds: Math.max(1, Number(rrRounds) || 1),
       playersPerGroup: Math.floor(numFromText(playersPerGroup)) || 0,
       qualifiersPerGroup: Math.floor(Number(qualifiersPerGroup) || 0),
+      poolStandingsRules: { ...poolStandingsRules },
       bracketAuto: !!bracketAuto,
       bracketTarget: Math.floor(numFromText(bracketTarget)) || 0,
       desiredSize: desiredSize || 0,
@@ -3238,26 +3270,65 @@ async function createTournament() {
   const groupPreviewPlayers = React.useMemo(() => {
     if (participantKind === "teams") return (teamsInput || []).map((t:any,i:number)=>({
       id: String(t.id || `team_${i+1}`), name: String(t.name || `Équipe ${i+1}`), rating: null,
+      avatarDataUrl: t.logo || t.logoDataUrl || t.avatar || t.avatarDataUrl || null,
     }));
     const selectedProfiles = profiles.filter((p:any)=>playerIds.includes(String(p.id))).map((p:any)=>({
       id: String(p.id), name: String(p.name || "Joueur"), rating: Number(avgMap[String(p.id)]) || null,
+      avatarDataUrl: p.avatar || p.avatarDataUrl || p.avatarUrl || null,
     }));
     const selectedBots = botsCatalog.filter((b:any)=>botIds.includes(String(b.id))).map((b:any,i:number)=>({
       id: `bot_${String(b.id)}_${i}`, name: String(b.name || "Bot"), rating: Number(b.avg3D) || null,
+      avatarDataUrl: b.avatar || b.avatarDataUrl || null,
     }));
     return [...selectedProfiles, ...selectedBots];
   }, [participantKind, teamsInput, profiles, playerIds, botsCatalog, botIds, avgMap]);
 
   const computedGroups = React.useMemo(() => {
-  if (format !== "groups_ko") return 1;
-  const ppg = clamp(Math.floor(numFromText(playersPerGroup)) || 4, 2, 9999);
-  const entrants = isPetanque
-    ? Math.max(2, petanqueTeamsCountEffective)
-    : participantKind === "teams"
-      ? Math.max(2, (teamsInput || []).length)
+    if (format !== "groups_ko") return 1;
+    const entrants = isPetanque
+      ? Math.max(2, petanqueTeamsCountEffective)
+      : participantKind === "teams" ? Math.max(2, (teamsInput || []).length)
       : Math.max(2, totalSelectedIds.length);
-  return Math.max(1, Math.ceil(entrants / ppg));
-}, [format, playersPerGroup, totalSelectedIds.length, isPetanque, petanqueTeamsCountEffective, participantKind, teamsInput]);
+    const maxGroups = Math.max(1, Math.floor(entrants / 2));
+    const perGroup = clamp(Math.floor(numFromText(playersPerGroup)) || 4, 2, 9999);
+    const requested = !isPetanque && groupCountMode === "manual"
+      ? manualGroupCount : Math.ceil(entrants / perGroup);
+    return Math.max(1, Math.min(maxGroups, requested));
+  }, [format, playersPerGroup, totalSelectedIds.length, isPetanque, petanqueTeamsCountEffective, participantKind, teamsInput, groupCountMode, manualGroupCount]);
+
+  // Qualification cannot exceed the smallest group: adapt if participant count
+  // or group size changes in a preceding step.
+  React.useEffect(() => {
+    if (format !== "groups_ko") return;
+    const smallest = Math.max(1, Math.floor(groupPreviewPlayers.length / Math.max(1, computedGroups)));
+    setQualifiersPerGroup(previous => Math.max(1, Math.min(previous, smallest)));
+  }, [format, groupPreviewPlayers.length, computedGroups]);
+
+  function updateGroupCountMode(value: "auto" | "manual") {
+    if (value === groupCountMode) return;
+    if (value === "manual") setManualGroupCount(computedGroups);
+    setGroupCountMode(value);
+    setGroupAssignments(null);
+    setGroupPots(null);
+  }
+
+  function updateManualGroupCount(value: number) {
+    const entrants = Math.max(2, groupPreviewPlayers.length);
+    const max = Math.max(1, Math.floor(entrants / 2));
+    const next = Math.max(1, Math.min(max, Math.floor(value) || 1));
+    if (manualGroupCount === next) return;
+    setManualGroupCount(next);
+    setGroupAssignments(null);
+    setGroupPots(null);
+  }
+
+  function updateAutoGroupSize(value: number) {
+    const next = String(Math.max(2, Math.floor(value) || 4));
+    if (playersPerGroup === next) return;
+    setPlayersPerGroup(next);
+    setGroupAssignments(null);
+    setGroupPots(null);
+  }
 
   const desiredSizePreview = React.useMemo(() => {
   const entrants = isPetanque
@@ -3279,19 +3350,23 @@ const petanqueTeamsUI = React.useMemo(() => {
     // Le mode de jeu DOIT être choisi avant le format : certains modes,
     // notamment Challenge, disposent de formats de compétition dédiés.
     if (mode === "challenge") {
-      return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "recap"];
+      return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "match_format", "recap"];
     }
     if (isLeague && leagueFormat === "multi") {
       return ["type", "identity", "mode", "format", "multiRules", "recap"];
     }
     if (isLeague && leagueFormat === "free") {
-      return ["type", "identity", "mode", "format", "rules", "recap"];
+      return ["type", "identity", "mode", "format", "rules", "match_format", "recap"];
     }
     if (isLeague) {
-      return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "recap"];
+      return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "match_format", "recap"];
     }
-    return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "recap"];
-  }, [isLeague, leagueFormat, mode]);
+    if (format === "groups_ko" && !isPetanque) {
+      return ["type", "identity", "mode", "format", "participantKind", "participants", "pools_setup",
+        ...(levelPotsEnabled ? ["pools_hats"] : []), "pools_draw", "pools_scoring", "rules", "match_format", "recap"];
+    }
+    return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "match_format", "recap"];
+  }, [isLeague, leagueFormat, mode, format, isPetanque, levelPotsEnabled]);
 
   const guidedStepLabels: Record<string, string> = {
     type: "Type",
@@ -3300,33 +3375,117 @@ const petanqueTeamsUI = React.useMemo(() => {
     format: "Format",
     participantKind: "Solo / équipe",
     participants: "Participants",
-    rules: "Règles",
+    rules: "Jeu",
+    match_format: "Rencontres",
+    pools_scoring: "Classement",
+    pools_setup: "Poules",
+    pools_hats: "Chapeaux",
+    pools_draw: "Tirage",
     multiRules: "Barème",
     recap: "Récap",
   };
 
   const guidedSteps = guidedStepKeys.map((k) => guidedStepLabels[k] || k);
+  const guidedStepIconPaths: Record<string, string> = {
+    type: "M8 3h8v4a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4M16 5h4v2a4 4 0 0 1-4 4M12 11v6m-4 4h8m-8 0v-4h8v4",
+    identity: "M12 2l3 6 6 1-4.5 4.5L18 21l-6-3.5L6 21l1.5-7.5L3 9l6-1z",
+    mode: "M7 3h10v18H7zM10 6h4m-4 4h4m-4 4h4",
+    format: "M6 4v5h12V4M6 15v5h12v-5M12 9v6M6 17h12",
+    participantKind: "M6 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm12 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM2 21v-2a4 4 0 0 1 8 0v2m4 0v-2a4 4 0 0 1 8 0v2",
+    participants: "M16 21v-2a4 4 0 0 0-8 0v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm8 10v-2a4 4 0 0 0-3-3.9",
+    pools_setup: "M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z",
+    pools_hats: "M4 5h16M4 12h16M4 19h16M8 2v6m8 1v6m-8 1v6",
+    pools_draw: "M16 3h5v5M4 20l6-6 4 4 7-7m0 8v-5h-5",
+    pools_scoring: "M5 5h14v14H5zM9 10h6m-6 4h6M16 18h4",
+    match_format: "M4 4h16v16H4zM8 9h8M8 13h8M8 17h8",
+    rules: "M4 6h16M4 12h16M4 18h16M9 3v6m6 0v6m-6 0v6",
+    recap: "M4 4h16v16H4zM8 12l3 3 5-6",
+    multiRules: "M4 6h16M4 12h16M4 18h16",
+  };
   const guidedKindLabel = isLeague ? "ligue / championnat" : "tournoi";
   const guidedStepSafe = Math.max(0, Math.min(guidedSteps.length - 1, Number(guidedStep) || 0));
+  // Les informations validées restent visibles dans le résumé si l'on revient
+  // modifier une étape antérieure du parcours guidé.
+  const [guidedFurthestStep, setGuidedFurthestStep] = React.useState(0);
+  React.useEffect(() => {
+    setGuidedFurthestStep((previous) => Math.max(previous, guidedStepSafe));
+  }, [guidedStepSafe]);
+
   const currentGuidedKey = guidedStepKeys[guidedStepSafe] || "type";
   const guidedStepTitle = (key: string, label: string) => `${Math.max(1, guidedStepKeys.indexOf(key) + 1)}. ${label}`;
 
   React.useEffect(() => {
-    const btn = guidedTabRefs.current[guidedStepSafe];
-    if (!btn) return;
-    try {
-      btn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
-    } catch {
-      try { btn.scrollIntoView({ block: "nearest", inline: "center" } as any); } catch {}
-    }
+    // Center on the current stage inside the ribbon, not the browser viewport.
+    // Avoid scrollIntoView() here: it can scroll the whole competition workspace.
+    const ribbon = guidedTabsRef.current;
+    const active = guidedTabRefs.current[guidedStepSafe];
+    if (!ribbon || !active) return;
+    const center = () => {
+      const current = guidedTabRefs.current[guidedStepSafe];
+      const nav = guidedTabsRef.current;
+      if (!current || !nav) return;
+      const left = current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2;
+      nav.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+    };
+    const animationFrame = requestAnimationFrame(center);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(center) : null;
+    observer?.observe(ribbon);
+    return () => { cancelAnimationFrame(animationFrame); observer?.disconnect(); };
   }, [guidedStepSafe, guidedStepKeys.join("|")]);
 
   React.useEffect(() => {
     setGuidedStep((prev) => Math.max(0, Math.min(guidedStepKeys.length - 1, Number(prev || 0))));
   }, [guidedStepKeys.length]);
 
+  function canAdvanceCompetitionPools(): boolean {
+    if (currentGuidedKey === "pools_setup") {
+      if (levelPotsEnabled === null) {
+        window.alert("Indique si tu souhaites utiliser des chapeaux de niveau.");
+        return false;
+      }
+      if (levelPotsEnabled && Math.ceil(groupPreviewPlayers.length / computedGroups) > computedGroups) {
+        window.alert("Pour éviter deux joueurs du même chapeau dans une poule, augmente le nombre de poules ou désactive les chapeaux.");
+        return false;
+      }
+    }
+    if (currentGuidedKey === "pools_hats" && levelPotsEnabled) {
+      const activePots = groupPots || createCompetitionPots(groupPreviewPlayers as any, computedGroups,
+        Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])));
+      const activeIds = activePots.flatMap(p => p.playerIds);
+      if (activeIds.length !== groupPreviewPlayers.length || new Set(activeIds).size !== groupPreviewPlayers.length ||
+        activePots.some((p, index) => p.playerIds.length !== Math.floor(groupPreviewPlayers.length / computedGroups) + (index < (groupPreviewPlayers.length % computedGroups) ? 1 : 0))) {
+        window.alert("Termine la composition des chapeaux avant de préparer les poules.");
+        return false;
+      }
+    }
+    if (currentGuidedKey === "pools_draw") {
+      if (!groupAssignments) {
+        window.alert("Lance le tirage et vérifie les poules avant de continuer.");
+        return false;
+      }
+      const activePots = levelPotsEnabled
+        ? groupPots || createCompetitionPots(groupPreviewPlayers as any, computedGroups,
+          Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])))
+        : null;
+      const errors = validateGroupAssignments(groupPreviewPlayers.map(p => p.id), groupAssignments, computedGroups, activePots);
+      if (errors.length) {
+        window.alert("Corrige les poules avant de continuer : " + errors[0]);
+        return false;
+      }
+    }
+    return true;
+  }
+
   function goGuidedStep(delta: number) {
-    setGuidedStep((prev) => Math.max(0, Math.min(guidedSteps.length - 1, Number(prev || 0) + delta)));
+    if (delta > 0 && !canAdvanceCompetitionPools()) return;
+    setGuidedStep(prev => Math.max(0, Math.min(guidedSteps.length - 1, Number(prev || 0) + delta)));
+  }
+
+  function changeLevelPots(value: boolean) {
+    setLevelPotsEnabled(value);
+    setGroupPots(null);
+    setGroupAssignments(null);
+    setGroupDrawMode(value ? "by_level" : "random");
   }
 
   function setParticipantChoice(next: "solo" | "teams") {
@@ -4770,49 +4929,37 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
     );
   }
 
+  // A direct click on a stage number may skip the draw step; never mark the
+  // recap ready or enable creation until every pool is valid and seeded safely.
+  const requiresGuidedDraw = format === "groups_ko" && !isPetanque && !isLeague &&
+    !(competitionScope === "online" && enrollmentPolicy !== "fixed" && groupPreviewPlayers.length < 2) &&
+    !(mode === "challenge" && challengeCompetitionFormat !== "duels");
+  const guidedDrawValid = !requiresGuidedDraw ||
+    (levelPotsEnabled !== null && !!groupAssignments &&
+      validateGroupAssignments(groupPreviewPlayers.map(p => String(p.id)), groupAssignments, computedGroups,
+        levelPotsEnabled
+          ? groupPots || createCompetitionPots(groupPreviewPlayers as any, computedGroups,
+              Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])))
+          : null).length === 0);
+  const guidedCanCreate = canCreate && guidedDrawValid;
+
   function GuidedFooter({ final = false }: any) {
     return (
-      <div style={{ display: "grid", gridTemplateColumns: guidedStepSafe <= 0 ? "1fr" : "1fr 1fr", gap: 10, marginTop: 14 }}>
-        {guidedStepSafe > 0 ? (
-          <button
-            type="button"
-            onPointerDown={(e: any) => {
-              e.preventDefault();
-              goGuidedStep(-1);
-            }}
-            onClick={(e: any) => {
-              if (e.detail === 0) goGuidedStep(-1);
-            }}
-            style={{
-              borderRadius: 999,
-              border: "1px solid rgba(255,255,255,.12)",
-              padding: "12px 10px",
-              background: "linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.03))",
-              color: "#fff",
-              fontWeight: 950,
-              cursor: "pointer",
-              touchAction: "manipulation",
-              userSelect: "none",
-              boxShadow: "0 14px 28px rgba(0,0,0,.28)",
-            }}
-          >
-            ← Retour
-          </button>
-        ) : null}
+      <div className="mss-comp-guided-footer" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 10, marginTop: 14 }}>
         {final ? (
           <button
             type="button"
-            disabled={!canCreate}
+            disabled={!guidedCanCreate}
             onClick={createTournament}
             style={{
               borderRadius: 999,
               border: "none",
               padding: "12px 10px",
-              background: canCreate ? `linear-gradient(90deg, ${primary}, #ffe9a3)` : "rgba(255,255,255,.10)",
-              color: canCreate ? "#181008" : "rgba(255,255,255,.50)",
+              background: guidedCanCreate ? `linear-gradient(90deg, ${primary}, ${isLeague ? "#ffe5b6" : "#ffd5f4"})` : "rgba(255,255,255,.10)",
+              color: guidedCanCreate ? "#181008" : "rgba(255,255,255,.50)",
               fontWeight: 1000,
-              cursor: canCreate ? "pointer" : "not-allowed",
-              boxShadow: canCreate ? `0 18px 34px rgba(0,0,0,.34), 0 0 22px ${primary}44` : "none",
+              cursor: guidedCanCreate ? "pointer" : "not-allowed",
+              boxShadow: guidedCanCreate ? `0 18px 34px rgba(0,0,0,.34), 0 0 22px ${primary}44` : "none",
             }}
           >
             {isLeague ? "Créer la ligue" : "Créer le tournoi"}
@@ -4831,7 +4978,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               borderRadius: 999,
               border: "none",
               padding: "12px 10px",
-              background: `linear-gradient(90deg, ${primary}, #ffe9a3)`,
+              background: `linear-gradient(90deg, ${primary}, ${isLeague ? "#ffe5b6" : "#ffd5f4"})`,
               color: "#181008",
               fontWeight: 1000,
               cursor: "pointer",
@@ -4856,6 +5003,25 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
   const infoContent = (() => {
     const k = String(infoKey || "");
+    if (k === "guided_help") {
+      const help: Record<string,string> = {
+        type: "Nomme la compétition et précise son organisation.",
+        identity: "Choisis le logo et la bannière. Ces éléments restent facultatifs.",
+        mode: "Détermine le jeu utilisé pendant les rencontres.",
+        format: "Choisis championnat, élimination directe ou poules avec phase finale.",
+        participantKind: "Sélectionne le format individuel ou par équipes.",
+        participants: "Sélectionne les profils, les bots et les équipes.",
+        pools_setup: "Détermine le nombre de poules, puis active les chapeaux seulement si nécessaire.",
+        pools_hats: "Affecte les joueurs aux niveaux. Un chapeau ne peut fournir qu'un joueur par poule.",
+        pools_draw: "Lance le tirage, puis utilise les icônes de chaque poule pour ajouter, remplacer ou retirer.",
+        pools_scoring: "Fixe les points, le classement, le départage et le nombre de qualifiés. Ces règles déterminent réellement la phase finale.",
+        match_format: "Règle les manches, les tours et le tableau final indépendamment des règles du jeu.",
+        rules: "Ajuste les règles et le score des rencontres.",
+        multiRules: "Choisis le barème de points attribués à chaque place.",
+        recap: "Contrôle le récapitulatif et crée le tournoi.",
+      };
+      return { title: guidedStepLabels[currentGuidedKey] || "Aide", body: <p style={{margin:0,lineHeight:1.55}}>{help[currentGuidedKey] || "Configure cette étape puis avance avec Suivant."}</p> };
+    }
     if (k === "players") return { title: "Joueurs", body: <>{OTHER_INFO.players}</> };
     if (k === "botsSelect") return { title: "Bots IA", body: <>{OTHER_INFO.botsSelect}</> };
 
@@ -4980,16 +5146,97 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
   if (configMode === "guided") {
     const step = guidedStepSafe;
 
+    const reached = (key: string) => {
+      const index = guidedStepKeys.indexOf(key);
+      return index >= 0 && index <= Math.max(step, guidedFurthestStep);
+    };
+    // Precompute recap lookups once: large tournaments must not rebuild pots
+    // and scan every player for each member in each group.
+    const recapRosterById = new Map(groupPreviewPlayers.map(p => [String(p.id), p]));
+    const recapPots = levelPotsEnabled
+      ? groupPots || createCompetitionPots(groupPreviewPlayers as any, computedGroups,
+          Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])))
+      : [];
+    const recapPotById = new Map(recapPots.flatMap(pot => pot.playerIds.map(id => [String(id), pot.name] as [string,string])));
+    const summaryGroups: Array<{ key: string; label: string; entries: Array<[string, string]> }> = [
+      { key: "type", label: "Compétition", entries: [
+        ["Type", isLeague ? "Ligue / championnat" : "Tournoi"],
+        ["Nom", String(name || "").trim() || "À renseigner"],
+        ["Sport", sportLabel],
+        ["Accès", competitionScope === "team" ? "Organisation" : competitionScope === "online" ? "En ligne" : "Local"],
+        ...(competitionScope === "team" && hostOrganizationId ? [["Club", String(organizations.find((o: any) => String(o.id) === String(hostOrganizationId))?.name || "Organisation")] as [string,string]] : []),
+      ] },
+      { key: "identity", label: "Identité visuelle", entries: [
+        ["Logo", competitionAvatar ? "Sélectionné" : "Sans logo"],
+        ["Bannière", competitionCover ? "Sélectionnée" : "Sans bannière"],
+      ] },
+      { key: "mode", label: "Jeu", entries: [
+        ["Mode", mode ? String(MODE_LABEL[mode] || mode) : "À définir"],
+      ] },
+      { key: "format", label: "Format", entries: [
+        ["Compétition", mode === "challenge" ?
+          (challengeCompetitionFormat === "objectives" ? "Objectifs" : challengeCompetitionFormat === "duels" ? "Confrontations" : challengeCompetitionFormat === "free" ? "Libre" : "Divisions") :
+          isLeague ? (leagueFormat === "return" ? "Aller / retour" : leagueFormat === "free" ? "Saison libre" : leagueFormat === "multi" ? "Ligue multi" : "Championnat simple") :
+          format === "groups_ko" ? "Poules + élimination" :
+          format === "round_robin" ? "Championnat" :
+          format === "double_ko" ? "Double élimination" : "Élimination directe"],
+      ] },
+      { key: "participantKind", label: "Participants", entries: [
+        ["Catégorie", participantKind === "teams" ? "Équipes" : "Joueurs"],
+      ] },
+      { key: "participants", label: "Sélection", entries: [
+        ["Inscrits", String(participantKind === "teams" ? (teamsInput || []).length : totalSelectedIds.length)],
+        ...(selectedNames.length ? [["Aperçu", selectedNames.slice(0,3).join(", ")]] as Array<[string,string]> : []),
+      ] },
+      { key: "pools_setup", label: "Poules", entries: [
+        ["Nombre", String(computedGroups)],
+        ["Chapeaux", levelPotsEnabled === null ? "À choisir" : levelPotsEnabled ? "Avec niveaux" : "Sans niveaux"],
+        ["Qualifiés / poule", String(qualifiersPerGroup)],
+      ] },
+      { key: "pools_hats", label: "Chapeaux de niveau", entries: [
+        ["Chapeaux", groupPots ? String(groupPots.length) : "À préparer"],
+      ] },
+      { key: "pools_draw", label: "Tirage", entries: [
+        ["Poules", groupAssignments ? String(groupAssignments.length) + " composées" : "À effectuer"],
+      ] },
+      { key: "pools_scoring", label: "Classement", entries: [
+        ["Victoire", String(poolStandingsRules.winPoints) + " pts"],
+        ["Nul", String(poolStandingsRules.drawPoints) + " pts"],
+        ["Défaite", String(poolStandingsRules.lossPoints) + " pts"],
+        ["Classement", poolStandingsRules.ranking === "points" ? "Points" : poolStandingsRules.ranking === "wins" ? "Victoires" : "Différence de scores"],
+        ["Départage", poolStandingsRules.tieBreak === "head_to_head" ? "Face-à-face" : poolStandingsRules.tieBreak === "scored" ? "Scores marqués" : poolStandingsRules.tieBreak === "wins" ? "Victoires" : "Différence de scores"],
+        ["Qualifiés / poule", String(Math.min(qualifiersPerGroup, Math.max(1, Math.floor(groupPreviewPlayers.length / computedGroups))))],
+      ] },
+      { key: "rules", label: "Jeu", entries: [
+        ["Mode", mode ? String(MODE_LABEL[mode] || mode) : sportLabel],
+        ...(mode === "x01" ? [["Départ", String(x01Start)], ["Sortie", String(x01Out).toUpperCase()]] as Array<[string,string]> : []),
+      ] },
+      { key: "match_format", label: "Rencontres", entries: [
+        ["Manches", "BO" + bestOf],
+        ["Tours", String(rrRounds)],
+        ["Tableau", bracketAuto ? "Automatique" : "Manuel"],
+      ] },
+      { key: "multiRules", label: "Barème", entries: [
+        ["Places classées", String(leagueMultiPaidPlaces)],
+        ["1re place", String(leagueMultiFirstPoints) + " pts"],
+      ] },
+      { key: "recap", label: "Validation", entries: [
+        ["Statut", canCreate ? "Prêt à créer" : "À compléter"],
+      ] },
+    ].filter((group) => reached(group.key));
+
     return (
       <div
-        className="container msc-landscape-page-shell msc-competition-create-layout"
+        className={`container msc-landscape-page-shell msc-competition-create-layout ${currentGuidedKey === "type" ? "msc-competition-create-type-step" : ""} ${currentGuidedKey === "rules" ? "msc-competition-create-rules-step" : ""} ${currentGuidedKey === "pools_scoring" ? "msc-competition-create-scoring-step" : ""} ${currentGuidedKey === "match_format" ? "msc-competition-create-match-step" : ""} ${currentGuidedKey === "recap" ? "msc-competition-create-recap-step" : ""} ${currentGuidedKey.startsWith("pools_") ? "msc-competition-create-pool-step" : ""}`}
         style={{
           padding: 16,
           paddingBottom: 96,
+          "--msc-comp-accent": primary,
+          "--msc-comp-accent-soft": primary + "24",
           color: "#f5f5f7",
           background: `radial-gradient(circle at top, ${primaryAura} 0, rgba(10,10,14,0) 40%), radial-gradient(circle at 40% 0%, rgba(40,40,56,0.65), rgba(5,5,8,1) 55%, rgba(0,0,0,1) 100%)`,
           minHeight: "100vh",
-        }}
+        } as React.CSSProperties}
       >
         <div className="msc-landscape-header msc-competition-create-header">
           <GuidedVisualHeader
@@ -5012,53 +5259,71 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           competitionLogo={competitionAvatar}
         />
 
-        <div ref={guidedTabsRef} style={{ marginTop: 12, display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, scrollbarWidth: "none" as any, scrollBehavior: "smooth" }}>
-          {guidedSteps.map((s, idx) => (
-            <button
-              key={s}
-              ref={(el) => { guidedTabRefs.current[idx] = el; }}
-              type="button"
-              onClick={() => setGuidedStep(idx)}
-              style={{
-                flex: "0 0 auto",
-                minWidth: 92,
-                borderRadius: 999,
-                padding: "9px 12px",
-                border: idx === step ? `1px solid ${primary}AA` : "1px solid rgba(255,255,255,.10)",
-                background: idx === step
-                  ? `radial-gradient(120% 140% at 0% 0%, ${primary}24, transparent 56%), linear-gradient(180deg, rgba(24,24,30,.98), rgba(10,10,14,.99))`
-                  : "linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.025))",
-                color: idx === step ? primary : "rgba(255,255,255,.74)",
-                fontSize: 11.5,
-                fontWeight: 1000,
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-                boxShadow: idx === step ? `0 0 18px ${primary}20` : "0 10px 22px rgba(0,0,0,.18)",
-              }}
-            >
-              {idx + 1}. {s}
-            </button>
-          ))}
-        </div>
+        <section className="mss-comp-guided-side-summary" aria-label="Résumé des paramètres de la compétition">
+          <div className="mss-comp-summary-heading">
+            <span>RÉSUMÉ DE LA COMPÉTITION</span>
+            <small>{guidedSteps.length ? step + 1 : 0} / {guidedSteps.length}</small>
+          </div>
+          <div className="mss-comp-summary-groups">
+            {summaryGroups.map((group) => (
+              <div className="mss-comp-summary-group" key={group.key}>
+                <div className="mss-comp-summary-group-label">{group.label}</div>
+                {group.entries.map(([label, value]) => (
+                  <div className="mss-comp-summary-row" key={label}>
+                    <span>{label}</span>
+                    <strong title={value}>{value}</strong>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </section>
         </section>
 
         <aside className="msc-landscape-secondary msc-competition-create-secondary">
+        <div className="mss-comp-guided-workspace-bar">
+          <strong className="mss-comp-guided-workspace-title">{guidedSteps[step]} <small>{step + 1}/{guidedSteps.length}</small></strong>
+          <div ref={guidedTabsRef} role="navigation" className="mss-comp-guided-header-steps" aria-label="Étapes de la configuration">
+            {guidedSteps.map((label, idx) => (
+              <button
+                key={`${idx}-${label}`}
+                ref={(el) => { guidedTabRefs.current[idx] = el; }}
+                type="button"
+                className="mss-comp-guided-step-number"
+                onClick={() => setGuidedStep(idx)}
+                title={`Étape ${idx + 1} : ${label}`}
+                aria-label={`Étape ${idx + 1} sur ${guidedSteps.length} : ${label}`}
+                aria-current={idx === step ? "step" : undefined}
+                data-complete={idx < step ? "true" : "false"}
+              >{idx + 1}</button>
+            ))}
+          </div>
+          <div className="mss-comp-guided-workspace-actions">
+            {step > 0 ? <button type="button" className="mss-comp-guided-back-button" onClick={()=>goGuidedStep(-1)} aria-label="Étape précédente" title="Retour à l’étape précédente">←</button> : null}
+            <button type="button" className="mss-comp-guided-mode-button" onClick={()=>setConfigMode("full")}
+              aria-label="Ouvrir la configuration complète" title="Configuration complète">☷</button>
+            <button type="button" className="mss-comp-guided-help-button" onClick={()=>openInfo("guided_help")}
+              aria-label={`Aide : ${guidedSteps[step]}`} title="Aide pour cette étape">?</button>
+          </div>
+        </div>
+        <div className="mss-comp-guided-step-scroll" key={currentGuidedKey} role="region" tabIndex={0}
+          aria-label={`Contenu défilant de l’étape ${guidedStepSafe + 1} : ${guidedSteps[guidedStepSafe]}`} >
         {currentGuidedKey === "type" ? (
           <Section title={guidedStepTitle("type", "Type de compétition")} subtitle={isLeague ? "Choisir un nom de ligue" : "Choisir un nom de tournoi"} accent={primary} watermark={kindWatermark}>
             <div style={{ display: "grid", gap: 14 }}>
               <div>
                 <TextInput value={name} onChange={(e: any) => setName(e.target.value)} placeholder={isLeague ? "Nom de la ligue" : "Nom du tournoi"} />
               </div>
-              <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(3,minmax(0,1fr))" }}>
-                <ScopeCard label="LOCAL" icon="⌂" active={competitionScope==="local"} onClick={()=>setCompetitionScope("local")} primary={primary}/>
-                <ScopeCard label="ORGANISATION" icon="⬢" active={competitionScope==="team"} onClick={()=>setCompetitionScope("team")} primary={primary}/>
-                <ScopeCard label="ONLINE" icon="◎" active={competitionScope==="online"} onClick={()=>setCompetitionScope("online")} primary="#4fb4ff"/>
+              <div className="mss-comp-scope-grid">
+                <ScopeCard label="LOCAL" icon="local" active={competitionScope==="local"} onClick={()=>setCompetitionScope("local")} primary={primary}/>
+                <ScopeCard label="ORGANISATION" icon="organization" active={competitionScope==="team"} onClick={()=>setCompetitionScope("team")} primary={primary}/>
+                <ScopeCard label="ONLINE" icon="online" active={competitionScope==="online"} onClick={()=>setCompetitionScope("online")} primary="#4fb4ff"/>
               </div>
               <div style={{fontSize:10.5,lineHeight:1.38,opacity:.72,padding:"0 2px"}}>{competitionScope==="local"?"Compétition jouée physiquement sur cet appareil, immédiatement ou sur une période longue.":competitionScope==="team"?"Compétition rattachée à une organisation. Son logo et sa couverture deviennent automatiquement l’identité de la compétition.":"Compétition publiée dans l’espace ONLINE et accessible aux comptes autorisés."}</div>
               {competitionScope === "team" ? <div style={{display:"grid",gap:7}}><RowTitle label="Organisation organisatrice"/><div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{organizations.length?organizations.map((org:any)=><NeonPill key={org.id} active={String(hostOrganizationId)===String(org.id)} label={String(org.name||"ORGANISATION")} onClick={()=>setHostOrganizationId(String(org.id))} primary={primary}/>):<div style={{fontSize:11,opacity:.7}}>Aucune organisation disponible. Crée ou rejoins d’abord un club, une association ou une structure.</div>}</div></div>:null}
               {competitionScope === "online" ? <div style={{display:"grid",gap:8}}><RowTitle label="Inscriptions"/><div style={{display:"flex",gap:7,flexWrap:"wrap"}}><NeonPill active={enrollmentPolicy==="open"} label="OUVERTES" onClick={()=>setEnrollmentPolicy("open")} primary={primary}/><NeonPill active={enrollmentPolicy==="approval"} label="SUR VALIDATION" onClick={()=>setEnrollmentPolicy("approval")} primary={primary}/><NeonPill active={enrollmentPolicy==="invite"} label="SUR INVITATION" onClick={()=>setEnrollmentPolicy("invite")} primary={primary}/><NeonPill active={enrollmentPolicy==="fixed"} label="LISTE FIXE" onClick={()=>setEnrollmentPolicy("fixed")} primary={primary}/></div></div>:null}
             </div>
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5075,7 +5340,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               />
               <CoverPickerCard />
             </div>
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5097,7 +5362,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </div>
               </div>
             ) : null}
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5385,7 +5650,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 />
               </div>
             ) : null}
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5428,7 +5693,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 <div style={{ fontSize: 12.5, opacity: .86 }}>Mode verrouillé : <b style={{ color: primary }}>{MODE_LABEL[lockedSportMode]}</b></div>
               )}
             </div>
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5519,7 +5784,108 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </>
               )}
             </div>
-            <GuidedFooter />
+            
+          </Section>
+        ) : null}
+
+        {(["pools_setup", "pools_hats", "pools_draw"] as const).includes(currentGuidedKey as any) ? (
+          <Section title={guidedStepTitle(currentGuidedKey, guidedStepLabels[currentGuidedKey])}
+            subtitle={currentGuidedKey === "pools_setup" ? "Choisis les poules et les têtes de série."
+              : currentGuidedKey === "pools_hats" ? "Une étape courte pour composer les chapeaux."
+              : "Tirage modifiable, avec respect des chapeaux de niveau."}
+            accent={primary} watermark={kindWatermark}>
+            <TournamentGroupDrawEditor
+              accent={primary}
+              phase={currentGuidedKey === "pools_setup" ? "setup" : currentGuidedKey === "pools_hats" ? "hats" : "groups"}
+              levelPotsEnabled={levelPotsEnabled}
+              onLevelPotsEnabledChange={changeLevelPots}
+              groupCountMode={groupCountMode}
+              onGroupCountModeChange={updateGroupCountMode}
+              manualGroupCount={manualGroupCount}
+              onManualGroupCountChange={updateManualGroupCount}
+              autoPlayersPerGroup={Math.floor(numFromText(playersPerGroup)) || 4}
+              onAutoPlayersPerGroupChange={updateAutoGroupSize}
+              players={groupPreviewPlayers as any}
+              groupCount={computedGroups}
+              mode={groupDrawMode}
+              onModeChange={setGroupDrawMode}
+              assignments={groupAssignments}
+              onAssignmentsChange={setGroupAssignments}
+              pots={groupPots}
+              onPotsChange={setGroupPots}
+            />
+            
+          </Section>
+        ) : null}
+
+        {currentGuidedKey === "pools_scoring" ? (
+          <Section title={guidedStepTitle("pools_scoring", "Points, classement et qualification")}
+            subtitle="Les règles choisies s'appliquent au classement affiché et déterminent les joueurs qualifiés pour le KO."
+            accent={primary} watermark={kindWatermark}>
+            <div className="mss-comp-scoring-layout">
+              <div className="mss-comp-scoring-card">
+                <strong>Points par résultat</strong>
+                <div className="mss-comp-scoring-results">
+                  {([
+                    { key:"winPoints" as const, label:"VICTOIRE", choices:[2,3,4,5] },
+                    { key:"drawPoints" as const, label:"MATCH NUL", choices:[0,1,2] },
+                    { key:"lossPoints" as const, label:"DÉFAITE", choices:[0,1,2] },
+                  ]).map(item=><div className="mss-comp-scoring-result" key={item.key}>
+                    <span>{item.label}</span>
+                    <div className="mss-comp-scoring-choices">
+                      {item.choices.map(value=><button type="button" key={value}
+                        className={poolStandingsRules[item.key]===value?"selected":""}
+                        aria-pressed={poolStandingsRules[item.key]===value}
+                        onClick={()=>setPoolStandingsRules(prev=>({...prev,[item.key]:value}))}>
+                        {value} pt{value>1?"s":""}
+                      </button>)}
+                    </div>
+                  </div>)}
+                </div>
+              </div>
+              <div className="mss-comp-scoring-card">
+                <strong>Ordre du classement</strong>
+                <div className="mss-comp-scoring-choices">
+                  {([
+                    {id:"points",label:"Points obtenus"},
+                    {id:"wins",label:"Victoires"},
+                    {id:"difference",label:"Différence de scores"},
+                  ] as const).map(item=><button type="button" key={item.id}
+                    className={poolStandingsRules.ranking===item.id?"selected":""}
+                    aria-pressed={poolStandingsRules.ranking===item.id}
+                    onClick={()=>setPoolStandingsRules(prev=>({...prev,ranking:item.id}))}>{item.label}</button>)}
+                </div>
+              </div>
+              <div className="mss-comp-scoring-card">
+                <strong>Départage en cas d'égalité</strong>
+                <div className="mss-comp-scoring-choices">
+                  {([
+                    {id:"difference",label:"Différence de scores"},
+                    {id:"wins",label:"Nombre de victoires"},
+                    {id:"scored",label:"Scores marqués"},
+                    {id:"head_to_head",label:"Confrontations directes"},
+                  ] as const).map(item=><button type="button" key={item.id}
+                    className={poolStandingsRules.tieBreak===item.id?"selected":""}
+                    aria-pressed={poolStandingsRules.tieBreak===item.id}
+                    onClick={()=>setPoolStandingsRules(prev=>({...prev,tieBreak:item.id}))}>{item.label}</button>)}
+                </div>
+              </div>
+              <div className="mss-comp-scoring-card">
+                <strong>Qualification pour la phase finale</strong>
+                <p>Les mieux classés de chaque poule accèdent au tableau KO.</p>
+                <div className="mss-comp-scoring-choices">
+                  {Array.from({length:Math.max(1,Math.floor(groupPreviewPlayers.length/Math.max(1,computedGroups)))},
+                    (_,index)=>index+1).map(value=><button type="button" key={value}
+                    className={qualifiersPerGroup===value?"selected":""}
+                    aria-pressed={qualifiersPerGroup===value}
+                    onClick={()=>setQualifiersPerGroup(value)}>{value} / poule</button>)}
+                </div>
+                <p className="mss-comp-scoring-qualifier-preview">
+                  {Math.min(qualifiersPerGroup,Math.max(1,Math.floor(groupPreviewPlayers.length/Math.max(1,computedGroups))))*computedGroups}
+                  {" "}places qualificatives au maximum · {computedGroups} poules
+                </p>
+              </div>
+            </div>
           </Section>
         ) : null}
 
@@ -5547,6 +5913,21 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </div>
               ) : null}
 
+              {mode !== "x01" && mode !== "challenge" ? (
+                <div className="mss-comp-rules-info">
+                  <strong>{mode ? String(MODE_LABEL[mode] || mode) : sportLabel}</strong>
+                  <span>Le mode de jeu est sélectionné. Les manches et la structure des rencontres sont configurées dans l'étape suivante.</span>
+                </div>
+              ) : null}
+            </div>
+          </Section>
+        ) : null}
+
+        {currentGuidedKey === "match_format" ? (
+          <Section title={guidedStepTitle("match_format", "Format des rencontres")}
+            subtitle="Réglages de compétition : manches, tours de poules et phase finale. Chaque bloc reste accessible dans cette étape."
+            accent={primary} watermark={kindWatermark}>
+            <div className="mss-comp-match-settings">
               {!isPetanque ? (
                 <div>
                   <RowTitle label="Best-of" />
@@ -5599,26 +5980,11 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </div>
               ) : null}
 
-              {format === "groups_ko" ? (
+              {format === "groups_ko" && isPetanque ? (
                 <div style={{ display: "grid", gap: 8 }}>
                   <RowTitle label="Poules" />
-                  <TextInput value={playersPerGroup} onChange={(e: any) => setPlayersPerGroup(e.target.value)} placeholder="Joueurs par poule" />
+                  <TextInput value={playersPerGroup} onChange={(e: any) => setPlayersPerGroup(e.target.value)} placeholder="Équipes par poule" />
                   <div style={{ fontSize: 11.5, opacity: .72 }}>Poules auto : <b style={{ color: primary }}>{computedGroups}</b></div>
-                </div>
-              ) : null}
-
-              {format === "groups_ko" && !isPetanque ? (
-                <div style={{ display: "grid", gap: 8 }}>
-                  <TournamentGroupDrawEditor
-                    players={groupPreviewPlayers as any}
-                    groupCount={computedGroups}
-                    mode={groupDrawMode}
-                    onModeChange={setGroupDrawMode}
-                    assignments={groupAssignments}
-                    onAssignmentsChange={setGroupAssignments}
-                    pots={groupPots}
-                    onPotsChange={setGroupPots}
-                  />
                 </div>
               ) : null}
 
@@ -5634,7 +6000,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </div>
               ) : null}
             </div>
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
@@ -5682,33 +6048,94 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 ))}
               </div>
             </div>
-            <GuidedFooter />
+            
           </Section>
         ) : null}
 
         {currentGuidedKey === "recap" ? (
-          <Section title={guidedStepTitle("recap", "Récapitulatif")} subtitle="Vérifie puis crée la compétition." accent={primary} watermark={kindWatermark}>
-            <div style={{ display: "grid", gap: 9, fontSize: 13, lineHeight: 1.35 }}>
-              <div><b style={{ color: primary }}>Nom :</b> {name || "—"}</div>
-              <div><b style={{ color: primary }}>Type :</b> {guidedKindLabel}</div>
-              <div><b style={{ color: primary }}>Sport :</b> {sportLabel}</div>
-              <div><b style={{ color: primary }}>Source :</b> {source === "online" ? "Online" : "Local"}</div>
-              <div><b style={{ color: primary }}>Portée :</b> {competitionScope === "team" ? "ORGANISATION" : competitionScope === "online" ? "ONLINE" : "LOCAL"}</div>
-              <div><b style={{ color: primary }}>Participants :</b> {competitionScope === "online" && enrollmentPolicy !== "fixed" ? `Inscriptions ${enrollmentPolicy === "open" ? "ouvertes" : enrollmentPolicy === "approval" ? "sur validation" : "sur invitation"} · ${totalSelectedIds.length} inscrit(s) initial(aux)` : isParticipantlessLeague ? "Dynamiques, ajoutés par les parties" : participantKind === "teams" && !isPetanque ? (teamsInput || []).length : isPetanque && petanqueEntry === "teams" ? petanqueTeamsCountEffective : totalSelectedIds.length}</div>
-              <div><b style={{ color: primary }}>Format :</b> {mode === "challenge" ? (challengeCompetitionFormat === "objectives" ? "Championnat objectifs" : challengeCompetitionFormat === "duels" ? "Confrontations" : challengeCompetitionFormat === "free" ? "Compétition libre" : "Ligues & divisions") : isLeagueMulti ? "Ligue MULTI" : isLeague ? (leagueFormat === "return" ? "Aller / retour" : leagueFormat === "free" ? "Saison libre" : "Championnat simple") : (TYPE_INFO[format] ? format : "—")}</div>
-              {isLeagueMulti ? <div><b style={{ color: primary }}>Barème :</b> {parsedLeagueMultiPoints.map((p, idx) => `${idx + 1}${idx === 0 ? "er" : "e"}=${p}`).join(" · ")} · puis 0 pt</div> : null}
-              <div><b style={{ color: primary }}>Identité :</b> {competitionAvatar ? "Logo OK" : "Sans logo"} · {competitionCover ? "Couverture OK" : "Sans couverture"}</div>
-              {selectedNames.length ? <div style={{ opacity: .78 }}>Aperçu : {selectedNames.join(", ")}{selectedNames.length >= 6 ? "…" : ""}</div> : null}
-            </div>
-            {!canCreate ? (
-              <div style={{ marginTop: 10, fontSize: 12, opacity: .75 }}>
-                ⚠️ {isParticipantlessLeague ? "Nom requis pour créer cette ligue." : isPetanque ? `Nom + au moins ${petanqueMinPlayers} joueurs / équipes valides.` : "Nom + au moins 2 participants."}
+          <Section title={guidedStepTitle("recap", "Récapitulatif")}
+            subtitle="Vérifie les paramètres, les joueurs et les poules avant validation."
+            accent={primary} watermark={kindWatermark}>
+            <div className="mss-comp-recap-layout">
+              <div className="mss-comp-recap-hero">
+                <div>
+                  <span className="mss-comp-recap-kicker">{isLeague ? "CHAMPIONNAT" : "TOURNOI"} · {sportLabel.toUpperCase()}</span>
+                  <h3>{name || "Compétition sans nom"}</h3>
+                  <p>{mode ? String(MODE_LABEL[mode] || mode) : sportLabel} · {competitionScope === "team" ? "Organisation" : competitionScope === "online" ? "En ligne" : "Local"}</p>
+                </div>
+                <span className={`mss-comp-recap-status ${guidedCanCreate ? "ready" : "incomplete"}`}>
+                  {guidedCanCreate ? "✓ PRÊT À CRÉER" : "À COMPLÉTER"}
+                </span>
               </div>
-            ) : null}
-            <GuidedFooter final />
+              <div className="mss-comp-recap-facts">
+                <div><small>FORMAT</small><strong>{
+                  isLeague ? (leagueFormat === "return" ? "Aller / retour" : leagueFormat === "free" ? "Saison libre" : leagueFormat === "multi" ? "Ligue multi" : "Championnat simple") :
+                  format === "groups_ko" ? "Poules + élimination" : format === "round_robin" ? "Championnat" :
+                  format === "double_ko" ? "Double élimination" : "Élimination directe"
+                }</strong></div>
+                <div><small>PARTICIPANTS</small><strong>{participantKind === "teams" ? (teamsInput || []).length : totalSelectedIds.length}</strong></div>
+                <div><small>RENCONTRES</small><strong>BO{bestOf}</strong></div>
+                <div><small>IDENTITÉ</small><strong>{competitionAvatar ? "Logo ✓" : "Logo —"} · {competitionCover ? "Bannière ✓" : "Bannière —"}</strong></div>
+              </div>
+              {format === "groups_ko" && !isLeague && !isPetanque ? (
+                <div className="mss-comp-recap-scoring">
+                  <strong>CLASSEMENT ET QUALIFICATION</strong>
+                  <span>{poolStandingsRules.winPoints} pts / victoire · {poolStandingsRules.drawPoints} pt(s) / nul · {poolStandingsRules.lossPoints} pt(s) / défaite</span>
+                  <span>Classement : {poolStandingsRules.ranking === "points" ? "points" : poolStandingsRules.ranking === "wins" ? "victoires" : "différence de scores"}</span>
+                  <span>Départage : {poolStandingsRules.tieBreak === "head_to_head" ? "confrontations directes" : poolStandingsRules.tieBreak === "wins" ? "victoires" : poolStandingsRules.tieBreak === "scored" ? "scores marqués" : "différence de scores"}</span>
+                  <span>Qualification : {qualifiersPerGroup} joueur(s) par poule</span>
+                </div>
+              ) : null}
+              {format === "groups_ko" && !isLeague && !isPetanque ? (
+                <div className="mss-comp-recap-draw">
+                  <div className="mss-comp-recap-section-heading">
+                    <strong>Composition des poules</strong>
+                    <span>{groupAssignments?.length || 0} / {computedGroups} poules · {levelPotsEnabled ? "Avec chapeaux" : "Tirage libre"}</span>
+                  </div>
+                  {groupAssignments?.length ? (
+                    <div className="mss-comp-recap-groups">
+                      {groupAssignments.map((group,index)=> (
+                        <div className="mss-comp-recap-group" key={index}>
+                          <div className="mss-comp-recap-group-head">
+                            <strong>POULE {String.fromCharCode(65+index)}</strong><small>{group.length} joueur(s)</small>
+                          </div>
+                          <div className="mss-comp-recap-player-list">
+                            {group.map(id => {
+                              const player = recapRosterById.get(String(id));
+                              const originPot = recapPotById.get(String(id));
+                              return <div key={id} className="mss-comp-recap-player">
+                                <span className="mss-comp-recap-avatar">
+                                  {player?.avatarDataUrl ? <img src={String(player.avatarDataUrl)} alt="" loading="lazy"/> :
+                                    <span>{String(player?.name || "?").slice(0,1).toUpperCase()}</span>}
+                                </span>
+                                <span className="mss-comp-recap-player-name">{player?.name || id}</span>
+                                {originPot ? <small className="mss-comp-recap-pot">{originPot}</small> : null}
+                              </div>;
+                            })}
+                            {group.length === 0 && <span className="mss-comp-recap-empty">Poule non composée</span>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p className="mss-comp-recap-empty">Le tirage des poules n'a pas encore été effectué.</p>}
+                </div>
+              ) : null}
+              {format !== "groups_ko" && selectedNames.length > 0 ? (
+                <div className="mss-comp-recap-draw">
+                  <div className="mss-comp-recap-section-heading"><strong>Participants</strong></div>
+                  <p className="mss-comp-recap-names">{selectedNames.join(" · ")}</p>
+                </div>
+              ) : null}
+              {!guidedCanCreate && <p className="mss-comp-recap-warning" role="status">
+                La configuration n'est pas terminée. Reviens sur les étapes numérotées pour compléter les informations nécessaires.
+              </p>}
+            </div>
           </Section>
         ) : null}
 
+
+        </div>
+        <GuidedFooter final={currentGuidedKey === "recap"} />
         </aside>
 
         <Sheet open={sheetMode && !isPetanque} title="Choisir un mode" onClose={() => setSheetMode(false)} primary={primary}>
@@ -6574,6 +7001,16 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
         {format === "groups_ko" && !isPetanque ? (
           <TournamentGroupDrawEditor
+              accent={primary}
+                    phase="all"
+                    levelPotsEnabled={levelPotsEnabled}
+                    onLevelPotsEnabledChange={changeLevelPots}
+                    groupCountMode={groupCountMode}
+                    onGroupCountModeChange={updateGroupCountMode}
+                    manualGroupCount={manualGroupCount}
+                    onManualGroupCountChange={updateManualGroupCount}
+                    autoPlayersPerGroup={Math.floor(numFromText(playersPerGroup)) || 4}
+                    onAutoPlayersPerGroupChange={updateAutoGroupSize}
             players={groupPreviewPlayers as any}
             groupCount={computedGroups}
             mode={groupDrawMode}

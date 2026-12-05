@@ -1,3 +1,5 @@
+import {arcadeOnlineSubmission,arcadeOnlineMin,isReplayOnlineTarget,parseArcadeOnlineKey} from '../../../../src/lib/challengeArcadeOnline.ts';
+import {impactSubmission} from '../../../../src/lib/challengeImpactSubmission.ts';
 import {fishSubmission} from '../../../../src/lib/challengeFishSubmission.ts';
 // @ts-nocheck
 // Challenge Online — Cloudflare D1 (index) + R2 (détail meilleure partie).
@@ -158,9 +160,10 @@ async function validateScope(env: Env, identity: Identity, scopeType: string, te
   return { scopeKey: `official:${key}`, teamName: team.name };
 }
 
-function better(next: any, current: any | null): boolean {
+function better(next: any, current: any | null, target = ''): boolean {
   if (!current) return true;
-  if (Number(next.score) !== Number(current.score)) return Number(next.score) > Number(current.score);
+  if (Number(next.score) !== Number(current.score)) return arcadeOnlineMin(target) ? Number(next.score) < Number(current.score) : Number(next.score) > Number(current.score);
+  if (parseArcadeOnlineKey(target) && !arcadeOnlineMin(target) && Number(next.bestStreak) !== Number(current.best_streak)) return Number(next.bestStreak) > Number(current.best_streak);
   if (Number(next.accuracy) !== Number(current.accuracy)) return Number(next.accuracy) > Number(current.accuracy);
   if (Number(next.bestStreak) !== Number(current.best_streak)) return Number(next.bestStreak) > Number(current.best_streak);
   if (Number(next.darts) !== Number(current.darts)) return Number(next.darts) < Number(current.darts);
@@ -190,13 +193,15 @@ async function readDetail(bucket: R2Bucket | undefined, key: string | null): Pro
 }
 
 async function queryBestRows(db: D1Database, objective: string, scopeKey: string, limit: number) {
+  const target=objective.split(':')[2]||'';
+  const ordering=arcadeOnlineMin(target)?'score ASC, accuracy DESC, best_streak DESC, darts ASC':parseArcadeOnlineKey(target)?'score DESC, best_streak DESC, accuracy DESC, darts ASC':'score DESC, accuracy DESC, best_streak DESC, darts ASC';
   const result = await db.prepare(`
     SELECT objective_key, scope_key, user_id, display_name, avatar_url, country_code,
            target, rule, visits, score, darts, best_streak, accuracy, played_count,
            best_match_id, stats_key, detail_state, updated_at
     FROM challenge_best_scores
     WHERE objective_key = ?1 AND scope_key = ?2
-    ORDER BY score DESC, accuracy DESC, best_streak DESC, darts ASC, updated_at ASC, user_id ASC
+    ORDER BY ${ordering}, updated_at ASC, user_id ASC
     LIMIT ?3
   `).bind(objective, scopeKey, Math.max(1, Math.min(MAX_LIMIT, limit))).all();
   return Array.isArray(result?.results) ? result.results : [];
@@ -262,7 +267,8 @@ function legacyCandidate(row: any) {
 
 function legacyCandidateBetter(next: any, current: any) {
   if (!current) return true;
-  if (Number(next.score) !== Number(current.score)) return Number(next.score) > Number(current.score);
+  if (Number(next.score) !== Number(current.score)) return arcadeOnlineMin(target) ? Number(next.score) < Number(current.score) : Number(next.score) > Number(current.score);
+  if (parseArcadeOnlineKey(target) && !arcadeOnlineMin(target) && Number(next.bestStreak) !== Number(current.best_streak)) return Number(next.bestStreak) > Number(current.best_streak);
   if (Number(next.accuracy) !== Number(current.accuracy)) return Number(next.accuracy) > Number(current.accuracy);
   if (Number(next.bestStreak) !== Number(current.bestStreak)) return Number(next.bestStreak) > Number(current.bestStreak);
   if (Number(next.darts) !== Number(current.darts)) return Number(next.darts) < Number(current.darts);
@@ -270,6 +276,7 @@ function legacyCandidateBetter(next: any, current: any) {
 }
 
 async function importLegacyLeaderboardIfNeeded(env: Env, db: D1Database, identity: Identity, objective: Objective, scopeKey: string) {
+  if (isReplayOnlineTarget(objective.target)) return 0;
   const key = objectiveKey(objective);
   if (await migrationMarked(db, key, scopeKey)) return 0;
 
@@ -451,17 +458,17 @@ async function submitScope(env: Env, db: D1Database, bucket: R2Bucket | undefine
   const current = await db.prepare(`SELECT * FROM challenge_best_scores WHERE objective_key=?1 AND scope_key=?2 AND user_id=?3 LIMIT 1`)
     .bind(key, scopeKey, userId).first();
 
-  const verifiedChain = input?.stats?.chainEvidenceVersion === 1 || input?.stats?.fishEvidenceVersion === 1;
+  const verifiedChain = input?.stats?.chainEvidenceVersion === 1 || input?.stats?.fishEvidenceVersion === 1 || input?.stats?.impactEvidenceVersion === 1 || input?.stats?.arcadeEvidenceVersion === 1;
   if (verifiedChain && receipt && current) return {improved:false,bestScore:Number(current.score),playedCount:Number(current.played_count)};
   const mutations = [];
   const write = async (statement) => { if (verifiedChain) mutations.push(statement); else await statement.run(); };
   const candidate = {
-    score: Math.max(0, int(input?.score, 0)),
+    score: isReplayOnlineTarget(objective.target) ? int(input?.score, 0) : Math.max(0, int(input?.score, 0)),
     darts: Math.max(0, int(input?.darts, 0)),
     bestStreak: Math.max(0, int(input?.bestStreak, 0)),
     accuracy: Math.max(0, Math.min(100, num(input?.accuracy, 0))),
   };
-  const improved = better(candidate, current);
+  const improved = better(candidate, current, objective.target);
   const timestamp = nowIso();
   const previousStatsKey = clean(current?.stats_key) || null;
   let statsKey = previousStatsKey;
@@ -642,9 +649,39 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       const result=await submitScope(env,db,env.USER_DATA_BUCKET,identity,input,objectiveFrom(input),'public');
       return json({ok:true,...result});
     }
+    if (method === 'GET' && parts[0] === 'catalog') {
+      const url=new URL(request.url),mode=clean(url.searchParams.get('mode'),'all');
+      const page=Math.max(0,Math.min(100000,int(url.searchParams.get('page'),0))),pageSize=8;
+      let where='scope_key=\'public\'',values:any[]=[];
+      const classicPrefixes:Record<string,string>={clock:'clock-', 'half-it':'halfit-',sequence:'sequence-',grouping:'grouping-',jdc:'jdc-challenge',doubles8:'doubles8'};
+      if(mode==='classic'){where+=" AND (target IN ('bull','bull25','bull50','any-double','any-triple') OR target IN ('1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20'))";}
+      else if(Object.prototype.hasOwnProperty.call(classicPrefixes,mode)){where+=' AND target LIKE ?';values.push(classicPrefixes[mode]+'%');}
+      else if(mode.startsWith('arcade:')&&/^[a-z0-9-]+$/.test(mode.slice(7))){where+=' AND (target LIKE ? OR target LIKE ?)';values.push('arcade-'+mode.slice(7)+'-%','arcade-v1-'+mode.slice(7)+'--%');}
+      else if(mode!=='all')return json({ok:false,code:'catalog_mode_invalid'},400);
+      const rows=await db.prepare(`SELECT objective_key,target,rule,visits,COUNT(*) AS participants,SUM(played_count) AS attempts,MIN(score) AS min_score,MAX(score) AS max_score FROM challenge_best_scores WHERE ${where} GROUP BY objective_key,target,rule,visits ORDER BY participants DESC,objective_key ASC LIMIT ? OFFSET ?`).bind(...values,pageSize+1,page*pageSize).all();
+      const result=rows.results||[];return json({ok:true,configurations:result.slice(0,pageSize),hasMore:result.length>pageSize});
+    }
+    if (method === 'POST' && parts[0] === 'arcade-submit') {
+      if (!env.USER_DATA_BUCKET) return json({ok:false,code:'challenge_r2_not_configured'},503);
+      const body=await request.json();
+      if(body.expectedUserId!==identity.userId)return json({ok:false,code:'arcade_account_changed'},403);
+      const input={...arcadeOnlineSubmission(body),matchId:body.matchId,displayName:clean(body.displayName,'Joueur'),avatarUrl:body.avatarUrl||null,countryCode:body.countryCode||null};
+      return json({ok:true,...await submitScope(env,db,env.USER_DATA_BUCKET,identity,input,objectiveFrom(input),'public')});
+    }
+    if (method === 'POST' && parts[0] === 'impact-submit') {
+      if (!env.USER_DATA_BUCKET) return json({ok:false,code:'challenge_r2_not_configured'},503);
+      const body=await request.json();
+      if(body.expectedUserId!==identity.userId)return json({ok:false,code:'impact_account_changed'},403);
+      const input={...impactSubmission(body),matchId:body.matchId,displayName:clean(body.displayName,'Joueur'),avatarUrl:body.avatarUrl||null};
+      return json({ok:true,...await submitScope(env,db,env.USER_DATA_BUCKET,identity,input,objectiveFrom(input),'public')});
+    }
     if (method === 'POST' && parts[0] === 'submit') {
       if (!env.USER_DATA_BUCKET) return json({ ok: false, code: 'challenge_r2_not_configured', error: 'Binding R2 USER_DATA_BUCKET manquant.' }, 503);
       const body: any = await request.json().catch(() => ({}));
+      if (lower(body?.target).startsWith('arcade-v1-')) return json({ok:false,code:'arcade_evidence_required'},400);
+      if (body?.stats?.arcadeEvidenceVersion) delete body.stats.arcadeEvidenceVersion;
+      if (lower(body?.target).startsWith('arcade-triple-impact-')) return json({ok:false,code:'impact_evidence_required'},400);
+      if (body?.stats?.impactEvidenceVersion) delete body.stats.impactEvidenceVersion;
       if (body?.stats?.chainEvidenceVersion) delete body.stats.chainEvidenceVersion;
       if (body?.stats?.fishEvidenceVersion) delete body.stats.fishEvidenceVersion;
       if (lower(body?.target).startsWith('arcade-fish-the-fish-')) return json({ok:false,code:'fish_evidence_required'},400);

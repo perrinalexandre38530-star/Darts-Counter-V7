@@ -1,3 +1,6 @@
+import {arcadeOnlineEligible,arcadeOnlineKey,arcadeOnlineObjective} from '../lib/challengeArcadeOnline';
+import {submitImpactCloud,submitArcadeCloud} from '../lib/challengeCloudflareApi';
+import {IMPACT_ID,impactKey,impactName} from '../lib/challengeTripleImpact';
 import { publishP19 } from '../awena/AwenaCoachP19';
 import {FISH_ID,fishDarts,fishMinutes,fishAttempts,fishConfigKey,evaluateFish,fishPoints,fishNextAim,fishCheckoutRoute,fishAimLabel,fishHasClock} from '../lib/challengeFishTheFish';
 import {useLangOptional} from '../contexts/LangContext';
@@ -188,8 +191,9 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const undoChain=()=>{if(isHistoryView||active.player.isBot)return;if(chainDraft.length)setChainDraft(v=>v.slice(0,-1));else {setChainEnded(false);setHits(v=>v.slice(0,-1));}};
  // Les bots ne sont activés que pour ce nouveau mode, avec le même journal que les humains.
  React.useEffect(()=>{
-  if((!isChain&&!isFish)||!activeId||!active.player.isBot||finished||isHistoryView||chainDraft.length||(isFish&&!fishRunning))return;
+  if((!isChain&&!isFish&&id!==IMPACT_ID)||!activeId||!active.player.isBot||finished||isHistoryView||chainDraft.length||(isFish&&!fishRunning))return;
   const timer=window.setTimeout(()=>{
+   if(id===IMPACT_ID){const current=active.current;const rate=active.player.botLevel==='hard'?.75:active.player.botLevel==='medium'?.48:.25;let aim:{zone:ArcadeZone;segment:number|null};if(active.impact?.phase===3)aim=fishNextAim(Number(current?.label.split(' ').pop())||32,3-active.impact.slot);else if(current?.zone==='ANY')aim={zone:'BULL',segment:null};else aim={zone:current?.zone==='D'?'D':'T',segment:current?.segment||20};if(Math.random()>rate)aim={zone:'MISS',segment:null};setHits(previous=>currentArcadePlayer(previous,ids,rules)===activeId?[...previous,{pid:activeId,...aim}]:previous);return;}
    if(isFish){
     if(!fishSeconds&&!fishAttempts(rules)&&(active.fish?.attempts.length||0)>=5){setFishStopped(v=>({...v,[activeId]:true}));return;}
     const remaining=active.fish?.remaining||170,rate=active.player.botLevel==='hard'?.75:active.player.botLevel==='medium'?.48:.25;
@@ -206,7 +210,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
    if(Math.random()>rate){z=Math.random()<.28?'MISS':'G';segment=z==='MISS'?null:Math.floor(Math.random()*20)+1;}
    setHits(previous=>currentArcadePlayer(previous,ids,rules)===activeId?[...previous,{pid:activeId,zone:z,segment}]:previous);
   },420);return()=>window.clearTimeout(timer);
- },[isChain,isFish,fishRunning,activeId,active.player.isBot,active.player.botLevel,finished,isHistoryView,hits.length,chainDraft.length,chainEnded]);
+ },[id,isChain,isFish,fishRunning,activeId,active.player.isBot,active.player.botLevel,finished,isHistoryView,hits.length,chainDraft.length,chainEnded]);
  const stats=(player:Player)=>{
   const own=hits.filter(h=>h.pid===player.id);
   const grouped=Object.fromEntries((['G','P','D','T','BULL','DBULL','MISS'] as ArcadeZone[]).map(key=>[key,own.filter(h=>h.zone===key).length]));
@@ -242,12 +246,12 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
    avatarDataUrl:row.player.avatar||null,...(row.player.onlineUserId?{onlineUserId:row.player.onlineUserId,userId:row.player.onlineUserId}:{}),
    score:row.score,points:row.score,darts:row.attempts,dartsThrown:row.attempts,
    successRate:row.accuracy,accuracy:row.accuracy,hitCount:row.successes,misses:row.attempts-row.successes,
-   ...(row.chains?{chainStats:row.chains.stats}:{}),...(row.fish?{fishStats:row.fish}:{}),bestStreak:row.bestStreak,visitScores:row.visitScores,scoreHistory:row.scoreHistory,
+   ...(row.impact?{impactStats:row.impact}:{}),...(row.chains?{chainStats:row.chains.stats}:{}),...(row.fish?{fishStats:row.fish}:{}),bestStreak:row.bestStreak,visitScores:row.visitScores,scoreHistory:row.scoreHistory,
    exerciseStats:{type:'arcade',modeId:id,score:row.score,accuracy:row.accuracy,attempts:row.attempts,completed:row.complete,...(row.fish?{fishStats:row.fish}:{}),...(row.chains?{chainStats:row.chains.stats}:{})}}));
   const topId=finished&&!isTeam&&standings.length>1&&((!isChain&&!isFish)||compareArcadeRanks(standings[0]!,standings[1]!,rules)!==0)?standings[0]?.player.id:null;
   const status=finished?'finished':'in_progress';
-  const uniqueTarget=isFish?fishConfigKey(rules):isChain?chainConfigKey(rules):`arcade-${id}-${rules.catalogLine}-${rules.catalogVariant}-${rules.catalogRounds}-${rules.catalogTarget}-${rules.catalogMin}-${rules.catalogMax}-${rules.catalogLives}`;
-  const storedVisits=isFish?fishDarts(rules)/3:isChain?(Number.isFinite(chainLimit(rules))?Math.ceil(chainLimit(rules)/3):1):rules.catalogRounds;
+  const uniqueTarget=id===IMPACT_ID?impactKey(rules.catalogVariant):arcadeOnlineEligible(id)?arcadeOnlineKey(rules):isFish?fishConfigKey(rules):isChain?chainConfigKey(rules):`arcade-${id}-${rules.catalogLine}-${rules.catalogVariant}-${rules.catalogRounds}-${rules.catalogTarget}-${rules.catalogMin}-${rules.catalogMax}-${rules.catalogLives}`;
+  const storedVisits=id===IMPACT_ID?1:arcadeOnlineEligible(id)?arcadeOnlineObjective(rules).visits:isFish?fishDarts(rules)/3:isChain?(Number.isFinite(chainLimit(rules))?Math.ceil(chainLimit(rules)/3):1):rules.catalogRounds;
   const summary={title:definition.title,kind:'challenge',mode:'challenge',status,finished,winnerId:topId,
    matchMode:game.matchMode||'solo',scoreLine:rows.map(row=>`${row.name} ${row.score}`).join(' · '),
    rankings:rows,perPlayer:rows,finalScores:Object.fromEntries(rows.map(row=>[row.id,row.score])),
@@ -255,7 +259,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
   const log=hits.map(h=>({hit:h.zone==='BULL'?'25':h.zone==='DBULL'?'50':h.zone==='MISS'?'MISS':h.zone==='G'||h.zone==='P'?'S':h.zone,
    zone:h.zone,segment:h.segment,pid:h.pid,choice:h.choice,intendedSegment:h.intendedSegment,intendedZone:h.intendedZone}));
   const state={hits:[...hits],log:[...hits],updatedAt:now,assignments,ghost,chainEnded,...(isFish?{fishElapsed,fishStopped}: {})};
-  const config={...game,...rules,...((isChain||isFish)?{visits:storedVisits,rule:'arcade'}:{}),playerIds:ids,exerciseType:'arcade',leaderboardTarget:uniqueTarget};
+  const config={...game,...rules,...((isChain||isFish||id===IMPACT_ID||arcadeOnlineEligible(id))?{visits:storedVisits,rule:'arcade'}:{}),playerIds:ids,exerciseType:'arcade',leaderboardTarget:uniqueTarget};
   const payload={kind:'challenge',mode:'challenge',sport:'darts',status,config,state,
    entries:log,events:log,players:rows,finalPlayers:rows,summary,
    stats:{kind:'challenge',mode:'challenge',players:rows,global:{matches:1,exerciseType:'arcade',arcadeId:id,visits:storedVisits}}};
@@ -303,10 +307,10 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
       exerciseTitle:definition?.title||getArcadeChallenge(id).title,score:row.score,
       performanceScore:completionPct,trainingPerformancePct:completionPct,completionPct,
       goal:100,exerciseValidationRate:row.accuracy,bestStreak:row.bestStreak,
-      exerciseType:'arcade',arcadeId:id,matchId:sessionId,...(row.fish?{fishBestDarts:row.fish.bestDarts,fishFinishes:row.fish.finishes,fishAttempts:row.fish.attempts.length,fishMeanFinishDarts:row.fish.meanFinishDarts,fishFinishRate:row.fish.attempts.length?100*row.fish.finishes/row.fish.attempts.length:0,fishDoubleFinishes:row.fish.doubleFinishes,fishBullFinishes:row.fish.bullFinishes,fishBusts:row.fish.busts}:{}),...(row.chains?{chainBest:row.bestStreak,chainTypes:Object.keys(row.chains.stats).length}:{})},
+      exerciseType:'arcade',arcadeId:id,matchId:sessionId,...(row.impact?{impactPhaseDarts:row.impact.phaseDarts,impactTotalDarts:row.attempts}:{}),...(row.fish?{fishBestDarts:row.fish.bestDarts,fishFinishes:row.fish.finishes,fishAttempts:row.fish.attempts.length,fishMeanFinishDarts:row.fish.meanFinishDarts,fishFinishRate:row.fish.attempts.length?100*row.fish.finishes/row.fish.attempts.length:0,fishDoubleFinishes:row.fish.doubleFinishes,fishBullFinishes:row.fish.bullFinishes,fishBusts:row.fish.busts}:{}),...(row.chains?{chainBest:row.bestStreak,chainTypes:Object.keys(row.chains.stats).length}:{})},
      visitHistory:participantHits,
      telemetry:{sourceMode:'challenge',arcadeId:id,hits:participantHits,scoreHistory:row.scoreHistory,
-      visitScores:row.visitScores,hitResults:row.hitResults,...(row.fish?{fishStats:row.fish}:{}),...(row.chains?{chainStats:row.chains.stats}:{})},telemetryCoverage:'exact',
+      visitScores:row.visitScores,hitResults:row.hitResults,...(row.impact?{impactStats:row.impact}:{}),...(row.fish?{fishStats:row.fish}:{}),...(row.chains?{chainStats:row.chains.stats}:{})},telemetryCoverage:'exact',
     },{requireDurableSave:true});
    }catch(error){allSaved=false;console.warn('[challenge-arcade] entraînement : enregistrement impossible',error)}
   }
@@ -403,6 +407,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
    setOnlineStatus(result.ok?'Record ONLINE synchronisé':'Record local conservé · ONLINE indisponible');if(!result.ok)onlineSubmitted.current='';
   }catch{onlineSubmitted.current='';setOnlineStatus('Record local conservé · ONLINE indisponible');}})();
  },[isFish,finished,hits.length,sessionId,isHistoryView,fromTrainingLab,onlineRetry]);
+ const publishReplayResult=async()=>{try{const uid=await getChallengeOnlineUserId();const row=uid&&progress.find(p=>p.complete&&!p.player.isBot&&(p.player.id===uid||p.player.onlineUserId===uid||isChallengeProfileLinkedToUser((store?.profiles||[]).find((profile:any)=>String(profile.id)===p.player.id),uid)));if(!row||!uid){setOnlineStatus('Profil ONLINE lié requis');return;}setOnlineStatus('Synchronisation…');const submit=id===IMPACT_ID?submitImpactCloud:submitArcadeCloud;const result=await submit({target:id===IMPACT_ID?impactKey(rules.catalogVariant):arcadeOnlineKey(rules),expectedUserId:uid,entries:hits.filter(h=>h.pid===row.player.id).map(({zone,segment,choice})=>({zone,segment,choice})),matchId:sessionId,displayName:row.player.name,avatarUrl:row.player.avatar||null});setOnlineStatus(result.available&&result.data?.ok?'Record ONLINE synchronisé':'Record local conservé · ONLINE indisponible');}catch{setOnlineStatus('Record local conservé · ONLINE indisponible');}};
  const haveSetup=ready||(id!=='architects-duel');
  const compareDialog=()=>comparePlayer!==null&&<div className="chain-modal-backdrop" onClick={()=>setComparePlayer(null)}><section role="dialog" aria-modal="true" aria-label="Historique personnel" className="chain-modal" onClick={e=>e.stopPropagation()}><header><h2>COMPARER MES SÉANCES</h2><button type="button" aria-label="Fermer" onClick={()=>setComparePlayer(null)}>×</button></header><select aria-label="Joueur" value={comparePlayer} onChange={e=>setComparePlayer(e.target.value)}>{players.filter(p=>!p.isBot&&store?.profiles?.some(x=>String(x.id)===p.id)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><TrainingHistoryCompare key={comparePlayer} rows={getTrainingDetailedSessions({modeId:'training_challenges',participantId:comparePlayer||'__missing__'}).filter(r=>r.config?.catalogChallengeId===id&&(!isFish||fishConfigKey(r.config)===fishConfigKey(rules)))}/></section></div>;
  const openCompare=()=>{const local=players.filter(p=>!p.isBot&&store?.profiles?.some(x=>String(x.id)===p.id));const player=local.find(p=>p.id===activeId)||local[0];if(player)setComparePlayer(player.id);};
@@ -505,7 +510,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
     <small className="ca-kicker">{definition.family} · CHALLENGE</small>
     <h1>{definition.title}</h1>
     <p>{arcadeRuleDescription(rules)}</p>
-    <div className="ca-meta"><span>{modeDetails.kind==='path'?'OBJECTIFS':modeDetails.kind==='team'?'RELAIS':modeDetails.kind==='streak'?'SÉRIE':'SCORING'}</span><span>{modeDetails.usesRounds?`${rules.catalogRounds} ${modeDetails.roundUnit}`:'OBJECTIF LIBRE'}</span></div>
+    <div className="ca-meta"><span>{modeDetails.kind==='path'?'OBJECTIFS':modeDetails.kind==='team'?'RELAIS':modeDetails.kind==='streak'?'SÉRIE':'SCORING'}</span><span>{id===IMPACT_ID?impactName(rules.catalogVariant):modeDetails.usesRounds?`${rules.catalogRounds} ${modeDetails.roundUnit}`:'OBJECTIF LIBRE'}</span></div>
     <div className="ca-player">
      <div className="ca-avatar">{active.player.avatar?<img src={active.player.avatar} alt=""/>:active.player.name.slice(0,1).toUpperCase()}</div>
      <div className="ca-identity"><small>{finished?'CHALLENGE TERMINÉ':isTeam?'RELAIS · JOUEUR ACTIF':'JOUEUR ACTIF'}</small><strong>{finished?'CLASSEMENT FINAL':active.player.name}</strong></div>
@@ -523,7 +528,7 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
       objectivesDone={modeDetails.kind === 'path' || modeDetails.kind === 'team' ? active.index : null}
       objectivesTotal={modeDetails.kind === 'path' || modeDetails.kind === 'team' ? active.totalObjectives : null}
     />}
-    {sequence.length>0&&<div className="ca-sequence" aria-label="Objectifs du parcours">{sequence.slice(0,60).map((step,index)=><span key={index} className={index<active.index?'passed':index===active.index?'current':''}>{step.label}</span>)}</div>}
+    {id===IMPACT_ID&&active.impact&&<div className="ca-sequence">{['PRÉCISION','MAÎTRISE','FINITION'].map((name,i)=><span key={name} className={active.impact!.phase>i+1?'passed':active.impact!.phase===i+1?'current':''}>{name} · {active.impact!.phaseDarts[i]} FL.</span>)}</div>}{id!==IMPACT_ID&&sequence.length>0&&<div className="ca-sequence" aria-label="Objectifs du parcours">{sequence.slice(0,60).map((step,index)=><span key={index} className={index<active.index?'passed':index===active.index?'current':''}>{step.label}</span>)}</div>}
     {id==='bounty-hunt'&&<div className="ca-bounty"><h2>PRIMES DISPONIBLES</h2><div>{arcadeBountyNumbers(rules).map(n=><span key={n}>N° {n} · {n*10} PTS</span>)}</div></div>}
     {board&&<div className="ca-territories"><h2>CARTE DES TERRITOIRES</h2><div>{numbers.map(n=><span key={n} className={board[n]?'owned':''} title={board[n]?`Occupé par ${players.find(p=>p.id===board[n]?.owner)?.name||'joueur'}`:'Libre'}>{n}<small>{board[n]?(players.find(p=>p.id===board[n]?.owner)?.name.slice(0,2)||'✓'):'—'}</small></span>)}</div></div>}
     <h2>CLASSEMENT EN DIRECT</h2>
@@ -535,20 +540,20 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
    <section className="ca-panel ca-input">
     {!haveSetup?<div className="ca-architects"><h2>LE DUEL DES ARCHITECTES</h2><p>Choisis les trois secteurs que chaque adversaire devra réussir. Les deux joueurs seront évalués séparément.</p>{players.map(player=><div key={player.id}><b>CONTRAT POUR {player.name}</b><div>{Array.from({length:3},(_,i)=><select key={i} value={assignments[player.id]?.[i]?.segment||[20,19,18][i]} onChange={e=>setAssignments(old=>({...old,[player.id]:Array.from({length:3},(_,j)=>({zone:'S' as const,segment:j===i?Number(e.target.value):old[player.id]?.[j]?.segment||[20,19,18][j]!,label:'S'+(j===i?e.target.value:old[player.id]?.[j]?.segment||[20,19,18][j]!) }))}))}>{numbers.map(n=><option key={n} value={n}>S{n}</option>)}</select>)}</div></div>)}<button className="ca-launch" onClick={()=>{setAssignments(prev=>Object.fromEntries(players.map(player=>[player.id,Array.from({length:3},(_,i)=>{const n=prev[player.id]?.[i]?.segment||[20,19,18][i]!;return {zone:'S' as const,segment:n,label:'S'+n}})])));setReady(true)}}>COMMENCER LE DUEL</button></div>:<>
      <div className="ca-toolbar"><div><strong>SAISIE DÉTAILLÉE</strong><small>Grand simple / Petit simple / Double / Triple</small></div><button type="button" disabled={!hits.length||isHistoryView} onClick={()=>setHits(prev=>prev.slice(0,-1))}>↶ ANNULER</button></div>
-     {finished?<div className="ca-result"><div>🏆</div><h2>CHALLENGE TERMINÉ</h2><p>{isTeam?'RELAIS COLLECTIF TERMINÉ':`${finishLeader?.player.name||'Joueur'} · ${modeDetails.kind==='path'?finishLeader?.attempts+' fléchettes':finishLeader?.score+' points'}`}</p>{!isHistoryView&&<button type="button" onClick={restart}>REJOUER</button>}<button type="button" onClick={back}>AUTRES CHALLENGES</button></div>:isHistoryView?<div className="ca-result"><h2>PARTIE EN COURS</h2><p>Reprends la partie depuis l'Historique pour continuer à saisir les impacts.</p></div>:<>
+     {finished?<div className="ca-result"><div>🏆</div><h2>CHALLENGE TERMINÉ</h2><p>{isTeam?'RELAIS COLLECTIF TERMINÉ':`${finishLeader?.player.name||'Joueur'} · ${modeDetails.kind==='path'?finishLeader?.attempts+' fléchettes':finishLeader?.score+' points'}`}</p>{!isHistoryView&&<button type="button" onClick={restart}>REJOUER</button>}{(id===IMPACT_ID||arcadeOnlineEligible(id))&&!params?.onlineStatsOnly&&!onCompetitionFinish&&<><button type="button" onClick={()=>void publishReplayResult()}>PUBLIER MON RÉSULTAT ONLINE</button><button type="button" onClick={()=>go('challenge_leaderboard',{prefilter:true,target:id===IMPACT_ID?impactKey(rules.catalogVariant):arcadeOnlineKey(rules),rule:'arcade',visits:id===IMPACT_ID?1:arcadeOnlineObjective(rules).visits})}>CLASSEMENT ONLINE</button>{onlineStatus&&<small>{onlineStatus}</small>}</>}<button type="button" onClick={back}>AUTRES CHALLENGES</button></div>:isHistoryView?<div className="ca-result"><h2>PARTIE EN COURS</h2><p>Reprends la partie depuis l'Historique pour continuer à saisir les impacts.</p></div>:<>
       {(id==='kings-choice'||id==='controlled-roulette')&&<div className="ca-risk"><b>CHOISIR LA ZONE DE LA VOLÉE</b><select value={visitChoice} disabled={riskLocked} onChange={e=>setRisk(e.target.value as ArcadeVariant)}><option value="classic">SIMPLES · RISQUE FAIBLE</option><option value="doubles">DOUBLES · BONUS ×3</option><option value="triples">TRIPLES · BONUS ×5</option></select>{riskLocked&&<small>Choix verrouillé jusqu'à la fin de la volée</small>}</div>}
      {id==='revenge'&&<div className="ca-risk"><b>NUMÉRO VISÉ EN CAS DE MISS</b><select value={intendedSegment} onChange={e=>setIntendedSegment(Number(e.target.value))}>{numbers.map(n=><option key={n} value={n}>{n}</option>)}</select><small>Les adversaires pourront récupérer la prime uniquement s'ils touchent ce secteur.</small></div>}
      {usefulInputs!==null&&!arcadeExact ? <ArcadeObjectiveKeypad keys={usefulInputs} disabled={Boolean(active.player.isBot)} onHit={recordHit} onExact={()=>setArcadeExact(true)}/> : <>
       {usefulInputs!==null&&<button type="button" className="ca-exact-toggle" onClick={()=>setArcadeExact(false)}>← Cibles de l’exercice</button>}
      <div className="ca-zones">{(['G','P','D','T'] as ArcadeZone[]).map(value=><button type="button" key={value} className={zone===value?'selected':''} disabled={active.player.isBot} onClick={()=>setZone(value)}><b>{value}</b><small>{value==='G'?'GRAND SIMPLE':value==='P'?'PETIT SIMPLE':value==='D'?'DOUBLE':'TRIPLE'}</small></button>)}</div>
       <div className="ca-sectors">{numbers.map(n=><button type="button" key={n} disabled={active.player.isBot} onClick={()=>recordHit(zone,n)}>{n}</button>)}</div>
-      <div className="ca-bulls"><button type="button" className="b25" disabled={active.player.isBot} onClick={()=>recordHit('BULL',null)}>BULL <b>25</b></button><button type="button" className="b50" disabled={active.player.isBot} onClick={()=>recordHit('DBULL',null)}>DBULL <b>50</b></button><button type="button" className="miss" disabled={active.player.isBot} onClick={()=>recordHit('MISS',null)}>MISS <b>×</b></button></div>
+      <div className="ca-bulls"><button type="button" className="b25" disabled={active.player.isBot} onClick={()=>recordHit('BULL',null)}>1/2 BULL <b>25</b></button><button type="button" className="b50" disabled={active.player.isBot} onClick={()=>recordHit('DBULL',null)}>BULL <b>50</b></button><button type="button" className="miss" disabled={active.player.isBot} onClick={()=>recordHit('MISS',null)}>MISS <b>×</b></button></div>
      </>}
      </>}
     </>}
     {!isHistoryView&&<div className="ca-reset"><button type="button" onClick={()=>setResetOpen(v=>!v)}>{resetOpen?'ANNULER':'RECOMMENCER'}</button>{resetOpen&&<button type="button" onClick={restart}>CONFIRMER</button>}</div>}
     {persistError&&<div role="alert"><p className="ca-warning ca-error">{persistError}</p>{fromTrainingLab&&finished&&trainingSavedRef.current!==sessionId&&<button className="chain-end" type="button" onClick={()=>setTrainingFinalizeRetry(n=>n+1)}>RELANCER L’ENREGISTREMENT</button>}</div>}
-    <p className="ca-warning">{fromTrainingLab?"Séance privée du Centre d’entraînement : reprise locale et bilan dans Mes séances. Aucun match envoyé à l’Historique compétitif.":"Les lancers sont enregistrés dans l’Historique V4 après le début de la partie. Classements ONLINE : publication désactivée tant que les barèmes de chaque défi ne sont pas validés."}</p>
+    <p className="ca-warning">{(id===IMPACT_ID||arcadeOnlineEligible(id))?"Publication ONLINE facultative à la fin du parcours.":fromTrainingLab?"Séance privée du Centre d’entraînement : reprise locale et bilan dans Mes séances. Aucun match envoyé à l’Historique compétitif.":"Les lancers sont enregistrés dans l’Historique V4 après le début de la partie. Classements ONLINE : publication désactivée tant que les barèmes de chaque défi ne sont pas validés."}</p>
    </section>
   </main>
  {compareDialog()}
