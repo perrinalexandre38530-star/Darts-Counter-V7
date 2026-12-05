@@ -63,6 +63,8 @@ import {
 import { History } from "../lib/history";
 import { getTournamentSummary, getTournamentPlayerMetrics, hydrateTournamentMatches } from "../lib/tournaments/statsBridge";
 import { computeDescentStats } from "../lib/tournaments/descentStats";
+import { buildManualMatchSummary, type ManualLegInput } from "../lib/tournaments/manualMatchEntry";
+import { prepareMatchResultCorrection } from "../lib/tournaments/correctMatchResult";
 import { getOnlineCompetition, saveOnlineCompetition, updateOnlineCompetition } from "../lib/tournaments/onlineStore";
 import { getSpectatorTournament, publishSpectatorTournament, syncSpectatorTournament } from "../lib/tournaments/publicSpectator";
 import { listFriends, searchUsers, sendPrivateMessage, type OnlineFriendUser } from "../lib/friendsApi";
@@ -2101,6 +2103,19 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const [editVisitsB, setEditVisitsB] = React.useState("");
   const [editFastestLegA, setEditFastestLegA] = React.useState("");
   const [editFastestLegB, setEditFastestLegB] = React.useState("");
+  const [editLegRows, setEditLegRows] = React.useState<ManualLegInput[]>([]);
+  const [editError, setEditError] = React.useState("");
+  const [editBusy, setEditBusy] = React.useState(false);
+  const [adminMatchQuery, setAdminMatchQuery] = React.useState("");
+  const [adminMatchStatus, setAdminMatchStatus] = React.useState<"all"|"pending"|"done">("all");
+  const [adminMatchPhase, setAdminMatchPhase] = React.useState("all");
+  const [adminMatchPage, setAdminMatchPage] = React.useState(0);
+  const [adminBestOfDraft, setAdminBestOfDraft] = React.useState("");
+  const [adminQualifiersDraft, setAdminQualifiersDraft] = React.useState("");
+  const [adminWinPointsDraft, setAdminWinPointsDraft] = React.useState("");
+  const [adminLossPointsDraft, setAdminLossPointsDraft] = React.useState("");
+  const [adminRankingDraft, setAdminRankingDraft] = React.useState("");
+  const [adminTieBreakDraft, setAdminTieBreakDraft] = React.useState("");
 
   const [attachOpen, setAttachOpen] = React.useState(false);
   const [attachLoading, setAttachLoading] = React.useState(false);
@@ -2304,7 +2319,12 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   // A published QR always opens a viewer, even if a participating player or
   // the organizer opens the same QR on a phone where their account is active.
   const readOnlyPublishedLink = Boolean(sharedEntry && String(id || "").startsWith("tour-public-"));
-  const isCompetitionOwner = Boolean(!readOnlyPublishedLink && tour && (adminIdentityIds.includes(ownerProfileId) || (!!ownerOnlineUserId && adminIdentityIds.includes(ownerOnlineUserId))));
+  // Older LOCAL tournaments were created before ownerProfileId existed.
+  // Grant administration only on this device's own local record, NEVER on
+  // QR/public entry or remotely managed online competitions.
+  const legacyLocalOwner = Boolean(!sharedEntry && !readOnlyPublishedLink && tour && !ownerProfileId && !ownerOnlineUserId &&
+    String((tour as any)?.source || "local") === "local" && !(tour as any)?.onlineCompetitionId && !(tour as any)?.__publicSnapshot);
+  const isCompetitionOwner = Boolean(legacyLocalOwner || (!readOnlyPublishedLink && tour && (adminIdentityIds.includes(ownerProfileId) || (!!ownerOnlineUserId && adminIdentityIds.includes(ownerOnlineUserId)))));
   const currentAdminId = React.useMemo(() => adminIdentityIds.find((value)=>adminProfileIds.includes(value)) || "", [adminIdentityIds, adminProfileIds]);
   const isCompetitionAdmin = Boolean(!readOnlyPublishedLink && tour && (isCompetitionOwner || Boolean(currentAdminId)));
   const adminPermissionMap = React.useMemo<Record<string,string[]>>(() => ((tour as any)?.adminPermissions && typeof (tour as any).adminPermissions === "object") ? (tour as any).adminPermissions : {}, [tour]);
@@ -3607,12 +3627,12 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const enrichedMatches = await hydrateTournamentMatches(stabilized as any[]);
     updateStableMetaFromMatches(enrichedMatches as any[]);
 
-    setTour(nextTour);
-    setMatches(enrichedMatches as any);
-
     try {
       await upsertTournamentLocal(nextTour as any);
       await upsertMatchesForTournamentLocal((nextTour as any).id, enrichedMatches as any);
+      setTour(nextTour);
+      setMatches(enrichedMatches as any);
+      matchesRef.current = enrichedMatches as any;
       const spectatorId=String((nextTour as any).publicSpectatorId||"");
       if(spectatorId && !(nextTour as any).__publicSnapshot){
         try { await syncSpectatorTournament(spectatorId,nextTour,enrichedMatches); }
@@ -3627,6 +3647,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
       }
     } catch (e) {
       console.error("[TournamentView] persist error:", e);
+      throw e;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -4970,6 +4991,45 @@ async function createSyntheticHistoryForSimulation(args: any) {
     return max + 1;
   }, [byPhase.ko]);
 
+  const adminFilteredMatches = React.useMemo(() => displayMatches.filter((m:any)=>{
+    if (isVoidByeMatch(m)) return false;
+    if (adminMatchPhase !== "all" && String(m.phase)!==adminMatchPhase) return false;
+    if (adminMatchStatus !== "all" && (adminMatchStatus === "done" ? String(m.status)!=="done" : String(m.status)==="done")) return false;
+    const search=adminMatchQuery.trim().toLocaleLowerCase();
+    return !search || `${playersById[String(m.aPlayerId)]?.name||""} ${playersById[String(m.bPlayerId)]?.name||""} ${matchPhaseLabel(m,viewKind,koRoundsCount)}`.toLocaleLowerCase().includes(search);
+  }).sort((a:any,b:any)=>Number(a.status==="done")-Number(b.status==="done") || Number(a.stageIndex||0)-Number(b.stageIndex||0) || Number(a.roundIndex||0)-Number(b.roundIndex||0)),
+  [displayMatches,adminMatchPhase,adminMatchStatus,adminMatchQuery,playersById,viewKind,koRoundsCount]);
+  React.useEffect(() => setAdminMatchPage(0), [adminMatchPhase,adminMatchStatus,adminMatchQuery]);
+
+  const saveCompetitionPoolRules = async () => {
+    if (!tour || !canAdmin("rules")) return;
+    if (doneMatches.some(m => !isByeMatch(m))) {
+      setAdminNotice("Le classement est déjà engagé. Les règles structurelles ne peuvent plus changer après un résultat : utilise l'édition de match pour corriger les scores.");
+      return;
+    }
+    const stages = [...((tour as any).stages || [])];
+    const first = { ...(stages[0] || {}) };
+    const originalRules = { ...((first as any).standingsRules || (tour as any).meta?.poolStandingsRules || {}) };
+    const cfg = {
+      ...originalRules,
+      winPoints: Math.min(20, Math.max(0, Number(adminWinPointsDraft !== "" ? adminWinPointsDraft : originalRules.winPoints ?? 2))),
+      lossPoints: Math.min(20, Math.max(0, Number(adminLossPointsDraft !== "" ? adminLossPointsDraft : originalRules.lossPoints ?? 0))),
+      ranking: adminRankingDraft || originalRules.ranking || "points",
+      tieBreak: adminTieBreakDraft || originalRules.tieBreak || "difference",
+    };
+    const oldQualified = Number(first.qualifiersPerGroup || (tour as any).meta?.qualifiersPerGroup || 1);
+    const qualified = Math.max(1, Math.floor(Number(adminQualifiersDraft || oldQualified)));
+    const groups = Math.max(1, Number(first.groups || 1));
+    const minGroupSize = Math.floor(tournamentPlayers.length / groups);
+    if (viewKind === "groups_ko" && qualified >= minGroupSize) {setAdminNotice(`Maximum ${Math.max(1,minGroupSize-1)} qualifié(s) par poule avec ${tournamentPlayers.length} joueurs.`);return;}
+    first.standingsRules=cfg;
+    if (viewKind === "groups_ko") first.qualifiersPerGroup=qualified;
+    stages[0]=first;
+    const meta={...((tour as any).meta || {}),poolStandingsRules:cfg,qualifiersPerGroup:qualified};
+    try {await saveTournamentAdmin({stages,meta},viewKind === "groups_ko" && qualified !== oldQualified,"rules");}
+    catch(e:any) {setAdminNotice(String(e?.message || "Impossible d'enregistrer les règles."));}
+  };
+
   const onOpenResult = React.useCallback(
     (m: any) => {
       const historyMatchId = String(m?.historyMatchId || "");
@@ -5116,113 +5176,106 @@ async function createSyntheticHistoryForSimulation(args: any) {
   }
 
   async function saveManualMatchResult() {
-    if (!tour || !editingMatch) return;
-    const aId = String(editingMatch?.aPlayerId || "");
-    const bId = String(editingMatch?.bPlayerId || "");
-    if (!aId || !bId || aId === bId) {
-      window.alert("Les deux joueurs du match doivent être définis.");
-      return;
-    }
-    const scoreA = Math.max(0, Math.floor(Number(editScoreA) || 0));
-    const scoreB = Math.max(0, Math.floor(Number(editScoreB) || 0));
-    if (scoreA === scoreB) {
-      window.alert("Le score final doit désigner un vainqueur.");
-      return;
-    }
-    const winnerId = scoreA > scoreB ? aId : bId;
-    // Une saisie manuelle n'est PAS une simulation : ne jamais fabriquer
-    // des fléchettes, des manches ou des moyennes à partir du score final.
-    const visitsA = summarizeManualVisits(parseVisitSequence(editVisitsA));
-    const visitsB = summarizeManualVisits(parseVisitSequence(editVisitsB));
-    const aName = playersById[aId]?.name || "Joueur A";
-    const bName = playersById[bId]?.name || "Joueur B";
-    const nowStamp = Date.now();
-    const manualSummary: any = {
-      kind: String((tour as any)?.game?.mode || "x01"),
-      manualEntry: true,
-      winnerId,
-      scoreA,
-      scoreB,
-      setsWon: { [aId]: scoreA, [bId]: scoreB },
-      legsWon: { [aId]: scoreA, [bId]: scoreB },
-      manualVisitScores: { [aId]: visitsA.visits, [bId]: visitsB.visits },
-      visitsHistoryByPlayer: {
-        [aId]: visitsA.visits.map((points:number,index:number)=>({index,score:points})),
-        [bId]: visitsB.visits.map((points:number,index:number)=>({index,score:points})),
-      },
-      bestVisitByPlayer: {
-        ...(visitsA.visits.length ? {[aId]:visitsA.bestVisit} : {}),
-        ...(visitsB.visits.length ? {[bId]:visitsB.bestVisit} : {}),
-      },
-      pointsByPlayer: {
-        ...(visitsA.visits.length ? {[aId]:visitsA.total} : {}),
-        ...(visitsB.visits.length ? {[bId]:visitsB.total} : {}),
-      },
-      visitsByPlayer: {
-        ...(visitsA.visits.length ? {[aId]:visitsA.visits.length} : {}),
-        ...(visitsB.visits.length ? {[bId]:visitsB.visits.length} : {}),
-      },
-      perPlayer: {
-        [aId]: { name:aName, ...(visitsA.visits.length ? {visits:visitsA.visits.length,bestVisit:visitsA.bestVisit} : {}) },
-        [bId]: { name:bName, ...(visitsB.visits.length ? {visits:visitsB.visits.length,bestVisit:visitsB.bestVisit} : {}) },
-      },
-    };
-    // Une série de 3 volées est calculable depuis les scores manuels.
-    // La plus rapide descente NE L’EST PAS sans détail des manches / fléchettes.
-    const manualRunA = computeDescentStats(manualSummary, aId).bestThreeVisits;
-    const manualRunB = computeDescentStats(manualSummary, bId).bestThreeVisits;
-    manualSummary.bestThreeVisitsByPlayer = {
-      ...(manualRunA != null ? { [aId]: manualRunA } : {}),
-      ...(manualRunB != null ? { [bId]: manualRunB } : {}),
-    };
-    // Saisie volontaire du meilleur nombre de fléchettes pour finir un leg.
-    // Pas de valeur par défaut : elle ne peut pas être déduite des points.
-    const manualFastestA = Number(editFastestLegA);
-    const manualFastestB = Number(editFastestLegB);
-    manualSummary.fastestLegByPlayer = {
-      ...(editFastestLegA !== "" && Number.isInteger(manualFastestA) && manualFastestA > 0 ? { [aId]: manualFastestA } : {}),
-      ...(editFastestLegB !== "" && Number.isInteger(manualFastestB) && manualFastestB > 0 ? { [bId]: manualFastestB } : {}),
-    };
-    const baseRecord: any = {
-      id: `manual-${String((tour as any)?.id || "tour")}-${String(editingMatch.id)}-${nowStamp}`,
-      kind: String((tour as any)?.game?.mode || "x01"),
-      status: "finished",
-      winnerId,
-      createdAt: nowStamp,
-      updatedAt: nowStamp,
-      players: [
-        { id:aId,name:aName,avatarDataUrl:playersById[aId]?.avatarDataUrl || playersById[aId]?.avatar || null },
-        { id:bId,name:bName,avatarDataUrl:playersById[bId]?.avatarDataUrl || playersById[bId]?.avatar || null },
-      ],
-      summary: manualSummary,
-      payload: { kind: String((tour as any)?.game?.mode || "x01"),manualEntry:true,winnerId,scoreA,scoreB,summary:manualSummary },
-      meta: { organizerNote:String(editMatchNote || "").trim(), scheduledAt:editMatchDate ? new Date(editMatchDate).getTime() : null,manualEntry:true },
-    };
-
-    await History.upsert(baseRecord as any);
-    const submission = submitResult({
-      tournament: tour as any,
-      matches: safeMatches as any,
-      matchId: String(editingMatch.id),
-      winnerId,
-      historyMatchId: String(baseRecord.id),
-      scoreA,
-      scoreB,
-      legsA: scoreA,
-      legsB: scoreB,
-      setsA: scoreA,
-      setsB: scoreB,
-    });
-    const updated = (submission.matches as any[]).map((row:any)=>String(row.id)!==String(editingMatch.id)?row:{...row, organizerNote:String(editMatchNote||"").trim(), scheduledAt: editMatchDate ? new Date(editMatchDate).getTime() : null, resultData: baseRecord});
-    await persist(submission.tournament as any, updated as any);
-    setEditingMatch(null);
-    setSelectedMatch(updated.find((row:any)=>String(row.id)===String(editingMatch.id)) || null);
+    if (!tour || !editingMatch || !isCompetitionAdmin || !canAdmin("results") || editBusy) return;
+    setEditBusy(true);
+    setEditError("");
+    try {
+      const aId = String(editingMatch?.aPlayerId || "");
+      const bId = String(editingMatch?.bPlayerId || "");
+      if (!aId || !bId || isTbdId(aId) || isTbdId(bId) || isByeId(aId) || isByeId(bId)) {
+        throw new Error("Il faut d'abord connaître les deux adversaires pour saisir un résultat.");
+      }
+      if (!editScoreA.trim() || !editScoreB.trim()) throw new Error("Renseigne les deux scores avant de valider.");
+      const scoreA = Number(editScoreA);
+      const scoreB = Number(editScoreB);
+      const { winnerId, summary } = buildManualMatchSummary({
+        aId, bId, scoreA, scoreB,
+        legs: editLegRows,
+        overallVisitsA: editVisitsA, overallVisitsB: editVisitsB,
+        fastestA: editFastestLegA, fastestB: editFastestLegB,
+      });
+      const expectedWins = Math.ceil(tournamentBestOf / 2);
+      if (Math.max(scoreA, scoreB) > expectedWins) {
+        throw new Error(`Le tournoi est en BO${tournamentBestOf} : un score gagnant ne peut pas dépasser ${expectedWins}.`);
+      }
+      // Do not accidentally lose recorded statistics when replacing a played
+      // match with just a final score. The organizer must explicitly agree.
+      if (String(editingMatch.status) === "done" &&
+          getTournamentSummary(editingMatch) &&
+          !editLegRows.length && !editVisitsA.trim() && !editVisitsB.trim() &&
+          !window.confirm("Ce match contient déjà des statistiques. Les remplacer par le score saisi (sans détail des volées) ?")) return;
+      const stamp = editMatchDate ? new Date(editMatchDate).getTime() : null;
+      if (editMatchDate && !Number.isFinite(stamp)) throw new Error("Date de match invalide.");
+      const scoreChanged = Number(editingMatch.scoreA) !== scoreA || Number(editingMatch.scoreB) !== scoreB;
+      const correctionReady = prepareMatchResultCorrection(safeMatches as any[], String(editingMatch.id), winnerId, viewKind, scoreChanged);
+      const nowStamp = Date.now();
+      const aName = playersById[aId]?.name || "Joueur A";
+      const bName = playersById[bId]?.name || "Joueur B";
+      const baseRecord: any = {
+        id: `manual-${String((tour as any).id)}-${String(editingMatch.id)}-${nowStamp}`,
+        kind: String((tour as any)?.game?.mode || "x01"),
+        status: "finished", winnerId, createdAt:nowStamp,updatedAt:nowStamp,
+        players: [
+          { id:aId,name:aName,avatarDataUrl:playersById[aId]?.avatarDataUrl || playersById[aId]?.avatar || null },
+          { id:bId,name:bName,avatarDataUrl:playersById[bId]?.avatarDataUrl || playersById[bId]?.avatar || null },
+        ],
+        summary: { ...summary, kind:String((tour as any)?.game?.mode || "x01") },
+        payload: { kind:String((tour as any)?.game?.mode || "x01"), manualEntry:true,winnerId,scoreA,scoreB,summary },
+        meta: { organizerNote:editMatchNote.trim(),scheduledAt:stamp,manualEntry:true,
+          tournamentId:String((tour as any).id),tournamentMatchId:String(editingMatch.id) },
+      };
+      // Upsert history only after all validations / downstream checks pass.
+      await History.upsert(baseRecord as any);
+      const submission = submitResult({
+        tournament:tour as any,matches:correctionReady as any,matchId:String(editingMatch.id),
+        winnerId,historyMatchId:baseRecord.id,
+        scoreA,scoreB,legsA:scoreA,legsB:scoreB,setsA:scoreA,setsB:scoreB,
+      });
+      const updated = (submission.matches as any[]).map((row:any) => String(row.id)!==String(editingMatch.id)?row:{...row,
+        organizerNote:editMatchNote.trim(),scheduledAt:stamp,resultData:baseRecord});
+      await persist(submission.tournament as any,updated as any);
+      setEditingMatch(null);
+      setSelectedMatch(null);
+      const lockedFinal = viewKind === "groups_ko" && String(editingMatch.phase) === "groups" &&
+        safeMatches.some((row:any) => row.phase === "ko" && row.status === "done" && !isByeMatch(row));
+      setAdminNotice(lockedFinal ? `Résultat ${aName} ${scoreA} – ${scoreB} ${bName} corrigé. Classement actualisé ; les rencontres finales déjà jouées restent inchangées.` : `Résultat ${aName} ${scoreA} – ${scoreB} ${bName} enregistré. Classements et tableaux recalculés.`);
+    } catch (error:any) {
+      setEditError(String(error?.message || "Impossible d'enregistrer ce résultat."));
+      console.error("[TournamentView] Sauvegarde du score :",error);
+    } finally {setEditBusy(false);}
   }
 
+  const reopenTournamentMatch = async () => {
+    if (!tour || !editingMatch || !isCompetitionAdmin || !canAdmin("results") || editBusy) return;
+    if (String(editingMatch.status) !== "done") return;
+    if (!window.confirm("Annuler le résultat de cette rencontre et la remettre À JOUER ? Les scores et statistiques enregistrés pour ce match seront détachés. Les matchs dépendants déjà joués interdisent cette opération.")) return;
+    setEditBusy(true);
+    setEditError("");
+    try {
+      const correctionReady = prepareMatchResultCorrection(safeMatches as any[], String(editingMatch.id), "", viewKind, true);
+      const next = correctionReady.map((row:any) => String(row.id)!==String(editingMatch.id) ? row : {
+        ...row,status:"pending",winnerId:null,historyMatchId:null,resultData:null,
+        scoreA:null,scoreB:null,setsA:null,setsB:null,legsA:null,legsB:null,updatedAt:Date.now(),
+      });
+      const nextTour:any={...(tour as any),status:"running",updatedAt:Date.now(),
+        ...(["finished","archived"].includes(String((tour as any).lifecycleStatus||"")) ? {
+          lifecycleStatus:"running",lifecycle:{...((tour as any).lifecycle||{}),status:"running"}
+        }:{})};
+      await persist(nextTour,next as any);
+      setEditingMatch(null);
+      setSelectedMatch(null);
+      setAdminNotice("Le match est à nouveau À JOUER. Les tableaux non joués ont été libérés et le QR spectateur sera synchronisé.");
+    } catch (error:any) {
+      setEditError(String(error?.message || "Impossible de réinitialiser ce résultat."));
+    } finally {setEditBusy(false);}
+  };
+
   const openMatchEditor = (m:any) => {
-    if (!isCompetitionAdmin) return;
+    if (!isCompetitionAdmin || (!canAdmin("results") && !canAdmin("schedule"))) return;
     setEditingMatch(m);
-    setEditEntryMode("result");
+    setEditError("");
+    setEditBusy(false);
+    setEditEntryMode(canAdmin("results") ? "result" : "schedule");
     setEditMatchA(String(m?.aPlayerId || ""));
     setEditMatchB(String(m?.bPlayerId || ""));
     setEditMatchNote(String(m?.organizerNote || ""));
@@ -5238,9 +5291,22 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const fastest = recorded?.fastestLegByPlayer || {};
     setEditFastestLegA(fastest[String(m?.aPlayerId || "")] ? String(fastest[String(m?.aPlayerId || "")]) : "");
     setEditFastestLegB(fastest[String(m?.bPlayerId || "")] ? String(fastest[String(m?.bPlayerId || "")]) : "");
+    const oldLegs = Array.isArray(recorded?.legs) ? recorded.legs : [];
+    setEditLegRows(oldLegs.map((leg:any) => {
+      const legSummary = leg?.summary || leg?.stats || leg;
+      const getVisits = (pid:string) => (legSummary?.manualVisitScores?.[pid] || []).join(" / ");
+      return {
+        winner: String(leg?.winnerId || "") === String(m.aPlayerId) ? "a" : String(leg?.winnerId || "") === String(m.bPlayerId) ? "b" : "",
+        visitsA:getVisits(String(m.aPlayerId)),visitsB:getVisits(String(m.bPlayerId)),
+        dartsA:legSummary?.dartsByPlayer?.[String(m.aPlayerId)] != null ? String(legSummary.dartsByPlayer[String(m.aPlayerId)]) : "",
+        dartsB:legSummary?.dartsByPlayer?.[String(m.bPlayerId)] != null ? String(legSummary.dartsByPlayer[String(m.bPlayerId)]) : "",
+      } as ManualLegInput;
+    }));
+    if (oldLegs.length) {setEditVisitsA("");setEditVisitsB("");}
   };
   const saveEditedMatch = async () => {
     if (!isCompetitionAdmin || !tour || !editingMatch) return;
+    if (editEntryMode === "schedule" && !canAdmin("schedule")) {setEditError("Droit Planning nécessaire.");return;}
     if (editEntryMode === "result") {
       await saveManualMatchResult();
       return;
@@ -5255,8 +5321,13 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const updated=(safeMatches as any[]).map(row=>String(row.id)!==String(editingMatch.id)?row:{...row,
       ...(groupMatch?{aPlayerId:editMatchA,bPlayerId:editMatchB}:{}),
       organizerNote:editMatchNote.trim(),scheduledAt:stamp,updatedAt:now});
-    await persist(tour,updated as any);
-    setEditingMatch(null);
+    try {
+      await persist(tour,updated as any);
+      setEditingMatch(null);
+      setAdminNotice("Planning de la rencontre mis à jour.");
+    } catch (error:any) {
+      setEditError(String(error?.message || "Impossible d'enregistrer les modifications du match."));
+    }
   };
 
   const moveMatchInRound = async (m: any, targetId: string) => {
@@ -5407,7 +5478,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             {([
               ["Détails","stats",()=>onOpenMatchDetails(m),false],
               ["Jouer","play",()=>onStartMatch(String(m.id)),!playable && !running],
-              ["Éditer","edit",()=>openMatchEditor(m),!isCompetitionAdmin],
+              ["Résultat","edit",()=>openMatchEditor(m),!isCompetitionAdmin || !canAdmin("results")],
               ["Déplacer","arrow-right",()=>setMovingMatch(m),!isCompetitionAdmin || done || running],
               ["Simuler","simulate",()=>void simulateMatch(m),!isCompetitionAdmin || !playable],
               ["Supprimer","trash",()=>void deletePendingMatch(m),!isCompetitionAdmin || !playable || String(m?.phase||"")!=="groups"],
@@ -7111,6 +7182,31 @@ async function createSyntheticHistoryForSimulation(args: any) {
           {tab === "admin" && isCompetitionAdmin ? (
             <Card title="Administration" subtitle={isChallengePerformanceCompetition?"Administration Challenge organisée par rubriques : ouvre uniquement la section que tu veux modifier.":"Gère les participants, les administrateurs et les paramètres essentiels de la compétition."} accent={TAB_COLORS.admin} icon="⚙">
               {adminNotice?<div style={{marginBottom:10,padding:9,borderRadius:11,background:"rgba(101,230,162,.12)",border:"1px solid rgba(101,230,162,.30)",fontSize:9.5}}>{adminNotice}</div>:null}
+              {!isChallengePerformanceCompetition ? <section className="mss-admin-cockpit" aria-label="Centre de contrôle du tournoi">
+                <div className="mss-admin-cockpit-title"><div><span>CENTRE DE PILOTAGE</span><h2>Gestion des rencontres</h2></div><div className="mss-admin-cockpit-counter"><strong>{doneMatches.length}</strong><span>terminés</span><strong>{playableMatches.length}</strong><span>à jouer</span></div></div>
+                <div className="mss-admin-shortcuts">
+                  <button type="button" onClick={()=>document.getElementById("mss-admin-match-search")?.focus()}><Icon name="edit" color="#ffcf73"/> Saisir un score</button>
+                  <button type="button" onClick={()=>setTab("matches")}><Icon name="matches" color="#ffcf73"/> Calendrier</button>
+                  <button type="button" onClick={()=>setTab("standings")}><Icon name="standings" color="#ffcf73"/> Classements</button>
+                  <button type="button" onClick={()=>setTab("bracket")}><Icon name="bracket" color="#ffcf73"/> Tableaux</button>
+                  <button type="button" onClick={()=>setTab("stats")}><Icon name="stats" color="#ffcf73"/> Statistiques</button>
+                  <button type="button" onClick={()=>setTab("spectator")}><Icon name="spectator" color="#ffcf73"/> Publication</button>
+                </div>
+                <div className="mss-admin-match-controls">
+                  <input id="mss-admin-match-search" value={adminMatchQuery} onChange={e=>setAdminMatchQuery(e.target.value)} placeholder="Rechercher joueur, poule, rencontre…" aria-label="Rechercher une rencontre"/>
+                  <select value={adminMatchPhase} onChange={e=>setAdminMatchPhase(e.target.value)} aria-label="Phase"><option value="all">Toutes les phases</option><option value="groups">Poules</option><option value="ko">Phase finale</option><option value="repechage">Consolante</option><option value="placement">Classement</option></select>
+                  <select value={adminMatchStatus} onChange={e=>setAdminMatchStatus(e.target.value as any)} aria-label="Statut"><option value="all">Tous les statuts</option><option value="pending">À jouer</option><option value="done">Terminés</option></select>
+                </div>
+                <div className="mss-admin-match-pagination"><span>{adminFilteredMatches.length} rencontre{adminFilteredMatches.length>1?"s":""} · Page {adminMatchPage+1}/{Math.max(1,Math.ceil(adminFilteredMatches.length/24))}</span><div><button type="button" disabled={adminMatchPage===0} onClick={()=>setAdminMatchPage(p=>Math.max(0,p-1))} aria-label="Page précédente">←</button><button type="button" disabled={(adminMatchPage+1)*24>=adminFilteredMatches.length} onClick={()=>setAdminMatchPage(p=>p+1)} aria-label="Page suivante">→</button></div></div>
+                <div className="mss-admin-match-grid">{adminFilteredMatches.slice(adminMatchPage*24,(adminMatchPage+1)*24).map((m:any)=>{
+                    const a=playersById[String(m.aPlayerId)]?.name||"À déterminer";
+                    const b=playersById[String(m.bPlayerId)]?.name||"À déterminer";
+                    const valid=!!m.aPlayerId && !!m.bPlayerId && !isTbdId(m.aPlayerId) && !isTbdId(m.bPlayerId) && !isByeId(m.aPlayerId) && !isByeId(m.bPlayerId);
+                    return <div className="mss-admin-match-item" key={String(m.id)}><div className="mss-admin-match-info"><small>{matchPhaseLabel(m,viewKind,koRoundsCount)} · {String(m.status)==="done"?"TERMINÉ":"À JOUER"}</small><strong>{a} <span>{getScoreForAnyMatch(m)?scoreTextAny(m):"VS"}</span> {b}</strong></div><div className="mss-admin-match-buttons"><button type="button" onClick={()=>onOpenMatchDetails(m)} title="Détails"><Icon name="stats" color="#7ecaff"/></button><button type="button" className="mss-admin-primary" disabled={!valid || !canAdmin("results")} onClick={()=>openMatchEditor(m)} title="Saisir ou corriger un résultat"><Icon name="edit" color="#ffcf73"/> {String(m.status)==="done"?"Corriger":"Saisir"}</button><button type="button" disabled={!canAdmin("schedule")} onClick={()=>{openMatchEditor(m);setEditEntryMode("schedule");}} title="Date et joueurs"><Icon name="calendar" color="#d5e8ff"/></button></div></div>;
+                  })}</div>
+                <div className="mss-admin-hint">Les corrections recalculent les classements et les prochains adversaires non joués. Si une phase dépendante a commencé, la modification du vainqueur est bloquée pour protéger les résultats.</div>
+              </section> : null}
+
               <section style={{marginBottom:10,padding:11,borderRadius:15,background:"rgba(4,7,12,.99)",border:`1px solid ${competitionLifecycleColor}2f`}}>
                 <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"flex-start"}}><div><b style={{color:competitionLifecycleColor,fontSize:11}}>CYCLE DE VIE</b><div style={{fontSize:8.2,opacity:.62,marginTop:2}}>Préparation → inscriptions → en cours → pause → terminée → archivée.</div></div><span className="chv-status" style={{color:competitionLifecycleColor}}>{competitionLifecycleLabel}</span></div>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:6,marginTop:9}}>{competitionReadiness.checks.map((row:any)=><div key={row.key} style={{padding:"7px 8px",borderRadius:10,border:`1px solid ${row.ok?"rgba(101,230,162,.18)":"rgba(255,181,74,.18)"}`,background:"#070b11",minWidth:0}}><b style={{display:"block",fontSize:7.4,color:row.ok?"#65e6a2":"#ffb54a",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{row.ok?"✓ ":"• "}{row.label}</b><span style={{display:"block",fontSize:6.8,opacity:.55,marginTop:2}}>{row.detail}</span></div>)}</div>
@@ -7123,16 +7219,34 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 </div>
               </section>
               <div style={{display:"grid",gap:10}}>
-                <details className={isChallengePerformanceCompetition ? "chv-admin-group" : ""} open={!isChallengePerformanceCompetition ? true : undefined}>
-                  <summary style={{display:isChallengePerformanceCompetition?"list-item":"none"}}>GÉNÉRAL<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Identité, état et nom de la compétition</span></summary>
+                <details className="chv-admin-group" >
+                  <summary >GÉNÉRAL<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Identité, état et nom de la compétition</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(255,255,255,.11)"}}>
                   <b style={{color:"#ffcf57",fontSize:11}}>IDENTITÉ & ÉTAT</b>
                   <label style={{display:"grid",gap:5,marginTop:9,fontSize:8.5,opacity:.8}}>Nom de la compétition<input value={adminDraftName || String((tour as any)?.name||"")} onChange={e=>setAdminDraftName(e.target.value)} style={{height:38,borderRadius:11,border:"1px solid rgba(255,255,255,.14)",background:"#070b11",color:"#fff",padding:"0 10px",fontWeight:900}}/></label>
                   <div style={{display:"grid",gridTemplateColumns:"1fr",gap:7,marginTop:8}}><button disabled={!canAdmin("identity")} onClick={()=>saveTournamentAdmin({name:(adminDraftName||String((tour as any)?.name||"")).trim()||String((tour as any)?.name||"")},false,"identity")} style={{minHeight:36,borderRadius:10,border:"1px solid rgba(255,207,87,.35)",background:"rgba(72,52,7,.92)",color:"#fff",fontWeight:1000}}>ENREGISTRER LE NOM</button></div>
                 </section>
                 </details>
-                <details className={isChallengePerformanceCompetition ? "chv-admin-group" : ""} open={adminPlayerPickerOpen || !isChallengePerformanceCompetition ? true : undefined}>
-                  <summary style={{display:isChallengePerformanceCompetition?"list-item":"none"}}>JOUEURS<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Participants et ajout de joueurs</span></summary>
+                {!isChallengePerformanceCompetition ? <details className="chv-admin-group">
+                  <summary>RÈGLES ET FORMAT <span>Modifier le BO des rencontres avant l’enregistrement des premiers résultats</span></summary>
+                  <section className="mss-admin-rules-section">
+                    <div className="mss-admin-hint">BO = nombre maximal de legs/sets. Modifier ce paramètre après les premières rencontres rendrait les résultats incohérents. Les corrections de scores restent accessibles à tout moment.</div>
+                    <label>Best of de la compétition<select value={adminBestOfDraft || String(tournamentBestOf)} onChange={e=>setAdminBestOfDraft(e.target.value)} disabled={doneMatches.some(m=>!isByeMatch(m)) || !canAdmin("rules")}>
+                      {[1,3,5,7,9,11].map(bo=><option key={bo} value={bo}>BO{bo} — {Math.ceil(bo/2)} leg{bo>1?"s":""} gagnant{bo>1?"s":""}</option>)}
+                    </select></label>
+                    <button className="mss-admin-primary" disabled={doneMatches.some(m=>!isByeMatch(m)) || !canAdmin("rules")} onClick={()=>void saveTournamentAdmin({game:{...((tour as any)?.game||{}),rules:{...((tour as any)?.game?.rules||{}),bestOf:Number(adminBestOfDraft||tournamentBestOf)}}},false,"rules")}>ENREGISTRER LE BO</button>
+                    {viewKind === "groups_ko" || viewKind === "round_robin" ? <div className="mss-admin-rules-grid">
+                      {viewKind === "groups_ko" ? <label>Qualifiés par poule<input type="number" min="1" max={Math.max(1,Math.floor(tournamentPlayers.length/Math.max(1,Number((tour as any)?.stages?.[0]?.groups||1)))-1)} value={adminQualifiersDraft || String((tour as any)?.stages?.[0]?.qualifiersPerGroup || 1)} onChange={e=>setAdminQualifiersDraft(e.target.value)} disabled={doneMatches.some(m=>!isByeMatch(m))}/></label> : null}
+                      <label>Points victoire<input type="number" min="0" max="20" value={adminWinPointsDraft || String(poolRankingRules?.winPoints ?? 2)} onChange={e=>setAdminWinPointsDraft(e.target.value)} disabled={doneMatches.some(m=>!isByeMatch(m))}/></label>
+                      <label>Points défaite<input type="number" min="0" max="20" value={adminLossPointsDraft || String(poolRankingRules?.lossPoints ?? 0)} onChange={e=>setAdminLossPointsDraft(e.target.value)} disabled={doneMatches.some(m=>!isByeMatch(m))}/></label>
+                      <label>Critère principal<select value={adminRankingDraft || String(poolRankingRules?.ranking || "points")} onChange={e=>setAdminRankingDraft(e.target.value)} disabled={doneMatches.some(m=>!isByeMatch(m))}><option value="points">Points</option><option value="wins">Victoires</option><option value="difference">Différence de scores</option></select></label>
+                      <label>Départage<select value={adminTieBreakDraft || String(poolRankingRules?.tieBreak || "difference")} onChange={e=>setAdminTieBreakDraft(e.target.value)} disabled={doneMatches.some(m=>!isByeMatch(m))}><option value="difference">Différence de scores</option><option value="wins">Victoires</option><option value="scored">Scores marqués</option><option value="head_to_head">Confrontations directes</option></select></label>
+                      <button type="button" className="mss-admin-primary" disabled={doneMatches.some(m=>!isByeMatch(m)) || !canAdmin("rules")} onClick={()=>void saveCompetitionPoolRules()}>ENREGISTRER LES RÈGLES DES POULES</button>
+                    </div> : null}
+                  </section>
+                </details> : null}
+                <details className="chv-admin-group" open={adminPlayerPickerOpen || undefined}>
+                  <summary >JOUEURS<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Participants et ajout de joueurs</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(255,255,255,.11)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><div><b style={{color:"#4fb4ff",fontSize:11}}>PARTICIPANTS</b><div style={{fontSize:8.5,opacity:.65,marginTop:2}}>{isChallengePerformanceCompetition?"Ajoute les participants au championnat. Ils apparaissent immédiatement dans les objectifs et classements.":"Ajoute les joueurs avant le lancement, ou reconstruis le calendrier tant qu’aucun match n’est terminé."}</div></div><button onClick={()=>setAdminPlayerPickerOpen(v=>!v)} style={{borderRadius:999,border:"1px solid rgba(79,180,255,.4)",background:"rgba(79,180,255,.10)",color:"#fff",padding:"7px 10px",fontWeight:1000}}>+ AJOUTER</button></div>
                   {adminPlayerPickerOpen?<div style={{display:"grid",gap:6,marginTop:9,maxHeight:180,overflowY:"auto"}}>{availableProfiles.length?availableProfiles.map((p:any)=><button key={p.id} onClick={()=>addCompetitionPlayer(p)} style={{textAlign:"left",padding:"8px 10px",borderRadius:10,border:"1px solid rgba(255,255,255,.10)",background:"#080d14",color:"#fff",fontWeight:900}}>{p.name||p.nickname||p.displayName||"Joueur"}</button>):<div style={{fontSize:9,opacity:.65}}>Aucun autre profil local disponible.</div>}</div>:null}
@@ -7140,8 +7254,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 </section>
                 </details>
 
-                {isOnlineCompetition && canAdmin("invitations") ? <details className={isChallengePerformanceCompetition ? "chv-admin-group" : ""} open={!isChallengePerformanceCompetition ? true : undefined}>
-                  <summary style={{display:isChallengePerformanceCompetition?"list-item":"none"}}>INSCRIPTIONS ONLINE<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Invitations et demandes d’inscription</span></summary>
+                {isOnlineCompetition && canAdmin("invitations") ? <details className="chv-admin-group" >
+                  <summary >INSCRIPTIONS ONLINE<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Invitations et demandes d’inscription</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(79,180,255,.18)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
                     <div><b style={{color:"#4fb4ff",fontSize:11}}>INVITATIONS & INSCRIPTIONS ONLINE</b><div style={{fontSize:8.5,opacity:.65,marginTop:2}}>Invite des comptes Online et traite les demandes reçues depuis le lien public.</div></div>
@@ -7184,8 +7298,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 </section>
                 </details> : null}
 
-                {(isCompetitionOwner || canAdmin("admins")) ? <details className={isChallengePerformanceCompetition ? "chv-admin-group" : ""} open={!isChallengePerformanceCompetition ? true : undefined}>
-                  <summary style={{display:isChallengePerformanceCompetition?"list-item":"none"}}>ADMINISTRATEURS<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Rôles et permissions</span></summary>
+                {(isCompetitionOwner || canAdmin("admins")) ? <details className="chv-admin-group" >
+                  <summary >ADMINISTRATEURS<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Rôles et permissions</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(255,255,255,.11)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><div><b style={{color:"#ff6b6b",fontSize:11}}>ADMINISTRATEURS</b><div style={{fontSize:8.5,opacity:.65,marginTop:2}}>Le propriétaire peut attribuer des droits différents à chaque administrateur.</div></div><button onClick={()=>setAdminAdminPickerOpen(v=>!v)} style={{borderRadius:999,border:"1px solid rgba(255,107,107,.4)",background:"rgba(255,107,107,.10)",color:"#fff",padding:"7px 10px",fontWeight:1000}}>+ NOMMER</button></div>
                   {adminAdminPickerOpen?<div style={{display:"grid",gap:6,marginTop:9,maxHeight:160,overflowY:"auto"}}>{availableAdmins.length?availableAdmins.map((p:any)=><button key={p.id} onClick={()=>addCompetitionAdmin(String(p.id))} style={{textAlign:"left",padding:"8px 10px",borderRadius:10,border:"1px solid rgba(255,255,255,.10)",background:"#080d14",color:"#fff",fontWeight:900}}>{p.name||p.nickname||p.displayName||"Profil"}</button>):<div style={{fontSize:9,opacity:.65}}>Aucun profil supplémentaire disponible.</div>}</div>:null}
@@ -7202,8 +7316,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   </div>
                 </section>
                 </details> : null}
-                {isChallengePerformanceCompetition?<details className={isChallengePerformanceCompetition ? "chv-admin-group" : ""} open={!isChallengePerformanceCompetition ? true : undefined}>
-                  <summary style={{display:isChallengePerformanceCompetition?"list-item":"none"}}>SAISON<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>État et durée de la saison Challenge</span></summary>
+                {isChallengePerformanceCompetition?<details className="chv-admin-group" >
+                  <summary >SAISON<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>État et durée de la saison Challenge</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(101,230,162,.18)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}>
                     <div><b style={{color:"#65e6a2",fontSize:11}}>SAISON CHALLENGE</b><div style={{fontSize:8.5,opacity:.65,marginTop:3}}>Édite une saison déjà créée sans toucher aux résultats enregistrés.</div></div>
@@ -7230,8 +7344,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   </div>
                 </section>
                 </details>:null}
-                {isChallengePerformanceCompetition?<details className={isChallengePerformanceCompetition ? "chv-admin-group" : ""} open={!isChallengePerformanceCompetition ? true : undefined}>
-                  <summary style={{display:isChallengePerformanceCompetition?"list-item":"none"}}>RÈGLES<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Barème, essais et paramètres de saison</span></summary>
+                {isChallengePerformanceCompetition?<details className="chv-admin-group" >
+                  <summary >RÈGLES<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Barème, essais et paramètres de saison</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(79,180,255,.18)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}>
                     <div><b style={{color:"#4fb4ff",fontSize:11}}>RÈGLES DE LA SAISON</b><div style={{fontSize:8.5,opacity:.65,marginTop:3}}>Modifie les règles générales sans supprimer les résultats déjà enregistrés.</div></div>
@@ -7273,8 +7387,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   </div>
                 </section>
                 </details>:null}
-                {isChallengePerformanceCompetition?<details className={isChallengePerformanceCompetition ? "chv-admin-group" : ""} open={!isChallengePerformanceCompetition ? true : undefined}>
-                  <summary style={{display:isChallengePerformanceCompetition?"list-item":"none"}}>OBJECTIFS<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Programme et paramètres par objectif</span></summary>
+                {isChallengePerformanceCompetition?<details className="chv-admin-group" >
+                  <summary >OBJECTIFS<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Programme et paramètres par objectif</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(255,181,74,.18)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}>
                     <div><b style={{color:"#ffb54a",fontSize:11}}>PROGRAMME D’OBJECTIFS</b><div style={{fontSize:8.5,opacity:.65,marginTop:3}}>Ajoute, retire, ordonne et personnalise chaque objectif de la saison.</div></div>
@@ -7316,8 +7430,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <div style={{fontSize:7,opacity:.55,lineHeight:1.35,marginTop:6}}>Un objectif ayant déjà des résultats ne peut plus être retiré. Son ordre, son nombre de tours et son quota d’essais restent éditables.</div>
                 </section>
                 </details>:null}
-                {isChallengePerformanceCompetition?<details className={isChallengePerformanceCompetition ? "chv-admin-group" : ""} open={!isChallengePerformanceCompetition ? true : undefined}>
-                  <summary style={{display:isChallengePerformanceCompetition?"list-item":"none"}}>JOURNÉES<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Publication et progression du cycle</span></summary>
+                {isChallengePerformanceCompetition?<details className="chv-admin-group" >
+                  <summary >JOURNÉES<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Publication et progression du cycle</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(255,181,74,.18)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}>
                     <div><b style={{color:"#ffb54a",fontSize:11}}>JOURNÉES / MANCHES · CYCLE {challengeCurrentCycle}</b><div style={{fontSize:8.5,opacity:.65,marginTop:3}}>Publication : {String(challengeCompetition?.schedule?.publicationMode||"round_by_round")==="round_by_round"?"une journée à la fois":"toutes ouvertes"}</div></div>
@@ -7340,8 +7454,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   {String(challengeCompetition?.schedule?.publicationMode||"round_by_round")==="round_by_round"?<button type="button" onClick={advanceChallengeRound} style={{marginTop:9,width:"100%",minHeight:36,borderRadius:10,border:"1px solid rgba(255,181,74,.34)",background:"rgba(74,46,10,.92)",color:"#fff",fontWeight:1000}}>CLÔTURER L’ACTUELLE · PUBLIER LA SUIVANTE</button>:null}
                 </section>
                 </details>:null}
-                {challengeCompetitionFormat==='divisions'&&challengeDivisionState.enabled?<details className={isChallengePerformanceCompetition ? "chv-admin-group" : ""} open={!isChallengePerformanceCompetition ? true : undefined}>
-                  <summary style={{display:isChallengePerformanceCompetition?"list-item":"none"}}>DIVISIONS & BARRAGES<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Divisions, mouvements et barrages</span></summary>
+                {challengeCompetitionFormat==='divisions'&&challengeDivisionState.enabled?<details className="chv-admin-group" >
+                  <summary >DIVISIONS & BARRAGES<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Divisions, mouvements et barrages</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(182,182,255,.18)"}}>
                   <b style={{color:"#b6b6ff",fontSize:11}}>LIGUES & DIVISIONS · CYCLE {challengeDivisionState.cycle}</b>
                   <div style={{fontSize:8.5,opacity:.65,marginTop:3}}>Chaque division possède ses propres règles de montée, descente et barrage. Le classement du cycle est archivé avant de passer au suivant.</div>
@@ -7475,8 +7589,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <button type="button" onClick={applyChallengePromotionCycle} disabled={!challengeGeneralStandings.length || challengeDivisionState.pendingPlayoffs.some((p:any)=>!p?.resolved) || challengeScheduleRounds.some((round:any)=>String(round?.status||"open")!=="closed") || String(challengeSeasonSettings?.status||"running")==="finished"} style={{marginTop:9,width:"100%",minHeight:38,borderRadius:11,border:"1px solid rgba(182,182,255,.4)",background:"rgba(28,28,65,.94)",color:"#fff",fontWeight:1000,opacity:(!challengeGeneralStandings.length||challengeDivisionState.pendingPlayoffs.some((p:any)=>!p?.resolved)||challengeScheduleRounds.some((round:any)=>String(round?.status||"open")!=="closed")||String(challengeSeasonSettings?.status||"running")==="finished")?.35:1}}>CLÔTURER LE CYCLE · APPLIQUER MONTÉES / DESCENTES</button>
                 </section>
                 </details>:null}
-                                                <details className={isChallengePerformanceCompetition ? "chv-admin-group" : ""} open={!isChallengePerformanceCompetition ? true : undefined}>
-                  <summary style={{display:isChallengePerformanceCompetition?"list-item":"none"}}>OUTILS<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Outils de gestion et rattachements</span></summary>
+                                                <details className="chv-admin-group" >
+                  <summary >OUTILS<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Outils de gestion et rattachements</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(255,255,255,.11)"}}>
                   <b style={{color:"#b6b6ff",fontSize:11}}>OUTILS DE GESTION</b><div style={{fontSize:8.5,opacity:.65,marginTop:3}}>{isChallengePerformanceCompetition?"Challenge performances : aucun calendrier de matchs n’est généré. Les essais sont rattachés aux objectifs et alimentent leurs classements.":"Les matchs et résultats restent éditables dans l’onglet Matchs. La reconstruction du calendrier est possible uniquement avant le premier résultat."}</div>
                   {!isChallengePerformanceCompetition?<button disabled={doneMatches.length>0 || tournamentPlayers.length<2} onClick={()=>saveTournamentAdmin({},true)} style={{marginTop:9,width:"100%",minHeight:38,borderRadius:11,border:"1px solid rgba(182,182,255,.35)",background:"rgba(28,28,65,.94)",color:"#fff",fontWeight:1000,opacity:(doneMatches.length>0||tournamentPlayers.length<2)?.35:1}}>RECONSTRUIRE LE CALENDRIER</button>:<button onClick={loadAttachableHistory} style={{marginTop:9,width:"100%",minHeight:38,borderRadius:11,border:"1px solid rgba(255,181,74,.35)",background:"rgba(64,40,9,.94)",color:"#fff",fontWeight:1000}}>＋ RATTACHER DES ESSAIS CHALLENGE</button>}
@@ -7645,17 +7759,18 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
       {editingMatch ? <div className="mss-comp-match-edit-overlay" onMouseDown={()=>setEditingMatch(null)}>
         <section className="mss-comp-match-edit-modal" role="dialog" aria-modal="true" aria-label="Éditer la rencontre" onMouseDown={e=>e.stopPropagation()}>
-          <h3>Éditer la rencontre</h3>
+          <h3>{String(editingMatch.status)==="done"?"Corriger le résultat":"Saisir le résultat"}</h3>
+          {editError ? <div role="alert" className="mss-admin-error">{editError}</div> : null}
           <div className="mss-comp-subtabs" role="tablist" aria-label="Type d’édition du match" style={{marginTop:10,marginBottom:10}}>
-            <button type="button" role="tab" aria-selected={editEntryMode==="result"} className={editEntryMode==="result"?"active":""} onClick={()=>setEditEntryMode("result")}><Icon name="results" color="#ffcf73"/> Résultat</button>
-            <button type="button" role="tab" aria-selected={editEntryMode==="schedule"} className={editEntryMode==="schedule"?"active":""} onClick={()=>setEditEntryMode("schedule")}><Icon name="calendar" color="#ffcf73"/> Planning</button>
+            <button type="button" role="tab" aria-selected={editEntryMode==="result"} className={editEntryMode==="result"?"active":""} onClick={()=>setEditEntryMode("result")} disabled={!canAdmin("results")}><Icon name="results" color="#ffcf73"/> Résultat</button>
+            <button type="button" role="tab" aria-selected={editEntryMode==="schedule"} className={editEntryMode==="schedule"?"active":""} onClick={()=>setEditEntryMode("schedule")} disabled={!canAdmin("schedule")}><Icon name="calendar" color="#ffcf73"/> Planning</button>
           </div>
 
           {editEntryMode === "result" ? <>
             <p>Renseigne le score final puis, si tu veux, les scores par volée de chaque joueur pour enrichir les statistiques du tournoi.</p>
             <div className="mss-comp-match-edit-participants" style={{gridTemplateColumns:"1fr 1fr",gap:10}}>
-              <label>{playersById[String(editingMatch?.aPlayerId||"")]?.name || "Joueur A"}<input inputMode="numeric" value={editScoreA} onChange={e=>setEditScoreA(e.target.value.replace(/\D/g,"").slice(0,2)||"0")} placeholder="0"/></label>
-              <label>{playersById[String(editingMatch?.bPlayerId||"")]?.name || "Joueur B"}<input inputMode="numeric" value={editScoreB} onChange={e=>setEditScoreB(e.target.value.replace(/\D/g,"").slice(0,2)||"0")} placeholder="0"/></label>
+              <label>{playersById[String(editingMatch?.aPlayerId||"")]?.name || "Joueur A"}<input inputMode="numeric" value={editScoreA} onChange={e=>setEditScoreA(e.target.value.replace(/\D/g,"").slice(0,2))} placeholder="0"/></label>
+              <label>{playersById[String(editingMatch?.bPlayerId||"")]?.name || "Joueur B"}<input inputMode="numeric" value={editScoreB} onChange={e=>setEditScoreB(e.target.value.replace(/\D/g,"").slice(0,2))} placeholder="0"/></label>
             </div>
             <div className="mss-comp-match-edit-participants" style={{gridTemplateColumns:"1fr 1fr",gap:10}}>
               <label>Volées · {playersById[String(editingMatch?.aPlayerId||"")]?.name || "Joueur A"}
@@ -7676,6 +7791,21 @@ async function createSyntheticHistoryForSimulation(args: any) {
               </label>
             </div>
             </> : null}
+            {getTournamentSport(tour) === "darts" ? <div className="mss-admin-leg-editor">
+              <div className="mss-admin-leg-head"><div><b>VOLÉES PAR LEG</b><small>Une volée = points obtenus avec jusqu'à 3 fléchettes. Les totaux ne créent jamais de fléchettes fictives.</small></div>
+                <button type="button" className="mss-admin-primary" onClick={()=>{setEditVisitsA("");setEditVisitsB("");setEditLegRows(prev=>[...prev,{winner:"",visitsA:"",visitsB:"",dartsA:"",dartsB:""}]);}}>+ AJOUTER UN LEG</button>
+              </div>
+              {editLegRows.length ? <div className="mss-admin-leg-list">{editLegRows.map((leg, index) => <section key={index} className="mss-admin-leg-row">
+                <div className="mss-admin-leg-head"><b>LEG {index + 1}</b><button type="button" onClick={()=>setEditLegRows(prev=>prev.filter((_,i)=>i!==index))}>Supprimer</button></div>
+                <label>Gagnant du leg<select value={leg.winner} onChange={e=>setEditLegRows(prev=>prev.map((row,i)=>i===index?{...row,winner:e.target.value as any}:row))}><option value="">Non renseigné</option><option value="a">{playersById[String(editingMatch?.aPlayerId)]?.name || "Joueur A"}</option><option value="b">{playersById[String(editingMatch?.bPlayerId)]?.name || "Joueur B"}</option></select></label>
+                <div className="mss-admin-leg-grid">{(["a","b"] as const).map(side=>{
+                  const vKey=side==="a"?"visitsA":"visitsB";
+                  const dKey=side==="a"?"dartsA":"dartsB";
+                  const playerName=playersById[String(side==="a"?editingMatch?.aPlayerId:editingMatch?.bPlayerId)]?.name || `Joueur ${side.toUpperCase()}`;
+                  return <div key={side} className="mss-admin-leg-player"><label>{playerName} · volées<textarea rows={2} placeholder="100 / 85 / 140 / 60" value={leg[vKey]} onChange={e=>setEditLegRows(prev=>prev.map((row,i)=>i===index?{...row,[vKey]:e.target.value}:row))}/></label><label>Fléchettes réellement jouées<input inputMode="numeric" placeholder="Facultatif" value={leg[dKey]} onChange={e=>setEditLegRows(prev=>prev.map((row,i)=>i===index?{...row,[dKey]:e.target.value.replace(/[^0-9]/g,"")}:row))}/></label></div>;
+                })}</div>
+              </section>)}</div> : <div className="mss-admin-hint">Ajoute les legs pour saisir chaque volée indépendamment. Les volées globales ci-dessus sont utilisées uniquement si aucun leg n'est ajouté.</div>}
+            </div> : null}
             <label>Date et heure prévues <input type="datetime-local" value={editMatchDate} onChange={e=>setEditMatchDate(e.target.value)}/></label>
             <label>Note organisateur<input value={editMatchNote} onChange={e=>setEditMatchNote(e.target.value)} maxLength={140} placeholder="Informations utiles sur cette rencontre"/></label>
           </> : <>
@@ -7688,7 +7818,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
             <label>Date et heure prévues <input type="datetime-local" value={editMatchDate} onChange={e=>setEditMatchDate(e.target.value)}/></label>
             <label>Note organisateur<input value={editMatchNote} onChange={e=>setEditMatchNote(e.target.value)} maxLength={140} placeholder="Informations utiles sur cette rencontre"/></label>
           </>}
-          <div className="mss-comp-match-edit-buttons"><button type="button" onClick={()=>setEditingMatch(null)}>Annuler</button><button type="button" onClick={()=>void saveEditedMatch()}>{editEntryMode === "result" ? "Enregistrer le résultat" : "Enregistrer"}</button></div>
+          {editEntryMode === "result" && String(editingMatch.status)==="done" && canAdmin("results") ? <button type="button" className="mss-admin-reset-result" disabled={editBusy} onClick={()=>void reopenTournamentMatch()}>RÉINITIALISER LE RÉSULTAT · REMETTRE À JOUER</button> : null}
+          <div className="mss-comp-match-edit-buttons"><button type="button" disabled={editBusy} onClick={()=>setEditingMatch(null)}>Annuler</button><button type="button" disabled={editBusy} onClick={()=>void saveEditedMatch()}>{editBusy?"ENREGISTREMENT…":editEntryMode === "result" ? "VALIDER LE RÉSULTAT" : "Enregistrer"}</button></div>
         </section>
       </div> : null}
 
@@ -7702,7 +7833,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
           phaseLabel={matchPhaseLabel(selectedMatch, viewKind, koRoundsCount)}
           formatLabel={`BO${tournamentBestOf}`}
           onClose={() => setSelectedMatch(null)}
-          onSimulate={publicSpectator ? undefined : () => simulateMatch(selectedMatch)}
+          onSimulate={!publicSpectator && isCompetitionAdmin && canAdmin("results") ? () => simulateMatch(selectedMatch) : undefined}
           onPlay={publicSpectator ? undefined : () => {
             if (!selectedMatch) return;
             if (String(selectedMatch?.status || "") === "done") {
@@ -7714,8 +7845,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
           }}
           onOpenResult={publicSpectator ? undefined : () => {
             if (!selectedMatch) return;
-            onOpenResult(selectedMatch);
+            if (isCompetitionAdmin && canAdmin("results")) openMatchEditor(selectedMatch);
+            else onOpenResult(selectedMatch);
           }}
+          onEditScore={isCompetitionAdmin && canAdmin("results") && !publicSpectator ? () => openMatchEditor(selectedMatch) : undefined}
         />
       ) : null}
 

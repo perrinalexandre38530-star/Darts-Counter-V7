@@ -14,6 +14,7 @@ type Props = {
   onSimulate?: () => void;
   onPlay?: () => void;
   onOpenResult?: () => void;
+  onEditScore?: () => void;
 };
 
 const BYE = "__BYE__";
@@ -210,6 +211,7 @@ export default function MatchDetailCard({
   onSimulate,
   onPlay,
   onOpenResult,
+  onEditScore,
 }: Props) {
   const [detailTab, setDetailTab] = React.useState<"summary" | "stats" | "legs" | "charts">("summary");
   const [storedHistory, setStoredHistory] = React.useState<any>(null);
@@ -485,11 +487,12 @@ export default function MatchDetailCard({
             <button
               type="button"
               onClick={done ? onOpenResult : onPlay}
-              disabled={!done && !running && !playable}
+              disabled={done ? !onOpenResult : !running && !playable}
               style={{ borderRadius: 14, padding: "12px 16px", border: "none", background: running ? "linear-gradient(180deg,#4fb4ff,#1c78d5)" : done ? "linear-gradient(180deg,#7fe2a9,#2da36a)" : playable ? "linear-gradient(180deg,#ffc63a,#ffaf00)" : "linear-gradient(180deg,#454545,#2a2a2a)", color: done || running || playable ? "#140f08" : "rgba(255,255,255,0.65)", fontWeight: 1000, cursor: done || running || playable ? "pointer" : "default", minWidth: 180 }}
             >
-              {done ? "Voir / modifier le résultat" : running ? "Reprendre le match" : playable ? "Jouer ce match" : "Match indisponible"}
+              {done ? (onOpenResult ? (onEditScore ? "Corriger le résultat" : "Voir le résultat") : "Résultat enregistré") : running ? "Reprendre le match" : playable ? "Jouer ce match" : "Match indisponible"}
             </button>
+            {onEditScore ? <button type="button" onClick={onEditScore} style={{borderRadius:14,padding:"12px 16px",border:"1px solid rgba(255,207,87,.45)",background:"rgba(88,56,11,.48)",color:"#ffda88",fontWeight:1000,cursor:"pointer"}}>✎ {done ? "Modifier score et volées" : "Saisir score et volées"}</button> : null}
             <button type="button" onClick={onSimulate} disabled={!playable || !onSimulate} style={{ borderRadius: 14, padding: "12px 16px", border: "1px solid rgba(255,255,255,0.12)", background: playable ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.03)", color: playable ? "#ffcf57" : "rgba(255,255,255,0.45)", fontWeight: 950, cursor: playable ? "pointer" : "default", minWidth: 140 }}>⚡ Simuler</button>
             <button type="button" onClick={onClose} style={{ borderRadius: 14, padding: "12px 16px", border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.92)", fontWeight: 950, cursor: "pointer", minWidth: 110 }}>Fermer</button>
           </div>

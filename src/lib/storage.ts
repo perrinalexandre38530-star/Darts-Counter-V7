@@ -1,4 +1,4 @@
-import { readProfileDeletions, filterDeletedProfiles } from "./localProfileReconcile";
+import { readProfileDeletions, filterDeletedProfiles, profileRevision } from "./localProfileReconcile";
 import { isolateTrainingArchiveAfterRestore, TRAINING_ARCHIVE_BACKUP_KEY, exportTrainingArchiveSnapshot, validateTrainingArchiveSnapshot, restoreTrainingArchiveSnapshot, trainingArchiveOwner } from "../training/stats/trainingSessionArchive";
 // ============================================
 // src/lib/storage.ts — IndexedDB + compression + utilitaires
@@ -3989,6 +3989,7 @@ export type PortableAccountRestoreReport = {
   restored: PortableAccountRestoreCounts;
   errors: string[];
   restoredAt: string;
+  expectedProfileIds?: string[];
 };
 
 export type CloudSnapshotImportReport = {
@@ -3999,6 +4000,7 @@ export type CloudSnapshotImportReport = {
 
 export type CloudSnapshotImportOptions = {
   mode?: "replace" | "merge" | "smart-replace";
+  localOnly?: boolean;
   onProgress?: (progress: number, message: string) => void;
 };
 
@@ -4081,6 +4083,20 @@ async function countRestoredPortableData(): Promise<PortableAccountRestoreCounts
 async function revalidatePortableRestoreReport(report: PortableAccountRestoreReport | null): Promise<PortableAccountRestoreReport | null> {
   if (!report) return null;
   report.restored = await countRestoredPortableData();
+  if (report.expectedProfileIds) {
+    const actual = new Set(effectivePortableProfiles((await loadStore<any>())?.profiles).map(p => String(p.id).trim()));
+    const expected = new Set(report.expectedProfileIds);
+    const canonical = new Set<string>();
+    for (const id of expected) {
+      if (id.startsWith("online:")) continue;
+      const resolved = resolveCanonicalProfileIdFromAlias(id, getStorageUser());
+      canonical.add(resolved && expected.has(resolved) ? resolved : id);
+    }
+    report.expected.profiles = canonical.size;
+    const missing = [...canonical].filter(id => !actual.has(id));
+    report.errors = report.errors.filter(message => !message.startsWith("profile IDs missing:"));
+    if (missing.length) report.errors.push(`profile IDs missing: ${missing.join(", ")}`);
+  }
   const countErrorPrefix = /^(profiles|bots|dartSets|teams|galleryItems|tournaments): /;
   report.errors = report.errors.filter((message) => !countErrorPrefix.test(String(message || "")));
   for (const key of Object.keys(report.expected) as Array<keyof PortableAccountRestoreCounts>) {
@@ -4122,7 +4138,15 @@ async function restorePortableAccountData(
   const finishPortableStorePerf = beginBackupPerfStep("restore", "portable-store", { operationId: portableOperationId });
   try {
     const current: any = (await loadStore().catch(() => null)) || {};
-    const remoteProfiles = effectivePortableProfiles(portable?.profiles);
+    const deletions = readProfileDeletions(getStorageUser());
+    const remoteProfiles = effectivePortableProfiles(portable?.profiles).map(profile => {
+      const deletedAt = deletions[String(profile.id)] || 0;
+      // Explicit restore is a new revision, even if the backup predates a deletion.
+      return opts?.authoritative && deletedAt >= profileRevision(profile) && deletedAt > 0
+        ? { ...profile, updatedAt: Math.max(Date.now(), deletedAt + 1) }
+        : profile;
+    });
+    if (Array.isArray(portable?.profiles)) report.expectedProfileIds = remoteProfiles.map(p => String(p.id).trim());
     const byId = new Map<string, any>();
     if (!opts?.authoritative) {
       for (const profile of Array.isArray(current?.profiles) ? current.profiles : []) {
@@ -4905,7 +4929,7 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
   // état du compte. On force donc la réplication légère Supabase + médias R2 du
   // compte AVANT de rendre la main. Ce bridge est indépendant du transport backup.
   report(99, "Restauration locale terminée. Synchronisation du compte différée…");
-  try {
+  if (!opts?.localOnly && portableReport?.ok !== false) try {
     const forceSync = typeof window !== "undefined" ? (window as any).__forceAccountOwnedSyncNow : null;
     if (typeof forceSync === "function") {
       // Ne jamais bloquer la restauration locale sur le réseau. Le backup vient
@@ -4928,7 +4952,7 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
     try { sessionStorage.removeItem("dc_cloud_restore_in_progress_v2"); } catch {}
     // La réplication distante ne doit jamais ralentir l'import local. Elle repart
     // seulement APRES libération du verrou de restauration.
-    try {
+    if (!opts?.localOnly && portableReport?.ok !== false) try {
       if (typeof window !== "undefined") {
         window.setTimeout(() => {
           try {
@@ -5059,6 +5083,7 @@ async function normalizeLocalProfilesInStore(): Promise<void> {
   lastSavedStoreJsonByScope.set(scopedKey, outTxt);
   lastSavedStoreJsonByScope.set(STORE_KEY, outTxt);
   writeProfilesSafetyCache(store);
+  invalidateLoadStoreBurstCache(getActiveStoreScopeKey());
 }
 
 export async function nukeAll(): Promise<void> {

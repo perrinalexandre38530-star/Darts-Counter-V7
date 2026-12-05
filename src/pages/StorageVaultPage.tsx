@@ -2784,6 +2784,7 @@ export default function StorageVaultPage({ go }: Props) {
   ): Promise<{ summary: VaultSummary }> => {
     const report = options?.report || (() => {});
     const provider = options?.provider || backupProvider;
+    const localOnly = reason.startsWith("restore-local:") || reason.startsWith("restore-json:");
     const finishRestorePerf = beginBackupPerfStep("restore", `vault-${provider}`, { meta: { provider, reason, label } });
     report(54, "Préparation du snapshot téléchargé…", "prepare");
     const snapshot = normalizeCloudPayload(unwrapSnapshotEnvelope(payload));
@@ -2866,6 +2867,7 @@ export default function StorageVaultPage({ go }: Props) {
     } else {
       importReport = await importCloudSnapshot(snapshot, {
         mode: "smart-replace",
+        localOnly,
         onProgress: (progress, message) => {
           // L'import local occupe la plage 64 → 90 du ticker global. Les étapes
           // internes remontent désormais réellement au lieu de rester figées à 64 %.
@@ -2875,7 +2877,7 @@ export default function StorageVaultPage({ go }: Props) {
     }
     restoreAuth();
 
-    if (!legacyMigration) {
+    if (!legacyMigration && !localOnly) {
       try {
         const manifestTime = Date.parse(String((snapshot as any)?.backupManifest?.createdAt || (snapshot as any)?.exportedAt || "")) || 0;
         const deltaProvider = provider === "nas" ? "founder_nas" : provider === "cloud" ? "cloud_r2" : provider;
@@ -2962,10 +2964,9 @@ export default function StorageVaultPage({ go }: Props) {
     try {
       const expectedProfiles = legacyMigration
         ? Number(legacyMigrationReport?.plan?.summary?.profilesImportable || 0)
-        : Math.max(
-            Number(summary.profiles || 0),
-            Number(importReport?.portable?.expected?.profiles || 0),
-          );
+        : importReport?.portable?.expectedProfileIds
+          ? Number(importReport.portable.expected.profiles)
+          : Math.max(Number(summary.profiles || 0), Number(importReport?.portable?.expected?.profiles || 0));
       const runtimeAlreadyRefreshed = importReport?.runtimeRefreshed === true;
       let actualProfiles = Number(importReport?.portable?.restored?.profiles || 0);
       let restoredStore: any = null;
@@ -3018,7 +3019,7 @@ export default function StorageVaultPage({ go }: Props) {
     // L'utilisateur vient de choisir explicitement CETTE sauvegarde. On persiste
     // l'autorité avant le reload : au prochain démarrage accountOwnedSync devra
     // pousser cet état vers le compte AVANT toute lecture distante.
-    if (options?.explicitAuthority) {
+    if (options?.explicitAuthority && !localOnly) {
       writeAuthoritativeRestorePending({
         userId: getVaultCurrentUserId() || "",
         provider,
@@ -3037,7 +3038,7 @@ export default function StorageVaultPage({ go }: Props) {
       // le snapshot complet vers /sync/push. Sur le Web ce POST peut dépasser la
       // limite HTTP (413) alors que l’archive NAS est déjà stockée côté serveur.
       // L’archive est promue via /sync/slots/:id/restore avec un corps minuscule.
-      if (!options?.skipAccountSync && !legacyMigration) {
+      if (!localOnly && !options?.skipAccountSync && !legacyMigration) {
         report(94, `Synchronisation de l’état restauré vers ${targetLabel}…`, "finalize");
         if (provider === "cloud") {
           await uploadCurrentSnapshotToCloudVault(`restore-cloud:${reason}`, `État restauré — ${label}`);
@@ -3308,7 +3309,11 @@ ${label}`)) return;
     if (!file) return;
     setBusy(true);
     try {
-      const raw = await file.text();
+      const bytes = await file.arrayBuffer();
+      const magic = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+      const raw = magic[0] === 0x1f && magic[1] === 0x8b
+        ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text()
+        : new TextDecoder().decode(bytes);
       const parsed = JSON.parse(raw);
       const snapshot = unwrapSnapshotEnvelope(parsed);
       const summary = strictSummaryForRestore(snapshot);
