@@ -1726,3 +1726,55 @@
 @media (max-width:500px){.mss-competition-card .mss-admin-rules-grid{grid-template-columns:1fr;}}
 .mss-admin-reset-result{display:block;width:100%;padding:11px 12px;border:1px solid rgba(255,97,103,.35);border-radius:11px;background:rgba(95,18,34,.24);color:#ffb1b8;font-size:12px;font-weight:900;cursor:pointer;}
 .mss-admin-reset-result:disabled{opacity:.5;cursor:wait;}
+
+/* P28 — Choix de la phase depuis POULES, en cartes identiques à la phase de groupes.
+   Les arbres KO/Consolante continuent à vivre sous TABLEAU. */
+.mss-competition-refresh .mss-competition-right-content .mss-comp-fixture-phase-picker{
+  grid-template-columns:repeat(auto-fit,minmax(125px,1fr));
+  margin:0 0 11px;
+  gap:7px;
+}
+.mss-competition-refresh .mss-competition-right-content .mss-comp-fixture-workspace{
+  display:grid;
+  align-content:start;
+  gap:8px;
+  min-width:0;
+  width:100%;
+}
+.mss-competition-refresh .mss-competition-right-content .mss-comp-fixture-round-picker{
+  display:flex!important;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+  min-width:0;
+  padding:0;
+  margin:0;
+}
+.mss-competition-refresh .mss-comp-fixture-round-picker button{min-height:37px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 12px;}
+.mss-competition-refresh .mss-comp-fixture-round-picker button small{font-size:10px;opacity:.72;font-weight:800;}
+.mss-competition-refresh .mss-comp-fixture-status{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  min-height:25px;padding:0 2px;color:#aabed2;font-size:10px;font-weight:850;
+}
+.mss-competition-refresh .mss-comp-fixture-status>span+span{color:#7fe2a9;}
+.mss-competition-refresh .mss-comp-fixture-pages{display:flex;align-items:center;gap:6px;margin-left:auto;}
+.mss-competition-refresh .mss-comp-fixture-pages button{
+  width:35px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.16);
+  background:#18273a;color:#ffcf73;cursor:pointer;font-size:19px;
+}
+.mss-competition-refresh .mss-comp-fixture-pages button:disabled{opacity:.3;cursor:default;}
+.mss-competition-refresh .mss-comp-fixture-pages strong{min-width:36px;text-align:center;color:#e3edf8;}
+.mss-competition-refresh .mss-comp-fixture-match-grid{min-width:0;gap:10px;align-items:start;}
+@media (min-width:750px){
+ .mss-competition-refresh .mss-competition-right-content .mss-comp-fixture-match-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+}
+@media (max-width:749px){
+ .mss-competition-refresh .mss-competition-right-content .mss-comp-fixture-phase-picker{gap:4px;grid-template-columns:repeat(3,minmax(0,1fr));}
+ .mss-competition-refresh .mss-competition-right-content .mss-comp-fixture-phase-picker>button{padding:7px 4px;min-height:43px;font-size:10px;letter-spacing:0;}
+ .mss-competition-refresh .mss-competition-right-content .mss-comp-fixture-match-grid{grid-template-columns:minmax(0,1fr)!important;}
+ .mss-competition-refresh .mss-competition-right-content .mss-comp-fixture-round-picker{flex-wrap:nowrap;overflow-x:auto;padding-bottom:5px;-webkit-overflow-scrolling:touch;}
+ .mss-competition-refresh .mss-comp-fixture-round-picker>button{flex:0 0 auto;min-height:42px;}
+}
+@media (orientation:landscape) and (max-width:1024px) and (max-height:600px){
+ .mss-competition-refresh .mss-competition-right-content .mss-comp-fixture-match-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+}

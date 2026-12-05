@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { selectPhaseFixtures, sortedUniqueRounds } from "../lib/tournaments/poolPhaseFixtures";
 // ============================================
 // src/pages/TournamentView.tsx
 // Tournois (LOCAL) — View (multi-visuals) — V5 (PATCH COMPLET)
@@ -4933,6 +4934,12 @@ async function createSyntheticHistoryForSimulation(args: any) {
   // MSS COMPETITIONS P3 — isolate the visible content instead of stacking all rounds.
   const [poolSubTab, setPoolSubTab] = React.useState<"matches" | "standings">("matches");
   const [poolRound, setPoolRound] = React.useState<number | null>(null);
+  // P28 : les vues poules, phase finale et consolante partagent exactement les
+  // mêmes cartes/actions, sans modifier la navigation "Tableau" en arbre.
+  const [poolFixtureStage, setPoolFixtureStage] = React.useState<"groups" | "ko" | "repechage">("groups");
+  const [poolKnockoutRound, setPoolKnockoutRound] = React.useState<number | null>(null);
+  const [poolConsolationRound, setPoolConsolationRound] = React.useState<number | null>(null);
+  const [poolFixturePage, setPoolFixturePage] = React.useState(0);
   const [standingsScope, setStandingsScope] = React.useState<"overall" | "group">("overall");
   const [quickMenuOpen, setQuickMenuOpen] = React.useState(false);
   const [matchScope, setMatchScope] = React.useState<"next" | "done" | "all">("next");
@@ -6584,45 +6591,83 @@ async function createSyntheticHistoryForSimulation(args: any) {
             )
           ) : null}
 
-          {/* POOLS — vue compacte par poule */}
+          {/* P28 — POULES / PHASE FINALE / CONSOLANTE : cartes et actions identiques. */}
           {tab === "pools" ? (
-            <Card title="Poules" subtitle="" accent={TAB_COLORS.pools} icon="▦">
-              <div className="mss-comp-pool-picker" role="group" aria-label="Sélection des poules">
-                {Array.from({ length: groupsMeta }, (_, i) => <button key={i} type="button" className={activeGroupIdx===i ? "active" : ""} onClick={()=>{setActiveGroupIdx(i);setPoolRound(null);}} aria-pressed={activeGroupIdx===i}>{String.fromCharCode(65+i)}</button>)}
+            <Card title="" subtitle="" accent={TAB_COLORS.pools} icon="">
+              <div className="mss-comp-tournament-phase-picker mss-comp-fixture-phase-picker" role="tablist" aria-label="Phases et rencontres">
+                <button type="button" role="tab" className={poolFixtureStage === "groups" ? "active" : ""}
+                  aria-selected={poolFixtureStage === "groups"} onClick={() => {setPoolFixtureStage("groups");setPoolFixturePage(0);}}>POULES</button>
+                {viewKind === "groups_ko" || byPhase.ko.length > 0 ? (
+                  <button type="button" role="tab" className={poolFixtureStage === "ko" ? "active" : ""}
+                    aria-selected={poolFixtureStage === "ko"} onClick={() => {setPoolFixtureStage("ko");setPoolFixturePage(0);}}>PHASE FINALE</button>
+                ) : null}
+                {repechageEnabled ? (
+                  <button type="button" role="tab" className={poolFixtureStage === "repechage" ? "active" : ""}
+                    aria-selected={poolFixtureStage === "repechage"} onClick={() => {setPoolFixtureStage("repechage");setPoolFixturePage(0);}}>{viewKind === "double_ko" ? "REPÊCHAGE" : "CONSOLANTE"}</button>
+                ) : null}
               </div>
-              <div className="mss-comp-round-workspace">
+              <div className="mss-comp-round-workspace mss-comp-fixture-workspace">
                 {(() => {
-                  const arr = rrMatchesByGroup[activeGroupIdx] || [];
-                  const byRound: Record<number, any[]> = {};
-                  for (const match of arr) {
-                    const round = Number(match.roundIndex ?? 0);
-                    (byRound[round] ||= []).push(match);
-                  }
-                  const rounds = Object.keys(byRound).map(Number).sort((a,b)=>a-b);
-                  if (!arr.length || !rounds.length) return <p className="mss-comp-empty">Aucune rencontre dans cette poule.</p>;
-                  const shownRound = poolRound !== null && rounds.includes(poolRound) ? poolRound : null;
-                  const visibleMatches = (shownRound === null ? arr : (byRound[shownRound] || []))
-                    .filter((match)=>!isByeMatch(match))
-                    .filter((match)=>!isTbdId(match?.aPlayerId) && !isTbdId(match?.bPlayerId));
-                  return (
-                    <>
-                      <nav className="mss-comp-round-pills" aria-label="Rounds de la poule">
-                        <button type="button" className={shownRound===null?"active":""}
-                          aria-pressed={shownRound===null} onClick={()=>setPoolRound(null)}>
-                          <Icon name="matches" color="#ffcf73"/> Tous
-                        </button>
-                        {rounds.map((round) => (
-                          <button type="button" key={round} className={shownRound===round?"active":""}
-                            aria-pressed={shownRound===round} onClick={()=>setPoolRound(round)}>
-                            R{round+1}
-                          </button>
-                        ))}
-                      </nav>
-                      <div className="mss-comp-round-matches">
-                        {visibleMatches.map((match:any)=>renderMatchCard(match,TAB_COLORS.pools,{manageActions:true}))}
+                  const stage = poolFixtureStage === "repechage" && !repechageEnabled ? "groups" : poolFixtureStage;
+                  const stageMatches = stage === "groups" ? (rrMatchesByGroup[activeGroupIdx] || [])
+                    : stage === "ko" ? byPhase.ko : byPhase.rep;
+                  const allMatches = selectPhaseFixtures(stageMatches.filter((m:any)=>!isByeMatch(m) && !isVoidByeMatch(m)));
+                  const rounds = sortedUniqueRounds(allMatches);
+                  const selectedRound = stage === "groups" ? poolRound : stage === "ko" ? poolKnockoutRound : poolConsolationRound;
+                  const shownRound = selectedRound !== null && rounds.includes(selectedRound) ? selectedRound : null;
+                  const setRound = stage === "groups" ? setPoolRound : stage === "ko" ? setPoolKnockoutRound : setPoolConsolationRound;
+                  const roundLabel = (round: number) => {
+                    if (stage === "groups" || (stage === "repechage" && String((tour as any)?.repechage?.format || "") === "round_robin")) return `R${round + 1}`;
+                    if (stage === "repechage" && viewKind === "double_ko") return `Tour ${round + 1}`;
+                    // Ne pas se baser sur le nombre de manches affichées : les qualifications
+                    // intermédiaires peuvent encore être "à déterminer".
+                    return koTourLabel(round, Math.max(1, ...rounds.map((r)=>r + 1)));
+                  };
+                  const filteredMatches = selectPhaseFixtures(allMatches, {roundIndex:shownRound})
+                    .filter((m:any)=>stage !== "groups" || (!isTbdId(m?.aPlayerId) && !isTbdId(m?.bPlayerId)));
+                  const pageSize = stage === "groups" ? 12 : 8;
+                  const pageCount = Math.max(1, Math.ceil(filteredMatches.length / pageSize));
+                  const currentPage = Math.min(poolFixturePage, pageCount - 1);
+                  const visibleMatches = filteredMatches.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+                  return <>
+                    {stage === "groups" ? (
+                      <div className="mss-comp-pool-picker" role="group" aria-label="Sélection des poules">
+                        {Array.from({ length: groupsMeta }, (_, i) => <button key={i} type="button" className={activeGroupIdx===i ? "active" : ""} onClick={()=>{setActiveGroupIdx(i);setPoolRound(null);setPoolFixturePage(0);}} aria-pressed={activeGroupIdx===i}>{String.fromCharCode(65+i)}</button>)}
                       </div>
-                    </>
-                  );
+                    ) : null}
+                    {rounds.length > 0 ? (
+                      <nav className="mss-comp-round-pills mss-comp-fixture-round-picker" aria-label={`Tours de ${stage === "ko" ? "la phase finale" : stage === "repechage" ? "la consolante" : "la poule"}`}>
+                        <button type="button" className={shownRound===null ? "active" : ""}
+                          aria-pressed={shownRound===null} onClick={()=>{setRound(null);setPoolFixturePage(0);}}>
+                          <Icon name="matches" color="#ffcf73"/> Tous <small>{allMatches.length}</small>
+                        </button>
+                        {rounds.map((round) => <button type="button" key={round} className={shownRound===round ? "active" : ""}
+                          aria-pressed={shownRound===round} onClick={()=>{setRound(round);setPoolFixturePage(0);}}>
+                          {roundLabel(round)}
+                        </button>)}
+                      </nav>
+                    ) : null}
+                    {stage !== "groups" || pageCount > 1 ? (
+                      <div className="mss-comp-fixture-status" aria-live="polite">
+                        <span>{filteredMatches.length} rencontre{filteredMatches.length > 1 ? "s" : ""}</span>
+                        <span>{filteredMatches.filter((m:any)=>String(m?.status)==="done").length} terminée{filteredMatches.filter((m:any)=>String(m?.status)==="done").length > 1 ? "s" : ""}</span>
+                        {pageCount > 1 ? <div className="mss-comp-fixture-pages" role="group" aria-label="Pagination des rencontres">
+                          <button type="button" disabled={currentPage === 0} onClick={()=>setPoolFixturePage(Math.max(0,currentPage-1))} aria-label="Page précédente">←</button>
+                          <strong>{currentPage+1}/{pageCount}</strong>
+                          <button type="button" disabled={currentPage >= pageCount-1} onClick={()=>setPoolFixturePage(Math.min(pageCount-1,currentPage+1))} aria-label="Page suivante">→</button>
+                        </div> : null}
+                      </div>
+                    ) : null}
+                    {visibleMatches.length > 0 ? (
+                      <div className="mss-comp-round-matches mss-comp-fixture-match-grid">
+                        {visibleMatches.map((match:any)=>renderMatchCard(match, stage === "groups" ? TAB_COLORS.pools : stage === "ko" ? TAB_COLORS.bracket : TAB_COLORS.repechage, {manageActions:true}))}
+                      </div>
+                    ) : <div className="mss-comp-empty" role="status">{stage === "repechage" && !allMatches.length
+                      ? "La consolante sera générée lorsque ses participants seront déterminés."
+                      : stage === "ko" && !allMatches.length
+                      ? "La phase finale sera générée après les qualifications."
+                      : "Aucune rencontre pour cette sélection."}</div>}
+                  </>;
                 })()}
               </div>
             </Card>
@@ -7188,7 +7233,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <button type="button" onClick={()=>document.getElementById("mss-admin-match-search")?.focus()}><Icon name="edit" color="#ffcf73"/> Saisir un score</button>
                   <button type="button" onClick={()=>setTab("matches")}><Icon name="matches" color="#ffcf73"/> Calendrier</button>
                   <button type="button" onClick={()=>setTab("standings")}><Icon name="standings" color="#ffcf73"/> Classements</button>
-                  <button type="button" onClick={()=>setTab("bracket")}><Icon name="bracket" color="#ffcf73"/> Tableaux</button>
+                  {TABS.includes("pools") ? <button type="button" onClick={()=>{setPoolFixtureStage("groups");setPoolFixturePage(0);setTab("pools");}}><Icon name="pools" color="#ffcf73"/> Poules</button> : null}
+                  {TABS.includes("pools") && (viewKind === "groups_ko" || byPhase.ko.length > 0) ? <button type="button" onClick={()=>{setPoolFixtureStage("ko");setPoolFixturePage(0);setTab("pools");}}><Icon name="bracket" color="#ffcf73"/> Phase finale</button> : null}
+                  {TABS.includes("pools") && repechageEnabled ? <button type="button" onClick={()=>{setPoolFixtureStage("repechage");setPoolFixturePage(0);setTab("pools");}}><Icon name="repechage" color="#ffcf73"/> Consolante</button> : null}
+                  <button type="button" onClick={()=>setTab("bracket")}><Icon name="bracket" color="#ffcf73"/> Arbres des tableaux</button>
                   <button type="button" onClick={()=>setTab("stats")}><Icon name="stats" color="#ffcf73"/> Statistiques</button>
                   <button type="button" onClick={()=>setTab("spectator")}><Icon name="spectator" color="#ffcf73"/> Publication</button>
                 </div>
