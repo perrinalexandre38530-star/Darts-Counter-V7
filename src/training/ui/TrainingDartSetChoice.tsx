@@ -5,7 +5,7 @@ export type TrainingSetSnapshot = { id: string; name: string; weightGrams?: numb
 export function trainingSetFull(profileId: string, id: string, profiles: any[] = []) {
   const visible = x01GetCachedPickerDartSets(profileId, profiles);
   const preferred = getFavoriteDartSetForProfile(profileId);
-  return id === '__none__' ? null : id ? visible.find(set => set.id === id || set.aliasIds?.includes(id) || set.duplicateIds?.includes(id)) || null : visible.find(set => set.id === preferred?.id) || visible.find(set => set.isFavorite) || visible[0] || null;
+  return id === '__none__' ? null : id ? visible.find(set => set.id === id || set.aliasIds?.includes(id) || set.duplicateIds?.includes(id)) || null : visible.find(set => set.id === preferred?.id) || null;
 }
 export function trainingSetSnapshot(profileId: string, id: string, profiles: any[] = []): TrainingSetSnapshot | null {
   const set = trainingSetFull(profileId, id, profiles);

@@ -3551,7 +3551,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
       const spectatorId=String((nextTour as any).publicSpectatorId||"");
       if(spectatorId && !(nextTour as any).__publicSnapshot){
         try { await syncSpectatorTournament(spectatorId,nextTour,stabilized); }
-        catch(error) { console.warn("[Competition] Mise à jour spectateur non transmise :",error); }
+        catch(error) {
+          console.warn("[Competition] Mise à jour spectateur non transmise :",error);
+          setShareNotice(`Synchronisation du QR spectateur échouée : ${String((error as any)?.message||error||"Erreur réseau")}. Les spectateurs peuvent voir un score ancien.`);
+        }
       }
       const remoteId=String((nextTour as any).onlineCompetitionId||"");
       if(remoteId){
@@ -5836,32 +5839,42 @@ async function createSyntheticHistoryForSimulation(args: any) {
     if (!window.confirm("Publier les noms, avatars, matchs et scores de ce tournoi pour le mode spectateur ?")) return;
     setShareQrBusy(true);
     setShareNotice("");
+    let cloudError = "";
     let nasError = "";
     try {
-      // Publication NAS si le backend complet est disponible.
+      // R2 est DEJA configuré sur le projet Pages (USER_DATA_BUCKET).
+      // On évite l'ancien appel NAS bloquant /online/competitions et le faux
+      // prérequis KV DC_SYNC. Le lien n'est annoncé qu'après relecture publique.
+      try {
+        const {id:publicSpectatorId}=await publishSpectatorTournament(tour,safeMatches as any[]);
+        const verified=await getSpectatorTournament(publicSpectatorId);
+        if(!verified?.tournament?.name || !Array.isArray(verified?.matches)) throw new Error("Snapshot spectateur non lisible après publication");
+        setShareQrDataUrl("");
+        await persist({...(tour as any),publicSpectatorId,updatedAt:Date.now()},safeMatches as any);
+        setShareNotice("Tournoi publié et relu depuis Cloudflare R2. Le QR spectateur est actif.");
+        return;
+      } catch(e:any) { cloudError=String(e?.message||"Stockage R2 indisponible"); }
+      // Repli NAS optionnel : demande un compte NAS authentifié et les routes
+      // /online/competitions du backend fourni. Les données restent publiques
+      // en lecture mais les écritures sont réservées au propriétaire.
       try {
         const created: any = await saveOnlineCompetition({
           name: String((tour as any).name || "Tournoi"),
           tournament: tour as any, matches: safeMatches as any,
           participants: tournamentPlayers as any,
-          status: (tour as any).status, settings: (tour as any).game?.rules || {},
+          status: (tour as any).status,
+          settings: {...((tour as any).game?.rules||{}),publicSpectator:true},
         } as any);
         const remoteId = String(created?.id || "");
         if (!remoteId) throw new Error("Identifiant NAS manquant");
         const verify: any = await getOnlineCompetition(remoteId);
-        if (!verify?.id) throw new Error("Le tournoi NAS n'est pas accessible");
+        if (!verify?.id) throw new Error("Le tournoi NAS n'est pas accessible après publication");
         setShareQrDataUrl("");
         await persist({ ...(tour as any), onlineCompetitionId:remoteId, updatedAt:Date.now() },safeMatches as any);
-        setShareNotice("Tournoi publié sur le NAS : QR spectateur actif.");
+        setShareNotice("Tournoi publié sur le backend NAS. Le QR spectateur est actif.");
         return;
       } catch(e:any) { nasError=String(e?.message||"Backend NAS indisponible"); }
-      // Secours Cloudflare Pages KV : préserve une URL durable et des mises à jour authentifiées.
-      const {id:publicSpectatorId}=await publishSpectatorTournament(tour,safeMatches as any[]);
-      setShareQrDataUrl("");
-      await persist({...(tour as any),publicSpectatorId,updatedAt:Date.now()},safeMatches as any);
-      setShareNotice("Tournoi publié via Cloudflare Pages : QR spectateur actif même sans backend NAS.");
-    } catch(e:any) {
-      setShareNotice(`Publication impossible. NAS : ${nasError || "indisponible"}. Cloudflare : ${String(e?.message||"échec")}. Configuration requise : liaison KV DC_SYNC sur Cloudflare Pages.`);
+      setShareNotice(`Publication impossible. Cloudflare R2 : ${cloudError}. NAS : ${nasError}. Vérifie le binding Pages USER_DATA_BUCKET et le déploiement des Functions.`);
     } finally {setShareQrBusy(false);}
   };
 

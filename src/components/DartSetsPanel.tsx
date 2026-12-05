@@ -969,8 +969,7 @@ const DartSetsPanel: React.FC<Props> = ({ profile, availableProfiles = [], showA
   const handleToggleFavorite = (set: DartSet | null) => {
     if (!profile?.id || !set) return;
 
-    // Bascule ON/OFF non exclusive :
-    // un clic ajoute le set visible aux favoris, un second clic le retire.
+    // Favori unique par profil : un clic remplace le précédent, un second le retire.
     // Important : on garde ce même set affiché après le tri, même s'il remonte
     // au début de la liste des favoris.
     keepActiveDartSetIdRef.current = String(set.id);

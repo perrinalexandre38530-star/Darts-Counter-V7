@@ -67,7 +67,6 @@ import {
   getDartSetsForProfile,
   getPublicDartSetsForSelector,
   getFavoriteDartSetForProfile,
-  isDartSetFavoriteForProfile,
   type DartSet,
 } from "../lib/dartSetsStore";
 import {
@@ -8491,7 +8490,7 @@ function LocalProfilesRefonte({
   const currentPreferredDartSet = React.useMemo(() => {
     if (!current?.id || !isDarts) return undefined;
     const pid = String(current.id);
-    return currentDartSets.find((set) => isDartSetFavoriteForProfile(set, pid));
+    return getFavoriteDartSetForProfile(pid);
   }, [current?.id, isDarts, currentDartSets, gridDartSetRevision]);
 
   // stats du profil courant
@@ -8525,7 +8524,7 @@ function LocalProfilesRefonte({
       setEditName(current.name || "");
       setEditCountry(pi.country || String((current as any)?.country || ""));
       setEditTeamIds(teams.filter((team) => (team.playerIds || []).map(String).includes(String(current.id))).map((team) => String(team.id)));
-      const selectedSet = getDartSetsForProfile(String(current.id)).find((set) => isDartSetFavoriteForProfile(set, String(current.id)));
+      const selectedSet = getFavoriteDartSetForProfile(String(current.id));
       setEditDartSetId(String(selectedSet?.id || ""));
     } else {
       setEditName("");
@@ -9121,7 +9120,7 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
                   active={isEditing}
                   onClick={() => {
                     if (!isEditing && current?.id) {
-                      const selected = getDartSetsForProfile(String(current.id)).find((set) => isDartSetFavoriteForProfile(set, String(current.id)));
+                      const selected = getFavoriteDartSetForProfile(String(current.id));
                       setEditDartSetId(String(selected?.id || ""));
                     }
                     setIsEditing((value) => !value);

@@ -833,16 +833,7 @@ type PlayerDartBadgeProps = {
 
 function x01IsFavoriteDartSet(set: any): boolean {
   if (!set) return false;
-  return Boolean(
-    set.isFavorite ||
-      set.favorite ||
-      set.fav ||
-      set.starred ||
-      set.isFav ||
-      set.favoriteDartSet ||
-      set.favoriteSet ||
-      set.pinned
-  );
+  return set.isFavorite === true;
 }
 
 function sortDartSetsForProfilePicker(list: DartSet[]): DartSet[] {
@@ -860,8 +851,8 @@ function sortDartSetsForProfilePicker(list: DartSet[]): DartSet[] {
       const favA = x01IsFavoriteDartSet(a) ? 1 : 0;
       const favB = x01IsFavoriteDartSet(b) ? 1 : 0;
 
-      const groupA = privateA * 2 + favA;
-      const groupB = privateB * 2 + favB;
+      const groupA = favA * 2 + privateA;
+      const groupB = favB * 2 + privateB;
       if (groupA !== groupB) return groupB - groupA;
 
       const usageA = Number(a?.usageCount || 0);
@@ -921,13 +912,14 @@ export function x01MostUsedDartSetIdForProfile(profileId: string, allProfiles: a
   const available = x01GetCachedPickerDartSets(pid, allProfiles);
   const availableIds = new Set((available || []).map((set: any) => String(set?.id || "")).filter(Boolean));
 
+  const favorite = getFavoriteDartSetForProfile(pid);
+  const visibleFavorite = favorite && available.find(set => x01DartSetMatchesId(set, favorite.id));
+  if (visibleFavorite) return String(visibleFavorite.id);
+
   const best = Object.entries(counts)
     .filter(([id]) => availableIds.has(String(id)))
     .sort((a: any, b: any) => Number(b[1] || 0) - Number(a[1] || 0))[0];
   if (best?.[0]) return String(best[0]);
-
-  const favorite = getFavoriteDartSetForProfile(pid);
-  if (favorite?.id && availableIds.has(String(favorite.id))) return String(favorite.id);
 
   return null;
 }
@@ -1585,12 +1577,14 @@ export function x01GetCachedPickerDartSets(profileId: string, allProfiles: any[]
     const allSelectable = getAllSelectableDartSets() || [];
     const allPublics = (allSelectable as any[]).filter((set: any) => x01IsPublicDartSet(set));
     const ownerSets = allSelectable.filter(set=>x01DartSetSelectableForProfile(set,pid,allProfiles));
+    const officialFavorites = getFavoriteDartSetForProfile(pid);
     x01DartSetPickerCache.byProfile[cacheKey] = x01DedupeDartSets([
       ...(getPublicDartSetsForSelector() || []),
       ...allPublics,
       ...ownerSets,
       ...(getDartSetsForProfile(pid) || []),
-    ] as any).filter((set: any) => x01DartSetSelectableForProfile(set, pid, allProfiles));
+    ] as any).filter((set: any) => x01DartSetSelectableForProfile(set, pid, allProfiles))
+      .map(set => ({ ...set, isFavorite: Boolean(officialFavorites && x01DartSetMatchesId(set, officialFavorites.id)) }));
   }
   return x01DartSetPickerCache.byProfile[cacheKey] || [];
 }
@@ -1687,7 +1681,7 @@ export const PlayerDartBadge: React.FC<PlayerDartBadgeProps> = ({
   const orderedSets: DartSet[] = React.useMemo(() => sortDartSetsForProfilePicker(sets || []), [sets]);
   const selectedSet = React.useMemo(() => {
     const fromPicker = orderedSets.find((s: any) => x01DartSetMatchesId(s, dartSetId)) || null;
-    const canonical = dartSetId ? x01GetDartSetByIdLoose(dartSetId) : null;
+    const canonical = fromPicker && dartSetId ? x01GetDartSetByIdLoose(dartSetId) : null;
     if (!fromPicker) return canonical;
     if (!canonical) return fromPicker;
     return x01DartSetVisualScore(canonical) > x01DartSetVisualScore(fromPicker) ? canonical : fromPicker;

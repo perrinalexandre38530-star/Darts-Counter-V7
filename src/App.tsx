@@ -215,7 +215,7 @@ import { getX01CriticalCheckpoint } from "./lib/x01CriticalCheckpoint";
 import { recordProfileUsageFromMatch } from "./lib/profileUsage";
 
 // ✅ DartSets localStorage store (synced into App store)
-import { getAllDartSets, replaceAllDartSets, hasExplicitlyEmptyDartSets } from "./lib/dartSetsStore";
+import { getAllDartSets, replaceAllDartSets, hasExplicitlyEmptyDartSets, getFavoriteDartSetForProfile } from "./lib/dartSetsStore";
 
 // ✅ NEW: rebuild stats cache when history changes (FAST STATS HUB)
 
@@ -3799,7 +3799,7 @@ useEffect(() => {
           id: String(profile.id),
           name: String(profile.name || "Joueur"),
           avatar: profile.avatarCastAssetId || profile.avatarThumbAssetId || profile.avatarUrl || profile.avatarDataUrl || undefined,
-          dartSetId: profile.favoriteDartSetId ?? null,
+          dartSetId: getFavoriteDartSetForProfile(String(profile.id))?.id ?? null,
         })),
         teams: null,
         legsPerSet: Math.max(1, Number(payload?.legsPerSet || 1)),

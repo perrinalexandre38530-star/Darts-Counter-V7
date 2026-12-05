@@ -44,7 +44,7 @@ import { getCountryFlag } from "../lib/countryNames";
 import BackDot from "../components/BackDot";
 import ProfileAvatar from "../components/ProfileAvatar";
 import { PageAdBanner } from "../monetization/AdSlot";
-import { getDartSetsForProfile, type DartSet } from "../lib/dartSetsStore";
+import { getDartSetsForProfile, getFavoriteDartSetForProfile, type DartSet } from "../lib/dartSetsStore";
 import {
   listFriends,
   listFriendRequests,
@@ -3473,7 +3473,14 @@ const doLogout = React.useCallback(async () => {
   const officialLeagueMeta = getOfficialLeagueMeta(onlineTruthAvg3D, sortedMatches.length, officialCountryLabel);
   const onlineLeagueLabel = activeSportId === "darts" ? officialLeagueMeta.shortLabel : activeSportId.toUpperCase();
   const onlineRankLabel = sortedMatches.length > 0 ? `#${Math.max(1, Math.min(999, 1000 - sortedMatches.length))}` : "—";
-  const activeDartSetId = String((activeProfile as any)?.dartSetId || (activeProfile as any)?.activeDartSetId || (activeProfile as any)?.favoriteDartSetId || "").trim();
+  const [onlineDartSetRevision, refreshOnlineDartSets] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => {
+    const refresh = () => refreshOnlineDartSets();
+    const events = ["dc-dartsets-updated", "dc-profiles-updated", "storage"];
+    events.forEach(event => window.addEventListener(event, refresh));
+    return () => events.forEach(event => window.removeEventListener(event, refresh));
+  }, []);
+  const activeDartSetId = String((activeProfile as any)?.dartSetId || (activeProfile as any)?.activeDartSetId || getFavoriteDartSetForProfile(String((activeProfile as any)?.id || ""))?.id || "").trim();
   const onlineProfileDartSets = React.useMemo(() => {
     const profileId = String((activeProfile as any)?.id || "").trim();
     if (!profileId) return [] as DartSet[];
@@ -3482,7 +3489,7 @@ const doLogout = React.useCallback(async () => {
     } catch {
       return [] as DartSet[];
     }
-  }, [(activeProfile as any)?.id, activeDartSetId]);
+  }, [(activeProfile as any)?.id, activeDartSetId, onlineDartSetRevision]);
   const activeOnlineDartSet = React.useMemo(
     () => onlineProfileDartSets.find((set: any) => String(set?.id || "") === String(activeDartSetId || "")) || null,
     [onlineProfileDartSets, activeDartSetId]

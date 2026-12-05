@@ -618,6 +618,15 @@ export default function ProfileAvatar(props: Props) {
   // ---------- Dart set overlay ----------
   const [dartSet, setDartSet] = React.useState<DartSet | null>(null);
 
+  const [dartSetRevision, refreshDartSet] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => {
+    if (!showDartOverlay) return;
+    const refresh = () => refreshDartSet();
+    const events = ["dc-dartsets-updated", "dc-profiles-updated", "dc-background-restore-finished", "storage"];
+    events.forEach(event => window.addEventListener(event, refresh));
+    return () => events.forEach(event => window.removeEventListener(event, refresh));
+  }, [showDartOverlay]);
+
   React.useEffect(() => {
     const profileId = p?.id;
 
@@ -643,11 +652,11 @@ export default function ProfileAvatar(props: Props) {
         return;
       }
 
-      setDartSet(all[0] || null);
+      setDartSet(null);
     } catch {
       setDartSet(null);
     }
-  }, [showDartOverlay, p?.id, props.dartSetId]);
+  }, [showDartOverlay, p?.id, props.dartSetId, dartSetRevision]);
 
   const dartOverlaySize = size * 0.34;
   const dartOverlayOutsideOffset = dartOverlaySize * 0.35;

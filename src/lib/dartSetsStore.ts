@@ -163,8 +163,9 @@ function normalizeText(value: any): string {
 
 function readFavoriteProfileIds(raw: any): string[] {
   if (!raw || typeof raw !== "object") return [];
+  // An explicit empty canonical array is a removal, not a legacy migration.
+  if (Array.isArray(raw.favoriteProfileIds)) return uniqStrings(raw.favoriteProfileIds).filter((id) => !isPublicOwnerProfileId(id));
   const direct = uniqStrings([
-    ...(Array.isArray(raw.favoriteProfileIds) ? raw.favoriteProfileIds : []),
     ...(Array.isArray(raw.favouriteProfileIds) ? raw.favouriteProfileIds : []),
     ...(Array.isArray(raw.favoriteForProfileIds) ? raw.favoriteForProfileIds : []),
     ...(Array.isArray(raw.favoriteProfiles) ? raw.favoriteProfiles : []),
@@ -994,17 +995,10 @@ function sanitizeDartSetForStorage(raw: any): any {
     next.r2ThumbMediaKey = s(next.r2ThumbMediaKey || next.thumbMediaKey) || next.thumbMediaKey;
   }
 
-  let favoriteProfileIds = uniqStrings([
-    ...(Array.isArray(next.favoriteProfileIds) ? next.favoriteProfileIds : []),
-    ...(Array.isArray(next.favouriteProfileIds) ? next.favouriteProfileIds : []),
-  ]).filter((id) => !isPublicOwnerProfileId(id));
-  if (!favoriteProfileIds.length && next.isFavorite === true) {
-    const legacyOwner = readOwnerProfileId(next);
-    if (next.scope === "private" && legacyOwner && !isPublicOwnerProfileId(legacyOwner)) {
-      favoriteProfileIds = [legacyOwner];
-    }
-  }
+  const favoriteProfileIds = readFavoriteProfileIds(next);
   next.favoriteProfileIds = favoriteProfileIds;
+  // Retire les anciens alias pour empêcher la réapparition d'un favori supprimé.
+  for (const key of ["favouriteProfileIds", "favoriteForProfileIds", "favoriteProfiles", "favoriteProfileId", "favouriteProfileId", "lastFavoriteProfileId", "favoritedByProfileId", "favorite", "fav", "starred", "isFav", "favoriteDartSet", "favoriteSet", "pinned"]) delete next[key];
 
   // IMPORTANT : un set PUBLIC ne doit jamais rester rattaché à un profil local.
   // Sinon l'UI affiche l'avatar propriétaire et, à la prochaine édition, l'ancien
@@ -1629,10 +1623,21 @@ function collectStrictProfileIds(profileId: string): Set<string> {
       ...(Array.isArray(store?.localProfiles) ? store.localProfiles : []),
       ...(Array.isArray(store?.players) ? store.players : []),
     ].filter(Boolean);
-    const profileKeys = ["id", "profileId", "localProfileId", "playerId", "pid", "uid", "uuid", "linkedSourceLocalProfileId", "linkedTargetLocalProfileId", "ownerProfileId"];
-    for (const obj of roots) {
-      const vals = uniqStrings(profileKeys.map((k) => obj?.[k]));
-      if (vals.includes(pid)) vals.forEach(add);
+    // UID de compte et propriétaire distant ne sont pas des identités joueur.
+    const profileKeys = ["id", "profileId", "localProfileId", "playerId", "pid", "uuid"];
+    const matches = roots.filter(obj => s(obj?.id) === pid);
+    const candidates = matches.length ? matches : roots.filter(obj => profileKeys.some(key => s(obj?.[key]) === pid));
+    const canonicalIds = uniqStrings(candidates.map(obj => obj?.id || obj?.profileId || obj?.localProfileId));
+    if (canonicalIds.length <= 1) {
+      for (const obj of candidates) {
+        for (const alias of uniqStrings(profileKeys.map(key => obj?.[key]))) {
+          const shared = roots.some(other => {
+            const otherId = s(other?.id || other?.profileId || other?.localProfileId);
+            return otherId && !canonicalIds.includes(otherId) && profileKeys.some(key => s(other?.[key]) === alias);
+          });
+          if (!shared) add(alias);
+        }
+      }
     }
   } catch {}
 
@@ -2175,7 +2180,7 @@ function collectOwnerlessPublicRecoveryCandidates(primary: DartSet[]): DartSet[]
       },
       { allowDeleted: true }
     );
-    if (!candidate || !isSelectablePublicForEveryProfile(candidate)) continue;
+    if (!candidate || isDeletedByMeta(candidate, cleanupDeletedKeys(readMeta())) || !isSelectablePublicForEveryProfile(candidate)) continue;
 
     const ids = uniqStrings([candidate.id, candidate.linkedSourceDartSetId, ...(candidate.duplicateIds || []), ...(candidate.aliasIds || [])]);
     if (ids.some((id) => seenIds.has(id))) continue;
@@ -2234,8 +2239,8 @@ export function getPublicDartSetsForSelector(): DartSet[] {
 
   publicSelectorCache = dedupeVisibleDartSets([
     ...publicFromPrimary,
-    ...missingPublicFallback,
-    ...ownerlessPublicFallback,
+    ...missingPublicFallback.map(set => ({ ...set, favoriteProfileIds: [], isFavorite: false })),
+    ...ownerlessPublicFallback.map(set => ({ ...set, favoriteProfileIds: [], isFavorite: false })),
   ]);
   return publicSelectorCache.slice();
 }
@@ -2712,12 +2717,22 @@ export function assignPreferredDartSetToProfile(profileId: string, dartSetId?: D
   const pid = s(profileId);
   if (!pid) return false;
   const targetId = s(dartSetId);
-  const all = loadAll();
-  const target = targetId ? findDartSetByIdIn(all, targetId) : undefined;
+  if (isPublicOwnerProfileId(pid)) return false;
+  let all = loadAll();
+  let target = targetId ? findDartSetByIdIn(all, targetId) : undefined;
+  // Un public récupéré et proposé dans le sélecteur doit aussi être attribuable.
+  if (targetId && !target) {
+    const visible = findDartSetByIdIn(getDartSetsForProfile(pid), targetId);
+    if (visible && isSelectablePublicForEveryProfile(visible) && !isLinkedRemoteLike(visible)) {
+      target = sanitizeDartSetForStorage(visible) as DartSet;
+      all = [...all, target];
+    }
+  }
   if (targetId && (!target || !profileCanSeeDartSet(target, pid))) return false;
 
   const aliases = collectStrictProfileIds(pid);
-  let changed = false;
+  let changed = all.length !== loadAll().length;
+  const changes: Array<[DartSet, DartSet]> = [];
   const next = all.map((set) => {
     const current = readFavoriteProfileIds(set);
     const stripped = current.filter((id) => !aliases.has(id));
@@ -2727,10 +2742,15 @@ export function assignPreferredDartSetToProfile(profileId: string, dartSetId?: D
     const nextGlobalCompat = effectiveDartSetScope(set) === "private" && favoriteProfileIds.includes(s(set.profileId));
     if (same && Boolean(set.isFavorite) === nextGlobalCompat) return set;
     changed = true;
-    return { ...set, favoriteProfileIds, isFavorite: nextGlobalCompat, updatedAt: Date.now() };
+    const updated = { ...set, favoriteProfileIds, isFavorite: nextGlobalCompat, updatedAt: Date.now() };
+    changes.push([set, updated]);
+    return updated;
   });
   if (!changed) return true;
+  const previousMeta = readMeta();
+  for (const [before, after] of changes) rememberMutationLock(before, after, "assignPreferred");
   const ok = savePrimary(next, "assignPreferred");
+  if (!ok) writeMeta(previousMeta);
   if (ok) {
     profileSelectorCache.delete(pid);
     try { window.dispatchEvent(new CustomEvent("dc-dartsets-updated", { detail: { reason: "assign-preferred", profileId: pid, dartSetId: target?.id || null } })); } catch {}
@@ -2740,22 +2760,10 @@ export function assignPreferredDartSetToProfile(profileId: string, dartSetId?: D
 
 export function setFavoriteDartSet(profileId: string, dartSetId: DartSetId) {
   const pid = s(profileId);
-  const set = getDartSetById(dartSetId);
-  if (!set || !pid) return false;
-  if (!profileCanSeeDartSet(set, pid)) return false;
-
-  const aliases = collectStrictProfileIds(pid);
-  const current = readFavoriteProfileIds(set);
-  const alreadyFavorite = current.some((id) => aliases.has(id));
-  const nextFavorites = alreadyFavorite
-    ? current.filter((id) => !aliases.has(id))
-    : uniqStrings([...current, pid]);
-
-  return !!updateDartSet(set.id, {
-    favoriteProfileIds: nextFavorites,
-    // Compat : privé = booléen du propriétaire ; public = jamais global.
-    isFavorite: effectiveDartSetScope(set) === "private" && nextFavorites.includes(s(set.profileId)),
-  } as any);
+  if (!pid) return false;
+  const set = findDartSetByIdIn(getDartSetsForProfile(pid), dartSetId);
+  if (!set) return false;
+  return assignPreferredDartSetToProfile(pid, isDartSetFavoriteForProfile(set, pid) ? null : set.id);
 }
 
 export function bumpDartSetUsage(dartSetId: DartSetId) {
@@ -2777,11 +2785,7 @@ export function getFavoriteDartSetForProfile(profileId: string): DartSet | undef
     return String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base", numeric: true });
   };
 
-  const aliases = collectProfileAliasIds(profileId);
-  const own = (set: DartSet) => effectiveDartSetScope(set) !== "public" && collectSelectableOwnerIds(set).some((id) => aliases.has(id));
-  return visible.filter((set) => isDartSetFavoriteForProfile(set, profileId)).sort(byPriority)[0]
-    || visible.filter(own).sort(byPriority)[0]
-    || visible.slice().sort(byPriority)[0];
+  return visible.filter((set) => isDartSetFavoriteForProfile(set, profileId)).sort(byPriority)[0];
 }
 
 export function replaceAllDartSets(list: DartSet[]) {

@@ -1,3 +1,4 @@
+import { getFavoriteDartSetForProfile } from "./dartSetsStore";
 import { loadStore } from "./storage";
 import { isNasSyncEnabled, nasApi } from "./nasApi";
 
@@ -144,7 +145,7 @@ export async function pushStoreToNas(opts?: { maxMatches?: number }) {
         avatar: profile?.avatarUrl || profile?.avatarDataUrl || null,
         avatarUrl: profile?.avatarUrl || null,
         avatarDataUrl: profile?.avatarDataUrl || null,
-        favoriteDartSetId: profile?.favoriteDartSetId ?? null,
+        favoriteDartSetId: getFavoriteDartSetForProfile(String(profile?.id || ""))?.id ?? null,
         stats: profile?.stats ?? null,
       });
     }
