@@ -241,3 +241,88 @@
 .mss-comp-subtabs button,.mss-comp-dialog-actions button{display:flex;align-items:center;justify-content:center;gap:8px;}
 .mss-comp-dialog-actions button{justify-content:flex-start;}
 .mss-comp-subtabs button svg,.mss-comp-dialog-actions button svg{width:18px;height:18px;flex-shrink:0;}
+
+
+/* P4 — tournament home dashboard : airier competition visual, clearer hierarchy in portrait and landscape. */
+.mss-competition-view-v3 .mss-competition-home-grid{
+  display:grid;
+  grid-template-columns:minmax(0,1.35fr) minmax(280px,.85fr);
+  gap:16px;
+  align-items:start;
+}
+.mss-competition-view-v3 .mss-competition-home-main,
+.mss-competition-view-v3 .mss-competition-home-side{
+  display:grid;
+  gap:14px;
+  min-width:0;
+}
+.mss-competition-refresh .mss-competition-overview{
+  gap:18px;
+  padding:22px 22px 20px;
+  border:1px solid rgba(243,201,108,.24);
+  background:
+    radial-gradient(circle at top right, rgba(243,201,108,.12), transparent 34%),
+    linear-gradient(125deg, rgba(54,39,28,.96), rgba(17,26,38,.98) 58%, rgba(10,18,29,.98));
+  box-shadow:0 18px 44px rgba(0,0,0,.22);
+}
+.mss-competition-refresh .mss-competition-overview-copy{display:grid;gap:8px;min-width:0;}
+.mss-competition-refresh .mss-competition-overview-title{font-size:14px;color:#f6d485;text-transform:uppercase;letter-spacing:.09em;}
+.mss-competition-refresh .mss-competition-overview-name{font-size:clamp(27px,3.3vw,38px);font-weight:950;line-height:1.04;color:#fff3d8;letter-spacing:-.03em;}
+.mss-competition-refresh .mss-competition-overview-caption{max-width:780px;}
+.mss-competition-refresh .mss-competition-overview-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px;}
+.mss-competition-refresh .mss-competition-overview-meta span{
+  display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:6px 11px;
+  border-radius:999px;border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.06);
+  color:#edf3fb;font-size:11px;font-weight:850;letter-spacing:.02em;
+}
+.mss-competition-refresh .mss-competition-overview-notice{
+  grid-column:1/-1;padding:10px 12px;border-radius:12px;border:1px solid rgba(101,230,162,.18);
+  background:rgba(17,34,26,.64);font-size:12px;color:#d5f3df;
+}
+.mss-competition-refresh .mss-competition-feature-card,
+.mss-competition-refresh .mss-competition-side-surface{
+  display:grid;gap:12px;padding:16px 17px;border-radius:20px;border:1px solid rgba(255,255,255,.10);
+  background:linear-gradient(160deg, rgba(20,28,40,.96), rgba(9,14,23,.98));box-shadow:0 12px 28px rgba(0,0,0,.16);
+}
+.mss-competition-refresh .mss-competition-feature-card--next{border-color:rgba(79,180,255,.24);background:linear-gradient(160deg, rgba(16,30,44,.98), rgba(8,12,20,.99));}
+.mss-competition-refresh .mss-competition-feature-head,
+.mss-competition-refresh .mss-competition-side-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+.mss-competition-refresh .mss-competition-feature-head h3{margin:3px 0 0;font-size:clamp(20px,2vw,26px);line-height:1.1;color:#eef5ff;}
+.mss-competition-refresh .mss-competition-feature-kicker{font-size:10px;letter-spacing:.11em;text-transform:uppercase;color:#f1ce7b;font-weight:900;}
+.mss-competition-refresh .mss-competition-side-heading strong{font-size:17px;color:#edf4ff;}
+.mss-competition-refresh .mss-competition-feature-list{display:grid;gap:10px;}
+.mss-competition-refresh .mss-competition-empty-panel{padding:18px 14px;border-radius:15px;border:1px dashed rgba(255,255,255,.14);background:rgba(255,255,255,.03);color:#b3c0d0;font-size:12px;}
+.mss-competition-refresh .mss-competition-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0;}
+.mss-competition-refresh .mss-competition-shortcut{min-height:90px;padding:14px 15px;border-radius:16px;border-color:rgba(243,201,108,.12);background:linear-gradient(155deg,#172334,#101927);}
+.mss-competition-refresh .mss-competition-shortcut strong{font-size:15px;}
+.mss-competition-refresh .mss-competition-shortcut span{font-size:11px;line-height:1.45;}
+.mss-competition-refresh .mss-competition-history{margin-top:0;}
+.mss-competition-refresh .mss-competition-history button{min-height:48px!important;border-radius:12px!important;}
+.mss-competition-refresh .mss-competition-kpis{gap:12px!important;margin:4px 0 14px!important;}
+.mss-competition-refresh .mss-competition-kpi{padding:14px 14px 12px!important;border-radius:16px!important;text-align:left!important;}
+.mss-competition-refresh .mss-competition-kpi b{font-size:clamp(25px,2.7vw,34px)!important;}
+.mss-competition-refresh .mss-competition-kpi span{font-size:10px!important;margin-top:7px!important;}
+@media (max-width:1120px){
+  .mss-competition-view-v3 .mss-competition-home-grid{grid-template-columns:minmax(0,1fr);}
+  .mss-competition-view-v3 .mss-competition-home-side{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;}
+}
+@media (max-width:760px){
+  .mss-competition-view-v3 .mss-competition-home-side{grid-template-columns:minmax(0,1fr);}
+  .mss-competition-refresh .mss-competition-overview{padding:16px 15px;}
+  .mss-competition-refresh .mss-competition-overview-name{font-size:24px;}
+  .mss-competition-refresh .mss-competition-shortcuts{grid-template-columns:minmax(0,1fr);}
+  .mss-competition-refresh .mss-competition-feature-card,
+  .mss-competition-refresh .mss-competition-side-surface{padding:14px;}
+}
+@media (orientation:landscape) and (min-width:630px){
+  .mss-competition-view-v3{padding-bottom:max(20px,var(--msc-safe-bottom,0px))!important;}
+}
+
+/* Consolante and historical losers brackets keep their own visual section. */
+.mss-competition-refresh .mss-comp-consolation-view{display:grid;gap:15px;}
+.mss-competition-refresh .mss-comp-consolation-counts{display:flex;flex-wrap:wrap;gap:9px;color:#f4d0a6;font-weight:800;font-size:12px;}
+.mss-competition-refresh .mss-comp-consolation-counts span{padding:8px 11px;border:1px solid rgba(255,143,43,.22);border-radius:10px;background:rgba(255,143,43,.06);}
+.mss-competition-refresh .mss-comp-consolation-round,.mss-competition-refresh .mss-comp-consolation-table{padding:15px;border-radius:15px;border:1px solid rgba(255,143,43,.18);background:rgba(12,21,32,.8);min-width:0;}
+.mss-competition-refresh .mss-comp-consolation-round>strong,.mss-competition-refresh .mss-comp-consolation-table h3{display:block;color:#ffbe7d;font-size:16px;margin:0 0 12px;}
+.mss-competition-refresh .mss-comp-consolation-matches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;}
+.mss-competition-refresh .mss-comp-consolation-await{padding:20px;border-radius:14px;color:#d5c4b8;background:rgba(255,143,43,.07);font-size:12px;line-height:1.6;}

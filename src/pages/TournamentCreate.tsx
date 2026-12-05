@@ -617,7 +617,7 @@ function pickBotsToFill(fromCatalog: any[], need: number, avgTarget: number) {
    UI atoms (THEME neon-ish)
 ------------------------------ */
 
-function Section({ title, subtitle, children, accent = THEME, watermark }: any) {
+function Section({ title, subtitle, children, accent = THEME, watermark, onInfo }: any) {
   return (
     <div className="mss-comp-section"
       style={{
@@ -654,8 +654,9 @@ function Section({ title, subtitle, children, accent = THEME, watermark }: any) 
       ) : null}
       <div style={{ position: "relative", zIndex: 1 }}>
         <div style={{ display: "grid", gap: 4, marginBottom: 12 }}>
-          <div style={{ fontSize: 13, fontWeight: 1000, letterSpacing: 0.3, color: accent, textShadow: `0 0 12px ${accent}35` }}>
-            {title}
+          <div style={{ display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,fontSize: 13, fontWeight: 1000, letterSpacing: 0.3, color: accent, textShadow: `0 0 12px ${accent}35` }}>
+            <span style={{minWidth:0}}>{title}</span>
+            {onInfo ? <InfoIconButton onClick={onInfo}/> : null}
           </div>
           {subtitle ? <div style={{ fontSize: 12, opacity: 0.82, lineHeight: 1.38, maxWidth: 520 }}>{subtitle}</div> : null}
         </div>
@@ -2034,6 +2035,25 @@ const petanqueTeamsReady = React.useMemo(() => {
   const [groupAssignments, setGroupAssignments] = React.useState<string[][] | null>(null);
   const [groupPots, setGroupPots] = React.useState<CompetitionPot[] | null>(null);
   const [repechageEnabled, setRepechageEnabled] = React.useState(false);
+  const [consolationFormat, setConsolationFormat] = React.useState<"single_elim" | "round_robin">("single_elim");
+  const [consolationEntry, setConsolationEntry] = React.useState<"all" | "last_per_group">("all");
+  const [consolationBottom, setConsolationBottom] = React.useState(1);
+  const [consolationDraw, setConsolationDraw] = React.useState<"random" | "by_group" | "by_rank">("by_group");
+  const [consolationRounds, setConsolationRounds] = React.useState<1 | 2>(1);
+  const [consolationBestOf, setConsolationBestOf] = React.useState<number | null>(null);
+  const [consolationMatchRules, setConsolationMatchRules] = React.useState<"inherit" | "simple" | "double">("inherit");
+  const [consolationName, setConsolationName] = React.useState("Consolante");
+  const [consolationStandingsRules, setConsolationStandingsRules] = React.useState<PoolStandingsRules>({ ...DEFAULT_POOL_STANDINGS_RULES });
+  const consolationConfig = {
+    enabled: format === "groups_ko" && !isPetanque && !isLeague && repechageEnabled,
+    format: consolationFormat, entryMode: consolationEntry,
+    bottomPerGroup: consolationBottom, draw: consolationDraw,
+    rounds: consolationRounds, name: consolationName.trim() || "Consolante",
+    bestOf: consolationBestOf,
+    finishMode: consolationMatchRules,
+    standingsRules: { ...consolationStandingsRules },
+  } as const;
+
 
   // ---- Params match X01
   const defaultStart =
@@ -2207,8 +2227,8 @@ const petanqueTeamsReady = React.useMemo(() => {
     rrRounds: "Nombre de tours en Championnat / Poules : 1 = chacun rencontre chacun une fois (dans sa poule).",
     groups: "Joueurs par poule : l’app calcule automatiquement le nombre de poules (ceil(N / joueursParPoule)).",
     bracket: isPetanque
-      ? "Bracket KO : Auto = prochaine puissance de 2 en nombre d’équipes (byes). Manuel = nombre d’équipes (8, 16, 24…)."
-      : "Bracket KO : Auto = prochaine puissance de 2 (byes). Manuel = taille libre (ex: 24, 32, 48…).",
+      ? "Taille du tableau final : Auto réserve la prochaine puissance de deux en équipes (avec exemptions BYE si nécessaire). Manuel permet une taille personnalisée."
+      : "Tableau final = grille d'élimination directe (KO), et NON un mode de jeu. Auto adapte la taille aux qualifiés (8, 16, 32...) avec des exemptions BYE ; Manuel permet d'ajuster le nombre de places.",
     autofill: "Auto-fill BOTS : complète automatiquement si tu n’as pas assez de joueurs (désactivé en Championnat).",
     petanqueTeam: "Composition Pétanque : Simple (1), Doublette (2), Triplette (3), Quadrette (4). Le total joueurs doit être un multiple.",
   };
@@ -2266,8 +2286,9 @@ const petanqueTeamsReady = React.useMemo(() => {
         { id: "ko", type: "single_elim", role: "ko", name: "Phase finale", seeding },
       ];
 
-      if (repechageEnabled) {
-        stages.push({ id: "rep", type: "single_elim", role: "repechage", name: "Repêchage", seeding });
+      if (consolationConfig.enabled) {
+        stages.push({ id: "rep", type: consolationFormat === "round_robin" ? "round_robin" : "single_elim",
+          role: "repechage", name: consolationConfig.name, seeding });
       }
       return stages;
     }
@@ -3003,6 +3024,17 @@ async function createTournament() {
     }
   }
 
+  if (consolationConfig.enabled && !registrationOnly && !challengeNoMatchMode) {
+    const groupCount = Math.max(1,groupAssignments?.length || computedGroups);
+    const groupSizes = groupAssignments?.map(group=>group.length) || Array.from({length:groupCount},(_,i)=>Math.floor(finalPlayers.length/groupCount)+(i<finalPlayers.length%groupCount?1:0));
+    const eligibleCount = groupSizes.reduce((sum,size)=>sum+(consolationEntry === "all"
+      ? Math.max(0,size-qualifiersPerGroup)
+      : Math.min(Math.max(0,size-qualifiersPerGroup),Math.max(1,consolationBottom))),0);
+    if (eligibleCount < 2) {
+      window.alert("Consolante impossible : il faut au moins deux non-qualifiés. Réduis le nombre de qualifiés par poule ou adapte la sélection de la Consolante.");
+      return;
+    }
+  }
   const stages = (registrationOnly || challengeNoMatchMode) ? [] : buildStagesForEngine(format, finalPlayers.length);
   const viewKind = viewKindFromFormat(format);
 
@@ -3040,7 +3072,7 @@ async function createTournament() {
     stages,
 
     viewKind,
-    repechage: { enabled: !!repechageEnabled },
+    repechage: consolationConfig,
 
     meta: {
       format,
@@ -3051,6 +3083,7 @@ async function createTournament() {
       playersPerGroup: Math.floor(numFromText(playersPerGroup)) || 0,
       qualifiersPerGroup: Math.floor(Number(qualifiersPerGroup) || 0),
       poolStandingsRules: { ...poolStandingsRules },
+      consolation: consolationConfig,
       bracketAuto: !!bracketAuto,
       bracketTarget: Math.floor(numFromText(bracketTarget)) || 0,
       desiredSize: desiredSize || 0,
@@ -3269,19 +3302,37 @@ async function createTournament() {
 
   const groupPreviewPlayers = React.useMemo(() => {
     if (participantKind === "teams") return (teamsInput || []).map((t:any,i:number)=>({
-      id: String(t.id || `team_${i+1}`), name: String(t.name || `Équipe ${i+1}`), rating: null,
+      id: String(t.id || `team_${i+1}`), name: String(t.name || `Équipe ${i+1}`), rating: Number(t.avg3D || (t.botTeamLevel ? Number(t.botTeamLevel) * 20 : 0)) || null,
       avatarDataUrl: t.logo || t.logoDataUrl || t.avatar || t.avatarDataUrl || null,
     }));
     const selectedProfiles = profiles.filter((p:any)=>playerIds.includes(String(p.id))).map((p:any)=>({
-      id: String(p.id), name: String(p.name || "Joueur"), rating: Number(avgMap[String(p.id)]) || null,
+      id: String(p.id), name: String(p.name || "Joueur"), rating: Number(avgMap[String(p.id)] || resolveAvg3D(p.raw)) || null,
       avatarDataUrl: p.avatar || p.avatarDataUrl || p.avatarUrl || null,
     }));
     const selectedBots = botsCatalog.filter((b:any)=>botIds.includes(String(b.id))).map((b:any,i:number)=>({
-      id: `bot_${String(b.id)}_${i}`, name: String(b.name || "Bot"), rating: Number(b.avg3D) || null,
+      id: `bot_${String(b.id)}_${i}`, name: String(b.name || "Bot"), rating: Number(b.avg3D || b.rating || (b.botLevel ? Number(b.botLevel) * 20 : 0)) || null,
       avatarDataUrl: b.avatar || b.avatarDataUrl || null,
     }));
     return [...selectedProfiles, ...selectedBots];
   }, [participantKind, teamsInput, profiles, playerIds, botsCatalog, botIds, avgMap]);
+
+  // Rebuild automatically seeded chapeaux when profile statistics finish loading.
+  // Manual placements are never overwritten by background statistics refresh.
+  const potRatingsSignature = React.useMemo(() => groupPreviewPlayers
+    .map(player => `${player.id}:${Number(player.rating) || "unknown"}`).join("|"), [groupPreviewPlayers]);
+  const lastPotRatingsSignature = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (lastPotRatingsSignature.current === null) {
+      lastPotRatingsSignature.current = potRatingsSignature;
+      return;
+    }
+    if (lastPotRatingsSignature.current === potRatingsSignature) return;
+    lastPotRatingsSignature.current = potRatingsSignature;
+    if (levelPotsEnabled && groupDrawMode === "by_level") {
+      setGroupPots(null);
+      setGroupAssignments(null);
+    }
+  }, [potRatingsSignature, levelPotsEnabled, groupDrawMode]);
 
   const computedGroups = React.useMemo(() => {
     if (format !== "groups_ko") return 1;
@@ -3363,7 +3414,7 @@ const petanqueTeamsUI = React.useMemo(() => {
     }
     if (format === "groups_ko" && !isPetanque) {
       return ["type", "identity", "mode", "format", "participantKind", "participants", "pools_setup",
-        ...(levelPotsEnabled ? ["pools_hats"] : []), "pools_draw", "pools_scoring", "rules", "match_format", "recap"];
+        ...(levelPotsEnabled ? ["pools_hats"] : []), "pools_draw", "pools_points", "pools_scoring", "consolation", "rules", "match_format", "recap"];
     }
     return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "match_format", "recap"];
   }, [isLeague, leagueFormat, mode, format, isPetanque, levelPotsEnabled]);
@@ -3377,7 +3428,9 @@ const petanqueTeamsUI = React.useMemo(() => {
     participants: "Participants",
     rules: "Jeu",
     match_format: "Rencontres",
+    pools_points: "Points",
     pools_scoring: "Classement",
+    consolation: "Consolante",
     pools_setup: "Poules",
     pools_hats: "Chapeaux",
     pools_draw: "Tirage",
@@ -3396,7 +3449,9 @@ const petanqueTeamsUI = React.useMemo(() => {
     pools_setup: "M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z",
     pools_hats: "M4 5h16M4 12h16M4 19h16M8 2v6m8 1v6m-8 1v6",
     pools_draw: "M16 3h5v5M4 20l6-6 4 4 7-7m0 8v-5h-5",
+    pools_points: "M5 5h14v14H5zM9 10h6m-6 4h6M16 18h4",
     pools_scoring: "M5 5h14v14H5zM9 10h6m-6 4h6M16 18h4",
+    consolation: "M4 16h6l4-4 4 4m-4-4-4 4 4 4M20 8h-6l-4 4",
     match_format: "M4 4h16v16H4zM8 9h8M8 13h8M8 17h8",
     rules: "M4 6h16M4 12h16M4 18h16M9 3v6m6 0v6m-6 0v6",
     recap: "M4 4h16v16H4zM8 12l3 3 5-6",
@@ -5014,7 +5069,9 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         pools_setup: "Détermine le nombre de poules, puis active les chapeaux seulement si nécessaire.",
         pools_hats: "Affecte les joueurs aux niveaux. Un chapeau ne peut fournir qu'un joueur par poule.",
         pools_draw: "Lance le tirage, puis utilise les icônes de chaque poule pour ajouter, remplacer ou retirer.",
-        pools_scoring: "Fixe les points, le classement, le départage et le nombre de qualifiés. Ces règles déterminent réellement la phase finale.",
+        pools_points: "Définis le nombre de points attribués pour victoire, nul et défaite dans les poules.",
+        pools_scoring: "Définis la hiérarchie du classement, son départage et combien de joueurs passent en phase finale.",
+        consolation: "La consolante est indépendante du tableau principal : elle récupère uniquement les non-qualifiés des poules, après leur classement final.",
         match_format: "Règle les manches, les tours et le tableau final indépendamment des règles du jeu.",
         rules: "Ajuste les règles et le score des rencontres.",
         multiRules: "Choisis le barème de points attribués à chaque place.",
@@ -5022,6 +5079,20 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
       };
       return { title: guidedStepLabels[currentGuidedKey] || "Aide", body: <p style={{margin:0,lineHeight:1.55}}>{help[currentGuidedKey] || "Configure cette étape puis avance avec Suivant."}</p> };
     }
+    const configurationHelp: Record<string, [string,string]> = {
+      pool_points: ["Barème des résultats", "Nombre de points gagnés pour une victoire, un match nul ou une défaite. Le choix s'applique à toutes les rencontres des poules et au classement général de chaque poule."],
+      pool_ranking: ["Ordre du classement", "Points : le barème est prioritaire. Victoires : les joueurs ayant gagné le plus passent devant. Différence de scores : soustraction entre points ou manches marqués et encaissés."],
+      pool_tiebreak: ["Départage", "Quand des joueurs sont à égalité selon le critère principal, choisis les confrontations directes, les victoires, la différence de scores ou les scores marqués pour les départager."],
+      pool_qualifiers: ["Qualification", "Le nombre sélectionné désigne les premiers joueurs de chaque poule qui accéderont au tableau final. Les autres peuvent rejoindre la Consolante."],
+      cons_on: ["Activer la Consolante", "Oui ajoute une compétition secondaire pour les éliminés des poules. Non laisse uniquement les phases de poules et le tableau final principal."],
+      cons_entry: ["Participants de la Consolante", "Tous les non-qualifiés : chaque joueur qui ne passe pas au tableau final. Derniers : choisis combien de joueurs sont récupérés depuis le bas du classement de chaque poule."],
+      cons_format: ["Format de la Consolante", "Élimination directe : un perdant sort à chaque match, avec éventuelles exemptions. Championnat : tous les joueurs retenus se rencontrent une ou deux fois selon Aller simple ou Aller / retour."],
+      cons_draw: ["Conditions d'affrontement", "Poules différentes : évite autant que possible une revanche au premier tour. Têtes de série : mieux classés contre moins bien classés. Même poule : privilégie des retrouvailles entre anciens adversaires. Tirage libre : aléatoire. Dans un championnat, tous s'affrontent et ce choix joue seulement sur l'ordre des matchs."],
+      cons_standings: ["Classement Consolante", "Barème victoire / nul / défaite, classement et départage entièrement séparés des poules principales. Uniquement disponible en Consolante championnat."],
+      cons_matches: ["Format des matchs Consolante", "Best-of : nombre de manches prévu pour chaque rencontre de Consolante. Même BO reprend le paramètre principal ; BO1, BO3, BO5 ou BO7 le remplacent uniquement pour cette phase."],
+      cons_finish: ["Sortie X01 Consolante", "Le réglage de sortie s'applique au X01 : Simple OUT autorise une fermeture sur un simple, Double OUT exige une double, Même sortie reprend la règle du tournoi."],
+    };
+    if (configurationHelp[k]) return {title: configurationHelp[k][0],body:<p style={{margin:0,lineHeight:1.55}}>{configurationHelp[k][1]}</p>};
     if (k === "players") return { title: "Joueurs", body: <>{OTHER_INFO.players}</> };
     if (k === "botsSelect") return { title: "Bots IA", body: <>{OTHER_INFO.botsSelect}</> };
 
@@ -5199,10 +5270,20 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
       { key: "pools_draw", label: "Tirage", entries: [
         ["Poules", groupAssignments ? String(groupAssignments.length) + " composées" : "À effectuer"],
       ] },
-      { key: "pools_scoring", label: "Classement", entries: [
+      { key: "consolation", label: "Consolante", entries: [
+        ["Activation", consolationConfig.enabled ? "Oui" : "Non"],
+        ...(consolationConfig.enabled ? [
+          ["Participants", consolationEntry === "all" ? "Tous les non-qualifiés" : `${consolationBottom} derniers / poule`],
+          ["Format", consolationFormat === "single_elim" ? "Élimination directe" : "Championnat"],
+          ["Tirage", consolationDraw === "random" ? "Aléatoire" : consolationDraw === "by_rank" ? "Classement" : consolationDraw === "same_group" ? "Même poule" : "Poules différentes"],
+        ] as Array<[string,string]> : []),
+      ] },
+      { key: "pools_points", label: "Barème", entries: [
         ["Victoire", String(poolStandingsRules.winPoints) + " pts"],
         ["Nul", String(poolStandingsRules.drawPoints) + " pts"],
         ["Défaite", String(poolStandingsRules.lossPoints) + " pts"],
+      ] },
+      { key: "pools_scoring", label: "Classement", entries: [
         ["Classement", poolStandingsRules.ranking === "points" ? "Points" : poolStandingsRules.ranking === "wins" ? "Victoires" : "Différence de scores"],
         ["Départage", poolStandingsRules.tieBreak === "head_to_head" ? "Face-à-face" : poolStandingsRules.tieBreak === "scored" ? "Scores marqués" : poolStandingsRules.tieBreak === "wins" ? "Victoires" : "Différence de scores"],
         ["Qualifiés / poule", String(Math.min(qualifiersPerGroup, Math.max(1, Math.floor(groupPreviewPlayers.length / computedGroups))))],
@@ -5227,15 +5308,16 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
     return (
       <div
-        className={`container msc-landscape-page-shell msc-competition-create-layout ${currentGuidedKey === "type" ? "msc-competition-create-type-step" : ""} ${currentGuidedKey === "rules" ? "msc-competition-create-rules-step" : ""} ${currentGuidedKey === "pools_scoring" ? "msc-competition-create-scoring-step" : ""} ${currentGuidedKey === "match_format" ? "msc-competition-create-match-step" : ""} ${currentGuidedKey === "recap" ? "msc-competition-create-recap-step" : ""} ${currentGuidedKey.startsWith("pools_") ? "msc-competition-create-pool-step" : ""}`}
+        className={`container msc-landscape-page-shell msc-competition-create-layout ${currentGuidedKey === "type" ? "msc-competition-create-type-step" : ""} ${currentGuidedKey === "rules" ? "msc-competition-create-rules-step" : ""} ${currentGuidedKey === "pools_scoring" || currentGuidedKey === "pools_points" ? "msc-competition-create-scoring-step" : ""} ${currentGuidedKey === "match_format" ? "msc-competition-create-match-step" : ""} ${currentGuidedKey === "recap" ? "msc-competition-create-recap-step" : ""} ${currentGuidedKey.startsWith("pools_") ? "msc-competition-create-pool-step" : ""}`}
         style={{
           padding: 16,
-          paddingBottom: 96,
+          paddingBottom: 16,
           "--msc-comp-accent": primary,
           "--msc-comp-accent-soft": primary + "24",
           color: "#f5f5f7",
           background: `radial-gradient(circle at top, ${primaryAura} 0, rgba(10,10,14,0) 40%), radial-gradient(circle at 40% 0%, rgba(40,40,56,0.65), rgba(5,5,8,1) 55%, rgba(0,0,0,1) 100%)`,
           minHeight: "100vh",
+          boxSizing: "border-box",
         } as React.CSSProperties}
       >
         <div className="msc-landscape-header msc-competition-create-header">
@@ -5309,7 +5391,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         <div className="mss-comp-guided-step-scroll" key={currentGuidedKey} role="region" tabIndex={0}
           aria-label={`Contenu défilant de l’étape ${guidedStepSafe + 1} : ${guidedSteps[guidedStepSafe]}`} >
         {currentGuidedKey === "type" ? (
-          <Section title={guidedStepTitle("type", "Type de compétition")} subtitle={isLeague ? "Choisir un nom de ligue" : "Choisir un nom de tournoi"} accent={primary} watermark={kindWatermark}>
+          <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("type", "Type de compétition")} subtitle={isLeague ? "Choisir un nom de ligue" : "Choisir un nom de tournoi"} accent={primary} watermark={kindWatermark}>
             <div style={{ display: "grid", gap: 14 }}>
               <div>
                 <TextInput value={name} onChange={(e: any) => setName(e.target.value)} placeholder={isLeague ? "Nom de la ligue" : "Nom du tournoi"} />
@@ -5328,7 +5410,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         ) : null}
 
         {currentGuidedKey === "identity" ? (
-          <Section title={guidedStepTitle("identity", "Identité visuelle")} subtitle="" accent={primary} watermark={kindWatermark}>
+          <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("identity", "Identité visuelle")} subtitle="" accent={primary} watermark={kindWatermark}>
             <div style={{ display: "grid", gap: 12, gridTemplateColumns: "1fr 1fr" }}>
               <IdentityImageCard
                 label="LOGO"
@@ -5345,7 +5427,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         ) : null}
 
         {currentGuidedKey === "participantKind" ? (
-          <Section title={guidedStepTitle("participantKind", "Solo ou équipe")} subtitle="" accent={primary} watermark={kindWatermark}>
+          <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("participantKind", "Solo ou équipe")} subtitle="" accent={primary} watermark={kindWatermark}>
             <div style={{ display: "grid", gap: 12, gridTemplateColumns: "1fr 1fr" }}>
               <ParticipantIconChoice active={participantKind === "solo"} kind="solo" onClick={() => setParticipantChoice("solo")} />
               <ParticipantIconChoice active={participantKind === "teams"} kind="teams" onClick={() => setParticipantChoice("teams")} />
@@ -5367,7 +5449,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         ) : null}
 
         {currentGuidedKey === "participants" ? (
-          <Section title={guidedStepTitle("participants", "Participants")} subtitle={participantKind === "teams" ? "Sélectionne ou prépare les équipes / joueurs." : "Sélectionne les joueurs."} accent={primary} watermark={kindWatermark}>
+          <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("participants", "Participants")} subtitle={participantKind === "teams" ? "Sélectionne ou prépare les équipes / joueurs." : "Sélectionne les joueurs."} accent={primary} watermark={kindWatermark}>
             <div style={{marginBottom:10,padding:"10px 11px",borderRadius:14,border:`1px solid ${primary}55`,background:"rgba(5,8,13,.96)",boxShadow:"0 8px 24px rgba(0,0,0,.28)"}}>
               <div style={{fontSize:10.5,fontWeight:1000,color:primary}}>👥 C’EST ICI QUE TU AJOUTES LES JOUEURS</div>
               <div style={{marginTop:4,fontSize:9.5,lineHeight:1.42,opacity:.78}}>{competitionScope === "online" && enrollmentPolicy !== "fixed" ? "Tu peux ajouter des inscrits de départ ou publier sans joueur : les comptes ONLINE pourront ensuite rejoindre selon la politique d’inscription choisie." : (isParticipantlessLeague || isChallengeParticipantless) ? "Cette formule accepte aussi une création sans joueur, mais tu pourras ensuite ajouter/inviter les participants depuis la page Administration de la compétition." : isChallengePerformanceCompetition ? "Ajoute au moins un participant maintenant. Tu pourras compléter le plateau ensuite depuis la page hôte / Administration sans générer de faux matchs." : "Sélectionne maintenant au moins deux participants. Le créateur pourra ensuite les gérer depuis la page Administration de la compétition."}</div>
@@ -5655,7 +5737,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         ) : null}
 
         {currentGuidedKey === "mode" ? (
-          <Section title={guidedStepTitle("mode", "Mode de jeu")} subtitle="Choisis d’abord le mode de jeu : le format de compétition proposé à l’étape suivante s’adaptera automatiquement." accent={primary} watermark={kindWatermark}>
+          <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("mode", "Mode de jeu")} subtitle="Choisis d’abord le mode de jeu : le format de compétition proposé à l’étape suivante s’adaptera automatiquement." accent={primary} watermark={kindWatermark}>
             <div style={{ display: "grid", gap: 12 }}>
               {!lockedSportMode ? (
                 <>
@@ -5698,7 +5780,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         ) : null}
 
         {currentGuidedKey === "format" ? (
-          <Section title={guidedStepTitle("format", "Format")} subtitle={mode === "challenge" ? "Choisis le moteur de compétition Challenge. Les formats de matchs classiques ne sont utilisés que pour Confrontations." : isLeague ? "Choisis le rythme de la ligue." : "Choisis la structure du tournoi."} accent={primary} watermark={kindWatermark}>
+          <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("format", "Format")} subtitle={mode === "challenge" ? "Choisis le moteur de compétition Challenge. Les formats de matchs classiques ne sont utilisés que pour Confrontations." : isLeague ? "Choisis le rythme de la ligue." : "Choisis la structure du tournoi."} accent={primary} watermark={kindWatermark}>
             <div style={{ display: "grid", gap: 10 }}>
               {mode === "challenge" ? (
                 <>
@@ -5789,7 +5871,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         ) : null}
 
         {(["pools_setup", "pools_hats", "pools_draw"] as const).includes(currentGuidedKey as any) ? (
-          <Section title={guidedStepTitle(currentGuidedKey, guidedStepLabels[currentGuidedKey])}
+          <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle(currentGuidedKey, guidedStepLabels[currentGuidedKey])}
             subtitle={currentGuidedKey === "pools_setup" ? "Choisis les poules et les têtes de série."
               : currentGuidedKey === "pools_hats" ? "Une étape courte pour composer les chapeaux."
               : "Tirage modifiable, avec respect des chapeaux de niveau."}
@@ -5818,13 +5900,13 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           </Section>
         ) : null}
 
-        {currentGuidedKey === "pools_scoring" ? (
-          <Section title={guidedStepTitle("pools_scoring", "Points, classement et qualification")}
-            subtitle="Les règles choisies s'appliquent au classement affiché et déterminent les joueurs qualifiés pour le KO."
+        {(currentGuidedKey === "pools_points" || currentGuidedKey === "pools_scoring") ? (
+          <Section onInfo={()=>openInfo("guided_help")} title={currentGuidedKey === "pools_points" ? guidedStepTitle("pools_points", "Barème des poules") : guidedStepTitle("pools_scoring", "Classement et qualification")}
+            subtitle={currentGuidedKey === "pools_points" ? "Choisis les points attribués à chaque résultat. Un seul objectif sur cet écran." : "Classement, départage et nombre de qualifiés : tous les réglages de la phase finale."}
             accent={primary} watermark={kindWatermark}>
             <div className="mss-comp-scoring-layout">
-              <div className="mss-comp-scoring-card">
-                <strong>Points par résultat</strong>
+              {currentGuidedKey === "pools_points" ? <div className="mss-comp-scoring-card">
+                <div className="mss-comp-setting-title"><strong>Points par résultat</strong><InfoIconButton onClick={()=>openInfo("pool_points")}/></div>
                 <div className="mss-comp-scoring-results">
                   {([
                     { key:"winPoints" as const, label:"VICTOIRE", choices:[2,3,4,5] },
@@ -5842,9 +5924,9 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                     </div>
                   </div>)}
                 </div>
-              </div>
-              <div className="mss-comp-scoring-card">
-                <strong>Ordre du classement</strong>
+              </div> : null}
+              {currentGuidedKey === "pools_scoring" ? <><div className="mss-comp-scoring-card">
+                <div className="mss-comp-setting-title"><strong>Ordre du classement</strong><InfoIconButton onClick={()=>openInfo("pool_ranking")}/></div>
                 <div className="mss-comp-scoring-choices">
                   {([
                     {id:"points",label:"Points obtenus"},
@@ -5857,7 +5939,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </div>
               </div>
               <div className="mss-comp-scoring-card">
-                <strong>Départage en cas d'égalité</strong>
+                <div className="mss-comp-setting-title"><strong>Départage en cas d'égalité</strong><InfoIconButton onClick={()=>openInfo("pool_tiebreak")}/></div>
                 <div className="mss-comp-scoring-choices">
                   {([
                     {id:"difference",label:"Différence de scores"},
@@ -5871,7 +5953,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </div>
               </div>
               <div className="mss-comp-scoring-card">
-                <strong>Qualification pour la phase finale</strong>
+                <div className="mss-comp-setting-title"><strong>Qualification pour la phase finale</strong><InfoIconButton onClick={()=>openInfo("pool_qualifiers")}/></div>
                 <p>Les mieux classés de chaque poule accèdent au tableau KO.</p>
                 <div className="mss-comp-scoring-choices">
                   {Array.from({length:Math.max(1,Math.floor(groupPreviewPlayers.length/Math.max(1,computedGroups)))},
@@ -5884,13 +5966,68 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   {Math.min(qualifiersPerGroup,Math.max(1,Math.floor(groupPreviewPlayers.length/Math.max(1,computedGroups))))*computedGroups}
                   {" "}places qualificatives au maximum · {computedGroups} poules
                 </p>
+              </div></> : null}
+            </div>
+          </Section>
+        ) : null}
+
+        {currentGuidedKey === "consolation" ? (
+          <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("consolation", "Phase Consolante")}
+            subtitle="Une seconde compétition indépendante pour les joueurs éliminés en poules."
+            accent={primary} watermark={kindWatermark}>
+            <div className="mss-comp-consolation-config">
+              <div className="mss-comp-consolation-header">
+                <div className="mss-comp-setting-title"><strong>Organiser une Consolante ?</strong><InfoIconButton onClick={()=>openInfo("cons_on")}/></div>
+                <div className="mss-comp-consolation-options">
+                  <button type="button" className={repechageEnabled ? "selected" : ""} onClick={()=>setRepechageEnabled(true)}>Oui</button>
+                  <button type="button" className={!repechageEnabled ? "selected" : ""} onClick={()=>setRepechageEnabled(false)}>Non</button>
+                </div>
               </div>
+              {repechageEnabled ? <>
+                <label className="mss-comp-consolation-field">Nom de la phase
+                  <input value={consolationName} maxLength={70} onChange={(event)=>setConsolationName(event.target.value)} placeholder="Consolante" />
+                </label>
+                <div className="mss-comp-consolation-card"><div className="mss-comp-setting-title"><strong>Qui participe ?</strong><InfoIconButton onClick={()=>openInfo("cons_entry")}/></div><p>Les qualifiés restent exclusivement dans le tableau principal.</p>
+                  <div className="mss-comp-consolation-options">
+                    <button type="button" className={consolationEntry==="all"?"selected":""} onClick={()=>setConsolationEntry("all")}>Tous les non-qualifiés</button>
+                    <button type="button" className={consolationEntry==="last_per_group"?"selected":""} onClick={()=>setConsolationEntry("last_per_group")}>Derniers de chaque poule</button>
+                  </div>
+                  {consolationEntry==="last_per_group"?<div className="mss-comp-consolation-options">
+                    {Array.from({length:Math.max(1,Math.floor(groupPreviewPlayers.length/Math.max(1,computedGroups))-qualifiersPerGroup)},(_,i)=>i+1).map(n=><button type="button" key={n} className={consolationBottom===n?"selected":""} onClick={()=>setConsolationBottom(n)}>{n} / poule</button>)}
+                  </div>:null}
+                </div>
+                <div className="mss-comp-consolation-card"><div className="mss-comp-setting-title"><strong>Format de la Consolante</strong><InfoIconButton onClick={()=>openInfo("cons_format")}/></div>
+                  <div className="mss-comp-consolation-options">
+                    <button type="button" className={consolationFormat==="single_elim"?"selected":""} onClick={()=>setConsolationFormat("single_elim")}>Tableau à élimination directe</button>
+                    <button type="button" className={consolationFormat==="round_robin"?"selected":""} onClick={()=>setConsolationFormat("round_robin")}>Championnat · chacun contre chacun</button>
+                  </div>
+                  {consolationFormat==="round_robin"?<div className="mss-comp-consolation-options">
+                    <button type="button" className={consolationRounds===1?"selected":""} onClick={()=>setConsolationRounds(1)}>Aller simple</button>
+                    <button type="button" className={consolationRounds===2?"selected":""} onClick={()=>setConsolationRounds(2)}>Aller / retour</button>
+                  </div>:null}
+                </div>
+                <div className="mss-comp-consolation-card"><div className="mss-comp-setting-title"><strong>Répartition des participants</strong><InfoIconButton onClick={()=>openInfo("cons_draw")}/></div>
+                  <div className="mss-comp-consolation-options">
+                    <button type="button" className={consolationDraw==="by_group"?"selected":""} onClick={()=>setConsolationDraw("by_group")}>Poules différentes</button>
+                    <button type="button" className={consolationDraw==="by_rank"?"selected":""} onClick={()=>setConsolationDraw("by_rank")}>Têtes de série (fort / faible)</button>
+                    <button type="button" className={consolationDraw==="same_group"?"selected":""} onClick={()=>setConsolationDraw("same_group")}>Même poule en priorité</button>
+                    <button type="button" className={consolationDraw==="random"?"selected":""} onClick={()=>setConsolationDraw("random")}>Tirage libre</button>
+                  </div>
+                  <p className="mss-comp-consolation-draw-note">{consolationFormat === "round_robin" ? "En championnat, chaque joueur affronte tous les autres ; ce choix détermine uniquement l'ordre initial des rencontres." : consolationDraw === "by_group" ? "Le tirage privilégie les joueurs issus de poules différentes au premier tour." : consolationDraw === "same_group" ? "Revanche des poules : le tirage regroupe d'abord les joueurs de la même poule." : consolationDraw === "by_rank" ? "Les joueurs les mieux classés sont opposés aux moins bien classés." : "Toutes les rencontres du premier tour sont tirées au sort."}</p>
+                </div>
+                {consolationFormat === "round_robin" ? <div className="mss-comp-consolation-card"><div className="mss-comp-setting-title"><strong>Barème du championnat Consolante</strong><InfoIconButton onClick={()=>openInfo("cons_standings")}/></div>
+                  {([ ["winPoints", "Victoire", [2,3,4,5]], ["drawPoints","Nul",[0,1,2]], ["lossPoints","Défaite",[0,1,2]] ] as const).map(([field,label,values])=><div key={field} className="mss-comp-consolation-points"><span>{label}</span><div className="mss-comp-consolation-options">{values.map(value=><button type="button" className={consolationStandingsRules[field]===value?"selected":""} key={value} onClick={()=>setConsolationStandingsRules(prev=>({...prev,[field]:value}))}>{value} pt{value>1?"s":""}</button>)}</div></div>)}
+                  <strong>Critère de classement</strong><div className="mss-comp-consolation-options">{([ ["points","Points"],["wins","Victoires"],["difference","Différence de scores"] ] as const).map(([value,label])=><button type="button" key={value} className={consolationStandingsRules.ranking===value?"selected":""} onClick={()=>setConsolationStandingsRules(prev=>({...prev,ranking:value}))}>{label}</button>)}</div>
+                  <strong>Départage</strong><div className="mss-comp-consolation-options">{([ ["head_to_head","Confrontations"],["difference","Différence de scores"],["wins","Victoires"],["scored","Scores marqués"] ] as const).map(([value,label])=><button type="button" key={value} className={consolationStandingsRules.tieBreak===value?"selected":""} onClick={()=>setConsolationStandingsRules(prev=>({...prev,tieBreak:value}))}>{label}</button>)}</div>
+                </div> : null}
+                <div className="mss-comp-consolation-info" role="status">La Consolante démarre automatiquement une fois toutes les poules terminées. Ses résultats ne changent ni les qualifiés ni le tableau final principal.</div>
+              </>:<div className="mss-comp-consolation-info">La compétition conserve uniquement sa phase finale principale.</div>}
             </div>
           </Section>
         ) : null}
 
         {currentGuidedKey === "rules" ? (
-          <Section title={guidedStepTitle("rules", "Règles")} subtitle={`Réglages du mode ${mode ? MODE_LABEL[mode] : sportLabel}. Le mode et le format sont déjà fixés aux étapes précédentes.`} accent={primary} watermark={kindWatermark}>
+          <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("rules", "Règles")} subtitle={`Réglages du mode ${mode ? MODE_LABEL[mode] : sportLabel}. Le mode et le format sont déjà fixés aux étapes précédentes.`} accent={primary} watermark={kindWatermark}>
             <div style={{ display: "grid", gap: 14 }}>
               {mode === "challenge" ? renderChallengeExerciseEditor() : null}
 
@@ -5924,13 +6061,13 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         ) : null}
 
         {currentGuidedKey === "match_format" ? (
-          <Section title={guidedStepTitle("match_format", "Format des rencontres")}
+          <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("match_format", "Format des rencontres")}
             subtitle="Réglages de compétition : manches, tours de poules et phase finale. Chaque bloc reste accessible dans cette étape."
             accent={primary} watermark={kindWatermark}>
             <div className="mss-comp-match-settings">
               {!isPetanque ? (
                 <div>
-                  <RowTitle label="Best-of" />
+                  <div className="mss-comp-setting-title"><RowTitle label="Best-of"/><InfoIconButton onClick={()=>openInfo("bestof")}/></div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     {tournamentBestOfOptions.map((v) => <NeonPill key={v} active={bestOf === v} label={`BO${v}`} onClick={() => setBestOf(v)} primary={primary} />)}
                   </div>
@@ -5971,9 +6108,27 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </div>
               ) : null}
 
+              {format === "groups_ko" && consolationConfig.enabled ? (
+                <div className="mss-comp-match-consolante">
+                  <div className="mss-comp-setting-title"><RowTitle label="Consolante · format des rencontres"/><InfoIconButton onClick={()=>openInfo("cons_matches")}/></div>
+                  <p>Règles de manches indépendantes du tournoi principal.</p>
+                  <div className="mss-comp-consolation-options">
+                    <button type="button" className={consolationBestOf === null ? "selected" : ""} onClick={()=>setConsolationBestOf(null)}>Même BO que le tournoi</button>
+                    {[1,3,5,7].map(value=><button type="button" key={value} className={consolationBestOf === value ? "selected" : ""} onClick={()=>setConsolationBestOf(value)}>BO{value}</button>)}
+                  </div>
+                  <div className="mss-comp-setting-title"><strong>Conditions de sortie X01</strong><InfoIconButton onClick={()=>openInfo("cons_finish")}/></div>
+                  <div className="mss-comp-consolation-options">
+                    <button type="button" className={consolationMatchRules === "inherit" ? "selected" : ""} onClick={()=>setConsolationMatchRules("inherit")}>Même sortie</button>
+                    <button type="button" className={consolationMatchRules === "simple" ? "selected" : ""} onClick={()=>setConsolationMatchRules("simple")}>Simple OUT</button>
+                    <button type="button" className={consolationMatchRules === "double" ? "selected" : ""} onClick={()=>setConsolationMatchRules("double")}>Double OUT</button>
+                  </div>
+                  <small>Les réglages Consolante s'appliquent uniquement aux matchs de cette phase.</small>
+                </div>
+              ) : null}
+
               {(format === "round_robin" || format === "groups_ko") ? (
                 <div>
-                  <RowTitle label="Tours" />
+                  <div className="mss-comp-setting-title"><RowTitle label="Tours"/><InfoIconButton onClick={()=>openInfo("rrRounds")}/></div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     {[1, 2, 3, 4, 5].map((n) => <NeonPill key={n} active={rrRounds === n} label={`${n} tour${n > 1 ? "s" : ""}`} onClick={() => setRrRounds(n)} primary={primary} />)}
                   </div>
@@ -5990,7 +6145,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
               {format !== "round_robin" ? (
                 <div>
-                  <RowTitle label="Bracket" />
+                  <div className="mss-comp-setting-title"><RowTitle label="Tableau final · taille"/><InfoIconButton onClick={()=>openInfo("bracket")}/></div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <NeonPill active={bracketAuto} label="Auto" onClick={() => setBracketAuto(true)} primary={primary} />
                     <NeonPill active={!bracketAuto} label="Manuel" onClick={() => setBracketAuto(false)} primary={primary} />
@@ -6005,7 +6160,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         ) : null}
 
         {currentGuidedKey === "multiRules" ? (
-          <Section title={guidedStepTitle("multiRules", "Barème MULTI")} subtitle="Configure simplement les places récompensées. Les places au-delà marqueront 0 point." accent={primary} watermark={kindWatermark}>
+          <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("multiRules", "Barème MULTI")} subtitle="Configure simplement les places récompensées. Les places au-delà marqueront 0 point." accent={primary} watermark={kindWatermark}>
             <div style={{ display: "grid", gap: 14 }}>
               <div>
                 <RowTitle label="Places qui marquent des points" />
@@ -6053,7 +6208,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         ) : null}
 
         {currentGuidedKey === "recap" ? (
-          <Section title={guidedStepTitle("recap", "Récapitulatif")}
+          <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("recap", "Récapitulatif")}
             subtitle="Vérifie les paramètres, les joueurs et les poules avant validation."
             accent={primary} watermark={kindWatermark}>
             <div className="mss-comp-recap-layout">
@@ -6086,6 +6241,16 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   <span>Qualification : {qualifiersPerGroup} joueur(s) par poule</span>
                 </div>
               ) : null}
+              {format === "groups_ko" && !isLeague && !isPetanque ? <div className="mss-comp-recap-scoring">
+                <strong>CONSOLANTE</strong>
+                <span>{consolationConfig.enabled ? consolationConfig.name : "Désactivée"}</span>
+                {consolationConfig.enabled ? <>
+                  <span>{consolationEntry === "all" ? "Tous les non-qualifiés" : `${consolationBottom} derniers par poule`}</span>
+                  <span>{consolationFormat === "single_elim" ? "Élimination directe" : `Championnat ${consolationRounds === 2 ? "aller-retour" : "aller simple"}`}</span>
+                  <span>{consolationDraw === "random" ? "Tirage aléatoire" : consolationDraw === "by_rank" ? "Selon le classement" : consolationDraw === "same_group" ? "Même poule" : "Poules différentes"}</span>
+                  <span>Rencontres : {consolationBestOf == null ? `BO${bestOf} (tournoi)` : `BO${consolationBestOf}`} · {consolationMatchRules === "inherit" ? "Sortie identique" : consolationMatchRules === "double" ? "Double OUT" : "Simple OUT"}</span>
+                </> : null}
+              </div> : null}
               {format === "groups_ko" && !isLeague && !isPetanque ? (
                 <div className="mss-comp-recap-draw">
                   <div className="mss-comp-recap-section-heading">
@@ -7051,7 +7216,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           </>
         ) : null}
 
-        <RowTitle label="Repêchage" />
+        <RowTitle label={format === "groups_ko" && !isPetanque ? "Consolante des éliminés de poules" : "Repêchage"} />
         <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 10, alignItems: "center" }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <NeonPill active={repechageEnabled} label="ON" onClick={() => setRepechageEnabled(true)} primary={primary} />
@@ -7059,6 +7224,30 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           </div>
           <InfoIconButton onClick={() => openInfo("repechage")} />
         </div>
+        {format === "groups_ko" && !isPetanque && repechageEnabled ? <div className="mss-comp-consolation-config">
+          <label className="mss-comp-consolation-field">Nom de la phase
+            <input maxLength={70} value={consolationName} onChange={event=>setConsolationName(event.target.value)}/>
+          </label>
+          <div className="mss-comp-consolation-card"><strong>Participants</strong>
+            <div className="mss-comp-consolation-options">
+              <button type="button" className={consolationEntry==="all"?"selected":""} onClick={()=>setConsolationEntry("all")}>Tous les non-qualifiés</button>
+              <button type="button" className={consolationEntry==="last_per_group"?"selected":""} onClick={()=>setConsolationEntry("last_per_group")}>Derniers par poule</button>
+              {consolationEntry==="last_per_group" ? <input type="number" min={1} max={Math.max(1,Math.floor(groupPreviewPlayers.length/Math.max(1,computedGroups))-qualifiersPerGroup)} value={consolationBottom} onChange={e=>setConsolationBottom(Math.max(1,Number(e.target.value)||1))} aria-label="Derniers joueurs par poule"/> : null}
+            </div>
+          </div>
+          <div className="mss-comp-consolation-card"><strong>Format</strong><div className="mss-comp-consolation-options">
+            <button type="button" className={consolationFormat==="single_elim"?"selected":""} onClick={()=>setConsolationFormat("single_elim")}>Élimination directe</button>
+            <button type="button" className={consolationFormat==="round_robin"?"selected":""} onClick={()=>setConsolationFormat("round_robin")}>Championnat</button>
+            {consolationFormat==="round_robin" ? <button type="button" onClick={()=>setConsolationRounds(consolationRounds===1?2:1)}>{consolationRounds===1?"Aller simple":"Aller / retour"}</button> : null}
+          </div></div>
+          {consolationFormat === "round_robin" ? <div className="mss-comp-consolation-card"><strong>Barème des rencontres</strong>
+            <div className="mss-comp-consolation-options">{([ ["winPoints","Victoire"],["drawPoints","Nul"],["lossPoints","Défaite"] ] as const).map(([field,label])=><label key={field}>{label} <input type="number" min={0} max={20} value={consolationStandingsRules[field]} onChange={event=>setConsolationStandingsRules(prev=>({...prev,[field]:Math.min(20,Math.max(0,Number(event.target.value)||0))}))}/></label>)}</div>
+            <div className="mss-comp-consolation-options">{([ ["points","Points"],["wins","Victoires"],["difference","Différence"] ] as const).map(([value,label])=><button type="button" key={value} className={consolationStandingsRules.ranking===value?"selected":""} onClick={()=>setConsolationStandingsRules(prev=>({...prev,ranking:value}))}>{label}</button>)}</div>
+          </div> : null}
+          <div className="mss-comp-consolation-card"><strong>Tirage</strong><div className="mss-comp-consolation-options">
+            {([ ["by_group","Croisement des poules"], ["by_rank","Classement"], ["random","Aléatoire"] ] as const).map(([v,label])=><button type="button" key={v} className={consolationDraw===v?"selected":""} onClick={()=>setConsolationDraw(v)}>{label}</button>)}
+          </div></div>
+        </div> : null}
 
         {/* Auto-fill (hors pétanque uniquement) */}
         {!isPetanque ? (

@@ -1,7 +1,8 @@
+// @ts-nocheck
+import {onlineReplayRules,onlineReplaySubmission,compareOnlineBenchmark} from '../../../../src/lib/challengeOnlineReplay.ts';
 import {arcadeOnlineSubmission,arcadeOnlineMin,isReplayOnlineTarget,parseArcadeOnlineKey} from '../../../../src/lib/challengeArcadeOnline.ts';
 import {impactSubmission} from '../../../../src/lib/challengeImpactSubmission.ts';
 import {fishSubmission} from '../../../../src/lib/challengeFishSubmission.ts';
-// @ts-nocheck
 // Challenge Online — Cloudflare D1 (index) + R2 (détail meilleure partie).
 // Supabase reste utilisé pour l'authentification et, pendant la transition,
 // comme source de migration lazy des anciens classements/détails.
@@ -590,6 +591,67 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
     const db = env.CHALLENGE_DB;
     const identity = await resolveIdentity(request, env);
 
+    if (parts[0] === 'duels') {
+      const uid=identity.userId;
+      if(method==='GET' && parts.length===1){
+        const page=Math.max(0,Math.min(10000,int(new URL(request.url).searchParams.get('page'),0)));
+        const list=await db.prepare(`SELECT * FROM challenge_online_duels WHERE sender_id=?1 OR recipient_id=?1 ORDER BY created_at DESC,id DESC LIMIT 9 OFFSET ?2`).bind(uid,page*8).all();
+        const rows=list.results||[];return json({ok:true,userId:uid,duels:rows.slice(0,8),hasMore:rows.length>8});
+      }
+      if(method==='POST' && parts.length===1){
+        const body:any=await request.json();const r=onlineReplayRules(body.target),recipient=clean(body.recipientId);
+        if(!r||!recipient||recipient===uid)return json({ok:false,code:'duel_invalid',error:'Règlement ou adversaire invalide.'},400);
+        const key=objectiveKey(objectiveFrom(r));
+        const [mine,other,pending]=await Promise.all([
+          db.prepare(`SELECT * FROM challenge_best_scores WHERE objective_key=?1 AND scope_key='public' AND user_id=?2`).bind(key,uid).first(),
+          db.prepare(`SELECT * FROM challenge_best_scores WHERE objective_key=?1 AND scope_key='public' AND user_id=?2`).bind(key,recipient).first(),
+          db.prepare(`SELECT COUNT(*) AS n FROM challenge_online_duels WHERE sender_id=?1 AND status='pending'`).bind(uid).first(),
+        ]);
+        if(!mine||!other)return json({ok:false,code:'duel_record_required',error:'Les deux joueurs doivent avoir publié un résultat pour ce règlement.'},400);
+        const existing=await db.prepare(`SELECT id FROM challenge_online_duels WHERE sender_id=?1 AND recipient_id=?2 AND objective_key=?3 AND status='pending'`).bind(uid,recipient,key).first();
+        if(existing)return json({ok:true,id:existing.id,existing:true});
+        if(Number(pending?.n||0)>=30)return json({ok:false,code:'duel_limit',error:'Limite de 30 défis en attente atteinte.'},429);
+        // A public row alone is not evidence that the benchmark was checked.
+        // Legacy unverified scores remain visible, but cannot seed a verified duel.
+        const detail=await readDetail(env.USER_DATA_BUCKET,clean(mine.stats_key)||null);
+        const proof=detail?.performance?.stats;
+        const validVersion=proof&&(proof.arcadeEvidenceVersion===1||proof.impactEvidenceVersion===1||proof.chainEvidenceVersion===1||proof.fishEvidenceVersion===1);
+        if(!validVersion||detail.source!=='cloudflare'||detail.objective?.objectiveKey!==key||detail.objective?.scopeKey!=='public'||detail.performance?.userId!==uid||detail.performance?.matchId!==mine.best_match_id||Number(detail.performance?.score)!==Number(mine.score))return json({ok:false,code:'duel_verified_record_required',error:'Votre record doit avoir un journal validé par le serveur. Publiez une nouvelle performance compatible.'},400);
+
+        const id=crypto.randomUUID();
+        await db.prepare(`INSERT OR IGNORE INTO challenge_online_duels(id,sender_id,recipient_id,sender_name,recipient_name,target,objective_key,benchmark_match_id,benchmark_score,benchmark_accuracy,benchmark_streak,benchmark_darts,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)`).bind(id,uid,recipient,mine.display_name,other.display_name,r.target,key,mine.best_match_id,mine.score,mine.accuracy,mine.best_streak,mine.darts,nowIso()).run();
+        const created=await db.prepare(`SELECT id FROM challenge_online_duels WHERE sender_id=?1 AND recipient_id=?2 AND objective_key=?3 AND status='pending'`).bind(uid,recipient,key).first();
+        return json({ok:true,id:created?.id||id});
+      }
+      if(method==='POST' && ['finish','decline','cancel'].includes(parts[1]||'')){
+        const body:any=await request.json();const id=clean(body.duelId);
+        const duel:any=await db.prepare(`SELECT * FROM challenge_online_duels WHERE id=?1 AND (sender_id=?2 OR recipient_id=?2)`).bind(id,uid).first();
+        if(!duel)return json({ok:false,code:'duel_not_found'},404);
+        const action=parts[1];
+        if((action==='cancel'?duel.sender_id:duel.recipient_id)!==uid)return json({ok:false,code:'duel_forbidden'},403);
+        if(action==='finish'&&duel.status==='completed'&&duel.response_match_id===safe(body.matchId).slice(0,160))return json({ok:true,duel});
+        if(duel.status!=='pending')return json({ok:false,code:'duel_closed',error:'Ce défi est déjà clôturé.'},409);
+        if(action!=='finish'){
+          const status=action==='cancel'?'cancelled':'declined';
+          const result=await db.prepare(`UPDATE challenge_online_duels SET status=?1,completed_at=?2 WHERE id=?3 AND status='pending'`).bind(status,nowIso(),id).run();
+          if(!result.meta.changes)return json({ok:false,code:'duel_closed'},409);
+          return json({ok:true});
+        }
+        if(body.expectedUserId!==uid||body.target!==duel.target)return json({ok:false,code:'duel_configuration_changed'},400);
+        const matchId=safe(body.matchId).slice(0,160);if(!matchId)return json({ok:false,code:'match_id_required'},400);
+        const used=await db.prepare(`SELECT id FROM challenge_online_duels WHERE recipient_id=?1 AND response_match_id=?2 AND id<>?3`).bind(uid,matchId,id).first();
+        if(used)return json({ok:false,code:'duel_match_used',error:'Cette partie a déjà servi de réponse à un autre défi.'},409);
+        const r=onlineReplayRules(duel.target);if(!r||objectiveKey(objectiveFrom(r))!==duel.objective_key)return json({ok:false,code:'duel_invalid'},400);
+        const result=onlineReplaySubmission(r.target,body);
+        const cmp=compareOnlineBenchmark(r.target,result,{score:duel.benchmark_score,accuracy:duel.benchmark_accuracy,bestStreak:duel.benchmark_streak,darts:duel.benchmark_darts});
+        const outcome=cmp<0?'recipient':cmp>0?'sender':'draw';
+        const write=await db.prepare(`UPDATE challenge_online_duels SET status='completed',response_match_id=?1,response_score=?2,response_accuracy=?3,response_streak=?4,response_darts=?5,outcome=?6,completed_at=?7 WHERE id=?8 AND recipient_id=?9 AND status='pending' AND NOT EXISTS(SELECT 1 FROM challenge_online_duels AS used WHERE used.recipient_id=?9 AND used.response_match_id=?1 AND used.id<>?8)`).bind(matchId,result.score,result.accuracy,result.bestStreak,result.darts,outcome,nowIso(),id,uid).run();
+        if(!write.meta.changes)return json({ok:false,code:'duel_closed'},409);
+        return json({ok:true,duel:await db.prepare(`SELECT * FROM challenge_online_duels WHERE id=?1 AND recipient_id=?2`).bind(id,uid).first()});
+      }
+      return json({ok:false,code:'duel_route_invalid'},404);
+    }
+
     if (method === 'POST' && parts[0] === 'profile') {
       const body: any = await request.json().catch(() => ({}));
       const displayName = clean(body?.displayName);
@@ -649,16 +711,37 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       const result=await submitScope(env,db,env.USER_DATA_BUCKET,identity,input,objectiveFrom(input),'public');
       return json({ok:true,...result});
     }
+    if(method==='POST' && parts[0]==='publish-rules'){
+      const body:any=await request.json();const r=onlineReplayRules(body.target);
+      if(!r)return json({ok:false,code:'rules_not_supported',error:'Ce règlement ne peut pas être publié.'},400);
+      const key=objectiveKey(objectiveFrom(r));
+      const existing=await db.prepare('SELECT objective_key FROM challenge_public_rules WHERE objective_key=?1').bind(key).first();
+      if(existing)return json({ok:true,target:r.target,existing:true});
+      const count=await db.prepare('SELECT COUNT(*) AS n FROM challenge_public_rules WHERE created_by=?1').bind(identity.userId).first();
+      if(Number(count?.n||0)>=50)return json({ok:false,code:'rules_publish_limit',error:'Limite de 50 règlements publiés par compte.'},429);
+      await db.prepare(`INSERT OR IGNORE INTO challenge_public_rules(objective_key,target,rule,visits,created_by,created_at) VALUES(?1,?2,?3,?4,?5,?6)`).bind(key,r.target,r.rule,r.visits,identity.userId,nowIso()).run();
+      return json({ok:true,target:r.target});
+    }
     if (method === 'GET' && parts[0] === 'catalog') {
       const url=new URL(request.url),mode=clean(url.searchParams.get('mode'),'all');
       const page=Math.max(0,Math.min(100000,int(url.searchParams.get('page'),0))),pageSize=8;
-      let where='scope_key=\'public\'',values:any[]=[];
+      let where='1=1',values:any[]=[];
       const classicPrefixes:Record<string,string>={clock:'clock-', 'half-it':'halfit-',sequence:'sequence-',grouping:'grouping-',jdc:'jdc-challenge',doubles8:'doubles8'};
       if(mode==='classic'){where+=" AND (target IN ('bull','bull25','bull50','any-double','any-triple') OR target IN ('1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20'))";}
       else if(Object.prototype.hasOwnProperty.call(classicPrefixes,mode)){where+=' AND target LIKE ?';values.push(classicPrefixes[mode]+'%');}
       else if(mode.startsWith('arcade:')&&/^[a-z0-9-]+$/.test(mode.slice(7))){where+=' AND (target LIKE ? OR target LIKE ?)';values.push('arcade-'+mode.slice(7)+'-%','arcade-v1-'+mode.slice(7)+'--%');}
       else if(mode!=='all')return json({ok:false,code:'catalog_mode_invalid'},400);
-      const rows=await db.prepare(`SELECT objective_key,target,rule,visits,COUNT(*) AS participants,SUM(played_count) AS attempts,MIN(score) AS min_score,MAX(score) AS max_score FROM challenge_best_scores WHERE ${where} GROUP BY objective_key,target,rule,visits ORDER BY participants DESC,objective_key ASC LIMIT ? OFFSET ?`).bind(...values,pageSize+1,page*pageSize).all();
+      let rows;
+      try{
+        rows=await db.prepare(`WITH available AS (
+          SELECT objective_key,target,rule,visits,COUNT(*) AS participants,SUM(played_count) AS attempts,MIN(score) AS min_score,MAX(score) AS max_score,0 AS shared FROM challenge_best_scores WHERE scope_key='public' GROUP BY objective_key,target,rule,visits
+          UNION ALL SELECT objective_key,target,rule,visits,0,0,NULL,NULL,1 FROM challenge_public_rules
+        ) SELECT objective_key,target,rule,visits,SUM(participants) AS participants,SUM(attempts) AS attempts,MIN(min_score) AS min_score,MAX(max_score) AS max_score,MAX(shared) AS shared FROM available WHERE ${where} GROUP BY objective_key,target,rule,visits ORDER BY participants DESC,objective_key ASC LIMIT ? OFFSET ?`).bind(...values,pageSize+1,page*pageSize).all();
+      }catch(error){
+        // Preserve the existing catalogue during a rolling deployment before D1 migration.
+        if(!String(error?.message||error).includes('no such table: challenge_public_rules'))throw error;
+        rows=await db.prepare(`SELECT objective_key,target,rule,visits,COUNT(*) AS participants,SUM(played_count) AS attempts,MIN(score) AS min_score,MAX(score) AS max_score,0 AS shared FROM challenge_best_scores WHERE scope_key='public' AND (${where}) GROUP BY objective_key,target,rule,visits ORDER BY participants DESC,objective_key ASC LIMIT ? OFFSET ?`).bind(...values,pageSize+1,page*pageSize).all();
+      }
       const result=rows.results||[];return json({ok:true,configurations:result.slice(0,pageSize),hasMore:result.length>pageSize});
     }
     if (method === 'POST' && parts[0] === 'arcade-submit') {
@@ -741,6 +824,28 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
           stats: performance.stats || {},
         },
       });
+    }
+
+    if (method === 'GET' && parts[0] === 'standings') {
+      const url = new URL(request.url), objective = objectiveFrom(Object.fromEntries(url.searchParams.entries()));
+      const scope = await validateScope(env, identity, clean(url.searchParams.get('scope'), 'public'), clean(url.searchParams.get('teamKey')));
+      const key = objectiveKey(objective), country = clean(url.searchParams.get('country')).toUpperCase();
+      if (country && !/^[A-Z]{2}$/.test(country)) return json({ok:false,code:'invalid_country'},400);
+      const page = Math.max(0,Math.min(100000,int(url.searchParams.get('page'),0))), size=8;
+      await importLegacyLeaderboardIfNeeded(env, db, identity, objective, scope.scopeKey);
+      const ordering=arcadeOnlineMin(objective.target)?'score ASC, accuracy DESC, best_streak DESC, darts ASC':parseArcadeOnlineKey(objective.target)?'score DESC, best_streak DESC, accuracy DESC, darts ASC':'score DESC, accuracy DESC, best_streak DESC, darts ASC';
+      const base = `WITH ranked AS (SELECT *, ROW_NUMBER() OVER (ORDER BY ${ordering}, updated_at ASC, user_id ASC) AS standing_rank FROM challenge_best_scores WHERE objective_key=?1 AND scope_key=?2 AND (?3='' OR UPPER(country_code)=?3))`;
+      const args=[key,scope.scopeKey,country];
+      const [list,mine,totals,countries]=await Promise.all([
+        db.prepare(`${base} SELECT * FROM ranked ORDER BY standing_rank LIMIT ?4 OFFSET ?5`).bind(...args,size+1,page*size).all(),
+        db.prepare(`${base} SELECT * FROM ranked WHERE user_id=?4`).bind(...args,identity.userId).first(),
+        db.prepare(`${base} SELECT COUNT(*) AS participants FROM ranked`).bind(...args).first(),
+        db.prepare(`SELECT DISTINCT UPPER(country_code) AS code FROM challenge_best_scores WHERE objective_key=?1 AND scope_key=?2 AND LENGTH(country_code)=2 ORDER BY code`).bind(key,scope.scopeKey).all(),
+      ]);
+      const raw=list.results||[], visible=raw.slice(0,size);
+      const rows=await mapLeaderboard(visible,env.USER_DATA_BUCKET);
+      const personal=mine?(await mapLeaderboard([mine],env.USER_DATA_BUCKET))[0]:null;
+      return json({ok:true,rows:rows.map((r,i)=>({...r,rank:Number((visible[i] as any).standing_rank)})),personal:personal?{...personal,rank:Number((mine as any).standing_rank)}:null,participants:Number((totals as any)?.participants||0),countries:(countries.results||[]).map((r:any)=>r.code).filter((c:any)=>/^[A-Z]{2}$/.test(c)),hasMore:raw.length>size});
     }
 
     if (method === 'GET' && parts.length === 0) {

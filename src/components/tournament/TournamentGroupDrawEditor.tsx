@@ -331,6 +331,7 @@ export default function TournamentGroupDrawEditor({
             Ajuster manuellement
           </button>
         </div>
+        <p className="mss-pot-ratings-note">Classement automatique : moyennes 3 fléchettes connues et niveau estimé des bots. Les profils sans historique restent non classés et passent après les joueurs évalués. Pour corriger un placement, utilise « Ajuster manuellement ».</p>
         <div className="mss-pot-grid">
           {currentPots.map((pot, index) => (
             <article key={pot.id} className="mss-pot-card mss-pot-card-openable"
@@ -348,7 +349,7 @@ export default function TournamentGroupDrawEditor({
                   onClick={event => {event.stopPropagation();setExpandedPot(index);}}>✎</button>
               </div>
               <div className="mss-pot-avatar-strip">
-                {pot.playerIds.filter(id => roster.has(id)).map(id => <span title={roster.get(id)?.name} key={id}>
+                {pot.playerIds.filter(id => roster.has(id)).map(id => <span title={`${roster.get(id)?.name} · ${Number(roster.get(id)?.rating) > 0 ? `Moyenne ${Number(roster.get(id)?.rating).toFixed(1)}` : "Non classé (aucune performance connue)"}`} key={id}>
                   <Medal player={roster.get(id)!} size={34} />
                 </span>)}
                 {pot.playerIds.length === 0 && <span className="mss-pot-strip-empty">Chapeau vide</span>}

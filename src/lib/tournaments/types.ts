@@ -282,6 +282,15 @@ export type TournamentGameSettings = {
 };
 
 export type TournamentRepechageConfig = {
+  /** Group-stage consolation is separate from the main KO qualification. */
+  format?: "single_elim" | "round_robin";
+  entryMode?: "all" | "last_per_group";
+  bottomPerGroup?: number;
+  draw?: "random" | "by_group" | "by_rank" | "same_group";
+  bestOf?: number | null;
+  finishMode?: "inherit" | "simple" | "double";
+  rounds?: 1 | 2;
+  name?: string;
   enabled?: boolean; // ✅ si true => onglet Repêchage
   kind?: "losers_bracket" | "extra_round" | "custom";
   slotsToKo?: number;
@@ -302,6 +311,7 @@ export type TournamentStage = {
 
   // seeding / têtes de série
   seeding?: SeedingMode;
+  rounds?: number; // number of complete round-robin rotations
 
   // meta
   name?: string; // ex: "Poules", "Finale"
@@ -368,6 +378,7 @@ export type Tournament = {
   stages: TournamentStage[];
 
   game: TournamentGameSettings;
+  meta?: Record<string, any>;
 
   // état runtime
   currentStageIndex: number;

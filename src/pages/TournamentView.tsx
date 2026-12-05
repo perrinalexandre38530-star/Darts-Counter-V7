@@ -2908,8 +2908,8 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   }, [tour]);
 
 
-function buildSyntheticScore(winnerId: string, aId: string, bId: string) {
-  const bestOf = Math.max(1, tournamentBestOf || 1);
+function buildSyntheticScore(winnerId: string, aId: string, bId: string, overrideBestOf?: number | null) {
+  const bestOf = Math.max(1, Number(overrideBestOf) || tournamentBestOf || 1);
   const winsNeeded = Math.floor(bestOf / 2) + 1;
   const loserMax = Math.max(0, winsNeeded - 1);
   const loserWins = loserMax > 0 ? Math.floor(Math.random() * (loserMax + 1)) : 0;
@@ -4648,7 +4648,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     matches: "Matchs",
     standings: "Classement",
     pools: "Poules",
-    repechage: "Repêchage",
+    repechage: (tour as any)?.viewKind === "double_ko" ? "Repêchage" : ((tour as any)?.repechage?.name || "Consolante"),
     linked: isChallengePerformanceCompetition ? "Résultats" : "Liées",
     stats: "Stats",
     admin: "Administration",
@@ -4747,7 +4747,9 @@ async function createSyntheticHistoryForSimulation(args: any) {
       const winnerId = Math.random() < 0.5 ? a : b;
 
       try {
-        const synthetic = buildSyntheticScore(winnerId, a, b);
+        const synthetic = buildSyntheticScore(winnerId, a, b,
+          String(m?.phase || "") === "repechage" && viewKind !== "double_ko"
+            ? Number((tour as any)?.repechage?.bestOf) || null : null);
         const saved = await createSyntheticHistoryForSimulation({ tournament: tour as any, match: m, winnerId, synthetic });
         const r = submitResult({ tournament: tour as any, matches: safeMatches as any, matchId: String(m.id), winnerId, historyMatchId: saved?.id || null, ...synthetic });
         await persist(r.tournament as any, r.matches as any);
@@ -4777,7 +4779,11 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
         const winnerId = Math.random() < 0.5 ? a : b;
 
-        const bestOf = Math.max(1, Math.floor(Number((curTour as any)?.game?.rules?.bestOf ?? (curTour as any)?.game?.bestOf ?? (curTour as any)?.rules?.bestOf ?? (curTour as any)?.bestOf ?? 1) || 1));
+        const bestOf = Math.max(1, Math.floor(Number(
+          String(m?.phase || "") === "repechage" && (curTour as any)?.viewKind !== "double_ko" && Number((curTour as any)?.repechage?.bestOf) > 0
+            ? (curTour as any)?.repechage?.bestOf
+            : ((curTour as any)?.game?.rules?.bestOf ?? (curTour as any)?.game?.bestOf ?? (curTour as any)?.rules?.bestOf ?? (curTour as any)?.bestOf ?? 1)
+        ) || 1));
         const winsNeeded = Math.floor(bestOf / 2) + 1;
         const loserMax = Math.max(0, winsNeeded - 1);
         const loserWins = loserMax > 0 ? Math.floor(Math.random() * (loserMax + 1)) : 0;
@@ -5845,127 +5851,121 @@ async function createSyntheticHistoryForSimulation(args: any) {
             </>
             ) : (
             <>
-              <section className="mss-competition-overview" aria-label="Pilotage du tournoi">
-                <div>
-                  <span className="mss-competition-overview-tag">CENTRE DE COMPÉTITION · {viewKind === "groups_ko" ? "POULES + KO" : viewKind === "round_robin" ? "CHAMPIONNAT" : "ÉLIMINATION DIRECTE"}</span>
-                  <div className="mss-competition-overview-title">Tout ton tournoi, au même endroit</div>
-                  <div className="mss-competition-overview-caption">
-                    {tournamentPlayers.length} participants · {1+adminProfileIds.length} organisateur{adminProfileIds.length ? "s" : ""} · {playableMatches.length} matchs prêts à jouer
-                    <span style={{display:"block",marginTop:4}}>Organisé par {(tour as any)?.hostOrganizationName || playersById[ownerProfileId]?.name || "le créateur de la compétition"}</span>
-                  </div>
-                </div>
-                <div className="mss-competition-overview-actions">
-                  {isCompetitionAdmin && !publicSpectator ? <button type="button" className="mss-competition-overview-btn primary" onClick={()=>setTab("admin")}>⚙ Gérer</button> : null}
-                  <button type="button" className="mss-competition-overview-btn" onClick={shareCompetition}>↗ Partager</button>
-                  {isOnlineCompetition ? <button type="button" className="mss-competition-overview-btn" onClick={()=>void openCompetitionQr()} disabled={shareQrBusy}>▦ QR</button> : null}
-                </div>
-                {shareNotice ? <div style={{gridColumn:"1/-1",fontSize:12,color:"#c4d2e1"}}>{shareNotice}</div> : null}
-              </section>
-              <div className="mss-competition-shortcuts" aria-label="Accès rapides aux rubriques">
-                {([
-                  ...(TABS.includes("pools") ? [{key:"pools", title:"Poules",detail:"Calendrier des groupes",icon:"pools"}] : []),
-                  {key:"standings",title:"Classements",detail:"Positions et qualifications",icon:"standings"},
-                  ...(TABS.includes("bracket") ? [{key:"bracket",title:"Tableau final",detail:"Suivre les éliminatoires",icon:"bracket"}] : []),
-                  {key:"stats",title:"Performances",detail:"Statistiques et records",icon:"stats"},
-                ]).filter(item=>TABS.includes(item.key)).map(item=>(
-                  <button key={item.key} className="mss-competition-shortcut" type="button" onClick={()=>setTab(item.key)}>
-                    <strong><Icon name={item.icon} color="#f0c46d"/>{item.title}</strong>
-                    <span>{item.detail}</span>
-                  </button>
-                ))}
-              </div>
-              {autoQualified.length ? (
-                <Card
-                  title="Qualifiés d’office"
-                  subtitle="Exempt (BYE) — ces joueurs passent automatiquement."
-                  accent={TAB_COLORS.standings}
-                  icon="★"
-                  badge={<MiniBadge label="Qualifiés" value={autoQualified.length} accent={TAB_COLORS.standings} />}
-                >
-                  <div style={{ display: "grid", gap: 10 }}>
-                    {autoQualified.map((p: any) => (
-                      <div
-                        key={String(p.id)}
-                        style={{
-                          borderRadius: 16,
-                          border: "1px solid rgba(255,255,255,0.10)",
-                          background: "linear-gradient(180deg, rgba(0,0,0,0.28), rgba(255,255,255,0.03))",
-                          padding: 12,
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: 10,
-                          width: "100%",
-                          maxWidth: "100%",
-                          overflow: "hidden",
-                        }}
-                      >
-                        <PlayerPill name={p?.name || "Joueur"} avatarUrl={p?.avatar || null} />
-                        <div style={{ fontWeight: 950, color: "#7fe2a9", opacity: 0.95, whiteSpace: "nowrap" }}>✅ Qualifié</div>
+              <div className="mss-competition-home-grid">
+                <div className="mss-competition-home-main">
+                  <section className="mss-competition-overview" aria-label="Pilotage du tournoi">
+                    <div className="mss-competition-overview-copy">
+                      <span className="mss-competition-overview-tag">CENTRE DE COMPÉTITION · {viewKind === "groups_ko" ? "POULES + KO" : viewKind === "round_robin" ? "CHAMPIONNAT" : "ÉLIMINATION DIRECTE"}</span>
+                      <div className="mss-competition-overview-title">Centre de pilotage</div>
+                      <div className="mss-competition-overview-name">{(tour as any)?.name || "Compétition"}</div>
+                      <div className="mss-competition-overview-caption">
+                        {tournamentPlayers.length} participants · {1+adminProfileIds.length} organisateur{adminProfileIds.length ? "s" : ""} · {playableMatches.length} matchs prêts à jouer
+                        <span style={{display:"block",marginTop:4}}>Organisé par {(tour as any)?.hostOrganizationName || playersById[ownerProfileId]?.name || "le créateur de la compétition"}</span>
                       </div>
-                    ))}
-                  </div>
-                </Card>
-              ) : null}
-
-              <div style={{display:"grid",gap:10}}>
-                {isChallengePerformanceCompetition ? <div style={{borderRadius:18,border:"1px solid rgba(255,181,74,.28)",background:"linear-gradient(180deg,rgba(38,25,8,.98),rgba(5,8,13,.99))",padding:12}}>
-                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}><div><b style={{fontSize:13,color:TAB_COLORS.objectives}}>🎯 CHALLENGE · {challengeCompetitionFormat === "objectives" ? "CHAMPIONNAT OBJECTIFS" : challengeCompetitionFormat === "free" ? "COMPÉTITION LIBRE" : "LIGUES & DIVISIONS"}</b><div style={{fontSize:9,opacity:.72,marginTop:3}}>Pas de faux matchs : chaque objectif possède son classement, puis les points sont cumulés au général.</div></div><MiniBadge label="Essais / objectif" value={challengeAttemptsPerObjective} accent={TAB_COLORS.objectives}/></div>
-                  <div className="chv-objective-strip" style={{marginTop:9}}>{challengeObjectives.map(obj=><button key={obj} type="button" className="chv-objective-chip" onClick={()=>{setChallengeObjectiveFocus(obj);setTab("objectives")}}><ChallengeObjectiveThumb objective={obj}/><b style={{display:"block",fontSize:8.5}}>{challengeObjectiveLabel(obj)}</b><span style={{display:"block",marginTop:2,fontSize:6.4,color:challengeObjectiveIsOpen(obj)?"#65e6a2":"#8d9aac"}}>{challengeObjectiveIsOpen(obj)?"OUVERT":"VOIR"}</span></button>)}</div>
-                  <div style={{display:"grid",gridTemplateColumns:isCompetitionAdmin?"1fr 1fr":"1fr",gap:7,marginTop:10}}>
-                    {!publicSpectator?<button type="button" onClick={loadAttachableHistory} style={{minHeight:38,borderRadius:11,border:"1px solid rgba(255,230,138,.32)",background:"rgba(72,55,12,.92)",color:"#fff",fontWeight:1000}}>＋ AJOUTER UN ESSAI / HISTORIQUE</button>:<div style={{minHeight:38,borderRadius:11,border:"1px solid rgba(255,255,255,.08)",background:"#060a10",display:"grid",placeItems:"center",fontSize:8,opacity:.62}}>MODE CONSULTATION</div>}
-                    {!publicSpectator&&isCompetitionAdmin?<button type="button" onClick={()=>{setTab("admin");setAdminPlayerPickerOpen(true)}} style={{minHeight:38,borderRadius:11,border:"1px solid rgba(79,180,255,.35)",background:"rgba(8,35,58,.94)",color:"#fff",fontWeight:1000}}>＋ AJOUTER DES JOUEURS</button>:null}
-                  </div>
-                </div> : <div className="mss-competition-next" style={{borderRadius:18,border:"1px solid rgba(79,180,255,.24)",background:"linear-gradient(180deg,rgba(12,21,30,.98),rgba(5,8,13,.99))",padding:12}}>
-                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,marginBottom:playableMatches.length?9:0}}><div><h3>⚡ Prochains matchs</h3><div className="mss-competition-caption" style={{marginTop:2}}>{playableMatches.length?"Lance directement une rencontre prête à jouer.":"Aucune rencontre jouable actuellement."}</div></div><MiniBadge label="À jouer" value={playableMatches.length} accent={TAB_COLORS.home}/></div>
-                  {playableMatches.length?<div style={{display:"grid",gap:8}}>{playableMatches.slice(0,4).map((m:any)=>renderMatchCard(m,TAB_COLORS.home))}</div>:null}
-                </div>}
-                {isChallengePerformanceCompetition&&challengeCompetitionFormat==="divisions"&&challengeDivisionState.enabled?<div style={{display:"grid",gap:9}}>
-                  <section style={{borderRadius:18,border:"1px solid rgba(182,182,255,.24)",background:"linear-gradient(180deg,rgba(20,20,43,.98),rgba(5,8,13,.99))",padding:12}}>
-                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10}}>
-                      <div><span style={{fontSize:7.6,fontWeight:1000,color:"#b6b6ff"}}>FICHE SAISON</span><b style={{display:"block",fontSize:14,marginTop:3}}>{challengeSeasonSummary.name}</b><div style={{fontSize:8,opacity:.62,marginTop:3}}>Cycle {challengeCurrentCycle}{challengeSeasonSummary.maxCycles?` / ${challengeSeasonSummary.maxCycles}`:""} · {challengeDivisionState.count} division{challengeDivisionState.count>1?"s":""}</div></div>
-                      <span style={{padding:"4px 7px",borderRadius:999,border:"1px solid rgba(182,182,255,.28)",fontSize:7,fontWeight:1000,color:"#d8d8ff"}}>{challengeSeasonSummary.status==="finished"?"TERMINÉE":challengeSeasonSummary.status==="draft"?"BROUILLON":"EN COURS"}</span>
+                      <div className="mss-competition-overview-meta">
+                        <span>{competitionLifecycleLabel}</span>
+                        <span>{String((tour as any)?.competitionScope || "local").toLowerCase() === "team" ? "Organisation" : isOnlineCompetition ? "En ligne" : "Local"}</span>
+                        <span>{viewKind === "groups_ko" ? "Poules + élimination" : viewKind === "round_robin" ? "Championnat" : viewKind === "double_ko" ? "Double élimination" : "Élimination directe"}</span>
+                        <span>BO{tournamentBestOf}</span>
+                      </div>
                     </div>
-                    <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:6,marginTop:9}}>
-                      {[
-                        ["LEADER",challengeSeasonSummary.leader?.name||"—"],
-                        ["CYCLES",challengeSeasonSummary.closedCycles],
-                        ["MOUVEMENTS",challengeSeasonSummary.movementCount],
-                        ["BARRAGES",challengeSeasonSummary.pendingPlayoffs],
-                      ].map(([label,value]:any)=><div key={label} style={{minWidth:0,padding:"7px 6px",borderRadius:10,background:"#080d14",border:"1px solid rgba(255,255,255,.07)",textAlign:"center"}}><b style={{display:"block",fontSize:9,color:"#fff",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{value}</b><span style={{display:"block",fontSize:6.5,opacity:.55,marginTop:2}}>{label}</span></div>)}
+                    <div className="mss-competition-overview-actions">
+                      {isCompetitionAdmin && !publicSpectator ? <button type="button" className="mss-competition-overview-btn primary" onClick={()=>setTab("admin")}>⚙ Gérer</button> : null}
+                      <button type="button" className="mss-competition-overview-btn" onClick={shareCompetition}>↗ Partager</button>
+                      {isOnlineCompetition ? <button type="button" className="mss-competition-overview-btn" onClick={()=>void openCompetitionQr()} disabled={shareQrBusy}>▦ QR</button> : null}
+                    </div>
+                    {shareNotice ? <div className="mss-competition-overview-notice">{shareNotice}</div> : null}
+                  </section>
+
+                  <section className="mss-competition-feature-card mss-competition-feature-card--next">
+                    <div className="mss-competition-feature-head">
+                      <div>
+                        <div className="mss-competition-feature-kicker">MATCH CENTER</div>
+                        <h3>Prochains matchs</h3>
+                        <div className="mss-competition-caption">{playableMatches.length ? "Lance directement une rencontre prête à jouer." : "Aucune rencontre jouable actuellement."}</div>
+                      </div>
+                      <MiniBadge label="À jouer" value={playableMatches.length} accent={TAB_COLORS.home}/>
+                    </div>
+                    {playableMatches.length ? <div className="mss-competition-feature-list">{playableMatches.slice(0,4).map((m:any)=>renderMatchCard(m,TAB_COLORS.home))}</div> : <div className="mss-competition-empty-panel">Les rencontres prêtes à jouer apparaîtront ici.</div>}
+                  </section>
+
+                  <section className="mss-competition-side-surface mss-competition-side-surface--results" aria-label="Résultats et historique">
+                    <div className="mss-competition-side-heading">
+                      <div>
+                        <div className="mss-competition-feature-kicker">SUIVI</div>
+                        <strong>Résultats & historique</strong>
+                      </div>
+                      <MiniBadge label="Terminés" value={doneMatches.length} accent={TAB_COLORS.standings} />
+                    </div>
+                    <div className="mss-competition-history" aria-label="Résultats et historique">
+                      <button className="mss-competition-overview-btn" type="button" onClick={()=>setTab("matches")}>
+                        ✓ Voir les résultats enregistrés
+                      </button>
+                      {!publicSpectator ? <button className="mss-competition-overview-btn" type="button" onClick={loadAttachableHistory}>
+                        ＋ Associer une partie jouée
+                      </button> : null}
+                    </div>
+                    {doneMatches.length ? <div className="mss-competition-feature-list">{doneMatches.slice().sort((a:any,b:any)=>(b.updatedAt??0)-(a.updatedAt??0)).slice(0,3).map((m:any)=>renderMatchCard(m,TAB_COLORS.standings))}</div> : <div className="mss-competition-empty-panel">Aucun résultat n’a encore été enregistré.</div>}
+                  </section>
+                </div>
+
+                <aside className="mss-competition-home-side">
+                  <section className="mss-competition-side-surface">
+                    <div className="mss-competition-side-heading">
+                      <div>
+                        <div className="mss-competition-feature-kicker">NAVIGATION</div>
+                        <strong>Accès rapides</strong>
+                      </div>
+                    </div>
+                    <div className="mss-competition-shortcuts" aria-label="Accès rapides aux rubriques">
+                      {([
+                        ...(TABS.includes("pools") ? [{key:"pools", title:"Poules",detail:"Calendrier des groupes",icon:"pools"}] : []),
+                        {key:"standings",title:"Classements",detail:"Positions et qualifications",icon:"standings"},
+                        ...(TABS.includes("bracket") ? [{key:"bracket",title:"Tableau final",detail:"Suivre les éliminatoires",icon:"bracket"}] : []),
+                        {key:"stats",title:"Performances",detail:"Statistiques et records",icon:"stats"},
+                      ]).filter(item=>TABS.includes(item.key)).map(item=>(
+                        <button key={item.key} className="mss-competition-shortcut" type="button" onClick={()=>setTab(item.key)}>
+                          <strong><Icon name={item.icon} color="#f0c46d"/>{item.title}</strong>
+                          <span>{item.detail}</span>
+                        </button>
+                      ))}
                     </div>
                   </section>
-                  <div style={{display:"grid",gridTemplateColumns:`repeat(${Math.min(2,challengeDivisionState.count)},minmax(0,1fr))`,gap:8}}>
-                    {challengeDivisionState.byDivision.map((div:any)=>{
-                      const leader=div.standings[0]||null;
-                      return <section key={`sheet-div-${div.division}`} style={{borderRadius:15,border:"1px solid rgba(182,182,255,.18)",background:"#070a11",padding:10,minWidth:0}}>
-                        <div style={{display:"flex",justifyContent:"space-between",gap:7,alignItems:"center"}}><div><span style={{fontSize:6.8,color:"#b6b6ff",fontWeight:1000}}>FICHE DIVISION</span><b style={{display:"block",fontSize:11,marginTop:2}}>DIVISION {div.division}</b></div><span style={{fontSize:6.8,opacity:.6}}>↑{Number(div.policy?.promote||0)} · ↓{Number(div.policy?.relegate||0)} · B{Number(div.policy?.playoff||0)}</span></div>
-                        <div style={{marginTop:7,padding:"6px 7px",borderRadius:9,background:"rgba(182,182,255,.06)",fontSize:7.4}}><span style={{opacity:.55}}>LEADER</span><b style={{display:"block",fontSize:9,marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{leader?`${leader.name} · ${leader.points} pts`:"Aucun classement"}</b></div>
-                        <div style={{display:"grid",gap:3,marginTop:7}}>{div.standings.slice(0,5).map((row:any)=><div key={`sheet-${div.division}-${row.playerId}`} style={{display:"grid",gridTemplateColumns:"22px minmax(0,1fr) auto",gap:5,fontSize:7.2,alignItems:"center"}}><span style={{color:row.divisionRank<=3?"#ffcf73":"#8b96a5"}}>#{row.divisionRank}</span><b style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{row.name}</b><span>{row.points} pts</span></div>)}</div>
-                      </section>
-                    })}
-                  </div>
-                </div>:null}
-                {isChallengePerformanceCompetition ? <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:10}}>
-                  <div style={{borderRadius:18,border:"1px solid rgba(101,230,162,.22)",background:"linear-gradient(180deg,rgba(8,22,17,.98),rgba(5,8,13,.99))",padding:11,minWidth:0}}>
-                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:7}}><b style={{fontSize:11,color:TAB_COLORS.standings}}>✓ ESSAIS ENREGISTRÉS</b><strong style={{color:TAB_COLORS.standings,fontSize:16}}>{linkedHistoryMatches.length}</strong></div>
-                    <div style={{fontSize:8.5,opacity:.62,marginTop:4}}>{linkedHistoryMatches.length?"Les derniers essais alimentent immédiatement les classements.":"Aucun essai pour le moment."}</div>
-                  </div>
-                  <div style={{borderRadius:18,border:"1px solid rgba(255,181,74,.22)",background:"linear-gradient(180deg,rgba(35,23,8,.98),rgba(5,8,13,.99))",padding:11,minWidth:0}}>
-                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:7}}><b style={{fontSize:11,color:TAB_COLORS.objectives}}>🎯 OBJECTIFS CLASSÉS</b><strong style={{color:TAB_COLORS.objectives,fontSize:16}}>{challengeObjectives.filter((objective:string)=>(challengeObjectiveStandings[objective]||[]).length>0).length}/{challengeObjectives.length}</strong></div>
-                    <div style={{fontSize:8.5,opacity:.62,marginTop:4}}>Chaque objectif conserve son classement, puis attribue ses points au général.</div>
-                  </div>
-                </div> : <>
-                  <div className="mss-competition-history" aria-label="Résultats et historique">
-                    <button className="mss-competition-overview-btn" type="button" onClick={()=>setTab("matches")}>
-                      ✓ Voir les résultats enregistrés
-                    </button>
-                    {!publicSpectator ? <button className="mss-competition-overview-btn" type="button" onClick={loadAttachableHistory}>
-                      ＋ Associer une partie jouée
-                    </button> : null}
-                  </div>
-                  {doneMatches.length?<div style={{display:"grid",gap:8}}>{doneMatches.slice().sort((a:any,b:any)=>(b.updatedAt??0)-(a.updatedAt??0)).slice(0,3).map((m:any)=>renderMatchCard(m,TAB_COLORS.standings))}</div>:null}
-                </>}
+
+                  {autoQualified.length ? (
+                    <Card
+                      title="Qualifiés d’office"
+                      subtitle="Exempt (BYE) — ces joueurs passent automatiquement."
+                      accent={TAB_COLORS.standings}
+                      icon="★"
+                      badge={<MiniBadge label="Qualifiés" value={autoQualified.length} accent={TAB_COLORS.standings} />}
+                    >
+                      <div style={{ display: "grid", gap: 10 }}>
+                        {autoQualified.map((p: any) => (
+                          <div
+                            key={String(p.id)}
+                            style={{
+                              borderRadius: 16,
+                              border: "1px solid rgba(255,255,255,0.10)",
+                              background: "linear-gradient(180deg, rgba(0,0,0,0.28), rgba(255,255,255,0.03))",
+                              padding: 12,
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              gap: 10,
+                              width: "100%",
+                              maxWidth: "100%",
+                              overflow: "hidden",
+                            }}
+                          >
+                            <PlayerPill name={p?.name || "Joueur"} avatarUrl={p?.avatar || null} />
+                            <div style={{ fontWeight: 950, color: "#7fe2a9", opacity: 0.95, whiteSpace: "nowrap" }}>✅ Qualifié</div>
+                          </div>
+                        ))}
+                      </div>
+                    </Card>
+                  ) : null}
+                </aside>
               </div>
             </>
             )
@@ -6407,7 +6407,9 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
           {/* REPECHAGE */}
           {tab === "repechage" ? (
-            <Card title="Repêchage" subtitle="Matchs de repêchage (Losers / ou stage dédié)." accent={TAB_COLORS.repechage} icon="↻">
+            <Card title={(tour as any)?.viewKind === "double_ko" ? "Repêchage" : ((tour as any)?.repechage?.name || "Consolante")}
+              subtitle={(tour as any)?.viewKind === "double_ko" ? "Tableau des perdants." : "Réservée aux non-qualifiés des poules · indépendante de la phase finale."}
+              accent={TAB_COLORS.repechage} icon="↻">
               {(() => {
                 const rep = byPhase.rep
                   .filter((m: any) => !isByeMatch(m))
@@ -6415,8 +6417,26 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   .slice()
                   .sort((a: any, b: any) => (a.roundIndex ?? 0) - (b.roundIndex ?? 0) || (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
 
-                if (!rep.length) return <div style={{ fontSize: 12, opacity: 0.78 }}>Aucun match de repêchage.</div>;
-                return <div style={{ display: "grid", gap: 10 }}>{rep.map((m) => renderMatchCard(m, TAB_COLORS.repechage))}</div>;
+                if (!rep.length) return <div className="mss-comp-consolation-await">Les rencontres seront générées dès que toutes les poules seront terminées et leurs classements validés.</div>;
+                const roundRobin = (tour as any)?.viewKind === "groups_ko" && (tour as any)?.repechage?.format === "round_robin";
+                const entrants = Array.from(new Set(rep.flatMap((m:any)=>[String(m.aPlayerId||""),String(m.bPlayerId||"")])
+                  .filter((id:string)=>id && !isByeId(id) && !isTbdId(id))));
+                const byRound = new Map<number, typeof rep>();
+                for (const match of rep) {
+                  const round = Number(match.roundIndex || 0);
+                  byRound.set(round, [...(byRound.get(round)||[]),match]);
+                }
+                return <div className="mss-comp-consolation-view">
+                  <div className="mss-comp-consolation-counts"><span>{entrants.length} participants</span><span>{rep.filter((m:any)=>m.status === "done").length}/{rep.length} rencontres terminées</span></div>
+                  {roundRobin ? <div className="mss-comp-consolation-table">
+                    <h3>Classement Consolante</h3>
+                    <StandingsTable rows={computeStandings(entrants,rep,0,(tour as any)?.repechage?.standingsRules || (tour?.stages?.[0] as any)?.standingsRules || (tour?.meta as any)?.poolStandingsRules)} playersById={playersById} accent={TAB_COLORS.repechage}/>
+                  </div> : null}
+                  {Array.from(byRound.entries()).sort((a,b)=>a[0]-b[0]).map(([round,items])=><section className="mss-comp-consolation-round" key={round}>
+                    <strong>{roundRobin ? `Journée ${round+1}` : koTourLabel(round, Math.max(...rep.map((m:any)=>Number(m.roundIndex||0)))+1)}</strong>
+                    <div className="mss-comp-consolation-matches">{items.map(m=>renderMatchCard(m,TAB_COLORS.repechage))}</div>
+                  </section>)}
+                </div>;
               })()}
             </Card>
           ) : null}

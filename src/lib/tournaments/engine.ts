@@ -74,7 +74,7 @@ export function createTournamentDraft(opts: {
   game: { mode: any; rules: Record<string, any> };
   stages: TournamentStage[];
   viewKind: TournamentViewKind;
-  repechage?: { enabled: boolean; slotsToKo?: number; afterKoRoundIndex?: number };
+  repechage?: Tournament["repechage"];
 }): Tournament {
   const t = now();
   const id = uid("tour");
@@ -241,9 +241,10 @@ function buildSingleElimBracket(opts: {
     const a = String(m.aPlayerId || "");
     const b = String(m.bPlayerId || "");
     if (isByeId(a) && isByeId(b)) {
-      // void bye
+      // Propagate an empty seed as BYE, so a partially filled consolation
+      // bracket can advance across multiple empty first-round matches.
       m.status = "done";
-      m.winnerId = null;
+      m.winnerId = BYE;
       m.updatedAt = now();
       continue;
     }
@@ -576,19 +577,16 @@ export function buildInitialMatches(tour: Tournament): TournamentMatch[] {
       }).map((m) => m)
     );
 
-    // repêchage option : stageIndex 2
-    if (tour.repechage?.enabled) {
-      const repSlots: string[] = Array.from({ length: pow2Ceil(Math.max(2, players.length - groups * qualifiers)) }, () => TBD);
-      out.push(
-        ...buildSingleElimBracket({
-          tournamentId,
-          stageIndex: 2,
-          phase: "repechage",
-          playerIds: repSlots,
-          seeding: "random",
-          createdAt: t,
-        })
-      );
+    // Consolante KO is a reserved bracket until all group results are known.
+    // Consolante championship (round-robin) fixtures are generated only once
+    // the final ranked entrants are known. Both phases remain isolated from KO.
+    if (tour.repechage?.enabled && tour.repechage.format !== "round_robin") {
+      const maxEntrants = Math.max(2, players.length - groups * qualifiers);
+      const repSlots = Array.from({ length: pow2Ceil(maxEntrants) }, () => TBD);
+      out.push(...buildSingleElimBracket({
+        tournamentId, stageIndex: 2, phase: "repechage",
+        playerIds: repSlots, seeding: "random", createdAt: t,
+      }));
     }
 
     // auto BYE RR + propagate
@@ -686,7 +684,7 @@ function applyByeAutoDone(matches: TournamentMatch[]) {
 
     if (isByeId(a) && isByeId(b)) {
       m.status = "done";
-      m.winnerId = null;
+      m.winnerId = BYE;
       m.updatedAt = now();
     } else if (isByeId(a) && !isByeId(b) && !isTbdId(b)) {
       m.status = "done";
@@ -731,11 +729,20 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
         }
 
         const qualifiersIds: string[] = [];
+        const consolationRanked: Array<{id: string; group: number; rank: number}> = [];
+        const consolation = tour.repechage;
         for (let g = 0; g < groups; g++) {
           const pids = groupPlayers[g].filter((x) => x && !isByeId(x));
           const groupMatches = rrMatches.filter((m) => m.groupIndex === g);
           const standings = computeStandingsFromMatches(pids, groupMatches, (stRR as any)?.standingsRules || (tour.meta as any)?.poolStandingsRules);
           qualifiersIds.push(...standings.slice(0, qualifiers).map((r) => r.id));
+          const eliminated = standings.slice(qualifiers);
+          const selected = consolation?.entryMode === "last_per_group"
+            ? eliminated.slice(-Math.max(1, Math.floor(Number(consolation.bottomPerGroup) || 1)))
+            : eliminated;
+          for (const row of selected) {
+            consolationRanked.push({id: row.id, group: g, rank: standings.findIndex((r) => r.id === row.id)});
+          }
         }
 
         const koR0 = matches.filter((m) => m.stageIndex === 1 && m.roundIndex === 0);
@@ -759,18 +766,67 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
           }
         }
 
-        if (tour.repechage?.enabled) {
-          const allIds = (tour.players || []).map((p) => String(p.id)).filter(Boolean);
-          const nonQual = allIds.filter((x) => !qualifiersIds.includes(x));
-          const repR0 = matches.filter((m) => m.stageIndex === 2 && m.roundIndex === 0);
-          const repSlots = shuffle(nonQual.slice());
-          const repSize = pow2Ceil(Math.max(2, repSlots.length));
-          while (repSlots.length < repSize) repSlots.push(BYE);
-
-          for (let i = 0; i < repR0.length; i++) {
-            const m = repR0[i];
-            if (isTbdId(m.aPlayerId)) m.aPlayerId = repSlots[i * 2] ?? BYE;
-            if (isTbdId(m.bPlayerId)) m.bPlayerId = repSlots[i * 2 + 1] ?? BYE;
+        if (consolation?.enabled) {
+          // Never include a main-bracket qualifier in the consolation.
+          const selected = consolationRanked.filter((entry) => !qualifiersIds.includes(entry.id));
+          const ordering = consolation.draw || "random";
+          const entrants = ordering === "random" ? shuffle(selected) : selected.slice().sort((a,b) =>
+            a.rank - b.rank || a.group - b.group);
+          let ordered = entrants.slice();
+          if (consolation.format !== "round_robin" && ordering === "by_rank") {
+            // High seeds face low seeds in the first round, without duplicating a middle seed.
+            ordered = [];
+            for (let left = 0, right = entrants.length - 1; left <= right; left++, right--) {
+              ordered.push(entrants[left]);
+              if (right !== left) ordered.push(entrants[right]);
+            }
+          } else if (consolation.format !== "round_robin" && ordering === "by_group") {
+            // Build actual first-round crossings, not just a rank-sorted list.
+            // Greedily avoid same-group pairings when the entrants permit it.
+            const pending = entrants.slice();
+            ordered = [];
+            while (pending.length) {
+              const first = pending.shift()!;
+              ordered.push(first);
+              const opposite = pending.findIndex(candidate => candidate.group !== first.group);
+              const partner = opposite >= 0 ? opposite : 0;
+              if (pending.length) ordered.push(pending.splice(partner,1)[0]);
+            }
+          } else if (consolation.format !== "round_robin" && ordering === "same_group") {
+            ordered = entrants.slice().sort((a,b) => a.group - b.group || a.rank - b.rank);
+          }
+          const ids = ordered.map((entry) => entry.id);
+          if (consolation.format === "round_robin") {
+            if (!matches.some((m) => m.stageIndex === 2) && ids.length >= 2) {
+              const repeats = consolation.rounds === 2 ? 2 : 1;
+              const schedule = buildRoundRobinSchedule(ids);
+              let index = 0;
+              for (let rep = 0; rep < repeats; rep++) {
+                for (let round = 0; round < schedule.length; round++) {
+                  for (const [a,b] of schedule[round]) {
+                    matches.push({
+                      id: uid(`cons_rr_r${round + rep * schedule.length}`),
+                      tournamentId: tour.id, stageIndex: 2, groupIndex: -1,
+                      roundIndex: round + rep * schedule.length, orderIndex: index++,
+                      aPlayerId: rep === 1 ? b : a, bPlayerId: rep === 1 ? a : b,
+                      status: "pending", winnerId: null, phase: "repechage",
+                      createdAt: now(), updatedAt: now(),
+                    });
+                  }
+                }
+              }
+            }
+          } else {
+            const repR0 = matches.filter((m) => m.stageIndex === 2 && m.roundIndex === 0)
+              .sort((a,b) => a.orderIndex - b.orderIndex);
+            // Re-distribute qualified eliminations across the reserved bracket.
+            const repSlots = ids.slice();
+            while (repSlots.length < repR0.length * 2) repSlots.push(BYE);
+            for (let i = 0; i < repR0.length; i++) {
+              const m = repR0[i];
+              if (isTbdId(m.aPlayerId)) m.aPlayerId = repSlots[i * 2] ?? BYE;
+              if (isTbdId(m.bPlayerId)) m.bPlayerId = repSlots[i * 2 + 1] ?? BYE;
+            }
           }
         }
       }

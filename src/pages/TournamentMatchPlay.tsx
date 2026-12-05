@@ -312,6 +312,23 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
   const [chosenChallengeTarget,setChosenChallengeTarget]=React.useState<string>("");
 
   const safeMatches = React.useMemo(() => (Array.isArray(matches) ? matches : []), [matches]);
+  const matchGameRules = React.useMemo(() => {
+    const common = (tour as any)?.game?.rules || {};
+    if (String((tm as any)?.phase || "") !== "repechage" || (tour as any)?.viewKind === "double_ko") return common;
+    const consolation = (tour as any)?.repechage || {};
+    const mode = String(consolation.finishMode || "inherit");
+    const mainX01 = common?.x01v3 || {};
+    const bestOf = Number(consolation.bestOf);
+    return {
+      ...common,
+      ...(Number.isFinite(bestOf) && bestOf > 0 ? {bestOf:Math.floor(bestOf)} : {}),
+      ...(mode === "simple" || mode === "double" ? {
+        doubleOut:mode === "double",
+        x01v3:{...mainX01,doubleOut:mode === "double",outMode:mode},
+      } : {}),
+    };
+  }, [tour, tm]);
+
 
   const refreshFromStore = React.useCallback(() => {
     if (!tournamentId) return;
@@ -972,7 +989,7 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
   //    Mêmes moteurs que le jeu normal, câblés au résultat tournoi.
   // ------------------------------------------------------------
   if (["fifty_one_by_five", "looper", "call_three", "steeplechase"].includes(mode)) {
-    const tournamentRules: any = (tour as any)?.game?.rules || {};
+    const tournamentRules: any = matchGameRules;
     const participants = [tournamentParticipant(tour as any, aId), tournamentParticipant(tour as any, bId)];
     const selectedIds = participants.map((p: any) => String(p.id));
     const botIds = participants.filter((p: any) => p.isBot).map((p: any) => String(p.id));
@@ -1091,7 +1108,7 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
   // ✅ X01 V3  (FIX NaN + header dans X01)
   // ------------------------------------------------------------
   if (mode === "x01" || mode.includes("x01") || mode.includes("501") || mode.includes("301") || mode === "") {
-    const cfgFromTour = (tour?.game?.rules?.x01v3 ?? null) as any;
+    const cfgFromTour = (matchGameRules?.x01v3 ?? null) as any;
 
     const safeInt = (v: any, fallback: number) => {
       const n = Number(v);
@@ -1103,15 +1120,15 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
       cfgFromTour?.start ??
         cfgFromTour?.startScore ??
         cfgFromTour?.startingScore ??
-        tour?.game?.rules?.start ??
-        tour?.game?.rules?.x01 ??
+        matchGameRules?.start ??
+        matchGameRules?.x01 ??
         501,
       501
     );
 
-    const doubleOut = Boolean(cfgFromTour?.doubleOut ?? tour?.game?.rules?.doubleOut ?? true);
+    const doubleOut = Boolean(cfgFromTour?.doubleOut ?? matchGameRules?.doubleOut ?? true);
 
-    const inMode = String(cfgFromTour?.inMode ?? tour?.game?.rules?.inMode ?? "simple") || "simple";
+    const inMode = String(cfgFromTour?.inMode ?? matchGameRules?.inMode ?? "simple") || "simple";
 
     // ✅ on force players 1v1 du match
     const players = [
@@ -1143,6 +1160,19 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
       legs: safeInt(cfgFromTour?.legs ?? 1, 1),
       sets: safeInt(cfgFromTour?.sets ?? 1, 1),
     };
+
+    // Consolante X01 : le BO choisi est un nombre de manches et s'applique
+    // uniquement à cette rencontre, sans modifier la configuration du tournoi.
+    if (String((tm as any)?.phase || "") === "repechage" && (tour as any)?.viewKind !== "double_ko") {
+      const alternateBo = Number((tour as any)?.repechage?.bestOf);
+      if (Number.isFinite(alternateBo) && alternateBo > 0) {
+        const required = Math.floor(alternateBo / 2) + 1;
+        config.setsToWin = required;
+        config.sets = required;
+        config.legsPerSet = 1;
+        config.matchFormat = { ...((config.matchFormat && typeof config.matchFormat === "object") ? config.matchFormat : {}), unit: "sets", type: "best_of", target: required };
+      }
+    }
 
     return (
       <div style={{ minHeight: "100vh", background: theme.bg, color: theme.text }}>

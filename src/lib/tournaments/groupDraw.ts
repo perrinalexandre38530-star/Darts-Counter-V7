@@ -95,8 +95,8 @@ export function createCompetitionPots(
 ): CompetitionPot[] {
   const count = Math.max(1, Math.min(players.length || 1, Math.floor(potCount) || 1));
   const sorted = players.slice().sort((a, b) => {
-    const ar = Number.isFinite(ratings[a.id]) ? ratings[a.id] : Number.NEGATIVE_INFINITY;
-    const br = Number.isFinite(ratings[b.id]) ? ratings[b.id] : Number.NEGATIVE_INFINITY;
+    const ar = Number.isFinite(ratings[a.id]) && ratings[a.id] > 0 ? ratings[a.id] : Number.NEGATIVE_INFINITY;
+    const br = Number.isFinite(ratings[b.id]) && ratings[b.id] > 0 ? ratings[b.id] : Number.NEGATIVE_INFINITY;
     return br - ar || (a.seed ?? Infinity) - (b.seed ?? Infinity) || a.id.localeCompare(b.id);
   });
   const pots = Array.from({ length: count }, (_, i) => ({
