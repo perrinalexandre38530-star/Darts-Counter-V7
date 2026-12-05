@@ -4849,14 +4849,60 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const running = status === "running" || status === "playing";
     const done = status === "done";
     const topTag = done ? "TERMINÉ" : running ? "EN COURS" : playable ? "À JOUER" : "ATTENTE";
-    const topColor = done ? "#7fe2a9" : running ? "#4fb4ff" : playable ? "#ffcf57" : "rgba(255,255,255,0.55)";
-
+    const topColor = done ? "#7fe2a9" : running ? "#4fb4ff" : playable ? "#ffcf57" : "rgba(255,255,255,0.62)";
     const phaseLabel = matchPhaseLabel(m, viewKind, koRoundsCount);
     const clickable = opts?.clickable !== false;
     const hideActions = publicSpectator || !!opts?.hideActions;
 
+    const getSideInfo = (side: "a" | "b") => {
+      const pid = String(side === "a" ? m?.aPlayerId : m?.bPlayerId || "");
+      if (!pid || isTbdId(pid)) return { name: "À définir", avatar: null, rank: null, pending: true };
+      if (isByeId(pid)) return { name: "BYE", avatar: null, rank: null, pending: true };
+      const player = playersById[pid] || null;
+      let rank: number | null = null;
+      const gid = String(m?.groupId || "");
+      if (gid) {
+        const groupMatches = safeMatches.filter((row: any) => String(row?.groupId || "") === gid);
+        const groupDone = groupMatches.filter((row: any) => String(row?.status || "") === "done" && !isByeMatch(row) && !isVoidByeMatch(row));
+        if (groupDone.length) {
+          const ids = Array.from(new Set(groupMatches.flatMap((row: any) => [String(row?.aPlayerId || ""), String(row?.bPlayerId || "")]).filter((id: string) => id && !isByeId(id) && !isTbdId(id))));
+          const standings = computeStandings(ids, groupDone, isLeagueFree ? 3 : 2, poolRankingRules);
+          const idx = standings.findIndex((row: any) => String(row?.id || row?.playerId || "") === pid);
+          if (idx >= 0) rank = idx + 1;
+        }
+      }
+      return {
+        name: player?.name || "Joueur",
+        avatar: player?.avatarDataUrl || player?.avatar || player?.avatarUrl || null,
+        rank,
+        pending: false,
+      };
+    };
+
+    const sideA = getSideInfo("a");
+    const sideB = getSideInfo("b");
+    const sc = getScoreForAnyMatch(m);
+    const centerText = done && sc ? `${sc.a} - ${sc.b}` : "VS";
+    const footText = done && m?.winnerId ? `Vainqueur : ${playersById[String(m.winnerId)]?.name || "—"}` : (m?.updatedAt ? `Mis à jour ${formatDate(m.updatedAt)}` : phaseLabel);
+    const bg = done
+      ? "linear-gradient(90deg, rgba(18,68,46,.78) 0%, rgba(20,25,37,.40) 42%, rgba(46,28,18,.40) 58%, rgba(136,77,20,.78) 100%)"
+      : "linear-gradient(90deg, rgba(14,80,160,.78) 0%, rgba(18,24,45,.35) 42%, rgba(53,24,20,.35) 58%, rgba(200,84,36,.80) 100%)";
+
+    const sideNode = (side: any, align: "left" | "right") => (
+      <div className={`mss-comp-duel-side mss-comp-duel-side--${align}`}>
+        <div className="mss-comp-duel-avatar-wrap">
+          {side.avatar ? <img src={side.avatar} alt="" className="mss-comp-duel-avatar" /> : <div className="mss-comp-duel-avatar mss-comp-duel-avatar--placeholder">{String(side.name || "?").slice(0,2).toUpperCase()}</div>}
+        </div>
+        <div className="mss-comp-duel-text">
+          <strong>{side.name}</strong>
+          <span>{side.rank ? `(${side.rank}${side.rank===1?"er":"e"} poule)` : side.pending ? "En attente" : " "}</span>
+        </div>
+      </div>
+    );
+
     return (
-      <div className="mss-competition-match"
+      <div
+        className="mss-comp-duel-card"
         key={m.id}
         onClick={clickable ? () => onOpenMatchDetails(m) : undefined}
         role={clickable ? "button" : undefined}
@@ -4867,132 +4913,49 @@ async function createSyntheticHistoryForSimulation(args: any) {
             onOpenMatchDetails(m);
           }
         } : undefined}
-        style={{
-          borderRadius: 16,
-          border: "1px solid rgba(255,255,255,0.10)",
-          background: "linear-gradient(180deg, rgba(0,0,0,0.35), rgba(255,255,255,0.03))",
-          padding: 12,
-          boxShadow: "0 14px 30px rgba(0,0,0,0.35)",
-          width: "100%",
-          maxWidth: "100%",
-          overflow: "hidden",
-          cursor: clickable ? "pointer" : "default",
-          transition: "transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease",
-          outline: "none",
-        }}
+        style={{ cursor: clickable ? "pointer" : "default", ['--accent' as any]: accent, ['--topColor' as any]: topColor, ['--cardBg' as any]: bg }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", minWidth: 0 }}>
-          <div style={{ display: "flex", gap: 10, alignItems: "center", minWidth: 0 }}>
-            <div style={{ width: 10, height: 10, borderRadius: 99, background: topColor, boxShadow: `0 0 14px ${topColor}55`, flex: "0 0 auto" }} />
-            <div style={{ display: "grid", gap: 3, minWidth: 0 }}>
-              <div style={{ fontWeight: 950, fontSize: 12.5, color: topColor, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {topTag}
-              </div>
-              <div style={{ fontSize: 11.5, opacity: 0.75, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {m?.updatedAt ? `• ${formatDate(m.updatedAt)}` : ""}
-              </div>
-            </div>
+        <div className="mss-comp-duel-top">
+          <div className="mss-comp-duel-phase">
+            <span>{phaseLabel}</span>
+            <small>{topTag}</small>
           </div>
-
           {!hideActions ? (
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                simulateMatch(m);
-              }}
-              disabled={!playable}
-              title="Simuler"
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 999,
-                border: playable ? "1px solid rgba(255,255,255,0.12)" : "1px solid rgba(255,255,255,0.08)",
-                background: playable ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.03)",
-                display: "grid",
-                placeItems: "center",
-                cursor: playable ? "pointer" : "default",
-                opacity: playable ? 1 : 0.45,
-              }}
-            >
-              <Icon name="play" color={playable ? "#ffcf57" : "rgba(255,255,255,0.45)"} />
-            </button>
-
-            <button
-              type="button"
+              className="mss-comp-duel-action"
               onClick={(e) => {
                 e.stopPropagation();
                 if (done) onOpenMatchDetails(m);
                 else if (running || playable) onStartMatch(m.id);
               }}
-              disabled={!done && !running && !playable}
-              style={{
-                borderRadius: 999,
-                padding: "8px 12px",
-                border: "none",
-                fontWeight: 950,
-                cursor: !done && !running && !playable ? "default" : "pointer",
-                background:
-                  !done && !running && !playable
-                    ? "linear-gradient(180deg,#3a3a3a,#232323)"
-                    : running
-                    ? "linear-gradient(180deg,#4fb4ff,#1c78d5)"
-                    : done
-                    ? "linear-gradient(180deg,#7fe2a9,#2da36a)"
-                    : "linear-gradient(180deg,#ffc63a,#ffaf00)",
-                color: !done && !running && !playable ? "rgba(255,255,255,0.55)" : "#120c06",
-                opacity: !done && !running && !playable ? 0.6 : 1,
-                whiteSpace: "nowrap",
-                flex: "0 0 auto",
-              }}
             >
-              {done ? "Voir" : running ? "Reprendre" : playable ? "Jouer" : "—"}
+              {done ? "Détails" : running ? "Reprendre" : playable ? "Jouer" : "Voir"}
             </button>
-          </div>
-          ) : (
-          <div
-            style={{
-              borderRadius: 999,
-              padding: "8px 10px",
-              border: "1px solid rgba(255,255,255,0.10)",
-              background: "rgba(255,255,255,0.04)",
-              fontWeight: 900,
-              fontSize: 11.5,
-              color: topColor,
-              whiteSpace: "nowrap",
-              flex: "0 0 auto",
-            }}
-          >
-            Détails
-          </div>
-          )}
+          ) : <span className="mss-comp-duel-badge">Détails</span>}
         </div>
 
-        <div style={{ marginTop: 10, display: "grid", gap: 10, width: "100%", maxWidth: "100%" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", minWidth: 0 }}>
-            <div style={{ minWidth: 0, flex: "1 1 0", overflow: "hidden" }}>
-              {renderPlayerOrTbd(safeMatches as any, m, "a", playersById)}
-            </div>
+        <div className="mss-comp-duel-body">
+          {sideNode(sideA, "left")}
+          <div className={`mss-comp-duel-vs ${done ? 'mss-comp-duel-vs--score' : ''}`}>{centerText}</div>
+          {sideNode(sideB, "right")}
+        </div>
 
-            <div style={{ fontWeight: 950, fontSize: 13, opacity: 0.9, flex: "0 0 auto" }}>
-              {done ? scoreTextAny(m) : "VS"}
-            </div>
-
-            <div style={{ minWidth: 0, flex: "1 1 0", display: "flex", justifyContent: "flex-end", overflow: "hidden" }}>
-              {renderPlayerOrTbd(safeMatches as any, m, "b", playersById)}
-            </div>
-          </div>
-
-          <div style={{ fontSize: 11.5, opacity: 0.75, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {phaseLabel}
-          </div>
-
-          {done && m?.winnerId ? (
-            <div style={{ fontSize: 11.5, opacity: 0.78, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              ✅ Vainqueur : <b style={{ color: "#7fe2a9" }}>{playersById[String(m.winnerId)]?.name || "—"}</b>
-            </div>
-          ) : null}
+        <div className="mss-comp-duel-foot">
+          <span>{footText}</span>
+          {!hideActions && !done ? (
+            <button
+              type="button"
+              className="mss-comp-duel-mini"
+              onClick={(e) => {
+                e.stopPropagation();
+                simulateMatch(m);
+              }}
+              disabled={!playable}
+            >
+              Simuler
+            </button>
+          ) : <span className="mss-comp-duel-mini-label">Cliquer pour ouvrir la fiche match</span>}
         </div>
       </div>
     );
@@ -5005,6 +4968,59 @@ async function createSyntheticHistoryForSimulation(args: any) {
   }
 
   const stats = React.useMemo(() => computeTournamentStats(playersById, displayMatches), [playersById, displayMatches]);
+
+  const homeInterestingStats = React.useMemo(() => {
+    const rows: any[] = [];
+    if (stats?.leaders?.points) rows.push({ label: "Leader actuel", value: stats.leaders.points.name, note: `${stats.leaders.points.points} pts · ${stats.leaders.points.wins} victoire${Number(stats.leaders.points.wins) > 1 ? "s" : ""}`, accent: "#ffcf57" });
+    if (stats?.leaders?.wins) rows.push({ label: "Meilleur bilan", value: stats.leaders.wins.name, note: `${stats.leaders.wins.wins} victoire${Number(stats.leaders.wins.wins) > 1 ? "s" : ""} · ${stats.leaders.wins.played} match${Number(stats.leaders.wins.played) > 1 ? "s" : ""}`, accent: "#7fe2a9" });
+    if (stats?.leaders?.scored) rows.push({ label: "Meilleure attaque", value: stats.leaders.scored.name, note: `${stats.leaders.scored.scored} points marqués`, accent: "#4fb4ff" });
+    if (stats?.leaders?.diff) rows.push({ label: "Meilleure différence", value: stats.leaders.diff.name, note: `${Number(stats.leaders.diff.diff) > 0 ? "+" : ""}${stats.leaders.diff.diff} de diff.`, accent: "#d8d8ff" });
+    return rows;
+  }, [stats]);
+
+  const homeInterestingRecords = React.useMemo(() => {
+    const readNumMap = (map: any, pid: string) => {
+      const v = map?.[pid];
+      return Number.isFinite(Number(v)) ? Number(v) : 0;
+    };
+    const extractSummary = (m: any) => m?.resultData?.summary || m?.resultData?.payload?.summary || m?.payload?.summary || m?.summary || m?.resultData?.payload || m?.payload || null;
+    let bestCheckout = { value: 0, playerName: "—", label: "Aucun record" };
+    let bestVisit = { value: 0, playerName: "—", label: "Aucun record" };
+    let biggestWin = { diff: 0, label: "—", score: "—" };
+    let longestMatch = { darts: 0, label: "—" };
+
+    for (const m of doneMatches as any[]) {
+      const sc = getScoreForAnyMatch(m);
+      const sa = Number(sc?.a ?? m?.scoreA ?? 0) || 0;
+      const sb = Number(sc?.b ?? m?.scoreB ?? 0) || 0;
+      const diff = Math.abs(sa - sb);
+      if (diff > biggestWin.diff) {
+        biggestWin = { diff, label: matchPhaseShortLabel(m, viewKind, koRoundsCount), score: `${sa} - ${sb}` };
+      }
+      const summary = extractSummary(m);
+      const aId = String(m?.aPlayerId || "");
+      const bId = String(m?.bPlayerId || "");
+      const aName = playersById[aId]?.name || "Joueur A";
+      const bName = playersById[bId]?.name || "Joueur B";
+      const aCheckout = Math.max(readNumMap(summary?.bestCheckoutByPlayer, aId), readNumMap(summary?.legacy?.bestCheckout, aId), Number(summary?.perPlayer?.[aId]?.bestCheckout || 0));
+      const bCheckout = Math.max(readNumMap(summary?.bestCheckoutByPlayer, bId), readNumMap(summary?.legacy?.bestCheckout, bId), Number(summary?.perPlayer?.[bId]?.bestCheckout || 0));
+      const aVisit = Math.max(readNumMap(summary?.bestVisitByPlayer, aId), readNumMap(summary?.legacy?.bestVisit, aId), Number(summary?.perPlayer?.[aId]?.bestVisit || 0));
+      const bVisit = Math.max(readNumMap(summary?.bestVisitByPlayer, bId), readNumMap(summary?.legacy?.bestVisit, bId), Number(summary?.perPlayer?.[bId]?.bestVisit || 0));
+      const totalDarts = Number(summary?.perPlayer?.[aId]?.darts || 0) + Number(summary?.perPlayer?.[bId]?.darts || 0) + readNumMap(summary?.legacy?.darts, aId) + readNumMap(summary?.legacy?.darts, bId);
+      if (aCheckout > bestCheckout.value) bestCheckout = { value: aCheckout, playerName: aName, label: matchPhaseShortLabel(m, viewKind, koRoundsCount) };
+      if (bCheckout > bestCheckout.value) bestCheckout = { value: bCheckout, playerName: bName, label: matchPhaseShortLabel(m, viewKind, koRoundsCount) };
+      if (aVisit > bestVisit.value) bestVisit = { value: aVisit, playerName: aName, label: matchPhaseShortLabel(m, viewKind, koRoundsCount) };
+      if (bVisit > bestVisit.value) bestVisit = { value: bVisit, playerName: bName, label: matchPhaseShortLabel(m, viewKind, koRoundsCount) };
+      if (totalDarts > longestMatch.darts) longestMatch = { darts: totalDarts, label: matchPhaseShortLabel(m, viewKind, koRoundsCount) };
+    }
+
+    return [
+      { label: "Plus belle descente", value: bestCheckout.value ? `${bestCheckout.value}` : "—", note: bestCheckout.value ? `${bestCheckout.playerName} · ${bestCheckout.label}` : "Aucun match détaillé", accent: "#ffb347" },
+      { label: "Meilleure volée", value: bestVisit.value ? `${bestVisit.value}` : "—", note: bestVisit.value ? `${bestVisit.playerName} · ${bestVisit.label}` : "Aucun match détaillé", accent: "#4fb4ff" },
+      { label: "Victoire la plus large", value: biggestWin.diff ? `${biggestWin.diff} d'écart` : "—", note: biggestWin.diff ? `${biggestWin.label} · ${biggestWin.score}` : "Aucun résultat", accent: "#7fe2a9" },
+      { label: "Match le plus long", value: longestMatch.darts ? `${longestMatch.darts} darts` : "—", note: longestMatch.darts ? longestMatch.label : "Aucune donnée darts", accent: "#d8d8ff" },
+    ];
+  }, [doneMatches, playersById, viewKind, koRoundsCount]);
 
   const koMatches = React.useMemo(() => {
     const raw = (byPhase.ko || [])
@@ -5912,7 +5928,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                       <button className="mss-competition-overview-btn" type="button" onClick={()=>setTab("matches")}>✓ Voir les résultats enregistrés</button>
                       {!publicSpectator ? <button className="mss-competition-overview-btn" type="button" onClick={loadAttachableHistory}>＋ Associer une partie jouée</button> : null}
                     </div>
-                    {doneMatches.length ? <div className="mss-competition-feature-list mss-competition-feature-list--compact">{doneMatches.slice().sort((a:any,b:any)=>(b.updatedAt??0)-(a.updatedAt??0)).slice(0,2).map((m:any)=>renderMatchCard(m,TAB_COLORS.standings))}</div> : <div className="mss-competition-empty-panel">Aucun résultat n’a encore été enregistré.</div>}
+                    <div className="mss-competition-caption" style={{marginTop:8}}>Tous les détails de match, statistiques et historiques sont centralisés dans la zone principale.</div>
                   </section>
                 </aside>
 
@@ -5921,13 +5937,65 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     <div className="mss-competition-feature-head">
                       <div>
                         <div className="mss-competition-feature-kicker">ACCUEIL</div>
-                        <h3>Prochains matchs</h3>
-                        <div className="mss-competition-caption">{playableMatches.length ? "Lance directement une rencontre prête à jouer." : "Aucune rencontre jouable actuellement."}</div>
+                        <h3>Matchs à venir</h3>
+                        <div className="mss-competition-caption">Cartes visuelles pour lancer rapidement les rencontres prêtes à jouer.</div>
                       </div>
                       <MiniBadge label="À jouer" value={playableMatches.length} accent={TAB_COLORS.home}/>
                     </div>
-                    {playableMatches.length ? <div className="mss-competition-feature-list mss-competition-feature-list--grid">{playableMatches.slice(0,4).map((m:any)=>renderMatchCard(m,TAB_COLORS.home))}</div> : <div className="mss-competition-empty-panel">Les rencontres prêtes à jouer apparaîtront ici.</div>}
+                    {playableMatches.length ? <div className="mss-competition-feature-list mss-competition-feature-list--grid mss-competition-feature-list--duels">{playableMatches.slice(0,4).map((m:any)=>renderMatchCard(m,TAB_COLORS.home))}</div> : <div className="mss-competition-empty-panel">Les rencontres prêtes à jouer apparaîtront ici.</div>}
                   </section>
+
+                  <section className="mss-competition-feature-card mss-competition-home-stage-card">
+                    <div className="mss-competition-feature-head">
+                      <div>
+                        <div className="mss-competition-feature-kicker">SUIVI</div>
+                        <h3>Derniers résultats</h3>
+                        <div className="mss-competition-caption">Même logique visuelle que les matchs à venir, avec score central et accès direct à la fiche détaillée.</div>
+                      </div>
+                      <MiniBadge label="Résultats" value={doneMatches.length} accent={TAB_COLORS.standings}/>
+                    </div>
+                    {doneMatches.length ? <div className="mss-competition-feature-list mss-competition-feature-list--grid mss-competition-feature-list--duels">{doneMatches.slice().sort((a:any,b:any)=>(b.updatedAt??0)-(a.updatedAt??0)).slice(0,4).map((m:any)=>renderMatchCard(m,TAB_COLORS.standings))}</div> : <div className="mss-competition-empty-panel">Les résultats terminés apparaîtront ici.</div>}
+                  </section>
+
+                  <div className="mss-competition-home-insights-grid">
+                    <section className="mss-competition-feature-card mss-competition-home-stage-card">
+                      <div className="mss-competition-feature-head">
+                        <div>
+                          <div className="mss-competition-feature-kicker">PERFORMANCES</div>
+                          <h3>Stats intéressantes</h3>
+                          <div className="mss-competition-caption">Les infos utiles à voir immédiatement sur l’accueil.</div>
+                        </div>
+                      </div>
+                      <div className="mss-competition-insight-grid">
+                        {homeInterestingStats.map((item:any)=>(
+                          <div key={item.label} className="mss-competition-insight-card" style={{borderColor:`${item.accent}33`,background:`linear-gradient(180deg,${item.accent}12,rgba(8,11,18,.96))`}}>
+                            <span>{item.label}</span>
+                            <strong style={{color:item.accent}}>{item.value}</strong>
+                            <small>{item.note}</small>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+
+                    <section className="mss-competition-feature-card mss-competition-home-stage-card">
+                      <div className="mss-competition-feature-head">
+                        <div>
+                          <div className="mss-competition-feature-kicker">RECORDS</div>
+                          <h3>Records intéressants</h3>
+                          <div className="mss-competition-caption">Best checkout, meilleure volée, plus gros écart et match le plus dense.</div>
+                        </div>
+                      </div>
+                      <div className="mss-competition-insight-grid">
+                        {homeInterestingRecords.map((item:any)=>(
+                          <div key={item.label} className="mss-competition-insight-card" style={{borderColor:`${item.accent}33`,background:`linear-gradient(180deg,${item.accent}12,rgba(8,11,18,.96))`}}>
+                            <span>{item.label}</span>
+                            <strong style={{color:item.accent}}>{item.value}</strong>
+                            <small>{item.note}</small>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  </div>
 
                   {autoQualified.length ? (
                     <section className="mss-competition-feature-card mss-competition-home-stage-card">

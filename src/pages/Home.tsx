@@ -3075,6 +3075,7 @@ React.useEffect(() => {
         {/* Bloc détail du ticker : 2 mini-cards côte à côte */}
         {currentTicker && (
           <div
+            className="msc-home-ticker-detail"
             style={{
               marginTop: 10,
               marginBottom: 10,

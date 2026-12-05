@@ -127,10 +127,14 @@ export const submitArcadeCloud=(input:any)=>request<any>('/arcade-submit',{metho
 
 export const fetchChallengeStandingsCloud=(input:any,scope:any,page=0,country='',period:OnlinePeriod='all')=>request<any>(`/standings?${query(input,scope,{page,country,period})}`);
 
-export const fetchOnlineDuelsCloud=(page=0)=>request<any>(`/duels?page=${page}`);
+export const fetchOnlineDuelsCloud=(page=0,filter="all")=>request<any>(`/duels?${new URLSearchParams({page:String(page),filter})}`);
 export const createOnlineDuelCloud=(target:string,recipientId:string)=>request<any>('/duels',{method:'POST',body:JSON.stringify({target,recipientId})});
 export const actOnlineDuelCloud=(action:'decline'|'cancel',duelId:string)=>request<any>(`/duels/${action}`,{method:'POST',body:JSON.stringify({duelId})});
 export const finishOnlineDuelCloud=(input:any)=>request<any>('/duels/finish',{method:'POST',body:JSON.stringify(input)});
 export const publishOnlineRulesCloud=(target:string)=>request<any>('/publish-rules',{method:'POST',body:JSON.stringify({target})});
 
 export const fetchChallengeActivityCloud=(page=0)=>request<any>(`/activity?page=${page}`);
+
+export const fetchOnlineNotificationsCloud=()=>request<any>('/duels/notifications');
+export const readOnlineNotificationsCloud=(expectedUserId:string,events:{duel_id:string;event_kind:string}[])=>request<any>('/duels/notifications/read',{method:'POST',body:JSON.stringify({expectedUserId,events})});
+export const fetchOnlineDuelDetailCloud=(id:string)=>request<any>(`/duels/detail?${new URLSearchParams({id})}`);

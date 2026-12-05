@@ -603,9 +603,38 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
 
     if (parts[0] === 'duels') {
       const uid=identity.userId;
+      // Notifications are derived from the duel itself, never from client-provided events.
+      const eventsSql=`WITH events AS (
+        SELECT id AS duel_id,target,sender_name,recipient_name,outcome,'invitation' AS event_kind,created_at AS event_at,1 AS incoming FROM challenge_online_duels WHERE recipient_id=?1
+        UNION ALL
+        SELECT id,target,sender_name,recipient_name,outcome,status,completed_at,CASE WHEN recipient_id=?1 THEN 1 ELSE 0 END FROM challenge_online_duels
+        WHERE completed_at IS NOT NULL AND ((status='completed' AND sender_id=?1) OR (status='declined' AND sender_id=?1) OR (status='cancelled' AND recipient_id=?1))
+      )`;
+      if(method==='GET' && parts[1]==='notifications' && parts.length===2){
+        const unreadSql=` FROM events e WHERE NOT EXISTS(SELECT 1 FROM challenge_online_notification_reads r WHERE r.user_id=?1 AND r.duel_id=e.duel_id AND r.event_kind=e.event_kind)`;
+        const [count,list]=await Promise.all([
+          db.prepare(eventsSql+' SELECT COUNT(*) AS n'+unreadSql).bind(uid).first(),
+          db.prepare(eventsSql+' SELECT e.*'+unreadSql+' ORDER BY event_at DESC,duel_id DESC,event_kind LIMIT 20').bind(uid).all()
+        ]);
+        return json({ok:true,userId:uid,unread:Number(count?.n||0),events:list.results||[]});
+      }
+      if(method==='POST' && parts[1]==='notifications' && parts[2]==='read' && parts.length===3){
+        const body:any=await request.json();
+        if(body.expectedUserId!==uid||!Array.isArray(body.events)||body.events.length>20||body.events.some(e=>!e||typeof e.duel_id!=='string'||e.duel_id.length>160||!['invitation','completed','declined','cancelled'].includes(e.event_kind)))return json({ok:false,code:'notification_invalid'},400);
+        const statements=body.events.map(e=>db.prepare(eventsSql+` INSERT OR IGNORE INTO challenge_online_notification_reads(user_id,duel_id,event_kind,read_at) SELECT ?1,duel_id,event_kind,?4 FROM events WHERE duel_id=?2 AND event_kind=?3`).bind(uid,e.duel_id,e.event_kind,nowIso()));
+        if(statements.length)await db.batch(statements);
+        return json({ok:true,userId:uid});
+      }
+      if(method==='GET' && parts[1]==='detail' && parts.length===2){
+        const id=clean(new URL(request.url).searchParams.get('id'));
+        const duel=await db.prepare(`SELECT * FROM challenge_online_duels WHERE id=?1 AND (sender_id=?2 OR recipient_id=?2)`).bind(id,uid).first();
+        return duel?json({ok:true,userId:uid,duel}):json({ok:false,code:'duel_not_found'},404);
+      }
       if(method==='GET' && parts.length===1){
         const page=Math.max(0,Math.min(10000,int(new URL(request.url).searchParams.get('page'),0)));
-        const list=await db.prepare(`SELECT * FROM challenge_online_duels WHERE sender_id=?1 OR recipient_id=?1 ORDER BY created_at DESC,id DESC LIMIT 9 OFFSET ?2`).bind(uid,page*8).all();
+        const filter=new URL(request.url).searchParams.get('filter')||'all';
+        const predicate=filter==='received'?'recipient_id=?1':filter==='sent'?'sender_id=?1':filter==='closed'?"(sender_id=?1 OR recipient_id=?1) AND status<>'pending'":'(sender_id=?1 OR recipient_id=?1)';
+        const list=await db.prepare(`SELECT * FROM challenge_online_duels WHERE ${predicate} ORDER BY created_at DESC,id DESC LIMIT 9 OFFSET ?2`).bind(uid,page*8).all();
         const rows=list.results||[];return json({ok:true,userId:uid,duels:rows.slice(0,8),hasMore:rows.length>8});
       }
       if(method==='POST' && parts.length===1){

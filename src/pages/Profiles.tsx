@@ -4594,32 +4594,19 @@ function ProfilesMenuView({
 
   return (
     <div className="msc-landscape-page-shell msc-profiles-menu-layout" style={{ paddingTop: 8, paddingBottom: 8 }}>
-      <div className="msc-landscape-header msc-profiles-menu-header msc-profiles-menu-header--ticker" style={{ marginBottom: 12 }}>
-        <div className="msc-profiles-menu-ticker">
-          <TopTicker
-            src={lang === "fr"
-              ? "/images/profiles/ticker-profils-fr.webp"
-              : "/images/profiles/ticker-profiles-en.webp"}
-            alt={lang === "fr" ? "PROFILS" : "PROFILES"}
-            maxWidth="100%"
-            marginBottom={0}
-            imageStyle={{ display: "block", objectFit: "contain", width: "100%", height: "auto" }}
-          />
-        </div>
+      <div className="msc-landscape-header msc-games-header msc-profiles-hub-header" style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 14, minHeight: 0, width: "calc(100% + 32px)", marginLeft: -16, marginRight: -16 }}>
+        <img
+          src={lang === "fr" ? "/images/profiles/ticker-profils-fr.webp" : "/images/profiles/ticker-profiles-en.webp"}
+          alt={lang === "fr" ? "PROFILS" : "PROFILES"}
+          decoding="async"
+          draggable={false}
+          style={{ width: "100%", height: "auto", maxWidth: "none", objectFit: "contain", display: "block", position: "relative", zIndex: 1, filter: `drop-shadow(0 0 12px ${primary}55)` }}
+        />
       </div>
 
       <section className="msc-landscape-primary msc-profiles-menu-primary">
         <PageAdBanner placement="profiles" slotKey="page-profiles-under-header" />
-        {STORE_PACKS.length > 1 && (
-          <aside className="msc-profiles-menu-house-promo msc-profiles-menu-house-promo--top-left" aria-label={pickLegacyLocalizedText(lang, "Promotion MULTISPORTS SCORING", "MULTISPORTS SCORING promotion", "Promoción MULTISPORTS SCORING")}>
-            <div className="msc-profiles-menu-house-promo__content">
-              <div className="msc-profiles-menu-house-promo__eyebrow">MULTISPORTS SCORING · PUB</div>
-              <div className="msc-profiles-menu-house-promo__title">{monetizationUiText(lang, STORE_PACKS[1].title)}</div>
-              <div className="msc-profiles-menu-house-promo__subtitle">{monetizationUiText(lang, STORE_PACKS[1].subtitle)}</div>
-            </div>
-            <span className="msc-profiles-menu-house-promo__badge">{pickLegacyLocalizedText(lang, "BIENTÔT", "SOON", "PRÓXIMAMENTE")}</span>
-          </aside>
-        )}
+
 
         <CardBtn
           title={t("profiles.menu.avatar.title", "CREER AVATAR")}
@@ -4657,6 +4644,17 @@ function ProfilesMenuView({
           )}
           onClick={onSelectLocals}
         />
+
+        {STORE_PACKS.length > 1 && (
+          <aside className="msc-profiles-menu-house-promo msc-profiles-menu-house-promo--bottom-left" aria-label={pickLegacyLocalizedText(lang, "Promotion MULTISPORTS SCORING", "MULTISPORTS SCORING promotion", "Promoción MULTISPORTS SCORING")}>
+            <div className="msc-profiles-menu-house-promo__content">
+              <div className="msc-profiles-menu-house-promo__eyebrow">MULTISPORTS SCORING · PUB</div>
+              <div className="msc-profiles-menu-house-promo__title">{monetizationUiText(lang, STORE_PACKS[1].title)}</div>
+              <div className="msc-profiles-menu-house-promo__subtitle">{monetizationUiText(lang, STORE_PACKS[1].subtitle)}</div>
+            </div>
+            <span className="msc-profiles-menu-house-promo__badge">{pickLegacyLocalizedText(lang, "BIENTÔT", "SOON", "PRÓXIMAMENTE")}</span>
+          </aside>
+        )}
 
       </section>
 

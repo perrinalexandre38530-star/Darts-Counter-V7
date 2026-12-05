@@ -1,3 +1,4 @@
+import {useChallengeNotifications,ChallengeNotificationInbox} from '../components/challenge/ChallengeOnlineNotifications';
 import {ChallengeOnlineActivity,ChallengePeriodDetail,OnlineVerifiedLabel,type ChallengeActivityEvent} from '../components/challenge/ChallengeOnlineActivity';
 import type {OnlinePeriod} from '../lib/challengeOnlinePeriods';
 import ChallengeOnlineDuels,{OnlineReplayActions,OnlineReplayImport} from '../components/challenge/ChallengeOnlineDuels';
@@ -59,6 +60,8 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
  const [rule,setRule]=React.useState(String(usePrefilter&&params?.rule?params.rule:'all'));
  const [visits,setVisits]=React.useState(Math.max(1,Number(usePrefilter&&params?.visits?params.visits:20)));
  const [catalogOpen,setCatalogOpen]=React.useState(!usePrefilter);
+ const notifications=useChallengeNotifications();
+ const [focusDuel,setFocusDuel]=React.useState('');
  const [duelsOpen,setDuelsOpen]=React.useState(params?.duelsOpen===true);
  const [activityOpen,setActivityOpen]=React.useState(false);
  const [period,setPeriod]=React.useState<OnlinePeriod>('all');
@@ -311,7 +314,7 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
   setFormat({setMode:event.set_mode||null,setTarget:event.set_target||null,legMode:event.leg_mode||null,legTarget:event.leg_target||null});setTarget(event.target);setRule(event.rule);setVisits(event.visits);setScope('public');setPeriod('all');setCountry('');setRankPage(0);setCompare([]);setRecordAction(null);setPeriodDetail(null);setActivityOpen(false);setDuelsOpen(false);setCatalogOpen(false);
  };
  const activeOnlineTab=activityOpen?'activity':duelsOpen?'duels':catalogOpen?'catalog':'rank';
- const selectOnlineTab=(tab:'catalog'|'rank'|'activity'|'duels')=>{setActivityOpen(tab==='activity');setDuelsOpen(tab==='duels');setCatalogOpen(tab==='catalog');setFiltersOpen(false);setRecordAction(null);setPeriodDetail(null);setDuelStatus('');};
+ const selectOnlineTab=(tab:'catalog'|'rank'|'activity'|'duels')=>{setFocusDuel('');setActivityOpen(tab==='activity');setDuelsOpen(tab==='duels');setCatalogOpen(tab==='catalog');setFiltersOpen(false);setRecordAction(null);setPeriodDetail(null);setDuelStatus('');};
  const unit=arcadeOnlineMin(target)?'FL.':chainSelection?ct('MAILLONS'):'PTS';
  const toggleCompare=(row:ChallengeLeaderboardRow)=>setCompare(old=>old.some(x=>x.userId===row.userId)?old.filter(x=>x.userId!==row.userId):[...old.slice(-1),row]);
  const detailChainStat=detailChain?stats.chainStats?.[detailChain.key]:null;
@@ -326,9 +329,9 @@ export default function ChallengeLeaderboardPage({go,params}:{go:(tab:any,p?:any
    <button type="button" className="challenge-filter-button" disabled={duelsOpen||activityOpen} onClick={()=>setFiltersOpen(true)} aria-label="Filtres"><FilterIcon/><span>FILTRES</span></button>
   </header>
 
-  <nav className="mss-online-tabs" aria-label="Navigation Challenge Online">{(['catalog','rank','activity','duels'] as const).map(tab=>{const label={catalog:'VITRINE',rank:'CLASSEMENTS',activity:'ACTIVITÉ',duels:'MES DÉFIS'}[tab];return <button key={tab} aria-label={label} aria-pressed={activeOnlineTab===tab} onClick={()=>selectOnlineTab(tab)}><OnlineNavIcon tab={tab}/>{activeOnlineTab===tab&&<span>{label}</span>}</button>})}</nav>
+  <nav className="mss-online-tabs" aria-label="Navigation Challenge Online">{(['catalog','rank','activity','duels'] as const).map(tab=>{const label={catalog:'VITRINE',rank:'CLASSEMENTS',activity:'ACTIVITÉ',duels:'MES DÉFIS'}[tab];return <button key={tab} aria-label={label} aria-pressed={activeOnlineTab===tab} onClick={()=>selectOnlineTab(tab)}><OnlineNavIcon tab={tab}/>{tab==='duels'&&!!notifications.inbox?.unread&&<sup className="mss-online-unread">{notifications.inbox.unread>99?'99+':notifications.inbox.unread}</sup>}{activeOnlineTab===tab&&<span>{label}</span>}</button>})}</nav>
   {duelStatus&&<div className="challenge-lb-status" role="status">{duelStatus}</div>}
-  {activityOpen?<ChallengeOnlineActivity targetLabel={targetLabel} onOpen={openActivity}/>:duelsOpen?<ChallengeOnlineDuels onPlay={(key,id,benchmark)=>void startReplay(key,id,benchmark)}/>:catalogOpen?<main className="challenge-lb-card"><div className="challenge-lb-title"><div><b>CATALOGUE MONDIAL</b><small>Une catégorie par règlement · performances publiées</small></div></div>
+  {activityOpen?<ChallengeOnlineActivity targetLabel={targetLabel} onOpen={openActivity}/>:duelsOpen?<><ChallengeNotificationInbox {...notifications} targetLabel={targetLabel} onOpen={setFocusDuel}/><ChallengeOnlineDuels focusId={focusDuel} onCloseFocus={()=>setFocusDuel('')} onChanged={notifications.refresh} onPlay={(key,id,benchmark)=>void startReplay(key,id,benchmark)}/></>:catalogOpen?<main className="challenge-lb-card"><div className="challenge-lb-title"><div><b>CATALOGUE MONDIAL</b><small>Une catégorie par règlement · performances publiées</small></div></div>
    <OnlineReplayImport onOpen={openShared}/><div className="mss-online-directory"><label>RECHERCHER UN CHALLENGE<input value={directorySearch} onChange={e=>{setDirectorySearch(e.target.value);setDirectoryPage(0)}} placeholder="Nom ou catégorie"/></label><div className="mss-online-directory-grid">{directory.slice(directoryPage*6,directoryPage*6+6).map(m=><button key={m.id} className={catalogMode===m.id?'active':''} onClick={()=>{setCatalogMode(m.id);setCatalogPage(0)}}><span>{m.icon}</span><b>{m.title}</b><small>{m.family}</small></button>)}</div><div className="mss-online-pager"><button disabled={!directoryPage} onClick={()=>setDirectoryPage(p=>p-1)}>‹</button><small>{directory.length} challenges · {directoryPage+1}/{Math.max(1,Math.ceil(directory.length/6))}</small><button disabled={(directoryPage+1)*6>=directory.length} onClick={()=>setDirectoryPage(p=>p+1)}>›</button></div></div><select aria-label="Challenge" value={catalogMode} onChange={e=>{setCatalogMode(e.target.value);setCatalogPage(0)}} style={{width:'100%',padding:10,borderRadius:10,background:'var(--card-bg,#181820)',color:'inherit'}}><option value="all">TOUS LES CHALLENGES</option>{CHALLENGE_MODE_OPTIONS.map(m=><option key={m.id} value={m.id}>{m.title}</option>)}</select>
    {catalogStatus&&<p>{catalogStatus}</p>}
    {!catalogStatus&&!catalog.length&&<p className="challenge-lb-empty">Aucune performance publiée pour ce filtre.</p>}

@@ -6122,28 +6122,11 @@ html[data-msc-orientation="landscape"] .msc-competitions-header .msc-competition
   html[data-msc-orientation="landscape"] :is(.msc-home-layout:not(:has(.msc-sport-home-primary)),.msc-profiles-menu-layout) > :is(.msc-landscape-primary,.msc-landscape-secondary) > * {
     flex: 0 0 auto !important; margin-block: 0 !important; min-width: 0 !important;
   }
-  html[data-msc-orientation="landscape"] .msc-home-layout .msc-home-profile-slot > .active-profile-card {
-    height: auto !important; flex: 0 0 auto !important;
-  }
   /* Keep the final promotion contiguous with the other cards. */
   html[data-msc-orientation="landscape"] :is(.msc-home-secondary,.msc-profiles-menu-secondary) > :is(.msc-home-right-house-promo:not(.msc-home-right-house-promo--top),.msc-profiles-menu-house-promo--bottom-right):last-child {
     margin-top: 0 !important;
   }
-  html[data-msc-orientation="landscape"] .msc-profiles-menu-header--ticker {
-    padding: 0 8px !important; background: transparent !important; border: 0 !important;
-  }
-  html[data-msc-orientation="landscape"] .msc-profiles-menu-ticker,
-  html[data-msc-orientation="landscape"] .msc-profiles-menu-ticker > div,
-  html[data-msc-orientation="landscape"] .msc-profiles-menu-ticker > div > div {
-    width: 100% !important; height: 100% !important; min-height: 0 !important;
-    box-sizing: border-box !important;
-  }
-  html[data-msc-orientation="landscape"] .msc-profiles-menu-ticker img {
-    width: 100% !important; height: 100% !important; aspect-ratio: auto !important;
-    object-fit: contain !important; object-position: center !important;
-  }
 }
-.msc-profiles-menu-ticker img { aspect-ratio: auto !important; object-fit: contain !important; }
 
 /* Compact hubs: explicit opt-out from runtime distribution, including stale marks. */
 @media (orientation: landscape) {
@@ -6154,4 +6137,26 @@ html[data-msc-orientation="landscape"] .msc-competitions-header .msc-competition
  html[data-msc-orientation="landscape"] .dc-themed-route :is(.msc-home-layout:not(:has(.msc-sport-home-primary)), .msc-profiles-menu-layout) > :is(.msc-landscape-primary,.msc-landscape-secondary) > * {
    margin-top: 0 !important; margin-bottom: 0 !important; flex: 0 0 auto !important;
  }
+}
+
+/* Hub layout: fill the viewport with designated content, never distributed gaps. */
+@media (orientation: landscape) {
+  html[data-msc-orientation="landscape"] .dc-themed-route .msc-home-layout:not(:has(.msc-sport-home-primary)) > :is(.msc-home-primary,.msc-home-secondary) {
+    height: 100% !important; box-sizing: border-box !important;
+  }
+  html[data-msc-orientation="landscape"] .dc-themed-route .msc-home-layout:not(:has(.msc-sport-home-primary)) > .msc-home-primary > .msc-home-profile-slot {
+    flex: 1 0 auto !important; min-height: min-content !important; overflow: visible !important;
+  }
+  html[data-msc-orientation="landscape"] .msc-home-profile-slot > .active-profile-card {
+    height: auto !important; flex: 1 1 auto !important;
+  }
+  html[data-msc-orientation="landscape"] .msc-home-profile-slot .active-profile-card__stats { display: flex !important; flex-direction: column !important; }
+  html[data-msc-orientation="landscape"] .msc-home-profile-slot .active-profile-card__stats > div:not([aria-hidden]) { flex: 1 1 auto; min-height: 0; }
+  html[data-msc-orientation="landscape"] .msc-home-profile-slot .active-profile-card__kpi-grid { flex: 1 1 auto; grid-auto-rows: minmax(min-content,1fr); }
+  html[data-msc-orientation="landscape"] .dc-themed-route .msc-home-layout:not(:has(.msc-sport-home-primary)) > .msc-home-secondary > :is(.msc-home-right-house-promo,.msc-home-ticker-detail) {
+    flex: 1 0 auto !important;
+  }
+  html[data-msc-orientation="landscape"] .msc-home-ticker-detail { display: flex; flex-direction: column; }
+  html[data-msc-orientation="landscape"] .msc-home-ticker-detail > div { flex: 1 1 auto; }
+  html[data-msc-orientation="landscape"] .msc-profiles-hub-header { max-width: 100% !important; }
 }
