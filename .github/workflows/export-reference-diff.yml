@@ -1,4 +1,4 @@
-name: Export candidate changes for reference ZIP comparison
+name: Export MSS competition changes missing from reference ZIP
 on:
   push:
     branches:
@@ -9,42 +9,36 @@ on:
 permissions:
   contents: read
 jobs:
-  collect:
+  build-reference-diff:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Fetch other development branches
-        run: git fetch origin main preview/saisons-astronomiques-2026-12
-      - name: Collect source files from both branches
+      - name: Produce ZIP against reference hashes
+        shell: bash
         run: |
           python3 - <<'PY'
-          import os,subprocess,pathlib
-          roots=[('feature','HEAD','origin/main'),('preview','origin/preview/saisons-astronomiques-2026-12','origin/main')]
-          root=pathlib.Path('source_candidates');root.mkdir()
-          lines=[]
-          for category,head,base in roots:
-              merge=subprocess.check_output(['git','merge-base',head,base],text=True).strip()
-              names=subprocess.check_output(['git','diff','--name-only','--diff-filter=ACMRT',merge,head],text=True).splitlines()
-              for name in names:
-                  if name.startswith('.env') or '/.env' in name or name.startswith('.wrangler/'): continue
-                  try:
-                      data=subprocess.check_output(['git','show',f'{head}:{name}'])
-                  except subprocess.CalledProcessError:
-                      continue
-                  if len(data)>20_000_000: continue
-                  path=root/category/name
-                  path.parent.mkdir(parents=True,exist_ok=True)
-                  path.write_bytes(data)
-                  lines.append(f'{category}\t{name}\t{len(data)}')
-          (root/'sources_manifest.tsv').write_text('\n'.join(lines)+'\n')
-          print('Collected',len(lines),'source files')
-          print('\n'.join(lines))
+          import pathlib,hashlib,zipfile,datetime
+          paths=[".github/workflows/test-competition-regression.yml","src/components/tournament/TournamentAdvancedStats.tsx","src/components/tournament/TournamentGroupDrawEditor.css","src/components/tournament/TournamentGroupDrawEditor.tsx","src/lib/tournaments/engine.ts","src/lib/tournaments/groupDraw.ts","src/lib/tournaments/groupEdits.ts","src/lib/tournaments/poolStandings.ts","src/lib/tournaments/potAssignments.ts","src/lib/tournaments/types.ts","src/pages/TournamentCreate.tsx","src/pages/TournamentView.tsx","src/pages/TournamentsHome.tsx","src/styles/competition-create-refresh-v1.css","src/styles/competition-experience-v1.css","src/styles/responsive-landscape.css","tools/test-competition-groupdraw-regression.ts","tools/test-competition-groupdraw-ui-regression.tsx","tools/test-competition-ux-p3.mjs"]
+          reference={"src/components/tournament/TournamentAdvancedStats.tsx":"c17cf96518ddf0b6a853d28895693b1e5efb528675d2eb990d36f9396d68ced1","src/components/tournament/TournamentGroupDrawEditor.tsx":"2a586a5f9e5ca1369d63bfdcf4f5e01383a9fe2afb0568f983caa83aa4b4f87f","src/lib/tournaments/engine.ts":"512bda662919c9267f470f5280ff1349770827d8ba86f1c426af3c66e7292be0","src/lib/tournaments/groupDraw.ts":"05b06b667ac2953dca29fd3cb1c4e18f701d2747a223ca485b0ae282bc88affd","src/lib/tournaments/types.ts":"c31042a2feb301b74ed8c52936ed39a11cfe84e0a805262a75a6497719d7e348","src/pages/TournamentCreate.tsx":"57c8a05e68c290ebca15599533eb5bd6e8a95a76d6ce2ab4cf286314c0904691","src/pages/TournamentView.tsx":"ba4da3fc3cfbe3428c051d0d3a9322480d24cabdf4bfaaaa6dc40e999890648e","src/pages/TournamentsHome.tsx":"b0b0b6bfb7c58770ebc9a868f2d279d99b96d0ba5a37c603f851d81b95c6b9fd","src/styles/responsive-landscape.css":"cc40dba472d920b7b431413addd44b7a8fbc48cb52b18d7cb5754e2a9e2040e2","tools/test-competition-groupdraw-regression.ts":"956c85cd1182452b1594a827257d7ff54841f8640c664a442a7b791eaa6db4c1"}
+          out=pathlib.Path('PATCH_MSS_COMPETITIONS_2026-12-03_05.zip')
+          selected=[]
+          with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+           for p in paths:
+            path=pathlib.Path(p)
+            if not path.is_file(): continue
+            data=path.read_bytes()
+            sha=hashlib.sha256(data).hexdigest()
+            if reference.get(p)!=sha:
+             z.write(path,p)
+             selected.append(p)
+           manifest=('PATCH MSS COMPETITIONS - 03 au 05 decembre 2026\\n'+'Base: Darts-Counter-V7(3).zip\\n'+'Source: feature/competition-modernisation-2026-12\\n'+'Fichiers inclus: '+str(len(selected))+'\\n\\n'+'\\n'.join(selected)+'\\n')
+           z.writestr('CONTENU_DU_PATCH.txt',manifest)
+          print('PATCH:',out,'Files:',len(selected))
+          print('\\n'.join(selected))
           PY
-      - name: Upload source candidates for exact ZIP byte comparison
+      - name: Upload ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: mss-source-candidates-20261204
-          path: source_candidates/
+          name: PATCH_MSS_COMPETITIONS_2026-12-03_05
+          path: PATCH_MSS_COMPETITIONS_2026-12-03_05.zip
           retention-days: 7
