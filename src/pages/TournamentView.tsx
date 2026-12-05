@@ -799,15 +799,6 @@ function scoreText(m: any) {
   return `${sc.a} - ${sc.b}`;
 }
 
-function matchDateLabel(m: any) {
-  const raw = m?.scheduledAt ?? m?.plannedAt ?? m?.date ?? m?.startAt ?? m?.matchDate ?? null;
-  const ts = Number(raw);
-  if (Number.isFinite(ts) && ts > 0) return formatDate(ts);
-  if (typeof raw === "string" && raw.trim()) return raw.trim();
-  if (typeof m?.roundIndex === "number") return `Round ${Number(m.roundIndex) + 1}`;
-  return "Programmation à venir";
-}
-
 function koTourLabel(roundIndex: number, totalRounds: number) {
   const remaining = totalRounds - roundIndex;
   if (remaining <= 1) return "Finale";

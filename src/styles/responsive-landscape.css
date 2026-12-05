@@ -6245,10 +6245,7 @@ html[data-msc-orientation="landscape"] .mss-settings-menu-layout .dc-settings-sh
 }
 html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-page { min-height: 0 !important; padding-bottom: 8px !important; }
 html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-list { margin-top: 8px !important; padding-inline: 0 !important; gap: 8px !important; align-items: start; }
-@media (min-width: 1000px) and (orientation: landscape) {
-  html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-list-matches { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-list-matches > button { grid-column: 1 / -1; }
-}
+
 /* Keep the control medallions independent from ticker image sizing. */
 html[data-msc-orientation="landscape"] .mss-stats-subheader [data-mss-protected-control] img { width: 100% !important; height: 100% !important; object-fit: cover !important; }
 html[data-msc-orientation="landscape"] .msc-statshub-header > div:first-child img { max-height: none !important; }
@@ -6298,3 +6295,39 @@ html[data-msc-orientation="landscape"] .msc-statshub-header > div:first-child im
  html[data-msc-orientation="landscape"] .dc-themed-route .mss-settings-menu-layout .msc-settings-body {display:grid!important;grid-column:1/-1!important;grid-row:2!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-content:start!important;gap:8px!important;}
  html[data-msc-orientation="landscape"] .dc-themed-route .mss-settings-menu-layout :is(.msc-settings-primary,.msc-settings-secondary,.msc-settings-menu-primary,.msc-settings-menu-secondary) {display:contents!important;}
 }
+
+/* History P3: explicit command rail and independently scrolling saved matches.
+   Portrait retains the original stacked order. No gameplay or Molkky changes. */
+.mss-history-workspace, .mss-history-controls { display: contents; }
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary:has(.mss-history-workspace) {
+  overflow: hidden !important; padding: 0 !important;
+}
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary:has(.mss-history-workspace) > div {
+  height: 100% !important; min-height: 0 !important; box-sizing: border-box !important; overflow: hidden !important;
+}
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-page {
+  height: 100% !important; min-height: 0 !important; padding: 0 !important; overflow: hidden !important; box-sizing: border-box;
+}
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-workspace {
+  display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  grid-template-rows: minmax(0, 1fr); gap: 8px; height: 100%; min-height: 0; min-width: 0;
+}
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-controls {
+  display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch;
+  gap: 8px; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  padding: 8px; box-sizing: border-box; border: 1px solid rgba(255,255,255,.09); border-radius: 14px;
+}
+html[data-msc-orientation="landscape"] .mss-history-controls > * { flex: 0 0 auto; margin: 0 !important; padding-inline: 0 !important; }
+html[data-msc-orientation="landscape"] .mss-history-controls > div:first-child {
+  display: grid !important; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px !important;
+}
+html[data-msc-orientation="landscape"] .mss-history-controls > div:first-child > div:first-child { grid-column: 1 / -1; }
+html[data-msc-orientation="landscape"] .mss-history-controls > div:first-child > div { min-width: 0; }
+html[data-msc-orientation="landscape"] .mss-history-toolbar { flex-wrap: wrap !important; gap: 8px !important; }
+html[data-msc-orientation="landscape"] .mss-history-filter-panel { top: 50% !important; transform: translate(-50%, -50%) !important; max-height: 90dvh; overflow-y: auto !important; }
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-list {
+  grid-template-columns: minmax(0,1fr) !important; align-content: start; align-items: start;
+  margin: 0 !important; padding: 8px !important; gap: 8px !important; min-width: 0; min-height: 0;
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; box-sizing: border-box;
+}
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-list > * { min-width: 0; }

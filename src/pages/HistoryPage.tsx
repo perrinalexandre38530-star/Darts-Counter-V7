@@ -6151,7 +6151,9 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
         />
       ) : null}
 
-      <ScaledKpiRow baseStyle={{ ...S.kpiRow, marginTop: showTopTicker ? 8 : 0 }}>
+      <div className="mss-history-workspace">
+      <section className="mss-history-controls">
+      <ScaledKpiRow baseStyle={{ ...S.kpiRow, marginTop: showTopTicker ? 8 : 0 }}> 
         <div style={S.kpiCard(tab === "all", theme.primary)} onClick={() => setTab("all")}>
           <div style={S.kpiLabel}>ALL</div>
           <div style={S.kpiValue}>{allItems.length}</div>
@@ -6178,7 +6180,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
         </div>
       </ScaledKpiRow>
 
-      <div style={S.toolbar}>
+      <div className="mss-history-toolbar" style={S.toolbar}>
         <button
           type="button"
           aria-label={loading ? "Chargement de l'historique" : "Recharger l'historique"}
@@ -6213,7 +6215,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
         </button>
 
         {tab !== "inbox" && (
-          <div style={S.filterPopoverWrap}>
+          <div className="mss-history-filter-wrap" style={S.filterPopoverWrap}>
             <button
               type="button"
               aria-label="Filtrer l'historique"
@@ -6225,7 +6227,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
             </button>
 
             {filterOpen && (
-              <div style={S.filterPanel}>
+              <div className="mss-history-filter-panel" style={S.filterPanel}>
                 <div style={S.filterTabs}>
                   <button
                     type="button"
@@ -6346,7 +6348,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
 
       {tab !== "inbox" && (
         <>
-          <div style={S.filtersRow}>
+          <div className="mss-history-periods" style={S.filtersRow}>
             {(
               [
                 ["all", "ALL"],
@@ -6364,6 +6366,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
           </div>        </>
       )}
 
+      </section>
       <div className={`mss-history-list${tab !== "inbox" && filtered.length > 0 ? " mss-history-list-matches" : ""}`} style={S.list}>
         {tab === "inbox" ? (
           <div>
@@ -6684,6 +6687,8 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
               </>
 	          )
         )}
+      </div>
+
       </div>
 
       {quickLinkEntry ? (
