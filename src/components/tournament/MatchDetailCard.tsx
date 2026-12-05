@@ -1,5 +1,6 @@
 import React from "react";
 import { History } from "../../lib/history";
+import { getTournamentPlayerMetrics } from "../../lib/tournaments/statsBridge";
 
 type Props = {
   match: any;
@@ -251,6 +252,11 @@ export default function MatchDetailCard({
   const legsWonB = readFromMap(summary?.legsWon, bId) ?? score?.b ?? null;
   const metricsA = getPlayerMetrics(summary, aId);
   const metricsB = getPlayerMetrics(summary, bId);
+  const descentA = getTournamentPlayerMetrics(summary, aId);
+  const descentB = getTournamentPlayerMetrics(summary, bId);
+  const bestCompletedLeg = [descentA.fastestLeg, descentB.fastestLeg].filter((value): value is number => value != null && value > 0);
+  const fastestLegDarts = bestCompletedLeg.length ? Math.min(...bestCompletedLeg) : null;
+  const bestRun = Math.max(descentA.bestThreeVisits || 0, descentB.bestThreeVisits || 0);
   const groupedLegs = legs.reduce((acc: Record<string, any[]>, leg: any, idx: number) => {
     const key = String(leg?.setNo ?? 1);
     if (!acc[key]) acc[key] = [];
@@ -366,7 +372,8 @@ export default function MatchDetailCard({
           {detailTab==="summary" ? <div className="mss-comp-detail-summary-grid">
             <StatTile label="Statut" value={badgeLabel} accent={badgeColor}/>
             <StatTile label="Vainqueur" value={done ? playersById?.[winnerId]?.name || "—" : "À venir"} accent="#75f3ac"/>
-            <StatTile label="Meilleure descente" value={historyAvailable ? Math.max(metricsA.bestCheckout,metricsB.bestCheckout) || "—" : "—"} accent="#ffb347"/>
+            <StatTile label="Plus belle descente" value={fastestLegDarts !== null ? `${fastestLegDarts} fléchettes` : "—"} accent="#ffb347" sub="Leg terminé · moins de fléchettes"/>
+            <StatTile label="Meilleure série (3 volées)" value={bestRun ? `${bestRun} pts` : "—"} accent="#ffcf73" sub="3 volées consécutives dans un même leg"/>
             <StatTile label="Meilleure volée" value={historyAvailable ? Math.max(metricsA.bestVisit,metricsB.bestVisit) : "—"} accent="#5cc8ff"/>
             <StatTile label="Manches jouées" value={historyAvailable ? legs.length : "—"}/>
             <StatTile label="Sets joués" value={historyAvailable && hasRealSetBreakdown ? groupKeys.length : "—"}/>
@@ -385,6 +392,8 @@ export default function MatchDetailCard({
                 <CompareRow label="Visites" a={metricsA.visits} b={metricsB.visits} />
                 <CompareRow label="Best visit" a={metricsA.bestVisit} b={metricsB.bestVisit} />
                 <CompareRow label="Checkout" a={metricsA.bestCheckout} b={metricsB.bestCheckout} />
+                <div style={{fontSize:11,color:"#a6bdd1",marginTop:6}}>Descente (fléchettes) : {descentA.fastestLeg ?? "—"} / {descentB.fastestLeg ?? "—"}</div>
+                <div style={{fontSize:11,color:"#a6bdd1"}}>Série de 3 volées : {descentA.bestThreeVisits ?? "—"} / {descentB.bestThreeVisits ?? "—"}</div>
               </div>
             </div>
             <div style={{ borderRadius: 18, border: winnerB ? "1px solid rgba(127,226,169,0.40)" : "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.03))", padding: 14 }}>

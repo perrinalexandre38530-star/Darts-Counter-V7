@@ -62,6 +62,7 @@ import {
 
 import { History } from "../lib/history";
 import { getTournamentSummary, getTournamentPlayerMetrics, hydrateTournamentMatches } from "../lib/tournaments/statsBridge";
+import { computeDescentStats } from "../lib/tournaments/descentStats";
 import { getOnlineCompetition, saveOnlineCompetition, updateOnlineCompetition } from "../lib/tournaments/onlineStore";
 import { getSpectatorTournament, publishSpectatorTournament, syncSpectatorTournament } from "../lib/tournaments/publicSpectator";
 import { listFriends, searchUsers, sendPrivateMessage, type OnlineFriendUser } from "../lib/friendsApi";
@@ -2054,6 +2055,8 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const [editScoreB, setEditScoreB] = React.useState("0");
   const [editVisitsA, setEditVisitsA] = React.useState("");
   const [editVisitsB, setEditVisitsB] = React.useState("");
+  const [editFastestLegA, setEditFastestLegA] = React.useState("");
+  const [editFastestLegB, setEditFastestLegB] = React.useState("");
 
   const [attachOpen, setAttachOpen] = React.useState(false);
   const [attachLoading, setAttachLoading] = React.useState(false);
@@ -3330,6 +3333,17 @@ async function createSyntheticHistoryForSimulation(args: any) {
     },
   };
 
+  // Records sont issus des legs / volées effectivement générés, et non du BO.
+  const aDescent = computeDescentStats(summary, aId);
+  const bDescent = computeDescentStats(summary, bId);
+  summary.fastestLegByPlayer = {
+    ...(aDescent.fastestLegDarts != null ? { [aId]: aDescent.fastestLegDarts } : {}),
+    ...(bDescent.fastestLegDarts != null ? { [bId]: bDescent.fastestLegDarts } : {}),
+  };
+  summary.bestThreeVisitsByPlayer = {
+    ...(aDescent.bestThreeVisits != null ? { [aId]: aDescent.bestThreeVisits } : {}),
+    ...(bDescent.bestThreeVisits != null ? { [bId]: bDescent.bestThreeVisits } : {}),
+  };
   const now = Date.now();
   const rec: any = {
     id: `sim-${String(tournament?.id || 'tour')}-${String(match?.id || 'match')}-${now}`,
@@ -5109,6 +5123,22 @@ async function createSyntheticHistoryForSimulation(args: any) {
         [bId]: { name:bName, ...(visitsB.visits.length ? {visits:visitsB.visits.length,bestVisit:visitsB.bestVisit} : {}) },
       },
     };
+    // Une série de 3 volées est calculable depuis les scores manuels.
+    // La plus rapide descente NE L’EST PAS sans détail des manches / fléchettes.
+    const manualRunA = computeDescentStats(manualSummary, aId).bestThreeVisits;
+    const manualRunB = computeDescentStats(manualSummary, bId).bestThreeVisits;
+    manualSummary.bestThreeVisitsByPlayer = {
+      ...(manualRunA != null ? { [aId]: manualRunA } : {}),
+      ...(manualRunB != null ? { [bId]: manualRunB } : {}),
+    };
+    // Saisie volontaire du meilleur nombre de fléchettes pour finir un leg.
+    // Pas de valeur par défaut : elle ne peut pas être déduite des points.
+    const manualFastestA = Number(editFastestLegA);
+    const manualFastestB = Number(editFastestLegB);
+    manualSummary.fastestLegByPlayer = {
+      ...(editFastestLegA !== "" && Number.isInteger(manualFastestA) && manualFastestA > 0 ? { [aId]: manualFastestA } : {}),
+      ...(editFastestLegB !== "" && Number.isInteger(manualFastestB) && manualFastestB > 0 ? { [bId]: manualFastestB } : {}),
+    };
     const baseRecord: any = {
       id: `manual-${String((tour as any)?.id || "tour")}-${String(editingMatch.id)}-${nowStamp}`,
       kind: String((tour as any)?.game?.mode || "x01"),
@@ -5160,6 +5190,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const manualVisits = m?.resultData?.payload?.manualVisitScores || m?.resultData?.summary?.manualVisitScores || {};
     setEditVisitsA(Array.isArray(manualVisits?.[String(m?.aPlayerId || "")]) ? manualVisits[String(m?.aPlayerId || "")].join(" / ") : "");
     setEditVisitsB(Array.isArray(manualVisits?.[String(m?.bPlayerId || "")]) ? manualVisits[String(m?.bPlayerId || "")].join(" / ") : "");
+    const recorded = getTournamentSummary(m);
+    const fastest = recorded?.fastestLegByPlayer || {};
+    setEditFastestLegA(fastest[String(m?.aPlayerId || "")] ? String(fastest[String(m?.aPlayerId || "")]) : "");
+    setEditFastestLegB(fastest[String(m?.bPlayerId || "")] ? String(fastest[String(m?.bPlayerId || "")]) : "");
   };
   const saveEditedMatch = async () => {
     if (!isCompetitionAdmin || !tour || !editingMatch) return;
@@ -5370,6 +5404,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const extractSummary = (m: any) => m?.resultData?.summary || m?.resultData?.payload?.summary || m?.payload?.summary || m?.summary || m?.resultData?.payload || m?.payload || null;
     let bestCheckout = { value: 0, playerId: "", label: "Aucun record" };
     let fastestLeg = { darts: Infinity, playerId: "", label: "Aucun record" };
+    let bestRun = { score: 0, playerId: "", label: "Aucun record" };
     let bestVisit = { value: 0, playerId: "", label: "Aucun record" };
     let biggestWin = { diff: 0, label: "—", score: "—", playerId: "" };
     let longestMatch = { darts: 0, label: "—", playerId: "" };
@@ -5396,6 +5431,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
       for (const [pid, metrics] of [[aId,aStats],[bId,bStats]] as any[]) {
         if (Number(metrics.fastestLeg) > 0 && Number(metrics.fastestLeg) < fastestLeg.darts)
           fastestLeg = { darts: Number(metrics.fastestLeg), playerId: pid, label: matchPhaseShortLabel(m, viewKind, koRoundsCount) };
+        if (Number(metrics.bestThreeVisits) > bestRun.score)
+          bestRun = { score: Number(metrics.bestThreeVisits), playerId: pid, label: matchPhaseShortLabel(m, viewKind, koRoundsCount) };
       }
       if (aCheckout > bestCheckout.value) bestCheckout = { value: aCheckout, playerId: aId, label: matchPhaseShortLabel(m, viewKind, koRoundsCount) };
       if (bCheckout > bestCheckout.value) bestCheckout = { value: bCheckout, playerId: bId, label: matchPhaseShortLabel(m, viewKind, koRoundsCount) };
@@ -5405,7 +5442,12 @@ async function createSyntheticHistoryForSimulation(args: any) {
     }
 
     return [
-      { label: "Plus belle descente", value: Number.isFinite(fastestLeg.darts) ? `${fastestLeg.darts} darts` : "—", note: Number.isFinite(fastestLeg.darts) ? fastestLeg.label : "Aucune manche détaillée", accent: "#ffb347", avatarUrl: avatarFor(fastestLeg.playerId) },
+      {
+        label: Number.isFinite(fastestLeg.darts) ? "Plus belle descente" : (bestRun.score ? "Meilleure série (3 volées)" : "Plus belle descente"),
+        value: Number.isFinite(fastestLeg.darts) ? `${fastestLeg.darts} fléchettes` : (bestRun.score ? `${bestRun.score} pts` : "—"),
+        note: Number.isFinite(fastestLeg.darts) ? `${playersById[fastestLeg.playerId]?.name || "Joueur"} · ${fastestLeg.label}` : (bestRun.score ? `${playersById[bestRun.playerId]?.name || "Joueur"} · ${bestRun.label}` : "Aucune manche détaillée"),
+        accent: "#ffb347", avatarUrl: avatarFor(Number.isFinite(fastestLeg.darts) ? fastestLeg.playerId : bestRun.playerId),
+      },
       { label: "Meilleure volée", value: bestVisit.value ? `${bestVisit.value}` : "—", note: bestVisit.value ? bestVisit.label : "Aucun match détaillé", accent: "#4fb4ff", avatarUrl: avatarFor(bestVisit.playerId) },
       { label: "Victoire la plus large", value: biggestWin.diff ? `${biggestWin.diff}` : "—", note: biggestWin.diff ? `${biggestWin.label} · ${biggestWin.score}` : "Aucun résultat", accent: "#7fe2a9", avatarUrl: avatarFor(biggestWin.playerId) },
       { label: "Match le plus long", value: longestMatch.darts ? `${longestMatch.darts}` : "—", note: longestMatch.darts ? `${longestMatch.label} · darts` : "Aucune donnée", accent: "#d8d8ff", avatarUrl: avatarFor(longestMatch.playerId) },
@@ -7563,6 +7605,17 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 <textarea value={editVisitsB} onChange={e=>setEditVisitsB(e.target.value)} rows={4} placeholder="Ex. 60 / 95 / 100 / 81" style={{resize:"vertical",minHeight:94,borderRadius:12,border:"1px solid rgba(255,255,255,.10)",background:"#08101a",color:"#fff",padding:"10px 12px",fontWeight:800}}/>
               </label>
             </div>
+            {getTournamentSport(tour) === "darts" ? <>
+            <div style={{fontSize:11,color:"#9cb4c9",marginTop:4}}>Meilleure descente : nombre exact de fléchettes du leg le plus rapide remporté, si connu (facultatif).</div>
+            <div className="mss-comp-match-edit-participants" style={{gridTemplateColumns:"1fr 1fr",gap:10}}>
+              <label>Descente · {playersById[String(editingMatch?.aPlayerId||"")]?.name || "Joueur A"}
+                <input type="number" min="1" max="500" inputMode="numeric" value={editFastestLegA} onChange={e=>setEditFastestLegA(e.target.value.replace(/[^0-9]/g,"").slice(0,3))} placeholder="Nb de fléchettes"/>
+              </label>
+              <label>Descente · {playersById[String(editingMatch?.bPlayerId||"")]?.name || "Joueur B"}
+                <input type="number" min="1" max="500" inputMode="numeric" value={editFastestLegB} onChange={e=>setEditFastestLegB(e.target.value.replace(/[^0-9]/g,"").slice(0,3))} placeholder="Nb de fléchettes"/>
+              </label>
+            </div>
+            </> : null}
             <label>Date et heure prévues <input type="datetime-local" value={editMatchDate} onChange={e=>setEditMatchDate(e.target.value)}/></label>
             <label>Note organisateur<input value={editMatchNote} onChange={e=>setEditMatchNote(e.target.value)} maxLength={140} placeholder="Informations utiles sur cette rencontre"/></label>
           </> : <>

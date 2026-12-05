@@ -4,6 +4,7 @@
  * Missing throws are deliberately kept missing, never inferred from scores.
  */
 import { History } from "../history";
+import { computeDescentStats } from "./descentStats";
 
 const recordCache = new Map<string, any>();
 const inFlight = new Map<string, Promise<any>>();
@@ -88,6 +89,7 @@ export type TournamentPlayerMetrics = {
   checkoutAttempts: number | null;
   checkoutSuccesses: number | null;
   fastestLeg: number | null;
+  bestThreeVisits: number | null;
   avgLeg: number | null;
   recordedVisitScores: number[];
 };
@@ -108,11 +110,12 @@ export function getTournamentPlayerMetrics(summary: any, id: string): Tournament
   const checkoutAttempts = readPlayerNumber(summary, id, ["checkoutAttempts", "attemptsOnCheckout"], ["checkoutAttempts", "attemptsOnCheckout"]);
   const checkoutSuccesses = readPlayerNumber(summary, id, ["checkoutSuccesses", "checkouts"], ["checkoutSuccesses", "checkouts"]);
   const legs = Array.isArray(summary?.legs) ? summary.legs : [];
-  const winningDarts = legs.filter((leg: any) => String(leg?.winnerId || leg?.summary?.winnerId || "") === id).map((leg: any) => readPlayerNumber(leg?.summary || leg?.stats || leg, id, ["darts", "dartsThrown"], ["dartsByPlayer"])).filter((v: number | null): v is number => v !== null && v > 0);
   const legAvgs = legs.map((leg: any) => readPlayerNumber(leg?.summary || leg?.stats || leg, id, ["avg3", "average3"], ["avg3ByPlayer"])).filter((v: number | null): v is number => v !== null && v > 0);
-  const fastestLeg = readPlayerNumber(summary, id, ["fastestLeg", "bestLegDarts"], ["fastestLeg", "bestLegDarts"]) ?? (winningDarts.length ? Math.min(...winningDarts) : null);
+  const descent = computeDescentStats(summary, id);
+  const fastestLeg = descent.fastestLegDarts;
+  const bestThreeVisits = descent.bestThreeVisits;
   const avgLeg = readPlayerNumber(summary, id, ["avgLeg", "averagePerLeg"], ["averagePerLeg", "avgPerLeg", "avgLeg"]) ?? (legAvgs.length ? Math.max(...legAvgs) : null);
-  return { avg3, darts, points, visits: visitsCount, bestVisit, bestCheckout, visits100, visits140, visits180, checkoutAttempts, checkoutSuccesses, fastestLeg, avgLeg, recordedVisitScores: visits };
+  return { avg3, darts, points, visits: visitsCount, bestVisit, bestCheckout, visits100, visits140, visits180, checkoutAttempts, checkoutSuccesses, fastestLeg, bestThreeVisits, avgLeg, recordedVisitScores: visits };
 }
 
 export async function getTournamentHistoryRecord(historyMatchId: string): Promise<any> {

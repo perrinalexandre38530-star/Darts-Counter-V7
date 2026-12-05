@@ -21,6 +21,7 @@ type Row = {
   bestVisit: number;
   bestCheckout: number;
   fastestLeg: number;
+  bestThreeVisits: number;
   avgLeg: number;
   scoreHistory: number[];
   avgHistory: number[];
@@ -93,7 +94,7 @@ function buildStats(players: TournamentPlayer[], matches: TournamentMatch[]) {
       rows.set(id, {
         id, name: player?.name || "Joueur", avatar: avatarOf(player), played: 0, wins: 0, losses: 0,
         scored: 0, conceded: 0, winrate: 0, diff: 0, avg3: 0, darts: 0, visits: 0,
-        bestVisit: 0, bestCheckout: 0, fastestLeg: 0, avgLeg: 0, scoreHistory: [], avgHistory: [],
+        bestVisit: 0, bestCheckout: 0, fastestLeg: 0, bestThreeVisits: 0, avgLeg: 0, scoreHistory: [], avgHistory: [],
         visits100: 0, visits140: 0, visits180: 0, visitDetailCount: 0,
         checkoutAttempts: 0, checkoutSuccesses: 0,
       });
@@ -131,6 +132,8 @@ function buildStats(players: TournamentPlayer[], matches: TournamentMatch[]) {
       if (detail.bestCheckout !== null) row.bestCheckout = Math.max(row.bestCheckout, detail.bestCheckout);
       if (detail.fastestLeg !== null && detail.fastestLeg > 0)
         row.fastestLeg = row.fastestLeg ? Math.min(row.fastestLeg, detail.fastestLeg) : detail.fastestLeg;
+      if (detail.bestThreeVisits !== null && detail.bestThreeVisits > 0)
+        row.bestThreeVisits = Math.max(row.bestThreeVisits, detail.bestThreeVisits);
       if (detail.avgLeg !== null) row.avgLeg = Math.max(row.avgLeg, detail.avgLeg);
       if (detail.checkoutAttempts !== null) row.checkoutAttempts += detail.checkoutAttempts;
       if (detail.checkoutSuccesses !== null) row.checkoutSuccesses += detail.checkoutSuccesses;
@@ -152,7 +155,7 @@ function buildStats(players: TournamentPlayer[], matches: TournamentMatch[]) {
     results.push({
       id: String(player.id || ""), name: player.name || "Joueur", avatar: avatarOf(player), played: 0, wins: 0,
       losses: 0, scored: 0, conceded: 0, winrate: 0, diff: 0, avg3: 0, darts: 0,
-      visits: 0, bestVisit: 0, bestCheckout: 0, fastestLeg: 0, avgLeg: 0, scoreHistory: [], avgHistory: [],
+      visits: 0, bestVisit: 0, bestCheckout: 0, fastestLeg: 0, bestThreeVisits: 0, avgLeg: 0, scoreHistory: [], avgHistory: [],
       visits100: 0, visits140: 0, visits180: 0, visitDetailCount: 0, checkoutAttempts: 0,
       checkoutSuccesses: 0,
     });
@@ -265,6 +268,7 @@ function buildMatchSheets(players: TournamentPlayer[], matches: TournamentMatch[
       { key: "bestVisit", label: "Meilleure volée", a: pretty(ma.bestVisit), b: pretty(mb.bestVisit), accent: "#b89cff" },
       { key: "bestCheckout", label: "Meilleur checkout", a: pretty(ma.bestCheckout), b: pretty(mb.bestCheckout), accent: "#ff9e7d" },
       { key: "fastestLeg", label: "Descente (fléchettes)", a: pretty(ma.fastestLeg), b: pretty(mb.fastestLeg), accent: "#ffd076" },
+      { key: "bestThreeVisits", label: "Série de 3 volées (points)", a: pretty(ma.bestThreeVisits), b: pretty(mb.bestThreeVisits), accent: "#ffc86a" },
       { key: "visits100", label: "Volées 100+", a: pretty(ma.visits100), b: pretty(mb.visits100), accent: "#79d6ff" },
       { key: "visits140", label: "Volées 140+", a: pretty(ma.visits140), b: pretty(mb.visits140), accent: "#ffc36e" },
       { key: "visits180", label: "Volées 180", a: pretty(ma.visits180), b: pretty(mb.visits180), accent: "#f39aff" },
@@ -297,7 +301,8 @@ export default function TournamentAdvancedStats({ players, matches }: { players:
     ["Meilleure moyenne / manche", Math.max(0, ...rows.map((row) => row.avgLeg)), "avgLeg", "#b4a1ff"],
     ["Meilleure volée", Math.max(0, ...rows.map((row) => row.bestVisit)), "bestVisit", "#ffcf74"],
     ["Meilleur checkout", Math.max(0, ...rows.map((row) => row.bestCheckout)), "bestCheckout", "#ff996a"],
-    ["Descente la plus rapide", Math.min(...rows.map((row) => row.fastestLeg).filter((value) => value > 0), Infinity), "fastestLeg", "#66e2aa"],
+    ["Plus belle descente · minimum de fléchettes", Math.min(...rows.map((row) => row.fastestLeg).filter((value) => value > 0), Infinity), "fastestLeg", "#66e2aa"],
+    ["Meilleur enchaînement · 3 volées consécutives", Math.max(0, ...rows.map((row) => row.bestThreeVisits)), "bestThreeVisits", "#ffcf74"],
     ["Meilleur taux de victoires", Math.max(0, ...rows.map((row) => row.winrate)), "winrate", "#e5a1ff"],
     ["Plus de 180", Math.max(0, ...rows.map((row) => row.visits180)), "visits180", "#65e6a2"],
     ["Plus de 140+", Math.max(0, ...rows.map((row) => row.visits140)), "visits140", "#ffcf74"],
@@ -353,7 +358,7 @@ export default function TournamentAdvancedStats({ players, matches }: { players:
       </div>
     </>}
 
-    {view === "players" && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))", gap: 10 }}>{sorted.map((row) => <button key={row.id} type="button" onClick={() => { setSelectedPlayer(row.id); setView("progress"); }} style={{ ...panel, color: "#fff", textAlign: "left", cursor: "pointer", display: "grid", gap: 10 }}><div style={{ display: "flex", alignItems: "center", gap: 10 }}>{row.avatar ? <img src={row.avatar} alt="" style={{ width: 42, height: 42, borderRadius: "50%", objectFit: "cover" }} /> : null}<b>{row.name}</b></div><div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><span>{row.wins} vic. / {row.played} matchs</span><strong style={{ color: "#65e6a2" }}>{readable(row.winrate, 1)}%</strong></div><div style={{ display: "flex", gap: 12, color: "#9db0c5", fontSize: 11, flexWrap: "wrap" }}><span>AVG/3 : {row.avg3 ? readable(row.avg3, 2) : "—"}</span><span>Volée : {row.bestVisit || "—"}</span><span>{row.darts} fléchettes</span></div></button>)}{!rows.length && <div style={textMuted}>Aucune performance enregistrée.</div>}</div>}
+    {view === "players" && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))", gap: 10 }}>{sorted.map((row) => <button key={row.id} type="button" onClick={() => { setSelectedPlayer(row.id); setView("progress"); }} style={{ ...panel, color: "#fff", textAlign: "left", cursor: "pointer", display: "grid", gap: 10 }}><div style={{ display: "flex", alignItems: "center", gap: 10 }}>{row.avatar ? <img src={row.avatar} alt="" style={{ width: 42, height: 42, borderRadius: "50%", objectFit: "cover" }} /> : null}<b>{row.name}</b></div><div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><span>{row.wins} vic. / {row.played} matchs</span><strong style={{ color: "#65e6a2" }}>{readable(row.winrate, 1)}%</strong></div><div style={{ display: "flex", gap: 12, color: "#9db0c5", fontSize: 11, flexWrap: "wrap" }}><span>AVG/3 : {row.avg3 ? readable(row.avg3, 2) : "—"}</span><span>Volée : {row.bestVisit || "—"}</span><span>Descente : {row.fastestLeg ? `${row.fastestLeg} fl.` : "—"}</span><span>Série ×3 : {row.bestThreeVisits || "—"}</span><span>{row.darts} fléchettes</span></div></button>)}{!rows.length && <div style={textMuted}>Aucune performance enregistrée.</div>}</div>}
 
     {view === "records" && <div className="mss-stats-records">{recordItems.map(([label, value, key, color]) => { const valid = Number.isFinite(value) && value > 0 && value !== Infinity; const winner = rows.find((row) => (row as any)[key] === value); return <div key={key} style={{ ...panel, minHeight: 116, background: winner?.avatar ? `linear-gradient(90deg,rgba(6,13,22,.95),rgba(6,13,22,.67)),url(${winner.avatar}) center/cover` : panel.background }}><span style={{ ...textMuted, fontWeight: 850 }}>{label}</span><strong style={{ fontSize: 27, color, display: "block", marginTop: 10 }}>{valid ? readable(value, key === "avg3" || key === "avgLeg" || key === "winrate" ? 2 : 0) : "—"}{valid && key === "winrate" ? "%" : ""}</strong><small style={textMuted}>{valid ? winner?.name || "" : "Aucune donnée de volées disponible"}</small></div>; })}</div>}
 

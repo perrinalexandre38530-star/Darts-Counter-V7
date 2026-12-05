@@ -1,6 +1,7 @@
 // @ts-nocheck
 import React from "react";
 import { History } from "../lib/history";
+import { computeDescentStats } from "../lib/tournaments/descentStats";
 import { getTournamentLocal, listMatchesForTournamentLocal } from "../lib/tournaments/storeLocal";
 import type { Tournament, TournamentMatch } from "../lib/tournaments/types";
 
@@ -335,6 +336,9 @@ function DetailModal({ open, title, data, playersById, aId, bId, onClose }: any)
   if (!open) return null;
   const score = { a: firstFinite(data?.scoreA, data?.summary?.scoreA) ?? "—", b: firstFinite(data?.scoreB, data?.summary?.scoreB) ?? "—" };
   const stats = normalizeLegStats(data, aId, bId);
+  const legDescent = { legs: [data] };
+  const descentA = computeDescentStats(legDescent, aId);
+  const descentB = computeDescentStats(legDescent, bId);
   const volleys = extractVolleyHistory(data, aId, bId);
   const aPlayer = playersById?.[aId] || { name: "Joueur A" };
   const bPlayer = playersById?.[bId] || { name: "Joueur B" };
@@ -394,6 +398,8 @@ function DetailModal({ open, title, data, playersById, aId, bId, onClose }: any)
                 <CompareStatRow label="Visites" left={String(stats[aId]?.visits ?? "—")} right={String(stats[bId]?.visits ?? "—")} leftAccent="#4fb4ff" rightAccent="#4fb4ff" />
                 <CompareStatRow label="Best Visit" left={String(stats[aId]?.bestVisit ?? "—")} right={String(stats[bId]?.bestVisit ?? "—")} leftAccent="#ff8f2b" rightAccent="#ff8f2b" />
                 <CompareStatRow label="Best CO" left={String(stats[aId]?.bestCheckout ?? "—")} right={String(stats[bId]?.bestCheckout ?? "—")} leftAccent="#ff4fd8" rightAccent="#ff4fd8" />
+                <CompareStatRow label="Descente · fléchettes" left={String(descentA.fastestLegDarts ?? "—")} right={String(descentB.fastestLegDarts ?? "—")} leftAccent="#ffcf73" rightAccent="#ffcf73" />
+                <CompareStatRow label="Série 3 volées" left={String(descentA.bestThreeVisits ?? "—")} right={String(descentB.bestThreeVisits ?? "—")} leftAccent="#66e2aa" rightAccent="#66e2aa" />
               </div>
             </div>
           ) : null}
