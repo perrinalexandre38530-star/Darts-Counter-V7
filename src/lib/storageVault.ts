@@ -1075,9 +1075,18 @@ export async function listNasMemorySlots(): Promise<NasSlot[]> {
   // 30-50 Mo juste pour afficher une carte et expliquait les attentes interminables
   // au simple choix de « NAS privé ». La page conserve déjà un cache stale-while-
   // revalidate si le backend de liste est momentanément indisponible.
-  const data = await apiGet("/sync/slots?limit=120", { manual: true, timeoutMs: 8_000 });
+  const data = await apiGet(`/sync/slots?limit=120&_ts=${Date.now()}`, { manual: true, timeoutMs: 60_000 });
   const slots = Array.isArray(data) ? data : Array.isArray(data?.slots) ? data.slots : [];
+  if (data?.ok !== true || !Array.isArray(data?.slots)) throw new Error("Inventaire NAS invalide.");
   return slots as NasSlot[];
+}
+
+export async function verifyNasArchive(response: any): Promise<NasSlot[]> {
+  const id = String(response?.slotId || "");
+  if (response?.ok !== true || response?.slotDeferred || !id || id === "latest") throw new Error("NAS : aucune archive datée confirmée par le serveur.");
+  const slots = await listNasMemorySlots();
+  if (!slots.some(slot => slot.id === id && !slot.latest)) throw new Error(`NAS : archive ${id} écrite mais absente de l’inventaire. Copie locale conservée.`);
+  return slots;
 }
 
 export async function listNasDeletedMemorySlots(): Promise<NasSlot[]> {

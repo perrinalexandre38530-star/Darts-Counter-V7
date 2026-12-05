@@ -28,6 +28,7 @@ import {
   listLocalMemorySlots,
   listNasDeletedMemorySlots,
   listNasMemorySlots,
+  verifyNasArchive,
   pullNasMemorySlot,
   restoreNasDeletedMemorySlot,
   scanLocalStorageAndIndexedDb,
@@ -1679,12 +1680,13 @@ async function flushRuntimeStoreBeforeBackup(): Promise<void> {
 async function prepareCurrentBackupOnce(
   kind: PreparedBackupKind = "full",
   onProgress?: (progress: number, message: string) => void,
+  fresh = false,
 ): Promise<PreparedBackup> {
   const inFlight = preparedBackupInFlight.get(kind);
-  if (inFlight) return inFlight;
+  if (inFlight) { if (!fresh) return inFlight; await inFlight.catch(() => undefined); }
 
   const cached = preparedBackupCache.get(kind);
-  if (cached && cached.revision === preparedBackupRevision && Date.now() - cached.preparedAt < 10_000) return cached;
+  if (!fresh && cached && cached.revision === preparedBackupRevision && Date.now() - cached.preparedAt < 10_000) return cached;
 
   const promise = (async () => {
     await flushRuntimeStoreBeforeBackup();
@@ -2375,14 +2377,10 @@ export default function StorageVaultPage({ go }: Props) {
           index: idx + 1,
           quality: q,
           title: (slot as any).latest || id === "latest" ? "Emplacement courant NAS" : `Emplacement NAS ${String(idx + 1).padStart(2, "0")}`,
-          subtitle: q.restorable ? `${saveCategory(summary)} · ${fmtDate(slot.createdAt || slot.updatedAt || null)}` : `Masqué par garde-fou · ${q.label}`,
+          subtitle: q.restorable ? `${saveCategory(summary)} · ${fmtDate(slot.createdAt || slot.updatedAt || null)}` : `À vérifier avant restauration · ${q.label}`,
         };
       })
-      .filter((entry) => entry.latest || entry.quality.grade === "complete" || entry.quality.grade === "history")
       .sort((a, b) => {
-        const gradeA = a.quality.grade === "complete" ? 2 : 1;
-        const gradeB = b.quality.grade === "complete" ? 2 : 1;
-        if (gradeA !== gradeB) return gradeB - gradeA;
         return (Date.parse(b.createdAt || b.updatedAt || "") || 0) - (Date.parse(a.createdAt || a.updatedAt || "") || 0);
       });
   }, [nasSlots]);
@@ -2646,7 +2644,7 @@ export default function StorageVaultPage({ go }: Props) {
       ]);
 
       let activeNasCount: number | null = null;
-      if (nsResult.status === "fulfilled") {
+      if (nsResult.status === "fulfilled" && refreshStartedAt >= lastUserActionAtRef.current) {
         const activeNas = (nsResult.value || []).map((slot) => ({ ...slot, summary: normalizeSummary(slot.summary || {}) }));
         activeNasCount = activeNas.length;
         setNasSlots(activeNas);
@@ -3692,6 +3690,12 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
       ).catch(() => null);
 
       const res: any = await createNasVersionedSnapshot();
+      const confirmedSlots = await verifyNasArchive(res);
+      setNasSlots(confirmedSlots);
+      writeCachedNasSlots(confirmedSlots);
+      setBackupProvider("nas");
+      setRestoreSource("nas");
+      writePreferredRemoteSource("nas");
       const summary = normalizeSummary(res?.summary || res?.summary?.after || {});
       setMessage(`Sauvegarde NAS créée. ${summary.matches || res?.summary?.after?.historyCount || ""} partie(s) détectée(s).${localSafetySlot ? " Une sécurité locale a aussi été conservée." : ""}`);
       await refresh();
@@ -3783,21 +3787,12 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
     // tout le compte pour une poignée de changements. Le pipeline complet validé
     // reste intact et sert automatiquement lorsqu'aucun checkpoint n'existe ou
     // lorsque le provider ne supporte pas les deltas.
-    if (destination === "founder_nas" || destination === "cloud_r2" || isPersonalCloudProvider(destination)) {
+    if (destination === "cloud_r2" || isPersonalCloudProvider(destination)) {
+      let hasCheckpoint = false;
       try {
         const deltaProvider = destination;
         const pending = await listUnsyncedIncrementalChanges(deltaProvider);
-        let hasCheckpoint = false;
-        if (destination === "founder_nas") {
-          // V130: le cache de cartes NAS vaut preuve de checkpoint. On évite ainsi
-          // d'attendre le réseau avant chaque clic Sauvegarder.
-          const cached = readCachedNasSlots();
-          hasCheckpoint = cached.some((slot: any) => slot?.latest || slot?.id === "latest");
-          if (!hasCheckpoint) {
-            const slots = await withFastFallback(listNasMemorySlots(), null as any, 3_500);
-            hasCheckpoint = Array.isArray(slots) && slots.some((slot: any) => slot?.latest || slot?.id === "latest");
-          }
-        } else if (destination === "cloud_r2") {
+        if (destination === "cloud_r2") {
           const slots = await withFastFallback(listCloudVaultBackups(1, false), null as any, 3_500);
           hasCheckpoint = Array.isArray(slots) && slots.length > 0;
         } else {
@@ -3882,7 +3877,7 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
         const prepared = await prepareCurrentBackupOnce(preparedKind, (snapshotProgress, snapshotMessage) => {
           const mapped = 12 + Math.round(Math.max(0, Math.min(100, snapshotProgress)) * 0.30);
           report(Math.min(42, mapped), snapshotMessage || "Assemblage du snapshot local…");
-        });
+        }, destination === "founder_nas");
         const quality = assessSaveForProvider(prepared.summary, destination === "cloud_r2" ? "cloud" : destination === "founder_nas" ? "nas" : "local");
         if (!quality.restorable) throw new Error(`Sauvegarde refusée : ${quality.reason}`);
 
@@ -4041,19 +4036,13 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
         finishNasUploadPerf({ ok: true, bytes: compressed.byteLength, count: Number(prepared.summary.matches || 0) });
         report(90, "Confirmation et indexation NAS…");
         void localSafetyPromise;
-        const nasSlot: NasSlot = {
-          id: "latest",
-          latest: true,
-          createdAt: String(response?.updatedAt || new Date().toISOString()),
-          updatedAt: String(response?.updatedAt || new Date().toISOString()),
-          summary: normalizeSummary(response?.summary || prepared.summary),
-        };
-        setNasSlots((current) => {
-          const next = [nasSlot, ...current.map((row) => ({ ...row, latest: false })).filter((row) => row.id !== "latest")].slice(0, 120);
-          writeCachedNasSlots(next);
-          return next;
-        });
+        const confirmedSlots = await verifyNasArchive(response);
+        lastUserActionAtRef.current = Date.now();
+        setNasSlots(confirmedSlots);
+        writeCachedNasSlots(confirmedSlots);
         setBackupProvider("nas");
+        setRestoreSource("nas");
+        setRestoreView("current");
         writePreferredRemoteSource("nas");
         finishBackupPerf({ ok: true, bytes: compressed.byteLength, count: Number(prepared.summary.matches || 0) });
         return {

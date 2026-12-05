@@ -503,6 +503,9 @@ export async function pushNasPreparedArtifact(payload: any, summary: Record<stri
 
   if (res?.ok !== true || res?.skipped) throw new Error(`Sauvegarde NAS non confirmée (${res?.reason || "aucune réponse"}).`);
 
+  const { verifyNasArchive } = await import("./storageVault");
+  await verifyNasArchive(res);
+
   // Le backend NAS est un service séparé du projet Vite. On ne suppose plus que
   // le server.js présent à la racine Git décrit les routes réellement déployées.
   // La capability annoncée par /health décide si la compaction distante existe.

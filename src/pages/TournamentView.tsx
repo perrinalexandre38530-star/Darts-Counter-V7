@@ -61,6 +61,7 @@ import {
 } from "../lib/tournaments/storeLocal";
 
 import { History } from "../lib/history";
+import { getTournamentSummary, getTournamentPlayerMetrics, hydrateTournamentMatches } from "../lib/tournaments/statsBridge";
 import { getOnlineCompetition, saveOnlineCompetition, updateOnlineCompetition } from "../lib/tournaments/onlineStore";
 import { getSpectatorTournament, publishSpectatorTournament, syncSpectatorTournament } from "../lib/tournaments/publicSpectator";
 import { listFriends, searchUsers, sendPrivateMessage, type OnlineFriendUser } from "../lib/friendsApi";
@@ -1864,14 +1865,11 @@ function StandingsTable({
     const result=new Map<string,{darts:number,points:number}>();
     const take=(id:any,match:any)=>{
       const pid=String(id||'');if(!pid||pid.startsWith('__'))return;
-      const summary=match?.resultData?.summary||match?.resultData?.payload?.summary||match?.summary||{};
-      const row=Array.isArray(summary.perPlayer)?summary.perPlayer.find((v:any)=>String(v?.playerId||v?.id||'')===pid):summary.perPlayer?.[pid];
-      const manual=match?.resultData?.payload?.manualVisitScores?.[pid]||summary?.manualVisitScores?.[pid];
-      const n=(v:any)=>Number.isFinite(Number(v))&&Number(v)>0?Number(v):0;
-      // Ne pas supposer trois fléchettes à chaque volée : une finition peut
-      // nécessiter une seule ou deux fléchettes. Les tirs doivent être tracés.
-      const darts=n(row?.dartsThrown ?? row?.darts ?? summary?.dartsByPlayer?.[pid]);
-      const points=n(row?.pointsScored ?? row?.totalScored ?? summary?.totalScoredByPlayer?.[pid]) || (Array.isArray(manual)?manual.reduce((sum:number,v:any)=>sum+n(typeof v==='object'?(v?.total??v?.score??v?.points):v),0):0);
+      const metrics=getTournamentPlayerMetrics(getTournamentSummary(match),pid);
+      // Seules les fléchettes réellement relevées sont additionnées.
+      // Les scores de manches n'impliquent pas un nombre de fléchettes.
+      const darts=Math.max(0,Number(metrics.darts||0));
+      const points=Math.max(0,Number(metrics.points||0));
       const prev=result.get(pid)||{darts:0,points:0};result.set(pid,{darts:prev.darts+darts,points:prev.points+points});
     };
     for(const match of matches){if(match?.status!=='done')continue;take(match?.aPlayerId,match);take(match?.bPlayerId,match);}
@@ -3545,18 +3543,21 @@ async function createSyntheticHistoryForSimulation(args: any) {
         stableMetaRef.current.set(String(row.id), {...old, orderIndex:row.orderIndex});
       }
     }
-    // 3) ✅ on met à jour le snapshot avec les meta désormais “propres”
-    updateStableMetaFromMatches(stabilized as any[]);
+    // 3) Embarquer les statistiques réelles du journal de match dans les
+    // snapshots locaux / publics : le téléphone spectateur n'a pas accès à
+    // l'IndexedDB de l'organisateur.
+    const enrichedMatches = await hydrateTournamentMatches(stabilized as any[]);
+    updateStableMetaFromMatches(enrichedMatches as any[]);
 
     setTour(nextTour);
-    setMatches(stabilized as any);
+    setMatches(enrichedMatches as any);
 
     try {
       await upsertTournamentLocal(nextTour as any);
-      await upsertMatchesForTournamentLocal((nextTour as any).id, stabilized as any);
+      await upsertMatchesForTournamentLocal((nextTour as any).id, enrichedMatches as any);
       const spectatorId=String((nextTour as any).publicSpectatorId||"");
       if(spectatorId && !(nextTour as any).__publicSnapshot){
-        try { await syncSpectatorTournament(spectatorId,nextTour,stabilized); }
+        try { await syncSpectatorTournament(spectatorId,nextTour,enrichedMatches); }
         catch(error) {
           console.warn("[Competition] Mise à jour spectateur non transmise :",error);
           setShareNotice(`Synchronisation du QR spectateur échouée : ${String((error as any)?.message||error||"Erreur réseau")}. Les spectateurs peuvent voir un score ancien.`);
@@ -3564,7 +3565,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
       }
       const remoteId=String((nextTour as any).onlineCompetitionId||"");
       if(remoteId){
-        try{await updateOnlineCompetition(remoteId,{name:(nextTour as any).name,status:(nextTour as any).status,tournament:nextTour as any,matches:stabilized as any,participants:(nextTour as any).players||[],settings:{...((nextTour as any).game?.rules||{}),identity:(nextTour as any).identity||null}} as any)}catch(e){console.error("[TournamentView] online sync failed:",e)}
+        try{await updateOnlineCompetition(remoteId,{name:(nextTour as any).name,status:(nextTour as any).status,tournament:nextTour as any,matches:enrichedMatches as any,participants:(nextTour as any).players||[],settings:{...((nextTour as any).game?.rules||{}),identity:(nextTour as any).identity||null}} as any)}catch(e){console.error("[TournamentView] online sync failed:",e)}
       }
     } catch (e) {
       console.error("[TournamentView] persist error:", e);
@@ -4738,6 +4739,16 @@ async function createSyntheticHistoryForSimulation(args: any) {
   }, [visibleMatches, playersById]);
 
   const displayMatches = React.useMemo(() => visibleMatches.filter((m: any) => !isByeMatch(m)), [visibleMatches]);
+  const [detailedStatsMatches, setDetailedStatsMatches] = React.useState<any[]>([]);
+  React.useEffect(() => {
+    let active = true;
+    setDetailedStatsMatches(displayMatches);
+    if (!displayMatches.some((m: any) => m.status === "done" && m.historyMatchId && !getTournamentSummary(m))) return () => {active = false;};
+    void hydrateTournamentMatches(displayMatches as any[]).then((enriched) => {
+      if (active) setDetailedStatsMatches(enriched);
+    }).catch((error) => console.warn("[Competition] Stats de l’historique non chargées", error));
+    return () => { active = false; };
+  }, [displayMatches]);
 
   const viewKind = String((tour as any)?.viewKind || "groups_ko");
   const repechageEnabled = !!(tour as any)?.repechage?.enabled || (tour as any)?.viewKind === "double_ko";
@@ -4749,7 +4760,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const phaseOf = (m: any) => String(m?.phase || "");
     const stageOf = (m: any) => (typeof m?.stageIndex === "number" ? m.stageIndex : -1);
 
-    const isKo = (m: any) => phaseOf(m) === "ko" || stageOf(m) === 1;
+    const isKo = (m: any) => phaseOf(m) === "ko" || (stageOf(m) === 1 && phaseOf(m) !== "repechage" && phaseOf(m) !== "placement");
 
     const isRep = (m: any) =>
       phaseOf(m) === "repechage" ||
@@ -4788,22 +4799,27 @@ async function createSyntheticHistoryForSimulation(args: any) {
     if (publicSpectator) {
       if (isChallengePerformanceCompetition) return ["home", "objectives", "standings", "stats", ...((competitionLifecycleStatus==="finished"||competitionLifecycleStatus==="archived")?["archive"]:[])];
       if (viewKind === "single_ko") return ["home", "matches", "bracket", "stats", "spectator"];
-      if (viewKind === "double_ko") return ["home", "matches", "bracket", "repechage", "stats", "spectator"];
+      if (viewKind === "double_ko") return ["home", "matches", "bracket", "stats", "spectator"];
       if (viewKind === "round_robin") return ["home", "matches", "standings", "stats", "spectator"];
-      return ["home", "matches", "pools", "standings", "bracket", ...(repechageEnabled ? ["repechage"] : []), "stats", "spectator"];
+      return ["home", "matches", "pools", "standings", "bracket", "stats", "spectator"];
     }
     const admin = isCompetitionAdmin ? ["admin"] : [];
     const playerSpace = isChallengePerformanceCompetition && currentTournamentPlayer ? ["my"] : [];
     if (isChallengePerformanceCompetition) return ["home", ...playerSpace, "objectives", "standings", "linked", "stats", ...((competitionLifecycleStatus==="finished"||competitionLifecycleStatus==="archived")?["archive"]:[]), ...admin];
     if (viewKind === "single_ko") return ["home", "matches", "bracket", "stats", "linked", ...admin, "spectator"];
-    if (viewKind === "double_ko") return ["home", "matches", "bracket", "repechage", "stats", "linked", ...admin, "spectator"];
+    if (viewKind === "double_ko") return ["home", "matches", "bracket", "stats", "linked", ...admin, "spectator"];
     if (viewKind === "round_robin") return ["home", "matches", "standings", "stats", "linked", ...admin, "spectator"];
-    return ["home", "matches", "pools", "standings", "bracket", ...(repechageEnabled ? ["repechage"] : []), "stats", "linked", ...admin, "spectator"];
+    return ["home", "matches", "pools", "standings", "bracket", "stats", "linked", ...admin, "spectator"];
   }, [viewKind, repechageEnabled, isCompetitionAdmin, isChallengePerformanceCompetition, publicSpectator, currentTournamentPlayer, competitionLifecycleStatus]);
 
   const [tab, setTab] = React.useState<string>("home");
   React.useEffect(() => {
-    if (!TABS.includes(tab)) setTab("home");
+    if (!TABS.includes(tab)) {
+      if (tab === "repechage" && TABS.includes("bracket")) {
+        setBracketPhase("repechage");
+        setTab("bracket");
+      } else setTab("home");
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [TABS.join("|")]);
 
@@ -4849,6 +4865,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
   // 0=phase, 1=statut, 2=poule (si disponible), 3=round, 4=filtres verrouillés.
   const [matchFilterStep, setMatchFilterStep] = React.useState(0);
   React.useEffect(()=>{ if(viewKind === "single_ko" || viewKind === "double_ko") setMatchStage("ko"); },[viewKind]);
+  const [bracketPhase, setBracketPhase] = React.useState<"ko" | "repechage">("ko");
   const [repechageSub, setRepechageSub] = React.useState<"view" | "details">("view");
   const bracketScrollRef = React.useRef<HTMLDivElement | null>(null);
   const bracketDetailsScrollRef = React.useRef<HTMLDivElement | null>(null);
@@ -5055,95 +5072,57 @@ async function createSyntheticHistoryForSimulation(args: any) {
       return;
     }
     const winnerId = scoreA > scoreB ? aId : bId;
-    const scoreMeta = buildSyntheticScore(winnerId, aId, bId, Math.max(tournamentBestOf, scoreA + scoreB >= 3 ? scoreA + scoreB : tournamentBestOf));
-    scoreMeta.scoreA = scoreA;
-    scoreMeta.scoreB = scoreB;
-    scoreMeta.setsA = scoreA;
-    scoreMeta.setsB = scoreB;
-    scoreMeta.legsA = scoreA;
-    scoreMeta.legsB = scoreB;
-
-    const baseRecord = createSyntheticHistoryForSimulation(editingMatch, scoreMeta, winnerId);
+    // Une saisie manuelle n'est PAS une simulation : ne jamais fabriquer
+    // des fléchettes, des manches ou des moyennes à partir du score final.
     const visitsA = summarizeManualVisits(parseVisitSequence(editVisitsA));
     const visitsB = summarizeManualVisits(parseVisitSequence(editVisitsB));
     const aName = playersById[aId]?.name || "Joueur A";
     const bName = playersById[bId]?.name || "Joueur B";
+    const nowStamp = Date.now();
     const manualSummary: any = {
-      ...(baseRecord.summary || {}),
+      kind: String((tour as any)?.game?.mode || "x01"),
+      manualEntry: true,
       winnerId,
       scoreA,
       scoreB,
-      aSetsWon: scoreA,
-      bSetsWon: scoreB,
-      aLegsWon: scoreA,
-      bLegsWon: scoreB,
-      avg3ByPlayer: {
-        ...(baseRecord.summary?.avg3ByPlayer || {}),
-        [aId]: visitsA.avg3,
-        [bId]: visitsB.avg3,
+      setsWon: { [aId]: scoreA, [bId]: scoreB },
+      legsWon: { [aId]: scoreA, [bId]: scoreB },
+      manualVisitScores: { [aId]: visitsA.visits, [bId]: visitsB.visits },
+      visitsHistoryByPlayer: {
+        [aId]: visitsA.visits.map((points:number,index:number)=>({index,score:points})),
+        [bId]: visitsB.visits.map((points:number,index:number)=>({index,score:points})),
       },
       bestVisitByPlayer: {
-        ...(baseRecord.summary?.bestVisitByPlayer || {}),
-        [aId]: visitsA.bestVisit,
-        [bId]: visitsB.bestVisit,
-      },
-      dartsByPlayer: {
-        ...(baseRecord.summary?.dartsByPlayer || {}),
-        [aId]: visitsA.darts,
-        [bId]: visitsB.darts,
-      },
-      visitsByPlayer: {
-        ...(baseRecord.summary?.visitsByPlayer || {}),
-        [aId]: visitsA.visits.length,
-        [bId]: visitsB.visits.length,
+        ...(visitsA.visits.length ? {[aId]:visitsA.bestVisit} : {}),
+        ...(visitsB.visits.length ? {[bId]:visitsB.bestVisit} : {}),
       },
       pointsByPlayer: {
-        [aId]: visitsA.total,
-        [bId]: visitsB.total,
+        ...(visitsA.visits.length ? {[aId]:visitsA.total} : {}),
+        ...(visitsB.visits.length ? {[bId]:visitsB.total} : {}),
       },
-      manualEntry: true,
-      manualVisitScores: {
-        [aId]: visitsA.visits,
-        [bId]: visitsB.visits,
+      visitsByPlayer: {
+        ...(visitsA.visits.length ? {[aId]:visitsA.visits.length} : {}),
+        ...(visitsB.visits.length ? {[bId]:visitsB.visits.length} : {}),
       },
-      perPlayer: [
-        {
-          playerId: aId,
-          name: aName,
-          avg3: visitsA.avg3,
-          dartsThrown: visitsA.darts,
-          visits: visitsA.visits.length,
-          bestVisit: visitsA.bestVisit,
-          score: scoreA,
-        },
-        {
-          playerId: bId,
-          name: bName,
-          avg3: visitsB.avg3,
-          dartsThrown: visitsB.darts,
-          visits: visitsB.visits.length,
-          bestVisit: visitsB.bestVisit,
-          score: scoreB,
-        },
+      perPlayer: {
+        [aId]: { name:aName, ...(visitsA.visits.length ? {visits:visitsA.visits.length,bestVisit:visitsA.bestVisit} : {}) },
+        [bId]: { name:bName, ...(visitsB.visits.length ? {visits:visitsB.visits.length,bestVisit:visitsB.bestVisit} : {}) },
+      },
+    };
+    const baseRecord: any = {
+      id: `manual-${String((tour as any)?.id || "tour")}-${String(editingMatch.id)}-${nowStamp}`,
+      kind: String((tour as any)?.game?.mode || "x01"),
+      status: "finished",
+      winnerId,
+      createdAt: nowStamp,
+      updatedAt: nowStamp,
+      players: [
+        { id:aId,name:aName,avatarDataUrl:playersById[aId]?.avatarDataUrl || playersById[aId]?.avatar || null },
+        { id:bId,name:bName,avatarDataUrl:playersById[bId]?.avatarDataUrl || playersById[bId]?.avatar || null },
       ],
-    };
-    baseRecord.summary = manualSummary;
-    baseRecord.payload = {
-      ...(baseRecord.payload || {}),
-      scoreA,
-      scoreB,
       summary: manualSummary,
-      manualEntry: true,
-      manualVisitScores: {
-        [aId]: visitsA.visits,
-        [bId]: visitsB.visits,
-      },
-    };
-    baseRecord.meta = {
-      ...(baseRecord.meta || {}),
-      organizerNote: String(editMatchNote || "").trim(),
-      scheduledAt: editMatchDate ? new Date(editMatchDate).getTime() : null,
-      manualEntry: true,
+      payload: { kind: String((tour as any)?.game?.mode || "x01"),manualEntry:true,winnerId,scoreA,scoreB,summary:manualSummary },
+      meta: { organizerNote:String(editMatchNote || "").trim(), scheduledAt:editMatchDate ? new Date(editMatchDate).getTime() : null,manualEntry:true },
     };
 
     await History.upsert(baseRecord as any);
@@ -5390,11 +5369,12 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const avatarFor = (pid: string | null | undefined) => pid ? (playersById[String(pid)]?.avatarDataUrl || playersById[String(pid)]?.avatar || playersById[String(pid)]?.avatarUrl || null) : null;
     const extractSummary = (m: any) => m?.resultData?.summary || m?.resultData?.payload?.summary || m?.payload?.summary || m?.summary || m?.resultData?.payload || m?.payload || null;
     let bestCheckout = { value: 0, playerId: "", label: "Aucun record" };
+    let fastestLeg = { darts: Infinity, playerId: "", label: "Aucun record" };
     let bestVisit = { value: 0, playerId: "", label: "Aucun record" };
     let biggestWin = { diff: 0, label: "—", score: "—", playerId: "" };
     let longestMatch = { darts: 0, label: "—", playerId: "" };
 
-    for (const m of doneMatches as any[]) {
+    for (const m of detailedStatsMatches.filter((row:any)=>row.status === "done") as any[]) {
       const sc = getScoreForAnyMatch(m);
       const sa = Number(sc?.a ?? m?.scoreA ?? 0) || 0;
       const sb = Number(sc?.b ?? m?.scoreB ?? 0) || 0;
@@ -5403,14 +5383,20 @@ async function createSyntheticHistoryForSimulation(args: any) {
       if (diff > biggestWin.diff) {
         biggestWin = { diff, label: matchPhaseShortLabel(m, viewKind, koRoundsCount), score: `${sa} - ${sb}`, playerId: winnerId };
       }
-      const summary = extractSummary(m);
+      const summary = getTournamentSummary(m);
       const aId = String(m?.aPlayerId || "");
       const bId = String(m?.bPlayerId || "");
-      const aCheckout = Math.max(readNumMap(summary?.bestCheckoutByPlayer, aId), readNumMap(summary?.legacy?.bestCheckout, aId), Number(summary?.perPlayer?.[aId]?.bestCheckout || 0));
-      const bCheckout = Math.max(readNumMap(summary?.bestCheckoutByPlayer, bId), readNumMap(summary?.legacy?.bestCheckout, bId), Number(summary?.perPlayer?.[bId]?.bestCheckout || 0));
-      const aVisit = Math.max(readNumMap(summary?.bestVisitByPlayer, aId), readNumMap(summary?.legacy?.bestVisit, aId), Number(summary?.perPlayer?.[aId]?.bestVisit || 0));
-      const bVisit = Math.max(readNumMap(summary?.bestVisitByPlayer, bId), readNumMap(summary?.legacy?.bestVisit, bId), Number(summary?.perPlayer?.[bId]?.bestVisit || 0));
-      const totalDarts = Number(summary?.perPlayer?.[aId]?.darts || 0) + Number(summary?.perPlayer?.[bId]?.darts || 0) + readNumMap(summary?.legacy?.darts, aId) + readNumMap(summary?.legacy?.darts, bId);
+      const aStats = getTournamentPlayerMetrics(summary, aId);
+      const bStats = getTournamentPlayerMetrics(summary, bId);
+      const aCheckout = Number(aStats.bestCheckout || 0);
+      const bCheckout = Number(bStats.bestCheckout || 0);
+      const aVisit = Number(aStats.bestVisit || 0);
+      const bVisit = Number(bStats.bestVisit || 0);
+      const totalDarts = Number(aStats.darts || 0) + Number(bStats.darts || 0);
+      for (const [pid, metrics] of [[aId,aStats],[bId,bStats]] as any[]) {
+        if (Number(metrics.fastestLeg) > 0 && Number(metrics.fastestLeg) < fastestLeg.darts)
+          fastestLeg = { darts: Number(metrics.fastestLeg), playerId: pid, label: matchPhaseShortLabel(m, viewKind, koRoundsCount) };
+      }
       if (aCheckout > bestCheckout.value) bestCheckout = { value: aCheckout, playerId: aId, label: matchPhaseShortLabel(m, viewKind, koRoundsCount) };
       if (bCheckout > bestCheckout.value) bestCheckout = { value: bCheckout, playerId: bId, label: matchPhaseShortLabel(m, viewKind, koRoundsCount) };
       if (aVisit > bestVisit.value) bestVisit = { value: aVisit, playerId: aId, label: matchPhaseShortLabel(m, viewKind, koRoundsCount) };
@@ -5419,12 +5405,12 @@ async function createSyntheticHistoryForSimulation(args: any) {
     }
 
     return [
-      { label: "Plus belle descente", value: bestCheckout.value ? `${bestCheckout.value}` : "—", note: bestCheckout.value ? bestCheckout.label : "Aucun match détaillé", accent: "#ffb347", avatarUrl: avatarFor(bestCheckout.playerId) },
+      { label: "Plus belle descente", value: Number.isFinite(fastestLeg.darts) ? `${fastestLeg.darts} darts` : "—", note: Number.isFinite(fastestLeg.darts) ? fastestLeg.label : "Aucune manche détaillée", accent: "#ffb347", avatarUrl: avatarFor(fastestLeg.playerId) },
       { label: "Meilleure volée", value: bestVisit.value ? `${bestVisit.value}` : "—", note: bestVisit.value ? bestVisit.label : "Aucun match détaillé", accent: "#4fb4ff", avatarUrl: avatarFor(bestVisit.playerId) },
       { label: "Victoire la plus large", value: biggestWin.diff ? `${biggestWin.diff}` : "—", note: biggestWin.diff ? `${biggestWin.label} · ${biggestWin.score}` : "Aucun résultat", accent: "#7fe2a9", avatarUrl: avatarFor(biggestWin.playerId) },
       { label: "Match le plus long", value: longestMatch.darts ? `${longestMatch.darts}` : "—", note: longestMatch.darts ? `${longestMatch.label} · darts` : "Aucune donnée", accent: "#d8d8ff", avatarUrl: avatarFor(longestMatch.playerId) },
     ];
-  }, [doneMatches, playersById, viewKind, koRoundsCount]);
+  }, [detailedStatsMatches, playersById, viewKind, koRoundsCount]);
 
   const compactRecentResults = React.useMemo(() => {
     return doneMatches
@@ -5473,7 +5459,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
   const koMatches = React.useMemo(() => {
     const raw = (byPhase.ko || [])
-      .filter((m: any) => !m?.groupId)
       .filter((m: any) => !isVoidByeMatch(m))
       .slice();
 
@@ -5932,11 +5917,12 @@ async function createSyntheticHistoryForSimulation(args: any) {
       // On évite l'ancien appel NAS bloquant /online/competitions et le faux
       // prérequis KV DC_SYNC. Le lien n'est annoncé qu'après relecture publique.
       try {
-        const {id:publicSpectatorId}=await publishSpectatorTournament(tour,safeMatches as any[]);
+        const publishMatches=await hydrateTournamentMatches(safeMatches as any[]);
+        const {id:publicSpectatorId}=await publishSpectatorTournament(tour,publishMatches);
         const verified=await getSpectatorTournament(publicSpectatorId);
         if(!verified?.tournament?.name || !Array.isArray(verified?.matches)) throw new Error("Snapshot spectateur non lisible après publication");
         setShareQrDataUrl("");
-        await persist({...(tour as any),publicSpectatorId,updatedAt:Date.now()},safeMatches as any);
+        await persist({...(tour as any),publicSpectatorId,updatedAt:Date.now()},publishMatches as any);
         setShareNotice("Tournoi publié et relu depuis Cloudflare R2. Le QR spectateur est actif.");
         return;
       } catch(e:any) { cloudError=String(e?.message||"Stockage R2 indisponible"); }
@@ -6677,7 +6663,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     <MiniBadge label={isLeagueMulti ? "Parties liées" : "Matchs"} value={isLeagueMulti ? linkedHistoryMatches.length : byPhase.groups.length} accent={TAB_COLORS.standings} />
                     <button type="button" onClick={loadAttachableHistory} style={{ borderRadius: 999, border: "1px solid rgba(255,207,87,.45)", background: "rgba(255,207,87,.10)", color: "#ffcf57", fontWeight: 950, padding: "8px 10px", cursor: "pointer" }}>+ Partie jouée</button>
                   </div>
-                  <StandingsTable rows={isLeagueMulti ? linkedMultiStandings : computeStandings(Object.keys(playersById), byPhase.groups, isLeagueFree ? 3 : 2)} playersById={playersById} accent={TAB_COLORS.standings} averageMode={isAveragePointsLeague} dartsMode={getTournamentSport(tour)==='darts'} matches={byPhase.groups} />
+                  <StandingsTable rows={isLeagueMulti ? linkedMultiStandings : computeStandings(Object.keys(playersById), byPhase.groups, isLeagueFree ? 3 : 2)} playersById={playersById} accent={TAB_COLORS.standings} averageMode={isAveragePointsLeague} dartsMode={getTournamentSport(tour)==='darts'} matches={detailedStatsMatches.filter((m:any)=>byPhase.groups.some((g:any)=>g.id===m.id))} />
                 </>
               ) : (
                 <div className="mss-comp-rank-workspace">
@@ -6700,32 +6686,76 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <StandingsTable rows={standingsScope==="overall"
                     ? computeStandings(Object.keys(playersById),byPhase.groups,2,poolRankingRules)
                     : rrStandingsByGroup[activeGroupIdx] || []}
-                    playersById={playersById} accent={TAB_COLORS.standings} dartsMode={getTournamentSport(tour)==='darts'} matches={standingsScope==='overall'?byPhase.groups:rrMatchesByGroup[activeGroupIdx]||[]}/>
+                    playersById={playersById} accent={TAB_COLORS.standings} dartsMode={getTournamentSport(tour)==='darts'} matches={detailedStatsMatches.filter((m:any)=>standingsScope==='overall'?byPhase.groups.some((g:any)=>g.id===m.id):(rrMatchesByGroup[activeGroupIdx]||[]).some((g:any)=>g.id===m.id))}/>
                 </div>
               )}
             </Card>
           ) : null}
 
-          {/* BRACKET */}
+          {/* TABLEAU — phase finale et consolante réunies, même navigation */}
           {tab === "bracket" ? (
             <Card title="Tableau" subtitle="" accent={TAB_COLORS.bracket} icon="⟂">
               {viewKind === "round_robin" ? (
-                <div style={{ fontSize: 12, opacity: 0.78 }}>Pas de bracket en championnat.</div>
+                <div className="mss-comp-empty">Le championnat n'a pas de tableau éliminatoire.</div>
               ) : (
-                <>
-                  <div className="mss-comp-match-layout-switch" style={{display:"flex",gap:7,marginBottom:10}}>
-                    <button className={bracketSub==="view"?"active":""} type="button" aria-label="Vue compacte" title="Vue compacte" onClick={()=>setBracketSub("view")}><Icon name="bracket" color="#ffcf73"/></button>
-                    <button className={bracketSub==="details"?"active":""} type="button" aria-label="Vue agrandie" title="Vue agrandie" onClick={()=>setBracketSub("details")}><Icon name="matches" color="#ffcf73"/></button>
+                <div className="mss-comp-tournament-bracket-workspace">
+                  <div className="mss-comp-tournament-phase-picker" role="tablist" aria-label="Phase du tableau">
+                    <button type="button" role="tab" className={bracketPhase === "ko" ? "active" : ""}
+                      aria-selected={bracketPhase === "ko"} onClick={() => setBracketPhase("ko")}>PHASE FINALE</button>
+                    {repechageEnabled ? <button type="button" role="tab" className={bracketPhase === "repechage" ? "active" : ""}
+                      aria-selected={bracketPhase === "repechage"} onClick={() => setBracketPhase("repechage")}>{viewKind === "double_ko" ? "REPÊCHAGE" : "CONSOLANTE"}</button> : null}
                   </div>
-                  <TournamentBracketStrip key={`main-${bracketSub}`} matches={koMatches.filter((m:any)=>!isVoidByeMatch(m))} playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.bracket} sport={getTournamentSport(tour)} compact={bracketSub==="view"} tournament={tour as any}/>
-                  {byPhase.placement.length > 0 ? <div className="mss-comp-placement-brackets">
-                    <h3 style={{color:'#ffd98b',margin:'16px 0 8px',fontSize:14}}>MATCHS DE CLASSEMENT</h3>
-                    {Array.from(new Set(byPhase.placement.map((m:any)=>Number(m.placementRank||0)))).sort((a,b)=>a-b).map(rank=><section key={rank} style={{marginBottom:15}}>
-                      <div style={{fontWeight:900,fontSize:12,color:'#ffd98b',marginBottom:7}}>Classement · {rank}e place</div>
-                      <TournamentBracketStrip matches={byPhase.placement.filter((m:any)=>Number(m.placementRank)===rank)} playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails} accent="#ffd98b" sport={getTournamentSport(tour)} compact tournament={tour as any}/>
-                    </section>)}
-                  </div> : null}
-                </>
+                  {bracketPhase === "ko" || !repechageEnabled ? (
+                    <div className="mss-comp-tournament-bracket-section">
+                      <div className="mss-comp-match-layout-switch mss-comp-bracket-views" role="group" aria-label="Affichage de la phase finale">
+                        <button className={bracketSub === "view" ? "active" : ""} type="button" aria-label="Arbre avec médaillons" title="Arbre avec médaillons" onClick={() => setBracketSub("view")}><Icon name="bracket" color="#ffcf73"/></button>
+                        <button className={bracketSub === "details" ? "active" : ""} type="button" aria-label="Arbre avec cartes" title="Arbre avec cartes" onClick={() => setBracketSub("details")}><Icon name="matches" color="#ffcf73"/></button>
+                      </div>
+                      <TournamentBracketStrip key={`main-${bracketSub}`} matches={koMatches.filter((m:any)=>!isVoidByeMatch(m))}
+                        playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails}
+                        accent={TAB_COLORS.bracket} sport={getTournamentSport(tour)} compact={bracketSub === "view"} tournament={tour as any}/>
+                      {byPhase.placement.length > 0 ? <div className="mss-comp-placement-brackets">
+                        <h3 style={{color:'#ffd98b',margin:'16px 0 8px',fontSize:14}}>MATCHS DE CLASSEMENT</h3>
+                        {Array.from(new Set(byPhase.placement.map((m:any)=>Number(m.placementRank||0)))).sort((a,b)=>a-b).map(rank=><section key={rank} style={{marginBottom:15}}>
+                          <div style={{fontWeight:900,fontSize:12,color:'#ffd98b',marginBottom:7}}>Classement · {rank}e place</div>
+                          <TournamentBracketStrip matches={byPhase.placement.filter((m:any)=>Number(m.placementRank)===rank)}
+                            playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails}
+                            accent="#ffd98b" sport={getTournamentSport(tour)} compact tournament={tour as any}/>
+                        </section>)}
+                      </div> : null}
+                    </div>
+                  ) : (() => {
+                    const rep = byPhase.rep.filter((m:any)=>!isByeMatch(m) && !isVoidByeMatch(m))
+                      .slice().sort((a:any,b:any)=>Number(a.roundIndex??0)-Number(b.roundIndex??0)||Number(a.orderIndex??0)-Number(b.orderIndex??0));
+                    if (!rep.length) return <div className="mss-comp-consolation-await">La consolante sera générée après la validation des classements de poules.</div>;
+                    const entrants = Array.from(new Set(rep.flatMap((m:any)=>[String(m.aPlayerId||""),String(m.bPlayerId||"")]).filter((pid:string)=>pid&&!isByeId(pid)&&!isTbdId(pid))));
+                    const roundRobin = viewKind === "groups_ko" && String((tour as any)?.repechage?.format||"") === "round_robin";
+                    if (roundRobin) {
+                      const rounds = Array.from(new Set(rep.map((m:any)=>Number(m.roundIndex??0)))).sort((a,b)=>a-b);
+                      return <div className="mss-comp-consolation-view">
+                        <div className="mss-comp-consolation-counts"><span>{entrants.length} participants</span><span>{rep.filter((m:any)=>m.status === "done").length}/{rep.length} terminés</span></div>
+                        <div className="mss-comp-consolation-table">
+                          <StandingsTable rows={computeStandings(entrants,rep,0,(tour as any)?.repechage?.standingsRules || (tour?.stages?.[0] as any)?.standingsRules || (tour?.meta as any)?.poolStandingsRules)}
+                            playersById={playersById} accent={TAB_COLORS.repechage} dartsMode={getTournamentSport(tour)==='darts'} matches={detailedStatsMatches.filter((m:any)=>rep.some((r:any)=>r.id===m.id))}/>
+                        </div>
+                        {rounds.map((round:any)=><section className="mss-comp-consolation-round" key={round}>
+                          <strong>R{Number(round)+1}</strong>
+                          <div className="mss-comp-consolation-matches">{rep.filter((m:any)=>Number(m.roundIndex??0)===Number(round)).map((m:any)=>renderMatchCard(m,TAB_COLORS.repechage))}</div>
+                        </section>)}
+                      </div>;
+                    }
+                    return <div className="mss-comp-tournament-bracket-section">
+                      <div className="mss-comp-consolation-counts"><span>{entrants.length} participants</span><span>{rep.filter((m:any)=>m.status === "done").length}/{rep.length} terminés</span></div>
+                      <div className="mss-comp-match-layout-switch mss-comp-bracket-views" role="group" aria-label="Affichage de la consolante">
+                        <button className={repechageSub === "view" ? "active" : ""} type="button" aria-label="Arbre consolante avec médaillons" title="Arbre avec médaillons" onClick={()=>setRepechageSub("view")}><Icon name="bracket" color="#ffcf73"/></button>
+                        <button className={repechageSub === "details" ? "active" : ""} type="button" aria-label="Arbre consolante avec cartes" title="Arbre avec cartes" onClick={()=>setRepechageSub("details")}><Icon name="matches" color="#ffcf73"/></button>
+                      </div>
+                      <TournamentBracketStrip key={`consolante-${repechageSub}`} matches={rep} playersById={playersById}
+                        getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.repechage}
+                        sport={getTournamentSport(tour)} compact={repechageSub === "view"} tournament={tour as any}/>
+                    </div>;
+                  })()}
+                </div>
               )}
             </Card>
           ) : null}
@@ -6786,52 +6816,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
               {!visible.length?<div className="mss-comp-empty">Aucune rencontre pour les filtres choisis.</div>:null}
             </Card>;
           })() : null}
-
-          {/* REPECHAGE */}
-          {tab === "repechage" ? (
-            <Card title={(tour as any)?.viewKind === "double_ko" ? "Repêchage" : ((tour as any)?.repechage?.name || "Consolante")}
-              subtitle={(tour as any)?.viewKind === "double_ko" ? "Tableau des perdants." : (tour as any)?.repechage?.reentryFromMain === "first_round" ? "Non-qualifiés des poules + éliminés du premier tour KO." : "Réservée aux non-qualifiés des poules."}
-              accent={TAB_COLORS.repechage} icon="↻">
-              {(() => {
-                const rep = byPhase.rep
-                  .filter((m: any) => !isByeMatch(m))
-                  .filter((m: any) => !isVoidByeMatch(m))
-                  .slice()
-                  .sort((a: any, b: any) => (a.roundIndex ?? 0) - (b.roundIndex ?? 0) || (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
-
-                if (!rep.length) return <div className="mss-comp-consolation-await">Les rencontres seront générées dès que toutes les poules seront terminées et leurs classements validés.</div>;
-                const roundRobin = (tour as any)?.viewKind === "groups_ko" && (tour as any)?.repechage?.format === "round_robin";
-                const entrants = Array.from(new Set(rep.flatMap((m:any)=>[String(m.aPlayerId||""),String(m.bPlayerId||"")])
-                  .filter((pid:string)=>pid && !isByeId(pid) && !isTbdId(pid))));
-                const byRound = new Map<number, typeof rep>();
-                for (const match of rep) {
-                  const round = Number(match.roundIndex ?? 0);
-                  byRound.set(round, [...(byRound.get(round) || []), match]);
-                }
-                if (roundRobin) {
-                  return <div className="mss-comp-consolation-view">
-                    <div className="mss-comp-consolation-counts"><span>{entrants.length} participants</span><span>{rep.filter((m:any)=>m.status === "done").length}/{rep.length} rencontres terminées</span></div>
-                    <div className="mss-comp-consolation-table">
-                      <h3>Classement Consolante</h3>
-                      <StandingsTable rows={computeStandings(entrants,rep,0,(tour as any)?.repechage?.standingsRules || (tour?.stages?.[0] as any)?.standingsRules || (tour?.meta as any)?.poolStandingsRules)} playersById={playersById} accent={TAB_COLORS.repechage} dartsMode={getTournamentSport(tour)==='darts'} matches={rep}/>
-                    </div>
-                    {Array.from(byRound.entries()).sort((a,b)=>a[0]-b[0]).map(([round,items])=><section className="mss-comp-consolation-round" key={round}>
-                      <strong>{`Journée ${round+1}`}</strong>
-                      <div className="mss-comp-consolation-matches">{items.map(m=>renderMatchCard(m,TAB_COLORS.repechage))}</div>
-                    </section>)}
-                  </div>;
-                }
-                return <div style={{display:"grid",gap:10}}>
-                  <div className="mss-comp-consolation-counts"><span>{entrants.length} participants</span><span>{rep.filter((m:any)=>m.status === "done").length}/{rep.length} rencontres terminées</span></div>
-                  <div className="mss-comp-match-layout-switch" style={{display:"flex",gap:7}}>
-                    <button className={repechageSub==="view"?"active":""} type="button" aria-label="Consolante compacte" title="Vue compacte" onClick={()=>setRepechageSub("view")}><Icon name="bracket" color="#ffcf73"/></button>
-                    <button className={repechageSub==="details"?"active":""} type="button" aria-label="Consolante agrandie" title="Vue agrandie" onClick={()=>setRepechageSub("details")}><Icon name="matches" color="#ffcf73"/></button>
-                  </div>
-                  <TournamentBracketStrip key={`consolante-${repechageSub}`} matches={rep} playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.repechage} sport={getTournamentSport(tour)} compact={repechageSub==="view"} tournament={tour as any}/>
-                </div>;
-              })()}
-            </Card>
-          ) : null}
 
           {/* RÉSULTATS / PARTIES LIÉES */}
           {tab === "linked" ? (
@@ -7461,7 +7445,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
               </Card>
             ) : (
               <Card title="Statistiques" subtitle="" accent={TAB_COLORS.stats} icon="▥">
-                <TournamentAdvancedStats players={tournamentPlayers as any} matches={displayMatches as any} />
+                <TournamentAdvancedStats players={tournamentPlayers as any} matches={detailedStatsMatches as any} />
               </Card>
             )
           ) : null}

@@ -1,5 +1,6 @@
 import React from "react";
 import type { TournamentMatch, TournamentPlayer } from "../../lib/tournaments/types";
+import { getTournamentSummary, getTournamentPlayerMetrics } from "../../lib/tournaments/statsBridge";
 
 type View = "general" | "players" | "records" | "charts" | "progress" | "duels" | "matches";
 type Metric = "winrate" | "wins" | "played" | "diff" | "avg3" | "bestVisit" | "bestCheckout";
@@ -65,7 +66,7 @@ const panel: React.CSSProperties = { background: "linear-gradient(180deg,rgba(18
 const textMuted: React.CSSProperties = { color: "#97abc0", fontSize: 11 };
 
 function extractSummary(match: any): any {
-  return match?.resultData?.summary ?? match?.resultData?.payload?.summary ?? match?.summary ?? match?.payload?.summary ?? {};
+  return getTournamentSummary(match) || {};
 }
 function fromMap(map: any, id: string) { return num(map?.[id]); }
 function scoreMatch(match: any): [number, number] {
@@ -78,15 +79,6 @@ function scoreMatch(match: any): [number, number] {
   const legs = summary?.legsWon || summary?.setsWon || summary?.wins || {};
   return [fromMap(legs, aId), fromMap(legs, bId)];
 }
-function visitsOf(summary: any, pid: string): number[] {
-  const raw = summary?.visits?.[pid] || summary?.visitsByPlayer?.[pid] || summary?.throwScores?.[pid] || summary?.scoresByVisit?.[pid] || [];
-  if (!Array.isArray(raw)) return [];
-  return raw.map((entry: any) => {
-    if (typeof entry === "number") return entry;
-    if (Array.isArray(entry)) return entry.reduce((sum, v) => sum + num(v), 0);
-    return num(entry?.score ?? entry?.value ?? entry?.points ?? entry?.total);
-  }).filter((value: number) => Number.isFinite(value));
-}
 function avatarOf(player: any) {
   return player?.avatarDataUrl || player?.avatarUrl || player?.avatar || "";
 }
@@ -94,132 +86,78 @@ function avatarOf(player: any) {
 function buildStats(players: TournamentPlayer[], matches: TournamentMatch[]) {
   const played = matches.filter((m: any) => String(m?.status || "") === "done" && named(m.aPlayerId) && named(m.bPlayerId));
   const rows = new Map<string, Row>();
+  const averageWeight = new Map<string, { total: number; weight: number }>();
   const ensure = (id: string) => {
     if (!rows.has(id)) {
       const player = players.find((entry) => entry.id === id);
       rows.set(id, {
-        id,
-        name: player?.name || "Joueur",
-        avatar: avatarOf(player),
-        played: 0,
-        wins: 0,
-        losses: 0,
-        scored: 0,
-        conceded: 0,
-        winrate: 0,
-        diff: 0,
-        avg3: 0,
-        darts: 0,
-        visits: 0,
-        bestVisit: 0,
-        bestCheckout: 0,
-        fastestLeg: 0,
-        avgLeg: 0,
-        scoreHistory: [],
-        avgHistory: [],
-        visits100: 0,
-        visits140: 0,
-        visits180: 0,
-        visitDetailCount: 0,
-        checkoutAttempts: 0,
-        checkoutSuccesses: 0,
+        id, name: player?.name || "Joueur", avatar: avatarOf(player), played: 0, wins: 0, losses: 0,
+        scored: 0, conceded: 0, winrate: 0, diff: 0, avg3: 0, darts: 0, visits: 0,
+        bestVisit: 0, bestCheckout: 0, fastestLeg: 0, avgLeg: 0, scoreHistory: [], avgHistory: [],
+        visits100: 0, visits140: 0, visits180: 0, visitDetailCount: 0,
+        checkoutAttempts: 0, checkoutSuccesses: 0,
       });
     }
     return rows.get(id)!;
   };
 
+  // Use the *same* perPlayer / xxxByPlayer / legacy reader as the match detail view.
+  // Result score alone never implies a 3-dart average or a number of darts.
   for (const match of played) {
     const aId = String(match.aPlayerId || "");
     const bId = String(match.bPlayerId || "");
-    if (!named(aId) || !named(bId)) continue;
-    const a = ensure(aId);
-    const b = ensure(bId);
+    const a = ensure(aId); const b = ensure(bId);
     const [scoreA, scoreB] = scoreMatch(match);
-    a.played += 1; b.played += 1;
+    a.played++; b.played++;
     a.scored += scoreA; a.conceded += scoreB;
     b.scored += scoreB; b.conceded += scoreA;
-    if (String(match.winnerId || "") === aId) { a.wins += 1; b.losses += 1; a.scoreHistory.push(a.wins); b.scoreHistory.push(b.wins); }
-    else if (String(match.winnerId || "") === bId) { b.wins += 1; a.losses += 1; a.scoreHistory.push(a.wins); b.scoreHistory.push(b.wins); }
-    else { a.scoreHistory.push(a.wins); b.scoreHistory.push(b.wins); }
-
+    if (String(match.winnerId || "") === aId) { a.wins++; b.losses++; }
+    else if (String(match.winnerId || "") === bId) { b.wins++; a.losses++; }
+    a.scoreHistory.push(a.wins); b.scoreHistory.push(b.wins);
     const summary = extractSummary(match);
-    const avg3Map = summary?.average3 || summary?.avg3 || summary?.threeDartAvg || summary?.averages3 || {};
-    const bestVisitMap = summary?.bestVisit || summary?.bestScore || summary?.highVisit || {};
-    const bestCheckoutMap = summary?.bestCheckout || summary?.highCheckout || {};
-    const dartsMap = summary?.totalDarts || summary?.dartsThrown || summary?.darts || {};
-    const checkoutsMap = summary?.checkouts || summary?.checkoutSuccesses || {};
-    const attemptsMap = summary?.checkoutAttempts || summary?.attemptsOnCheckout || {};
-    const visits100Map = summary?.visits100 || summary?.scores100 || summary?.hits100 || {};
-    const visits140Map = summary?.visits140 || summary?.scores140 || summary?.hits140 || {};
-    const visits180Map = summary?.visits180 || summary?.scores180 || summary?.hits180 || {};
-    const fastestLegMap = summary?.fastestLeg || summary?.bestLegDarts || {};
-    const avgLegMap = summary?.averagePerLeg || summary?.avgPerLeg || summary?.avgLeg || {};
-
-    const perPlayer: Array<[string, Row]> = [[aId, a], [bId, b]];
-    for (const [pid, row] of perPlayer) {
-      const darts = fromMap(dartsMap, pid);
-      const avg3 = fromMap(avg3Map, pid);
-      const visits = visitsOf(summary, pid);
-      row.darts += darts;
-      row.avgHistory.push(avg3 || 0);
-      row.bestVisit = Math.max(row.bestVisit, fromMap(bestVisitMap, pid), visits.length ? Math.max(...visits) : 0);
-      row.bestCheckout = Math.max(row.bestCheckout, fromMap(bestCheckoutMap, pid));
-      row.fastestLeg = row.fastestLeg ? Math.min(row.fastestLeg, fromMap(fastestLegMap, pid) || row.fastestLeg) : fromMap(fastestLegMap, pid);
-      row.avgLeg = Math.max(row.avgLeg, fromMap(avgLegMap, pid));
-      row.checkoutAttempts += fromMap(attemptsMap, pid);
-      row.checkoutSuccesses += fromMap(checkoutsMap, pid);
-      row.visits100 += fromMap(visits100Map, pid);
-      row.visits140 += fromMap(visits140Map, pid);
-      row.visits180 += fromMap(visits180Map, pid);
-      row.visits += visits.length;
-      row.visitDetailCount += visits.length;
-      if (!fromMap(visits100Map, pid) && visits.length) row.visits100 += visits.filter((value) => value >= 100).length;
-      if (!fromMap(visits140Map, pid) && visits.length) row.visits140 += visits.filter((value) => value >= 140).length;
-      if (!fromMap(visits180Map, pid) && visits.length) row.visits180 += visits.filter((value) => value >= 180).length;
+    for (const [id, row] of [[aId, a], [bId, b]] as const) {
+      const detail = getTournamentPlayerMetrics(summary, id);
+      if (detail.darts !== null) row.darts += detail.darts;
+      if (detail.visits !== null) row.visits += detail.visits;
+      if (detail.avg3 !== null && detail.avg3 > 0) {
+        row.avgHistory.push(detail.avg3);
+        const aggregate = averageWeight.get(id) || {total:0,weight:0};
+        const weight = detail.darts && detail.darts > 0 ? detail.darts : 1;
+        aggregate.total += detail.avg3 * weight;
+        aggregate.weight += weight;
+        averageWeight.set(id, aggregate);
+      }
+      if (detail.bestVisit !== null) row.bestVisit = Math.max(row.bestVisit, detail.bestVisit);
+      if (detail.bestCheckout !== null) row.bestCheckout = Math.max(row.bestCheckout, detail.bestCheckout);
+      if (detail.fastestLeg !== null && detail.fastestLeg > 0)
+        row.fastestLeg = row.fastestLeg ? Math.min(row.fastestLeg, detail.fastestLeg) : detail.fastestLeg;
+      if (detail.avgLeg !== null) row.avgLeg = Math.max(row.avgLeg, detail.avgLeg);
+      if (detail.checkoutAttempts !== null) row.checkoutAttempts += detail.checkoutAttempts;
+      if (detail.checkoutSuccesses !== null) row.checkoutSuccesses += detail.checkoutSuccesses;
+      if (detail.visits100 !== null) row.visits100 += detail.visits100;
+      if (detail.visits140 !== null) row.visits140 += detail.visits140;
+      if (detail.visits180 !== null) row.visits180 += detail.visits180;
+      row.visitDetailCount += detail.recordedVisitScores.length;
     }
   }
-
-  const out = [...rows.values()].map((row) => {
-    const average3 = row.avgHistory.length ? row.avgHistory.filter((value) => value > 0).reduce((sum, value) => sum + value, 0) / Math.max(1, row.avgHistory.filter((value) => value > 0).length) : 0;
-    row.avg3 = Number.isFinite(average3) ? average3 : 0;
+  const results = [...rows.values()].map((row) => {
+    const avg = averageWeight.get(row.id);
+    row.avg3 = avg?.weight ? avg.total / avg.weight : 0;
     row.winrate = row.played ? (row.wins / row.played) * 100 : 0;
     row.diff = row.scored - row.conceded;
     return row;
   });
-
-  players.forEach((player) => {
-    if (!rows.has(String(player.id || ""))) {
-      out.push({
-        id: String(player.id || ""),
-        name: player.name || "Joueur",
-        avatar: avatarOf(player),
-        played: 0,
-        wins: 0,
-        losses: 0,
-        scored: 0,
-        conceded: 0,
-        winrate: 0,
-        diff: 0,
-        avg3: 0,
-        darts: 0,
-        visits: 0,
-        bestVisit: 0,
-        bestCheckout: 0,
-        fastestLeg: 0,
-        avgLeg: 0,
-        scoreHistory: [],
-        avgHistory: [],
-        visits100: 0,
-        visits140: 0,
-        visits180: 0,
-        visitDetailCount: 0,
-        checkoutAttempts: 0,
-        checkoutSuccesses: 0,
-      });
-    }
-  });
-
-  return { rows: out, played };
+  for (const player of players) {
+    if (rows.has(String(player.id || ""))) continue;
+    results.push({
+      id: String(player.id || ""), name: player.name || "Joueur", avatar: avatarOf(player), played: 0, wins: 0,
+      losses: 0, scored: 0, conceded: 0, winrate: 0, diff: 0, avg3: 0, darts: 0,
+      visits: 0, bestVisit: 0, bestCheckout: 0, fastestLeg: 0, avgLeg: 0, scoreHistory: [], avgHistory: [],
+      visits100: 0, visits140: 0, visits180: 0, visitDetailCount: 0, checkoutAttempts: 0,
+      checkoutSuccesses: 0,
+    });
+  }
+  return { rows: results, played };
 }
 
 function BarChart({ rows, metric, color = "#4fb4ff" }: { rows: Row[]; metric: Metric; color?: string }) {
@@ -310,47 +248,32 @@ function RadarLite({ rows }: { rows: Row[] }) {
 
 function buildMatchSheets(players: TournamentPlayer[], matches: TournamentMatch[]) {
   const map = new Map(players.map((player) => [String(player.id || ""), player]));
+  const pretty = (value: number | null, digits = 0): string | number => value === null ? "—" : digits ? readable(value, digits) : value;
   return matches.filter((match: any) => String(match?.status || "") === "done" && named(match.aPlayerId) && named(match.bPlayerId)).map((match: any): MatchSheet => {
     const aId = String(match.aPlayerId || "");
     const bId = String(match.bPlayerId || "");
-    const a = map.get(aId);
-    const b = map.get(bId);
+    const a = map.get(aId); const b = map.get(bId);
     const [scoreA, scoreB] = scoreMatch(match);
     const summary = extractSummary(match);
-    const avg3 = summary?.average3 || summary?.avg3 || summary?.threeDartAvg || {};
-    const darts = summary?.totalDarts || summary?.dartsThrown || summary?.darts || {};
-    const bestVisit = summary?.bestVisit || summary?.bestScore || summary?.highVisit || {};
-    const bestCheckout = summary?.bestCheckout || summary?.highCheckout || {};
-    const coAttempts = summary?.checkoutAttempts || summary?.attemptsOnCheckout || {};
-    const coHits = summary?.checkouts || summary?.checkoutSuccesses || {};
-    const v100 = summary?.visits100 || summary?.scores100 || {};
-    const v140 = summary?.visits140 || summary?.scores140 || {};
-    const v180 = summary?.visits180 || summary?.scores180 || {};
+    const ma = getTournamentPlayerMetrics(summary, aId);
+    const mb = getTournamentPlayerMetrics(summary, bId);
     const stats = [
       { key: "score", label: "Score", a: scoreA, b: scoreB, accent: "#ffcf73" },
-      { key: "avg3", label: "Moyenne / 3", a: fromMap(avg3, aId) ? readable(fromMap(avg3, aId), 2) : "—", b: fromMap(avg3, bId) ? readable(fromMap(avg3, bId), 2) : "—", accent: "#4fb4ff" },
-      { key: "darts", label: "Fléchettes", a: fromMap(darts, aId) || "—", b: fromMap(darts, bId) || "—", accent: "#65e6a2" },
-      { key: "bestVisit", label: "Meilleure volée", a: fromMap(bestVisit, aId) || (visitsOf(summary, aId).length ? Math.max(...visitsOf(summary, aId)) : "—"), b: fromMap(bestVisit, bId) || (visitsOf(summary, bId).length ? Math.max(...visitsOf(summary, bId)) : "—"), accent: "#b89cff" },
-      { key: "bestCheckout", label: "Meilleur checkout", a: fromMap(bestCheckout, aId) || "—", b: fromMap(bestCheckout, bId) || "—", accent: "#ff9e7d" },
-      { key: "visits100", label: "Volées 100+", a: fromMap(v100, aId) || (visitsOf(summary, aId).filter((value) => value >= 100).length || "—"), b: fromMap(v100, bId) || (visitsOf(summary, bId).filter((value) => value >= 100).length || "—"), accent: "#79d6ff" },
-      { key: "visits140", label: "Volées 140+", a: fromMap(v140, aId) || (visitsOf(summary, aId).filter((value) => value >= 140).length || "—"), b: fromMap(v140, bId) || (visitsOf(summary, bId).filter((value) => value >= 140).length || "—"), accent: "#ffc36e" },
-      { key: "visits180", label: "Volées 180", a: fromMap(v180, aId) || (visitsOf(summary, aId).filter((value) => value >= 180).length || "—"), b: fromMap(v180, bId) || (visitsOf(summary, bId).filter((value) => value >= 180).length || "—"), accent: "#f39aff" },
-      { key: "checkoutRate", label: "Checkout %", a: fromMap(coAttempts, aId) ? `${readable(pct(fromMap(coHits, aId), fromMap(coAttempts, aId)), 1)}%` : "—", b: fromMap(coAttempts, bId) ? `${readable(pct(fromMap(coHits, bId), fromMap(coAttempts, bId)), 1)}%` : "—", accent: "#9fe7ad" },
+      { key: "avg3", label: "Moyenne / 3", a: pretty(ma.avg3, 2), b: pretty(mb.avg3, 2), accent: "#4fb4ff" },
+      { key: "darts", label: "Fléchettes", a: pretty(ma.darts), b: pretty(mb.darts), accent: "#65e6a2" },
+      { key: "visits", label: "Volées", a: pretty(ma.visits), b: pretty(mb.visits), accent: "#4fb4ff" },
+      { key: "bestVisit", label: "Meilleure volée", a: pretty(ma.bestVisit), b: pretty(mb.bestVisit), accent: "#b89cff" },
+      { key: "bestCheckout", label: "Meilleur checkout", a: pretty(ma.bestCheckout), b: pretty(mb.bestCheckout), accent: "#ff9e7d" },
+      { key: "fastestLeg", label: "Descente (fléchettes)", a: pretty(ma.fastestLeg), b: pretty(mb.fastestLeg), accent: "#ffd076" },
+      { key: "visits100", label: "Volées 100+", a: pretty(ma.visits100), b: pretty(mb.visits100), accent: "#79d6ff" },
+      { key: "visits140", label: "Volées 140+", a: pretty(ma.visits140), b: pretty(mb.visits140), accent: "#ffc36e" },
+      { key: "visits180", label: "Volées 180", a: pretty(ma.visits180), b: pretty(mb.visits180), accent: "#f39aff" },
+      { key: "checkoutRate", label: "Checkout %", a: ma.checkoutAttempts ? `${readable(pct(ma.checkoutSuccesses || 0, ma.checkoutAttempts), 1)}%` : "—", b: mb.checkoutAttempts ? `${readable(pct(mb.checkoutSuccesses || 0, mb.checkoutAttempts), 1)}%` : "—", accent: "#9fe7ad" },
     ];
     return {
-      id: String(match.id || ""),
-      phase: String(match.phase || "groups"),
-      updatedAt: num(match.updatedAt || match.createdAt),
-      aId,
-      bId,
-      aName: a?.name || "Joueur A",
-      bName: b?.name || "Joueur B",
-      aAvatar: avatarOf(a),
-      bAvatar: avatarOf(b),
-      scoreA,
-      scoreB,
-      winnerId: String(match.winnerId || ""),
-      stats,
+      id: String(match.id || ""), phase: String(match.phase || "groups"), updatedAt: num(match.updatedAt || match.createdAt),
+      aId, bId, aName: a?.name || "Joueur A", bName: b?.name || "Joueur B", aAvatar: avatarOf(a),
+      bAvatar: avatarOf(b), scoreA, scoreB, winnerId: String(match.winnerId || ""), stats,
     };
   }).sort((left, right) => right.updatedAt - left.updatedAt);
 }
