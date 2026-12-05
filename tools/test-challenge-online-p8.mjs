@@ -57,7 +57,25 @@ try{
  const slow=await call('charlie','context-matches/publish-local',{expectedUserId:'charlie',rules:relay,entries:evidence(relay,3),matchId:'relay-slow',publisher:'Charlie',publicConsent:true});assert.equal(slow.ok,true);
  const rankings=await call('alice','context-matches',undefined,{mode:'perfect-relay',source:'local',key:contextKey(relay)});assert.equal(rankings.ranked,true);assert.deepEqual(rankings.rows.map(x=>x.report.darts),[2,2,5]);assert.deepEqual(rankings.rows.map(x=>x.rank),[1,2,3]);
  assert.equal((await call('alice','context-matches',undefined,{mode:'revenge',source:'local',key:contextKey(relay)})).status,400);
+ // P9: publication periods use UTC boundaries, retain source/rule isolation, and rerank within the period.
+ sql.prepare('UPDATE challenge_context_matches SET created_at=? WHERE id=?').run('2000-01-01T00:00:00.000Z',fast.id);
+ for(const period of ['week','month','year']){
+  const filtered=await call('alice','context-matches',undefined,{mode:'perfect-relay',source:'local',key:contextKey(relay),period});
+  assert.equal(filtered.ok,true,JSON.stringify(filtered));assert.equal(filtered.ranked,true);
+  assert.deepEqual(filtered.rows.map(x=>x.report.darts),[2,5]);assert.deepEqual(filtered.rows.map(x=>x.rank),[1,2]);
+  assert.equal(filtered.rows.some(x=>x.id===fast.id),false);
+ }
+ assert.equal((await call('alice','context-matches',undefined,{mode:'perfect-relay',source:'local',key:contextKey(relay),period:'all'})).rows.length,3);
+ assert.equal((await call('alice','context-matches',undefined,{mode:'perfect-relay',source:'room',key:contextKey(relay),period:'week'})).rows.length,1);
+ assert.equal((await call('alice','context-matches',undefined,{mode:'perfect-relay',source:'local',period:'invalid'})).status,400);
+
  assert.equal((await call('charlie','context-matches/remove',{expectedUserId:'charlie',id:fast.id})).ok,true);
  const lobby=await act('alice','create',{rules:{...base('exact-copy'),playerCount:3},creationId:'leave-cancel',name:'Alice'});const b=await act('bob','join',{code:lobby.room.code,name:'Bob'});const c=await act('charlie','join',{code:lobby.room.code,name:'Charlie'});assert.equal((await act('bob','leave',{code:lobby.room.code,revision:c.room.revision})).ok,true);assert.equal((await call('bob','context-rooms/detail',undefined,{code:lobby.room.code})).status,403);const a=await call('alice','context-rooms/detail',undefined,{code:lobby.room.code});assert.equal(a.room.members.length,2);assert.equal(a.room.members[1].name,'Charlie');assert.equal((await act('alice','cancel',{code:lobby.room.code,revision:a.room.revision})).room.status,'cancelled');
+ const cancelled=await call('alice','context-rooms',undefined,{status:'cancelled'});assert.equal(cancelled.ok,true);assert.equal(cancelled.rooms.length,1);assert.equal(cancelled.rooms[0].code,lobby.room.code);
+ const finished=await call('alice','context-rooms',undefined,{status:'finished'});assert.equal(finished.rooms.length,4);assert.equal(finished.hasMore,true);assert.ok(finished.rooms.every(x=>x.status==='finished'));
+ assert.equal((await call('alice','context-rooms',undefined,{status:'finished',page:1})).rooms.length,1);
+ assert.equal((await call('outsider','context-rooms',undefined,{status:'cancelled'})).rooms.length,0);
+ assert.equal((await call('alice','context-rooms',undefined,{status:'bogus'})).status,400);
+
 }finally{globalThis.fetch=oldFetch;sql.close()}
 console.log('P8: five contextual engines, 2/3/8 participants, match replay, private rooms, contracts, turn authentication, stale revisions, publication, anonymity, relay ordering, deletion and idempotent migration OK.');

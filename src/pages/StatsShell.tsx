@@ -280,21 +280,6 @@ export default function StatsShell({ store, go, sportOverride }: Props) {
             }}
             onInfo={() => setInfoMode("locals")}
           />
-        </div>
-      </section>
-
-      {/* ===== LISTE CARTES ===== */}
-      <div
-        className="stats-shell-list msc-landscape-secondary msc-stats-secondary"
-        style={{
-          width: "100%",
-          maxWidth: "none",
-          display: "flex",
-          flexDirection: "column",
-          gap: "var(--menu-gap)",
-          paddingInline: 12,
-        }}
-      >
         <StatsShellCard
           title={isFitSport ? L("PROGRESSION & RECORDS", "PROGRESS & RECORDS", "PROGRESO Y RÉCORDS") : L("CLASSEMENTS", "RANKINGS", "CLASIFICACIONES")}
           subtitle={isFitSport
@@ -314,7 +299,25 @@ export default function StatsShell({ store, go, sportOverride }: Props) {
           }}
           onInfo={() => setInfoMode("leaderboards")}
         />
+        </div>
+        <div className="mss-stats-extra-ad"><PageAdBanner placement="stats" slotKey="page-stats-bottom-left" style={{margin:0}} /></div>
+      </section>
 
+      {/* ===== LISTE CARTES ===== */}
+      <div
+        className="stats-shell-list msc-landscape-secondary msc-stats-secondary"
+        style={{
+          width: "100%",
+          maxWidth: "none",
+          display: "flex",
+          flexDirection: "column",
+          gap: "var(--menu-gap)",
+          paddingInline: 12,
+        }}
+      >
+
+
+        <div className="mss-stats-extra-ad"><PageAdBanner placement="stats" slotKey="page-stats-top-right" style={{margin:0}} /></div>
         {!isMolkkySport && !isFitSport && (
           <>
             <StatsShellCard
@@ -374,6 +377,7 @@ export default function StatsShell({ store, go, sportOverride }: Props) {
           onClick={() => go("sync_center")}
           onInfo={() => setInfoMode("sync")}
         />
+        <div className="mss-stats-extra-ad"><PageAdBanner placement="stats" slotKey="page-stats-bottom-right" style={{margin:0}} /></div>
       </div>
 
 

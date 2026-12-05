@@ -6252,3 +6252,49 @@ html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-hist
 /* Keep the control medallions independent from ticker image sizing. */
 html[data-msc-orientation="landscape"] .mss-stats-subheader [data-mss-protected-control] img { width: 100% !important; height: 100% !important; object-fit: cover !important; }
 html[data-msc-orientation="landscape"] .msc-statshub-header > div:first-child img { max-height: none !important; }
+
+/* V21 P2: explicit menu stacks, matching the Games header and compact gaps. */
+.mss-stats-extra-ad { display:none; }
+@media (orientation:landscape) {
+ html[data-msc-orientation="landscape"] .dc-themed-route .msc-stats-layout {
+   grid-template-columns:repeat(2,minmax(0,1fr))!important;
+   grid-template-rows:clamp(72px,16vh,142px) minmax(0,1fr)!important;
+   align-items:stretch!important; align-content:start!important; gap:8px!important;
+ }
+ html[data-msc-orientation="landscape"] .dc-themed-route .msc-stats-layout > .msc-stats-header {
+   grid-column:1/-1!important; grid-row:1!important; width:100%!important; max-width:none!important;
+   height:100%!important; padding:0!important; margin:0!important;
+ }
+ html[data-msc-orientation="landscape"] .dc-themed-route .msc-stats-layout :is(.msc-stats-primary,.msc-stats-secondary) {
+   display:flex!important; flex-direction:column!important; justify-content:flex-start!important;
+   align-content:start!important; align-items:stretch!important; gap:8px!important;
+   min-height:0!important; height:100%!important; padding:0!important; margin:0!important;
+   overflow-y:auto!important; overflow-x:hidden!important; box-sizing:border-box!important;
+ }
+ html[data-msc-orientation="landscape"] .dc-themed-route .msc-stats-layout :is(.msc-stats-primary,.msc-stats-secondary,.msc-stats-primary-list)>* {
+   flex:0 0 auto!important; margin:0!important; min-width:0!important; box-sizing:border-box!important;
+ }
+ html[data-msc-orientation="landscape"] .dc-themed-route .msc-stats-layout .msc-stats-primary-list {
+   padding:0!important; gap:8px!important; display:flex!important; flex-direction:column!important;
+ }
+ html[data-msc-orientation="landscape"] .dc-themed-route .msc-stats-layout .msc-stats-summary {
+   padding:8px!important; flex-wrap:wrap; border-radius:12px; background:rgba(15,20,30,.65);
+ }
+ html[data-msc-orientation="landscape"] .dc-themed-route .msc-stats-layout .mss-stats-extra-ad {display:block;}
+ html[data-msc-orientation="landscape"] .dc-themed-route .msc-stats-layout :is(.msc-stats-primary,.msc-stats-secondary)>.mss-stats-extra-ad:last-child {
+   flex:1 0 auto!important; display:flex; flex-direction:column; min-height:0;
+ }
+ html[data-msc-orientation="landscape"] .dc-themed-route .msc-stats-layout .mss-stats-extra-ad:last-child>* {flex:1 0 auto; margin:0!important;}
+ html[data-msc-orientation="landscape"] .dc-themed-route :is(.msc-statshub-training-layout,.msc-statshub-history-layout,.msc-stats-leaderboards-layout,.msc-screens-layout,.msc-statshub-layout,.msc-settings-layout) .msc-landscape-header {
+   grid-column:1/-1!important; grid-row:1!important; width:100%!important; max-width:none!important; margin:0!important;
+ }
+ html[data-msc-orientation="landscape"] .dc-themed-route :is(.msc-statshub-training-layout,.msc-statshub-history-layout,.msc-stats-leaderboards-layout,.msc-screens-layout,.msc-statshub-layout) :is(.msc-landscape-primary,.msc-landscape-secondary) {
+   justify-content:flex-start!important; align-content:start!important; gap:8px!important; min-height:0!important;
+ }
+ html[data-msc-orientation="landscape"] .dc-themed-route .msc-statshub-training-primary > div:first-of-type {flex:0 0 auto!important; height:auto!important; min-height:64px!important;}
+ html[data-msc-orientation="landscape"] .dc-themed-route .msc-statshub-history-layout {grid-template-columns:minmax(0,1fr)!important;grid-template-rows:var(--msc-landscape-header-height) auto minmax(0,1fr)!important;}
+ html[data-msc-orientation="landscape"] .dc-themed-route .msc-statshub-history-layout>.msc-statshub-history-primary {grid-column:1/-1!important;grid-row:2!important;height:auto!important;}
+ html[data-msc-orientation="landscape"] .dc-themed-route .msc-statshub-history-layout>.msc-statshub-history-secondary {grid-column:1/-1!important;grid-row:3!important;}
+ html[data-msc-orientation="landscape"] .dc-themed-route .mss-settings-menu-layout .msc-settings-body {display:grid!important;grid-column:1/-1!important;grid-row:2!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-content:start!important;gap:8px!important;}
+ html[data-msc-orientation="landscape"] .dc-themed-route .mss-settings-menu-layout :is(.msc-settings-primary,.msc-settings-secondary,.msc-settings-menu-primary,.msc-settings-menu-secondary) {display:contents!important;}
+}

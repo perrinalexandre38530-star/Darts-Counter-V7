@@ -142,10 +142,10 @@ export const fetchOnlineDuelDetailCloud=(id:string)=>request<any>(`/duels/detail
 export const submitLegacyCloud=(input:any)=>request<any>('/legacy-submit',{method:'POST',body:JSON.stringify(input)});
 
 // P8 contextual matches: use the same authenticated Cloudflare transport as existing challenges.
-export const fetchContextMatchesCloud=(mode:string,source:'local'|'room',page=0,key='')=>request<{ok:boolean;ranked:boolean;hasMore:boolean;rows:(import('./challengeContextOnline').ContextPublicMatch&{mine:boolean})[]}>(`/context-matches?${new URLSearchParams({mode,source,page:String(page),key})}`);
+export const fetchContextMatchesCloud=(mode:string,source:'local'|'room',page=0,key='',period:OnlinePeriod='all')=>request<{ok:boolean;ranked:boolean;hasMore:boolean;rows:(import('./challengeContextOnline').ContextPublicMatch&{mine:boolean})[]}>(`/context-matches?${new URLSearchParams({mode,source,page:String(page),key,period})}`);
 export const publishContextMatchCloud=(input:any)=>request<any>('/context-matches/publish-local',{method:'POST',body:JSON.stringify(input)});
 export const removeContextMatchCloud=(id:string,expectedUserId:string)=>request<any>('/context-matches/remove',{method:'POST',body:JSON.stringify({id,expectedUserId})});
 export type ContextRoomSummary={code:string;mode:import('./challengeContextOnline').ContextMode;status:import('./challengeContextOnline').ContextRoomView['status'];updatedAt:string;isHost:boolean;joined:number;capacity:number};
-export const fetchContextRoomsCloud=(page=0)=>request<{ok:boolean;rooms:ContextRoomSummary[];hasMore:boolean}>(`/context-rooms?page=${page}`);
+export const fetchContextRoomsCloud=(page=0,status:ContextRoomSummary['status']|'all'='all')=>request<{ok:boolean;rooms:ContextRoomSummary[];hasMore:boolean}>(`/context-rooms?${new URLSearchParams({page:String(page),status})}`);
 export const fetchContextRoomCloud=(code:string)=>request<{ok:boolean;room:import('./challengeContextOnline').ContextRoomView}>(`/context-rooms/detail?${new URLSearchParams({code})}`);
 export const actContextRoomCloud=(action:'create'|'join'|'assign'|'start'|'hit'|'undo'|'cancel'|'leave'|'publish',input:any)=>request<{ok:boolean;room?:import('./challengeContextOnline').ContextRoomView;left?:boolean}>(`/context-rooms/${action}`,{method:'POST',body:JSON.stringify(input)});

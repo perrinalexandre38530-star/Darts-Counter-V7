@@ -1,5 +1,6 @@
 /** P8 server-only handlers. Authentication has already been resolved by the existing API. */
 import {contextAssignment,contextRules,contextKey,contextDart,isContextMode,parseContextKey,replayContextMatch,CONTEXT_MAX_DARTS,type ContextDart,type ContextMode,type ContextRules,type ContextReport,type ContextRoomView,type ContextSource} from './challengeContextOnline.ts';
+import {ONLINE_PERIODS,onlinePeriodBounds,type OnlinePeriod} from './challengeOnlinePeriods.ts';
 type RoomStatus=ContextRoomView['status'];
 type Member={uid:string;name:string};
 type State={rules:ContextRules;members:Member[];contracts:(number[]|null)[];entries:ContextDart[]};
@@ -49,8 +50,10 @@ export async function contextMatchesRequest(db:any,uid:string,request:Request,pa
   const mode=url.searchParams.get('mode');if(!isContextMode(mode))return invalid('Sélectionne un challenge multijoueur.');
   const key=url.searchParams.get('key')||'',rules=key?parseContextKey(key):null;if(key&&(!rules||rules.mode!==mode))return invalid('Règlement non reconnu.');
   const source=url.searchParams.get('source')||'room';if(source!=='local'&&source!=='room')return invalid('Origine non reconnue.');
+  const period=url.searchParams.get('period')||'all';if(!ONLINE_PERIODS.includes(period as OnlinePeriod))return invalid('Période non reconnue.');
+  const bounds=period==='all'?null:onlinePeriodBounds(period as Exclude<OnlinePeriod,'all'>);
   const page=pageOf(url.searchParams.get('page')),size=4,ranked=mode==='perfect-relay'&&!!key;
-  const list=await db.prepare(`SELECT id,source,publisher,report_json,created_at,owner_user_id=?1 AS mine FROM challenge_context_matches WHERE mode=?2 AND source=?3 AND (?4='' OR rule_key=?4) ORDER BY ${ranked?'darts ASC, created_at ASC, id ASC':'created_at DESC, id ASC'} LIMIT ?5 OFFSET ?6`).bind(uid,mode,source,key,size+1,page*size).all();
+  const list=await db.prepare(`SELECT id,source,publisher,report_json,created_at,owner_user_id=?1 AS mine FROM challenge_context_matches WHERE mode=?2 AND source=?3 AND (?7='' OR created_at>=?7) AND (?8='' OR created_at<=?8) AND (?4='' OR rule_key=?4) ORDER BY ${ranked?'darts ASC, created_at ASC, id ASC':'created_at DESC, id ASC'} LIMIT ?5 OFFSET ?6`).bind(uid,mode,source,key,size+1,page*size,bounds?.start||'',bounds?.end||'').all();
   const raw=list.results||[];return {ok:true,ranked,hasMore:raw.length>size,rows:raw.slice(0,size).map((r:any,i:number)=>({id:r.id,source:r.source,publisher:r.publisher,createdAt:r.created_at,report:JSON.parse(r.report_json),mine:Boolean(r.mine),...(ranked?{rank:page*size+i+1}:{})}))};
  }
  if(method==='POST'&&parts[1]==='publish-local'){
@@ -68,7 +71,8 @@ export async function contextRoomsRequest(db:any,uid:string,request:Request,part
  const method=request.method.toUpperCase(),action=parts[1]||'',url=new URL(request.url);
  if(method==='GET'&&!action){
   const page=pageOf(url.searchParams.get('page')),size=4;
-  const list=await db.prepare(`SELECT r.code,r.mode,r.status,r.updated_at,r.owner_user_id=?1 AS is_host,json_array_length(json_extract(r.state_json,'$.members')) AS joined,json_extract(r.state_json,'$.rules.playerCount') AS capacity FROM challenge_context_members m JOIN challenge_context_rooms r ON r.code=m.room_code WHERE m.user_id=?1 AND r.expires_at>?2 ORDER BY r.updated_at DESC,r.code LIMIT ?3 OFFSET ?4`).bind(uid,date(),size+1,page*size).all();const rows=list.results||[];
+  const status=url.searchParams.get('status')||'all';if(!['all','waiting','playing','finished','cancelled'].includes(status))return invalid('Statut de salle non reconnu.');
+  const list=await db.prepare(`SELECT r.code,r.mode,r.status,r.updated_at,r.owner_user_id=?1 AS is_host,json_array_length(json_extract(r.state_json,'$.members')) AS joined,json_extract(r.state_json,'$.rules.playerCount') AS capacity FROM challenge_context_members m JOIN challenge_context_rooms r ON r.code=m.room_code WHERE m.user_id=?1 AND r.expires_at>?2 AND (?5='all' OR r.status=?5) ORDER BY r.updated_at DESC,r.code LIMIT ?3 OFFSET ?4`).bind(uid,date(),size+1,page*size,status).all();const rows=list.results||[];
   return {ok:true,rooms:rows.slice(0,size).map((r:any)=>({code:r.code,mode:r.mode,status:r.status,updatedAt:r.updated_at,isHost:Boolean(r.is_host),joined:r.joined,capacity:r.capacity})),hasMore:rows.length>size};
  }
  if(method==='GET'&&action==='detail'){const room=await loadRoom(db,url.searchParams.get('code'));return {ok:true,room:await view(db,room,uid)};}

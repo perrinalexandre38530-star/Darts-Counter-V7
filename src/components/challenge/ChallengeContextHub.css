@@ -4,3 +4,6 @@
 @media (max-width:390px){.ctx-hub{padding:8px;gap:6px}.ctx-hub .ctx-box{padding:7px;gap:6px}.ctx-members{grid-template-columns:repeat(4,minmax(0,1fr))}.ctx-members b{font-size:9px}.ctx-members i{width:24px;height:24px}.ctx-numbers button{min-height:34px}.ctx-room-code strong{font-size:12px}.ctx-zones button small{font-size:7px}.ctx-recent b{font-size:8px}}
 
 @media (orientation:landscape) and (max-height:500px) and (min-width:650px){.ctx-hub{padding:6px;gap:4px}.ctx-box{padding:6px;gap:4px}.ctx-target{padding:5px 4px;gap:2px}.ctx-target strong{font-size:21px}.ctx-play .ctx-numbers button{min-height:26px;font-size:13px}.ctx-play .ctx-zones button{min-height:28px;padding:2px;font-size:12px}.ctx-play .ctx-special button{min-height:26px;font-size:10px}.ctx-play .ctx-subtle{min-height:23px;padding:3px}.ctx-play .ctx-recent span{padding:2px}.ctx-play .ctx-heading>button{min-height:26px}}
+
+/* P9: bounded, evenly sized period controls and readable keyboard focus. */
+.ctx-periods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.ctx-hub .ctx-periods button{padding:5px 2px;min-height:36px;font-size:clamp(9px,2.4vw,11px)}.ctx-hub .ctx-match-main:focus-visible{outline-offset:0}.ctx-hub .ctx-square{min-width:40px;min-height:40px}.ctx-hub .ctx-pager button{min-height:36px}
