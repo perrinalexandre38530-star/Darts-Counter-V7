@@ -25,6 +25,18 @@ assert.match(create, /guidedFurthestStep/, "Previously reached settings must rem
 assert.doesNotMatch(create, /mss-comp-guided-mobile-steps/, "Portrait must share the same toolbar stage strip");
 assert.match(createCss, /msc-competition-create-ticker-frame/, "Portrait ticker must have a centered frame");
 assert.match(createCss, /mss-comp-summary-row/, "Competition summary rows must have readable responsive layout");
+// P9: main stage must scroll independently while Continue/Create stays visible.
+assert.match(create, /className="mss-comp-guided-step-scroll"[^>]+role="region"[^>]+tabIndex=\{0\}/,
+  "Every guided step must expose a keyboard-focusable independent scrolling region");
+assert.match(create, /<\/div>\s*<GuidedFooter final=\{currentGuidedKey === "recap"\} \/>/,
+  "The fixed Continue/Create footer must follow, never live inside, the scroll region");
+assert.match(createCss, /grid-template-rows:auto minmax\(0,1fr\) auto!important/,
+  "Competition workspace must reserve separate grid tracks for toolbar, scroll and footer");
+assert.match(createCss, /overflow-y:auto!important;overflow-x:hidden!important/,
+  "Scrollable stage must permit vertical scrolling without horizontal overflow");
+assert.match(createCss, /msc-competition-create-recap-step[^\n]*mss-comp-recap-layout/,
+  "Recap must be inside the scrollable stage rather than clipped");
+
 assert.match(create, /TournamentGroupDrawEditor/, "Chapeau/group editor must stay connected");
 assert.match(create, /"pools_draw", "pools_scoring", "rules", "match_format", "recap"/,
   "Scoring and encounter format are two separate stages after pool draw");
