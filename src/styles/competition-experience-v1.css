@@ -541,3 +541,113 @@
   .mss-comp-duel-side--right .mss-comp-duel-text{text-align:left;order:0;}
   .mss-comp-duel-vs{min-width:0;width:100%;}
 }
+
+
+/* P9: véritables images WebP, éléments de matchs laissés entièrement responsives. */
+.mss-competition-refresh .mss-comp-duel-card {
+  isolation: isolate;
+  background-color: #080f1c;
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  min-height: 196px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.mss-competition-refresh .mss-comp-duel-card--vs {
+  background-image: url('/assets/competition/match-card-vs.webp');
+}
+.mss-competition-refresh .mss-comp-duel-card--score {
+  background-image: url('/assets/competition/match-card-score.webp');
+}
+.mss-competition-refresh .mss-comp-duel-card::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(1,6,14,.62), rgba(1,6,14,.04) 38%, rgba(1,6,14,.08) 57%, rgba(1,6,14,.78));
+}
+.mss-competition-refresh .mss-comp-duel-vs--baked {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  text-shadow: none;
+  min-width: clamp(56px, 12%, 100px);
+  padding: 0;
+  transform: none;
+}
+.mss-competition-refresh .mss-comp-duel-visually-hidden {
+  position:absolute;
+  width:1px;
+  height:1px;
+  padding:0;
+  margin:-1px;
+  overflow:hidden;
+  clip:rect(0,0,0,0);
+  white-space:nowrap;
+  border:0;
+}
+.mss-competition-refresh .mss-comp-duel-vs--score {
+  background: rgba(3,8,17,.75);
+  border: 1px solid rgba(255,221,158,.38);
+  color: #ffe2a4;
+  min-width: 88px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 22px rgba(255,147,44,.20);
+}
+.mss-competition-refresh .mss-comp-duel-body {
+  grid-template-columns: minmax(0,1fr) minmax(62px, .34fr) minmax(0,1fr);
+}
+.mss-competition-refresh .mss-comp-duel-side,
+.mss-competition-refresh .mss-comp-duel-side--right {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  gap:5px;
+  min-width:0;
+}
+.mss-competition-refresh .mss-comp-duel-side--right .mss-comp-duel-avatar-wrap,
+.mss-competition-refresh .mss-comp-duel-side--right .mss-comp-duel-text { order:initial; text-align:center; }
+.mss-competition-refresh .mss-comp-duel-text { text-align:center; width:100%; }
+.mss-competition-refresh .mss-comp-duel-text strong { text-shadow:0 2px 6px #000; }
+.mss-competition-refresh .mss-comp-duel-avatar { box-shadow:0 0 0 2px rgba(255,255,255,.23), 0 0 18px rgba(0,0,0,.65); }
+.mss-competition-refresh .mss-comp-duel-top,
+.mss-competition-refresh .mss-comp-duel-foot { position:relative; z-index:1; }
+
+/* Deux fonds grands formats : le CSS choisit l'orientation, aucun emplacement gravé. */
+.mss-comp-match-detail-panel {
+  background-image: linear-gradient(180deg, rgba(4,8,17,.44), rgba(5,9,19,.78)), url('/assets/competition/match-detail-landscape.webp');
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+.mss-comp-match-detail-panel > div:not(:first-child) {
+  position:relative;
+}
+@media (orientation:portrait) {
+  .mss-comp-match-detail-panel {
+    background-image: linear-gradient(180deg, rgba(4,8,17,.55), rgba(5,9,19,.82)), url('/assets/competition/match-detail-portrait.webp');
+    background-position: center top;
+  }
+  .mss-comp-match-detail-overlay { padding:8px!important; }
+  .mss-comp-match-detail-panel { width:100%!important; max-height:96dvh!important; }
+}
+@media(max-width:720px) {
+  .mss-competition-refresh .mss-comp-duel-body {
+    grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr);
+    justify-items:stretch;
+  }
+  .mss-competition-refresh .mss-comp-duel-side,
+  .mss-competition-refresh .mss-comp-duel-side--right { width:100%; }
+  .mss-competition-refresh .mss-comp-duel-vs { width:auto; }
+  .mss-competition-refresh .mss-comp-duel-avatar,
+  .mss-competition-refresh .mss-comp-duel-avatar-wrap { width:42px;height:42px; }
+  .mss-competition-refresh .mss-comp-duel-vs--score { min-width:62px;font-size:19px;padding:7px 4px; }
+  .mss-competition-refresh .mss-comp-duel-text strong { font-size:12px; }
+  .mss-competition-refresh .mss-comp-duel-text span { font-size:10px; }
+  .mss-competition-refresh .mss-comp-duel-card { padding:10px; }
+}

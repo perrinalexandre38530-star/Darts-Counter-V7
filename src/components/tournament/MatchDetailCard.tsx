@@ -234,15 +234,16 @@ export default function MatchDetailCard({
   const updatedLabel = match?.updatedAt ? `Dernière activité • ${new Date(match.updatedAt).toLocaleDateString("fr-FR")} ${new Date(match.updatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}` : "Match du tournoi";
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,0.76)", display: "grid", placeItems: "center", padding: 16 }} onMouseDown={onClose}>
+    <div className="mss-comp-match-detail-overlay" style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,0.76)", display: "grid", placeItems: "center", padding: 16 }} onMouseDown={onClose}>
       <div
+        className="mss-comp-match-detail-panel"
         style={{
           width: "min(1220px, 98vw)",
           maxHeight: "94vh",
           overflow: "auto",
           borderRadius: 24,
           border: "1px solid rgba(255,255,255,0.12)",
-          background: "radial-gradient(120% 180% at 0% 0%, rgba(64,177,255,0.12), transparent 42%), radial-gradient(120% 180% at 100% 0%, rgba(255,151,73,0.15), transparent 38%), linear-gradient(180deg, rgba(18,20,29,0.985), rgba(8,9,14,0.995))",
+          backgroundColor: "#090e18",
           boxShadow: "0 32px 100px rgba(0,0,0,0.72)",
         }}
         onMouseDown={(e) => e.stopPropagation()}

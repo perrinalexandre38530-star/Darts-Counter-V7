@@ -4884,9 +4884,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const sc = getScoreForAnyMatch(m);
     const centerText = done && sc ? `${sc.a} - ${sc.b}` : "VS";
     const footText = done && m?.winnerId ? `Vainqueur : ${playersById[String(m.winnerId)]?.name || "—"}` : (m?.updatedAt ? `Mis à jour ${formatDate(m.updatedAt)}` : phaseLabel);
-    const bg = done
-      ? "linear-gradient(90deg, rgba(18,68,46,.78) 0%, rgba(20,25,37,.40) 42%, rgba(46,28,18,.40) 58%, rgba(136,77,20,.78) 100%)"
-      : "linear-gradient(90deg, rgba(14,80,160,.78) 0%, rgba(18,24,45,.35) 42%, rgba(53,24,20,.35) 58%, rgba(200,84,36,.80) 100%)";
 
     const sideNode = (side: any, align: "left" | "right") => (
       <div className={`mss-comp-duel-side mss-comp-duel-side--${align}`}>
@@ -4902,7 +4899,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
     return (
       <div
-        className="mss-comp-duel-card"
+        className={`mss-comp-duel-card ${done ? "mss-comp-duel-card--score" : "mss-comp-duel-card--vs"}`}
         key={m.id}
         onClick={clickable ? () => onOpenMatchDetails(m) : undefined}
         role={clickable ? "button" : undefined}
@@ -4913,7 +4910,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             onOpenMatchDetails(m);
           }
         } : undefined}
-        style={{ cursor: clickable ? "pointer" : "default", ['--accent' as any]: accent, ['--topColor' as any]: topColor, ['--cardBg' as any]: bg }}
+        style={{ cursor: clickable ? "pointer" : "default", ['--accent' as any]: accent, ['--topColor' as any]: topColor }}
       >
         <div className="mss-comp-duel-top">
           <div className="mss-comp-duel-phase">
@@ -4937,7 +4934,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
         <div className="mss-comp-duel-body">
           {sideNode(sideA, "left")}
-          <div className={`mss-comp-duel-vs ${done ? 'mss-comp-duel-vs--score' : ''}`}>{centerText}</div>
+          <div className={`mss-comp-duel-vs ${done ? 'mss-comp-duel-vs--score' : 'mss-comp-duel-vs--baked'}`} aria-label={done ? `Score ${centerText}` : "VS"}>{done ? centerText : <span className="mss-comp-duel-visually-hidden">VS</span>}</div>
           {sideNode(sideB, "right")}
         </div>
 
