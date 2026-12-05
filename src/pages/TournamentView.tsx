@@ -332,6 +332,31 @@ function Icon({ name, color = THEME }: any) {
       </svg>
     );
 
+  if (name === "simulate")
+    return (
+      <svg {...common}>
+        <path d="M6 17c2.2-5.8 5.4-9.2 11-10" stroke={stroke} strokeWidth={sw} strokeLinecap="round" />
+        <path d="m14 5 3 2.5-3 2.5" stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="8" cy="18" r="1.5" fill={stroke} stroke="none" />
+      </svg>
+    );
+
+  if (name === "qrcode")
+    return (
+      <svg {...common}>
+        <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z" stroke={stroke} strokeWidth={sw} strokeLinejoin="round" />
+        <path d="M16 14v2m0 4v-2m-2-2h2m4 0h-2m-4 4h2m4 0h-2m0-6v2" stroke={stroke} strokeWidth={sw} strokeLinecap="round" />
+      </svg>
+    );
+
+  if (name === "spectator")
+    return (
+      <svg {...common}>
+        <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z" stroke={stroke} strokeWidth={sw} strokeLinejoin="round" />
+        <circle cx="12" cy="12" r="3" stroke={stroke} strokeWidth={sw} />
+      </svg>
+    );
+
   if (name === "home")
     return (
       <svg {...common}>
@@ -453,13 +478,13 @@ function NeonTopTabsIconsOnly({ tabs, activeKey, onChange }: any) {
   const iconMap: Record<string, string> = {
     home: "home", pools: "pools", standings: "standings",
     bracket: "bracket", matches: "matches", repechage: "repechage",
-    linked: "results", stats: "stats", admin: "admin",
+    linked: "results", stats: "stats", admin: "admin", spectator: "qrcode",
     objectives: "target", my: "user", archive: "archive",
   };
   const labels: Record<string, string> = {
     home: "Accueil", pools: "Poules", standings: "Classement",
     bracket: "Tableau", matches: "Matchs", repechage: "Repêchage",
-    linked: "Résultats", stats: "Statistiques", admin: "Gestion",
+    linked: "Résultats", stats: "Statistiques", admin: "Gestion", spectator: "Spectateur",
     objectives: "Objectifs", my: "Jouer", archive: "Archives",
   };
   return (
@@ -774,6 +799,15 @@ function scoreText(m: any) {
   return `${sc.a} - ${sc.b}`;
 }
 
+function matchDateLabel(m: any) {
+  const raw = m?.scheduledAt ?? m?.plannedAt ?? m?.date ?? m?.startAt ?? m?.matchDate ?? null;
+  const ts = Number(raw);
+  if (Number.isFinite(ts) && ts > 0) return formatDate(ts);
+  if (typeof raw === "string" && raw.trim()) return raw.trim();
+  if (typeof m?.roundIndex === "number") return `Round ${Number(m.roundIndex) + 1}`;
+  return "Programmation à venir";
+}
+
 function koTourLabel(roundIndex: number, totalRounds: number) {
   const remaining = totalRounds - roundIndex;
   if (remaining <= 1) return "Finale";
@@ -784,8 +818,9 @@ function koTourLabel(roundIndex: number, totalRounds: number) {
 }
 
 function matchPhaseLabel(m: any, viewKind: string, koRoundsCount: number) {
+  const phase = String(m?.phase || "");
   const isGroupLike =
-    String(m?.phase || "") === "groups" || (typeof m?.groupIndex === "number" && m.groupIndex >= 0);
+    phase === "groups" || (phase !== "ko" && phase !== "repechage" && typeof m?.groupIndex === "number" && m.groupIndex >= 0);
 
   if (isGroupLike) {
     const g = typeof m?.groupIndex === "number" ? m.groupIndex : null;
@@ -804,8 +839,9 @@ function matchPhaseLabel(m: any, viewKind: string, koRoundsCount: number) {
 }
 
 function matchPhaseShortLabel(m: any, viewKind: string, koRoundsCount: number) {
+  const phase = String(m?.phase || "");
   const isGroupLike =
-    String(m?.phase || "") === "groups" || (typeof m?.groupIndex === "number" && m.groupIndex >= 0);
+    phase === "groups" || (phase !== "ko" && phase !== "repechage" && typeof m?.groupIndex === "number" && m.groupIndex >= 0);
 
   if (isGroupLike) {
     const g = typeof m?.groupIndex === "number" ? m.groupIndex : null;
@@ -1543,18 +1579,21 @@ function WorldCupKoDetailsColumns({
   koMatches,
   renderMatchCard,
   getScore,
+  accent = "#4fb4ff",
 }: {
   koMatches: any[];
   renderMatchCard: (m: any) => React.ReactNode;
   getScore: (m: any) => { a: number; b: number } | null;
+  accent?: string;
 }) {
   if (!koMatches?.length) return <div style={{ fontSize: 12, opacity: 0.78 }}>Aucun match KO à afficher.</div>;
 
-  const CARD_H = 138;
+  const CARD_H = 112;
   const GAP = 12;
   const PAD_T = 8;
 
   const rounds = Array.from(new Set(koMatches.map((m) => Number(m.roundIndex ?? 0)))).sort((a, b) => a - b);
+  const totalRounds = Math.max(1, rounds.length);
   const byRound: Record<number, any[]> = {};
   for (const r of rounds) byRound[r] = [];
   for (const m of koMatches) byRound[Number(m.roundIndex ?? 0)].push(m);
@@ -1564,34 +1603,38 @@ function WorldCupKoDetailsColumns({
 
   return (
     <div className="dc-scroll-thin" style={{ overflowX: "auto", overflowY: "hidden", WebkitOverflowScrolling: "touch", paddingBottom: 10, width: "100%", maxWidth: "100%" }}>
-      <div style={{ display: "flex", alignItems: "stretch", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: "stretch", gap: 14 }}>
         {rounds.map((r) => {
           const items = byRound[r] || [];
           const missing = maxLen - items.length;
           const offset = PAD_T + (missing * (CARD_H + GAP)) / 2;
 
           return (
-            <div
-              key={r}
-              style={{
-                flex: "0 0 auto",
-                width: 292,
-                paddingTop: Math.max(0, offset),
-                paddingBottom: PAD_T,
-                display: "grid",
-                gridAutoRows: `${CARD_H}px`,
-                gap: GAP,
-              }}
-            >
-              {items.map((m) => {
-                const sc = getScore(m);
-                return (
-                  <div key={m.id} style={{ position: "relative", minHeight: CARD_H }}>
-                    <div style={{ height: "100%" }}>{renderMatchCard(m)}</div>
-                    <ScoreBadge score={sc} />
-                  </div>
-                );
-              })}
+            <div key={r} style={{ flex: "0 0 auto", width: 252, display: "grid", gridTemplateRows: "auto 1fr", gap: 10 }}>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:"0 4px"}}>
+                <strong style={{fontSize:13,color:accent}}>{koTourLabel(r, totalRounds)}</strong>
+                <span style={{fontSize:10,opacity:.58}}>{items.length} match{items.length>1?"s":""}</span>
+              </div>
+              <div
+                style={{
+                  width: 252,
+                  paddingTop: Math.max(0, offset),
+                  paddingBottom: PAD_T,
+                  display: "grid",
+                  gridAutoRows: `${CARD_H}px`,
+                  gap: GAP,
+                }}
+              >
+                {items.map((m) => {
+                  const sc = getScore(m);
+                  return (
+                    <div key={m.id} style={{ position: "relative", minHeight: CARD_H }}>
+                      <div style={{ height: "100%" }}>{renderMatchCard(m)}</div>
+                      <ScoreBadge score={sc} />
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           );
         })}
@@ -1665,14 +1708,15 @@ function resolvePlayerForSide(allMatches: any[], m: any, side: "a" | "b", player
   return { kind: "feeder" as const, feederA: pa, feederB: pb };
 }
 
-function WorldCupBracketViewPure({ koMatches, playersById, allMatches, onOpenMatch }: any) {
+function WorldCupBracketViewPure({ koMatches, playersById, allMatches, onOpenMatch, accent = "#4fb4ff" }: any) {
   if (!koMatches?.length) return <div style={{ fontSize: 12, opacity: 0.78 }}>Aucun match KO à afficher.</div>;
 
-  const COL_W = 86;
-  const COL_GAP = 60;
-  const MATCH_H = 78;
-  const ROW_GAP = 22;
-  const PAD_T = 12;
+  const COL_W = 98;
+  const COL_GAP = 64;
+  const MATCH_H = 92;
+  const ROW_GAP = 24;
+  const HEADER_H = 34;
+  const PAD_T = 14;
   const PAD_L = 12;
 
   const STEP = MATCH_H + ROW_GAP;
@@ -1688,14 +1732,14 @@ function WorldCupBracketViewPure({ koMatches, playersById, allMatches, onOpenMat
 
   const firstRound = rounds[0];
   const firstCount = (byRound[firstRound] || []).length;
-  const canvasH = PAD_T * 2 + firstCount * MATCH_H + Math.max(0, firstCount - 1) * ROW_GAP;
+  const canvasH = HEADER_H + PAD_T * 2 + firstCount * MATCH_H + Math.max(0, firstCount - 1) * ROW_GAP;
   const canvasW = PAD_L * 2 + rounds.length * COL_W + Math.max(0, rounds.length - 1) * COL_GAP;
 
   const colX = (roundPos: number) => PAD_L + roundPos * (COL_W + COL_GAP);
 
   function matchTop(roundPos: number, matchIndex: number) {
     const pow = 2 ** roundPos;
-    return PAD_T + ((pow - 1) / 2) * STEP + matchIndex * pow * STEP;
+    return HEADER_H + PAD_T + ((pow - 1) / 2) * STEP + matchIndex * pow * STEP;
   }
   function matchCenterY(roundPos: number, matchIndex: number) {
     return matchTop(roundPos, matchIndex) + MATCH_H / 2;
@@ -1734,6 +1778,12 @@ function WorldCupBracketViewPure({ koMatches, playersById, allMatches, onOpenMat
             </g>
           ))}
         </svg>
+
+        {rounds.map((r, ri) => (
+          <div key={`label-${r}`} style={{position:"absolute",top:0,left:colX(ri),width:COL_W,textAlign:"center"}}>
+            <div style={{display:"inline-flex",alignItems:"center",justifyContent:"center",minWidth:COL_W,padding:"7px 10px",borderRadius:999,border:`1px solid ${accent}33`,background:"rgba(5,12,20,.88)",fontSize:11,fontWeight:950,color:accent}}>{koTourLabel(r, rounds.length)}</div>
+          </div>
+        ))}
 
         {rounds.map((r, ri) => {
           const items = byRound[r] || [];
@@ -4614,18 +4664,18 @@ async function createSyntheticHistoryForSimulation(args: any) {
   const TABS = React.useMemo(() => {
     if (publicSpectator) {
       if (isChallengePerformanceCompetition) return ["home", "objectives", "standings", "stats", ...((competitionLifecycleStatus==="finished"||competitionLifecycleStatus==="archived")?["archive"]:[])];
-      if (viewKind === "single_ko") return ["home", "bracket", "matches", "stats"];
-      if (viewKind === "double_ko") return ["home", "bracket", "matches", "repechage", "stats"];
-      if (viewKind === "round_robin") return ["home", "standings", "matches", "stats"];
-      return ["home", "pools", "standings", "bracket", "matches", ...(repechageEnabled ? ["repechage"] : []), "stats"];
+      if (viewKind === "single_ko") return ["home", "matches", "bracket", "stats", "spectator"];
+      if (viewKind === "double_ko") return ["home", "matches", "bracket", "repechage", "stats", "spectator"];
+      if (viewKind === "round_robin") return ["home", "matches", "standings", "stats", "spectator"];
+      return ["home", "matches", "pools", "standings", "bracket", ...(repechageEnabled ? ["repechage"] : []), "stats", "spectator"];
     }
     const admin = isCompetitionAdmin ? ["admin"] : [];
     const playerSpace = isChallengePerformanceCompetition && currentTournamentPlayer ? ["my"] : [];
     if (isChallengePerformanceCompetition) return ["home", ...playerSpace, "objectives", "standings", "linked", "stats", ...((competitionLifecycleStatus==="finished"||competitionLifecycleStatus==="archived")?["archive"]:[]), ...admin];
-    if (viewKind === "single_ko") return ["home", "bracket", "matches", "linked", "stats", ...admin];
-    if (viewKind === "double_ko") return ["home", "bracket", "matches", "linked", "repechage", "stats", ...admin];
-    if (viewKind === "round_robin") return ["home", "standings", "matches", "linked", "stats", ...admin];
-    return ["home", "pools", "standings", "bracket", "matches", "linked", ...(repechageEnabled ? ["repechage"] : []), "stats", ...admin];
+    if (viewKind === "single_ko") return ["home", "matches", "bracket", "stats", "linked", ...admin, "spectator"];
+    if (viewKind === "double_ko") return ["home", "matches", "bracket", "repechage", "stats", "linked", ...admin, "spectator"];
+    if (viewKind === "round_robin") return ["home", "matches", "standings", "stats", "linked", ...admin, "spectator"];
+    return ["home", "matches", "pools", "standings", "bracket", ...(repechageEnabled ? ["repechage"] : []), "stats", "linked", ...admin, "spectator"];
   }, [viewKind, repechageEnabled, isCompetitionAdmin, isChallengePerformanceCompetition, publicSpectator, currentTournamentPlayer, competitionLifecycleStatus]);
 
   const [tab, setTab] = React.useState<string>("home");
@@ -4636,14 +4686,15 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
   const tabLabel: Record<string, string> = {
     home: "Accueil",
-    bracket: "Tableau",
     matches: "Matchs",
-    standings: "Classement",
     pools: "Poules",
+    standings: "Classement",
+    bracket: "Tableau",
     repechage: (tour as any)?.viewKind === "double_ko" ? "Repêchage" : ((tour as any)?.repechage?.name || "Consolante"),
-    linked: isChallengePerformanceCompetition ? "Résultats" : "Liées",
     stats: "Stats",
+    linked: isChallengePerformanceCompetition ? "Résultats" : "Liées",
     admin: "Administration",
+    spectator: "Spectateur",
     archive: "Archive",
     objectives: "Objectifs",
     my: "Jouer",
@@ -4668,6 +4719,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
   const [quickMenuOpen, setQuickMenuOpen] = React.useState(false);
   const [matchScope, setMatchScope] = React.useState<"next" | "done" | "all">("next");
   const [matchPage, setMatchPage] = React.useState(0);
+  const [repechageSub, setRepechageSub] = React.useState<"view" | "details">("view");
+  const bracketScrollRef = React.useRef<HTMLDivElement | null>(null);
+  const bracketDetailsScrollRef = React.useRef<HTMLDivElement | null>(null);
+  const repechageScrollRef = React.useRef<HTMLDivElement | null>(null);
 
   const rrMatchesByGroup = React.useMemo(() => {
     const out: any[] = Array.from({ length: groupsMeta }, () => []);
@@ -5037,7 +5092,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     if (String(selectedMatch?.id) === String(m.id)) setSelectedMatch(null);
   };
 
-  function renderMatchCard(m: any, accent: string, opts?: { clickable?: boolean; hideActions?: boolean; manageActions?: boolean }) {
+  function renderMatchCard(m: any, accent: string, opts?: { clickable?: boolean; hideActions?: boolean; manageActions?: boolean; compact?: boolean }) {
     const status = String(m?.status || "pending");
     const playable = isRealPlayable(m);
     const running = status === "running" || status === "playing";
@@ -5047,6 +5102,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const phaseLabel = matchPhaseLabel(m, viewKind, koRoundsCount);
     const clickable = opts?.clickable !== false;
     const hideActions = publicSpectator || !!opts?.hideActions || !!opts?.manageActions;
+    const compact = !!opts?.compact;
 
     const getSideInfo = (side: "a" | "b") => {
       const pid = String(side === "a" ? m?.aPlayerId : m?.bPlayerId || "");
@@ -5077,7 +5133,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const sideB = getSideInfo("b");
     const sc = getScoreForAnyMatch(m);
     const centerText = done && sc ? `${sc.a} - ${sc.b}` : "VS";
-    const footText = done && m?.winnerId ? `Vainqueur : ${playersById[String(m.winnerId)]?.name || "—"}` : phaseLabel;
+    const footText = done && m?.winnerId ? `Vainqueur : ${playersById[String(m.winnerId)]?.name || "—"}` : "";
 
     const sideNode = (side: any, align: "left" | "right") => (
       <div className={`mss-comp-duel-side mss-comp-duel-side--${align}`}>
@@ -5086,14 +5142,14 @@ async function createSyntheticHistoryForSimulation(args: any) {
         </div>
         <div className="mss-comp-duel-text">
           <strong>{side.name}</strong>
-          <span>{side.rank ? `(${side.rank}${side.rank===1?"er":"e"} poule)` : side.pending ? "En attente" : " "}</span>
+          <span>{compact ? " " : (side.rank ? `(${side.rank}${side.rank===1?"er":"e"} poule)` : side.pending ? "En attente" : " ")}</span>
         </div>
       </div>
     );
 
     return (
       <div
-        className={`mss-comp-duel-card ${done ? "mss-comp-duel-card--score" : "mss-comp-duel-card--vs"}`}
+        className={`mss-comp-duel-card ${compact ? "mss-comp-duel-card--compact" : ""} ${done ? "mss-comp-duel-card--score" : "mss-comp-duel-card--vs"}`}
         key={m.id}
         onClick={clickable ? () => onOpenMatchDetails(m) : undefined}
         role={clickable ? "button" : undefined}
@@ -5104,26 +5160,13 @@ async function createSyntheticHistoryForSimulation(args: any) {
             onOpenMatchDetails(m);
           }
         } : undefined}
-        style={{ cursor: clickable ? "pointer" : "default", ['--accent' as any]: accent, ['--topColor' as any]: topColor }}
+        style={{ cursor: clickable ? "pointer" : "default", minHeight: compact ? 104 : undefined, padding: compact ? 8 : undefined, gap: compact ? 6 : undefined, ['--accent' as any]: accent, ['--topColor' as any]: topColor }}
       >
         <div className="mss-comp-duel-top">
           <div className="mss-comp-duel-phase">
             <span>{phaseLabel}</span>
-            <small>{topTag}</small>
           </div>
-          {!hideActions ? (
-            <button
-              type="button"
-              className="mss-comp-duel-action"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (done) onOpenMatchDetails(m);
-                else if (running || playable) onStartMatch(m.id);
-              }}
-            >
-              {done ? "Détails" : running ? "Reprendre" : playable ? "Jouer" : "Voir"}
-            </button>
-          ) : <span className="mss-comp-duel-badge">Détails</span>}
+          <span className="mss-comp-duel-badge" style={{color:topColor,borderColor:`${topColor}44`,background:"rgba(4,8,16,.76)"}}>{topTag}</span>
         </div>
 
         <div className="mss-comp-duel-body">
@@ -5132,7 +5175,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
           {sideNode(sideB, "right")}
         </div>
 
-        <div className="mss-comp-duel-foot">
+        {!compact ? <div className="mss-comp-duel-foot">
           <span>{footText}</span>
           {!hideActions && !done ? (
             <button
@@ -5146,8 +5189,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
             >
               Simuler
             </button>
-          ) : <span className="mss-comp-duel-mini-label">Cliquer pour ouvrir la fiche match</span>}
-        </div>
+          ) : <span className="mss-comp-duel-mini-label">&nbsp;</span>}
+        </div> : null}
         {opts?.manageActions && !publicSpectator ? (
           <div className="mss-comp-match-actions" role="group" aria-label={`Actions du match ${phaseLabel}`} onClick={e=>e.stopPropagation()}>
             {([
@@ -5155,7 +5198,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
               ["Jouer","play",()=>onStartMatch(String(m.id)),!playable && !running],
               ["Éditer","edit",()=>openMatchEditor(m),!isCompetitionAdmin],
               ["Déplacer","arrow-right",()=>setMovingMatch(m),!isCompetitionAdmin || done || running],
-              ["Simuler","play",()=>void simulateMatch(m),!isCompetitionAdmin || !playable],
+              ["Simuler","simulate",()=>void simulateMatch(m),!isCompetitionAdmin || !playable],
               ["Supprimer","trash",()=>void deletePendingMatch(m),!isCompetitionAdmin || !playable || String(m?.phase||"")!=="groups"],
             ] as Array<[string,string,()=>void,boolean]>).map(([label, icon, action, disabled]) => (
               <button key={label} type="button" title={label} aria-label={`${label} : ${phaseLabel}`} disabled={disabled}
@@ -5448,6 +5491,15 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const publicId=String((tour as any)?.onlineCompetitionId || (tour as any)?.id || id);
     return `${window.location.origin}${window.location.pathname}#/competition/${encodeURIComponent(publicId)}`;
   }, [tour, id]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    if (!competitionPublicUrl || shareQrDataUrl) return;
+    QRCode.toDataURL(competitionPublicUrl, { margin: 1, width: 220, errorCorrectionLevel: "M" })
+      .then((dataUrl) => { if (!cancelled) setShareQrDataUrl(dataUrl); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [competitionPublicUrl, shareQrDataUrl]);
 
   const loadOnlineInviteCandidates = async () => {
     if(!isOnlineCompetition || !canAdmin("invitations")) return;
@@ -5769,8 +5821,29 @@ async function createSyntheticHistoryForSimulation(args: any) {
             : "linear-gradient(115deg,#121a31,#31203d 50%,#101a32)",
         }}
       >
-        <div className="mss-competition-header-back" aria-label="Retour aux compétitions">
+        <div className="mss-competition-header-back" aria-label="Retour aux compétitions" style={{display:"flex",alignItems:"center",gap:10}}>
           <BackDot size={48} title="Retour aux compétitions" color="#ffcf57" onClick={() => sharedEntry ? go("online") : go("tournaments")} />
+          <button
+            type="button"
+            onClick={()=>void openCompetitionQr()}
+            title="QR spectateur"
+            aria-label="Afficher le QR spectateur"
+            style={{
+              width: 58,
+              height: 58,
+              borderRadius: 16,
+              border: "1px solid rgba(255,207,115,.30)",
+              background: "rgba(4,10,18,.88)",
+              boxShadow: "0 10px 26px rgba(0,0,0,.32)",
+              display: "grid",
+              placeItems: "center",
+              overflow: "hidden",
+              cursor: "pointer",
+              padding: 4,
+            }}
+          >
+            {shareQrDataUrl ? <img src={shareQrDataUrl} alt="QR spectateur" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:10,background:"#fff"}}/> : <Icon name="qrcode" color="#ffcf73" />}
+          </button>
         </div>
         <div className="mss-competition-header-center">
           {tournamentLogoSrc ? (
@@ -5867,7 +5940,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 <button key={key} type="button" className={`mss-competition-side-link${tab === key ? " is-active" : ""}`}
                   aria-current={tab === key ? "page" : undefined}
                   onClick={() => {setTab(key); if(key === "standings") setStandingsScope("overall");}}>
-                  <Icon name={({home:"home",pools:"pools",standings:"standings",bracket:"bracket",matches:"matches",linked:"linked",repechage:"bracket",stats:"stats",admin:"admin",archive:"archive",objectives:"objectives",my:"play"} as Record<string,string>)[key] || "home"} color={tab === key ? "#ffd782" : "#b0c1d3"}/>
+                  <Icon name={({home:"home",matches:"matches",pools:"pools",standings:"standings",bracket:"bracket",linked:"results",repechage:"repechage",stats:"stats",admin:"admin",spectator:"qrcode",archive:"archive",objectives:"target",my:"play"} as Record<string,string>)[key] || "home"} color={tab === key ? "#ffd782" : "#b0c1d3"}/>
                   <span>{tabLabel[key] || key}</span>
                 </button>
               ))}
@@ -6486,24 +6559,29 @@ async function createSyntheticHistoryForSimulation(args: any) {
               ) : (
                 <>
                   <div className="dc-scroll-thin" style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, WebkitOverflowScrolling: "touch" }}>
-                    <Pill active={bracketSub === "view"} label="Vue" onClick={() => setBracketSub("view")} accent={TAB_COLORS.bracket} />
-                    <Pill active={bracketSub === "details"} label="Détails" onClick={() => setBracketSub("details")} accent={TAB_COLORS.bracket} />
+                    <button type="button" className={`mss-comp-icon-toggle${bracketSub === "view" ? " is-active" : ""}`} aria-label="Vue tableau" title="Vue tableau" onClick={() => setBracketSub("view")}><Icon name="bracket" color={bracketSub === "view" ? "#0b1320" : TAB_COLORS.bracket} /></button>
+                    <button type="button" className={`mss-comp-icon-toggle${bracketSub === "details" ? " is-active" : ""}`} aria-label="Détails du tableau" title="Détails du tableau" onClick={() => setBracketSub("details")}><Icon name="matches" color={bracketSub === "details" ? "#0b1320" : TAB_COLORS.bracket} /></button>
+                    <div style={{marginLeft:"auto",display:"flex",gap:6}}>
+                      <button type="button" className="mss-comp-icon-toggle" aria-label="Défilement à gauche" onClick={()=>{const box=(bracketSub === "view" ? bracketScrollRef.current : bracketDetailsScrollRef.current); box?.scrollBy({left:-260,behavior:"smooth"});}}><Icon name="back" color={TAB_COLORS.bracket} /></button>
+                      <button type="button" className="mss-comp-icon-toggle" aria-label="Défilement à droite" onClick={()=>{const box=(bracketSub === "view" ? bracketScrollRef.current : bracketDetailsScrollRef.current); box?.scrollBy({left:260,behavior:"smooth"});}}><Icon name="arrow-right" color={TAB_COLORS.bracket} /></button>
+                    </div>
                   </div>
 
                   {bracketSub === "view" ? (
-                    <div style={{ marginTop: 12 }}>
-                      <WorldCupBracketViewPure koMatches={koMatches} playersById={playersById} allMatches={safeMatches as any} onOpenMatch={onOpenMatchDetails} />
+                    <div ref={bracketScrollRef} style={{ marginTop: 12, overflowX: "auto" }}>
+                      <WorldCupBracketViewPure koMatches={koMatches} playersById={playersById} allMatches={safeMatches as any} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.bracket} />
                     </div>
                   ) : null}
 
                   {bracketSub === "details" ? (
-                    <div style={{ marginTop: 12 }}>
+                    <div ref={bracketDetailsScrollRef} style={{ marginTop: 12, overflowX: "auto" }}>
                       {(() => {
                         const detailsKo = koMatches.filter((m: any) => !isByeMatch(m));
                         return (
                           <WorldCupKoDetailsColumns
                             koMatches={detailsKo}
-                            renderMatchCard={(m: any) => renderMatchCard(m, TAB_COLORS.bracket, { clickable: true, hideActions: true })}
+                            accent={TAB_COLORS.bracket}
+                            renderMatchCard={(m: any) => renderMatchCard(m, TAB_COLORS.bracket, { clickable: true, hideActions: true, compact: true })}
                             getScore={getScoreForAnyMatch}
                           />
                         );
@@ -6588,9 +6666,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
                       const first = items[0];
                       const isUnassigned = k.startsWith("UNASSIGNED_");
+                      const phase = String(first?.phase || "");
                       const isGroupLike =
                         !isUnassigned &&
-                        (String(first?.phase || "") === "groups" || typeof first?.groupIndex === "number" || first?.stageIndex === 0);
+                        (phase === "groups" || (phase !== "ko" && phase !== "repechage" && typeof first?.groupIndex === "number") || (phase !== "ko" && phase !== "repechage" && first?.stageIndex === 0));
 
                       let title = "Matchs";
                       if (isUnassigned) {
@@ -6633,22 +6712,37 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 if (!rep.length) return <div className="mss-comp-consolation-await">Les rencontres seront générées dès que toutes les poules seront terminées et leurs classements validés.</div>;
                 const roundRobin = (tour as any)?.viewKind === "groups_ko" && (tour as any)?.repechage?.format === "round_robin";
                 const entrants = Array.from(new Set(rep.flatMap((m:any)=>[String(m.aPlayerId||""),String(m.bPlayerId||"")])
-                  .filter((id:string)=>id && !isByeId(id) && !isTbdId(id))));
+                  .filter((pid:string)=>pid && !isByeId(pid) && !isTbdId(pid))));
                 const byRound = new Map<number, typeof rep>();
                 for (const match of rep) {
-                  const round = Number(match.roundIndex || 0);
-                  byRound.set(round, [...(byRound.get(round)||[]),match]);
+                  const round = Number(match.roundIndex ?? 0);
+                  byRound.set(round, [...(byRound.get(round) || []), match]);
                 }
-                return <div className="mss-comp-consolation-view">
+                if (roundRobin) {
+                  return <div className="mss-comp-consolation-view">
+                    <div className="mss-comp-consolation-counts"><span>{entrants.length} participants</span><span>{rep.filter((m:any)=>m.status === "done").length}/{rep.length} rencontres terminées</span></div>
+                    <div className="mss-comp-consolation-table">
+                      <h3>Classement Consolante</h3>
+                      <StandingsTable rows={computeStandings(entrants,rep,0,(tour as any)?.repechage?.standingsRules || (tour?.stages?.[0] as any)?.standingsRules || (tour?.meta as any)?.poolStandingsRules)} playersById={playersById} accent={TAB_COLORS.repechage}/>
+                    </div>
+                    {Array.from(byRound.entries()).sort((a,b)=>a[0]-b[0]).map(([round,items])=><section className="mss-comp-consolation-round" key={round}>
+                      <strong>{`Journée ${round+1}`}</strong>
+                      <div className="mss-comp-consolation-matches">{items.map(m=>renderMatchCard(m,TAB_COLORS.repechage))}</div>
+                    </section>)}
+                  </div>;
+                }
+                return <div style={{display:"grid",gap:10}}>
                   <div className="mss-comp-consolation-counts"><span>{entrants.length} participants</span><span>{rep.filter((m:any)=>m.status === "done").length}/{rep.length} rencontres terminées</span></div>
-                  {roundRobin ? <div className="mss-comp-consolation-table">
-                    <h3>Classement Consolante</h3>
-                    <StandingsTable rows={computeStandings(entrants,rep,0,(tour as any)?.repechage?.standingsRules || (tour?.stages?.[0] as any)?.standingsRules || (tour?.meta as any)?.poolStandingsRules)} playersById={playersById} accent={TAB_COLORS.repechage}/>
-                  </div> : null}
-                  {Array.from(byRound.entries()).sort((a,b)=>a[0]-b[0]).map(([round,items])=><section className="mss-comp-consolation-round" key={round}>
-                    <strong>{roundRobin ? `Journée ${round+1}` : koTourLabel(round, Math.max(...rep.map((m:any)=>Number(m.roundIndex||0)))+1)}</strong>
-                    <div className="mss-comp-consolation-matches">{items.map(m=>renderMatchCard(m,TAB_COLORS.repechage))}</div>
-                  </section>)}
+                  <div className="dc-scroll-thin" style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, WebkitOverflowScrolling: "touch" }}>
+                    <button type="button" className={`mss-comp-icon-toggle${repechageSub === "view" ? " is-active" : ""}`} aria-label="Vue consolante" title="Vue consolante" onClick={() => setRepechageSub("view")}><Icon name="bracket" color={repechageSub === "view" ? "#0b1320" : TAB_COLORS.repechage} /></button>
+                    <button type="button" className={`mss-comp-icon-toggle${repechageSub === "details" ? " is-active" : ""}`} aria-label="Détails consolante" title="Détails consolante" onClick={() => setRepechageSub("details")}><Icon name="matches" color={repechageSub === "details" ? "#0b1320" : TAB_COLORS.repechage} /></button>
+                    <div style={{marginLeft:"auto",display:"flex",gap:6}}>
+                      <button type="button" className="mss-comp-icon-toggle" aria-label="Défilement à gauche" onClick={()=>repechageScrollRef.current?.scrollBy({left:-260,behavior:"smooth"})}><Icon name="back" color={TAB_COLORS.repechage} /></button>
+                      <button type="button" className="mss-comp-icon-toggle" aria-label="Défilement à droite" onClick={()=>repechageScrollRef.current?.scrollBy({left:260,behavior:"smooth"})}><Icon name="arrow-right" color={TAB_COLORS.repechage} /></button>
+                    </div>
+                  </div>
+                  {repechageSub === "view" ? <div ref={repechageScrollRef} style={{overflowX:"auto"}}><WorldCupBracketViewPure koMatches={rep} playersById={playersById} allMatches={safeMatches as any} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.repechage} /></div> : null}
+                  {repechageSub === "details" ? <div ref={repechageScrollRef} style={{overflowX:"auto"}}><WorldCupKoDetailsColumns koMatches={rep} accent={TAB_COLORS.repechage} renderMatchCard={(m:any)=>renderMatchCard(m,TAB_COLORS.repechage,{clickable:true,hideActions:true,compact:true})} getScore={getScoreForAnyMatch} /></div> : null}
                 </div>;
               })()}
             </Card>
@@ -7211,6 +7305,39 @@ async function createSyntheticHistoryForSimulation(args: any) {
             </Card>
           ) : null}
 
+
+          {/* SPECTATEUR */}
+          {tab === "spectator" ? (
+            <Card title="Spectateur" subtitle="Affiche un accès QR permanent et un lien direct à partager avec le public." accent="#ffcf57" icon="▦">
+              <div style={{display:"grid",gridTemplateColumns:"320px minmax(0,1fr)",gap:16,alignItems:"stretch"}}>
+                <div style={{borderRadius:18,border:"1px solid rgba(255,207,87,.22)",background:"linear-gradient(180deg,rgba(35,25,5,.92),rgba(8,10,16,.98))",padding:14,display:"grid",gap:10,alignContent:"start"}}>
+                  <div style={{fontSize:9,fontWeight:1000,letterSpacing:.8,color:"#ffcf73"}}>QR CODE SPECTATEUR</div>
+                  <div style={{borderRadius:18,background:"#fff",padding:10,display:"grid",placeItems:"center"}}>
+                    {shareQrDataUrl ? <img src={shareQrDataUrl} alt="QR spectateur" style={{width:"100%",height:"auto",display:"block",maxWidth:280,borderRadius:10}}/> : <div style={{padding:40,color:"#0b1320"}}>Génération…</div>}
+                  </div>
+                  <button type="button" className="chv-action" onClick={()=>void openCompetitionQr()} style={{border:"1px solid rgba(255,207,115,.30)",background:"rgba(72,49,8,.48)",color:"#ffcf73"}}>OUVRIR EN GRAND</button>
+                </div>
+                <div style={{display:"grid",gap:10}}>
+                  <div style={{borderRadius:18,border:"1px solid rgba(79,180,255,.18)",background:"rgba(255,255,255,.03)",padding:14}}>
+                    <div style={{fontSize:10,fontWeight:1000,color:"#4fb4ff"}}>LIEN DIRECT</div>
+                    <div style={{marginTop:8,padding:"11px 12px",borderRadius:14,background:"rgba(7,14,22,.92)",border:"1px solid rgba(255,255,255,.10)",wordBreak:"break-all",fontSize:11.5}}>{competitionPublicUrl}</div>
+                    <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:10}}>
+                      <button type="button" className="chv-action" onClick={()=>void shareCompetition()} style={{border:"1px solid rgba(79,180,255,.30)",background:"rgba(8,35,58,.92)"}}>COPIER / PARTAGER</button>
+                    </div>
+                  </div>
+                  <div style={{borderRadius:18,border:"1px solid rgba(255,255,255,.10)",background:"rgba(255,255,255,.03)",padding:14}}>
+                    <div style={{fontSize:10,fontWeight:1000,color:"#d8d8ff"}}>USAGE TOURNOI</div>
+                    <ul style={{margin:"8px 0 0",paddingLeft:18,fontSize:11.5,opacity:.82,lineHeight:1.6}}>
+                      <li>Le QR reste accessible depuis le header à côté du bouton retour.</li>
+                      <li>Les passants peuvent scanner à tout moment pour suivre la compétition.</li>
+                      <li>Cette vue centralise le même accès en grand format pour l’écran d’organisation.</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </Card>
+          ) : null}
+
           {/* STATS */}
           {tab === "stats" ? (
             isChallengePerformanceCompetition ? (
@@ -7235,6 +7362,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <MiniBadge label="Terminés" value={stats.global.doneMatches} accent="#7fe2a9" />
                   <MiniBadge label="En cours" value={stats.global.runningMatches} accent="#4fb4ff" />
                   <MiniBadge label="À jouer" value={stats.global.playableMatches} accent="#ffcf57" />
+                </div>
+
+                <div style={{marginTop:12,display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:8}}>
+                  {[...homeInterestingStats, ...homeInterestingRecords].slice(0,8).map((item:any)=><div key={`stats-${item.label}`} style={{padding:"10px 11px",borderRadius:14,border:`1px solid ${item.accent}26`,background:item.avatarUrl ? `linear-gradient(180deg,${item.accent}12,rgba(8,11,18,.96)), linear-gradient(0deg,rgba(4,8,14,.78),rgba(4,8,14,.78)), url(${item.avatarUrl}) center/cover no-repeat` : "rgba(0,0,0,.22)",minWidth:0}}><div style={{fontSize:9,fontWeight:1000,opacity:.7}}>{item.label}</div><div style={{fontSize:22,fontWeight:1000,color:item.accent,marginTop:7,lineHeight:1}}>{item.value}</div><div style={{fontSize:10,opacity:.72,marginTop:6,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{item.note}</div></div>)}
                 </div>
 
                 <TournamentAdvancedStats players={tournamentPlayers as any} matches={matches as any} />

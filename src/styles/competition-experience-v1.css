@@ -1126,3 +1126,44 @@
 .mss-competition-view-v3 .mss-competition-feature-card .mss-competition-feature-head h3{margin:0;font-size:14px;}
 .mss-competition-view-v3 .mss-competition-feature-card .mss-competition-feature-kicker{font-size:10px;}
 .mss-competition-view-v3 .mss-competition-home-stage-card{padding-bottom:10px;}
+
+
+/* P16 — QR permanent + toggles tableau */
+.mss-competition-refresh .mss-comp-icon-toggle{
+  width:40px;
+  height:40px;
+  border-radius:12px;
+  border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.04);
+  display:grid;
+  place-items:center;
+  cursor:pointer;
+}
+.mss-competition-refresh .mss-comp-icon-toggle.is-active{
+  background:#4fb4ff;
+  border-color:rgba(79,180,255,.44);
+  box-shadow:0 10px 22px rgba(79,180,255,.22);
+}
+.mss-competition-refresh .mss-comp-duel-card--compact{
+  min-height:104px!important;
+  padding:8px!important;
+  gap:6px!important;
+  grid-template-rows:auto minmax(72px,1fr)!important;
+}
+.mss-competition-refresh .mss-comp-duel-card--compact .mss-comp-duel-body{
+  grid-template-columns:minmax(0,1fr) minmax(58px,.38fr) minmax(0,1fr)!important;
+}
+.mss-competition-refresh .mss-comp-duel-card--compact .mss-comp-duel-avatar,
+.mss-competition-refresh .mss-comp-duel-card--compact .mss-comp-duel-avatar-wrap{
+  width:38px!important;
+  height:38px!important;
+}
+.mss-competition-refresh .mss-comp-duel-card--compact .mss-comp-duel-text strong{
+  font-size:11px!important;
+}
+.mss-competition-refresh .mss-comp-duel-card--compact .mss-comp-duel-text span{
+  display:none!important;
+}
+.mss-competition-refresh .mss-comp-duel-card--compact .mss-comp-duel-phase span{
+  font-size:10px!important;
+}
