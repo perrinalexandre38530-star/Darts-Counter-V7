@@ -11,7 +11,7 @@ export default function QuickKnockoutConfig({ onBack, onStart }: { onBack: () =>
   function start() {
     const players = names.slice(0, count).map((n, i) => ({ id: `${session}-p${i + 1}`, temporaryPlayerId: `${session}-p${i + 1}`,
       name: n.trim() || `J${i + 1}`, profileId: null, isTemporary: true, isBot: false,
-      avatarDataUrl: quickPartyAvatar(i, session), avatarUrl: quickPartyAvatar(i, session) }));
+      avatarDataUrl: quickPartyAvatar(i, session, n), avatarUrl: quickPartyAvatar(i, session, n) }));
     onStart({ config: { players: count, botsEnabled: false, botLevel: "normal", rounds, objective: 0,
       quickParty: true, partyMode: "quick", temporaryParticipants: true, profileStatsDeferred: true },
       players, quickParty: true, partyMode: "quick", temporaryParticipants: true, profileStatsDeferred: true });

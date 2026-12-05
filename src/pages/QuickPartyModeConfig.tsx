@@ -62,8 +62,8 @@ function buildTempPlayers(names: string[], count: number, sessionId: string) {
       temporaryPlayerId: id,
       isTemporary: true,
       name: String(names[index] || "").trim() || `J${index + 1}`,
-      avatarDataUrl: quickPartyAvatar(index, sessionId),
-      avatarUrl: quickPartyAvatar(index, sessionId),
+      avatarDataUrl: quickPartyAvatar(index, sessionId, names[index]),
+      avatarUrl: quickPartyAvatar(index, sessionId, names[index]),
       dartSetId: null,
       isBot: false,
     };
@@ -468,7 +468,7 @@ export default function QuickPartyModeConfig({ modeId, title, params, onBack, on
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 8 }}>
             {Array.from({ length: playerCount }, (_, i) => <label key={i} style={{ display: "flex", gap: 7, alignItems: "center", minWidth: 0,
               border: "1px solid rgba(255,255,255,.12)", borderRadius: 12, background: "rgba(255,255,255,.04)", padding: "6px 8px" }}>
-              <img src={quickPartyAvatar(i, quickSessionId)} draggable={false} alt="" width={38} height={38}
+              <img src={quickPartyAvatar(i, quickSessionId, names[i])} draggable={false} alt="" width={38} height={38}
                 style={{ width: 38, height: 38, objectFit: "cover", borderRadius: "50%", border: `1px solid ${accent}77`, flexShrink: 0 }} />
               <span style={{ display: "grid", gap: 1, flex: 1, minWidth: 0 }}>
                 <span style={{ color: accent, fontSize: 10, fontWeight: 950 }}>{layout === "teams" ? `ÉQ.${i < 2 ? 1 : 2} · J${i + 1}` : `J${i + 1}`}</span>

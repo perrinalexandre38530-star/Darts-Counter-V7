@@ -19,7 +19,7 @@ export default function QuickSimpleRoundsConfig({ modeId, onBack, onStart }: {
     const players = names.slice(0, count).map((name, index) => ({
       id: `${sessionId}-p${index + 1}`, temporaryPlayerId: `${sessionId}-p${index + 1}`,
       name: name.trim() || `J${index + 1}`, profileId: null, isTemporary: true, isBot: false,
-      avatarDataUrl: quickPartyAvatar(index, sessionId), avatarUrl: quickPartyAvatar(index, sessionId),
+      avatarDataUrl: quickPartyAvatar(index, sessionId, name), avatarUrl: quickPartyAvatar(index, sessionId, name),
     }));
     onStart({ config: { players: count, humansCount: count, botsEnabled: false, botLevel: "normal",
       rounds, objective, quickParty: true, partyMode: "quick", temporaryParticipants: true, profileStatsDeferred: true },

@@ -1577,13 +1577,14 @@ export function x01GetCachedPickerDartSets(profileId: string, allProfiles: any[]
     const allSelectable = getAllSelectableDartSets() || [];
     const allPublics = (allSelectable as any[]).filter((set: any) => x01IsPublicDartSet(set));
     const ownerSets = allSelectable.filter(set=>x01DartSetSelectableForProfile(set,pid,allProfiles));
+    const officialSets = getDartSetsForProfile(pid) || [];
     const officialFavorites = getFavoriteDartSetForProfile(pid);
     x01DartSetPickerCache.byProfile[cacheKey] = x01DedupeDartSets([
       ...(getPublicDartSetsForSelector() || []),
       ...allPublics,
       ...ownerSets,
-      ...(getDartSetsForProfile(pid) || []),
-    ] as any).filter((set: any) => x01DartSetSelectableForProfile(set, pid, allProfiles))
+      ...officialSets,
+    ] as any).filter((set: any) => officialSets.some(official => x01DartSetMatchesId(set, official.id)) || x01DartSetSelectableForProfile(set, pid, allProfiles))
       .map(set => ({ ...set, isFavorite: Boolean(officialFavorites && x01DartSetMatchesId(set, officialFavorites.id)) }));
   }
   return x01DartSetPickerCache.byProfile[cacheKey] || [];

@@ -2061,6 +2061,7 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const [attachLoading, setAttachLoading] = React.useState(false);
   const [attachRows, setAttachRows] = React.useState<any[]>([]);
   const [attachSelected, setAttachSelected] = React.useState<Record<string, boolean>>({});
+  const [attachTargetMatch, setAttachTargetMatch] = React.useState<any | null>(null);
   const [attachError, setAttachError] = React.useState<string>("");
   const [attachInfo, setAttachInfo] = React.useState<string>("");
   const [adminPlayerPickerOpen, setAdminPlayerPickerOpen] = React.useState(false);
@@ -2288,6 +2289,7 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
     });
   }, [allProfiles, tournamentPlayers, ownerProfileId, adminProfileIds]);
   const publicSpectator = Boolean(sharedEntry && !isCompetitionAdmin && !currentTournamentPlayer);
+  const readOnlyPublicEntry = Boolean(sharedEntry && ((tour as any)?.__publicSnapshot || String((tour as any)?.publicSpectatorId || "").startsWith("tour-public-")));
   const enrollmentPolicy = String((tour as any)?.enrollment?.policy || (tour as any)?.meta?.enrollmentPolicy || "fixed");
   const enrollmentMax = Math.max(0, Number((tour as any)?.enrollment?.maxParticipants || (tour as any)?.meta?.enrollmentMax || 0) || 0);
   const enrollmentRequests = React.useMemo<any[]>(() => Array.isArray((tour as any)?.enrollmentRequests) ? (tour as any).enrollmentRequests : [], [tour]);
@@ -4469,8 +4471,21 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
 
 
-  const loadAttachableHistory = React.useCallback(async () => {
+  const loadAttachableHistory = React.useCallback(async (targetMatch?: any) => {
     if (!tour) return;
+    const scopedMatch = targetMatch || null;
+    const scopedIds = scopedMatch ? [String(scopedMatch?.aPlayerId || ""), String(scopedMatch?.bPlayerId || "")].filter((id) => id && !isTbdId(id) && !isByeId(id)) : [];
+    const historyHasBothPlayers = (row: any) => {
+      if (scopedIds.length < 2) return true;
+      const ranking = Array.isArray(row?.ranking) ? row.ranking : [];
+      const players = Array.isArray(row?.players) ? row.players : [];
+      const present = new Set<string>([
+        ...ranking.map((entry: any) => String(entry?.playerId || entry?.id || "")),
+        ...players.map((entry: any) => String(entry?.id || entry?.playerId || "")),
+      ].filter(Boolean));
+      return scopedIds.every((id) => present.has(id));
+    };
+    setAttachTargetMatch(scopedMatch);
     setAttachOpen(true);
     setAttachLoading(true);
     setAttachError("");
@@ -4485,6 +4500,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
         .filter((r: any) => !linkedIds.has(getHistoryRowId(r)))
         .filter((r: any) => getHistoryRowStatus(r) === "finished")
         .filter((r: any) => isHistoryCompatibleWithTournament(r, tour))
+        .filter((r: any) => historyHasBothPlayers(r))
         .map((r: any) => ({
           ...r,
           __historyId: getHistoryRowId(r),
@@ -4500,7 +4516,13 @@ async function createSyntheticHistoryForSimulation(args: any) {
         .sort((a: any, b: any) => Number(b.__time || 0) - Number(a.__time || 0))
         .slice(0, 250);
       setAttachRows(rows);
-      setAttachInfo(rows.length ? `${rows.length} partie(s) compatible(s) trouvée(s).` : "Aucune partie compatible trouvée dans l’historique.");
+      if (scopedMatch && scopedIds.length >= 2) {
+        const aName = playersById[scopedIds[0]]?.name || "Joueur A";
+        const bName = playersById[scopedIds[1]]?.name || "Joueur B";
+        setAttachInfo(rows.length ? `${rows.length} partie(s) trouvée(s) pour ${aName} vs ${bName}.` : `Aucune partie compatible trouvée pour ${aName} vs ${bName}.`);
+      } else {
+        setAttachInfo(rows.length ? `${rows.length} partie(s) compatible(s) trouvée(s).` : "Aucune partie compatible trouvée dans l’historique.");
+      }
     } catch (e: any) {
       console.error("[TournamentView] load attachable history failed", e);
       setAttachRows([]);
@@ -4508,7 +4530,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     } finally {
       setAttachLoading(false);
     }
-  }, [tour, linkedHistoryMatches, isLeagueMulti]);
+  }, [tour, linkedHistoryMatches, isLeagueMulti, playersById]);
 
   const attachSelectedHistoryMatches = React.useCallback(async () => {
     if (!tour) return;
@@ -4531,14 +4553,14 @@ async function createSyntheticHistoryForSimulation(args: any) {
         const lite = attachRows.find((r: any) => String(r.__historyId || getHistoryRowId(r)) === hid) || null;
         const full = typeof api.get === "function" ? ((await api.get(hid).catch(() => null)) || lite) : lite;
         if (!full) continue;
-        const built:any=buildLinkedHistoryEntry(full, tour);
-        if(isChallengePerformanceCompetition){
-          const objective=normalizeChallengeObjective(built?.challengeObjective || built?.target || built?.objective || full?.target || full?.config?.target || full?.settings?.target || "");
-          const round:any=objective?challengeRoundForObjective(objective):null;
-          built.challengeCycle=challengeCurrentCycle;
-          if(objective) built.challengeObjective=objective;
-          built.challengeRoundId=String(round?.id||"");
-          built.challengeRoundNumber=round?.round==null?null:Number(round.round||0);
+        const built: any = buildLinkedHistoryEntry(full, tour);
+        if (isChallengePerformanceCompetition) {
+          const objective = normalizeChallengeObjective(built?.challengeObjective || built?.target || built?.objective || full?.target || full?.config?.target || full?.settings?.target || "");
+          const round: any = objective ? challengeRoundForObjective(objective) : null;
+          built.challengeCycle = challengeCurrentCycle;
+          if (objective) built.challengeObjective = objective;
+          built.challengeRoundId = String(round?.id || "");
+          built.challengeRoundNumber = round?.round == null ? null : Number(round.round || 0);
         }
         entries.push(built);
       }
@@ -4581,7 +4603,41 @@ async function createSyntheticHistoryForSimulation(args: any) {
       }
 
       let nextMatches: any[] = Array.isArray(safeMatches) ? safeMatches.slice() : [];
-      if (!isLeagueMulti && !isChallengePerformanceCompetition) {
+      let attachedCount = 0;
+      const targetMatchId = String(attachTargetMatch?.id || "");
+      if (targetMatchId && !isChallengePerformanceCompetition) {
+        const target = nextMatches.find((row: any) => String(row?.id || "") === targetMatchId) || attachTargetMatch;
+        const targetA = String(target?.aPlayerId || "");
+        const targetB = String(target?.bPlayerId || "");
+        const link = entries[0];
+        const ranking = Array.isArray(link?.ranking) ? link.ranking : [];
+        const present = ranking.map((row: any) => String(row?.playerId || row?.id || ""));
+        if (link && targetA && targetB && present.includes(targetA) && present.includes(targetB)) {
+          const hid = String(link?.historyMatchId || "");
+          const source = attachRows.find((r: any) => String(r.__historyId || getHistoryRowId(r)) === hid) || link;
+          const normal = getHistoryScorePair(source, targetA, targetB);
+          const reverse = getHistoryScorePair(source, targetB, targetA);
+          const useReverse = normal.a === 0 && normal.b === 0 && (reverse.a || reverse.b);
+          const scoreA = useReverse ? reverse.b : normal.a;
+          const scoreB = useReverse ? reverse.a : normal.b;
+          const winnerId = scoreA === scoreB ? String(link?.winnerId || target?.winnerId || "") : scoreA > scoreB ? targetA : targetB;
+          nextMatches = nextMatches.map((row: any) => String(row?.id || "") !== targetMatchId ? row : ({
+            ...row,
+            status: "done",
+            winnerId,
+            scoreA,
+            scoreB,
+            setsA: scoreA,
+            setsB: scoreB,
+            legsA: scoreA,
+            legsB: scoreB,
+            historyMatchId: hid,
+            linkedFromHistory: true,
+            updatedAt: Date.now(),
+          }));
+          attachedCount = 1;
+        }
+      } else if (!isLeagueMulti && !isChallengePerformanceCompetition) {
         const existingByHistory = new Set(nextMatches.map((m: any) => String(m?.historyMatchId || "")).filter(Boolean));
         for (const link of entries) {
           const hid = String(link?.historyMatchId || "");
@@ -4603,7 +4659,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             aPlayerId: aId,
             bPlayerId: bId,
             status: "done",
-            winnerId: aId,
+            winnerId: sc.a >= sc.b ? aId : bId,
             scoreA: sc.a,
             scoreB: sc.b,
             setsA: sc.a,
@@ -4616,6 +4672,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             phase: "groups",
             linkedFromHistory: true,
           });
+          attachedCount += 1;
         }
       }
 
@@ -4632,14 +4689,15 @@ async function createSyntheticHistoryForSimulation(args: any) {
       setAttachOpen(false);
       setAttachRows([]);
       setAttachSelected({});
-      setAttachInfo(`${entries.length} partie(s) rattachée(s).`);
+      setAttachTargetMatch(null);
+      setAttachInfo(targetMatchId ? `${attachedCount || entries.length} partie liée au match sélectionné.` : `${entries.length} partie(s) rattachée(s).`);
     } catch (e: any) {
       console.error("[TournamentView] attach selected history failed", e);
       setAttachError(e?.message || "Erreur pendant le rattachement des parties.");
     } finally {
       setAttachLoading(false);
     }
-  }, [tour, attachSelected, attachRows, safeMatches, isLeagueMulti, isChallengePerformanceCompetition, persist, challengeCurrentCycle, challengeRoundForObjective]);
+  }, [tour, attachSelected, attachRows, attachTargetMatch, safeMatches, isLeagueMulti, isChallengePerformanceCompetition, persist, challengeCurrentCycle, challengeRoundForObjective]);
 
   const onStartMatch = React.useCallback(
     async (matchId: string) => {
@@ -5173,9 +5231,32 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const compact = !!opts?.compact;
 
     const getSideInfo = (side: "a" | "b") => {
-      const pid = String(side === "a" ? m?.aPlayerId : m?.bPlayerId || "");
-      if (!pid || isTbdId(pid)) return { name: "À définir", avatar: null, rank: null, pending: true };
-      if (isByeId(pid)) return { name: "BYE", avatar: null, rank: null, pending: true };
+      const slotLabel = () => {
+        const rawSeed = String((m as any)?.[`${side}SeedLabel`] || "").trim();
+        const seedMatch = rawSeed.match(/(\d+)(?:er|e)\s+poule\s+([A-Z])/i);
+        if (seedMatch) {
+          const rank = Number(seedMatch[1] || 0);
+          const group = String(seedMatch[2] || "").toUpperCase();
+          return { name: rank === 1 ? `${group}1 · vainqueur groupe ${group}` : `${group}${rank} · ${rank}e poule ${group}`, short: `${group}${rank || "?"}` };
+        }
+        const loserRef = String((m as any)?.[`${side}FromLoserMatchId`] || "");
+        if (loserRef) {
+          const feeder = safeMatches.find((row: any) => String(row?.id || "") === loserRef);
+          return { name: `Perdant Match ${Number(feeder?.orderIndex ?? 0) + 1}`, short: `P${Number(feeder?.orderIndex ?? 0) + 1}` };
+        }
+        const winnerRef = String(side === "a" ? m?.aFromMatchId || "" : m?.bFromMatchId || "");
+        if (winnerRef) {
+          const feeder = safeMatches.find((row: any) => String(row?.id || "") === winnerRef);
+          return { name: `Vainqueur Match ${Number(feeder?.orderIndex ?? 0) + 1}`, short: `M${Number(feeder?.orderIndex ?? 0) + 1}` };
+        }
+        return { name: "À déterminer", short: "?" };
+      };
+      const pid = String(side === "a" ? m?.aPlayerId || "" : m?.bPlayerId || "");
+      if (!pid || isTbdId(pid)) {
+        const pending = slotLabel();
+        return { name: pending.name, avatar: null, rank: null, pending: true, short: pending.short };
+      }
+      if (isByeId(pid)) return { name: "BYE", avatar: null, rank: null, pending: true, short: "BYE" };
       const player = playersById[pid] || null;
       let rank: number | null = null;
       const gid = String(m?.groupId || "");
@@ -5194,6 +5275,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
         avatar: player?.avatarDataUrl || player?.avatar || player?.avatarUrl || null,
         rank,
         pending: false,
+        short: String(player?.name || "J").slice(0, 2).toUpperCase(),
       };
     };
 
@@ -5206,7 +5288,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const sideNode = (side: any, align: "left" | "right") => (
       <div className={`mss-comp-duel-side mss-comp-duel-side--${align}`}>
         <div className="mss-comp-duel-avatar-wrap">
-          {side.avatar ? <img src={side.avatar} alt="" className="mss-comp-duel-avatar" /> : <div className="mss-comp-duel-avatar mss-comp-duel-avatar--placeholder">{String(side.name || "?").slice(0,2).toUpperCase()}</div>}
+          {side.avatar ? <img src={side.avatar} alt="" className="mss-comp-duel-avatar" /> : <div className="mss-comp-duel-avatar mss-comp-duel-avatar--placeholder">{String(side.short || side.name || "?").slice(0,2).toUpperCase()}</div>}
         </div>
         <div className="mss-comp-duel-text">
           <strong style={{color:done && m?.winnerId ? (String(m.winnerId)===String(align==="left"?m?.aPlayerId:m?.bPlayerId) ? "#65e6a2" : "#ff947b") : undefined}}>{side.name}</strong>
@@ -6006,7 +6088,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             </div>
           </div>
 
-          {isOnlineCompetition ? (
+          {!readOnlyPublicEntry && isOnlineCompetition ? (
             <div style={{marginTop:10,padding:"9px 10px",borderRadius:12,border:"1px solid rgba(255,255,255,.08)",background:"#050910"}}>
               {!competitionAllowsEnrollment && !currentTournamentPlayer ? (
                 <div><b style={{fontSize:9.5,color:competitionLifecycleColor}}>{competitionLifecycleLabel}</b><div style={{fontSize:7.8,opacity:.62,marginTop:2}}>Les inscriptions ne sont pas ouvertes dans cet état. La compétition reste consultable.</div></div>
@@ -6791,10 +6873,28 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 </div>
               </Card>
             ) : (
-              <Card title="Parties liées" subtitle="Parties de l’historique rattachées à cette ligue. Le rattachement ne modifie pas l’historique d’origine." accent={TAB_COLORS.linked} icon="↔">
+              <Card title="Parties liées" subtitle="Associe des matchs joués sur téléphone aux rencontres programmées. Seules les parties des deux bons joueurs sont proposées quand tu lances un rattachement depuis une rencontre." accent={TAB_COLORS.linked} icon="↔">
+                {playableMatches.length ? (
+                  <div style={{ display: "grid", gap: 9, marginBottom: 12 }}>
+                    <div style={{ fontSize: 11, fontWeight: 900, color: "#ffcf73", letterSpacing: ".06em" }}>MATCHS À RELIER</div>
+                    {playableMatches.slice(0, 10).map((match: any) => {
+                      const a = playersById[String(match?.aPlayerId || "")] || null;
+                      const b = playersById[String(match?.bPlayerId || "")] || null;
+                      return (
+                        <div key={`link-target-${String(match?.id || "")}`} style={{ borderRadius: 16, border: "1px solid rgba(255,255,255,.10)", background: "rgba(255,255,255,.03)", padding: 10, display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 10, alignItems: "center" }}>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 10.5, fontWeight: 900, color: "#dce8f5", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a?.name || "Joueur A"} vs {b?.name || "Joueur B"}</div>
+                            <div style={{ marginTop: 4, fontSize: 10, color: "#8fa7be" }}>{matchPhaseLabel(match, viewKind, koRoundsCount)}</div>
+                          </div>
+                          <button type="button" className="chv-action" onClick={() => loadAttachableHistory(match)} style={{ border: "1px solid rgba(255,207,115,.30)", background: "rgba(72,49,8,.48)", color: "#ffcf73" }}>LIER UNE PARTIE</button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
                 <button
                   type="button"
-                  onClick={loadAttachableHistory}
+                  onClick={() => loadAttachableHistory()}
                   style={{
                     width: "100%",
                     border: "none",
@@ -7382,7 +7482,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             placeItems: "end center",
             padding: 14,
           }}
-          onClick={() => !attachLoading && setAttachOpen(false)}
+          onClick={() => { if (!attachLoading) { setAttachOpen(false); setAttachTargetMatch(null); } }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -7400,10 +7500,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
               <div>
-                <div style={{ color: TAB_COLORS.linked, fontWeight: 1000, fontSize: 14 }}>AJOUTER DES PARTIES JOUÉES</div>
-                <div style={{ fontSize: 11.5, opacity: .75, marginTop: 3 }}>{isLeagueMulti ? "Ligue MULTI : points selon classement." : "Ligue classique : ajout comme résultat joué."}</div>
+                <div style={{ color: TAB_COLORS.linked, fontWeight: 1000, fontSize: 14 }}>{attachTargetMatch ? "LIER UNE PARTIE À CE MATCH" : "AJOUTER DES PARTIES JOUÉES"}</div>
+                <div style={{ fontSize: 11.5, opacity: .75, marginTop: 3 }}>{attachTargetMatch ? `${playersById[String(attachTargetMatch?.aPlayerId || "")]?.name || "Joueur A"} vs ${playersById[String(attachTargetMatch?.bPlayerId || "")]?.name || "Joueur B"} · seules les parties de ces deux joueurs sont proposées.` : (isLeagueMulti ? "Ligue MULTI : points selon classement." : "Ligue classique : ajout comme résultat joué.")}</div>
               </div>
-              <button type="button" onClick={() => !attachLoading && setAttachOpen(false)} style={{ width: 36, height: 36, borderRadius: 999, border: "1px solid rgba(255,255,255,.14)", background: "rgba(255,255,255,.06)", color: "#fff", fontWeight: 1000, cursor: "pointer" }}>×</button>
+              <button type="button" onClick={() => { if (!attachLoading) { setAttachOpen(false); setAttachTargetMatch(null); } }} style={{ width: 36, height: 36, borderRadius: 999, border: "1px solid rgba(255,255,255,.14)", background: "rgba(255,255,255,.06)", color: "#fff", fontWeight: 1000, cursor: "pointer" }}>×</button>
             </div>
 
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>

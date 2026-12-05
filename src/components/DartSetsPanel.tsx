@@ -36,6 +36,7 @@ import {
   updateDartSet,
   setFavoriteDartSet,
   isDartSetFavoriteForProfile,
+  getDartSetOwnerProfileId,
   getDartSetMainImageSrc,
   getDartSetThumbImageSrc,
 } from "../lib/dartSetsStore";
@@ -705,11 +706,13 @@ const DartSetsPanel: React.FC<Props> = ({ profile, availableProfiles = [], showA
     activeSetIdRef.current = activeSet?.id ? String(activeSet.id) : null;
   }, [activeSet?.id]);
   const activeOwner = React.useMemo(() => {
-    if (!activeSet || String(activeSet.scope || "private") !== "private") return null;
-    const ownerId = String((activeSet as any)?.profileId || "");
-    if (!ownerId) return null;
-    return ownersById.get(ownerId) || null;
+    if (!activeSet) return null;
+    const ownerId = getDartSetOwnerProfileId(activeSet, Array.from(ownersById.values()));
+    return ownerId ? ownersById.get(ownerId) || null : null;
   }, [activeSet, ownersById]);
+  const favoriteProfiles = activeSet ? Array.from(ownersById.values()).filter(p => isDartSetFavoriteForProfile(activeSet, String(p.id))) : [];
+  const [favoriteTargetId, setFavoriteTargetId] = React.useState("");
+  const favoriteTarget = activeSet?.scope === "private" ? String(activeOwner?.id || "") : String(favoriteTargetId || profile?.id || "");
 
   const ownerLabel = React.useCallback((owner: any) => {
     if (!owner) return pickLegacyLocalizedText(lang, "Profil", "Profile", "Perfil");
@@ -967,15 +970,15 @@ const DartSetsPanel: React.FC<Props> = ({ profile, availableProfiles = [], showA
   };
 
   const handleToggleFavorite = (set: DartSet | null) => {
-    if (!profile?.id || !set) return;
+    if (!favoriteTarget || !set) return;
 
     // Favori unique par profil : un clic remplace le précédent, un second le retire.
     // Important : on garde ce même set affiché après le tri, même s'il remonte
     // au début de la liste des favoris.
     keepActiveDartSetIdRef.current = String(set.id);
-    const wasFavorite = isDartSetFavoriteForProfile(set, String(profile.id));
-    dartSetDiag("favorite:click", { id: set.id, name: set.name, profileId: String(profile.id), from: wasFavorite, to: !wasFavorite });
-    const ok = setFavoriteDartSet(String(profile.id), set.id);
+    const wasFavorite = isDartSetFavoriteForProfile(set, favoriteTarget);
+    dartSetDiag("favorite:click", { id: set.id, name: set.name, profileId: favoriteTarget, from: wasFavorite, to: !wasFavorite });
+    const ok = setFavoriteDartSet(favoriteTarget, set.id);
     dartSetDiag("favorite:after", { id: set.id, ok });
 
     if (!ok) {
@@ -1214,8 +1217,8 @@ const DartSetsPanel: React.FC<Props> = ({ profile, availableProfiles = [], showA
               label: labelFav,
               iconName: "fav" as const,
               tone: primary,
-              active: !!activeSet && isDartSetFavoriteForProfile(activeSet, String(profile?.id || "")),
-              disabled: !activeSet,
+              active: !!activeSet && isDartSetFavoriteForProfile(activeSet, favoriteTarget),
+              disabled: !activeSet || !favoriteTarget,
               onClick: () => handleToggleFavorite(activeSet),
             },
             {
@@ -1950,7 +1953,7 @@ const DartSetsPanel: React.FC<Props> = ({ profile, availableProfiles = [], showA
                   </div>
                 ) : null}
 
-                {isDartSetFavoriteForProfile(activeSet, String(profile?.id || "")) && (
+                {favoriteProfiles.length > 0 && (
                   <div
                     style={{
                       position: "absolute",
@@ -1967,6 +1970,20 @@ const DartSetsPanel: React.FC<Props> = ({ profile, availableProfiles = [], showA
                 )}
               </div>
 
+              {showAllOwners && activeSet.scope !== "private" && (
+                <label style={{ fontSize: 12, color: primary }}>
+                  {pickLegacyLocalizedText(lang, "Favori pour", "Favorite for", "Favorito para")}{" "}
+                  <select value={favoriteTarget} onChange={e => setFavoriteTargetId(e.target.value)} style={{ maxWidth: "100%", background: "#151923", color: "white", borderRadius: 8 }}>
+                    {Array.from(ownersById.values()).map(p => <option key={p.id} value={p.id}>{ownerLabel(p)}</option>)}
+                  </select>
+                </label>
+              )}
+              {favoriteProfiles.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 6 }}>
+                {favoriteProfiles.map(p => <div key={p.id} title={ownerLabel(p)} style={{ display: "flex", alignItems: "center", gap: 4, color: primary, fontSize: 11 }}>
+                  <AvatarLite profileId={String(p.id)} src={p.avatarDataUrl || p.avatarUrl || p.avatar || null} size={30} label={ownerLabel(p).slice(0, 1)} />
+                  {ownerLabel(p)} ★
+                </div>)}
+              </div>}
               <div
                 style={{
                   width: "100%",

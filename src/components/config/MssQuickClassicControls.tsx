@@ -76,7 +76,7 @@ export function MssQuickPlayers({ count, choices, onCount, names, onNames, sessi
     <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 8 }}>
       {names.slice(0, count).map((name, index) => <label key={index} style={{ display: "flex", minWidth: 0, alignItems: "center", gap: 8,
         background: "rgba(255,255,255,.035)", borderRadius: 13, border: "1px solid rgba(255,255,255,.12)", padding: "8px 7px" }}>
-        <img src={quickPartyAvatar(index, sessionId)} alt="" width="36" height="36" draggable={false} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: "50%", objectFit: "cover", border: `1px solid ${accent}88` }} />
+        <img src={quickPartyAvatar(index, sessionId, name)} alt="" width="36" height="36" draggable={false} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: "50%", objectFit: "cover", border: `1px solid ${accent}88` }} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <span style={{ display: "block", color: accent, fontSize: 10, fontWeight: 900 }}>J{index + 1}</span>
           <input type="text" maxLength={32} aria-label={`Nom du joueur ${index + 1}`} value={name}

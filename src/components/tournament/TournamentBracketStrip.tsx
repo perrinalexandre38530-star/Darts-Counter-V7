@@ -1,6 +1,39 @@
 import React from "react";
 import type { TournamentMatch, Tournament } from "../../lib/tournaments/types";
 
+type SlotInfo = {
+  label: string;
+  shortLabel: string;
+  avatar: string;
+  isSeed: boolean;
+};
+
+function seedLabelParts(raw: string | null | undefined) {
+  const label = String(raw || "").trim();
+  const match = label.match(/(\d+)(?:er|e)\s+poule\s+([A-Z])/i);
+  if (!match) return { short: label || "?", full: label || "À déterminer" };
+  const rank = Number(match[1] || 0);
+  const group = String(match[2] || "").toUpperCase();
+  const full = rank === 1 ? `Vainqueur groupe ${group}` : `${rank}e poule ${group}`;
+  return { short: `${group}${rank || "?"}`, full };
+}
+
+function humanSlotLabel(
+  matchId: string | null | undefined,
+  allMatches: TournamentMatch[],
+  prefix: "Vainqueur" | "Perdant",
+) {
+  const id = String(matchId || "");
+  if (!id) return "";
+  const target = allMatches.find((entry) => String(entry.id) === id);
+  if (!target) return `${prefix} tour précédent`;
+  return `${prefix} Match ${Number(target.orderIndex ?? 0) + 1}`;
+}
+
+function avatarOf(player: any) {
+  return player?.avatarDataUrl || player?.avatarUrl || player?.avatar || "";
+}
+
 /** A connected knockout tree. Navigation slides exactly one complete round at a time. */
 export default function TournamentBracketStrip({matches, playersById, getScore, onOpenMatch, accent="#4fb4ff", sport="darts", compact=true, tournament}: {
   matches:TournamentMatch[]; playersById:Record<string,any>;
@@ -34,8 +67,6 @@ export default function TournamentBracketStrip({matches, playersById, getScore, 
   const active=Math.min(Math.max(0,offset),Math.max(0,rounds.length-columns));
   const visible=rounds.slice(active,active+columns);
   const labelAt=(index:number)=>{
-    // Lorsqu'une deuxième chance ajoute un barrage en tête de consolante,
-    // ne pas nommer « 1/8e » une manche qui n'aligne que quatre rencontres.
     if(index===0 && matches[0]?.phase==='repechage' && tournament?.repechage?.reentryFromMain==='first_round' && (rounds[0]?.entries.length||0)<8) return 'Barrage consolante';
     const remaining=rounds.length-index-1;
     if(remaining===0)return "Finale";
@@ -46,8 +77,8 @@ export default function TournamentBracketStrip({matches, playersById, getScore, 
     return `Tour ${index+1}`;
   };
   const colWidth=width/Math.max(1,visible.length);
-  const rowStep=compact?92:102;
-  const rowHeight=compact?70:82;
+  const rowStep=compact?76:102;
+  const rowHeight=compact?52:82;
   const firstCount=Math.max(1,rounds[0]?.entries.length||1);
   const totalHeight=Math.max(140,firstCount*rowStep);
   const centerY=(roundPosition:number,itemIndex:number)=>{
@@ -55,38 +86,88 @@ export default function TournamentBracketStrip({matches, playersById, getScore, 
     const expected=Math.pow(2,realIndex);
     return rowStep*((itemIndex+.5)*expected);
   };
-  const feederText=(m:TournamentMatch,side:"a"|"b")=>{
-    const specific=String((m as any)[side+"SeedLabel"]||"");
-    if(specific)return specific;
-    if((m as any)[side+"FromLoserMatchId"])return "Éliminé du tableau principal";
-    const feeder=side==="a"?m.aFromMatchId:m.bFromMatchId;
-    if(feeder)return "Vainqueur tour précédent";
-    // Legacy group draw fallback is shown only in the first round and only for 2 qualifiers per group.
-    if(m.phase==="ko"&&Number(m.roundIndex||0)===0&&tournament?.viewKind==="groups_ko"){
-      const groups=Math.max(1,Number(tournament.stages?.[0]?.groups||1));
-      const qual=Math.max(1,Number(tournament.stages?.[0]?.qualifiersPerGroup||2));
-      if(groups>1&&qual===2){
-        const index=rounds[0]?.entries.findIndex(x=>x.id===m.id)??-1;
-        if(index>=0)return side==="a"?`1er poule ${String.fromCharCode(65+index%groups)}`:`2e poule ${String.fromCharCode(65+(index+1)%groups)}`;
-      }
+
+  const slotInfo=(m:TournamentMatch, side:"a"|"b"):SlotInfo=>{
+    const playerId = String(side === "a" ? m.aPlayerId || "" : m.bPlayerId || "");
+    const player = playerId ? playersById[playerId] : null;
+    if (player && playerId && !playerId.startsWith("__TBD__") && !playerId.startsWith("__BYE__")) {
+      return { label: String(player.name || "Joueur"), shortLabel: String(player.name || "?").slice(0, 2).toUpperCase(), avatar: avatarOf(player), isSeed: false };
     }
-    return "À déterminer";
+    const seedRaw = String((m as any)[side+"SeedLabel"] || "");
+    if (seedRaw) {
+      const seed = seedLabelParts(seedRaw);
+      return { label: seed.full, shortLabel: seed.short, avatar: "", isSeed: true };
+    }
+    const loserSource = String((m as any)[side+"FromLoserMatchId"] || "");
+    if (loserSource) {
+      const full = humanSlotLabel(loserSource, matches, "Perdant");
+      return { label: full, shortLabel: `P${(matches.find((entry)=>String(entry.id)===loserSource)?.orderIndex ?? 0) + 1}`, avatar: "", isSeed: true };
+    }
+    const feeder = side === "a" ? String(m.aFromMatchId || "") : String(m.bFromMatchId || "");
+    if (feeder) {
+      const full = humanSlotLabel(feeder, matches, "Vainqueur");
+      return { label: full, shortLabel: `M${(matches.find((entry)=>String(entry.id)===feeder)?.orderIndex ?? 0) + 1}`, avatar: "", isSeed: true };
+    }
+    return { label: "À déterminer", shortLabel: "?", avatar: "", isSeed: true };
   };
-  const avatar=(p:any)=>p?.avatarDataUrl||p?.avatarUrl||p?.avatar||"";
+
+  const compactSlot = (info: SlotInfo) => (
+    <span
+      className={`mss-bracket-avatar ${info.isSeed ? "mss-bracket-avatar--seed" : ""}`}
+      title={info.label}
+      style={compact ? {
+        width: 42,
+        height: 42,
+        borderRadius: "50%",
+        border: `1px solid ${info.isSeed ? "rgba(255,207,115,.48)" : "rgba(255,255,255,.16)"}`,
+        background: info.isSeed ? "linear-gradient(180deg,rgba(58,42,10,.92),rgba(15,10,3,.98))" : "linear-gradient(180deg,rgba(19,32,47,.95),rgba(6,12,20,.98))",
+        boxShadow: info.isSeed ? "0 0 18px rgba(255,207,115,.14)" : "0 0 16px rgba(79,180,255,.12)",
+        display: "grid",
+        placeItems: "center",
+        overflow: "hidden",
+        color: info.isSeed ? "#ffd98c" : "#fff",
+        fontWeight: 900,
+        fontSize: info.isSeed ? 10 : 11,
+      } : undefined}
+    >
+      {info.avatar ? <img src={info.avatar} alt={info.label} style={{width:"100%",height:"100%",objectFit:"cover"}}/> : <span>{info.shortLabel}</span>}
+    </span>
+  );
+
   const card=(m:TournamentMatch)=>{
-    const a=playersById[String(m.aPlayerId||"")],b=playersById[String(m.bPlayerId||"")];
+    const a=slotInfo(m,"a");
+    const b=slotInfo(m,"b");
     const sc=m.status==="done"?getScore(m):null;
-    const side=(p:any,s:"a"|"b")=>{
-      const label=p?String(p.name||"?"):feederText(m,s);
-      return <span className={`mss-bracket-avatar ${p?"":"mss-bracket-avatar--seed"}`} title={label}>
-        {avatar(p)?<img src={avatar(p)} alt={label}/>:p?<span>{String(p.name||"?").slice(0,1).toUpperCase()}</span>:<small>{label}</small>}
-      </span>;
-    };
+    if (compact) {
+      return <button type="button" key={m.id} onClick={()=>onOpenMatch(m)}
+        aria-label={`${a.label} ${sc?`${sc.a} à ${sc.b}`:"contre"} ${b.label} — détail du match`}
+        title={`${a.label} ${sc?`${sc.a} – ${sc.b}`:"VS"} ${b.label}`}
+        style={{
+          width: "100%",
+          height: "100%",
+          borderRadius: 999,
+          border: "1px solid rgba(255,255,255,.08)",
+          background: "rgba(4,10,19,.42)",
+          display: "grid",
+          gridTemplateColumns: "1fr auto 1fr",
+          alignItems: "center",
+          gap: 10,
+          padding: "4px 8px",
+          cursor: "pointer",
+        }}>
+          <div style={{display:"flex",justifyContent:"flex-start",alignItems:"center",gap:6,minWidth:0}}>{compactSlot(a)}<small style={{color:"#d6e2ef",fontSize:10,fontWeight:800,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{a.isSeed ? a.shortLabel : a.label}</small></div>
+          <strong style={{fontSize:sc?16:12,color:sc?"#ffcf73":"#9ab0c5",whiteSpace:"nowrap"}}>{sc?`${sc.a}–${sc.b}`:"VS"}</strong>
+          <div style={{display:"flex",justifyContent:"flex-end",alignItems:"center",gap:6,minWidth:0}}><small style={{color:"#d6e2ef",fontSize:10,fontWeight:800,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{b.isSeed ? b.shortLabel : b.label}</small>{compactSlot(b)}</div>
+        </button>;
+    }
+    const side=(info:SlotInfo,s:"a"|"b") => <span className={`mss-bracket-avatar ${info.isSeed?"mss-bracket-avatar--seed":""}`} title={info.label}>
+      {info.avatar ? <img src={info.avatar} alt={info.label}/> : info.isSeed ? <small>{info.label}</small> : <span>{String(info.label||"?").slice(0,1).toUpperCase()}</span>}
+    </span>;
     return <button type="button" key={m.id} onClick={()=>onOpenMatch(m)}
       className={`mss-bracket-duel ${sc?"mss-bracket-duel--score":"mss-bracket-duel--vs"} ${sport==="darts"?"":"mss-bracket-duel--neutral"}`}
-      aria-label={`${a?.name||feederText(m,"a")} ${sc?`${sc.a} à ${sc.b}`:"contre"} ${b?.name||feederText(m,"b")} — détail du match`}>
+      aria-label={`${a.label} ${sc?`${sc.a} à ${sc.b}`:"contre"} ${b.label} — détail du match`}>
       {side(a,"a")}
-      {sc?<strong className="mss-bracket-score">{sc.a} – {sc.b}</strong>:<span className="mss-bracket-score mss-bracket-score--empty" aria-hidden="true"/>}
+      {sc?<strong className="mss-bracket-score">{sc.a} – {sc.b}</strong>:<span className="mss-bracket-score mss-bracket-score--empty" aria-hidden="true">VS</span>}
       {side(b,"b")}
     </button>;
   };
@@ -118,7 +199,7 @@ export default function TournamentBracketStrip({matches, playersById, getScore, 
     <div className="mss-bracket-tree-viewport" style={{height:Math.min(560,totalHeight+18)}}>
       <div className="mss-bracket-tree-canvas" style={{height:totalHeight,width:"100%"}}>
         <svg className="mss-bracket-tree-lines" viewBox={`0 0 ${width} ${totalHeight}`} preserveAspectRatio="none" aria-hidden="true">
-          {links.map(({key,d})=><path key={key} d={d} fill="none" stroke={accent} strokeOpacity=".52" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>)}
+          {links.map(({key,d})=><path key={key} d={d} fill="none" stroke={accent} strokeOpacity=".52" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>) }
         </svg>
         {visible.flatMap(({entries,round},pos)=>entries.map((m,i)=><div key={`${round}-${m.id}`} className="mss-bracket-tree-cell" style={{left:pos*colWidth+8,width:colWidth-16,top:centerY(pos,i)-rowHeight/2,height:rowHeight}}>{card(m)}</div>))}
       </div>

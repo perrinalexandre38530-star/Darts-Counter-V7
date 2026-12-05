@@ -16,7 +16,7 @@ export default function QuickBobs27Config({ onBack, onStart }: Props) {
     const playersList = names.slice(0, count).map((value, i) => ({
       id: `${sessionId}-p${i + 1}`, profileId: null, temporaryPlayerId: `${sessionId}-p${i + 1}`,
       isTemporary: true, isBot: false, name: value.trim() || `J${i + 1}`,
-      avatarDataUrl: quickPartyAvatar(i, sessionId), avatarUrl: quickPartyAvatar(i, sessionId), dartSetId: null,
+      avatarDataUrl: quickPartyAvatar(i, sessionId, value), avatarUrl: quickPartyAvatar(i, sessionId, value), dartSetId: null,
     }));
     const ordered = [...playersList];
     if (randomOrder) for (let i = ordered.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ordered[i], ordered[j]] = [ordered[j], ordered[i]]; }

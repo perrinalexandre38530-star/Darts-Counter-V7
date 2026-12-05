@@ -117,6 +117,7 @@ type DartSetsMeta = {
   // Les snapshots IDB/NAS/appStore peuvent encore apporter des images, mais ils ne
   // doivent plus écraser scope/profileId/isFavorite juste après une modification.
   mutationLocks?: Record<string, DartSetMutationLock>;
+  favoriteEditedProfiles?: Record<string, boolean>;
 };
 
 function s(value: any): string {
@@ -1591,6 +1592,8 @@ function collectSelectableOwnerIds(set: any): string[] {
   return uniqStrings([
     set?.profileId,
     set?.profile_id,
+    set?.ownerId,
+    set?.userProfileId,
     set?.ownerProfileId,
     set?.localProfileId,
     set?.linkedTargetLocalProfileId,
@@ -1995,13 +1998,31 @@ function withSelectorPublicFallback(visible: DartSet[], _all: DartSet[], reason:
 // API publique
 // -------------------------------------------------------------
 
+// Anciennes sauvegardes stockaient le favori sur le profil et non sur le set.
+function legacyProfileFavoriteId(profileId: string): string {
+  const aliases = collectStrictProfileIds(profileId);
+  const store = appStoreSnapshot();
+  const profiles = Array.isArray(store?.profiles) ? store.profiles : [];
+  const profile = profiles.find((p: any) => aliases.has(s(p?.id)));
+  return s(profile?.favoriteDartSetId ?? profile?.privateInfo?.favoriteDartSetId ?? profile?.privateInfo?.preferredDartSetId);
+}
+
 export function isDartSetFavoriteForProfile(set: any, profileId: string): boolean {
   const pid = s(profileId);
-  if (!set || !pid) return false;
-  const favorites = new Set(readFavoriteProfileIds(set));
-  if (!favorites.size) return false;
+  if (!set || !pid || !profileCanSeeDartSet(set, pid)) return false;
   const aliases = collectStrictProfileIds(pid);
-  return Array.from(aliases).some((id) => favorites.has(id));
+  const hasFavorite = (item: any) => readFavoriteProfileIds(item).some(id => aliases.has(id));
+  if (hasFavorite(set)) return true;
+  if (loadAll().some(item => profileCanSeeDartSet(item, pid) && hasFavorite(item))) return false;
+  const edited = readMeta().favoriteEditedProfiles || {};
+  if (Array.from(aliases).some(id => edited[id])) return false;
+  return dartSetMatchesAnyId(set, legacyProfileFavoriteId(pid));
+}
+
+export function getDartSetOwnerProfileId(set: DartSet, profiles: Array<{id: string}>): string | undefined {
+  if (!set || effectiveDartSetScope(set) !== "private") return undefined;
+  const matches = profiles.filter(p => profileCanSeeDartSet(set, s(p.id)));
+  return matches.length === 1 ? s(matches[0].id) : undefined;
 }
 
 function dartSetNeedsDedicatedR2Media(set: any): boolean {
@@ -2746,13 +2767,19 @@ export function assignPreferredDartSetToProfile(profileId: string, dartSetId?: D
     changes.push([set, updated]);
     return updated;
   });
-  if (!changed) return true;
   const previousMeta = readMeta();
+  const legacyId = legacyProfileFavoriteId(pid);
+  if (!changed && !legacyId) return true;
   for (const [before, after] of changes) rememberMutationLock(before, after, "assignPreferred");
   const ok = savePrimary(next, "assignPreferred");
   if (!ok) writeMeta(previousMeta);
   if (ok) {
-    profileSelectorCache.delete(pid);
+    const meta = readMeta();
+    writeMeta({ ...meta, favoriteEditedProfiles: { ...meta.favoriteEditedProfiles, ...Object.fromEntries(Array.from(aliases).map(id => [id, true])) } });
+    try {
+      (window as any).__appStore?.update?.((st: any) => ({ ...st, profiles: (st.profiles || []).map((p: any) => aliases.has(s(p.id)) ? { ...p, favoriteDartSetId: target?.id || null, privateInfo: p.privateInfo ? { ...p.privateInfo, favoriteDartSetId: target?.id || null, preferredDartSetId: target?.id || null } : p.privateInfo } : p) }));
+    } catch {}
+    invalidateLoadAllCache();
     try { window.dispatchEvent(new CustomEvent("dc-dartsets-updated", { detail: { reason: "assign-preferred", profileId: pid, dartSetId: target?.id || null } })); } catch {}
   }
   return ok;

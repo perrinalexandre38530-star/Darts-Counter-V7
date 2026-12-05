@@ -12,3 +12,19 @@ api.replaceAllDartSets([mk('a','public','global',{favoriteProfileIds:['p1']}),mk
 win.__appStore.store.dartSets.push(mk('d','public','global',{favoriteProfileIds:['p1']}));win.dispatchEvent(new Event('dc-dartsets-updated'));eq(fav('p1'),undefined);eq(api.assignPreferredDartSetToProfile('p1','d'),true);eq(fav('p1'),'d');eq(fav('p2'),'a');
 const original=codec.safeLocalStorageSetJson;codec.safeLocalStorageSetJson=(k,v)=>k==='dc_dart_sets_v1'?false:original(k,v);eq(api.assignPreferredDartSetToProfile('p1','a'),false);codec.safeLocalStorageSetJson=original;win.dispatchEvent(new Event('dc-dartsets-updated'));eq(fav('p1'),'d');eq(fav('p2'),'a');
 console.log('PASS: stale snapshot, recovery public, write failure');
+// V38: bibliothèque globale, propriétaire différent du profil courant, ancien lien profil.
+win.__appStore.store.profiles.push({id:'ninja',localProfileId:'old-ninja',favoriteDartSetId:'alex'});
+ls.setItem('dc_dart_sets_v1',JSON.stringify([mk('alex','private','old-ninja',{favoriteProfileIds:[]}),mk('public2')]));
+win.dispatchEvent(new Event('dc-dartsets-updated'));
+const alex=api.getAllSelectableDartSets().find(s=>s.id==='alex');
+eq(api.getDartSetOwnerProfileId(alex,[{id:'p1'},{id:'ninja'}]),'ninja');
+eq(fav('ninja'),'alex');eq(fav('p1'),undefined);
+eq(api.getDartSetsForProfile('p1').some(s=>s.id==='alex'),false);
+eq(api.getDartSetsForProfile('ninja').find(s=>s.id==='alex').isFavorite,true);
+eq(api.setFavoriteDartSet('ninja','alex'),true);eq(fav('ninja'),undefined);
+eq(win.__appStore.store.profiles.find(p=>p.id==='ninja').favoriteDartSetId,null);
+win.__appStore.store.profiles.find(p=>p.id==='ninja').favoriteDartSetId='alex';
+win.dispatchEvent(new Event('dc-dartsets-updated'));eq(fav('ninja'),undefined);
+eq(api.setFavoriteDartSet('ninja','alex'),true);eq(fav('ninja'),'alex');
+eq(api.assignPreferredDartSetToProfile('ninja','public2'),true);eq(fav('ninja'),'public2');
+console.log('PASS V38: private owner alias, legacy profile favorite, selector, removal, stale pointer, reassignment');

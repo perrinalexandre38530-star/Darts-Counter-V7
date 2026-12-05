@@ -107,7 +107,7 @@ export default function QuickIndependentDartsConfig({ modeId, onBack, go }: {mod
   const players = () => names.slice(0, count).map((value, i) => ({
     id: `${session}-p${i + 1}`, profileId: null, temporaryPlayerId: `${session}-p${i + 1}`,
     isTemporary: true, isBot: false, name: value.trim() || `J${i + 1}`,
-    avatarDataUrl: quickPartyAvatar(i, session), avatarUrl: quickPartyAvatar(i, session), dartSetId: null,
+    avatarDataUrl: quickPartyAvatar(i, session, value), avatarUrl: quickPartyAvatar(i, session, value), dartSetId: null,
   }));
   const quickMeta={quickParty:true,partyMode:"quick",temporaryParticipants:true,profileStatsDeferred:true};
 

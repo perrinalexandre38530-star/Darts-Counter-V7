@@ -13,7 +13,7 @@ export default function QuickBattleRoyaleConfig({ go, onBack }: { go: (route: st
   function start() {
     const players = names.slice(0, count).map((n, i) => ({ id: `${session}-p${i + 1}`, temporaryPlayerId: `${session}-p${i + 1}`, profileId: null,
       isTemporary: true, isBot: false, name: n.trim() || `J${i + 1}`,
-      avatarDataUrl: quickPartyAvatar(i, session), avatarUrl: quickPartyAvatar(i, session) }));
+      avatarDataUrl: quickPartyAvatar(i, session, n), avatarUrl: quickPartyAvatar(i, session, n) }));
     const meta = { quickParty: true, partyMode: "quick", temporaryParticipants: true, profileStatsDeferred: true };
     go("battle_royale_play", { ...meta, matchId: session, config: { ...meta, players, lives,
       dartsPerTurn: 3, eliminationRule: rule, missLimit: 6, sfxEnabled: false, voiceEnabled: false } });

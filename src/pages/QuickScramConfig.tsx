@@ -17,7 +17,7 @@ export default function QuickScramConfig({ go, onBack }: { go: (route: string, p
   function start() {
     const players = names.slice(0, count).map((name, i) => ({
       id: `${session}-p${i + 1}`, temporaryPlayerId: `${session}-p${i + 1}`, profileId: null, isTemporary: true, isBot: false,
-      name: name.trim() || `J${i + 1}`, avatarDataUrl: quickPartyAvatar(i, session), avatarUrl: quickPartyAvatar(i, session),
+      name: name.trim() || `J${i + 1}`, avatarDataUrl: quickPartyAvatar(i, session, name), avatarUrl: quickPartyAvatar(i, session, name),
     }));
     const a = players.filter((_, i) => i % 2 === 0), b = players.filter((_, i) => i % 2 === 1);
     const teams = [{ id: `${session}-a`, name: "ÉQUIPE A", side: "A", playerIds: a.map(p => p.id) },

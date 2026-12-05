@@ -117,8 +117,8 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
         temporaryPlayerId: id,
         isTemporary: true,
         name,
-        avatarDataUrl: quickPartyAvatar(idx, sessionId),
-        avatarUrl: quickPartyAvatar(idx, sessionId),
+        avatarDataUrl: quickPartyAvatar(idx, sessionId, name),
+        avatarUrl: quickPartyAvatar(idx, sessionId, name),
         dartSetId: null,
       };
     });
