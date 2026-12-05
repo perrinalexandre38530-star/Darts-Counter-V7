@@ -75,6 +75,7 @@ export function createTournamentDraft(opts: {
   stages: TournamentStage[];
   viewKind: TournamentViewKind;
   repechage?: Tournament["repechage"];
+  meta?: Record<string, any>;
 }): Tournament {
   const t = now();
   const id = uid("tour");
@@ -88,6 +89,9 @@ export function createTournamentDraft(opts: {
     ownerProfileId: opts.ownerProfileId ?? null,
     players: opts.players || [],
     viewKind: opts.viewKind,
+    // La configuration complète passée par TournamentCreate doit être conservée
+    // AVANT buildInitialMatches (chapeaux, classements, matchs de classement…).
+    meta: opts.meta ? { ...opts.meta } : {},
     repechage: opts.repechage ? { enabled: !!opts.repechage.enabled, ...opts.repechage } : { enabled: false },
     stages: (opts.stages || []).map((s, i) => ({
       ...s,
@@ -260,6 +264,59 @@ function buildSingleElimBracket(opts: {
   }
 
   return matches;
+}
+
+/** Optional classification tournament for players eliminated at the same KO round.
+ * Example: two semifinal losers play for 3rd, four quarterfinal losers fight for 5th.
+ * Their results never affect qualification to the main bracket. */
+function appendPlacementBrackets(tour: Tournament, matches: TournamentMatch[], mainStageIndex: number) {
+  const requested = Array.isArray((tour.meta as any)?.placementPlaces) ? (tour.meta as any).placementPlaces.map(Number) : [];
+  if (!requested.length) return;
+  const main = matches.filter(m => m.phase === 'ko' && m.stageIndex === mainStageIndex);
+  for (const round of Array.from(new Set(main.map(m => m.roundIndex))).sort((a,b)=>a-b)) {
+    const sources = main.filter(m => m.roundIndex === round).sort((a,b)=>a.orderIndex-b.orderIndex);
+    const place = sources.length + 1;
+    if (sources.length < 2 || !requested.includes(place)) continue;
+    const seeded = Array.from({length:sources.length},()=>TBD);
+    const bracket = buildSingleElimBracket({tournamentId:tour.id,stageIndex:tour.stages.length + place,
+      phase:'placement',playerIds:seeded,seeding:'manual',createdAt:now()});
+    const first=bracket.filter(m=>m.roundIndex===0).sort((a,b)=>a.orderIndex-b.orderIndex);
+    for (let i=0;i<first.length;i++) {
+      const a=sources[i*2],b=sources[i*2+1];
+      (first[i] as any).aFromLoserMatchId=a?.id||null;
+      (first[i] as any).bFromLoserMatchId=b?.id||null;
+    }
+    bracket.forEach(m => {(m as any).placementRank=place;});
+    matches.push(...bracket);
+  }
+}
+
+/** A two-step consolation: preliminary consolation winners cross with losers
+ * from the FIRST main KO round; no semifinal/final losers are injected. */
+function appendConsolationReentry(tour: Tournament, matches: TournamentMatch[], stageIndex: number,
+  maxEliminatedFromPools: number, mainStageIndex: number) {
+  const mainR0=matches.filter(m=>m.stageIndex===mainStageIndex && m.phase==='ko' && m.roundIndex===0).sort((a,b)=>a.orderIndex-b.orderIndex);
+  // 4 main KO matches = quarter-final: latest allowed reentry in this model.
+  if(mainR0.length<4) return false;
+  const prelimSize=pow2Ceil(Math.max(2,maxEliminatedFromPools));
+  const prelim=buildSingleElimBracket({tournamentId:tour.id,stageIndex,phase:'repechage',
+    playerIds:Array.from({length:prelimSize},()=>TBD),seeding:'manual',createdAt:now()})
+    .filter(m=>m.roundIndex===0).sort((a,b)=>a.orderIndex-b.orderIndex);
+  const requiredSlots=2*Math.max(prelim.length,mainR0.length);
+  const merge=buildSingleElimBracket({tournamentId:tour.id,stageIndex,phase:'repechage',
+    playerIds:Array.from({length:requiredSlots},()=>TBD),seeding:'manual',createdAt:now()});
+  const first=merge.filter(m=>m.roundIndex===0).sort((a,b)=>a.orderIndex-b.orderIndex);
+  first.forEach((m,index)=>{
+    const qualifier=prelim[index];
+    const loser=mainR0[index];
+    m.aPlayerId=qualifier?TBD:BYE;
+    m.bPlayerId=loser?TBD:BYE;
+    if(qualifier){m.aFromMatchId=qualifier.id;qualifier.nextMatchId=m.id;qualifier.nextSlot='a';(m as any).aSeedLabel='Gagnant 1er tour consolante';}
+    if(loser){(m as any).bFromLoserMatchId=loser.id;(m as any).bSeedLabel='Éliminé 1er tour principal';}
+  });
+  merge.forEach(m=>{m.roundIndex+=1;m.orderIndex+=prelim.length;});
+  matches.push(...prelim,...merge);
+  return true;
 }
 
 /* -------------------------------------------
@@ -499,6 +556,7 @@ export function buildInitialMatches(tour: Tournament): TournamentMatch[] {
         createdAt: t,
       })
     );
+    appendPlacementBrackets(tour,out,0);
     return applyAutoProgress(tour, out);
   }
 
@@ -577,16 +635,30 @@ export function buildInitialMatches(tour: Tournament): TournamentMatch[] {
       }).map((m) => m)
     );
 
+    // Expose the planned cross-group seed positions BEFORE group matches finish.
+    // The real IDs replace __TBD__ after group rankings; no fake participant ID.
+    if (qualifiers === 2 && groups > 1) {
+      const firstRoundKO=out.filter(m=>m.phase==='ko' && m.stageIndex===1 && m.roundIndex===0)
+        .sort((a,b)=>a.orderIndex-b.orderIndex);
+      firstRoundKO.forEach((match,index)=>{
+        (match as any).aSeedLabel=`1er poule ${String.fromCharCode(65+index%groups)}`;
+        (match as any).bSeedLabel=`2e poule ${String.fromCharCode(65+(index+1)%groups)}`;
+      });
+    }
+
     // Consolante KO is a reserved bracket until all group results are known.
     // Consolante championship (round-robin) fixtures are generated only once
     // the final ranked entrants are known. Both phases remain isolated from KO.
     if (tour.repechage?.enabled && tour.repechage.format !== "round_robin") {
       const maxEntrants = Math.max(2, players.length - groups * qualifiers);
       const repSlots = Array.from({ length: pow2Ceil(maxEntrants) }, () => TBD);
-      out.push(...buildSingleElimBracket({
-        tournamentId, stageIndex: 2, phase: "repechage",
-        playerIds: repSlots, seeding: "random", createdAt: t,
-      }));
+      const reentry=String(tour.repechage?.reentryFromMain||'none')==='first_round';
+      if(!reentry || !appendConsolationReentry(tour,out,2,maxEntrants,1)) {
+        out.push(...buildSingleElimBracket({
+          tournamentId, stageIndex: 2, phase: "repechage",
+          playerIds: repSlots, seeding: "random", createdAt: t,
+        }));
+      }
     }
 
     // auto BYE RR + propagate
@@ -608,6 +680,7 @@ export function buildInitialMatches(tour: Tournament): TournamentMatch[] {
       }
     }
 
+    appendPlacementBrackets(tour,out,1);
     return applyAutoProgress(tour, out);
   }
 
@@ -662,16 +735,23 @@ function applyLoserToRepechageIfFeeder(matches: TournamentMatch[], m: Tournament
   if (!l) return;
 
   for (const target of matches) {
-    if (String(target.phase) !== "repechage") continue;
-
-    if (String(target.aFromMatchId || "") === mid) {
+    if (String(target.phase) !== "repechage" && String(target.phase) !== "placement") continue;
+    if (String(target.status) !== "pending") continue;
+    if (String((target as any).aFromLoserMatchId || "") === mid) {
+      if (!target.aPlayerId || isTbdId(target.aPlayerId)) {target.aPlayerId=l;target.updatedAt=now();}
+    }
+    if (String((target as any).bFromLoserMatchId || "") === mid) {
+      if (!target.bPlayerId || isTbdId(target.bPlayerId)) {target.bPlayerId=l;target.updatedAt=now();}
+    }
+    // Legacy losers bracket (double elimination) uses these slots as loser feeders.
+    if (String(target.aFromMatchId || "") === mid && String(target.phase) === 'repechage' && String(m.phase)==='ko') {
       const cur = String(target.aPlayerId || "");
       if (!cur || isTbdId(cur)) {
         target.aPlayerId = l;
         target.updatedAt = now();
       }
     }
-    if (String(target.bFromMatchId || "") === mid) {
+    if (String(target.bFromMatchId || "") === mid && String(target.phase) === 'repechage' && String(m.phase)==='ko') {
       const cur = String(target.bPlayerId || "");
       if (!cur || isTbdId(cur)) {
         target.bPlayerId = l;

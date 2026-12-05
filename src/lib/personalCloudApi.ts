@@ -1,5 +1,5 @@
 import { registerPlugin } from "@capacitor/core";
-import { apiDelete, apiGet, apiGetBytes, apiPost, buildApiUrl, ensurePublicAccountAccessToken } from "./apiClient";
+import { apiDelete, apiGet, apiGetBytes, apiPost, buildApiUrl, ensurePersonalCloudAccessToken } from "./apiClient";
 import { getRuntimePlatform } from "./nativePlatform";
 
 export type PersonalCloudProvider = "google_drive" | "onedrive" | "dropbox";
@@ -9,8 +9,10 @@ export type PersonalCloudTransferProgress = (percent: number, message: string, l
 const PROVIDERS: PersonalCloudProvider[] = ["google_drive", "onedrive", "dropbox"];
 export function isPersonalCloudProvider(v: unknown): v is PersonalCloudProvider { return PROVIDERS.includes(String(v) as PersonalCloudProvider); }
 
-export async function getPersonalCloudStatus(provider: PersonalCloudProvider): Promise<PersonalCloudStatus> {
-  return apiGet(`/account/personal-cloud/${provider}/status`) as any;
+export async function getPersonalCloudStatus(provider: PersonalCloudProvider, manual = false): Promise<PersonalCloudStatus> {
+  const result: any = await apiGet(`/account/personal-cloud/${provider}/status`, manual ? { manual: true, timeoutMs: 30_000 } : undefined);
+  if (manual && (result?.skipped || result?.ok === false || typeof result?.configured !== "boolean")) throw new Error(result?.error || result?.code || "Statut cloud non confirmé par le serveur.");
+  return result;
 }
 
 const NATIVE_CLOUD_CALLBACK_URL = "multisportsscoring://cloud/callback";
@@ -175,7 +177,7 @@ async function waitForNativePersonalCloudCallback(provider: PersonalCloudProvide
     if (result?.provider === provider) {
       try { localStorage.removeItem(PERSONAL_CLOUD_CALLBACK_KEY); } catch {}
       if (!result.ok) throw new Error(result.message || `Autorisation ${personalCloudProviderLabel(provider)} refusée ou interrompue.`);
-      const status = await getPersonalCloudStatus(provider);
+      const status = await getPersonalCloudStatus(provider, true);
       if (!status.connected) throw new Error(`Le retour OAuth a été reçu, mais ${personalCloudProviderLabel(provider)} n'est pas encore connecté.`);
       return;
     }
@@ -191,7 +193,7 @@ export async function connectPersonalCloud(provider: PersonalCloudProvider): Pro
     : typeof window !== "undefined"
       ? window.location.href.split("#")[0] + "#/settings/storage"
       : "";
-  const res: any = await apiGet(`/account/personal-cloud/${provider}/connect-url?returnTo=${encodeURIComponent(returnTo)}`);
+  const res: any = await apiGet(`/account/personal-cloud/${provider}/connect-url?returnTo=${encodeURIComponent(returnTo)}`, { manual: true, timeoutMs: 30_000 });
   if (!res?.url) throw new Error(res?.error || "Connexion cloud indisponible.");
 
   if (nativeAndroid) {
@@ -340,7 +342,7 @@ async function uploadPersonalCloudRawJob(
     unsupported.code = `raw_${code}_unsupported`;
     throw unsupported;
   }
-  const token = await ensurePublicAccountAccessToken();
+  const token = await ensurePersonalCloudAccessToken();
   if (!token) throw new Error(`Session MULTISPORTS indisponible pour ${label}.`);
 
   const compactMeta = {

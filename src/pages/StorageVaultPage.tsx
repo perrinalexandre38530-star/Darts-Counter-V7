@@ -3909,7 +3909,7 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
         }
 
         if (isPersonalCloudProvider(destination)) {
-          const status = await getPersonalCloudStatus(destination);
+          const status = await getPersonalCloudStatus(destination, true);
           if (!status.configured) throw new Error(`${personalCloudProviderLabel(destination)} n'est pas encore configuré côté serveur.`);
           if (!status.connected) {
             // OAuth exige une navigation utilisateur : on prépare l'URL puis la
@@ -3926,10 +3926,10 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
           const uploadResult = await uploadPersonalCloudSnapshot(destination, prepared.snapshotJson, {
             summary: prepared.summary, exportedAt: new Date().toISOString(), rawSizeBytes: prepared.bytes, engine: "personal-cloud-v2",
           }, (percent, message) => report(percent, message));
-          if (uploadResult?.ok === false) throw new Error(uploadResult?.error || `Échec de l'envoi ${personalCloudProviderLabel(destination)}.`);
+          if (uploadResult?.ok !== true) throw new Error(uploadResult?.error || `Échec de l'envoi ${personalCloudProviderLabel(destination)}.`);
           report(92, "Vérification du cloud personnel…");
-          const verifiedMeta = await getPersonalCloudBackupMeta(destination);
-          if (!verifiedMeta) throw new Error(`${personalCloudProviderLabel(destination)} n'a pas confirmé la sauvegarde après l'envoi.`);
+          const verifiedMeta = uploadResult?.backup;
+          if (!verifiedMeta?.id && !verifiedMeta?.backupId) throw new Error(`${personalCloudProviderLabel(destination)} : identifiant du fichier écrit absent.`);
           report(99, "Sauvegarde cloud confirmée.");
           finishBackupPerf({ ok: true, bytes: prepared.bytes, count: Number(prepared.summary.matches || 0) });
           return { message: `Sauvegarde ${personalCloudProviderLabel(destination)} terminée et vérifiée en ${elapsed()} · ${prepared.summary.matches} partie(s) · ${prepared.summary.profiles} profil(s).` };

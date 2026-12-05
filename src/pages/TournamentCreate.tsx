@@ -2020,6 +2020,8 @@ const petanqueTeamsReady = React.useMemo(() => {
   const [groupPots, setGroupPots] = React.useState<CompetitionPot[] | null>(null);
   const [repechageEnabled, setRepechageEnabled] = React.useState(false);
   const [consolationFormat, setConsolationFormat] = React.useState<"single_elim" | "round_robin">("single_elim");
+  const [consolationReentryMode,setConsolationReentryMode] = React.useState<"none" | "first_round">("none");
+  const [classificationPlaces,setClassificationPlaces] = React.useState<number[]>([]);
   const [consolationEntry, setConsolationEntry] = React.useState<"all" | "last_per_group">("all");
   const [consolationBottom, setConsolationBottom] = React.useState(1);
   const [consolationDraw, setConsolationDraw] = React.useState<"random" | "by_group" | "by_rank">("by_group");
@@ -2040,6 +2042,7 @@ const petanqueTeamsReady = React.useMemo(() => {
     format: consolationFormat, entryMode: consolationEntry,
     bottomPerGroup: consolationBottom, draw: consolationDraw,
     rounds: consolationRounds, name: consolationName.trim() || "Consolante",
+    reentryFromMain: consolationFormat==='single_elim'?consolationReentryMode:'none',
     bestOf: consolationBestOf,
     timeVictory: { mode: consolationTimerMode, durationSeconds: consolationTimerMinutes * 60, unit: consolationTimerUnit },
     finishMode: consolationMatchRules,
@@ -3088,6 +3091,7 @@ async function createTournament() {
       qualifiersPerGroup: Math.floor(Number(qualifiersPerGroup) || 0),
       poolStandingsRules: { ...poolStandingsRules },
       consolation: consolationConfig,
+      placementPlaces: classificationPlaces.slice().sort((a,b)=>a-b),
       bracketAuto: !!bracketAuto,
       bracketTarget: Math.floor(numFromText(bracketTarget)) || 0,
       desiredSize: desiredSize || 0,
@@ -5097,6 +5101,8 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
       cons_format: ["Format de la Consolante", "Élimination directe : un perdant sort à chaque match, avec éventuelles exemptions. Championnat : tous les joueurs retenus se rencontrent une ou deux fois selon Aller simple ou Aller / retour."],
       cons_draw: ["Conditions d'affrontement", "Poules différentes : évite autant que possible une revanche au premier tour. Têtes de série : mieux classés contre moins bien classés. Même poule : privilégie des retrouvailles entre anciens adversaires. Tirage libre : aléatoire. Dans un championnat, tous s'affrontent et ce choix joue seulement sur l'ordre des matchs."],
       cons_standings: ["Classement Consolante", "Barème victoire / nul / défaite, classement et départage entièrement séparés des poules principales. Uniquement disponible en Consolante championnat."],
+      cons_reentry: ["Deuxième chance en consolante", "Les éliminés du premier tour du tableau principal rencontrent les vainqueurs du premier tour de consolante. Aucun retour possible en tableau principal. Accessible à partir de quatre rencontres au premier tour principal (quarts au plus tard)."],
+      placement_places: ["Matchs de classement", "Une branche indépendante reçoit les perdants du tour concerné : deux demi-finalistes éliminés jouent pour la 3e place, quatre quart-de-finalistes éliminés jouent un mini-tableau pour la 5e, etc. Les résultats n’affectent jamais la finale."],
       time_victory: ["Victoire au chrono", "Durée de 3 à 60 minutes par rencontre X01. Les joueurs jouent des volées de trois fléchettes ; chaque volée ajoute ses points au total. Le chrono est démarré par l'arbitre et peut être mis en pause. Quand il expire, le plus haut total gagne. En cas d'égalité, un tir au Bull départage les joueurs ; aucun match nul n'est enregistré."],
       cons_timer: ["Consolante · chrono par leg ou set", "Reprendre les réglages du tournoi, désactiver le chrono ou utiliser une limite indépendante par leg ou set. Le BO Consolante est toujours réglable séparément. Chaque manche chronométrée possède son propre compteur."],
       cons_matches: ["Format des matchs Consolante", "Best-of : nombre de manches prévu pour chaque rencontre de Consolante. Même BO reprend le paramètre principal ; BO1, BO3, BO5 ou BO7 le remplacent uniquement pour cette phase."],
@@ -6017,6 +6023,14 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                     <button type="button" className={consolationRounds===2?"selected":""} onClick={()=>setConsolationRounds(2)}>Aller / retour</button>
                   </div>:null}
                 </div>
+                {consolationFormat==='single_elim' ? <div className="mss-comp-consolation-card">
+                  <div className="mss-comp-setting-title"><strong>Repêchage des éliminés du tableau principal</strong><InfoIconButton onClick={()=>openInfo("cons_reentry")}/></div>
+                  <div className="mss-comp-consolation-options">
+                    <button type="button" className={consolationReentryMode==='none'?'selected':''} onClick={()=>setConsolationReentryMode('none')}>Consolante indépendante</button>
+                    <button type="button" className={consolationReentryMode==='first_round'?'selected':''} onClick={()=>setConsolationReentryMode('first_round')}>Deuxième chance après le 1er tour KO</button>
+                  </div>
+                  <p>{consolationReentryMode==='first_round' ? 'Les vainqueurs du premier tour de consolante croisent les perdants du premier tour principal. Pas de retour dans le tableau principal. Activé à partir de 8 qualifiés au tableau KO.' : 'La consolante ne reçoit que les non-qualifiés des poules.'}</p>
+                </div> : null}
                 <div className="mss-comp-consolation-card"><div className="mss-comp-setting-title"><strong>Répartition des participants</strong><InfoIconButton onClick={()=>openInfo("cons_draw")}/></div>
                   <div className="mss-comp-consolation-options">
                     <button type="button" className={consolationDraw==="by_group"?"selected":""} onClick={()=>setConsolationDraw("by_group")}>Poules différentes</button>
@@ -6031,7 +6045,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   <strong>Critère de classement</strong><div className="mss-comp-consolation-options">{([ ["points","Points"],["wins","Victoires"],["difference","Différence de scores"] ] as const).map(([value,label])=><button type="button" key={value} className={consolationStandingsRules.ranking===value?"selected":""} onClick={()=>setConsolationStandingsRules(prev=>({...prev,ranking:value}))}>{label}</button>)}</div>
                   <strong>Départage</strong><div className="mss-comp-consolation-options">{([ ["head_to_head","Confrontations"],["difference","Différence de scores"],["wins","Victoires"],["scored","Scores marqués"] ] as const).map(([value,label])=><button type="button" key={value} className={consolationStandingsRules.tieBreak===value?"selected":""} onClick={()=>setConsolationStandingsRules(prev=>({...prev,tieBreak:value}))}>{label}</button>)}</div>
                 </div> : null}
-                <div className="mss-comp-consolation-info" role="status">La Consolante démarre automatiquement une fois toutes les poules terminées. Ses résultats ne changent ni les qualifiés ni le tableau final principal.</div>
+                <div className="mss-comp-consolation-info" role="status">La Consolante démarre après les poules. Si le repêchage KO est activé, elle accueille également les perdants du premier tour principal ; personne ne revient en finale principale.</div>
               </>:<div className="mss-comp-consolation-info">La compétition conserve uniquement sa phase finale principale.</div>}
             </div>
           </Section>
@@ -6076,6 +6090,14 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
             subtitle="Structure des matchs, chrono, tours et tableau final."
             accent={primary} watermark={kindWatermark}>
             <div className={`mss-comp-match-settings mss-comp-match-settings--compact${format === "groups_ko" && consolationConfig.enabled ? " mss-comp-match-settings--with-consolante" : ""}`}>
+              {(format==='groups_ko'||format==='single_ko') ? <div className="mss-comp-match-placement-config">
+                <div className="mss-comp-setting-title"><strong>Matchs de classement dans la phase finale</strong><InfoIconButton onClick={()=>openInfo('placement_places')}/></div>
+                <div className="mss-comp-consolation-options">
+                  {([3,5,9,17] as const).filter(place=>place<=Math.max(2,Math.pow(2,Math.ceil(Math.log2(Math.max(2,format==='groups_ko'?computedGroups*qualifiersPerGroup:groupPreviewPlayers.length)))))).map(place=><button type="button" key={place} className={classificationPlaces.includes(place)?'selected':''} onClick={()=>setClassificationPlaces(old=>old.includes(place)?old.filter(item=>item!==place):[...old,place])}>{place}e place {classificationPlaces.includes(place)?'✓':''}</button>)}
+                  <button type="button" className={!classificationPlaces.length?'selected':''} onClick={()=>setClassificationPlaces([])}>Aucun</button>
+                </div>
+                <small>3e : perdants des demi-finales · 5e : perdants des quarts · 9e : perdants des huitièmes. Tableaux séparés, sans toucher aux qualifiés.</small>
+              </div> : null}
               {!isPetanque ? (
                 <div className="mss-comp-match-bo">
                   <div className="mss-comp-setting-title"><RowTitle label="Best-of · legs / sets"/><InfoIconButton onClick={()=>openInfo("bestof")}/></div>

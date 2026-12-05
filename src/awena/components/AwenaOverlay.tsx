@@ -346,6 +346,30 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
     window.addEventListener("orientationchange", update);
     return () => { window.cancelAnimationFrame(raf); window.removeEventListener("resize", update); window.removeEventListener("scroll", update, true); window.removeEventListener("orientationchange", update); };
   }, [cricketPlayDock]);
+  // TournamentView owns a real full-width header. Dock the EXISTING Awena help
+  // launcher into its lower-right corner; do not render a fake second avatar.
+  const tournamentViewDock = String(route) === "tournament_view";
+  const [competitionDock, setCompetitionDock] = React.useState<{top:number;right:number}|null>(null);
+  React.useEffect(() => {
+    if (!tournamentViewDock) { setCompetitionDock(null); return; }
+    let raf=0;
+    const update=()=>{
+      const header=document.querySelector<HTMLElement>('.mss-competition-refresh .mss-competition-full-header');
+      if(!header){setCompetitionDock(null);return;}
+      const r=header.getBoundingClientRect();
+      setCompetitionDock(prev=>{
+        const top=Math.round(r.bottom-76);
+        const right=Math.max(0,Math.round(window.innerWidth-r.right+8));
+        return prev?.top===top&&prev?.right===right?prev:{top,right};
+      });
+    };
+    const observer=new MutationObserver(update);
+    observer.observe(document.body,{childList:true,subtree:true});
+    raf=requestAnimationFrame(update);
+    window.addEventListener('resize',update);
+    window.addEventListener('scroll',update,true);
+    return ()=>{observer.disconnect();cancelAnimationFrame(raf);window.removeEventListener('resize',update);window.removeEventListener('scroll',update,true);};
+  },[tournamentViewDock]);
   const awenaLauncherBottom = !inGame && isGameSelectRoute
     ? "calc(env(safe-area-inset-bottom, 0px) + 18px)"
     : 96;
@@ -383,16 +407,16 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
 
   return (
     <>
-      {(!inGame || cricketPlayDock) && (
+      {(!inGame || cricketPlayDock || tournamentViewDock) && (
         <div
           data-mss-floating-control="awena-launcher"
           data-mss-header-docked={landscapeHeaderDocked ? "1" : undefined}
           style={{
             position: "fixed",
-            right: cricketPlayDock && cricketDock ? cricketDock.right : 16,
-            bottom: cricketPlayDock ? "auto" : awenaLauncherBottom,
-            top: cricketPlayDock && cricketDock ? cricketDock.top : undefined,
-            visibility: cricketPlayDock && !cricketDock ? "hidden" : "visible",
+            right: tournamentViewDock && competitionDock ? competitionDock.right : cricketPlayDock && cricketDock ? cricketDock.right : 16,
+            bottom: tournamentViewDock || cricketPlayDock ? "auto" : awenaLauncherBottom,
+            top: tournamentViewDock && competitionDock ? competitionDock.top : cricketPlayDock && cricketDock ? cricketDock.top : undefined,
+            visibility: (cricketPlayDock && !cricketDock) || (tournamentViewDock && !competitionDock) ? "hidden" : "visible",
             width: 74,
             height: 74,
             zIndex: 30040,

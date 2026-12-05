@@ -258,7 +258,7 @@ export type SeedingMode = "random" | "manual" | "by_rating";
 
 export type MatchStatus = "pending" | "playing" | "done";
 
-export type StageRole = "groups" | "ko" | "repechage";
+export type StageRole = "groups" | "ko" | "repechage" | "placement";
 
 // ✅ 4 types demandés
 export type TournamentViewKind = "single_ko" | "double_ko" | "round_robin" | "groups_ko";
@@ -296,6 +296,8 @@ export type TournamentRepechageConfig = {
   kind?: "losers_bracket" | "extra_round" | "custom";
   slotsToKo?: number;
   afterKoRoundIndex?: number;
+  /** Optional second chance: KO opening-round losers cross consolation qualifiers. */
+  reentryFromMain?: "none" | "first_round";
 };
 
 export type TournamentStage = {
@@ -431,6 +433,11 @@ export type TournamentMatch = {
   nextSlot?: "A" | "B" | string | null;
   aFromMatchId?: string | null;
   bFromMatchId?: string | null;
+  /** Source loses into this slot, unlike aFromMatchId/bFromMatchId (winners). */
+  aFromLoserMatchId?: string | null;
+  bFromLoserMatchId?: string | null;
+  /** 3, 5, 9… for optional classification brackets. */
+  placementRank?: number | null;
 
   // ✅ (optionnel) pour filtrer/afficher
   phase?: StageRole;

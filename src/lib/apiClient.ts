@@ -644,6 +644,12 @@ export async function ensurePublicAccountAccessToken(forceRefresh = false): Prom
   return readAccountAccessToken();
 }
 
+/** Même sélection de session que les routes personal-cloud JSON, sans droit NAS supplémentaire. */
+export async function ensurePersonalCloudAccessToken(): Promise<string> {
+  const publicToken = await ensurePublicAccountAccessToken();
+  return publicToken || (activeSessionIsPublicSupabase() ? "" : readNasAccessToken());
+}
+
 /**
  * Jeton technique du BACKEND NAS. Reserve aux routes NAS privees / legacy.
  * Ne doit jamais etre utilise par Google Drive ou personal-cloud.

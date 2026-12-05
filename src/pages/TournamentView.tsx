@@ -62,6 +62,7 @@ import {
 
 import { History } from "../lib/history";
 import { getOnlineCompetition, saveOnlineCompetition, updateOnlineCompetition } from "../lib/tournaments/onlineStore";
+import { getSpectatorTournament, publishSpectatorTournament, syncSpectatorTournament } from "../lib/tournaments/publicSpectator";
 import { listFriends, searchUsers, sendPrivateMessage, type OnlineFriendUser } from "../lib/friendsApi";
 import { useAuthOnline } from "../hooks/useAuthOnline";
 
@@ -812,7 +813,7 @@ function koTourLabel(roundIndex: number, totalRounds: number) {
 function matchPhaseLabel(m: any, viewKind: string, koRoundsCount: number) {
   const phase = String(m?.phase || "");
   const isGroupLike =
-    phase === "groups" || (phase !== "ko" && phase !== "repechage" && typeof m?.groupIndex === "number" && m.groupIndex >= 0);
+    phase === "groups" || (phase !== "ko" && phase !== "repechage" && phase !== "placement" && typeof m?.groupIndex === "number" && m.groupIndex >= 0);
 
   if (isGroupLike) {
     const g = typeof m?.groupIndex === "number" ? m.groupIndex : null;
@@ -821,6 +822,11 @@ function matchPhaseLabel(m: any, viewKind: string, koRoundsCount: number) {
     return [gLabel, `Round ${r + 1}`].filter(Boolean).join(" • ");
   }
 
+  if (phase === "placement") {
+    const rank = Number(m?.placementRank || 3);
+    const round = Number(m?.roundIndex || 0);
+    return `Classement ${rank}e place · T${round+1}`;
+  }
   if (viewKind.includes("ko") || viewKind === "groups_ko") {
     const r = typeof m?.roundIndex === "number" ? m.roundIndex : 0;
     return koTourLabel(r, koRoundsCount);
@@ -833,7 +839,7 @@ function matchPhaseLabel(m: any, viewKind: string, koRoundsCount: number) {
 function matchPhaseShortLabel(m: any, viewKind: string, koRoundsCount: number) {
   const phase = String(m?.phase || "");
   const isGroupLike =
-    phase === "groups" || (phase !== "ko" && phase !== "repechage" && typeof m?.groupIndex === "number" && m.groupIndex >= 0);
+    phase === "groups" || (phase !== "ko" && phase !== "repechage" && phase !== "placement" && typeof m?.groupIndex === "number" && m.groupIndex >= 0);
 
   if (isGroupLike) {
     const g = typeof m?.groupIndex === "number" ? m.groupIndex : null;
@@ -1842,18 +1848,52 @@ function StandingsTable({
   playersById,
   accent = "#7fe2a9",
   averageMode = false,
+  matches = [],
+  dartsMode = false,
 }: {
   rows: any[];
   playersById: Record<string, any>;
   accent?: string;
   averageMode?: boolean;
+  matches?: any[];
+  dartsMode?: boolean;
 }) {
+  const [sortColumn,setSortColumn]=React.useState('rank');
+  const [sortAsc,setSortAsc]=React.useState(false);
+  const dartMetrics=React.useMemo(()=>{
+    const result=new Map<string,{darts:number,points:number}>();
+    const take=(id:any,match:any)=>{
+      const pid=String(id||'');if(!pid||pid.startsWith('__'))return;
+      const summary=match?.resultData?.summary||match?.resultData?.payload?.summary||match?.summary||{};
+      const row=Array.isArray(summary.perPlayer)?summary.perPlayer.find((v:any)=>String(v?.playerId||v?.id||'')===pid):summary.perPlayer?.[pid];
+      const manual=match?.resultData?.payload?.manualVisitScores?.[pid]||summary?.manualVisitScores?.[pid];
+      const n=(v:any)=>Number.isFinite(Number(v))&&Number(v)>0?Number(v):0;
+      // Ne pas supposer trois fléchettes à chaque volée : une finition peut
+      // nécessiter une seule ou deux fléchettes. Les tirs doivent être tracés.
+      const darts=n(row?.dartsThrown ?? row?.darts ?? summary?.dartsByPlayer?.[pid]);
+      const points=n(row?.pointsScored ?? row?.totalScored ?? summary?.totalScoredByPlayer?.[pid]) || (Array.isArray(manual)?manual.reduce((sum:number,v:any)=>sum+n(typeof v==='object'?(v?.total??v?.score??v?.points):v),0):0);
+      const prev=result.get(pid)||{darts:0,points:0};result.set(pid,{darts:prev.darts+darts,points:prev.points+points});
+    };
+    for(const match of matches){if(match?.status!=='done')continue;take(match?.aPlayerId,match);take(match?.bPlayerId,match);}
+    return result;
+  },[matches]);
+  const metricFor=(r:any,k:string)=>{
+    const d=dartMetrics.get(String(r.id))||{darts:0,points:0};
+    const val=k==='rank'?0:k==='darts'?d.darts:k==='ppr'?(d.darts?d.points*3/d.darts:0):k==='played'?getPlayedCount(r):k==='diff'?Number(r.scored||0)-Number(r.conceded||0):Number(r[k]??0);
+    return Number.isFinite(val)?val:0;
+  };
+  const chooseSort=(key:string)=>{setSortColumn(old=>{if(old===key){setSortAsc(v=>!v);return key;}setSortAsc(false);return key;});};
+  const sortButton=(key:string,label:string)=> <button type="button" title={`Trier par ${label}`} onClick={()=>chooseSort(key)} style={{width:'100%',background:'transparent',color:sortColumn===key?accent:'inherit',border:0,padding:0,fontWeight:950,fontSize:9,cursor:'pointer',textAlign:'right',whiteSpace:'nowrap'}}>{label}{sortColumn===key&&key!=='rank'?(sortAsc?' ↑':' ↓'):''}</button>;
   const sortedRows = averageMode ? sortAverageStandingsRows(withPointsAverage(rows || [])) : (rows || []);
   const eligibleRows = averageMode ? sortedRows.filter((r: any) => getPlayedCount(r) >= AVERAGE_STANDINGS_MIN_PLAYED) : sortedRows;
-  const displayRows = averageMode && eligibleRows.length > 0 ? eligibleRows : sortedRows;
+  const baseRows = averageMode && eligibleRows.length > 0 ? eligibleRows : sortedRows;
+  const displayRows = React.useMemo(()=>sortColumn==='rank'?baseRows:baseRows.slice().sort((a:any,b:any)=>{
+    const va=metricFor(a,sortColumn),vb=metricFor(b,sortColumn);
+    return (sortAsc?va-vb:vb-va)||String(a.name||playersById[String(a.id)]?.name||'').localeCompare(String(b.name||playersById[String(b.id)]?.name||''));
+  }),[baseRows,sortColumn,sortAsc,dartMetrics,playersById]);
   const hiddenUnderMin = averageMode && eligibleRows.length > 0 ? Math.max(0, sortedRows.length - eligibleRows.length) : 0;
   const showDelta = !averageMode;
-  const showDraws = !averageMode && displayRows.some((row:any) => typeof row?.draws === "number");
+  const showDraws = !averageMode && !dartsMode && displayRows.some((row:any) => typeof row?.draws === "number");
 
   const thStyle: React.CSSProperties = {
     padding: "8px 6px",
@@ -1905,7 +1945,7 @@ function StandingsTable({
       <table
         style={{
           width: "100%",
-          minWidth: averageMode ? 450 : showDraws ? 462 : 430,
+          minWidth: averageMode ? 450 : dartsMode ? 590 : showDraws ? 462 : 430,
           borderCollapse: "collapse",
           tableLayout: "fixed",
         }}
@@ -1921,6 +1961,8 @@ function StandingsTable({
           {showDraws ? <col style={{ width: 34 }} /> : null}
           <col style={{ width: 38 }} />
           {showDelta ? <col style={{ width: 42 }} /> : null}
+          {dartsMode ? <col style={{ width: 48 }} /> : null}
+          {dartsMode ? <col style={{ width: 53 }} /> : null}
         </colgroup>
         <thead>
           <tr>
@@ -1932,12 +1974,14 @@ function StandingsTable({
                 <span style={{ display: "inline-flex", justifyContent: "flex-end", width: "100%" }}><PodiumHeaderIcon color={accent} /></span>
               </th>
             ) : null}
-            <th style={{ ...thStyle, ...right, color: averageMode ? "rgba(255,255,255,0.80)" : accent }}>Pts</th>
-            <th style={{ ...thStyle, ...right }}>J</th>
-            <th style={{ ...thStyle, ...right }}>{averageMode ? "1er" : "V"}</th>
-            {showDraws ? <th style={{ ...thStyle, ...right }} title="Matchs nuls">N</th> : null}
-            <th style={{ ...thStyle, ...right }}>{averageMode ? "Aut." : "D"}</th>
-            {showDelta ? <th style={{ ...thStyle, ...right }}>Δ</th> : null}
+            <th style={{ ...thStyle, ...right, color: averageMode ? "rgba(255,255,255,0.80)" : accent }}>{sortButton('points','PTS')}</th>
+            <th style={{ ...thStyle, ...right }}>{sortButton('played','J')}</th>
+            <th style={{ ...thStyle, ...right }}>{sortButton('wins',averageMode?'1er':'V')}</th>
+            {showDraws ? <th style={{ ...thStyle, ...right }}>{sortButton('draws','N')}</th> : null}
+            <th style={{ ...thStyle, ...right }}>{sortButton('losses',averageMode?'Aut.':'D')}</th>
+            {showDelta ? <th style={{ ...thStyle, ...right }}>{sortButton('diff','Δ')}</th> : null}
+            {dartsMode ? <th style={{ ...thStyle, ...right }}>{sortButton('darts','F')}</th> : null}
+            {dartsMode ? <th style={{ ...thStyle, ...right }}>{sortButton('ppr','PPR')}</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -1980,6 +2024,8 @@ function StandingsTable({
                 {showDraws ? <td style={{ ...tdStyle, ...right, opacity: 0.9 }}>{r.draws ?? 0}</td> : null}
                 <td style={{ ...tdStyle, ...right, opacity: 0.9 }}>{r.losses ?? 0}</td>
                 {showDelta ? <td style={{ ...tdStyle, ...right, opacity: 0.9 }}>{diff}</td> : null}
+                {dartsMode ? <td style={{ ...tdStyle, ...right, fontWeight:900 }}>{dartMetrics.get(String(r.id))?.darts || '—'}</td> : null}
+                {dartsMode ? <td style={{ ...tdStyle, ...right, fontWeight:900, color:accent }}>{metricFor(r,'ppr')?metricFor(r,'ppr').toFixed(2):'—'}</td> : null}
               </tr>
             );
           })}
@@ -3326,7 +3372,14 @@ async function createSyntheticHistoryForSimulation(args: any) {
         let t:any = await getTournamentLocal(id);
         let ms:any = await listMatchesForTournamentLocal(id);
         if (!t) {
-          try {
+          if (String(id).startsWith("tour-public-")) {
+            try {
+              const snapshot = await getSpectatorTournament(String(id));
+              t = { ...snapshot.tournament, id: String(id), publicSpectatorId: String(id), source: "online", __publicSnapshot: true };
+              ms = snapshot.matches || [];
+            } catch (error) { console.warn("[Competition] Snapshot spectateur introuvable:",error); }
+          }
+          if (!t) try {
             const remote:any = await getOnlineCompetition(id);
             if (remote?.id) {
               t = remote;
@@ -3370,10 +3423,17 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
   const refreshPublicCompetition = React.useCallback(async () => {
     if(!tour || !isOnlineCompetition) return;
-    const remoteId=String((tour as any)?.onlineCompetitionId || (tour as any)?.id || id);
+    const remoteId=String((tour as any)?.publicSpectatorId || (tour as any)?.onlineCompetitionId || (tour as any)?.id || id);
     if(!remoteId) return;
     setPublicRefreshing(true);
     try{
+      if ((tour as any).__publicSnapshot || remoteId.startsWith('tour-public-')) {
+        const snapshot=await getSpectatorTournament(remoteId);
+        setTour({ ...snapshot.tournament, id:remoteId, publicSpectatorId:remoteId,source:'online',__publicSnapshot:true });
+        setMatches(snapshot.matches as any);
+        setLiveLastUpdatedAt(Date.now());
+        return;
+      }
       const remote:any=await getOnlineCompetition(remoteId);
       if(remote?.id){
         const remoteMatches=remote?.__onlineRow?.payload?.matches ?? remote?.__onlineRow?.matches ?? remote?.matches ?? [];
@@ -3488,6 +3548,11 @@ async function createSyntheticHistoryForSimulation(args: any) {
     try {
       await upsertTournamentLocal(nextTour as any);
       await upsertMatchesForTournamentLocal((nextTour as any).id, stabilized as any);
+      const spectatorId=String((nextTour as any).publicSpectatorId||"");
+      if(spectatorId && !(nextTour as any).__publicSnapshot){
+        try { await syncSpectatorTournament(spectatorId,nextTour,stabilized); }
+        catch(error) { console.warn("[Competition] Mise à jour spectateur non transmise :",error); }
+      }
       const remoteId=String((nextTour as any).onlineCompetitionId||"");
       if(remoteId){
         try{await updateOnlineCompetition(remoteId,{name:(nextTour as any).name,status:(nextTour as any).status,tournament:nextTour as any,matches:stabilized as any,participants:(nextTour as any).players||[],settings:{...((nextTour as any).game?.rules||{}),identity:(nextTour as any).identity||null}} as any)}catch(e){console.error("[TournamentView] online sync failed:",e)}
@@ -4628,7 +4693,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
       (stageOf(m) === 1 && (tour as any)?.viewKind === "double_ko" && phaseOf(m) === "repechage");
 
     const isGroup = (m: any) => {
-      if (isKo(m) || isRep(m)) return false;
+      if (isKo(m) || isRep(m) || phaseOf(m) === "placement") return false;
       const ph = phaseOf(m);
       const st = stageOf(m);
       // groupe si explicitement groups OU stageIndex=0
@@ -4640,8 +4705,9 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const groups = displayMatches.filter(isGroup);
     const ko = displayMatches.filter((m: any) => !isGroup(m) && isKo(m));
     const rep = displayMatches.filter((m: any) => !isGroup(m) && isRep(m));
+    const placement = displayMatches.filter((m:any)=>phaseOf(m)==="placement");
 
-    return { groups, ko, rep };
+    return { groups, ko, rep, placement };
   }, [displayMatches, tour]);
 
   const playableMatches = React.useMemo(() => displayMatches.filter((m: any) => isRealPlayable(m)), [displayMatches]);
@@ -4712,8 +4778,11 @@ async function createSyntheticHistoryForSimulation(args: any) {
   const [matchScope, setMatchScope] = React.useState<"next" | "done" | "all">("next");
   const [matchPage, setMatchPage] = React.useState(0);
   const [matchLayout, setMatchLayout] = React.useState<"list" | "cards">("list");
-  const [matchStage, setMatchStage] = React.useState<"groups" | "ko" | "repechage">("groups");
+  const [matchStage, setMatchStage] = React.useState<"groups" | "ko" | "repechage" | "placement">("groups");
   const [matchRound, setMatchRound] = React.useState<number | null>(null);
+  const [matchGroup, setMatchGroup] = React.useState<number | null>(null);
+  // 0=phase, 1=statut, 2=poule (si disponible), 3=round, 4=filtres verrouillés.
+  const [matchFilterStep, setMatchFilterStep] = React.useState(0);
   React.useEffect(()=>{ if(viewKind === "single_ko" || viewKind === "double_ko") setMatchStage("ko"); },[viewKind]);
   const [repechageSub, setRepechageSub] = React.useState<"view" | "details">("view");
   const bracketScrollRef = React.useRef<HTMLDivElement | null>(null);
@@ -5486,19 +5555,21 @@ async function createSyntheticHistoryForSimulation(args: any) {
     if(typeof window==="undefined") return "";
     // Un tournoi LOCAL ne peut pas être retrouvé depuis le téléphone d'un visiteur.
     // Ne jamais produire de QR trompeur vers son identifiant IndexedDB local.
-    const publicId=String((tour as any)?.onlineCompetitionId || ((tour as any)?.source === "online" ? (tour as any)?.id : "") || "");
+    const publicId=String((tour as any)?.publicSpectatorId || (tour as any)?.onlineCompetitionId || ((tour as any)?.source === "online" ? (tour as any)?.id : "") || "");
     return publicId ? `${window.location.origin}${window.location.pathname}#/competition/${encodeURIComponent(publicId)}` : "";
   }, [tour]);
 
   React.useEffect(() => {
     let cancelled = false;
-    if (!competitionPublicUrl) { setShareQrDataUrl(""); return; }
-    if (shareQrDataUrl) return;
+    // Le QR doit toujours encoder l'URL de CE tournoi, pas celle du tournoi
+    // précédemment consulté : ne pas mettre l'image en dépendance de l'effet.
+    setShareQrDataUrl("");
+    if (!competitionPublicUrl) return;
     QRCode.toDataURL(competitionPublicUrl, { margin: 1, width: 220, errorCorrectionLevel: "M" })
       .then((dataUrl) => { if (!cancelled) setShareQrDataUrl(dataUrl); })
-      .catch(() => {});
+      .catch(() => { if (!cancelled) setShareQrDataUrl(""); });
     return () => { cancelled = true; };
-  }, [competitionPublicUrl, shareQrDataUrl]);
+  }, [competitionPublicUrl]);
 
   const loadOnlineInviteCandidates = async () => {
     if(!isOnlineCompetition || !canAdmin("invitations")) return;
@@ -5747,9 +5818,9 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
   const shareCompetition = async () => {
     if(!tour) return;
-    const directUrl = competitionPublicUrl || `${window.location.origin}${window.location.pathname}#/competition/${encodeURIComponent(String((tour as any).onlineCompetitionId || (tour as any).id || id))}`;
+    const directUrl = competitionPublicUrl;
     const shareCode = String((tour as any).shareCode || `MSC-${String((tour as any).id||id).replace(/[^a-z0-9]/gi,"").slice(-8).toUpperCase()}`);
-    const cloudReady = String((tour as any).source||"") === "online" || String((tour as any).competitionScope||"") === "online" || Boolean((tour as any).onlineCompetitionId);
+    const cloudReady = Boolean(competitionPublicUrl);
     const text = `${String((tour as any).name||"Compétition MULTISPORTS SCORING")} · Code ${shareCode}${cloudReady ? ` · ${directUrl}` : ""}`;
     try {
       if (cloudReady && navigator.share) await navigator.share({title:String((tour as any).name||"Compétition"),text,url:directUrl});
@@ -5762,29 +5833,36 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
   const publishTournamentForSpectators = async () => {
     if (!tour || !isCompetitionAdmin || competitionPublicUrl) return;
-    if (!window.confirm("Publier ce tournoi en ligne pour rendre scores et participants consultables par QR code ?")) return;
+    if (!window.confirm("Publier les noms, avatars, matchs et scores de ce tournoi pour le mode spectateur ?")) return;
     setShareQrBusy(true);
     setShareNotice("");
+    let nasError = "";
     try {
-      const created: any = await saveOnlineCompetition({
-        name: String((tour as any).name || "Tournoi"),
-        tournament: tour as any,
-        matches: safeMatches as any,
-        participants: tournamentPlayers as any,
-        status: (tour as any).status,
-        settings: (tour as any).game?.rules || {},
-      } as any);
-      const remoteId = String(created?.id || "");
-      if (!remoteId) throw new Error("Aucun identifiant en ligne renvoyé");
-      const verify: any = await getOnlineCompetition(remoteId);
-      if (!verify?.id) throw new Error("Le tournoi publié n'est pas encore accessible");
-      const nextTour: any = { ...(tour as any), onlineCompetitionId: remoteId, updatedAt: Date.now() };
+      // Publication NAS si le backend complet est disponible.
+      try {
+        const created: any = await saveOnlineCompetition({
+          name: String((tour as any).name || "Tournoi"),
+          tournament: tour as any, matches: safeMatches as any,
+          participants: tournamentPlayers as any,
+          status: (tour as any).status, settings: (tour as any).game?.rules || {},
+        } as any);
+        const remoteId = String(created?.id || "");
+        if (!remoteId) throw new Error("Identifiant NAS manquant");
+        const verify: any = await getOnlineCompetition(remoteId);
+        if (!verify?.id) throw new Error("Le tournoi NAS n'est pas accessible");
+        setShareQrDataUrl("");
+        await persist({ ...(tour as any), onlineCompetitionId:remoteId, updatedAt:Date.now() },safeMatches as any);
+        setShareNotice("Tournoi publié sur le NAS : QR spectateur actif.");
+        return;
+      } catch(e:any) { nasError=String(e?.message||"Backend NAS indisponible"); }
+      // Secours Cloudflare Pages KV : préserve une URL durable et des mises à jour authentifiées.
+      const {id:publicSpectatorId}=await publishSpectatorTournament(tour,safeMatches as any[]);
       setShareQrDataUrl("");
-      await persist(nextTour, safeMatches);
-      setShareNotice("Tournoi publié : le QR donne maintenant accès aux scores depuis un autre appareil.");
-    } catch (e: any) {
-      setShareNotice(`Publication impossible : ${String(e?.message || "erreur réseau")}`);
-    } finally { setShareQrBusy(false); }
+      await persist({...(tour as any),publicSpectatorId,updatedAt:Date.now()},safeMatches as any);
+      setShareNotice("Tournoi publié via Cloudflare Pages : QR spectateur actif même sans backend NAS.");
+    } catch(e:any) {
+      setShareNotice(`Publication impossible. NAS : ${nasError || "indisponible"}. Cloudflare : ${String(e?.message||"échec")}. Configuration requise : liaison KV DC_SYNC sur Cloudflare Pages.`);
+    } finally {setShareQrBusy(false);}
   };
 
   const openCompetitionQr = async () => {
@@ -5880,9 +5958,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
           </div>
         </div>
         <span className="mss-competition-header-updated">Mise à jour : {formatDate((tour as any)?.updatedAt || (tour as any)?.createdAt || Date.now())}</span>
-        <div className="mss-competition-header-awena" aria-label="Awena" title="Awena MSS">
-          <img src="/awena/awena-avatar.webp" alt="Médaillon Awena" draggable={false}/>
-        </div>
+
       </header>
 
       {shareQrOpen && shareQrDataUrl ? (
@@ -6505,7 +6581,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     <MiniBadge label={isLeagueMulti ? "Parties liées" : "Matchs"} value={isLeagueMulti ? linkedHistoryMatches.length : byPhase.groups.length} accent={TAB_COLORS.standings} />
                     <button type="button" onClick={loadAttachableHistory} style={{ borderRadius: 999, border: "1px solid rgba(255,207,87,.45)", background: "rgba(255,207,87,.10)", color: "#ffcf57", fontWeight: 950, padding: "8px 10px", cursor: "pointer" }}>+ Partie jouée</button>
                   </div>
-                  <StandingsTable rows={isLeagueMulti ? linkedMultiStandings : computeStandings(Object.keys(playersById), byPhase.groups, isLeagueFree ? 3 : 2)} playersById={playersById} accent={TAB_COLORS.standings} averageMode={isAveragePointsLeague} />
+                  <StandingsTable rows={isLeagueMulti ? linkedMultiStandings : computeStandings(Object.keys(playersById), byPhase.groups, isLeagueFree ? 3 : 2)} playersById={playersById} accent={TAB_COLORS.standings} averageMode={isAveragePointsLeague} dartsMode={getTournamentSport(tour)==='darts'} matches={byPhase.groups} />
                 </>
               ) : (
                 <div className="mss-comp-rank-workspace">
@@ -6528,7 +6604,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <StandingsTable rows={standingsScope==="overall"
                     ? computeStandings(Object.keys(playersById),byPhase.groups,2,poolRankingRules)
                     : rrStandingsByGroup[activeGroupIdx] || []}
-                    playersById={playersById} accent={TAB_COLORS.standings}/>
+                    playersById={playersById} accent={TAB_COLORS.standings} dartsMode={getTournamentSport(tour)==='darts'} matches={standingsScope==='overall'?byPhase.groups:rrMatchesByGroup[activeGroupIdx]||[]}/>
                 </div>
               )}
             </Card>
@@ -6545,62 +6621,80 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     <button className={bracketSub==="view"?"active":""} type="button" aria-label="Vue compacte" title="Vue compacte" onClick={()=>setBracketSub("view")}><Icon name="bracket" color="#ffcf73"/></button>
                     <button className={bracketSub==="details"?"active":""} type="button" aria-label="Vue agrandie" title="Vue agrandie" onClick={()=>setBracketSub("details")}><Icon name="matches" color="#ffcf73"/></button>
                   </div>
-                  <TournamentBracketStrip key={`main-${bracketSub}`} matches={koMatches.filter((m:any)=>!isVoidByeMatch(m))} playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.bracket} sport={getTournamentSport(tour)} compact={bracketSub==="view"}/>
+                  <TournamentBracketStrip key={`main-${bracketSub}`} matches={koMatches.filter((m:any)=>!isVoidByeMatch(m))} playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.bracket} sport={getTournamentSport(tour)} compact={bracketSub==="view"} tournament={tour as any}/>
+                  {byPhase.placement.length > 0 ? <div className="mss-comp-placement-brackets">
+                    <h3 style={{color:'#ffd98b',margin:'16px 0 8px',fontSize:14}}>MATCHS DE CLASSEMENT</h3>
+                    {Array.from(new Set(byPhase.placement.map((m:any)=>Number(m.placementRank||0)))).sort((a,b)=>a-b).map(rank=><section key={rank} style={{marginBottom:15}}>
+                      <div style={{fontWeight:900,fontSize:12,color:'#ffd98b',marginBottom:7}}>Classement · {rank}e place</div>
+                      <TournamentBracketStrip matches={byPhase.placement.filter((m:any)=>Number(m.placementRank)===rank)} playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails} accent="#ffd98b" sport={getTournamentSport(tour)} compact tournament={tour as any}/>
+                    </section>)}
+                  </div> : null}
                 </>
               )}
             </Card>
           ) : null}
 
-          {/* MATCHS — recherche rapide par phase, tour et affichage */}
-          {tab === "matches" ? (
-            <Card title="Matchs" subtitle="" accent={TAB_COLORS.matches} icon="≡">
-              <div className="mss-comp-match-filters" role="group" aria-label="Phases du tournoi">
-                {([["groups","POULES"],["ko","PHASES FINALES"],["repechage","CONSOLANTE"]] as const).filter(([id])=>id==="groups" || (id==="ko"?byPhase.ko.length>0:byPhase.rep.length>0)).map(([id,label])=><button type="button" key={id} className={matchStage===id?"active":""} onClick={()=>{setMatchStage(id);setMatchRound(null);setMatchPage(0);}}>{label}</button>)}
-              </div>
-              <div className="mss-comp-match-toolbar">
-                <div className="mss-comp-match-filters" role="group" aria-label="Statut de la rencontre">
-                  {(["next","done","all"] as const).map(key=><button key={key} type="button" className={matchScope===key?"active":""} onClick={()=>{setMatchScope(key);setMatchPage(0);}}>{key==="next"?"À JOUER":key==="done"?"TERMINÉS":"TOUS"}</button>)}
+          {/* MATCHS — filtre progressif : phase -> statut -> poule -> round */}
+          {tab === "matches" ? (() => {
+            const phaseChoices = ([ ["groups","POULES"],["ko","PHASES FINALES"],["repechage","CONSOLANTE"],["placement","CLASSEMENT"] ] as const)
+              .filter(([kind])=>kind === 'groups' ? byPhase.groups.length>0 : kind==='ko' ? byPhase.ko.length>0 : kind==='placement' ? byPhase.placement.length>0 : byPhase.rep.length>0);
+            const allPhaseMatches=displayMatches.filter((m:any)=>String(m?.phase||'')===matchStage)
+              .filter((m:any)=>!isByeMatch(m)&&!isVoidByeMatch(m));
+            const phaseRounds=Array.from(new Set(allPhaseMatches.map((m:any)=>Number(m.roundIndex??0)))).sort((a,b)=>a-b);
+            const groupChoices=Array.from(new Set(allPhaseMatches.map((m:any)=>Number(m.groupIndex??-1)))).filter(g=>g>=0).sort((a,b)=>a-b);
+            const roundName=(round:number)=>matchStage==='groups'?`R${round+1}`:matchStage==='placement'?`Tour ${round+1}`:koTourLabel(round,Math.max(1,...phaseRounds.map(r=>r+1)));
+            const hasGroups=matchStage==='groups'&&groupChoices.length>1;
+            const stepRound=hasGroups?3:2;
+            const phaseName=phaseChoices.find(([id])=>id===matchStage)?.[1]||'PHASE';
+            const statusName=matchScope==='next'?'À JOUER':matchScope==='done'?'TERMINÉS':'TOUS';
+            const groupsName=matchGroup===null?'TOUTES':String.fromCharCode(65+matchGroup);
+            const roundsName=matchRound===null?'TOUS':roundName(matchRound);
+            const selectPhase=(value:'groups'|'ko'|'repechage'|'placement')=>{setMatchStage(value);setMatchScope('all');setMatchGroup(null);setMatchRound(null);setMatchPage(0);setMatchFilterStep(1);};
+            const selectStatus=(value:'next'|'done'|'all')=>{setMatchScope(value);setMatchGroup(null);setMatchRound(null);setMatchPage(0);setMatchFilterStep(2);};
+            const selectGroup=(value:number|null)=>{setMatchGroup(value);setMatchRound(null);setMatchPage(0);setMatchFilterStep(3);};
+            const selectRound=(value:number|null)=>{setMatchRound(value);setMatchPage(0);setMatchFilterStep(4);};
+            const onlySelected=(label:string,goBack:()=>void,aria:string)=><button type="button" className="active mss-comp-cascade-selected" title={`Modifier ${aria}`} aria-label={`Modifier ${aria} : ${label}`} onClick={goBack}>{label} <span aria-hidden="true">⌄</span></button>;
+            const filtered=allPhaseMatches.filter((m:any)=>
+              (matchGroup===null || Number(m.groupIndex??-1)===matchGroup) &&
+              (matchRound===null||Number(m.roundIndex??0)===matchRound) &&
+              (matchScope==='all'||(matchScope==='done'?m.status==='done':m.status!=='done'))
+            ).sort((a:any,b:any)=>Number(a.groupIndex??-1)-Number(b.groupIndex??-1)||Number(a.roundIndex??0)-Number(b.roundIndex??0)||Number(a.orderIndex??0)-Number(b.orderIndex??0));
+            const pageSize=matchLayout==='list'?24:12;
+            const pageCount=Math.max(1,Math.ceil(filtered.length/pageSize));
+            const page=Math.min(matchPage,pageCount-1);
+            const visible=filtered.slice(page*pageSize,(page+1)*pageSize);
+            return <Card title="" subtitle="" accent={TAB_COLORS.matches} icon="">
+              <div className="mss-comp-match-topline">
+                <div className="mss-comp-match-cascade" aria-label="Filtres progressifs des matchs">
+                  {matchFilterStep===0 ? phaseChoices.map(([key,label])=><button type="button" key={key} className={matchStage===key?'active':''} onClick={()=>selectPhase(key)}>{label}</button>) : onlySelected(phaseName,()=>setMatchFilterStep(0),'phase')}
+                  {matchFilterStep>0 && (matchFilterStep===1 ? ([['next','À JOUER'],['done','TERMINÉS'],['all','TOUS']] as const).map(([key,label])=><button key={key} type="button" onClick={()=>selectStatus(key)}>{label}</button>) : onlySelected(statusName,()=>setMatchFilterStep(1),'statut'))}
+                  {matchFilterStep>=2 && hasGroups && (matchFilterStep===2 ? <><button type="button" onClick={()=>selectGroup(null)}>TOUTES</button>{groupChoices.map(g=><button key={g} type="button" onClick={()=>selectGroup(g)}>{String.fromCharCode(65+g)}</button>)}</> : onlySelected(groupsName,()=>setMatchFilterStep(2),'poule'))}
+                  {matchFilterStep>=stepRound && (matchFilterStep===stepRound ? <><button type="button" onClick={()=>selectRound(null)}>TOUS</button>{phaseRounds.map(r=><button key={r} type="button" onClick={()=>selectRound(r)}>{roundName(r)}</button>)}</> : onlySelected(roundsName,()=>setMatchFilterStep(stepRound),'round'))}
                 </div>
-                <div className="mss-comp-match-layout-switch" role="group" aria-label="Format de la liste des matchs">
-                  <button type="button" className={matchLayout==="list"?"active":""} onClick={()=>setMatchLayout("list")} title="Liste" aria-label="Mode liste"><Icon name="matches" color="#ffcf73"/></button>
-                  <button type="button" className={matchLayout==="cards"?"active":""} onClick={()=>setMatchLayout("cards")} title="Cartes" aria-label="Mode cartes"><Icon name="pools" color="#ffcf73"/></button>
+                <div className="mss-comp-match-layout-switch" role="group" aria-label="Présentation">
+                  <button type="button" className={matchLayout==='list'?'active':''} onClick={()=>{setMatchLayout('list');setMatchPage(0);}} title="Liste" aria-label="Liste"><Icon name="matches" color="#ffcf73"/></button>
+                  <button type="button" className={matchLayout==='cards'?'active':''} onClick={()=>{setMatchLayout('cards');setMatchPage(0);}} title="Cartes" aria-label="Cartes"><Icon name="pools" color="#ffcf73"/></button>
                 </div>
               </div>
-              {(() => {
-                const phaseMatches=displayMatches.filter((m:any)=>{
-                  const phase=String(m?.phase||"");
-                  return matchStage==="groups" ? phase==="groups" : matchStage==="ko" ? phase==="ko" : phase==="repechage";
-                }).filter((m:any)=>!isByeMatch(m)&&!isVoidByeMatch(m));
-                const rounds=Array.from(new Set(phaseMatches.map((m:any)=>Number(m.roundIndex??0)))).sort((a,b)=>a-b);
-                const roundLabel=(round:number)=>matchStage==="groups"?`R${round+1}`:koTourLabel(round,Math.max(1,...rounds)+1);
-                const filtered=phaseMatches.filter((m:any)=>(matchRound===null||Number(m.roundIndex??0)===matchRound) && (matchScope==="all"||(matchScope==="done"?m.status==="done":m.status!=="done")));
-                const pageCount=Math.max(1,Math.ceil(filtered.length/(matchLayout==="list"?12:12)));
-                const currentPage=Math.min(matchPage,pageCount-1);
-                const visible=filtered.slice(currentPage*12,(currentPage+1)*12);
-                return <>
-                  <div className="mss-comp-round-pills mss-comp-round-pills--wide"><button className={matchRound===null?"active":""} type="button" onClick={()=>{setMatchRound(null);setMatchPage(0);}}>TOUS</button>{rounds.map(r=><button key={r} className={matchRound===r?"active":""} type="button" onClick={()=>{setMatchRound(r);setMatchPage(0);}}>{roundLabel(r)}</button>)}</div>
-                  <div className="mss-comp-match-count">{filtered.length} matchs · page {currentPage+1}/{pageCount}<div><button type="button" disabled={currentPage===0} onClick={()=>setMatchPage(Math.max(0,currentPage-1))} aria-label="Page précédente">‹</button><button type="button" disabled={currentPage===pageCount-1} onClick={()=>setMatchPage(Math.min(pageCount-1,currentPage+1))} aria-label="Page suivante">›</button></div></div>
-                  {matchLayout==="list"?<div className="mss-comp-match-list">{visible.map((m:any)=>{
-                    const a=playersById[String(m.aPlayerId||"")],b=playersById[String(m.bPlayerId||"")];
-                    const sc=getScoreForAnyMatch(m);
-                    return <button key={String(m.id)} type="button" className="mss-comp-list-row" onClick={()=>onOpenMatchDetails(m)} title="Ouvrir la fiche du match">
-                      <span className="mss-comp-list-label">{matchStage==="groups"?`POULE ${String.fromCharCode(65+Number(m.groupIndex||0))} · `:""}{roundLabel(Number(m.roundIndex||0))}</span>
-                      <span className="mss-comp-list-person"><AvatarCircle name={a?.name||"À définir"} avatarUrl={a?.avatarDataUrl||a?.avatarUrl||a?.avatar} size={29}/><span>{a?.name||"À définir"}</span></span>
-                      <strong>{sc?`${sc.a} – ${sc.b}`:"VS"}</strong>
-                      <span className="mss-comp-list-person mss-comp-list-person--right"><span>{b?.name||"À définir"}</span><AvatarCircle name={b?.name||"À définir"} avatarUrl={b?.avatarDataUrl||b?.avatarUrl||b?.avatar} size={29}/></span>
-                      <small style={{color:m.status==="done"?"#65e6a2":"#ffcf73"}}>{m.status==="done"?"TERMINÉ":"À JOUER"}</small>
-                    </button>;
-                  })}</div>:<div className="mss-comp-match-catalog mss-comp-match-catalog--compact">{visible.map((m:any)=>renderMatchCard(m,TAB_COLORS.matches,{manageActions:true}))}</div>}
-                  {!visible.length?<div className="mss-comp-empty">Aucun match pour ce filtre.</div>:null}
-                </>;
-              })()}
-            </Card>
-          ) : null}
+              <div className="mss-comp-match-count">{filtered.length} matchs · {page+1}/{pageCount}<div><button type="button" disabled={page===0} onClick={()=>setMatchPage(Math.max(0,page-1))} aria-label="Page précédente">‹</button><button type="button" disabled={page===pageCount-1} onClick={()=>setMatchPage(Math.min(pageCount-1,page+1))} aria-label="Page suivante">›</button></div></div>
+              {matchLayout==='list' ? <div className="mss-comp-match-list mss-comp-match-list--two-columns">{visible.map((m:any)=>{
+                const a=playersById[String(m.aPlayerId||'')],b=playersById[String(m.bPlayerId||'')];
+                const sc=getScoreForAnyMatch(m);
+                return <button key={String(m.id)} type="button" className="mss-comp-list-row" onClick={()=>onOpenMatchDetails(m)} title="Ouvrir la feuille de match">
+                  <span className="mss-comp-list-label">{matchStage==='groups'?`P${String.fromCharCode(65+Number(m.groupIndex||0))} · `:''}{roundName(Number(m.roundIndex||0))}</span>
+                  <span className="mss-comp-list-person"><AvatarCircle name={a?.name||'À définir'} avatarUrl={a?.avatarDataUrl||a?.avatarUrl||a?.avatar} size={26}/><span>{a?.name||'À définir'}</span></span>
+                  <strong>{sc?`${sc.a} – ${sc.b}`:'VS'}</strong>
+                  <span className="mss-comp-list-person mss-comp-list-person--right"><span>{b?.name||'À définir'}</span><AvatarCircle name={b?.name||'À définir'} avatarUrl={b?.avatarDataUrl||b?.avatarUrl||b?.avatar} size={26}/></span>
+                </button>;
+              })}</div> : <div className="mss-comp-match-catalog mss-comp-match-catalog--compact">{visible.map((m:any)=>renderMatchCard(m,TAB_COLORS.matches,{manageActions:true}))}</div>}
+              {!visible.length?<div className="mss-comp-empty">Aucune rencontre pour les filtres choisis.</div>:null}
+            </Card>;
+          })() : null}
 
           {/* REPECHAGE */}
           {tab === "repechage" ? (
             <Card title={(tour as any)?.viewKind === "double_ko" ? "Repêchage" : ((tour as any)?.repechage?.name || "Consolante")}
-              subtitle={(tour as any)?.viewKind === "double_ko" ? "Tableau des perdants." : "Réservée aux non-qualifiés des poules · indépendante de la phase finale."}
+              subtitle={(tour as any)?.viewKind === "double_ko" ? "Tableau des perdants." : (tour as any)?.repechage?.reentryFromMain === "first_round" ? "Non-qualifiés des poules + éliminés du premier tour KO." : "Réservée aux non-qualifiés des poules."}
               accent={TAB_COLORS.repechage} icon="↻">
               {(() => {
                 const rep = byPhase.rep
@@ -6623,7 +6717,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     <div className="mss-comp-consolation-counts"><span>{entrants.length} participants</span><span>{rep.filter((m:any)=>m.status === "done").length}/{rep.length} rencontres terminées</span></div>
                     <div className="mss-comp-consolation-table">
                       <h3>Classement Consolante</h3>
-                      <StandingsTable rows={computeStandings(entrants,rep,0,(tour as any)?.repechage?.standingsRules || (tour?.stages?.[0] as any)?.standingsRules || (tour?.meta as any)?.poolStandingsRules)} playersById={playersById} accent={TAB_COLORS.repechage}/>
+                      <StandingsTable rows={computeStandings(entrants,rep,0,(tour as any)?.repechage?.standingsRules || (tour?.stages?.[0] as any)?.standingsRules || (tour?.meta as any)?.poolStandingsRules)} playersById={playersById} accent={TAB_COLORS.repechage} dartsMode={getTournamentSport(tour)==='darts'} matches={rep}/>
                     </div>
                     {Array.from(byRound.entries()).sort((a,b)=>a[0]-b[0]).map(([round,items])=><section className="mss-comp-consolation-round" key={round}>
                       <strong>{`Journée ${round+1}`}</strong>
@@ -6637,7 +6731,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     <button className={repechageSub==="view"?"active":""} type="button" aria-label="Consolante compacte" title="Vue compacte" onClick={()=>setRepechageSub("view")}><Icon name="bracket" color="#ffcf73"/></button>
                     <button className={repechageSub==="details"?"active":""} type="button" aria-label="Consolante agrandie" title="Vue agrandie" onClick={()=>setRepechageSub("details")}><Icon name="matches" color="#ffcf73"/></button>
                   </div>
-                  <TournamentBracketStrip key={`consolante-${repechageSub}`} matches={rep} playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.repechage} sport={getTournamentSport(tour)} compact={repechageSub==="view"}/>
+                  <TournamentBracketStrip key={`consolante-${repechageSub}`} matches={rep} playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.repechage} sport={getTournamentSport(tour)} compact={repechageSub==="view"} tournament={tour as any}/>
                 </div>;
               })()}
             </Card>

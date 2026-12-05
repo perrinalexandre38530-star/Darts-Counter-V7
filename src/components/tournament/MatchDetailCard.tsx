@@ -105,6 +105,8 @@ function resolveSide(allMatches: any[], current: any, side: "a" | "b", playersBy
     const pl = playersById[pid] || null;
     return { label: pl?.name || "Joueur", player: pl, subtitle: "", dim: false };
   }
+  const seeded = String(current?.[side + "SeedLabel"] || "").trim();
+  if (seeded) return { label: seeded, player: null, subtitle: "Classement / résultat à confirmer", dim: true };
   const feeder = resolveSourceMatchForTbdSide(allMatches, current, side);
   if (!feeder) return { label: "Vainqueur match précédent", player: null, subtitle: "À définir", dim: true };
   const fa = String(feeder?.aPlayerId || "");

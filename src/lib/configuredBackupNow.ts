@@ -147,7 +147,7 @@ export function saveConfiguredBackupNow(reason = "manual-match-end"): Promise<Co
       if (isPersonalCloudProvider(destination)) {
         await createSafetyCopy(`${automatic ? "Sécurité auto" : "Sécurité locale"} avant ${personalCloudProviderLabel(destination)} — ${nowLabel}`);
         const built = await ensureArtifact();
-        const status = await getPersonalCloudStatus(destination);
+        const status = await getPersonalCloudStatus(destination, true);
         if (!status.configured) {
           throw new Error(`${personalCloudProviderLabel(destination)} n'est pas configuré côté serveur.${localSafetyCreated ? " La copie locale de sécurité a été créée." : ""}`);
         }
