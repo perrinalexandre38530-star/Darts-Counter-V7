@@ -4672,7 +4672,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
   // MSS COMPETITIONS P3 — isolate the visible content instead of stacking all rounds.
   const [poolSubTab, setPoolSubTab] = React.useState<"matches" | "standings">("matches");
   const [poolRound, setPoolRound] = React.useState<number | null>(null);
-  const [standingsScope, setStandingsScope] = React.useState<"overall" | "group">("group");
+  const [standingsScope, setStandingsScope] = React.useState<"overall" | "group">("overall");
   const [quickMenuOpen, setQuickMenuOpen] = React.useState(false);
   const [matchScope, setMatchScope] = React.useState<"next" | "done" | "all">("next");
   const [matchPage, setMatchPage] = React.useState(0);
@@ -5503,65 +5503,54 @@ async function createSyntheticHistoryForSimulation(args: any) {
   }
 
   return (
-    <div className={`container ${isChallengeCompetition ? "chv-page" : "mss-competition-refresh mss-competition-view-v3"}`} style={{ padding: 16, paddingBottom: 96, color: "#f5f5f7" }}>
+    <div
+      className={`container ${isChallengeCompetition ? "chv-page" : "mss-competition-refresh mss-competition-view-v3"}`}
+      data-mss-match-art={getTournamentSport(tour) === "darts" ? "darts" : "neutral"}
+      style={{ padding: 16, paddingBottom: 96, color: "#f5f5f7" }}
+    >
       <style>{CHALLENGE_VIEW_CSS}</style>
-      {/* HEADER VISUEL COMPÉTITION */}
-      <div
-          className="mss-competition-banner"
-          style={{
-            position: "relative",
-            overflow: "hidden",
-            borderRadius: 24,
-            border: "1px solid rgba(255,207,87,0.18)",
-            background: tournamentCoverSrc
-              ? `${isChallengeCompetition ? "linear-gradient(90deg, rgba(0,0,0,.93), rgba(0,0,0,.68), rgba(0,0,0,.93))" : "linear-gradient(90deg, rgba(0,0,0,.82), rgba(0,0,0,.32), rgba(0,0,0,.82))"}, url("${tournamentCoverSrc}") center / cover no-repeat`
-              : isChallengeCompetition ? "linear-gradient(180deg, rgba(9,14,22,.995), rgba(4,8,13,.995))" : "linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.025))",
-            boxShadow: "0 16px 44px rgba(0,0,0,.42)",
-            padding: "12px 14px",
-            minHeight: 94,
-            display: "grid",
-            alignItems: "center",
-            marginBottom: 12,
-          }}
+      {/* HEADER : pleine largeur, hors des colonnes et au-dessus de la navigation. */}
+      <header
+        className="mss-competition-banner mss-competition-full-header"
+        aria-label="En-tête de la compétition"
+        style={{
+          backgroundImage: tournamentCoverSrc
+            ? `linear-gradient(90deg,rgba(2,5,12,.72),rgba(2,5,12,.28) 48%,rgba(2,5,12,.72)),url("${tournamentCoverSrc}")`
+            : "linear-gradient(115deg,#121a31,#31203d 50%,#101a32)",
+        }}
+      >
+        <button
+          type="button"
+          className="mss-competition-header-back"
+          title="Retour aux compétitions"
+          aria-label="Retour aux compétitions"
+          onClick={() => sharedEntry ? go("online") : go("tournaments")}
         >
-          <div style={{ display: "grid", gridTemplateColumns: tournamentLogoSrc ? "54px 1fr" : "1fr", alignItems: "center", gap: 12, position: "relative", zIndex: 1 }}>
-            {tournamentLogoSrc ? (
-              <div
-                style={{
-                  width: 54,
-                  height: 54,
-                  borderRadius: 999,
-                  padding: 4,
-                  border: "1px solid rgba(255,207,87,.62)",
-                  background: "rgba(0,0,0,.50)",
-                  boxShadow: "0 0 22px rgba(255,207,87,.30)",
-                  display: "grid",
-                  placeItems: "center",
-                  overflow: "hidden",
-                }}
-              >
-                <img src={tournamentLogoSrc} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", borderRadius: 999, display: "block" }} />
-              </div>
-            ) : null}
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 18, fontWeight: 1000, letterSpacing: 0.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textShadow: "0 2px 16px rgba(0,0,0,.80)" }}>
-                {(tour as any)?.name || "Mon tournoi"}
-              </div>
-              <div style={{ marginTop: 3, fontSize: 11.5, opacity: 0.88, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textShadow: "0 2px 12px rgba(0,0,0,.75)" }}>
-                {isChallengePerformanceCompetition
-                  ? `${competitionLifecycleLabel} • CYCLE ${challengeCurrentCycle} • ${challengeObjectives.length} OBJECTIF${challengeObjectives.length>1?"S":""}`
-                  : <>{(tour as any)?.status ? String((tour as any).status).toUpperCase() : "—"} • {playableMatches.length} à jouer • {doneMatches.length} terminé{doneMatches.length>1?"s":""}</>}
-              </div>
-              <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>
-                <span style={{padding:"4px 8px",borderRadius:999,border:"1px solid rgba(255,207,87,.35)",background:"rgba(255,207,87,.09)",fontSize:8.5,fontWeight:1000,color:"#ffcf57"}}>{String((tour as any)?.kind||"COMPÉTITION").toUpperCase()}</span>
-                <span style={{padding:"4px 8px",borderRadius:999,border:"1px solid rgba(255,255,255,.14)",background:"rgba(0,0,0,.26)",fontSize:8.5,fontWeight:1000}}>{String((tour as any)?.competitionScope||"local").toUpperCase()==="TEAM"?"ORGANISATION":String((tour as any)?.competitionScope||"LOCAL").toUpperCase()}</span>
-                <span style={{padding:"4px 8px",borderRadius:999,border:"1px solid rgba(255,255,255,.14)",background:"rgba(0,0,0,.26)",fontSize:8.5,fontWeight:1000}}>{String((tour as any)?.game?.mode||"—").toUpperCase()}</span>
-                {isOnlineCompetition && (sharedEntry || isCompetitionAdmin || currentTournamentPlayer) ? <span style={{padding:"4px 8px",borderRadius:999,border:"1px solid rgba(101,230,162,.28)",background:"rgba(14,62,43,.42)",fontSize:8.2,fontWeight:1000,color:"#8bf0b9"}}>● LIVE · {publicRefreshing?"SYNC…":livePulseText || (liveLastUpdatedAt?"À JOUR":"CONNEXION")}</span> : null}
-              </div>
+          <Icon name="back" color="#ffcf57" />
+        </button>
+        <div className="mss-competition-header-center">
+          {tournamentLogoSrc ? (
+            <img className="mss-competition-header-logo" src={tournamentLogoSrc} alt="Logo de la compétition" draggable={false}/>
+          ) : null}
+          <div className="mss-competition-header-title-wrap">
+            <strong className="mss-competition-header-name">{String((tour as any)?.name || "Mon tournoi")}</strong>
+            <span className="mss-competition-header-subtitle">
+              {isChallengePerformanceCompetition
+                ? `${competitionLifecycleLabel} · Cycle ${challengeCurrentCycle} · ${challengeObjectives.length} objectifs`
+                : `${competitionLifecycleLabel} · ${tournamentPlayers.length} participants · ${playableMatches.length} à jouer · ${doneMatches.length} terminés`}
+            </span>
+            <div className="mss-competition-header-tags">
+              <span>{String((tour as any)?.kind || "COMPÉTITION").toUpperCase()}</span>
+              <span>{String((tour as any)?.competitionScope || "LOCAL").toUpperCase()}</span>
+              <span>{String((tour as any)?.game?.mode || "—").toUpperCase()}</span>
+              {isOnlineCompetition ? <span>● LIVE</span> : null}
             </div>
           </div>
         </div>
-
+        <div className="mss-competition-header-awena" aria-label="Awena">
+          <img src="/awena/awena-bot-medallion.webp" alt="Awena" draggable={false}/>
+        </div>
+      </header>
 
       {shareQrOpen && shareQrDataUrl ? (
         <div onClick={()=>setShareQrOpen(false)} style={{position:"fixed",inset:0,zIndex:9999,display:"grid",placeItems:"center",padding:18,background:"rgba(0,0,0,.82)",backdropFilter:"blur(8px)"}}>
@@ -5623,26 +5612,61 @@ async function createSyntheticHistoryForSimulation(args: any) {
         </section>
       ) : null}
 
-      {/* NAVIGATION PRINCIPALE : titre supprimé, icônes intégrées à la place */}
-      <div className={isChallengeCompetition ? "" : "mss-competition-toolbar"} style={{ display: "grid", gridTemplateColumns: isChallengePerformanceCompetition ? "40px minmax(0, 1fr)" : "40px minmax(0, 1fr) 88px", alignItems: "center", gap: 8 }}>
-        <button
-          type="button"
-          onClick={() => sharedEntry ? go("online") : go("tournaments")}
-          title="Retour"
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 999,
-            border: "1px solid rgba(255,255,255,0.14)",
-            background: "rgba(255,255,255,0.05)",
-            display: "grid",
-            placeItems: "center",
-            cursor: "pointer",
-          }}
-        >
-          <Icon name="back" color="#ffcf57" />
-        </button>
+      <div className={isChallengeCompetition ? "mss-competition-layout mss-competition-layout--challenge" : "mss-competition-layout"}>
+        {!isChallengeCompetition ? (
+          <aside className="mss-competition-left-navigation" aria-label="Navigation du tournoi">
+            <div className="mss-competition-side-eyebrow">ESPACE COMPÉTITION</div>
+            <h2 className="mss-competition-side-title">{tabLabel[tab] || "Compétition"}</h2>
+            <nav className="mss-competition-side-links" aria-label="Rubriques du tournoi">
+              {TABS.map((key: string) => (
+                <button key={key} type="button" className={`mss-competition-side-link${tab === key ? " is-active" : ""}`}
+                  aria-current={tab === key ? "page" : undefined}
+                  onClick={() => {setTab(key); if(key === "standings") setStandingsScope("overall");}}>
+                  <Icon name={({home:"home",pools:"pools",standings:"standings",bracket:"bracket",matches:"matches",linked:"linked",repechage:"bracket",stats:"stats",admin:"admin",archive:"archive",objectives:"objectives",my:"play"} as Record<string,string>)[key] || "home"} color={tab === key ? "#ffd782" : "#b0c1d3"}/>
+                  <span>{tabLabel[key] || key}</span>
+                </button>
+              ))}
+            </nav>
+            {tab === "standings" && viewKind !== "round_robin" ? (
+              <div className="mss-competition-side-submenu" aria-label="Choix du classement">
+                <div className="mss-competition-side-subtitle">CLASSEMENTS</div>
+                <button type="button" className={standingsScope === "overall" ? "is-active" : ""}
+                  onClick={() => setStandingsScope("overall")}>Général</button>
+                <button type="button" className={standingsScope === "group" ? "is-active" : ""}
+                  onClick={() => setStandingsScope("group")}>Poules</button>
+                {standingsScope === "group" ? (
+                  <div className="mss-competition-side-groups" aria-label="Choisir une poule">
+                    {Array.from({length: groupsMeta}, (_, i) => (
+                      <button key={i} type="button" className={activeGroupIdx === i ? "is-active" : ""}
+                        aria-pressed={activeGroupIdx === i}
+                        onClick={() => setActiveGroupIdx(i)}>
+                        Poule {String.fromCharCode(65 + i)}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {tab === "pools" ? (
+              <div className="mss-competition-side-submenu" aria-label="Choix des poules">
+                <div className="mss-competition-side-subtitle">POULES</div>
+                <button type="button" className={poolSubTab === "matches" ? "is-active" : ""} onClick={() => setPoolSubTab("matches")}>Matchs</button>
+                <button type="button" className={poolSubTab === "standings" ? "is-active" : ""} onClick={() => setPoolSubTab("standings")}>Classements</button>
+                <div className="mss-competition-side-groups">
+                  {Array.from({length: groupsMeta}, (_, i) => (
+                    <button key={i} type="button" className={activeGroupIdx === i ? "is-active" : ""} onClick={() => {setActiveGroupIdx(i);setPoolRound(null);}}>
+                      Poule {String.fromCharCode(65 + i)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </aside>
+        ) : null}
+        <main className="mss-competition-right-content" aria-label="Contenu de la rubrique">
 
+      {/* NAVIGATION PRINCIPALE : titre supprimé, icônes intégrées à la place */}
+      <div className={isChallengeCompetition ? "" : "mss-competition-toolbar"} style={{ display: "grid", gridTemplateColumns: isChallengePerformanceCompetition ? "minmax(0, 1fr)" : "minmax(0, 1fr) 52px", alignItems: "center", gap: 8 }}>
         <div style={{ minWidth: 0, display: "flex", justifyContent: "center", overflow: "hidden" }}>
           {isChallengePerformanceCompetition ? <ChallengeTopNav tabs={TABS} activeKey={tab} onChange={setTab} labels={tabLabel} badges={{my:challengePlayerDashboard?.playable?.length||0,objectives:challengeOpenObjectives.length,linked:linkedHistoryMatches.length}} /> : <NeonTopTabsIconsOnly tabs={TABS} activeKey={tab} onChange={setTab} />}
         </div>
@@ -5864,72 +5888,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             </>
             ) : (
             <>
-              <div className="mss-competition-home-shell">
-                <aside className="mss-competition-home-sidebar">
-                  <section className="mss-competition-overview mss-competition-overview--sidebar" aria-label="Pilotage du tournoi">
-                    <div className="mss-competition-overview-copy">
-                      <span className="mss-competition-overview-tag">CENTRE DE PILOTAGE · {viewKind === "groups_ko" ? "POULES + KO" : viewKind === "round_robin" ? "CHAMPIONNAT" : "ÉLIMINATION DIRECTE"}</span>
-                      <div className="mss-competition-overview-title">Centre de pilotage</div>
-                      <div className="mss-competition-overview-name">{(tour as any)?.name || "Compétition"}</div>
-                      <div className="mss-competition-overview-caption">
-                        {tournamentPlayers.length} participants · {playableMatches.length} matchs prêts à jouer
-                        <span style={{display:"block",marginTop:4}}>Organisé par {(tour as any)?.hostOrganizationName || playersById[ownerProfileId]?.name || "le créateur de la compétition"}</span>
-                      </div>
-                      <div className="mss-competition-overview-meta">
-                        <span>{competitionLifecycleLabel}</span>
-                        <span>{String((tour as any)?.competitionScope || "local").toLowerCase() === "team" ? "Organisation" : isOnlineCompetition ? "En ligne" : "Local"}</span>
-                        <span>{viewKind === "groups_ko" ? "Poules + élimination" : viewKind === "round_robin" ? "Championnat" : viewKind === "double_ko" ? "Double élimination" : "Élimination directe"}</span>
-                        <span>BO{tournamentBestOf}</span>
-                      </div>
-                    </div>
-                    <div className="mss-competition-overview-actions">
-                      {isCompetitionAdmin && !publicSpectator ? <button type="button" className="mss-competition-overview-btn primary" onClick={()=>setTab("admin")}>⚙ Gérer</button> : null}
-                      <button type="button" className="mss-competition-overview-btn" onClick={shareCompetition}>↗ Partager</button>
-                      {isOnlineCompetition ? <button type="button" className="mss-competition-overview-btn" onClick={()=>void openCompetitionQr()} disabled={shareQrBusy}>▦ QR</button> : null}
-                    </div>
-                    {shareNotice ? <div className="mss-competition-overview-notice">{shareNotice}</div> : null}
-                  </section>
-
-                  <section className="mss-competition-side-surface mss-competition-home-sidebar-card">
-                    <div className="mss-competition-side-heading">
-                      <div>
-                        <div className="mss-competition-feature-kicker">NAVIGATION</div>
-                        <strong>Accès rapides</strong>
-                      </div>
-                    </div>
-                    <div className="mss-competition-shortcuts" aria-label="Accès rapides aux rubriques">
-                      {([
-                        ...(TABS.includes("pools") ? [{key:"pools", title:"Poules",detail:"Calendrier des groupes",icon:"pools"}] : []),
-                        {key:"standings",title:"Classements",detail:"Positions et qualifications",icon:"standings"},
-                        ...(TABS.includes("bracket") ? [{key:"bracket",title:"Tableau final",detail:"Suivre les éliminatoires",icon:"bracket"}] : []),
-                        {key:"matches",title:"Matchs",detail:"À jouer et terminés",icon:"matches"},
-                        {key:"stats",title:"Performances",detail:"Statistiques et records",icon:"stats"},
-                      ]).filter(item=>TABS.includes(item.key)).map(item=>(
-                        <button key={item.key} className="mss-competition-shortcut" type="button" onClick={()=>setTab(item.key)}>
-                          <strong><Icon name={item.icon} color="#f0c46d"/>{item.title}</strong>
-                          <span>{item.detail}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-
-                  <section className="mss-competition-side-surface mss-competition-side-surface--results mss-competition-home-sidebar-card" aria-label="Résultats et historique">
-                    <div className="mss-competition-side-heading">
-                      <div>
-                        <div className="mss-competition-feature-kicker">SUIVI</div>
-                        <strong>Résultats & historique</strong>
-                      </div>
-                      <MiniBadge label="Terminés" value={doneMatches.length} accent={TAB_COLORS.standings} />
-                    </div>
-                    <div className="mss-competition-history" aria-label="Résultats et historique">
-                      <button className="mss-competition-overview-btn" type="button" onClick={()=>setTab("matches")}>✓ Voir les résultats enregistrés</button>
-                      {!publicSpectator ? <button className="mss-competition-overview-btn" type="button" onClick={loadAttachableHistory}>＋ Associer une partie jouée</button> : null}
-                    </div>
-                    <div className="mss-competition-caption" style={{marginTop:8}}>Tous les détails de match, statistiques et historiques sont centralisés dans la zone principale.</div>
-                  </section>
-                </aside>
-
-                <div className="mss-competition-home-stage">
+              <div className="mss-competition-home-stage">
                   <section className="mss-competition-feature-card mss-competition-feature-card--next mss-competition-home-stage-card">
                     <div className="mss-competition-feature-head">
                       <div>
@@ -6014,7 +5973,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
                       </div>
                     </section>
                   ) : null}
-                </div>
               </div>
             </>
             )
@@ -7107,6 +7065,9 @@ async function createSyntheticHistoryForSimulation(args: any) {
         </>
       )}
 
+
+        </main>
+      </div>
 
       {attachOpen ? (
         <div

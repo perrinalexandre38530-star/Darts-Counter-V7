@@ -16,6 +16,8 @@
 import type { AuthSession, LoginPayload, SignupPayload, UpdateProfilePayload } from "./onlineApi";
 import type { OnlineProfile, UserAuth } from "./onlineTypes";
 import { NAS_API_URL } from "./serverConfig";
+import { gzipSync } from "fflate";
+import { bytesToBase64 } from "./backup/base64";
 import { runtimeDiag } from "./runtimeDiag";
 
 export function isNasSyncEnabled(): boolean {
@@ -1160,12 +1162,11 @@ export async function nasPushStoreSnapshot(
       return;
     }
     const started = Date.now();
-    while (nasPushInFlight && Date.now() - started < 4000) {
+    while (nasPushInFlight && Date.now() - started < 180_000) {
       await new Promise((resolve) => setTimeout(resolve, 120));
     }
     if (nasPushInFlight) {
-      logNasPushSkip("inflight", { forced: true, reason: opts?.reason || null });
-      return;
+      throw new Error("Une sauvegarde NAS est déjà en cours. Aucun envoi confirmé.");
     }
   }
 
@@ -1187,27 +1188,48 @@ export async function nasPushStoreSnapshot(
     const session0 = await nasRestoreSession();
     if (!session0?.token) throw new Error("Token NAS manquant. Reconnecte-toi.");
 
-    const pushRes = await apiFetch("/sync/push", {
-      method: "POST",
-      body: JSON.stringify({ payload, version }),
-    });
+    const raw = new TextEncoder().encode(JSON.stringify(payload));
+    const compressed = typeof CompressionStream !== "undefined"
+      ? new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer())
+      : gzipSync(raw);
+    const checksum = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", compressed)), b => b.toString(16).padStart(2, "0")).join("");
+    const summary = payload?.summary || summarizeSnapshotForDiag(payload);
+    const reason = opts?.reason || "push";
+    const header = bytesToBase64(new TextEncoder().encode(JSON.stringify(summary)));
+    let pushRes: any;
+    const chunked = async () => {
+      const chunkSize = 512 * 1024;
+      const totalChunks = Math.ceil(compressed.length / chunkSize);
+      if (totalChunks > 512) throw new Error("Archive NAS trop volumineuse pour le transport découpé.");
+      const start = await apiFetch("/sync/push/chunked/start", { method: "POST", timeoutMs: 30_000, body: JSON.stringify({ totalChunks, compressedBytes: compressed.length, rawBytes: raw.length, checksum, version, reason, summary }) });
+      if (start?.ok !== true || !start.uploadId || start.maxChunkBytes < chunkSize) throw new Error("Initialisation NAS non confirmée.");
+      const path = `/sync/push/chunked/${encodeURIComponent(start.uploadId)}`;
+      for (let i = 0; i < totalChunks; i++) {
+        const part = await apiFetch(`${path}/${i}`, { method: "POST", timeoutMs: 60_000, body: JSON.stringify({ data: bytesToBase64(compressed.subarray(i * chunkSize, (i + 1) * chunkSize)) }) });
+        if (part?.ok !== true || part.index !== i) throw new Error(`Bloc NAS ${i} non confirmé.`);
+      }
+      return apiFetch(`${path}/finalize`, { method: "POST", timeoutMs: 180_000, body: "{}" });
+    };
+    try {
+      pushRes = compressed.length > 8 * 1024 * 1024 ? await chunked() : await apiFetch("/sync/push/raw", {
+        method: "POST", timeoutMs: 180_000, body: new Blob([compressed]),
+        headers: { "Content-Type": "application/gzip", "X-MSS-Version": String(version), "X-MSS-Reason": encodeURIComponent(reason), "X-MSS-Raw-Bytes": String(raw.length), "X-MSS-Checksum": checksum, "X-MSS-Summary": header },
+      });
+    } catch (error: any) {
+      if (compressed.length <= 8 * 1024 * 1024 && error?.status === 413) pushRes = await chunked();
+      else if ([404, 405, 415].includes(error?.status) && raw.length < 20 * 1024 * 1024) {
+        pushRes = await apiFetch("/sync/push", { method: "POST", timeoutMs: 180_000, body: JSON.stringify({ payload, version, reason, summary }) });
+      } else throw error;
+    }
+    if (pushRes?.ok !== true) throw new Error(pushRes?.error || "Écriture NAS non confirmée.");
+    if (pushRes.checksum && pushRes.checksum !== checksum) throw new Error("Contrôle du transfert NAS échoué.");
 
     nasPushFailureCount = 0;
     nasPushBlockedUntil = 0;
 
-    let verify: any = null;
-    try {
-      const pulled = await apiFetch("/sync/pull", { method: "GET" });
-      const pulledPayload = pulled?.payload ?? pulled?.storeSnapshot ?? pulled?.store ?? pulled?.data ?? null;
-      verify = {
-        status: pulledPayload == null ? "not_found" : "ok",
-        updatedAt: pulled?.updatedAt || pulled?.updated_at || null,
-        version: Number(pulled?.version ?? version),
-        summary: summarizeSnapshotForDiag(pulledPayload),
-      };
-    } catch (verifyErr) {
-      verify = { status: "error", error: String((verifyErr as any)?.message || verifyErr) };
-    }
+    // Le serveur confirme l'écriture durable ; ne pas télécharger immédiatement
+    // une deuxième fois l'intégralité de l'archive pour une simple vérification.
+    const verify = { status: "acknowledged", updatedAt: pushRes.updatedAt || null, version, summary: pushRes.summary || summary };
 
     try {
       console.log("[nasSync] push success", {

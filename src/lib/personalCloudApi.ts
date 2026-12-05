@@ -287,7 +287,7 @@ async function pollPersonalCloudJob(
 ): Promise<any> {
   const label = personalCloudProviderLabel(provider);
   const code = personalCloudTransportCode(provider);
-  const deadline = Date.now() + 120_000;
+  const deadline = Date.now() + 600_000;
   while (Date.now() < deadline) {
     try {
       const state: any = await apiGet(`/account/personal-cloud/${provider}/backups/jobs/${encodeURIComponent(jobId)}`, { manual: true, timeoutMs: 10_000 });
@@ -298,8 +298,9 @@ async function pollPersonalCloudJob(
       );
       if (status === "done") {
         invalidatePersonalCloudCaches(provider);
+        if (state?.job?.result?.ok !== true) throw Object.assign(new Error(`${label} : résultat de sauvegarde non confirmé.`), { code: `${code}_job_failed` });
         onProgress?.(92, `${label} a confirmé l’écriture.`);
-        return state?.job?.result || { ok: true, provider };
+        return state.job.result;
       }
       if (status === "failed") {
         const failed: any = new Error(state?.job?.error || `Sauvegarde ${label} impossible.`);
@@ -313,11 +314,11 @@ async function pollPersonalCloudJob(
         lost.code = `${code}_job_lost`;
         throw lost;
       }
-      throw error;
+      if (error?.code === `${code}_job_failed` || ![0, 408, 429, 502, 503, 504].includes(status)) throw error;
     }
-    await new Promise((resolve) => window.setTimeout(resolve, 700));
+    await new Promise((resolve) => window.setTimeout(resolve, 1500));
   }
-  const timeout: any = new Error(`${label} n’a pas confirmé la sauvegarde dans les 120 secondes.`);
+  const timeout: any = new Error(`${label} n’a pas confirmé la sauvegarde dans les 10 minutes.`);
   timeout.code = `${code}_job_timeout`;
   throw timeout;
 }
@@ -351,7 +352,7 @@ async function uploadPersonalCloudRawJob(
   const started: any = await new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", buildApiUrl(provider === "google_drive" ? GOOGLE_DRIVE_RAW_JOB_ENDPOINT : `/account/personal-cloud/${provider}/backups/raw/jobs`), true);
-    xhr.timeout = 45_000;
+    xhr.timeout = 180_000;
     xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     xhr.setRequestHeader("Content-Type", "application/gzip");
     xhr.setRequestHeader("X-MSS-Backup-Meta", jsonHeaderBase64(compactMeta));
@@ -381,7 +382,8 @@ async function uploadPersonalCloudRawJob(
 
   const jobId = String(started?.job?.jobId || started?.jobId || "").trim();
   if (!jobId) throw new Error(`${label} n’a pas retourné d’identifiant de tâche.`);
-  return pollPersonalCloudJob(provider, jobId, onProgress);
+  try { return await pollPersonalCloudJob(provider, jobId, onProgress); }
+  catch (error: any) { error.jobAccepted = true; throw error; }
 }
 
 export async function uploadPersonalCloudSnapshot(
@@ -404,15 +406,16 @@ export async function uploadPersonalCloudSnapshot(
       const rawStatus = Number(rawError?.status || rawError?.statusCode || 0);
       // Une tâche acceptée puis perdue/expirée a un état inconnu :
       // ne jamais déclencher un deuxième upload qui pourrait dupliquer l'archive.
-      if (rawError?.code === `${code}_job_lost` || rawError?.code === `${code}_job_timeout`) throw rawError;
+      if (rawError?.jobAccepted || rawError?.code === `${code}_job_lost` || rawError?.code === `${code}_job_timeout`) throw rawError;
       const canFallback = rawError?.code === `raw_${code}_unsupported` ||
-        [401, 404, 405, 415, 429, 500, 502, 503, 504].includes(rawStatus);
+        [404, 405, 415].includes(rawStatus);
       if (!canFallback) throw rawError;
       console.warn(`[personalCloud] ${label} raw job indisponible, fallback JSON`, rawError);
     }
 
     const wrapper = JSON.stringify({ __mssCompressedBackup: 1, encoding: packed.encoding, data: packed.data, metadata });
     const body = {
+      ...(provider === "dropbox" && metadata.artifactId ? { backupId: metadata.artifactId } : {}),
       title: "Sauvegarde MULTISPORTS SCORING",
       snapshotJson: wrapper,
       summary: metadata?.summary || {},
@@ -426,22 +429,14 @@ export async function uploadPersonalCloudSnapshot(
       const jobId = String(started?.job?.jobId || started?.jobId || "").trim();
       if (jobId) {
         jobAccepted = true;
-        try {
-          const result = await pollPersonalCloudJob(provider, jobId, onProgress);
-          invalidatePersonalCloudCaches(provider);
-          return result;
-        } catch (pollError: any) {
-          if (pollError?.code !== `${code}_job_lost` && pollError?.code !== `${code}_job_timeout`) throw pollError;
-          console.warn(`[personalCloud] ${label} job non confirmée, reprise idempotente directe`, pollError);
-          jobAccepted = false;
-        }
+        const result = await pollPersonalCloudJob(provider, jobId, onProgress);
+        invalidatePersonalCloudCaches(provider);
+        return result;
       }
     } catch (jobError: any) {
       if (jobAccepted) throw jobError;
       const status = Number(jobError?.status || jobError?.statusCode || 0);
-      const message = String(jobError?.message || jobError || "");
-      const fallbackAllowed = [0, 404, 405, 408, 409, 429, 500, 501, 502, 503, 504].includes(status) ||
-        /404|405|408|409|429|500|501|502|503|504|not found|cannot post|timeout|inaccessible/i.test(message);
+      const fallbackAllowed = [404, 405, 415].includes(status);
       if (!fallbackAllowed) throw jobError;
       console.warn(`[personalCloud] ${label} /jobs indisponible, fallback endpoint stable`, jobError);
     }
@@ -449,14 +444,13 @@ export async function uploadPersonalCloudSnapshot(
     onProgress?.(62, `${label} : envoi via le chemin de compatibilité…`);
     try {
       const direct = await apiPost(`/account/personal-cloud/${provider}/backups`, body, { timeoutMs: 180_000, manual: true });
+      if ((direct as any)?.ok !== true) throw new Error(`${label} : écriture non confirmée.`);
       invalidatePersonalCloudCaches(provider);
       onProgress?.(92, `${label} a confirmé l’écriture.`);
       return direct as any;
     } catch (directError: any) {
       const status = Number(directError?.status || directError?.statusCode || 0);
-      const message = String(directError?.message || directError || "");
-      const legacyAllowed = [0, 404, 405, 408, 409, 415, 429, 500, 501, 502, 503, 504].includes(status) ||
-        /404|405|408|409|415|429|500|501|502|503|504|not found|cannot post|timeout|inaccessible/i.test(message);
+      const legacyAllowed = [404, 405, 415].includes(status);
       if (!legacyAllowed) throw directError;
 
       onProgress?.(70, `${label} : reprise via le backend compatible…`);
@@ -465,6 +459,7 @@ export async function uploadPersonalCloudSnapshot(
         data: packed.data,
         metadata,
       }, { timeoutMs: 180_000, manual: true });
+      if ((legacy as any)?.ok !== true) throw new Error(`${label} : écriture non confirmée.`);
       invalidatePersonalCloudCaches(provider);
       onProgress?.(92, `${label} a confirmé l’écriture (mode compatible).`);
       return legacy as any;

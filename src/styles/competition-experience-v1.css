@@ -205,29 +205,7 @@
 }
 
 
-/* P3 landscape: stable summary rail at left, active tournament workspace at right. */
-@media (orientation:landscape) and (min-width:630px){
- .mss-competition-view-v3{
-   display:grid!important;
-   grid-template-columns:clamp(170px,24vw,285px) minmax(0,1fr);
-   column-gap:12px;row-gap:0;align-items:start;align-content:start;
-   height:calc(100dvh - var(--msc-bottom-nav-space,72px));
-   max-height:calc(100dvh - var(--msc-bottom-nav-space,72px));
-   overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
- }
- .mss-competition-view-v3>.mss-competition-banner{
-   grid-column:1!important;grid-row:1 / span 60!important;
-   align-self:start!important;position:sticky!important;top:6px;min-width:0;
-   padding:12px!important;margin:0!important;
- }
- .mss-competition-view-v3>*:not(.mss-competition-banner){
-   grid-column:2;min-width:0;
- }
- .mss-competition-view-v3>.mss-competition-toolbar{grid-column:2!important;grid-row:1!important;}
- .mss-competition-view-v3>.mss-competition-heading{grid-column:2!important;grid-row:2!important;}
- .mss-competition-view-v3>.mss-competition-kpis{grid-column:2!important;grid-row:3!important;}
- .mss-competition-view-v3>.mss-competition-card{grid-column:2!important;}
-}
+/* P11: old two-column page grid removed; sidebar belongs to home-shell, not page root. */
 
 /* P3 matches: one compact page of fixtures at a time. */
 .mss-comp-three-tabs{grid-template-columns:repeat(3,minmax(0,1fr));}
@@ -650,4 +628,257 @@
   .mss-competition-refresh .mss-comp-duel-text strong { font-size:12px; }
   .mss-competition-refresh .mss-comp-duel-text span { font-size:10px; }
   .mss-competition-refresh .mss-comp-duel-card { padding:10px; }
+}
+
+
+/* P10 — Fonds MULTISPORTS neutres, aucun sport spécifique / aucune zone de texte figée.
+   Les quatre images P9 restent exclusives aux compétitions de fléchettes.
+   L'attribut provient du sport réel de la compétition et non de la taille de l'écran. */
+.mss-competition-refresh[data-mss-match-art="neutral"] .mss-comp-duel-card--vs {
+  background-image: url('/assets/competition/match-card-vs-neutral.webp');
+}
+.mss-competition-refresh[data-mss-match-art="neutral"] .mss-comp-duel-card--score {
+  background-image: url('/assets/competition/match-card-score-neutral.webp');
+}
+.mss-competition-refresh[data-mss-match-art="neutral"] .mss-comp-match-detail-panel {
+  background-image: linear-gradient(180deg,rgba(4,8,17,.44),rgba(5,9,19,.78)), url('/assets/competition/match-detail-landscape-neutral.webp');
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+@media (orientation: portrait) {
+  .mss-competition-refresh[data-mss-match-art="neutral"] .mss-comp-match-detail-panel {
+    background-image: linear-gradient(180deg,rgba(4,8,17,.55),rgba(5,9,19,.82)), url('/assets/competition/match-detail-portrait-neutral.webp');
+    background-position: center top;
+  }
+}
+
+
+/* P11 — true full-width COMPETITION header, above all tournament tabs and content.
+   Never re-apply the legacy banner-left page grid. */
+.mss-competition-refresh.mss-competition-view-v3{
+  display:block!important;
+  width:100%!important;
+  max-width:none!important;
+  min-width:0!important;
+  margin:0!important;
+  padding:10px clamp(10px,1.3vw,24px) max(30px,var(--msc-safe-bottom,0px))!important;
+  box-sizing:border-box!important;
+  height:auto!important;
+  max-height:calc(100dvh - var(--msc-bottom-nav-space,0px));
+  overflow-x:hidden;
+  overflow-y:auto;
+}
+.mss-competition-refresh.mss-competition-view-v3>.mss-competition-full-header{
+  position:relative!important;
+  display:grid!important;
+  grid-template-columns:clamp(43px,5vw,70px) minmax(0,1fr) clamp(43px,5vw,70px)!important;
+  align-items:center!important;
+  gap:clamp(8px,2vw,24px)!important;
+  width:100%!important;
+  min-height:clamp(110px,13vh,172px)!important;
+  height:auto!important;
+  margin:0 0 12px!important;
+  padding:clamp(12px,1.8vw,22px)!important;
+  border:1px solid rgba(238,199,97,.28)!important;
+  border-radius:20px!important;
+  background-position:center!important;
+  background-repeat:no-repeat!important;
+  background-size:cover!important;
+  box-shadow:0 15px 34px rgba(0,0,0,.32)!important;
+  overflow:hidden!important;
+  isolation:isolate;
+}
+.mss-competition-full-header::after{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:linear-gradient(180deg,rgba(4,8,17,.06),rgba(4,8,17,.38));
+}
+.mss-competition-full-header .mss-competition-header-back{
+  display:grid;place-items:center;
+  width:clamp(43px,4.7vw,60px);height:clamp(43px,4.7vw,60px);
+  border-radius:50%;border:1px solid rgba(236,151,226,.34);
+  background:rgba(4,6,16,.68);box-shadow:0 0 22px rgba(214,83,195,.32);
+  cursor:pointer;align-self:center;justify-self:start;
+}
+.mss-competition-full-header .mss-competition-header-center{
+  display:flex;justify-content:center;align-items:center;gap:clamp(8px,2vw,22px);
+  min-width:0;text-align:center;
+}
+.mss-competition-full-header .mss-competition-header-logo{
+  width:clamp(54px,7vw,102px);height:clamp(54px,7vw,102px);
+  object-fit:contain;flex:0 0 auto;border-radius:50%;
+  background:rgba(2,5,12,.42);border:1px solid rgba(255,215,108,.4);
+  box-shadow:0 0 20px rgba(255,194,71,.2);
+}
+.mss-competition-full-header .mss-competition-header-title-wrap{
+  min-width:0;display:grid;gap:6px;justify-items:center;
+}
+.mss-competition-full-header .mss-competition-header-name{
+  display:block;max-width:100%;font-size:clamp(22px,3vw,44px);
+  font-weight:1000;line-height:1.04;color:#fff4cf;text-shadow:0 3px 15px #000;
+  overflow-wrap:anywhere;
+}
+.mss-competition-full-header .mss-competition-header-subtitle{
+  font-size:clamp(10px,1.15vw,14px);color:#e6e9f4;text-shadow:0 2px 6px #000;
+}
+.mss-competition-full-header .mss-competition-header-tags{
+  display:flex;gap:6px;justify-content:center;flex-wrap:wrap;
+}
+.mss-competition-full-header .mss-competition-header-tags span{
+  padding:4px 9px;border-radius:999px;border:1px solid rgba(255,221,145,.24);
+  background:rgba(4,7,17,.67);color:#ffdd9e;font-size:10px;font-weight:850;
+}
+.mss-competition-full-header .mss-competition-header-awena{
+  width:clamp(43px,5vw,68px);height:clamp(43px,5vw,68px);
+  padding:3px;border-radius:50%;justify-self:end;align-self:center;
+  border:2px solid #27dcec;background:#070e20;
+  box-shadow:0 0 16px rgba(44,238,238,.32);
+}
+.mss-competition-full-header .mss-competition-header-awena img{
+  width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;
+}
+.mss-competition-refresh.mss-competition-view-v3>.mss-competition-toolbar{
+  position:relative!important;grid-column:auto!important;grid-row:auto!important;
+  width:100%!important;margin:0 0 8px!important;
+  min-width:0!important;
+}
+.mss-competition-refresh.mss-competition-view-v3>.mss-competition-heading,
+.mss-competition-refresh.mss-competition-view-v3>.mss-competition-kpis,
+.mss-competition-refresh.mss-competition-view-v3>.mss-competition-card{
+  grid-column:auto!important;grid-row:auto!important;
+  width:100%!important;
+}
+@media (orientation:portrait){
+ .mss-competition-refresh.mss-competition-view-v3>.mss-competition-full-header{
+   min-height:100px!important;grid-template-columns:42px minmax(0,1fr) 42px!important;
+   padding:10px!important;gap:7px!important;
+ }
+ .mss-competition-full-header .mss-competition-header-logo{width:45px;height:45px;}
+ .mss-competition-full-header .mss-competition-header-name{font-size:clamp(17px,5vw,28px);}
+ .mss-competition-full-header .mss-competition-header-subtitle{font-size:10px;}
+ .mss-competition-full-header .mss-competition-header-tags span{font-size:8px;padding:3px 6px;}
+}
+@media(max-width:580px){
+ .mss-competition-full-header .mss-competition-header-logo{display:none;}
+ .mss-competition-full-header .mss-competition-header-tags{gap:3px;}
+}
+/* P11: multisports cards follow P9 darts styling exactly, minus the dartboard image. */
+.mss-competition-refresh[data-mss-match-art="neutral"] .mss-comp-duel-card--vs{
+ background-image:url('/assets/competition/match-card-vs-neutral.webp');
+}
+.mss-competition-refresh[data-mss-match-art="neutral"] .mss-comp-duel-card--score{
+ background-image:url('/assets/competition/match-card-score-neutral.webp');
+}
+
+/* P12 — Navigation de compétition : header au-dessus, menu vertical à gauche,
+   contenu exclusif de la rubrique dans le panneau droit. */
+.mss-competition-refresh.mss-competition-view-v3 > .mss-competition-layout{
+  display:grid!important;
+  grid-template-columns:clamp(222px,19vw,286px) minmax(0,1fr)!important;
+  align-items:stretch!important;
+  gap:clamp(12px,1.3vw,20px)!important;
+  width:100%!important;
+  min-width:0!important;
+  min-height:calc(100dvh - clamp(110px,13vh,172px) - 40px);
+}
+.mss-competition-refresh .mss-competition-left-navigation{
+  min-width:0;
+  align-self:stretch;
+  border:1px solid rgba(255,215,119,.19);
+  border-radius:18px;
+  background:linear-gradient(170deg,rgba(23,30,44,.98),rgba(7,12,23,.98));
+  box-shadow:0 14px 36px rgba(0,0,0,.24);
+  padding:15px 11px;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  position:sticky;
+  top:4px;
+  max-height:calc(100dvh - 175px);
+  overflow-y:auto;
+  scrollbar-width:thin;
+  scrollbar-color:#a16dc2 transparent;
+}
+.mss-competition-refresh .mss-competition-side-eyebrow{
+  font-size:10px;font-weight:900;letter-spacing:.11em;color:#edc878;
+}
+.mss-competition-refresh .mss-competition-side-title{
+  margin:0;padding:0 5px 10px;
+  font-weight:950;font-size:clamp(22px,2.2vw,30px);line-height:1.13;
+  color:#ffd57b;text-transform:uppercase;
+  border-bottom:1px solid rgba(255,255,255,.10);
+}
+.mss-competition-refresh .mss-competition-side-links{
+  display:grid;gap:6px;
+}
+.mss-competition-refresh .mss-competition-side-link,
+.mss-competition-refresh .mss-competition-side-submenu button{
+  width:100%;display:flex;align-items:center;justify-content:flex-start;gap:11px;
+  padding:11px 12px;min-height:44px;
+  border:1px solid rgba(255,255,255,.085);
+  border-radius:12px;
+  background:rgba(20,33,49,.73);
+  color:#d5e0eb;font-size:13px;font-weight:850;
+  text-align:left;cursor:pointer;
+  transition:background .16s ease,border-color .16s ease;
+}
+.mss-competition-refresh .mss-competition-side-link:hover,
+.mss-competition-refresh .mss-competition-side-submenu button:hover{
+  background:rgba(255,213,123,.12);border-color:rgba(255,213,123,.35);
+}
+.mss-competition-refresh .mss-competition-side-link.is-active,
+.mss-competition-refresh .mss-competition-side-submenu button.is-active{
+  background:linear-gradient(105deg,rgba(248,192,87,.22),rgba(235,130,194,.08));
+  border-color:rgba(255,213,123,.55);color:#fff3d4;
+  box-shadow:inset 3px 0 0 #f4c561;
+}
+.mss-competition-refresh .mss-competition-side-submenu{
+  display:grid;gap:7px;padding:12px 0 0;
+  border-top:1px solid rgba(255,255,255,.11);
+}
+.mss-competition-refresh .mss-competition-side-subtitle{
+  padding:0 6px 3px;color:#edc878;font-weight:900;font-size:11px;letter-spacing:.08em;
+}
+.mss-competition-refresh .mss-competition-side-groups{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;
+  margin-top:3px;
+}
+.mss-competition-refresh .mss-competition-side-groups button{
+  text-align:center;justify-content:center;min-height:38px;padding:8px 6px;
+  font-size:11.5px;
+}
+.mss-competition-refresh .mss-competition-right-content{
+  width:100%;min-width:0;min-height:0;display:block;
+}
+.mss-competition-refresh .mss-competition-right-content > *{
+  max-width:100%;min-width:0;
+}
+.mss-competition-refresh .mss-competition-right-content .mss-competition-home-stage{
+  display:grid;gap:14px;width:100%;min-width:0;
+}
+/* Landscape: navigation is exclusively on the left. No duplicated tabs or group controls. */
+@media (orientation:landscape) and (min-width:760px){
+ .mss-competition-refresh .mss-competition-right-content > .mss-competition-toolbar{
+   display:none!important;
+ }
+ .mss-competition-refresh .mss-competition-right-content .mss-comp-rank-workspace > .mss-comp-subtabs,
+ .mss-competition-refresh .mss-competition-right-content .mss-comp-rank-workspace > .mss-comp-group-pills{
+   display:none!important;
+ }
+ .mss-competition-refresh .mss-competition-right-content .mss-comp-group-pills{
+   display:none!important;
+ }
+ .mss-competition-refresh .mss-competition-right-content .mss-comp-subtabs[aria-label="Contenu des poules"]{
+   display:none!important;
+ }
+}
+/* Portrait and narrow screens: retain existing icon bar and in-content subtabs. */
+@media (orientation:portrait), (max-width:759px){
+ .mss-competition-refresh.mss-competition-view-v3 > .mss-competition-layout{
+   display:block!important;min-height:0!important;
+ }
+ .mss-competition-refresh .mss-competition-left-navigation{display:none!important;}
+ .mss-competition-refresh .mss-competition-right-content > .mss-competition-toolbar{
+   display:grid!important;
+ }
 }

@@ -55,6 +55,7 @@ export function markNasSyncDirty(reason = "change") {
   if (isApplyingNasSnapshot()) return;
   try {
     localStorage.setItem(DIRTY_KEY, "1");
+    localStorage.setItem(`${DIRTY_KEY}:at`, String(Date.now()));
     localStorage.setItem(DIRTY_REASON_KEY, String(reason || "change"));
   } catch {}
   emit();
@@ -69,6 +70,7 @@ export function markNasSyncDirty(reason = "change") {
 export function clearNasSyncDirty() {
   try {
     localStorage.removeItem(DIRTY_KEY);
+    localStorage.removeItem(`${DIRTY_KEY}:at`);
     localStorage.removeItem(DIRTY_REASON_KEY);
   } catch {}
   emit();
@@ -496,8 +498,10 @@ export async function pushNasPreparedArtifact(payload: any, summary: Record<stri
   // W6B — frontière de checkpoint sur le chemin CANONIQUE réellement utilisé.
   // L'artefact est déjà entièrement construit à cet instant. Toute mutation
   // postérieure à ce cutoff doit donc rester dans le journal incrémental.
-  const checkpointCutoffMs = Date.now();
+  const checkpointCutoffMs = Number(payload?.checkpointCutoffMs || 0);
   const res = await api.pushStoreSnapshot(payload as any, Number(payload?._v || 1), { force: true, reason: "canonical-backup-artifact-v1" });
+
+  if (res?.ok !== true || res?.skipped) throw new Error(`Sauvegarde NAS non confirmée (${res?.reason || "aucune réponse"}).`);
 
   // Le backend NAS est un service séparé du projet Vite. On ne suppose plus que
   // le server.js présent à la racine Git décrit les routes réellement déployées.
@@ -506,7 +510,7 @@ export async function pushNasPreparedArtifact(payload: any, summary: Record<stri
   try {
     const { apiGet, apiDelete } = await import("./apiClient");
     const health: any = await apiGet("/health", { manual: true, timeoutMs: 5_000 }).catch(() => null);
-    if (health?.capabilities?.incrementalCompaction === true) {
+    if (checkpointCutoffMs > 0 && health?.capabilities?.incrementalCompaction === true) {
       await apiDelete(`/account/incremental-changes?throughUpdatedAt=${encodeURIComponent(String(checkpointCutoffMs))}`);
       remoteIncrementalCompaction = "done";
     } else {
@@ -521,7 +525,7 @@ export async function pushNasPreparedArtifact(payload: any, summary: Record<stri
   // Elle conserve toutes les mutations plus récentes que checkpointCutoffMs.
   try {
     const { markIncrementalCheckpoint } = await import("./incrementalBackupJournal");
-    await markIncrementalCheckpoint({
+    if (checkpointCutoffMs > 0) await markIncrementalCheckpoint({
       provider: "founder_nas",
       reason: "canonical-backup-artifact-v1",
       throughUpdatedAt: checkpointCutoffMs,
@@ -532,7 +536,11 @@ export async function pushNasPreparedArtifact(payload: any, summary: Record<stri
   }
 
   try { localStorage.setItem(LAST_PUSH_KEY, new Date().toISOString()); } catch {}
-  clearNasSyncDirty();
+  // Ne nettoyer que si aucune mutation plus récente n’a été signalée.
+  try {
+    const dirtyAt = Number(localStorage.getItem(`${DIRTY_KEY}:at`) || 0);
+    if (checkpointCutoffMs > 0 && dirtyAt > 0 && dirtyAt < checkpointCutoffMs) clearNasSyncDirty();
+  } catch {}
   return {
     ...(res || {}),
     artifactId: String(payload?.artifactId || ""),

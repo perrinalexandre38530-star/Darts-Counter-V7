@@ -52,6 +52,7 @@ export async function buildCanonicalBackupArtifact(args?: {
   summary: Record<string, any>;
 }> {
   const report = (p: number, message: string) => { try { args?.onProgress?.(p, message); } catch {} };
+  const checkpointCutoffMs = Date.now();
   report(1, "Flush des écritures en attente…");
   await flushPendingWrites();
   report(5, "Construction du snapshot canonique…");
@@ -70,5 +71,6 @@ export async function buildCanonicalBackupArtifact(args?: {
     summary,
   });
   report(100, "Artefact canonique prêt et hashé.");
-  return { artifact: built.artifact, artifactJson: built.artifactJson, snapshot, summary };
+  const artifact = { ...built.artifact, checkpointCutoffMs };
+  return { artifact, artifactJson: JSON.stringify(artifact), snapshot, summary };
 }

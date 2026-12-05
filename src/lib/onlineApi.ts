@@ -2652,7 +2652,7 @@ async function pushStoreSnapshot(payload: any, version = 8, opts?: { force?: boo
 
   await ensureNasSession();
   const result = await nasPushStoreSnapshot(payload, version, opts);
-  return { ...(result && typeof result === "object" ? result : {}), ok: true, provider: "nas" };
+  return result?.ok === true ? { ...result, provider: "nas" } : { ok: false, skipped: true, provider: "nas", reason: "nas_push_not_confirmed" };
 }
 
 // ============================================================

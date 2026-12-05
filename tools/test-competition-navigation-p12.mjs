@@ -1,0 +1,16 @@
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const src = readFileSync('src/pages/TournamentView.tsx', 'utf8');
+const css = readFileSync('src/styles/competition-experience-v1.css', 'utf8');
+const expectText = (content, needle, label) => { assert.ok(content.includes(needle), label); console.log('✓', label); };
+assert.ok(!src.includes('</button>}\n        <div className="mss-competition-header-center">'), 'No JSX-brace crash at tournament header');
+console.log('✓ Crash JSX header corrigé');
+expectText(src,'mss-competition-full-header','Header pleine largeur');
+expectText(src,'mss-competition-left-navigation','Colonne navigation gauche');
+expectText(src,'mss-competition-right-content','Contenu de rubrique à droite');
+expectText(src,'React.useState<"overall" | "group">("overall")','Classement général initial');
+expectText(src,'setStandingsScope("group")','Sous-menu classement poules');
+expectText(src,'Poule {String.fromCharCode(65 + i)}','Liste des poules dans la navigation');
+expectText(css,'mss-competition-side-links','Styles du menu vertical');
+expectText(css,'mss-comp-rank-workspace > .mss-comp-subtabs','Suppression des doublons en paysage');
+console.log('OK: Navigation tournoi P12');

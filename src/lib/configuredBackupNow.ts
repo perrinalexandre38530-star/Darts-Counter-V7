@@ -149,10 +149,10 @@ export function saveConfiguredBackupNow(reason = "manual-match-end"): Promise<Co
         const built = await ensureArtifact();
         const status = await getPersonalCloudStatus(destination);
         if (!status.configured) {
-          throw new Error(`${personalCloudProviderLabel(destination)} n'est pas configuré côté serveur. La copie locale de sécurité a été créée.`);
+          throw new Error(`${personalCloudProviderLabel(destination)} n'est pas configuré côté serveur.${localSafetyCreated ? " La copie locale de sécurité a été créée." : ""}`);
         }
         if (!status.connected) {
-          throw new Error(`${personalCloudProviderLabel(destination)} n'est pas connecté. Reconnecte-le depuis Sauvegardes. La copie locale de sécurité a été créée.`);
+          throw new Error(`${personalCloudProviderLabel(destination)} n'est pas connecté. Reconnecte-le depuis Sauvegardes.${localSafetyCreated ? " La copie locale de sécurité a été créée." : ""}`);
         }
 
         const result: any = await uploadPersonalCloudSnapshot(destination, built.artifactJson, {
@@ -166,7 +166,7 @@ export function saveConfiguredBackupNow(reason = "manual-match-end"): Promise<Co
           payloadBytes: built.artifact.payloadBytes,
           packedBytes: built.artifact.packedBytes,
         });
-        if (result?.ok === false) throw new Error(result?.error || `Échec de la sauvegarde ${personalCloudProviderLabel(destination)}.`);
+        if (result?.ok !== true) throw new Error(result?.error || `Échec de la sauvegarde ${personalCloudProviderLabel(destination)}.`);
 
         return {
           ok: true,

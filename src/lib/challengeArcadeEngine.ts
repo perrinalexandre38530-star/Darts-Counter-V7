@@ -10,7 +10,7 @@ export type ArcadeHit={pid:string;zone:ArcadeZone;segment:number|null;choice?:Ar
 export type ArcadeVariant='classic'|'doubles'|'triples';
 export type ArcadePlayConfig=ChainConfig&FishConfig&{
  catalogChallengeId:string;catalogLine:number;catalogVariant:ArcadeVariant;catalogRounds:number;
- catalogTarget?:number;catalogStep?:number;catalogMin?:number;catalogMax?:number;catalogLives?:number;
+ impactCustom?:string;catalogTarget?:number;catalogStep?:number;catalogMin?:number;catalogMax?:number;catalogLives?:number;
  catalogSeed?:number;catalogAssignments?:Record<string,ArcadeObjective[]>;catalogGhost?:number[];
 };
 export type ArcadeObjective={zone:ArcadeZone|'S'|'ANY'|'NUMBER';segment:number|null;label:string};
@@ -72,7 +72,7 @@ export function arcadeRuleDetails(c:ArcadePlayConfig):ArcadeRuleDetails{
 }
 export function arcadeRuleDescription(c:ArcadePlayConfig):string{
  const id=mode(c),n=starting(c),r=rounds(c),target=goal(c);
- if(id===IMPACT_ID)return `${impactName(c.catalogVariant)} · PRÉCISION → MAÎTRISE → FINITION · minimum de fléchettes. Les cibles de précision tournent par volées, puis doubles et checkouts Double Out.`;
+ if(id===IMPACT_ID)return `${impactName(c.catalogVariant,c.impactCustom)} · PRÉCISION → MAÎTRISE → FINITION · minimum de fléchettes. Les cibles de précision tournent par volées, puis doubles et checkouts Double Out.`;
  if(id===FISH_ID)return `170 points, sortie Double Out. BUST : retour au score de début de volée. ${fishDarts(c)} fléchettes par tentative · ${fishMinutes(c)?fishMinutes(c)+' min par joueur':'durée libre'} · ${fishAttempts(c)||'tentatives libres'}. Seul le meilleur finish compte (3 fl. = 170 pts ; aucun finish = 10 pts).`;
  if(id===CHAIN_ID)return `${chainTitle(c)} · ${chainFormat(c)==='rounds'?chainLimit(c)+' fléchettes':chainFormat(c)==='goal'?'objectif '+chainGoal(c)+' maillons':chainFormat(c)==='single'?'première erreur = fin':'session libre'}. ${chainVariant(c)==='hybrid'?'67 chaînes suivies indépendamment ; classement principal sans MISS.':'Chaque impact conforme prolonge la chaîne ; toute erreur la brise.'}`;
  const overrides:Record<string,string>={
@@ -126,7 +126,7 @@ export function arcadeRuleDescription(c:ArcadePlayConfig):string{
 export const arcadeBountyNumbers=(c:ArcadePlayConfig):number[]=>Array.from({length:10},(_,i)=>wheel(starting(c),i));
 export function arcadeObjectives(c:ArcadePlayConfig,playerId?:string):ArcadeObjective[]{
  const id=mode(c),n=starting(c),r=rounds(c);
- if(id===IMPACT_ID)return impactObjectives(c.catalogVariant);
+ if(id===IMPACT_ID)return impactObjectives(c.catalogVariant,c.impactCustom);
  if(id==='perfect-line')return [Z('D',n),Z('G',n),Z('T',n),Z('P',n),Z('BULL',null),Z('DBULL',null)];
  if(id==='opposites'||id==='zigzag'){
   const zone=id==='opposites'?(c.catalogVariant==='doubles'?'D':c.catalogVariant==='triples'?'T':'S'):'S';
@@ -308,7 +308,7 @@ export function arcadeTerritories(hits:readonly ArcadeHit[]):Record<number,Arcad
 }
 export function evaluateArcadeProgress(hits:readonly ArcadeHit[],config:ArcadePlayConfig,globalHits:readonly ArcadeHit[]=hits,playerId?:string):ArcadeProgress{
  const id=mode(config);
- if(id===IMPACT_ID){const p=evaluateImpact(hits,config.catalogVariant);return finalise({...baseProgress(),...p,impact:p});}
+ if(id===IMPACT_ID){const p=evaluateImpact(hits,config.catalogVariant,config.impactCustom);return finalise({...baseProgress(),...p,impact:p});}
  if(id===FISH_ID){const fish=evaluateFish(hits,config,playerId||hits[0]?.pid),p=baseProgress();return finalise({...p,fish,attempts:fish.dartCount,successes:fish.hitResults.filter(Boolean).length,index:fish.attempts.length,score:fish.score,complete:fish.complete,hitResults:fish.hitResults,scoreHistory:fish.scoreHistory,visitScores:fish.visitScores,message:fish.lastEvent==='bust'?'BUST · score de début de volée rétabli':fish.lastEvent==='finish'?'FINISH VALIDÉ · nouvelle tentative':fish.lastEvent==='limit'?'LIMITE ATTEINTE · nouvelle tentative':'170 DOUBLE OUT',totalObjectives:fishAttempts(config)});}
  if(id===CHAIN_ID){const chains=evaluateChains(hits,config),p=baseProgress(),a=chains.primary;return finalise({...p,chains,attempts:chains.attempts,successes:a.successes,index:a.best,score:a.best,complete:chains.complete,hitResults:chains.hitResults,streak:a.current,bestStreak:a.best,visitScores:chains.visitScores,scoreHistory:chains.scoreHistory,totalObjectives:chainFormat(config)==='goal'?chainGoal(config):0,message:`Chaîne actuelle : ${a.current} · Record : ${a.best}`});}
  if(id==='perfect-relay'){

@@ -67,4 +67,13 @@ assert.equal(onlineReplayRules('MSS1:arcade-v1-territory-war--20-classic-5-100-3
 const chainKey=targets.at(-2);const chain=onlineReplaySubmission(chainKey,{target:chainKey,entries:[{zone:'T',segment:20},{zone:'T',segment:20},{zone:'D',segment:20}]});assert.equal(chain.score,2);assert.equal(chain.target,chainKey);
 const fishKey=targets.at(-1);const fish=onlineReplaySubmission(fishKey,{target:fishKey,entries:fishCheckoutRoute(170,3),elapsed:0,stopped:false});assert.equal(fish.score,170);assert.equal(fish.darts,3);
 const stats=(score,accuracy=100,bestStreak=3,darts=3)=>({score,accuracy,bestStreak,darts});assert.ok(compareOnlineBenchmark(target,stats(20),stats(30))<0);assert.ok(compareOnlineBenchmark(chainKey,stats(5),stats(3))<0);assert.equal(compareOnlineBenchmark(fishKey,stats(170),stats(170)),0);
+// P6: exact custom rule travels through public catalogue, server replay, and duel.
+const customTarget=impactKey('classic','17_12_32_1_3');
+const customJournal=[{zone:'T',segment:17},{zone:'MISS',segment:null},{zone:'MISS',segment:null},{zone:'D',segment:12},{zone:'D',segment:16}];
+for(const uid of ['alice','bob']){const result=await callPath(uid,['impact-submit'],{target:customTarget,entries:customJournal,expectedUserId:uid,matchId:uid+'-custom'});assert.equal(result.status,200,JSON.stringify(result));assert.equal(result.bestScore,5);}
+const badCustom=await callPath('alice',['impact-submit'],{target:impactKey('classic','18_12_32_1_3'),entries:customJournal,expectedUserId:'alice',matchId:'wrong-rule'});assert.equal(badCustom.status,400);
+const customDuel=await call('alice','',{target:customTarget,recipientId:'bob'});assert.equal(customDuel.status,200,JSON.stringify(customDuel));
+const customAnswer=await call('bob','finish',{duelId:customDuel.id,target:customTarget,matchId:'bob-custom-answer',expectedUserId:'bob',entries:customJournal});assert.equal(customAnswer.status,200,JSON.stringify(customAnswer));assert.equal(customAnswer.duel.response_score,5);
+const customCatalog=await callPath('bob',['catalog'],undefined,'?mode=arcade:triple-impact');assert.equal(customCatalog.configurations.find(c=>c.target===customTarget).participants,2);
+assert.equal(customCatalog.configurations.find(c=>c.target===target).participants,3);
 console.log(`P3: ${targets.length} clés de règlement testées, partage, journal serveur, publication publique sans score, API D1 via SQLite/R2 simulé, invitation figée, droits, refus, annulation, idempotence et départages OK.`);globalThis.fetch=fetchBefore;

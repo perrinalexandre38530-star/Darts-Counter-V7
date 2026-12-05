@@ -1,4 +1,5 @@
-import {impactName,impactObjectives} from '../lib/challengeTripleImpact';
+import {getTrainingDetailedSessions} from '../training/stats/trainingStatsHub';
+import {impactName,impactObjectives,DEFAULT_IMPACT_CUSTOM,parseImpactCustom,impactConfigLabel,adaptiveImpactRules} from '../lib/challengeTripleImpact';
 import {FISH_ID,fishDarts as normalizeFishDarts,fishMinutes as normalizeFishMinutes,fishAttempts as normalizeFishAttempts} from '../lib/challengeFishTheFish';
 import { publishDartsRules } from "../awena/AwenaActiveDartsP14";
 import { TRAINING_CHALLENGES } from "../training/modes/challenges/ChallengesConfig";
@@ -54,6 +55,7 @@ export type ChallengeConfigData={
   catalogChallengeId?:string;
   catalogLine?:number;
   catalogVariant?:ArcadeVariant;
+ impactCustom?:string;
   catalogRounds?:number;
  chainVariant?:ChainVariant;chainFormat?:ChainFormat;chainDarts?:number;chainGoal?:number;
  fishDarts?:number;fishMinutes?:number;fishAttempts?:number;
@@ -86,6 +88,7 @@ type ChallengePreset={
  catalogChallengeId?:string;
  catalogLine?:number;
  catalogVariant?:ArcadeVariant;
+ impactCustom?:string;
  catalogRounds?:number;
  chainVariant?:ChainVariant;chainFormat?:ChainFormat;chainDarts?:number;chainGoal?:number;
  fishDarts?:number;fishMinutes?:number;fishAttempts?:number;
@@ -115,7 +118,7 @@ const writeChallengePreset=(key:string,preset:ChallengePreset)=>{try{localStorag
 const presetDescriptor=(preset:ChallengePreset|null)=>{
  if(!preset)return '';
  const type=preset.exerciseType||'classic';
- if(type==='arcade'&&preset.catalogChallengeId==='triple-impact')return `TRIPLE IMPACT · ${impactName(preset.catalogVariant)}`;
+ if(type==='arcade'&&preset.catalogChallengeId==='triple-impact')return `TRIPLE IMPACT · ${impactName(preset.catalogVariant,preset.impactCustom)}`;
  if(type==='arcade'&&preset.catalogChallengeId===FISH_ID)return `FISH THE FISH · 170 DO · ${normalizeFishDarts(preset)} FL.`;
  if(type==='arcade'&&preset.catalogChallengeId===CHAIN_ID)return `NE BRISE PAS LA CHAÎNE ! · ${chainTitle(preset)}`;
  if(type==='arcade')return `${getArcadeChallenge(preset.catalogChallengeId).title} · ${preset.catalogRounds||5} ${arcadeRuleDetails({catalogChallengeId:preset.catalogChallengeId||'perfect-line',catalogLine:preset.catalogLine||20,catalogRounds:preset.catalogRounds||5,catalogVariant:preset.catalogVariant||'classic'}).roundUnit}`;
@@ -165,6 +168,10 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
  const [focusedChoiceId,setFocusedChoiceId]=React.useState<string|null>(null);
  const [catalogLine,setCatalogLine]=React.useState(20);
  const [catalogVariant,setCatalogVariant]=React.useState<ArcadeVariant>('classic');
+ const [impactCustom,setImpactCustom]=React.useState<string|undefined>(undefined);
+ const [impactEdit,setImpactEdit]=React.useState<string|null>(null);
+ const [impactPage,setImpactPage]=React.useState(0);
+ const [impactNotice,setImpactNotice]=React.useState('');
  const [chainVariant,setChainVariant]=React.useState<ChainVariant>('hybrid');
  const [chainFormat,setChainFormat]=React.useState<ChainFormat>('rounds');
  const [chainDarts,setChainDarts]=React.useState(30);
@@ -216,6 +223,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
   setExerciseType((preset.exerciseType||'classic') as ChallengeExerciseType);
   setCatalogChallengeId(String(preset.catalogChallengeId||'perfect-line'));
   setCatalogLine(Math.max(1,Math.min(20,Number(preset.catalogLine)||20)));
+  setImpactCustom(parseImpactCustom(preset.impactCustom)?preset.impactCustom:undefined);
   setCatalogVariant(preset.catalogVariant==='doubles'?'doubles':preset.catalogVariant==='triples'?'triples':'classic');
   setFishDarts(normalizeFishDarts(preset));setFishMinutes(normalizeFishMinutes(preset));setFishAttempts(normalizeFishAttempts(preset));
   setCatalogRounds(Math.max(1,Math.min(20,Number(preset.catalogRounds)||5)));
@@ -273,10 +281,10 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
 
  const currentPreset=React.useMemo<ChallengePreset>(()=>({
   target,visits,rule,configMode:mode,matchMode,participantSource,soundsEnabled,exerciseType,
-  catalogChallengeId,catalogLine,catalogVariant,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,fishDarts,fishMinutes,fishAttempts,chainVariant,chainFormat,chainDarts,chainGoal,
+  catalogChallengeId,catalogLine,catalogVariant,impactCustom,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,fishDarts,fishMinutes,fishAttempts,chainVariant,chainFormat,chainDarts,chainGoal,
   clockIncludeBull,clockScoreMode,halfItStartScore,sequenceObjectives:[...sequenceObjectives],sequenceScoreMode,
   groupingMin,groupingMax,groupingHits,doublesBonusTarget,doublesTargets:[...doublesTargets],doublesTargetMode
- }),[target,visits,rule,mode,matchMode,participantSource,soundsEnabled,exerciseType,catalogChallengeId,catalogLine,catalogVariant,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,fishDarts,fishMinutes,fishAttempts,chainVariant,chainFormat,chainDarts,chainGoal,clockIncludeBull,clockScoreMode,halfItStartScore,sequenceObjectives,sequenceScoreMode,groupingMin,groupingMax,groupingHits,doublesBonusTarget,doublesTargets,doublesTargetMode]);
+ }),[target,visits,rule,mode,matchMode,participantSource,soundsEnabled,exerciseType,catalogChallengeId,catalogLine,catalogVariant,impactCustom,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,fishDarts,fishMinutes,fishAttempts,chainVariant,chainFormat,chainDarts,chainGoal,clockIncludeBull,clockScoreMode,halfItStartScore,sequenceObjectives,sequenceScoreMode,groupingMin,groupingMax,groupingHits,doublesBonusTarget,doublesTargets,doublesTargetMode]);
 
  React.useEffect(()=>{if(presetHydrated && !fromTrainingLab)writeChallengePreset(CHALLENGE_DRAFT_KEY,currentPreset)},[presetHydrated,currentPreset,fromTrainingLab]);
 
@@ -370,9 +378,10 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
  const resolvedVisits=exerciseType==='arcade'?(catalogChallengeId==='triple-impact'?1:catalogChallengeId===CHAIN_ID&&chainFormat==='rounds'?Math.ceil(chainDarts/3):Math.max(1,catalogRounds)):exerciseType==='jdc'?19:exerciseType==='clock'?(clockIncludeBull?21:20):exerciseType==='doubles8'?(resolvedDoublesTargets.length*3+1):(exerciseType==='half-it'||exerciseType==='sequence'?Math.max(1,resolvedSequence.length):visits);
  const resolvedTarget:ChallengeTarget=exerciseType==='arcade'?String(catalogLine) as ChallengeTarget:exerciseType==='jdc'?'10':exerciseType==='classic'?target:exerciseType==='grouping'?String(Math.min(groupingMin,groupingMax)) as ChallengeTarget:exerciseType==='doubles8'?String(resolvedDoublesTargets[0]||20) as ChallengeTarget:(resolvedSequence[0]&&/^([1-9]|1[0-9]|20)$/.test(String(resolvedSequence[0]))?resolvedSequence[0] as ChallengeTarget:'20');
  const resolvedRule:ChallengeRule=exerciseType==='classic'?rule:exerciseType==='doubles8'?'double':'all';
- const exerciseValid=(exerciseType!=='arcade'||(isArcadeChallengePlayable(catalogChallengeId)&&playerIds.length>=arcadeRuleDetails({catalogChallengeId,catalogLine,catalogVariant,catalogRounds}).minPlayers))&&(exerciseType!=='sequence'||sequenceObjectives.length>0)&&(exerciseType!=='doubles8'||resolvedDoublesTargets.length>0);
+ const impactValid=catalogChallengeId!=='triple-impact'||impactCustom===undefined||!!parseImpactCustom(impactCustom);
+ const exerciseValid=impactValid&&(exerciseType!=='arcade'||(isArcadeChallengePlayable(catalogChallengeId)&&playerIds.length>=arcadeRuleDetails({catalogChallengeId,catalogLine,catalogVariant,impactCustom,catalogRounds}).minPlayers))&&(exerciseType!=='sequence'||sequenceObjectives.length>0)&&(exerciseType!=='doubles8'||resolvedDoublesTargets.length>0);
  const exerciseSummary=exerciseType==='arcade'?ct(getArcadeChallenge(catalogChallengeId).title):exerciseType==='classic'?`OBJECTIF ${targetText(target)}`:exerciseTitle({target:resolvedTarget,rule:resolvedRule,visits:resolvedVisits,exerciseType,doublesTargets:resolvedDoublesTargets,doublesBonusTarget});
- const arcadeConfig:ArcadePlayConfig={catalogChallengeId,catalogLine,catalogVariant,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,fishDarts,fishMinutes,fishAttempts,chainVariant,chainFormat,chainDarts,chainGoal};
+ const arcadeConfig:ArcadePlayConfig={catalogChallengeId,catalogLine,catalogVariant,impactCustom,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,fishDarts,fishMinutes,fishAttempts,chainVariant,chainFormat,chainDarts,chainGoal};
  const arcadeRule=arcadeRuleDetails(arcadeConfig);
  const exerciseRuleSummary=exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?localizedChainRule(chainLang,arcadeConfig):arcadeRuleDescription(arcadeConfig)):exerciseType==='jdc'?'Phase 1 : 10–15 · Phase 2 : D1→D20 + BULL · Phase 3 : 15–20 · SHANGHAI +100':exerciseType==='classic'
   ? `${targetText(target)} · ${resolvedVisits} tours`
@@ -399,7 +408,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
  };
 
  const chooseUnifiedMode=(choice:UnifiedChallengeMode)=>{
-  if(choice.exerciseType==='arcade'){setCatalogChallengeId(choice.arcadeId||'perfect-line');setCatalogRounds(choice.arcadeId==='snake'?20:choice.arcadeId==='contracts'?3:choice.arcadeId==='bounty-hunt'?5:5);setCatalogVariant('classic');}
+  if(choice.exerciseType==='arcade'){setImpactCustom(undefined);setImpactNotice('');setCatalogChallengeId(choice.arcadeId||'perfect-line');setCatalogRounds(choice.arcadeId==='snake'?20:choice.arcadeId==='contracts'?3:choice.arcadeId==='bounty-hunt'?5:5);setCatalogVariant('classic');}
   chooseExercise(choice.exerciseType);
  };
  const activeChoice=selectedChallengeMode(exerciseType,catalogChallengeId);
@@ -428,7 +437,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
   go('challenge_play',{challengeReturn,config:{
    target:resolvedTarget,visits:resolvedVisits,rule:resolvedRule,
    exerciseType,
-   catalogChallengeId,catalogLine,catalogVariant,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,fishDarts,fishMinutes,fishAttempts,chainVariant,chainFormat,chainDarts,chainGoal,
+   catalogChallengeId,catalogLine,catalogVariant,impactCustom,catalogRounds,catalogTarget,catalogStep,catalogMin,catalogMax,catalogLives,fishDarts,fishMinutes,fishAttempts,chainVariant,chainFormat,chainDarts,chainGoal,
    clockIncludeBull,
    clockScoreMode,
    halfItStartScore,
@@ -608,7 +617,8 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
     {catalogChallengeId===FISH_ID&&<><label>FLÉCHETTES PAR TENTATIVE<select value={fishDarts} onChange={e=>setFishDarts(Number(e.target.value))}>{[9,12,15,18,21].map(n=><option key={n} value={n}>{n} FLÉCHETTES</option>)}</select></label><label>DURÉE PAR JOUEUR<select value={fishMinutes} onChange={e=>setFishMinutes(Number(e.target.value))}>{[0,5,10,15,20].map(n=><option key={n} value={n}>{n?n+' MIN':'LIBRE'}</option>)}</select></label><label>NOMBRE DE TENTATIVES<input type="number" min={0} max={100} value={fishAttempts} onChange={e=>setFishAttempts(normalizeFishAttempts({fishAttempts:Number(e.target.value)}))}/><small>0 = libre</small></label></>}
     {arcadeRule.usesLine&&<label>{catalogChallengeId===CHAIN_ID?'SECTEUR CIBLE':'NUMÉRO INITIAL'}<select value={catalogLine} onChange={e=>setCatalogLine(Number(e.target.value))}>{Array.from({length:20},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label>}
     {arcadeRule.usesRounds&&<label>{arcadeRule.roundUnit}<select value={catalogRounds} onChange={e=>setCatalogRounds(Number(e.target.value))}>{[1,2,3,5,7,10,15,20].map(n=><option value={n} key={n}>{n}</option>)}</select></label>}
-    {arcadeRule.usesVariant&&<label>DIFFICULTÉ / ZONE<select value={catalogVariant} onChange={e=>setCatalogVariant(e.target.value as ArcadeVariant)}><option value="classic">{catalogChallengeId==='triple-impact'?'CLASSIQUE':'SIMPLES / CLASSIQUE'}</option><option value="doubles">{catalogChallengeId==='triple-impact'?'EXPRESS':'DOUBLES'}</option><option value="triples">{catalogChallengeId==='triple-impact'?'EXPERT':'TRIPLES / EXPERT'}</option></select></label>}
+    {arcadeRule.usesVariant&&<label>DIFFICULTÉ / ZONE<select value={catalogChallengeId==='triple-impact'&&impactCustom!==undefined?'custom':catalogVariant} onChange={e=>{setImpactNotice('');if(e.target.value==='custom'){setImpactEdit(impactCustom||DEFAULT_IMPACT_CUSTOM);setImpactPage(0);}else{setImpactCustom(undefined);setCatalogVariant(e.target.value as ArcadeVariant);}}}><option value="classic">{catalogChallengeId==='triple-impact'?'CLASSIQUE':'SIMPLES / CLASSIQUE'}</option><option value="doubles">{catalogChallengeId==='triple-impact'?'EXPRESS':'DOUBLES'}</option><option value="triples">{catalogChallengeId==='triple-impact'?'EXPERT':'TRIPLES / EXPERT'}</option>{catalogChallengeId==='triple-impact'&&<option value="custom">PERSONNALISÉ</option>}</select></label>}
+    {catalogChallengeId==='triple-impact'&&<div className="impact-options"><button type="button" onClick={()=>{setImpactEdit(impactCustom||DEFAULT_IMPACT_CUSTOM);setImpactPage(0);}}>⚙ PERSONNALISER</button><button type="button" disabled={playerIds.length!==1} onClick={()=>{const result=adaptiveImpactRules(getTrainingDetailedSessions({modeId:'training_challenges',participantId:playerIds[0],limit:100}).filter(r=>r.participantType==='player').slice(0,30));if(!result){setImpactNotice('Aucune séance TRIPLE IMPACT complète avec impacts détaillés. Joue une première séance.');return;}setImpactEdit(result.custom);setImpactPage(0);setImpactNotice(`Parcours proposé à partir de ${result.samples} séance(s). Règlement figé avant le départ.`);}}>↻ ADAPTATIF</button>{playerIds.length!==1&&<small>Adaptatif : sélectionne un seul joueur.</small>}{impactNotice&&<small role="status">{impactNotice}</small>}{impactCustom&&<small>{impactConfigLabel(catalogVariant,impactCustom)}</small>}</div>}
     {arcadeRule.usesTarget&&<label>SCORE CIBLE<select value={catalogTarget} onChange={e=>setCatalogTarget(Number(e.target.value))}>{[20,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180].map(n=><option value={n} key={n}>{n} PTS</option>)}</select></label>}
     {arcadeRule.usesRange&&<><label>SCORE MINIMUM<select value={catalogMin} onChange={e=>setCatalogMin(Number(e.target.value))}>{[20,40,50,60,70,80,90,100,110,120].map(n=><option value={n} key={n}>{n} PTS</option>)}</select></label><label>SCORE MAXIMUM<select value={catalogMax} onChange={e=>setCatalogMax(Number(e.target.value))}>{[30,40,50,60,70,80,90,100,110,120,140,160,180].map(n=><option value={n} key={n}>{n} PTS</option>)}</select></label></>}
     {arcadeRule.usesStep&&<label>SECTEURS À SAUTER<select value={catalogStep} onChange={e=>setCatalogStep(Number(e.target.value))}>{Array.from({length:10},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label>}
@@ -676,7 +686,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
   </main> : <main className="config-wrap">
    <section className="config-overview">
     <div className="overview-copy"><small>CONFIGURATION CHALLENGE</small><div className="mode-row"><button type="button" className={mode==='guided'?'on':''} onClick={()=>{setMode('guided');setStep(0)}}>GUIDÉE</button><button type="button" className={mode==='complete'?'on':''} onClick={()=>setMode('complete')}>COMPLÈTE</button></div><p>{mode==='guided'?'Configuration compacte, étape par étape, dans le même esprit que X01.':'Tous les réglages sont accessibles sur une seule page.'}</p>{!fromTrainingLab && <button type="button" className="challenge-leaderboard-access" onClick={()=>go('challenge_leaderboard',{from:'challenge_config'})}><span>🏆</span><b>CHALLENGE ONLINE</b><small>Vitrine mondiale · records · classements</small></button>}</div>
-    <div className="summary"><b>{matchMode?matchMode.toUpperCase():'—'}</b><span>{playerIds.length} JOUEUR{playerIds.length>1?'S':''}</span><span>{exerciseSummary}</span><span>{exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?localizedChainTitle(chainLang,arcadeConfig):catalogChallengeId===FISH_ID?`${fishDarts} FL. · ${fishMinutes?fishMinutes+' MIN':'LIBRE'}`:catalogChallengeId==='triple-impact'?impactName(catalogVariant):arcadeRule.roundUnit+' · '+catalogRounds):resolvedVisits+' TOURS'}</span><span>SONS {soundsEnabled?'ON':'OFF'}</span></div>
+    <div className="summary"><b>{matchMode?matchMode.toUpperCase():'—'}</b><span>{playerIds.length} JOUEUR{playerIds.length>1?'S':''}</span><span>{exerciseSummary}</span><span>{exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?localizedChainTitle(chainLang,arcadeConfig):catalogChallengeId===FISH_ID?`${fishDarts} FL. · ${fishMinutes?fishMinutes+' MIN':'LIBRE'}`:catalogChallengeId==='triple-impact'?impactName(catalogVariant,impactCustom):arcadeRule.roundUnit+' · '+catalogRounds):resolvedVisits+' TOURS'}</span><span>SONS {soundsEnabled?'ON':'OFF'}</span></div>
    </section>
    {(lastPlayedPreset||favoritePreset)&&<section className="quick-presets" aria-label="Raccourcis Challenge">
     {lastPlayedPreset&&<button type="button" className="quick-preset last" onClick={()=>replayPreset(lastPlayedPreset)}><i>↻</i><span><small>DERNIER CHALLENGE</small><b>{presetDescriptor(lastPlayedPreset)}</b><em>Réglages chargés · choisissez joueurs ou équipes</em></span><strong>REJOUER</strong></button>}
@@ -684,7 +694,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
    </section>}
    {mode==='guided'&&<section className="progress-card"><div><strong>CONFIGURATION GUIDÉE</strong><span>Étape {step+1}/{stages.length} • {stepLabels[step]}</span></div><div className="steps">{stepLabels.map((label,i)=><button type="button" onClick={()=>{if(i<=step||currentStepValid)setStep(i)}} className={i===step?'on':i<step?'done':''} key={label}><b>{i+1}</b><span>{label}</span></button>)}</div></section>}
    <div className={mode==='complete'?'complete-grid':'guided-stage'}>{shown}</div>
-   <section className="launch-preview" aria-label="Résumé du challenge"><span><small>{exerciseValid?'PRÊT À JOUER':'EN DÉVELOPPEMENT'}</small><b>{exerciseSummary}</b><em>{exerciseRuleSummary}</em></span><strong>{exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?(chainFormat==='rounds'?chainDarts:chainFormat==='goal'?chainGoal:'∞'):catalogChallengeId===FISH_ID?fishDarts:catalogChallengeId==='triple-impact'?impactObjectives(catalogVariant).length:catalogRounds):resolvedVisits}<small>{exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?(chainFormat==='rounds'?'FLÉCHETTES':chainFormat==='goal'?'MAILLONS':'LIBRE'):catalogChallengeId===FISH_ID?'FL. / ESSAI':arcadeRule.roundUnit):'TOURS'}</small></strong></section>
+   <section className="launch-preview" aria-label="Résumé du challenge"><span><small>{exerciseValid?'PRÊT À JOUER':'EN DÉVELOPPEMENT'}</small><b>{exerciseSummary}</b><em>{exerciseRuleSummary}</em></span><strong>{exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?(chainFormat==='rounds'?chainDarts:chainFormat==='goal'?chainGoal:'∞'):catalogChallengeId===FISH_ID?fishDarts:catalogChallengeId==='triple-impact'?impactObjectives(catalogVariant,impactCustom).length:catalogRounds):resolvedVisits}<small>{exerciseType==='arcade'?(catalogChallengeId===CHAIN_ID?(chainFormat==='rounds'?'FLÉCHETTES':chainFormat==='goal'?'MAILLONS':'LIBRE'):catalogChallengeId===FISH_ID?'FL. / ESSAI':arcadeRule.roundUnit):'TOURS'}</small></strong></section>
    <div className="preset-actions"><button type="button" className={favoritePreset?'favorite-set on':'favorite-set'} onClick={saveFavorite}><span>{favoritePreset?'★':'☆'}</span><b>{favoritePreset?'METTRE À JOUR LE FAVORI':'ENREGISTRER COMME FAVORI'}</b></button><small>Les derniers réglages sont mémorisés automatiquement.</small></div>
    <div className="config-actions">
     {mode==='guided'&&step>0&&<button type="button" onClick={()=>setStep(s=>s-1)}>← PRÉCÉDENT</button>}
@@ -694,6 +704,12 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
 
   {insightView&&previewChoice&&<ChallengeInsightsPage modeId={previewChoice.id} modeTitle={previewChoice.title}
    playerId={archiveProfileId} playerName={archiveProfileName} initialView={insightView} onClose={()=>setInsightView(null)}/>}
+  {impactEdit!==null&&<div className="team-picker-overlay" onClick={()=>setImpactEdit(null)}><div className="team-picker-card impact-editor" role="dialog" aria-modal="true" aria-label="Personnaliser TRIPLE IMPACT" onClick={e=>e.stopPropagation()}>
+   <div className="team-picker-head"><b>TRIPLE IMPACT · RÈGLEMENT</b><button type="button" className="team-picker-close" aria-label="Fermer" onClick={()=>setImpactEdit(null)}>×</button></div>
+   <div className="impact-phase-tabs">{['PRÉCISION','DOUBLES','FINITIONS'].map((name,i)=><button type="button" key={name} aria-pressed={impactPage===i} onClick={()=>setImpactPage(i)}>{i+1} · {name}</button>)}</div>
+   <div className="team-picker-body impact-editor-body">{(impactPage===0?[0,3,4]:impactPage===1?[1]:[2]).map(i=><label key={i}>{['Cibles (0 = centre, 1–20 = triple)','Doubles (1–20)','Finishes (2–170)','Touches requises (précision et doubles)','Fléchettes par cible de précision'][i]}<input type="text" inputMode="text" value={impactEdit.split('_')[i]||''} onChange={e=>{const parts=impactEdit.split('_');parts[i]=e.target.value.replace(/[,; ]+/g,'.').replace(/[^0-9.]/g,'');setImpactEdit(parts.join('_'));}}/><small>{i<3?'1 à 10 valeurs distinctes, séparées par un point.':i===3?'1 à 10, dans la limite des fléchettes.':'3 à 24, par multiples de 3.'}</small></label>)}{impactPage===1&&<small>Le nombre de touches requis est celui choisi à l’étape 1.</small>}{impactPage===2&&<small>Double Out obligatoire. Les sorties impossibles sont refusées.</small>}{!parseImpactCustom(impactEdit)&&<small role="alert" className="impact-invalid">Règlement invalide : vérifie les valeurs des trois phases.</small>}</div>
+   <div className="team-picker-actions"><button type="button" onClick={()=>impactPage>0?setImpactPage(impactPage-1):setImpactEdit(null)}>{impactPage>0?'PRÉCÉDENT':'ANNULER'}</button>{impactPage<2?<button type="button" className="validate" onClick={()=>setImpactPage(impactPage+1)}>SUIVANT</button>:<button type="button" className="validate" disabled={!parseImpactCustom(impactEdit)} onClick={()=>{setCatalogVariant('classic');setImpactCustom(impactEdit);setImpactEdit(null);}}>VALIDER</button>}</div>
+  </div></div>}
   {teamPicker&&<div className="team-picker-overlay" onClick={()=>setTeamPicker(null)}>
    <div className="team-picker-card" onClick={e=>e.stopPropagation()}>
     <div className="team-picker-head">
@@ -715,6 +731,8 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
 function Section({title,subtitle,children}:{title:string;subtitle?:string;children:any}){return <section className="config-card"><div className="section-title"><h2>{title}</h2>{subtitle?<p>{subtitle}</p>:null}</div>{children}</section>}
 
 const css=(p:string)=>`
+.impact-options{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.impact-options button,.impact-phase-tabs button{min-height:38px;border:1px solid #46586e;border-radius:10px;background:#101b28;color:#fff;font-size:10px;font-weight:900;padding:6px;cursor:pointer}.impact-options button:disabled{opacity:.45}.impact-options small{grid-column:1/-1;color:#b8c5d5;overflow-wrap:anywhere;font-size:10px}.impact-editor{width:min(540px,96vw)}.impact-phase-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 12px}.impact-phase-tabs button[aria-pressed=true]{border-color:${p};color:${p};background:#24151e}.impact-editor-body{display:grid;gap:12px}.impact-editor-body label{display:grid;gap:5px;font-size:12px;font-weight:800}.impact-editor-body input{min-width:0;width:100%;box-sizing:border-box;border:1px solid #52647a;background:#0a1220;color:white;border-radius:9px;padding:10px;font-size:15px}.impact-editor-body small{color:#aab8ca;font-size:11px}.impact-editor-body .impact-invalid{color:#ff8f94}.impact-editor .team-picker-actions{justify-content:space-between}
+
 .challenge-unified-focused{display:grid;gap:12px;min-height:195px;padding:14px;border:1px solid #b94b5b;border-radius:15px;background:linear-gradient(140deg,#371721,#0d141e)}
 .challenge-focused-back{justify-self:start;background:#142237;color:#fff;border:1px solid #607087;border-radius:9px;padding:9px 12px;font-size:11px;font-weight:900;cursor:pointer}
 .challenge-focused-heading{display:flex;gap:12px;align-items:center}.challenge-focused-heading>span{font-size:32px;padding:14px;background:#171e2b;border-radius:13px;border:1px solid #627085}.challenge-focused-heading small{font-size:10px;color:#ff8189;font-weight:900}.challenge-focused-heading h3{font-size:19px;margin:5px 0;color:#fff}.challenge-focused-heading p{font-size:11px;margin:0;color:#b5c4d7;line-height:1.5}
