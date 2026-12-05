@@ -1196,3 +1196,69 @@ html[data-msc-orientation="landscape"] .msc-competition-create-recap-step .mss-c
   grid-column:auto!important;grid-row:auto!important;
  }
 }
+
+/* P5 — choix victoire au chrono, indépendant du Best-of et de la Consolante. */
+.msc-competition-create-match-step .mss-comp-match-timer,
+.msc-competition-create-match-step .mss-comp-timer-duration{
+ min-width:0;display:grid;align-content:start;gap:9px;
+}
+.msc-competition-create-match-step .mss-comp-match-timer p{
+ margin:0;color:#c5d0df;font-size:12px;line-height:1.55;
+}
+.msc-competition-create-match-step .mss-comp-timer-duration>strong{
+ color:var(--msc-comp-accent,#ff7de1);font-size:12px;
+}
+.msc-competition-create-match-step .mss-comp-timer-duration>small{
+ font-size:11px;color:#c4cfdf;line-height:1.5;
+}
+.msc-competition-create-match-step .mss-comp-match-timer button,
+.msc-competition-create-match-step .mss-comp-timer-duration button{
+ min-height:38px!important;
+}
+@media (orientation:landscape) and (min-width:800px){
+ .msc-competition-create-match-step .mss-comp-match-timer{grid-column:auto;}
+}
+
+/* P7 — étape 14 épurée : moins de texte, cartes plus compactes, pas de scroll à rallonge. */
+.msc-competition-create-match-step .mss-comp-match-settings--compact{
+  gap:10px!important;
+}
+.msc-competition-create-match-step .mss-comp-match-settings--compact>div{
+  padding:12px 14px!important;
+  gap:8px!important;
+}
+.msc-competition-create-match-step .mss-comp-setting-note{
+  margin:0;
+  color:#bfc9d9;
+  font-size:11px;
+  line-height:1.4;
+}
+.msc-competition-create-match-step .mss-comp-match-settings--compact .mss-comp-setting-title{
+  margin-bottom:2px!important;
+}
+.msc-competition-create-match-step .mss-comp-match-settings--compact .mss-comp-consolation-options{
+  gap:6px!important;
+}
+.msc-competition-create-match-step .mss-comp-match-settings--compact button{
+  min-height:34px!important;
+  padding:6px 10px!important;
+  font-size:11px!important;
+}
+.msc-competition-create-match-step .mss-comp-match-settings--compact .mss-comp-timer-duration{
+  gap:7px!important;
+}
+.msc-competition-create-match-step .mss-comp-match-settings--compact .mss-comp-timer-duration>strong{
+  font-size:11px!important;
+}
+.msc-competition-create-match-step .mss-comp-match-settings--compact .mss-comp-timer-duration>small{
+  font-size:10px!important;
+  line-height:1.35!important;
+}
+.msc-competition-create-match-step .mss-comp-match-settings--compact .mss-comp-match-consolante{
+  gap:8px!important;
+}
+@media (orientation:landscape) and (min-width:900px){
+  .msc-competition-create-match-step .mss-comp-match-settings--compact{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+}

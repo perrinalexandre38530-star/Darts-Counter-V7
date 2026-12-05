@@ -42,6 +42,8 @@ function annotatePanelDistribution(route: HTMLElement, roomy: boolean) {
   candidates.forEach((panel) => {
     panel.removeAttribute("data-mss-landscape-distribute");
     if (!roomy || !panel.isConnected) return;
+    // These hubs own compact natural-height stacks; never distribute their cards.
+    if (panel.closest(".msc-home-layout:not(:has(.msc-sport-home-primary)), .msc-profiles-menu-layout")) return;
     const style = window.getComputedStyle(panel);
     const isGrid = style.display === "grid" || style.display === "inline-grid";
     const isColumn = (style.display === "flex" || style.display === "inline-flex") &&

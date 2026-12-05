@@ -6073,13 +6073,13 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
         {currentGuidedKey === "match_format" ? (
           <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("match_format", "Format des rencontres")}
-            subtitle="Réglages de compétition : manches, tours de poules et phase finale. Chaque bloc reste accessible dans cette étape."
+            subtitle="Structure des matchs, chrono, tours et tableau final."
             accent={primary} watermark={kindWatermark}>
-            <div className={`mss-comp-match-settings${format === "groups_ko" && consolationConfig.enabled ? " mss-comp-match-settings--with-consolante" : ""}`}>
+            <div className={`mss-comp-match-settings mss-comp-match-settings--compact${format === "groups_ko" && consolationConfig.enabled ? " mss-comp-match-settings--with-consolante" : ""}`}>
               {!isPetanque ? (
                 <div className="mss-comp-match-bo">
                   <div className="mss-comp-setting-title"><RowTitle label="Best-of · legs / sets"/><InfoIconButton onClick={()=>openInfo("bestof")}/></div>
-                  <p>BO1 = une manche gagnante ; BO3 = deux manches ; BO5 = trois manches.</p>
+                  <div className="mss-comp-setting-note">BO1 · 1 manche&nbsp;&nbsp;•&nbsp;&nbsp;BO3 · 2 manches&nbsp;&nbsp;•&nbsp;&nbsp;BO5 · 3 manches</div>
                   <div className="mss-comp-consolation-options">
                     {tournamentBestOfOptions.map(v=><NeonPill key={v} active={bestOf === v} label={`BO${v}`} onClick={()=>setBestOf(v)} primary={primary}/>)}
                   </div>
@@ -6087,23 +6087,22 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               ) : null}
               {mode === "x01" ? (
                 <div className="mss-comp-match-timer">
-                  <div className="mss-comp-setting-title"><RowTitle label="Limite de temps par manche"/><InfoIconButton onClick={()=>openInfo("time_victory")}/></div>
-                  <p>Le BO reste actif : chaque leg ou set possède son propre chrono. En BO1, la première manche détermine directement le vainqueur.</p>
+                  <div className="mss-comp-setting-title"><RowTitle label="Chrono"/><InfoIconButton onClick={()=>openInfo("time_victory")}/></div>
                   <div className="mss-comp-consolation-options">
                     <button type="button" className={!timerVictoryEnabled ? "selected" : ""} onClick={()=>setTimerVictoryEnabled(false)}>Sans chrono</button>
                     <button type="button" className={timerVictoryEnabled ? "selected" : ""} onClick={()=>setTimerVictoryEnabled(true)}>Chrono par manche</button>
                   </div>
                   {timerVictoryEnabled ? <div className="mss-comp-timer-duration">
-                    <strong>Chrono sur</strong>
+                    <strong>Application</strong>
                     <div className="mss-comp-consolation-options">
                       <button type="button" className={timerVictoryUnit === "leg" ? "selected" : ""} onClick={()=>setTimerVictoryUnit("leg")}>Chaque leg</button>
                       <button type="button" className={timerVictoryUnit === "set" ? "selected" : ""} onClick={()=>setTimerVictoryUnit("set")}>Chaque set</button>
                     </div>
-                    <strong>Durée maximale par {timerVictoryUnit === "leg" ? "leg" : "set"}</strong>
+                    <strong>Durée</strong>
                     <div className="mss-comp-consolation-options">
                       {[3,5,10,15,20,30,45,60].map(min=><button type="button" key={min} className={timerVictoryMinutes===min ? "selected" : ""} onClick={()=>setTimerVictoryMinutes(min)}>{min} min</button>)}
                     </div>
-                    <small>Compteur remis à zéro à chaque manche. En cas d'égalité : Bull décisif, jamais de nul.</small>
+                    <small>Réinitialisé à chaque manche · égalité départagée au Bull.</small>
                   </div> : null}
                 </div>
               ) : null}
@@ -6145,11 +6144,11 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               {format === "groups_ko" && consolationConfig.enabled ? (
                 <div className="mss-comp-match-consolante">
                   {mode === "x01" ? <div className="mss-comp-timer-duration">
-                    <div className="mss-comp-setting-title"><RowTitle label="Consolante · limite par manche"/><InfoIconButton onClick={()=>openInfo("cons_timer")}/></div>
+                    <div className="mss-comp-setting-title"><RowTitle label="Consolante · chrono"/><InfoIconButton onClick={()=>openInfo("cons_timer")}/></div>
                     <div className="mss-comp-consolation-options">
-                      <button type="button" className={consolationTimerMode === "inherit" ? "selected" : ""} onClick={()=>setConsolationTimerMode("inherit")}>Même règle que le tournoi</button>
+                      <button type="button" className={consolationTimerMode === "inherit" ? "selected" : ""} onClick={()=>setConsolationTimerMode("inherit")}>Même règle</button>
                       <button type="button" className={consolationTimerMode === "off" ? "selected" : ""} onClick={()=>setConsolationTimerMode("off")}>Sans chrono</button>
-                      <button type="button" className={consolationTimerMode === "custom" ? "selected" : ""} onClick={()=>setConsolationTimerMode("custom")}>Chrono personnalisé</button>
+                      <button type="button" className={consolationTimerMode === "custom" ? "selected" : ""} onClick={()=>setConsolationTimerMode("custom")}>Personnalisé</button>
                     </div>
                     {consolationTimerMode === "custom" ? <>
                       <div className="mss-comp-consolation-options">
@@ -6161,20 +6160,18 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                       </div>
                     </> : null}
                   </div> : null}
-                  <>
                   <div className="mss-comp-setting-title"><RowTitle label="Consolante · Best-of"/><InfoIconButton onClick={()=>openInfo("cons_matches")}/></div>
-                  <p>Manches spécifiques à la Consolante, indépendantes du tournoi principal.</p>
+                  <div className="mss-comp-setting-note">Réglages propres à la Consolante.</div>
                   <div className="mss-comp-consolation-options">
-                    <button type="button" className={consolationBestOf === null ? "selected" : ""} onClick={()=>setConsolationBestOf(null)}>Même BO que le tournoi</button>
+                    <button type="button" className={consolationBestOf === null ? "selected" : ""} onClick={()=>setConsolationBestOf(null)}>Même BO</button>
                     {[1,3,5,7].map(value=><button type="button" key={value} className={consolationBestOf === value ? "selected" : ""} onClick={()=>setConsolationBestOf(value)}>BO{value}</button>)}
-                  </div></>
-                  <div className="mss-comp-setting-title mss-comp-consolante-finish-heading"><strong>Conditions de sortie X01</strong><InfoIconButton onClick={()=>openInfo("cons_finish")}/></div>
+                  </div>
+                  <div className="mss-comp-setting-title mss-comp-consolante-finish-heading"><strong>Sortie X01</strong><InfoIconButton onClick={()=>openInfo("cons_finish")}/></div>
                   <div className="mss-comp-consolation-options">
                     <button type="button" className={consolationMatchRules === "inherit" ? "selected" : ""} onClick={()=>setConsolationMatchRules("inherit")}>Même sortie</button>
                     <button type="button" className={consolationMatchRules === "simple" ? "selected" : ""} onClick={()=>setConsolationMatchRules("simple")}>Simple OUT</button>
                     <button type="button" className={consolationMatchRules === "double" ? "selected" : ""} onClick={()=>setConsolationMatchRules("double")}>Double OUT</button>
                   </div>
-                  <small>Les réglages Consolante s'appliquent uniquement aux matchs de cette phase.</small>
                 </div>
               ) : null}
 

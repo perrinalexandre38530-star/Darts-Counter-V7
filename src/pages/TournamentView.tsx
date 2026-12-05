@@ -5851,15 +5851,15 @@ async function createSyntheticHistoryForSimulation(args: any) {
             </>
             ) : (
             <>
-              <div className="mss-competition-home-grid">
-                <div className="mss-competition-home-main">
-                  <section className="mss-competition-overview" aria-label="Pilotage du tournoi">
+              <div className="mss-competition-home-shell">
+                <aside className="mss-competition-home-sidebar">
+                  <section className="mss-competition-overview mss-competition-overview--sidebar" aria-label="Pilotage du tournoi">
                     <div className="mss-competition-overview-copy">
-                      <span className="mss-competition-overview-tag">CENTRE DE COMPÉTITION · {viewKind === "groups_ko" ? "POULES + KO" : viewKind === "round_robin" ? "CHAMPIONNAT" : "ÉLIMINATION DIRECTE"}</span>
+                      <span className="mss-competition-overview-tag">CENTRE DE PILOTAGE · {viewKind === "groups_ko" ? "POULES + KO" : viewKind === "round_robin" ? "CHAMPIONNAT" : "ÉLIMINATION DIRECTE"}</span>
                       <div className="mss-competition-overview-title">Centre de pilotage</div>
                       <div className="mss-competition-overview-name">{(tour as any)?.name || "Compétition"}</div>
                       <div className="mss-competition-overview-caption">
-                        {tournamentPlayers.length} participants · {1+adminProfileIds.length} organisateur{adminProfileIds.length ? "s" : ""} · {playableMatches.length} matchs prêts à jouer
+                        {tournamentPlayers.length} participants · {playableMatches.length} matchs prêts à jouer
                         <span style={{display:"block",marginTop:4}}>Organisé par {(tour as any)?.hostOrganizationName || playersById[ownerProfileId]?.name || "le créateur de la compétition"}</span>
                       </div>
                       <div className="mss-competition-overview-meta">
@@ -5877,40 +5877,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     {shareNotice ? <div className="mss-competition-overview-notice">{shareNotice}</div> : null}
                   </section>
 
-                  <section className="mss-competition-feature-card mss-competition-feature-card--next">
-                    <div className="mss-competition-feature-head">
-                      <div>
-                        <div className="mss-competition-feature-kicker">MATCH CENTER</div>
-                        <h3>Prochains matchs</h3>
-                        <div className="mss-competition-caption">{playableMatches.length ? "Lance directement une rencontre prête à jouer." : "Aucune rencontre jouable actuellement."}</div>
-                      </div>
-                      <MiniBadge label="À jouer" value={playableMatches.length} accent={TAB_COLORS.home}/>
-                    </div>
-                    {playableMatches.length ? <div className="mss-competition-feature-list">{playableMatches.slice(0,4).map((m:any)=>renderMatchCard(m,TAB_COLORS.home))}</div> : <div className="mss-competition-empty-panel">Les rencontres prêtes à jouer apparaîtront ici.</div>}
-                  </section>
-
-                  <section className="mss-competition-side-surface mss-competition-side-surface--results" aria-label="Résultats et historique">
-                    <div className="mss-competition-side-heading">
-                      <div>
-                        <div className="mss-competition-feature-kicker">SUIVI</div>
-                        <strong>Résultats & historique</strong>
-                      </div>
-                      <MiniBadge label="Terminés" value={doneMatches.length} accent={TAB_COLORS.standings} />
-                    </div>
-                    <div className="mss-competition-history" aria-label="Résultats et historique">
-                      <button className="mss-competition-overview-btn" type="button" onClick={()=>setTab("matches")}>
-                        ✓ Voir les résultats enregistrés
-                      </button>
-                      {!publicSpectator ? <button className="mss-competition-overview-btn" type="button" onClick={loadAttachableHistory}>
-                        ＋ Associer une partie jouée
-                      </button> : null}
-                    </div>
-                    {doneMatches.length ? <div className="mss-competition-feature-list">{doneMatches.slice().sort((a:any,b:any)=>(b.updatedAt??0)-(a.updatedAt??0)).slice(0,3).map((m:any)=>renderMatchCard(m,TAB_COLORS.standings))}</div> : <div className="mss-competition-empty-panel">Aucun résultat n’a encore été enregistré.</div>}
-                  </section>
-                </div>
-
-                <aside className="mss-competition-home-side">
-                  <section className="mss-competition-side-surface">
+                  <section className="mss-competition-side-surface mss-competition-home-sidebar-card">
                     <div className="mss-competition-side-heading">
                       <div>
                         <div className="mss-competition-feature-kicker">NAVIGATION</div>
@@ -5922,6 +5889,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                         ...(TABS.includes("pools") ? [{key:"pools", title:"Poules",detail:"Calendrier des groupes",icon:"pools"}] : []),
                         {key:"standings",title:"Classements",detail:"Positions et qualifications",icon:"standings"},
                         ...(TABS.includes("bracket") ? [{key:"bracket",title:"Tableau final",detail:"Suivre les éliminatoires",icon:"bracket"}] : []),
+                        {key:"matches",title:"Matchs",detail:"À jouer et terminés",icon:"matches"},
                         {key:"stats",title:"Performances",detail:"Statistiques et records",icon:"stats"},
                       ]).filter(item=>TABS.includes(item.key)).map(item=>(
                         <button key={item.key} className="mss-competition-shortcut" type="button" onClick={()=>setTab(item.key)}>
@@ -5932,40 +5900,56 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     </div>
                   </section>
 
+                  <section className="mss-competition-side-surface mss-competition-side-surface--results mss-competition-home-sidebar-card" aria-label="Résultats et historique">
+                    <div className="mss-competition-side-heading">
+                      <div>
+                        <div className="mss-competition-feature-kicker">SUIVI</div>
+                        <strong>Résultats & historique</strong>
+                      </div>
+                      <MiniBadge label="Terminés" value={doneMatches.length} accent={TAB_COLORS.standings} />
+                    </div>
+                    <div className="mss-competition-history" aria-label="Résultats et historique">
+                      <button className="mss-competition-overview-btn" type="button" onClick={()=>setTab("matches")}>✓ Voir les résultats enregistrés</button>
+                      {!publicSpectator ? <button className="mss-competition-overview-btn" type="button" onClick={loadAttachableHistory}>＋ Associer une partie jouée</button> : null}
+                    </div>
+                    {doneMatches.length ? <div className="mss-competition-feature-list mss-competition-feature-list--compact">{doneMatches.slice().sort((a:any,b:any)=>(b.updatedAt??0)-(a.updatedAt??0)).slice(0,2).map((m:any)=>renderMatchCard(m,TAB_COLORS.standings))}</div> : <div className="mss-competition-empty-panel">Aucun résultat n’a encore été enregistré.</div>}
+                  </section>
+                </aside>
+
+                <div className="mss-competition-home-stage">
+                  <section className="mss-competition-feature-card mss-competition-feature-card--next mss-competition-home-stage-card">
+                    <div className="mss-competition-feature-head">
+                      <div>
+                        <div className="mss-competition-feature-kicker">ACCUEIL</div>
+                        <h3>Prochains matchs</h3>
+                        <div className="mss-competition-caption">{playableMatches.length ? "Lance directement une rencontre prête à jouer." : "Aucune rencontre jouable actuellement."}</div>
+                      </div>
+                      <MiniBadge label="À jouer" value={playableMatches.length} accent={TAB_COLORS.home}/>
+                    </div>
+                    {playableMatches.length ? <div className="mss-competition-feature-list mss-competition-feature-list--grid">{playableMatches.slice(0,4).map((m:any)=>renderMatchCard(m,TAB_COLORS.home))}</div> : <div className="mss-competition-empty-panel">Les rencontres prêtes à jouer apparaîtront ici.</div>}
+                  </section>
+
                   {autoQualified.length ? (
-                    <Card
-                      title="Qualifiés d’office"
-                      subtitle="Exempt (BYE) — ces joueurs passent automatiquement."
-                      accent={TAB_COLORS.standings}
-                      icon="★"
-                      badge={<MiniBadge label="Qualifiés" value={autoQualified.length} accent={TAB_COLORS.standings} />}
-                    >
-                      <div style={{ display: "grid", gap: 10 }}>
+                    <section className="mss-competition-feature-card mss-competition-home-stage-card">
+                      <div className="mss-competition-feature-head">
+                        <div>
+                          <div className="mss-competition-feature-kicker">TABLEAU FINAL</div>
+                          <h3>Qualifiés d’office</h3>
+                          <div className="mss-competition-caption">Exempt (BYE) — ces joueurs passent automatiquement.</div>
+                        </div>
+                        <MiniBadge label="Qualifiés" value={autoQualified.length} accent={TAB_COLORS.standings} />
+                      </div>
+                      <div className="mss-competition-qualified-grid">
                         {autoQualified.map((p: any) => (
-                          <div
-                            key={String(p.id)}
-                            style={{
-                              borderRadius: 16,
-                              border: "1px solid rgba(255,255,255,0.10)",
-                              background: "linear-gradient(180deg, rgba(0,0,0,0.28), rgba(255,255,255,0.03))",
-                              padding: 12,
-                              display: "flex",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                              gap: 10,
-                              width: "100%",
-                              maxWidth: "100%",
-                              overflow: "hidden",
-                            }}
-                          >
+                          <div key={String(p.id)} className="mss-competition-qualified-card">
                             <PlayerPill name={p?.name || "Joueur"} avatarUrl={p?.avatar || null} />
-                            <div style={{ fontWeight: 950, color: "#7fe2a9", opacity: 0.95, whiteSpace: "nowrap" }}>✅ Qualifié</div>
+                            <div className="mss-competition-qualified-state">✅ Qualifié</div>
                           </div>
                         ))}
                       </div>
-                    </Card>
+                    </section>
                   ) : null}
-                </aside>
+                </div>
               </div>
             </>
             )
