@@ -32,13 +32,13 @@ jobs:
            try:
             date=cmd('show','-s','--format=%cI',branch).decode().strip()
             commit=cmd('rev-parse',branch).decode().strip()
-            changed=cmd('diff','--name-only','-z',main,branch).split(b'\\0')
+            changed=cmd('diff','--name-only','-z',main,branch).split(b'\0')
             names=[v.decode('utf-8','surrogateescape') for v in changed if v]
-            tree=cmd('ls-tree','-r','-z',branch).split(b'\\0')
+            tree=cmd('ls-tree','-r','-z',branch).split(b'\0')
             blobs={}
             for item in tree:
              if not item: continue
-             meta,name=item.split(b'\\t',1)
+             meta,name=item.split(b'\t',1)
              sha=meta.split(b' ')[2].decode()
              blobs[name.decode('utf-8','surrogateescape')]=sha
             present=0
