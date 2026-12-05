@@ -6325,9 +6325,22 @@ html[data-msc-orientation="landscape"] .mss-history-controls > div:first-child >
 html[data-msc-orientation="landscape"] .mss-history-controls > div:first-child > div { min-width: 0; }
 html[data-msc-orientation="landscape"] .mss-history-toolbar { flex-wrap: wrap !important; gap: 8px !important; }
 html[data-msc-orientation="landscape"] .mss-history-filter-panel { top: 50% !important; transform: translate(-50%, -50%) !important; max-height: 90dvh; overflow-y: auto !important; }
-html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-list {
-  grid-template-columns: minmax(0,1fr) !important; align-content: start; align-items: start;
-  margin: 0 !important; padding: 8px !important; gap: 8px !important; min-width: 0; min-height: 0;
-  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; box-sizing: border-box;
+/* P4: normal document flow inside the bounded right-hand scroll pane.
+   Never size the saved matches against the available viewport height. */
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-workspace > .mss-history-list {
+  display: block !important;
+  height: 100% !important; min-height: 0 !important; max-height: 100% !important;
+  margin: 0 !important; padding: 8px !important; min-width: 0 !important;
+  overflow-y: auto !important; overflow-x: hidden !important;
+  overscroll-behavior: contain; box-sizing: border-box !important;
+  align-self: stretch !important;
 }
-html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-list > * { min-width: 0; }
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-workspace > .mss-history-list > * {
+  position: relative !important;
+  display: block !important;
+  height: auto !important; min-height: min-content !important; max-height: none !important;
+  width: 100% !important; min-width: 0 !important; max-width: 100% !important;
+  margin: 0 0 8px !important; box-sizing: border-box !important;
+  flex: none !important; transform: none !important;
+}
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-workspace > .mss-history-list > :last-child { margin-bottom: 0 !important; }

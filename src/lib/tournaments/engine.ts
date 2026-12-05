@@ -642,8 +642,14 @@ function applyWinnerToNext(matches: TournamentMatch[], m: TournamentMatch) {
   const next = matches.find((x) => String(x.id) === nextId);
   if (!next) return;
 
+  // Le lien de provenance fait foi. Ne jamais garder un adversaire figé si
+  // le résultat de la rencontre source le contredit : c'était la cause d'une
+  // propagation apparente du perdant dans les tours suivants.
+  const feederId = String(slot === "a" ? (next as any).aFromMatchId || "" : (next as any).bFromMatchId || "");
+  if (feederId && feederId !== String(m.id)) return;
+  if (["playing", "running", "done"].includes(String(next.status))) return;
   const cur = slot === "a" ? String(next.aPlayerId || "") : String(next.bPlayerId || "");
-  if (!cur || isTbdId(cur) || isByeId(cur)) {
+  if (cur !== w) {
     setSlot(next, slot, w);
     next.updatedAt = now();
   }
@@ -715,7 +721,8 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
     }
 
     if (tour.viewKind === "groups_ko") {
-      const rrDone = matches.filter((m) => m.stageIndex === 0).every((m) => String(m.status) === "done");
+      const rrStageMatches = matches.filter((m) => m.stageIndex === 0);
+      const rrDone = rrStageMatches.length > 0 && rrStageMatches.every((m) => String(m.status) === "done");
       if (rrDone) {
         const rrMatches = matches.filter((m) => m.stageIndex === 0);
         const stRR = tour.stages[0];
@@ -729,13 +736,15 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
         }
 
         const qualifiersIds: string[] = [];
+        const qualifiedByGroup: string[][] = Array.from({length:groups},()=>[]);
         const consolationRanked: Array<{id: string; group: number; rank: number}> = [];
         const consolation = tour.repechage;
         for (let g = 0; g < groups; g++) {
           const pids = groupPlayers[g].filter((x) => x && !isByeId(x));
           const groupMatches = rrMatches.filter((m) => m.groupIndex === g);
           const standings = computeStandingsFromMatches(pids, groupMatches, (stRR as any)?.standingsRules || (tour.meta as any)?.poolStandingsRules);
-          qualifiersIds.push(...standings.slice(0, qualifiers).map((r) => r.id));
+          qualifiedByGroup[g] = standings.slice(0, qualifiers).map((r) => r.id);
+          qualifiersIds.push(...qualifiedByGroup[g]);
           const eliminated = standings.slice(qualifiers);
           const selected = consolation?.entryMode === "last_per_group"
             ? eliminated.slice(-Math.max(1, Math.floor(Number(consolation.bottomPerGroup) || 1)))
@@ -745,9 +754,31 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
           }
         }
 
-        const koR0 = matches.filter((m) => m.stageIndex === 1 && m.roundIndex === 0);
-        const slots: string[] = qualifiersIds.slice();
-        const size = pow2Ceil(slots.length);
+        const koR0 = matches.filter((m) => m.stageIndex === 1 && m.roundIndex === 0)
+          .sort((a,b) => a.orderIndex - b.orderIndex);
+        // Placement croisé des qualifiés : vainqueur de poule contre second
+        // d'une AUTRE poule, et pas de revanche immédiate intra-poule.
+        // L'ordre est déterministe afin que les rechargements/simulations
+        // donnent le même tableau et ne permutent pas les places.
+        const slots: string[] = [];
+        if (qualifiers === 2 && groups > 1) {
+          for (let group = 0; group < groups; group++) {
+            slots.push(qualifiedByGroup[group]?.[0] || BYE);
+            slots.push(qualifiedByGroup[(group + 1) % groups]?.[1] || BYE);
+          }
+        } else {
+          // Classements supérieurs à deux : on sépare les niveaux autant que
+          // possible, plutôt que de placer côte-à-côte deux joueurs du groupe.
+          const pending = qualifiedByGroup.map(ids => ids.slice());
+          for (let rank=0;rank<qualifiers;rank++) {
+            for(let group=0;group<groups;group++) {
+              const g = rank % 2===0 ? group : (group+1)%groups;
+              const pid=pending[g]?.shift();
+              if(pid) slots.push(pid);
+            }
+          }
+        }
+        const size = pow2Ceil(Math.max(2,koR0.length*2));
         while (slots.length < size) slots.push(BYE);
 
         for (let i = 0; i < koR0.length; i++) {
@@ -894,6 +925,10 @@ export function submitResult(opts: {
   if (!m) return { tournament: t, matches: ms };
 
   const w = String(opts.winnerId || "");
+  const a = String(m.aPlayerId || ""), b = String(m.bPlayerId || "");
+  if (!w || (w !== a && w !== b) || isTbdId(w) || isByeId(w)) {
+    throw new Error("Le vainqueur doit être l'un des deux participants de la rencontre.");
+  }
   m.status = "done";
   m.winnerId = w || null;
   (m as any).historyMatchId = opts.historyMatchId ?? null;

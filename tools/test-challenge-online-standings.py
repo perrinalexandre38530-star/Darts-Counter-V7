@@ -2,7 +2,11 @@
 import pathlib, re, sqlite3
 root=pathlib.Path(__file__).resolve().parents[1]
 source=(root/'functions/api/challenge/leaderboard/[[path]].ts').read_text()
-base=re.search(r'const base = `([^`]+)`;',source).group(1)
+# The P7 template contains a nested interpolation for legacy tie-breaks.
+# This fixture exercises non-legacy standings, so the conditional SQL is empty.
+base=re.search(r'^      const base = `(WITH candidates AS .*?)`;\s*$',source,re.M).group(1)
+base=re.sub(r"\$\{family\?`[^`]+`:''\}",'',base)
+assert '${family' not in base
 queries=re.findall(r'db\.prepare\(`\$\{base\} ([^`]+)`\)',source)
 assert len(queries)==3
 conn=sqlite3.connect(':memory:'); conn.row_factory=sqlite3.Row

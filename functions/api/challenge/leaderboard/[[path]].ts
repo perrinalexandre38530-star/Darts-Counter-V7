@@ -605,7 +605,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
         r2Binding: 'USER_DATA_BUCKET',
         chainSubmitReady: Boolean(env.CHALLENGE_DB && env.USER_DATA_BUCKET && clean(env.SUPABASE_URL) && clean(env.SUPABASE_ANON_KEY)),
         chainDetailJournalVersion: 1,
-        contextProtocolVersion: 1,
+        contextProtocolVersion: 2,
       }, env.CHALLENGE_DB ? 200 : 503);
     }
 

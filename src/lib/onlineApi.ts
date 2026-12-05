@@ -2155,6 +2155,21 @@ async function deletePublicSupabaseAccountThroughNas(): Promise<boolean> {
 }
 
 async function deleteAccount(): Promise<void> {
+  // Challenge uses Supabase identity even when personal data uses NAS. Purge rooms
+  // before the account backend revokes that identity. Failure must not clear the session.
+  let purgedUid: string | null = null;
+  const purgeChallengeBeforeDelete = async () => {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    const uid = data?.session?.user?.id || null;
+    if (purgedUid && uid !== purgedUid) throw new Error('Le compte ONLINE a changé.');
+    if (!uid || uid === purgedUid) return;
+    const { purgeContextAccountCloud } = await import('./challengeCloudflareApi');
+    await purgeContextAccountCloud(uid);
+    purgedUid = uid;
+  };
+  await purgeChallengeBeforeDelete();
+  let deleted = false;
   try {
     // Compte public : Supabase Auth + NAS/R2 bridge doivent être supprimés ensemble.
     // Sinon l’email reste bloqué dans Supabase ou dans la table users NAS.
@@ -2162,25 +2177,31 @@ async function deleteAccount(): Promise<void> {
       console.warn("[onlineApi] public Supabase/NAS delete failed", error);
       return false;
     });
-    if (publicDeleted) return;
+    if (publicDeleted) { deleted = true; return; }
 
     if (isNasProviderEnabled()) {
       await ensureNasSession();
+      await purgeChallengeBeforeDelete();
       await nasDeleteAccount();
+      deleted = true;
       return;
     }
 
     await ensureAuthedUser();
+    await purgeChallengeBeforeDelete();
     const { data, error } = await supabase.functions.invoke("delete-account");
     if (error) throw new Error(error.message || "Suppression impossible (Edge Function).");
     if ((data as any)?.error) throw new Error((data as any).error);
+    deleted = true;
     await supabase.auth.signOut();
   } finally {
-    __nasLastGoodSession = null;
-    __nasLastRestoreAt = 0;
-    __nasEnsureInFlight = null;
-    saveAuthToLS(null);
-    purgeAuthLocalState();
+    if (deleted) {
+      __nasLastGoodSession = null;
+      __nasLastRestoreAt = 0;
+      __nasEnsureInFlight = null;
+      saveAuthToLS(null);
+      purgeAuthLocalState();
+    }
   }
 }
 

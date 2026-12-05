@@ -9,7 +9,7 @@ function evidence(r,misses=0){const out=[];let prefix=[];const config=contextEng
 for(const mode of CONTEXT_MODES){for(const count of [2,3,8]){const raw={...base(mode),playerCount:count,rounds:5,...(mode==='architects-duel'?{assignments:Array.from({length:count},(_,i)=>[i+1,19,18])}:{})};const r=contextRules(raw),key=contextKey(r),log=evidence(r,1);assert.deepEqual(parseContextKey(key),r);assert.equal(parseContextKey(key+'x'),null);const {report}=replayContextMatch(r,log);assert.equal(report.complete,true);assert.equal(report.darts,log.length);assert.equal(report.rows.reduce((s,x)=>s+x.darts,0),log.length);assert.throws(()=>replayContextMatch(r,log.slice(0,-1)),/incomplet/);assert.throws(()=>replayContextMatch(r,[...log,log[0]]),/hors tour/);assert.throws(()=>replayContextMatch(r,[{...log[0],slot:1},...log.slice(1)]),/hors tour/);assert.throws(()=>replayContextMatch(r,[{...log[0],zone:'D',segment:21},...log.slice(1)]));const local=localContextEvidence(contextEngineConfig(r),Array.from({length:count},(_,i)=>'p'+i),log.map(({slot,...h})=>({pid:'p'+slot,...h})));assert.deepEqual(local.rules,r);assert.deepEqual(local.entries,log);}}
 const relay=contextRules(base('perfect-relay'));assert.notEqual(contextKey(relay),contextKey({...relay,line:19}));assert.notEqual(contextKey(relay),contextKey({...relay,playerCount:3}));assert.equal(replayContextMatch(relay,evidence(relay)).report.darts,2);assert.equal(replayContextMatch(relay,evidence(relay,2)).report.darts,4);
 const architects=contextRules(base('architects-duel'));assert.notEqual(contextKey(architects),contextKey({...architects,assignments:[[1,2,3],[20,19,18]]}));
-const sql=new DatabaseSync(':memory:');const all=readFileSync(new URL('../cloudflare/challenge-leaderboard-d1.sql',import.meta.url),'utf8'),migration=readFileSync(new URL('../cloudflare/challenge-online-p8.sql',import.meta.url),'utf8');sql.exec(all.slice(0,all.indexOf('-- P8:')));sql.exec(migration);sql.exec(migration);
+const sql=new DatabaseSync(':memory:');const all=readFileSync(new URL('../cloudflare/challenge-leaderboard-d1.sql',import.meta.url),'utf8'),migration=readFileSync(new URL('../cloudflare/challenge-online-p8.sql',import.meta.url),'utf8');sql.exec(all.slice(0,all.indexOf('-- P8:')));sql.exec(migration);sql.exec(migration);const p10=readFileSync(new URL("../cloudflare/challenge-online-p10.sql",import.meta.url),"utf8");sql.exec(p10);sql.exec(p10);
 const db={prepare(text){const statement=sql.prepare(text);let args=[];const numbered=/\?\d+/.test(text);return {bind(...values){args=numbered?[Object.fromEntries(values.map((v,i)=>[String(i+1),v??null]))]:values.map(v=>v??null);return this},async first(){return statement.get(...args)??null},async all(){return {results:statement.all(...args)}},async run(){return {meta:statement.run(...args)}}}},async batch(statements){sql.exec('BEGIN');try{const results=[];for(const statement of statements)results.push(await statement.run());sql.exec('COMMIT');return results}catch(e){sql.exec('ROLLBACK');throw e}}};
 const oldFetch=globalThis.fetch;globalThis.fetch=async (url,options)=>new Response(JSON.stringify({id:options.headers.authorization.slice(7)}),{status:200});
 const env={CHALLENGE_DB:db,SUPABASE_URL:'https://auth.test',SUPABASE_ANON_KEY:'test'};
@@ -76,6 +76,43 @@ try{
  assert.equal((await call('alice','context-rooms',undefined,{status:'finished',page:1})).rooms.length,1);
  assert.equal((await call('outsider','context-rooms',undefined,{status:'cancelled'})).rooms.length,0);
  assert.equal((await call('alice','context-rooms',undefined,{status:'bogus'})).status,400);
+ const notes=await call('alice','context-rooms/notifications');assert.equal(notes.ok,true);assert.equal(notes.userId,'alice');assert.ok(notes.unread>=6);const event=notes.events[0];assert.equal((await call('outsider','context-rooms/notifications')).unread,0);
+ assert.equal((await call('bob','context-rooms/notifications/read',{expectedUserId:'alice',code:event.code,kind:event.kind})).status,403);
+ assert.equal((await call('outsider','context-rooms/notifications/read',{expectedUserId:'outsider',code:event.code,kind:event.kind})).ok,true);
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM challenge_context_notification_reads WHERE user_id=?').get('outsider').n,0);
+ assert.equal((await call('alice','context-rooms/notifications/read',{expectedUserId:'alice',code:event.code,kind:event.kind})).ok,true);
+ assert.equal((await call('alice','context-rooms/notifications')).unread,notes.unread-1);
+ assert.equal((await call('alice','context-rooms/notifications/read',{expectedUserId:'alice',code:event.code,kind:event.kind})).ok,true);
+ assert.equal((await call('alice','context-rooms/notifications')).unread,notes.unread-1);
+ assert.equal((await call('alice','context-matches',undefined,{mode:'perfect-relay',country:'FR'})).rows.length,0);
+ assert.equal((await call('alice','context-matches',undefined,{mode:'perfect-relay',country:'FRA'})).status,400);
+ sql.prepare(`INSERT INTO challenge_best_scores(objective_key,scope_key,user_id,country_code,target,rule,visits,best_match_id) VALUES('test','public','alice','FR','20','all',1,'x')`).run();
+ const geo=await call('alice','context-matches',undefined,{mode:'perfect-relay',country:'FR'});assert.equal(geo.rows.length,1);assert.equal(geo.rows[0].countryCode,'FR');assert.deepEqual(geo.countries,['FR']);
+ // The latest meaningful state supersedes earlier events; no shot-level alerts.
+ const nRoom=await act('alice','create',{rules:base('exact-copy'),creationId:'notice-states',name:'Alice'});
+ assert.equal((await call('alice','context-rooms/notifications')).events.some(e=>e.code===nRoom.room.code),false);
+ const nJoin=await act('bob','join',{code:nRoom.room.code,name:'Bob'});
+ assert.equal((await call('alice','context-rooms/notifications')).events.find(e=>e.code===nRoom.room.code)?.kind,'ready');
+ const nStart=await act('alice','start',{code:nRoom.room.code,revision:nJoin.room.revision});assert.equal(nStart.ok,true);
+ assert.equal((await call('bob','context-rooms/notifications')).events.find(e=>e.code===nRoom.room.code)?.kind,'playing');
+ assert.equal((await act('alice','cancel',{code:nRoom.room.code,revision:nStart.room.revision})).ok,true);
+ assert.equal((await call('bob','context-rooms/notifications')).events.find(e=>e.code===nRoom.room.code)?.kind,'cancelled');
+ const ownPublication=await call('bob','context-matches/publish-local',{expectedUserId:'bob',rules:relay,entries:evidence(relay),matchId:'bob-relay',publisher:'Bob',publicConsent:true});assert.equal(ownPublication.ok,true);
+ // P10 account purge: unrelated rooms remain; shared private journals are removed; anonymous reports published by others remain.
+ const unrelated=await act('outsider','create',{rules:base('exact-copy'),creationId:'other-room',name:'Other'});assert.equal(unrelated.ok,true);
+ assert.equal((await call('bob','context-rooms/purge-account',{expectedUserId:'alice',confirm:true})).status,403);
+ assert.equal((await call('bob','context-rooms/purge-account',{expectedUserId:'bob',confirm:false})).status,400);
+ assert.equal((await call('bob','context-rooms/purge-account',{expectedUserId:'bob',confirm:true})).ok,true);
+ assert.equal((await call('bob','context-rooms/purge-account',{expectedUserId:'bob',confirm:true})).ok,true);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM challenge_context_rooms WHERE state_json LIKE '%bob%'").get().n,0);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM challenge_context_members WHERE user_id='bob'").get().n,0);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM challenge_context_matches WHERE owner_user_id='bob'").get().n,0);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM challenge_context_matches WHERE source='room' AND owner_user_id='alice'").get().n,5);
+ assert.equal((await call('outsider','context-rooms/detail',undefined,{code:unrelated.room.code})).ok,true);
+ assert.equal((await call('alice','context-matches',undefined,{mode:'perfect-relay',source:'local'})).rows.length,2);
+
+
 
 }finally{globalThis.fetch=oldFetch;sql.close()}
+console.log('P10: notifications ready/playing/finished/cancelled, authenticated read state, country filtering and account-scoped room purge OK.');
 console.log('P8: five contextual engines, 2/3/8 participants, match replay, private rooms, contracts, turn authentication, stale revisions, publication, anonymity, relay ordering, deletion and idempotent migration OK.');

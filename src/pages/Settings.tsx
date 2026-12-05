@@ -3103,7 +3103,7 @@ function AccountPages({
   async function handleDeleteAccountV8() {
     const ok = window.confirm(
       "⚠️ Cette action est définitive.\n\n" +
-        "Le compte sera supprimé de la base NAS, puis les données locales de cet appareil seront effacées.\n\n" +
+        "Le compte et ses données locales seront supprimés. Les salles Challenge ONLINE auxquelles tu participes seront également fermées et supprimées, y compris leur historique privé.\n\n" +
         "Tu seras redirigé vers la création de compte. Continuer ?"
     );
     if (!ok) return;

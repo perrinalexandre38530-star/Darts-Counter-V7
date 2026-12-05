@@ -1342,12 +1342,12 @@ export function AuthOnlineProvider({ children }: { children: React.ReactNode }) 
 
   const deleteAccount = React.useCallback(async () => {
     try {
-      lastSignedInSessionRef.current = null;
       await (onlineApi as any).deleteAccount?.();
     } catch (e) {
       console.warn("[useAuthOnline] deleteAccount error:", e);
       throw e;
-    } finally {
+    }
+    {
       try { setStorageUser(null); } catch {}
       await cleanupDeletedAccountLocalData();
       if (isNasProviderEnabled()) {

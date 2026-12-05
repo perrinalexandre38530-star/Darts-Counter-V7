@@ -41,6 +41,7 @@ import QRCode from "qrcode";
 import MatchDetailCard from "../components/tournament/MatchDetailCard";
 import BackDot from "../components/BackDot";
 import TournamentAdvancedStats from "../components/tournament/TournamentAdvancedStats";
+import TournamentBracketStrip from "../components/tournament/TournamentBracketStrip";
 import "../styles/competition-experience-v1.css";
 import type { Store } from "../lib/types";
 import type { Tournament, TournamentMatch } from "../lib/tournaments/types";
@@ -60,7 +61,7 @@ import {
 } from "../lib/tournaments/storeLocal";
 
 import { History } from "../lib/history";
-import { getOnlineCompetition, updateOnlineCompetition } from "../lib/tournaments/onlineStore";
+import { getOnlineCompetition, saveOnlineCompetition, updateOnlineCompetition } from "../lib/tournaments/onlineStore";
 import { listFriends, searchUsers, sendPrivateMessage, type OnlineFriendUser } from "../lib/friendsApi";
 import { useAuthOnline } from "../hooks/useAuthOnline";
 
@@ -4710,6 +4711,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
   const [quickMenuOpen, setQuickMenuOpen] = React.useState(false);
   const [matchScope, setMatchScope] = React.useState<"next" | "done" | "all">("next");
   const [matchPage, setMatchPage] = React.useState(0);
+  const [matchLayout, setMatchLayout] = React.useState<"list" | "cards">("list");
+  const [matchStage, setMatchStage] = React.useState<"groups" | "ko" | "repechage">("groups");
+  const [matchRound, setMatchRound] = React.useState<number | null>(null);
+  React.useEffect(()=>{ if(viewKind === "single_ko" || viewKind === "double_ko") setMatchStage("ko"); },[viewKind]);
   const [repechageSub, setRepechageSub] = React.useState<"view" | "details">("view");
   const bracketScrollRef = React.useRef<HTMLDivElement | null>(null);
   const bracketDetailsScrollRef = React.useRef<HTMLDivElement | null>(null);
@@ -5124,7 +5129,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const sideB = getSideInfo("b");
     const sc = getScoreForAnyMatch(m);
     const centerText = done && sc ? `${sc.a} - ${sc.b}` : "VS";
-    const footText = done && m?.winnerId ? `Vainqueur : ${playersById[String(m.winnerId)]?.name || "—"}` : "";
+    const footText = "";
 
     const sideNode = (side: any, align: "left" | "right") => (
       <div className={`mss-comp-duel-side mss-comp-duel-side--${align}`}>
@@ -5132,7 +5137,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
           {side.avatar ? <img src={side.avatar} alt="" className="mss-comp-duel-avatar" /> : <div className="mss-comp-duel-avatar mss-comp-duel-avatar--placeholder">{String(side.name || "?").slice(0,2).toUpperCase()}</div>}
         </div>
         <div className="mss-comp-duel-text">
-          <strong>{side.name}</strong>
+          <strong style={{color:done && m?.winnerId ? (String(m.winnerId)===String(align==="left"?m?.aPlayerId:m?.bPlayerId) ? "#65e6a2" : "#ff947b") : undefined}}>{side.name}</strong>
           <span>{compact ? " " : (side.rank ? `(${side.rank}${side.rank===1?"er":"e"} poule)` : side.pending ? "En attente" : " ")}</span>
         </div>
       </div>
@@ -5166,7 +5171,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
           {sideNode(sideB, "right")}
         </div>
 
-        {!compact ? <div className="mss-comp-duel-foot">
+        {!compact && false ? <div className="mss-comp-duel-foot">
           <span>{footText}</span>
           {!hideActions && !done ? (
             <button
@@ -5479,13 +5484,16 @@ async function createSyntheticHistoryForSimulation(args: any) {
   const onlineUserIdOf = (person:any) => String(person?.userId || person?.id || "");
   const competitionPublicUrl = React.useMemo(() => {
     if(typeof window==="undefined") return "";
-    const publicId=String((tour as any)?.onlineCompetitionId || (tour as any)?.id || id);
-    return `${window.location.origin}${window.location.pathname}#/competition/${encodeURIComponent(publicId)}`;
-  }, [tour, id]);
+    // Un tournoi LOCAL ne peut pas être retrouvé depuis le téléphone d'un visiteur.
+    // Ne jamais produire de QR trompeur vers son identifiant IndexedDB local.
+    const publicId=String((tour as any)?.onlineCompetitionId || ((tour as any)?.source === "online" ? (tour as any)?.id : "") || "");
+    return publicId ? `${window.location.origin}${window.location.pathname}#/competition/${encodeURIComponent(publicId)}` : "";
+  }, [tour]);
 
   React.useEffect(() => {
     let cancelled = false;
-    if (!competitionPublicUrl || shareQrDataUrl) return;
+    if (!competitionPublicUrl) { setShareQrDataUrl(""); return; }
+    if (shareQrDataUrl) return;
     QRCode.toDataURL(competitionPublicUrl, { margin: 1, width: 220, errorCorrectionLevel: "M" })
       .then((dataUrl) => { if (!cancelled) setShareQrDataUrl(dataUrl); })
       .catch(() => {});
@@ -5752,9 +5760,37 @@ async function createSyntheticHistoryForSimulation(args: any) {
     }
   };
 
+  const publishTournamentForSpectators = async () => {
+    if (!tour || !isCompetitionAdmin || competitionPublicUrl) return;
+    if (!window.confirm("Publier ce tournoi en ligne pour rendre scores et participants consultables par QR code ?")) return;
+    setShareQrBusy(true);
+    setShareNotice("");
+    try {
+      const created: any = await saveOnlineCompetition({
+        name: String((tour as any).name || "Tournoi"),
+        tournament: tour as any,
+        matches: safeMatches as any,
+        participants: tournamentPlayers as any,
+        status: (tour as any).status,
+        settings: (tour as any).game?.rules || {},
+      } as any);
+      const remoteId = String(created?.id || "");
+      if (!remoteId) throw new Error("Aucun identifiant en ligne renvoyé");
+      const verify: any = await getOnlineCompetition(remoteId);
+      if (!verify?.id) throw new Error("Le tournoi publié n'est pas encore accessible");
+      const nextTour: any = { ...(tour as any), onlineCompetitionId: remoteId, updatedAt: Date.now() };
+      setShareQrDataUrl("");
+      await persist(nextTour, safeMatches);
+      setShareNotice("Tournoi publié : le QR donne maintenant accès aux scores depuis un autre appareil.");
+    } catch (e: any) {
+      setShareNotice(`Publication impossible : ${String(e?.message || "erreur réseau")}`);
+    } finally { setShareQrBusy(false); }
+  };
+
   const openCompetitionQr = async () => {
     if(!tour) return;
-    const directUrl = competitionPublicUrl || `${window.location.origin}${window.location.pathname}#/competition/${encodeURIComponent(String((tour as any).onlineCompetitionId || (tour as any).id || id))}`;
+    const directUrl = competitionPublicUrl;
+    if (!directUrl) { setTab("spectator"); setShareNotice("Publie ce tournoi pour activer le QR sur tous les téléphones."); return; }
     setShareQrBusy(true);
     try{
       const dataUrl=await QRCode.toDataURL(directUrl,{margin:1,width:280,errorCorrectionLevel:"M"});
@@ -5799,6 +5835,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     <div
       className={`container ${isChallengeCompetition ? "chv-page" : "mss-competition-refresh mss-competition-view-v3"}`}
       data-mss-match-art={getTournamentSport(tour) === "darts" ? "darts" : "neutral"}
+      data-mss-active-tab={tab}
       style={{ padding: 16, paddingBottom: 96, color: "#f5f5f7" }}
     >
       <style>{CHALLENGE_VIEW_CSS}</style>
@@ -5814,27 +5851,14 @@ async function createSyntheticHistoryForSimulation(args: any) {
       >
         <div className="mss-competition-header-back" aria-label="Retour aux compétitions" style={{display:"flex",alignItems:"center",gap:10}}>
           <BackDot size={48} title="Retour aux compétitions" color="#ffcf57" onClick={() => sharedEntry ? go("online") : go("tournaments")} />
-          <button
-            type="button"
-            onClick={()=>void openCompetitionQr()}
-            title="QR spectateur"
-            aria-label="Afficher le QR spectateur"
-            style={{
-              width: 58,
-              height: 58,
-              borderRadius: 16,
-              border: "1px solid rgba(255,207,115,.30)",
-              background: "rgba(4,10,18,.88)",
-              boxShadow: "0 10px 26px rgba(0,0,0,.32)",
-              display: "grid",
-              placeItems: "center",
-              overflow: "hidden",
-              cursor: "pointer",
-              padding: 4,
-            }}
-          >
-            {shareQrDataUrl ? <img src={shareQrDataUrl} alt="QR spectateur" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:10,background:"#fff"}}/> : <Icon name="qrcode" color="#ffcf73" />}
-          </button>
+          {competitionPublicUrl && shareQrDataUrl ? (
+            <button type="button" className="mss-comp-header-qr" onClick={()=>void openCompetitionQr()} title="Agrandir le QR spectateur" aria-label="Agrandir le QR spectateur">
+              <img src={shareQrDataUrl} alt="QR code permettant de suivre ce tournoi"/>
+            </button>
+          ) : isCompetitionAdmin ? (
+            <button type="button" className="mss-comp-header-publish" onClick={()=>setTab("spectator")} title="Publier le tournoi pour activer le QR">PUBLIER<br/>QR</button>
+          ) : null}
+
         </div>
         <div className="mss-competition-header-center">
           {tournamentLogoSrc ? (
@@ -5856,8 +5880,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
           </div>
         </div>
         <span className="mss-competition-header-updated">Mise à jour : {formatDate((tour as any)?.updatedAt || (tour as any)?.createdAt || Date.now())}</span>
-        <div className="mss-competition-header-awena" aria-label="Awena">
-          <img src="/awena/awena-bot-medallion.webp" alt="Awena" draggable={false}/>
+        <div className="mss-competition-header-awena" aria-label="Awena" title="Awena MSS">
+          <img src="/awena/awena-avatar.webp" alt="Médaillon Awena" draggable={false}/>
         </div>
       </header>
 
@@ -5936,19 +5960,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 </button>
               ))}
             </nav>
-            {tab === "pools" ? (
-              <div className="mss-competition-side-submenu" aria-label="Choix des poules">
-                <div className="mss-competition-side-subtitle">POULES</div>
-                <button type="button" className="is-active" onClick={() => setPoolRound(null)}>Matchs</button>
-                <div className="mss-competition-side-groups">
-                  {Array.from({length: groupsMeta}, (_, i) => (
-                    <button key={i} type="button" className={activeGroupIdx === i ? "is-active" : ""} onClick={() => {setActiveGroupIdx(i);setPoolRound(null);}}>
-                      {String.fromCharCode(65 + i)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
+
           </aside>
         ) : null}
         <main className="mss-competition-right-content" aria-label="Contenu de la rubrique">
@@ -5995,21 +6007,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
         </div>
       ) : null}
 
-      {isChallengePerformanceCompetition ? <div className="chv-view-context"><span>{challengeViewDescription[tab]||""}</span></div> : (
-        tab !== "home" ? <div className="mss-competition-heading">
-          <strong>{tabLabel[tab] || "Compétition"}</strong>
-          <span>{({
-            home: "Vue d’ensemble et actions rapides",
-            pools: "Calendrier et confrontations par poule",
-            standings: "Classements, points et qualification",
-            bracket: "Le tableau des phases finales",
-            matches: "Rencontres à jouer et résultats",
-            linked: "Historique des parties associées",
-            stats: "Performances et records vérifiés",
-            admin: "Organisation et paramètres",
-          } as Record<string, string>)[tab] || ""}</span>
-        </div> : null
-      )}
+      {isChallengePerformanceCompetition ? <div className="chv-view-context"><span>{challengeViewDescription[tab]||""}</span></div> : null}
 
       {tour && tab === "home" ? <div className={isChallengeCompetition ? "chv-grid-4" : "mss-competition-kpis"} style={isChallengeCompetition ? {margin:"10px 0 12px"} : {display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:7,margin:"10px 0 12px"}}>
         {(isChallengePerformanceCompetition ? [
@@ -6258,14 +6256,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
           {/* POOLS — vue compacte par poule */}
           {tab === "pools" ? (
             <Card title="Poules" subtitle="" accent={TAB_COLORS.pools} icon="▦">
-              <div className="mss-comp-group-pills" role="group" aria-label="Choisir la poule">
-                {Array.from({ length: groupsMeta }, (_, i) => (
-                  <button type="button" key={i} className={activeGroupIdx===i?"active":""}
-                    aria-pressed={activeGroupIdx===i}
-                    onClick={()=>{setActiveGroupIdx(i);setPoolRound(null);}}>
-                    {String.fromCharCode(65+i)}
-                  </button>
-                ))}
+              <div className="mss-comp-group-pills mss-comp-group-pills--wide" role="group" aria-label="Sélection des poules">
+                {Array.from({ length: groupsMeta }, (_, i) => <button key={i} type="button" className={activeGroupIdx===i ? "active" : ""} onClick={()=>{setActiveGroupIdx(i);setPoolRound(null);}} aria-pressed={activeGroupIdx===i}>{String.fromCharCode(65+i)}</button>)}
               </div>
               <div className="mss-comp-round-workspace">
                 {(() => {
@@ -6549,141 +6541,58 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 <div style={{ fontSize: 12, opacity: 0.78 }}>Pas de bracket en championnat.</div>
               ) : (
                 <>
-                  <div className="dc-scroll-thin" style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, WebkitOverflowScrolling: "touch" }}>
-                    <button type="button" className={`mss-comp-icon-toggle${bracketSub === "view" ? " is-active" : ""}`} aria-label="Vue tableau" title="Vue tableau" onClick={() => setBracketSub("view")}><Icon name="bracket" color={bracketSub === "view" ? "#0b1320" : TAB_COLORS.bracket} /></button>
-                    <button type="button" className={`mss-comp-icon-toggle${bracketSub === "details" ? " is-active" : ""}`} aria-label="Détails du tableau" title="Détails du tableau" onClick={() => setBracketSub("details")}><Icon name="matches" color={bracketSub === "details" ? "#0b1320" : TAB_COLORS.bracket} /></button>
-                    <div style={{marginLeft:"auto",display:"flex",gap:6}}>
-                      <button type="button" className="mss-comp-icon-toggle" aria-label="Défilement à gauche" onClick={()=>{const box=(bracketSub === "view" ? bracketScrollRef.current : bracketDetailsScrollRef.current); box?.scrollBy({left:-260,behavior:"smooth"});}}><Icon name="back" color={TAB_COLORS.bracket} /></button>
-                      <button type="button" className="mss-comp-icon-toggle" aria-label="Défilement à droite" onClick={()=>{const box=(bracketSub === "view" ? bracketScrollRef.current : bracketDetailsScrollRef.current); box?.scrollBy({left:260,behavior:"smooth"});}}><Icon name="arrow-right" color={TAB_COLORS.bracket} /></button>
-                    </div>
+                  <div className="mss-comp-match-layout-switch" style={{display:"flex",gap:7,marginBottom:10}}>
+                    <button className={bracketSub==="view"?"active":""} type="button" aria-label="Vue compacte" title="Vue compacte" onClick={()=>setBracketSub("view")}><Icon name="bracket" color="#ffcf73"/></button>
+                    <button className={bracketSub==="details"?"active":""} type="button" aria-label="Vue agrandie" title="Vue agrandie" onClick={()=>setBracketSub("details")}><Icon name="matches" color="#ffcf73"/></button>
                   </div>
-
-                  {bracketSub === "view" ? (
-                    <div ref={bracketScrollRef} style={{ marginTop: 12, overflowX: "auto" }}>
-                      <WorldCupBracketViewPure koMatches={koMatches} playersById={playersById} allMatches={safeMatches as any} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.bracket} />
-                    </div>
-                  ) : null}
-
-                  {bracketSub === "details" ? (
-                    <div ref={bracketDetailsScrollRef} style={{ marginTop: 12, overflowX: "auto" }}>
-                      {(() => {
-                        const detailsKo = koMatches.filter((m: any) => !isByeMatch(m));
-                        return (
-                          <WorldCupKoDetailsColumns
-                            koMatches={detailsKo}
-                            accent={TAB_COLORS.bracket}
-                            renderMatchCard={(m: any) => renderMatchCard(m, TAB_COLORS.bracket, { clickable: true, hideActions: true, compact: true })}
-                            getScore={getScoreForAnyMatch}
-                          />
-                        );
-                      })()}
-                    </div>
-                  ) : null}
+                  <TournamentBracketStrip key={`main-${bracketSub}`} matches={koMatches.filter((m:any)=>!isVoidByeMatch(m))} playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.bracket} sport={getTournamentSport(tour)} compact={bracketSub==="view"}/>
                 </>
               )}
             </Card>
           ) : null}
 
-          {/* MATCHES */}
+          {/* MATCHS — recherche rapide par phase, tour et affichage */}
           {tab === "matches" ? (
             <Card title="Matchs" subtitle="" accent={TAB_COLORS.matches} icon="≡">
-              <div className="mss-comp-subtabs mss-comp-three-tabs" role="tablist" aria-label="Filtrer les matchs">
-                {([["next","À jouer"],["done","Terminés"],["all","Tous"]] as const).map(([key,label])=>(
-                  <button type="button" key={key} role="tab" className={matchScope===key?"active":""}
-                    aria-selected={matchScope===key} onClick={()=>{setMatchScope(key);setMatchPage(0);}}><Icon name={key==="next"?"play":key==="done"?"archive":"matches"} color="#ffcf73"/>{label}</button>
-                ))}
+              <div className="mss-comp-match-filters" role="group" aria-label="Phases du tournoi">
+                {([["groups","POULES"],["ko","PHASES FINALES"],["repechage","CONSOLANTE"]] as const).filter(([id])=>id==="groups" || (id==="ko"?byPhase.ko.length>0:byPhase.rep.length>0)).map(([id,label])=><button type="button" key={id} className={matchStage===id?"active":""} onClick={()=>{setMatchStage(id);setMatchRound(null);setMatchPage(0);}}>{label}</button>)}
+              </div>
+              <div className="mss-comp-match-toolbar">
+                <div className="mss-comp-match-filters" role="group" aria-label="Statut de la rencontre">
+                  {(["next","done","all"] as const).map(key=><button key={key} type="button" className={matchScope===key?"active":""} onClick={()=>{setMatchScope(key);setMatchPage(0);}}>{key==="next"?"À JOUER":key==="done"?"TERMINÉS":"TOUS"}</button>)}
+                </div>
+                <div className="mss-comp-match-layout-switch" role="group" aria-label="Format de la liste des matchs">
+                  <button type="button" className={matchLayout==="list"?"active":""} onClick={()=>setMatchLayout("list")} title="Liste" aria-label="Mode liste"><Icon name="matches" color="#ffcf73"/></button>
+                  <button type="button" className={matchLayout==="cards"?"active":""} onClick={()=>setMatchLayout("cards")} title="Cartes" aria-label="Mode cartes"><Icon name="pools" color="#ffcf73"/></button>
+                </div>
               </div>
               {(() => {
-                let arr: any[] = [];
-                if (viewKind === "round_robin") arr = byPhase.groups.slice();
-                else if (viewKind === "groups_ko") arr = displayMatches.slice();
-                else arr = byPhase.ko.slice();
-
-                arr = arr.filter((m) => !isByeMatch(m)).filter((m) => !isVoidByeMatch(m))
-                  .filter((m) => matchScope==="all" || (matchScope==="done"
-                    ? String(m?.status||"") === "done"
-                    : String(m?.status||"") !== "done"));
-                const totalMatches=arr.length;
-                if (!arr.length) return <div className="mss-comp-empty">Aucun match dans cette catégorie.</div>;
-                const pageCount=Math.max(1,Math.ceil(totalMatches/8));
-                const safePage=Math.min(matchPage,pageCount-1);
-                arr=arr.slice(safePage*8,(safePage+1)*8);
-
-                const byBlock: Record<string, any[]> = {};
-                for (const m of arr) {
-                  const isGroupLike =
-                    String(m?.phase || "") === "groups" ||
-                    typeof m?.groupIndex === "number" ||
-                    m?.stageIndex === 0;
-
-                  if (isGroupLike) {
-                    if (typeof m?.groupIndex !== "number") {
-                      const r = typeof m?.roundIndex === "number" ? m.roundIndex : 0;
-                      const key = `UNASSIGNED_R${r}`;
-                      (byBlock[key] ||= []).push(m);
-                    } else {
-                      const g = m.groupIndex;
-                      const r = typeof m?.roundIndex === "number" ? m.roundIndex : 0;
-                      const key = `G${g}_R${r}`;
-                      (byBlock[key] ||= []).push(m);
-                    }
-                  } else {
-                    const r = typeof m?.roundIndex === "number" ? m.roundIndex : 0;
-                    const key = `KO_R${r}`;
-                    (byBlock[key] ||= []).push(m);
-                  }
-                }
-
-                const keys = Object.keys(byBlock).sort((a, b) => {
-                  const aUn = a.startsWith("UNASSIGNED");
-                  const bUn = b.startsWith("UNASSIGNED");
-                  if (aUn !== bUn) return aUn ? 1 : -1;
-                  return a.localeCompare(b);
-                });
-
-                return (
-                  <div style={{ display: "grid", gap: 12 }}>
-                    <div className="mss-comp-pagination">
-                      <span>{totalMatches} match{totalMatches>1?"s":""} · Page {safePage+1}/{pageCount}</span>
-                      <div>
-                        <button type="button" disabled={safePage===0} aria-label="Page précédente" onClick={()=>setMatchPage(Math.max(0,safePage-1))}>‹</button>
-                        <button type="button" disabled={safePage>=pageCount-1} aria-label="Page suivante" onClick={()=>setMatchPage(Math.min(pageCount-1,safePage+1))}>›</button>
-                      </div>
-                    </div>
-                    {keys.map((k) => {
-                      const items = (byBlock[k] || [])
-                        .slice()
-                        .sort((a, b) => (a.roundIndex ?? 0) - (b.roundIndex ?? 0) || (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
-
-                      const first = items[0];
-                      const isUnassigned = k.startsWith("UNASSIGNED_");
-                      const phase = String(first?.phase || "");
-                      const isGroupLike =
-                        !isUnassigned &&
-                        (phase === "groups" || (phase !== "ko" && phase !== "repechage" && typeof first?.groupIndex === "number") || (phase !== "ko" && phase !== "repechage" && first?.stageIndex === 0));
-
-                      let title = "Matchs";
-                      if (isUnassigned) {
-                        const r = typeof first?.roundIndex === "number" ? first.roundIndex : 0;
-                        title = `À classer • Round ${r + 1}`;
-                      } else if (isGroupLike) {
-                        const g = first.groupIndex;
-                        const r = typeof first.roundIndex === "number" ? first.roundIndex : 0;
-                        title = `Poule ${String.fromCharCode(65 + g)} • Round ${r + 1}`;
-                      } else {
-                        const r = typeof first?.roundIndex === "number" ? first.roundIndex : 0;
-                        title = koTourLabel(r, koRoundsCount);
-                      }
-
-                      return (
-                        <div key={k} style={{ borderRadius: 16, border: "1px solid rgba(255,255,255,0.10)", background: "rgba(255,255,255,0.03)", padding: 12, overflow: "hidden" }}>
-                          <div style={{ fontWeight: 950, color: isUnassigned ? "#ff8f2b" : TAB_COLORS.matches, marginBottom: 10 }}>{title}</div>
-                          <div className="mss-comp-match-catalog">{items.map((m: any) => renderMatchCard(m, TAB_COLORS.matches, {manageActions:true}))}</div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
+                const phaseMatches=displayMatches.filter((m:any)=>{
+                  const phase=String(m?.phase||"");
+                  return matchStage==="groups" ? phase==="groups" : matchStage==="ko" ? phase==="ko" : phase==="repechage";
+                }).filter((m:any)=>!isByeMatch(m)&&!isVoidByeMatch(m));
+                const rounds=Array.from(new Set(phaseMatches.map((m:any)=>Number(m.roundIndex??0)))).sort((a,b)=>a-b);
+                const roundLabel=(round:number)=>matchStage==="groups"?`R${round+1}`:koTourLabel(round,Math.max(1,...rounds)+1);
+                const filtered=phaseMatches.filter((m:any)=>(matchRound===null||Number(m.roundIndex??0)===matchRound) && (matchScope==="all"||(matchScope==="done"?m.status==="done":m.status!=="done")));
+                const pageCount=Math.max(1,Math.ceil(filtered.length/(matchLayout==="list"?12:12)));
+                const currentPage=Math.min(matchPage,pageCount-1);
+                const visible=filtered.slice(currentPage*12,(currentPage+1)*12);
+                return <>
+                  <div className="mss-comp-round-pills mss-comp-round-pills--wide"><button className={matchRound===null?"active":""} type="button" onClick={()=>{setMatchRound(null);setMatchPage(0);}}>TOUS</button>{rounds.map(r=><button key={r} className={matchRound===r?"active":""} type="button" onClick={()=>{setMatchRound(r);setMatchPage(0);}}>{roundLabel(r)}</button>)}</div>
+                  <div className="mss-comp-match-count">{filtered.length} matchs · page {currentPage+1}/{pageCount}<div><button type="button" disabled={currentPage===0} onClick={()=>setMatchPage(Math.max(0,currentPage-1))} aria-label="Page précédente">‹</button><button type="button" disabled={currentPage===pageCount-1} onClick={()=>setMatchPage(Math.min(pageCount-1,currentPage+1))} aria-label="Page suivante">›</button></div></div>
+                  {matchLayout==="list"?<div className="mss-comp-match-list">{visible.map((m:any)=>{
+                    const a=playersById[String(m.aPlayerId||"")],b=playersById[String(m.bPlayerId||"")];
+                    const sc=getScoreForAnyMatch(m);
+                    return <button key={String(m.id)} type="button" className="mss-comp-list-row" onClick={()=>onOpenMatchDetails(m)} title="Ouvrir la fiche du match">
+                      <span className="mss-comp-list-label">{matchStage==="groups"?`POULE ${String.fromCharCode(65+Number(m.groupIndex||0))} · `:""}{roundLabel(Number(m.roundIndex||0))}</span>
+                      <span className="mss-comp-list-person"><AvatarCircle name={a?.name||"À définir"} avatarUrl={a?.avatarDataUrl||a?.avatarUrl||a?.avatar} size={29}/><span>{a?.name||"À définir"}</span></span>
+                      <strong>{sc?`${sc.a} – ${sc.b}`:"VS"}</strong>
+                      <span className="mss-comp-list-person mss-comp-list-person--right"><span>{b?.name||"À définir"}</span><AvatarCircle name={b?.name||"À définir"} avatarUrl={b?.avatarDataUrl||b?.avatarUrl||b?.avatar} size={29}/></span>
+                      <small style={{color:m.status==="done"?"#65e6a2":"#ffcf73"}}>{m.status==="done"?"TERMINÉ":"À JOUER"}</small>
+                    </button>;
+                  })}</div>:<div className="mss-comp-match-catalog mss-comp-match-catalog--compact">{visible.map((m:any)=>renderMatchCard(m,TAB_COLORS.matches,{manageActions:true}))}</div>}
+                  {!visible.length?<div className="mss-comp-empty">Aucun match pour ce filtre.</div>:null}
+                </>;
               })()}
             </Card>
           ) : null}
@@ -6724,16 +6633,11 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 }
                 return <div style={{display:"grid",gap:10}}>
                   <div className="mss-comp-consolation-counts"><span>{entrants.length} participants</span><span>{rep.filter((m:any)=>m.status === "done").length}/{rep.length} rencontres terminées</span></div>
-                  <div className="dc-scroll-thin" style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, WebkitOverflowScrolling: "touch" }}>
-                    <button type="button" className={`mss-comp-icon-toggle${repechageSub === "view" ? " is-active" : ""}`} aria-label="Vue consolante" title="Vue consolante" onClick={() => setRepechageSub("view")}><Icon name="bracket" color={repechageSub === "view" ? "#0b1320" : TAB_COLORS.repechage} /></button>
-                    <button type="button" className={`mss-comp-icon-toggle${repechageSub === "details" ? " is-active" : ""}`} aria-label="Détails consolante" title="Détails consolante" onClick={() => setRepechageSub("details")}><Icon name="matches" color={repechageSub === "details" ? "#0b1320" : TAB_COLORS.repechage} /></button>
-                    <div style={{marginLeft:"auto",display:"flex",gap:6}}>
-                      <button type="button" className="mss-comp-icon-toggle" aria-label="Défilement à gauche" onClick={()=>repechageScrollRef.current?.scrollBy({left:-260,behavior:"smooth"})}><Icon name="back" color={TAB_COLORS.repechage} /></button>
-                      <button type="button" className="mss-comp-icon-toggle" aria-label="Défilement à droite" onClick={()=>repechageScrollRef.current?.scrollBy({left:260,behavior:"smooth"})}><Icon name="arrow-right" color={TAB_COLORS.repechage} /></button>
-                    </div>
+                  <div className="mss-comp-match-layout-switch" style={{display:"flex",gap:7}}>
+                    <button className={repechageSub==="view"?"active":""} type="button" aria-label="Consolante compacte" title="Vue compacte" onClick={()=>setRepechageSub("view")}><Icon name="bracket" color="#ffcf73"/></button>
+                    <button className={repechageSub==="details"?"active":""} type="button" aria-label="Consolante agrandie" title="Vue agrandie" onClick={()=>setRepechageSub("details")}><Icon name="matches" color="#ffcf73"/></button>
                   </div>
-                  {repechageSub === "view" ? <div ref={repechageScrollRef} style={{overflowX:"auto"}}><WorldCupBracketViewPure koMatches={rep} playersById={playersById} allMatches={safeMatches as any} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.repechage} /></div> : null}
-                  {repechageSub === "details" ? <div ref={repechageScrollRef} style={{overflowX:"auto"}}><WorldCupKoDetailsColumns koMatches={rep} accent={TAB_COLORS.repechage} renderMatchCard={(m:any)=>renderMatchCard(m,TAB_COLORS.repechage,{clickable:true,hideActions:true,compact:true})} getScore={getScoreForAnyMatch} /></div> : null}
+                  <TournamentBracketStrip key={`consolante-${repechageSub}`} matches={rep} playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.repechage} sport={getTournamentSport(tour)} compact={repechageSub==="view"}/>
                 </div>;
               })()}
             </Card>
@@ -7300,18 +7204,19 @@ async function createSyntheticHistoryForSimulation(args: any) {
           {/* SPECTATEUR */}
           {tab === "spectator" ? (
             <Card title="Spectateur" subtitle="Affiche un accès QR permanent et un lien direct à partager avec le public." accent="#ffcf57" icon="▦">
-              <div style={{display:"grid",gridTemplateColumns:"320px minmax(0,1fr)",gap:16,alignItems:"stretch"}}>
+              {shareNotice ? <div role="status" style={{color:"#ffcf73",fontSize:12,marginBottom:8}}>{shareNotice}</div> : null}
+              <div style={{display:"grid",gridTemplateColumns:"minmax(210px,320px) minmax(0,1fr)",gap:16,alignItems:"stretch"}}>
                 <div style={{borderRadius:18,border:"1px solid rgba(255,207,87,.22)",background:"linear-gradient(180deg,rgba(35,25,5,.92),rgba(8,10,16,.98))",padding:14,display:"grid",gap:10,alignContent:"start"}}>
                   <div style={{fontSize:9,fontWeight:1000,letterSpacing:.8,color:"#ffcf73"}}>QR CODE SPECTATEUR</div>
                   <div style={{borderRadius:18,background:"#fff",padding:10,display:"grid",placeItems:"center"}}>
-                    {shareQrDataUrl ? <img src={shareQrDataUrl} alt="QR spectateur" style={{width:"100%",height:"auto",display:"block",maxWidth:280,borderRadius:10}}/> : <div style={{padding:40,color:"#0b1320"}}>Génération…</div>}
+                    {competitionPublicUrl && shareQrDataUrl ? <img src={shareQrDataUrl} alt="QR spectateur" style={{width:"100%",height:"auto",display:"block",maxWidth:280,borderRadius:10}}/> : <div style={{padding:18,textAlign:"center",color:"#112035",fontSize:12,fontWeight:850}}>Publication nécessaire avant de partager un QR fonctionnel.</div>}
                   </div>
-                  <button type="button" className="chv-action" onClick={()=>void openCompetitionQr()} style={{border:"1px solid rgba(255,207,115,.30)",background:"rgba(72,49,8,.48)",color:"#ffcf73"}}>OUVRIR EN GRAND</button>
+                  {competitionPublicUrl ? <button type="button" className="chv-action" onClick={()=>void openCompetitionQr()} style={{border:"1px solid rgba(255,207,115,.30)",background:"rgba(72,49,8,.48)",color:"#ffcf73"}}>OUVRIR EN GRAND</button> : <button type="button" className="chv-action" disabled={!isCompetitionAdmin || shareQrBusy} onClick={()=>void publishTournamentForSpectators()} style={{border:"1px solid rgba(255,207,115,.30)",background:"rgba(72,49,8,.48)",color:"#ffcf73"}}>{shareQrBusy?"PUBLICATION…":"PUBLIER LE TOURNOI"}</button>}
                 </div>
                 <div style={{display:"grid",gap:10}}>
                   <div style={{borderRadius:18,border:"1px solid rgba(79,180,255,.18)",background:"rgba(255,255,255,.03)",padding:14}}>
                     <div style={{fontSize:10,fontWeight:1000,color:"#4fb4ff"}}>LIEN DIRECT</div>
-                    <div style={{marginTop:8,padding:"11px 12px",borderRadius:14,background:"rgba(7,14,22,.92)",border:"1px solid rgba(255,255,255,.10)",wordBreak:"break-all",fontSize:11.5}}>{competitionPublicUrl}</div>
+                    <div style={{marginTop:8,padding:"11px 12px",borderRadius:14,background:"rgba(7,14,22,.92)",border:"1px solid rgba(255,255,255,.10)",wordBreak:"break-all",fontSize:11.5}}>{competitionPublicUrl || "Tournoi local — aucune URL publique pour le moment"}</div>
                     <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:10}}>
                       <button type="button" className="chv-action" onClick={()=>void shareCompetition()} style={{border:"1px solid rgba(79,180,255,.30)",background:"rgba(8,35,58,.92)"}}>COPIER / PARTAGER</button>
                     </div>
@@ -7347,46 +7252,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 </div>
               </Card>
             ) : (
-              <Card title="Statistiques" subtitle="Synthèse basée sur les résultats de la compétition." accent={TAB_COLORS.stats} icon="📊">
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <MiniBadge label="Matchs" value={stats.global.totalMatches} accent={TAB_COLORS.stats} />
-                  <MiniBadge label="Terminés" value={stats.global.doneMatches} accent="#7fe2a9" />
-                  <MiniBadge label="En cours" value={stats.global.runningMatches} accent="#4fb4ff" />
-                  <MiniBadge label="À jouer" value={stats.global.playableMatches} accent="#ffcf57" />
-                </div>
-
-                <div style={{marginTop:12,display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:8}}>
-                  {[...homeInterestingStats, ...homeInterestingRecords].slice(0,8).map((item:any)=><div key={`stats-${item.label}`} style={{padding:"10px 11px",borderRadius:14,border:`1px solid ${item.accent}26`,background:item.avatarUrl ? `linear-gradient(180deg,${item.accent}12,rgba(8,11,18,.96)), linear-gradient(0deg,rgba(4,8,14,.78),rgba(4,8,14,.78)), url(${item.avatarUrl}) center/cover no-repeat` : "rgba(0,0,0,.22)",minWidth:0}}><div style={{fontSize:9,fontWeight:1000,opacity:.7}}>{item.label}</div><div style={{fontSize:22,fontWeight:1000,color:item.accent,marginTop:7,lineHeight:1}}>{item.value}</div><div style={{fontSize:10,opacity:.72,marginTop:6,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{item.note}</div></div>)}
-                </div>
-
-                <TournamentAdvancedStats players={tournamentPlayers as any} matches={matches as any} />
-
-                <div style={{ marginTop: 12, display: "grid", gap: 8 }}>
-                  {stats.list.map((r: any, idx: number) => (
-                    <div
-                      key={r.id}
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "28px 1fr auto",
-                        gap: 10,
-                        alignItems: "center",
-                        padding: "10px 12px",
-                        borderRadius: 14,
-                        border: "1px solid rgba(255,255,255,0.10)",
-                        background: "rgba(0,0,0,0.25)",
-                        width: "100%",
-                        maxWidth: "100%",
-                        overflow: "hidden",
-                      }}
-                    >
-                      <div style={{ fontWeight: 950, color: idx === 0 ? "#ffcf57" : "rgba(255,255,255,0.75)" }}>{idx + 1}</div>
-                      <PlayerPill name={r.name} avatarUrl={playersById[String(r.id)]?.avatar} />
-                      <div style={{ textAlign: "right", fontSize: 11.5, opacity: 0.9, whiteSpace: "nowrap" }}>
-                        <b style={{ color: TAB_COLORS.stats }}>{r.points}</b> pts • {r.wins}-{r.losses} • <b style={{ color: "#7fe2a9" }}>{r.winrate}%</b> • Δ {r.diff}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+              <Card title="Statistiques" subtitle="" accent={TAB_COLORS.stats} icon="▥">
+                <TournamentAdvancedStats players={tournamentPlayers as any} matches={displayMatches as any} />
               </Card>
             )
           ) : null}

@@ -36,7 +36,7 @@ async function mutate(db:any,room:Room,s:State,status:RoomStatus=room.status,joi
 }
 async function savePublic(db:any,uid:string,source:ContextSource,id:string,publisher:unknown,report:ContextReport){
  const serialized=JSON.stringify(report);const publicId=crypto.randomUUID();
- await db.prepare('INSERT OR IGNORE INTO challenge_context_matches(id,owner_user_id,source,source_id,mode,rule_key,publisher,report_json,darts,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)').bind(publicId,uid,source,id,report.rules.mode,report.key,alias(publisher),serialized,report.darts,date()).run();
+ await db.prepare('INSERT OR IGNORE INTO challenge_context_matches(id,owner_user_id,source,source_id,mode,rule_key,publisher,report_json,darts,created_at) SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10 WHERE ?3=\'local\' OR EXISTS(SELECT 1 FROM challenge_context_rooms WHERE code=?4 AND owner_user_id=?2 AND status=\'finished\')').bind(publicId,uid,source,id,report.rules.mode,report.key,alias(publisher),serialized,report.darts,date()).run();
  const row=await db.prepare('SELECT id,report_json FROM challenge_context_matches WHERE owner_user_id=?1 AND source=?2 AND source_id=?3').bind(uid,source,id).first();
  if(!row)return conflict('Publication non enregistrée.');
  if(row.report_json!==serialized)return conflict('Cette partie a déjà été publiée avec un résultat différent.');
@@ -52,9 +52,11 @@ export async function contextMatchesRequest(db:any,uid:string,request:Request,pa
   const source=url.searchParams.get('source')||'room';if(source!=='local'&&source!=='room')return invalid('Origine non reconnue.');
   const period=url.searchParams.get('period')||'all';if(!ONLINE_PERIODS.includes(period as OnlinePeriod))return invalid('Période non reconnue.');
   const bounds=period==='all'?null:onlinePeriodBounds(period as Exclude<OnlinePeriod,'all'>);
+  const country=(url.searchParams.get('country')||'').trim().toUpperCase();if(country&&!/^[A-Z]{2}$/.test(country))return invalid('Pays non reconnu.');
   const page=pageOf(url.searchParams.get('page')),size=4,ranked=mode==='perfect-relay'&&!!key;
-  const list=await db.prepare(`SELECT id,source,publisher,report_json,created_at,owner_user_id=?1 AS mine FROM challenge_context_matches WHERE mode=?2 AND source=?3 AND (?7='' OR created_at>=?7) AND (?8='' OR created_at<=?8) AND (?4='' OR rule_key=?4) ORDER BY ${ranked?'darts ASC, created_at ASC, id ASC':'created_at DESC, id ASC'} LIMIT ?5 OFFSET ?6`).bind(uid,mode,source,key,size+1,page*size,bounds?.start||'',bounds?.end||'').all();
-  const raw=list.results||[];return {ok:true,ranked,hasMore:raw.length>size,rows:raw.slice(0,size).map((r:any,i:number)=>({id:r.id,source:r.source,publisher:r.publisher,createdAt:r.created_at,report:JSON.parse(r.report_json),mine:Boolean(r.mine),...(ranked?{rank:page*size+i+1}:{})}))};
+  const list=await db.prepare(`WITH matches AS (SELECT m.*, (SELECT UPPER(b.country_code) FROM challenge_best_scores b WHERE b.user_id=m.owner_user_id AND b.scope_key='public' AND length(b.country_code)=2 ORDER BY b.updated_at DESC,b.objective_key LIMIT 1) AS country_code FROM challenge_context_matches m WHERE m.mode=?2 AND m.source=?3) SELECT id,source,publisher,report_json,created_at,country_code,owner_user_id=?1 AS mine FROM matches WHERE mode=?2 AND source=?3 AND (?7='' OR created_at>=?7) AND (?8='' OR created_at<=?8) AND (?4='' OR rule_key=?4) AND (?9='' OR country_code=?9) ORDER BY ${ranked?'darts ASC, created_at ASC, id ASC':'created_at DESC, id ASC'} LIMIT ?5 OFFSET ?6`).bind(uid,mode,source,key,size+1,page*size,bounds?.start||'',bounds?.end||'',country).all();
+  const available=await db.prepare(`WITH matches AS (SELECT m.*, (SELECT UPPER(b.country_code) FROM challenge_best_scores b WHERE b.user_id=m.owner_user_id AND b.scope_key='public' AND length(b.country_code)=2 ORDER BY b.updated_at DESC,b.objective_key LIMIT 1) AS country_code FROM challenge_context_matches m WHERE m.mode=?1 AND m.source=?2 AND (?3='' OR m.rule_key=?3) AND (?4='' OR m.created_at>=?4) AND (?5='' OR m.created_at<=?5)) SELECT DISTINCT country_code FROM matches WHERE country_code GLOB '[A-Z][A-Z]' ORDER BY country_code`).bind(mode,source,key,bounds?.start||'',bounds?.end||'').all();
+  const raw=list.results||[];return {ok:true,ranked,countries:(available.results||[]).map((r:any)=>r.country_code),hasMore:raw.length>size,rows:raw.slice(0,size).map((r:any,i:number)=>({id:r.id,source:r.source,publisher:r.publisher,createdAt:r.created_at,countryCode:r.country_code||null,report:JSON.parse(r.report_json),mine:Boolean(r.mine),...(ranked?{rank:page*size+i+1}:{})}))};
  }
  if(method==='POST'&&parts[1]==='publish-local'){
   const body:any=await request.json();checkAccount(body,uid);if(body?.publicConsent!==true)return invalid('Publication publique non autorisée.');
@@ -67,8 +69,35 @@ export async function contextMatchesRequest(db:any,uid:string,request:Request,pa
  }
  return missing();
 }
+// Only the latest meaningful state of a room is notified; shots never generate events.
+function roomEventsSql(){return `WITH events AS (SELECT r.code,r.mode,r.updated_at,CASE WHEN r.status='waiting' THEN 'ready' ELSE r.status END AS kind FROM challenge_context_members m JOIN challenge_context_rooms r ON r.code=m.room_code WHERE m.user_id=?1 AND r.expires_at>?2 AND (r.status IN ('playing','finished','cancelled') OR (r.status='waiting' AND json_array_length(json_extract(r.state_json,'$.members'))=json_extract(r.state_json,'$.rules.playerCount'))))`;}
 export async function contextRoomsRequest(db:any,uid:string,request:Request,parts:string[]){
  const method=request.method.toUpperCase(),action=parts[1]||'',url=new URL(request.url);
+ if(action==='purge-account'&&parts.length===2&&method==='POST'){
+  const body:any=await request.json();checkAccount(body,uid);if(body.confirm!==true)return invalid('Suppression non confirmée.');
+  // Shared rooms store private names and account IDs inside the journal. Remove the
+  // whole affected room, not just its membership index, to avoid retaining that data.
+  const affected=`SELECT code FROM challenge_context_rooms r WHERE owner_user_id=?1 OR EXISTS(SELECT 1 FROM json_each(r.state_json,'$.members') m WHERE json_extract(m.value,'$.uid')=?1)`;
+  await db.batch([
+   db.prepare(`DELETE FROM challenge_context_matches WHERE owner_user_id=?1`).bind(uid),
+   db.prepare(`DELETE FROM challenge_context_notification_reads WHERE user_id=?1 OR room_code IN (${affected})`).bind(uid),
+   db.prepare(`DELETE FROM challenge_context_members WHERE user_id=?1 OR room_code IN (${affected})`).bind(uid),
+   db.prepare(`DELETE FROM challenge_context_rooms WHERE code IN (${affected})`).bind(uid)
+  ]);
+  return {ok:true};
+ }
+ if(action==='notifications'&&parts.length===2&&method==='GET'){
+  const events=roomEventsSql();
+  const count=await db.prepare(events+` SELECT COUNT(*) AS n FROM events e WHERE NOT EXISTS(SELECT 1 FROM challenge_context_notification_reads n WHERE n.user_id=?1 AND n.room_code=e.code AND n.event_kind=e.kind)`).bind(uid,date()).first();
+  const list=await db.prepare(events+` SELECT e.* FROM events e WHERE NOT EXISTS(SELECT 1 FROM challenge_context_notification_reads n WHERE n.user_id=?1 AND n.room_code=e.code AND n.event_kind=e.kind) ORDER BY updated_at DESC,code LIMIT 8`).bind(uid,date()).all();
+  return {ok:true,userId:uid,unread:Number(count?.n||0),events:(list.results||[]).map((r:any)=>({code:r.code,mode:r.mode,kind:r.kind,updatedAt:r.updated_at}))};
+ }
+ if(action==='notifications'&&parts[2]==='read'&&parts.length===3&&method==='POST'){
+  const body:any=await request.json();checkAccount(body,uid);const code=roomCode(body.code),kind=body.kind;
+  if(!/^[A-F0-9]{20}$/.test(code)||!['ready','playing','finished','cancelled'].includes(kind))return invalid('Notification invalide.');
+  await db.prepare(roomEventsSql()+` INSERT OR IGNORE INTO challenge_context_notification_reads(user_id,room_code,event_kind,read_at) SELECT ?1,code,kind,?2 FROM events WHERE code=?3 AND kind=?4`).bind(uid,date(),code,kind).run();
+  return {ok:true};
+ }
  if(method==='GET'&&!action){
   const page=pageOf(url.searchParams.get('page')),size=4;
   const status=url.searchParams.get('status')||'all';if(!['all','waiting','playing','finished','cancelled'].includes(status))return invalid('Statut de salle non reconnu.');
@@ -85,7 +114,7 @@ export async function contextRoomsRequest(db:any,uid:string,request:Request,part
   const total=await db.prepare("SELECT COUNT(*) AS n FROM challenge_context_rooms WHERE owner_user_id=?1 AND status IN ('waiting','playing') AND expires_at>?2").bind(uid,date()).first();
   if(Number(total?.n||0)>=12)return conflict('12 salles actives maximum. Termine ou ferme une salle avant de continuer.');
   // Opportunistic bounded cleanup; expired rooms never reopen. Public reports have their own lifetime.
-  const cutoff=date();await db.batch([db.prepare(`DELETE FROM challenge_context_members WHERE room_code IN (SELECT code FROM challenge_context_rooms WHERE expires_at<=?1 ORDER BY expires_at LIMIT 50)`).bind(cutoff),db.prepare(`DELETE FROM challenge_context_rooms WHERE code IN (SELECT code FROM challenge_context_rooms WHERE expires_at<=?1 ORDER BY expires_at LIMIT 50)`).bind(cutoff)]);
+  const cutoff=date();await db.batch([db.prepare(`DELETE FROM challenge_context_notification_reads WHERE room_code IN (SELECT code FROM challenge_context_rooms WHERE expires_at<=?1 ORDER BY expires_at LIMIT 50)`).bind(cutoff),db.prepare(`DELETE FROM challenge_context_members WHERE room_code IN (SELECT code FROM challenge_context_rooms WHERE expires_at<=?1 ORDER BY expires_at LIMIT 50)`).bind(cutoff),db.prepare(`DELETE FROM challenge_context_rooms WHERE code IN (SELECT code FROM challenge_context_rooms WHERE expires_at<=?1 ORDER BY expires_at LIMIT 50)`).bind(cutoff)]);
   const code=newCode(),time=date(),s:State={rules,members:[{uid,name:alias(body.name)}],contracts:Array(rules.playerCount).fill(null),entries:[]};
   // Idempotent creation and membership index; no untrusted account ID is accepted.
   await db.batch([db.prepare(`INSERT OR IGNORE INTO challenge_context_rooms(code,owner_user_id,creation_id,mode,status,revision,state_json,created_at,updated_at,expires_at) SELECT ?1,?2,?3,?4,'waiting',0,?5,?6,?6,?7 WHERE (SELECT COUNT(*) FROM challenge_context_rooms WHERE owner_user_id=?2 AND status IN ('waiting','playing') AND expires_at>?6)<12`).bind(code,uid,creationId,rules.mode,JSON.stringify(s),time,expires()),db.prepare('INSERT OR IGNORE INTO challenge_context_members(user_id,room_code) SELECT ?1,code FROM challenge_context_rooms WHERE owner_user_id=?1 AND creation_id=?2').bind(uid,creationId)]);
