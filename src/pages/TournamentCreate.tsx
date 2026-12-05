@@ -23,6 +23,11 @@ import {CHAIN_ID,CHAIN_VARIANTS,chainConfigKey,type ChainVariant} from '../lib/c
 // ============================================
 
 import React from "react";
+import { createPortal } from "react-dom";
+import { useStore } from "../contexts/StoreContext";
+import MssSelectorIconButton from "../components/MssSelectorIconButton";
+import MssKillerCreateParticipantDialog from "../components/config/MssKillerCreateParticipantDialog";
+import { buildOrganizationPlayerPool } from "../lib/tournaments/organizationPlayerPool";
 import TournamentGroupDrawEditor from "../components/tournament/TournamentGroupDrawEditor";
 import { DEFAULT_POOL_STANDINGS_RULES, type PoolStandingsRules } from "../lib/tournaments/poolStandings";
 import { getX01ProfileStats } from "../lib/statsBridge";
@@ -55,7 +60,7 @@ import botTeamMixLogo from "../assets/ui/competition_bot_team_mix.webp";
 import botTeamRisingLogo from "../assets/ui/competition_bot_team_rising.webp";
 import { BABYFOOT_LEAGUE_BADGES } from "../lib/leagueBadgeAssets";
 import { loadTeamsBySport, createTeam as createStoredTeam, upsertTeam as upsertStoredTeam, fileToDataUrl as fileToCompressedTeamLogoDataUrl } from "../lib/petanqueTeamsStore";
-import { listMyOrganizations, type OrganizationRecord } from "../organizations/organizationService";
+import { listMyOrganizations, listOrganizationMembers, type OrganizationRecord, type OrganizationMember } from "../organizations/organizationService";
 import { resolveUserMediaFallback, organizationLogoMediaKey, organizationCoverMediaKey } from "../lib/userMediaFallback";
 import { getUserId } from "../lib/sync/profileSync";
 
@@ -1240,6 +1245,7 @@ function GuidedHeroCard({
 ------------------------------ */
 
 export default function TournamentCreate({ store, go, params }: Props) {
+  const { update: updateAppStore } = useStore();
   const chainLang=useLangOptional()?.lang||"fr";
 
   // ✅ FORCE SPORT multi-sport (local + online) : vient de GameSelect / BottomNav.
@@ -1305,6 +1311,19 @@ export default function TournamentCreate({ store, go, params }: Props) {
   const [hostTeamId, setHostTeamId] = React.useState<string>(String(params?.hostTeamId || ""));
   const [organizations, setOrganizations] = React.useState<OrganizationRecord[]>([]);
   const [hostOrganizationId, setHostOrganizationId] = React.useState<string>(String(params?.organizationId || params?.hostOrganizationId || ""));
+  const [organizationRoster, setOrganizationRoster] = React.useState<{ id: string; members: OrganizationMember[]; available: boolean } | null>(null);
+  const [organizationRosterLoading, setOrganizationRosterLoading] = React.useState(false);
+  const [organizationRosterRevision, setOrganizationRosterRevision] = React.useState(0);
+  const [tournamentGuestIds, setTournamentGuestIds] = React.useState<string[]>([]);
+  const [tournamentGuestPickerOpen, setTournamentGuestPickerOpen] = React.useState(false);
+  const [tournamentAddMenuOpen, setTournamentAddMenuOpen] = React.useState(false);
+  const [tournamentCreatePlayerOpen, setTournamentCreatePlayerOpen] = React.useState(false);
+  const [newTournamentPlayerName, setNewTournamentPlayerName] = React.useState("");
+  const [newTournamentPlayerCountry, setNewTournamentPlayerCountry] = React.useState("");
+  const [newTournamentPlayerAvatar, setNewTournamentPlayerAvatar] = React.useState<string | null>(null);
+  const [newTournamentPlayerBusy, setNewTournamentPlayerBusy] = React.useState(false);
+  const [newTournamentPlayerError, setNewTournamentPlayerError] = React.useState("");
+  const [newTournamentLocalProfiles, setNewTournamentLocalProfiles] = React.useState<any[]>([]);
   const [enrollmentPolicy, setEnrollmentPolicy] = React.useState<"fixed"|"open"|"approval"|"invite">(() => competitionScope === "online" ? "open" : "fixed");
   const [enrollmentStartMode, setEnrollmentStartMode] = React.useState<"manual"|"auto_when_full"|"scheduled">("manual");
   const [enrollmentMin, setEnrollmentMin] = React.useState<string>(isLeague ? "4" : "4");
@@ -1455,19 +1474,79 @@ const [teamOfPlayer, setTeamOfPlayer] = React.useState<Record<string, number>>({
     if (competitionScope !== "online" && enrollmentPolicy !== "fixed") setEnrollmentPolicy("fixed");
   }, [competitionScope]);
 
-  // ---- Players (LOCAL) : humains uniquement ici
-  const profiles = React.useMemo(() => {
-    const arr = (store as any)?.profiles || [];
-    return arr
+  // ---- Participants d'une ORGANISATION : liste réelle, jamais tous les profils de l'appareil.
+  React.useEffect(() => {
+    if (competitionScope !== "team" || !hostOrganizationId) {
+      setOrganizationRoster(null);
+      setOrganizationRosterLoading(false);
+      return;
+    }
+    let alive = true;
+    const id = hostOrganizationId;
+    setOrganizationRosterLoading(true);
+    setOrganizationRoster((prev) => prev?.id === id ? prev : null); // conserver les choix lors du rafraîchissement du même club
+    void (async () => {
+      try {
+        const userId = await getUserId();
+        const result = await listOrganizationMembers(userId, id);
+        if (alive) setOrganizationRoster({ id, members: result.members || [], available: result.cloudAvailable });
+      } catch {
+        if (alive) setOrganizationRoster({ id, members: [], available: false });
+      } finally {
+        if (alive) setOrganizationRosterLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, [competitionScope, hostOrganizationId, organizationRosterRevision]);
+
+  React.useEffect(() => {
+    const onChanged = (event: Event) => {
+      const target = String((event as CustomEvent)?.detail?.organizationId || "");
+      if (!target || target === hostOrganizationId) setOrganizationRosterRevision((value) => value + 1);
+    };
+    window.addEventListener("mss:organization-members-changed", onChanged);
+    return () => window.removeEventListener("mss:organization-members-changed", onChanged);
+  }, [hostOrganizationId]);
+
+  // Profils de cet appareil, utilisés uniquement hors organisation ou dans la fenêtre « + ».
+  const localProfiles = React.useMemo(() => {
+    const source = [...(Array.isArray((store as any)?.profiles) ? (store as any).profiles : []), ...newTournamentLocalProfiles];
+    const seen = new Set<string>();
+    return source
       .filter((p: any) => p?.id && !isBotProfile(p))
       .map((p: any) => ({
         id: String(p.id),
         name: p?.name || p?.displayName || p?.pseudo || "Joueur",
         avatar: p?.avatarUrl || p?.avatarDataUrl || p?.avatar || p?.photo || null,
         raw: p,
+        origin: "local" as const,
       }))
-      .filter((p: any) => !!p.id);
-  }, [store, botsRefresh]);
+      .filter((p: any) => p.id && !seen.has(p.id) && Boolean(seen.add(p.id)));
+  }, [store, botsRefresh, newTournamentLocalProfiles]);
+
+  const [currentOrganizationUserId, setCurrentOrganizationUserId] = React.useState("");
+  React.useEffect(() => {
+    let alive = true;
+    if (competitionScope === "team") void getUserId().then((id) => { if (alive) setCurrentOrganizationUserId(String(id || "")); });
+    return () => { alive = false; };
+  }, [competitionScope]);
+
+  const profiles = React.useMemo(() => {
+    if (competitionScope !== "team") return localProfiles;
+    const members = organizationRoster?.id === hostOrganizationId ? organizationRoster.members : [];
+    return buildOrganizationPlayerPool({
+      organizationId: hostOrganizationId,
+      currentUserId: currentOrganizationUserId,
+      members,
+      localProfiles,
+      invitedLocalIds: tournamentGuestIds,
+    });
+  }, [competitionScope, localProfiles, organizationRoster, hostOrganizationId, currentOrganizationUserId, tournamentGuestIds]);
+
+  const localProfilesOutsideOrganization = React.useMemo(() => {
+    const existing = new Set(profiles.map((profile: any) => String(profile.id)));
+    return localProfiles.filter((profile: any) => !existing.has(String(profile.id)));
+  }, [profiles, localProfiles]);
 
   // ✅ BOTS CATALOG (hors pétanque)
   const botsCatalog = React.useMemo(() => {
@@ -1587,7 +1666,26 @@ const [teamOfPlayer, setTeamOfPlayer] = React.useState<Record<string, number>>({
     return Array.from(new Set(base)).filter(Boolean);
   });
 
+  // Un changement de club ne doit jamais laisser sélectionnés des joueurs de l'ancien club.
+  const lastPlayerScope = React.useRef<string | null>(null);
   React.useEffect(() => {
+    const key = competitionScope === "team" ? `organization:${hostOrganizationId}` : "unrestricted";
+    if (lastPlayerScope.current === key) return;
+    const initial = lastPlayerScope.current === null;
+    lastPlayerScope.current = key;
+    if (initial && competitionScope !== "team") return;
+    setPlayerIds([]);
+    setTournamentGuestIds([]);
+    setTournamentGuestPickerOpen(false);
+    setTournamentAddMenuOpen(false);
+  }, [competitionScope, hostOrganizationId]);
+
+  React.useEffect(() => {
+    if (competitionScope === "team") {
+      // Pas de présélection : les membres du club sont proposés mais le tournoi reste à composer.
+      setPlayerIds((prev) => prev.filter((id) => profiles.some((p: any) => p.id === id)));
+      return;
+    }
     setPlayerIds((prev) => {
       const stillValid = prev.filter((id) => profiles.some((p: any) => p.id === id));
       if (stillValid.length >= 2) return stillValid;
@@ -1595,8 +1693,59 @@ const [teamOfPlayer, setTeamOfPlayer] = React.useState<Record<string, number>>({
       if (profiles.length === 1) return Array.from(new Set([...stillValid, profiles[0].id]));
       return stillValid;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profiles.length]);
+  }, [profiles, competitionScope]);
+
+  const addOutsideProfileToTournament = (id: string) => {
+    const profileId = String(id || "");
+    if (!localProfiles.some((profile: any) => profile.id === profileId)) return;
+    setTournamentGuestIds((prev) => prev.includes(profileId) ? prev : [...prev, profileId]);
+    setPlayerIds((prev) => prev.includes(profileId) ? prev : [...prev, profileId]);
+  };
+
+  const createTournamentGuest = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = newTournamentPlayerName.trim();
+    if (!name || newTournamentPlayerBusy) return;
+    setNewTournamentPlayerBusy(true);
+    setNewTournamentPlayerError("");
+    try {
+      const update = updateAppStore || (window as any)?.__appStore?.update;
+      if (typeof update !== "function") throw new Error("Le stockage des profils n'est pas disponible.");
+      const id = `mss-profile-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+      const profile = {
+        id,
+        name,
+        avatarDataUrl: newTournamentPlayerAvatar,
+        avatarUpdatedAt: Date.now(),
+        privateInfo: newTournamentPlayerCountry.trim() ? { country: newTournamentPlayerCountry.trim() } : undefined,
+      };
+      update((current: any) => ({ ...current, profiles: [...(Array.isArray(current?.profiles) ? current.profiles : []), profile] }));
+      setNewTournamentLocalProfiles((prev) => [...prev, profile]);
+      if (competitionScope === "team") setTournamentGuestIds((prev) => [...prev, id]);
+      setPlayerIds((prev) => [...new Set([...prev, id])]);
+      setTournamentCreatePlayerOpen(false);
+      setTournamentGuestPickerOpen(false);
+      setNewTournamentPlayerName("");
+      setNewTournamentPlayerAvatar(null);
+      setNewTournamentPlayerCountry("");
+    } catch (error: any) {
+      setNewTournamentPlayerError(String(error?.message || "Création du profil impossible."));
+    } finally {
+      setNewTournamentPlayerBusy(false);
+    }
+  };
+
+  const onTournamentPlayerAvatarFile = async (file: File) => {
+    if (!file?.type?.startsWith("image/")) throw new Error("Choisis un fichier image.");
+    if (file.size > 2 * 1024 * 1024) throw new Error("Image trop volumineuse (2 Mo maximum).");
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Lecture de l'avatar impossible."));
+      reader.readAsDataURL(file);
+    });
+    setNewTournamentPlayerAvatar(dataUrl);
+  };
 
   // ✅ Sélection lisible par le rendu guidé + la configuration complète.
   // Ne pas laisser cette variable uniquement dans createTournament(), sinon le wizard
@@ -1880,6 +2029,12 @@ const togglePlayer = (id: string) => {
   // ---- bots sélectionnés (hors pétanque)
   const [botIds, setBotIds] = React.useState<string[]>([]);
   const toggleBot = (id: string) => setBotIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  React.useEffect(() => {
+    if (competitionScope !== "team") return;
+    setBotIds([]);
+    setIncludeBotsInParticipantList(false);
+  }, [competitionScope, hostOrganizationId]);
 
   // ❌ PÉTANQUE = AUCUN BOT (sécurité absolue)
   React.useEffect(() => {
@@ -2783,7 +2938,7 @@ async function createTournament() {
       id: String(p.id),
       name: p.name || "Joueur",
       avatarDataUrl: p.avatar || null,
-      source: "local",
+      source: p.origin === "member" ? "organization" : "local",
       avg3D: avg,
       stars: starsFromAvg3D(avg),
     };
@@ -5493,10 +5648,21 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 ) : null}
               </div>
             </div>
+            {competitionScope === "team" && participantKind !== "teams" ? (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 10px", marginTop: 10, borderRadius: 13, background: "rgba(255,255,255,.035)", border: `1px solid ${primary}44` }}>
+                <div style={{ minWidth: 0, fontSize: 11, opacity: .9 }}>
+                  <b style={{ color: primary }}>{organizations.find((org: any) => org.id === hostOrganizationId)?.name || "Organisation"}</b>
+                  <div style={{ marginTop: 3, fontSize: 10, opacity: .78 }}>{organizationRosterLoading || organizationRoster?.id !== hostOrganizationId ? "Chargement de l’effectif…" : `${profiles.filter((profile: any) => profile.origin === "member").length} membre(s) actif(s) · ${tournamentGuestIds.length} invité(s) extérieur(s)`}</div>
+                </div>
+                <MssSelectorIconButton icon="plus" label="Ajouter ou créer un joueur extérieur à l’organisation" accent={primary} onClick={() => setTournamentAddMenuOpen(true)} />
+              </div>
+            ) : null}
+            {competitionScope === "team" && !organizationRosterLoading && organizationRoster?.id === hostOrganizationId && !organizationRoster.available ? <div role="status" style={{ fontSize: 11, color: "#ffc28a", marginTop: 7 }}>Effectif de l’organisation inaccessible : aucun joueur extérieur n’est ajouté automatiquement. Utilise + pour inviter un profil.</div> : null}
             {competitionScope === "online" && enrollmentPolicy !== "fixed" ? <div style={{marginTop:10,padding:10,borderRadius:14,border:"1px solid rgba(79,180,255,.35)",background:"rgba(79,180,255,.08)",fontSize:11.5,lineHeight:1.4}}>◎ Les profils choisis ici sont seulement des <b>inscrits initiaux</b>. Tu peux publier la compétition sans être déjà deux : les comptes utilisateurs rejoindront ensuite l'inscription ONLINE.</div>:null}
 
             {participantKind !== "teams" && (!isPetanque || petanqueEntry === "profiles") ? (
               <div style={{ marginTop: 12, display: "flex", gap: 14, overflowX: "auto", overflowY: "visible", paddingTop: 10, paddingBottom: 10, WebkitOverflowScrolling: "touch" }} className="dc-scroll-thin">
+                {competitionScope === "team" && profiles.length === 0 ? <span style={{ fontSize: 12, color: "#c2afbd" }}>Aucun joueur proposé. Choisis une organisation avec des membres actifs ou ajoute un invité via +.</span> : null}
                 {profiles.map((p: any) => {
                   const avg = Number(avgMap?.[p.id] ?? 0) || 0;
                   const active = playerIds.includes(p.id);
@@ -5509,7 +5675,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               <div style={{ marginTop: 6, display: "grid", gap: 8 }}>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
                   <NeonGhost label={participantsDropdownOpen ? "Masquer liste" : "Liste rapide"} onClick={() => setParticipantsDropdownOpen((v) => !v)} />
-                  {!isPetanque ? (
+                  {!isPetanque && competitionScope !== "team" ? (
                     <button
                       type="button"
                       onClick={() => setIncludeBotsInParticipantList((v) => { const next = !v; if (!next) setBotIds([]); return next; })}
@@ -6634,6 +6800,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               </>
             ) : null}
 
+            {competitionScope === "team" && (!isPetanque || petanqueEntry === "profiles") ? <MssSelectorIconButton icon="plus" label="Ajouter ou créer un joueur extérieur à l’organisation" accent={primary} onClick={() => setTournamentAddMenuOpen(true)} /> : null}
             <InfoIconButton onClick={() => openInfo("players")} />
           </div>
         </div>
@@ -6654,6 +6821,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           }}
           className="dc-scroll-thin"
         >
+          {competitionScope === "team" && !profiles.length ? <span style={{ fontSize: 12, color: "#c2afbd" }}>Aucun joueur disponible dans cette organisation. Utilise + pour créer ou inviter un participant.</span> : null}
           {profiles.map((p: any) => {
             const avg = Number(avgMap?.[p.id] ?? 0) || 0;
             const active = playerIds.includes(p.id);
@@ -7039,8 +7207,8 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
     ) : null}
   </div>
 ) : null}
-        {/* BOTS (hors pétanque uniquement) */}
-        {!isPetanque ? (
+        {/* BOTS : hors compétitions d'organisation, où seuls les membres et invités via + sont proposés. */}
+        {!isPetanque && competitionScope !== "team" ? (
           <>
             <div style={{ marginTop: 8, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
               <div style={{ fontSize: 12, opacity: 0.82 }}>
@@ -7427,6 +7595,63 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           }}
         />
       ) : null}
+
+      {/* Sélecteur officiel MSS « + » : invités du tournoi, sans modifier l’effectif du club. */}
+      {competitionScope === "team" && tournamentAddMenuOpen ? createPortal(
+        <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setTournamentAddMenuOpen(false); }}
+          style={{ position: "fixed", inset: 0, zIndex: 10120, background: "rgba(0,0,0,.82)", padding: 14, display: "grid", placeItems: "center" }}>
+          <div role="dialog" aria-modal="true" aria-label="Ajouter un participant au tournoi"
+            style={{ width: "min(430px,100%)", boxSizing: "border-box", borderRadius: 18, background: "#0b0e1b", border: `1px solid ${primary}88`, padding: 15, display: "grid", gap: 14 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}><strong style={{ color: primary, fontSize: 14 }}>AJOUTER AU TOURNOI</strong><button type="button" onClick={() => setTournamentAddMenuOpen(false)} aria-label="Fermer" style={{ border: 0, background: "transparent", color: primary, fontSize: 25, cursor: "pointer" }}>×</button></div>
+            <div style={{ fontSize: 11, color: "#b3c1d0" }}>Ces joueurs sont invités pour cette compétition uniquement. Ils ne deviennent pas membres de l’organisation.</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 10 }}>
+              <div style={{ display: "grid", gap: 8, justifyItems: "center", background: "rgba(255,255,255,.035)", border: `1px solid ${primary}44`, borderRadius: 12, padding: 13, color: primary }}>
+                <MssSelectorIconButton icon="profiles" label="Ajouter un profil existant" accent={primary} onClick={() => { setTournamentAddMenuOpen(false); setTournamentGuestPickerOpen(true); }} />
+                <span style={{ fontWeight: 900, fontSize: 11 }}>PROFIL EXISTANT</span>
+              </div>
+              <div style={{ display: "grid", gap: 8, justifyItems: "center", background: "rgba(255,255,255,.035)", border: `1px solid ${primary}44`, borderRadius: 12, padding: 13, color: primary }}>
+                <MssSelectorIconButton icon="plus" label="Créer un nouveau joueur" accent={primary} onClick={() => { setTournamentAddMenuOpen(false); setNewTournamentPlayerError(""); setTournamentCreatePlayerOpen(true); }} />
+                <span style={{ fontWeight: 900, fontSize: 11 }}>CRÉER UN JOUEUR</span>
+              </div>
+            </div>
+          </div>
+        </div>, document.body) : null}
+
+      {competitionScope === "team" && tournamentGuestPickerOpen ? createPortal(
+        <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setTournamentGuestPickerOpen(false); }}
+          style={{ position: "fixed", inset: 0, zIndex: 10125, background: "rgba(0,0,0,.80)", padding: 14, display: "grid", placeItems: "center" }}>
+          <div role="dialog" aria-modal="true" aria-label="Ajouter un joueur extérieur"
+            style={{ width: "min(620px,100%)", maxHeight: "88dvh", overflowY: "auto", boxSizing: "border-box", borderRadius: 18, background: "#0b0e1b", border: `1px solid ${primary}88`, padding: 14, display: "grid", gap: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}><strong style={{ color: primary }}>PROFILS EXTÉRIEURS</strong><button type="button" onClick={() => setTournamentGuestPickerOpen(false)} aria-label="Fermer" style={{ border: 0, background: "transparent", color: primary, fontSize: 26, cursor: "pointer" }}>×</button></div>
+            <div style={{ fontSize: 11, color: "#bdc9d7" }}>Sélectionne un profil local absent de l’organisation. Il sera ajouté uniquement aux participants de ce tournoi.</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 9 }}>
+              {localProfilesOutsideOrganization.map((profile: any) => <button key={profile.id} type="button" onClick={() => addOutsideProfileToTournament(profile.id)} style={{ borderRadius: 13, border: `1px solid ${primary}44`, background: "rgba(255,255,255,.035)", color: "#fff", cursor: "pointer", display: "grid", justifyItems: "center", gap: 7, padding: 10 }}><ProfileAvatar name={profile.name} dataUrl={profile.avatar || undefined} size={52} /><span style={{ fontSize: 11, fontWeight: 900, textAlign: "center" }}>{profile.name}</span><span style={{ color: primary, fontSize: 10 }}>+ AJOUTER</span></button>)}
+            </div>
+            {!localProfilesOutsideOrganization.length ? <div style={{ color: "#aebaca", fontSize: 12 }}>Tous les profils locaux sont déjà proposés. Tu peux aussi créer un joueur.</div> : null}
+            <div style={{ display: "flex", gap: 9, justifyContent: "flex-end" }}>
+              <button type="button" onClick={() => { setTournamentGuestPickerOpen(false); setNewTournamentPlayerError(""); setTournamentCreatePlayerOpen(true); }} style={{ borderRadius: 10, padding: "9px 13px", background: `${primary}22`, border: `1px solid ${primary}77`, color: primary, cursor: "pointer", fontWeight: 900 }}>+ CRÉER UN JOUEUR</button>
+              <button type="button" onClick={() => setTournamentGuestPickerOpen(false)} style={{ borderRadius: 10, padding: "9px 13px", background: "rgba(255,255,255,.07)", border: "1px solid rgba(255,255,255,.14)", color: "#fff", cursor: "pointer", fontWeight: 900 }}>TERMINER</button>
+            </div>
+          </div>
+        </div>, document.body) : null}
+
+      <MssKillerCreateParticipantDialog
+        open={competitionScope === "team" && tournamentCreatePlayerOpen}
+        kind="profile"
+        accent={primary}
+        name={newTournamentPlayerName}
+        country={newTournamentPlayerCountry}
+        avatar={newTournamentPlayerAvatar}
+        level="medium"
+        busy={newTournamentPlayerBusy}
+        error={newTournamentPlayerError}
+        onClose={() => setTournamentCreatePlayerOpen(false)}
+        onSubmit={createTournamentGuest}
+        onName={setNewTournamentPlayerName}
+        onCountry={setNewTournamentPlayerCountry}
+        onAvatar={onTournamentPlayerAvatarFile}
+        onLevel={() => undefined}
+      />
 
       {/* ✅ Modal info centré */}
       <CenterInfoModal open={infoOpen} title={infoContent.title} primary={primary} onClose={() => setInfoOpen(false)}>
