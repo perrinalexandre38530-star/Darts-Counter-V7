@@ -1,4 +1,5 @@
 // @ts-nocheck
+import {contextMatchesRequest,contextRoomsRequest} from '../../../../src/lib/challengeContextOnlineServer.ts';
 import {legacyOnlineSubmission,legacyOnlineFamilyTarget} from '../../../../src/lib/challengeLegacyOnline.ts';
 import {ONLINE_PERIODS,onlinePeriodBounds} from '../../../../src/lib/challengeOnlinePeriods.ts';
 import {onlineReplayRules,onlineReplaySubmission,compareOnlineBenchmark} from '../../../../src/lib/challengeOnlineReplay.ts';
@@ -604,12 +605,15 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
         r2Binding: 'USER_DATA_BUCKET',
         chainSubmitReady: Boolean(env.CHALLENGE_DB && env.USER_DATA_BUCKET && clean(env.SUPABASE_URL) && clean(env.SUPABASE_ANON_KEY)),
         chainDetailJournalVersion: 1,
+        contextProtocolVersion: 1,
       }, env.CHALLENGE_DB ? 200 : 503);
     }
 
     if (!env.CHALLENGE_DB) return json({ ok: false, code: 'challenge_d1_not_configured', error: 'Binding D1 CHALLENGE_DB manquant.' }, 503);
     const db = env.CHALLENGE_DB;
     const identity = await resolveIdentity(request, env);
+    if(parts[0]==='context-matches')return json(await contextMatchesRequest(db,identity.userId,request,parts));
+    if(parts[0]==='context-rooms')return json(await contextRoomsRequest(db,identity.userId,request,parts));
 
     if (parts[0] === 'duels') {
       const uid=identity.userId;

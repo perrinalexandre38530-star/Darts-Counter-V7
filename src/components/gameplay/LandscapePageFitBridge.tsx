@@ -43,7 +43,7 @@ function annotatePanelDistribution(route: HTMLElement, roomy: boolean) {
     panel.removeAttribute("data-mss-landscape-distribute");
     if (!roomy || !panel.isConnected) return;
     // These hubs own compact natural-height stacks; never distribute their cards.
-    if (panel.closest(".msc-home-layout:not(:has(.msc-sport-home-primary)), .msc-profiles-menu-layout")) return;
+    if (panel.closest(".msc-home-layout:not(:has(.msc-sport-home-primary)), .msc-profiles-menu-layout, .msc-statshub-layout, .msc-statshub-training-layout, .msc-statshub-history-layout, .msc-stats-leaderboards-layout, .msc-settings-layout, .msc-screens-layout")) return;
     const style = window.getComputedStyle(panel);
     const isGrid = style.display === "grid" || style.display === "inline-grid";
     const isColumn = (style.display === "flex" || style.display === "inline-flex") &&

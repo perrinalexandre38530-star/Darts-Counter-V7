@@ -4477,8 +4477,9 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
   const destinationIconName = destinationIconNameGlobal;
 
   return (
-    <div style={{ ...pageStyle, paddingTop: 8, ...themeVars }}>
-      <div style={shellStyle}>
+    <div className="mss-vault-page" style={{ ...pageStyle, paddingTop: 8, ...themeVars }}>
+      <div className="mss-vault-shell" style={shellStyle}>
+        <header className="mss-vault-header">
         <StorageTickerHeader
           ticker={lang === "fr" ? tickerStorageBackupFr : tickerStorageBackupEn}
           alt={pickLegacyLocalizedText(lang, "Centre de sauvegarde", "Backup center", "Centro de copias de seguridad")}
@@ -4487,6 +4488,8 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
           onBack={() => { try { if (window.history.length > 1) window.history.back(); else go?.("settings"); } catch { go?.("settings"); } }}
           onRefresh={() => void refresh()}
         />
+        </header>
+        <section className="mss-vault-controls">
 
         <div style={{ ...panel, padding: "8px 10px", marginBottom: 8, borderRadius: 16, borderColor: accentSoftBorder }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr)) auto", gap: 6, alignItems: "center" }}>
@@ -4533,8 +4536,10 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
           </div>;
         })()}
 
+        </section>
+        <section className="mss-vault-content">
         {tab === "restore" && (
-          <div style={{ display: "grid", gap: 10 }}>
+          <div style={{ display: "grid", gap: 10 }}> 
             <div style={{ ...panel, padding: 11 }}>
               <CompactSectionTitle title="SOURCE DE RESTAURATION" color={neon} info={<div>La source choisie ici est indépendante de la destination utilisée dans l’onglet Sauver. NAS ne peut donc plus être écrasé par une destination R2 active.</div>}/>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 8 }}>
@@ -4715,6 +4720,7 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
             ) : null}
           </div>
         )}
+        </section>
       </div>
       <BackupDetailsModal state={detailsState} onClose={() => setDetailsState(null)}/>
       <DestinationSetupModal

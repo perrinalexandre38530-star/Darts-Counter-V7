@@ -9669,7 +9669,7 @@ const trainingModeOptions = [
 if (tab === "training") {
   return (
     <div className="msc-landscape-page-shell msc-statshub-training-layout" style={{ padding: 12, paddingBottom: 80, display: "flex", flexDirection: "column", gap: 8, ["--mss-ui-accent" as any]: "#8cffcb" }}>
-      <PageHeader tickerSrc={tickerTrainingStatsFr} tickerAlt="TRAINING" tickerHeight={92} tickerFit="contain" tickerBottomGap={6} left={<BackDot onClick={() => go("training" as any)} color="#8cffcb" glow="rgba(140,255,203,.5)" />} />
+      <div className="msc-landscape-header msc-games-header mss-stats-subheader"><PageHeader tickerSrc={tickerTrainingStatsFr} tickerAlt="TRAINING" tickerHeight={92} tickerFit="contain" tickerBottomGap={6} left={<BackDot onClick={() => go("training" as any)} color="#8cffcb" glow="rgba(140,255,203,.5)" />} /></div>
       <section className="msc-landscape-primary msc-statshub-training-primary">
         <div className="mssTrainingP17Profile"><BottomNavIcon name="profiles" size={24}/><div><small>{lang === "fr" ? "PROFIL ANALYSÉ" : "SELECTED PROFILE"}</small><strong>{effectiveProfileId ? (selectedPlayerVisual?.name || selectedPlayer?.name || activeProfileName || (lang === "fr" ? "Joueur" : "Player")) : (lang === "fr" ? "Aucun profil" : "No profile")}</strong></div></div>
         <MssSectionTabs tabs={[
@@ -9712,7 +9712,7 @@ if (tab === "history") {
 
   return (
     <div className="msc-landscape-page-shell msc-statshub-history-layout" style={{ padding: 16, paddingBottom: 80 }}>
-      <PageHeader
+      <div className="msc-landscape-header msc-games-header mss-stats-subheader"><PageHeader
         tickerSrc={historyTickerSrc}
         tickerAlt={historyInfoTitle}
         tickerHeight={92}
@@ -9721,12 +9721,12 @@ if (tab === "history") {
         tickerBottomGap={10}
         left={<div style={{ marginLeft: 6 }}><BackDot onClick={() => go("stats" as any)} color="#38d8ff" glow="rgba(56,216,255,.65)" /></div>}
         right={<div style={{ marginRight: 6 }}><InfoDot title={historyInfoTitle} color="#38d8ff" glow="rgba(56,216,255,.65)" content={historyInfoContent} /></div>}
-      />
+      /></div>
       <section className="msc-landscape-primary msc-statshub-history-primary">
         <PageAdBanner placement="history" slotKey="page-history-stats-hub-under-header" style={{ marginBottom: 12 }} />
       </section>
       <aside className="msc-landscape-secondary msc-statshub-history-secondary">
-      <div style={card}>
+      <div style={{ ...card, margin: 0 }}>
         {isMolkkySport ? (
           <MolkkyStatsHistoryPage store={store as any} go={go} />
         ) : (

@@ -6462,7 +6462,7 @@ export function Settings({ go, params }: Props) {
 
   return (
     <div
-      className="container msc-landscape-page-shell msc-settings-layout"
+      className={`container msc-landscape-page-shell msc-settings-layout${tab === "menu" ? " mss-settings-menu-layout" : " mss-settings-detail-layout"}`}
       style={{
         minHeight: "100vh",
         paddingTop: tab === "theme" ? 7 : 16,

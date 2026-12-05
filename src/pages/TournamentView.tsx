@@ -1958,6 +1958,11 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const [editMatchB, setEditMatchB] = React.useState("");
   const [editMatchNote, setEditMatchNote] = React.useState("");
   const [editMatchDate, setEditMatchDate] = React.useState("");
+  const [editEntryMode, setEditEntryMode] = React.useState<"result"|"schedule">("result");
+  const [editScoreA, setEditScoreA] = React.useState("0");
+  const [editScoreB, setEditScoreB] = React.useState("0");
+  const [editVisitsA, setEditVisitsA] = React.useState("");
+  const [editVisitsB, setEditVisitsB] = React.useState("");
 
   const [attachOpen, setAttachOpen] = React.useState(false);
   const [attachLoading, setAttachLoading] = React.useState(false);
@@ -4825,18 +4830,174 @@ async function createSyntheticHistoryForSimulation(args: any) {
     return `${sc.a} - ${sc.b}`;
   }
 
+  function parseVisitSequence(raw: string) {
+    return String(raw || "")
+      .split(/[^0-9]+/)
+      .map((chunk) => Number(chunk))
+      .filter((value) => Number.isFinite(value) && value >= 0)
+      .map((value) => Math.max(0, Math.min(180, Math.round(value))));
+  }
+
+  function summarizeManualVisits(values: number[]) {
+    const visits = Array.isArray(values) ? values : [];
+    const total = visits.reduce((sum, value) => sum + Number(value || 0), 0);
+    return {
+      visits,
+      total,
+      darts: visits.length * 3,
+      avg3: visits.length ? round2(total / visits.length) : 0,
+      bestVisit: visits.length ? Math.max(...visits) : 0,
+    };
+  }
+
+  async function saveManualMatchResult() {
+    if (!tour || !editingMatch) return;
+    const aId = String(editingMatch?.aPlayerId || "");
+    const bId = String(editingMatch?.bPlayerId || "");
+    if (!aId || !bId || aId === bId) {
+      window.alert("Les deux joueurs du match doivent être définis.");
+      return;
+    }
+    const scoreA = Math.max(0, Math.floor(Number(editScoreA) || 0));
+    const scoreB = Math.max(0, Math.floor(Number(editScoreB) || 0));
+    if (scoreA === scoreB) {
+      window.alert("Le score final doit désigner un vainqueur.");
+      return;
+    }
+    const winnerId = scoreA > scoreB ? aId : bId;
+    const scoreMeta = buildSyntheticScore(winnerId, aId, bId, Math.max(tournamentBestOf, scoreA + scoreB >= 3 ? scoreA + scoreB : tournamentBestOf));
+    scoreMeta.scoreA = scoreA;
+    scoreMeta.scoreB = scoreB;
+    scoreMeta.setsA = scoreA;
+    scoreMeta.setsB = scoreB;
+    scoreMeta.legsA = scoreA;
+    scoreMeta.legsB = scoreB;
+
+    const baseRecord = createSyntheticHistoryForSimulation(editingMatch, scoreMeta, winnerId);
+    const visitsA = summarizeManualVisits(parseVisitSequence(editVisitsA));
+    const visitsB = summarizeManualVisits(parseVisitSequence(editVisitsB));
+    const aName = playersById[aId]?.name || "Joueur A";
+    const bName = playersById[bId]?.name || "Joueur B";
+    const manualSummary: any = {
+      ...(baseRecord.summary || {}),
+      winnerId,
+      scoreA,
+      scoreB,
+      aSetsWon: scoreA,
+      bSetsWon: scoreB,
+      aLegsWon: scoreA,
+      bLegsWon: scoreB,
+      avg3ByPlayer: {
+        ...(baseRecord.summary?.avg3ByPlayer || {}),
+        [aId]: visitsA.avg3,
+        [bId]: visitsB.avg3,
+      },
+      bestVisitByPlayer: {
+        ...(baseRecord.summary?.bestVisitByPlayer || {}),
+        [aId]: visitsA.bestVisit,
+        [bId]: visitsB.bestVisit,
+      },
+      dartsByPlayer: {
+        ...(baseRecord.summary?.dartsByPlayer || {}),
+        [aId]: visitsA.darts,
+        [bId]: visitsB.darts,
+      },
+      visitsByPlayer: {
+        ...(baseRecord.summary?.visitsByPlayer || {}),
+        [aId]: visitsA.visits.length,
+        [bId]: visitsB.visits.length,
+      },
+      pointsByPlayer: {
+        [aId]: visitsA.total,
+        [bId]: visitsB.total,
+      },
+      manualEntry: true,
+      manualVisitScores: {
+        [aId]: visitsA.visits,
+        [bId]: visitsB.visits,
+      },
+      perPlayer: [
+        {
+          playerId: aId,
+          name: aName,
+          avg3: visitsA.avg3,
+          dartsThrown: visitsA.darts,
+          visits: visitsA.visits.length,
+          bestVisit: visitsA.bestVisit,
+          score: scoreA,
+        },
+        {
+          playerId: bId,
+          name: bName,
+          avg3: visitsB.avg3,
+          dartsThrown: visitsB.darts,
+          visits: visitsB.visits.length,
+          bestVisit: visitsB.bestVisit,
+          score: scoreB,
+        },
+      ],
+    };
+    baseRecord.summary = manualSummary;
+    baseRecord.payload = {
+      ...(baseRecord.payload || {}),
+      scoreA,
+      scoreB,
+      summary: manualSummary,
+      manualEntry: true,
+      manualVisitScores: {
+        [aId]: visitsA.visits,
+        [bId]: visitsB.visits,
+      },
+    };
+    baseRecord.meta = {
+      ...(baseRecord.meta || {}),
+      organizerNote: String(editMatchNote || "").trim(),
+      scheduledAt: editMatchDate ? new Date(editMatchDate).getTime() : null,
+      manualEntry: true,
+    };
+
+    await History.upsert(baseRecord as any);
+    const submission = submitResult({
+      tournament: tour as any,
+      matches: safeMatches as any,
+      matchId: String(editingMatch.id),
+      winnerId,
+      historyMatchId: String(baseRecord.id),
+      scoreA,
+      scoreB,
+      legsA: scoreA,
+      legsB: scoreB,
+      setsA: scoreA,
+      setsB: scoreB,
+    });
+    const updated = (submission.matches as any[]).map((row:any)=>String(row.id)!==String(editingMatch.id)?row:{...row, organizerNote:String(editMatchNote||"").trim(), scheduledAt: editMatchDate ? new Date(editMatchDate).getTime() : null, resultData: baseRecord});
+    await persist(submission.tournament as any, updated as any);
+    setEditingMatch(null);
+    setSelectedMatch(updated.find((row:any)=>String(row.id)===String(editingMatch.id)) || null);
+  }
+
   const openMatchEditor = (m:any) => {
     if (!isCompetitionAdmin) return;
-    if (String(m?.status || "") === "done") { if (m?.historyMatchId) onOpenResult(m); else onOpenMatchDetails(m); return; }
     setEditingMatch(m);
+    setEditEntryMode("result");
     setEditMatchA(String(m?.aPlayerId || ""));
     setEditMatchB(String(m?.bPlayerId || ""));
     setEditMatchNote(String(m?.organizerNote || ""));
     const stamp = Number(m?.scheduledAt || 0);
     setEditMatchDate(stamp ? new Date(stamp - new Date().getTimezoneOffset()*60000).toISOString().slice(0,16) : "");
+    const currentScore = getScoreForAnyMatch(m) || { a: Number(m?.scoreA || 0) || 0, b: Number(m?.scoreB || 0) || 0 };
+    setEditScoreA(String(Math.max(0, Number(currentScore?.a || 0) || 0)));
+    setEditScoreB(String(Math.max(0, Number(currentScore?.b || 0) || 0)));
+    const manualVisits = m?.resultData?.payload?.manualVisitScores || m?.resultData?.summary?.manualVisitScores || {};
+    setEditVisitsA(Array.isArray(manualVisits?.[String(m?.aPlayerId || "")]) ? manualVisits[String(m?.aPlayerId || "")].join(" / ") : "");
+    setEditVisitsB(Array.isArray(manualVisits?.[String(m?.bPlayerId || "")]) ? manualVisits[String(m?.bPlayerId || "")].join(" / ") : "");
   };
   const saveEditedMatch = async () => {
     if (!isCompetitionAdmin || !tour || !editingMatch) return;
+    if (editEntryMode === "result") {
+      await saveManualMatchResult();
+      return;
+    }
     const groupMatch=String(editingMatch.phase)==="groups" && String(editingMatch.status)==="pending";
     if (groupMatch && (!editMatchA || !editMatchB || editMatchA===editMatchB)) {
       window.alert("Sélectionne deux participants différents."); return;
@@ -4993,7 +5154,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
               ["Supprimer","trash",()=>void deletePendingMatch(m),!isCompetitionAdmin || !playable || String(m?.phase||"")!=="groups"],
             ] as Array<[string,string,()=>void,boolean]>).map(([label, icon, action, disabled]) => (
               <button key={label} type="button" title={label} aria-label={`${label} : ${phaseLabel}`} disabled={disabled}
-                onClick={action}><Icon name={icon} color={disabled ? "#79889c" : label === "Supprimer" ? "#ff8b89" : "#ffe2a6"}/><span>{label}</span></button>
+                onClick={action}><Icon name={icon} color={disabled ? "#79889c" : done ? "#ffcf73" : label === "Supprimer" ? "#ff8b89" : "#ffcf73"}/><span className="mss-comp-action-label">{label}</span></button>
             ))}
           </div>
         ) : null}
@@ -5061,6 +5222,56 @@ async function createSyntheticHistoryForSimulation(args: any) {
       { label: "Match le plus long", value: longestMatch.darts ? `${longestMatch.darts} darts` : "—", note: longestMatch.darts ? longestMatch.label : "Aucune donnée darts", accent: "#d8d8ff" },
     ];
   }, [doneMatches, playersById, viewKind, koRoundsCount]);
+
+  const compactRecentResults = React.useMemo(() => {
+    return doneMatches
+      .slice()
+      .sort((a:any,b:any)=>(b.updatedAt??0)-(a.updatedAt??0))
+      .slice(0,10);
+  }, [doneMatches]);
+
+  const compactUpcomingMatches = React.useMemo(() => {
+    return playableMatches
+      .slice()
+      .sort((a:any,b:any)=>(a.updatedAt??0)-(b.updatedAt??0) || (a.roundIndex??0)-(b.roundIndex??0) || (a.orderIndex??0)-(b.orderIndex??0))
+      .slice(0,5);
+  }, [playableMatches]);
+
+  function renderCompactResultRow(m:any) {
+    const aId = String(m?.aPlayerId || "");
+    const bId = String(m?.bPlayerId || "");
+    const score = getScoreForAnyMatch(m) || { a: Number(m?.scoreA || 0) || 0, b: Number(m?.scoreB || 0) || 0 };
+    const winnerId = String(m?.winnerId || (Number(score.a) > Number(score.b) ? aId : bId));
+    const aName = playersById[aId]?.name || "J1";
+    const bName = playersById[bId]?.name || "J2";
+    return <button key={`home-res-${m.id}`} type="button" className="mss-competition-compact-row" onClick={()=>onOpenMatchDetails(m)}>
+      <div className="mss-competition-compact-row-main">
+        <AvatarCircle name={aName} avatarUrl={playersById[aId]?.avatarDataUrl || playersById[aId]?.avatar || playersById[aId]?.avatarUrl || null} size={30} />
+        <span className="mss-competition-compact-row-name" style={{color:winnerId===aId?"#65e6a2":"#f0f4ff"}}>{aName}</span>
+        <span className="mss-competition-compact-row-score">{score.a} - {score.b}</span>
+        <span className="mss-competition-compact-row-name" style={{color:winnerId===bId?"#65e6a2":"#f0f4ff",textAlign:"right",justifySelf:"end"}}>{bName}</span>
+        <AvatarCircle name={bName} avatarUrl={playersById[bId]?.avatarDataUrl || playersById[bId]?.avatar || playersById[bId]?.avatarUrl || null} size={30} />
+      </div>
+      <div className="mss-competition-compact-row-sub">{matchPhaseLabel(m, viewKind, koRoundsCount)}</div>
+    </button>;
+  }
+
+  function renderCompactUpcomingRow(m:any) {
+    const aId = String(m?.aPlayerId || "");
+    const bId = String(m?.bPlayerId || "");
+    const aName = playersById[aId]?.name || "J1";
+    const bName = playersById[bId]?.name || "J2";
+    return <button key={`home-up-${m.id}`} type="button" className="mss-competition-compact-row" onClick={()=>onOpenMatchDetails(m)}>
+      <div className="mss-competition-compact-row-main">
+        <AvatarCircle name={aName} avatarUrl={playersById[aId]?.avatarDataUrl || playersById[aId]?.avatar || playersById[aId]?.avatarUrl || null} size={30} />
+        <span className="mss-competition-compact-row-name">{aName}</span>
+        <span className="mss-competition-compact-row-score mss-competition-compact-row-score--meta">{matchPhaseLabel(m, viewKind, koRoundsCount)}</span>
+        <span className="mss-competition-compact-row-name" style={{textAlign:"right",justifySelf:"end"}}>{bName}</span>
+        <AvatarCircle name={bName} avatarUrl={playersById[bId]?.avatarDataUrl || playersById[bId]?.avatar || playersById[bId]?.avatarUrl || null} size={30} />
+      </div>
+    </button>;
+  }
+
 
   const koMatches = React.useMemo(() => {
     const raw = (byPhase.ko || [])
@@ -5499,11 +5710,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
   const openCompetitionQr = async () => {
     if(!tour) return;
-    const cloudReady = String((tour as any).source||"") === "online" || String((tour as any).competitionScope||"") === "online" || Boolean((tour as any).onlineCompetitionId);
-    if(!cloudReady){
-      setShareNotice("Le QR de suivi nécessite une compétition publiée en ONLINE.");
-      return;
-    }
     const directUrl = competitionPublicUrl || `${window.location.origin}${window.location.pathname}#/competition/${encodeURIComponent(String((tour as any).onlineCompetitionId || (tour as any).id || id))}`;
     setShareQrBusy(true);
     try{
@@ -5595,7 +5801,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
           <div onClick={(event)=>event.stopPropagation()} style={{width:"min(360px,92vw)",borderRadius:20,border:"1px solid rgba(79,180,255,.28)",background:"linear-gradient(180deg,#08111b,#03070c)",padding:16,boxShadow:"0 22px 70px rgba(0,0,0,.65)",textAlign:"center"}}>
             <div style={{fontSize:8,fontWeight:1000,letterSpacing:.8,color:"#4fb4ff"}}>ACCÈS COMPÉTITION</div>
             <b style={{display:"block",marginTop:4,fontSize:15}}>{String((tour as any)?.name||"Compétition")}</b>
-            <div style={{fontSize:8.2,opacity:.62,marginTop:4}}>Scanne ce QR avec un autre téléphone pour ouvrir directement le suivi public.</div>
+            <div style={{fontSize:8.2,opacity:.62,marginTop:4}}>Scanne ce QR avec un autre téléphone pour ouvrir directement la page du tournoi en mode spectateur.</div>
             <div style={{margin:"14px auto 10px",width:292,maxWidth:"100%",padding:6,borderRadius:16,background:"#fff",display:"grid",placeItems:"center"}}>
               <img src={shareQrDataUrl} alt="QR compétition" style={{width:"100%",height:"auto",display:"block",borderRadius:10}}/>
             </div>
@@ -5617,7 +5823,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(3,auto)",gap:5}}>
               <button type="button" onClick={()=>void refreshPublicCompetition()} disabled={publicRefreshing||!isOnlineCompetition} style={{minWidth:74,minHeight:32,borderRadius:10,border:"1px solid rgba(79,180,255,.28)",background:"rgba(8,35,58,.92)",color:"#fff",fontSize:7.1,fontWeight:1000,opacity:publicRefreshing?.55:1}}>{publicRefreshing?"SYNC…":"↻ ACTUALISER"}</button>
-              <button type="button" onClick={()=>void openCompetitionQr()} disabled={shareQrBusy||!isOnlineCompetition} style={{minWidth:42,minHeight:32,borderRadius:10,border:"1px solid rgba(255,207,115,.24)",background:"rgba(72,49,8,.48)",color:"#ffcf73",fontSize:7.1,fontWeight:1000,opacity:shareQrBusy?.55:1}}>{shareQrBusy?"…":"QR"}</button>
+              <button type="button" onClick={()=>void openCompetitionQr()} disabled={shareQrBusy} style={{minWidth:42,minHeight:32,borderRadius:10,border:"1px solid rgba(255,207,115,.24)",background:"rgba(72,49,8,.48)",color:"#ffcf73",fontSize:7.1,fontWeight:1000,opacity:shareQrBusy?.55:1}}>{shareQrBusy?"…":"QR"}</button>
               {!currentTournamentPlayer ? <button type="button" onClick={()=>void togglePublicFollow()} disabled={!isOnlineCompetition} style={{minWidth:68,minHeight:32,borderRadius:10,border:`1px solid ${currentFollower?"rgba(101,230,162,.28)":"rgba(79,180,255,.28)"}`,background:currentFollower?"rgba(14,62,43,.72)":"rgba(8,35,58,.72)",color:currentFollower?"#9cf1c0":"#9fd8ff",fontSize:7.1,fontWeight:1000}}>{currentFollower?"✓ SUIVIE":"☆ SUIVRE"}</button> : null}
             </div>
           </div>
@@ -5866,7 +6072,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <button type="button" className="chv-quick-action" onClick={()=>setTab("linked")} style={{borderColor:"rgba(79,180,255,.20)"}}><Icon name="results" color="#4fb4ff"/><div><b>RÉSULTATS</b><span>{linkedHistoryMatches.length} essai{linkedHistoryMatches.length>1?"s":""} enregistré{linkedHistoryMatches.length>1?"s":""}</span></div></button>
                   {challengeCompetitionFormat==="free"&&!publicSpectator?<button type="button" className="chv-quick-action" onClick={loadAttachableHistory} style={{borderColor:"rgba(255,213,106,.20)"}}><Icon name="results" color="#ffe68a"/><div><b>PARTIE LOISIR</b><span>Rattacher depuis l’historique</span></div></button>:null}
                   <button type="button" className="chv-quick-action" onClick={shareCompetition} style={{borderColor:"rgba(79,180,255,.20)"}}><Icon name="share" color="#4fb4ff"/><div><b>PARTAGER</b><span>Inviter ou faire suivre</span></div></button>
-                  {isOnlineCompetition?<button type="button" className="chv-quick-action" onClick={()=>void openCompetitionQr()} style={{borderColor:"rgba(255,207,115,.20)"}}><span style={{fontSize:17,color:"#ffcf73",lineHeight:1}}>▦</span><div><b>QR D’ACCÈS</b><span>Suivre depuis un autre téléphone</span></div></button>:null}
+                  {<button type="button" className="chv-quick-action" onClick={()=>void openCompetitionQr()} style={{borderColor:"rgba(255,207,115,.20)"}}><span style={{fontSize:17,color:"#ffcf73",lineHeight:1}}>▦</span><div><b>QR D’ACCÈS</b><span>Mode spectateur sur téléphone</span></div></button>}
                   {!publicSpectator&&isCompetitionAdmin?<button type="button" className="chv-quick-action" onClick={()=>setTab("admin")} style={{borderColor:"rgba(255,107,107,.20)"}}><Icon name="admin" color="#ff6b6b"/><div><b>ADMINISTRATION</b><span>Joueurs, règles et programme</span></div></button>:null}
                 </div> : <div style={{display:"flex",gap:7,flexWrap:"wrap",marginTop:10}}><button type="button" className="chv-action" onClick={shareCompetition} style={{border:"1px solid rgba(79,180,255,.30)",background:"rgba(8,35,58,.88)"}}>↗ PARTAGER</button>{!publicSpectator&&isCompetitionAdmin?<button type="button" className="chv-action" onClick={()=>setTab("admin")} style={{border:"1px solid rgba(255,107,107,.28)",background:"rgba(71,18,24,.88)"}}>⚙ ADMIN</button>:null}</div>}
               </section>
@@ -5906,30 +6112,33 @@ async function createSyntheticHistoryForSimulation(args: any) {
             </>
             ) : (
             <>
-              <div className="mss-competition-home-stage">
-                  <section className="mss-competition-feature-card mss-competition-feature-card--next mss-competition-home-stage-card">
-                    <div className="mss-competition-feature-head">
-                      <div>
-                        <div className="mss-competition-feature-kicker">ACCUEIL</div>
-                        <h3>Matchs à venir</h3>
-                        <div className="mss-competition-caption">Cartes visuelles pour lancer rapidement les rencontres prêtes à jouer.</div>
+              <div className="mss-competition-home-stage mss-competition-home-stage--summary">
+                  <div className="mss-competition-home-summary-grid">
+                    <section className="mss-competition-feature-card mss-competition-home-stage-card">
+                      <div className="mss-competition-feature-head">
+                        <div>
+                          <div className="mss-competition-feature-kicker">SUIVI</div>
+                          <h3>Derniers résultats</h3>
+                        </div>
+                        <MiniBadge label="10 derniers" value={compactRecentResults.length} accent={TAB_COLORS.standings}/>
                       </div>
-                      <MiniBadge label="À jouer" value={playableMatches.length} accent={TAB_COLORS.home}/>
-                    </div>
-                    {playableMatches.length ? <div className="mss-competition-feature-list mss-competition-feature-list--grid mss-competition-feature-list--duels">{playableMatches.slice(0,4).map((m:any)=>renderMatchCard(m,TAB_COLORS.home))}</div> : <div className="mss-competition-empty-panel">Les rencontres prêtes à jouer apparaîtront ici.</div>}
-                  </section>
+                      {compactRecentResults.length ? <div className="mss-competition-compact-columns">{[compactRecentResults.slice(0,5), compactRecentResults.slice(5,10)].map((col,idx)=><div key={idx} className="mss-competition-compact-list">{col.map((m:any)=>renderCompactResultRow(m))}</div>)}</div> : <div className="mss-competition-empty-panel">Les résultats terminés apparaîtront ici.</div>}
+                    </section>
 
-                  <section className="mss-competition-feature-card mss-competition-home-stage-card">
-                    <div className="mss-competition-feature-head">
-                      <div>
-                        <div className="mss-competition-feature-kicker">SUIVI</div>
-                        <h3>Derniers résultats</h3>
-                        <div className="mss-competition-caption">Même logique visuelle que les matchs à venir, avec score central et accès direct à la fiche détaillée.</div>
+                    <section className="mss-competition-feature-card mss-competition-home-stage-card">
+                      <div className="mss-competition-feature-head">
+                        <div>
+                          <div className="mss-competition-feature-kicker">PROGRAMME</div>
+                          <h3>Matchs à venir</h3>
+                        </div>
+                        <MiniBadge label="5 prochains" value={compactUpcomingMatches.length} accent={TAB_COLORS.home}/>
                       </div>
-                      <MiniBadge label="Résultats" value={doneMatches.length} accent={TAB_COLORS.standings}/>
-                    </div>
-                    {doneMatches.length ? <div className="mss-competition-feature-list mss-competition-feature-list--grid mss-competition-feature-list--duels">{doneMatches.slice().sort((a:any,b:any)=>(b.updatedAt??0)-(a.updatedAt??0)).slice(0,4).map((m:any)=>renderMatchCard(m,TAB_COLORS.standings))}</div> : <div className="mss-competition-empty-panel">Les résultats terminés apparaîtront ici.</div>}
-                  </section>
+                      {compactUpcomingMatches.length ? <div className="mss-competition-compact-list">{compactUpcomingMatches.map((m:any)=>renderCompactUpcomingRow(m))}</div> : <div className="mss-competition-empty-panel">Les prochaines rencontres apparaîtront ici.</div>}
+                      <div style={{display:"flex",justifyContent:"flex-end",marginTop:10}}>
+                        <button type="button" className="chv-action" onClick={()=>void openCompetitionQr()} style={{border:"1px solid rgba(255,207,115,.30)",background:"rgba(72,49,8,.48)",color:"#ffcf73"}}>QR SPECTATEUR</button>
+                      </div>
+                    </section>
+                  </div>
 
                   <div className="mss-competition-home-insights-grid">
                     <section className="mss-competition-feature-card mss-competition-home-stage-card">
@@ -5937,7 +6146,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
                         <div>
                           <div className="mss-competition-feature-kicker">PERFORMANCES</div>
                           <h3>Stats intéressantes</h3>
-                          <div className="mss-competition-caption">Les infos utiles à voir immédiatement sur l’accueil.</div>
                         </div>
                       </div>
                       <div className="mss-competition-insight-grid">
@@ -5956,7 +6164,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
                         <div>
                           <div className="mss-competition-feature-kicker">RECORDS</div>
                           <h3>Records intéressants</h3>
-                          <div className="mss-competition-caption">Best checkout, meilleure volée, plus gros écart et match le plus dense.</div>
                         </div>
                       </div>
                       <div className="mss-competition-insight-grid">
@@ -7175,15 +7382,38 @@ async function createSyntheticHistoryForSimulation(args: any) {
       {editingMatch ? <div className="mss-comp-match-edit-overlay" onMouseDown={()=>setEditingMatch(null)}>
         <section className="mss-comp-match-edit-modal" role="dialog" aria-modal="true" aria-label="Éditer la rencontre" onMouseDown={e=>e.stopPropagation()}>
           <h3>Éditer la rencontre</h3>
-          <p>Les résultats terminés et les dépendances des tableaux ne sont pas modifiables ici.</p>
-          {String(editingMatch.phase)==="groups" && String(editingMatch.status)==="pending" ? <div className="mss-comp-match-edit-participants">
-            {([ ["Joueur A",editMatchA,setEditMatchA], ["Joueur B",editMatchB,setEditMatchB] ] as any[]).map(([label,value,setter])=><label key={label}>{label}<select value={value} onChange={e=>setter(e.target.value)}>
-              {(rrPlayersByGroup[Number(editingMatch.groupIndex)||0] || []).map((pid:string)=><option key={pid} value={pid}>{playersById[pid]?.name || pid}</option>)}
-            </select></label>)}
-          </div> : null}
-          <label>Date et heure prévues <input type="datetime-local" value={editMatchDate} onChange={e=>setEditMatchDate(e.target.value)}/></label>
-          <label>Note organisateur<input value={editMatchNote} onChange={e=>setEditMatchNote(e.target.value)} maxLength={140} placeholder="Informations utiles sur cette rencontre"/></label>
-          <div className="mss-comp-match-edit-buttons"><button type="button" onClick={()=>setEditingMatch(null)}>Annuler</button><button type="button" onClick={()=>void saveEditedMatch()}>Enregistrer</button></div>
+          <div className="mss-comp-subtabs" role="tablist" aria-label="Type d’édition du match" style={{marginTop:10,marginBottom:10}}>
+            <button type="button" role="tab" aria-selected={editEntryMode==="result"} className={editEntryMode==="result"?"active":""} onClick={()=>setEditEntryMode("result")}><Icon name="results" color="#ffcf73"/> Résultat</button>
+            <button type="button" role="tab" aria-selected={editEntryMode==="schedule"} className={editEntryMode==="schedule"?"active":""} onClick={()=>setEditEntryMode("schedule")}><Icon name="calendar" color="#ffcf73"/> Planning</button>
+          </div>
+
+          {editEntryMode === "result" ? <>
+            <p>Renseigne le score final puis, si tu veux, les scores par volée de chaque joueur pour enrichir les statistiques du tournoi.</p>
+            <div className="mss-comp-match-edit-participants" style={{gridTemplateColumns:"1fr 1fr",gap:10}}>
+              <label>{playersById[String(editingMatch?.aPlayerId||"")]?.name || "Joueur A"}<input inputMode="numeric" value={editScoreA} onChange={e=>setEditScoreA(e.target.value.replace(/\D/g,"").slice(0,2)||"0")} placeholder="0"/></label>
+              <label>{playersById[String(editingMatch?.bPlayerId||"")]?.name || "Joueur B"}<input inputMode="numeric" value={editScoreB} onChange={e=>setEditScoreB(e.target.value.replace(/\D/g,"").slice(0,2)||"0")} placeholder="0"/></label>
+            </div>
+            <div className="mss-comp-match-edit-participants" style={{gridTemplateColumns:"1fr 1fr",gap:10}}>
+              <label>Volées · {playersById[String(editingMatch?.aPlayerId||"")]?.name || "Joueur A"}
+                <textarea value={editVisitsA} onChange={e=>setEditVisitsA(e.target.value)} rows={4} placeholder="Ex. 100 / 85 / 140 / 96" style={{resize:"vertical",minHeight:94,borderRadius:12,border:"1px solid rgba(255,255,255,.10)",background:"#08101a",color:"#fff",padding:"10px 12px",fontWeight:800}}/>
+              </label>
+              <label>Volées · {playersById[String(editingMatch?.bPlayerId||"")]?.name || "Joueur B"}
+                <textarea value={editVisitsB} onChange={e=>setEditVisitsB(e.target.value)} rows={4} placeholder="Ex. 60 / 95 / 100 / 81" style={{resize:"vertical",minHeight:94,borderRadius:12,border:"1px solid rgba(255,255,255,.10)",background:"#08101a",color:"#fff",padding:"10px 12px",fontWeight:800}}/>
+              </label>
+            </div>
+            <label>Date et heure prévues <input type="datetime-local" value={editMatchDate} onChange={e=>setEditMatchDate(e.target.value)}/></label>
+            <label>Note organisateur<input value={editMatchNote} onChange={e=>setEditMatchNote(e.target.value)} maxLength={140} placeholder="Informations utiles sur cette rencontre"/></label>
+          </> : <>
+            <p>Planifie la rencontre et ajuste les participants si le match n’a pas encore été joué.</p>
+            {String(editingMatch.phase)==="groups" && String(editingMatch.status)!=="done" ? <div className="mss-comp-match-edit-participants">
+              {([ ["Joueur A",editMatchA,setEditMatchA], ["Joueur B",editMatchB,setEditMatchB] ] as any[]).map(([label,value,setter])=><label key={label}>{label}<select value={value} onChange={e=>setter(e.target.value)}>
+                {(rrPlayersByGroup[Number(editingMatch.groupIndex)||0] || []).map((pid:string)=><option key={pid} value={pid}>{playersById[pid]?.name || pid}</option>)}
+              </select></label>)}
+            </div> : null}
+            <label>Date et heure prévues <input type="datetime-local" value={editMatchDate} onChange={e=>setEditMatchDate(e.target.value)}/></label>
+            <label>Note organisateur<input value={editMatchNote} onChange={e=>setEditMatchNote(e.target.value)} maxLength={140} placeholder="Informations utiles sur cette rencontre"/></label>
+          </>}
+          <div className="mss-comp-match-edit-buttons"><button type="button" onClick={()=>setEditingMatch(null)}>Annuler</button><button type="button" onClick={()=>void saveEditedMatch()}>{editEntryMode === "result" ? "Enregistrer le résultat" : "Enregistrer"}</button></div>
         </section>
       </div> : null}
 

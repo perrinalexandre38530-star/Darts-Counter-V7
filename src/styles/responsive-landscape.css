@@ -6160,3 +6160,95 @@ html[data-msc-orientation="landscape"] .msc-competitions-header .msc-competition
   html[data-msc-orientation="landscape"] .msc-home-ticker-detail > div { flex: 1 1 auto; }
   html[data-msc-orientation="landscape"] .msc-profiles-hub-header { max-width: 100% !important; }
 }
+
+/* V21 — explicit landscape layouts for secondary hubs; no automatic spacing. */
+html[data-msc-orientation="landscape"] :is(.msc-statshub-layout,.msc-statshub-training-layout,.msc-stats-leaderboards-layout,.msc-screens-layout) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) !important;
+}
+html[data-msc-orientation="landscape"] :is(.msc-statshub-primary,.msc-statshub-training-primary,.msc-stats-leaderboards-primary,.msc-screens-primary) {
+  justify-content: flex-start !important; align-content: start !important; gap: 8px !important;
+  overflow-y: auto !important; overflow-x: hidden !important;
+}
+html[data-msc-orientation="landscape"] :is(.msc-statshub-primary,.msc-statshub-training-primary,.msc-stats-leaderboards-primary,.msc-screens-primary) > * {
+  flex: 0 0 auto !important; margin-block: 0 !important;
+}
+html[data-msc-orientation="landscape"] .msc-statshub-training-primary > .mssTrainingP17Profile {
+  flex: 0 0 auto !important; min-height: 64px !important; height: auto !important;
+}
+html[data-msc-orientation="landscape"] .mss-stats-subheader > [data-mss-page-header] {
+  width: 100% !important; height: 100% !important; margin: 0 !important; padding: 0 !important;
+  box-sizing: border-box; border-radius: 16px; overflow: hidden;
+}
+html[data-msc-orientation="landscape"] .mss-stats-subheader > [data-mss-page-header] > div:first-child {
+  height: 100% !important;
+}
+html[data-msc-orientation="landscape"] .mss-stats-subheader img:not([aria-hidden]) { object-fit: contain !important; }
+html[data-msc-orientation="landscape"] .msc-statshub-history-layout {
+  grid-template-columns: minmax(0,1fr) !important;
+  grid-template-rows: var(--msc-landscape-header-height) auto minmax(0,1fr) !important;
+}
+html[data-msc-orientation="landscape"] .msc-statshub-history-primary {
+  grid-column: 1 / -1 !important; grid-row: 2 !important; height: auto !important; overflow: visible !important;
+}
+html[data-msc-orientation="landscape"] .msc-statshub-history-primary > * { margin: 0 !important; flex: 0 0 auto !important; }
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary { grid-column: 1 / -1 !important; grid-row: 3 !important; }
+html[data-msc-orientation="landscape"] .msc-stats-leaderboards-header > div > div:first-child { height: 100% !important; box-sizing: border-box; }
+html[data-msc-orientation="landscape"] .msc-stats-leaderboards-header > div > div:first-child > img {
+  height: 100% !important; width: 100% !important; aspect-ratio: auto !important; object-fit: contain !important;
+}
+/* Settings: one balanced grid for the menu, a full-width pane for submenus. */
+html[data-msc-orientation="landscape"] .mss-settings-menu-layout {
+  grid-template-rows: var(--msc-landscape-header-height) minmax(0,1fr) !important;
+}
+html[data-msc-orientation="landscape"] .mss-settings-menu-layout .msc-settings-body {
+  display: grid !important; grid-column: 1 / -1; grid-row: 2;
+  grid-template-columns: repeat(2,minmax(0,1fr)); grid-auto-rows: min-content;
+  align-content: start; gap: 8px; width: 100% !important; max-width: none !important;
+  min-height: 0; overflow-y: auto; padding: 0 3px 4px 0 !important; box-sizing: border-box;
+}
+html[data-msc-orientation="landscape"] .mss-settings-menu-layout :is(.msc-settings-primary,.msc-settings-secondary,.msc-settings-menu-primary,.msc-settings-menu-secondary) { display: contents !important; }
+html[data-msc-orientation="landscape"] .mss-settings-menu-layout .msc-settings-primary > :first-child { grid-column: 1 / -1; }
+html[data-msc-orientation="landscape"] .mss-settings-menu-layout :is(.msc-settings-menu-primary,.msc-settings-menu-secondary) > * { min-width: 0; margin: 0 !important; }
+html[data-msc-orientation="landscape"] .mss-settings-detail-layout .msc-settings-primary { display: none !important; }
+html[data-msc-orientation="landscape"] .mss-settings-detail-layout .msc-settings-secondary { grid-column: 1 / -1 !important; }
+/* Cast controls retain their natural size; use the remaining width for session details. */
+html[data-msc-orientation="landscape"] .msc-screens-primary nav { flex: 0 0 auto !important; }
+/* Backup: fixed-height header, controls on the left and operations on the right. */
+html[data-msc-orientation="landscape"] .mss-vault-page {
+  height: var(--msc-app-height,100dvh) !important; min-height: 0 !important; padding: var(--msc-landscape-shell-pad,10px) !important;
+  overflow: hidden !important; box-sizing: border-box;
+}
+html[data-msc-orientation="landscape"] .mss-vault-shell {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.7fr);
+  grid-template-rows: var(--msc-landscape-header-height) minmax(0,1fr); gap: 8px;
+  height: 100%; max-width: none !important; overflow: hidden !important;
+}
+html[data-msc-orientation="landscape"] .mss-vault-header { grid-column: 1 / -1; min-height: 0; }
+html[data-msc-orientation="landscape"] .mss-vault-header > div { height: 100%; margin: 0 !important; }
+html[data-msc-orientation="landscape"] .mss-vault-header > div > img { height: 100% !important; object-fit: contain; }
+html[data-msc-orientation="landscape"] :is(.mss-vault-controls,.mss-vault-content) { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+html[data-msc-orientation="landscape"] .mss-vault-controls > div:nth-child(2) { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+/* Online statistics: summary and range controls stay separate from the detail list. */
+html[data-msc-orientation="landscape"] .online-stats-page { height: var(--msc-app-height,100dvh) !important; min-height: 0 !important; padding: 0 !important; overflow: hidden !important; box-sizing: border-box; }
+html[data-msc-orientation="landscape"] .mss-online-stats-shell {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.5fr); gap: 8px; height: 100%;
+  max-width: none !important; padding: var(--msc-landscape-shell-pad,10px) !important; box-sizing: border-box; overflow: hidden;
+}
+html[data-msc-orientation="landscape"] :is(.mss-online-stats-summary,.mss-online-stats-details) { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+html[data-msc-orientation="landscape"] .mss-online-stats-summary .online-kpi-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+html[data-msc-orientation="landscape"] .mss-online-stats-details > section { margin-bottom: 8px !important; }
+/* These headers already have a contextual Awena control. Avoid the duplicate global launcher. */
+html[data-msc-orientation="landscape"] .dc-themed-route:has(:is(.mss-stats-subheader,.msc-stats-leaderboards-header,.mss-vault-header) [aria-label^="Awena"]) ~ [data-mss-floating-control="awena-launcher"] { display: none !important; }
+
+html[data-msc-orientation="landscape"] .mss-settings-menu-layout .dc-settings-shell-card > button {
+  min-height: clamp(44px,6.6vh,64px) !important; padding-block: 8px !important;
+}
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-page { min-height: 0 !important; padding-bottom: 8px !important; }
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-list { margin-top: 8px !important; padding-inline: 0 !important; gap: 8px !important; align-items: start; }
+@media (min-width: 1000px) and (orientation: landscape) {
+  html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-list-matches { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-list-matches > button { grid-column: 1 / -1; }
+}
+/* Keep the control medallions independent from ticker image sizing. */
+html[data-msc-orientation="landscape"] .mss-stats-subheader [data-mss-protected-control] img { width: 100% !important; height: 100% !important; object-fit: cover !important; }
+html[data-msc-orientation="landscape"] .msc-statshub-header > div:first-child img { max-height: none !important; }

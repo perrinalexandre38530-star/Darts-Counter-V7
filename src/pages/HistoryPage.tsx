@@ -6139,7 +6139,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
   const historyTickerSrc = lang === "fr" ? tickerHistoriqueFr : tickerHistoryEn;
 
   return (
-    <div style={S.page}>
+    <div className="mss-history-page" style={S.page}>
       {showTopTicker ? (
         <PageHeader
           tickerSrc={historyTickerSrc}
@@ -6364,7 +6364,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
           </div>        </>
       )}
 
-      <div style={S.list}>
+      <div className={`mss-history-list${tab !== "inbox" && filtered.length > 0 ? " mss-history-list-matches" : ""}`} style={S.list}>
         {tab === "inbox" ? (
           <div>
             {inboxLoading ? (

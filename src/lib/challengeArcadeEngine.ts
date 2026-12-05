@@ -185,6 +185,11 @@ function evaluateScoring(hits:readonly ArcadeHit[],c:ArcadePlayConfig,globalHits
  let bank=0,unbanked=0,contractDouble=new Set<number>(),collected=new Set<number>(),captured=new Set<number>();
  let consecutive=0,step=0;
  const visitValues:number[]=[];
+ // A contextual game replays the shared journal on each turn. Cache the exact
+ // preceding three opposing impacts in one pass instead of slicing/filtering
+ // the full prefix once per dart. Preserve the previous reference semantics.
+ const opponentReferences=(id==='exact-copy'||id==='revenge')?new Map<ArcadeHit,readonly ArcadeHit[]>():null;
+ if(opponentReferences){let preceding:ArcadeHit[]=[];for(const row of globalHits){if(!opponentReferences.has(row))opponentReferences.set(row,preceding);if(row.pid!==playerId)preceding=[...preceding,row].slice(-3);}}
  p.totalObjectives=id==='contracts'?3:id==='bounty-hunt'?10:id==='territory-war'?20:Math.ceil(limit/3);
  for(let i=0;i<Math.min(limit,hits.length);i++){
   const h=hits[i]!,visit=Math.floor(i/3),slot=i%3,number=numeric(h),value=arcadeHitValue(h);
@@ -216,15 +221,13 @@ function evaluateScoring(hits:readonly ArcadeHit[],c:ArcadePlayConfig,globalHits
    case 'contracts': valid=(h.zone==='D'&&!contractDouble.has(number||0))||h.zone==='BULL'||h.zone==='T';if(h.zone==='D'&&number!==null)contractDouble.add(number);if(h.zone==='BULL')captured.add(25);if(h.zone==='T')captured.add(50);break;
    case 'controlled-roulette':{const selected=h.choice||c.catalogVariant;valid=sameNumber(h,checksum(c,visit))&&(selected==='doubles'?h.zone==='D':selected==='triples'?h.zone==='T':isSingle(h));points=valid?value*2:0;break;}
    case 'exact-copy':{
-    const position=globalHits.indexOf(h);
-    const preceding=globalHits.slice(0,Math.max(0,position)).filter(row=>row.pid!==playerId).slice(-3);
+    const preceding=opponentReferences?.get(h)||[];
     const reference=preceding[slot];
     valid=reference?reference.zone===h.zone&&reference.segment===h.segment:(h.zone!=='MISS');points=valid?100:0;break;
    }
    case 'ghost-challenge':valid=h.zone!=='MISS';points=value;break;
    case 'revenge':{
-    const position=globalHits.indexOf(h);
-    const precedent=globalHits.slice(0,Math.max(0,position)).filter(row=>row.pid!==playerId).slice(-3);
+    const precedent=opponentReferences?.get(h)||[];
     const misses=precedent.filter(row=>row.zone==='MISS'&&row.intendedSegment!==undefined);
     const matched=misses.some(row=>row.intendedSegment===h.segment&&(row.intendedZone===h.zone||(row.intendedZone==='G'||row.intendedZone==='P')&&isSingle(h)));
     valid=h.zone!=='MISS';points=valid?value*(matched?2:1):0;break;

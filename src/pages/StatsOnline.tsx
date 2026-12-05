@@ -872,13 +872,14 @@ export default function StatsOnline() {
         }
       `}</style>
 
-      <div
+      <div className="mss-online-stats-shell"
         style={{
           maxWidth: 520,
           margin: "0 auto",
           padding: "18px 14px 0",
         }}
       >
+        <section className="mss-online-stats-summary">
         {/* HEADER + RANGE + KPIs */}
         <div className="online-header-card">
           <div
@@ -1013,6 +1014,8 @@ export default function StatsOnline() {
           <span style={{ fontWeight: 700 }}>{agg.sessions}</span>
         </div>
 
+        </section>
+        <section className="mss-online-stats-details">
         {/* STATS DÉTAILLÉES */}
         <section
           style={{
@@ -1485,6 +1488,7 @@ export default function StatsOnline() {
               </div>
             )}
           </div>
+        </section>
         </section>
       </div>
     </div>

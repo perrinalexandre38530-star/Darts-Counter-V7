@@ -1018,3 +1018,92 @@
 @media(max-width:480px){.mss-comp-match-edit-participants{grid-template-columns:1fr;}}
 .mss-comp-move-choice{min-height:44px;background:#1a293d;border:1px solid rgba(255,215,119,.25);border-radius:11px;color:#e4edf5;display:flex;align-items:center;gap:12px;padding:8px 11px;text-align:left;cursor:pointer;font-weight:850;}
 .mss-comp-move-choice:hover{border-color:#ffd782;background:#26344b;}
+
+
+/* P14 — accueil résumé + actions match épurées */
+.mss-competition-refresh .mss-comp-duel-vs--score{
+  padding:10px 16px!important;
+  border-radius:20px!important;
+  white-space:nowrap!important;
+}
+.mss-competition-refresh .mss-comp-match-actions{
+  gap:5px;
+}
+.mss-competition-refresh .mss-comp-match-actions button{
+  min-height:38px;
+  padding:5px 0;
+}
+.mss-competition-refresh .mss-comp-match-actions button svg{width:20px;height:20px;stroke-width:2.1;}
+.mss-competition-refresh .mss-comp-match-actions .mss-comp-action-label{display:none!important;}
+
+.mss-competition-view-v3 .mss-competition-home-stage--summary{
+  display:grid;
+  gap:12px;
+}
+.mss-competition-view-v3 .mss-competition-home-summary-grid{
+  display:grid;
+  grid-template-columns:minmax(0,1.4fr) minmax(0,.9fr);
+  gap:12px;
+  align-items:start;
+}
+.mss-competition-view-v3 .mss-competition-compact-columns{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.mss-competition-view-v3 .mss-competition-compact-list{
+  display:grid;
+  gap:8px;
+}
+.mss-competition-view-v3 .mss-competition-compact-row{
+  width:100%;
+  text-align:left;
+  border:1px solid rgba(255,255,255,.08);
+  background:linear-gradient(180deg,rgba(8,14,24,.96),rgba(5,9,16,.98));
+  border-radius:14px;
+  padding:9px 10px;
+  color:#fff;
+  cursor:pointer;
+}
+.mss-competition-view-v3 .mss-competition-compact-row-main{
+  display:grid;
+  grid-template-columns:30px minmax(56px,1fr) auto minmax(56px,1fr) 30px;
+  gap:8px;
+  align-items:center;
+}
+.mss-competition-view-v3 .mss-competition-compact-row-name{
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:12px;
+  font-weight:900;
+}
+.mss-competition-view-v3 .mss-competition-compact-row-score{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:74px;
+  padding:6px 10px;
+  border-radius:999px;
+  border:1px solid rgba(255,207,115,.22);
+  background:rgba(255,207,115,.10);
+  color:#ffcf73;
+  font-size:12px;
+  font-weight:1000;
+  white-space:nowrap;
+}
+.mss-competition-view-v3 .mss-competition-compact-row-score--meta{
+  min-width:102px;
+  font-size:10px;
+}
+.mss-competition-view-v3 .mss-competition-compact-row-sub{
+  margin-top:5px;
+  font-size:9px;
+  color:#7e8b9d;
+  font-weight:800;
+}
+@media (max-width:1200px){
+  .mss-competition-view-v3 .mss-competition-home-summary-grid,
+  .mss-competition-view-v3 .mss-competition-compact-columns{grid-template-columns:1fr;}
+}
