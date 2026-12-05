@@ -1,3 +1,5 @@
+import { flushSync } from "react-dom";
+import { reconcileLocalProfiles, readProfileDeletions, rememberProfileDeletions } from "./lib/localProfileReconcile";
 // @ts-nocheck
 // ============================================
 // src/App.tsx — Navigation + wiring propre (v5 sécurisé)
@@ -138,7 +140,7 @@ import { warmAggOnce } from "./boot/warmAgg";
 import { onlineApi } from "./lib/onlineApi";
 import { isNasProviderEnabled } from "./lib/serverConfig";
 import { ensureLocalProfileForOnlineUser } from "./lib/accountBridge";
-import { bindCanonicalAccountProfileId, getCanonicalAccountProfileFromStore } from "./lib/canonicalAccountProfile";
+import { bindCanonicalAccountProfileId, getCanonicalAccountProfileFromStore, getBoundAccountProfileId } from "./lib/canonicalAccountProfile";
 import { ACCOUNT_OWNED_STORE_MUTATED_EVENT, prepareAccountOwnedLocalNamespaces, startAccountOwnedDataSync } from "./lib/accountOwnedSync";
 
 
@@ -215,7 +217,7 @@ import { getX01CriticalCheckpoint } from "./lib/x01CriticalCheckpoint";
 import { recordProfileUsageFromMatch } from "./lib/profileUsage";
 
 // ✅ DartSets localStorage store (synced into App store)
-import { getAllDartSets, replaceAllDartSets, hasExplicitlyEmptyDartSets, getFavoriteDartSetForProfile } from "./lib/dartSetsStore";
+import { getAllDartSets, replaceAllDartSets, hasExplicitlyEmptyDartSets } from "./lib/dartSetsStore";
 
 // ✅ NEW: rebuild stats cache when history changes (FAST STATS HUB)
 
@@ -490,6 +492,7 @@ import { getRuntimePlatform } from "./lib/nativePlatform";
 import { installProfilesDiag, profilesDiagIncrement, profilesDiagLog, diffShallow } from "./lib/profilesDiag";
 import { loadBots as loadStoredBots, saveBots as saveStoredBots } from "./lib/bots";
 import { startCrashGuard, crashGuardTrackRender, crashGuardTrackRoute } from "./lib/crashGuard";
+import { getPublicCompetitionIdFromHash } from "./lib/tournaments/publicCompetitionRoute";
 
 // ✅ ROUTES PUBLIQUES STANDALONE
 // Le téléphone compagnon X01 est ouvert depuis un QR code.
@@ -506,7 +509,7 @@ function isClosestCenterDevicePublicHash(hash: string): boolean {
 }
 
 function isStandalonePublicHash(hash: string): boolean {
-  return isX01DevicePublicHash(hash) || isClosestCenterDevicePublicHash(hash) || String(hash || "").startsWith("#/club-shop/");
+  return isX01DevicePublicHash(hash) || isClosestCenterDevicePublicHash(hash) || String(hash || "").startsWith("#/club-shop/") || Boolean(getPublicCompetitionIdFromHash(hash));
 }
 
 
@@ -2649,6 +2652,7 @@ useEffect(() => {
     const path = String(window.location.pathname || "/").replace(/\/+$/, "") || "/";
     const isNativeCapacitor = Boolean((window as any)?.Capacitor?.isNativePlatform?.());
     if (!isNativeCapacitor && path === "/landing" && !h) return "public_landing";
+    if (getPublicCompetitionIdFromHash(h)) return "tournament_view";
 
     return "gameSelect";
   });
@@ -2702,7 +2706,11 @@ useEffect(() => {
   }, []);
 
 
-  const [routeParams, setRouteParams] = React.useState<any>(() => samsungTvNativeBoot?.params ?? null);
+  const [routeParams, setRouteParams] = React.useState<any>(() => {
+    if (samsungTvNativeBoot?.params) return samsungTvNativeBoot.params;
+    const publicId = getPublicCompetitionIdFromHash(String(window.location.hash || ""));
+    return publicId ? { id: publicId, sharedEntry: true, publicSpectator: true } : null;
+  });
   const [loading, setLoading] = React.useState(true);
   const appDiagPrevRef = React.useRef<any>(null);
   React.useEffect(() => {
@@ -3255,7 +3263,16 @@ useEffect(() => {
         setTab("auth_forgot");
         return;
       }
+      const publicCompetitionId = getPublicCompetitionIdFromHash(h);
+      if (publicCompetitionId) {
+        setShowSplash(false);
+        setRouteParams({ id: publicCompetitionId, sharedEntry: true, publicSpectator: true });
+        setTab("tournament_view");
+        return;
+      }
       if (h.startsWith("#/competition/")) {
+        // Compatibilité des anciens liens de compétition, sans les classer
+        // comme publications publiques protégées par leur ID tour-public-.
         const competitionId = decodeURIComponent(h.slice("#/competition/".length).split(/[?#]/)[0] || "").trim();
         setShowSplash(false);
         setRouteParams(competitionId ? { id: competitionId, sharedEntry: true } : null);
@@ -3749,6 +3766,7 @@ useEffect(() => {
     deleteProfile: (profileId) => {
       const id = String(profileId || "");
       if (!id) return;
+      rememberProfileDeletions(getStorageUser(), { [id]: Date.now() });
       update((s: any) => {
         const profiles = (Array.isArray(s?.profiles) ? s.profiles : []).filter((profile: any) => String(profile?.id || "") !== id);
         const activeProfileId = String(s?.activeProfileId || "") === id ? (profiles[0]?.id || null) : (s?.activeProfileId ?? null);
@@ -3799,7 +3817,7 @@ useEffect(() => {
           id: String(profile.id),
           name: String(profile.name || "Joueur"),
           avatar: profile.avatarCastAssetId || profile.avatarThumbAssetId || profile.avatarUrl || profile.avatarDataUrl || undefined,
-          dartSetId: getFavoriteDartSetForProfile(String(profile.id))?.id ?? null,
+          dartSetId: profile.favoriteDartSetId ?? null,
         })),
         teams: null,
         legsPerSet: Math.max(1, Number(payload?.legsPerSet || 1)),
@@ -4027,6 +4045,7 @@ useEffect(() => {
     let waitTimer: number | null = null;
 
     const isAccountProfile = (profile: any) => {
+      if (profile?.id && profile.id === getBoundAccountProfileId(uid)) return true;
       const pi = profile?.privateInfo || {};
       const ids = [
         profile?.id, profile?.onlineUserId, profile?.online_user_id, profile?.accountUserId, profile?.account_user_id,
@@ -4050,23 +4069,21 @@ useEffect(() => {
           return Array.isArray((live as any)?.profiles) ? (live as any).profiles : [];
         },
         applyLocalProfiles: async (incoming) => {
+          if (cancelled || getStorageUser() !== uid) return;
           const safeIncoming = Array.isArray(incoming) ? incoming.filter((profile: any) => !isAccountProfile(profile)) : [];
-          setStore((live) => {
-            const current = Array.isArray((live as any)?.profiles) ? (live as any).profiles : [];
+          // Reconcile against the live React state AFTER asynchronous media hydration.
+          flushSync(() => setStore((live) => {
+            const current = Array.isArray(live.profiles) ? live.profiles : [];
             // Le profil COMPTE reste exclusivement piloté par public.profiles.
-            // Seuls les profils LOCAUX du même propriétaire sont remplacés ici.
             const accountProfiles = current.filter(isAccountProfile);
-            const seen = new Set<string>();
-            const profiles = [...accountProfiles, ...safeIncoming].filter((profile: any) => {
-              const id = String(profile?.id || "").trim();
-              if (!id || seen.has(id)) return false;
-              seen.add(id);
-              return true;
-            });
-            const next = { ...(live as any), profiles } as Store;
-            try { scheduleStorePersist(next); } catch {}
+            const profiles = [...accountProfiles, ...reconcileLocalProfiles(
+              current.filter(p => !isAccountProfile(p)), safeIncoming, readProfileDeletions(uid),
+            )];
+            const activeProfileId = profiles.some(p => p.id === live.activeProfileId) ? live.activeProfileId : profiles[0]?.id ?? null;
+            const next = { ...live, profiles, activeProfileId } as Store;
+            scheduleStorePersist(next);
             return next;
-          });
+          }));
         },
       });
     };

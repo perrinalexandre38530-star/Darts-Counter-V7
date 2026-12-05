@@ -2256,18 +2256,22 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const ownerOnlineUserId = String((tour as any)?.ownerOnlineUserId || "");
   const adminProfileIds = React.useMemo(() => Array.from(new Set((((tour as any)?.adminProfileIds || []) as any[]).map(String).filter(Boolean))), [tour]);
   const adminIdentityIds = React.useMemo(() => Array.from(new Set([activeProfileId, activeOnlineProfileId, activeOnlineUserId].filter(Boolean))), [activeProfileId, activeOnlineProfileId, activeOnlineUserId]);
-  const isCompetitionOwner = Boolean(tour && (adminIdentityIds.includes(ownerProfileId) || (!!ownerOnlineUserId && adminIdentityIds.includes(ownerOnlineUserId))));
+  // A published QR always opens a viewer, even if a participating player or
+  // the organizer opens the same QR on a phone where their account is active.
+  const readOnlyPublishedLink = Boolean(sharedEntry && String(id || "").startsWith("tour-public-"));
+  const isCompetitionOwner = Boolean(!readOnlyPublishedLink && tour && (adminIdentityIds.includes(ownerProfileId) || (!!ownerOnlineUserId && adminIdentityIds.includes(ownerOnlineUserId))));
   const currentAdminId = React.useMemo(() => adminIdentityIds.find((value)=>adminProfileIds.includes(value)) || "", [adminIdentityIds, adminProfileIds]);
-  const isCompetitionAdmin = Boolean(tour && (isCompetitionOwner || Boolean(currentAdminId)));
+  const isCompetitionAdmin = Boolean(!readOnlyPublishedLink && tour && (isCompetitionOwner || Boolean(currentAdminId)));
   const adminPermissionMap = React.useMemo<Record<string,string[]>>(() => ((tour as any)?.adminPermissions && typeof (tour as any).adminPermissions === "object") ? (tour as any).adminPermissions : {}, [tour]);
   const canAdmin = React.useCallback((permission:string) => {
+    if (readOnlyPublishedLink) return false;
     if (isCompetitionOwner) return true;
     if (!currentAdminId) return false;
     const configured = adminPermissionMap[currentAdminId];
     // Legacy admins had no permission map: preserve their full access.
     if (!Array.isArray(configured)) return true;
     return configured.includes(permission);
-  }, [isCompetitionOwner, currentAdminId, adminPermissionMap]);
+  }, [isCompetitionOwner, currentAdminId, adminPermissionMap, readOnlyPublishedLink]);
   const tournamentPlayers = React.useMemo<any[]>(() => Array.isArray((tour as any)?.players) ? (tour as any).players : [], [tour]);
   const currentTournamentPlayer = React.useMemo<any>(() => tournamentPlayers.find((p:any)=>{
     const pid=String(p?.id||"");
@@ -2288,8 +2292,8 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
       return true;
     });
   }, [allProfiles, tournamentPlayers, ownerProfileId, adminProfileIds]);
-  const publicSpectator = Boolean(sharedEntry && !isCompetitionAdmin && !currentTournamentPlayer);
-  const readOnlyPublicEntry = Boolean(sharedEntry && ((tour as any)?.__publicSnapshot || String((tour as any)?.publicSpectatorId || "").startsWith("tour-public-")));
+  const readOnlyPublicEntry = Boolean(readOnlyPublishedLink || (sharedEntry && ((tour as any)?.__publicSnapshot || String((tour as any)?.publicSpectatorId || "").startsWith("tour-public-"))));
+  const publicSpectator = Boolean(readOnlyPublicEntry || (sharedEntry && !isCompetitionAdmin && !currentTournamentPlayer));
   const enrollmentPolicy = String((tour as any)?.enrollment?.policy || (tour as any)?.meta?.enrollmentPolicy || "fixed");
   const enrollmentMax = Math.max(0, Number((tour as any)?.enrollment?.maxParticipants || (tour as any)?.meta?.enrollmentMax || 0) || 0);
   const enrollmentRequests = React.useMemo<any[]>(() => Array.isArray((tour as any)?.enrollmentRequests) ? (tour as any).enrollmentRequests : [], [tour]);
@@ -6084,7 +6088,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             <div style={{display:"grid",gridTemplateColumns:"repeat(3,auto)",gap:5}}>
               <button type="button" onClick={()=>void refreshPublicCompetition()} disabled={publicRefreshing||!isOnlineCompetition} style={{minWidth:74,minHeight:32,borderRadius:10,border:"1px solid rgba(79,180,255,.28)",background:"rgba(8,35,58,.92)",color:"#fff",fontSize:7.1,fontWeight:1000,opacity:publicRefreshing?.55:1}}>{publicRefreshing?"SYNC…":"↻ ACTUALISER"}</button>
               <button type="button" onClick={()=>void openCompetitionQr()} disabled={shareQrBusy} style={{minWidth:42,minHeight:32,borderRadius:10,border:"1px solid rgba(255,207,115,.24)",background:"rgba(72,49,8,.48)",color:"#ffcf73",fontSize:7.1,fontWeight:1000,opacity:shareQrBusy?.55:1}}>{shareQrBusy?"…":"QR"}</button>
-              {!currentTournamentPlayer ? <button type="button" onClick={()=>void togglePublicFollow()} disabled={!isOnlineCompetition} style={{minWidth:68,minHeight:32,borderRadius:10,border:`1px solid ${currentFollower?"rgba(101,230,162,.28)":"rgba(79,180,255,.28)"}`,background:currentFollower?"rgba(14,62,43,.72)":"rgba(8,35,58,.72)",color:currentFollower?"#9cf1c0":"#9fd8ff",fontSize:7.1,fontWeight:1000}}>{currentFollower?"✓ SUIVIE":"☆ SUIVRE"}</button> : null}
+              {!readOnlyPublicEntry && !currentTournamentPlayer ? <button type="button" onClick={()=>void togglePublicFollow()} disabled={!isOnlineCompetition} style={{minWidth:68,minHeight:32,borderRadius:10,border:`1px solid ${currentFollower?"rgba(101,230,162,.28)":"rgba(79,180,255,.28)"}`,background:currentFollower?"rgba(14,62,43,.72)":"rgba(8,35,58,.72)",color:currentFollower?"#9cf1c0":"#9fd8ff",fontSize:7.1,fontWeight:1000}}>{currentFollower?"✓ SUIVIE":"☆ SUIVRE"}</button> : null}
             </div>
           </div>
 
@@ -6367,9 +6371,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
                         <MiniBadge label="5 prochains" value={compactUpcomingMatches.length} accent={TAB_COLORS.home}/>
                       </div>
                       {compactUpcomingMatches.length ? <div className="mss-competition-compact-list">{compactUpcomingMatches.map((m:any)=>renderCompactUpcomingRow(m))}</div> : <div className="mss-competition-empty-panel">Les prochaines rencontres apparaîtront ici.</div>}
-                      <div style={{display:"flex",justifyContent:"flex-end",marginTop:10}}>
-                        <button type="button" className="chv-action" onClick={()=>void openCompetitionQr()} style={{border:"1px solid rgba(255,207,115,.30)",background:"rgba(72,49,8,.48)",color:"#ffcf73"}}>QR SPECTATEUR</button>
-                      </div>
                     </section>
                   </div>
 
@@ -6427,7 +6428,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
           {/* POOLS — vue compacte par poule */}
           {tab === "pools" ? (
             <Card title="Poules" subtitle="" accent={TAB_COLORS.pools} icon="▦">
-              <div className="mss-comp-group-pills mss-comp-group-pills--wide" role="group" aria-label="Sélection des poules">
+              <div className="mss-comp-pool-picker" role="group" aria-label="Sélection des poules">
                 {Array.from({ length: groupsMeta }, (_, i) => <button key={i} type="button" className={activeGroupIdx===i ? "active" : ""} onClick={()=>{setActiveGroupIdx(i);setPoolRound(null);}} aria-pressed={activeGroupIdx===i}>{String.fromCharCode(65+i)}</button>)}
               </div>
               <div className="mss-comp-round-workspace">

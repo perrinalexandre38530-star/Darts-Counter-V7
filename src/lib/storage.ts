@@ -1,3 +1,4 @@
+import { readProfileDeletions, filterDeletedProfiles } from "./localProfileReconcile";
 import { isolateTrainingArchiveAfterRestore, TRAINING_ARCHIVE_BACKUP_KEY, exportTrainingArchiveSnapshot, validateTrainingArchiveSnapshot, restoreTrainingArchiveSnapshot, trainingArchiveOwner } from "../training/stats/trainingSessionArchive";
 // ============================================
 // src/lib/storage.ts — IndexedDB + compression + utilitaires
@@ -425,7 +426,9 @@ function writeProfilesSafetyCache(store: any) {
 export function getCachedLocalProfilesForSafety(): { profiles: any[]; activeProfileId: string | null } | null {
   const cache = readProfilesSafetyCache();
   if (!cache?.profiles?.length) return null;
-  return { profiles: cache.profiles, activeProfileId: cache.activeProfileId ?? null };
+  const profiles = filterDeletedProfiles(cache.profiles, readProfileDeletions(getStorageUser()));
+  if (!profiles.length) return null;
+  return { profiles, activeProfileId: profiles.some(p => p.id === cache.activeProfileId) ? cache.activeProfileId : profiles[0]?.id ?? null };
 }
 
 async function getPersistedStoreProfilesForSafety(): Promise<{ profiles: any[]; activeProfileId: string | null } | null> {
@@ -443,7 +446,8 @@ async function getPersistedStoreProfilesForSafety(): Promise<{ profiles: any[]; 
 }
 
 async function protectProfilesAgainstEmptyOverwrite<T extends Store>(store: T, reason: string): Promise<T> {
-  const currentProfiles = validProfileList((store as any)?.profiles);
+  const deletions = readProfileDeletions(getStorageUser());
+  const currentProfiles = filterDeletedProfiles(validProfileList((store as any)?.profiles), deletions);
   if (currentProfiles.length > 0) {
     writeProfilesSafetyCache(store as any);
     return { ...(store as any), profiles: currentProfiles } as T;
@@ -451,8 +455,8 @@ async function protectProfilesAgainstEmptyOverwrite<T extends Store>(store: T, r
 
   const persisted = await getPersistedStoreProfilesForSafety();
   const cached = getCachedLocalProfilesForSafety();
-  const recovered = mergeProfilesForSafety(persisted?.profiles || [], cached?.profiles || []);
-  if (recovered.length <= 0) return store;
+  const recovered = filterDeletedProfiles(mergeProfilesForSafety(persisted?.profiles || [], cached?.profiles || []), deletions);
+  if (recovered.length <= 0) return { ...store, profiles: currentProfiles, activeProfileId: null } as T;
 
   const activeProfileId =
     (store as any)?.activeProfileId ||

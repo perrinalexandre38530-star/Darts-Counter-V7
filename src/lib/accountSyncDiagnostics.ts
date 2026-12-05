@@ -114,7 +114,7 @@ function hasInlineImage(value: any, depth = 0, seen?: WeakSet<object>): boolean 
 }
 
 function payloadArrayLength(payload: any): number | null {
-  return Array.isArray(payload) ? payload.length : null;
+  return Array.isArray(payload) ? payload.length : Array.isArray(payload?.items) ? payload.items.length : null;
 }
 
 function tinyPngDataUrl(): string {

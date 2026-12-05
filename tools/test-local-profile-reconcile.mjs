@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { reconcileLocalProfiles, filterDeletedProfiles, mergeProfileDeletions, rememberProfileDeletions, readProfileDeletions } from '../src/lib/localProfileReconcile.ts';
+const a = { id: 'a', name: 'Ancien', updatedAt: 100 };
+const b = { id: 'b', name: 'Nouveau', updatedAt: 200, avatarDataUrl: 'data:image/test', favoriteDartSetId: 'set-1', stats: { games: 4 } };
+assert.deepEqual(reconcileLocalProfiles([a,b], [a], {}), [a,b]);
+assert.deepEqual(reconcileLocalProfiles([a,b], [], {}), [a,b]);
+assert.deepEqual(reconcileLocalProfiles([a], [b], {}), [a,b]);
+assert.equal(reconcileLocalProfiles([b], [{...b,name:'ancien',updatedAt:100}], {})[0].name, 'Nouveau');
+assert.equal(reconcileLocalProfiles([b], [{...b,name:'récent',updatedAt:300}], {})[0].name, 'récent');
+assert.equal(reconcileLocalProfiles([b], [{id:'b',updatedAt:100}], {})[0].favoriteDartSetId,'set-1');
+assert.deepEqual(reconcileLocalProfiles([a,b], [b], {b:250}), [a]);
+assert.deepEqual(filterDeletedProfiles([b], {b:200}), []);
+assert.equal(reconcileLocalProfiles([], [{...b,updatedAt:300}], {b:250}).length,1);
+assert.equal(mergeProfileDeletions({b:250},{b:100}).b,250);
+rememberProfileDeletions('user-A',{b:250});
+assert.equal(readProfileDeletions('user-A').b,250);
+assert.equal(readProfileDeletions('user-B').b,undefined);
+console.log('12 assertions de réconciliation / suppression / isolation réussies');

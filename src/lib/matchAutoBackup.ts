@@ -873,10 +873,8 @@ export async function createSelectedDestinationCheckpointIfDue(reason = "sync-or
 }
 
 export async function pushMatchBackupToNas(item: MatchBackupItem): Promise<void> {
-  // Aucun appel réseau si l'utilisateur n'est pas connecté au NAS :
-  // la sauvegarde locale suffit et on évite un 401/timeout inutile en fin de partie.
-  if (!readNasAccessToken()) return;
-  await apiPost("/sync/match-backups", {
+  // L’API gère le renouvellement du jeton NAS et confirme l’écriture.
+  const response = await apiPost("/sync/match-backups", {
     backupId: item.revisionId || item.id,
     revisionId: item.revisionId || item.id,
     payloadFingerprint: item.payloadFingerprint || null,
@@ -897,21 +895,24 @@ export async function pushMatchBackupToNas(item: MatchBackupItem): Promise<void>
     payloadEncoding: item.payloadEncoding,
     payloadBytes: item.payloadBytes,
     source: item.source || "history-upsert",
-  });
+  }, { manual: true, timeoutMs: 120000 });
+  if (response?.ok !== true || String(response?.item?.matchId) !== item.matchId) throw new Error("Écriture individuelle NAS non confirmée.");
 }
 
 export async function listNasMatchBackups(): Promise<MatchBackupItem[]> {
-  if (!readNasAccessToken()) return [];
-  const data = await apiGet("/sync/match-backups?limit=500").catch(() => ({ items: [] }));
+  const data = await apiGet("/sync/match-backups?limit=500", { manual: true, timeoutMs: 60000 });
+  if (data?.ok === false || !Array.isArray(data?.items)) throw new Error(data?.error || "Liste des parties NAS invalide.");
   const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
   return items.map((it: any) => ({ ...it, id: String(it.id || it.matchId), matchId: String(it.matchId || it.id), origin: "nas" as const }));
 }
 
 export async function pullNasMatchBackup(id: string): Promise<MatchBackupItem | null> {
-  if (!readNasAccessToken()) return null;
-  const data = await apiGet(`/sync/match-backups/${encodeURIComponent(String(id || ""))}`).catch(() => null);
+  if (!String(id || "").trim()) throw new Error("Identifiant de sauvegarde NAS manquant.");
+  const data = await apiGet(`/sync/match-backups/${encodeURIComponent(String(id || ""))}`, { manual: true, timeoutMs: 120000 });
+  if (data?.ok === false) throw new Error(data?.error || "Lecture de la partie NAS impossible.");
   const item = data?.item || data;
-  if (!item?.matchId && !item?.id) return null;
+  if (!item?.matchId && !item?.id) throw new Error("Réponse NAS sans partie exploitable.");
+  if (!item.payloadCompressed) throw new Error("La sauvegarde NAS ne contient aucun détail de partie.");
   return { ...item, id: String(item.id || item.matchId), matchId: String(item.matchId || item.id), origin: "nas" };
 }
 
@@ -961,13 +962,13 @@ export async function saveMatchBackupAfterHistoryUpsert(args: {
   if (!item) return;
   // La copie locale reste le filet de sécurité, quelle que soit la destination choisie.
   await saveLocalMatchBackup(item).catch(() => undefined);
-  void recordIncrementalChange({ entityType: "match", entityId: item.matchId || item.id, payload: {
+  if (args.source !== "history-prewrite-revision") await recordIncrementalChange({ entityType: "match", entityId: item.matchId || item.id, payload: {
     id: item.id, matchId: item.matchId, sport: item.sport, kind: item.kind, title: item.title,
     status: item.status, createdAt: item.createdAt, updatedAt: item.updatedAt, savedAt: item.savedAt,
     players: item.players, winnerId: item.winnerId ?? null, summary: item.summary || {}, game: item.game || null,
     header: item.header || {}, payloadCompressed: item.payloadCompressed, payloadEncoding: item.payloadEncoding,
     revisionId: item.revisionId || null, payloadFingerprint: item.payloadFingerprint || null,
-  }, updatedAt: item.updatedAt || Date.now() });
+  }, updatedAt: item.updatedAt || Date.now() }).catch((error) => { console.warn("[match-backup] journal:", error); });
   const provider = await getActiveStorageProviderCached().catch(() => "local_device");
 
   // LOCAL-FIRST WAVE 4: the durable local match backup + incremental journal are
@@ -1014,9 +1015,13 @@ export async function saveMatchBackupAfterHistoryUpsert(args: {
     return;
   }
   if (provider === "nas_founder") {
-    // V124 : le journal contient déjà la révision complète ci-dessus. Le POST
-    // legacy /sync/match-backups est donc redondant et, sur les grosses parties,
-    // renvoie actuellement 500. Un seul chemin NAS automatique : les deltas.
+    // Le journal et les archives individuelles sont deux sources distinctes.
+    // Conserver le journal même si l’archive individuelle échoue.
+    if (item.status === "finished") {
+      try { await pushMatchBackupToNas(item); } catch (error: any) {
+        try { localStorage.setItem("dc_match_backup_last_nas_error", JSON.stringify({ at: nowIso(), message: error?.message || String(error) })); } catch {}
+      }
+    }
     const { flushIncrementalRemoteSyncForProvider } = await import("./incrementalRemoteSync");
     const result = await flushIncrementalRemoteSyncForProvider("founder_nas");
     if (result.error) {
@@ -1035,6 +1040,7 @@ export async function restoreMatchBackupItem(item: MatchBackupItem): Promise<voi
     ...(item.header || {}),
     id: item.matchId || item.id,
     matchId: item.matchId || item.id,
+    sport: item.sport || item.header?.sport || payload?.sport || "darts",
     kind: item.kind || item.header?.kind || payload?.kind || payload?.mode || "match",
     status: "finished",
     players: Array.isArray(item.header?.players) ? item.header.players : Array.isArray(payload?.players) ? payload.players : item.players || [],
@@ -1046,7 +1052,7 @@ export async function restoreMatchBackupItem(item: MatchBackupItem): Promise<voi
     payload,
   };
   const mod = await import("./history");
-  await mod.History.upsert(rec as any);
+  await mod.restoreExplicitHistoryMatch(rec as any);
   try { window.dispatchEvent(new CustomEvent("dc-history-updated", { detail: { reason: "restore-single-match", matchId: rec.matchId } })); } catch {}
   try { window.dispatchEvent(new CustomEvent("dc-store-updated", { detail: { reason: "restore-single-match", matchId: rec.matchId } })); } catch {}
 }

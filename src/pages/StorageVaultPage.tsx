@@ -3116,7 +3116,8 @@ Elle sera réinjectée dans l’Historique sans remplacer tout le reste.`
           : item;
       if (!full) throw new Error("Sauvegarde de partie introuvable.");
       await restoreMatchBackupItem(full);
-      await afterRestoreHousekeeping(`restore-single-match:${full.matchId || full.id}`);
+      // History.upsert a invalidé l’index stats : ne pas effacer ce marqueur
+      // avant que le recalcul de cette partie soit terminé.
       setMessage(`Partie restaurée dans l’Historique : ${full.title || full.matchId}.`);
       await refresh();
     } catch (error: any) {
@@ -3133,7 +3134,8 @@ Elle sera réinjectée dans l’Historique sans remplacer tout le reste.`
         : item.origin === "cloud"
           ? await pullCloudMatchBackup(item)
           : item;
-      await exportJsonDownload(full || item, `${String(item.matchId || item.id || "match").replace(/[^a-z0-9_-]/gi, "_")}.json`);
+      if (!full) throw new Error("Détail de partie indisponible.");
+      await exportJsonDownload(full, `${String(item.matchId || item.id || "match").replace(/[^a-z0-9_-]/gi, "_")}.json`);
     } catch (error: any) {
       setMessage(`Export partie impossible : ${error?.message || error}`);
     }
@@ -4597,7 +4599,7 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
               </div>
               <div style={{ color: muted, fontSize: 9.5, marginTop: 5 }}>{filteredMatchBackupEntries.length} partie(s){matchSearchQuery ? ` sur ${matchBackupEntries.length}` : ""}</div>
             </div>
-            {filteredMatchBackupEntries.length ? filteredMatchBackupEntries.map((item) => <MatchBackupCard key={`${item.origin || "local"}:${item.matchId || item.id}`} item={item} busy={busy || restoreRunning} onRestore={() => restoreSingleMatch(item)} onExport={() => exportSingleMatch(item)} onDelete={() => deleteSingleMatch(item)}/>) : <CompactEmpty title={matchSearchQuery ? "Aucune partie correspondante" : "Aucune sauvegarde de partie détectée"} detail={matchSearchQuery ? "Essaie un nom de joueur, une date, un mode ou un ID plus court." : "Les nouvelles parties terminées seront ajoutées automatiquement."}/>}
+            {filteredMatchBackupEntries.length ? filteredMatchBackupEntries.map((item) => <MatchBackupCard key={`${item.origin || "local"}:${item.matchId || item.id}`} item={item} busy={busy || restoreRunning} onRestore={() => restoreSingleMatch(item)} onExport={() => exportSingleMatch(item)} onDelete={item.source === "nas-incremental-readonly" ? undefined : () => deleteSingleMatch(item)}/>) : <CompactEmpty title={matchSearchQuery ? "Aucune partie correspondante" : "Aucune sauvegarde de partie détectée"} detail={matchSearchQuery ? "Essaie un nom de joueur, une date, un mode ou un ID plus court." : "Les nouvelles parties terminées seront ajoutées automatiquement."}/>}
           </div>
         )}
 

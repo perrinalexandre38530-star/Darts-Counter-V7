@@ -20,7 +20,9 @@ import BackDot from "../components/BackDot";
 import InfoDot from "../components/InfoDot";
 import ProfileStarRing from "../components/ProfileStarRing";
 import type { Store, Profile } from "../lib/types";
-import { saveStore } from "../lib/storage";
+import { saveStore, getStorageUser } from "../lib/storage";
+import { flushSync } from "react-dom";
+import { rememberProfileDeletions, readProfileDeletions, filterDeletedProfiles } from "../lib/localProfileReconcile";
 import {
   getBasicProfileStats,
   getBasicProfileStatsAsync,
@@ -1144,13 +1146,13 @@ type FriendLike = {
 // - sauve la liste de profils en localStorage
 // - réhydrate si un "loadStore" écrase profiles=[]
 // ============================================
-const PROFILES_CACHE_KEY = "dc-profiles-cache-v1";
+const profilesCacheKey = () => `mss_profiles_display_v2:${encodeURIComponent(getStorageUser() || "guest")}`;
 
 function readProfilesCache(): Profile[] {
   try {
-    const raw = localStorage.getItem(PROFILES_CACHE_KEY);
+    const raw = localStorage.getItem(profilesCacheKey());
     const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? (arr as Profile[]) : [];
+    return Array.isArray(arr) ? filterDeletedProfiles(arr as Profile[], readProfileDeletions(getStorageUser())) : [];
   } catch {
     return [];
   }
@@ -1179,13 +1181,14 @@ function toLightweightCachedProfiles(profiles: Profile[]): LightweightCachedProf
 function writeProfilesCache(profiles: Profile[]) {
   try {
     const lightweight = toLightweightCachedProfiles(profiles || []);
+    const cacheKey = profilesCacheKey();
     if (__profilesCacheWriteTimer != null && typeof window !== "undefined") {
       window.clearTimeout(__profilesCacheWriteTimer);
     }
     if (typeof window === "undefined") return;
     __profilesCacheWriteTimer = window.setTimeout(() => {
       try {
-        localStorage.setItem(PROFILES_CACHE_KEY, JSON.stringify(lightweight));
+        localStorage.setItem(cacheKey, JSON.stringify(lightweight));
       } catch {
         // ignore
       }
@@ -1650,7 +1653,7 @@ export default function Profiles({
   // ============================================
   // ✅ WRAPPERS SAFE (ANTI-WIPE)
   // - setProfilesSafe : empêche qu’un “profiles=[]” écrase tout
-  // - setProfilesReplace : autorise la suppression volontaire (delete)
+  // - la suppression volontaire passe par delProfile et son marqueur explicite
   // ============================================
   const setProfilesSafe = React.useCallback(
     (buildNext: (prev: Profile[]) => Profile[]) => {
@@ -1674,17 +1677,7 @@ export default function Profiles({
     [setProfiles]
   );
 
-  const setProfilesReplace = React.useCallback(
-    (buildNext: (prev: Profile[]) => Profile[]) => {
-      setProfiles((prev: Profile[]) => {
-        const next = buildNext(prev);
-        const merged = mergeProfilesSafe(prev, next, { allowRemoval: true });
-        writeProfilesCache(merged);
-        return merged;
-      });
-    },
-    [setProfiles]
-  );
+
 
   const localFriends: FriendLike[] = React.useMemo(
     () => (Array.isArray((store as any).friends) ? ((store as any).friends as FriendLike[]) : []),
@@ -2980,6 +2973,7 @@ export default function Profiles({
     const cleanId = String(id || "").trim();
     if (!cleanId) return;
 
+    rememberProfileDeletions(getStorageUser(), { [cleanId]: Date.now() });
     // La suppression retire uniquement la fiche locale. Les parties et statistiques
     // restent intactes et continuent d'être rattachées à l'identifiant historique.
     let nextStoreSnapshot: any = null;
@@ -2989,7 +2983,7 @@ export default function Profiles({
       ) || null
     ) as Profile | null;
 
-    update((s: any) => {
+    flushSync(() => update((s: any) => {
       const prevProfiles = Array.isArray(s?.profiles) ? s.profiles : [];
       const profileFromStore = prevProfiles.find(
         (profile: any) => String(profile?.id || "") === cleanId
@@ -3010,7 +3004,7 @@ export default function Profiles({
 
       nextStoreSnapshot = nextStore;
       return nextStore;
-    });
+    }));
 
     if (deletedProfileSnapshot) {
       archiveDeletedLocalProfile(deletedProfileSnapshot);
@@ -3020,9 +3014,10 @@ export default function Profiles({
       scheduleProfilesPersist("profiles_delete", nextStoreSnapshot, { cloud: false, delayMs: 5000 });
     }
 
-    setProfilesReplace((arr) =>
-      Array.isArray(arr) ? arr.filter((profile) => String(profile?.id || "") !== cleanId) : []
-    );
+    if (nextStoreSnapshot) {
+      writeProfilesCache(nextStoreSnapshot.profiles);
+      await saveStore(nextStoreSnapshot);
+    }
 
     // Cache d'affichage uniquement : aucune statistique persistée n'est supprimée.
     setStatsMap((map) => {
@@ -3073,6 +3068,8 @@ ANNULER : créer un nouveau profil distinct portant le même nom.`
       ...((archivedProfile as any) || {}),
       id: String((archivedProfile as any)?.id || generatedId),
       name: cleanName,
+      createdAt: (archivedProfile as any)?.createdAt || now,
+      updatedAt: now,
       avatarDataUrl: avatarDataUrl || (archivedProfile as any)?.avatarDataUrl || null,
       avatarUpdatedAt: avatarDataUrl
         ? now
@@ -3114,7 +3111,7 @@ ANNULER : créer un nouveau profil distinct portant le même nom.`
     // ✅ 1) Calcule un nextStore depuis la vraie source (s), PAS depuis "store" capturé
     let nextStoreSnapshot: any = null;
   
-    update((s: any) => {
+    flushSync(() => update((s: any) => {
       const prevProfiles = Array.isArray(s?.profiles) ? s.profiles : [];
       const nextProfiles = [
         ...prevProfiles.filter((row: any) => String(row?.id || "") !== String(p.id || "")),
@@ -3137,23 +3134,15 @@ ANNULER : créer un nouveau profil distinct portant le même nom.`
   
       nextStoreSnapshot = nextStore;
       return nextStore;
-    });
+    }));
   
     // ✅ 2) Persistance différée
     if (nextStoreSnapshot) {
       scheduleProfilesPersist("profiles_add", nextStoreSnapshot, { cloud: false, delayMs: 5000 });
     }
   
-    // ✅ 3) UI immédiate + commit local DURABLE avant toute navigation.
-    // Le simple timer différé pouvait être annulé au démontage de la page : le
-    // profil apparaissait, puis disparaissait au prochain reload/hydrate.
-    setProfilesSafe?.((prev: any[]) => {
-      const arr = Array.isArray(prev) ? prev : [];
-      return [
-        ...arr.filter((row: any) => String(row?.id || "") !== String(p.id || "")),
-        p,
-      ];
-    });
+    // One committed mutation only; do not enqueue a second, competing snapshot.
+    if (nextStoreSnapshot) writeProfilesCache(nextStoreSnapshot.profiles);
 
     if (nextStoreSnapshot) {
       try {

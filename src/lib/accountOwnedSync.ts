@@ -1,3 +1,4 @@
+import { readProfileDeletions, rememberProfileDeletions, filterDeletedProfiles } from "./localProfileReconcile";
 // ============================================================
 // src/lib/accountOwnedSync.ts
 // Synchro privée multi-appareils des données appartenant au compte.
@@ -426,26 +427,6 @@ function mergeById(localInput: any[], remoteInput: any[]): any[] {
 }
 
 
-function mergeByIdPreferLocal(localInput: any[], remoteInput: any[]): any[] {
-  const local = Array.isArray(localInput) ? localInput : [];
-  const remote = Array.isArray(remoteInput) ? remoteInput : [];
-  const map = new Map<string, any>();
-  // D'abord le distant pour conserver les objets créés sur un autre appareil.
-  for (const item of remote) {
-    const id = cleanId(item?.id);
-    if (id) map.set(id, item);
-  }
-  // Puis le local : la révision de COLLECTION a déjà prouvé qu'il est plus
-  // récent que le document distant, donc il gagne les conflits par ID.
-  for (const item of local) {
-    const id = cleanId(item?.id);
-    if (!id) continue;
-    const prev = map.get(id);
-    map.set(id, prev ? { ...prev, ...item } : item);
-  }
-  return Array.from(map.values());
-}
-
 async function mapWithConcurrency<T, R>(input: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(input.length);
   let cursor = 0;
@@ -836,6 +817,10 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       if (type === DOC.dartSets && !hasExplicitlyEmptyDartSets()) return false;
       if (type === DOC.bots) payload = { items: [], explicitEmpty: true };
     }
+    if (type === DOC.profiles && Array.isArray(payload)) {
+      const deletions = readProfileDeletions(userId);
+      payload = { items: filterDeletedProfiles(payload, deletions).sort((a, b) => String(a.id).localeCompare(String(b.id))), deletions };
+    }
     const safePayload = cloudSafe(payload);
     const row = {
       owner_user_id: userId,
@@ -888,10 +873,12 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     // Un ancien document account_sync peut encore contenir MON PROFIL. Le
     // binding persistant permet de l'écarter avant hydratation, donc aucun clone
     // technique ne peut être réinjecté dans le store React.
-    const accountOwnedRows = getAccountOwnedLocalProfiles(rows, userId);
+    const deletions = rememberProfileDeletions(userId, payload?.deletions);
+    const accountOwnedRows = filterDeletedProfiles(getAccountOwnedLocalProfiles(rows, userId), deletions);
     const hydrated = await hydrateProfiles(accountOwnedRows);
+    if (stopped || remotePaused()) return;
     await options.applyLocalProfiles(hydrated);
-    localProfilesFingerprint = fingerprint(serializeProfiles(hydrated, userId));
+    localProfilesFingerprint = fingerprint(serializeProfiles(options.getProfiles(), userId));
   };
 
   const applyBotsPayload = async (payload: any) => {
@@ -990,6 +977,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     setRevision(type, id, remoteTs || Date.now());
     signatures.set(revisionKey(type, id), fingerprint(type === DOC.teams ? accountOwnedTeams(collectionPayloadItems(row.payload) || []) : row.payload));
     emitStatus({ state: "synced", direction: "down", type, id, at: remoteTs || Date.now() });
+    if (type === DOC.profiles && !row.deleted_at) scheduleLocalPush(DOC.profiles, pushProfiles);
   };
 
   const syncCollection = async (
@@ -1003,7 +991,16 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const remote = await fetchDocument(type);
     if (stopped || tableUnavailable || remotePaused()) return;
     if (!remote) {
-      await pushDocument(type, localPayload);
+      if (type === DOC.profiles) await pushProfiles();
+      else await pushDocument(type, localPayload);
+      return;
+    }
+    if (type === DOC.profiles) {
+      await runRemoteApply(() => applyProfilesPayload(remote.payload));
+      if (stopped || remotePaused()) return;
+      setRevision(type, DEFAULT_DOCUMENT_ID, Number(remote.client_updated_at || 0) || toTimestamp(remote.updated_at));
+      signatures.set(revisionKey(type), fingerprint(remote.payload));
+      await pushProfiles();
       return;
     }
     const remotePayloadRaw = Array.isArray(remote.payload) ? remote.payload : remote?.payload?.items || [];
@@ -1027,16 +1024,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       return;
     }
     if (localRevision > remoteRevision && !emptyWithoutIntent) {
-      if (type === DOC.profiles) {
-        // Le local plus récent ne doit pas effacer un profil créé entre-temps
-        // sur un autre appareil. Union distante + priorité locale par ID.
-        const mergedLocalAuthority = mergeByIdPreferLocal(localPayload, remotePayload);
-        await runRemoteApply(() => applyMerged(mergedLocalAuthority));
-        localProfilesFingerprint = fingerprint(serializeProfiles(mergedLocalAuthority, userId));
-        await pushDocument(type, mergedLocalAuthority, DEFAULT_DOCUMENT_ID, localRevision);
-      } else {
-        await pushDocument(type, localPayload, DEFAULT_DOCUMENT_ID, localRevision);
-      }
+      await pushDocument(type, localPayload, DEFAULT_DOCUMENT_ID, localRevision);
       return;
     }
 
@@ -1087,7 +1075,8 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   const pushProfiles = async () => {
     const payload = serializeProfiles(options.getProfiles(), userId);
     const sigKey = revisionKey(DOC.profiles);
-    const sig = fingerprint(payload);
+    const deletions = readProfileDeletions(userId);
+    const sig = fingerprint({ items: filterDeletedProfiles(payload, deletions).sort((a, b) => String(a.id).localeCompare(String(b.id))), deletions });
     if (signatures.get(sigKey) === sig) return;
     await pushDocument(DOC.profiles, payload);
   };

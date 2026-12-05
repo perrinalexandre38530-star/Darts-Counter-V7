@@ -902,6 +902,20 @@ export function reviveForExplicitImport(recOrId: any): number {
   }
 }
 
+// Restauration individuelle explicitement demandée : attendre la levée des
+// tombstones V4 avant l'écriture et vérifier la source canonique persistée.
+export async function restoreExplicitHistoryMatch(rec: SavedMatch): Promise<void> {
+  const id = String(getCanonicalMatchId(rec) || rec.matchId || rec.id || "").trim();
+  if (!id || !rec.payload) throw new Error("Partie à restaurer incomplète.");
+  const ids = Array.from(new Set([id, ...getAllCandidateIdsForDeletion(rec)]));
+  await reviveCanonicalHistoryV4(ids);
+  unmarkHistoryDeletedIds(ids);
+  await withCloudImportGuard(() => upsert(rec));
+  const restored = await getCanonicalV4(id);
+  if (!restored?.payload) throw new Error("La partie n'a pas été enregistrée dans l'historique canonique.");
+  _applyUpsertToCache(restored);
+}
+
 // =========================
 // ✅ PATCH CRITICAL — JSON parse SAFE (ANTI-FREEZE + JSONC)
 // - ne parse QUE si JSON-like ({ ou [)
