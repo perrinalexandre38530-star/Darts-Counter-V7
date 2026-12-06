@@ -11,7 +11,6 @@ export type MatchConnectDraft = {
   scoreA: string; scoreB: string; legs: ManualLegInput[];
   visitsA: string; visitsB: string; fastestA: string; fastestB: string;
 };
-type Player = { name: string; score: number; fastestLeg?: number; visits?: number[] };
 function obj(v: unknown): Record<string, unknown> {
   if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("Objet JSON attendu.");
   return v as Record<string, unknown>;
@@ -50,7 +49,7 @@ export function parseMatchConnectJSON(raw: string, expected: { aName: string; bN
   if (!a || !b || a === b) throw new Error("Les noms MSS doivent être distincts.");
   const ai = players.findIndex(p=>nameKey(p.name)===a), bi = players.findIndex(p=>nameKey(p.name)===b);
   if (ai < 0 || bi < 0 || ai === bi) throw new Error("Les deux noms du fichier doivent correspondre aux adversaires MSS. Vérifie les identités avant import.");
-  const pa=players[ai], pb=players[bi];
+  const pa=players[ai]!, pb=players[bi]!;
   if(pa.score===pb.score) throw new Error("Le match doit avoir un vainqueur.");
   const legRows: ManualLegInput[] = [];
   if(data.legs != null) {
