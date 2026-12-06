@@ -66,7 +66,7 @@ export function buildManualMatchSummary(input: ManualResultInput) {
       const total = visits.reduce((a, b) => a + b, 0);
       legPerPlayer[id] = {
         ...(visits.length ? { visits: visits.length, bestVisit: Math.max(...visits), pointsScored: total } : {}),
-        ...(darts != null ? { darts, avg3: Math.round(total * 300 / darts) / 100 } : {}),
+        ...(darts != null ? { darts, ...(visits.length ? { avg3: Math.round(total * 300 / darts) / 100 } : {}) } : {}),
       };
     }
     const summary: any = {
@@ -114,12 +114,13 @@ export function buildManualMatchSummary(input: ManualResultInput) {
       visitsByPlayer[id] = visits.length;
     }
     // Total darts is only complete if every leg has its explicitly recorded count.
-    if (submitted.length && explicitDarts[id].length === submitted.length) {
+    if (submitted.length === scoreA + scoreB && submitted.length && explicitDarts[id].length === submitted.length) {
       const darts = explicitDarts[id].reduce((sum, n) => sum + n, 0);
       dartsByPlayer[id] = darts;
-      if (visits.length) avg3ByPlayer[id] = Math.round(total * 300 / darts) / 100;
+      const completeVisits = derivedLegs.every(leg => (leg.summary.manualVisitScores[id] || []).length > 0);
+      if (completeVisits) avg3ByPlayer[id] = Math.round(total * 300 / darts) / 100;
       perPlayer[id].darts = darts;
-      if (visits.length) perPlayer[id].avg3 = avg3ByPlayer[id];
+      if (completeVisits) perPlayer[id].avg3 = avg3ByPlayer[id];
     }
   }
   const fastestLegByPlayer: Record<string, number> = {};
