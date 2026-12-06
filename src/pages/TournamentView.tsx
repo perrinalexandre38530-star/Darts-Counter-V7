@@ -2107,6 +2107,9 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const [editFastestLegB, setEditFastestLegB] = React.useState("");
   const [editLegRows, setEditLegRows] = React.useState<ManualLegInput[]>([]);
   const [editExternalSource, setEditExternalSource] = React.useState<MatchConnectSource | null>(null);
+  const editImportRequest = React.useRef(0);
+  const editImportTarget = React.useRef("");
+  editImportTarget.current = String(editingMatch?.id || "");
   const [editError, setEditError] = React.useState("");
   const [editBusy, setEditBusy] = React.useState(false);
   const [adminMatchQuery, setAdminMatchQuery] = React.useState("");
@@ -5186,6 +5189,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
   async function importExternalMatch(file: File) {
     if (!editingMatch || !tour || !isCompetitionAdmin || !canAdmin("results") || editBusy) return;
+    const request = ++editImportRequest.current;
     try {
       if(file.size > 1_000_000) throw new Error("Fichier trop volumineux (1 Mo maximum).");
       const targetId = String(editingMatch.id);
@@ -5193,6 +5197,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
         aName: String(playersById[String(editingMatch.aPlayerId)]?.name || ""),
         bName: String(playersById[String(editingMatch.bPlayerId)]?.name || ""),
       });
+      if (request !== editImportRequest.current || editImportTarget.current !== targetId) return;
       if (safeMatches.some(row=>String(row.id)!==targetId &&
         row?.resultData?.meta?.matchConnect?.provider===draft.source.provider &&
         row?.resultData?.meta?.matchConnect?.externalMatchId===draft.source.externalMatchId)) throw new Error("Ce match externe a déjà été importé dans une autre rencontre du tournoi.");
@@ -5202,7 +5207,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
       setEditVisitsA(draft.visitsA); setEditVisitsB(draft.visitsB);
       setEditFastestLegA(draft.fastestA); setEditFastestLegB(draft.fastestB);
       setEditLegRows(draft.legs); setEditExternalSource(draft.source);
-    } catch (error:any) {setEditError(String(error?.message || "Import impossible."));}
+    } catch (error:any) {if(request===editImportRequest.current && editImportTarget.current===String(editingMatch.id)) setEditError(String(error?.message || "Import impossible."));}
   }
 
   async function saveManualMatchResult() {
@@ -5230,6 +5235,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
         row?.resultData?.meta?.matchConnect?.externalMatchId===editExternalSource.externalMatchId)) {
         throw new Error("Match externe déjà utilisé dans cette compétition.");
       }
+      if (editExternalSource && Math.max(scoreA, scoreB) !== expectedWins) throw new Error("Le résultat externe ne correspond pas au nombre de legs gagnants attendu.");
       if (Math.max(scoreA, scoreB) > expectedWins) {
         throw new Error(`Le tournoi est en BO${tournamentBestOf} : un score gagnant ne peut pas dépasser ${expectedWins}.`);
       }
@@ -5308,6 +5314,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
   const openMatchEditor = (m:any) => {
     if (!isCompetitionAdmin || (!canAdmin("results") && !canAdmin("schedule"))) return;
+    editImportRequest.current++;
     setEditingMatch(m);
     setEditExternalSource(m?.resultData?.meta?.matchConnect || null);
     setEditError("");
