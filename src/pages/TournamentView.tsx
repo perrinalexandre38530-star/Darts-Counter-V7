@@ -65,6 +65,7 @@ import { History } from "../lib/history";
 import { getTournamentSummary, getTournamentPlayerMetrics, hydrateTournamentMatches } from "../lib/tournaments/statsBridge";
 import { computeDescentStats } from "../lib/tournaments/descentStats";
 import { buildManualMatchSummary, type ManualLegInput } from "../lib/tournaments/manualMatchEntry";
+import { parseMatchConnectJSON, type MatchConnectSource } from "../lib/matchConnect/normalize";
 import { prepareMatchResultCorrection } from "../lib/tournaments/correctMatchResult";
 import { getOnlineCompetition, saveOnlineCompetition, updateOnlineCompetition } from "../lib/tournaments/onlineStore";
 import { getSpectatorTournament, publishSpectatorTournament, syncSpectatorTournament } from "../lib/tournaments/publicSpectator";
@@ -2105,6 +2106,7 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const [editFastestLegA, setEditFastestLegA] = React.useState("");
   const [editFastestLegB, setEditFastestLegB] = React.useState("");
   const [editLegRows, setEditLegRows] = React.useState<ManualLegInput[]>([]);
+  const [editExternalSource, setEditExternalSource] = React.useState<MatchConnectSource | null>(null);
   const [editError, setEditError] = React.useState("");
   const [editBusy, setEditBusy] = React.useState(false);
   const [adminMatchQuery, setAdminMatchQuery] = React.useState("");
@@ -5182,6 +5184,27 @@ async function createSyntheticHistoryForSimulation(args: any) {
     };
   }
 
+  async function importExternalMatch(file: File) {
+    if (!editingMatch || !tour || !isCompetitionAdmin || !canAdmin("results") || editBusy) return;
+    try {
+      if(file.size > 1_000_000) throw new Error("Fichier trop volumineux (1 Mo maximum).");
+      const targetId = String(editingMatch.id);
+      const draft = parseMatchConnectJSON(await file.text(), {
+        aName: String(playersById[String(editingMatch.aPlayerId)]?.name || ""),
+        bName: String(playersById[String(editingMatch.bPlayerId)]?.name || ""),
+      });
+      if (safeMatches.some(row=>String(row.id)!==targetId &&
+        row?.resultData?.meta?.matchConnect?.provider===draft.source.provider &&
+        row?.resultData?.meta?.matchConnect?.externalMatchId===draft.source.externalMatchId)) throw new Error("Ce match externe a déjà été importé dans une autre rencontre du tournoi.");
+      if (!window.confirm("Charger ce résultat externe dans le formulaire ? Vérifie les scores et les volées avant de valider.")) return;
+      setEditError("");
+      setEditScoreA(draft.scoreA); setEditScoreB(draft.scoreB);
+      setEditVisitsA(draft.visitsA); setEditVisitsB(draft.visitsB);
+      setEditFastestLegA(draft.fastestA); setEditFastestLegB(draft.fastestB);
+      setEditLegRows(draft.legs); setEditExternalSource(draft.source);
+    } catch (error:any) {setEditError(String(error?.message || "Import impossible."));}
+  }
+
   async function saveManualMatchResult() {
     if (!tour || !editingMatch || !isCompetitionAdmin || !canAdmin("results") || editBusy) return;
     setEditBusy(true);
@@ -5202,6 +5225,11 @@ async function createSyntheticHistoryForSimulation(args: any) {
         fastestA: editFastestLegA, fastestB: editFastestLegB,
       });
       const expectedWins = Math.ceil(tournamentBestOf / 2);
+      if (editExternalSource && safeMatches.some(row=>String(row.id)!==String(editingMatch.id) &&
+        row?.resultData?.meta?.matchConnect?.provider===editExternalSource.provider &&
+        row?.resultData?.meta?.matchConnect?.externalMatchId===editExternalSource.externalMatchId)) {
+        throw new Error("Match externe déjà utilisé dans cette compétition.");
+      }
       if (Math.max(scoreA, scoreB) > expectedWins) {
         throw new Error(`Le tournoi est en BO${tournamentBestOf} : un score gagnant ne peut pas dépasser ${expectedWins}.`);
       }
@@ -5229,6 +5257,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
         summary: { ...summary, kind:String((tour as any)?.game?.mode || "x01") },
         payload: { kind:String((tour as any)?.game?.mode || "x01"), manualEntry:true,winnerId,scoreA,scoreB,summary },
         meta: { organizerNote:editMatchNote.trim(),scheduledAt:stamp,manualEntry:true,
+          ...(editExternalSource ? { matchConnect: editExternalSource } : {}),
           tournamentId:String((tour as any).id),tournamentMatchId:String(editingMatch.id) },
       };
       // Upsert history only after all validations / downstream checks pass.
@@ -5280,6 +5309,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
   const openMatchEditor = (m:any) => {
     if (!isCompetitionAdmin || (!canAdmin("results") && !canAdmin("schedule"))) return;
     setEditingMatch(m);
+    setEditExternalSource(m?.resultData?.meta?.matchConnect || null);
     setEditError("");
     setEditBusy(false);
     setEditEntryMode(canAdmin("results") ? "result" : "schedule");
@@ -7816,6 +7846,12 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
           {editEntryMode === "result" ? <>
             <p>Renseigne le score final puis, si tu veux, les scores par volée de chaque joueur pour enrichir les statistiques du tournoi.</p>
+            {getTournamentSport(tour) === "darts" && String((tour as any)?.game?.mode || "").toLowerCase() === "x01" ? <div className="mss-admin-leg-editor" style={{marginBottom:10}}>
+              <div className="mss-admin-leg-head"><div><b style={{color:"#ef70b5"}}>MSS MATCH CONNECT</b><small>Import JSON au format MSS v1 · source déclarée, non vérifiée · X01 en legs</small></div></div>
+              <label>Importer le fichier<input type="file" accept=".json,application/json" disabled={editBusy || !canAdmin("results")} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void importExternalMatch(file);}}/></label>
+              {editExternalSource ? <div className="mss-admin-hint">Source : {editExternalSource.provider} · {editExternalSource.externalMatchId} · vérification manuelle nécessaire.</div> : null}
+              {editExternalSource ? <button type="button" onClick={()=>setEditExternalSource(null)}>Détacher la source (garder la saisie)</button> : null}
+            </div> : null}
             <div className="mss-comp-match-edit-participants" style={{gridTemplateColumns:"1fr 1fr",gap:10}}>
               <label>{playersById[String(editingMatch?.aPlayerId||"")]?.name || "Joueur A"}<input inputMode="numeric" value={editScoreA} onChange={e=>setEditScoreA(e.target.value.replace(/\D/g,"").slice(0,2))} placeholder="0"/></label>
               <label>{playersById[String(editingMatch?.bPlayerId||"")]?.name || "Joueur B"}<input inputMode="numeric" value={editScoreB} onChange={e=>setEditScoreB(e.target.value.replace(/\D/g,"").slice(0,2))} placeholder="0"/></label>
