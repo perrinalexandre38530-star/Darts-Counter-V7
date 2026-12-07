@@ -46,15 +46,14 @@ function OrganizationWorkspaceAvatar({
     const mediaKey = String(organization?.profile?.logoMediaKey || organizationLogoMediaKey(organization?.id)).trim();
     if (remoteUrl) {
       setLogoUrl(remoteUrl);
-      return () => { cancelled = true; };
     }
     if (!mediaKey) {
       setLogoUrl("");
       return () => { cancelled = true; };
     }
-    void resolveUserMediaFallback(mediaKey, "", { kind: "club_logo", allowR2: true })
-      .then((next) => { if (!cancelled) setLogoUrl(next || ""); })
-      .catch(() => { if (!cancelled) setLogoUrl(""); });
+    void resolveUserMediaFallback(mediaKey, remoteUrl, { kind: "club_logo", allowR2: true })
+      .then((next) => { if (!cancelled) setLogoUrl(next || remoteUrl); })
+      .catch(() => { if (!cancelled) setLogoUrl(remoteUrl); });
     return () => { cancelled = true; };
   }, [organization?.id, organization?.profile?.logoMediaKey, organization?.profile?.logoUrl]);
 

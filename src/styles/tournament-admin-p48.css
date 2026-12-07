@@ -24,3 +24,29 @@
 @media(max-width:600px){.mss-admin-p48 .mss-admin-section-nav{grid-template-columns:repeat(3,minmax(0,1fr))}.mss-admin-p48 .mss-admin-section-nav>button{min-height:64px}.mss-admin-p48 .mss-admin-section-nav>button small{display:none}}
 @media(orientation:landscape) and (max-height:550px){.mss-admin-p48 .mss-admin-section-nav>button{min-height:42px;flex-direction:row}.mss-admin-p48 .mss-admin-section-nav>button small{display:none}}
 .mss-admin-p48-version{display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:800;letter-spacing:.07em;color:#a7b7ca;margin:10px 0 0}.mss-admin-p48-version span{color:var(--admin-accent);font-size:10px}
+/* P49 — compact premium control centre, scoped to tournament administration. */
+.mss-admin-p48 .mss-admin-p49-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:9px 0}
+.mss-admin-p48 .mss-admin-p49-summary>div{display:grid;gap:3px;min-width:0;padding:9px 10px;border:1px solid #344155;border-radius:10px;background:linear-gradient(145deg,#172334,#0c1421)}
+.mss-admin-p48 .mss-admin-p49-summary small{font-size:9px;letter-spacing:.04em;color:#aabbd0;overflow-wrap:anywhere}
+.mss-admin-p48 .mss-admin-p49-summary strong{font-size:clamp(16px,2.4vw,25px);line-height:1;color:#f5d6e8;font-variant-numeric:tabular-nums}
+.mss-admin-p48 .mss-admin-section-nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 14px}
+.mss-admin-p48 .mss-admin-section-nav>button{min-height:60px;border-radius:10px;background:linear-gradient(145deg,#172333,#101925);gap:4px;padding:7px;transition:border-color .15s,background .15s}
+.mss-admin-p48 .mss-admin-section-nav>button.active{background:linear-gradient(145deg,#4b2943,#201b31);box-shadow:inset 0 -3px 0 var(--admin-accent)}
+.mss-admin-p48 .mss-admin-section-nav>button:hover{border-color:var(--admin-accent)}
+.mss-admin-p48 .mss-admin-section-nav>button:focus-visible{outline:2px solid var(--admin-accent);outline-offset:2px}
+.mss-admin-p48 .mss-admin-advanced-heading strong,.mss-admin-p48 .mss-admin-advanced-fixture>strong{color:var(--admin-accent)}
+.mss-admin-p48 .mss-admin-advanced-save:not(:disabled){background:linear-gradient(135deg,#673653,#39263f);border-color:#b16b96;color:#fff0fa}
+.mss-admin-p48 .mss-admin-p49-edit-fields{display:grid;gap:10px;padding:0;margin:0;border:0;min-width:0}
+.mss-admin-p48 .mss-admin-p49-edit-fields:disabled{opacity:.55}
+.mss-admin-p48 .mss-admin-p49-review{display:grid;gap:8px;padding:12px;border:1px solid var(--admin-accent);border-radius:13px;background:#1c1929;color:#f9e3ef}
+.mss-admin-p48 .mss-admin-p49-review h3{margin:0;color:var(--admin-accent);font-size:14px}
+.mss-admin-p48 .mss-admin-p49-review-list{display:grid;gap:5px;max-height:160px;overflow:auto}
+.mss-admin-p48 .mss-admin-p49-review-list>div{display:grid;gap:3px;padding:7px;background:#101925;border-radius:7px;font-size:12px}
+.mss-admin-p48 .mss-admin-p49-review-list small{color:#e8a9cd}
+.mss-admin-p48 .mss-admin-p49-review-actions{display:flex;gap:8px;flex-wrap:wrap}
+.mss-admin-p48 .mss-admin-p49-review-actions button{flex:1;min-height:38px;border:1px solid #805775;border-radius:8px;background:#292137;color:#fff;font-weight:800;font-size:11px}
+@media(max-width:600px){.mss-admin-p48 .mss-admin-section-nav{grid-template-columns:repeat(3,minmax(0,1fr))}.mss-admin-p48 .mss-admin-p49-summary>div{padding:7px 5px}.mss-admin-p48 .mss-admin-p49-summary small{font-size:8px}}
+@media(orientation:landscape) and (max-height:550px){.mss-admin-p48 .mss-admin-section-nav>button{min-height:36px}.mss-admin-p48 .mss-admin-p49-summary>div{padding:5px 8px}.mss-admin-p48 .mss-admin-p49-summary strong{font-size:16px}}
+.mss-admin-p48 .mss-admin-p49-fixture-title{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.mss-admin-p48 .mss-admin-p49-fixture-title strong{color:var(--admin-accent);font-size:11px}
+.mss-admin-p48 .mss-admin-p49-review:focus{outline:2px solid var(--admin-accent);outline-offset:2px}

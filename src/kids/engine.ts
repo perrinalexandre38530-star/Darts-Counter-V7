@@ -1,6 +1,7 @@
+import { cleanAcademy, type Academy } from './academy.js';
 import { GAMES, finished, type GameRun, type GameId } from './games.js';
 export type Level = 'discovery' | 'numbers' | 'precision';
-export type Junior = { id: string; nickname: string; level: Level; attempts: number; hits: number; sessions: number; games?: Partial<Record<GameId, GameStats>> };
+export type Junior = { id: string; nickname: string; level: Level; attempts: number; hits: number; sessions: number; academy?: Academy; games?: Partial<Record<GameId, GameStats>> };
 export type Session = { level: Level; attempts: number; hits: number; target: number; limit: number };
 export function start(level: Level): Session { return { level, attempts: 0, hits: 0, target: 1, limit: 9 }; }
 export function throwResult(s: Session, hit: boolean): Session {
@@ -26,7 +27,7 @@ function cleanGames(value:unknown):Junior['games'] {
 export const KEY = 'mss.kids.local.v1';
 export function load(): Junior[] {
   try { const data: unknown = JSON.parse(localStorage.getItem(KEY) || '[]');
-    return Array.isArray(data) ? data.filter((p): p is Junior => !!p && typeof p.id === 'string' && typeof p.nickname === 'string' && ['discovery','numbers','precision'].includes(p.level) && [p.attempts,p.hits,p.sessions].every(n => Number.isSafeInteger(n) && n >= 0) && p.hits <= p.attempts).map(p=>p.games===undefined?p:{...p,games:cleanGames(p.games)}) : [];
+    return Array.isArray(data) ? data.filter((p): p is Junior => !!p && typeof p.id === 'string' && typeof p.nickname === 'string' && ['discovery','numbers','precision'].includes(p.level) && [p.attempts,p.hits,p.sessions].every(n => Number.isSafeInteger(n) && n >= 0) && p.hits <= p.attempts).map(p=>({...p,...(p.games===undefined?{}:{games:cleanGames(p.games)}),...(p.academy===undefined?{}:{academy:cleanAcademy(p.academy)})})) : [];
   } catch { return []; }
 }
 export function save(profiles: Junior[]) { localStorage.setItem(KEY, JSON.stringify(profiles)); }

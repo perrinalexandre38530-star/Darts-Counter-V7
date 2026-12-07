@@ -82,7 +82,7 @@ export function createSpiderState(rawPlayers: SpiderParticipant[], rawConfig: Sp
   const lookup = new Map(rawPlayers.map(p => [String(p.id), p]));
   const chosen = (config.selectedIds.length ? config.selectedIds : ['spider-guest']).map((id, i) => {
     const p = lookup.get(id);
-    return { id, name: String(p?.name || `Joueur ${i + 1}`), ...(p || {}), id };
+    return { name: String(p?.name || `Joueur ${i + 1}`), ...(p || {}), id };
   });
   const players = config.randomOrder ? [...chosen] : chosen;
   // L'ordre a été configuré et sérialisé par l'écran Config: aucune permutation

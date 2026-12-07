@@ -1,3 +1,4 @@
+import { verifiedPublishedScores, mergePublishedScores } from "./publishedScoresV288";
 import { ScoresV285, LiveV285 } from "./ScoreListV285";
 import SourceScoreAudit from "./SourceScoreAudit";
 import CompactScoreCard, { CompactCompetition } from "./CompactScoreCard";
@@ -1973,7 +1974,7 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
   const isFreshDartConnect = (row:{id:string;liveAsOf?:string|null;sourceUrl?:string|null}) => freshLive(row,liveClock);
   const liveRows = (feed?.live || []).filter(row=>isFreshDartConnect(row));
   const fixtureRows = feed?.fixtures || [];
-  const resultRows = React.useMemo(() => [...(feed?.results || [])].filter(row=>!isEditorialRecord(row)&&hasCompleteResult(row)).sort((a, b) => dateTs(b.playedOn) - dateTs(a.playedOn)), [feed?.results]);
+  const resultRows = React.useMemo(() => mergePublishedScores(liveSport,feed?.results || [],verifiedPublishedScores(liveSport)).sort((a, b) => dateTs(b.playedOn) - dateTs(a.playedOn)), [feed?.results,liveSport]);
   const competitionIndex = feed?.competitionIndex || [];
   const eventRows = feed?.events || [];
   const following = useDartsFollowing(feed, supportedSport && liveSport === "darts", loading);
@@ -2021,7 +2022,8 @@ export default function SportLiveHub({ go, onBack }: { go?: (route: any, params?
         </button>
       </header>
 
-      <div className="msc-v285-picker"><select aria-label="Choisir la discipline" value={supportedSport?liveSport:""} onChange={e=>{setSelectedSport(e.target.value as SportId);setFloatingPanel(null);}}>{!supportedSport&&<option value="">Choisir un sport</option>}{LIVE_SPORTS_APP_ORDER.map(item=><option key={item} value={item}>{SPORT_LIVE_META[item].icon} {SPORT_LIVE_META[item].label}</option>)}</select><small>UI V286 · API {apiRevision??"?"}</small></div>
+      <div className="msc-v285-picker"><select aria-label="Choisir la discipline" value={supportedSport?liveSport:""} onChange={e=>{setSelectedSport(e.target.value as SportId);setFloatingPanel(null);}}>{!supportedSport&&<option value="">Choisir un sport</option>}{LIVE_SPORTS_APP_ORDER.map(item=><option key={item} value={item}>{SPORT_LIVE_META[item].icon} {SPORT_LIVE_META[item].label}</option>)}</select><small>UI V288 · API {apiRevision??"?"}</small></div>
+      {supportedSport&&apiRevision!==null&&apiRevision<288&&<div role="status" className="msc-v285-empty"><strong>Serveur LIVE à mettre à jour : V{apiRevision} / V288</strong><small>Les archives vérifiées restent consultables ; le nouveau moteur automatique nécessite le déploiement des Functions.</small></div>}
       {supportedSport && liveSport === "darts" && (view==="overview"||view==="following") && <button type="button" className="msc-more-btn" aria-pressed={view === "following"} onClick={() => selectSection(view === "following" ? "overview" : "following")} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,margin:"6px auto",width:"calc(100% - 16px)"}}><BottomNavIcon name="live" size={20}/> {l("MON LIVE SPORTS")}{following.unread > 0 ? ` · ${following.unread} ${l("ALERTES")}` : ` · ★ ${l("FAVORIS")}`}</button>}
       {supportedSport && liveSport === "darts" && view === "following" && <section className="msc-live-section"><SectionHeader title="MON LIVE SPORTS" count={archiveLoading?"Archives…":undefined}/><DartsFollowing model={following} onDirectory={() => selectSection("results")} onAgenda={openAgenda}/></section>}
       {feedError||feed?.transportError ? <details className="msc-v285-advanced"><summary>Connexion partielle · détails</summary><div className="msc-live-warning" role="alert">{feedError||feed?.transportError}</div></details> : null}

@@ -424,7 +424,9 @@ async function idbPut(entry: UserMediaFallbackEntry): Promise<void> {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
-      tx.objectStore(STORE_NAME).put(entry);
+      const store = tx.objectStore(STORE_NAME);
+      const prior = store.get(entry.key);
+      prior.onsuccess = () => { if (!prior.result || Number(prior.result.updatedAt || 0) < entry.updatedAt) store.put(entry); };
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
@@ -657,7 +659,8 @@ async function compactSource(source: string, kind: string): Promise<string> {
 }
 
 async function storeEntry(entry: UserMediaFallbackEntry): Promise<void> {
-  rememberEntry(entry);
+  const revision = await getMediaVaultV2RefRevision(entry.key);
+  if (revision > entry.updatedAt) return;
   await idbPut(entry);
   // WAVE 4 : le coffre V1 reste un cache/compatibilité, le V2 devient la copie
   // locale intègre et account-scoped. Une capture réussie doit donc toujours
@@ -670,14 +673,15 @@ async function storeEntry(entry: UserMediaFallbackEntry): Promise<void> {
       updatedAt: entry.updatedAt,
       sourceUrl: entry.sourceUrl || null,
     });
-  } catch (error) { if (entry.kind === "profile_avatar") throw error; }
+  } catch (error) { throw error; }
+  forgetRememberedEntry(entry.key);
+  try { window.dispatchEvent(new CustomEvent("dc-user-media-updated", {detail:{key:entry.key}})); } catch {}
 }
 
 export async function readLocalUserMediaFallback(keyInput: string): Promise<string> {
   const key = cleanKey(keyInput);
   if (!key) return "";
-  const mem = rememberedEntry(key);
-  if (mem?.dataUrl && !key.startsWith("profile_avatar:")) return mem.dataUrl;
+
   // WAVE 4 : priorité au coffre V2. Cela permet à l'UI historique de continuer
   // à demander une mediaKey sans connaître encore l'assetId interne.
   const v2 = await resolveMediaVaultV2DataUrl(key).catch(() => "");
@@ -707,7 +711,7 @@ export async function captureUserMediaFallback(
   const task = (async () => {
     const kind = String(opts.kind || key.split(":")[0] || "user_image");
     const explicitUpdatedAt = Number(opts.updatedAt || 0);
-    const updatedAt = explicitUpdatedAt > 0 ? explicitUpdatedAt : (opts.updatedAt === 0 && kind === "profile_avatar" ? 1 : Date.now());
+    const updatedAt = explicitUpdatedAt > 0 ? explicitUpdatedAt : (opts.updatedAt === 0 ? 1 : Date.now());
     const canRemote = canAttemptDirectR2FromStoredSession();
     // V122: les assets livrés avec l'application (/assets/...) existent déjà sur
     // tous les appareils avec cette build. Les recopier vers account-media/R2 est
@@ -725,8 +729,9 @@ export async function captureUserMediaFallback(
     // saveStore recapturait la même image des dizaines de fois.
     let localEntry = rememberedEntry(key);
     if (!localEntry) localEntry = await idbGet(key);
-    if (kind === "profile_avatar") {
-      if (source.startsWith("data:image/svg+xml") || source.startsWith("blob:")) return "";
+    if (source.startsWith("blob:")) return "";
+    if (kind === "profile_avatar" && source.startsWith("data:image/svg+xml")) return "";
+    if (/^(profile_avatar|team_logo|team_cover|club_logo|club_cover)$/.test(kind)) {
       const vaultRevision = await getMediaVaultV2RefRevision(key);
       if (vaultRevision && (!explicitUpdatedAt || vaultRevision >= updatedAt)) {
         const saved = await resolveMediaVaultV2DataUrl(key);
@@ -772,7 +777,7 @@ export async function captureUserMediaFallback(
 
     // Chemin ultra-rapide du coffre média du compte : indépendant de la
     // destination de sauvegarde choisie et de l'abonnement R2 Backup.
-    if (mirrorAccount) {
+    if (mirrorAccount && !sourceIsInline) {
       try {
         if (await isAccountR2MediaFresh({ key, updatedAt })) {
           const local = await readLocalUserMediaFallback(key);
@@ -787,7 +792,7 @@ export async function captureUserMediaFallback(
     // Chemin ultra-rapide des sauvegardes premium suivantes : si R2 possède déjà cette
     // version, on ne relit PAS l'image, on ne crée PAS de canvas et on ne refait
     // aucun POST.
-    if (mirrorR2) {
+    if (mirrorR2 && !sourceIsInline) {
       try {
         if (await isDirectR2MediaFresh({ key, updatedAt })) {
           const local = await readLocalUserMediaFallback(key);
@@ -934,7 +939,7 @@ async function importLegacyMediaFromSnapshot(
     for (const team of teams) {
       const id = String(team?.id || team?.teamId || "").trim();
       if (!id) continue;
-      const logo = firstImage(team?.logoDataUrl, team?.avatarDataUrl, team?.imageDataUrl, team?.regionLogoDataUrl, team?.logoUrl);
+      const logo = firstImage(team?.logoDataUrl, team?.avatarDataUrl, team?.imageDataUrl, team?.logoUrl);
       const cover = firstImage(team?.coverDataUrl, team?.coverUrl, team?.bannerDataUrl, team?.bannerUrl);
       if (logo) {
         const saved = await captureUserMediaFallback(teamLogoMediaKey(id), logo, { kind: "team_logo" }).catch(() => "");
@@ -1204,10 +1209,10 @@ export async function captureStoreUserMedia(
     for (const team of teams) {
       const id = String(team?.id || team?.teamId || "").trim();
       if (!id) continue;
-      const logo = firstImage(team?.logoDataUrl, team?.avatarDataUrl, team?.imageDataUrl, team?.regionLogoDataUrl, team?.logoUrl, team?.avatarUrl, team?.imageUrl);
+      const logo = firstImage(team?.logoDataUrl, team?.avatarDataUrl, team?.imageDataUrl, team?.logoUrl, team?.avatarUrl, team?.imageUrl);
       const cover = firstImage(team?.coverDataUrl, team?.coverUrl, team?.bannerDataUrl, team?.bannerUrl);
-      if (logo) enqueue(teamLogoMediaKey(id), logo, "team_logo", mediaTimestamp(team?.updatedAt));
-      if (cover) enqueue(teamCoverMediaKey(id), cover, "team_cover", mediaTimestamp(team?.updatedAt));
+      if (logo && !team.logoLibraryId) enqueue(String(team.logoMediaKey || teamLogoMediaKey(id)), logo, "team_logo", mediaTimestamp(team?.logoUpdatedAt || team?.updatedAt, 0));
+      if (cover) enqueue(String(team.coverMediaKey || teamCoverMediaKey(id)), cover, "team_cover", mediaTimestamp(team?.coverUpdatedAt || team?.updatedAt, 0));
     }
 
     // Galerie centrale + ancienne galerie Avatar IA : elles vivent en localStorage
@@ -1379,8 +1384,8 @@ export async function hydrateStoreUserMedia(
     const primary = firstImage(t?.logoDataUrl, t?.logoUrl, t?.avatarUrl, t?.imageUrl, t?.logo);
     const coverPrimary = firstImage(t?.coverDataUrl, t?.coverUrl, t?.bannerDataUrl, t?.bannerUrl);
     const [logo, cover] = await Promise.all([
-      resolveUserMediaFallback(teamLogoMediaKey(id), primary, { kind: "team_logo", allowR2: opts.allowRemote !== false, localOnly: opts.localOnly === true }),
-      resolveUserMediaFallback(teamCoverMediaKey(id), coverPrimary, { kind: "team_cover", allowR2: opts.allowRemote !== false, localOnly: opts.localOnly === true }),
+      t.logoLibraryId ? Promise.resolve("") : resolveUserMediaFallback(String(t.logoMediaKey || teamLogoMediaKey(id)), primary, { kind: "team_logo", allowR2: opts.allowRemote !== false, localOnly: opts.localOnly === true }),
+      resolveUserMediaFallback(String(t.coverMediaKey || teamCoverMediaKey(id)), coverPrimary, { kind: "team_cover", allowR2: opts.allowRemote !== false, localOnly: opts.localOnly === true }),
     ]);
     if (logo && t.logoDataUrl !== logo) { t.logoDataUrl = logo; changed = true; }
     if (cover && t.coverDataUrl !== cover) { t.coverDataUrl = cover; changed = true; }

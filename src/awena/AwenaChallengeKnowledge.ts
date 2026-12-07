@@ -19,6 +19,7 @@ const badge=(q:string,field:string)=>{
 };
 export function answerAwenaChallengeQuestion(question:string):AwenaReply|null{
  const text=String(question||'');
+ if(/\bspider\b/.test(norm(text)))return {text:'SPIDER : élimine huit araignées en ramenant chaque objectif exactement à zéro, en 15 tours maximum. Les défis solo MSS sont PRÉCISION (4/8, sortie libre), DOUBLE OUT (8/8, double obligatoire) et EXPERT (8/8, difficulté HARD, double obligatoire). En Double Out, prépare un reste pair et évite de laisser 1. Un BUST annule les effets de la volée. Dans la page des défis SPIDER, Awena propose un conseil fondé sur tes derniers résultats comparables. Le classement Online est volontaire et recalcule les scores depuis les volées déclarées.',knowledgeTopic:'challenge:spider:rules'};
  const chainQuestion = /ne brise pas la chaine|free hybride|dont break the chain/.test(norm(text));
  if(chainQuestion){
   const full = /detail|complet|exhaustif|variante|configuration|parametre/.test(norm(text));

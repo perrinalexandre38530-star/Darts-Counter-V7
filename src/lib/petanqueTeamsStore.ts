@@ -38,6 +38,8 @@ export type TeamEntity = {
   imageUrl?: string | null;
   imageAssetId?: string | null;
   logoSha256?: string | null;
+  logoUpdatedAt?: number;
+  coverUpdatedAt?: number;
   /** Référence durable du logo personnalisé dans le coffre média IndexedDB/R2. */
   logoMediaKey?: string | null;
   /** WAVE 3 : clé canonique du visuel de couverture dans le coffre média. */
@@ -263,6 +265,8 @@ function normalizeTeamEntity(t: any): TeamEntity | null {
     avatarAssetId: normalizeTextField(t.avatarAssetId || logoAssetId) ?? null,
     imageUrl: normalizeTextField(t.imageUrl || logoUrl) ?? null,
     imageAssetId: normalizeTextField(t.imageAssetId || logoAssetId) ?? null,
+    logoUpdatedAt: Number(t.logoUpdatedAt ?? t.updatedAt ?? 0),
+    coverUpdatedAt: Number(t.coverUpdatedAt ?? t.updatedAt ?? 0),
     logoSha256: normalizeTextField(t.logoSha256 || t.logoHash || t.avatarSha256) ?? null,
     countryCode,
     countryName,
@@ -354,6 +358,8 @@ export function getCanonicalTeamMediaRefs(team: TeamEntity | null | undefined): 
 
 export async function resolveTeamLogo(team: TeamEntity | null | undefined, allowR2 = true): Promise<string> {
   if (!team?.id) return "";
+  const library = resolveTeamLogoSrc(team.logoLibraryId || team.logoLibraryFileName || null);
+  if (library) return library;
   const primary = String(team.logoDataUrl || team.logoUrl || team.avatarUrl || team.imageUrl || "").trim();
   // Compatibilité avec les équipes créées avant logoMediaKey : la clé R2 est
   // déterministe à partir de l'id de team. On tente donc toujours cette clé
@@ -363,7 +369,7 @@ export async function resolveTeamLogo(team: TeamEntity | null | undefined, allow
     const resolved = await resolveUserMediaFallback(mediaKey, primary, { kind: "team_logo", allowR2 }) || primary;
     // Hydrate aussi l'objet courant : les sélecteurs qui réutilisent cette
     // instance récupèrent immédiatement le logo durable sans attendre un reload.
-    if (resolved && team.logoDataUrl !== resolved) team.logoDataUrl = resolved;
+    // Do not mutate the entity: recovered pixels must not become a new edit.
     return resolved;
   } catch {
     return primary;
@@ -390,8 +396,8 @@ export function loadTeams(): TeamEntity[] {
     if (!logo && !cover) continue;
     r2BackfilledSharedTeamIds.add(team.id);
     const jobs: Promise<any>[] = [];
-    if (logo) jobs.push(captureUserMediaFallback(teamLogoMediaKey(team.id), logo, { kind: "team_logo", updatedAt: team.updatedAt }));
-    if (cover) jobs.push(captureUserMediaFallback(teamCoverMediaKey(team.id), cover, { kind: "team_cover", updatedAt: team.updatedAt }));
+    if (logo && !team.logoLibraryId) jobs.push(captureUserMediaFallback(team.logoMediaKey || teamLogoMediaKey(team.id), logo, { kind: "team_logo", updatedAt: team.logoUpdatedAt ?? team.updatedAt }));
+    if (cover) jobs.push(captureUserMediaFallback(teamCoverMediaKey(team.id), cover, { kind: "team_cover", updatedAt: team.coverUpdatedAt ?? team.updatedAt }));
     void Promise.allSettled(jobs).then((rows) => {
       if (rows.some((row) => row.status === "rejected" || !String((row as PromiseFulfilledResult<any>)?.value || ""))) r2BackfilledSharedTeamIds.delete(team.id);
     });
@@ -402,6 +408,17 @@ export function loadTeams(): TeamEntity[] {
 export function saveTeams(list: TeamEntity[]) {
   const previous = loadTeams();
   const clean = dedupeById((list ?? []).map((x) => normalizeTeamEntity(x)).filter(Boolean) as TeamEntity[]);
+  for (const team of clean) {
+    const old = previous.find(t => t.id === team.id);
+    if (old) {
+      const newLogo = team.logoDataUrl || team.logoUrl;
+      const oldLogo = old.logoDataUrl || old.logoUrl;
+      team.logoUpdatedAt = newLogo && newLogo !== oldLogo ? Date.now() : old.logoUpdatedAt ?? old.updatedAt;
+      const newCover = team.coverDataUrl || team.coverUrl;
+      const oldCover = old.coverDataUrl || old.coverUrl;
+      team.coverUpdatedAt = newCover && newCover !== oldCover ? Date.now() : old.coverUpdatedAt ?? old.updatedAt;
+    }
+  }
   setJsonWithQuotaRecovery(teamsStorageKey(), clean, (teams: TeamEntity[]) =>
     (teams || []).map((t: any) => ({
       ...t,
@@ -421,9 +438,9 @@ export function saveTeams(list: TeamEntity[]) {
   for (const team of clean) {
     const logo = String((team as any).logoDataUrl || (team as any).logoUrl || (team as any).avatarUrl || (team as any).imageUrl || "").trim();
     const cover = String((team as any).coverDataUrl || (team as any).coverUrl || "").trim();
-    if (logo) void captureUserMediaFallback(team.logoMediaKey || teamLogoMediaKey(team.id), logo, { kind: "team_logo", updatedAt: Number(team.updatedAt || Date.now()) })
+    if (logo && !team.logoLibraryId) void captureUserMediaFallback(team.logoMediaKey || teamLogoMediaKey(team.id), logo, { kind: "team_logo", updatedAt: Number(team.logoUpdatedAt ?? team.updatedAt ?? 0) })
       .catch((error) => console.warn("[teams] R2 logo mirror failed", error));
-    if (cover) void captureUserMediaFallback(teamCoverMediaKey(team.id), cover, { kind: "team_cover", updatedAt: Number(team.updatedAt || Date.now()) })
+    if (cover) void captureUserMediaFallback(teamCoverMediaKey(team.id), cover, { kind: "team_cover", updatedAt: Number(team.coverUpdatedAt ?? team.updatedAt ?? 0) })
       .catch((error) => console.warn("[teams] R2 cover mirror failed", error));
   }
   // Auto-sauvegarde incrémentale : une modification d'équipe n'entraîne plus

@@ -54,6 +54,8 @@ export const DARTS_LIVE_LOCALE_PROFILES: Record<string, DartsLiveLocaleProfile> 
 };
 
 export const DARTS_LIVE_SOURCES: DartsLiveSource[] = [
+  {id:"n01-public",name:"n01 · tournois et ligues publics",shortName:"n01",description:"Collecteur JSON public, fléchettes traditionnelles et électroniques. Scores individuels consultables dans MSS selon disponibilité.",kind:"results",regions:["global","asia","japan_asia","europe","north_america","oceania"],official:false,homeUrl:"https://n01darts.com/en/",badges:["API PUBLIQUE","TOURNOIS","LIGUES"]},
+  {id:"darts-tournamentapp",name:"Tournament.app · tournois",shortName:"Tournament.app",description:"Rencontres publiques sélectionnées, clé dédiée aux fléchettes nécessaire.",kind:"results",regions:["global","europe"],official:false,homeUrl:"https://tournament.app/",accessMode:"api_key",badges:["API","CLUBS"]},
   {
     id: "pdc",
     name: "Professional Darts Corporation",

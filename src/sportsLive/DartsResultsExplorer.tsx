@@ -1,3 +1,4 @@
+import {mergePublishedScores,verifiedPublishedScores} from "./publishedScoresV288";
 import CompactScoreCard, { CompactCompetition } from "./CompactScoreCard";
 import { hasCompleteResult, isEditorialRecord } from "./liveDataQuality";
 import { sourceMatches,sourceResultsKey } from "./sourceResultsKey";
@@ -25,7 +26,7 @@ function normalize(value: unknown) {
   return String(value || "").toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
 }
 function resultKey(row: DartsLiveResult) {
-  if (row.id.startsWith("managed-") || row.id.startsWith("dartconnect-match-") || /^(openfootball|opendota|sportsdb)-/.test(row.id)) return row.id;
+  if (row.id.startsWith("managed-") || row.id.startsWith("dartconnect-match-") || /^(openfootball|opendota|sportsdb|n01|pongiq|tournamentapp)-/.test(row.id)) return row.id;
   if (normalize(row.sourceName)==="football-data.org" && /^\d+$/.test(row.id)) return `football-data:${row.id}`;
   if (normalize(row.sourceName)==="table tennis api" && row.id && !/^tt-(?:result-)?\d+$/.test(row.id)) return `table-tennis:${row.id}`;
   const names = [row.winner?.name, row.loser?.name].map(normalize).sort().join("/");
@@ -130,8 +131,8 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
     return true;
     };
   }, [query,sport]);
-  const fallback = React.useMemo(() => localResults.filter(matchesFilters), [localResults, matchesFilters]);
-  const rows = React.useMemo(() => uniqueRows([...remoteResults.filter(matchesFilters), ...fallback], sport === "darts"), [remoteResults, fallback, sport,matchesFilters]);
+  const fallback = React.useMemo(() => mergePublishedScores(sport,localResults,verifiedPublishedScores(sport)).filter(matchesFilters), [localResults, matchesFilters,sport]);
+  const rows = React.useMemo(() => uniqueRows(mergePublishedScores(sport,remoteResults.filter(matchesFilters),fallback), sport === "darts"), [remoteResults, fallback, sport,matchesFilters]);
   const lastViewPage=Math.max(0,Math.ceil(rows.length/PAGE_SIZE)-1);
   const currentViewPage=Math.min(viewPage,lastViewPage);
   const visibleRows=rows.slice(currentViewPage*PAGE_SIZE,(currentViewPage+1)*PAGE_SIZE);
@@ -191,7 +192,7 @@ export default function DartsResultsExplorer({ localResults = [], fixtures = [],
       const first = i===0 || groupKey(row)!==groupKey(visibleRows[i-1]!);
       return <React.Fragment key={sport === "darts" ? directoryMatchKey(row) : resultKey(row)}>
         {first&&<CompactCompetition sport={sport} name={row.competition} logo={row.competitionMeta?.logoUrl} country={row.competitionMeta?.countryCode}/>}
-        <CompactScoreCard sport={sport} competition={row.competition} players={[row.winner,row.loser]} status="result" date={dateText(row.playedOn,lang)} round={row.round} sourceName={row.sourceName} sourceUrl={row.sourceUrl} showCompetition={false}/>
+        <CompactScoreCard sport={sport} competition={row.competition} players={[row.winner,row.loser]} status="result" date={dateText(row.playedOn,lang)} round={row.round} sourceName={row.sourceName} sourceUrl={row.sourceUrl} verifiedArchiveOn={row.verifiedArchiveOn} showCompetition={false}/>
       </React.Fragment>;
     })}</div> : !loading && !hasNextPage && <div className="msc-db-empty">Aucun score vérifié pour cette recherche. Essaie une autre année, un autre joueur ou vérifie la connexion des fournisseurs affichée ci-dessus.</div>}
     {(sport !== "darts" || mode === "results") && rows.length>PAGE_SIZE && <nav className="msc-db-actions" aria-label={l("Résultats")}>

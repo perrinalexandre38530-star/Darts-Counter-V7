@@ -1,4 +1,6 @@
 import React from "react";
+import { ProfileFilterBar, FloatingProfileChoices, useProfileFilters } from "../ProfileFilterBar";
+import ProfileAvatar from "../ProfileAvatar";
 import { createPortal } from "react-dom";
 
 /** Création d'équipe MSS : panneau et interactions de KILLER, partagé entre sports. */
@@ -25,9 +27,12 @@ export default function MssKillerCreateTeamDialog({
   onNewParticipant: () => void;
   error?: string;
 }) {
+  const filter = useProfileFilters(options, kind === "players");
+  const [listOpen,setListOpen] = React.useState(false);
+  React.useEffect(()=>{if(!open)setListOpen(false);},[open]);
   if (!open) return null;
   const pageSize = 4;
-  const pages = Math.max(1, Math.ceil(options.length / pageSize));
+  const pages = Math.max(1, Math.ceil(filter.rows.length / pageSize));
   const safePage = Math.max(0, Math.min(page, pages - 1));
   return createPortal(
     <div role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
@@ -52,16 +57,18 @@ export default function MssKillerCreateTeamDialog({
             ＋ {kind === "bots" ? "BOT" : "JOUEUR"}
           </button>
         </div>
+        <ProfileFilterBar filter={filter} accent={accent} enableLevel={kind==="players"} onChange={()=>onPage(0)} onList={()=>setListOpen(true)} />
+        {listOpen && <FloatingProfileChoices title="PROFILS" accent={accent} onClose={()=>setListOpen(false)}>{options.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),"fr")).map(member=>{const id=String(member.id);const selected=members.includes(id);return <button key={id} type="button" className="btn" aria-pressed={selected} disabled={!selected&&members.length>=teamSize} onClick={()=>onMembers(selected?members.filter(x=>x!==id):[...members,id])} style={{display:"flex",width:"100%",gap:8,alignItems:"center",color:selected?accent:undefined}}><ProfileAvatar name={member.name} profileId={id} dataUrl={member.avatarDataUrl || member.avatarUrl} size={32}/>{member.name}{selected?" ✓":""}</button>;})}</FloatingProfileChoices>}
         <div style={{ color: "#aab0cc", fontSize: 11, fontWeight: 800 }}>{pageSize} {kind === "bots" ? "bots" : "profils"}/page · page {safePage + 1}/{pages}</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8 }}>
-          {options.slice(safePage * pageSize, safePage * pageSize + pageSize).map(member => {
+          {filter.rows.slice(safePage * pageSize, safePage * pageSize + pageSize).map(member => {
             const id = String(member.id);
             const selected = members.includes(id);
             const avatar = member.avatarDataUrl || member.avatarUrl || member.avatar || null;
             return <button key={id} type="button" aria-pressed={selected} onClick={() => onMembers(selected ? members.filter(x => x !== id) : members.length >= teamSize ? members : [...members, id])}
               style={{ display: "grid", justifyItems: "center", gap: 4, minWidth: 0, padding: 8, borderRadius: 11, border: `1px solid ${selected ? accent : `${accent}44`}`, background: selected ? `${accent}24` : "rgba(255,255,255,.025)", color: selected ? accent : "#fff", cursor: "pointer", minHeight: 96 }}>
               <div style={{ width: 46, height: 46, borderRadius: "50%", overflow: "hidden", background: "#222", display: "grid", placeItems: "center" }}>
-                {avatar ? <img src={avatar} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : String(member.name || "?").slice(0,2).toUpperCase()}
+                <ProfileAvatar name={member.name} profileId={id} dataUrl={avatar} size={46} />
               </div>
               <span style={{ fontSize: 10, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>{member.name}</span>
             </button>;

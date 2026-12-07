@@ -1,9 +1,9 @@
 /** Reject explicit cross-discipline records, including legacy archives. No inference of scores. */
 const normalize=(v:unknown)=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const terms:Record<string,RegExp>={
- darts:/\b(darts?|flechettes?|dartconnect|dartup|dartsapi|pdc|wdf|modus superseries)\b/,
+ darts:/\b(darts?|flechettes?|dartconnect|dartup|dartsapi|pdc|wdf|modus superseries|n01|n01darts)\b/,
  petanque:/\b(petanque|fipjp|ffpjp|boulipedia|boulistenaute)\b/,
- pingpong:/\b(table tennis|tennis de table|ping[- ]?pong|ittf|wtt|fftt|tabletennisapi)\b/,
+ pingpong:/\b(table tennis|tennis de table|ping[- ]?pong|ittf|wtt|fftt|tabletennisapi|pongiq)\b/,
  babyfoot:/\b(baby[- ]?foot|table (soccer|football)|foosball|itsf|ffft|tablesoccer)\b/,
  molkky:/\b(molkky|molkki)\b/,
  foot:/\b(football|soccer|fifa|uefa|openfootball|bundesliga|premier league|ligue [12]|laliga|la liga|serie a|eredivisie|primeira liga|champions league|europa league|coupe de france|psg|paris saint[- ]germain)\b/,
@@ -20,6 +20,8 @@ function signals(v:string){const s=normalize(v);const out=Object.keys(terms).fil
 }
 export function belongsToSport(row:any,sport:string,editorial=false):boolean{
  if(!row||typeof row!=='object')return false;
+ const scopedId=String(row.id||"").match(/^(?:tournamentapp|published)-(darts|petanque|babyfoot|pingpong)-/);
+ if(scopedId&&scopedId[1]!==sport)return false;
  const rawSport=row.raw?.strSport??row.raw?.sport??row.sport;
  if(typeof rawSport==='string'&&rawSport.trim()){
   const val=normalize(rawSport);const canonical=aliases[val]??val;

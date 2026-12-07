@@ -118,6 +118,8 @@ export type DartsLiveFixture = {
 
 export type DartsLiveResult = {
   id: string;
+  /** Date de vérification d’une archive embarquée, pas une date de collecte en direct. */
+  verifiedArchiveOn?: string;
   playedOn?: string | null;
   competition?: string | null;
   round?: string | null;

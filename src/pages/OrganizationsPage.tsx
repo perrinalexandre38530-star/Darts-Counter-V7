@@ -353,13 +353,13 @@ export default function OrganizationsPage({ go, params }: Props) {
     const coverKey = String(active.profile.coverMediaKey || organizationCoverMediaKey(active.id)).trim();
 
     if (logoRemote) setActiveLogo(logoRemote);
-    else if (logoKey) {
-      void resolveUserMediaFallback(logoKey, "", { kind: "club_logo", allowR2: true }).then((url) => { if (!cancelled) setActiveLogo(url); });
+    if (logoKey) {
+      void resolveUserMediaFallback(logoKey, logoRemote, { kind: "club_logo", allowR2: true }).then((url) => { if (!cancelled) setActiveLogo(url || logoRemote); });
     }
 
     if (coverRemote) setActiveCover(coverRemote);
-    else if (coverKey) {
-      void resolveUserMediaFallback(coverKey, "", { kind: "club_cover", allowR2: true }).then((url) => { if (!cancelled) setActiveCover(url); });
+    if (coverKey) {
+      void resolveUserMediaFallback(coverKey, coverRemote, { kind: "club_cover", allowR2: true }).then((url) => { if (!cancelled) setActiveCover(url || coverRemote); });
     }
     return () => { cancelled = true; };
   }, [active?.id, active?.profile.logoMediaKey, active?.profile.coverMediaKey, active?.profile.logoUrl, active?.profile.coverUrl]);

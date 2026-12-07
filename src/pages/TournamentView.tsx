@@ -2135,7 +2135,7 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const [editBusy, setEditBusy] = React.useState(false);
   // P36 : onglets internes réels, sans supprimer les outils administrateur.
   const [adminConfigBusy,setAdminConfigBusy]=React.useState(false);
-  const [adminSection,setAdminSection] = React.useState<"matches"|"brackets"|"phases"|"rules"|"participants"|"access"|"overview">("overview");
+  const [adminSection,setAdminSection] = React.useState<"matches"|"brackets"|"phases"|"rules"|"participants"|"access"|"overview">("phases");
   const [adminMatchQuery, setAdminMatchQuery] = React.useState("");
   const [adminMatchStatus, setAdminMatchStatus] = React.useState<"all"|"pending"|"done">("all");
   const [adminMatchPhase, setAdminMatchPhase] = React.useState("all");
@@ -7379,8 +7379,14 @@ async function createSyntheticHistoryForSimulation(args: any) {
           {/* ADMINISTRATION HÔTE */}
           {tab === "admin" && isCompetitionAdmin ? (
             <div className="mss-admin-p48"><Card title="Administration" subtitle={isChallengePerformanceCompetition?"Administration Challenge organisée par rubriques : ouvre uniquement la section que tu veux modifier.":"Gère les participants, les administrateurs et les paramètres essentiels de la compétition."} accent={TAB_COLORS.admin} icon="⚙">
-              {!isChallengePerformanceCompetition && <div className="mss-admin-p48-version">CENTRE DE GESTION <span>P48</span></div>}
+              {!isChallengePerformanceCompetition && <div className="mss-admin-p48-version">CENTRE DE PILOTAGE <span>P49</span></div>}
               {adminNotice?<div role="status" style={{marginBottom:10,padding:9,borderRadius:11,background:"rgba(101,230,162,.12)",border:"1px solid rgba(101,230,162,.30)",fontSize:9.5}}>{adminNotice}</div>:null}
+              {!isChallengePerformanceCompetition && <div className="mss-admin-p49-summary" aria-label="État du tournoi">
+                <div><small>PARTICIPANTS</small><strong>{tournamentPlayers.length}</strong></div>
+                <div><small>À JOUER</small><strong>{playableMatches.length}</strong></div>
+                <div><small>TERMINÉS</small><strong>{doneMatches.filter(m=>!isByeMatch(m)).length}</strong></div>
+                <div><small>PHASES</small><strong>{(tour?.stages||[]).length}</strong></div>
+              </div>}
               {!isChallengePerformanceCompetition ? <nav className="mss-admin-section-nav" role="tablist" aria-label="Rubriques du centre d'administration">
                 {([
                   ["overview","IDENTITÉ & ORGANISATION","Logo, couverture, club"],
@@ -7461,7 +7467,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   {canAdmin("identity") ? <TournamentIdentityEditor key={tour.id} tour={tour} logo={tournamentLogoSrc} cover={tournamentCoverSrc} canAttach={isCompetitionOwner} onSave={patch=>saveTournamentAdmin(patch,false,"identity")}/> : null}
                 </section>
                 </details> : null}
-                {!isChallengePerformanceCompetition && adminSection==="rules" ? <details className="chv-admin-group">
+                {!isChallengePerformanceCompetition && adminSection==="rules" ? <details className="chv-admin-group" open>
                   <summary>RÈGLES ET FORMAT <span>Modifier le BO des rencontres avant l’enregistrement des premiers résultats</span></summary>
                   <section className="mss-admin-rules-section">
                     <div className="mss-admin-hint">BO = nombre maximal de legs/sets. Modifier ce paramètre après les premières rencontres rendrait les résultats incohérents. Les corrections de scores restent accessibles à tout moment.</div>
@@ -7479,7 +7485,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     </div> : null}
                   </section>
                 </details> : null}
-                {(isChallengePerformanceCompetition || adminSection==="participants") ? <details className="chv-admin-group" open={adminPlayerPickerOpen || undefined}>
+                {(isChallengePerformanceCompetition || adminSection==="participants") ? <details className="chv-admin-group" open={!isChallengePerformanceCompetition || adminPlayerPickerOpen || undefined}>
                   <summary >JOUEURS<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Participants et ajout de joueurs</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(255,255,255,.11)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><div><b style={{color:"#4fb4ff",fontSize:11}}>PARTICIPANTS</b><div style={{fontSize:8.5,opacity:.65,marginTop:2}}>{isChallengePerformanceCompetition?"Ajoute les participants au championnat. Ils apparaissent immédiatement dans les objectifs et classements.":"Ajoute les joueurs avant le lancement, ou reconstruis le calendrier tant qu’aucun match n’est terminé."}</div></div><button onClick={()=>setAdminPlayerPickerOpen(v=>!v)} style={{borderRadius:999,border:"1px solid rgba(79,180,255,.4)",background:"rgba(79,180,255,.10)",color:"#fff",padding:"7px 10px",fontWeight:1000}}>+ AJOUTER</button></div>
@@ -7488,7 +7494,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 </section>
                 </details> : null}
 
-                {isOnlineCompetition && canAdmin("invitations") && (isChallengePerformanceCompetition || adminSection==="access") ? <details className="chv-admin-group" >
+                {isOnlineCompetition && canAdmin("invitations") && (isChallengePerformanceCompetition || adminSection==="access") ? <details className="chv-admin-group" open={!isChallengePerformanceCompetition || undefined}>
                   <summary >INSCRIPTIONS ONLINE<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Invitations et demandes d’inscription</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(79,180,255,.18)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
@@ -7532,7 +7538,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 </section>
                 </details> : null}
 
-                {(isCompetitionOwner || canAdmin("admins")) && (isChallengePerformanceCompetition || adminSection==="access") ? <details className="chv-admin-group" >
+                {(isCompetitionOwner || canAdmin("admins")) && (isChallengePerformanceCompetition || adminSection==="access") ? <details className="chv-admin-group" open={!isChallengePerformanceCompetition || undefined}>
                   <summary >ADMINISTRATEURS<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Rôles et permissions</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(255,255,255,.11)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><div><b style={{color:"#ff6b6b",fontSize:11}}>ADMINISTRATEURS</b><div style={{fontSize:8.5,opacity:.65,marginTop:2}}>Le propriétaire peut attribuer des droits différents à chaque administrateur.</div></div><button onClick={()=>setAdminAdminPickerOpen(v=>!v)} style={{borderRadius:999,border:"1px solid rgba(255,107,107,.4)",background:"rgba(255,107,107,.10)",color:"#fff",padding:"7px 10px",fontWeight:1000}}>+ NOMMER</button></div>

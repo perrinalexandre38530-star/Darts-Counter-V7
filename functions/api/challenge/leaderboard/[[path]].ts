@@ -1,3 +1,4 @@
+import {spiderSubmission,isSpiderOnlineTarget} from '../../../../src/lib/spiderOnline.ts';
 // @ts-nocheck
 import {contextMatchesRequest,contextRoomsRequest} from '../../../../src/lib/challengeContextOnlineServer.ts';
 import {legacyOnlineSubmission,legacyOnlineFamilyTarget} from '../../../../src/lib/challengeLegacyOnline.ts';
@@ -287,7 +288,7 @@ function legacyCandidateBetter(next: any, current: any) {
 }
 
 async function importLegacyLeaderboardIfNeeded(env: Env, db: D1Database, identity: Identity, objective: Objective, scopeKey: string) {
-  if (isReplayOnlineTarget(objective.target)) return 0;
+  if (isReplayOnlineTarget(objective.target)||isSpiderOnlineTarget(objective.target)) return 0;
   const key = objectiveKey(objective);
   if (await migrationMarked(db, key, scopeKey)) return 0;
 
@@ -469,7 +470,7 @@ async function submitScope(env: Env, db: D1Database, bucket: R2Bucket | undefine
   const current = await db.prepare(`SELECT * FROM challenge_best_scores WHERE objective_key=?1 AND scope_key=?2 AND user_id=?3 LIMIT 1`)
     .bind(key, scopeKey, userId).first();
 
-  const verifiedChain = input?.stats?.chainEvidenceVersion === 1 || input?.stats?.fishEvidenceVersion === 1 || input?.stats?.impactEvidenceVersion === 1 || input?.stats?.arcadeEvidenceVersion === 1 || input?.stats?.legacyEvidenceVersion === 1;
+  const verifiedChain = input?.stats?.spiderEvidenceVersion === 1 || input?.stats?.chainEvidenceVersion === 1 || input?.stats?.fishEvidenceVersion === 1 || input?.stats?.impactEvidenceVersion === 1 || input?.stats?.arcadeEvidenceVersion === 1 || input?.stats?.legacyEvidenceVersion === 1;
   if (verifiedChain && receipt && current) return {improved:false,bestScore:Number(current.score),playedCount:Number(current.played_count)};
   const mutations = [];
   const write = async (statement) => { mutations.push(statement); };
@@ -754,6 +755,16 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       return json({ok:results.every(r=>r.ok),results,backend:'cloudflare-d1-r2-chain-v1'});
     }
 
+    if(method==='POST' && parts[0]==='spider-submit'){
+      if(!env.USER_DATA_BUCKET)return json({ok:false,code:'challenge_r2_not_configured'},503);
+      const body:any=await request.json().catch(()=>({}));
+      const matchId=safe(body?.matchId).slice(0,160);
+      if(!matchId)return json({ok:false,code:'match_id_required'},400);
+      if(body.expectedUserId!==identity.userId)return json({ok:false,code:'spider_account_changed'},403);
+      const input={...spiderSubmission(body),matchId,displayName:clean(body.displayName,'Joueur')};
+      const result=await submitScope(env,db,env.USER_DATA_BUCKET,identity,input,objectiveFrom(input),'public');
+      return json({ok:true,...result});
+    }
     if (method === 'POST' && parts[0] === 'fish-submit') {
       if (!env.USER_DATA_BUCKET) return json({ok:false,code:'challenge_r2_not_configured'},503);
       const body:any=await request.json().catch(()=>({}));
@@ -836,6 +847,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
     if (method === 'POST' && parts[0] === 'submit') {
       if (!env.USER_DATA_BUCKET) return json({ ok: false, code: 'challenge_r2_not_configured', error: 'Binding R2 USER_DATA_BUCKET manquant.' }, 503);
       const body: any = await request.json().catch(() => ({}));
+      if(lower(body?.target).startsWith('spider-v1-'))return json({ok:false,code:'spider_evidence_required'},400);
+      if(body?.stats?.spiderEvidenceVersion)delete body.stats.spiderEvidenceVersion;
       if(lower(body?.target).startsWith('legacy-v1-'))return json({ok:false,code:'legacy_evidence_required'},400);
       if(body?.stats?.legacyEvidenceVersion)delete body.stats.legacyEvidenceVersion;
       if (lower(body?.target).startsWith('arcade-v1-')) return json({ok:false,code:'arcade_evidence_required'},400);

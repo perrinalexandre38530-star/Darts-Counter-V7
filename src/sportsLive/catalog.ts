@@ -90,6 +90,12 @@ export const SPORT_LIVE_LOCALE_PROFILES: Record<string, SportLiveLocaleProfile> 
 };
 
 const OTHER_SPORT_SOURCES: SportLiveSource[] = [
+  {id:"pingpong-cdamtt",sport:"pingpong",name:"CDAM Tennis de Table",shortName:"CDAM Tennis de Table",description:"Feuilles de résultats des championnats par équipes des Alpes-Maritimes.",kind:"results",regions:["france","francophone","europe"],official:true,countryCode:"FR",homeUrl:"https://www.cdamtt.com/",resultsUrl:"https://www.cdamtt.com/index.php?n1=1&n2=5&n3=1",badges:["CLUBS","SCORES"]},
+  {id:"pingpong-pontarlier",sport:"pingpong",name:"CA Pontarlier Tennis de Table",shortName:"CA Pontarlier Tennis de Table",description:"Résultats d’équipes du club publiés et archivés dans MSS.",kind:"results",regions:["france","francophone","europe"],official:true,countryCode:"FR",homeUrl:"https://pontarlierping.fr/",resultsUrl:"https://pontarlierping.fr/phase-1/",badges:["CLUBS","ARCHIVES"]},
+  {id:"petanque-prono-results",sport:"petanque",name:"Prono Pétanque · résultats",shortName:"Prono Pétanque",description:"Scores de compétition publiés, archivés avec leur provenance ; pas de cotes dans MSS.",kind:"results",regions:["global","france","francophone"],official:false,homeUrl:"https://prono-petanque.com/",resultsUrl:"https://prono-petanque.com/competition/championnat-du-monde-2026-a-khon-kaen-thailande",badges:["ARCHIVES","MONDE"]},
+  {id:"petanque-petanqueland",sport:"petanque",name:"PétanqueLand",shortName:"PétanqueLand",description:"Scores de clubs publiés d’après les tableaux des comités, archivés avec provenance.",kind:"results",regions:["france","francophone","europe"],official:false,homeUrl:"https://www.petanqueland.fr/",badges:["CLUBS","ARCHIVES"]},
+  {id:"pingpong-pongiq",sport:"pingpong",name:"PongIQ · tournois publics",shortName:"PongIQ",description:"Scores de tournois publiés via API ouverte sans clé ; disponibilité vérifiée lors de la collecte.",kind:"results",regions:["global","asia","europe"],official:false,homeUrl:"https://www.pongiq.app/",badges:["API PUBLIQUE","TOURNOIS"]},
+  ...(["pingpong","babyfoot","petanque"] as const).map(sport=>({id:`${sport}-tournamentapp`,sport,name:"Tournament.app · tournois",shortName:"Tournament.app",description:"Rencontres publiques sélectionnées via clé dédiée à cette discipline.",kind:"results" as const,regions:["global","europe"] as SportLiveRegion[],official:false,homeUrl:"https://tournament.app/",accessMode:"api_key" as const,badges:["API","CLUBS"]})),
 
   // FOOTBALL
   {

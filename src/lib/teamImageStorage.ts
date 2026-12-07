@@ -115,7 +115,7 @@ function tryQuotaSafeWrite(key: string, payload: string): boolean {
 export function setJsonWithQuotaRecovery<T>(
   key: string,
   value: T,
-  compact?: (v: T) => T
+  _compact?: (v: T) => T
 ): void {
   if (typeof localStorage === "undefined") return;
 
@@ -123,7 +123,8 @@ export function setJsonWithQuotaRecovery<T>(
   if (tryQuotaSafeWrite(key, first)) return;
 
   // 1) Retire les médias inline lourds via le compacteur fourni par le store.
-  const compacted = compact ? compact(value) : value;
+  // Never discard the only copy of a user image on a synchronous quota retry.
+  const compacted = value;
   const second = packForLocalStorage(compacted);
   if (tryQuotaSafeWrite(key, second)) return;
 
@@ -141,7 +142,7 @@ export function setJsonWithQuotaRecovery<T>(
   try { previous = localStorage.getItem(key); } catch {}
 
   try {
-    if (previous != null) localStorage.removeItem(key);
+    // Keep the previous record intact until a replacement succeeds.
     if (tryQuotaSafeWrite(key, second)) return;
   } catch (err) {
     if (!isStorageQuotaError(err)) throw err;

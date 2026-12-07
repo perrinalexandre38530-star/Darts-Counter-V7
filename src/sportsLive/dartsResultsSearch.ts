@@ -66,7 +66,7 @@ export async function searchDartsResults(filters: DartsResultsFilters, signal?: 
   if (filters.skipLegacy) params.set("skipLegacy","1");
   if (filters.managedCursor) params.set("managedCursor",filters.managedCursor);
   if (filters.skipManaged) params.set("skipManaged","1");
-  params.set("v","286");
+  params.set("v","288");
   if (filters.skipV2) params.set("skipV2","1");
   const res = await fetch(liveEndpoint(`/api/sports-live/${encodeURIComponent(sport)}/results-search?${params.toString()}`), {
     method: "GET", headers: { Accept: "application/json" }, signal,

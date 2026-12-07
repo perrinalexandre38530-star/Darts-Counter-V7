@@ -159,3 +159,5 @@ export async function purgeContextAccountCloud(expectedUserId:string):Promise<vo
  const result=await request<{ok:boolean}>('/context-rooms/purge-account',{method:'POST',body:JSON.stringify({expectedUserId,confirm:true})});
  if(!result.available||!result.data?.ok)throw new Error('Suppression des données Challenge multijoueurs indisponible. Réessaie avant de supprimer ton compte.');
 }
+
+export const submitSpiderCloud=(input:any)=>request<any>('/spider-submit',{method:'POST',body:JSON.stringify(input)});

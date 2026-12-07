@@ -1,4 +1,5 @@
 import React from 'react';
+import {previewAdminChanges} from '../../lib/tournaments/adminChangePreview';
 import type { Tournament, TournamentMatch } from '../../lib/tournaments/types';
 import {
   defaultQualifiedSeedCodes, effectiveMatchRules, roundRuleFor, withRoundVictoryRules, withPlacementVictoryRules, withBracketMatchRules,
@@ -36,6 +37,10 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
   const [phase,setPhase] = React.useState<BracketPhase>('ko');
   const [round,setRound] = React.useState(0);
   const [busy,setBusy] = React.useState(false);
+  const [review,setReview]=React.useState<{label:string; base:TournamentMatch[]; baseTour:Tournament; tournament:Tournament;matches:TournamentMatch[]}|null>(null);
+  const diff=review?previewAdminChanges(review.base,review.matches):null;
+  const reviewRef=React.useRef<HTMLDivElement>(null);
+  React.useEffect(()=>{if(review)reviewRef.current?.focus();},[review]);
   const [draft,setDraft] = React.useState<RoundVictoryRules|null>(null);
   const [entryMode,setEntryMode] = React.useState<string>('all');
   const [bottomCount,setBottomCount] = React.useState(1);
@@ -72,10 +77,16 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
     setConsolationRounds(rep.rounds===2?2:1);
   },[tournament.repechage]);
   const apply = async (label:string, task:()=>{tournament:Tournament,matches:TournamentMatch[]})=>{
-    if(busy)return;
-    setBusy(true);
-    try{const data=task();await onSave(data.tournament,data.matches);onNotice(label+' enregistré.');}
+    if(busy||review)return;
+    try{const data=task();setReview({label,base:matches,baseTour:tournament,...data});}
     catch(e:any){onNotice(`Modification refusée : ${String(e?.message||e)}`);}
+  };
+  const confirmReview=async()=>{
+    if(!review||busy)return;
+    if(review.base!==matches||review.baseTour!==tournament){setReview(null);onNotice('Le tournoi a changé. Prépare de nouveau la modification.');return;}
+    setBusy(true);
+    try{await onSave(review.tournament,review.matches);onNotice(review.label+' enregistré.');setReview(null);}
+    catch(e:any){onNotice(`Modification refusée : ${String(e?.message||e)}`);setReview(null);}
     finally{setBusy(false);}
   };
   const phasePlaying=relevant.some(manualMatch);
@@ -141,6 +152,14 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
   const values=draft||rule;
 
   return <section className="mss-admin-advanced" aria-label="Configuration avancée du tournoi">
+    {review&&diff&&<div ref={reviewRef} tabIndex={-1} className="mss-admin-p49-review" role="region" aria-label="Prévisualisation de modification">
+      <h3>Vérifier avant enregistrement</h3><strong>{review.label}</strong>
+      <div className="mss-admin-p49-summary"><div><small>INCHANGÉS</small><strong>{diff.unchanged}</strong></div><div><small>MODIFIÉS</small><strong>{diff.changed.length}</strong></div><div><small>AJOUTÉS</small><strong>{diff.added.length}</strong></div><div><small>RETIRÉS</small><strong>{diff.removed.length}</strong></div></div>
+      {!diff.changed.length&&!diff.added.length&&!diff.removed.length&&<p>Modification des paramètres du tournoi, sans changement des rencontres.</p>}
+      <div className="mss-admin-p49-review-list">{([['Modifié',diff.changed],['Ajouté',diff.added],['Retiré',diff.removed]] as const).flatMap(([label,rows])=>rows.map(m=><div key={`${label}-${m.id}`}><small>{label} · Tour {m.roundIndex+1}</small><span>{nameOf(m.aPlayerId)} — {nameOf(m.bPlayerId)}</span>{label==='Modifié'&&(()=>{const old=review.base.find(x=>x.id===m.id);return old?<small>Avant : {nameOf(old.aPlayerId)} — {nameOf(old.bPlayerId)} · Tour {old.roundIndex+1}</small>:null;})()}</div>))}</div>
+      <div className="mss-admin-p49-review-actions"><button type="button" disabled={busy} onClick={()=>setReview(null)}>ANNULER</button><button type="button" disabled={busy} className="mss-admin-advanced-save" onClick={()=>void confirmReview()}>CONFIRMER ET ENREGISTRER</button></div>
+    </div>}
+    <fieldset className="mss-admin-p49-edit-fields" disabled={!!review||busy}>
     <div className="mss-admin-advanced-heading"><strong>CONFIGURATION AVANCÉE DES PHASES</strong><span>Règles par tour · tirages manuels · admissions en consolante</span></div>
     <div className="mss-admin-phase-switch" aria-label="Outils du tableau">{([['draw','Tours & rencontres'],['admission','Admissions & réparation'],['placement','Matchs de classement']] as const).map(([key,label])=><button type="button" key={key} className={tool===key?'active':''} onClick={()=>{setTool(key);if(key==='admission')setPhase('repechage');}} disabled={key==='admission'&&!tournament.repechage?.enabled}>{label}</button>)}</div>
     <div className="mss-admin-phase-switch" role="group" aria-label="Choix de la phase">
@@ -191,7 +210,7 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
         <div className="mss-admin-advanced-match-list">
           {phase==='repechage' && tournament.repechage?.format==='round_robin' ? <p>Consolante en championnat : l’ordre des rencontres est généré avec tous les participants retenus. Pour changer les adversaires d’une rencontre précise, utilise le calendrier.</p> : null}
           {roundMatches.map((match,index)=><div className="mss-admin-advanced-fixture" key={String(match.id)}>
-            <strong>Match {index+1} {manualMatch(match)?'· joué':''}</strong>
+            <div className="mss-admin-p49-fixture-title"><strong>Match {index+1} {manualMatch(match)?'· joué':''}</strong>{canEditResults&&onEditMatch&&[match.aPlayerId,match.bPlayerId].every(id=>id&&id!=='__BYE__'&&id!=='__TBD__')&&<button type="button" onClick={()=>onEditMatch(match)}>{match.status==='done'?'Corriger le score':'Saisir le score'}</button>}</div>
             <div className="mss-admin-advanced-fixture-sides">{renderSide(match,'a',index)}<span>VS</span>{renderSide(match,'b',index)}</div>
             <div className="mss-admin-advanced-rules"><label>BO individuel<select disabled={!canChangeRules||busy||match.status!=='pending'} value={effectiveMatchRules(tournament,match).bestOf} onChange={e=>void apply('Format individuel',()=>({tournament:withBracketMatchRules(tournament,match,{bestOf:Number(e.target.value)}),matches}))}>{[1,3,5,7,9,11,13,15].map(n=><option key={n} value={n}>BO{n}</option>)}</select></label><label>Unité<select disabled={!canChangeRules||busy||match.status!=='pending'} value={effectiveMatchRules(tournament,match).unit} onChange={e=>void apply('Unité individuelle',()=>({tournament:withBracketMatchRules(tournament,match,{unit:e.target.value as 'legs'|'sets'}),matches}))}><option value="legs">Legs</option><option value="sets">Sets</option></select></label>{tournament.meta?.bracketMatchVictoryRules?.[match.id]&&<button type="button" disabled={!canChangeRules||busy||match.status!=='pending'} onClick={()=>void apply('Format du tour restauré',()=>({tournament:withBracketMatchRules(tournament,match,null),matches}))}>Rétablir les règles du tour</button>}</div>
           </div>)}
@@ -249,5 +268,6 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
         </div>)}
       </div>:null}
     </section> : null}
+    </fieldset>
   </section>;
 }

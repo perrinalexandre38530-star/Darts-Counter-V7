@@ -1,3 +1,4 @@
+import DurableTeamLogo from "../components/DurableTeamLogo";
 import { FloatingProfileChoices } from "../components/ProfileFilterBar";
 import KidsEntry from "../kids/KidsEntry";
 import ExternalAccountsPanel from "../components/matchConnect/ExternalAccountsPanel";
@@ -7661,8 +7662,7 @@ function LocalProfileTeamBadges({ profileId, accent }: { profileId: string; acce
   return (
     <div title={assigned.map((team) => team.name).join(" · ")} style={{ minHeight: 24, display: "flex", justifyContent: "center", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
       {assigned.slice(0, 4).map((team) => {
-        const src = String(team.logoDataUrl || team.logoUrl || team.avatarUrl || team.imageUrl || "").trim();
-        return <span key={team.id} style={{ width: 23, height: 23, borderRadius: "50%", overflow: "hidden", border: `1px solid ${accent}88`, background: "rgba(0,0,0,.45)", display: "grid", placeItems: "center", fontSize: 8, fontWeight: 950 }}>{src ? <img src={src} alt={team.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : String(team.name || "T").slice(0, 2).toUpperCase()}</span>;
+        return <span key={team.id} style={{ width: 23, height: 23, borderRadius: "50%", overflow: "hidden", border: `1px solid ${accent}88`, background: "rgba(0,0,0,.45)", display: "grid", placeItems: "center", fontSize: 8, fontWeight: 950 }}><DurableTeamLogo team={team} /></span>;
       })}
       {assigned.length > 4 ? <span style={{ fontSize: 9, fontWeight: 900 }}>+{assigned.length - 4}</span> : null}
     </div>
