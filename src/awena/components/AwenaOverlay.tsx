@@ -358,7 +358,9 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
       if(!header){setCompetitionDock(null);return;}
       const r=header.getBoundingClientRect();
       setCompetitionDock(prev=>{
-        const top=Math.round(r.bottom-76);
+        const back=header.querySelector<HTMLElement>(".mss-competition-header-back");
+        const b=back?.getBoundingClientRect();
+        const top=Math.round((b ? b.top+b.height/2 : r.top+r.height/2)-45);
         const right=Math.max(0,Math.round(window.innerWidth-r.right+8));
         return prev?.top===top&&prev?.right===right?prev:{top,right};
       });

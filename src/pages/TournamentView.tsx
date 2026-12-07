@@ -842,7 +842,7 @@ function matchPhaseLabel(m: any, viewKind: string, koRoundsCount: number) {
   if (phase === "placement") {
     const rank = Number(m?.placementRank || 3);
     const round = Number(m?.roundIndex || 0);
-    return `Classement ${rank}e place · T${round+1}`;
+    return `${m?.placementPhase === "repechage" ? "Consolante · " : ""}Classement ${rank}e place · T${round+1}`;
   }
   if (viewKind.includes("ko") || viewKind === "groups_ko") {
     const r = typeof m?.roundIndex === "number" ? m.roundIndex : 0;
@@ -7064,11 +7064,11 @@ async function createSyntheticHistoryForSimulation(args: any) {
                       <TournamentBracketStrip key={`main-${bracketSub}`} matches={koMatches.filter((m:any)=>!isVoidByeMatch(m))}
                         playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails}
                         accent={TAB_COLORS.bracket} sport={getTournamentSport(tour)} compact={bracketSub === "view"} tournament={tour as any}/>
-                      {byPhase.placement.length > 0 ? <div className="mss-comp-placement-brackets">
+                      {byPhase.placement.filter((m:any)=>(m.placementPhase||"ko")==="ko").length > 0 ? <div className="mss-comp-placement-brackets">
                         <h3 style={{color:'#ffd98b',margin:'16px 0 8px',fontSize:14}}>MATCHS DE CLASSEMENT</h3>
-                        {Array.from(new Set(byPhase.placement.map((m:any)=>Number(m.placementRank||0)))).sort((a,b)=>a-b).map(rank=><section key={rank} style={{marginBottom:15}}>
+                        {Array.from(new Set(byPhase.placement.filter((m:any)=>(m.placementPhase||"ko")==="ko").map((m:any)=>Number(m.placementRank||0)))).sort((a,b)=>a-b).map(rank=><section key={rank} style={{marginBottom:15}}>
                           <div style={{fontWeight:900,fontSize:12,color:'#ffd98b',marginBottom:7}}>Classement · {rank}e place</div>
-                          <TournamentBracketStrip matches={byPhase.placement.filter((m:any)=>Number(m.placementRank)===rank)}
+                          <TournamentBracketStrip matches={byPhase.placement.filter((m:any)=>(m.placementPhase||"ko")==="ko").filter((m:any)=>Number(m.placementRank)===rank)}
                             playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails}
                             accent="#ffd98b" sport={getTournamentSport(tour)} compact tournament={tour as any}/>
                         </section>)}
@@ -7103,6 +7103,15 @@ async function createSyntheticHistoryForSimulation(args: any) {
                       <TournamentBracketStrip key={`consolante-${repechageSub}`} matches={rep} playersById={playersById}
                         getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails} accent={TAB_COLORS.repechage}
                         sport={getTournamentSport(tour)} compact={repechageSub === "view"} tournament={tour as any}/>
+                      {byPhase.placement.filter((m:any)=>m.placementPhase==="repechage").length > 0 ? <div className="mss-comp-placement-brackets">
+                        <h3 style={{color:'#ffd98b',margin:'16px 0 8px',fontSize:14}}>MATCHS DE CLASSEMENT — CONSOLANTE</h3>
+                        {Array.from(new Set(byPhase.placement.filter((m:any)=>m.placementPhase==="repechage").map((m:any)=>Number(m.placementRank||0)))).sort((a,b)=>a-b).map(rank=><section key={rank} style={{marginBottom:15}}>
+                          <div style={{fontWeight:900,fontSize:12,color:'#ffd98b',marginBottom:7}}>Classement · {rank}e place</div>
+                          <TournamentBracketStrip matches={byPhase.placement.filter((m:any)=>m.placementPhase==="repechage").filter((m:any)=>Number(m.placementRank)===rank)}
+                            playersById={playersById} getScore={getScoreForAnyMatch} onOpenMatch={onOpenMatchDetails}
+                            accent="#ffd98b" sport={getTournamentSport(tour)} compact tournament={tour as any}/>
+                        </section>)}
+                      </div> : null}
                     </div>;
                   })()}
                 </div>

@@ -24,8 +24,8 @@ function originKeyOf(match:TournamentMatch, side:'a'|'b'): string {
   return feeder ? `loser:${feeder}` : `player:${String(side === 'a' ? match.aPlayerId : match.bPlayerId)}`;
 }
 
-export function defaultThirdPlaceSources(matches:TournamentMatch[]): TournamentMatch[] {
-  const ko = matches.filter(m => m.phase === 'ko');
+export function defaultThirdPlaceSources(matches:TournamentMatch[], phase: "ko" | "repechage" = "ko"): TournamentMatch[] {
+  const ko = matches.filter(m => m.phase === phase);
   const rounds = Array.from(new Set(ko.map(m => Number(m.roundIndex)))).sort((a,b)=>a-b);
   if (rounds.length < 2) return [];
   const semifinal = ko.filter(m => Number(m.roundIndex) === rounds[rounds.length-2]);
@@ -34,7 +34,7 @@ export function defaultThirdPlaceSources(matches:TournamentMatch[]): TournamentM
 
 export function createManualPlacementMatch(
   tournament: Tournament, matches: TournamentMatch[], rank: number,
-  a: PlacementOrigin, b: PlacementOrigin, stamp=Date.now()
+  a: PlacementOrigin, b: PlacementOrigin, stamp=Date.now(), phase: "ko" | "repechage" = "ko"
 ): TournamentMatch[] {
   if (!Number.isInteger(rank) || rank < 3 || rank > 128) throw new Error('Choisis une place comprise entre 3 et 128.');
   if (!a.id || !b.id || originKey(a) === originKey(b)) throw new Error('Sélectionne deux participants ou deux matchs sources différents.');
@@ -46,19 +46,19 @@ export function createManualPlacementMatch(
       return origin.id;
     }
     const source=byId.get(origin.id);
-    if (!source || source.phase !== 'ko') throw new Error('La source doit être une rencontre de phase finale existante.');
+    if (!source || source.phase !== phase) throw new Error('La source doit être une rencontre de la phase sélectionnée.');
     return loserFromMatch(source);
   };
   const idA=validate(a), idB=validate(b);
   if (idA !== TBD && idB !== TBD && idA === idB) throw new Error('Un joueur ne peut pas affronter lui-même.');
   const pair=[originKey(a),originKey(b)].sort().join('|');
-  if (matches.some(m=>m.phase==='placement' && [originKeyOf(m,'a'),originKeyOf(m,'b')].sort().join('|')===pair))
+  if (matches.some(m=>m.phase==='placement' && (m.placementPhase || 'ko')===phase && [originKeyOf(m,'a'),originKeyOf(m,'b')].sort().join('|')===pair))
     throw new Error('Ce match de classement existe déjà.');
-  const stageIndex=tournament.stages.length + rank;
+  const stageIndex=tournament.stages.length + rank + (phase==='repechage'?128:0);
   const orderIndex=Math.max(-1,...matches.filter(m=>m.phase==='placement'&&m.stageIndex===stageIndex).map(m=>Number(m.orderIndex)||0))+1;
   const created: TournamentMatch & { manuallyAdded:boolean }={
     id:`placement_manual_${stamp.toString(36)}_${Math.random().toString(36).slice(2,9)}`,
-    tournamentId:tournament.id,phase:'placement',placementRank:rank,
+    tournamentId:tournament.id,phase:'placement',placementRank:rank,placementPhase:phase,
     stageIndex,groupIndex:-1,roundIndex:0,orderIndex,
     aPlayerId:idA,bPlayerId:idB,aFromLoserMatchId:a.type==='loser'?a.id:null,
     bFromLoserMatchId:b.type==='loser'?b.id:null,

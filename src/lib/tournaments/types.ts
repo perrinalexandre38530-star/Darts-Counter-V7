@@ -443,6 +443,7 @@ export type TournamentMatch = {
   bFromLoserMatchId?: string | null;
   /** 3, 5, 9… for optional classification brackets. */
   placementRank?: number | null;
+  placementPhase?: "ko" | "repechage";
 
   // ✅ (optionnel) pour filtrer/afficher
   phase?: StageRole;

@@ -18,13 +18,17 @@ export type RoundVictoryRules = {
 export function roundRuleFor(tour: Tournament | null | undefined, match: any): Partial<RoundVictoryRules> {
   const phase = String(match?.phase || '') as BracketPhase;
   const round = Math.max(0, Number(match?.roundIndex || 0));
+  if (phase as string === 'placement') {
+    const custom = (tour as any)?.meta?.placementVictoryRules?.[String(match?.id || '')];
+    if (custom && typeof custom === 'object') return custom;
+  }
   const value = (tour as any)?.meta?.roundVictoryRules?.[phase]?.[String(round)];
   return value && typeof value === 'object' ? value : {};
 }
 
 export function effectiveMatchRules(tour: Tournament | null | undefined, match: any): RoundVictoryRules {
   const rules = (tour as any)?.game?.rules || {};
-  const consolation = String(match?.phase || '') === 'repechage' && (tour as any)?.viewKind !== 'double_ko'
+  const consolation = (String(match?.phase || '') === 'repechage' || match?.placementPhase === 'repechage') && (tour as any)?.viewKind !== 'double_ko'
     ? (tour as any)?.repechage || {} : {};
   const override = roundRuleFor(tour, match);
   const time = consolation.timeVictory || {};
@@ -36,7 +40,7 @@ export function effectiveMatchRules(tour: Tournament | null | undefined, match: 
   const bestOf = Number(override.bestOf || consolation.bestOf || rules.bestOf || (tour as any)?.game?.bestOf || 1);
   const timerMode = override.timerMode || (baseTime.enabled ? 'custom' : 'off');
   const fm = String(override.finishMode || consolation.finishMode || 'inherit');
-  const unit = String(override.unit || 'sets');
+  const unit = String(override.unit || rules.roundUnit || 'sets');
   return {
     bestOf: [1,3,5,7,9,11,13,15].includes(bestOf) ? bestOf : 1,
     unit: unit === 'legs' ? 'legs' : 'sets',
@@ -220,4 +224,13 @@ export function swapQualifiedSeedCodes(tour:Tournament, matches:TournamentMatch[
     m.updatedAt=Date.now();
   });
   return {tournament,matches:next};
+}
+
+export function withPlacementVictoryRules(tour: Tournament, match: TournamentMatch, patch: Partial<RoundVictoryRules>): Tournament {
+  if (match.phase !== 'placement' || match.status !== 'pending' || match.winnerId || match.historyMatchId) throw new Error('Format protégé : rencontre commencée ou terminée.');
+  const next = {...effectiveMatchRules(tour,match), ...patch};
+  // Reuse the same validation as the standard round editor.
+  withRoundVictoryRules(tour, 'ko', 0, next);
+  const meta = (tour as any).meta || {};
+  return {...tour, meta:{...meta, placementVictoryRules:{...meta.placementVictoryRules,[match.id]:next}}, updatedAt:Date.now()};
 }

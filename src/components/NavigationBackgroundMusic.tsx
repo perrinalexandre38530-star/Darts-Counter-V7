@@ -1,5 +1,6 @@
 import React from "react";
-import { parseMusicPlaylist, MUSIC_PROVIDER_NAMES, type ExternalMusicProvider } from "../lib/externalMusic";
+import AudioSettingsPanel from "./settings/AudioSettingsPanel";
+import { parseMusicPlaylist, MUSIC_PROVIDER_NAMES } from "../lib/externalMusic";
 import { useAudio } from "../contexts/AudioContext";
 import { useAwenaOptional } from "../awena/AwenaProvider";
 import { useTheme } from "../contexts/ThemeContext";
@@ -82,7 +83,7 @@ export default function NavigationBackgroundMusic({
   route: string;
   gameplayActive?: boolean;
 }) {
-  const { muted, setMuted } = useAudio();
+  const { muted } = useAudio();
   const awena = useAwenaOptional();
   const { theme } = useTheme();
   // Training shares one route for its menu and active exercise. Do not silence
@@ -91,9 +92,21 @@ export default function NavigationBackgroundMusic({
   const zone = navigationMusicZoneForRoute(route, gameplayActive || (route === "training_mode" && trainingPlayActive));
   const [prefs, setPrefs] = React.useState<AudioPreferences>(() => getAudioPreferences());
   const [musicPanelOpen,setMusicPanelOpen]=React.useState(false);
-  const [quickProvider,setQuickProvider]=React.useState<ExternalMusicProvider>("youtube");
-  const [quickLink,setQuickLink]=React.useState("");
-  const [quickError,setQuickError]=React.useState(false);
+  const [headerDock,setHeaderDock]=React.useState<{top:number;right:number}|null>(null);
+  React.useEffect(()=>{
+    if(route!=="tournament_view"){setHeaderDock(null);return;}
+    const update=()=>{
+      const back=document.querySelector<HTMLElement>('.mss-competition-full-header .mss-competition-header-back');
+      const header=back?.closest<HTMLElement>('.mss-competition-full-header');
+      if(!back||!header){setHeaderDock(null);return;}
+      const b=back.getBoundingClientRect(),h=header.getBoundingClientRect();
+      const next={top:Math.round(b.top+b.height/2-20),right:Math.round(window.innerWidth-h.right+74)};
+      setHeaderDock(old=>old?.top===next.top&&old?.right===next.right?old:next);
+    };
+    const observer=new MutationObserver(update);observer.observe(document.body,{childList:true,subtree:true});
+    const frame=requestAnimationFrame(update);window.addEventListener('resize',update);window.addEventListener('scroll',update,true);
+    return ()=>{observer.disconnect();cancelAnimationFrame(frame);window.removeEventListener('resize',update);window.removeEventListener('scroll',update,true);};
+  },[route]);
   const [nowPlaying, setNowPlaying] = React.useState<NowPlayingBanner | null>(null);
   const [nowPlayingVisible, setNowPlayingVisible] = React.useState(false);
 
@@ -648,20 +661,11 @@ export default function NavigationBackgroundMusic({
   const text = theme.text ?? "#ffffff";
 
   return (<>
-    {zone ? <div style={{position:"fixed",zIndex:10051,top:"calc(env(safe-area-inset-top, 0px) + 44px)",right:8,display:"flex",gap:4}}>
-      <button type="button" aria-label={audioOn?"Couper la musique / Mute music":"Activer la musique / Enable music"} aria-pressed={!audioOn} disabled={muted} onClick={()=>updateAudioPreferences({navigationMusicEnabled:!prefs.navigationMusicEnabled})} style={{borderRadius:999,minWidth:34,minHeight:34,color:text,background:panel,border:`1px solid ${accent}88`}}>{audioOn?"♫":"♪ ×"}</button>
-      <button type="button" aria-label={muted?"Réactiver le son / Unmute all":"Couper tout le son / Mute all"} aria-pressed={muted} onClick={()=>setMuted(!muted)} style={{borderRadius:999,minWidth:34,minHeight:34,color:text,background:panel,border:`1px solid ${accent}88`}}>{muted?"🔇":"🔊"}</button>
-      <button type="button" aria-label="Playlist / Music player" aria-expanded={musicPanelOpen} onClick={()=>setMusicPanelOpen(v=>!v)} style={{borderRadius:999,minHeight:34,padding:"0 9px",color:text,background:panel,border:`1px solid ${accent}88`}}>{MUSIC_PROVIDER_NAMES[prefs.musicProvider]} ▾</button>
-    </div>:null}
-    {zone && musicPanelOpen ? <section aria-label="Music player" style={{position:"fixed",zIndex:10052,right:8,top:"calc(env(safe-area-inset-top, 0px) + 84px)",width:"min(370px, calc(100vw - 16px))",maxHeight:"calc(100dvh - 150px)",overflowY:"auto",padding:10,borderRadius:14,background:panel,color:text,border:`1px solid ${accent}88`,boxShadow:"0 8px 24px #0008"}}>
+    {zone && (route!=="tournament_view" || headerDock) ? <button type="button" aria-label="Audio" title="Audio" aria-expanded={musicPanelOpen} onClick={()=>setMusicPanelOpen(v=>!v)} style={{position:"fixed",zIndex:30041,top:headerDock?.top??"calc(env(safe-area-inset-top, 0px) + 44px)",right:headerDock?.right??8,width:40,height:40,borderRadius:"50%",color:text,background:panel,border:`1px solid ${accent}88`,fontSize:20,cursor:"pointer"}}>{muted?"🔇":"🔊"}</button>:null}
+    {zone && musicPanelOpen ? <section aria-label="Music player" style={{position:"fixed",zIndex:30049,right:8,top:headerDock ? headerDock.top+44 : "calc(env(safe-area-inset-top, 0px) + 84px)",width:"min(370px, calc(100vw - 16px))",maxHeight:"calc(100dvh - 150px)",overflowY:"auto",padding:10,borderRadius:14,background:panel,color:text,border:`1px solid ${accent}88`,boxShadow:"0 8px 24px #0008"}}>
       <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center",marginBottom:8}}><strong>{MUSIC_PROVIDER_NAMES[prefs.musicProvider]}</strong><button type="button" onClick={()=>setMusicPanelOpen(false)} aria-label="Fermer / Close">×</button></div>
       {external ? <>{showExternal ? <iframe key={external.embed} title={`${MUSIC_PROVIDER_NAMES[prefs.musicProvider]} playlist`} src={external.embed} width="100%" height={prefs.musicProvider==="youtube"?220:352} style={{border:0,borderRadius:8,display:"block"}} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/> : <p>Musique coupée / Music off</p>}<a href={external.url} target="_blank" rel="noopener noreferrer" style={{color:accent}}>Ouvrir sur {MUSIC_PROVIDER_NAMES[prefs.musicProvider]} / Open service</a><p style={{fontSize:11}}>Le bouton fermer arrête le lecteur intégré. / Closing stops the embedded player.</p><button type="button" onClick={()=>updateAudioPreferences({musicProvider:"mss"})}>Playlist MSS</button></>:<p style={{fontSize:12}}>MSS · {nowPlaying?.title || "—"}<br/>Settings → Audio → Playlist</p>}
-      <details style={{marginTop:8}}><summary style={{cursor:"pointer"}}>Charger une playlist / Load a playlist</summary><div style={{display:"grid",gap:6,marginTop:6}}>
-      <select aria-label="Service musical" value={quickProvider} onChange={e=>{const p=e.target.value as ExternalMusicProvider;setQuickProvider(p);setQuickLink(prefs.externalPlaylists[p]||"");setQuickError(false);}}>{(["youtube","spotify","deezer"] as const).map(p=><option key={p} value={p}>{MUSIC_PROVIDER_NAMES[p]}</option>)}</select>
-      <input type="url" aria-label="Lien de playlist" placeholder="https://…" value={quickLink} onChange={e=>{setQuickLink(e.target.value);setQuickError(false);}}/>
-      <button type="button" onClick={()=>{const parsed=parseMusicPlaylist(quickProvider,quickLink||prefs.externalPlaylists[quickProvider]);if(!parsed){setQuickError(true);return;}updateAudioPreferences({musicProvider:quickProvider,externalPlaylists:{...prefs.externalPlaylists,[quickProvider]:parsed.url}});setQuickError(false);}}>Utiliser / Use</button>
-      {quickError?<small role="alert">Lien complet de playlist requis / Full playlist URL required.</small>:null}
-      <button type="button" onClick={()=>updateAudioPreferences({musicProvider:"mss"})}>MSS</button></div></details>
+      <AudioSettingsPanel/>
     </section>:null}
     {nowPlaying ? <div
       aria-live="polite"
