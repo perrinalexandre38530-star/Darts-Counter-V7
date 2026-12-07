@@ -2,7 +2,7 @@ import React from "react";
 import cricketDartSvg from "../ui_assets/cricket-dart.svg";
 import reviveOffSkullPng from "../ui_assets/killer-revive-off-skull.png";
 
-export type MssSelectorIcon = "players" | "profiles" | "bots" | "teams" | "manage" | "manual-team" | "saved-teams" | "shuffle" | "bot-teams" | "add-team" | "plus" | "random-order" | "alternate-order" | "manual-order" | "bull-order" | "manual-pick" | "dart-throw" | "damage-one" | "damage-multiplier" | "toggle-on" | "toggle-off" | "revive-off" | "revive-once" | "revive-all-once" | "revive-unlimited";
+export type MssSelectorIcon = "filter-usage" | "filter-az" | "filter-search" | "filter-list" | "filter-alphabet" | "filter-level" | "players" | "profiles" | "bots" | "teams" | "manage" | "manual-team" | "saved-teams" | "shuffle" | "bot-teams" | "add-team" | "plus" | "random-order" | "alternate-order" | "manual-order" | "bull-order" | "manual-pick" | "dart-throw" | "damage-one" | "damage-multiplier" | "toggle-on" | "toggle-off" | "revive-off" | "revive-once" | "revive-all-once" | "revive-unlimited";
 
 /** Barre de sélection MSS : iconographie sobre type BottomNav, sans texte visible. */
 export default function MssSelectorIconButton({
@@ -16,6 +16,12 @@ export default function MssSelectorIconButton({
   disabled?: boolean;
 }) {
   const paths: Record<MssSelectorIcon, React.ReactNode> = {
+    "filter-usage": <><path d="M4 19V12M10 19V8M16 19V4M3 21h18"/><path d="m17 4 3 3"/></>,
+    "filter-az": <><path d="M3 11 7 3l4 8M5 8h4M3 15h8l-8 6h8M17 3v18m-3-3 3 3 3-3"/></>,
+    "filter-search": <><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></>,
+    "filter-list": <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6 8h8M6 12h8M6 16h8m3-5 2 2 2-2"/></>,
+    "filter-alphabet": <><path d="M3 18 8 5l5 13M5 13h6M16 6h5M16 12h5M16 18h5"/></>,
+    "filter-level": <><path d="m12 3 2.8 6 6.7.7-5 4.5 1.4 6.5-5.9-3.3-5.9 3.3 1.4-6.5-5-4.5 6.7-.7Z"/></>,
     players: <><circle cx="12" cy="7.5" r="3.2"/><path d="M5.5 20v-1.8A6.5 6.5 0 0 1 12 11.7a6.5 6.5 0 0 1 6.5 6.5V20"/></>,
     profiles: <><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M5 17c0-2 1.6-3 4-3s4 1 4 3M15 9h4M15 13h4"/></>,
     bots: <><rect x="4" y="6" width="16" height="14" rx="3"/><path d="M12 6V3M9 3h6"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><path d="M9 16h6M4 11H2M20 11h2"/></>,

@@ -17,6 +17,7 @@ import { PageAdBanner } from "../monetization/AdSlot";
 import { STORE_PACKS } from "../monetization/catalog";
 import { monetizationUiText } from "../i18n/monetizationUiLiteralRegistry";
 import { SaveToast } from "../components/ui/SaveToast";
+import MssSelectorIconButton, { type MssSelectorIcon } from "../components/MssSelectorIconButton";
 import ProfileAvatar from "../components/ProfileAvatar";
 import AvatarLite from "../components/profile/AvatarLite";
 import BackDot from "../components/BackDot";
@@ -117,7 +118,7 @@ import { useStableProfiles } from "../hooks/useStableProfiles";
 import { useBackgroundRestoreState } from "../lib/backgroundRestore";
 import { scheduleRuntimeIdle } from "../lib/runtimePerformance";
 import { createCooperativeYielder } from "../lib/mainThreadYield";
-import { profileAvatarMediaKey, readLocalUserMediaFallback, resolveUserMediaFallback } from "../lib/userMediaFallback";
+import { captureUserMediaFallback, profileAvatarMediaKey, readLocalUserMediaFallback, resolveUserMediaFallback } from "../lib/userMediaFallback";
 import { resolveRuntimeMediaUrl } from "../lib/serverConfig";
 import { buildFitProfileSummary, fitSessionsForProfile, formatVolume as formatFitVolume, loadFitSessions } from "../fit/fitStore";
 
@@ -2442,6 +2443,7 @@ export default function Profiles({
       avatarUpdatedAt: nowTs,
     });
 
+    await captureUserMediaFallback(profileAvatarMediaKey(id), src, { kind: "profile_avatar", updatedAt: nowTs, mirrorR2: false, mirrorAccount: false });
     void mirrorAvatarFallbackToR2(id, src, { avatarUpdatedAt: nowTs })
       .catch((error) => console.warn("[Profiles] gallery avatar R2 mirror skipped", error));
 
@@ -2745,6 +2747,7 @@ export default function Profiles({
 
     // Le miroir R2 est optionnel : un changement d'avatar local ne doit jamais
     // sembler échouer simplement parce que R2 n'est pas la destination active.
+    await captureUserMediaFallback(profileAvatarMediaKey(id), thumbDataUrl, { kind: "profile_avatar", updatedAt: now, mirrorR2: false, mirrorAccount: false });
     void mirrorAvatarFallbackToR2(id, thumbDataUrl, { avatarUpdatedAt: now })
       .catch(() => undefined);
 
@@ -3095,6 +3098,7 @@ ANNULER : créer un nouveau profil distinct portant le même nom.`
         avatarCastDataUrl: avatarVariants?.castDataUrl || avatarDataUrl,
         avatarUpdatedAt: now,
       });
+      await captureUserMediaFallback(profileAvatarMediaKey(p.id), avatarDataUrl, { kind: "profile_avatar", updatedAt: now, mirrorR2: false, mirrorAccount: false });
       void mirrorAvatarFallbackToR2(p.id, avatarVariants?.thumbDataUrl || avatarDataUrl, { avatarUpdatedAt: now })
         .catch((error) => console.warn("[Profiles] new profile avatar R2 mirror skipped", error));
       try {
@@ -7428,7 +7432,7 @@ function getLocalGridAvatarImmediate(profile: any): string {
   ) return cachedResolved.src;
 
   const fast: any = id ? getAvatarCacheFast(id) : null;
-  const fastCandidates = [fast?.avatarThumbDataUrl, fast?.avatarDataUrl, fast?.avatarUrl];
+  const fastCandidates = Number(fast?.avatarUpdatedAt || 0) >= revision ? [fast?.avatarThumbDataUrl, fast?.avatarDataUrl, fast?.avatarUrl] : [];
   for (const candidate of fastCandidates) {
     const src = normalizeLocalGridAvatarSrc(candidate);
     if (!src || localGridAvatarWasFailed(id, src)) continue;
@@ -7437,7 +7441,7 @@ function getLocalGridAvatarImmediate(profile: any): string {
 
   // IMPORTANT : ne jamais envoyer immédiatement une photo base64 pleine résolution
   // aux 9 <img> de la grille. Les URLs/asset légers restent autorisés au premier paint.
-  const directLight = [profile?.avatarUrl, profile?.avatarPath, profile?.photoUrl, profile?.avatar];
+  const directLight = [profile?.avatarThumbDataUrl, profile?.avatarDataUrl, profile?.avatarUrl, profile?.avatarPath, profile?.photoUrl, profile?.avatar];
   for (const candidate of directLight) {
     const src = normalizeLocalGridAvatarSrc(candidate);
     if (!src || localGridAvatarWasFailed(id, src)) continue;
@@ -7556,9 +7560,7 @@ function LocalProfileGridAvatar({ profile, size = 76 }: { profile: any; size?: n
   React.useEffect(() => {
     let cancelled = false;
     const nextImmediate = getLocalGridAvatarImmediate(profile);
-    setSrc(nextImmediate);
-    setLoaded(false);
-    setBroken(false);
+    if (nextImmediate && nextImmediate !== src) { setSrc(nextImmediate); setLoaded(false); setBroken(false); }
     if (nextImmediate) return () => { cancelled = true; };
     void loadLocalGridAvatar(profile).then((next) => {
       if (!cancelled && next) setSrc(next);
@@ -7568,20 +7570,23 @@ function LocalProfileGridAvatar({ profile, size = 76 }: { profile: any; size?: n
 
   React.useEffect(() => {
     if (typeof window === "undefined") return;
-    const refresh = () => {
+    let cancelled = false;
+    const refresh = (event: Event) => {
+      const target = String((event as CustomEvent).detail?.profileId || "");
+      if (target && target !== id) return;
       localGridAvatarResolved.delete(id);
       localGridAvatarFailed.delete(id);
       void loadLocalGridAvatar(profile).then((next) => {
-        if (next) {
+        if (!cancelled && next) {
+          setSrc(previous => previous === next ? previous : next);
           setBroken(false);
-          setLoaded(false);
-          setSrc(next);
         }
       });
     };
     window.addEventListener("dc:profile-avatar-updated", refresh as EventListener);
     window.addEventListener("dc-user-media-restored", refresh as EventListener);
     return () => {
+      cancelled = true;
       window.removeEventListener("dc:profile-avatar-updated", refresh as EventListener);
       window.removeEventListener("dc-user-media-restored", refresh as EventListener);
     };
@@ -7648,6 +7653,7 @@ function LocalProfileGridCard({
   sportKey,
   showStars,
   disabledStats,
+  level,
   favoriteDartSet,
   onClick,
 }: {
@@ -7656,24 +7662,15 @@ function LocalProfileGridCard({
   sportKey: string;
   showStars: boolean;
   disabledStats: boolean;
+  level: number;
   favoriteDartSet?: DartSet | null;
   onClick: () => void;
 }) {
   // La grille doit être instantanée : aucun scan History/StatsHub par carte.
   // Les stats détaillées restent calculées dans la fiche du profil ; ici on lit
   // uniquement une valeur déjà en mémoire / déjà embarquée dans le profil.
-  const avg3 = React.useMemo(() => {
-    const pid = String(profile?.id || "");
-    const cached = pid ? profileMiniStatsCache.get(profileMiniStatsCacheKey(pid, sportKey)) : null;
-    const embedded = Number(
-      profile?.stats?.avg3D ??
-      profile?.stats?.avg3 ??
-      profile?.stats?.average3D ??
-      0
-    );
-    const value = Number(cached?.currentAvg3 ?? cached?.avg3 ?? embedded);
-    return Number.isFinite(value) ? value : 0;
-  }, [profile?.id, profile?.stats?.avg3D, profile?.stats?.avg3, profile?.stats?.average3D, sportKey]);
+  const avg3 = level;
+
 
   return (
     <button
@@ -7768,6 +7765,8 @@ const MemoLocalProfileGridCard = React.memo(LocalProfileGridCard, (prev, next) =
     prev.sportKey === next.sportKey &&
     prev.showStars === next.showStars &&
     prev.disabledStats === next.disabledStats &&
+    prev.level === next.level &&
+    prev.onClick === next.onClick &&
     String((prev.favoriteDartSet as any)?.id || "") === String((next.favoriteDartSet as any)?.id || "") &&
     Number((prev.favoriteDartSet as any)?.mediaUpdatedAt || (prev.favoriteDartSet as any)?.updatedAt || 0) === Number((next.favoriteDartSet as any)?.mediaUpdatedAt || (next.favoriteDartSet as any)?.updatedAt || 0)
   );
@@ -8266,12 +8265,37 @@ function LocalProfilesRefonte({
     [onCreate, onboardingMode, assignProfileTeams, isDarts, t]
   );
 
+  const [filterMode, setFilterMode] = React.useState("usage");
+  const [filterQuery, setFilterQuery] = React.useState("");
+  const [filterLetter, setFilterLetter] = React.useState("");
+  const [levelRevision, setLevelRevision] = React.useState(0);
+  React.useEffect(() => {
+    const refresh = () => setLevelRevision(v => v + 1);
+    const events = ["dc-stats-index-updated", "dc-history-updated", "dc-user-media-restored", "storage"];
+    events.forEach(e => window.addEventListener(e, refresh));
+    return () => events.forEach(e => window.removeEventListener(e, refresh));
+  }, []);
+  const normalizeName = (value: any) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const levels = React.useMemo(() => {
+    const result: Record<string, number> = {};
+    if (isDarts) for (const p of locals) {
+      try { result[p.id] = computeCanonicalX01ProfileStats(p.id, p.name).current501DOAvg3D || 0; } catch {}
+    }
+    return result;
+  }, [locals, isDarts, levelRevision]);
+  const filteredLocals = React.useMemo(() => {
+    let rows = [...locals];
+    if (filterMode === "search") rows = rows.filter(p => normalizeName(p.name).includes(normalizeName(filterQuery)));
+    if (filterMode === "alphabet" && filterLetter) rows = rows.filter(p => normalizeName(p.name).startsWith(filterLetter.toLowerCase()));
+    if (filterMode !== "usage") rows.sort((a,b) => (filterMode === "level" ? (levels[b.id] || 0) - (levels[a.id] || 0) : 0) || String(a.name || "").localeCompare(String(b.name || ""), "fr", { sensitivity: "base", numeric: true }));
+    return rows;
+  }, [locals, filterMode, filterQuery, filterLetter, levels]);
   const gridPageSize = 9;
-  const gridPages = Math.max(1, Math.ceil(locals.length / gridPageSize));
+  const gridPages = Math.max(1, Math.ceil(filteredLocals.length / gridPageSize));
   const safeGridPage = Math.min(Math.max(gridPage, 0), gridPages - 1);
   const gridProfiles = React.useMemo(
-    () => locals.slice(safeGridPage * gridPageSize, safeGridPage * gridPageSize + gridPageSize),
-    [locals, safeGridPage]
+    () => filteredLocals.slice(safeGridPage * gridPageSize, safeGridPage * gridPageSize + gridPageSize),
+    [filteredLocals, safeGridPage]
   );
 
   // PERF V73 : l'ancien FavoriteDartSetBadge montait 9 effets séparés et chacun
@@ -8333,7 +8357,7 @@ function LocalProfilesRefonte({
         const nextPage = safeGridPage + 1 < gridPages ? safeGridPage + 1 : (safeGridPage > 0 ? safeGridPage - 1 : -1);
         if (nextPage < 0) return;
         const start = nextPage * gridPageSize;
-        const targets = locals.slice(start, start + gridPageSize);
+        const targets = filteredLocals.slice(start, start + gridPageSize);
         const yieldIfNeeded = createCooperativeYielder(6);
         for (const profile of targets) {
           if (cancelled) return;
@@ -8346,7 +8370,7 @@ function LocalProfilesRefonte({
       cancelled = true;
       cancelIdle();
     };
-  }, [localSection, listDetailOpen, safeGridPage, gridPages, locals, gridPageSize]);
+  }, [localSection, listDetailOpen, safeGridPage, gridPages, filteredLocals, gridPageSize]);
 
   React.useEffect(() => {
     if (gridPage > gridPages - 1) setGridPage(Math.max(0, gridPages - 1));
@@ -8381,6 +8405,7 @@ function LocalProfilesRefonte({
     );
     if (createdIndex < 0) return;
 
+    setFilterMode("usage");
     setGridPage(Math.floor(createdIndex / gridPageSize));
     goToLocalIndex(createdIndex);
     setListDetailOpen(true);
@@ -8799,6 +8824,15 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
               </div>
             </div>
 
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 4, marginBottom: 8 }}>
+              {([ ["usage", "filter-usage", "Les plus utilisés"], ["az", "filter-az", "Ordre alphabétique"], ["search", "filter-search", "Recherche par nom"], ["dropdown", "filter-list", "Liste déroulante"], ["alphabet", "filter-alphabet", "Alphabet"], ["level", "filter-level", "Par niveau X01"] ] as [string, MssSelectorIcon, string][]).filter(([mode]) => mode !== "level" || isDarts).map(([mode, icon, label]) => (
+                <MssSelectorIconButton key={mode} icon={icon} label={label} accent={primary} active={filterMode === mode} onClick={() => { setFilterMode(mode); setGridPage(0); }} />
+              ))}
+            </div>
+            {filterMode === "search" && <input aria-label="Recherche par nom" placeholder="Rechercher un profil…" value={filterQuery} onChange={e => { setFilterQuery(e.target.value); setGridPage(0); }} style={{ width: "100%", marginBottom: 8 }} />}
+            {filterMode === "alphabet" && <div style={{display:"flex",flexWrap:"wrap",gap:4,marginBottom:8}}>{["", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(letter => <button key={letter} type="button" className="btn sm" aria-pressed={filterLetter === letter} style={{color: filterLetter === letter ? primary : undefined}} onClick={() => {setFilterLetter(letter);setGridPage(0);}}>{letter || "Tous"}</button>)}</div>}
+            {filterMode === "dropdown" && <select aria-label="Choisir un profil" value="" style={{width:"100%",marginBottom:8}} onChange={e => {const i = locals.findIndex(p => p.id === e.target.value); if (i >= 0) {goToLocalIndex(i);setListDetailOpen(true);}}}><option value="">Choisir un profil…</option>{filteredLocals.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
+            {!filteredLocals.length && <div style={{textAlign:"center",padding:8}}>Aucun profil trouvé.</div>}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
               {gridProfiles.map((profile: any) => {
                 const profileIndex = locals.findIndex((row: any) => String(row?.id || "") === String(profile?.id || ""));
@@ -8810,6 +8844,7 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
                     sportKey={sportResolved}
                     showStars={isDarts}
                     disabledStats={deferHeavy}
+                    level={levels[profile.id] || 0}
                     favoriteDartSet={gridFavoriteByProfile[String(profile?.id || "")] || null}
                     onClick={() => {
                       goToLocalIndex(Math.max(0, profileIndex));
