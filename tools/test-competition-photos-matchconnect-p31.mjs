@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseScoreCaptureText, parseExternalScoreFile } from '../src/lib/tournaments/scoreCapture.ts';
+import { parseMatchConnectJSON, externalMatchAlreadyUsed } from '../src/lib/matchConnect/normalize.ts';
+
+let checks=0;
+function ok(condition,label){assert.ok(condition,label);checks++;}
+const matchConnect={schema:'mss.match.v1',sport:'darts',mode:'x01',status:'finished',scoreUnit:'legs',provider:'dartcounter',externalMatchId:'p31-darts-001',players:[{name:'BENOÎT',externalUserId:'b2',score:1},{name:'NICO',externalUserId:'n1',score:3}],legs:[{winnerIndex:1,players:[{visits:[80,20]},{visits:[100,140],darts:6}]}]};
+const expected={a:{name:'Nico',accounts:[{provider:'dartcounter',externalUserId:'n1'}]},b:{name:'Benoît',accounts:[{provider:'dartcounter',externalUserId:'b2'}]}};
+const normalized=parseMatchConnectJSON(JSON.stringify(matchConnect),expected);
+ok(normalized.scoreA==='3'&&normalized.scoreB==='1','Match Connect player positions mapped');
+ok(normalized.legs[0]?.winner==='a','per-leg winner mapped');
+ok(normalized.source.externalMatchId==='p31-darts-001' && normalized.source.verified===false,'provider source preserved but unverified');
+ok(externalMatchAlreadyUsed([{id:'different-match',resultData:{meta:{matchConnect:normalized.source}}}],'target-match',normalized.source),'duplicate rejected');
+assert.throws(()=>parseMatchConnectJSON(JSON.stringify(matchConnect),{a:{name:'Autre'},b:expected.b}),/adversaires/);checks++;
+assert.throws(()=>parseExternalScoreFile(JSON.stringify(matchConnect),'external.json'),/Format non reconnu/);checks++;
+const own=parseExternalScoreFile(JSON.stringify({format:'mss-score-import-v1',match:{scoreA:3,scoreB:1,legs:[{winner:'a',visitsA:[140,100],visitsB:[85,60]}]}}),'mss-score.json');
+ok(own.source==='json'&&own.legs[0]?.visitsA.join(',')==='140,100','MSS score format still supported');
+const csv=parseExternalScoreFile('leg;volee;joueur_a;joueur_b\n1;1;100;85\n2;1;140;45','volées.csv');
+ok(csv.legs.length===2 && csv.scoreA===null,'CSV visits imported without manufactured final score');
+const photo=parseScoreCaptureText('SCORE 3-2\nLEG 1\nV1 | 140 | 85\nV2 | 100 | 60',80);
+ok(photo.scoreA===3&&photo.legs[0]?.visitsB.length===2 && photo.legs[0]?.winner==='','OCR text requires manual review');
+const view=readFileSync(new URL('../src/pages/TournamentView.tsx',import.meta.url),'utf8');
+const panel=readFileSync(new URL('../src/components/tournament/MatchEvidencePanel.tsx',import.meta.url),'utf8');
+const details=readFileSync(new URL('../src/components/tournament/MatchDetailCard.tsx',import.meta.url),'utf8');
+ok(view.includes('parseMatchConnectJSON(raw,{a:expected(aId),b:expected(bId)})')&&view.includes('externalMatchAlreadyUsed(safeMatches')&&view.includes('assertExternalLegFormat(targetMatch)'), 'P1 checks kept in result staging');
+ok(view.includes('setEditExternalSource(draft.source)')&&view.includes('matchConnect:editExternalSource'),'original provider history provenance preserved');
+ok(view.includes('setEditExternalSource(null)')&&view.includes('applyRecognizedScore'),'OCR transfer explicitly detaches external provenance');
+ok(view.includes('onMatchConnectImport={(raw)=>stageExternalResult(raw,editingMatch)}'), 'Match Connect handoff available from editor');
+ok(view.includes('importMatchConnectFromEvidence(selectedMatch,raw)'), 'Match Connect handoff available from match photo sheet');
+ok(panel.includes("envelope?.schema === 'mss.match.v1'")&&panel.includes('onMatchConnectImport(content)'),'MSS v1 envelope is routed to protected importer');
+ok(panel.includes('capture="environment"')&&panel.includes('recognizeScorePhoto'),'camera and OCR preserved');
+ok(panel.includes('import \'../../styles/tournament-match-media.css\''),'photo styles loaded');
+ok(details.includes('Photos / Scan')&&details.includes('MatchEvidencePanel'),'match sheet tab integrated');
+ok(!panel.includes('submitResult(')&&!panel.includes('History.upsert('),'photo panel cannot save score without editor');
+console.log(`✅ P31 — ${checks} contrôles d'intégration Match Connect / Photos / OCR / CSV`);

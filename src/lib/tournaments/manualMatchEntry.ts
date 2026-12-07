@@ -56,17 +56,17 @@ export function buildManualMatchSummary(input: ManualResultInput) {
     const dartsB = enteredDarts(raw.dartsB, `Leg ${index + 1}, joueur B`);
     if (dartsA != null && visitsA.length && dartsA > visitsA.length * 3) throw new Error(`Leg ${index + 1} : le joueur A ne peut pas avoir plus de 3 fléchettes par volée renseignée.`);
     if (dartsB != null && visitsB.length && dartsB > visitsB.length * 3) throw new Error(`Leg ${index + 1} : le joueur B ne peut pas avoir plus de 3 fléchettes par volée renseignée.`);
-    aggregate[aId].push(...visitsA);
-    aggregate[bId].push(...visitsB);
-    if (dartsA != null) explicitDarts[aId].push(dartsA);
-    if (dartsB != null) explicitDarts[bId].push(dartsB);
+    aggregate[aId]!.push(...visitsA);
+    aggregate[bId]!.push(...visitsB);
+    if (dartsA != null) explicitDarts[aId]!.push(dartsA);
+    if (dartsB != null) explicitDarts[bId]!.push(dartsB);
     const legWinner = raw.winner === "a" ? aId : raw.winner === "b" ? bId : "";
     const legPerPlayer: Record<string, any> = {};
     for (const [id, visits, darts] of [[aId, visitsA, dartsA], [bId, visitsB, dartsB]] as const) {
       const total = visits.reduce((a, b) => a + b, 0);
       legPerPlayer[id] = {
         ...(visits.length ? { visits: visits.length, bestVisit: Math.max(...visits), pointsScored: total } : {}),
-        ...(darts != null ? { darts, avg3: Math.round(total * 300 / darts) / 100 } : {}),
+        ...(darts != null ? { darts, ...(visits.length ? { avg3: Math.round(total * 300 / darts) / 100 } : {}) } : {}),
       };
     }
     const summary: any = {
@@ -102,7 +102,7 @@ export function buildManualMatchSummary(input: ManualResultInput) {
   const dartsByPlayer: Record<string, number> = {};
   const avg3ByPlayer: Record<string, number> = {};
   for (const id of [aId, bId]) {
-    const visits = aggregate[id];
+    const visits = aggregate[id] || [];
     const total = visits.reduce((sum, score) => sum + score, 0);
     perPlayer[id] = {};
     if (visits.length) {
@@ -114,12 +114,13 @@ export function buildManualMatchSummary(input: ManualResultInput) {
       visitsByPlayer[id] = visits.length;
     }
     // Total darts is only complete if every leg has its explicitly recorded count.
-    if (submitted.length && explicitDarts[id].length === submitted.length) {
-      const darts = explicitDarts[id].reduce((sum, n) => sum + n, 0);
+    if (submitted.length === scoreA + scoreB && submitted.length && (explicitDarts[id] || []).length === submitted.length) {
+      const darts = (explicitDarts[id] || []).reduce((sum, n) => sum + n, 0);
       dartsByPlayer[id] = darts;
-      if (visits.length) avg3ByPlayer[id] = Math.round(total * 300 / darts) / 100;
+      const completeVisits = derivedLegs.every(leg => (leg.summary.manualVisitScores[id] || []).length > 0);
+      if (completeVisits) avg3ByPlayer[id] = Math.round(total * 300 / darts) / 100;
       perPlayer[id].darts = darts;
-      if (visits.length) perPlayer[id].avg3 = avg3ByPlayer[id];
+      if (completeVisits) perPlayer[id].avg3 = avg3ByPlayer[id];
     }
   }
   const fastestLegByPlayer: Record<string, number> = {};
@@ -132,9 +133,9 @@ export function buildManualMatchSummary(input: ManualResultInput) {
   for (const id of [aId, bId]) {
     const series = derivedLegs.length
       ? derivedLegs.map(leg => leg.summary.manualVisitScores[id] as number[])
-      : [aggregate[id]];
+      : []; // Global visits do not identify leg boundaries.
     for (const values of series) for (let i = 0; i + 2 < values.length; i++) {
-      const sum = values[i] + values[i + 1] + values[i + 2];
+      const sum = values[i]! + values[i + 1]! + values[i + 2]!;
       bestThreeVisitsByPlayer[id] = Math.max(bestThreeVisitsByPlayer[id] || 0, sum);
     }
   }
@@ -149,8 +150,8 @@ export function buildManualMatchSummary(input: ManualResultInput) {
       legs: derivedLegs,
       manualVisitScores: aggregate,
       visitsHistoryByPlayer: {
-        [aId]: aggregate[aId].map((score, index) => ({ index, score })),
-        [bId]: aggregate[bId].map((score, index) => ({ index, score })),
+        [aId]: aggregate[aId]!.map((score, index) => ({ index, score })),
+        [bId]: aggregate[bId]!.map((score, index) => ({ index, score })),
       },
       perPlayer, bestVisitByPlayer, pointsByPlayer, visitsByPlayer,
       dartsByPlayer, avg3ByPlayer, fastestLegByPlayer, bestThreeVisitsByPlayer,

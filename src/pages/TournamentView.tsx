@@ -40,9 +40,13 @@ import { selectPhaseFixtures, sortedUniqueRounds } from "../lib/tournaments/pool
 import React from "react";
 import QRCode from "qrcode";
 import MatchDetailCard from "../components/tournament/MatchDetailCard";
+import MatchEvidencePanel from "../components/tournament/MatchEvidencePanel";
+import type { ScoreCaptureDraft } from "../lib/tournaments/scoreCapture";
 import BackDot from "../components/BackDot";
 import TournamentAdvancedStats from "../components/tournament/TournamentAdvancedStats";
 import TournamentBracketStrip from "../components/tournament/TournamentBracketStrip";
+import TournamentAdvancedAdministration from "../components/tournament/TournamentAdvancedAdministration";
+import { effectiveMatchRules, roundRuleFor } from "../lib/tournaments/adminStructure";
 import "../styles/competition-experience-v1.css";
 import type { Store } from "../lib/types";
 import type { Tournament, TournamentMatch } from "../lib/tournaments/types";
@@ -65,6 +69,7 @@ import { History } from "../lib/history";
 import { getTournamentSummary, getTournamentPlayerMetrics, hydrateTournamentMatches } from "../lib/tournaments/statsBridge";
 import { computeDescentStats } from "../lib/tournaments/descentStats";
 import { buildManualMatchSummary, type ManualLegInput } from "../lib/tournaments/manualMatchEntry";
+import { parseMatchConnectJSON, externalMatchAlreadyUsed, readExternalAccounts, type MatchConnectSource } from "../lib/matchConnect/normalize";
 import { prepareMatchResultCorrection } from "../lib/tournaments/correctMatchResult";
 import { getOnlineCompetition, saveOnlineCompetition, updateOnlineCompetition } from "../lib/tournaments/onlineStore";
 import { getSpectatorTournament, publishSpectatorTournament, syncSpectatorTournament } from "../lib/tournaments/publicSpectator";
@@ -2105,6 +2110,11 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const [editFastestLegA, setEditFastestLegA] = React.useState("");
   const [editFastestLegB, setEditFastestLegB] = React.useState("");
   const [editLegRows, setEditLegRows] = React.useState<ManualLegInput[]>([]);
+  const [editExternalSource, setEditExternalSource] = React.useState<MatchConnectSource | null>(null);
+  const [editExternalText, setEditExternalText] = React.useState("");
+  const importRequest = React.useRef(0);
+  const importTarget = React.useRef("");
+  importTarget.current = String(editingMatch?.id || "");
   const [editError, setEditError] = React.useState("");
   const [editBusy, setEditBusy] = React.useState(false);
   const [adminMatchQuery, setAdminMatchQuery] = React.useState("");
@@ -4802,7 +4812,9 @@ async function createSyntheticHistoryForSimulation(args: any) {
     [tour, safeMatches, persist, go, competitionAllowsPlay, competitionLifecycleLabel]
   );
 
-  const onOpenMatchDetails = React.useCallback((m: any) => setSelectedMatch(m), []);
+  const [detailInitialTab, setDetailInitialTab] = React.useState<"summary"|"photos">("summary");
+  const onOpenMatchDetails = React.useCallback((m: any) => { setDetailInitialTab("summary"); setSelectedMatch(m); }, []);
+  const onOpenMatchPhotos = React.useCallback((m: any) => { setDetailInitialTab("photos"); setSelectedMatch(m); }, []);
 
   const autoQualified = React.useMemo(() => {
     const ids: string[] = [];
@@ -5066,9 +5078,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
       const winnerId = Math.random() < 0.5 ? a : b;
 
       try {
-        const synthetic = buildSyntheticScore(winnerId, a, b,
-          String(m?.phase || "") === "repechage" && viewKind !== "double_ko"
-            ? Number((tour as any)?.repechage?.bestOf) || null : null);
+        const synthetic = buildSyntheticScore(winnerId, a, b, effectiveMatchRules(tour,m).bestOf);
         const saved = await createSyntheticHistoryForSimulation({ tournament: tour as any, match: m, winnerId, synthetic });
         const r = submitResult({ tournament: tour as any, matches: safeMatches as any, matchId: String(m.id), winnerId, historyMatchId: saved?.id || null, ...synthetic });
         await persist(r.tournament as any, r.matches as any);
@@ -5098,11 +5108,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
         const winnerId = Math.random() < 0.5 ? a : b;
 
-        const bestOf = Math.max(1, Math.floor(Number(
-          String(m?.phase || "") === "repechage" && (curTour as any)?.viewKind !== "double_ko" && Number((curTour as any)?.repechage?.bestOf) > 0
-            ? (curTour as any)?.repechage?.bestOf
-            : ((curTour as any)?.game?.rules?.bestOf ?? (curTour as any)?.game?.bestOf ?? (curTour as any)?.rules?.bestOf ?? (curTour as any)?.bestOf ?? 1)
-        ) || 1));
+        const bestOf = effectiveMatchRules(curTour,m).bestOf;
         const winsNeeded = Math.floor(bestOf / 2) + 1;
         const loserMax = Math.max(0, winsNeeded - 1);
         const loserWins = loserMax > 0 ? Math.floor(Math.random() * (loserMax + 1)) : 0;
@@ -5182,6 +5188,39 @@ async function createSyntheticHistoryForSimulation(args: any) {
     };
   }
 
+  function assertExternalLegFormat(targetMatch:any=editingMatch) {
+    const rules = (tour as any)?.game?.rules || {};
+    const configuredRound = roundRuleFor(tour, targetMatch);
+    const advancedConsolation = String(targetMatch?.phase || "") === "repechage" && viewKind !== "double_ko" && Number((tour as any)?.repechage?.bestOf) > 0;
+    const unit = Object.keys(configuredRound).length || advancedConsolation
+      ? effectiveMatchRules(tour, targetMatch).unit
+      : rules.x01v3?.matchFormat?.unit || rules.roundUnit || rules.matchFormat?.unit;
+    if (getTournamentSport(tour) !== "darts" || String((tour as any)?.game?.mode || "").toLowerCase() !== "x01" || unit === "sets" || unit === "set") {
+      throw new Error("MATCH CONNECT P1 accepte uniquement les rencontres X01 en legs, pas les sets.");
+    }
+  }
+  function stageExternalResult(raw:string,targetMatch:any=editingMatch): boolean {
+    if (!targetMatch || !tour || !isCompetitionAdmin || !canAdmin("results") || publicSpectator || editBusy) return false;
+    try {
+      const aId=String(targetMatch.aPlayerId || ""), bId=String(targetMatch.bPlayerId || "");
+      if (!aId || !bId || aId===bId || isTbdId(aId) || isTbdId(bId) || isByeId(aId) || isByeId(bId)) throw new Error("Deux adversaires connus sont nécessaires.");
+      const expected=(id:string)=>({name:String(playersById[id]?.name || ""),accounts:readExternalAccounts(allProfiles.find(p=>String(p?.id)===id)?.privateInfo?.matchConnectAccounts)});
+      assertExternalLegFormat(targetMatch);
+      const draft=parseMatchConnectJSON(raw,{a:expected(aId),b:expected(bId)});
+      const previousSource=targetMatch?.resultData?.meta?.matchConnect;
+      if(String(targetMatch.status)==="done" && targetMatch.historyMatchId && (!previousSource || previousSource.provider!==draft.source.provider || previousSource.externalMatchId!==draft.source.externalMatchId)) throw new Error("Une autre partie est déjà enregistrée pour cette rencontre. Import P1 limité aux nouveaux résultats ou à la même source externe pour éviter un doublon dans l’historique.");
+      if(externalMatchAlreadyUsed(safeMatches,String(targetMatch.id),draft.source)) throw new Error("Ce match externe est déjà associé à une autre rencontre du tournoi.");
+      if(Math.max(Number(draft.scoreA),Number(draft.scoreB))!==Math.ceil(effectiveMatchRules(tour, targetMatch).bestOf/2)) throw new Error("Score externe incompatible avec le BO de cette rencontre. Les résultats chronométrés incomplets ne sont pas pris en charge.");
+      buildManualMatchSummary({aId,bId,scoreA:Number(draft.scoreA),scoreB:Number(draft.scoreB),legs:draft.legs,overallVisitsA:draft.visitsA,overallVisitsB:draft.visitsB,fastestA:draft.fastestA,fastestB:draft.fastestB});
+      if(!window.confirm("Charger le résultat externe ? Vérifie les adversaires, les règles, les scores et les statistiques avant de valider."))return false;
+      setEditError("");setEditScoreA(draft.scoreA);setEditScoreB(draft.scoreB);setEditLegRows(draft.legs);setEditVisitsA(draft.visitsA);setEditVisitsB(draft.visitsB);setEditFastestLegA(draft.fastestA);setEditFastestLegB(draft.fastestB);setEditExternalSource(draft.source);setEditExternalText("");return true;
+    } catch(error:any){setEditError(String(error?.message || "Import impossible."));return false;}
+  }
+  async function importExternalFile(file:File) {
+    const request=++importRequest.current,target=String(editingMatch?.id || "");
+    try {if(file.size>1_000_000)throw new Error("Fichier trop volumineux (1 Mo maximum).");const raw=await file.text();if(request===importRequest.current && target===importTarget.current)stageExternalResult(raw);}
+    catch(error:any){if(request===importRequest.current && target===importTarget.current)setEditError(String(error?.message || "Lecture impossible."));}
+  }
   async function saveManualMatchResult() {
     if (!tour || !editingMatch || !isCompetitionAdmin || !canAdmin("results") || editBusy) return;
     setEditBusy(true);
@@ -5201,9 +5240,19 @@ async function createSyntheticHistoryForSimulation(args: any) {
         overallVisitsA: editVisitsA, overallVisitsB: editVisitsB,
         fastestA: editFastestLegA, fastestB: editFastestLegB,
       });
-      const expectedWins = Math.ceil(tournamentBestOf / 2);
+      const matchBestOf = effectiveMatchRules(tour, editingMatch).bestOf;
+      const expectedWins = Math.ceil(matchBestOf / 2);
+      if (String(editingMatch.phase) !== 'groups' && Math.max(scoreA, scoreB) !== expectedWins) {
+        throw new Error(`Ce tour est en BO${matchBestOf} : le vainqueur doit atteindre exactement ${expectedWins} victoire(s).`);
+      }
+      if(editExternalSource) {
+        assertExternalLegFormat();
+        if(externalMatchAlreadyUsed(safeMatches,String(editingMatch.id),editExternalSource)) throw new Error("Match externe déjà utilisé dans cette compétition.");
+        if(Math.max(scoreA,scoreB)!==expectedWins) throw new Error("Le résultat externe ne correspond pas au nombre de legs gagnants attendu.");
+        delete (summary as any).setsWon;
+      }
       if (Math.max(scoreA, scoreB) > expectedWins) {
-        throw new Error(`Le tournoi est en BO${tournamentBestOf} : un score gagnant ne peut pas dépasser ${expectedWins}.`);
+        throw new Error(`Cette rencontre est en BO${matchBestOf} : un score gagnant ne peut pas dépasser ${expectedWins}.`);
       }
       // Do not accidentally lose recorded statistics when replacing a played
       // match with just a final score. The organizer must explicitly agree.
@@ -5219,7 +5268,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
       const aName = playersById[aId]?.name || "Joueur A";
       const bName = playersById[bId]?.name || "Joueur B";
       const baseRecord: any = {
-        id: `manual-${String((tour as any).id)}-${String(editingMatch.id)}-${nowStamp}`,
+        id: editExternalSource && editingMatch?.resultData?.meta?.matchConnect && editingMatch.historyMatchId ? String(editingMatch.historyMatchId) : editExternalSource ? `match-connect-${String((tour as any).id)}-${String(editingMatch.id)}-${editExternalSource.provider}-${encodeURIComponent(editExternalSource.externalMatchId)}` : `manual-${String((tour as any).id)}-${String(editingMatch.id)}-${nowStamp}`,
         kind: String((tour as any)?.game?.mode || "x01"),
         status: "finished", winnerId, createdAt:nowStamp,updatedAt:nowStamp,
         players: [
@@ -5229,6 +5278,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
         summary: { ...summary, kind:String((tour as any)?.game?.mode || "x01") },
         payload: { kind:String((tour as any)?.game?.mode || "x01"), manualEntry:true,winnerId,scoreA,scoreB,summary },
         meta: { organizerNote:editMatchNote.trim(),scheduledAt:stamp,manualEntry:true,
+          ...(editExternalSource ? {matchConnect:editExternalSource} : {}),
           tournamentId:String((tour as any).id),tournamentMatchId:String(editingMatch.id) },
       };
       // Upsert history only after all validations / downstream checks pass.
@@ -5236,10 +5286,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
       const submission = submitResult({
         tournament:tour as any,matches:correctionReady as any,matchId:String(editingMatch.id),
         winnerId,historyMatchId:baseRecord.id,
-        scoreA,scoreB,legsA:scoreA,legsB:scoreB,setsA:scoreA,setsB:scoreB,
+        scoreA,scoreB,legsA:scoreA,legsB:scoreB,...(editExternalSource ? {} : {setsA:scoreA,setsB:scoreB}),
       });
       const updated = (submission.matches as any[]).map((row:any) => String(row.id)!==String(editingMatch.id)?row:{...row,
-        organizerNote:editMatchNote.trim(),scheduledAt:stamp,resultData:baseRecord});
+        organizerNote:editMatchNote.trim(),scheduledAt:stamp,resultData:baseRecord,...(editExternalSource ? {setsA:null,setsB:null} : {})});
       await persist(submission.tournament as any,updated as any);
       setEditingMatch(null);
       setSelectedMatch(null);
@@ -5279,7 +5329,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
   const openMatchEditor = (m:any) => {
     if (!isCompetitionAdmin || (!canAdmin("results") && !canAdmin("schedule"))) return;
+    importRequest.current++;
     setEditingMatch(m);
+    setEditExternalSource(m?.resultData?.meta?.matchConnect || null);
+    setEditExternalText("");
     setEditError("");
     setEditBusy(false);
     setEditEntryMode(canAdmin("results") ? "result" : "schedule");
@@ -5311,6 +5364,38 @@ async function createSyntheticHistoryForSimulation(args: any) {
     }));
     if (oldLegs.length) {setEditVisitsA("");setEditVisitsB("");}
   };
+  // Photo/CSV recognition always stages a *manual* score. Never label that
+  // evidence as a provider-verified or imported Match Connect result.
+  const applyRecognizedScore = (m:any, capture:ScoreCaptureDraft) => {
+    if (!isCompetitionAdmin || !canAdmin("results") || publicSpectator) return;
+    openMatchEditor(m);
+    setEditExternalSource(null);
+    setEditExternalText("");
+    if (capture.scoreA !== null) setEditScoreA(String(capture.scoreA));
+    if (capture.scoreB !== null) setEditScoreB(String(capture.scoreB));
+    if (capture.legs.length) {
+      setEditVisitsA("");
+      setEditVisitsB("");
+      setEditLegRows(capture.legs.map(leg=>({
+        winner:leg.winner,
+        visitsA:leg.visitsA.join(" / "),
+        visitsB:leg.visitsB.join(" / "),
+        dartsA:"",
+        dartsB:"",
+      })));
+    }
+    setSelectedMatch(null);
+    setAdminNotice("Scan ou fichier MSS transféré dans l’éditeur. Vérifie les deux joueurs, le score, les legs et les volées avant validation : rien n’a été enregistré.");
+  };
+  // Match Connect envelope is routed through its existing identity/BO/duplicate
+  // validation (not through OCR/CSV), including imports started from a match sheet.
+  const importMatchConnectFromEvidence = (m:any, raw:string):boolean => {
+    if (!isCompetitionAdmin || !canAdmin("results") || publicSpectator) return false;
+    openMatchEditor(m);
+    setSelectedMatch(null);
+    return stageExternalResult(raw,m);
+  };
+
   const saveEditedMatch = async () => {
     if (!isCompetitionAdmin || !tour || !editingMatch) return;
     if (editEntryMode === "schedule" && !canAdmin("schedule")) {setEditError("Droit Planning nécessaire.");return;}
@@ -7250,10 +7335,21 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     const a=playersById[String(m.aPlayerId)]?.name||"À déterminer";
                     const b=playersById[String(m.bPlayerId)]?.name||"À déterminer";
                     const valid=!!m.aPlayerId && !!m.bPlayerId && !isTbdId(m.aPlayerId) && !isTbdId(m.bPlayerId) && !isByeId(m.aPlayerId) && !isByeId(m.bPlayerId);
-                    return <div className="mss-admin-match-item" key={String(m.id)}><div className="mss-admin-match-info"><small>{matchPhaseLabel(m,viewKind,koRoundsCount)} · {String(m.status)==="done"?"TERMINÉ":"À JOUER"}</small><strong>{a} <span>{getScoreForAnyMatch(m)?scoreTextAny(m):"VS"}</span> {b}</strong></div><div className="mss-admin-match-buttons"><button type="button" onClick={()=>onOpenMatchDetails(m)} title="Détails"><Icon name="stats" color="#7ecaff"/></button><button type="button" className="mss-admin-primary" disabled={!valid || !canAdmin("results")} onClick={()=>openMatchEditor(m)} title="Saisir ou corriger un résultat"><Icon name="edit" color="#ffcf73"/> {String(m.status)==="done"?"Corriger":"Saisir"}</button><button type="button" disabled={!canAdmin("schedule")} onClick={()=>{openMatchEditor(m);setEditEntryMode("schedule");}} title="Date et joueurs"><Icon name="calendar" color="#d5e8ff"/></button></div></div>;
+                    return <div className="mss-admin-match-item" key={String(m.id)}><div className="mss-admin-match-info"><small>{matchPhaseLabel(m,viewKind,koRoundsCount)} · {String(m.status)==="done"?"TERMINÉ":"À JOUER"}</small><strong>{a} <span>{getScoreForAnyMatch(m)?scoreTextAny(m):"VS"}</span> {b}</strong></div><div className="mss-admin-match-buttons"><button type="button" onClick={()=>onOpenMatchDetails(m)} title="Détails"><Icon name="stats" color="#7ecaff"/></button><button type="button" onClick={()=>onOpenMatchPhotos(m)} title="Photos, caméra et analyse de scoring" aria-label="Photographier ou analyser un tableau de score">📷</button><button type="button" className="mss-admin-primary" disabled={!valid || !canAdmin("results")} onClick={()=>openMatchEditor(m)} title="Saisir ou corriger un résultat"><Icon name="edit" color="#ffcf73"/> {String(m.status)==="done"?"Corriger":"Saisir"}</button><button type="button" disabled={!canAdmin("schedule")} onClick={()=>{openMatchEditor(m);setEditEntryMode("schedule");}} title="Date et joueurs"><Icon name="calendar" color="#d5e8ff"/></button></div></div>;
                   })}</div>
                 <div className="mss-admin-hint">Les corrections recalculent les classements et les prochains adversaires non joués. Si une phase dépendante a commencé, la modification du vainqueur est bloquée pour protéger les résultats.</div>
               </section> : null}
+
+              {!isChallengePerformanceCompetition && (viewKind === "groups_ko" || viewKind === "single_ko" || viewKind === "double_ko") ?
+                <TournamentAdvancedAdministration
+                  tournament={tour as any}
+                  matches={safeMatches as any}
+                  groupStandings={rrStandingsByGroup as any}
+                  canChangeRules={canAdmin("rules")}
+                  canChangeDraw={canAdmin("schedule")}
+                  onSave={async (next,nextMatches)=>persist(next as any,nextMatches as any)}
+                  onNotice={setAdminNotice}
+                /> : null}
 
               <section style={{marginBottom:10,padding:11,borderRadius:15,background:"rgba(4,7,12,.99)",border:`1px solid ${competitionLifecycleColor}2f`}}>
                 <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"flex-start"}}><div><b style={{color:competitionLifecycleColor,fontSize:11}}>CYCLE DE VIE</b><div style={{fontSize:8.2,opacity:.62,marginTop:2}}>Préparation → inscriptions → en cours → pause → terminée → archivée.</div></div><span className="chv-status" style={{color:competitionLifecycleColor}}>{competitionLifecycleLabel}</span></div>
@@ -7816,6 +7912,14 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
           {editEntryMode === "result" ? <>
             <p>Renseigne le score final puis, si tu veux, les scores par volée de chaque joueur pour enrichir les statistiques du tournoi.</p>
+            {getTournamentSport(tour)==="darts" && String((tour as any)?.game?.mode || "").toLowerCase()==="x01" && !publicSpectator ? <details className="mss-admin-leg-editor" style={{marginBottom:10}}>
+              <summary style={{color:"#ef70b5",fontWeight:900,cursor:"pointer"}}>MSS MATCH CONNECT · Import externe</summary>
+              <div className="mss-admin-hint">X01 en legs · JSON MSS v1 uniquement · source déclarée, non vérifiée. Aucune connexion automatique au fournisseur.</div>
+              <label>Fichier JSON<input type="file" accept=".json,application/json" disabled={editBusy || !canAdmin("results")} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void importExternalFile(file);}}/></label>
+              <label>Ou coller le JSON<textarea rows={3} value={editExternalText} maxLength={1000000} disabled={editBusy} onChange={e=>{importRequest.current++;setEditExternalText(e.target.value);}} placeholder="Format mss.match.v1"/></label>
+              <button type="button" className="mss-admin-primary" disabled={editBusy || !editExternalText.trim()} onClick={()=>{importRequest.current++;stageExternalResult(editExternalText);}}>CHARGER POUR VÉRIFICATION</button>
+            </details> : null}
+            {editExternalSource ? <div className="mss-admin-hint">Source déclarée : {editExternalSource.provider} · {editExternalSource.externalMatchId} · non vérifiée. Toute correction est manuelle. {!editingMatch?.resultData?.meta?.matchConnect ? <button type="button" onClick={()=>setEditExternalSource(null)}>Détacher la source</button> : null}</div> : null}
             <div className="mss-comp-match-edit-participants" style={{gridTemplateColumns:"1fr 1fr",gap:10}}>
               <label>{playersById[String(editingMatch?.aPlayerId||"")]?.name || "Joueur A"}<input inputMode="numeric" value={editScoreA} onChange={e=>setEditScoreA(e.target.value.replace(/\D/g,"").slice(0,2))} placeholder="0"/></label>
               <label>{playersById[String(editingMatch?.bPlayerId||"")]?.name || "Joueur B"}<input inputMode="numeric" value={editScoreB} onChange={e=>setEditScoreB(e.target.value.replace(/\D/g,"").slice(0,2))} placeholder="0"/></label>
@@ -7854,6 +7958,13 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 })}</div>
               </section>)}</div> : <div className="mss-admin-hint">Ajoute les legs pour saisir chaque volée indépendamment. Les volées globales ci-dessus sont utilisées uniquement si aucun leg n'est ajouté.</div>}
             </div> : null}
+            <MatchEvidencePanel
+              tournamentId={String(tour?.id || "")}
+              matchId={String(editingMatch.id)}
+              canManage={isCompetitionAdmin && canAdmin("results") && !publicSpectator}
+              onApply={(capture)=>applyRecognizedScore(editingMatch,capture)}
+              onMatchConnectImport={(raw)=>stageExternalResult(raw,editingMatch)}
+            />
             <label>Date et heure prévues <input type="datetime-local" value={editMatchDate} onChange={e=>setEditMatchDate(e.target.value)}/></label>
             <label>Note organisateur<input value={editMatchNote} onChange={e=>setEditMatchNote(e.target.value)} maxLength={140} placeholder="Informations utiles sur cette rencontre"/></label>
           </> : <>
@@ -7874,12 +7985,16 @@ async function createSyntheticHistoryForSimulation(args: any) {
       {selectedMatch ? (
         <MatchDetailCard
           match={selectedMatch}
+          initialTab={detailInitialTab}
+          tournamentId={String(tour?.id || "")}
+          onApplyScoreCapture={isCompetitionAdmin && canAdmin("results") && !publicSpectator ? (capture)=>applyRecognizedScore(selectedMatch,capture) : undefined}
+          onImportMatchConnect={isCompetitionAdmin && canAdmin("results") && !publicSpectator ? (raw)=>importMatchConnectFromEvidence(selectedMatch,raw) : undefined}
           historyMatchId={String((selectedMatch as any)?.historyMatchId || (safeMatches as any[]).find(x => String(x?.id) === String(selectedMatch.id))?.historyMatchId || "")}
           playersById={playersById}
           allMatches={safeMatches as any}
           score={getScoreForAnyMatch(selectedMatch)}
           phaseLabel={matchPhaseLabel(selectedMatch, viewKind, koRoundsCount)}
-          formatLabel={`BO${tournamentBestOf}`}
+          formatLabel={`BO${effectiveMatchRules(tour,selectedMatch).bestOf} ${effectiveMatchRules(tour,selectedMatch).unit}`}
           onClose={() => setSelectedMatch(null)}
           onSimulate={!publicSpectator && isCompetitionAdmin && canAdmin("results") ? () => simulateMatch(selectedMatch) : undefined}
           onPlay={publicSpectator ? undefined : () => {

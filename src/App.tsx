@@ -444,6 +444,8 @@ const RugbyConfig = React.lazy(() => import("./pages/RugbyConfig"));
 const RugbyPlay = React.lazy(() => import("./pages/RugbyPlay"));
 const DepartementsConfig = React.lazy(() => import("./pages/DepartementsConfig"));
 const DepartementsPlay = React.lazy(() => import("./pages/DepartementsPlay"));
+const SpiderConfig = React.lazy(() => import("./pages/SpiderConfig"));
+const SpiderPlay = React.lazy(() => import("./pages/SpiderPlay"));
 const DartsFirefighterConfig = React.lazy(() => import("./pages/DartsFirefighterConfig"));
 const DartsFirefighterPlay = React.lazy(() => import("./pages/DartsFirefighterPlay"));
 const DartsPokerConfig = React.lazy(() => import("./pages/DartsPokerConfig"));
@@ -623,6 +625,8 @@ const ONLINE_CONTEXT_TABS = new Set<string>([
   "departements_play",
   "darts_firefighter_config",
   "darts_firefighter_play",
+  "spider_config",
+  "spider_play",
   "training_clock",
   "babyfoot_config",
   "babyfoot_play",
@@ -644,6 +648,7 @@ const ONLINE_GAMEPLAY_TABS = new Set<string>([
   "capital_play",
   "departements_play",
   "darts_firefighter_play",
+  "spider_play",
   "training_clock",
   "babyfoot_play",
 ]);
@@ -1419,6 +1424,8 @@ type Tab =
   | "departements_play"
   | "darts_firefighter_config"
   | "darts_firefighter_play"
+  | "spider_config"
+  | "spider_play"
   | "darts_poker_config"
   | "darts_poker_play"
   | "cargo_config"
@@ -7691,6 +7698,22 @@ case "babyfoot_team_edit":
         page = <DepartementsPlay store={store} go={go} setTab={go} params={routeParams} onFinish={(m: any) => pushHistory(enrichOnlineMatchForHistory(m, "territories", routeParams))} />;
         break;
 
+      case "spider_config":
+        page = routeParams?.launchMode === "quick" || routeParams?.launchMode === "arcade"
+          ? <SpiderConfig store={store} go={go} setTab={go} params={routeParams} />
+          : <GameModeEntryChoice
+              title="SPIDER" tickerId="spider" gameId="spider"
+              subtitle="PARTIE RAPIDE OU EXPÉRIENCE ARCADE"
+              onOpenRelatedGame={id => { const target = dartsFamilyGameNavigation(id); if (target) go(target.tab as Tab, target.params); }}
+              onBack={() => go("games")}
+              onQuick={() => go("spider_config", { launchMode: "quick" })}
+              onArcade={() => go("spider_config", { launchMode: "arcade" })}
+            />;
+        break;
+      case "spider_play":
+        page = <SpiderPlay store={store} go={go} setTab={go} params={routeParams} onFinish={(m: any, options?: any) => pushHistory(enrichOnlineMatchForHistory(m, "spider", routeParams), options)} />;
+        break;
+
       case "darts_firefighter_config":
         page = <DartsFirefighterConfig store={store} go={go} setTab={go} params={routeParams} />;
         break;
@@ -8102,6 +8125,7 @@ case "babyfoot_team_edit":
     "rugby_play",
     "departements_play",
     "darts_firefighter_play",
+    "spider_play",
     "darts_poker_play",
     "cargo_play",
     "ocean_control_play",
@@ -8195,7 +8219,7 @@ case "babyfoot_team_edit":
     "baseball_config", "attrape_moi_config", "president_config", "kilo_de_merde_config", "game_170_config",
     "football_config", "batard_config", "fun_gages_config", "capital_config",
     "loterie_config", "happy_mille_config", "rugby_config", "departements_config",
-    "darts_firefighter_config", "darts_poker_config", "cargo_config",
+    "darts_firefighter_config", "spider_config", "darts_poker_config", "cargo_config",
     "ocean_control_config", "castle_config", "gotcha_config", "hare_hounds_config",
     "pendu_config", "menteur_config", "crados_config", "bss_king_config", "fifty_one_by_five_config",
     "looper_config", "call_three_config", "steeplechase_config", "ptit_hun_config", "closest_center_config", "enculette_config",
@@ -8216,7 +8240,7 @@ case "babyfoot_team_edit":
   const isGuidedGameConfigRoute = DARTS_CONFIG_TABS.has(gameRouteName);
 
   const NATIVE_GUIDED_DARTS_CONFIG_TABS = new Set<string>([
-    "x01_config_v3", "gros_6_config", "darts_firefighter_config", "darts_poker_config",
+    "x01_config_v3", "gros_6_config", "darts_firefighter_config", "spider_config", "darts_poker_config",
     "cargo_config", "ocean_control_config", "castle_config", "gotcha_config",
     "hare_hounds_config", "pendu_config", "menteur_config", "crados_config", "bss_king_config",
     "fifty_one_by_five_config", "looper_config", "call_three_config", "steeplechase_config", "ptit_hun_config", "closest_center_config",

@@ -461,7 +461,7 @@ function statsIndexMatchCount(snapshot: any): number {
   return best;
 }
 
-export function summarizeVaultPayload(value: any): VaultSummary {
+export function summarizeVaultPayload(value: any, serializedBytes?: number): VaultSummary {
   const root = tryParse(value);
   // WAVE 7 : les artefacts canoniques sont compressés. Leur résumé est embarqué
   // dans l'enveloppe pour que les listes Local/NAS/R2 n'aient jamais à
@@ -654,7 +654,7 @@ export function summarizeVaultPayload(value: any): VaultSummary {
   if (mediaRefs > 0 || dataImages > 0) probable.add("médias");
 
   return {
-    bytes: jsonBytes(root),
+    bytes: serializedBytes ?? jsonBytes(root),
     keys,
     profiles,
     matches,
@@ -705,9 +705,10 @@ async function vaultPut(slot: MemorySlot): Promise<void> {
   const db = await openVaultDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(VAULT_STORE, "readwrite");
-    const req = tx.objectStore(VAULT_STORE).put(slot);
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error);
+    tx.objectStore(VAULT_STORE).put(slot);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error("Écriture de sauvegarde locale annulée."));
   });
 }
 
@@ -1294,7 +1295,7 @@ export async function exportJsonDownload(value: any, filename: string): Promise<
     }
   }
 
-  const blob = new Blob([JSON.stringify(value, null, 2)], { type: "application/json;charset=utf-8" });
+  const blob = new Blob([JSON.stringify(value)], { type: "application/json;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

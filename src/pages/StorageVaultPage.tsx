@@ -21,6 +21,7 @@ import {
   createLocalMemorySlotFromSnapshot,
   createNasVersionedSnapshot,
   decodeMaybeCompressedNasPayload,
+  decodeMaybeCompressedNasPayloadAsync,
   deleteLocalMemorySlot,
   deleteNasMemorySlot,
   emptyNasDeletedMemorySlots,
@@ -1362,12 +1363,14 @@ function MiniInfoButton({ title, content, color = neon }: { title: string; conte
   );
 }
 
-function SaveCard({ entry, busy, onDetails, onRestore, onExport, onDelete, onCloudCopy, restoreLabel = "Restaurer", exportLabel = "Exporter", deleteLabel = "Supprimer", cloudCopyLabel = "Copier vers Cloud R2" }: {
+function SaveCard({ entry, busy, exportBusy, exporting, onDetails, onRestore, onExport, onDelete, onCloudCopy, restoreLabel = "Restaurer", exportLabel = "Exporter JSON", deleteLabel = "Supprimer", cloudCopyLabel = "Copier vers Cloud R2" }: {
   entry: SaveEntry;
   busy: boolean;
+  exportBusy: boolean;
+  exporting: boolean;
   onDetails: () => void;
   onRestore: () => void;
-  onExport: () => void;
+  onExport: () => void | Promise<void>;
   onDelete?: () => void;
   onCloudCopy?: () => void;
   restoreLabel?: string;
@@ -1403,7 +1406,7 @@ function SaveCard({ entry, busy, onDetails, onRestore, onExport, onDelete, onClo
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 6, marginTop: 9 }}>
         <button style={{ ...(q.restorable ? primaryBtn : btn), minHeight: 38, padding: "7px 6px", fontSize: 10.5 }} disabled={busy || !q.restorable} onClick={onRestore}>{restoreLabel}</button>
-        <button style={{ ...btn, minHeight: 38, padding: "7px 6px", fontSize: 10.5 }} disabled={busy} onClick={onExport}>{exportLabel}</button>
+        <button style={{ ...btn, minHeight: 38, padding: "7px 6px", fontSize: 10.5 }} disabled={exportBusy} onClick={() => void onExport()}>{exporting ? "Export en cours…" : exportLabel}</button>
         {onCloudCopy ? <button style={{ ...btn, minHeight: 38, padding: "7px 6px", fontSize: 10.5, borderColor: gold, color: gold }} disabled={busy} onClick={onCloudCopy}>{cloudCopyLabel}</button> : null}
         {onDelete ? <button style={{ ...dangerBtn, minHeight: 38, padding: "7px 6px", fontSize: 10.5 }} disabled={busy} onClick={onDelete}>{deleteLabel}</button> : null}
       </div>
@@ -1670,7 +1673,7 @@ async function flushRuntimeStoreBeforeBackup(): Promise<void> {
     const live = (window as any)?.__appStore?.store;
     if (!live || typeof live !== "object") return;
     const finish = beginBackupPerfStep("store", "flush-before-backup");
-    await saveStore(live, { skipAsyncNormalize: true });
+    await saveStore(live, { skipAsyncNormalize: true, skipMediaCapture: true });
     finish({ ok: true, count: Array.isArray(live?.profiles) ? live.profiles.length : 0 });
   } catch (error: any) {
     console.warn("[StorageVault] runtime store flush before backup failed", error);
@@ -1704,15 +1707,16 @@ async function prepareCurrentBackupOnce(
         finishPerf({ ok: false, detail: "snapshot invalide" });
         throw new Error("L’état courant ne contient pas une sauvegarde Multisports exploitable.");
       }
-      const summary = strictSummaryForRestore(snapshot);
       const snapshotJson = JSON.stringify(snapshot);
+      const bytes = new Blob([snapshotJson]).size;
+      const summary = strictSummaryForRestore(snapshot, summarizeVaultPayload(snapshot, bytes));
       const prepared: PreparedBackup = {
         kind,
         revision,
         snapshot,
         snapshotJson,
         summary,
-        bytes: new TextEncoder().encode(snapshotJson).byteLength,
+        bytes,
         preparedAt: Date.now(),
       };
       finishPerf({ ok: true, bytes: prepared.bytes, count: Number(summary.matches || 0) });
@@ -1773,19 +1777,19 @@ async function gzipSnapshotJson(json: string): Promise<Uint8Array> {
 }
 
 async function encodeNasTransportSnapshotJson(snapshotJson: string, compressedInput?: Uint8Array): Promise<{ payload: any; rawBytes: number; compressedBytes: number; compressed: Uint8Array }> {
-  const rawBytes = new TextEncoder().encode(snapshotJson).byteLength;
+  const rawBytes = new Blob([snapshotJson]).size;
   const compressed = compressedInput || await gzipSnapshotJson(snapshotJson);
   return {
     rawBytes,
     compressedBytes: compressed.byteLength,
     compressed,
-    payload: {
+    get payload() { return {
       _format: "gzip+store-v2",
       compressed: true,
       encoding: "base64",
       data: bytesToBase64(compressed),
       meta: { rawBytes, compressedBytes: compressed.byteLength, compressedAt: new Date().toISOString(), engine: "native-gzip-fast-v1" },
-    },
+    }; },
   };
 }
 
@@ -2166,6 +2170,8 @@ export default function StorageVaultPage({ go }: Props) {
   const themeVars = React.useMemo(() => ({ "--dc-accent": theme?.primary || "#d9ff33", "--dc-accent-soft": theme?.accent1 || theme?.primary || "#22d3ee" }) as React.CSSProperties, [theme]);
   const [tab, setTab] = React.useState<TabKey>("restore");
   const [busy, setBusy] = React.useState(false);
+  const [exportingKey, setExportingKey] = React.useState<string | null>(null);
+  const exportLockRef = React.useRef(false);
   const [message, setMessage] = React.useState("Scan en attente…");
   const backgroundBackup = useBackgroundBackupState();
   const backgroundRestore = useBackgroundRestoreState();
@@ -2594,7 +2600,7 @@ export default function StorageVaultPage({ go }: Props) {
       // Le scan complet IndexedDB/localStorage reste réservé à l'onglet Expert.
       const [ls, localMatches, bs] = await Promise.all([
         listLocalMemorySlots().catch(() => []),
-        listLocalMatchBackups().catch(() => []),
+        tab === "matches" ? listLocalMatchBackups().catch(() => []) : Promise.resolve([]),
         tab === "diagnostic" ? scanLocalStorageAndIndexedDb().catch(() => []) : Promise.resolve([]),
       ]);
       setLocalSlots(ls);
@@ -2625,7 +2631,7 @@ export default function StorageVaultPage({ go }: Props) {
         setTrashNasSlots([]);
         setCloudSlots(active);
         setTrashCloudSlots(trash);
-        setMatchBackups([...(localMatches || []), ...(cloudMatches || [])]);
+        if (tab === "matches") setMatchBackups([...(localMatches || []), ...(cloudMatches || [])]);
         if (lastUserActionAtRef.current <= refreshStartedAt) setMessage(`Prêt. Destination active : ${selectedForSaveLabel}. ${active.length} sauvegarde(s) Cloud R2, ${ls.length} sauvegarde(s) locale(s). Aucun contenu lourd n'a été téléchargé.`);
         return;
       }
@@ -2917,7 +2923,7 @@ export default function StorageVaultPage({ go }: Props) {
           reason: `restore-stats-v132:${reason}`,
         });
         finishStatsPerf({ ok: true, count: Number(restoredStats?.totals?.matches || 0) });
-      } else if (snapshotLooksUsable) {
+      } else if (snapshotLooksUsable && !localOnly) {
         report(91, `Index stats restauré (${snapshotStatsCount}) : vérification complète différée.`, "rebuild");
         markStatsIndexDirty(`restore-background-verify:${reason}`);
         void scheduleStatsIndexRefresh({
@@ -4208,7 +4214,7 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
     launchNativeRestore(entry, "nas", async (report) => {
       report(18, "Lecture de la sauvegarde présente sur cet appareil…", "prepare");
       const slot = entry.slot as MemorySlot;
-      const payload = decodeMaybeCompressedNasPayload(slot.payload);
+      const payload = await decodeMaybeCompressedNasPayloadAsync(slot.payload);
       report(44, "Sauvegarde locale décodée. Import des données…", "prepare");
       return restoreSnapshotIntoBrowserAndAccount(
         payload,
@@ -4235,34 +4241,63 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
     }
   };
 
+  const exportArchiveJson = async (value: any, filename: string) => {
+    const result = await exportJsonDownload(value, filename);
+    lastUserActionAtRef.current = Date.now();
+    setMessage(result.cancelled ? "Export JSON annulé." : `Export JSON : ${result.fileName || filename}${Capacitor.isNativePlatform() ? " enregistré." : " — téléchargement demandé."}`);
+  };
+
+  const runArchiveExport = async (entry: SaveEntry, task: () => Promise<void>) => {
+    if (exportLockRef.current) return;
+    exportLockRef.current = true;
+    setExportingKey(entry.key);
+    try { await task(); }
+    catch (error: any) { setMessage(`Export impossible : ${error?.message || error}`); }
+    finally { exportLockRef.current = false; setExportingKey(null); }
+  };
+
   const renderEntry = (entry: SaveEntry) => (
     <SaveCard
       key={entry.key}
       entry={entry}
-      busy={busy || restoreRunning}
+      busy={busy || restoreRunning || backgroundBackup.status === "running"}
+      exportBusy={exportingKey !== null}
+      exporting={exportingKey === entry.key}
       onDetails={() => void openSaveDetails(entry)}
       onRestore={() => entry.source === "nas" ? restoreNas(entry) : entry.source === "cloud" ? restoreCloud(entry) : entry.source === "personal" ? restorePersonal(entry) : restoreLocal(entry)}
-      onExport={async () => {
+      onExport={() => runArchiveExport(entry, async () => {
         try {
           if (entry.source === "nas") {
             const slot = entry.slot as NasSlot;
             const id = String(slot.id || "latest");
-            const pulled = await pullNasMemorySlot(id);
-            await exportJsonDownload({ slot: pulled.slot, payload: pulled.payload, summary: pulled.summary }, `${id}.json`);
+            const pulled = await pullNasMemorySlot(id, { summaryHint: entry.summary });
+            await exportArchiveJson({ slot: pulled.slot, payload: pulled.payload, summary: pulled.summary }, `${id}.json`);
           } else if (entry.source === "cloud") {
             const slot = entry.slot as CloudSlot;
             const pulled = slot.__payload
               ? { slot, payload: slot.__payload, summary: slot.__summary || strictSummaryForCloudPayload(slot.__payload) }
               : await pullCloudVaultSlot(slot);
-            await exportJsonDownload({ slot: pulled.slot, payload: pulled.payload, summary: pulled.summary }, `${String(slot.id || "cloud").replace(/[^a-z0-9_-]/gi, "_")}.json`);
+            await exportArchiveJson({ slot: pulled.slot, payload: pulled.payload, summary: pulled.summary }, `${String(slot.id || "cloud").replace(/[^a-z0-9_-]/gi, "_")}.json`);
           } else {
             const localSlot = entry.slot as MemorySlot;
-            await exportJsonDownload({ ...localSlot, payload: decodeMaybeCompressedNasPayload(localSlot.payload) }, `${localSlot.id}.json`);
+            const lazy = localSlot.payload as any;
+            let payload: any;
+            if (entry.source === "personal" && lazy?.__lazyPersonalCloud) {
+              const provider = lazy.provider;
+              if (!isPersonalCloudProvider(provider)) throw new Error("Source cloud personnel invalide.");
+              payload = lazy.backupId
+                ? await downloadPersonalCloudSnapshotById(provider, lazy.backupId)
+                : await downloadPersonalCloudSnapshot(provider);
+            } else {
+              payload = await decodeMaybeCompressedNasPayloadAsync(localSlot.payload);
+            }
+            if (!payload || payload.__lazyPersonalCloud) throw new Error("Contenu de sauvegarde indisponible.");
+            await exportArchiveJson({ ...localSlot, payload }, `${localSlot.id}.json`);
           }
         } catch (error: any) {
           setMessage(`Export impossible : ${error?.message || error}`);
         }
-      }}
+      })}
       onCloudCopy={entry.source !== "cloud" && hasConnectedAccount ? () => void copyEntryToCloud(entry) : undefined}
       cloudCopyLabel={entry.source === "nas" ? "Copier ce NAS vers R2" : "Rendre disponible sur mes appareils"}
       onDelete={entry.source === "nas" && !(entry.slot as NasSlot).latest ? async () => {
@@ -4295,7 +4330,9 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
     <SaveCard
       key={entry.key}
       entry={entry}
-      busy={busy || restoreRunning}
+      busy={busy || restoreRunning || backgroundBackup.status === "running"}
+      exportBusy={exportingKey !== null}
+      exporting={exportingKey === entry.key}
       onDetails={() => void openSaveDetails(entry)}
       restoreLabel="Sortir de la corbeille"
       exportLabel="Exporter JSON"
@@ -4316,20 +4353,20 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
           setMessage(`Restauration corbeille impossible : ${error?.message || error}`);
         } finally { setBusy(false); }
       }}
-      onExport={async () => {
+      onExport={() => runArchiveExport(entry, async () => {
         try {
           const id = String((entry.slot as any).id || "");
           if (entry.source === "cloud") {
             const pulled = await pullCloudVaultSlot(entry.slot as CloudSlot, { trash: true });
-            await exportJsonDownload({ slot: pulled.slot, payload: pulled.payload, summary: pulled.summary }, `${id}.json`);
+            await exportArchiveJson({ slot: pulled.slot, payload: pulled.payload, summary: pulled.summary }, `${id}.json`);
           } else {
             const pulled = await pullNasMemorySlot(id, { trash: true });
-            await exportJsonDownload({ slot: pulled.slot, payload: pulled.payload, summary: pulled.summary }, `${id}.json`);
+            await exportArchiveJson({ slot: pulled.slot, payload: pulled.payload, summary: pulled.summary }, `${id}.json`);
           }
         } catch (error: any) {
           setMessage(`Export corbeille impossible : ${error?.message || error}`);
         }
-      }}
+      })}
       onDelete={async () => {
         const id = String((entry.slot as any).id || "");
         const label = entry.source === "cloud" ? "cette sauvegarde cloud" : "cet emplacement NAS";

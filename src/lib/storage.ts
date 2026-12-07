@@ -13,6 +13,7 @@ import type { Store, Profile } from "./types";
 import { emitCloudChange } from "./cloudEvents";
 import { isSensitiveAuthStorageKey } from "./authSessionGuard";
 import { exportHistoryDump, importHistoryDump } from "./historyCloud";
+import { listCanonicalHistoryV4 } from "./historyV4";
 import { compareHistoryRowSets, assertLocalDataIntegrityReleaseGate, buildCrossDeviceReleaseManifest, assertCrossDeviceReleaseManifest } from "./historyIntegrityGate";
 import { sanitizeAvatarDataUrl, MAX_AVATAR_DATA_URL_CHARS, makeAvatarPlaceholderDataUrl } from "./avatarSafe";
 import { runtimeDiag } from "./runtimeDiag";
@@ -4740,8 +4741,8 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
       if (incomingRowsObject) {
         report(61, `Vérification des ${incomingIds.length} partie(s) restaurée(s)…`);
         const incomingRows = Object.values<any>(incomingRowsObject || {});
-        let restoredHistory = await exportHistoryDump().catch(() => ({ _v: 1 as const, rows: {} as Record<string, any> }));
-        let parity = compareHistoryRowSets(incomingRows, Object.values<any>(restoredHistory?.rows || {}));
+        let restoredRows = await listCanonicalHistoryV4({ includeDeleted: false });
+        let parity = compareHistoryRowSets(incomingRows, restoredRows);
         if (!parity.idsEqual || !parity.finishedIdsEqual) {
           console.warn("[storage] history restore ID-set mismatch; retry authoritative import", {
             expected: parity.expected.activeIdsHash,
@@ -4750,8 +4751,8 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
             extra: parity.extraIds.slice(0, 12),
           });
           await importHistoryDump((dump as any).history, { replace: true, preserveExisting: false });
-          restoredHistory = await exportHistoryDump().catch(() => ({ _v: 1 as const, rows: {} as Record<string, any> }));
-          parity = compareHistoryRowSets(incomingRows, Object.values<any>(restoredHistory?.rows || {}));
+          restoredRows = await listCanonicalHistoryV4({ includeDeleted: false });
+          parity = compareHistoryRowSets(incomingRows, restoredRows);
         }
         if (!parity.idsEqual || !parity.finishedIdsEqual) {
           const missing = parity.missingIds.slice(0, 8).join(", ") || "—";

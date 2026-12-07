@@ -417,3 +417,7 @@ enabled = true
 # Boutique — invoked only by trusted Cron with x-shop-push-secret.
 [functions.shop-push-dispatch]
 verify_jwt = false
+
+# Provider callbacks have no MSS JWT; all user actions verify it inside the function.
+[functions.match-connect]
+verify_jwt = false

@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {loadConfig,randomSecret,digest,keyFromSecret,seal,open,context,authorizeUrl,identity} from '../supabase/functions/match-connect/core.ts';
+const base={partnerApproved:true,readOnly:true,tokenAuth:'basic',authorizeUrl:'https://example.test/authorize',tokenUrl:'https://example.test/token',identityUrl:'https://example.test/me',clientId:'test',clientSecret:'server-only',scope:'matches.read',identityIdField:'user.id'};
+const config=loadConfig(JSON.stringify(base));assert.ok(config);
+assert.equal(loadConfig(undefined),null);assert.equal(loadConfig(JSON.stringify({...base,partnerApproved:false})),null);assert.equal(loadConfig(JSON.stringify({...base,readOnly:false})),null);assert.equal(loadConfig(JSON.stringify({...base,tokenUrl:'http://example.test/token'})),null);assert.equal(loadConfig(JSON.stringify({...base,identityUrl:'https://user:pass@example.test'})),null);
+assert.equal(await digest('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'),'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
+const state=randomSecret(),verifier=randomSecret();assert.match(state,/^[A-Za-z0-9_-]{43}$/);assert.notEqual(state,verifier);
+const url=new URL(await authorizeUrl(config,'https://mss.example/callback',state,verifier));assert.equal(url.searchParams.get('state'),state);assert.equal(url.searchParams.get('code_challenge'),await digest(verifier));assert.equal(url.searchParams.get('code_challenge_method'),'S256');assert.ok(!url.toString().includes('server-only'));assert.ok(!url.toString().includes(verifier));
+const k=await keyFromSecret(randomSecret()),aad=context('alice','dartcounter','attempt','token');const box=await seal(k,'sensitive-token',aad);assert.equal(await open(k,box,aad),'sensitive-token');assert.ok(!box.includes('sensitive-token'));await assert.rejects(open(k,box,context('bob','dartcounter','attempt','token')));await assert.rejects(open(k,box,context('alice','dartcounter','attempt','verifier')));
+assert.equal(identity({user:{id:123}},'user.id'),'123');assert.equal(identity({user:{id:'x'.repeat(201)}},'user.id'),'');assert.equal(identity({},'constructor.name'),'');
+console.log('P3: configuration, PKCE, encryption, identity OK');

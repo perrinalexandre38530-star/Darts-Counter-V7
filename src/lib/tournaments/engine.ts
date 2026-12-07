@@ -15,6 +15,7 @@
 // ============================================
 
 import { drawCompetitionGroups } from "./groupDraw";
+import { defaultQualifiedSeedCodes, eligibleConsolationPlayers, canReseedConsolation } from "./adminStructure";
 import { computePoolStandings, type PoolStandingsRules } from "./poolStandings";
 import type {
   Tournament,
@@ -819,19 +820,14 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
         const qualifiedByGroup: string[][] = Array.from({length:groups},()=>[]);
         const consolationRanked: Array<{id: string; group: number; rank: number}> = [];
         const consolation = tour.repechage;
+        const allGroupStandings: Array<Array<{id:string}>> = [];
         for (let g = 0; g < groups; g++) {
           const pids = groupPlayers[g].filter((x) => x && !isByeId(x));
           const groupMatches = rrMatches.filter((m) => m.groupIndex === g);
           const standings = computeStandingsFromMatches(pids, groupMatches, (stRR as any)?.standingsRules || (tour.meta as any)?.poolStandingsRules);
+          allGroupStandings[g] = standings;
           qualifiedByGroup[g] = standings.slice(0, qualifiers).map((r) => r.id);
           qualifiersIds.push(...qualifiedByGroup[g]);
-          const eliminated = standings.slice(qualifiers);
-          const selected = consolation?.entryMode === "last_per_group"
-            ? eliminated.slice(-Math.max(1, Math.floor(Number(consolation.bottomPerGroup) || 1)))
-            : eliminated;
-          for (const row of selected) {
-            consolationRanked.push({id: row.id, group: g, rank: standings.findIndex((r) => r.id === row.id)});
-          }
         }
 
         const koR0 = matches.filter((m) => m.stageIndex === 1 && m.roundIndex === 0)
@@ -840,24 +836,19 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
         // d'une AUTRE poule, et pas de revanche immédiate intra-poule.
         // L'ordre est déterministe afin que les rechargements/simulations
         // donnent le même tableau et ne permutent pas les places.
-        const slots: string[] = [];
-        if (qualifiers === 2 && groups > 1) {
-          for (let group = 0; group < groups; group++) {
-            slots.push(qualifiedByGroup[group]?.[0] || BYE);
-            slots.push(qualifiedByGroup[(group + 1) % groups]?.[1] || BYE);
-          }
-        } else {
-          // Classements supérieurs à deux : on sépare les niveaux autant que
-          // possible, plutôt que de placer côte-à-côte deux joueurs du groupe.
-          const pending = qualifiedByGroup.map(ids => ids.slice());
-          for (let rank=0;rank<qualifiers;rank++) {
-            for(let group=0;group<groups;group++) {
-              const g = rank % 2===0 ? group : (group+1)%groups;
-              const pid=pending[g]?.shift();
-              if(pid) slots.push(pid);
-            }
-          }
-        }
+        // Les correspondances de poules sont explicites, stables et modifiables
+        // depuis ADMINISTRATION, même si les poules étaient encore en cours.
+        const defaultCodes=defaultQualifiedSeedCodes(groups,qualifiers);
+        const manualCodes=(tour.meta as any)?.openingDraw?.ko;
+        const codes=Array.isArray(manualCodes) && manualCodes.length===defaultCodes.length &&
+          manualCodes.slice().sort().join('|')===defaultCodes.slice().sort().join('|')
+            ? manualCodes : defaultCodes;
+        const slots: string[]=codes.map((code:string)=>{
+          if(code==='BYE')return BYE;
+          const g=code.charCodeAt(0)-65;
+          const rank=Number(code.slice(1))-1;
+          return qualifiedByGroup[g]?.[rank]||BYE;
+        });
         const size = pow2Ceil(Math.max(2,koR0.length*2));
         while (slots.length < size) slots.push(BYE);
 
@@ -878,8 +869,13 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
         }
 
         if (consolation?.enabled) {
-          // Never include a main-bracket qualifier in the consolation.
-          const selected = consolationRanked.filter((entry) => !qualifiersIds.includes(entry.id));
+          // Tous les rangs admissibles sont pris en compte, même le 5e joueur
+          // d'une poule à 5. Possibilité de sélectionner explicitement les rangs.
+          const selectedIds = eligibleConsolationPlayers(allGroupStandings,qualifiers,consolation||{});
+          const selected = selectedIds.map(id=>{
+            const group=allGroupStandings.findIndex(rows=>rows.some(row=>row.id===id));
+            return {id,group,rank:allGroupStandings[group]?.findIndex(row=>row.id===id)??999};
+          });
           const ordering = consolation.draw || "random";
           const entrants = ordering === "random" ? shuffle(selected) : selected.slice().sort((a,b) =>
             a.rank - b.rank || a.group - b.group);
@@ -1032,4 +1028,41 @@ export function submitResult(opts: {
   }
 
   return { tournament: t, matches: ms };
+}
+
+
+/** Recalcule les inscriptions de consolante après une modification d'administration.
+ * Les résultats humains restent intouchables ; les BYE automatiques sont rejoués. */
+export function reseedConsolation(tour:Tournament, existing:TournamentMatch[]):TournamentMatch[] {
+  if(!canReseedConsolation(existing)) throw new Error('La consolante comporte des matchs joués. Corrige/rouvre-les avant de changer les admis.');
+  const copied=existing.map(m=>({...m}));
+  if(tour.repechage?.format==='round_robin') {
+    // Le programme d'une consolante en championnat doit être régénéré après
+    // changement des admis, et non conserver les anciennes rencontres.
+    return applyAutoProgress(tour,copied.filter(m=>m.phase!=='repechage'));
+  }
+  const stage=copied.filter(m=>m.phase==='repechage');
+  if(!stage.length)throw new Error('Le tableau de consolante n’existe pas pour cette compétition.');
+  for(const m of stage){
+    m.status='pending';m.winnerId=null;
+    m.aPlayerId=TBD;m.bPlayerId=TBD;
+    m.scoreA=null;m.scoreB=null;m.legsA=null;m.legsB=null;m.setsA=null;m.setsB=null;
+    m.updatedAt=now();
+  }
+  return applyAutoProgress(tour,copied);
+}
+
+/** Reconstruit uniquement les passages automatiques BYE d'un tableau non joué.
+ * Les résultats de poules et les autres phases sont conservés. */
+export function recalculateUnplayedBracket(tour:Tournament,matches:TournamentMatch[],phase:'ko'|'repechage'):TournamentMatch[]{
+  const played=matches.some(m=>m.phase===phase && ['playing','running'].includes(String(m.status)) ||
+    (m.phase===phase && String(m.status)==='done' && m.winnerId && !isByeId(m.winnerId) &&
+      !isByeId(m.aPlayerId) && !isByeId(m.bPlayerId)));
+  if(played)throw new Error('Cette phase possède déjà des résultats : le tirage ne peut pas être reconstruit automatiquement.');
+  const copied=matches.map(m=>({...m}));
+  for(const m of copied.filter(row=>row.phase===phase)){
+    m.status='pending';m.winnerId=null;m.scoreA=null;m.scoreB=null;
+    if(m.roundIndex>0){m.aPlayerId=TBD;m.bPlayerId=TBD;}
+  }
+  return applyAutoProgress(tour,copied);
 }

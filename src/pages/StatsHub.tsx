@@ -919,6 +919,7 @@ type Props = {
     | "challenge"
     | "territories"
     | "darts_firefighter"
+    | "spider"
     | "gros_6"
     | "darts_poker"
     | "castle"
@@ -1442,7 +1443,7 @@ function useHistoryAPI(enabled = true, focusMode?: string | null): SavedMatch[] 
       const arr = toArr<SavedMatch>(list);
 
       // Keep fast: only hydrate records likely used by the dashboard.
-      const NEED = new Set(["x01", "cricket", "killer", "challenge", "super_bull", "golf", "shanghai", "training", "batard", "scram", "baseball", "attrape_moi", "president", "bobs_27", "bowling", "halve_it", "split_score", "shooter", "darts_racer", "darts_poker", "castle", "gotcha", "hare_hounds", "pendu", "menteur", "crados", "fifty_one_by_five", "looper", "call_three", "steeplechase", "cargo", "ocean_control", "football", "prisoner", "loterie", "warfare", "tour", "clock", "battle_royale", "territories", "darts_firefighter", "five_lives", "top_10", "tic_tac_toe", "gros_6", "capital", "molkky", "dicegame", "babyfoot", "pingpong", "petanque"]);
+      const NEED = new Set(["x01", "cricket", "killer", "challenge", "super_bull", "golf", "shanghai", "training", "batard", "scram", "baseball", "attrape_moi", "president", "bobs_27", "bowling", "halve_it", "split_score", "shooter", "darts_racer", "darts_poker", "castle", "gotcha", "hare_hounds", "pendu", "menteur", "crados", "fifty_one_by_five", "looper", "call_three", "steeplechase", "cargo", "ocean_control", "football", "prisoner", "loterie", "warfare", "tour", "clock", "battle_royale", "territories", "darts_firefighter", "spider", "five_lives", "top_10", "tic_tac_toe", "gros_6", "capital", "molkky", "dicegame", "babyfoot", "pingpong", "petanque"]);
       const focusedMode = (() => {
         const key = String(focusMode || "").trim();
         if (key === "x01_multi" || key === "x01_compare") return "x01";
@@ -1763,6 +1764,7 @@ function classifyRecordMode(rec: SavedMatch): string {
   if (tag.includes("super_bull") || tag.includes("super bull") || tag.includes("superbull")) return "super_bull";
   if (tag.includes("shanghai")) return "shanghai";
   if (tag.includes("golf")) return "golf";
+  if (tag.includes("spider")) return "spider";
   if (tag.includes("darts_firefighter") || tag.includes("darts firefighter") || tag.includes("firefighter")) return "darts_firefighter";
   if (tag.includes("territ") || tag.includes("departement")) return "territories";
   if (tag.includes("batard") || tag.includes("bastard")) return "batard";
@@ -6225,6 +6227,7 @@ const modeDefs = React.useMemo(
               { key: "batard", label: "BÂTARD" },
               { key: "territories", label: "Territories" },
               { key: "darts_firefighter", label: "DARTS FIREFIGHTER" },
+              { key: "spider", label: "SPIDER" },
               { key: "tour_de_l_horloge", label: "Tour de l’Horloge" },
               { key: "leaderboards", label: "Classements" },
               { key: "history", label: "Historique" },
@@ -7867,6 +7870,7 @@ const modeThemeColor: Record<string, string> = {
   golf: "#f6c256",
   territories: "#4ac29a",
   darts_firefighter: "#ff6b27",
+  spider: "#d95dfc",
   battle_royale: "#ff455c",
   warfare: "#ff7a2f",
   five_lives: "#ff4fb8",
@@ -7966,9 +7970,10 @@ const globalModeDashboard = React.useMemo<ModeDashboardCard[]>(() => {
     batard: "Bâtard",
     territories: "Territories",
     darts_firefighter: "DARTS FIREFIGHTER",
+    spider: "SPIDER",
     clock: "Tour de l’horloge",
   };
-  const order = ["x01", "killer", "challenge", "super_bull", "cricket", "shanghai", "golf", "battle_royale", "warfare", "five_lives", "top_10", "tic_tac_toe", "gros_6", "scram", "baseball", "attrape_moi", "president", "bobs_27", "bowling", "halve_it", "split_score", "shooter", "darts_racer", "darts_poker", "castle", "gotcha", "hare_hounds", "pendu", "menteur", "crados", "fifty_one_by_five", "looper", "call_three", "steeplechase", "cargo", "ocean_control", "football", "prisoner", "loterie", "capital", "batard", "territories", "darts_firefighter", "clock"];
+  const order = ["x01", "killer", "challenge", "super_bull", "cricket", "shanghai", "golf", "battle_royale", "warfare", "five_lives", "top_10", "tic_tac_toe", "gros_6", "scram", "baseball", "attrape_moi", "president", "bobs_27", "bowling", "halve_it", "split_score", "shooter", "darts_racer", "darts_poker", "castle", "gotcha", "hare_hounds", "pendu", "menteur", "crados", "fifty_one_by_five", "looper", "call_three", "steeplechase", "cargo", "ocean_control", "football", "prisoner", "loterie", "capital", "batard", "territories", "darts_firefighter", "spider", "clock"];
   const n = (v: any, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
   const sumNumericValues = (v: any): number => {
     if (!v || typeof v !== "object") return 0;
@@ -11329,6 +11334,7 @@ return (
                       batard: ["batard", "bâtard", "bastard"],
                       territories: ["territories", "territoires", "territory", "territ"],
                       darts_firefighter: ["darts_firefighter", "darts firefighter", "firefighter"],
+                      spider: ["spider"],
                     };
                     const pid = String(selectedPlayer.id);
                     const modeAliases = aliases[String(currentMode)] || [String(currentMode)];
@@ -11740,6 +11746,44 @@ return (
                 <React.Suspense fallback={<LazyFallback label="Chargement DARTS FIREFIGHTER…" />}>
                   <StatsDartsFirefighterTab embedded playerId={selectedPlayer?.id} playerName={selectedPlayer?.name} />
                 </React.Suspense>
+              </div>
+            )}
+
+            {currentMode === "spider" && (
+              <div style={card}>
+                {(() => {
+                  const pid = String(selectedPlayer?.id || "");
+                  const matches = (detailRecords as any[]).filter((r: any) =>
+                    String(r?.mode || r?.kind || r?.payload?.mode || "").toLowerCase() === "spider"
+                  );
+                  const rows = matches.map((r: any) => {
+                    const candidates = [r?.payload?.players, r?.summary?.players, r?.players];
+                    return candidates.flatMap((src: any) => Array.isArray(src) ? src : [])
+                      .find((p: any) => String(p?.id || p?.playerId || p?.profileId || "") === pid);
+                  }).filter(Boolean);
+                  const total = (key: string) => rows.reduce((acc: number, p: any) => acc + (Number(p?.[key]) || 0), 0);
+                  const highest = (key: string) => rows.reduce((best: number, p: any) => Math.max(best, Number(p?.[key]) || 0), 0);
+                  const wins = rows.filter((p: any) => p?.win === true || p?.winner === true).length;
+                  const items = [
+                    ["Parties", rows.length], ["Victoires", wins], ["Points", total("score")],
+                    ["Araignées éliminées", total("spidersCleared")], ["Meilleur combo", `×${highest("bestCombo")}`],
+                    ["Bonus CLEAR", total("clearBonus")], ["Fléchettes", total("darts")],
+                    ["Volées", total("visits")], ["Busts", total("busts")],
+                    ["BULL 25 / 50", `${total("bulls")} / ${total("dbulls")}`],
+                    ["Doubles / Triples", `${total("doubles")} / ${total("triples")}`],
+                    ["Taux de réussite", rows.length ? `${Math.round(rows.reduce((acc: number, p: any) => acc + (Number(p?.successRate) || 0), 0) / rows.length)}%` : "—"],
+                  ] as const;
+                  return <>
+                    <div style={{fontWeight:900,fontSize:15,color:'#d95dfc',marginBottom:12}}>SPIDER · STATISTIQUES</div>
+                    {!selectedPlayer ? <p style={{color:T.text70}}>Sélectionne un joueur pour afficher ses statistiques SPIDER.</p> :
+                      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(150px, 1fr))',gap:10}}>
+                        {items.map(([name,value]) => <div key={name} style={{padding:13,border:'1px solid rgba(217,93,252,.22)',borderRadius:13,background:'rgba(217,93,252,.045)'}}>
+                          <div style={{color:T.text70,fontSize:12}}>{name}</div><div style={{fontWeight:900,fontSize:23,color:'#e9b5fa'}}>{value}</div>
+                        </div>)}
+                      </div>}
+                    {selectedPlayer && !rows.length && <p style={{color:T.text70,marginTop:10}}>Aucune partie SPIDER terminée enregistrée pour ce profil.</p>}
+                  </>;
+                })()}
               </div>
             )}
 

@@ -241,6 +241,12 @@ export function mergeHistorySnapshotRowMonotonic(existing: any, incoming: any): 
     };
   }
 
+  // Les révisions identiques n'ont besoin ni de deux décodages LZ, ni d'une
+  // nouvelle compression. Les protections de métadonnées ci-dessus restent actives.
+  if (existing?.payloadCompressed && existing.payloadCompressed === incoming?.payloadCompressed) {
+    merged.payloadCompressed = existing.payloadCompressed;
+    return merged;
+  }
   const previousPayload = decodeHistoryPayloadCompressed(existing?.payloadCompressed);
   const incomingPayload = decodeHistoryPayloadCompressed(incoming?.payloadCompressed);
 
@@ -553,7 +559,7 @@ export async function importHistoryDump(
       preparedRows[id] = (replace ? incoming : mergeHistorySnapshotRowMonotonic(existing, incoming)) as SavedMatch;
     } catch {}
     if ((rowIndex + 1) % 8 === 0 || rowIndex + 1 === totalRows) {
-      opts?.onProgress?.(rowIndex + 1, totalRows);
+      if (rowIndex + 1 < totalRows) opts?.onProgress?.(rowIndex + 1, totalRows);
       await yieldIfNeeded(true);
     } else {
       await yieldIfNeeded();
@@ -592,10 +598,7 @@ export async function importHistoryDump(
         } catch {}
       }
 
-      tx.oncomplete = () => {
-        opts?.onProgress?.(totalRows, totalRows);
-        resolve();
-      };
+      tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
     });
@@ -603,6 +606,7 @@ export async function importHistoryDump(
     if (replace) {
       try { localStorage.removeItem(HISTORY_DELETED_IDS_KEY); } catch {}
     }
+    // Les 100 % de parties ne sont annoncés qu'après le commit V4.
     await importHistoryV4Snapshot({
       schemaVersion: HISTORY_V4_SCHEMA_VERSION,
       rows: preparedRows,
@@ -612,9 +616,8 @@ export async function importHistoryDump(
         activeRows: Object.keys(preparedRows).length,
         tombstones: incomingTombstoneIds.size,
       },
-    }, { replace }).catch((error) => {
-      console.warn("[historyCloud] History V4 import mirror failed", error);
-    });
+    }, { replace });
+    opts?.onProgress?.(totalRows, totalRows);
     return;
   }
 
@@ -639,10 +642,7 @@ export async function importHistoryDump(
           store.put(merged);
         } catch {}
       }
-      tx.oncomplete = () => {
-        opts?.onProgress?.(totalRows, totalRows);
-        resolve();
-      };
+      tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
     });
@@ -659,8 +659,7 @@ export async function importHistoryDump(
         activeRows: Object.keys(preparedRows).length,
         tombstones: incomingTombstoneIds.size,
       },
-    }, { replace }).catch((error) => {
-      console.warn("[historyCloud] History V4 legacy import mirror failed", error);
-    });
+    }, { replace });
+    opts?.onProgress?.(totalRows, totalRows);
   }
 }

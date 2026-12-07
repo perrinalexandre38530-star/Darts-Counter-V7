@@ -1,8 +1,14 @@
 import React from "react";
+import MatchEvidencePanel from "./MatchEvidencePanel";
+import type { ScoreCaptureDraft } from "../../lib/tournaments/scoreCapture";
 import { History } from "../../lib/history";
 import { getTournamentPlayerMetrics } from "../../lib/tournaments/statsBridge";
 
 type Props = {
+  initialTab?: "summary" | "photos";
+  tournamentId?: string;
+  onApplyScoreCapture?: (capture:ScoreCaptureDraft)=>void;
+  onImportMatchConnect?: (raw:string)=>boolean;
   match: any;
   historyMatchId?: string;
   playersById: Record<string, any>;
@@ -191,6 +197,7 @@ function DetailTabIcon({name}:{name:string}) {
   const common={width:21,height:21,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.9,strokeLinecap:"round" as const,strokeLinejoin:"round" as const,role:"presentation"};
   if(name==="summary") return <svg {...common}><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h7M7 17h5"/></svg>;
   if(name==="stats") return <svg {...common}><path d="M5 20V12M10 20V5M15 20v-9M20 20V8"/></svg>;
+  if(name==="photos") return <svg {...common}><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M7 6l1-2h8l1 2"/><circle cx="12" cy="13" r="4"/></svg>;
   if(name==="legs") return <svg {...common}><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/></svg>;
   return <svg {...common}><path d="M3 19V5M3 19h18M6 15l4-5 4 2 5-7"/><circle cx="10" cy="10" r="1" fill="currentColor"/><circle cx="19" cy="5" r="1" fill="currentColor"/></svg>;
 }
@@ -201,6 +208,10 @@ function sideTitle(side: any) {
 
 export default function MatchDetailCard({
   match,
+  initialTab,
+  tournamentId,
+  onApplyScoreCapture,
+  onImportMatchConnect,
   historyMatchId,
   playersById,
   allMatches,
@@ -213,12 +224,12 @@ export default function MatchDetailCard({
   onOpenResult,
   onEditScore,
 }: Props) {
-  const [detailTab, setDetailTab] = React.useState<"summary" | "stats" | "legs" | "charts">("summary");
+  const [detailTab, setDetailTab] = React.useState<"summary" | "stats" | "legs" | "charts" | "photos">("summary");
   const [storedHistory, setStoredHistory] = React.useState<any>(null);
   const [historyLoading, setHistoryLoading] = React.useState(false);
   React.useEffect(() => {
     let alive = true;
-    setDetailTab("summary");
+    setDetailTab(initialTab || "summary");
     setStoredHistory(null);
     if (!historyMatchId) return () => { alive = false; };
     setHistoryLoading(true);
@@ -228,7 +239,7 @@ export default function MatchDetailCard({
       if (alive) console.warn("[MatchDetailCard] Historique indisponible",e);
     }).finally(() => { if (alive) setHistoryLoading(false); });
     return () => { alive = false; };
-  }, [historyMatchId, match?.id]);
+  }, [historyMatchId, match?.id, initialTab]);
   if (!match) return null;
 
   const status = String(match?.status || "pending");
@@ -364,7 +375,7 @@ export default function MatchDetailCard({
             })}
           </div>
           <nav className="mss-comp-detail-tabs" aria-label="Rubriques du match">
-            {([["summary","Résumé","home"],["stats","Statistiques","stats"],["legs","Sets / Legs","matches"],["charts","Graphiques","standings"]] as any[]).map(([key,label,icon])=>
+            {([["summary","Résumé","home"],["stats","Statistiques","stats"],["legs","Sets / Legs","matches"],["charts","Graphiques","standings"],["photos","Photos / Scan","camera"]] as any[]).map(([key,label,icon])=>
               <button type="button" className={detailTab===key?"active":""} key={key} onClick={()=>setDetailTab(key)} aria-pressed={detailTab===key}>
                 <DetailTabIcon name={key}/><b>{label}</b>
               </button>
@@ -482,6 +493,14 @@ export default function MatchDetailCard({
             <h3>Historique des volées</h3>
             <div className="mss-comp-detail-visit-grids">{[[sideA.label,allVisitsA],[sideB.label,allVisitsB]].map(([name,visits]:any)=><div key={name}><b>{name}</b>{Array.isArray(visits)&&visits.length?visits.map((visit:any,i:number)=><div key={i}><span>Volée {i+1}</span><strong>{String(visit?.score ?? visit?.total ?? "—")}</strong><small>{Array.isArray(visit?.darts)?visit.darts.map((d:any)=>typeof d==="string"?d:d?.label||"—").join(" · "):""}</small></div>):<p>Aucune volée enregistrée.</p>}</div>)}</div>
           </div> : null}
+
+          {detailTab === "photos" && tournamentId ? <MatchEvidencePanel
+            tournamentId={tournamentId}
+            matchId={String(match.id || "")}
+            canManage={Boolean(onEditScore)}
+            onApply={onApplyScoreCapture}
+            onMatchConnectImport={onImportMatchConnect}
+          /> : null}
 
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <button

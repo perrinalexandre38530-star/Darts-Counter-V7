@@ -11,6 +11,7 @@
 // - Horloge / autres modes : fallback propre (pas d'écran noir)
 // ============================================
 
+import { effectiveMatchRules, roundRuleFor } from "../lib/tournaments/adminStructure";
 import React from "react";
 import { useTheme } from "../contexts/ThemeContext";
 import { useLang } from "../contexts/LangContext";
@@ -411,7 +412,23 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
   const safeMatches = React.useMemo(() => (Array.isArray(matches) ? matches : []), [matches]);
   const matchGameRules = React.useMemo(() => {
     const common = (tour as any)?.game?.rules || {};
-    if (String((tm as any)?.phase || "") !== "repechage" || (tour as any)?.viewKind === "double_ko") return common;
+    const override = roundRuleFor(tour,tm);
+    const settings = effectiveMatchRules(tour,tm);
+    const applyByRound = (baseline:any) => {
+      if (!Object.keys(override).length) return baseline;
+      const fm = settings.finishMode;
+      const currentX01 = baseline.x01v3 || {};
+      return {
+        ...baseline,
+        bestOf:settings.bestOf,
+        roundUnit:settings.unit,
+        timeVictory:settings.timerMode === 'off' ? { enabled:false } : settings.timerMode === 'custom'
+          ? { enabled:true,durationSeconds:settings.timerSeconds,unit:settings.timerUnit,scoring:'points_total',tieBreak:'bull_shootout' }
+          : baseline.timeVictory,
+        ...(fm === 'simple' || fm === 'double' ? { doubleOut:fm === 'double',x01v3:{...currentX01,doubleOut:fm==='double',outMode:fm} } : {}),
+      };
+    };
+    if (String((tm as any)?.phase || "") !== "repechage" || (tour as any)?.viewKind === "double_ko") return applyByRound(common);
     const consolation = (tour as any)?.repechage || {};
     const chronoConfig = consolation.timeVictory || {};
     const inheritedChrono = common.timeVictory || {enabled:false};
@@ -421,7 +438,7 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
     const mode = String(consolation.finishMode || "inherit");
     const mainX01 = common?.x01v3 || {};
     const bestOf = Number(consolation.bestOf);
-    return {
+    return applyByRound({
       ...common,
       timeVictory,
       ...(Number.isFinite(bestOf) && bestOf > 0 ? {bestOf:Math.floor(bestOf)} : {}),
@@ -429,7 +446,7 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
         doubleOut:mode === "double",
         x01v3:{...mainX01,doubleOut:mode === "double",outMode:mode},
       } : {}),
-    };
+    });
   }, [tour, tm]);
 
 
@@ -1247,7 +1264,7 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
       501
     );
 
-    const doubleOut = Boolean(cfgFromTour?.doubleOut ?? matchGameRules?.doubleOut ?? true);
+    const doubleOut = Boolean(matchGameRules?.doubleOut ?? cfgFromTour?.doubleOut ?? true);
 
     const inMode = String(cfgFromTour?.inMode ?? matchGameRules?.inMode ?? "simple") || "simple";
 
@@ -1282,17 +1299,19 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
       sets: safeInt(cfgFromTour?.sets ?? 1, 1),
     };
 
-    // Consolante X01 : le BO choisi est un nombre de manches et s'applique
-    // uniquement à cette rencontre, sans modifier la configuration du tournoi.
-    if (String((tm as any)?.phase || "") === "repechage" && (tour as any)?.viewKind !== "double_ko") {
-      const alternateBo = Number((tour as any)?.repechage?.bestOf);
-      if (Number.isFinite(alternateBo) && alternateBo > 0) {
-        const required = Math.floor(alternateBo / 2) + 1;
-        config.setsToWin = required;
-        config.sets = required;
-        config.legsPerSet = 1;
-        config.matchFormat = { ...((config.matchFormat && typeof config.matchFormat === "object") ? config.matchFormat : {}), unit: "sets", type: "best_of", target: required };
-      }
+    // BO / legs / sets / sortie : la règle effective est celle du tour, et non
+    // celle enregistrée globalement au moment de la création du tournoi.
+    const advancedRule = effectiveMatchRules(tour,tm);
+    if (Object.keys(roundRuleFor(tour,tm)).length ||
+        (String((tm as any)?.phase || "") === "repechage" && (tour as any)?.viewKind !== "double_ko" && Number((tour as any)?.repechage?.bestOf)>0)) {
+      const required=Math.ceil(advancedRule.bestOf/2);
+      const byLegs=advancedRule.unit==='legs';
+      config.setsToWin=byLegs?1:required;
+      config.sets=byLegs?1:required;
+      config.legsPerSet=byLegs?required:1;
+      config.legsToWin=byLegs?required:1;
+      config.doubleOut=doubleOut;
+      config.matchFormat={ ...((config.matchFormat && typeof config.matchFormat==='object')?config.matchFormat:{}),unit:byLegs?'legs':'sets',type:'best_of',target:required};
     }
 
     return (

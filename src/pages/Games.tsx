@@ -74,6 +74,7 @@ const TICKERS = import.meta.glob([
   "../assets/tickers/*.webp",
   "../assets/tickers/*.jpg",
   "../assets/tickers/*.jpeg",
+  "../assets/tickers/*.svg",
 ], {
   eager: true,
   import: "default",
@@ -99,7 +100,7 @@ function findTickerById(id: string): string | null {
     ])
   ).filter(Boolean);
 
-  const exts = ["png", "webp", "jpg", "jpeg"];
+  const exts = ["png", "webp", "jpg", "jpeg", "svg"];
 
   for (const c of candidates) {
     const suffixes = exts.flatMap((ext) => [
@@ -1255,6 +1256,7 @@ export default function Games({ setTab, params }: Props) {
   // toujours le dernier mode intégré. Le composant les fait ensuite défiler en boucle.
   const RECENT_GAME_IDS = React.useMemo(
     () => [
+      "spider",
       "split_score",
       "chase",
       "fifty_one_by_five",

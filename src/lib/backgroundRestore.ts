@@ -45,7 +45,9 @@ function readPersistedState(): BackgroundRestoreState {
     if (!raw) return EMPTY_STATE;
     const parsed = JSON.parse(raw) as Partial<BackgroundRestoreState>;
     const startedAt = Number(parsed.startedAt || 0) || null;
-    const staleRunning = parsed.status === "running" && (!startedAt || Date.now() - startedAt > 20 * 60_000);
+    // This module is initialized once per runtime. A persisted running state
+    // cannot own a live promise after a reload; do not lock every card for 20 minutes.
+    const staleRunning = parsed.status === "running";
     if (staleRunning) {
       return {
         ...EMPTY_STATE,

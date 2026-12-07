@@ -42,6 +42,7 @@ export type DartsGameTab =
   | "capital_config"
   | "loterie_config"
   | "departements_config"
+  | "spider_config"
   | "darts_firefighter_config"
   | "darts_poker_config"
   | "cargo_config"
@@ -1187,6 +1188,25 @@ const rawDartsGameRegistry: DartsGameDef[] = [
       "Le leader lance une vollee. Les suivants doivent reproduire exactement (numero + multiplicateur) ou partiellement (numero seulement) selon config. Echec = penalite (vie, points, elimination). Variante 'Chase/Copycat'. A implementer.",
   },
 
+  // 🕷 SPIDER — adaptation GRAN DARTS / MSS autonome
+  {
+    id: "spider",
+    label: "SPIDER",
+    category: "challenge",
+    subCategory: "precision",
+    entry: "games",
+    tab: "spider_config",
+    popularityRank: 4,
+    ready: true,
+    isNew: true,
+    maxPlayers: 8,
+    supportsTeams: true,
+    supportsBots: true,
+    statsKey: "game:spider",
+    infoTitle: "SPIDER — 8 araignées",
+    infoBody: "Élimine 8 araignées en descendant leurs objectifs exactement à zéro, avant la fin des 15 tours. Choisis Straight, Double ou Master Out, le Bull 25/50 ou 50/50 et la difficulté HARD. Combo, arrange et bonus de 500 points par tour non utilisé en cas de clear. Le score de base et les nombres sont adaptés pour MSS.",
+  },
+
   // 🏎️ DARTS RACER
   {
     id: "mario_kart",
@@ -1713,6 +1733,7 @@ const READY_IDS = new Set<string>([
   "golf",
   "departements",
   "darts_firefighter",
+  "spider",
   "bastard",
   "battle_royale",
   "warfare",
@@ -1774,6 +1795,7 @@ const CHALLENGE_SUBCATEGORY_BY_ID: Record<string, string> = {
 
   // PRÉCISION — viser des zones/cibles imposées
   bobs_27: "precision",
+  spider: "precision",
   shooter: "precision",
   departements: "precision",
   replicat: "precision",

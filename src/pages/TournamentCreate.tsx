@@ -2177,7 +2177,8 @@ const petanqueTeamsReady = React.useMemo(() => {
   const [consolationFormat, setConsolationFormat] = React.useState<"single_elim" | "round_robin">("single_elim");
   const [consolationReentryMode,setConsolationReentryMode] = React.useState<"none" | "first_round">("none");
   const [classificationPlaces,setClassificationPlaces] = React.useState<number[]>([]);
-  const [consolationEntry, setConsolationEntry] = React.useState<"all" | "last_per_group">("all");
+  const [consolationEntry, setConsolationEntry] = React.useState<"all" | "last_per_group" | "ranks">("all");
+  const [consolationRankSelection, setConsolationRankSelection] = React.useState<number[]>([]);
   const [consolationBottom, setConsolationBottom] = React.useState(1);
   const [consolationDraw, setConsolationDraw] = React.useState<"random" | "by_group" | "by_rank">("by_group");
   const [consolationRounds, setConsolationRounds] = React.useState<1 | 2>(1);
@@ -2195,7 +2196,7 @@ const petanqueTeamsReady = React.useMemo(() => {
   const consolationConfig = {
     enabled: format === "groups_ko" && !isPetanque && !isLeague && repechageEnabled,
     format: consolationFormat, entryMode: consolationEntry,
-    bottomPerGroup: consolationBottom, draw: consolationDraw,
+    bottomPerGroup: consolationBottom, rankSelection:consolationRankSelection, draw: consolationDraw,
     rounds: consolationRounds, name: consolationName.trim() || "Consolante",
     reentryFromMain: consolationFormat==='single_elim'?consolationReentryMode:'none',
     bestOf: consolationBestOf,
@@ -3191,7 +3192,9 @@ async function createTournament() {
     const groupSizes = groupAssignments?.map(group=>group.length) || Array.from({length:groupCount},(_,i)=>Math.floor(finalPlayers.length/groupCount)+(i<finalPlayers.length%groupCount?1:0));
     const eligibleCount = groupSizes.reduce((sum,size)=>sum+(consolationEntry === "all"
       ? Math.max(0,size-qualifiersPerGroup)
-      : Math.min(Math.max(0,size-qualifiersPerGroup),Math.max(1,consolationBottom))),0);
+      : consolationEntry === "ranks"
+        ? consolationRankSelection.filter(rank=>rank>qualifiersPerGroup && rank<=size).length
+        : Math.min(Math.max(0,size-qualifiersPerGroup),Math.max(1,consolationBottom))),0);
     if (eligibleCount < 2) {
       window.alert("Consolante impossible : il faut au moins deux non-qualifiés. Réduis le nombre de qualifiés par poule ou adapte la sélection de la Consolante.");
       return;
@@ -5444,7 +5447,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
       { key: "consolation", label: "Consolante", entries: [
         ["Activation", consolationConfig.enabled ? "Oui" : "Non"],
         ...(consolationConfig.enabled ? [
-          ["Participants", consolationEntry === "all" ? "Tous les non-qualifiés" : `${consolationBottom} derniers / poule`],
+          ["Participants", consolationEntry === "all" ? "Tous les non-qualifiés" : consolationEntry === "ranks" ? `Rangs ${consolationRankSelection.join(", ")}` : `${consolationBottom} derniers / poule`],
           ["Format", consolationFormat === "single_elim" ? "Élimination directe" : "Championnat"],
           ["Tirage", consolationDraw === "random" ? "Aléatoire" : consolationDraw === "by_rank" ? "Classement" : consolationDraw === "same_group" ? "Même poule" : "Poules différentes"],
         ] as Array<[string,string]> : []),
@@ -6174,7 +6177,9 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   <div className="mss-comp-consolation-options">
                     <button type="button" className={consolationEntry==="all"?"selected":""} onClick={()=>setConsolationEntry("all")}>Tous les non-qualifiés</button>
                     <button type="button" className={consolationEntry==="last_per_group"?"selected":""} onClick={()=>setConsolationEntry("last_per_group")}>Derniers de chaque poule</button>
+                    <button type="button" className={consolationEntry==="ranks"?"selected":""} onClick={()=>{setConsolationEntry("ranks");if(!consolationRankSelection.length)setConsolationRankSelection(Array.from({length:Math.max(0,Math.ceil(groupPreviewPlayers.length/Math.max(1,computedGroups))-qualifiersPerGroup)},(_,i)=>qualifiersPerGroup+i+1));}}>Rangs précis · 3e / 4e / 5e…</button>
                   </div>
+                  {consolationEntry==="ranks"?<div className="mss-comp-consolation-options">{Array.from({length:Math.max(0,Math.ceil(groupPreviewPlayers.length/Math.max(1,computedGroups))-qualifiersPerGroup)},(_,i)=>qualifiersPerGroup+i+1).map(rank=><button type="button" key={`cons-rank-${rank}`} className={consolationRankSelection.includes(rank)?"selected":""} onClick={()=>setConsolationRankSelection(prev=>prev.includes(rank)?prev.filter(n=>n!==rank):[...prev,rank])}>{rank}e de chaque poule</button>)}</div>:null}
                   {consolationEntry==="last_per_group"?<div className="mss-comp-consolation-options">
                     {Array.from({length:Math.max(1,Math.floor(groupPreviewPlayers.length/Math.max(1,computedGroups))-qualifiersPerGroup)},(_,i)=>i+1).map(n=><button type="button" key={n} className={consolationBottom===n?"selected":""} onClick={()=>setConsolationBottom(n)}>{n} / poule</button>)}
                   </div>:null}
@@ -6482,7 +6487,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 <strong>CONSOLANTE</strong>
                 <span>{consolationConfig.enabled ? consolationConfig.name : "Désactivée"}</span>
                 {consolationConfig.enabled ? <>
-                  <span>{consolationEntry === "all" ? "Tous les non-qualifiés" : `${consolationBottom} derniers par poule`}</span>
+                  <span>{consolationEntry === "all" ? "Tous les non-qualifiés" : consolationEntry === "ranks" ? `Rangs ${consolationRankSelection.join(", ")}` : `${consolationBottom} derniers par poule`}</span>
                   <span>{consolationFormat === "single_elim" ? "Élimination directe" : `Championnat ${consolationRounds === 2 ? "aller-retour" : "aller simple"}`}</span>
                   <span>{consolationDraw === "random" ? "Tirage aléatoire" : consolationDraw === "by_rank" ? "Selon le classement" : consolationDraw === "same_group" ? "Même poule" : "Poules différentes"}</span>
                   <span>Rencontres : {mode === "x01" && (consolationTimerMode === "custom" || (consolationTimerMode === "inherit" && timerVictoryEnabled)) ? `BO${consolationBestOf == null ? bestOf : consolationBestOf} · ${consolationTimerMode === "custom" ? consolationTimerMinutes : timerVictoryMinutes} min/${consolationTimerMode === "custom" ? consolationTimerUnit : timerVictoryUnit}` : (consolationBestOf == null ? `BO${bestOf} (tournoi)` : `BO${consolationBestOf}`)} · {consolationMatchRules === "inherit" ? "Sortie identique" : consolationMatchRules === "double" ? "Double OUT" : "Simple OUT"}</span>
@@ -7471,6 +7476,8 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
             <div className="mss-comp-consolation-options">
               <button type="button" className={consolationEntry==="all"?"selected":""} onClick={()=>setConsolationEntry("all")}>Tous les non-qualifiés</button>
               <button type="button" className={consolationEntry==="last_per_group"?"selected":""} onClick={()=>setConsolationEntry("last_per_group")}>Derniers par poule</button>
+              <button type="button" className={consolationEntry==="ranks"?"selected":""} onClick={()=>{setConsolationEntry("ranks");if(!consolationRankSelection.length)setConsolationRankSelection(Array.from({length:Math.max(0,Math.ceil(groupPreviewPlayers.length/Math.max(1,computedGroups))-qualifiersPerGroup)},(_,i)=>qualifiersPerGroup+i+1));}}>Rangs précis</button>
+              {consolationEntry==="ranks" ? Array.from({length:Math.max(0,Math.ceil(groupPreviewPlayers.length/Math.max(1,computedGroups))-qualifiersPerGroup)},(_,i)=>qualifiersPerGroup+i+1).map(rank=><button key={rank} type="button" className={consolationRankSelection.includes(rank)?"selected":""} onClick={()=>setConsolationRankSelection(prev=>prev.includes(rank)?prev.filter(n=>n!==rank):[...prev,rank])}>{rank}e</button>):null}
               {consolationEntry==="last_per_group" ? <input type="number" min={1} max={Math.max(1,Math.floor(groupPreviewPlayers.length/Math.max(1,computedGroups))-qualifiersPerGroup)} value={consolationBottom} onChange={e=>setConsolationBottom(Math.max(1,Number(e.target.value)||1))} aria-label="Derniers joueurs par poule"/> : null}
             </div>
           </div>

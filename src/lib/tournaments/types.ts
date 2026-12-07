@@ -284,7 +284,12 @@ export type TournamentGameSettings = {
 export type TournamentRepechageConfig = {
   /** Group-stage consolation is separate from the main KO qualification. */
   format?: "single_elim" | "round_robin";
-  entryMode?: "all" | "last_per_group";
+  entryMode?: "all" | "last_per_group" | "ranks";
+  /** 1-based positions to admit from every group (e.g. [3,4,5]). */
+  rankSelection?: number[];
+  /** Individual inclusions/exclusions, always excluding main-bracket qualifiers. */
+  extraPlayerIds?: string[];
+  excludedPlayerIds?: string[];
   bottomPerGroup?: number;
   draw?: "random" | "by_group" | "by_rank" | "same_group";
   bestOf?: number | null;

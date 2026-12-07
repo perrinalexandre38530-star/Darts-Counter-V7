@@ -465,23 +465,24 @@ export async function reviveCanonicalHistoryV4(idsInput: Iterable<any>): Promise
   return ids.length;
 }
 
-export async function listCanonicalHistoryV4(options?: { hydratePayload?: boolean; includeDeleted?: boolean }): Promise<any[]> {
+export async function listCanonicalHistoryV4(options?: { hydratePayload?: boolean; includeCompressed?: boolean; includeDeleted?: boolean }): Promise<any[]> {
   await ensureHistoryV4Backfill();
   const db = await openHistoryV4Db();
-  const stores = options?.hydratePayload
+  const withPayload = !!(options?.hydratePayload || options?.includeCompressed);
+  const stores = withPayload
     ? [HISTORY_V4_HEADERS, HISTORY_V4_PAYLOADS, HISTORY_V4_TOMBSTONES, HISTORY_V4_INDEX]
     : [HISTORY_V4_HEADERS, HISTORY_V4_TOMBSTONES, HISTORY_V4_INDEX];
   const tx = db.transaction(stores, "readonly");
-  const [headers, tombstones, indexes] = await Promise.all([
+  const done = txDone(tx);
+  const [headers, tombstones, indexes, payloads] = await Promise.all([
     getAll(tx.objectStore(HISTORY_V4_HEADERS)),
     getAll(tx.objectStore(HISTORY_V4_TOMBSTONES)),
     getAll(tx.objectStore(HISTORY_V4_INDEX)),
+    withPayload ? getAll(tx.objectStore(HISTORY_V4_PAYLOADS)) : Promise.resolve([]),
   ]);
-  let payloads: any[] = [];
-  if (options?.hydratePayload) payloads = await getAll(tx.objectStore(HISTORY_V4_PAYLOADS));
-  await txDone(tx).catch(() => {});
+  await done;
 
-  const payloadById = options?.hydratePayload ? new Map(payloads.map((row) => [cleanId(row?.id), row])) : new Map<string, any>();
+  const payloadById = withPayload ? new Map(payloads.map((row) => [cleanId(row?.id), row])) : new Map<string, any>();
   const tombstoneIds = new Set(tombstones.map((row) => cleanId(row?.id)).filter(Boolean));
   const indexById = new Map(indexes.filter((row) => row?.kind === "match").map((row) => [cleanId(row?.id), row]));
   const out: any[] = [];
@@ -491,11 +492,13 @@ export async function listCanonicalHistoryV4(options?: { hydratePayload?: boolea
     const deleted = tombstoneIds.has(id) || indexById.get(id)?.deleted === true;
     if (deleted && !options?.includeDeleted) continue;
     const row: any = { ...header, id, matchId: cleanId(header?.matchId || id) || id };
-    if (options?.hydratePayload) {
+    if (withPayload) {
       const payloadRow = payloadById.get(id) || null;
       row.payloadCompressed = String(payloadRow?.payloadCompressed || "");
-      const payload = decodePayload(row.payloadCompressed);
-      if (payload && typeof payload === "object") row.payload = payload;
+      if (options?.hydratePayload) {
+        const payload = decodePayload(row.payloadCompressed);
+        if (payload && typeof payload === "object") row.payload = payload;
+      }
     }
     if (deleted) row.deleted = true;
     out.push(row);
@@ -558,7 +561,7 @@ export async function listHistoryV4Tombstones(): Promise<HistoryV4Tombstone[]> {
 
 export async function exportHistoryV4Snapshot(): Promise<HistoryV4Snapshot> {
   const [rows, tombstones] = await Promise.all([
-    listCanonicalHistoryV4({ hydratePayload: false, includeDeleted: true }),
+    listCanonicalHistoryV4({ includeCompressed: true, includeDeleted: true }),
     listHistoryV4Tombstones(),
   ]);
   const rowMap: Record<string, any> = {};
@@ -594,17 +597,59 @@ export async function importHistoryV4Snapshot(
   const incomingTombstones = snapshot.tombstones && typeof snapshot.tombstones === "object" ? snapshot.tombstones : {};
 
   if (options?.replace) {
-    const current = await listCanonicalHistoryV4({ includeDeleted: false });
-    const incomingActive = new Set(Object.keys(rows).filter((id) => !incomingTombstones[id]));
-    const absent = current.map((row) => cleanId(row?.id)).filter((id) => id && !incomingActive.has(id));
-    if (absent.length) await tombstoneCanonicalHistoryV4(absent, "restore_replace");
+    // Une restauration autoritaire ne doit ni relancer le backfill pour chaque
+    // match, ni fusionner silencieusement les anciennes versions locales.
+    const db = await openHistoryV4Db();
+    const tx = db.transaction([HISTORY_V4_HEADERS, HISTORY_V4_PAYLOADS, HISTORY_V4_INDEX, HISTORY_V4_TOMBSTONES], "readwrite");
+    const done = txDone(tx);
+    const h = tx.objectStore(HISTORY_V4_HEADERS);
+    const p = tx.objectStore(HISTORY_V4_PAYLOADS);
+    const i = tx.objectStore(HISTORY_V4_INDEX);
+    const t = tx.objectStore(HISTORY_V4_TOMBSTONES);
+    const incomingActive = new Map<string, any>();
+    const deletes = new Map<string, HistoryV4Tombstone>();
+    for (const [key, raw] of Object.entries<any>(incomingTombstones)) {
+      const id = cleanId(raw?.id || raw?.matchId || key);
+      if (id) deletes.set(id, { id, matchId: cleanId(raw?.matchId || id), deletedAt: toTs(raw?.deletedAt) || Date.now(), reason: String(raw?.reason || "snapshot_delete"), schemaVersion: HISTORY_V4_SCHEMA_VERSION });
+    }
+    for (const [key, raw] of Object.entries<any>(rows)) {
+      const id = cleanId(key || raw?.id || raw?.matchId);
+      if (id && !deletes.has(id)) incomingActive.set(id, { ...(raw || {}), id, matchId: cleanId(raw?.matchId || id) || id });
+    }
+    const req = i.getAll();
+    req.onsuccess = () => {
+      try {
+        const previous = new Map<string, HistoryV4IndexRow>((req.result || []).filter((row: HistoryV4IndexRow) => row.kind === "match").map((row: HistoryV4IndexRow) => [row.id, row]));
+        for (const [id, old] of previous) {
+          if (!old.deleted && !incomingActive.has(id) && !deletes.has(id)) deletes.set(id, { id, matchId: id, deletedAt: Date.now(), reason: "restore_replace", schemaVersion: HISTORY_V4_SCHEMA_VERSION });
+        }
+        for (const [id, row] of incomingActive) {
+          t.delete(id);
+          h.put(toCanonicalHeader(row));
+          p.put(toCanonicalPayload(id, row, row.payloadCompressed || ""));
+          i.put(toCanonicalIndex(id, row, Number(previous.get(id)?.revision || 0) + 1, false));
+        }
+        for (const [id, tombstone] of deletes) {
+          t.put(tombstone);
+          const old = previous.get(id);
+          if (old) i.put({ ...old, deleted: true, updatedAt: Math.max(Number(old.updatedAt || 0), tombstone.deletedAt) });
+        }
+      } catch (error) {
+        console.error("[history-v4] authoritative batch aborted", error);
+        tx.abort();
+      }
+    };
+    await done;
+    void import('./x01CanonicalIndexStoreV2').then(({ scheduleCanonicalX01IndexRebuildV2 }) => {
+      scheduleCanonicalX01IndexRebuildV2('history-v4-snapshot-import');
+    }).catch(() => {});
+    return { imported: incomingActive.size, tombstoned: deletes.size };
   }
 
   let imported = 0;
   for (const [idRaw, rowRaw] of Object.entries<any>(rows)) {
     const id = cleanId(idRaw || rowRaw?.id || rowRaw?.matchId);
     if (!id || incomingTombstones[id]) continue;
-    if (options?.replace) await reviveCanonicalHistoryV4([id]);
     const ok = await upsertCanonicalHistoryV4({ ...(rowRaw || {}), id, matchId: cleanId(rowRaw?.matchId || id) || id }, rowRaw?.payloadCompressed || "");
     if (ok) imported += 1;
   }

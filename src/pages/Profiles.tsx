@@ -1,3 +1,5 @@
+import ExternalAccountsPanel from "../components/matchConnect/ExternalAccountsPanel";
+import type { ExternalAccount } from "../lib/matchConnect/normalize";
 import SportIdentityPanel from "../sportsLive/SportIdentityPanel";
 // ============================================
 // src/pages/Profiles.tsx
@@ -430,6 +432,7 @@ type View = "menu" | "me" | "locals" | "friends" | "dartsets" | "avatarGallery";
 
 // ✅ TYPE UNIQUE (évite les collisions / erreurs TS et les patchs qui partent sur un mauvais type)
 export type PrivateInfo = {
+  matchConnectAccounts?: ExternalAccount[];
   nickname?: string;
   lastName?: string;
   firstName?: string;
@@ -4303,6 +4306,7 @@ React.useEffect(() => {
   )}
 </Card>
                 {auth.status === "signed_in" && !forceAuth && <Card><SportIdentityPanel /></Card>}
+                {active && !forceAuth && <Card><ExternalAccountsPanel key={String(active.id)} ownerId={auth.status === "signed_in" && isLinkedOnlineProfile(active) ? String((auth.user as any)?.id || "") : undefined} accounts={(active as any)?.privateInfo?.matchConnectAccounts} onSave={async accounts=>{await patchProfilePrivateInfo(String(active.id), {matchConnectAccounts:accounts});}} /></Card>}
               </>
             )}
             </section>
