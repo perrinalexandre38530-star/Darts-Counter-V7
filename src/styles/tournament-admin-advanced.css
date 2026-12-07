@@ -9,3 +9,21 @@
 .mss-admin-advanced-save{cursor:pointer;min-height:37px;border:1px solid rgba(255,205,120,.50);border-radius:9px;background:linear-gradient(90deg,rgba(115,79,22,.8),rgba(69,44,21,.9));color:#ffe8b0;font-size:10px;font-weight:950}.mss-admin-advanced-save:disabled{cursor:default;opacity:.38}.mss-admin-advanced-warning{font-size:10px;color:#ffba94}
 .mss-admin-advanced-match-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mss-admin-advanced-fixture{min-width:0;display:grid;gap:7px;padding:10px;border:1px solid rgba(255,255,255,.10);background:rgba(14,32,49,.65);border-radius:10px}.mss-admin-advanced-fixture>strong{font-size:10px;color:#ffd88d}.mss-admin-advanced-fixture-sides{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);gap:5px;align-items:center}.mss-admin-advanced-fixture-sides span{text-align:center;color:#ffcb6b;font-size:10px;font-weight:900}
 @media(max-width:850px){.mss-admin-advanced-rules{grid-template-columns:repeat(2,minmax(0,1fr))}.mss-admin-advanced-match-list{grid-template-columns:1fr}}@media(max-width:440px){.mss-admin-advanced{padding:9px}.mss-admin-advanced-rules{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* P36 — Matches de classement ajoutés après création du tournoi. */
+.mss-admin-placement-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mss-admin-placement-fields label{min-width:0;display:grid;gap:6px;color:#acc4de;font-size:11px;font-weight:850}
+.mss-admin-placement-fields input,.mss-admin-placement-fields select{width:100%;min-width:0}
+.mss-admin-manual-placement .mss-admin-advanced-save{width:100%}
+.mss-admin-placement-list{display:grid;gap:7px;margin-top:8px}
+.mss-admin-placement-list>strong{font-size:11px;color:#ffd98b}
+.mss-admin-placement-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid rgba(255,255,255,.13);background:#101f31;border-radius:10px;padding:10px}
+.mss-admin-placement-row>div{display:grid;gap:4px;min-width:0}
+.mss-admin-placement-row b{color:#ffdc91;font-size:11px}
+.mss-admin-placement-row span{color:#d6e5f4;font-size:11px;overflow-wrap:anywhere}
+.mss-admin-placement-row button{min-height:35px;border-radius:9px;padding:6px 12px;border:1px solid rgba(255,116,116,.4);background:rgba(95,21,30,.5);color:#ffc1c1;cursor:pointer}
+.mss-admin-placement-row button:disabled{opacity:.45;cursor:default}
+@media(max-width:620px){.mss-admin-placement-fields{grid-template-columns:minmax(0,1fr)}.mss-admin-placement-row{flex-wrap:wrap}}
+
+.mss-admin-placement-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mss-admin-placement-actions .mss-admin-placement-edit{border-color:rgba(255,209,116,.46);background:rgba(113,81,31,.45);color:#ffe0a2}

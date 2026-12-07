@@ -41,6 +41,8 @@ import React from "react";
 import QRCode from "qrcode";
 import MatchDetailCard from "../components/tournament/MatchDetailCard";
 import MatchEvidencePanel from "../components/tournament/MatchEvidencePanel";
+import {ScoreDelegationAdmin,ScoreProposalForMatch} from "../components/tournament/TournamentScoreDelegation";
+import {reviewScoreProposal,type ScoreProposal} from "../lib/tournaments/scoreDelegationClient";
 import type { ScoreCaptureDraft } from "../lib/tournaments/scoreCapture";
 import BackDot from "../components/BackDot";
 import TournamentAdvancedStats from "../components/tournament/TournamentAdvancedStats";
@@ -69,7 +71,7 @@ import { History } from "../lib/history";
 import { listCanonicalHistoryV4 } from "../lib/historyV4";
 import ArchiveMatchPicker from "../components/matchConnect/ArchiveMatchPicker";
 import GuestResultPanel from "../components/matchConnect/GuestResultPanel";
-import { reservePublishedResult, correctPublishedResult } from "../lib/matchConnect/sharedClaim";
+import { reservePublishedResult } from "../lib/matchConnect/sharedClaim";
 import { resolveExternalHistoryId } from "../lib/matchConnect/reconcile";
 import { getTournamentSummary, getTournamentPlayerMetrics, hydrateTournamentMatches } from "../lib/tournaments/statsBridge";
 import { computeDescentStats } from "../lib/tournaments/descentStats";
@@ -2102,6 +2104,7 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const [resultMatch, setResultMatch] = React.useState<TournamentMatch | null>(null);
   const [selectedMatch, setSelectedMatch] = React.useState<TournamentMatch | null>(null);
   const [editingMatch, setEditingMatch] = React.useState<any>(null);
+  const [stagedScoreProposal,setStagedScoreProposal] = React.useState<ScoreProposal|null>(null);
   const [movingMatch, setMovingMatch] = React.useState<any>(null);
   const [editMatchA, setEditMatchA] = React.useState("");
   const [editMatchB, setEditMatchB] = React.useState("");
@@ -2122,6 +2125,8 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   importTarget.current = String(editingMatch?.id || "");
   const [editError, setEditError] = React.useState("");
   const [editBusy, setEditBusy] = React.useState(false);
+  // P36 : onglets internes réels, sans supprimer les outils administrateur.
+  const [adminSection,setAdminSection] = React.useState<"matches"|"brackets"|"rules"|"participants"|"access"|"overview">("matches");
   const [adminMatchQuery, setAdminMatchQuery] = React.useState("");
   const [adminMatchStatus, setAdminMatchStatus] = React.useState<"all"|"pending"|"done">("all");
   const [adminMatchPhase, setAdminMatchPhase] = React.useState("all");
@@ -5290,12 +5295,9 @@ async function createSyntheticHistoryForSimulation(args: any) {
       let externalHistoryId = editExternalSource ? resolveExternalHistoryId(externalHeaders,editExternalSource,String((tour as any).id),String(editingMatch.id),editingMatch?.resultData?.meta?.matchConnect ? editingMatch.historyMatchId : null) : null;
       const publicClaimId=String((tour as any).publicSpectatorId||"");
       const sharedExternalClaim=!!editExternalSource&&/^tour-public-[\da-f-]{36}$/i.test(publicClaimId);
-      let sharedClaimRevision=Number(editingMatch?.resultData?.meta?.matchConnectClaimRevision||0);
-      const correctingShared=sharedExternalClaim && scoreChanged && String(editingMatch.status)==="done" && !!editingMatch?.resultData?.meta?.matchConnectSharedClaim;
-      if(correctingShared && !window.confirm("Corriger le score réservé sur tous les appareils ? Les sources restent associées et les statistiques doivent correspondre au nouveau résultat."))return;
-      if(editExternalSource && externalHistoryId && !correctingShared){
+      if(editExternalSource && externalHistoryId){
         const localId=externalHistoryId;
-        externalHistoryId=await reservePublishedResult(publicClaimId,{fixtureId:String(editingMatch.id),playerIds:[aId,bId],score:[scoreA,scoreB],historyId:localId},editExternalSource,sharedClaimRevision);
+        externalHistoryId=await reservePublishedResult(publicClaimId,{fixtureId:String(editingMatch.id),playerIds:[aId,bId],score:[scoreA,scoreB],historyId:localId},editExternalSource);
         if(externalHistoryId!==localId&&(editingMatch.historyMatchId||externalHeaders.some(h=>String(h.id||h.matchId||"")===localId)))throw Error("L’historique local diffère du registre partagé. Actualise les données avant de valider.");
       }
       const baseRecord: any = {
@@ -5309,8 +5311,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
         summary: { ...summary, kind:String((tour as any)?.game?.mode || "x01") },
         payload: { kind:String((tour as any)?.game?.mode || "x01"), manualEntry:true,winnerId,scoreA,scoreB,summary },
         meta: { organizerNote:editMatchNote.trim(),scheduledAt:stamp,manualEntry:true,
-          ...(editingMatch?.resultData?.meta?.matchConnectManualCorrection?{matchConnectManualCorrection:editingMatch.resultData.meta.matchConnectManualCorrection}:{}),
-          ...(editExternalSource ? {matchConnect:editExternalSource,...(sharedExternalClaim?{matchConnectSharedClaim:publicClaimId,matchConnectClaimRevision:sharedClaimRevision}:{})} : {}),
+          ...(stagedScoreProposal?.matchId===String(editingMatch.id)?{scoreDelegation:{proposalId:stagedScoreProposal.id,submitterId:stagedScoreProposal.submitterId,submittedAt:stagedScoreProposal.createdAt,source:"account-proposal"}}:{}),
+          ...(editExternalSource ? {matchConnect:editExternalSource,...(sharedExternalClaim?{matchConnectSharedClaim:publicClaimId}:{})} : {}),
           tournamentId:String((tour as any).id),tournamentMatchId:String(editingMatch.id) },
       };
       // Compute the bracket before writing history.
@@ -5321,19 +5323,30 @@ async function createSyntheticHistoryForSimulation(args: any) {
       });
       const updated = (submission.matches as any[]).map((row:any) => String(row.id)!==String(editingMatch.id)?row:{...row,
         organizerNote:editMatchNote.trim(),scheduledAt:stamp,resultData:baseRecord,...(editExternalSource ? {setsA:null,setsB:null} : {})});
-      if(correctingShared){
-        if(!editExternalSource || !externalHistoryId || externalHistoryId!==String(editingMatch.historyMatchId||""))throw Error("Historique réservé introuvable.");
-        sharedClaimRevision=await correctPublishedResult(publicClaimId,{fixtureId:String(editingMatch.id),playerIds:[aId,bId],score:[scoreA,scoreB],historyId:externalHistoryId},editExternalSource,[Number(editingMatch.scoreA),Number(editingMatch.scoreB)],sharedClaimRevision);
-        baseRecord.meta.matchConnectClaimRevision=sharedClaimRevision;
-        baseRecord.meta.matchConnectManualCorrection={previousScore:[Number(editingMatch.scoreA),Number(editingMatch.scoreB)],correctedAt:nowStamp};
-      }
       await History.upsert(baseRecord as any);
       await persist(submission.tournament as any,updated as any);
+      // Moderation is recorded only after the organizer actually saves the
+      // score. The API independently checks the published QR snapshot.
+      let moderationNotice="";
+      if(stagedScoreProposal?.matchId===String(editingMatch.id)){
+        if(stagedScoreProposal.scoreA===scoreA && stagedScoreProposal.scoreB===scoreB){
+          try{
+            const published=String((tour as any)?.publicSpectatorId||"");
+            await reviewScoreProposal(published,stagedScoreProposal.id,"accepted");
+            moderationNotice=" Proposition du collaborateur validée.";
+          }catch(error:any){
+            moderationNotice=` Résultat enregistré localement, mais proposition toujours en attente : ${String(error?.message||error)}. Vérifie la synchronisation QR puis valide-la depuis Administration.`;
+          }
+        }else{
+          moderationNotice=" Score corrigé différemment de la proposition : celle-ci reste en attente, à refuser depuis Administration.";
+        }
+      }
+      setStagedScoreProposal(null);
       setEditingMatch(null);
       setSelectedMatch(null);
       const lockedFinal = viewKind === "groups_ko" && String(editingMatch.phase) === "groups" &&
         safeMatches.some((row:any) => row.phase === "ko" && row.status === "done" && !isByeMatch(row));
-      setAdminNotice(lockedFinal ? `Résultat ${aName} ${scoreA} – ${scoreB} ${bName} corrigé. Classement actualisé ; les rencontres finales déjà jouées restent inchangées.` : `Résultat ${aName} ${scoreA} – ${scoreB} ${bName} enregistré. Classements et tableaux recalculés.`);
+      setAdminNotice((lockedFinal ? `Résultat ${aName} ${scoreA} – ${scoreB} ${bName} corrigé. Classement actualisé ; les rencontres finales déjà jouées restent inchangées.` : `Résultat ${aName} ${scoreA} – ${scoreB} ${bName} enregistré. Classements et tableaux recalculés.`)+moderationNotice);
     } catch (error:any) {
       setEditError(String(error?.message || "Impossible d'enregistrer ce résultat."));
       console.error("[TournamentView] Sauvegarde du score :",error);
@@ -5368,6 +5381,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
   const openMatchEditor = (m:any) => {
     if (!isCompetitionAdmin || (!canAdmin("results") && !canAdmin("schedule"))) return;
+    setStagedScoreProposal(null);
     importRequest.current++;
     setEditingMatch(m);
     setEditExternalSource(m?.resultData?.meta?.matchConnect || null);
@@ -5402,6 +5416,26 @@ async function createSyntheticHistoryForSimulation(args: any) {
       } as ManualLegInput;
     }));
     if (oldLegs.length) {setEditVisitsA("");setEditVisitsB("");}
+  };
+  // P35 — Stage a remote proposal as manual data only. It is not a trusted
+  // Match Connect import and cannot skip the existing BO/bracket checks.
+  const stageScoreProposal = (proposal:ScoreProposal) => {
+    if(!isCompetitionOwner || !canAdmin("results"))return;
+    const fixture=(safeMatches as any[]).find(m=>String(m.id)===proposal.matchId);
+    if(!fixture){setAdminNotice("Rencontre introuvable pour la proposition.");return;}
+    if(String(fixture.status)==="done"){
+      setAdminNotice("Ce match est déjà terminé : compare les résultats puis refuse ou clôture la proposition si nécessaire.");return;
+    }
+    openMatchEditor(fixture);
+    setStagedScoreProposal(proposal);
+    setEditExternalSource(null);
+    setEditScoreA(String(proposal.scoreA));setEditScoreB(String(proposal.scoreB));
+    setEditVisitsA(proposal.visitsA || "");setEditVisitsB(proposal.visitsB || "");
+    setEditLegRows(proposal.legs.map(leg=>({...leg})));
+    if(proposal.legs.length){setEditVisitsA("");setEditVisitsB("");}
+    setEditMatchNote(proposal.note||"");
+    setSelectedMatch(null);
+    setAdminNotice("Proposition chargée : contrôle les deux joueurs, le BO, les legs et les volées avant d'enregistrer le résultat.");
   };
   // Photo/CSV recognition always stages a *manual* score. Never label that
   // evidence as a provider-verified or imported Match Connect result.
@@ -7351,7 +7385,24 @@ async function createSyntheticHistoryForSimulation(args: any) {
           {tab === "admin" && isCompetitionAdmin ? (
             <Card title="Administration" subtitle={isChallengePerformanceCompetition?"Administration Challenge organisée par rubriques : ouvre uniquement la section que tu veux modifier.":"Gère les participants, les administrateurs et les paramètres essentiels de la compétition."} accent={TAB_COLORS.admin} icon="⚙">
               {adminNotice?<div style={{marginBottom:10,padding:9,borderRadius:11,background:"rgba(101,230,162,.12)",border:"1px solid rgba(101,230,162,.30)",fontSize:9.5}}>{adminNotice}</div>:null}
-              {!isChallengePerformanceCompetition ? <section className="mss-admin-cockpit" aria-label="Centre de contrôle du tournoi">
+              {!isChallengePerformanceCompetition ? <nav className="mss-admin-section-nav" role="tablist" aria-label="Rubriques du centre d'administration">
+                {([
+                  ["matches","MATCHS & SCORES","Éditer, scanner, corriger"],
+                  ["brackets","TIRAGES & CLASSEMENT","Phases finales, 3e place"],
+                  ["rules","RÈGLES","BO, points, qualifications"],
+                  ["participants","JOUEURS","Effectifs du tournoi"],
+                  ["access","ACCÈS & ÉQUIPE","Invitations, collaborateurs"],
+                  ["overview","GÉNÉRAL","Identité et cycle de vie"],
+                ] as const).map(([key,title,description])=><button type="button" role="tab" key={key} aria-selected={adminSection===key}
+                  className={adminSection===key?"active":""} onClick={()=>setAdminSection(key)}>
+                  <strong>{title}</strong><small>{description}</small>
+                </button>)}
+              </nav> : null}
+              {!isChallengePerformanceCompetition && isCompetitionOwner && adminSection==="access" ? <details className="chv-admin-group" open>
+                <summary>COLLABORATEURS — PROPOSITIONS DE RÉSULTATS</summary>
+                <ScoreDelegationAdmin publicId={String((tour as any)?.publicSpectatorId||"")} matches={safeMatches as any[]} playersById={playersById} onStage={stageScoreProposal}/>
+              </details> : null}
+              {!isChallengePerformanceCompetition && adminSection==="matches" ? <section className="mss-admin-cockpit" aria-label="Centre de contrôle du tournoi">
                 <div className="mss-admin-cockpit-title"><div><span>CENTRE DE PILOTAGE</span><h2>Gestion des rencontres</h2></div><div className="mss-admin-cockpit-counter"><strong>{doneMatches.length}</strong><span>terminés</span><strong>{playableMatches.length}</strong><span>à jouer</span></div></div>
                 <div className="mss-admin-shortcuts">
                   <button type="button" onClick={()=>document.getElementById("mss-admin-match-search")?.focus()}><Icon name="edit" color="#ffcf73"/> Saisir un score</button>
@@ -7379,18 +7430,22 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 <div className="mss-admin-hint">Les corrections recalculent les classements et les prochains adversaires non joués. Si une phase dépendante a commencé, la modification du vainqueur est bloquée pour protéger les résultats.</div>
               </section> : null}
 
-              {!isChallengePerformanceCompetition && (viewKind === "groups_ko" || viewKind === "single_ko" || viewKind === "double_ko") ?
+              {!isChallengePerformanceCompetition && adminSection==="brackets" && (viewKind === "groups_ko" || viewKind === "single_ko" || viewKind === "double_ko") ?
                 <TournamentAdvancedAdministration
                   tournament={tour as any}
                   matches={safeMatches as any}
                   groupStandings={rrStandingsByGroup as any}
                   canChangeRules={canAdmin("rules")}
                   canChangeDraw={canAdmin("schedule")}
+                  canEditResults={canAdmin("results")}
+                  onEditMatch={openMatchEditor}
                   onSave={async (next,nextMatches)=>persist(next as any,nextMatches as any)}
                   onNotice={setAdminNotice}
                 /> : null}
+              {!isChallengePerformanceCompetition && adminSection==="brackets" && viewKind==="round_robin" ?
+                <div className="mss-admin-hint">Ce championnat n'a pas de tableau éliminatoire. Utilise MATCHS & SCORES pour modifier ses rencontres.</div> : null}
 
-              <section style={{marginBottom:10,padding:11,borderRadius:15,background:"rgba(4,7,12,.99)",border:`1px solid ${competitionLifecycleColor}2f`}}>
+              {(isChallengePerformanceCompetition || adminSection==="overview") ? <section style={{marginBottom:10,padding:11,borderRadius:15,background:"rgba(4,7,12,.99)",border:`1px solid ${competitionLifecycleColor}2f`}}>
                 <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"flex-start"}}><div><b style={{color:competitionLifecycleColor,fontSize:11}}>CYCLE DE VIE</b><div style={{fontSize:8.2,opacity:.62,marginTop:2}}>Préparation → inscriptions → en cours → pause → terminée → archivée.</div></div><span className="chv-status" style={{color:competitionLifecycleColor}}>{competitionLifecycleLabel}</span></div>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:6,marginTop:9}}>{competitionReadiness.checks.map((row:any)=><div key={row.key} style={{padding:"7px 8px",borderRadius:10,border:`1px solid ${row.ok?"rgba(101,230,162,.18)":"rgba(255,181,74,.18)"}`,background:"#070b11",minWidth:0}}><b style={{display:"block",fontSize:7.4,color:row.ok?"#65e6a2":"#ffb54a",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{row.ok?"✓ ":"• "}{row.label}</b><span style={{display:"block",fontSize:6.8,opacity:.55,marginTop:2}}>{row.detail}</span></div>)}</div>
                 <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:9}}>
@@ -7400,17 +7455,17 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   {competitionLifecycleStatus==="paused"?<><button type="button" onClick={()=>void transitionCompetitionLifecycle("running")} style={{minHeight:34,borderRadius:9,border:"1px solid rgba(101,230,162,.28)",background:"rgba(14,62,43,.92)",color:"#fff",fontSize:7.3,fontWeight:1000,padding:"0 10px"}}>REPRENDRE</button><button type="button" onClick={()=>void transitionCompetitionLifecycle("finished")} style={{minHeight:34,borderRadius:9,border:"1px solid rgba(182,182,255,.28)",background:"rgba(35,35,72,.92)",color:"#fff",fontSize:7.3,fontWeight:1000,padding:"0 10px"}}>TERMINER</button></>:null}
                   {competitionLifecycleStatus==="finished"?<button type="button" onClick={()=>void transitionCompetitionLifecycle("archived")} style={{minHeight:34,borderRadius:9,border:"1px solid rgba(139,150,165,.28)",background:"rgba(30,35,42,.92)",color:"#fff",fontSize:7.3,fontWeight:1000,padding:"0 10px"}}>ARCHIVER</button>:null}
                 </div>
-              </section>
+              </section> : null}
               <div style={{display:"grid",gap:10}}>
-                <details className="chv-admin-group" >
+                {(isChallengePerformanceCompetition || adminSection==="overview") ? <details className="chv-admin-group" >
                   <summary >GÉNÉRAL<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Identité, état et nom de la compétition</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(255,255,255,.11)"}}>
                   <b style={{color:"#ffcf57",fontSize:11}}>IDENTITÉ & ÉTAT</b>
                   <label style={{display:"grid",gap:5,marginTop:9,fontSize:8.5,opacity:.8}}>Nom de la compétition<input value={adminDraftName || String((tour as any)?.name||"")} onChange={e=>setAdminDraftName(e.target.value)} style={{height:38,borderRadius:11,border:"1px solid rgba(255,255,255,.14)",background:"#070b11",color:"#fff",padding:"0 10px",fontWeight:900}}/></label>
                   <div style={{display:"grid",gridTemplateColumns:"1fr",gap:7,marginTop:8}}><button disabled={!canAdmin("identity")} onClick={()=>saveTournamentAdmin({name:(adminDraftName||String((tour as any)?.name||"")).trim()||String((tour as any)?.name||"")},false,"identity")} style={{minHeight:36,borderRadius:10,border:"1px solid rgba(255,207,87,.35)",background:"rgba(72,52,7,.92)",color:"#fff",fontWeight:1000}}>ENREGISTRER LE NOM</button></div>
                 </section>
-                </details>
-                {!isChallengePerformanceCompetition ? <details className="chv-admin-group">
+                </details> : null}
+                {!isChallengePerformanceCompetition && adminSection==="rules" ? <details className="chv-admin-group">
                   <summary>RÈGLES ET FORMAT <span>Modifier le BO des rencontres avant l’enregistrement des premiers résultats</span></summary>
                   <section className="mss-admin-rules-section">
                     <div className="mss-admin-hint">BO = nombre maximal de legs/sets. Modifier ce paramètre après les premières rencontres rendrait les résultats incohérents. Les corrections de scores restent accessibles à tout moment.</div>
@@ -7428,16 +7483,16 @@ async function createSyntheticHistoryForSimulation(args: any) {
                     </div> : null}
                   </section>
                 </details> : null}
-                <details className="chv-admin-group" open={adminPlayerPickerOpen || undefined}>
+                {(isChallengePerformanceCompetition || adminSection==="participants") ? <details className="chv-admin-group" open={adminPlayerPickerOpen || undefined}>
                   <summary >JOUEURS<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Participants et ajout de joueurs</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(255,255,255,.11)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><div><b style={{color:"#4fb4ff",fontSize:11}}>PARTICIPANTS</b><div style={{fontSize:8.5,opacity:.65,marginTop:2}}>{isChallengePerformanceCompetition?"Ajoute les participants au championnat. Ils apparaissent immédiatement dans les objectifs et classements.":"Ajoute les joueurs avant le lancement, ou reconstruis le calendrier tant qu’aucun match n’est terminé."}</div></div><button onClick={()=>setAdminPlayerPickerOpen(v=>!v)} style={{borderRadius:999,border:"1px solid rgba(79,180,255,.4)",background:"rgba(79,180,255,.10)",color:"#fff",padding:"7px 10px",fontWeight:1000}}>+ AJOUTER</button></div>
                   {adminPlayerPickerOpen?<div style={{display:"grid",gap:6,marginTop:9,maxHeight:180,overflowY:"auto"}}>{availableProfiles.length?availableProfiles.map((p:any)=><button key={p.id} onClick={()=>addCompetitionPlayer(p)} style={{textAlign:"left",padding:"8px 10px",borderRadius:10,border:"1px solid rgba(255,255,255,.10)",background:"#080d14",color:"#fff",fontWeight:900}}>{p.name||p.nickname||p.displayName||"Joueur"}</button>):<div style={{fontSize:9,opacity:.65}}>Aucun autre profil local disponible.</div>}</div>:null}
                   <div style={{display:"grid",gap:6,marginTop:9}}>{tournamentPlayers.map((p:any)=><div key={p.id} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto",gap:8,alignItems:"center",padding:"8px 9px",borderRadius:11,background:"#080d14",border:"1px solid rgba(255,255,255,.08)"}}><b style={{fontSize:10,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.name||"Joueur"}</b><button disabled={!isChallengePerformanceCompetition&&doneMatches.length>0} onClick={()=>removeCompetitionPlayer(String(p.id))} style={{border:0,borderRadius:8,background:"rgba(255,70,80,.15)",color:"#ff7178",padding:"5px 8px",fontWeight:1000,opacity:(!isChallengePerformanceCompetition&&doneMatches.length>0)?.35:1}}>RETIRER</button></div>)}</div>
                 </section>
-                </details>
+                </details> : null}
 
-                {isOnlineCompetition && canAdmin("invitations") ? <details className="chv-admin-group" >
+                {isOnlineCompetition && canAdmin("invitations") && (isChallengePerformanceCompetition || adminSection==="access") ? <details className="chv-admin-group" >
                   <summary >INSCRIPTIONS ONLINE<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Invitations et demandes d’inscription</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(79,180,255,.18)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
@@ -7481,7 +7536,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 </section>
                 </details> : null}
 
-                {(isCompetitionOwner || canAdmin("admins")) ? <details className="chv-admin-group" >
+                {(isCompetitionOwner || canAdmin("admins")) && (isChallengePerformanceCompetition || adminSection==="access") ? <details className="chv-admin-group" >
                   <summary >ADMINISTRATEURS<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Rôles et permissions</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(255,255,255,.11)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><div><b style={{color:"#ff6b6b",fontSize:11}}>ADMINISTRATEURS</b><div style={{fontSize:8.5,opacity:.65,marginTop:2}}>Le propriétaire peut attribuer des droits différents à chaque administrateur.</div></div><button onClick={()=>setAdminAdminPickerOpen(v=>!v)} style={{borderRadius:999,border:"1px solid rgba(255,107,107,.4)",background:"rgba(255,107,107,.10)",color:"#fff",padding:"7px 10px",fontWeight:1000}}>+ NOMMER</button></div>
@@ -7772,13 +7827,13 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <button type="button" onClick={applyChallengePromotionCycle} disabled={!challengeGeneralStandings.length || challengeDivisionState.pendingPlayoffs.some((p:any)=>!p?.resolved) || challengeScheduleRounds.some((round:any)=>String(round?.status||"open")!=="closed") || String(challengeSeasonSettings?.status||"running")==="finished"} style={{marginTop:9,width:"100%",minHeight:38,borderRadius:11,border:"1px solid rgba(182,182,255,.4)",background:"rgba(28,28,65,.94)",color:"#fff",fontWeight:1000,opacity:(!challengeGeneralStandings.length||challengeDivisionState.pendingPlayoffs.some((p:any)=>!p?.resolved)||challengeScheduleRounds.some((round:any)=>String(round?.status||"open")!=="closed")||String(challengeSeasonSettings?.status||"running")==="finished")?.35:1}}>CLÔTURER LE CYCLE · APPLIQUER MONTÉES / DESCENTES</button>
                 </section>
                 </details>:null}
-                                                <details className="chv-admin-group" >
+                {(isChallengePerformanceCompetition || adminSection==="overview") ? <details className="chv-admin-group" >
                   <summary >OUTILS<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Outils de gestion et rattachements</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(255,255,255,.11)"}}>
                   <b style={{color:"#b6b6ff",fontSize:11}}>OUTILS DE GESTION</b><div style={{fontSize:8.5,opacity:.65,marginTop:3}}>{isChallengePerformanceCompetition?"Challenge performances : aucun calendrier de matchs n’est généré. Les essais sont rattachés aux objectifs et alimentent leurs classements.":"Les matchs et résultats restent éditables dans l’onglet Matchs. La reconstruction du calendrier est possible uniquement avant le premier résultat."}</div>
                   {!isChallengePerformanceCompetition?<button disabled={doneMatches.length>0 || tournamentPlayers.length<2} onClick={()=>saveTournamentAdmin({},true)} style={{marginTop:9,width:"100%",minHeight:38,borderRadius:11,border:"1px solid rgba(182,182,255,.35)",background:"rgba(28,28,65,.94)",color:"#fff",fontWeight:1000,opacity:(doneMatches.length>0||tournamentPlayers.length<2)?.35:1}}>RECONSTRUIRE LE CALENDRIER</button>:<button onClick={loadAttachableHistory} style={{marginTop:9,width:"100%",minHeight:38,borderRadius:11,border:"1px solid rgba(255,181,74,.35)",background:"rgba(64,40,9,.94)",color:"#fff",fontWeight:1000}}>＋ RATTACHER DES ESSAIS CHALLENGE</button>}
                 </section>
-                </details>
+                </details> : null}
                 {isChallengePerformanceCompetition && isCompetitionOwner ? <details className="chv-admin-group chv-danger">
                   <summary>ZONE DANGER<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#9b7782"}}>Suppression définitive de la compétition</span></summary>
                   <section style={{padding:11}}>
@@ -7950,6 +8005,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
           </div>
 
           {editEntryMode === "result" ? <>
+            {stagedScoreProposal?.matchId===String(editingMatch.id)?<div className="mss-score-delegation-status" role="status">Proposition du compte MSS {stagedScoreProposal.submitterId.slice(0,8)}… chargée. Vérifie chaque donnée : le score ne sera validé qu'après ENREGISTRER, puis synchronisation spectateur.</div>:null}
             <p>Renseigne le score final puis, si tu veux, les scores par volée de chaque joueur pour enrichir les statistiques du tournoi.</p>
             {getTournamentSport(tour)==="darts" && String((tour as any)?.game?.mode || "").toLowerCase()==="x01" && !publicSpectator ? <details className="mss-admin-leg-editor" style={{marginBottom:10}}>
               <summary style={{color:"#ef70b5",fontWeight:900,cursor:"pointer"}}>MSS MATCH CONNECT · Import externe</summary>
@@ -8055,6 +8111,12 @@ async function createSyntheticHistoryForSimulation(args: any) {
             else onOpenResult(selectedMatch);
           }}
           onEditScore={isCompetitionAdmin && canAdmin("results") && !publicSpectator ? () => openMatchEditor(selectedMatch) : undefined}
+          scoreProposalPanel={readOnlyPublicEntry ? <ScoreProposalForMatch
+            key={String(selectedMatch.id)}
+            publicId={String((tour as any)?.publicSpectatorId || (String(id).startsWith("tour-public-") ? id : ""))}
+            match={selectedMatch}
+            names={[playersById[String(selectedMatch.aPlayerId)]?.name||"Joueur A",playersById[String(selectedMatch.bPlayerId)]?.name||"Joueur B"]}
+          /> : undefined}
         />
       ) : null}
 

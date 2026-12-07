@@ -6,6 +6,7 @@ import {
   canReseedConsolation, type BracketPhase, type RoundVictoryRules,
 } from '../../lib/tournaments/adminStructure';
 import { reseedConsolation, recalculateUnplayedBracket } from '../../lib/tournaments/engine';
+import { createManualPlacementMatch, removeManualPlacementMatch, defaultThirdPlaceSources, type PlacementOrigin } from '../../lib/tournaments/manualPlacement';
 import '../../styles/tournament-admin-advanced.css';
 
 type Props = {
@@ -14,6 +15,8 @@ type Props = {
   groupStandings: Array<Array<{id:string}>>;
   canChangeRules: boolean;
   canChangeDraw: boolean;
+  canEditResults?: boolean;
+  onEditMatch?: (match:TournamentMatch)=>void;
   onSave: (tour:Tournament, matches:TournamentMatch[]) => Promise<void>;
   onNotice: (message:string)=>void;
 };
@@ -27,7 +30,7 @@ function isSeedReady(groups:Array<Array<{id:string}>>, tour:Tournament){
 function phaseMatches(matches:TournamentMatch[],phase:BracketPhase){return matches.filter(m=>String(m.phase)===phase);}
 function buttonLabel(row:TournamentMatch, position:number){return `M${position+1}`;}
 
-export default function TournamentAdvancedAdministration({tournament,matches,groupStandings,canChangeRules,canChangeDraw,onSave,onNotice}:Props) {
+export default function TournamentAdvancedAdministration({tournament,matches,groupStandings,canChangeRules,canChangeDraw,canEditResults,onEditMatch,onSave,onNotice}:Props) {
   const [phase,setPhase] = React.useState<BracketPhase>('ko');
   const [round,setRound] = React.useState(0);
   const [busy,setBusy] = React.useState(false);
@@ -38,6 +41,10 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
   const [extra,setExtra] = React.useState<string[]>([]);
   const [excluded,setExcluded] = React.useState<string[]>([]);
   const [draw,setDraw] = React.useState('by_group');
+  const [placementRank,setPlacementRank] = React.useState(3);
+  const [placementMode,setPlacementMode] = React.useState<'loser'|'player'>('loser');
+  const [placementA,setPlacementA] = React.useState('');
+  const [placementB,setPlacementB] = React.useState('');
 
   const relevant=React.useMemo(()=>phaseMatches(matches,phase),[matches,phase]);
   const roundNumbers:number[]=React.useMemo(()=>Array.from(new Set<number>(relevant.map(m=>Number(m.roundIndex||0)))).sort((a:number,b:number)=>a-b),[relevant]);
@@ -65,11 +72,24 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
   };
   const phasePlaying=relevant.some(manualMatch);
   const entryGroups=groupStandings.filter(Boolean);
-  const groupsDone=matches.filter(m=>m.phase==='groups').every(m=>m.status==='done');
+  const groupsDone=matches.some(m=>m.phase==='groups') && matches.filter(m=>m.phase==='groups').every(m=>m.status==='done');
   const qualified=Math.max(1,Number(tournament.stages?.[0]?.qualifiersPerGroup||1));
   const selection=eligibleConsolationPlayers(entryGroups,qualified,{entryMode,bottomPerGroup:bottomCount,rankSelection:ranks,extraPlayerIds:extra,excludedPlayerIds:excluded});
-  const nameOf=(id:string)=>tournament.players.find(p=>String(p.id)===id)?.name||id;
+  const nameOf=(id:string)=>id==='__TBD__'?'À déterminer':id==='__BYE__'?'Exempt':tournament.players.find(p=>String(p.id)===id)?.name||id;
   const memberCount=entryGroups.reduce((max,g)=>Math.max(max,g.length),0);
+  const mainKoMatches=React.useMemo(()=>matches.filter(m=>m.phase==='ko').slice()
+    .sort((a,b)=>a.roundIndex-b.roundIndex||a.orderIndex-b.orderIndex),[matches]);
+  const defaultThird=React.useMemo(()=>defaultThirdPlaceSources(matches),[matches]);
+  const existingPlacements=React.useMemo(()=>matches.filter(m=>m.phase==='placement')
+    .sort((a,b)=>Number(a.placementRank||0)-Number(b.placementRank||0)||a.orderIndex-b.orderIndex),[matches]);
+  const originItems=placementMode==='loser'
+    ? mainKoMatches.map((m,i)=>({id:String(m.id),label:`Perdant · Tour ${Number(m.roundIndex)+1} / M${i+1} · ${nameOf(String(m.aPlayerId))} - ${nameOf(String(m.bPlayerId))}`}))
+    : (tournament.players||[]).map(p=>({id:String(p.id),label:String(p.name||p.id)}));
+  const selectedPlacementA=placementA&&originItems.some(x=>x.id===placementA)?placementA:
+    (placementMode==='loser'&&defaultThird.length===2?String(defaultThird[0].id):originItems[0]?.id||'');
+  const selectedPlacementB=placementB&&originItems.some(x=>x.id===placementB)?placementB:
+    (placementMode==='loser'&&defaultThird.length===2?String(defaultThird[1].id):originItems.find(x=>x.id!==selectedPlacementA)?.id||'');
+
 
   const getOpeningSeeds=()=>{
     const groupCount=Math.max(1,Number(tournament.stages?.[0]?.groups||1));
@@ -135,10 +155,11 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
       <div className="mss-admin-advanced-field"><label>Répartition des rencontres</label><select value={draw} onChange={e=>setDraw(e.target.value)}>
         <option value="by_group">Croisement entre poules</option><option value="by_rank">Par classement (fort contre faible)</option><option value="same_group">Même poule en priorité</option><option value="random">Aléatoire</option>
       </select></div>
+      {groupsDone && tournament.repechage?.format !== 'round_robin' && tournament.repechage?.reentryFromMain !== 'first_round' ? <p><strong>Tableau recalculé : {selection.length} joueurs · {selection.length<2?'aucun match':selection.length<=2?'finale':selection.length<=4?'demi-finales':selection.length<=8?'quarts de finale':selection.length<=16?'huitièmes de finale':`${2**Math.ceil(Math.log2(selection.length))} places`}</strong>. Les anciennes rencontres non jouées seront remplacées.</p>:null}
       <button type="button" className="mss-admin-advanced-save" disabled={!canChangeRules||busy||!canReseedConsolation(matches)} onClick={()=>void apply('Participants et tirage de consolante',()=>{
         const updated={...tournament,repechage:{...(tournament.repechage||{}),entryMode:entryMode as any,bottomPerGroup:bottomCount,rankSelection:ranks,extraPlayerIds:extra,excludedPlayerIds:excluded,draw:draw as any},updatedAt:Date.now()};
         return {tournament:updated,matches:groupsDone?reseedConsolation(updated,matches):matches};
-      })}>ENREGISTRER LA CONSOLANTE</button>
+      })}>{groupsDone?"ENREGISTRER ET RECONSTRUIRE LE TABLEAU":"ENREGISTRER LA CONSOLANTE"}</button>
       {!canReseedConsolation(matches)?<div className="mss-admin-advanced-warning">Des matchs de consolante sont déjà joués : l'admission ne peut pas être modifiée sans traiter ces résultats.</div>:null}
     </section>:null}
     <section className="mss-admin-advanced-panel">
@@ -164,5 +185,50 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
         </div>
       </>}
     </section>
+    {mainKoMatches.length ? <section className="mss-admin-advanced-panel mss-admin-manual-placement" aria-label="Matchs de classement manuels">
+      <h3>AJOUTER UN MATCH DE CLASSEMENT</h3>
+      <p>Crée un match pour la <b>3e place</b>, la 5e, la 7e ou toute autre place, même si le tournoi a déjà commencé. Les résultats des autres rencontres ne sont pas modifiés.</p>
+      <div className="mss-admin-placement-fields">
+        <label>Place disputée
+          <input type="number" min="3" max="128" step="1" value={placementRank} onChange={e=>setPlacementRank(Number(e.target.value))} disabled={!canChangeDraw||busy}/>
+        </label>
+        <label>Choix des adversaires
+          <select value={placementMode} onChange={e=>{setPlacementMode(e.target.value as 'loser'|'player');setPlacementA('');setPlacementB('');}} disabled={!canChangeDraw||busy}>
+            <option value="loser">Perdants de rencontres (automatique)</option>
+            <option value="player">Joueurs désignés manuellement</option>
+          </select>
+        </label>
+        <label>Participant A
+          <select value={selectedPlacementA} onChange={e=>setPlacementA(e.target.value)} disabled={!canChangeDraw||busy}>
+            {originItems.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>
+        <label>Participant B
+          <select value={selectedPlacementB} onChange={e=>setPlacementB(e.target.value)} disabled={!canChangeDraw||busy}>
+            {originItems.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>
+      </div>
+      {placementMode==='loser'?<p>Pour la 3e place, les deux demi-finalistes éliminés sont présélectionnés. Le match affichera leurs noms dès que les demi-finales seront terminées. Pour la 5e place, choisis les sources souhaitées.</p>:<p>Le mode manuel fixe les deux adversaires, sans modifier la qualification au tableau principal.</p>}
+      <button type="button" className="mss-admin-advanced-save" disabled={!canChangeDraw||busy||!selectedPlacementA||!selectedPlacementB||selectedPlacementA===selectedPlacementB}
+        onClick={()=>void apply(`Match pour la ${placementRank}e place`,()=>({tournament,matches:createManualPlacementMatch(tournament,matches,placementRank,
+          {type:placementMode,id:selectedPlacementA} as PlacementOrigin,{type:placementMode,id:selectedPlacementB} as PlacementOrigin)}))}>
+        ＋ AJOUTER LE MATCH POUR LA {placementRank}e PLACE
+      </button>
+      {existingPlacements.length?<div className="mss-admin-placement-list">
+        <strong>MATCHS DE CLASSEMENT EXISTANTS ({existingPlacements.length})</strong>
+        {existingPlacements.map(match=><div key={match.id} className="mss-admin-placement-row">
+          <div><b>{Number(match.placementRank||3)}e place</b><span>{nameOf(String(match.aPlayerId))} · VS · {nameOf(String(match.bPlayerId))}{match.status==='done'?' · TERMINÉ':' · À JOUER'}</span></div>
+          <div className="mss-admin-placement-actions">
+          {canEditResults && onEditMatch && match.aPlayerId!=='__TBD__' && match.bPlayerId!=='__TBD__' ?
+            <button type="button" className="mss-admin-placement-edit" onClick={()=>onEditMatch(match)}>{match.status==='done'?'Corriger le score':'Saisir le score'}</button> : null}
+          {(match as any).manuallyAdded && canChangeDraw ? <button type="button" disabled={busy||match.status!=='pending'}
+            onClick={()=>{if(window.confirm('Supprimer ce match de classement non joué ?')) void apply('Suppression du match de classement',()=>({tournament,matches:removeManualPlacementMatch(matches,String(match.id))}));}}>
+            Supprimer
+          </button>:null}
+          </div>
+        </div>)}
+      </div>:null}
+    </section> : null}
   </section>;
 }

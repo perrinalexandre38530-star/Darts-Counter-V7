@@ -17,6 +17,7 @@
 import { drawCompetitionGroups } from "./groupDraw";
 import { defaultQualifiedSeedCodes, eligibleConsolationPlayers, canReseedConsolation } from "./adminStructure";
 import { computePoolStandings, type PoolStandingsRules } from "./poolStandings";
+import { syncPlacementLosers } from "./manualPlacement";
 import type {
   Tournament,
   TournamentMatch,
@@ -27,6 +28,7 @@ import type {
 } from "./types";
 
 const BYE = "__BYE__";
+
 const TBD = "__TBD__";
 
 function now() {
@@ -924,7 +926,21 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
               }
             }
           } else {
-            const repR0 = matches.filter((m) => m.stageIndex === 2 && m.roundIndex === 0)
+            // The reserved bracket is only a placeholder until the pool rankings are final.
+            const reserved = matches.filter(m => m.phase === 'repechage');
+            const opening = reserved.filter(m => m.roundIndex === 0);
+            const unseeded = !reserved.length || (opening.length > 0 && opening.every(m => isTbdId(m.aPlayerId) && isTbdId(m.bPlayerId)));
+            if (unseeded && (reserved.length || ids.length >= 2)) {
+              const expected = ids.length >= 2 ? pow2Ceil(ids.length) : 0;
+              const reentry = consolation.reentryFromMain === 'first_round';
+              if (!reserved.length || opening.length * 2 !== expected) {
+                for (let i = matches.length - 1; i >= 0; i--) if (matches[i].phase === 'repechage') matches.splice(i, 1);
+                if (expected && (!reentry || !appendConsolationReentry(tour, matches, 2, ids.length, 1))) {
+                  matches.push(...buildSingleElimBracket({tournamentId:tour.id,stageIndex:2,phase:'repechage',playerIds:Array.from({length:expected},()=>TBD),seeding:'manual',createdAt:now()}));
+                }
+              }
+            }
+            const repR0 = matches.filter((m) => m.phase === 'repechage' && m.stageIndex === 2 && m.roundIndex === 0)
               .sort((a,b) => a.orderIndex - b.orderIndex);
             // Re-distribute qualified eliminations across the reserved bracket.
             const repSlots = ids.slice();
@@ -939,6 +955,8 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
       }
     }
 
+    // P36 : actualiser les perdants alimentant les matchs de classement.
+    syncPlacementLosers(matches);
     const after = JSON.stringify(matches.map((m) => [m.id, m.status, m.winnerId, m.aPlayerId, m.bPlayerId]));
     if (before !== after) changed = true;
   }
@@ -1035,21 +1053,15 @@ export function submitResult(opts: {
  * Les résultats humains restent intouchables ; les BYE automatiques sont rejoués. */
 export function reseedConsolation(tour:Tournament, existing:TournamentMatch[]):TournamentMatch[] {
   if(!canReseedConsolation(existing)) throw new Error('La consolante comporte des matchs joués. Corrige/rouvre-les avant de changer les admis.');
-  const copied=existing.map(m=>({...m}));
-  if(tour.repechage?.format==='round_robin') {
-    // Le programme d'une consolante en championnat doit être régénéré après
-    // changement des admis, et non conserver les anciennes rencontres.
-    return applyAutoProgress(tour,copied.filter(m=>m.phase!=='repechage'));
-  }
-  const stage=copied.filter(m=>m.phase==='repechage');
-  if(!stage.length)throw new Error('Le tableau de consolante n’existe pas pour cette compétition.');
-  for(const m of stage){
-    m.status='pending';m.winnerId=null;
-    m.aPlayerId=TBD;m.bPlayerId=TBD;
-    m.scoreA=null;m.scoreB=null;m.legsA=null;m.legsB=null;m.setsA=null;m.setsB=null;
-    m.updatedAt=now();
-  }
-  return applyAutoProgress(tour,copied);
+  if (tour.viewKind !== 'groups_ko') throw new Error('Reconstruction réservée aux tournois avec poules.');
+  const pools=existing.filter(m=>m.phase==='groups');
+  if (!pools.length || pools.some(m=>m.status!=='done')) throw new Error('Termine les poules avant de reconstruire la consolante.');
+  const removed=new Set(existing.filter(m=>m.phase==='repechage').map(m=>m.id));
+  const retained=existing.filter(m=>m.phase!=='repechage');
+  if(retained.some(m=>[m.nextMatchId,m.aFromMatchId,m.bFromMatchId,(m as any).aFromLoserMatchId,(m as any).bFromLoserMatchId].some(id=>removed.has(String(id))))) throw new Error('Une autre phase dépend de la consolante : reconstruction refusée.');
+  const rebuilt=applyAutoProgress(tour,retained.map(m=>({...m})));
+  // Preserve all other phases exactly, including their schedules and results.
+  return [...retained,...rebuilt.filter(m=>m.phase==='repechage')];
 }
 
 /** Reconstruit uniquement les passages automatiques BYE d'un tableau non joué.
