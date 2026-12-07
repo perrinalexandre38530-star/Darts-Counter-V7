@@ -5,7 +5,7 @@ import {rebuildClassificationStructure,deleteClassificationStage} from '../../li
 type Props={tournament:Tournament;matches:TournamentMatch[];allowed:boolean;busy:boolean;onCreate:(task:()=>{tournament:Tournament;matches:TournamentMatch[]})=>void};
 export default function ClassificationStructureEditor(props:Props){
  const [index,setIndex]=React.useState(-1);const stages=classificationStages(props.tournament);const current=stages.find(x=>x.index===index);
- return <details><summary>CONFIGURATEUR — GROUPES ET CALENDRIER</summary><label>Phase <select value={index} onChange={e=>setIndex(Number(e.target.value))}><option value={-1}>Choisir une phase</option>{stages.map(({s,index})=><option key={s.id} value={index}>{s.name}</option>)}</select></label>{current&&<Editor key={`${current.s.id}:${props.tournament.updatedAt}`} {...props} index={index} stage={current.s}/>}</details>;
+ return <details open><summary>CONFIGURATEUR — GROUPES ET CALENDRIER</summary><label>Phase <select value={index} onChange={e=>setIndex(Number(e.target.value))}><option value={-1}>{stages.length?"Choisir une phase":"Aucune phase générée"}</option>{stages.map(({s,index})=><option key={s.id} value={index}>{s.name}</option>)}</select></label>{current&&<Editor key={`${current.s.id}:${props.tournament.updatedAt}`} {...props} index={index} stage={current.s}/>}</details>;
 }
 function Editor({tournament,matches,allowed,busy,onCreate,index,stage}:Props&{index:number;stage:ReturnType<typeof classificationStages>[number]['s']}){
  const [groups,setGroups]=React.useState(()=>stage.groupAssignments.map(g=>[...g]));const [rounds,setRounds]=React.useState<1|2>(stage.rounds===2?2:1);const [page,setPage]=React.useState(0);

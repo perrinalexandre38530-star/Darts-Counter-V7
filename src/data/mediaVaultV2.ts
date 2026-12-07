@@ -246,7 +246,11 @@ async function putAssetAndRef(asset: MediaVaultV2Asset, ref: MediaVaultV2Ref): P
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction([ASSET_STORE, REF_STORE], "readwrite");
     tx.objectStore(ASSET_STORE).put(asset);
-    tx.objectStore(REF_STORE).put(ref);
+    const refs = tx.objectStore(REF_STORE);
+    const prior = refs.get(ref.refId);
+    prior.onsuccess = () => {
+      if (!prior.result || Number(prior.result.updatedAt || 0) <= ref.updatedAt) refs.put(ref);
+    };
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
@@ -299,7 +303,7 @@ export async function putMediaVaultV2DataUrl(input: {
     mediaKey,
     assetId,
     kind: asset.kind,
-    updatedAt: asset.updatedAt,
+    updatedAt,
   };
   await putAssetAndRef(asset, ref);
   rememberDataUrl(assetId, dataUrl);
@@ -323,6 +327,10 @@ export async function resolveMediaVaultV2DataUrl(mediaKeyInput: string, owner?: 
   } catch {
     return "";
   }
+}
+
+export async function getMediaVaultV2RefRevision(key: string): Promise<number> {
+  return Number((await getRef(key))?.updatedAt || 0);
 }
 
 export async function getMediaVaultV2AssetForKey(mediaKeyInput: string, owner?: string | null): Promise<MediaVaultV2Asset | null> {
@@ -519,7 +527,12 @@ export async function importMediaVaultV2Snapshot(
       const assetStore = tx.objectStore(ASSET_STORE);
       const refStore = tx.objectStore(REF_STORE);
       for (const asset of validAssets.values()) assetStore.put(asset);
-      for (const ref of refs) refStore.put(ref);
+      for (const ref of refs) {
+        const prior = refStore.get(ref.refId);
+        prior.onsuccess = () => {
+          if (!prior.result || Number(prior.result.updatedAt || 0) < ref.updatedAt) refStore.put(ref);
+        };
+      }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);

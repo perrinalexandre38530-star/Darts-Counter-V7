@@ -15,7 +15,7 @@ import { isSensitiveAuthStorageKey } from "./authSessionGuard";
 import { exportHistoryDump, importHistoryDump } from "./historyCloud";
 import { listCanonicalHistoryV4 } from "./historyV4";
 import { compareHistoryRowSets, assertLocalDataIntegrityReleaseGate, buildCrossDeviceReleaseManifest, assertCrossDeviceReleaseManifest } from "./historyIntegrityGate";
-import { sanitizeAvatarDataUrl, MAX_AVATAR_DATA_URL_CHARS, makeAvatarPlaceholderDataUrl } from "./avatarSafe";
+import { sanitizeAvatarDataUrl, MAX_AVATAR_DATA_URL_CHARS } from "./avatarSafe";
 import { runtimeDiag } from "./runtimeDiag";
 import { beginFreezeOperation, endFreezeOperation, recordFreezeWatchEvent } from "./freezeWatch";
 import { setAvatarCache as setAvatarCacheLib, resetAvatarCacheRuntime } from "./avatarCache";
@@ -1462,13 +1462,13 @@ function cacheProfileAvatar(profile: any) {
           ? profile.avatar
           : undefined;
 
-    if (!avatarDataUrl && !rawAvatarUrl) return;
+    if ((!avatarDataUrl || avatarDataUrl.startsWith("data:image/svg+xml")) && !rawAvatarUrl) return;
 
     setAvatarCacheLib({
       profileId,
       avatarDataUrl: avatarDataUrl || null,
       avatarUrl: rawAvatarUrl || null,
-      avatarUpdatedAt: Number(profile?.avatarUpdatedAt || Date.now()),
+      avatarUpdatedAt: Number(profile?.avatarUpdatedAt || 1),
     });
   } catch {}
 }
@@ -2342,7 +2342,7 @@ function normalizeStoreAvatarsCompatSync<T extends any>(store: T): { store: T; c
       const avatarUrl = typeof p.avatarUrl === "string" ? p.avatarUrl.trim() : "";
       const avatarPath = typeof p.avatarPath === "string" ? p.avatarPath.trim() : "";
       const rawAvatarDataUrl = typeof p.avatarDataUrl === "string" ? p.avatarDataUrl.trim() : "";
-      const avatarDataUrl = sanitizeAvatarFieldSync(p.avatarDataUrl);
+      const avatarDataUrl = typeof p.avatarDataUrl === "string" && p.avatarDataUrl.startsWith("data:image/svg+xml") && p.avatarGeneratedFallback ? null : sanitizeAvatarFieldSync(p.avatarDataUrl);
       const rawAvatarDataIsUsableUrl = /^(?:https?:|blob:)/i.test(rawAvatarDataUrl);
 
       // ✅ legacy champs rencontrés dans d'anciennes versions
@@ -2354,7 +2354,7 @@ function normalizeStoreAvatarsCompatSync<T extends any>(store: T): { store: T; c
       if (!avatarDataUrl) {
         if (typeof p?.avatarDataUrl === "string" && p.avatarDataUrl.length > MAX_AVATAR_DATA_URL_CHARS) {
           changed = true;
-          return { ...p, avatarDataUrl: makeAvatarPlaceholderDataUrl(p?.name, p?.id), avatarGeneratedFallback: true };
+          return { ...p, avatarDataUrl: undefined, avatarGeneratedFallback: false };
         }
         if (rawAvatarDataIsUsableUrl) {
           return p;
@@ -2390,8 +2390,8 @@ function normalizeStoreAvatarsCompatSync<T extends any>(store: T): { store: T; c
         changed = true;
         return {
           ...p,
-          avatarDataUrl: makeAvatarPlaceholderDataUrl(p?.name, p?.id),
-          avatarGeneratedFallback: true,
+          avatarDataUrl: undefined,
+          avatarGeneratedFallback: false,
         };
       }
 
@@ -2891,7 +2891,10 @@ async function saveStoreInternal<T extends Store>(store: T, opts?: SaveOpts): Pr
   // sont répliqués vers R2 sans dépendre du NAS.
   // Sauvegarde locale uniquement à chaque mutation du store. La réplication R2
   // est déclenchée par le pipeline cloud dédié, jamais par un simple rendu/navigation.
-  if (!opts?.skipMediaCapture) scheduleStoreUserMediaCapture(guardedInput as any);
+  if (!opts?.skipMediaCapture) {
+    await captureStoreUserMedia({ profiles: (guardedInput as any).profiles }, { mirrorR2: false, mirrorAccount: false, profilesOnly: true });
+    scheduleStoreUserMediaCapture(guardedInput as any);
+  }
   const startedAt = storageNowMs();
 
   try {

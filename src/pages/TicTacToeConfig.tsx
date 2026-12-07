@@ -1,3 +1,4 @@
+import PlayerPagedSelector from "../components/PlayerPagedSelector";
 import NativeStartOrderConfig from '../components/NativeStartOrderConfig';
 import React, { useMemo, useState } from "react";
 import BackDot from "../components/BackDot";
@@ -69,7 +70,7 @@ export default function TicTacToeConfig(props: any) {
           <OptionSelect value={players} options={[2, 3, 4]} onChange={setPlayers} />
         </OptionRow>
 
-        {profiles.length > 0 && <div style={{ margin: "10px 0", padding: 10, borderRadius: 12, background: "#161a2a" }}><b>{tr("Profils locaux")}</b><div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>{profiles.map((p: any) => <button key={p.id} type="button" aria-pressed={selectedIds.includes(String(p.id))} onClick={() => toggle(String(p.id))} style={{ border: selectedIds.includes(String(p.id)) ? "1px solid #70e4f8" : "1px solid #ffffff33", background: selectedIds.includes(String(p.id)) ? "#195b8d" : "#222739", color: "#fff", padding: "8px 10px", borderRadius: 18 }}>{selectedIds.includes(String(p.id)) ? "✓ " : ""}{p.name || p.nickname || tr("Profil")}</button>)}</div></div>}
+        {profiles.length > 0 && <PlayerPagedSelector profiles={profiles} selectedIds={selectedIds} onToggle={toggle} accent="#63dafa" usageMode="tic_tac_toe" pageSize={9} showSelectedSummary={false} />}
         <OptionRow label={t("config.bots", "Bots IA")}>
           <OptionToggle value={botsEnabled} onChange={setBotsEnabled} />
         </OptionRow>

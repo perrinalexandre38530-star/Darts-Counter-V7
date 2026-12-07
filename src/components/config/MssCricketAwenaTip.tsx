@@ -47,7 +47,7 @@ const tips = {
 type Variant = keyof typeof tips;
 export default function MssCricketAwenaTip({step,stepName,quick=false,variant="classic"}:{step?:number;stepName?:string;quick?:boolean;variant?:string}) {
   const [index,setIndex]=React.useState(0);
-  React.useEffect(()=>{if(!quick)return;const id=window.setInterval(()=>setIndex(x=>(x+1)%8),5000);return()=>window.clearInterval(id)},[quick]);
+  React.useEffect(()=>{if(!quick)return;const id=window.setInterval(()=>setIndex(x=>(x+1)%5),5000);return()=>window.clearInterval(id)},[quick]);
   const list = tips[(variant in tips ? variant : "classic") as Variant];
   const rule = CRICKET_VARIANT_RULES[variant as keyof typeof CRICKET_VARIANT_RULES];
   const keyedTips:Record<string,string> = {
@@ -67,7 +67,18 @@ export default function MssCricketAwenaTip({step,stepName,quick=false,variant="c
     "Choix joueurs":"Choisis exactement deux joueurs : l'un bat, l'autre lance.",
     "Règles et scoring":"ENGLISH : le batteur marque seulement les points au-delà de 40 ; le lanceur retire 1 guichet avec BULL25, 2 avec DBULL50.",
   };
-  const quickTips = [rule?.description || list[0],keyedTips["Sélection"],keyedTips["Scoring"],keyedTips["Départ et saisie"],keyedTips["Récapitulatif"],keyedTips["Volées"],keyedTips["Format"],keyedTips["Joueurs ou équipes"]];
+  // Les astuces rapides ne doivent pas annoncer des options propres à Arcade.
+  // Chaque variante conserve sa règle spécifique et des conseils applicables en jeu.
+  const quickTips = [
+    rule?.description || list[0],
+    variant === "quickie" ? "QUICKIE : dix volées de trois fléchettes, puis le classement." :
+      variant === "pick_it" ? "PICK-IT : les six numéros choisis deviennent les objectifs de la partie." :
+      variant === "cut_throat" ? "CUT-THROAT : les points sont ajoutés aux adversaires dont la cible reste ouverte." :
+      "Ferme chaque objectif en trois marques : simple = 1, double = 2, triple = 3.",
+    "Sur une cible déjà fermée, tu peux marquer tant qu'un adversaire ne l'a pas fermée.",
+    "BULL25 compte une marque ; BULL50 en compte deux pour fermer le BULL.",
+    "Observe les marques et les scores de chaque camp avant de choisir ta prochaine cible.",
+  ];
   const tip=quick?quickTips[index%quickTips.length]:stepName && keyedTips[stepName] ? keyedTips[stepName] : list[Math.min(list.length-1,Math.max(0,step||0))];
   return <div role="note" aria-label="Astuce Awena CRICKET" style={{width:"100%",maxWidth:290,margin:"14px auto",position:"relative",containerType:"inline-size",pointerEvents:"none"}}>
     <img src={awenaConseils} alt="Awena te conseille" style={{display:"block",width:"100%",height:"auto"}}/>

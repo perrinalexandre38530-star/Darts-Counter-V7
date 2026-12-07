@@ -2445,7 +2445,10 @@ export default function Profiles({
       avatarUpdatedAt: nowTs,
     });
 
-    await captureUserMediaFallback(profileAvatarMediaKey(id), src, { kind: "profile_avatar", updatedAt: nowTs, mirrorR2: false, mirrorAccount: false });
+    try {
+      const saved = await captureUserMediaFallback(profileAvatarMediaKey(id), src, { kind: "profile_avatar", updatedAt: nowTs, mirrorR2: false, mirrorAccount: false });
+      if (!saved) throw new Error("avatar_not_saved");
+    } catch { setToast({ type: "error", message: "Avatar non enregistré dans le coffre local. Réessaie avant de quitter." }); return; }
     void mirrorAvatarFallbackToR2(id, src, { avatarUpdatedAt: nowTs })
       .catch((error) => console.warn("[Profiles] gallery avatar R2 mirror skipped", error));
 
@@ -2476,6 +2479,7 @@ export default function Profiles({
     } catch {}
 
     if (nextStoreSnapshot) {
+      await saveStore(nextStoreSnapshot, { skipMediaCapture: true });
       scheduleProfilesPersist("profiles_avatar_gallery_apply", nextStoreSnapshot, { cloud: false, delayMs: 2500 });
     }
 
@@ -2749,7 +2753,10 @@ export default function Profiles({
 
     // Le miroir R2 est optionnel : un changement d'avatar local ne doit jamais
     // sembler échouer simplement parce que R2 n'est pas la destination active.
-    await captureUserMediaFallback(profileAvatarMediaKey(id), thumbDataUrl, { kind: "profile_avatar", updatedAt: now, mirrorR2: false, mirrorAccount: false });
+    try {
+      const saved = await captureUserMediaFallback(profileAvatarMediaKey(id), thumbDataUrl, { kind: "profile_avatar", updatedAt: now, mirrorR2: false, mirrorAccount: false });
+      if (!saved) throw new Error("avatar_not_saved");
+    } catch { setToast({ type: "error", message: "Avatar non enregistré dans le coffre local. Réessaie avant de quitter." }); return; }
     void mirrorAvatarFallbackToR2(id, thumbDataUrl, { avatarUpdatedAt: now })
       .catch(() => undefined);
 
@@ -2765,6 +2772,7 @@ export default function Profiles({
               avatarUrl: undefined,
               avatarPath: undefined,
               avatarDataUrl: thumbDataUrl,
+              avatarGeneratedFallback: false,
               avatarUpdatedAt: now,
             }
           : p
@@ -2781,6 +2789,7 @@ export default function Profiles({
               avatarUrl: undefined,
               avatarPath: undefined,
               avatarDataUrl: thumbDataUrl,
+              avatarGeneratedFallback: false,
               avatarUpdatedAt: now,
             }
           : p
@@ -2936,6 +2945,7 @@ export default function Profiles({
               avatarUrl: finalAvatarUrl,
               avatarPath: finalAvatarPath,
               avatarDataUrl: thumbDataUrl,
+              avatarGeneratedFallback: false,
               avatarUpdatedAt: finalAvatarUpdatedAt,
             }
           : p
@@ -2952,6 +2962,7 @@ export default function Profiles({
               avatarUrl: finalAvatarUrl,
               avatarPath: finalAvatarPath,
               avatarDataUrl: thumbDataUrl,
+              avatarGeneratedFallback: false,
               avatarUpdatedAt: finalAvatarUpdatedAt,
             }
           : p
@@ -3100,7 +3111,10 @@ ANNULER : créer un nouveau profil distinct portant le même nom.`
         avatarCastDataUrl: avatarVariants?.castDataUrl || avatarDataUrl,
         avatarUpdatedAt: now,
       });
-      await captureUserMediaFallback(profileAvatarMediaKey(p.id), avatarDataUrl, { kind: "profile_avatar", updatedAt: now, mirrorR2: false, mirrorAccount: false });
+      try {
+        const saved = await captureUserMediaFallback(profileAvatarMediaKey(p.id), avatarDataUrl, { kind: "profile_avatar", updatedAt: now, mirrorR2: false, mirrorAccount: false });
+        if (!saved) throw new Error("avatar_not_saved");
+      } catch { setToast({ type: "error", message: "Avatar non enregistré dans le coffre local. Réessaie avant de quitter." }); return undefined; }
       void mirrorAvatarFallbackToR2(p.id, avatarVariants?.thumbDataUrl || avatarDataUrl, { avatarUpdatedAt: now })
         .catch((error) => console.warn("[Profiles] new profile avatar R2 mirror skipped", error));
       try {
@@ -7413,7 +7427,7 @@ const LOCAL_GRID_INLINE_FAST_MAX_CHARS = 280_000;
 
 function normalizeLocalGridAvatarSrc(value: unknown): string {
   const raw = typeof value === "string" ? value.trim() : "";
-  if (!raw) return "";
+  if (!raw || raw.startsWith("data:image/svg+xml")) return "";
   if (/^data:image\//i.test(raw) || /^blob:/i.test(raw)) return raw;
   if (/^https?:\/\//i.test(raw) || raw.startsWith("/media/")) return resolveRuntimeMediaUrl(raw).replace(/ /g, "%20");
   if (raw.startsWith("/assets/") || raw.startsWith("/images/") || raw.startsWith("./") || raw.startsWith("../")) return raw.replace(/ /g, "%20");
@@ -7565,8 +7579,12 @@ function LocalProfileGridAvatar({ profile, size = 76 }: { profile: any; size?: n
     let cancelled = false;
     const nextImmediate = getLocalGridAvatarImmediate(profile);
     if (nextImmediate && nextImmediate !== src) { setSrc(nextImmediate); setLoaded(false); setBroken(false); }
-    if (nextImmediate) return () => { cancelled = true; };
-    void loadLocalGridAvatar(profile).then((next) => {
+    // A compacted/old profile may still expose a valid but obsolete image.
+    // Check the durable vault even when an immediate thumbnail exists.
+    void readLocalUserMediaFallback(profileAvatarMediaKey(id)).then(async (durable) => {
+      if (durable && !localGridAvatarWasFailed(id, durable)) return durable;
+      return nextImmediate || await loadLocalGridAvatar(profile);
+    }).catch(() => nextImmediate).then((next) => {
       if (!cancelled && next) setSrc(next);
     });
     return () => { cancelled = true; };

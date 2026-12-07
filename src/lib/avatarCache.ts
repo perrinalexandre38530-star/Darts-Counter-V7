@@ -43,6 +43,7 @@ let sessionThumbChars = 0;
 function rememberSessionThumb(profileId: string, dataUrl: string | null | undefined): void {
   const pid = String(profileId || "").trim();
   const safe = sanitizeAvatarDataUrl(dataUrl ?? null, SESSION_THUMB_MAX_CHARS);
+  if (safe?.startsWith("data:image/svg+xml")) return;
   const previous = sessionThumbs.get(pid);
   if (previous) {
     sessionThumbs.delete(pid);
@@ -217,7 +218,7 @@ export function getAvatarCacheFast(profileId: string): AvatarCacheEntry | null {
     if (typeof localStorage === "undefined") return memoryCache?.[pid] || null;
     const parsed = parseFastRaw(localStorage.getItem(fastKey(pid)));
     if (!parsed) return memoryCache?.[pid] || null;
-    const thumb = parsed.avatarThumbDataUrl || null;
+    const thumb = parsed.avatarThumbDataUrl?.startsWith("data:image/svg+xml") ? null : parsed.avatarThumbDataUrl || null;
     return {
       ...(memoryCache?.[pid] || {}),
       ...parsed,
@@ -332,7 +333,11 @@ export function setAvatarCache(entry: AvatarCacheEntry) {
     const pid = String(entry?.profileId || "").trim();
     if (!pid) return;
 
+    const current = getAvatarCacheFast(pid);
     const thumb = pickThumb(entry, SESSION_THUMB_MAX_CHARS);
+    if (thumb?.startsWith("data:image/svg+xml")) return;
+    if (current && Number(current.avatarUpdatedAt || 0) > Number(entry.avatarUpdatedAt || 0)) return;
+    if (!thumb && current?.avatarThumbDataUrl && Number(current.avatarUpdatedAt || 0) >= Number(entry.avatarUpdatedAt || 0)) return;
     // Appelé même avec null afin qu'un avatar explicitement supprimé / remplacé
     // par une URL distante ne reste pas accroché dans le cache de session.
     rememberSessionThumb(pid, thumb);

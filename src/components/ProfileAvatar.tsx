@@ -503,14 +503,15 @@ export default function ProfileAvatar(props: Props) {
 
     // RÈGLE CANONIQUE hors remplacement en cours : l'objet profil courant est
     // prioritaire et le cache reste un fallback d'affichage.
-    if (propDataUrl) return propDataUrl;
-    if (avatarDataUrl) return avatarDataUrl;
-    if (legacyAvatar && !legacyAvatar.startsWith("blob:") && !isDeadRemoteAvatar(legacyAvatar)) return legacyAvatar;
+    if (cachedThumbFresh) return cachedThumb;
+    if (propDataUrl && !propDataUrl.startsWith("data:image/svg+xml")) return propDataUrl;
+    if (avatarDataUrl && !avatarDataUrl.startsWith("data:image/svg+xml")) return avatarDataUrl;
+    if (legacyAvatar && !legacyAvatar.startsWith("data:image/svg+xml") && !legacyAvatar.startsWith("blob:") && !isDeadRemoteAvatar(legacyAvatar)) return legacyAvatar;
     if (avatarUrl && !avatarUrl.startsWith("blob:") && !isDeadRemoteAvatar(avatarUrl)) return avatarUrl;
     if (avatarPath && !avatarPath.startsWith("blob:") && !isDeadRemoteAvatar(avatarPath)) return avatarPath;
     if (size <= 180 && cachedThumb) return cachedThumb;
     return null;
-  }, [avatarSignalRevision, cachedRevision, propDataUrl, size, cachedThumb, avatarDataUrl, legacyAvatar, avatarUrl, avatarPath]);
+  }, [avatarSignalRevision, cachedRevision, cachedThumbFresh, propDataUrl, size, cachedThumb, avatarDataUrl, legacyAvatar, avatarUrl, avatarPath]);
 
   // Garde la dernière source valide pendant une réhydratation asynchrone.
   // Un delta/store temporairement "lite" ne doit jamais faire clignoter l'avatar

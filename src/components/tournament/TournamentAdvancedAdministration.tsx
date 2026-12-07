@@ -1,5 +1,4 @@
 import React from 'react';
-import ClassificationStagesPanel from './ClassificationStagesPanel';
 import type { Tournament, TournamentMatch } from '../../lib/tournaments/types';
 import {
   defaultQualifiedSeedCodes, effectiveMatchRules, roundRuleFor, withRoundVictoryRules, withPlacementVictoryRules, withBracketMatchRules,
@@ -33,6 +32,7 @@ function phaseMatches(matches:TournamentMatch[],phase:BracketPhase){return match
 function buttonLabel(row:TournamentMatch, position:number){return `M${position+1}`;}
 
 export default function TournamentAdvancedAdministration({tournament,matches,groupStandings,canChangeRules,canChangeDraw,canEditResults,onEditMatch,onSave,onNotice}:Props) {
+  const [tool,setTool]=React.useState<'draw'|'admission'|'placement'>('draw');
   const [phase,setPhase] = React.useState<BracketPhase>('ko');
   const [round,setRound] = React.useState(0);
   const [busy,setBusy] = React.useState(false);
@@ -142,12 +142,12 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
 
   return <section className="mss-admin-advanced" aria-label="Configuration avancée du tournoi">
     <div className="mss-admin-advanced-heading"><strong>CONFIGURATION AVANCÉE DES PHASES</strong><span>Règles par tour · tirages manuels · admissions en consolante</span></div>
-    <ClassificationStagesPanel tournament={tournament} matches={matches} allowed={canChangeDraw&&canChangeRules} busy={busy} onCreate={task=>void apply('Phase de classement',task)} onEditMatch={canEditResults?onEditMatch:undefined}/>
+    <div className="mss-admin-phase-switch" aria-label="Outils du tableau">{([['draw','Tours & rencontres'],['admission','Admissions & réparation'],['placement','Matchs de classement']] as const).map(([key,label])=><button type="button" key={key} className={tool===key?'active':''} onClick={()=>{setTool(key);if(key==='admission')setPhase('repechage');}} disabled={key==='admission'&&!tournament.repechage?.enabled}>{label}</button>)}</div>
     <div className="mss-admin-phase-switch" role="group" aria-label="Choix de la phase">
-      {!tournament.meta?.replacedClassificationPhases?.ko&&<button type="button" className={phase==='ko'?'active':''} onClick={()=>{setPhase('ko');setRound(0);setPlacementA('');setPlacementB('');}}>PHASE FINALE</button>}
+      {tool!=='admission'&&!tournament.meta?.replacedClassificationPhases?.ko&&<button type="button" className={phase==='ko'?'active':''} onClick={()=>{setPhase('ko');setRound(0);setPlacementA('');setPlacementB('');}}>PHASE FINALE</button>}
       {tournament.repechage?.enabled?<button type="button" className={phase==='repechage'?'active':''} onClick={()=>{setPhase('repechage');setRound(0);setPlacementA('');setPlacementB('');}}>CONSOLANTE</button>:null}
     </div>
-    {tournament.repechage?.enabled&&phase==='repechage'?<section className="mss-admin-advanced-panel">
+    {tool==='admission'&&tournament.repechage?.enabled&&phase==='repechage'?<section className="mss-admin-advanced-panel">
       <h3>Qui participe à la consolante ?</h3>
       <p>Admet les non-qualifiés des poules. Une poule à 5 joueurs peut envoyer son 5e en consolante, même si les autres poules n'en comptent que 4.</p>
       <div className="mss-admin-advanced-field"><label>Critère d'admission</label><select value={entryMode} onChange={e=>setEntryMode(e.target.value)}>
@@ -174,7 +174,7 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
       {groupsDone && tournament.repechage?.format!=="round_robin" && tournament.repechage?.reentryFromMain!=="first_round" ? <button type="button" className="mss-admin-advanced-save" disabled={!canChangeDraw||busy} onClick={()=>{if(window.confirm("Supprimer uniquement les passages automatiques sans modifier les scores ?"))void apply("Nettoyage des exempts",()=>compactConsolation(tournament,matches));}}>NETTOYER LES EXEMPTS — CONSERVER LES SCORES</button>:null}
       {!canReseedConsolation(matches)?<div className="mss-admin-advanced-warning">Des matchs de consolante sont déjà joués : l'admission ne peut pas être modifiée sans traiter ces résultats.</div>:null}
     </section>:null}
-    <section className="mss-admin-advanced-panel">
+    {tool==='draw'&&<section className="mss-admin-advanced-panel">
       <h3>{phaseName(phase)} — tirages et conditions de victoire</h3>
       {!roundNumbers.length?<p>Aucun tour dans cette phase pour ce tournoi.</p>:<>
         <div className="mss-admin-phase-switch mss-admin-round-switch">{roundNumbers.map(value=><button type="button" key={value} className={round===value?'active':''} onClick={()=>setRound(value)}>TOUR {value+1}</button>)}</div>
@@ -197,8 +197,9 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
           </div>)}
         </div>
       </>}
-    </section>
-    {mainKoMatches.length ? <section className="mss-admin-advanced-panel mss-admin-manual-placement" aria-label="Matchs de classement manuels">
+    </section>}
+    {tool==='placement'&&!mainKoMatches.length&&<p>Aucun tableau disponible pour cette phase.</p>}
+    {tool==='placement' && mainKoMatches.length ? <section className="mss-admin-advanced-panel mss-admin-manual-placement" aria-label="Matchs de classement manuels">
       <h3>AJOUTER UN MATCH DE CLASSEMENT — {phaseName(phase)}</h3>
       <p>Crée un match pour la <b>3e place</b>, la 5e, la 7e ou toute autre place, même si le tournoi a déjà commencé. Les résultats des autres rencontres ne sont pas modifiés.</p>
       <div className="mss-admin-placement-fields">

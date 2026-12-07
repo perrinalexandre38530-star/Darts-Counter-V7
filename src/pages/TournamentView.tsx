@@ -51,6 +51,8 @@ import type { ScoreCaptureDraft } from "../lib/tournaments/scoreCapture";
 import BackDot from "../components/BackDot";
 import TournamentAdvancedStats from "../components/tournament/TournamentAdvancedStats";
 import TournamentBracketStrip from "../components/tournament/TournamentBracketStrip";
+import ClassificationStagesPanel from "../components/tournament/ClassificationStagesPanel";
+import "../styles/tournament-admin-p48.css";
 import TournamentAdvancedAdministration from "../components/tournament/TournamentAdvancedAdministration";
 import { effectiveMatchRules, roundRuleFor } from "../lib/tournaments/adminStructure";
 import "../styles/competition-experience-v1.css";
@@ -2132,7 +2134,8 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const [editError, setEditError] = React.useState("");
   const [editBusy, setEditBusy] = React.useState(false);
   // P36 : onglets internes réels, sans supprimer les outils administrateur.
-  const [adminSection,setAdminSection] = React.useState<"matches"|"brackets"|"rules"|"participants"|"access"|"overview">("matches");
+  const [adminConfigBusy,setAdminConfigBusy]=React.useState(false);
+  const [adminSection,setAdminSection] = React.useState<"matches"|"brackets"|"phases"|"rules"|"participants"|"access"|"overview">("overview");
   const [adminMatchQuery, setAdminMatchQuery] = React.useState("");
   const [adminMatchStatus, setAdminMatchStatus] = React.useState<"all"|"pending"|"done">("all");
   const [adminMatchPhase, setAdminMatchPhase] = React.useState("all");
@@ -3645,16 +3648,16 @@ async function createSyntheticHistoryForSimulation(args: any) {
   // ------------------------------------------------------------
   const liveProfilesRef=React.useRef(allProfiles);
   liveProfilesRef.current=allProfiles;
-  const persist = React.useCallback(async (nextTour: Tournament, nextMatches: TournamentMatch[], options?: { allowOrderChanges?: boolean }) => {
+  const persist = React.useCallback(async (nextTour: Tournament, nextMatches: TournamentMatch[], options?: { allowOrderChanges?: boolean; adminStructure?: boolean }) => {
     nextTour=refreshTournamentProfileSnapshots(nextTour,liveProfilesRef.current);
     if(!(nextTour as any).__publicSnapshot && nextTour.meta?.plannedClassificationStages?.length){
       try { const activated=autoClassificationPlans(nextTour,nextMatches);nextTour=activated.tournament;nextMatches=activated.matches; }
       catch(error){setShareNotice(`Transition de phase non effectuée : ${String((error as any)?.message||error)}. Les scores sont conservés.`);}
     }
     // 1) merge anti-undefined + verrouillage depuis prev
-    const merged = mergeStableMatchMeta(matchesRef.current as any, Array.isArray(nextMatches) ? nextMatches : []);
+    const merged = options?.adminStructure ? nextMatches : mergeStableMatchMeta(matchesRef.current as any, Array.isArray(nextMatches) ? nextMatches : []);
     // 2) 🔒 override structurel depuis snapshot
-    const stabilized = applyStableMeta(Array.isArray(merged) ? merged : []);
+    const stabilized = options?.adminStructure ? merged : applyStableMeta(Array.isArray(merged) ? merged : []);
     // L'ordre est normalement une meta stable. Le menu « Déplacer » est l'unique
     // opération autorisée à le modifier explicitement : on actualise le snapshot.
     if (options?.allowOrderChanges) {
@@ -3670,11 +3673,15 @@ async function createSyntheticHistoryForSimulation(args: any) {
     // snapshots locaux / publics : le téléphone spectateur n'a pas accès à
     // l'IndexedDB de l'organisateur.
     const enrichedMatches = await hydrateTournamentMatches(stabilized as any[]);
-    updateStableMetaFromMatches(enrichedMatches as any[]);
+    if (!options?.adminStructure) updateStableMetaFromMatches(enrichedMatches as any[]);
 
     try {
       await upsertTournamentLocal(nextTour as any);
       await upsertMatchesForTournamentLocal((nextTour as any).id, enrichedMatches as any);
+      if (options?.adminStructure) {
+        stableMetaRef.current.clear();
+        updateStableMetaFromMatches(enrichedMatches as any[]);
+      }
       setTour(nextTour);
       setMatches(enrichedMatches as any);
       matchesRef.current = enrichedMatches as any;
@@ -7371,19 +7378,22 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
           {/* ADMINISTRATION HÔTE */}
           {tab === "admin" && isCompetitionAdmin ? (
-            <Card title="Administration" subtitle={isChallengePerformanceCompetition?"Administration Challenge organisée par rubriques : ouvre uniquement la section que tu veux modifier.":"Gère les participants, les administrateurs et les paramètres essentiels de la compétition."} accent={TAB_COLORS.admin} icon="⚙">
-              {adminNotice?<div style={{marginBottom:10,padding:9,borderRadius:11,background:"rgba(101,230,162,.12)",border:"1px solid rgba(101,230,162,.30)",fontSize:9.5}}>{adminNotice}</div>:null}
+            <div className="mss-admin-p48"><Card title="Administration" subtitle={isChallengePerformanceCompetition?"Administration Challenge organisée par rubriques : ouvre uniquement la section que tu veux modifier.":"Gère les participants, les administrateurs et les paramètres essentiels de la compétition."} accent={TAB_COLORS.admin} icon="⚙">
+              {!isChallengePerformanceCompetition && <div className="mss-admin-p48-version">CENTRE DE GESTION <span>P48</span></div>}
+              {adminNotice?<div role="status" style={{marginBottom:10,padding:9,borderRadius:11,background:"rgba(101,230,162,.12)",border:"1px solid rgba(101,230,162,.30)",fontSize:9.5}}>{adminNotice}</div>:null}
               {!isChallengePerformanceCompetition ? <nav className="mss-admin-section-nav" role="tablist" aria-label="Rubriques du centre d'administration">
                 {([
+                  ["overview","IDENTITÉ & ORGANISATION","Logo, couverture, club"],
+                  ["phases","CONFIGURATEUR","Phases, groupes, transitions"],
+                  ["brackets","TABLEAUX & TIRAGES","Consolante, 3e place, BO"],
                   ["matches","MATCHS & SCORES","Éditer, scanner, corriger"],
-                  ["brackets","TIRAGES & CLASSEMENT","Phases finales, 3e place"],
                   ["rules","RÈGLES","BO, points, qualifications"],
                   ["participants","JOUEURS","Effectifs du tournoi"],
                   ["access","ACCÈS & ÉQUIPE","Invitations, collaborateurs"],
-                  ["overview","GÉNÉRAL","Identité et cycle de vie"],
+
                 ] as const).map(([key,title,description])=><button type="button" role="tab" key={key} aria-selected={adminSection===key}
                   className={adminSection===key?"active":""} onClick={()=>setAdminSection(key)}>
-                  <strong>{title}</strong><small>{description}</small>
+                  <Icon name={({overview:"admin",phases:"pools",brackets:"bracket",matches:"matches",rules:"target",participants:"pools",access:"admin"} as Record<string,string>)[key]} color={adminSection===key?"#f398c8":"#b0c1d3"}/><strong>{title}</strong><small>{description}</small>
                 </button>)}
               </nav> : null}
               {!isChallengePerformanceCompetition && adminSection==="matches" ? <section className="mss-admin-cockpit" aria-label="Centre de contrôle du tournoi">
@@ -7404,8 +7414,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <select value={adminMatchPhase} onChange={e=>setAdminMatchPhase(e.target.value)} aria-label="Phase"><option value="all">Toutes les phases</option><option value="groups">Poules</option><option value="ko">Phase finale</option><option value="repechage">Consolante</option><option value="placement">Matchs de classement</option><option value="classification">Ligues de classement</option></select>
                   <select value={adminMatchStatus} onChange={e=>setAdminMatchStatus(e.target.value as any)} aria-label="Statut"><option value="all">Tous les statuts</option><option value="pending">À jouer</option><option value="done">Terminés</option></select>
                 </div>
-                <div className="mss-admin-match-pagination"><span>{adminFilteredMatches.length} rencontre{adminFilteredMatches.length>1?"s":""} · Page {adminMatchPage+1}/{Math.max(1,Math.ceil(adminFilteredMatches.length/24))}</span><div><button type="button" disabled={adminMatchPage===0} onClick={()=>setAdminMatchPage(p=>Math.max(0,p-1))} aria-label="Page précédente">←</button><button type="button" disabled={(adminMatchPage+1)*24>=adminFilteredMatches.length} onClick={()=>setAdminMatchPage(p=>p+1)} aria-label="Page suivante">→</button></div></div>
-                <div className="mss-admin-match-grid">{adminFilteredMatches.slice(adminMatchPage*24,(adminMatchPage+1)*24).map((m:any)=>{
+                <div className="mss-admin-match-pagination"><span>{adminFilteredMatches.length} rencontre{adminFilteredMatches.length>1?"s":""} · Page {adminMatchPage+1}/{Math.max(1,Math.ceil(adminFilteredMatches.length/8))}</span><div><button type="button" disabled={adminMatchPage===0} onClick={()=>setAdminMatchPage(p=>Math.max(0,p-1))} aria-label="Page précédente">←</button><button type="button" disabled={(adminMatchPage+1)*8>=adminFilteredMatches.length} onClick={()=>setAdminMatchPage(p=>p+1)} aria-label="Page suivante">→</button></div></div>
+                <div className="mss-admin-match-grid">{adminFilteredMatches.slice(adminMatchPage*8,(adminMatchPage+1)*8).map((m:any)=>{
                     const a=playersById[String(m.aPlayerId)]?.name||"À déterminer";
                     const b=playersById[String(m.bPlayerId)]?.name||"À déterminer";
                     const valid=!!m.aPlayerId && !!m.bPlayerId && !isTbdId(m.aPlayerId) && !isTbdId(m.bPlayerId) && !isByeId(m.aPlayerId) && !isByeId(m.bPlayerId);
@@ -7414,6 +7424,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 <div className="mss-admin-hint">Les corrections recalculent les classements et les prochains adversaires non joués. Si une phase dépendante a commencé, la modification du vainqueur est bloquée pour protéger les résultats.</div>
               </section> : null}
 
+              {!isChallengePerformanceCompetition && adminSection==="phases" ? <ClassificationStagesPanel tournament={tour as any} matches={safeMatches as any} allowed={canAdmin("rules")&&canAdmin("schedule")} busy={adminConfigBusy} onCreate={task=>{if(adminConfigBusy)return;setAdminConfigBusy(true);void (async()=>{try{const next=task();await persist(next.tournament,next.matches,{adminStructure:true});setAdminNotice("Configuration enregistrée.");}catch(e:any){setAdminNotice(`Modification refusée : ${String(e?.message||e)}`);}finally{setAdminConfigBusy(false);}})();}} onEditMatch={canAdmin("results")?openMatchEditor:undefined}/> : null}
               {!isChallengePerformanceCompetition && adminSection==="brackets" && (viewKind === "groups_ko" || viewKind === "single_ko" || viewKind === "double_ko") ?
                 <TournamentAdvancedAdministration
                   tournament={tour as any}
@@ -7423,7 +7434,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   canChangeDraw={canAdmin("schedule")}
                   canEditResults={canAdmin("results")}
                   onEditMatch={openMatchEditor}
-                  onSave={async (next,nextMatches)=>persist(next as any,nextMatches as any)}
+                  onSave={async (next,nextMatches)=>persist(next as any,nextMatches as any,{adminStructure:true})}
                   onNotice={setAdminNotice}
                 /> : null}
               {!isChallengePerformanceCompetition && adminSection==="brackets" && viewKind==="round_robin" ?
@@ -7441,7 +7452,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 </div>
               </section> : null}
               <div style={{display:"grid",gap:10}}>
-                {(isChallengePerformanceCompetition || adminSection==="overview") ? <details className="chv-admin-group" >
+                {(isChallengePerformanceCompetition || adminSection==="overview") ? <details className="chv-admin-group" open={!isChallengePerformanceCompetition || undefined}>
                   <summary >GÉNÉRAL<span style={{display:"block",marginTop:2,fontSize:6.8,fontWeight:700,letterSpacing:0,color:"#7f8b99"}}>Identité, état et nom de la compétition</span></summary>
                   <section style={{padding:11,borderRadius:15,background:"rgba(4,7,12,.98)",border:"1px solid rgba(255,255,255,.11)"}}>
                   <b style={{color:"#ffcf57",fontSize:11}}>IDENTITÉ & ÉTAT</b>
@@ -7828,7 +7839,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   </section>
                 </details> : null}
               </div>
-            </Card>
+            </Card></div>
           ) : null}
 
 

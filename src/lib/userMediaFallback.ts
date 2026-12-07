@@ -14,6 +14,7 @@ import { resolveRuntimeMediaUrl } from "./serverConfig";
 import { createCooperativeYielder } from "./mainThreadYield";
 import {
   getMediaVaultV2Diagnostics,
+  getMediaVaultV2RefRevision,
   importLegacyEntriesIntoMediaVaultV2,
   linkMediaVaultV2Remote,
   putMediaVaultV2DataUrl,
@@ -438,12 +439,15 @@ async function idbPutMany(entries: UserMediaFallbackEntry[]): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
     const store = tx.objectStore(STORE_NAME);
-    for (const entry of entries) store.put(entry);
+    for (const entry of entries) {
+      const prior = store.get(entry.key);
+      prior.onsuccess = () => { if (!prior.result || Number(prior.result.updatedAt || 0) < entry.updatedAt) store.put(entry); };
+    }
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
   });
-  for (const entry of entries) rememberEntry(entry);
+  for (const entry of entries) forgetRememberedEntry(entry.key);
   scheduleTrimLocalDb();
 }
 
@@ -666,19 +670,19 @@ async function storeEntry(entry: UserMediaFallbackEntry): Promise<void> {
       updatedAt: entry.updatedAt,
       sourceUrl: entry.sourceUrl || null,
     });
-  } catch {}
+  } catch (error) { if (entry.kind === "profile_avatar") throw error; }
 }
 
 export async function readLocalUserMediaFallback(keyInput: string): Promise<string> {
   const key = cleanKey(keyInput);
   if (!key) return "";
   const mem = rememberedEntry(key);
-  if (mem?.dataUrl) return mem.dataUrl;
+  if (mem?.dataUrl && !key.startsWith("profile_avatar:")) return mem.dataUrl;
   // WAVE 4 : priorité au coffre V2. Cela permet à l'UI historique de continuer
   // à demander une mediaKey sans connaître encore l'assetId interne.
   const v2 = await resolveMediaVaultV2DataUrl(key).catch(() => "");
   if (v2 && isImageDataUrl(v2)) {
-    rememberEntry({ key, kind: key.split(":")[0] || "user_image", dataUrl: v2, updatedAt: Date.now() });
+    rememberEntry({ key, kind: key.split(":")[0] || "user_image", dataUrl: v2, updatedAt: await getMediaVaultV2RefRevision(key) });
     return v2;
   }
   const row = await idbGet(key);
@@ -698,12 +702,12 @@ export async function captureUserMediaFallback(
   const source = String(sourceInput || "").trim();
   if (!key || !source) return "";
   const existing = pendingCapture.get(key);
-  if (existing) return existing;
+  if (existing) { await existing.catch(() => ""); return captureUserMediaFallback(key, source, opts); }
 
   const task = (async () => {
     const kind = String(opts.kind || key.split(":")[0] || "user_image");
     const explicitUpdatedAt = Number(opts.updatedAt || 0);
-    const updatedAt = explicitUpdatedAt > 0 ? explicitUpdatedAt : Date.now();
+    const updatedAt = explicitUpdatedAt > 0 ? explicitUpdatedAt : (opts.updatedAt === 0 && kind === "profile_avatar" ? 1 : Date.now());
     const canRemote = canAttemptDirectR2FromStoredSession();
     // V122: les assets livrés avec l'application (/assets/...) existent déjà sur
     // tous les appareils avec cette build. Les recopier vers account-media/R2 est
@@ -721,6 +725,15 @@ export async function captureUserMediaFallback(
     // saveStore recapturait la même image des dizaines de fois.
     let localEntry = rememberedEntry(key);
     if (!localEntry) localEntry = await idbGet(key);
+    if (kind === "profile_avatar") {
+      if (source.startsWith("data:image/svg+xml") || source.startsWith("blob:")) return "";
+      const vaultRevision = await getMediaVaultV2RefRevision(key);
+      if (vaultRevision && (!explicitUpdatedAt || vaultRevision >= updatedAt)) {
+        const saved = await resolveMediaVaultV2DataUrl(key);
+        if (saved) return saved;
+      }
+      if (localEntry?.dataUrl && (!explicitUpdatedAt || localEntry.updatedAt > updatedAt)) return localEntry.dataUrl;
+    }
     const sourceIsInline = isImageDataUrl(source);
     const sourceVersionCompatible = sourceIsInline || explicitUpdatedAt <= 0 || Number(localEntry?.updatedAt || 0) >= explicitUpdatedAt;
     const sameSource = !!localEntry?.dataUrl && sourceVersionCompatible && (
@@ -732,13 +745,13 @@ export async function captureUserMediaFallback(
     if (sameSource && localEntry) {
       rememberEntry(localEntry);
       // Backfill non bloquant des anciennes entrées V1 vers V2.
-      void putMediaVaultV2DataUrl({
+      await putMediaVaultV2DataUrl({
         mediaKey: localEntry.key,
         kind: localEntry.kind,
         dataUrl: localEntry.dataUrl,
-        updatedAt: localEntry.updatedAt,
+        updatedAt: Math.max(localEntry.updatedAt, updatedAt),
         sourceUrl: localEntry.sourceUrl || null,
-      }).catch(() => undefined);
+      });
       if (mirrorAccount) {
         try {
           if (!(await isAccountR2MediaFresh({ key, updatedAt: Number(localEntry.updatedAt || updatedAt) }))) {
@@ -872,8 +885,8 @@ async function importLegacyMediaFromSnapshot(
           p?.photoDataUrl, p?.avatar, p?.avatarUrl,
           mediaAssetUrl(p?.avatarAssetId || p?.avatarFullAssetId || p?.avatarThumbAssetId)
         );
-        if (!src) continue;
-        const saved = await captureUserMediaFallback(profileAvatarMediaKey(id), src, { kind: "profile_avatar" }).catch(() => "");
+        if (!src || src.startsWith("data:image/svg+xml")) continue;
+        const saved = await captureUserMediaFallback(profileAvatarMediaKey(id), src, { kind: "profile_avatar", updatedAt: mediaTimestamp(p?.avatarUpdatedAt, 0) }).catch(() => "");
         if (saved) count += 1;
       }
     }
@@ -1130,7 +1143,7 @@ function fastImageHash(text: string): string {
 
 export async function captureStoreUserMedia(
   store: any,
-  opts: { mirrorR2?: boolean; mirrorAccount?: boolean } = {},
+  opts: { mirrorR2?: boolean; mirrorAccount?: boolean; profilesOnly?: boolean } = {},
 ): Promise<void> {
   type MediaJob = { key: string; source: string; kind: UserMediaKind | string; updatedAt?: number };
   const jobsByKey = new Map<string, MediaJob>();
@@ -1147,11 +1160,12 @@ export async function captureStoreUserMedia(
       for (const p of list) {
         const id = String(p?.id || p?.profileId || p?.playerId || "").trim();
         if (!id) continue;
-        const src = firstImage(p?.avatarFullDataUrl, p?.avatarDataUrl, p?.avatarThumbDataUrl, p?.avatarCastDataUrl, p?.photoDataUrl, p?.avatarUrl, p?.avatar);
-        if (src) enqueue(profileAvatarMediaKey(id), src, "profile_avatar", mediaTimestamp(p?.avatarUpdatedAt || p?.updatedAt));
+        const src = firstImage(p?.avatarDataUrl, p?.avatarThumbDataUrl, p?.avatarFullDataUrl, p?.avatarCastDataUrl, p?.photoDataUrl, p?.avatarUrl, p?.avatar);
+        if (src && !src.startsWith("data:image/svg+xml") && (!opts.profilesOnly || isImageDataUrl(src))) enqueue(profileAvatarMediaKey(id), src, "profile_avatar", mediaTimestamp(p?.avatarUpdatedAt, 0));
       }
     }
 
+    if (!opts.profilesOnly) {
     const bots = [store?.bots, store?.cpuBots, store?.botPlayers].find(Array.isArray) || [];
     for (const bot of bots) {
       const id = String(bot?.id || bot?.botId || "").trim();
@@ -1246,6 +1260,7 @@ export async function captureStoreUserMedia(
       }
     };
     walk(store);
+    }
   } catch {}
 
   const jobs = Array.from(jobsByKey.values());
@@ -1258,7 +1273,7 @@ export async function captureStoreUserMedia(
         updatedAt: job.updatedAt,
         mirrorR2: opts.mirrorR2 !== false,
         mirrorAccount: opts.mirrorAccount !== false,
-      }).catch(() => "");
+      }).catch(error => { if (opts.profilesOnly) throw error; return ""; });
     });
   }
 }
@@ -1485,7 +1500,7 @@ export async function importUserMediaFallbackSnapshot(
         key,
         kind: String(row?.kind || key.split(":")[0] || "user_image"),
         dataUrl,
-        updatedAt: Number(row?.updatedAt || Date.now()) || Date.now(),
+        updatedAt: Number(row?.updatedAt || 1) || 1,
         sourceUrl: row?.sourceUrl ? String(row.sourceUrl) : null,
       });
     }
