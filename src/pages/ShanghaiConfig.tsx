@@ -1,3 +1,4 @@
+import { ProfileFilterBar, useProfileFilters, FloatingProfileChoices } from "../components/ProfileFilterBar";
 import NativeStartOrderConfig from '../components/NativeStartOrderConfig';
 // ============================================
 // src/pages/ShanghaiConfig.tsx
@@ -134,6 +135,8 @@ export default function ShanghaiConfigPage({ store, go, onBack }: Props) {
     return sortProfilesByModeUsage(list, "shanghai", (store as any)?.activeProfileId);
   }, [store?.profiles, (store as any)?.activeProfileId]);
 
+  const profileFilter = useProfileFilters(locals, true, true);
+  const [profileListOpen,setProfileListOpen]=React.useState(false);
   const bots: PlayerLite[] = React.useMemo(() => safeBots(), []);
   const allPlayers = React.useMemo(
     () => dedupe([...(locals || []), ...(bots || [])]),
@@ -401,6 +404,8 @@ export default function ShanghaiConfigPage({ store, go, onBack }: Props) {
             {t("x01.players.title", "JOUEURS")}
           </div>
 
+          <ProfileFilterBar filter={profileFilter} accent={theme.primary} enableLevel={true} onList={()=>setProfileListOpen(true)} />
+          {profileListOpen && <FloatingProfileChoices title="CHOISIR UN PROFIL" accent={theme.primary} onClose={()=>setProfileListOpen(false)}>{locals.map(p=><button key={p.id} type="button" className="btn" style={{display:"block",width:"100%",marginBottom:5}} onClick={()=>{profileFilter.setQuery(p.name);profileFilter.setMode("search");setProfileListOpen(false);}}>{p.name}</button>)}</FloatingProfileChoices>}
           <div
             style={{
               marginTop: 10,
@@ -412,7 +417,7 @@ export default function ShanghaiConfigPage({ store, go, onBack }: Props) {
               WebkitOverflowScrolling: "touch",
             }}
           >
-            {locals.map((p) => {
+            {profileFilter.rows.map((p) => {
               const sel = selectedIds.includes(p.id);
               return (
                 <div key={p.id} onClick={() => toggle(p.id)} style={medalWrap(sel)}>

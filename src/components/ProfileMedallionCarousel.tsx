@@ -1,4 +1,5 @@
 import React from "react";
+import { ProfileFilterBar, useProfileFilters, FloatingProfileChoices } from "./ProfileFilterBar";
 import ProfileAvatar from "./ProfileAvatar";
 import { PROFILE_USAGE_UPDATED_EVENT, normalizeProfileUsageMode, profileUsageScore, readProfileUsageCounts } from "../lib/profileUsage";
 
@@ -99,7 +100,12 @@ export default function ProfileMedallionCarousel(props: ProfileMedallionCarousel
     });
   }, [items, usageCounts, normalizedUsageMode]);
 
+  const filter = useProfileFilters(orderedItems, showStars, true);
+  const [listOpen,setListOpen]=React.useState(false);
   return (
+    <>
+    <ProfileFilterBar filter={filter} accent={primary} enableLevel={showStars} onList={()=>setListOpen(true)} />
+    {listOpen && <FloatingProfileChoices title="CHOISIR LES JOUEURS" accent={primary} onClose={()=>setListOpen(false)}>{filter.rows.map(it=><button type="button" className="btn" key={it.id} aria-pressed={selectedIds.includes(it.id)} style={{display:"block",width:"100%",marginBottom:5}} onClick={()=>handleToggle(it.id)}>{selectedIds.includes(it.id)?"✓ ":""}{it.name}</button>)}</FloatingProfileChoices>}
     <div
       className="dc-scroll-thin"
       style={{
@@ -111,7 +117,7 @@ export default function ProfileMedallionCarousel(props: ProfileMedallionCarousel
         paddingLeft: padLeft,
       }}
     >
-      {orderedItems.map((it) => {
+      {filter.rows.map((it) => {
         const active = selectedIds.includes(it.id);
         const isPending = pendingId === it.id;
         return (
@@ -201,5 +207,6 @@ export default function ProfileMedallionCarousel(props: ProfileMedallionCarousel
         );
       })}
     </div>
+    </>
   );
 }

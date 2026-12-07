@@ -1,3 +1,4 @@
+import { FloatingProfileChoices } from "../components/ProfileFilterBar";
 import KidsEntry from "../kids/KidsEntry";
 import ExternalAccountsPanel from "../components/matchConnect/ExternalAccountsPanel";
 import type { ExternalAccount } from "../lib/matchConnect/normalize";
@@ -25,7 +26,7 @@ import InfoDot from "../components/InfoDot";
 import ProfileStarRing from "../components/ProfileStarRing";
 import type { Store, Profile } from "../lib/types";
 import { saveStore, getStorageUser } from "../lib/storage";
-import { flushSync } from "react-dom";
+import { flushSync, createPortal } from "react-dom";
 import { rememberProfileDeletions, readProfileDeletions, filterDeletedProfiles } from "../lib/localProfileReconcile";
 import {
   getBasicProfileStats,
@@ -1498,6 +1499,7 @@ export default function Profiles({
   const [localsSectionLandscape, setLocalsSectionLandscape] = React.useState<LocalProfilesSection>(
     params?.view === "locals" ? "list" : "list"
   );
+  const [localFiltersHost, setLocalFiltersHost] = React.useState<HTMLDivElement | null>(null);
   const avatarGalleryEntryRef = React.useRef<View>("menu");
   const avatarGallerySectionRef = React.useRef<"cards" | "avatars">("cards");
 
@@ -4228,6 +4230,7 @@ React.useEffect(() => {
                     }}
                   />
                 </div>
+                {localsSectionLandscape === "list" && <div ref={setLocalFiltersHost} />}
               </Card>
             )}
 
@@ -4397,6 +4400,7 @@ React.useEffect(() => {
                   section={localsSectionLandscape}
                   onSectionChange={setLocalsSectionLandscape}
                   hideSectionTabs
+                  filtersHost={localFiltersHost}
                 />
               </Card>
             )}
@@ -8061,6 +8065,7 @@ function LocalProfilesRefonte({
   section,
   onSectionChange,
   hideSectionTabs = false,
+  filtersHost = null,
 }: {
   profiles: Profile[];
   activeProfileId: string | null;
@@ -8091,6 +8096,7 @@ function LocalProfilesRefonte({
   section?: LocalProfilesSection;
   onSectionChange?: (section: LocalProfilesSection) => void;
   hideSectionTabs?: boolean;
+  filtersHost?: HTMLDivElement | null;
 }) {
   const { theme } = useTheme();
 
@@ -8266,6 +8272,7 @@ function LocalProfilesRefonte({
   );
 
   const [filterMode, setFilterMode] = React.useState("usage");
+  const [filterPanel, setFilterPanel] = React.useState("");
   const [filterQuery, setFilterQuery] = React.useState("");
   const [filterLetter, setFilterLetter] = React.useState("");
   const [levelRevision, setLevelRevision] = React.useState(0);
@@ -8655,6 +8662,19 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
     void Promise.resolve(onDelete(profileId));
   }
 
+  const localFilterControls = (<div aria-label="Tri et recherche des profils locaux" style={{marginTop: 10, padding: 10, borderRadius: 14, border: `1px solid ${primary}55`, background: "rgba(0,0,0,.24)"}}>
+              <div style={{color:primary,fontSize:11,fontWeight:950,letterSpacing:1,marginBottom:10,textAlign:"center"}}>TRI ET RECHERCHE</div>
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 8, marginBottom: 8 }}>
+              {([ ["usage", "filter-usage", "Les plus utilisés"], ["az", "filter-az", "Ordre alphabétique"], ["search", "filter-search", "Recherche par nom"], ["dropdown", "filter-list", "Liste déroulante"], ["alphabet", "filter-alphabet", "Alphabet"], ["level", "filter-level", isDarts ? "Par niveau X01" : "Par niveau (fléchettes)"] ] as [string, MssSelectorIcon, string][]).map(([mode, icon, label]) => (
+                <MssSelectorIconButton key={mode} icon={icon} label={label} accent={primary} disabled={mode === "level" && !isDarts} active={filterMode === mode} onClick={() => { setFilterMode(mode); setFilterPanel(["search","alphabet","dropdown"].includes(mode) ? mode : ""); setGridPage(0); setListDetailOpen(false); }} />
+              ))}
+            </div>
+            {filterPanel === "search" && <FloatingProfileChoices title="RECHERCHE PAR NOM" accent={primary} onClose={()=>setFilterPanel("")}><input autoFocus aria-label="Recherche par nom" placeholder="Rechercher un profil…" value={filterQuery} onChange={e=>{setFilterQuery(e.target.value);setGridPage(0);setListDetailOpen(false);}} onKeyDown={e=>{if(e.key==="Enter")setFilterPanel("");}} style={{width:"100%",boxSizing:"border-box",padding:10,color:"#fff",background:"#15242c",border:`1px solid ${primary}`,borderRadius:10}}/><button type="button" className="btn" onClick={()=>setFilterPanel("")}>Afficher les résultats</button></FloatingProfileChoices>}
+            {filterPanel === "alphabet" && <FloatingProfileChoices title="ALPHABET" accent={primary} onClose={()=>setFilterPanel("")}><div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:5}}>{["", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(letter=><button key={letter} type="button" className="btn sm" aria-pressed={filterLetter===letter} style={{color:filterLetter===letter?primary:undefined}} onClick={()=>{setFilterLetter(letter);setGridPage(0);setListDetailOpen(false);setFilterPanel("");}}>{letter||"Tous"}</button>)}</div></FloatingProfileChoices>}
+
+
+</div>);
+
   // tailles médaillon
   const AVATAR = 120;
   const BORDER = 10;
@@ -8752,6 +8772,19 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
       ) : null}
 
       {localSection === "list" && !onboardingMode && (
+        filtersHost ? createPortal(localFilterControls, filtersHost) : localFilterControls
+      )}
+
+      {localSection === "list" && !onboardingMode && filterMode === "dropdown" && (
+        <div style={{padding:12,borderRadius:18,border:`1px solid ${theme.borderSoft}`,background:"rgba(0,0,0,.24)"}}>
+          <div style={{color:primary,fontWeight:950,fontSize:12,marginBottom:10}}>CHOISIR UN PROFIL · {locals.length}</div>
+          <button type="button" className="btn" style={{width:"100%"}} onClick={()=>setFilterPanel("dropdown")}>{listDetailOpen ? current?.name : "Choisir un profil…"}</button>
+          {filterPanel === "dropdown" && <FloatingProfileChoices title="CHOISIR UN PROFIL" accent={primary} onClose={()=>setFilterPanel("")}>{filteredLocals.length ? filteredLocals.map(p=><button type="button" key={p.id} className="btn" style={{display:"block",width:"100%",marginBottom:5}} onClick={()=>{const i=locals.findIndex(x=>x.id===p.id);if(i>=0){goToLocalIndex(i);setListDetailOpen(true);}setFilterPanel("");}}>{p.name}</button>) : <div>Aucun profil disponible.</div>}</FloatingProfileChoices>}
+
+        </div>
+      )}
+
+      {localSection === "list" && !onboardingMode && (
         locals.length === 0 ? (
           <div
             className="subtitle"
@@ -8767,7 +8800,7 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
               "Aucun profil local pour l’instant. Utilise l’onglet CRÉER pour ajouter un joueur."
             )}
           </div>
-        ) : !listDetailOpen ? (
+        ) : !listDetailOpen && filterMode === "dropdown" ? null : !listDetailOpen ? (
           <div
             style={{
               marginTop: 0,
@@ -8824,14 +8857,6 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
               </div>
             </div>
 
-            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 4, marginBottom: 8 }}>
-              {([ ["usage", "filter-usage", "Les plus utilisés"], ["az", "filter-az", "Ordre alphabétique"], ["search", "filter-search", "Recherche par nom"], ["dropdown", "filter-list", "Liste déroulante"], ["alphabet", "filter-alphabet", "Alphabet"], ["level", "filter-level", "Par niveau X01"] ] as [string, MssSelectorIcon, string][]).filter(([mode]) => mode !== "level" || isDarts).map(([mode, icon, label]) => (
-                <MssSelectorIconButton key={mode} icon={icon} label={label} accent={primary} active={filterMode === mode} onClick={() => { setFilterMode(mode); setGridPage(0); }} />
-              ))}
-            </div>
-            {filterMode === "search" && <input aria-label="Recherche par nom" placeholder="Rechercher un profil…" value={filterQuery} onChange={e => { setFilterQuery(e.target.value); setGridPage(0); }} style={{ width: "100%", marginBottom: 8 }} />}
-            {filterMode === "alphabet" && <div style={{display:"flex",flexWrap:"wrap",gap:4,marginBottom:8}}>{["", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(letter => <button key={letter} type="button" className="btn sm" aria-pressed={filterLetter === letter} style={{color: filterLetter === letter ? primary : undefined}} onClick={() => {setFilterLetter(letter);setGridPage(0);}}>{letter || "Tous"}</button>)}</div>}
-            {filterMode === "dropdown" && <select aria-label="Choisir un profil" value="" style={{width:"100%",marginBottom:8}} onChange={e => {const i = locals.findIndex(p => p.id === e.target.value); if (i >= 0) {goToLocalIndex(i);setListDetailOpen(true);}}}><option value="">Choisir un profil…</option>{filteredLocals.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
             {!filteredLocals.length && <div style={{textAlign:"center",padding:8}}>Aucun profil trouvé.</div>}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
               {gridProfiles.map((profile: any) => {

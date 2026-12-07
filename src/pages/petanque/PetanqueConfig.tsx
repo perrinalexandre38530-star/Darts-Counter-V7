@@ -1,3 +1,4 @@
+import { ProfileFilterBar, useProfileFilters, FloatingProfileChoices } from "../../components/ProfileFilterBar";
 import { publishActiveSportRules, yesNo } from "../../awena/AwenaActiveRulesP13";
 import NativeStartOrderConfig from '../../components/NativeStartOrderConfig';
 // =============================================================
@@ -424,6 +425,8 @@ export default function PetanqueConfig({ store, go, params }: Props) {
     [store]
   );
 
+  const profileFilter = useProfileFilters(profiles, false, true);
+  const [profileListOpen,setProfileListOpen]=React.useState(false);
   // -------------------------
   // ✅ TEAMS (shared store)
   // -------------------------
@@ -1322,6 +1325,8 @@ function handleStart() {
             </div>
           )}
 
+          <ProfileFilterBar filter={profileFilter} accent={primary} enableLevel={false} onList={()=>setProfileListOpen(true)} />
+          {profileListOpen && <FloatingProfileChoices title="CHOISIR UN PROFIL" accent={primary} onClose={()=>setProfileListOpen(false)}>{profiles.map(p=><button key={p.id} type="button" className="btn" style={{display:"block",width:"100%",marginBottom:5}} onClick={()=>{profileFilter.setQuery(p.name);profileFilter.setMode("search");setProfileListOpen(false);}}>{p.name}</button>)}</FloatingProfileChoices>}
           {profiles.length === 0 ? (
             <p style={{ fontSize: 13, color: "#b3b8d0", marginBottom: 8 }}>
               {t("petanque.config.noProfiles", "Aucun profil local. Crée des joueurs dans Profils.")}
@@ -1341,7 +1346,7 @@ function handleStart() {
                 }}
                 className="dc-scroll-thin"
               >
-                {profiles.map((p: any) => {
+                {profileFilter.rows.map((p: any) => {
                   const active = selectedIds.includes(p.id);
 
                   // ✅ SOLO: une fois quota atteint, les non-sélectionnés deviennent non cliquables

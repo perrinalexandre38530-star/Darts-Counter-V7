@@ -1,5 +1,7 @@
 // @ts-nocheck
 import React from "react";
+import { createPortal } from "react-dom";
+import { ProfileFilterBar, useProfileFilters } from "./ProfileFilterBar";
 import MssSelectorIconButton from "./MssSelectorIconButton";
 import ProfileAvatar from "./ProfileAvatar";
 import ProfileStarRing from "./ProfileStarRing";
@@ -591,9 +593,11 @@ export default function PlayerPagedSelector({
 
   const selectedIdSet = React.useMemo(() => new Set((selectedIds || []).map((x: any) => String(x))), [selectedIds]);
   const selected = React.useMemo(() => ordered.filter((p: any) => selectedIdSet.has(String(p.id))), [ordered, selectedIdSet]);
-  const pages = Math.max(1, Math.ceil(ordered.length / pageSize));
+  const filter = useProfileFilters(ordered, effectiveShowProfileStarring, true);
+  const visible = filter.rows;
+  const pages = Math.max(1, Math.ceil(visible.length / pageSize));
   const safePage = Math.min(Math.max(page, 0), pages - 1);
-  const pageItems = React.useMemo(() => ordered.slice(safePage * pageSize, safePage * pageSize + pageSize), [ordered, safePage, pageSize]);
+  const pageItems = React.useMemo(() => visible.slice(safePage * pageSize, safePage * pageSize + pageSize), [visible, safePage, pageSize]);
 
   // PERF V74 : ne charge plus les stats étoile des 59 profils au montage.
   // On ne calcule que les cartes réellement visibles (ou le résumé sélectionné),
@@ -676,12 +680,13 @@ export default function PlayerPagedSelector({
         {toolbarExtra}
       </div> : null}
 
-      {listOpen ? (
+      {listOpen ? createPortal( 
         <div role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setListOpen(false); }} style={{ position: "fixed", inset: 0, zIndex: 10020, background: "rgba(0,0,0,.78)", padding: 12, display: "grid", placeItems: "center" }}>
           <div role="dialog" aria-modal="true" aria-label="Liste des profils" style={{ width: "min(480px, 96vw)", maxHeight: "min(82dvh, 680px)", minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden", background: "#090d1b", borderRadius: 18, border: `1px solid ${accent}88`, boxShadow: "0 20px 55px rgba(0,0,0,.65)" }}>
             <div style={{ padding: "11px 12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, borderBottom: `1px solid ${accent}44` }}><strong style={{ color: accent, fontSize: 13 }}>LISTE DES JOUEURS</strong><button type="button" onClick={() => setListOpen(false)} aria-label="Fermer la liste" style={{ color: accent, background: "transparent", border: 0, fontSize: 23, cursor: "pointer" }}>×</button></div>
             <div className="dc-scroll-thin" style={{ overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", minHeight: 0, flex: "1 1 auto", padding: 9 }}>
-          {ordered.map((p: any) => {
+          <ProfileFilterBar filter={filter} accent={accent} enableLevel={effectiveShowProfileStarring} onList={()=>setListOpen(false)} onChange={()=>setPage(0)} />
+          {visible.map((p: any) => {
             const active = selectedIdSet.has(String(p.id));
             return (
               <button key={p.id} type="button" onClick={() => handlePick(p.id)} style={{ width: "100%", border: "none", borderRadius: 12, background: active ? `${accent}18` : "transparent", color: "#fff", padding: "7px 8px", display: "grid", gridTemplateColumns: "26px 38px 1fr", gap: 8, alignItems: "center", textAlign: "left", cursor: "pointer" }}>
@@ -693,7 +698,7 @@ export default function PlayerPagedSelector({
           })}
             </div>
           </div>
-        </div>
+        </div>, document.body
       ) : null}
 
       {showSelectedSummary && (selected.length > 0 || summaryExtra) && !open ? (
@@ -712,15 +717,17 @@ export default function PlayerPagedSelector({
             <div style={{ padding: "12px 12px 10px", borderBottom: `1px solid ${accent}44`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
               <div>
                 <div style={{ fontWeight: 950, color: accent, textTransform: "uppercase", letterSpacing: 1.2, fontSize: 13 }}>{modalTitle}</div>
-                <div style={{ color: "#aab0cc", fontSize: 11, fontWeight: 800, marginTop: 4 }}>9 profils/page · page {safePage + 1}/{pages}</div>
+                <div style={{ color: "#aab0cc", fontSize: 11, fontWeight: 800, marginTop: 4 }}>{pageSize} profils/page · {visible.length} résultats · page {safePage + 1}/{pages}</div>
               </div>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
                 {modalHeaderExtra}
                 <button className="btn sm" type="button" onClick={closePicker}>✕</button>
               </div>
             </div>
+            <ProfileFilterBar filter={filter} accent={accent} enableLevel={effectiveShowProfileStarring} onList={()=>setListOpen(true)} onChange={()=>setPage(0)} />
             <div style={{ padding: 12, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", minHeight: 0, flex: "1 1 auto" }} className="dc-scroll-thin">
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 12 }}>
+                {!pageItems.length && <div style={{gridColumn:"1/-1",textAlign:"center"}}>Aucun profil trouvé</div>}
                 {pageItems.map((p: any) => {
                   const active = selectedIdSet.has(String(p.id));
                   const star = effectiveShowProfileStarring ? profileStarData(p, statsById) : null;

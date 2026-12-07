@@ -1,4 +1,5 @@
 import React from "react";
+import { ProfileFilterBar, useProfileFilters, FloatingProfileChoices } from "./ProfileFilterBar";
 import type { Profile } from "../lib/types";
 import ProfileAvatar from "./ProfileAvatar";
 
@@ -14,14 +15,18 @@ export default function PlayerPicker({
   const remove = (id:string)=> onChange(value.filter(v=>v!==id));
 
   const left = profiles.filter(p=>!value.includes(p.id));
+  const filter = useProfileFilters(left);
+  const [listOpen,setListOpen] = React.useState(false);
   const right = value.map(id => profiles.find(p=>p.id===id)!).filter(Boolean);
 
   return (
     <div className="grid2" style={{marginTop:12}}>
       <div className="card">
         <b style={{color:"var(--gold)"}}>{titleLeft}</b>
+        <ProfileFilterBar filter={filter} onList={()=>setListOpen(true)} />
+        {listOpen && <FloatingProfileChoices title="Joueurs disponibles" accent="#22dfff" onClose={()=>setListOpen(false)}>{filter.rows.map(p=><button key={p.id} type="button" className="btn" style={{display:"block",width:"100%",marginBottom:5}} onClick={()=>add(p.id)}>{p.name}</button>)}</FloatingProfileChoices>}
         <div className="list" style={{marginTop:8}}>
-          {left.map(p=>(
+          {filter.rows.map(p=>(
             <button key={p.id} className="item" style={{textAlign:"left"}} onClick={()=>add(p.id)}>
               <div className="row">
                 <ProfileAvatar size={44} dataUrl={p.avatarDataUrl} label={p.name[0]?.toUpperCase()}/>
@@ -30,7 +35,7 @@ export default function PlayerPicker({
               <div className="btn">Ajouter</div>
             </button>
           ))}
-          {left.length===0 && <div className="item">—</div>}
+          {filter.rows.length===0 && <div className="item">—</div>}
         </div>
       </div>
       <div className="card">
