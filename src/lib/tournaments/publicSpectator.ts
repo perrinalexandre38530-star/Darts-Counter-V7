@@ -34,3 +34,6 @@ export async function syncSpectatorTournament(id:string,tournament:any,matches:a
   if(!key)throw new Error('Clé de publication manquante sur cet appareil : les scores ne peuvent pas être synchronisés.');
   return parse(await fetch(path(id),{method:'PUT',headers:{'content-type':'application/json','x-competition-publish-key':key},body:JSON.stringify({tournament,matches})}));
 }
+
+/** Never include this private write capability in the spectator URL or public snapshot. */
+export function getSpectatorPublishKey(id:string):string {return /^tour-public-[\da-f-]{36}$/i.test(id)?readKey(id):"";}

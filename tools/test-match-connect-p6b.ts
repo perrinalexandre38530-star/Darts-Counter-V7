@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {makeGuestReport,guestConflict,type GuestInvite} from '../src/lib/matchConnect/guestReports';
+import {onRequestPost,onRequestGet} from '../functions/api/public-competitions/[id]/match-connect';
+import {sha} from '../functions/api/public-competitions/index';
+const invite:GuestInvite={id:'invite',expiresAt:Date.now()+10000,revoked:false,names:['Nico','Thomas'],playerIds:['a','b'],bestOf:5,hashes:{a:'x',b:'y'}};
+const a=makeGuestReport({scores:[3,1],provider:'dartcounter'},invite,'a');
+assert.equal(a.referenceKind,'guest-reference');assert.equal(a.scoreA,3);assert.equal(JSON.parse(a.raw).externalMatchId,'guest-invite');
+assert.throws(()=>makeGuestReport({scores:[2,1],provider:'dartcounter'},invite,'a'));
+assert.throws(()=>makeGuestReport({scores:[3,3],provider:'dartcounter'},invite,'a'));
+assert.equal(guestConflict([a,makeGuestReport({scores:[1,3],provider:'dartsmind'},invite,'b')]),true);
+assert.equal(guestConflict([a,makeGuestReport({scores:[3,1],provider:'dartsmind'},invite,'b')]),false);
+const report=JSON.parse(a.raw);report.externalMatchId='real';report.password='secret';report.players[0].token='secret';report.players.reverse();
+const imported=makeGuestReport({report},invite,'b');assert.equal(imported.scoreA,3);assert(!imported.raw.includes('secret'));
+async function api(){
+ const id='tour-public-12345678-1234-1234-1234-123456789abc',owner='x'.repeat(72);let i=0;
+ const map=new Map<string,{text:()=>Promise<string>;etag:string}>();
+ const bucket={get:async(k:string)=>map.get(k)||null,head:async(k:string)=>map.get(k)||null,put:async(k:string,v:string,opts:any={})=>{const prev=map.get(k);if(opts.onlyIf?.etagDoesNotMatch==='*'&&prev)return null;if(opts.onlyIf?.etagMatches&&prev?.etag!==opts.onlyIf.etagMatches)return null;const item={text:async()=>v,etag:String(++i)};map.set(k,item);return item;}};
+ const record={secretHash:await sha(owner),tournament:{game:{mode:'x01'},players:[{id:'a',name:'Nico'},{id:'b',name:'Thomas'}]},matches:[{id:'match',aPlayerId:'a',bPlayerId:'b',status:'pending'}]};
+ await bucket.put('public-competitions/v1/'+id+'.json',JSON.stringify(record));
+ const call=async(body:any,headers:any={})=>{const r=await onRequestPost({request:new Request('https://example.test/api/public-competitions/'+id+'/match-connect?matchId=match',{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)}),env:{USER_DATA_BUCKET:bucket},params:{id}});return {status:r.status,...await r.json()};};
+ const admin={'x-competition-publish-key':owner};
+ assert.equal((await call({action:'list'})).status,403);
+ assert.equal((await call({action:'create',bestOf:5,playerIds:['wrong','b']},admin)).status,409);
+ const created=await call({action:'create',bestOf:5,playerIds:['a','b']},admin);assert.equal(created.ok,true);assert.notEqual(created.tokens.a,created.tokens.b);
+ const aa={'x-mss-guest-token':created.tokens.a},bb={'x-mss-guest-token':created.tokens.b};
+ assert.equal((await call({action:'list'},aa)).status,403);assert.equal((await call({action:'info'},aa)).side,'a');assert.equal((await call({action:'info'},bb)).side,'b');
+ const submissions=await Promise.all([call({action:'submit',scores:[3,1],provider:'dartcounter'},aa),call({action:'submit',scores:[3,1],provider:'dartcounter'},aa)]);assert.deepEqual(submissions.map(x=>x.status).sort(),[201,409]);
+ assert.equal((await call({action:'submit',scores:[1,3],provider:'dartsmind'},bb)).status,201);
+ const listed=await call({action:'list'},admin);assert.equal(listed.reports.length,2);assert.equal(listed.conflict,true);assert.equal(listed.tokens.a,created.tokens.a);
+ assert.equal((await call({action:'revoke'},admin)).ok,true);assert.equal((await call({action:'info'},aa)).status,403);assert.equal((await call({action:'list'},admin)).reports.length,2);
+ const page=await onRequestGet();assert(page.headers.get('content-security-policy')?.includes('frame-ancestors'));assert((await page.text()).includes('TRANSMETTRE LE RÉSULTAT'));
+ console.log('P6B: validation, auth, atomic slot, conflict, revoke and portal OK');
+}
+void api().catch(e=>{console.error(e);process.exitCode=1;});

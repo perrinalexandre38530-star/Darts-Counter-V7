@@ -1,0 +1,23 @@
+import React from 'react';
+import PageHeader from '../components/PageHeader';
+import BackDot from '../components/BackDot';
+import {useLang} from '../contexts/LangContext';
+import {History} from '../lib/history';
+import {getDartSetsForProfile} from '../lib/dartSetsStore';
+import {SPIDER_CHALLENGES,spiderChallengeRanking,type SpiderChallengeId} from '../stats/spiderChallenge';
+import {normalizeSpiderConfig} from '../lib/gameEngines/spiderEngine';
+import ticker from '../assets/tickers/ticker_spider.webp';
+import '../styles/spider.css';
+export default function SpiderChallenge({store,go,params}:any){
+ const {lang}=useLang();const en=lang!=='fr';const tr=(a:string,b:string)=>en?b:a;
+ const profiles=(store?.profiles||[]).filter((p:any)=>p?.id&&!p.isBot&&!p.bot&&!p.botLevel&&p.type!=='bot'&&p.kind!=='bot');
+ const [id,setId]=React.useState<SpiderChallengeId>(['precision','double','expert'].includes(params?.challengeId)?params.challengeId:'precision');
+ const [player,setPlayer]=React.useState(String(params?.participantId||profiles[0]?.id||''));
+ const [dartset,setDartset]=React.useState('');const [input,setInput]=React.useState<'keypad'|'dartboard'>('keypad');
+ const [records,setRecords]=React.useState<any[]>([]);const [status,setStatus]=React.useState('loading');
+ React.useEffect(()=>{let alive=true;History.list().then(rows=>{if(alive){setRecords(rows);setStatus('ready');}}).catch(()=>{if(alive)setStatus('error');});return()=>{alive=false;};},[]);
+ const preset=SPIDER_CHALLENGES.find(p=>p.id===id)!;const rankings=spiderChallengeRanking(records,profiles,id);const selected=profiles.find((p:any)=>String(p.id)===player);
+ const origin=params?.challengeReturn==='lab'?'lab':params?.challengeReturn==='training'?'training':'games';
+ const exit=()=>origin==='lab'?go('training_mode',{modeId:'training_lab',challengeCatalog:true}):go('challenge_config',{challengeReturn:origin});
+ return <div className="spider-screen"><PageHeader tickerSrc={ticker} tickerAlt="SPIDER" tickerFit="contain" tickerHeight={82} left={<BackDot onClick={exit}/>}/><main className="spider-challenge-layout"><section className="spider-section spider-player-art"><h3>{tr('DÉFIS SOLO','SOLO CHALLENGES')}</h3><div className="spider-choice-grid">{SPIDER_CHALLENGES.map(p=><button key={p.id} className={id===p.id?'active':''} onClick={()=>setId(p.id)}><b>{p.id==='precision'?'PRECISION':p.id==='double'?'DOUBLE OUT':'EXPERT'}</b><small>{p.difficulty.toUpperCase()} · {p.outRule.toUpperCase()} · {p.goal}/8</small></button>)}</div><p>{tr('Objectif : éliminer','Goal: clear')} {preset.goal}/8 · 15 {tr('tours maximum','rounds max')} · BULL 25/50</p><label className="spider-field"><span>{tr('Profil','Profile')}</span><select value={player} onChange={e=>{setPlayer(e.target.value);setDartset('');}}><option value="">—</option>{profiles.map((p:any)=><option key={p.id} value={p.id}>{p.name||p.displayName}</option>)}</select></label><label className="spider-field"><span>Dartset</span><select value={dartset} onChange={e=>setDartset(e.target.value)}><option value="">{tr('Dartset du profil','Profile dartset')}</option>{(player?getDartSetsForProfile(player):[]).map((d:any)=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label><label className="spider-field"><span>{tr('Saisie','Input')}</span><select value={input} onChange={e=>setInput(e.target.value==='dartboard'?'dartboard':'keypad')}><option value="keypad">KEYPAD</option><option value="dartboard">{tr('CIBLE','BOARD')}</option></select></label><button className="spider-challenge-start" disabled={!selected} onClick={()=>go('spider_play',normalizeSpiderConfig({selectedIds:[player],playersList:[{...selected,id:player,dartSetId:dartset||selected.dartSetId||null}],participantMode:'players',challengeId:id,challengeReturn:origin,difficulty:preset.difficulty,outRule:preset.outRule,bullRule:'split',scoreInputMethod:input,playerDartSets:{[player]:dartset||selected.dartSetId||null}}))}>{tr('LANCER LE DÉFI','START CHALLENGE')}</button></section><section className="spider-section"><h3>{tr('CLASSEMENT LOCAL','LOCAL RANKING')}</h3><p>{tr('Meilleur score par profil · résultats terminés · même défi','Best score per profile · completed results · same challenge')}</p>{status==='loading'?<p>{tr('Chargement…','Loading…')}</p>:status==='error'?<p>{tr('Historique indisponible','History unavailable')}</p>:!rankings.length?<p>{tr('Aucun résultat pour ce défi','No results for this challenge')}</p>:<div className="spider-challenge-ranks">{rankings.map((r,i)=><div key={r.id}><b>#{i+1} {r.name}</b><strong>{r.best.score} pts</strong><small>{r.best.cleared}/8 · {r.achieved}/{r.games} {tr('objectifs réussis','goals met')}</small></div>)}</div>}</section></main></div>;
+}

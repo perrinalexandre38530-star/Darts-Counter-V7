@@ -1,0 +1,5 @@
+# MSS KIDS P1 — base V7(65)(2)
+Copier les fichiers du ZIP à la racine du projet. Aucune migration SQL ni dépendance ajoutée.
+Entrées Games, Training et Profiles (sport darts). Route locale kids, retour à l'origine. Profils pseudonymes séparés, résultats locaux, création/changement niveau/suppression. Trois exercices de neuf essais, saisie binaire par adulte. FR/EN. Navigation globale, overlay Awena adulte et interstitiel de navigation désactivés dans cette route. Aucun historique public écrit par le module.
+Limites : espace adulte non protégé par PIN à ce stade ; stockage navigateur distinct des sauvegardes MSS, non synchronisé ; pas de garantie de contrôle parental global, ni audit de tous les services publicitaires/notifications. Pas d'illustrations WebP définitives, pas de voix ni difficulté adaptative. Vérifier affichage sur appareils réels, particulièrement petits écrans et listes longues. Le moteur ne détecte pas les impacts automatiquement.
+Test : node --experimental-strip-types tools/test-kids-p1.mjs (Node 22). Vérification syntaxique TS/TSX ; build complet et tests navigateur restent à effectuer.

@@ -3,7 +3,7 @@ import type { MatchProvider } from './normalize';
 export type LinkStatus = {provider:MatchProvider;available:boolean;historyAvailable?:boolean;historyDateFilter?:boolean;status:'disconnected'|'pending'|'exchanging'|'connected'|'failed';externalUserId:string|null;displayName:string|null;expiresAt:string|null};
 export type ExternalHistoryMatch={schema:'mss.match.v1';provider:MatchProvider;externalMatchId:string;players:{name:string;externalUserId:string;score:number}[];[key:string]:unknown};
 export type HistoryPage={matches:ExternalHistoryMatch[];nextCursor:string|null;skipped:number};
-export async function matchConnectRequest(ownerId:string,action:'status'|'start'|'disconnect'|'history',provider?:MatchProvider,filter?:{cursor?:string;since?:string}):Promise<{items?:LinkStatus[];authorizationUrl?:string;matches?:ExternalHistoryMatch[];nextCursor?:string|null;skipped?:number}>{
+export async function matchConnectRequest(ownerId:string,action:'status'|'start'|'disconnect'|'history',provider?:MatchProvider,filter?:{cursor?:string;since?:string;archive?:boolean}):Promise<{items?:LinkStatus[];authorizationUrl?:string;matches?:ExternalHistoryMatch[];nextCursor?:string|null;skipped?:number;archived?:number}>{
  const {data,error}=await supabase.auth.getSession();
  const session=data?.session;
  if(error||!session?.access_token||session.user.id!==ownerId)throw new Error('Une session publique MSS correspondant à ce compte est nécessaire.');
@@ -12,6 +12,7 @@ export async function matchConnectRequest(ownerId:string,action:'status'|'start'
   let code=result.data?.code;try{if(result.error?.context instanceof Response)code=(await result.error.context.clone().json()).code;}catch{}
   if(code==='reauthorization_required')throw Error('Autorisation expirée : déconnecte puis autorise à nouveau ce compte.');
   if(code==='history_busy_or_disconnected')throw Error('Synchronisation déjà en cours ou compte déconnecté. Réessaie après actualisation.');
+  if(code==='archive_unavailable')throw Error('Archivage indisponible : vérifie la migration P5 puis réessaie.');
   if(code==='history_unavailable')throw Error('Historique partenaire non configuré.');
   throw new Error('Service MATCH CONNECT indisponible ou autorisation non finalisée. Vérifie la connexion MSS et le déploiement serveur.');
  }

@@ -25,6 +25,10 @@ jobs:
         run: node ./tools/run-ts-regressions.mjs --only tools/test-competition-groupdraw-ui-regression.tsx
       - name: Verify tournament P3 UI navigation
         run: node ./tools/test-competition-ux-p3.mjs
+      - name: Verify tournament photo privacy, legacy invitations and MSS account bindings
+        run: npm run test:competition-evidence:p32 && npm run test:competition-photo-access:p33 && npm run test:competition-photo-account:p34
+      - name: Verify match photo import and administrative result editor
+        run: node --experimental-strip-types tools/test-competition-photos-matchconnect-p31.mjs && node --experimental-strip-types tools/test-competition-admin-results-v1.mjs
       - name: Build preview assets
         env:
           NODE_OPTIONS: --max-old-space-size=4096

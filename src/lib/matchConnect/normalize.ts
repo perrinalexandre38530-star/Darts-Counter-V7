@@ -3,7 +3,7 @@ export const MATCH_PROVIDERS = ["dartcounter", "dartsmind", "dartconnect", "nakk
 export type MatchProvider = typeof MATCH_PROVIDERS[number];
 export const PROVIDER_LABELS: Record<MatchProvider,string> = {"dartcounter": "DartCounter", "dartsmind": "Dartsmind", "dartconnect": "DartConnect", "nakka": "Nakka n01", "autodarts": "Autodarts", "scolia": "Scolia", "mydarttraining": "My Dart Training", "dartson": "DartsOn", "compteur_flechettes": "Compteur de fléchettes", "dartz": "Dartz", "darts_scorer_180": "Darts Scorer 180", "darts_scoreboard": "Darts Scoreboard (Haaz)", "darts_scoreboard_gilman": "Darts Scoreboard (Andrew Gilman)", "russ_bray": "Russ Bray Darts Scorer Pro", "darts_atlas": "Darts Atlas", "countdarts": "CountDarts", "smartdart": "SmartDart", "score_darts": "Score Darts", "dart_eye": "Dart Eye", "dartist": "Dartist", "easy_darts_scorer": "Easy Darts Scorer", "darteer": "Darteer", "darts_scorekeeper_2026": "DARTS Scorekeeper 2026", "my_darts_180": "My Darts 180", "darts_scorer_501": "Darts Scorer 501 Cricket", "dartz_x01": "Dartz X01", "mobile_darts_scorer": "Mobile Darts Scorer (Lets Play Dartz)", "bougnat_darts": "Bougnat Darts / Scorez", "darts_assistant": "Fléchettes Compteur de Scores (GameLikeApps)", "scorenow_darts": "Fléchettes Compteur de Scores (ScoreNow)", "darts_scorer_tournament": "Darts Scorer & Tournament", "darts_scorer_501_ios": "Darts Scorer : Fléchettes 501", "180_darts": "180 Darts : Score & Compteur", "other": "Autre"};
 export type ExternalAccount = { provider: MatchProvider; externalUserId: string; displayName?: string };
-export type MatchConnectSource = {provider: MatchProvider; externalMatchId: string; importedAt: number; method: "user-json"; verified: false};
+export type MatchConnectSource = {provider: MatchProvider; externalMatchId: string; importedAt: number; method: "user-json" | "account-archive" | "guest-submission"; guestReference?: boolean; aliases?: {provider:MatchProvider;externalMatchId:string}[]; aliasScore?: [number,number]; verified: false};
 export type ExpectedPlayer = {name: string; accounts?: ExternalAccount[]};
 export type MatchConnectDraft = {source: MatchConnectSource; scoreA: string; scoreB: string; legs: ManualLegInput[]; visitsA: string; visitsB: string; fastestA: string; fastestB: string};
 function obj(v: unknown): Record<string,unknown> {if(!v || typeof v!=="object" || Array.isArray(v)) throw new Error("Objet JSON attendu.");return v as Record<string,unknown>;}
@@ -50,4 +50,13 @@ export function parseMatchConnectJSON(raw:string,expected:{a:ExpectedPlayer;b:Ex
 }
 /** Server-side contract for future approved provider integrations. Not an active connector. */
 export interface AuthorizedMatchConnector {provider:MatchProvider;listFinishedMatches(account:ExternalAccount,since:string,signal?:AbortSignal):Promise<unknown[]>;normalizeMatch(payload:unknown):unknown;}
-export function externalMatchAlreadyUsed(matches:readonly any[],targetId:string,source:MatchConnectSource){return matches.some(row=>String(row.id)!==targetId&&row?.resultData?.meta?.matchConnect?.provider===source.provider&&row?.resultData?.meta?.matchConnect?.externalMatchId===source.externalMatchId);}
+export function matchSourceRefs(source:MatchConnectSource|undefined):{provider:MatchProvider;externalMatchId:string}[]{
+ if(!source)return [];
+ return [...(source.guestReference?[]:[{provider:source.provider,externalMatchId:source.externalMatchId}]),...(Array.isArray(source.aliases)?source.aliases:[])];
+}
+export function sameExternalSource(a:MatchConnectSource|undefined,b:MatchConnectSource|undefined){
+ if(!a||!b)return false;
+ if(a.guestReference&&b.guestReference&&a.provider===b.provider&&a.externalMatchId===b.externalMatchId)return true;
+ return matchSourceRefs(a).some(x=>matchSourceRefs(b).some(y=>x.provider===y.provider&&x.externalMatchId===y.externalMatchId));
+}
+export function externalMatchAlreadyUsed(matches:readonly any[],targetId:string,source:MatchConnectSource){return matches.some(row=>String(row.id)!==targetId&&sameExternalSource(row?.resultData?.meta?.matchConnect,source));}

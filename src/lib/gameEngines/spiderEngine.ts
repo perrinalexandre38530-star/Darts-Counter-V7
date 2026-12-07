@@ -12,6 +12,8 @@ export type SpiderParticipant = { id: string; name: string; avatarDataUrl?: stri
 export type SpiderTeam = { id: string; name: string; color: string; playerIds: string[] };
 export type SpiderConfig = {
   selectedIds: string[]; playersList: SpiderParticipant[]; participantMode: 'players' | 'teams';
+  challengeId?: 'precision' | 'double' | 'expert';
+  challengeReturn?: 'games' | 'training' | 'lab';
   launchMode?: 'quick' | 'arcade';
   teamConfigs: SpiderTeam[]; difficulty: SpiderDifficulty; outRule: SpiderOut;
   bullRule: 'split' | 'full'; scoreInputMethod: SpiderInput;
@@ -43,6 +45,8 @@ export function normalizeSpiderConfig(raw: any): SpiderConfig {
   const selectedIds = Array.isArray(raw?.selectedIds) ? Array.from(new Set(raw.selectedIds.map(String).filter(Boolean))).slice(0, 8) as string[] : [];
   return {
     selectedIds, playersList: Array.isArray(raw?.playersList) ? raw.playersList : [],
+    challengeId: ['precision','double','expert'].includes(raw?.challengeId) ? raw.challengeId : undefined,
+    challengeReturn: ['games','training','lab'].includes(raw?.challengeReturn) ? raw.challengeReturn : undefined,
     launchMode: raw?.launchMode === 'quick' ? 'quick' : 'arcade',
     participantMode: raw?.participantMode === 'teams' ? 'teams' : 'players',
     teamConfigs: Array.isArray(raw?.teamConfigs) ? raw.teamConfigs : [],
@@ -211,12 +215,13 @@ export function spiderCheckout(remaining: number, out: SpiderOut, bullRule: 'spl
     }
     return null;
   };
-  return search(remaining,Math.max(1,Math.min(3,maxDarts)));
+  return maxDarts <= 0 || remaining <= 0 ? null : search(remaining,Math.min(3,maxDarts));
 }
 export function spiderBotVisit(state: SpiderState, level: string, random = Math.random): SpiderDart[] {
   const active = spiderActivePlayer(state);
   if (!active) return [];
   let remaining = state.perPlayer[active.id].remaining;
+  let spiderIndex = state.perPlayer[active.id].spiderIndex;
   const accuracy = level === 'hard' ? .74 : level === 'easy' ? .28 : .52;
   const output: SpiderDart[] = [];
   for (let dartIndex=0; dartIndex<3; dartIndex++) {
@@ -230,7 +235,7 @@ export function spiderBotVisit(state: SpiderState, level: string, random = Math.
       break;
     }
     remaining=after;
-    if (!remaining) remaining=state.targets[state.perPlayer[active.id].spiderIndex+1]||0;
+    if (!remaining) remaining=state.targets[++spiderIndex]||0;
     if (!remaining) break;
   }
   return output;

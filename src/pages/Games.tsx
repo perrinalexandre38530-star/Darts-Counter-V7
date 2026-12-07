@@ -1,3 +1,4 @@
+import KidsEntry from "../kids/KidsEntry";
 // ============================================
 // src/pages/Games.tsx — Sélecteur de modes de jeu
 // Style harmonisé avec TrainingMenu (cartes néon)
@@ -1972,6 +1973,7 @@ export default function Games({ setTab, params }: Props) {
 
       {gamesView === "hub" && isSamsungSharedTv ? (
         <div className="mss-tv-games-hub-cards" aria-label="Choisir une rubrique de jeux">
+          <KidsEntry lang={lang} onClick={() => navigate("kids", { origin: "games" })} />
           {renderHubCard({
             title: HUB_COPY.favorites.title,
             infoTitle: HUB_COPY.favorites.infoTitle,
@@ -2025,6 +2027,7 @@ export default function Games({ setTab, params }: Props) {
       {gamesView === "hub" && !isSamsungSharedTv && (
         <div className="mss-games-right-stack" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div className="mss-games-right-cards" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <KidsEntry lang={lang} onClick={() => navigate("kids", { origin: "games" })} />
             <div className="msc-games-hub-favorite-portrait mss-games-right-card">
               {renderHubCard({
                 title: HUB_COPY.favorites.title,

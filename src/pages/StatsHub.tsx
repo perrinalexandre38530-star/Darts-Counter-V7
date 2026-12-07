@@ -1,3 +1,4 @@
+import SpiderHistoryPanel from '../components/SpiderHistoryPanel';
 import TrainingX01Overview from "../components/stats/TrainingX01Overview";
 import TrainingRankingsHub from "../components/stats/TrainingRankingsHub";
 import { BottomNavIcon } from "../components/BottomNav";
@@ -11751,39 +11752,7 @@ return (
 
             {currentMode === "spider" && (
               <div style={card}>
-                {(() => {
-                  const pid = String(selectedPlayer?.id || "");
-                  const matches = (detailRecords as any[]).filter((r: any) =>
-                    String(r?.mode || r?.kind || r?.payload?.mode || "").toLowerCase() === "spider"
-                  );
-                  const rows = matches.map((r: any) => {
-                    const candidates = [r?.payload?.players, r?.summary?.players, r?.players];
-                    return candidates.flatMap((src: any) => Array.isArray(src) ? src : [])
-                      .find((p: any) => String(p?.id || p?.playerId || p?.profileId || "") === pid);
-                  }).filter(Boolean);
-                  const total = (key: string) => rows.reduce((acc: number, p: any) => acc + (Number(p?.[key]) || 0), 0);
-                  const highest = (key: string) => rows.reduce((best: number, p: any) => Math.max(best, Number(p?.[key]) || 0), 0);
-                  const wins = rows.filter((p: any) => p?.win === true || p?.winner === true).length;
-                  const items = [
-                    ["Parties", rows.length], ["Victoires", wins], ["Points", total("score")],
-                    ["Araignées éliminées", total("spidersCleared")], ["Meilleur combo", `×${highest("bestCombo")}`],
-                    ["Bonus CLEAR", total("clearBonus")], ["Fléchettes", total("darts")],
-                    ["Volées", total("visits")], ["Busts", total("busts")],
-                    ["BULL 25 / 50", `${total("bulls")} / ${total("dbulls")}`],
-                    ["Doubles / Triples", `${total("doubles")} / ${total("triples")}`],
-                    ["Taux de réussite", rows.length ? `${Math.round(rows.reduce((acc: number, p: any) => acc + (Number(p?.successRate) || 0), 0) / rows.length)}%` : "—"],
-                  ] as const;
-                  return <>
-                    <div style={{fontWeight:900,fontSize:15,color:'#d95dfc',marginBottom:12}}>SPIDER · STATISTIQUES</div>
-                    {!selectedPlayer ? <p style={{color:T.text70}}>Sélectionne un joueur pour afficher ses statistiques SPIDER.</p> :
-                      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(150px, 1fr))',gap:10}}>
-                        {items.map(([name,value]) => <div key={name} style={{padding:13,border:'1px solid rgba(217,93,252,.22)',borderRadius:13,background:'rgba(217,93,252,.045)'}}>
-                          <div style={{color:T.text70,fontSize:12}}>{name}</div><div style={{fontWeight:900,fontSize:23,color:'#e9b5fa'}}>{value}</div>
-                        </div>)}
-                      </div>}
-                    {selectedPlayer && !rows.length && <p style={{color:T.text70,marginTop:10}}>Aucune partie SPIDER terminée enregistrée pour ce profil.</p>}
-                  </>;
-                })()}
+                <SpiderHistoryPanel records={detailRecords as any[]} playerId={String(effectiveProfileId || selectedPlayer?.id || "")} english={lang !== "fr"} />
               </div>
             )}
 

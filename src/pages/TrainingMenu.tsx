@@ -1,3 +1,4 @@
+import KidsEntry from "../kids/KidsEntry";
 // ============================================
 // src/pages/TrainingMenu.tsx
 // Menu Training — style harmonisé avec Games.tsx
@@ -48,6 +49,7 @@ import { TRAINING_FAMILY_META } from "../training/catalog/trainingExerciseCatalo
 type Tab =
   | "challenge_config"
   | "games"
+  | "kids"
   | "training"
   | "training_x01"
   | "training_clock"
@@ -598,6 +600,7 @@ export default function TrainingMenu({ go, section }: Props) {
 
       {/* Pinned modes */}
       <div className="mss-training-menu-cards" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {!section && <KidsEntry lang={lang} onClick={() => navigate("kids", { origin: "training" })} />}
         {MODES.map((m) => {
           const accentHex = m.accentHex || theme.primary;
           const accentBorder = m.accentBorder || theme.borderSoft;

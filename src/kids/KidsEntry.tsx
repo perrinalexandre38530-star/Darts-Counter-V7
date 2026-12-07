@@ -1,0 +1,4 @@
+import React from 'react';
+export default function KidsEntry({ onClick, lang, profiles = false }: { onClick: () => void; lang: string; profiles?: boolean }) {
+  return <button type="button" onClick={onClick} style={{width:'100%', minHeight:64, border:'1px solid #f6c66b', borderRadius:15, background:'linear-gradient(110deg,#35244c,#174c51)', color:'#fff', padding:'10px 14px', display:'flex', alignItems:'center', gap:12, textAlign:'left', cursor:'pointer'}}><span aria-hidden="true" style={{fontSize:30}}>🌈</span><span style={{flex:1}}><strong style={{color:'#ffd784',display:'block'}}>{profiles ? (lang==='fr'?'PROFILS JUNIOR':'JUNIOR PROFILES') : 'MSS KIDS'}</strong><small>{lang==='fr'?'Apprendre, jouer et progresser':'Learn, play and improve'}</small></span><span aria-hidden="true">›</span></button>;
+}

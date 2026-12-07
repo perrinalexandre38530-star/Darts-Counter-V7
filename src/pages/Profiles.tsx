@@ -1,3 +1,4 @@
+import KidsEntry from "../kids/KidsEntry";
 import ExternalAccountsPanel from "../components/matchConnect/ExternalAccountsPanel";
 import type { ExternalAccount } from "../lib/matchConnect/normalize";
 import SportIdentityPanel from "../sportsLive/SportIdentityPanel";
@@ -4037,6 +4038,7 @@ React.useEffect(() => {
         }}
       >
         {view === "menu" ? (
+  <>
   <ProfilesMenuView
     go={go}
     sport={sportResolved}
@@ -4050,6 +4052,8 @@ React.useEffect(() => {
     }}
             onSelectDartSets={() => openView("dartsets")}
           />
+          {sportResolved === "darts" && go && <KidsEntry profiles lang={lang} onClick={() => go("kids", { origin: "profiles" })} />}
+          </>
         ) : (
           <>
             {view === "friends" || view === "me" || view === "avatarGallery" ? (
@@ -4306,7 +4310,7 @@ React.useEffect(() => {
   )}
 </Card>
                 {auth.status === "signed_in" && !forceAuth && <Card><SportIdentityPanel /></Card>}
-                {active && !forceAuth && <Card><ExternalAccountsPanel key={String(active.id)} ownerId={auth.status === "signed_in" && isLinkedOnlineProfile(active) ? String((auth.user as any)?.id || "") : undefined} accounts={(active as any)?.privateInfo?.matchConnectAccounts} onSave={async accounts=>{await patchProfilePrivateInfo(String(active.id), {matchConnectAccounts:accounts});}} /></Card>}
+                {active && !forceAuth && <Card><ExternalAccountsPanel key={String(active.id)} profileId={String(active.id)} ownerId={auth.status === "signed_in" && isLinkedOnlineProfile(active) ? String((auth.user as any)?.id || "") : undefined} accounts={(active as any)?.privateInfo?.matchConnectAccounts} onSave={async accounts=>{await patchProfilePrivateInfo(String(active.id), {matchConnectAccounts:accounts});}} /></Card>}
               </>
             )}
             </section>

@@ -1,3 +1,4 @@
+import SpiderChallenge from './pages/SpiderChallenge';
 import { flushSync } from "react-dom";
 import { reconcileLocalProfiles, readProfileDeletions, rememberProfileDeletions } from "./lib/localProfileReconcile";
 // @ts-nocheck
@@ -181,6 +182,7 @@ const LobbyPick = React.lazy(() => import("./pages/LobbyPick"));
 const X01End = React.lazy(() => import("./pages/X01End"));
 const AvatarCreator = React.lazy(() => import("./pages/AvatarCreator"));
 
+const KidsPage = React.lazy(() => import("./kids/KidsPage"));
 const TrainingMenu = React.lazy(() => import("./pages/TrainingMenu"));
 const TrainingX01Config = React.lazy(() => import("./pages/TrainingX01Config"));
 const TrainingX01Play = React.lazy(() => import("./pages/TrainingX01Play"));
@@ -1348,6 +1350,7 @@ type Tab =
   | "warfare_play"
   | "battle_royale"
   | "battle_royale_play"
+  | "kids"
   | "training"
   | "training_x01"
   | "training_x01_play"
@@ -3565,6 +3568,7 @@ useEffect(() => {
       setChoiceStartOrderPending({ next, params, participants: [], mode: configuredMode, isX01V3: nextName === 'x01_play_v3', error: true });
       return;
     }
+    if (next === "kids" || tab === "kids") { commitGo(next, params); return; }
     const intercepted = interceptMonetizedNavigation({
       fromTab: String(tab || ""),
       fromParams: routeParams,
@@ -7048,6 +7052,10 @@ case "babyfoot_team_edit":
         break;
       }
 
+      case "kids":
+        page = <KidsPage key={String(routeParams?.origin || "training")} go={go} origin={routeParams?.origin === "games" || routeParams?.origin === "profiles" ? routeParams.origin : "training"} />;
+        break;
+
       case "training":
         page = <TrainingMenu go={go} section={routeParams?.section === "free" ? "free" : undefined} />;
         break;
@@ -7084,7 +7092,7 @@ case "babyfoot_team_edit":
           page = <div style={{ padding: 16 }}>Mode Training manquant</div>;
           break;
         }
-        page = <TrainingModePage key={`${modeId}-${routeParams?.initialChallengeId || ""}`} modeId={modeId} x01PerformancePlan={routeParams?.x01PerformancePlan} initialChallengeId={routeParams?.initialChallengeId} profiles={store.profiles ?? []} initialChallengeCatalog={Boolean(routeParams?.challengeCatalog)} onOpenChallenge={(config, presetId, snapshot) => go("challenge_play", { config, snapshot, fromTrainingLab: true, trainingChallengePresetId: presetId })} onCustomizeChallenge={(presetId, participantId) => go("challenge_config", { fromTrainingLab: true, trainingChallengePresetId: presetId, trainingParticipantId: participantId })} onExit={() => routeParams?.returnToChallenge ? go("challenge_config", { challengeReturn: routeParams.challengeReturn }) : go("training", routeParams?.trainingSection === "free" ? { section: "free" } : undefined)} />;
+        page = <TrainingModePage key={`${modeId}-${routeParams?.initialChallengeId || ""}`} modeId={modeId} x01PerformancePlan={routeParams?.x01PerformancePlan} initialChallengeId={routeParams?.initialChallengeId} profiles={store.profiles ?? []} initialChallengeCatalog={Boolean(routeParams?.challengeCatalog)} onOpenChallenge={(config, presetId, snapshot) => go("challenge_play", { config, snapshot, fromTrainingLab: true, trainingChallengePresetId: presetId })} onCustomizeChallenge={(presetId, participantId) => presetId === "spider-solo" ? go("spider_config", {spiderChallenge:true,challengeReturn:"lab",participantId}) : go("challenge_config", { fromTrainingLab: true, trainingChallengePresetId: presetId, trainingParticipantId: participantId })} onExit={() => routeParams?.returnToChallenge ? go("challenge_config", { challengeReturn: routeParams.challengeReturn }) : go("training", routeParams?.trainingSection === "free" ? { section: "free" } : undefined)} />;
         break;
       }
 
@@ -7699,7 +7707,7 @@ case "babyfoot_team_edit":
         break;
 
       case "spider_config":
-        page = routeParams?.launchMode === "quick" || routeParams?.launchMode === "arcade"
+        page = routeParams?.spiderChallenge ? <SpiderChallenge store={store} go={go} params={routeParams} /> : routeParams?.launchMode === "quick" || routeParams?.launchMode === "arcade"
           ? <SpiderConfig store={store} go={go} setTab={go} params={routeParams} />
           : <GameModeEntryChoice
               title="SPIDER" tickerId="spider" gameId="spider"
@@ -8276,7 +8284,7 @@ case "babyfoot_team_edit":
   // sont filtrées séparément par AppGate.
   const appChromeAllowed =
     !isAuthShell &&
-    !isStandaloneCompanion;
+    !isStandaloneCompanion && tab !== "kids";
   const showSportQuickSwitch = SPORT_QUICK_SWITCH_ALLOWED_TABS.has(tab) && appChromeAllowed;
   const landscapeHeaderDocked = LANDSCAPE_HEADER_DOCK_TABS.has(tab) || isGameConfigRoute || (isGamePlayRoute && isLandscapeViewport);
   // Règle paysage globale : la BottomNav devient normalement une rail verticale pendant PLAY.
@@ -8310,8 +8318,8 @@ case "babyfoot_team_edit":
             try { go(pending.next, nextParams); } finally { choiceStartOrderBypassRef.current = false; }
           }} />)}
 
-        <GlobalMessengerCallBridge />
-        {!isThemePreviewFrame && !loading && !!(store as any)?.activeProfileId && ((store as any)?.profiles || []).some((p: any) => String(p?.id) === String((store as any).activeProfileId)) && (
+        {tab !== "kids" && <GlobalMessengerCallBridge />}
+        {tab !== "kids" && !isThemePreviewFrame && !loading && !!(store as any)?.activeProfileId && ((store as any)?.profiles || []).some((p: any) => String(p?.id) === String((store as any).activeProfileId)) && (
           <React.Suspense fallback={null}>
             <GlobalCollectibleUnlockNotifier
               key={String((store as any).activeProfileId)}
@@ -8339,7 +8347,7 @@ case "babyfoot_team_edit":
           data-msc-game-layout={gameLandscapeKind}
           data-mss-bottom-nav-visible={showBottomNav ? "1" : "0"}
           style={{
-            paddingBottom: 88,
+            paddingBottom: tab === "kids" ? 12 : 88,
             // Les sélecteurs Compte/Organisation et Sport sont désormais des médaillons
             // flottants anti-collision : plus de barre réservée en haut de page.
             paddingTop: undefined,
@@ -8363,7 +8371,7 @@ case "babyfoot_team_edit":
           </AppGate>
         </div>
 
-        {!isThemePreviewFrame && <NavigationBackgroundMusic route={String(tab)} />}
+        {tab !== "kids" && !isThemePreviewFrame && <NavigationBackgroundMusic route={String(tab)} />}
 
         {appChromeAllowed && (tab === "home" || tab === "organization_home") && !HIDE_BOTTOM_NAV_TABS.has(tab) && (
           <React.Suspense fallback={null}>

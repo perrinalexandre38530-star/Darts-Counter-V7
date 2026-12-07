@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { normalizeHistoryMatch } from '../supabase/functions/match-connect/history.ts';
+import { archiveRow } from '../supabase/functions/match-connect/archive.ts';
+const base={schema:'mss.match.v1',sport:'darts',mode:'x01',status:'finished',scoreUnit:'legs',externalMatchId:'m1',players:[{name:'Opp',externalUserId:'opp',score:0},{name:'Me',externalUserId:'me',score:1,fastestLeg:9}]};
+const row=(x:unknown)=>archiveRow(normalizeHistoryMatch(x,'dartcounter','me'),'me');
+let r=row(base);assert.equal(r.legs_won,1);assert.equal(r.legs_lost,0);assert.equal(r.opponent_name,'Opp');assert.equal(r.best_visit,null);assert.equal(r.observed_180s,null);assert.equal(r.complete_darts,null);assert.equal(r.fastest_leg,9);
+r=row({...base,legs:[{winnerIndex:1,players:[{}, {visits:[180,180,141],darts:9}]}]});assert.equal(r.complete_points,501);assert.equal(r.complete_darts,9);assert.equal(r.observed_180s,2);assert.equal(r.best_visit,180);
+r=row({...base,legs:[{winnerIndex:1,players:[{}, {visits:[0],darts:3}]}]});assert.equal(r.best_visit,0);assert.equal(r.observed_180s,0);assert.equal(r.complete_darts,null);
+r=row({...base,legs:[{winnerIndex:1,players:[{}, {visits:[100,100],darts:2}]}]});assert.equal(r.complete_points,null);assert.equal(r.complete_darts,null);
+r=row({...base,legs:[{players:[{}, {visits:[180],darts:3}]}]});assert.equal(r.complete_points,null);
+r=row({...base,players:[base.players[0],{...base.players[1],score:2}],legs:[{winnerIndex:1,players:[{}, {visits:[180],darts:3}]}]});assert.equal(r.complete_darts,null);
+assert.throws(()=>archiveRow(normalizeHistoryMatch(base,'dartcounter','me'),'wrong'));
+const sql=readFileSync(new URL('../supabase/migrations/20261207110000_match_connect_archive_p5.sql',import.meta.url),'utf8');
+assert.match(sql,/primary key\(owner_id,provider,external_match_id\)/);assert.match(sql,/on conflict\(owner_id,provider,external_match_id\) do nothing/);assert.match(sql,/enable row level security/);assert.match(sql,/grant select,delete on public.mss_match_connect_archive to authenticated/);assert.match(sql,/sync_until>now\(\) for update/);assert.match(sql,/revoke all on function public.mss_mc_archive_page.*from public,anon,authenticated/);assert.match(sql,/sum\(a.complete_points\)\/nullif\(sum\(a.complete_darts\),0\)/);
+console.log('P5: archive metrics, identity, missing data and SQL contract OK');

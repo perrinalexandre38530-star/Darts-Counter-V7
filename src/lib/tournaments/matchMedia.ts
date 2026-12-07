@@ -1,3 +1,6 @@
+import { getSpectatorPublishKey } from './publicSpectator';
+import { supabase } from '../supabaseClient';
+
 /** Match evidence is kept outside tournament JSON/History so large images never bloat scoring backups.
  * Browser-local IndexedDB V1: remote availability requires a separate authenticated media-sync service.
  */
@@ -110,4 +113,139 @@ export async function removeMatchPhoto(tournamentId: string, matchId: string, id
   const entry = await usingStore<MatchEvidence | undefined>('readonly', store => store.get(id));
   if (!entry || entry.tournamentId !== tournamentId || entry.matchId !== matchId) throw new Error('Photo introuvable pour ce match.');
   await usingStore('readwrite', store => store.delete(id));
+}
+
+// P32: optional R2 synchronization for published spectator tournaments.
+// Local IndexedDB remains the source for offline capture and OCR; server files are private by default.
+
+export type RemoteMatchEvidence = Omit<MatchEvidence,'blob'|'tournamentId'|'matchId'> & { published: boolean };
+const PUBLISHED_ID = /^tour-public-[\da-f-]{36}$/i;
+const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+function remotePath(publicId:string,matchId:string,photoId?:string){
+  if(!PUBLISHED_ID.test(publicId))throw new Error('Publie d’abord la compétition pour synchroniser ses photos.');
+  if(!matchId || matchId.length>120)throw new Error('Rencontre invalide.');
+  if(photoId && !UUID.test(photoId))throw new Error('Identifiant photo incompatible.');
+  return `/api/public-competitions/${encodeURIComponent(publicId)}/photos/${photoId||''}?matchId=${encodeURIComponent(matchId)}`;
+}
+const guestKeyName = (id:string) => `mss_photo_access_${id}`;
+const volatileGuestKeys = new Map<string,string>();
+export type PhotoAccessRole = 'reader'|'contributor';
+export type PhotoAccessGrant = {id:string;label:string;role:PhotoAccessRole;createdAt:number;expiresAt:number;accountRequired?:boolean;boundUserId?:string|null};
+function guestAccessKey(publicId:string):string{
+  if(!PUBLISHED_ID.test(publicId))return '';
+  if(volatileGuestKeys.has(publicId))return volatileGuestKeys.get(publicId)||'';
+  try {return sessionStorage.getItem(guestKeyName(publicId))||'';}catch{return '';}
+}
+function saveGuestAccessKey(publicId:string,token:string){
+  volatileGuestKeys.set(publicId,token);
+  try {sessionStorage.setItem(guestKeyName(publicId),token);}catch{/* Session-only code. */}
+}
+export function forgetMatchPhotoAccess(publicId:string){
+  volatileGuestKeys.delete(publicId);
+  try {sessionStorage.removeItem(guestKeyName(publicId));}catch{/* No browser storage. */}
+}
+function accessPath(publicId:string){
+  if(!PUBLISHED_ID.test(publicId))throw new Error('Tournoi public invalide.');
+  return `/api/public-competitions/${encodeURIComponent(publicId)}/photo-access`;
+}
+function ownerHeaders(publicId:string):Record<string,string>{
+  const key=getSpectatorPublishKey(publicId);
+  if(!key)throw new Error('Seul le propriétaire peut modifier la publication des justificatifs.');
+  return {'x-competition-publish-key':key};
+}
+async function evidenceAuthHeaders():Promise<Record<string,string>>{
+  try {const {data}=await supabase.auth.getSession();
+    const token=String(data?.session?.access_token||'');
+    return token?{Authorization:`Bearer ${token}`}:{ };
+  }catch{return {}; }
+}
+async function headersFor(publicId:string,privateRead:boolean):Promise<Record<string,string>>{
+  if(!privateRead)return {};
+  const owner=getSpectatorPublishKey(publicId);
+  if(owner)return {'x-competition-publish-key':owner};
+  const auth=await evidenceAuthHeaders();
+  const token=guestAccessKey(publicId);
+  if(auth.Authorization || token)return {...auth,...(token?{'x-competition-evidence-key':token}:{})};
+  throw new Error('Connecte-toi au compte MSS autorisé ou active un code d’invitation.');
+}
+export function canReadPrivateMatchPhotos(publicId:string):boolean{
+  return Boolean(PUBLISHED_ID.test(publicId) && (getSpectatorPublishKey(publicId)||guestAccessKey(publicId)));
+}
+export async function activateMatchPhotoAccess(publicId:string,token:string):Promise<PhotoAccessRole>{
+  const clean=token.trim();
+  if(!/^mssphoto\.[\da-f-]{36}\.[\da-f]{64}$/i.test(clean))throw new Error('Format du code d’invitation invalide.');
+  const auth=await evidenceAuthHeaders();
+  const preflight=await remoteResponse(await fetch(accessPath(publicId),{headers:{...auth,'x-competition-evidence-key':clean},cache:'no-store'}));
+  if(preflight.requiresAccount){
+    if(!auth.Authorization)throw new Error('Connecte-toi à ton compte MSS avant de valider cette invitation personnelle.');
+    const body=await remoteResponse(await fetch(accessPath(publicId),{method:'POST',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({action:'claim',token:clean})}));
+    if(body.role!=='reader'&&body.role!=='contributor')throw new Error('Rôle MSS invalide.');
+    forgetMatchPhotoAccess(publicId);
+    return body.role;
+  }
+  if(preflight.account){
+    forgetMatchPhotoAccess(publicId);
+    return preflight.role as PhotoAccessRole;
+  }
+  if(preflight.role!=='reader'&&preflight.role!=='contributor')throw new Error('Invitation invalide.');
+  // Legacy P33 invitations stay session-bound, for compatibility only.
+  saveGuestAccessKey(publicId,clean);
+  return preflight.role;
+}
+export async function currentMatchPhotoAccess(publicId:string):Promise<PhotoAccessRole|null>{
+  const auth=await evidenceAuthHeaders();
+  if(auth.Authorization){
+    try {const body=await remoteResponse(await fetch(accessPath(publicId),{headers:auth,cache:'no-store'}));
+      if(body.account && (body.role==='reader'||body.role==='contributor'))return body.role;
+    }catch{/* No associated MSS role, legacy code may still work. */}
+  }
+  const code=guestAccessKey(publicId);
+  if(!code)return null;
+  try {
+    const body=await remoteResponse(await fetch(accessPath(publicId),{headers:{'x-competition-evidence-key':code},cache:'no-store'}));
+    if(body.role==='reader'||body.role==='contributor')return body.role;
+  }catch{/* Expired or revoked. */}
+  forgetMatchPhotoAccess(publicId);
+  return null;
+}
+export async function listMatchPhotoGrants(publicId:string):Promise<PhotoAccessGrant[]>{
+  const body=await remoteResponse(await fetch(accessPath(publicId),{headers:ownerHeaders(publicId),cache:'no-store'}));
+  return Array.isArray(body.grants)?body.grants:[];
+}
+export async function createMatchPhotoGrant(publicId:string,label:string,role:PhotoAccessRole,days:1|7|30,accountRequired=true):Promise<{token:string;grant:PhotoAccessGrant}>{
+  return remoteResponse(await fetch(accessPath(publicId),{method:'POST',headers:{...ownerHeaders(publicId),'content-type':'application/json'},body:JSON.stringify({label,role,days,accountRequired})}));
+}
+export async function revokeMatchPhotoGrant(publicId:string,id:string):Promise<void>{
+  await remoteResponse(await fetch(accessPath(publicId),{method:'DELETE',headers:{...ownerHeaders(publicId),'content-type':'application/json'},body:JSON.stringify({id})}));
+}
+async function remoteResponse(res:Response){
+  const body=await res.json().catch(()=>({}));
+  if(!res.ok || !body?.ok)throw new Error(String(body?.error || `Erreur cloud ${res.status}`));
+  return body;
+}
+export function canSyncMatchPhotos(publicId:string):boolean{
+  return PUBLISHED_ID.test(publicId) && Boolean(getSpectatorPublishKey(publicId));
+}
+export async function listRemoteMatchPhotos(publicId:string,matchId:string,privateRead=false):Promise<RemoteMatchEvidence[]>{
+  const result=await remoteResponse(await fetch(remotePath(publicId,matchId),{headers:await headersFor(publicId,privateRead),cache:'no-store'}));
+  return Array.isArray(result.photos)?result.photos:[];
+}
+export async function getRemoteMatchPhoto(publicId:string,matchId:string,photoId:string,privateRead=false):Promise<Blob>{
+  const res=await fetch(remotePath(publicId,matchId,photoId),{headers:await headersFor(publicId,privateRead),cache:'no-store'});
+  if(!res.ok)throw new Error(`Impossible de télécharger la photo (${res.status}).`);
+  const blob=await res.blob();
+  if(!/^image\/(?:webp|jpeg|png)$/.test(blob.type))throw new Error('Format photo distant invalide.');
+  return blob;
+}
+export async function syncRemoteMatchPhoto(publicId:string,matchId:string,photo:MatchEvidence):Promise<void>{
+  if(photo.matchId!==matchId || !UUID.test(photo.id))throw new Error('Photo locale incompatible avec la synchronisation.');
+  await remoteResponse(await fetch(remotePath(publicId,matchId,photo.id),{
+    method:'PUT',headers:{...await headersFor(publicId,true),'content-type':photo.mime,'x-mss-photo-name':encodeURIComponent(photo.name).slice(0,200)},body:photo.blob,
+  }));
+}
+export async function setRemoteMatchPhotoPublished(publicId:string,matchId:string,photoId:string,published:boolean):Promise<void>{
+  await remoteResponse(await fetch(remotePath(publicId,matchId,photoId),{method:'PATCH',headers:{...ownerHeaders(publicId),'content-type':'application/json'},body:JSON.stringify({published})}));
+}
+export async function deleteRemoteMatchPhoto(publicId:string,matchId:string,photoId:string):Promise<void>{
+  await remoteResponse(await fetch(remotePath(publicId,matchId,photoId),{method:'DELETE',headers:ownerHeaders(publicId)}));
 }

@@ -7,6 +7,7 @@ import { getTournamentPlayerMetrics } from "../../lib/tournaments/statsBridge";
 type Props = {
   initialTab?: "summary" | "photos";
   tournamentId?: string;
+  publicSpectatorId?: string;
   onApplyScoreCapture?: (capture:ScoreCaptureDraft)=>void;
   onImportMatchConnect?: (raw:string)=>boolean;
   match: any;
@@ -210,6 +211,7 @@ export default function MatchDetailCard({
   match,
   initialTab,
   tournamentId,
+  publicSpectatorId,
   onApplyScoreCapture,
   onImportMatchConnect,
   historyMatchId,
@@ -496,6 +498,7 @@ export default function MatchDetailCard({
 
           {detailTab === "photos" && tournamentId ? <MatchEvidencePanel
             tournamentId={tournamentId}
+            publicSpectatorId={publicSpectatorId}
             matchId={String(match.id || "")}
             canManage={Boolean(onEditScore)}
             onApply={onApplyScoreCapture}

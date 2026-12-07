@@ -4,6 +4,8 @@
   "version": "1.0.0-rc18",
   "type": "module",
   "scripts": {
+    "test:competition-evidence:p32": "node tools/test-competition-evidence-p32.mjs",
+    "test:competition-photo-access:p33": "node tools/test-competition-photo-access-p33.mjs",
     "dev": "vite",
     "start": "vite --host 0.0.0.0 --port 5173",
     "build": "node ./tools/test-backup-auth-contract-v169.mjs && npm run test:personal-cloud:v148 && npm run test:stats-backup-architecture-lock && npm run test:cloud-sync-startup:v148 && vite build",
@@ -190,7 +192,8 @@
     "test:personal-cloud:v148": "node ./tools/test-personal-cloud-google-onedrive-v148.mjs",
     "test:cloud-sync-startup:v148": "node ./tools/test-cloud-sync-startup-dropbox-v148.mjs",
     "test:mexicain": "node ./tools/test-mexicain-regression-v175.cjs && npm run test:mexicain:mariachi",
-    "test:mexicain:mariachi": "node ./tools/test-mexicain-mariachi-v231.cjs"
+    "test:mexicain:mariachi": "node ./tools/test-mexicain-mariachi-v231.cjs",
+    "test:competition-photo-account:p34": "node tools/test-competition-photo-account-p34.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "^8.0.0",

@@ -66,6 +66,11 @@ import {
 } from "../lib/tournaments/storeLocal";
 
 import { History } from "../lib/history";
+import { listCanonicalHistoryV4 } from "../lib/historyV4";
+import ArchiveMatchPicker from "../components/matchConnect/ArchiveMatchPicker";
+import GuestResultPanel from "../components/matchConnect/GuestResultPanel";
+import { reservePublishedResult, correctPublishedResult } from "../lib/matchConnect/sharedClaim";
+import { resolveExternalHistoryId } from "../lib/matchConnect/reconcile";
 import { getTournamentSummary, getTournamentPlayerMetrics, hydrateTournamentMatches } from "../lib/tournaments/statsBridge";
 import { computeDescentStats } from "../lib/tournaments/descentStats";
 import { buildManualMatchSummary, type ManualLegInput } from "../lib/tournaments/manualMatchEntry";
@@ -5199,15 +5204,28 @@ async function createSyntheticHistoryForSimulation(args: any) {
       throw new Error("MATCH CONNECT P1 accepte uniquement les rencontres X01 en legs, pas les sets.");
     }
   }
-  function stageExternalResult(raw:string,targetMatch:any=editingMatch): boolean {
+  function externalExpectedPlayer(id:string) {return {name:String(playersById[id]?.name || ""),accounts:readExternalAccounts(allProfiles.find(p=>String(p?.id)===id)?.privateInfo?.matchConnectAccounts)};}
+  function stageExternalResult(raw:string,targetMatch:any=editingMatch,fromArchive=false,fromGuest=false,guestReference=false,aliasRaw?:string): boolean {
     if (!targetMatch || !tour || !isCompetitionAdmin || !canAdmin("results") || publicSpectator || editBusy) return false;
     try {
       const aId=String(targetMatch.aPlayerId || ""), bId=String(targetMatch.bPlayerId || "");
       if (!aId || !bId || aId===bId || isTbdId(aId) || isTbdId(bId) || isByeId(aId) || isByeId(bId)) throw new Error("Deux adversaires connus sont nécessaires.");
-      const expected=(id:string)=>({name:String(playersById[id]?.name || ""),accounts:readExternalAccounts(allProfiles.find(p=>String(p?.id)===id)?.privateInfo?.matchConnectAccounts)});
+      const expected=externalExpectedPlayer;
       assertExternalLegFormat(targetMatch);
       const draft=parseMatchConnectJSON(raw,{a:expected(aId),b:expected(bId)});
+      if(fromArchive) draft.source.method="account-archive";
+      if(fromGuest) {draft.source.method="guest-submission";draft.source.guestReference=guestReference;}
+      if(aliasRaw){
+        const alias=parseMatchConnectJSON(aliasRaw,{a:expected(aId),b:expected(bId)});
+        if(alias.scoreA!==draft.scoreA||alias.scoreB!==draft.scoreB)throw Error("Les deux propositions externes ne correspondent pas au même résultat.");
+        draft.source.aliases=[{provider:alias.source.provider,externalMatchId:alias.source.externalMatchId}];
+        draft.source.aliasScore=[Number(draft.scoreA),Number(draft.scoreB)];
+      }
       const previousSource=targetMatch?.resultData?.meta?.matchConnect;
+      if(previousSource?.provider===draft.source.provider&&previousSource?.externalMatchId===draft.source.externalMatchId&&previousSource.aliases?.length){
+        draft.source.aliases=[...new Map([...previousSource.aliases,...(draft.source.aliases||[])].map(r=>[JSON.stringify([r.provider,r.externalMatchId]),r])).values()];
+        draft.source.aliasScore=previousSource.aliasScore||[Number(draft.scoreA),Number(draft.scoreB)];
+      }
       if(String(targetMatch.status)==="done" && targetMatch.historyMatchId && (!previousSource || previousSource.provider!==draft.source.provider || previousSource.externalMatchId!==draft.source.externalMatchId)) throw new Error("Une autre partie est déjà enregistrée pour cette rencontre. Import P1 limité aux nouveaux résultats ou à la même source externe pour éviter un doublon dans l’historique.");
       if(externalMatchAlreadyUsed(safeMatches,String(targetMatch.id),draft.source)) throw new Error("Ce match externe est déjà associé à une autre rencontre du tournoi.");
       if(Math.max(Number(draft.scoreA),Number(draft.scoreB))!==Math.ceil(effectiveMatchRules(tour, targetMatch).bestOf/2)) throw new Error("Score externe incompatible avec le BO de cette rencontre. Les résultats chronométrés incomplets ne sont pas pris en charge.");
@@ -5249,6 +5267,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
         assertExternalLegFormat();
         if(externalMatchAlreadyUsed(safeMatches,String(editingMatch.id),editExternalSource)) throw new Error("Match externe déjà utilisé dans cette compétition.");
         if(Math.max(scoreA,scoreB)!==expectedWins) throw new Error("Le résultat externe ne correspond pas au nombre de legs gagnants attendu.");
+        if(editExternalSource.aliasScore&&(editExternalSource.aliasScore[0]!==scoreA||editExternalSource.aliasScore[1]!==scoreB))throw Error("Le score modifié ne correspond plus aux deux rapports associés. Recharge les preuves concordantes avant de valider.");
         delete (summary as any).setsWon;
       }
       if (Math.max(scoreA, scoreB) > expectedWins) {
@@ -5267,8 +5286,20 @@ async function createSyntheticHistoryForSimulation(args: any) {
       const nowStamp = Date.now();
       const aName = playersById[aId]?.name || "Joueur A";
       const bName = playersById[bId]?.name || "Joueur B";
+      const externalHeaders=editExternalSource?await listCanonicalHistoryV4({hydratePayload:false,includeDeleted:false}):[];
+      let externalHistoryId = editExternalSource ? resolveExternalHistoryId(externalHeaders,editExternalSource,String((tour as any).id),String(editingMatch.id),editingMatch?.resultData?.meta?.matchConnect ? editingMatch.historyMatchId : null) : null;
+      const publicClaimId=String((tour as any).publicSpectatorId||"");
+      const sharedExternalClaim=!!editExternalSource&&/^tour-public-[\da-f-]{36}$/i.test(publicClaimId);
+      let sharedClaimRevision=Number(editingMatch?.resultData?.meta?.matchConnectClaimRevision||0);
+      const correctingShared=sharedExternalClaim && scoreChanged && String(editingMatch.status)==="done" && !!editingMatch?.resultData?.meta?.matchConnectSharedClaim;
+      if(correctingShared && !window.confirm("Corriger le score réservé sur tous les appareils ? Les sources restent associées et les statistiques doivent correspondre au nouveau résultat."))return;
+      if(editExternalSource && externalHistoryId && !correctingShared){
+        const localId=externalHistoryId;
+        externalHistoryId=await reservePublishedResult(publicClaimId,{fixtureId:String(editingMatch.id),playerIds:[aId,bId],score:[scoreA,scoreB],historyId:localId},editExternalSource,sharedClaimRevision);
+        if(externalHistoryId!==localId&&(editingMatch.historyMatchId||externalHeaders.some(h=>String(h.id||h.matchId||"")===localId)))throw Error("L’historique local diffère du registre partagé. Actualise les données avant de valider.");
+      }
       const baseRecord: any = {
-        id: editExternalSource && editingMatch?.resultData?.meta?.matchConnect && editingMatch.historyMatchId ? String(editingMatch.historyMatchId) : editExternalSource ? `match-connect-${String((tour as any).id)}-${String(editingMatch.id)}-${editExternalSource.provider}-${encodeURIComponent(editExternalSource.externalMatchId)}` : `manual-${String((tour as any).id)}-${String(editingMatch.id)}-${nowStamp}`,
+        id: externalHistoryId || `manual-${String((tour as any).id)}-${String(editingMatch.id)}-${nowStamp}`,
         kind: String((tour as any)?.game?.mode || "x01"),
         status: "finished", winnerId, createdAt:nowStamp,updatedAt:nowStamp,
         players: [
@@ -5278,11 +5309,11 @@ async function createSyntheticHistoryForSimulation(args: any) {
         summary: { ...summary, kind:String((tour as any)?.game?.mode || "x01") },
         payload: { kind:String((tour as any)?.game?.mode || "x01"), manualEntry:true,winnerId,scoreA,scoreB,summary },
         meta: { organizerNote:editMatchNote.trim(),scheduledAt:stamp,manualEntry:true,
-          ...(editExternalSource ? {matchConnect:editExternalSource} : {}),
+          ...(editingMatch?.resultData?.meta?.matchConnectManualCorrection?{matchConnectManualCorrection:editingMatch.resultData.meta.matchConnectManualCorrection}:{}),
+          ...(editExternalSource ? {matchConnect:editExternalSource,...(sharedExternalClaim?{matchConnectSharedClaim:publicClaimId,matchConnectClaimRevision:sharedClaimRevision}:{})} : {}),
           tournamentId:String((tour as any).id),tournamentMatchId:String(editingMatch.id) },
       };
-      // Upsert history only after all validations / downstream checks pass.
-      await History.upsert(baseRecord as any);
+      // Compute the bracket before writing history.
       const submission = submitResult({
         tournament:tour as any,matches:correctionReady as any,matchId:String(editingMatch.id),
         winnerId,historyMatchId:baseRecord.id,
@@ -5290,6 +5321,13 @@ async function createSyntheticHistoryForSimulation(args: any) {
       });
       const updated = (submission.matches as any[]).map((row:any) => String(row.id)!==String(editingMatch.id)?row:{...row,
         organizerNote:editMatchNote.trim(),scheduledAt:stamp,resultData:baseRecord,...(editExternalSource ? {setsA:null,setsB:null} : {})});
+      if(correctingShared){
+        if(!editExternalSource || !externalHistoryId || externalHistoryId!==String(editingMatch.historyMatchId||""))throw Error("Historique réservé introuvable.");
+        sharedClaimRevision=await correctPublishedResult(publicClaimId,{fixtureId:String(editingMatch.id),playerIds:[aId,bId],score:[scoreA,scoreB],historyId:externalHistoryId},editExternalSource,[Number(editingMatch.scoreA),Number(editingMatch.scoreB)],sharedClaimRevision);
+        baseRecord.meta.matchConnectClaimRevision=sharedClaimRevision;
+        baseRecord.meta.matchConnectManualCorrection={previousScore:[Number(editingMatch.scoreA),Number(editingMatch.scoreB)],correctedAt:nowStamp};
+      }
+      await History.upsert(baseRecord as any);
       await persist(submission.tournament as any,updated as any);
       setEditingMatch(null);
       setSelectedMatch(null);
@@ -5305,6 +5343,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
   const reopenTournamentMatch = async () => {
     if (!tour || !editingMatch || !isCompetitionAdmin || !canAdmin("results") || editBusy) return;
     if (String(editingMatch.status) !== "done") return;
+    if(editingMatch?.resultData?.meta?.matchConnectSharedClaim){setEditError("Ce résultat est réservé dans le registre partagé MATCH CONNECT. La réouverture est bloquée tant que la procédure de libération du registre n’est pas disponible.");return;}
     if (!window.confirm("Annuler le résultat de cette rencontre et la remettre À JOUER ? Les scores et statistiques enregistrés pour ce match seront détachés. Les matchs dépendants déjà joués interdisent cette opération.")) return;
     setEditBusy(true);
     setEditError("");
@@ -7914,12 +7953,14 @@ async function createSyntheticHistoryForSimulation(args: any) {
             <p>Renseigne le score final puis, si tu veux, les scores par volée de chaque joueur pour enrichir les statistiques du tournoi.</p>
             {getTournamentSport(tour)==="darts" && String((tour as any)?.game?.mode || "").toLowerCase()==="x01" && !publicSpectator ? <details className="mss-admin-leg-editor" style={{marginBottom:10}}>
               <summary style={{color:"#ef70b5",fontWeight:900,cursor:"pointer"}}>MSS MATCH CONNECT · Import externe</summary>
-              <div className="mss-admin-hint">X01 en legs · JSON MSS v1 uniquement · source déclarée, non vérifiée. Aucune connexion automatique au fournisseur.</div>
+              <div className="mss-admin-hint">X01 en legs · archive privée ou JSON MSS v1 · validation de l’organisateur obligatoire.</div>
+              {(()=>{try{assertExternalLegFormat(editingMatch);return <ArchiveMatchPicker key={String(editingMatch.id)} target={{aId:String(editingMatch.aPlayerId||""),bId:String(editingMatch.bPlayerId||""),a:externalExpectedPlayer(String(editingMatch.aPlayerId||"")),b:externalExpectedPlayer(String(editingMatch.bPlayerId||"")),bestOf:effectiveMatchRules(tour,editingMatch).bestOf,matchId:String(editingMatch.id),matches:safeMatches}} disabled={editBusy||!canAdmin("results")} onSelect={raw=>{importRequest.current++;stageExternalResult(raw,editingMatch,true);}}/>;}catch{return null;}})()}
+              {(()=>{try{assertExternalLegFormat(editingMatch);return <GuestResultPanel key={String(editingMatch.id)} publicId={String((tour as any)?.publicSpectatorId||"")} matchId={String(editingMatch.id)} playerIds={[String(editingMatch.aPlayerId||""),String(editingMatch.bPlayerId||"")]} names={[externalExpectedPlayer(String(editingMatch.aPlayerId||"")).name,externalExpectedPlayer(String(editingMatch.bPlayerId||"")).name]} bestOf={effectiveMatchRules(tour,editingMatch).bestOf} disabled={editBusy||!canAdmin("results")} onSelect={(raw,report,alias)=>{importRequest.current++;stageExternalResult(raw,editingMatch,false,true,report.referenceKind==="guest-reference",alias?.raw);}}/>;}catch{return null;}})()}
               <label>Fichier JSON<input type="file" accept=".json,application/json" disabled={editBusy || !canAdmin("results")} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void importExternalFile(file);}}/></label>
               <label>Ou coller le JSON<textarea rows={3} value={editExternalText} maxLength={1000000} disabled={editBusy} onChange={e=>{importRequest.current++;setEditExternalText(e.target.value);}} placeholder="Format mss.match.v1"/></label>
               <button type="button" className="mss-admin-primary" disabled={editBusy || !editExternalText.trim()} onClick={()=>{importRequest.current++;stageExternalResult(editExternalText);}}>CHARGER POUR VÉRIFICATION</button>
             </details> : null}
-            {editExternalSource ? <div className="mss-admin-hint">Source déclarée : {editExternalSource.provider} · {editExternalSource.externalMatchId} · non vérifiée. Toute correction est manuelle. {!editingMatch?.resultData?.meta?.matchConnect ? <button type="button" onClick={()=>setEditExternalSource(null)}>Détacher la source</button> : null}</div> : null}
+            {editExternalSource ? <div className="mss-admin-hint">Source {editExternalSource.method==="account-archive"?"archive privée":editExternalSource.method==="guest-submission"?"proposition joueur":"déclarée"} : {editExternalSource.provider} · {editExternalSource.externalMatchId} · non vérifiée. {editExternalSource.aliases?.length?`${editExternalSource.aliases.length} autre(s) source(s) associée(s), sans cumul des volées. `:""}Toute correction est manuelle. {!editingMatch?.resultData?.meta?.matchConnect ? <button type="button" onClick={()=>setEditExternalSource(null)}>Détacher la source</button> : null}</div> : null}
             <div className="mss-comp-match-edit-participants" style={{gridTemplateColumns:"1fr 1fr",gap:10}}>
               <label>{playersById[String(editingMatch?.aPlayerId||"")]?.name || "Joueur A"}<input inputMode="numeric" value={editScoreA} onChange={e=>setEditScoreA(e.target.value.replace(/\D/g,"").slice(0,2))} placeholder="0"/></label>
               <label>{playersById[String(editingMatch?.bPlayerId||"")]?.name || "Joueur B"}<input inputMode="numeric" value={editScoreB} onChange={e=>setEditScoreB(e.target.value.replace(/\D/g,"").slice(0,2))} placeholder="0"/></label>
@@ -7960,6 +8001,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             </div> : null}
             <MatchEvidencePanel
               tournamentId={String(tour?.id || "")}
+              publicSpectatorId={String((tour as any)?.publicSpectatorId || "")}
               matchId={String(editingMatch.id)}
               canManage={isCompetitionAdmin && canAdmin("results") && !publicSpectator}
               onApply={(capture)=>applyRecognizedScore(editingMatch,capture)}
@@ -7987,6 +8029,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
           match={selectedMatch}
           initialTab={detailInitialTab}
           tournamentId={String(tour?.id || "")}
+          publicSpectatorId={String((tour as any)?.publicSpectatorId || "")}
           onApplyScoreCapture={isCompetitionAdmin && canAdmin("results") && !publicSpectator ? (capture)=>applyRecognizedScore(selectedMatch,capture) : undefined}
           onImportMatchConnect={isCompetitionAdmin && canAdmin("results") && !publicSpectator ? (raw)=>importMatchConnectFromEvidence(selectedMatch,raw) : undefined}
           historyMatchId={String((selectedMatch as any)?.historyMatchId || (safeMatches as any[]).find(x => String(x?.id) === String(selectedMatch.id))?.historyMatchId || "")}

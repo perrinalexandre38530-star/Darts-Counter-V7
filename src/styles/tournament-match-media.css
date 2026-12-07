@@ -7,3 +7,26 @@
 @media(max-width:720px){.mss-match-evidence-leg{grid-template-columns:1fr 1fr}.mss-match-evidence-leg>b{grid-column:1/-1}.mss-match-evidence-leg label:last-child{grid-column:1/-1}.mss-match-evidence-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .mss-match-evidence-download{border:1px solid rgba(146,211,255,.32);background:rgba(50,97,128,.1);color:#92d3ff;border-radius:11px;padding:6px;text-decoration:none;font-size:9px;font-weight:850;display:inline-flex;align-items:center}
+
+/* P32 — Remote evidence is isolated from local photos and private by default. */
+.mss-match-evidence-cloud{min-width:0;display:grid;gap:10px;padding:12px;border:1px solid rgba(95,194,255,.25);border-radius:14px;background:rgba(9,31,50,.44)}
+.mss-match-evidence-cloud-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.mss-match-evidence-cloud-head strong{font-size:11px;color:#9bdfff;letter-spacing:.04em}
+.mss-match-evidence-cloud-head button{border:1px solid rgba(95,194,255,.3);color:#9bdfff;background:rgba(12,48,75,.35);border-radius:10px;padding:7px 10px;font-size:10px;font-weight:800;cursor:pointer}
+.mss-match-evidence-cloud .mss-match-evidence-item small{overflow-wrap:anywhere;line-height:1.35}
+@media (max-width:380px){.mss-match-evidence-cloud{padding:9px}.mss-match-evidence-item-actions button{min-height:32px}}
+
+/* P33 — Photo-only, revocable collaborator grants. Hidden by default on spectator cards. */
+.mss-match-photo-access{border:1px solid rgba(95,194,255,.25);border-radius:12px;padding:10px;background:rgba(5,19,34,.5);min-width:0}
+.mss-match-photo-access>summary{cursor:pointer;list-style-position:inside;font-size:11px;font-weight:900;color:#c5eaff;line-height:1.55}
+.mss-match-photo-access-body{display:grid;gap:12px;padding:12px 0 2px;min-width:0}
+.mss-match-photo-access-body p{margin:0;color:#a6bacf;font-size:11px;line-height:1.45}
+.mss-match-photo-access-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mss-match-photo-access-body>button,.mss-match-photo-access-issued button,.mss-match-photo-access-grants button{border:1px solid rgba(94,205,255,.33);border-radius:10px;padding:9px 11px;background:rgba(29,91,127,.23);color:#c3edff;font-size:11px;font-weight:850;cursor:pointer;justify-self:start}
+.mss-match-photo-access button:disabled{opacity:.5;cursor:default}
+.mss-match-photo-access-issued{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+.mss-match-photo-access-issued textarea{overflow-wrap:anywhere;word-break:break-all;resize:vertical}
+.mss-match-photo-access-grants{display:grid;gap:6px;max-height:220px;overflow-y:auto;min-width:0}
+.mss-match-photo-access-grants>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px;border:1px solid rgba(255,255,255,.1);border-radius:9px}
+.mss-match-photo-access-grants span{min-width:0;display:grid;gap:3px;font-size:11px}.mss-match-photo-access-grants small{font-size:10px;color:#99b0c7}
+@media(max-width:700px){.mss-match-photo-access-grid{grid-template-columns:1fr}.mss-match-photo-access-body>button{width:100%;justify-self:stretch}.mss-match-photo-access-grants button{flex-shrink:0}}

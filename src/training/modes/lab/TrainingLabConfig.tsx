@@ -1435,6 +1435,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
             ]} activeId={exercisePanel} onChange={(id) => setExercisePanel(id as ExercisePanel)} />
 
             {(exercisePanel === "catalog" || exercisePanel === "path") && <label className="mssTrainingFamilyP13"><HubGlyph name={family} size={24}/><span>COMPÉTENCE</span><select aria-label="Compétence" value={family} onChange={e=>setFamily(e.target.value as TrainingExerciseFamily)}>{familyOrder.map(id=><option key={id} value={id}>{TRAINING_FAMILY_META[id].label}</option>)}</select></label>}
+            {exercisePanel === "challenge" && <button className="mssTrainingSkillLinkP18" type="button" disabled={!accountParticipantId||!onCustomizeChallenge} onClick={()=>onCustomizeChallenge?.('spider-solo',accountParticipantId)}><span>🕷</span><span><small>CHECKOUT · COMBO</small><b>SPIDER · 3 DÉFIS SOLO</b></span><span>›</span></button>}
             {exercisePanel === "challenge" && <TrainingChallengeCatalog participantId={accountParticipantId} sessions={challengeSessions} canStart={Boolean(accountParticipantId && onOpenChallenge)} onStart={launchChallengeExercise} onResume={resumeChallengeExercise} onCustomize={customizeChallengeExercise} />}
 
             {exercisePanel === "path" && <div className="mssTrainingPathP19">

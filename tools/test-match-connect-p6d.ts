@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import {applyClaim,correctClaim,type Claim,type ClaimLedger} from '../src/lib/matchConnect/claims';
+import {consolidateProfileMatches,type ArchiveMatch,type ArchiveLink} from '../src/lib/matchConnect/consolidate';
+import {onRequestPost} from '../functions/api/public-competitions/[id]/match-connect';
+import {sha} from '../functions/api/public-competitions/index';
+const ref={provider:'dartcounter' as const,externalMatchId:'one'};
+const initial:Claim={fixtureId:'m1',playerIds:['a','b'],score:[3,1],historyId:'h1',refs:[ref]};
+const ledger=applyClaim({version:1,claims:[]},initial).ledger;
+const corrected={...initial,score:[3,2] as [number,number]};
+const result=correctClaim(ledger,corrected,[3,1],0);assert(result.changed);assert.equal(result.claim.revision,1);assert.deepEqual(result.claim.refs,[ref]);assert.equal(result.claim.historyId,'h1');assert.equal(ledger.claims[0]!.score[1],1);
+assert(!correctClaim(result.ledger,corrected,[3,1],0).changed);
+assert.throws(()=>correctClaim(result.ledger,{...corrected,score:[1,3]},[3,1],0));
+assert.throws(()=>correctClaim(ledger,{...corrected,refs:[]},[3,1],0));
+assert.throws(()=>correctClaim(ledger,{...corrected,historyId:'other'},[3,1],0));
+assert.throws(()=>applyClaim(result.ledger,{...initial,fixtureId:'m2',historyId:'h2'}));
+const reverted=correctClaim(result.ledger,initial,[3,2],1);assert.equal(reverted.claim.revision,2);assert.throws(()=>correctClaim(reverted.ledger,corrected,[3,1],0));
+const row=(provider:ArchiveMatch['provider'],external_match_id:string):ArchiveMatch=>({provider,external_match_id,legs_won:3,legs_lost:1,complete_points:501,complete_darts:21});
+const headers=[{id:'mss1',kind:'x01',status:'finished',players:[{id:'a'},{id:'b'}],winnerId:'a',meta:{matchConnect:{...ref}}},{id:'native',kind:'x01',status:'finished',players:[{id:'a'},{id:'b'}],winnerId:'b'},{id:'other',kind:'x01',status:'finished',players:[{id:'c'},{id:'b'}],winnerId:'c'},{id:'del',deleted:true,kind:'x01',status:'finished',players:[{id:'a'}]}];
+const archive=[row('dartcounter','one'),row('dartsmind','two'),row('autodarts','three')];
+const links:ArchiveLink[]=[{duplicate_provider:'dartcounter',duplicate_match_id:'one',canonical_provider:'dartsmind',canonical_match_id:'two'}];
+const totals=consolidateProfileMatches(headers,archive,links,'a');assert.equal(totals.total,3);assert.equal(totals.native,2);assert.equal(totals.external,1);assert.equal(totals.overlap,1);assert.equal(totals.duplicates,1);assert.equal(totals.wins,2);assert.equal(totals.externalAverage,71.57);
+assert.equal(consolidateProfileMatches(headers,archive,[],'a').total,4);
+async function api(){
+ const id='tour-public-12345678-1234-1234-1234-123456789abc',owner='x'.repeat(72);let i=0;
+ const map=new Map<string,{text:()=>Promise<string>;etag:string}>();
+ const bucket={get:async(k:string)=>map.get(k)||null,head:async(k:string)=>map.get(k)||null,put:async(k:string,v:string,opts:any={})=>{const prev=map.get(k);if(opts.onlyIf?.etagDoesNotMatch==='*'&&prev)return null;if(opts.onlyIf?.etagMatches&&prev?.etag!==opts.onlyIf.etagMatches)return null;const item={text:async()=>v,etag:String(++i)};map.set(k,item);return item;}};
+ const recordKey='public-competitions/v1/'+id+'.json';const ledgerKey='public-competitions/v1/'+id+'/match-connect-claims-v1.json';
+ const record={secretHash:await sha(owner),tournament:{game:{mode:'x01'},viewKind:'ko'},matches:[{id:'m1',aPlayerId:'a',bPlayerId:'b',status:'done',winnerId:'a',scoreA:3,scoreB:1},{id:'m2',aPlayerId:'a',bPlayerId:'c',status:'done',winnerId:'c',aFromMatchId:'m1',scoreA:0,scoreB:3}]};
+ await bucket.put(recordKey,JSON.stringify(record));await bucket.put(ledgerKey,JSON.stringify(ledger));
+ const call=async(c:Claim,key=owner)=>{const r=await onRequestPost({request:new Request('https://example.test/api/public-competitions/'+id+'/match-connect?matchId=m1',{method:'POST',headers:{'content-type':'application/json','x-competition-publish-key':key},body:JSON.stringify({action:'correct-claim',claim:c,previousScore:[3,1],expectedRevision:0})}),env:{USER_DATA_BUCKET:bucket},params:{id}});return {status:r.status,...await r.json()};};
+ assert.equal((await call(corrected,'bad')).status,403);
+ assert.equal((await call({...initial,score:[1,3]})).status,409);
+ assert.equal((await call(corrected)).revision,1);
+ assert.equal((await call(corrected)).revision,1);
+ assert.equal((await call({...initial,score:[3,0]})).status,409);
+ console.log('P6D: correction CAS, retry, stale rejection, downstream safety and profile union OK');
+}
+void api().catch(e=>{console.error(e);process.exitCode=1;});

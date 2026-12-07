@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { providers, type Provider, loadConfig, httpsUrl, randomSecret, digest, keyFromSecret, seal, open, context, authorizeUrl, identity } from './core.ts';
 import { loadHistoryConfig, historyURL, historyPage, refreshedToken, type Token } from './history.ts';
+import { archiveRow } from './archive.ts';
 const env=(k:string)=>Deno.env.get(k)||'';
 const config=(p:Provider)=>loadConfig(env(`MSS_MC_${p.toUpperCase()}_OAUTH`));
 const historyConfig=(p:Provider)=>loadHistoryConfig(env(`MSS_MC_${p.toUpperCase()}_HISTORY`));
@@ -84,8 +85,15 @@ Deno.serve(async(req)=>{
     const profile=await remote(c.identityUrl,{headers:{Authorization:`Bearer ${token.access_token}`,Accept:'application/json'}});
     if(identity(profile,c.identityIdField)!==row.external_user_id)throw Error('External identity changed');
     const page=historyPage(await remote(target,{headers:{Authorization:`Bearer ${token.access_token}`,Accept:'application/json'}}),hc,p,row.external_user_id);
+    let archived:number|undefined;
+    if(body.archive===true){
+     const rows=page.matches.map(m=>archiveRow(m,row.external_user_id));
+     const {data:count,error:archiveError}=await db.rpc('mss_mc_archive_page',{p_owner:owner,p_provider:p,p_attempt:row.attempt_id,p_lease:lease,p_rows:rows});
+     if(archiveError||typeof count!=='number')return json({ok:false,code:'archive_unavailable'},503);
+     archived=count;
+    }
     const {data:done,error:releaseError}=await owned().select('provider').maybeSingle();if(releaseError||!done)throw Error('Connection no longer valid');
-    return json({ok:true,ownerId:owner,provider:p,...page});
+    return json({ok:true,ownerId:owner,provider:p,...page,...(archived!==undefined?{archived}: {})});
    }finally{await owned();}
   }
   if(body.action==='disconnect'){

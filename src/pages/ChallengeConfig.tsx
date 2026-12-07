@@ -503,6 +503,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
     <span><small>PRÉCISION · DOUBLE OUT</small><strong>CHALLENGE FINISH DO</strong><em>Un checkout, trois fléchettes. Combinaisons et plans B d’Awena.</em></span>
     <b>JOUER ›</b>
   </button>
+  <button type="button" className="mss-finish-challenge-shortcut" onClick={()=>go('spider_config',{spiderChallenge:true,challengeReturn:fromTrainingLab?'lab':challengeReturn,participantId:activeProfileId})}><span className="mss-finish-challenge-shortcut-icon" aria-hidden="true">🕷</span><span><small>CHECKOUT · COMBO</small><strong>SPIDER</strong><em>3 défis solo · 8 araignées · records locaux</em></span><b>JOUER ›</b></button>
   <div className="challenge-unified-tools">
    <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(130px,170px)',gap:8,alignItems:'end'}}><label className="challenge-unified-search"><span>RECHERCHER UN DÉFI</span><input type="search" placeholder="Nom, règle ou catégorie…" value={catalogSearch} onChange={e=>setCatalogSearch(e.target.value)} aria-label="Rechercher un challenge"/></label><GameDifficultyFilter compact value={challengeDifficultyFilter} onChange={setChallengeDifficultyFilter} label="Difficulté des défis" /></div>
    <div className="challenge-unified-filters" role="group" aria-label="Filtrer par catégorie">
