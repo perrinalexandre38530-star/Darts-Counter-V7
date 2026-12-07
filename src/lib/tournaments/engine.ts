@@ -906,7 +906,7 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
           }
           const ids = ordered.map((entry) => entry.id);
           if (consolation.format === "round_robin") {
-            if (!matches.some((m) => m.stageIndex === 2) && ids.length >= 2) {
+            if (!matches.some((m) => m.stageIndex === 2 && m.phase === "repechage") && ids.length >= 2) {
               const repeats = consolation.rounds === 2 ? 2 : 1;
               const schedule = buildRoundRobinSchedule(ids);
               let index = 0;

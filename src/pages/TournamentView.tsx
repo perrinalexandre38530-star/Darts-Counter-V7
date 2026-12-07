@@ -829,6 +829,7 @@ function koTourLabel(roundIndex: number, totalRounds: number) {
 
 function matchPhaseLabel(m: any, viewKind: string, koRoundsCount: number) {
   const phase = String(m?.phase || "");
+  if(phase === "classification") return `Classement · Phase ${Number(m.stageIndex)+1} · Round ${Number(m.roundIndex)+1}`;
   const isGroupLike =
     phase === "groups" || (phase !== "ko" && phase !== "repechage" && phase !== "placement" && typeof m?.groupIndex === "number" && m.groupIndex >= 0);
 
@@ -855,6 +856,7 @@ function matchPhaseLabel(m: any, viewKind: string, koRoundsCount: number) {
 
 function matchPhaseShortLabel(m: any, viewKind: string, koRoundsCount: number) {
   const phase = String(m?.phase || "");
+  if(phase === "classification") return `Classement · Phase ${Number(m.stageIndex)+1} · Round ${Number(m.roundIndex)+1}`;
   const isGroupLike =
     phase === "groups" || (phase !== "ko" && phase !== "repechage" && phase !== "placement" && typeof m?.groupIndex === "number" && m.groupIndex >= 0);
 
@@ -4879,12 +4881,12 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
     const isRep = (m: any) =>
       phaseOf(m) === "repechage" ||
-      stageOf(m) === 2 ||
+      (stageOf(m) === 2 && phaseOf(m) !== "classification" && phaseOf(m) !== "placement") ||
       // compat: certains double_ko ont stageIndex=1 pour losers
       (stageOf(m) === 1 && (tour as any)?.viewKind === "double_ko" && phaseOf(m) === "repechage");
 
     const isGroup = (m: any) => {
-      if (isKo(m) || isRep(m) || phaseOf(m) === "placement") return false;
+      if (isKo(m) || isRep(m) || phaseOf(m) === "placement" || phaseOf(m) === "classification") return false;
       const ph = phaseOf(m);
       const st = stageOf(m);
       // groupe si explicitement groups OU stageIndex=0
@@ -4980,7 +4982,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
   const [matchScope, setMatchScope] = React.useState<"next" | "done" | "all">("next");
   const [matchPage, setMatchPage] = React.useState(0);
   const [matchLayout, setMatchLayout] = React.useState<"list" | "cards">("list");
-  const [matchStage, setMatchStage] = React.useState<"groups" | "ko" | "repechage" | "placement">("groups");
+  const [matchStage, setMatchStage] = React.useState<"groups" | "ko" | "repechage" | "placement" | "classification">("groups");
   const [matchRound, setMatchRound] = React.useState<number | null>(null);
   const [matchGroup, setMatchGroup] = React.useState<number | null>(null);
   // 0=phase, 1=statut, 2=poule (si disponible), 3=round, 4=filtres verrouillés.
@@ -7103,20 +7105,20 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
           {/* MATCHS — filtre progressif : phase -> statut -> poule -> round */}
           {tab === "matches" ? (() => {
-            const phaseChoices = ([ ["groups","POULES"],["ko","PHASES FINALES"],["repechage","CONSOLANTE"],["placement","CLASSEMENT"] ] as const)
-              .filter(([kind])=>kind === 'groups' ? byPhase.groups.length>0 : kind==='ko' ? byPhase.ko.length>0 : kind==='placement' ? byPhase.placement.length>0 : byPhase.rep.length>0);
+            const phaseChoices = ([ ["groups","POULES"],["ko","PHASES FINALES"],["repechage","CONSOLANTE"],["placement","CLASSEMENT"],["classification","LIGUES DE CLASSEMENT"] ] as const)
+              .filter(([kind])=>kind === 'groups' ? byPhase.groups.length>0 : kind==='ko' ? byPhase.ko.length>0 : kind==='placement' ? byPhase.placement.length>0 : kind==='classification'?displayMatches.some(m=>m.phase==='classification'):byPhase.rep.length>0);
             const allPhaseMatches=displayMatches.filter((m:any)=>String(m?.phase||'')===matchStage)
               .filter((m:any)=>!isByeMatch(m)&&!isVoidByeMatch(m));
             const phaseRounds=Array.from(new Set(allPhaseMatches.map((m:any)=>Number(m.roundIndex??0)))).sort((a,b)=>a-b);
             const groupChoices=Array.from(new Set(allPhaseMatches.map((m:any)=>Number(m.groupIndex??-1)))).filter(g=>g>=0).sort((a,b)=>a-b);
-            const roundName=(round:number)=>matchStage==='groups'?`R${round+1}`:matchStage==='placement'?`Tour ${round+1}`:koTourLabel(round,Math.max(1,...phaseRounds.map(r=>r+1)));
+            const roundName=(round:number)=>(matchStage==='groups'||matchStage==='classification')?`R${round+1}`:matchStage==='placement'?`Tour ${round+1}`:koTourLabel(round,Math.max(1,...phaseRounds.map(r=>r+1)));
             const hasGroups=matchStage==='groups'&&groupChoices.length>1;
             const stepRound=hasGroups?3:2;
             const phaseName=phaseChoices.find(([id])=>id===matchStage)?.[1]||'PHASE';
             const statusName=matchScope==='next'?'À JOUER':matchScope==='done'?'TERMINÉS':'TOUS';
             const groupsName=matchGroup===null?'TOUTES':String.fromCharCode(65+matchGroup);
             const roundsName=matchRound===null?'TOUS':roundName(matchRound);
-            const selectPhase=(value:'groups'|'ko'|'repechage'|'placement')=>{setMatchStage(value);setMatchScope('all');setMatchGroup(null);setMatchRound(null);setMatchPage(0);setMatchFilterStep(1);};
+            const selectPhase=(value:'groups'|'ko'|'repechage'|'placement'|'classification')=>{setMatchStage(value);setMatchScope('all');setMatchGroup(null);setMatchRound(null);setMatchPage(0);setMatchFilterStep(1);};
             const selectStatus=(value:'next'|'done'|'all')=>{setMatchScope(value);setMatchGroup(null);setMatchRound(null);setMatchPage(0);setMatchFilterStep(2);};
             const selectGroup=(value:number|null)=>{setMatchGroup(value);setMatchRound(null);setMatchPage(0);setMatchFilterStep(3);};
             const selectRound=(value:number|null)=>{setMatchRound(value);setMatchPage(0);setMatchFilterStep(4);};
@@ -7378,7 +7380,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 </div>
                 <div className="mss-admin-match-controls">
                   <input id="mss-admin-match-search" value={adminMatchQuery} onChange={e=>setAdminMatchQuery(e.target.value)} placeholder="Rechercher joueur, poule, rencontre…" aria-label="Rechercher une rencontre"/>
-                  <select value={adminMatchPhase} onChange={e=>setAdminMatchPhase(e.target.value)} aria-label="Phase"><option value="all">Toutes les phases</option><option value="groups">Poules</option><option value="ko">Phase finale</option><option value="repechage">Consolante</option><option value="placement">Classement</option></select>
+                  <select value={adminMatchPhase} onChange={e=>setAdminMatchPhase(e.target.value)} aria-label="Phase"><option value="all">Toutes les phases</option><option value="groups">Poules</option><option value="ko">Phase finale</option><option value="repechage">Consolante</option><option value="placement">Matchs de classement</option><option value="classification">Ligues de classement</option></select>
                   <select value={adminMatchStatus} onChange={e=>setAdminMatchStatus(e.target.value as any)} aria-label="Statut"><option value="all">Tous les statuts</option><option value="pending">À jouer</option><option value="done">Terminés</option></select>
                 </div>
                 <div className="mss-admin-match-pagination"><span>{adminFilteredMatches.length} rencontre{adminFilteredMatches.length>1?"s":""} · Page {adminMatchPage+1}/{Math.max(1,Math.ceil(adminFilteredMatches.length/24))}</span><div><button type="button" disabled={adminMatchPage===0} onClick={()=>setAdminMatchPage(p=>Math.max(0,p-1))} aria-label="Page précédente">←</button><button type="button" disabled={(adminMatchPage+1)*24>=adminFilteredMatches.length} onClick={()=>setAdminMatchPage(p=>p+1)} aria-label="Page suivante">→</button></div></div>

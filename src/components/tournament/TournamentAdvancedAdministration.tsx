@@ -1,4 +1,5 @@
 import React from 'react';
+import ClassificationStagesPanel from './ClassificationStagesPanel';
 import type { Tournament, TournamentMatch } from '../../lib/tournaments/types';
 import {
   defaultQualifiedSeedCodes, effectiveMatchRules, roundRuleFor, withRoundVictoryRules, withPlacementVictoryRules,
@@ -140,6 +141,7 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
 
   return <section className="mss-admin-advanced" aria-label="Configuration avancée du tournoi">
     <div className="mss-admin-advanced-heading"><strong>CONFIGURATION AVANCÉE DES PHASES</strong><span>Règles par tour · tirages manuels · admissions en consolante</span></div>
+    <ClassificationStagesPanel tournament={tournament} matches={matches} allowed={canChangeDraw&&canChangeRules} busy={busy} onCreate={task=>void apply('Phase de classement',task)} onEditMatch={canEditResults?onEditMatch:undefined}/>
     <div className="mss-admin-phase-switch" role="group" aria-label="Choix de la phase">
       <button type="button" className={phase==='ko'?'active':''} onClick={()=>{setPhase('ko');setRound(0);setPlacementA('');setPlacementB('');}}>PHASE FINALE</button>
       {tournament.repechage?.enabled?<button type="button" className={phase==='repechage'?'active':''} onClick={()=>{setPhase('repechage');setRound(0);setPlacementA('');setPlacementB('');}}>CONSOLANTE</button>:null}

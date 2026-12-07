@@ -16,6 +16,7 @@ export type RoundVictoryRules = {
 };
 
 export function roundRuleFor(tour: Tournament | null | undefined, match: any): Partial<RoundVictoryRules> {
+  if(match?.phase==='classification')return (tour?.stages?.[match.stageIndex] as any)?.matchFormat||{};
   const phase = String(match?.phase || '') as BracketPhase;
   const round = Math.max(0, Number(match?.roundIndex || 0));
   if (phase as string === 'placement') {

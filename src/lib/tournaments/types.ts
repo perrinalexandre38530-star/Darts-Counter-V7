@@ -258,7 +258,7 @@ export type SeedingMode = "random" | "manual" | "by_rating";
 
 export type MatchStatus = "pending" | "playing" | "done";
 
-export type StageRole = "groups" | "ko" | "repechage" | "placement";
+export type StageRole = "groups" | "ko" | "repechage" | "placement" | "classification";
 
 // ✅ 4 types demandés
 export type TournamentViewKind = "single_ko" | "double_ko" | "round_robin" | "groups_ko";
