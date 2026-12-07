@@ -38,11 +38,10 @@ import { selectPhaseFixtures, sortedUniqueRounds } from "../lib/tournaments/pool
 // ============================================
 
 import React from "react";
+import { refreshTournamentProfileSnapshots } from "../lib/tournaments/profileSnapshots";
 import QRCode from "qrcode";
 import MatchDetailCard from "../components/tournament/MatchDetailCard";
 import MatchEvidencePanel from "../components/tournament/MatchEvidencePanel";
-import {ScoreDelegationAdmin,ScoreProposalForMatch} from "../components/tournament/TournamentScoreDelegation";
-import {reviewScoreProposal,type ScoreProposal} from "../lib/tournaments/scoreDelegationClient";
 import type { ScoreCaptureDraft } from "../lib/tournaments/scoreCapture";
 import BackDot from "../components/BackDot";
 import TournamentAdvancedStats from "../components/tournament/TournamentAdvancedStats";
@@ -59,8 +58,9 @@ import { challengeExerciseConfigFromRules, challengeExerciseType, challengeOnlin
 import { startMatch, submitResult, buildInitialMatches } from "../lib/tournaments/engine";
 import { computePoolStandings, type PoolStandingsRules } from "../lib/tournaments/poolStandings";
 import {
+  getTournamentLocalAsync,
   getTournamentLocal,
-  listMatchesForTournamentLocal,
+  listMatchesForTournamentLocalAsync,
   upsertTournamentLocal,
   upsertMatchesForTournamentLocal,
   deleteTournamentLocal,
@@ -2104,7 +2104,6 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const [resultMatch, setResultMatch] = React.useState<TournamentMatch | null>(null);
   const [selectedMatch, setSelectedMatch] = React.useState<TournamentMatch | null>(null);
   const [editingMatch, setEditingMatch] = React.useState<any>(null);
-  const [stagedScoreProposal,setStagedScoreProposal] = React.useState<ScoreProposal|null>(null);
   const [movingMatch, setMovingMatch] = React.useState<any>(null);
   const [editMatchA, setEditMatchA] = React.useState("");
   const [editMatchB, setEditMatchB] = React.useState("");
@@ -2268,11 +2267,12 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   }, [safeMatches]);
 
   const playersById = React.useMemo(() => {
+    const identityTour = sharedEntry || (tour as any)?.__publicSnapshot ? tour : refreshTournamentProfileSnapshots(tour, (store as any)?.profiles || []);
     const out: Record<string, any> = {};
     const sources = [
-      ...((((tour as any)?.players || []) as any[])),
-      ...((((tour as any)?.participants || []) as any[])),
-      ...((((tour as any)?.bots || []) as any[])),
+      ...((((identityTour as any)?.players || []) as any[])),
+      ...((((identityTour as any)?.participants || []) as any[])),
+      ...((((identityTour as any)?.bots || []) as any[])),
     ];
 
     for (const p of sources) {
@@ -2326,7 +2326,7 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
     }
 
     return out;
-  }, [tour]);
+  }, [tour, store, sharedEntry]);
 
   const activeProfileId = String((store as any)?.activeProfileId || "");
   const allProfiles = React.useMemo<any[]>(() => Array.isArray((store as any)?.profiles) ? (store as any).profiles : [], [store]);
@@ -2358,7 +2358,7 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
     if (!Array.isArray(configured)) return true;
     return configured.includes(permission);
   }, [isCompetitionOwner, currentAdminId, adminPermissionMap, readOnlyPublishedLink]);
-  const tournamentPlayers = React.useMemo<any[]>(() => Array.isArray((tour as any)?.players) ? (tour as any).players : [], [tour]);
+  const tournamentPlayers = React.useMemo<any[]>(() => Array.isArray((tour as any)?.players) ? (tour as any).players.map((p:any)=>playersById[String(p.id)] || p) : [], [tour,playersById]);
   const currentTournamentPlayer = React.useMemo<any>(() => tournamentPlayers.find((p:any)=>{
     const pid=String(p?.id||"");
     const uid=String(p?.onlineUserId||"");
@@ -3472,8 +3472,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
     async function load() {
       setLoading(true);
       try {
-        let t:any = await getTournamentLocal(id);
-        let ms:any = await listMatchesForTournamentLocal(id);
+        let t:any = await getTournamentLocalAsync(id);
+        let ms:any = await listMatchesForTournamentLocalAsync(id);
         if (!t) {
           if (String(id).startsWith("tour-public-")) {
             try {
@@ -3579,6 +3579,16 @@ async function createSyntheticHistoryForSimulation(args: any) {
     return ()=>window.clearInterval(timer);
   }, [sharedEntry, isCompetitionAdmin, Boolean(currentTournamentPlayer), tour?.id, (tour as any)?.onlineCompetitionId, isOnlineCompetition]);
 
+  // Persist display identity independently of match results. QR visitors never write.
+  React.useEffect(() => {
+    if (!tour || loading || sharedEntry || !isCompetitionOwner || (tour as any).__publicSnapshot || !getTournamentLocal(String(tour.id))) return;
+    const next = refreshTournamentProfileSnapshots(tour, allProfiles);
+    if (next === tour) return;
+    upsertTournamentLocal(next as any);
+    setTour(next);
+    // Publication uses the existing explicit QR/persist path, not a second concurrent writer.
+  }, [tour, loading, sharedEntry, isCompetitionOwner, allProfiles]);
+
   // ------------------------------------------------------------
   // ✅ PÉTANQUE : charge les scores depuis History via historyMatchId
   // ------------------------------------------------------------
@@ -3626,7 +3636,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
   // ------------------------------------------------------------
   // PERSIST (MERGE + FREEZE META)
   // ------------------------------------------------------------
+  const liveProfilesRef=React.useRef(allProfiles);
+  liveProfilesRef.current=allProfiles;
   const persist = React.useCallback(async (nextTour: Tournament, nextMatches: TournamentMatch[], options?: { allowOrderChanges?: boolean }) => {
+    nextTour=refreshTournamentProfileSnapshots(nextTour,liveProfilesRef.current);
     // 1) merge anti-undefined + verrouillage depuis prev
     const merged = mergeStableMatchMeta(matchesRef.current as any, Array.isArray(nextMatches) ? nextMatches : []);
     // 2) 🔒 override structurel depuis snapshot
@@ -5311,7 +5324,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
         summary: { ...summary, kind:String((tour as any)?.game?.mode || "x01") },
         payload: { kind:String((tour as any)?.game?.mode || "x01"), manualEntry:true,winnerId,scoreA,scoreB,summary },
         meta: { organizerNote:editMatchNote.trim(),scheduledAt:stamp,manualEntry:true,
-          ...(stagedScoreProposal?.matchId===String(editingMatch.id)?{scoreDelegation:{proposalId:stagedScoreProposal.id,submitterId:stagedScoreProposal.submitterId,submittedAt:stagedScoreProposal.createdAt,source:"account-proposal"}}:{}),
           ...(editExternalSource ? {matchConnect:editExternalSource,...(sharedExternalClaim?{matchConnectSharedClaim:publicClaimId}:{})} : {}),
           tournamentId:String((tour as any).id),tournamentMatchId:String(editingMatch.id) },
       };
@@ -5325,28 +5337,11 @@ async function createSyntheticHistoryForSimulation(args: any) {
         organizerNote:editMatchNote.trim(),scheduledAt:stamp,resultData:baseRecord,...(editExternalSource ? {setsA:null,setsB:null} : {})});
       await History.upsert(baseRecord as any);
       await persist(submission.tournament as any,updated as any);
-      // Moderation is recorded only after the organizer actually saves the
-      // score. The API independently checks the published QR snapshot.
-      let moderationNotice="";
-      if(stagedScoreProposal?.matchId===String(editingMatch.id)){
-        if(stagedScoreProposal.scoreA===scoreA && stagedScoreProposal.scoreB===scoreB){
-          try{
-            const published=String((tour as any)?.publicSpectatorId||"");
-            await reviewScoreProposal(published,stagedScoreProposal.id,"accepted");
-            moderationNotice=" Proposition du collaborateur validée.";
-          }catch(error:any){
-            moderationNotice=` Résultat enregistré localement, mais proposition toujours en attente : ${String(error?.message||error)}. Vérifie la synchronisation QR puis valide-la depuis Administration.`;
-          }
-        }else{
-          moderationNotice=" Score corrigé différemment de la proposition : celle-ci reste en attente, à refuser depuis Administration.";
-        }
-      }
-      setStagedScoreProposal(null);
       setEditingMatch(null);
       setSelectedMatch(null);
       const lockedFinal = viewKind === "groups_ko" && String(editingMatch.phase) === "groups" &&
         safeMatches.some((row:any) => row.phase === "ko" && row.status === "done" && !isByeMatch(row));
-      setAdminNotice((lockedFinal ? `Résultat ${aName} ${scoreA} – ${scoreB} ${bName} corrigé. Classement actualisé ; les rencontres finales déjà jouées restent inchangées.` : `Résultat ${aName} ${scoreA} – ${scoreB} ${bName} enregistré. Classements et tableaux recalculés.`)+moderationNotice);
+      setAdminNotice((lockedFinal ? `Résultat ${aName} ${scoreA} – ${scoreB} ${bName} corrigé. Classement actualisé ; les rencontres finales déjà jouées restent inchangées.` : `Résultat ${aName} ${scoreA} – ${scoreB} ${bName} enregistré. Classements et tableaux recalculés.`));
     } catch (error:any) {
       setEditError(String(error?.message || "Impossible d'enregistrer ce résultat."));
       console.error("[TournamentView] Sauvegarde du score :",error);
@@ -5381,7 +5376,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
   const openMatchEditor = (m:any) => {
     if (!isCompetitionAdmin || (!canAdmin("results") && !canAdmin("schedule"))) return;
-    setStagedScoreProposal(null);
     importRequest.current++;
     setEditingMatch(m);
     setEditExternalSource(m?.resultData?.meta?.matchConnect || null);
@@ -5416,26 +5410,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
       } as ManualLegInput;
     }));
     if (oldLegs.length) {setEditVisitsA("");setEditVisitsB("");}
-  };
-  // P35 — Stage a remote proposal as manual data only. It is not a trusted
-  // Match Connect import and cannot skip the existing BO/bracket checks.
-  const stageScoreProposal = (proposal:ScoreProposal) => {
-    if(!isCompetitionOwner || !canAdmin("results"))return;
-    const fixture=(safeMatches as any[]).find(m=>String(m.id)===proposal.matchId);
-    if(!fixture){setAdminNotice("Rencontre introuvable pour la proposition.");return;}
-    if(String(fixture.status)==="done"){
-      setAdminNotice("Ce match est déjà terminé : compare les résultats puis refuse ou clôture la proposition si nécessaire.");return;
-    }
-    openMatchEditor(fixture);
-    setStagedScoreProposal(proposal);
-    setEditExternalSource(null);
-    setEditScoreA(String(proposal.scoreA));setEditScoreB(String(proposal.scoreB));
-    setEditVisitsA(proposal.visitsA || "");setEditVisitsB(proposal.visitsB || "");
-    setEditLegRows(proposal.legs.map(leg=>({...leg})));
-    if(proposal.legs.length){setEditVisitsA("");setEditVisitsB("");}
-    setEditMatchNote(proposal.note||"");
-    setSelectedMatch(null);
-    setAdminNotice("Proposition chargée : contrôle les deux joueurs, le BO, les legs et les volées avant d'enregistrer le résultat.");
   };
   // Photo/CSV recognition always stages a *manual* score. Never label that
   // evidence as a provider-verified or imported Match Connect result.
@@ -7398,10 +7372,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <strong>{title}</strong><small>{description}</small>
                 </button>)}
               </nav> : null}
-              {!isChallengePerformanceCompetition && isCompetitionOwner && adminSection==="access" ? <details className="chv-admin-group" open>
-                <summary>COLLABORATEURS — PROPOSITIONS DE RÉSULTATS</summary>
-                <ScoreDelegationAdmin publicId={String((tour as any)?.publicSpectatorId||"")} matches={safeMatches as any[]} playersById={playersById} onStage={stageScoreProposal}/>
-              </details> : null}
               {!isChallengePerformanceCompetition && adminSection==="matches" ? <section className="mss-admin-cockpit" aria-label="Centre de contrôle du tournoi">
                 <div className="mss-admin-cockpit-title"><div><span>CENTRE DE PILOTAGE</span><h2>Gestion des rencontres</h2></div><div className="mss-admin-cockpit-counter"><strong>{doneMatches.length}</strong><span>terminés</span><strong>{playableMatches.length}</strong><span>à jouer</span></div></div>
                 <div className="mss-admin-shortcuts">
@@ -8005,7 +7975,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
           </div>
 
           {editEntryMode === "result" ? <>
-            {stagedScoreProposal?.matchId===String(editingMatch.id)?<div className="mss-score-delegation-status" role="status">Proposition du compte MSS {stagedScoreProposal.submitterId.slice(0,8)}… chargée. Vérifie chaque donnée : le score ne sera validé qu'après ENREGISTRER, puis synchronisation spectateur.</div>:null}
             <p>Renseigne le score final puis, si tu veux, les scores par volée de chaque joueur pour enrichir les statistiques du tournoi.</p>
             {getTournamentSport(tour)==="darts" && String((tour as any)?.game?.mode || "").toLowerCase()==="x01" && !publicSpectator ? <details className="mss-admin-leg-editor" style={{marginBottom:10}}>
               <summary style={{color:"#ef70b5",fontWeight:900,cursor:"pointer"}}>MSS MATCH CONNECT · Import externe</summary>
@@ -8111,12 +8080,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
             else onOpenResult(selectedMatch);
           }}
           onEditScore={isCompetitionAdmin && canAdmin("results") && !publicSpectator ? () => openMatchEditor(selectedMatch) : undefined}
-          scoreProposalPanel={readOnlyPublicEntry ? <ScoreProposalForMatch
-            key={String(selectedMatch.id)}
-            publicId={String((tour as any)?.publicSpectatorId || (String(id).startsWith("tour-public-") ? id : ""))}
-            match={selectedMatch}
-            names={[playersById[String(selectedMatch.aPlayerId)]?.name||"Joueur A",playersById[String(selectedMatch.bPlayerId)]?.name||"Joueur B"]}
-          /> : undefined}
         />
       ) : null}
 

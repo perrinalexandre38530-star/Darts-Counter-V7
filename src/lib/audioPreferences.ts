@@ -1,10 +1,13 @@
+import { MUSIC_PROVIDERS, parseMusicPlaylist, type MusicProvider, type ExternalMusicProvider } from "./externalMusic";
 import { NAVIGATION_MUSIC_TRACK_IDS, type NavigationMusicTrackId } from "./navigationMusicCatalog";
 
 export type NavigationPlaybackMode = "random" | "ordered";
 export type AudioSfxCategory = "gameplay" | "impact" | "arcade" | "ui";
 
 export type AudioPreferences = {
-  version: 10;
+  version: 11;
+  musicProvider: MusicProvider;
+  externalPlaylists: Partial<Record<ExternalMusicProvider,string>>;
   masterEnabled: boolean;
   navigationMusicEnabled: boolean;
   navigationVolume: number;
@@ -86,6 +89,8 @@ const VERSION_10_DEFAULT_TRACK_IDS: NavigationMusicTrackId[] = NAVIGATION_MUSIC_
 
 export const DEFAULT_AUDIO_PREFERENCES: AudioPreferences = {
   version: 11,
+  musicProvider: "mss",
+  externalPlaylists: {},
   masterEnabled: true,
   navigationMusicEnabled: true,
   navigationVolume: 0.22,
@@ -157,8 +162,16 @@ export function sanitizeAudioPreferences(value: unknown): AudioPreferences {
     ? [...NAVIGATION_MUSIC_TRACK_IDS]
     : storedEnabledTrackIds;
 
+  const externalPlaylists: Partial<Record<ExternalMusicProvider,string>> = {};
+  for(const provider of ["youtube","spotify","deezer"] as const){
+    const playlist=parseMusicPlaylist(provider,raw.externalPlaylists?.[provider]);
+    if(playlist)externalPlaylists[provider]=playlist.url;
+  }
+  const musicProvider= MUSIC_PROVIDERS.includes(raw.musicProvider as MusicProvider) && (raw.musicProvider === "mss" || externalPlaylists[raw.musicProvider as ExternalMusicProvider]) ? raw.musicProvider as MusicProvider : "mss";
   return {
     version: 11,
+    musicProvider,
+    externalPlaylists,
     masterEnabled: raw.masterEnabled !== false,
     navigationMusicEnabled: raw.navigationMusicEnabled !== false,
     navigationVolume: clamp01(raw.navigationVolume, DEFAULT_AUDIO_PREFERENCES.navigationVolume),

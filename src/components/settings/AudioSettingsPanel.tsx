@@ -1,5 +1,6 @@
 import { pickLegacyLocalizedText } from "../../i18n/legacyLocalizedText";
 import React from "react";
+import { MUSIC_PROVIDERS, MUSIC_PROVIDER_NAMES, parseMusicPlaylist, type ExternalMusicProvider } from "../../lib/externalMusic";
 import SplashScreen from "../SplashScreen";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLang } from "../../contexts/LangContext";
@@ -33,6 +34,8 @@ export default function AudioSettingsPanel() {
   const { lang } = useLang();
   const L = React.useCallback((fr: string, en: string, es: string) => pickLegacyLocalizedText(lang, fr, en, es), [lang]);
   const [prefs, setPrefs] = React.useState<AudioPreferences>(() => getAudioPreferences());
+  const [playlistDrafts,setPlaylistDrafts]=React.useState<Partial<Record<ExternalMusicProvider,string>>>(()=>getAudioPreferences().externalPlaylists);
+  const [playlistError,setPlaylistError]=React.useState("");
   const [introEnabled, setIntroEnabledState] = React.useState<boolean>(() => getStartupIntroEnabled());
   const [previewTrackId, setPreviewTrackId] = React.useState<NavigationMusicTrackId | null>(null);
   const previewAudioRef = React.useRef<HTMLAudioElement | null>(null);
@@ -69,7 +72,7 @@ export default function AudioSettingsPanel() {
   }, []);
 
   const previewTrack = React.useCallback((id: NavigationMusicTrackId) => {
-    if (!prefs.masterEnabled) return;
+    if (!prefs.masterEnabled || prefs.musicProvider !== "mss") return;
     if (previewTrackId === id) {
       stopPreview();
       return;
@@ -89,12 +92,12 @@ export default function AudioSettingsPanel() {
     } catch {
       stopPreview();
     }
-  }, [prefs.masterEnabled, prefs.navigationVolume, previewTrackId, stopPreview]);
+  }, [prefs.masterEnabled, prefs.musicProvider, prefs.navigationVolume, previewTrackId, stopPreview]);
 
   React.useEffect(() => {
     if (previewAudioRef.current) previewAudioRef.current.volume = clamp01(prefs.navigationVolume);
-    if (!prefs.masterEnabled) stopPreview();
-  }, [prefs.masterEnabled, prefs.navigationVolume, stopPreview]);
+    if (!prefs.masterEnabled || prefs.musicProvider !== "mss") stopPreview();
+  }, [prefs.masterEnabled, prefs.musicProvider, prefs.navigationVolume, stopPreview]);
 
   const setIntro = (next: boolean) => {
     setIntroEnabledState(next);
@@ -206,6 +209,18 @@ export default function AudioSettingsPanel() {
           <button type="button" onClick={() => patch({ masterEnabled: true })} style={{ minHeight: 50, borderRadius: 15, border: `1px solid ${prefs.masterEnabled ? theme.primary : theme.borderSoft}`, background: prefs.masterEnabled ? `${theme.primary}20` : INNER_BG, color: prefs.masterEnabled ? theme.primary : theme.textSoft, fontSize: 13, fontWeight: 1000, cursor: "pointer" }}>{L("SON ACTIVÉ", "SOUND ON", "SONIDO ACTIVADO")}</button>
           <button type="button" onClick={() => patch({ masterEnabled: false })} style={{ minHeight: 50, borderRadius: 15, border: `1px solid ${!prefs.masterEnabled ? "rgba(255,100,115,.8)" : theme.borderSoft}`, background: !prefs.masterEnabled ? "rgba(255,70,90,.11)" : INNER_BG, color: !prefs.masterEnabled ? "#ff8190" : theme.textSoft, fontSize: 13, fontWeight: 1000, cursor: "pointer" }}>{L("TOUT COUPER", "MUTE ALL", "SILENCIAR TODO")}</button>
         </div>
+      </section>
+
+      <section style={sectionStyle}>
+        {sectionTitle("PLAYLIST", L("Source musicale", "Music source", "Fuente musical"), L("Colle le lien de partage de ta playlist. Le lecteur officiel remplace la musique MSS.", "Paste your playlist share link. The official player replaces MSS music.", "Pega el enlace de tu lista. El reproductor oficial sustituye la música MSS."))}
+        <button type="button" onClick={()=>{stopPreview();patch({musicProvider:"mss"});setPlaylistError("");}} style={{width:"100%",padding:10,color:prefs.musicProvider==="mss"?theme.primary:theme.text,background:INNER_BG,border:`1px solid ${theme.borderSoft}`,borderRadius:10}}>MSS {prefs.musicProvider==="mss"?"✓":""}</button>
+        {MUSIC_PROVIDERS.filter(p=>p!=="mss").map(p=>{const provider=p as ExternalMusicProvider;return <div key={provider} style={{padding:"10px 0",display:"grid",gap:6}}>
+          <b style={{color:prefs.musicProvider===provider?theme.primary:theme.text}}>{MUSIC_PROVIDER_NAMES[provider]} {prefs.musicProvider===provider?"✓":""}</b>
+          <input type="url" aria-label={`${MUSIC_PROVIDER_NAMES[provider]} playlist`} value={playlistDrafts[provider]||""} onChange={e=>setPlaylistDrafts(prev=>({...prev,[provider]:e.target.value}))} placeholder="https://…" style={{width:"100%",boxSizing:"border-box",padding:9,borderRadius:8,border:`1px solid ${theme.borderSoft}`,background:INNER_BG,color:theme.text}}/>
+          <button type="button" onClick={()=>{const parsed=parseMusicPlaylist(provider,playlistDrafts[provider]);if(!parsed){setPlaylistError(L("Lien de playlist non reconnu (utilise le lien complet).","Invalid playlist link (use the full URL).","Enlace no válido (usa la URL completa)."));return;}stopPreview();patch({musicProvider:provider,externalPlaylists:{...prefs.externalPlaylists,[provider]:parsed.url}});setPlaylistError("");}} style={{padding:9,borderRadius:9,border:`1px solid ${theme.primary}66`,background:INNER_BG,color:theme.primary}}>{L("ENREGISTRER ET UTILISER","SAVE AND USE","GUARDAR Y USAR")}</button>
+        </div>})}
+        {playlistError?<div role="alert" style={{color:"#ff8190"}}>{playlistError}</div>:null}
+        <div style={{fontSize:11,color:theme.textSoft}}>{L("Lecture via le lecteur officiel, selon les droits et la connexion au service. Ouvre le bouton musique pour lancer la lecture. Les playlists privées ou les liens courts peuvent nécessiter un accès sur le site d’origine.","Playback uses the official player, subject to access and service restrictions. Open the music button to start. Private playlists or short links may require opening the original service.","La reproducción depende del servicio. Abre el botón de música para empezar. Las listas privadas o enlaces cortos pueden requerir el sitio original.")}</div>
       </section>
 
       <section style={sectionStyle}>
@@ -328,6 +343,8 @@ export default function AudioSettingsPanel() {
           stopPreview();
           const restored = resetAudioPreferences();
           setPrefs(restored);
+          setPlaylistDrafts({});
+          setPlaylistError("");
           setIntroEnabledState(true);
           setStartupIntroEnabled(true);
         }}

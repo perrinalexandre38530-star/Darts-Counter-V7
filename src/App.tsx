@@ -496,6 +496,8 @@ import { getRuntimePlatform } from "./lib/nativePlatform";
 import { installProfilesDiag, profilesDiagIncrement, profilesDiagLog, diffShallow } from "./lib/profilesDiag";
 import { loadBots as loadStoredBots, saveBots as saveStoredBots } from "./lib/bots";
 import { startCrashGuard, crashGuardTrackRender, crashGuardTrackRoute } from "./lib/crashGuard";
+import { refreshTournamentProfileSnapshots } from "./lib/tournaments/profileSnapshots";
+import { listTournamentsLocalAsync, getTournamentLocal, upsertTournamentLocal } from "./lib/tournaments/storeLocal";
 import { getPublicCompetitionIdFromHash } from "./lib/tournaments/publicCompetitionRoute";
 
 // ✅ ROUTES PUBLIQUES STANDALONE
@@ -2748,6 +2750,30 @@ useEffect(() => {
   });
   const loadedStoreScopeRef = React.useRef<string | null>(null);
   const bootStoreLoadedRef = React.useRef(false);
+  // Keep the last known identity in locally owned tournaments even if a profile
+  // is edited and then deleted before the tournament page is reopened.
+  React.useEffect(() => {
+    if (loading || !online?.ready || !bootStoreLoadedRef.current || isThemePreviewFrame || isSamsungTvNativeApp || tab === "tournament_view") return;
+    const scope = getStorageUser();
+    if (loadedStoreScopeRef.current !== scope) return;
+    const profiles = Array.isArray(store.profiles) ? store.profiles : [];
+    if (!profiles.length) return;
+    const ownerIds = new Set([String((store as any).activeProfileId || ""), String(scope || ""), String((online as any)?.user?.id || ""), String((online as any)?.profile?.id || "")].filter(Boolean));
+    const localIds = new Set(profiles.map(p=>String(p.id)));
+    let cancelled=false;
+    void listTournamentsLocalAsync().then(rows=>{
+      if(cancelled || getStorageUser()!==scope) return;
+      for(const row of rows){
+        const current=getTournamentLocal(String(row.id));
+        if(!current || current.__publicSnapshot || current.onlineCompetitionId || String(current.source||"local")!=="local")continue;
+        const owner=String(current.ownerProfileId||""), onlineOwner=String(current.ownerOnlineUserId||"");
+        if(onlineOwner ? !ownerIds.has(onlineOwner) : owner && !localIds.has(owner) && !ownerIds.has(owner))continue;
+        const updated=refreshTournamentProfileSnapshots(current,profiles);
+        if(updated!==current)upsertTournamentLocal(updated);
+      }
+    }).catch(error=>console.warn("[Competition] Synchronisation locale des profils",error));
+    return ()=>{cancelled=true;};
+  }, [store.profiles, (store as any).activeProfileId, loading, online?.ready, organizationUserId, tab, isThemePreviewFrame, isSamsungTvNativeApp]);
   const stabilityPrevActiveRef = React.useRef<any>(null);
   React.useEffect(() => {
     const activeId = String((store as any)?.activeProfileId || "");
