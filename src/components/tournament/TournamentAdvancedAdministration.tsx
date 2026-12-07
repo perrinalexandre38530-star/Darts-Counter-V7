@@ -2,7 +2,7 @@ import React from 'react';
 import ClassificationStagesPanel from './ClassificationStagesPanel';
 import type { Tournament, TournamentMatch } from '../../lib/tournaments/types';
 import {
-  defaultQualifiedSeedCodes, effectiveMatchRules, roundRuleFor, withRoundVictoryRules, withPlacementVictoryRules,
+  defaultQualifiedSeedCodes, effectiveMatchRules, roundRuleFor, withRoundVictoryRules, withPlacementVictoryRules, withBracketMatchRules,
   swapQualifiedSeedCodes, swapOpeningParticipants, swapBracketFeeders, eligibleConsolationPlayers,
   canReseedConsolation, type BracketPhase, type RoundVictoryRules,
 } from '../../lib/tournaments/adminStructure';
@@ -51,6 +51,7 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
   const [placementA,setPlacementA] = React.useState('');
   const [placementB,setPlacementB] = React.useState('');
 
+  React.useEffect(()=>{if(phase==='ko'&&tournament.meta?.replacedClassificationPhases?.ko&&tournament.repechage?.enabled)setPhase('repechage');},[phase,tournament.meta?.replacedClassificationPhases?.ko,tournament.repechage?.enabled]);
   const relevant=React.useMemo(()=>phaseMatches(matches,phase),[matches,phase]);
   const roundNumbers:number[]=React.useMemo(()=>Array.from(new Set<number>(relevant.map(m=>Number(m.roundIndex||0)))).sort((a:number,b:number)=>a-b),[relevant]);
   const roundMatches=React.useMemo(()=>relevant.filter(m=>Number(m.roundIndex)===round).sort((a,b)=>Number(a.orderIndex||0)-Number(b.orderIndex||0)),[relevant,round]);
@@ -143,7 +144,7 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
     <div className="mss-admin-advanced-heading"><strong>CONFIGURATION AVANCÉE DES PHASES</strong><span>Règles par tour · tirages manuels · admissions en consolante</span></div>
     <ClassificationStagesPanel tournament={tournament} matches={matches} allowed={canChangeDraw&&canChangeRules} busy={busy} onCreate={task=>void apply('Phase de classement',task)} onEditMatch={canEditResults?onEditMatch:undefined}/>
     <div className="mss-admin-phase-switch" role="group" aria-label="Choix de la phase">
-      <button type="button" className={phase==='ko'?'active':''} onClick={()=>{setPhase('ko');setRound(0);setPlacementA('');setPlacementB('');}}>PHASE FINALE</button>
+      {!tournament.meta?.replacedClassificationPhases?.ko&&<button type="button" className={phase==='ko'?'active':''} onClick={()=>{setPhase('ko');setRound(0);setPlacementA('');setPlacementB('');}}>PHASE FINALE</button>}
       {tournament.repechage?.enabled?<button type="button" className={phase==='repechage'?'active':''} onClick={()=>{setPhase('repechage');setRound(0);setPlacementA('');setPlacementB('');}}>CONSOLANTE</button>:null}
     </div>
     {tournament.repechage?.enabled&&phase==='repechage'?<section className="mss-admin-advanced-panel">
@@ -192,6 +193,7 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
           {roundMatches.map((match,index)=><div className="mss-admin-advanced-fixture" key={String(match.id)}>
             <strong>Match {index+1} {manualMatch(match)?'· joué':''}</strong>
             <div className="mss-admin-advanced-fixture-sides">{renderSide(match,'a',index)}<span>VS</span>{renderSide(match,'b',index)}</div>
+            <div className="mss-admin-advanced-rules"><label>BO individuel<select disabled={!canChangeRules||busy||match.status!=='pending'} value={effectiveMatchRules(tournament,match).bestOf} onChange={e=>void apply('Format individuel',()=>({tournament:withBracketMatchRules(tournament,match,{bestOf:Number(e.target.value)}),matches}))}>{[1,3,5,7,9,11,13,15].map(n=><option key={n} value={n}>BO{n}</option>)}</select></label><label>Unité<select disabled={!canChangeRules||busy||match.status!=='pending'} value={effectiveMatchRules(tournament,match).unit} onChange={e=>void apply('Unité individuelle',()=>({tournament:withBracketMatchRules(tournament,match,{unit:e.target.value as 'legs'|'sets'}),matches}))}><option value="legs">Legs</option><option value="sets">Sets</option></select></label>{tournament.meta?.bracketMatchVictoryRules?.[match.id]&&<button type="button" disabled={!canChangeRules||busy||match.status!=='pending'} onClick={()=>void apply('Format du tour restauré',()=>({tournament:withBracketMatchRules(tournament,match,null),matches}))}>Rétablir les règles du tour</button>}</div>
           </div>)}
         </div>
       </>}

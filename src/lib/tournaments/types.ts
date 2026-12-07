@@ -312,6 +312,8 @@ export type TournamentStage = {
   // poules (round robin)
   groups?: number; // nb de poules (si absent => 1 poule)
   qualifiersPerGroup?: number; // nb qualifiés par poule vers stage suivant
+  carriedPoints?: Record<string, number>;
+  carryPercent?: number;
   standingsRules?: import("./poolStandings").PoolStandingsRules; // classement/points/départage avant qualification KO
   drawMode?: "random" | "by_level" | "manual";
   groupAssignments?: string[][]; // validated before match generation

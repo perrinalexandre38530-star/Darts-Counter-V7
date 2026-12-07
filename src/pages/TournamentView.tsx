@@ -38,6 +38,11 @@ import { selectPhaseFixtures, sortedUniqueRounds } from "../lib/tournaments/pool
 // ============================================
 
 import React from "react";
+import {canEditClassificationFixture,editClassificationFixture,deleteClassificationFixture} from "../lib/tournaments/adminFixture";
+import TournamentIdentityEditor from "../components/tournament/TournamentIdentityEditor";
+import ClassificationStagesView from "../components/tournament/ClassificationStagesView";
+import {autoClassificationPlans} from "../lib/tournaments/plannedClassification";
+import {classificationStages} from "../lib/tournaments/classificationStages";
 import { refreshTournamentProfileSnapshots } from "../lib/tournaments/profileSnapshots";
 import QRCode from "qrcode";
 import MatchDetailCard from "../components/tournament/MatchDetailCard";
@@ -495,13 +500,13 @@ function Icon({ name, color = THEME }: any) {
 -------------------------- */
 function NeonTopTabsIconsOnly({ tabs, activeKey, onChange }: any) {
   const iconMap: Record<string, string> = {
-    home: "home", pools: "pools", standings: "standings",
+    phases: "pools", home: "home", pools: "pools", standings: "standings",
     bracket: "bracket", matches: "matches", repechage: "repechage",
     linked: "results", stats: "stats", admin: "admin", spectator: "qrcode",
     objectives: "target", my: "user", archive: "archive",
   };
   const labels: Record<string, string> = {
-    home: "Accueil", pools: "Poules", standings: "Classement",
+    phases: "Phases", home: "Accueil", pools: "Poules", standings: "Classement",
     bracket: "Tableau", matches: "Matchs", repechage: "Repêchage",
     linked: "Résultats", stats: "Statistiques", admin: "Gestion", spectator: "Spectateur",
     objectives: "Objectifs", my: "Jouer", archive: "Archives",
@@ -3642,6 +3647,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
   liveProfilesRef.current=allProfiles;
   const persist = React.useCallback(async (nextTour: Tournament, nextMatches: TournamentMatch[], options?: { allowOrderChanges?: boolean }) => {
     nextTour=refreshTournamentProfileSnapshots(nextTour,liveProfilesRef.current);
+    if(!(nextTour as any).__publicSnapshot && nextTour.meta?.plannedClassificationStages?.length){
+      try { const activated=autoClassificationPlans(nextTour,nextMatches);nextTour=activated.tournament;nextMatches=activated.matches; }
+      catch(error){setShareNotice(`Transition de phase non effectuée : ${String((error as any)?.message||error)}. Les scores sont conservés.`);}
+    }
     // 1) merge anti-undefined + verrouillage depuis prev
     const merged = mergeStableMatchMeta(matchesRef.current as any, Array.isArray(nextMatches) ? nextMatches : []);
     // 2) 🔒 override structurel depuis snapshot
@@ -4877,7 +4886,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const phaseOf = (m: any) => String(m?.phase || "");
     const stageOf = (m: any) => (typeof m?.stageIndex === "number" ? m.stageIndex : -1);
 
-    const isKo = (m: any) => phaseOf(m) === "ko" || (stageOf(m) === 1 && phaseOf(m) !== "repechage" && phaseOf(m) !== "placement");
+    const isKo = (m: any) => phaseOf(m) === "ko" || (stageOf(m) === 1 && phaseOf(m) !== "repechage" && phaseOf(m) !== "placement" && phaseOf(m) !== "classification");
 
     const isRep = (m: any) =>
       phaseOf(m) === "repechage" ||
@@ -4912,7 +4921,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
   const groupsMeta = React.useMemo(() => Math.max(1, Number((tour as any)?.stages?.[0]?.groups || 1)), [tour]);
 
-  const TABS = React.useMemo(() => {
+  const baseTabs = React.useMemo(() => {
     if (publicSpectator) {
       if (isChallengePerformanceCompetition) return ["home", "objectives", "standings", "stats", ...((competitionLifecycleStatus==="finished"||competitionLifecycleStatus==="archived")?["archive"]:[])];
       if (viewKind === "single_ko") return ["home", "matches", "bracket", "stats", "spectator"];
@@ -4929,6 +4938,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
     return ["home", "matches", "pools", "standings", "bracket", "stats", "linked", ...admin, "spectator"];
   }, [viewKind, repechageEnabled, isCompetitionAdmin, isChallengePerformanceCompetition, publicSpectator, currentTournamentPlayer, competitionLifecycleStatus]);
 
+  const mainBracketReplaced = !!tour?.meta?.replacedClassificationPhases?.ko;
+  const hasClassification = !!tour && classificationStages(tour).length > 0;
+  const TABS = baseTabs.filter(key=>key!=="bracket"||!mainBracketReplaced||repechageEnabled);
+  if(hasClassification&&!isChallengePerformanceCompetition) TABS.splice(Math.max(0,TABS.indexOf("standings")+1),0,"phases");
   const [tab, setTab] = React.useState<string>("home");
   React.useEffect(() => {
     if (!TABS.includes(tab)) {
@@ -4941,6 +4954,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
   }, [TABS.join("|")]);
 
   const tabLabel: Record<string, string> = {
+    phases: "Phases",
     home: "Accueil",
     matches: "Matchs",
     pools: "Poules",
@@ -5302,6 +5316,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
       const stamp = editMatchDate ? new Date(editMatchDate).getTime() : null;
       if (editMatchDate && !Number.isFinite(stamp)) throw new Error("Date de match invalide.");
       const scoreChanged = Number(editingMatch.scoreA) !== scoreA || Number(editingMatch.scoreB) !== scoreB;
+      if(scoreChanged && classificationStages(tour).some(x=>x.s.sourceStageIndex===editingMatch.stageIndex)) throw new Error("Cette phase alimente déjà un classement : la modification du score est bloquée pour préserver ses participants.");
       const correctionReady = prepareMatchResultCorrection(safeMatches as any[], String(editingMatch.id), winnerId, viewKind, scoreChanged);
       const nowStamp = Date.now();
       const aName = playersById[aId]?.name || "Joueur A";
@@ -5358,6 +5373,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     setEditBusy(true);
     setEditError("");
     try {
+      if(classificationStages(tour).some(x=>x.s.sourceStageIndex===editingMatch.stageIndex)) throw new Error("Cette phase alimente déjà un classement : réouverture bloquée.");
       const correctionReady = prepareMatchResultCorrection(safeMatches as any[], String(editingMatch.id), "", viewKind, true);
       const next = correctionReady.map((row:any) => String(row.id)!==String(editingMatch.id) ? row : {
         ...row,status:"pending",winnerId:null,historyMatchId:null,resultData:null,
@@ -5453,13 +5469,16 @@ async function createSyntheticHistoryForSimulation(args: any) {
       return;
     }
     const groupMatch=String(editingMatch.phase)==="groups" && String(editingMatch.status)==="pending";
+    const classificationMatch=editingMatch.phase==="classification" && (editMatchA!==editingMatch.aPlayerId || editMatchB!==editingMatch.bPlayerId);
+    let sourceMatches=safeMatches;
+    if(classificationMatch){try{sourceMatches=editClassificationFixture(tour,safeMatches,editingMatch.id,editMatchA,editMatchB);}catch(e){setEditError(String(e?.message||e));return;}}
     if (groupMatch && (!editMatchA || !editMatchB || editMatchA===editMatchB)) {
       window.alert("Sélectionne deux participants différents."); return;
     }
     const stamp=editMatchDate ? new Date(editMatchDate).getTime() : null;
     if (editMatchDate && !Number.isFinite(stamp)) {window.alert("Date invalide.");return;}
     const now=Date.now();
-    const updated=(safeMatches as any[]).map(row=>String(row.id)!==String(editingMatch.id)?row:{...row,
+    const updated=(sourceMatches as any[]).map(row=>String(row.id)!==String(editingMatch.id)?row:{...row,
       ...(groupMatch?{aPlayerId:editMatchA,bPlayerId:editMatchB}:{}),
       organizerNote:editMatchNote.trim(),scheduledAt:stamp,updatedAt:now});
     try {
@@ -6415,7 +6434,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 <button key={key} type="button" className={`mss-competition-side-link${tab === key ? " is-active" : ""}`}
                   aria-current={tab === key ? "page" : undefined}
                   onClick={() => {setTab(key); if(key === "standings") setStandingsScope("overall");}}>
-                  <Icon name={({home:"home",matches:"matches",pools:"pools",standings:"standings",bracket:"bracket",linked:"results",repechage:"repechage",stats:"stats",admin:"admin",spectator:"qrcode",archive:"archive",objectives:"target",my:"play"} as Record<string,string>)[key] || "home"} color={tab === key ? "#ffd782" : "#b0c1d3"}/>
+                  <Icon name={({phases:"pools",home:"home",matches:"matches",pools:"pools",standings:"standings",bracket:"bracket",linked:"results",repechage:"repechage",stats:"stats",admin:"admin",spectator:"qrcode",archive:"archive",objectives:"target",my:"play"} as Record<string,string>)[key] || "home"} color={tab === key ? "#ffd782" : "#b0c1d3"}/>
                   <span>{tabLabel[key] || key}</span>
                 </button>
               ))}
@@ -6433,7 +6452,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             <button type="button" key={`spectator-${key}`} role="tab" aria-selected={tab === key}
               className={`mss-spectator-mobile-tab${tab === key ? " is-active" : ""}`}
               onClick={() => setTab(key)}>
-              <Icon name={({home:"home",matches:"matches",pools:"pools",standings:"standings",bracket:"bracket",stats:"stats",spectator:"qrcode",linked:"results"} as Record<string,string>)[key] || "home"} color={tab === key ? "#ffd782" : "#b0c1d3"}/>
+              <Icon name={({phases:"pools",home:"home",matches:"matches",pools:"pools",standings:"standings",bracket:"bracket",stats:"stats",spectator:"qrcode",linked:"results"} as Record<string,string>)[key] || "home"} color={tab === key ? "#ffd782" : "#b0c1d3"}/>
               <span>{tabLabel[key] || key}</span>
             </button>
           ))}
@@ -6731,7 +6750,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
               <div className="mss-comp-tournament-phase-picker mss-comp-fixture-phase-picker" role="tablist" aria-label="Phases et rencontres">
                 <button type="button" role="tab" className={poolFixtureStage === "groups" ? "active" : ""}
                   aria-selected={poolFixtureStage === "groups"} onClick={() => {setPoolFixtureStage("groups");setPoolFixturePage(0);}}>POULES</button>
-                {viewKind === "groups_ko" || byPhase.ko.length > 0 ? (
+                {(!mainBracketReplaced && viewKind === "groups_ko") || byPhase.ko.length > 0 ? (
                   <button type="button" role="tab" className={poolFixtureStage === "ko" ? "active" : ""}
                     aria-selected={poolFixtureStage === "ko"} onClick={() => {setPoolFixtureStage("ko");setPoolFixturePage(0);}}>PHASE FINALE</button>
                 ) : null}
@@ -6742,7 +6761,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
               </div>
               <div className="mss-comp-round-workspace mss-comp-fixture-workspace">
                 {(() => {
-                  const stage = poolFixtureStage === "repechage" && !repechageEnabled ? "groups" : poolFixtureStage;
+                  const stage = (poolFixtureStage === "repechage" && !repechageEnabled)||(poolFixtureStage === "ko" && mainBracketReplaced) ? "groups" : poolFixtureStage;
                   const stageMatches = stage === "groups" ? (rrMatchesByGroup[activeGroupIdx] || [])
                     : stage === "ko" ? byPhase.ko : byPhase.rep;
                   const allMatches = selectPhaseFixtures(stageMatches.filter((m:any)=>!isByeMatch(m) && !isVoidByeMatch(m)));
@@ -6972,6 +6991,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
             </Card>
           ) : null}
 
+          {tab === "phases" && tour ? <Card title="" subtitle="" accent={TAB_COLORS.standings} icon=""><ClassificationStagesView key={tour.id} tournament={tour} matches={displayMatches} playerName={id=>playersById[id]?.name||id} showStandings={!publicSpectator||tour.publicView?.showStandings!==false} renderMatch={m=>renderMatchCard(m,TAB_COLORS.matches,{manageActions:true})}/></Card>:null}
+
           {/* STANDINGS */}
           {tab === "standings" ? (
             <Card title={isChallengePerformanceCompetition?"Classement général":"Classement"} subtitle={isChallengePerformanceCompetition?"Points acquis par objectif.":""} accent={TAB_COLORS.standings} icon={<Icon name="standings" color={TAB_COLORS.standings}/>}>
@@ -7052,12 +7073,12 @@ async function createSyntheticHistoryForSimulation(args: any) {
               ) : (
                 <div className="mss-comp-tournament-bracket-workspace">
                   <div className="mss-comp-tournament-phase-picker" role="tablist" aria-label="Phase du tableau">
-                    <button type="button" role="tab" className={bracketPhase === "ko" ? "active" : ""}
-                      aria-selected={bracketPhase === "ko"} onClick={() => setBracketPhase("ko")}>PHASE FINALE</button>
+                    {!mainBracketReplaced&&<button type="button" role="tab" className={bracketPhase === "ko" ? "active" : ""}
+                      aria-selected={bracketPhase === "ko"} onClick={() => setBracketPhase("ko")}>PHASE FINALE</button>}
                     {repechageEnabled ? <button type="button" role="tab" className={bracketPhase === "repechage" ? "active" : ""}
                       aria-selected={bracketPhase === "repechage"} onClick={() => setBracketPhase("repechage")}>{viewKind === "double_ko" ? "REPÊCHAGE" : "CONSOLANTE"}</button> : null}
                   </div>
-                  {bracketPhase === "ko" || !repechageEnabled ? (
+                  {!mainBracketReplaced && (bracketPhase === "ko" || !repechageEnabled) ? (
                     <div className="mss-comp-tournament-bracket-section">
                       <div className="mss-comp-match-layout-switch mss-comp-bracket-views" role="group" aria-label="Affichage de la phase finale">
                         <button className={bracketSub === "view" ? "active" : ""} type="button" aria-label="Arbre avec médaillons" title="Arbre avec médaillons" onClick={() => setBracketSub("view")}><Icon name="bracket" color="#ffcf73"/></button>
@@ -7372,7 +7393,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <button type="button" onClick={()=>setTab("matches")}><Icon name="matches" color="#ffcf73"/> Calendrier</button>
                   <button type="button" onClick={()=>setTab("standings")}><Icon name="standings" color="#ffcf73"/> Classements</button>
                   {TABS.includes("pools") ? <button type="button" onClick={()=>{setPoolFixtureStage("groups");setPoolFixturePage(0);setTab("pools");}}><Icon name="pools" color="#ffcf73"/> Poules</button> : null}
-                  {TABS.includes("pools") && (viewKind === "groups_ko" || byPhase.ko.length > 0) ? <button type="button" onClick={()=>{setPoolFixtureStage("ko");setPoolFixturePage(0);setTab("pools");}}><Icon name="bracket" color="#ffcf73"/> Phase finale</button> : null}
+                  {TABS.includes("pools") && ((!mainBracketReplaced && viewKind === "groups_ko") || byPhase.ko.length > 0) ? <button type="button" onClick={()=>{setPoolFixtureStage("ko");setPoolFixturePage(0);setTab("pools");}}><Icon name="bracket" color="#ffcf73"/> Phase finale</button> : null}
                   {TABS.includes("pools") && repechageEnabled ? <button type="button" onClick={()=>{setPoolFixtureStage("repechage");setPoolFixturePage(0);setTab("pools");}}><Icon name="repechage" color="#ffcf73"/> Consolante</button> : null}
                   <button type="button" onClick={()=>setTab("bracket")}><Icon name="bracket" color="#ffcf73"/> Arbres des tableaux</button>
                   <button type="button" onClick={()=>setTab("stats")}><Icon name="stats" color="#ffcf73"/> Statistiques</button>
@@ -7426,6 +7447,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                   <b style={{color:"#ffcf57",fontSize:11}}>IDENTITÉ & ÉTAT</b>
                   <label style={{display:"grid",gap:5,marginTop:9,fontSize:8.5,opacity:.8}}>Nom de la compétition<input value={adminDraftName || String((tour as any)?.name||"")} onChange={e=>setAdminDraftName(e.target.value)} style={{height:38,borderRadius:11,border:"1px solid rgba(255,255,255,.14)",background:"#070b11",color:"#fff",padding:"0 10px",fontWeight:900}}/></label>
                   <div style={{display:"grid",gridTemplateColumns:"1fr",gap:7,marginTop:8}}><button disabled={!canAdmin("identity")} onClick={()=>saveTournamentAdmin({name:(adminDraftName||String((tour as any)?.name||"")).trim()||String((tour as any)?.name||"")},false,"identity")} style={{minHeight:36,borderRadius:10,border:"1px solid rgba(255,207,87,.35)",background:"rgba(72,52,7,.92)",color:"#fff",fontWeight:1000}}>ENREGISTRER LE NOM</button></div>
+                  {canAdmin("identity") ? <TournamentIdentityEditor key={tour.id} tour={tour} logo={tournamentLogoSrc} cover={tournamentCoverSrc} canAttach={isCompetitionOwner} onSave={patch=>saveTournamentAdmin(patch,false,"identity")}/> : null}
                 </section>
                 </details> : null}
                 {!isChallengePerformanceCompetition && adminSection==="rules" ? <details className="chv-admin-group">
@@ -8029,15 +8051,16 @@ async function createSyntheticHistoryForSimulation(args: any) {
             <label>Note organisateur<input value={editMatchNote} onChange={e=>setEditMatchNote(e.target.value)} maxLength={140} placeholder="Informations utiles sur cette rencontre"/></label>
           </> : <>
             <p>Planifie la rencontre et ajuste les participants si le match n’a pas encore été joué.</p>
-            {String(editingMatch.phase)==="groups" && String(editingMatch.status)!=="done" ? <div className="mss-comp-match-edit-participants">
+            {((String(editingMatch.phase)==="groups" && String(editingMatch.status)==="pending") || canEditClassificationFixture(tour,editingMatch,safeMatches)) ? <div className="mss-comp-match-edit-participants">
               {([ ["Joueur A",editMatchA,setEditMatchA], ["Joueur B",editMatchB,setEditMatchB] ] as any[]).map(([label,value,setter])=><label key={label}>{label}<select value={value} onChange={e=>setter(e.target.value)}>
-                {(rrPlayersByGroup[Number(editingMatch.groupIndex)||0] || []).map((pid:string)=><option key={pid} value={pid}>{playersById[pid]?.name || pid}</option>)}
+                {(editingMatch.phase==="classification" ? tour.stages[editingMatch.stageIndex]?.groupAssignments?.[editingMatch.groupIndex??0]||[] : rrPlayersByGroup[Number(editingMatch.groupIndex)||0] || []).map((pid:string)=><option key={pid} value={pid}>{playersById[pid]?.name || pid}</option>)}
               </select></label>)}
             </div> : null}
             <label>Date et heure prévues <input type="datetime-local" value={editMatchDate} onChange={e=>setEditMatchDate(e.target.value)}/></label>
             <label>Note organisateur<input value={editMatchNote} onChange={e=>setEditMatchNote(e.target.value)} maxLength={140} placeholder="Informations utiles sur cette rencontre"/></label>
           </>}
           {editEntryMode === "result" && String(editingMatch.status)==="done" && canAdmin("results") ? <button type="button" className="mss-admin-reset-result" disabled={editBusy} onClick={()=>void reopenTournamentMatch()}>RÉINITIALISER LE RÉSULTAT · REMETTRE À JOUER</button> : null}
+          {editEntryMode==="schedule" && canAdmin("schedule") && canEditClassificationFixture(tour,editingMatch,safeMatches) ? <button type="button" disabled={editBusy} onClick={async()=>{if(!window.confirm("Retirer cette rencontre du calendrier et du classement ?"))return;try{await persist(tour,deleteClassificationFixture(tour,safeMatches,editingMatch.id));setEditingMatch(null);setAdminNotice("Rencontre retirée.");}catch(e){setEditError(String(e?.message||e));}}}>SUPPRIMER LA RENCONTRE</button>:null}
           <div className="mss-comp-match-edit-buttons"><button type="button" disabled={editBusy} onClick={()=>setEditingMatch(null)}>Annuler</button><button type="button" disabled={editBusy} onClick={()=>void saveEditedMatch()}>{editBusy?"ENREGISTREMENT…":editEntryMode === "result" ? "VALIDER LE RÉSULTAT" : "Enregistrer"}</button></div>
         </section>
       </div> : null}

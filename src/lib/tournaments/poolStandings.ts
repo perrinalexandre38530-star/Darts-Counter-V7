@@ -48,12 +48,13 @@ export function computePoolStandings(
   playerIds: string[],
   matches: Array<Pick<TournamentMatch,"aPlayerId"|"bPlayerId"|"winnerId"|"status"|"scoreA"|"scoreB">>,
   settings?: Partial<PoolStandingsRules> | null,
+  carriedPoints?: Record<string, number>,
 ): PoolStandingRow[] {
   const cfg = normalizePoolStandingsRules(settings);
   const rows = new Map<string, PoolStandingRow>();
   const eligible = new Set(playerIds.map(String));
   for (const id of eligible) {
-    rows.set(id, { id, played: 0, wins: 0, draws: 0, losses: 0, points: 0, scored: 0, conceded: 0 });
+    rows.set(id, { id, played: 0, wins: 0, draws: 0, losses: 0, points: Number.isFinite(carriedPoints?.[id]) ? carriedPoints![id] : 0, scored: 0, conceded: 0 });
   }
 
   const completed: Array<{a:string;b:string;winner:string;sa:number;sb:number}> = [];

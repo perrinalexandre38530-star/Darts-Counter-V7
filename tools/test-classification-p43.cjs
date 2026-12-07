@@ -1,0 +1,27 @@
+const fs=require('fs'),assert=require('node:assert/strict'),ts=require('typescript');
+require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,f);
+const {activateClassificationPlans,validateClassificationPlans}=require('../src/lib/tournaments/plannedClassification.ts');
+const {createTournamentDraft,buildInitialMatches,submitResult,reseedConsolation}=require('../src/lib/tournaments/engine.ts');
+const {DEFAULT_POOL_STANDINGS_RULES:rules}=require('../src/lib/tournaments/poolStandings.ts');
+let players=Array.from({length:16},(_,i)=>({id:`p${i}`,name:`J${i}`}));let t=createTournamentDraft({name:'P42',source:'local',viewKind:'groups_ko',players,game:{mode:'x01',rules:{bestOf:3}},stages:[{id:'p',type:'round_robin',groups:4,qualifiersPerGroup:2,drawMode:'manual',groupAssignments:Array.from({length:4},(_,i)=>players.slice(i*4,i*4+4).map(p=>p.id))},{id:'k',type:'single_elimination',role:'ko'}],repechage:{enabled:true,format:'single_elim'},meta:{}});let ms=buildInitialMatches(t);
+for(const m of ms.filter(m=>m.phase==='groups'&&m.status!=='done'))({tournament:t,matches:ms}=submitResult({tournament:t,matches:ms,matchId:m.id,winnerId:m.aPlayerId,scoreA:2,scoreB:0,historyMatchId:null}));
+const cfg={name:'OR',sourceStageIndex:0,minRank:1,maxRank:2,groups:1,rounds:2,bestOf:5,unit:'legs',rules,replace:'ko'};
+
+const plans=[cfg,{...cfg,name:'ARGENT',minRank:3,maxRank:4,replace:'repechage',rounds:1}];
+t={...t,meta:{...t.meta,plannedClassificationStages:plans}};
+assert.equal(validateClassificationPlans(plans,[4,4,4,4],true,false),'');
+assert.ok(validateClassificationPlans([cfg,cfg],[4,4,4,4],true,false));
+assert.ok(validateClassificationPlans([{...cfg,groups:5}],[4,4,4,4],true,false));
+assert.ok(validateClassificationPlans(plans,[4,4,4,4],false,false));
+const before=JSON.stringify({t,ms});
+assert.throws(()=>activateClassificationPlans(t,ms.map(m=>m.phase==='repechage'?{...m,status:'playing'}:m)));
+assert.equal(JSON.stringify({t,ms}),before);
+assert.throws(()=>activateClassificationPlans(t,ms.map(m=>m.phase==='groups'?{...m,status:'pending'}:m)));
+const r=activateClassificationPlans(t,ms,123);
+assert.equal(r.matches.filter(m=>m.phase==='classification').length,84);
+assert.equal(r.matches.filter(m=>m.phase==='ko'||m.phase==='repechage').length,0);
+assert.deepEqual(r.matches.filter(m=>m.phase==='groups'),ms.filter(m=>m.phase==='groups'));
+assert.equal(r.tournament.meta.plannedClassificationStages.length,0);
+assert.throws(()=>activateClassificationPlans(r.tournament,r.matches));
+assert.equal(JSON.stringify({t,ms}),before);
+console.log('PASS P43: validation, activation after qualifications, atomic replacement, preserved scores, duplicate prevention');

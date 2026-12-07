@@ -474,6 +474,7 @@ function buildDoubleElimBracket(opts: {
 -------------------------------------------- */
 
 export function buildInitialMatches(tour: Tournament): TournamentMatch[] {
+  if((tour.stages||[]).some(s=>s.role==='classification')) throw new Error("Une compétition multiphase ne peut pas être régénérée intégralement.");
   const t = now();
   const tournamentId = tour.id;
   const players = (tour.players || []).map((p) => String(p.id)).filter(Boolean);
@@ -627,7 +628,7 @@ export function buildInitialMatches(tour: Tournament): TournamentMatch[] {
     const koSize = pow2Ceil(groups * qualifiers);
     const koSlots: string[] = Array.from({ length: koSize }, () => TBD);
 
-    out.push(
+    if (!tour.meta?.replacedClassificationPhases?.ko) out.push(
       ...buildSingleElimBracket({
         tournamentId,
         stageIndex: 1,
@@ -832,7 +833,7 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
           qualifiersIds.push(...qualifiedByGroup[g]);
         }
 
-        const koR0 = matches.filter((m) => m.stageIndex === 1 && m.roundIndex === 0)
+        const koR0 = matches.filter((m) => m.phase === "ko" && m.stageIndex === 1 && m.roundIndex === 0)
           .sort((a,b) => a.orderIndex - b.orderIndex);
         // Placement croisé des qualifiés : vainqueur de poule contre second
         // d'une AUTRE poule, et pas de revanche immédiate intra-poule.
@@ -870,7 +871,7 @@ function applyAutoProgress(tour: Tournament, matches: TournamentMatch[]) {
           }
         }
 
-        if (consolation?.enabled) {
+        if (consolation?.enabled && !tour.meta?.replacedClassificationPhases?.repechage) {
           // Tous les rangs admissibles sont pris en compte, même le 5e joueur
           // d'une poule à 5. Possibilité de sélectionner explicitement les rangs.
           const selectedIds = eligibleConsolationPlayers(allGroupStandings,qualifiers,consolation||{});
@@ -1052,6 +1053,7 @@ export function submitResult(opts: {
 /** Recalcule les inscriptions de consolante après une modification d'administration.
  * Les résultats humains restent intouchables ; les BYE automatiques sont rejoués. */
 export function reseedConsolation(tour:Tournament, existing:TournamentMatch[]):TournamentMatch[] {
+  if(tour.meta?.replacedClassificationPhases?.repechage) throw new Error("La consolante a été remplacée par une phase de classement.");
   if(!canReseedConsolation(existing)) throw new Error('La consolante comporte des matchs joués. Corrige/rouvre-les avant de changer les admis.');
   if (tour.viewKind !== 'groups_ko') throw new Error('Reconstruction réservée aux tournois avec poules.');
   const pools=existing.filter(m=>m.phase==='groups');

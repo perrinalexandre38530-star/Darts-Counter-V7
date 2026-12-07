@@ -23,6 +23,8 @@ export function roundRuleFor(tour: Tournament | null | undefined, match: any): P
     const custom = (tour as any)?.meta?.placementVictoryRules?.[String(match?.id || '')];
     if (custom && typeof custom === 'object') return custom;
   }
+  const individual = (tour as any)?.meta?.bracketMatchVictoryRules?.[String(match?.id || '')];
+  if ((phase === 'ko' || phase === 'repechage') && individual) return individual;
   const value = (tour as any)?.meta?.roundVictoryRules?.[phase]?.[String(round)];
   return value && typeof value === 'object' ? value : {};
 }
@@ -234,4 +236,18 @@ export function withPlacementVictoryRules(tour: Tournament, match: TournamentMat
   withRoundVictoryRules(tour, 'ko', 0, next);
   const meta = (tour as any).meta || {};
   return {...tour, meta:{...meta, placementVictoryRules:{...meta.placementVictoryRules,[match.id]:next}}, updatedAt:Date.now()};
+}
+
+/** Override a single unplayed bracket fixture, without changing its feeders. */
+export function withBracketMatchRules(tour: Tournament, match: TournamentMatch, patch: Partial<RoundVictoryRules> | null): Tournament {
+  if (!['ko','repechage'].includes(String(match.phase)) || match.status !== 'pending' || match.winnerId || match.startedAt || match.startedBy || match.historyMatchId || match.sessionId || (match as any).resultData || [match.scoreA,match.scoreB,match.legsA,match.legsB,match.setsA,match.setsB].some(v=>v!=null)) throw new Error('Rencontre commencée ou résultat protégé.');
+  const meta = tour.meta || {};
+  const overrides = {...meta.bracketMatchVictoryRules};
+  if (patch === null) delete overrides[match.id];
+  else {
+    const next = {...effectiveMatchRules(tour,match),...patch};
+    withRoundVictoryRules(tour,'ko',0,next);
+    overrides[match.id]=next;
+  }
+  return {...tour,meta:{...meta,bracketMatchVictoryRules:overrides},updatedAt:Date.now()};
 }

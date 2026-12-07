@@ -1,0 +1,16 @@
+import React from 'react';
+import {type PlannedClassification,validateClassificationPlans} from '../../lib/tournaments/plannedClassification';
+import {DEFAULT_POOL_STANDINGS_RULES} from '../../lib/tournaments/poolStandings';
+export default function PlannedClassificationEditor({plans,onChange,sizes,consolation,reentry}:{plans:PlannedClassification[];onChange:(p:PlannedClassification[])=>void;sizes:number[];consolation:boolean;reentry:boolean}){
+ const [index,setIndex]=React.useState(0);
+ const i=Math.min(index,Math.max(0,plans.length-1)),p=plans[i];
+ const edit=(patch:Partial<PlannedClassification>)=>onChange(plans.map((v,j)=>j===i?{...v,...patch}:v));
+ const error=validateClassificationPlans(plans,sizes,consolation,reentry);
+ return <div className="mss-comp-consolation-config"><p>Prépare les ligues et poules de classement. Après les qualifications, active le plan dans Administration.</p><div className="mss-comp-consolation-options">{plans.map((v,j)=><button type="button" key={j} className={j===i?'selected':''} onClick={()=>setIndex(j)}>{v.name||`Phase ${j+1}`}</button>)}<button type="button" onClick={()=>{setIndex(plans.length);onChange([...plans,{name:`Phase ${plans.length+1}`,minRank:1,maxRank:2,groups:1,rounds:1,bestOf:3,unit:'legs',rules:{...DEFAULT_POOL_STANDINGS_RULES}}]);}}>＋ Phase</button></div>{p&&<div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
+ <label>Nom<input value={p.name} onChange={e=>edit({name:e.target.value})}/></label><label>Destination<select value={p.replace||''} onChange={e=>edit({replace:(e.target.value||undefined) as PlannedClassification['replace']})}><option value="">Ajouter</option><option value="ko">Remplacer finale</option>{consolation&&<option value="repechage">Remplacer consolante</option>}</select></label>
+ {(['minRank','maxRank','groups'] as const).map((k,j)=><label key={k}>{['Du rang','Au rang','Groupes'][j]}<input type="number" min={1} value={p[k]} onChange={e=>edit({[k]:Number(e.target.value)})}/></label>)}
+ <label>Confrontations<select value={p.rounds} onChange={e=>edit({rounds:Number(e.target.value) as 1|2})}><option value={1}>Simple</option><option value={2}>Aller-retour</option></select></label><label>Format<select value={p.bestOf} onChange={e=>edit({bestOf:Number(e.target.value)})}>{[1,3,5,7,9,11,13,15].map(n=><option key={n} value={n}>BO{n}</option>)}</select></label><label>Unité<select value={p.unit} onChange={e=>edit({unit:e.target.value as 'legs'|'sets'})}><option value="legs">Legs</option><option value="sets">Sets</option></select></label>
+ {(['winPoints','lossPoints'] as const).map((k,j)=><label key={k}>{j?'Pts défaite':'Pts victoire'}<input type="number" min={0} max={20} value={p.rules[k]} onChange={e=>edit({rules:{...p.rules,[k]:Number(e.target.value)}})}/></label>)}
+ <label>Report des points source (%)<input type="number" min={0} max={100} step={1} value={p.carryPercent??0} onChange={e=>edit({carryPercent:Number(e.target.value)})}/></label>
+ <small>{sizes.reduce((n,s)=>n+Math.max(0,Math.min(s,p.maxRank)-p.minRank+1),0)} participants prévus</small><button type="button" onClick={()=>onChange(plans.filter((_,j)=>j!==i))}>Supprimer cette phase</button></div>}{error&&<p role="alert">{error}</p>}</div>;
+}

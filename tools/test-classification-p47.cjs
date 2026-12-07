@@ -1,0 +1,15 @@
+const fs=require('fs'),assert=require('node:assert/strict'),ts=require('typescript');
+require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,f);
+const {addClassificationStage,sourceRankings}=require('../src/lib/tournaments/classificationStages.ts');
+const {computePoolStandings,DEFAULT_POOL_STANDINGS_RULES:rules}=require('../src/lib/tournaments/poolStandings.ts');
+const {withBracketMatchRules,effectiveMatchRules}=require('../src/lib/tournaments/adminStructure.ts');
+const {rebuildClassificationStructure}=require('../src/lib/tournaments/classificationStructure.ts');
+const t={id:'t',stages:[{id:'p',type:'round_robin',groups:1,groupAssignments:[['a','b','c']],standingsRules:rules}],meta:{}};
+const ms=[['a','b'],['a','c'],['b','c']].map(([a,b],i)=>({id:'m'+i,stageIndex:0,groupIndex:0,phase:'groups',aPlayerId:a,bPlayerId:b,winnerId:a,status:'done',scoreA:3,scoreB:1}));
+const cfg={name:'OR',sourceStageIndex:0,minRank:1,maxRank:2,groups:1,rounds:1,bestOf:3,unit:'legs',rules,carryPercent:25};
+const r=addClassificationStage(t,ms,cfg,123),s=r.tournament.stages[1];assert.deepEqual(s.carriedPoints,{a:1,b:0.5});
+const own=r.matches.filter(m=>m.stageIndex===1);const initial=computePoolStandings(s.groupAssignments[0],own,rules,s.carriedPoints);assert.equal(initial[0].points,1);assert.equal(initial[0].played,0);
+const finished=r.matches.map(m=>m.stageIndex===1?{...m,status:'done',winnerId:'b',scoreA:0,scoreB:2}:m);assert.equal(sourceRankings(r.tournament,finished,1)[0][0].id,'b');assert.equal(sourceRankings(r.tournament,finished,1)[0][0].points,2.5);
+assert.throws(()=>addClassificationStage(t,ms,{...cfg,carryPercent:101}));const rebuilt=rebuildClassificationStructure(r.tournament,r.matches,1,[['a','b','c']],1);assert.equal(rebuilt.tournament.stages[1].carriedPoints.c,0);
+const m={id:'k',phase:'ko',roundIndex:0,status:'pending'};const edited=withBracketMatchRules(t,m,{bestOf:7,unit:'legs'});assert.equal(effectiveMatchRules(edited,m).bestOf,7);assert.equal(effectiveMatchRules(edited,{...m,id:'other'}).bestOf,1);assert.equal(effectiveMatchRules(withBracketMatchRules(edited,m,null),m).bestOf,1);assert.throws(()=>withBracketMatchRules(t,{...m,status:'done'},{bestOf:5}));assert.throws(()=>withBracketMatchRules(t,m,{bestOf:4}));assert.throws(()=>withBracketMatchRules(t,{...m,scoreA:0},{bestOf:5}));
+console.log('PASS P47: carry, ranking, chained qualification, rebuilding, individual override, reset, protected match');

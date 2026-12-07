@@ -1,3 +1,5 @@
+import PlannedClassificationEditor from "../components/tournament/PlannedClassificationEditor";
+import {validateClassificationPlans,type PlannedClassification} from "../lib/tournaments/plannedClassification";
 import {useLangOptional} from '../contexts/LangContext';
 import {chainUi} from '../i18n/challengeChainTranslations';
 import {CHAIN_ID,CHAIN_VARIANTS,chainConfigKey,type ChainVariant} from '../lib/challengeChains';
@@ -2176,6 +2178,7 @@ const petanqueTeamsReady = React.useMemo(() => {
   const [repechageEnabled, setRepechageEnabled] = React.useState(false);
   const [consolationFormat, setConsolationFormat] = React.useState<"single_elim" | "round_robin">("single_elim");
   const [consolationReentryMode,setConsolationReentryMode] = React.useState<"none" | "first_round">("none");
+  const [plannedPhases,setPlannedPhases] = React.useState<PlannedClassification[]>([]);
   const [classificationPlaces,setClassificationPlaces] = React.useState<number[]>([]);
   const [consolationEntry, setConsolationEntry] = React.useState<"all" | "last_per_group" | "ranks">("all");
   const [consolationRankSelection, setConsolationRankSelection] = React.useState<number[]>([]);
@@ -3200,6 +3203,9 @@ async function createTournament() {
       return;
     }
   }
+  const activePlans = format==='groups_ko' && !isLeague && !isPetanque && mode!=='challenge' && !registrationOnly ? plannedPhases : [];
+  const planError=validateClassificationPlans(activePlans,groupAssignments?.map(g=>g.length)||[],consolationConfig.enabled,consolationConfig.reentryFromMain==='first_round');
+  if(planError){window.alert(planError);return;}
   const stages = (registrationOnly || challengeNoMatchMode) ? [] : buildStagesForEngine(format, finalPlayers.length);
   const viewKind = viewKindFromFormat(format);
 
@@ -3249,6 +3255,7 @@ async function createTournament() {
       qualifiersPerGroup: Math.floor(Number(qualifiersPerGroup) || 0),
       poolStandingsRules: { ...poolStandingsRules },
       consolation: consolationConfig,
+      plannedClassificationStages: activePlans,
       placementPlaces: classificationPlaces.slice().sort((a,b)=>a-b),
       bracketAuto: !!bracketAuto,
       bracketTarget: Math.floor(numFromText(bracketTarget)) || 0,
@@ -3580,7 +3587,7 @@ const petanqueTeamsUI = React.useMemo(() => {
     }
     if (format === "groups_ko" && !isPetanque) {
       return ["type", "identity", "mode", "format", "participantKind", "participants", "pools_setup",
-        ...(levelPotsEnabled ? ["pools_hats"] : []), "pools_draw", "pools_points", "pools_scoring", "consolation", "rules", "match_format", "recap"];
+        ...(levelPotsEnabled ? ["pools_hats"] : []), "pools_draw", "pools_points", "pools_scoring", "consolation", "planned_phases", "rules", "match_format", "recap"];
     }
     return ["type", "identity", "mode", "format", "participantKind", "participants", "rules", "match_format", "recap"];
   }, [isLeague, leagueFormat, mode, format, isPetanque, levelPotsEnabled]);
@@ -3597,6 +3604,7 @@ const petanqueTeamsUI = React.useMemo(() => {
     pools_points: "Points",
     pools_scoring: "Classement",
     consolation: "Consolante",
+    planned_phases: "Phases",
     pools_setup: "Poules",
     pools_hats: "Chapeaux",
     pools_draw: "Tirage",
@@ -5166,7 +5174,8 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           ? groupPots || createCompetitionPots(groupPreviewPlayers as any, computedGroups,
               Object.fromEntries(groupPreviewPlayers.map(p => [p.id, p.rating ?? 0])))
           : null).length === 0);
-  const guidedCanCreate = canCreate && guidedDrawValid;
+  const guidedPlanError = guidedStepKeys.includes('planned_phases') ? validateClassificationPlans(plannedPhases,groupAssignments?.map(g=>g.length)||[],consolationConfig.enabled,consolationConfig.reentryFromMain==='first_round') : '';
+  const guidedCanCreate = canCreate && guidedDrawValid && !guidedPlanError;
 
   function GuidedFooter({ final = false }: any) {
     return (
@@ -6157,6 +6166,9 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
           </Section>
         ) : null}
 
+        {currentGuidedKey === "planned_phases" ? <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("planned_phases","Phases de classement")} subtitle="Optionnel · configure les suites des qualifications" accent={primary} watermark={kindWatermark}>
+          <PlannedClassificationEditor plans={plannedPhases} onChange={setPlannedPhases} sizes={groupAssignments?.map(g=>g.length)||[]} consolation={consolationConfig.enabled} reentry={consolationConfig.reentryFromMain==='first_round'}/>
+        </Section> : null}
         {currentGuidedKey === "consolation" ? (
           <Section onInfo={()=>openInfo("guided_help")} title={guidedStepTitle("consolation", "Phase Consolante")}
             subtitle="Une seconde compétition indépendante pour les joueurs éliminés en poules."
@@ -6464,6 +6476,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   {guidedCanCreate ? "✓ PRÊT À CRÉER" : "À COMPLÉTER"}
                 </span>
               </div>
+              {guidedStepKeys.includes('planned_phases')&&plannedPhases.length>0&&<div className="mss-comp-recap-scoring"><strong>PHASES PLANIFIÉES</strong>{plannedPhases.map((p,i)=><span key={i}>{p.name} · rangs {p.minRank}–{p.maxRank} · {p.groups} groupe(s) · BO{p.bestOf} {p.unit} · {p.rounds===2?'aller-retour':'simple'} · {p.replace==='ko'?'remplace finale':p.replace==='repechage'?'remplace consolante':'ajout'}</span>)}{guidedPlanError&&<span role="alert">{guidedPlanError}</span>}</div>}
               <div className="mss-comp-recap-facts">
                 <div><small>FORMAT</small><strong>{
                   isLeague ? (leagueFormat === "return" ? "Aller / retour" : leagueFormat === "free" ? "Saison libre" : leagueFormat === "multi" ? "Ligue multi" : "Championnat simple") :

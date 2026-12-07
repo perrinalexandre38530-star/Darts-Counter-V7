@@ -1,0 +1,11 @@
+const fs=require('fs'),assert=require('node:assert/strict'),ts=require('typescript');
+require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,f);
+const {tournamentImagePatch,tournamentOrganizationPatch}=require('../src/lib/tournaments/adminIdentity.ts');
+const {editClassificationFixture,deleteClassificationFixture}=require('../src/lib/tournaments/adminFixture.ts');
+const t={id:'t',publicSpectatorId:'qr',identity:{logoUrl:'old',coverUrl:'cover'},players:[{id:'a'}],competitionScope:'online',stages:[{role:'classification',groupAssignments:[['a','b','c','d']],rounds:1}]};
+let next={...t,...tournamentImagePatch(t,'logo',null)};assert.equal(next.identity.logoUrl,null);assert.equal(next.identity.coverUrl,'cover');assert.equal(next.publicSpectatorId,'qr');
+next={...next,...tournamentOrganizationPatch({id:'club',name:'Club',role:'owner'})};assert.equal(next.hostOrganizationId,'club');assert.equal(next.competitionScope,'online');assert.equal(next.players,t.players);assert.throws(()=>tournamentOrganizationPatch({id:'club',name:'Club',role:'member'}));
+const m={id:'m',phase:'classification',stageIndex:0,groupIndex:0,roundIndex:0,status:'pending',aPlayerId:'a',bPlayerId:'b'};const n={...m,id:'n',roundIndex:1,aPlayerId:'c',bPlayerId:'d'};const ms=[m,n];
+assert.equal(editClassificationFixture(t,ms,'m','a','c')[0].bPlayerId,'c');assert.throws(()=>editClassificationFixture(t,ms,'m','c','d'));assert.throws(()=>editClassificationFixture(t,ms,'m','a','x'));assert.deepEqual(deleteClassificationFixture(t,ms,'m'),[n]);assert.throws(()=>deleteClassificationFixture(t,[{...m,status:'done'},n],'m'));assert.throws(()=>deleteClassificationFixture({...t,stages:[...t.stages,{role:'classification',sourceStageIndex:0}]},ms,'m'));assert.equal(ms.length,2);
+for(const f of ['src/pages/TournamentView.tsx','src/components/tournament/TournamentIdentityEditor.tsx']){const r=ts.transpileModule(fs.readFileSync(f,'utf8'),{fileName:f,reportDiagnostics:true,compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020}});assert.equal(r.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,f);}
+console.log('PASS P46: image aliases, affiliation, permissions, fixture edit/delete guards, TSX syntax');
