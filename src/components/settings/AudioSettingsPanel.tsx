@@ -1,6 +1,8 @@
 import { pickLegacyLocalizedText } from "../../i18n/legacyLocalizedText";
 import React from "react";
 import { MUSIC_PROVIDERS, MUSIC_PROVIDER_NAMES, parseMusicPlaylist, type ExternalMusicProvider } from "../../lib/externalMusic";
+import AppLogo from "../../assets/MSS_LOGO_OFFICIEL.jpg";
+import MusicAccountPlaylists from "./MusicAccountPlaylists";
 import SplashScreen from "../SplashScreen";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLang } from "../../contexts/LangContext";
@@ -213,9 +215,10 @@ export default function AudioSettingsPanel() {
 
       <section style={sectionStyle}>
         {sectionTitle("PLAYLIST", L("Source musicale", "Music source", "Fuente musical"), L("Colle le lien de partage de ta playlist. Le lecteur officiel remplace la musique MSS.", "Paste your playlist share link. The official player replaces MSS music.", "Pega el enlace de tu lista. El reproductor oficial sustituye la música MSS."))}
-        <button type="button" onClick={()=>{stopPreview();patch({musicProvider:"mss"});setPlaylistError("");}} style={{width:"100%",padding:10,color:prefs.musicProvider==="mss"?theme.primary:theme.text,background:INNER_BG,border:`1px solid ${theme.borderSoft}`,borderRadius:10}}>MSS {prefs.musicProvider==="mss"?"✓":""}</button>
+        <button type="button" onClick={()=>{stopPreview();patch({musicProvider:"mss"});setPlaylistError("");}} style={{width:"100%",padding:10,color:prefs.musicProvider==="mss"?theme.primary:theme.text,background:INNER_BG,border:`1px solid ${theme.borderSoft}`,borderRadius:10}}><img src={AppLogo} alt="Multisports Scoring" style={{height:36,maxWidth:"85%",objectFit:"contain",verticalAlign:"middle"}}/> {prefs.musicProvider==="mss"?"✓":""}</button>
         {MUSIC_PROVIDERS.filter(p=>p!=="mss").map(p=>{const provider=p as ExternalMusicProvider;return <div key={provider} style={{padding:"10px 0",display:"grid",gap:6}}>
           <b style={{color:prefs.musicProvider===provider?theme.primary:theme.text}}>{MUSIC_PROVIDER_NAMES[provider]} {prefs.musicProvider===provider?"✓":""}</b>
+          {provider==='youtube'||provider==='spotify'?<MusicAccountPlaylists provider={provider} onSelect={url=>{const parsed=parseMusicPlaylist(provider,url);if(!parsed)return;setPlaylistDrafts(prev=>({...prev,[provider]:parsed.url}));stopPreview();patch({musicProvider:provider,externalPlaylists:{...prefs.externalPlaylists,[provider]:parsed.url}});setPlaylistError("");}}/>:<small>Connexion au compte Deezer non disponible sans accès API approuvé. Le lien de partage reste utilisable.</small>}
           <input type="url" aria-label={`${MUSIC_PROVIDER_NAMES[provider]} playlist`} value={playlistDrafts[provider]||""} onChange={e=>setPlaylistDrafts(prev=>({...prev,[provider]:e.target.value}))} placeholder="https://…" style={{width:"100%",boxSizing:"border-box",padding:9,borderRadius:8,border:`1px solid ${theme.borderSoft}`,background:INNER_BG,color:theme.text}}/>
           <button type="button" onClick={()=>{const parsed=parseMusicPlaylist(provider,playlistDrafts[provider]);if(!parsed){setPlaylistError(L("Lien de playlist non reconnu (utilise le lien complet).","Invalid playlist link (use the full URL).","Enlace no válido (usa la URL completa)."));return;}stopPreview();patch({musicProvider:provider,externalPlaylists:{...prefs.externalPlaylists,[provider]:parsed.url}});setPlaylistError("");}} style={{padding:9,borderRadius:9,border:`1px solid ${theme.primary}66`,background:INNER_BG,color:theme.primary}}>{L("ENREGISTRER ET UTILISER","SAVE AND USE","GUARDAR Y USAR")}</button>
         </div>})}

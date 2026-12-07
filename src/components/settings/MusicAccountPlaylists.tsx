@@ -1,0 +1,9 @@
+import React from 'react';
+import {accountClientIds,loadYouTubeIdentity,youtubeToken,spotifyToken,listAccountPlaylists,type AccountProvider,type AccountPlaylist} from '../../lib/musicAccountPlaylists';
+export default function MusicAccountPlaylists({provider,onSelect}:{provider:AccountProvider;onSelect:(url:string)=>void}){
+ const [items,setItems]=React.useState<AccountPlaylist[]|null>(null),[busy,setBusy]=React.useState(false),[error,setError]=React.useState(''),[ready,setReady]=React.useState(provider==='spotify');
+ React.useEffect(()=>{if(provider==='youtube'&&accountClientIds.youtube)loadYouTubeIdentity().then(()=>setReady(true)).catch(e=>setError(String(e.message)));},[provider]);
+ if(!accountClientIds[provider])return <small>Connexion au compte : configuration développeur requise ({provider==='youtube'?'VITE_MUSIC_YOUTUBE_CLIENT_ID':'VITE_MUSIC_SPOTIFY_CLIENT_ID'}).</small>;
+ const connect=async()=>{setBusy(true);setError('');try{const token=await(provider==='youtube'?youtubeToken():spotifyToken());setItems(await listAccountPlaylists(provider,token));}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}};
+ return <div style={{display:'grid',gap:6}}><button type="button" disabled={busy||!ready} onClick={()=>void connect()}>{busy?'Connexion…':items?'Actualiser mes playlists':'Connecter mon compte'}</button>{error&&<small role="alert">{error}</small>}{items&&<><select aria-label="Mes playlists" defaultValue="" onChange={e=>{const p=items.find(p=>p.id===e.target.value);if(p)onSelect(p.url);}}><option value="">{items.length?'Choisir ma playlist':'Aucune playlist'}</option>{items.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><button type="button" onClick={()=>setItems(null)}>Déconnecter la liste locale</button></>}</div>;
+}

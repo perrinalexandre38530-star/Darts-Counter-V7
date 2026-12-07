@@ -6,7 +6,8 @@ import {
   canReseedConsolation, type BracketPhase, type RoundVictoryRules,
 } from '../../lib/tournaments/adminStructure';
 import { reseedConsolation, recalculateUnplayedBracket } from '../../lib/tournaments/engine';
-import { createManualPlacementMatch, removeManualPlacementMatch, defaultThirdPlaceSources, type PlacementOrigin } from '../../lib/tournaments/manualPlacement';
+import { compactConsolation } from "../../lib/tournaments/compactConsolation";
+import { canSupplyLoser, createManualPlacementMatch, removeManualPlacementMatch, defaultThirdPlaceSources, type PlacementOrigin } from '../../lib/tournaments/manualPlacement';
 import '../../styles/tournament-admin-advanced.css';
 
 type Props = {
@@ -41,6 +42,8 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
   const [extra,setExtra] = React.useState<string[]>([]);
   const [excluded,setExcluded] = React.useState<string[]>([]);
   const [draw,setDraw] = React.useState('by_group');
+  const [consolationFormat,setConsolationFormat]=React.useState<'single_elim'|'round_robin'>('single_elim');
+  const [consolationRounds,setConsolationRounds]=React.useState<1|2>(1);
   const [placementFormat,setPlacementFormat] = React.useState<{bestOf:number;unit:'legs'|'sets'}>({bestOf:3,unit:'legs'});
   const [placementRank,setPlacementRank] = React.useState(3);
   const [placementMode,setPlacementMode] = React.useState<'loser'|'player'>('loser');
@@ -63,6 +66,8 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
     setExtra(Array.isArray(rep.extraPlayerIds)?rep.extraPlayerIds:[]);
     setExcluded(Array.isArray(rep.excludedPlayerIds)?rep.excludedPlayerIds:[]);
     setDraw(String(rep.draw||'by_group'));
+    setConsolationFormat(rep.format==='round_robin'?'round_robin':'single_elim');
+    setConsolationRounds(rep.rounds===2?2:1);
   },[tournament.repechage]);
   const apply = async (label:string, task:()=>{tournament:Tournament,matches:TournamentMatch[]})=>{
     if(busy)return;
@@ -84,12 +89,12 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
   const existingPlacements=React.useMemo(()=>matches.filter(m=>m.phase==='placement' && (m.placementPhase||'ko')===phase)
     .sort((a,b)=>Number(a.placementRank||0)-Number(b.placementRank||0)||a.orderIndex-b.orderIndex),[matches,phase]);
   const originItems=placementMode==='loser'
-    ? mainKoMatches.map((m,i)=>({id:String(m.id),label:`Perdant · Tour ${Number(m.roundIndex)+1} / M${i+1} · ${nameOf(String(m.aPlayerId))} - ${nameOf(String(m.bPlayerId))}`}))
+    ? mainKoMatches.filter(canSupplyLoser).map((m,i)=>({id:String(m.id),label:`Perdant · Tour ${Number(m.roundIndex)+1} / M${i+1} · ${nameOf(String(m.aPlayerId))} - ${nameOf(String(m.bPlayerId))}`}))
     : (tournament.players||[]).filter(p=>phase==='ko' || mainKoMatches.some(m=>[m.aPlayerId,m.bPlayerId].includes(p.id))).map(p=>({id:String(p.id),label:String(p.name||p.id)}));
   const selectedPlacementA=placementA&&originItems.some(x=>x.id===placementA)?placementA:
-    (placementMode==='loser'&&defaultThird.length===2?String(defaultThird[0].id):originItems[0]?.id||'');
+    (placementMode==='loser'&&defaultThird.length===2?String(defaultThird[0].id):placementMode==='loser'&&placementRank===3?'':originItems[0]?.id||'');
   const selectedPlacementB=placementB&&originItems.some(x=>x.id===placementB)?placementB:
-    (placementMode==='loser'&&defaultThird.length===2?String(defaultThird[1].id):originItems.find(x=>x.id!==selectedPlacementA)?.id||'');
+    (placementMode==='loser'&&defaultThird.length===2?String(defaultThird[1].id):placementMode==='loser'&&placementRank===3?'':originItems.find(x=>x.id!==selectedPlacementA)?.id||'');
 
 
   const getOpeningSeeds=()=>{
@@ -156,11 +161,14 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
       <div className="mss-admin-advanced-field"><label>Répartition des rencontres</label><select value={draw} onChange={e=>setDraw(e.target.value)}>
         <option value="by_group">Croisement entre poules</option><option value="by_rank">Par classement (fort contre faible)</option><option value="same_group">Même poule en priorité</option><option value="random">Aléatoire</option>
       </select></div>
-      {groupsDone && tournament.repechage?.format !== 'round_robin' && tournament.repechage?.reentryFromMain !== 'first_round' ? <p><strong>Tableau recalculé : {selection.length} joueurs · {selection.length<2?'aucun match':selection.length<=2?'finale':selection.length<=4?'demi-finales':selection.length<=8?'quarts de finale':selection.length<=16?'huitièmes de finale':`${2**Math.ceil(Math.log2(selection.length))} places`}</strong>. Les anciennes rencontres non jouées seront remplacées.</p>:null}
+      <div className="mss-admin-advanced-field"><label>Format de consolante</label><select value={consolationFormat} disabled={!canChangeRules||busy||!canReseedConsolation(matches)||tournament.repechage?.reentryFromMain==='first_round'} onChange={e=>setConsolationFormat(e.target.value as 'single_elim'|'round_robin')}><option value="single_elim">Élimination directe</option><option value="round_robin">Ligue de classement</option></select></div>
+      {consolationFormat==='round_robin'?<div className="mss-admin-advanced-field"><label>Confrontations</label><select value={consolationRounds} disabled={!canChangeRules||busy||!canReseedConsolation(matches)} onChange={e=>setConsolationRounds(e.target.value==='2'?2:1)}><option value={1}>Aller simple</option><option value={2}>Aller / retour</option></select></div>:null}
+      {groupsDone && consolationFormat !== 'round_robin' && tournament.repechage?.reentryFromMain !== 'first_round' ? <p><strong>Tableau recalculé : {selection.length} joueurs · {selection.length<2?'aucun match':selection.length<=2?'finale':selection.length<=4?'demi-finales':selection.length<=8?'quarts de finale':selection.length<=16?'huitièmes de finale':`${2**Math.ceil(Math.log2(selection.length))} places`}</strong>. Les anciennes rencontres non jouées seront remplacées.</p>:null}
       <button type="button" className="mss-admin-advanced-save" disabled={!canChangeRules||busy||!canReseedConsolation(matches)} onClick={()=>void apply('Participants et tirage de consolante',()=>{
-        const updated={...tournament,repechage:{...(tournament.repechage||{}),entryMode:entryMode as any,bottomPerGroup:bottomCount,rankSelection:ranks,extraPlayerIds:extra,excludedPlayerIds:excluded,draw:draw as any},updatedAt:Date.now()};
+        const updated={...tournament,repechage:{...(tournament.repechage||{}),entryMode:entryMode as any,bottomPerGroup:bottomCount,rankSelection:ranks,extraPlayerIds:extra,excludedPlayerIds:excluded,draw:draw as any,format:consolationFormat,rounds:consolationRounds},updatedAt:Date.now()};
         return {tournament:updated,matches:groupsDone?reseedConsolation(updated,matches):matches};
       })}>{groupsDone?"ENREGISTRER ET RECONSTRUIRE LE TABLEAU":"ENREGISTRER LA CONSOLANTE"}</button>
+      {groupsDone && tournament.repechage?.format!=="round_robin" && tournament.repechage?.reentryFromMain!=="first_round" ? <button type="button" className="mss-admin-advanced-save" disabled={!canChangeDraw||busy} onClick={()=>{if(window.confirm("Supprimer uniquement les passages automatiques sans modifier les scores ?"))void apply("Nettoyage des exempts",()=>compactConsolation(tournament,matches));}}>NETTOYER LES EXEMPTS — CONSERVER LES SCORES</button>:null}
       {!canReseedConsolation(matches)?<div className="mss-admin-advanced-warning">Des matchs de consolante sont déjà joués : l'admission ne peut pas être modifiée sans traiter ces résultats.</div>:null}
     </section>:null}
     <section className="mss-admin-advanced-panel">
@@ -212,6 +220,7 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
           </select>
         </label>
       </div>
+      {phase==='repechage'&&tournament.repechage?.format==='round_robin'?<p>Une ligue de classement ne comporte pas de demi-finales : sélectionne les joueurs manuellement.</p>:null}
       {placementMode==='loser'?<p>Pour la 3e place, les deux demi-finalistes éliminés sont présélectionnés. Le match affichera leurs noms dès que les demi-finales seront terminées. Pour la 5e place, choisis les sources souhaitées.</p>:<p>Le mode manuel fixe les deux adversaires, sans modifier la qualification au tableau principal.</p>}
       <button type="button" className="mss-admin-advanced-save" disabled={!canChangeDraw||busy||!selectedPlacementA||!selectedPlacementB||selectedPlacementA===selectedPlacementB}
         onClick={()=>void apply(`Match pour la ${placementRank}e place`,()=>{const next=createManualPlacementMatch(tournament,matches,placementRank,

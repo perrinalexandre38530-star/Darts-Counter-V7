@@ -35,10 +35,10 @@ function avatarOf(player: any) {
 }
 
 /** A connected knockout tree. Navigation slides exactly one complete round at a time. */
-export default function TournamentBracketStrip({matches, playersById, getScore, onOpenMatch, accent="#4fb4ff", sport="darts", compact=true, tournament}: {
+export default function TournamentBracketStrip({matches, playersById, getScore, onOpenMatch, accent="#4fb4ff", sport="darts", compact=true, tournament, placements=[]}: {
   matches:TournamentMatch[]; playersById:Record<string,any>;
   getScore:(m:any)=>{a:number,b:number}|null;
-  onOpenMatch:(m:any)=>void; accent?:string; sport?:string; compact?:boolean; tournament?:Tournament | null;
+  onOpenMatch:(m:any)=>void; accent?:string; sport?:string; compact?:boolean; tournament?:Tournament | null; placements?:TournamentMatch[];
 }) {
   const frame=React.useRef<HTMLDivElement>(null);
   const [offset,setOffset]=React.useState(0);
@@ -80,7 +80,10 @@ export default function TournamentBracketStrip({matches, playersById, getScore, 
   const rowStep=compact?76:102;
   const rowHeight=compact?52:82;
   const firstCount=Math.max(1,rounds[0]?.entries.length||1);
-  const totalHeight=Math.max(140,firstCount*rowStep);
+  const baseHeight=Math.max(140,firstCount*rowStep);
+  const finalVisible=visible.some(r=>r.round===rounds.at(-1)?.round);
+  const placementTop=rowStep*Math.pow(2,Math.max(0,rounds.length-1))/2+rowHeight/2+12;
+  const totalHeight=finalVisible&&placements.length?Math.max(baseHeight,placementTop+placements.length*(rowHeight+42)):baseHeight;
   const centerY=(roundPosition:number,itemIndex:number)=>{
     const realIndex=roundPosition+active;
     const expected=Math.pow(2,realIndex);
@@ -201,6 +204,7 @@ export default function TournamentBracketStrip({matches, playersById, getScore, 
         <svg className="mss-bracket-tree-lines" viewBox={`0 0 ${width} ${totalHeight}`} preserveAspectRatio="none" aria-hidden="true">
           {links.map(({key,d})=><path key={key} d={d} fill="none" stroke={accent} strokeOpacity=".52" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>) }
         </svg>
+        {finalVisible&&placements.map((m,i)=><div key={m.id} className="mss-bracket-tree-cell" style={{left:(visible.length-1)*colWidth+8,width:colWidth-16,top:placementTop+i*(rowHeight+42),height:rowHeight+36}}><div className="mss-bracket-tree-head" style={{margin:"0 0 4px"}}><strong style={{color:accent,padding:"5px"}}>{m.placementRank||3}ème place</strong></div><div style={{height:rowHeight}}>{card(m)}</div></div>)}
         {visible.flatMap(({entries,round},pos)=>entries.map((m,i)=><div key={`${round}-${m.id}`} className="mss-bracket-tree-cell" style={{left:pos*colWidth+8,width:colWidth-16,top:centerY(pos,i)-rowHeight/2,height:rowHeight}}>{card(m)}</div>))}
       </div>
     </div>

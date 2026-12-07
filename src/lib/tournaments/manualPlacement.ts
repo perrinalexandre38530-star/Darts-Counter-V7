@@ -24,8 +24,10 @@ function originKeyOf(match:TournamentMatch, side:'a'|'b'): string {
   return feeder ? `loser:${feeder}` : `player:${String(side === 'a' ? match.aPlayerId : match.bPlayerId)}`;
 }
 
+export function canSupplyLoser(m:TournamentMatch):boolean { return m.aPlayerId!==BYE && m.bPlayerId!==BYE && m.winnerId!==BYE; }
+
 export function defaultThirdPlaceSources(matches:TournamentMatch[], phase: "ko" | "repechage" = "ko"): TournamentMatch[] {
-  const ko = matches.filter(m => m.phase === phase);
+  const ko = matches.filter(m => m.phase === phase && canSupplyLoser(m));
   const rounds = Array.from(new Set(ko.map(m => Number(m.roundIndex)))).sort((a,b)=>a-b);
   if (rounds.length < 2) return [];
   const semifinal = ko.filter(m => Number(m.roundIndex) === rounds[rounds.length-2]);
@@ -46,7 +48,7 @@ export function createManualPlacementMatch(
       return origin.id;
     }
     const source=byId.get(origin.id);
-    if (!source || source.phase !== phase) throw new Error('La source doit être une rencontre de la phase sélectionnée.');
+    if (!source || source.phase !== phase || !canSupplyLoser(source)) throw new Error('La source doit être une rencontre de la phase sélectionnée.');
     return loserFromMatch(source);
   };
   const idA=validate(a), idB=validate(b);
