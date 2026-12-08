@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
+registerHooks({resolve(specifier,context,next){if(['./spiderHistory','./spiderChallenge'].includes(specifier))return next(specifier+'.ts',context);return next(specifier,context);}});
+const {compareSpiderChallenge,spiderChallengeRanking}=await import('../src/stats/spiderChallenge.ts');
+const {spiderCoach}=await import('../src/stats/spiderCoach.ts');
+const base={score:500,visits:10,successVisits:5,bestCombo:2,darts:30};
+assert.ok(compareSpiderChallenge({...base,successVisits:6},base)<0);
+assert.ok(compareSpiderChallenge({...base,bestCombo:3},base)<0);
+assert.ok(compareSpiderChallenge({...base,darts:29},base)<0);
+assert.ok(compareSpiderChallenge({...base,score:501,successVisits:0},base)<0);
+const profile={id:'p',name:'P'};
+const record=(id,successVisits,darts)=>({id,mode:'spider',status:'finished',payload:{config:{challengeId:'precision',participantMode:'players',difficulty:'normal',outRule:'straight',bullRule:'split'},players:[{id:'p',...base,successVisits,darts,spidersCleared:4,busts:3}]}});
+const records=[record('a',5,20),record('b',6,30)];
+assert.equal(spiderChallengeRanking(records,[profile],'precision')[0].best.id,'b');
+assert.equal(spiderChallengeRanking(records,[{...profile,type:'bot'}],'precision').length,0);
+assert.equal(spiderCoach(records,profile,'precision').kind,'bust');
+console.log('SPIDER V8 ranking and coach OK');

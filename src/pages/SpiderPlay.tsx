@@ -1,5 +1,6 @@
 import {spiderChallengePreset} from '../stats/spiderChallenge';
 import React from 'react';
+import {getStorageUser} from '../lib/storage';
 import BackDot from '../components/BackDot';
 import PageHeader from '../components/PageHeader';
 import Keypad from '../components/Keypad';
@@ -17,10 +18,10 @@ import { SpiderRules } from './SpiderConfig';
 import '../styles/spider.css';
 
 const SAVE='dc_spider_autosave_v1';
-function saveKey(c:SpiderConfig){return c.challengeId?`${SAVE}_challenge_${c.challengeId}`:SAVE;}
+function saveKey(c:SpiderConfig,scope:string){return `${SAVE}:${encodeURIComponent(scope)}:${c.challengeId||'game'}:${encodeURIComponent(matchSignature(c))}`;}
 type Overlay='none'|'rules'|'ranking'|'stats'|'history'|'end'|'actions';
-function matchSignature(config: SpiderConfig) { return JSON.stringify([config.selectedIds,config.difficulty,config.outRule,config.bullRule,config.participantMode,config.teamConfigs,...(config.challengeId?[config.challengeId]:[])]); }
-function getSave(config: SpiderConfig) { try { const saved=JSON.parse(localStorage.getItem(saveKey(config))||'null'); return saved?.signature===matchSignature(config) && saved?.state?.perPlayer && Array.isArray(saved?.state?.history) && !saved.state.finished ? saved : null; } catch { return null; } }
+function matchSignature(config: SpiderConfig) { return JSON.stringify([config.selectedIds,config.difficulty,config.outRule,config.bullRule,config.participantMode,config.teamConfigs,config.selectedIds.map(id=>config.playerDartSets[id]||null),...(config.challengeId?[config.challengeId]:[])]); }
+function getSave(config: SpiderConfig,scope:string) { try { const saved=JSON.parse(localStorage.getItem(saveKey(config,scope))||'null'); return saved?.signature===matchSignature(config) && saved?.state?.perPlayer && Array.isArray(saved?.state?.history) && saved.state.players?.length && saved.state.targets?.length===SPIDER_COUNT ? saved : null; } catch { return null; } }
 function normalizeDart(v:number,mult:1|2|3):SpiderDart { return {v:v===25?25:Math.max(0,Math.min(20,v)),mult:v===25?(mult===2?2:1):mult}; }
 const LANG={fr:{playing:'JOUEUR ACTIF',objective:'OBJECTIF',round:'TOUR',spiders:'ARAIGNÉES',combo:'COMBO',scores:'SCORES',board:'TOILE DES ARAIGNÉES',current:'VOLÉE EN COURS',undo:'ANNULER',next:'PASSER',validate:'VALIDER',stats:'STATS',ranking:'CLASSEMENT',rules:'RÈGLES',actions:'ACTIONS',visits:'VOLÉES',return:'Retour à la configuration',finish:'PARTIE TERMINÉE',replay:'REJOUER',history:'HISTORIQUE',close:'FERMER',winner:'VAINQUEUR',done:'TERMINÉ',bot:'BOT EN JEU',help:'Aide checkout',noDart:'Fléchette en attente'},en:{playing:'ACTIVE PLAYER',objective:'TARGET',round:'ROUND',spiders:'SPIDERS',combo:'COMBO',scores:'SCORES',board:'SPIDER WEB',current:'CURRENT VISIT',undo:'UNDO',next:'PASS',validate:'VALIDATE',stats:'STATS',ranking:'STANDINGS',rules:'RULES',actions:'ACTIONS',visits:'VISITS',return:'Back to setup',finish:'GAME OVER',replay:'PLAY AGAIN',history:'HISTORY',close:'CLOSE',winner:'WINNER',done:'FINISHED',bot:'BOT PLAYING',help:'Checkout tip',noDart:'Waiting for dart'}};
 
@@ -30,7 +31,7 @@ export default function SpiderPlay(props:any) {
   const t = en?LANG.en:LANG.fr;
   const config = React.useMemo<SpiderConfig>(()=>normalizeSpiderConfig(props.params?.config || props.params || props.config || {}),[]);
   const go = props.go || props.setTab;
-  const onFinish = props.onFinish as ((record:any, opts?:{navigate?:boolean})=>void)|undefined;
+  const onFinish = props.onFinish as ((record:any, opts?:{navigate?:boolean;confirmPersistence?:boolean;suppressFailureAlert?:boolean})=>Promise<boolean>)|undefined;
   const profiles = React.useMemo(()=>{
     const pool = new Map<string,any>();
     const fromStore=Array.isArray(props.store?.profiles)?props.store.profiles:[];
@@ -52,6 +53,10 @@ export default function SpiderPlay(props:any) {
   const [storageReady,setStorageReady]=React.useState(false);
   const matchId=React.useRef(`spider-${Date.now()}-${Math.random().toString(36).slice(2,7)}`);
   const savedMatch=React.useRef('');
+  const scope=React.useRef(getStorageUser()||'local').current;
+  const draftKey=saveKey(config,scope);
+  const [saveStatus,setSaveStatus]=React.useState<'idle'|'saving'|'saved'|'error'>('idle');
+  const [saveAttempt,setSaveAttempt]=React.useState(0);
   const active=spiderActivePlayer(state);
   const progress=active?state.perPlayer[active.id]:null;
   const activeIsBot=Boolean(active?.isBot || active?.botLevel);
@@ -76,9 +81,9 @@ export default function SpiderPlay(props:any) {
   const leaders=standing.filter(s=>s.score===standing[0]?.score&&s.cleared===standing[0]?.cleared&&s.rounds===standing[0]?.rounds);
   const winnerLabel=leaders.length>1?(en?'Tie: ':'Égalité : ')+leaders.map(s=>s.name).join(' / '):leaders[0]?.name||'—';
 
-  React.useEffect(()=>{const found=getSave(config);if(found)setRestore(found);else setStorageReady(true);},[]);
-  React.useEffect(()=>{if(!storageReady)return;try {if(state.finished)localStorage.removeItem(saveKey(config));else if(state.history.length||darts.length)localStorage.setItem(saveKey(config),JSON.stringify({signature:matchSignature(config),matchId:matchId.current,state,undo:undo.slice(-25),darts}));else localStorage.removeItem(saveKey(config));}catch{}},[state,undo,darts,storageReady,config]);
-  function restoreChoice(resume:boolean){if(resume&&restore){effectCursor.current=restore.state.history.length;setState(restore.state);setUndo(restore.undo||[]);setDarts(restore.darts||[]);matchId.current=restore.matchId||matchId.current;setNotice(en?'Game restored':'Partie restaurée');}else {try{localStorage.removeItem(saveKey(config));}catch{}}setRestore(null);setStorageReady(true);}
+  React.useEffect(()=>{const found=getSave(config,scope);if(found)setRestore(found);else setStorageReady(true);},[]);
+  React.useEffect(()=>{if(!storageReady||(getStorageUser()||'local')!==scope)return;try {if(state.finished&&savedMatch.current===matchId.current)localStorage.removeItem(draftKey);else if(state.history.length||darts.length)localStorage.setItem(draftKey,JSON.stringify({signature:matchSignature(config),matchId:matchId.current,state,undo:undo.slice(-25),darts}));else localStorage.removeItem(draftKey);}catch{}},[state,undo,darts,storageReady,config]);
+  function restoreChoice(resume:boolean){if(resume&&restore){effectCursor.current=restore.state.history.length;setState(restore.state);setUndo(restore.undo||[]);setDarts(restore.darts||[]);setMult(1);matchId.current=restore.matchId||matchId.current;setNotice(en?'Game restored':'Partie restaurée');}else {try{localStorage.removeItem(draftKey);}catch{}}setRestore(null);setStorageReady(true);}
   function commit(dartList:SpiderDart[]) {
     if(!storageReady||restore||state.finished||!dartList.length||dartList.length>3)return;
     setUndo(history=>[...history.slice(-24),state]);
@@ -88,11 +93,11 @@ export default function SpiderPlay(props:any) {
   function add(v:number,multiplier?:1|2|3) {
     if(!storageReady||restore||state.finished||activeIsBot||botThinking||darts.length>=3)return;
     const d=normalizeDart(v,multiplier||mult);
-    setDarts(previous=>[...previous,d]);setMult(1);
+    setDarts(previous=>previous.length<3?[...previous,d]:previous);setMult(1);
   }
   function cancel(){if(activeIsBot||botThinking||state.finished)return;if(darts.length){setDarts(list=>list.slice(0,-1));setMult(1);return;}if(undo.length){setState(undo[undo.length-1]);setUndo(list=>list.slice(0,-1));setNotice(en?'Last visit restored':'Volée restaurée');setOverlay('none');}}
-  function back(){if(state.history.length&&!state.finished&&!window.confirm(en?'Leave Spider? Progress is saved for resuming.':'Quitter SPIDER ? Tu pourras reprendre cette partie.'))return;go?.('spider_config',config.challengeId?{spiderChallenge:true,challengeId:config.challengeId,challengeReturn:config.challengeReturn,participantId:config.selectedIds[0]}:config);}
-  function restart(){const next=createSpiderState(profiles,config);matchId.current=`spider-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;savedMatch.current='';try{localStorage.removeItem(saveKey(config));}catch{}effectCursor.current=0;setEffect(null);setState(next);setUndo([]);setDarts([]);setMult(1);setOverlay('none');setNotice('');}
+  function back(){if(state.finished&&saveStatus!=='saved'&&!window.confirm(en?'Result not confirmed. Leave and recover it from the same setup later?':'Résultat non confirmé. Quitter et le reprendre depuis la même configuration ?'))return;if((state.history.length||darts.length)&&!state.finished&&!window.confirm(en?'Leave Spider? Progress is saved for resuming.':'Quitter SPIDER ? Tu pourras reprendre cette partie.'))return;go?.('spider_config',config.challengeId?{spiderChallenge:true,challengeId:config.challengeId,challengeReturn:config.challengeReturn,participantId:config.selectedIds[0]}:config);}
+  function restart(){if(state.finished&&saveStatus!=='saved')return;setSaveStatus('idle');const next=createSpiderState(profiles,config);matchId.current=`spider-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;savedMatch.current='';try{localStorage.removeItem(draftKey);}catch{}effectCursor.current=0;setEffect(null);setState(next);setUndo([]);setDarts([]);setMult(1);setOverlay('none');setNotice('');}
   React.useEffect(()=>{
     if(!storageReady||restore||state.finished||!activeIsBot||!active){setBotThinking(false);return;}
     setBotThinking(true);
@@ -106,13 +111,13 @@ export default function SpiderPlay(props:any) {
   },[storageReady,restore,state.history.length,state.activePlayerIndex,state.finished,active?.id]);
 
   function buildHistoryRecord(){
-    const now=Date.now();
+    const now=state.finishedAt||Date.now();
     const first=standing[0];
     const tied=Boolean(standing[1]&&first.score===standing[1].score&&first.cleared===standing[1].cleared&&first.rounds===standing[1].rounds);
     const winnerId=tied?null:first?.id||null;
     const winnerIds=tied?standing.filter(s=>s.score===first.score&&s.cleared===first.cleared&&s.rounds===first.rounds).map(s=>s.id):first?[first.id]:[];
     const rows=state.players.map(p=>{const s=state.perPlayer[p.id];const team=config.teamConfigs.find(t=>t.playerIds.includes(p.id));const ownerId=config.participantMode==='teams'?team?.id:p.id;const win=Boolean(ownerId&&winnerIds.includes(ownerId));
-      const dartsForPlayer=state.history.filter(v=>v.playerId===p.id);const success=dartsForPlayer.filter(v=>v.cleared>0).length;
+      const dartsForPlayer=state.history.filter(v=>v.playerId===p.id);const success=dartsForPlayer.filter(v=>v.cleared>0&&!v.bust).length;
       return {id:p.id,playerId:p.id,profileId:p.id,name:p.name,avatarDataUrl:p.avatarDataUrl||p.avatarUrl||p.avatar||null,dartSetId:p.dartSetId||config.playerDartSets[p.id]||null,teamId:team?.id||null,team:team?.id||null,win,winner:win,isBot:Boolean(p.isBot),score:s.score,points:s.score,finalScore:s.score,darts:s.darts,dartsThrown:s.darts,visits:s.visits,rounds:s.rounds,spidersCleared:s.cleared,targetsCleared:s.cleared,clearBonus:s.clearBonus,combo:s.combo,bestCombo:s.bestCombo,busts:s.busts,misses:s.misses,singles:s.singles,doubles:s.doubles,triples:s.triples,bulls:s.bulls,dbulls:s.dbulls,dartPoints:s.dartPoints,avg3DScore:s.darts?Math.round(s.dartPoints/s.darts*300)/100:0,successVisits:success,failedVisits:s.visits-success,perfectVisits:s.perfectRounds,successRate:s.visits?Math.round(success/s.visits*100):0,rawStats:s};
     });
     const teams=config.teamConfigs.map(t=>({...t,players:t.playerIds,score:rows.filter(r=>t.playerIds.includes(r.id)).reduce((acc,r)=>acc+r.score,0),winner:winnerIds.includes(t.id)}));
@@ -121,11 +126,20 @@ export default function SpiderPlay(props:any) {
     return {id:matchId.current,matchId:matchId.current,kind:'spider',sport:'darts',mode:'spider',status:'finished',createdAt:state.startedAt,updatedAt:now,winnerId,winnerIds,players:rows,teams,summary,game:{mode:'spider',teams},payload:{kind:'spider',sport:'darts',mode:'spider',winnerId,winnerIds,tied,config,players:rows,teams,summary,visits:state.history,visitHistory:state.history,stats:{sport:'darts',mode:'spider',players:rows,teams,match:stats,global:stats},state:{perPlayer:state.perPlayer,targets:state.targets,finished:state.finished}}};
   }
   React.useEffect(()=>{
-    if(!state.finished)return;
+    if(!state.finished||!storageReady)return;
     setOverlay('end');
-    if(savedMatch.current===matchId.current||!onFinish)return;
-    try{onFinish(buildHistoryRecord(),{navigate:false});savedMatch.current=matchId.current;}catch(error){console.error('SPIDER history',error);setNotice(en?'Unable to save results':'Impossible d’enregistrer les résultats');}
-  },[state.finished]);
+    if(savedMatch.current===matchId.current)return;
+    if(!onFinish||(getStorageUser()||'local')!==scope){setSaveStatus('error');return;}
+    const id=matchId.current;
+    setSaveStatus('saving');
+    let alive=true;
+    Promise.resolve().then(()=>onFinish(buildHistoryRecord(),{navigate:false,confirmPersistence:true,suppressFailureAlert:true})).then(ok=>{
+      if(!ok)throw new Error('History commit failed');
+      try{const pending=JSON.parse(localStorage.getItem(draftKey)||'null');if(pending?.matchId===id)localStorage.removeItem(draftKey);}catch{}
+      if(alive&&matchId.current===id){savedMatch.current=id;setSaveStatus('saved');}
+    }).catch(error=>{console.error('SPIDER history',error);if(alive)setSaveStatus('error');});
+    return()=>{alive=false;};
+  },[state.finished,storageReady,saveAttempt]);
 
   const allDartsForPlayer=active?state.history.filter(v=>v.playerId===active.id):[];
   const avatarSrc=active?.avatarDataUrl||active?.avatarUrl||active?.avatar||'';
@@ -156,7 +170,7 @@ export default function SpiderPlay(props:any) {
           {effect&&<div key={effect.key} className={`spider-event ${effect.kind}`} role="status"><strong>{effect.label}</strong><small>{effect.detail}</small></div>}
         </section>
         <section className="spider-play-panel spider-player-art"><h3 className="spider-play-heading">{t.scores}</h3><div className="spider-score-strip">{state.players.map(p=>{const s=state.perPlayer[p.id];return <button key={p.id} title={p.name} className={p.id===active?.id?'active':''} onClick={()=>setOverlay('ranking')}><div className="spider-score-identity"><ProfileAvatar profile={p} size={29} showStars={false}/><b>{p.name}{s.finished?' ✓':''}</b></div><span>{s.score} <small>pts</small></span><small>{s.cleared}/8 · {s.rounds}/15</small></button>})}</div></section>
-        <section className="spider-play-panel"><div className="spider-play-information"><div><small>{t.round}</small><strong>{Math.min(SPIDER_MAX_ROUNDS,(progress?.rounds||0)+1)}/{SPIDER_MAX_ROUNDS}</strong></div><div><small>{t.spiders}</small><strong>{progress?.cleared||0}/{SPIDER_COUNT}</strong></div><div><small>{t.combo}</small><strong>×{progress?.combo||0}</strong></div></div><div className="spider-actions" style={{marginTop:9}}>{(['rules','ranking','stats','history','actions'] as Overlay[]).map((id,i)=><button onClick={()=>setOverlay(id)} key={id} title={['Règles','Classement','Stats','Volées','Actions'][i]}>{['ⓘ','▥','▤','◴','⚙'][i]} <span>{[t.rules,t.ranking,t.stats,t.visits,t.actions][i]}</span></button>)}</div></section>
+        <section className="spider-play-panel"><div className="spider-play-information"><div><small>{t.round}</small><strong>{Math.min(SPIDER_MAX_ROUNDS,(progress?.rounds||0)+1)}/{SPIDER_MAX_ROUNDS}</strong></div><div><small>{t.spiders}</small><strong>{progress?.cleared||0}/{SPIDER_COUNT}</strong></div><div><small>{t.combo}</small><strong>×{progress?.combo||0}</strong></div></div><div className="spider-actions" style={{marginTop:9}}>{state.finished&&<button onClick={()=>setOverlay('end')}>{t.finish}</button>}{(['rules','ranking','stats','history','actions'] as Overlay[]).map((id,i)=><button onClick={()=>setOverlay(id)} key={id} title={['Règles','Classement','Stats','Volées','Actions'][i]}>{['ⓘ','▥','▤','◴','⚙'][i]} <span>{[t.rules,t.ranking,t.stats,t.visits,t.actions][i]}</span></button>)}</div></section>
       </div>
       <div className="spider-play-col"><section className="spider-play-panel spider-input-panel"><h3 className="spider-play-heading">{t.current} <span>{darts.length}/3</span></h3>
         <div className="spider-hit-row">{[0,1,2].map(i=><button key={i} data-hit={darts[i] ? darts[i].v===0?'miss':darts[i].v===25?darts[i].mult===2?'bull':'half':darts[i].mult===3?'triple':darts[i].mult===2?'double':'single':'empty'} disabled={i>=darts.length||activeIsBot||state.finished} onClick={()=>setDarts(d=>d.slice(0,i))}><small>#{i+1}</small>{checkedDarts[i] ? en&&checkedDarts[i]==='1/2 BULL'?'25 BULL':checkedDarts[i] : '—'}</button>)}</div>
@@ -167,17 +181,17 @@ export default function SpiderPlay(props:any) {
         </div> : <div style={{margin:'auto',fontWeight:950,color:'#cfa1ea',textAlign:'center'}}>{t.finish}<br/>{winnerLabel}</div>}
       </section></div>
     </main>
-    {restore&&<div className="spider-modal-backdrop"><div className="spider-modal"><h2>{en?'Resume SPIDER?':'Reprendre SPIDER ?'}</h2><p>{en?'A previous game has been found.':'Une partie précédente a été trouvée.'}</p><div className="spider-end-actions"><button onClick={()=>restoreChoice(true)}>{en?'RESUME':'REPRENDRE'}</button><button onClick={()=>restoreChoice(false)}>{en?'NEW GAME':'NOUVELLE PARTIE'}</button></div></div></div>}
+    {restore&&<div className="spider-modal-backdrop"><div className="spider-modal"><h2>{en?'Resume SPIDER?':'Reprendre SPIDER ?'}</h2><p>{en?'A previous game has been found.':'Une partie précédente a été trouvée.'}</p><div className="spider-end-actions"><button onClick={()=>restoreChoice(true)}>{en?'RESUME':'REPRENDRE'}</button><button onClick={()=>{if(!restore.state.finished||window.confirm(en?'Discard unsaved result?':'Abandonner le résultat non enregistré ?'))restoreChoice(false);}}>{en?'NEW GAME':'NOUVELLE PARTIE'}</button></div></div></div>}
     {overlay!=='none'&&<div className="spider-modal-backdrop" role="presentation" onClick={()=>setOverlay('none')}><div className="spider-modal" role="dialog" aria-modal="true" aria-label={overlay} onClick={e=>e.stopPropagation()}>
       <h2>{overlay==='end'?t.finish:overlay==='ranking'?t.ranking:overlay==='stats'?t.stats:overlay==='history'?t.history:overlay==='actions'?t.actions:t.rules}</h2>
       {(overlay==='ranking'||overlay==='end')&&overlayTable()}
-      {overlay==='end'&&<>{config.challengeId&&<p role="status">{(state.perPlayer[config.selectedIds[0]]?.cleared||0)>=(spiderChallengePreset(config.challengeId)?.goal||8)?(en?'GOAL ACHIEVED':'OBJECTIF RÉUSSI'):(en?'GOAL NOT MET':'OBJECTIF NON ATTEINT')}</p>}<div className="spider-result-hero"><small>{t.winner}</small><strong>{winnerLabel}</strong><b>{standing[0]?.score||0} PTS</b></div><div className="spider-result-records">{[{label:en?'Best combo':'Meilleur combo',value:Math.max(0,...state.players.map(p=>state.perPlayer[p.id].bestCombo)),prefix:'×'},{label:en?'Spiders cleared':'Araignées éliminées',value:Math.max(0,...state.players.map(p=>state.perPlayer[p.id].cleared)),prefix:''},{label:en?'Clear bonus':'Bonus CLEAR',value:Math.max(0,...state.players.map(p=>state.perPlayer[p.id].clearBonus)),prefix:'+'}].map(r=><div key={r.label}><small>{r.label}</small><strong>{r.prefix}{r.value}</strong></div>)}</div>{overlayStats()}</>}
+      {overlay==='end'&&<><p role="status">{saveStatus==='saved'?(en?'Result saved':'Résultat enregistré'):saveStatus==='error'?(en?'Save failed — retry available':'Échec de sauvegarde — réessayer'):en?'Saving result…':'Enregistrement du résultat…'}</p>{saveStatus==='error'&&<button onClick={()=>setSaveAttempt(n=>n+1)}>{en?'RETRY SAVE':'RÉESSAYER'}</button>}{config.challengeId&&<p role="status">{(state.perPlayer[config.selectedIds[0]]?.cleared||0)>=(spiderChallengePreset(config.challengeId)?.goal||8)?(en?'GOAL ACHIEVED':'OBJECTIF RÉUSSI'):(en?'GOAL NOT MET':'OBJECTIF NON ATTEINT')}</p>}<div className="spider-result-hero"><small>{t.winner}</small><strong>{winnerLabel}</strong><b>{standing[0]?.score||0} PTS</b></div><div className="spider-result-records">{[{label:en?'Best combo':'Meilleur combo',value:Math.max(0,...state.players.map(p=>state.perPlayer[p.id].bestCombo)),prefix:'×'},{label:en?'Spiders cleared':'Araignées éliminées',value:Math.max(0,...state.players.map(p=>state.perPlayer[p.id].cleared)),prefix:''},{label:en?'Clear bonus':'Bonus CLEAR',value:Math.max(0,...state.players.map(p=>state.perPlayer[p.id].clearBonus)),prefix:'+'}].map(r=><div key={r.label}><small>{r.label}</small><strong>{r.prefix}{r.value}</strong></div>)}</div>{overlayStats()}</>}
 
       {overlay==='stats'&&overlayStats()}
       {overlay==='rules'&&<SpiderRules english={en}/>}
       {overlay==='history'&&<div style={{maxHeight:350,overflow:'auto'}}>{[...state.history].reverse().map((v,i)=><div key={i} style={{borderBottom:'1px solid #33334d',padding:'8px 0',fontSize:11}}><b>{state.players.find(p=>p.id===v.playerId)?.name}</b> · {t.round} {v.round}: {v.darts.map(spiderDartLabel).join(' · ')} · {v.message} · +{v.points} pts</div>)}</div>}
       {overlay==='actions'&&<div className="spider-actions"><button onClick={cancel} disabled={state.finished||activeIsBot||!undo.length}>{t.undo}</button><button onClick={back}>{t.return}</button></div>}
-      <div className="spider-end-actions"><button onClick={()=>setOverlay('none')}>{t.close}</button>{overlay==='end'&&<><button onClick={restart}>{t.replay}</button><button onClick={()=>go?.('statsHub',{tab:'history'})}>{t.history}</button></>}</div>
+      <div className="spider-end-actions"><button onClick={()=>setOverlay('none')}>{t.close}</button>{overlay==='end'&&<><button disabled={saveStatus!=='saved'} onClick={restart}>{t.replay}</button><button disabled={saveStatus!=='saved'} onClick={()=>go?.('statsHub',{tab:'history'})}>{t.history}</button></>}</div>
     </div></div>}
   </div>;
 }

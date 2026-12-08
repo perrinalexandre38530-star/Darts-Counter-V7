@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {spiderHistoryRows,summarizeSpiderHistory} from '../src/stats/spiderHistory.ts';
+import {spiderHistoryRows,summarizeSpiderHistory} from '../stats/spiderHistory.ts';
 const rec=(id,visits,success,extra={})=>({id,mode:'spider',status:'finished',payload:{config:{difficulty:'normal',outRule:'straight',bullRule:'split',participantMode:'players'},players:[{id:'p',visits,successVisits:success,score:400,spidersCleared:8,rounds:visits,win:true,...extra}],visits:[{playerId:'p',points:600,bonusClear:500}]}});
 const a=rec('a',2,1),b=rec('b',8,7);b.payload.tied=true;
 const rows=spiderHistoryRows([a,a,b,{...rec('c',1,1),status:'in_progress'}],'p');

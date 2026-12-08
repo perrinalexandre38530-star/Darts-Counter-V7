@@ -50,3 +50,20 @@
 .mss-admin-p48 .mss-admin-p49-fixture-title{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .mss-admin-p48 .mss-admin-p49-fixture-title strong{color:var(--admin-accent);font-size:11px}
 .mss-admin-p48 .mss-admin-p49-review:focus{outline:2px solid var(--admin-accent);outline-offset:2px}
+/* P50: phase map, responsive and scoped to administration. */
+.mss-admin-p48 .mss-p50-map{display:grid;gap:8px;margin-bottom:10px;min-width:0}
+.mss-admin-p48 .mss-p50-map header,.mss-admin-p48 .mss-p50-map footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mss-admin-p48 .mss-p50-map header h3{margin:2px 0;font-size:15px}
+.mss-admin-p48 .mss-p50-map small{font-size:10px;color:#aabbd0}
+.mss-admin-p48 .mss-p50-map-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.mss-admin-p48 .mss-p50-map article{display:grid;gap:6px;min-width:0;padding:10px;border:1px solid #40536a;border-left:3px solid #f398c8;border-radius:10px;background:linear-gradient(145deg,#172334,#101925)}
+.mss-admin-p48 .mss-p50-map article.planned{border-style:dashed;border-left-style:solid}
+.mss-admin-p48 .mss-p50-map-title{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;overflow-wrap:anywhere}
+.mss-admin-p48 .mss-p50-map-title strong{font-size:13px;color:#f5d6e8}
+.mss-admin-p48 .mss-p50-map-title span{font-size:9px;color:#bac9dc}
+.mss-admin-p48 .mss-p50-map-title span[data-state=done]{color:#8adbb6}
+.mss-admin-p48 .mss-p50-map-meta{font-size:11px;color:#c5d3e2}
+.mss-admin-p48 .mss-p50-map progress{width:100%;height:5px;accent-color:#f398c8}
+.mss-admin-p48 .mss-p50-map article button{text-align:left;font-size:11px;min-height:32px}
+.mss-admin-p48 .mss-p50-diff{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;font-size:12px}
+@media(max-width:420px){.mss-admin-p48 .mss-p50-map-grid{grid-template-columns:1fr}}

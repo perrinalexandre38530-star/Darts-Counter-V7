@@ -3,9 +3,9 @@ import type {Tournament,TournamentMatch} from '../../lib/tournaments/types';
 import {saveClassificationPlans,editGeneratedClassification,type PlannedClassification} from '../../lib/tournaments/plannedClassification';
 import {classificationStages} from '../../lib/tournaments/classificationStages';
 import {DEFAULT_POOL_STANDINGS_RULES} from '../../lib/tournaments/poolStandings';
-export default function ClassificationPlanEditor({tournament,matches,allowed,busy,onCreate}:{tournament:Tournament;matches:TournamentMatch[];allowed:boolean;busy:boolean;onCreate:(task:()=>{tournament:Tournament;matches:TournamentMatch[]})=>void}){
+export default function ClassificationPlanEditor({tournament,matches,allowed,busy,onCreate,initialIndex=-1}:{initialIndex?:number;tournament:Tournament;matches:TournamentMatch[];allowed:boolean;busy:boolean;onCreate:(task:()=>{tournament:Tournament;matches:TournamentMatch[]})=>void}){
  const [plans,setPlans]=React.useState<PlannedClassification[]>([]),[auto,setAuto]=React.useState(true),[active,setActive]=React.useState(0);
- React.useEffect(()=>{setPlans(tournament.meta?.plannedClassificationStages||[]);setAuto(tournament.meta?.classificationAuto!==false);setActive(0);},[tournament]);
+ React.useEffect(()=>{setPlans(tournament.meta?.plannedClassificationStages||[]);setAuto(tournament.meta?.classificationAuto!==false);setActive(Math.max(0,initialIndex));},[tournament,initialIndex]);
  const p=plans[active];const edit=(patch:Partial<PlannedClassification>)=>setPlans(old=>old.map((x,i)=>i===active?{...x,...patch}:x));
  return <><details open><summary>CONFIGURATEUR — TRANSITIONS ET PHASES PRÉVUES</summary><fieldset disabled={!allowed||busy} style={{display:'grid',gap:8,border:0,padding:0}}>
  <label><input type="checkbox" checked={auto} onChange={e=>setAuto(e.target.checked)}/> Activer automatiquement après la fin de la phase source</label>

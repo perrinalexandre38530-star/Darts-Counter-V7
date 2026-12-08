@@ -1,0 +1,10 @@
+const fs=require('fs'),assert=require('node:assert/strict'),ts=require('typescript');
+require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,f);
+const {adminPhaseMap}=require('../src/lib/tournaments/adminPhaseMap.ts');
+const tour={viewKind:'groups_ko',stages:[{id:'p',role:'groups',type:'round_robin',groups:2,name:'Poules'},{id:'k',role:'ko',type:'single_elim'},{id:'r',role:'repechage',type:'single_elim'},{id:'c',role:'classification',type:'round_robin',sourceStageIndex:0,name:'OR'}],meta:{replacedClassificationPhases:{ko:'c'},plannedClassificationStages:[{name:'Élite',sourceStageIndex:3,minRank:1,maxRank:2,groups:1,bestOf:5,unit:'legs'}]}};
+const row=(stageIndex,phase,status,aPlayerId='a',bPlayerId='b')=>({stageIndex,phase,status,aPlayerId,bPlayerId});
+const rows=[row(0,'groups','done'),row(0,'groups','done','a','__BYE__'),row(0,'placement','done'),row(2,'repechage','pending'),row(3,'classification','done'),row(3,'classification','pending')];
+const before=JSON.stringify([tour,rows]);const map=adminPhaseMap(tour,rows);
+assert.equal(map.stages[0].total,1);assert.equal(map.stages[0].status,'done');assert.equal(map.stages[1].status,'replaced');assert.equal(map.stages[2].status,'pending');assert.equal(map.stages[3].status,'running');assert.equal(map.stages[3].source,0);assert.equal(map.plans[0].source,3);assert.equal(map.plans[0].automatic,true);assert.equal(JSON.stringify([tour,rows]),before);
+for(const f of ['src/components/tournament/AdminPhaseMap.tsx','src/components/tournament/ClassificationStagesPanel.tsx','src/components/tournament/ClassificationPlanEditor.tsx','src/components/tournament/ClassificationStructureEditor.tsx','src/pages/TournamentView.tsx']){const d=ts.transpileModule(fs.readFileSync(f,'utf8'),{fileName:f,compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022},reportDiagnostics:true}).diagnostics;assert.equal(d.length,0,f);}
+console.log('PASS P50: phase map, status, exclusions, source, plans, non-mutation, TSX syntax');

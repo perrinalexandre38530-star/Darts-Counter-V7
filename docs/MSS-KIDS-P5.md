@@ -1,0 +1,2 @@
+# MSS KIDS P5 — base V7(93)
+P4 was missing from the reference and is restored here. Progression is derived from existing local profile totals (no migration). XP = throws + 2×hits + 5×sessions + 10×mastered skills + 3×game wins; 100 XP per level. Seven achievement medals, personal summary, and printable certificate after one mastered skill. PDF uses browser print dialog. No public ranking or new dependencies. Full browser/build validation pending.

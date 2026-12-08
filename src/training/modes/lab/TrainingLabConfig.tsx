@@ -1,3 +1,5 @@
+import { History } from "../../../lib/history";
+import { spiderCoach } from "../../../stats/spiderCoach";
 import { matchesTrainingExercise } from "../../catalog/trainingExerciseSearch";
 import TrainingCycleArchive from "../../ui/TrainingCycleArchive";
 import { loadProgramSettings, saveProgramSettings, type ProgramSettings } from "../../preferences/trainingProgramSettings";
@@ -337,6 +339,9 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
   const nextRecommendation = React.useMemo(() => { void revision; return accountParticipantId ? loadTrainingNextRecommendation(accountParticipantId) : null; }, [revision, accountParticipantId]);
   const progression = React.useMemo(() => buildTrainingProgression(sessions), [sessions]);
   const goalStatuses = React.useMemo(() => buildTrainingGoalStatuses(diagnosis, preferences.familyGoals), [diagnosis, preferences.familyGoals]);
+  const [spiderDiagnostic,setSpiderDiagnostic]=React.useState<{owner:string;rows:any[]}>({owner:'',rows:[]});
+  React.useEffect(()=>{let active=true;setSpiderDiagnostic({owner:accountParticipantId,rows:[]});if(accountParticipantId)History.list().then(rows=>{if(active)setSpiderDiagnostic({owner:accountParticipantId,rows});}).catch(()=>{});return()=>{active=false;};},[accountParticipantId,revision]);
+  const spiderSignals=React.useMemo(()=>spiderDiagnostic.owner===accountParticipantId&&accountProfile?(['precision','double','expert'] as const).map(id=>({id,...spiderCoach(spiderDiagnostic.rows,accountProfile,id)})).filter(r=>r.games>0):[],[spiderDiagnostic,accountParticipantId,accountProfile]);
   const diagnosticBoard = React.useMemo(() => buildTrainingDiagnosticBoard(diagnosis, goalStatuses, recommendedFamily), [diagnosis, goalStatuses, recommendedFamily]);
   const career = React.useMemo(() => buildTrainingCareer(programSessions, progression, weeklyPlan), [programSessions, progression, weeklyPlan]);
   const missionBoard = React.useMemo(() => buildTrainingMissionBoard(programSessions, progression, recommendedFamily, preferences.weeklySessionTarget, cycleComparison), [programSessions, progression, recommendedFamily, preferences.weeklySessionTarget, cycleComparison]);
@@ -1608,6 +1613,7 @@ export default function TrainingLabConfig({ profiles, accountProfile, x01Perform
               </div>
 
               <div style={{ margin: "12px 0 7px", fontSize: 9.5, fontWeight: 950, letterSpacing: 1, color: "#ff9f8b" }}>SIGNAUX À TRAITER</div>
+              {spiderSignals.length>0&&<div style={{padding:10,marginBottom:8,borderRadius:12,border:'1px solid #b65de766'}}><b style={{color:'#dc9bfc',fontSize:10}}>AWENA · SPIDER</b>{spiderSignals.map(r=><div key={r.id} style={{padding:'6px 0',fontSize:9}}><b>{r.id.toUpperCase()}</b> · {r.games} défis · BUST {Math.round(r.bustRate*100)}% · Objectifs {Math.round(r.clearRate*100)}%<div>{r.kind==='bust'?'Travailler les mises en place avant la finition.':r.kind==='advance'?'Objectifs réguliers : travailler la rapidité ou le niveau suivant.':r.kind==='double'?'Travailler les doubles et les restes pairs.':'Travailler les petits simples et les finitions exactes.'}</div></div>)}<button type="button" disabled={!onCustomizeChallenge} onClick={()=>onCustomizeChallenge?.('spider-solo',accountParticipantId)}>OUVRIR SPIDER</button></div>}
               {!diagnosticBoard.alerts.length ? <div style={{ padding: 12, borderRadius: 12, border: "1px solid rgba(80,255,174,.14)", background: "rgba(80,255,174,.035)", fontSize: 8.8, opacity: .65 }}>Aucun signal prioritaire détecté. Le plan peut rester équilibré.</div> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 6 }}>
                 {diagnosticBoard.alerts.map((alert) => <button key={alert.id} type="button" onClick={() => { if (alert.family) setDiagnosisFamily(alert.family); setDiagnosisPanel("skill"); }} style={{ textAlign: "left", padding: 10, borderRadius: 12, border: alert.level === "priority" ? "1px solid rgba(255,184,76,.22)" : "1px solid rgba(255,255,255,.07)", background: alert.level === "priority" ? "rgba(255,184,76,.045)" : "rgba(255,255,255,.022)", color: "inherit", cursor: "pointer" }}><b style={{ fontSize: 8.8 }}>{alert.title}</b><div style={{ marginTop: 3, fontSize: 7.7, lineHeight: 1.35, opacity: .52 }}>{alert.body}</div></button>)}
               </div>}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createSpiderState, playSpiderVisit, normalizeSpiderConfig, spiderDartScore, spiderDartLabel, spiderOutValid, spiderCheckout, spiderBotVisit, spiderStandings, SPIDER_CLEAR_PER_ROUND, SPIDER_MAX_ROUNDS, SPIDER_NORMAL_TARGETS } from '../src/lib/gameEngines/spiderEngine.ts';
+import { createSpiderState, playSpiderVisit, normalizeSpiderConfig, spiderDartScore, spiderDartLabel, spiderOutValid, spiderCheckout, spiderBotVisit, spiderStandings, SPIDER_CLEAR_PER_ROUND, SPIDER_MAX_ROUNDS, SPIDER_NORMAL_TARGETS } from '../lib/gameEngines/spiderEngine.ts';
 const p = (id,name=id) => ({id,name});
 const config = (other={}) => normalizeSpiderConfig({ selectedIds:['a','b'],playersList:[p('a'),p('b')],...other});
 const d = (v,mult=1)=>({v,mult});

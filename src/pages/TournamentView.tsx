@@ -7379,7 +7379,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
           {/* ADMINISTRATION HÔTE */}
           {tab === "admin" && isCompetitionAdmin ? (
             <div className="mss-admin-p48"><Card title="Administration" subtitle={isChallengePerformanceCompetition?"Administration Challenge organisée par rubriques : ouvre uniquement la section que tu veux modifier.":"Gère les participants, les administrateurs et les paramètres essentiels de la compétition."} accent={TAB_COLORS.admin} icon="⚙">
-              {!isChallengePerformanceCompetition && <div className="mss-admin-p48-version">CENTRE DE PILOTAGE <span>P49</span></div>}
+              {!isChallengePerformanceCompetition && <div className="mss-admin-p48-version">CENTRE DE PILOTAGE <span>P50</span></div>}
               {adminNotice?<div role="status" style={{marginBottom:10,padding:9,borderRadius:11,background:"rgba(101,230,162,.12)",border:"1px solid rgba(101,230,162,.30)",fontSize:9.5}}>{adminNotice}</div>:null}
               {!isChallengePerformanceCompetition && <div className="mss-admin-p49-summary" aria-label="État du tournoi">
                 <div><small>PARTICIPANTS</small><strong>{tournamentPlayers.length}</strong></div>
@@ -7430,7 +7430,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
                 <div className="mss-admin-hint">Les corrections recalculent les classements et les prochains adversaires non joués. Si une phase dépendante a commencé, la modification du vainqueur est bloquée pour protéger les résultats.</div>
               </section> : null}
 
-              {!isChallengePerformanceCompetition && adminSection==="phases" ? <ClassificationStagesPanel tournament={tour as any} matches={safeMatches as any} allowed={canAdmin("rules")&&canAdmin("schedule")} busy={adminConfigBusy} onCreate={task=>{if(adminConfigBusy)return;setAdminConfigBusy(true);void (async()=>{try{const next=task();await persist(next.tournament,next.matches,{adminStructure:true});setAdminNotice("Configuration enregistrée.");}catch(e:any){setAdminNotice(`Modification refusée : ${String(e?.message||e)}`);}finally{setAdminConfigBusy(false);}})();}} onEditMatch={canAdmin("results")?openMatchEditor:undefined}/> : null}
+              {!isChallengePerformanceCompetition && adminSection==="phases" ? <ClassificationStagesPanel onBracket={viewKind!=="round_robin"?()=>setAdminSection("brackets"):undefined} tournament={tour as any} matches={safeMatches as any} allowed={canAdmin("rules")&&canAdmin("schedule")} busy={adminConfigBusy} onCreate={task=>{if(adminConfigBusy)return;setAdminConfigBusy(true);void (async()=>{try{const next=task();await persist(next.tournament,next.matches,{adminStructure:true});setAdminNotice("Configuration enregistrée.");}catch(e:any){setAdminNotice(`Modification refusée : ${String(e?.message||e)}`);}finally{setAdminConfigBusy(false);}})();}} onEditMatch={canAdmin("results")?openMatchEditor:undefined}/> : null}
               {!isChallengePerformanceCompetition && adminSection==="brackets" && (viewKind === "groups_ko" || viewKind === "single_ko" || viewKind === "double_ko") ?
                 <TournamentAdvancedAdministration
                   tournament={tour as any}

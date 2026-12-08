@@ -69,3 +69,15 @@
 .spider-challenge-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px;min-height:0;overflow:auto;flex:1}.spider-challenge-start{width:100%;padding:12px;border:1px solid #d95dfc;border-radius:12px;background:#57206b;color:#fff;font-weight:900}.spider-challenge-start:disabled{opacity:.45}.spider-challenge-ranks{display:grid;gap:6px;max-height:360px;overflow:auto}.spider-challenge-ranks>div{display:grid;grid-template-columns:1fr auto;gap:4px;padding:8px;border-bottom:1px solid #8e58a755}.spider-challenge-ranks small{grid-column:1/-1;color:#cbb6dc}@media(max-width:700px){.spider-challenge-layout{grid-template-columns:1fr;align-content:start}}
 
 .spider-coach-advice{margin:10px 0;padding:10px;border:1px solid #aa78c75e;border-radius:12px;background:#1f142b}.spider-coach-advice b{color:#e6a8ff}.spider-coach-advice p{margin:6px 0}.spider-coach-advice small{color:#cbb6dc}
+
+/* V8: keep controls reachable even in short landscape viewports. */
+[data-spider-challenge]{--spider:#d95dfc;--spider-border:rgba(207,187,255,.2);color:#eaf0ff;min-width:0;background:#080b15;}
+.spider-config-layout,.spider-play-layout{min-height:0;}
+.spider-play-col{overflow:auto;scrollbar-width:thin;}
+.spider-play-col>.spider-play-panel:not(.spider-input-panel){flex-shrink:0;}
+.spider-input-panel{flex:1 0 auto;}
+.spider-modal{overflow-x:auto;}
+.spider-end-actions button:disabled{opacity:.45;cursor:not-allowed;}
+.spider-challenge-layout{max-width:1180px;margin:auto;padding-bottom:calc(76px + env(safe-area-inset-bottom,0px));}
+@media (orientation:portrait),(max-width:740px){.spider-config-main{min-height:0;max-height:none;}.spider-play-col{overflow:visible;}.spider-config-actions{position:sticky;bottom:0;background:#121625;z-index:2;}.spider-input-panel{min-height:0;}}
+@media (orientation:landscape) and (min-width:741px){.spider-config-layout,.spider-play-layout{height:calc(100dvh - 126px);}.spider-input-panel{flex:1 1 0;}.spider-play-col>.spider-play-panel:not(.spider-input-panel){padding:7px;}}
