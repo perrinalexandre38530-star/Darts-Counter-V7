@@ -1,3 +1,5 @@
+import { getAccountScopeId } from "./accountScope";
+import { captureUserMediaFallback, profileAvatarMediaKey } from "./userMediaFallback";
 import { resolveRuntimeMediaUrl } from "./serverConfig";
 import { getAvatarCache, setAvatarCache } from "./avatarCache";
 import { sanitizeAvatarDataUrl } from "./avatarSafe";
@@ -7,7 +9,6 @@ import { isGameplayRuntime, scheduleRuntimeIdle } from "./runtimePerformance";
 import {
   canAttemptDirectR2FromStoredSession,
   downloadDirectR2AvatarFallback,
-  uploadDirectR2AvatarFallback,
 } from "./directR2BackupApi";
 
 export type AvatarFallbackItem = {
@@ -255,10 +256,11 @@ export async function mirrorAvatarFallbackToR2(
   const source = asString(sourceInput);
   if (!profileId || !source) return false;
 
+  const owner = getAccountScopeId();
   const dataUrl = await compactAvatarSource(source);
-  if (!dataUrl) return false;
+  if (!dataUrl || owner !== getAccountScopeId()) return false;
 
-  const avatarUpdatedAt = Number(meta.avatarUpdatedAt || Date.now()) || Date.now();
+  const avatarUpdatedAt = Number(meta.avatarUpdatedAt || 1) || 1;
   const avatarAssetId = asString(meta.avatarAssetId) || null;
   setAvatarCache({
     profileId,
@@ -268,10 +270,7 @@ export async function mirrorAvatarFallbackToR2(
     avatarAssetId,
   });
 
-  if (canAttemptDirectR2FromStoredSession()) {
-    await uploadDirectR2AvatarFallback({ profileId, dataUrl, avatarUpdatedAt, avatarAssetId });
-    directR2AvatarMissAt.delete(profileId);
-  }
+  await captureUserMediaFallback(profileAvatarMediaKey(profileId), source, {kind:"profile_avatar",updatedAt:avatarUpdatedAt,mirrorR2:false});
   return true;
 }
 
@@ -692,9 +691,6 @@ export async function resolveAvatarFallback(profileId: string): Promise<string> 
   // 0b) Autres caches locaux durables : galerie avatar + cache anti-disparition.
   found = hydrateOneAvatarFromBrowserRecoveryStores(id);
   if (found) {
-    if (canAttemptDirectR2FromStoredSession()) {
-      void uploadDirectR2AvatarFallback({ profileId: id, dataUrl: found, avatarUpdatedAt: Date.now() }).catch(() => undefined);
-    }
     return found;
   }
 
@@ -703,9 +699,6 @@ export async function resolveAvatarFallback(profileId: string): Promise<string> 
   await hydrateAvatarCacheFromLocalVault();
   found = pickCachedDataUrl(id);
   if (found) {
-    if (canAttemptDirectR2FromStoredSession()) {
-      void uploadDirectR2AvatarFallback({ profileId: id, dataUrl: found, avatarUpdatedAt: Date.now() }).catch(() => undefined);
-    }
     return found;
   }
 
@@ -714,9 +707,6 @@ export async function resolveAvatarFallback(profileId: string): Promise<string> 
   await hydrateAvatarCacheFromExternalFile();
   found = pickCachedDataUrl(id);
   if (found) {
-    if (canAttemptDirectR2FromStoredSession()) {
-      void uploadDirectR2AvatarFallback({ profileId: id, dataUrl: found, avatarUpdatedAt: Date.now() }).catch(() => undefined);
-    }
     return found;
   }
 

@@ -1,3 +1,4 @@
+import { startPrivateMediaSync } from "./privateMediaSync";
 import { mergePrivateCollection, collectionItems, collectionItemRevision, type PrivateCollection } from "./accountCollectionMerge";
 import { readCollectionDeletions, rememberCollectionDeletions } from "./accountCollectionDeletions";
 import { readProfileDeletions, rememberProfileDeletions, filterDeletedProfiles } from "./localProfileReconcile";
@@ -32,7 +33,7 @@ import {
   ACCOUNT_MEDIA_SYNCED_EVENT,
   botAvatarMediaKey,
   captureStoreUserMedia,
-  mirrorAllLocalUserMediaToAccountR2,
+  reconcileReferencedPrivateMedia,
   dartSetMainMediaKey,
   dartSetThumbMediaKey,
   galleryItemMediaKey,
@@ -1583,17 +1584,10 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       const id = cleanId((item as any)?.id || (item as any)?.hash);
       if (id) keys.add(galleryItemMediaKey(id));
     }
-    try {
-      const rows = JSON.parse(localStorage.getItem("msc_avatar_ia_gallery_v1") || "[]");
-      if (Array.isArray(rows)) {
-        for (const item of rows) {
-          const id = cleanId(item?.id || item?.galleryId);
-          if (id) keys.add(`avatar_ai_gallery:${id}`);
-        }
-      }
-    } catch {}
     return new Set(Array.from(keys).filter(Boolean));
   };
+
+  const stopPrivateMediaSync = startPrivateMediaSync(userId, collectReferencedAccountMediaKeys);
 
   const forcePushAllLocalToAccount = async (reason = "manual") => {
     if (stopped || tableUnavailable || remotePaused() || remoteApplyDepth > 0) return;
@@ -1603,8 +1597,8 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     // média du compte. mirrorR2:false désactive uniquement le BACKUP R2 premium.
     try {
       await captureStoreUserMedia({
-        profiles: options.getProfiles(),
-        bots: loadBots(),
+        profiles: getAccountOwnedLocalProfiles(options.getProfiles(), userId),
+        bots: loadBots().filter(b => !isOfficialBotId(b.id) && !(b as any).systemBot),
         dartSets: getAllDartSets(),
         teams: accountOwnedTeams(loadTeams()),
       }, { mirrorR2: false, mirrorAccount: false });
@@ -1613,12 +1607,12 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       // rattachés au compte courant (plus les petits médias Organisation), jamais
       // les centaines d'orphelins historiques du cache.
       const referencedKeys = collectReferencedAccountMediaKeys();
-      const mirrored = await mirrorAllLocalUserMediaToAccountR2({
+      const mirrored = await reconcileReferencedPrivateMedia({
         keys: referencedKeys,
         kinds: ["avatar_ai_gallery", "team_logo", "team_cover"],
         concurrency: 1,
       });
-      if (mirrored.failed) throw new Error(`R2 Account Media : ${mirrored.failed} média(s) non synchronisé(s).`);
+      if (mirrored.failed) throw new Error(`Médias privés P4 : ${mirrored.failed} média(s) non synchronisé(s).`);
     } catch (mediaError) {
       console.warn("[account-sync] account media mirror incomplete", mediaError);
       // La synchro JSON/History continue : le prochain focus ou diagnostic pourra
@@ -1669,11 +1663,11 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     // Un média arrive parfois quelques centaines de ms après la métadonnée.
     // On repousse donc le document léger afin que l'autre appareil retente
     // immédiatement l'hydratation au lieu d'attendre le polling.
-    if (kind.includes("dartset")) void pushDocument(DOC.dartSets, serializeDartSets());
+    if (kind.includes("dartset")) void pushDartSets();
     else if (kind.includes("team_")) void pushDocument(DOC.teams, serializeTeams());
-    else if (kind.includes("bot_avatar")) void pushDocument(DOC.bots, serializeBots());
+    else if (kind.includes("bot_avatar")) void pushBots();
     else if (kind.includes("gallery")) void pushDocument(DOC.gallery, serializeGallery(userId));
-    else if (kind.includes("profile_avatar") || kind.includes("local_profile")) void pushDocument(DOC.profiles, serializeProfiles(options.getProfiles(), userId));
+    else if (kind.includes("profile_avatar") || kind.includes("local_profile")) void pushProfiles();
   };
 
   const onForceSync = (event: Event) => {
@@ -1866,6 +1860,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   return () => {
     stopped = true;
     stopCompetitionSync();
+    stopPrivateMediaSync();
     for (const timer of localTimers.values()) window.clearTimeout(timer);
     localTimers.clear();
     window.removeEventListener(ACCOUNT_OWNED_STORE_MUTATED_EVENT, onStoreMutated as EventListener);

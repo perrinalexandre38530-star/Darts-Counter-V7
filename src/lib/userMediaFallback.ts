@@ -1,3 +1,6 @@
+import { getAccountScopeId } from "./accountScope";
+import { reconcilePrivateMediaKey } from "./privateMediaSync";
+import { isPrivateMediaKey } from "./privateMediaSyncPolicy";
 import {
   ACCOUNT_MEDIA_SYNCED_EVENT,
   downloadAccountR2Media,
@@ -42,6 +45,7 @@ export type UserMediaKind =
 
 export type UserMediaFallbackEntry = {
   key: string;
+  ownerUserId?: string | null;
   kind: UserMediaKind | string;
   dataUrl: string;
   updatedAt: number;
@@ -339,6 +343,7 @@ async function idbCount(): Promise<number> {
  * dartsets restaurés depuis d'anciens backups.
  */
 export async function readFirstLocalUserMediaFallback(keysInput: string[]): Promise<string> {
+  const owner = getAccountScopeId();
   const keys = Array.from(new Set((keysInput || []).map(cleanKey).filter(Boolean)));
   if (!keys.length) return "";
 
@@ -349,7 +354,7 @@ export async function readFirstLocalUserMediaFallback(keysInput: string[]): Prom
 
   for (const key of keys) {
     const cached = rememberedEntry(key);
-    if (cached?.dataUrl && isImageDataUrl(cached.dataUrl)) return cached.dataUrl;
+    if (cached?.dataUrl && isImageDataUrl(cached.dataUrl) && (!owner || !isPrivateMediaKey(key) || cached.ownerUserId === owner)) return cached.dataUrl;
   }
 
   try {
@@ -387,7 +392,8 @@ export async function readFirstLocalUserMediaFallback(keysInput: string[]): Prom
 
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
-      if (!row?.dataUrl || !isImageDataUrl(row.dataUrl)) continue;
+      if (!row?.dataUrl || !isImageDataUrl(row.dataUrl) || (owner && isPrivateMediaKey(row.key) && row.ownerUserId !== owner)) continue;
+      if (owner !== getAccountScopeId()) return "";
       rememberEntry(row);
       return row.dataUrl;
     }
@@ -659,8 +665,10 @@ async function compactSource(source: string, kind: string): Promise<string> {
 }
 
 async function storeEntry(entry: UserMediaFallbackEntry): Promise<void> {
-  const revision = await getMediaVaultV2RefRevision(entry.key);
-  if (revision > entry.updatedAt) return;
+  const owner = getAccountScopeId();
+  const revision = await getMediaVaultV2RefRevision(entry.key, owner);
+  if (revision > entry.updatedAt || owner !== getAccountScopeId()) return;
+  entry = { ...entry, ownerUserId: owner };
   await idbPut(entry);
   // WAVE 4 : le coffre V1 reste un cache/compatibilité, le V2 devient la copie
   // locale intègre et account-scoped. Une capture réussie doit donc toujours
@@ -668,6 +676,7 @@ async function storeEntry(entry: UserMediaFallbackEntry): Promise<void> {
   try {
     await putMediaVaultV2DataUrl({
       mediaKey: entry.key,
+      ownerUserId: owner,
       kind: entry.kind,
       dataUrl: entry.dataUrl,
       updatedAt: entry.updatedAt,
@@ -686,11 +695,12 @@ export async function readLocalUserMediaFallback(keyInput: string): Promise<stri
   // à demander une mediaKey sans connaître encore l'assetId interne.
   const v2 = await resolveMediaVaultV2DataUrl(key).catch(() => "");
   if (v2 && isImageDataUrl(v2)) {
-    rememberEntry({ key, kind: key.split(":")[0] || "user_image", dataUrl: v2, updatedAt: await getMediaVaultV2RefRevision(key) });
+    rememberEntry({ key, ownerUserId: getAccountScopeId(), kind: key.split(":")[0] || "user_image", dataUrl: v2, updatedAt: await getMediaVaultV2RefRevision(key) });
     return v2;
   }
   const row = await idbGet(key);
-  if (row?.dataUrl && isImageDataUrl(row.dataUrl)) {
+  const owner = getAccountScopeId();
+  if (row?.dataUrl && isImageDataUrl(row.dataUrl) && (!owner || !isPrivateMediaKey(key) || row.ownerUserId === owner)) {
     rememberEntry(row);
     return row.dataUrl;
   }
@@ -705,13 +715,16 @@ export async function captureUserMediaFallback(
   const key = cleanKey(keyInput);
   const source = String(sourceInput || "").trim();
   if (!key || !source) return "";
-  const existing = pendingCapture.get(key);
-  if (existing) { await existing.catch(() => ""); return captureUserMediaFallback(key, source, opts); }
+  const owner = getAccountScopeId();
+  const pendingKey = `${owner || "local"}:${key}`;
+  const existing = pendingCapture.get(pendingKey);
+  if (existing) { await existing.catch(() => ""); return owner === getAccountScopeId() ? captureUserMediaFallback(key, source, opts) : ""; }
 
   const task = (async () => {
     const kind = String(opts.kind || key.split(":")[0] || "user_image");
     const explicitUpdatedAt = Number(opts.updatedAt || 0);
-    const updatedAt = explicitUpdatedAt > 0 ? explicitUpdatedAt : (opts.updatedAt === 0 ? 1 : Date.now());
+    const p4 = !!owner && isPrivateMediaKey(key);
+    const updatedAt = explicitUpdatedAt > 0 ? explicitUpdatedAt : (p4 || opts.updatedAt === 0 ? 1 : Date.now());
     const canRemote = canAttemptDirectR2FromStoredSession();
     // V122: les assets livrés avec l'application (/assets/...) existent déjà sur
     // tous les appareils avec cette build. Les recopier vers account-media/R2 est
@@ -721,28 +734,32 @@ export async function captureUserMediaFallback(
     const bundledAsset = normalizedSource.startsWith("/assets/") || normalizedSource.startsWith("assets/");
     // Account media sync is NOT the premium R2 backup. It follows the signed-in
     // account even when Drive/NAS/SD/Local is the selected backup destination.
-    const mirrorAccount = opts.mirrorAccount !== false && canRemote && !bundledAsset;
-    const mirrorR2 = opts.mirrorR2 !== false && canRemote && !bundledAsset;
+    const mirrorAccount = !p4 && opts.mirrorAccount !== false && canRemote && !bundledAsset;
+    const mirrorR2 = (!p4 ? opts.mirrorR2 !== false : opts.mirrorR2 === true && opts.mirrorAccount === false) && canRemote && !bundledAsset;
     const sourceSig = sourceSignature(source);
 
     // Dédup locale AVANT FileReader/canvas/IDB. C'était le point chaud principal :
     // saveStore recapturait la même image des dizaines de fois.
     let localEntry = rememberedEntry(key);
-    if (!localEntry) localEntry = await idbGet(key);
+    if (!localEntry || (p4 && localEntry.ownerUserId !== owner)) localEntry = await idbGet(key);
+    if (p4 && localEntry?.ownerUserId !== owner) localEntry = null;
+    if (owner !== getAccountScopeId()) return "";
     if (source.startsWith("blob:")) return "";
     if (kind === "profile_avatar" && source.startsWith("data:image/svg+xml")) return "";
-    if (/^(profile_avatar|team_logo|team_cover|club_logo|club_cover)$/.test(kind)) {
-      const vaultRevision = await getMediaVaultV2RefRevision(key);
+    if (p4 || /^(profile_avatar|team_logo|team_cover|club_logo|club_cover)$/.test(kind)) {
+      const vaultRevision = await getMediaVaultV2RefRevision(key, owner);
+      if (owner !== getAccountScopeId()) return "";
       if (vaultRevision && (!explicitUpdatedAt || vaultRevision >= updatedAt)) {
-        const saved = await resolveMediaVaultV2DataUrl(key);
-        if (saved) return saved;
+        const saved = await resolveMediaVaultV2DataUrl(key, owner);
+        if (owner !== getAccountScopeId()) return "";
+        if (saved) { if (p4 && opts.mirrorAccount !== false && !bundledAsset) void reconcilePrivateMediaKey(key, true); return saved; }
       }
       if (localEntry?.dataUrl && (!explicitUpdatedAt || localEntry.updatedAt > updatedAt)) return localEntry.dataUrl;
     }
     const sourceIsInline = isImageDataUrl(source);
     const sourceVersionCompatible = sourceIsInline || explicitUpdatedAt <= 0 || Number(localEntry?.updatedAt || 0) >= explicitUpdatedAt;
     const sameSource = !!localEntry?.dataUrl && sourceVersionCompatible && (
-      (!!sourceSig && localEntry.sourceSig === sourceSig) ||
+      (!!sourceSig && localEntry.sourceSig === sourceSig && !(p4 && sourceIsInline && explicitUpdatedAt > Number(localEntry.updatedAt || 0))) ||
       (sourceIsInline && localEntry.dataUrl === source) ||
       (!sourceIsInline && String(localEntry.sourceUrl || "") === source)
     );
@@ -754,7 +771,8 @@ export async function captureUserMediaFallback(
         mediaKey: localEntry.key,
         kind: localEntry.kind,
         dataUrl: localEntry.dataUrl,
-        updatedAt: Math.max(localEntry.updatedAt, updatedAt),
+        ownerUserId: owner,
+        updatedAt: localEntry.updatedAt,
         sourceUrl: localEntry.sourceUrl || null,
       });
       if (mirrorAccount) {
@@ -772,6 +790,7 @@ export async function captureUserMediaFallback(
           }
         } catch {}
       }
+      if (p4 && opts.mirrorAccount !== false && !bundledAsset) void reconcilePrivateMediaKey(key, true);
       return localEntry.dataUrl;
     }
 
@@ -817,7 +836,9 @@ export async function captureUserMediaFallback(
       sourceUrl: opts.sourceUrl || (!isImageDataUrl(source) ? source : null),
       sourceSig: sourceSig || null,
     };
+    if (owner !== getAccountScopeId()) return "";
     await storeEntry(entry);
+    if (p4 && opts.mirrorAccount !== false && !bundledAsset) void reconcilePrivateMediaKey(key, true);
     if (mirrorAccount) {
       try {
         await uploadAccountR2Media(entry);
@@ -828,9 +849,9 @@ export async function captureUserMediaFallback(
       try { await uploadDirectR2MediaFallback(entry); } catch {}
     }
     return mirrored;
-  })().finally(() => pendingCapture.delete(key));
+  })().finally(() => pendingCapture.delete(pendingKey));
 
-  pendingCapture.set(key, task);
+  pendingCapture.set(pendingKey, task);
   return task;
 }
 
@@ -903,7 +924,7 @@ async function importLegacyMediaFromSnapshot(
         if (!id) continue;
         const src = firstImage(bot?.avatarDataUrl, bot?.avatarFullDataUrl, bot?.avatarThumbDataUrl, bot?.photoDataUrl, bot?.imageDataUrl, bot?.avatar, bot?.avatarUrl);
         if (!src) continue;
-        const saved = await captureUserMediaFallback(botAvatarMediaKey(id), src, { kind: "bot_avatar" }).catch(() => "");
+        const saved = await captureUserMediaFallback(botAvatarMediaKey(id), src, { kind: "bot_avatar", updatedAt: mediaTimestamp(bot?.avatarUpdatedAt || bot?.updatedAt, 0), mirrorAccount:false, mirrorR2:false }).catch(() => "");
         if (saved) count += 1;
       }
     }
@@ -925,11 +946,11 @@ async function importLegacyMediaFromSnapshot(
           main
         );
         if (main) {
-          const saved = await captureUserMediaFallback(dartSetMainMediaKey(id), main, { kind: "dartset_main" }).catch(() => "");
+          const saved = await captureUserMediaFallback(dartSetMainMediaKey(id), main, { kind: "dartset_main", updatedAt: mediaTimestamp(set?.mediaUpdatedAt || set?.updatedAt || set?.createdAt, 0), mirrorAccount:false, mirrorR2:false }).catch(() => "");
           if (saved) count += 1;
         }
         if (thumb) {
-          const saved = await captureUserMediaFallback(dartSetThumbMediaKey(id), thumb, { kind: "dartset_thumb" }).catch(() => "");
+          const saved = await captureUserMediaFallback(dartSetThumbMediaKey(id), thumb, { kind: "dartset_thumb", updatedAt: mediaTimestamp(set?.mediaUpdatedAt || set?.updatedAt || set?.createdAt, 0), mirrorAccount:false, mirrorR2:false }).catch(() => "");
           if (saved) count += 1;
         }
       }
@@ -942,11 +963,11 @@ async function importLegacyMediaFromSnapshot(
       const logo = firstImage(team?.logoDataUrl, team?.avatarDataUrl, team?.imageDataUrl, team?.logoUrl);
       const cover = firstImage(team?.coverDataUrl, team?.coverUrl, team?.bannerDataUrl, team?.bannerUrl);
       if (logo) {
-        const saved = await captureUserMediaFallback(teamLogoMediaKey(id), logo, { kind: "team_logo" }).catch(() => "");
+        const saved = await captureUserMediaFallback(teamLogoMediaKey(id), logo, { kind: "team_logo", updatedAt:mediaTimestamp(team?.logoUpdatedAt || team?.updatedAt,0), mirrorAccount:false, mirrorR2:false }).catch(() => "");
         if (saved) count += 1;
       }
       if (cover) {
-        const saved = await captureUserMediaFallback(teamCoverMediaKey(id), cover, { kind: "team_cover" }).catch(() => "");
+        const saved = await captureUserMediaFallback(teamCoverMediaKey(id), cover, { kind: "team_cover", updatedAt:mediaTimestamp(team?.coverUpdatedAt || team?.updatedAt,0), mirrorAccount:false, mirrorR2:false }).catch(() => "");
         if (saved) count += 1;
       }
     }
@@ -1024,11 +1045,20 @@ export async function resolveUserMediaFallback(
 ): Promise<string> {
   const key = cleanKey(keyInput);
   if (!key) return "";
-  const existing = pendingResolve.get(key);
+  const owner = getAccountScopeId();
+  const p4 = !!owner && isPrivateMediaKey(key);
+  const pendingKey = `${owner || "local"}:${key}:${opts.localOnly === true || opts.allowR2 === false ? "local" : "remote"}`;
+  const existing = pendingResolve.get(pendingKey);
   if (existing) return existing;
 
   const task = (async () => {
+    if (p4 && opts.allowR2 !== false && opts.localOnly !== true) {
+      const synced = await reconcilePrivateMediaKey(key);
+      if (owner !== getAccountScopeId()) return "";
+      if (synced) return synced;
+    }
     let found = await readLocalUserMediaFallback(key);
+    if (owner !== getAccountScopeId()) return "";
     if (found) return found;
 
     // RESTORE FAST PATH : lorsque le Media Vault V2 vient juste d'être importé,
@@ -1041,16 +1071,21 @@ export async function resolveUserMediaFallback(
     const kind = String(opts.kind || key.split(":")[0] || "user_image");
 
     // 1) Coffre Local IndexedDB / sauvegardes locales manuelles.
-    await hydrateFromLocalVaultOnce();
-    found = await readLocalUserMediaFallback(key);
-    if (found) return found;
+    if (!p4) {
+      await hydrateFromLocalVaultOnce();
+      found = await readLocalUserMediaFallback(key);
+      if (found) return found;
+    }
 
     // 2) Fichier mémorisé sur PC / SD / USB. Aucune fenêtre n'est ouverte :
     // on lit uniquement un handle déjà autorisé par l'utilisateur.
-    await hydrateFromExternalFileOnce();
-    found = await readLocalUserMediaFallback(key);
-    if (found) return found;
+    if (!p4) {
+      await hydrateFromExternalFileOnce();
+      found = await readLocalUserMediaFallback(key);
+      if (found) return found;
+    }
 
+    if (owner !== getAccountScopeId()) return "";
     if (opts.allowR2 !== false && canAttemptDirectR2FromStoredSession()) {
       // 3) Coffre média du compte : léger, compressé et indépendant du plan
       // de sauvegarde (Drive / NAS / SD / Local / R2 Backup).
@@ -1058,11 +1093,12 @@ export async function resolveUserMediaFallback(
         const accountRemote = await downloadAccountR2Media(key);
         const dataUrl = String(accountRemote?.dataUrl || "").trim();
         if (isImageDataUrl(dataUrl)) {
+          if (owner !== getAccountScopeId()) return "";
           await storeEntry({
             key,
             kind: String(accountRemote?.meta?.kind || kind),
             dataUrl,
-            updatedAt: Number(accountRemote?.meta?.updatedAtMs || Date.now()) || Date.now(),
+            updatedAt: Number(accountRemote?.meta?.updatedAtMs || 1) || 1,
             sourceUrl: accountRemote?.meta?.sourceUrl || null,
           });
           await linkMediaVaultV2Remote(key, { remoteObjectKey: `account-media/${key}` }).catch(() => false);
@@ -1075,11 +1111,12 @@ export async function resolveUserMediaFallback(
         const remote = await downloadDirectR2MediaFallback(key);
         const dataUrl = String(remote?.dataUrl || "").trim();
         if (isImageDataUrl(dataUrl)) {
+          if (owner !== getAccountScopeId()) return "";
           await storeEntry({
             key,
             kind: String(remote?.kind || kind),
             dataUrl,
-            updatedAt: Number(remote?.updatedAtMs || Date.now()) || Date.now(),
+            updatedAt: Number(remote?.updatedAtMs || 1) || 1,
             sourceUrl: remote?.sourceUrl || null,
           });
           return dataUrl;
@@ -1087,9 +1124,11 @@ export async function resolveUserMediaFallback(
       } catch {}
 
       // 5) Sauvegardes R2 courante + précédente, lues directement par Pages.
-      await hydrateFromR2BackupsOnce();
-      found = await readLocalUserMediaFallback(key);
-      if (found) return found;
+      if (!p4) {
+        await hydrateFromR2BackupsOnce();
+        found = await readLocalUserMediaFallback(key);
+        if (found) return found;
+      }
     }
 
     // 6) Dernier filet : cache HTTP/PWA de l'ancienne URL puis NAS si celui-ci
@@ -1104,8 +1143,9 @@ export async function resolveUserMediaFallback(
     if (primary && (!primaryNeedsNetwork || opts.allowR2 !== false)) {
       found = await compactSource(primary, kind);
       if (found) {
-        await storeEntry({ key, kind, dataUrl: found, updatedAt: Date.now(), sourceUrl: primary });
-        if (canAttemptDirectR2FromStoredSession()) {
+        if (owner !== getAccountScopeId()) return "";
+        await storeEntry({ key, kind, dataUrl: found, updatedAt: p4 ? 1 : Date.now(), sourceUrl: primary });
+        if (!p4 && canAttemptDirectR2FromStoredSession()) {
           void uploadAccountR2Media({ key, kind, dataUrl: found, updatedAt: Date.now(), sourceUrl: primary }).catch(() => undefined);
           if (opts.mirrorRecoveredToR2 !== false) {
             void uploadDirectR2MediaFallback({ key, kind, dataUrl: found, updatedAt: Date.now(), sourceUrl: primary }).catch(() => undefined);
@@ -1116,9 +1156,9 @@ export async function resolveUserMediaFallback(
     }
 
     return "";
-  })().finally(() => pendingResolve.delete(key));
+  })().finally(() => pendingResolve.delete(pendingKey));
 
-  pendingResolve.set(key, task);
+  pendingResolve.set(pendingKey, task);
   return task;
 }
 
@@ -1220,7 +1260,7 @@ export async function captureStoreUserMedia(
     if (typeof window !== "undefined") {
       for (let i = 0; i < window.localStorage.length; i += 1) {
         const lsKey = window.localStorage.key(i) || "";
-        if (!lsKey.startsWith("dc_avatar_gallery_v1:")) continue;
+        if (lsKey !== `dc_avatar_gallery_v1:${getAccountScopeId() || "local_device"}`) continue;
         try {
           const rows = JSON.parse(window.localStorage.getItem(lsKey) || "[]");
           if (!Array.isArray(rows)) continue;
@@ -1232,7 +1272,8 @@ export async function captureStoreUserMedia(
         } catch {}
       }
       try {
-        const rows = JSON.parse(window.localStorage.getItem("msc_avatar_ia_gallery_v1") || "[]");
+        // The legacy AI gallery is not account-scoped: never auto-adopt it.
+        const rows = getAccountScopeId() ? [] : JSON.parse(window.localStorage.getItem("msc_avatar_ia_gallery_v1") || "[]");
         if (Array.isArray(rows)) {
           for (const item of rows) {
             const id = String(item?.id || item?.galleryId || "").trim();
@@ -1276,7 +1317,7 @@ export async function captureStoreUserMedia(
       await captureUserMediaFallback(job.key, job.source, {
         kind: job.kind,
         updatedAt: job.updatedAt,
-        mirrorR2: opts.mirrorR2 !== false,
+        mirrorR2: opts.mirrorR2 === true,
         mirrorAccount: opts.mirrorAccount !== false,
       }).catch(error => { if (opts.profilesOnly) throw error; return ""; });
     });
@@ -1396,7 +1437,7 @@ export async function hydrateStoreUserMedia(
 }
 
 
-export async function mirrorAllLocalUserMediaToAccountR2(
+export async function reconcileReferencedPrivateMedia(
   opts: {
     maxEntries?: number;
     keys?: Iterable<string>;
@@ -1405,47 +1446,21 @@ export async function mirrorAllLocalUserMediaToAccountR2(
     onProgress?: (completed: number, total: number) => void;
   } = {},
 ): Promise<{ attempted: number; uploaded: number; fresh: number; failed: number; failedKeys: string[] }> {
-  if (!canAttemptDirectR2FromStoredSession()) return { attempted: 0, uploaded: 0, fresh: 0, failed: 0, failedKeys: [] };
-
-  const wantedKeys = opts.keys
-    ? new Set(Array.from(opts.keys, (value) => cleanKey(value)).filter(Boolean))
-    : null;
-  const wantedKinds = opts.kinds
-    ? new Set(Array.from(opts.kinds, (value) => String(value || "").trim().toLowerCase()).filter(Boolean))
-    : null;
-  const limit = Math.max(1, Number(opts.maxEntries || MAX_LOCAL_ENTRIES));
-  const rows = (await idbGetAll())
-    .filter((row) => row?.key && isImageDataUrl(row?.dataUrl))
-    .filter((row) => !wantedKeys || wantedKeys.has(cleanKey(row.key)) || !!(wantedKinds?.has(String(row?.kind || "").trim().toLowerCase())))
-    .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
-    .slice(0, limit);
-
-  let uploaded = 0;
-  let fresh = 0;
-  let failed = 0;
-  let completed = 0;
+  const owner = getAccountScopeId();
+  if (!owner) return { attempted: 0, uploaded: 0, fresh: 0, failed: 0, failedKeys: [] };
+  const keys = Array.from(new Set(Array.from(opts.keys || [], cleanKey))).filter(isPrivateMediaKey).slice(0, opts.maxEntries || 400);
+  let fresh = 0, failed = 0;
   const failedKeys: string[] = [];
-  // Un seul writer par navigateur : l'ancien manifeste R2 était un hot-key et
-  // pouvait perdre des entrées avec deux POST simultanés. Le serveur V120 ne
-  // dépend plus de ce manifeste mutable, mais garder la file séquentielle réduit
-  // aussi les pointes réseau sur Android et les vieux navigateurs.
-  await mapWithConcurrency(rows, Math.max(1, Math.min(2, Number(opts.concurrency || 1))), async (row) => {
-    try {
-      if (await isAccountR2MediaFresh({ key: row.key, updatedAt: row.updatedAt })) {
-        fresh += 1;
-      } else {
-        await uploadAccountR2Media(row);
-        uploaded += 1;
-      }
-    } catch {
-      failed += 1;
-      if (failedKeys.length < 24) failedKeys.push(cleanKey(row.key));
-    } finally {
-      completed += 1;
-      opts.onProgress?.(completed, rows.length);
+  for (const key of keys) {
+    if (owner !== getAccountScopeId()) break;
+    // Only reconcile actual V2 refs; a missing image is not an upload failure.
+    if (await getMediaVaultV2RefRevision(key, owner)) {
+      if (await reconcilePrivateMediaKey(key, true)) fresh++;
+      else { failed++; if (failedKeys.length < 24) failedKeys.push(key); }
     }
-  });
-  return { attempted: rows.length, uploaded, fresh, failed, failedKeys };
+    opts.onProgress?.(fresh+failed, keys.length);
+  }
+  return { attempted: fresh+failed, uploaded: 0, fresh, failed, failedKeys };
 }
 
 export async function migrateLegacyUserMediaFallbackToV2(

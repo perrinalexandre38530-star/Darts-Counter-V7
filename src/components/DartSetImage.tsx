@@ -1,3 +1,4 @@
+import { readFirstLocalUserMediaFallback, dartSetMainMediaKey, dartSetThumbMediaKey } from "../lib/userMediaFallback";
 import React from "react";
 import {
   getDartSetMainImageSrc,
@@ -171,7 +172,16 @@ const DartSetImage: React.FC<Props> = ({
 
     // data:image/blob = photo importée déjà prête : aucun aller-retour IDB/R2 n'est
     // nécessaire avant le premier paint.
-    if (immediate) return () => { cancelled = true; };
+    if (immediate && mediaRevision === 0 && set.kind !== "photo") return () => { cancelled = true; };
+    if (mediaRevision > 0 || set.kind === "photo") {
+      const id = String(set.id || set.dartSetId || set.setId || "");
+      const keys = preferThumb ? [dartSetThumbMediaKey(id),dartSetMainMediaKey(id)] : [dartSetMainMediaKey(id),dartSetThumbMediaKey(id)];
+      void readFirstLocalUserMediaFallback(keys).then(value => {
+        if (!cancelled && value) setResolvedSrc(value);
+        else if (!cancelled) void resolveCached(set,preferThumb,recovery).then(next => { if (!cancelled) setResolvedSrc(text(next) || candidates[0] || null); });
+      }).catch(() => undefined);
+      return () => { cancelled = true; };
+    }
 
     void resolveCached(set, preferThumb, recovery).then((localOrBest) => {
       if (cancelled) return;

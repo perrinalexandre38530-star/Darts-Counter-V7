@@ -1,3 +1,5 @@
+import { getAccountScopeId } from "../lib/accountScope";
+import { getMediaVaultV2RefRevision, resolveMediaVaultV2DataUrl } from "../data/mediaVaultV2";
 // ============================================
 // src/components/ProfileAvatar.tsx
 // Avatar + couronne d’étoiles dorées (moy. 3-darts)
@@ -489,6 +491,24 @@ export default function ProfileAvatar(props: Props) {
   const profileRevision = Number((p as any)?.avatarUpdatedAt || 0) || 0;
   const cachedRevision = Number(fastAvatarCache?.avatarUpdatedAt || fastAvatarCache?.updatedAt || 0) || 0;
   const cachedThumbFresh = !!cachedThumb && (!profileRevision || !cachedRevision || cachedRevision >= profileRevision);
+  // P4: the private account vault is authoritative for pixels at the same or
+  // newer revision. It must not be copied to the old global avatar cache.
+  const mediaOwner = getAccountScopeId();
+  const [privateAvatar,setPrivateAvatar] = React.useState<{owner:string,id:string,revision:number,data:string}|null>(null);
+  React.useEffect(() => {
+    let cancelled=false;
+    if (!mediaOwner || !effectiveProfileId) return () => {cancelled=true;};
+    const key=profileAvatarMediaKey(effectiveProfileId);
+    void (async()=>{
+      const revision=await getMediaVaultV2RefRevision(key,mediaOwner);
+      if (!revision || revision<profileRevision) return;
+      const data=await resolveMediaVaultV2DataUrl(key,mediaOwner);
+      if (!cancelled && mediaOwner===getAccountScopeId() && data) setPrivateAvatar({owner:mediaOwner,id:effectiveProfileId,revision,data});
+    })().catch(()=>undefined);
+    return ()=>{cancelled=true;};
+  },[mediaOwner,effectiveProfileId,profileRevision,avatarSignalRevision]);
+  const privateAvatarSrc=privateAvatar && privateAvatar.owner===mediaOwner && privateAvatar.id===effectiveProfileId && privateAvatar.revision>=profileRevision ? privateAvatar.data : "";
+
   const propLooksRemote = /^(https?:\/\/|\/media\/|\/assets\/|\/images\/|\.\.?\/)/i.test(propDataUrl);
 
   // Une seule politique de résolution pour TOUTE l'application.
@@ -496,6 +516,7 @@ export default function ProfileAvatar(props: Props) {
   // sources différentes pour le même profileId. `preferProfileAvatarUrl` reste
   // accepté pour compatibilité mais n'altère plus l'ordre canonique.
   const computedRawImg = React.useMemo(() => {
+    if (privateAvatarSrc) return privateAvatarSrc;
     // Après l'événement de validation d'un nouvel avatar, le cache écrit par
     // changeAvatar() est la source la plus fraîche connue. Il doit gagner même
     // si le parent tient encore pendant un render l'ancien objet profil.
@@ -514,7 +535,7 @@ export default function ProfileAvatar(props: Props) {
     if (avatarPath && !avatarPath.startsWith("blob:") && !isDeadRemoteAvatar(avatarPath)) return avatarPath;
     if (size <= 180 && cachedThumb) return cachedThumb;
     return null;
-  }, [avatarSignalRevision, cachedRevision, cachedThumbFresh, propDataUrl, size, cachedThumb, avatarDataUrl, legacyAvatar, avatarUrl, avatarPath]);
+  }, [privateAvatarSrc, avatarSignalRevision, cachedRevision, cachedThumbFresh, propDataUrl, size, cachedThumb, avatarDataUrl, legacyAvatar, avatarUrl, avatarPath]);
 
   // Garde la dernière source valide pendant une réhydratation asynchrone.
   // Un delta/store temporairement "lite" ne doit jamais faire clignoter l'avatar

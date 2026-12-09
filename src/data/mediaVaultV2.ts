@@ -329,8 +329,13 @@ export async function resolveMediaVaultV2DataUrl(mediaKeyInput: string, owner?: 
   }
 }
 
-export async function getMediaVaultV2RefRevision(key: string): Promise<number> {
-  return Number((await getRef(key))?.updatedAt || 0);
+export async function getMediaVaultV2RefRevision(key: string, owner?: string | null): Promise<number> {
+  return Number((await getRef(key, owner))?.updatedAt || 0);
+}
+
+export async function listMediaVaultV2AccountRefs(owner: string): Promise<MediaVaultV2Ref[]> {
+  if (!owner || owner !== getAccountScopeId()) return [];
+  return (await getAllRefs()).filter(ref => ref.ownerUserId === owner);
 }
 
 export async function getMediaVaultV2AssetForKey(mediaKeyInput: string, owner?: string | null): Promise<MediaVaultV2Asset | null> {

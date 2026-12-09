@@ -133,19 +133,20 @@ async function persistDartSetPhotoLocally(dartSetId: string, dataUrl: string): P
   const src = String(dataUrl || "").trim();
   if (!id || !src) return;
 
+  const updatedAt = Date.now();
   // Garantie anti-perte : le coffre IndexedDB local est écrit AVANT de considérer
   // l'import terminé. Aucune requête R2/réseau n'est sur ce chemin critique.
   await Promise.all([
-    captureUserMediaFallback(dartSetMainMediaKey(id), src, { kind: "dartset_main", mirrorR2: false }),
-    captureUserMediaFallback(dartSetThumbMediaKey(id), src, { kind: "dartset_thumb", mirrorR2: false }),
+    captureUserMediaFallback(dartSetMainMediaKey(id), src, { kind: "dartset_main", updatedAt, mirrorR2: false }),
+    captureUserMediaFallback(dartSetThumbMediaKey(id), src, { kind: "dartset_thumb", updatedAt, mirrorR2: false }),
   ]);
 
-  // La réplication R2 reste présente mais attend un temps mort. Sur une source déjà
+  // La réplication privée P4 attend un temps mort. Sur une source déjà
   // stockée, captureUserMediaFallback réutilise le cache sans refaire canvas/encodage.
   scheduleRuntimeIdle(() => {
     void Promise.all([
-      captureUserMediaFallback(dartSetMainMediaKey(id), src, { kind: "dartset_main", mirrorR2: true }),
-      captureUserMediaFallback(dartSetThumbMediaKey(id), src, { kind: "dartset_thumb", mirrorR2: true }),
+      captureUserMediaFallback(dartSetMainMediaKey(id), src, { kind: "dartset_main", updatedAt, mirrorR2: false }),
+      captureUserMediaFallback(dartSetThumbMediaKey(id), src, { kind: "dartset_thumb", updatedAt, mirrorR2: false }),
     ]).catch(() => undefined);
   }, { timeoutMs: 10_000, fallbackDelayMs: 1_500 });
 }

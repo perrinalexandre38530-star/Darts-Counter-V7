@@ -1,6 +1,7 @@
 import React from "react";
 import {
   captureUserMediaFallback,
+  readLocalUserMediaFallback,
   resolveUserMediaFallback,
   type UserMediaKind,
 } from "../lib/userMediaFallback";
@@ -64,6 +65,19 @@ export default function ResilientUserImage({
     return () => { cancelled = true; };
   }, [mediaKey, primary, kind, mirrorR2, primaryBroken]);
 
+  // Remote P4 changes must repaint even when the previous URL still loads.
+  React.useEffect(() => {
+    let cancelled = false;
+    const refresh = (event: Event) => {
+      const detail = (event as CustomEvent).detail || {};
+      if (detail.source !== "private-media-p4" || detail.key !== mediaKey) return;
+      void readLocalUserMediaFallback(mediaKey).then(value => {
+        if (!cancelled && value) { setFallback(value); setFallbackBroken(false); setPrimaryBroken(true); }
+      }).catch(() => undefined);
+    };
+    window.addEventListener("dc-user-media-updated",refresh);
+    return () => { cancelled=true;window.removeEventListener("dc-user-media-updated",refresh); };
+  },[mediaKey,primary]);
   const active = !primaryBroken && primary ? primary : (!fallbackBroken ? fallback : "");
   if (!active) return <>{fallbackNode}</>;
 

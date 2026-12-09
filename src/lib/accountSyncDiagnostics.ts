@@ -1,3 +1,5 @@
+import { getMediaVaultV2AssetForKey, getMediaVaultV2RefRevision } from "../data/mediaVaultV2";
+import { isPrivateMediaKey, mediaSyncAction } from "./privateMediaSyncPolicy";
 import { supabase } from "./supabaseClient";
 import { loadStore } from "./storage";
 import { loadBots } from "./bots";
@@ -13,12 +15,7 @@ import { loadStoragePrefs } from "./storagePlans";
 import { getAccountOwnedLocalProfiles } from "./accountOwnedSync";
 import { accountOwnedTeams, organizationManagedTeams } from "../data/organizationDataBoundary";
 import {
-  deleteAccountR2Media,
-  downloadAccountR2Media,
-  getAccountR2MediaDiagnosticSnapshot,
   getDirectR2AuthHealth,
-  normalizeAccountR2MediaKey,
-  uploadAccountR2Media,
 } from "./directR2BackupApi";
 import {
   botAvatarMediaKey,
@@ -26,7 +23,7 @@ import {
   dartSetThumbMediaKey,
   galleryItemMediaKey,
   getUserMediaVaultDiagnostics,
-  mirrorAllLocalUserMediaToAccountR2,
+  reconcileReferencedPrivateMedia,
   profileAvatarMediaKey,
   teamCoverMediaKey,
   teamLogoMediaKey,
@@ -117,10 +114,6 @@ function payloadArrayLength(payload: any): number | null {
   return Array.isArray(payload) ? payload.length : Array.isArray(payload?.items) ? payload.items.length : null;
 }
 
-function tinyPngDataUrl(): string {
-  // PNG 1x1 transparent : quelques dizaines d'octets seulement.
-  return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
-}
 
 async function testRealtimeAndSupabaseWrite(userId: string): Promise<{ subscribed: boolean; eventReceived: boolean; writeOk: boolean; deleteOk: boolean; error?: string }> {
   const documentId = `probe_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -214,30 +207,6 @@ async function testRealtimeAndSupabaseWrite(userId: string): Promise<{ subscribe
   }
 }
 
-async function testR2BinaryRoundTrip(userId: string): Promise<{ uploaded: boolean; downloaded: boolean; deleted: boolean; bytes: number; error?: string }> {
-  const key = `diagnostic_probe_${String(userId).slice(0, 8)}_${Date.now()}`;
-  let uploaded = false;
-  let downloaded = false;
-  let deleted = false;
-  let bytes = 0;
-  try {
-    const meta = await uploadAccountR2Media({
-      key,
-      kind: "diagnostic_probe",
-      dataUrl: tinyPngDataUrl(),
-      updatedAt: Date.now(),
-    });
-    uploaded = true;
-    bytes = Number(meta?.sizeBytes || 0) || 0;
-    const downloadedRow = await downloadAccountR2Media(key);
-    downloaded = !!downloadedRow?.dataUrl && /^data:image\//i.test(downloadedRow.dataUrl);
-    deleted = await deleteAccountR2Media(key);
-    return { uploaded, downloaded, deleted, bytes };
-  } catch (error: any) {
-    try { deleted = await deleteAccountR2Media(key); } catch {}
-    return { uploaded, downloaded, deleted, bytes, error: String(error?.message || error || "Erreur inconnue") };
-  }
-}
 
 export function readLastAccountSyncDiagnosticReport(): AccountSyncDiagnosticReport | null {
   if (typeof window === "undefined") return null;
@@ -335,15 +304,15 @@ export async function runAccountSyncDiagnostic(options: { activeProbe?: boolean 
     const authOk = authHealth.hasToken && authHealth.accountMatch && !authHealth.rejected;
     add(checks, {
       id: "jwt_bridge",
-      label: "JWT Supabase / bridge R2",
-      status: authOk ? "ok" : "fail",
+      label: "Bridge R2 historique (facultatif)",
+      status: authOk ? "ok" : "warn",
       detail: authOk
         ? `Auth ${authHealth.kind} valide pour le compte${expiresSeconds ? ` · expire dans ${expiresSeconds}s` : ""}.`
         : `Auth R2 invalide : kind=${authHealth.kind} · token=${authHealth.hasToken ? "oui" : "non"} · compte=${authHealth.accountMatch ? "ok" : "mismatch"} · rejet=${authHealth.rejected ? "oui" : "non"}.`,
       data: authHealth,
     });
   } catch (error: any) {
-    add(checks, { id: "jwt_bridge", label: "JWT Supabase / bridge R2", status: "fail", detail: String(error?.message || error || "Auth R2 indisponible") });
+    add(checks, { id: "jwt_bridge", label: "Bridge R2 historique (facultatif)", status: "warn", detail: String(error?.message || error || "Auth R2 indisponible") });
   }
 
   add(checks, {
@@ -536,47 +505,28 @@ export async function runAccountSyncDiagnostic(options: { activeProbe?: boolean 
     add(checks, { id: "realtime_probe", label: "Supabase Realtime + RLS écriture", status: "skip", detail: "Lance TEST COMPLET pour créer puis supprimer un document diagnostic temporaire." });
   }
 
-  let mediaRemote: Awaited<ReturnType<typeof getAccountR2MediaDiagnosticSnapshot>> | null = null;
-  try {
-    mediaRemote = await getAccountR2MediaDiagnosticSnapshot(true);
-    const used = Number(mediaRemote.audit.usedBytes || 0);
-    const quota = Number(mediaRemote.audit.quotaBytes || 0);
-    const percent = quota > 0 ? (used / quota) * 100 : 0;
-    add(checks, {
-      id: "r2_manifest",
-      label: "R2 Account Media",
-      status: quota > 0 && percent >= 90 ? "warn" : "ok",
-      detail: `${mediaRemote.audit.total} média(s) · ${bytesLabel(used)} / ${bytesLabel(quota)} (${percent.toFixed(1)} %) · auth ${mediaRemote.authMode || "?"}.`,
-      data: mediaRemote.audit,
-    });
-  } catch (error: any) {
-    add(checks, { id: "r2_manifest", label: "R2 Account Media", status: "fail", detail: String(error?.message || error || "Manifest inaccessible") });
-  }
-
+  let mediaRemote: { audit: any; authMode: string } | null = null;
   if (activeProbe) {
     try {
-      const mirrored = await mirrorAllLocalUserMediaToAccountR2({
-        keys: referencedMediaKeys,
-        kinds: ["avatar_ai_gallery", "team_logo", "team_cover"],
-        maxEntries: 1200,
-        concurrency: 1,
-      });
-      add(checks, {
-        id: "r2_mirror",
-        label: "Miroir médias du compte → R2",
-        status: mirrored.failed ? "fail" : "ok",
-        detail: mirrored.failed
-          ? `${mirrored.failed} échec(s) sur ${mirrored.attempted} média(s) inspecté(s). ${mirrored.uploaded} upload(s), ${mirrored.fresh} déjà à jour.`
-          : `${mirrored.attempted} média(s) référencé(s) inspecté(s) · ${mirrored.uploaded} upload(s) · ${mirrored.fresh} déjà à jour.`,
-        data: mirrored,
-      });
-      mediaRemote = await getAccountR2MediaDiagnosticSnapshot(true).catch(() => mediaRemote);
-    } catch (error: any) {
-      add(checks, { id: "r2_mirror", label: "Miroir médias locaux → R2", status: "fail", detail: String(error?.message || error || "Échec du miroir") });
-    }
-  } else {
-    add(checks, { id: "r2_mirror", label: "Miroir médias locaux → R2", status: "skip", detail: "Non exécuté en lecture seule." });
+      const result = await reconcileReferencedPrivateMedia({keys:referencedMediaKeys,maxEntries:400});
+      add(checks,{id:"private_media_reconcile",label:"Médias privés P4 : réconciliation",status:result.failed?"warn":"ok",detail:`${result.attempted-result.failed}/${result.attempted} références traitées sans écriture R2. ${result.failed} en attente.`,data:result});
+    } catch(error:any) {add(checks,{id:"private_media_reconcile",label:"Médias privés P4",status:"warn",detail:String(error?.message||error)});}
   }
+  try {
+    const result = await supabase.from("mss_private_media_refs_v1").select("media_key,sha256,revision_ms").eq("owner_user_id",userId).limit(401);
+    if(result.error) throw result.error;
+    const remote = new Map<string,any>((result.data||[]).map((r:any)=>[String(r.media_key),r]));
+    let matched=0,pending=0,expected=0;
+    for(const key of Array.from(referencedMediaKeys).filter(isPrivateMediaKey)) {
+      const asset=await getMediaVaultV2AssetForKey(key,userId);
+      if(!asset && !remote.has(key)) continue;
+      expected++;
+      const action=mediaSyncAction(asset?{sha256:asset.sha256,revision_ms:await getMediaVaultV2RefRevision(key,userId)}:null,remote.get(key));
+      if(action==="none") matched++;else pending++;
+    }
+    mediaRemote={audit:{total:remote.size,expected,matched,pending,quotaRefs:400},authMode:"supabase-owner"};
+    add(checks,{id:"media_coverage",label:"Couverture médias privés P4",status:pending?"warn":"ok",detail:`${matched}/${expected} références vérifiées avec le même SHA-256 ; ${pending} en attente. ${remote.size}/400 références serveur.`,data:mediaRemote.audit});
+  } catch(error:any) {add(checks,{id:"media_coverage",label:"Couverture médias privés P4",status:"fail",detail:String(error?.message||error)});}
 
   if (mediaLocal) {
     add(checks, {
@@ -588,50 +538,6 @@ export async function runAccountSyncDiagnostic(options: { activeProbe?: boolean 
     });
   } else {
     add(checks, { id: "local_media", label: "Cache média IndexedDB", status: "warn", detail: "Diagnostic du coffre média local indisponible." });
-  }
-
-  if (mediaLocal && mediaRemote) {
-    const remoteKeys = new Set(Object.keys(mediaRemote.manifest?.media || {}).map(normalizeAccountR2MediaKey));
-    const localKeySet = new Set((mediaLocal.keys || []).map(normalizeAccountR2MediaKey).filter(Boolean));
-    const expected = Array.from(referencedMediaKeys)
-      .map(normalizeAccountR2MediaKey)
-      .filter((key) => !!key && localKeySet.has(key));
-    const uniqueExpected = Array.from(new Set(expected));
-    const missing = uniqueExpected.filter((key) => !remoteKeys.has(key));
-    add(checks, {
-      id: "media_coverage",
-      label: "Couverture médias multi-appareils",
-      status: missing.length ? (activeProbe ? "fail" : "warn") : "ok",
-      detail: missing.length
-        ? `${missing.length}/${uniqueExpected.length} média(s) actuellement référencé(s) par le compte sont absents de R2.${activeProbe ? " Le resync vient d'être exécuté : il reste une anomalie réelle." : " Lance TEST COMPLET pour les pousser."}`
-        : `${uniqueExpected.length} média(s) actuellement référencé(s) sont présents dans R2. Les médias orphelins/anciens du cache sont volontairement ignorés.`,
-      data: { expected: uniqueExpected.length, missing: missing.length, sampleMissing: missing.slice(0, 12), localVaultTotal: mediaLocal.entries },
-    });
-
-    const rows = Object.values(mediaRemote.manifest?.media || {});
-    const tooLarge = rows.filter((row: any) => Number(row?.sizeBytes || 0) > 900 * 1024);
-    const max = rows.reduce((m: any, row: any) => Number(row?.sizeBytes || 0) > Number(m?.sizeBytes || 0) ? row : m, null as any);
-    add(checks, {
-      id: "media_sizes",
-      label: "Compression / taille médias",
-      status: tooLarge.length ? "fail" : "ok",
-      detail: `${tooLarge.length ? `${tooLarge.length} objet(s) > 900 Ko` : "Aucun objet > 900 Ko"}. Plus gros : ${max ? `${max.kind || "media"} ${bytesLabel(max.sizeBytes)}` : "—"}.`,
-      data: { tooLarge: tooLarge.map((row: any) => ({ key: row?.key, sizeBytes: row?.sizeBytes })), max },
-    });
-  }
-
-  if (activeProbe) {
-    const r2Probe = await testR2BinaryRoundTrip(userId);
-    const ok = r2Probe.uploaded && r2Probe.downloaded && r2Probe.deleted;
-    add(checks, {
-      id: "r2_roundtrip",
-      label: "R2 upload → download → delete",
-      status: ok ? "ok" : "fail",
-      detail: ok ? `Image temporaire ${bytesLabel(r2Probe.bytes)} envoyée, relue puis supprimée.` : `Round-trip R2 incomplet : ${r2Probe.error || JSON.stringify(r2Probe)}.`,
-      data: r2Probe,
-    });
-  } else {
-    add(checks, { id: "r2_roundtrip", label: "R2 upload → download → delete", status: "skip", detail: "Lance TEST COMPLET pour le probe binaire temporaire." });
   }
 
   const beforeRestoreSlots = Array.isArray(slots) ? slots.filter((slot: any) => String(slot?.source || "") === "before-restore") : [];
