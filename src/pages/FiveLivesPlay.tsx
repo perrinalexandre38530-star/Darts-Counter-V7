@@ -22,8 +22,8 @@ import deadListIcon from "../assets/icons/dead-list.png";
 import tickerFiveLives from "../assets/tickers/ticker_five_lives.png";
 import tickerChaseFr from "../assets/tickers/ticker_chase_fr.webp";
 import tickerChaseEn from "../assets/tickers/ticker_chase_en.webp";
-import { readDartsMatchDraft, writeDartsMatchDraft, clearDartsMatchDraft } from "../lib/dartsMatchDrafts";
-import { getStorageUser } from "../lib/storage";
+import { readDartsMatchDraft, writeDartsMatchDraft, clearDartsMatchDraft, beginDartsDraftSession } from "../lib/dartsMatchDrafts";
+import { getStorageUser as getCurrentStorageUser } from "../lib/storage";
 import { createConfirmedHistorySaveGate } from "../lib/confirmedHistorySave";
 import { captureFiveLivesUndo, isValidFiveLivesUndo, type FiveLivesUndoState } from "../lib/fiveLivesUndo";
 import type { FiveLivesConfig, FiveLivesPlayerLite } from "./FiveLivesConfig";
@@ -860,6 +860,8 @@ function InfoOverlay({
 }
 
 export default function FiveLivesPlay({ go, config, resumeDraft = false, onFinish }: Props) {
+  const draftOwnerAtMount=React.useRef(getCurrentStorageUser());
+  const getStorageUser=()=>draftOwnerAtMount.current;
   useFullscreenPlay();
   const { theme } = useTheme();
   const { t, lang } = useLang();
@@ -871,6 +873,7 @@ export default function FiveLivesPlay({ go, config, resumeDraft = false, onFinis
   const headerTicker = isChase ? (String(lang).toLowerCase() === "fr" ? tickerChaseFr : tickerChaseEn) : tickerFiveLives;
   const allowEqualScore = isChase || config?.allowEqualScore === true;
   const modeDraftId = isChase ? "chase" : "five_lives";
+  React.useEffect(() => beginDartsDraftSession(modeDraftId, getStorageUser()), [modeDraftId]);
   const restored = React.useMemo(() => {
     if (!resumeDraft) return null;
     const record = readDartsMatchDraft(modeDraftId, getStorageUser());

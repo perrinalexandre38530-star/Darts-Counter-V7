@@ -1,3 +1,12 @@
+import { createHistoryLiveSync } from "./historyLiveAccountSync";
+import { LIVE_HISTORY_DOCUMENT, LIVE_HISTORY_EVENT, liveRecord, stableLiveJSON } from "./historyLiveSyncPolicy";
+import { readAccountLiveCheckpoint, applyAccountLiveCheckpoint } from "./historyV4";
+import { getX01CriticalCheckpoint } from "./x01CriticalCheckpoint";
+import { createDartsDraftAccountSync, DARTS_DRAFT_DOCUMENT } from "./dartsDraftAccountSync";
+import { DARTS_DRAFT_MODES, DARTS_DRAFT_CHANGE_EVENT, type DartsDraftMode } from "./dartsMatchDrafts";
+import { isP7TrainingKey, reconcileTrainingValues, trainingAcknowledgements } from "./trainingSyncPolicy";
+import { listHistoryV4Tombstones } from "./historyV4";
+import { historySyncDecision, historySyncDeletion, historySyncEligible, HISTORY_SYNC_MAX_BYTES } from "./historySyncPolicy";
 import { normalizePrivateTeams, preserveTeamImageCache } from "./teamSyncPolicy";
 import { startPrivateMediaSync } from "./privateMediaSync";
 import { mergePrivateCollection, collectionItems, collectionItemRevision, type PrivateCollection } from "./accountCollectionMerge";
@@ -43,7 +52,7 @@ import {
   teamCoverMediaKey,
   teamLogoMediaKey,
 } from "./userMediaFallback";
-import { ACCOUNT_LOCAL_STORAGE_MUTATION_EVENT } from "./storage";
+import { ACCOUNT_LOCAL_STORAGE_MUTATION_EVENT, getStorageUser } from "./storage";
 import { accountScopedLocalStorageKey, getAccountScopeId } from "./accountScope";
 import { collectCanonicalEntityMediaRefs } from "../data/canonicalEntityStores";
 import { accountOwnedTeams, mergeAccountTeamsPreservingOrganizations } from "../data/organizationDataBoundary";
@@ -539,7 +548,7 @@ function historyUpdatedAt(record: any): number {
     toTimestamp(record?.finishedAt),
     toTimestamp(record?.createdAt),
   );
-  return ts || Date.now();
+  return ts || 1; // stable fallback for legacy records without timestamps
 }
 
 function serializeHistory(record: SavedMatch): any {
@@ -556,12 +565,15 @@ function serializeHistory(record: SavedMatch): any {
   stripPlayerPixels(clean.players);
   stripPlayerPixels(clean?.payload?.players);
   stripPlayerPixels(clean?.payload?.state?.players);
+  // History.get includes both the decoded and compressed representations.
+  // Keep the decoded original; IndexedDB compresses it again on import.
+  if (clean.payload && typeof clean.payload === "object") delete clean.payloadCompressed;
   return clean;
 }
 
 function isStatsSourceKey(key: string): boolean {
   const k = String(key || "");
-  return STATS_SOURCE_EXACT_KEYS.has(k) || STATS_SOURCE_PREFIXES.some((prefix) => k.startsWith(prefix));
+  return isP7TrainingKey(k) || STATS_SOURCE_EXACT_KEYS.has(k) || STATS_SOURCE_PREFIXES.some((prefix) => k.startsWith(prefix));
 }
 
 function listStatsSourceKeys(): string[] {
@@ -602,8 +614,8 @@ function readStatsMirror(userId: string): Record<string, string> | null {
   }
 }
 
-function writeStatsMirror(userId: string, values: Record<string, string>): void {
-  try { localStorage.setItem(statsMirrorKey(userId), JSON.stringify(values || {})); } catch {}
+function writeStatsMirror(userId: string, values: Record<string, string>): boolean {
+  try { localStorage.setItem(statsMirrorKey(userId), JSON.stringify(values || {})); return true; } catch { return false; }
 }
 
 function applyStatsSourceValues(valuesInput: Record<string, string>, removeMissing = true): void {
@@ -621,6 +633,10 @@ function applyStatsSourceValues(valuesInput: Record<string, string>, removeMissi
   }
   try { window.dispatchEvent(new Event("dc-history-updated")); } catch {}
   try { window.dispatchEvent(new Event("dc-training-history-updated")); } catch {}
+  try { window.dispatchEvent(new Event("dc-training-group-history-updated")); } catch {}
+  try { window.dispatchEvent(new Event("dc-training-stats-updated")); } catch {}
+  try { window.dispatchEvent(new Event("mss-training-account-synced")); } catch {}
+  try { window.dispatchEvent(new Event("dc-training-plan-updated")); } catch {}
   try { window.dispatchEvent(new Event("storage")); } catch {}
 }
 
@@ -641,30 +657,26 @@ function activateStatsSourceNamespace(userId: string): Record<string, string> {
   if (owner !== uid) {
     // Avant de changer de compte, préserver les anciennes sources brutes dans
     // leur miroir privé. Ensuite seulement charger celles du nouveau UID.
-    writeStatsMirror(owner, readStatsSources());
+    const previous = readStatsSources();
+    if (!writeStatsMirror(owner, previous)) throw new Error("Training namespace: cannot preserve previous account");
     const next = readStatsMirror(uid) || {};
+    // Do not change the owner until the previous account has been preserved.
     applyStatsSourceValues(next, true);
-    try { localStorage.setItem(STATS_SOURCE_OWNER_KEY, uid); } catch {}
+    if (fingerprint(readStatsSources()) !== fingerprint(next)) {
+      applyStatsSourceValues(previous, true);
+      throw new Error("Training namespace: cannot hydrate target account");
+    }
+    try { localStorage.setItem(STATS_SOURCE_OWNER_KEY, uid); } catch {
+      applyStatsSourceValues(previous, true);
+      throw new Error("Training namespace: cannot change account owner");
+    }
+    try { window.dispatchEvent(new Event("mss-training-account-synced")); } catch {}
     return next;
   }
 
   const current = readStatsSources();
   writeStatsMirror(uid, current);
   return current;
-}
-
-function sanitizeStatsSources(values: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = {};
-  let total = 0;
-  for (const [key, value] of Object.entries(values || {})) {
-    if (!isStatsSourceKey(key) || typeof value !== "string") continue;
-    // Garde-fou : un document Supabase ne doit pas devenir un dump média géant.
-    if (value.length > 1_500_000) continue;
-    if (total + value.length > 4_000_000) break;
-    out[key] = value;
-    total += value.length;
-  }
-  return out;
 }
 
 export function prepareAccountOwnedLocalNamespaces(userId: string): void {
@@ -792,6 +804,88 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     return (data as SyncRow | null) || null;
   };
 
+  // P8: separate private live slots, never part of finished History/statistics.
+  const isP8Mode = (id: string): id is DartsDraftMode => (DARTS_DRAFT_MODES as readonly string[]).includes(id);
+  const p8 = createDartsDraftAccountSync(userId, {
+    async closed(id) {
+      const {data,error}=await supabase.from(TABLE).select("document_id").eq("owner_user_id",userId).eq("document_type",DOC.historyMatch).eq("document_id",id).maybeSingle();
+      if(error){noteSupabaseError(error,"p8-history-check");throw error;} return !!data;
+    },
+    async read(mode) {
+      const {data,error} = await supabase.from(TABLE).select("owner_user_id,document_type,document_id,payload,client_updated_at,deleted_at,updated_at")
+        .eq("owner_user_id",userId).eq("document_type",DARTS_DRAFT_DOCUMENT).eq("document_id",mode).maybeSingle();
+      if(error){noteSupabaseError(error,"p8-read");throw error;} return data as any;
+    },
+    async write(mode,raw,previous) {
+      if(stopped || remotePaused() || getAccountScopeId()!==userId) throw new Error("P8_SCOPE_CHANGED");
+      const ts=Math.max(Date.now(),Number(previous?.client_updated_at||0)+1);
+      const row={owner_user_id:userId,document_type:DARTS_DRAFT_DOCUMENT,document_id:mode,payload:{value:raw},client_updated_at:ts,deleted_at:null};
+      const result=previous ? await supabase.from(TABLE).update(row as any).eq("owner_user_id",userId).eq("document_type",DARTS_DRAFT_DOCUMENT).eq("document_id",mode).eq("client_updated_at",previous.client_updated_at).eq("updated_at",previous.updated_at).select("owner_user_id,document_type,document_id,payload,client_updated_at,deleted_at,updated_at")
+        : await supabase.from(TABLE).insert(row as any).select("owner_user_id,document_type,document_id,payload,client_updated_at,deleted_at,updated_at");
+      if(result.error){noteSupabaseError(result.error,"p8-write");throw result.error;}
+      if(result.data?.length!==1)throw new Error("P8_CONCURRENT_WRITE"); return result.data[0] as any;
+    },
+  },()=>!stopped && !tableUnavailable && !remotePaused() && getAccountScopeId()===userId && !readAuthoritativeRestorePending(userId));
+
+  // P8 bis uses a distinct per-match document. No live record enters P6 stats.
+  const liveAllowed = () => !stopped && !tableUnavailable && !remotePaused() && getAccountScopeId()===userId && getStorageUser()===userId && !readAuthoritativeRestorePending(userId);
+  const liveApplyAllowed = () => liveAllowed() && ["home","games","gameSelect","stats","statsHub"].includes(String((window as any).__mscActiveTab || ""));
+  const readLocalLive = async (id:string) => {
+    if(!liveAllowed())throw Error("P8B_SCOPE_CHANGED");
+    const local=await readAccountLiveCheckpoint(id,liveAllowed);
+    const row=local.row;
+    if(!liveAllowed())throw Error("P8B_SCOPE_CHANGED");
+    const critical=row?.kind==="x01" ? await getX01CriticalCheckpoint(id) : null;
+    if(!liveAllowed())throw Error("P8B_SCOPE_CHANGED");
+    const snapshot=liveRecord(row,critical);
+    return {raw:snapshot?stableLiveJSON(snapshot):null,headerTime:local.headerTime,signature:local.signature,closed:local.closed||!!row&&(row.deleted||row.status!=="in_progress"||!snapshot)};
+  };
+  const p8b=createHistoryLiveSync(userId,{
+    local:readLocalLive,
+    async closed(id){
+      const {data,error}=await supabase.from(TABLE).select("document_id").eq("owner_user_id",userId).eq("document_type",DOC.historyMatch).eq("document_id",id).maybeSingle();
+      if(error){noteSupabaseError(error,"p8b-closed");throw error;}return !!data;
+    },
+    async read(id){
+      const {data,error}=await supabase.from(TABLE).select("payload,client_updated_at,updated_at,deleted_at").eq("owner_user_id",userId).eq("document_type",LIVE_HISTORY_DOCUMENT).eq("document_id",id).maybeSingle();
+      if(error){noteSupabaseError(error,"p8b-read");throw error;}return data as any;
+    },
+    async write(id,raw,previous){
+      if(!liveAllowed())throw Error("P8B_SCOPE_CHANGED");
+      const row={owner_user_id:userId,document_type:LIVE_HISTORY_DOCUMENT,document_id:id,payload:{value:raw},client_updated_at:Math.max(Date.now(),Number(previous?.client_updated_at||0)+1),deleted_at:null};
+      const query=supabase.from(TABLE);
+      const result=previous?await query.update(row as any).eq("owner_user_id",userId).eq("document_type",LIVE_HISTORY_DOCUMENT).eq("document_id",id).eq("client_updated_at",previous.client_updated_at).eq("updated_at",previous.updated_at).select("payload,client_updated_at,updated_at,deleted_at"):await query.insert(row as any).select("payload,client_updated_at,updated_at,deleted_at");
+      if(result.error){noteSupabaseError(result.error,"p8b-write");throw result.error;}
+      if(result.data?.length!==1)throw Error("P8B_CONCURRENT_WRITE");return result.data[0] as any;
+    },
+    async apply(id,value,previous){
+      if(!liveApplyAllowed())return false;
+      const current=await readLocalLive(id);
+      if(!liveApplyAllowed()||current.closed||current.raw!==previous.raw||current.headerTime!==previous.headerTime||current.signature!==previous.signature)return false;
+      const applied=await applyAccountLiveCheckpoint(JSON.parse(value),current.headerTime,current.signature,liveApplyAllowed);
+      if(applied&&liveAllowed())History.notifyAccountLiveImport();
+      return applied;
+    }
+  },liveAllowed,(id,state)=>emitStatus({state:`live-${state}`,type:LIVE_HISTORY_DOCUMENT,id,userId,at:Date.now()}));
+  let p8bRefresh:Promise<void>|null=null;
+  const refreshP8b=()=>{
+    if(!liveAllowed())return Promise.resolve();
+    if(p8bRefresh)return p8bRefresh;
+    p8bRefresh=(async()=>{
+      // Paginated metadata only; an absent row never means deletion.
+      const ids=new Map<string,number>();
+      for(let offset=0;liveAllowed();offset+=200){
+        const {data,error}=await supabase.from(TABLE).select("document_id,client_updated_at").eq("owner_user_id",userId).eq("document_type",LIVE_HISTORY_DOCUMENT).order("document_id").range(offset,offset+199);
+        if(error){noteSupabaseError(error,"p8b-index");throw error;}
+        for(const row of data||[])ids.set(String(row.document_id),Number(row.client_updated_at));
+        if(!data||data.length<200)break;
+      }
+      if(!liveAllowed())return;
+      for(const row of await History.listInProgress())if(["x01","killer","killer_progressive","gros_6"].includes(String(row.kind))&&!ids.has(String(row.id)))ids.set(String(row.id),0);
+      for(const [id,revision] of ids){if(!liveAllowed())return;await p8b.sync(id,revision);}
+    })().catch(error=>console.warn("[p8b-refresh]",error)).finally(()=>{p8bRefresh=null;});return p8bRefresh;
+  };
+
   const pushDocument = async (type: DocumentType, payload: any, id = DEFAULT_DOCUMENT_ID, explicitTs?: number): Promise<boolean> => {
     if (stopped || tableUnavailable || remotePaused() || remoteApplyDepth > 0) return false;
     if (id === DEFAULT_DOCUMENT_ID && isP3(type)) return syncP3(type);
@@ -828,30 +922,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     return true;
   };
 
-  const softDeleteHistory = async (id: string, explicitTs?: number): Promise<boolean> => {
-    if (stopped || tableUnavailable || remotePaused() || remoteApplyDepth > 0) return false;
-    const matchId = cleanId(id);
-    if (!matchId) return false;
-    const ts = Math.max(Date.now(), Number(explicitTs || 0) || 0);
-    const row = {
-      owner_user_id: userId,
-      document_type: DOC.historyMatch,
-      document_id: matchId,
-      payload: {},
-      client_updated_at: ts,
-      deleted_at: new Date(ts).toISOString(),
-    };
-    markOutbound(DOC.historyMatch, matchId, ts);
-    const { error } = await supabase.from(TABLE).upsert(row as any, { onConflict: "owner_user_id,document_type,document_id" });
-    if (error) {
-      clearOutbound(DOC.historyMatch, matchId, ts);
-      noteSupabaseError(error, "history-delete");
-      return false;
-    }
-    setRevision(DOC.historyMatch, matchId, ts);
-    return true;
-  };
-
+  const historyScopeCurrent = () => !stopped && getAccountScopeId() === userId;
   const applyProfilesPayload = async (payload: any) => {
     const rows = collectionPayloadItems(payload);
     if (!rows) return;
@@ -1033,10 +1104,82 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     return task;
   };
 
-  const applyStatsSourcesPayload = async (payload: any) => {
-    const values = sanitizeStatsSources(payload?.values && typeof payload.values === "object" ? payload.values : payload || {});
-    applyStatsSourceValues(values, true);
-    writeStatsMirror(userId, values);
+  // P7: one serialized read/merge/CAS path, including realtime and forced sync.
+  const p7BaseKey = accountScopedLocalStorageKey("mss_p7_training_ack_v1", userId);
+  let p7InFlight: Promise<boolean> | null = null;
+  let p7SeenRemote: number | undefined;
+  let p7SeenLocal = "";
+  let p7RetryAt = 0;
+  const p7Current = () => !stopped && !remotePaused() && getAccountScopeId() === userId && localStorage.getItem(STATS_SOURCE_OWNER_KEY) === userId;
+  const p7ReadBase = (): Record<string,string> => {
+    try { const base=JSON.parse(localStorage.getItem(p7BaseKey) || "{}"); return base && typeof base==="object" && !Array.isArray(base) ? base : {}; } catch { return {}; }
+  };
+  const syncP7 = (): Promise<boolean> => {
+    if (!p7Current() || tableUnavailable || Date.now() < p7RetryAt) return Promise.resolve(false);
+    if (p7InFlight) return p7InFlight;
+    p7InFlight = (async () => {
+      const {data,error} = await supabase.from(TABLE)
+        .select("owner_user_id,document_type,document_id,payload,client_updated_at,deleted_at,created_at,updated_at")
+        .eq("owner_user_id",userId).eq("document_type",DOC.statsSources).eq("document_id",DEFAULT_DOCUMENT_ID).maybeSingle();
+      if (error) { noteSupabaseError(error,"p7-read"); p7RetryAt=Date.now()+20000; return false; }
+      if (!p7Current()) return false;
+      const row = data as SyncRow | null;
+      if (row && (!normalizeSyncRow(row,userId) || row.deleted_at || !row.payload || typeof row.payload !== "object")) return false;
+      const rawRemote = row?.payload?.values ?? row?.payload ?? {};
+      if (Array.isArray(rawRemote) || typeof rawRemote !== "object" || !rawRemote) return false;
+      // Preserve unknown legacy keys on the server; do not silently truncate.
+      const remote = Object.fromEntries(Object.entries(rawRemote).filter(([k,v])=>isStatsSourceKey(k)&&typeof v==="string")) as Record<string,string>;
+      const local = readStatsSources();
+      const base = readAuthoritativeRestorePending(userId) ? {} : p7ReadBase();
+      const merged = reconcileTrainingValues(local,remote,base,fingerprint);
+      const payload = {values:{...rawRemote,...merged.upload}};
+      const changed = fingerprint(payload.values) !== fingerprint(rawRemote);
+      if (changed) {
+        const bytes = new TextEncoder().encode(JSON.stringify(payload)).length;
+        if (bytes > 4 * 1024 * 1024) {
+          p7RetryAt=Date.now()+120000;
+          emitStatus({state:"error",action:"p7-size-limit",error:"Training document exceeds 4 MiB; local data retained"}); return false;
+        }
+        const ts = Math.max(Date.now(),Number(row?.client_updated_at||0)+1);
+        const write={owner_user_id:userId,document_type:DOC.statsSources,document_id:DEFAULT_DOCUMENT_ID,payload,client_updated_at:ts,deleted_at:null};
+        markOutbound(DOC.statsSources,DEFAULT_DOCUMENT_ID,ts);
+        const result = row
+          ? await supabase.from(TABLE).update(write as any).eq("owner_user_id",userId).eq("document_type",DOC.statsSources).eq("document_id",DEFAULT_DOCUMENT_ID).eq("client_updated_at",row.client_updated_at).eq("updated_at",row.updated_at).select("client_updated_at")
+          : await supabase.from(TABLE).insert(write as any).select("client_updated_at");
+        if (result.error || !result.data?.length) {
+          clearOutbound(DOC.statsSources,DEFAULT_DOCUMENT_ID,ts);
+          if (result.error && result.error.code!=="23505") noteSupabaseError(result.error,"p7-write");
+          p7RetryAt=Date.now()+(/MSS_TRAINING_.*QUOTA/.test(String(result.error?.message||""))?120000:20000); return false;
+        }
+        p7SeenRemote=ts; setRevision(DOC.statsSources,DEFAULT_DOCUMENT_ID,ts);
+      } else p7SeenRemote=row ? Number(row.client_updated_at) : undefined;
+      if (!p7Current()) return false;
+      // Never apply over an edit made while the network request was pending.
+      const latest=readStatsSources();
+      const nextBase={...base};
+      const updates:Record<string,string>={};
+      let pending=false;
+      for (const k of merged.acknowledged) {
+        if (latest[k]!==local[k]) { pending=true; continue; }
+        const value=merged.apply[k];
+        if (latest[k]!==value) updates[k]=value;
+        Object.assign(nextBase,trainingAcknowledgements(k,value,fingerprint));
+      }
+      await runRemoteApply(()=>{
+        if (!p7Current()) return;
+        if (Object.keys(updates).length) applyStatsSourceValues(updates,false);
+        // A failed local write must not be acknowledged.
+        const actual=readStatsSources();
+        for (const k of Object.keys(updates)) if (actual[k]!==updates[k]) { delete nextBase[k]; for (const entry of Object.keys(nextBase)) if (entry.startsWith(JSON.stringify([k]).slice(0,-1)+",")) delete nextBase[entry]; pending=true; }
+        writeStatsMirror(userId,actual);
+        try { localStorage.setItem(p7BaseKey,JSON.stringify(nextBase)); } catch {}
+        p7SeenLocal=pending ? "" : fingerprint(actual);
+      });
+      if (merged.conflicts.length) emitStatus({state:"error",action:"p7-conflict",error:"Training sources diverged; both versions retained",keys:merged.conflicts});
+      else emitStatus({state:pending?"local-dirty":"synced",type:DOC.statsSources,userId});
+      return !pending && !merged.conflicts.length;
+    })().catch(error=>{noteSupabaseError(error,"p7");p7RetryAt=Date.now()+20000;return false;}).finally(()=>{p7InFlight=null;});
+    return p7InFlight;
   };
 
   const applyOrganizationWorkspacePayload = async (payload: any) => {
@@ -1047,22 +1190,33 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   };
 
   const applyHistoryRow = async (row: SyncRow) => {
+    if (!historyScopeCurrent() || restoreInProgress() || cleanId(row.owner_user_id) !== userId) return;
     const id = cleanId(row?.document_id);
     if (!id) return;
     const remoteTs = Number(row?.client_updated_at || 0) || toTimestamp(row?.updated_at);
-    if (remoteTs && remoteTs < getRevision(DOC.historyMatch, id)) return;
-    setRevision(DOC.historyMatch, id, remoteTs || Date.now());
     if (row?.deleted_at) {
-      await (History as any).removeFromCloud(id);
+      await History.removeFromCloud(id);
+      if (!historyScopeCurrent()) return;
+      setRevision(DOC.historyMatch, id, remoteTs);
       void scheduleStatsIndexRefresh({ reason: "account-realtime-history-delete", debounceMs: 250, includeNonFinished: false });
       return;
     }
     const record = row?.payload && typeof row.payload === "object" ? row.payload as SavedMatch : null;
-    if (!record || !cleanId((record as any)?.id || (record as any)?.matchId)) return;
-    await History.upsertFromCloud({ ...record, id, matchId: cleanId((record as any)?.matchId || id) } as SavedMatch, {
+    if (!record || !cleanId((record as any)?.id || (record as any)?.matchId) || !historySyncEligible(record)) return;
+    let local = await History.getCanonicalV4(id);
+    if (!historyScopeCurrent() || restoreInProgress()) return;
+    if (!local && await History.reviveRestoreGapForAccountSync(id)) {
+      if (!historyScopeCurrent() || restoreInProgress()) return;
+      local = await History.getCanonicalV4(id);
+      void scheduleStatsIndexRefresh({ reason: "account-history-gap-recovered", debounceMs: 350, includeNonFinished: false });
+    }
+    if (!historyScopeCurrent() || restoreInProgress() || (local && isAccountSyncFinishedMatch(local) && historyUpdatedAt(local) >= remoteTs)) return;
+    await History.upsertFromCloud({ ...record, id, matchId: id, updatedAt: Math.max(toTimestamp(record.updatedAt), remoteTs, local && !isAccountSyncFinishedMatch(local) ? historyUpdatedAt(local)+1 : 0) } as SavedMatch, {
       cloudEventId: `account-sync:${id}:${remoteTs || "remote"}`,
       cloudCreatedAt: row?.updated_at || row?.created_at || undefined,
     });
+    if (!historyScopeCurrent()) return;
+    setRevision(DOC.historyMatch, id, remoteTs);
     void scheduleStatsIndexRefresh({ reason: "account-realtime-history", debounceMs: 350, includeNonFinished: false });
   };
 
@@ -1072,13 +1226,14 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const id = cleanId(row.document_id || DEFAULT_DOCUMENT_ID) || DEFAULT_DOCUMENT_ID;
     if (id === DEFAULT_DOCUMENT_ID && isP3(type as string)) { await syncP3(type as P3Type); return; }
     const remoteTs = Number(row.client_updated_at || 0) || toTimestamp(row.updated_at);
+    if (type === DOC.statsSources) { await syncP7(); return; }
+    if (type === DOC.historyMatch) {
+      await runRemoteApply(() => applyHistoryRow(row));
+      return;
+    }
     if (!force && remoteTs && remoteTs <= getRevision(type, id)) return;
 
     await runRemoteApply(async () => {
-      if (type === DOC.historyMatch) {
-        await applyHistoryRow(row);
-        return;
-      }
       if (row.deleted_at) return;
       if (type === DOC.profiles) await applyProfilesPayload(row.payload);
       else if (type === DOC.bots) await applyBotsPayload(row.payload);
@@ -1088,7 +1243,6 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       else if (type === DOC.statsIndex) {
         // Legacy remote cache: ignored. History rows are the only stats authority.
       }
-      else if (type === DOC.statsSources) await applyStatsSourcesPayload(row.payload);
       else if (type === DOC.organizationWorkspace) await applyOrganizationWorkspacePayload(row.payload);
     });
 
@@ -1203,15 +1357,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   };
 
   const pushDartSets = async () => { await syncP3(DOC.dartSets); };
-  const pushStatsSources = async () => {
-    const values = sanitizeStatsSources(readStatsSources());
-    writeStatsMirror(userId, values);
-    const payload = { values };
-    const sigKey = revisionKey(DOC.statsSources);
-    const sig = fingerprint(payload);
-    if (signatures.get(sigKey) === sig) return;
-    await pushDocument(DOC.statsSources, payload);
-  };
+  const pushStatsSources = syncP7;
   const pushOrganizationWorkspace = async () => {
     const payload = loadOrganizationWorkspace(userId);
     const sigKey = revisionKey(DOC.organizationWorkspace);
@@ -1237,154 +1383,139 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
 
   const fetchAllHistoryRows = async (): Promise<SyncRow[]> => {
     const out: SyncRow[] = [];
-    let from = 0;
+    let cursor = "";
     const pageSize = 250;
-    while (!stopped && !tableUnavailable && !remotePaused()) {
-      // Inventaire léger uniquement : les payloads complets des parties peuvent
-      // peser plusieurs Mo cumulés. Ils ne sont téléchargés que si la version
-      // distante est réellement plus récente ou absente de cet appareil.
-      const { data, error } = await supabase
-        .from(TABLE)
+    while (historyScopeCurrent() && !tableUnavailable && !remotePaused()) {
+      // Keyset pagination: an update must not shift other matches between pages.
+      let query = supabase.from(TABLE)
         .select("owner_user_id,document_type,document_id,client_updated_at,deleted_at,created_at,updated_at")
-        .eq("owner_user_id", userId)
-        .eq("document_type", DOC.historyMatch)
-        .order("client_updated_at", { ascending: false })
-        .range(from, from + pageSize - 1);
-      if (error) {
-        noteSupabaseError(error, "history-list");
-        break;
-      }
-      const rows = (Array.isArray(data) ? data : [])
-        .map((candidate: any) => normalizeSyncRow(candidate, userId))
-        .filter(Boolean) as SyncRow[];
+        .eq("owner_user_id", userId).eq("document_type", DOC.historyMatch)
+        .order("document_id", { ascending: true }).limit(pageSize);
+      if (cursor) query = query.gt("document_id", cursor);
+      const { data, error } = await query;
+      if (error) { noteSupabaseError(error, "history-list"); throw error; }
+      if (!historyScopeCurrent()) throw new Error("history_scope_changed");
+      const raw = Array.isArray(data) ? data : [];
+      const rows = raw.map((candidate: any) => normalizeSyncRow(candidate, userId)).filter(Boolean) as SyncRow[];
+      if (rows.length !== raw.length) throw new Error("history_inventory_invalid");
       out.push(...rows);
-      if (rows.length < pageSize) break;
-      from += pageSize;
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      if (raw.length < pageSize) return out;
+      const next = cleanId(rows[rows.length - 1]?.document_id);
+      if (!next || next === cursor) throw new Error("history_inventory_cursor");
+      cursor = next;
     }
-    return out;
+    throw new Error("history_inventory_incomplete");
   };
 
   const upsertHistoryRowsResilient = async (rowsInput: any[], action: string): Promise<{ written: number; failedIds: string[] }> => {
     const rows = Array.isArray(rowsInput) ? rowsInput.filter(Boolean) : [];
+    const failed = new Set<string>(rows.map(row => cleanId(row.document_id)));
     let written = 0;
-    const failedIds: string[] = [];
     for (let i = 0; i < rows.length; i += HISTORY_BATCH_SIZE) {
-      if (stopped || tableUnavailable || remotePaused()) break;
-      const batch = rows.slice(i, i + HISTORY_BATCH_SIZE).map((row) => ({
-        ...row,
-        document_id: sanitizeUnicodeScalarString(cleanId(row?.document_id)),
-        payload: cloudSafe(row?.payload) ?? {},
-      }));
-      for (const row of batch) markOutbound(DOC.historyMatch, cleanId(row?.document_id), Number(row?.client_updated_at || 0));
-      const { error } = await supabase.from(TABLE).upsert(batch as any, { onConflict: "owner_user_id,document_type,document_id" });
-      if (!error) {
-        written += batch.length;
-        for (const row of batch) setRevision(DOC.historyMatch, row.document_id, row.client_updated_at);
-      } else {
-        if (isSupabaseTransientUnavailableError(error)) {
-          for (const row of batch) clearOutbound(DOC.historyMatch, cleanId(row?.document_id), Number(row?.client_updated_at || 0));
-          noteSupabaseError(error, `${action}:batch`);
-          break;
+      if (!historyScopeCurrent() || tableUnavailable || remotePaused()) break;
+      if (Date.now() < historyQuotaRetryAt && rows.slice(i, i + HISTORY_BATCH_SIZE).some(row => !row.deleted_at)) break;
+      const batch = rows.slice(i, i + HISTORY_BATCH_SIZE).map(row => ({
+        ...row, document_id: sanitizeUnicodeScalarString(cleanId(row.document_id)), payload: cloudSafe(row.payload) ?? {},
+      })).filter(row => {
+        if (new TextEncoder().encode(JSON.stringify(row.payload)).length <= HISTORY_SYNC_MAX_BYTES) return true;
+        emitStatus({ state: "history-pending", action, id: row.document_id, error: "MSS_HISTORY_ITEM_QUOTA" });
+        return false;
+      });
+      if (!batch.length) continue;
+      // Server P6 trigger rejects stale rows atomically. Only returned IDs are acknowledged.
+      for (const row of batch) markOutbound(DOC.historyMatch, row.document_id, row.client_updated_at);
+      const { data, error } = await supabase.from(TABLE)
+        .upsert(batch as any, { onConflict: "owner_user_id,document_type,document_id" })
+        .select("document_id,client_updated_at");
+      if (error) {
+        for (const row of batch) clearOutbound(DOC.historyMatch, row.document_id, row.client_updated_at);
+        noteSupabaseError(error, action);
+        // A quota rejection must not cause ten additional writes.
+        if (/MSS_HISTORY_.*QUOTA/.test(String(error.message || ""))) {
+          historyQuotaRetryAt = Date.now() + 300_000;
+          emitStatus({ state: "history-pending", action, retryAt: historyQuotaRetryAt, error: String(error.message) });
         }
-        // Une ligne invalide ne doit pas bloquer les autres, mais ce fallback
-        // n'est jamais execute pendant une panne Supabase globale.
-        console.warn(`[account-sync] ${action} batch failed; retrying row by row`, error);
-        for (const row of batch) {
-          const id = cleanId(row?.document_id);
-          if (!id) continue;
-          const { error: rowError } = await supabase.from(TABLE).upsert(row as any, { onConflict: "owner_user_id,document_type,document_id" });
-          if (rowError) {
-            clearOutbound(DOC.historyMatch, id, Number(row?.client_updated_at || 0));
-            failedIds.push(id);
-            noteSupabaseError(rowError, `${action}:${id}`);
-            if (tableUnavailable) break;
-          } else {
-            written += 1;
-            setRevision(DOC.historyMatch, id, Number(row?.client_updated_at || Date.now()));
-          }
-        }
+        break;
       }
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      if (!historyScopeCurrent()) break;
+      const accepted = new Map((Array.isArray(data) ? data : []).map((r: any) => [cleanId(r.document_id), Number(r.client_updated_at)]));
+      for (const row of batch) {
+        if (accepted.has(row.document_id) && (row.deleted_at ? accepted.get(row.document_id)! >= Number(row.client_updated_at) : accepted.get(row.document_id) === Number(row.client_updated_at))) {
+          failed.delete(row.document_id); written++;
+          setRevision(DOC.historyMatch, row.document_id, accepted.get(row.document_id)!);
+        } else clearOutbound(DOC.historyMatch, row.document_id, row.client_updated_at);
+      }
     }
-    return { written, failedIds };
+    return { written, failedIds: [...failed] };
   };
 
-  const bootstrapHistory = async () => {
-    if (stopped || tableUnavailable || remotePaused()) return;
+  let historyQuotaRetryAt = 0;
+  let historyBootstrapInFlight: Promise<void> | null = null;
+  let lastHistoryAttempt = 0;
+  const runHistoryBootstrap = async () => {
+    if (!historyScopeCurrent() || tableUnavailable || remotePaused()) throw new Error("history_sync_unavailable");
+    lastHistoryAttempt = Date.now();
     const remoteRows = await fetchAllHistoryRows();
-    if (stopped || tableUnavailable || remotePaused()) return;
-    const remoteById = new Map(remoteRows.map((row) => [cleanId(row.document_id), row]));
-
-    // Lire d'abord les en-têtes locaux : sur un appareil déjà synchronisé, cela
-    // permet d'éviter de re-télécharger à chaque connexion toutes les parties.
-    const headers = await ((History as any).listFinished?.() ?? History.list()).catch(() => [] as SavedMatch[]);
-    const localHeaderById = new Map<string, any>();
-    for (const header of (Array.isArray(headers) ? headers : [])) {
-      const id = cleanId((header as any)?.id || (header as any)?.matchId);
-      if (id) localHeaderById.set(id, header);
-    }
-
-    // 1) Matérialiser uniquement les parties distantes réellement nouvelles.
-    const rowsToFetch = remoteRows.filter((row) => {
-      const id = cleanId(row.document_id);
-      const remoteTs = Number(row.client_updated_at || 0) || toTimestamp(row.updated_at);
-      if (row.deleted_at) return true;
-      const local = localHeaderById.get(id);
-      const localTs = local ? Math.max(toTimestamp(local?.updatedAt), toTimestamp(local?.finishedAt), toTimestamp(local?.createdAt)) : 0;
-      if (local && localTs >= remoteTs) {
-        if (remoteTs) setRevision(DOC.historyMatch, id, remoteTs);
-        return false;
-      }
-      return true;
-    });
-
-    for (let i = 0; i < rowsToFetch.length; i += HISTORY_BATCH_SIZE) {
-      const batchMeta = rowsToFetch.slice(i, i + HISTORY_BATCH_SIZE);
-      const fetched = await Promise.all(batchMeta.map(async (meta) => {
-        if (meta.deleted_at) return meta;
-        return await fetchDocument(DOC.historyMatch, cleanId(meta.document_id));
-      }));
-      await runRemoteApply(async () => {
-        for (const row of fetched) if (row) await applyHistoryRow(row);
-      });
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    }
-
-    // 2) Rattacher les parties finalisées présentes uniquement sur cet appareil.
+    const remoteById = new Map(remoteRows.map(row => [cleanId(row.document_id), row]));
+    const headers = await History.listFinished();
+    const tombstones = await listHistoryV4Tombstones();
+    if (!historyScopeCurrent()) throw new Error("history_scope_changed");
+    const localHeaderById = new Map(headers.filter(historySyncEligible).map(header => [cleanId(header.id || (header as any).matchId), header]));
+    const deletedById = new Map(tombstones.filter(historySyncDeletion).map(t => [cleanId(t.id), t]));
     const pending: any[] = [];
-    for (let i = 0; i < (Array.isArray(headers) ? headers.length : 0); i += 1) {
-      if (stopped) return;
-      const header: any = headers[i];
-      const id = cleanId(header?.id || header?.matchId);
-      if (!id) continue;
+    for (const [id, tombstone] of deletedById) {
+      if (!id || remoteById.get(id)?.deleted_at) continue;
+      const ts = Number(tombstone.deletedAt);
+      pending.push({ owner_user_id: userId, document_type: DOC.historyMatch, document_id: id, payload: {}, client_updated_at: ts, deleted_at: new Date(ts).toISOString() });
+    }
+    const rowsToFetch = remoteRows.filter(row => {
+      const id = cleanId(row.document_id);
+      const local = localHeaderById.get(id);
+      if (row.deleted_at) return !deletedById.has(id);
+      if (deletedById.has(id)) return false;
+      return historySyncDecision(local ? historyUpdatedAt(local) : null, Number(row.client_updated_at), false) === "pull";
+    });
+    for (let i = 0; i < rowsToFetch.length; i += HISTORY_BATCH_SIZE) {
+      if (!historyScopeCurrent() || remotePaused()) throw new Error("history_sync_interrupted");
+      const batchMeta = rowsToFetch.slice(i, i + HISTORY_BATCH_SIZE);
+      const fetched = await Promise.all(batchMeta.map(async meta => {
+        if (meta.deleted_at) return meta;
+        const row = await fetchDocument(DOC.historyMatch, cleanId(meta.document_id));
+        if (!row) throw new Error("history_payload_unavailable");
+        return row;
+      }));
+      await runRemoteApply(async () => { for (const row of fetched) await applyHistoryRow(row); });
+    }
+    // Re-read each candidate before sending: the initial header may have been deleted/edited during pull.
+    let failedCount = 0;
+    const deletes = await upsertHistoryRowsResilient(pending.splice(0), "history-bootstrap-delete");
+    failedCount += deletes.failedIds.length;
+    for (const [id, header] of localHeaderById) {
+      if (Date.now() < historyQuotaRetryAt) throw new Error("history_quota_retry_pending");
+      if (!historyScopeCurrent() || remotePaused()) throw new Error("history_sync_interrupted");
+      if (!id || deletedById.has(id)) continue;
       const remote = remoteById.get(id);
-      const localTs = Math.max(toTimestamp(header?.updatedAt), toTimestamp(header?.finishedAt), toTimestamp(header?.createdAt));
-      const remoteTs = Number(remote?.client_updated_at || 0) || toTimestamp(remote?.updated_at);
-      if (remote && remoteTs >= localTs) continue;
-      let full: any = header;
-      if (!header?.payload) {
-        try { full = (await History.get(id)) || header; } catch {}
-      }
-      if (!isAccountSyncFinishedMatch({ ...(header as any), ...(full as any) })) continue;
-      pending.push({
-        owner_user_id: userId,
-        document_type: DOC.historyMatch,
-        document_id: id,
-        payload: serializeHistory(full),
-        client_updated_at: localTs || Date.now(),
-        deleted_at: null,
-      });
+      if (historySyncDecision(historyUpdatedAt(header), remote ? Number(remote.client_updated_at) : null, !!remote?.deleted_at) !== "push") continue;
+      const full = await History.getCanonicalV4(id);
+      if (!historyScopeCurrent()) throw new Error("history_scope_changed");
+      if (!full || !historySyncEligible(full) || !isAccountSyncFinishedMatch(full)) continue;
+      pending.push({ owner_user_id: userId, document_type: DOC.historyMatch, document_id: id, payload: serializeHistory(full), client_updated_at: historyUpdatedAt(full), deleted_at: null });
       if (pending.length >= HISTORY_BATCH_SIZE) {
-        const batch = pending.splice(0, pending.length);
-        await upsertHistoryRowsResilient(batch, "history-bootstrap-push");
+        const writes = await upsertHistoryRowsResilient(pending.splice(0), "history-bootstrap-push");
+        failedCount += writes.failedIds.length;
+        if (Date.now() < historyQuotaRetryAt || remotePaused()) throw new Error("history_sync_pending");
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
       }
     }
-    if (pending.length && !stopped) {
-      await upsertHistoryRowsResilient(pending, "history-bootstrap-push-final");
-    }
-
-    void scheduleStatsIndexRefresh({ reason: "account-history-bootstrap", debounceMs: 500, includeNonFinished: false });
+    if (pending.length) failedCount += (await upsertHistoryRowsResilient(pending, "history-bootstrap-push")).failedIds.length;
+    if (failedCount) throw new Error(`History : ${failedCount} partie(s) en attente de synchronisation.`);
+    if (!historyScopeCurrent() || remotePaused()) throw new Error("history_sync_interrupted");
+    if (rowsToFetch.length) void scheduleStatsIndexRefresh({ reason: "account-history-bootstrap", debounceMs: 500, includeNonFinished: false });
+  };
+  const bootstrapHistory = (): Promise<void> => {
+    if (historyBootstrapInFlight) return historyBootstrapInFlight;
+    historyBootstrapInFlight = runHistoryBootstrap().finally(() => { historyBootstrapInFlight = null; });
+    return historyBootstrapInFlight;
   };
 
   const refreshRemoteDocuments = async () => {
@@ -1397,18 +1528,26 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       .from(TABLE)
       .select("owner_user_id,document_type,document_id,client_updated_at,deleted_at,created_at,updated_at")
       .eq("owner_user_id", userId)
-      .neq("document_type", DOC.historyMatch);
+      .neq("document_type", DOC.historyMatch).neq("document_type",LIVE_HISTORY_DOCUMENT);
     if (error) {
       noteSupabaseError(error, "refresh");
       return;
     }
     const p3Refreshed = new Set<P3Type>();
+    let p7Found=false;
+    const p8Found=new Set<DartsDraftMode>();
     for (const candidate of (Array.isArray(data) ? data : [])) {
       const meta = normalizeSyncRow(candidate, userId);
       if (!meta) continue;
       const type = String(meta.document_type || "") as DocumentType;
       const id = cleanId(meta.document_id || DEFAULT_DOCUMENT_ID) || DEFAULT_DOCUMENT_ID;
       const remoteTs = Number(meta.client_updated_at || 0) || toTimestamp(meta.updated_at);
+      if (meta.document_type === DARTS_DRAFT_DOCUMENT && isP8Mode(id)) { p8Found.add(id); if(p8.needsSync(id,remoteTs)) await p8.sync(id); continue; }
+      if (type === DOC.statsSources && id === DEFAULT_DOCUMENT_ID) {
+        p7Found=true;
+        if (remoteTs !== p7SeenRemote || p7SeenLocal !== fingerprint(readStatsSources())) await syncP7();
+        continue;
+      }
       if (id === DEFAULT_DOCUMENT_ID && isP3(type)) {
         p3Refreshed.add(type);
         if (remoteTs !== p3SeenRemote.get(type) || p3Acknowledged.get(type) !== p3Fingerprint(type, p3Local(type))) await syncP3(type);
@@ -1418,6 +1557,8 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       const full = await fetchDocument(type, id);
       if (full) await applyRemoteRow(full, false);
     }
+    for(const mode of DARTS_DRAFT_MODES) if(!p8Found.has(mode)&&p8.needsSync(mode,0)) await p8.sync(mode);
+    if (!p7Found && (p7SeenRemote !== undefined || p7SeenLocal !== fingerprint(readStatsSources()))) await syncP7();
     for (const type of [DOC.profiles, DOC.bots, DOC.dartSets, DOC.teams] as const) {
       if (!p3Refreshed.has(type) && (p3SeenRemote.has(type) || p3Acknowledged.get(type) !== p3Fingerprint(type, p3Local(type)))) await syncP3(type);
     }
@@ -1445,12 +1586,14 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const teamsReady = await syncP3(DOC.teams);
     await syncCollection(DOC.gallery, () => serializeGallery(userId), applyGalleryPayload);
 
-    const statsValues = sanitizeStatsSources(readStatsSources());
-    await syncScalarDocument(DOC.statsSources, { values: statsValues }, applyStatsSourcesPayload);
+    const trainingReady = await syncP7();
+    // Do not block account boot/history on a live-match conflict.
+    void p8.all();
+    void refreshP8b();
     await syncScalarDocument(DOC.organizationWorkspace, loadOrganizationWorkspace(userId), applyOrganizationWorkspacePayload);
 
     if (!tableUnavailable && !remotePaused()) {
-      emitStatus({ state: profilesReady && dartSetsReady && botsReady && teamsReady ? "ready" : "local-dirty", userId, reason: cycleOptions.reason || "initial" });
+      emitStatus({ state: profilesReady && dartSetsReady && botsReady && teamsReady && trainingReady ? "ready" : "local-dirty", userId, reason: cycleOptions.reason || "initial" });
       // L'historique peut être volumineux. Au boot on le laisse hors critical path ;
       // au reconnect demandé par l'orchestrateur W6 on l'attend afin de republier
       // aussi les parties terminées hors ligne avant de considérer le cycle repris.
@@ -1503,50 +1646,9 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   const onDartSetsChanged = () => scheduleLocalPush(DOC.dartSets, pushDartSets);
 
   const forcePushHistoryReplacement = async () => {
-    const localRows = await ((History as any).listFinished?.() ?? History.list()).catch(() => [] as SavedMatch[]);
-    const localById = new Map<string, SavedMatch>();
-    for (const header of (Array.isArray(localRows) ? localRows : [])) {
-      const id = cleanId((header as any)?.id || (header as any)?.matchId);
-      if (!id) continue;
-      let full: any = header;
-      if (!(header as any)?.payload) {
-        try { full = (await History.get(id)) || header; } catch {}
-      }
-      if (!isAccountSyncFinishedMatch({ ...(header as any), ...(full as any) })) continue;
-      localById.set(id, full as SavedMatch);
-    }
-
-    const remoteRows = await fetchAllHistoryRows();
-    const now = Date.now();
-    const writes: any[] = [];
-    for (const [id, record] of localById) {
-      writes.push({
-        owner_user_id: userId,
-        document_type: DOC.historyMatch,
-        document_id: id,
-        payload: serializeHistory(record),
-        client_updated_at: Math.max(historyUpdatedAt(record), now),
-        deleted_at: null,
-      });
-    }
-    for (const remote of remoteRows) {
-      const id = cleanId(remote?.document_id);
-      if (!id || localById.has(id) || remote?.deleted_at) continue;
-      writes.push({
-        owner_user_id: userId,
-        document_type: DOC.historyMatch,
-        document_id: id,
-        payload: {},
-        client_updated_at: now,
-        deleted_at: new Date(now).toISOString(),
-      });
-    }
-
-    const result = await upsertHistoryRowsResilient(writes, "history-force-replace");
-    if (result.failedIds.length) {
-      throw new Error(`History : ${result.failedIds.length} partie(s) n'ont pas pu être synchronisées (${result.failedIds.slice(0, 6).join(", ")}).`);
-    }
-    return { expected: localById.size, writes: writes.length, written: result.written };
+    // Historical name retained for callers. P6: manual sync/restore merges history,
+    // never deletes remote-only matches or gives an old backup a fresh revision.
+    await bootstrapHistory();
   };
 
   const collectReferencedAccountMediaKeys = (): Set<string> => {
@@ -1602,11 +1704,12 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     if (!await syncP3(DOC.teams)) throw new Error("P5 teams sync pending");
     await pushDocument(DOC.gallery, serializeGallery(userId), DEFAULT_DOCUMENT_ID, ts + 3);
     if (!await syncP3(DOC.dartSets)) throw new Error("P3 dartsets sync pending");
-    const statsValues = sanitizeStatsSources(readStatsSources());
-    writeStatsMirror(userId, statsValues);
-    await pushDocument(DOC.statsSources, { values: statsValues }, DEFAULT_DOCUMENT_ID, ts + 6);
+    // A P7 conflict remains pending independently; do not block recovery of
+    // unrelated history/profiles behind the global restore marker.
+    if (!await syncP7()) emitStatus({state:"local-dirty",type:DOC.statsSources,reason:"p7-pending",userId});
     await pushDocument(DOC.organizationWorkspace, loadOrganizationWorkspace(userId), DEFAULT_DOCUMENT_ID, ts + 7);
     await forcePushHistoryReplacement();
+    if(!readAuthoritativeRestorePending(userId)) { await p8.all(); await refreshP8b(); }
     emitStatus({ state: "synced", direction: "up", userId, reason, forced: true, at: Date.now() });
   };
 
@@ -1666,40 +1769,36 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const key = cleanId((event as CustomEvent)?.detail?.key);
     if (key === "*" || isStatsSourceKey(key)) scheduleLocalPush(DOC.statsSources, pushStatsSources, 700);
   };
+  const onP8bCheckpoint = (event:Event) => {
+    const detail=(event as CustomEvent)?.detail;
+    if(detail?.owner&&detail.owner!==userId)return;
+    const id=cleanId(detail?.id);
+    if(id&&liveAllowed()&&!localTimers.has(`p8b:${id}`))scheduleLocalPush(`p8b:${id}`,()=>p8b.sync(id),5000);
+  };
+  const onP8bRoute = () => { if(liveApplyAllowed())scheduleLocalPush("p8b:refresh",refreshP8b,700); };
+  const onP8DraftChanged = (event: Event) => {
+    const detail=(event as CustomEvent)?.detail;
+    if(detail?.scope!==userId || detail.remote || !isP8Mode(detail.mode))return;
+    const mode=detail.mode as DartsDraftMode;
+    scheduleLocalPush(`p8:${mode}`,()=>p8.sync(mode),3500);
+  };
   const onHistoryChanged = (event: Event) => {
-    if (remoteApplyDepth > 0 || tableUnavailable || remotePaused()) return;
+    if (!historyScopeCurrent() || tableUnavailable || remotePaused()) return;
     const detail: any = (event as CustomEvent)?.detail || {};
-    if (detail.op === "upsert" && detail.record) {
-      const record: SavedMatch = detail.record;
-      const id = cleanId((record as any)?.id || (record as any)?.matchId);
-      if (!id || String((record as any)?.status || "").toLowerCase() !== "finished") return;
-      const rowTs = historyUpdatedAt(record);
+    if (detail.op === "upsert" && detail.record && historySyncEligible(detail.record)) {
+      const id = cleanId(detail.record.id || detail.record.matchId);
+      if (!id || !isAccountSyncFinishedMatch(detail.record)) return;
       scheduleLocalPush(`${DOC.historyMatch}:${id}`, async () => {
-        const safeRecord = serializeHistory(record);
-        const row = {
-          owner_user_id: userId,
-          document_type: DOC.historyMatch,
-          document_id: id,
-          payload: safeRecord,
-          client_updated_at: rowTs,
-          deleted_at: null,
-        };
-        const { error } = await supabase.from(TABLE).upsert(row as any, { onConflict: "owner_user_id,document_type,document_id" });
-        if (error) noteSupabaseError(error, "history-live-push");
-        else setRevision(DOC.historyMatch, id, rowTs);
+        if (!historyScopeCurrent() || Date.now() < historyQuotaRetryAt) return;
+        const record = await History.getCanonicalV4(id);
+        if (!historyScopeCurrent() || !record || !historySyncEligible(record) || !isAccountSyncFinishedMatch(record)) return;
+        const result = await upsertHistoryRowsResilient([{ owner_user_id: userId, document_type: DOC.historyMatch, document_id: id,
+          payload: serializeHistory(record), client_updated_at: historyUpdatedAt(record), deleted_at: null }], "history-live-push");
+        if (result.failedIds.length) emitStatus({ state: "history-pending", action: "history-live-push", id });
       }, 250);
-      return;
-    }
-    if (detail.op === "delete" && cleanId(detail.id)) {
-      const id = cleanId(detail.id);
-      scheduleLocalPush(`${DOC.historyMatch}:${id}`, () => softDeleteHistory(id), 200);
-      return;
-    }
-    if (detail.op === "clear" && Array.isArray(detail.ids)) {
-      for (const rawId of detail.ids) {
-        const id = cleanId(rawId);
-        if (id) scheduleLocalPush(`${DOC.historyMatch}:${id}`, () => softDeleteHistory(id), 250);
-      }
+    } else if (detail.op === "delete" || detail.op === "clear") {
+      // Durable V4 tombstones are the outbox; a clear can contain hundreds of IDs.
+      scheduleLocalPush("history-deletions", bootstrapHistory, 250);
     }
   };
 
@@ -1718,7 +1817,6 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     if (stopped || document.visibilityState === "hidden") return;
     // Un vrai retour réseau autorise un retry immédiat ; le circuit-breaker
     // Supabase reste de toute façon prioritaire dans remotePaused().
-    if (shouldAttemptRemoteWork()) remotePausedUntil = 0;
     if (remotePaused()) return;
     ensureRealtimeChannel();
     if (readAuthoritativeRestorePending(userId)) {
@@ -1731,6 +1829,8 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     void (async () => {
       try {
         if (!remotePaused()) await refreshRemoteDocuments();
+        if (!remotePaused()) void refreshP8b();
+        if (!remotePaused() && Date.now() - lastHistoryAttempt >= 120_000) await bootstrapHistory();
       } catch (error) {
         console.warn("[account-sync] reconnect refresh failed", error);
       }
@@ -1743,10 +1843,10 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     if (stopped || !shouldAttemptRemoteWork()) return;
     // Un retour réseau explicite annule uniquement notre cooldown local. Le
     // circuit-breaker Supabase global reste prioritaire dans remotePaused().
-    remotePausedUntil = 0;
+    const reason = cleanId(detail?.reason) || "orchestrator";
+    if (reason.split(",").includes("online")) remotePausedUntil = 0;
     if (remotePaused()) return;
     ensureRealtimeChannel();
-    const reason = cleanId(detail?.reason) || "orchestrator";
     if (!readAuthoritativeRestorePending(userId)) refreshOrganizationProjections(reason === "online");
     if (detail?.includeHistory === true || reason === "online") {
       void runAccountOwnedSyncCycle({
@@ -1778,6 +1878,9 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   window.addEventListener(ACCOUNT_OWNED_FORCE_SYNC_EVENT, onForceSync as EventListener);
   window.addEventListener(ORGANIZATION_WORKSPACE_EVENT, onWorkspaceChanged as EventListener);
   window.addEventListener(ACCOUNT_LOCAL_STORAGE_MUTATION_EVENT, onLocalStorageMutation as EventListener);
+  window.addEventListener(DARTS_DRAFT_CHANGE_EVENT,onP8DraftChanged);
+  window.addEventListener(LIVE_HISTORY_EVENT,onP8bCheckpoint);
+  window.addEventListener("msc:route-change",onP8bRoute);
   window.addEventListener(ACCOUNT_HISTORY_LOCAL_CHANGE_EVENT, onHistoryChanged as EventListener);
   window.addEventListener(ACCOUNT_OWNED_SYNC_CYCLE_EVENT, onOrchestratedSyncCycle as EventListener);
 
@@ -1796,7 +1899,9 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
           const candidate = eventType === "DELETE" ? event?.old : (event?.new ?? event?.old);
           const row = normalizeSyncRow(candidate, userId);
           if (!row) return;
-          if (eventType === "DELETE" && row.document_type !== DOC.historyMatch) return;
+          if (eventType === "DELETE") return; // physical absence is not an explicit tombstone
+          if(row.document_type===LIVE_HISTORY_DOCUMENT){scheduleLocalPush(`p8b:${row.document_id}`,()=>p8b.sync(row.document_id,Number(row.client_updated_at)),5000);return;}
+          if(row.document_type===DARTS_DRAFT_DOCUMENT && isP8Mode(row.document_id)) { if(p8.needsSync(row.document_id,Number(row.client_updated_at))) scheduleLocalPush(`p8:${row.document_id}`,()=>p8.sync(row.document_id as DartsDraftMode),3500); return; }
           if (isP3(row.document_type) && row.document_id === DEFAULT_DOCUMENT_ID) {
             // Realtime row is only a wake-up; the serialized P3 path fetches
             // the authoritative revision. Ignore only exact acknowledged rows.
@@ -1849,6 +1954,8 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
 
   return () => {
     stopped = true;
+    p8.stop();
+    p8b.stop();
     stopCompetitionSync();
     stopPrivateMediaSync();
     for (const timer of localTimers.values()) window.clearTimeout(timer);
@@ -1862,6 +1969,9 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     window.removeEventListener(ACCOUNT_OWNED_FORCE_SYNC_EVENT, onForceSync as EventListener);
     window.removeEventListener(ORGANIZATION_WORKSPACE_EVENT, onWorkspaceChanged as EventListener);
     window.removeEventListener(ACCOUNT_LOCAL_STORAGE_MUTATION_EVENT, onLocalStorageMutation as EventListener);
+    window.removeEventListener(DARTS_DRAFT_CHANGE_EVENT,onP8DraftChanged);
+    window.removeEventListener(LIVE_HISTORY_EVENT,onP8bCheckpoint);
+    window.removeEventListener("msc:route-change",onP8bRoute);
     window.removeEventListener(ACCOUNT_HISTORY_LOCAL_CHANGE_EVENT, onHistoryChanged as EventListener);
     window.removeEventListener(ACCOUNT_OWNED_SYNC_CYCLE_EVENT, onOrchestratedSyncCycle as EventListener);
     try {

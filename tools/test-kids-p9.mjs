@@ -1,0 +1,11 @@
+import {register} from 'node:module';
+register('./kids-test-loader.mjs',import.meta.url);
+import assert from 'node:assert/strict';
+const {exportJunior,importJunior}=await import('../src/kids/engine.ts');
+const p={id:'a',nickname:'Léo',level:'discovery',attempts:9,hits:5,sessions:1};
+assert.deepEqual(importJunior(exportJunior([p])),[p]);
+assert.throws(()=>importJunior('{"format":"mss-kids","version":1,"profiles":[null]}'));
+assert.throws(()=>exportJunior([p,p]));assert.throws(()=>exportJunior([{...p,hits:10}]));
+assert.throws(()=>importJunior(JSON.stringify({format:'mss-kids',version:1,profiles:[{...p,games:{unknown:{}}}]})));
+assert.ok(!exportJunior([{...p,pin:'1234'}]).includes('1234'));
+console.log('MSS KIDS P9: OK');

@@ -1,5 +1,5 @@
 import {liveLogoProxy} from "./liveLogoBank";
-import {useLiveUi} from "./LiveUiP7";
+import {useLiveUi} from "./liveUiHooksP7";
 import { FOLLOW_CHANGE, rememberFollowingLabel } from "./dartsFollowingModel";
 import React from 'react';
 import type { DartsLiveResult,DartsLiveFixture } from '../dartsLive/types';

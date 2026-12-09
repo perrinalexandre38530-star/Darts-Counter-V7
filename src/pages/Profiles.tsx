@@ -1497,6 +1497,7 @@ export default function Profiles({
       : "menu"
   );
 
+  const [mePanel, setMePanel] = React.useState<{ kind: "identities" | "matchConnect"; scope: string } | null>(null);
   const [localsSectionLandscape, setLocalsSectionLandscape] = React.useState<LocalProfilesSection>(
     params?.view === "locals" ? "list" : "list"
   );
@@ -3982,6 +3983,15 @@ React.useEffect(() => {
       ? (selfStatus as "online" | "away" | "offline")
       : "offline";
 
+  const mePanelScope = JSON.stringify([view, active?.id, auth.status, auth.user?.id, forceAuth]);
+  const openMePanel = React.useCallback((kind: "identities" | "matchConnect") => setMePanel({ kind, scope: mePanelScope }), [mePanelScope]);
+  const visibleMePanel = mePanel?.scope === mePanelScope ? mePanel.kind : null;
+
+  // Close the floating account panel when leaving MON PROFIL or changing account/profile.
+  React.useEffect(() => {
+    setMePanel(null);
+  }, [view, active?.id, auth.status, auth.user?.id, forceAuth]);
+
   async function handleQuit() {
     setActiveProfile(null);
     try {
@@ -4005,18 +4015,23 @@ React.useEffect(() => {
         dangerouslySetInnerHTML={{
           __html: `
           .apb { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
-          .apb__info { display:flex; flex-direction:column; align-items:flex-start; text-align:left; flex:1; min-width:220px; }
+          .apb__info { display:flex; flex-direction:column; align-items:flex-start; text-align:left; flex:1 1 200px; min-width:0; max-width:100%; }
 
-          /* Boutons actions profil actif : une seule ligne centrée */
+          /* Barre locale MON PROFIL : six icônes BottomNav sur toute la carte. */
           .apb__actions {
-            display:flex;
-            justify-content:center;
-            align-items:center;
+            display:grid;
+            grid-template-columns:repeat(6,minmax(0,1fr));
+            align-items:stretch;
+            flex:0 0 100%;
             width:100%;
-            gap:12px;
-            margin-top:14px;
-            flex-wrap:nowrap;
+            min-width:0;
+            gap:3px;
+            box-sizing:border-box;
+            padding:5px 2px;
+            border-radius:14px;
           }
+          .apb__action:focus-visible { outline:2px solid currentColor; outline-offset:1px; }
+          .apb__action:disabled { opacity:.45; cursor:not-allowed; }
 
           /* Boutons actions profils locaux : une seule ligne centrée */
           .local-actions {
@@ -4032,8 +4047,8 @@ React.useEffect(() => {
 
           @media (max-width: 600px){
             .apb { flex-direction:column; align-items:center; }
-            .apb__info { align-items:center !important; text-align:center !important; }
-            .apb__actions,
+            .apb__info { flex:0 0 auto; width:100%; align-items:center !important; text-align:center !important; }
+            .apb__actions { flex:0 0 auto; }
             .local-actions {
               justify-content:center !important;
               flex-wrap:wrap;
@@ -4294,6 +4309,9 @@ React.useEffect(() => {
         });
       }}
       onResetStats={resetActiveStats}
+      onOpenPanel={openMePanel}
+      canOpenIdentities={auth.status === "signed_in"}
+      canChangeStatus={auth.status === "signed_in"}
       onSyncProfile={async () => {
         try {
           await markNasDirtySafe("profiles_manual_sync_from_card");
@@ -4317,6 +4335,9 @@ React.useEffect(() => {
           "Ton compte est bien connecté. MULTISPORTS SCORING rattache automatiquement le bon profil joueur et ses données locales."
         )}
       </div>
+      <button type="button" className="btn sm" onClick={() => openMePanel("identities")}>
+        {t("profiles.officialIdentities.title", "Identités sportives officielles")}
+      </button>
     </div>
   ) : (
     <UnifiedAuthBlock
@@ -4331,8 +4352,7 @@ React.useEffect(() => {
     />
   )}
 </Card>
-                {auth.status === "signed_in" && !forceAuth && <Card><SportIdentityPanel /></Card>}
-                {active && !forceAuth && <Card><ExternalAccountsPanel key={String(active.id)} profileId={String(active.id)} ownerId={auth.status === "signed_in" && isLinkedOnlineProfile(active) ? String((auth.user as any)?.id || "") : undefined} accounts={(active as any)?.privateInfo?.matchConnectAccounts} onSave={async accounts=>{await patchProfilePrivateInfo(String(active.id), {matchConnectAccounts:accounts});}} /></Card>}
+
               </>
             )}
             </section>
@@ -4467,6 +4487,24 @@ React.useEffect(() => {
           </>
         )}
       </div>
+
+      {view === "me" && !forceAuth && visibleMePanel === "identities" && auth.status === "signed_in" && (
+        <FloatingProfileChoices title={t("profiles.officialIdentities.title", "Identités sportives officielles")} accent={primary} onClose={() => setMePanel(null)}>
+          <SportIdentityPanel embedded />
+        </FloatingProfileChoices>
+      )}
+      {view === "me" && !forceAuth && visibleMePanel === "matchConnect" && active && (
+        <FloatingProfileChoices title="MSS MATCH CONNECT" accent={primary} onClose={() => setMePanel(null)}>
+          <ExternalAccountsPanel
+            embedded
+            key={String(active.id)}
+            profileId={String(active.id)}
+            ownerId={auth.status === "signed_in" && isLinkedOnlineProfile(active) ? String((auth.user as any)?.id || "") : undefined}
+            accounts={(active as any)?.privateInfo?.matchConnectAccounts}
+            onSave={async accounts => { await patchProfilePrivateInfo(String(active.id), { matchConnectAccounts: accounts }); }}
+          />
+        </FloatingProfileChoices>
+      )}
 
       {toast && (
         <SaveToast type={toast.type} message={toast.message} onClose={() => setToast(null)} />
@@ -5243,14 +5281,24 @@ function NeonCameraIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-function NeonTrashIcon({ size = 18 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false" style={{ display: "block" }}>
-      <path d="M5 7h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-      <path d="M9.2 7V5.6c0-.75.6-1.35 1.35-1.35h2.9c.75 0 1.35.6 1.35 1.35V7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-      <path d="M7.1 7.5 8 19.1c.08.95.86 1.65 1.8 1.65h4.4c.94 0 1.72-.7 1.8-1.65l.9-11.6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-      <path d="M10.35 11v5.6M13.65 11v5.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
+type MyProfileActionIcon = "edit" | "avatar" | "status" | "delete" | "identities" | "matchConnect";
+
+function MyProfileAction({ icon, label, title, accent, active = false, disabled = false, onClick }: {
+  icon: MyProfileActionIcon; label: string; title: string; accent: string;
+  active?: boolean; disabled?: boolean; onClick: () => void;
+}) {
+  const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+  const glyph = icon === "status" || icon === "identities" || icon === "matchConnect" ? (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      {icon === "status" ? <><circle {...stroke} cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></> : icon === "identities" ? <><path {...stroke} d="M12 3 4 6v5c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-3Z"/><path {...stroke} d="m8.5 12 2.4 2.4 4.6-5"/></> : <><path {...stroke} d="M10 13a4 4 0 0 0 5.7 0l3.6-3.6a4 4 0 0 0-5.7-5.7l-2 2M14 11a4 4 0 0 0-5.7 0l-3.6 3.6a4 4 0 0 0 5.7 5.7l2-2"/></>}
     </svg>
+  ) : <LocalProfileActionGlyph name={icon} size={22} />;
+  return (
+    <button className="apb__action" type="button" title={title} aria-label={`${label} — ${title}`} aria-pressed={icon === "edit" ? active : undefined} aria-haspopup={icon === "avatar" || icon === "identities" || icon === "matchConnect" ? "dialog" : undefined} disabled={disabled} onClick={onClick}
+      style={{ minWidth: 0, minHeight: 53, padding: "4px 1px", borderRadius: 12, border: `1px solid ${active ? accent : "transparent"}`, background: active ? `${accent}18` : "transparent", color: accent, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", gap: 4, cursor: "pointer", boxShadow: active ? `0 0 10px ${accent}55` : "none" }}>
+      <span style={{ display: "grid", placeItems: "center", height: 24, filter: `drop-shadow(0 0 4px ${accent}88)` }}>{glyph}</span>
+      <span style={{ color: "inherit", fontSize: "clamp(7px, 1.65vw, 9px)", lineHeight: 1.1, fontWeight: 800, textAlign: "center", overflowWrap: "anywhere", maxWidth: "100%" }}>{label}</span>
+    </button>
   );
 }
 
@@ -5317,6 +5365,9 @@ function ActiveProfileBlock({
   onOpenAvatarGallery,
   onOpenStats,
   onResetStats,
+  onOpenPanel,
+  canOpenIdentities,
+  canChangeStatus,
   onSyncProfile,
   onPullProfile,
 }: {
@@ -5330,6 +5381,9 @@ function ActiveProfileBlock({
   onOpenAvatarGallery?: () => void;
   onOpenStats?: () => void;
   onResetStats?: () => void;
+  onOpenPanel: (panel: "identities" | "matchConnect") => void;
+  canOpenIdentities: boolean;
+  canChangeStatus: boolean;
   onSyncProfile?: () => void | Promise<void>;
   onPullProfile?: () => void | Promise<void>;
 }) {
@@ -5494,48 +5548,6 @@ function ActiveProfileBlock({
     (activeAvatarCache as any)?.avatarUrl,
     (activeAvatarCache as any)?.avatarPath,
   ]);
-
-  // =========================
-  // STYLES BOUTONS
-  // =========================
-  const pillBtnBase: React.CSSProperties = {
-    flex: "1 1 0",
-    minWidth: 0,
-    height: 34,
-    borderRadius: 14,
-    border: `1px solid ${primary}99`,
-    background: `linear-gradient(180deg, ${primary}44, ${primary}AA)`,
-    color: "#050606",
-    fontWeight: 900,
-    fontSize: 10.5,
-    textTransform: "uppercase",
-    letterSpacing: 0.35,
-    padding: "0 6px",
-    boxShadow: `0 8px 18px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.18)`,
-    cursor: "pointer",
-    whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    lineHeight: 1,
-  };
-
-  const pillBtnGhost: React.CSSProperties = {
-    ...pillBtnBase,
-    background: `linear-gradient(135deg, ${primary}11, ${primary}55)`,
-    color: "#fff",
-  };
-
-  const pillBtnDanger: React.CSSProperties = {
-    ...pillBtnBase,
-    background: `linear-gradient(180deg, ${primary}24, ${primary}66)`,
-    border: `1px solid ${primary}`,
-    color: primary,
-    boxShadow: `0 0 14px ${primary}44, inset 0 1px 0 rgba(255,255,255,.16)`,
-  };
 
   return (
     <div className="apb">
@@ -5716,36 +5728,20 @@ function ActiveProfileBlock({
           </div>
         )}
 
-        <div className="row apb__actions" style={{ gap: 6, marginTop: 12, width: "100%", flexWrap: "nowrap" }}>
-          <button
-            className="btn sm"
-            onClick={() => setIsEditing((v) => !v)}
-            style={pillBtnGhost}
-          >
-            {t("profiles.locals.actions.edit", "ÉDITER")}
-          </button>
+      </div>
 
-          <button className="btn sm" onClick={() => setAvatarPickerOpen(true)} style={pillBtnBase}>
-            {t("profiles.locals.actions.avatar", "AVATAR")}
-          </button>
-
-          <button className="btn sm" onClick={onToggleAway} style={pillBtnBase} title={statusLabel}>
-            STATUT
-          </button>
-
-          {onResetStats && (
-            <button
-              className="btn sm"
-              onClick={onResetStats}
-              style={pillBtnDanger}
-            >
-              <span aria-hidden style={{ color: "inherit", filter: `drop-shadow(0 0 9px ${primary}AA)` }}><NeonTrashIcon size={17} /></span><span>STATS</span>
-            </button>
-          )}
-        </div>
+      <div className="apb__actions" role="group" aria-label={t("profiles.actions.title", "Actions de mon profil")} style={{ background: "rgba(0,0,0,.18)", border: `1px solid ${theme.borderSoft}` }}>
+        <MyProfileAction icon="edit" label={t("profiles.locals.actions.edit", "ÉDITER")} title={t("profiles.btn.edit.tooltip", "Éditer le profil")} accent={primary} active={isEditing} onClick={() => { if (isEditing) handleCancelEdit(); else { setEditName(active.name || ""); setIsEditing(true); } }} />
+        <MyProfileAction icon="avatar" label={t("profiles.locals.actions.avatar", "AVATAR")} title={t("profiles.avatarPicker.title", "Choisir un avatar")} accent={primary} onClick={() => setAvatarPickerOpen(true)} />
+        <MyProfileAction icon="status" label={t("profiles.actions.status", "STATUT")} title={canChangeStatus ? statusLabel : t("profiles.actions.loginRequired", "Connexion au compte MSS requise")} accent={statusColor} disabled={!canChangeStatus} onClick={onToggleAway} />
+        <MyProfileAction icon="delete" label={t("profiles.actions.resetStatsShort", "SUPPR. STATS")} title={t("profiles.actions.resetStats", "Supprimer les statistiques locales du profil")} accent="#ff687e" disabled={!onResetStats} onClick={() => onResetStats?.()} />
+        <MyProfileAction icon="identities" label={t("profiles.actions.identitiesShort", "IDENTITÉS")} title={canOpenIdentities ? t("profiles.officialIdentities.title", "Identités sportives officielles") : t("profiles.actions.loginRequired", "Connexion au compte MSS requise")} accent={primary} disabled={!canOpenIdentities} onClick={() => onOpenPanel("identities")} />
+        <MyProfileAction icon="matchConnect" label="MSS MATCH CONNECT" title="MSS Match Connect" accent={primary} onClick={() => onOpenPanel("matchConnect")} />
+      </div>
 
         {isEditing && (
-          <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: "wrap" }}>
+          <div className="row" style={{ width: "100%", gap: 8, flexWrap: "wrap" }}>
+            <input aria-label={t("profiles.edit.name", "Nom du profil")} value={editName} onChange={(e) => setEditName(e.target.value)} disabled={!!actionBusy} style={{ flex: "1 0 100%", minWidth: 0, boxSizing: "border-box", padding: 8, borderRadius: 9, background: theme.card, color: theme.text, border: `1px solid ${theme.borderSoft}` }} />
             <button className="btn sm" onClick={handleCancelEdit} disabled={!!actionBusy}>
               Annuler
             </button>
@@ -5776,7 +5772,6 @@ function ActiveProfileBlock({
             </button>
           </div>
         )}
-      </div>
     </div>
   );
 }
@@ -10415,6 +10410,9 @@ const MemoActiveProfileBlock = React.memo(ActiveProfileBlock, (prev, next) => {
     firstStringChunk((prev.active as any)?.avatarUrl, 80) === firstStringChunk((next.active as any)?.avatarUrl, 80) &&
     firstStringChunk((prev.active as any)?.avatarDataUrl, 80) === firstStringChunk((next.active as any)?.avatarDataUrl, 80) &&
     prev.selfStatus === next.selfStatus &&
+    prev.onOpenPanel === next.onOpenPanel &&
+    prev.canOpenIdentities === next.canOpenIdentities &&
+    prev.canChangeStatus === next.canChangeStatus &&
     prev.activeAvg3D === next.activeAvg3D &&
     Number((prev.activeStats as any)?.avg3 ?? 0) === Number((next.activeStats as any)?.avg3 ?? 0) &&
     Number((prev.activeStats as any)?.bestVisit ?? 0) === Number((next.activeStats as any)?.bestVisit ?? 0) &&

@@ -1,3 +1,4 @@
+import { stableLiveJSON } from "./historyLiveSyncPolicy";
 import { getCanonicalAccountScopeId } from "./canonicalAccountScope";
 import LZString from "lz-string";
 
@@ -465,6 +466,34 @@ export async function reviveCanonicalHistoryV4(idsInput: Iterable<any>): Promise
   return ids.length;
 }
 
+// A replace-mode restore can temporarily hide matches absent from an old backup.
+// This is not a user deletion. Only lift that precise marker after a remote match
+// has been confirmed. Never lift user_delete/user_clear/superseded tombstones.
+export async function reviveHistoryRestoreGapV4(id: string): Promise<boolean> {
+  const scope = historyV4DbName();
+  await ensureHistoryV4Backfill();
+  if (historyV4DbName() !== scope) return false;
+  const db = await openHistoryV4Db();
+  if (historyV4DbName() !== scope) return false;
+  const tx = db.transaction([HISTORY_V4_TOMBSTONES, HISTORY_V4_INDEX], "readwrite");
+  const done = txDone(tx);
+  const tombstones = tx.objectStore(HISTORY_V4_TOMBSTONES);
+  const indexes = tx.objectStore(HISTORY_V4_INDEX);
+  let revived = false;
+  const req = tombstones.get(id);
+  req.onsuccess = () => {
+    if (req.result?.reason !== "restore_replace") return;
+    tombstones.delete(id);
+    const indexReq = indexes.get(id);
+    indexReq.onsuccess = () => {
+      if (indexReq.result) indexes.put({ ...indexReq.result, deleted: false });
+    };
+    revived = true;
+  };
+  await done;
+  return revived && historyV4DbName() === scope;
+}
+
 export async function listCanonicalHistoryV4(options?: { hydratePayload?: boolean; includeCompressed?: boolean; includeDeleted?: boolean }): Promise<any[]> {
   await ensureHistoryV4Backfill();
   const db = await openHistoryV4Db();
@@ -745,4 +774,49 @@ export async function historyV4Diagnostics(): Promise<{ schemaVersion: 4; active
     tombstones: tombstones.length,
     payloads: payloads.length,
   };
+}
+
+// A point read avoids scanning/backfilling the entire History on each autosave.
+async function readLiveInTransaction(tx: IDBTransaction,id:string) {
+  const [current,legacy,idx,tomb]=await Promise.all([
+    reqValue(tx.objectStore(HISTORY_V4_HEADERS).get(id)),reqValue(tx.objectStore(LEGACY_HEADERS).get(id)),
+    reqValue(tx.objectStore(HISTORY_V4_INDEX).get(id)),reqValue(tx.objectStore(HISTORY_V4_TOMBSTONES).get(id)),
+  ]);
+  const row= !current ? legacy : !legacy ? current : toTs(legacy.updatedAt)>toTs(current.updatedAt)?legacy:current;
+  const closed=!!(tomb||idx?.deleted||(current&&isFinished(current))||(legacy&&isFinished(legacy)));
+  return {row:row||null,closed,headerTime:row?toTs(row.updatedAt):null,signature:row?stableLiveJSON(row):null,revision:Number(idx?.revision||0)};
+}
+export async function readAccountLiveCheckpoint(id:string,allowed:()=>boolean) {
+  const scope=historyV4DbName();
+  if(!allowed())throw Error("P8B_SCOPE_CHANGED");
+  const db=await openHistoryV4Db();
+  if(!allowed()||scope!==historyV4DbName()||db.name!==scope)throw Error("P8B_SCOPE_CHANGED");
+  const tx=db.transaction([HISTORY_V4_HEADERS,LEGACY_HEADERS,HISTORY_V4_INDEX,HISTORY_V4_TOMBSTONES],"readonly");
+  const done=txDone(tx);
+  try { const result=await readLiveInTransaction(tx,id); await done; if(!allowed()||scope!==historyV4DbName())throw Error("P8B_SCOPE_CHANGED");return result; }
+  catch(error){await done.catch(()=>{});throw error;}
+}
+/** P8 bis: compare-and-replace a live checkpoint in both V4 and its legacy mirror.
+ * Do not pass through finished-history import, which enriches stats and may merge logs.
+ */
+export async function applyAccountLiveCheckpoint(record: any, expectedUpdatedAt: number|null, expectedSignature:string|null, allowed: () => boolean): Promise<boolean> {
+  const scope = historyV4DbName();
+  if (!allowed() || record?.status !== "in_progress" || isFinished(record)) return false;
+  const id = cleanId(record?.id);
+  if (!id || id !== cleanId(record.matchId)) return false;
+  const db = await openHistoryV4Db();
+  if (!allowed() || scope !== historyV4DbName() || db.name!==scope) return false;
+  const tx = db.transaction([HISTORY_V4_HEADERS,HISTORY_V4_PAYLOADS,HISTORY_V4_INDEX,HISTORY_V4_TOMBSTONES,LEGACY_HEADERS,LEGACY_DETAILS], "readwrite");
+  const done = txDone(tx);
+  try {
+    const h = tx.objectStore(HISTORY_V4_HEADERS), l = tx.objectStore(LEGACY_HEADERS), i = tx.objectStore(HISTORY_V4_INDEX);
+    const current=await readLiveInTransaction(tx,id);
+    if (!allowed() || scope !== historyV4DbName() || current.closed || current.headerTime!==expectedUpdatedAt || current.signature!==expectedSignature) { await done; return false; }
+    const header = toCanonicalHeader({ ...record, __mssLiveImportedAt: Date.now() });
+    h.put(header); l.put(header);
+    tx.objectStore(HISTORY_V4_PAYLOADS).put(toCanonicalPayload(id, header, ""));
+    tx.objectStore(LEGACY_DETAILS).delete(id);
+    i.put(toCanonicalIndex(id,header,current.revision+1,false));
+    await done; return true;
+  } catch (error) { try { tx.abort(); } catch {} await done.catch(()=>{}); throw error; }
 }

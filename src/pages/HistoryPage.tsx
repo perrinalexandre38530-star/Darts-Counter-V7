@@ -1,3 +1,4 @@
+import HistoryLiveConflictNotice from "../components/HistoryLiveConflictNotice";
 import { mssHitStyle } from "../components/MssDartHit";
 import { uniqueHistoryParticipants } from "../lib/historyIdentityDedupe";
 // @ts-nocheck
@@ -6594,6 +6595,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                 </div>
 
                 <div style={{ marginTop: 12, position: "relative", zIndex: 20, display: "grid", gap: 8, width: "100%", maxWidth: "100%" }}>
+                  {inProg ? <HistoryLiveConflictNotice id={String(e.id || "")} /> : null}
                   <div style={{ display: "grid", gridTemplateColumns: quickParty ? "repeat(2, minmax(0,1fr))" : "minmax(0,1fr)", gap: 7, minWidth: 0 }}>
                     {inProg ? (
                       <button type="button" style={{ ...S.primaryAction, maxWidth: "none", width: "100%", minHeight: 40 }} onClick={(event) => { event.stopPropagation(); void goResume(e, false); }}>

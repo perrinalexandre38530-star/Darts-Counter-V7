@@ -6,7 +6,7 @@ import { cleanLiveText, freshLive, hasCompleteResult, isEditorialRecord } from "
 import { sourceResultsKey } from "./sourceResultsKey";
 import {liveLogoProxy,sourceBrandLogo} from "./liveLogoBank";
 import "./liveP7.css";
-import {useLiveUi} from "./LiveUiP7";
+import {useLiveUi} from "./liveUiHooksP7";
 import React from "react";
 import BackDot from "../components/BackDot";
 import CompetitionDashboard from "./CompetitionDashboard";

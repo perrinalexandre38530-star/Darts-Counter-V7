@@ -1,5 +1,5 @@
 import { liveEndpoint } from "./liveEndpoint";
-import {useLiveUi} from "./LiveUiP7";
+import {useLiveUi} from "./liveUiHooksP7";
 import React from "react";
 import type { CoveragePage, CoveragePartition } from "./dartsArchiveV254";
 

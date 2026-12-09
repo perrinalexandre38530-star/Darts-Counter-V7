@@ -4,7 +4,7 @@ import { hasCompleteResult, isEditorialRecord } from "./liveDataQuality";
 import { sourceMatches,sourceResultsKey } from "./sourceResultsKey";
 import { belongsToSport } from "./sportIsolation";
 import {BottomNavIcon} from "../components/BottomNav";
-import {useLiveUi} from "./LiveUiP7";
+import {useLiveUi} from "./liveUiHooksP7";
 import {liveCountry} from "./liveUiP7";
 import React from "react";
 import DartsCoverageAudit from "./DartsCoverageAudit";

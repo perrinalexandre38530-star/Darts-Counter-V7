@@ -1,0 +1,171 @@
+package com.multisportsscoring.app;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.media.Image;
+import android.media.ImageReader;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.WindowManager;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+
+/** Explicit, short foreground session. No networking, file writes, or raw OCR retention. */
+public final class MatchBridgeCaptureService extends Service {
+    static final String CHANNEL = "mss_match_bridge_capture";
+    static final String STOP = "com.multisportsscoring.app.MATCH_BRIDGE_STOP";
+    static final long SESSION_MS = 120_000L, FRESH_MS = 15_000L, PERIOD_MS = 2_500L;
+    private static final int NOTICE = 7812;
+    // All service and plugin access is on the main looper.
+    static boolean starting, running;
+    private static MatchBridgeCaptureService instance;
+    static String status = "inactive";
+    private static String snapshot;
+    private static long snapshotAt;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private MediaProjection projection;
+    private VirtualDisplay display;
+    private ImageReader reader;
+    private TextRecognizer recognizer;
+    private boolean closed, inFlight, visible = true;
+    private int width, height, density, generation;
+    private String previous;
+    private long previousAt, lastFrameTimestamp = -1;
+    private final Runnable tick = new Runnable() {
+        @Override public void run() { if (closed) return; sample(); if (!closed) handler.postDelayed(this, PERIOD_MS); }
+    };
+    static void channel(Context context) {
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"MSS BRIDGE – capture locale",NotificationManager.IMPORTANCE_LOW));
+    }
+    static boolean notificationsEnabled(Context context) {
+        channel(context);
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        return nm.areNotificationsEnabled() && nm.getNotificationChannel(CHANNEL).getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+    static boolean isBusy() { return starting || running || instance != null; }
+    static void clearSnapshot() { snapshot = null; snapshotAt = 0; }
+    static String takeSnapshot() {
+        String result = snapshot != null && SystemClock.elapsedRealtime() - snapshotAt <= FRESH_MS ? snapshot : null;
+        clearSnapshot(); return result;
+    }
+    static boolean hasSnapshot() { return snapshot != null && SystemClock.elapsedRealtime() - snapshotAt <= FRESH_MS; }
+    static String stopSession(Context context, boolean keep) {
+        String result = keep ? takeSnapshot() : null;
+        clearSnapshot();
+        if(instance!=null) instance.finish("stopped");
+        else { starting=false;running=false;status="stopped";context.stopService(new Intent(context,MatchBridgeCaptureService.class)); }
+        return result;
+    }
+    @Override public void onCreate(){super.onCreate();instance=this;}
+    @Override public IBinder onBind(Intent intent) { return null; }
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && STOP.equals(intent.getAction())) { finish("stopped"); return START_NOT_STICKY; }
+        if (running) return START_NOT_STICKY;
+        try {
+            if (Build.VERSION.SDK_INT < 34 || intent == null || !starting) throw new IllegalStateException();
+            channel(this);
+            PendingIntent stop = PendingIntent.getService(this, NOTICE, new Intent(this, MatchBridgeCaptureService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification notification = new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_menu_camera).setContentTitle("MSS BRIDGE – capture active")
+                .setContentText("Analyse locale, 2 minutes maximum. Arrêt à tout moment.")
+                .setOngoing(true).setOnlyAlertOnce(true).addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"ARRÊTER",stop).build()).build();
+            startForeground(NOTICE, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            if (!notificationsEnabled(this)) throw new IllegalStateException();
+            Intent consent = intent.getParcelableExtra("consent", Intent.class);
+            if (consent == null) throw new IllegalStateException();
+            MediaProjectionManager manager = getSystemService(MediaProjectionManager.class);
+            projection = manager.getMediaProjection(intent.getIntExtra("result", 0), consent);
+            if (projection == null) throw new IllegalStateException();
+            projection.registerCallback(new MediaProjection.Callback() {
+                @Override public void onStop() { finish("system-stopped"); }
+                @Override public void onCapturedContentResize(int w,int h) { if (!closed) try { resize(w,h); } catch (RuntimeException e) { finish("error"); } }
+                @Override public void onCapturedContentVisibilityChanged(boolean isVisible) { visible = isVisible; if(!isVisible){previous=null;generation++;} }
+            }, handler);
+            density = getResources().getDisplayMetrics().densityDpi;
+            Rect bounds = getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+            int[] size = bounded(bounds.width(), bounds.height()); width=size[0];height=size[1];
+            reader = ImageReader.newInstance(width,height,PixelFormat.RGBA_8888,2);
+            display = projection.createVirtualDisplay("MSS Bridge",width,height,density,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader.getSurface(),null,handler);
+            if (display == null) throw new IllegalStateException();
+            recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+            starting=false;running=true;status="running";clearSnapshot();
+            handler.post(tick);handler.postDelayed(()->finish("expired"),SESSION_MS);
+        } catch (Exception | OutOfMemoryError e) { finish("error"); }
+        return START_NOT_STICKY;
+    }
+    private int[] bounded(int w,int h) {
+        if(w<=0||h<=0) throw new IllegalArgumentException();
+        double ratio=Math.min(1.0,1600.0/Math.max(w,h));
+        return new int[]{Math.max(1,(int)(w*ratio)),Math.max(1,(int)(h*ratio))};
+    }
+    private void resize(int w,int h) {
+        int[] size=bounded(w,h); if(size[0]==width&&size[1]==height)return;
+        generation++;previous=null;lastFrameTimestamp=-1;clearSnapshot();
+        if(display==null)return;
+        ImageReader next=ImageReader.newInstance(size[0],size[1],PixelFormat.RGBA_8888,2);
+        try {display.setSurface(null);display.resize(size[0],size[1],density);display.setSurface(next.getSurface());}
+        catch(RuntimeException e){next.close();throw e;}
+        if(reader!=null)reader.close();reader=next;width=size[0];height=size[1];
+    }
+    private void sample() {
+        if(reader==null)return;
+        if(!notificationsEnabled(this)){finish("stopped");return;}
+        Bitmap frame=null;
+        try (Image image=reader.acquireLatestImage()) {
+            if(image==null||!visible||inFlight||image.getTimestamp()==lastFrameTimestamp)return;
+            lastFrameTimestamp=image.getTimestamp();
+            Image.Plane plane=image.getPlanes()[0];
+            if(plane.getPixelStride()!=4) return;
+            int paddedWidth=plane.getRowStride()/4;
+            if(paddedWidth<width||paddedWidth>width+1024)return;
+            Bitmap padded=Bitmap.createBitmap(paddedWidth,height,Bitmap.Config.ARGB_8888);
+            try {padded.copyPixelsFromBuffer(plane.getBuffer());frame=Bitmap.createBitmap(padded,0,0,width,height);}
+            finally {if(frame!=padded)padded.recycle();}
+        } catch(Exception|OutOfMemoryError e){if(frame!=null)frame.recycle();previous=null;return;}
+        if(frame==null)return;
+        final Bitmap bitmap=frame;final int epoch=generation;
+        inFlight=true;
+        try {
+            recognizer.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
+                try {
+                    if(closed||epoch!=generation||!visible)return;
+                    MatchBridgeFrame result=task.isSuccessful()&&task.getResult()!=null?MatchBridgeFrame.parse(task.getResult().getText()):null;
+                    long now=SystemClock.elapsedRealtime();
+                    if(result==null){previous=null;return;}
+                    if(!result.rows.equals(previous)){clearSnapshot();}
+                    else if(now-previousAt<=10_000L){snapshot=result.rows;snapshotAt=now;}
+                    previous=result.rows;previousAt=now;
+                } finally {bitmap.recycle();inFlight=false;}
+            });
+        } catch(Exception e){bitmap.recycle();inFlight=false;previous=null;}
+    }
+    private void finish(String reason) {
+        if(closed)return;closed=true;starting=false;running=false;status=reason;clearSnapshot();previous=null;
+        handler.removeCallbacksAndMessages(null);
+        if(display!=null){display.release();display=null;}
+        if(reader!=null){reader.close();reader=null;}
+        if(projection!=null){MediaProjection p=projection;projection=null;p.stop();}
+        if(recognizer!=null){recognizer.close();recognizer=null;}
+        stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
+    }
+    @Override public void onDestroy(){finish("stopped");if(instance==this)instance=null;super.onDestroy();}
+}

@@ -1,0 +1,60 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const ts = require('typescript');
+const crypto = require('node:crypto');
+const compile = (s,fileName="module.ts") => { const out = ts.transpileModule(s,{fileName,reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}); assert.deepEqual(out.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error),[]); return out.outputText; };
+const exported = {};
+vm.runInNewContext(compile(fs.readFileSync('src/lib/trainingSyncPolicy.ts','utf8')), {exports:exported});
+const {reconcileTrainingValues:merge,trainingAcknowledgements:ack,isP7TrainingKey:keyAllowed}=exported;
+const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
+const key='dc_training_sessions_v3', program='dc_training_plan_tracker_v1', academy='mss.training.awena-academy.v1:p1', quiz='mss.training.awena-academy.quiz.v1:p1';
+const json=JSON.stringify, parse=JSON.parse;
+const r=(id,endedAt,points=1)=>({id,endedAt,points,modeId:'challenge'});
+let m=merge({[key]:json([r('a',1),r('same',3,5)])},{[key]:json([r('b',2),r('same',2)])},{},hash);
+assert.deepEqual(parse(m.upload[key]).map(x=>x.id),['same','b','a']);
+assert.equal(parse(m.upload[key])[0].points,5);
+assert.equal(merge({},m.upload,{},hash).apply[key],m.upload[key]);
+assert.equal(merge({[key]:m.upload[key]},m.upload,{},hash).upload[key],m.upload[key]);
+m=merge({[key]:json([r('same',2,3)])},{[key]:json([r('same',2,4)])},{},hash);
+assert.equal(m.conflicts.length,1);assert.equal(parse(m.upload[key])[0].points,4);assert.equal(m.apply[key],undefined);
+m=merge({[program]:json([{...r('p',1),participantId:'a'}])},{[program]:json([{...r('p',1),participantId:'b'}])},{},hash);
+assert.equal(parse(m.upload[program]).length,2);
+const x01='dc_training_x01_full_v1';
+m=merge({[x01]:json([{id:'late',date:200}])},{[x01]:json([{id:'early',date:100}])},{},hash);assert.deepEqual(parse(m.upload[x01]).map(r=>r.id),['early','late']);
+const clock='dc_training_clock_stats_v1';m=merge({[clock]:json([{id:'one',endedAt:'2026-01-01T10:00:00Z'}])},{[clock]:json([{id:'two',endedAt:'2026-01-02T10:00:00Z'}])},{},hash);assert.deepEqual(parse(m.upload[clock]).map(r=>r.id),['two','one']);
+const baseLesson={x:{id:'x',attempts:1,updatedAt:1},y:{id:'y',attempts:1,updatedAt:1}};
+const base=ack(academy,json(baseLesson),hash);
+const local={...baseLesson,x:{id:'x',attempts:2,updatedAt:2}};
+const remote={...baseLesson,y:{id:'y',attempts:2,updatedAt:3}};
+m=merge({[academy]:json(local)},{[academy]:json(remote)},base,hash);
+assert.equal(parse(m.upload[academy]).x.attempts,2);assert.equal(parse(m.upload[academy]).y.attempts,2);
+m=merge({[academy]:json(local)},{[academy]:json({...baseLesson,x:{id:'x',attempts:3,updatedAt:3}})},base,hash);
+assert.equal(m.conflicts.length,1);assert.equal(m.apply[academy],undefined);
+m=merge({[quiz]:json({rounds:2})},{[quiz]:json({rounds:3})},{},hash);assert.equal(m.conflicts.length,1);
+assert.equal(keyAllowed(academy),true);assert.equal(keyAllowed('mss.training.awena-academy.v1:guest'),false);assert.equal(keyAllowed('mss.kids.local.v1'),false);assert.equal(keyAllowed('mss.kids.pin'),false);
+// Check the actual integration is syntactically valid and routes all sync paths through P7.
+const source=fs.readFileSync('src/lib/accountOwnedSync.ts','utf8');compile(source);compile(fs.readFileSync('src/data/dataRegistry.ts','utf8'));compile(fs.readFileSync('src/training/academy/TrainingAwenaAcademy.tsx','utf8'),"module.tsx");
+assert.match(source,/const pushStatsSources = syncP7/);assert.match(source,/const trainingReady = await syncP7\(\)/);assert.match(source,/if \(type === DOC.statsSources\) \{ await syncP7\(\); return; \}/);assert.match(source,/\.eq\("client_updated_at",row.client_updated_at\)\.eq\("updated_at",row.updated_at\)/);assert.doesNotMatch(source,/pushDocument\(DOC.statsSources/);
+console.log('P7: session union, revisions, missing keys, conflicts, program participant identity, academy independent edits, guest exclusion and routing passed');
+const segment=source.slice(source.indexOf('  const p7BaseKey ='),source.indexOf('  const applyOrganizationWorkspacePayload ='));
+function harness({local={},remote=null,readFail=false,writeFail=false,changeDuringWrite=false}={}) {
+  const values={...local}; let server=remote===null?null:{owner_user_id:'A',document_type:'stats_sources',document_id:'default',payload:{values:remote},client_updated_at:1,updated_at:'v1',deleted_at:null};
+  let writes=0,reads=0,active=true;const kv=new Map();const statuses=[];
+  const supabase={from(){const query={};let write;
+    return {eq(k,v){query[k]=v;return this},select(){if(!write)return this;writes++;if(writeFail)return Promise.resolve({error:{code:'23505'}});if(server&&query.updated_at!==server.updated_at)return Promise.resolve({data:[]});server={...write,updated_at:'v'+write.client_updated_at};if(changeDuringWrite)values[key]=json([r('edit-in-flight',100)]);return Promise.resolve({data:[{client_updated_at:write.client_updated_at}]});},
+    maybeSingle:async()=>{reads++;return readFail?{error:{message:'unavailable'}}:{data:server?JSON.parse(JSON.stringify(server)):null}},update(w){write=w;return this},insert(w){write=w;return this}};}};
+  const ctx={...exported,supabase,TABLE:'account_sync_documents',DOC:{statsSources:'stats_sources'},DEFAULT_DOCUMENT_ID:'default',userId:'A',stopped:false,tableUnavailable:false,remotePaused:()=>false,getAccountScopeId:()=>active?'A':'B',STATS_SOURCE_OWNER_KEY:'owner',localStorage:{getItem:k=>k==='owner'?'A':kv.get(k)||null,setItem:(k,v)=>kv.set(k,v)},accountScopedLocalStorageKey:k=>k,readStatsSources:()=>({...values}),isStatsSourceKey:()=>true,normalizeSyncRow:()=>true,readAuthoritativeRestorePending:()=>false,fingerprint:v=>hash(typeof v==='string'?v:json(v)),emitStatus:s=>statuses.push(s),noteSupabaseError:()=>{},markOutbound:()=>{},clearOutbound:()=>{},setRevision:()=>{},runRemoteApply:async fn=>fn(),applyStatsSourceValues:v=>Object.assign(values,v),writeStatsMirror:()=>true,TextEncoder,Date,module:{exports:{}}};
+  vm.runInNewContext(compile(segment+'\nmodule.exports={syncP7};'),ctx);
+  return {sync:ctx.module.exports.syncP7,values,server:()=>server,writes:()=>writes,reads:()=>reads,stop:()=>active=false,statuses};
+}
+(async()=>{
+  const a=harness({local:{[key]:json([r('a',1)])},remote:{[key]:json([r('b',2)])}});
+  assert.equal(await a.sync(),true);assert.equal(parse(a.values[key]).length,2);assert.equal(a.writes(),1);
+  assert.equal(await a.sync(),true);assert.equal(a.writes(),1);
+  const b=harness({local:{[key]:json([r('a',1)])},readFail:true});assert.equal(await b.sync(),false);assert.equal(b.writes(),0);assert.equal(parse(b.values[key]).length,1);
+  const c=harness({local:{[key]:json([r('a',1)])},remote:{[key]:json([r('b',2)])},writeFail:true});assert.equal(await c.sync(),false);assert.equal(parse(c.values[key]).length,1);assert.equal(parse(c.server().payload.values[key]).length,1);
+  const d=harness({local:{[key]:json([r('a',1)])},remote:{[key]:json([r('b',2)])},changeDuringWrite:true});assert.equal(await d.sync(),false);assert.equal(parse(d.values[key])[0].id,'edit-in-flight');
+  const e=harness({local:{[key]:json([r('a',1)])}});e.stop();assert.equal(await e.sync(),false);assert.equal(e.reads(),0);
+  console.log('P7 actual CAS path: union, idempotency, failed read/write, in-flight edit and account switch passed');
+})().catch(err=>{console.error(err);process.exitCode=1;});

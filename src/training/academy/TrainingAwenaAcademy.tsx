@@ -202,6 +202,15 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
     setCoachSelectedIndex(academyCoachNextStep(freshCoach));
     setCoachActiveStep(null);
   }, [participantId]);
+  React.useEffect(() => {
+    const refresh = () => {
+      setProgress(loadAcademyProgress(participantId));
+      setQuizStats(loadAcademyQuizStats(participantId));
+      setReviewJournal(loadAcademyReviews(participantId));
+    };
+    window.addEventListener("mss-training-account-synced",refresh);
+    return () => window.removeEventListener("mss-training-account-synced",refresh);
+  }, [participantId]);
   React.useEffect(() => () => { voiceSeq.current += 1; void awenaVoice.stop(); }, []);
 
   const speak = React.useCallback((text: string) => {

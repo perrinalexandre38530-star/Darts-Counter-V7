@@ -32,8 +32,8 @@ import tickerHalveIt from "../assets/tickers/ticker_halve_it.png";
 import "./HalveItPlayResponsive.css";
 import tickerSplitScoreFr from "../assets/tickers/ticker_split_score_fr.webp";
 import tickerSplitScoreEn from "../assets/tickers/ticker_split_score_en.webp";
-import { readDartsMatchDraft, writeDartsMatchDraft, clearDartsMatchDraft } from "../lib/dartsMatchDrafts";
-import { getStorageUser } from "../lib/storage";
+import { readDartsMatchDraft, writeDartsMatchDraft, clearDartsMatchDraft, beginDartsDraftSession } from "../lib/dartsMatchDrafts";
+import { getStorageUser as getCurrentStorageUser } from "../lib/storage";
 import { useLang } from "../contexts/LangContext";
 import targetBg from "../assets/target_bg.png";
 
@@ -154,6 +154,8 @@ function TeamLogo({ team, size = 48 }: { team: any; size?: number }) {
 }
 
 export default function HalveItPlay(props: any) {
+  const draftOwnerAtMount=React.useRef(getCurrentStorageUser());
+  const getStorageUser=()=>draftOwnerAtMount.current;
   const { lang } = useLang();
   const { theme } = useTheme();
   const config = React.useMemo(() => normalizeConfig(props), []);
@@ -196,6 +198,7 @@ export default function HalveItPlay(props: any) {
   }), [config]);
 
   const draftMode = isSplitScore ? "split_score" : "halve_it";
+  React.useEffect(() => beginDartsDraftSession(draftMode, getStorageUser()), [draftMode]);
   const restored = React.useMemo(() => {
     if (props?.params?.resumeDraft !== true) return null;
     const draft = readDartsMatchDraft(draftMode, getStorageUser());

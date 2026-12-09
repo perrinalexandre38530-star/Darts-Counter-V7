@@ -67,6 +67,11 @@ export const PERSISTENT_LOCAL_STORAGE_RULES: readonly PersistentLocalStorageRule
   { key: "dc_training_lab_preferences_p28", domain: "training", scope: "account", portable: true, notes: "Favoris, objectifs et échéances du Centre par profil." },
   { key: "dc_training_program_settings_p18", domain: "training", scope: "account", portable: true, maxBytes: 4096, notes: "Préférences programmes par profil." },
 
+  { key: "dc_training_plan_tracker_v1", domain: "training", scope: "account", portable: true, notes: "Historique des programmes réalisés." },
+  { key: "mss.training.awena-academy.v1", domain: "training", scope: "account", portable: true, notes: "Progression des leçons par profil." },
+  { key: "mss.training.awena-academy.reviews.v1", domain: "training", scope: "account", portable: true, notes: "Révisions par profil." },
+  { key: "mss.training.awena-academy.quiz.v1", domain: "training", scope: "account", portable: true, notes: "Compteurs de quiz par profil." },
+
   // FINISH DO — états par profil, distincts de History V4 et des caches statistiques.
   // Le suffixe :<profileId encodé> est reconnu par persistentLocalStorageRule.
   // Import idempotent (remplacement JSON, jamais addition des compteurs).

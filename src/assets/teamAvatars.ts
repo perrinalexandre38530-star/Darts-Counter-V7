@@ -20,12 +20,12 @@ export type TeamSkin = "pink" | "gold" | "blue" | "green";
 // Vite: eager url import of any matching assets if they exist.
 // This does NOT crash if no files exist; it just yields an empty object.
 const TEAM_ASSET_URLS: Record<string, string> = {
-  ...import.meta.glob("../ui_assets/teams/team_*.png", { eager: true, as: "url" }),
-  ...import.meta.glob("../ui_assets/teams/team_*.webp", { eager: true, as: "url" }),
-  ...import.meta.glob("../ui_assets/teams/team_*.svg", { eager: true, as: "url" }),
-  ...import.meta.glob("../../src/ui_assets/teams/team_*.png", { eager: true, as: "url" }),
-  ...import.meta.glob("../../src/ui_assets/teams/team_*.webp", { eager: true, as: "url" }),
-  ...import.meta.glob("../../src/ui_assets/teams/team_*.svg", { eager: true, as: "url" }),
+  ...import.meta.glob("../ui_assets/teams/team_*.png", { eager: true, query: "?url", import: "default" }),
+  ...import.meta.glob("../ui_assets/teams/team_*.webp", { eager: true, query: "?url", import: "default" }),
+  ...import.meta.glob("../ui_assets/teams/team_*.svg", { eager: true, query: "?url", import: "default" }),
+  ...import.meta.glob("../../src/ui_assets/teams/team_*.png", { eager: true, query: "?url", import: "default" }),
+  ...import.meta.glob("../../src/ui_assets/teams/team_*.webp", { eager: true, query: "?url", import: "default" }),
+  ...import.meta.glob("../../src/ui_assets/teams/team_*.svg", { eager: true, query: "?url", import: "default" }),
 } as any;
 
 function pickAssetUrl(skin: TeamSkin): string | null {

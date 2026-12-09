@@ -1,3 +1,4 @@
+import { LIVE_HISTORY_EVENT } from "./historyLiveSyncPolicy";
 // src/lib/x01CriticalCheckpoint.ts
 // =============================================================
 // X01 crash-safety checkpoint
@@ -120,6 +121,7 @@ export async function saveX01CriticalCheckpoint(input: {
   const tx = db.transaction(STORE, "readwrite");
   tx.objectStore(STORE).put(record);
   await txDone(tx);
+  try { if (db.name === dbName()) window.dispatchEvent(new CustomEvent(LIVE_HISTORY_EVENT, { detail: { id: matchId } })); } catch {}
 }
 
 export async function getX01CriticalCheckpoint(matchId: string): Promise<X01CriticalCheckpoint | null> {

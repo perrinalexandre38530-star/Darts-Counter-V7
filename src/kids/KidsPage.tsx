@@ -3,7 +3,8 @@ import { speakKids, stopVoice } from './voice';
 import React, { useState, useEffect, useRef } from 'react';
 import { useLang } from '../contexts/LangContext';
 import './kids.css';
-import { load, save, start, throwResult, record, recordGame, type Junior, type Level, type Session } from './engine';
+import KidsArt from './KidsArt';
+import { load, save, exportJunior, importJunior, start, throwResult, record, recordGame, type Junior, type Level, type Session } from './engine';
 import { available, beginGame, playThrow, finished as gameFinished, objective, rewardIcon, GAMES, type GameRun } from './games';
 import { progression } from './progression';
 import { MISSIONS, accessible, recommend, beginMission, missionThrow, recordMission, type AcademyRun } from './academy';
@@ -25,7 +26,8 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
   const [pin,setPin]=useState(''); const [confirmPin,setConfirmPin]=useState('');
   const [stored,setStored]=useState(()=>{try{return readPin();}catch{return 'unavailable';}});
   const [busy,setBusy]=useState(false); const [changePin,setChangePin]=useState(false);
-  const [blockedUntil,setBlockedUntil]=useState(0); const failures=useRef(0);
+  const [blockedUntil,setBlockedUntil]=useState(0);
+  useEffect(()=>{if(!blockedUntil)return;const timer=window.setTimeout(()=>setBlockedUntil(0),Math.max(0,blockedUntil-Date.now()));return ()=>window.clearTimeout(timer);},[blockedUntil]); const failures=useRef(0);
   const gateEpoch=useRef(0);
   function lock(){gateEpoch.current++;setUnlocked(false);setPin('');setConfirmPin('');setChangePin(false);setReady(false);}
   useEffect(()=>()=>{gateEpoch.current++;stopVoice();},[]);
@@ -39,8 +41,10 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
       if(!stored||changePin){if(pin!==confirmPin){setError(t('Les codes sont différents.','PINs do not match.'));return;}const value=await makePin(pin);if(epoch!==gateEpoch.current)return;localStorage.setItem(PIN_KEY,value);setStored(value);}
       else if(!await verifyPin(pin,stored)){if(epoch!==gateEpoch.current)return;failures.current++;if(failures.current>=5){setBlockedUntil(Date.now()+30000);failures.current=0;}setError(t('Code incorrect. Après cinq essais, attendre 30 secondes.','Incorrect PIN. After five attempts, wait 30 seconds.'));return;}
       if(epoch!==gateEpoch.current)return;setUnlocked(true);setChangePin(false);setPin('');setConfirmPin('');setError('');failures.current=0;
-    }catch{setError(t('Protection locale indisponible sur cet appareil.','Local protection unavailable on this device.'));}finally{setBusy(false);}
+    }catch{if(epoch===gateEpoch.current)setError(t('Protection locale indisponible sur cet appareil.','Local protection unavailable on this device.'));}finally{setBusy(false);}
   }
+  function downloadJunior(){if(!unlocked)return;try{const url=URL.createObjectURL(new Blob([exportJunior(profiles)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='MSS-KIDS-backup.json';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setError(t('Export impossible.','Export failed.'));}}
+  async function restoreJunior(file:File){if(!unlocked)return;const epoch=gateEpoch.current;try{if(file.size>2000000)throw Error('File too large');const next=importJunior(await file.text());if(epoch!==gateEpoch.current)return;if(!window.confirm(t(`Remplacer les ${profiles.length} profils locaux par ${next.length} profils du fichier ? Exportez vos profils actuels avant de continuer.`,`Replace ${profiles.length} local profiles with ${next.length} backed-up profiles? Export current profiles first.`)))return;if(persist(next)){setId('');setReady(false);}}catch{if(epoch===gateEpoch.current)setError(t('Fichier Junior invalide. Aucune donnée remplacée.','Invalid Junior backup. No data replaced.'));}}
   function preferences(next:typeof prefs){try{writePreferences(next);setPrefs(next);if(!next.voice)stopVoice();setError('');}catch{setError(t('Impossible de sauvegarder les réglages.','Could not save settings.'));}}
   const [name, setName] = useState('');
   const [level, setLevel] = useState<Level>('discovery');
@@ -162,6 +166,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
 
   function familyWinnerLabel(run: FamilyRun) {
     if (run.winner === 'team') return t('Toute la famille a gagné !', 'The whole family won!');
+    if (run.winner === 'effort') return t('Bravo pour vos efforts en équipe !', 'Great teamwork!');
     if (run.winner === 'draw') return t('Égalité !', 'Draw!');
     if (run.winner === 0) return t(`${run.players[0].name} gagne !`, `${run.players[0].name} wins!`);
     if (run.winner === 1) return t(`${fr ? rivalLabel(run.rival, true) : run.players[1].name} gagne !`, `${run.players[1].name} wins!`);
@@ -179,7 +184,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
       <header>
         <button onClick={back} aria-label={t('Retour', 'Back')}>←</button>
         <div><h1>MSS KIDS</h1><small>{t('L’académie des petits champions', 'Little champions academy')}</small></div>
-        <span aria-hidden="true">🌟</span>
+        <div className="mss-kids-header-art"><KidsArt kind="games"/></div>
       </header>
       {error && <p role="alert">{error}</p>}
       <div className="mss-kids-body">
@@ -200,7 +205,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
               <button onClick={() => setView('progress')}>🏅 {t('Ma progression', 'My progress')}</button>
               <h3>{levels.find((l) => l[0] === current.level)?.[1]}</h3>
               <label className="mss-kids-check"><input type="checkbox" checked={ready} onChange={(e) => setReady(e.target.checked)} />{t('Un adulte supervise et le matériel est adapté.', 'An adult supervises and equipment is age appropriate.')}</label>
-              <button disabled={!ready} onClick={() => { setSession(start(current.level)); setView('play'); }}>{t('Exercice libre', 'Free exercise')}</button>
+              <button disabled={!ready} onClick={() => { setSession(start(current.level, current.sessions)); setView('play'); }}>{t('Exercice libre', 'Free exercise')}</button>
               <button disabled={!ready} onClick={() => setView('academy')}>🗺️ {t('Académie', 'Academy')}</button>
               <button disabled={!ready} onClick={() => setView('catalog')}>🎮 {t('Mini-jeux', 'Mini games')}</button>
               <button disabled={!ready || !prefs.family} onClick={() => setView('family')}>🤝 {t('Mode famille', 'Family mode')}</button>
@@ -276,7 +281,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
           {view === 'catalog' && current && <>
             <h2>{t('Choisis ton mini-jeu', 'Choose your mini game')}</h2>
             <label className="mss-kids-check"><input type="checkbox" checked={colors} onChange={(e) => setColors(e.target.checked)} />{t('Ma cible possède les zones rouge, bleue, jaune et verte.', 'My target has red, blue, yellow and green zones.')}</label>
-            <div className="mss-kids-options">{available(current.level).map((g) => <button key={g.id} onClick={() => { setRun(beginGame(g.id, current.level, current.games?.[g.id]?.sessions || 0)); setView('game'); }}>{g.icon} {fr ? g.fr : g.en}<small style={{ display: 'block' }}>{current.games?.[g.id]?.wins || 0} {t('missions réussies', 'missions completed')}</small></button>)}</div>
+            <div className="mss-kids-options mss-kids-game-grid">{available(current.level).map((g) => <button key={g.id} onClick={() => { setRun(beginGame(g.id, current.level, current.games?.[g.id]?.sessions || 0)); setView('game'); }}><KidsArt kind={g.id}/><strong>{fr ? g.fr : g.en}</strong><small style={{ display: 'block' }}>{current.games?.[g.id]?.wins || 0} {t('missions réussies', 'missions completed')}</small></button>)}</div>
           </>}
 
           {view === 'game' && run && <>
@@ -310,11 +315,11 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
             <h2>{fr ? FAMILY_GAMES.find((g) => g.id === familyRun.id)?.fr : FAMILY_GAMES.find((g) => g.id === familyRun.id)?.en}</h2>
             <p>{familyObjective(familyRun, fr)}</p>
             <div className="mss-kids-family-board">
-              {familyRun.players.map((player, index) => <div key={player.name} className={`mss-kids-family-card ${familyRun.turn === index ? 'is-active' : ''}`}>
+              {familyRun.players.map((player, index) => <div key={index} className={`mss-kids-family-card ${familyRun.turn === index ? 'is-active' : ''}`}>
                 <strong>{index === 0 ? player.name : rivalLabel(familyRun.rival, fr)}</strong>
                 <small>{index === 0 ? t('Junior', 'Junior') : familyRun.rival === 'bot' ? t('Bot Junior', 'Junior bot') : rivalLabel(familyRun.rival, fr)}</small>
                 <div className="mss-kids-family-score">{familyStat(familyRun, index as 0 | 1)}</div>
-                <small>{familyRun.id === 'x01' ? t('points restants', 'points left') : t('réussites', 'hits')}</small>
+                <small>{familyRun.id === 'x01' ? t('points restants', 'points left') : familyRun.id === 'race' ? t('étapes (bonus inclus)', 'steps (bonus included)') : t('réussites', 'hits')}</small>
               </div>)}
             </div>
             {familyRun.id === 'coop' && <p>{t('Objectif commun', 'Shared goal')} : {familyRun.players[0].progress + familyRun.players[1].progress}/{familyRun.teamGoal}</p>}
@@ -332,7 +337,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
             <div className="mss-kids-target">{familyRun.winner === 'team' || familyRun.winner === 0 ? '🏆' : familyRun.winner === 'draw' ? '🤝' : '⭐'}</div>
             <h2>{familyWinnerLabel(familyRun)}</h2>
             <div className="mss-kids-family-board">
-              {familyRun.players.map((player, index) => <div key={player.name} className="mss-kids-family-card"><strong>{index === 0 ? player.name : rivalLabel(familyRun.rival, fr)}</strong><div className="mss-kids-family-score">{familyStat(familyRun, index as 0 | 1)}</div><small>{familyRun.id === 'x01' ? t('score final', 'final score') : t('réussites', 'hits')}</small></div>)}
+              {familyRun.players.map((player, index) => <div key={index} className="mss-kids-family-card"><strong>{index === 0 ? player.name : rivalLabel(familyRun.rival, fr)}</strong><div className="mss-kids-family-score">{familyStat(familyRun, index as 0 | 1)}</div><small>{familyRun.id === 'x01' ? t('score final', 'final score') : familyRun.id === 'race' ? t('étapes (bonus inclus)', 'steps (bonus included)') : t('réussites', 'hits')}</small></div>)}
             </div>
             <button onClick={() => { setFamilyRun(null); setView('family'); }}>{t('Autres parties famille', 'Other family matches')}</button>
             <button onClick={() => { setFamilyRun(null); setReady(false); setView('home'); }}>{t('Terminer', 'Finish')}</button>
@@ -343,8 +348,9 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
             <p>{!stored||changePin?t('Un adulte choisit un code local de 4 à 8 chiffres. Conservez-le.','An adult chooses a local 4–8 digit PIN. Keep it safe.'):t('Saisir le code adulte.','Enter the adult PIN.')}</p>
             <label>{t('Code','PIN')}<input type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,''))}/></label>
             {(!stored||changePin)&&<label>{t('Confirmer le code','Confirm PIN')}<input type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={confirmPin} onChange={e=>setConfirmPin(e.target.value.replace(/\D/g,''))}/></label>}
-            <button disabled={busy||!validPin(pin)} onClick={access}>{!stored||changePin?t('Enregistrer','Save'):t('Déverrouiller','Unlock')}</button>
+            <button disabled={busy||blockedUntil>Date.now()||!validPin(pin)} onClick={access}>{!stored||changePin?t('Enregistrer','Save'):t('Déverrouiller','Unlock')}</button>
             {changePin&&<button onClick={()=>{setChangePin(false);setPin('');setConfirmPin('');}}>{t('Annuler','Cancel')}</button>}
+            {blockedUntil>Date.now()&&<p role="status">{t('Patientez 30 secondes avant de réessayer.','Wait 30 seconds before trying again.')}</p>}
             <p>{t('Protection locale uniquement, pas un contrôle parental système.','Local lock only, not system parental controls.')}</p>
           </>}
           {view === 'parents' && unlocked && !changePin && <>
@@ -353,6 +359,10 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
             <label className="mss-kids-check"><input type="checkbox" checked={prefs.family} onChange={e=>preferences({...prefs,family:e.target.checked})}/>{t('Mode famille autorisé','Allow family mode')}</label>
             <label className="mss-kids-check"><input type="checkbox" checked={prefs.print} onChange={e=>preferences({...prefs,print:e.target.checked})}/>{t('Impression des diplômes autorisée','Allow certificate printing')}</label>
             <button onClick={()=>{setChangePin(true);setPin('');setConfirmPin('');}}>{t('Modifier le code','Change PIN')}</button>
+            <h2>{t('Sauvegarde Junior','Junior backup')}</h2>
+            <p>{t('Fichier privé : profils et progression uniquement. Le code adulte et les réglages de cet appareil restent inchangés.','Private file: profiles and progress only. Device PIN and settings remain unchanged.')}</p>
+            <button onClick={downloadJunior}>{t('Exporter les profils Junior','Export Junior profiles')}</button>
+            <label>{t('Restaurer un fichier Junior','Restore Junior backup')}<input type="file" accept=".json,application/json" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void restoreJunior(file);}} /></label>
             <button onClick={lock}>{t('Verrouiller','Lock')}</button>
             <h2>{t('Profils Junior locaux', 'Local junior profiles')}</h2>
             <p>{t('Utiliser une cible velcro ou un matériel adapté à l’âge, sous surveillance. Ne jamais viser une personne.', 'Use a hook-and-loop target or age-appropriate equipment under supervision. Never aim at people.')}</p>

@@ -8942,7 +8942,8 @@ function X01PlayV3Route({
           if (
             criticalCheckpoint &&
             Array.isArray((criticalCheckpoint as any)?.darts) &&
-            criticalUpdatedAt >= historyUpdatedAt
+            criticalUpdatedAt >= historyUpdatedAt &&
+            criticalUpdatedAt > Number(rec?.__mssLiveImportedAt || 0)
           ) {
             darts = (criticalCheckpoint as any).darts.slice();
             if ((criticalCheckpoint as any)?.config) cfg = (criticalCheckpoint as any).config;

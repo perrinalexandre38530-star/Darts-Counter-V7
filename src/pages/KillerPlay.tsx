@@ -3924,8 +3924,6 @@ React.useEffect(() => {
         playerId: p.id,
         profileId: p.id,
         id: p.id,
-        teamId: p.teamId || undefined,
-        teamMembers: Array.isArray(p.teamMembers) ? p.teamMembers.map((m) => ({ id: m.id, name: m.name, isBot: !!m.isBot })) : undefined,
         name: p.name,
         avatarDataUrl: p.avatarDataUrl ?? null,
         isBot: !!p.isBot,

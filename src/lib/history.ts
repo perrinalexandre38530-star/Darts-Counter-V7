@@ -1,3 +1,4 @@
+import { LIVE_HISTORY_EVENT } from "./historyLiveSyncPolicy";
 // src/lib/history.ts
 // ============================================
 // Historique "lourd + compressé"
@@ -107,6 +108,7 @@ import {
   tombstoneCanonicalHistoryV4,
   tombstoneAllCanonicalHistoryV4,
   reviveCanonicalHistoryV4,
+  reviveHistoryRestoreGapV4,
   listCanonicalHistoryV4,
   getCanonicalHistoryV4,
   historyV4Diagnostics,
@@ -2994,7 +2996,9 @@ export async function auditHistoryDecodePerformance(options?: {
 }
 
 async function getUncached(id: string): Promise<SavedMatch | null> {
+  const scope = historyDbName();
   await migrateFromLocalStorageOnce();
+  if (historyDbName() !== scope) throw new Error("history_scope_changed");
 
   // V123 SINGLE SOURCE OF TRUTH: direct canonical read. Do not hydrate from the
   // legacy split stores or localStorage during normal rendering.
@@ -3022,26 +3026,29 @@ export async function get(id: string): Promise<SavedMatch | null> {
   const key = String(id || "").trim();
   if (!key) return null;
 
-  const cached = shouldCacheDecodedHistoryGet() ? __historyGetRecent.get(key) : undefined;
+  const scope = historyDbName();
+  const cacheKey = JSON.stringify([scope, key]);
+  const cached = shouldCacheDecodedHistoryGet() ? __historyGetRecent.get(cacheKey) : undefined;
   if (cached && Date.now() - cached.at <= HISTORY_GET_RECENT_MS) {
     return cached.value;
   }
-  if (cached) __historyGetRecent.delete(key);
+  if (cached) __historyGetRecent.delete(cacheKey);
   if (!shouldCacheDecodedHistoryGet() && __historyGetRecent.size) __historyGetRecent.clear();
 
-  const pending = __historyGetInFlight.get(key);
+  const pending = __historyGetInFlight.get(cacheKey);
   if (pending) return pending;
 
   const job = getUncached(key)
     .then((value) => {
-      rememberHistoryGet(key, value);
+      if (historyDbName() !== scope) throw new Error("history_scope_changed");
+      rememberHistoryGet(cacheKey, value);
       return value;
     })
     .finally(() => {
-      if (__historyGetInFlight.get(key) === job) __historyGetInFlight.delete(key);
+      if (__historyGetInFlight.get(cacheKey) === job) __historyGetInFlight.delete(cacheKey);
     });
 
-  __historyGetInFlight.set(key, job);
+  __historyGetInFlight.set(cacheKey, job);
   return job;
 }
 
@@ -3391,6 +3398,7 @@ export async function upsertInProgressCheckpoint(rec: SavedMatch, journalScope =
   }
   if (staleCheckpointIgnored) return;
   if (wrote) {
+    try { window.dispatchEvent(new CustomEvent(LIVE_HISTORY_EVENT, { detail: { id } })); } catch {}
     invalidateHistoryListReadCache();
     try { _resumeIndexAdd(id); } catch {}
     // Le journal incrémental doit connaître AUSSI les parties live. Sinon une
@@ -5309,6 +5317,7 @@ if (typeof window !== "undefined") {
 }
 
 export const History = {
+  notifyAccountLiveImport() { invalidateHistoryListReadCache(); try { window.dispatchEvent(new Event("dc-history-updated")); } catch {} },
   async list() {
     const startedAt = (() => { try { return performance.now(); } catch { return Date.now(); } })();
     const rows = await list();
@@ -5334,6 +5343,16 @@ export const History = {
   getCanonicalV4,
   getHistoryV4Diagnostics,
   reviveForExplicitImport,
+  async reviveRestoreGapForAccountSync(id: string) {
+    const scope = historyDbName();
+    const revived = await reviveHistoryRestoreGapV4(id);
+    if (revived && historyDbName() === scope) {
+      unmarkHistoryDeletedIds([id]);
+      invalidateHistoryListReadCache();
+      return true;
+    }
+    return false;
+  },
   async upsert(rec: SavedMatch) {
     const journalScope = captureIncrementalJournalScope();
     const isLive = _isInProgressRecord(rec) && !(rec as any)?.__forceFullInProgress;

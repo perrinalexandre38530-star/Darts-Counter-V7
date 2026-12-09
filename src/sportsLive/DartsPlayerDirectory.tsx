@@ -1,6 +1,6 @@
 import SportIdentityPanel from "./SportIdentityPanel";
 import {dartsIdentityCandidate} from "./sportIdentityModel";
-import {useLiveUi} from "./LiveUiP7";
+import {useLiveUi} from "./liveUiHooksP7";
 import { FOLLOW_CHANGE } from "./dartsFollowingModel";
 import React from "react";
 import type { DartsLiveResult } from "../dartsLive/types";

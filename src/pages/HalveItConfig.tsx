@@ -17,7 +17,8 @@ import DartsRelatedModesPanel from "../components/DartsRelatedModesPanel";
 import { dartsFamilyGameNavigation } from "../games/dartsGameFamilies";
 import DartsResumeDraftCard from "../components/DartsResumeDraftCard";
 import DartsPendingFinalCard from "../components/DartsPendingFinalCard";
-import { clearDartsMatchDraft } from "../lib/dartsMatchDrafts";
+import { clearDartsMatchDraft, readDartsMatchDraft } from "../lib/dartsMatchDrafts";
+import { getDartsDraftSyncState } from "../lib/dartsDraftAccountSync";
 import { getStorageUser } from "../lib/storage";
 import PlayerPagedSelector from "../components/PlayerPagedSelector";
 import Section from "../components/Section";
@@ -230,6 +231,8 @@ export default function HalveItConfig(props: any) {
   function backToGames() { if (typeof props?.onBack === "function") return props.onBack(); if (typeof go === "function") go("games"); }
   function onStart() {
     if (!validSelection) return;
+    if(getDartsDraftSyncState(getStorageUser(),isSplitScore ? "split_score" : "halve_it")==="conflict"){window.alert("Résous le conflit de synchronisation de la partie en cours avant de lancer une nouvelle partie.");return;}
+    if(readDartsMatchDraft(isSplitScore ? "split_score" : "halve_it",getStorageUser()) && !window.confirm("Une partie est déjà en cours. Abandonner cette partie et en créer une nouvelle ?"))return;
     const baseIds = participantMode === "teams" ? interleaveTeams(activeTeamConfigs) : [...selectedIds];
     const orderedIds = randomOrder ? shuffle(baseIds) : baseIds;
     const orderedProfiles = orderedIds.map((id) => byId.get(String(id))).filter(Boolean);

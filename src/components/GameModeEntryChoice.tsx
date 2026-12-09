@@ -28,7 +28,6 @@ const tickerAliases: Record<string, string> = {
   "killer progressive": "killer_progressive",
   "progressive killer": "killer_progressive",
   "game_170": "v170", "170": "v170", "ptit_hun": "ptit_1",
-  "ptit_hun": "ptit_1",
   "training_super_bull": "super_bull",
   "top_10_training": "top_10",
   "p_tit_1": "ptit_1",

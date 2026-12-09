@@ -38,7 +38,8 @@ import DartsRelatedModesPanel from "../components/DartsRelatedModesPanel";
 import { dartsFamilyGameNavigation } from "../games/dartsGameFamilies";
 import DartsResumeDraftCard from "../components/DartsResumeDraftCard";
 import DartsPendingFinalCard from "../components/DartsPendingFinalCard";
-import { clearDartsMatchDraft } from "../lib/dartsMatchDrafts";
+import { clearDartsMatchDraft, readDartsMatchDraft } from "../lib/dartsMatchDrafts";
+import { getDartsDraftSyncState } from "../lib/dartsDraftAccountSync";
 import { getStorageUser } from "../lib/storage";
 import {
   SCORE_INPUT_LS_KEY,
@@ -525,6 +526,8 @@ export default function FiveLivesConfig({ store, go, presetVariantId, onBack, on
   const option=(value:string,active:boolean,click:()=>void)=> <button key={value} type="button" onClick={click} aria-pressed={active} style={{borderRadius:12,padding:"10px 12px",fontSize:12,fontWeight:950,cursor:"pointer",minWidth:0,border:`1px solid ${active?primary:`${primary}65`}`,background:active?`${primary}21`:"rgba(255,255,255,.03)",color:active?primary:"#fff"}}>{value}</button>;
   function launch(){
     if(!canStart)return;
+    if(getDartsDraftSyncState(getStorageUser(),chasePreset?"chase":"five_lives")==="conflict"){window.alert("Résous le conflit de synchronisation de la partie en cours avant de lancer une nouvelle partie.");return;}
+    if(readDartsMatchDraft(chasePreset?"chase":"five_lives",getStorageUser()) && !window.confirm("Une partie est déjà en cours. Abandonner cette partie et en créer une nouvelle ?"))return;
     const players=selectedIds.map(resolvePlayer).filter(Boolean) as FiveLivesConfigPlayer[];
     const finalPlayers=startOrderMode==="random"?shuffleArray(players):players;
     const cfg:FiveLivesConfig={id:`fiveLives-${Date.now()}`,mode:"five_lives",createdAt:Date.now(),...(chasePreset?{variantId:"chase" as const}:{}),startingLives,randomStartOrder:startOrderMode==="random",startOrderSource:startOrderMode==="bull"?"bull":startOrderMode==="random"?"random":"selection",startOrderMode,allowEqualScore:chasePreset||allowEqualScore,scoreInputMethod,players:finalPlayers};

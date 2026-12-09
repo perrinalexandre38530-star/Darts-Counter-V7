@@ -1,5 +1,6 @@
 import React from 'react';
 import './kids-entry.css';
+import KidsArt from './KidsArt';
 
 type Variant = 'games' | 'training' | 'profiles';
 
@@ -37,7 +38,7 @@ export default function KidsEntry({ onClick, lang, profiles = false, variant = '
   return (
     <button type="button" onClick={onClick} className={`mss-kids-entry ${compact ? 'is-compact' : ''} is-${variant} ${profiles ? 'is-profiles' : ''}`}>
       <span className="mss-kids-entry__glow" aria-hidden="true" />
-      <span className="mss-kids-entry__icon" aria-hidden="true">{c.icon}</span>
+      <span className="mss-kids-entry__icon" aria-hidden="true"><KidsArt kind={profiles ? 'profiles' : variant}/></span>
       <span className="mss-kids-entry__body">
         <span className="mss-kids-entry__badge">{c.badge}</span>
         <strong className="mss-kids-entry__title">{c.title}</strong>

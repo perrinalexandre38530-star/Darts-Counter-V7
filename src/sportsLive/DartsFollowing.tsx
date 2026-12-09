@@ -1,4 +1,4 @@
-import {useLiveUi} from "./LiveUiP7";
+import {useLiveUi} from "./liveUiHooksP7";
 import React from 'react';
 import type { SportLiveOverview } from './types';
 import { BottomNavIcon } from '../components/BottomNav';

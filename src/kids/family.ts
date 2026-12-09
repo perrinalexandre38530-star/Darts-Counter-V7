@@ -19,7 +19,7 @@ export type FamilyRun = {
   teamGoal: number;
   players: [FamilyPlayer, FamilyPlayer];
   complete: boolean;
-  winner?: 0 | 1 | 'team' | 'draw';
+  winner?: 0 | 1 | 'team' | 'draw' | 'effort';
 };
 
 const rank: Record<Level, number> = { discovery: 0, numbers: 1, precision: 2 };
@@ -42,7 +42,7 @@ export function beginFamily(id: FamilyGameId, level: Level, rival: RivalKind, ju
     rival,
     turn: 0,
     round: 1,
-    limit: id === 'coop' ? 12 : id === 'race' ? 10 : 18,
+    limit: id === 'coop' ? 12 : id === 'race' ? 10 : 24,
     teamGoal: id === 'coop' ? 8 - Math.min(2, juniorBonus[level]) : 0,
     players: [p1, p2],
     complete: false,
@@ -55,8 +55,8 @@ export function finished(run: FamilyRun) {
 
 export function familyObjective(run: FamilyRun, fr: boolean) {
   if (run.id === 'coop') return fr ? `Ensemble, marquez ${run.teamGoal} réussites en ${run.limit} lancers.` : `Together, score ${run.teamGoal} hits in ${run.limit} throws.`;
-  if (run.id === 'race') return fr ? 'Premier joueur à atteindre 5 réussites.' : 'First player to reach 5 hits.';
-  return fr ? 'Chaque réussite retire des points. Le premier à 0 gagne.' : 'Each hit removes points. First to 0 wins.';
+  if (run.id === 'race') return fr ? 'Premier à 5 étapes, bonus de départ inclus.' : 'First to 5 steps, including the starting bonus.';
+  return fr ? 'Chaque réussite retire 10 points, sans dépasser zéro. Le premier à 0 gagne.' : 'Each hit removes 10 points, stopping at zero. First to 0 wins.';
 }
 
 export function playFamilyThrow(run: FamilyRun, hit: boolean): FamilyRun {
@@ -80,7 +80,7 @@ export function playFamilyThrow(run: FamilyRun, hit: boolean): FamilyRun {
       winner = 'team';
     } else if (players[0].throws + players[1].throws >= run.limit) {
       complete = true;
-      winner = total >= run.teamGoal ? 'team' : 'draw';
+      winner = total >= run.teamGoal ? 'team' : 'effort';
     }
   } else if (run.id === 'race') {
     if (current.progress >= 5) {

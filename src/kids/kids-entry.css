@@ -18,3 +18,13 @@
   .mss-kids-entry__title{font-size:16px}
   .mss-kids-entry__subtitle{font-size:12.5px}
 }
+
+/* Compact menu integration: no fixed heights or hidden overflow on text. */
+.mss-kids-entry{box-sizing:border-box;min-width:0;gap:10px;padding:10px 12px;min-height:76px;box-shadow:0 6px 16px #0004}
+.mss-kids-entry__badge{justify-self:start;align-self:start}
+.mss-kids-entry__title,.mss-kids-entry__subtitle{overflow-wrap:anywhere;line-height:1.25}
+.mss-kids-entry__meta{display:none}
+.mss-kids-entry:focus-visible{outline:2px solid #ffd784;outline-offset:2px}
+.mss-games-left-kids{min-width:0;width:100%;margin-top:0}
+@media (orientation:landscape){.mss-kids-entry,.mss-kids-entry.is-compact{min-height:64px;padding:8px 10px;gap:8px}.mss-kids-entry__icon,.mss-kids-entry.is-compact .mss-kids-entry__icon{width:38px;height:38px;font-size:23px;border-radius:10px}.mss-kids-entry__title{font-size:13px}.mss-kids-entry__subtitle{font-size:11px}.mss-kids-entry__badge{padding:1px 5px;font-size:9px}.mss-kids-entry__arrow{font-size:24px}}
+.mss-kids-entry__icon .mss-kids-art{width:100%;height:100%;display:block}.mss-kids-entry__icon{background:transparent;border:0;width:64px;height:58px}.mss-kids-entry.is-compact .mss-kids-entry__icon{width:52px;height:48px}.mss-kids-entry.is-training{background:linear-gradient(120deg,#30264d,#22645f)}.mss-kids-entry.is-games{background:linear-gradient(120deg,#343053,#23576b)}@media (orientation:landscape){.mss-kids-entry__icon,.mss-kids-entry.is-compact .mss-kids-entry__icon{width:48px;height:44px}}

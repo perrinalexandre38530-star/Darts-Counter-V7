@@ -1,6 +1,6 @@
 import { liveEndpoint } from "./liveEndpoint";
 import {BottomNavIcon} from "../components/BottomNav";
-import {useLiveUi} from "./LiveUiP7";
+import {useLiveUi} from "./liveUiHooksP7";
 import React from "react";
 import type { DartsLiveFixture, DartsLiveResult, DartsMatchStats } from "../dartsLive/types";
 import type { SportLiveNewsItem } from "./types";

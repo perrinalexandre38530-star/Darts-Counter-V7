@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFileSync as read} from 'node:fs';
+const java=read('android/app/src/main/java/com/multisportsscoring/app/MatchBridgePlugin.java','utf8');
+const direct=java.slice(java.indexOf('public void guestLiveRequest'),java.indexOf('public void copyDraft'));
+assert(direct.includes('.authority("multisports-scoring.pages.dev")'));
+assert(direct.includes('setInstanceFollowRedirects(false)'));
+assert(direct.includes('info|live-state|live-publish'));
+assert(direct.includes('setRequestProperty("x-mss-guest-token", token)'));
+assert(direct.includes('payload.length > 4096'));
+assert(direct.includes('out.size() + n > 65536'));
+assert(!/Log\.|Clipboard|FileOutputStream|SharedPreferences/.test(direct));
+const panel=read('src/components/matchConnect/BridgeDirectPanel.tsx','utf8');
+assert(panel.includes('window.confirm'));assert(panel.includes('setRelay(null);onReviewReset();const state=readBridgeRelay(await bridgeGuestRequest(current,req))'));
+assert(!/setInterval|localStorage|sessionStorage|clipboard/.test(panel));
+assert(panel.includes('invite.current=null'));
+const parent=read('src/components/matchConnect/MatchBridgePanel.tsx','utf8');assert(parent.includes('{bridgeOpen?<BridgeDirectPanel'));
+console.log('P8C.3: 12 native/UI static safety checks OK (not Android runtime tests)');

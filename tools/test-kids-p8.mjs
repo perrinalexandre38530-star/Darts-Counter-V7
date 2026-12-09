@@ -1,0 +1,10 @@
+import { register } from 'node:module';
+register('./kids-test-loader.mjs', import.meta.url);
+import assert from 'node:assert/strict';
+const {start,throwResult}=await import('../src/kids/engine.ts');
+const {beginFamily,playFamilyThrow}=await import('../src/kids/family.ts');
+const seen=new Set();for(let seed=0;seed<20;seed++){let s=start('precision',seed);for(let i=0;i<9;i++){seen.add(s.target);s=throwResult(s,true);}}assert.equal(seen.size,20);
+let r=beginFamily('x01','precision','adult','Junior');while(!r.complete)r=playFamilyThrow(r,r.turn===1);assert.equal(r.winner,1);assert.equal(r.players[1].score,0);
+r=beginFamily('coop','precision','adult','Junior');while(!r.complete)r=playFamilyThrow(r,false);assert.equal(r.winner,'effort');assert.equal(r.players[0].throws+r.players[1].throws,12);
+r=beginFamily('race','discovery','adult','Junior');assert.equal(r.players[0].hits,0);assert.equal(r.players[0].progress,2);
+console.log('MSS KIDS P8: OK');

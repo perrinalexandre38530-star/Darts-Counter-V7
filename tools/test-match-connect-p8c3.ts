@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {parseBridgeInvite,readBridgeInfo,readBridgeRelay,alignBridgeDraft,bridgePublishRequest,BRIDGE_ORIGIN} from '../src/lib/matchConnect/bridgeDirect';
+import {makeBridgePayload} from '../src/lib/matchConnect/bridgeDraft';
+const publicId='tour-public-12345678-1234-1234-1234-123456789abc',token='a'.repeat(64),path=`/api/public-competitions/${publicId}/match-connect?matchId=m1`,link=BRIDGE_ORIGIN+path+'#'+token;
+assert.deepEqual(parseBridgeInvite(link),{publicId,matchId:'m1',token});
+for(const bad of [link.replace(BRIDGE_ORIGIN,'https://evil.example'),link.replace('https:','http:'),link.replace('.pages.dev','.pages.dev.evil.example'),link.replace('https://','https://user@'),link.replace('?matchId=m1','?matchId=m1&matchId=m2'),link.replace('?matchId=m1','?matchId=m1&token=x'),link.slice(0,-1),link.replace('match-connect','live'),link.replace('matchId=m1','matchId=%00')])assert.throws(()=>parseBridgeInvite(bad));
+const info=readBridgeInfo({names:['Nico','Thomas'],bestOf:5,side:'a',liveEnabled:true,submitted:false,providers:[['dartcounter','DartCounter']]});
+assert.throws(()=>readBridgeInfo({...info,submitted:true}));assert.throws(()=>readBridgeInfo({...info,liveEnabled:false}));assert.throws(()=>readBridgeInfo({...info,names:['Nico','NICO']}));assert.throws(()=>readBridgeRelay({revision:-1}));
+const draft={provider:'dartcounter',bestOf:5,startScore:501,legs:[1,0],remaining:[161,224],lastVisit:[100,0],active:'a'};
+const payload=makeBridgePayload(['Thomas','Nico'],draft);
+const aligned={...draft,legs:[0,1],remaining:[224,161],lastVisit:[0,100],active:'b'};
+assert.deepEqual(alignBridgeDraft(payload,info),aligned);
+assert.throws(()=>alignBridgeDraft(payload,{...info,names:['Nico','Other']}));assert.throws(()=>alignBridgeDraft(payload,{...info,bestOf:7}));assert.throws(()=>alignBridgeDraft(payload,info,payload.createdAt+900001));assert.throws(()=>alignBridgeDraft({...payload,draft:{...draft,remaining:[0,1]}},info));
+const req=bridgePublishRequest(payload,info,readBridgeRelay({revision:7,blocked:null}));assert.deepEqual(req,{action:'live-publish',expectedRevision:7,draft:aligned});assert(!JSON.stringify(req).includes(token));assert.throws(()=>bridgePublishRequest(payload,info,{revision:7,blocked:'Organisateur'}));
+console.log('P8C.3: strict origin/QR scope, identity alignment, expiry, version, blocked relay and minimal publish body OK');

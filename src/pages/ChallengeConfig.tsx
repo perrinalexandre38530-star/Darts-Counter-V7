@@ -254,7 +254,7 @@ export default function ChallengeConfig({go,params,profiles=[],activeProfileId=n
   const trainingPreset = fromTrainingLab ? getChallengeTrainingPreset(trainingPresetId) : null;
   if (trainingPreset) {
     applyPreset({
-      target:'20',visits:10,rule:'all',configMode:'complete',matchMode:'solo',
+      target:'20',visits:10,rule:'all',configMode:'complete',
       participantSource:'direct',soundsEnabled:true,exerciseType:'classic',
       clockIncludeBull:true,clockScoreMode:'challenge',halfItStartScore:40,
       sequenceObjectives:[...DEFAULT_CUSTOM_SEQUENCE],sequenceScoreMode:'real',
