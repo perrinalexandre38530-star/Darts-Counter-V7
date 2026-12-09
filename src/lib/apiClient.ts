@@ -801,7 +801,7 @@ export function readAccountAccessToken(): string {
   return tokenFromStoredValue(raw);
 }
 
-function buildHeaders(init?: RequestInit, requestPath = ""): HeadersInit {
+function buildHeaders(init?: RequestInit, requestPath = ""): Headers {
   const baseHeaders = new Headers(init?.headers || {});
   const normalizedPath = String(requestPath || "");
 
@@ -857,6 +857,8 @@ export type ApiRequestOptions = {
   onDownloadProgress?: (loadedBytes: number, totalBytes: number) => void;
   /** Corps JSON classique ou flux binaire (gros snapshot gzip). */
   responseType?: "json" | "bytes";
+  /** Optional account guard rechecked with the final headers on every attempt. */
+  assertRequestCurrent?: (headers?: Headers) => void;
 };
 
 function clampRequestTimeout(value: number): number {
@@ -865,6 +867,7 @@ function clampRequestTimeout(value: number): number {
 }
 
 async function doFetch(path: string, init?: RequestInit, options?: ApiRequestOptions) {
+  options?.assertRequestCurrent?.();
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const requestMethod = String(init?.method || "GET").toUpperCase();
   const isBackgroundOnlineGet = requestMethod === "GET" && normalizedPath.startsWith("/online/");
@@ -1036,6 +1039,8 @@ async function doFetch(path: string, init?: RequestInit, options?: ApiRequestOpt
     let clearResponseDeadline = () => {};
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      const headers = buildHeaders(init, normalizedPath);
+      options?.assertRequestCurrent?.(headers);
       const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
       const timer = ctrl ? window.setTimeout(() => {
         try { ctrl.abort(new DOMException("timeout", "AbortError")); } catch { ctrl.abort(); }
@@ -1048,7 +1053,7 @@ async function doFetch(path: string, init?: RequestInit, options?: ApiRequestOpt
         res = await fetch(`${apiBase}${normalizedPath}`, {
           ...init,
           signal: ctrl?.signal ?? init?.signal,
-          headers: buildHeaders(init, normalizedPath),
+          headers,
         });
         // Le délai reste actif pendant la lecture du corps. Avant V61 il était
         // supprimé dès la réception des en-têtes, ce qui pouvait laisser un
@@ -1065,6 +1070,12 @@ async function doFetch(path: string, init?: RequestInit, options?: ApiRequestOpt
         break;
       }
 
+      try {
+        options?.assertRequestCurrent?.();
+      } catch (error) {
+        clearDeadline();
+        throw error;
+      }
       if (res.status !== 401 || attempt > 0) break;
 
       clearResponseDeadline();
@@ -1177,10 +1188,10 @@ export async function apiPut(path: string, body: unknown) {
   });
 }
 
-export async function apiDelete(path: string) {
+export async function apiDelete(path: string, options?: ApiRequestOptions) {
   return doFetch(path, {
     method: "DELETE",
-  });
+  }, options);
 }
 
 export function buildApiUrl(path: string, query?: Record<string, string | number | boolean | null | undefined>) {

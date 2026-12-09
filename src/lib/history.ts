@@ -97,7 +97,7 @@ import { recordProfileUsageFromMatch } from "./profileUsage";
 import { fingerprintHistoryPayload, protectFinishedHistoryPayload } from "./historyIntegrity";
 import { enrichDartsTelemetry } from "./dartsTelemetry";
 import { beginFreezeOperation, endFreezeOperation, recordFreezeWatchEvent, saveFreezeHistoryAudit } from "./freezeWatch";
-import { recordIncrementalChange } from "./incrementalBackupJournal";
+import { captureIncrementalJournalScope, isIncrementalJournalScopeCurrent, recordIncrementalChange } from "./incrementalBackupJournal";
 import { flushIncrementalRemoteSyncForProvider } from "./incrementalRemoteSync";
 import { recordStatsDiagnosticEvent } from "./statsDiagnosticsTrace";
 import {
@@ -3261,7 +3261,8 @@ function buildIncrementalMatchChangePayload(headerLike: any, payloadCompressed?:
 // We therefore persist only a light header + resume payload in IndexedDB.
 // Finished matches still go through the full upsert pipeline below.
 // ============================================================
-export async function upsertInProgressCheckpoint(rec: SavedMatch): Promise<void> {
+export async function upsertInProgressCheckpoint(rec: SavedMatch, journalScope = captureIncrementalJournalScope()): Promise<void> {
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
   // Deliberately skip legacy migration here: migration may compress hundreds of
   // rows and is not allowed on the gameplay hot path. Normal History reads/final
   // saves still run the migration pipeline.
@@ -3383,6 +3384,7 @@ export async function upsertInProgressCheckpoint(rec: SavedMatch): Promise<void>
     })
   );
 
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
   if (downgradedFinished) {
     try { _resumeIndexRemove(id); } catch {}
     return;
@@ -3406,26 +3408,29 @@ export async function upsertInProgressCheckpoint(rec: SavedMatch): Promise<void>
         entityId: id,
         payload: buildIncrementalMatchChangePayload(header),
         updatedAt: Number(header?.updatedAt || now) || now,
-      });
+      }, journalScope);
     } catch {}
   }
 }
 
 export async function upsert(rec: SavedMatch): Promise<void> {
+  const journalScope = captureIncrementalJournalScope();
   // Gameplay fast path: in-progress saves stay crash-safe but bypass every
   // expensive derived/stat/cloud operation. Final saves still use the complete
   // pipeline below, so no gameplay/statistics feature is removed.
   try {
     const isLive = _isInProgressRecord(rec);
     if (isLive && !(rec as any)?.__forceFullInProgress) {
-      await upsertInProgressCheckpoint(rec);
+      await upsertInProgressCheckpoint(rec, journalScope);
       return;
     }
   } catch (e) {
     console.warn("[history.upsert] live checkpoint fallback to full pipeline:", e);
   }
 
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
   await migrateFromLocalStorageOnce();
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
 
   try {
     rec = sanitizeRecord(rec);
@@ -4133,6 +4138,7 @@ export async function upsert(rec: SavedMatch): Promise<void> {
     }
 
     const v4SupersededIds: string[] = [];
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     await withStores([STORE_HEADERS, STORE_DETAILS], "readwrite", async (stores) => {
       const headers = stores[STORE_HEADERS];
       const details = stores[STORE_DETAILS];
@@ -4283,9 +4289,12 @@ export async function upsert(rec: SavedMatch): Promise<void> {
 
     // WAVE 6 canonical write. The legacy stores above remain a compatibility
     // mirror for UI/readers while History V4 becomes the authority used by stats/backups.
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     await upsertCanonicalHistoryV4({ ...safe, payload: payloadEffective }, payloadCompressed);
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     if (v4SupersededIds.length) {
       await tombstoneCanonicalHistoryV4(v4SupersededIds, "superseded_by_finished_match").catch(() => {});
+      if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     }
 
     invalidateHistoryListReadCache();
@@ -4300,10 +4309,11 @@ export async function upsert(rec: SavedMatch): Promise<void> {
           entityId: String(safe.id),
           payload: buildIncrementalMatchChangePayload(safe, payloadCompressed),
           updatedAt: Number((safe as any)?.updatedAt || Date.now()) || Date.now(),
-        });
+        }, journalScope);
       } catch {}
     }
 
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     // TERRITORIES : reflète toute partie riche (locale/importée/R2)
     // dans l'index local utilisé par StatsTerritories et les classements.
     try {
@@ -4331,7 +4341,7 @@ export async function upsert(rec: SavedMatch): Promise<void> {
             payload: previousPayloadForMerge,
             payloadCompressed: previousPayloadCompressedForMerge,
             source: "history-prewrite-revision",
-          });
+          }, journalScope);
         }
 
         void saveMatchBackupAfterHistoryUpsert({
@@ -4339,7 +4349,7 @@ export async function upsert(rec: SavedMatch): Promise<void> {
           payload: payloadEffective,
           payloadCompressed,
           source: "history-upsert",
-        });
+        }, journalScope);
       }
     } catch {}
 
@@ -4445,6 +4455,7 @@ export async function upsert(rec: SavedMatch): Promise<void> {
       } catch {}
     }
   } catch (e) {
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     console.warn("[history.upsert] fallback localStorage (IDB indispo?):", e);
 
     try {
@@ -4739,10 +4750,13 @@ function clearDartSetStatsRenderCaches(): void {
 }
 
 export async function remove(id: string): Promise<void> {
+  const journalScope = captureIncrementalJournalScope();
   await migrateFromLocalStorageOnce();
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
   // Backfill BEFORE touching the legacy mirrors so a deletion can never erase
   // the only remaining copy of an old match.
   await ensureHistoryV4Backfill().catch(() => ({ migrated: 0, active: 0 }));
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
 
   const wanted = String(id || "").trim();
   if (!wanted) return;
@@ -4815,7 +4829,9 @@ export async function remove(id: string): Promise<void> {
     });
 
     // Canonical History V4 is non-destructive: deletions are durable tombstones.
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     await tombstoneCanonicalHistoryV4(idsToDelete, "user_delete").catch(() => {});
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     void import('./x01CanonicalIndexStoreV2').then(({ scheduleCanonicalX01IndexRebuildV2 }) => {
       scheduleCanonicalX01IndexRebuildV2('history-remove');
     }).catch(() => {});
@@ -4863,14 +4879,16 @@ export async function remove(id: string): Promise<void> {
 
     try {
       for (const deletedId of Array.from(idsToDelete)) {
-        void recordIncrementalChange({ entityType: "match", entityId: String(deletedId), op: "delete", updatedAt: Date.now() });
+        void recordIncrementalChange({ entityType: "match", entityId: String(deletedId), op: "delete", updatedAt: Date.now() }, journalScope);
       }
     } catch {}
     invalidateStatsAfterHistoryMutation("history:remove");
     scheduleCloudSnapshotPush("history:remove");
     try { emitCloudChange("history:remove"); } catch {}
   } catch {
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     await tombstoneCanonicalHistoryV4([wanted], "user_delete_fallback").catch(() => {});
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     try {
       const rows = readLegacyRowsSafe() as any[];
       const out = rows.filter((r) => {
@@ -4887,7 +4905,7 @@ export async function remove(id: string): Promise<void> {
         }
       } catch {}
 
-      try { void recordIncrementalChange({ entityType: "match", entityId: wanted, op: "delete", updatedAt: Date.now() }); } catch {}
+      try { void recordIncrementalChange({ entityType: "match", entityId: wanted, op: "delete", updatedAt: Date.now() }, journalScope); } catch {}
       invalidateStatsAfterHistoryMutation("history:remove:ls_fallback");
       scheduleCloudSnapshotPush("history:remove:ls_fallback");
       try { emitCloudChange("history:remove:ls_fallback"); } catch {}
@@ -4896,12 +4914,16 @@ export async function remove(id: string): Promise<void> {
   }
 }
 
-export async function clear(): Promise<void> {
+export async function clear(journalScope = captureIncrementalJournalScope()): Promise<void> {
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
   await migrateFromLocalStorageOnce();
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
 
   // Preserve the full canonical dataset and mark every active row deleted.
   await ensureHistoryV4Backfill().catch(() => ({ migrated: 0, active: 0 }));
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
   await tombstoneAllCanonicalHistoryV4("user_clear").catch(() => 0);
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
 
   try {
     await withStores([STORE_HEADERS, STORE_DETAILS], "readwrite", (stores) => {
@@ -4917,6 +4939,7 @@ export async function clear(): Promise<void> {
         req1.onerror = () => reject(req1.error);
       });
     });
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
 
     try {
       if (typeof window !== "undefined") {
@@ -4938,6 +4961,7 @@ export async function clear(): Promise<void> {
     try { emitCloudChange("history:clear"); } catch {}
     try { _resumeIndexWrite([]); } catch {}
   } catch {
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     try {
       clearLegacyRowsSafe();
 
@@ -5311,12 +5335,13 @@ export const History = {
   getHistoryV4Diagnostics,
   reviveForExplicitImport,
   async upsert(rec: SavedMatch) {
+    const journalScope = captureIncrementalJournalScope();
     const isLive = _isInProgressRecord(rec) && !(rec as any)?.__forceFullInProgress;
     await upsert(rec);
     // Live gameplay checkpoints deliberately do not touch the localStorage UI
     // cache and do not re-read/decompress the record. History.list()/get() will
     // read the fresh IndexedDB header when the user actually opens History.
-    if (isLive) return;
+    if (isLive || !isIncrementalJournalScopeCurrent(journalScope)) return;
 
     // V4 FIX : si l'upsert a été ignoré car il tentait de downgrader
     // un match finished en in_progress, on recharge la ligne réelle avant de toucher le cache UI.
@@ -5324,9 +5349,11 @@ export const History = {
     try {
       const cid = getCanonicalMatchId(rec) ?? (rec as any)?.matchId ?? rec.id;
       const fresh = cid ? await get(String(cid)) : null;
+      if (!isIncrementalJournalScopeCurrent(journalScope)) return;
       syncedRecord = (fresh || rec) as SavedMatch;
       _applyUpsertToCache(syncedRecord as any);
     } catch {
+      if (!isIncrementalJournalScopeCurrent(journalScope)) return;
       _applyUpsertToCache(rec);
     }
     // Seulement les parties finalisées sont poussées dans la synchro privée du compte.
@@ -5355,25 +5382,32 @@ export const History = {
   listConflicts,
   clearConflicts,
   async remove(id: string) {
+    const journalScope = captureIncrementalJournalScope();
     await remove(id);
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     _applyRemoveToCache(id);
     recordStatsDiagnosticEvent("history.remove", { id: String(id || "") });
     dispatchAccountHistoryLocalChange({ op: "delete", id: String(id || "") });
   },
   // Import distant sans réémettre un événement local (anti-boucle Realtime).
   async removeFromCloud(id: string) {
+    const journalScope = captureIncrementalJournalScope();
     await remove(id);
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     _applyRemoveToCache(id);
   },
   async clear() {
+    const journalScope = captureIncrementalJournalScope();
     const rows = await list().catch(() => [] as SavedMatch[]);
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     try {
       for (const row of Array.isArray(rows) ? rows : []) {
         const id = String((row as any)?.id || (row as any)?.matchId || "").trim();
-        if (id) void recordIncrementalChange({ entityType: "match", entityId: id, op: "delete", updatedAt: Date.now() });
+        if (id) void recordIncrementalChange({ entityType: "match", entityId: id, op: "delete", updatedAt: Date.now() }, journalScope);
       }
     } catch {}
-    await clear();
+    await clear(journalScope);
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     _clearCache();
     recordStatsDiagnosticEvent("history.clear", { rowsBefore: Array.isArray(rows) ? rows.length : 0 });
     dispatchAccountHistoryLocalChange({

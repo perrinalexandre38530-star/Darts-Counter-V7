@@ -1,7 +1,9 @@
-// Incremental backup journal V1
+// Local incremental backup journal
 // Compact local change journal: one latest record per logical entity.
 // It never replaces manual full backups; it only prevents rebuilding/sending a
 // full account snapshot after every small mutation.
+
+import { getCanonicalAccountScopeId } from "./canonicalAccountScope";
 
 export type IncrementalEntityType =
   | "profile"
@@ -26,7 +28,9 @@ type JournalMeta = {
   value: any;
 };
 
-const DB_NAME = "dc-incremental-backup-v1";
+// V1 had no owner. Keep its file intact as a quarantine, outside every active journal.
+const LEGACY_DB_NAME = "dc-incremental-backup-v1";
+const DB_NAME = "dc-incremental-backup-v2";
 const DB_VERSION = 1;
 const STORE_CHANGES = "changes";
 const STORE_META = "meta";
@@ -41,9 +45,49 @@ const INITIAL_CHECKPOINT_PENDING = 25;
 const INITIAL_CHECKPOINT_AGE_MS = 6 * 60 * 60 * 1000;
 let incrementalRecordingSuppressDepth = 0;
 
-function openDb(): Promise<IDBDatabase> {
+export type IncrementalJournalScope = Readonly<{
+  ownerUserId: string | null;
+  generation: number;
+  transportGeneration: number;
+}>;
+
+let account: { ownerUserId: string; backendUserId: string | null } | null | undefined;
+let generation = 0;
+let transportGeneration = 0;
+
+export function setIncrementalJournalAccount(userId: string | null, backendUserId?: string | null): void {
+  const ownerUserId = userId?.trim() || null;
+  const next = ownerUserId ? { ownerUserId, backendUserId: backendUserId?.trim() || null } : null;
+  const ownerChanged = account === undefined || account?.ownerUserId !== next?.ownerUserId;
+  if (ownerChanged) generation += 1;
+  if (ownerChanged || account?.backendUserId !== next?.backendUserId) transportGeneration += 1;
+  account = next;
+}
+
+export function captureIncrementalJournalScope(): IncrementalJournalScope {
+  return {
+    ownerUserId: account === undefined ? getCanonicalAccountScopeId() : account?.ownerUserId ?? null,
+    generation,
+    transportGeneration,
+  };
+}
+
+export function isIncrementalJournalScopeCurrent(scope: IncrementalJournalScope): boolean {
+  const current = captureIncrementalJournalScope();
+  return current.generation === scope.generation && current.ownerUserId === scope.ownerUserId;
+}
+
+export function incrementalTransportSubjects(scope: IncrementalJournalScope): string[] {
+  if (!account || !isIncrementalJournalScopeCurrent(scope) || scope.transportGeneration !== transportGeneration || getCanonicalAccountScopeId() !== scope.ownerUserId) return [];
+  return account.backendUserId && account.backendUserId !== account.ownerUserId
+    ? [account.ownerUserId, account.backendUserId]
+    : [account.ownerUserId];
+}
+
+function openDb(scope: IncrementalJournalScope): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const name = scope.ownerUserId === null ? `${DB_NAME}:guest` : `${DB_NAME}:account:${encodeURIComponent(scope.ownerUserId)}`;
+    const req = indexedDB.open(name, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_CHANGES)) db.createObjectStore(STORE_CHANGES, { keyPath: "key" });
@@ -76,95 +120,55 @@ export async function withIncrementalRecordingSuppressed<T>(run: () => Promise<T
   try { return await run(); } finally { incrementalRecordingSuppressDepth = Math.max(0, incrementalRecordingSuppressDepth - 1); }
 }
 
-export async function recordIncrementalChange(args: {
+type IncrementalMutation = {
   entityType: IncrementalEntityType;
   entityId: string;
   op?: "upsert" | "delete";
   payload?: any;
   updatedAt?: number;
-}): Promise<boolean> {
-  if (incrementalRecordingSuppressDepth > 0 || typeof indexedDB === "undefined") return false;
-  const entityType = args.entityType || "generic";
-  const entityId = String(args.entityId || "default").trim() || "default";
-  const op = args.op || "upsert";
-  const updatedAt = Number(args.updatedAt || Date.now());
-  const json = op === "delete" ? "delete" : stableJson(args.payload);
-  const revision = hashText(`${op}|${json}`);
-  const key = changeKey(entityType, entityId);
-  const db = await openDb();
-  try {
-    const tx = db.transaction(STORE_CHANGES, "readwrite");
-    const store = tx.objectStore(STORE_CHANGES);
-    const existing = await new Promise<IncrementalChange | null>((resolve) => {
-      const req = store.get(key);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
-    });
-    if (existing?.revision === revision && existing?.op === op) return false;
-    const row: IncrementalChange = { key, entityType, entityId, op, updatedAt, revision, ...(op === "upsert" ? { payload: args.payload } : {}) };
-    await new Promise<void>((resolve, reject) => {
-      const req = store.put(row);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-    });
-    try { window.dispatchEvent(new CustomEvent("dc:incremental-backup-change", { detail: { key, entityType, entityId } })); } catch {}
-    return true;
-  } finally {
-    db.close();
-  }
+};
+
+function awaitTransaction(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error("Échec du journal incrémental"));
+    tx.onabort = () => reject(tx.error || new Error("Transaction du journal incrémental annulée"));
+  });
 }
 
+export async function recordIncrementalChange(args: IncrementalMutation, scope = captureIncrementalJournalScope()): Promise<boolean> {
+  return (await recordIncrementalChangesBatch([args], scope)) > 0;
+}
 
-export async function recordIncrementalChangesBatch(items: Array<{
-  entityType: IncrementalEntityType;
-  entityId: string;
-  op?: "upsert" | "delete";
-  payload?: any;
-  updatedAt?: number;
-}>): Promise<number> {
+export async function recordIncrementalChangesBatch(items: IncrementalMutation[], scope = captureIncrementalJournalScope()): Promise<number> {
   if (incrementalRecordingSuppressDepth > 0 || typeof indexedDB === "undefined" || !Array.isArray(items) || !items.length) return 0;
-  const normalized = items.map((args) => {
+  const batch = new Map<string, IncrementalChange>();
+  for (const args of items) {
     const entityType = args.entityType || "generic";
     const entityId = String(args.entityId || "default").trim() || "default";
     const op = args.op || "upsert";
     const updatedAt = Number(args.updatedAt || Date.now());
     const json = op === "delete" ? "delete" : stableJson(args.payload);
     const revision = hashText(`${op}|${json}`);
-    return { key: changeKey(entityType, entityId), entityType, entityId, op, updatedAt, revision, payload: args.payload };
-  });
-  const db = await openDb();
+    const key = changeKey(entityType, entityId);
+    batch.set(key, { key, entityType, entityId, op, updatedAt, revision, ...(op === "upsert" ? { payload: args.payload } : {}) });
+  }
+  const db = await openDb(scope);
   try {
     const tx = db.transaction(STORE_CHANGES, "readwrite");
+    const finished = awaitTransaction(tx);
     const store = tx.objectStore(STORE_CHANGES);
-    const existingRows = await new Promise<IncrementalChange[]>((resolve) => {
-      const req = store.getAll();
-      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
-      req.onerror = () => resolve([]);
-    });
-    const existingByKey = new Map(existingRows.map((row) => [String(row?.key || ""), row]));
     let changed = 0;
-    for (const item of normalized) {
-      const existing = existingByKey.get(item.key) || null;
-      if (existing?.revision === item.revision && existing?.op === item.op) continue;
-      const row: IncrementalChange = {
-        key: item.key,
-        entityType: item.entityType,
-        entityId: item.entityId,
-        op: item.op,
-        updatedAt: item.updatedAt,
-        revision: item.revision,
-        ...(item.op === "upsert" ? { payload: item.payload } : {}),
+    for (const row of batch.values()) {
+      const existing = store.get(row.key);
+      existing.onsuccess = () => {
+        if (existing.result?.revision === row.revision && existing.result?.op === row.op) return;
+        store.put(row);
+        changed += 1;
       };
-      store.put(row);
-      existingByKey.set(item.key, row);
-      changed += 1;
     }
-    await new Promise<void>((resolve) => {
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-      tx.onabort = () => resolve();
-    });
-    if (changed) {
+    await finished;
+    if (changed && isIncrementalJournalScopeCurrent(scope)) {
       try { window.dispatchEvent(new CustomEvent("dc:incremental-backup-change", { detail: { batch: true, changed } })); } catch {}
     }
     return changed;
@@ -173,9 +177,9 @@ export async function recordIncrementalChangesBatch(items: Array<{
   }
 }
 
-export async function listIncrementalChanges(): Promise<IncrementalChange[]> {
+export async function listIncrementalChanges(scope = captureIncrementalJournalScope()): Promise<IncrementalChange[]> {
   if (typeof indexedDB === "undefined") return [];
-  const db = await openDb();
+  const db = await openDb(scope);
   try {
     const tx = db.transaction(STORE_CHANGES, "readonly");
     return await new Promise<IncrementalChange[]>((resolve) => {
@@ -187,10 +191,10 @@ export async function listIncrementalChanges(): Promise<IncrementalChange[]> {
 }
 
 
-export async function listUnsyncedIncrementalChanges(provider: string): Promise<IncrementalChange[]> {
-  const changes = await listIncrementalChanges();
+export async function listUnsyncedIncrementalChanges(provider: string, scope = captureIncrementalJournalScope()): Promise<IncrementalChange[]> {
+  const changes = await listIncrementalChanges(scope);
   if (!changes.length || typeof indexedDB === "undefined") return changes;
-  const db = await openDb();
+  const db = await openDb(scope);
   try {
     const tx = db.transaction(STORE_META, "readonly");
     const rows = await new Promise<JournalMeta[]>((resolve) => {
@@ -209,19 +213,20 @@ export async function listUnsyncedIncrementalChanges(provider: string): Promise<
   } finally { db.close(); }
 }
 
-export async function markIncrementalProviderSynced(provider: string, changes: IncrementalChange[]): Promise<void> {
-  if (!changes.length || typeof indexedDB === "undefined") return;
-  const db = await openDb();
+export async function markIncrementalProviderSynced(provider: string, changes: IncrementalChange[], scope: IncrementalJournalScope): Promise<boolean> {
+  if (!changes.length || !incrementalTransportSubjects(scope).length || typeof indexedDB === "undefined") return false;
+  const db = await openDb(scope);
   try {
+    if (!incrementalTransportSubjects(scope).length) return false;
     const tx = db.transaction(STORE_META, "readwrite");
+    const finished = awaitTransaction(tx);
     const store = tx.objectStore(STORE_META);
     const at = Date.now();
     for (const change of changes) {
       store.put({ key: `${SYNC_META_PREFIX}${provider}:${change.key}`, value: { revision: change.revision, at } });
     }
-    await new Promise<void>((resolve) => {
-      tx.oncomplete = () => resolve(); tx.onerror = () => resolve(); tx.onabort = () => resolve();
-    });
+    await finished;
+    return true;
   } finally { db.close(); }
 }
 
@@ -236,9 +241,9 @@ export type IncrementalBackupStats = {
   checkpointCount: number;
 };
 
-export async function getIncrementalBackupStats(): Promise<IncrementalBackupStats> {
-  const changes = await listIncrementalChanges();
-  const db = await openDb();
+export async function getIncrementalBackupStats(scope = captureIncrementalJournalScope()): Promise<IncrementalBackupStats> {
+  const changes = await listIncrementalChanges(scope);
+  const db = await openDb(scope);
   try {
     const tx = db.transaction(STORE_META, "readonly");
     const meta = await new Promise<JournalMeta | null>((resolve) => {
@@ -272,8 +277,8 @@ export async function shouldCreateIncrementalCheckpoint(now = Date.now()): Promi
   return now - stats.lastCheckpointAt >= MAX_CHECKPOINT_AGE_MS;
 }
 
-export async function markIncrementalCheckpoint(metadata: Record<string, any> = {}): Promise<void> {
-  if (typeof indexedDB === "undefined") return;
+export async function markIncrementalCheckpoint(metadata: Record<string, any>, scope: IncrementalJournalScope): Promise<void> {
+  if (typeof indexedDB === "undefined" || !isIncrementalJournalScopeCurrent(scope)) return;
   // W6: a full snapshot represents the account only up to the instant at which
   // its payload was completely assembled. Changes committed while that snapshot
   // is uploading MUST stay in the journal. The old clear() could erase those
@@ -282,12 +287,13 @@ export async function markIncrementalCheckpoint(metadata: Record<string, any> = 
   const throughUpdatedAt = Number.isFinite(requestedCutoff) && requestedCutoff > 0
     ? requestedCutoff
     : Date.now();
-  const before = await listIncrementalChanges().catch(() => [] as IncrementalChange[]);
+  const before = await listIncrementalChanges(scope).catch(() => [] as IncrementalChange[]);
   const compactable = before.filter((change) => Number(change?.updatedAt || 0) <= throughUpdatedAt);
   const retained = before.length - compactable.length;
-  const previous = await getIncrementalBackupStats().catch(() => null);
-  const db = await openDb();
+  const previous = await getIncrementalBackupStats(scope).catch(() => null);
+  const db = await openDb(scope);
   try {
+    if (!isIncrementalJournalScopeCurrent(scope)) return;
     const tx = db.transaction([STORE_CHANGES, STORE_META], "readwrite");
     const changesStore = tx.objectStore(STORE_CHANGES);
     const metaStore = tx.objectStore(STORE_META);
@@ -346,5 +352,33 @@ export async function markIncrementalCheckpoint(metadata: Record<string, any> = 
 }
 
 export async function exportIncrementalJournal(): Promise<{ version: 1; changes: IncrementalChange[]; stats: Awaited<ReturnType<typeof getIncrementalBackupStats>> }> {
-  return { version: 1, changes: await listIncrementalChanges(), stats: await getIncrementalBackupStats() };
+  const scope = captureIncrementalJournalScope();
+  return { version: 1, changes: await listIncrementalChanges(scope), stats: await getIncrementalBackupStats(scope) };
+}
+
+// Explicit, local-only recovery. Neither account exports nor transport read V1.
+export async function readQuarantinedIncrementalJournal(): Promise<IncrementalChange[]> {
+  if (typeof indexedDB === "undefined") return [];
+  const db = await new Promise<IDBDatabase | null>((resolve, reject) => {
+    const request = indexedDB.open(LEGACY_DB_NAME);
+    let missing = false;
+    request.onupgradeneeded = () => {
+      missing = true;
+      request.transaction?.abort();
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => missing ? resolve(null) : reject(request.error);
+  });
+  if (!db) return [];
+  try {
+    if (!db.objectStoreNames.contains(STORE_CHANGES)) return [];
+    return await new Promise<IncrementalChange[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_CHANGES, "readonly");
+      const request = tx.objectStore(STORE_CHANGES).getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  } finally {
+    db.close();
+  }
 }

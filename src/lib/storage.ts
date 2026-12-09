@@ -43,7 +43,7 @@ import { listActivities, saveActivity } from "../activity/activityStore";
 import { loadRunningRoutes, saveRunningRoutes } from "../activity/runningRoutes";
 import { listRunningSessionDrafts, saveRunningSessionDraft } from "../activity/runningSessionDrafts";
 import { listOutdoorOfflineRoutePacks, prepareOutdoorOfflineRoutePack } from "../activity/outdoorOfflineCache";
-import { recordIncrementalChange, recordIncrementalChangesBatch, withIncrementalRecordingSuppressed } from "./incrementalBackupJournal";
+import { captureIncrementalJournalScope, isIncrementalJournalScopeCurrent, recordIncrementalChange, recordIncrementalChangesBatch, withIncrementalRecordingSuppressed, type IncrementalJournalScope } from "./incrementalBackupJournal";
 import { beginBackupPerfStep, recordBackupPerfEvent } from "./backupPerformanceDiagnostics";
 import { isCanonicalBackupArtifact, stageCanonicalBackupArtifact } from "./backup/canonicalBackupArtifact";
 import { buildBackupManifestV2, validateBackupManifestV2 } from "../data/backupManifestV2";
@@ -1721,6 +1721,7 @@ const LS_EXCLUDE = new Set<string>([
   // état technique de synchronisation : ne doit jamais déclencher une nouvelle
   // sauvegarde via le hook localStorage, sinon boucle dirty -> backup -> dirty.
   "dc_nas_sync_dirty_v1",
+  "dc_nas_sync_dirty_v1:at",
   "dc_nas_sync_dirty_reason_v1",
   "dc_nas_sync_last_push_v1",
   "dc_nas_sync_last_pull_v1",
@@ -2864,9 +2865,11 @@ type SaveOpts = {
 // mutation plus récente et réécrire IndexedDB avec un état ancien.
 const saveStoreQueueByScope = new Map<string, Promise<void>>();
 
-async function saveStoreInternal<T extends Store>(store: T, opts?: SaveOpts): Promise<void> {
+async function saveStoreInternal<T extends Store>(store: T, opts: SaveOpts | undefined, journalScope: IncrementalJournalScope): Promise<void> {
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
   invalidateLoadStoreBurstCache(getActiveStoreScopeKey());
   let guardedInput = await protectProfilesAgainstEmptyOverwrite(guardStoreShape(store), "saveStore");
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
   // Last-line protection against an early empty React snapshot overwriting the
   // exact account's previous IDB copy. No reads of foreign scopes here.
   if (!getAllDartSets().length && !hasExplicitlyEmptyDartSets() && !(Array.isArray((guardedInput as any).dartSets) && (guardedInput as any).dartSets.length)) {
@@ -2881,6 +2884,7 @@ async function saveStoreInternal<T extends Store>(store: T, opts?: SaveOpts): Pr
       }
     } catch {}
   }
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
   const __freezeOp = beginFreezeOperation("storage.saveStore", {
     profiles: Array.isArray((guardedInput as any)?.profiles) ? (guardedInput as any).profiles.length : 0,
     scope: getActiveStoreScopeKey(),
@@ -2893,11 +2897,12 @@ async function saveStoreInternal<T extends Store>(store: T, opts?: SaveOpts): Pr
   // est déclenchée par le pipeline cloud dédié, jamais par un simple rendu/navigation.
   if (!opts?.skipMediaCapture) {
     await captureStoreUserMedia({ profiles: (guardedInput as any).profiles }, { mirrorR2: false, mirrorAccount: false, profilesOnly: true });
-    scheduleStoreUserMediaCapture(guardedInput as any);
+    if (isIncrementalJournalScopeCurrent(journalScope)) scheduleStoreUserMediaCapture(guardedInput as any);
   }
   const startedAt = storageNowMs();
 
   try {
+    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
     const tCompat0 = storageNowMs();
     const compat = normalizeStoreAvatarsCompatSync(guardedInput);
     const tCompat1 = storageNowMs();
@@ -2956,7 +2961,7 @@ async function saveStoreInternal<T extends Store>(store: T, opts?: SaveOpts): Pr
     const tGzip1 = storageNowMs();
 
     const est = await getQuotaEstimateCached();
-    if (est.quota != null && est.usage != null && typeof payload !== "string") {
+    if (isIncrementalJournalScopeCurrent(journalScope) && est.quota != null && est.usage != null && typeof payload !== "string") {
       const projected = est.usage + (payload as Uint8Array).byteLength;
       if (projected > est.quota * 0.98) {
         storageDiag("quota-near-full", {
@@ -2968,7 +2973,7 @@ async function saveStoreInternal<T extends Store>(store: T, opts?: SaveOpts): Pr
         const emergencyStore = attachAuthoritativeDartSetsToStore(compactStoreForMobile(persistedStore, "hard"));
         persistedStore = guardStoreShape(emergencyStore as T);
         json = safeJsonStringify(persistedStore);
-        payload = await persistPayloadForKey(scopedStorageKey(STORE_KEY), json);
+        payload = await persistPayloadForKey(storeScopeKey, json);
         bytes = json.length;
       }
     }
@@ -3006,7 +3011,7 @@ async function saveStoreInternal<T extends Store>(store: T, opts?: SaveOpts): Pr
       if (prevActive !== nextActive) {
         changes.push({ entityType: "store_meta", entityId: "main", payload: { activeProfileId: nextActive }, updatedAt: Date.now() });
       }
-      if (changes.length) void recordIncrementalChangesBatch(changes).catch(() => undefined);
+      if (changes.length) void recordIncrementalChangesBatch(changes, journalScope).catch(() => undefined);
     } catch {}
     const endedAt = storageNowMs();
     const totalMs = Math.round((endedAt - startedAt) * 10) / 10;
@@ -3048,6 +3053,7 @@ async function saveStoreInternal<T extends Store>(store: T, opts?: SaveOpts): Pr
   } catch (err) {
     console.error("[storage] saveStore error:", err);
     try {
+      if (!isIncrementalJournalScopeCurrent(journalScope)) return;
       const minimalFallback = makeMinimalLegacyFallback(guardedInput);
       localStorage.setItem(scopedLegacyStoreKey(), safeJsonStringify(minimalFallback));
     } catch {
@@ -3059,11 +3065,12 @@ async function saveStoreInternal<T extends Store>(store: T, opts?: SaveOpts): Pr
 }
 
 export async function saveStore<T extends Store>(store: T, opts?: SaveOpts): Promise<void> {
+  const journalScope = captureIncrementalJournalScope();
   const scopeKey = getActiveStoreScopeKey();
   const previous = saveStoreQueueByScope.get(scopeKey) || Promise.resolve();
   const queued = previous
     .catch(() => undefined)
-    .then(() => saveStoreInternal(store, opts));
+    .then(() => saveStoreInternal(store, opts, journalScope));
   saveStoreQueueByScope.set(scopeKey, queued);
   try {
     await queued;
@@ -5179,7 +5186,9 @@ export async function migrateFromLocalStorage(keys: string[]) {
    RESET COMPLET : garder uniquement le profil actif (sans stats)
 ============================================================ */
 export async function nukeAllKeepActiveProfile(): Promise<void> {
+  const journalScope = captureIncrementalJournalScope();
   await drainPendingStoreWrites();
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
   let activeProfile: Profile | null = null;
 
   try {
@@ -5198,12 +5207,14 @@ export async function nukeAllKeepActiveProfile(): Promise<void> {
     console.warn("[storage] unable to load existing store before reset", err);
   }
 
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
   try {
     await idbClear();
   } catch (err) {
     console.warn("[storage] idbClear error during reset", err);
   }
 
+  if (!isIncrementalJournalScopeCurrent(journalScope)) return;
   try {
     localStorage.removeItem(scopedLegacyStoreKey());
   } catch {}
@@ -5219,10 +5230,12 @@ export async function nukeAllKeepActiveProfile(): Promise<void> {
 
     try {
       const payload = await compressGzip(safeJsonStringify(newStore));
-      await idbSet(scopedStorageKey(STORE_KEY), payload);
-      lastSavedStoreJsonByScope.delete(scopedStorageKey(STORE_KEY));
-      void recordIncrementalChange({ entityType: "profile", entityId: cleanProfile.id, payload: cleanProfile, updatedAt: Date.now() });
-      void recordIncrementalChange({ entityType: "store_meta", entityId: "main", payload: { activeProfileId: cleanProfile.id }, updatedAt: Date.now() });
+      if (!isIncrementalJournalScopeCurrent(journalScope)) return;
+      const scopeKey = scopedStorageKey(STORE_KEY);
+      await idbSet(scopeKey, payload);
+      lastSavedStoreJsonByScope.delete(scopeKey);
+      void recordIncrementalChange({ entityType: "profile", entityId: cleanProfile.id, payload: cleanProfile, updatedAt: Date.now() }, journalScope);
+      void recordIncrementalChange({ entityType: "store_meta", entityId: "main", payload: { activeProfileId: cleanProfile.id }, updatedAt: Date.now() }, journalScope);
     } catch (err) {
       console.warn("[storage] unable to write minimal store after reset", err);
     }

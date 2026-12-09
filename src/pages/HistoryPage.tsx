@@ -26,6 +26,7 @@ import { useLang } from "../contexts/LangContext";
 import PageHeader from "../components/PageHeader";
 import { useSport, type SportId } from "../contexts/SportContext";
 import { History, type SavedMatch } from "../lib/history";
+import { captureIncrementalJournalScope, isIncrementalJournalScopeCurrent, type IncrementalJournalScope } from "../lib/incrementalBackupJournal";
 import { saveStore } from "../lib/storage";
 import { loadLinkedProfileProjection } from "../lib/linkedProfileSync";
 import { isOnlineRecord } from "../lib/x01StatsSource";
@@ -3077,17 +3078,15 @@ function getStartScore(e: SavedEntry): number {
 
 /* ---------- History API avec décodage payload ---------- */
 
-async function pushHistoryDeletionToNas(ids?: string[]) {
+async function pushHistoryDeletionToNas(scope: IncrementalJournalScope, ids?: string[]) {
   try {
-    const mod = await import("../lib/manualNasSync");
-    if (typeof (mod as any).pushNasHistoryDeletion === "function") {
-      await (mod as any).pushNasHistoryDeletion(ids);
-      return true;
-    }
+    const { pushNasHistoryDeletion } = await import("../lib/manualNasSync");
+    if (!isIncrementalJournalScopeCurrent(scope)) return false;
+    return (await pushNasHistoryDeletion(ids, scope)).ok === true;
   } catch (error) {
     console.warn("[HistoryPage] nettoyage historique NAS impossible", error);
+    return false;
   }
-  return false;
 }
 
 const HISTORY_LINKED_PROJECTION_CACHE_KEY = "dc_linked_profile_projection_v1";
@@ -5290,6 +5289,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
 
   async function handleDelete(e: SavedEntry) {
     if (!window.confirm("Supprimer cette partie ?")) return;
+    const journalScope = captureIncrementalJournalScope();
     const ids = [e.id, e.matchId, e.resumeId, matchLink(e)].filter(Boolean).map(String);
     const idSet = new Set(ids);
 
@@ -5305,7 +5305,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
       await Promise.all(ids.map((id) => HistoryAPI.remove(id)));
       // CRITIQUE NAS: la suppression locale seule est réinjectée au prochain /sync/pull.
       // On nettoie donc aussi le snapshot NAS uniquement pour les IDs supprimés.
-      await pushHistoryDeletionToNas(Array.from(idSet));
+      await pushHistoryDeletionToNas(journalScope, Array.from(idSet));
     } catch (err) {
       console.warn("[HistoryPage] suppression impossible", err);
       await loadHistory().catch(() => {});
@@ -5326,6 +5326,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
     );
     if (!ok) return;
 
+    const journalScope = captureIncrementalJournalScope();
     const previous = items;
     setItems([]);
     setGameFilter("all");
@@ -5336,7 +5337,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
       await HistoryAPI.clear();
       // CRITIQUE NAS: vider localement ne suffit pas si le compte restaure le snapshot NAS.
       // Appel sans IDs = suppression de TOUT l'historique dans le payload NAS.
-      await pushHistoryDeletionToNas();
+      await pushHistoryDeletionToNas(journalScope);
     } catch (err) {
       console.warn("[HistoryPage] vidage historique impossible", err);
       setItems(previous);

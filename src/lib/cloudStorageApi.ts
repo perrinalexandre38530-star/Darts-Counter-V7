@@ -152,14 +152,14 @@ export async function saveAccountStoragePreferences(args: {
   };
 }
 
-export async function listCloudObjects(filters?: { objectType?: string; sport?: string; includeDeleted?: boolean; limit?: number }): Promise<CloudObjectIndexItem[]> {
+export async function listCloudObjects(filters?: { objectType?: string; sport?: string; includeDeleted?: boolean; limit?: number }, options?: { assertRequestCurrent?: (headers?: Headers) => void }): Promise<CloudObjectIndexItem[]> {
   const params = new URLSearchParams();
   if (filters?.objectType) params.set("objectType", filters.objectType);
   if (filters?.sport) params.set("sport", filters.sport);
   if (filters?.includeDeleted) params.set("includeDeleted", "1");
   if (filters?.limit) params.set("limit", String(filters.limit));
   const qs = params.toString();
-  const res: any = await apiGet(`/account/cloud-objects${qs ? `?${qs}` : ""}`);
+  const res: any = await apiGet(`/account/cloud-objects${qs ? `?${qs}` : ""}`, options);
   return Array.isArray(res?.objects) ? res.objects : [];
 }
 
@@ -389,23 +389,30 @@ export async function uploadCloudObject(args: {
   metadata?: Record<string, any>;
   cloudCopyOnly?: boolean;
   sourceDestination?: string;
-}): Promise<{ ok: boolean; object: CloudObjectIndexItem; usage: AccountStorageUsage; error?: string; missingEnv?: string[]; objectKey?: string }> {
+}, options?: { assertRequestCurrent?: (headers?: Headers) => void }): Promise<{ ok: boolean; object: CloudObjectIndexItem; usage: AccountStorageUsage; error?: string; missingEnv?: string[]; objectKey?: string }> {
   // Verrou central : aucune ancienne route /account/cloud-storage/upload ne doit
   // contourner le paywall R2 direct. Cela évite aussi les gros POST/413 inutiles.
+  options?.assertRequestCurrent?.();
   const usage = await getDirectR2Usage().catch(() => null);
+  options?.assertRequestCurrent?.();
   if (!isDirectR2PremiumWriteAllowed(usage)) {
     const error: any = new Error("Sauvegarde Cloud R2 réservée aux offres PREMIUM. Aucune donnée n'a été envoyée vers R2.");
     error.code = "premium_required";
     error.status = 402;
     throw error;
   }
-  return apiPost("/account/cloud-storage/upload", args) as any;
+  return apiPost("/account/cloud-storage/upload", args, options) as any;
 }
 
-export async function downloadCloudObject(id: string, opts?: { trash?: boolean }): Promise<{ ok: boolean; object: CloudObjectIndexItem; mode?: "json" | "text" | "base64"; content?: any; text?: string; contentBase64?: string; error?: string }> {
-  if (isDirectR2BackupId(id)) return downloadDirectR2Backup(id) as any;
+export async function downloadCloudObject(id: string, opts?: { trash?: boolean; assertRequestCurrent?: (headers?: Headers) => void }): Promise<{ ok: boolean; object: CloudObjectIndexItem; mode?: "json" | "text" | "base64"; content?: any; text?: string; contentBase64?: string; error?: string }> {
+  if (isDirectR2BackupId(id)) {
+    opts?.assertRequestCurrent?.();
+    const result = await downloadDirectR2Backup(id);
+    opts?.assertRequestCurrent?.();
+    return result as any;
+  }
   const qs = opts?.trash ? "?trash=1" : "";
-  return apiGet(`/account/cloud-storage/download/${encodeURIComponent(String(id || ""))}${qs}`) as any;
+  return apiGet(`/account/cloud-storage/download/${encodeURIComponent(String(id || ""))}${qs}`, opts) as any;
 }
 
 export async function deleteCloudObjectRemote(id: string, opts?: { force?: boolean }): Promise<{ ok: boolean; usage: AccountStorageUsage; error?: string }> {

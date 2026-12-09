@@ -26,6 +26,12 @@ import { initKeepAwakeRuntime } from "./lib/keepAwake";
 import { installResponsiveLayout } from "./lib/responsiveLayout";
 import { recordReactFreezeCommit, startFreezeWatchIfEnabled } from "./lib/freezeWatch";
 
+function markBootPhase(phase: string) {
+  try { performance.mark(`mss:boot:${phase}`); } catch {}
+}
+
+markBootPhase("entry");
+
 // Publie la plateforme avant le premier rendu afin que les garde-fous CSS
 // Android soient actifs dès la première frame.
 try {
@@ -1049,6 +1055,7 @@ async function devUnregisterSW() {
     if (!container) throw new Error("❌ Élément #root introuvable dans index.html");
 
     const renderRoot = (Component: React.ComponentType<any>) => {
+      markBootPhase("render-requested");
       createRoot(container).render(
         <React.StrictMode>
           <BootGuard>
@@ -1066,6 +1073,7 @@ async function devUnregisterSW() {
 
     if (isSamsungTvPublicShellRequest()) {
       await import("./tv/samsung/samsung-tv.css");
+      markBootPhase("import-start");
       let tvMod: any;
       try {
         tvMod = await import("./tv/samsung/SamsungTvApp");
@@ -1080,8 +1088,10 @@ async function devUnregisterSW() {
           throw e;
         }
       }
+      markBootPhase("import-ready");
       renderRoot(tvMod.default);
     } else {
+      markBootPhase("import-start");
       let mod: any;
       try {
         mod = await import("./App");
@@ -1097,6 +1107,7 @@ async function devUnregisterSW() {
           throw e;
         }
       }
+      markBootPhase("import-ready");
       renderRoot(mod.default);
     }
 

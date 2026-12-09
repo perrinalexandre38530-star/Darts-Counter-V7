@@ -9,7 +9,14 @@ import { uploadPersonalCloudSnapshot, isPersonalCloudProvider, type PersonalClou
 import { createDirectR2Backup, getDirectR2Usage, isDirectR2PremiumWriteAllowed } from "./directR2BackupApi";
 import { isRuntimeHidden, shouldDeferHeavyRuntimeWork } from "./runtimePerformance";
 import { shouldAttemptRemoteWork } from "./offlineFirstRuntime";
-import { recordIncrementalChange, shouldCreateIncrementalCheckpoint, markIncrementalCheckpoint } from "./incrementalBackupJournal";
+import {
+  captureIncrementalJournalScope,
+  isIncrementalJournalScopeCurrent,
+  markIncrementalCheckpoint,
+  recordIncrementalChange,
+  shouldCreateIncrementalCheckpoint,
+  type IncrementalJournalScope,
+} from "./incrementalBackupJournal";
 import {
   CLOUD_VAULT_OBJECT_TYPE,
   deleteCloudObjectRemote,
@@ -35,6 +42,7 @@ let storageProviderCache: StorageProviderCache = null;
 type DeferredPersonalCloudSnapshot = {
   provider: PersonalCloudProvider;
   metadata: Record<string, any>;
+  scope: IncrementalJournalScope;
 };
 
 let deferredPersonalCloudSnapshot: DeferredPersonalCloudSnapshot | null = null;
@@ -42,16 +50,16 @@ let deferredPersonalCloudListenersInstalled = false;
 let deferredPersonalCloudRunning: Promise<void> | null = null;
 
 async function runPersonalCloudFullSnapshot(job: DeferredPersonalCloudSnapshot): Promise<void> {
+  if (!job.scope.ownerUserId || !isIncrementalJournalScopeCurrent(job.scope)) return;
   if (deferredPersonalCloudRunning) {
     deferredPersonalCloudSnapshot = job;
     return deferredPersonalCloudRunning;
   }
 
   deferredPersonalCloudRunning = (async () => {
-    const built = await buildCanonicalBackupArtifact();
-    // Everything committed after this cutoff is newer than the full checkpoint
-    // payload and must remain in the incremental journal.
     const checkpointCutoffMs = Date.now();
+    const built = await buildCanonicalBackupArtifact();
+    if (!isIncrementalJournalScopeCurrent(job.scope) || built.artifact.ownerUserId !== job.scope.ownerUserId) return;
     await uploadPersonalCloudSnapshot(job.provider, built.artifactJson, {
       ...job.metadata,
       artifactId: built.artifact.artifactId,
@@ -62,7 +70,7 @@ async function runPersonalCloudFullSnapshot(job: DeferredPersonalCloudSnapshot):
       provider: job.provider,
       reason: job.metadata?.reason || "auto-checkpoint",
       throughUpdatedAt: checkpointCutoffMs,
-    }).catch(() => undefined);
+    }, job.scope).catch(() => undefined);
   })().catch((error) => {
     try {
       localStorage.setItem("dc_personal_cloud_last_error_v1", JSON.stringify({
@@ -119,7 +127,7 @@ function installDeferredPersonalCloudListeners(): void {
 }
 
 function queuePersonalCloudFullSnapshot(provider: PersonalCloudProvider, metadata: Record<string, any>): void {
-  const job: DeferredPersonalCloudSnapshot = { provider, metadata };
+  const job: DeferredPersonalCloudSnapshot = { provider, metadata, scope: captureIncrementalJournalScope() };
 
   // LOCAL-FIRST WAVE 4: never build/upload a full personal-cloud snapshot while
   // the runtime is offline. Keep the latest requested checkpoint in memory and
@@ -732,6 +740,8 @@ export async function pushMatchBackupToCloud(item: MatchBackupItem): Promise<voi
 }
 
 async function pushLatestSnapshotToCloud(reason: string): Promise<void> {
+  const scope = captureIncrementalJournalScope();
+  if (!scope.ownerUserId) return;
   if (!(await shouldUseCloudR2())) return;
 
   // Le backup de la partie elle-même est déjà envoyé juste avant. Sur mobile,
@@ -753,8 +763,9 @@ async function pushLatestSnapshotToCloud(reason: string): Promise<void> {
     if (last > 0 && now - last < CLOUD_FULL_SNAPSHOT_MIN_INTERVAL_MS) return;
   } catch {}
 
-  const built = await buildCanonicalBackupArtifact();
   const checkpointCutoffMs = Date.now();
+  const built = await buildCanonicalBackupArtifact();
+  if (!isIncrementalJournalScopeCurrent(scope) || built.artifact.ownerUserId !== scope.ownerUserId) return;
   const json = built.artifactJson;
   // WAVE 7: full R2 checkpoints use the direct Supabase-authenticated route,
   // completely independent from the founder NAS/proxy.
@@ -772,11 +783,12 @@ async function pushLatestSnapshotToCloud(reason: string): Promise<void> {
       payloadSha256: built.artifact.payloadSha256,
     },
   });
+  if (!isIncrementalJournalScopeCurrent(scope)) return;
   try {
     localStorage.setItem("dc_cloud_auto_full_backup_last_at_v1", String(Date.now()));
     localStorage.removeItem("dc_cloud_auto_full_backup_deferred_v1");
   } catch {}
-  await markIncrementalCheckpoint({ provider: "cloud_r2", reason, throughUpdatedAt: checkpointCutoffMs }).catch(() => undefined);
+  await markIncrementalCheckpoint({ provider: "cloud_r2", reason, throughUpdatedAt: checkpointCutoffMs }, scope).catch(() => undefined);
 }
 
 /**
@@ -789,8 +801,11 @@ export async function createSelectedDestinationCheckpointIfDue(reason = "sync-or
   provider: string;
   status: "not-due" | "local-compacted" | "deferred" | "completed" | "manual-only" | "offline";
 }> {
+  const scope = captureIncrementalJournalScope();
   const provider = await getActiveStorageProviderCached().catch(() => "local_device");
+  if (!isIncrementalJournalScopeCurrent(scope)) return { due: false, provider, status: "deferred" };
   const due = await shouldCreateIncrementalCheckpoint().catch(() => false);
+  if (!isIncrementalJournalScopeCurrent(scope)) return { due, provider, status: "deferred" };
   const hasDeferredR2 = (() => {
     try { return !!localStorage.getItem("dc_cloud_auto_full_backup_deferred_v1"); } catch { return false; }
   })();
@@ -802,9 +817,12 @@ export async function createSelectedDestinationCheckpointIfDue(reason = "sync-or
     // not leave a restorable account snapshot behind.
     if (shouldDeferHeavyRuntimeWork()) return { due: true, provider, status: "deferred" };
     try {
-      const built = await buildCanonicalBackupArtifact();
       const checkpointCutoffMs = Date.now();
+      const built = await buildCanonicalBackupArtifact();
       const { createLocalMemorySlotFromSnapshot } = await import("./storageVault");
+      if (!isIncrementalJournalScopeCurrent(scope) || built.artifact.ownerUserId !== scope.ownerUserId) {
+        return { due: true, provider, status: "deferred" };
+      }
       const slot = await createLocalMemorySlotFromSnapshot(
         built.artifact,
         `Checkpoint local automatique — ${new Date().toLocaleString("fr-FR")}`,
@@ -812,12 +830,13 @@ export async function createSelectedDestinationCheckpointIfDue(reason = "sync-or
         built.summary as any,
         built.artifactJson,
       );
+      if (!isIncrementalJournalScopeCurrent(scope)) return { due: true, provider, status: "deferred" };
       await markIncrementalCheckpoint({
         provider: "app_local",
         reason: `${reason}:local-checkpoint`,
         checkpointId: slot.id,
         throughUpdatedAt: checkpointCutoffMs,
-      });
+      }, scope);
       return { due: true, provider, status: "local-compacted" };
     } catch (error: any) {
       try {
@@ -836,6 +855,7 @@ export async function createSelectedDestinationCheckpointIfDue(reason = "sync-or
   if (isPersonalCloudProvider(provider)) {
     await runPersonalCloudFullSnapshot({
       provider,
+      scope,
       metadata: { reason, exportedAt: new Date().toISOString(), ownerId: currentOwnerId() },
     });
     return { due: true, provider, status: "completed" };
@@ -957,7 +977,7 @@ export async function saveMatchBackupAfterHistoryUpsert(args: {
   payload?: any;
   payloadCompressed?: string;
   source?: string;
-}): Promise<void> {
+}, scope = captureIncrementalJournalScope()): Promise<void> {
   const item = buildMatchBackupItem(args);
   if (!item) return;
   // La copie locale reste le filet de sécurité, quelle que soit la destination choisie.
@@ -968,8 +988,10 @@ export async function saveMatchBackupAfterHistoryUpsert(args: {
     players: item.players, winnerId: item.winnerId ?? null, summary: item.summary || {}, game: item.game || null,
     header: item.header || {}, payloadCompressed: item.payloadCompressed, payloadEncoding: item.payloadEncoding,
     revisionId: item.revisionId || null, payloadFingerprint: item.payloadFingerprint || null,
-  }, updatedAt: item.updatedAt || Date.now() }).catch((error) => { console.warn("[match-backup] journal:", error); });
+  }, updatedAt: item.updatedAt || Date.now() }, scope).catch((error) => { console.warn("[match-backup] journal:", error); });
+  if (!isIncrementalJournalScopeCurrent(scope)) return;
   const provider = await getActiveStorageProviderCached().catch(() => "local_device");
+  if (!isIncrementalJournalScopeCurrent(scope)) return;
 
   // LOCAL-FIRST WAVE 4: the durable local match backup + incremental journal are
   // already committed above. Remote providers are strictly secondary and must

@@ -7,6 +7,13 @@ import { getAllDartSets, replaceAllDartSets } from "./dartSetsStore";
 import { loadTeams as loadStoredTeams, saveTeams as saveStoredTeams } from "./petanqueTeamsStore";
 import { exportLocalTournamentsSnapshot } from "./tournaments/storeLocal";
 import { loadBabyFootLeagues } from "./babyfootLeagueStore";
+import {
+  captureIncrementalJournalScope,
+  incrementalTransportSubjects,
+  isIncrementalJournalScopeCurrent,
+  markIncrementalCheckpoint,
+  recordIncrementalChangesBatch,
+} from "./incrementalBackupJournal";
 
 async function getOnlineApi() {
   const mod = await import("./onlineApi");
@@ -491,7 +498,9 @@ async function flushRuntimeStoreBeforeNasPush() {
  * Aucun nouvel export n'est effectué ici : le NAS reçoit exactement le même
  * conteneur logique que Local/Drive/R2/fichier.
  */
-export async function pushNasPreparedArtifact(payload: any, summary: Record<string, any> = {}) {
+export async function pushNasPreparedArtifact(payload: any, summary: Record<string, any> = {}, scope = captureIncrementalJournalScope()) {
+  const ownerUserId = String(payload?.ownerUserId || "").trim();
+  const canCompact = () => !!ownerUserId && ownerUserId === scope.ownerUserId && incrementalTransportSubjects(scope).length > 0;
   const api = await getOnlineApi();
   const startedAt = Date.now();
 
@@ -512,9 +521,10 @@ export async function pushNasPreparedArtifact(payload: any, summary: Record<stri
   let remoteIncrementalCompaction = "unsupported";
   try {
     const { apiGet, apiDelete } = await import("./apiClient");
+    const { incrementalRequestGuard } = await import("./incrementalRemoteSync");
     const health: any = await apiGet("/health", { manual: true, timeoutMs: 5_000 }).catch(() => null);
-    if (checkpointCutoffMs > 0 && health?.capabilities?.incrementalCompaction === true) {
-      await apiDelete(`/account/incremental-changes?throughUpdatedAt=${encodeURIComponent(String(checkpointCutoffMs))}`);
+    if (canCompact() && checkpointCutoffMs > 0 && health?.capabilities?.incrementalCompaction === true) {
+      await apiDelete(`/account/incremental-changes?throughUpdatedAt=${encodeURIComponent(String(checkpointCutoffMs))}`, incrementalRequestGuard(scope));
       remoteIncrementalCompaction = "done";
     } else {
       console.warn("[nasSync] backend NAS sans capability incrementalCompaction; compaction distante ignorée");
@@ -527,13 +537,12 @@ export async function pushNasPreparedArtifact(payload: any, summary: Record<stri
   // La compaction locale ne se produit qu'après confirmation du snapshot NAS.
   // Elle conserve toutes les mutations plus récentes que checkpointCutoffMs.
   try {
-    const { markIncrementalCheckpoint } = await import("./incrementalBackupJournal");
-    if (checkpointCutoffMs > 0) await markIncrementalCheckpoint({
+    if (canCompact() && checkpointCutoffMs > 0) await markIncrementalCheckpoint({
       provider: "founder_nas",
       reason: "canonical-backup-artifact-v1",
       throughUpdatedAt: checkpointCutoffMs,
       remoteIncrementalCompaction,
-    });
+    }, scope);
   } catch (error) {
     console.warn("[nasSync] local incremental compaction skipped", error);
   }
@@ -555,9 +564,10 @@ export async function pushNasPreparedArtifact(payload: any, summary: Record<stri
 }
 
 export async function pushNasAccountSnapshot() {
+  const scope = captureIncrementalJournalScope();
   const { buildCanonicalBackupArtifact } = await import("./backup/backupEngineV1");
   const built = await buildCanonicalBackupArtifact();
-  return pushNasPreparedArtifact(built.artifact, built.summary);
+  return pushNasPreparedArtifact(built.artifact, built.summary, scope);
 }
 
 // W9 AUTHORITY LOCK: the former pushNasAccountSnapshotLegacy implementation was
@@ -729,7 +739,8 @@ export function removeHistoryFromNasPayload(payload: any, idsToRemove?: string[]
   return next;
 }
 
-export async function pushNasHistoryDeletion(idsToRemove?: string[]) {
+export async function pushNasHistoryDeletion(idsToRemove?: string[], scope = captureIncrementalJournalScope()) {
+  if (!isIncrementalJournalScopeCurrent(scope)) return { ok: false, status: "account_changed", removedIds: [] };
   const ids = Array.isArray(idsToRemove)
     ? Array.from(new Set(idsToRemove.map((value) => String(value || "").trim()).filter(Boolean)))
     : [];
@@ -738,13 +749,12 @@ export async function pushNasHistoryDeletion(idsToRemove?: string[]) {
   // d'historique. Ce chemin était la source exacte des POST /sync/push en 413.
   // Les suppressions sont journalisées puis envoyées au NAS sous forme de delta.
   if (ids.length) {
-    const { recordIncrementalChange } = await import("./incrementalBackupJournal");
-    for (const id of ids) {
-      await recordIncrementalChange({ entityType: "match", entityId: id, op: "delete", updatedAt: Date.now() });
-    }
+    await recordIncrementalChangesBatch(ids.map(entityId => ({ entityType: "match", entityId, op: "delete" })), scope);
   }
   const { flushIncrementalRemoteSyncForProvider } = await import("./incrementalRemoteSync");
+  if (!isIncrementalJournalScopeCurrent(scope)) return { ok: false, status: "account_changed", removedIds: [] };
   const result = await flushIncrementalRemoteSyncForProvider("founder_nas");
+  if (!isIncrementalJournalScopeCurrent(scope)) return { ok: false, status: "account_changed", removedIds: [] };
   if (result.error) throw new Error(result.error);
   if (!result.supported) {
     return { ok: false, status: "incremental_unsupported", reason: "Le backend NAS ne confirme pas encore le journal incrémental.", removedIds: ids };

@@ -17,6 +17,7 @@ import * as React from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase, isSupabaseRestCircuitOpen, isSupabaseTransientUnavailableError } from "../lib/supabaseClient";
 import { setStorageUser } from "../lib/storage";
+import { setIncrementalJournalAccount } from "../lib/incrementalBackupJournal";
 import { onlineApi, type UpdateProfilePayload } from "../lib/onlineApi";
 import { isNasProviderEnabled, isSupabaseHardDisabledInNasMode } from "../lib/serverConfig";
 import { readNasAccessToken, setApiAccessToken } from "../lib/apiClient";
@@ -32,6 +33,7 @@ const PROFILE_HYDRATION_COOLDOWN_MS = 2200;
 // cycle de vie de l'application. Les événements TOKEN_REFRESHED, visibilité,
 // bridge NAS ou remount React ne doivent jamais refermer AppGate.
 const bootstrappedAccountsThisRuntime = new Set<string>();
+const nasBridgeUserIds = new WeakMap<Session, string>();
 
 // Exécute les tâches non critiques uniquement hors d’une navigation active.
 // Cette fonction est utilisée par l’hydratation de profil et le heartbeat.
@@ -553,19 +555,17 @@ function applyAuthFromSession(
   session: Session | null,
   opts?: { ready?: boolean }
 ) {
-  const user = session?.user ?? null;
-  setApiAccessToken((session as any)?.access_token || "");
+  const user = isExplicitlyLoggedOut() ? null : session?.user ?? null;
+  setApiAccessToken(user ? (session as any)?.access_token || "" : "");
 
   if (user) {
     // IMPORTANT: la vraie session Supabase fixe l'identité primaire AVANT tout
     // setStorageUser. Tous les appels secondaires (NAS/backup/legacy) sont ainsi
     // forcés à rester dans ce namespace pendant toute la session React.
     try {
-      const stableStorageUid = String(
-        (user.user_metadata as any)?.supabase_user_id ||
-        user.id ||
-        ""
-      ).trim();
+      const stableStorageUid = String(user.id || "").trim();
+      const nasUserId = (session && nasBridgeUserIds.get(session)) || user.app_metadata?.nas_user_id || null;
+      setIncrementalJournalAccount(stableStorageUid, nasUserId);
       (window as any).__dc_primary_auth_user_id = stableStorageUid;
       (window as any).__dc_last_signed_in_user_id = stableStorageUid;
       setStorageUser(stableStorageUid);
@@ -587,6 +587,7 @@ function applyAuthFromSession(
       };
     });
   } else {
+    setIncrementalJournalAccount(null);
     try {
       try { delete (window as any).__dc_primary_auth_user_id; } catch {}
       setStorageUser(null);
@@ -655,7 +656,8 @@ function authSessionToPseudoSupabaseSession(s: any): Session | null {
     const uid = supabaseUid || canonicalUid;
     if (!uid) return null;
     const degraded = s?.degradedMode === true || String(s?.authProvider || "") === "supabase_failover";
-    return {
+    // Le bridge NAS expose la session partielle déjà utilisée par ce parcours.
+    const session = {
       // Le JWT Supabase ne doit jamais être envoyé comme Bearer au backend NAS.
       access_token: degraded ? "" : String(s?.token || ""),
       refresh_token: degraded ? "" : String(s?.refreshToken || ""),
@@ -672,7 +674,9 @@ function authSessionToPseudoSupabaseSession(s: any): Session | null {
           nas_user_id: canonicalUid && canonicalUid !== uid ? canonicalUid : null,
         },
       },
-    } as any;
+    } as unknown as Session;
+    if (canonicalUid) nasBridgeUserIds.set(session, canonicalUid);
+    return session;
   } catch {
     return null;
   }
@@ -1301,6 +1305,8 @@ export function AuthOnlineProvider({ children }: { children: React.ReactNode }) 
     // Ainsi une API lente/hors-ligne ou un listener Supabase retardé ne peut plus
     // maintenir/restaurer artificiellement l'utilisateur dans l'application.
     markExplicitLogout();
+    setIncrementalJournalAccount(null);
+    try { delete (window as any).__dc_primary_auth_user_id; } catch {}
     lastSignedInSessionRef.current = null;
 
     try {
@@ -1348,6 +1354,8 @@ export function AuthOnlineProvider({ children }: { children: React.ReactNode }) 
       throw e;
     }
     {
+      setIncrementalJournalAccount(null);
+      try { delete (window as any).__dc_primary_auth_user_id; } catch {}
       try { setStorageUser(null); } catch {}
       await cleanupDeletedAccountLocalData();
       if (isNasProviderEnabled()) {
