@@ -1,3 +1,4 @@
+import { isKidsRouteActive } from "../kids/routePrivacy";
 import type { AdShowResult, RewardedAdResult } from "./types";
 import { canRequestPaidAds, getVerifiedAdFreeState, loadMonetizationPrefs } from "./prefs";
 import { isCapacitorNativeRuntime } from "../lib/nativePlatform";
@@ -97,6 +98,7 @@ export async function preloadInterstitialAd(forceTest = false): Promise<boolean>
 }
 
 export async function showInterstitialAd(reason = "end_game", forceTest = false): Promise<AdShowResult> {
+  if (isKidsRouteActive()) return { status: "skipped", provider: "none" };
   if (!forceTest && (!canRequestPaidAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active)) {
     return { status: "skipped", provider: "none" };
   }
@@ -138,6 +140,7 @@ export async function preloadRewardedAd(forceTest = false): Promise<boolean> {
 }
 
 export async function showRewardedAd(rewardId: string, forceTest = false): Promise<RewardedAdResult> {
+  if (isKidsRouteActive()) return { status: "skipped", provider: "none", earned: false, rewardId };
   if (!forceTest && (!canRequestPaidAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active)) {
     return { status: "skipped", provider: "none", earned: false, rewardId };
   }

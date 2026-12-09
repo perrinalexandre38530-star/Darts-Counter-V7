@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
 // =============================================================
 // src/pages/ScramConfig.tsx
 // SCRAM — configuration avec le sélecteur participants EXACT de X01
@@ -104,7 +105,7 @@ function isBotLike(profile: any) {
 
 function readSavedConfig() {
   try {
-    const parsed = JSON.parse(localStorage.getItem(LS_CFG_KEY) || "null");
+    const parsed = JSON.parse(gameStorage.getItem(LS_CFG_KEY) || "null");
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
@@ -227,7 +228,7 @@ export default function ScramConfig(props: any) {
   );
   const [inputMethod, setInputMethod] = React.useState<InputMethod>(() => {
     if (saved.inputMethod === "dartboard" || saved.inputMethod === "keypad") return saved.inputMethod;
-    try { return localStorage.getItem(SCORE_INPUT_LS_KEY) === "dartboard" ? "dartboard" : "keypad"; }
+    try { return gameStorage.getItem(SCORE_INPUT_LS_KEY) === "dartboard" ? "dartboard" : "keypad"; }
     catch { return "keypad"; }
   });
   const [botProfiles, setBotProfiles] = React.useState<BotLite[]>([]);
@@ -252,7 +253,7 @@ export default function ScramConfig(props: any) {
 
   React.useEffect(() => {
     try {
-      localStorage.setItem(
+      gameStorage.setItem(
         LS_CFG_KEY,
         JSON.stringify({
           participantMode,
@@ -654,7 +655,7 @@ export default function ScramConfig(props: any) {
       inputMethod,
     };
     try {
-      localStorage.setItem(SCORE_INPUT_LS_KEY, inputMethod);
+      gameStorage.setItem(SCORE_INPUT_LS_KEY, inputMethod);
       recordProfileUsageForMode("scram", orderedIds);
     } catch {}
     if (typeof go === "function") go("scram_play", payload);

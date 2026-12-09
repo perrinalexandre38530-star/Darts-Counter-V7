@@ -1,3 +1,4 @@
+import { gameStorage, getLegacyGameSlot } from "./gameSlotStorage";
 // =============================================================
 // src/lib/babyfootStore.ts
 // Baby-Foot (LOCAL ONLY)
@@ -448,12 +449,12 @@ function migrate(raw: any): BabyFootState {
 
 export function loadBabyFootState(): BabyFootState {
   try {
-    const rawV3 = localStorage.getItem(LS_KEY);
+    const rawV3 = gameStorage.getItem(LS_KEY);
     if (rawV3) return migrate(JSON.parse(rawV3));
   } catch {}
 
   try {
-    const rawV2 = localStorage.getItem("babyfoot_state_v2");
+    const rawV2 = getLegacyGameSlot(LS_KEY,"babyfoot_state_v2");
     if (rawV2) return migrate(JSON.parse(rawV2));
   } catch {}
 
@@ -462,7 +463,7 @@ export function loadBabyFootState(): BabyFootState {
 
 export function saveBabyFootState(s: BabyFootState) {
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify(s));
+    gameStorage.setItem(LS_KEY, JSON.stringify(s));
   } catch {}
 
   // Same-tab storage events do not fire. Publish the already-available state so

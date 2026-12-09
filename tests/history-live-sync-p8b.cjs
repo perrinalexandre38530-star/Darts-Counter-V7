@@ -1,7 +1,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript'),vm=require('node:vm');
 const {webcrypto}=require('node:crypto');
-const files=['historyLiveSyncPolicy','historyLiveAccountSync'];
+const files=['historyLiveSyncPolicy','historyLiveAccountSync','recoverTop10Morpion','morpionEngine','morpionMatchFormat'];
 const compiled=Object.fromEntries(files.map(n=>['./'+n,ts.transpileModule(fs.readFileSync(`src/lib/${n}.ts`,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText]));
+compiled['../games/dartsWave61']=ts.transpileModule(fs.readFileSync('src/games/dartsWave61.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const server=new Map(),closed=new Set();let writes=0,seq=0;
 function device(owner='A'){
  const mods={},storage=new Map(),local=new Map(),states=new Map();let allowed=true,playing=false,readFail=false,writeFail=false,inFlight=null;

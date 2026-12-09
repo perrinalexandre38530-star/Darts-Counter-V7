@@ -1,3 +1,5 @@
+import { hideAllInlineGoogleAds } from "./monetization/inlineAdMob";
+import { removeNativeBanner } from "./monetization/nativeAdMob";
 import SpiderChallenge from './pages/SpiderChallenge';
 import { flushSync } from "react-dom";
 import { reconcileLocalProfiles, readProfileDeletions, rememberProfileDeletions } from "./lib/localProfileReconcile";
@@ -2678,6 +2680,7 @@ useEffect(() => {
       const next = String(tab || "");
       (window as any).__mscActiveTab = next;
       document.documentElement.dataset.mscActiveTab = next;
+      if (next === "kids") { void hideAllInlineGoogleAds(); void removeNativeBanner(); }
       window.dispatchEvent(new CustomEvent("msc:route-change", { detail: { fromTab: previous, toTab: next, at: Date.now() } }));
     } catch {}
   }, [tab]);
@@ -8326,7 +8329,7 @@ case "babyfoot_team_edit":
     <CrashCatcher>
       <>
         <MobileErrorOverlay />
-        {choiceStartOrderPending && (choiceStartOrderPending.error ?
+        {tab !== "kids" && choiceStartOrderPending && (choiceStartOrderPending.error ?
           <div role="alertdialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: 2147482000, display: 'grid', placeItems: 'center', background: '#000c', padding: 16 }}>
             <div style={{ maxWidth: 420, background: '#162436', padding: 24, borderRadius: 16, color: 'white' }}>
               <h2>Ordre de départ</h2>
@@ -8430,7 +8433,7 @@ case "babyfoot_team_edit":
           <RunningActiveSessionDock currentRoute={String(tab)} currentSport={String(activeSport || "")} go={go} />
         )}
 
-        {!isThemePreviewFrame && <SWUpdateBanner />}
+        {tab !== "kids" && !isThemePreviewFrame && <SWUpdateBanner />}
       </>
     </CrashCatcher>
   );
@@ -8635,7 +8638,7 @@ function AppGate({ go, tab, children }: { go: (t: any, p?: any) => void; tab: an
 
   // Important: keep every hook above this return. Navigating Settings -> #/welcome
   // must not change the number/order of hooks rendered by AppGate (React error #300).
-  if (isPublicLanding) return <>{children}</>;
+  if (isPublicLanding || tab === "kids") return <>{children}</>;
 
   if (samsungTvNativeApp || isAuthFlow || isStandaloneCompanion) {
     return <>{children}</>;

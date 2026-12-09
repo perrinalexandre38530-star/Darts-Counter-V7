@@ -1,3 +1,4 @@
+import { getGameSlot, setGameSlot, removeGameSlot } from "../../lib/gameSlotStorage";
 import React from "react";
 import "./tossitResponsive.css";
 import TossitConfigV2, { AwenaConfigMedallion } from "./TossitConfigV2";
@@ -95,7 +96,7 @@ function readDraft(): TossitState | null {
   try {
     if (typeof localStorage === "undefined") return null;
     return decodeTossitDraft(
-      localStorage.getItem(scopedStorageKey(TOSSIT_DRAFT_KEY)),
+      getGameSlot(TOSSIT_DRAFT_KEY,scopedStorageKey(TOSSIT_DRAFT_KEY)),
       (mode) => TOSSIT_MODES.some(entry => entry.id === mode),
     );
   } catch { return null; }
@@ -105,8 +106,8 @@ function writeDraft(state: TossitState) {
     if (typeof localStorage === "undefined") return;
     const key = scopedStorageKey(TOSSIT_DRAFT_KEY);
     const serialized = encodeTossitDraft(state);
-    if (serialized === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, serialized);
+    if (serialized === null) removeGameSlot(TOSSIT_DRAFT_KEY,key);
+    else setGameSlot(TOSSIT_DRAFT_KEY,serialized,key);
   } catch { /* browsing without storage access must not block gameplay */ }
 }
 

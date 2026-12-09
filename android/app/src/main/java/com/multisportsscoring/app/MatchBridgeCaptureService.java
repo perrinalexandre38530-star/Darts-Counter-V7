@@ -25,6 +25,9 @@ import android.os.SystemClock;
 import android.view.WindowManager;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.Text;
+import java.util.ArrayList;
+import java.util.List;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
@@ -45,9 +48,10 @@ public final class MatchBridgeCaptureService extends Service {
     private VirtualDisplay display;
     private ImageReader reader;
     private TextRecognizer recognizer;
+    private MatchBridgeCalibration calibration;
     private boolean closed, inFlight, visible = true;
     private int width, height, density, generation;
-    private String previous;
+    private String previous, accepted;
     private long previousAt, lastFrameTimestamp = -1;
     private final Runnable tick = new Runnable() {
         @Override public void run() { if (closed) return; sample(); if (!closed) handler.postDelayed(this, PERIOD_MS); }
@@ -82,6 +86,7 @@ public final class MatchBridgeCaptureService extends Service {
         if (running) return START_NOT_STICKY;
         try {
             if (Build.VERSION.SDK_INT < 34 || intent == null || !starting) throw new IllegalStateException();
+            calibration=MatchBridgePlugin.readCalibration(intent.getStringExtra("calibration"));
             channel(this);
             PendingIntent stop = PendingIntent.getService(this, NOTICE, new Intent(this, MatchBridgeCaptureService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notification notification = new Notification.Builder(this, CHANNEL)
@@ -126,6 +131,14 @@ public final class MatchBridgeCaptureService extends Service {
         catch(RuntimeException e){next.close();throw e;}
         if(reader!=null)reader.close();reader=next;width=size[0];height=size[1];
     }
+    private MatchBridgeFrame calibratedFrame(Text text,int w,int h){
+        if(calibration==null)return MatchBridgeFrame.parse(text.getText());
+        List<MatchBridgeCalibration.Line> lines=new ArrayList<>();
+        for(Text.TextBlock block:text.getTextBlocks())for(Text.Line line:block.getLines()){
+            Rect r=line.getBoundingBox();if(r!=null)lines.add(new MatchBridgeCalibration.Line(line.getText(),r.left,r.top,r.right,r.bottom));
+        }
+        return calibration.parse(lines,w,h);
+    }
     private void sample() {
         if(reader==null)return;
         if(!notificationsEnabled(this)){finish("stopped");return;}
@@ -148,11 +161,14 @@ public final class MatchBridgeCaptureService extends Service {
             recognizer.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
                 try {
                     if(closed||epoch!=generation||!visible)return;
-                    MatchBridgeFrame result=task.isSuccessful()&&task.getResult()!=null?MatchBridgeFrame.parse(task.getResult().getText()):null;
+                    MatchBridgeFrame result=task.isSuccessful()&&task.getResult()!=null?calibratedFrame(task.getResult(),bitmap.getWidth(),bitmap.getHeight()):null;
                     long now=SystemClock.elapsedRealtime();
                     if(result==null){previous=null;return;}
                     if(!result.rows.equals(previous)){clearSnapshot();}
-                    else if(now-previousAt<=10_000L){snapshot=result.rows;snapshotAt=now;}
+                    else if(now-previousAt<=10_000L){
+                        if(calibration!=null&&!calibration.acceptsTransition(accepted,result.rows)){finish("anomaly");return;}
+                        accepted=result.rows;snapshot=result.rows;snapshotAt=now;
+                    }
                     previous=result.rows;previousAt=now;
                 } finally {bitmap.recycle();inFlight=false;}
             });
@@ -165,6 +181,7 @@ public final class MatchBridgeCaptureService extends Service {
         if(reader!=null){reader.close();reader=null;}
         if(projection!=null){MediaProjection p=projection;projection=null;p.stop();}
         if(recognizer!=null){recognizer.close();recognizer=null;}
+        calibration=null;accepted=null;
         stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
     }
     @Override public void onDestroy(){finish("stopped");if(instance==this)instance=null;super.onDestroy();}

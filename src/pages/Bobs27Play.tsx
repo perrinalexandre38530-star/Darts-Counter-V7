@@ -1,3 +1,4 @@
+import { gameStorage } from "../lib/gameSlotStorage";
 // @ts-nocheck
 // =============================================================
 // BOB'S 27 — moteur complet, bots, undo, équipes, stats/history
@@ -66,7 +67,7 @@ function matchSignature(config: Bobs27ConfigPayload) {
 }
 function readBobs27Save(config: Bobs27ConfigPayload): { state: Bobs27State; undo: Bobs27State[]; darts: UiDart[]; matchId: string } | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(BOBS27_SAVE_KEY) || "null");
+    const saved = JSON.parse(gameStorage.getItem(BOBS27_SAVE_KEY) || "null");
     if (!saved || saved.version !== 1 || saved.signature !== matchSignature(config)) return null;
     const state = saved.state as Bobs27State;
     if (state?.mode !== "bobs_27" || state.finished || !Array.isArray(state.history) || !Array.isArray(state.targets) || !Array.isArray(state.turnOrder) || !state.targets.length || !state.players?.length || !state.statsByPlayer || !state.scoresByPlayer) return null;
@@ -186,9 +187,9 @@ export default function Bobs27Play(props: any) {
   React.useEffect(() => {
     if (!storageReady) return;
     try {
-      if (state.finished) { localStorage.removeItem(BOBS27_SAVE_KEY); return; }
-      if (!state.history.length && !throwDarts.length) { localStorage.removeItem(BOBS27_SAVE_KEY); return; }
-      localStorage.setItem(BOBS27_SAVE_KEY, JSON.stringify({ version: 1, signature: matchSignature(config), matchId: matchIdRef.current, state, undo: undoStack.slice(-49), darts: throwDarts }));
+      if (state.finished) { gameStorage.removeItem(BOBS27_SAVE_KEY); return; }
+      if (!state.history.length && !throwDarts.length) { gameStorage.removeItem(BOBS27_SAVE_KEY); return; }
+      gameStorage.setItem(BOBS27_SAVE_KEY, JSON.stringify({ version: 1, signature: matchSignature(config), matchId: matchIdRef.current, state, undo: undoStack.slice(-49), darts: throwDarts }));
     } catch { /* Le stockage plein ou désactivé ne doit pas bloquer la partie. */ }
   }, [storageReady, state, undoStack, throwDarts, config]);
   function resolveRestoration(resume: boolean) {
@@ -199,7 +200,7 @@ export default function Bobs27Play(props: any) {
       matchIdRef.current = restoreChoice.matchId;
       setNotice("Partie BOB’S 27 restaurée.");
     } else {
-      try { localStorage.removeItem(BOBS27_SAVE_KEY); } catch {}
+      try { gameStorage.removeItem(BOBS27_SAVE_KEY); } catch {}
     }
     setRestoreChoice(null);
     setStorageReady(true);
@@ -256,7 +257,7 @@ export default function Bobs27Play(props: any) {
 
   function resetMatch() {
     const next = createBobs27State(profiles as any, rules, teamConfigs, config.selectedIds);
-    try { localStorage.removeItem(BOBS27_SAVE_KEY); } catch {}
+    try { gameStorage.removeItem(BOBS27_SAVE_KEY); } catch {}
     setState(next); setUndoStack([]); setThrowDarts([]); setMultiplier(1); setShowEnd(false); setShowTable(false); setShowPlayers(false); setShowPerformance(false); setShowVisits(false); setShowRulesInline(false); setNotice("");
     matchIdRef.current = `bobs27-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; autoSavedRef.current = "";
   }

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
 import NativeStartOrderConfig from "../components/NativeStartOrderConfig";
 // =============================================================
 // DARTS POKER — CONFIG FINAL
@@ -33,7 +34,7 @@ const BLUE = "#55c7ff";
 const SOFT = "#aeb2c8";
 
 function readSaved() {
-  try { const value = JSON.parse(localStorage.getItem(LS_KEY) || "null"); return value && typeof value === "object" ? value : {}; }
+  try { const value = JSON.parse(gameStorage.getItem(LS_KEY) || "null"); return value && typeof value === "object" ? value : {}; }
   catch { return {}; }
 }
 function unique(ids: any[]) { return Array.from(new Set((ids || []).map((id) => String(id || "").trim()).filter(Boolean))); }
@@ -79,7 +80,7 @@ export default function DartsPokerConfig(props: any) {
   const profilePool = React.useMemo(() => [...humanProfiles, ...customBots], [humanProfiles, customBots]);
   const byId = React.useMemo(() => new Map(profilePool.map((p: any) => [String(p.id), p])), [profilePool]);
 
-  const [viewMode, setViewMode] = React.useState<"guided" | "complete">(() => localStorage.getItem("dc_poker_config_view") === "complete" ? "complete" : "guided");
+  const [viewMode, setViewMode] = React.useState<"guided" | "complete">(() => gameStorage.getItem("dc_poker_config_view") === "complete" ? "complete" : "guided");
   const [step, setStep] = React.useState(0);
   const steps = ["Table", "Partie", "Règles", "Saisie", "Lancer"];
   const [selectedIds, setSelectedIds] = React.useState<string[]>(unique(saved.selectedIds || []).slice(0, 8));
@@ -111,7 +112,7 @@ export default function DartsPokerConfig(props: any) {
   const selectedBots = selectedItems.filter(isBotLike);
   const valid = selectedIds.length >= 1 && selectedIds.length <= 8;
 
-  function chooseView(next: "guided" | "complete") { setViewMode(next); try { localStorage.setItem("dc_poker_config_view", next); } catch {} }
+  function chooseView(next: "guided" | "complete") { setViewMode(next); try { gameStorage.setItem("dc_poker_config_view", next); } catch {} }
   function back() { if (typeof go === "function") go("games"); }
   function start() {
     if (!valid) return;
@@ -123,7 +124,7 @@ export default function DartsPokerConfig(props: any) {
       botIds, botsEnabled: botIds.length > 0, botLevel, rounds, dartsPerHand, powersEnabled,
       jokerEnabled, contractsEnabled, assistanceEnabled, autoDrawMissing, openHands, randomOrder, scoreInputMethod,
     };
-    try { localStorage.setItem(LS_KEY, JSON.stringify({ ...payload, botsPanel })); } catch {}
+    try { gameStorage.setItem(LS_KEY, JSON.stringify({ ...payload, botsPanel })); } catch {}
     try { recordProfileUsageForMode("darts_poker", ids); } catch {}
     if (typeof go === "function") go("darts_poker_play", payload);
   }

@@ -1,3 +1,4 @@
+import { gameStorage } from "./gameSlotStorage";
 // ============================================================
 // src/lib/petanqueConfigStore.ts
 // Store simple de configuration Pétanque (localStorage)
@@ -144,7 +145,7 @@ export function defaultConfigForMode(mode: PetanqueMode): PetanqueGameConfig {
 
 export function loadPetanqueConfig(): PetanqueGameConfig | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = gameStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     return JSON.parse(raw);
   } catch {
@@ -153,7 +154,7 @@ export function loadPetanqueConfig(): PetanqueGameConfig | null {
 }
 
 export function savePetanqueConfig(config: PetanqueGameConfig) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+  gameStorage.setItem(STORAGE_KEY, JSON.stringify(config));
 }
 
 // ------------------------------------------------------------

@@ -1,3 +1,4 @@
+import { gameStorage } from "../../lib/gameSlotStorage";
 import React from "react";
 import { dartsGameRegistry } from "../../games/dartsGameRegistry";
 
@@ -11,7 +12,7 @@ export default function DartsModeScaffold({ gameId, go }: Props) {
 
   const cfg = React.useMemo(() => {
     try {
-      const raw = localStorage.getItem(`dc_modecfg_${String(gameId || "").toLowerCase()}`);
+      const raw = gameStorage.getItem(`dc_modecfg_${String(gameId || "").toLowerCase()}`);
       if (!raw) return null;
       return JSON.parse(raw);
     } catch {

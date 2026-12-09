@@ -1,3 +1,4 @@
+import { gameStorage, getLegacyGameSlot } from "./gameSlotStorage";
 // ============================================
 // src/lib/petanqueStore.ts
 // Store local Pétanque (ACTIVE + HISTORY)
@@ -253,11 +254,11 @@ function ensureState(st: PetanqueState | null | undefined): PetanqueState {
 export function loadPetanqueState(): PetanqueState {
   try {
     // priorité: ACTIVE
-    const active = normalizeState(safeParse<any>(localStorage.getItem(KEY_ACTIVE)));
+    const active = normalizeState(safeParse<any>(gameStorage.getItem(KEY_ACTIVE)));
     if (active) return ensureState(active);
 
     // fallback legacy si existe encore
-    const legacy = normalizeState(safeParse<any>(localStorage.getItem(KEY_LEGACY_ACTIVE)));
+    const legacy = normalizeState(safeParse<any>(getLegacyGameSlot(KEY_ACTIVE, KEY_LEGACY_ACTIVE)));
     if (legacy) return ensureState(legacy);
 
     // aucun match => état initial
@@ -270,13 +271,13 @@ export function loadPetanqueState(): PetanqueState {
 export function savePetanqueState(st: PetanqueState) {
   try {
     const safe = ensureState(st);
-    localStorage.setItem(KEY_ACTIVE, JSON.stringify(safe));
+    gameStorage.setItem(KEY_ACTIVE, JSON.stringify(safe));
   } catch {}
 }
 
 export function clearPetanqueActive() {
   try {
-    localStorage.removeItem(KEY_ACTIVE);
+    gameStorage.removeItem(KEY_ACTIVE);
   } catch {}
 }
 
@@ -475,11 +476,11 @@ function petanqueStateToHistoryRecord(st: PetanqueState): any {
 export function appendPetanqueHistory(st: PetanqueState) {
   try {
     const safe = ensureState(st);
-    const raw = localStorage.getItem(KEY_HISTORY);
+    const raw = gameStorage.getItem(KEY_HISTORY);
     const list = raw ? (safeParse<PetanqueState[]>(raw) ?? []) : [];
     const next = [safe, ...list.filter((row: any) => String(row?.matchId || row?.gameId || "") !== String(safe.matchId))];
     // Derived cache only; History V4 keeps the lifetime collection.
-    localStorage.setItem(KEY_HISTORY, JSON.stringify(next));
+    gameStorage.setItem(KEY_HISTORY, JSON.stringify(next));
     void History.upsert(petanqueStateToHistoryRecord(safe)).catch(() => {});
   } catch {}
 }
@@ -500,7 +501,7 @@ export function loadPetanqueHistory(opts?: {
     const status = opts?.status;
     const mode = typeof opts?.mode === "string" && opts.mode.trim() ? opts.mode.trim() : null;
 
-    const raw = localStorage.getItem(KEY_HISTORY);
+    const raw = gameStorage.getItem(KEY_HISTORY);
     const arr = raw ? (safeParse<any[]>(raw) ?? []) : [];
 
     const normalized = arr
@@ -526,7 +527,7 @@ export function loadPetanqueHistory(opts?: {
 // ✅ requis par tes écrans: lecture d’un match depuis l’historique
 export function loadPetanqueGameFromHistory(matchId: string): PetanqueState | null {
   try {
-    const raw = localStorage.getItem(KEY_HISTORY);
+    const raw = gameStorage.getItem(KEY_HISTORY);
     if (!raw) return null;
 
     const list = safeParse<any[]>(raw) || [];
@@ -542,7 +543,7 @@ export function loadPetanqueGameFromHistory(matchId: string): PetanqueState | nu
 // (optionnel mais utile) vider l'historique (debug/admin)
 export function clearPetanqueHistory() {
   try {
-    localStorage.removeItem(KEY_HISTORY);
+    gameStorage.removeItem(KEY_HISTORY);
   } catch {}
   void (async () => {
     try {

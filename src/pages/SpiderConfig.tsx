@@ -1,3 +1,4 @@
+import { gameStorage } from "../lib/gameSlotStorage";
 import React from 'react';
 import BackDot from '../components/BackDot';
 import PageHeader from '../components/PageHeader';
@@ -25,7 +26,7 @@ const TIPS = [
   'Une sortie Double Out exige un double sur la dernière fléchette.',
   'Finir tôt rapporte 500 points par tour non utilisé.',
 ];
-function savedConfig(): any { try { return JSON.parse(localStorage.getItem(SAVE) || '{}') || {}; } catch { return {}; } }
+function savedConfig(): any { try { return JSON.parse(gameStorage.getItem(SAVE) || '{}') || {}; } catch { return {}; } }
 function isBot(p: any) { return Boolean(p?.isBot || p?.bot || p?.type === 'bot' || p?.kind === 'bot' || p?.botLevel); }
 function shuffle<T>(value: T[]): T[] { const copy=[...value]; for (let i=copy.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [copy[i],copy[j]]=[copy[j],copy[i]]; } return copy; }
 const nameOf = (p: any) => String(p?.name || p?.displayName || p?.nickname || 'Joueur');
@@ -79,7 +80,7 @@ export default function SpiderConfig(props: any) {
   const canStart = (selected.length > 0 || !humanProfiles.length) && selected.length<=8 && validTeams;
 
   React.useEffect(() => {
-    try { localStorage.setItem(SAVE,JSON.stringify({selectedIds, participantMode, teamsCount, assignments, difficulty, outRule, bullRule, scoreInputMethod:method, botLevel, randomOrder, playerDartSets})); } catch {}
+    try { gameStorage.setItem(SAVE,JSON.stringify({selectedIds, participantMode, teamsCount, assignments, difficulty, outRule, bullRule, scoreInputMethod:method, botLevel, randomOrder, playerDartSets})); } catch {}
   },[selectedIds,participantMode,teamsCount,assignments,difficulty,outRule,bullRule,method,botLevel,randomOrder,playerDartSets]);
 
   const options = (label:string,value:string,setter:(v:any)=>void,list:{value:string;label:string}[],help?:string) => <label className="spider-field"><span>{label}{help && <small title={help} aria-label={help}>ⓘ</small>}</span><select value={value} onChange={e=>setter(e.target.value)}>{list.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>;

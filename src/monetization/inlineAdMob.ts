@@ -1,3 +1,4 @@
+import { isKidsRouteActive } from "../kids/routePrivacy";
 import { getAdMobBannerId, getAdMobRuntimeConfig } from "./adMobConfig";
 import { ensureNativeAdMobReady } from "./nativeAdMob";
 import { canRequestBannerAds, getVerifiedAdFreeState, loadMonetizationPrefs, subscribeMonetizationPrefs, subscribeVerifiedEntitlements } from "./prefs";
@@ -247,7 +248,7 @@ let guardInstalled = false;
 async function syncInlineAdsPolicy(): Promise<void> {
   const plugin = getPlugin();
   if (!plugin) return;
-  const allowed = canRequestBannerAds(loadMonetizationPrefs());
+  const allowed = !isKidsRouteActive() && canRequestBannerAds(loadMonetizationPrefs());
   try { await plugin.setAdsAllowed({ allowed }); } catch {}
   if (!allowed) {
     for (const slotId of slotEpochs.keys()) invalidateSlot(slotId);
@@ -260,12 +261,13 @@ function ensureInlineAdsPolicyGuard(): void {
   guardInstalled = true;
   subscribeMonetizationPrefs(() => { void syncInlineAdsPolicy(); });
   subscribeVerifiedEntitlements(() => { void syncInlineAdsPolicy(); });
+  window.addEventListener("msc:route-change", () => { void syncInlineAdsPolicy(); });
   void syncInlineAdsPolicy();
 }
 
 export function canUseInlineGoogleAds(): boolean {
   ensureInlineAdsPolicyGuard();
-  return isCapacitorNativeRuntime() && !!getPlugin();
+  return !isKidsRouteActive() && isCapacitorNativeRuntime() && !!getPlugin();
 }
 
 export async function showInlineGoogleAd(
@@ -275,7 +277,7 @@ export async function showInlineGoogleAd(
 ): Promise<boolean> {
   ensureInlineAdsPolicyGuard();
   slotPlacements.set(slotId, placement);
-  if (!canRequestBannerAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) {
+  if (isKidsRouteActive() || !canRequestBannerAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) {
     await hideInlineGoogleAd(slotId);
     return false;
   }
@@ -290,17 +292,17 @@ export async function showInlineGoogleAd(
   // rafales simultanées (HOME possède deux bannières) et les throttles/no-fill
   // aléatoires observés lors d'une navigation rapide entre les pages.
   return enqueueNativeLoad(async () => {
-    if (slotEpoch(slotId) !== requestedEpoch) return false;
-    if (!canRequestBannerAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) return false;
+    if (isKidsRouteActive() || slotEpoch(slotId) !== requestedEpoch) return false;
+    if (isKidsRouteActive() || !canRequestBannerAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) return false;
 
     const delay = Math.max(0, nextNativeLoadAt - Date.now());
     await wait(delay);
-    if (slotEpoch(slotId) !== requestedEpoch) return false;
-    if (!canRequestBannerAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) return false;
+    if (isKidsRouteActive() || slotEpoch(slotId) !== requestedEpoch) return false;
+    if (isKidsRouteActive() || !canRequestBannerAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) return false;
 
     const status = await ensureNativeAdMobReady();
     if (!status.canRequestAds || slotEpoch(slotId) !== requestedEpoch) return false;
-    if (!canRequestBannerAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) return false;
+    if (isKidsRouteActive() || !canRequestBannerAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) return false;
 
     const config = getAdMobRuntimeConfig();
     const adId = getAdMobBannerId(placement);
@@ -315,7 +317,7 @@ export async function showInlineGoogleAd(
         ...rect,
       }), NATIVE_LOAD_TIMEOUT_MS);
 
-      if (slotEpoch(slotId) !== requestedEpoch) {
+      if (isKidsRouteActive() || slotEpoch(slotId) !== requestedEpoch) {
         try { await plugin.hide({ slotId }); } catch {}
         return false;
       }
@@ -329,7 +331,7 @@ export async function showInlineGoogleAd(
 }
 
 export async function updateInlineGoogleAd(slotId: string, rect: InlineAdRect): Promise<void> {
-  if (!canRequestBannerAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) {
+  if (isKidsRouteActive() || !canRequestBannerAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) {
     await hideInlineGoogleAd(slotId);
     return;
   }

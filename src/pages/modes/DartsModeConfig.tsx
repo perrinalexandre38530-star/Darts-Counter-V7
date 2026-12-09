@@ -1,3 +1,4 @@
+import { gameStorage } from "../../lib/gameSlotStorage";
 // @ts-nocheck
 import NativeStartOrderConfig from '../../components/NativeStartOrderConfig';
 // =============================================================
@@ -31,7 +32,7 @@ export default function DartsModeConfig({ store, go, gameId, params }) {
   // ⚙️ restore previous config (if exists)
   const savedCfg = React.useMemo(() => {
     try {
-      const raw = localStorage.getItem(`dc_modecfg_${gameId}`);
+      const raw = gameStorage.getItem(`dc_modecfg_${gameId}`);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
@@ -110,7 +111,7 @@ export default function DartsModeConfig({ store, go, gameId, params }) {
       quickParty: isQuick,
       partyMode: isQuick ? "quick" : "arcade",
     };
-    if (!isQuick) { try { localStorage.setItem(`dc_modecfg_${gameId}`, JSON.stringify(cfg)); } catch {} }
+    if (!isQuick) { try { gameStorage.setItem(`dc_modecfg_${gameId}`, JSON.stringify(cfg)); } catch {} }
     if (!isQuick) { try { recordProfileUsageForMode(gameId || "darts_mode", selectedPlayers.map((p: any) => p.id)); } catch {} }
     go("darts_mode_play", { gameId, config: cfg });
   }

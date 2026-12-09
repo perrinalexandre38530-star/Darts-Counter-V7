@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
 import NativeStartOrderConfig from "../components/NativeStartOrderConfig";
 // =============================================================
 // CARGO — configuration guidée / complète
@@ -55,7 +56,7 @@ function interleaveTeams(ids: string[], assignments: Record<string,string>, team
 }
 
 function readSaved() {
-  try { const value = JSON.parse(localStorage.getItem(LS_KEY) || "null"); return value && typeof value === "object" ? value : {}; }
+  try { const value = JSON.parse(gameStorage.getItem(LS_KEY) || "null"); return value && typeof value === "object" ? value : {}; }
   catch { return {}; }
 }
 function unique(ids: any[]) { return Array.from(new Set((ids || []).map((id) => String(id || "").trim()).filter(Boolean))); }
@@ -88,7 +89,7 @@ export default function CargoConfig(props: any) {
   const profilePool = React.useMemo(() => [...humanProfiles, ...customBots], [humanProfiles, customBots]);
   const byId = React.useMemo(() => new Map(profilePool.map((p: any) => [String(p.id), p])), [profilePool]);
 
-  const [viewMode, setViewMode] = React.useState<"guided" | "complete">(() => localStorage.getItem("dc_cargo_config_view") === "complete" ? "complete" : "guided");
+  const [viewMode, setViewMode] = React.useState<"guided" | "complete">(() => gameStorage.getItem("dc_cargo_config_view") === "complete" ? "complete" : "guided");
   const [step, setStep] = React.useState(0);
   const steps = ["Participants", "Mission", "Séries", "Camion", "Résumé"];
   const [selectedIds, setSelectedIds] = React.useState<string[]>(unique(saved.selectedIds || []).slice(0, 12));
@@ -144,7 +145,7 @@ export default function CargoConfig(props: any) {
     setPlayerDartSets((prev) => Object.prototype.hasOwnProperty.call(prev, id) ? prev : ({ ...prev, [id]: x01MostUsedDartSetIdForProfile(id) || null }));
   }
   function handleDartSet(id: string, dartSetId: string | null) { setPlayerDartSets((prev) => ({ ...prev, [String(id)]: dartSetId || null })); }
-  function chooseView(next: "guided" | "complete") { setViewMode(next); try { localStorage.setItem("dc_cargo_config_view", next); } catch {} }
+  function chooseView(next: "guided" | "complete") { setViewMode(next); try { gameStorage.setItem("dc_cargo_config_view", next); } catch {} }
   function back() { if (typeof go === "function") go("games"); }
 
   const selectedItems = selectedIds.map((id) => byId.get(id)).filter(Boolean);
@@ -209,7 +210,7 @@ export default function CargoConfig(props: any) {
       truckCapacity, targetWeight, overloadRule, bullRule, dbullRule, fragileRate, urgentRate,
       randomOrder, scoreInputMethod,
     });
-    try { localStorage.setItem(LS_KEY, JSON.stringify({ ...payload, botsPanel, participantFormat })); } catch {}
+    try { gameStorage.setItem(LS_KEY, JSON.stringify({ ...payload, botsPanel, participantFormat })); } catch {}
     try { recordProfileUsageForMode("cargo", ids); } catch {}
     if (typeof go === "function") go("cargo_play", payload);
   }

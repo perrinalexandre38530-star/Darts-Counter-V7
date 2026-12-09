@@ -1,3 +1,4 @@
+import { gameStorage } from "../../lib/gameSlotStorage";
 import { publishDartsRules, yn } from "../../awena/AwenaActiveDartsP14";
 // @ts-nocheck
 import NativeStartOrderConfig from "../../components/NativeStartOrderConfig";
@@ -140,7 +141,7 @@ function normalizeProfile(profile: any, isBot = false) {
 
 function readSaved(mode: NewDartsModeId) {
   try {
-    const parsed = JSON.parse(localStorage.getItem(`${LS_PREFIX}${mode}`) || "null");
+    const parsed = JSON.parse(gameStorage.getItem(`${LS_PREFIX}${mode}`) || "null");
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
@@ -148,7 +149,7 @@ function readSaved(mode: NewDartsModeId) {
 }
 
 function writeSaved(mode: NewDartsModeId, value: any) {
-  try { localStorage.setItem(`${LS_PREFIX}${mode}`, JSON.stringify(value)); } catch {}
+  try { gameStorage.setItem(`${LS_PREFIX}${mode}`, JSON.stringify(value)); } catch {}
 }
 
 function ptit1ConfigIsFrench() {

@@ -1,5 +1,7 @@
+import { createGameSlotSync } from "./gameSlotAccountSync";
+import { GAME_SLOT_DOCUMENT, GAME_SLOT_EVENT } from "./gameSlotStorage";
 import { createHistoryLiveSync } from "./historyLiveAccountSync";
-import { LIVE_HISTORY_DOCUMENT, LIVE_HISTORY_EVENT, liveRecord, stableLiveJSON } from "./historyLiveSyncPolicy";
+import { LIVE_HISTORY_DOCUMENT, LIVE_HISTORY_EVENT, liveRecord, stableLiveJSON, isGlobalLiveCandidate } from "./historyLiveSyncPolicy";
 import { readAccountLiveCheckpoint, applyAccountLiveCheckpoint } from "./historyV4";
 import { getX01CriticalCheckpoint } from "./x01CriticalCheckpoint";
 import { createDartsDraftAccountSync, DARTS_DRAFT_DOCUMENT } from "./dartsDraftAccountSync";
@@ -881,10 +883,37 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
         if(!data||data.length<200)break;
       }
       if(!liveAllowed())return;
-      for(const row of await History.listInProgress())if(["x01","killer","killer_progressive","gros_6"].includes(String(row.kind))&&!ids.has(String(row.id)))ids.set(String(row.id),0);
+      for(const row of await History.listInProgress())if(isGlobalLiveCandidate(row)&&!ids.has(String(row.id)))ids.set(String(row.id),0);
       for(const [id,revision] of ids){if(!liveAllowed())return;await p8b.sync(id,revision);}
     })().catch(error=>console.warn("[p8b-refresh]",error)).finally(()=>{p8bRefresh=null;});return p8bRefresh;
   };
+
+  const slotsAllowed=()=>liveAllowed();
+  // Never apply remote game/config state while a screen is editing it.
+  const slotsApplyAllowed=()=>slotsAllowed()&&["home","games","gameSelect","stats","statsHub","settings","babyfoot_menu","petanque_menu","pingpong_menu","molkky_menu","dice_menu","tossit_menu","foot_menu","petanque.menu"].includes(String((window as any).__mscActiveTab||""));
+  const p9slots=createGameSlotSync(userId,{
+    async index(){
+      const rows:any[]=[];
+      for(let offset=0;slotsAllowed();offset+=200){
+        const {data,error}=await supabase.from(TABLE).select("document_id,client_updated_at").eq("owner_user_id",userId).eq("document_type",GAME_SLOT_DOCUMENT).order("document_id").range(offset,offset+199);
+        if(error){noteSupabaseError(error,"p9-slot-index");throw error;}
+        rows.push(...(data||[]));if(!data||data.length<200)break;
+      }
+      return rows;
+    },
+    async read(id){
+      const {data,error}=await supabase.from(TABLE).select("document_id,payload,client_updated_at,updated_at,deleted_at").eq("owner_user_id",userId).eq("document_type",GAME_SLOT_DOCUMENT).eq("document_id",id).maybeSingle();
+      if(error){noteSupabaseError(error,"p9-slot-read");throw error;}return data as any;
+    },
+    async write(id,payload,previous){
+      if(!slotsAllowed())throw Error("P9_SCOPE_CHANGED");
+      const row={owner_user_id:userId,document_type:GAME_SLOT_DOCUMENT,document_id:id,payload,client_updated_at:Math.max(Date.now(),Number(previous?.client_updated_at||0)+1),deleted_at:null};
+      const query=supabase.from(TABLE);
+      const result=previous?await query.update(row as any).eq("owner_user_id",userId).eq("document_type",GAME_SLOT_DOCUMENT).eq("document_id",id).eq("client_updated_at",previous.client_updated_at).eq("updated_at",previous.updated_at).select("document_id,payload,client_updated_at,updated_at,deleted_at"):await query.insert(row as any).select("document_id,payload,client_updated_at,updated_at,deleted_at");
+      if(result.error){noteSupabaseError(result.error,"p9-slot-write");throw result.error;}
+      if(result.data?.length!==1)throw Error("P9_CONCURRENT_WRITE");return result.data[0] as any;
+    }
+  },slotsAllowed,slotsApplyAllowed,(key,state)=>emitStatus({state:`game-slot-${state}`,type:GAME_SLOT_DOCUMENT,id:key,userId,at:Date.now()}));
 
   const pushDocument = async (type: DocumentType, payload: any, id = DEFAULT_DOCUMENT_ID, explicitTs?: number): Promise<boolean> => {
     if (stopped || tableUnavailable || remotePaused() || remoteApplyDepth > 0) return false;
@@ -1528,7 +1557,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       .from(TABLE)
       .select("owner_user_id,document_type,document_id,client_updated_at,deleted_at,created_at,updated_at")
       .eq("owner_user_id", userId)
-      .neq("document_type", DOC.historyMatch).neq("document_type",LIVE_HISTORY_DOCUMENT);
+      .neq("document_type", DOC.historyMatch).neq("document_type",LIVE_HISTORY_DOCUMENT).neq("document_type",GAME_SLOT_DOCUMENT);
     if (error) {
       noteSupabaseError(error, "refresh");
       return;
@@ -1589,7 +1618,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const trainingReady = await syncP7();
     // Do not block account boot/history on a live-match conflict.
     void p8.all();
-    void refreshP8b();
+    void refreshP8b(); void p9slots.all();
     await syncScalarDocument(DOC.organizationWorkspace, loadOrganizationWorkspace(userId), applyOrganizationWorkspacePayload);
 
     if (!tableUnavailable && !remotePaused()) {
@@ -1709,7 +1738,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     if (!await syncP7()) emitStatus({state:"local-dirty",type:DOC.statsSources,reason:"p7-pending",userId});
     await pushDocument(DOC.organizationWorkspace, loadOrganizationWorkspace(userId), DEFAULT_DOCUMENT_ID, ts + 7);
     await forcePushHistoryReplacement();
-    if(!readAuthoritativeRestorePending(userId)) { await p8.all(); await refreshP8b(); }
+    if(!readAuthoritativeRestorePending(userId)) { await p8.all(); await refreshP8b(); await p9slots.all(); }
     emitStatus({ state: "synced", direction: "up", userId, reason, forced: true, at: Date.now() });
   };
 
@@ -1775,7 +1804,13 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const id=cleanId(detail?.id);
     if(id&&liveAllowed()&&!localTimers.has(`p8b:${id}`))scheduleLocalPush(`p8b:${id}`,()=>p8b.sync(id),5000);
   };
-  const onP8bRoute = () => { if(liveApplyAllowed())scheduleLocalPush("p8b:refresh",refreshP8b,700); };
+  const onP8bRoute = () => { if(liveApplyAllowed())scheduleLocalPush("p8b:refresh",refreshP8b,700); if(slotsApplyAllowed())scheduleLocalPush("p9:refresh",p9slots.all,700); };
+  const onP9Slot = (event:Event) => {
+    const detail=(event as CustomEvent)?.detail;
+    if(detail?.owner!==userId||detail.remote||!slotsAllowed()||!detail.key)return;
+    // Leading coalescing prevents continuous input from starving the outbox.
+    if(!localTimers.has(`p9:${detail.key}`))scheduleLocalPush(`p9:${detail.key}`,()=>p9slots.sync(detail.key),5000);
+  };
   const onP8DraftChanged = (event: Event) => {
     const detail=(event as CustomEvent)?.detail;
     if(detail?.scope!==userId || detail.remote || !isP8Mode(detail.mode))return;
@@ -1829,7 +1864,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     void (async () => {
       try {
         if (!remotePaused()) await refreshRemoteDocuments();
-        if (!remotePaused()) void refreshP8b();
+        if (!remotePaused()) { void refreshP8b(); void p9slots.all(); }
         if (!remotePaused() && Date.now() - lastHistoryAttempt >= 120_000) await bootstrapHistory();
       } catch (error) {
         console.warn("[account-sync] reconnect refresh failed", error);
@@ -1880,6 +1915,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   window.addEventListener(ACCOUNT_LOCAL_STORAGE_MUTATION_EVENT, onLocalStorageMutation as EventListener);
   window.addEventListener(DARTS_DRAFT_CHANGE_EVENT,onP8DraftChanged);
   window.addEventListener(LIVE_HISTORY_EVENT,onP8bCheckpoint);
+  window.addEventListener(GAME_SLOT_EVENT,onP9Slot);
   window.addEventListener("msc:route-change",onP8bRoute);
   window.addEventListener(ACCOUNT_HISTORY_LOCAL_CHANGE_EVENT, onHistoryChanged as EventListener);
   window.addEventListener(ACCOUNT_OWNED_SYNC_CYCLE_EVENT, onOrchestratedSyncCycle as EventListener);
@@ -1900,6 +1936,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
           const row = normalizeSyncRow(candidate, userId);
           if (!row) return;
           if (eventType === "DELETE") return; // physical absence is not an explicit tombstone
+          if(row.document_type===GAME_SLOT_DOCUMENT){scheduleLocalPush(`p9remote:${row.document_id}`,()=>p9slots.syncId(row.document_id,undefined,Number(row.client_updated_at)),5000);return;}
           if(row.document_type===LIVE_HISTORY_DOCUMENT){scheduleLocalPush(`p8b:${row.document_id}`,()=>p8b.sync(row.document_id,Number(row.client_updated_at)),5000);return;}
           if(row.document_type===DARTS_DRAFT_DOCUMENT && isP8Mode(row.document_id)) { if(p8.needsSync(row.document_id,Number(row.client_updated_at))) scheduleLocalPush(`p8:${row.document_id}`,()=>p8.sync(row.document_id as DartsDraftMode),3500); return; }
           if (isP3(row.document_type) && row.document_id === DEFAULT_DOCUMENT_ID) {
@@ -1956,6 +1993,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     stopped = true;
     p8.stop();
     p8b.stop();
+    p9slots.stop();
     stopCompetitionSync();
     stopPrivateMediaSync();
     for (const timer of localTimers.values()) window.clearTimeout(timer);
@@ -1971,6 +2009,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     window.removeEventListener(ACCOUNT_LOCAL_STORAGE_MUTATION_EVENT, onLocalStorageMutation as EventListener);
     window.removeEventListener(DARTS_DRAFT_CHANGE_EVENT,onP8DraftChanged);
     window.removeEventListener(LIVE_HISTORY_EVENT,onP8bCheckpoint);
+    window.removeEventListener(GAME_SLOT_EVENT,onP9Slot);
     window.removeEventListener("msc:route-change",onP8bRoute);
     window.removeEventListener(ACCOUNT_HISTORY_LOCAL_CHANGE_EVENT, onHistoryChanged as EventListener);
     window.removeEventListener(ACCOUNT_OWNED_SYNC_CYCLE_EVENT, onOrchestratedSyncCycle as EventListener);

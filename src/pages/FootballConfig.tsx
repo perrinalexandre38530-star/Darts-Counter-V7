@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
 import NativeStartOrderConfig from "../components/NativeStartOrderConfig";
 // =============================================================
 // DARTS FOOTBALL — configuration guidée claire et progressive
@@ -57,7 +58,7 @@ const SOFT = "#aeb8c9";
 
 function readSaved() {
   try {
-    const parsed = JSON.parse(localStorage.getItem(LS_KEY) || "null");
+    const parsed = JSON.parse(gameStorage.getItem(LS_KEY) || "null");
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
@@ -183,7 +184,7 @@ export default function FootballConfig(props: any) {
     return [first, second].filter(Boolean);
   }, []);
 
-  const [viewMode, setViewMode] = React.useState<"guided" | "complete">(() => localStorage.getItem(VIEW_KEY) === "complete" ? "complete" : "guided");
+  const [viewMode, setViewMode] = React.useState<"guided" | "complete">(() => gameStorage.getItem(VIEW_KEY) === "complete" ? "complete" : "guided");
   const [step, setStep] = React.useState(0);
   const steps = ["Mode", "Style", "Participants", "Format", "Gameplay", "Saisie", "Résumé"];
   const [participantMode, setParticipantMode] = React.useState<FootballParticipantMode>(initial.participantMode);
@@ -228,7 +229,7 @@ export default function FootballConfig(props: any) {
 
   function chooseView(next: "guided" | "complete") {
     setViewMode(next);
-    try { localStorage.setItem(VIEW_KEY, next); } catch {}
+    try { gameStorage.setItem(VIEW_KEY, next); } catch {}
   }
 
   function togglePlayer(idRaw: string) {
@@ -355,7 +356,7 @@ export default function FootballConfig(props: any) {
     if (!valid) return;
     const payload = buildPayload();
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify({ ...payload, selectedTeamIds, botPanel }));
+      gameStorage.setItem(LS_KEY, JSON.stringify({ ...payload, selectedTeamIds, botPanel }));
       recordProfileUsageForMode("football", effectivePlayerIds);
     } catch {}
     if (typeof go === "function") go("football_play", { config: payload });

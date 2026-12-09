@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
 import NativeStartOrderConfig from "../components/NativeStartOrderConfig";
 // =============================================================
 // LOTERIE — configuration V5
@@ -127,7 +128,7 @@ function loadUserBots(): BotLite[] {
 }
 function readSavedConfig() {
   try {
-    const parsed = JSON.parse(localStorage.getItem(LS_CFG_KEY) || "null");
+    const parsed = JSON.parse(gameStorage.getItem(LS_CFG_KEY) || "null");
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
@@ -231,7 +232,7 @@ export default function LoterieConfig(props: any) {
   const accent2 = theme?.accent2 || theme?.accent1 || PINK;
 
   const [configViewMode, setConfigViewMode] = React.useState<ConfigViewMode>(() => {
-    try { return localStorage.getItem("dc_loterie_config_view_mode") === "complete" ? "complete" : "guided"; }
+    try { return gameStorage.getItem("dc_loterie_config_view_mode") === "complete" ? "complete" : "guided"; }
     catch { return "guided"; }
   });
   const [guidedStep, setGuidedStep] = React.useState(0);
@@ -301,7 +302,7 @@ export default function LoterieConfig(props: any) {
 
   React.useEffect(() => {
     try {
-      localStorage.setItem(LS_CFG_KEY, JSON.stringify({
+      gameStorage.setItem(LS_CFG_KEY, JSON.stringify({
         participantMode, teamsSourceMode, selectedIds, teamAssignments, selectedStoredTeamIds,
         selectedBotTeamIds, savedTeamMemberSelections, botsPanelEnabled, botTeamsPanelEnabled,
         variant, level, autoMode, volleyMode, expressTarget, expressAttempts, missEndsTurn, revealMode, showRemainingNumbers, cardsPerPlayer, cellsPerCard,
@@ -692,7 +693,7 @@ export default function LoterieConfig(props: any) {
 
   function selectConfigViewMode(mode: ConfigViewMode) {
     setConfigViewMode(mode);
-    try { localStorage.setItem("dc_loterie_config_view_mode", mode); } catch {}
+    try { gameStorage.setItem("dc_loterie_config_view_mode", mode); } catch {}
   }
 
   function backToGames() {

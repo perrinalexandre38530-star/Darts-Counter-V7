@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
 import NativeStartOrderConfig from '../components/NativeStartOrderConfig';
 import React from "react";
 import BackDot from "../components/BackDot";
@@ -72,7 +73,7 @@ function loadUserBots() {
 
 function loadSavedState(): SavedState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = gameStorage.getItem(STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return {};
@@ -273,7 +274,7 @@ export default function SuperBullConfig(props: any) {
 
   React.useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      gameStorage.setItem(STORAGE_KEY, JSON.stringify({
         entryMode,
         quick: quickCfg,
         arcade: {
@@ -315,7 +316,7 @@ export default function SuperBullConfig(props: any) {
   const start = React.useCallback(() => {
     const cfg = entryMode === "quick" ? quickCfg : arcadeCfg;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      gameStorage.setItem(STORAGE_KEY, JSON.stringify({
         entryMode,
         quick: quickCfg,
         arcade: {

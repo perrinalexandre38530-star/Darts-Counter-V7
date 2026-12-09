@@ -1,3 +1,4 @@
+import { isKidsRouteActive } from "../kids/routePrivacy";
 import { ADMOB_ANDROID_GOOGLE_TEST_UNITS, getAdMobRuntimeConfig } from "./adMobConfig";
 import { isCapacitorNativeRuntime } from "../lib/nativePlatform";
 import { canRequestPaidAds, getVerifiedAdFreeState, loadMonetizationPrefs } from "./prefs";
@@ -163,7 +164,7 @@ async function performInitialization(): Promise<NativeAdMobStatus> {
     }
 
     let consent = await plugin.requestConsentInfo(consentOptions);
-    if (!consent?.canRequestAds && consent?.isConsentFormAvailable) {
+    if (!isKidsRouteActive() && !consent?.canRequestAds && consent?.isConsentFormAvailable) {
       consent = await plugin.showConsentForm();
     }
 
@@ -216,6 +217,7 @@ export async function showNativePrivacyOptions(): Promise<boolean> {
 }
 
 export async function preloadNativeInterstitial(forceGoogleTest = false): Promise<boolean> {
+  if (isKidsRouteActive()) return false;
   if (!forceGoogleTest && (!canRequestPaidAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active)) {
     clearInterstitialCache();
     return false;
@@ -258,6 +260,7 @@ export async function preloadNativeInterstitial(forceGoogleTest = false): Promis
 }
 
 export async function showNativeInterstitial(forceGoogleTest = false): Promise<boolean> {
+  if (isKidsRouteActive()) return false;
   if (!forceGoogleTest && (!canRequestPaidAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active)) {
     clearInterstitialCache();
     return false;
@@ -271,7 +274,7 @@ export async function showNativeInterstitial(forceGoogleTest = false): Promise<b
   const key = fullscreenKey(adId, forceGoogleTest || config.testMode);
 
   const prepared = interstitialPreparedKey === key || await preloadNativeInterstitial(forceGoogleTest);
-  if (!prepared) return false;
+  if (!prepared || isKidsRouteActive()) return false;
   if (!forceGoogleTest && (!canRequestPaidAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active)) {
     clearInterstitialCache();
     return false;
@@ -288,6 +291,7 @@ export async function showNativeInterstitial(forceGoogleTest = false): Promise<b
 }
 
 export async function preloadNativeRewarded(forceGoogleTest = false): Promise<boolean> {
+  if (isKidsRouteActive()) return false;
   if (!forceGoogleTest && (!canRequestPaidAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active)) {
     clearRewardedCache();
     return false;
@@ -330,6 +334,7 @@ export async function preloadNativeRewarded(forceGoogleTest = false): Promise<bo
 }
 
 export async function showNativeRewarded(forceGoogleTest = false): Promise<any | null> {
+  if (isKidsRouteActive()) return null;
   if (!forceGoogleTest && (!canRequestPaidAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active)) {
     clearRewardedCache();
     return null;
@@ -343,7 +348,7 @@ export async function showNativeRewarded(forceGoogleTest = false): Promise<any |
   const key = fullscreenKey(adId, forceGoogleTest || config.testMode);
 
   const prepared = rewardedPreparedKey === key || await preloadNativeRewarded(forceGoogleTest);
-  if (!prepared) return null;
+  if (!prepared || isKidsRouteActive()) return null;
   if (!forceGoogleTest && (!canRequestPaidAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active)) {
     clearRewardedCache();
     return null;

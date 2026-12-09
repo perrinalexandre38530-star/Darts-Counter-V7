@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {makeCalibration,zoneFromPoints,ZONE_KEYS,type Zone,type ZoneKey} from '../src/lib/matchConnect/bridgeCalibration';
+const zones=Object.fromEntries(ZONE_KEYS.map((k,i)=>[k,[i*1500,100,i*1500+1000,1000]])) as Record<ZoneKey,Zone>;
+const layout={width:1000,height:500,zones};
+assert.deepEqual(zoneFromPoints([2000,3000],[1000,1000]),[1000,1000,2000,3000]);
+assert.deepEqual(zoneFromPoints([-1,10001],[1,200]),[0,200,1,10000]);
+assert.equal(makeCalibration(layout,['Nico','Thomas'],5,501).startScore,501);
+assert.throws(()=>makeCalibration(layout,['Nico','NICO'],5,501));
+assert.throws(()=>makeCalibration(layout,['Nico','Thomas'],4,501));
+assert.throws(()=>makeCalibration({...layout,zones:{...zones,nameB:zones.nameA}},['Nico','Thomas'],5,501));
+assert.throws(()=>makeCalibration({...layout,zones:{...zones,nameA:[0,0,10,10]}},['Nico','Thomas'],5,501));
+console.log('P8C.3B calibration geometry: 7 checks OK');

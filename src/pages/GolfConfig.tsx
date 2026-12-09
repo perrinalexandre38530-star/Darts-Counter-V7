@@ -1,3 +1,4 @@
+import { gameStorage } from "../lib/gameSlotStorage";
 import MssKillerBooleanToggle from "../components/config/MssKillerBooleanToggle";
 import MssGuidedAudioPanel from "../components/config/MssGuidedAudioPanel";
 import { MssGolfInputMethodSelector, MssGolfAwenaTip } from "../components/config/MssGolfInputAndTips";
@@ -316,7 +317,7 @@ export default function GolfConfig(props: any) {
   // Load config LS
   const [selectedIds, setSelectedIds] = React.useState<string[]>(() => {
     try {
-      const raw = localStorage.getItem(LS_CFG_KEY);
+      const raw = gameStorage.getItem(LS_CFG_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed?.selectedIds)) return parsed.selectedIds.slice(0, 8);
@@ -327,7 +328,7 @@ export default function GolfConfig(props: any) {
 
   React.useEffect(() => {
     try {
-      const raw = localStorage.getItem(LS_CFG_KEY);
+      const raw = gameStorage.getItem(LS_CFG_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw);
 
@@ -360,7 +361,7 @@ export default function GolfConfig(props: any) {
   // Persist
   React.useEffect(() => {
     try {
-      localStorage.setItem(
+      gameStorage.setItem(
         LS_CFG_KEY,
         JSON.stringify({
           selectedIds,

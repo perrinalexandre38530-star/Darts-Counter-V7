@@ -1,5 +1,6 @@
-import { publishDartsRules, entryExit, formatVictory } from "../awena/AwenaActiveDartsP14";
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
+import { publishDartsRules, entryExit, formatVictory } from "../awena/AwenaActiveDartsP14";
 import React from "react";
 import { quickPartyAvatar } from "../lib/quickPartyAvatars";
 import type { X01ConfigV3 } from "../types/x01v3";
@@ -57,7 +58,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
   React.useEffect(() => publishDartsRules({route:'x01_config_v3',mode:'x01',title:'X01 — Partie rapide',summary:`Pars de ${startScore} points et atteins exactement zéro. Sortie : ${entryExit(outMode)}.`,lines:[`Score : ${startScore}`,`Entrée : ${entryExit(inMode)}`,`Sortie : ${entryExit(outMode)}`,`Format : ${mode}`,`Manches : ${formatVictory(legVictoryMode,legVictoryTarget)}`,`Sets : ${formatVictory(setVictoryMode,setVictoryTarget)}`,`Départ : ${serveMode}`]}),[startScore,inMode,outMode,mode,legVictoryMode,legVictoryTarget,setVictoryMode,setVictoryTarget,serveMode]);
   React.useEffect(() => {
     try {
-      const raw = localStorage.getItem(LS_KEY);
+      const raw = gameStorage.getItem(LS_KEY);
       if (!raw) return;
       const v = JSON.parse(raw);
       if (["duel", "teams", "multi"].includes(v?.mode)) setMode(v.mode);
@@ -178,7 +179,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
     };
 
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify({
+      gameStorage.setItem(LS_KEY, JSON.stringify({
         mode, multiCount, startScore, inMode, outMode, serveMode,
         legVictoryMode, legVictoryTarget, setVictoryMode, setVictoryTarget,
         // Pour une éventuelle ancienne version encore déployée.

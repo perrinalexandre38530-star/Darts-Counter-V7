@@ -1,3 +1,4 @@
+import { gameStorage } from "../lib/gameSlotStorage";
 // ============================================
 // src/pages/DepartementsPlay.tsx
 // TERRITORIES (Départements / Pays) — PLAY
@@ -2164,7 +2165,7 @@ export default function DepartementsPlay(props: any) {
     | null =
     (props?.params?.config as TerritoriesConfigPayload) ||
     (props?.config as TerritoriesConfigPayload) ||
-    safeParse<TerritoriesConfigPayload>(localStorage.getItem("dc_modecfg_departements"));
+    safeParse<TerritoriesConfigPayload>(gameStorage.getItem("dc_modecfg_departements"));
 
   const effectiveCfg: TerritoriesConfigPayload = cfg || {
     players: 2,

@@ -1,3 +1,4 @@
+import { gameStorage } from "./gameSlotStorage";
 // =============================================================
 // src/lib/pingpongStore.ts
 // Ping-Pong (LOCAL ONLY)
@@ -191,7 +192,7 @@ export function newPingPongState(partial?: Partial<PingPongState>): PingPongStat
 
 export function loadPingPongState(): PingPongState {
   try {
-    const raw = localStorage.getItem(LS_KEY);
+    const raw = gameStorage.getItem(LS_KEY);
     if (!raw) return newPingPongState();
     const parsed = JSON.parse(raw);
 
@@ -277,7 +278,7 @@ export function loadPingPongState(): PingPongState {
 
 export function savePingPongState(st: PingPongState) {
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify(st));
+    gameStorage.setItem(LS_KEY, JSON.stringify(st));
   } catch {}
 }
 

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
 import NativeStartOrderConfig from "../components/NativeStartOrderConfig";
 // =============================================================
 // HALVE-IT — configuration complète / guidée
@@ -68,7 +69,7 @@ function loadUserBots(): BotLite[] {
   } catch { return []; }
 }
 function isBotLike(profile: any) { return Boolean(profile?.isBot || profile?.bot || profile?.type === "bot" || profile?.kind === "bot" || profile?.botLevel); }
-function readSavedConfig() { try { const parsed = JSON.parse(localStorage.getItem(LS_CFG_KEY) || "null"); return parsed && typeof parsed === "object" ? parsed : {}; } catch { return {}; } }
+function readSavedConfig() { try { const parsed = JSON.parse(gameStorage.getItem(LS_CFG_KEY) || "null"); return parsed && typeof parsed === "object" ? parsed : {}; } catch { return {}; } }
 function teamBaseId(value: any) { return String(value?.baseTeamId || value?.sourceTeamId || value?.id || value || "").split("__slot_")[0]; }
 function teamSuffix(index: number) { const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"; return index < letters.length ? letters[index] : `#${index + 1}`; }
 function uniqueIds(ids: any[]) { return Array.from(new Set((ids || []).map((id) => String(id || "").trim()).filter(Boolean))); }
@@ -112,11 +113,11 @@ export default function HalveItConfig(props: any) {
   const primarySoft = theme?.primarySoft || `${primary}20`;
   const themeTextSoft = theme?.textSoft || "#aeb2d3";
 
-  const [configViewMode, setConfigViewMode] = React.useState<"guided" | "complete">(() => { try { return localStorage.getItem("dc_halveit_config_view_mode") === "complete" ? "complete" : "guided"; } catch { return "guided"; } });
+  const [configViewMode, setConfigViewMode] = React.useState<"guided" | "complete">(() => { try { return gameStorage.getItem("dc_halveit_config_view_mode") === "complete" ? "complete" : "guided"; } catch { return "guided"; } });
   const [guidedStep, setGuidedStep] = React.useState(0);
   const guidedSteps = ["Participants", "Parcours", "Règles", "Saisie", "Résumé"];
   const guidedMaxStep = guidedSteps.length - 1;
-  const selectConfigViewMode = React.useCallback((mode: "guided" | "complete") => { setConfigViewMode(mode); try { localStorage.setItem("dc_halveit_config_view_mode", mode); } catch {} }, []);
+  const selectConfigViewMode = React.useCallback((mode: "guided" | "complete") => { setConfigViewMode(mode); try { gameStorage.setItem("dc_halveit_config_view_mode", mode); } catch {} }, []);
 
   const storeProfiles: any[] = Array.isArray(store?.profiles) ? store.profiles : [];
   const humanProfiles = React.useMemo(() => storeProfiles.filter((p) => !isBotLike(p)), [storeProfiles]);
@@ -153,7 +154,7 @@ export default function HalveItConfig(props: any) {
   React.useEffect(() => { if (!selectedIds.length && humanProfiles.length) setSelectedIds(humanProfiles.slice(0, Math.min(2, humanProfiles.length)).map((p) => String(p.id))); }, [humanProfiles, selectedIds.length]);
   React.useEffect(() => {
     // Ne jamais écraser les préférences HALVE-IT en préparant SPLIT SCORE.
-    if (!isSplitScore) try { localStorage.setItem(LS_CFG_KEY, JSON.stringify({ participantMode, teamsSourceMode, selectedIds, teamAssignments, selectedStoredTeamIds, savedTeamMemberSelections, botsPanelEnabled, botTeamsPanelEnabled, botLevel, sequencePreset, startMode, fixedStartingScore, rounding, randomOrder, scoreInputMethod, playerDartSets })); } catch {}
+    if (!isSplitScore) try { gameStorage.setItem(LS_CFG_KEY, JSON.stringify({ participantMode, teamsSourceMode, selectedIds, teamAssignments, selectedStoredTeamIds, savedTeamMemberSelections, botsPanelEnabled, botTeamsPanelEnabled, botLevel, sequencePreset, startMode, fixedStartingScore, rounding, randomOrder, scoreInputMethod, playerDartSets })); } catch {}
   }, [isSplitScore, participantMode, teamsSourceMode, selectedIds, teamAssignments, selectedStoredTeamIds, selectedBotTeamIds, savedTeamMemberSelections, botsPanelEnabled, botTeamsPanelEnabled, botLevel, sequencePreset, startMode, fixedStartingScore, rounding, randomOrder, scoreInputMethod, playerDartSets]);
 
   const allProfiles = React.useMemo(() => [...humanProfiles, ...botProfiles.map((bot) => ({ ...bot, isBot: true }))], [humanProfiles, botProfiles]);

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
 import NativeStartOrderConfig from "../components/NativeStartOrderConfig";
 // =============================================================
 // SHOOTER — configuration complète / guidée
@@ -64,7 +65,7 @@ function loadUserBots(): BotLite[] {
   } catch { return []; }
 }
 function isBotLike(profile: any) { return Boolean(profile?.isBot || profile?.bot || profile?.type === "bot" || profile?.kind === "bot" || profile?.botLevel); }
-function readSavedConfig() { try { const parsed = JSON.parse(localStorage.getItem(LS_CFG_KEY) || "null"); return parsed && typeof parsed === "object" ? parsed : {}; } catch { return {}; } }
+function readSavedConfig() { try { const parsed = JSON.parse(gameStorage.getItem(LS_CFG_KEY) || "null"); return parsed && typeof parsed === "object" ? parsed : {}; } catch { return {}; } }
 function teamBaseId(value: any) { return String(value?.baseTeamId || value?.sourceTeamId || value?.id || value || "").split("__slot_")[0]; }
 function teamSuffix(index: number) { const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"; return index < letters.length ? letters[index] : `#${index + 1}`; }
 function uniqueIds(ids: any[]) { return Array.from(new Set((ids || []).map((id) => String(id || "").trim()).filter(Boolean))); }
@@ -110,11 +111,11 @@ export default function ShooterConfig(props: any) {
   const primarySoft = theme?.primarySoft || `${primary}20`;
   const themeTextSoft = theme?.textSoft || "#aeb2d3";
 
-  const [configViewMode, setConfigViewMode] = React.useState<"guided" | "complete">(() => { try { return localStorage.getItem("dc_shooter_config_view_mode") === "complete" ? "complete" : "guided"; } catch { return "guided"; } });
+  const [configViewMode, setConfigViewMode] = React.useState<"guided" | "complete">(() => { try { return gameStorage.getItem("dc_shooter_config_view_mode") === "complete" ? "complete" : "guided"; } catch { return "guided"; } });
   const [guidedStep, setGuidedStep] = React.useState(0);
   const guidedSteps = ["Participants", "Parcours", "Règles", "Saisie", "Résumé"];
   const guidedMaxStep = guidedSteps.length - 1;
-  const selectConfigViewMode = React.useCallback((mode: "guided" | "complete") => { setConfigViewMode(mode); try { localStorage.setItem("dc_shooter_config_view_mode", mode); } catch {} }, []);
+  const selectConfigViewMode = React.useCallback((mode: "guided" | "complete") => { setConfigViewMode(mode); try { gameStorage.setItem("dc_shooter_config_view_mode", mode); } catch {} }, []);
 
   const storeProfiles: any[] = Array.isArray(store?.profiles) ? store.profiles : [];
   const humanProfiles = React.useMemo(() => storeProfiles.filter((p) => !isBotLike(p)), [storeProfiles]);
@@ -150,7 +151,7 @@ export default function ShooterConfig(props: any) {
   React.useEffect(() => { if (!selectedIds.length && humanProfiles.length) setSelectedIds(humanProfiles.slice(0, Math.min(2, humanProfiles.length)).map((p) => String(p.id))); }, [humanProfiles, selectedIds.length]);
   React.useEffect(() => { if (hitZone === "triple" && includeBull) setIncludeBull(false); }, [hitZone, includeBull]);
   React.useEffect(() => {
-    try { localStorage.setItem(LS_CFG_KEY, JSON.stringify({ participantMode, teamsSourceMode, selectedIds, teamAssignments, selectedStoredTeamIds, selectedBotTeamIds, savedTeamMemberSelections, botsPanelEnabled, botTeamsPanelEnabled, botLevel, sequencePreset, randomTargetCount, includeBull, hitZone, marksToClear, maxRounds, penaltyRule, randomOrder, scoreInputMethod, playerDartSets })); } catch {}
+    try { gameStorage.setItem(LS_CFG_KEY, JSON.stringify({ participantMode, teamsSourceMode, selectedIds, teamAssignments, selectedStoredTeamIds, selectedBotTeamIds, savedTeamMemberSelections, botsPanelEnabled, botTeamsPanelEnabled, botLevel, sequencePreset, randomTargetCount, includeBull, hitZone, marksToClear, maxRounds, penaltyRule, randomOrder, scoreInputMethod, playerDartSets })); } catch {}
   }, [participantMode, teamsSourceMode, selectedIds, teamAssignments, selectedStoredTeamIds, selectedBotTeamIds, savedTeamMemberSelections, botsPanelEnabled, botTeamsPanelEnabled, botLevel, sequencePreset, randomTargetCount, includeBull, hitZone, marksToClear, maxRounds, penaltyRule, randomOrder, scoreInputMethod, playerDartSets]);
 
   const allProfiles = React.useMemo(() => [...humanProfiles, ...botProfiles.map((bot) => ({ ...bot, isBot: true }))], [humanProfiles, botProfiles]);

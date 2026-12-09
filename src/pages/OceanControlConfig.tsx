@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
 import NativeStartOrderConfig from "../components/NativeStartOrderConfig";
 // =============================================================
 // OCEAN CONTROL — configuration guidée / complète
@@ -47,7 +48,7 @@ const RED = "#ff6573";
 const SOFT = "#aab4c7";
 
 function readSaved() {
-  try { const value = JSON.parse(localStorage.getItem(LS_KEY) || "null"); return value && typeof value === "object" ? value : {}; }
+  try { const value = JSON.parse(gameStorage.getItem(LS_KEY) || "null"); return value && typeof value === "object" ? value : {}; }
   catch { return {}; }
 }
 function unique(ids: any[]) { return Array.from(new Set((ids || []).map((id) => String(id || "").trim()).filter(Boolean))); }
@@ -83,7 +84,7 @@ export default function OceanControlConfig(props: any) {
   const profilePool = React.useMemo(() => [...humanProfiles, ...customBots], [humanProfiles, customBots]);
   const byId = React.useMemo(() => new Map(profilePool.map((p: any) => [String(p.id), p])), [profilePool]);
 
-  const [viewMode, setViewMode] = React.useState<"guided" | "complete">(() => localStorage.getItem(VIEW_KEY) === "complete" ? "complete" : "guided");
+  const [viewMode, setViewMode] = React.useState<"guided" | "complete">(() => gameStorage.getItem(VIEW_KEY) === "complete" ? "complete" : "guided");
   const [step, setStep] = React.useState(0);
   const steps = ["Flotte", "Commandants", "Armes", "Bataille", "Résumé"];
   const [selectedIds, setSelectedIds] = React.useState<string[]>(unique(saved.selectedIds || []).slice(0, 8));
@@ -122,7 +123,7 @@ export default function OceanControlConfig(props: any) {
     setSelectedTeamIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= 2 ? prev : [...prev, id]);
   }
   function handleDartSet(id: string, dartSetId: string | null) { setPlayerDartSets((prev) => ({ ...prev, [String(id)]: dartSetId || null })); }
-  function chooseView(next: "guided" | "complete") { setViewMode(next); try { localStorage.setItem(VIEW_KEY, next); } catch {} }
+  function chooseView(next: "guided" | "complete") { setViewMode(next); try { gameStorage.setItem(VIEW_KEY, next); } catch {} }
   function back() { if (typeof go === "function") go("games"); }
   function applyMissionPreset(kind: "quick" | "tactical" | "admiral") {
     if (kind === "quick") {
@@ -169,7 +170,7 @@ export default function OceanControlConfig(props: any) {
       fleetPreset, winsNeeded, dartsPerTurn: 3, sonarEnabled, dbullStrikeEnabled, duplicateConsumesDart,
       randomOrder, scoreInputMethod, sfxEnabled,
     });
-    try { localStorage.setItem(LS_KEY, JSON.stringify({ ...payload, botsPanel, selectedTeamIds })); } catch {}
+    try { gameStorage.setItem(LS_KEY, JSON.stringify({ ...payload, botsPanel, selectedTeamIds })); } catch {}
     try { recordProfileUsageForMode("ocean_control", ids); } catch {}
     if (typeof go === "function") go("ocean_control_play", payload);
   }

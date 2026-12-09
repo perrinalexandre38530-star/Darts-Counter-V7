@@ -1,5 +1,6 @@
-import "./wave61/MexicainFiesta.css";
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
+import "./wave61/MexicainFiesta.css";
 import DartsQuickHeader, { DartsQuickIntro } from "../components/DartsQuickHeader";
 import NativeStartOrderConfig from "../components/NativeStartOrderConfig";
 import React from "react";
@@ -120,7 +121,7 @@ export default function Wave61SharedConfig(props: any) {
   const { lang } = useLang();
   const accent = preset.accent || theme?.primary || "#ffb13b";
   const key = `dc_wave61_cfg_${spec.id}`;
-  const saved = React.useMemo(() => { try { const parsed = JSON.parse(localStorage.getItem(key) || "null"); return parsed && typeof parsed === "object" ? parsed : {}; } catch { return {}; } }, [key]);
+  const saved = React.useMemo(() => { try { const parsed = JSON.parse(gameStorage.getItem(key) || "null"); return parsed && typeof parsed === "object" ? parsed : {}; } catch { return {}; } }, [key]);
   const dedicatedOptions: Wave61DedicatedOption[] = Array.isArray(props?.dedicatedOptions) ? props.dedicatedOptions : [];
   const dedicatedIntro = String(props?.dedicatedIntro || "");
   const dedicatedDefaults = React.useMemo(() => Object.fromEntries(dedicatedOptions.map((option) => [option.key, option.defaultValue])), [spec.id]);
@@ -232,7 +233,7 @@ export default function Wave61SharedConfig(props: any) {
   }, [humanProfiles.length, botProfiles.length]);
 
   React.useEffect(() => {
-    try { localStorage.setItem(key, JSON.stringify({ selectedIds, botsOpen, participantMode, teamAssignments, teamsSourceMode, selectedStoredTeamIds, botTeamsPanelEnabled, selectedBotTeamIds, savedTeamMemberSelections, difficulty, botLevel, rounds, goal, lives, randomOrder, scoreInputMethod, modeOptions, targetAdviceEnabled, awenaCommentaryEnabled, wave61SfxEnabled })); } catch {}
+    try { gameStorage.setItem(key, JSON.stringify({ selectedIds, botsOpen, participantMode, teamAssignments, teamsSourceMode, selectedStoredTeamIds, botTeamsPanelEnabled, selectedBotTeamIds, savedTeamMemberSelections, difficulty, botLevel, rounds, goal, lives, randomOrder, scoreInputMethod, modeOptions, targetAdviceEnabled, awenaCommentaryEnabled, wave61SfxEnabled })); } catch {}
   }, [key, selectedIds, botsOpen, participantMode, teamAssignments, teamsSourceMode, selectedStoredTeamIds, botTeamsPanelEnabled, selectedBotTeamIds, savedTeamMemberSelections, difficulty, botLevel, rounds, goal, lives, randomOrder, scoreInputMethod, modeOptions, targetAdviceEnabled, awenaCommentaryEnabled, wave61SfxEnabled]);
 
   function togglePlayer(rawId: any) {

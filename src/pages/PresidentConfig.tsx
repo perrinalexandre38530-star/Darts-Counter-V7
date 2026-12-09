@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
 // =============================================================
 // PRÉSIDENT — configuration guidée / complète
 // =============================================================
@@ -44,7 +45,7 @@ function loadUserBots(): BotLite[] {
     })).filter((bot: BotLite) => Boolean(bot.id));
   } catch { return []; }
 }
-function readSaved() { try { return JSON.parse(localStorage.getItem(LS_KEY) || "null") || {}; } catch { return {}; } }
+function readSaved() { try { return JSON.parse(gameStorage.getItem(LS_KEY) || "null") || {}; } catch { return {}; } }
 function shuffle<T>(items: T[]) { const out = [...items]; for (let i = out.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } return out; }
 
 function Rules({ color }: { color: string }) {
@@ -102,7 +103,7 @@ export default function PresidentConfig(props: any) {
   const [adviceLevel, setAdviceLevel] = React.useState<"off" | "light" | "full">(["off","light","full"].includes(saved.adviceLevel) ? saved.adviceLevel : "light");
   const [dartsPerAttempt, setDartsPerAttempt] = React.useState<1|2|3>(([1,2,3].includes(Number(saved.dartsPerAttempt)) ? Number(saved.dartsPerAttempt) : 3) as 1|2|3);
   const [scoreInputMethod, setScoreInputMethod] = React.useState<"keypad" | "dartboard">(saved.scoreInputMethod === "dartboard" ? "dartboard" : "keypad");
-  const [view, setView] = React.useState<"guided" | "complete">(() => { try { return localStorage.getItem("dc_president_config_view") === "complete" ? "complete" : "guided"; } catch { return "guided"; } });
+  const [view, setView] = React.useState<"guided" | "complete">(() => { try { return gameStorage.getItem("dc_president_config_view") === "complete" ? "complete" : "guided"; } catch { return "guided"; } });
   const [step, setStep] = React.useState(0);
   const steps = ["Participants", "Règne", "Variante", "Difficulté", "Résumé"];
 
@@ -114,7 +115,7 @@ export default function PresidentConfig(props: any) {
   }, []);
   React.useEffect(() => { if (!selectedIds.length && humanProfiles.length >= 3) setSelectedIds(humanProfiles.slice(0, 3).map((p) => String(p.id))); }, [humanProfiles, selectedIds.length]);
   React.useEffect(() => {
-    try { localStorage.setItem(LS_KEY, JSON.stringify({ selectedIds, playerDartSets, botsPanelEnabled, botLevel, rounds, handSize, deckCopies, variant, bullJoker, coupEtat, revolution, randomOrder, scoreInputMethod, difficulty, targetMode, selectionMode, adviceLevel, dartsPerAttempt })); } catch {}
+    try { gameStorage.setItem(LS_KEY, JSON.stringify({ selectedIds, playerDartSets, botsPanelEnabled, botLevel, rounds, handSize, deckCopies, variant, bullJoker, coupEtat, revolution, randomOrder, scoreInputMethod, difficulty, targetMode, selectionMode, adviceLevel, dartsPerAttempt })); } catch {}
   }, [selectedIds, playerDartSets, botsPanelEnabled, botLevel, rounds, handSize, deckCopies, variant, bullJoker, coupEtat, revolution, randomOrder, scoreInputMethod, difficulty, targetMode, selectionMode, adviceLevel, dartsPerAttempt]);
 
   const allProfiles = React.useMemo(() => [...humanProfiles, ...botProfiles.map((p) => ({ ...p, isBot: true }))], [humanProfiles, botProfiles]);
@@ -215,7 +216,7 @@ export default function PresidentConfig(props: any) {
   return <div style={{ minHeight: "100dvh", paddingBottom: 90, overflowX: "hidden" }}>
     <PageHeader difficultyGameId="president" tickerSrc={tickerPresident} tickerAlt="PRÉSIDENT" tickerFit="contain" tickerHeight={90} tickerEdgeFade="strong" tickerBottomGap={8} left={<BackDot onClick={back} color={primary} glow={`${primary}77`} title="Retour" />} right={<InfoDot title="Règles du Président" color={primary} glow={`${primary}77`} content={<Rules color={primary}/>} />} />
     <div style={{ padding: "8px 8px 0", maxWidth: 920, margin: "0 auto" }}>
-      <section style={{ ...card, border: `1px solid ${primary}68` }}><div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}><div><div style={{ color: primary, fontWeight: 1000, letterSpacing: 1 }}>CONFIGURATION PRÉSIDENT</div><div style={{ color: muted, fontSize: 10.5, marginTop: 4 }}>Main virtuelle · plis · hiérarchie · taxes</div></div><div style={{ display: "flex", gap: 7 }}><PillButton label="Guidée" active={view === "guided"} onClick={() => { setView("guided"); try { localStorage.setItem("dc_president_config_view", "guided"); } catch {} }} primary={primary} primarySoft={soft} /><PillButton label="Complète" active={view === "complete"} onClick={() => { setView("complete"); try { localStorage.setItem("dc_president_config_view", "complete"); } catch {} }} primary={primary} primarySoft={soft} /></div></div></section>
+      <section style={{ ...card, border: `1px solid ${primary}68` }}><div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}><div><div style={{ color: primary, fontWeight: 1000, letterSpacing: 1 }}>CONFIGURATION PRÉSIDENT</div><div style={{ color: muted, fontSize: 10.5, marginTop: 4 }}>Main virtuelle · plis · hiérarchie · taxes</div></div><div style={{ display: "flex", gap: 7 }}><PillButton label="Guidée" active={view === "guided"} onClick={() => { setView("guided"); try { gameStorage.setItem("dc_president_config_view", "guided"); } catch {} }} primary={primary} primarySoft={soft} /><PillButton label="Complète" active={view === "complete"} onClick={() => { setView("complete"); try { gameStorage.setItem("dc_president_config_view", "complete"); } catch {} }} primary={primary} primarySoft={soft} /></div></div></section>
 
       {view === "guided" ? <><section style={card}><div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}><div><b style={{ color: primary }}>Étape {step + 1}/{steps.length}</b><div style={{ color: muted, fontSize: 10.5 }}>{steps[step]}</div></div><div style={{ display: "flex", gap: 4 }}>{steps.map((s,i) => <button key={s} onClick={() => setStep(i)} style={{ width: 26, height: 26, borderRadius: 999, border: `1px solid ${i === step ? primary : "rgba(255,255,255,.1)"}`, background: i === step ? soft : "rgba(255,255,255,.03)", color: i === step ? primary : muted, fontWeight: 950 }}>{i+1}</button>)}</div></div><div style={{ height: 4, borderRadius: 999, background: "rgba(255,255,255,.08)", overflow: "hidden", marginTop: 10 }}><div style={{ height: "100%", width: `${((step+1)/steps.length)*100}%`, background: `linear-gradient(90deg,${primary},#fff0b2)` }} /></div></section>{blockByStep[step]}<div style={{ display: "flex", gap: 8, marginBottom: 12 }}><button disabled={step===0} onClick={() => setStep((s)=>Math.max(0,s-1))} style={{ flex: 1, height: 42, borderRadius: 999, border: "1px solid rgba(255,255,255,.12)", background: "rgba(255,255,255,.04)", color: step===0?"#555a72":"#fff", fontWeight: 950 }}>← Précédent</button><button disabled={step===steps.length-1} onClick={() => setStep((s)=>Math.min(steps.length-1,s+1))} style={{ flex: 1, height: 42, borderRadius: 999, border: `1px solid ${primary}`, background: soft, color: step===steps.length-1?"#555a72":primary, fontWeight: 950 }}>Suivant →</button></div></> : <>{participants}{reign}{chaos}{input}{summary}</>}
 

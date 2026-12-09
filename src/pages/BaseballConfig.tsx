@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
 import NativeStartOrderConfig from "../components/NativeStartOrderConfig";
 // =============================================================
 // BASEBALL DARTS — configuration complète
@@ -101,7 +102,7 @@ function isBotLike(profile: any) {
 
 function readSavedConfig() {
   try {
-    const parsed = JSON.parse(localStorage.getItem(LS_CFG_KEY) || "null");
+    const parsed = JSON.parse(gameStorage.getItem(LS_CFG_KEY) || "null");
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
@@ -165,7 +166,7 @@ export default function BaseballConfig(props: any) {
   const primarySoft = theme?.primarySoft || "rgba(66,214,255,.14)";
   const themeTextSoft = theme?.textSoft || "#aeb2d3";
   const [configViewMode, setConfigViewMode] = React.useState<"guided" | "complete">(() => {
-    try { return localStorage.getItem("dc_baseball_config_view_mode") === "complete" ? "complete" : "guided"; }
+    try { return gameStorage.getItem("dc_baseball_config_view_mode") === "complete" ? "complete" : "guided"; }
     catch { return "guided"; }
   });
   const [guidedStep, setGuidedStep] = React.useState(0);
@@ -173,7 +174,7 @@ export default function BaseballConfig(props: any) {
   const guidedMaxStep = guidedSteps.length - 1;
   const selectConfigViewMode = React.useCallback((mode: "guided" | "complete") => {
     setConfigViewMode(mode);
-    try { localStorage.setItem("dc_baseball_config_view_mode", mode); } catch {}
+    try { gameStorage.setItem("dc_baseball_config_view_mode", mode); } catch {}
   }, []);
   const storeProfiles: any[] = Array.isArray(store?.profiles) ? store.profiles : [];
   const humanProfiles = React.useMemo(() => storeProfiles.filter((profile) => !isBotLike(profile)), [storeProfiles]);
@@ -219,7 +220,7 @@ export default function BaseballConfig(props: any) {
 
   React.useEffect(() => {
     try {
-      localStorage.setItem(LS_CFG_KEY, JSON.stringify({
+      gameStorage.setItem(LS_CFG_KEY, JSON.stringify({
         participantMode, teamsSourceMode, selectedIds, teamAssignments, selectedStoredTeamIds,
         selectedBotTeamIds, savedTeamMemberSelections, botsPanelEnabled, botTeamsPanelEnabled,
         botLevel, innings, extraInnings, maxExtraInnings, seventhInningRule, gameVariant, bullTargetMode, bullBonusPoints, missEndsTurn, randomOrder,

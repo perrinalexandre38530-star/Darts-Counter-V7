@@ -1,3 +1,4 @@
+import { gameStorage } from "../../lib/gameSlotStorage";
 // @ts-nocheck
 // =============================================================
 // src/pages/modes/DartsModePlay.tsx
@@ -37,7 +38,7 @@ export default function DartsModePlay({ go, gameId, config }) {
   const mode = getModeById(gameId);
   const cfg = config ?? (() => {
     try {
-      return JSON.parse(localStorage.getItem(`dc_modecfg_${gameId}`) || "null");
+      return JSON.parse(gameStorage.getItem(`dc_modecfg_${gameId}`) || "null");
     } catch {
       return null;
     }

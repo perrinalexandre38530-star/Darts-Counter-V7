@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gameStorage } from "../lib/gameSlotStorage";
 import NativeStartOrderConfig from "../components/NativeStartOrderConfig";
 // =============================================================
 // DARTS FIREFIGHTER — CONFIGURATION V3
@@ -161,7 +162,7 @@ type StepKey = "mission" | "brigade" | "territory" | "ignition" | "propagation" 
 function readSaved() {
   for (const key of [LS_KEY, ...LEGACY_LS_KEYS]) {
     try {
-      const value = JSON.parse(localStorage.getItem(key) || "null");
+      const value = JSON.parse(gameStorage.getItem(key) || "null");
       if (value && typeof value === "object") return value;
     } catch {}
   }
@@ -456,7 +457,7 @@ export default function DartsFirefighterConfig(props: any) {
   const byId = React.useMemo(() => new Map(profilePool.map((p: any) => [String(p.id), p])), [profilePool]);
 
   const initialConfig = React.useMemo(() => normalizeDartsFirefighterConfig(saved), []);
-  const [viewMode, setViewMode] = React.useState<ViewMode>(() => localStorage.getItem(VIEW_KEY) === "complete" ? "complete" : "guided");
+  const [viewMode, setViewMode] = React.useState<ViewMode>(() => gameStorage.getItem(VIEW_KEY) === "complete" ? "complete" : "guided");
   const [stepIndex, setStepIndex] = React.useState(0);
   const [config, setConfig] = React.useState<any>(initialConfig);
   const [selectedIds, setSelectedIds] = React.useState<string[]>(unique(saved.selectedIds || initialConfig.selectedIds || []).slice(0, 8));
@@ -522,7 +523,7 @@ export default function DartsFirefighterConfig(props: any) {
 
   function chooseView(next: ViewMode) {
     setViewMode(next);
-    try { localStorage.setItem(VIEW_KEY, next); } catch {}
+    try { gameStorage.setItem(VIEW_KEY, next); } catch {}
   }
   function setField(key: string, value: any, markCustom = true) {
     setConfig((prev: any) => ({ ...prev, [key]: value, ...(markCustom ? { missionPreset: "custom" } : {}) }));
@@ -604,7 +605,7 @@ export default function DartsFirefighterConfig(props: any) {
     setShowExpert(false);
     setStepIndex(0);
     chooseView("guided");
-    try { localStorage.removeItem(LS_KEY); } catch {}
+    try { gameStorage.removeItem(LS_KEY); } catch {}
   }
 
   React.useEffect(() => {
@@ -652,7 +653,7 @@ export default function DartsFirefighterConfig(props: any) {
       botLevel,
       criticalLossEndsMission: config.objective === "protect_critical" ? true : config.criticalLossEndsMission,
     });
-    try { localStorage.setItem(LS_KEY, JSON.stringify({ ...payload, botsPanel, showExpert })); } catch {}
+    try { gameStorage.setItem(LS_KEY, JSON.stringify({ ...payload, botsPanel, showExpert })); } catch {}
     try { recordProfileUsageForMode("darts_firefighter", ids); } catch {}
     if (typeof go === "function") go("darts_firefighter_play", payload);
   }

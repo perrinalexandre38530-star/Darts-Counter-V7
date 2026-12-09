@@ -1,3 +1,4 @@
+import { gameStorage } from "./gameSlotStorage";
 import type { FootballConfigPayload } from "./gameEngines/footballEngine";
 
 export type FootballPresetSettings = Partial<Pick<FootballConfigPayload,
@@ -159,13 +160,13 @@ function safeParse(raw: string | null): FootballCustomPreset[] {
 
 export function loadFootballCustomPresets(): FootballCustomPreset[] {
   if (typeof window === "undefined") return [];
-  return safeParse(window.localStorage.getItem(FOOTBALL_CUSTOM_PRESET_KEY));
+  return safeParse(gameStorage.getItem(FOOTBALL_CUSTOM_PRESET_KEY));
 }
 
 function persistFootballCustomPresets(presets: FootballCustomPreset[]) {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(FOOTBALL_CUSTOM_PRESET_KEY, JSON.stringify(presets.slice(0, FOOTBALL_CUSTOM_PRESET_LIMIT)));
+    gameStorage.setItem(FOOTBALL_CUSTOM_PRESET_KEY, JSON.stringify(presets.slice(0, FOOTBALL_CUSTOM_PRESET_LIMIT)));
   } catch {}
 }
 

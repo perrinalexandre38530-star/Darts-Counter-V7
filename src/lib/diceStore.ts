@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { gameStorage } from "./gameSlotStorage";
 // ============================================
 // src/lib/diceStore.ts
 // Dice Counter — store localStorage (offline-first)
@@ -10,7 +11,7 @@ const LS_KEY = "dc_dice_state_v1";
 
 export function loadDiceState(): DiceRuntimeState | null {
   try {
-    const raw = localStorage.getItem(LS_KEY);
+    const raw = gameStorage.getItem(LS_KEY);
     if (!raw) return null;
     const st = JSON.parse(raw);
     return st && typeof st === "object" ? st : null;
@@ -21,13 +22,13 @@ export function loadDiceState(): DiceRuntimeState | null {
 
 export function saveDiceState(st: DiceRuntimeState) {
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify(st));
+    gameStorage.setItem(LS_KEY, JSON.stringify(st));
   } catch {}
 }
 
 export function clearDiceState() {
   try {
-    localStorage.removeItem(LS_KEY);
+    gameStorage.removeItem(LS_KEY);
   } catch {}
 }
 /**

@@ -1,3 +1,4 @@
+import { gameStorage } from "../lib/gameSlotStorage";
 import NativeStartOrderConfig from '../components/NativeStartOrderConfig';
 // src/pages/DepartementsConfig.tsx
 import React from "react";
@@ -463,7 +464,7 @@ export default function DepartementsConfig(props: any) {
   const primaryGlow = hexToRgba(primary, 0.38);
   const primaryGlowSoft = hexToRgba(primary, 0.16);
   const [configViewMode, setConfigViewMode] = React.useState<"guided" | "complete">(() => {
-    try { return localStorage.getItem("dc_territories_config_view_mode") === "complete" ? "complete" : "guided"; }
+    try { return gameStorage.getItem("dc_territories_config_view_mode") === "complete" ? "complete" : "guided"; }
     catch { return "guided"; }
   });
   const [guidedStep, setGuidedStep] = React.useState(0);
@@ -471,7 +472,7 @@ export default function DepartementsConfig(props: any) {
   const guidedMaxStep = guidedSteps.length - 1;
   const selectConfigViewMode = React.useCallback((mode: "guided" | "complete") => {
     setConfigViewMode(mode);
-    try { localStorage.setItem("dc_territories_config_view_mode", mode); } catch {}
+    try { gameStorage.setItem("dc_territories_config_view_mode", mode); } catch {}
   }, []);
 
   // ---------- state
@@ -485,7 +486,7 @@ export default function DepartementsConfig(props: any) {
   const [teamSize, setTeamSize] = React.useState<1 | 2 | 3>(1);
   const [teamCount, setTeamCount] = React.useState<number>(() => {
     try {
-      const parsed = JSON.parse(localStorage.getItem("dc_modecfg_departements") || "null");
+      const parsed = JSON.parse(gameStorage.getItem("dc_modecfg_departements") || "null");
       const value = Math.floor(Number(parsed?.teamCount || 2));
       return Math.max(2, Math.min(4, value));
     } catch {
@@ -494,7 +495,7 @@ export default function DepartementsConfig(props: any) {
   });
   const [participantMode, setParticipantMode] = React.useState<"players" | "teams">(() => {
     try {
-      const parsed = JSON.parse(localStorage.getItem("dc_modecfg_departements") || "null");
+      const parsed = JSON.parse(gameStorage.getItem("dc_modecfg_departements") || "null");
       return parsed?.participantMode === "teams" || Number(parsed?.teamSize) > 1 ? "teams" : "players";
     } catch {
       return "players";
@@ -502,7 +503,7 @@ export default function DepartementsConfig(props: any) {
   });
   const [teamSourceMode, setTeamSourceMode] = React.useState<"manual" | "saved" | "auto">(() => {
     try {
-      const parsed = JSON.parse(localStorage.getItem("dc_modecfg_departements") || "null");
+      const parsed = JSON.parse(gameStorage.getItem("dc_modecfg_departements") || "null");
       return parsed?.teamSourceMode === "saved" || parsed?.teamSourceMode === "auto" ? parsed.teamSourceMode : "manual";
     } catch {
       return "manual";
@@ -510,7 +511,7 @@ export default function DepartementsConfig(props: any) {
   });
   const [selectedTeamIds, setSelectedTeamIds] = React.useState<string[]>(() => {
     try {
-      const parsed = JSON.parse(localStorage.getItem("dc_modecfg_departements") || "null");
+      const parsed = JSON.parse(gameStorage.getItem("dc_modecfg_departements") || "null");
       const savedCount = Math.max(2, Math.min(4, Math.floor(Number(parsed?.teamCount || 2))));
       return Array.isArray(parsed?.selectedTeamIds)
         ? parsed.selectedTeamIds.map(String).filter((id: string) => !isTemporaryTeamSelectionId(id)).slice(0, savedCount)
@@ -521,7 +522,7 @@ export default function DepartementsConfig(props: any) {
   });
   const [selectedTeamPlayerIds, setSelectedTeamPlayerIds] = React.useState<Record<string, string[]>>(() => {
     try {
-      const parsed = JSON.parse(localStorage.getItem("dc_modecfg_departements") || "null");
+      const parsed = JSON.parse(gameStorage.getItem("dc_modecfg_departements") || "null");
       return withoutTemporaryTeamSelections(parsed?.selectedTeamPlayerIds);
     } catch {
       return {};
@@ -546,7 +547,7 @@ export default function DepartementsConfig(props: any) {
   // Load previously saved config (not only selectedIds)
   React.useEffect(() => {
     try {
-      const raw = localStorage.getItem("dc_modecfg_departements");
+      const raw = gameStorage.getItem("dc_modecfg_departements");
       if (!raw) return;
       const parsed: any = JSON.parse(raw);
 
@@ -620,7 +621,7 @@ export default function DepartementsConfig(props: any) {
   // selection
   const [selectedIds, setSelectedIds] = React.useState<string[]>(() => {
     try {
-      const raw = localStorage.getItem("dc_modecfg_departements");
+      const raw = gameStorage.getItem("dc_modecfg_departements");
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed?.selectedIds)) return parsed.selectedIds.slice(0, 10);
@@ -629,7 +630,7 @@ export default function DepartementsConfig(props: any) {
   });
   const [playerDartSets, setPlayerDartSets] = React.useState<Record<string, string | null>>(() => {
     try {
-      const parsed = JSON.parse(localStorage.getItem("dc_modecfg_departements") || "null");
+      const parsed = JSON.parse(gameStorage.getItem("dc_modecfg_departements") || "null");
       return parsed?.playerDartSets && typeof parsed.playerDartSets === "object" ? parsed.playerDartSets : {};
     } catch {
       return {};
@@ -1205,7 +1206,7 @@ export default function DepartementsConfig(props: any) {
   function start() {
     if (!selectionValid) return;
     try {
-      localStorage.setItem("dc_modecfg_departements", JSON.stringify(payload));
+      gameStorage.setItem("dc_modecfg_departements", JSON.stringify(payload));
     } catch {}
     try { recordTerritoriesMapUsage(mapId); } catch {}
     try { recordProfileUsageForMode("territories", selectedIds); } catch {}

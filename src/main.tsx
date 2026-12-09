@@ -1,3 +1,4 @@
+import { isKidsRouteActive } from "./kids/routePrivacy";
 // ============================================
 // src/main.tsx — Entrée principale Cloudflare + React + Tailwind
 // ✅ NEW: SAFE MODE anti "Aïe aïe aïe" (SW/caches)
@@ -75,7 +76,7 @@ if (isCapacitorNativeRuntime()) {
           navigating = document.documentElement.dataset.mscNavigating === "1";
         } catch {}
 
-        if ((authBusy || navigating) && attempt < 40) {
+        if (isKidsRouteActive() || ((authBusy || navigating) && attempt < 40)) {
           scheduleAdMobAfterInteractive(attempt + 1);
           return;
         }

@@ -1,3 +1,4 @@
+import { exportGameSlotBackup, isGameSlotBackupKey, restoreGameSlotBackup } from "./gameSlotStorage";
 import { readProfileDeletions, filterDeletedProfiles, profileRevision } from "./localProfileReconcile";
 import { isolateTrainingArchiveAfterRestore, TRAINING_ARCHIVE_BACKUP_KEY, exportTrainingArchiveSnapshot, validateTrainingArchiveSnapshot, restoreTrainingArchiveSnapshot, trainingArchiveOwner } from "../training/stats/trainingSessionArchive";
 // ============================================
@@ -2017,6 +2018,7 @@ function exportLocalStorageDc(): Record<string, string> {
   const out: Record<string, string> = {};
   try {
     const ls = window.localStorage;
+    Object.assign(out, exportGameSlotBackup());
     for (let i = 0; i < ls.length; i++) {
       const k = ls.key(i) || "";
       if (!k) continue;
@@ -2210,6 +2212,7 @@ function importLocalStorageDc(map: Record<string, string>) {
   let restoredTraining = false;
 
   for (const [k, v] of Object.entries(map)) {
+    if (isGameSlotBackupKey(k)) { if(typeof v === "string") restoreGameSlotBackup(k,v); continue; }
     if (!shouldExportLocalStorageDcKey(k, typeof v === "string" ? v : String(v ?? ""))) continue;
     try {
       const nextValue = String(v ?? "");

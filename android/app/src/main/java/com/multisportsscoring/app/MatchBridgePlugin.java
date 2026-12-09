@@ -28,6 +28,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.json.JSONObject;
+import org.json.JSONArray;
 
 /** Voluntary image selection and short, consented foreground capture. No network upload. */
 @CapacitorPlugin(name = "MatchBridge")
@@ -99,6 +101,21 @@ public class MatchBridgePlugin extends Plugin {
         }
     }
 
+    static MatchBridgeCalibration readCalibration(String raw) throws Exception {
+        if(raw==null||raw.isEmpty())return null;
+        if(raw.length()>4096)throw new IllegalArgumentException();
+        JSONObject o=new JSONObject(raw);JSONArray names=o.getJSONArray("names");
+        if(names.length()!=2)throw new IllegalArgumentException();
+        JSONObject regions=o.getJSONObject("zones");int[][] zones=new int[6][4];
+        for(int i=0;i<6;i++){
+            JSONArray a=regions.getJSONArray(MatchBridgeCalibration.KEYS[i]);if(a.length()!=4)throw new IllegalArgumentException();
+            for(int j=0;j<4;j++)zones[i][j]=strictInt(a.get(j));
+        }
+        if(!(names.get(0) instanceof String)||!(names.get(1) instanceof String))throw new IllegalArgumentException();
+        return new MatchBridgeCalibration(strictInt(o.get("width")),strictInt(o.get("height")),strictInt(o.get("bestOf")),strictInt(o.get("startScore")),new String[]{names.getString(0),names.getString(1)},zones);
+    }
+    private static int strictInt(Object n){if(!(n instanceof Number)||((Number)n).doubleValue()!=((Number)n).intValue())throw new IllegalArgumentException();return ((Number)n).intValue();}
+
     @PluginMethod
     public void startAutoCapture(PluginCall call) {
         getActivity().runOnUiThread(() -> {
@@ -106,6 +123,8 @@ public class MatchBridgePlugin extends Plugin {
             if (MatchBridgeCaptureService.isBusy() || !busy.compareAndSet(false,true)) { call.reject("Une capture est déjà en cours."); return; }
             if (!MatchBridgeCaptureService.notificationsEnabled(getContext())) { busy.set(false);call.reject("Active les notifications MSS et le canal MSS BRIDGE dans les réglages Android.");return; }
             try {
+                JSObject calibration=call.getObject("calibration");
+                if(calibration!=null)readCalibration(calibration.toString());
                 MediaProjectionManager manager = getContext().getSystemService(MediaProjectionManager.class);
                 startActivityForResult(call,manager.createScreenCaptureIntent(),"autoConsent");
             } catch (Exception e) { busy.set(false);call.reject("Autorisation de capture indisponible."); }
@@ -122,6 +141,8 @@ public class MatchBridgePlugin extends Plugin {
             if(MatchBridgeCaptureService.isBusy())throw new IllegalStateException();
             MatchBridgeCaptureService.clearSnapshot();MatchBridgeCaptureService.starting=true;MatchBridgeCaptureService.status="starting";
             Intent service=new Intent(getContext(),MatchBridgeCaptureService.class).putExtra("result",result.getResultCode()).putExtra("consent",result.getData());
+            JSObject calibration=call.getObject("calibration");
+            if(calibration!=null){readCalibration(calibration.toString());service.putExtra("calibration",calibration.toString());}
             getContext().startForegroundService(service);
             out.put("cancelled",false);call.resolve(out);
         }catch(Exception e){MatchBridgeCaptureService.starting=false;MatchBridgeCaptureService.status="error";call.reject("Démarrage de capture impossible.");}

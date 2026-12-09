@@ -1,3 +1,4 @@
+import { getGameSlot, setGameSlot, removeGameSlot } from "../lib/gameSlotStorage";
 import {spiderChallengePreset} from '../stats/spiderChallenge';
 import React from 'react';
 import {getStorageUser} from '../lib/storage';
@@ -21,7 +22,8 @@ const SAVE='dc_spider_autosave_v1';
 function saveKey(c:SpiderConfig,scope:string){return `${SAVE}:${encodeURIComponent(scope)}:${c.challengeId||'game'}:${encodeURIComponent(matchSignature(c))}`;}
 type Overlay='none'|'rules'|'ranking'|'stats'|'history'|'end'|'actions'|'web'|'config';
 function matchSignature(config: SpiderConfig) { return JSON.stringify([config.selectedIds,config.difficulty,config.outRule,config.bullRule,config.participantMode,config.teamConfigs,config.selectedIds.map(id=>config.playerDartSets[id]||null),...(config.challengeId?[config.challengeId]:[])]); }
-function getSave(config: SpiderConfig,scope:string) { try { const saved=JSON.parse(localStorage.getItem(saveKey(config,scope))||'null'); return saved?.signature===matchSignature(config) && saved?.state?.perPlayer && Array.isArray(saved?.state?.history) && saved.state.players?.length && saved.state.targets?.length===SPIDER_COUNT ? saved : null; } catch { return null; } }
+function spiderSlot(c:SpiderConfig){return `spider:${c.challengeId||"game"}:${matchSignature(c)}`;}
+function getSave(config: SpiderConfig,scope:string) { try { const saved=JSON.parse(getGameSlot(spiderSlot(config),saveKey(config,scope))||'null'); return saved?.signature===matchSignature(config) && saved?.state?.perPlayer && Array.isArray(saved?.state?.history) && saved.state.players?.length && saved.state.targets?.length===SPIDER_COUNT ? saved : null; } catch { return null; } }
 function normalizeDart(v:number,mult:1|2|3):SpiderDart { return {v:v===25?25:Math.max(0,Math.min(20,v)),mult:v===25?(mult===2?2:1):mult}; }
 const LANG={fr:{playing:'JOUEUR ACTIF',objective:'OBJECTIF',round:'TOUR',spiders:'ARAIGNÉES',combo:'COMBO',scores:'SCORES',board:'TOILE DES ARAIGNÉES',current:'VOLÉE EN COURS',undo:'ANNULER',next:'PASSER',validate:'VALIDER',stats:'STATS',ranking:'CLASSEMENT',rules:'RÈGLES',actions:'ACTIONS',visits:'VOLÉES',return:'Retour à la configuration',finish:'PARTIE TERMINÉE',replay:'REJOUER',history:'HISTORIQUE',close:'FERMER',winner:'VAINQUEUR',done:'TERMINÉ',bot:'BOT EN JEU',help:'Aide checkout',noDart:'Fléchette en attente'},en:{playing:'ACTIVE PLAYER',objective:'TARGET',round:'ROUND',spiders:'SPIDERS',combo:'COMBO',scores:'SCORES',board:'SPIDER WEB',current:'CURRENT VISIT',undo:'UNDO',next:'PASS',validate:'VALIDATE',stats:'STATS',ranking:'STANDINGS',rules:'RULES',actions:'ACTIONS',visits:'VISITS',return:'Back to setup',finish:'GAME OVER',replay:'PLAY AGAIN',history:'HISTORY',close:'CLOSE',winner:'WINNER',done:'FINISHED',bot:'BOT PLAYING',help:'Checkout tip',noDart:'Waiting for dart'}};
 
@@ -105,8 +107,8 @@ export default function SpiderPlay(props:any) {
   const winnerLabel=leaders.length>1?(en?'Tie: ':'Égalité : ')+leaders.map(s=>s.name).join(' / '):leaders[0]?.name||'—';
 
   React.useEffect(()=>{const found=getSave(config,scope);if(found)setRestore(found);else setStorageReady(true);},[]);
-  React.useEffect(()=>{if(!storageReady||(getStorageUser()||'local')!==scope)return;try {if(state.finished&&savedMatch.current===matchId.current)localStorage.removeItem(draftKey);else if(state.history.length||darts.length)localStorage.setItem(draftKey,JSON.stringify({signature:matchSignature(config),matchId:matchId.current,state,undo:undo.slice(-25),darts}));else localStorage.removeItem(draftKey);}catch{}},[state,undo,darts,storageReady,config]);
-  function restoreChoice(resume:boolean){if(resume&&restore){effectCursor.current=restore.state.history.length;setState(restore.state);setUndo(restore.undo||[]);setDarts(restore.darts||[]);setMult(1);matchId.current=restore.matchId||matchId.current;setNotice(en?'Game restored':'Partie restaurée');}else {try{localStorage.removeItem(draftKey);}catch{}}setRestore(null);setStorageReady(true);}
+  React.useEffect(()=>{if(!storageReady||(getStorageUser()||'local')!==scope)return;try {if(state.finished&&savedMatch.current===matchId.current)removeGameSlot(spiderSlot(config),draftKey);else if(state.history.length||darts.length)setGameSlot(spiderSlot(config),JSON.stringify({signature:matchSignature(config),matchId:matchId.current,state,undo:undo.slice(-25),darts}),draftKey);else removeGameSlot(spiderSlot(config),draftKey);}catch{}},[state,undo,darts,storageReady,config]);
+  function restoreChoice(resume:boolean){if(resume&&restore){effectCursor.current=restore.state.history.length;setState(restore.state);setUndo(restore.undo||[]);setDarts(restore.darts||[]);setMult(1);matchId.current=restore.matchId||matchId.current;setNotice(en?'Game restored':'Partie restaurée');}else {try{removeGameSlot(spiderSlot(config),draftKey);}catch{}}setRestore(null);setStorageReady(true);}
   function commit(dartList:SpiderDart[]) {
     if(!storageReady||restore||state.finished||!dartList.length||dartList.length>3)return;
     setUndo(history=>[...history.slice(-24),state]);
@@ -120,7 +122,7 @@ export default function SpiderPlay(props:any) {
   }
   function cancel(){if(activeIsBot||botThinking||state.finished)return;if(darts.length){setDarts(list=>list.slice(0,-1));setMult(1);return;}if(undo.length){setState(undo[undo.length-1]);setUndo(list=>list.slice(0,-1));setNotice(en?'Last visit restored':'Volée restaurée');setOverlay('none');}}
   function back(){if(state.finished&&saveStatus!=='saved'&&!window.confirm(en?'Result not confirmed. Leave and recover it from the same setup later?':'Résultat non confirmé. Quitter et le reprendre depuis la même configuration ?'))return;if((state.history.length||darts.length)&&!state.finished&&!window.confirm(en?'Leave Spider? Progress is saved for resuming.':'Quitter SPIDER ? Tu pourras reprendre cette partie.'))return;go?.('spider_config',config.challengeId?{spiderChallenge:true,challengeId:config.challengeId,challengeReturn:config.challengeReturn,participantId:config.selectedIds[0]}:config);}
-  function restart(){if(state.finished&&saveStatus!=='saved')return;setSaveStatus('idle');const next=createSpiderState(profiles,config);matchId.current=`spider-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;savedMatch.current='';try{localStorage.removeItem(draftKey);}catch{}effectCursor.current=0;setEffect(null);setState(next);setUndo([]);setDarts([]);setMult(1);setOverlay('none');setNotice('');}
+  function restart(){if(state.finished&&saveStatus!=='saved')return;setSaveStatus('idle');const next=createSpiderState(profiles,config);matchId.current=`spider-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;savedMatch.current='';try{removeGameSlot(spiderSlot(config),draftKey);}catch{}effectCursor.current=0;setEffect(null);setState(next);setUndo([]);setDarts([]);setMult(1);setOverlay('none');setNotice('');}
   React.useEffect(()=>{
     if(!storageReady||restore||state.finished||!activeIsBot||!active){setBotThinking(false);return;}
     setBotThinking(true);
@@ -158,7 +160,7 @@ export default function SpiderPlay(props:any) {
     let alive=true;
     Promise.resolve().then(()=>onFinish(buildHistoryRecord(),{navigate:false,confirmPersistence:true,suppressFailureAlert:true})).then(ok=>{
       if(!ok)throw new Error('History commit failed');
-      try{const pending=JSON.parse(localStorage.getItem(draftKey)||'null');if(pending?.matchId===id)localStorage.removeItem(draftKey);}catch{}
+      try{const pending=JSON.parse(getGameSlot(spiderSlot(config),draftKey)||'null');if(pending?.matchId===id)removeGameSlot(spiderSlot(config),draftKey);}catch{}
       if(alive&&matchId.current===id){savedMatch.current=id;setSaveStatus('saved');}
     }).catch(error=>{console.error('SPIDER history',error);if(alive)setSaveStatus('error');});
     return()=>{alive=false;};

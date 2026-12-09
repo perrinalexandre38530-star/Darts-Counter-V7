@@ -1,3 +1,4 @@
+import GameSlotConflicts from "./GameSlotConflicts";
 // ============================================
 // src/components/account/AccountToolsPanel.tsx
 // Outils Compte (Sync Express)
@@ -629,6 +630,7 @@ const [autoBusy, setAutoBusy] = React.useState(false);
 
   return (
     <div style={{ marginTop: 14 }}>
+      <GameSlotConflicts />
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
         <div style={{ fontWeight: 900, fontSize: 14, color: theme.primary, letterSpacing: 0.6, textTransform: "uppercase" }}>
           {t("settings.account.tools.title", "Outils Compte (Sync Express)")}
