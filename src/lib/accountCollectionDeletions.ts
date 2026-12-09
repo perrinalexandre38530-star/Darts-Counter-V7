@@ -1,6 +1,6 @@
 import { accountScopedLocalStorageKey, getAccountScopeId } from './accountScope';
 import { mergeCollectionDeletions, type CollectionDeletions } from './accountCollectionMerge';
-export type PrivateDeletionType = 'bots' | 'dart_sets';
+export type PrivateDeletionType = 'bots' | 'dart_sets' | 'teams';
 const key = (type: PrivateDeletionType, uid: string) => accountScopedLocalStorageKey(`mss_p3_deleted_${type}`, uid);
 const cache = new Map<string, { raw: string | null; value: CollectionDeletions }>();
 export function readCollectionDeletions(type: PrivateDeletionType, uid = getAccountScopeId()): CollectionDeletions {

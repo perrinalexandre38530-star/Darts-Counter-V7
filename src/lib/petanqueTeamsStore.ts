@@ -8,6 +8,8 @@
 // ✅ Garde des exports rétro-compatibles pour l'ancien code Pétanque
 // =============================================================
 
+import { isOrganizationManagedTeam } from "../data/organizationDataBoundary";
+import { readCollectionDeletions, rememberCollectionDeletions } from "./accountCollectionDeletions";
 import { getTeamAvatarUrl } from "../assets/teamAvatars";
 import { getTeamLogoTemplateBySrc, resolveTeamLogoSrc } from "../assets/teamLogoLibrary";
 import { fileToCompressedImageDataUrl, sanitizeStoredImage, setJsonWithQuotaRecovery } from "./teamImageStorage";
@@ -285,7 +287,7 @@ function normalizeTeamEntity(t: any): TeamEntity | null {
     description,
     playerIds,
     teamKind,
-    clubId: normalizeTextField(t.clubId) ?? null,
+    clubId: normalizeTextField(t.clubId || t.syncedClubId) ?? null,
     clubName: normalizeTextField(t.clubName) ?? null,
     clubRole: normalizeTextField(t.clubRole) ?? null,
     clubVisibility: normalizeTextField(t.clubVisibility || "members") ?? "members",
@@ -388,29 +390,33 @@ export function loadTeams(): TeamEntity[] {
     .map(normalizeTeamEntity)
     .filter(Boolean) as TeamEntity[];
 
-  const teams = dedupeById(normalized);
+  const deleted = readCollectionDeletions("teams");
+  const teams = dedupeById(normalized).filter(team => isOrganizationManagedTeam(team) || !deleted[team.id]);
   for (const team of teams) {
-    if (r2BackfilledSharedTeamIds.has(team.id)) continue;
+    if (isOrganizationManagedTeam(team)) continue;
+    const scopedId = `${getAccountScopeId() || "guest"}:${team.id}`;
+    if (r2BackfilledSharedTeamIds.has(scopedId)) continue;
     const logo = String(team.logoDataUrl || team.logoUrl || team.avatarUrl || team.imageUrl || "").trim();
     const cover = String(team.coverDataUrl || team.coverUrl || "").trim();
     if (!logo && !cover) continue;
-    r2BackfilledSharedTeamIds.add(team.id);
+    r2BackfilledSharedTeamIds.add(scopedId);
     const jobs: Promise<any>[] = [];
     if (logo && !team.logoLibraryId) jobs.push(captureUserMediaFallback(team.logoMediaKey || teamLogoMediaKey(team.id), logo, { kind: "team_logo", updatedAt: team.logoUpdatedAt ?? team.updatedAt }));
     if (cover) jobs.push(captureUserMediaFallback(teamCoverMediaKey(team.id), cover, { kind: "team_cover", updatedAt: team.coverUpdatedAt ?? team.updatedAt }));
     void Promise.allSettled(jobs).then((rows) => {
-      if (rows.some((row) => row.status === "rejected" || !String((row as PromiseFulfilledResult<any>)?.value || ""))) r2BackfilledSharedTeamIds.delete(team.id);
+      if (rows.some((row) => row.status === "rejected" || !String((row as PromiseFulfilledResult<any>)?.value || ""))) r2BackfilledSharedTeamIds.delete(scopedId);
     });
   }
   return teams;
 }
 
-export function saveTeams(list: TeamEntity[]) {
+export function saveTeams(list: TeamEntity[], options: { projection?: boolean; remote?: boolean } = {}) {
   const previous = loadTeams();
-  const clean = dedupeById((list ?? []).map((x) => normalizeTeamEntity(x)).filter(Boolean) as TeamEntity[]);
+  const deleted = readCollectionDeletions("teams");
+  const clean = dedupeById((list ?? []).map((x) => normalizeTeamEntity(x)).filter(Boolean) as TeamEntity[]).filter(team => isOrganizationManagedTeam(team) || !deleted[team.id]);
   for (const team of clean) {
     const old = previous.find(t => t.id === team.id);
-    if (old) {
+    if (old && !options.remote && !options.projection) {
       const newLogo = team.logoDataUrl || team.logoUrl;
       const oldLogo = old.logoDataUrl || old.logoUrl;
       team.logoUpdatedAt = newLogo && newLogo !== oldLogo ? Date.now() : old.logoUpdatedAt ?? old.updatedAt;
@@ -436,6 +442,7 @@ export function saveTeams(list: TeamEntity[]) {
   // du snapshot général. Les URLs NAS déjà chargées sont capturées depuis le
   // cache navigateur ; les DataURL sont conservés octet pour octet.
   for (const team of clean) {
+    if (options.remote || options.projection || isOrganizationManagedTeam(team)) continue;
     const logo = String((team as any).logoDataUrl || (team as any).logoUrl || (team as any).avatarUrl || (team as any).imageUrl || "").trim();
     const cover = String((team as any).coverDataUrl || (team as any).coverUrl || "").trim();
     if (logo && !team.logoLibraryId) void captureUserMediaFallback(team.logoMediaKey || teamLogoMediaKey(team.id), logo, { kind: "team_logo", updatedAt: Number(team.logoUpdatedAt ?? team.updatedAt ?? 0) })
@@ -446,18 +453,20 @@ export function saveTeams(list: TeamEntity[]) {
   // Auto-sauvegarde incrémentale : une modification d'équipe n'entraîne plus
   // la reconstruction du compte complet. Le journal compacte automatiquement
   // plusieurs éditions successives de la même équipe en une seule révision.
-  try {
+  if (!options.remote && !options.projection) try {
     const nextIds = new Set(clean.map((team) => String(team.id)));
     for (const team of clean) {
+      if (isOrganizationManagedTeam(team)) continue;
+      if (previous.some(old => old.id === team.id && JSON.stringify(old) === JSON.stringify(team))) continue;
       void recordIncrementalChange({ entityType: "team", entityId: String(team.id), payload: team, updatedAt: Number(team.updatedAt || Date.now()) });
     }
     for (const team of previous) {
       const id = String(team?.id || "").trim();
-      if (id && !nextIds.has(id)) void recordIncrementalChange({ entityType: "team", entityId: id, op: "delete", updatedAt: Date.now() });
+      if (id && !isOrganizationManagedTeam(team) && !nextIds.has(id)) void recordIncrementalChange({ entityType: "team", entityId: id, op: "delete", updatedAt: Date.now() });
     }
   } catch {}
   try { window.dispatchEvent(new Event("dc-teams-updated")); } catch {}
-  try { window.dispatchEvent(new Event("dc:teams-changed")); } catch {}
+  if (!options.projection) try { window.dispatchEvent(new Event("dc:teams-changed")); } catch {}
 }
 
 export function upsertTeam(team: TeamEntity) {
@@ -506,7 +515,7 @@ export function upsertTeam(team: TeamEntity) {
     description: typeof (team as any).description === "string" ? (team as any).description : (team as any).description,
     playerIds: Array.isArray((team as any).playerIds) ? (team as any).playerIds.filter((x: any) => typeof x === "string") : (team as any).playerIds,
     teamKind: String((team as any).teamKind || "leisure").toLowerCase() === "club" ? "club" : "leisure",
-    clubId: normalizeTextField((team as any).clubId) ?? null,
+    clubId: normalizeTextField((team as any).clubId || (team as any).syncedClubId) ?? null,
     clubName: normalizeTextField((team as any).clubName) ?? null,
     clubRole: normalizeTextField((team as any).clubRole) ?? null,
     clubVisibility: normalizeTextField((team as any).clubVisibility || "members") ?? "members",
@@ -580,8 +589,14 @@ export function updateTeam(
 }
 
 export function deleteTeam(teamId: string) {
-  const list = loadTeams().filter((t) => t.id !== teamId);
+  const current = loadTeams();
+  const target = current.find(t => t.id === teamId);
+  if (!target) return current;
+  // Collective records must be removed at their source, not via a private delete.
+  if (isOrganizationManagedTeam(target)) return current;
+  const list = current.filter((t) => t.id !== teamId);
   saveTeams(list);
+  rememberCollectionDeletions("teams", { [teamId]: Date.now() });
   void Promise.allSettled([
     deleteAccountR2Media(teamLogoMediaKey(teamId)),
     deleteAccountR2Media(teamCoverMediaKey(teamId)),

@@ -1,3 +1,5 @@
+import { getAccountScopeId } from "../lib/accountScope";
+import { reconcileCloudGroups, removeRevokedOrganizationTeams, ownGroupPlayerIds } from "../lib/teamSyncPolicy";
 import { supabase, isSupabaseRestCircuitOpen, isSupabaseTransientUnavailableError } from "../lib/supabaseClient";
 import { loadTeams, saveTeams, type TeamEntity } from "../lib/petanqueTeamsStore";
 import { teamLogoMediaKey } from "../lib/userMediaFallback";
@@ -719,7 +721,16 @@ function mergeCloudIntoLocal(userId: string | null | undefined, cloudRows: Organ
   const active = state.activeOrganizationId && merged.some((org) => org.id === state.activeOrganizationId)
     ? state.activeOrganizationId
     : merged[0]?.id ?? null;
-  saveOrganizationLocalState(userId, { ...state, organizations: merged, activeOrganizationId: active });
+  const revoked = new Set(state.organizations.filter(org => org.source === "cloud" && !cloudRows.some(row => row.id === org.id)).map(org => org.id));
+  saveOrganizationLocalState(userId, { ...state, organizations: merged, activeOrganizationId: active,
+    groups: state.groups.filter(group => !revoked.has(group.organizationId) || group.id.startsWith("grp_")),
+    events: state.events.filter(event => !revoked.has(event.organizationId)),
+  });
+  if (revoked.size && getAccountScopeId() === userId) {
+    const current = loadTeams();
+    const retained = removeRevokedOrganizationTeams(current, revoked);
+    if (retained.length !== current.length) saveTeams(retained, { projection: true });
+  }
   return merged;
 }
 
@@ -735,7 +746,9 @@ export async function listMyOrganizations(userId: string | null | undefined): Pr
   try {
     const { data, error } = await orgRpc("ms_org_list_mine");
     if (error) throw error;
-    const rows = Array.isArray(data) ? data.map((row) => parseOrganizationRow(row, "cloud")) : [];
+    if (!Array.isArray(data) || data.some(row => !String(row?.id || row?.organization_id || row?.organizationId || ""))) throw new Error("Invalid organization list");
+    if (getAccountScopeId() !== userId) return { organizations: [], cloudAvailable: false };
+    const rows = data.map((row) => parseOrganizationRow(row, "cloud"));
     return { organizations: mergeCloudIntoLocal(userId, rows), cloudAvailable: true };
   } catch (error: any) {
     const message = String(error?.message || "");
@@ -974,14 +987,14 @@ function parseGroupRow(row: any): OrganizationLocalGroup {
   };
 }
 
-function cacheOrganizationGroups(userId: string | null | undefined, organizationId: string, groupsInput: OrganizationLocalGroup[]) {
+function cacheOrganizationGroups(userId: string | null | undefined, organizationId: string, groupsInput: OrganizationLocalGroup[], project = true) {
   const state = loadOrganizationLocalState(userId);
   const others = state.groups.filter((item) => item.organizationId !== organizationId);
   const groups = [...groupsInput, ...others];
-  const organizations = state.organizations.map((org) => org.id === organizationId ? { ...org, groupCount: groupsInput.filter((group) => group.status !== "archived").length, updatedAt: nowIso() } : org);
+  const organizations = state.organizations.map((org) => org.id === organizationId ? { ...org, groupCount: groupsInput.filter((group) => group.status !== "archived").length } : org);
   saveOrganizationLocalState(userId, { ...state, groups, organizations });
   const organization = organizations.find((org) => org.id === organizationId) || state.organizations.find((org) => org.id === organizationId);
-  if (organization) syncOrganizationGroupsToSharedTeams(organization, groupsInput.filter((group) => group.status !== "archived"));
+  if (project && organization && getAccountScopeId() === (userId || null)) syncOrganizationGroupsToSharedTeams(organization, groupsInput.filter((group) => group.status !== "archived"));
 }
 
 export async function listOrganizationGroups(userId: string | null | undefined, organizationId: string): Promise<{ groups: OrganizationLocalGroup[]; cloudAvailable: boolean }> {
@@ -990,7 +1003,10 @@ export async function listOrganizationGroups(userId: string | null | undefined, 
   try {
     const { data, error } = await orgRpc("ms_org_list_groups", { p_org_id: organizationId });
     if (error) throw error;
-    const groups = rpcRows(data).filter(Boolean).map(parseGroupRow);
+    const raw = rpcRows(data);
+    if (!Array.isArray(data) || raw.some(row => !row?.id && !row?.group_id)) throw new Error("Invalid organization groups list");
+    if (getAccountScopeId() !== userId) return { groups: [], cloudAvailable: false };
+    const groups = reconcileCloudGroups(raw.filter(Boolean).map(parseGroupRow), listLocalOrganizationGroups(userId, organizationId));
     cacheOrganizationGroups(userId, organizationId, groups);
     return { groups, cloudAvailable: true };
   } catch (rpcError) {
@@ -1004,9 +1020,18 @@ export async function listOrganizationGroups(userId: string | null | undefined, 
         .eq("organization_id", organizationId)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      const groups = Array.isArray(data) ? data.map(parseGroupRow) : [];
-      cacheOrganizationGroups(userId, organizationId, groups);
-      return { groups, cloudAvailable: true };
+      if (!Array.isArray(data) || getAccountScopeId() !== userId) return { groups: local, cloudAvailable: false };
+      // Legacy direct read omits status, captain and logo. Never delete or
+      // replace full cached metadata on the basis of this partial response.
+      const cached = listLocalOrganizationGroups(userId, organizationId);
+      const byId = new Map(cached.map(group => [group.id, group]));
+      for (const row of data) {
+        const parsed = parseGroupRow(row);
+        if (parsed.id && !byId.has(parsed.id)) byId.set(parsed.id, parsed);
+      }
+      const groups = [...byId.values()];
+      cacheOrganizationGroups(userId, organizationId, groups, false);
+      return { groups, cloudAvailable: false };
     } catch {
       warnOrganizationCloudError("group list unavailable", rpcError);
       return { groups: local, cloudAvailable: false };
@@ -1151,7 +1176,7 @@ export function addLocalOrganizationGroup(
   const organizations = state.organizations.map((org) => org.id === organizationId ? { ...org, groupCount: groups.filter((item) => item.organizationId === organizationId && item.status !== "archived").length, updatedAt: nowIso() } : org);
   saveOrganizationLocalState(userId, { ...state, groups, organizations });
   const organization = organizations.find((org) => org.id === organizationId) || state.organizations.find((org) => org.id === organizationId);
-  if (organization) syncOrganizationGroupsToSharedTeams(organization, groups.filter((item) => item.organizationId === organizationId && item.status !== "archived"));
+  if (organization && getAccountScopeId() === (userId || null)) syncOrganizationGroupsToSharedTeams(organization, groups.filter((item) => item.organizationId === organizationId && item.status !== "archived"));
   return group;
 }
 
@@ -1406,7 +1431,6 @@ export function syncOrganizationGroupsToSharedTeams(organization: OrganizationRe
   if (typeof window === "undefined" || !organization?.id) return;
   try {
     const existing = loadTeams();
-    const groupIds = new Set(groups.map((group) => String(group.id)));
     const byLinkedGroup = new Map<string, TeamEntity>();
     for (const team of existing) {
       if (String(team.clubId || "") === organization.id && team.syncedClubTeamId) {
@@ -1434,7 +1458,7 @@ export function syncOrganizationGroupsToSharedTeams(organization: OrganizationRe
         clubRole: organization.role,
         clubVisibility: "members",
         syncedClubTeamId: group.id,
-        description: group.description || previous?.description || `Équipe liée à ${organization.name}.`,
+        description: group.description,
         // Do not keep a stale captain label in the canonical Teams store when the
         // organization captain has been cleared (departure/suspension/removal).
         slogan: group.captainDisplayName
@@ -1442,7 +1466,13 @@ export function syncOrganizationGroupsToSharedTeams(organization: OrganizationRe
           : String(previous?.slogan || "").startsWith("Capitaine ·")
             ? ""
             : previous?.slogan,
-        logoMediaKey: group.logoMediaKey || previous?.logoMediaKey || teamLogoMediaKey(canonicalId),
+        logoMediaKey: group.logoMediaKey || teamLogoMediaKey(canonicalId),
+        ...(previous && group.logoMediaKey && previous.logoMediaKey !== group.logoMediaKey ? {
+          logoDataUrl: null, logoUrl: null, avatarUrl: null, imageUrl: null,
+          logoLibraryId: null, logoLibraryFileName: null, logoAssetId: null,
+          logoMediaAssetId: null, teamLogoAssetId: null, avatarAssetId: null, imageAssetId: null,
+          logoSha256: null, logoUpdatedAt: Number(new Date(group.updatedAt).getTime()) || 0,
+        } : {}),
         createdAt: previous?.createdAt || Number(new Date(group.createdAt).getTime()) || Date.now(),
         updatedAt: Number(new Date(group.updatedAt).getTime()) || Date.now(),
       };
@@ -1452,20 +1482,31 @@ export function syncOrganizationGroupsToSharedTeams(organization: OrganizationRe
     const retained = existing.filter((team) => {
       if (linkedCanonicalIds.has(String(team.id))) return false;
       if (String(team.clubId || "") !== organization.id || !team.syncedClubTeamId) return true;
-      return groupIds.has(String(team.syncedClubTeamId)) ? false : false;
+      return false;
     });
-    saveTeams([...retained, ...linked]);
+    const next = [...retained, ...linked];
+    const sorted = (rows: TeamEntity[]) => JSON.stringify([...rows].sort((a,b) => a.id.localeCompare(b.id)));
+    if (sorted(existing) !== sorted(next)) saveTeams(next, { projection: true });
   } catch (error) {
     warnOrganizationCloudError("Teams fusion failed", error);
   }
 }
 
-export async function syncAllOrganizationGroupsToSharedTeams(userId: string | null | undefined): Promise<void> {
+export async function syncAllOrganizationGroupsToSharedTeams(userId: string | null | undefined, active = () => true): Promise<void> {
+  if (!userId || getAccountScopeId() !== userId || !active() || organizationCloudPaused()) return;
   const result = await listMyOrganizations(userId);
-  await Promise.allSettled(result.organizations.map(async (organization) => {
-    const groupsResult = await listOrganizationGroups(userId, organization.id);
-    syncOrganizationGroupsToSharedTeams(organization, groupsResult.groups);
-  }));
+  if (!result.cloudAvailable || !active() || getAccountScopeId() !== userId) return;
+  // Existing listOrganizationGroups updates the projection only after a valid
+  // read. Serial requests avoid an N-way burst when a user owns many clubs.
+  for (const organization of result.organizations) {
+    if (!active() || getAccountScopeId() !== userId || organizationCloudPaused()) return;
+    if (organization.source === "cloud") {
+      const groups = await listOrganizationGroups(userId, organization.id);
+      if (groups.cloudAvailable && groups.groups.some(group => group.status === "active" && !group.id.startsWith("grp_")) && active()) {
+        await listOrganizationMembers(userId, organization.id);
+      }
+    }
+  }
 }
 
 
@@ -1602,7 +1643,21 @@ export async function listOrganizationMembers(
   try {
     const { data, error } = await orgRpc("ms_org_list_members", { p_org_id: organizationId });
     if (error) throw error;
-    return { members: rpcRows(data).filter(Boolean).map((row) => parseOrganizationMember(row, organizationId)), cloudAvailable: true };
+    if (!Array.isArray(data) || data.some(row => !String(row?.membershipId || row?.membership_id || row?.id || "")) || getAccountScopeId() !== userId) return { members: [], cloudAvailable: false };
+    const members = rpcRows(data).filter(Boolean).map((row) => parseOrganizationMember(row, organizationId));
+    const groupIds = new Set(listLocalOrganizationGroups(userId, organizationId).filter(group => group.status === "active" && !group.id.startsWith("grp_")).map(group => group.id));
+    const teams = loadTeams();
+    let changed = false;
+    const next = teams.map(team => {
+      const groupId = String(team.syncedClubTeamId || "");
+      if (team.clubId !== organizationId || !groupIds.has(groupId)) return team;
+      const ids = ownGroupPlayerIds(members, userId, groupId);
+      if (JSON.stringify([...(team.playerIds || [])].sort()) === JSON.stringify(ids)) return team;
+      changed = true;
+      return { ...team, playerIds: ids };
+    });
+    if (changed) saveTeams(next, { projection: true });
+    return { members, cloudAvailable: true };
   } catch (error) {
     warnOrganizationCloudError("member list unavailable", error);
     return { members: [], cloudAvailable: false };

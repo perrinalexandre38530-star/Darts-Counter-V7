@@ -415,7 +415,7 @@ export async function runAccountSyncDiagnostic(options: { activeProbe?: boolean 
   }
   const singletonByType = new Map(remoteSingletons.filter((row: any) => !row?.deleted_at).map((row: any) => [String(row.document_type), row]));
   const remoteTeamPayload = singletonByType.get("teams")?.payload;
-  const remoteOrganizationTeams = organizationManagedTeams(Array.isArray(remoteTeamPayload) ? remoteTeamPayload : []);
+  const remoteOrganizationTeams = organizationManagedTeams(Array.isArray(remoteTeamPayload) ? remoteTeamPayload : Array.isArray(remoteTeamPayload?.items) ? remoteTeamPayload.items : []);
   add(checks, {
     id: "organization_boundary",
     label: "Frontière compte / organisation",

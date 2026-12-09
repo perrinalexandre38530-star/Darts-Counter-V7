@@ -1,3 +1,4 @@
+import { normalizePrivateTeams, preserveTeamImageCache } from "./teamSyncPolicy";
 import { startPrivateMediaSync } from "./privateMediaSync";
 import { mergePrivateCollection, collectionItems, collectionItemRevision, type PrivateCollection } from "./accountCollectionMerge";
 import { readCollectionDeletions, rememberCollectionDeletions } from "./accountCollectionDeletions";
@@ -352,11 +353,9 @@ function serializeBots(): any[] {
 
 function serializeTeams(): any[] {
   return accountOwnedTeams(loadTeams()).map((team: any) => {
-    const logo = cleanId(team?.logoDataUrl || team?.logoUrl || team?.avatarUrl || team?.imageUrl);
-    const cover = cleanId(team?.coverDataUrl || team?.coverUrl);
     const row = cloudSafe(team) || {};
-    row.__syncLogoMedia = !!(row.id && isInlineImage(logo));
-    row.__syncCoverMedia = !!(row.id && isInlineImage(cover));
+    row.__syncLogoMedia = !!(row.id && row.logoMediaKey && !row.logoLibraryId);
+    row.__syncCoverMedia = !!(row.id && row.coverMediaKey);
     row.logoDataUrl = null;
     row.coverDataUrl = null;
     row.regionLogoDataUrl = null;
@@ -475,26 +474,6 @@ async function hydrateBots(input: any[]): Promise<any[]> {
       }
     }
     delete row.__syncAvatarMedia;
-    return row;
-  });
-}
-
-async function hydrateTeams(input: any[]): Promise<any[]> {
-  return mapWithConcurrency(Array.isArray(input) ? input : [], 3, async (raw: any) => {
-    const row = { ...(raw || {}) };
-    const id = cleanId(row.id);
-    if (id && row.__syncLogoMedia) {
-      const primary = cleanId(row.logoUrl || row.avatarUrl || row.imageUrl);
-      const recovered = await resolveUserMediaFallback(teamLogoMediaKey(id), primary, { kind: "team_logo", allowR2: true }).catch(() => "");
-      if (recovered) row.logoDataUrl = recovered;
-    }
-    if (id && row.__syncCoverMedia) {
-      const primary = cleanId(row.coverUrl);
-      const recovered = await resolveUserMediaFallback(teamCoverMediaKey(id), primary, { kind: "team_cover", allowR2: true }).catch(() => "");
-      if (recovered) row.coverDataUrl = recovered;
-    }
-    delete row.__syncLogoMedia;
-    delete row.__syncCoverMedia;
     return row;
   });
 }
@@ -916,14 +895,17 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   };
 
   const applyTeamsPayload = async (payload: any) => {
-    const rows = collectionPayloadItems(payload);
-    if (!rows) return;
-    // WAVE 8 : les anciens documents `teams` peuvent encore contenir des
-    // projections Organisation. Elles ne sont jamais adoptées depuis le canal
-    // privé du compte. Les projections locales existantes sont préservées.
-    const privateRows = accountOwnedTeams(rows);
-    const hydrated = await hydrateTeams(privateRows);
-    saveTeams(mergeAccountTeamsPreservingOrganizations(loadTeams(), hydrated as TeamEntity[]));
+    if (!collectionPayloadItems(payload) || stopped || getAccountScopeId() !== userId) return;
+    const current = loadTeams();
+    const privateRows = normalizePrivateTeams(payload).items;
+    // Metadata first: do not wait for image downloads or overwrite a newer local edit.
+    const merged = mergePrivateCollection({ items: accountOwnedTeams(current), deletions: readCollectionDeletions("teams", userId) }, { items: privateRows, deletions: payload?.deletions });
+    const byId = new Map(current.map(team => [team.id, team]));
+    const rows = merged.items.map(row => preserveTeamImageCache(row, byId.get(row.id)));
+    const next = mergeAccountTeamsPreservingOrganizations(current, rows as TeamEntity[]);
+    saveTeams(next, { remote: true });
+    const persisted = new Map(loadTeams().map(team => [team.id, team]));
+    if (next.some(team => !persisted.has(team.id) || collectionItemRevision(persisted.get(team.id)) < collectionItemRevision(team))) throw new Error("Teams local persistence failed");
   };
 
   const applyGalleryPayload = async (payload: any) => {
@@ -944,17 +926,18 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
 
   // P3 reuses the existing owner-only documents and Realtime channel. All
   // entry points (live, startup, reconnect, restore) share one merge path.
-  type P3Type = typeof DOC.profiles | typeof DOC.bots | typeof DOC.dartSets;
-  const isP3 = (type: string): type is P3Type => type === DOC.profiles || type === DOC.bots || type === DOC.dartSets;
+  type P3Type = typeof DOC.profiles | typeof DOC.bots | typeof DOC.dartSets | typeof DOC.teams;
+  const isP3 = (type: string): type is P3Type => type === DOC.profiles || type === DOC.bots || type === DOC.dartSets || type === DOC.teams;
   const p3InFlight = new Map<P3Type, Promise<boolean>>();
   const p3Acknowledged = new Map<P3Type, string>();
   const p3SeenRemote = new Map<P3Type, number>();
   const p3Queued = new Set<P3Type>();
   const p3Local = (type: P3Type): PrivateCollection => ({
-    items: type === DOC.profiles ? serializeProfiles(options.getProfiles(), userId) : type === DOC.bots ? serializeBots() : serializeDartSets(),
+    items: type === DOC.profiles ? serializeProfiles(options.getProfiles(), userId) : type === DOC.bots ? serializeBots() : type === DOC.teams ? serializeTeams() : serializeDartSets(),
     deletions: type === DOC.profiles ? readProfileDeletions(userId) : readCollectionDeletions(type, userId),
   });
   const p3Normalize = (type: P3Type, payload: any): PrivateCollection => {
+    if (type === DOC.teams) return normalizePrivateTeams(payload);
     const raw = collectionItems(payload);
     const items = type === DOC.profiles ? getAccountOwnedLocalProfiles(raw, userId)
       : type === DOC.bots ? raw.filter(b => b?.id && !isOfficialBotId(b.id) && !b.systemBot) : raw;
@@ -985,7 +968,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       const payload = p3Wire(type, merged);
       let observedRevision: number | undefined;
       // No new empty documents; no repeated writes to unchanged collections.
-      const needsWrite = row ? p3Fingerprint(type, payload) !== p3Fingerprint(type, row.payload) : !!(merged.items.length || Object.keys(merged.deletions).length);
+      const needsWrite = row ? (type === DOC.teams && collectionItems(row.payload).some(item => !accountOwnedTeams([item]).length)) || p3Fingerprint(type, payload) !== p3Fingerprint(type, row.payload) : !!(merged.items.length || Object.keys(merged.deletions).length);
       if (needsWrite) {
         const bytes = new TextEncoder().encode(JSON.stringify(payload)).length;
         const oldBytes = row ? new TextEncoder().encode(JSON.stringify(row.payload)).length : 0;
@@ -1024,6 +1007,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
           else {
             rememberCollectionDeletions(type, reconciled.deletions, userId);
             if (type === DOC.bots) await applyBotsPayload(p3Wire(type, reconciled));
+            else if (type === DOC.teams) await applyTeamsPayload(reconciled);
             else await applyDartSetsPayload(reconciled);
           }
         });
@@ -1209,13 +1193,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
 
   const pushProfiles = async () => { await syncP3(DOC.profiles); };
   const pushBots = async () => { await syncP3(DOC.bots); };
-  const pushTeams = async () => {
-    const payload = serializeTeams();
-    const sigKey = revisionKey(DOC.teams);
-    const sig = fingerprint(payload);
-    if (signatures.get(sigKey) === sig) return;
-    await pushDocument(DOC.teams, payload);
-  };
+  const pushTeams = async () => { await syncP3(DOC.teams); };
   const pushGallery = async () => {
     const payload = serializeGallery(userId);
     const sigKey = revisionKey(DOC.gallery);
@@ -1440,7 +1418,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       const full = await fetchDocument(type, id);
       if (full) await applyRemoteRow(full, false);
     }
-    for (const type of [DOC.profiles, DOC.bots, DOC.dartSets] as const) {
+    for (const type of [DOC.profiles, DOC.bots, DOC.dartSets, DOC.teams] as const) {
       if (!p3Refreshed.has(type) && (p3SeenRemote.has(type) || p3Acknowledged.get(type) !== p3Fingerprint(type, p3Local(type)))) await syncP3(type);
     }
   };
@@ -1464,7 +1442,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const profilesReady = await syncP3(DOC.profiles);
     const dartSetsReady = await syncP3(DOC.dartSets);
     const botsReady = await syncP3(DOC.bots);
-    await syncCollection(DOC.teams, () => serializeTeams(), applyTeamsPayload, (rows) => accountOwnedTeams(rows));
+    const teamsReady = await syncP3(DOC.teams);
     await syncCollection(DOC.gallery, () => serializeGallery(userId), applyGalleryPayload);
 
     const statsValues = sanitizeStatsSources(readStatsSources());
@@ -1472,7 +1450,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     await syncScalarDocument(DOC.organizationWorkspace, loadOrganizationWorkspace(userId), applyOrganizationWorkspacePayload);
 
     if (!tableUnavailable && !remotePaused()) {
-      emitStatus({ state: profilesReady && dartSetsReady && botsReady ? "ready" : "local-dirty", userId, reason: cycleOptions.reason || "initial" });
+      emitStatus({ state: profilesReady && dartSetsReady && botsReady && teamsReady ? "ready" : "local-dirty", userId, reason: cycleOptions.reason || "initial" });
       // L'historique peut être volumineux. Au boot on le laisse hors critical path ;
       // au reconnect demandé par l'orchestrateur W6 on l'attend afin de republier
       // aussi les parties terminées hors ligne avant de considérer le cycle repris.
@@ -1621,7 +1599,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
 
     const ts = Date.now();
     if (!await syncP3(DOC.profiles) || !await syncP3(DOC.bots)) throw new Error("P3 profiles/bots sync pending");
-    await pushDocument(DOC.teams, serializeTeams(), DEFAULT_DOCUMENT_ID, ts + 2);
+    if (!await syncP3(DOC.teams)) throw new Error("P5 teams sync pending");
     await pushDocument(DOC.gallery, serializeGallery(userId), DEFAULT_DOCUMENT_ID, ts + 3);
     if (!await syncP3(DOC.dartSets)) throw new Error("P3 dartsets sync pending");
     const statsValues = sanitizeStatsSources(readStatsSources());
@@ -1664,7 +1642,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     // On repousse donc le document léger afin que l'autre appareil retente
     // immédiatement l'hydratation au lieu d'attendre le polling.
     if (kind.includes("dartset")) void pushDartSets();
-    else if (kind.includes("team_")) void pushDocument(DOC.teams, serializeTeams());
+    else if (kind.includes("team_")) void pushTeams();
     else if (kind.includes("bot_avatar")) void pushBots();
     else if (kind.includes("gallery")) void pushDocument(DOC.gallery, serializeGallery(userId));
     else if (kind.includes("profile_avatar") || kind.includes("local_profile")) void pushProfiles();
@@ -1725,6 +1703,17 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     }
   };
 
+  let organizationRefreshInFlight = false;
+  let lastOrganizationRefresh = 0;
+  const refreshOrganizationProjections = (force = false) => {
+    if (stopped || organizationRefreshInFlight || remotePaused() || getAccountScopeId() !== userId || document.visibilityState === "hidden") return;
+    if (!force && Date.now() - lastOrganizationRefresh < 120_000) return;
+    organizationRefreshInFlight = true;
+    lastOrganizationRefresh = Date.now();
+    void import("../organizations/organizationService").then(({ syncAllOrganizationGroupsToSharedTeams }) => syncAllOrganizationGroupsToSharedTeams(userId, () => !stopped && getAccountScopeId() === userId && !remotePaused()))
+      .catch(error => console.warn("[account-sync] organization projection refresh deferred", error))
+      .finally(() => { organizationRefreshInFlight = false; });
+  };
   const runLightweightRefresh = () => {
     if (stopped || document.visibilityState === "hidden") return;
     // Un vrai retour réseau autorise un retry immédiat ; le circuit-breaker
@@ -1758,6 +1747,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     if (remotePaused()) return;
     ensureRealtimeChannel();
     const reason = cleanId(detail?.reason) || "orchestrator";
+    if (!readAuthoritativeRestorePending(userId)) refreshOrganizationProjections(reason === "online");
     if (detail?.includeHistory === true || reason === "online") {
       void runAccountOwnedSyncCycle({
         awaitHistory: detail?.includeHistory === true,

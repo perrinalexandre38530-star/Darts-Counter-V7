@@ -1,4 +1,5 @@
 import React from "react";
+import MatchBridgePanel from "./MatchBridgePanel";
 import AuthorizedAccountsPanel from "./AuthorizedAccountsPanel";
 import {MATCH_PROVIDERS,PROVIDER_LABELS,readExternalAccounts,type ExternalAccount,type MatchProvider} from "../../lib/matchConnect/normalize";
 export default function ExternalAccountsPanel({accounts,onSave,ownerId,profileId}:{accounts:unknown;profileId?:string;ownerId?:string;onSave:(accounts:ExternalAccount[])=>Promise<void>|void}){
@@ -16,5 +17,5 @@ export default function ExternalAccountsPanel({accounts,onSave,ownerId,profileId
  <label>Identifiant externe<input style={field} value={identifier} maxLength={200} disabled={busy} autoComplete="off" placeholder="Identifiant public (pas le mot de passe)" onChange={e=>setIdentifier(e.target.value)}/></label>
  <button type="button" disabled={busy||!identifier.trim()} onClick={()=>void save([...saved.filter(x=>x.provider!==provider),{provider,externalUserId:identifier.trim()}])}>Enregistrer l’identifiant</button>
  {notice&&<div role="status" style={{fontSize:12}}>{notice}</div>}</div>
- {ownerId ? <AuthorizedAccountsPanel key={ownerId} ownerId={ownerId} profileId={profileId} accounts={saved} onAssociate={async account=>{await onSave([...saved.filter(x=>x.provider!==account.provider),account]);}}/> : <p style={{fontSize:12,opacity:.75}}>Connecte-toi au compte MSS public et sélectionne ton profil lié pour gérer les autorisations.</p>}</details>;
+ {ownerId ? <AuthorizedAccountsPanel key={ownerId} ownerId={ownerId} profileId={profileId} accounts={saved} onAssociate={async account=>{await onSave([...saved.filter(x=>x.provider!==account.provider),account]);}}/> : <p style={{fontSize:12,opacity:.75}}>Connecte-toi au compte MSS public et sélectionne ton profil lié pour gérer les autorisations.</p>}<MatchBridgePanel/></details>;
 }
