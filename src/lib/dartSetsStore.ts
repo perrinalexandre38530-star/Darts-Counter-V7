@@ -1,3 +1,4 @@
+import { readCollectionDeletions, rememberCollectionDeletions } from "./accountCollectionDeletions";
 import { safeLocalStorageGetJson, safeLocalStorageSetJson, unpackJsonFromStorage } from "./imageStorageCodec";
 import { dartPresets } from "./dartPresets";
 import { resolveRuntimeMediaUrl } from "./serverConfig";
@@ -679,7 +680,8 @@ function isDeletedByMeta(raw: any, meta: DartSetsMeta): boolean {
   const normalized = normalizeDartSetForRuntime(raw, { allowDeleted: true });
   if (!normalized) return false;
   const keys = deletionKeysForSet(normalized);
-  return keys.some((key) => !!deleted[key]);
+  const accountDeleted = readCollectionDeletions("dart_sets") || {};
+  return keys.some((key) => !!deleted[key]) || dartSetIdentityIds(normalized).some(id => !!accountDeleted[id]);
 }
 
 function readPrimaryRaw(): any[] {
@@ -1044,7 +1046,7 @@ function sanitizeDartSetForStorage(raw: any): any {
   return next;
 }
 
-function mergePrimaryDuplicates(list: any[]): DartSet[] {
+function mergePrimaryDuplicates(list: any[], preferIncomingOnTie = false): DartSet[] {
   const byKey = new Map<string, DartSet>();
   const order: string[] = [];
   const idToKey = new Map<string, string>();
@@ -1053,6 +1055,7 @@ function mergePrimaryDuplicates(list: any[]): DartSet[] {
     const au = n(a?.updatedAt, 0);
     const bu = n(b?.updatedAt, 0);
     if (au !== bu) return au > bu ? a : b;
+    if (preferIncomingOnTie) return a;
     const ac = n(a?.createdAt, 0);
     const bc = n(b?.createdAt, 0);
     if (ac !== bc) return ac > bc ? a : b;
@@ -1500,7 +1503,7 @@ function savePrimary(list: DartSet[], reason = "save", bootRecovery = false): bo
       }
       window.dispatchEvent(new Event("dc-dartsets-updated"));
       try {
-        if (typeof w?.__markNasSyncDirty === "function") w.__markNasSyncDirty(`dartsets_${reason}`);
+        if (reason !== "accountSync" && typeof w?.__markNasSyncDirty === "function") w.__markNasSyncDirty(`dartsets_${reason}`);
       } catch {}
       // Évite le cas constaté : l'utilisateur modifie un set puis rafraîchit
       // immédiatement avant que l'auto-save React/IDB n'ait persisté le store.
@@ -1767,7 +1770,7 @@ function readMutationLockForSet(...sets: any[]): DartSetMutationLock | null {
 function applyMutationLockToSet<T extends any>(set: T, related: any[] = []): T {
   if (!set || typeof set !== "object") return set;
   const lock = readMutationLockForSet(set, ...(related || []));
-  if (!lock?.values) return set;
+  if (!lock?.values || Number(lock.at || 0) < n((set as any).updatedAt, 0)) return set;
   const values: any = { ...(lock.values || {}) };
   if (values.scope === "public") {
     values.profileId = "global";
@@ -2096,10 +2099,15 @@ export function hasExplicitlyEmptyDartSets(): boolean {
 
 /** Authenticated account sync is an explicit collection source, unlike image recovery. */
 export function mergeDartSetsFromAccountSync(list: DartSet[]): boolean {
-  if (!Array.isArray(list) || !list.length) return false;
+  if (!Array.isArray(list)) return false;
   const current = loadAll();
-  const merged = mergeExplicitLibrarySources(current, list);
-  const enriched = enrichImagesFromRecovery(merged as DartSet[], [...current, ...list]);
+  const deleted = readCollectionDeletions("dart_sets") || {};
+  const eligible = (set: any) => !dartSetIdentityIds(set).some(id => !!deleted[id]);
+  // Account sync is not an image-recovery source: existing IDs must also be
+  // reconciled, including newer scope, owner and favorite metadata.
+  const remote = filterOutPollutedDartSets(list).filter(eligible).filter(raw => !isLinkedRemoteLike(raw));
+  const merged = mergePrimaryDuplicates([...current.filter(eligible), ...remote], true);
+  const enriched = enrichImagesFromRecovery(merged, [...current, ...remote]);
   return savePrimary(enriched, "accountSync");
 }
 
@@ -2716,6 +2724,7 @@ export function deleteDartSet(id: DartSetId): boolean {
   const ok = savePrimary(filtered, "delete");
   if (ok) {
     const ids = Array.from(targetAliases);
+    rememberCollectionDeletions("dart_sets", Object.fromEntries(ids.map(id => [id, Date.now()])));
     for (const mediaId of ids) {
       void Promise.allSettled([
         deleteAccountR2Media(dartSetMainMediaKey(mediaId)),
@@ -2777,7 +2786,7 @@ export function assignPreferredDartSetToProfile(profileId: string, dartSetId?: D
     const meta = readMeta();
     writeMeta({ ...meta, favoriteEditedProfiles: { ...meta.favoriteEditedProfiles, ...Object.fromEntries(Array.from(aliases).map(id => [id, true])) } });
     try {
-      (window as any).__appStore?.update?.((st: any) => ({ ...st, profiles: (st.profiles || []).map((p: any) => aliases.has(s(p.id)) ? { ...p, favoriteDartSetId: target?.id || null, privateInfo: p.privateInfo ? { ...p.privateInfo, favoriteDartSetId: target?.id || null, preferredDartSetId: target?.id || null } : p.privateInfo } : p) }));
+      (window as any).__appStore?.update?.((st: any) => ({ ...st, profiles: (st.profiles || []).map((p: any) => aliases.has(s(p.id)) ? { ...p, updatedAt: Date.now(), favoriteDartSetId: target?.id || null, privateInfo: p.privateInfo ? { ...p.privateInfo, favoriteDartSetId: target?.id || null, preferredDartSetId: target?.id || null } : p.privateInfo } : p) }));
     } catch {}
     invalidateLoadAllCache();
     try { window.dispatchEvent(new CustomEvent("dc-dartsets-updated", { detail: { reason: "assign-preferred", profileId: pid, dartSetId: target?.id || null } })); } catch {}

@@ -12,6 +12,7 @@ import {
   loadStoredBots,
   saveStoredBots,
   subscribeBotsChange,
+  rememberDeletedBot,
   type StoredBot,
   type StoredBotLevel,
 } from "../lib/bots";
@@ -485,6 +486,7 @@ export default function ProfilesBots({ store, go }: Props) {
     if (!window.confirm(t("bots.delete.confirm", "Supprimer définitivement ce BOT ?") as string)) return;
     const next = bots.filter((bot) => bot.id !== id);
     if (!persist(next)) return;
+    rememberDeletedBot(id);
 
     setSelectedBotId(next[0]?.id || "");
     setListDetailOpen(false);

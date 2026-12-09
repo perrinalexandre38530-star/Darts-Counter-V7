@@ -1,3 +1,4 @@
+import { readCollectionDeletions, rememberCollectionDeletions } from "./accountCollectionDeletions";
 import { markNasSyncDirty, pushNasSyncDirtyReason } from "./manualNasSync";
 import { nanoid } from "nanoid";
 import LZString from "lz-string";
@@ -567,8 +568,9 @@ export function loadBots(): BotRecord[] {
     };
   });
 
-  const customResult = merged.length > 0 ? normalizeBotsList(merged) : readLegacyInlineBots();
-  const result = normalizeBotsList([...official, ...customResult.filter((bot) => !isOfficialBotId(bot.id))]);
+  const customResult = merged.length > 0 ? normalizeBotsList(merged) : hasExplicitlyEmptyBots() ? [] : readLegacyInlineBots();
+  const deleted = readCollectionDeletions("bots") || {};
+  const result = normalizeBotsList([...official, ...customResult.filter((bot) => !isOfficialBotId(bot.id) && !deleted[bot.id])]);
   // Backfill automatique des BOT déjà existants avant ce patch. Une seule
   // tentative par BOT et par session suffit ; les sauvegardes suivantes passent
   // par saveBots() et réécrivent la copie R2 si l'avatar change.
@@ -657,6 +659,13 @@ export function saveBots(list: any[]): boolean {
     }
   }
   return ok;
+}
+
+/** Called only after an explicit successful delete in the bots editor. */
+export function rememberDeletedBot(id: string): void {
+  if (!id || isOfficialBotId(id)) return;
+  rememberCollectionDeletions("bots", { [id]: Date.now() });
+  dispatchBotsChanged();
 }
 
 export function restoreBotsFromSnapshot(list: any[], options?: { protectEmpty?: boolean; explicitEmpty?: boolean }): boolean {

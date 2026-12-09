@@ -1,4 +1,5 @@
 // @ts-nocheck
+import {effectiveMatchRules,roundRuleFor} from '../../../src/lib/tournaments/adminStructure';
 /**
  * MSS — Public competition snapshots.
  * R2 is the primary store: USER_DATA_BUCKET already exists on Pages.
@@ -36,12 +37,22 @@ const publicData = (incoming:any)=>{
     players:players.map((p:any)=>({id:clean(p.id,100),name:clean(p.name,100),avatarUrl:typeof p.avatarUrl==='string' && /^https:\/\//.test(p.avatarUrl)?p.avatarUrl.slice(0,800):null,
       avatarDataUrl:typeof p.avatarDataUrl==='string' && /^data:image\/(?:png|jpeg|webp);base64,/.test(p.avatarDataUrl) && p.avatarDataUrl.length<45000?p.avatarDataUrl:null}))
   };
+  const liveFormat=(m:any)=>{
+    if(String(t.game?.mode||'').toLowerCase()!=='x01')return null;
+    const rules=t.game?.rules||{};
+    const advanced=Object.keys(roundRuleFor(t,m)).length>0||(String(m?.phase||'')==='repechage'&&t.viewKind!=='double_ko'&&Number(t.repechage?.bestOf)>0);
+    const effective=effectiveMatchRules(t,m);
+    const unit=advanced?effective.unit:rules.x01v3?.matchFormat?.unit||rules.roundUnit||rules.matchFormat?.unit;
+    if(unit==='sets'||unit==='set')return null;
+    return {bestOf:effective.bestOf,unit:'legs'};
+  };
   const safeMatches=matches.map((m:any)=>({id:clean(m.id,120),tournamentId:clean(m.tournamentId,120),stageIndex:Number(m.stageIndex)||0,phase:clean(m.phase,24),groupIndex:Number.isInteger(m.groupIndex)?m.groupIndex:-1,
     roundIndex:Number(m.roundIndex)||0,orderIndex:Number(m.orderIndex)||0,aPlayerId:clean(m.aPlayerId,120),bPlayerId:clean(m.bPlayerId,120),status:clean(m.status,24),winnerId:clean(m.winnerId,120)||null,
     scoreA:m.scoreA??null,scoreB:m.scoreB??null,legsA:m.legsA??null,legsB:m.legsB??null,setsA:m.setsA??null,setsB:m.setsB??null,
     aFromMatchId:clean(m.aFromMatchId,120)||null,bFromMatchId:clean(m.bFromMatchId,120)||null,aFromLoserMatchId:clean(m.aFromLoserMatchId,120)||null,bFromLoserMatchId:clean(m.bFromLoserMatchId,120)||null,
     nextMatchId:clean(m.nextMatchId,120)||null,nextSlot:m.nextSlot||null,placementRank:m.placementRank||null,
     aSeedLabel:clean(m.aSeedLabel,100)||null,bSeedLabel:clean(m.bSeedLabel,100)||null,
+    matchConnectLiveFormat:liveFormat(m),
     updatedAt:Number(m.updatedAt)||0,resultData:m.resultData?{summary:m.resultData.summary||m.resultData.payload?.summary||null}:null}));
   return {tournament:safeTournament,matches:safeMatches,updatedAt:Date.now()};
 };

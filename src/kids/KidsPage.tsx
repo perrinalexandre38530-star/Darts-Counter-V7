@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import { readPreferences, writePreferences, readPin, makePin, verifyPin, validPin, PIN_KEY } from './parent';
+import { speakKids, stopVoice } from './voice';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLang } from '../contexts/LangContext';
 import './kids.css';
 import { load, save, start, throwResult, record, recordGame, type Junior, type Level, type Session } from './engine';
@@ -18,6 +20,28 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
   const [profiles, setProfiles] = useState(load);
   const [id, setId] = useState('');
   const [view, setView] = useState<View>(origin === 'profiles' ? 'parents' : 'home');
+  const [prefs,setPrefs]=useState(readPreferences);
+  const [unlocked,setUnlocked]=useState(false);
+  const [pin,setPin]=useState(''); const [confirmPin,setConfirmPin]=useState('');
+  const [stored,setStored]=useState(()=>{try{return readPin();}catch{return 'unavailable';}});
+  const [busy,setBusy]=useState(false); const [changePin,setChangePin]=useState(false);
+  const [blockedUntil,setBlockedUntil]=useState(0); const failures=useRef(0);
+  const gateEpoch=useRef(0);
+  function lock(){gateEpoch.current++;setUnlocked(false);setPin('');setConfirmPin('');setChangePin(false);setReady(false);}
+  useEffect(()=>()=>{gateEpoch.current++;stopVoice();},[]);
+  useEffect(()=>{if(view!=='parents'&&unlocked){lock();}},[view,unlocked]);
+  async function access(){
+    if(busy||Date.now()<blockedUntil)return;
+    if(!validPin(pin)){setError(t('Code de 4 à 8 chiffres requis.','Enter 4 to 8 digits.'));return;}
+    const epoch=gateEpoch.current;setBusy(true);
+    try{
+      if(changePin&&!unlocked)return;
+      if(!stored||changePin){if(pin!==confirmPin){setError(t('Les codes sont différents.','PINs do not match.'));return;}const value=await makePin(pin);if(epoch!==gateEpoch.current)return;localStorage.setItem(PIN_KEY,value);setStored(value);}
+      else if(!await verifyPin(pin,stored)){if(epoch!==gateEpoch.current)return;failures.current++;if(failures.current>=5){setBlockedUntil(Date.now()+30000);failures.current=0;}setError(t('Code incorrect. Après cinq essais, attendre 30 secondes.','Incorrect PIN. After five attempts, wait 30 seconds.'));return;}
+      if(epoch!==gateEpoch.current)return;setUnlocked(true);setChangePin(false);setPin('');setConfirmPin('');setError('');failures.current=0;
+    }catch{setError(t('Protection locale indisponible sur cet appareil.','Local protection unavailable on this device.'));}finally{setBusy(false);}
+  }
+  function preferences(next:typeof prefs){try{writePreferences(next);setPrefs(next);if(!next.voice)stopVoice();setError('');}catch{setError(t('Impossible de sauvegarder les réglages.','Could not save settings.'));}}
   const [name, setName] = useState('');
   const [level, setLevel] = useState<Level>('discovery');
   const [ready, setReady] = useState(false);
@@ -37,6 +61,8 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
     ['precision', t('Viser un secteur', 'Aim at a sector'), '🎯'],
   ];
 
+  const voicePrompt = view==='play'&&session ? (session.level==='discovery'?t('Touche la cible !','Hit the target!'):t('Trouve le numéro ','Find number ')+session.target) : view==='mission'&&mission ? (mission.range===1?t('Touche la cible !','Hit the target!'):t('Trouve le numéro ','Find number ')+mission.target) : view==='game'&&run ? objective(run,fr,colors) : view==='familyPlay'&&familyRun ? familyObjective(familyRun,fr) : ['result','missionResult','gameResult','familyResult'].includes(view)?t('Bravo pour tes efforts !','Great effort!'):'';
+  useEffect(()=>{if(prefs.voice&&voicePrompt)speakKids(voicePrompt,fr);return stopVoice;},[prefs.voice,voicePrompt,fr,view,session?.attempts,mission?.attempts,run?.attempts,familyRun?.turn,familyRun?.round]);
   function persist(next: Junior[]) {
     try {
       save(next);
@@ -51,7 +77,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
 
   function create() {
     const nickname = name.trim().slice(0, 24);
-    if (!nickname) return;
+    if (!nickname || !unlocked) return;
     const p: Junior = { id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`, nickname, level, attempts: 0, hits: 0, sessions: 0 };
     if (persist([...profiles, p])) {
       setId(p.id);
@@ -112,6 +138,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
   }
 
   function back() {
+    if(view==='parents'){lock();if(origin==='profiles')go(origin);else setView('home');return;}
     if (view === 'medals' || view === 'diploma') { setView('progress'); return; }
     if (view === 'progress' || view === 'academy' || view === 'family') { setView('home'); return; }
     if (view === 'mission' || view === 'missionResult') {
@@ -164,6 +191,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
         </aside>
 
         <section>
+          {prefs.voice&&voicePrompt&&<button className="mss-kids-voice" onClick={()=>{if(!speakKids(voicePrompt,fr))setError(t('Voix indisponible.','Voice unavailable.'));}}>🔊 {t('Écouter Awena','Listen to Awena')}</button>}
           {view === 'home' && <>
             <h2>{t('Choisis ton joueur', 'Choose your player')}</h2>
             <div className="mss-kids-options">{profiles.map((p) => <button key={p.id} aria-pressed={id === p.id} onClick={() => { setId(p.id); setReady(false); }}>🐣 {p.nickname}</button>)}</div>
@@ -175,7 +203,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
               <button disabled={!ready} onClick={() => { setSession(start(current.level)); setView('play'); }}>{t('Exercice libre', 'Free exercise')}</button>
               <button disabled={!ready} onClick={() => setView('academy')}>🗺️ {t('Académie', 'Academy')}</button>
               <button disabled={!ready} onClick={() => setView('catalog')}>🎮 {t('Mini-jeux', 'Mini games')}</button>
-              <button disabled={!ready} onClick={() => setView('family')}>🤝 {t('Mode famille', 'Family mode')}</button>
+              <button disabled={!ready || !prefs.family} onClick={() => setView('family')}>🤝 {t('Mode famille', 'Family mode')}</button>
             </>}
           </>}
 
@@ -186,7 +214,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
             <p>{100 - progress.next} XP {t('avant le prochain niveau', 'to next level')}</p>
             <div className="mss-kids-options mss-kids-stats">{[[current.sessions, t('Séances', 'Sessions')], [current.attempts, t('Lancers', 'Throws')], [current.hits, t('Réussites', 'Hits')], [progress.accuracy === null ? '—' : progress.accuracy + '%', t('Réussite', 'Accuracy')], [progress.mastered + '/6', t('Compétences', 'Skills')], [progress.wins, t('Jeux réussis', 'Games won')]].map(([v, l]) => <div key={String(l)}><strong>{v}</strong><small>{l}</small></div>)}</div>
             <button onClick={() => setView('medals')}>🏅 {t('Mes médailles', 'My medals')} · {progress.medals.filter((m) => m.earned).length}/{progress.medals.length}</button>
-            <button disabled={!progress.mastered} onClick={() => setView('diploma')}>📜 {t('Mon diplôme', 'My certificate')}</button>
+            <button disabled={!progress.mastered || !prefs.print} onClick={() => setView('diploma')}>📜 {t('Mon diplôme', 'My certificate')}</button>
           </>}
 
           {view === 'medals' && progress && <>
@@ -194,7 +222,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
             <div className="mss-kids-options mss-kids-stats">{progress.medals.map((m) => <div key={m.id}><strong>{m.earned ? m.icon : '🔒'}</strong><small>{fr ? m.fr : m.en}</small><small>{m.earned ? t('Obtenue', 'Earned') : t('À découvrir', 'To discover')}</small></div>)}</div>
           </>}
 
-          {view === 'diploma' && current && progress && progress.mastered > 0 && <>
+          {view === 'diploma' && prefs.print && current && progress && progress.mastered > 0 && <>
             <article className="mss-kids-diploma">
               <h2>🏆 {t('Diplôme MSS KIDS', 'MSS KIDS certificate')}</h2>
               <h3>{current.nickname}</h3>
@@ -310,7 +338,22 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
             <button onClick={() => { setFamilyRun(null); setReady(false); setView('home'); }}>{t('Terminer', 'Finish')}</button>
           </>}
 
-          {view === 'parents' && <>
+          {view==='parents'&&(!unlocked||changePin)&&<>
+            <h2>🔒 {t('Espace adulte','Adult area')}</h2>
+            <p>{!stored||changePin?t('Un adulte choisit un code local de 4 à 8 chiffres. Conservez-le.','An adult chooses a local 4–8 digit PIN. Keep it safe.'):t('Saisir le code adulte.','Enter the adult PIN.')}</p>
+            <label>{t('Code','PIN')}<input type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,''))}/></label>
+            {(!stored||changePin)&&<label>{t('Confirmer le code','Confirm PIN')}<input type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={confirmPin} onChange={e=>setConfirmPin(e.target.value.replace(/\D/g,''))}/></label>}
+            <button disabled={busy||!validPin(pin)} onClick={access}>{!stored||changePin?t('Enregistrer','Save'):t('Déverrouiller','Unlock')}</button>
+            {changePin&&<button onClick={()=>{setChangePin(false);setPin('');setConfirmPin('');}}>{t('Annuler','Cancel')}</button>}
+            <p>{t('Protection locale uniquement, pas un contrôle parental système.','Local lock only, not system parental controls.')}</p>
+          </>}
+          {view === 'parents' && unlocked && !changePin && <>
+            <h2>{t('Réglages Junior','Junior settings')}</h2>
+            <label className="mss-kids-check"><input type="checkbox" checked={prefs.voice} onChange={e=>preferences({...prefs,voice:e.target.checked})}/>{t('Voix Awena','Awena voice')}</label>
+            <label className="mss-kids-check"><input type="checkbox" checked={prefs.family} onChange={e=>preferences({...prefs,family:e.target.checked})}/>{t('Mode famille autorisé','Allow family mode')}</label>
+            <label className="mss-kids-check"><input type="checkbox" checked={prefs.print} onChange={e=>preferences({...prefs,print:e.target.checked})}/>{t('Impression des diplômes autorisée','Allow certificate printing')}</label>
+            <button onClick={()=>{setChangePin(true);setPin('');setConfirmPin('');}}>{t('Modifier le code','Change PIN')}</button>
+            <button onClick={lock}>{t('Verrouiller','Lock')}</button>
             <h2>{t('Profils Junior locaux', 'Local junior profiles')}</h2>
             <p>{t('Utiliser une cible velcro ou un matériel adapté à l’âge, sous surveillance. Ne jamais viser une personne.', 'Use a hook-and-loop target or age-appropriate equipment under supervision. Never aim at people.')}</p>
             <label>{t('Surnom uniquement', 'Nickname only')}<input maxLength={24} value={name} onChange={(e) => setName(e.target.value)} /></label>

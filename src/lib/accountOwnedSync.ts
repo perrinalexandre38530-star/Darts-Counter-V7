@@ -1,3 +1,5 @@
+import { mergePrivateCollection, collectionItems, collectionItemRevision, type PrivateCollection } from "./accountCollectionMerge";
+import { readCollectionDeletions, rememberCollectionDeletions } from "./accountCollectionDeletions";
 import { readProfileDeletions, rememberProfileDeletions, filterDeletedProfiles } from "./localProfileReconcile";
 // ============================================================
 // src/lib/accountOwnedSync.ts
@@ -40,7 +42,7 @@ import {
   teamLogoMediaKey,
 } from "./userMediaFallback";
 import { ACCOUNT_LOCAL_STORAGE_MUTATION_EVENT } from "./storage";
-import { accountScopedLocalStorageKey } from "./accountScope";
+import { accountScopedLocalStorageKey, getAccountScopeId } from "./accountScope";
 import { collectCanonicalEntityMediaRefs } from "../data/canonicalEntityStores";
 import { accountOwnedTeams, mergeAccountTeamsPreservingOrganizations } from "../data/organizationDataBoundary";
 import { readAuthoritativeRestorePending, sealAuthoritativeRestore } from "./restoreAuthority";
@@ -342,7 +344,7 @@ function serializeBots(): any[] {
       const row = cloudSafe(bot) || {};
       row.__syncAvatarMedia = !!(row.id && isInlineImage(primary));
       row.avatarDataUrl = null;
-      row.avatar = null;
+      if (isInlineImage(row.avatar)) row.avatar = null;
       return row;
     });
 }
@@ -812,6 +814,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
 
   const pushDocument = async (type: DocumentType, payload: any, id = DEFAULT_DOCUMENT_ID, explicitTs?: number): Promise<boolean> => {
     if (stopped || tableUnavailable || remotePaused() || remoteApplyDepth > 0) return false;
+    if (id === DEFAULT_DOCUMENT_ID && isP3(type)) return syncP3(type);
     const ts = Math.max(Date.now(), Number(explicitTs || 0) || 0);
     // A missing/unhydrated library is not evidence that the user deleted it.
     if (Array.isArray(payload) && payload.length === 0) {
@@ -877,8 +880,17 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     // technique ne peut être réinjecté dans le store React.
     const deletions = rememberProfileDeletions(userId, payload?.deletions);
     const accountOwnedRows = filterDeletedProfiles(getAccountOwnedLocalProfiles(rows, userId), deletions);
+    const old = new Map(options.getProfiles().map(p => [String(p?.id), p]));
     const hydrated = await hydrateProfiles(accountOwnedRows);
     if (stopped || remotePaused()) return;
+    for (const profile of hydrated) {
+      const previous = old.get(String(profile.id));
+      if (previous && !profile.avatarDataUrl && !profile.avatarUrl && !profile.avatar) {
+        profile.avatarDataUrl = previous.avatarDataUrl;
+        profile.avatarUrl = previous.avatarUrl;
+        profile.avatar = previous.avatar;
+      }
+    }
     await options.applyLocalProfiles(hydrated);
     localProfilesFingerprint = fingerprint(serializeProfiles(options.getProfiles(), userId));
   };
@@ -887,8 +899,19 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const rows = collectionPayloadItems(payload);
     if (!rows) return;
     const hydrated = await hydrateBots(rows);
-    if (stopped) return;
-    restoreBotsFromSnapshot(hydrated, { protectEmpty: true, explicitEmpty: payload?.explicitEmpty === true });
+    if (stopped || getAccountScopeId() !== userId) return;
+    const current = loadBots().filter(bot => !isOfficialBotId(bot.id) && !(bot as any).systemBot);
+    const old = new Map(current.map(bot => [String(bot.id), bot]));
+    for (const bot of hydrated) {
+      const previous = old.get(String(bot.id));
+      if (previous && !bot.avatarDataUrl && !bot.avatarUrl && !bot.avatar) {
+        bot.avatarDataUrl = previous.avatarDataUrl;
+        bot.avatarUrl = previous.avatarUrl;
+        bot.avatar = previous.avatar;
+      }
+    }
+    const reconciled = mergePrivateCollection({ items: current, deletions: readCollectionDeletions("bots", userId) }, { items: hydrated, deletions: payload?.deletions });
+    if (!restoreBotsFromSnapshot(reconciled.items, { protectEmpty: true, explicitEmpty: payload?.explicitEmpty === true })) throw new Error("BOT local persistence failed");
   };
 
   const applyTeamsPayload = async (payload: any) => {
@@ -912,10 +935,117 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   const applyDartSetsPayload = async (payload: any) => {
     const rows = collectionPayloadItems(payload);
     if (!rows) return;
-    if (stopped || !rows.length) return;
+    if (stopped || (!rows.length && !Object.keys(payload?.deletions || {}).length)) return;
     // Activate records now. A missing photo or slow R2 download must never
     // keep the entire library empty. The card image resolver remains lazy.
-    mergeDartSetsFromAccountSync(rows);
+    if (!mergeDartSetsFromAccountSync(rows)) throw new Error("Dartsets local persistence failed");
+  };
+
+  // P3 reuses the existing owner-only documents and Realtime channel. All
+  // entry points (live, startup, reconnect, restore) share one merge path.
+  type P3Type = typeof DOC.profiles | typeof DOC.bots | typeof DOC.dartSets;
+  const isP3 = (type: string): type is P3Type => type === DOC.profiles || type === DOC.bots || type === DOC.dartSets;
+  const p3InFlight = new Map<P3Type, Promise<boolean>>();
+  const p3Acknowledged = new Map<P3Type, string>();
+  const p3SeenRemote = new Map<P3Type, number>();
+  const p3Queued = new Set<P3Type>();
+  const p3Local = (type: P3Type): PrivateCollection => ({
+    items: type === DOC.profiles ? serializeProfiles(options.getProfiles(), userId) : type === DOC.bots ? serializeBots() : serializeDartSets(),
+    deletions: type === DOC.profiles ? readProfileDeletions(userId) : readCollectionDeletions(type, userId),
+  });
+  const p3Normalize = (type: P3Type, payload: any): PrivateCollection => {
+    const raw = collectionItems(payload);
+    const items = type === DOC.profiles ? getAccountOwnedLocalProfiles(raw, userId)
+      : type === DOC.bots ? raw.filter(b => b?.id && !isOfficialBotId(b.id) && !b.systemBot) : raw;
+    return mergePrivateCollection({ items, deletions: payload?.deletions }, null);
+  };
+  const p3Wire = (type: P3Type, payload: PrivateCollection) => cloudSafe({
+    ...payload, ...(type === DOC.bots && !payload.items.length && Object.keys(payload.deletions).length ? { explicitEmpty: true } : {}),
+  });
+  const p3Fingerprint = (type: P3Type, payload: any) => fingerprint(p3Normalize(type, payload));
+  const syncP3 = (type: P3Type): Promise<boolean> => {
+    if (stopped || tableUnavailable || remotePaused() || getAccountScopeId() !== userId) return Promise.resolve(false);
+    const running = p3InFlight.get(type);
+    if (running) { p3Queued.add(type); return running; }
+    const task = (async (): Promise<boolean> => {
+      // A read failure is NOT a missing document. Do not write after a failed read.
+      const { data, error } = await supabase.from(TABLE)
+        .select("owner_user_id,document_type,document_id,payload,client_updated_at,deleted_at,created_at,updated_at")
+        .eq("owner_user_id", userId).eq("document_type", type).eq("document_id", DEFAULT_DOCUMENT_ID).maybeSingle();
+      if (error) { noteSupabaseError(error, `p3-read:${type}`); return false; }
+      if (stopped || remotePaused() || getAccountScopeId() !== userId) return false;
+      const row = data as SyncRow | null;
+      if (row && (!normalizeSyncRow(row, userId) || row.deleted_at || !collectionPayloadItems(row.payload))) {
+        emitStatus({ state: "error", action: `p3-invalid:${type}` }); return false;
+      }
+      const remote = p3Normalize(type, row?.payload);
+      const local = p3Normalize(type, p3Local(type));
+      const merged = mergePrivateCollection(local, remote);
+      const payload = p3Wire(type, merged);
+      let observedRevision: number | undefined;
+      // No new empty documents; no repeated writes to unchanged collections.
+      const needsWrite = row ? p3Fingerprint(type, payload) !== p3Fingerprint(type, row.payload) : !!(merged.items.length || Object.keys(merged.deletions).length);
+      if (needsWrite) {
+        const bytes = new TextEncoder().encode(JSON.stringify(payload)).length;
+        const oldBytes = row ? new TextEncoder().encode(JSON.stringify(row.payload)).length : 0;
+        if (bytes > 1024 * 1024 && bytes >= oldBytes) {
+          emitStatus({ state: "error", action: `p3-size-limit:${type}`, error: "Collection exceeds 1 MiB; local changes retained" });
+          return false;
+        }
+        const ts = Math.max(Date.now(), Number(row?.client_updated_at || 0) + 1);
+        const write = { owner_user_id: userId, document_type: type, document_id: DEFAULT_DOCUMENT_ID, payload, client_updated_at: ts, deleted_at: null };
+        markOutbound(type, DEFAULT_DOCUMENT_ID, ts);
+        // CAS against the exact row observed (including server timestamp). No
+        // blind upsert, and no new SQL migration. A competing insert/update
+        // leaves both devices' data intact; next cycle re-reads and merges.
+        const result = row
+          ? await supabase.from(TABLE).update(write as any).eq("owner_user_id", userId).eq("document_type", type).eq("document_id", DEFAULT_DOCUMENT_ID).eq("client_updated_at", row.client_updated_at).eq("updated_at", row.updated_at).select("client_updated_at")
+          : await supabase.from(TABLE).insert(write as any).select("client_updated_at");
+        if (result.error || !result.data?.length) {
+          clearOutbound(type, DEFAULT_DOCUMENT_ID, ts);
+          if (result.error && result.error.code !== "23505") noteSupabaseError(result.error, `p3-write:${type}`);
+          else emitStatus({ state: "local-dirty", type, reason: "revision-conflict", userId });
+          return false;
+        }
+        setRevision(type, DEFAULT_DOCUMENT_ID, ts);
+        observedRevision = ts;
+      } else if (row) {
+        setRevision(type, DEFAULT_DOCUMENT_ID, Number(row.client_updated_at || 0));
+        observedRevision = Number(row.client_updated_at || 0);
+      }
+      if (stopped || remotePaused() || getAccountScopeId() !== userId) return false;
+      // Include edits that happened during the request before applying to UI.
+      const latest = p3Normalize(type, p3Local(type));
+      const reconciled = mergePrivateCollection(latest, merged);
+      if (p3Fingerprint(type, latest) !== p3Fingerprint(type, reconciled)) {
+        await runRemoteApply(async () => {
+          if (type === DOC.profiles) await applyProfilesPayload(reconciled);
+          else {
+            rememberCollectionDeletions(type, reconciled.deletions, userId);
+            if (type === DOC.bots) await applyBotsPayload(p3Wire(type, reconciled));
+            else await applyDartSetsPayload(reconciled);
+          }
+        });
+      }
+      if (stopped || remotePaused() || getAccountScopeId() !== userId) return false;
+      if (observedRevision !== undefined) p3SeenRemote.set(type, observedRevision);
+      else p3SeenRemote.delete(type);
+      // Only acknowledge the state actually published, not a local edit made
+      // while remote hydration or a network request was pending.
+      const actual = p3Normalize(type, p3Local(type));
+      const publishedById = new Map(merged.items.map(item => [String(item.id), item]));
+      const hasNewLocal = actual.items.some(item => !publishedById.has(String(item.id)) || collectionItemRevision(item) > collectionItemRevision(publishedById.get(String(item.id))))
+        || Object.entries(actual.deletions).some(([id, stamp]) => stamp > (merged.deletions[id] || 0));
+      p3Acknowledged.set(type, p3Fingerprint(type, hasNewLocal ? merged : actual));
+      if (hasNewLocal) p3Queued.add(type);
+      emitStatus({ state: "synced", type, direction: needsWrite ? "up" : "down", userId, at: Date.now() });
+      return true;
+    })().catch(error => { noteSupabaseError(error, `p3:${type}`); return false; }).finally(() => {
+      p3InFlight.delete(type);
+      if (p3Queued.delete(type) && !stopped && !remotePaused()) scheduleLocalPush(type, () => syncP3(type), 800);
+    });
+    p3InFlight.set(type, task);
+    return task;
   };
 
   const applyStatsSourcesPayload = async (payload: any) => {
@@ -955,6 +1085,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     if (stopped || !row || cleanId(row.owner_user_id) !== userId) return;
     const type = String(row.document_type || "") as DocumentType;
     const id = cleanId(row.document_id || DEFAULT_DOCUMENT_ID) || DEFAULT_DOCUMENT_ID;
+    if (id === DEFAULT_DOCUMENT_ID && isP3(type as string)) { await syncP3(type as P3Type); return; }
     const remoteTs = Number(row.client_updated_at || 0) || toTimestamp(row.updated_at);
     if (!force && remoteTs && remoteTs <= getRevision(type, id)) return;
 
@@ -989,6 +1120,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     sanitizeRemote: (payload: any[]) => any[] = (payload) => payload,
   ) => {
     if (stopped || tableUnavailable || remotePaused()) return;
+    if (isP3(type as string)) { await syncP3(type as P3Type); return; }
     const localPayload = await getLocal();
     const remote = await fetchDocument(type);
     if (stopped || tableUnavailable || remotePaused()) return;
@@ -1074,21 +1206,8 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     signatures.set(revisionKey(type), fingerprint(remote.payload));
   };
 
-  const pushProfiles = async () => {
-    const payload = serializeProfiles(options.getProfiles(), userId);
-    const sigKey = revisionKey(DOC.profiles);
-    const deletions = readProfileDeletions(userId);
-    const sig = fingerprint({ items: filterDeletedProfiles(payload, deletions).sort((a, b) => String(a.id).localeCompare(String(b.id))), deletions });
-    if (signatures.get(sigKey) === sig) return;
-    await pushDocument(DOC.profiles, payload);
-  };
-  const pushBots = async () => {
-    const payload = serializeBots();
-    const sigKey = revisionKey(DOC.bots);
-    const sig = fingerprint(payload);
-    if (signatures.get(sigKey) === sig) return;
-    await pushDocument(DOC.bots, payload);
-  };
+  const pushProfiles = async () => { await syncP3(DOC.profiles); };
+  const pushBots = async () => { await syncP3(DOC.bots); };
   const pushTeams = async () => {
     const payload = serializeTeams();
     const sigKey = revisionKey(DOC.teams);
@@ -1104,13 +1223,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     await pushDocument(DOC.gallery, payload);
   };
 
-  const pushDartSets = async () => {
-    const payload = serializeDartSets();
-    const sigKey = revisionKey(DOC.dartSets);
-    const sig = fingerprint(payload);
-    if (signatures.get(sigKey) === sig) return;
-    await pushDocument(DOC.dartSets, payload);
-  };
+  const pushDartSets = async () => { await syncP3(DOC.dartSets); };
   const pushStatsSources = async () => {
     const values = sanitizeStatsSources(readStatsSources());
     writeStatsMirror(userId, values);
@@ -1310,15 +1423,24 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       noteSupabaseError(error, "refresh");
       return;
     }
+    const p3Refreshed = new Set<P3Type>();
     for (const candidate of (Array.isArray(data) ? data : [])) {
       const meta = normalizeSyncRow(candidate, userId);
       if (!meta) continue;
       const type = String(meta.document_type || "") as DocumentType;
       const id = cleanId(meta.document_id || DEFAULT_DOCUMENT_ID) || DEFAULT_DOCUMENT_ID;
       const remoteTs = Number(meta.client_updated_at || 0) || toTimestamp(meta.updated_at);
+      if (id === DEFAULT_DOCUMENT_ID && isP3(type)) {
+        p3Refreshed.add(type);
+        if (remoteTs !== p3SeenRemote.get(type) || p3Acknowledged.get(type) !== p3Fingerprint(type, p3Local(type))) await syncP3(type);
+        continue;
+      }
       if (remoteTs && remoteTs <= getRevision(type, id)) continue;
       const full = await fetchDocument(type, id);
       if (full) await applyRemoteRow(full, false);
+    }
+    for (const type of [DOC.profiles, DOC.bots, DOC.dartSets] as const) {
+      if (!p3Refreshed.has(type) && (p3SeenRemote.has(type) || p3Acknowledged.get(type) !== p3Fingerprint(type, p3Local(type)))) await syncP3(type);
     }
   };
 
@@ -1338,14 +1460,9 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       return;
     }
 
-    await syncCollection(
-      DOC.profiles,
-      () => serializeProfiles(options.getProfiles(), userId),
-      applyProfilesPayload,
-      (rows) => getAccountOwnedLocalProfiles(rows, userId),
-    );
-    await syncCollection(DOC.dartSets, () => serializeDartSets(), applyDartSetsPayload);
-    await syncCollection(DOC.bots, () => serializeBots(), applyBotsPayload);
+    const profilesReady = await syncP3(DOC.profiles);
+    const dartSetsReady = await syncP3(DOC.dartSets);
+    const botsReady = await syncP3(DOC.bots);
     await syncCollection(DOC.teams, () => serializeTeams(), applyTeamsPayload, (rows) => accountOwnedTeams(rows));
     await syncCollection(DOC.gallery, () => serializeGallery(userId), applyGalleryPayload);
 
@@ -1354,7 +1471,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     await syncScalarDocument(DOC.organizationWorkspace, loadOrganizationWorkspace(userId), applyOrganizationWorkspacePayload);
 
     if (!tableUnavailable && !remotePaused()) {
-      emitStatus({ state: "ready", userId, reason: cycleOptions.reason || "initial" });
+      emitStatus({ state: profilesReady && dartSetsReady && botsReady ? "ready" : "local-dirty", userId, reason: cycleOptions.reason || "initial" });
       // L'historique peut être volumineux. Au boot on le laisse hors critical path ;
       // au reconnect demandé par l'orchestrateur W6 on l'attend afin de republier
       // aussi les parties terminées hors ligne avant de considérer le cycle repris.
@@ -1509,11 +1626,10 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     }
 
     const ts = Date.now();
-    await pushDocument(DOC.profiles, serializeProfiles(options.getProfiles(), userId), DEFAULT_DOCUMENT_ID, ts);
-    await pushDocument(DOC.bots, serializeBots(), DEFAULT_DOCUMENT_ID, ts + 1);
+    if (!await syncP3(DOC.profiles) || !await syncP3(DOC.bots)) throw new Error("P3 profiles/bots sync pending");
     await pushDocument(DOC.teams, serializeTeams(), DEFAULT_DOCUMENT_ID, ts + 2);
     await pushDocument(DOC.gallery, serializeGallery(userId), DEFAULT_DOCUMENT_ID, ts + 3);
-    await pushDocument(DOC.dartSets, serializeDartSets(), DEFAULT_DOCUMENT_ID, ts + 4);
+    if (!await syncP3(DOC.dartSets)) throw new Error("P3 dartsets sync pending");
     const statsValues = sanitizeStatsSources(readStatsSources());
     writeStatsMirror(userId, statsValues);
     await pushDocument(DOC.statsSources, { values: statsValues }, DEFAULT_DOCUMENT_ID, ts + 6);
@@ -1631,12 +1747,6 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     // syncCollection poussera donc le local si le cloud est plus ancien.
     void (async () => {
       try {
-        await syncCollection(
-          DOC.profiles,
-          () => serializeProfiles(options.getProfiles(), userId),
-          applyProfilesPayload,
-          (rows) => getAccountOwnedLocalProfiles(rows, userId),
-        );
         if (!remotePaused()) await refreshRemoteDocuments();
       } catch (error) {
         console.warn("[account-sync] reconnect refresh failed", error);
@@ -1703,6 +1813,14 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
           const row = normalizeSyncRow(candidate, userId);
           if (!row) return;
           if (eventType === "DELETE" && row.document_type !== DOC.historyMatch) return;
+          if (isP3(row.document_type) && row.document_id === DEFAULT_DOCUMENT_ID) {
+            // Realtime row is only a wake-up; the serialized P3 path fetches
+            // the authoritative revision. Ignore only exact acknowledged rows.
+            if (p3SeenRemote.get(row.document_type) === Number(row.client_updated_at) && p3Acknowledged.get(row.document_type) === p3Fingerprint(row.document_type, p3Local(row.document_type))) return;
+            if (isOwnRealtimeEcho(row) && p3InFlight.has(row.document_type)) return;
+            void syncP3(row.document_type);
+            return;
+          }
           if (isOwnRealtimeEcho(row)) {
             const type = String(row?.document_type || "");
             const id = cleanId(row?.document_id || DEFAULT_DOCUMENT_ID) || DEFAULT_DOCUMENT_ID;

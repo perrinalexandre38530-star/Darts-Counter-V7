@@ -25,16 +25,19 @@ export function profileRevision(p: any): number {
   return Math.max(0, ...[p?.createdAt, p?.updatedAt, p?.updated_at, p?.avatarUpdatedAt].map(v => Number(v) || Date.parse(String(v || '')) || 0));
 }
 export function filterDeletedProfiles<T>(rows: T[], deleted: ProfileDeletions): T[] {
-  return rows.filter((p: any) => p?.id && (!(deleted[String(p.id)] > 0) || profileRevision(p) > deleted[String(p.id)]));
+  return rows.filter((p: any) => {
+    const stamp = deleted[String(p?.id)] || 0;
+    return p?.id && (!stamp || profileRevision(p) > stamp);
+  });
 }
-export function reconcileLocalProfiles<T>(local: T[], remote: T[], deleted: ProfileDeletions): T[] {
+export function reconcileLocalProfiles<T>(local: T[], remote: T[], deleted: ProfileDeletions, preferRemoteOnTie = false): T[] {
   const map = new Map<string, T>();
   for (const p of filterDeletedProfiles(local, deleted)) map.set(String((p as any).id), p);
   for (const p of filterDeletedProfiles(remote, deleted)) {
     const id = String((p as any).id), old = map.get(id);
     if (!old) map.set(id, p);
     else {
-      const newer = profileRevision(p) > profileRevision(old);
+      const newer = profileRevision(p) > profileRevision(old) || (preferRemoteOnTie && profileRevision(p) === profileRevision(old));
       const first: any = newer ? old : p, last: any = newer ? p : old;
       map.set(id, { ...first, ...last, ...(first.privateInfo || last.privateInfo ? { privateInfo: { ...first.privateInfo, ...last.privateInfo } } : {}), ...(first.preferences || last.preferences ? { preferences: { ...first.preferences, ...last.preferences } } : {}) });
     }

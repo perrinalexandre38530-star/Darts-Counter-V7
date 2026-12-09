@@ -4114,7 +4114,7 @@ useEffect(() => {
             // Le profil COMPTE reste exclusivement piloté par public.profiles.
             const accountProfiles = current.filter(isAccountProfile);
             const profiles = [...accountProfiles, ...reconcileLocalProfiles(
-              current.filter(p => !isAccountProfile(p)), safeIncoming, readProfileDeletions(uid),
+              current.filter(p => !isAccountProfile(p)), safeIncoming, readProfileDeletions(uid), true,
             )];
             const activeProfileId = profiles.some(p => p.id === live.activeProfileId) ? live.activeProfileId : profiles[0]?.id ?? null;
             const next = { ...live, profiles, activeProfileId } as Store;

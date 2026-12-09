@@ -1,5 +1,6 @@
 // @ts-nocheck
 import {publicData,sha,reply,readRecord,writeRecord,storageAvailable,safeRequestJson} from './index';
+import {visibleLiveEntries} from '../../../src/lib/matchConnect/live';
 interface Env {USER_DATA_BUCKET?:R2Bucket;DC_SYNC?:KVNamespace}
 export const onRequestOptions: PagesFunction<Env>=async()=>new Response(null,{status:204,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'GET,PUT,OPTIONS','access-control-allow-headers':'content-type,x-competition-publish-key'}});
 const validId=(id:string)=>/^tour-public-[\da-f-]{36}$/.test(id);
@@ -10,7 +11,10 @@ export const onRequestGet: PagesFunction<Env>=async({env,params})=>{
    const raw=await readRecord(env,id);
    if(!raw)return reply({ok:false,error:'Tournoi introuvable'},404);
    const {secretHash,...record}=JSON.parse(raw);
-   return reply({ok:true,record});
+   // LIVE is a separate, optional read-only overlay; failure must not hide official scores.
+   let externalLive=[];
+   try{if(env.USER_DATA_BUCKET){const obj=await env.USER_DATA_BUCKET.get(`public-competitions/v1/${id}/match-connect-live-v1.json`);if(obj){const ledger=JSON.parse(await obj.text());if(ledger.version===1&&Array.isArray(ledger.entries))externalLive=visibleLiveEntries(ledger,record.matches||[]);}}}catch{}
+   return reply({ok:true,record:{...record,externalLive}});
  }catch(e:any){return reply({ok:false,error:String(e?.message||'Lecture R2 impossible').slice(0,200)},503)}
 };
 export const onRequestPut: PagesFunction<Env>=async({request,env,params})=>{

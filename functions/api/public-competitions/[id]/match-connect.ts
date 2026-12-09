@@ -1,6 +1,8 @@
 // @ts-nocheck
 import {readRecord,sha} from '../index';
 import {MAX_GUEST_REPORT_REQUEST} from '../../../../src/lib/matchConnect/guestPhotos';
+import {guestLive} from './live';
+import {isLiveEligible} from '../../../../src/lib/matchConnect/live';
 import {guestPage} from '../../../../src/lib/matchConnect/guestPage';
 import {makeGuestReport,guestConflict} from '../../../../src/lib/matchConnect/guestReports';
 import {applyClaim,validateClaim,correctClaim} from '../../../../src/lib/matchConnect/claims';
@@ -80,10 +82,25 @@ export const onRequestPost=async({request,env,params}:any)=>{try{
   const put=await bucket.put(key,JSON.stringify(newInvite),{onlyIf:old?{etagMatches:old.etag}:{etagDoesNotMatch:'*'}});if(!put)fail('Invitation modifiée, actualise.',409);
   return reply({ok:true,tokens,expiresAt:newInvite.expiresAt});
  }
- if(!['info','submit'].includes(action))fail('Action inconnue.');
+ if(!['info','submit','live-state','live-publish'].includes(action))fail('Action inconnue.');
  const token=request.headers.get('x-mss-guest-token')||'';if(token.length!==64||!invite||invite.revoked||invite.expiresAt<=Date.now()||!unchanged(invite)||!pending())fail('Lien expiré, révoqué ou rencontre modifiée.',403);
  const hash=await sha(token),side=hash===invite.hashes.a?'a':hash===invite.hashes.b?'b':null;if(!side)fail('Lien invalide.',403);
- const slot=reportKey(invite,side);if(action==='info')return reply({ok:true,names:invite.names,bestOf:invite.bestOf,side,submitted:!!await bucket.head(slot),providers:Object.entries(PROVIDER_LABELS)});
+ const slot=reportKey(invite,side);
+ const liveEnabled=String(record.tournament?.game?.mode||'').toLowerCase()==='x01'&&isLiveEligible(m)&&m.matchConnectLiveFormat?.unit==='legs'&&m.matchConnectLiveFormat.bestOf===invite.bestOf;
+ if(action==='info')return reply({ok:true,names:invite.names,bestOf:invite.bestOf,side,submitted:!!await bucket.head(slot),providers:Object.entries(PROVIDER_LABELS),liveEnabled});
+ if(action==='live-state'||action==='live-publish'){
+  if(!liveEnabled)fail('LIVE indisponible pour cette rencontre. Contacte l’organisateur.',409);
+  if(new TextEncoder().encode(JSON.stringify(body)).length>4096)fail('Requête LIVE trop volumineuse.',413);
+  const recheck=async()=>{
+   const current=await getJSON(bucket,key);
+   if(!current||current.id!==invite.id||current.revoked||current.expiresAt<=Date.now()||current.hashes?.[side]!==hash||!unchanged(current)||await bucket.head(slot))fail('Lien fermé ou résultat déjà transmis.',403);
+   const latestRaw=await readRecord(env,id),latest=latestRaw?JSON.parse(latestRaw):null;
+   const f=latest?.matches?.find(row=>String(row.id)===matchId);
+   if(String(latest?.tournament?.game?.mode||'').toLowerCase()!=='x01'||!isLiveEligible(f)||String(f.aPlayerId)!==currentIds[0]||String(f.bPlayerId)!==currentIds[1]||(Number(f.updatedAt)||0)!==(Number(m.updatedAt)||0)||f.matchConnectLiveFormat?.unit!=='legs'||f.matchConnectLiveFormat.bestOf!==invite.bestOf)fail('Rencontre modifiée : actualise le lien.',409);
+  };
+  await recheck();
+  return reply(await guestLive({bucket,id,fixture:m,body,side,recheck}));
+ }
  const report=makeGuestReport(body,invite,side);
  const current=await getJSON(bucket,key);if(current?.id!==invite.id||current.revoked||current.expiresAt<=Date.now())fail('Lien révoqué ou expiré.',403);
  const saved=await bucket.put(slot,JSON.stringify(report),{onlyIf:{etagDoesNotMatch:'*'}});if(!saved)fail('Résultat déjà transmis.',409);

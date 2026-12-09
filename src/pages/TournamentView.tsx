@@ -79,6 +79,9 @@ import { History } from "../lib/history";
 import { listCanonicalHistoryV4 } from "../lib/historyV4";
 import ArchiveMatchPicker from "../components/matchConnect/ArchiveMatchPicker";
 import GuestResultPanel from "../components/matchConnect/GuestResultPanel";
+import LiveMatchPanel from "../components/matchConnect/LiveMatchPanel";
+import {visibleLiveEntries, LIVE_TTL_MS, type LiveEntry} from "../lib/matchConnect/live";
+import {PROVIDER_LABELS} from "../lib/matchConnect/normalize";
 import { reservePublishedResult, correctPublishedResult } from "../lib/matchConnect/sharedClaim";
 import { resolveExternalHistoryId } from "../lib/matchConnect/reconcile";
 import { getTournamentSummary, getTournamentPlayerMetrics, hydrateTournamentMatches } from "../lib/tournaments/statsBridge";
@@ -2112,6 +2115,12 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const authOnline = useAuthOnline();
   const [tour, setTour] = React.useState<Tournament | null>(null);
   const [matches, setMatches] = React.useState<TournamentMatch[]>([]);
+  const [externalLive,setExternalLive]=React.useState<LiveEntry[]>([]);
+  React.useEffect(()=>{
+    if(!externalLive.length)return;
+    const timer=window.setInterval(()=>setExternalLive(prev=>{const next=prev.filter(row=>Date.now()-row.updatedAt<LIVE_TTL_MS);return next.length===prev.length?prev:next;}),15000);
+    return ()=>window.clearInterval(timer);
+  },[Boolean(externalLive.length)]);
   const [loading, setLoading] = React.useState(true);
   const [resultMatch, setResultMatch] = React.useState<TournamentMatch | null>(null);
   const [selectedMatch, setSelectedMatch] = React.useState<TournamentMatch | null>(null);
@@ -3486,6 +3495,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     let alive = true;
     async function load() {
       setLoading(true);
+      setExternalLive([]);
       try {
         let t:any = await getTournamentLocalAsync(id);
         let ms:any = await listMatchesForTournamentLocalAsync(id);
@@ -3495,6 +3505,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
               const snapshot = await getSpectatorTournament(String(id));
               t = { ...snapshot.tournament, id: String(id), publicSpectatorId: String(id), source: "online", __publicSnapshot: true };
               ms = snapshot.matches || [];
+              if(alive)setExternalLive(snapshot.externalLive||[]);
             } catch (error) { console.warn("[Competition] Snapshot spectateur introuvable:",error); }
           }
           if (!t) try {
@@ -3570,6 +3581,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
         const snapshot=await getSpectatorTournament(remoteId);
         setTour({ ...snapshot.tournament, id:remoteId, publicSpectatorId:remoteId,source:'online',__publicSnapshot:true });
         setMatches(snapshot.matches as any);
+        setExternalLive(snapshot.externalLive||[]);
         setLiveLastUpdatedAt(Date.now());
         return;
       }
@@ -3614,6 +3626,26 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const timer=window.setInterval(()=>{ void refreshPublicCompetition(); },seconds*1000);
     return ()=>window.clearInterval(timer);
   }, [sharedEntry, isCompetitionAdmin, Boolean(currentTournamentPlayer), tour?.id, (tour as any)?.onlineCompetitionId, isOnlineCompetition]);
+
+  // Local published tournaments receive the guest overlay without replacing any
+  // local tournament, fixture, history or standings data with the public snapshot.
+  const localLivePublicId = String((tour as any)?.publicSpectatorId || "");
+  React.useEffect(() => {
+    if (!isCompetitionAdmin || publicSpectator || isOnlineCompetition || !/^tour-public-[\da-f-]{36}$/.test(localLivePublicId) || String((tour as any)?.game?.mode||'').toLowerCase()!=='x01' || window.location.protocol!=='https:') return;
+    let alive=true, pending=false; const controller=new AbortController();
+    const refresh=async()=>{
+      if(!alive||pending||document.visibilityState==='hidden')return;
+      pending=true;
+      try{
+        const r=await fetch(`/api/public-competitions/${encodeURIComponent(localLivePublicId)}/live`,{cache:'no-store',signal:controller.signal});
+        if(!r.ok)return;const d=await r.json();
+        if(alive&&d.ok&&Array.isArray(d.entries))setExternalLive(d.entries);
+      }catch{/* Existing overlay expires normally on network failure. */}finally{pending=false;}
+    };
+    void refresh();const timer=window.setInterval(()=>void refresh(),15000);
+    document.addEventListener('visibilitychange',refresh);
+    return()=>{alive=false;controller.abort();window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+  },[localLivePublicId,isCompetitionAdmin,publicSpectator,isOnlineCompetition,(tour as any)?.game?.mode]);
 
   // Persist display identity independently of match results. QR visitors never write.
   React.useEffect(() => {
@@ -5574,8 +5606,9 @@ async function createSyntheticHistoryForSimulation(args: any) {
     const playable = isRealPlayable(m);
     const running = status === "running" || status === "playing";
     const done = status === "done";
-    const topTag = done ? "TERMINÉ" : running ? "EN COURS" : playable ? "À JOUER" : "ATTENTE";
-    const topColor = done ? "#7fe2a9" : running ? "#4fb4ff" : playable ? "#ffcf57" : "rgba(255,255,255,0.62)";
+    const live=visibleLiveEntries({version:1,entries:externalLive},[m])[0];
+    const topTag = done ? "TERMINÉ" : live ? (live.state==='awaiting-validation'?'À VALIDER':'LIVE EXTERNE') : running ? "EN COURS" : playable ? "À JOUER" : "ATTENTE";
+    const topColor = done ? "#7fe2a9" : live ? "#4fb4ff" : running ? "#4fb4ff" : playable ? "#ffcf57" : "rgba(255,255,255,0.62)";
     const phaseLabel = matchPhaseLabel(m, viewKind, koRoundsCount);
     const clickable = opts?.clickable !== false;
     const hideActions = publicSpectator || !!opts?.hideActions || !!opts?.manageActions;
@@ -5676,6 +5709,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
           {sideNode(sideB, "right")}
         </div>
 
+        {live&&!done?<div style={{marginTop:4,padding:'4px 8px',borderRadius:8,background:'rgba(8,35,58,.92)',color:'#d9efff',textAlign:'center',fontSize:11}}>
+          <b>{live.legs.join(' – ')} legs{live.remaining?` · Restant ${live.remaining.join(' – ')}`:''}</b><br/>
+          {live.active?`Au trait : ${live.active==='a'?sideA.name:sideB.name} · `:''}{live.lastVisit.some(v=>v!==null)?`Volées : ${live.lastVisit.map(v=>v??'—').join(' / ')} · `:''}{PROVIDER_LABELS[live.provider]} · {live.relay==='guest-a'||live.relay==='guest-b'?'relais joueur':'relais organisateur'} · provisoire
+        </div>:null}
         {!compact && false ? <div className="mss-comp-duel-foot">
           <span>{footText}</span>
           {!hideActions && !done ? (
@@ -8065,6 +8102,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
               <div className="mss-admin-hint">X01 en legs · archive privée ou JSON MSS v1 · validation de l’organisateur obligatoire.</div>
               {(()=>{try{assertExternalLegFormat(editingMatch);return <ArchiveMatchPicker key={String(editingMatch.id)} target={{aId:String(editingMatch.aPlayerId||""),bId:String(editingMatch.bPlayerId||""),a:externalExpectedPlayer(String(editingMatch.aPlayerId||"")),b:externalExpectedPlayer(String(editingMatch.bPlayerId||"")),bestOf:effectiveMatchRules(tour,editingMatch).bestOf,matchId:String(editingMatch.id),matches:safeMatches}} disabled={editBusy||!canAdmin("results")} onSelect={raw=>{importRequest.current++;stageExternalResult(raw,editingMatch,true);}}/>;}catch{return null;}})()}
               {(()=>{try{assertExternalLegFormat(editingMatch);return <GuestResultPanel key={String(editingMatch.id)} publicId={String((tour as any)?.publicSpectatorId||"")} matchId={String(editingMatch.id)} playerIds={[String(editingMatch.aPlayerId||""),String(editingMatch.bPlayerId||"")]} names={[externalExpectedPlayer(String(editingMatch.aPlayerId||"")).name,externalExpectedPlayer(String(editingMatch.bPlayerId||"")).name]} bestOf={effectiveMatchRules(tour,editingMatch).bestOf} disabled={editBusy||!canAdmin("results")} onSelect={(raw,report,alias,stats)=>{importRequest.current++;if(stageExternalResult(raw,editingMatch,false,true,report.referenceKind==="guest-reference",alias?.raw)&&stats){setEditScanStats(stats);setEditScanInputs(scanDraftInputs(stats.rows));}}}/>;}catch{return null;}})()}
+              {(()=>{try{assertExternalLegFormat(editingMatch);if(!['pending','running','playing'].includes(String(editingMatch.status)))return null;return <LiveMatchPanel key={String(editingMatch.id)+':'+editingMatch.aPlayerId+':'+editingMatch.bPlayerId} publicId={String((tour as any)?.publicSpectatorId||"")} matchId={String(editingMatch.id)} playerIds={[String(editingMatch.aPlayerId||""),String(editingMatch.bPlayerId||"")]} names={[externalExpectedPlayer(String(editingMatch.aPlayerId||"")).name,externalExpectedPlayer(String(editingMatch.bPlayerId||"")).name]} bestOf={effectiveMatchRules(tour,editingMatch).bestOf} disabled={editBusy||!canAdmin("results")} onChange={entry=>setExternalLive(prev=>[...prev.filter(row=>row.fixtureId!==entry.fixtureId),entry])}/>;}catch{return null;}})()}
               <label>Fichier JSON<input type="file" accept=".json,application/json" disabled={editBusy || !canAdmin("results")} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void importExternalFile(file);}}/></label>
               <label>Ou coller le JSON<textarea rows={3} value={editExternalText} maxLength={1000000} disabled={editBusy} onChange={e=>{importRequest.current++;setEditExternalText(e.target.value);}} placeholder="Format mss.match.v1"/></label>
               <button type="button" className="mss-admin-primary" disabled={editBusy || !editExternalText.trim()} onClick={()=>{importRequest.current++;stageExternalResult(editExternalText);}}>CHARGER POUR VÉRIFICATION</button>

@@ -1,0 +1,2 @@
+export function stopVoice(){if(typeof window!=='undefined'&&'speechSynthesis' in window)window.speechSynthesis.cancel();}
+export function speakKids(text:string,fr:boolean){if(typeof window==='undefined'||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return false;try{stopVoice();const utterance=new SpeechSynthesisUtterance(text);utterance.lang=fr?'fr-FR':'en-GB';utterance.rate=.85;window.speechSynthesis.speak(utterance);return true;}catch{return false;}}

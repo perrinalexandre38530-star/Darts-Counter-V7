@@ -1,3 +1,4 @@
+import type {LiveEntry} from '../matchConnect/live';
 /**
  * Publication R2 pour les spectateurs : lecture publique, écriture uniquement
  * avec une capacité aléatoire conservée chez l'organisateur, jamais dans le QR.
@@ -27,7 +28,7 @@ export async function publishSpectatorTournament(tournament:any,matches:any[]):P
 }
 export async function getSpectatorTournament(id:string){
   const r=await parse(await fetch(path(id),{cache:'no-store'}));
-  return r.record as {tournament:any,matches:any[],updatedAt:number};
+  return r.record as {tournament:any,matches:any[],updatedAt:number;externalLive?:LiveEntry[]};
 }
 export async function syncSpectatorTournament(id:string,tournament:any,matches:any[]){
   const key=readKey(id);
