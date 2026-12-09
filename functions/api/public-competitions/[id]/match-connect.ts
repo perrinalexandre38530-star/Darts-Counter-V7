@@ -1,5 +1,6 @@
 // @ts-nocheck
 import {readRecord,sha} from '../index';
+import {MAX_GUEST_REPORT_REQUEST} from '../../../../src/lib/matchConnect/guestPhotos';
 import {guestPage} from '../../../../src/lib/matchConnect/guestPage';
 import {makeGuestReport,guestConflict} from '../../../../src/lib/matchConnect/guestReports';
 import {applyClaim,validateClaim,correctClaim} from '../../../../src/lib/matchConnect/claims';
@@ -11,8 +12,8 @@ const reply=(data:any,status=200)=>new Response(JSON.stringify(data),{status,hea
 const fail=(message:string,status=400)=>{throw Object.assign(new Error(message),{status});};
 async function guestTokens(ownerKey:string,inviteId:string){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(ownerKey),{name:'HMAC',hash:'SHA-256'},false,['sign']);const token=async(side:string)=>Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',k,new TextEncoder().encode('mss-match-guest-v1:'+inviteId+':'+side)))).map(x=>x.toString(16).padStart(2,'0')).join('');return {a:await token('a'),b:await token('b')};}
 const getJSON=async(bucket:any,key:string)=>{const obj=await bucket.get(key);return obj?JSON.parse(await obj.text()):null;};
-async function boundedJSON(request:Request){const max=70000;if(Number(request.headers.get('content-length')||0)>max)fail('Rapport trop volumineux.',413);const reader=request.body?.getReader();if(!reader)fail('Requête vide.');let size=0;const chunks=[];for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();fail('Rapport trop volumineux.',413);}chunks.push(value);}const all=new Uint8Array(size);let offset=0;for(const c of chunks){all.set(c,offset);offset+=c.length;}try{return JSON.parse(new TextDecoder().decode(all));}catch{fail('JSON invalide.');}}
-export const onRequestGet=async()=>{const nonce=crypto.randomUUID();return new Response(guestPage(nonce),{headers:{...safeHeaders,'content-type':'text/html; charset=utf-8','content-security-policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`}});};
+async function boundedJSON(request:Request){const max=MAX_GUEST_REPORT_REQUEST;if(Number(request.headers.get('content-length')||0)>max)fail('Rapport trop volumineux.',413);const reader=request.body?.getReader();if(!reader)fail('Requête vide.');let size=0;const chunks=[];for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();fail('Rapport trop volumineux.',413);}chunks.push(value);}const all=new Uint8Array(size);let offset=0;for(const c of chunks){all.set(c,offset);offset+=c.length;}try{return JSON.parse(new TextDecoder().decode(all));}catch{fail('JSON invalide.');}}
+export const onRequestGet=async()=>{const nonce=crypto.randomUUID();return new Response(guestPage(nonce),{headers:{...safeHeaders,'content-type':'text/html; charset=utf-8','content-security-policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`}});};
 export const onRequestPost=async({request,env,params}:any)=>{try{
  const id=String(params.id||''),matchId=new URL(request.url).searchParams.get('matchId')||'';
  if(!/^tour-public-[\da-f-]{36}$/.test(id)||!matchId||matchId.length>120)fail('Rencontre invalide.');
@@ -61,9 +62,10 @@ export const onRequestPost=async({request,env,params}:any)=>{try{
  const currentIds=[String(m.aPlayerId),String(m.bPlayerId)];
  const pending=()=>!['done','finished','cancelled'].includes(String(m.status))&&currentIds.every(x=>x&&x!=='__BYE__'&&x!=='__TBD__')&&currentIds[0]!==currentIds[1];
  const unchanged=(inv:any)=>inv.playerIds.every((x:string,i:number)=>x===currentIds[i]);
- if(['create','list','revoke'].includes(action)){
+ if(['create','list','revoke','purge-photos'].includes(action)){
   if(!owner)fail('Clé organisateur requise.',403);
   if(action==='list'){const reports=await list(invite);const stale=!!invite&&!unchanged(invite);const active=!!invite&&!invite.revoked&&invite.expiresAt>Date.now()&&unchanged(invite)&&pending();return reply({ok:true,active,exists:!!invite,expiresAt:invite?.expiresAt||null,reports,stale,conflict:guestConflict(reports),...(active?{tokens:await guestTokens(ownerKey,invite.id)}:{})});}
+  if(action==='purge-photos'){if(!invite||!['a','b'].includes(body.side))fail('Proposition introuvable.',404);const slot=reportKey(invite,body.side);const old=await bucket.get(slot);if(!old)fail('Proposition introuvable.',404);const report=JSON.parse(await old.text());delete report.photos;const saved=await bucket.put(slot,JSON.stringify(report),{onlyIf:{etagMatches:old.etag}});if(!saved)fail('Proposition modifiée, actualise.',409);return reply({ok:true});}
   if(action==='revoke'){if(invite)await bucket.put(key,JSON.stringify({...invite,revoked:true}));return reply({ok:true});}
   if(!pending()||String(record.tournament?.game?.mode).toLowerCase()!=='x01')fail('Rencontre X01 à jouer requise.',409);
   if(invite)fail('Une invitation existe déjà. Actualise les liens ou consulte les propositions.',409);

@@ -7,6 +7,7 @@
 // ============================================
 
 import React from "react";
+import CompetitionSyncChip from "../components/sync/CompetitionSyncChip";
 import BackDot from "../components/BackDot";
 import { PageAdBanner } from "../monetization/AdSlot";
 import type { Store } from "../lib/types";
@@ -967,7 +968,7 @@ export default function TournamentsHome({ store, go, source = "local", params }:
           </div>
           <button
             type="button"
-            onClick={reload}
+            onClick={() => { reload(); window.dispatchEvent(new Event("msc:competition-sync-force")); }}
             style={headerGlowButtonStyle("#ffd56a", loading)}
             title="Rafraîchir la liste"
             aria-label="Rafraîchir la liste"
@@ -978,9 +979,10 @@ export default function TournamentsHome({ store, go, source = "local", params }:
 
         <div style={{ marginTop: 8, textAlign: "center", fontSize: 10.5, lineHeight: 1.22, opacity: 0.74 }}>
           <div>{kindHeaderLabel} · {sportLabel}</div>
-          <div>{isAll ? "TOUTES LES COMPÉTITIONS" : isOnline ? "ONLINE NAS" : "LOCAL + BACKUP NAS"}</div>
+          <div>{isAll ? "TOUTES LES COMPÉTITIONS" : isOnline ? "ONLINE" : "COMPÉTITIONS PRIVÉES"}</div>
         </div>
 
+        {!isOnline && <CompetitionSyncChip />}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 9, marginTop: 12 }}>
           <div style={historyTileStyle("#ffd56a")}>
             <div style={{ fontSize: 10, opacity: 0.62, fontWeight: 900 }}>TOTAL</div>

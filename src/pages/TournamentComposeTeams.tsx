@@ -9,6 +9,7 @@
 
 import React from "react";
 import ProfileAvatar from "../components/ProfileAvatar";
+import { ProfileFilterBar, FloatingProfileChoices, useProfileFilters } from "../components/ProfileFilterBar";
 import { loadTeamsBySport, createTeam as createClubTeam, upsertTeam as upsertClubTeam } from "../lib/petanqueTeamsStore";
 
 const DRAFT_KEY = "dc-petanque-compose-draft-v1";
@@ -96,6 +97,9 @@ export default function TournamentComposeTeams({ store, go, params }: any) {
 
     return list;
   }, [tab, rosterIds, profiles, query]);
+
+  const poolFilter = useProfileFilters(pool, false);
+  const [poolListOpen, setPoolListOpen] = React.useState(false);
 
   function saveBack() {
     try {
@@ -231,7 +235,7 @@ export default function TournamentComposeTeams({ store, go, params }: any) {
                       const p = profiles.find((x: any) => String(x.id) === String(pid));
                       return (
                         <div key={pid} title={p?.name || ""} style={{ flex: "0 0 auto" }}>
-                          <ProfileAvatar name={p?.name || "Joueur"} src={p?.avatar || null} size={44} />
+                          <ProfileAvatar profile={p?.raw || p} profileId={p?.id} label={p?.name || "Joueur"} size={44} />
                         </div>
                       );
                     })}
@@ -280,7 +284,7 @@ export default function TournamentComposeTeams({ store, go, params }: any) {
                           }}
                           style={{ cursor: "pointer" }}
                         >
-                          <ProfileAvatar name={p?.name || "Joueur"} src={p?.avatar || null} size={54} />
+                          <ProfileAvatar profile={p?.raw || p} profileId={p?.id} label={p?.name || "Joueur"} size={54} />
                         </div>
                         <div style={{ marginTop: 6, fontSize: 11, fontWeight: 900, maxWidth: 90, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p?.name}</div>
                       </div>
@@ -314,14 +318,15 @@ export default function TournamentComposeTeams({ store, go, params }: any) {
             </div>
           </div>
 
-          <input value={query} onChange={(e: any) => setQuery(e.target.value)} placeholder="Rechercher..." style={{ marginTop: 10, width: "100%", padding: 10, borderRadius: 12, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(0,0,0,0.35)", color: "#fff" }} />
+          <ProfileFilterBar filter={poolFilter} accent="#ffdc78" enableLevel={false} onList={()=>setPoolListOpen(true)} />
+          {poolListOpen && <FloatingProfileChoices title="CHOISIR UN JOUEUR" accent="#ffdc78" onClose={()=>setPoolListOpen(false)}>{pool.slice().sort((a,b)=>a.name.localeCompare(b.name,'fr')).map(p=>{const pid=String(p.id);const active=(activeEntry?.lineupIds||[]).map(String).includes(pid);return <button key={pid} type="button" className="btn" style={{width:'100%',marginBottom:5}} disabled={!activeEntry||(!active&&(usedIds.has(pid)||(activeEntry.lineupIds||[]).length>=teamSize))} onClick={()=>{if(active)removeFromActive(pid);else addToActive(pid);setPoolListOpen(false);}}>{active?'✓ ':''}{p.name}</button>;})}</FloatingProfileChoices>}
 
           <div style={{ marginTop: 10, fontSize: 12, opacity: 0.8 }}>
             Clique pour <b>ajouter</b> à l’équipe active. Clique sur un avatar dans l’équipe pour <b>retirer</b>.
           </div>
 
           <div style={{ marginTop: 10, display: "flex", gap: 10, overflowX: "auto", paddingBottom: 6 }}>
-            {(pool || []).map((p: any) => {
+            {poolFilter.rows.map((p: any) => {
               const pid = String(p.id);
               const inActive = (activeEntry?.lineupIds || []).map(String).includes(pid);
               const disabled = !inActive && usedIds.has(pid); // already used elsewhere
@@ -338,7 +343,7 @@ export default function TournamentComposeTeams({ store, go, params }: any) {
                     }}
                     style={{ cursor: disabled ? "not-allowed" : "pointer" }}
                   >
-                    <ProfileAvatar name={p?.name || "Joueur"} src={p?.avatar || null} size={54} />
+                    <ProfileAvatar profile={p?.raw || p} profileId={p?.id} label={p?.name || "Joueur"} size={54} />
                   </div>
                   <div style={{ marginTop: 6, fontSize: 11, fontWeight: 900, maxWidth: 90, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p?.name}</div>
                 </div>

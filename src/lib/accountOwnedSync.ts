@@ -46,6 +46,7 @@ import { accountOwnedTeams, mergeAccountTeamsPreservingOrganizations } from "../
 import { readAuthoritativeRestorePending, sealAuthoritativeRestore } from "./restoreAuthority";
 import { shouldAttemptRemoteWork } from "./offlineFirstRuntime";
 import { getBoundAccountProfileId } from "./canonicalAccountProfile";
+import { startCompetitionAccountSync } from "./tournaments/competitionAccountSync";
 
 export const ACCOUNT_OWNED_STORE_MUTATED_EVENT = "dc:account-owned-store-mutated";
 export const ACCOUNT_OWNED_SYNC_STATUS_EVENT = "dc:account-owned-sync-status";
@@ -694,6 +695,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   const userId = cleanId(options?.userId);
   if (!userId || typeof window === "undefined") return () => {};
 
+  const stopCompetitionSync = startCompetitionAccountSync(userId, options.getProfiles);
   let stopped = false;
   let remoteApplyDepth = 0;
   let tableUnavailable = false;
@@ -1745,6 +1747,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
 
   return () => {
     stopped = true;
+    stopCompetitionSync();
     for (const timer of localTimers.values()) window.clearTimeout(timer);
     localTimers.clear();
     window.removeEventListener(ACCOUNT_OWNED_STORE_MUTATED_EVENT, onStoreMutated as EventListener);

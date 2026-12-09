@@ -4,7 +4,7 @@ import type { Tournament, TournamentMatch } from '../../lib/tournaments/types';
 import {
   defaultQualifiedSeedCodes, effectiveMatchRules, roundRuleFor, withRoundVictoryRules, withPlacementVictoryRules, withBracketMatchRules,
   swapQualifiedSeedCodes, swapOpeningParticipants, swapBracketFeeders, eligibleConsolationPlayers,
-  canReseedConsolation, type BracketPhase, type RoundVictoryRules,
+  canReseedConsolation, assertExemptionEditSafe, type BracketPhase, type RoundVictoryRules,
 } from '../../lib/tournaments/adminStructure';
 import { reseedConsolation, recalculateUnplayedBracket } from '../../lib/tournaments/engine';
 import { compactConsolation } from "../../lib/tournaments/compactConsolation";
@@ -33,10 +33,12 @@ function phaseMatches(matches:TournamentMatch[],phase:BracketPhase){return match
 function buttonLabel(row:TournamentMatch, position:number){return `M${position+1}`;}
 
 export default function TournamentAdvancedAdministration({tournament,matches,groupStandings,canChangeRules,canChangeDraw,canEditResults,onEditMatch,onSave,onNotice}:Props) {
-  const [tool,setTool]=React.useState<'draw'|'admission'|'placement'>('draw');
+  const [tool,setTool]=React.useState<'draw'|'admission'|'placement'|'journal'>('draw');
   const [phase,setPhase] = React.useState<BracketPhase>('ko');
   const [round,setRound] = React.useState(0);
   const [busy,setBusy] = React.useState(false);
+  const [journal,setJournal]=React.useState<Array<{label:string;at:number;changed:number;added:number;removed:number}>>([]);
+  React.useEffect(()=>{setJournal([]);setReview(null);},[tournament.id]);
   const [review,setReview]=React.useState<{label:string; base:TournamentMatch[]; baseTour:Tournament; tournament:Tournament;matches:TournamentMatch[]}|null>(null);
   const diff=review?previewAdminChanges(review.base,review.matches):null;
   const reviewRef=React.useRef<HTMLDivElement>(null);
@@ -85,7 +87,10 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
     if(!review||busy)return;
     if(review.base!==matches||review.baseTour!==tournament){setReview(null);onNotice('Le tournoi a changé. Prépare de nouveau la modification.');return;}
     setBusy(true);
-    try{await onSave(review.tournament,review.matches);onNotice(review.label+' enregistré.');setReview(null);}
+    try{await onSave(review.tournament,review.matches);
+      const summary=previewAdminChanges(review.base,review.matches);
+      setJournal(old=>[{label:review.label,at:Date.now(),changed:summary.changed.length,added:summary.added.length,removed:summary.removed.length},...old].slice(0,30));
+      onNotice(review.label+' enregistré.');setReview(null);}
     catch(e:any){onNotice(`Modification refusée : ${String(e?.message||e)}`);setReview(null);}
     finally{setBusy(false);}
   };
@@ -128,15 +133,15 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
       const codes=getOpeningSeeds();
       const current=codes[index*2+(side==='b'?1:0)]||'BYE';
       return <select value={current} disabled={!canChangeDraw||busy||phasePlaying} aria-label={`Place ${side.toUpperCase()} rencontre ${index+1}`}
-        onChange={event=>void apply('Tirage de phase finale',()=>{const swapped=swapQualifiedSeedCodes(tournament,matches,String(match.id),side,event.target.value);return {...swapped,matches:recalculateUnplayedBracket(swapped.tournament,swapped.matches,'ko')};})}>
-        {codes.map((code:string,i:number)=><option key={`${code}-${i}`} value={code} disabled={code==='BYE'}>{code==='BYE'?'Exempt':`${code} · ${groupStandings[code.charCodeAt(0)-65]?.[Number(code.slice(1))-1]?.id ? nameOf(groupStandings[code.charCodeAt(0)-65][Number(code.slice(1))-1].id) : 'à qualifier'}`}</option>)}
+        onChange={event=>void apply('Tirage de phase finale',()=>{if(current==='BYE'||event.target.value==='BYE')assertExemptionEditSafe(tournament,matches,'ko');const swapped=swapQualifiedSeedCodes(tournament,matches,String(match.id),side,event.target.value);if(event.target.value==='BYE'){const nextCodes=swapped.tournament.meta?.openingDraw?.ko||[];if(nextCodes.some((code,i)=>i%2===0&&code==='BYE'&&nextCodes[i+1]==='BYE'))throw new Error('Deux exempts ne peuvent pas former une rencontre.');}return {...swapped,matches:recalculateUnplayedBracket(swapped.tournament,swapped.matches,'ko')};})}>
+        {codes.map((code:string,i:number)=><option key={`${code}-${i}`} value={code}>{code==='BYE'?'Exempt':`${code} · ${groupStandings[code.charCodeAt(0)-65]?.[Number(code.slice(1))-1]?.id ? nameOf(groupStandings[code.charCodeAt(0)-65][Number(code.slice(1))-1].id) : 'à qualifier'}`}</option>)}
       </select>;
     }
     if(round===0){
       const rows=relevant.filter(row=>Number(row.roundIndex)===0);
       const ids:string[]=Array.from(new Set<string>(rows.flatMap(row=>[String(row.aPlayerId||''),String(row.bPlayerId||'')]))).filter(id=>id && id!=='__TBD__');
       return <select value={currentPlayer} disabled={!canChangeDraw||busy||phasePlaying||tournament.repechage?.format==='round_robin' && phase==='repechage'} aria-label={`Joueur ${side.toUpperCase()} rencontre ${index+1}`}
-        onChange={event=>void apply('Tirage du premier tour',()=>({tournament,matches:recalculateUnplayedBracket(tournament,swapOpeningParticipants(matches,phase,String(match.id),side,event.target.value),phase)}))}>
+        onChange={event=>void apply('Tirage du premier tour',()=>{if(currentPlayer==='__BYE__'||event.target.value==='__BYE__')assertExemptionEditSafe(tournament,matches,phase);return {tournament,matches:recalculateUnplayedBracket(tournament,swapOpeningParticipants(matches,phase,String(match.id),side,event.target.value),phase)};})}>
         {currentPlayer==='__TBD__'?<option value="__TBD__">À déterminer</option>:null}
         {ids.map(id=><option key={id} value={id}>{id==='__BYE__'?'Exempt':nameOf(id)}</option>)}
       </select>;
@@ -161,7 +166,7 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
     </div>}
     <fieldset className="mss-admin-p49-edit-fields" disabled={!!review||busy}>
     <div className="mss-admin-advanced-heading"><strong>CONFIGURATION AVANCÉE DES PHASES</strong><span>Règles par tour · tirages manuels · admissions en consolante</span></div>
-    <div className="mss-admin-phase-switch" aria-label="Outils du tableau">{([['draw','Tours & rencontres'],['admission','Admissions & réparation'],['placement','Matchs de classement']] as const).map(([key,label])=><button type="button" key={key} className={tool===key?'active':''} onClick={()=>{setTool(key);if(key==='admission')setPhase('repechage');}} disabled={key==='admission'&&!tournament.repechage?.enabled}>{label}</button>)}</div>
+    <div className="mss-admin-phase-switch" aria-label="Outils du tableau">{([['draw','Tours & rencontres'],['admission','Admissions & réparation'],['placement','Matchs de classement'],['journal','Journal de session']] as const).map(([key,label])=><button type="button" key={key} className={tool===key?'active':''} onClick={()=>{setTool(key);if(key==='admission')setPhase('repechage');}} disabled={key==='admission'&&!tournament.repechage?.enabled}>{label}</button>)}</div>
     <div className="mss-admin-phase-switch" role="group" aria-label="Choix de la phase">
       {tool!=='admission'&&!tournament.meta?.replacedClassificationPhases?.ko&&<button type="button" className={phase==='ko'?'active':''} onClick={()=>{setPhase('ko');setRound(0);setPlacementA('');setPlacementB('');}}>PHASE FINALE</button>}
       {tournament.repechage?.enabled?<button type="button" className={phase==='repechage'?'active':''} onClick={()=>{setPhase('repechage');setRound(0);setPlacementA('');setPlacementB('');}}>CONSOLANTE</button>:null}
@@ -193,7 +198,17 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
       {groupsDone && tournament.repechage?.format!=="round_robin" && tournament.repechage?.reentryFromMain!=="first_round" ? <button type="button" className="mss-admin-advanced-save" disabled={!canChangeDraw||busy} onClick={()=>{if(window.confirm("Supprimer uniquement les passages automatiques sans modifier les scores ?"))void apply("Nettoyage des exempts",()=>compactConsolation(tournament,matches));}}>NETTOYER LES EXEMPTS — CONSERVER LES SCORES</button>:null}
       {!canReseedConsolation(matches)?<div className="mss-admin-advanced-warning">Des matchs de consolante sont déjà joués : l'admission ne peut pas être modifiée sans traiter ces résultats.</div>:null}
     </section>:null}
+    {tool==='journal'&&<section className="mss-admin-advanced-panel">
+      <h3>Journal des opérations · P51</h3>
+      <p>Les 30 dernières modifications confirmées dans cet éditeur pendant cette session. Ce journal n'est pas une sauvegarde et ne permet pas de restaurer un résultat.</p>
+      {journal.length===0?<p>Aucune modification confirmée dans cette session.</p>:journal.map((entry,index)=><div className="mss-admin-advanced-fixture" key={`${entry.at}-${index}`}><strong>{entry.label}</strong><small>{new Date(entry.at).toLocaleTimeString()} · {entry.changed} modifié(s) · {entry.added} ajouté(s) · {entry.removed} retiré(s)</small></div>)}
+    </section>}
     {tool==='draw'&&<section className="mss-admin-advanced-panel">
+      <div className="mss-admin-p51-overview">
+        <strong>STRUCTURE DU TABLEAU · P51</strong>
+        <div className="mss-admin-p51-rounds">{roundNumbers.map(n=>{const rows=relevant.filter(m=>m.roundIndex===n);const exempt=rows.filter(m=>m.aPlayerId==='__BYE__'||m.bPlayerId==='__BYE__'||(m as any).aSeedLabel==='Exempt'||(m as any).bSeedLabel==='Exempt').length;return <button type="button" key={n} className={round===n?'active':''} onClick={()=>setRound(n)}><b>Tour {n+1}</b><small>{rows.length} rencontre(s)</small><small>{exempt} avec exempt</small></button>;})}</div>
+        <p>Pour déplacer un exempt existant, sélectionne « Exempt » à la place d'un joueur au premier tour : les deux places sont échangées. Aucun joueur n'est ajouté ni retiré. La modification est soumise à confirmation et protégée si le tableau a commencé.</p>
+      </div>
       <h3>{phaseName(phase)} — tirages et conditions de victoire</h3>
       {!roundNumbers.length?<p>Aucun tour dans cette phase pour ce tournoi.</p>:<>
         <div className="mss-admin-phase-switch mss-admin-round-switch">{roundNumbers.map(value=><button type="button" key={value} className={round===value?'active':''} onClick={()=>setRound(value)}>TOUR {value+1}</button>)}</div>

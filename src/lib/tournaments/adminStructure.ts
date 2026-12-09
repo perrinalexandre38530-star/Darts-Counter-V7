@@ -251,3 +251,21 @@ export function withBracketMatchRules(tour: Tournament, match: TournamentMatch, 
   }
   return {...tour,meta:{...meta,bracketMatchVictoryRules:overrides},updatedAt:Date.now()};
 }
+
+/** An exemption exchange must never invalidate a played match or a dependent result. */
+export function assertExemptionEditSafe(tour:Tournament, matches:TournamentMatch[], phase:BracketPhase):void {
+  if(tour.viewKind==='double_ko'||(phase==='repechage'&&(tour.repechage?.format==='round_robin'||tour.repechage?.reentryFromMain==='first_round')))
+    throw new Error('Déplacement des exempts réservé aux tableaux simples.');
+  const rows=matches.filter(m=>m.phase===phase);
+  const ids=new Set(rows.map(m=>m.id));
+  const affected=matches.filter(m=>ids.has(m.id)||[m.aFromMatchId,m.bFromMatchId,m.aFromLoserMatchId,m.bFromLoserMatchId].some(id=>id&&ids.has(id)));
+  for(const m of affected){
+    const bye=m.aPlayerId==='__BYE__'||m.bPlayerId==='__BYE__';
+    if(m.startedAt||m.startedBy||m.sessionId||m.historyMatchId||(m as any).resultData||
+      ['playing','running'].includes(String(m.status))||
+      (m.status==='done'&&!bye)||
+      [m.scoreA,m.scoreB,m.legsA,m.legsB,m.setsA,m.setsB].some(v=>v!=null&&v!==0))
+      throw new Error('Une rencontre ou un résultat dépendant est protégé.');
+    if(!ids.has(m.id))throw new Error('Une autre phase ou un match de classement dépend déjà du tableau. Retire cette dépendance avant de déplacer un exempt.');
+  }
+}

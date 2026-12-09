@@ -1,3 +1,5 @@
+import {SCAN_METRICS,restoreScanStats} from "../../lib/matchConnect/scanStats";
+import {PROVIDER_LABELS} from "../../lib/matchConnect/normalize";
 import React from "react";
 import MatchEvidencePanel from "./MatchEvidencePanel";
 import type { ScoreCaptureDraft } from "../../lib/tournaments/scoreCapture";
@@ -261,6 +263,7 @@ export default function MatchDetailCard({
 
   const summary = storedHistory?.summary || storedHistory?.payload?.summary || extractSummary(match);
   const legs = extractLegs(storedHistory || match, summary);
+  const report=restoreScanStats(summary?.matchScanReport,aId,bId);
   const setsWonA = readFromMap(summary?.setsWon, aId);
   const setsWonB = readFromMap(summary?.setsWon, bId);
   const legsWonA = readFromMap(summary?.legsWon, aId) ?? score?.a ?? null;
@@ -425,6 +428,11 @@ export default function MatchDetailCard({
             </div>
           </div> : null}
 
+          {detailTab==="stats"&&report&&Object.keys(report.rows).length?<section style={{borderRadius:18,border:"1px solid rgba(239,112,181,.35)",padding:12,marginTop:10}}>
+            <div style={{color:"#ef70b5",fontWeight:900}}>RAPPORT EXTERNE · {report.provider==="unknown"?"Source non identifiée":PROVIDER_LABELS[report.provider]||"Autre"}</div>
+            <small>Statistiques déclarées, validées manuellement · non cumulées avec les volées.</small>
+            <div style={{display:"grid",gridTemplateColumns:"minmax(0,1.4fr) repeat(2,minmax(0,1fr))",gap:7,marginTop:8,textAlign:"center"}}><small>Indicateur</small><small>{sideTitle(sideA)}</small><small>{sideTitle(sideB)}</small>{SCAN_METRICS.filter(m=>report.rows[m.key]).map(m=><React.Fragment key={m.key}><span style={{fontSize:12,textAlign:"left"}}>{m.label}</span>{report.rows[m.key]!.map((v,i)=><strong key={i}>{v==null?"—":v.toLocaleString("fr-FR")+(m.key==="checkoutPct"?" %":"")}</strong>)}</React.Fragment>)}</div>
+          </section>:null}
           {detailTab==="legs" ? <div style={{ borderRadius: 18, border: "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02))", padding: 14 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
               <div>
@@ -497,6 +505,7 @@ export default function MatchDetailCard({
           </div> : null}
 
           {detailTab === "photos" && tournamentId ? <MatchEvidencePanel
+            key={String(match.id || "")}
             tournamentId={tournamentId}
             publicSpectatorId={publicSpectatorId}
             matchId={String(match.id || "")}

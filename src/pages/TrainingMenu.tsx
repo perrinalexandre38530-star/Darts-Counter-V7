@@ -600,7 +600,7 @@ export default function TrainingMenu({ go, section }: Props) {
 
       {/* Pinned modes */}
       <div className="mss-training-menu-cards" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {!section && <KidsEntry lang={lang} onClick={() => navigate("kids", { origin: "training" })} />}
+        {!section && <KidsEntry lang={lang} variant="training" onClick={() => navigate("kids", { origin: "training" })} />}
         {MODES.map((m) => {
           const accentHex = m.accentHex || theme.primary;
           const accentBorder = m.accentBorder || theme.borderSoft;

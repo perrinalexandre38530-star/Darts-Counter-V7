@@ -350,11 +350,14 @@ export default function ProfileAvatar(props: Props) {
     if (typeof window === "undefined" || !inputProfileId) return;
     const onAvatarUpdated = (event: Event) => {
       const detail = (event as CustomEvent)?.detail || {};
-      if (String(detail?.profileId || "") !== inputProfileId) return;
-      setAvatarSignalRevision(Number(detail?.avatarUpdatedAt || Date.now()) || Date.now());
+      if (event.type === "dc:profile-avatar-updated" && String(detail?.profileId || "") !== inputProfileId) return;
+      if (event.type === "dc-user-media-updated" && detail.key && detail.key !== profileAvatarMediaKey(inputProfileId)) return;
+      setAvatarSignalRevision(v => v + 1);
     };
     window.addEventListener("dc:profile-avatar-updated", onAvatarUpdated as EventListener);
-    return () => window.removeEventListener("dc:profile-avatar-updated", onAvatarUpdated as EventListener);
+    const events = ["dc-user-media-restored", "dc-user-media-updated", "dc-background-restore-finished", "dc:bots-changed"];
+    events.forEach(e => window.addEventListener(e, onAvatarUpdated));
+    return () => { window.removeEventListener("dc:profile-avatar-updated", onAvatarUpdated as EventListener); events.forEach(e => window.removeEventListener(e, onAvatarUpdated)); };
   }, [inputProfileId]);
 
   const inputFastCache = React.useMemo(
@@ -425,10 +428,10 @@ export default function ProfileAvatar(props: Props) {
     inputProfile?.avatarPath,
     inputProfile?.avatarDataUrl,
     inputProfile?.avatarUpdatedAt,
-    inputHasFastMedia,
+    inputHasFastMedia, avatarSignalRevision,
   ]);
 
-  const p: ProfileLike | null = resolvedProfile ?? inputProfile;
+  const p: ProfileLike | null = resolvedProfile && String(resolvedProfile.id || "") === inputProfileId ? resolvedProfile : inputProfile;
 
   const name =
     ("label" in props ? props.label : undefined) ??
@@ -525,7 +528,7 @@ export default function ProfileAvatar(props: Props) {
       return;
     }
     const remembered = lastKnownGoodAvatarByProfile.get(effectiveProfileId);
-    if (remembered) setStickyRawImg(remembered);
+    setStickyRawImg(remembered || null);
   }, [effectiveProfileId]);
 
   // Une source distante qui échoue ne doit plus rester prioritaire éternellement
@@ -537,7 +540,7 @@ export default function ProfileAvatar(props: Props) {
   }, [computedRawImg, effectiveProfileId]);
   const rawImg = (computedRawImg && computedRawImg !== failedRawImg)
     ? computedRawImg
-    : (stickyRawImg || computedRawImg || null);
+    : (effectiveProfileId ? lastKnownGoodAvatarByProfile.get(effectiveProfileId) || null : null);
 
   // -------------------------------------------------------------------------
   // FAILOVER AVATAR : NAS -> cache local -> Cloudflare R2
@@ -566,7 +569,7 @@ export default function ProfileAvatar(props: Props) {
     setFallbackBroken(false);
     setLoaded(false);
     setFallbackRaw(readCachedFallback());
-  }, [rawImg, effectiveProfileId, readCachedFallback]);
+  }, [rawImg, effectiveProfileId, readCachedFallback, avatarSignalRevision]);
 
   const primaryImg = React.useMemo(() => {
     const normalized = normalizeSrc(rawImg);
@@ -610,7 +613,7 @@ export default function ProfileAvatar(props: Props) {
     })();
 
     return () => { cancelled = true; };
-  }, [effectiveProfileId, fallbackImg, fallbackBroken, primaryImg, primaryBroken, rawImg, props.fallbackMode]);
+  }, [effectiveProfileId, fallbackImg, fallbackBroken, primaryImg, primaryBroken, rawImg, props.fallbackMode, avatarSignalRevision]);
 
   const useFallback = (!primaryImg || primaryBroken) && !!fallbackImg && !fallbackBroken;
   const img = useFallback ? fallbackImg : (primaryImg && !primaryBroken ? primaryImg : null);
@@ -743,7 +746,7 @@ export default function ProfileAvatar(props: Props) {
             onLoad={() => {
               setLoaded(true);
               setFailedRawImg(null);
-              if (effectiveProfileId && rawImg && !String(rawImg).startsWith("blob:")) {
+              if (effectiveProfileId && rawImg && !useFallback && !String(rawImg).startsWith("blob:")) {
                 lastKnownGoodAvatarByProfile.set(effectiveProfileId, rawImg);
                 setStickyRawImg(rawImg);
                 // Auto-réparation du cache : si un ancien build avait associé
@@ -756,7 +759,7 @@ export default function ProfileAvatar(props: Props) {
                     avatarThumbDataUrl: avatarDataUrl && avatarDataUrl.startsWith("data:image/") ? avatarDataUrl : null,
                     avatarUrl: avatarUrl && !avatarUrl.startsWith("blob:") ? avatarUrl : null,
                     avatarPath: avatarPath && !avatarPath.startsWith("blob:") ? avatarPath : null,
-                    avatarUpdatedAt: Number((p as any)?.avatarUpdatedAt || Date.now()) || Date.now(),
+                    avatarUpdatedAt: Number((p as any)?.avatarUpdatedAt || 0) || 0,
                     avatarAssetId: String((p as any)?.avatarAssetId || "") || null,
                     avatarThumbAssetId: String((p as any)?.avatarThumbAssetId || "") || null,
                   });
@@ -765,7 +768,7 @@ export default function ProfileAvatar(props: Props) {
               const displayingFreshCachedThumb = cachedThumbFresh && !!cachedThumb && rawImg === cachedThumb;
               if (!useFallback && effectiveProfileId && primaryImg && !displayingFreshCachedThumb) {
                 scheduleAvatarSafetyMirror(effectiveProfileId, primaryImg, {
-                  avatarUpdatedAt: Number((p as any)?.avatarUpdatedAt || Date.now()) || Date.now(),
+                  avatarUpdatedAt: Number((p as any)?.avatarUpdatedAt || 0) || 0,
                   avatarAssetId: String((p as any)?.avatarAssetId || (p as any)?.avatarThumbAssetId || "") || null,
                 });
               }

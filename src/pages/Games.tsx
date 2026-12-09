@@ -1973,7 +1973,7 @@ export default function Games({ setTab, params }: Props) {
 
       {gamesView === "hub" && isSamsungSharedTv ? (
         <div className="mss-tv-games-hub-cards" aria-label="Choisir une rubrique de jeux">
-          <KidsEntry lang={lang} onClick={() => navigate("kids", { origin: "games" })} />
+          <KidsEntry lang={lang} variant="games" onClick={() => navigate("kids", { origin: "games" })} />
           {renderHubCard({
             title: HUB_COPY.favorites.title,
             infoTitle: HUB_COPY.favorites.infoTitle,
@@ -2015,6 +2015,7 @@ export default function Games({ setTab, params }: Props) {
       ) : null}
 
       {gamesView === "hub" ? <div className="msc-games-hub-quick-landscape mss-games-left-slot mss-games-left-feature">{renderQuickLaunchTicker("msc-games-hub-quick-card")}</div> : null}
+      {gamesView === "hub" && !isSamsungSharedTv ? <div className="mss-games-left-slot mss-games-left-kids"><KidsEntry compact lang={lang} variant="games" onClick={() => navigate("kids", { origin: "games" })} /></div> : null}
       {gamesView === "all" ? <div className="msc-games-primary-quick">{renderQuickLaunchTicker("msc-games-primary-quick-card")}</div> : null}
       {gamesView === "all" ? renderCategoryKpis("portrait") : null}
       {gamesView === "all" ? renderSubcategoryTabs("portrait") : null}
@@ -2027,7 +2028,6 @@ export default function Games({ setTab, params }: Props) {
       {gamesView === "hub" && !isSamsungSharedTv && (
         <div className="mss-games-right-stack" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div className="mss-games-right-cards" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <KidsEntry lang={lang} onClick={() => navigate("kids", { origin: "games" })} />
             <div className="msc-games-hub-favorite-portrait mss-games-right-card">
               {renderHubCard({
                 title: HUB_COPY.favorites.title,

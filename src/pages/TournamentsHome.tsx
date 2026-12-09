@@ -1,5 +1,6 @@
 import { pickLegacyLocalizedText } from "../i18n/legacyLocalizedText";
 import React from "react";
+import CompetitionSyncChip from "../components/sync/CompetitionSyncChip";
 import { InlineAdBanner, PageAdBanner } from "../monetization/AdSlot";
 import type { Store } from "../lib/types";
 import BackDot from "../components/BackDot";
@@ -337,6 +338,7 @@ export default function TournamentsHome({ store, go, params }: Props) {
       <div className={`msc-landscape-page-shell msc-competitions-layout msc-competitions-layout--${entryMode}`}>
         <div className="msc-landscape-header msc-competitions-header">
           <CompetitionHeader onBack={back} tickerSrc={competitionTicker} backTitle={L("Retour", "Back", "Volver")} alt={L("Compétitions", "Competitions", "Competiciones")} />
+          <CompetitionSyncChip />
         </div>
 
         <section className="msc-landscape-primary msc-competitions-primary">

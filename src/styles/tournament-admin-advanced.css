@@ -27,3 +27,12 @@
 
 .mss-admin-placement-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .mss-admin-placement-actions .mss-admin-placement-edit{border-color:rgba(255,209,116,.46);background:rgba(113,81,31,.45);color:#ffe0a2}
+
+/* P51 — compact round navigation */
+.mss-admin-p51-overview{padding:10px;border:1px solid rgba(243,152,200,.25);border-radius:12px;background:rgba(243,152,200,.045);margin-bottom:10px}
+.mss-admin-p51-overview>strong{font-size:11px;color:#f398c8}
+.mss-admin-p51-rounds{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-top:8px}
+.mss-admin-p51-rounds button{display:flex;flex-direction:column;gap:3px;align-items:flex-start;padding:8px;border:1px solid rgba(255,255,255,.15);border-radius:9px;background:rgba(255,255,255,.04);color:inherit}
+.mss-admin-p51-rounds button.active{border-color:#f398c8;background:rgba(243,152,200,.15)}
+.mss-admin-p51-rounds small{font-size:10px;opacity:.8}
+.mss-admin-p51-overview p{font-size:11px;margin:8px 0 0}

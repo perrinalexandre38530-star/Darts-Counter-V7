@@ -1,0 +1,20 @@
+.mss-kids-entry{position:relative;width:100%;min-height:92px;border:1px solid rgba(246,198,107,.85);border-radius:18px;background:linear-gradient(125deg,rgba(56,34,88,.98),rgba(19,78,83,.98));color:#fff;padding:14px 16px;display:flex;align-items:center;gap:14px;text-align:left;cursor:pointer;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,.34)}
+.mss-kids-entry:hover{transform:translateY(-1px)}
+.mss-kids-entry__glow{position:absolute;inset:auto -10% -60% auto;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(255,215,132,.25),transparent 68%);pointer-events:none}
+.mss-kids-entry__icon{display:grid;place-items:center;width:56px;height:56px;border-radius:16px;background:rgba(255,255,255,.11);border:1px solid rgba(255,255,255,.18);font-size:30px;flex-shrink:0}
+.mss-kids-entry__body{display:grid;gap:4px;min-width:0;flex:1}
+.mss-kids-entry__badge{display:inline-flex;align-items:center;justify-content:center;align-self:flex-start;padding:3px 8px;border-radius:999px;background:rgba(255,215,132,.14);border:1px solid rgba(255,215,132,.42);font-size:10px;font-weight:800;letter-spacing:.8px;color:#ffd784}
+.mss-kids-entry__title{color:#fff7df;font-size:15px;letter-spacing:.5px}
+.mss-kids-entry__subtitle{color:rgba(255,255,255,.82);font-size:12px;line-height:1.35}
+.mss-kids-entry__meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
+.mss-kids-entry__meta span{font-size:10px;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);color:#fff2cf}
+.mss-kids-entry__arrow{font-size:32px;color:#ffd784;line-height:1;opacity:.9;flex-shrink:0}
+.mss-kids-entry.is-compact{min-height:76px;padding:12px 14px}
+.mss-kids-entry.is-compact .mss-kids-entry__icon{width:46px;height:46px;font-size:24px;border-radius:14px}
+.mss-kids-entry.is-compact .mss-kids-entry__meta{display:none}
+.mss-kids-entry.is-profiles{background:linear-gradient(125deg,rgba(47,35,77,.98),rgba(72,38,85,.98))}
+@media (orientation:landscape) and (min-width:900px){
+  .mss-kids-entry{min-height:110px;padding:16px 18px}
+  .mss-kids-entry__title{font-size:16px}
+  .mss-kids-entry__subtitle{font-size:12.5px}
+}

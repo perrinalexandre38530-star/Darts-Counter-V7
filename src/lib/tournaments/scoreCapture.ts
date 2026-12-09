@@ -1,3 +1,4 @@
+import {parseScanStats,type ScanStatDraft} from "../matchConnect/scanStats";
 /** Conservative image / scoring import parser.
  * All recognition candidates MUST be reviewed and then explicitly saved by the match administrator.
  */
@@ -10,6 +11,9 @@ export type ScoreCaptureDraft = {
   rawText: string;
   confidence: number | null;
   warnings: string[];
+  legNumbers?: (number | null)[];
+  scoreCandidates?: [number, number][];
+  reportedStats?: ScanStatDraft;
 };
 
 function validScore(value: unknown): number | null {
@@ -36,26 +40,33 @@ export function parseScoreCaptureText(text: string, confidence: number | null = 
   let scoreB: number | null = null;
   const legs: CaptureLeg[] = [];
   let current: CaptureLeg | null = null;
+  const legNumbers: (number | null)[] = [];
+  const explicitScores: [number,number][] = [], bareScores: [number,number][] = [];
   let recognizedVisits = 0;
+  let statSection = false;
   const warnings: string[] = [];
   for (const original of lines) {
     const line = original.replace(/[–—−]/g, '-').replace(/[Oo](?=\d)/g, '0');
     const header = /^(?:leg|manche)\s*#?\s*(\d{1,2})\b/i.exec(line);
     if (header) {
+      statSection = false;
       current = { winner: '', visitsA: [], visitsB: [] };
-      if (legs.length < 50) legs.push(current);
+      if (legs.length < 50) { legs.push(current); legNumbers.push(Number(header[1])); }
       else current = null;
       continue;
     }
-    const scoreLine = /\b(?:score\s*(?:final)?|r[eé]sultat|sets?|legs?\s+gagn[eé]s?)\s*[:=]?\s*(\d{1,2})\s*[-:]\s*(\d{1,2})\b/i.exec(line)
-      || /^(\d{1,2})\s*[-:]\s*(\d{1,2})$/.exec(line);
+    const explicitScoreLine = /\b(?:score\s*(?:final)?|r[eé]sultat|sets?|legs?\s+gagn[eé]s?)\s*[:=]?\s*(\d{1,2})\s*[-:]\s*(\d{1,2})\b/i.exec(line);
+    const scoreLine = explicitScoreLine || /^(\d{1,2})\s*[-:]\s*(\d{1,2})$/.exec(line);
     if (scoreLine) {
-      const first = scoreLine.length === 3 ? scoreLine[1] : scoreLine[1];
+      const first = scoreLine[1];
       const second = scoreLine[2];
       const a = validScore(first), b = validScore(second);
-      if (a !== null && b !== null && (a !== 0 || b !== 0)) { scoreA = a; scoreB = b; }
+      if (a !== null && b !== null && (a !== 0 || b !== 0)) { (explicitScoreLine ? explicitScores : bareScores).push([a,b]); }
       continue;
     }
+    // A stats section or explicit stat row must not become a pair of fictional visits.
+    if (/^(?:match statistics|match stats|statistiques(?: du match)?|statistics|stats|averages?|moyennes?)\s*[:]?$/i.test(line) || Object.keys(parseScanStats(original).rows).length) {statSection = true; continue;}
+    if (statSection && !/^(?:v(?:ol[eé]e)?\s*#?\d{1,2}|tour\s*\d{1,2}|t\d{1,2})\b/i.test(line)) continue;
     // Row such as "V1 | 100 | 85" or "100  85". Single-number rows cannot reliably identify players.
     const stripped = line.replace(/^(?:v(?:ol[eé]e)?\s*#?\d{1,2}|tour\s*\d{1,2}|t\d{1,2})\s*[|:;,\-]?\s*/i, '');
     const pair = /^(\d{1,3})\s*(?:[|;,\t]|\s{2,})\s*(\d{1,3})\s*$/.exec(stripped);
@@ -64,17 +75,23 @@ export function parseScoreCaptureText(text: string, confidence: number | null = 
       if (a !== null && b !== null) {
         if (!current) {
           current = { winner: '', visitsA: [], visitsB: [] };
-          legs.push(current);
+          if (legs.length >= 50) { current = null; continue; }
+          legs.push(current); legNumbers.push(null);
         }
         if (current.visitsA.length < 120) { current.visitsA.push(a); current.visitsB.push(b); recognizedVisits++; }
       }
     }
   }
+  const unique = (values: [number,number][]) => values.filter((v,i)=>values.findIndex(x=>x[0]===v[0]&&x[1]===v[1])===i);
+  const scoreCandidates = unique(explicitScores.length ? explicitScores : bareScores);
+  if (scoreCandidates.length === 1) [scoreA,scoreB] = scoreCandidates[0]!;
+  if (scoreCandidates.length > 1) warnings.push('Plusieurs scores contradictoires : aucun score présélectionné.');
+  if (!explicitScores.length && bareScores.length) warnings.push('Score sans intitulé : il peut s’agir d’un score intermédiaire.');
   if (scoreA === null || scoreB === null) warnings.push('Score final non identifié : renseigne-le manuellement.');
   if (!recognizedVisits) warnings.push('Aucune paire de volées reconnue avec certitude : contrôle le texte brut.');
   if (confidence !== null && confidence < 65) warnings.push('Lecture OCR incertaine : vérifie soigneusement chaque valeur.');
   warnings.push('L’ordre gauche/droite des colonnes et le type de score (sets ou legs) doivent être confirmés.');
-  return { source: 'photo', scoreA, scoreB, legs, rawText, confidence, warnings };
+  return { source: 'photo', scoreA, scoreB, legs, rawText, confidence, warnings, legNumbers, scoreCandidates, reportedStats:parseScanStats(rawText) };
 }
 
 export function parseExternalScoreFile(text: string, fileName: string): ScoreCaptureDraft {

@@ -4072,8 +4072,8 @@ React.useEffect(() => {
       openView("avatarGallery");
     }}
             onSelectDartSets={() => openView("dartsets")}
+            onSelectKids={sportResolved === "darts" && go ? () => go("kids", { origin: "profiles" }) : undefined}
           />
-          {sportResolved === "darts" && go && <KidsEntry profiles lang={lang} onClick={() => go("kids", { origin: "profiles" })} />}
           </>
         ) : (
           <>
@@ -4487,6 +4487,7 @@ function ProfilesMenuView({
   onSelectFriends,
   onSelectDartSets,
   onSelectAvatarGallery,
+  onSelectKids,
   avatarGalleryCount = 0,
 }: {
   go?: (tab: any, params?: any) => void;
@@ -4496,6 +4497,7 @@ function ProfilesMenuView({
   onSelectFriends: () => void;
   onSelectDartSets: () => void;
   onSelectAvatarGallery: () => void;
+  onSelectKids?: () => void;
   avatarGalleryCount?: number;
 }) {
   const { theme } = useTheme();
@@ -4663,6 +4665,12 @@ function ProfilesMenuView({
           )}
           onClick={onSelectLocals}
         />
+
+        {isDarts && onSelectKids ? (
+          <div style={{ marginBottom: 10 }}>
+            <KidsEntry profiles variant="profiles" lang={lang} onClick={onSelectKids} />
+          </div>
+        ) : null}
 
         {STORE_PACKS.length > 1 && (
           <aside className="msc-profiles-menu-house-promo msc-profiles-menu-house-promo--bottom-left" aria-label={pickLegacyLocalizedText(lang, "Promotion MULTISPORTS SCORING", "MULTISPORTS SCORING promotion", "Promoción MULTISPORTS SCORING")}>

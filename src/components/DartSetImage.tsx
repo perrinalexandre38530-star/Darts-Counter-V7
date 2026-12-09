@@ -33,7 +33,7 @@ function clearResolvedDartSetImageCache() {
 
 try {
   if (typeof window !== "undefined") {
-    const events = ["dc-dartsets-updated", "dc-user-media-restored", "dc-background-restore-finished"];
+    const events = ["dc-dartsets-updated", "dc-user-media-restored", "dc-background-restore-finished", "dc-user-media-updated"];
     for (const eventName of events) window.addEventListener(eventName, clearResolvedDartSetImageCache as EventListener);
     window.addEventListener("storage", (event: StorageEvent) => {
       const key = String(event?.key || "");
@@ -89,11 +89,14 @@ function resolveCached(set: any, preferThumb: boolean, recovery: "full" | "local
   const pending = resolver(set, preferThumb)
     .then((src) => {
       const normalized = text(src) || null;
-      resolvedImageCache.set(key, normalized);
+      if (resolvedImageCache.get(key) === pending) {
+        if (normalized) resolvedImageCache.set(key, normalized);
+        else resolvedImageCache.delete(key);
+      }
       return normalized;
     })
     .catch(() => {
-      resolvedImageCache.set(key, null);
+      if (resolvedImageCache.get(key) === pending) resolvedImageCache.delete(key);
       return null;
     });
   resolvedImageCache.set(key, pending);
@@ -134,6 +137,19 @@ const DartSetImage: React.FC<Props> = ({
     return /^(data:image\/|blob:)/i.test(first) ? first : null;
   }, [candidates]);
 
+  const [mediaRevision, refreshMedia] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => {
+    if (!set) return;
+    const refresh = (event: Event) => {
+      const key = String((event as CustomEvent).detail?.key || "");
+      const id = String(set.id || set.dartSetId || set.setId || "");
+      if (event.type === "dc-user-media-updated" && key && ![set.mainMediaKey, set.thumbMediaKey, set.r2MainMediaKey, set.r2ThumbMediaKey, `dartset_main:${id}`, `dartset_thumb:${id}`].includes(key)) return;
+      refreshMedia();
+    };
+    const events = ["dc-dartsets-updated", "dc-user-media-restored", "dc-background-restore-finished", "dc-user-media-updated"];
+    events.forEach(e => window.addEventListener(e, refresh));
+    return () => events.forEach(e => window.removeEventListener(e, refresh));
+  }, [identity]);
   const [resolvedSrc, setResolvedSrc] = React.useState<string | null>(immediate);
   const [loaded, setLoaded] = React.useState(false);
   const [failedAll, setFailedAll] = React.useState(false);
@@ -164,17 +180,24 @@ const DartSetImage: React.FC<Props> = ({
     });
 
     return () => { cancelled = true; };
-  }, [identity, preferThumb, immediate, candidates, recovery]);
+  }, [identity, preferThumb, immediate, candidates, recovery, mediaRevision]);
 
   React.useEffect(() => {
     setLoaded(false);
   }, [resolvedSrc]);
 
+  const recoveryGeneration = React.useRef(0);
+  React.useLayoutEffect(() => {
+    recoveryGeneration.current++;
+    return () => { recoveryGeneration.current++; };
+  }, [identity, recovery, mediaRevision]);
   const onError = React.useCallback(() => {
+    const generation = recoveryGeneration.current;
     const failed = text(resolvedSrc);
     if (failed) triedRef.current.add(failed);
 
     const advanceSyncCandidate = () => {
+      if (generation !== recoveryGeneration.current) return;
       const ordered = Array.from(new Set([text(resolvedSrc), ...candidates].filter(Boolean)));
       const next = ordered.find((candidate) => !triedRef.current.has(candidate)) || null;
       if (next) {
@@ -196,6 +219,7 @@ const DartSetImage: React.FC<Props> = ({
       setLoaded(false);
       void resolveDartSetRecoveryImageSrc(set, preferThumb, failed)
         .then((recovered) => {
+          if (generation !== recoveryGeneration.current) return;
           const next = text(recovered);
           if (next && next !== failed && !triedRef.current.has(next)) {
             setFailedAll(false);

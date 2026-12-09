@@ -11,6 +11,8 @@
 // =============================================================
 
 import { emitCloudChange } from "../cloudEvents";
+import { getAccountScopeId } from "../accountScope";
+import { mergeCompetitionDocuments, stableCompetitionJson, syncStamp, type CompetitionDocument } from "./competitionSyncMerge";
 
 type AnyObj = any;
 
@@ -71,7 +73,8 @@ const lsMatchesKeyCandidates = (id: string) => [
 
 /** --- IndexedDB --- */
 const DB_NAME = "dc_tournaments_db_v1";
-const DB_VER = 1;
+const DB_VER = 2;
+const STORE_SYNC = "competitionSync";
 const STORE_T = "tournaments";
 const STORE_M = "matchesByTournament";
 
@@ -80,11 +83,29 @@ const STORE_M = "matchesByTournament";
  * ============================================================= */
 export const TOURNAMENTS_UPDATED_EVENT = "dc_tournaments_updated";
 
-function notifyTournamentsUpdated() {
+export const COMPETITION_SYNC_DIRTY_EVENT = "msc:competition-sync-dirty";
+export const COMPETITION_SYNC_APPLIED_EVENT = "msc:competition-sync-applied";
+let mutationGeneration = 0;
+let pendingWrites = 0;
+let writeTail: Promise<void> = Promise.resolve();
+function persistMutation(work: () => Promise<void>): Promise<void> {
+  mutationGeneration++;
+  pendingWrites++;
+  const scope = getAccountScopeId();
+  const job = writeTail.then(async () => { await ensureLoaded(); if (getAccountScopeId() !== scope) throw new Error("Compte changé pendant une écriture"); await work(); });
+  writeTail = job.catch(e => console.error("[competition] local write failed", e));
+  void job.then(() => {
+    pendingWrites--;
+    notifyTournamentsUpdated(true);
+    window.dispatchEvent(new Event(COMPETITION_SYNC_DIRTY_EVENT));
+  }, () => { pendingWrites--; });
+  return job;
+}
+function notifyTournamentsUpdated(changed = false) {
   try {
     window.dispatchEvent(new CustomEvent(TOURNAMENTS_UPDATED_EVENT));
   } catch {}
-  try { emitCloudChange("tournaments:changed"); } catch {}
+  if (changed) try { emitCloudChange("tournaments:changed"); } catch {}
 }
 
 /* ---------------------- IDB tiny wrapper ---------------------- */
@@ -95,6 +116,7 @@ function openDB(): Promise<IDBDatabase> {
 
     req.onupgradeneeded = () => {
       const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_SYNC)) db.createObjectStore(STORE_SYNC, { keyPath: "id" });
       if (!db.objectStoreNames.contains(STORE_T)) {
         db.createObjectStore(STORE_T, { keyPath: "id" });
       }
@@ -103,7 +125,7 @@ function openDB(): Promise<IDBDatabase> {
       }
     };
 
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => { req.result.onversionchange = () => req.result.close(); resolve(req.result); };
     req.onerror = () => reject(req.error);
   });
 }
@@ -140,10 +162,9 @@ async function idbPut(storeName: string, value: any): Promise<void> {
     const tx = db.transaction(storeName, "readwrite");
     const st = tx.objectStore(storeName);
     const req = st.put(value);
-    req.onsuccess = () => resolve();
     req.onerror = () => reject(req.error);
-    tx.oncomplete = () => db.close();
-    tx.onerror = () => db.close();
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onabort = tx.onerror = () => { db.close(); reject(tx.error || new Error("IndexedDB write aborted")); };
   });
 }
 
@@ -153,10 +174,9 @@ async function idbDelete(storeName: string, key: string): Promise<void> {
     const tx = db.transaction(storeName, "readwrite");
     const st = tx.objectStore(storeName);
     const req = st.delete(key);
-    req.onsuccess = () => resolve();
     req.onerror = () => reject(req.error);
-    tx.oncomplete = () => db.close();
-    tx.onerror = () => db.close();
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onabort = tx.onerror = () => { db.close(); reject(tx.error || new Error("IndexedDB write aborted")); };
   });
 }
 
@@ -167,6 +187,15 @@ let loadingPromise: Promise<void> | null = null;
 
 let cacheTournaments: AnyObj[] = [];
 let cacheMatchesByTid: Record<string, AnyObj[] | undefined> = {};
+function isAccountUuid(value: string): boolean { return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value); }
+function visibleTournament(t: any): boolean {
+  const owner = String(t?.ownerOnlineUserId || "");
+  return t?.source === "online" || !isAccountUuid(owner) || owner === getAccountScopeId();
+}
+function canAccessTournamentId(tid: string): boolean {
+  const t = cacheTournaments.find(row => String(row?.id) === tid);
+  return !t || visibleTournament(t);
+}
 
 function safeParseJSON(raw: string | null): any {
   try {
@@ -199,7 +228,10 @@ async function migrateFromLocalStorageIfNeeded() {
 
   // 1) Tournois
   if (hasTours) {
-    await Promise.all((migratedTours as any[]).map((t) => idbPut(STORE_T, t)));
+    for (const t of migratedTours) {
+      const existing = await idbGet(STORE_T, String(t.id));
+      if (!existing || syncStamp(t) > syncStamp(existing)) await idbPut(STORE_T, t);
+    }
   }
 
   // 2) Matches via map (si présent)
@@ -208,7 +240,7 @@ async function migrateFromLocalStorageIfNeeded() {
     for (const [tid, matches] of Object.entries(mapObj)) {
       if (!tid || deletedIds.has(String(tid))) continue;
       if (Array.isArray(matches)) {
-        await idbPut(STORE_M, { id: String(tid), matches });
+        if (!(await idbGet(STORE_M, String(tid)))) await idbPut(STORE_M, { id: String(tid), matches });
       }
     }
   }
@@ -288,7 +320,7 @@ void ensureLoaded();
 export function listTournamentsLocal(): AnyObj[] {
   void ensureLoaded();
   return cacheTournaments
-    .slice()
+    .filter(visibleTournament)
     .sort(
       (a, b) =>
         Number(b?.updatedAt || b?.createdAt || 0) -
@@ -303,7 +335,7 @@ export function listTournamentsLocal(): AnyObj[] {
 export async function listTournamentsLocalAsync(): Promise<AnyObj[]> {
   await ensureLoaded();
   return cacheTournaments
-    .slice()
+    .filter(visibleTournament)
     .sort(
       (a, b) =>
         Number(b?.updatedAt || b?.createdAt || 0) -
@@ -319,7 +351,7 @@ export function getTournamentLocal(tournamentId: string): AnyObj | null {
   void ensureLoaded();
   const tid = String(tournamentId || "");
   if (!tid) return null;
-  return cacheTournaments.find((t) => String(t?.id) === tid) ?? null;
+  return cacheTournaments.find((t) => String(t?.id) === tid && visibleTournament(t)) ?? null;
 }
 
 /**
@@ -332,11 +364,12 @@ export async function getTournamentLocalAsync(tournamentId: string): Promise<Any
   await ensureLoaded();
 
   const cached = cacheTournaments.find((t) => String(t?.id) === tid) ?? null;
-  if (cached) return cached;
+  if (cached) return visibleTournament(cached) ? cached : null;
 
   // fallback (au cas où cache pas à jour)
   try {
     const rec = await idbGet(STORE_T, tid);
+    if (rec && !visibleTournament(rec)) return null;
     if (rec) {
       // hydrate cache (best effort)
       const idx = cacheTournaments.findIndex((x) => String(x?.id) === tid);
@@ -357,16 +390,22 @@ export function upsertTournamentLocal(tour: AnyObj) {
 
   if (!t.id) t.id = `tour-${now}-${Math.random().toString(36).slice(2, 8)}`;
   if (!t.createdAt) t.createdAt = now;
-  t.updatedAt = now;
+  const previous = cacheTournaments.find(x => String(x?.id) === String(t.id));
+  if (previous && !visibleTournament(previous)) throw new Error("Compétition appartenant à un autre compte");
+  if (!previous && t.source !== "online" && !isAccountUuid(String(t.ownerOnlineUserId || "")) && isAccountUuid(String(getAccountScopeId() || ""))) t.ownerOnlineUserId = getAccountScopeId();
+  const same = previous && stableCompetitionJson({ ...previous, updatedAt: 0 }) === stableCompetitionJson({ ...t, updatedAt: 0 });
+  t.updatedAt = same ? previous.updatedAt : now;
 
   const tid = String(t.id);
   const idx = cacheTournaments.findIndex((x) => String(x?.id) === tid);
   if (idx >= 0) cacheTournaments[idx] = t;
   else cacheTournaments.unshift(t);
 
-  void idbPut(STORE_T, t)
-    .then(() => notifyTournamentsUpdated())
-    .catch((e) => console.error("[tournaments] idbPut tournament failed:", e));
+  void persistMutation(async () => {
+    await idbPut(STORE_T, t);
+    const i = cacheTournaments.findIndex(x => String(x?.id) === tid);
+    if (i < 0) cacheTournaments.unshift(t);
+  }).catch(() => {});
 
   // ✅ refresh immédiat (même si IDB est en async)
   notifyTournamentsUpdated();
@@ -381,12 +420,14 @@ export function deleteMatchesForTournamentLocal(tournamentId: string) {
   void ensureLoaded();
 
   const tid = String(tournamentId || "");
-  if (!tid) return;
+  if (!tid || !canAccessTournamentId(tid)) return;
 
   cacheMatchesByTid[tid] = [];
-  void idbDelete(STORE_M, tid).catch((e) =>
-    console.error("[tournaments] idbDelete matches failed:", e)
-  );
+  void persistMutation(async () => {
+    const previous = await idbGet(STORE_M, tid);
+    await rememberMatchRemovals(tid, previous?.matches || [], []);
+    await idbDelete(STORE_M, tid);
+  }).catch(() => {});
 
   notifyTournamentsUpdated();
 }
@@ -398,7 +439,7 @@ export function deleteTournamentLocal(tournamentId: string) {
   void ensureLoaded();
 
   const tid = String(tournamentId || "");
-  if (!tid) return;
+  if (!tid || !canAccessTournamentId(tid)) return;
 
   markTournamentDeleted(tid);
   removeTournamentFromLegacyLocalStorage(tid);
@@ -406,12 +447,16 @@ export function deleteTournamentLocal(tournamentId: string) {
   cacheTournaments = cacheTournaments.filter((t) => String(t?.id || t?.tournamentId || t?.tid || t?.code || "") !== tid);
   delete cacheMatchesByTid[tid];
 
-  void Promise.all([
-    idbDelete(STORE_T, tid),
-    idbDelete(STORE_M, tid),
-  ])
-    .then(() => notifyTournamentsUpdated())
-    .catch((e) => console.error("[tournaments] delete tournament failed:", e));
+  void persistMutation(async () => {
+    const previous = await idbGet(STORE_T, tid);
+    const meta = await idbGet(STORE_SYNC, tid);
+    const owner = String(meta?.owner || previous?.ownerOnlineUserId || "");
+    if (owner && owner === getAccountScopeId()) await idbPut(STORE_SYNC, { ...meta, id: tid, owner, deletedAt: Date.now() });
+    await idbDelete(STORE_T, tid);
+    await idbDelete(STORE_M, tid);
+    cacheTournaments = cacheTournaments.filter(x => String(x?.id) !== tid);
+    delete cacheMatchesByTid[tid];
+  }).catch(() => {});
 
   notifyTournamentsUpdated();
 }
@@ -424,7 +469,7 @@ export function listMatchesForTournamentLocal(tournamentId: string): AnyObj[] {
   void ensureLoaded();
 
   const tid = String(tournamentId || "");
-  if (!tid) return [];
+  if (!tid || !canAccessTournamentId(tid)) return [];
 
   const cached = cacheMatchesByTid[tid];
   if (Array.isArray(cached)) return cached.slice();
@@ -434,7 +479,7 @@ export function listMatchesForTournamentLocal(tournamentId: string): AnyObj[] {
     try {
       const rec = await idbGet(STORE_M, tid);
       const matches = Array.isArray(rec?.matches) ? rec.matches : [];
-      cacheMatchesByTid[tid] = matches;
+      if (!Array.isArray(cacheMatchesByTid[tid])) cacheMatchesByTid[tid] = matches;
       notifyTournamentsUpdated();
     } catch (e) {
       console.error("[tournaments] load matches failed:", e);
@@ -453,6 +498,7 @@ export async function listMatchesForTournamentLocalAsync(tournamentId: string): 
   if (!tid) return [];
 
   await ensureLoaded();
+  if (!canAccessTournamentId(tid)) return [];
 
   const cached = cacheMatchesByTid[tid];
   if (Array.isArray(cached)) return cached.slice();
@@ -460,8 +506,8 @@ export async function listMatchesForTournamentLocalAsync(tournamentId: string): 
   try {
     const rec = await idbGet(STORE_M, tid);
     const matches = Array.isArray(rec?.matches) ? rec.matches : [];
-    cacheMatchesByTid[tid] = matches;
-    return matches.slice();
+    if (!Array.isArray(cacheMatchesByTid[tid])) cacheMatchesByTid[tid] = matches;
+    return (cacheMatchesByTid[tid] || []).slice();
   } catch (e) {
     console.error("[tournaments] async load matches failed:", e);
     cacheMatchesByTid[tid] = [];
@@ -472,18 +518,31 @@ export async function listMatchesForTournamentLocalAsync(tournamentId: string): 
 /**
  * SAVE (alias) : persiste + met à jour cache
  */
-export function saveMatchesForTournamentLocal(tournamentId: string, matches: AnyObj[]) {
+export function saveMatchesForTournamentLocal(tournamentId: string, matches: AnyObj[], options: { replace?: boolean } = {}) {
   void ensureLoaded();
 
   const tid = String(tournamentId || "");
-  if (!tid) return;
+  if (!tid || !canAccessTournamentId(tid)) return;
 
-  const list = Array.isArray(matches) ? matches : [];
+  const incoming = Array.isArray(matches) ? matches : [];
+  const known = cacheMatchesByTid[tid] || [];
+  const list = options.replace ? incoming : [...incoming, ...known.filter(m => !incoming.some(n => String(n?.id) === String(m?.id)))];
   cacheMatchesByTid[tid] = list;
 
-  void idbPut(STORE_M, { id: tid, matches: list })
-    .then(() => notifyTournamentsUpdated())
-    .catch((e) => console.error("[tournaments] idbPut matches failed:", e));
+  void persistMutation(async () => {
+    const previous = await idbGet(STORE_M, tid);
+    if (options.replace) await rememberMatchRemovals(tid, previous?.matches || [], list);
+    const before = new Map<string, any>((previous?.matches || []).map((m: any) => [String(m.id), m]));
+    const complete = options.replace ? list : [...list, ...(previous?.matches || []).filter((m:any) => !list.some(n => String(n?.id) === String(m?.id)))];
+    const stamped = complete.map(m => {
+      const old = before.get(String(m?.id));
+      if (old && syncStamp(m) < syncStamp(old) && !options.replace) return old;
+      return old && stableCompetitionJson({ ...old, updatedAt: 0 }) !== stableCompetitionJson({ ...m, updatedAt: 0 })
+        ? { ...m, updatedAt: Math.max(Date.now(), syncStamp(m)) } : old ? { ...m, updatedAt: Math.max(syncStamp(old), syncStamp(m)) } : m;
+    });
+    await idbPut(STORE_M, { id: tid, matches: stamped });
+    if (cacheMatchesByTid[tid] === list) cacheMatchesByTid[tid] = stamped;
+  }).catch(() => {});
 
   notifyTournamentsUpdated();
 }
@@ -492,8 +551,8 @@ export function saveMatchesForTournamentLocal(tournamentId: string, matches: Any
  * UPSERT : même comportement que saveMatches... (compat avec tes imports)
  * Utilisé à la création du tournoi.
  */
-export function upsertMatchesForTournamentLocal(tournamentId: string, matches: AnyObj[]) {
-  saveMatchesForTournamentLocal(tournamentId, matches);
+export function upsertMatchesForTournamentLocal(tournamentId: string, matches: AnyObj[], options: { replace?: boolean } = {}) {
+  saveMatchesForTournamentLocal(tournamentId, matches, options);
 }
 
 /**
@@ -511,19 +570,6 @@ export function getMatchesForTournamentLocal(tournamentId: string): AnyObj[] {
  * Ces helpers sont appelés par exportCloudSnapshot()/importCloudSnapshot().
  * ============================================================= */
 
-async function idbClearStore(storeName: string): Promise<void> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, "readwrite");
-    const st = tx.objectStore(storeName);
-    const req = st.clear();
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error);
-    tx.oncomplete = () => db.close();
-    tx.onerror = () => db.close();
-  });
-}
-
 export type LocalTournamentsBackupV1 = {
   _v: 1;
   exportedAt: string;
@@ -539,20 +585,22 @@ export type LocalTournamentsBackupV1 = {
 export async function exportLocalTournamentsSnapshot(): Promise<LocalTournamentsBackupV1> {
   await ensureLoaded();
 
-  const tournaments = await idbGetAll(STORE_T).catch(() => cacheTournaments.slice());
+  await writeTail;
+  const tournaments = (await idbGetAll(STORE_T).catch(() => cacheTournaments.slice())).filter(visibleTournament);
+  const allowed = new Set(tournaments.map(t => String(t.id)));
   const matchRows = await idbGetAll(STORE_M).catch(() => []);
 
   const matchesByTournament: Record<string, AnyObj[]> = {};
   for (const row of Array.isArray(matchRows) ? matchRows : []) {
     const tid = String(row?.id || "").trim();
-    if (!tid) continue;
+    if (!tid || !allowed.has(tid)) continue;
     matchesByTournament[tid] = Array.isArray(row?.matches) ? row.matches : [];
   }
 
   // Si certains matchs ne sont qu’en cache mémoire, on les ajoute aussi.
   for (const [tid, matches] of Object.entries(cacheMatchesByTid || {})) {
-    if (!tid || !Array.isArray(matches)) continue;
-    if (!matchesByTournament[tid] || matches.length > matchesByTournament[tid].length) {
+    if (!tid || !allowed.has(tid) || !Array.isArray(matches)) continue;
+    if (!matchesByTournament[tid]) {
       matchesByTournament[tid] = matches.slice();
     }
   }
@@ -575,37 +623,131 @@ export async function exportLocalTournamentsSnapshot(): Promise<LocalTournaments
 
 export async function importLocalTournamentsSnapshot(snapshot: any, opts: { replace?: boolean } = {}): Promise<void> {
   const data = snapshot && typeof snapshot === "object" ? snapshot : null;
-  const tournaments = Array.isArray(data?.tournaments) ? data.tournaments : [];
-  const matchesByTournament = data?.matchesByTournament && typeof data.matchesByTournament === "object"
-    ? data.matchesByTournament as Record<string, AnyObj[]>
-    : {};
+  const tours = Array.isArray(data?.tournaments) ? data.tournaments : [];
+  const buckets = data?.matchesByTournament && typeof data.matchesByTournament === 'object' ? data.matchesByTournament : {};
+  await persistMutation(async () => {
+    const uid = getAccountScopeId();
+    const existing = new Map((await idbGetAll(STORE_T)).map(t => [String(t.id), t]));
+    const tombstones = new Map((await idbGetAll(STORE_SYNC)).map(m => [String(m.id), m]));
+    // Anonymous restore retains legacy replace semantics. Signed-in restores are
+    // merges: omission is not deletion, and other accounts are never cleared.
+    if (opts.replace && !uid) {
+      for (const [id, t] of existing) if (visibleTournament(t)) { await idbDelete(STORE_T,id); await idbDelete(STORE_M,id); existing.delete(id); }
+    }
+    for (const tour of tours) {
+      const id = String(tour?.id || '').trim();
+      if (!id || !visibleTournament(tour)) continue;
+      const current = existing.get(id);
+      const meta = tombstones.get(id);
+      if ((current && !visibleTournament(current)) || (meta?.owner && meta.owner !== uid) || meta?.deletedAt || readDeletedTournamentIds().has(id)) continue;
+      const incoming = { ...tour, ...(current?.ownerOnlineUserId ? { ownerOnlineUserId: current.ownerOnlineUserId } : {}) };
+      const priorMatches = (await idbGet(STORE_M,id))?.matches || [];
+      const merged = mergeCompetitionDocuments({ tournament: incoming, matches: Array.isArray(buckets[id]) ? buckets[id] : [] }, { tournament: current, matches: priorMatches, matchDeleted: meta?.matchDeleted || {} });
+      await idbPut(STORE_T,merged.tournament);
+      await idbPut(STORE_M,{ id, matches: merged.matches });
+    }
+    cacheTournaments = await idbGetAll(STORE_T);
+    cacheMatchesByTid = Object.fromEntries((await idbGetAll(STORE_M)).map(row => [String(row.id), Array.isArray(row.matches) ? row.matches : []]));
+  });
+}
 
-  if (opts.replace) {
-    await idbClearStore(STORE_T).catch(() => {});
-    await idbClearStore(STORE_M).catch(() => {});
-    cacheTournaments = [];
-    cacheMatchesByTid = {};
-  }
+// Private sync metadata is kept in the same IndexedDB, not in cloud backups.
+async function rememberMatchRemovals(tid: string, previous: any[], next: any[]) {
+  const t = await idbGet(STORE_T, tid);
+  const meta = await idbGet(STORE_SYNC, tid);
+  const owner = String(meta?.owner || t?.ownerOnlineUserId || '');
+  if (!owner || owner !== getAccountScopeId()) return;
+  const keep = new Set(next.map(m => String(m?.id || '')));
+  const removed = previous.filter(m => m?.id && !keep.has(String(m.id)));
+  if (!removed.length) return;
+  const matchDeleted = { ...meta?.matchDeleted };
+  for (const m of removed) matchDeleted[String(m.id)] = Date.now();
+  await idbPut(STORE_SYNC, { ...meta, id: tid, owner, matchDeleted });
+}
 
-  for (const tour of tournaments) {
-    if (!tour || typeof tour !== "object") continue;
-    const tid = String(tour?.id || "").trim();
-    if (!tid) continue;
-    await idbPut(STORE_T, tour).catch((e) => console.error("[tournaments] restore tournament failed:", e));
+export async function readCompetitionSyncSnapshot(uid: string, profileIds: ReadonlySet<string>) {
+  await ensureLoaded();
+  await writeTail;
+  const generation = mutationGeneration;
+  const [tours, buckets, metadata] = await Promise.all([idbGetAll(STORE_T), idbGetAll(STORE_M), idbGetAll(STORE_SYNC)]);
+  if (pendingWrites || generation !== mutationGeneration || getAccountScopeId() !== uid) throw new Error('Local competitions changed; retry');
+  const metas = new Map(metadata.map(m => [String(m.id), m]));
+  const matches = new Map(buckets.map(b => [String(b.id), b.matches || []]));
+  const documents = new Map<string, CompetitionDocument>();
+  const blocked = new Set<string>();
+  const needsClaim = new Set<string>();
+  let unclaimed = 0;
+  for (const t of tours) {
+    const id = String(t?.id || '');
+    if (!id) continue;
+    const meta = metas.get(id);
+    const explicit = String(t.ownerOnlineUserId || '');
+    const owner = String(meta?.owner || (isAccountUuid(explicit) ? explicit : ''));
+    if (t.source === 'online' || t.__publicSnapshot || (owner && owner !== uid) || (isAccountUuid(explicit) && explicit !== uid)) { blocked.add(id); continue; }
+    if (!owner && !profileIds.has(String(t.ownerProfileId || ''))) { unclaimed++; blocked.add(id); continue; }
+    if (explicit !== uid) needsClaim.add(id);
+    documents.set(id, { tournament: { ...t, ownerOnlineUserId: uid }, matches: matches.get(id) || [], deletedAt: meta?.deletedAt, matchDeleted: meta?.matchDeleted || {} });
   }
+  for (const m of metadata) if (m.owner === uid && m.deletedAt && !blocked.has(String(m.id))) {
+    documents.set(String(m.id), { tournament: null, matches: [], deletedAt: m.deletedAt });
+  }
+  return { generation, documents, blocked, unclaimed, needsClaim };
+}
 
-  for (const [tidRaw, matches] of Object.entries(matchesByTournament)) {
-    const tid = String(tidRaw || "").trim();
-    if (!tid) continue;
-    await idbPut(STORE_M, { id: tid, matches: Array.isArray(matches) ? matches : [] })
-      .catch((e) => console.error("[tournaments] restore matches failed:", e));
+// Recheck the local generation just before starting the atomic IDB transaction.
+// A remote change never passes through the ordinary local upsert (which stamps Date.now()).
+export async function applyCompetitionSyncDocument(uid: string, tid: string, document: CompetitionDocument, generation: number, previous?: CompetitionDocument): Promise<boolean> {
+  const db = await openDB();
+  if (getAccountScopeId() !== uid || pendingWrites || generation !== mutationGeneration) { db.close(); return false; }
+  const tx = db.transaction([STORE_T, STORE_M, STORE_SYNC], 'readwrite');
+  const done = new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = tx.onerror = () => reject(tx.error || new Error('Competition sync transaction failed'));
+  });
+  const meta = tx.objectStore(STORE_SYNC);
+  const prior = meta.get(tid);
+  prior.onsuccess = () => {
+    const old = prior.result || {};
+    meta.put({ ...old, id: tid, owner: uid, deletedAt: document.deletedAt || 0, matchDeleted: document.matchDeleted || {},
+      // Preserve the previous local snapshot for manual recovery of ambiguous conflicts.
+      ...(previous ? { previousLocal: previous } : {}) });
+  };
+  if (document.deletedAt) {
+    tx.objectStore(STORE_T).delete(tid);
+    tx.objectStore(STORE_M).delete(tid);
+  } else {
+    tx.objectStore(STORE_T).put(document.tournament);
+    tx.objectStore(STORE_M).put({ id: tid, matches: document.matches });
   }
-
-  cacheTournaments = await idbGetAll(STORE_T).catch(() => tournaments.slice());
-  cacheMatchesByTid = {};
-  for (const [tid, matches] of Object.entries(matchesByTournament)) {
-    cacheMatchesByTid[String(tid)] = Array.isArray(matches) ? matches : [];
-  }
-  loaded = true;
+  try { await done; } finally { db.close(); }
+  if (getAccountScopeId() !== uid || pendingWrites || generation !== mutationGeneration) return false;
+  cacheTournaments = cacheTournaments.filter(t => String(t.id) !== tid);
+  if (document.deletedAt) { delete cacheMatchesByTid[tid]; markTournamentDeleted(tid); }
+  else { cacheTournaments.unshift(document.tournament); cacheMatchesByTid[tid] = document.matches; }
   notifyTournamentsUpdated();
+  window.dispatchEvent(new CustomEvent(COMPETITION_SYNC_APPLIED_EVENT, { detail: { id: tid, deleted: !!document.deletedAt } }));
+  return true;
+}
+
+export async function claimUnownedLocalCompetitions(uid: string): Promise<void> {
+  if (getAccountScopeId() !== uid) throw new Error('Compte actif différent');
+  await persistMutation(async () => {
+    if (getAccountScopeId() !== uid) throw new Error('Compte actif différent');
+    const [tours, metadata] = await Promise.all([idbGetAll(STORE_T), idbGetAll(STORE_SYNC)]);
+    const metas = new Map(metadata.map(m => [String(m.id), m]));
+    for (const t of tours) {
+      if (getAccountScopeId() !== uid) break;
+      if (!t?.id || t.source === 'online' || t.__publicSnapshot || isAccountUuid(String(t.ownerOnlineUserId || "")) || metas.get(String(t.id))?.owner) continue;
+      const claimed = { ...t, ownerOnlineUserId: uid };
+      await idbPut(STORE_T, claimed);
+      cacheTournaments = cacheTournaments.map(row => row.id === t.id ? claimed : row);
+    }
+  });
+}
+
+export async function exportCompetitionSyncRecovery(uid: string): Promise<any[]> {
+  if (uid !== getAccountScopeId()) throw new Error('Compte actif différent');
+  const rows = await idbGetAll(STORE_SYNC);
+  if (uid !== getAccountScopeId()) throw new Error('Compte actif différent');
+  return rows.filter(r => r.owner === uid && r.previousLocal).map(r => ({ id:r.id, previousLocal:r.previousLocal }));
 }
