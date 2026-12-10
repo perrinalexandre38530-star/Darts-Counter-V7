@@ -1,0 +1,15 @@
+const fs=require('fs'),assert=require('node:assert/strict'),ts=require('typescript');
+require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,f);
+const {parseNativeMatchPack,readSavedX01Score}=require('../src/lib/tournaments/nativeMatchImport.ts');
+const {x01LinkedSummary}=require('../src/lib/tournaments/linkedX01Summary.ts');
+const {isNonPlayedCompetitionHistory,buildCompetitionHistoryGroups}=require('../src/lib/tournaments/competitionHistoryPolicy.ts');
+const {buildManualMatchSummary}=require('../src/lib/tournaments/manualMatchEntry.ts');
+const summary={winnerId:'a',setsWon:{a:2,b:0},legsWon:{a:2,b:0},legs:[1,2].map(n=>({setNo:n,legNo:n,winnerId:'a',visits:[{pid:'a',score:40,finish:true},{pid:'b',score:30}],perPlayer:{a:{points:40,darts:1,bestCheckout:40},b:{points:30,darts:3}}}))};
+const original=parseNativeMatchPack(JSON.stringify({version:1,app:'multisports-scoring',matchId:'original',kind:'x01',summary:{status:'finished',players:[{id:'a'},{id:'b'}]},payload:{summary}}));
+assert.equal(readSavedX01Score(original,'a','b','sets',3).scoreA,2);
+assert.equal(readSavedX01Score(original,'b','a','sets',3).scoreB,2);
+const projected=x01LinkedSummary(original);assert.deepEqual(projected.legs.map(l=>l.setNo),[1,2]);assert.equal(projected.visitsHistoryByPlayer.a.length,2);assert.equal(projected.perPlayer.a.bestCheckout,40);assert.equal(projected.perPlayer.a.checkoutSuccesses,2);
+const manual={id:'manual-tour_1-match-1234567890123'};assert(isNonPlayedCompetitionHistory(manual));assert(isNonPlayedCompetitionHistory({id:'sim-test'}));assert(!isNonPlayedCompetitionHistory(original));
+const groups=buildCompetitionHistoryGroups([{id:'tour_1',name:'Tournoi'}],{tour_1:[{historyMatchId:'original'},{historyMatchId:manual.id}]},[original,manual]);assert.equal(groups.length,1);assert.deepEqual([...groups[0].historyIds],['original']);
+const input={aId:'a',bId:'b',scoreA:2,scoreB:0,legs:[],overallVisitsA:'',overallVisitsB:'',fastestA:'',fastestB:''};assert.equal(buildManualMatchSummary({...input,unit:'legs'}).summary.setsWon,undefined);assert.equal(buildManualMatchSummary({...input,unit:'sets'}).summary.legsWon,undefined);
+console.log('PASS P53: score, orientation, replay, checkout, policy, grouping, manual units');

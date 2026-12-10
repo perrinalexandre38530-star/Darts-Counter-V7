@@ -551,7 +551,7 @@ export default function TournamentMatchResult({ go, params }: any) {
         if (alive) {
           setTour((t as any) || null);
           setTm((m as any) || null);
-          setRecord(rec || null);
+          setRecord(rec || m?.resultData || null);
         }
       } finally {
         if (alive) setLoading(false);

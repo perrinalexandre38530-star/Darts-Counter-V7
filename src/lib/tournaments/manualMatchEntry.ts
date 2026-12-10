@@ -15,6 +15,7 @@ export type ManualResultInput = {
   bId: string;
   scoreA: number;
   scoreB: number;
+  unit?: "legs" | "sets";
   legs: ManualLegInput[];
   overallVisitsA: string;
   overallVisitsB: string;
@@ -82,13 +83,13 @@ export function buildManualMatchSummary(input: ManualResultInput) {
       ...(dartsA != null ? { [aId]: dartsA } : {}),
       ...(dartsB != null ? { [bId]: dartsB } : {}),
     };
-    return { id: `manual-leg-${index + 1}`, label: `Leg ${index + 1}`, setNo: 1, legNo: index + 1, winnerId: legWinner || null, summary };
+    return { id: `manual-leg-${index + 1}`, label: `Leg ${index + 1}`, setNo: input.unit === "sets" ? undefined : 1, legNo: index + 1, winnerId: legWinner || null, summary };
   });
   const markedWinsA = submitted.filter(row => row.winner === "a").length;
   const markedWinsB = submitted.filter(row => row.winner === "b").length;
   // Partial leg logs are allowed, but must never contradict the official score.
-  if (markedWinsA > scoreA || markedWinsB > scoreB) throw new Error("Les vainqueurs des legs saisis dépassent le score final.");
-  if (submitted.length > scoreA + scoreB) throw new Error("Plus de legs renseignés que de manches jouées.");
+  if (input.unit !== "sets" && (markedWinsA > scoreA || markedWinsB > scoreB)) throw new Error("Les vainqueurs des legs saisis dépassent le score final.");
+  if (input.unit !== "sets" && submitted.length > scoreA + scoreB) throw new Error("Plus de legs renseignés que de manches jouées.");
   if (!submitted.length) {
     aggregate[aId] = parseManualVisits(input.overallVisitsA);
     aggregate[bId] = parseManualVisits(input.overallVisitsB);
@@ -114,7 +115,7 @@ export function buildManualMatchSummary(input: ManualResultInput) {
       visitsByPlayer[id] = visits.length;
     }
     // Total darts is only complete if every leg has its explicitly recorded count.
-    if (submitted.length === scoreA + scoreB && submitted.length && (explicitDarts[id] || []).length === submitted.length) {
+    if (input.unit !== "sets" && submitted.length === scoreA + scoreB && submitted.length && (explicitDarts[id] || []).length === submitted.length) {
       const darts = (explicitDarts[id] || []).reduce((sum, n) => sum + n, 0);
       dartsByPlayer[id] = darts;
       const completeVisits = derivedLegs.every(leg => (leg.summary.manualVisitScores[id] || []).length > 0);
@@ -145,8 +146,7 @@ export function buildManualMatchSummary(input: ManualResultInput) {
       manualEntry: true,
       winnerId,
       scoreA, scoreB,
-      setsWon: { [aId]: scoreA, [bId]: scoreB },
-      legsWon: { [aId]: scoreA, [bId]: scoreB },
+      ...(input.unit === "sets" ? {setsWon: { [aId]: scoreA, [bId]: scoreB }, ...(submitted.length && markedWinsA+markedWinsB===submitted.length ? {legsWon:{[aId]:markedWinsA,[bId]:markedWinsB}} : {})} : {legsWon: { [aId]: scoreA, [bId]: scoreB }}),
       legs: derivedLegs,
       manualVisitScores: aggregate,
       visitsHistoryByPlayer: {

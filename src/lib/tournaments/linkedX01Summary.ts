@@ -1,0 +1,39 @@
+/** Read an actual X01 replay without manufacturing darts or dropping set IDs.
+ * Use per-leg counters when complete; visit totals are not dart counts. */
+export function x01LinkedSummary(record: any): any {
+  const candidates = [record?.payload?.summary, record?.summary, record?.payload];
+  const source = candidates.find(s => Array.isArray(s?.legs) && s.legs.some((l:any) => Array.isArray(l?.visits) && l.visits.length)) || candidates.find(s => Array.isArray(s?.legs) && s.legs.length) || candidates.find(Boolean);
+  if (!source) return null;
+  const ids = (record?.players || []).map((p:any) => String(p.id));
+  const legs = Array.isArray(source.legs) ? source.legs : [];
+  const perPlayer: Record<string, any> = {};
+  const visitsHistoryByPlayer: Record<string, any[]> = {};
+  const normalizedLegs = legs.map((leg:any) => {
+    const stats = leg.summary || leg.stats || leg;
+    const histories: Record<string, any[]> = {};
+    for (const id of ids) {
+      const visits = Array.isArray(leg.visits) ? leg.visits.filter((v:any) => String(v?.playerId || v?.pid || '') === id) : [];
+      histories[id] = visits.length ? visits : stats.visitsHistoryByPlayer?.[id] || stats.perPlayer?.[id]?.visitsHistory || (stats.perPlayer?.[id]?.scorePerVisit || []).map((score:number)=>({score}));
+    }
+    return {...leg, visitsHistoryByPlayer: histories};
+  });
+  for (const id of ids) {
+    const existing = (Array.isArray(source.perPlayer) ? source.perPlayer.find((p:any)=>String(p?.playerId||p?.id)===id) : source.perPlayer?.[id]) || source.detailedByPlayer?.[id] || {};
+    const visits = normalizedLegs.flatMap((leg:any)=>leg.visitsHistoryByPlayer[id] || []);
+    const exactRows = normalizedLegs.map((leg:any)=>(leg.summary||leg.stats||leg)?.perPlayer?.[id]);
+    const total = (key:string)=>exactRows.length && exactRows.every((p:any)=>typeof p?.[key]==='number'&&Number.isFinite(p[key])) ? exactRows.reduce((sum:number,p:any)=>sum+p[key],0) : undefined;
+    const points=total('points') ?? total('pointsScored'); const darts=total('darts');
+    const finishValues=visits.filter(v=>v?.finish===true||v?.isFinish===true||v?.checkout===true||v?.isCheckout===true).map(v=>Number(v?.score??v?.total)).filter(Number.isFinite);
+    const scoreValues=visits.map(v=>Number(v?.score??v?.total)).filter(Number.isFinite);
+    const legBest = exactRows.map((p:any)=>p?.bestCheckout).filter((v:any)=>typeof v==='number'&&Number.isFinite(v));
+    perPlayer[id]={...existing, ...(points!==undefined?{points,pointsScored:points}:{}), ...(darts!==undefined?{darts}:{}),
+      ...(points!==undefined&&darts!==undefined&&darts>0?{avg3:points*3/darts}:{}),
+      ...(visits.length?{visits:visits.length}:{}), ...(scoreValues.length?{bestVisit:Math.max(...scoreValues)}:{}),
+      ...(finishValues.length||legBest.length?{bestCheckout:Math.max(...finishValues,...legBest)}:{}), ...(visits.length?{checkoutSuccesses:finishValues.length}:{})};
+    visitsHistoryByPlayer[id]=visits.length?visits:source.visitsHistoryByPlayer?.[id]||[];
+  }
+  const statMap=(field:string)=>Object.fromEntries(ids.filter((id:string)=>typeof perPlayer[id]?.[field]==='number').map((id:string)=>[id,perPlayer[id][field]]));
+  // Preserve all source fields in History; the tournament projection needs only one copy of the replay.
+  const {legDetails,legSummaries,__legStats,visits,darts,...rest}=source;
+  return {...rest,legs:normalizedLegs,perPlayer,visitsHistoryByPlayer,avg3ByPlayer:{...source.avg3ByPlayer,...statMap('avg3')},bestVisitByPlayer:{...source.bestVisitByPlayer,...statMap('bestVisit')},bestCheckoutByPlayer:{...source.bestCheckoutByPlayer,...statMap('bestCheckout')}};
+}

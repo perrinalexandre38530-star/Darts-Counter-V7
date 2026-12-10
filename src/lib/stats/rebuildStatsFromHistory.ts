@@ -1,3 +1,4 @@
+import { isNonPlayedCompetitionHistory } from "../tournaments/competitionHistoryPolicy";
 // src/lib/stats/rebuildStatsFromHistory.ts
 // ============================================
 // Rebuild STATS depuis l'Historique (source de vérité)
@@ -1539,7 +1540,7 @@ export async function rebuildStatsFromHistory(options?: {
     for (const rec of hydratedChunk) {
       // PARTIES RAPIDES : elles gardent toutes leurs stats dans l'historique dédié
       // mais ne doivent jamais alimenter les profils avant transfert explicite.
-      if (isQuickPartyRecord(rec)) continue;
+      if (isQuickPartyRecord(rec) || isNonPlayedCompetitionHistory(rec)) continue;
       const ts = toTs(rec?.updatedAt) ?? toTs(rec?.createdAt) ?? undefined;
       const rawPayload = rec?.payload ?? rec?.snapshot ?? rec?.data ?? null;
       const payload = normalizeMatchForStats(rec, rawPayload);

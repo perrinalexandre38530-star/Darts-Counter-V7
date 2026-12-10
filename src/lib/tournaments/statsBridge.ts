@@ -4,6 +4,8 @@
  * Missing throws are deliberately kept missing, never inferred from scores.
  */
 import { History } from "../history";
+import { x01LinkedSummary } from "./linkedX01Summary";
+import { legacyLinkedOriginalId } from "./competitionHistoryPolicy";
 import { computeDescentStats } from "./descentStats";
 
 const recordCache = new Map<string, any>();
@@ -142,13 +144,14 @@ export async function hydrateTournamentMatches(matches: any[]): Promise<any[]> {
   if (!Array.isArray(matches) || !matches.length) return matches || [];
   const result = matches.slice();
   const pending = result.map((match, index) => ({ match, index })).filter(({ match }) =>
-    match?.status === "done" && !!match?.historyMatchId && !getTournamentSummary(match)
+    match?.status === "done" && !!match?.historyMatchId && (!getTournamentSummary(match) || !!legacyLinkedOriginalId(match.historyMatchId))
   );
   // Small parallel batches avoid overwhelming IndexedDB on large competitions.
   for (let cursor = 0; cursor < pending.length; cursor += 8) {
     await Promise.all(pending.slice(cursor, cursor + 8).map(async ({ match, index }) => {
-      const record = await getTournamentHistoryRecord(String(match.historyMatchId));
-      const summary = record?.summary || record?.payload?.summary;
+      const originalId = legacyLinkedOriginalId(match.historyMatchId) || String(match.historyMatchId);
+      const record = await getTournamentHistoryRecord(originalId);
+      const summary = record?.kind === "x01" ? x01LinkedSummary(record) : record?.payload?.summary || record?.summary;
       if (!summary) return;
       result[index] = { ...match, resultData: { summary, payload: { summary } } };
     }));

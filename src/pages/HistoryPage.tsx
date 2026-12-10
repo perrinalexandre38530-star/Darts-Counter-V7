@@ -1,3 +1,5 @@
+import { buildCompetitionHistoryGroups, isNonPlayedCompetitionHistory } from "../lib/tournaments/competitionHistoryPolicy";
+import { listTournamentsLocalAsync, listMatchesForTournamentLocalAsync } from "../lib/tournaments/storeLocal";
 import { validP12Resume, validP12Arcade } from "../lib/consolidatedResumePolicy";
 import HistoryLiveConflictNotice from "../components/HistoryLiveConflictNotice";
 import { mssHitStyle } from "../components/MssDartHit";
@@ -179,7 +181,7 @@ function safeArray<T = any>(v: any): T[] {
 function isUsableSavedEntry(v: any): boolean {
   try {
     const id = String(v?.id ?? v?.matchId ?? v?.resumeId ?? "").trim();
-    if (!id) return false;
+    if (!id || isNonPlayedCompetitionHistory(v)) return false;
     // Training Lab sessions belong to the Centre d’entraînement, not match History.
     // Preserve legacy records in storage: this is a presentation filter, not deletion.
     const trainingModes = [v?.kind, v?.mode, v?.game?.mode, v?.summary?.mode, v?.payload?.mode, v?.payload?.kind];
@@ -3850,7 +3852,7 @@ export default function HistoryPage({
   const { sport } = useSport();
   const S = useMemo(() => makeStyles(theme), [theme]);
 
-  const [tab, setTab] = useState<"all" | "done" | "running" | "inbox" | "quick">(() => {
+  const [tab, setTab] = useState<"all" | "done" | "running" | "inbox" | "quick" | "competitions">(() => {
     try { return sessionStorage.getItem("mss:history:open-quick") === "1" ? "quick" : "done"; } catch { return "done"; }
   });
   useEffect(() => {
@@ -5206,10 +5208,16 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
   }
 
 
-  const rawAllItems = useMemo(() => dedupe(items).filter((e) => !isChallengeHistoryEntry(e) || challengeHistoryHasStarted(e)), [items]);
-  const quickItems = useMemo(() => rawAllItems.filter((e) => isQuickPartyRecord(e)), [rawAllItems]);
+  const [competitionSelection,setCompetitionSelection]=useState("");
+  const [competitionSources,setCompetitionSources]=useState<{tournaments:any[],fixtures:Record<string,any[]>}>({tournaments:[],fixtures:{}});
+  useEffect(()=>{let active=true;void (async()=>{const tournaments=await listTournamentsLocalAsync();const fixtures=Object.fromEntries(await Promise.all(tournaments.map(async t=>[String(t.id),await listMatchesForTournamentLocalAsync(String(t.id))])));if(active)setCompetitionSources({tournaments,fixtures});})().catch(console.warn);return()=>{active=false;};},[items,tab]);
+  const rawAllItems = useMemo(() => dedupe(items).filter((e) => !isNonPlayedCompetitionHistory(e) && (!isChallengeHistoryEntry(e) || challengeHistoryHasStarted(e))), [items]);
+  const competitionGroups=useMemo(()=>buildCompetitionHistoryGroups(competitionSources.tournaments,competitionSources.fixtures,rawAllItems),[competitionSources,rawAllItems]);
+  const competitionIds=useMemo(()=>new Set(competitionGroups.flatMap(g=>[...g.historyIds])),[competitionGroups]);
+  const competitionItems=useMemo(()=>rawAllItems.filter(e=>competitionGroups.find(g=>g.id===competitionSelection)?.historyIds.has(String(e.id))),[rawAllItems,competitionGroups,competitionSelection]);
+  const quickItems = useMemo(() => rawAllItems.filter((e) => isQuickPartyRecord(e) && !competitionIds.has(String(e.id))), [rawAllItems,competitionIds]);
   // Les PARTIES RAPIDES sont volontairement absentes de ALL / TERMINÉES / EN COURS classiques.
-  const allItems = useMemo(() => rawAllItems.filter((e) => !isQuickPartyRecord(e)), [rawAllItems]);
+  const allItems = useMemo(() => rawAllItems.filter((e) => !isQuickPartyRecord(e) && !competitionIds.has(String(e.id))), [rawAllItems,competitionIds]);
 
   const { done, running } = useMemo(() => {
     const fins = allItems.filter((e) => statusOf(e) === "finished");
@@ -5220,8 +5228,8 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
   const inboxCount = (inboxLocal?.length || 0) + (inboxCloud?.length || 0);
 
   const source = useMemo(
-    () => (tab === "all" ? allItems : tab === "inbox" ? [] : tab === "quick" ? quickItems : tab === "done" ? done : running),
-    [tab, allItems, quickItems, done, running]
+    () => (tab === "competitions" ? competitionItems : tab === "all" ? allItems : tab === "inbox" ? [] : tab === "quick" ? quickItems : tab === "done" ? done : running),
+    [tab, allItems, quickItems, done, running,competitionItems]
   );
 
   const sportSource = useMemo(() => {
@@ -6187,12 +6195,14 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
           <div style={{ ...S.kpiValue, color: "#52f5b2" }}>{quickItems.length}</div>
         </div>
 
+        <div style={S.kpiCard(tab === "competitions", "#e887b7")} onClick={()=>{setCompetitionSelection("");setTab("competitions");}}><div style={S.kpiLabel}>Compétitions</div><div style={S.kpiValue}>{competitionGroups.length}</div></div>
         <div style={S.kpiCard(tab === "inbox", theme.primary)} onClick={() => setTab("inbox")}>
           <div style={S.kpiLabel}>Reçues</div>
           <div style={S.kpiValue}>{inboxCount}</div>
         </div>
       </ScaledKpiRow>
 
+      {tab==="competitions" && competitionSelection ? <button type="button" onClick={()=>setCompetitionSelection("")}>← Toutes les compétitions · {competitionGroups.find(g=>g.id===competitionSelection)?.name}</button>:null}
       <div className="mss-history-toolbar" style={S.toolbar}>
         <button
           type="button"
@@ -6381,7 +6391,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
 
       </section>
       <div className={`mss-history-list${tab !== "inbox" && filtered.length > 0 ? " mss-history-list-matches" : ""}`} style={S.list}>
-        {tab === "inbox" ? (
+        {tab === "competitions" && !competitionSelection ? <div style={{display:"grid",gap:8}}>{competitionGroups.length?competitionGroups.map(g=><button type="button" key={g.id} onClick={()=>setCompetitionSelection(g.id)} style={{...S.filterBtn(false),padding:14,textAlign:"left",width:"100%"}}>🏆 {g.name} · {g.historyIds.size} partie(s) →</button>):<div>Aucune partie de compétition disponible.</div>}</div> : tab === "inbox" ? (
           <div>
             {inboxLoading ? (
               <div style={{ opacity: 0.7, textAlign: "center", marginTop: 20 }}>Chargement...</div>
