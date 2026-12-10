@@ -15,6 +15,7 @@ import type { Store, Profile } from "./types";
 import { emitCloudChange } from "./cloudEvents";
 import { isSensitiveAuthStorageKey } from "./authSessionGuard";
 import { exportHistoryDump, importHistoryDump, prepareIncidentHistoryRows } from "./historyCloud";
+import { recoverIncidentHistoryCopies } from "./historyIncidentRecovery";
 import { listCanonicalHistoryV4 } from "./historyV4";
 import { compareHistoryRowSets, assertLocalDataIntegrityReleaseGate, buildCrossDeviceReleaseManifest, assertCrossDeviceReleaseManifest } from "./historyIntegrityGate";
 import { sanitizeAvatarDataUrl, MAX_AVATAR_DATA_URL_CHARS } from "./avatarSafe";
@@ -1989,6 +1990,8 @@ export async function storageEstimate() {
 function shouldExportLocalStorageDcKey(key: string, value: string | null): boolean {
   // Les tokens/session Supabase-NAS ne font JAMAIS partie d'une sauvegarde.
   if (!key || LS_EXCLUDE.has(key) || isSensitiveAuthStorageKey(key)) return false;
+  // Rebuildable History V4 projection; never copy it across devices or fill localStorage with it.
+  if (key.startsWith("dc-x01-canonical-index-v2:")) return false;
 
   // WAVE 5 : une clé moderne déclarée dans le registre est gouvernée par son
   // contrat explicite. Un nom contenant "history" ne doit plus exclure par
@@ -4018,9 +4021,13 @@ export type CloudSnapshotImportReport = {
   runtimeRefreshed: boolean;
   excludedAdministrativeHistoryIds?: string[];
   unreadableHistoryIds?: string[];
+  recoveredHistoryIds?: string[];
+  verifiedHistorySourceCount?: number;
 };
 
 export type CloudSnapshotImportOptions = {
+  /** Explicit restore of a NAS archive only; read individual copies via GET. */
+  incidentRecoverNasCopies?: boolean;
   mode?: "replace" | "merge" | "smart-replace";
   localOnly?: boolean;
   onProgress?: (progress: number, message: string) => void;
@@ -4676,6 +4683,7 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
   let runtimeRefreshed = false;
   let excludedAdministrativeHistoryIds: string[] = [];
   let unreadableHistoryIds: string[] = [];
+  let recoveredHistoryIds: string[] = [];
   let incidentLocalRows: any[] = [];
   let incidentArchiveRows: any[] = [];
   let stagingCleanup: (() => Promise<void>) | null = null;
@@ -4743,6 +4751,14 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
     if (HISTORY_INCIDENT_LOCAL_ONLY && mode !== "merge") {
       incidentLocalRows = await listCanonicalHistoryV4({ includeDeleted: false });
       if ((dump as any)?.history?.rows) {
+        // The archive was validated above; enrich a new in-memory copy only.
+        // No archive, server or original snapshot is modified.
+        const recovery = await recoverIncidentHistoryCopies((dump as any).history, {
+          nas: opts?.incidentRecoverNasCopies === true,
+          progress: (done, total) => report(2, `Recherche des copies individuelles NAS : ${done}/${total}`),
+        });
+        recoveredHistoryIds = recovery.recoveredIds;
+        dump = { ...dump, history: recovery.dump } as any;
         const inventory = prepareIncidentHistoryRows((dump as any).history);
         unreadableHistoryIds = inventory.unreadableHistoryIds;
         if (unreadableHistoryIds.length && !Object.keys(inventory.rows).length) {
@@ -5022,7 +5038,7 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
     } catch {}
     endFreezeOperation(__freezeOp);
   }
-  return { mode, portable: portableReport, runtimeRefreshed, excludedAdministrativeHistoryIds, unreadableHistoryIds };
+  return { mode, portable: portableReport, runtimeRefreshed, excludedAdministrativeHistoryIds, unreadableHistoryIds, recoveredHistoryIds, verifiedHistorySourceCount: HISTORY_INCIDENT_LOCAL_ONLY && mode !== "merge" ? incidentArchiveRows.length : undefined };
 }
 
 // ------------------------------------------------------------

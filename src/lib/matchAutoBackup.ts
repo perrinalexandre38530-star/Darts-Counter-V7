@@ -1,8 +1,7 @@
 import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
-import LZString from "lz-string";
+import { decodeStoredHistoryPayload, encodeStoredHistoryPayload } from "./historyPayloadCodec";
 import { apiDelete, apiGet, apiPost, readNasAccessToken } from "./apiClient";
-import { getStorageUser } from "./storage";
-import { getCanonicalAccountScopeId } from "./canonicalAccountScope";
+import { getCanonicalAccountScopeId, getVerifiedRecoveryAccountAliases } from "./canonicalAccountScope";
 import { buildCanonicalBackupArtifact } from "./backup/backupEngineV1";
 import { loadStoragePrefs } from "./storagePlans";
 import { queueExternalBackup } from "./externalBackupTarget";
@@ -215,10 +214,6 @@ function revisionIdFor(matchId: string, _savedAt: string, payloadCompressed: str
 }
 
 function currentOwnerId(): string | null {
-  try {
-    const direct = getStorageUser();
-    if (direct) return String(direct);
-  } catch {}
   return getCanonicalAccountScopeId();
 }
 
@@ -382,11 +377,11 @@ function normalizeDownloadedCloudMatch(downloaded: any, id: string): MatchBackup
   } as MatchBackupItem;
 }
 
-function backupBelongsToCurrentUser(item: any): boolean {
+function backupBelongsToCurrentUser(item: any, aliases = new Set(getVerifiedRecoveryAccountAliases())): boolean {
   const uid = currentOwnerId();
   const owner = String(item?.ownerId || item?.userId || item?.user_id || "").trim();
   if (!uid) return !owner;
-  return owner === uid;
+  return !!owner && aliases.has(owner);
 }
 
 function safeString(value: any, fallback = ""): string {
@@ -421,16 +416,7 @@ function stripAvatarData(value: any): any {
 }
 
 export function decodeMatchBackupPayload(payloadCompressed: string): any | null {
-  const raw = String(payloadCompressed || "");
-  if (!raw) return null;
-  try {
-    const trimmed = raw.trim();
-    if (trimmed.startsWith("{") || trimmed.startsWith("[")) return JSON.parse(trimmed);
-    const json = LZString.decompressFromUTF16(raw) || LZString.decompress(raw) || "";
-    return json ? JSON.parse(json) : null;
-  } catch {
-    return null;
-  }
+  return decodeStoredHistoryPayload(payloadCompressed);
 }
 
 const decodePayloadCompressed = decodeMatchBackupPayload;
@@ -441,7 +427,7 @@ function encodePayload(payload: any, fallbackPayloadCompressed = ""): { payloadC
     if (clean && typeof clean === "object") {
       const json = JSON.stringify(clean);
       return {
-        payloadCompressed: LZString.compressToUTF16(json) || "",
+        payloadCompressed: encodeStoredHistoryPayload(clean),
         bytes: json.length,
       };
     }
@@ -594,6 +580,7 @@ async function readBackupsForMatch(store: IDBObjectStore, matchId: string): Prom
 
 let localTrimTimer: ReturnType<typeof setTimeout> | null = null;
 function scheduleLocalBackupTrim() {
+  if (HISTORY_INCIDENT_LOCAL_ONLY) return; // preserve all recovery copies during the incident
   if (localTrimTimer) return;
   localTrimTimer = setTimeout(() => {
     localTrimTimer = null;
@@ -602,6 +589,7 @@ function scheduleLocalBackupTrim() {
 }
 
 async function trimLocalMatchBackups(): Promise<void> {
+  if (HISTORY_INCIDENT_LOCAL_ONLY) return;
   await txStore("readwrite", async (store) => {
     const rows: MatchBackupItem[] = await new Promise((resolve) => {
       const req = store.getAll();
@@ -674,8 +662,9 @@ export async function listLocalMatchBackups(): Promise<MatchBackupItem[]> {
       req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
       req.onerror = () => resolve([]);
     });
+    const aliases = new Set(getVerifiedRecoveryAccountAliases());
     return rows
-      .filter((r) => r?.matchId && r?.payloadCompressed && backupBelongsToCurrentUser(r))
+      .filter((r) => r?.matchId && r?.payloadCompressed && backupBelongsToCurrentUser(r, aliases))
       .map((r) => ({ ...r, ownerId: r.ownerId || currentOwnerId(), origin: "local" as const }))
       .sort((a, b) => Date.parse(b.savedAt || "") - Date.parse(a.savedAt || ""));
   }).catch(() => []);
@@ -687,7 +676,8 @@ export async function getLocalMatchBackup(id: string): Promise<MatchBackupItem |
   return txStore("readonly", async (store) => {
     // O(revisions of this match), not O(all revisions).
     const rows = await readBackupsForMatch(store, wanted);
-    const candidates = rows.filter((row) => backupBelongsToCurrentUser(row));
+    const aliases = new Set(getVerifiedRecoveryAccountAliases());
+    const candidates = rows.filter((row) => backupBelongsToCurrentUser(row, aliases));
     if (!candidates.length) return null;
     candidates.sort((a, b) => {
       // Recovery must prefer the richest surviving revision, not blindly the latest

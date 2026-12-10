@@ -19,6 +19,8 @@ export type VaultSummary = {
   excludedAdministrativeHistoryCount?: number;
   /** Restore report only. The original source remains untouched. */
   unreadableHistoryIds?: string[];
+  recoveredHistoryIds?: string[];
+  verifiedHistorySourceCount?: number;
   /** Nombre de parties possédant des statistiques/télémétrie réellement exploitables. */
   statsMatches?: number;
   statsBlocks: number;

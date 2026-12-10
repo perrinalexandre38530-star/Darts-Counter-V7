@@ -521,7 +521,8 @@ export default function BottomNav({
           else dismissBackgroundBackupState();
         };
         const runningTitle = isRestore ? "♻️ Restauration en arrière-plan" : "💾 Sauvegarde en arrière-plan";
-        const successTitle = isRestore ? "✅ Restauration terminée" : "✅ Sauvegarde terminée";
+        const partial = isRestore && job.status === "success" && String(job.message || "").startsWith("Récupération partielle");
+        const successTitle = partial ? "⚠️ Récupération partielle" : isRestore ? "✅ Restauration terminée" : "✅ Sauvegarde terminée";
         const errorTitle = isRestore ? "⚠️ Restauration interrompue" : "⚠️ Sauvegarde interrompue";
         return (
         <div
@@ -538,9 +539,9 @@ export default function BottomNav({
             minHeight: 46,
             padding: "8px 12px 10px",
             borderRadius: 15,
-            border: `1px solid ${job.status === "error" ? "#fb7185" : job.status === "success" ? "#34d399" : accent}`,
+            border: `1px solid ${job.status === "error" ? "#fb7185" : partial ? "#fbbf24" : job.status === "success" ? "#34d399" : accent}`,
             background: "rgba(3,8,18,.96)",
-            boxShadow: `0 0 18px ${job.status === "error" ? "rgba(251,113,133,.35)" : job.status === "success" ? "rgba(52,211,153,.32)" : `${accent}55`}`,
+            boxShadow: `0 0 18px ${job.status === "error" ? "rgba(251,113,133,.35)" : partial ? "rgba(251,191,36,.32)" : job.status === "success" ? "rgba(52,211,153,.32)" : `${accent}55`}`,
             color: textMain,
             cursor: job.status === "running" ? "default" : "pointer",
             backdropFilter: "blur(12px)",
@@ -555,12 +556,12 @@ export default function BottomNav({
                 {job.message || job.label}
               </div>
             </div>
-            <strong style={{ color: job.status === "error" ? "#fb7185" : job.status === "success" ? "#34d399" : accent, fontSize: 12 }}>
+            <strong style={{ color: job.status === "error" ? "#fb7185" : partial ? "#fbbf24" : job.status === "success" ? "#34d399" : accent, fontSize: 12 }}>
               {job.status === "running" ? `${Math.max(1, Math.round(job.progress))}%` : "×"}
             </strong>
           </div>
           <div style={{ height: 3, borderRadius: 99, background: "rgba(255,255,255,.10)", overflow: "hidden", marginTop: 7 }}>
-            <div style={{ width: `${Math.max(job.status === "running" ? 4 : 100, job.progress)}%`, height: "100%", borderRadius: 99, background: job.status === "error" ? "#fb7185" : job.status === "success" ? "#34d399" : accent, transition: "width .25s ease" }} />
+            <div style={{ width: `${Math.max(job.status === "running" ? 4 : 100, job.progress)}%`, height: "100%", borderRadius: 99, background: job.status === "error" ? "#fb7185" : partial ? "#fbbf24" : job.status === "success" ? "#34d399" : accent, transition: "width .25s ease" }} />
           </div>
         </div>
         );

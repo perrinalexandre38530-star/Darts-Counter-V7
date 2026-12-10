@@ -137,3 +137,41 @@ export function repairCanonicalAccountScopeStorage(): string | null {
   } catch {}
   return canonical;
 }
+
+/** Account aliases for local recovery only. Never infer identity from a name,
+ * an arbitrary archive, a stale storage pointer or an unrelated NAS session.
+ * Start at the current scope and follow explicit account-ID links only. */
+export function getVerifiedRecoveryAccountAliases(): string[] {
+  const active = getCanonicalAccountScopeId();
+  if (!active) return [];
+  const aliases = new Set<string>([active]);
+  const links: string[][] = [];
+  const addLink = (...values: unknown[]) => {
+    const ids = [...new Set(values.map(cleanCanonicalAccountScopeId).filter(Boolean))];
+    if (ids.length > 1) links.push(ids);
+  };
+  const auth = readAuthPayload();
+  if (auth) {
+    const user = auth.user || auth.session?.user || {};
+    const meta = user.user_metadata || {};
+    // Do not connect inconsistent primary Supabase IDs across account switches.
+    const stable = stableSupabaseAccountScopeIdFromAuthStorage();
+    if (!stable || stable === active) addLink(stable, auth.userId, user.id,
+      auth.canonicalUserId, meta.canonical_user_id, meta.nas_user_id,
+      meta.multisports_user_id, meta.supabase_user_id);
+  }
+  try {
+    const map = JSON.parse(localStorage.getItem('dc_supabase_auth_failover_map_v1') || '{}');
+    for (const row of Object.values<any>(map || {})) addLink(row?.canonicalUserId, row?.supabaseUserId);
+  } catch {}
+  // NAS session alone does not establish a link to the current account.
+  // An explicit mapping or auth metadata above must connect its IDs.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const ids of links) if (ids.some(id => aliases.has(id))) {
+      for (const id of ids) if (!aliases.has(id)) { aliases.add(id); changed = true; }
+    }
+  }
+  return [...aliases];
+}

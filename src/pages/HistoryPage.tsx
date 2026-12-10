@@ -32,6 +32,8 @@ import { useSport, type SportId } from "../contexts/SportContext";
 import { History, type SavedMatch } from "../lib/history";
 import { captureIncrementalJournalScope, isIncrementalJournalScopeCurrent, type IncrementalJournalScope } from "../lib/incrementalBackupJournal";
 import { saveStore } from "../lib/storage";
+import { getCanonicalAccountScopeId } from "../lib/canonicalAccountScope";
+import { listIdentityIdsForCanonicalProfile } from "../data/identityAliases";
 import { loadLinkedProfileProjection } from "../lib/linkedProfileSync";
 import { isOnlineRecord } from "../lib/x01StatsSource";
 
@@ -195,7 +197,8 @@ function isUsableSavedEntry(v: any): boolean {
     if (modeBlob.includes("challenge")) {
       const played = [v?.payload?.entries, v?.payload?.events, v?.resume?.state?.log, v?.resume?.state?.entries, v?.payload?.state?.log, v?.payload?.state?.entries]
         .some((rows: any) => Array.isArray(rows) && rows.length > 0);
-      if (!played) return false;
+      const recordedDarts = [v?.summary?.darts, v?.summary?.dartsThrown, ...safeArray(v?.summary?.perPlayer).map((p:any) => p?.darts ?? p?.dartsThrown), ...safeArray(v?.summary?.rankings).map((p:any) => p?.darts ?? p?.dartsThrown)].some(n => Number(n) > 0);
+      if (!played && !recordedDarts && !challengeHistoryHasStarted(v)) return false;
     }
     return true;
   } catch {
@@ -781,7 +784,12 @@ function getAllEntryPlayers(e: SavedEntry): any[] {
 function entryHasPlayer(e: SavedEntry, playerId: string): boolean {
   if (!playerId || playerId === "all") return true;
   const wanted = String(playerId);
-  return getAllEntryPlayers(e).some((p) => String(getId(p) || getName(p)) === wanted);
+  const owner = getCanonicalAccountScopeId();
+  const aliases = new Set(owner ? listIdentityIdsForCanonicalProfile(wanted, owner) : [wanted]);
+  aliases.add(wanted);
+  // Historical Ninja aliases were already explicitly recognized by this page.
+  if (HISTORICAL_NINJA_IDENTITIES.has(wanted)) for (const id of HISTORICAL_NINJA_IDENTITIES) aliases.add(id);
+  return getAllEntryPlayers(e).some((p) => aliases.has(String(getId(p) || getName(p))) || aliases.has(historyIdentityKey(e, p).replace(/^profile:/, "")));
 }
 
 function getKnownPlayers(store: Store, entries: SavedEntry[]): { id: string; label: string }[] {
@@ -1043,7 +1051,8 @@ function dedupe(list: SavedEntry[]): SavedEntry[] {
 
   for (const e of safeArray<SavedEntry>(list)) {
     if (!isUsableSavedEntry(e)) continue;
-    const key = String(matchLink(e) || (e as any).matchId || (e as any).resumeId || e.id || "").trim();
+    // Canonical match identity wins; a shared resume/session link is not a match ID.
+    const key = String((e as any).matchId || e.id || matchLink(e) || "").trim();
     if (!key) continue;
     byKey.set(key, byKey.has(key) ? better(byKey.get(key)!, e) : e);
   }
@@ -3853,7 +3862,7 @@ export default function HistoryPage({
   const S = useMemo(() => makeStyles(theme), [theme]);
 
   const [tab, setTab] = useState<"all" | "done" | "running" | "inbox" | "quick" | "competitions">(() => {
-    try { return sessionStorage.getItem("mss:history:open-quick") === "1" ? "quick" : "done"; } catch { return "done"; }
+    try { return sessionStorage.getItem("mss:history:open-quick") === "1" ? "quick" : "all"; } catch { return "all"; }
   });
   useEffect(() => {
     try { sessionStorage.removeItem("mss:history:open-quick"); } catch {}
@@ -5216,7 +5225,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
   const competitionIds=useMemo(()=>new Set(competitionGroups.flatMap(g=>[...g.historyIds])),[competitionGroups]);
   const competitionItems=useMemo(()=>rawAllItems.filter(e=>competitionGroups.find(g=>g.id===competitionSelection)?.historyIds.has(String(e.id))),[rawAllItems,competitionGroups,competitionSelection]);
   const quickItems = useMemo(() => rawAllItems.filter((e) => isQuickPartyRecord(e) && !competitionIds.has(String(e.id))), [rawAllItems,competitionIds]);
-  // Les PARTIES RAPIDES sont volontairement absentes de ALL / TERMINÉES / EN COURS classiques.
+  // Les onglets classiques restent distincts ; TOUTES inclut toutes les catégories.
   const allItems = useMemo(() => rawAllItems.filter((e) => !isQuickPartyRecord(e) && !competitionIds.has(String(e.id))), [rawAllItems,competitionIds]);
 
   const { done, running } = useMemo(() => {
@@ -5228,8 +5237,8 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
   const inboxCount = (inboxLocal?.length || 0) + (inboxCloud?.length || 0);
 
   const source = useMemo(
-    () => (tab === "competitions" ? competitionItems : tab === "all" ? allItems : tab === "inbox" ? [] : tab === "quick" ? quickItems : tab === "done" ? done : running),
-    [tab, allItems, quickItems, done, running,competitionItems]
+    () => (tab === "competitions" ? competitionItems : tab === "all" ? rawAllItems : tab === "inbox" ? [] : tab === "quick" ? quickItems : tab === "done" ? done : running),
+    [tab, rawAllItems, quickItems, done, running,competitionItems]
   );
 
   const sportSource = useMemo(() => {
@@ -6174,10 +6183,11 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
 
       <div className="mss-history-workspace">
       <section className="mss-history-controls">
+      <div style={{ fontSize: 11, opacity: .8, padding: "4px 8px" }}>TOTAL HISTORIQUE JOUÉ : {rawAllItems.length} · {allItems.length} classiques · {quickItems.length} rapides · {competitionIds.size} de compétition · {tab === "inbox" ? inboxCount : filtered.length} selon les filtres actifs</div>
       <ScaledKpiRow baseStyle={{ ...S.kpiRow, marginTop: showTopTicker ? 8 : 0 }}> 
-        <div style={S.kpiCard(tab === "all", theme.primary)} onClick={() => setTab("all")}>
-          <div style={S.kpiLabel}>ALL</div>
-          <div style={S.kpiValue}>{allItems.length}</div>
+        <div style={S.kpiCard(tab === "all", theme.primary)} onClick={() => { setTab("all"); setSub("all"); setGameFilter("all"); setPlayerFilter("all"); setCargoParticipantFilter("all"); }}>
+          <div style={S.kpiLabel}>Toutes</div>
+          <div style={S.kpiValue}>{rawAllItems.length}</div>
         </div>
 
         <div style={S.kpiCard(tab === "done", theme.primary)} onClick={() => setTab("done")}>
@@ -6514,7 +6524,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
             const canPreview = inProg || ["top10", "tictactoe"].includes(normalizeToken(baseMode(e)));
             const quickParty = isQuickPartyRecord(e);
             const quickParticipants = quickParty ? quickPartyParticipants(e) : [];
-            const key = matchLink(e) || e.id;
+            const key = e.matchId || e.id || matchLink(e);
             const historyVisits = !inProg && isX01HistoryRecord(e) ? buildX01HistoryVisits(e) : [];
             const historyPlayersById = buildHistoryPlayersById(e, store);
             const historyHideDartDetails = isVisitScoreHistoryRecord(e) || historyVisits.some(isVisitScoreHistoryVisit);

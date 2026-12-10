@@ -1,3 +1,6 @@
+import { getCanonicalAccountScopeId, getVerifiedRecoveryAccountAliases } from "./canonicalAccountScope";
+import StandardLZString from "lz-string";
+import { decodeStoredHistoryPayload, encodeStoredHistoryPayload } from "./historyPayloadCodec";
 import { LIVE_HISTORY_EVENT } from "./historyLiveSyncPolicy";
 // src/lib/history.ts
 // ============================================
@@ -90,7 +93,7 @@ import { encodeCompactMatch, estimateCompactBytes } from "./matchCompactCodec";
    - évite “tout a disparu après clear site data”
 ========================= */
 import type { Store } from "./types";
-import { getStorageUser, getStorageUserAliases, loadStore, scopedStorageKey } from "./storage";
+import { loadStore, scopedStorageKey } from "./storage";
 import { loadStoragePrefs } from "./storagePlans";
 import { emitCloudChange } from "./cloudEvents";
 import { EventBuffer } from "./sync/EventBuffer";
@@ -762,7 +765,7 @@ const scopedHistoryLsKey = () => scopedStorageKey(LSK);
 const HISTORY_DB_BASE = "dc-store-v1";
 function historyDbName(): string {
   try {
-    const uid = getStorageUser();
+    const uid = getCanonicalAccountScopeId();
     return uid ? `${HISTORY_DB_BASE}:${uid}` : HISTORY_DB_BASE;
   } catch {
     return HISTORY_DB_BASE;
@@ -1047,6 +1050,8 @@ function decodePayloadCompressedBestEffort(
   if (typeof payloadCompressed !== "string") return null;
 
   const s = payloadCompressed;
+  const canonical = decodeStoredHistoryPayload(s);
+  if (canonical) return canonical;
 
   const tryParseIfJsonLike = (txt: any, stage: string) => {
     if (typeof txt !== "string") return null;
@@ -1102,288 +1107,17 @@ function decodePayloadCompressedBestEffort(
    Mini LZ-String UTF16
 ========================= */
 /* eslint-disable */
-const LZString = (function () {
-  const f = String.fromCharCode;
-  const baseReverseDic: Record<string, Record<string, number>> = {};
-  function getBaseValue(alphabet: string, character: string) {
-    if (!baseReverseDic[alphabet]) {
-      baseReverseDic[alphabet] = {};
-      for (let i = 0; i < alphabet.length; i++) {
-        baseReverseDic[alphabet][alphabet.charAt(i)] = i;
-      }
-    }
-    return baseReverseDic[alphabet][character];
-  }
-  const keyStrUriSafe =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-$";
-  const LZ: any = {};
-  LZ.compressToUTF16 = function (input: string) {
-    if (input == null) return "";
-    let output = "",
-      current = 0,
-      status = 0,
-      i: number;
-    input = LZ.compress(input);
-    for (i = 0; i < input.length; i++) {
-      current = (current << 1) + input.charCodeAt(i);
-      if (status++ == 14) {
-        output += f(current + 32);
-        status = 0;
-        current = 0;
-      }
-    }
-    return output + f(current + 32 + status);
-  };
-  LZ.decompressFromUTF16 = function (compressed: string) {
-    if (compressed == null) return "";
-    let output = "",
-      current = 0,
-      status = 0,
-      i: number,
-      c: number;
-    for (i = 0; i < compressed.length; i++) {
-      c = compressed.charCodeAt(i) - 32;
-      if (status === 0) {
-        status = c & 15;
-        current = c >> 4;
-      } else {
-        current = (current << 15) + c;
-        status += 15;
-        while (status >= 8) {
-          status -= 8;
-          output += f((current >> status) & 255);
-        }
-      }
-    }
-    return LZ.decompress(output);
-  };
-  // ✅ Optionnel "best-effort": certains legacy étaient base64-ish
-  LZ._tryDecodeBase64ToString = function (b64: string) {
-    try {
-      const bin = atob(b64.replace(/[\r\n\s]/g, ""));
-      return bin;
-    } catch {
-      return "";
-    }
-  };
-  LZ.compress = function (uncompressed: string) {
-    if (uncompressed == null) return "";
-    let i,
-      value,
-      context_dictionary: any = {},
-      context_dictionaryToCreate: any = {},
-      context_c = "",
-      context_wc = "",
-      context_w = "",
-      context_enlargeIn = 2,
-      context_dictSize = 3,
-      context_numBits = 2,
-      context_data: number[] = [],
-      context_data_val = 0,
-      context_data_position = 0;
-    for (let ii = 0; ii < uncompressed.length; ii += 1) {
-      context_c = uncompressed.charAt(ii);
-      if (!Object.prototype.hasOwnProperty.call(context_dictionary, context_c)) {
-        context_dictionary[context_c] = context_dictSize++;
-        context_dictionaryToCreate[context_c] = true;
-      }
-      context_wc = context_w + context_c;
-      if (Object.prototype.hasOwnProperty.call(context_dictionary, context_wc))
-        context_w = context_wc;
-      else {
-        if (
-          Object.prototype.hasOwnProperty.call(
-            context_dictionaryToCreate,
-            context_w
-          )
-        ) {
-          value = context_w.charCodeAt(0);
-          for (i = 0; i < context_numBits; i++) {
-            context_data_val = context_data_val << 1;
-            if (context_data_position == 15) {
-              context_data.push(context_data_val);
-              context_data_val = 0;
-              context_data_position = 0;
-            } else context_data_position++;
-          }
-          for (i = 0; i < 8; i++) {
-            context_data_val = (context_data_val << 1) | (value & 1);
-            if (context_data_position == 15) {
-              context_data.push(context_data_val);
-              context_data_val = 0;
-              context_data_position = 0;
-            } else context_data_position++;
-            value >>= 1;
-          }
-          context_enlargeIn--;
-          if (context_enlargeIn == 0) {
-            context_enlargeIn = Math.pow(2, context_numBits);
-            context_numBits++;
-          }
-          delete context_dictionaryToCreate[context_w];
-        } else {
-          value = context_dictionary[context_w];
-          for (i = 0; i < context_numBits; i++) {
-            context_data_val = (context_data_val << 1) | (value & 1);
-            if (context_data_position == 15) {
-              context_data.push(context_data_val);
-              context_data_val = 0;
-              context_data_position = 0;
-            } else context_data_position++;
-            // @ts-ignore
-            value >>= 1;
-          }
-        }
-        context_enlargeIn--;
-        if (context_enlargeIn == 0) {
-          context_enlargeIn = Math.pow(2, context_numBits);
-          context_numBits++;
-        }
-        context_dictionary[context_wc] = context_dictSize++;
-        context_w = String(context_c);
-      }
-    }
-    if (context_w !== "") {
-      if (
-        Object.prototype.hasOwnProperty.call(
-          context_dictionaryToCreate,
-          context_w
-        )
-      ) {
-        value = context_w.charCodeAt(0);
-        for (i = 0; i < context_numBits; i++) {
-          context_data_val = context_data_val << 1;
-          if (context_data_position == 15) {
-            context_data.push(context_data_val);
-            context_data_val = 0;
-            context_data_position = 0;
-          } else context_data_position++;
-        }
-        for (i = 0; i < 8; i++) {
-          context_data_val = (context_data_val << 1) | (value & 1);
-          if (context_data_position == 15) {
-            context_data.push(context_data_val);
-            context_data_val = 0;
-            context_data_position = 0;
-          } else context_data_position++;
-          value >>= 1;
-        }
-        context_enlargeIn--;
-        if (context_enlargeIn == 0) {
-          context_enlargeIn = Math.pow(2, context_numBits);
-          context_numBits++;
-        }
-        delete context_dictionaryToCreate[context_w];
-      } else {
-        value = context_dictionary[context_w];
-        for (i = 0; i < context_numBits; i++) {
-          context_data_val = (context_data_val << 1) | (value & 1);
-          if (context_data_position == 15) {
-            context_data.push(context_data_val);
-            context_data_val = 0;
-            context_data_position = 0;
-          } else context_data_position++;
-          // @ts-ignore
-          value >>= 1;
-        }
-      }
-      context_enlargeIn--;
-      if (context_enlargeIn == 0) {
-        context_enlargeIn = Math.pow(2, context_numBits);
-        context_numBits++;
-      }
-    }
-    for (i = 0; i < context_numBits; i++) {
-      context_data_val = context_data_val << 1;
-      if (context_data_position == 15) {
-        context_data.push(context_data_val);
-        context_data_val = 0;
-        context_data_position = 0;
-      } else context_data_position++;
-    }
-    return context_data.map((c) => String.fromCharCode(c + 32)).join("");
-  };
-  LZ.decompress = function (compressed: string) {
-    if (compressed == null) return "";
-    let dictionary: any[] = [0, 1, 2],
-      enlargeIn = 4,
-      dictSize = 4,
-      numBits = 3,
-      result: string[] = [],
-      w: any,
-      c: number;
-    const data = {
-      string: compressed,
-      val: compressed.charCodeAt(0) - 32,
-      position: 32768,
-      index: 1,
-    };
-    function readBits(n: number) {
-      let bits = 0,
-        maxpower = Math.pow(2, n),
-        power = 1;
-      while (power != maxpower) {
-        const resb = data.val & data.position;
-        data.position >>= 1;
-        if (data.position == 0) {
-          data.position = 32768;
-          data.val = data.string.charCodeAt(data.index++) - 32;
-        }
-        bits |= (resb > 0 ? 1 : 0) * power;
-        power <<= 1;
-      }
-      return bits;
-    }
-    const next = readBits(2);
-    switch (next) {
-      case 0:
-        c = readBits(8);
-        dictionary[3] = String.fromCharCode(c);
-        w = dictionary[3];
-        break;
-      case 1:
-        c = readBits(16);
-        dictionary[3] = String.fromCharCode(c);
-        w = dictionary[3];
-        break;
-      case 2:
-        return "";
-    }
-    result.push(w as string);
-    while (true) {
-      if (data.index > data.string.length) return "";
-      let cc = readBits(numBits);
-      let entry2: any;
-      if (cc === 0) {
-        c = readBits(8);
-        dictionary[dictSize++] = String.fromCharCode(c);
-        cc = dictSize - 1;
-        enlargeIn--;
-      } else if (cc === 1) {
-        c = readBits(16);
-        dictionary[dictSize++] = String.fromCharCode(c);
-        cc = dictSize - 1;
-        enlargeIn--;
-      } else if (cc === 2) return result.join("");
-      if (enlargeIn == 0) {
-        enlargeIn = Math.pow(2, numBits);
-        numBits++;
-      }
-      if (dictionary[cc]) entry2 = dictionary[cc];
-      else if (cc === dictSize) entry2 = (w as string) + (w as string).charAt(0);
-      else return "";
-      result.push(entry2 as string);
-      dictionary[dictSize++] = (w as string) + (entry2 as string).charAt(0);
-      enlargeIn--;
-      w = entry2;
-      if (enlargeIn == 0) {
-        enlargeIn = Math.pow(2, numBits);
-        numBits++;
-      }
-    }
-  };
-  return LZ;
-})();
+// Do not write with the old mini LZ implementation: it was lossy and not
+// compatible with the standard UTF16 format used by History V4 and backup.
+const LZString = {
+  ...StandardLZString,
+  compressToUTF16: StandardLZString.compressToUTF16,
+  decompressFromUTF16: StandardLZString.decompressFromUTF16,
+  decompress: StandardLZString.decompress,
+  _tryDecodeBase64ToString(b64: string) {
+    try { return atob(b64.replace(/[\r\n\s]/g, "")); } catch { return ""; }
+  },
+};
 /* eslint-enable */
 
 /* =========================
@@ -2171,6 +1905,43 @@ async function openExistingHistoryDbByName(name: string): Promise<IDBDatabase | 
   }
 }
 
+/** Read old account namespaces only during explicit restore. No writes or migration. */
+export async function listVerifiedAliasHistoryRecoveryCopies(): Promise<any[]> {
+  const owner = getCanonicalAccountScopeId();
+  if (!owner) return [];
+  const check = () => { if (getCanonicalAccountScopeId() !== owner) throw new Error("Compte modifié pendant la restauration."); };
+  const out: any[] = [];
+  for (const alias of getVerifiedRecoveryAccountAliases()) {
+    if (alias === owner) continue;
+    check();
+    const db = await openExistingHistoryDbByName(`${HISTORY_DB_BASE}:${alias}`);
+    if (!db) { check(); continue; }
+    try {
+      check();
+      const [headers, details, index, tombs, legacyHeaders, legacyDetails, legacy] = await Promise.all([
+        idbGetAllFromStore(db, "match_headers_v4"), idbGetAllFromStore(db, "match_payloads_v4"),
+        idbGetAllFromStore(db, "match_index_v4"), idbGetAllFromStore(db, "match_tombstones_v4"),
+        idbGetAllFromStore(db, STORE_HEADERS), idbGetAllFromStore(db, STORE_DETAILS), idbGetAllFromStore(db, STORE_LEGACY),
+      ]);
+      check();
+      const idOf = (r: any) => String(r?.id || r?.matchId || "").trim();
+      const blocked = new Set([...tombs, ...index.filter(r => r?.deleted)].map(idOf));
+      for (const [hs, ps] of [[headers, details], [legacyHeaders, legacyDetails]]) {
+        const byId = new Map(ps.map(r => [idOf(r), r]));
+        for (const h of hs) {
+          const id = idOf(h);
+          if (!id || blocked.has(id) || h.deleted) continue;
+          const detail = byId.get(id);
+          out.push({...h, payloadCompressed: detail?.payloadCompressed || h.payloadCompressed});
+        }
+      }
+      for (const row of legacy) if (!row?.deleted && !blocked.has(idOf(row))) out.push(row);
+    } finally { db.close(); }
+  }
+  check();
+  return out;
+}
+
 function historyRowUpdatedAt(row: any): number {
   return Math.max(
     Number(row?.updatedAt || 0) || 0,
@@ -2191,7 +1962,7 @@ async function migrateAccountAliasHistoryOnce(): Promise<void> {
   if (typeof indexedDB === "undefined") return;
 
   try {
-    const aliases = Array.from(new Set(getStorageUserAliases().map((id) => String(id || "").trim()).filter(Boolean)));
+    const aliases = getVerifiedRecoveryAccountAliases();
     const sourceNames = aliases
       .map((id) => `${HISTORY_DB_BASE}:${id}`)
       .filter((name) => name !== scope);
@@ -2254,6 +2025,7 @@ async function migrateAccountAliasHistoryOnce(): Promise<void> {
     }
 
     if (!headersToPut.size && !detailsToPut.size) return;
+    if (historyDbName() !== scope) return;
     await withStores([STORE_HEADERS, STORE_DETAILS], "readwrite", async (stores) => {
       for (const row of headersToPut.values()) {
         await new Promise<void>((resolve) => {
@@ -2307,8 +2079,8 @@ async function migrateFromLocalStorageOnce() {
         const rec: any = normalizeHistoryRow({ ...r });
         const id = String(rec?.matchId ?? rec?.id ?? "").trim();
         if (!id) continue;
-        const payloadStr = rec.payload ? JSON.stringify(stripAvatarDataFromPayload(rec.payload)) : "";
-        const payloadCompressed = payloadStr ? LZString.compressToUTF16(payloadStr) : "";
+        const payloadClean = stripAvatarDataFromPayload(rec.payload);
+        const payloadCompressed = payloadClean ? encodeStoredHistoryPayload(payloadClean) : "";
         delete rec.payload;
         if (Array.isArray(rec.players)) rec.players = stripAvatarDataFromPlayers(rec.players);
         const header = toHeaderRecord({ ...rec, id, matchId: id });
@@ -4141,8 +3913,7 @@ export async function upsert(rec: SavedMatch): Promise<void> {
       const payloadForDetail = payloadClean && typeof payloadClean === "object"
         ? { ...(payloadClean as any), compact: (safe as any).compact ?? (payloadClean as any).compact ?? null }
         : ((safe as any).compact ? { compact: (safe as any).compact } : payloadClean);
-      const payloadStr = payloadForDetail ? JSON.stringify(payloadForDetail) : "";
-      payloadCompressed = payloadStr ? LZString.compressToUTF16(payloadStr) : "";
+      payloadCompressed = payloadForDetail ? encodeStoredHistoryPayload(payloadForDetail) : "";
     }
 
     const v4SupersededIds: string[] = [];

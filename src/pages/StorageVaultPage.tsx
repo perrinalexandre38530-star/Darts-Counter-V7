@@ -758,6 +758,8 @@ function normalizeSummary(raw: Partial<VaultSummary> | undefined | null): VaultS
     historyRows: correctedHistoryRows,
     excludedAdministrativeHistoryCount: n(s.excludedAdministrativeHistoryCount),
     unreadableHistoryIds: Array.isArray(s.unreadableHistoryIds) ? s.unreadableHistoryIds.map(String) : [],
+    recoveredHistoryIds: Array.isArray(s.recoveredHistoryIds) ? s.recoveredHistoryIds.map(String) : [],
+    verifiedHistorySourceCount: s.verifiedHistorySourceCount == null ? undefined : n(s.verifiedHistorySourceCount),
     statsMatches: rawStatsMatches,
     statsBlocks: rawStatsMatches,
     mediaRefs: n(s.mediaRefs),
@@ -2881,6 +2883,7 @@ export default function StorageVaultPage({ go }: Props) {
       importReport = await importCloudSnapshot(snapshot, {
         mode: "smart-replace",
         localOnly,
+        incidentRecoverNasCopies: HISTORY_INCIDENT_LOCAL_ONLY && provider === "nas",
         onProgress: (progress, message) => {
           // L'import local occupe la plage 64 → 90 du ticker global. Les étapes
           // internes remontent désormais réellement au lieu de rester figées à 64 %.
@@ -2910,7 +2913,7 @@ export default function StorageVaultPage({ go }: Props) {
         ? Number(legacyMigrationReport?.importedMatches || 0)
         : Number(summary.statsMatches || summary.statsBlocks || 0);
       const expectedHistory = HISTORY_INCIDENT_LOCAL_ONLY && importReport
-        ? Math.max(0, Number(summary.historyRows || summary.matches || 0) - (importReport.excludedAdministrativeHistoryIds?.length || 0) - (importReport.unreadableHistoryIds?.length || 0))
+        ? (importReport.verifiedHistorySourceCount ?? Math.max(0, Number(summary.historyRows || summary.matches || 0) - (importReport.excludedAdministrativeHistoryIds?.length || 0) - (importReport.unreadableHistoryIds?.length || 0)))
         : legacyMigration
         ? Number(legacyMigrationReport?.importedMatches || 0)
         : Math.max(Number(summary.historyRows || 0), Number(summary.matches || 0));
@@ -3049,6 +3052,8 @@ export default function StorageVaultPage({ go }: Props) {
       const actual = (await listCanonicalHistoryV4({includeDeleted: false})).filter(row => !isNonPlayedCompetitionHistory(row));
       summary.excludedAdministrativeHistoryCount = importReport?.excludedAdministrativeHistoryIds?.length || 0;
       summary.unreadableHistoryIds = importReport?.unreadableHistoryIds || [];
+      summary.recoveredHistoryIds = importReport?.recoveredHistoryIds || [];
+      summary.verifiedHistorySourceCount = importReport?.verifiedHistorySourceCount;
       summary.matches = actual.length;
       summary.historyRows = actual.length;
     }
@@ -3077,7 +3082,7 @@ export default function StorageVaultPage({ go }: Props) {
           : "Archive NAS déjà présente : aucun renvoi volumineux vers /sync/push.", "finalize");
       }
       if (summary.unreadableHistoryIds?.length) {
-        const warning = `Récupération partielle : ${summary.matches} partie(s) disponibles. ${summary.unreadableHistoryIds.length} entrée(s) illisible(s) dans la sauvegarde : ${summary.unreadableHistoryIds.join(", ")}. Source conservée.`;
+        const warning = `Récupération partielle : ${summary.verifiedHistorySourceCount ?? "?"} entrée(s) source lisible(s) ; ${summary.matches} ligne(s) actives History V4 sur cet appareil (avant filtres et dédoublonnage). ${summary.unreadableHistoryIds.length} entrée(s) sans détail récupérable dans la sauvegarde : ${summary.unreadableHistoryIds.join(", ")}. ${summary.recoveredHistoryIds?.length || 0} détail(s) retrouvé(s) dans les copies individuelles. Source conservée.`;
         setMessage(warning);
         report(100, warning, "finalize");
         finishRestorePerf({ ok: true, count: Number(summary.matches || 0) });
@@ -3087,7 +3092,7 @@ export default function StorageVaultPage({ go }: Props) {
       }
       setMessage(legacyMigration
         ? `Migration legacy terminée : ${legacyMigrationReport?.importedMatches || 0} partie(s) ajoutée(s), ${legacyMigrationReport?.duplicateMatches || 0} doublon(s), ${legacyMigrationReport?.quarantinedMatches || 0} quarantaine(s). Rechargement…`
-        : `Restauration terminée : ${summary.matches} partie(s), ${summary.profiles} profil(s), ${summary.statsBlocks} bloc(s) stats. Rechargement…`);
+        : `Restauration terminée : ${summary.matches} ${HISTORY_INCIDENT_LOCAL_ONLY ? "ligne(s) History V4 (avant filtres)" : "partie(s)"}, ${summary.profiles} profil(s), ${summary.statsBlocks} bloc(s) stats. Rechargement…`);
       report(100, legacyMigration ? "Migration legacy terminée. Rechargement…" : "Restauration terminée. Rechargement…", "finalize");
       recordStatsDiagnosticEvent("restore.complete", { provider, reason, matches: Number(summary.matches || 0), historyRows: Number(summary.historyRows || 0), statsBlocks: Number(summary.statsBlocks || 0) });
       finishRestorePerf({ ok: true, count: Number(summary.matches || 0) });
@@ -4127,16 +4132,16 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
       run,
       successMessage: (result) => {
         const summary = normalizeSummary(result?.summary || entry.summary || {});
-        if (summary.unreadableHistoryIds?.length) return `Récupération partielle : ${summary.matches} partie(s) disponibles ; ${summary.unreadableHistoryIds.length} entrée(s) illisible(s) dans la source. Voir l’état détaillé.`;
-        return `Restauration terminée : ${summary.matches} partie(s) et ${summary.profiles} profil(s) disponibles.${summary.excludedAdministrativeHistoryCount ? ` ${summary.excludedAdministrativeHistoryCount} résultat(s) administratif(s) non importé(s) dans l’historique joué.` : ""}`;
+        if (summary.unreadableHistoryIds?.length) return `Récupération partielle : ${summary.verifiedHistorySourceCount ?? "?"} entrée(s) source lisible(s) ; ${summary.matches} ligne(s) actives History V4 (avant filtres) ; ${summary.unreadableHistoryIds.length} entrée(s) sans détail récupérable dans la source. ${summary.recoveredHistoryIds?.length || 0} détail(s) retrouvé(s) dans les copies. Voir l’état détaillé.`;
+        return `Restauration terminée : ${summary.matches} ${HISTORY_INCIDENT_LOCAL_ONLY ? "ligne(s) History V4 (avant filtres)" : "partie(s)"} et ${summary.profiles} profil(s) disponibles.${summary.recoveredHistoryIds?.length ? ` ${summary.recoveredHistoryIds.length} détail(s) retrouvé(s) dans les copies individuelles.` : ""}${summary.excludedAdministrativeHistoryCount ? ` ${summary.excludedAdministrativeHistoryCount} résultat(s) administratif(s) non importé(s) dans l’historique joué.` : ""}`;
       },
     }).then((result) => {
       const summary = normalizeSummary(result?.summary || entry.summary || {});
       if (summary.unreadableHistoryIds?.length) {
-        setMessage(`Récupération partielle : ${summary.matches} partie(s) disponibles. ${summary.unreadableHistoryIds.length} entrée(s) illisible(s) dans la sauvegarde : ${summary.unreadableHistoryIds.join(", ")}. Source conservée.`);
+        setMessage(`Récupération partielle : ${summary.verifiedHistorySourceCount ?? "?"} entrée(s) source lisible(s) ; ${summary.matches} ligne(s) actives History V4 sur cet appareil (avant filtres et dédoublonnage). ${summary.unreadableHistoryIds.length} entrée(s) sans détail récupérable dans la sauvegarde : ${summary.unreadableHistoryIds.join(", ")}. ${summary.recoveredHistoryIds?.length || 0} détail(s) retrouvé(s) dans les copies individuelles. Source conservée.`);
         return;
       }
-      setMessage(`Restauration terminée : ${summary.matches} partie(s), ${summary.profiles} profil(s), ${summary.statsBlocks} stats.${summary.excludedAdministrativeHistoryCount ? ` ${summary.excludedAdministrativeHistoryCount} résultat(s) administratif(s) hors historique.` : ""}`);
+      setMessage(`Restauration terminée : ${summary.matches} ${HISTORY_INCIDENT_LOCAL_ONLY ? "ligne(s) History V4 (avant filtres)" : "partie(s)"}, ${summary.profiles} profil(s), ${summary.statsBlocks} stats.${summary.recoveredHistoryIds?.length ? ` ${summary.recoveredHistoryIds.length} détail(s) retrouvé(s) dans les copies individuelles.` : ""}${summary.excludedAdministrativeHistoryCount ? ` ${summary.excludedAdministrativeHistoryCount} résultat(s) administratif(s) hors historique.` : ""}`);
     }).catch((error: any) => {
       setMessage(`Restauration impossible : ${error?.message || error}`);
     });

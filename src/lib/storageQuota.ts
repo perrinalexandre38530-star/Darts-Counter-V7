@@ -5,24 +5,17 @@
 // - Fournit des helpers safeSetItem / safeGetItem / safeRemoveItem
 // ============================================================
 
-const HEAVY_KEYS = [
-  "dc-history-v1",
-  "dc-history-v2",
-  "dc-history",
-  "dc_training_x01_stats_v1",
-  "dc_training_clock_v1",
-  "dc_training_registry_v1",
-  "dc-quick-stats",
-  "dc-lite-v1",
-  "dc-online-matches-v1",
-];
+import { getCanonicalAccountScopeId } from "./canonicalAccountScope";
 
 type PurgeOptions = { force?: boolean };
 
+// History, Training and offline match keys may hold the last existing copy.
+// A quota error is not permission to delete user data. The only evictable
+// entry here is a derived X01 projection, rebuilt from canonical History V4.
 function purgeHeavyKeys(ls: Storage) {
-  HEAVY_KEYS.forEach((key) => {
-    try { ls.removeItem(key); } catch {}
-  });
+  const owner = getCanonicalAccountScopeId();
+  const db = owner ? `dc-store-v1:${owner}` : "dc-store-v1";
+  try { ls.removeItem(`dc-x01-canonical-index-v2:${db}`); } catch {}
 }
 
 function isQuotaExceeded(e: unknown) {

@@ -1,7 +1,7 @@
 import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
 import { stableLiveJSON } from "./historyLiveSyncPolicy";
 import { getCanonicalAccountScopeId } from "./canonicalAccountScope";
-import LZString from "lz-string";
+import { decodeStoredHistoryPayload } from "./historyPayloadCodec";
 
 export const HISTORY_V4_SCHEMA_VERSION = 4 as const;
 export const HISTORY_DB_BASE_V4 = "dc-store-v1";
@@ -282,18 +282,7 @@ function toCanonicalIndex(id: string, rec: any, revision: number, deleted = fals
 }
 
 function decodePayload(raw: any): any | null {
-  const value = String(raw || "");
-  if (!value) return null;
-  const trimmed = value.trim();
-  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-    try { return JSON.parse(trimmed); } catch {}
-  }
-  try {
-    const json = LZString.decompressFromUTF16(value) || LZString.decompress(value) || "";
-    return json ? JSON.parse(json) : null;
-  } catch {
-    return null;
-  }
+  return decodeStoredHistoryPayload(raw);
 }
 
 let backfillPromise: Promise<{ migrated: number; active: number }> | null = null;

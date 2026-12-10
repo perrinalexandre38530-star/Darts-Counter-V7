@@ -1,3 +1,5 @@
+import LZString from "lz-string";
+import { decodeStoredHistoryPayload } from "./historyPayloadCodec";
 type DecodeRequest = {
   id: number;
   action?: "decode";
@@ -109,135 +111,13 @@ function parseJsonBestEffort(text: string): { value: any | null; parseMs: number
   }
 }
 
-const LZ = (() => {
-  const f = String.fromCharCode;
-  const api: any = {};
-
-  api.decompressFromUTF16 = function (compressed: string) {
-    if (compressed == null) return "";
-    let output = "";
-    let current = 0;
-    let status = 0;
-    for (let i = 0; i < compressed.length; i++) {
-      const c = compressed.charCodeAt(i) - 32;
-      if (status === 0) {
-        status = c & 15;
-        current = c >> 4;
-      } else {
-        current = (current << 15) + c;
-        status += 15;
-        while (status >= 8) {
-          status -= 8;
-          output += f((current >> status) & 255);
-        }
-      }
-    }
-    return api.decompress(output);
-  };
-
-  api.decompress = function (compressed: string) {
-    if (compressed == null || compressed === "") return "";
-    const dictionary: any[] = [0, 1, 2];
-    let enlargeIn = 4;
-    let dictSize = 4;
-    let numBits = 3;
-    const result: string[] = [];
-    let w: any;
-    let c: number;
-
-    const data = {
-      string: compressed,
-      val: compressed.charCodeAt(0) - 32,
-      position: 32768,
-      index: 1,
-    };
-
-    function readBits(n: number) {
-      let bits = 0;
-      const maxpower = Math.pow(2, n);
-      let power = 1;
-      while (power !== maxpower) {
-        const resb = data.val & data.position;
-        data.position >>= 1;
-        if (data.position === 0) {
-          data.position = 32768;
-          data.val = data.string.charCodeAt(data.index++) - 32;
-        }
-        bits |= (resb > 0 ? 1 : 0) * power;
-        power <<= 1;
-      }
-      return bits;
-    }
-
-    const next = readBits(2);
-    switch (next) {
-      case 0:
-        c = readBits(8);
-        dictionary[3] = String.fromCharCode(c);
-        w = dictionary[3];
-        break;
-      case 1:
-        c = readBits(16);
-        dictionary[3] = String.fromCharCode(c);
-        w = dictionary[3];
-        break;
-      case 2:
-        return "";
-      default:
-        return "";
-    }
-
-    result.push(w as string);
-    while (true) {
-      if (data.index > data.string.length) return "";
-      let cc = readBits(numBits);
-      let entry2: any;
-
-      if (cc === 0) {
-        c = readBits(8);
-        dictionary[dictSize++] = String.fromCharCode(c);
-        cc = dictSize - 1;
-        enlargeIn--;
-      } else if (cc === 1) {
-        c = readBits(16);
-        dictionary[dictSize++] = String.fromCharCode(c);
-        cc = dictSize - 1;
-        enlargeIn--;
-      } else if (cc === 2) {
-        return result.join("");
-      }
-
-      if (enlargeIn === 0) {
-        enlargeIn = Math.pow(2, numBits);
-        numBits++;
-      }
-
-      if (dictionary[cc]) entry2 = dictionary[cc];
-      else if (cc === dictSize) entry2 = (w as string) + (w as string).charAt(0);
-      else return "";
-
-      result.push(entry2 as string);
-      dictionary[dictSize++] = (w as string) + (entry2 as string).charAt(0);
-      enlargeIn--;
-      w = entry2;
-
-      if (enlargeIn === 0) {
-        enlargeIn = Math.pow(2, numBits);
-        numBits++;
-      }
-    }
-  };
-
-  api.tryDecodeBase64ToString = function (b64: string) {
-    try {
-      return atob(b64.replace(/[\r\n\s]/g, ""));
-    } catch {
-      return "";
-    }
-  };
-
-  return api;
-})();
+const LZ = {
+  decompressFromUTF16: LZString.decompressFromUTF16,
+  decompress: LZString.decompress,
+  tryDecodeBase64ToString(b64: string) {
+    try { return atob(b64.replace(/[\r\n\s]/g, "")); } catch { return ""; }
+  },
+};
 
 function decodePayload(payload: string): Omit<DecodeResponse, "id"> {
   const totalStart = performance.now();
@@ -257,6 +137,10 @@ function decodePayload(payload: string): Omit<DecodeResponse, "id"> {
         totalMs: performance.now() - totalStart,
       };
     }
+
+    const canonicalStart = performance.now();
+    const canonical = decodeStoredHistoryPayload(payload);
+    if (canonical) return { ok: true, value: canonical, stage: "canonical-codec", decompressMs: performance.now() - canonicalStart, parseMs, totalMs: performance.now() - totalStart };
 
     let started = performance.now();
     const utf16 = LZ.decompressFromUTF16(payload);

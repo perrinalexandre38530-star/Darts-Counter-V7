@@ -8,7 +8,7 @@ import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
 import { isNonPlayedCompetitionHistory } from "./tournaments/competitionHistoryPolicy";
 import type { SavedMatch } from "./history";
 import { getCanonicalAccountScopeId } from "./canonicalAccountScope";
-import LZString from "lz-string";
+import { decodeStoredHistoryPayload, encodeStoredHistoryPayload } from "./historyPayloadCodec";
 import { mergeHistoryPayloadMonotonic, protectFinishedHistoryPayload } from "./historyIntegrity";
 import { createCooperativeYielder } from "./mainThreadYield";
 import { buildHistoryPortableIntegrityManifest, type HistoryPortableIntegrityManifest } from "./historyIntegrityGate";
@@ -164,28 +164,11 @@ function historyRowIsFinished(rec: any): boolean {
 }
 
 function decodeHistoryPayloadCompressed(raw: any): any | null {
-  const value = String(raw || "");
-  if (!value) return null;
-  const trimmed = value.trim();
-  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-    try { return JSON.parse(trimmed); } catch {}
-  }
-  try {
-    const json = LZString.decompressFromUTF16(value) || LZString.decompress(value) || "";
-    return json ? JSON.parse(json) : null;
-  } catch {
-    return null;
-  }
+  return decodeStoredHistoryPayload(raw);
 }
 
 function encodeHistoryPayloadCompressed(payload: any): string {
-  if (payload == null) return "";
-  try {
-    const json = JSON.stringify(payload);
-    return json ? (LZString.compressToUTF16(json) || "") : "";
-  } catch {
-    return "";
-  }
+  try { return encodeStoredHistoryPayload(payload); } catch { return ""; }
 }
 
 function positiveMin(a: any, b: any): number {
@@ -298,6 +281,7 @@ async function enrichHistoryDumpFromLocalRevisions(dump: HistoryDumpV1): Promise
     for (const revision of revisions) {
       const matchId = String(revision?.matchId || "").trim();
       if (!matchId || !dump.rows?.[matchId]) continue; // ne ressuscite jamais une partie supprimée
+      if (!decodeHistoryPayloadCompressed(revision?.payloadCompressed)) continue; // une révision plus grosse mais illisible ne répare rien
       const previous = bestByMatch.get(matchId);
       const score = Number(revision?.payloadBytes || 0);
       const prevScore = Number(previous?.payloadBytes || 0);
@@ -532,8 +516,9 @@ export function prepareIncidentHistoryRows(dump: Pick<HistoryDumpV1, "rows" | "t
     let payload = decodeHistoryPayloadCompressed(compressed);
     // Older backups may contain an uncompressed payload alongside a broken
     // compressed field. Use the actual payload, never synthesize from summary.
-    if (!validPayload(payload) && validPayload(row?.payload)) {
-      compressed = encodeHistoryPayloadCompressed(row.payload);
+    const inline = validPayload(row?.payload) ? row.payload : decodeHistoryPayloadCompressed(row?.payload);
+    if (!validPayload(payload) && validPayload(inline)) {
+      compressed = encodeHistoryPayloadCompressed(inline);
       payload = decodeHistoryPayloadCompressed(compressed);
     }
     if (isNonPlayedCompetitionHistory(normalized) &&
