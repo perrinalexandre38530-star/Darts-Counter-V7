@@ -458,15 +458,17 @@ function pickCricketBotThrow(state: any, player: any, withPoints: boolean, quali
 type CricketVariantId = "classic" | "enculette" | "cut_throat" | "extended" | CricketRuleVariant;
 
 function CricketPlayCore({ profiles, params, onFinish, go }: Props) {
-  const isQuickParty = params?.quickParty === true || String(params?.partyMode || "").toLowerCase() === "quick";
+  const restored = params?.snapshot;
+  const restoredCfg = restored ? params?.config : null;
+  const isQuickParty = restoredCfg?.quickParty === true || params?.quickParty === true || String(params?.partyMode || "").toLowerCase() === "quick";
   const quickSafePlaySound = React.useCallback((name: any) => { if (!isQuickParty) playSound(name); }, [isQuickParty]);
   const [castStatusTick, setCastStatusTick] = React.useState(0);
   React.useEffect(() => subscribeGoogleCastStatus(() => setCastStatusTick((n) => n + 1)), []);
   const [cricketCreatedProfiles, setCricketCreatedProfiles] = React.useState<any[]>([]);
   const [cricketCreatedBots, setCricketCreatedBots] = React.useState<any[]>([]);
-  const allProfiles = React.useMemo(() => [...(profiles ?? []), ...(isQuickParty && Array.isArray(params?.quickPlayers) ? params.quickPlayers : []), ...cricketCreatedProfiles], [profiles, params?.quickPlayers, isQuickParty, cricketCreatedProfiles]);
+  const allProfiles = React.useMemo(() => Array.from(new Map([...(restoredCfg?.players || []), ...(profiles ?? []), ...(isQuickParty && Array.isArray(params?.quickPlayers) ? params.quickPlayers : []), ...cricketCreatedProfiles].filter((p:any)=>p?.id).map((p:any)=>[String(p.id),p] as [string,any])).values()), [profiles, params?.quickPlayers, isQuickParty, cricketCreatedProfiles, restoredCfg]);
   const matchIdRef = React.useRef<string>(
-    (params as any)?.matchId ?? `cricket-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    params?.rec?.id ?? (params as any)?.matchId ?? `cricket-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   );
   const autosaveLastSigRef = React.useRef("");
   const autosaveIdleRef = React.useRef<any>(null);
@@ -475,22 +477,22 @@ function CricketPlayCore({ profiles, params, onFinish, go }: Props) {
   const [infoOpen, setInfoOpen] = React.useState(false);
 
   // ---- Phase (setup -> play) ----
-  const [phase, setPhase] = React.useState<Phase>("setup");
+  const [phase, setPhase] = React.useState<Phase>(restored ? "play" : "setup");
 
   // ---- Joueurs sélectionnés ----
   const [selectedIds, setSelectedIds] = React.useState<string[]>(() => isQuickParty && Array.isArray(params?.quickPlayers) ? params.quickPlayers.map((p: any) => String(p?.id || "")).filter(Boolean) : []);
   const [selectedBotIds, setSelectedBotIds] = React.useState<string[]>([]);
 
   // ---- Paramètres ----
-  const [scoreMode, setScoreMode] = React.useState<ScoreMode>(() => isQuickParty && params?.quickScoreMode === "no-points" ? "no-points" : "points");
-  const [maxRounds, setMaxRounds] = React.useState<number>(() => isQuickParty ? Math.max(0, Math.min(99, Number(params?.quickMaxRounds ?? 0))) : String(params?.variantId || "").toLowerCase()==="quickie" ? 10 : 0);
-  const [continueToLast, setContinueToLast] = React.useState<boolean>(() => !!params?.quickContinueToLast);
-  const [rotateFirstPlayer, setRotateFirstPlayer] = React.useState<boolean>(true);
+  const [scoreMode, setScoreMode] = React.useState<ScoreMode>(() => restoredCfg?.scoreMode ?? (isQuickParty && params?.quickScoreMode === "no-points" ? "no-points" : "points"));
+  const [maxRounds, setMaxRounds] = React.useState<number>(() => restoredCfg?.maxRounds ?? (isQuickParty ? Math.max(0, Math.min(99, Number(params?.quickMaxRounds ?? 0))) : String(params?.variantId || "").toLowerCase()==="quickie" ? 10 : 0));
+  const [continueToLast, setContinueToLast] = React.useState<boolean>(() => restoredCfg?.continueToLast ?? !!params?.quickContinueToLast);
+  const [rotateFirstPlayer, setRotateFirstPlayer] = React.useState<boolean>(restoredCfg?.rotateFirstPlayer ?? true);
 
   // ---- Variante (2A): Cricket classique / Enculette-Vache ----
-  const [pendingBull50, setPendingBull50] = React.useState(false);
-  const [pendingWildMouse, setPendingWildMouse] = React.useState<{target:number;mult:Multiplier}|null>(null);
-  const [variantId, setVariantId] = React.useState<CricketVariantId>(() => isQuickParty && params?.quickExtended ? "tactics" : (String(params?.variantId || params?.presetVariantId || "classic") as CricketVariantId));
+  const [pendingBull50, setPendingBull50] = React.useState(!!restored?.pendingBull50);
+  const [pendingWildMouse, setPendingWildMouse] = React.useState<{target:number;mult:Multiplier}|null>(restored?.pendingWildMouse || null);
+  const [variantId, setVariantId] = React.useState<CricketVariantId>(() => restoredCfg?.variantId ?? (isQuickParty && params?.quickExtended ? "tactics" : (String(params?.variantId || params?.presetVariantId || "classic") as CricketVariantId)));
   const isExtendedCricket = ["extended","tactics","mickey_mouse","wild_mouse"].includes(variantId);
   const cricketRule: CricketRuleVariant = variantId === "wild_mouse" ? "wild_mouse" : variantId === "mickey_mouse" ? "mickey_mouse" : isExtendedCricket ? "tactics" : variantId in CRICKET_VARIANT_RULES ? variantId as CricketRuleVariant : "classic";
   const cricketRuleData = CRICKET_VARIANT_RULES[cricketRule];
@@ -505,9 +507,9 @@ function CricketPlayCore({ profiles, params, onFinish, go }: Props) {
       : cricketRule === "tactics" ? tickerMaster
       : cricketRule === "cut_throat" ? tickerCutThroat : tickerCricket);
 
-  const [pickItNumbers, setPickItNumbers] = React.useState<number[]>(() => Array.isArray(params?.quickPickItNumbers) && params.quickPickItNumbers.length===6 ? params.quickPickItNumbers : [20,19,18,17,16,15]);
-  const [masterAllowsTriples, setMasterAllowsTriples] = React.useState(!!params?.quickMasterAllowsTriples);
-  const isNoScoreRoute = ["no_score", "no-score", "cricket_no_score"].includes(String((params as any)?.variantId ?? (params as any)?.presetVariantId ?? "").toLowerCase());
+  const [pickItNumbers, setPickItNumbers] = React.useState<number[]>(() => restoredCfg?.pickItNumbers ?? (Array.isArray(params?.quickPickItNumbers) && params.quickPickItNumbers.length===6 ? params.quickPickItNumbers : [20,19,18,17,16,15]));
+  const [masterAllowsTriples, setMasterAllowsTriples] = React.useState(restoredCfg?.masterAllowsTriples ?? !!params?.quickMasterAllowsTriples);
+  const isNoScoreRoute = ["no_score", "no-score", "cricket_no_score"].includes(String(restoredCfg?.variantId ?? (params as any)?.variantId ?? (params as any)?.presetVariantId ?? "").toLowerCase());
 
   type CricketStartOrderMode = "random" | "alternate" | "manual" | "bull";
   const [startOrderMode, setStartOrderMode] = React.useState<CricketStartOrderMode>(() => isQuickParty && params?.quickRandomStart ? "random" : "alternate");
@@ -531,10 +533,10 @@ function CricketPlayCore({ profiles, params, onFinish, go }: Props) {
     setStartOrderMode(mode);
     setRandomStart(mode==="random");
   };
-  const [randomStart, setRandomStart] = React.useState<boolean>(() => isQuickParty && params?.quickRandomStart === true);
-  const [teamMode, setTeamMode] = React.useState<boolean>(() => isQuickParty && params?.quickTeamMode === true);
+  const [randomStart, setRandomStart] = React.useState<boolean>(() => restoredCfg?.randomStart ?? (isQuickParty && params?.quickRandomStart === true));
+  const [teamMode, setTeamMode] = React.useState<boolean>(() => restoredCfg?.teamMode ?? (isQuickParty && params?.quickTeamMode === true));
   const cricketMaxParticipants = (isExtendedCricket || cricketRule !== "classic") && !teamMode ? Number.MAX_SAFE_INTEGER : 4;
-  const [fillWithBots, setFillWithBots] = React.useState<boolean>(false);
+  const [fillWithBots, setFillWithBots] = React.useState<boolean>(restoredCfg?.fillWithBots ?? false);
   const [mssCricketStep, setMssCricketStep] = React.useState(0);
   const [mssCricketView, setMssCricketView] = React.useState<"guided" | "complete">("guided");
   const [mssCricketFormat, setMssCricketFormat] = React.useState<"duel" | "multi">("duel");
@@ -569,6 +571,7 @@ function CricketPlayCore({ profiles, params, onFinish, go }: Props) {
   // - presetVariantId : ancienne clé utilisée par certaines cartes
   // - variantId       : clé standard (ex: enculette, cut_throat)
   React.useEffect(() => {
+    if (restored) return;
     const raw = String((isQuickParty && params?.quickExtended) ? "extended" : ((params as any)?.presetVariantId ?? (params as any)?.variantId ?? ""))
       .trim()
       .toLowerCase();
@@ -599,6 +602,7 @@ function CricketPlayCore({ profiles, params, onFinish, go }: Props) {
 
   // Preset Cut-Throat (route / registry)
   const isCutThroatRoute = (() => {
+    if (restored) return !!restoredCfg?.cutThroat;
     const v = String((params as any)?.variantId ?? (params as any)?.presetVariantId ?? "").toLowerCase();
     return v === "cut_throat" || v === "cut-throat";
   })();
@@ -615,8 +619,8 @@ function CricketPlayCore({ profiles, params, onFinish, go }: Props) {
 
 
 // ---- Recorder STATS (par fléchette) ----
-const legIdRef = React.useRef<string>(`cricket:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`);
-const cricketRecorder = useCricketStatsRecorder(legIdRef.current);
+const legIdRef = React.useRef<string>(restored?.legId || `cricket:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`);
+const cricketRecorder = useCricketStatsRecorder(legIdRef.current, restored?.events || [], params?.rec?.createdAt);
 
 const scoringVariant = React.useMemo(() => {
   if (variantId === "cut_throat" || isCutThroatRoute) return "cut-throat";
@@ -625,9 +629,9 @@ const scoringVariant = React.useMemo(() => {
 }, [variantId, isCutThroatRoute, isNoScoreRoute, scoreMode]);
 
 // ---- Match en cours ----
-const [state, setState] = React.useState<CricketState | null>(null);
+const [state, setState] = React.useState<CricketState | null>(restored?.engine || null);
 React.useEffect(() => { if(state) return; return publishDartsRules({route:'cricket',mode:cricketTickerKey,title:cricketRuleData.label,summary:cricketRuleData.description,lines:[`Scoring : ${scoringVariant}`,`Limite de volées : ${cricketRuleData.maxRounds ?? (maxRounds||'aucune')}`,`Équipes : ${yn(teamMode)}`,`Départ : ${startOrderMode}`,`Classement jusqu’au dernier : ${yn(cricketRule!=='quickie'&&!teamMode&&variantId!=='enculette'&&continueToLast)}`,...(cricketRuleData.pick?[`Cibles : ${pickItNumbers.join(', ')} + BULL`]:[]),...(cricketRuleData.doubleOnly?[`Triples également autorisés : ${yn(masterAllowsTriples)}`]:[])]}); },[state,cricketTickerKey,cricketRuleData,scoringVariant,maxRounds,teamMode,startOrderMode,pickItNumbers,masterAllowsTriples,continueToLast,variantId,cricketRule]);
-const [hitMode, setHitMode] = React.useState<HitMode>("S");
+const [hitMode, setHitMode] = React.useState<HitMode>(restored?.hitMode || "S");
 const [showMasterOtherSectors, setShowMasterOtherSectors] = React.useState(false);
 
 // --- Multi-input (KEYPAD / CIBLE) — persistant via SCORE_INPUT_LS_KEY
@@ -654,7 +658,7 @@ const [showEnd, setShowEnd] = React.useState(false);
 const [cricketPanel, setCricketPanel] = React.useState<"players"|"marks"|"actions"|CricketProPanel|null>(null);
 
 // 🕒 timestamp de début de manche (pour createdAt)
-const [legStartAt, setLegStartAt] = React.useState<number | null>(null);
+const [legStartAt, setLegStartAt] = React.useState<number | null>(restored ? Number(params?.rec?.createdAt) || Date.now() : null);
 
 const currentPlayer =
   state && state.players[state.currentPlayerIndex]
@@ -754,12 +758,14 @@ React.useEffect(() => {
           : [],
         darts: Number((rec as any)?.summary?.darts ?? 0),
         visits: Array.isArray(payload?.visits) ? payload.visits.length : 0,
+        pendingBull50, pendingWildMouse, hitMode,
       });
       if (sig === autosaveLastSigRef.current) return;
       autosaveLastSigRef.current = sig;
-      void History.upsert(rec as any);
+      void History.upsert(rec as any).catch(() => { if (autosaveLastSigRef.current === sig) autosaveLastSigRef.current = ""; });
     } catch {}
   };
+  const immediate = window.setTimeout(flush, 400);
   const t = window.setInterval(() => {
     const ric = (window as any)?.requestIdleCallback;
     if (typeof ric === "function") {
@@ -772,6 +778,7 @@ React.useEffect(() => {
     }
   }, 8000);
   return () => {
+    window.clearTimeout(immediate);
     window.clearInterval(t);
     const cancelIdle = (window as any)?.cancelIdleCallback;
     if (autosaveIdleRef.current && typeof cancelIdle === "function") {
@@ -779,7 +786,7 @@ React.useEffect(() => {
       autosaveIdleRef.current = null;
     }
   };
-}, [state, isFinished]);
+}, [state, isFinished, pendingBull50, pendingWildMouse, hitMode]);
 
 // --------------------------------------------------
 // ✅ BOTS IA (stable, sans casser la syntaxe)
@@ -1296,6 +1303,8 @@ function renderAvatarCircle(
       suddenDeathGap: cricketRuleData.suddenDeath,
     });
 
+    // A new game must not reuse the completed History ID.
+    matchIdRef.current = `cricket-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     // new legId + reset recorder
     legIdRef.current = `cricket:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
     cricketRecorder.resetLeg(legIdRef.current);
@@ -1313,7 +1322,7 @@ function renderAvatarCircle(
 
   const quickAutoStartedRef = React.useRef(false);
   React.useEffect(() => {
-    if (!isQuickParty || params?.autoQuickStart !== true || quickAutoStartedRef.current || !canStart) return;
+    if (restored || !isQuickParty || params?.autoQuickStart !== true || quickAutoStartedRef.current || !canStart) return;
     quickAutoStartedRef.current = true;
     handleStartMatch();
   }, [isQuickParty, params?.autoQuickStart, canStart]);
@@ -1545,6 +1554,7 @@ function renderAvatarCircle(
       }
     );
 
+    matchIdRef.current = `cricket-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     // new legId + reset recorder
     legIdRef.current = `cricket:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
     cricketRecorder.resetLeg(legIdRef.current);
@@ -1916,6 +1926,7 @@ return {
       scoringVariant,
       cutThroat: isCutThroatRoute,
     },
+    resume: !finishedFlag && !params?.competitionId && !params?.tournamentId && !params?.onlineMatchId ? { version:12, route:"cricket", mode:"cricket", config:{ variantId,scoreMode,maxRounds,continueToLast,rotateFirstPlayer,randomStart,teamMode,fillWithBots,pickItNumbers,masterAllowsTriples,cutThroat:isCutThroatRoute,quickParty:isQuickParty,dartSetId,players:state.players.map(p=>{const prof=profileById.get(p.id);return {id:p.id,name:p.name,isBot:isBotProfile(prof),botLevel:prof?.botLevel,dartSetId:prof?.dartSetId??prof?.favoriteDartSetId??dartSetId};}) }, state:{engine:state,events:cricketRecorder.eventsRef.current.slice(),legId:legIdRef.current,pendingBull50,pendingWildMouse,hitMode} } : undefined,
     payload: {
       mode: "cricket",
       quickParty: isQuickParty,

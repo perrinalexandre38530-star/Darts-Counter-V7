@@ -1,3 +1,4 @@
+import { validP12Resume, validP12Arcade } from "../lib/consolidatedResumePolicy";
 import HistoryLiveConflictNotice from "../components/HistoryLiveConflictNotice";
 import { mssHitStyle } from "../components/MssDartHit";
 import { uniqueHistoryParticipants } from "../lib/historyIdentityDedupe";
@@ -5369,10 +5370,12 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
     // On recharge d'abord la ligne IndexedDB complète et on revalide son statut.
     // Cela empêche une ancienne partie terminée possédant encore resume.state de
     // repartir à zéro puis d'écraser son historique.
+    let fullHydrated = false;
     if (!preview) {
       try {
         const full = await History.get(String(resumeId || ""));
         if (full) {
+          fullHydrated = true;
           e = {
             ...(e as any),
             ...(full as any),
@@ -5389,6 +5392,14 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
       }
     }
 
+    // P12: never open a new game when a legacy snapshot is incomplete.
+    if (["shanghai","capital","molkky","cricket"].includes(String((e as any).kind)) && statusOf(e)==="in_progress") {
+      const full:any=e;
+      if (full.kind === "molkky" && full.resume?.state?.config && !full.resume?.route) full.resume={...full.resume,route:"molkky_play",config:full.resume.state.config};
+      if (preview) { window.alert("Utilise Reprendre pour ouvrir cette partie en cours."); return; }
+      if (!fullHydrated || !validP12Resume(full)) { window.alert("Cette ancienne sauvegarde ne contient pas un état complet de reprise. Elle est conservée dans l’historique."); return; }
+    }
+    if ((e as any).kind === "challenge" && (e as any).resume?.version === 12 && (preview || !fullHydrated || !validP12Arcade(e))) { window.alert("Cette partie doit être rechargée depuis un checkpoint complet pour être reprise."); return; }
     // Reprise universelle opt-in : tout moteur peut enregistrer resume.route
     // dans son record Historique. HistoryPage n'a alors plus besoin d'un patch
     // spécifique pour ce mode.

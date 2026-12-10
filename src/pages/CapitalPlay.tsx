@@ -847,6 +847,8 @@ function CapitalLiveRankingModal({ open, onClose, participants, scores, activeIn
 export default function CapitalPlay(props: any) {
   const { t } = useLang();
   useTheme();
+  const restored = props?.params?.snapshot;
+  const restoredRecord = props?.params?.rec;
 
   const cfg: CapitalConfigPayload =
     (props?.params?.config as CapitalConfigPayload) ||
@@ -906,6 +908,7 @@ export default function CapitalPlay(props: any) {
   }, [participants]);
 
   const contracts = useMemo<CapitalContractID[]>(() => {
+    if (Array.isArray(restored?.contracts)) return restored.contracts;
     if (cfg.mode === "official") return capitalPresetContracts(cfg.gridVariant || "clubs15", cfg.committeeSpecialContract);
 
     const base = Array.isArray(cfg.customContracts) ? cfg.customContracts.filter(Boolean) : [];
@@ -918,17 +921,17 @@ export default function CapitalPlay(props: any) {
     }
     if (out.length === 0) out = OFFICIAL_CONTRACTS;
     return out;
-  }, [cfg.mode, cfg.gridVariant, cfg.committeeSpecialContract, cfg.customContracts, cfg.includeCapital]);
+  }, [cfg.mode, cfg.gridVariant, cfg.committeeSpecialContract, cfg.customContracts, cfg.includeCapital, restored?.contracts]);
 
   const rounds = contracts.length;
 
-  const [roundIdx, setRoundIdx] = useState(0);
-  const [playerIdx, setPlayerIdx] = useState(0);
+  const [roundIdx, setRoundIdx] = useState<number>(restored?.roundIdx ?? 0);
+  const [playerIdx, setPlayerIdx] = useState<number>(restored?.playerIdx ?? 0);
 
   const [scores, setScores] = useState<number[]>(() =>
-    Array.from({ length: playerCount }, () => (cfg?.includeCapital === false ? (cfg?.startingCapital ?? 0) : 0))
+    restored?.scores || Array.from({ length: playerCount }, () => (cfg?.includeCapital === false ? (cfg?.startingCapital ?? 0) : 0))
   );
-  const [visits, setVisits] = useState<CapitalVisit[]>([]);
+  const [visits, setVisits] = useState<CapitalVisit[]>(restored?.visits || []);
   const [finishedRecord, setFinishedRecord] = useState<any>(null);
   // Le résultat est affichable immédiatement, mais l'Historique n'est confirmé
   // qu'après l'écriture autoritaire History V4 (et non après un second upsert App).
@@ -962,8 +965,8 @@ export default function CapitalPlay(props: any) {
       setHistorySaveStatus("error");
     });
   }
-  const matchIdRef = useRef(`capital-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-  const startedAtRef = useRef(Date.now());
+  const matchIdRef = useRef(restoredRecord?.id || `capital-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const startedAtRef = useRef(Number(restoredRecord?.createdAt)||Date.now());
 
   const [currentThrow, setCurrentThrow] = useState<Dart[]>([]);
   const [manualValidated, setManualValidated] = useState(false);
@@ -984,7 +987,7 @@ export default function CapitalPlay(props: any) {
 
   // ✅ Patch: tie-break + victoire + bots
   const [winnerIdx, setWinnerIdx] = useState<number | null>(null);
-  const [lastContractTotals, setLastContractTotals] = useState<number[]>(() => Array.from({ length: playerCount }, () => 0));
+  const [lastContractTotals, setLastContractTotals] = useState<number[]>(() => restored?.lastContractTotals || Array.from({ length: playerCount }, () => 0));
   const botActingRef = useRef(false);
 
   const currentContract = contracts[Math.min(roundIdx, rounds - 1)];
@@ -1116,6 +1119,12 @@ export default function CapitalPlay(props: any) {
         summary: { mode: "capital", finished: false, turnsCompleted: nextVisits.length, finalScores: Object.fromEntries(participants.map((p: any, i: number) => [String(p?.id ?? i), Number(nextScores[i] || 0)])) },
         payload: { mode: "capital", sport: "darts", config: cfg, scores: nextScores, roundIdx: savedRoundIndex, playerIdx: savedPlayerIndex, visitHistory: nextVisits, visits: nextVisits, events: nextVisits, dartLog: nextVisits },
       };
+      if (!Number(cfg.turnTimerSec || 0) && savedRoundIndex < rounds) {
+        const portableConfig = { ...cfg, playersList: participants.map((p:any) => ({...p,id:String(p.id)})), selectedIds: participants.map((p:any)=>String(p.id)), startOrderApplied:true };
+        const last = [...lastContractTotals]; if (roundIdx === rounds - 1) last[playerIdx] = applied.visitScore;
+        progress.payload.config = portableConfig;
+        progress.resume = {version:12,route:"capital_play",mode:"capital",config:portableConfig,state:{contracts,roundIdx:savedRoundIndex,playerIdx:savedPlayerIndex,scores:nextScores,visits:nextVisits,lastContractTotals:last}};
+      }
       // Checkpoint léger : History.upsert ne stocke pas la télémétrie dérivée
       // en cours de jeu. Le calcul exhaustif ne doit se faire qu'à la fin.
       // Les impacts bruts et le nombre exact de fléchettes restent dans nextVisits.

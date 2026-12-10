@@ -85,7 +85,7 @@ export default function MolkkyPlay({ go, params, onFinish }: Props) {
   const textSoft = (theme as any)?.colors?.textSoft ?? "rgba(255,255,255,0.75)";
   const borderSoft = (theme as any)?.borderSoft ?? "rgba(255,255,255,0.10)";
 
-  const preset = String(params?.preset ?? params?.configPreset ?? "classic");
+  const preset = String(params?.rec?.resume?.mode ?? params?.preset ?? params?.configPreset ?? "classic");
 
   const headerTicker =
     (preset === "fast" ? getTicker("molkky_rapide") : null) ||
@@ -110,7 +110,7 @@ export default function MolkkyPlay({ go, params, onFinish }: Props) {
   }) as any;
 
   const [state, setState] = React.useState<MolkkyState>(() =>
-    createMolkkyState({ players: (playersParam || []).map(toMolkkyEnginePlayer), config: configParam } as any)
+    params?.snapshot || createMolkkyState({ players: (playersParam || []).map(toMolkkyEnginePlayer), config: configParam } as any)
   );
   const [historyId, setHistoryId] = React.useState<string>(() => {
     // default: engine state id
@@ -120,11 +120,12 @@ export default function MolkkyPlay({ go, params, onFinish }: Props) {
       return "";
     }
   });
-  const createdAtRef = React.useRef<number>(Date.now());
-  const bootSavedRef = React.useRef<boolean>(false);
+  const createdAtRef = React.useRef<number>(Number(params?.rec?.createdAt || state.startedAt) || Date.now());
+  const bootSavedRef = React.useRef<boolean>(!!params?.snapshot);
 
   // ✅ Resume from history (full state)
   React.useEffect(() => {
+    if (params?.snapshot) return;
     const resumeId = params?.resumeId || params?.resume || params?.id || null;
     if (!resumeId) return;
     try {

@@ -330,18 +330,20 @@ function round1(n: number) {
 }
 
 export default function ShanghaiPlay(props: Props) {
+  const restored = props.params?.snapshot;
+  const restoredRecord = props.params?.rec;
 
   const [castStatusTick, setCastStatusTick] = React.useState(0);
   React.useEffect(() => subscribeGoogleCastStatus(() => setCastStatusTick((n) => n + 1)), []);
   const matchIdRef = React.useRef<string>(
-    ((props as any)?.params as any)?.matchId ?? `shanghai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    restoredRecord?.id ?? ((props as any)?.params as any)?.matchId ?? `shanghai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   );
   const matchStartAtRef = React.useRef<number>(
-    Number((props as any)?.params?.createdAt) || Date.now()
+    Number(restoredRecord?.createdAt || (props as any)?.params?.createdAt) || Date.now()
   );
   const autosaveLastSigRef = React.useRef("");
   const autosaveIdleRef = React.useRef<any>(null);
-  const visitHistoryRef = React.useRef<any[]>([]);
+  const visitHistoryRef = React.useRef<any[]>(restored?.visits || []);
   useFullscreenPlay();
   const { isLandscapeTablet } = useViewport({ tabletMinWidth: 900 });
 
@@ -351,12 +353,12 @@ export default function ShanghaiPlay(props: Props) {
   const cfg: ShanghaiConfig | null =
     (props as any)?.config || (props as any)?.params?.config || null;
 
-  const players = (cfg?.players || []).map((p) => ({
+  const players = React.useMemo(() => (cfg?.players || []).map((p) => ({
     id: String(p.id),
     name: p.name || "Joueur",
     avatarDataUrl: p.avatarDataUrl ?? null,
     isBot: !!p.isBot,
-  }));
+  })), [cfg?.players]);
 
   const maxRounds = clampRounds(cfg?.maxRounds ?? 20);
   const winRule: ShanghaiConfig["winRule"] =
@@ -383,13 +385,14 @@ export default function ShanghaiPlay(props: Props) {
     ? players
     : [{ id: "p1", name: "Joueur", avatarDataUrl: null }];
 
-  const [round, setRound] = React.useState(1);
-  const [turn, setTurn] = React.useState(0);
+  const [round, setRound] = React.useState<number>(restored?.round ?? 1);
+  const [turn, setTurn] = React.useState<number>(restored?.turn ?? 0);
 
-  const [currentThrow, setCurrentThrow] = React.useState<UIDart[]>([]);
-  const [multiplier, setMultiplier] = React.useState<1 | 2 | 3>(1);
+  const [currentThrow, setCurrentThrow] = React.useState<UIDart[]>(restored?.currentThrow || []);
+  const [multiplier, setMultiplier] = React.useState<1 | 2 | 3>(restored?.multiplier ?? 1);
 
   const [scores, setScores] = React.useState<Record<string, number>>(() => {
+    if (restored?.scores) return restored.scores;
     const m: Record<string, number> = {};
     for (const p of safePlayers) m[p.id] = 0;
     return m;
@@ -398,14 +401,15 @@ export default function ShanghaiPlay(props: Props) {
   const [lastThrowsById, setLastThrowsById] = React.useState<
     Record<string, UIDart[]>
   >(() => {
+    if (restored?.lastThrowsById) return restored.lastThrowsById;
     const m: Record<string, UIDart[]> = {};
     for (const p of safePlayers) m[p.id] = [];
     return m;
   });
 
   // ✅ STATS SHANGHAI — refs synchrones (IMPORTANT)
-  const hitsByIdRef = React.useRef<Record<string, Record<number, HitCounts>>>({});
-  const scoreTimelineByIdRef = React.useRef<Record<string, number[]>>({});
+  const hitsByIdRef = React.useRef<Record<string, Record<number, HitCounts>>>(restored?.hitsById || {});
+  const scoreTimelineByIdRef = React.useRef<Record<string, number[]>>(restored?.scoreTimelineById || {});
 
   const [showInfo, setShowInfo] = React.useState(false);
   const [endData, setEndData] = React.useState<EndData | null>(null);
@@ -428,9 +432,10 @@ export default function ShanghaiPlay(props: Props) {
         });
         if (sig === autosaveLastSigRef.current) return;
         autosaveLastSigRef.current = sig;
-        void History.upsert(match as any);
+        void History.upsert(match as any).catch(() => { if (autosaveLastSigRef.current === sig) autosaveLastSigRef.current = ""; });
       } catch {}
     };
+    const immediate = window.setTimeout(flush, 400);
     const t = window.setInterval(() => {
       const ric = (window as any)?.requestIdleCallback;
       if (typeof ric === "function") {
@@ -443,6 +448,7 @@ export default function ShanghaiPlay(props: Props) {
       }
     }, 8000);
     return () => {
+      window.clearTimeout(immediate);
       window.clearInterval(t);
       const cancelIdle = (window as any)?.cancelIdleCallback;
       if (autosaveIdleRef.current && typeof cancelIdle === "function") {
@@ -635,13 +641,16 @@ export default function ShanghaiPlay(props: Props) {
     };
   }, []);
 
-  const goShanghaiConfig = React.useCallback(() => {
+  const latestShanghaiExit = React.useRef<() => void>(() => {});
+  latestShanghaiExit.current = () => {
     // ✅ Navigation robuste: on privilégie le "go" passé directement par App.tsx
     const go = (props as any)?.go ?? (props as any)?.params?.go;
     try {
       const createdAt = matchStartAtRef.current;
-      const match = buildMatchPayload(null, "points", createdAt, false, [], "in_progress");
-      void History.upsert(match as any);
+      if (!endDataRef.current) {
+        const match = buildMatchPayload(null, "points", createdAt, false, [], "in_progress");
+        void History.upsert(match as any).catch(console.warn);
+      }
     } catch {}
 
     if (typeof go === "function") {
@@ -667,7 +676,8 @@ export default function ShanghaiPlay(props: Props) {
     try {
       window.history.back();
     } catch {}
-  }, [props]);
+  };
+  const goShanghaiConfig = React.useCallback(() => latestShanghaiExit.current(), []);
 
   React.useEffect(() => {
     try {
@@ -958,6 +968,7 @@ export default function ShanghaiPlay(props: Props) {
 
       winnerId,
       summary,
+      resume: status === "in_progress" ? { version: 12, route: "shanghai_play", mode: "shanghai", config: { ...cfg, players: safePlayers, maxRounds, targetOrderMode, targetOrder: targetOrderRef.current }, state: { round, turn, currentThrow, multiplier, scores, lastThrowsById, hitsById: hitsByIdRef.current, scoreTimelineById: scoreTimelineByIdRef.current, visits: visitHistoryRef.current.slice() } } : undefined,
 
       payload: {
         mode: "shanghai",
@@ -969,6 +980,7 @@ export default function ShanghaiPlay(props: Props) {
         dartLog: visitHistoryRef.current.slice(),
         config: {
           ...(cfg as any),
+          players: safePlayers, maxRounds,
           targetOrderMode,
           targetOrder: targetOrderRef.current,
         },
@@ -1006,7 +1018,7 @@ export default function ShanghaiPlay(props: Props) {
     reason: "shanghai" | "points",
     extra?: { pid: string; add: number }
   ) {
-    const createdAt = Date.now();
+    const createdAt = matchStartAtRef.current;
     const ranked = computeRanking(extra);
 
     const top = ranked[0]?.score ?? 0;

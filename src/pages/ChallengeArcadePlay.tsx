@@ -79,10 +79,10 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
  const [assignments,setAssignments]=React.useState<Record<string,ArcadeObjective[]>>(()=>oldState.assignments||game.catalogAssignments||{});
  const [ready,setReady]=React.useState(id!=='architects-duel'||Boolean(oldState.assignments||game.catalogAssignments));
  const [ghost,setGhost]=React.useState<number[]>(()=>Array.isArray(oldState.ghost)?oldState.ghost:Array.isArray(game.catalogGhost)?game.catalogGhost:[]);
- const [zone,setZone]=React.useState<ArcadeZone>('D');
- const [arcadeExact,setArcadeExact]=React.useState(false);
- const [risk,setRisk]=React.useState<ArcadeVariant>(game.catalogVariant==='doubles'?'doubles':game.catalogVariant==='triples'?'triples':'classic');
- const [intendedSegment,setIntendedSegment]=React.useState(20);
+ const [zone,setZone]=React.useState<ArcadeZone>(oldState.zone||'D');
+ const [arcadeExact,setArcadeExact]=React.useState(!!oldState.arcadeExact);
+ const [risk,setRisk]=React.useState<ArcadeVariant>(oldState.risk||(game.catalogVariant==='doubles'?'doubles':game.catalogVariant==='triples'?'triples':'classic'));
+ const [intendedSegment,setIntendedSegment]=React.useState(Number(oldState.intendedSegment)||20);
  const [hits,setHits]=React.useState<ArcadeHit[]>(()=>normalizedLog(oldState.hits||oldState.log||restored.entries));
  const [chainEnded,setChainEnded]=React.useState(Boolean(oldState.chainEnded||game.chainEnded||(isChain&&params?.historyStatsOnly&&record?.status==='finished')));
  const [fishElapsed,setFishElapsed]=React.useState<Record<string,number>>(()=>oldState.fishElapsed||game.fishElapsed||{});
@@ -271,7 +271,8 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
    target:uniqueTarget,leaderboardTarget:uniqueTarget,objective:definition.title,rule:'arcade',visits:storedVisits,exerciseType:'arcade'};
   const log=hits.map(h=>({hit:h.zone==='BULL'?'25':h.zone==='DBULL'?'50':h.zone==='MISS'?'MISS':h.zone==='G'||h.zone==='P'?'S':h.zone,
    zone:h.zone,segment:h.segment,pid:h.pid,choice:h.choice,intendedSegment:h.intendedSegment,intendedZone:h.intendedZone}));
-  const state={hits:[...hits],log:[...hits],updatedAt:now,assignments,ghost,chainEnded,...(isFish?{fishElapsed,fishStopped}: {})};
+  const portableStandalone=!isFish&&!isChain&&!fromTrainingLab&&!onCompetitionFinish&&!params?.competitionParticipants&&!game.onlineDuelId&&!game.onlineReplayTarget&&!game.onlineBenchmark;
+  const state={hits:[...hits],log:[...hits],updatedAt:now,assignments,ghost,chainEnded,portableStandalone,zone,arcadeExact,risk,intendedSegment,...(isFish?{fishElapsed,fishStopped}: {})};
   const config={...game,...rules,...((isChain||isFish||id===IMPACT_ID||arcadeOnlineEligible(id))?{visits:storedVisits,rule:'arcade'}:{}),playerIds:ids,exerciseType:'arcade',leaderboardTarget:uniqueTarget};
   const payload={kind:'challenge',mode:'challenge',sport:'darts',status,config,state,
    entries:log,events:log,players:rows,finalPlayers:rows,summary,
@@ -280,8 +281,8 @@ export default function ChallengeArcadePlay({go,params,onCompetitionFinish}:{go:
    createdAt,updatedAt:now,finishedAt:finished?now:undefined,winnerId:topId,
    players:players.map(p=>({id:p.id,name:p.name,avatarDataUrl:p.avatar||null,isBot:p.isBot,botLevel:p.botLevel,...(p.onlineUserId?{onlineUserId:p.onlineUserId,userId:p.onlineUserId}:{})})),
    game:{mode:'challenge',exerciseType:'arcade',catalogChallengeId:id,leaderboardTarget:uniqueTarget,target:uniqueTarget,rule:'arcade',visits:storedVisits},
-   summary,payload,resume:finished?undefined:{config,state,livePayload:payload,summary}};
- },[hits.length,hits,finished,standings.map(p=>[p.player.id,p.score,p.index,p.complete].join(':')).join('|'),id,assignments,ghost,createdAt,sessionId,chainEnded,fishElapsed,fishStopped]);
+   summary,payload,resume:finished?undefined:{config,state,livePayload:payload,summary,...(portableStandalone?{version:12,route:"challenge_play"}:{})}};
+ },[hits.length,hits,finished,standings.map(p=>[p.player.id,p.score,p.index,p.complete].join(':')).join('|'),id,assignments,ghost,createdAt,sessionId,chainEnded,fishElapsed,fishStopped,zone,arcadeExact,risk,intendedSegment]);
  // Sur le moteur central History V4, la partie commencée n'apparaît pas comme terminée.
  // Debounce pour éviter un accès IndexedDB par pression ; unflush de fin est immédiat.
  const pendingSaveRef=React.useRef<{record:any;dirty:boolean}>({record:null,dirty:false});

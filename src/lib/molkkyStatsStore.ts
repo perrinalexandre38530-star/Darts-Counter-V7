@@ -8,6 +8,7 @@
 
 import type { MolkkyState } from "../pages/molkky/engine/molkkyEngine";
 import { History } from "./history";
+import { accountScopedLocalStorageKey, getAccountScopeId, getAccountLocalStorageItem, setAccountLocalStorageItem, removeAccountLocalStorageItem } from "./accountScope";
 
 export type MolkkyHistoryEntry = {
   id: string;
@@ -27,8 +28,7 @@ const LS_V2 = "dc_molkky_history_v2";
 const LS_V1 = "dc_molkky_history_v1";
 const LS_MIGRATED = "dc_molkky_history_v1_migrated_to_v2";
 
-let canonicalTimer: number | null = null;
-let canonicalPending: MolkkyHistoryEntry | null = null;
+const canonicalTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function toCanonicalMolkkyRecord(entry: MolkkyHistoryEntry): any {
   const state: any = entry?.state && typeof entry.state === "object" ? entry.state : null;
@@ -48,26 +48,16 @@ function toCanonicalMolkkyRecord(entry: MolkkyHistoryEntry): any {
     winnerId,
     summary: { ...summary, kind: "molkky", mode: entry.mode || "classic" },
     payload: { kind: "molkky", sport: "molkky", mode: entry.mode || "classic", state, players, winnerId, summary, legacy: entry.legacy },
-    resume: !entry.finished && state ? { state, mode: entry.mode || "classic" } : undefined,
+    resume: !entry.finished && state ? { state, config:state.config, route:"molkky_play", mode: entry.mode || "classic" } : undefined,
   };
 }
 
 function scheduleCanonicalMolkkyWrite(entry: MolkkyHistoryEntry) {
-  canonicalPending = entry;
-  const flush = () => {
-    const pending = canonicalPending;
-    canonicalPending = null;
-    canonicalTimer = null;
-    if (!pending) return;
-    void History.upsert(toCanonicalMolkkyRecord(pending)).catch(() => {});
-  };
-  if (entry.finished) {
-    if (canonicalTimer != null) { try { clearTimeout(canonicalTimer); } catch {} canonicalTimer = null; }
-    flush();
-    return;
-  }
-  if (canonicalTimer != null) { try { clearTimeout(canonicalTimer); } catch {} }
-  canonicalTimer = setTimeout(flush, 450) as any;
+  // Local storage is committed first. Do not lose other pending match IDs.
+  const owner=getAccountScopeId(), key=JSON.stringify([owner,entry.id]);
+  const previous=canonicalTimers.get(key);if(previous!==undefined)clearTimeout(previous);
+  const flush=()=>{canonicalTimers.delete(key);if(getAccountScopeId()!==owner)return;void History.upsert(toCanonicalMolkkyRecord(entry)).catch(()=>{});};
+  if(entry.finished)flush();else canonicalTimers.set(key,setTimeout(flush,450));
 }
 
 function safeParse(raw: string | null) {
@@ -117,23 +107,23 @@ function legacyV1ToV2(rows: any[]): MolkkyHistoryEntry[] {
 
 function ensureMigratedOnce() {
   try {
-    const migrated = localStorage.getItem(LS_MIGRATED);
+    const migrated = getAccountLocalStorageItem(LS_MIGRATED);
     if (migrated === "1") return;
 
-    const v2Raw = localStorage.getItem(LS_V2);
+    const v2Raw = getAccountLocalStorageItem(LS_V2);
     const v2Parsed = safeParse(v2Raw);
     const v2Has = Array.isArray(v2Parsed) && v2Parsed.length > 0;
 
-    const v1Raw = localStorage.getItem(LS_V1);
+    const v1Raw = getAccountLocalStorageItem(LS_V1);
     const v1Parsed = safeParse(v1Raw);
     const v1Has = Array.isArray(v1Parsed) && v1Parsed.length > 0;
 
     if (!v2Has && v1Has) {
       const converted = legacyV1ToV2(v1Parsed);
-      localStorage.setItem(LS_V2, JSON.stringify(converted));
+      setAccountLocalStorageItem(LS_V2, JSON.stringify(converted));
     }
 
-    localStorage.setItem(LS_MIGRATED, "1");
+    setAccountLocalStorageItem(LS_MIGRATED, "1");
   } catch {
     // ignore
   }
@@ -141,7 +131,7 @@ function ensureMigratedOnce() {
 
 export function loadMolkkyHistory(): MolkkyHistoryEntry[] {
   ensureMigratedOnce();
-  const parsed = safeParse(localStorage.getItem(LS_V2));
+  const parsed = safeParse(getAccountLocalStorageItem(LS_V2));
   const arr = Array.isArray(parsed) ? parsed : [];
   return arr
     .map((x: any) => {
@@ -199,7 +189,7 @@ export function saveMolkkyHistoryEntry(entry: MolkkyHistoryEntry) {
 
   // keep chronological order by createdAt
   all.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  localStorage.setItem(LS_V2, JSON.stringify(all));
+  localStorage.setItem(accountScopedLocalStorageKey(LS_V2), JSON.stringify(all));
   scheduleCanonicalMolkkyWrite(next);
 }
 
@@ -208,7 +198,7 @@ export function saveMolkkyHistory(history: MolkkyHistoryEntry[]) {
   const before = loadMolkkyHistory();
   const arr = Array.isArray(history) ? history : [];
   const safe = arr.filter((x: any) => x && x.id && (x.sport === "molkky" || x.kind === "molkky"));
-  localStorage.setItem(LS_V2, JSON.stringify(safe));
+  localStorage.setItem(accountScopedLocalStorageKey(LS_V2), JSON.stringify(safe));
 
   const keep = new Set(safe.map((x: any) => String(x.id)));
   const removed = before.filter((x) => !keep.has(String(x.id)));
@@ -218,7 +208,7 @@ export function saveMolkkyHistory(history: MolkkyHistoryEntry[]) {
 
 export function clearMolkkyHistory() {
   const before = loadMolkkyHistory();
-  localStorage.removeItem(LS_V2);
+  removeAccountLocalStorageItem(LS_V2);
   for (const row of before) void History.remove(String(row.id)).catch(() => {});
 }
 

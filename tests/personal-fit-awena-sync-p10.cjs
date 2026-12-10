@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
 const {webcrypto}=require('node:crypto');
-const sources=['historyLiveSyncPolicy','recoverTop10Morpion','morpionEngine','morpionMatchFormat','gameSlotStorage','gameSlotAccountSync'];
+const sources=['challengeArcadeCatalog','consolidatedResumePolicy','historyLiveSyncPolicy','recoverTop10Morpion','morpionEngine','morpionMatchFormat','gameSlotStorage','gameSlotAccountSync'];
 const compile=f=>ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const code=Object.fromEntries(sources.map(n=>['./'+n,compile(`src/lib/${n}.ts`)]));code['../games/dartsWave61']=compile('src/games/dartsWave61.ts');
 const server=new Map();let seq=0,writes=0;

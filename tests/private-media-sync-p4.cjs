@@ -7,7 +7,7 @@ function load(path, imports, globals={}) {
  const exports={};
  const result=ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
  assert.equal(result.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,path);
- vm.runInNewContext(result.outputText,{exports,require:imports,console,Date,JSON,Map,Set,Event,CustomEvent,atob,Uint8Array,crypto:crypto.webcrypto,...globals});
+ vm.runInNewContext(result.outputText,{exports,require:imports,console,Date,JSON,Map,Set,Event,CustomEvent,atob,Uint8Array,crypto:crypto.webcrypto,Blob,...globals});
  return exports;
 }
 const policy=load('src/lib/privateMediaSyncPolicy.ts',()=>{});
@@ -25,7 +25,7 @@ assert.equal(policy.validPrivateMediaDataUrl('data:image/png;base64,'+'A'.repeat
 const mk=(bytes,rev)=>{const bin=Buffer.from(bytes);return {data_url:'data:image/png;base64,'+bin.toString('base64'),sha256:crypto.createHash('sha256').update(bin).digest('hex'),revision_ms:rev};};
 const local=new Map(), remote=new Map();let owner='owner-a', pushes=0,pulls=0,reads=0,bodySizes=[];
 const idx=(id,key)=>`${id}:${key}`;
-const setLocal=(key,row,id=owner)=>local.set(idx(id,key),{...row,ownerUserId:id});
+const setLocal=(key,row,id=owner)=>local.set(idx(id,key),{...row,ownerUserId:id,blob:new Blob([Buffer.from(row.data_url.split(",")[1],"base64")]),byteLength:Buffer.from(row.data_url.split(",")[1],"base64").length});
 const setRemote=(key,row,id=owner)=>remote.set(idx(id,key),{...row,media_key:key});
 const getLocal=(key,id=owner)=>local.get(idx(id,key));
 const supabase={auth:{getSession:async()=>({data:{session:{user:{id:owner}}}})},from:()=>({select:()=>({eq:(_,id)=>({limit:async()=>{reads++;return {data:[...remote].filter(([key])=>key.startsWith(id+':')).map(([,row])=>row)}}})})}),rpc:async(name,args)=>{
@@ -62,6 +62,10 @@ const sync=load('src/lib/privateMediaSync.ts',name=>{
  assert.equal(getLocal('profile_avatar:two').sha256,b.sha256);assert.equal(pulls,1);
  setLocal('profile_avatar:two',a);
  assert.equal(await sync.reconcilePrivateMediaKey('profile_avatar:two',true),b.data_url);assert.equal(pushes,2);
+ // A dangling metadata reference is not proof of local pixels.
+ getLocal('profile_avatar:two').blob=new Blob([]);
+ assert.equal(await sync.reconcilePrivateMediaKey('profile_avatar:two',true),b.data_url);
+ assert.ok(getLocal('profile_avatar:two').blob.size>0);
  const count=pushes; owner='owner-b';
  assert.equal(await sync.reconcilePrivateMediaKey('profile_avatar:one',true),'');assert.equal(pushes,count);
  assert.equal(await sync.reconcilePrivateMediaKey('user_image:unscoped',true),'');

@@ -53,10 +53,10 @@ type ComputeOptions = {
   opponentLabel?: string;
 };
 
-export function useCricketStatsRecorder(initialLegId: string) {
-  const eventsRef = React.useRef<CricketDartEvent[]>([]);
+export function useCricketStatsRecorder(initialLegId: string, initialEvents: CricketDartEvent[] = [], initialStartedAt?: number) {
+  const eventsRef = React.useRef<CricketDartEvent[]>(initialEvents);
   const legIdRef = React.useRef<string>(initialLegId);
-  const startedAtRef = React.useRef<number>(Date.now());
+  const startedAtRef = React.useRef<number>(initialStartedAt || Date.now());
 
   // À appeler quand tu démarres une NOUVELLE manche
   const resetLeg = (newLegId: string) => {

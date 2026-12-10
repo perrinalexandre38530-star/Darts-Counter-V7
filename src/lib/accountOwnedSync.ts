@@ -834,7 +834,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
 
   // P8 bis uses a distinct per-match document. No live record enters P6 stats.
   const liveAllowed = () => !stopped && !tableUnavailable && !remotePaused() && getAccountScopeId()===userId && getStorageUser()===userId && !readAuthoritativeRestorePending(userId);
-  const liveApplyAllowed = () => liveAllowed() && ["home","games","gameSelect","stats","statsHub"].includes(String((window as any).__mscActiveTab || ""));
+  const liveApplyAllowed = () => liveAllowed() && ["home","games","gameSelect","stats","statsHub","settings","history"].includes(String((window as any).__mscActiveTab || ""));
   const readLocalLive = async (id:string) => {
     if(!liveAllowed())throw Error("P8B_SCOPE_CHANGED");
     const local=await readAccountLiveCheckpoint(id,liveAllowed);
@@ -888,7 +888,8 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       if(!liveAllowed())return;
       for(const row of await History.listInProgress())if(isGlobalLiveCandidate(row)&&!ids.has(String(row.id)))ids.set(String(row.id),0);
       for(const [id,revision] of ids){if(!liveAllowed())return;await p8b.sync(id,revision);}
-    })().catch(error=>console.warn("[p8b-refresh]",error)).finally(()=>{p8bRefresh=null;});return p8bRefresh;
+      if(liveAllowed())emitStatus({state:"live-observed",type:LIVE_HISTORY_DOCUMENT,id:"index",userId,at:Date.now()});
+    })().catch(error=>{if(liveAllowed())emitStatus({state:"live-pending",type:LIVE_HISTORY_DOCUMENT,id:"index",userId,error:String(error?.message||error)});console.warn("[p8b-refresh]",error);}).finally(()=>{p8bRefresh=null;});return p8bRefresh;
   };
 
   const slotsAllowed=()=>liveAllowed();

@@ -72,7 +72,7 @@ export function createGameSlotSync(owner:string,transport:SlotTransport,allowed:
  }
  async function sync(key:string){if(ok()&&isGameSlotKey(key)){const id=await gameSlotId(key);if(ok())await syncId(id,key);}}
  function all(){if(!ok())return Promise.resolve();if(cycle)return cycle;
-  cycle=(async()=>{migrate();const index=await transport.index();if(!ok())return;const local=new Map<string,string>();for(const key of listGameSlots(owner)){if(!ok())return;local.set(await gameSlotId(key),key);}const remote=new Map(index.map(r=>[r.document_id,r.client_updated_at]));for(const id of new Set([...local.keys(),...remote.keys()])){if(!ok())return;await syncId(id,local.get(id),remote.get(id)??0);}})().catch(e=>console.warn("[p9-slot-index]",e?.message||e)).finally(()=>{cycle=null;});return cycle;
+  cycle=(async()=>{migrate();const index=await transport.index();if(!ok())return;const local=new Map<string,string>();for(const key of listGameSlots(owner)){if(!ok())return;local.set(await gameSlotId(key),key);}const remote=new Map(index.map(r=>[r.document_id,r.client_updated_at]));for(const id of new Set([...local.keys(),...remote.keys()])){if(!ok())return;await syncId(id,local.get(id),remote.get(id)??0);}if(ok())status("index","observed");})().catch(e=>{if(ok())status("index","pending",String(e?.message||e));console.warn("[p9-slot-index]",e?.message||e);}).finally(()=>{cycle=null;});return cycle;
  }
  return {sync,syncId,all,stop(){stopped=true;seen.clear();retry.clear();for(const k of conflicts.keys())if(JSON.parse(k)[0]===owner){conflicts.delete(k);choices.delete(k);}announce();}};
 }

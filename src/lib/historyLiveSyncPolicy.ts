@@ -1,3 +1,4 @@
+import { P12_LIVE_KINDS, validP12Resume, validP12Arcade } from "./consolidatedResumePolicy";
 import { DARTS_WAVE_61 } from "../games/dartsWave61";
 import { recoverTop10, recoverMorpion } from "./recoverTop10Morpion";
 // P8 bis: a live checkpoint is a whole game snapshot, never a finished match.
@@ -22,11 +23,13 @@ const STATE_LIVE = new Set(["castle","gotcha","hare_hounds","pendu","menteur","c
 const obj = (v:any) => !!v && typeof v === "object" && !Array.isArray(v);
 export function isGlobalLiveCandidate(row:any):boolean {
   const kind=String(row?.kind||"");
-  return LEGACY_LIVE.has(kind)||STATE_LIVE.has(kind)||kind==="top_10"||kind==="tic_tac_toe"||(row?.resume?.mode==="wave61"&&WAVE_LIVE.has(kind));
+  return P12_LIVE_KINDS.has(kind)||LEGACY_LIVE.has(kind)||STATE_LIVE.has(kind)||kind==="top_10"||kind==="tic_tac_toe"||(row?.resume?.mode==="wave61"&&WAVE_LIVE.has(kind));
 }
 function validGlobalState(row:any):boolean {
   const r=row.resume, kind=String(row.kind), s=r.state;
   if(!obj(r.config))return false;
+  if(P12_LIVE_KINDS.has(kind))return validP12Resume(row);
+  if(kind==="challenge"&&r.config.exerciseType==="arcade")return validP12Arcade(row);
   if(kind==="top_10")return !!recoverTop10(row);
   if(kind==="tic_tac_toe")return !!recoverMorpion(row);
   if(!obj(s)||!Object.keys(s).length||s.phase==="finished"||s.finished===true||s.finishedAt||s.winnerId&&s.phase!=="round_result")return false;
@@ -42,7 +45,7 @@ export function liveRecord(row: any, critical?: any): any | null {
   if (!row || row.status !== "in_progress" || row.deleted || row.winnerId || row.finishedAt || row.summary?.finished || row.summary?.result?.finished || row.resume?.state?.finished || row.conflictOf) return null;
   const id = String(row.id || ""), kind = String(row.kind || "");
   if (!id || id.length > 180 || !isGlobalLiveCandidate(row)) return null;
-  const resume = row.resume;
+  const resume = kind==="molkky"&&row.resume?.state?.config&&!row.resume?.route ? {...row.resume,config:row.resume.state.config,route:"molkky_play"} : row.resume;
   if ((row.matchId && String(row.matchId)!==id) || !obj(resume)) return null;
   const record: any = { ...row, id, matchId: id, resume: { ...resume } };
   for (const k of ["payload", "payloadCompressed", "canonicalHistory", "schemaVersion", "__mssLiveImportedAt", "decoded", "compact", "compactBytes"]) delete record[k];
@@ -59,7 +62,7 @@ export function liveRecord(row: any, critical?: any): any | null {
     if (!resume.config || !resume.state || typeof resume.state !== "object") return null;
   } else if(!validGlobalState(record)) return null;
   // Remote records must only target their audited route. Wave61 uses a shared route.
-  const expectedRoute=resume.mode==="wave61"?"wave61_play":kind==="challenge"?"challenge_play":`${kind}_play`;
+  const expectedRoute=kind==="cricket"?"cricket":resume.mode==="wave61"?"wave61_play":kind==="challenge"?"challenge_play":`${kind}_play`;
   if(!LEGACY_LIVE.has(kind)&&resume.route&&resume.route!==expectedRoute)return null;
   if (!Number.isFinite(Number(record.updatedAt)) || Number(record.updatedAt) <= 0) return null;
   return JSON.parse(stableLiveJSON(record));

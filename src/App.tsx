@@ -7037,7 +7037,7 @@ case "babyfoot_team_edit":
           );
           break;
         }
-        page = <ShanghaiPlay store={store} go={go} config={cfg} onFinish={(m: any) => pushHistory(enrichOnlineMatchForHistory(m, "shanghai", routeParams))} />;
+        page = <ShanghaiPlay store={store} go={go} config={cfg} params={routeParams} onFinish={(m: any) => pushHistory(enrichOnlineMatchForHistory(m, "shanghai", routeParams))} />;
         break;
       }
 

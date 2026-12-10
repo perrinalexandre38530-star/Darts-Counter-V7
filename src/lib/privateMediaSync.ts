@@ -47,7 +47,7 @@ async function localVersion(owner:string,key:string):Promise<MediaVersion|null> 
   const revision_ms = await getMediaVaultV2RefRevision(key,owner);
   // Bundled images are already available on every device; do not mirror them.
   const bundled = /^(?:\.\/)?\/?(?:assets|images)\//i.test(String(asset?.sourceUrl || ""));
-  return asset?.ownerUserId===owner && revision_ms && !bundled ? {sha256:asset.sha256,revision_ms} : null;
+  return asset?.ownerUserId===owner && revision_ms && !bundled && asset.blob instanceof Blob && asset.blob.size>0 && asset.blob.size===asset.byteLength ? {sha256:asset.sha256,revision_ms} : null;
 }
 async function imageHash(url:string) {
   const raw=atob(url.slice(url.indexOf(',')+1));

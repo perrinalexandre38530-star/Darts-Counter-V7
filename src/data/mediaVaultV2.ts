@@ -289,7 +289,7 @@ export async function putMediaVaultV2DataUrl(input: {
     byteLength: parsed.bytes.byteLength,
     createdAt: Number(existing?.createdAt || updatedAt) || updatedAt,
     updatedAt: Math.max(Number(existing?.updatedAt || 0), updatedAt),
-    blob: existing?.blob instanceof Blob && Number(existing?.byteLength || 0) === parsed.bytes.byteLength
+    blob: existing?.blob instanceof Blob && existing.blob.size === parsed.bytes.byteLength && Number(existing?.byteLength || 0) === parsed.bytes.byteLength
       ? existing.blob
       : new Blob([parsed.bytes], { type: parsed.mime }),
     sourceUrl: cleanString(input.sourceUrl || existing?.sourceUrl) || null,
