@@ -1,6 +1,8 @@
 // @ts-nocheck
 import React from "react";
 import { History } from "../lib/history";
+import { projectLinkedPlayers } from "../lib/tournaments/playerLinkMapping";
+import { x01LinkedSummary } from "../lib/tournaments/linkedX01Summary";
 import { computeDescentStats } from "../lib/tournaments/descentStats";
 import { getTournamentLocal, listMatchesForTournamentLocal } from "../lib/tournaments/storeLocal";
 import type { Tournament, TournamentMatch } from "../lib/tournaments/types";
@@ -207,8 +209,8 @@ function Avatar({ name, avatarUrl, size = 56 }: any) {
   return <div style={{ width: size, height: size, borderRadius: 999, overflow: "hidden", border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.06)", display: "grid", placeItems: "center" }}>{avatarUrl ? <img src={avatarUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <div style={{ fontWeight: 950 }}>{getInitials(name)}</div>}</div>;
 }
 
-function PlayerHeader({ player, score, winner }: any) {
-  return <div style={{ flex: 1, minWidth: 0, borderRadius: 18, padding: 14, border: winner ? "1px solid rgba(127,226,169,0.45)" : "1px solid rgba(255,255,255,0.10)", background: winner ? "linear-gradient(180deg, rgba(127,226,169,0.18), rgba(255,255,255,0.04))" : "linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.03))" }}><div style={{ display: "grid", justifyItems: "center", gap: 6, textAlign: "center" }}><Avatar name={player?.name} avatarUrl={player?.avatarDataUrl || player?.avatar || player?.avatarUrl || null} size={68} /><div style={{ fontWeight: 950, fontSize: 12, lineHeight: 1.15 }}>{player?.name || "Joueur"}</div><div style={{ fontSize: 31, fontWeight: 1000, color: winner ? "#7fe2a9" : "#fff" }}>{score ?? "–"}</div></div></div>;
+function PlayerHeader({ player, score, winner, sourceName }: any) {
+  return <div style={{ flex: 1, minWidth: 0, borderRadius: 18, padding: 14, border: winner ? "1px solid rgba(127,226,169,0.45)" : "1px solid rgba(255,255,255,0.10)", background: winner ? "linear-gradient(180deg, rgba(127,226,169,0.18), rgba(255,255,255,0.04))" : "linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.03))" }}><div style={{ display: "grid", justifyItems: "center", gap: 6, textAlign: "center" }}><Avatar name={player?.name} avatarUrl={player?.avatarDataUrl || player?.avatar || player?.avatarUrl || null} size={68} /><div style={{ fontWeight: 950, fontSize: 12, lineHeight: 1.15 }}>{player?.name || "Joueur"}</div>{sourceName && String(sourceName).trim()!==String(player?.name||"").trim()?<small style={{fontSize:10,opacity:.7}}>{sourceName}</small>:null}<div style={{ fontSize: 31, fontWeight: 1000, color: winner ? "#7fe2a9" : "#fff" }}>{score ?? "–"}</div></div></div>;
 }
 
 function StatsBlock({ title, player, stats }: any) {
@@ -548,6 +550,15 @@ export default function TournamentMatchResult({ go, params }: any) {
         const m = (ms || []).find((x: any) => String(x?.id || "") === matchId) || null;
         let rec = null;
         if (historyMatchId) { try { rec = await (History as any)?.get?.(historyMatchId); } catch {} }
+        const mapping = m?.resultData?.meta?.playerMapping;
+        if (rec && Array.isArray(mapping) && mapping.length===2) {
+          try {
+            const [a,b]=mapping;
+            const name=(id:any)=>t?.players?.find((p:any)=>String(p.id)===String(id))?.name||"Joueur";
+            const projected=projectLinkedPlayers(rec,a.sourceId,b.sourceId,a.targetId,b.targetId,name(a.targetId),name(b.targetId));
+            rec={...projected,summary:x01LinkedSummary(projected)};
+          } catch { rec=m?.resultData||null; }
+        }
         if (alive) {
           setTour((t as any) || null);
           setTm((m as any) || null);
@@ -583,8 +594,8 @@ export default function TournamentMatchResult({ go, params }: any) {
     return out;
   }, [tour, record]);
 
-  const scoreInfo = React.useMemo(() => extractTournamentScore(record, aId, bId) || extractTournamentScore(tm, aId, bId), [record, tm, aId, bId]);
-  const winnerId = String(record?.winnerId || tm?.winnerId || record?.summary?.winnerId || "");
+  const scoreInfo = React.useMemo(() => extractTournamentScore(tm, aId, bId) || extractTournamentScore(record, aId, bId), [record, tm, aId, bId]);
+  const winnerId = String(tm?.winnerId || record?.winnerId || record?.summary?.winnerId || "");
   const bestOf = Number((tour as any)?.game?.rules?.bestOf ?? (tour as any)?.game?.bestOf ?? (tour as any)?.rules?.bestOf ?? (tour as any)?.bestOf ?? 1) || 1;
   const phaseLabel = String(params?.phaseLabel || "");
   const sets = React.useMemo(() => normalizeSets(record, aId, bId), [record, aId, bId]);
@@ -613,7 +624,7 @@ export default function TournamentMatchResult({ go, params }: any) {
   if (loading) return <div style={{ minHeight: "100vh", padding: 16, background: "#05070c", color: "#fff" }}>Chargement…</div>;
   if (!tm) return <div style={{ minHeight: "100vh", padding: 16, background: "#05070c", color: "#fff" }}><button onClick={() => go("tournament_view", { id: tournamentId })} style={{ borderRadius: 999, padding: "8px 12px", border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.06)", color: "#fff", cursor: "pointer" }}>← Retour tournoi</button><div style={{ marginTop: 16, fontWeight: 950 }}>Match introuvable</div></div>;
 
-  return <div style={{ minHeight: "100vh", padding: 16, paddingBottom: 96, background: "radial-gradient(circle at top, rgba(255,207,87,0.10), rgba(5,7,12,0) 42%), linear-gradient(180deg, rgba(10,10,14,0.98), rgba(5,7,12,1))", color: "#fff" }}><div style={{ display: "grid", gridTemplateColumns: "40px 1fr 40px", alignItems: "center", gap: 10 }}><button onClick={() => go("tournament_view", { id: tournamentId })} style={{ width: 40, height: 40, borderRadius: 999, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.05)", color: THEME, cursor: "pointer", fontWeight: 950 }}>←</button><div style={{ textAlign: "center" }}><div style={{ fontWeight: 1000, fontSize: 18, color: THEME }}>Détail du match</div><div style={{ fontSize: 12, opacity: 0.76 }}>{fmtDate(record?.updatedAt || tm?.updatedAt)}</div>{!record ? <div style={{ fontSize: 11, opacity: 0.62, marginTop: 4 }}>Historique détaillé indisponible pour ce match — affichage du résumé tournoi.</div> : null}</div><div /></div><div style={{ marginTop: 14, borderRadius: 22, border: "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(180deg, rgba(20,20,26,0.96), rgba(10,10,14,0.98))", padding: 16, boxShadow: "0 20px 46px rgba(0,0,0,0.45)" }}><div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 12, alignItems: "center" }}><PlayerHeader player={playersById[aId]} score={scoreInfo?.a} winner={winnerId === aId} /><div style={{ width: 56, height: 56, borderRadius: 999, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.05)", display: "grid", placeItems: "center", fontWeight: 1000 }}>VS</div><PlayerHeader player={playersById[bId]} score={scoreInfo?.b} winner={winnerId === bId} /></div><div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 10 }}><StatTile label="Format" value={`BO${bestOf}`} accent="#4fb4ff" /><StatTile label="Phase" value={phaseLabel || "—"} accent="#4fb4ff" /><StatTile label="Score final" value={scoreInfo ? `${scoreInfo.a} - ${scoreInfo.b}` : "—"} accent={THEME} /><StatTile label="Vainqueur" value={winnerId ? (playersById?.[winnerId]?.name || "—") : "—"} accent="#7fe2a9" /></div></div><div style={{ marginTop: 14, borderRadius: 22, border: "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(180deg, rgba(20,20,26,0.96), rgba(10,10,14,0.98))", padding: 16 }}>
+  return <div style={{ minHeight: "100vh", padding: 16, paddingBottom: 96, background: "radial-gradient(circle at top, rgba(255,207,87,0.10), rgba(5,7,12,0) 42%), linear-gradient(180deg, rgba(10,10,14,0.98), rgba(5,7,12,1))", color: "#fff" }}><div style={{ display: "grid", gridTemplateColumns: "40px 1fr 40px", alignItems: "center", gap: 10 }}><button onClick={() => go("tournament_view", { id: tournamentId })} style={{ width: 40, height: 40, borderRadius: 999, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.05)", color: THEME, cursor: "pointer", fontWeight: 950 }}>←</button><div style={{ textAlign: "center" }}><div style={{ fontWeight: 1000, fontSize: 18, color: THEME }}>Détail du match</div><div style={{ fontSize: 12, opacity: 0.76 }}>{fmtDate(record?.updatedAt || tm?.updatedAt)}</div>{!record ? <div style={{ fontSize: 11, opacity: 0.62, marginTop: 4 }}>Historique détaillé indisponible pour ce match — affichage du résumé tournoi.</div> : null}</div><div /></div><div style={{ marginTop: 14, borderRadius: 22, border: "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(180deg, rgba(20,20,26,0.96), rgba(10,10,14,0.98))", padding: 16, boxShadow: "0 20px 46px rgba(0,0,0,0.45)" }}><div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 12, alignItems: "center" }}><PlayerHeader sourceName={tm?.resultData?.meta?.playerMapping?.find((p:any)=>String(p.targetId)===aId)?.sourceName} player={playersById[aId]} score={scoreInfo?.a} winner={winnerId === aId} /><div style={{ width: 56, height: 56, borderRadius: 999, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.05)", display: "grid", placeItems: "center", fontWeight: 1000 }}>VS</div><PlayerHeader sourceName={tm?.resultData?.meta?.playerMapping?.find((p:any)=>String(p.targetId)===bId)?.sourceName} player={playersById[bId]} score={scoreInfo?.b} winner={winnerId === bId} /></div><div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 10 }}><StatTile label="Format" value={`BO${bestOf}`} accent="#4fb4ff" /><StatTile label="Phase" value={phaseLabel || "—"} accent="#4fb4ff" /><StatTile label="Score final" value={scoreInfo ? `${scoreInfo.a} - ${scoreInfo.b}` : "—"} accent={THEME} /><StatTile label="Vainqueur" value={winnerId ? (playersById?.[winnerId]?.name || "—") : "—"} accent="#7fe2a9" /></div></div><div style={{ marginTop: 14, borderRadius: 22, border: "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(180deg, rgba(20,20,26,0.96), rgba(10,10,14,0.98))", padding: 16 }}>
         <div style={{ fontWeight: 1000, color: THEME, marginBottom: 10 }}>Stats globales du match</div>
         <div style={{ borderRadius: 16, border: "1px solid rgba(255,255,255,0.10)", background: "rgba(255,255,255,0.03)", padding: 12, display: "grid", gap: 8 }}>
           <CompareStatRow label="AVG3D" left={leftGlobal?.avg3 ?? "—"} right={rightGlobal?.avg3 ?? "—"} leftAccent="#7fe2a9" rightAccent="#7fe2a9" />

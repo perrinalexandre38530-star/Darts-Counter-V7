@@ -80,6 +80,7 @@ import { History } from "../lib/history";
 import { readSavedX01Score, parseNativeMatchPack } from "../lib/tournaments/nativeMatchImport";
 import { canLinkFixture, blockedHistoryIds, assertRelinkScore, replaceFixtureHistoryLinks } from "../lib/tournaments/relinkPolicy";
 import { isNonPlayedCompetitionHistory, legacyLinkedOriginalId } from "../lib/tournaments/competitionHistoryPolicy";
+import { projectLinkedPlayers } from "../lib/tournaments/playerLinkMapping";
 import { x01LinkedSummary } from "../lib/tournaments/linkedX01Summary";
 import { listCanonicalHistoryV4 } from "../lib/historyV4";
 import ArchiveMatchPicker from "../components/matchConnect/ArchiveMatchPicker";
@@ -2180,6 +2181,10 @@ export default function TournamentView({ store, go, id, sharedEntry = false }: P
   const [attachOpen, setAttachOpen] = React.useState(false);
   const [attachLoading, setAttachLoading] = React.useState(false);
   const [attachRows, setAttachRows] = React.useState<any[]>([]);
+  const [attachSourceA, setAttachSourceA] = React.useState("");
+  const [attachConfirmed, setAttachConfirmed] = React.useState(false);
+  const [attachImported, setAttachImported] = React.useState<any>(null);
+  const [attachAllPlayers, setAttachAllPlayers] = React.useState(false);
   const [attachSelected, setAttachSelected] = React.useState<Record<string, boolean>>({});
   const [attachTargetMatch, setAttachTargetMatch] = React.useState<any | null>(null);
   const [attachError, setAttachError] = React.useState<string>("");
@@ -4703,6 +4708,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     setAttachError("");
     setAttachInfo("");
     setAttachSelected({});
+    setAttachSourceA(""); setAttachConfirmed(false); setAttachImported(null); setAttachAllPlayers(false);
     try {
       const linkedIds = blockedHistoryIds(safeMatches, linkedHistoryMatches || [], scopedMatch);
       const api: any = History as any;
@@ -4712,9 +4718,10 @@ async function createSyntheticHistoryForSimulation(args: any) {
         .filter((r: any) => !linkedIds.has(getHistoryRowId(r)))
         .filter((r: any) => getHistoryRowStatus(r) === "finished")
         .filter((r: any) => isHistoryCompatibleWithTournament(r, tour))
-        .filter((r: any) => historyHasBothPlayers(r))
+        .filter((r: any) => historyHasBothPlayers(r) || (scopedMatch && getHistoryMode(r) === "x01" && getHistoryPlayers(r).length === 2))
         .map((r: any) => ({
           ...r,
+          __samePlayers: historyHasBothPlayers(r),
           __historyId: getHistoryRowId(r),
           __mode: getHistoryLinkedDisplayMode(r) || String((tour as any)?.game?.mode || "match"),
           __time: getHistoryRowTime(r),
@@ -4725,13 +4732,13 @@ async function createSyntheticHistoryForSimulation(args: any) {
           if (!isLeagueMulti) return true;
           return Number(r.__rankingCount || 0) >= 2 || Number(r.__playersCount || 0) >= 2;
         })
-        .sort((a: any, b: any) => Number(b.__time || 0) - Number(a.__time || 0))
+        .sort((a: any, b: any) => Number(b.__samePlayers) - Number(a.__samePlayers) || Number(b.__time || 0) - Number(a.__time || 0))
         .slice(0, 250);
       setAttachRows(rows);
       if (scopedMatch && scopedIds.length >= 2) {
         const aName = playersById[scopedIds[0]]?.name || "Joueur A";
         const bName = playersById[scopedIds[1]]?.name || "Joueur B";
-        setAttachInfo(rows.length ? `${rows.length} partie(s) trouvée(s) pour ${aName} vs ${bName}.` : `Aucune partie compatible trouvée pour ${aName} vs ${bName}.`);
+        setAttachInfo(`${aName} vs ${bName} · Association des joueurs à confirmer.`);
       } else {
         setAttachInfo(rows.length ? `${rows.length} partie(s) compatible(s) trouvée(s).` : "Aucune partie compatible trouvée dans l’historique.");
       }
@@ -4750,20 +4757,13 @@ async function createSyntheticHistoryForSimulation(args: any) {
     try {
       if (file.size > 25 * 1024 * 1024) throw Error("Fichier supérieur à 25 Mio.");
       const record = parseNativeMatchPack(await file.text());
-      const a = String(attachTargetMatch.aPlayerId || ""), b = String(attachTargetMatch.bPlayerId || "");
-      const rules = effectiveMatchRules(tour, attachTargetMatch);
       if (!isHistoryCompatibleWithTournament(record, tour)) throw Error("Partie incompatible avec cette compétition.");
-      assertRelinkScore(attachTargetMatch, readSavedX01Score(record, a, b, rules.unit === "sets" ? "sets" : "legs", rules.bestOf));
       if (blockedHistoryIds(safeMatches, linkedHistoryMatches || [], attachTargetMatch).has(record.id)) throw Error("Cette partie est déjà liée au tournoi.");
-      const existing = await History.get(record.id);
-      if (!existing) await History.upsert(record);
-      const saved = await History.get(record.id);
-      if (!saved) throw Error("Enregistrement de la partie non confirmé dans l’historique.");
-      readSavedX01Score(saved, a, b, rules.unit === "sets" ? "sets" : "legs", rules.bestOf);
-      await loadAttachableHistory(attachTargetMatch);
-      setAttachRows(old=>[{...saved,__historyId:record.id,__mode:"x01",__time:getHistoryRowTime(saved),__rankingCount:getHistoryRanking(saved).length,__playersCount:getHistoryPlayers(saved).length},...old.filter(r=>getHistoryRowId(r)!==record.id)]);
+      setAttachImported(record);
+      setAttachRows(old=>[{...record,__samePlayers:true,__historyId:record.id,__mode:"x01",__time:getHistoryRowTime(record)},...old.filter(r=>getHistoryRowId(r)!==record.id)]);
       setAttachSelected({[record.id]:true});
-      setAttachInfo("Partie disponible dans l’historique. Sélectionne-la puis clique sur Lier pour confirmer.");
+      setAttachSourceA(""); setAttachConfirmed(false);
+      setAttachInfo("Fichier chargé. Associe les joueurs avant de confirmer le rattachement.");
     } catch (e:any) { setAttachError(String(e?.message || e)); }
     finally { setAttachLoading(false); }
   }
@@ -4785,13 +4785,28 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
       const entries: any[] = [];
       const originals = new Map<string, any>();
+      let fixtureMapping: any = null;
       if (attachTargetMatch && selectedIds.length !== 1) throw Error("Sélectionne une seule partie pour cette rencontre.");
       for (const hid of selectedIds) {
         if (linkedIds.has(hid)) throw Error("Cette partie est déjà liée à une autre rencontre.");
-        const full = typeof api.get === "function" ? await api.get(hid) : null;
+        const full = attachImported?.id === hid ? attachImported : (typeof api.get === "function" ? await api.get(hid) : null);
         if (!full || isNonPlayedCompetitionHistory(full)) throw Error("Partie originale complète introuvable. Importe son JSON depuis l’historique.");
-        originals.set(hid, full);
-        const built: any = buildLinkedHistoryEntry(full, tour, !!attachTargetMatch && getHistoryMode(full) === "x01");
+        let projected = full;
+        if (attachTargetMatch && getHistoryMode(full) === "x01") {
+          const a = String(attachTargetMatch.aPlayerId), b = String(attachTargetMatch.bPlayerId);
+          const sourcePlayers = getHistoryPlayers(full);
+          const sa = sourcePlayers.find((p:any)=>String(p.id)===attachSourceA);
+          const sb = sourcePlayers.find((p:any)=>String(p.id)!==attachSourceA);
+          if (!attachConfirmed || sourcePlayers.length!==2 || !sa || !sb) throw Error("Confirme qui est qui avant de lier la partie.");
+          const nameA = playersById[a]?.name || "Joueur A", nameB = playersById[b]?.name || "Joueur B";
+          projected = projectLinkedPlayers(full, String(sa.id), String(sb.id), a, b, nameA, nameB);
+          fixtureMapping = [{sourceId:String(sa.id),sourceName:String(sa.name),targetId:a},{sourceId:String(sb.id),sourceName:String(sb.name),targetId:b}];
+          const rules = effectiveMatchRules(tour, attachTargetMatch);
+          assertRelinkScore(attachTargetMatch, readSavedX01Score(projected,a,b,rules.unit === "sets" ? "sets" : "legs",rules.bestOf));
+        }
+        originals.set(hid, projected);
+        const built: any = buildLinkedHistoryEntry(projected, tour, !!attachTargetMatch && getHistoryMode(full) === "x01");
+        if(fixtureMapping) built.playerMapping = fixtureMapping;
         if (isChallengePerformanceCompetition) {
           const objective = normalizeChallengeObjective(built?.challengeObjective || built?.target || built?.objective || full?.target || full?.config?.target || full?.settings?.target || "");
           const round: any = objective ? challengeRoundForObjective(objective) : null;
@@ -4871,7 +4886,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             progressedTour = applied.tournament;
             nextMatches = applied.matches;
           }
-          nextMatches = nextMatches.map(m => String(m.id) === targetMatchId ? { ...m, linkedFromHistory: true, resultData: {summary:x01LinkedSummary(source),meta:{linkedFromHistory:true,sourceHistoryId:hid}} } : m);
+          nextMatches = nextMatches.map(m => String(m.id) === targetMatchId ? { ...m, linkedFromHistory: true, resultData: {summary:x01LinkedSummary(source),meta:{linkedFromHistory:true,sourceHistoryId:hid,playerMapping:fixtureMapping}} } : m);
           attachedCount = 1;
         } else {
           const score = getHistoryScorePair(source,targetA,targetB);
@@ -4933,6 +4948,11 @@ async function createSyntheticHistoryForSimulation(args: any) {
         updatedAt: Date.now(),
       };
 
+      if (attachImported && selectedIds.includes(String(attachImported.id))) {
+        const existing = await History.get(attachImported.id);
+        if (!existing) await History.upsert(attachImported);
+        if (!await History.get(attachImported.id)) throw Error("Enregistrement de la partie originale non confirmé.");
+      }
       await persist(nextTour as any, nextMatches as any, {confirmedImport:true});
       setAttachOpen(false);
       setAttachRows([]);
@@ -4945,7 +4965,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     } finally {
       setAttachLoading(false);
     }
-  }, [tour, attachSelected, attachRows, attachTargetMatch, safeMatches, isLeagueMulti, isChallengePerformanceCompetition, persist, challengeCurrentCycle, challengeRoundForObjective, isCompetitionAdmin, canAdmin, publicSpectator, linkedHistoryMatches]);
+  }, [tour, attachSelected, attachRows, attachTargetMatch, attachSourceA, attachConfirmed, attachImported, playersById, safeMatches, isLeagueMulti, isChallengePerformanceCompetition, persist, challengeCurrentCycle, challengeRoundForObjective, isCompetitionAdmin, canAdmin, publicSpectator, linkedHistoryMatches]);
 
   const onStartMatch = React.useCallback(
     async (matchId: string) => {
@@ -5747,6 +5767,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
         </div>
         <div className="mss-comp-duel-text">
           <strong style={{color:done && m?.winnerId ? (String(m.winnerId)===String(align==="left"?m?.aPlayerId:m?.bPlayerId) ? "#65e6a2" : "#ff947b") : undefined}}>{side.name}</strong>
+          {(()=>{const pid=String(align==="left"?m?.aPlayerId:m?.bPlayerId);const alias=m?.resultData?.meta?.playerMapping?.find((p:any)=>String(p.targetId)===pid)?.sourceName;return alias && String(alias).trim()!==String(side.name).trim()?<small style={{display:"block",fontSize:10,opacity:.75,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={`Nom dans la partie : ${alias}`}>{alias}</small>:null;})()}
           <span>{compact ? " " : (side.rank ? `(${side.rank}${side.rank===1?"er":"e"} poule)` : side.pending ? "En attente" : " ")}</span>
         </div>
       </div>
@@ -8068,7 +8089,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
               <div>
                 <div style={{ color: TAB_COLORS.linked, fontWeight: 1000, fontSize: 14 }}>{attachTargetMatch ? "LIER UNE PARTIE À CE MATCH" : "AJOUTER DES PARTIES JOUÉES"}</div>
-                <div style={{ fontSize: 11.5, opacity: .75, marginTop: 3 }}>{attachTargetMatch ? `${playersById[String(attachTargetMatch?.aPlayerId || "")]?.name || "Joueur A"} vs ${playersById[String(attachTargetMatch?.bPlayerId || "")]?.name || "Joueur B"} · seules les parties de ces deux joueurs sont proposées.` : (isLeagueMulti ? "Ligue MULTI : points selon classement." : "Ligue classique : ajout comme résultat joué.")}</div>
+                <div style={{ fontSize: 11.5, opacity: .75, marginTop: 3 }}>{attachTargetMatch ? `${playersById[String(attachTargetMatch?.aPlayerId || "")]?.name || "Joueur A"} vs ${playersById[String(attachTargetMatch?.bPlayerId || "")]?.name || "Joueur B"} · confirme la correspondance des joueurs.` : (isLeagueMulti ? "Ligue MULTI : points selon classement." : "Ligue classique : ajout comme résultat joué.")}</div>
               </div>
               <button type="button" onClick={() => { if (!attachLoading) { setAttachOpen(false); setAttachTargetMatch(null); } }} style={{ width: 36, height: 36, borderRadius: 999, border: "1px solid rgba(255,255,255,.14)", background: "rgba(255,255,255,.06)", color: "#fff", fontWeight: 1000, cursor: "pointer" }}>×</button>
             </div>
@@ -8079,20 +8100,21 @@ async function createSyntheticHistoryForSimulation(args: any) {
             </div>
 
             {attachTargetMatch && isCompetitionAdmin && canAdmin("results") && !publicSpectator ? <label style={{display:"block",marginTop:10}}>IMPORTER UNE PARTIE MSS (.JSON)<input type="file" accept=".json,application/json" disabled={attachLoading} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void importNativeSavedMatch(file);}} /></label> : null}
+            {attachTargetMatch ? <label style={{display:"flex",alignItems:"center",gap:8,marginTop:8,fontSize:12}}><input type="checkbox" checked={attachAllPlayers} onChange={e=>setAttachAllPlayers(e.target.checked)}/> Afficher aussi les parties avec d’autres noms ou identifiants</label> : null}
             {attachInfo ? <div style={{ marginTop: 10, fontSize: 12, opacity: .78 }}>{attachInfo}</div> : null}
             {attachError ? <div style={{ marginTop: 10, fontSize: 12, color: "#ff7a9e", fontWeight: 900 }}>{attachError}</div> : null}
 
             <div className="dc-scroll-thin" style={{ marginTop: 12, display: "grid", gap: 8, maxHeight: "48vh", overflowY: "auto", paddingRight: 3 }}>
               {attachLoading ? <div style={{ padding: 16, textAlign: "center", opacity: .8 }}>Chargement…</div> : null}
-              {!attachLoading && !attachRows.length ? <div style={{ padding: 16, textAlign: "center", opacity: .72 }}>Aucune partie compatible à afficher.</div> : null}
-              {!attachLoading && attachRows.map((row: any) => {
+              {!attachLoading && !attachRows.some(row=>!attachTargetMatch || attachAllPlayers || row.__samePlayers || attachSelected[String(row.__historyId)]) ? <div style={{ padding: 16, textAlign: "center", opacity: .72 }}>Aucune partie compatible à afficher.</div> : null}
+              {!attachLoading && attachRows.filter(row=>!attachTargetMatch || attachAllPlayers || row.__samePlayers || attachSelected[String(row.__historyId)]).map((row: any) => {
                 const hid = String(row.__historyId || getHistoryRowId(row));
                 const ranking = getHistoryRanking(row);
                 const names = ranking.slice(0, 4).map((r: any, idx: number) => `${idx + 1}. ${r?.name || "Joueur"}`).join(" · ");
                 const checked = !!attachSelected[hid];
                 return (
                   <label key={hid} style={{ display: "grid", gridTemplateColumns: "24px 1fr", gap: 10, alignItems: "center", borderRadius: 16, border: checked ? `1px solid ${TAB_COLORS.linked}AA` : "1px solid rgba(255,255,255,.10)", background: checked ? "rgba(255,207,87,.12)" : "rgba(255,255,255,.035)", padding: 10, cursor: "pointer" }}>
-                    <input type={attachTargetMatch?"radio":"checkbox"} name={attachTargetMatch?"mss-p53-history-match":undefined} checked={checked} onChange={(e) => setAttachSelected((prev) => attachTargetMatch?{[hid]:e.target.checked}:{ ...prev, [hid]: e.target.checked })} />
+                    <input type={attachTargetMatch?"radio":"checkbox"} name={attachTargetMatch?"mss-p53-history-match":undefined} checked={checked} onChange={(e) => {setAttachSourceA("");setAttachConfirmed(false);setAttachSelected((prev) => attachTargetMatch?{[hid]:e.target.checked}:{ ...prev, [hid]: e.target.checked });}} />
                     <div style={{ minWidth: 0 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
                         <b style={{ color: TAB_COLORS.linked, fontSize: 12 }}>{String(row.__mode || getHistoryMode(row) || "MATCH").toUpperCase()}</b>
@@ -8105,9 +8127,23 @@ async function createSyntheticHistoryForSimulation(args: any) {
               })}
             </div>
 
+            {attachTargetMatch && (()=>{
+              const selected=attachRows.find(r=>attachSelected[String(r.__historyId||getHistoryRowId(r))]);
+              if(!selected || getHistoryMode(selected)!=="x01") return null;
+              const ps=getHistoryPlayers(selected);
+              const a=playersById[String(attachTargetMatch.aPlayerId)]?.name||"Joueur A";
+              const b=playersById[String(attachTargetMatch.bPlayerId)]?.name||"Joueur B";
+              const other=ps.find(p=>String(p.id)!==attachSourceA);
+              return <div style={{marginTop:10,padding:12,border:"1px solid rgba(255,207,87,.35)",borderRadius:14,display:"grid",gap:8}}>
+                <b style={{color:TAB_COLORS.linked}}>QUI EST QUI ?</b>
+                <label style={{display:"grid",gap:4}}>{a} — joueur du fichier<select value={attachSourceA} disabled={attachLoading} onChange={e=>{setAttachSourceA(e.target.value);setAttachConfirmed(false);}}><option value="">Choisir le joueur…</option>{ps.map(p=><option key={p.id} value={String(p.id)}>{p.name} · {String(p.id).slice(0,8)}</option>)}</select></label>
+                <div>{b} — {attachSourceA && other ? other.name : "À déterminer"}</div>
+                <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12}}><input type="checkbox" disabled={!attachSourceA||ps.length!==2||attachLoading} checked={attachConfirmed} onChange={e=>setAttachConfirmed(e.target.checked)}/> Je confirme la correspondance des deux joueurs.</label>
+              </div>;
+            })()}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 12 }}>
               <button type="button" disabled={attachLoading} onClick={() => setAttachOpen(false)} style={{ borderRadius: 999, padding: "12px 14px", border: "1px solid rgba(255,255,255,.12)", background: "rgba(255,255,255,.06)", color: "#fff", fontWeight: 950, cursor: "pointer" }}>Annuler</button>
-              <button type="button" disabled={attachLoading} onClick={attachSelectedHistoryMatches} style={{ borderRadius: 999, padding: "12px 14px", border: "none", background: "linear-gradient(180deg,#ffe68a,#ffc447)", color: "#1b1204", fontWeight: 1000, cursor: "pointer", opacity: attachLoading ? .55 : 1 }}>Lier</button>
+              <button type="button" disabled={attachLoading || !Object.values(attachSelected).some(Boolean) || (!!attachTargetMatch && attachRows.some(r=>attachSelected[String(r.__historyId||getHistoryRowId(r))]&&getHistoryMode(r)==="x01") && !attachConfirmed)} onClick={attachSelectedHistoryMatches} style={{ borderRadius: 999, padding: "12px 14px", border: "none", background: "linear-gradient(180deg,#ffe68a,#ffc447)", color: "#1b1204", fontWeight: 1000, cursor: "pointer", opacity: attachLoading ? .55 : 1 }}>Lier</button>
             </div>
           </div>
         </div>
