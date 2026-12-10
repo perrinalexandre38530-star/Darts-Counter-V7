@@ -1,6 +1,7 @@
 import { getCanonicalAccountScopeId } from "./canonicalAccountScope";
 import { getHistoryV4AuthorityStamp, listCanonicalHistoryV4 } from "./historyV4";
 import { isQuickPartyRecord } from "./quickParty";
+import { isNonPlayedCompetitionHistory } from "./tournaments/competitionHistoryPolicy";
 
 export type HistoryPortableIntegrityManifest = {
   version: 1;
@@ -67,6 +68,9 @@ export type LocalDataIntegrityReleaseGateReport = {
     totalsMatch: boolean;
     missingIds: string[];
     extraIds: string[];
+    // Legacy W8 expected synthetic tournament results in Stats. History stays intact.
+    legacyExpectedCount?: number;
+    legacyExpectedIdsHash?: string;
   };
 };
 
@@ -157,7 +161,7 @@ export function buildCrossDeviceReleaseManifest(
   const includeNonFinished = options?.includeNonFinished === true;
   const rows = normalizeRows(rowsInput);
   const expectedStatsIds = rows
-    .filter((row) => !isQuickPartyRecord(row))
+    .filter((row) => !isQuickPartyRecord(row) && !isNonPlayedCompetitionHistory(row))
     .filter((row) => includeNonFinished || isFinishedHistoryIntegrityRow(row))
     .map((row) => cleanId(row?.id))
     .filter(Boolean)
@@ -190,9 +194,17 @@ export function compareCrossDeviceReleaseManifest(
   const historyIdsEqual = String(expected?.history?.activeIdsHash || "") === String(actual.history.activeIdsHash || "");
   const finishedIdsEqual = String(expected?.history?.finishedIdsHash || "") === String(actual.history.finishedIdsHash || "");
   const contentEqual = String(expected?.history?.contentHash || "") === String(actual.history.contentHash || "");
-  const statsExpectedEqual =
+  const samePolicy = expected?.stats?.includeNonFinished === actual.stats.includeNonFinished;
+  const currentStatsEqual =
     Number(expected?.stats?.expectedCount || 0) === Number(actual.stats.expectedCount || 0) &&
     String(expected?.stats?.expectedIdsHash || "") === String(actual.stats.expectedIdsHash || "");
+  // Only accept the exact historical W8 stats signature recomputed from the
+  // restored canonical rows. Never waive History hashes or local Stats checks.
+  const legacyStatsEqual =
+    localReport.stats.legacyExpectedCount !== undefined &&
+    Number(expected?.stats?.expectedCount) === localReport.stats.legacyExpectedCount &&
+    String(expected?.stats?.expectedIdsHash || "") === localReport.stats.legacyExpectedIdsHash;
+  const statsExpectedEqual = samePolicy && (currentStatsEqual || legacyStatsEqual);
   return {
     ok: localReport.ok && historyIdsEqual && finishedIdsEqual && contentEqual && statsExpectedEqual,
     historyIdsEqual,
@@ -276,10 +288,12 @@ async function runLocalDataIntegrityReleaseGateOnce(): Promise<LocalDataIntegrit
   ]);
   const statsIndex = await statsMod.loadStatsIndex().catch(() => null);
   const includeNonFinished = Boolean(statsIndex?.meta?.includeNonFinished);
-  const expectedStatsRows = normalizeRows(rows).filter((row) => {
+  const legacyStatsRows = normalizeRows(rows).filter((row) => {
     if (isQuickPartyRecord(row)) return false;
     return includeNonFinished || isFinishedHistoryIntegrityRow(row);
   });
+  const legacyStatsIds = legacyStatsRows.map((row) => cleanId(row?.id)).filter(Boolean).sort();
+  const expectedStatsRows = legacyStatsRows.filter((row) => !isNonPlayedCompetitionHistory(row));
   const expectedStatsIds = expectedStatsRows.map((row) => cleanId(row?.id)).filter(Boolean).sort();
   const actualStatsIds = collectStatsIndexMatchIds(statsIndex);
   const expectedSet = new Set(expectedStatsIds);
@@ -314,6 +328,8 @@ async function runLocalDataIntegrityReleaseGateOnce(): Promise<LocalDataIntegrit
       totalsMatch,
       missingIds,
       extraIds,
+      legacyExpectedCount: legacyStatsIds.length,
+      legacyExpectedIdsHash: hashHistoryIdSet(legacyStatsIds),
     },
   };
 }
