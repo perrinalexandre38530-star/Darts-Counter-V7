@@ -955,7 +955,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     return true;
   };
 
-  const historyScopeCurrent = () => !stopped && getAccountScopeId() === userId;
+  const historyScopeCurrent = () => !stopped && getAccountScopeId() === userId && getStorageUser() === userId;
   const applyProfilesPayload = async (payload: any) => {
     const rows = collectionPayloadItems(payload);
     if (!rows) return;
@@ -1237,7 +1237,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       return;
     }
     const record = row?.payload && typeof row.payload === "object" ? row.payload as SavedMatch : null;
-    if (!record || !cleanId((record as any)?.id || (record as any)?.matchId) || !historySyncEligible(record)) return;
+    if (!record || cleanId((record as any)?.id || (record as any)?.matchId) !== id || ((record as any)?.matchId && cleanId((record as any).matchId) !== id) || !historySyncEligible(record)) return;
     let local = await History.getCanonicalV4(id);
     if (!historyScopeCurrent() || restoreInProgress()) return;
     if (!local && await History.reviveRestoreGapForAccountSync(id)) {
@@ -1245,14 +1245,19 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       local = await History.getCanonicalV4(id);
       void scheduleStatsIndexRefresh({ reason: "account-history-gap-recovered", debounceMs: 350, includeNonFinished: false });
     }
-    if (!historyScopeCurrent() || restoreInProgress() || (local && isAccountSyncFinishedMatch(local) && historyUpdatedAt(local) >= remoteTs)) return;
+    if (!historyScopeCurrent() || restoreInProgress()) return;
+    if (local && historySyncEligible(local) && isAccountSyncFinishedMatch(local) && historyUpdatedAt(local) >= remoteTs) return true;
     await History.upsertFromCloud({ ...record, id, matchId: id, updatedAt: Math.max(toTimestamp(record.updatedAt), remoteTs, local && !isAccountSyncFinishedMatch(local) ? historyUpdatedAt(local)+1 : 0) } as SavedMatch, {
       cloudEventId: `account-sync:${id}:${remoteTs || "remote"}`,
       cloudCreatedAt: row?.updated_at || row?.created_at || undefined,
     });
-    if (!historyScopeCurrent()) return;
+    if (!historyScopeCurrent() || restoreInProgress()) return;
+    // Do not acknowledge a tombstone-blocked or rejected import.
+    const persisted = await History.getCanonicalV4(id);
+    if (!historyScopeCurrent() || restoreInProgress() || !persisted || !historySyncEligible(persisted) || !isAccountSyncFinishedMatch(persisted) || historyUpdatedAt(persisted) < remoteTs) return;
     setRevision(DOC.historyMatch, id, remoteTs);
     void scheduleStatsIndexRefresh({ reason: "account-realtime-history", debounceMs: 350, includeNonFinished: false });
+    return true;
   };
 
   const applyRemoteRow = async (row: SyncRow, force = false) => {
@@ -1508,6 +1513,8 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     // Keep local tombstones local. Existing tombstones may have been produced
     // by an older client applying a remote deletion, not by the user.
     const quarantined = remoteRows.filter(row => row.deleted_at && localHeaderById.has(cleanId(row.document_id))).length;
+    const locallyBlocked = remoteRows.filter(row => !row.deleted_at && deletedById.has(cleanId(row.document_id)) && !localHeaderById.has(cleanId(row.document_id))).length;
+    let unconfirmedPulls = 0;
     const rowsToFetch = remoteRows.filter(row => {
       const id = cleanId(row.document_id);
       const local = localHeaderById.get(id);
@@ -1524,7 +1531,13 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
         if (!row) throw new Error("history_payload_unavailable");
         return row;
       }));
-      await runRemoteApply(async () => { for (const row of fetched) await applyHistoryRow(row); });
+      await runRemoteApply(async () => {
+        for (let j = 0; j < fetched.length; j++) {
+          if (!historyScopeCurrent() || remotePaused()) throw new Error("history_sync_interrupted");
+          const row = fetched[j], meta = batchMeta[j];
+          if (cleanId(row.document_id) !== cleanId(meta.document_id) || Number(row.client_updated_at) < Number(meta.client_updated_at) || !await applyHistoryRow(row)) unconfirmedPulls++;
+        }
+      });
     }
     // Re-read each candidate before sending: the initial header may have been deleted/edited during pull.
     let failedCount = 0;
@@ -1537,7 +1550,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       if (historySyncDecision(historyUpdatedAt(header), remote ? Number(remote.client_updated_at) : null, !!remote?.deleted_at) !== "push") continue;
       const full = await History.getCanonicalV4(id);
       if (!historyScopeCurrent()) throw new Error("history_scope_changed");
-      if (!full || !historySyncEligible(full) || !isAccountSyncFinishedMatch(full)) continue;
+      if (!full || !historySyncEligible(full) || !isAccountSyncFinishedMatch(full)) { failedCount++; continue; }
       pending.push({ owner_user_id: userId, document_type: DOC.historyMatch, document_id: id, payload: serializeHistory(full), client_updated_at: historyUpdatedAt(full), deleted_at: null });
       if (pending.length >= HISTORY_BATCH_SIZE) {
         const writes = await upsertHistoryRowsResilient(pending.splice(0), "history-bootstrap-push");
@@ -1548,13 +1561,16 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     }
     if (pending.length) failedCount += (await upsertHistoryRowsResilient(pending, "history-bootstrap-push")).failedIds.length;
     if (failedCount) throw new Error(`History : ${failedCount} partie(s) en attente de synchronisation.`);
+    if (unconfirmedPulls) throw new Error(`History : ${unconfirmedPulls} import(s) non confirmés ; aucune suppression propagée.`);
     if (quarantined) throw new Error(`History : ${quarantined} suppression(s) distante(s) mise(s) en quarantaine ; parties locales conservées.`);
     if (!historyScopeCurrent() || remotePaused()) throw new Error("history_sync_interrupted");
     if (rowsToFetch.length) void scheduleStatsIndexRefresh({ reason: "account-history-bootstrap", debounceMs: 500, includeNonFinished: false });
+    // A local explicit tombstone does not prevent other collections from finishing.
+    return locallyBlocked;
   };
   const bootstrapHistory = (): Promise<void> => {
     if (historyBootstrapInFlight) return historyBootstrapInFlight;
-    historyBootstrapInFlight = runHistoryBootstrap().then(() => { if(historyScopeCurrent()) emitStatus({state:"synced",type:DOC.historyMatch}); }).catch(error => { if(historyScopeCurrent()) emitStatus({state:"history-pending",type:DOC.historyMatch,error:String(error?.message||error)}); throw error; }).finally(() => { historyBootstrapInFlight = null; });
+    historyBootstrapInFlight = runHistoryBootstrap().then(locallyBlocked => { if(historyScopeCurrent()) emitStatus(locallyBlocked ? {state:"history-pending",type:DOC.historyMatch,error:`HISTORY_LOCAL_DELETE_QUARANTINED (${locallyBlocked})`} : {state:"synced",type:DOC.historyMatch}); }).catch(error => { if(historyScopeCurrent()) emitStatus({state:"history-pending",type:DOC.historyMatch,error:String(error?.message||error)}); throw error; }).finally(() => { historyBootstrapInFlight = null; });
     return historyBootstrapInFlight;
   };
 

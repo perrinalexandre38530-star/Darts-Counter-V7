@@ -30,11 +30,11 @@ const clone = v => JSON.parse(JSON.stringify(v));
 const record=(id,updatedAt,score=0,kind='x01')=>({id,matchId:id,updatedAt,status:'finished',kind,payload:{score}});
 const row=(record,owner='A')=>({owner_user_id:owner,document_type:'history_match',document_id:record.id,client_updated_at:record.updatedAt,payload:record,deleted_at:null});
 const tomb=(id,ts)=>({id,deletedAt:ts,reason:'user_delete'});
-function harness({local=[],remote=[],tombstones=[],inventoryError=false,failWrite=false}={}) {
+function harness({local=[],remote=[],tombstones=[],inventoryError=false,failWrite=false,ignoreImport=false}={}) {
   const l = new Map(local.map(r=>[r.id,clone(r)]));
   const r = new Map(remote.map(v=>[v.document_id,clone(v)]));
   const t = new Map(tombstones.map(v=>[v.id,clone(v)]));
-  const revisions = new Map(); let reads=0, writes=0, fetches=0, active=true, quota=failWrite, fail=inventoryError;
+  const revisions = new Map(); const signals=[]; let reads=0, writes=0, fetches=0, active=true, quota=failWrite, fail=inventoryError;
   const supabase={from(){
     const eq={};let cursor='',limit=250;
     return {select(){return this},eq(k,v){eq[k]=v;return this},order(){return this},limit(v){limit=v;return this},gt(k,v){cursor=v;return this},
@@ -47,16 +47,16 @@ function harness({local=[],remote=[],tombstones=[],inventoryError=false,failWrit
   const History={listFinished:async()=>[...l.values()].filter(v=>!t.has(v.id)),getCanonicalV4:async id=>t.has(id)?null:l.get(id)||null,
     removeFromCloud:async id=>{l.delete(id);t.set(id,tomb(id,1000));},
     reviveRestoreGapForAccountSync:async id=>{if(t.get(id)?.reason==='restore_replace'){t.delete(id);return true;}return false;},
-    upsertFromCloud:async v=>{if(!t.has(v.id))l.set(v.id,clone(v));}};
+    upsertFromCloud:async v=>{if(!ignoreImport&&!t.has(v.id))l.set(v.id,clone(v));}};
   const ctx={...exportsPolicy,History,supabase,TABLE:'account_sync_documents',DOC:{historyMatch:'history_match'},userId:'A',HISTORY_BATCH_SIZE:10,
     historyScopeCurrent:()=>active,remotePaused:()=>false,restoreInProgress:()=>false,tableUnavailable:false,cleanId:v=>String(v??'').trim(),
     toTimestamp:v=>Number(v)||0,historyUpdatedAt:v=>v.updatedAt||1,normalizeSyncRow:(v,uid)=>v.owner_user_id===uid?v:null,
     listHistoryV4Tombstones:async()=>[...t.values()],fetchDocument:async(_,id)=>{fetches++;return r.get(id)||null;},
     runRemoteApply:async fn=>fn(),scheduleStatsIndexRefresh:()=>{},setRevision:(_,id,ts)=>revisions.set(id,ts),
-    markOutbound:()=>{},clearOutbound:()=>{},noteSupabaseError:()=>{},emitStatus:()=>{},serializeHistory:clone,cloudSafe:clone,
+    markOutbound:()=>{},clearOutbound:()=>{},noteSupabaseError:()=>{},emitStatus:v=>signals.push(v),serializeHistory:clone,cloudSafe:clone,
     sanitizeUnicodeScalarString:v=>v,isAccountSyncFinishedMatch:v=>v.status==='finished',TextEncoder,Date,JSON,Map,Set,Promise,setTimeout,module:{exports:{}}};
   vm.runInNewContext(runtimeCode,ctx);
-  return {...ctx.module.exports,l,r,t,revisions,counts:()=>({reads,writes,fetches}),stop:()=>{active=false;},fail:()=>{fail=true;}};
+  return {...ctx.module.exports,l,r,t,revisions,signals,counts:()=>({reads,writes,fetches}),stop:()=>{active=false;},fail:()=>{fail=true;}};
 }
 (async()=>{
   const a=harness({local:[record('local',2,1,'babyfoot'),record('shared',1),record('deleted',99)],remote:[row(record('remote',2,3,'petanque')),row(record('shared',3,4)),{...row(record('deleted',1)),deleted_at:'2026-01-01'}]});
@@ -64,7 +64,7 @@ function harness({local=[],remote=[],tombstones=[],inventoryError=false,failWrit
   assert.deepEqual([...a.l.keys()].sort(),['deleted','local','remote','shared']);assert.equal(a.l.get('shared').payload.score,4);assert.equal(a.r.get('local').payload.kind,'babyfoot');
   const prior=a.counts();await assert.rejects(a.bootstrapHistory(),/quarantaine/);assert.equal(a.counts().writes,prior.writes);assert.equal(a.counts().fetches,prior.fetches);
   const b=harness({remote:[row(record('removed',50)),row(record('gap',8)),row(record('newest',9))],local:[record('gap',2)],tombstones:[tomb('removed',3),{id:'gap',deletedAt:6,reason:'restore_replace'}]});
-  await b.bootstrapHistory();assert.ok(!b.r.get('removed').deleted_at);assert.equal(b.r.get('removed').client_updated_at,50);assert.equal(b.l.get('gap').updatedAt,8);assert.ok(b.l.has('newest'));assert.ok(!b.r.get('gap').deleted_at);
+  await b.bootstrapHistory();assert.equal(b.signals.at(-1).state,"history-pending");assert.ok(!b.r.get('removed').deleted_at);assert.equal(b.r.get('removed').client_updated_at,50);assert.equal(b.l.get('gap').updatedAt,8);assert.ok(b.l.has('newest'));assert.ok(!b.r.get('gap').deleted_at);
   const c=harness({local:[record('local',1)],inventoryError:true});await assert.rejects(c.bootstrapHistory());assert.equal(c.counts().writes,0);assert.ok(c.l.has('local'));
   const d=harness({local:[record('local',1)],failWrite:true});await assert.rejects(d.bootstrapHistory());assert.equal(d.counts().writes,1);assert.equal(d.revisions.size,0);assert.ok(d.l.has('local'));await assert.rejects(d.bootstrapHistory());assert.equal(d.counts().writes,1);
   const e=harness({remote:[row(record('same',8,8))]});let result=await e.upsertHistoryRowsResilient([row(record('same',3,3))],'stale');assert.equal(result.written,0);assert.equal(result.failedIds.length,1);assert.equal(e.r.get('same').payload.payload.score,8);assert.equal(e.revisions.size,0);
@@ -81,6 +81,10 @@ function harness({local=[],remote=[],tombstones=[],inventoryError=false,failWrit
   assert.equal(incident.l.size,131);assert.equal(incident.t.size,0);
   await assert.rejects(incident.bootstrapHistory(),/quarantaine/);assert.equal(incident.l.size,131);
   const rejected=await incident.upsertHistoryRowsResilient([remoteDeleted[0]],'legacy-delete');assert.equal(rejected.written,0);
+  const ignored=harness({remote:[row(record('unpersisted',8))],ignoreImport:true});
+  await assert.rejects(ignored.bootstrapHistory(),/non confirmés/);assert.equal(ignored.revisions.size,0);assert.equal(ignored.signals.at(-1).state,'history-pending');
+  const mismatch=harness({remote:[{...row(record('expected',8)),payload:record('wrong',8)}]});
+  await assert.rejects(mismatch.bootstrapHistory(),/non confirmés/);assert.equal(mismatch.l.size,0);assert.equal(mismatch.revisions.size,0);
   const guard=read('supabase/migrations/20261210115000_history_sync_emergency_guard.sql');assert.match(guard,/new\.document_type = 'history_match' and new\.deleted_at is not null/);assert.match(guard,/before insert or update/);
   assert.ok(!read('src/lib/incrementalRestore.ts').includes('await History.removeFromCloud'));
   assert.match(read('src/lib/historyCloud.ts'),/incomingTombstones = replace \? snapshotTombstones : \{\}/);

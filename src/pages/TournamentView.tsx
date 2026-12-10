@@ -78,6 +78,7 @@ import {
 
 import { History } from "../lib/history";
 import { readSavedX01Score, parseNativeMatchPack } from "../lib/tournaments/nativeMatchImport";
+import { canLinkFixture, blockedHistoryIds, assertRelinkScore, replaceFixtureHistoryLinks } from "../lib/tournaments/relinkPolicy";
 import { isNonPlayedCompetitionHistory, legacyLinkedOriginalId } from "../lib/tournaments/competitionHistoryPolicy";
 import { x01LinkedSummary } from "../lib/tournaments/linkedX01Summary";
 import { listCanonicalHistoryV4 } from "../lib/historyV4";
@@ -4684,6 +4685,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     // React passes a click event to unscoped handlers; it is not a match.
     if (targetMatch && !targetMatch.id) targetMatch = undefined;
     const scopedMatch = targetMatch || null;
+    if (scopedMatch && !canLinkFixture(scopedMatch)) return;
     const scopedIds = scopedMatch ? [String(scopedMatch?.aPlayerId || ""), String(scopedMatch?.bPlayerId || "")].filter((id) => id && !isTbdId(id) && !isByeId(id)) : [];
     const historyHasBothPlayers = (row: any) => {
       if (scopedIds.length < 2) return true;
@@ -4702,7 +4704,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     setAttachInfo("");
     setAttachSelected({});
     try {
-      const linkedIds = new Set([...((linkedHistoryMatches || []).map((x: any) => String(x?.historyMatchId || x?.matchId || x?.id || ""))), ...safeMatches.map((m: any) => String(m?.historyMatchId || ""))].filter(Boolean));
+      const linkedIds = blockedHistoryIds(safeMatches, linkedHistoryMatches || [], scopedMatch);
       const api: any = History as any;
       const raw = typeof api.listFinished === "function" ? await api.listFinished() : await api.list();
       const rows = (Array.isArray(raw) ? raw : [])
@@ -4751,8 +4753,8 @@ async function createSyntheticHistoryForSimulation(args: any) {
       const a = String(attachTargetMatch.aPlayerId || ""), b = String(attachTargetMatch.bPlayerId || "");
       const rules = effectiveMatchRules(tour, attachTargetMatch);
       if (!isHistoryCompatibleWithTournament(record, tour)) throw Error("Partie incompatible avec cette compétition.");
-      readSavedX01Score(record, a, b, rules.unit === "sets" ? "sets" : "legs", rules.bestOf);
-      if (safeMatches.some(m => String(m.historyMatchId || "") === record.id) || (linkedHistoryMatches || []).some((m:any) => String(m.historyMatchId || m.matchId || "") === record.id)) throw Error("Cette partie est déjà liée au tournoi.");
+      assertRelinkScore(attachTargetMatch, readSavedX01Score(record, a, b, rules.unit === "sets" ? "sets" : "legs", rules.bestOf));
+      if (blockedHistoryIds(safeMatches, linkedHistoryMatches || [], attachTargetMatch).has(record.id)) throw Error("Cette partie est déjà liée au tournoi.");
       const existing = await History.get(record.id);
       if (!existing) await History.upsert(record);
       const saved = await History.get(record.id);
@@ -4778,15 +4780,14 @@ async function createSyntheticHistoryForSimulation(args: any) {
     setAttachError("");
     try {
       const api: any = History as any;
-      const linkedExisting = Array.isArray((tour as any)?.linkedMatches) ? (tour as any).linkedMatches.slice() : [];
-      const linkedIds = new Set(linkedExisting.map((x: any) => String(x?.historyMatchId || x?.matchId || x?.id || "")).filter(Boolean));
+      const linkedExisting = linkedHistoryMatches.slice();
+      const linkedIds = blockedHistoryIds(safeMatches, linkedExisting, attachTargetMatch);
 
       const entries: any[] = [];
       const originals = new Map<string, any>();
       if (attachTargetMatch && selectedIds.length !== 1) throw Error("Sélectionne une seule partie pour cette rencontre.");
       for (const hid of selectedIds) {
-        if (linkedIds.has(hid)) continue;
-        const lite = attachRows.find((r: any) => String(r.__historyId || getHistoryRowId(r)) === hid) || null;
+        if (linkedIds.has(hid)) throw Error("Cette partie est déjà liée à une autre rencontre.");
         const full = typeof api.get === "function" ? await api.get(hid) : null;
         if (!full || isNonPlayedCompetitionHistory(full)) throw Error("Partie originale complète introuvable. Importe son JSON depuis l’historique.");
         originals.set(hid, full);
@@ -4844,23 +4845,32 @@ async function createSyntheticHistoryForSimulation(args: any) {
       let progressedTour = tour;
       const targetMatchId = String(attachTargetMatch?.id || "");
       if (targetMatchId && !isChallengePerformanceCompetition) {
-        const target = nextMatches.find((row: any) => String(row?.id || "") === targetMatchId) || attachTargetMatch;
+        const target = nextMatches.find((row: any) => String(row?.id || "") === targetMatchId);
+        const current = matchesRef.current.find((row: any) => String(row?.id || "") === targetMatchId);
+        if (!current || JSON.stringify(current) !== JSON.stringify(target)) throw Error("La rencontre a changé. Rouvre la saisie score avant de la lier.");
+        if (!target || !canLinkFixture(target)) throw Error("Rencontre introuvable, en cours ou réservée Match Connect.");
         const targetA = String(target?.aPlayerId || "");
         const targetB = String(target?.bPlayerId || "");
         const link = entries[0];
         const ranking = Array.isArray(link?.ranking) ? link.ranking : [];
         const present = ranking.map((row: any) => String(row?.playerId || row?.id || ""));
         if (!link || !targetA || !targetB || !present.includes(targetA) || !present.includes(targetB)) throw Error("Les adversaires de la partie ne correspondent pas à cette rencontre.");
-        if (String(target.status) !== "pending" || target.historyMatchId) throw Error("Cette rencontre possède déjà un résultat ou est en cours.");
+        if (String(target.status) === "done" && getHistoryMode(originals.get(String(link.historyMatchId))) !== "x01") throw Error("Le rattachement après résultat est actuellement réservé au X01.");
         const hid = String(link.historyMatchId);
         const source = originals.get(hid);
         if (!source) throw Error("Partie originale introuvable.");
         if (getHistoryMode(source) === "x01") {
           const rules = effectiveMatchRules(tour, target);
           const score = readSavedX01Score(source, targetA, targetB, rules.unit === "sets" ? "sets" : "legs", rules.bestOf);
-          const applied = submitResult({ tournament: structuredClone(tour), matches: structuredClone(nextMatches), matchId: targetMatchId, historyMatchId: hid, ...score });
-          progressedTour = applied.tournament;
-          nextMatches = applied.matches;
+          assertRelinkScore(target, score);
+          if (String(target.status) === "done") {
+            // Enrichment only: do not run qualification/progression again.
+            nextMatches = nextMatches.map(m => String(m.id) === targetMatchId ? {...m, historyMatchId:hid, legsA:score.legsA ?? null, legsB:score.legsB ?? null, setsA:score.setsA ?? null, setsB:score.setsB ?? null, updatedAt:Date.now()} : m);
+          } else {
+            const applied = submitResult({ tournament: structuredClone(tour), matches: structuredClone(nextMatches), matchId: targetMatchId, historyMatchId: hid, ...score });
+            progressedTour = applied.tournament;
+            nextMatches = applied.matches;
+          }
           nextMatches = nextMatches.map(m => String(m.id) === targetMatchId ? { ...m, linkedFromHistory: true, resultData: {summary:x01LinkedSummary(source),meta:{linkedFromHistory:true,sourceHistoryId:hid}} } : m);
           attachedCount = 1;
         } else {
@@ -4914,7 +4924,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
         }
       }
 
-      const nextLinked = [...linkedExisting, ...entries];
+      const nextLinked = targetMatchId && !isChallengePerformanceCompetition ? replaceFixtureHistoryLinks(linkedExisting, safeMatches, attachTargetMatch, entries[0]) : [...linkedExisting, ...entries];
       const nextTour: any = {
         ...(progressedTour as any),
         players: Array.from(playersMap.values()),
@@ -4935,7 +4945,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     } finally {
       setAttachLoading(false);
     }
-  }, [tour, attachSelected, attachRows, attachTargetMatch, safeMatches, isLeagueMulti, isChallengePerformanceCompetition, persist, challengeCurrentCycle, challengeRoundForObjective, isCompetitionAdmin, canAdmin, publicSpectator]);
+  }, [tour, attachSelected, attachRows, attachTargetMatch, safeMatches, isLeagueMulti, isChallengePerformanceCompetition, persist, challengeCurrentCycle, challengeRoundForObjective, isCompetitionAdmin, canAdmin, publicSpectator, linkedHistoryMatches]);
 
   const onStartMatch = React.useCallback(
     async (matchId: string) => {
@@ -8126,7 +8136,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
           {editEntryMode === "result" ? <>
             <div className="mss-p53-score-source" role="group" aria-label="Source du résultat">
               <button type="button" className={editScoreMethod==="manual"?"active":""} onClick={()=>setEditScoreMethod("manual")}><Icon name="edit" color="#f398c8"/> MANUEL</button>
-              <button type="button" disabled={editBusy || String(editingMatch.status)!=="pending" || !canAdmin("results")} onClick={()=>{const match=editingMatch;setEditingMatch(null);void loadAttachableHistory(match);}}><Icon name="results" color="#f398c8"/> LIER</button>
+              <button type="button" disabled={editBusy || !canLinkFixture(editingMatch) || !canAdmin("results")} onClick={()=>{const match=editingMatch;setEditingMatch(null);void loadAttachableHistory(match);}}><Icon name="results" color="#f398c8"/> LIER</button>
               <button type="button" disabled={getTournamentSport(tour)!=="darts"||String(tour?.game?.mode||"").toLowerCase()!=="x01"} className={editScoreMethod==="connect"?"active":""} onClick={()=>setEditScoreMethod("connect")}><Icon name="matches" color="#f398c8"/> MATCH CONNECT</button>
               <button type="button" className={editScoreMethod==="photo"?"active":""} onClick={()=>setEditScoreMethod("photo")}>📷 PHOTO SCAN</button>
             </div>
