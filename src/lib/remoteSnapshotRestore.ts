@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
 import type { Store } from "./types";
 import { importCloudSnapshot, loadStore, refreshRuntimeStoreAfterRestore } from "./storage";
 import { getAllDartSets } from "./dartSetsStore";
@@ -48,6 +49,7 @@ export function hasMeaningfulRemoteSnapshotPayload(payload: any): boolean {
 }
 
 export async function restoreRemoteSnapshotIntoLocalApp(payload: any): Promise<boolean> {
+  if (HISTORY_INCIDENT_LOCAL_ONLY) return false;
   if (!hasMeaningfulRemoteSnapshotPayload(payload)) return false;
 
   // Called by auto-restore: an incomplete mirror must not replace History.

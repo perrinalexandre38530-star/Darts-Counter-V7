@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
 // ============================================================
 // src/lib/historyCloud.ts
 // Export / Import du store IndexedDB history pour snapshots cloud.
@@ -14,6 +15,8 @@ import {
   ensureHistoryV4Stores,
   exportHistoryV4Snapshot,
   importHistoryV4Snapshot,
+  restoreHistoryV4Additive,
+  listCanonicalHistoryV4,
   HISTORY_V4_SCHEMA_VERSION,
 } from "./historyV4";
 
@@ -520,6 +523,43 @@ export async function importHistoryDump(
   if (!dump || dump._v !== 1) return;
   const replace = opts?.replace ?? false;
   const preserveExisting = opts?.preserveExisting ?? !replace;
+  if (HISTORY_INCIDENT_LOCAL_ONLY && replace) {
+    const owner = String(getCanonicalAccountScopeId() || "");
+    const before = await listCanonicalHistoryV4({includeDeleted: false});
+    const rows: Record<string, SavedMatch> = Object.create(null);
+    const tombstones = new Set(Object.entries(dump.tombstones || {}).map(([key, value]) => String(value?.id || key)));
+    for (const [key, raw] of Object.entries(dump.rows || {})) {
+      const row: any = raw;
+      const id = String(row?.id || row?.matchId || key || "").trim();
+      if (!id || row?.deleted || tombstones.has(id)) continue;
+      const compressed = row.payloadCompressed || encodeHistoryPayloadCompressed(row.payload);
+      rows[id] = {...row, id, matchId: String(row.matchId || id), payloadCompressed: compressed};
+    }
+    if (String(getCanonicalAccountScopeId() || "") !== owner) throw new Error("Compte modifié pendant la restauration.");
+    opts?.onProgress?.(0, Object.keys(rows).length);
+    await restoreHistoryV4Additive(rows, owner);
+    const after = await listCanonicalHistoryV4({includeDeleted: false});
+    if (String(getCanonicalAccountScopeId() || "") !== owner) throw new Error("Compte modifié pendant la restauration.");
+    const active = new Set(after.map(r => String(r.id)));
+    const required = new Set([...before.map(r => String(r.id)), ...Object.keys(rows)]);
+    const missing = [...required].filter(id => !active.has(id));
+    if (missing.length) throw new Error(`Restauration incomplète : ${missing.length} partie(s) absente(s) après relecture.`);
+    // Never replay the old backup's deletion journal. Clear only aliases of rows
+    // explicitly selected and committed, not unrelated locally deleted matches.
+    let journal: any = null;
+    try { journal = JSON.parse(localStorage.getItem(HISTORY_DELETED_IDS_KEY) || "{}"); } catch { /* malformed legacy journal: no destructive action */ }
+    if (journal && typeof journal === "object" && !Array.isArray(journal)) {
+      for (const row of Object.values<any>(rows)) {
+        const payload = decodeHistoryPayloadCompressed(row.payloadCompressed) || row.payload || {};
+        for (const id of [row.id, row.matchId, row.resumeId, row.sessionId, row.summary?.id, row.summary?.matchId, row.summary?.resumeId, payload.id, payload.matchId, payload.resumeId, payload.sessionId]) {
+          if (id) delete journal[String(id)];
+        }
+      }
+      localStorage.setItem(HISTORY_DELETED_IDS_KEY, JSON.stringify(journal));
+    }
+    opts?.onProgress?.(Object.keys(rows).length, Object.keys(rows).length);
+    return;
+  }
 
   const db = await openDB();
   // Une restauration "replace" est autoritaire : le backup doit pouvoir

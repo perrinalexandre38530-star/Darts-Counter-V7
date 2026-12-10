@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
 import LZString from "lz-string";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { gzipSync, gunzipSync, strFromU8, strToU8 } from "fflate";
@@ -1171,7 +1172,7 @@ export async function restoreNasMemorySlot(slotId: string): Promise<{ slot: NasS
   await createLocalMemorySlot("Sécurité avant restauration NAS", "before-restore").catch(() => null);
   const pulled = await pullNasMemorySlot(slotId);
   await importCloudSnapshot(pulled.payload, { mode: "replace" });
-  if (slotId !== "latest") {
+  if (!HISTORY_INCIDENT_LOCAL_ONLY && slotId !== "latest") {
     // V130: promouvoir l'archive côté NAS est un confort serveur, pas une condition
     // de réussite de la restauration locale. L'ancien await bloquait toute la
     // restauration sur un POST /restore capable de dépasser 10 s alors que les

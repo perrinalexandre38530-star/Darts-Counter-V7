@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
 import LZString from 'lz-string';
 import { loadStore, saveStore } from './storage';
 import { loadTeams, saveTeams, type TeamEntity } from './petanqueTeamsStore';
@@ -52,6 +53,7 @@ function mergeProfile(current: any, incoming: any, remoteUpdatedAt: number): any
  * Un bundle de 60 profils = une seule écriture du store, pas 60 recompressions.
  */
 export async function applyIncrementalChanges(changes: IncrementalChange[], opts: { since?: number } = {}): Promise<{ applied: number; skipped: number }> {
+  if (HISTORY_INCIDENT_LOCAL_ONLY) return { applied: 0, skipped: Array.isArray(changes) ? changes.length : 0 };
   const since = Math.max(0, Number(opts.since || 0) || 0);
   const rows = (Array.isArray(changes) ? changes : [])
     .filter((row) => row?.key && changeTime(row) > since)

@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
 import LZString from "lz-string";
 import { apiDelete, apiGet, apiPost, readNasAccessToken } from "./apiClient";
 import { getStorageUser } from "./storage";
@@ -801,6 +802,7 @@ export async function createSelectedDestinationCheckpointIfDue(reason = "sync-or
   provider: string;
   status: "not-due" | "local-compacted" | "deferred" | "completed" | "manual-only" | "offline";
 }> {
+  if (HISTORY_INCIDENT_LOCAL_ONLY) return { due: false, provider: "local_device", status: "deferred" };
   const scope = captureIncrementalJournalScope();
   const provider = await getActiveStorageProviderCached().catch(() => "local_device");
   if (!isIncrementalJournalScopeCurrent(scope)) return { due: false, provider, status: "deferred" };
@@ -989,7 +991,7 @@ export async function saveMatchBackupAfterHistoryUpsert(args: {
     header: item.header || {}, payloadCompressed: item.payloadCompressed, payloadEncoding: item.payloadEncoding,
     revisionId: item.revisionId || null, payloadFingerprint: item.payloadFingerprint || null,
   }, updatedAt: item.updatedAt || Date.now() }, scope).catch((error) => { console.warn("[match-backup] journal:", error); });
-  if (!isIncrementalJournalScopeCurrent(scope)) return;
+  if (HISTORY_INCIDENT_LOCAL_ONLY || !isIncrementalJournalScopeCurrent(scope)) return;
   const provider = await getActiveStorageProviderCached().catch(() => "local_device");
   if (!isIncrementalJournalScopeCurrent(scope)) return;
 

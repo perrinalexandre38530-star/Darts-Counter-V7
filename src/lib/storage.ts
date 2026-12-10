@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
 import { exportGameSlotBackup, isGameSlotBackupKey, restoreGameSlotBackup } from "./gameSlotStorage";
 import { readProfileDeletions, filterDeletedProfiles, profileRevision } from "./localProfileReconcile";
 import { isolateTrainingArchiveAfterRestore, TRAINING_ARCHIVE_BACKUP_KEY, exportTrainingArchiveSnapshot, validateTrainingArchiveSnapshot, restoreTrainingArchiveSnapshot, trainingArchiveOwner } from "../training/stats/trainingSessionArchive";
@@ -2212,6 +2213,7 @@ function importLocalStorageDc(map: Record<string, string>) {
   let restoredTraining = false;
 
   for (const [k, v] of Object.entries(map)) {
+    if (HISTORY_INCIDENT_LOCAL_ONLY && k === "dc-history-deleted-ids-v1") continue;
     if (isGameSlotBackupKey(k)) { if(typeof v === "string") restoreGameSlotBackup(k,v); continue; }
     if (!shouldExportLocalStorageDcKey(k, typeof v === "string" ? v : String(v ?? ""))) continue;
     try {
@@ -4716,7 +4718,7 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
 
     const trainingArchive = validateTrainingArchiveSnapshot(dump?.idb?.[TRAINING_ARCHIVE_BACKUP_KEY], getStorageUser(), dump?.localStorage || {});
     if (trainingArchive && (mode === "merge" || trainingArchiveOwner() !== trainingArchive.ownerUserId)) throw new Error("TRAINING archive requires authoritative restore in the active account namespace");
-    if (mode === "replace") {
+    if (mode === "replace" && !HISTORY_INCIDENT_LOCAL_ONLY) {
       report(1, "Nettoyage sécurisé de l’ancien état local…");
       await nukeAll();
       await clearMediaVaultV2ForOwner(String(getStorageUser() || "").trim() || null).catch(() => undefined);
@@ -4753,10 +4755,14 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
         : [];
       if (incomingRowsObject) {
         report(61, `Vérification des ${incomingIds.length} partie(s) restaurée(s)…`);
-        const incomingRows = Object.values<any>(incomingRowsObject || {});
+        const snapshotDeleted = new Set(Object.entries<any>((dump as any)?.history?.tombstones || {}).map(([key, value]) => String(value?.id || key)));
+        const incomingRows = Object.values<any>(incomingRowsObject || {}).filter(row => !HISTORY_INCIDENT_LOCAL_ONLY || (!row?.deleted && !snapshotDeleted.has(String(row?.id || row?.matchId))));
+        const parityFailed = (p: ReturnType<typeof compareHistoryRowSets>) => HISTORY_INCIDENT_LOCAL_ONLY
+          ? p.missingIds.length > 0 || p.missingFinishedIds.length > 0
+          : !p.idsEqual || !p.finishedIdsEqual;
         let restoredRows = await listCanonicalHistoryV4({ includeDeleted: false });
         let parity = compareHistoryRowSets(incomingRows, restoredRows);
-        if (!parity.idsEqual || !parity.finishedIdsEqual) {
+        if (parityFailed(parity)) {
           console.warn("[storage] history restore ID-set mismatch; retry authoritative import", {
             expected: parity.expected.activeIdsHash,
             actual: parity.actual.activeIdsHash,
@@ -4767,7 +4773,7 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
           restoredRows = await listCanonicalHistoryV4({ includeDeleted: false });
           parity = compareHistoryRowSets(incomingRows, restoredRows);
         }
-        if (!parity.idsEqual || !parity.finishedIdsEqual) {
+        if (parityFailed(parity)) {
           const missing = parity.missingIds.slice(0, 8).join(", ") || "—";
           const extra = parity.extraIds.slice(0, 8).join(", ") || "—";
           throw new Error(
@@ -4942,8 +4948,8 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
   // Une sauvegarde restaurée (Drive / NAS / SD / fichier / R2) devient le nouvel
   // état du compte. On force donc la réplication légère Supabase + médias R2 du
   // compte AVANT de rendre la main. Ce bridge est indépendant du transport backup.
-  report(99, "Restauration locale terminée. Synchronisation du compte différée…");
-  if (!opts?.localOnly && portableReport?.ok !== false) try {
+  report(99, HISTORY_INCIDENT_LOCAL_ONLY ? "Restauration locale terminée. Synchronisation suspendue." : "Restauration locale terminée. Synchronisation du compte différée…");
+  if (!HISTORY_INCIDENT_LOCAL_ONLY && !opts?.localOnly && portableReport?.ok !== false) try {
     const forceSync = typeof window !== "undefined" ? (window as any).__forceAccountOwnedSyncNow : null;
     if (typeof forceSync === "function") {
       // Ne jamais bloquer la restauration locale sur le réseau. Le backup vient
@@ -4966,7 +4972,7 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
     try { sessionStorage.removeItem("dc_cloud_restore_in_progress_v2"); } catch {}
     // La réplication distante ne doit jamais ralentir l'import local. Elle repart
     // seulement APRES libération du verrou de restauration.
-    if (!opts?.localOnly && portableReport?.ok !== false) try {
+    if (!HISTORY_INCIDENT_LOCAL_ONLY && !opts?.localOnly && portableReport?.ok !== false) try {
       if (typeof window !== "undefined") {
         window.setTimeout(() => {
           try {

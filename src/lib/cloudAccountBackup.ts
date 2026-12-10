@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
 import { getCachedLocalProfilesForSafety, getStorageUser } from "./storage";
 import { buildCanonicalBackupArtifact } from "./backup/backupEngineV1";
 import { uploadCloudVaultSnapshotJson } from "./cloudStorageApi";
@@ -215,6 +216,7 @@ export function prepareSnapshotForDirectR2(snapshot: any): {
 }
 
 async function flushQueuedCloudR2AccountBackup(reason: string, allowForeground = false): Promise<void> {
+  if (HISTORY_INCIDENT_LOCAL_ONLY) return;
   if (typeof window === "undefined") return;
   if (restoreInProgress()) return;
 
@@ -355,6 +357,7 @@ function installDeferredRuntimeListeners(): void {
 }
 
 export function queueCloudR2AccountBackup(reason = "account-data-change", delayMs = DEFAULT_DEBOUNCE_MS): void {
+  if (HISTORY_INCIDENT_LOCAL_ONLY) return;
   if (typeof window === "undefined") return;
   if (restoreInProgress()) return;
   const normalizedReason = String(reason || "account-data-change");

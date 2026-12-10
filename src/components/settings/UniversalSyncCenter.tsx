@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "../../lib/historyIncidentMode";
 import React from 'react';
 import { useAuthOnline } from '../../hooks/useAuthOnline';
 import { getAccountScopeId } from '../../lib/accountScope';
@@ -10,6 +11,7 @@ import { listHistoryLiveConflicts, chooseHistoryLiveConflict, LIVE_CONFLICT_EVEN
 import { GAME_SLOT_CONFLICT_EVENT } from '../../lib/gameSlotStorage';
 import { readAuthoritativeRestorePending } from '../../lib/restoreAuthority';
 import { inspectUniversalInventory, type UniversalInventory } from '../../lib/universalSyncInventory';
+import { scanHistoryRecovery, recoverQuarantinedHistory, type HistoryRecoveryScan, type HistoryRecoveryCandidate } from '../../lib/accountOwnedSync';
 
 const categories = [
  ['competition','🏆','Compétitions','Tournois et résultats privés'],
@@ -39,6 +41,8 @@ export default function UniversalSyncCenter({theme}:{theme:any}){
  const [tab,setTab]=React.useState<'status'|'conflicts'|'limits'>('status');
  const [,redraw]=React.useState(0);
  const [audit,setAudit]=React.useState<{owner:string;data?:UniversalInventory;error?:string;busy:boolean}|null>(null);
+ const [recovery,setRecovery]=React.useState<{owner:string;data?:HistoryRecoveryScan;busy:boolean;message?:string;error?:boolean;page:number}|null>(null);
+ const recoveryLock=React.useRef(false);
  const [request,setRequest]=React.useState<{owner:string;at:number}|null>(null);
  React.useEffect(()=>{
   let timer:number|undefined;
@@ -63,6 +67,24 @@ export default function UniversalSyncCenter({theme}:{theme:any}){
  const requestSignal=snapshot.groups.request?.[0];
  const currentAudit=audit?.owner===owner?audit:null;
  async function runAudit(){if(!owner||!connected||!online||importing||currentAudit?.busy)return;const captured=owner;setAudit({owner:captured,busy:true});try{const data=await inspectUniversalInventory(captured);setAudit(old=>old?.owner===captured?{owner:captured,data,busy:false}:old);}catch{setAudit(old=>old?.owner===captured?{owner:captured,error:'Audit indisponible ou incomplet. Vérifie la session, le réseau et les migrations.',busy:false}:old);}}
+ const currentRecovery=recovery?.owner===owner?recovery:null;
+ const recoveryDisabled=!owner||!connected||!online||restoring||!!currentRecovery?.busy;
+ async function scanRecovery(){
+  if(recoveryDisabled||!owner||recoveryLock.current)return;
+  const captured=owner;recoveryLock.current=true;setRecovery({owner:captured,busy:true,page:0});
+  try{const data=await scanHistoryRecovery(captured);setRecovery(old=>old?.owner===captured?{owner:captured,data,busy:false,page:0}:old);}
+  catch(e){setRecovery(old=>old?.owner===captured?{owner:captured,busy:false,page:0,error:true,message:e instanceof Error?e.message:'Diagnostic indisponible.'}:old);}
+  finally{recoveryLock.current=false;}
+ }
+ async function recoverOne(candidate:HistoryRecoveryCandidate){
+  if(recoveryDisabled||!owner||recoveryLock.current||!currentRecovery?.data?.candidates.some(c=>c===candidate))return;
+  if(!window.confirm('Republier cette partie terminée depuis cet appareil ? Une ancienne suppression distante sera levée pour cette partie uniquement. Vérifie que tu souhaites bien la conserver.'))return;
+  const captured=owner;recoveryLock.current=true;setRecovery(old=>old?.owner===captured?{...old,busy:true,message:undefined,error:false}:old);
+  let confirmed=false;
+  try{await recoverQuarantinedHistory(captured,candidate);confirmed=true;setAudit(null);const data=await scanHistoryRecovery(captured);setRecovery(old=>old?.owner===captured?{owner:captured,data,busy:false,page:Math.min(old.page,Math.max(0,Math.ceil(data.candidates.length/10)-1)),message:'Republication confirmée sur le compte. Les autres appareils doivent encore la récupérer.'}:old);}
+  catch(e){setAudit(null);setRecovery(old=>old?.owner===captured?{owner:captured,busy:false,page:0,error:!confirmed,message:confirmed?'Republication confirmée ; nouveau diagnostic indisponible. Relance le diagnostic.':e instanceof Error?e.message:'Récupération non confirmée. Relance le diagnostic.'}:old);}
+  finally{recoveryLock.current=false;}
+ }
  const card:React.CSSProperties={border:`1px solid ${theme.borderSoft}`,borderRadius:13,padding:12,background:'rgba(255,255,255,.025)',minWidth:0};
  const button:React.CSSProperties={border:`1px solid ${theme.borderSoft}`,borderRadius:10,padding:'9px 10px',background:'rgba(0,0,0,.2)',color:theme.text,fontWeight:850,cursor:'pointer'};
  function reconcile(){if(!owner||!connected||!online||restoring||cooling||owner!==getAccountScopeId())return;setRequest({owner,at:Date.now()});window.dispatchEvent(new CustomEvent(UNIVERSAL_SYNC_REQUEST,{detail:{userId:owner}}));}
@@ -70,6 +92,7 @@ export default function UniversalSyncCenter({theme}:{theme:any}){
  const report=()=>JSON.stringify({generatedAt:new Date().toISOString(),online,active:connected,overflow:snapshot.overflow,categories:categories.map(([id])=>({id,...summarizeSignals(snapshot.groups[id]),...(id==='competition'?{state:competitionOwn?.state||'unknown',at:competitionOwn?.at,unclaimed:competitionOwn?.unclaimed}:{})})),conflicts:conflictCount,inventory:currentAudit?.data},null,2);
  const copy=async()=>{try{await navigator.clipboard.writeText(report());}catch{window.alert('Copie indisponible sur cet appareil.');}};
  const choiceButtons=(local:boolean,remote:boolean,fn:(v:'local'|'remote')=>void)=><div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{(['local','remote'] as const).map(v=><button type="button" style={button} key={v} disabled={restoring||!online||(v==='local'?!local:!remote)} onClick={()=>resolve(()=>fn(v))}>{v==='local'?'Garder cet appareil':'Garder le compte'}</button>)}</div>;
+ if(HISTORY_INCIDENT_LOCAL_ONLY)return <section aria-label="Centre universel de synchronisation" style={{...card,color:theme.text,display:'grid',gap:8}}><strong style={{color:'#ffd279'}}>MSS UNIVERSAL SYNC — MODE PROTECTION</strong><div>Réplication et republication suspendues. Les parties restent sur cet appareil.</div><div style={{fontSize:12,color:theme.textSoft}}>La restauration manuelle reste disponible dans Sauvegarde. Elle ajoute les parties manquantes sans effacer les parties locales complètes. Ne réactive pas la synchronisation avant validation sur les appareils.</div></section>;
  return <section style={{display:'grid',gap:10,color:theme.text,minWidth:0}} aria-label="Centre universel de synchronisation">
   <div style={card}>
    <div style={{fontWeight:950,color:theme.primary,fontSize:17}}>☁ MSS UNIVERSAL SYNC</div>
@@ -97,6 +120,16 @@ export default function UniversalSyncCenter({theme}:{theme:any}){
    <div style={{fontSize:11,color:theme.textSoft}}>Les conflits Training et compétitions restent à traiter dans leurs moteurs respectifs. Les choix ne sont pas déclarés appliqués avant confirmation du moteur.</div>
   </div>}
   {tab==='limits'&&<div style={{display:'grid',gap:7}}><div style={card}><strong>Plafonds configurés</strong><p style={{fontSize:11,color:theme.textSoft}}>Ce sont les limites programmées, pas la consommation réelle ni les quotas de facturation Supabase.</p>{[['Compétitions','4 Mio / compte'],['Médias privés','8 Mio / compte · 400 références'],['Historique','8 Mio / compte'],['Jeux + FIT + Awena P9/P10','4 Mio partagés / compte'],['Reprises P8 et P8 BIS','2,5 Mio / compte par moteur'],['Training','4 Mio / document']].map(([a,b])=><div key={a} style={{display:'flex',justifyContent:'space-between',gap:8,fontSize:11,padding:'7px 0',borderTop:`1px solid ${theme.borderSoft}`}}><span>{a}</span><strong style={{textAlign:'right'}}>{b}</strong></div>)}<p style={{fontSize:11,color:theme.textSoft}}>Références média observées : {currentAudit?.data?.mediaRefs??snapshot.groups.media?.[0]?.count??'—'} / 400. La consommation réelle en octets, le trafic et les limites globales du projet restent consultables dans Supabase.</p></div><div style={card}><strong>Alertes connues</strong><p style={{fontSize:11}}>{Object.entries(snapshot.groups).filter(([,v])=>summarizeSignals(v).quota).map(([k])=>categories.find(c=>c[0]===k)?.[2]||k).join(' · ')||'Aucun signal de quota observé dans cette session.'}{competitionOwn?.state==='limited'?' · Compétitions : limite ou rattachement à contrôler.':''}</p></div></div>}
+  <div style={card}>
+   <strong>Récupération des quarantaines · P13B</strong><p style={{fontSize:11,color:theme.textSoft}}>Republication volontaire, partie par partie, depuis une copie locale terminée. Aucun effacement ni changement des révisions locales. Les copies absentes ou bloquées sur cet appareil ne sont pas récupérables ici.</p>
+   <button type="button" style={button} disabled={recoveryDisabled} onClick={()=>void scanRecovery()}>{currentRecovery?.busy?'Opération en cours…':'RECHERCHER LES PARTIES RÉCUPÉRABLES'}</button>
+   {currentRecovery?.message&&<p role="status" style={{fontSize:11,color:currentRecovery.error?'#ff9595':'#71dca4'}}>{currentRecovery.message}</p>}
+   {currentRecovery?.data&&<div style={{fontSize:11,marginTop:8,display:'grid',gap:6}}>
+    <div>{currentRecovery.data.total} quarantaines · {currentRecovery.data.candidates.length} candidates locales · {currentRecovery.data.unavailable} sans copie locale utilisable ou bloquées. Le contenu complet est vérifié avant republication.</div>
+    {currentRecovery.data.candidates.slice(currentRecovery.page*10,currentRecovery.page*10+10).map(c=><div key={c.id} style={{...card,padding:8,display:'grid',gap:4}}><strong>{c.kind.toUpperCase()} · {clock(c.localRevision>1?c.localRevision:undefined)}</strong><span style={{overflowWrap:'anywhere',color:theme.textSoft}}>ID : {c.id} · Quarantaine : {new Date(c.deletedAt).toLocaleString()}</span><button type="button" style={button} disabled={recoveryDisabled} onClick={()=>void recoverOne(c)}>REPUBLIER CETTE PARTIE</button></div>)}
+    {currentRecovery.data.candidates.length>10&&<div style={{display:'flex',gap:8,alignItems:'center'}}><button type="button" style={button} disabled={recoveryDisabled||currentRecovery.page===0} onClick={()=>setRecovery(old=>old?{...old,page:old.page-1}:old)}>Précédent</button><span>{currentRecovery.page+1}/{Math.ceil(currentRecovery.data.candidates.length/10)}</span><button type="button" style={button} disabled={recoveryDisabled||(currentRecovery.page+1)*10>=currentRecovery.data.candidates.length} onClick={()=>setRecovery(old=>old?{...old,page:old.page+1}:old)}>Suivant</button></div>}
+   </div>}
+  </div>
   <button type="button" style={button} disabled={!connected} onClick={()=>void copy()}>Copier le diagnostic simplifié (sans données de jeu)</button>
   <div style={card}>
    <strong>Vérification de parité · lecture seule</strong><p style={{fontSize:11,color:theme.textSoft}}>Compare les identifiants et révisions des parties terminées, distingue les suppressions en quarantaine et mesure le volume JSON des compétitions du compte. Aucun transfert de contenu ni aucune écriture. Maximum 1 000 documents History, suppressions comprises, par audit.</p>

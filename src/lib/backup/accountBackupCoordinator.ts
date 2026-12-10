@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "../historyIncidentMode";
 import { listCanonicalHistoryV4 } from "../historyV4";
 import { buildHistoryPortableIntegrityManifest, assertLocalDataIntegrityReleaseGate } from "../historyIntegrityGate";
 import {
@@ -164,6 +165,7 @@ export function replayPendingAccountSyncConflict(userId?: string): boolean {
 
 
 export async function resolveAccountSyncConflict(userId: string, action: "remote" | "local"): Promise<boolean> {
+  if (HISTORY_INCIDENT_LOCAL_ONLY) return false;
   const uid = String(userId || "").trim();
   const conflict = pendingConflicts.get(uid);
 
@@ -874,6 +876,7 @@ export async function restoreLatestBackupForSignedInUser(
   userId?: string | null,
   opts?: { force?: boolean },
 ): Promise<boolean> {
+  if (HISTORY_INCIDENT_LOCAL_ONLY) return false;
   if (typeof window === "undefined") return false;
   const uid = String(userId || "").trim();
   if (!uid || !accountStillActive(uid)) return false;

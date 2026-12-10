@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
 import { apiGet, apiPost } from './apiClient';
 import { downloadCloudObject, listCloudObjects, uploadCloudObject } from './cloudStorageApi';
 import { loadStoragePrefs } from './storagePlans';
@@ -174,6 +175,7 @@ export async function flushIncrementalRemoteSyncForProvider(
   const scope = captureIncrementalJournalScope();
   const normalized = String(provider || '').trim();
   const result: IncrementalSyncResult = { provider: normalized, attempted: 0, synced: 0, supported: true };
+  if (HISTORY_INCIDENT_LOCAL_ONLY) return { ...result, supported: false, error: "Synchronisation suspendue : protection des données locales." };
   if (!isRemoteProvider(normalized) || !incrementalTransportSubjects(scope).length) return result;
   const guard = incrementalRequestGuard(scope);
   try {
@@ -217,6 +219,7 @@ export async function flushIncrementalRemoteSync(): Promise<IncrementalSyncResul
 }
 
 export function scheduleIncrementalRemoteSync(): void {
+  if (HISTORY_INCIDENT_LOCAL_ONLY) return;
   if (typeof window === 'undefined' || !shouldAttemptRemoteWork()) return;
   if (timer != null) window.clearTimeout(timer);
   timer = window.setTimeout(() => {

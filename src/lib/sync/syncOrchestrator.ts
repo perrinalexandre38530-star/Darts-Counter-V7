@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "../historyIncidentMode";
 // ============================================================
 // src/lib/sync/syncOrchestrator.ts
 // OFFLINE-FIRST WAVE 6 — coordinateur unique de synchronisation.
@@ -281,6 +282,7 @@ async function runGlobalSync(): Promise<void> {
 }
 
 export function requestGlobalSync(reason = "manual", options: RequestOptions = {}): void {
+  if (HISTORY_INCIDENT_LOCAL_ONLY) return;
   if (typeof window === "undefined") return;
   initGlobalSyncOrchestrator();
   pendingReasons.add(String(reason || "manual"));
@@ -308,6 +310,7 @@ export function getGlobalSyncState(): GlobalSyncState {
 }
 
 export function initGlobalSyncOrchestrator(): void {
+  if (HISTORY_INCIDENT_LOCAL_ONLY) return;
   if (started || typeof window === "undefined") return;
   started = true;
   initOfflineFirstRuntime();

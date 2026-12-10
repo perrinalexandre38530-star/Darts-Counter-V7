@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
 import { beginUniversalSync, endUniversalSync, recordAccountSignal, signalUniversalSync, UNIVERSAL_SYNC_REQUEST } from "./universalSyncStatus";
 import { createGameSlotSync } from "./gameSlotAccountSync";
 import { GAME_SLOT_DOCUMENT, GAME_SLOT_EVENT } from "./gameSlotStorage";
@@ -574,6 +575,65 @@ function serializeHistory(record: SavedMatch): any {
   return clean;
 }
 
+// P13B: explicit, one-match recovery. Never called by bootstrap or Realtime.
+export type HistoryRecoveryCandidate = { id: string; localRevision: number; remoteRevision: number; deletedAt: string; kind: string };
+export type HistoryRecoveryScan = { candidates: HistoryRecoveryCandidate[]; total: number; unavailable: number };
+const historyRecoveryBusy = new Set<string>();
+function historyRecoveryCurrent(owner: string): boolean {
+  return !HISTORY_INCIDENT_LOCAL_ONLY && !!owner && getAccountScopeId() === owner && getStorageUser() === owner &&
+    sessionStorage.getItem('dc_cloud_restore_in_progress_v2') !== '1' && !readAuthoritativeRestorePending(owner) &&
+    shouldAttemptRemoteWork() && !isSupabaseRestCircuitOpen();
+}
+function assertHistoryRecoveryCurrent(owner: string) {
+  if (!historyRecoveryCurrent(owner)) throw new Error('Récupération suspendue : compte, connexion ou restauration.');
+}
+async function verifyHistoryRecoverySession(owner: string) {
+  assertHistoryRecoveryCurrent(owner);
+  const session = await supabase.auth.getSession();
+  if (session.error || session.data.session?.user.id !== owner) throw new Error('Session non vérifiée.');
+  assertHistoryRecoveryCurrent(owner);
+}
+export async function scanHistoryRecovery(owner: string): Promise<HistoryRecoveryScan> {
+  await verifyHistoryRecoverySession(owner);
+  const {data,error,count} = await supabase.from(TABLE).select('document_id,client_updated_at,deleted_at',{count:'exact'})
+    .eq('owner_user_id',owner).eq('document_type',DOC.historyMatch).not('deleted_at','is',null).order('document_id').limit(1000);
+  assertHistoryRecoveryCurrent(owner);
+  const rows = data || [];
+  if (error || count == null || rows.length !== count || new Set(rows.map(r=>r.document_id)).size !== count || rows.some(r=>!r.document_id || !r.deleted_at || !Number.isSafeInteger(Number(r.client_updated_at)) || Number(r.client_updated_at)<=0)) throw new Error('Inventaire des quarantaines incomplet : aucune récupération proposée.');
+  const headers = await History.listFinished();
+  const blocked = new Set((await listHistoryV4Tombstones()).map(t=>cleanId(t.id)));
+  assertHistoryRecoveryCurrent(owner);
+  const local = new Map(headers.filter(historySyncEligible).map(h=>[cleanId(h.id),h]));
+  const candidates: HistoryRecoveryCandidate[] = [];
+  for (const row of rows) {
+    const h = local.get(row.document_id);
+    if (!h || blocked.has(row.document_id)) continue;
+    candidates.push({id:row.document_id,localRevision:historyUpdatedAt(h),remoteRevision:Number(row.client_updated_at),deletedAt:row.deleted_at,kind:String(h.kind || 'Partie')});
+  }
+  return {candidates,total:count,unavailable:count-candidates.length};
+}
+export async function recoverQuarantinedHistory(owner: string, candidate: HistoryRecoveryCandidate): Promise<void> {
+  if (historyRecoveryBusy.has(owner)) throw new Error('Une récupération est déjà en cours.');
+  historyRecoveryBusy.add(owner);
+  try {
+    await verifyHistoryRecoverySession(owner);
+    const blocked = (await listHistoryV4Tombstones()).some(t=>cleanId(t.id)===candidate.id);
+    const full = await History.getCanonicalV4(candidate.id);
+    assertHistoryRecoveryCurrent(owner);
+    if (blocked || !full || full.id!==candidate.id || (full.matchId && full.matchId!==candidate.id) || !historySyncEligible(full) || full.status!=='finished' || historyUpdatedAt(full)!==candidate.localRevision || !full.payload || typeof full.payload!=='object' || Array.isArray(full.payload) || !Object.keys(full.payload).length) throw new Error('Partie locale absente, modifiée, bloquée ou sans contenu complet. Relance le diagnostic.');
+    const payload = serializeHistory(full);
+    if (!payload.payload || !Object.keys(payload.payload).length || new TextEncoder().encode(JSON.stringify(payload)).length > HISTORY_SYNC_MAX_BYTES) throw new Error('Partie non publiable : contenu indisponible ou limite de taille.');
+    assertHistoryRecoveryCurrent(owner);
+    // Compare-and-swap on the exact remote tombstone. Original local revision is
+    // preserved: do not fabricate a newer game and override another device.
+    const {data,error} = await supabase.rpc('mss_recover_history_p13b', {p_owner:owner,p_id:candidate.id,p_deleted_at:candidate.deletedAt,p_expected_revision:candidate.remoteRevision,p_local_revision:candidate.localRevision,p_payload:payload});
+    assertHistoryRecoveryCurrent(owner);
+    if (error) throw new Error(/QUOTA/.test(String(error.message))?'Quota atteint : partie locale conservée.':'Récupération non confirmée (migration, réseau ou conflit). Relance le diagnostic.');
+    if (data!==true) throw new Error('La quarantaine a changé ou contient encore des données : aucune republication confirmée. Relance le diagnostic.');
+  } finally { historyRecoveryBusy.delete(owner); }
+}
+
+
 function isStatsSourceKey(key: string): boolean {
   const k = String(key || "");
   return isP7TrainingKey(k) || STATS_SOURCE_EXACT_KEYS.has(k) || STATS_SOURCE_PREFIXES.some((prefix) => k.startsWith(prefix));
@@ -692,6 +752,10 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   const userId = cleanId(options?.userId);
   if (!userId || typeof window === "undefined") return () => {};
 
+  if (HISTORY_INCIDENT_LOCAL_ONLY) {
+    dispatchAccountStatus({userId, state: "cloud-paused", action: "history-incident", error: "Synchronisation suspendue : protection des données locales."});
+    return () => {};
+  }
   const stopCompetitionSync = startCompetitionAccountSync(userId, options.getProfiles);
   beginUniversalSync(userId);
   const emitStatus = (detail:any) => { if (!stopped && getAccountScopeId() === userId) { recordAccountSignal(userId,detail); dispatchAccountStatus({...detail,userId}); } };

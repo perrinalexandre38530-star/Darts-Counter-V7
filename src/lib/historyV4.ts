@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
 import { stableLiveJSON } from "./historyLiveSyncPolicy";
 import { getCanonicalAccountScopeId } from "./canonicalAccountScope";
 import LZString from "lz-string";
@@ -331,12 +332,13 @@ export async function ensureHistoryV4Backfill(): Promise<{ migrated: number; act
       if (!needsReconcile) return { migrated: 0, active: activeRows.length };
     }
 
-    const readTx = db.transaction([LEGACY_HEADERS, LEGACY_DETAILS, HISTORY_V4_HEADERS, HISTORY_V4_INDEX], "readonly");
-    const [legacyHeaders, legacyDetails, currentHeaders, currentIndex] = await Promise.all([
+    const readTx = db.transaction([LEGACY_HEADERS, LEGACY_DETAILS, HISTORY_V4_HEADERS, HISTORY_V4_INDEX, HISTORY_V4_TOMBSTONES], "readonly");
+    const [legacyHeaders, legacyDetails, currentHeaders, currentIndex, currentTombstones] = await Promise.all([
       getAll(readTx.objectStore(LEGACY_HEADERS)),
       getAll(readTx.objectStore(LEGACY_DETAILS)),
       getAll(readTx.objectStore(HISTORY_V4_HEADERS)),
       getAll(readTx.objectStore(HISTORY_V4_INDEX)),
+      getAll(readTx.objectStore(HISTORY_V4_TOMBSTONES)),
     ]);
     await txDone(readTx).catch(() => {});
 
@@ -347,6 +349,7 @@ export async function ensureHistoryV4Backfill(): Promise<{ migrated: number; act
     const existingIndexById = new Map<string, any>();
     for (const row of currentIndex) if (row?.kind === "match") existingIndexById.set(cleanId(row?.id), row);
 
+    const blockedIds = new Set(currentTombstones.map(row => cleanId(row?.id)));
     let migrated = 0;
     const writeTx = db.transaction([HISTORY_V4_HEADERS, HISTORY_V4_PAYLOADS, HISTORY_V4_INDEX], "readwrite");
     const hStore = writeTx.objectStore(HISTORY_V4_HEADERS);
@@ -359,6 +362,7 @@ export async function ensureHistoryV4Backfill(): Promise<{ migrated: number; act
       // Never downgrade a V4 record with an older legacy mirror.
       if (existing && toTs(existing?.updatedAt) > toTs(raw?.updatedAt)) continue;
       const detail = detailById.get(id) || null;
+      if (HISTORY_INCIDENT_LOCAL_ONLY && (existing || existingIndexById.get(id)?.deleted || blockedIds.has(id) || !decodePayload(detail?.payloadCompressed || raw?.payloadCompressed))) continue;
       hStore.put(toCanonicalHeader({ ...raw, id, matchId: cleanId(raw?.matchId || id) || id }));
       pStore.put(toCanonicalPayload(id, raw, detail?.payloadCompressed || raw?.payloadCompressed || ""));
       const previousRevision = Number(existingIndexById.get(id)?.revision || 0);
@@ -614,6 +618,59 @@ export async function exportHistoryV4Snapshot(): Promise<HistoryV4Snapshot> {
       tombstones: Object.keys(tombstoneMap).length,
     },
   };
+}
+
+/** Incident recovery: restore only rows explicitly present in the selected backup.
+ * All canonical + compatibility writes commit together. Existing complete active
+ * records are left unchanged, including those absent from an older backup.
+ */
+export async function restoreHistoryV4Additive(rows: Record<string, any>, owner: string): Promise<void> {
+  const activeOwner = () => String(getCanonicalAccountScopeId() || "");
+  if (activeOwner() !== owner) throw new Error("Compte modifié pendant la restauration.");
+  await ensureHistoryV4Backfill();
+  if (activeOwner() !== owner) throw new Error("Compte modifié pendant la restauration.");
+  const db = await openHistoryV4Db();
+  if (activeOwner() !== owner || db.name !== historyV4DbName()) throw new Error("Compte modifié pendant la restauration.");
+  const tx = db.transaction([HISTORY_V4_HEADERS, HISTORY_V4_PAYLOADS, HISTORY_V4_INDEX, HISTORY_V4_TOMBSTONES, LEGACY_HEADERS, LEGACY_DETAILS], "readwrite");
+  const done = txDone(tx);
+  const h = tx.objectStore(HISTORY_V4_HEADERS), p = tx.objectStore(HISTORY_V4_PAYLOADS), i = tx.objectStore(HISTORY_V4_INDEX), t = tx.objectStore(HISTORY_V4_TOMBSTONES);
+  const lh = tx.objectStore(LEGACY_HEADERS), lp = tx.objectStore(LEGACY_DETAILS);
+  let failure: Error | undefined;
+  for (const [id, row] of Object.entries(rows)) {
+    const requests = [h.get(id), p.get(id), i.get(id), t.get(id)];
+    let pending = requests.length;
+    for (const request of requests) request.onsuccess = () => {
+      if (--pending) return;
+      try {
+        if (activeOwner() !== owner) throw new Error("Compte modifié pendant la restauration.");
+        const [header, payload, index, tombstone] = requests.map(r => r.result);
+        const active = !!header && !index?.deleted && !tombstone;
+        // Do not regress a local match. Repair missing/corrupt payloads only.
+        const currentPayload = decodePayload(payload?.payloadCompressed);
+        if (active && currentPayload && typeof currentPayload === "object" && (isFinished(header) || !isFinished(row))) return;
+        const incomingPayload = decodePayload(row.payloadCompressed);
+        if (!incomingPayload || typeof incomingPayload !== "object") throw new Error(`Partie ${id} : contenu de sauvegarde absent ou illisible.`);
+        // If a header already exists, retain a finished local state over a draft.
+        if (active && isFinished(header) && !isFinished(row)) throw new Error(`Partie ${id} : sauvegarde incomplète (brouillon).`);
+        const next = { ...row, id, matchId: cleanId(row.matchId || id) || id };
+        delete next.deleted;
+        t.delete(id); // only the selected, validated row is revived
+        h.put(toCanonicalHeader(next));
+        p.put(toCanonicalPayload(id, next, next.payloadCompressed));
+        i.put(toCanonicalIndex(id, next, Number(index?.revision || 0) + 1, false));
+        lh.put(toCanonicalHeader(next));
+        lp.put(toCanonicalPayload(id, next, next.payloadCompressed));
+      } catch (error) {
+        failure = error instanceof Error ? error : new Error(String(error));
+        tx.abort();
+      }
+    };
+  }
+  try { await done; } catch (error) { throw failure || error; }
+  if (activeOwner() !== owner) throw new Error("Compte modifié pendant la restauration.");
+  void import('./x01CanonicalIndexStoreV2').then(({ scheduleCanonicalX01IndexRebuildV2 }) => {
+    scheduleCanonicalX01IndexRebuildV2('history-v4-incident-additive-restore');
+  }).catch(() => {});
 }
 
 export async function importHistoryV4Snapshot(

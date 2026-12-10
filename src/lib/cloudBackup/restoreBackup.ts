@@ -1,3 +1,4 @@
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "../historyIncidentMode";
 // src/lib/cloudBackup/restoreBackup.ts
 // ============================================
 // Restore d'un CloudBackup (JSON)
@@ -214,7 +215,7 @@ export async function restoreCloudBackupFromJson(args: {
   // Compat CloudBackup V1 : même règle que les snapshots modernes.
   // Une restauration devient le nouvel état du compte, quel que soit le
   // transport qui a fourni le fichier (Drive/NAS/SD/fichier/R2).
-  try {
+  if (!HISTORY_INCIDENT_LOCAL_ONLY) try {
     const forceSync = typeof window !== "undefined" ? (window as any).__forceAccountOwnedSyncNow : null;
     if (typeof forceSync === "function") {
       await forceSync({ reason: `cloud-backup-v1:${mode}` });

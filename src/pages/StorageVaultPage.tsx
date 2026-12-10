@@ -1,3 +1,5 @@
+import { listCanonicalHistoryV4 } from "../lib/historyV4";
+import { HISTORY_INCIDENT_LOCAL_ONLY } from "../lib/historyIncidentMode";
 import { pickLegacyLocalizedText } from "../i18n/legacyLocalizedText";
 import * as React from "react";
 import { Capacitor } from "@capacitor/core";
@@ -2790,7 +2792,7 @@ export default function StorageVaultPage({ go }: Props) {
   ): Promise<{ summary: VaultSummary }> => {
     const report = options?.report || (() => {});
     const provider = options?.provider || backupProvider;
-    const localOnly = reason.startsWith("restore-local:") || reason.startsWith("restore-json:");
+    const localOnly = HISTORY_INCIDENT_LOCAL_ONLY || reason.startsWith("restore-local:") || reason.startsWith("restore-json:");
     const finishRestorePerf = beginBackupPerfStep("restore", `vault-${provider}`, { meta: { provider, reason, label } });
     report(54, "Préparation du snapshot téléchargé…", "prepare");
     const snapshot = normalizeCloudPayload(unwrapSnapshotEnvelope(payload));
@@ -2816,7 +2818,9 @@ export default function StorageVaultPage({ go }: Props) {
     const isNativeRestore = Capacitor.isNativePlatform();
     const targetLabel = provider === "cloud" ? "Cloudflare R2" : isPersonalCloudProvider(provider) ? personalCloudProviderLabel(provider) : "compte NAS";
     const authoritativeLegacy = legacyMigration && options?.legacyStrategy === "authoritative";
-    const restoreFlowText = legacyMigration
+    const restoreFlowText = HISTORY_INCIDENT_LOCAL_ONLY
+      ? "Mode protection : ajout des parties manquantes sur cet appareil, sans remplacement des parties locales complètes ni publication distante."
+      : legacyMigration
       ? authoritativeLegacy
         ? `WAVE 9 va normaliser ce backup ancien puis le RESTAURER comme état personnel de référence : les alias explicites sont réparés, aucune fusion par nom n’est faite et l’historique sélectionné remplace l’historique local. ${legacyPlan?.summary?.repaired || 0} partie(s) réparée(s), ${legacyPlan?.summary?.quarantined || 0} quarantaine(s).`
         : `WAVE 9 va MIGRER ce backup ancien sans effacer l’état actuel : doublons ignorés, alias explicites réparés, données ambiguës conservées comme incomplètes/quarantaine. ${legacyPlan?.summary?.repaired || 0} partie(s) réparée(s), ${legacyPlan?.summary?.duplicate || 0} doublon(s), ${legacyPlan?.summary?.quarantined || 0} quarantaine(s).`
@@ -3036,6 +3040,11 @@ export default function StorageVaultPage({ go }: Props) {
       });
     }
 
+    if (HISTORY_INCIDENT_LOCAL_ONLY) {
+      const actual = await listCanonicalHistoryV4({includeDeleted: false});
+      summary.matches = actual.length;
+      summary.historyRows = actual.length;
+    }
     report(96, "Données appliquées. Le recalcul des statistiques est différé au prochain temps libre…", "finalize");
     await afterRestoreHousekeeping(reason);
 
@@ -3056,7 +3065,7 @@ export default function StorageVaultPage({ go }: Props) {
           await pushSnapshotToAccount(snapshot, reason);
         }
       } else {
-        report(94, legacyMigration
+        report(94, HISTORY_INCIDENT_LOCAL_ONLY ? "Mode protection : aucun envoi distant après restauration." : legacyMigration
           ? "Migration legacy locale terminée : aucun ancien snapshot n’est repoussé comme nouvelle autorité distante."
           : "Archive NAS déjà présente : aucun renvoi volumineux vers /sync/push.", "finalize");
       }
@@ -4076,7 +4085,7 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
     return window.confirm(
       `Restaurer "${entry.title}" depuis ${sourceLabel} ?\n\n` +
       `${summary.matches} parties • ${summary.historyRows} lignes historique • ${summary.profiles} profils • ${summary.statsBlocks} stats\n\n` +
-      `La restauration continuera en arrière-plan. Tu pourras changer de page pendant le téléchargement et l’import.`
+      (HISTORY_INCIDENT_LOCAL_ONLY ? `MODE PROTECTION : ajout des parties manquantes, conservation des parties locales complètes, aucun envoi distant. Ne joue pas pendant l’import.` : `La restauration continuera en arrière-plan. Tu pourras changer de page pendant le téléchargement et l’import.`)
     );
   };
 
@@ -4147,7 +4156,7 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
         entry.title,
         { skipConfirm: true, background: true, provider: "nas", report, skipAccountSync: true, legacyStrategy: "authoritative", explicitAuthority: true },
       );
-      if (id !== "latest") {
+      if (!HISTORY_INCIDENT_LOCAL_ONLY && id !== "latest") {
         void apiPost(`/sync/slots/${encodeURIComponent(id)}/restore`, {}, { manual: true, timeoutMs: 8_000 })
           .catch((promotionError) => console.warn("[StorageVault] promotion NAS différée non confirmée", promotionError));
       }
