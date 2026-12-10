@@ -5,7 +5,7 @@ import { gameStorage } from "../../lib/gameSlotStorage";
 // Play générique pour les nouveaux modes (base scoring)
 // UI historique conservée + journal exact S / D / T / BULL / DBULL / MISS.
 // =============================================================
-import React from "react";
+import * as React from "react";
 import InfoDot from "../../components/InfoDot";
 import ScoreInputHub from "../../components/ScoreInputHub";
 import { getModeById } from "../../lib/dartsModesCatalog";
@@ -17,10 +17,32 @@ import {
   scoreDarts,
 } from "../../lib/dartsTelemetry";
 
-function normalizePlayers(cfg: any) {
+type PlayerConfig = {
+  id?: string;
+  profileId?: string;
+  name?: string;
+  displayName?: string;
+  avatarDataUrl?: string | null;
+  avatarUrl?: string | null;
+};
+type PlayConfig = {
+  players?: PlayerConfig[] | number | string;
+  playersCount?: number | string;
+  rounds?: number | string;
+  targetScore?: number | string | null;
+  scoreInputMethod?: string | null;
+  inputMethod?: string | null;
+};
+type PlayProps = {
+  go: (tab: "home" | "darts_mode_config", params?: { gameId: string }) => void;
+  gameId: string;
+  config?: PlayConfig | null;
+};
+
+function normalizePlayers(cfg: PlayConfig) {
   const configured = cfg?.players;
   if (Array.isArray(configured) && configured.length) {
-    return configured.map((p: any, index: number) => ({
+    return configured.map((p, index) => ({
       id: String(p?.id ?? p?.profileId ?? `p${index + 1}`),
       name: String(p?.name ?? p?.displayName ?? `Joueur ${index + 1}`),
       avatarDataUrl: p?.avatarDataUrl ?? p?.avatarUrl ?? null,
@@ -34,9 +56,9 @@ function normalizePlayers(cfg: any) {
   }));
 }
 
-export default function DartsModePlay({ go, gameId, config }) {
+export default function DartsModePlay({ go, gameId, config }: PlayProps) {
   const mode = getModeById(gameId);
-  const cfg = config ?? (() => {
+  const cfg: PlayConfig = config ?? (() => {
     try {
       return JSON.parse(gameStorage.getItem(`dc_modecfg_${gameId}`) || "null");
     } catch {
@@ -167,14 +189,15 @@ export default function DartsModePlay({ go, gameId, config }) {
     }));
 
     const nextScores = scores.slice();
-    nextScores[active] = Number(nextScores[active] || 0) + value;
+    const nextScore = Number(nextScores[active] || 0) + value;
+    nextScores[active] = nextScore;
 
     const isLastPlayer = active >= players.length - 1;
     const nextActive = isLastPlayer ? 0 : active + 1;
     const nextRound = isLastPlayer ? roundIdx + 1 : roundIdx;
 
     let winnerIndex = -1;
-    if (targetScore > 0 && nextScores[active] >= targetScore) {
+    if (targetScore > 0 && nextScore >= targetScore) {
       winnerIndex = active;
     } else if (isLastPlayer && roundIdx >= rounds) {
       const best = Math.max(...nextScores);
@@ -240,7 +263,7 @@ export default function DartsModePlay({ go, gameId, config }) {
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <InfoDot title={mode?.infoTitle ?? "Regles"} body={mode?.infoBody ?? ""} />
+          <InfoDot title={mode?.infoTitle ?? "Regles"} content={mode?.infoBody ?? ""} />
           <button onClick={() => go("home")} style={{
             border: `1px solid ${T.border}`,
             background: "rgba(0,0,0,0.25)",
@@ -316,7 +339,7 @@ export default function DartsModePlay({ go, gameId, config }) {
               v: 25,
               mult: multiplier === 2 ? 2 : 1,
             } as UIDart)}
-            onMiss={() => appendDart({ v: 0, mult: 0 } as UIDart)}
+            onMiss={() => appendDart({ v: 0, mult: 1 })}
             onDirectDart={appendDart}
             onSetVisitDarts={(darts: UIDart[]) => setCurrentThrow((darts || []).slice(0, 3))}
             onValidate={() => commit(currentThrow)}

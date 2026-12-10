@@ -1,3 +1,4 @@
+import { beginUniversalSync, endUniversalSync, recordAccountSignal, signalUniversalSync, UNIVERSAL_SYNC_REQUEST } from "./universalSyncStatus";
 import { createGameSlotSync } from "./gameSlotAccountSync";
 import { GAME_SLOT_DOCUMENT, GAME_SLOT_EVENT } from "./gameSlotStorage";
 import { createHistoryLiveSync } from "./historyLiveAccountSync";
@@ -5,7 +6,7 @@ import { LIVE_HISTORY_DOCUMENT, LIVE_HISTORY_EVENT, liveRecord, stableLiveJSON, 
 import { readAccountLiveCheckpoint, applyAccountLiveCheckpoint } from "./historyV4";
 import { getX01CriticalCheckpoint } from "./x01CriticalCheckpoint";
 import { createDartsDraftAccountSync, DARTS_DRAFT_DOCUMENT } from "./dartsDraftAccountSync";
-import { DARTS_DRAFT_MODES, DARTS_DRAFT_CHANGE_EVENT, type DartsDraftMode } from "./dartsMatchDrafts";
+import { DARTS_DRAFT_MODES, DARTS_DRAFT_CHANGE_EVENT, DARTS_DRAFT_SYNC_EVENT, type DartsDraftMode } from "./dartsMatchDrafts";
 import { isP7TrainingKey, reconcileTrainingValues, trainingAcknowledgements } from "./trainingSyncPolicy";
 import { listHistoryV4Tombstones } from "./historyV4";
 import { historySyncDecision, historySyncDeletion, historySyncEligible, HISTORY_SYNC_MAX_BYTES } from "./historySyncPolicy";
@@ -61,7 +62,7 @@ import { accountOwnedTeams, mergeAccountTeamsPreservingOrganizations } from "../
 import { readAuthoritativeRestorePending, sealAuthoritativeRestore } from "./restoreAuthority";
 import { shouldAttemptRemoteWork } from "./offlineFirstRuntime";
 import { getBoundAccountProfileId } from "./canonicalAccountProfile";
-import { startCompetitionAccountSync } from "./tournaments/competitionAccountSync";
+import { startCompetitionAccountSync, COMPETITION_SYNC_STATUS_EVENT } from "./tournaments/competitionAccountSync";
 
 export const ACCOUNT_OWNED_STORE_MUTATED_EVENT = "dc:account-owned-store-mutated";
 export const ACCOUNT_OWNED_SYNC_STATUS_EVENT = "dc:account-owned-sync-status";
@@ -129,7 +130,7 @@ const STATS_SOURCE_EXACT_KEYS = new Set([
  // keys remain local derived caches or one-time migration inputs.
 const STATS_SOURCE_PREFIXES = [] as const;
 
-function emitStatus(detail: any) {
+function dispatchAccountStatus(detail: any) {
   try {
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent(ACCOUNT_OWNED_SYNC_STATUS_EVENT, { detail }));
@@ -692,6 +693,8 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   if (!userId || typeof window === "undefined") return () => {};
 
   const stopCompetitionSync = startCompetitionAccountSync(userId, options.getProfiles);
+  beginUniversalSync(userId);
+  const emitStatus = (detail:any) => { if (!stopped && getAccountScopeId() === userId) { recordAccountSignal(userId,detail); dispatchAccountStatus({...detail,userId}); } };
   let stopped = false;
   let remoteApplyDepth = 0;
   let tableUnavailable = false;
@@ -868,7 +871,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       if(applied&&liveAllowed())History.notifyAccountLiveImport();
       return applied;
     }
-  },liveAllowed,(id,state)=>emitStatus({state:`live-${state}`,type:LIVE_HISTORY_DOCUMENT,id,userId,at:Date.now()}));
+  },liveAllowed,(id,state,error)=>emitStatus({state:`live-${state}`,type:LIVE_HISTORY_DOCUMENT,id,userId,error,at:Date.now()}));
   let p8bRefresh:Promise<void>|null=null;
   const refreshP8b=()=>{
     if(!liveAllowed())return Promise.resolve();
@@ -913,7 +916,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
       if(result.error){noteSupabaseError(result.error,"p9-slot-write");throw result.error;}
       if(result.data?.length!==1)throw Error("P9_CONCURRENT_WRITE");return result.data[0] as any;
     }
-  },slotsAllowed,slotsApplyAllowed,(key,state)=>emitStatus({state:`game-slot-${state}`,type:GAME_SLOT_DOCUMENT,id:key,userId,at:Date.now()}));
+  },slotsAllowed,slotsApplyAllowed,(key,state,error)=>emitStatus({state:`game-slot-${state}`,type:GAME_SLOT_DOCUMENT,id:key,userId,error,at:Date.now()}));
 
   const pushDocument = async (type: DocumentType, payload: any, id = DEFAULT_DOCUMENT_ID, explicitTs?: number): Promise<boolean> => {
     if (stopped || tableUnavailable || remotePaused() || remoteApplyDepth > 0) return false;
@@ -1396,7 +1399,9 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   };
 
   const scheduleLocalPush = (key: string, fn: () => Promise<any>, delay = LOCAL_DEBOUNCE_MS) => {
-    if (stopped || remoteApplyDepth > 0 || tableUnavailable || remotePaused()) return;
+    if (stopped || remoteApplyDepth > 0) return;
+    if ([DOC.profiles,DOC.bots,DOC.teams,DOC.dartSets,DOC.gallery,DOC.statsSources,DOC.organizationWorkspace].includes(key as any)) emitStatus({state:"local-dirty",type:key});
+    if (tableUnavailable || remotePaused()) return;
     const existing = localTimers.get(key);
     if (existing != null) window.clearTimeout(existing);
     const timer = window.setTimeout(() => {
@@ -1543,7 +1548,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
   };
   const bootstrapHistory = (): Promise<void> => {
     if (historyBootstrapInFlight) return historyBootstrapInFlight;
-    historyBootstrapInFlight = runHistoryBootstrap().finally(() => { historyBootstrapInFlight = null; });
+    historyBootstrapInFlight = runHistoryBootstrap().then(() => { if(historyScopeCurrent()) emitStatus({state:"synced",type:DOC.historyMatch}); }).catch(error => { if(historyScopeCurrent()) emitStatus({state:"history-pending",type:DOC.historyMatch,error:String(error?.message||error)}); throw error; }).finally(() => { historyBootstrapInFlight = null; });
     return historyBootstrapInFlight;
   };
 
@@ -1802,12 +1807,15 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const detail=(event as CustomEvent)?.detail;
     if(detail?.owner&&detail.owner!==userId)return;
     const id=cleanId(detail?.id);
+    if(id && !stopped && getAccountScopeId()===userId) signalUniversalSync(userId,"live",id,{state:"pending"});
     if(id&&liveAllowed()&&!localTimers.has(`p8b:${id}`))scheduleLocalPush(`p8b:${id}`,()=>p8b.sync(id),5000);
   };
   const onP8bRoute = () => { if(liveApplyAllowed())scheduleLocalPush("p8b:refresh",refreshP8b,700); if(slotsApplyAllowed())scheduleLocalPush("p9:refresh",p9slots.all,700); };
   const onP9Slot = (event:Event) => {
     const detail=(event as CustomEvent)?.detail;
-    if(detail?.owner!==userId||detail.remote||!slotsAllowed()||!detail.key)return;
+    if(detail?.owner!==userId||detail.remote||!detail.key)return;
+    emitStatus({state:"game-slot-pending",type:GAME_SLOT_DOCUMENT,id:detail.key});
+    if(!slotsAllowed())return;
     // Leading coalescing prevents continuous input from starving the outbox.
     if(!localTimers.has(`p9:${detail.key}`))scheduleLocalPush(`p9:${detail.key}`,()=>p9slots.sync(detail.key),5000);
   };
@@ -1815,11 +1823,14 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const detail=(event as CustomEvent)?.detail;
     if(detail?.scope!==userId || detail.remote || !isP8Mode(detail.mode))return;
     const mode=detail.mode as DartsDraftMode;
+    if(!stopped && getAccountScopeId()===userId) signalUniversalSync(userId,"drafts",mode,{state:"pending"});
     scheduleLocalPush(`p8:${mode}`,()=>p8.sync(mode),3500);
   };
   const onHistoryChanged = (event: Event) => {
-    if (!historyScopeCurrent() || tableUnavailable || remotePaused()) return;
+    if (!historyScopeCurrent()) return;
     const detail: any = (event as CustomEvent)?.detail || {};
+    if(detail.op==="upsert"||detail.op==="delete"||detail.op==="clear") emitStatus({state:"history-pending",type:DOC.historyMatch});
+    if (tableUnavailable || remotePaused()) return;
     if (detail.op === "upsert" && detail.record && historySyncEligible(detail.record)) {
       const id = cleanId(detail.record.id || detail.record.matchId);
       if (!id || !isAccountSyncFinishedMatch(detail.record)) return;
@@ -1830,6 +1841,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
         const result = await upsertHistoryRowsResilient([{ owner_user_id: userId, document_type: DOC.historyMatch, document_id: id,
           payload: serializeHistory(record), client_updated_at: historyUpdatedAt(record), deleted_at: null }], "history-live-push");
         if (result.failedIds.length) emitStatus({ state: "history-pending", action: "history-live-push", id });
+        // A single acknowledged match does not prove complete History parity.
       }, 250);
     } else if (detail.op === "delete" || detail.op === "clear") {
       // Durable V4 tombstones are the outbox; a clear can contain hundreds of IDs.
@@ -1845,7 +1857,8 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     organizationRefreshInFlight = true;
     lastOrganizationRefresh = Date.now();
     void import("../organizations/organizationService").then(({ syncAllOrganizationGroupsToSharedTeams }) => syncAllOrganizationGroupsToSharedTeams(userId, () => !stopped && getAccountScopeId() === userId && !remotePaused()))
-      .catch(error => console.warn("[account-sync] organization projection refresh deferred", error))
+      .then(() => { if(!stopped && getAccountScopeId()===userId) signalUniversalSync(userId,"organizations","cycle",{state:"observed"}); })
+      .catch(error => { emitStatus({state:"error",type:"organizations",error:String(error?.message||error)}); console.warn("[account-sync] organization projection refresh deferred", error); })
       .finally(() => { organizationRefreshInFlight = false; });
   };
   const runLightweightRefresh = () => {
@@ -1882,7 +1895,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     if (reason.split(",").includes("online")) remotePausedUntil = 0;
     if (remotePaused()) return;
     ensureRealtimeChannel();
-    if (!readAuthoritativeRestorePending(userId)) refreshOrganizationProjections(reason === "online");
+    if (!readAuthoritativeRestorePending(userId)) refreshOrganizationProjections(reason === "online" || reason === "p11-manual");
     if (detail?.includeHistory === true || reason === "online") {
       void runAccountOwnedSyncCycle({
         awaitHistory: detail?.includeHistory === true,
@@ -1894,6 +1907,37 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     // ont leurs révisions/timers ; le reconnect complet est réservé à `online`.
     runLightweightRefresh();
   };
+
+  // P11 manual action requests the ordinary reconciliation cycle, never the
+  // authoritative restore / force-push bridge. Existing backoff stays in force.
+  let lastUniversalRequest = 0;
+  const onUniversalRequest = (event:Event) => {
+    const detail=(event as CustomEvent)?.detail;
+    if(stopped || detail?.userId!==userId || getAccountScopeId()!==userId) return;
+    if(restoreInProgress() || readAuthoritativeRestorePending(userId) || remotePaused() || tableUnavailable || Date.now()-lastUniversalRequest<30000) {
+      signalUniversalSync(userId,"request","cycle",{state:"pending"}); return;
+    }
+    lastUniversalRequest=Date.now();
+    signalUniversalSync(userId,"request","cycle",{state:"requested"});
+    window.dispatchEvent(new CustomEvent(ACCOUNT_OWNED_SYNC_CYCLE_EVENT,{detail:{userId,reason:"p11-manual",includeHistory:true}}));
+    window.dispatchEvent(new Event("msc:competition-sync-force"));
+  };
+  const onUniversalMedia = (event:Event) => {
+    const d=(event as CustomEvent)?.detail;
+    if(!stopped && d?.owner===userId && getAccountScopeId()===userId) signalUniversalSync(userId,"media","cycle",{state:d.state,count:Number(d.count)||undefined,error:d.error?(/quota/i.test(String(d.error))?"QUOTA":"SERVICE"):undefined});
+  };
+  const onUniversalDraft = (event:Event) => {
+    const d=(event as CustomEvent)?.detail;
+    if(!stopped && d?.scope===userId && getAccountScopeId()===userId) signalUniversalSync(userId,"drafts",String(d.mode),{state:String(d.state),error:d.error?(/quota/i.test(String(d.error))?"QUOTA":"SERVICE"):undefined});
+  };
+  window.addEventListener(DARTS_DRAFT_SYNC_EVENT,onUniversalDraft);
+  const onUniversalCompetition = (event:Event) => {
+    const d=(event as CustomEvent)?.detail;
+    if(!stopped && d?.userId===userId && getAccountScopeId()===userId) signalUniversalSync(userId,"competition","cycle",{state:String(d.state)});
+  };
+  window.addEventListener(COMPETITION_SYNC_STATUS_EVENT,onUniversalCompetition);
+  window.addEventListener(UNIVERSAL_SYNC_REQUEST,onUniversalRequest);
+  window.addEventListener("msc:private-media-sync-status",onUniversalMedia);
 
   const globalForceSync = async (detail?: any) => {
     const requestedUserId = cleanId(detail?.userId);
@@ -1991,6 +2035,11 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
 
   return () => {
     stopped = true;
+    endUniversalSync(userId);
+    window.removeEventListener(DARTS_DRAFT_SYNC_EVENT,onUniversalDraft);
+    window.removeEventListener(COMPETITION_SYNC_STATUS_EVENT,onUniversalCompetition);
+    window.removeEventListener(UNIVERSAL_SYNC_REQUEST,onUniversalRequest);
+    window.removeEventListener("msc:private-media-sync-status",onUniversalMedia);
     p8.stop();
     p8b.stop();
     p9slots.stop();

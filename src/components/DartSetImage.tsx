@@ -1,5 +1,5 @@
 import { readFirstLocalUserMediaFallback, dartSetMainMediaKey, dartSetThumbMediaKey } from "../lib/userMediaFallback";
-import React from "react";
+import * as React from "react";
 import {
   getDartSetMainImageSrc,
   getDartSetPresetImageSrc,

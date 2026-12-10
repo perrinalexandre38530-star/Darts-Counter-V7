@@ -1,4 +1,4 @@
-import React from "react";
+import * as React from "react";
 import { getAccountScopeId } from "../../lib/accountScope";
 import { listGameSlotConflicts, chooseGameSlotConflict } from "../../lib/gameSlotAccountSync";
 import { GAME_SLOT_CONFLICT_EVENT } from "../../lib/gameSlotStorage";

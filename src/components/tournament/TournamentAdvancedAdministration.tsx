@@ -37,8 +37,8 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
   const [phase,setPhase] = React.useState<BracketPhase>('ko');
   const [round,setRound] = React.useState(0);
   const [busy,setBusy] = React.useState(false);
-  const [journal,setJournal]=React.useState<Array<{label:string;at:number;changed:number;added:number;removed:number}>>([]);
-  React.useEffect(()=>{setJournal([]);setReview(null);},[tournament.id]);
+  const journal: Array<{label:string;at:number;changed:number;added:number;removed:number}> = Array.isArray(tournament.meta?.adminJournal) ? tournament.meta.adminJournal : [];
+  React.useEffect(()=>{setReview(null);},[tournament.id]);
   const [review,setReview]=React.useState<{label:string; base:TournamentMatch[]; baseTour:Tournament; tournament:Tournament;matches:TournamentMatch[]}|null>(null);
   const diff=review?previewAdminChanges(review.base,review.matches):null;
   const reviewRef=React.useRef<HTMLDivElement>(null);
@@ -87,9 +87,9 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
     if(!review||busy)return;
     if(review.base!==matches||review.baseTour!==tournament){setReview(null);onNotice('Le tournoi a changé. Prépare de nouveau la modification.');return;}
     setBusy(true);
-    try{await onSave(review.tournament,review.matches);
-      const summary=previewAdminChanges(review.base,review.matches);
-      setJournal(old=>[{label:review.label,at:Date.now(),changed:summary.changed.length,added:summary.added.length,removed:summary.removed.length},...old].slice(0,30));
+    try{const summary=previewAdminChanges(review.base,review.matches);
+      const entry={label:review.label,at:Date.now(),changed:summary.changed.length,added:summary.added.length,removed:summary.removed.length};
+      await onSave({...review.tournament,meta:{...review.tournament.meta,adminJournal:[entry,...journal].slice(0,100)}},review.matches);
       onNotice(review.label+' enregistré.');setReview(null);}
     catch(e:any){onNotice(`Modification refusée : ${String(e?.message||e)}`);setReview(null);}
     finally{setBusy(false);}
@@ -166,7 +166,7 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
     </div>}
     <fieldset className="mss-admin-p49-edit-fields" disabled={!!review||busy}>
     <div className="mss-admin-advanced-heading"><strong>CONFIGURATION AVANCÉE DES PHASES</strong><span>Règles par tour · tirages manuels · admissions en consolante</span></div>
-    <div className="mss-admin-phase-switch" aria-label="Outils du tableau">{([['draw','Tours & rencontres'],['admission','Admissions & réparation'],['placement','Matchs de classement'],['journal','Journal de session']] as const).map(([key,label])=><button type="button" key={key} className={tool===key?'active':''} onClick={()=>{setTool(key);if(key==='admission')setPhase('repechage');}} disabled={key==='admission'&&!tournament.repechage?.enabled}>{label}</button>)}</div>
+    <div className="mss-admin-phase-switch" aria-label="Outils du tableau">{([['draw','Tours & rencontres'],['admission','Admissions & réparation'],['placement','Matchs de classement'],['journal','Journal des opérations']] as const).map(([key,label])=><button type="button" key={key} className={tool===key?'active':''} onClick={()=>{setTool(key);if(key==='admission')setPhase('repechage');}} disabled={key==='admission'&&!tournament.repechage?.enabled}>{label}</button>)}</div>
     <div className="mss-admin-phase-switch" role="group" aria-label="Choix de la phase">
       {tool!=='admission'&&!tournament.meta?.replacedClassificationPhases?.ko&&<button type="button" className={phase==='ko'?'active':''} onClick={()=>{setPhase('ko');setRound(0);setPlacementA('');setPlacementB('');}}>PHASE FINALE</button>}
       {tournament.repechage?.enabled?<button type="button" className={phase==='repechage'?'active':''} onClick={()=>{setPhase('repechage');setRound(0);setPlacementA('');setPlacementB('');}}>CONSOLANTE</button>:null}
@@ -200,8 +200,8 @@ export default function TournamentAdvancedAdministration({tournament,matches,gro
     </section>:null}
     {tool==='journal'&&<section className="mss-admin-advanced-panel">
       <h3>Journal des opérations · P51</h3>
-      <p>Les 30 dernières modifications confirmées dans cet éditeur pendant cette session. Ce journal n'est pas une sauvegarde et ne permet pas de restaurer un résultat.</p>
-      {journal.length===0?<p>Aucune modification confirmée dans cette session.</p>:journal.map((entry,index)=><div className="mss-admin-advanced-fixture" key={`${entry.at}-${index}`}><strong>{entry.label}</strong><small>{new Date(entry.at).toLocaleTimeString()} · {entry.changed} modifié(s) · {entry.added} ajouté(s) · {entry.removed} retiré(s)</small></div>)}
+      <p>Les 100 dernières modifications confirmées dans cet éditeur, enregistrées avec le tournoi. Ce journal ne permet pas encore de restaurer un résultat.</p>
+      {journal.length===0?<p>Aucune modification confirmée.</p>:journal.map((entry,index)=><div className="mss-admin-advanced-fixture" key={`${entry.at}-${index}`}><strong>{entry.label}</strong><small>{new Date(entry.at).toLocaleString()} · {entry.changed} modifié(s) · {entry.added} ajouté(s) · {entry.removed} retiré(s)</small></div>)}
     </section>}
     {tool==='draw'&&<section className="mss-admin-advanced-panel">
       <div className="mss-admin-p51-overview">

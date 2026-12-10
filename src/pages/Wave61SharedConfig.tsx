@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { gameStorage } from "../lib/gameSlotStorage";
 import "./wave61/MexicainFiesta.css";
 import DartsQuickHeader, { DartsQuickIntro } from "../components/DartsQuickHeader";

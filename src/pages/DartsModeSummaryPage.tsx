@@ -892,7 +892,7 @@ export default function DartsModeSummaryPage({ go, params }: Props) {
           <Kpi label={mode === "ptit_hun" && !ptit1Fr ? "Winner" : "Vainqueur"} value={winnerLabel} accent={meta.accent} />
           <Kpi label={mode === "ptit_hun" && !ptit1Fr ? "Players" : "Joueurs"} value={rows.length || "—"} accent={meta.accent} />
           <Kpi label={mode === "ptit_hun" && !ptit1Fr ? "Total darts" : "Total flèches"} value={totalDarts || "—"} accent={meta.accent} />
-          <Kpi label={mode === "wave61" && wave61ModeId === "shove_a_penny" ? "Cases fermées" : mode === "capital" ? "Contrats tentés" : mode === "bobs_27" ? "Doubles réussis" : mode === "halve_it" ? "Touches valides" : mode === "shooter" ? "Marks" : mode === "darts_racer" ? "Distance nette" : mode === "attrape_moi" ? "Captures" : mode === "prisoner" ? "Captures" : mode === "darts_firefighter" ? "Niveaux de feu supprimés" : mode === "darts_poker" ? "Mains gagnées" : mode === "super_bull" ? "Centres touchés" : mode === "pendu" ? "Défis réussis" : mode === "menteur" ? "Appels MENTEUR" : mode === "crados" ? "Secteurs contaminés" : mode === "fifty_one_by_five" ? "Volées valides" : mode === "looper" ? "Boucles sauvées" : mode === "call_three" ? "Cibles réussies" : mode === "steeplechase" ? "Étapes franchies" : mode === "ptit_hun" ? (ptit1Fr ? "Volées à 0" : "Zero visits") : mode === "castle" ? "Briques / dégâts" : mode === "gotcha" ? "GOTCHA" : mode === "hare_hounds" ? "Étapes" : mode === "wave61" ? "Touches moteur" : "Total actions"} value={mode === "wave61" && wave61ModeId === "shove_a_penny"
+          <Kpi label={mode === "wave61" && wave61ModeId === "shove_a_penny" ? "Cases fermées" : mode === "capital" ? "Contrats tentés" : mode === "bobs_27" ? "Doubles réussis" : mode === "halve_it" ? "Touches valides" : mode === "shooter" ? "Marks" : mode === "darts_racer" ? "Distance nette" : mode === "prisoner" ? "Captures" : mode === "darts_firefighter" ? "Niveaux de feu supprimés" : mode === "darts_poker" ? "Mains gagnées" : mode === "super_bull" ? "Centres touchés" : mode === "pendu" ? "Défis réussis" : mode === "menteur" ? "Appels MENTEUR" : mode === "crados" ? "Secteurs contaminés" : mode === "fifty_one_by_five" ? "Volées valides" : mode === "looper" ? "Boucles sauvées" : mode === "call_three" ? "Cibles réussies" : mode === "steeplechase" ? "Étapes franchies" : mode === "ptit_hun" ? (ptit1Fr ? "Volées à 0" : "Zero visits") : mode === "castle" ? "Briques / dégâts" : mode === "gotcha" ? "GOTCHA" : mode === "hare_hounds" ? "Étapes" : mode === "wave61" ? "Touches moteur" : "Total actions"} value={mode === "wave61" && wave61ModeId === "shove_a_penny"
             ? rows.some(r => Number.isFinite(Number(r.raw?.shoveAPenny?.closedCases)))
               ? rows.reduce((sum, r) => sum + (Number(r.raw?.shoveAPenny?.closedCases) || 0), 0)
               : "—"
@@ -927,8 +927,6 @@ export default function DartsModeSummaryPage({ go, params }: Props) {
         <ShooterSummaryTables rec={rec} accent={meta.accent} />
       ) : mode === "darts_racer" ? (
         <DartsRacerSummaryTables rec={rec} accent={meta.accent} />
-      ) : mode === "attrape_moi" ? (
-        <AttrapeMoiSummaryTables rec={rec} accent={meta.accent} />
       ) : mode === "prisoner" ? (
         <PrisonerSummaryTables rec={rec} accent={meta.accent} />
       ) : mode === "capital" ? (

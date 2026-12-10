@@ -4,7 +4,7 @@ import { gameStorage } from "../lib/gameSlotStorage";
 // BOB'S 27 — moteur complet, bots, undo, équipes, stats/history
 // =============================================================
 
-import React from "react";
+import * as React from "react";
 import BackDot from "../components/BackDot";
 import DartboardClickable from "../components/DartboardClickable";
 import InfoDot from "../components/InfoDot";
@@ -240,7 +240,12 @@ export default function Bobs27Play(props: any) {
   function cancelOrUndo() {
     if (botThinking || restoreChoice) return;
     if (throwDarts.length) { setThrowDarts((prev) => prev.slice(0, -1)); setMultiplier(1); setNotice(""); return; }
-    if (undoStack.length) { const previous = undoStack[undoStack.length - 1]; setUndoStack((stack) => stack.slice(0, -1)); setState(cloneBobs27State(previous)); setShowEnd(false); setNotice("Tour précédent restauré."); }
+    const previous = undoStack[undoStack.length - 1];
+    if (!previous) return;
+    setUndoStack((stack) => stack.slice(0, -1));
+    setState(cloneBobs27State(previous));
+    setShowEnd(false);
+    setNotice("Tour précédent restauré.");
   }
 
   React.useEffect(() => {

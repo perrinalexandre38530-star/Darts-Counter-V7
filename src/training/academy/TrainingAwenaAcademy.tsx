@@ -1,4 +1,4 @@
-import React from "react";
+import * as React from "react";
 import { createPortal } from "react-dom";
 import { awenaVoice } from "../../awena/AwenaVoice";
 import { BottomNavIcon } from "../../components/BottomNav";
@@ -606,7 +606,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         <div className="mssAcademyMission"><small>EXERCICE RÉEL · SAISIE MSS</small><strong>{lesson.mission}</strong></div>
         <div className="mssAcademyScoreboard">
           {lesson.practice.kind === "checkout" ? <div><small>RESTANT</small><strong>{run.remaining}</strong></div> :
-            <div><small>{lesson.practice.kind === "target" ? "CIBLE À TOUCHER" : "POINTS"}</small><strong>{lesson.practice.kind === "target" ? academyDisplayTarget(lesson.practice.target) : run.points}</strong></div>}
+            <div><small>{lesson.practice.kind === "target" ? "CIBLE À TOUCHER" : "POINTS"}</small><strong>{lesson.practice.kind === "target" ? (lesson.practice.target ? academyDisplayTarget(lesson.practice.target) : "—") : run.points}</strong></div>}
           <div><small>FLÉCHETTES JOUÉES</small><strong>{run.darts} / {lesson.practice.maxDarts}</strong></div>
           {lesson.practice.kind === "checkout" ? <div><small>BUST</small><strong>{run.busts}</strong></div> : <div><small>QUIZ</small><strong>{quizAnswers.length ? `${quizEarned}/${questions.length}` : "—"}</strong></div>}
         </div>

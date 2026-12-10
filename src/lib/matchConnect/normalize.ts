@@ -21,7 +21,7 @@ export function readExternalAccounts(raw:unknown):ExternalAccount[]{
 }
 /** Portable user-supplied MSS envelope, not a native provider API response. */
 export function parseMatchConnectJSON(raw:string,expected:{a:ExpectedPlayer;b:ExpectedPlayer}):MatchConnectDraft {
- if(raw.length>1_000_000)throw new Error("Fichier trop volumineux (1 Mo maximum).");
+ if(raw.length>25 * 1024 * 1024)throw new Error("Fichier trop volumineux (25 Mio maximum).");
  const data=obj(JSON.parse(raw));
  if(data.schema!=="mss.match.v1"||data.sport!=="darts"||data.mode!=="x01"||data.status!=="finished"||data.scoreUnit!=="legs")throw new Error("Format MSS MATCH CONNECT v1, X01 terminé en legs, attendu.");
  if(!MATCH_PROVIDERS.includes(data.provider as MatchProvider))throw new Error("Source inconnue.");

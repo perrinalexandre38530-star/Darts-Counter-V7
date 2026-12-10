@@ -1366,6 +1366,10 @@ type Tab =
   | "x01_play_v3"
   | "camera_scoring_setup"
   | "camera_scoring_calibration"
+  | "challenge_config"
+  | "challenge_play"
+  | "challenge_leaderboard"
+  | "molkky_play"
   | "x01_device_camera"
   | "closest_center_device_camera"
   | "sync_center"
@@ -8415,7 +8419,7 @@ case "babyfoot_team_edit":
             sportMode={String(routeParams?.mode || routeParams?.cfg?.mode || "")}
             go={go}
             landscapeHeaderDocked={landscapeHeaderDocked}
-            inGame={!showBottomNav && HIDE_BOTTOM_NAV_TABS.has(tab) && tab !== "gameSelect" && tab !== "x01_device_camera" && tab !== "closest_center_device_camera"}
+            inGame={!showBottomNav && HIDE_BOTTOM_NAV_TABS.has(tab) && tab !== "gameSelect"}
           />
         )}
 

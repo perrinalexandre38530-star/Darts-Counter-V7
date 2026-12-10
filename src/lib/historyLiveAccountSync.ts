@@ -19,6 +19,10 @@ export function getHistoryLiveConflict(owner:string|null,id:string){
   const describe=(raw:string|null)=>{if(!raw)return null;const v=JSON.parse(raw);return {time:Number(v.updatedAt),darts:v.resume?.totalDarts??v.summary?.darts};};
   return {local:describe(c.local),remote:describe(c.remote)};
 }
+export function listHistoryLiveConflicts(owner:string|null){
+  if(!owner)return [];
+  return [...conflicts.keys()].map(k=>JSON.parse(k) as [string,string]).filter(([uid])=>uid===owner).map(([,id])=>({id,...getHistoryLiveConflict(owner,id)!}));
+}
 export function chooseHistoryLiveConflict(owner:string,id:string,choice:"local"|"remote"){
   const k=conflictKey(owner,id),c=conflicts.get(k);
   if(!c||!c.local||!c.remote)return;
@@ -30,7 +34,7 @@ async function digest(raw: string|null): Promise<string> {
   const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw));
   return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
 }
-export function createHistoryLiveSync(owner: string, transport: LiveTransport, allowed: ()=>boolean, status: (id:string,state:string)=>void) {
+export function createHistoryLiveSync(owner: string, transport: LiveTransport, allowed: ()=>boolean, status: (id:string,state:string,error?:string)=>void) {
   const inFlight=new Map<string,Promise<boolean>>(), seen=new Map<string,{raw:string|null;revision:number}>(), retry=new Map<string,number>();
   const key=(id:string)=>`mss_history_live_p8b:${encodeURIComponent(owner)}:${encodeURIComponent(id)}`;
   let stopped=false;
@@ -79,7 +83,7 @@ export function createHistoryLiveSync(owner: string, transport: LiveTransport, a
       if(conflicts.delete(k))announce(owner,id);
       if(equal)seen.set(id,{raw:value,revision:Number(result.client_updated_at)});
       status(id,equal?"synced":"pending");return equal;
-    })().catch(error=>{if(ok()){retry.set(id,Date.now()+(/QUOTA/i.test(String(error?.message||error))?300000:20000));status(id,"pending");console.warn("[p8b-history-live]",id,error?.message||error);}return false;}).finally(()=>inFlight.delete(id));
+    })().catch(error=>{if(ok()){retry.set(id,Date.now()+(/QUOTA/i.test(String(error?.message||error))?300000:20000));status(id,"pending",String(error?.message||error));console.warn("[p8b-history-live]",id,error?.message||error);}return false;}).finally(()=>inFlight.delete(id));
     inFlight.set(id,task);return task;
   }
   return {sync,stop(){stopped=true;seen.clear();retry.clear();for(const k of conflicts.keys())if(JSON.parse(k)[0]===owner){conflicts.delete(k);choices.delete(k);announce(owner,JSON.parse(k)[1]);}}};

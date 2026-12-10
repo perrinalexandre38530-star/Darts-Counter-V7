@@ -751,3 +751,35 @@ export async function exportCompetitionSyncRecovery(uid: string): Promise<any[]>
   if (uid !== getAccountScopeId()) throw new Error('Compte actif différent');
   return rows.filter(r => r.owner === uid && r.previousLocal).map(r => ({ id:r.id, previousLocal:r.previousLocal }));
 }
+
+/** Confirm a linked result only after both IndexedDB stores commit together. */
+export async function saveTournamentAndMatchesConfirmed(tour:AnyObj,matches:AnyObj[]) {
+  const tid=String(tour?.id||'');
+  if(!tid) throw Error('Tournoi introuvable.');
+  await persistMutation(async()=>{
+    if(!canAccessTournamentId(tid)) throw Error('Compétition appartenant à un autre compte.');
+    const db=await openDB();
+    const now=Date.now();
+    const savedTour={...tour,updatedAt:now};
+    let savedMatches:AnyObj[]=[];
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction([STORE_T,STORE_M],'readwrite');
+      const st=tx.objectStore(STORE_M),req=st.get(tid);
+      let conflict:Error|undefined;
+      tx.oncomplete=()=>{db.close();resolve();};
+      tx.onabort=tx.onerror=()=>{db.close();reject(conflict||tx.error||Error('Écriture IndexedDB interrompue.'));};
+      req.onsuccess=()=>{
+        const old=Array.isArray(req.result?.matches)?req.result.matches:[];
+        const incoming=new Map(matches.map(m=>[String(m.id),m]));
+        // Never overwrite a result that arrived while this import was prepared.
+        for(const row of old){const next=incoming.get(String(row.id));if(next&&row.status==='done'&&(next.status!=='done'||String(row.historyMatchId||'')!==String(next.historyMatchId||'')||row.scoreA!==next.scoreA||row.scoreB!==next.scoreB)){conflict=Error('Un résultat existant a changé. Actualise le tournoi avant de réessayer.');tx.abort();return;}}
+        const before=new Map<string,AnyObj>(old.map((m:AnyObj)=>[String(m.id),m]));
+        savedMatches=[...matches.map(m=>{const prev=before.get(String(m.id));return prev&&stableCompetitionJson({...prev,updatedAt:0})===stableCompetitionJson({...m,updatedAt:0})?prev:{...m,updatedAt:Math.max(syncStamp(m),now)};}),...old.filter((m:any)=>!incoming.has(String(m.id)))];
+        tx.objectStore(STORE_T).put(savedTour);st.put({id:tid,matches:savedMatches});
+      };
+    });
+    const index=cacheTournaments.findIndex(x=>String(x.id)===tid);
+    if(index>=0)cacheTournaments[index]=savedTour;else cacheTournaments.unshift(savedTour);
+    cacheMatchesByTid[tid]=savedMatches;
+  });
+}

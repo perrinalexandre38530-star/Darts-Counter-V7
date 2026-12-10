@@ -6,7 +6,7 @@ const key=(owner:string,mode:DartsDraftMode)=>`mss_draft_p8_ack:${encodeURICompo
 const conflicts=new Map<string,{local:string|null;remote:string|null;revision:number}>();
 const choices=new Map<string,{local:string|null;remote:string|null;revision:number;choice:"local"|"remote"}>();
 const state=new Map<string,string>();
-function publish(owner:string,mode:DartsDraftMode,value:string) { state.set(key(owner,mode),value); try { window.dispatchEvent(new CustomEvent(DARTS_DRAFT_SYNC_EVENT,{detail:{scope:owner,mode,state:value}})); } catch {} }
+function publish(owner:string,mode:DartsDraftMode,value:string,error?:string) { state.set(key(owner,mode),value); try { window.dispatchEvent(new CustomEvent(DARTS_DRAFT_SYNC_EVENT,{detail:{scope:owner,mode,state:value,error}})); } catch {} }
 export function getDartsDraftSyncState(owner:string|null,mode:DartsDraftMode):string { return owner?state.get(key(owner,mode))||"": ""; }
 export function getDartsDraftConflict(owner:string,mode:DartsDraftMode) {
   const c=conflicts.get(key(owner,mode)); if(!c)return null;
@@ -70,7 +70,7 @@ export function createDartsDraftAccountSync(owner:string,transport:DraftTranspor
       const equal=readDartsDraftSyncValue(mode,owner)===acknowledged;
       if(equal)seen.set(mode,{raw:acknowledged,revision:acknowledgedRevision});
       publish(owner,mode,equal?"synced":"pending"); return equal;
-    })().catch(error=>{ if(allowed()){retry.set(mode,Date.now()+(/QUOTA/i.test(String(error?.message||error))?300000:20000));publish(owner,mode,"pending");console.warn("[p8-draft-sync]",mode,error?.message||error);}return false; }).finally(()=>inFlight.delete(mode));
+    })().catch(error=>{ if(allowed()){retry.set(mode,Date.now()+(/QUOTA/i.test(String(error?.message||error))?300000:20000));publish(owner,mode,"pending",String(error?.message||error));console.warn("[p8-draft-sync]",mode,error?.message||error);}return false; }).finally(()=>inFlight.delete(mode));
     inFlight.set(mode,job);return job;
   };
   return {sync, needsSync(mode:DartsDraftMode,revision:number){ try {const old=seen.get(mode); return !old||old.revision!==revision||old.raw!==readDartsDraftSyncValue(mode,owner);}catch{return true;}}, async all(){if(!allowed())return false;let ok=true;for(const m of DARTS_DRAFT_MODES)if(!await sync(m))ok=false;return ok;},stop(){stopped=true;for(const m of DARTS_DRAFT_MODES){const k=key(owner,m);state.delete(k);conflicts.delete(k);choices.delete(k);}}};

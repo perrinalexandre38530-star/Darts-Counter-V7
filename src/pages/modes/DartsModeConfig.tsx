@@ -5,7 +5,7 @@ import NativeStartOrderConfig from '../../components/NativeStartOrderConfig';
 // src/pages/modes/DartsModeConfig.tsx
 // Config generique pour les nouveaux modes (design proche configs existantes)
 // =============================================================
-import React from "react";
+import * as React from "react";
 import DartsQuickHeader, { DartsQuickIntro } from "../../components/DartsQuickHeader";
 import InfoDot from "../../components/InfoDot";
 import { getModeById } from "../../lib/dartsModesCatalog";
@@ -25,12 +25,27 @@ const TERRITORIES_MAPS: { id: string; label: string }[] = [
   { id: "WORLD", label: "World" },
 ];
 
-export default function DartsModeConfig({ store, go, gameId, params }) {
+type ModePlayer = { id: string; name: string; avatarDataUrl?: string | null };
+type SavedModeConfig = {
+  players?: ModePlayer[];
+  rounds?: number | string;
+  dartsPerRound?: number | string;
+  targetScore?: number | string | null;
+  mapId?: string;
+};
+type ConfigProps = {
+  store: { profiles?: ModePlayer[]; activeProfileId?: string | null };
+  go: (tab: "home" | "games" | "darts_mode_play", params?: Record<string, unknown>) => void;
+  gameId: string;
+  params?: { launchMode?: string };
+};
+
+export default function DartsModeConfig({ store, go, gameId, params }: ConfigProps) {
   const isQuick = params?.launchMode === "quick";
   const mode = getModeById(gameId);
 
   // ⚙️ restore previous config (if exists)
-  const savedCfg = React.useMemo(() => {
+  const savedCfg = React.useMemo<SavedModeConfig | null>(() => {
     try {
       const raw = gameStorage.getItem(`dc_modecfg_${gameId}`);
       return raw ? JSON.parse(raw) : null;
@@ -43,11 +58,13 @@ export default function DartsModeConfig({ store, go, gameId, params }) {
     () => sortProfilesByModeUsage(store?.profiles ?? [], gameId || "darts_mode", store?.activeProfileId),
     [store?.profiles, store?.activeProfileId, gameId]
   );
-  const [selectedIds, setSelectedIds] = React.useState(() => {
-    const saved = Array.isArray(savedCfg?.players) ? savedCfg.players.map((p: any) => p?.id).filter(Boolean) : null;
-    return (saved && saved.length ? saved : profiles.slice(0, 2).map((p: any) => p.id)) as any;
+  const [selectedIds, setSelectedIds] = React.useState<string[]>(() => {
+    const saved = Array.isArray(savedCfg?.players)
+      ? savedCfg.players.map(p => p?.id).filter(id => typeof id === "string" && id.length > 0)
+      : [];
+    return saved.length ? saved : profiles.slice(0, 2).map(p => p.id);
   });
-  const [bots, setBots] = React.useState([]);
+  const [bots, setBots] = React.useState<ModePlayer[]>([]);
   const [quickCount, setQuickCount] = React.useState(2);
   const [quickNames, setQuickNames] = React.useState(() => Array.from({ length: 10 }, (_,i) => `J${i+1}`));
 
@@ -55,8 +72,8 @@ export default function DartsModeConfig({ store, go, gameId, params }) {
   React.useEffect(() => {
     const saved = Array.isArray(savedCfg?.players) ? savedCfg.players : [];
     const botPlayers = saved
-      .filter((p: any) => String(p?.id || "").startsWith("bot_"))
-      .map((p: any) => ({ id: p.id, name: p.name || "BOT" }));
+      .filter(p => typeof p?.id === "string" && p.id.startsWith("bot_"))
+      .map(p => ({ id: p.id, name: p.name || "BOT" }));
     if (botPlayers.length) setBots(botPlayers);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -78,10 +95,10 @@ export default function DartsModeConfig({ store, go, gameId, params }) {
 
   const selectedPlayers = React.useMemo(() => {
     const map = new Map(allPlayers.map(p => [p.id, p]));
-    return selectedIds.map(id => map.get(id)).filter(Boolean);
+    return selectedIds.map(id => map.get(id)).filter(player => player !== undefined);
   }, [selectedIds, allPlayers]);
 
-  function toggle(id) {
+  function toggle(id: string) {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   }
 
@@ -112,7 +129,7 @@ export default function DartsModeConfig({ store, go, gameId, params }) {
       partyMode: isQuick ? "quick" : "arcade",
     };
     if (!isQuick) { try { gameStorage.setItem(`dc_modecfg_${gameId}`, JSON.stringify(cfg)); } catch {} }
-    if (!isQuick) { try { recordProfileUsageForMode(gameId || "darts_mode", selectedPlayers.map((p: any) => p.id)); } catch {} }
+    if (!isQuick) { try { recordProfileUsageForMode(gameId || "darts_mode", selectedPlayers.map(p => p.id)); } catch {} }
     go("darts_mode_play", { gameId, config: cfg });
   }
 
@@ -127,7 +144,7 @@ export default function DartsModeConfig({ store, go, gameId, params }) {
 
   if (isQuick) {
     const smallCard = {borderRadius:16,background:"rgba(15,18,30,.96)",border:"1px solid rgba(243,199,106,.28)",padding:14};
-    const quickInput = {width:"100%",boxSizing:"border-box",borderRadius:11,padding:"10px 12px",background:"#181b29",color:"white",border:"1px solid rgba(255,255,255,.16)",fontSize:16};
+    const quickInput: React.CSSProperties = {width:"100%",boxSizing:"border-box",borderRadius:11,padding:"10px 12px",background:"#181b29",color:"white",border:"1px solid rgba(255,255,255,.16)",fontSize:16};
     const fields = [
       {label:"TOURS",value:rounds,change:setRounds,min:1,max:60},
       ...(mode?.targetScore != null ? [{label:"OBJECTIF",value:targetScore,change:setTargetScore,min:1,max:9999}] : []),
@@ -161,7 +178,7 @@ export default function DartsModeConfig({ store, go, gameId, params }) {
           </div>
         </div>
         <div style={{ display:"flex", gap:8, alignItems:"center" }}>
-          <InfoDot title={mode?.infoTitle ?? "Regles"} body={mode?.infoBody ?? ""} />
+          <InfoDot title={mode?.infoTitle ?? "Regles"} content={mode?.infoBody ?? ""} />
           <button onClick={() => go("home")} style={{
             border:"1px solid "+T.border,
             background:"rgba(0,0,0,0.25)",
@@ -234,7 +251,7 @@ export default function DartsModeConfig({ store, go, gameId, params }) {
             <div style={{ fontWeight:900 }}>Carte (pays)</div>
             <InfoDot
               title="Carte"
-              body="Choisis la carte qui définit les territoires à jouer (France, Spain, USA...)."
+              content="Choisis la carte qui définit les territoires à jouer (France, Spain, USA...)."
             />
           </div>
           <div style={{ display:"grid", gridTemplateColumns:"1fr", gap:10 }}>

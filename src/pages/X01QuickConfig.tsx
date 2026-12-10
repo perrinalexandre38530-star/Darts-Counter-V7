@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { gameStorage } from "../lib/gameSlotStorage";
 import { publishDartsRules, entryExit, formatVictory } from "../awena/AwenaActiveDartsP14";
 import React from "react";

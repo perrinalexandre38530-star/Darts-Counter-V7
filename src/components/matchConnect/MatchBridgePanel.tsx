@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import BridgeAutoPanel from './BridgeAutoPanel';
 import BridgeCalibrationPanel from './BridgeCalibrationPanel';
 import type {BridgeCalibration} from '../../lib/matchConnect/bridgeCalibration';

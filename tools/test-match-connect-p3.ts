@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import * as assert from 'node:assert/strict';
 import {loadConfig,randomSecret,digest,keyFromSecret,seal,open,context,authorizeUrl,identity} from '../supabase/functions/match-connect/core.ts';
 const base={partnerApproved:true,readOnly:true,tokenAuth:'basic',authorizeUrl:'https://example.test/authorize',tokenUrl:'https://example.test/token',identityUrl:'https://example.test/me',clientId:'test',clientSecret:'server-only',scope:'matches.read',identityIdField:'user.id'};
 const config=loadConfig(JSON.stringify(base));assert.ok(config);

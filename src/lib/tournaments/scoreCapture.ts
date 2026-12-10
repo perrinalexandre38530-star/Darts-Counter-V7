@@ -95,7 +95,8 @@ export function parseScoreCaptureText(text: string, confidence: number | null = 
 }
 
 export function parseExternalScoreFile(text: string, fileName: string): ScoreCaptureDraft {
-  const raw = String(text || '').slice(0, 100000);
+  const raw = String(text || '');
+  if (raw.length > 25 * 1024 * 1024) throw new Error('Fichier de résultat supérieur à 25 Mio.');
   if (/\.json$/i.test(fileName)) {
     let payload: any;
     try { payload = JSON.parse(raw); } catch { throw new Error('JSON invalide.'); }
@@ -110,7 +111,7 @@ export function parseExternalScoreFile(text: string, fileName: string): ScoreCap
     })) : [];
     return {
       source: 'json', scoreA: validScore(match.scoreA), scoreB: validScore(match.scoreB),
-      legs, rawText: raw, confidence: null,
+      legs, rawText: raw.slice(0, 30000), confidence: null,
       warnings: ['Contrôle que les joueurs A/B de l’import correspondent à ceux de cette rencontre.'],
     };
   }
@@ -129,7 +130,7 @@ export function parseExternalScoreFile(text: string, fileName: string): ScoreCap
       const group = groups.get(leg)!;
       if (group.visitsA.length < 120) { group.visitsA.push(a); group.visitsB.push(b); }
     }
-    return {source:'csv',scoreA:null,scoreB:null,legs:[...groups.entries()].sort((a,b)=>a[0]-b[0]).map(([,g])=>g),rawText:raw,confidence:null,warnings:['Le CSV contient les volées uniquement : le score final doit être renseigné manuellement.']};
+    return {source:'csv',scoreA:null,scoreB:null,legs:[...groups.entries()].sort((a,b)=>a[0]-b[0]).map(([,g])=>g),rawText:raw.slice(0, 30000),confidence:null,warnings:['Le CSV contient les volées uniquement : le score final doit être renseigné manuellement.']};
   }
   throw new Error('Choisis un fichier .json (format MSS) ou .csv (volées).');
 }

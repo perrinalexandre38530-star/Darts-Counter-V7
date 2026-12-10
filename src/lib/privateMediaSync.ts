@@ -129,12 +129,16 @@ export function startPrivateMediaSync(owner:string, referencedKeys:()=>Iterable<
       for(const row of localRefs) if(/^club_(logo|cover):/.test(row.mediaKey)) refs.add(row.mediaKey);
       // Fetch remote refs only for entities known on this device. A deleted
       // entity is not recreated by the media sync itself.
+      let unresolved=0;
       for(const key of refs) {
         if(!active() || !ready(owner)) break;
         const local=await localVersion(owner,key);
-        if (mediaSyncAction(local,index.rows.get(key)) !== "none") await reconcilePrivateMediaKey(key,true);
+        if (mediaSyncAction(local,index.rows.get(key)) !== "none") {
+          const result=await reconcilePrivateMediaKey(key,true);
+          if(!result || !active() || mediaSyncAction(await localVersion(owner,key),index.rows.get(key)) !== "none")unresolved++;
+        }
       }
-      if(active() && ready(owner)) window.dispatchEvent(new CustomEvent('msc:private-media-sync-status',{detail:{owner,state:'synced',count:index.rows.size}}));
+      if(active() && ready(owner)) window.dispatchEvent(new CustomEvent('msc:private-media-sync-status',{detail:{owner,state:unresolved?'pending':'synced',count:index.rows.size}}));
     } catch(error) {if(active()) pause(owner,error);}
     finally {busy=false;if(active()) schedule(again?1000:60_000);}
   };

@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import {ZONE_KEYS,zoneFromPoints,makeCalibration,type Zone,type ZoneKey,type BridgeCalibration} from '../../lib/matchConnect/bridgeCalibration';
 const labels:Record<ZoneKey,string>={nameA:'Nom gauche',nameB:'Nom droite',remainingA:'Restant gauche',remainingB:'Restant droite',legsA:'Legs gauche',legsB:'Legs droite'};
 const colors=['#73d9ff','#73d9ff','#ffd26a','#ffd26a','#7fe5a6','#7fe5a6'];

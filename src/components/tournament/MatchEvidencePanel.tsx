@@ -183,7 +183,7 @@ export default function MatchEvidencePanel({tournamentId,matchId,publicSpectator
     if (!file || !canManage) return;
     setError('');setMessage('');
     try {
-      if (file.size > 2_000_000) throw new Error('Fichier de résultat trop volumineux (2 Mo max).');
+      if (file.size > 25 * 1024 * 1024) throw new Error('Fichier de résultat trop volumineux (25 Mio max).');
       const content = await file.text();
       // Match Connect already validates the external IDs, player mapping, best-of,
       // phase format and duplicate provenance. Never convert its envelope into an

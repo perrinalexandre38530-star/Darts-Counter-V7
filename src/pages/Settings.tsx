@@ -1,3 +1,4 @@
+import UniversalSyncCenter from "../components/settings/UniversalSyncCenter";
 // ============================================
 // src/pages/Settings.tsx — Thème + Langue + Compte + Reset App + Choix de sport
 // Fond toujours sombre (ne varie pas avec le thème)
@@ -2140,7 +2141,7 @@ function DisplaySleepSettingsSection() {
 
 // ---------------- Composant principal ----------------
 
-type SettingsTab = "menu" | "account" | "advertising" | "shop" | "privacy" | "theme" | "lang" | "audio" | "contentPacks" | "display" | "general" | "sport" | "castViewer" | "developer" | "awena";
+type SettingsTab = "menu" | "sync" | "account" | "advertising" | "shop" | "privacy" | "theme" | "lang" | "audio" | "contentPacks" | "display" | "general" | "sport" | "castViewer" | "developer" | "awena";
 type DeveloperSub = "menu" | "diagnostics" | "tests" | "onlineCleanup" | "nas" | "logs" | "security";
 
 const PRIVACY_POLICY_URL = "https://multisports-scoring.pages.dev/privacy-policy";
@@ -4807,7 +4808,7 @@ export function Settings({ go, params }: Props) {
     ? "linear-gradient(180deg, rgba(15,34,55,0.96), rgba(6,17,31,0.98))"
     : LEGACY_CARD_BG);
 
-  const validSettingsTabs: SettingsTab[] = ["menu", "account", "advertising", "shop", "privacy", "theme", "lang", "audio", "contentPacks", "display", "general", "sport", "castViewer", "developer", "awena"];
+  const validSettingsTabs: SettingsTab[] = ["menu", "sync", "account", "advertising", "shop", "privacy", "theme", "lang", "audio", "contentPacks", "display", "general", "sport", "castViewer", "developer", "awena"];
   const validAccountPages: AccountPage[] = ["account_menu", "account_storage", "account_notifications", "account_danger"];
   const initialSettingsTab = validSettingsTabs.includes(String(params?.settingsTab || "") as SettingsTab)
     ? (String(params?.settingsTab) as SettingsTab)
@@ -6340,6 +6341,8 @@ export function Settings({ go, params }: Props) {
   const headerTitle =
     tab === "menu"
       ? t("settings.title", "Réglages")
+      : tab === "sync"
+      ? L("SYNCHRONISATION", "SYNC", "SINCRONIZACIÓN")
       : tab === "account"
       ? accountPage === "account_storage"
         ? L("Stockage & abonnements", "Storage & subscriptions", "Almacenamiento y suscripciones")
@@ -6389,6 +6392,8 @@ export function Settings({ go, params }: Props) {
   const headerSubtitle =
     tab === "menu"
       ? t("settings.subtitle", "Personnalise le thème et la langue de l’application.")
+      : tab === "sync"
+      ? L("État du compte, conflits et limites de stockage.", "Account status, conflicts and storage limits.", "Estado de cuenta, conflictos y límites de almacenamiento.")
       : tab === "account"
       ? accountPage === "account_storage"
         ? L("Destination du compte, stockage local/cloud, quota, abonnements et sauvegardes.", "Account destination, local/cloud storage, quota, subscriptions and backups.", "Destino de la cuenta, almacenamiento local/cloud, cuota, suscripciones y copias de seguridad.")
@@ -6517,6 +6522,13 @@ export function Settings({ go, params }: Props) {
               onClick={() => setTab("account")}
             />
             <SettingsMenuCard
+              title={L("SYNCHRONISATION", "SYNC", "SINCRONIZACIÓN")}
+              subtitle={L("État du compte, reprises, conflits et quotas.", "Account status, resumable games, conflicts and quotas.", "Estado de cuenta, partidas, conflictos y cuotas.")}
+              theme={theme}
+              rightHint="MSS SYNC"
+              onClick={() => setTab("sync")}
+            />
+            <SettingsMenuCard
               title={L("PARTENARIATS & ORGANISATIONS", "PARTNERSHIPS & ORGANIZATIONS", "ALIANZAS Y ORGANIZACIONES")}
               subtitle={L("Clubs, associations, entreprises, bars et groupes : membres, équipes, agenda, compétitions, stats et offres professionnelles.", "Clubs, associations, companies, venues and groups: members, teams, calendar, competitions, stats and professional plans.", "Clubes, asociaciones, empresas, locales y grupos: miembros, equipos, agenda, competiciones, estadísticas y planes profesionales.")}
               theme={theme}
@@ -6628,6 +6640,7 @@ export function Settings({ go, params }: Props) {
           </div>
         )}
 
+        {tab === "sync" && <UniversalSyncCenter theme={theme} />}
         {tab === "account" && <AccountPages go={go} onFullReset={handleFullReset} page={accountPage} setPage={setAccountPage} />}
 
         {tab === "advertising" && <MonetizationSettingsPanel mode="advertising" />}

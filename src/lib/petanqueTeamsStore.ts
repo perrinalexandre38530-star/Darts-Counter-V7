@@ -558,13 +558,12 @@ export function createTeam(input: { sport: TeamSport; name: string; logoDataUrl?
 
 export function updateTeam(
   teamId: string,
-  patch: Partial<Pick<TeamEntity, "name" | "logoDataUrl" | "sport" | "allSports" | "sportIds">>
+  patch: Partial<Pick<TeamEntity, "name" | "logoDataUrl" | "logoUrl" | "sport" | "allSports" | "sportIds">>
 ): TeamEntity | null {
   const list = loadTeams();
   const idx = list.findIndex((t) => t.id === teamId);
-  if (idx < 0) return null;
-
   const prev = list[idx];
+  if (!prev) return null;
 
   const next: TeamEntity = {
     ...prev,
@@ -573,7 +572,7 @@ export function updateTeam(
     sport: normalizeSport(patch.sport ?? prev.sport),
     allSports: patch.allSports ?? prev.allSports,
     sportIds: normalizeSportIds(patch.sportIds ?? prev.sportIds, patch.sport ?? prev.sport),
-    logoDataUrl: normalizeImageRef(patch.logoDataUrl ?? prev.logoDataUrl, resolveTeamLogoSrc((patch as any).logoLibraryId || (prev as any).logoLibraryId || null), (patch as any).logoUrl ?? (prev as any).logoUrl),
+    logoDataUrl: normalizeImageRef(patch.logoDataUrl ?? prev.logoDataUrl, resolveTeamLogoSrc((patch as any).logoLibraryId || (prev as any).logoLibraryId || null), patch.logoUrl ?? prev.logoUrl),
     logoLibraryId: (patch as any).logoLibraryId ?? (prev as any).logoLibraryId ?? getTeamLogoTemplateBySrc(patch.logoDataUrl ?? prev.logoDataUrl)?.id ?? null,
     logoLibraryFileName: (patch as any).logoLibraryFileName ?? (prev as any).logoLibraryFileName ?? getTeamLogoTemplateBySrc(patch.logoDataUrl ?? prev.logoDataUrl)?.fileName ?? null,
     logoMediaKey: ((patch as any).logoLibraryId ?? (prev as any).logoLibraryId)

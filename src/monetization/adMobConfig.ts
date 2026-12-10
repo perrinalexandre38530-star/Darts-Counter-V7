@@ -1,5 +1,5 @@
-import publicAdMobConfig from "../../config/admob.public.json";
-import galaxyAdMobConfig from "../../config/admob.galaxy.public.json";
+import * as publicAdMobConfig from "../../config/admob.public.json";
+import * as galaxyAdMobConfig from "../../config/admob.galaxy.public.json";
 import type { AdPlacement } from "./types";
 
 export type AdMobMode = "google_test" | "real_test" | "production";

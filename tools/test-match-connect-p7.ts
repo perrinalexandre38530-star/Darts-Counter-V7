@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import * as assert from 'node:assert/strict';
 import {parseScoreCaptureText} from '../src/lib/tournaments/scoreCapture';
 import {mergeScanPages} from '../src/lib/matchConnect/multiScan';
 import {validateGuestPhotos,MAX_GUEST_REPORT_REQUEST} from '../src/lib/matchConnect/guestPhotos';
@@ -26,7 +26,7 @@ assert.throws(()=>validateGuestPhotos([{jpeg:'/9j//9k='}]));
 assert.throws(()=>validateGuestPhotos([{jpeg:'A'.repeat(200004)}]));
 const invite:GuestInvite={id:'invite',expiresAt:Date.now()+1000,revoked:false,names:['Nico','Thomas'],playerIds:['a','b'],bestOf:5,hashes:{a:'',b:''}};
 const report=makeGuestReport({scores:[3,1],provider:'dartcounter',photos:[{jpeg}]},invite,'a');
-assert.equal(report.photos?.length,1);assert(!report.raw.includes(jpeg));
+assert.equal(report.photos?.length,1);assert.ok(!report.raw.includes(jpeg));
 assert.equal(makeGuestReport({scores:[3,1],provider:'dartcounter'},invite,'a').photos,undefined);
 async function api(){
  const id='tour-public-12345678-1234-1234-1234-123456789abc',owner='x'.repeat(72);let i=0;
@@ -40,12 +40,12 @@ async function api(){
  assert.equal((await call({action:'list'},guest)).status,403);
  assert.equal((await call({action:'purge-photos',side:'a'},guest)).status,403);
  assert.equal((await call({action:'list'},admin)).reports[0].photos.length,1);
- assert(!JSON.stringify(await call({action:'info'},guest)).includes(jpeg));
+ assert.ok(!JSON.stringify(await call({action:'info'},guest)).includes(jpeg));
  assert.equal((await call({action:'purge-photos',side:'a'},admin)).status,200);
  const listed=await call({action:'list'},admin);assert.equal(listed.reports[0].photos,undefined);assert.equal(listed.reports[0].scoreA,3);
  assert.equal((await call({action:'submit',scores:[3,1],provider:'dartcounter',photos:[{jpeg}]},guest)).status,409);
  assert.equal((await call({action:'info',padding:'x'.repeat(MAX_GUEST_REPORT_REQUEST)},guest)).status,413);
- const html=await (await onRequestGet()).text();const script=html.match(/<script[^>]*>([\s\S]*?)<\/script>/)?.[1];assert(script);new Function(script);assert(html.includes('id="photos"'));
+ const html=await (await onRequestGet()).text();const script=html.match(/<script[^>]*>([\s\S]*?)<\/script>/)?.[1];assert.ok(script);new Function(script);assert.ok(html.includes('id="photos"'));
  console.log('P7: merge, conflicts, private JPEG validation, guest auth, purge, size limit and portal syntax OK');
 }
 void api().catch(e=>{console.error(e);process.exitCode=1;});

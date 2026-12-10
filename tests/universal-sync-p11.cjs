@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
+const src=fs.readFileSync('src/lib/universalSyncStatus.ts','utf8');const mod={exports:{}};
+vm.runInNewContext(ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:mod.exports,window:new EventTarget(),Event,Date,JSON,Map});
+const x=mod.exports;
+x.beginUniversalSync('A');x.recordAccountSignal('A',{state:'game-slot-synced',type:'game_slot_p9',id:'p10:fit:session:1'});x.recordAccountSignal('A',{state:'game-slot-conflict',type:'game_slot_p9',id:'dc_modecfg_x01'});x.recordAccountSignal('A',{state:'local-dirty',type:'local_profiles'});
+let report=x.readUniversalSync('A');assert.equal(x.summarizeSignals(report.groups.personal).state,'observed');assert.equal(x.summarizeSignals(report.groups.games).conflicts,1);assert.equal(x.summarizeSignals(report.groups.local_profiles).pending,1);assert.equal(x.summarizeSignals([]).state,'unknown');assert.equal(x.readUniversalSync('B').active,false);
+x.recordAccountSignal('A',{state:'error',action:'history-bootstrap',error:'MSS_HISTORY_QUOTA'});assert.equal(x.summarizeSignals(x.readUniversalSync('A').groups.history_match).quota,true);
+x.beginUniversalSync('B');x.recordAccountSignal('A',{state:'synced',type:'local_profiles'});assert.equal(Object.keys(x.readUniversalSync('B').groups).length,0);assert.equal(x.readUniversalSync('A').active,false);x.endUniversalSync('A');assert.equal(x.readUniversalSync('B').active,true);
+for(let i=0;i<620;i++)x.signalUniversalSync('B','games',String(i),{state:'pending'});assert.equal(x.readUniversalSync('B').overflow,true);assert.equal(x.readUniversalSync('B').groups.games.length,600);
+let p=x.compareHistoryIds(['a','b','b'],['b','c'],2);assert.equal(p.local,2);assert.equal(p.missingLocal,1);assert.equal(p.missingRemote,1);p=x.compareHistoryIds(['a'],['b'],1001);assert.equal(p.missingLocal,null);assert.equal(p.missingRemote,null);
+const engine=fs.readFileSync('src/lib/accountOwnedSync.ts','utf8');const manual=engine.slice(engine.indexOf('const onUniversalRequest'),engine.indexOf('const onUniversalMedia'));assert.match(manual,/ACCOUNT_OWNED_SYNC_CYCLE_EVENT/);assert.match(manual,/restoreInProgress\(\)/);assert.match(manual,/remotePaused\(\)/);assert.doesNotMatch(manual,/forcePushAllLocalToAccount|globalForceSync/);
+const ui=fs.readFileSync('src/components/settings/UniversalSyncCenter.tsx','utf8');assert.match(ui,/UNIVERSAL_SYNC_REQUEST/);assert.doesNotMatch(ui,/__forceAccountOwnedSyncNow|ACCOUNT_OWNED_FORCE_SYNC_EVENT/);
+const inventory=fs.readFileSync('src/lib/universalSyncInventory.ts','utf8');assert.doesNotMatch(inventory,/\.upsert\(|\.insert\(|\.delete\(|\.update\(|\.rpc\(/);assert.match(inventory,/limit\(1000\)/);
+console.log('P11: telemetry, account isolation, bounded journal, parity, safe manual action OK');

@@ -31,7 +31,7 @@ async function api(){
  const recordKey='public-competitions/v1/'+id+'.json';await bucket.put(recordKey,JSON.stringify(record));
  const env={USER_DATA_BUCKET:bucket},params={id};
  const body={action:'publish',matchId:'m1',playerIds:['a','b'],expectedRevision:0,draft};
- const call=async(data:any,auth=true)=>{const r=await onRequestPost({request:new Request('https://example.test/live',{method:'POST',headers:{'content-type':'application/json',...(auth?{'x-competition-publish-key':owner}:{})},body:JSON.stringify(data)}),env,params});return {status:r.status,...await r.json()};};
+ const call=async(data:any,auth=true)=>{const r=await onRequestPost({request:new Request('https://example.test/live',{method:'POST',headers:{'content-type':'application/json',...(auth?{'x-competition-publish-key':owner}:{})},body:JSON.stringify(data)}),env,params});if (!r) throw new Error("Missing Match Connect response");return {status:r.status,...await r.json()};};
  assert.equal((await call(body,false)).status,403);
  assert.equal((await call({...body,playerIds:['a','c']})).status,409);
  assert.equal((await call({...body,draft:{...draft,bestOf:7}})).status,409);

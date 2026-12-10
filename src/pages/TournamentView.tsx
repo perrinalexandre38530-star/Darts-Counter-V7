@@ -65,6 +65,7 @@ import { challengeExerciseConfigFromRules, challengeExerciseType, challengeOnlin
 import { startMatch, submitResult, buildInitialMatches } from "../lib/tournaments/engine";
 import { computePoolStandings, type PoolStandingsRules } from "../lib/tournaments/poolStandings";
 import {
+  saveTournamentAndMatchesConfirmed,
   getTournamentLocalAsync,
   COMPETITION_SYNC_APPLIED_EVENT,
   getTournamentLocal,
@@ -76,6 +77,7 @@ import {
 } from "../lib/tournaments/storeLocal";
 
 import { History } from "../lib/history";
+import { readSavedX01Score, parseNativeMatchPack } from "../lib/tournaments/nativeMatchImport";
 import { listCanonicalHistoryV4 } from "../lib/historyV4";
 import ArchiveMatchPicker from "../components/matchConnect/ArchiveMatchPicker";
 import GuestResultPanel from "../components/matchConnect/GuestResultPanel";
@@ -1424,9 +1426,14 @@ function historyChallengeObjective(rec: any) {
   );
 }
 
-function buildLinkedHistoryEntry(rec: any, tour: any) {
+function compactLinkedPlayer(p: any) {
+  const avatar = String(p?.avatarUrl || p?.avatarDataUrl || p?.avatar || "");
+  return { id: String(p?.id || p?.playerId || ""), name: String(p?.name || "Joueur"), isBot: !!p?.isBot, ...(avatar && avatar.length <= 64000 ? { avatarUrl: avatar } : {}) };
+}
+
+function buildLinkedHistoryEntry(rec: any, tour: any, compact = false) {
   const historyMatchId = getHistoryRowId(rec);
-  const ranking = getHistoryRanking(rec).map((r: any, idx: number) => ({ ...r, rank: Math.max(1, Number(r?.rank || idx + 1) || idx + 1) }));
+  const ranking = getHistoryRanking(rec).map((r: any, idx: number) => ({ ...(compact ? compactLinkedPlayer(r) : r), playerId: String(r.playerId || r.id), rank: Math.max(1, Number(r?.rank || idx + 1) || idx + 1), score: r.score ?? null }));
   const pointsAwarded = getLinkedPointsAwarded({ ranking }, tour);
 
   return {
@@ -1440,7 +1447,7 @@ function buildLinkedHistoryEntry(rec: any, tour: any) {
     sport: getHistorySport(rec) || getTournamentSport(tour),
     status: "linked",
     label: `${String(getHistoryMode(rec) || tour?.game?.mode || "match").toUpperCase()} • ${formatDate(getHistoryRowTime(rec))}`,
-    players: getHistoryPlayers(rec),
+    players: compact ? getHistoryPlayers(rec).map(compactLinkedPlayer) : getHistoryPlayers(rec),
     ranking,
     pointsAwarded,
     challengeObjective: String(getHistoryMode(rec) || "").toLowerCase() === "challenge" ? historyChallengeObjective(rec) : null,
@@ -3706,7 +3713,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
   // ------------------------------------------------------------
   const liveProfilesRef=React.useRef(allProfiles);
   liveProfilesRef.current=allProfiles;
-  const persist = React.useCallback(async (nextTour: Tournament, nextMatches: TournamentMatch[], options?: { allowOrderChanges?: boolean; adminStructure?: boolean; replaceMatches?: boolean }) => {
+  const persist = React.useCallback(async (nextTour: Tournament, nextMatches: TournamentMatch[], options?: { allowOrderChanges?: boolean; adminStructure?: boolean; replaceMatches?: boolean; confirmedImport?: boolean }) => {
     nextTour=refreshTournamentProfileSnapshots(nextTour,liveProfilesRef.current);
     if(!(nextTour as any).__publicSnapshot && nextTour.meta?.plannedClassificationStages?.length){
       try { const activated=autoClassificationPlans(nextTour,nextMatches);nextTour=activated.tournament;nextMatches=activated.matches; }
@@ -3734,8 +3741,12 @@ async function createSyntheticHistoryForSimulation(args: any) {
     if (!options?.adminStructure) updateStableMetaFromMatches(enrichedMatches as any[]);
 
     try {
-      await upsertTournamentLocal(nextTour as any);
-      await upsertMatchesForTournamentLocal((nextTour as any).id, enrichedMatches as any, {replace: !!(options?.adminStructure || options?.replaceMatches)});
+      if (options?.confirmedImport) {
+        await saveTournamentAndMatchesConfirmed(nextTour, enrichedMatches);
+      } else {
+        await upsertTournamentLocal(nextTour as any);
+        await upsertMatchesForTournamentLocal((nextTour as any).id, enrichedMatches as any, {replace: !!(options?.adminStructure || options?.replaceMatches)});
+      }
       if (options?.adminStructure) {
         stableMetaRef.current.clear();
         updateStableMetaFromMatches(enrichedMatches as any[]);
@@ -4686,7 +4697,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     setAttachInfo("");
     setAttachSelected({});
     try {
-      const linkedIds = new Set((linkedHistoryMatches || []).map((x: any) => String(x?.historyMatchId || x?.matchId || x?.id || "")).filter(Boolean));
+      const linkedIds = new Set([...((linkedHistoryMatches || []).map((x: any) => String(x?.historyMatchId || x?.matchId || x?.id || ""))), ...safeMatches.map((m: any) => String(m?.historyMatchId || ""))].filter(Boolean));
       const api: any = History as any;
       const raw = typeof api.listFinished === "function" ? await api.listFinished() : await api.list();
       const rows = (Array.isArray(raw) ? raw : [])
@@ -4724,10 +4735,34 @@ async function createSyntheticHistoryForSimulation(args: any) {
     } finally {
       setAttachLoading(false);
     }
-  }, [tour, linkedHistoryMatches, isLeagueMulti, playersById]);
+  }, [tour, linkedHistoryMatches, isLeagueMulti, playersById, safeMatches]);
+
+  async function importNativeSavedMatch(file: File) {
+    if (!tour || !attachTargetMatch || !isCompetitionAdmin || !canAdmin("results") || publicSpectator || attachLoading) return;
+    setAttachLoading(true); setAttachError("");
+    try {
+      if (file.size > 25 * 1024 * 1024) throw Error("Fichier supérieur à 25 Mio.");
+      const record = parseNativeMatchPack(await file.text());
+      const a = String(attachTargetMatch.aPlayerId || ""), b = String(attachTargetMatch.bPlayerId || "");
+      const rules = effectiveMatchRules(tour, attachTargetMatch);
+      if (!isHistoryCompatibleWithTournament(record, tour)) throw Error("Partie incompatible avec cette compétition.");
+      readSavedX01Score(record, a, b, rules.unit === "sets" ? "sets" : "legs", rules.bestOf);
+      if (safeMatches.some(m => String(m.historyMatchId || "") === record.id) || (linkedHistoryMatches || []).some((m:any) => String(m.historyMatchId || m.matchId || "") === record.id)) throw Error("Cette partie est déjà liée au tournoi.");
+      const existing = await History.get(record.id);
+      if (!existing) await History.upsert(record);
+      const saved = await History.get(record.id);
+      if (!saved) throw Error("Enregistrement de la partie non confirmé dans l’historique.");
+      readSavedX01Score(saved, a, b, rules.unit === "sets" ? "sets" : "legs", rules.bestOf);
+      await loadAttachableHistory(attachTargetMatch);
+      setAttachRows(old=>[{...saved,__historyId:record.id,__mode:"x01",__time:getHistoryRowTime(saved),__rankingCount:getHistoryRanking(saved).length,__playersCount:getHistoryPlayers(saved).length},...old.filter(r=>getHistoryRowId(r)!==record.id)]);
+      setAttachSelected({[record.id]:true});
+      setAttachInfo("Partie disponible dans l’historique. Sélectionne-la puis clique sur Lier pour confirmer.");
+    } catch (e:any) { setAttachError(String(e?.message || e)); }
+    finally { setAttachLoading(false); }
+  }
 
   const attachSelectedHistoryMatches = React.useCallback(async () => {
-    if (!tour) return;
+    if (!tour || !isCompetitionAdmin || !canAdmin("results") || publicSpectator) return;
     const selectedIds = Object.keys(attachSelected || {}).filter((id) => attachSelected[id]);
     if (!selectedIds.length) {
       setAttachError("Sélectionne au moins une partie à rattacher.");
@@ -4742,12 +4777,15 @@ async function createSyntheticHistoryForSimulation(args: any) {
       const linkedIds = new Set(linkedExisting.map((x: any) => String(x?.historyMatchId || x?.matchId || x?.id || "")).filter(Boolean));
 
       const entries: any[] = [];
+      const originals = new Map<string, any>();
+      if (attachTargetMatch && selectedIds.length !== 1) throw Error("Sélectionne une seule partie pour cette rencontre.");
       for (const hid of selectedIds) {
         if (linkedIds.has(hid)) continue;
         const lite = attachRows.find((r: any) => String(r.__historyId || getHistoryRowId(r)) === hid) || null;
         const full = typeof api.get === "function" ? ((await api.get(hid).catch(() => null)) || lite) : lite;
         if (!full) continue;
-        const built: any = buildLinkedHistoryEntry(full, tour);
+        originals.set(hid, full);
+        const built: any = buildLinkedHistoryEntry(full, tour, !!attachTargetMatch && getHistoryMode(full) === "x01");
         if (isChallengePerformanceCompetition) {
           const objective = normalizeChallengeObjective(built?.challengeObjective || built?.target || built?.objective || full?.target || full?.config?.target || full?.settings?.target || "");
           const round: any = objective ? challengeRoundForObjective(objective) : null;
@@ -4798,6 +4836,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
       let nextMatches: any[] = Array.isArray(safeMatches) ? safeMatches.slice() : [];
       let attachedCount = 0;
+      let progressedTour = tour;
       const targetMatchId = String(attachTargetMatch?.id || "");
       if (targetMatchId && !isChallengePerformanceCompetition) {
         const target = nextMatches.find((row: any) => String(row?.id || "") === targetMatchId) || attachTargetMatch;
@@ -4806,30 +4845,25 @@ async function createSyntheticHistoryForSimulation(args: any) {
         const link = entries[0];
         const ranking = Array.isArray(link?.ranking) ? link.ranking : [];
         const present = ranking.map((row: any) => String(row?.playerId || row?.id || ""));
-        if (link && targetA && targetB && present.includes(targetA) && present.includes(targetB)) {
-          const hid = String(link?.historyMatchId || "");
-          const source = attachRows.find((r: any) => String(r.__historyId || getHistoryRowId(r)) === hid) || link;
-          const normal = getHistoryScorePair(source, targetA, targetB);
-          const reverse = getHistoryScorePair(source, targetB, targetA);
-          const useReverse = normal.a === 0 && normal.b === 0 && (reverse.a || reverse.b);
-          const scoreA = useReverse ? reverse.b : normal.a;
-          const scoreB = useReverse ? reverse.a : normal.b;
-          const winnerId = scoreA === scoreB ? String(link?.winnerId || target?.winnerId || "") : scoreA > scoreB ? targetA : targetB;
-          nextMatches = nextMatches.map((row: any) => String(row?.id || "") !== targetMatchId ? row : ({
-            ...row,
-            status: "done",
-            winnerId,
-            scoreA,
-            scoreB,
-            setsA: scoreA,
-            setsB: scoreB,
-            legsA: scoreA,
-            legsB: scoreB,
-            historyMatchId: hid,
-            linkedFromHistory: true,
-            updatedAt: Date.now(),
-          }));
+        if (!link || !targetA || !targetB || !present.includes(targetA) || !present.includes(targetB)) throw Error("Les adversaires de la partie ne correspondent pas à cette rencontre.");
+        if (String(target.status) !== "pending" || target.historyMatchId) throw Error("Cette rencontre possède déjà un résultat ou est en cours.");
+        const hid = String(link.historyMatchId);
+        const source = originals.get(hid);
+        if (!source) throw Error("Partie originale introuvable.");
+        if (getHistoryMode(source) === "x01") {
+          const rules = effectiveMatchRules(tour, target);
+          const score = readSavedX01Score(source, targetA, targetB, rules.unit === "sets" ? "sets" : "legs", rules.bestOf);
+          const applied = submitResult({ tournament: structuredClone(tour), matches: structuredClone(nextMatches), matchId: targetMatchId, historyMatchId: hid, ...score });
+          progressedTour = applied.tournament;
+          nextMatches = applied.matches;
+          nextMatches = nextMatches.map(m => String(m.id) === targetMatchId ? { ...m, linkedFromHistory: true } : m);
           attachedCount = 1;
+        } else {
+          const score = getHistoryScorePair(source,targetA,targetB);
+          const winnerId = String(source?.winnerId || source?.summary?.winnerId || "");
+          if (winnerId !== targetA && winnerId !== targetB) throw Error("Vainqueur de la partie introuvable.");
+          const applied = submitResult({tournament:structuredClone(tour),matches:structuredClone(nextMatches),matchId:targetMatchId,historyMatchId:hid,winnerId,scoreA:score.a,scoreB:score.b});
+          progressedTour=applied.tournament;nextMatches=applied.matches.map(m=>String(m.id)===targetMatchId?{...m,linkedFromHistory:true}:m);attachedCount=1;
         }
       } else if (!isLeagueMulti && !isChallengePerformanceCompetition) {
         const existingByHistory = new Set(nextMatches.map((m: any) => String(m?.historyMatchId || "")).filter(Boolean));
@@ -4872,14 +4906,14 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
       const nextLinked = [...linkedExisting, ...entries];
       const nextTour: any = {
-        ...(tour as any),
+        ...(progressedTour as any),
         players: Array.from(playersMap.values()),
         linkedMatches: nextLinked,
-        meta: { ...((tour as any)?.meta || {}), linkedMatches: nextLinked },
+        meta: { ...((progressedTour as any)?.meta || {}), linkedMatches: nextLinked },
         updatedAt: Date.now(),
       };
 
-      await persist(nextTour as any, nextMatches as any);
+      await persist(nextTour as any, nextMatches as any, {confirmedImport:true});
       setAttachOpen(false);
       setAttachRows([]);
       setAttachSelected({});
@@ -4891,7 +4925,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
     } finally {
       setAttachLoading(false);
     }
-  }, [tour, attachSelected, attachRows, attachTargetMatch, safeMatches, isLeagueMulti, isChallengePerformanceCompetition, persist, challengeCurrentCycle, challengeRoundForObjective]);
+  }, [tour, attachSelected, attachRows, attachTargetMatch, safeMatches, isLeagueMulti, isChallengePerformanceCompetition, persist, challengeCurrentCycle, challengeRoundForObjective, isCompetitionAdmin, canAdmin, publicSpectator]);
 
   const onStartMatch = React.useCallback(
     async (matchId: string) => {
@@ -5335,7 +5369,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
   }
   async function importExternalFile(file:File) {
     const request=++importRequest.current,target=String(editingMatch?.id || "");
-    try {if(file.size>1_000_000)throw new Error("Fichier trop volumineux (1 Mo maximum).");const raw=await file.text();if(request===importRequest.current && target===importTarget.current)stageExternalResult(raw);}
+    try {if(file.size>25 * 1024 * 1024)throw new Error("Fichier trop volumineux (25 Mio maximum).");const raw=await file.text();if(request===importRequest.current && target===importTarget.current)stageExternalResult(raw);}
     catch(error:any){if(request===importRequest.current && target===importTarget.current)setEditError(String(error?.message || "Lecture impossible."));}
   }
   async function saveManualMatchResult() {
@@ -8041,6 +8075,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
               <MiniBadge label="Sélection" value={Object.values(attachSelected || {}).filter(Boolean).length} accent="#7fe2a9" />
             </div>
 
+            {attachTargetMatch && isCompetitionAdmin && canAdmin("results") && !publicSpectator ? <label style={{display:"block",marginTop:10}}>IMPORTER UNE PARTIE MSS (.JSON)<input type="file" accept=".json,application/json" disabled={attachLoading} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void importNativeSavedMatch(file);}} /></label> : null}
             {attachInfo ? <div style={{ marginTop: 10, fontSize: 12, opacity: .78 }}>{attachInfo}</div> : null}
             {attachError ? <div style={{ marginTop: 10, fontSize: 12, color: "#ff7a9e", fontWeight: 900 }}>{attachError}</div> : null}
 
@@ -8097,6 +8132,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
 
           {editEntryMode === "result" ? <>
             <p>Renseigne le score final puis, si tu veux, les scores par volée de chaque joueur pour enrichir les statistiques du tournoi.</p>
+            {String(editingMatch.status)==="pending" && canAdmin("results") && !publicSpectator && getTournamentSport(tour)==="darts" && String(tour?.game?.mode||"").toLowerCase()==="x01" ? <button type="button" className="mss-admin-primary" disabled={editBusy} onClick={()=>{const match=editingMatch;setEditingMatch(null);void loadAttachableHistory(match);}}>IMPORTER UNE PARTIE MSS SAUVEGARDÉE</button>:null}
             {getTournamentSport(tour)==="darts" && String((tour as any)?.game?.mode || "").toLowerCase()==="x01" && !publicSpectator ? <details className="mss-admin-leg-editor" style={{marginBottom:10}}>
               <summary style={{color:"#ef70b5",fontWeight:900,cursor:"pointer"}}>MSS MATCH CONNECT · Import externe</summary>
               <div className="mss-admin-hint">X01 en legs · archive privée ou JSON MSS v1 · validation de l’organisateur obligatoire.</div>
@@ -8104,7 +8140,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
               {(()=>{try{assertExternalLegFormat(editingMatch);return <GuestResultPanel key={String(editingMatch.id)} publicId={String((tour as any)?.publicSpectatorId||"")} matchId={String(editingMatch.id)} playerIds={[String(editingMatch.aPlayerId||""),String(editingMatch.bPlayerId||"")]} names={[externalExpectedPlayer(String(editingMatch.aPlayerId||"")).name,externalExpectedPlayer(String(editingMatch.bPlayerId||"")).name]} bestOf={effectiveMatchRules(tour,editingMatch).bestOf} disabled={editBusy||!canAdmin("results")} onSelect={(raw,report,alias,stats)=>{importRequest.current++;if(stageExternalResult(raw,editingMatch,false,true,report.referenceKind==="guest-reference",alias?.raw)&&stats){setEditScanStats(stats);setEditScanInputs(scanDraftInputs(stats.rows));}}}/>;}catch{return null;}})()}
               {(()=>{try{assertExternalLegFormat(editingMatch);if(!['pending','running','playing'].includes(String(editingMatch.status)))return null;return <LiveMatchPanel key={String(editingMatch.id)+':'+editingMatch.aPlayerId+':'+editingMatch.bPlayerId} publicId={String((tour as any)?.publicSpectatorId||"")} matchId={String(editingMatch.id)} playerIds={[String(editingMatch.aPlayerId||""),String(editingMatch.bPlayerId||"")]} names={[externalExpectedPlayer(String(editingMatch.aPlayerId||"")).name,externalExpectedPlayer(String(editingMatch.bPlayerId||"")).name]} bestOf={effectiveMatchRules(tour,editingMatch).bestOf} disabled={editBusy||!canAdmin("results")} onChange={entry=>setExternalLive(prev=>[...prev.filter(row=>row.fixtureId!==entry.fixtureId),entry])}/>;}catch{return null;}})()}
               <label>Fichier JSON<input type="file" accept=".json,application/json" disabled={editBusy || !canAdmin("results")} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void importExternalFile(file);}}/></label>
-              <label>Ou coller le JSON<textarea rows={3} value={editExternalText} maxLength={1000000} disabled={editBusy} onChange={e=>{importRequest.current++;setEditExternalText(e.target.value);}} placeholder="Format mss.match.v1"/></label>
+              <label>Ou coller le JSON<textarea rows={3} value={editExternalText} maxLength={25 * 1024 * 1024} disabled={editBusy} onChange={e=>{importRequest.current++;setEditExternalText(e.target.value);}} placeholder="Format mss.match.v1"/></label>
               <button type="button" className="mss-admin-primary" disabled={editBusy || !editExternalText.trim()} onClick={()=>{importRequest.current++;stageExternalResult(editExternalText);}}>CHARGER POUR VÉRIFICATION</button>
             </details> : null}
             {editExternalSource ? <div className="mss-admin-hint">Source {editExternalSource.method==="account-archive"?"archive privée":editExternalSource.method==="guest-submission"?"proposition joueur":"déclarée"} : {editExternalSource.provider} · {editExternalSource.externalMatchId} · non vérifiée. {editExternalSource.aliases?.length?`${editExternalSource.aliases.length} autre(s) source(s) associée(s), sans cumul des volées. `:""}Toute correction est manuelle. {!editingMatch?.resultData?.meta?.matchConnect ? <button type="button" onClick={()=>setEditExternalSource(null)}>Détacher la source</button> : null}</div> : null}

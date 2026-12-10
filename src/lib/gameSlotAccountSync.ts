@@ -17,7 +17,7 @@ export function decideSlot(local:string|null,remote:string|null,base:string|null
  if(hasBase&&remote===base)return "push";
  return "conflict";
 }
-export function createGameSlotSync(owner:string,transport:SlotTransport,allowed:()=>boolean,applyAllowed:()=>boolean,status:(key:string,state:string)=>void){
+export function createGameSlotSync(owner:string,transport:SlotTransport,allowed:()=>boolean,applyAllowed:()=>boolean,status:(key:string,state:string,error?:string)=>void){
  let stopped=false,migrated=false,cycle:Promise<void>|null=null;
  const migrate=()=>{if(!migrated){adoptExistingGameSlots(owner);migrated=true;}};
  const running=new Map<string,Promise<void>>(), seen=new Map<string,{revision:number;raw:string|null;key:string}>(), retry=new Map<string,number>();
@@ -67,7 +67,7 @@ export function createGameSlotSync(owner:string,transport:SlotTransport,allowed:
    localStorage.setItem(ackKey(id),JSON.stringify({digest,revision:result.client_updated_at,localTime:canonicalSlot(after)===value?after?.changedAt||0:localSlot?.changedAt||0}));
    if(canonicalSlot(after)===value){seen.set(id,{revision:result.client_updated_at,raw:value,key});if(conflicts.delete(k))announce();status(key,"synced");}
    else status(key,"pending");
-  })().catch(e=>{if(ok()){retry.set(id,Date.now()+(/QUOTA/i.test(String(e?.message||e))?300000:20000));status(keyHint||id,"pending");console.warn("[p9-game-slot]",e?.message||e);}}).finally(()=>running.delete(id));
+  })().catch(e=>{if(ok()){retry.set(id,Date.now()+(/QUOTA/i.test(String(e?.message||e))?300000:20000));status(keyHint||id,"pending",String(e?.message||e));console.warn("[p9-game-slot]",e?.message||e);}}).finally(()=>running.delete(id));
   running.set(id,task);return task;
  }
  async function sync(key:string){if(ok()&&isGameSlotKey(key)){const id=await gameSlotId(key);if(ok())await syncId(id,key);}}

@@ -23,7 +23,7 @@ async function api(){
  const recordKey='public-competitions/v1/'+id+'.json';
  const record={secretHash:await sha(owner),tournament:{game:{mode:'x01'},players:[{id:'a',name:'Nico'},{id:'b',name:'Thomas'}]},matches:[fixture,{...fixture,id:'m2'}]};
  await bucket.put(recordKey,JSON.stringify(record));const env={USER_DATA_BUCKET:bucket},params={id};
- const call=async(body:any,headers:any={},matchId='m1',admin=false)=>{const request=new Request('https://example.test/api/public-competitions/'+id+(admin?'/live':'/match-connect?matchId='+matchId),{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)});const r=await (admin?adminPost:guestPost)({request,env,params});return {status:r.status,...await r.json()};};
+ const call=async(body:any,headers:any={},matchId='m1',admin=false)=>{const request=new Request('https://example.test/api/public-competitions/'+id+(admin?'/live':'/match-connect?matchId='+matchId),{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)});const r=await (admin?adminPost:guestPost)({request,env,params});if (!r) throw new Error("Missing Match Connect response");return {status:r.status,...await r.json()};};
  const admin={'x-competition-publish-key':owner};
  assert.equal((await call({action:'live-state'})).status,403);
  const created=await call({action:'create',bestOf:5,playerIds:['a','b']},admin);assert.equal(created.ok,true);

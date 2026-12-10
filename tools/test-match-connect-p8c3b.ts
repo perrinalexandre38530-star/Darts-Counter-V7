@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import * as assert from 'node:assert/strict';
 import {makeCalibration,zoneFromPoints,ZONE_KEYS,type Zone,type ZoneKey} from '../src/lib/matchConnect/bridgeCalibration';
 const zones=Object.fromEntries(ZONE_KEYS.map((k,i)=>[k,[i*1500,100,i*1500+1000,1000]])) as Record<ZoneKey,Zone>;
 const layout={width:1000,height:500,zones};
