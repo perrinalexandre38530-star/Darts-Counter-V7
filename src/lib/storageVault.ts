@@ -1174,6 +1174,66 @@ export async function pullNasMemorySlot(
   };
 }
 
+/** Export-only transport: preserve the original snapshot JSON, without importing,
+ * rebuilding history, or filtering its rows. No NAS write/promotion. */
+export async function prepareNasArchiveJson(
+  slotId: string,
+  opts: { trash?: boolean; assertCurrent: () => void; onProgress?: (loaded: number, total: number) => void; onDecode?: () => void },
+): Promise<string> {
+  const id = String(slotId || "").trim();
+  if (!id) throw new Error("Identifiant de sauvegarde NAS absent.");
+  const query = opts.trash ? "?trash=1" : "";
+  const base = id === "latest" ? "/sync/pull" : `/sync/slots/${encodeURIComponent(id)}`;
+  const request = { manual: true, timeoutMs: 180_000, onDownloadProgress: opts.onProgress, assertRequestCurrent: opts.assertCurrent };
+  const assertId = (returned: unknown) => {
+    if (id !== "latest" && returned && String(returned) !== id) throw new Error("Le NAS a renvoyé une autre archive. Export refusé.");
+  };
+  const validate = (text: string): string => {
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || parsed.ok === false || parsed.compressed === true) {
+      throw new Error("Contenu JSON NAS invalide ou encore compressé.");
+    }
+    opts.assertCurrent();
+    return text;
+  };
+  opts.assertCurrent();
+  let raw: Awaited<ReturnType<typeof apiGetBytes>> | undefined;
+  try {
+    raw = await apiGetBytes(`${base}/raw${query}`, request);
+  } catch (error: any) {
+    // Legacy servers and proxies may not support raw gzip. Never bypass auth errors.
+    if (![404, 405, 406, 409, 415, 501, 502, 503, 504].includes(Number(error?.status || 0))) throw error;
+  }
+  opts.assertCurrent();
+  if (raw) {
+    assertId(raw.snapshotId);
+    if (raw.bytes[0] === 0x1f && raw.bytes[1] === 0x8b) {
+      if (raw.bytes.byteLength < 18) throw new Error("Archive gzip NAS tronquée.");
+      opts.onDecode?.();
+      // Do not turn the original JSON into a new history object and stringify it again.
+      let text: string;
+      if (typeof DecompressionStream === "function") {
+        const stream = new Blob([new Uint8Array(raw.bytes).buffer]).stream().pipeThrough(new DecompressionStream("gzip"));
+        text = await new Response(stream).text();
+      } else {
+        text = strFromU8(gunzipSync(raw.bytes));
+      }
+      return validate(text);
+    }
+    // Some proxies automatically decompress application/gzip or older servers
+    // return HTML/JSON errors with HTTP 200. Only use the known legacy endpoint.
+  }
+  const legacyQuery = new URLSearchParams({ transport: "1" });
+  if (opts.trash) legacyQuery.set("trash", "1");
+  const data = await apiGet(`${base}?${legacyQuery}`, request);
+  opts.assertCurrent();
+  assertId(data?.id);
+  if (data?.ok === false || !data?.payload) throw new Error("Contenu de sauvegarde NAS introuvable.");
+  opts.onDecode?.();
+  const payload = await decodeMaybeCompressedNasPayloadAsync(data.payload);
+  return validate(JSON.stringify(payload));
+}
+
 export async function restoreNasMemorySlot(slotId: string): Promise<{ slot: NasSlot; summary: VaultSummary }> {
   await createLocalMemorySlot("Sécurité avant restauration NAS", "before-restore").catch(() => null);
   const pulled = await pullNasMemorySlot(slotId);
@@ -1270,13 +1330,18 @@ async function yieldToAndroidUi(): Promise<void> {
 }
 
 export async function exportJsonDownload(value: any, filename: string): Promise<NativeJsonExportResult> {
+  return exportJsonTextDownload(JSON.stringify(value), filename);
+}
+
+/** Save already prepared JSON without serializing it a second time. */
+export async function exportJsonTextDownload(content: string, filename: string): Promise<NativeJsonExportResult> {
   const fileName = safeJsonFileName(filename);
   const nativePlugin = getNativeJsonExportPlugin();
 
   if (nativePlugin) {
-    const content = JSON.stringify(value);
     const opened = await nativePlugin.beginJsonExport({ fileName, mimeType: "application/json" });
-    if (opened.cancelled || !opened.exportId) return opened;
+    if (opened.cancelled) return opened;
+    if (!opened.exportId) throw new Error("Impossible d’ouvrir le fichier JSON Android.");
 
     const exportId = opened.exportId;
     let index = 0;
@@ -1302,7 +1367,7 @@ export async function exportJsonDownload(value: any, filename: string): Promise<
     }
   }
 
-  const blob = new Blob([JSON.stringify(value)], { type: "application/json;charset=utf-8" });
+  const blob = new Blob([content], { type: "application/json;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -1311,6 +1376,6 @@ export async function exportJsonDownload(value: any, filename: string): Promise<
   document.body.appendChild(a);
   a.click();
   a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 2500);
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   return { cancelled: false, fileName };
 }

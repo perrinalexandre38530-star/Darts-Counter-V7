@@ -29,6 +29,8 @@ import {
   deleteNasMemorySlot,
   emptyNasDeletedMemorySlots,
   exportJsonDownload,
+  exportJsonTextDownload,
+  prepareNasArchiveJson,
   listLocalMemorySlots,
   listNasDeletedMemorySlots,
   listNasMemorySlots,
@@ -2179,6 +2181,9 @@ export default function StorageVaultPage({ go }: Props) {
   const [busy, setBusy] = React.useState(false);
   const [exportingKey, setExportingKey] = React.useState<string | null>(null);
   const exportLockRef = React.useRef(false);
+  const preparedNasExport = React.useRef<{ key: string; owner: string; content: string; filename: string } | null>(null);
+  const [nasExportReadyKey, setNasExportReadyKey] = React.useState<string | null>(null);
+  const [nasExportStatus, setNasExportStatus] = React.useState("");
   const [message, setMessage] = React.useState("Scan en attente…");
   const backgroundBackup = useBackgroundBackupState();
   const backgroundRestore = useBackgroundRestoreState();
@@ -2216,6 +2221,13 @@ export default function StorageVaultPage({ go }: Props) {
   const [destinationSetup, setDestinationSetup] = React.useState<StorageDestinationId | null>(null);
   const [importedRestoreEntry, setImportedRestoreEntry] = React.useState<SaveEntry | null>(null);
   const [accountScopeId, setAccountScopeId] = React.useState<string | null>(() => getVaultCurrentUserId());
+  React.useEffect(() => {
+    if (preparedNasExport.current && preparedNasExport.current.owner !== getVaultCurrentUserId()) {
+      preparedNasExport.current = null;
+      setNasExportReadyKey(null);
+      setNasExportStatus("");
+    }
+  }, [accountScopeId, auth.userId]);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const cloudImportRef = React.useRef<HTMLInputElement | null>(null);
   const restoreFileRef = React.useRef<HTMLInputElement | null>(null);
@@ -4291,6 +4303,69 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
     finally { exportLockRef.current = false; setExportingKey(null); }
   };
 
+  const downloadPreparedNasExport = async () => {
+    const prepared = preparedNasExport.current;
+    if (!prepared || exportLockRef.current) return;
+    if (prepared.owner !== getVaultCurrentUserId()) {
+      preparedNasExport.current = null;
+      setNasExportReadyKey(null);
+      setNasExportStatus("Export annulé : le compte a changé.");
+      return;
+    }
+    exportLockRef.current = true;
+    setExportingKey(prepared.key);
+    try {
+      // Browser anchor click happens synchronously inside this real user gesture.
+      const result = await exportJsonTextDownload(prepared.content, prepared.filename);
+      setNasExportStatus(result.cancelled ? "Enregistrement annulé. Le JSON reste prêt." : `JSON : ${result.fileName || prepared.filename}${Capacitor.isNativePlatform() ? " enregistré." : " — téléchargement demandé. Vérifie le dossier Téléchargements."}`);
+    } catch (error: any) {
+      setNasExportStatus(`Enregistrement impossible : ${error?.message || error}. Réessaie avec le fichier déjà préparé.`);
+    } finally { exportLockRef.current = false; setExportingKey(null); }
+  };
+
+  const prepareNasExport = async (entry: SaveEntry, trash = false) => {
+    if (preparedNasExport.current?.key === entry.key && nasExportReadyKey === entry.key) {
+      await downloadPreparedNasExport();
+      return;
+    }
+    if (exportLockRef.current) return;
+    preparedNasExport.current = null;
+    setNasExportReadyKey(null);
+    setNasExportStatus("Connexion au NAS…");
+    await runArchiveExport(entry, async () => {
+      try {
+        const owner = getVaultCurrentUserId();
+        if (!owner) throw new Error("Compte NAS introuvable. Reconnecte-toi.");
+        const assertCurrent = () => {
+          if (getVaultCurrentUserId() !== owner) throw new Error("Le compte a changé pendant l’export.");
+        };
+        const token = await ensureNasTokenFromOnlineRuntime(currentAuthForVault);
+        assertCurrent();
+        if (!token) throw new Error("Session NAS indisponible. Reconnecte-toi au compte NAS.");
+        const id = String((entry.slot as NasSlot).id || "");
+        let lastProgressAt = 0;
+        setNasExportStatus("Téléchargement de l’archive NAS…");
+        const content = await prepareNasArchiveJson(id, {
+          trash, assertCurrent,
+          onProgress: (loaded, total) => {
+            const now = Date.now();
+            if (now - lastProgressAt < 200 && loaded !== total) return;
+            lastProgressAt = now;
+            setNasExportStatus(`Lecture NAS : ${fmtBytes(loaded)}${total > 0 ? ` / ${fmtBytes(total)}` : ""}`);
+          },
+          onDecode: () => setNasExportStatus("Décompression et vérification du JSON original…"),
+        });
+        assertCurrent();
+        const filename = `MSS-NAS-${id}.json`;
+        preparedNasExport.current = { key: entry.key, owner, content, filename };
+        setNasExportReadyKey(entry.key);
+        setNasExportStatus(`Archive prête : ${filename}. Clique sur Télécharger le JSON.`);
+      } catch (error: any) {
+        setNasExportStatus(`Export NAS impossible : ${error?.message || error}`);
+      }
+    });
+  };
+
   const renderEntry = (entry: SaveEntry) => (
     <SaveCard
       key={entry.key}
@@ -4298,16 +4373,12 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
       busy={busy || restoreRunning || backgroundBackup.status === "running"}
       exportBusy={exportingKey !== null}
       exporting={exportingKey === entry.key}
+      exportLabel={nasExportReadyKey === entry.key ? "Télécharger le JSON" : "Exporter JSON"}
       onDetails={() => void openSaveDetails(entry)}
       onRestore={() => entry.source === "nas" ? restoreNas(entry) : entry.source === "cloud" ? restoreCloud(entry) : entry.source === "personal" ? restorePersonal(entry) : restoreLocal(entry)}
-      onExport={() => runArchiveExport(entry, async () => {
+      onExport={() => entry.source === "nas" ? prepareNasExport(entry) : runArchiveExport(entry, async () => {
         try {
-          if (entry.source === "nas") {
-            const slot = entry.slot as NasSlot;
-            const id = String(slot.id || "latest");
-            const pulled = await pullNasMemorySlot(id, { summaryHint: entry.summary });
-            await exportArchiveJson({ slot: pulled.slot, payload: pulled.payload, summary: pulled.summary }, `${id}.json`);
-          } else if (entry.source === "cloud") {
+          if (entry.source === "cloud") {
             const slot = entry.slot as CloudSlot;
             const pulled = slot.__payload
               ? { slot, payload: slot.__payload, summary: slot.__summary || strictSummaryForCloudPayload(slot.__payload) }
@@ -4370,7 +4441,7 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
       exporting={exportingKey === entry.key}
       onDetails={() => void openSaveDetails(entry)}
       restoreLabel="Sortir de la corbeille"
-      exportLabel="Exporter JSON"
+      exportLabel={nasExportReadyKey === entry.key ? "Télécharger le JSON" : "Exporter JSON"}
       deleteLabel="Supprimer définitivement"
       onRestore={async () => {
         const id = String((entry.slot as any).id || "");
@@ -4388,16 +4459,11 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
           setMessage(`Restauration corbeille impossible : ${error?.message || error}`);
         } finally { setBusy(false); }
       }}
-      onExport={() => runArchiveExport(entry, async () => {
+      onExport={() => entry.source === "nas" ? prepareNasExport(entry, true) : runArchiveExport(entry, async () => {
         try {
           const id = String((entry.slot as any).id || "");
-          if (entry.source === "cloud") {
-            const pulled = await pullCloudVaultSlot(entry.slot as CloudSlot, { trash: true });
-            await exportArchiveJson({ slot: pulled.slot, payload: pulled.payload, summary: pulled.summary }, `${id}.json`);
-          } else {
-            const pulled = await pullNasMemorySlot(id, { trash: true });
-            await exportArchiveJson({ slot: pulled.slot, payload: pulled.payload, summary: pulled.summary }, `${id}.json`);
-          }
+          const pulled = await pullCloudVaultSlot(entry.slot as CloudSlot, { trash: true });
+          await exportArchiveJson({ slot: pulled.slot, payload: pulled.payload, summary: pulled.summary }, `${id}.json`);
         } catch (error: any) {
           setMessage(`Export corbeille impossible : ${error?.message || error}`);
         }
@@ -4604,8 +4670,18 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
           </div>;
         })()}
 
+        {nasExportStatus ? <div role="status" aria-live="polite" style={{ ...panel, padding: 9, marginBottom: 8, borderRadius: 12, borderColor: nasExportStatus.includes("impossible") ? red : neon, overflowWrap: "anywhere", fontSize: 11.5 }}>
+          <div style={{ fontWeight: 900, color: nasExportStatus.includes("impossible") ? red : neon }}>EXPORT JSON NAS</div>
+          <div style={{ marginTop: 4 }}>{nasExportStatus}</div>
+          {exportingKey === null || nasExportReadyKey ? <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+            {nasExportReadyKey ? <button type="button" style={{ ...primaryBtn, flex: 1 }} disabled={exportingKey !== null} onClick={() => void downloadPreparedNasExport()}>Télécharger le JSON</button> : null}
+            <button type="button" style={btn} disabled={exportingKey !== null} onClick={() => { preparedNasExport.current = null; setNasExportReadyKey(null); setNasExportStatus(""); }}>Fermer</button>
+          </div> : null}
+        </div> : null}
+
         </section>
         <section className="mss-vault-content">
+
         {tab === "restore" && (
           <div style={{ display: "grid", gap: 10 }}> 
             <div style={{ ...panel, padding: 11 }}>
