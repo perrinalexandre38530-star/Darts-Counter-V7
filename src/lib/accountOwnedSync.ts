@@ -1228,10 +1228,12 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     if (!id) return;
     const remoteTs = Number(row?.client_updated_at || 0) || toTimestamp(row?.updated_at);
     if (row?.deleted_at) {
-      await History.removeFromCloud(id);
-      if (!historyScopeCurrent()) return;
-      setRevision(DOC.historyMatch, id, remoteTs);
-      void scheduleStatsIndexRefresh({ reason: "account-realtime-history-delete", debounceMs: 250, includeNonFinished: false });
+      // Emergency: legacy remote tombstones have no trustworthy user intent.
+      // Never turn a remote deletion into a new local user_delete tombstone.
+      const local = await History.getCanonicalV4(id);
+      if (historyScopeCurrent() && !restoreInProgress() && local) {
+        emitStatus({state:"conflict",type:DOC.historyMatch,error:"HISTORY_REMOTE_DELETE_QUARANTINED"});
+      }
       return;
     }
     const record = row?.payload && typeof row.payload === "object" ? row.payload as SavedMatch : null;
@@ -1444,6 +1446,11 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
 
   const upsertHistoryRowsResilient = async (rowsInput: any[], action: string): Promise<{ written: number; failedIds: string[] }> => {
     const rows = Array.isArray(rowsInput) ? rowsInput.filter(Boolean) : [];
+    // Defence in depth: no destructive History writes during the incident.
+    if (rows.some(row => row.deleted_at)) {
+      emitStatus({state:"history-pending",type:DOC.historyMatch,error:"HISTORY_DELETE_QUARANTINED"});
+      return {written:0, failedIds:rows.map(row=>cleanId(row.document_id))};
+    }
     const failed = new Set<string>(rows.map(row => cleanId(row.document_id)));
     let written = 0;
     for (let i = 0; i < rows.length; i += HISTORY_BATCH_SIZE) {
@@ -1498,15 +1505,13 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     const localHeaderById = new Map(headers.filter(historySyncEligible).map(header => [cleanId(header.id || (header as any).matchId), header]));
     const deletedById = new Map(tombstones.filter(historySyncDeletion).map(t => [cleanId(t.id), t]));
     const pending: any[] = [];
-    for (const [id, tombstone] of deletedById) {
-      if (!id || remoteById.get(id)?.deleted_at) continue;
-      const ts = Number(tombstone.deletedAt);
-      pending.push({ owner_user_id: userId, document_type: DOC.historyMatch, document_id: id, payload: {}, client_updated_at: ts, deleted_at: new Date(ts).toISOString() });
-    }
+    // Keep local tombstones local. Existing tombstones may have been produced
+    // by an older client applying a remote deletion, not by the user.
+    const quarantined = remoteRows.filter(row => row.deleted_at && localHeaderById.has(cleanId(row.document_id))).length;
     const rowsToFetch = remoteRows.filter(row => {
       const id = cleanId(row.document_id);
       const local = localHeaderById.get(id);
-      if (row.deleted_at) return !deletedById.has(id);
+      if (row.deleted_at) return false;
       if (deletedById.has(id)) return false;
       return historySyncDecision(local ? historyUpdatedAt(local) : null, Number(row.client_updated_at), false) === "pull";
     });
@@ -1523,8 +1528,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     }
     // Re-read each candidate before sending: the initial header may have been deleted/edited during pull.
     let failedCount = 0;
-    const deletes = await upsertHistoryRowsResilient(pending.splice(0), "history-bootstrap-delete");
-    failedCount += deletes.failedIds.length;
+    // No outgoing tombstones: preserve the cloud copy too.
     for (const [id, header] of localHeaderById) {
       if (Date.now() < historyQuotaRetryAt) throw new Error("history_quota_retry_pending");
       if (!historyScopeCurrent() || remotePaused()) throw new Error("history_sync_interrupted");
@@ -1544,6 +1548,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
     }
     if (pending.length) failedCount += (await upsertHistoryRowsResilient(pending, "history-bootstrap-push")).failedIds.length;
     if (failedCount) throw new Error(`History : ${failedCount} partie(s) en attente de synchronisation.`);
+    if (quarantined) throw new Error(`History : ${quarantined} suppression(s) distante(s) mise(s) en quarantaine ; parties locales conservées.`);
     if (!historyScopeCurrent() || remotePaused()) throw new Error("history_sync_interrupted");
     if (rowsToFetch.length) void scheduleStatsIndexRefresh({ reason: "account-history-bootstrap", debounceMs: 500, includeNonFinished: false });
   };
@@ -1845,8 +1850,9 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
         // A single acknowledged match does not prove complete History parity.
       }, 250);
     } else if (detail.op === "delete" || detail.op === "clear") {
-      // Durable V4 tombstones are the outbox; a clear can contain hundreds of IDs.
-      scheduleLocalPush("history-deletions", bootstrapHistory, 250);
+      // Intent cannot be reconstructed reliably from legacy tombstones.
+      // Explicit local removal still works; propagation is suspended.
+      emitStatus({state:"history-pending",type:DOC.historyMatch,error:"HISTORY_DELETE_QUARANTINED"});
     }
   };
 

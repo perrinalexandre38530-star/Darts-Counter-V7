@@ -18,7 +18,7 @@ assert.equal(historySyncDecision(9,null,false),'push');
 assert.equal(historySyncDecision(4,9,false),'pull');
 assert.equal(historySyncDecision(9,4,false),'push');
 assert.equal(historySyncDecision(9,9,false),'none');
-assert.equal(historySyncDecision(99,4,true),'pull');
+assert.equal(historySyncDecision(99,4,true),'none');
 assert.equal(historySyncDeletion({id:'m',deletedAt:5,reason:'restore_replace'}),false);
 assert.equal(historySyncDeletion({id:'m',deletedAt:5,reason:'user_clear'}),true);
 assert.equal(historySyncEligible({status:'in_progress'}),false);
@@ -60,19 +60,32 @@ function harness({local=[],remote=[],tombstones=[],inventoryError=false,failWrit
 }
 (async()=>{
   const a=harness({local:[record('local',2,1,'babyfoot'),record('shared',1),record('deleted',99)],remote:[row(record('remote',2,3,'petanque')),row(record('shared',3,4)),{...row(record('deleted',1)),deleted_at:'2026-01-01'}]});
-  await a.bootstrapHistory();
-  assert.deepEqual([...a.l.keys()].sort(),['local','remote','shared']);assert.equal(a.l.get('shared').payload.score,4);assert.equal(a.r.get('local').payload.kind,'babyfoot');
-  const prior=a.counts();await a.bootstrapHistory();assert.equal(a.counts().writes,prior.writes);assert.equal(a.counts().fetches,prior.fetches);
+  await assert.rejects(a.bootstrapHistory(),/quarantaine/);
+  assert.deepEqual([...a.l.keys()].sort(),['deleted','local','remote','shared']);assert.equal(a.l.get('shared').payload.score,4);assert.equal(a.r.get('local').payload.kind,'babyfoot');
+  const prior=a.counts();await assert.rejects(a.bootstrapHistory(),/quarantaine/);assert.equal(a.counts().writes,prior.writes);assert.equal(a.counts().fetches,prior.fetches);
   const b=harness({remote:[row(record('removed',50)),row(record('gap',8)),row(record('newest',9))],local:[record('gap',2)],tombstones:[tomb('removed',3),{id:'gap',deletedAt:6,reason:'restore_replace'}]});
-  await b.bootstrapHistory();assert.ok(b.r.get('removed').deleted_at);assert.equal(b.r.get('removed').client_updated_at,51);assert.equal(b.l.get('gap').updatedAt,8);assert.ok(b.l.has('newest'));assert.ok(!b.r.get('gap').deleted_at);
+  await b.bootstrapHistory();assert.ok(!b.r.get('removed').deleted_at);assert.equal(b.r.get('removed').client_updated_at,50);assert.equal(b.l.get('gap').updatedAt,8);assert.ok(b.l.has('newest'));assert.ok(!b.r.get('gap').deleted_at);
   const c=harness({local:[record('local',1)],inventoryError:true});await assert.rejects(c.bootstrapHistory());assert.equal(c.counts().writes,0);assert.ok(c.l.has('local'));
   const d=harness({local:[record('local',1)],failWrite:true});await assert.rejects(d.bootstrapHistory());assert.equal(d.counts().writes,1);assert.equal(d.revisions.size,0);assert.ok(d.l.has('local'));await assert.rejects(d.bootstrapHistory());assert.equal(d.counts().writes,1);
   const e=harness({remote:[row(record('same',8,8))]});let result=await e.upsertHistoryRowsResilient([row(record('same',3,3))],'stale');assert.equal(result.written,0);assert.equal(result.failedIds.length,1);assert.equal(e.r.get('same').payload.payload.score,8);assert.equal(e.revisions.size,0);
   const f=harness({remote:Array.from({length:260},(_,i)=>row(record('m'+String(i).padStart(3,'0'),2)))});await f.bootstrapHistory();assert.equal(f.l.size,260);assert.equal(f.counts().reads,2);f.stop();await assert.rejects(f.bootstrapHistory());
   const g=harness();await g.applyHistoryRow(row(record('foreign',8),'B'));assert.equal(g.l.size,0);
   const h=harness({local:[record('huge',2)]});result=await h.upsertHistoryRowsResilient([row({...record('huge',2),payload:{text:'x'.repeat(600000)}})],'oversized');assert.equal(result.failedIds.length,1);assert.equal(h.counts().writes,0);
+  // 130 restored local games, 44 legacy remote tombstones, plus one remote-only game.
+  const restored=Array.from({length:130},(_,i)=>record('restore-'+i,100+i));
+  const remoteDeleted=restored.slice(0,44).map(v=>({...row(record(v.id,1)),deleted_at:'2026-01-01',payload:{}}));
+  const incident=harness({local:restored,remote:[...remoteDeleted,row(record('remote-only',5))]});
+  await assert.rejects(incident.bootstrapHistory(),/quarantaine/);
+  assert.equal(incident.l.size,131);assert.equal(incident.t.size,0);
+  for(const deletion of remoteDeleted)await incident.applyHistoryRow(deletion);
+  assert.equal(incident.l.size,131);assert.equal(incident.t.size,0);
+  await assert.rejects(incident.bootstrapHistory(),/quarantaine/);assert.equal(incident.l.size,131);
+  const rejected=await incident.upsertHistoryRowsResilient([remoteDeleted[0]],'legacy-delete');assert.equal(rejected.written,0);
+  const guard=read('supabase/migrations/20261210115000_history_sync_emergency_guard.sql');assert.match(guard,/new\.document_type = 'history_match' and new\.deleted_at is not null/);assert.match(guard,/before insert or update/);
+  assert.ok(!read('src/lib/incrementalRestore.ts').includes('await History.removeFromCloud'));
+  assert.match(read('src/lib/historyCloud.ts'),/incomingTombstones = replace \? snapshotTombstones : \{\}/);
   const sql=read('supabase/migrations/20261209203000_history_sync_p6.sql');assert.match(sql,/before insert or update/i);assert.match(sql,/pg_advisory_xact_lock/);assert.match(sql,/previous\.deleted_at is not null then return null/);assert.match(sql,/new\.client_updated_at <= previous\.client_updated_at/);
   const force=extract('  const forcePushHistoryReplacement =','  const collectReferencedAccountMediaKeys');assert.ok(force.includes('await bootstrapHistory()'));assert.ok(!force.includes('deleted_at:'));
   for(const name of ['src/lib/history.ts','src/lib/historyV4.ts','src/lib/accountOwnedSync.ts'])compile(read(name));
-  console.log('PASS P6: actual bootstrap with simulated PostgREST, union across sports, latest revision, offline deletion, restore gap, no-op, failed inventory, quota backoff, stale write, 260-row pagination, scope isolation, oversized item; TypeScript transpilation. SQL checked statically only.');
+  console.log('PASS P6: actual bootstrap with simulated PostgREST, union across sports, latest revision, quarantined deletion, 130 restored matches protected, restore gap, no-op, failed inventory, quota backoff, stale write, 260-row pagination, scope isolation, oversized item; TypeScript transpilation. SQL checked statically only.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

@@ -157,8 +157,9 @@ export async function applyIncrementalChanges(changes: IncrementalChange[], opts
     for (const change of rows.filter((row) => row.entityType === 'match')) {
       try {
         if (change.op === 'delete') {
-          await History.removeFromCloud(String(change.entityId || ''));
-          applied += 1;
+          // Old incremental journals may contain echoed remote deletes.
+          // Do not replay them automatically during the History incident.
+          skipped += 1;
           continue;
         }
         const p: any = change.payload || {};

@@ -50,7 +50,8 @@ export function hasMeaningfulRemoteSnapshotPayload(payload: any): boolean {
 export async function restoreRemoteSnapshotIntoLocalApp(payload: any): Promise<boolean> {
   if (!hasMeaningfulRemoteSnapshotPayload(payload)) return false;
 
-  await importCloudSnapshot(payload, { mode: "replace" });
+  // Called by auto-restore: an incomplete mirror must not replace History.
+  await importCloudSnapshot(payload, { mode: "merge" });
   const appStore: any = (window as any).__appStore;
 
   const restored = await loadStore<Store>();

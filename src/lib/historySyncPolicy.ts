@@ -9,7 +9,7 @@ export function historySyncDeletion(record: any): boolean {
     ["user_delete", "user_delete_fallback", "user_clear"].includes(String(record.reason));
 }
 export function historySyncDecision(localRevision: number | null, remoteRevision: number | null, remoteDeleted: boolean): "push" | "pull" | "none" {
-  if (remoteDeleted) return "pull";
+  if (remoteDeleted) return "none"; // quarantine: never delete or overwrite a remote tombstone automatically
   if (localRevision == null) return remoteRevision == null ? "none" : "pull";
   if (remoteRevision == null || localRevision > remoteRevision) return "push";
   if (remoteRevision > localRevision) return "pull";

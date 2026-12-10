@@ -5408,12 +5408,10 @@ export const History = {
     recordStatsDiagnosticEvent("history.remove", { id: String(id || "") });
     dispatchAccountHistoryLocalChange({ op: "delete", id: String(id || "") });
   },
-  // Import distant sans réémettre un événement local (anti-boucle Realtime).
-  async removeFromCloud(id: string) {
-    const journalScope = captureIncrementalJournalScope();
-    await remove(id);
-    if (!isIncrementalJournalScopeCurrent(journalScope)) return;
-    _applyRemoveToCache(id);
+  // Emergency safety: legacy remote deletes carry no verifiable user intent.
+  // Retain this compatibility entry point, but never perform local deletion.
+  async removeFromCloud(_id: string) {
+    return false;
   },
   async clear() {
     const journalScope = captureIncrementalJournalScope();

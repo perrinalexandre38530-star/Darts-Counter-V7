@@ -526,8 +526,12 @@ export async function importHistoryDump(
   // ressusciter une partie supprimée localement après la date de sauvegarde.
   // Les tombstones locaux ne doivent donc filtrer les lignes que lors d'un merge.
   const deletedIds = replace ? new Set<string>() : readHistoryDeletedIdsSet();
-  const incomingTombstones = dump?.tombstones && typeof dump.tombstones === "object" ? dump.tombstones : {};
+  const snapshotTombstones = dump?.tombstones && typeof dump.tombstones === "object" ? dump.tombstones : {};
+  // A merge is additive: never apply deletion marks from an old remote backup.
+  // Explicit authoritative restore keeps its existing semantics.
+  const incomingTombstones = replace ? snapshotTombstones : {};
   const incomingTombstoneIds = new Set(Object.keys(incomingTombstones));
+  const snapshotDeletedIds = new Set(Object.keys(snapshotTombstones));
 
   // V63 restauration différentielle : même en mode replace, on lit l'état actuel
   // afin de ne réécrire que les matchs réellement différents. Le coût de lecture
@@ -551,7 +555,7 @@ export async function importHistoryDump(
     try {
       const r: any = raw || {};
       const id = String(r?.id || r?.matchId || "").trim();
-      if (!id || incomingTombstoneIds.has(id) || deletedIds.has(id) || isDeletedHistoryRecord(r, deletedIds)) continue;
+      if (!id || snapshotDeletedIds.has(id) || deletedIds.has(id) || isDeletedHistoryRecord(r, deletedIds)) continue;
       const incoming = { ...r, id, matchId: String(r?.matchId || id) };
       const existing = (existingDump.rows || {})[id] || null;
       // En replace, le snapshot est la source de vérité exacte. Ne pas laisser
