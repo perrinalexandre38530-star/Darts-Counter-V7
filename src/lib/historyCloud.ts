@@ -518,6 +518,8 @@ function historyRowsExactlyEqual(a: any, b: any): boolean {
 export function prepareIncidentHistoryRows(dump: Pick<HistoryDumpV1, "rows" | "tombstones">) {
   const rows: Record<string, SavedMatch> = Object.create(null);
   const excludedAdministrativeIds: string[] = [];
+  const unreadableHistoryIds: string[] = [];
+  const validPayload = (value: any) => value && typeof value === "object" && Object.keys(value).length > 0;
   const tombstones = new Set(Object.entries(dump.tombstones || {}).map(([key, value]) => String(value?.id || key)));
   for (const [key, raw] of Object.entries(dump.rows || {})) {
     const row: any = raw;
@@ -526,17 +528,26 @@ export function prepareIncidentHistoryRows(dump: Pick<HistoryDumpV1, "rows" | "t
     const normalized = { ...row, id, matchId: String(row?.matchId || id) };
     // Consult the original decoded metadata before classifying a linked match;
     // the existing competition policy explicitly preserves actual Match Connect games.
-    if (isNonPlayedCompetitionHistory(normalized)) {
-      const payload = decodeHistoryPayloadCompressed(row?.payloadCompressed) || row?.payload;
-      if (isNonPlayedCompetitionHistory({ ...normalized, payload })) {
-        excludedAdministrativeIds.push(id);
-        continue;
-      }
+    let compressed = typeof row?.payloadCompressed === "string" ? row.payloadCompressed : "";
+    let payload = decodeHistoryPayloadCompressed(compressed);
+    // Older backups may contain an uncompressed payload alongside a broken
+    // compressed field. Use the actual payload, never synthesize from summary.
+    if (!validPayload(payload) && validPayload(row?.payload)) {
+      compressed = encodeHistoryPayloadCompressed(row.payload);
+      payload = decodeHistoryPayloadCompressed(compressed);
     }
-    const compressed = row?.payloadCompressed || encodeHistoryPayloadCompressed(row?.payload);
+    if (isNonPlayedCompetitionHistory(normalized) &&
+        isNonPlayedCompetitionHistory({ ...normalized, payload: payload || row?.payload })) {
+      excludedAdministrativeIds.push(id);
+      continue;
+    }
+    if (!validPayload(payload)) {
+      unreadableHistoryIds.push(id);
+      continue;
+    }
     rows[id] = { ...normalized, payloadCompressed: compressed };
   }
-  return { rows, excludedAdministrativeIds };
+  return { rows, excludedAdministrativeIds, unreadableHistoryIds };
 }
 
 export async function importHistoryDump(
@@ -553,7 +564,9 @@ export async function importHistoryDump(
   if (HISTORY_INCIDENT_LOCAL_ONLY && replace) {
     const owner = String(getCanonicalAccountScopeId() || "");
     const before = await listCanonicalHistoryV4({includeDeleted: false});
-    const { rows, excludedAdministrativeIds } = prepareIncidentHistoryRows(dump);
+    const { rows, excludedAdministrativeIds, unreadableHistoryIds } = prepareIncidentHistoryRows(dump);
+    if (unreadableHistoryIds.length && !Object.keys(rows).length) throw new Error(`Aucune partie lisible dans cet historique : ${unreadableHistoryIds.join(", ")}. Aucune partie importée.`);
+    if (unreadableHistoryIds.length) console.warn("[history] Restore: unreadable source rows preserved in original archive", unreadableHistoryIds);
     if (excludedAdministrativeIds.length) console.info("[history] Restore: administrative results excluded from played history", excludedAdministrativeIds);
     if (String(getCanonicalAccountScopeId() || "") !== owner) throw new Error("Compte modifié pendant la restauration.");
     opts?.onProgress?.(0, Object.keys(rows).length);
@@ -569,13 +582,17 @@ export async function importHistoryDump(
     let journal: any = null;
     try { journal = JSON.parse(localStorage.getItem(HISTORY_DELETED_IDS_KEY) || "{}"); } catch { /* malformed legacy journal: no destructive action */ }
     if (journal && typeof journal === "object" && !Array.isArray(journal)) {
+      let journalChanged = false;
       for (const row of Object.values<any>(rows)) {
         const payload = decodeHistoryPayloadCompressed(row.payloadCompressed) || row.payload || {};
         for (const id of [row.id, row.matchId, row.resumeId, row.sessionId, row.summary?.id, row.summary?.matchId, row.summary?.resumeId, payload.id, payload.matchId, payload.resumeId, payload.sessionId]) {
-          if (id) delete journal[String(id)];
+          if (id && Object.prototype.hasOwnProperty.call(journal, String(id))) {
+            delete journal[String(id)];
+            journalChanged = true;
+          }
         }
       }
-      localStorage.setItem(HISTORY_DELETED_IDS_KEY, JSON.stringify(journal));
+      if (journalChanged) localStorage.setItem(HISTORY_DELETED_IDS_KEY, JSON.stringify(journal));
     }
     opts?.onProgress?.(Object.keys(rows).length, Object.keys(rows).length);
     return;

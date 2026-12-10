@@ -4017,6 +4017,7 @@ export type CloudSnapshotImportReport = {
   portable: PortableAccountRestoreReport | null;
   runtimeRefreshed: boolean;
   excludedAdministrativeHistoryIds?: string[];
+  unreadableHistoryIds?: string[];
 };
 
 export type CloudSnapshotImportOptions = {
@@ -4674,6 +4675,7 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
   let portableReport: PortableAccountRestoreReport | null = null;
   let runtimeRefreshed = false;
   let excludedAdministrativeHistoryIds: string[] = [];
+  let unreadableHistoryIds: string[] = [];
   let incidentLocalRows: any[] = [];
   let incidentArchiveRows: any[] = [];
   let stagingCleanup: (() => Promise<void>) | null = null;
@@ -4738,7 +4740,16 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
       await yieldIfNeeded(true);
     }
 
-    if (HISTORY_INCIDENT_LOCAL_ONLY && mode !== "merge") incidentLocalRows = await listCanonicalHistoryV4({ includeDeleted: false });
+    if (HISTORY_INCIDENT_LOCAL_ONLY && mode !== "merge") {
+      incidentLocalRows = await listCanonicalHistoryV4({ includeDeleted: false });
+      if ((dump as any)?.history?.rows) {
+        const inventory = prepareIncidentHistoryRows((dump as any).history);
+        unreadableHistoryIds = inventory.unreadableHistoryIds;
+        if (unreadableHistoryIds.length && !Object.keys(inventory.rows).length) {
+          throw new Error(`Aucune partie lisible dans cet historique : ${unreadableHistoryIds.join(", ")}. Import annulé avant écriture.`);
+        }
+      }
+    }
     report(4, "Restauration du stockage et de l’historique…");
     const finishCoreImportPerf = beginBackupPerfStep("restore", "storage-history", { operationId: restoreOperationId });
     await importAll(dump, {
@@ -4766,6 +4777,8 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
         report(61, `Vérification des ${incomingIds.length} partie(s) restaurée(s)…`);
         const incidentInventory = HISTORY_INCIDENT_LOCAL_ONLY ? prepareIncidentHistoryRows((dump as any).history) : null;
         excludedAdministrativeHistoryIds = incidentInventory?.excludedAdministrativeIds || [];
+        unreadableHistoryIds = incidentInventory?.unreadableHistoryIds || [];
+        if (unreadableHistoryIds.length) report(61, `Historique : ${unreadableHistoryIds.length} entrée(s) illisible(s) dans la source ; récupération des autres parties.`);
         const incomingRows = Object.values<any>(incidentInventory?.rows || incomingRowsObject);
         if (HISTORY_INCIDENT_LOCAL_ONLY) incidentArchiveRows = incomingRows;
         if (excludedAdministrativeHistoryIds.length) report(61, `Historique : ${excludedAdministrativeHistoryIds.length} résultat(s) administratif(s) hors parties jouées.`);
@@ -5009,7 +5022,7 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
     } catch {}
     endFreezeOperation(__freezeOp);
   }
-  return { mode, portable: portableReport, runtimeRefreshed, excludedAdministrativeHistoryIds };
+  return { mode, portable: portableReport, runtimeRefreshed, excludedAdministrativeHistoryIds, unreadableHistoryIds };
 }
 
 // ------------------------------------------------------------

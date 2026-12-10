@@ -17,6 +17,8 @@ export type VaultSummary = {
   historyRows: number;
   /** Restore report only: old administrative entries intentionally excluded from played history. */
   excludedAdministrativeHistoryCount?: number;
+  /** Restore report only. The original source remains untouched. */
+  unreadableHistoryIds?: string[];
   /** Nombre de parties possédant des statistiques/télémétrie réellement exploitables. */
   statsMatches?: number;
   statsBlocks: number;

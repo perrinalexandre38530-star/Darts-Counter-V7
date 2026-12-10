@@ -757,6 +757,7 @@ function normalizeSummary(raw: Partial<VaultSummary> | undefined | null): VaultS
     matches: correctedMatches,
     historyRows: correctedHistoryRows,
     excludedAdministrativeHistoryCount: n(s.excludedAdministrativeHistoryCount),
+    unreadableHistoryIds: Array.isArray(s.unreadableHistoryIds) ? s.unreadableHistoryIds.map(String) : [],
     statsMatches: rawStatsMatches,
     statsBlocks: rawStatsMatches,
     mediaRefs: n(s.mediaRefs),
@@ -2908,8 +2909,8 @@ export default function StorageVaultPage({ go }: Props) {
       const expectedStats = legacyMigration
         ? Number(legacyMigrationReport?.importedMatches || 0)
         : Number(summary.statsMatches || summary.statsBlocks || 0);
-      const expectedHistory = HISTORY_INCIDENT_LOCAL_ONLY && importReport?.excludedAdministrativeHistoryIds?.length
-        ? Math.max(0, Number(summary.historyRows || summary.matches || 0) - importReport.excludedAdministrativeHistoryIds.length)
+      const expectedHistory = HISTORY_INCIDENT_LOCAL_ONLY && importReport
+        ? Math.max(0, Number(summary.historyRows || summary.matches || 0) - (importReport.excludedAdministrativeHistoryIds?.length || 0) - (importReport.unreadableHistoryIds?.length || 0))
         : legacyMigration
         ? Number(legacyMigrationReport?.importedMatches || 0)
         : Math.max(Number(summary.historyRows || 0), Number(summary.matches || 0));
@@ -3047,6 +3048,7 @@ export default function StorageVaultPage({ go }: Props) {
     if (HISTORY_INCIDENT_LOCAL_ONLY) {
       const actual = (await listCanonicalHistoryV4({includeDeleted: false})).filter(row => !isNonPlayedCompetitionHistory(row));
       summary.excludedAdministrativeHistoryCount = importReport?.excludedAdministrativeHistoryIds?.length || 0;
+      summary.unreadableHistoryIds = importReport?.unreadableHistoryIds || [];
       summary.matches = actual.length;
       summary.historyRows = actual.length;
     }
@@ -3073,6 +3075,15 @@ export default function StorageVaultPage({ go }: Props) {
         report(94, HISTORY_INCIDENT_LOCAL_ONLY ? "Mode protection : aucun envoi distant après restauration." : legacyMigration
           ? "Migration legacy locale terminée : aucun ancien snapshot n’est repoussé comme nouvelle autorité distante."
           : "Archive NAS déjà présente : aucun renvoi volumineux vers /sync/push.", "finalize");
+      }
+      if (summary.unreadableHistoryIds?.length) {
+        const warning = `Récupération partielle : ${summary.matches} partie(s) disponibles. ${summary.unreadableHistoryIds.length} entrée(s) illisible(s) dans la sauvegarde : ${summary.unreadableHistoryIds.join(", ")}. Source conservée.`;
+        setMessage(warning);
+        report(100, warning, "finalize");
+        finishRestorePerf({ ok: true, count: Number(summary.matches || 0) });
+        // Keep the diagnostic visible; do not reload away the list of IDs.
+        try { window.dispatchEvent(new CustomEvent("dc-store-restored", { detail: { reason, provider, summary } })); } catch {}
+        return { summary };
       }
       setMessage(legacyMigration
         ? `Migration legacy terminée : ${legacyMigrationReport?.importedMatches || 0} partie(s) ajoutée(s), ${legacyMigrationReport?.duplicateMatches || 0} doublon(s), ${legacyMigrationReport?.quarantinedMatches || 0} quarantaine(s). Rechargement…`
@@ -4116,10 +4127,15 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
       run,
       successMessage: (result) => {
         const summary = normalizeSummary(result?.summary || entry.summary || {});
+        if (summary.unreadableHistoryIds?.length) return `Récupération partielle : ${summary.matches} partie(s) disponibles ; ${summary.unreadableHistoryIds.length} entrée(s) illisible(s) dans la source. Voir l’état détaillé.`;
         return `Restauration terminée : ${summary.matches} partie(s) et ${summary.profiles} profil(s) disponibles.${summary.excludedAdministrativeHistoryCount ? ` ${summary.excludedAdministrativeHistoryCount} résultat(s) administratif(s) non importé(s) dans l’historique joué.` : ""}`;
       },
     }).then((result) => {
       const summary = normalizeSummary(result?.summary || entry.summary || {});
+      if (summary.unreadableHistoryIds?.length) {
+        setMessage(`Récupération partielle : ${summary.matches} partie(s) disponibles. ${summary.unreadableHistoryIds.length} entrée(s) illisible(s) dans la sauvegarde : ${summary.unreadableHistoryIds.join(", ")}. Source conservée.`);
+        return;
+      }
       setMessage(`Restauration terminée : ${summary.matches} partie(s), ${summary.profiles} profil(s), ${summary.statsBlocks} stats.${summary.excludedAdministrativeHistoryCount ? ` ${summary.excludedAdministrativeHistoryCount} résultat(s) administratif(s) hors historique.` : ""}`);
     }).catch((error: any) => {
       setMessage(`Restauration impossible : ${error?.message || error}`);
