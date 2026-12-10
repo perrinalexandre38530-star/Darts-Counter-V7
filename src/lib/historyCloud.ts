@@ -5,6 +5,7 @@ import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
 // ✅ Compat DB_VER=4 (History V4 canonique + mirrors history_headers/history_details) + fallback legacy.
 // ============================================================
 
+import { isNonPlayedCompetitionHistory } from "./tournaments/competitionHistoryPolicy";
 import type { SavedMatch } from "./history";
 import { getCanonicalAccountScopeId } from "./canonicalAccountScope";
 import LZString from "lz-string";
@@ -512,6 +513,32 @@ function historyRowsExactlyEqual(a: any, b: any): boolean {
   }
 }
 
+/** Administrative tournament scores are not played matches. Keep the source
+ * archive untouched; use the same inventory for import and final verification. */
+export function prepareIncidentHistoryRows(dump: Pick<HistoryDumpV1, "rows" | "tombstones">) {
+  const rows: Record<string, SavedMatch> = Object.create(null);
+  const excludedAdministrativeIds: string[] = [];
+  const tombstones = new Set(Object.entries(dump.tombstones || {}).map(([key, value]) => String(value?.id || key)));
+  for (const [key, raw] of Object.entries(dump.rows || {})) {
+    const row: any = raw;
+    const id = String(row?.id || row?.matchId || key || "").trim();
+    if (!id || row?.deleted || tombstones.has(id)) continue;
+    const normalized = { ...row, id, matchId: String(row?.matchId || id) };
+    // Consult the original decoded metadata before classifying a linked match;
+    // the existing competition policy explicitly preserves actual Match Connect games.
+    if (isNonPlayedCompetitionHistory(normalized)) {
+      const payload = decodeHistoryPayloadCompressed(row?.payloadCompressed) || row?.payload;
+      if (isNonPlayedCompetitionHistory({ ...normalized, payload })) {
+        excludedAdministrativeIds.push(id);
+        continue;
+      }
+    }
+    const compressed = row?.payloadCompressed || encodeHistoryPayloadCompressed(row?.payload);
+    rows[id] = { ...normalized, payloadCompressed: compressed };
+  }
+  return { rows, excludedAdministrativeIds };
+}
+
 export async function importHistoryDump(
   dump: HistoryDumpV1,
   opts?: {
@@ -526,15 +553,8 @@ export async function importHistoryDump(
   if (HISTORY_INCIDENT_LOCAL_ONLY && replace) {
     const owner = String(getCanonicalAccountScopeId() || "");
     const before = await listCanonicalHistoryV4({includeDeleted: false});
-    const rows: Record<string, SavedMatch> = Object.create(null);
-    const tombstones = new Set(Object.entries(dump.tombstones || {}).map(([key, value]) => String(value?.id || key)));
-    for (const [key, raw] of Object.entries(dump.rows || {})) {
-      const row: any = raw;
-      const id = String(row?.id || row?.matchId || key || "").trim();
-      if (!id || row?.deleted || tombstones.has(id)) continue;
-      const compressed = row.payloadCompressed || encodeHistoryPayloadCompressed(row.payload);
-      rows[id] = {...row, id, matchId: String(row.matchId || id), payloadCompressed: compressed};
-    }
+    const { rows, excludedAdministrativeIds } = prepareIncidentHistoryRows(dump);
+    if (excludedAdministrativeIds.length) console.info("[history] Restore: administrative results excluded from played history", excludedAdministrativeIds);
     if (String(getCanonicalAccountScopeId() || "") !== owner) throw new Error("Compte modifié pendant la restauration.");
     opts?.onProgress?.(0, Object.keys(rows).length);
     await restoreHistoryV4Additive(rows, owner);

@@ -1,3 +1,4 @@
+import LZString from "lz-string";
 import { getAccountScopeId, adoptLegacyLocalStorageKey, accountScopedLocalStorageKey } from "./accountScope";
 import { stableLiveJSON } from "./historyLiveSyncPolicy";
 
@@ -21,9 +22,56 @@ export function isGameSlotKey(key:string) {
 const prefix=(owner:string)=>`mss_game_slot_p9:${encodeURIComponent(owner)}:`;
 const keyFor=(owner:string,key:string)=>prefix(owner)+encodeURIComponent(key);
 export type Slot={value:string|null;changedAt:number};
+// Only the physical browser representation changes. Backup and cloud formats
+// remain the original JSON envelope. Never truncate values or delete a key.
+const PACKED_SLOT_PREFIX="mss-p9-lz1:";
+function decodeSlotJson(raw:string):string {
+  if(!raw.startsWith(PACKED_SLOT_PREFIX))return raw;
+  const decoded=LZString.decompressFromUTF16(raw.slice(PACKED_SLOT_PREFIX.length));
+  if(!decoded)throw Error("P9_PACKED_SLOT_UNREADABLE");
+  return decoded;
+}
+function parseSlot(raw:string):Slot|null {
+  const v=JSON.parse(decodeSlotJson(raw));
+  return v&&(v.value===null||typeof v.value==="string")&&Number.isFinite(v.changedAt)?v:null;
+}
+function packSlotJson(raw:string):string {
+  if(raw.length<512||raw.startsWith(PACKED_SLOT_PREFIX))return raw;
+  try {
+    const packed=PACKED_SLOT_PREFIX+LZString.compressToUTF16(raw);
+    // Require a useful gain and byte-for-byte round trip before any write.
+    if(packed.length+32<raw.length&&decodeSlotJson(packed)===raw)return packed;
+  }catch{/* original JSON remains the fallback */}
+  return raw;
+}
+export function isLocalStorageQuotaError(error:unknown):boolean {
+  const e=error as {name?:string;message?:string;code?:number}|null;
+  return e?.name==="QuotaExceededError"||e?.name==="NS_ERROR_DOM_QUOTA_REACHED"||e?.code===22||e?.code===1014||/quota/i.test(String(e?.message||""));
+}
 export function readGameSlot(owner:string,key:string):Slot|null {
   if(!isGameSlotKey(key))return null;
-  try { const raw=localStorage.getItem(keyFor(owner,key)); if(!raw)return null;const v=JSON.parse(raw);return (v.value===null||typeof v.value==="string")&&Number.isFinite(v.changedAt)?v:null; }catch{return null;}
+  try { const raw=localStorage.getItem(keyFor(owner,key));return raw?parseSlot(raw):null; }catch{return null;}
+}
+// Synchronous, strictly scoped compaction of existing valid slots. Each
+// setItem replaces a single value atomically; failure leaves the old value.
+export function compactGameSlotsForCurrentAccount():{compacted:number;savedChars:number} {
+  const owner=getAccountScopeId();let compacted=0,savedChars=0;
+  if(!owner)return {compacted,savedChars};
+  try {
+    for(const key of listGameSlots(owner)){
+      if(getAccountScopeId()!==owner)break;
+      const physical=keyFor(owner,key),raw=localStorage.getItem(physical);
+      if(!raw||raw.startsWith(PACKED_SLOT_PREFIX))continue;
+      try {
+        if(!parseSlot(raw))continue;
+        const packed=packSlotJson(raw);
+        if(packed===raw||getAccountScopeId()!==owner||localStorage.getItem(physical)!==raw)continue;
+        localStorage.setItem(physical,packed);
+        if(localStorage.getItem(physical)===packed){compacted++;savedChars+=raw.length-packed.length;}
+      }catch{/* no removal, no fallback overwrite */}
+    }
+  }catch{/* storage unavailable */}
+  return {compacted,savedChars};
 }
 export function listGameSlots(owner:string):string[] {
   const p=prefix(owner), out:string[]=[];
@@ -40,11 +88,23 @@ export function canonicalSlot(slot:Slot|null):string|null {
 }
 export function storeGameSlot(owner:string,key:string,value:string|null,changedAt:number,remote=false) {
   if(getAccountScopeId()!==owner||!isGameSlotKey(key))return false;
+  const physical=keyFor(owner,key),previousRaw=localStorage.getItem(physical);
   const old=readGameSlot(owner,key);
+  if(previousRaw!==null&&!old)throw Error("P9_EXISTING_SLOT_UNREADABLE");
   if(old&&old.value===value)return true;
   const next={value,changedAt:Math.max(changedAt,(old?.changedAt??0)+1)};
-  localStorage.setItem(keyFor(owner,key),JSON.stringify(next));
-  if(readGameSlot(owner,key)?.value!==value)throw Error("P9_LOCAL_WRITE_FAILED");
+  const packed=packSlotJson(JSON.stringify(next));
+  try {localStorage.setItem(physical,packed);}
+  catch(error){
+    if(!isLocalStorageQuotaError(error))throw error;
+    compactGameSlotsForCurrentAccount();
+    if(getAccountScopeId()!==owner)return false;
+    const current=readGameSlot(owner,key);
+    if((old===null&&localStorage.getItem(physical)!==null)||(old!==null&&(!current||current.changedAt!==old.changedAt||current.value!==old.value)))throw Error("P9_LOCAL_SLOT_CHANGED");
+    localStorage.setItem(physical,packed);
+  }
+  const confirmed=readGameSlot(owner,key);
+  if(confirmed?.value!==value||confirmed.changedAt!==next.changedAt)throw Error("P9_LOCAL_WRITE_FAILED");
   window.dispatchEvent(new CustomEvent(GAME_SLOT_EVENT,{detail:{owner,key,remote}}));
   if(remote){
     if(isPersonalSlotKey(key)){
@@ -205,5 +265,9 @@ export function restoreGameSlotBackup(key:string,raw:string):boolean {
   if(!isGameSlotKey(base)||!Number.isSafeInteger(slot?.changedAt)||slot.changedAt<=0||!(slot.value===null||typeof slot.value==="string")||old&&slot.changedAt<=old.changedAt)return false;
   canonicalSlot(slot);
   return storeGameSlot(owner,base,slot.value,slot.changedAt);
- }catch{return false;}
+ }catch(error){
+  // Retain original slot and archive; a quota error is not an outdated backup.
+  console.warn("[p9-slot-restore] Slot non restauré",key,error instanceof Error?error.name:"storage error");
+  return false;
+ }
 }

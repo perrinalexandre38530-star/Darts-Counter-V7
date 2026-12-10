@@ -1,5 +1,5 @@
 import { HISTORY_INCIDENT_LOCAL_ONLY } from "./historyIncidentMode";
-import { exportGameSlotBackup, isGameSlotBackupKey, restoreGameSlotBackup } from "./gameSlotStorage";
+import { compactGameSlotsForCurrentAccount, isLocalStorageQuotaError, exportGameSlotBackup, isGameSlotBackupKey, restoreGameSlotBackup } from "./gameSlotStorage";
 import { readProfileDeletions, filterDeletedProfiles, profileRevision } from "./localProfileReconcile";
 import { isolateTrainingArchiveAfterRestore, TRAINING_ARCHIVE_BACKUP_KEY, exportTrainingArchiveSnapshot, validateTrainingArchiveSnapshot, restoreTrainingArchiveSnapshot, trainingArchiveOwner } from "../training/stats/trainingSessionArchive";
 // ============================================
@@ -14,7 +14,7 @@ import { isolateTrainingArchiveAfterRestore, TRAINING_ARCHIVE_BACKUP_KEY, export
 import type { Store, Profile } from "./types";
 import { emitCloudChange } from "./cloudEvents";
 import { isSensitiveAuthStorageKey } from "./authSessionGuard";
-import { exportHistoryDump, importHistoryDump } from "./historyCloud";
+import { exportHistoryDump, importHistoryDump, prepareIncidentHistoryRows } from "./historyCloud";
 import { listCanonicalHistoryV4 } from "./historyV4";
 import { compareHistoryRowSets, assertLocalDataIntegrityReleaseGate, buildCrossDeviceReleaseManifest, assertCrossDeviceReleaseManifest } from "./historyIntegrityGate";
 import { sanitizeAvatarDataUrl, MAX_AVATAR_DATA_URL_CHARS } from "./avatarSafe";
@@ -2206,6 +2206,8 @@ function importLocalStorageDc(map: Record<string, string>) {
   if (typeof window === "undefined") return;
   if (!map || typeof map !== "object") return;
 
+  // Make space before writing portable preferences; never clear storage.
+  compactGameSlotsForCurrentAccount();
   let restoredDartSets = false;
   let restoredBots = false;
   let restoredTeams = false;
@@ -2249,7 +2251,9 @@ function importLocalStorageDc(map: Record<string, string>) {
         try { window.dispatchEvent(new Event("babyfoot-leagues-updated")); } catch {}
         try { window.dispatchEvent(new Event("dc:babyfoot-leagues-updated")); } catch {}
       }
-    } catch {}
+    } catch (error) {
+      if (isLocalStorageQuotaError(error)) console.warn("[storage] Préférence non restaurée : quota local atteint", k);
+    }
   }
 
   try {
@@ -4012,6 +4016,7 @@ export type CloudSnapshotImportReport = {
   mode: "replace" | "merge" | "smart-replace";
   portable: PortableAccountRestoreReport | null;
   runtimeRefreshed: boolean;
+  excludedAdministrativeHistoryIds?: string[];
 };
 
 export type CloudSnapshotImportOptions = {
@@ -4668,6 +4673,9 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
   const yieldIfNeeded = createCooperativeYielder(10);
   let portableReport: PortableAccountRestoreReport | null = null;
   let runtimeRefreshed = false;
+  let excludedAdministrativeHistoryIds: string[] = [];
+  let incidentLocalRows: any[] = [];
+  let incidentArchiveRows: any[] = [];
   let stagingCleanup: (() => Promise<void>) | null = null;
   dump = unwrapNasSnapshotPayload(dump) as any;
   try { sessionStorage.setItem("dc_cloud_restore_in_progress_v2", "1"); } catch {}
@@ -4730,6 +4738,7 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
       await yieldIfNeeded(true);
     }
 
+    if (HISTORY_INCIDENT_LOCAL_ONLY && mode !== "merge") incidentLocalRows = await listCanonicalHistoryV4({ includeDeleted: false });
     report(4, "Restauration du stockage et de l’historique…");
     const finishCoreImportPerf = beginBackupPerfStep("restore", "storage-history", { operationId: restoreOperationId });
     await importAll(dump, {
@@ -4755,8 +4764,11 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
         : [];
       if (incomingRowsObject) {
         report(61, `Vérification des ${incomingIds.length} partie(s) restaurée(s)…`);
-        const snapshotDeleted = new Set(Object.entries<any>((dump as any)?.history?.tombstones || {}).map(([key, value]) => String(value?.id || key)));
-        const incomingRows = Object.values<any>(incomingRowsObject || {}).filter(row => !HISTORY_INCIDENT_LOCAL_ONLY || (!row?.deleted && !snapshotDeleted.has(String(row?.id || row?.matchId))));
+        const incidentInventory = HISTORY_INCIDENT_LOCAL_ONLY ? prepareIncidentHistoryRows((dump as any).history) : null;
+        excludedAdministrativeHistoryIds = incidentInventory?.excludedAdministrativeIds || [];
+        const incomingRows = Object.values<any>(incidentInventory?.rows || incomingRowsObject);
+        if (HISTORY_INCIDENT_LOCAL_ONLY) incidentArchiveRows = incomingRows;
+        if (excludedAdministrativeHistoryIds.length) report(61, `Historique : ${excludedAdministrativeHistoryIds.length} résultat(s) administratif(s) hors parties jouées.`);
         const parityFailed = (p: ReturnType<typeof compareHistoryRowSets>) => HISTORY_INCIDENT_LOCAL_ONLY
           ? p.missingIds.length > 0 || p.missingFinishedIds.length > 0
           : !p.idsEqual || !p.finishedIdsEqual;
@@ -4894,7 +4906,19 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
   if (mode !== "merge") {
     report(91, "Contrôle final History / Stats / appareil…");
     const localReleaseGate = await assertLocalDataIntegrityReleaseGate({ repairStats: true });
-    assertCrossDeviceReleaseManifest((dump as any)?.releaseGate, localReleaseGate);
+    // The local History/Stats integrity check above still applies. In incident
+    // mode the earlier verified subset is the contract, not exact equality with
+    // an older archive (which would reject every additional local match).
+    if (!HISTORY_INCIDENT_LOCAL_ONLY) assertCrossDeviceReleaseManifest((dump as any)?.releaseGate, localReleaseGate);
+    else {
+      const finalRows = await listCanonicalHistoryV4({ includeDeleted: false });
+      for (const required of [incidentLocalRows, incidentArchiveRows]) {
+        const check = compareHistoryRowSets(required, finalRows);
+        if (check.missingIds.length || check.missingFinishedIds.length) {
+          throw new Error("Restauration incomplète : des parties locales ou restaurées manquent au contrôle final.");
+        }
+      }
+    }
   }
   await yieldIfNeeded(true);
 
@@ -4985,7 +5009,7 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
     } catch {}
     endFreezeOperation(__freezeOp);
   }
-  return { mode, portable: portableReport, runtimeRefreshed };
+  return { mode, portable: portableReport, runtimeRefreshed, excludedAdministrativeHistoryIds };
 }
 
 // ------------------------------------------------------------

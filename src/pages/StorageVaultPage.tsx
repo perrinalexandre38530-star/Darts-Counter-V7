@@ -1,3 +1,4 @@
+import { isNonPlayedCompetitionHistory } from "../lib/tournaments/competitionHistoryPolicy";
 import { listCanonicalHistoryV4 } from "../lib/historyV4";
 import { HISTORY_INCIDENT_LOCAL_ONLY } from "../lib/historyIncidentMode";
 import { pickLegacyLocalizedText } from "../i18n/legacyLocalizedText";
@@ -755,6 +756,7 @@ function normalizeSummary(raw: Partial<VaultSummary> | undefined | null): VaultS
     profiles: n(s.profiles),
     matches: correctedMatches,
     historyRows: correctedHistoryRows,
+    excludedAdministrativeHistoryCount: n(s.excludedAdministrativeHistoryCount),
     statsMatches: rawStatsMatches,
     statsBlocks: rawStatsMatches,
     mediaRefs: n(s.mediaRefs),
@@ -2906,7 +2908,9 @@ export default function StorageVaultPage({ go }: Props) {
       const expectedStats = legacyMigration
         ? Number(legacyMigrationReport?.importedMatches || 0)
         : Number(summary.statsMatches || summary.statsBlocks || 0);
-      const expectedHistory = legacyMigration
+      const expectedHistory = HISTORY_INCIDENT_LOCAL_ONLY && importReport?.excludedAdministrativeHistoryIds?.length
+        ? Math.max(0, Number(summary.historyRows || summary.matches || 0) - importReport.excludedAdministrativeHistoryIds.length)
+        : legacyMigration
         ? Number(legacyMigrationReport?.importedMatches || 0)
         : Math.max(Number(summary.historyRows || 0), Number(summary.matches || 0));
       let restoredStats: any = await loadStatsIndex().catch(() => null);
@@ -3041,7 +3045,8 @@ export default function StorageVaultPage({ go }: Props) {
     }
 
     if (HISTORY_INCIDENT_LOCAL_ONLY) {
-      const actual = await listCanonicalHistoryV4({includeDeleted: false});
+      const actual = (await listCanonicalHistoryV4({includeDeleted: false})).filter(row => !isNonPlayedCompetitionHistory(row));
+      summary.excludedAdministrativeHistoryCount = importReport?.excludedAdministrativeHistoryIds?.length || 0;
       summary.matches = actual.length;
       summary.historyRows = actual.length;
     }
@@ -4111,11 +4116,11 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
       run,
       successMessage: (result) => {
         const summary = normalizeSummary(result?.summary || entry.summary || {});
-        return `Restauration terminée : ${summary.matches} partie(s) et ${summary.profiles} profil(s) disponibles.`;
+        return `Restauration terminée : ${summary.matches} partie(s) et ${summary.profiles} profil(s) disponibles.${summary.excludedAdministrativeHistoryCount ? ` ${summary.excludedAdministrativeHistoryCount} résultat(s) administratif(s) non importé(s) dans l’historique joué.` : ""}`;
       },
     }).then((result) => {
       const summary = normalizeSummary(result?.summary || entry.summary || {});
-      setMessage(`Restauration terminée : ${summary.matches} partie(s), ${summary.profiles} profil(s), ${summary.statsBlocks} stats.`);
+      setMessage(`Restauration terminée : ${summary.matches} partie(s), ${summary.profiles} profil(s), ${summary.statsBlocks} stats.${summary.excludedAdministrativeHistoryCount ? ` ${summary.excludedAdministrativeHistoryCount} résultat(s) administratif(s) hors historique.` : ""}`);
     }).catch((error: any) => {
       setMessage(`Restauration impossible : ${error?.message || error}`);
     });
