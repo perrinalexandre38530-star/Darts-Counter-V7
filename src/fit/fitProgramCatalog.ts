@@ -1,3 +1,4 @@
+import { readFitRecords, saveFitRecords, upsertFitRecord, deleteFitRecord, getGameSlot, setGameSlot, removeGameSlot } from "../lib/gameSlotStorage";
 export type FitPracticeId =
   | "musculation"
   | "calisthenics"
@@ -194,14 +195,14 @@ function normalizeCustomProgram(raw: any): FitProgramDefinition | null {
 export function loadCustomFitPrograms(): FitProgramDefinition[] {
   if (typeof localStorage === "undefined") return [];
   try {
-    const raw = JSON.parse(localStorage.getItem(FIT_CUSTOM_PROGRAMS_KEY) || "[]");
+    const raw = readFitRecords<FitProgramDefinition>("program");
     return (Array.isArray(raw) ? raw : []).map(normalizeCustomProgram).filter((item): item is FitProgramDefinition => !!item);
   } catch { return []; }
 }
 
 export function saveCustomFitPrograms(programs: FitProgramDefinition[]) {
   if (typeof localStorage === "undefined") return;
-  try { localStorage.setItem(FIT_CUSTOM_PROGRAMS_KEY, JSON.stringify(programs.filter((item) => item.custom).slice(-40))); } catch {}
+  try { saveFitRecords("program", programs.filter((item) => item.custom)); } catch {}
   try { window.dispatchEvent(new CustomEvent("dc:fit-programs-changed")); } catch {}
 }
 
@@ -226,21 +227,22 @@ export function createCustomFitProgram(input: CreateFitProgramInput): FitProgram
     schedule: days.map((dayOffset, index) => ({ dayOffset, title: `${meta.label.toUpperCase()} · SÉANCE ${index + 1}`, durationMin: duration, templateId: "free", practice: meta.id })),
     custom: true,
   };
-  saveCustomFitPrograms([...loadCustomFitPrograms(), program]);
+  try { upsertFitRecord("program",program); } catch { return null; }
+  try { window.dispatchEvent(new CustomEvent("dc:fit-programs-changed")); } catch {}
   return program;
 }
 
 export function deleteCustomFitProgram(programId: string) {
-  const remaining = loadCustomFitPrograms().filter((program) => program.id !== programId);
-  saveCustomFitPrograms(remaining);
   const active = loadActiveFitProgram();
+  try { deleteFitRecord("program", programId); } catch { return; }
+  try { window.dispatchEvent(new CustomEvent("dc:fit-programs-changed")); } catch {}
   if (active?.programId === programId) clearActiveFitProgram();
 }
 
 export function loadActiveFitProgram(): FitActiveProgram | null {
   if (typeof localStorage === "undefined") return null;
   try {
-    const raw = JSON.parse(localStorage.getItem(FIT_ACTIVE_PROGRAM_KEY) || "null");
+    const raw = JSON.parse(getGameSlot(FIT_ACTIVE_PROGRAM_KEY) || "null");
     if (!raw || !getFitProgramCatalog().some((item) => item.id === String(raw.programId || ""))) return null;
     const startedAt = Number(raw.startedAt || 0);
     if (!Number.isFinite(startedAt) || startedAt <= 0) return null;
@@ -251,14 +253,14 @@ export function loadActiveFitProgram(): FitActiveProgram | null {
 export function activateFitProgram(programId: string, now = Date.now()): FitActiveProgram | null {
   if (!getFitProgramCatalog().some((item) => item.id === programId)) return null;
   const value: FitActiveProgram = { programId, startedAt: localMondayStart(now), createdAt: Date.now() };
-  try { localStorage.setItem(FIT_ACTIVE_PROGRAM_KEY, JSON.stringify(value)); } catch {}
+  try { setGameSlot(FIT_ACTIVE_PROGRAM_KEY, JSON.stringify(value)); } catch {}
   try { window.dispatchEvent(new CustomEvent("dc:multisport-agenda-changed")); } catch {}
   try { window.dispatchEvent(new CustomEvent("dc:fit-programs-changed")); } catch {}
   return value;
 }
 
 export function clearActiveFitProgram() {
-  try { localStorage.removeItem(FIT_ACTIVE_PROGRAM_KEY); } catch {}
+  try { removeGameSlot(FIT_ACTIVE_PROGRAM_KEY); } catch {}
   try { window.dispatchEvent(new CustomEvent("dc:multisport-agenda-changed")); } catch {}
   try { window.dispatchEvent(new CustomEvent("dc:fit-programs-changed")); } catch {}
 }

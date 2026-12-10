@@ -1,3 +1,4 @@
+import { getGameSlot, setGameSlot, removeGameSlot } from "../lib/gameSlotStorage";
 import { isStandardRunningRaceDistance as validDistance } from "./runningShared";
 import type { RunningStats } from "./runningInsights";
 import { racePredictions } from "./runningTraining";
@@ -26,7 +27,7 @@ export const RUNNING_RACE_GOAL_KEY = "mss-running-race-goal-v1";
 export function loadRunningRaceGoal(): RunningRaceGoal | null {
   if (typeof localStorage === "undefined") return null;
   try {
-    const raw = JSON.parse(localStorage.getItem(RUNNING_RACE_GOAL_KEY) || "null");
+    const raw = JSON.parse(getGameSlot(RUNNING_RACE_GOAL_KEY) || "null");
     if (!raw || !validDistance(raw.distanceM)) return null;
     const targetDate = Number(raw.targetDate || 0);
     const targetTimeMs = Number(raw.targetTimeMs || 0);
@@ -45,8 +46,8 @@ export function loadRunningRaceGoal(): RunningRaceGoal | null {
 export function saveRunningRaceGoal(goal: RunningRaceGoal | null) {
   if (typeof localStorage === "undefined") return;
   try {
-    if (!goal) localStorage.removeItem(RUNNING_RACE_GOAL_KEY);
-    else localStorage.setItem(RUNNING_RACE_GOAL_KEY, JSON.stringify(goal));
+    if (!goal) removeGameSlot(RUNNING_RACE_GOAL_KEY);
+    else setGameSlot(RUNNING_RACE_GOAL_KEY, JSON.stringify(goal));
   } catch {}
 }
 

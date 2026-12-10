@@ -1,3 +1,4 @@
+import { getGameSlot, setGameSlot, removeGameSlot } from "../lib/gameSlotStorage";
 import { clampRunningNumber as clamp } from "./runningShared";
 import type { ActivityRecord } from "./activityTypes";
 import type { RunningStats } from "./runningInsights";
@@ -153,7 +154,7 @@ function normalizedPlan(raw: unknown): RunningPlanState | null {
 export function loadRunningPlan(): RunningPlanState | null {
   if (typeof localStorage === "undefined") return null;
   try {
-    return normalizedPlan(JSON.parse(localStorage.getItem(RUNNING_PLAN_STORAGE_KEY) || "null"));
+    return normalizedPlan(JSON.parse(getGameSlot(RUNNING_PLAN_STORAGE_KEY) || "null"));
   } catch {
     return null;
   }
@@ -162,8 +163,8 @@ export function loadRunningPlan(): RunningPlanState | null {
 export function saveRunningPlan(plan: RunningPlanState | null) {
   if (typeof localStorage === "undefined") return;
   try {
-    if (!plan) localStorage.removeItem(RUNNING_PLAN_STORAGE_KEY);
-    else localStorage.setItem(RUNNING_PLAN_STORAGE_KEY, JSON.stringify(plan));
+    if (!plan) removeGameSlot(RUNNING_PLAN_STORAGE_KEY);
+    else setGameSlot(RUNNING_PLAN_STORAGE_KEY, JSON.stringify(plan));
   } catch {}
 }
 

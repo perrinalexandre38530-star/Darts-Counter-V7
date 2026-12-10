@@ -7,8 +7,16 @@ export const GAME_SLOT_EVENT = "mss:game-slot-p9";
 export const GAME_SLOT_CONFLICT_EVENT = "mss:game-slot-conflict-p9";
 export const GAME_SLOT_BYTES = 640 * 1024;
 const exact = new Set(["babyfoot_state_v3","dc-petanque-active-v1","dc-petanque-config-v1","dc-pingpong-state","dc_dice_state_v1","mss_bobs27_active_match_v1","mss:tossit:draft:v132","dc_football_custom_presets_v1","mss:x01:quick-config:v1","msc.super_bull.last_config.v3"]);
+// P10: explicit personal preferences and individually addressed FIT records.
+const personalKeys = new Set(["mss-fit-user-preferences-v1","mss-fit-active-program-v2","mss-fit-perf-favorite-exercises-v1","p10:fit:rest","p10:awena:preferences","mss-running-race-goal-v1","mss-running-plan-v1"]);
+const fitCollections = { session: "mss-fit-perf-sessions-v1", program: "mss-fit-custom-programs-v1" } as const;
+export type FitCollectionKind = keyof typeof fitCollections;
+const fitRecordKey = (kind:FitCollectionKind,id:string) => `p10:fit:${kind}:${encodeURIComponent(id)}`;
+export function isPersonalSlotKey(key:string) {
+  return personalKeys.has(key)||/^p10:fit:(session|program):[a-zA-Z0-9_.!~*'()%\-]{1,540}$/.test(key);
+}
 export function isGameSlotKey(key:string) {
-  return exact.has(key)||/^dc_modecfg_[a-z0-9_]{1,100}$/.test(key)||/^dc_wave61_cfg_[a-z0-9_]{1,100}$/.test(key)||/^spider:[^\u0000-\u001f]{1,3500}$/.test(key);
+  return isPersonalSlotKey(key)||exact.has(key)||/^dc_modecfg_[a-z0-9_]{1,100}$/.test(key)||/^dc_wave61_cfg_[a-z0-9_]{1,100}$/.test(key)||/^spider:[^\u0000-\u001f]{1,3500}$/.test(key);
 }
 const prefix=(owner:string)=>`mss_game_slot_p9:${encodeURIComponent(owner)}:`;
 const keyFor=(owner:string,key:string)=>prefix(owner)+encodeURIComponent(key);
@@ -39,6 +47,10 @@ export function storeGameSlot(owner:string,key:string,value:string|null,changedA
   if(readGameSlot(owner,key)?.value!==value)throw Error("P9_LOCAL_WRITE_FAILED");
   window.dispatchEvent(new CustomEvent(GAME_SLOT_EVENT,{detail:{owner,key,remote}}));
   if(remote){
+    if(isPersonalSlotKey(key)){
+      const events = key.startsWith("p10:fit:session:")?["dc:fit-session-saved"]:key.startsWith("p10:fit:program:")||key==="mss-fit-active-program-v2"?["dc:fit-programs-changed","dc:multisport-agenda-changed"]:key==="mss-fit-user-preferences-v1"?["dc:fit-preferences-changed"]:key==="p10:awena:preferences"?["dc:awena-account-settings"]:key==="mss-fit-perf-favorite-exercises-v1"?["dc:fit-favorites-changed"]:key==="p10:fit:rest"?["dc:fit-rest-changed"]:["dc:multisport-agenda-changed"];
+      for(const event of events)window.dispatchEvent(new Event(event));
+    }
     // The existing home cards listen to these events; play/config routes are protected.
     window.dispatchEvent(new Event("storage"));
     if(key==="babyfoot_state_v3"&&value!==null)window.dispatchEvent(new CustomEvent("dc-babyfoot-state-updated",{detail:JSON.parse(value)}));
@@ -91,14 +103,87 @@ export function getLegacyGameSlot(key:string,legacy:string):string|null {
  return raw;
 }
 
+// Only this allowlist is adopted; device microphone/voice and audio output stay local.
+export function portableAwenaSettings(raw:any){
+ const result:Record<string,unknown>={};
+ for(const k of ["enabled","voiceEnabled","autoSpeak"])if(typeof raw?.[k]==="boolean")result[k]=raw[k];
+ if(["off","discreet","active","coach"].includes(raw?.interventionMode))result.interventionMode=raw.interventionMode;
+ if(typeof raw?.rate==="number"&&Number.isFinite(raw.rate))result.rate=Math.max(.65,Math.min(1.45,raw.rate));
+ if(typeof raw?.pitch==="number"&&Number.isFinite(raw.pitch))result.pitch=Math.max(.75,Math.min(1.25,raw.pitch));
+ return result;
+}
+function legacyPersonalValue(key:string,owner:string){adoptLegacyLocalStorageKey(key,owner);return localStorage.getItem(accountScopedLocalStorageKey(key,owner));}
+function adoptPersonalSettings(owner:string){
+ for(const key of personalKeys){
+   if(readGameSlot(owner,key))continue;
+   if(key==="p10:awena:preferences"||key==="p10:fit:rest"){
+     const legacy=key==="p10:awena:preferences"?"dc_awena_settings_v1":"mss-fit-perf-rest-seconds-v1";
+     const raw=legacyPersonalValue(legacy,owner);if(raw===null)continue;
+     try{const parsed=JSON.parse(raw);const value=key==="p10:awena:preferences"?portableAwenaSettings(parsed):{seconds:Number(parsed)};if(key==="p10:fit:rest"&&(!Number.isFinite((value as any).seconds)||(value as any).seconds<15||(value as any).seconds>600))continue;storeGameSlot(owner,key,JSON.stringify(value),Date.now());}catch{}
+   }else getGameSlot(key);
+ }
+}
+export function readPersonalSlot(key:string):string|null {
+ const owner=getAccountScopeId();if(owner&&!readGameSlot(owner,key))adoptPersonalSettings(owner);
+ return getGameSlot(key);
+}
+function recordId(row:any):string|null{
+ if(!row||typeof row!=="object"||typeof row.id!=="string"||!row.id||row.id.length>180)return null;
+ try{return encodeURIComponent(row.id).length<=540?row.id:null;}catch{return null;}
+}
+const fitImportMarker=(owner:string,kind:FitCollectionKind)=>accountScopedLocalStorageKey(`p10-fit-imported:${kind}`,owner);
+function adoptFitCollection(owner:string,kind:FitCollectionKind){
+ if(getAccountScopeId()!==owner)return;
+ const legacy=fitCollections[kind], marker=fitImportMarker(owner,kind);
+ if(localStorage.getItem(marker)==="1")return;
+ const raw=legacyPersonalValue(legacy,owner);
+ if(raw!==null){
+   const rows=JSON.parse(raw);if(!Array.isArray(rows))return;
+   let invalid=false;
+   for(const row of rows){const id=recordId(row);if(!id){invalid=true;continue;}const key=fitRecordKey(kind,id);if(!readGameSlot(owner,key))storeGameSlot(owner,key,JSON.stringify(row),Date.now());}
+   if(invalid)return;
+ }
+ localStorage.setItem(marker,"1");
+}
+export function readFitRecords<T>(kind:FitCollectionKind):T[]{
+ const owner=getAccountScopeId();if(!owner){try{const rows=JSON.parse(localStorage.getItem(fitCollections[kind])||"[]");return Array.isArray(rows)?rows:[];}catch{return [];}}
+ try{adoptFitCollection(owner,kind);}catch{/* partial migration: legacy is still readable */}
+ const prefix=`p10:fit:${kind}:`,rows:T[]=[];
+ for(const key of listGameSlots(owner)){if(!key.startsWith(prefix))continue;const raw=readGameSlot(owner,key)?.value;if(raw===null||raw===undefined)continue;try{const row=JSON.parse(raw);if(recordId(row)&&fitRecordKey(kind,row.id)===key)rows.push(row);}catch{}}
+ // If quota/legacy corruption prevented full adoption, keep valid unmigrated rows visible.
+ try{if(localStorage.getItem(fitImportMarker(owner,kind))!=="1"){
+   const legacy=JSON.parse(legacyPersonalValue(fitCollections[kind],owner)||"[]");
+   if(Array.isArray(legacy))for(const row of legacy){const id=recordId(row);if(id&&!readGameSlot(owner,fitRecordKey(kind,id)))rows.push(row);}
+ }}catch{}
+ return rows;
+}
+export function upsertFitRecord<T extends {id:string}>(kind:FitCollectionKind,row:T){
+ const owner=getAccountScopeId();if(!owner){const rows=readFitRecords<T>(kind).filter(item=>item.id!==row.id);localStorage.setItem(fitCollections[kind],JSON.stringify(kind==="session"?[row,...rows].slice(0,250):[...rows,row].slice(-40)));return;}
+ try{adoptFitCollection(owner,kind);}catch{/* leave the old collection untouched */}
+ const id=recordId(row);if(!id)throw Error("P10_INVALID_FIT_ID");
+ const key=fitRecordKey(kind,id),old=readGameSlot(owner,key);
+ if(old&&old.value!==null&&stableLiveJSON(JSON.parse(old.value))===stableLiveJSON(row))return;
+ storeGameSlot(owner,key,JSON.stringify(row),Date.now());
+}
+export function saveFitRecords<T extends {id:string}>(kind:FitCollectionKind,rows:T[]){
+ const owner=getAccountScopeId();if(!owner){localStorage.setItem(fitCollections[kind],JSON.stringify(kind==="session"?rows.slice(0,250):rows.slice(-40)));return;}
+ // No implicit deletion when a stale view sends an incomplete collection.
+ for(const row of rows)upsertFitRecord(kind,row);
+}
+export function deleteFitRecord(kind:FitCollectionKind,id:string){
+ const owner=getAccountScopeId();if(!owner){localStorage.setItem(fitCollections[kind],JSON.stringify(readFitRecords<{id:string}>(kind).filter(row=>row.id!==id)));return;}
+ adoptFitCollection(owner,kind);const key=fitRecordKey(kind,id);if(isPersonalSlotKey(key))storeGameSlot(owner,key,null,Date.now());
+}
+
 // Import existing durable stores before any remote data can replace them.
 export function adoptExistingGameSlots(owner:string):void {
  if(getAccountScopeId()!==owner)return;
+ adoptPersonalSettings(owner);for(const kind of ["session","program"] as const){try{adoptFitCollection(owner,kind);}catch{ /* retain legacy on failure */ }}
  const keys=Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)||"");
  const scoped=accountScopedLocalStorageKey("",owner), spider=`dc_spider_autosave_v1:${encodeURIComponent(owner)}:`;
  for(const k of keys){
   const base=k.startsWith(scoped)?k.slice(scoped.length):k;
-  if(isGameSlotKey(base)&&!base.startsWith("spider:")&&base!=="mss:tossit:draft:v132")getGameSlot(base);
+  if(isGameSlotKey(base)&&!isPersonalSlotKey(base)&&!base.startsWith("spider:")&&base!=="mss:tossit:draft:v132")getGameSlot(base);
   if(k===`mss:tossit:draft:v132:${owner}`)getGameSlot("mss:tossit:draft:v132",k);
   if(k.startsWith(spider))try{
    const tail=k.slice(spider.length),i=tail.indexOf(":"),signature=decodeURIComponent(tail.slice(i+1));

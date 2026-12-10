@@ -1,3 +1,4 @@
+import { useAuthOnline } from "../hooks/useAuthOnline";
 import type { PerformancePlan } from "../lib/x01PerformanceCoach";
 import { isAwenaInternalPrompt, awenaLocalDetailLabel } from "./AwenaLocalIntentsP9";
 import React from "react";
@@ -77,8 +78,10 @@ function message(role: "awena" | "user", text: string, actions?: AwenaMessage["a
 
 export function AwenaProvider({ children }: { children: React.ReactNode }) {
   const { lang } = useLang() as any;
+  const {userId, status:authStatus}=useAuthOnline();
   const { muted } = useAudio();
   const [settingsState, setSettingsState] = React.useState<AwenaSettings>(() => loadAwenaSettings());
+  React.useEffect(()=>{const refresh=()=>setSettingsState(loadAwenaSettings());refresh();window.addEventListener("dc:awena-account-settings",refresh);return()=>window.removeEventListener("dc:awena-account-settings",refresh);},[userId,authStatus]);
   const [runtime, setRuntimeState] = React.useState<AwenaRuntimeContext>({});
   const canonicalAwenaMessagesRef = React.useRef(new Map<string, { text: string; actions?: AwenaMessage["actions"]; localizedTextByLang?: Record<string, string> }>());
   const messagesRef = React.useRef<AwenaMessage[]>([]);

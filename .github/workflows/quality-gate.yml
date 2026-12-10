@@ -77,4 +77,19 @@ jobs:
       - name: Repository preflight
         run: node ./tools/test-repo-preflight.mjs
       - run: npm ci
+      - run: npm run test:typecheck
       - run: npm run test:auto
+
+  typecheck-radar:
+    name: Scoring Radar TypeScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scoring-radar/package-lock.json
+      - run: npm ci --prefix scoring-radar
+      - run: npm run typecheck -- radar

@@ -11,7 +11,10 @@ export function checkProposal(root, input) {
   const base = realpathSync(root), seen = new Set(); let total = 0;
   const files = input.files.map((item) => {
     const path = item?.path;
-    if (typeof path !== 'string' || path.length > 200 || !/^(src|tools)\/[A-Za-z0-9_./-]+\.(ts|tsx|js|jsx|mjs|json|css)$/.test(path) || path.split('/').some(x => x === '.' || x === '..') || path.includes('//')) throw Error('Chemin de projet interdit');
+    if (typeof path !== 'string' || path.length > 200 || !/^(src|tools)\/[A-Za-z0-9_./-]+\.(ts|tsx|js|jsx|mjs|json|css)$/.test(path) || path.split('/').some(part => part.endsWith('.')) || path.includes('//')) throw Error('Chemin de projet interdit');
+    if (path.startsWith('tools/') || path.toLowerCase().startsWith('src/tools/')) {
+      return {path,status:'REFUS',reason:'Les outils de validation sont en dehors du périmètre des propositions'};
+    }
     if (seen.has(path)) throw Error('Doublon de fichier'); seen.add(path);
     const absolute = resolve(base, ...path.split('/'));
     if (!absolute.startsWith(base + sep)) throw Error('Sortie du projet refusée');

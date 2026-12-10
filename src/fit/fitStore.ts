@@ -1,3 +1,4 @@
+import { readFitRecords, saveFitRecords, upsertFitRecord } from "../lib/gameSlotStorage";
 export type FitMuscle =
   | "Pectoraux"
   | "Dos"
@@ -171,7 +172,7 @@ function parseSessions(raw: string | null): FitSession[] {
 
 export function loadFitSessions(): FitSession[] {
   try {
-    return parseSessions(window.localStorage.getItem(STORAGE_KEY)).sort((a, b) => Number(b.startedAt || 0) - Number(a.startedAt || 0));
+    return readFitRecords<FitSession>("session").filter(item=>item&&Array.isArray(item.exercises)&&item.exercises.every(ex=>ex&&Array.isArray(ex.sets))).sort((a, b) => Number(b.startedAt || 0) - Number(a.startedAt || 0));
   } catch {
     return [];
   }
@@ -179,13 +180,12 @@ export function loadFitSessions(): FitSession[] {
 
 export function saveFitSessions(sessions: FitSession[]) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.slice(0, 250)));
+    saveFitRecords("session", sessions);
   } catch {}
 }
 
 export function appendFitSession(session: FitSession) {
-  const existing = loadFitSessions().filter((item) => item.id !== session.id);
-  saveFitSessions([session, ...existing]);
+  try { upsertFitRecord("session", session); return true; } catch { return false; }
 }
 
 export function makeId(prefix = "fit") {

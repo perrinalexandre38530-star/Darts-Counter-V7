@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 
 // No network calls, no AI request, no writes to the application repository.
 const CHECKS = Object.freeze([
@@ -14,9 +15,15 @@ const CHECKS = Object.freeze([
 export function runFirstMissionRehearsal(root,{spawn=spawnSync,save=true}={}) {
   const startedAt=new Date().toISOString();
   const results=[];
+  const temporaryDirectory=tmpdir();
+  const env={CI:'1',TMPDIR:temporaryDirectory};
+  if(process.platform==='win32'){
+    if(process.env.SystemRoot)env.SystemRoot=process.env.SystemRoot;
+    env.TEMP=temporaryDirectory;env.TMP=temporaryDirectory;
+  }
   for (const [id,path] of CHECKS) {
     if(!existsSync(join(root,path))){results.push({id,status:'NON_EXECUTE',reason:'Script de test absent'});continue;}
-    const r=spawn(process.execPath,[path],{cwd:root,encoding:'utf8',timeout:45000,maxBuffer:250000,env:{...process.env,OPENAI_API_KEY:'',MSS_AI_ALLOW_SEND:'',CI:'1'}});
+    const r=spawn(process.execPath,[path],{cwd:root,encoding:'utf8',timeout:45000,maxBuffer:250000,env});
     const status=r.error?.code==='ETIMEDOUT'?'TIMEOUT':r.error?'ERROR':r.status===0?'PASS':'FAIL';
     // Never expose raw stdout/stderr as they could include project paths or secrets.
     results.push({id,status,exitCode:Number.isInteger(r.status)?r.status:null});

@@ -1,3 +1,5 @@
+import { getAccountScopeId, getAccountLocalStorageItem, setAccountLocalStorageItem } from "../lib/accountScope";
+import { readPersonalSlot, setGameSlot, portableAwenaSettings } from "../lib/gameSlotStorage";
 import type { AwenaSettings } from "./awena.types";
 
 export const AWENA_SETTINGS_KEY = "dc_awena_settings_v1";
@@ -40,9 +42,11 @@ export function normalizeAwenaSettings(input: Partial<AwenaSettings> | null | un
 export function loadAwenaSettings(): AwenaSettings {
   if (typeof window === "undefined") return DEFAULT_AWENA_SETTINGS;
   try {
-    const raw = window.localStorage.getItem(AWENA_SETTINGS_KEY);
-    if (!raw) return DEFAULT_AWENA_SETTINGS;
-    return normalizeAwenaSettings(JSON.parse(raw));
+    const owner=getAccountScopeId();
+    const raw = owner?getAccountLocalStorageItem(AWENA_SETTINGS_KEY,owner):window.localStorage.getItem(AWENA_SETTINGS_KEY);
+    const local=raw?JSON.parse(raw):null;
+    const portable=owner?JSON.parse(readPersonalSlot("p10:awena:preferences")||"null"):null;
+    return normalizeAwenaSettings({...local,...portableAwenaSettings(portable)});
   } catch {
     return DEFAULT_AWENA_SETTINGS;
   }
@@ -52,7 +56,9 @@ export function saveAwenaSettings(settings: AwenaSettings): AwenaSettings {
   const normalized = normalizeAwenaSettings(settings);
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.setItem(AWENA_SETTINGS_KEY, JSON.stringify(normalized));
+      const owner=getAccountScopeId();
+      if(owner){setAccountLocalStorageItem(AWENA_SETTINGS_KEY,JSON.stringify(normalized),owner);setGameSlot("p10:awena:preferences",JSON.stringify(portableAwenaSettings(normalized)));}
+      else window.localStorage.setItem(AWENA_SETTINGS_KEY, JSON.stringify(normalized));
       window.dispatchEvent(new CustomEvent("dc:awena-settings", { detail: normalized }));
     } catch {}
   }

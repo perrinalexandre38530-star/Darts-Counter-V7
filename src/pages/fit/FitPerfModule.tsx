@@ -1,3 +1,5 @@
+import { readPersonalSlot, setGameSlot } from "../../lib/gameSlotStorage";
+import { getAccountScopeId } from "../../lib/accountScope";
 import React from "react";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLang } from "../../contexts/LangContext";
@@ -45,7 +47,7 @@ const TEMPLATE_VISUALS: Record<string, { imageUrl: string; imagePosition?: strin
 
 function initialRestSeconds() {
   try {
-    const n = Number(localStorage.getItem(REST_SECONDS_KEY));
+    const n = getAccountScopeId()?Number(JSON.parse(readPersonalSlot("p10:fit:rest")||"null")?.seconds):Number(localStorage.getItem(REST_SECONDS_KEY));
     return Number.isFinite(n) && n >= 15 && n <= 600 ? n : 90;
   } catch {
     return 90;
@@ -94,6 +96,7 @@ export default function FitPerfModule({ go, store, params }: Props) {
   const [selectedTemplateId, setSelectedTemplateId] = React.useState(requestedTemplate?.id || "free");
   const [programExerciseIds, setProgramExerciseIds] = React.useState<Record<string, string[]>>(() => Object.fromEntries(FIT_TEMPLATES.map((template) => [template.id, [...template.exerciseIds]])));
   const [session, setSession] = React.useState<FitSession | null>(null);
+  const sessionOwner = React.useRef<string | null>(getAccountScopeId());
   const [restSeconds, setRestSeconds] = React.useState(initialRestSeconds);
   const [restLeft, setRestLeft] = React.useState(0);
   const [exerciseFilter, setExerciseFilter] = React.useState("Tous");
@@ -200,6 +203,7 @@ export default function FitPerfModule({ go, store, params }: Props) {
         next.exercises = [{ id: makeId("sx"), exerciseId: requestedExerciseId, sets: defaultSets(20, 3, 10) }];
       }
     }
+    sessionOwner.current = getAccountScopeId();
     setSession(next);
     setExpandedExerciseRowId(next.exercises[0]?.id || null);
     setView("workout");
@@ -307,7 +311,8 @@ export default function FitPerfModule({ go, store, params }: Props) {
   const finishWorkout = () => {
     if (!session) return;
     const done = { ...session, endedAt: Date.now() };
-    appendFitSession(done);
+    if(sessionOwner.current !== getAccountScopeId()){ window.alert(t("Reconnecte le compte qui a commencé cette séance.","Reconnect the account that started this workout.","Vuelve a conectar la cuenta que inició esta sesión.")); return; }
+    if(!appendFitSession(done)){ window.alert(t("Impossible d’enregistrer la séance sur cet appareil. Elle reste ouverte : réessaie après avoir libéré de l’espace.","Unable to save this workout locally. It remains open: retry after freeing space.","No se pudo guardar la sesión. Sigue abierta: libera espacio y vuelve a intentarlo.")); return; }
     try { window.dispatchEvent(new CustomEvent("dc:fit-session-saved", { detail: { sessionId: done.id } })); } catch {}
     setSession(null);
     setRestLeft(0);
@@ -317,7 +322,7 @@ export default function FitPerfModule({ go, store, params }: Props) {
   const changeRestSeconds = (value: number) => {
     const next = Math.max(15, Math.min(600, value));
     setRestSeconds(next);
-    try { localStorage.setItem(REST_SECONDS_KEY, String(next)); } catch {}
+    try { if(getAccountScopeId())setGameSlot("p10:fit:rest",JSON.stringify({seconds:next}));else localStorage.setItem(REST_SECONDS_KEY, String(next)); } catch {}
   };
 
   if (view === "history") {

@@ -1,3 +1,4 @@
+import { getGameSlot, setGameSlot } from "../lib/gameSlotStorage";
 import type { FitProgramDefinition, FitProgramEquipment, FitProgramGoal, FitProgramLevel } from "./fitProgramCatalog";
 
 export type FitEquipmentPreset = "gym" | "home" | "bodyweight";
@@ -31,7 +32,7 @@ export const DEFAULT_FIT_USER_PREFERENCES: FitUserPreferences = {
 export function loadFitUserPreferences(): FitUserPreferences | null {
   if (typeof localStorage === "undefined") return null;
   try {
-    const raw = JSON.parse(localStorage.getItem(FIT_USER_PREFERENCES_KEY) || "null");
+    const raw = JSON.parse(getGameSlot(FIT_USER_PREFERENCES_KEY) || "null");
     if (!raw || typeof raw !== "object") return null;
     const goal = String(raw.goal || "fitness") as FitProgramGoal;
     const level = String(raw.level || "beginner") as FitProgramLevel;
@@ -56,7 +57,7 @@ export function saveFitUserPreferences(input: Omit<FitUserPreferences, "updatedA
     durationMin: Math.max(15, Math.min(90, Number(input.durationMin) || 45)),
     updatedAt: Date.now(),
   };
-  try { localStorage.setItem(FIT_USER_PREFERENCES_KEY, JSON.stringify(next)); } catch {}
+  try { setGameSlot(FIT_USER_PREFERENCES_KEY, JSON.stringify(next)); } catch {}
   try { window.dispatchEvent(new CustomEvent("dc:fit-preferences-changed", { detail: next })); } catch {}
   return next;
 }

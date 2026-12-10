@@ -1,3 +1,4 @@
+import { getGameSlot, setGameSlot } from "../../lib/gameSlotStorage";
 import React from "react";
 import LOGO from "../../assets/LOGO.webp";
 import { useTheme } from "../../contexts/ThemeContext";
@@ -52,9 +53,9 @@ const FAVORITES_KEY = "mss-fit-perf-favorite-exercises-v1";
 // AWENA COACH detail dialog and premium motions are wired from this FIT PERF library shell.
 
 function readFavorites(): string[] {
-  try { const raw = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "[]"); return Array.isArray(raw) ? raw.map(String) : []; } catch { return []; }
+  try { const raw = JSON.parse(getGameSlot(FAVORITES_KEY) || "[]"); return Array.isArray(raw) ? raw.map(String) : []; } catch { return []; }
 }
-function saveFavorites(ids: string[]) { try { localStorage.setItem(FAVORITES_KEY, JSON.stringify(ids)); } catch {} }
+function saveFavorites(ids: string[]) { try { setGameSlot(FAVORITES_KEY, JSON.stringify(ids)); } catch {} }
 
 function levelLabel(level: string | undefined, t: (fr: string, en: string, es: string) => string) {
   const normalized = normalizeLevel(level);
@@ -190,8 +191,10 @@ export default function FitPerfPlan({ go }: Props) {
       setProgramCatalog(getFitProgramCatalog());
       setActiveProgramState(getActiveFitProgramDefinition());
     };
+    const refreshFavorites = () => setFavorites(readFavorites());
     window.addEventListener("dc:fit-programs-changed", refreshPrograms as EventListener);
-    return () => window.removeEventListener("dc:fit-programs-changed", refreshPrograms as EventListener);
+    window.addEventListener("dc:fit-favorites-changed", refreshFavorites);
+    return () => { window.removeEventListener("dc:fit-programs-changed", refreshPrograms as EventListener); window.removeEventListener("dc:fit-favorites-changed", refreshFavorites); };
   }, []);
 
   const allExercises = catalog.exercises;

@@ -11,7 +11,8 @@ let ts;try{ts=require('typescript')}catch{console.error('TypeScript requis pour 
 const root=mkdtempSync(join(tmpdir(),'mss-v17-test-'));
 try {
  mkdirSync(join(root,'src'));mkdirSync(join(root,'tools'));
- writeFileSync(join(root,'tsconfig.json'),JSON.stringify({compilerOptions:{target:'ES2022',module:'ESNext',strict:true,noEmit:true,skipLibCheck:true},include:['src/**/*.ts']}));
+ writeFileSync(join(root,'tsconfig.json'),JSON.stringify({files:[],references:[{path:'./tsconfig.app.json'}]}));
+ writeFileSync(join(root,'tsconfig.app.json'),JSON.stringify({compilerOptions:{target:'ES2022',module:'ESNext',strict:true,noEmit:true,skipLibCheck:true},include:['src/**/*.ts']}));
  writeFileSync(join(root,'package.json'),'{"type":"module"}');
  const path='src/example.ts',original='export const value: number = 1;\n';
  writeFileSync(join(root,path),original);
@@ -26,11 +27,11 @@ try {
  writeFileSync(join(root,path),original);
  const baseSha256=createHash('sha256').update(original).digest('hex');
  const proposal=content=>({schema:'mss.dev.proposal.v1',missionId:'dev-1234567890abcdef',files:[{path,baseSha256,contentBase64:Buffer.from(content).toString('base64')}]});
- const ok=qualifyInStaging(root,proposal('export const value: number = 2;\n'),{tests:[],typescriptModule:ts,requireTypecheck:true});
- assert.equal(ok.report.tests.find(t=>t.id==='typecheck-global').status,'PASS');assert.ok(ok.zip);
- const bad=qualifyInStaging(root,proposal('export const value: number = "erreur";\n'),{tests:[],typescriptModule:ts,requireTypecheck:true});
- assert.equal(bad.report.decision,'ECHEC_QA');assert.equal(bad.zip,null);
- const blocked=qualifyInStaging(root,proposal('export const value: number = 2;\n'),{tests:[],requireTypecheck:true,typescriptModule:{}});
- assert.equal(blocked.report.decision,'BLOQUE');assert.equal(blocked.zip,null);
- console.log('V17 : 7 contrôles PASS (overlay, erreur, intégrité, baseline, ZIP OK, ZIP refusé, TypeScript absent).');
+ const stopped=qualifyInStaging(root,proposal('export const value: number = 2;\n'),{tests:[],typescriptModule:ts,requireTypecheck:true});
+ assert.equal(stopped.report.tests.find(t=>t.id==='typecheck-global').status,'NON_EXECUTE');
+ assert.equal(stopped.report.decision,'BLOQUE');
+ assert.equal(stopped.zip,null);
+ rmSync(join(root,'tsconfig.app.json'));
+ assert.equal(check('export const value: number = 2;\n').status,'NON_EXECUTE','Un projet racine vide ne doit pas rendre PASS');
+ console.log('V17 : contrôle local réel, injection détectée, projet vide et qualification automatique bloqués.');
 }finally{rmSync(root,{recursive:true,force:true});}

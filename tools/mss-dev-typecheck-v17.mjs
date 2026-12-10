@@ -6,7 +6,9 @@ const MAX_DIAGNOSTICS=12;
 function safePath(base,p){const full=resolve(base,p);if(full!==base&&!full.startsWith(base+sep))throw Error('Chemin hors projet');return full;}
 export function typecheckOverlay(root,changed,{typescriptModule}={}) {
  const base=resolve(root);
- const tsconfig=join(base,'tsconfig.json');
+ // Local diagnostic for trusted input only. The automatic runner does not call it.
+ const applicationConfig=join(base,'tsconfig.app.json');
+ const tsconfig=existsSync(applicationConfig)?applicationConfig:join(base,'tsconfig.json');
  if(!existsSync(tsconfig))return {id:'typecheck-global',status:'NON_EXECUTE',detail:'tsconfig.json absent',baselineErrors:null,patchedErrors:null,introducedErrors:null};
  let ts=typescriptModule;
  if(!ts){
@@ -18,6 +20,7 @@ export function typecheckOverlay(root,changed,{typescriptModule}={}) {
   if(config.error)throw Error(ts.flattenDiagnosticMessageText(config.error.messageText,' '));
   const parsed=ts.parseJsonConfigFileContent(config.config,ts.sys,base, {noEmit:true,incremental:false,tsBuildInfoFile:undefined},tsconfig);
   if(parsed.errors.length)throw Error('tsconfig invalide : '+ts.flattenDiagnosticMessageText(parsed.errors[0].messageText,' '));
+  if(!parsed.fileNames.length)throw Error('Aucun fichier TypeScript chargé par la configuration');
   const overlay=new Map(changed.map(f=>[safePath(base,f.path),f.content]));
   function check(map){
    const host=ts.createCompilerHost(parsed.options);
@@ -25,6 +28,7 @@ export function typecheckOverlay(root,changed,{typescriptModule}={}) {
    host.readFile=p=>map.has(resolve(p))?map.get(resolve(p)):originalRead(p);
    host.fileExists=p=>map.has(resolve(p))||originalExists(p);
    const program=ts.createProgram({rootNames:parsed.fileNames,options:parsed.options,host,projectReferences:parsed.projectReferences});
+   for(const path of map.keys())if(!program.getSourceFile(path))throw Error('Fichier hors périmètre TypeScript');
    return ts.getPreEmitDiagnostics(program).filter(d=>d.category===ts.DiagnosticCategory.Error).map(d=>({
     key:`${d.code}|${d.file?relative(base,d.file.fileName):'<config>'}|${ts.flattenDiagnosticMessageText(d.messageText,' ')}`,
     code:d.code,
