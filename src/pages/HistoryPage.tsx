@@ -3871,16 +3871,12 @@ const HistoryCompactRow = React.memo(function HistoryCompactRow({ summary, expan
   const playersLabel = summary.players ? `${summary.players} ${fr ? (summary.players === 1 ? "joueur" : "joueurs") : (summary.players === 1 ? "player" : "players")}` : (fr ? "Joueurs : —" : "Players: —");
   const rowStyle: React.CSSProperties = {
     ["--mss-history-mode-color" as any]: summary.color,
-    ...(summary.backgroundUrl ? {
-      backgroundImage: `linear-gradient(90deg, rgba(6,10,20,.72) 0%, rgba(6,10,20,.48) 56%, rgba(6,10,20,.56) 100%), url(${summary.backgroundUrl})`,
-      backgroundPosition: "center",
-      backgroundRepeat: "no-repeat",
-      backgroundSize: "cover",
-    } : null),
+    ["--mss-history-ticker-image" as any]: summary.backgroundUrl ? `url(${summary.backgroundUrl})` : "none",
   } as React.CSSProperties;
   return (
     <button type="button" className="mss-history-compact-row" aria-expanded={expanded} title={summary.mode}
       onClick={() => onToggle(summary.key)} style={rowStyle}>
+      <span className="mss-history-compact-ticker" aria-hidden="true" />
       <span className="mss-history-compact-main">
         <span className="mss-history-compact-mode">{summary.mode}</span>
         <span className="mss-history-compact-meta"><span>{playersLabel}</span><span>{summary.date}</span></span>
