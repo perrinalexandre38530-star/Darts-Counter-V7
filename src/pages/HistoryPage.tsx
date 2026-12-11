@@ -65,11 +65,7 @@ import FootballHistoryScoreBlock from "../components/history/FootballHistoryScor
 import CapitalHistoryMatchDetail from "../components/history/CapitalHistoryMatchDetail";
 import tickerHistoriqueFr from "../assets/tickers/ticker_historique.png";
 import tickerHistoryEn from "../assets/tickers/ticker_history.png";
-import tickerCricket from "../assets/tickers/ticker_cricket.webp";
-import tickerSpider from "../assets/tickers/ticker_spider.webp";
-import tickerTrainingX01 from "../assets/tickers/ticker_training_x01.webp";
-import tickerFootballFr from "../assets/tickers/ticker_tossit_football_pitch_fr.webp";
-import tickerFootballEn from "../assets/tickers/ticker_tossit_football_pitch_en.webp";
+import { createHistoryModeTickerResolver } from "./historyModeTicker";
 
 
 /* ---------- Icônes ---------- */
@@ -3836,18 +3832,12 @@ function historyCompactKey(entry: SavedEntry): string {
   return String(entry.matchId || entry.id || matchLink(entry) || "");
 }
 
+const resolveCompactModeTicker = createHistoryModeTickerResolver(import.meta.glob(
+  "../assets/tickers/**/*.{png,webp,jpg,jpeg,svg}", { eager: true, import: "default" }
+) as Record<string, string>);
+
 function compactTickerBackground(entry: SavedEntry, lang: string) {
-  const mode = String(baseMode(entry) || "").toLowerCase();
-  if (mode.includes("football")) return lang === "fr" ? tickerFootballFr : tickerFootballEn;
-  if (mode.includes("cricket") || mode.includes("enculette") || mode.includes("cutthroat") || mode.includes("vache")) return tickerCricket;
-  if (mode.includes("spider")) return tickerSpider;
-  if ((mode.includes("training") && mode.includes("x01")) || mode === "training_x01" || mode === "training-x01") return tickerTrainingX01;
-  const sportKey = inferSportKey(entry);
-  if (sportKey === "babyfoot") return logoBabyfoot;
-  if (sportKey === "petanque") return logoPetanque;
-  if (sportKey === "pingpong") return logoPingPong;
-  if (sportKey === "darts") return logoDarts;
-  return null;
+  return resolveCompactModeTicker(entry, inferSportKey(entry), lang, dartsFamilyHistoryKey(entry));
 }
 
 function historyCompactSummary(entry: SavedEntry, store: Store, lang: string) {
@@ -3882,7 +3872,7 @@ const HistoryCompactRow = React.memo(function HistoryCompactRow({ summary, expan
   const rowStyle: React.CSSProperties = {
     ["--mss-history-mode-color" as any]: summary.color,
     ...(summary.backgroundUrl ? {
-      backgroundImage: `linear-gradient(90deg, rgba(6,10,20,.93) 0%, rgba(6,10,20,.88) 54%, rgba(6,10,20,.92) 100%), url(${summary.backgroundUrl})`,
+      backgroundImage: `linear-gradient(90deg, rgba(6,10,20,.72) 0%, rgba(6,10,20,.48) 56%, rgba(6,10,20,.56) 100%), url(${summary.backgroundUrl})`,
       backgroundPosition: "center",
       backgroundRepeat: "no-repeat",
       backgroundSize: "cover",
