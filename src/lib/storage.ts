@@ -4023,6 +4023,8 @@ export type CloudSnapshotImportReport = {
   unreadableHistoryIds?: string[];
   recoveredHistoryIds?: string[];
   verifiedHistorySourceCount?: number;
+  archivedCompactCount?: number;
+  archivedCheckpointCount?: number;
 };
 
 export type CloudSnapshotImportOptions = {
@@ -5038,7 +5040,7 @@ export async function importCloudSnapshot(dump: CloudSnapshot, opts?: CloudSnaps
     } catch {}
     endFreezeOperation(__freezeOp);
   }
-  return { mode, portable: portableReport, runtimeRefreshed, excludedAdministrativeHistoryIds, unreadableHistoryIds, recoveredHistoryIds, verifiedHistorySourceCount: HISTORY_INCIDENT_LOCAL_ONLY && mode !== "merge" ? incidentArchiveRows.length : undefined };
+  return { mode, portable: portableReport, runtimeRefreshed, excludedAdministrativeHistoryIds, unreadableHistoryIds, recoveredHistoryIds, archivedCompactCount: incidentArchiveRows.filter(r => r.historyArchiveDetail === "compact").length, archivedCheckpointCount: incidentArchiveRows.filter(r => r.historyArchiveDetail === "checkpoint").length, verifiedHistorySourceCount: HISTORY_INCIDENT_LOCAL_ONLY && mode !== "merge" ? incidentArchiveRows.length : undefined };
 }
 
 // ------------------------------------------------------------

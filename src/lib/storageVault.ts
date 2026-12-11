@@ -21,6 +21,8 @@ export type VaultSummary = {
   unreadableHistoryIds?: string[];
   recoveredHistoryIds?: string[];
   verifiedHistorySourceCount?: number;
+  archivedCompactCount?: number;
+  archivedCheckpointCount?: number;
   /** Nombre de parties possédant des statistiques/télémétrie réellement exploitables. */
   statsMatches?: number;
   statsBlocks: number;
@@ -791,9 +793,10 @@ export async function createLocalMemorySlotFromSnapshot(
   return slot;
 }
 
-export async function createLocalMemorySlot(label = "Bloc local", source: MemorySlot["source"] = "manual"): Promise<MemorySlot> {
+export async function createLocalMemorySlot(label = "Bloc local", source: MemorySlot["source"] = "manual", onProgress?: (progress: number, message: string) => void): Promise<MemorySlot> {
   const { buildCanonicalBackupArtifact } = await import("./backup/backupEngineV1");
-  const built = await buildCanonicalBackupArtifact();
+  const built = await buildCanonicalBackupArtifact({ onProgress });
+  onProgress?.(100, "Écriture du point de sécurité local…");
   return createLocalMemorySlotFromSnapshot(
     built.artifact,
     label,

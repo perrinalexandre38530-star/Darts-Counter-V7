@@ -24,6 +24,7 @@ import { dartsFamilyHistoryKey } from "../lib/historyDartsVariants";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import "./historyCompactList.css";
 import type { Store } from "../lib/types";
 import { useTheme } from "../contexts/ThemeContext";
 import { useLang } from "../contexts/LangContext";
@@ -3154,6 +3155,7 @@ async function hydrateHistoryRowsInBatches(
   rows: SavedEntry[],
   shouldHydrate: (row: SavedEntry, index: number) => boolean,
   hydrateOne: (row: SavedEntry) => Promise<SavedEntry>,
+  isCurrent: () => boolean = () => true,
 ): Promise<SavedEntry[]> {
   const out = [...rows];
   const constrained = isConstrainedHistoryDevice();
@@ -3169,6 +3171,7 @@ async function hydrateHistoryRowsInBatches(
     .filter(({ row, index }) => index < maxHydratedRows && shouldHydrate(row, index));
 
   for (let offset = 0; offset < targets.length; offset += batchSize) {
+    if (!isCurrent()) return out;
     const batch = targets.slice(offset, offset + batchSize);
     const hydrated = await Promise.all(batch.map(({ row }) => hydrateOne(row)));
     hydrated.forEach((row, index) => {
@@ -3182,7 +3185,7 @@ async function hydrateHistoryRowsInBatches(
   return out;
 }
 
-async function hydrateBabyFootHistoryRows(rows: SavedEntry[]): Promise<SavedEntry[]> {
+async function hydrateBabyFootHistoryRows(rows: SavedEntry[], isCurrent: () => boolean = () => true): Promise<SavedEntry[]> {
   return hydrateHistoryRowsInBatches(
     rows,
     (row) => isBabyFootEntry(row),
@@ -3211,10 +3214,11 @@ async function hydrateBabyFootHistoryRows(rows: SavedEntry[]): Promise<SavedEntr
         return row;
       }
     },
+    isCurrent,
   );
 }
 
-async function hydrateInProgressKillerRows(rows: SavedEntry[]): Promise<SavedEntry[]> {
+async function hydrateInProgressKillerRows(rows: SavedEntry[], isCurrent: () => boolean = () => true): Promise<SavedEntry[]> {
   return hydrateHistoryRowsInBatches(
     rows,
     (row) => isKillerEntry(row) && statusOf(row) === "in_progress",
@@ -3246,6 +3250,7 @@ async function hydrateInProgressKillerRows(rows: SavedEntry[]): Promise<SavedEnt
         return row;
       }
     },
+    isCurrent,
   );
 }
 
@@ -3311,15 +3316,18 @@ function enhanceHistoryRowsLight(rows: SavedEntry[]): SavedEntry[] {
   return enhanced.filter(isUsableSavedEntry);
 }
 
-async function enrichHistoryRowsForCards(rowsInput: SavedEntry[]): Promise<SavedEntry[]> {
-  const babyFootRows = await hydrateBabyFootHistoryRows(rowsInput);
-  const rows = await hydrateInProgressKillerRows(babyFootRows);
+async function enrichHistoryRowsForCards(rowsInput: SavedEntry[], isCurrent: () => boolean = () => true): Promise<SavedEntry[]> {
+  const babyFootRows = await hydrateBabyFootHistoryRows(rowsInput, isCurrent);
+  if (!isCurrent()) return rowsInput;
+  const rows = await hydrateInProgressKillerRows(babyFootRows, isCurrent);
+  if (!isCurrent()) return rowsInput;
   const enhanced: SavedEntry[] = [];
   // Legacy string payloads are synchronous to decode. Keep that compatibility
   // path bounded on phones instead of decoding dozens of old matches at once.
   let payloadDecodeBudget = isConstrainedHistoryDevice() ? 6 : 16;
 
   for (const row of rows) {
+    if (!isCurrent()) return rowsInput;
     try {
       const r: any = normalizeSavedEntry(row);
       if (!r.summary) r.summary = {};
@@ -3386,9 +3394,9 @@ const HistoryAPI = {
       throw error;
     }
   },
-  async enrich(rows: SavedEntry[]): Promise<SavedEntry[]> {
+  async enrich(rows: SavedEntry[], isCurrent: () => boolean = () => true): Promise<SavedEntry[]> {
     try {
-      return await enrichHistoryRowsForCards(rows);
+      return await enrichHistoryRowsForCards(rows, isCurrent);
     } catch {
       return enhanceHistoryRowsLight(rows);
     }
@@ -3845,6 +3853,43 @@ function ScaledCard({
   );
 }
 
+const HISTORY_COMPACT_BATCH = 36;
+
+function historyCompactKey(entry: SavedEntry): string {
+  return String(entry.matchId || entry.id || matchLink(entry) || "");
+}
+
+function historyCompactSummary(entry: SavedEntry) {
+  const roster = isQuickPartyRecord(entry) ? quickPartyParticipants(entry) : getAllEntryPlayers(entry);
+  const count = roster.length || [entry.playersCount, entry.summary?.playersCount, entry.payload?.config?.players?.length, entry.players?.length]
+    .map(Number).find(n => Number.isInteger(n) && n > 0) || 0;
+  const playedAt = historyPlayedAt(entry);
+  return {
+    key: historyCompactKey(entry),
+    mode: modeLabel(entry) || "—",
+    color: getModeColor(entry),
+    players: count,
+    date: playedAt > 0 && Number.isFinite(new Date(playedAt).getTime()) ? new Date(playedAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "—",
+  };
+}
+
+type HistoryCompactSummary = ReturnType<typeof historyCompactSummary>;
+
+const HistoryCompactRow = React.memo(function HistoryCompactRow({ summary, expanded, onToggle, lang }: {
+  summary: HistoryCompactSummary; expanded: boolean; onToggle: (key: string) => void; lang: string;
+}) {
+  const fr = lang === "fr";
+  const playersLabel = summary.players ? `${summary.players} ${fr ? (summary.players === 1 ? "joueur" : "joueurs") : (summary.players === 1 ? "player" : "players")}` : (fr ? "Joueurs : —" : "Players: —");
+  return (
+    <button type="button" className="mss-history-compact-row" aria-expanded={expanded}
+      onClick={() => onToggle(summary.key)} style={{ "--mss-history-mode-color": summary.color } as React.CSSProperties}>
+      <span className="mss-history-compact-mode">{summary.mode}</span>
+      <span className="mss-history-compact-meta"><span>{playersLabel}</span><span>{summary.date}</span></span>
+      <span className="mss-history-compact-chevron" aria-hidden="true">{expanded ? "⌃" : "⌄"}</span>
+    </button>
+  );
+});
+
 /* ---------- Component ---------- */
 
 export default function HistoryPage({
@@ -3885,7 +3930,18 @@ export default function HistoryPage({
   if (initialHistoryRowsRef.current === null) initialHistoryRowsRef.current = readInitialHistoryRows(store);
   const [items, setItems] = useState<SavedEntry[]>(() => initialHistoryRowsRef.current || []);
   const [loading, setLoading] = useState(() => (initialHistoryRowsRef.current?.length || 0) === 0);
-  const [visibleCount, setVisibleCount] = useState(18);
+  const [visibleCount, setVisibleCount] = useState(HISTORY_COMPACT_BATCH);
+  const [expandedHistoryKey, setExpandedHistoryKey] = useState<string | null>(null);
+  const [expandedHistoryEntry, setExpandedHistoryEntry] = useState<SavedEntry | null>(null);
+  const [expandedHistoryLoading, setExpandedHistoryLoading] = useState(false);
+  const [expandedHistoryVisits, setExpandedHistoryVisits] = useState(false);
+  const [expandedHistoryTools, setExpandedHistoryTools] = useState(false);
+  const toggleHistoryCard = useCallback((key: string) => {
+    setExpandedHistoryEntry(null);
+    setExpandedHistoryVisits(false);
+    setExpandedHistoryTools(false);
+    setExpandedHistoryKey(current => current === key ? null : key);
+  }, []);
   const [historyTransferBusy, setHistoryTransferBusy] = useState<null | "export" | "import">(null);
 
   // FIX HISTORIQUE/FIREFOX:
@@ -3984,13 +4040,13 @@ export default function HistoryPage({
       setItems(lightRows);
 
       // Étape 2 : Baby-foot/Killer/anciens payloads sont enrichis sans bloquer l’écran.
-      void HistoryAPI.enrich(lightRows).then((enriched) => {
-        if (seq !== loadSeqRef.current) return;
-        setItems(
-          safeArray<SavedEntry>(enriched)
-            .filter(isUsableSavedEntry)
-            .map((r) => normalizeSavedEntry(r)),
-        );
+      void yieldHistoryCardWork().then(() => {
+        if (seq !== loadSeqRef.current) return null;
+        return HistoryAPI.enrich(lightRows, () => seq === loadSeqRef.current);
+      }).then((enriched) => {
+        if (!enriched || seq !== loadSeqRef.current) return;
+        const normalized = safeArray<SavedEntry>(enriched).filter(isUsableSavedEntry).map((r) => normalizeSavedEntry(r));
+        React.startTransition(() => setItems(current => current === lightRows && seq === loadSeqRef.current ? normalized : current));
       }).catch(() => {});
     } finally {
       if (seq === loadSeqRef.current) {
@@ -4018,6 +4074,9 @@ export default function HistoryPage({
   useEffect(() => {
     loadHistory().catch(() => {});
     return () => {
+      // Stop scheduling additional detail reads after leaving this screen.
+      ++loadSeqRef.current;
+      loadingRef.current = false;
       if (refreshTimerRef.current != null) window.clearTimeout(refreshTimerRef.current);
       refreshTimerRef.current = null;
     };
@@ -5280,15 +5339,39 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
       .filter((e) => entryHasPlayer(e, playerFilter));
   }, [sportSource, sub, gameFilter, cargoParticipantFilter, playerFilter, sport, allSports]);
 
-  // Rendu progressif : évite de construire 200 à 400 cartes lourdes au premier paint.
+  // Rendu progressif des seules métadonnées. Une seule carte détaillée peut être ouverte.
   useEffect(() => {
-    setVisibleCount(18);
-  }, [tab, sub, gameFilter, cargoParticipantFilter, playerFilter, sport, allSports]);
+    setVisibleCount(HISTORY_COMPACT_BATCH);
+    setExpandedHistoryKey(null);
+  }, [tab, sub, gameFilter, cargoParticipantFilter, playerFilter, sport, allSports, competitionSelection]);
 
   const visibleFiltered = useMemo(
-    () => filtered.slice(0, Math.max(18, visibleCount)),
+    () => filtered.slice(0, Math.max(HISTORY_COMPACT_BATCH, visibleCount)),
     [filtered, visibleCount],
   );
+  const compactSummaries = useMemo(() => filtered.map(historyCompactSummary), [filtered]);
+  const selectedHistoryEntry = useMemo(() => expandedHistoryKey === null ? null : filtered.find(entry => historyCompactKey(entry) === expandedHistoryKey) || null, [filtered, expandedHistoryKey]);
+
+  useEffect(() => {
+    setExpandedHistoryEntry(null);
+    setExpandedHistoryVisits(false);
+    setExpandedHistoryTools(false);
+    if (!selectedHistoryEntry) {
+      setExpandedHistoryLoading(false);
+      return;
+    }
+    let active = true;
+    const scope = captureIncrementalJournalScope();
+    setExpandedHistoryLoading(true);
+    void (async () => {
+      // Let the selected header paint before accessing the full payload.
+      await yieldHistoryCardWork();
+      if (!active || !isIncrementalJournalScopeCurrent(scope)) return;
+      const hydrated = await hydrateSavedEntry(selectedHistoryEntry);
+      if (active && isIncrementalJournalScopeCurrent(scope)) setExpandedHistoryEntry(hydrated);
+    })().catch(() => {}).finally(() => { if (active) setExpandedHistoryLoading(false); });
+    return () => { active = false; };
+  }, [selectedHistoryEntry]);
 
   useEffect(() => {
     const el = historyLoadMoreRef.current;
@@ -5296,7 +5379,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          setVisibleCount((count) => Math.min(filtered.length, count + 18));
+          setVisibleCount((count) => Math.min(filtered.length, count + HISTORY_COMPACT_BATCH));
         }
       },
       { rootMargin: "500px 0px" },
@@ -6405,7 +6488,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
       )}
 
       </section>
-      <div className={`mss-history-list${tab !== "inbox" && filtered.length > 0 ? " mss-history-list-matches" : ""}`} style={S.list}>
+      <div className={`mss-history-list${tab !== "inbox" && filtered.length > 0 ? " mss-history-list-matches" : ""}`} style={{ ...S.list, ...(tab !== "inbox" ? { gap: 6, marginTop: 10 } : {}) }}>
         {tab === "competitions" && !competitionSelection ? <div style={{display:"grid",gap:8}}>{competitionGroups.length?competitionGroups.map(g=><button type="button" key={g.id} onClick={()=>setCompetitionSelection(g.id)} style={{...S.filterBtn(false),padding:14,textAlign:"left",width:"100%"}}>🏆 {g.name} · {g.historyIds.size} partie(s) →</button>):<div>Aucune partie de compétition disponible.</div>}</div> : tab === "inbox" ? (
           <div>
             {inboxLoading ? (
@@ -6503,8 +6586,9 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                     <div
                       key={`history-skeleton-${index}`}
                       style={{
-                        ...sportCardStyle(theme.primary),
-                        minHeight: 132,
+                        ...S.card,
+                        boxShadow: "none",
+                        minHeight: 56,
                         opacity: 0.58 - index * 0.08,
                         display: "grid",
                         alignContent: "center",
@@ -6522,7 +6606,17 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
               )
 	          ) : (
               <>
-	            {visibleFiltered.map((e) => {
+	            {visibleFiltered.map((row, index) => {
+              const summary = compactSummaries[index];
+              const expanded = expandedHistoryKey === summary.key;
+              return (
+                <div key={summary.key} className="mss-history-compact-item">
+                  <HistoryCompactRow summary={summary} expanded={expanded} onToggle={toggleHistoryCard} lang={lang} />
+                  {expanded ? (
+                    <div className="mss-history-expanded-card">
+                      {expandedHistoryLoading && <div role="status" className="mss-history-detail-loading">{lang === "fr" ? "Chargement de la partie…" : "Loading match…"}</div>}
+                      {(() => {
+            const e = expandedHistoryEntry && historyCompactKey(expandedHistoryEntry) === summary.key ? expandedHistoryEntry : row;
             const inProg = statusOf(e) === "in_progress";
             // TOP 10 / MORPION: completed games may be inspected on their original
             // scoreboard, but their state is always read-only.
@@ -6530,8 +6624,9 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
             const quickParty = isQuickPartyRecord(e);
             const quickParticipants = quickParty ? quickPartyParticipants(e) : [];
             const key = e.matchId || e.id || matchLink(e);
-            const historyVisits = !inProg && isX01HistoryRecord(e) ? buildX01HistoryVisits(e) : [];
-            const historyPlayersById = buildHistoryPlayersById(e, store);
+            const canShowVisits = !inProg && isX01HistoryRecord(e);
+            const historyVisits = expandedHistoryVisits && canShowVisits ? buildX01HistoryVisits(e) : [];
+            const historyPlayersById = expandedHistoryVisits && canShowVisits ? buildHistoryPlayersById(e, store) : {};
             const historyHideDartDetails = isVisitScoreHistoryRecord(e) || historyVisits.some(isVisitScoreHistoryVisit);
 
             return (
@@ -6637,16 +6732,12 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
 
                 <div style={{ marginTop: 12, position: "relative", zIndex: 20, display: "grid", gap: 8, width: "100%", maxWidth: "100%" }}>
                   {inProg ? <HistoryLiveConflictNotice id={String(e.id || "")} /> : null}
-                  <div style={{ display: "grid", gridTemplateColumns: quickParty ? "repeat(2, minmax(0,1fr))" : "minmax(0,1fr)", gap: 7, minWidth: 0 }}>
+                  {inProg || quickParty ? <div style={{ display: "grid", gridTemplateColumns: inProg && quickParty ? "repeat(2, minmax(0,1fr))" : "minmax(0,1fr)", gap: 7, minWidth: 0 }}>
                     {inProg ? (
                       <button type="button" style={{ ...S.primaryAction, maxWidth: "none", width: "100%", minHeight: 40 }} onClick={(event) => { event.stopPropagation(); void goResume(e, false); }}>
                         <Icon.Play /> REPRENDRE
                       </button>
-                    ) : (
-                      <button type="button" style={{ ...S.primaryAction, maxWidth: "none", width: "100%", minHeight: 40 }} onClick={(event) => { event.stopPropagation(); void goStats(e); }}>
-                        <Icon.Eye /> VOIR STATS
-                      </button>
-                    )}
+                    ) : null}
 
                     {quickParty ? (
                       <button
@@ -6657,31 +6748,26 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                         ASSOCIER PROFILS {Object.keys(quickPartyProfileLinks(e)).length}/{quickParticipants.length}
                       </button>
                     ) : null}
+                  </div> : null}
+
+                  <div className="mss-history-main-actions">
+                    <button type="button" onClick={() => void goStats(e)}><Icon.Eye /><span>{lang === "fr" ? "Détails" : "Details"}</span></button>
+                    <button type="button" onClick={() => void handleShare(e)}><Icon.Share /><span>{lang === "fr" ? "Partager" : "Share"}</span></button>
+                    <button type="button" className="mss-history-delete-action" onClick={() => void handleDelete(row)}><Icon.Trash /><span>{lang === "fr" ? "Supprimer" : "Delete"}</span></button>
                   </div>
-
-                  {inProg ? (
-                    <button type="button" style={{ ...S.primaryAction, maxWidth: "none", width: "100%", minHeight: 36, opacity: .88 }} onClick={(event) => { event.stopPropagation(); void goStats(e); }}>
-                      <Icon.Eye /> STATS ACTUELLES
-                    </button>
-                  ) : null}
-
-                  <div style={{ display: "grid", gridTemplateColumns: `repeat(${canPreview ? 5 : 4}, minmax(0,1fr))`, gap: 7, width: "100%", minWidth: 0 }}>
+                  <button type="button" className="mss-history-more-action" aria-expanded={expandedHistoryTools} onClick={() => setExpandedHistoryTools(v => !v)}>{lang === "fr" ? "Autres actions" : "More actions"} {expandedHistoryTools ? "⌃" : "⌄"}</button>
+                  {expandedHistoryTools ? <>
+                  <div style={{ display: "grid", gridTemplateColumns: `repeat(${canPreview ? 3 : 2}, minmax(0,1fr))`, gap: 7, width: "100%", minWidth: 0 }}>
                     {canPreview ? (
                       <button type="button" style={{ ...S.iconBtn, width: "100%" }} onClick={(event) => { event.stopPropagation(); void goResume(e, true); }} title="Aperçu sans reprendre">
                         <Icon.Eye />
                       </button>
                     ) : null}
-                    <button type="button" style={{ ...S.iconBtn, width: "100%" }} onClick={(event) => { event.stopPropagation(); void handleShare(e); }} title="Partager le vrai fichier de partie">
-                      <Icon.Share />
-                    </button>
                     <button type="button" style={{ ...S.iconBtn, width: "100%" }} onClick={(event) => { event.stopPropagation(); void handleExportMatchFile(e); }} title="Enregistrer le fichier dans Téléchargements">
                       <Icon.Export />
                     </button>
                     <button type="button" style={{ ...S.iconBtn, width: "100%" }} onClick={(event) => { event.stopPropagation(); void handleSendToFriend(e); }} title="Envoyer directement à un ami">
                       <Icon.Send />
-                    </button>
-                    <button type="button" style={{ ...S.iconBtn, ...S.iconDanger, width: "100%" }} onClick={(event) => { event.stopPropagation(); void handleDelete(e); }} title="Supprimer">
-                      <Icon.Trash />
                     </button>
                   </div>
                   {!inProg && (
@@ -6700,19 +6786,26 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                       />
                     </div>
                   )}
+                  </> : null}
                 </div>
 
-                {historyVisits.length > 0 ? (
+                {canShowVisits ? <button type="button" className="mss-history-more-action" aria-expanded={expandedHistoryVisits} onClick={() => setExpandedHistoryVisits(v => !v)}>{lang === "fr" ? "Historique des volées / scores" : "Visit / score history"} {expandedHistoryVisits ? "⌃" : "⌄"}</button> : null}
+                {expandedHistoryVisits && canShowVisits ? (historyVisits.length > 0 ? (
                   <HistoryX01VisitsBlock visits={historyVisits} playersById={historyPlayersById} hideDartDetails={historyHideDartDetails} />
-                ) : null}
+                ) : <div className="mss-history-detail-loading">{lang === "fr" ? "Aucune volée détaillée disponible." : "No detailed visits available."}</div>) : null}
               </ScaledCard>
             );
+                      })()}
+                    </div>
+                  ) : null}
+                </div>
+              );
 	            })}
                 {visibleCount < filtered.length ? (
                   <button
                     ref={historyLoadMoreRef}
                     type="button"
-                    onClick={() => setVisibleCount((count) => Math.min(filtered.length, count + 18))}
+                    onClick={() => setVisibleCount((count) => Math.min(filtered.length, count + HISTORY_COMPACT_BATCH))}
                     style={{
                       width: "100%",
                       padding: "14px 8px 20px",

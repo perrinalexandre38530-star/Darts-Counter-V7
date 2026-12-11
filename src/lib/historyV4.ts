@@ -636,7 +636,12 @@ export async function restoreHistoryV4Additive(rows: Record<string, any>, owner:
         const active = !!header && !index?.deleted && !tombstone;
         // Do not regress a local match. Repair missing/corrupt payloads only.
         const currentPayload = decodePayload(payload?.payloadCompressed);
-        if (active && currentPayload && typeof currentPayload === "object" && (isFinished(header) || !isFinished(row))) return;
+        const currentPartial = !!(header?.historyArchiveDetail || currentPayload?.historyArchiveDetail);
+        const incomingPartial = !!row.historyArchiveDetail;
+        // A genuine complete local match always wins. A reconstructed archive
+        // representation can later be upgraded from a verified complete revision.
+        const safeUpgrade = currentPartial && !incomingPartial && toTs(row.updatedAt) >= toTs(header?.updatedAt);
+        if (active && currentPayload && typeof currentPayload === "object" && (isFinished(header) || !isFinished(row)) && !safeUpgrade) return;
         const incomingPayload = decodePayload(row.payloadCompressed);
         if (!incomingPayload || typeof incomingPayload !== "object") throw new Error(`Partie ${id} : contenu de sauvegarde absent ou illisible.`);
         // If a header already exists, retain a finished local state over a draft.
