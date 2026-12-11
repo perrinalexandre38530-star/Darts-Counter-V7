@@ -65,6 +65,11 @@ import FootballHistoryScoreBlock from "../components/history/FootballHistoryScor
 import CapitalHistoryMatchDetail from "../components/history/CapitalHistoryMatchDetail";
 import tickerHistoriqueFr from "../assets/tickers/ticker_historique.png";
 import tickerHistoryEn from "../assets/tickers/ticker_history.png";
+import tickerCricket from "../assets/tickers/ticker_cricket.webp";
+import tickerSpider from "../assets/tickers/ticker_spider.webp";
+import tickerTrainingX01 from "../assets/tickers/ticker_training_x01.webp";
+import tickerFootballFr from "../assets/tickers/ticker_tossit_football_pitch_fr.webp";
+import tickerFootballEn from "../assets/tickers/ticker_tossit_football_pitch_en.webp";
 
 
 /* ---------- Icônes ---------- */
@@ -3831,17 +3836,39 @@ function historyCompactKey(entry: SavedEntry): string {
   return String(entry.matchId || entry.id || matchLink(entry) || "");
 }
 
-function historyCompactSummary(entry: SavedEntry) {
+function compactTickerBackground(entry: SavedEntry, lang: string) {
+  const mode = String(baseMode(entry) || "").toLowerCase();
+  if (mode.includes("football")) return lang === "fr" ? tickerFootballFr : tickerFootballEn;
+  if (mode.includes("cricket") || mode.includes("enculette") || mode.includes("cutthroat") || mode.includes("vache")) return tickerCricket;
+  if (mode.includes("spider")) return tickerSpider;
+  if ((mode.includes("training") && mode.includes("x01")) || mode === "training_x01" || mode === "training-x01") return tickerTrainingX01;
+  const sportKey = inferSportKey(entry);
+  if (sportKey === "babyfoot") return logoBabyfoot;
+  if (sportKey === "petanque") return logoPetanque;
+  if (sportKey === "pingpong") return logoPingPong;
+  if (sportKey === "darts") return logoDarts;
+  return null;
+}
+
+function historyCompactSummary(entry: SavedEntry, store: Store, lang: string) {
   const roster = isQuickPartyRecord(entry) ? quickPartyParticipants(entry) : getAllEntryPlayers(entry);
   const count = roster.length || [entry.playersCount, entry.summary?.playersCount, entry.payload?.config?.players?.length, entry.players?.length]
     .map(Number).find(n => Number.isInteger(n) && n > 0) || 0;
   const playedAt = historyPlayedAt(entry);
+  const avatars = roster.slice(0, 3).map((player: any, index: number) => {
+    const name = getName(player) || `Joueur ${index + 1}`;
+    const id = getId(player) || `${historyCompactKey(entry)}-${index}`;
+    const url = getAvatarUrl(store, player) || (player && typeof player === "object" ? String(player.avatarDataUrl || player.avatarUrl || player.avatar || "") : "") || makeAvatarPlaceholderDataUrl(name, id);
+    return { id, name, url };
+  });
   return {
     key: historyCompactKey(entry),
     mode: modeLabel(entry) || "—",
     color: getModeColor(entry),
     players: count,
     date: playedAt > 0 && Number.isFinite(new Date(playedAt).getTime()) ? new Date(playedAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "—",
+    avatars,
+    backgroundUrl: compactTickerBackground(entry, lang),
   };
 }
 
@@ -3852,11 +3879,29 @@ const HistoryCompactRow = React.memo(function HistoryCompactRow({ summary, expan
 }) {
   const fr = lang === "fr";
   const playersLabel = summary.players ? `${summary.players} ${fr ? (summary.players === 1 ? "joueur" : "joueurs") : (summary.players === 1 ? "player" : "players")}` : (fr ? "Joueurs : —" : "Players: —");
+  const rowStyle: React.CSSProperties = {
+    ["--mss-history-mode-color" as any]: summary.color,
+    ...(summary.backgroundUrl ? {
+      backgroundImage: `linear-gradient(90deg, rgba(6,10,20,.93) 0%, rgba(6,10,20,.88) 54%, rgba(6,10,20,.92) 100%), url(${summary.backgroundUrl})`,
+      backgroundPosition: "center",
+      backgroundRepeat: "no-repeat",
+      backgroundSize: "cover",
+    } : null),
+  } as React.CSSProperties;
   return (
     <button type="button" className="mss-history-compact-row" aria-expanded={expanded} title={summary.mode}
-      onClick={() => onToggle(summary.key)} style={{ "--mss-history-mode-color": summary.color } as React.CSSProperties}>
-      <span className="mss-history-compact-mode">{summary.mode}</span>
-      <span className="mss-history-compact-meta"><span>{playersLabel}</span><span>{summary.date}</span></span>
+      onClick={() => onToggle(summary.key)} style={rowStyle}>
+      <span className="mss-history-compact-main">
+        <span className="mss-history-compact-mode">{summary.mode}</span>
+        <span className="mss-history-compact-meta"><span>{playersLabel}</span><span>{summary.date}</span></span>
+      </span>
+      <span className="mss-history-compact-avatars" aria-label={fr ? "Joueurs concernés" : "Players involved"}>
+        {summary.avatars.map((avatar, index) => (
+          <span key={`${avatar.id}-${index}`} className="mss-history-compact-avatar-wrap" title={avatar.name}>
+            <img className="mss-history-compact-avatar" src={avatar.url} alt={avatar.name} loading="lazy" decoding="async" />
+          </span>
+        ))}
+      </span>
       <span className="mss-history-compact-chevron" aria-hidden="true">{expanded ? "⌃" : "⌄"}</span>
     </button>
   );
@@ -3892,7 +3937,7 @@ export default function HistoryPage({
   }, []);
 
   const [sub, setSub] = useState<RangeKey>("all");
-  const [allSports, setAllSports] = useState(true);
+  const [allSports] = useState(false);
   const [gameFilter, setGameFilter] = useState<GameFilterKey>("all");
   const [playerFilter, setPlayerFilter] = useState<PlayerFilterKey>("all");
   const [cargoParticipantFilter, setCargoParticipantFilter] = useState<CargoParticipantFilter>("all");
@@ -5286,7 +5331,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
 
   const gameOptions = useMemo(() => {
     const configured = allSports ? [...new Map(Object.values(SPORT_GAME_FILTERS).flat().map(g => [g.key, g])).values()] : (SPORT_GAME_FILTERS[sport] || []);
-    const present = new Set(sportFilterOptionsSource.map((e) => inferGameFilterKey(e, (allSports ? inferSportKey(e) : sport) as SportId)).filter(Boolean));
+    const present = new Set(sportFilterOptionsSource.map((e) => inferGameFilterKey(e, sport as SportId)).filter(Boolean));
     const base = configured.filter((g) => present.has(g.key));
     const configuredKeys = new Set(configured.map((g) => g.key));
     const unknowns = [...present].filter((key) => key && key !== "unknown" && !configuredKeys.has(key));
@@ -5316,7 +5361,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
     return rawAllItems
       .filter(e => allSports || inferSportKey(e) === sport)
       .filter(e => inRange(historyPlayedAt(e), sub, now))
-      .filter(e => gameFilter === "all" || inferGameFilterKey(e, (allSports ? inferSportKey(e) : sport) as SportId) === gameFilter)
+      .filter(e => gameFilter === "all" || inferGameFilterKey(e, sport as SportId) === gameFilter)
       .filter(e => cargoParticipantFilter === "all" || !isCargoEntry(e) || cargoParticipantKind(e) === cargoParticipantFilter)
       .filter(e => entryHasPlayer(e, playerFilter));
   }, [rawAllItems, filterDay, sub, gameFilter, cargoParticipantFilter, playerFilter, sport, allSports]);
@@ -5337,7 +5382,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
   const effectivePageSize = tab === "inbox" ? 1 : rowsPerPage;
   const pageWindow = historyPageWindow(totalPaged, historyPage, effectivePageSize);
   const visibleFiltered = useMemo(() => filtered.slice(pageWindow.start, pageWindow.end), [filtered, pageWindow.start, pageWindow.end]);
-  const compactSummaries = useMemo(() => visibleFiltered.map(historyCompactSummary), [visibleFiltered]);
+  const compactSummaries = useMemo(() => visibleFiltered.map(entry => historyCompactSummary(entry, storeRef.current, lang)), [visibleFiltered, lang]);
   const selectedHistoryEntry = useMemo(() => expandedHistoryKey === null ? null : visibleFiltered.find(entry => historyCompactKey(entry) === expandedHistoryKey) || null, [visibleFiltered, expandedHistoryKey]);
 
   useEffect(() => {
@@ -6292,10 +6337,6 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
 
       <div className="mss-history-workspace">
       <section className="mss-history-controls">
-      <div className="mss-history-sport-scope">
-        <button type="button" style={S.filterChip(allSports, theme.primary)} onClick={() => setAllSports(true)}>Tous les sports</button>
-        <button type="button" style={S.filterChip(!allSports, theme.primary)} onClick={() => setAllSports(false)}>Sport actif</button>
-      </div>
       <div className="mss-history-kpis">
         {([
           ["all", "Toutes", "Toutes", kpiCounts.all, theme.primary],
@@ -6395,7 +6436,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                         Tous les jeux <span style={S.chipCount}>{sportFilterOptionsSource.length}</span>
                       </button>
                       {gameOptions.map((g) => {
-                        const n = sportFilterOptionsSource.filter((e) => inferGameFilterKey(e, (allSports ? inferSportKey(e) : sport) as SportId) === g.key).length;
+                        const n = sportFilterOptionsSource.filter((e) => inferGameFilterKey(e, sport as SportId) === g.key).length;
                         return (
                           <button
                             type="button"
