@@ -314,32 +314,15 @@ function _histTime(rec: any): number {
 }
 
 function _isLikelyStaleX01InProgress(finished: any, candidate: any): boolean {
-  try {
-    if (!finished || !candidate) return false;
-    if (String(candidate?.id ?? candidate?.matchId ?? "") === String(finished?.id ?? finished?.matchId ?? "")) return false;
-    if (inferHistoryStatus(candidate) !== "in_progress") return false;
-    if (inferHistoryStatus(finished) !== "finished") return false;
-
-    const fMode = _histMode(finished);
-    const cMode = _histMode(candidate);
-    if (fMode && cMode && fMode !== cMode && !(fMode.includes("x01") && cMode.includes("x01"))) return false;
-
-    const fp = _histPlayersKey(finished);
-    const cp = _histPlayersKey(candidate);
-    if (!fp || !cp || fp !== cp) return false;
-
-    const fs = _histStartScore(finished);
-    const cs = _histStartScore(candidate);
-    if (fs && cs && fs !== cs) return false;
-
-    const ft = _histTime(finished);
-    const ct = _histTime(candidate);
-    if (ft && ct && Math.abs(ft - ct) > 15 * 60 * 1000) return false;
-
-    return true;
-  } catch {
-    return false;
-  }
+  // Distinct games can have identical players, rules and nearly identical dates.
+  // Never hide or tombstone a distinct canonical match on that basis.
+  const finishedStorageId = String(finished?.id || "").trim();
+  const candidateStorageId = String(candidate?.id || "").trim();
+  const finishedMatchId = String(finished?.matchId || "").trim();
+  const candidateMatchId = String(candidate?.matchId || "").trim();
+  return !!finishedStorageId && !!candidateStorageId && finishedStorageId !== candidateStorageId &&
+    !!finishedMatchId && finishedMatchId === candidateMatchId &&
+    inferHistoryStatus(finished) === "finished" && inferHistoryStatus(candidate) === "in_progress";
 }
 
 function _histStaleKey(rec: any): string {

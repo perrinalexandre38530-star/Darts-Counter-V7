@@ -3875,6 +3875,7 @@ export default function HistoryPage({
   }, []);
 
   const [sub, setSub] = useState<RangeKey>("all");
+  const [allSports, setAllSports] = useState(true);
   const [gameFilter, setGameFilter] = useState<GameFilterKey>("all");
   const [playerFilter, setPlayerFilter] = useState<PlayerFilterKey>("all");
   const [cargoParticipantFilter, setCargoParticipantFilter] = useState<CargoParticipantFilter>("all");
@@ -4012,7 +4013,7 @@ export default function HistoryPage({
     setGameFilter("all");
     setPlayerFilter("all");
     setFilterOpen(false);
-  }, [sport]);
+  }, [sport, allSports]);
 
   useEffect(() => {
     loadHistory().catch(() => {});
@@ -5225,14 +5226,14 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
   const competitionIds=useMemo(()=>new Set(competitionGroups.flatMap(g=>[...g.historyIds])),[competitionGroups]);
   const competitionItems=useMemo(()=>rawAllItems.filter(e=>competitionGroups.find(g=>g.id===competitionSelection)?.historyIds.has(String(e.id))),[rawAllItems,competitionGroups,competitionSelection]);
   const quickItems = useMemo(() => rawAllItems.filter((e) => isQuickPartyRecord(e) && !competitionIds.has(String(e.id))), [rawAllItems,competitionIds]);
-  // Les onglets classiques restent distincts ; TOUTES inclut toutes les catégories.
+  // Les catégories et les statuts sont deux dimensions indépendantes.
   const allItems = useMemo(() => rawAllItems.filter((e) => !isQuickPartyRecord(e) && !competitionIds.has(String(e.id))), [rawAllItems,competitionIds]);
 
   const { done, running } = useMemo(() => {
-    const fins = allItems.filter((e) => statusOf(e) === "finished");
-    const inprog = allItems.filter((e) => statusOf(e) !== "finished");
+    const fins = rawAllItems.filter((e) => statusOf(e) === "finished");
+    const inprog = rawAllItems.filter((e) => statusOf(e) !== "finished");
     return { done: dedupe(fins), running: dedupe(inprog) };
-  }, [allItems]);
+  }, [rawAllItems]);
 
   const inboxCount = (inboxLocal?.length || 0) + (inboxCloud?.length || 0);
 
@@ -5242,12 +5243,12 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
   );
 
   const sportSource = useMemo(() => {
-    return source.filter((e) => inferSportKey(e) === sport || sport === "darts" && inferSportKey(e) === "darts");
-  }, [source, sport]);
+    return allSports ? source : source.filter((e) => inferSportKey(e) === sport);
+  }, [source, sport, allSports]);
 
   const gameOptions = useMemo(() => {
-    const configured = SPORT_GAME_FILTERS[sport] || [];
-    const present = new Set(sportSource.map((e) => inferGameFilterKey(e, sport)).filter(Boolean));
+    const configured = allSports ? [...new Map(Object.values(SPORT_GAME_FILTERS).flat().map(g => [g.key, g])).values()] : (SPORT_GAME_FILTERS[sport] || []);
+    const present = new Set(sportSource.map((e) => inferGameFilterKey(e, (allSports ? inferSportKey(e) : sport) as SportId)).filter(Boolean));
     const base = configured.filter((g) => present.has(g.key));
     const configuredKeys = new Set(configured.map((g) => g.key));
     const unknowns = [...present].filter((key) => key && key !== "unknown" && !configuredKeys.has(key));
@@ -5255,7 +5256,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
       ...base,
       ...unknowns.map((key) => ({ key, label: key.toUpperCase(), aliases: [key] })),
     ];
-  }, [sportSource, sport]);
+  }, [sportSource, sport, allSports]);
 
   const playerOptions = useMemo(() => getKnownPlayers(storeRef.current, sportSource), [sportSource]);
 
@@ -5274,15 +5275,15 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
   const filtered = useMemo(() => {
     return sportSource
       .filter((e) => inRange(historyPlayedAt(e), sub))
-      .filter((e) => gameFilter === "all" || inferGameFilterKey(e, sport) === gameFilter)
+      .filter((e) => gameFilter === "all" || inferGameFilterKey(e, (allSports ? inferSportKey(e) : sport) as SportId) === gameFilter)
       .filter((e) => cargoParticipantFilter === "all" || !isCargoEntry(e) ? true : cargoParticipantKind(e) === cargoParticipantFilter)
       .filter((e) => entryHasPlayer(e, playerFilter));
-  }, [sportSource, sub, gameFilter, cargoParticipantFilter, playerFilter, sport]);
+  }, [sportSource, sub, gameFilter, cargoParticipantFilter, playerFilter, sport, allSports]);
 
   // Rendu progressif : évite de construire 200 à 400 cartes lourdes au premier paint.
   useEffect(() => {
     setVisibleCount(18);
-  }, [tab, sub, gameFilter, cargoParticipantFilter, playerFilter, sport]);
+  }, [tab, sub, gameFilter, cargoParticipantFilter, playerFilter, sport, allSports]);
 
   const visibleFiltered = useMemo(
     () => filtered.slice(0, Math.max(18, visibleCount)),
@@ -6183,9 +6184,13 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
 
       <div className="mss-history-workspace">
       <section className="mss-history-controls">
-      <div style={{ fontSize: 11, opacity: .8, padding: "4px 8px" }}>TOTAL HISTORIQUE JOUÉ : {rawAllItems.length} · {allItems.length} classiques · {quickItems.length} rapides · {competitionIds.size} de compétition · {tab === "inbox" ? inboxCount : filtered.length} selon les filtres actifs</div>
+      <div style={{ fontSize: 11, opacity: .8, padding: "4px 8px" }}>TOTAL HISTORIQUE JOUÉ (tous sports) : {rawAllItems.length} · {allItems.length} classiques · {quickItems.length} rapides · {competitionIds.size} de compétition · {tab === "inbox" ? inboxCount : filtered.length} affichées (filtres actifs)</div>
+      <div style={{ display: "flex", gap: 6, padding: "2px 8px" }}>
+        <button type="button" style={S.filterChip(allSports, theme.primary)} onClick={() => setAllSports(true)}>Tous les sports</button>
+        <button type="button" style={S.filterChip(!allSports, theme.primary)} onClick={() => setAllSports(false)}>Sport actif</button>
+      </div>
       <ScaledKpiRow baseStyle={{ ...S.kpiRow, marginTop: showTopTicker ? 8 : 0 }}> 
-        <div style={S.kpiCard(tab === "all", theme.primary)} onClick={() => { setTab("all"); setSub("all"); setGameFilter("all"); setPlayerFilter("all"); setCargoParticipantFilter("all"); }}>
+        <div style={S.kpiCard(tab === "all", theme.primary)} onClick={() => { setTab("all"); setAllSports(true); setSub("all"); setGameFilter("all"); setPlayerFilter("all"); setCargoParticipantFilter("all"); }}>
           <div style={S.kpiLabel}>Toutes</div>
           <div style={S.kpiValue}>{rawAllItems.length}</div>
         </div>
@@ -6205,7 +6210,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
           <div style={{ ...S.kpiValue, color: "#52f5b2" }}>{quickItems.length}</div>
         </div>
 
-        <div style={S.kpiCard(tab === "competitions", "#e887b7")} onClick={()=>{setCompetitionSelection("");setTab("competitions");}}><div style={S.kpiLabel}>Compétitions</div><div style={S.kpiValue}>{competitionGroups.length}</div></div>
+        <div style={S.kpiCard(tab === "competitions", "#e887b7")} onClick={()=>{setCompetitionSelection("");setTab("competitions");}}><div style={S.kpiLabel}>Compétitions</div><div style={S.kpiValue}>{competitionIds.size}</div></div>
         <div style={S.kpiCard(tab === "inbox", theme.primary)} onClick={() => setTab("inbox")}>
           <div style={S.kpiLabel}>Reçues</div>
           <div style={S.kpiValue}>{inboxCount}</div>
@@ -6294,7 +6299,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                         Tous les jeux <span style={S.chipCount}>{sportSource.length}</span>
                       </button>
                       {gameOptions.map((g) => {
-                        const n = sportSource.filter((e) => inferGameFilterKey(e, sport) === g.key).length;
+                        const n = sportSource.filter((e) => inferGameFilterKey(e, (allSports ? inferSportKey(e) : sport) as SportId) === g.key).length;
                         return (
                           <button
                             type="button"
@@ -6550,6 +6555,11 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                       {modeLabel(e)}
                     </span>
 
+                    {(e as any).historyArchiveDetail ? (
+                      <span title="Données originales conservées dans le format compact ou le checkpoint. Le détail complet peut manquer." style={{ padding: "4px 10px", borderRadius: 999, fontSize: 10, border: "1px solid #d6a64a", color: "#f6d28a" }}>
+                        {(e as any).historyArchiveDetail === "checkpoint" ? "REPRISE ARCHIVÉE" : "ARCHIVE COMPACTE"}
+                      </span>
+                    ) : null}
                     {quickParty ? (
                       <span style={{ padding: "4px 10px", borderRadius: 999, fontSize: 10, fontWeight: 950, background: "rgba(82,245,178,.10)", border: "1px solid rgba(82,245,178,.7)", color: "#baffdf" }}>
                         ⚡ PARTIE RAPIDE

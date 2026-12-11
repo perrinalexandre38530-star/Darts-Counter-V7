@@ -499,7 +499,7 @@ function historyRowsExactlyEqual(a: any, b: any): boolean {
 
 /** Administrative tournament scores are not played matches. Keep the source
  * archive untouched; use the same inventory for import and final verification. */
-export function prepareIncidentHistoryRows(dump: Pick<HistoryDumpV1, "rows" | "tombstones">) {
+export function prepareIncidentHistoryRows(dump: Pick<HistoryDumpV1, "rows" | "tombstones">, options?: { fullDetailOnly?: boolean }) {
   const rows: Record<string, SavedMatch> = Object.create(null);
   const excludedAdministrativeIds: string[] = [];
   const unreadableHistoryIds: string[] = [];
@@ -514,6 +514,10 @@ export function prepareIncidentHistoryRows(dump: Pick<HistoryDumpV1, "rows" | "t
     // the existing competition policy explicitly preserves actual Match Connect games.
     let compressed = typeof row?.payloadCompressed === "string" ? row.payloadCompressed : "";
     let payload = decodeHistoryPayloadCompressed(compressed);
+    if (options?.fullDetailOnly && (row.historyArchiveDetail || payload?.historyArchiveDetail)) {
+      unreadableHistoryIds.push(id);
+      continue;
+    }
     // Older backups may contain an uncompressed payload alongside a broken
     // compressed field. Use the actual payload, never synthesize from summary.
     const inline = validPayload(row?.payload) ? row.payload : decodeHistoryPayloadCompressed(row?.payload);
@@ -525,6 +529,42 @@ export function prepareIncidentHistoryRows(dump: Pick<HistoryDumpV1, "rows" | "t
         isNonPlayedCompetitionHistory({ ...normalized, payload: payload || row?.payload })) {
       excludedAdministrativeIds.push(id);
       continue;
+    }
+    // A compact match is a deliberately persisted second representation, not a
+    // synthetic score. Older V4 exports can have an EMPTY details store while
+    // the header still contains the original compact match or live checkpoint.
+    // Preserve those representations exactly, under an explicit provenance flag.
+    if (!validPayload(payload) && !options?.fullDetailOnly) {
+      const compact = row.compact;
+      const resume = row.resume;
+      const live = resume?.livePayload;
+      const isFinished = ["finished", "done", "ended", "complete", "completed", "match_end"].includes(String(row.status || "").toLowerCase());
+      const compactValid = isFinished && compact?.__compact === "match.v1" && compact.v === 1 &&
+        String(compact.id || "") === id && compact.st === "f" && typeof compact.m === "string" &&
+        Array.isArray(compact.p) && compact.p.length > 0 && compact.p.every((p: any) => typeof p === "string" && p.length > 0) &&
+        Array.isArray(compact.ps) && compact.ps.length > 0;
+      const checkpointValid = !isFinished && String(row.status) === "in_progress" && validPayload(live) && validPayload(resume?.config) &&
+        (Array.isArray(live.darts) || validPayload(live.state) || validPayload(live.stateSnapshot));
+      if (compactValid || checkpointValid) {
+        const provenance = compactValid ? "compact" : "checkpoint";
+        // Copy only fields actually stored in the archive; never infer a throw,
+        // score, player, timestamp or winner. Keep the compact codec intact.
+        const recovered: any = checkpointValid ? { ...live } : {};
+        for (const field of ["kind", "mode", "sport", "game", "status", "matchId", "resumeId", "players", "summary", "winnerId", "quickParty", "partyMode", "profileStatsDeferred", "temporaryParticipants", "teams", "visitHistory", "visitsHistory", "visits", "events", "dartLog", "telemetry", "__legStats", "legDetails", "legSummaries", "finalScores", "remainingScores", "scores", "legs", "matchFormat", "meta", "config"]) {
+          if (recovered[field] === undefined && row[field] !== undefined) recovered[field] = row[field];
+        }
+        if (validPayload(resume)) {
+          recovered.resume = resume;
+          for (const field of ["config", "state", "darts", "visitHistory", "visitsHistory", "__legStats"]) {
+            if (recovered[field] === undefined && resume[field] !== undefined) recovered[field] = resume[field];
+          }
+        }
+        if (compactValid) recovered.compact = compact;
+        recovered.historyArchiveDetail = provenance;
+        compressed = encodeHistoryPayloadCompressed(recovered);
+        payload = recovered;
+        (normalized as any).historyArchiveDetail = provenance;
+      }
     }
     if (!validPayload(payload)) {
       unreadableHistoryIds.push(id);

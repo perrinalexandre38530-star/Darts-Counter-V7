@@ -762,6 +762,8 @@ function normalizeSummary(raw: Partial<VaultSummary> | undefined | null): VaultS
     unreadableHistoryIds: Array.isArray(s.unreadableHistoryIds) ? s.unreadableHistoryIds.map(String) : [],
     recoveredHistoryIds: Array.isArray(s.recoveredHistoryIds) ? s.recoveredHistoryIds.map(String) : [],
     verifiedHistorySourceCount: s.verifiedHistorySourceCount == null ? undefined : n(s.verifiedHistorySourceCount),
+    archivedCompactCount: n(s.archivedCompactCount),
+    archivedCheckpointCount: n(s.archivedCheckpointCount),
     statsMatches: rawStatsMatches,
     statsBlocks: rawStatsMatches,
     mediaRefs: n(s.mediaRefs),
@@ -2748,7 +2750,7 @@ export default function StorageVaultPage({ go }: Props) {
     title?: string,
     options?: { cloudCopyOnly?: boolean; sourceDestination?: string }
   ) => {
-    const snapshot = normalizeCloudPayload(unwrapSnapshotEnvelope(payload));
+    const snapshot = normalizeCloudPayload(unwrapSnapshotEnvelope(normalizeCloudPayload(payload)));
     const isBackupV1 = looksLikeCloudBackupV1(snapshot);
     if (!looksLikeCloudSnapshot(snapshot) && !isBackupV1) {
       throw new Error("Ce fichier ne contient pas une sauvegarde Multisports complète exploitable.");
@@ -2867,7 +2869,13 @@ export default function StorageVaultPage({ go }: Props) {
       report(60, "Sécurité locale récente déjà disponible : création redondante évitée.", "prepare");
     } else {
       report(58, "Création de la sécurité locale avant restauration…", "prepare");
-      await createLocalMemorySlot("Sécurité avant restauration", "before-restore").catch(() => null);
+      try {
+        await createLocalMemorySlot("Sécurité avant restauration", "before-restore", (progress, message) => {
+          report(58 + Math.floor(Math.max(0, Math.min(100, progress)) * .05), `Sécurité locale (${Math.round(progress)} %) : ${message}`, "prepare");
+        });
+      } catch (error: any) {
+        throw new Error(`Impossible de créer la sécurité locale avant restauration : ${error?.message || error}. Import annulé.`);
+      }
     }
 
     report(64, legacyMigration
@@ -3066,6 +3074,8 @@ export default function StorageVaultPage({ go }: Props) {
       summary.unreadableHistoryIds = importReport?.unreadableHistoryIds || [];
       summary.recoveredHistoryIds = importReport?.recoveredHistoryIds || [];
       summary.verifiedHistorySourceCount = importReport?.verifiedHistorySourceCount;
+      summary.archivedCompactCount = importReport?.archivedCompactCount || 0;
+      summary.archivedCheckpointCount = importReport?.archivedCheckpointCount || 0;
       summary.matches = actual.length;
       summary.historyRows = actual.length;
     }
@@ -3092,6 +3102,14 @@ export default function StorageVaultPage({ go }: Props) {
         report(94, HISTORY_INCIDENT_LOCAL_ONLY ? "Mode protection : aucun envoi distant après restauration." : legacyMigration
           ? "Migration legacy locale terminée : aucun ancien snapshot n’est repoussé comme nouvelle autorité distante."
           : "Archive NAS déjà présente : aucun renvoi volumineux vers /sync/push.", "finalize");
+      }
+      if (!summary.unreadableHistoryIds?.length && (summary.archivedCompactCount || summary.archivedCheckpointCount)) {
+        const message = `Restauration locale : ${summary.verifiedHistorySourceCount ?? "?"} entrées de l’archive vérifiées, ${summary.matches} parties actives avant filtres. ${summary.archivedCompactCount || 0} au format compact et ${summary.archivedCheckpointCount || 0} états de reprise archivés ; le détail original complet peut manquer. ${summary.excludedAdministrativeHistoryCount || 0} résultats administratifs exclus. Aucun envoi distant.`;
+        setMessage(message);
+        report(100, message, "finalize");
+        finishRestorePerf({ ok: true, count: Number(summary.matches || 0) });
+        try { window.dispatchEvent(new CustomEvent("dc-store-restored", { detail: { reason, provider, summary } })); } catch {}
+        return { summary };
       }
       if (summary.unreadableHistoryIds?.length) {
         const warning = `Récupération partielle : ${summary.verifiedHistorySourceCount ?? "?"} entrée(s) source lisible(s) ; ${summary.matches} ligne(s) actives History V4 sur cet appareil (avant filtres et dédoublonnage). ${summary.unreadableHistoryIds.length} entrée(s) sans détail récupérable dans la sauvegarde : ${summary.unreadableHistoryIds.join(", ")}. ${summary.recoveredHistoryIds?.length || 0} détail(s) retrouvé(s) dans les copies individuelles. Source conservée.`;
@@ -4145,7 +4163,7 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
       successMessage: (result) => {
         const summary = normalizeSummary(result?.summary || entry.summary || {});
         if (summary.unreadableHistoryIds?.length) return `Récupération partielle : ${summary.verifiedHistorySourceCount ?? "?"} entrée(s) source lisible(s) ; ${summary.matches} ligne(s) actives History V4 (avant filtres) ; ${summary.unreadableHistoryIds.length} entrée(s) sans détail récupérable dans la source. ${summary.recoveredHistoryIds?.length || 0} détail(s) retrouvé(s) dans les copies. Voir l’état détaillé.`;
-        return `Restauration terminée : ${summary.matches} ${HISTORY_INCIDENT_LOCAL_ONLY ? "ligne(s) History V4 (avant filtres)" : "partie(s)"} et ${summary.profiles} profil(s) disponibles.${summary.recoveredHistoryIds?.length ? ` ${summary.recoveredHistoryIds.length} détail(s) retrouvé(s) dans les copies individuelles.` : ""}${summary.excludedAdministrativeHistoryCount ? ` ${summary.excludedAdministrativeHistoryCount} résultat(s) administratif(s) non importé(s) dans l’historique joué.` : ""}`;
+        return `Restauration terminée : ${summary.matches} ${HISTORY_INCIDENT_LOCAL_ONLY ? "ligne(s) History V4 (avant filtres)" : "partie(s)"} et ${summary.profiles} profil(s) disponibles.${summary.recoveredHistoryIds?.length ? ` ${summary.recoveredHistoryIds.length} détail(s) retrouvé(s) dans les copies individuelles.` : ""}${summary.archivedCompactCount || summary.archivedCheckpointCount ? ` ${summary.archivedCompactCount || 0} archive(s) compacte(s), ${summary.archivedCheckpointCount || 0} état(s) de reprise (détail original complet non garanti).` : ""}${summary.excludedAdministrativeHistoryCount ? ` ${summary.excludedAdministrativeHistoryCount} résultat(s) administratif(s) non importé(s) dans l’historique joué.` : ""}`;
       },
     }).then((result) => {
       const summary = normalizeSummary(result?.summary || entry.summary || {});
@@ -4153,43 +4171,41 @@ Cette copie sera visible sur les autres appareils connectés au même compte.`))
         setMessage(`Récupération partielle : ${summary.verifiedHistorySourceCount ?? "?"} entrée(s) source lisible(s) ; ${summary.matches} ligne(s) actives History V4 sur cet appareil (avant filtres et dédoublonnage). ${summary.unreadableHistoryIds.length} entrée(s) sans détail récupérable dans la sauvegarde : ${summary.unreadableHistoryIds.join(", ")}. ${summary.recoveredHistoryIds?.length || 0} détail(s) retrouvé(s) dans les copies individuelles. Source conservée.`);
         return;
       }
-      setMessage(`Restauration terminée : ${summary.matches} ${HISTORY_INCIDENT_LOCAL_ONLY ? "ligne(s) History V4 (avant filtres)" : "partie(s)"}, ${summary.profiles} profil(s), ${summary.statsBlocks} stats.${summary.recoveredHistoryIds?.length ? ` ${summary.recoveredHistoryIds.length} détail(s) retrouvé(s) dans les copies individuelles.` : ""}${summary.excludedAdministrativeHistoryCount ? ` ${summary.excludedAdministrativeHistoryCount} résultat(s) administratif(s) hors historique.` : ""}`);
+      setMessage(`Restauration terminée : ${summary.matches} ${HISTORY_INCIDENT_LOCAL_ONLY ? "ligne(s) History V4 (avant filtres)" : "partie(s)"}, ${summary.profiles} profil(s), ${summary.statsBlocks} stats.${summary.recoveredHistoryIds?.length ? ` ${summary.recoveredHistoryIds.length} détail(s) retrouvé(s) dans les copies individuelles.` : ""}${summary.archivedCompactCount || summary.archivedCheckpointCount ? ` ${summary.archivedCompactCount || 0} archive(s) compacte(s), ${summary.archivedCheckpointCount || 0} état(s) de reprise (détail original complet non garanti).` : ""}${summary.excludedAdministrativeHistoryCount ? ` ${summary.excludedAdministrativeHistoryCount} résultat(s) administratif(s) hors historique.` : ""}`);
     }).catch((error: any) => {
       setMessage(`Restauration impossible : ${error?.message || error}`);
     });
   };
 
   const restoreNas = async (entry: SaveEntry) => {
-    const token = await ensureNasTokenFromOnlineRuntime(currentAuthForVault);
-    setAccountScopeId(getVaultCurrentUserId());
-    if (!token) {
-      setMessage("Restauration NAS impossible : token NAS introuvable. Déconnecte/reconnecte-toi au compte NAS.");
-      return;
-    }
-
     const slot = entry.slot as NasSlot;
     const id = String(slot.id || "latest");
-
-    // V130: même pipeline progressif sur Android natif, PWA et navigateur.
-    // Plus aucun POST de promotion bloquant avant l'import local.
     launchNativeRestore(entry, "nas", async (report) => {
-      report(4, `Connexion au NAS pour préparer ${entry.title}…`, "download");
+      const owner = getVaultCurrentUserId();
+      if (!owner) throw new Error("Compte NAS introuvable. Reconnecte-toi.");
+      const assertCurrent = () => {
+        if (getVaultCurrentUserId() !== owner) throw new Error("Le compte a changé pendant la restauration NAS.");
+      };
+      report(4, "Vérification de la session NAS…", "download");
+      const token = await ensureNasTokenFromOnlineRuntime(currentAuthForVault);
+      assertCurrent();
+      setAccountScopeId(getVaultCurrentUserId());
+      if (!token) throw new Error("Session NAS indisponible. Reconnecte-toi au compte NAS.");
+      report(6, "Lecture de l’archive NAS (même transport que l’export JSON)…", "download");
       const finishNasDownloadPerf = beginBackupPerfStep("network", "nas-download", { meta: { slotId: id } });
-      const pulled = await pullNasMemorySlot(id, {
-        summaryHint: normalizeSummary(entry.summary),
-        onProgress: (loadedBytes, totalBytes) => {
-          const ratio = totalBytes > 0 ? Math.min(1, loadedBytes / totalBytes) : 0;
-          const progress = totalBytes > 0 ? 6 + Math.round(ratio * 44) : 12;
-          const sizeText = totalBytes > 0
-            ? `${fmtBytes(loadedBytes)} / ${fmtBytes(totalBytes)}`
-            : fmtBytes(loadedBytes);
-          report(progress, `Téléchargement NAS : ${sizeText}`, "download");
+      const json = await prepareNasArchiveJson(id, {
+        assertCurrent,
+        onProgress: (loaded, total) => {
+          const progress = total > 0 ? 8 + Math.round(Math.min(1, loaded / total) * 42) : 12;
+          report(progress, `Téléchargement NAS : ${fmtBytes(loaded)}${total > 0 ? ` / ${fmtBytes(total)}` : ""}`, "download");
         },
+        onDecode: () => report(51, "Décompression et contrôle du JSON NAS…", "prepare"),
       });
+      assertCurrent();
       finishNasDownloadPerf({ ok: true, count: Number(entry.summary?.matches || 0) });
-      report(52, "Téléchargement NAS terminé. Décompression et import local…", "prepare");
+      report(53, "Archive JSON reçue. Préparation de la restauration locale…", "prepare");
       const result = await restoreSnapshotIntoBrowserAndAccount(
-        pulled.payload,
+        json,
         `restore-nas:${id}`,
         entry.title,
         { skipConfirm: true, background: true, provider: "nas", report, skipAccountSync: true, legacyStrategy: "authoritative", explicitAuthority: true },

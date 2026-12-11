@@ -10,7 +10,7 @@ const ts = (v: any) => Number(v) || Date.parse(String(v || "")) || 0;
 /** A recovery plan is limited to exact IDs from the selected, validated archive.
  * It never creates a match from a Stats index or a summary. */
 function makeRecoveryPlan(dump: HistoryDumpV1) {
-  const missing = new Set(prepareIncidentHistoryRows(dump).unreadableHistoryIds);
+  const missing = new Set(prepareIncidentHistoryRows(dump, { fullDetailOnly: true }).unreadableHistoryIds);
   const originals = new Map<string, [string, any]>();
   const aliasOwners = new Map<string, Set<string>>();
   for (const [key, row] of Object.entries(dump.rows || {})) {
@@ -49,7 +49,7 @@ function makeRecoveryPlan(dump: HistoryDumpV1) {
     // when it is at least as recent as the selected original (or the original has no date).
     if (ts(original.updatedAt) && (!revision || revision < ts(original.updatedAt))) return false;
     const payload = decodeStoredHistoryPayload(copy?.payloadCompressed);
-    if (!payload || isNonPlayedCompetitionHistory({ ...copy, id, payload })) return false;
+    if (!payload || payload.historyArchiveDetail || copy.historyArchiveDetail || header.historyArchiveDetail || isNonPlayedCompetitionHistory({ ...copy, id, payload })) return false;
     const next = { ...original, ...header, id, matchId: String(original.matchId || id),
       status: copy.status || header.status || original.status,
       updatedAt: copy.updatedAt || header.updatedAt || original.updatedAt,
@@ -59,6 +59,7 @@ function makeRecoveryPlan(dump: HistoryDumpV1) {
       winnerId: copy.winnerId ?? header.winnerId ?? original.winnerId,
       payloadCompressed: encodeStoredHistoryPayload(payload) };
     delete next.payload;
+    delete next.historyArchiveDetail;
     candidates.set(id, next);
     return true;
   }
@@ -99,7 +100,8 @@ export async function recoverIncidentHistoryCopies(dump: HistoryDumpV1, options?
   const local = await vault.listLocalMatchBackups();
   checkOwner();
   for (const copy of local) plan.offer(copy);
-  const remaining = plan.remaining();
+  const restorable = prepareIncidentHistoryRows(plan.result().dump).rows;
+  const remaining = new Set([...plan.remaining()].filter(id => !restorable[id]));
   if (options?.nas && owner && remaining.size) {
     let listed: any[] = [];
     try { listed = await vault.listNasMatchBackups(); } catch (error) { console.warn("[history] NAS individual recovery inventory unavailable", error); }
