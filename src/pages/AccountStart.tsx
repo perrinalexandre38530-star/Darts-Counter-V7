@@ -460,6 +460,11 @@ export default function AccountStart({ onLogin, onCreate, onForgot, onLocal }: P
 
         {error ? <div style={errorStyle}>{error}</div> : null}
 
+        <p style={{...localHintStyle,margin:0}}>{lang === "fr" ? "Scoring multisports, statistiques, profils, compétitions et intégrations musicales facultatives." : "Multisport scoring, statistics, profiles, competitions and optional music integrations."}</p>
+        <nav aria-label={lang === "fr" ? "Informations légales" : "Legal information"} style={{display:"flex",flexWrap:"wrap",justifyContent:"center",gap:12,fontSize:11}}>
+          <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" style={{color:"#fff2cc"}}>{lang === "fr" ? "Confidentialité" : "Privacy policy"}</a>
+          <a href="/terms-of-service/" target="_blank" rel="noopener noreferrer" style={{color:"#fff2cc"}}>{lang === "fr" ? "Conditions d’utilisation" : "Terms of service"}</a>
+        </nav>
         <div style={securityStyle}>
           {t(
             "account.local.security",

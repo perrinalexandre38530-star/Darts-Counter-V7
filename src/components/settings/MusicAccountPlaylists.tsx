@@ -44,6 +44,14 @@ export default function MusicAccountPlaylists({provider,onSelect,onDisconnect,se
       <button type="button" style={{...button,color:accent}} onClick={()=>{try{configureMusicClientId(oauth,clientId);setClientId('');setSetup(false);setError('');}catch(e){setError(e instanceof Error?e.message:String(e));}}}>ENREGISTRER L’IDENTIFIANT</button>
     </div>}
     {provider==='youtube'&&<small style={{color:theme.textSoft}}>API YouTube officielle : playlists de la chaîne, pas toute la bibliothèque YouTube Music.</small>}
+    {provider==='youtube'&&<div style={{fontSize:11,color:theme.textSoft,display:'grid',gap:5}}>
+      <span>{L('En utilisant cette connexion facultative, tu acceptes les conditions YouTube. MSS consulte tes playlists en lecture seule.','By using this optional connection, you agree to the YouTube Terms. MSS reads your playlists without modifying them.','Al usar esta conexión opcional, aceptas las condiciones de YouTube. MSS consulta tus listas sin modificarlas.')}</span>
+      <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" style={{color:accent}}>{L('Politique de confidentialité MSS','MSS privacy policy','Política de privacidad MSS')}</a>
+      <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer" style={{color:accent}}>{L('Conditions YouTube','YouTube Terms','Condiciones de YouTube')}</a>
+      <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener noreferrer" style={{color:accent}}>{L('Gérer ou révoquer les autorisations Google','Manage or revoke Google access','Gestionar o revocar acceso de Google')}</a>
+      {!account&&<button type="button" style={button} onClick={()=>{disconnectMusicAccount('youtube',owner);onDisconnect?.();setError('');}}>{L('Effacer la sélection YouTube locale','Clear local YouTube selection','Borrar selección local de YouTube')}</button>}
+    </div>}
+
     {provider==='tidal'&&<small style={{color:theme.textSoft}}>Playlists créées et favorites · lecture via le lecteur officiel TIDAL, selon disponibilité et abonnement.</small>}
     {!account&&oauth&&configured&&!isMusicClientIdBuiltIn(oauth)&&<button type="button" style={button} disabled={busy} onClick={()=>{resetMusicClientId(oauth);setReady(oauth!=='youtube');setSetup(true);}}>Modifier l’identifiant public</button>}
     {provider==='plexamp'&&account&&<div style={{display:'grid',gap:6}}><b style={{color:accent,fontSize:12}}>PROFIL PLEX HOME · {account.name}</b>
