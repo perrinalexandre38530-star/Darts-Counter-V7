@@ -1,5 +1,8 @@
 import React from "react";
+import PlexMusicPlayer from "./settings/PlexMusicPlayer";
 import MusicAccountPlaylists from "./settings/MusicAccountPlaylists";
+import { useAuthOnline } from "../hooks/useAuthOnline";
+import { setMusicAccountOwner } from "../lib/musicAccountPlaylists";
 import MusicProviderIcon from "./settings/MusicProviderIcon";
 import {MUSIC_PROVIDERS, type MusicProvider} from "../lib/externalMusic";
 import { parseMusicPlaylist, MUSIC_PROVIDER_NAMES } from "../lib/externalMusic";
@@ -85,6 +88,8 @@ export default function NavigationBackgroundMusic({
   route: string;
   gameplayActive?: boolean;
 }) {
+  const musicAuth = useAuthOnline();
+  React.useEffect(()=>{if(musicAuth.ready)setMusicAccountOwner(musicAuth.userId || null);},[musicAuth.ready,musicAuth.userId]);
   const { muted, setMuted } = useAudio();
   const awena = useAwenaOptional();
   const { theme } = useTheme();
@@ -665,13 +670,13 @@ export default function NavigationBackgroundMusic({
   const text = theme.text ?? "#ffffff";
 
   return (<>
-    {zone && route==="tournament_view" && headerDock ? <button type="button" aria-label="Audio" title="Audio" aria-expanded={musicPanelOpen} onClick={()=>setMusicPanelOpen(v=>!v)} style={{position:"fixed",zIndex:30041,top:headerDock?.top??"calc(env(safe-area-inset-top, 0px) + 44px)",right:headerDock?.right??8,width:40,height:40,borderRadius:"50%",color:text,background:panel,border:`1px solid ${accent}88`,fontSize:20,cursor:"pointer"}}>{muted?"🔇":"🔊"}</button>:null}
+    {zone && route==="tournament_view" && headerDock ? <button type="button" aria-label="Audio" title="Audio" aria-expanded={musicPanelOpen} onClick={()=>{if(!musicPanelOpen)setSelectedProvider(prefs.musicProvider);setMusicPanelOpen(v=>!v);}} style={{position:"fixed",zIndex:30041,top:headerDock?.top??"calc(env(safe-area-inset-top, 0px) + 44px)",right:headerDock?.right??8,width:40,height:40,borderRadius:"50%",color:text,background:panel,border:`1px solid ${accent}88`,fontSize:20,cursor:"pointer"}}>{muted?"🔇":"🔊"}</button>:null}
     {zone && route==="tournament_view" && headerDock && musicPanelOpen ? <section aria-label="Music player" style={{position:"fixed",zIndex:30049,right:8,top:headerDock ? headerDock.top+44 : "calc(env(safe-area-inset-top, 0px) + 84px)",width:"min(370px, calc(100vw - 16px))",maxHeight:"calc(100dvh - 150px)",overflowY:"auto",padding:10,borderRadius:14,background:panel,color:text,border:`1px solid ${accent}88`,boxShadow:"0 8px 24px #0008"}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><button type="button" onClick={()=>setMuted(!muted)} aria-label={muted?"Rétablir le son":"Couper le son"}>{muted?"🔇":"🔊"}</button><strong>Musique</strong><button type="button" onClick={()=>setMusicPanelOpen(false)} aria-label="Fermer">×</button></div>
       <div style={{display:"flex",justifyContent:"space-around",gap:8,margin:"10px 0"}}>{MUSIC_PROVIDERS.map(provider=><button key={provider} type="button" aria-label={MUSIC_PROVIDER_NAMES[provider]} aria-pressed={selectedProvider===provider} title={MUSIC_PROVIDER_NAMES[provider]} onClick={()=>{setSelectedProvider(provider);if(provider==='mss')updateAudioPreferences({musicProvider:'mss',navigationMusicEnabled:true});}} style={{padding:5,borderRadius:10,background:'transparent',border:`1px solid ${selectedProvider===provider?accent:'transparent'}`}}><MusicProviderIcon provider={provider}/></button>)}</div>
-      {(selectedProvider==='youtube'||selectedProvider==='spotify')&&<MusicAccountPlaylists key={selectedProvider} provider={selectedProvider} onSelect={url=>{const parsed=parseMusicPlaylist(selectedProvider,url);if(parsed){setMuted(false);updateAudioPreferences({musicProvider:selectedProvider,navigationMusicEnabled:true,externalPlaylists:{...getAudioPreferences().externalPlaylists,[selectedProvider]:parsed.url}});}}}/>}
-      {selectedProvider==='deezer'&&<small>Connexion Deezer non disponible. Playlist par lien dans Réglages → Audio.</small>}
-      {showExternal&&selectedProvider===prefs.musicProvider&&external?<iframe key={external.embed} title={`${MUSIC_PROVIDER_NAMES[prefs.musicProvider]} playlist`} src={external.embed+(prefs.musicProvider==='youtube'?'&autoplay=1':'')} width="100%" height={prefs.musicProvider==='youtube'?220:352} style={{border:0,borderRadius:8,display:'block',marginTop:8}} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>:null}
+      {selectedProvider&&selectedProvider!=='mss'&&<MusicAccountPlaylists key={selectedProvider} provider={selectedProvider} selectedUrl={prefs.musicProvider===selectedProvider?prefs.externalPlaylists[selectedProvider]:undefined} onSelect={url=>{const parsed=parseMusicPlaylist(selectedProvider,url);if(parsed){setMuted(false);updateAudioPreferences({musicProvider:selectedProvider,navigationMusicEnabled:true,externalPlaylists:{...getAudioPreferences().externalPlaylists,[selectedProvider]:parsed.url}});}}} onDisconnect={()=>{const current=getAudioPreferences();const externalPlaylists={...current.externalPlaylists};delete externalPlaylists[selectedProvider];updateAudioPreferences({externalPlaylists,...(current.musicProvider===selectedProvider?{musicProvider:'mss' as const}:{})});}}/>}
+      {showExternal&&selectedProvider===prefs.musicProvider&&prefs.musicProvider==="plexamp"&&external?<PlexMusicPlayer owner={musicAuth.userId||null} url={external.url} volume={prefs.navigationVolume}/>:null}
+      {showExternal&&selectedProvider===prefs.musicProvider&&prefs.musicProvider!=="plexamp"&&external?<iframe key={external.embed} title={`${MUSIC_PROVIDER_NAMES[prefs.musicProvider]} playlist`} src={external.embed+(prefs.musicProvider==='youtube'?'&autoplay=1':'')} width="100%" height={prefs.musicProvider==='youtube'?220:352} style={{border:0,borderRadius:8,display:'block',marginTop:8}} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>:null}
       {selectedProvider==='mss'&&<small>{nowPlaying?.title||'Playlist intégrée'}</small>}
     </section>:null}
     {nowPlaying ? <div

@@ -163,7 +163,7 @@ export function sanitizeAudioPreferences(value: unknown): AudioPreferences {
     : storedEnabledTrackIds;
 
   const externalPlaylists: Partial<Record<ExternalMusicProvider,string>> = {};
-  for(const provider of ["youtube","spotify","deezer"] as const){
+  for(const provider of ["youtube","spotify","deezer","plexamp"] as const){
     const playlist=parseMusicPlaylist(provider,raw.externalPlaylists?.[provider]);
     if(playlist)externalPlaylists[provider]=playlist.url;
   }

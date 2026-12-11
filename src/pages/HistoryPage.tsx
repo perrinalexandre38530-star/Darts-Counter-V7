@@ -1067,28 +1067,33 @@ function dedupe(list: SavedEntry[]): SavedEntry[] {
 
 type RangeKey = "all" | "today" | "week" | "month" | "year" | "archives";
 
-function startOf(period: RangeKey) {
-  const now = new Date();
-  if (period === "today") {
-    now.setHours(0, 0, 0, 0);
-    return now.getTime();
-  }
-  if (period === "week") {
-    const d = (now.getDay() + 6) % 7;
-    now.setDate(now.getDate() - d);
-    now.setHours(0, 0, 0, 0);
-    return now.getTime();
-  }
+function startOf(period: RangeKey, now = new Date()) {
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (period === "today") return day.getTime();
+  // S = 7 jours calendaires, aujourd'hui inclus, même après un dimanche.
+  if (period === "week") { day.setDate(day.getDate() - 6); return day.getTime(); }
   if (period === "month") return new Date(now.getFullYear(), now.getMonth(), 1).getTime();
   if (period === "year") return new Date(now.getFullYear(), 0, 1).getTime();
   return 0;
 }
 
-function inRange(ts: number, key: RangeKey): boolean {
-  const t = ts || Date.now();
+function inRange(ts: number, key: RangeKey, now = new Date()): boolean {
   if (key === "all") return true;
-  if (key === "archives") return t < startOf("year");
-  return t >= startOf(key);
+  if (!Number.isFinite(ts) || ts <= 0 || !Number.isFinite(new Date(ts).getTime())) return false;
+  if (key === "archives") return ts < startOf("year", now);
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+  return ts >= startOf(key, now) && ts < end;
+}
+
+function historyPageSize(availableHeight: number): number {
+  // 36px pager + 8px spacing + 8px safety; fixed 52px row + 6px gap.
+  return Math.max(1, Math.min(16, Math.floor((availableHeight - 52 + 6) / 58)));
+}
+
+function historyPageWindow(total: number, requestedPage: number, size: number) {
+  const pageCount = Math.max(1, Math.ceil(total / size));
+  const page = Math.max(0, Math.min(requestedPage, pageCount - 1));
+  return { page, pageCount, start: page * size, end: Math.min(total, (page + 1) * size) };
 }
 
 /* ---------- Mode colors ---------- */
@@ -3443,10 +3448,10 @@ function makeStyles(theme: any) {
 
   return {
     page: {
-      minHeight: "100dvh",
+      minHeight: 0,
       background: theme.bg,
       color: theme.text,
-      paddingBottom: 96,
+      paddingBottom: 8,
     },
 
     title: {
@@ -3778,37 +3783,6 @@ function makeStyles(theme: any) {
 
 
 
-function ScaledKpiRow({
-  children,
-  baseStyle,
-}: {
-  children: React.ReactNode;
-  baseStyle: React.CSSProperties;
-}) {
-  const ref = React.useRef<HTMLDivElement | null>(null);
-  const [u, setU] = React.useState(1);
-
-  React.useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
-    const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect?.width ?? 360;
-      const next = clamp(w / 360, 0.78, 1.05);
-      setU((prev) => (Math.abs(prev - next) > 0.01 ? next : prev));
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  return (
-    <div ref={ref} style={{ ...(baseStyle || {}), ["--u" as any]: u }}>
-      {children}
-    </div>
-  );
-}
-
-
 function ScaledCard({
   children,
   baseStyle,
@@ -3853,8 +3827,6 @@ function ScaledCard({
   );
 }
 
-const HISTORY_COMPACT_BATCH = 36;
-
 function historyCompactKey(entry: SavedEntry): string {
   return String(entry.matchId || entry.id || matchLink(entry) || "");
 }
@@ -3881,7 +3853,7 @@ const HistoryCompactRow = React.memo(function HistoryCompactRow({ summary, expan
   const fr = lang === "fr";
   const playersLabel = summary.players ? `${summary.players} ${fr ? (summary.players === 1 ? "joueur" : "joueurs") : (summary.players === 1 ? "player" : "players")}` : (fr ? "Joueurs : —" : "Players: —");
   return (
-    <button type="button" className="mss-history-compact-row" aria-expanded={expanded}
+    <button type="button" className="mss-history-compact-row" aria-expanded={expanded} title={summary.mode}
       onClick={() => onToggle(summary.key)} style={{ "--mss-history-mode-color": summary.color } as React.CSSProperties}>
       <span className="mss-history-compact-mode">{summary.mode}</span>
       <span className="mss-history-compact-meta"><span>{playersLabel}</span><span>{summary.date}</span></span>
@@ -3930,7 +3902,16 @@ export default function HistoryPage({
   if (initialHistoryRowsRef.current === null) initialHistoryRowsRef.current = readInitialHistoryRows(store);
   const [items, setItems] = useState<SavedEntry[]>(() => initialHistoryRowsRef.current || []);
   const [loading, setLoading] = useState(() => (initialHistoryRowsRef.current?.length || 0) === 0);
-  const [visibleCount, setVisibleCount] = useState(HISTORY_COMPACT_BATCH);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(4);
+  const [filterDay, setFilterDay] = useState(() => startOf("today"));
+  const historyListRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const update = () => setFilterDay(startOf("today"));
+    const timer = window.setInterval(update, 60000);
+    window.addEventListener("focus", update);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", update); };
+  }, []);
   const [expandedHistoryKey, setExpandedHistoryKey] = useState<string | null>(null);
   const [expandedHistoryEntry, setExpandedHistoryEntry] = useState<SavedEntry | null>(null);
   const [expandedHistoryLoading, setExpandedHistoryLoading] = useState(false);
@@ -3952,7 +3933,6 @@ export default function HistoryPage({
   const loadingRef = useRef(false);
   const loadSeqRef = useRef(0);
   const refreshTimerRef = useRef<number | null>(null);
-  const historyLoadMoreRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     storeRef.current = store;
   }, [store]);
@@ -5279,14 +5259,12 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
 
   const [competitionSelection,setCompetitionSelection]=useState("");
   const [competitionSources,setCompetitionSources]=useState<{tournaments:any[],fixtures:Record<string,any[]>}>({tournaments:[],fixtures:{}});
-  useEffect(()=>{let active=true;void (async()=>{const tournaments=await listTournamentsLocalAsync();const fixtures=Object.fromEntries(await Promise.all(tournaments.map(async t=>[String(t.id),await listMatchesForTournamentLocalAsync(String(t.id))])));if(active)setCompetitionSources({tournaments,fixtures});})().catch(console.warn);return()=>{active=false;};},[items,tab]);
+  useEffect(()=>{let active=true;void (async()=>{const tournaments=await listTournamentsLocalAsync();const fixtures=Object.fromEntries(await Promise.all(tournaments.map(async t=>[String(t.id),await listMatchesForTournamentLocalAsync(String(t.id))])));if(active)setCompetitionSources({tournaments,fixtures});})().catch(console.warn);return()=>{active=false;};},[items]);
   const rawAllItems = useMemo(() => dedupe(items).filter((e) => !isNonPlayedCompetitionHistory(e) && (!isChallengeHistoryEntry(e) || challengeHistoryHasStarted(e))), [items]);
   const competitionGroups=useMemo(()=>buildCompetitionHistoryGroups(competitionSources.tournaments,competitionSources.fixtures,rawAllItems),[competitionSources,rawAllItems]);
   const competitionIds=useMemo(()=>new Set(competitionGroups.flatMap(g=>[...g.historyIds])),[competitionGroups]);
-  const competitionItems=useMemo(()=>rawAllItems.filter(e=>competitionGroups.find(g=>g.id===competitionSelection)?.historyIds.has(String(e.id))),[rawAllItems,competitionGroups,competitionSelection]);
+  const competitionItems=useMemo(()=>rawAllItems.filter(e=>competitionSelection ? competitionGroups.find(g=>g.id===competitionSelection)?.historyIds.has(String(e.id)) : competitionIds.has(String(e.id))),[rawAllItems,competitionGroups,competitionSelection,competitionIds]);
   const quickItems = useMemo(() => rawAllItems.filter((e) => isQuickPartyRecord(e) && !competitionIds.has(String(e.id))), [rawAllItems,competitionIds]);
-  // Les catégories et les statuts sont deux dimensions indépendantes.
-  const allItems = useMemo(() => rawAllItems.filter((e) => !isQuickPartyRecord(e) && !competitionIds.has(String(e.id))), [rawAllItems,competitionIds]);
 
   const { done, running } = useMemo(() => {
     const fins = rawAllItems.filter((e) => statusOf(e) === "finished");
@@ -5304,10 +5282,11 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
   const sportSource = useMemo(() => {
     return allSports ? source : source.filter((e) => inferSportKey(e) === sport);
   }, [source, sport, allSports]);
+  const sportFilterOptionsSource = useMemo(() => allSports ? rawAllItems : rawAllItems.filter((e) => inferSportKey(e) === sport), [rawAllItems, sport, allSports]);
 
   const gameOptions = useMemo(() => {
     const configured = allSports ? [...new Map(Object.values(SPORT_GAME_FILTERS).flat().map(g => [g.key, g])).values()] : (SPORT_GAME_FILTERS[sport] || []);
-    const present = new Set(sportSource.map((e) => inferGameFilterKey(e, (allSports ? inferSportKey(e) : sport) as SportId)).filter(Boolean));
+    const present = new Set(sportFilterOptionsSource.map((e) => inferGameFilterKey(e, (allSports ? inferSportKey(e) : sport) as SportId)).filter(Boolean));
     const base = configured.filter((g) => present.has(g.key));
     const configuredKeys = new Set(configured.map((g) => g.key));
     const unknowns = [...present].filter((key) => key && key !== "unknown" && !configuredKeys.has(key));
@@ -5315,9 +5294,9 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
       ...base,
       ...unknowns.map((key) => ({ key, label: key.toUpperCase(), aliases: [key] })),
     ];
-  }, [sportSource, sport, allSports]);
+  }, [sportFilterOptionsSource, sport, allSports]);
 
-  const playerOptions = useMemo(() => getKnownPlayers(storeRef.current, sportSource), [sportSource]);
+  const playerOptions = useMemo(() => getKnownPlayers(storeRef.current, sportFilterOptionsSource), [sportFilterOptionsSource]);
 
   useEffect(() => {
     if (gameFilter !== "all" && !gameOptions.some((g) => g.key === gameFilter)) setGameFilter("all");
@@ -5331,26 +5310,87 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
     if (playerFilter !== "all" && !playerOptions.some((p) => p.id === playerFilter)) setPlayerFilter("all");
   }, [playerFilter, playerOptions]);
 
-  const filtered = useMemo(() => {
-    return sportSource
-      .filter((e) => inRange(historyPlayedAt(e), sub))
-      .filter((e) => gameFilter === "all" || inferGameFilterKey(e, (allSports ? inferSportKey(e) : sport) as SportId) === gameFilter)
-      .filter((e) => cargoParticipantFilter === "all" || !isCargoEntry(e) ? true : cargoParticipantKind(e) === cargoParticipantFilter)
-      .filter((e) => entryHasPlayer(e, playerFilter));
-  }, [sportSource, sub, gameFilter, cargoParticipantFilter, playerFilter, sport, allSports]);
+  // One common scope for the visible rows and the five played-history counters.
+  const scopedHistory = useMemo(() => {
+    const now = new Date(filterDay);
+    return rawAllItems
+      .filter(e => allSports || inferSportKey(e) === sport)
+      .filter(e => inRange(historyPlayedAt(e), sub, now))
+      .filter(e => gameFilter === "all" || inferGameFilterKey(e, (allSports ? inferSportKey(e) : sport) as SportId) === gameFilter)
+      .filter(e => cargoParticipantFilter === "all" || !isCargoEntry(e) || cargoParticipantKind(e) === cargoParticipantFilter)
+      .filter(e => entryHasPlayer(e, playerFilter));
+  }, [rawAllItems, filterDay, sub, gameFilter, cargoParticipantFilter, playerFilter, sport, allSports]);
+  const scopedEntries = useMemo(() => new Set(scopedHistory.map(historyCompactKey)), [scopedHistory]);
+  const scopedIds = useMemo(() => new Set(scopedHistory.map(e => String(e.id))), [scopedHistory]);
+  const filtered = useMemo(() => sportSource.filter(e => scopedEntries.has(historyCompactKey(e))), [sportSource, scopedEntries]);
+  const kpiCounts = useMemo(() => {
+    const finished = done.filter(e => scopedEntries.has(historyCompactKey(e))).length;
+    return { all: scopedHistory.length, done: finished, running: scopedHistory.length - finished,
+      quick: quickItems.filter(e => scopedEntries.has(historyCompactKey(e))).length,
+      competitions: scopedHistory.filter(e => competitionIds.has(String(e.id))).length };
+  }, [scopedHistory, scopedEntries, quickItems, competitionIds, done]);
+  const filteredCompetitionGroups = useMemo(() => competitionGroups.map(g => ({ ...g,
+    count: [...g.historyIds].filter(id => scopedIds.has(String(id))).length,
+  })).filter(g => g.count > 0), [competitionGroups, scopedIds]);
+  const groupOverview = tab === "competitions" && !competitionSelection;
+  const totalPaged = tab === "inbox" ? inboxCount : groupOverview ? filteredCompetitionGroups.length : filtered.length;
+  const effectivePageSize = tab === "inbox" ? 1 : rowsPerPage;
+  const pageWindow = historyPageWindow(totalPaged, historyPage, effectivePageSize);
+  const visibleFiltered = useMemo(() => filtered.slice(pageWindow.start, pageWindow.end), [filtered, pageWindow.start, pageWindow.end]);
+  const compactSummaries = useMemo(() => visibleFiltered.map(historyCompactSummary), [visibleFiltered]);
+  const selectedHistoryEntry = useMemo(() => expandedHistoryKey === null ? null : visibleFiltered.find(entry => historyCompactKey(entry) === expandedHistoryKey) || null, [visibleFiltered, expandedHistoryKey]);
 
-  // Rendu progressif des seules métadonnées. Une seule carte détaillée peut être ouverte.
   useEffect(() => {
-    setVisibleCount(HISTORY_COMPACT_BATCH);
+    setHistoryPage(0);
     setExpandedHistoryKey(null);
-  }, [tab, sub, gameFilter, cargoParticipantFilter, playerFilter, sport, allSports, competitionSelection]);
-
-  const visibleFiltered = useMemo(
-    () => filtered.slice(0, Math.max(HISTORY_COMPACT_BATCH, visibleCount)),
-    [filtered, visibleCount],
-  );
-  const compactSummaries = useMemo(() => filtered.map(historyCompactSummary), [filtered]);
-  const selectedHistoryEntry = useMemo(() => expandedHistoryKey === null ? null : filtered.find(entry => historyCompactKey(entry) === expandedHistoryKey) || null, [filtered, expandedHistoryKey]);
+  }, [tab, sub, filterDay, gameFilter, cargoParticipantFilter, playerFilter, sport, allSports, competitionSelection, rowsPerPage]);
+  useEffect(() => {
+    if (historyPage !== pageWindow.page) setHistoryPage(pageWindow.page);
+  }, [historyPage, pageWindow.page]);
+  const changeHistoryPage = (page: number) => {
+    setExpandedHistoryKey(null);
+    setHistoryPage(historyPageWindow(totalPaged, page, effectivePageSize).page);
+  };
+  // Recalculate on screen rotation, navigation bar/header resizing and layout changes.
+  useEffect(() => {
+    const list = historyListRef.current;
+    if (!list) return;
+    const nav = document.querySelector<HTMLElement>(".bottom-nav");
+    const workspace = list.closest<HTMLElement>(".mss-history-workspace");
+    const controls = workspace?.querySelector<HTMLElement>(".mss-history-controls");
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const top = list.getBoundingClientRect().top;
+        let bottom = window.visualViewport?.height || window.innerHeight;
+        const navRect = nav?.getBoundingClientRect();
+        if (navRect && navRect.height && navRect.top > 0) bottom = Math.min(bottom, navRect.top);
+        if (document.documentElement.dataset.mscOrientation === "landscape" && workspace) {
+          const rect = workspace.getBoundingClientRect();
+          if (rect.height > 0) bottom = Math.min(bottom, rect.bottom);
+        }
+        setRowsPerPage(historyPageSize(bottom - top - 18));
+      });
+    };
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    if (controls) observer?.observe(controls);
+    if (nav) observer?.observe(nav);
+    const header = list.closest(".mss-history-page")?.firstElementChild;
+    if (header && header !== workspace) observer?.observe(header);
+    const parent = list.closest(".mss-history-page")?.parentElement;
+    if (parent) observer?.observe(parent);
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    measure();
+    return () => { observer?.disconnect(); cancelAnimationFrame(frame); window.removeEventListener("resize", measure); window.visualViewport?.removeEventListener("resize", measure); };
+  }, [tab, competitionSelection, showTopTicker]);
+  useEffect(() => {
+    if (!selectedHistoryEntry) return;
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setExpandedHistoryKey(null); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [selectedHistoryEntry]);
 
   useEffect(() => {
     setExpandedHistoryEntry(null);
@@ -5372,21 +5412,6 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
     })().catch(() => {}).finally(() => { if (active) setExpandedHistoryLoading(false); });
     return () => { active = false; };
   }, [selectedHistoryEntry]);
-
-  useEffect(() => {
-    const el = historyLoadMoreRef.current;
-    if (!el || visibleCount >= filtered.length || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisibleCount((count) => Math.min(filtered.length, count + HISTORY_COMPACT_BATCH));
-        }
-      },
-      { rootMargin: "500px 0px" },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [filtered.length, visibleCount]);
 
   // Debug volontairement désactivé en prod : les console.table répétées faisaient ramer Firefox.
 
@@ -6267,38 +6292,26 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
 
       <div className="mss-history-workspace">
       <section className="mss-history-controls">
-      <div style={{ fontSize: 11, opacity: .8, padding: "4px 8px" }}>TOTAL HISTORIQUE JOUÉ (tous sports) : {rawAllItems.length} · {allItems.length} classiques · {quickItems.length} rapides · {competitionIds.size} de compétition · {tab === "inbox" ? inboxCount : filtered.length} affichées (filtres actifs)</div>
-      <div style={{ display: "flex", gap: 6, padding: "2px 8px" }}>
+      <div className="mss-history-sport-scope">
         <button type="button" style={S.filterChip(allSports, theme.primary)} onClick={() => setAllSports(true)}>Tous les sports</button>
         <button type="button" style={S.filterChip(!allSports, theme.primary)} onClick={() => setAllSports(false)}>Sport actif</button>
       </div>
-      <ScaledKpiRow baseStyle={{ ...S.kpiRow, marginTop: showTopTicker ? 8 : 0 }}> 
-        <div style={S.kpiCard(tab === "all", theme.primary)} onClick={() => { setTab("all"); setAllSports(true); setSub("all"); setGameFilter("all"); setPlayerFilter("all"); setCargoParticipantFilter("all"); }}>
-          <div style={S.kpiLabel}>Toutes</div>
-          <div style={S.kpiValue}>{rawAllItems.length}</div>
-        </div>
-
-        <div style={S.kpiCard(tab === "done", theme.primary)} onClick={() => setTab("done")}>
-          <div style={S.kpiLabel}>Terminées</div>
-          <div style={S.kpiValue}>{done.length}</div>
-        </div>
-
-        <div style={S.kpiCard(tab === "running", theme.danger)} onClick={() => setTab("running")}>
-          <div style={S.kpiLabel}>En cours</div>
-          <div style={{ ...S.kpiValue, color: theme.danger }}>{running.length}</div>
-        </div>
-
-        <div style={S.kpiCard(tab === "quick", "#52f5b2")} onClick={() => setTab("quick")}>
-          <div style={S.kpiLabel}>Parties rapides</div>
-          <div style={{ ...S.kpiValue, color: "#52f5b2" }}>{quickItems.length}</div>
-        </div>
-
-        <div style={S.kpiCard(tab === "competitions", "#e887b7")} onClick={()=>{setCompetitionSelection("");setTab("competitions");}}><div style={S.kpiLabel}>Compétitions</div><div style={S.kpiValue}>{competitionIds.size}</div></div>
-        <div style={S.kpiCard(tab === "inbox", theme.primary)} onClick={() => setTab("inbox")}>
-          <div style={S.kpiLabel}>Reçues</div>
-          <div style={S.kpiValue}>{inboxCount}</div>
-        </div>
-      </ScaledKpiRow>
+      <div className="mss-history-kpis">
+        {([
+          ["all", "Toutes", "Toutes", kpiCounts.all, theme.primary],
+          ["done", "Terminées", "Terminées", kpiCounts.done, theme.primary],
+          ["running", "En cours", "En cours", kpiCounts.running, theme.danger],
+          ["quick", "Rapides", "Parties rapides", kpiCounts.quick, "#52f5b2"],
+          ["competitions", "Compét.", "Compétitions", kpiCounts.competitions, "#e887b7"],
+          ["inbox", "Reçues", "Parties reçues (hors filtres)", inboxCount, theme.primary],
+        ] as const).map(([key, label, title, count, color]) => (
+          <button key={key} type="button" className="mss-history-kpi" aria-pressed={tab === key} title={title}
+            aria-label={`${title} : ${count}`} style={{ "--mss-kpi-color": color } as React.CSSProperties}
+            onClick={() => { if (key === "competitions") setCompetitionSelection(""); setTab(key); }}>
+            <span className="mss-history-kpi-label">{label}</span><strong>{count}</strong>
+          </button>
+        ))}
+      </div>
 
       {tab==="competitions" && competitionSelection ? <button type="button" onClick={()=>setCompetitionSelection("")}>← Toutes les compétitions · {competitionGroups.find(g=>g.id===competitionSelection)?.name}</button>:null}
       <div className="mss-history-toolbar" style={S.toolbar}>
@@ -6379,10 +6392,10 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                         onClick={() => setGameFilter("all")}
                         title="Afficher tous les jeux"
                       >
-                        Tous les jeux <span style={S.chipCount}>{sportSource.length}</span>
+                        Tous les jeux <span style={S.chipCount}>{sportFilterOptionsSource.length}</span>
                       </button>
                       {gameOptions.map((g) => {
-                        const n = sportSource.filter((e) => inferGameFilterKey(e, (allSports ? inferSportKey(e) : sport) as SportId) === g.key).length;
+                        const n = sportFilterOptionsSource.filter((e) => inferGameFilterKey(e, (allSports ? inferSportKey(e) : sport) as SportId) === g.key).length;
                         return (
                           <button
                             type="button"
@@ -6405,7 +6418,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                               ["multi", "Multi"],
                               ["teams", "Équipes"],
                             ] as [CargoParticipantFilter, string][]).map(([key, label]) => {
-                              const count = sportSource.filter((entry) => isCargoEntry(entry) && (key === "all" || cargoParticipantKind(entry) === key)).length;
+                              const count = sportFilterOptionsSource.filter((entry) => isCargoEntry(entry) && (key === "all" || cargoParticipantKind(entry) === key)).length;
                               return <button key={key} type="button" style={S.filterChip(cargoParticipantFilter === key, "#ff9b42")} onClick={() => setCargoParticipantFilter(key)} title={`Filtrer CARGO : ${label}`}>{label} <span style={S.chipCount}>{count}</span></button>;
                             })}
                           </div>
@@ -6470,26 +6483,30 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
       {tab !== "inbox" && (
         <>
           <div className="mss-history-periods" style={S.filtersRow}>
-            {(
-              [
-                ["all", "ALL"],
-                ["today", "J"],
-                ["week", "S"],
-                ["month", "M"],
-                ["year", "A"],
-                ["archives", "ARV"],
-              ] as any
-            ).map(([key, label]) => (
-              <div key={key} style={S.filterBtn(sub === key)} onClick={() => setSub(key as RangeKey)}>
-                {label}
-              </div>
+            {([
+              ["all", "ALL", "Toutes les dates"], ["today", "J", "Aujourd’hui"],
+              ["week", "S", "7 derniers jours, aujourd’hui inclus"], ["month", "M", "Mois en cours"],
+              ["year", "A", "Année en cours"], ["archives", "ARV", "Années précédentes"],
+            ] as const).map(([key, label, title]) => (
+              <button type="button" key={key} aria-pressed={sub === key} aria-label={title} title={title}
+                style={S.filterBtn(sub === key)} onClick={() => setSub(key)}>{label}</button>
             ))}
-          </div>        </>
+          </div>
+        </>
       )}
 
       </section>
-      <div className={`mss-history-list${tab !== "inbox" && filtered.length > 0 ? " mss-history-list-matches" : ""}`} style={{ ...S.list, ...(tab !== "inbox" ? { gap: 6, marginTop: 10 } : {}) }}>
-        {tab === "competitions" && !competitionSelection ? <div style={{display:"grid",gap:8}}>{competitionGroups.length?competitionGroups.map(g=><button type="button" key={g.id} onClick={()=>setCompetitionSelection(g.id)} style={{...S.filterBtn(false),padding:14,textAlign:"left",width:"100%"}}>🏆 {g.name} · {g.historyIds.size} partie(s) →</button>):<div>Aucune partie de compétition disponible.</div>}</div> : tab === "inbox" ? (
+      <div ref={historyListRef} className="mss-history-list mss-history-paged-list" style={S.list}>
+        <nav className="mss-history-pager" aria-label="Pagination historique">
+          <button type="button" aria-label="Première page" disabled={pageWindow.page === 0} onClick={() => changeHistoryPage(0)}>«</button>
+          <button type="button" aria-label="Page précédente" disabled={pageWindow.page === 0} onClick={() => changeHistoryPage(pageWindow.page - 1)}>‹</button>
+          <label className="mss-history-page-select">Page <select aria-label="Aller à la page" value={pageWindow.page} onChange={e => changeHistoryPage(Number(e.target.value))}>
+            {Array.from({ length: pageWindow.pageCount }, (_, index) => <option key={index} value={index}>{index + 1}</option>)}
+          </select> / {pageWindow.pageCount}</label>
+          <button type="button" aria-label="Page suivante" disabled={pageWindow.page >= pageWindow.pageCount - 1} onClick={() => changeHistoryPage(pageWindow.page + 1)}>›</button>
+          <button type="button" aria-label="Dernière page" disabled={pageWindow.page >= pageWindow.pageCount - 1} onClick={() => changeHistoryPage(pageWindow.pageCount - 1)}>»</button>
+        </nav>
+        {groupOverview ? <div className="mss-history-page-rows">{filteredCompetitionGroups.length ? filteredCompetitionGroups.slice(pageWindow.start, pageWindow.end).map(g => <button type="button" key={g.id} onClick={() => setCompetitionSelection(g.id)} className="mss-history-competition-row" style={S.filterBtn(false)}>🏆 {g.name} · {g.count} partie(s) →</button>) : <div>Aucune partie de compétition pour ces filtres.</div>}</div> : tab === "inbox" ? (
           <div>
             {inboxLoading ? (
               <div style={{ opacity: 0.7, textAlign: "center", marginTop: 20 }}>Chargement...</div>
@@ -6499,12 +6516,12 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
               </div>
             ) : (
               <>
-                {inboxCloud.length > 0 && (
+                {pageWindow.start < inboxCloud.length && (
                   <div style={{ marginBottom: 10, opacity: 0.85, display: "flex", alignItems: "center", gap: 8 }}>
                     <Icon.Inbox /> Reçues (ONLINE)
                   </div>
                 )}
-                {inboxCloud.map((row) => {
+                {inboxCloud.slice(pageWindow.start, pageWindow.end).map((row) => {
                   const c = getModeColor({ kind: row.packet?.kind || row.kind, game: { mode: row.packet?.kind || row.kind } } as any);
                   return (
                     <div key={row.id} style={sportCardStyle(c)}>
@@ -6537,12 +6554,12 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                   );
                 })}
 
-                {inboxLocal.length > 0 && (
+                {pageWindow.start >= inboxCloud.length && inboxLocal.length > 0 && (
                   <div style={{ margin: "14px 0 10px", opacity: 0.85, display: "flex", alignItems: "center", gap: 8 }}>
                     <Icon.Inbox /> Reçues (LOCAL)
                   </div>
                 )}
-                {inboxLocal.map((it) => {
+                {inboxLocal.slice(Math.max(0, pageWindow.start - inboxCloud.length), Math.max(0, pageWindow.end - inboxCloud.length)).map((it) => {
                   const kind = it.packet?.kind || "match";
                   const c = getModeColor({ kind, game: { mode: kind } } as any);
                   return (
@@ -6602,18 +6619,20 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                   ))}
                 </div>
               ) : (
-                <div style={{ opacity: 0.7, textAlign: "center", marginTop: 20 }}>Aucune partie ici.</div>
+                <div className="mss-history-empty">{sub === "today" ? "Aucune partie aujourd’hui." : sub === "week" ? "Aucune partie sur les 7 derniers jours." : "Aucune partie pour ces filtres."}{sub !== "all" && <button type="button" onClick={() => setSub("all")}>Voir toutes les dates</button>}</div>
               )
 	          ) : (
-              <>
+              <div className="mss-history-page-rows">
 	            {visibleFiltered.map((row, index) => {
               const summary = compactSummaries[index];
               const expanded = expandedHistoryKey === summary.key;
               return (
                 <div key={summary.key} className="mss-history-compact-item">
                   <HistoryCompactRow summary={summary} expanded={expanded} onToggle={toggleHistoryCard} lang={lang} />
-                  {expanded ? (
-                    <div className="mss-history-expanded-card">
+                  {expanded ? createPortal(
+                    <div className="mss-history-page mss-history-detail-overlay" onClick={() => setExpandedHistoryKey(null)}>
+                    <div className="mss-history-expanded-card mss-history-detail-panel" role="dialog" aria-modal="true" aria-label={summary.mode} style={{ background: theme.bg, color: theme.text }} onClick={event => event.stopPropagation()}>
+                      <div className="mss-history-detail-heading"><strong>{summary.mode}</strong><button type="button" autoFocus aria-label="Fermer la partie" onClick={() => setExpandedHistoryKey(null)}>×</button></div>
                       {expandedHistoryLoading && <div role="status" className="mss-history-detail-loading">{lang === "fr" ? "Chargement de la partie…" : "Loading match…"}</div>}
                       {(() => {
             const e = expandedHistoryEntry && historyCompactKey(expandedHistoryEntry) === summary.key ? expandedHistoryEntry : row;
@@ -6734,7 +6753,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                   {inProg ? <HistoryLiveConflictNotice id={String(e.id || "")} /> : null}
                   {inProg || quickParty ? <div style={{ display: "grid", gridTemplateColumns: inProg && quickParty ? "repeat(2, minmax(0,1fr))" : "minmax(0,1fr)", gap: 7, minWidth: 0 }}>
                     {inProg ? (
-                      <button type="button" style={{ ...S.primaryAction, maxWidth: "none", width: "100%", minHeight: 40 }} onClick={(event) => { event.stopPropagation(); void goResume(e, false); }}>
+                      <button type="button" style={{ ...S.primaryAction, maxWidth: "none", width: "100%", minHeight: 40 }} onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); void goResume(e, false); }}>
                         <Icon.Play /> REPRENDRE
                       </button>
                     ) : null}
@@ -6742,7 +6761,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                     {quickParty ? (
                       <button
                         type="button"
-                        onClick={(event) => { event.stopPropagation(); openQuickProfileLinks(e); }}
+                        onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); openQuickProfileLinks(e); }}
                         style={{ ...S.primaryAction, maxWidth: "none", width: "100%", minHeight: 40, border: "1px solid rgba(82,245,178,.65)", color: "#baffdf", background: "rgba(82,245,178,.08)", fontSize: 9.5, lineHeight: 1.15, whiteSpace: "normal" }}
                       >
                         ASSOCIER PROFILS {Object.keys(quickPartyProfileLinks(e)).length}/{quickParticipants.length}
@@ -6751,7 +6770,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                   </div> : null}
 
                   <div className="mss-history-main-actions">
-                    <button type="button" onClick={() => void goStats(e)}><Icon.Eye /><span>{lang === "fr" ? "Détails" : "Details"}</span></button>
+                    <button type="button" onClick={() => { setExpandedHistoryKey(null); void goStats(e); }}><Icon.Eye /><span>{lang === "fr" ? "Détails" : "Details"}</span></button>
                     <button type="button" onClick={() => void handleShare(e)}><Icon.Share /><span>{lang === "fr" ? "Partager" : "Share"}</span></button>
                     <button type="button" className="mss-history-delete-action" onClick={() => void handleDelete(row)}><Icon.Trash /><span>{lang === "fr" ? "Supprimer" : "Delete"}</span></button>
                   </div>
@@ -6759,14 +6778,14 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                   {expandedHistoryTools ? <>
                   <div style={{ display: "grid", gridTemplateColumns: `repeat(${canPreview ? 3 : 2}, minmax(0,1fr))`, gap: 7, width: "100%", minWidth: 0 }}>
                     {canPreview ? (
-                      <button type="button" style={{ ...S.iconBtn, width: "100%" }} onClick={(event) => { event.stopPropagation(); void goResume(e, true); }} title="Aperçu sans reprendre">
+                      <button type="button" style={{ ...S.iconBtn, width: "100%" }} onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); void goResume(e, true); }} title="Aperçu sans reprendre">
                         <Icon.Eye />
                       </button>
                     ) : null}
                     <button type="button" style={{ ...S.iconBtn, width: "100%" }} onClick={(event) => { event.stopPropagation(); void handleExportMatchFile(e); }} title="Enregistrer le fichier dans Téléchargements">
                       <Icon.Export />
                     </button>
-                    <button type="button" style={{ ...S.iconBtn, width: "100%" }} onClick={(event) => { event.stopPropagation(); void handleSendToFriend(e); }} title="Envoyer directement à un ami">
+                    <button type="button" style={{ ...S.iconBtn, width: "100%" }} onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); void handleSendToFriend(e); }} title="Envoyer directement à un ami">
                       <Icon.Send />
                     </button>
                   </div>
@@ -6782,7 +6801,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                       <ChallengeReportActions
                         compact
                         busy={historyReportBusy && historyReportEntry?.id === e.id}
-                        onExport={(format) => { void handleHistoryCardReport(e, format); }}
+                        onExport={(format) => { setExpandedHistoryKey(null); void handleHistoryCardReport(e, format); }}
                       />
                     </div>
                   )}
@@ -6796,32 +6815,12 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
               </ScaledCard>
             );
                       })()}
-                    </div>
+                    </div></div>, document.body
                   ) : null}
                 </div>
               );
 	            })}
-                {visibleCount < filtered.length ? (
-                  <button
-                    ref={historyLoadMoreRef}
-                    type="button"
-                    onClick={() => setVisibleCount((count) => Math.min(filtered.length, count + HISTORY_COMPACT_BATCH))}
-                    style={{
-                      width: "100%",
-                      padding: "14px 8px 20px",
-                      textAlign: "center",
-                      opacity: 0.78,
-                      fontSize: 12,
-                      color: theme.primary,
-                      background: "transparent",
-                      border: 0,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Afficher la suite · {visibleFiltered.length} / {filtered.length} parties
-                  </button>
-                ) : null}
-              </>
+              </div>
 	          )
         )}
       </div>

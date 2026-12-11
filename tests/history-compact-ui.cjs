@@ -17,6 +17,7 @@ const sentinel = new Error('detailed card requested');
 let detailCalls = 0;
 const ctx = vm.createContext({
   React:{createElement:(type, props, ...children)=>({type,props,children})},
+  createPortal:child=>child, document:{body:{}}, theme:{bg:'#000',text:'#fff'}, setExpandedHistoryKey(){},
   HistoryCompactRow:'compact', toggleHistoryCard(){}, lang:'fr', expandedHistoryLoading:false,
   matchLink:()=>undefined, isQuickPartyRecord:e=>!!e.quick, quickPartyParticipants:e=>e.quickPlayers||[],
   getAllEntryPlayers:e=>e.players||[], modeLabel:e=>e.kind||'X01', getModeColor:()=> '#fff', historyPlayedAt:e=>e.createdAt||0,

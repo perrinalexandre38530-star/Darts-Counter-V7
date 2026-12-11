@@ -21,3 +21,56 @@
 .mss-history-page .mss-history-main-actions > .mss-history-delete-action { color: #ff9aab; border-color: rgba(255,94,117,.55); }
 .mss-history-page .mss-history-more-action { width: 100%; margin-top: 5px; }
 @media (min-width: 620px) { .mss-history-page .mss-history-compact-row { grid-template-columns: minmax(0,1fr) minmax(0,auto) 18px; min-height: 48px; } .mss-history-page .mss-history-compact-meta { grid-row: 1; grid-column: 2; justify-content: end; } .mss-history-page .mss-history-compact-chevron { grid-row: 1; grid-column: 3; } }
+
+/* V20: bounded pages, six compact KPIs, full card opened outside the list. */
+.mss-history-page .mss-history-sport-scope {
+  display:flex; flex-wrap:nowrap; gap:5px; padding:2px 0; min-width:0;
+}
+.mss-history-page .mss-history-sport-scope > button { padding:5px 9px; font-size:11px; min-width:0; }
+.mss-history-page .mss-history-kpis {
+  display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:3px;
+  width:100%; min-width:0; box-sizing:border-box; margin:4px 0 0;
+}
+.mss-history-page .mss-history-kpi {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  min-width:0; width:100%; min-height:44px; padding:4px 1px; border-radius:8px;
+  border:1px solid rgba(148,163,184,.25); background:rgba(15,23,42,.75);
+  font:inherit; color:inherit; cursor:pointer; box-sizing:border-box;
+}
+.mss-history-page .mss-history-kpi[aria-pressed="true"] { border-color:var(--mss-kpi-color); background:rgba(56,189,248,.09); }
+.mss-history-page .mss-history-kpi-label { font-size:9px; line-height:1.05; max-width:100%; overflow-wrap:anywhere; text-align:center; opacity:.85; }
+.mss-history-page .mss-history-kpi strong { font-size:16px; line-height:1; font-variant-numeric:tabular-nums; color:var(--mss-kpi-color); }
+.mss-history-page .mss-history-toolbar { margin-top:7px !important; gap:7px !important; padding-inline:0 !important; }
+.mss-history-page .mss-history-toolbar button { max-width:38px; max-height:38px; }
+/* Do not constrain buttons inside the floating filter panel. */
+.mss-history-page .mss-history-filter-panel button { max-width:none; max-height:none; }
+.mss-history-page .mss-history-periods { margin-top:7px !important; gap:4px !important; padding-inline:0 !important; flex-wrap:nowrap !important; }
+.mss-history-page .mss-history-periods > button { flex:1 1 0; min-width:0; padding:5px 2px !important; color:inherit; font-size:11px !important; }
+.mss-history-page .mss-history-paged-list { margin-top:8px !important; padding:0 !important; gap:6px !important; align-content:start; min-width:0; }
+.mss-history-page .mss-history-pager {
+  display:grid; grid-template-columns:repeat(2,minmax(0,34px)) minmax(0,1fr) repeat(2,minmax(0,34px));
+  gap:4px; align-items:center; width:100%; min-width:0; min-height:36px; box-sizing:border-box;
+}
+.mss-history-page .mss-history-pager button, .mss-history-page .mss-history-page-select select,
+.mss-history-page .mss-history-empty button, .mss-history-page .mss-history-detail-heading button {
+  border:1px solid rgba(56,189,248,.48); background:#101c29; color:#bceeff; border-radius:8px;
+  cursor:pointer; font:inherit; font-weight:800; min-width:0;
+}
+.mss-history-page .mss-history-pager button { height:36px; font-size:20px; padding:0; }
+.mss-history-page .mss-history-pager button:disabled { opacity:.3; cursor:default; }
+.mss-history-page .mss-history-page-select { display:flex; align-items:center; justify-content:center; gap:4px; white-space:nowrap; font-size:11px; font-variant-numeric:tabular-nums; }
+.mss-history-page .mss-history-page-select select { height:32px; padding:0 3px; max-width:70px; font-size:12px; }
+.mss-history-page .mss-history-page-rows { display:grid; gap:6px; align-content:start; min-width:0; }
+.mss-history-page .mss-history-page-rows .mss-history-compact-row { height:52px; min-height:52px; max-height:52px; overflow:hidden; padding:5px 7px; }
+.mss-history-page .mss-history-page-rows .mss-history-compact-mode { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mss-history-page .mss-history-page-rows .mss-history-compact-meta { flex-wrap:nowrap; white-space:nowrap; overflow:hidden; column-gap:7px; font-size:10px; }
+.mss-history-page .mss-history-competition-row { width:100%; height:52px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:start; color:inherit; }
+.mss-history-page .mss-history-empty { text-align:center; padding:8px 0; opacity:.85; font-size:12px; }
+.mss-history-page .mss-history-empty button { display:block; margin:7px auto 0; padding:6px 10px; font-size:11px; }
+.mss-history-detail-overlay { position:fixed; inset:0; z-index:10010; display:grid; place-items:center; background:rgba(0,0,0,.78); padding:12px; box-sizing:border-box; }
+.mss-history-detail-overlay .mss-history-detail-panel { width:min(620px,100%); max-height:calc(100dvh - 32px); overflow:auto; overscroll-behavior:contain; border:1px solid rgba(56,189,248,.5); border-radius:16px; padding:10px; box-sizing:border-box; margin:0; }
+.mss-history-detail-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; position:sticky; top:-10px; z-index:30; background:inherit; padding:4px 0 8px; }
+.mss-history-detail-heading button { width:36px; height:36px; font-size:23px; flex:none; }
+/* Override the older landscape scroll-pane rules only for the new pager/rows. */
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-workspace > .mss-history-paged-list > .mss-history-pager { display:grid !important; margin-bottom:6px !important; min-height:36px !important; }
+html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-workspace > .mss-history-paged-list > .mss-history-page-rows { display:grid !important; gap:6px !important; }
