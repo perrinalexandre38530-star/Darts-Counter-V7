@@ -16,7 +16,7 @@ let calls=[],failServer=false;globalThis.fetch=async (input,init)=>{
  else throw Error('unexpected '+u.pathname);
  return {ok:true,json:async()=>body};
 };
-let a=await connectMusicAccount('plexamp','mss-a');assert.equal(a.name,'Admin');assert.equal(a.playlists.length,0);assert.equal(a.profiles.length,2);assert.match(a.warning,/profil Plex Home/);assert.match(a.diagnostics[0],/aucune playlist/);
+setMusicAccountOwner('mss-a');let a=await connectMusicAccount('plexamp','mss-a');assert.equal(a.name,'Admin');assert.equal(a.playlists.length,0);assert.equal(a.profiles.length,2);assert.match(a.warning,/profil Plex Home/);assert.match(a.diagnostics[0],/aucune playlist/);
 await assert.rejects(switchPlexMusicProfile('mss-a','2',''),/PIN/);await assert.rejects(switchPlexMusicProfile('mss-a','2','0000'),/403/);assert.equal(getMusicAccount('plexamp','mss-a').name,'Admin');
 a=await switchPlexMusicProfile('mss-a','2','1234');assert.equal(a.name,'Musique');assert.equal(a.activeProfile,'2');assert.equal(a.playlists.length,1);assert.match(a.playlists[0].name,/Rock/);assert.ok(calls.some(c=>c.u.searchParams.get('type')==='15'&&c.token==='music-server'));assert.ok(!calls.some(c=>c.u.href.includes('music-server')));
 a=await connectMusicAccount('plexamp','mss-a',true);assert.equal(a.activeProfile,'2');assert.equal(a.playlists.length,1);assert.equal(a.name,'Musique');

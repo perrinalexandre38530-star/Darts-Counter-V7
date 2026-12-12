@@ -91,6 +91,8 @@ import { botAvatarMediaKey, captureUserMediaFallback, hydrateStoreUserMedia, pro
 import { logProfileStabilityAudit, profileStabilityFingerprint } from "./lib/profileStabilityAudit";
 import BottomNav from "./components/BottomNav";
 import NavigationBackgroundMusic from "./components/NavigationBackgroundMusic";
+import { setMusicAccountOwner } from "./lib/musicAccountPlaylists";
+import { clearExternalMusicSelection } from "./lib/audioPreferences";
 import GlobalMessengerCallBridge from "./components/GlobalMessengerCallBridge";
 import RunningActiveSessionDock from "./components/RunningActiveSessionDock";
 const GlobalCollectibleUnlockNotifier = React.lazy(() => import("./components/GlobalCollectibleUnlockNotifier"));
@@ -2549,6 +2551,10 @@ useEffect(() => {
   // ✅ CLOUD SNAPSHOT SYNC (source unique Supabase)
   // ============================================================
   const online = useAuthOnline();
+  // Music sessions must also be isolated on routes without the audio player.
+  React.useLayoutEffect(() => {
+    if (online.ready && setMusicAccountOwner(online.userId || null)) clearExternalMusicSelection();
+  }, [online.ready, online.userId]);
   // ORGANIZATIONS V3 — le contexte PERSO / ORGANISATION est global à l'application.
   const organizationUserId = String((online as any)?.userId || (online as any)?.user?.id || "") || null;
   const [organizationWorkspace, setOrganizationWorkspaceState] = React.useState<OrganizationWorkspace>(() => loadOrganizationWorkspace(organizationUserId));

@@ -17,7 +17,7 @@ else if(u.pathname==='/playlists')data={MediaContainer:{totalSize:2,Metadata:ini
 else if(u.pathname==='/playlists/12/items')data={MediaContainer:{totalSize:1,Metadata:[{type:'track',title:'Test',Media:[{Part:[{key:'/library/parts/1/2/file.mp3'}]}]}]}};
 else if(u.pathname==='/library/parts/1/2/file.mp3')return new Response(new Uint8Array([1,2,3]),{headers:{'Content-Type':'audio/mpeg'}});
 else throw Error('unexpected '+u);return {ok:true,json:async()=>data};};
-const account=await connectMusicAccount('plexamp','mss-a');assert.equal(account.name,'Plex Test');assert.equal(account.playlists.length,2);assert.ok(popup.location.href.startsWith('https://app.plex.tv/auth#?'));assert.ok(!calls.some(c=>c.u.hostname==='evil.test'));assert.ok(!calls.some(c=>c.u.href.includes('account-test')||c.u.href.includes('server-test')));
+setMusicAccountOwner('mss-a');const account=await connectMusicAccount('plexamp','mss-a');assert.equal(account.name,'Plex Test');assert.equal(account.playlists.length,2);assert.ok(popup.location.href.startsWith('https://app.plex.tv/auth#?'));assert.ok(!calls.some(c=>c.u.hostname==='evil.test'));assert.ok(!calls.some(c=>c.u.href.includes('account-test')||c.u.href.includes('server-test')));
 assert.ok(calls.filter(c=>c.u.hostname==='test.plex.direct').every(c=>c.init.headers['X-Plex-Token']==='server-test'));
 const signal=new AbortController().signal;const {source,tracks}=await getPlexPlayback('mss-a',url,signal);assert.equal(tracks.length,1);assert.equal((await plexTrackBlob(source,tracks[0],signal)).size,3);
 assert.equal(getMusicAccount('plexamp','mss-b'),null);await assert.rejects(getPlexPlayback('mss-b',url,signal));

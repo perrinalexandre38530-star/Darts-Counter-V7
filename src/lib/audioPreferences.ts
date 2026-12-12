@@ -189,6 +189,11 @@ export function sanitizeAudioPreferences(value: unknown): AudioPreferences {
   };
 }
 
+// External account playlist IDs are private session data, not saved settings.
+let sessionSelection: Pick<AudioPreferences,'musicProvider'|'externalPlaylists'> = {musicProvider:'mss',externalPlaylists:{}};
+export function clearExternalMusicSelection(){
+  if(sessionSelection.musicProvider!=='mss'||Object.keys(sessionSelection.externalPlaylists).length)updateAudioPreferences({musicProvider:'mss',externalPlaylists:{}});
+}
 export function getAudioPreferences(): AudioPreferences {
   if (typeof window === "undefined") return {
     ...DEFAULT_AUDIO_PREFERENCES,
@@ -197,10 +202,16 @@ export function getAudioPreferences(): AudioPreferences {
   };
   try {
     const raw = window.localStorage.getItem(AUDIO_PREFERENCES_STORAGE_KEY);
-    return sanitizeAudioPreferences(raw ? JSON.parse(raw) : null);
+    const stored=raw?JSON.parse(raw):null;
+    // Migrate only the old external music selection, leaving every other setting intact.
+    if(stored && (Object.keys(stored.externalPlaylists||{}).length || (stored.musicProvider&&stored.musicProvider!=='mss'))){
+      try{window.localStorage.setItem(AUDIO_PREFERENCES_STORAGE_KEY,JSON.stringify({...stored,musicProvider:'mss',externalPlaylists:{}}));}catch{}
+    }
+    return sanitizeAudioPreferences({...stored,...sessionSelection});
   } catch {
     return {
       ...DEFAULT_AUDIO_PREFERENCES,
+      ...sessionSelection,
       enabledTrackIds: [...DEFAULT_AUDIO_PREFERENCES.enabledTrackIds],
       trackOrder: [...DEFAULT_AUDIO_PREFERENCES.trackOrder],
     };
@@ -216,8 +227,9 @@ function emitAudioPreferences(next: AudioPreferences) {
 
 export function setAudioPreferences(nextValue: unknown): AudioPreferences {
   const next = sanitizeAudioPreferences(nextValue);
+  sessionSelection={musicProvider:next.musicProvider,externalPlaylists:{...next.externalPlaylists}};
   if (typeof window !== "undefined") {
-    try { window.localStorage.setItem(AUDIO_PREFERENCES_STORAGE_KEY, JSON.stringify(next)); } catch {}
+    try { window.localStorage.setItem(AUDIO_PREFERENCES_STORAGE_KEY, JSON.stringify({...next,musicProvider:"mss",externalPlaylists:{}})); } catch {}
     emitAudioPreferences(next);
   }
   return next;

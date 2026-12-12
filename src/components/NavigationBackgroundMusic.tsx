@@ -2,7 +2,7 @@ import React from "react";
 import PlexMusicPlayer from "./settings/PlexMusicPlayer";
 import MusicAccountPlaylists from "./settings/MusicAccountPlaylists";
 import { useAuthOnline } from "../hooks/useAuthOnline";
-import { setMusicAccountOwner } from "../lib/musicAccountPlaylists";
+import { setMusicAccountOwner, getMusicAccount, subscribeMusicAccounts, loadMusicConnectConfig, loadYouTubeIdentity, accountClientIds } from "../lib/musicAccountPlaylists";
 import MusicProviderIcon from "./settings/MusicProviderIcon";
 import {MUSIC_PROVIDERS, type MusicProvider} from "../lib/externalMusic";
 import { parseMusicPlaylist, MUSIC_PROVIDER_NAMES } from "../lib/externalMusic";
@@ -12,6 +12,7 @@ import { useTheme } from "../contexts/ThemeContext";
 import { isCapacitorNativeRuntime } from "../lib/nativePlatform";
 import {
   getAudioPreferences,
+  clearExternalMusicSelection,
   updateAudioPreferences,
   getEnabledTrackIds,
   NAVIGATION_MUSIC_PREVIEW_EVENT,
@@ -89,7 +90,18 @@ export default function NavigationBackgroundMusic({
   gameplayActive?: boolean;
 }) {
   const musicAuth = useAuthOnline();
-  React.useEffect(()=>{if(musicAuth.ready)setMusicAccountOwner(musicAuth.userId || null);},[musicAuth.ready,musicAuth.userId]);
+  const [,musicAccountUpdate]=React.useReducer(n=>n+1,0);
+  React.useLayoutEffect(()=>{if(musicAuth.ready&&setMusicAccountOwner(musicAuth.userId || null))clearExternalMusicSelection();},[musicAuth.ready,musicAuth.userId]);
+  React.useEffect(()=>{
+    const check=()=>{
+      const p=getAudioPreferences();
+      if(p.musicProvider!=='mss'&&(p.musicProvider==='deezer'||!getMusicAccount(p.musicProvider,musicAuth.userId||null)?.playlists.some(item=>item.url===p.externalPlaylists[p.musicProvider as keyof typeof p.externalPlaylists])))clearExternalMusicSelection();
+      musicAccountUpdate();
+    };
+    check();return subscribeMusicAccounts(check);
+  },[musicAuth.userId,musicAuth.ready]);
+  // Load the installation configuration before any Connect button is pressed.
+  React.useEffect(()=>{if(musicAuth.ready)void loadMusicConnectConfig(musicAuth.userId||null,musicAuth.session?.access_token,true).then(()=>{if(accountClientIds.youtube)void loadYouTubeIdentity().catch(()=>{});});},[musicAuth.ready,musicAuth.userId,musicAuth.session?.access_token]);
   const { muted, setMuted } = useAudio();
   const awena = useAwenaOptional();
   const { theme } = useTheme();
@@ -660,7 +672,8 @@ export default function NavigationBackgroundMusic({
   const external = prefs.musicProvider === "mss" ? null : parseMusicPlaylist(prefs.musicProvider,prefs.externalPlaylists[prefs.musicProvider]);
   const audioOn = !muted && prefs.masterEnabled && prefs.navigationMusicEnabled;
   // Closing or muting the player removes the embedded media entirely.
-  const showExternal = route === "tournament_view" && !!headerDock && !!zone && audioOn && musicPanelOpen && !!external;
+  const authorizedExternal = musicAuth.ready && prefs.musicProvider!=='mss' && prefs.musicProvider!=='deezer' && !!external && !!getMusicAccount(prefs.musicProvider,musicAuth.userId||null)?.playlists.some(item=>item.url===external.url);
+  const showExternal = route === "tournament_view" && !!headerDock && !!zone && audioOn && musicPanelOpen && authorizedExternal;
 
 
   const accent = (theme as any)?.navAccent ?? theme.primary ?? "#22e6ff";

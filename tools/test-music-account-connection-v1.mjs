@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 registerHooks({resolve(specifier,context,next){return next(specifier==='./plexMusic'?'./plexMusic.ts':specifier,context);}});
-const { connectMusicAccount, disconnectMusicAccount, getMusicAccount, listAccountPlaylists, setMusicAccountOwner, subscribeMusicAccounts } = await import('../src/lib/musicAccountPlaylists.ts');
+const { connectMusicAccount, configureMusicClientId, disconnectMusicAccount, getMusicAccount, listAccountPlaylists, setMusicAccountOwner, subscribeMusicAccounts } = await import('../src/lib/musicAccountPlaylists.ts');
 let revoked = false;
 let requests = [];
 globalThis.window = {google:{accounts:{oauth2:{initTokenClient:({callback})=>({requestAccessToken:()=>callback({access_token:'test-token',expires_in:3600})}), revoke:()=>{revoked=true;}}}}};
@@ -11,6 +11,7 @@ globalThis.fetch = async (input, init) => {
   return {ok:true,json:async()=>response};
 };
 let changes = 0; const unsub=subscribeMusicAccounts(()=>changes++);
+configureMusicClientId('youtube','test.apps.googleusercontent.com');setMusicAccountOwner('mss-a');
 const account = await connectMusicAccount('youtube','mss-a');
 assert.equal(account.name,'Compte test');
 assert.equal(account.playlists.length,2);
@@ -20,7 +21,7 @@ assert.ok(requests.every(([,authorization])=>authorization==='Bearer test-token'
 assert.equal((await connectMusicAccount('youtube','mss-a',true)).playlists.length,2);
 assert.equal((await listAccountPlaylists('spotify','spotify-token')).length,2);
 disconnectMusicAccount('youtube','mss-a');
-assert.equal(getMusicAccount('youtube','mss-a'),null); assert.equal(revoked,true);
+assert.equal(getMusicAccount('youtube','mss-a'),null); assert.equal(revoked,false); // local disconnect must not revoke Google Drive grants
 await connectMusicAccount('youtube','mss-a');
 setMusicAccountOwner('mss-b');
 assert.equal(getMusicAccount('youtube','mss-a'),null);assert.equal(getMusicAccount('youtube','mss-b'),null);

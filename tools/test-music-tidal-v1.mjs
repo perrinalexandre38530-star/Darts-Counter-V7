@@ -19,7 +19,7 @@ globalThis.fetch=async (input,init)=>{const u=new URL(input);let body;
  else throw Error('unexpected '+u.pathname);}
  return {ok:true,json:async()=>body};};
 assert.ok(MUSIC_PROVIDERS.includes('tidal'));assert.equal(parseMusicPlaylist('tidal','https://tidal.com/browse/playlist/'+id1).embed,'https://embed.tidal.com/playlists/'+id1);assert.equal(parseMusicPlaylist('tidal','https://evil.example/playlist/'+id1),null);
-configureMusicClientId('tidal','a'.repeat(32));let a=await connectMusicAccount('tidal','owner-a');assert.equal(a.name,'Musique');assert.equal(a.playlists.length,3);assert.equal(tokenCalls,1);assert.equal(getMusicAccount('tidal','owner-b'),null);
+setMusicAccountOwner('owner-a');configureMusicClientId('tidal','a'.repeat(32));let a=await connectMusicAccount('tidal','owner-a');assert.equal(a.name,'Musique');assert.equal(a.playlists.length,3);assert.equal(tokenCalls,1);assert.equal(getMusicAccount('tidal','owner-b'),null);
 a=await connectMusicAccount('tidal','owner-a',true);assert.equal(a.playlists.length,3);assert.equal(tokenCalls,1);
 failFavorites=true;a=await connectMusicAccount('tidal','owner-a',true);assert.equal(a.playlists.length,2);assert.match(a.warning,/403/);
 evil=true;const partial=await listAccountPlaylists('tidal','tidal-token');assert.equal(partial.length,0); // unsafe next link rejected, no token sent off-origin

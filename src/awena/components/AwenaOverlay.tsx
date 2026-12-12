@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import { useAwenaOptional } from "../AwenaProvider";
 import { findAwenaMode, findAwenaModeById } from "../AwenaKnowledge";
 import { useTheme } from "../../contexts/ThemeContext";
@@ -314,7 +315,6 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
     };
   }, [open]);
 
-  if (!settings.enabled || settings.interventionMode === "off") return null;
 
   const primary = theme?.primary || "#22e6ff";
   const neon = "linear-gradient(135deg,#ffe600 0%,#27ff88 24%,#16e8ff 48%,#ff38c7 73%,#8d52ff 100%)";
@@ -372,6 +372,25 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
     window.addEventListener('scroll',update,true);
     return ()=>{observer.disconnect();cancelAnimationFrame(raf);window.removeEventListener('resize',update);window.removeEventListener('scroll',update,true);};
   },[tournamentViewDock]);
+  // X01End owns a real layout slot. Keep the same launcher, microphone and panel;
+  // never mount a second decorative button or a bottom-right copy on this route.
+  const x01EndDock = String(route) === "x01_end";
+  const [x01EndSlot, setX01EndSlot] = React.useState<HTMLElement | null>(null);
+  React.useEffect(() => {
+    if (!x01EndDock) { setX01EndSlot(null); return; }
+    let lastSlot: HTMLElement | null | undefined;
+    const update = () => {
+      const slot = document.querySelector<HTMLElement>('[data-msc-route="x01_end"] #mss-x01-end-awena-slot');
+      if (slot !== lastSlot) { lastSlot = slot; setX01EndSlot(slot); }
+    };
+    update();
+    // X01End loads its match asynchronously; the slot may not exist on mount.
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [x01EndDock]);
+  if (!settings.enabled || settings.interventionMode === "off") return null;
+
   const awenaLauncherBottom = !inGame && isGameSelectRoute
     ? "calc(env(safe-area-inset-bottom, 0px) + 18px)"
     : 96;
@@ -407,13 +426,12 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
     }
   }
 
-  return (
-    <>
-      {(!inGame || cricketPlayDock || tournamentViewDock) && (
+  const launcher = (
         <div
-          data-mss-floating-control="awena-launcher"
-          data-mss-header-docked={landscapeHeaderDocked ? "1" : undefined}
-          style={{
+          data-mss-floating-control={x01EndDock ? undefined : "awena-launcher"}
+          data-mss-x01-end-awena={x01EndDock ? "1" : undefined}
+          data-mss-header-docked={!x01EndDock && landscapeHeaderDocked ? "1" : undefined}
+          style={x01EndDock ? {position: "relative", width: 52, height: 52, pointerEvents: "none"} : {
             position: "fixed",
             right: tournamentViewDock && competitionDock ? competitionDock.right : cricketPlayDock && cricketDock ? cricketDock.right : 16,
             bottom: tournamentViewDock || cricketPlayDock ? "auto" : awenaLauncherBottom,
@@ -434,8 +452,8 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
               position: "absolute",
               right: 0,
               bottom: 0,
-              width: 58,
-              height: 58,
+              width: x01EndDock ? 52 : 58,
+              height: x01EndDock ? 52 : 58,
               borderRadius: "50%",
               padding: 3,
               border: "none",
@@ -471,8 +489,8 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
               right: -1,
               bottom: -1,
               zIndex: 2,
-              width: 29,
-              height: 29,
+              width: x01EndDock ? 23 : 29,
+              height: x01EndDock ? 23 : 29,
               borderRadius: "50%",
               padding: 0,
               display: "grid",
@@ -487,7 +505,7 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
                 : "0 8px 18px rgba(0,0,0,.45)",
             }}
           >
-            <MicNavIcon size={15} />
+            <MicNavIcon size={x01EndDock ? 12 : 15} />
           </button>
 
           {settings.voiceCommandsEnabled && speechStatus?.listening && (
@@ -507,7 +525,12 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
             />
           )}
         </div>
-      )}
+  );
+  return (
+    <>
+      {x01EndDock
+        ? (x01EndSlot?.isConnected ? createPortal(launcher, x01EndSlot) : null)
+        : (!inGame || cricketPlayDock || tournamentViewDock) && launcher}
 
       {open && (
         <div data-awena-overlay="1" data-mss-header-docked={landscapeHeaderDocked ? "1" : undefined} style={{

@@ -23,3 +23,15 @@ SUPABASE_ANON_KEY = "sb_publishable_QlOTwTh-mKNLxQM9-dmIiw_EDegyTtU"
 FOUNDER_EMAILS = "perrin.alexandre38530@gmail.com,alexper38530@gmail.com"
 FREE_CLOUD_QUOTA_BYTES = "0"
 CLOUD_OBJECT_MAX_UPLOAD_BYTES = "26214400"
+
+# MSS MUSIC CONNECT — publication explicitly enabled after provider approval.
+# Pilot uses the existing verified Supabase founder account; never a browser flag.
+MSS_MUSIC_YOUTUBE_PUBLIC = "false"
+MSS_MUSIC_YOUTUBE_PILOT = "true"
+MSS_MUSIC_SPOTIFY_PUBLIC = "false"
+MSS_MUSIC_TIDAL_PUBLIC = "false"
+# Set public application IDs once in Cloudflare or here, not in user settings.
+# Existing VITE_MUSIC_*_CLIENT_ID runtime bindings are supported as a fallback.
+# MSS_MUSIC_YOUTUBE_CLIENT_ID = "<production client ID>"
+# MSS_MUSIC_SPOTIFY_CLIENT_ID = "<public application ID>"
+# MSS_MUSIC_TIDAL_CLIENT_ID = "<public application ID>"

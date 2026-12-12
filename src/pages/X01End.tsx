@@ -28,13 +28,16 @@ import {
 import { exportSharedMatchPack } from "../lib/backup/sharedMatch";
 import { shareOrDownload } from "../lib/backup/fileExport";
 import { getTeamAvatarUrl } from "../assets/teamAvatars";
-import { readArchivedDoubleStats, isX01Finishable, type buildArchivedDoubleStats } from "../lib/x01FloatingStats";
+import { readArchivedDoubleStats, isX01Finishable, summarizeDoubleAttempts, type buildArchivedDoubleStats } from "../lib/x01FloatingStats";
 import { readX01HistoryTvStats, type X01TvPlayer } from "../lib/x01HistoryTvStats";
 import { readX01ProMatchReport } from "../lib/x01ProMatchReport";
-import { recoverX01ProReports } from "../lib/x01ProArchiveRecovery";
+import { recoverX01ProReports, recoverX01Archive } from "../lib/x01ProArchiveRecovery";
 import X01ProReportPanel from "../components/X01ProReportPanel";
+import BackDot from "../components/BackDot";
+import { createHistoryModeTickerResolver } from "./historyModeTicker";
 import { useLangOptional } from "../contexts/LangContext";
 import "../components/X01ProVisual.css";
+import { EndSectionNav, AvgLegChart, DoubleDonuts, type EndSection, type AvgSeries } from "./X01EndDashboard";
 
 /* ================================
    Types basiques
@@ -135,6 +138,10 @@ const THEME_ACCENT_SOFT = "color-mix(in srgb, var(--dc-accent, #f6c256) 62%, whi
 const THEME_PANEL =
   "radial-gradient(130% 160% at 0% 0%, color-mix(in srgb, var(--dc-accent, #f6c256) 18%, transparent), transparent 48%), linear-gradient(180deg, rgba(10,17,26,.96), rgba(7,10,15,.985))";
 const THEME_PANEL_BORDER = "color-mix(in srgb, var(--dc-accent, #f6c256) 42%, rgba(255,255,255,.10))";
+const resolveEndModeTicker = createHistoryModeTickerResolver(import.meta.glob(
+  "../assets/tickers/**/*.{png,webp,jpg,jpeg,svg}", { eager: true, import: "default" }
+) as Record<string, string>);
+
 const mobileDenseCss = `
 @media (max-width: 420px){
   .x-end h2{ font-size:16px; }
@@ -333,6 +340,7 @@ export default function X01End({ go, params, store }: Props) {
   // cible: ne pas dépendre de rec au moment de l'initialisation
   const [chartPid, setChartPid] = React.useState<string>("");
   const [summaryTab, setSummaryTab] = React.useState<"summary" | "details">("summary");
+  const [summarySection, setSummarySection] = React.useState<EndSection>("score");
 
   // NEW: overlay “à la demande”
   const [overlayOpen, setOverlayOpen] = React.useState<boolean>(
@@ -794,139 +802,75 @@ export default function X01End({ go, params, store }: Props) {
     return 0;
   });
 
+  const headerTicker = resolveEndModeTicker(rec, "darts", lang);
+
   const customHeader = (
-    <div
-      style={{
-        position: "relative",
-        padding: "4px 0 6px",
-      }}
-    >
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "44px 1fr auto",
-          alignItems: "start",
-          gap: 8,
-        }}
-      >
-        <button
-          onClick={() => go("stats", { tab: "history" })}
-          aria-label="Retour"
-          style={{
-            width: 34,
-            height: 34,
-            borderRadius: 999,
-            border: "1px solid color-mix(in srgb, var(--dc-accent, #f6c256) 28%, transparent)",
-            background:
-              "radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--dc-accent, #f6c256) 22%, transparent), color-mix(in srgb, var(--dc-accent, #f6c256) 6%, transparent) 45%, rgba(255,255,255,.02) 100%)",
-            color: THEME_ACCENT,
-            display: "grid",
-            placeItems: "center",
-            cursor: "pointer",
-            boxShadow: "0 0 14px color-mix(in srgb, var(--dc-accent, #f6c256) 18%, transparent), inset 0 0 10px color-mix(in srgb, var(--dc-accent, #f6c256) 6%, transparent)",
-            marginTop: 2,
-          }}
-        >
-          <ArrowLeftIcon />
-        </button>
-
-        <div style={{ textAlign: "center", minWidth: 0 }}>
-          <div
-            style={{
-              fontSize: 19,
-              fontWeight: 1000,
-              lineHeight: 1.05,
-              color: THEME_ACCENT,
-              textTransform: "uppercase",
-              letterSpacing: 0.5,
-              textShadow: "0 0 10px color-mix(in srgb, var(--dc-accent, #f6c256) 30%, transparent), 0 0 24px color-mix(in srgb, var(--dc-accent, #f6c256) 18%, transparent)",
-            }}
-          >
-            {modeTitleFromRec(rec)}
-          </div>
-
-          <div
-            style={{
-              marginTop: 3,
-              fontSize: 11,
-              color: "#d7d7de",
-              fontWeight: 700,
-            }}
-          >
-            {dateStr}
-          </div>
-
-          <div
-            style={{
-              marginTop: 8,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 8,
-              flexWrap: "wrap",
-            }}
-          >
-            {rankedPlayers.map((player, index) => (
-              <div
-                key={player.id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 5,
-                }}
-              >
-                {index === 0 ? (
-                  <div
-                    style={{
-                      width: 18,
-                      height: 18,
-                      borderRadius: 999,
-                      display: "grid",
-                      placeItems: "center",
-                      background: "linear-gradient(180deg,#ffe58a,#ffb300)",
-                      color: "#17130a",
-                      boxShadow: "0 0 10px color-mix(in srgb, var(--dc-accent, #f6c256) 32%, transparent)",
-                      border: "1px solid rgba(0,0,0,.25)",
-                      flex: "0 0 auto",
-                    }}
-                  >
-                    <Trophy width={10} height={10} />
-                  </div>
-                ) : null}
-                <AvatarBubble
-                  player={player}
-                  crowned={player.id === winnerId}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+    <header className="x01-end-match-header" data-mss-page-header="1">
+      {headerTicker ? <img className="x01-end-header-ticker" src={headerTicker} alt="" aria-hidden="true" decoding="async" /> : null}
+        <div className="x01-end-header-actions">
+          <BackDot onClick={() => go("stats", { tab: "history" })} size={36} title="Retour à la page précédente" color={THEME_ACCENT} glow="rgba(246,194,86,.55)" />
           {shareMatchId ? (
             <button
+              type="button"
               onClick={handleShareMatch}
+              aria-label="Partager la partie"
+              title="Partager la partie"
               style={{
-                padding: "6px 10px",
-                borderRadius: 12,
-                border: "1px solid rgba(255,255,255,0.18)",
-                background: "rgba(255,255,255,0.06)",
-                color: "#fff",
+                width: 36,
+                height: 36,
+                borderRadius: 999,
+                border: "1px solid color-mix(in srgb, var(--dc-accent, #f6c256) 28%, transparent)",
+                background:
+                  "radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--dc-accent, #f6c256) 22%, transparent), color-mix(in srgb, var(--dc-accent, #f6c256) 6%, transparent) 45%, rgba(255,255,255,.02) 100%)",
+                color: THEME_ACCENT,
+                display: "grid",
+                placeItems: "center",
                 cursor: "pointer",
-                fontWeight: 900,
-                fontSize: 12,
-                marginTop: 2,
+                boxShadow: "0 0 14px color-mix(in srgb, var(--dc-accent, #f6c256) 18%, transparent), inset 0 0 10px color-mix(in srgb, var(--dc-accent, #f6c256) 6%, transparent)",
+                flex: "0 0 auto",
               }}
-              title="Partager cette partie (fichier)"
             >
-              Partager
+              <ShareIcon width={15} height={15} />
             </button>
-          ) : (
-            <div style={{ width: 72 }} />
-          )}
+          ) : null}
         </div>
+      <div className="x01-end-header-players" aria-label={modeTitleFromRec(rec)}>
+        {!headerTicker && <span className="x01-end-header-mode">{modeTitleFromRec(rec)}</span>}
+            {rankedPlayers.map((player) => {
+              const isWinner = player.id === winnerId;
+              return (
+                <div key={player.id} style={{ position: "relative", display: "inline-flex" }}>
+                  <AvatarBubble player={player} crowned={isWinner} size={40} />
+                  {isWinner ? (
+                    <span
+                      style={{
+                        position: "absolute",
+                        right: -3,
+                        bottom: -3,
+                        width: 18,
+                        height: 18,
+                        borderRadius: 999,
+                        display: "grid",
+                        placeItems: "center",
+                        background: "linear-gradient(180deg,#ffe58a,#ffb300)",
+                        color: "#17130a",
+                        boxShadow: "0 0 10px color-mix(in srgb, var(--dc-accent, #f6c256) 32%, transparent)",
+                        border: "1px solid rgba(0,0,0,.25)",
+                      }}
+                    >
+                      <Trophy width={10} height={10} />
+                    </span>
+                  ) : null}
+                </div>
+              );
+            })}
       </div>
-    </div>
+      <div className="x01-end-header-right">
+        {/* The existing AwenaOverlay portals its real launcher here. */}
+        <div id="mss-x01-end-awena-slot" className="x01-end-awena-slot" />
+        <time className="x01-end-header-date">{dateStr}</time>
+      </div>
+    </header>
   );
 
   /* ========= Tableaux COL-MAJOR (colonnes = joueurs) ========= */
@@ -941,24 +885,33 @@ export default function X01End({ go, params, store }: Props) {
 
   const tv = (m: PlayerMetrics): X01TvPlayer => tvStats.players[m.id] || {};
   const tvValue = (value: number | undefined, decimals = 0) => value == null || !Number.isFinite(value) ? "—" : value.toFixed(decimals);
-  const tvRows: RowDef[] = [
+  const matchTvRows: RowDef[] = [
+    { label: tvStats.teams ? "Legs gagnés · équipe %" : "Legs gagnés %", get: m => tv(m).winRate == null ? "—" : `${tvValue(tv(m).winRate, 1)} %` },
+    { label: "Meilleure série de legs gagnés", get: m => tvValue(tv(m).longestWinStreak) },
+    ...(!tvStats.teams && players.length === 2 ? [
+      { label: "Hold · départ gagné", get: (m: PlayerMetrics) => tvValue(tv(m).holds) },
+      { label: "Hold %", get: (m: PlayerMetrics) => tv(m).holdRate == null ? "—" : `${tvValue(tv(m).holdRate, 1)} %` },
+      { label: "Break · départ adverse gagné", get: (m: PlayerMetrics) => tvValue(tv(m).breaks) },
+      { label: "Break %", get: (m: PlayerMetrics) => tv(m).breakRate == null ? "—" : `${tvValue(tv(m).breakRate, 1)} %` },
+    ] : []),
+  ];
+  const volumeTvRows: RowDef[] = [
     { label: "First 9 · AVG3D", get: m => tv(m).first9Average == null ? "—" : tvValue(tv(m).first9Average, 2) + (tv(m).estimatedOpening ? "*" : "") },
     { label: "Best First 9 · points", get: m => tv(m).bestFirst9 == null ? "—" : tvValue(tv(m).bestFirst9) + (tv(m).estimatedOpening ? "*" : "") },
-    ...(has.first9 && players.some(p => tvStats.players[p.id]?.first9Average == null) ? [{ label: "First 9 archivé · 3 volées", comparison: "none" as const, get: (m: PlayerMetrics) => tv(m).first9Average == null ? tvValue(m.first9, 2) : "—" }] : []),
+    ...(has.first9 || players.some(p => M[p.id]?.first9 != null) ? [{ label: "First 9 archivé · 3 volées", comparison: "none" as const, get: (m: PlayerMetrics) => tvValue(m.first9, 2) }] : []),
     { label: "Legs avec First 9", comparison: "none", get: m => tvValue(tv(m).openingLegs) },
+    { label: "Meilleur AVG3D · leg confirmé", get: m => tvValue(tv(m).bestLegAverage, 2) },
+    { label: "AVG3D · legs perdus", get: m => tvValue(tv(m).lostLegAverage, 2) },
+    { label: "AVG3D · scoring", get: m => tvValue(tv(m).scoringAverage, 2) },
+    { label: "AVG3D · finition", get: m => tvValue(tv(m).finishAverage, 2) },
     ...(!tvStats.teams ? [
       { label: "Meilleure descente · fl.", comparison: "low" as const, get: (m: PlayerMetrics) => tvValue(tv(m).bestWinningDarts) },
       { label: "Moy. fl. / leg gagné", comparison: "low" as const, get: (m: PlayerMetrics) => tvValue(tv(m).averageWinningDarts, 2) },
       { label: "Legs gagnés · fl. confirmées", comparison: "none" as const, get: (m: PlayerMetrics) => tvValue(tv(m).exactWinningLegs) },
     ] : []),
-    { label: tvStats.teams ? "Legs gagnés · équipe %" : "Legs gagnés %", get: m => tv(m).winRate == null ? "—" : `${tvValue(tv(m).winRate, 1)} %` },
-    ...(!tvStats.teams && players.length === 2 ? [
-      { label: "Hold · départ gagné", get: (m: PlayerMetrics) => tvValue(tv(m).holds) },
-      { label: "Break · départ adverse gagné", get: (m: PlayerMetrics) => tvValue(tv(m).breaks) },
-    ] : []),
-    { label: "AVG3D · scoring", get: m => tvValue(tv(m).scoringAverage, 2) },
-    { label: "AVG3D · finition", get: m => tvValue(tv(m).finishAverage, 2) },
   ];
+  const setNumbers = [...new Set(Object.values(tvStats.players).flatMap(p => Object.keys(p.first9BySet || {}).map(Number)))].sort((a,b)=>a-b);
+  const legNumbers = Array.from({length:tvStats.complete ? tvStats.legs : 0}, (_,i)=>i);
   const proMatchReport = savedProReport ?? recoveredPro?.report;
   const archiveDoubleStats: ReturnType<typeof buildArchivedDoubleStats> =
     savedDoubles ?? recoveredPro?.doubles;
@@ -969,6 +922,13 @@ export default function X01End({ go, params, store }: Props) {
     const value = archivedDoubleById.get(id)?.[key];
     return typeof value !== "number" || !Number.isFinite(value) ? '—' : key==='rate' ? `${value.toFixed(1)} %` : String(value);
   };
+
+  const avgSeries: AvgSeries[] = cols.map(c=>({id:c.key,name:c.title,values:tvStats.players[c.key]?.legAverages||[]}));
+  const summarySections: EndSection[] = ["score","volumes","power","impacts","doubles","checkout","evolution"];
+  if (!hideDetailedHitStats && chartMetrics) summarySections.push("radar");
+  if (proMatchReport || (rec?.kind === "x01" && rec?.status === "finished")) summarySections.push("report");
+  if (visits.length) summarySections.push("visits");
+  const visibleSection = summarySections.includes(summarySection) ? summarySection : "score";
 
   const tableStyle: React.CSSProperties = {
     width: "100%",
@@ -1006,6 +966,9 @@ export default function X01End({ go, params, store }: Props) {
 
       {summaryTab === "summary" ? (
         <>
+          <EndSectionNav active={visibleSection} available={summarySections} onChange={setSummarySection} />
+          <section className="x01-end-section-content" key={visibleSection} aria-label="Statistiques du match">
+      {visibleSection === "score" && <>
       {teamsForOverlay && teamsForOverlay.length >= 2 ? (
         <Panel title="Score collectif équipes — legs gagnés">
           <div style={{ display: "grid", gap: 8 }}>
@@ -1042,22 +1005,15 @@ export default function X01End({ go, params, store }: Props) {
             { label: "Sets remportés", get: (m) => f0(m.setsWon ?? (m.id === winnerId ? 1 : 0)) },
             { label: "Legs remportées", get: (m) => f0(m.legsWon ?? (m.id === winnerId ? 1 : 0)) },
             { label: "Score restant moyen", comparison: "low", get: m => tvValue(tv(m).remainingAverage, 2) },
+            ...matchTvRows,
           ] }]}
           dataMap={M}
           tableStyle={tableStyle}
         />
       </CardTable>
 
-      <CardTable title="Statistiques TV — départ & manches">
-        <TableColMajor columns={cols} rowGroups={[{ rows: tvRows }]} dataMap={M} tableStyle={tableStyle} />
-        <p style={{fontSize:11, lineHeight:1.45, opacity:.72, margin:"8px 2px 2px"}}>
-          {tvStats.complete ? `${tvStats.legs} manche(s) vérifiée(s). Score restant moyen au premier checkout de chaque manche, vainqueurs inclus (0).` : "Historique de manches incomplet ou non vérifiable : les nouveaux indicateurs restent indisponibles (—)."}
-          {tvStats.teams ? " En équipes, le restant est partagé par les partenaires ; le First 9 est individuel." : " Meilleure descente : minimum de fléchettes sur une manche gagnée avec nombre de lancers confirmé."}
-          {tvStats.estimatedOpening ? " * First 9 : certaines volées en score total supposent trois fléchettes ; moyenne et record portent sur les départs exploitables." : " First 9 : moyenne 3D des neuf premières fléchettes, sur les manches avec neuf fléchettes exploitables."}
-          {" Scoring / finition : selon la possibilité de sortir au début de la volée."}
-        </p>
-      </CardTable>
-
+      </>}
+      {visibleSection === "volumes" && <>
       {/* ===== 1) VOLUMES (lignes) ===== */}
       <CardTable title="Volumes">
         <TableColMajor
@@ -1067,6 +1023,7 @@ export default function X01End({ go, params, store }: Props) {
               rows: [
                 { label: "AVG3D", get: (m) => f2(m.avg3) },
                 { label: "Avg/1D", get: (m) => f2(m.avg1) },
+                ...volumeTvRows,
                 { label: hideDetailedHitStats ? "Best score" : "Best visit", get: (m) => f0(m.bestVisit) },
                 { label: "Best CO", get: (m) => f0(m.bestCO) },
                 { label: "Darts", get: (m) => f0(m.darts) },
@@ -1107,8 +1064,13 @@ export default function X01End({ go, params, store }: Props) {
           dataMap={M}
           tableStyle={tableStyle}
         />
+        {setNumbers.length > 1 && <details style={{marginTop:8}}><summary style={{cursor:"pointer",color:THEME_ACCENT,fontSize:12,fontWeight:800}}>First 9 par set · départs confirmés</summary>
+          <TableColMajor columns={cols} dataMap={M} tableStyle={tableStyle} rowGroups={[{rows:setNumbers.map(set=>({label:`Set ${set} · First 9`,get:m=>tvValue(tv(m).first9BySet?.[set],2)}))}]} />
+        </details>}
       </CardTable>
 
+      </>}
+      {visibleSection === "power" && <>
       {/* ===== 2) POWER SCORING ===== */}
       <CardTable title="Power scoring">
         <TableColMajor
@@ -1116,14 +1078,16 @@ export default function X01End({ go, params, store }: Props) {
           rowGroups={[
             {
               rows: [
-                { label: "60+", get: (m) => f0(m.t60) },
-                { label: "100+", get: (m) => f0(m.t100) },
-                { label: "140+", get: (m) => f0(m.t140) },
+                { label: "60–99", get: (m) => f0(m.t60) },
+                { label: "100–139 · Tons", get: (m) => f0(m.t100) },
+                { label: "140–179", get: (m) => f0(m.t140) },
                 { label: "180", get: (m) => f0(m.t180) },
                 {
                   label: "Total 100+ (inclusif)",
                   get: m => tvValue(tv(m).total100),
                 },
+                { label: "Régularité · écart-type (3 fl. confirmées)", comparison: "low", get: m => tvValue(tv(m).visitDeviation, 2) },
+                ...(!tvStats.teams ? ([9,12,15,18] as const).map(limit=>({label:`Legs gagnés ≤ ${limit} fl.`,get:(m:PlayerMetrics)=>tvValue(tv(m)[`legs${limit}`])})) : []),
               ],
             },
           ]}
@@ -1132,57 +1096,8 @@ export default function X01End({ go, params, store }: Props) {
         />
       </CardTable>
 
-      {/* ===== 3) CHECKOUT ===== */}
-      <CardTable title="Checkout">
-        <TableColMajor
-          columns={cols}
-          rowGroups={[
-            {
-              rows: [
-                { label: "Best CO", get: (m) => f0(m.bestCO) },
-                { label: "Checkout moyen", get: m => tvValue(tv(m).averageCheckout, 2) },
-                { label: "Checkouts 100+", get: m => tvValue(tv(m).checkouts100) },
-                { label: "Sorties / occasions", comparison: "none", get: m => { const t=tv(m);return t.checkoutVisits==null||t.checkoutSuccesses==null?"—":`${t.checkoutSuccesses}/${t.checkoutVisits}`; } },
-                { label: "Réussite · volées de sortie", get: m => { const t=tv(m);return t.checkoutVisits&&t.checkoutSuccesses!=null?`${tvValue(100*t.checkoutSuccesses/t.checkoutVisits, 1)} %`:"—"; } },
-                { label: "CO", get: (m) => f0(m.coAtt) },
-                { label: "CO hits", get: (m) => f0(m.coHits) },
-                {
-                  label: "CO %",
-                  get: (m) => pct(m.coPct),
-                },
-                {
-                  label: "Darts CO",
-                  get: (m) => {
-                    const total = n(m.checkoutDartsTotal ?? m.avgCoDarts, 0);
-                    return total > 0 ? f0(total) : "0";
-                  },
-                },
-              ],
-            },
-          ]}
-          dataMap={M}
-          tableStyle={tableStyle}
-        />
-      </CardTable>
-
-      {(proMatchReport || (rec?.kind === "x01" && rec?.status === "finished")) && <CardTable title="Rapport de match — PRO">
-        <X01ProReportPanel snapshot={proMatchReport} accent={THEME_ACCENT} lang={lang} reconstructed={!savedProReport && !!recoveredPro?.report} unavailableReason={lang === "fr" ? "Archive sans replay complet et compatible : les statistiques historiques disponibles sont conservées." : "No complete compatible replay: existing historical statistics are preserved."} />
-      </CardTable>}
-
-      {/* PRO: separate from legacy checkout-opportunity aggregates. */}
-      {archivedDoubles.length>0 && <CardTable title="Doubles de finition — PRO">
-        <TableColMajor columns={cols} dataMap={M} tableStyle={tableStyle} rowGroups={[{rows:[
-          {label:"Tentatives confirmées",comparison:"none",get:m=>archivedDoubleValue(m.id,'attempts')},
-          {label:"Doubles réussis",get:m=>archivedDoubleValue(m.id,'successes')},
-          {label:"Non qualifiées",comparison:"none",get:m=>archivedDoubleValue(m.id,'unknown')},
-          {label:"Volées score total",comparison:"none",get:m=>archivedDoubleValue(m.id,'scoreOnly')},
-          {label:"Réussite réelle",comparison:archivedDoubles.length===cols.length && archivedDoubles.every(row=>typeof row.rate==="number" && Number.isFinite(row.rate))?"high":"none",get:m=>archivedDoubleValue(m.id,'rate')},
-        ]}]} />
-        <p style={{fontSize:10,color:'rgba(255,255,255,.65)',textAlign:'center'}}>{archiveDoubleStats?.incomplete?'Replay incomplet : taux indisponibles.':'Taux calculés uniquement si toutes les tentatives sont connues. Les volées en score total ne fournissent pas les impacts.'}</p>
-        <button type="button" style={{...btn(),marginBottom:5}} onClick={()=>{void shareOrDownload({version:1,kind:'x01_pro_doubles',matchId:rec?.id??rec?.matchId,complete:!archiveDoubleStats?.incomplete,players:archivedDoubles.map(row=>({...row,name:cols.find(c=>c.key===row.id)?.title??row.id}))},'MSS_X01_Doubles_PRO.json','X01 — Doubles PRO').catch(err=>{console.warn('[X01] Export doubles PRO',err);window.alert('Export indisponible.');});}}>Exporter les doubles · JSON</button>
-        {cols.map(c=>{const player=archivedDoubleById.get(c.key);if(!Array.isArray(player?.targets)||!player.targets.length)return null;return <details key={c.key} style={{marginTop:6,border:'1px solid rgba(255,255,255,.12)',borderRadius:10,padding:8}}><summary style={{color:THEME_ACCENT,fontWeight:850,cursor:'pointer',fontSize:12}}>{c.title} · Détail des doubles</summary><div style={{overflowX:'auto'}}><table style={tableStyle}><thead><tr><th>Double</th><th>Tent.</th><th>Réussis</th><th>?</th><th>%</th></tr></thead><tbody>{player.targets.map(t=><tr key={t.target}><td style={tdStyle(true)}>{t.target===25?'BULL50':`D${t.target}`}</td><td style={tdStyle(false)}>{t.attempts}</td><td style={tdStyle(false)}>{t.successes}</td><td style={tdStyle(false)}>{t.unknown}</td><td style={tdStyle(false)}>{typeof t.rate!=='number'||!Number.isFinite(t.rate)?'—':`${t.rate.toFixed(1)} %`}</td></tr>)}</tbody></table></div></details>;})}
-      </CardTable>}
-
+      </>}
+      {visibleSection === "impacts" && <>
       {/* ===== 4) DARTS / IMPACTS / RATES — bloc fusionné ===== */}
       {hideDetailedHitStats ? (
         <InfoCard>
@@ -1224,6 +1139,67 @@ export default function X01End({ go, params, store }: Props) {
         />
       </CardTable>
 
+      </>}
+      {visibleSection === "doubles" && <>
+      {/* PRO: separate from legacy checkout-opportunity aggregates. */}
+      {archivedDoubles.length>0 ? <CardTable title="Doubles de finition — PRO">
+        <TableColMajor columns={cols} dataMap={M} tableStyle={tableStyle} rowGroups={[{rows:[
+          {label:"Tentatives doubles",comparison:"none",get:m=>archivedDoubleValue(m.id,'attempts')},
+          {label:"Doubles réussis",get:m=>archivedDoubleValue(m.id,'successes')},
+          {label:"Tentatives non qualifiées",comparison:"none",get:m=>archivedDoubleValue(m.id,'unknown')},
+          {label:"Volées score total / saisie",comparison:"none",get:m=>archivedDoubleValue(m.id,'scoreOnly')},
+          {label:"Réussite doubles",comparison:archivedDoubles.length===cols.length && archivedDoubles.every(row=>typeof row.rate==="number" && Number.isFinite(row.rate))?"high":"none",get:m=>archivedDoubleValue(m.id,'rate')},
+        ]}]} />
+        <button type="button" style={{...btn(),marginBottom:5}} onClick={()=>{void shareOrDownload({version:1,kind:'x01_pro_doubles',matchId:rec?.id??rec?.matchId,complete:!archiveDoubleStats?.incomplete,players:archivedDoubles.map(row=>({...row,name:cols.find(c=>c.key===row.id)?.title??row.id}))},'MSS_X01_Doubles_PRO.json','X01 — Doubles PRO').catch(err=>{console.warn('[X01] Export doubles PRO',err);window.alert('Export indisponible.');});}}>Exporter les doubles · JSON</button>
+        <DoubleDonuts players={cols.map(c=>({id:c.key,name:c.title,stats:archivedDoubleById.get(c.key)}))} />
+      </CardTable> : <InfoCard>Données de finition PRO indisponibles pour cette partie.</InfoCard>}
+
+      </>}
+      {visibleSection === "checkout" && <>
+      {/* ===== 3) CHECKOUT ===== */}
+      <CardTable title="Checkout">
+        <TableColMajor
+          columns={cols}
+          rowGroups={[
+            {
+              rows: [
+                { label: "Best CO", get: (m) => f0(m.bestCO) },
+                { label: "Checkout moyen", get: m => tvValue(tv(m).averageCheckout, 2) },
+                { label: "Checkouts 100+", get: m => tvValue(tv(m).checkouts100) },
+                { label: "Sorties / occasions", comparison: "none", get: m => { const t=tv(m);return t.checkoutVisits==null||t.checkoutSuccesses==null?"—":`${t.checkoutSuccesses}/${t.checkoutVisits}`; } },
+                { label: "Réussite · volées de sortie", get: m => { const t=tv(m);return t.checkoutVisits&&t.checkoutSuccesses!=null?`${tvValue(100*t.checkoutSuccesses/t.checkoutVisits, 1)} %`:"—"; } },
+                ...(players.length>1 ? [
+                  { label: "Sorties sous pression", comparison: "none" as const, get: (m:PlayerMetrics) => {const t=tv(m);return t.pressureAttempts==null||t.pressureCheckouts==null?"—":`${t.pressureCheckouts}/${t.pressureAttempts}`;} },
+                  { label: "Réussite sous pression %", get: (m:PlayerMetrics) => tv(m).pressureRate==null?"—":`${tvValue(tv(m).pressureRate,1)} %` },
+                ] : []),
+                { label: "CO", get: (m) => f0(m.coAtt) },
+                { label: "CO hits", get: (m) => f0(m.coHits) },
+                {
+                  label: "CO %",
+                  get: (m) => pct(m.coPct),
+                },
+                {
+                  label: "Darts CO",
+                  get: (m) => {
+                    const total = n(m.checkoutDartsTotal ?? m.avgCoDarts, 0);
+                    return total > 0 ? f0(total) : "0";
+                  },
+                },
+              ],
+            },
+          ]}
+          dataMap={M}
+          tableStyle={tableStyle}
+        />
+      </CardTable>
+
+      </>}
+      {visibleSection === "evolution" && <>
+      <CardTable title="Évolution AVG3D par leg">
+        <AvgLegChart series={avgSeries} count={legNumbers.length} />
+      </CardTable>
+      </>}
+      {visibleSection === "radar" && <>
       {/* ===== 7) RADAR HITS "TRAINING-LIKE" ===== */}
       {!hideDetailedHitStats && chartMetrics ? (
         <>
@@ -1305,6 +1281,14 @@ export default function X01End({ go, params, store }: Props) {
         </>
       ) : null}
 
+      </>}
+      {visibleSection === "report" && <>
+      {(proMatchReport || (rec?.kind === "x01" && rec?.status === "finished")) && <CardTable title="Rapport de match — PRO">
+        <X01ProReportPanel snapshot={proMatchReport} accent={THEME_ACCENT} lang={lang} reconstructed={!savedProReport && !!recoveredPro?.report} unavailableReason={lang === "fr" ? "Archive sans replay complet et compatible : les statistiques historiques disponibles sont conservées." : "No complete compatible replay: existing historical statistics are preserved."} />
+      </CardTable>}
+
+      </>}
+      {visibleSection === "visits" && <>
       {/* ===== 8) HISTORIQUE DES VOLÉES ===== */}
       {visits.length > 0 ? (
         <Panel className="x-card">
@@ -1322,10 +1306,15 @@ export default function X01End({ go, params, store }: Props) {
         </Panel>
       ) : null}
 
+      </>}
+          </section>
         </>
       ) : (
         <MatchLegDetails
           breakdown={legBreakdown}
+          record={rec}
+          avgSeries={avgSeries}
+          avgLegCount={legNumbers.length}
           players={players}
           tableStyle={tableStyle}
           hideDartDetails={hideDetailedHitStats}
@@ -3212,7 +3201,7 @@ function Shell({
   return (
     <div
       className="x-end"
-      style={{ padding: 12, maxWidth: 640, margin: "0 auto" }}
+      style={{ padding: 12, width: "100%", maxWidth: "none", boxSizing: "border-box", margin: "0 auto" }}
     >
       {header ? (
         <div style={{ marginBottom: 10 }}>{header}</div>
@@ -3370,13 +3359,19 @@ type LegBreakdown = {
 
 function MatchLegDetails({
   breakdown,
+  record,
   players,
+  avgSeries,
+  avgLegCount,
   tableStyle,
   hideDartDetails = false,
   teamsForOverlay = null,
 }: {
   breakdown: LegBreakdown[];
+  record: any;
   players: PlayerLite[];
+  avgSeries: AvgSeries[];
+  avgLegCount: number;
   tableStyle: React.CSSProperties;
   hideDartDetails?: boolean;
   teamsForOverlay?: any[] | null;
@@ -3399,6 +3394,7 @@ function MatchLegDetails({
       .sort((a, b) => a.setNo - b.setNo);
   }, [breakdown]);
 
+  const [legSection, setLegSection] = React.useState<EndSection>("score");
   const [activeSet, setActiveSet] = React.useState<number>(sets[0]?.setNo || 1);
   const activeSetObj = sets.find((s) => s.setNo === activeSet) || sets[0];
   const [activeLegKey, setActiveLegKey] = React.useState<string>(activeSetObj?.legs?.[0]?.key || "");
@@ -3415,6 +3411,20 @@ function MatchLegDetails({
   const selectedLeg =
     selectedSet?.legs.find((leg) => leg.key === activeLegKey) || selectedSet?.legs?.[0];
 
+  // Use only the independently validated replay, never cumulative double totals
+  // or inferred intents from the display-only visit reconstruction.
+  const legProReplay = React.useMemo(() => {
+    if (legSection !== "doubles") return null;
+    try { return recoverX01Archive(record).data; }
+    catch { return null; }
+  }, [record, legSection]);
+  const legPro = legProReplay && selectedLeg
+    ? legProReplay.model.legs.find(l=>l.set===selectedLeg.setNo && l.leg===selectedLeg.legInSet)
+    : undefined;
+  const legDoublePlayers = legPro && legProReplay && ["double","master"].includes(legProReplay.config.outMode)
+    ? players.map(p=>({id:p.id,name:p.name||"—",stats:summarizeDoubleAttempts(legPro.visits.filter(v=>v.playerId===p.id),legProReplay.config.outMode)}))
+    : null;
+
   if (!breakdown.length) {
     return (
       <InfoCard>
@@ -3423,65 +3433,52 @@ function MatchLegDetails({
     );
   }
 
-  const pill = (active: boolean): React.CSSProperties => ({
-    border: active ? "1px solid rgba(255,190,36,.85)" : "1px solid rgba(255,255,255,.10)",
-    background: active ? "linear-gradient(180deg,#ffc233,#f0a900)" : "rgba(255,255,255,.05)",
-    color: active ? "#181000" : "rgba(255,255,255,.82)",
-    borderRadius: 999,
-    padding: "8px 12px",
-    fontSize: 12,
-    fontWeight: 1000,
-    whiteSpace: "nowrap",
-    boxShadow: active ? "0 0 18px rgba(255,190,36,.22)" : "none",
-  });
-
   const winnerName =
     selectedLeg?.winnerId && players.find((p) => p.id === selectedLeg.winnerId)?.name
       ? players.find((p) => p.id === selectedLeg.winnerId)?.name
       : null;
 
+  const legRows: RowDef[] = legSection === "score" ? [
+                  { label: "Score restant", get: (m) => (m.remaining != null ? f0(m.remaining) : "—") },
+                  { label: "AVG3D", get: (m) => f2(m.avg3) },
+                ] : legSection === "volumes" ? [
+                  { label: "AVG3D", get: (m) => f2(m.avg3) },
+                  { label: hideDartDetails ? "Best score" : "Best visit", get: (m) => f0(m.bestVisit) },
+                  { label: "Darts", get: (m) => f0(m.darts) },
+                  { label: hideDartDetails ? "Scores saisis" : "Visits", get: (m) => f0(m.visits) },
+                  { label: "Points", get: (m) => f0(m.points) },
+                ] : legSection === "power" ? [
+                  { label: "60+", get: (m) => f0(m.t60) },
+                  { label: "100+", get: (m) => f0(m.t100) },
+                  { label: "140+", get: (m) => f0(m.t140) },
+                  { label: "180", get: (m) => f0(m.t180) },
+                ] : legSection === "checkout" ? [
+                  { label: "Best CO", get: (m) => f0(m.bestCO) },
+                  { label: "CO", get: (m) => f0(m.coAtt) },
+                  { label: "CO hits", get: (m) => f0(m.coHits) },
+                  { label: "CO %", get: (m) => pct(m.coPct) },
+                ] : legSection === "impacts" ? [
+                  {label:"Darts",get:m=>f0(m.darts)},
+                  {label:"Bust",get:m=>f0(m.busts||0)},
+                  ...(!hideDartDetails ? [
+                    {label:"Miss",get:(m:PlayerMetrics)=>m.misses==null?"—":f0(m.misses)},
+                    {label:"Singles",get:(m:PlayerMetrics)=>m.singles==null?"—":f0(m.singles)},
+                    {label:"Doubles",get:(m:PlayerMetrics)=>f0(m.doubles)},
+                    {label:"Triples",get:(m:PlayerMetrics)=>f0(m.triples)},
+                    {label:"1/2 BULL",get:(m:PlayerMetrics)=>f0(m.bulls)},
+                    {label:"BULL",get:(m:PlayerMetrics)=>f0(m.dbulls)},
+                  ]:[]),
+                ] : [];
+
   return (
     <>
-      <InfoCard>
-        <b>Détails par set / leg</b> — choisis d’abord le set, puis la manche. Le résumé cumulé additionne toutes les legs du match.
-      </InfoCard>
+      <div className="x01-end-leg-selectors">
+        <div className="x01-end-leg-selector sets"><span>SETS</span><div>{sets.map(set=><button type="button" key={set.setNo} aria-pressed={set.setNo===selectedSet?.setNo} onClick={()=>{setActiveSet(set.setNo);setActiveLegKey(set.legs[0]?.key||"");}}>Set {set.setNo}</button>)}</div></div>
+        <div className="x01-end-leg-selector legs"><span>LEGS</span><div>{(selectedSet?.legs||[]).map(leg=><button type="button" key={leg.key} aria-pressed={leg.key===selectedLeg?.key} onClick={()=>setActiveLegKey(leg.key)}>Leg {leg.legInSet}</button>)}</div></div>
+      </div>
+      <EndSectionNav active={legSection} available={["score","volumes","power","impacts","doubles","checkout","evolution","radar","visits"]} onChange={setLegSection} />
 
-      <Panel className="x-card" style={{ padding: D.cardPad }}>
-        <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch", paddingBottom: 3 }}>
-          <div style={{ display: "flex", gap: 8, minWidth: "max-content" }}>
-            {sets.map((s) => (
-              <button
-                key={s.setNo}
-                type="button"
-                onClick={() => {
-                  setActiveSet(s.setNo);
-                  setActiveLegKey(s.legs[0]?.key || "");
-                }}
-                style={pill(s.setNo === selectedSet?.setNo)}
-              >
-                Set {s.setNo}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch", marginTop: 8, paddingBottom: 3 }}>
-          <div style={{ display: "flex", gap: 8, minWidth: "max-content" }}>
-            {(selectedSet?.legs || []).map((leg) => (
-              <button
-                key={leg.key}
-                type="button"
-                onClick={() => setActiveLegKey(leg.key)}
-                style={pill(leg.key === selectedLeg?.key)}
-              >
-                Leg {leg.legInSet}
-              </button>
-            ))}
-          </div>
-        </div>
-      </Panel>
-
-      {teamsForOverlay && teamsForOverlay.length >= 2 ? (
+      {legSection === "score" && teamsForOverlay && teamsForOverlay.length >= 2 ? (
         <Panel title="Match équipes" className="x-card" style={{ padding: D.cardPad }}>
           <div style={{ display: "grid", gap: 8 }}>
             {teamsForOverlay.map((t: any, idx: number) => {
@@ -3545,39 +3542,29 @@ function MatchLegDetails({
             ) : null}
           </div>
 
-          <TableColMajor
+          {legRows.length>0 && <TableColMajor
             columns={cols}
             rowGroups={[
               {
                 rows: [
-                  { label: "Score restant", get: (m) => (m.remaining != null ? f0(m.remaining) : "—") },
-                  { label: "AVG3D", get: (m) => f2(m.avg3) },
-                  { label: hideDartDetails ? "Best score" : "Best visit", get: (m) => f0(m.bestVisit) },
-                  { label: "Darts", get: (m) => f0(m.darts) },
-                  { label: hideDartDetails ? "Scores saisis" : "Visits", get: (m) => f0(m.visits) },
-                  { label: "Points", get: (m) => f0(m.points) },
-                  { label: "60+", get: (m) => f0(m.t60) },
-                  { label: "100+", get: (m) => f0(m.t100) },
-                  { label: "140+", get: (m) => f0(m.t140) },
-                  { label: "180", get: (m) => f0(m.t180) },
-                  { label: "Best CO", get: (m) => f0(m.bestCO) },
-                  { label: "CO", get: (m) => f0(m.coAtt) },
-                  { label: "CO hits", get: (m) => f0(m.coHits) },
-                  { label: "CO %", get: (m) => pct(m.coPct) },
+                  ...legRows,
+
                 ],
               },
             ]}
             dataMap={selectedLeg.metrics}
             tableStyle={tableStyle}
-          />
-
-          <div style={{ marginTop: 8 }}>
+          />}
+          {legSection === "doubles" && (legDoublePlayers ? <DoubleDonuts players={legDoublePlayers.map(p=>({...p,stats:{...p.stats,targets:p.stats.targets.filter(t=>t.attempts||t.unknown)}}))}/> : <InfoCard>Doubles de finition non vérifiables pour ce leg.</InfoCard>)}
+          {legSection === "evolution" && <><h3>Évolution AVG3D — ensemble du match</h3><AvgLegChart series={avgSeries} count={avgLegCount}/></>}
+          {legSection === "radar" && (hideDartDetails ? <InfoCard>Impacts indisponibles en saisie score total.</InfoCard> : <div className="x01-end-donut-grid">{players.map(p=>{const m=selectedLeg.metrics[p.id];return m?.byNumber ? <div key={p.id}><b>{p.name}</b><HitsRadar m={m}/><HitsBySegmentBlock m={m}/></div> : <div key={p.id}>{p.name} · Impacts indisponibles</div>;})}</div>)}
+          {legSection === "visits" && <div style={{ marginTop: 8 }}>
             <VisitsList
               visits={selectedLeg.visits.map((v, idx) => ({ ...v, idx: idx + 1 }))}
               playersById={Object.fromEntries(players.map((p) => [p.id, p]))}
               hideDartDetails={hideDartDetails}
             />
-          </div>
+          </div>}
         </Panel>
       ) : null}
     </>
@@ -3601,6 +3588,17 @@ function ArrowLeftIcon(props: any) {
       <path
         fill="currentColor"
         d="M14.7 5.3a1 1 0 0 1 0 1.4L10.41 11H20a1 1 0 1 1 0 2h-9.59l4.3 4.3a1 1 0 1 1-1.42 1.4l-6-6a1 1 0 0 1 0-1.4l6-6a1 1 0 0 1 1.41 0Z"
+      />
+    </svg>
+  );
+}
+
+function ShareIcon(props: any) {
+  return (
+    <svg viewBox="0 0 24 24" width={16} height={16} {...props}>
+      <path
+        fill="currentColor"
+        d="M15 5a3 3 0 1 1 .22 1.13l-5.17 3.02a3 3 0 0 1 0 3.7l5.17 3.02A3 3 0 1 1 14 18a3 3 0 0 1 .05-.54l-5.17-3.02a3 3 0 1 1 0-4.88l5.17-3.02A3 3 0 0 1 15 5Z"
       />
     </svg>
   );
@@ -3681,6 +3679,16 @@ type RowDef = { label: string; get: (m: PlayerMetrics) => string | number; compa
 
 type CellTone = "best" | "neutral";
 
+function historyStatHint(label: string): string | undefined {
+  if (label === "First 9 · AVG3D" || label === "Best First 9 · points") return "Neuf premières fléchettes des legs exploitables. * : volées en score total estimées à trois fléchettes.";
+  if (label === "First 9 archivé · 3 volées") return "Valeur historique conservée sans recalcul.";
+  if (label === "Score restant moyen") return "Moyenne des scores au premier checkout de chaque leg, y compris les zéros des vainqueurs.";
+  if (label.includes("sous pression")) return "Volée de finition commencée alors qu'au moins un adversaire peut également sortir.";
+  if (label.includes("écart-type")) return "Dispersion des points des volées confirmées de trois fléchettes ; plus bas = plus régulier.";
+  if (label.startsWith("Legs gagnés ≤")) return "Seuil cumulatif : les manches plus courtes sont également incluses.";
+  return undefined;
+}
+
 function TableColMajor({
   columns,
   rowGroups,
@@ -3700,7 +3708,7 @@ function TableColMajor({
     const vals = columns
       .map((c) => ({ key: c.key, value: parseStatNumber(row.get(dataMap[c.key] || emptyMetrics({ id: c.key }))) }))
       .filter((x) => Number.isFinite(x.value));
-    if (!vals.length) return {};
+    if (vals.length < 2) return {};
     const sorted = [...vals].sort((a, b) =>
       (row.comparison === "low" || (row.comparison !== "high" && isLowBetterRow(row.label))) ? a.value - b.value : b.value - a.value
     );
@@ -3782,7 +3790,7 @@ function TableColMajor({
             const tones = rankForRow(r);
             return (
               <tr key={`r-${ri}`}>
-                <td className="x-td" style={tdStyle(true)}>{r.label}</td>
+                <td className="x-td" title={historyStatHint(r.label)} style={tdStyle(true)}>{r.label}</td>
                 {columns.map((c) => {
                   const m = dataMap[c.key] || emptyMetrics({ id: c.key });
                   return (
@@ -3818,13 +3826,13 @@ function DuelStatRow({
   const whiteStrong = "rgba(255,255,255,.72)";
   const whiteSoft = "rgba(255,255,255,.18)";
 
-  // Charte X01 R7 : transparent aux extrémités, lumineux vers le libellé central.
+  // V32 : le fondu part des valeurs et se termine vers le libellé central.
   const leftLine = leftBest
-    ? `linear-gradient(90deg, rgba(255,255,255,0) 0%, ${accentSoft} 54%, ${accentStrong} 100%)`
-    : `linear-gradient(90deg, rgba(255,255,255,0) 0%, ${whiteSoft} 54%, ${whiteStrong} 100%)`;
+    ? `linear-gradient(270deg, rgba(255,255,255,0) 0%, ${accentSoft} 54%, ${accentStrong} 100%)`
+    : `linear-gradient(270deg, rgba(255,255,255,0) 0%, ${whiteSoft} 54%, ${whiteStrong} 100%)`;
   const rightLine = rightBest
-    ? `linear-gradient(90deg, ${accentStrong} 0%, ${accentSoft} 46%, rgba(255,255,255,0) 100%)`
-    : `linear-gradient(90deg, ${whiteStrong} 0%, ${whiteSoft} 46%, rgba(255,255,255,0) 100%)`;
+    ? `linear-gradient(270deg, ${accentStrong} 0%, ${accentSoft} 46%, rgba(255,255,255,0) 100%)`
+    : `linear-gradient(270deg, ${whiteStrong} 0%, ${whiteSoft} 46%, rgba(255,255,255,0) 100%)`;
 
   const valueBase: React.CSSProperties = {
     position: "relative",
@@ -3870,7 +3878,7 @@ function DuelStatRow({
           }}
         />
       </div>
-      <div className="x01-end-duel-label"
+      <div className="x01-end-duel-label" title={historyStatHint(label)}
         style={{
           ...valueBase,
           textAlign: "center",
@@ -3909,14 +3917,36 @@ function tableWrapStyle(): React.CSSProperties {
 
 function DuelPlayerHeader({ col, align }: { col: Col; align: "left" | "right" }) {
   const player = col.player || { id: col.key, name: col.title };
-  const src = getAvatarSrc(player);
-  return <>
-    {src && <img className="x01-end-duel-avatar" src={src} alt="" aria-hidden="true" />}
-    <div style={{display:"flex", flexDirection:"column", alignItems:align === "left" ? "flex-start" : "flex-end", minWidth:0, gap:4}}>
-      <span className="x01-end-duel-name">{col.title}</span>
-      <PlayerColHeader col={col} align={align} />
+  const remainingTone = col.rank === 1 ? THEME_ACCENT : "rgba(255,255,255,.70)";
+  const avatarNode = (
+    <div style={{ position: "relative", display: "inline-flex", flex: "0 0 auto" }}>
+      <AvatarBubble player={player} crowned={col.rank === 1} size={30} />
+      {col.rank ? <RankBadge rank={col.rank} /> : null}
     </div>
-  </>;
+  );
+  const textNode = (
+    <div style={{ display: "grid", gap: 2, minWidth: 0, justifyItems: align === "left" ? "start" : "end" }}>
+      <span className="x01-end-duel-name">{col.title}</span>
+      {col.remaining != null ? (
+        <span
+          style={{
+            fontSize: 10,
+            lineHeight: 1,
+            fontWeight: 1000,
+            color: remainingTone,
+            textShadow: col.rank === 1 ? "0 0 10px color-mix(in srgb, var(--dc-accent, #f6c256) 28%, transparent)" : "none",
+          }}
+        >
+          {f0(col.remaining)}
+        </span>
+      ) : null}
+    </div>
+  );
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: align === "left" ? "flex-start" : "flex-end", gap: 8, minWidth: 0 }}>
+      {align === "right" ? <>{textNode}{avatarNode}</> : <>{avatarNode}{textNode}</>}
+    </div>
+  );
 }
 
 function PlayerColHeader({ col, align = "center" }: { col: Col; align?: "left" | "center" | "right" }) {
@@ -5078,11 +5108,16 @@ function VisitsList({
   playersById: Record<string, PlayerLite>;
   hideDartDetails?: boolean;
 }) {
+  const [page,setPage] = React.useState(0);
+  const pageSize = 10;
+  const pageCount = Math.max(1,Math.ceil(visits.length/pageSize));
+  const currentPage = Math.min(page,pageCount-1);
   if (!visits.length) return null;
 
   return (
-    <div style={{ maxHeight: 320, overflowY: "auto", marginTop: 4 }}>
-      {visits.map((v) => {
+    <div style={{marginTop:4}}>
+      <div className="x01-end-visit-pages"><button type="button" aria-label="Page précédente" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>‹</button><span>Page {currentPage+1} / {pageCount}</span><button type="button" aria-label="Page suivante" disabled={currentPage>=pageCount-1} onClick={()=>setPage(currentPage+1)}>›</button></div>
+      {visits.slice(currentPage*pageSize,(currentPage+1)*pageSize).map((v) => {
         const p = playersById[v.playerId];
         const name = p?.name || "—";
         const visitTotal = v.bust ? 0 : Math.max(0, v.scoreBefore - v.scoreAfter);
