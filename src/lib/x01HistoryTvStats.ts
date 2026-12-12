@@ -1,0 +1,164 @@
+/** Read-only TV statistics. Use recorded visits, never the synthetic scorePerVisit replay. */
+export type X01TvPlayer = {
+  remainingAverage?: number; first9Average?: number; bestFirst9?: number; openingLegs?: number;
+  estimatedOpening?: boolean; bestWinningDarts?: number; averageWinningDarts?: number;
+  exactWinningLegs?: number; wonLegs?: number; winRate?: number;
+  averageCheckout?: number; checkouts100?: number; checkoutVisits?: number; checkoutSuccesses?: number;
+  holds?: number; breaks?: number; scoringAverage?: number; finishAverage?: number; total100?: number;
+};
+export type X01TvStats = { players: Record<string, X01TvPlayer>; complete: boolean; legs: number; expected?: number; teams: boolean; estimatedOpening: boolean };
+const number = (v: any): number | undefined => v == null || typeof v === 'boolean' || (typeof v === 'string' && !v.trim()) ? undefined : Number.isFinite(Number(v)) ? Number(v) : undefined;
+const integer = (v: any): number | undefined => { const n=number(v); return n!==undefined && Number.isInteger(n) && n>=0?n:undefined; };
+const positive = (v: any) => {const n=integer(v);return n && n>0?n:undefined;};
+const array = (...values: any[]): any[] => values.find(v=>Array.isArray(v)&&v.length) || [];
+const mean = (v: number[]) => v.length ? v.reduce((a,b)=>a+b,0)/v.length : undefined;
+const sum = (v: number[]) => v.reduce((a,b)=>a+b,0);
+const idOf = (p:any) => String(typeof p==='string'?p:p?.id??p?.playerId??p?.profileId??p?.pid??'');
+const scoreOnly = (v:any) => v?.source==='visit_score'||v?.scoreInputMode==='visit_score'||v?.visitScoreInput!=null;
+const synthetic = (d:any) => !!(d?.autoFilled||d?.missingAsMiss||d?.source==='missing_dart_miss');
+
+type Visit = {pid:string; side:string; before:number; after:number; points:number; bust:boolean; finish:boolean; count?:number; exact:boolean; openingEstimated:boolean; prefix?:number[]};
+type Leg = {set?:number; within?:number; global?:number; rows:Visit[]};
+
+export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[] = [], finishable?: (score:number)=>boolean): X01TvStats {
+  const ids = [...new Set(playerIds.map(String).filter(Boolean))];
+  const players:Record<string,X01TvPlayer> = Object.fromEntries(ids.map(id=>[id,{}]));
+  const result:X01TvStats = {players,complete:false,legs:0,teams:rawTeams.length>=2,estimatedOpening:false};
+  if(!rec||!ids.length)return result;
+  const payload=rec.payload||{}, summary=payload.summary||rec.summary||{}, cfg=payload.config||rec.resume?.config||rec.config||{};
+  const roots=[payload.summary,rec.summary,payload,rec,rec.resume?.summary,rec.resume].filter(Boolean);
+  const start=positive(cfg.startScore??summary.game?.startScore??summary.startScore??payload.startScore??rec.game?.startScore??rec.startScore);
+  if(!start)return result;
+  const sideById=new Map(ids.map(id=>[id,id]));
+  if(result.teams){
+    const seen=new Set<string>();
+    for(const [i,t] of rawTeams.entries()){
+      const members=(t.playerIds||t.players||[]).map(idOf);
+      if(!members.length||members.some((id:string)=>!ids.includes(id)||seen.has(id))||new Set(members).size!==members.length)return result;
+      members.forEach((id:string)=>{seen.add(id);sideById.set(id,`team:${i}`);});
+    }
+    if(seen.size!==ids.length)return result;
+  } else if(cfg.gameMode==='teams'||summary.x01Variant==='teams'||payload.x01Variant==='teams')return result;
+  const sides=[...new Set(sideById.values())];
+  const archivedLegs=array(...roots.flatMap(r=>[r.legDetails,r.legSummaries,r.legs,r.__legStats?.legs]));
+  const legRows=archivedLegs.filter(l=>Array.isArray(l?.visits)&&l.visits.length);
+  // Prefer authoritative visit history. A malformed present source is not repaired with guessed data.
+  const raw=array(...roots.flatMap(r=>[r.visitHistory,r.visitsHistory,r.__legStats?.visits,r.legacy?.visitHistory,r.legacy?.visitsHistory]),
+    legRows.flatMap(l=>l.visits.map((v:any)=>({...v,matchLegNo:v.matchLegNo??l.matchLegNo??l.legNo,setNo:v.setNo??l.setNo,legInSet:v.legInSet??l.legInSet}))));
+  const state=payload.state||rec.resume?.state||rec.state||{};
+  // Count of played legs is not the number of sets, nor the final leg index within a set.
+  const played=roots.map(r=>r.legsPlayedByPlayer).find(m=>m&&ids.every(id=>positive(m[id]))&&new Set(ids.map(id=>Number(m[id]))).size===1);
+  const winnerMap=!result.teams?roots.map(r=>r.legsByPlayer??r.legsWon).find(m=>m&&!Array.isArray(m)&&ids.every(id=>integer(m[id])!==undefined)):undefined;
+  const teamWins=result.teams?roots.map(r=>r.teamLegsWon).find(m=>m&&rawTeams.every(t=>integer(m[t.id])!==undefined)):undefined;
+  const wonCount=winnerMap?sum(ids.map(id=>Number(winnerMap[id]))):teamWins?sum(rawTeams.map(t=>Number(teamWins[t.id]))):0;
+  const expected=positive(played?.[ids[0]])??positive(wonCount)??(legRows.length===archivedLegs.length?positive(legRows.length):undefined);
+  result.expected=expected;
+  if(!raw.length)return result;
+  const finished=['finished','match_end','completed'].includes(String(rec.status||payload.status||state.status))||summary.finished===true||rec.summary?.finished===true;
+  const single=expected===1||rec.kind==='leg'||(positive(cfg.legsPerSet??summary.game?.legsPerSet)===1&&positive(cfg.setsToWin??summary.game?.setsToWin)===1);
+  const unknownScoreOnly=roots.some(r=>r.isVisitScoreInput===true||r.statsDetailAvailable===false)&&!raw.some(v=>scoreOnly(v)||array(v.darts,v.segments,v.hits,v.throws).some(scoreOnly));
+  const groups=new Map<string,Leg>();
+  let previousKey='';
+  const closedKeys=new Set<string>();
+  for(const v of raw){
+    const pid=String(v?.playerId??v?.pid??v?.profileId??v?.p??''),side=sideById.get(pid);
+    const before=integer(v?.scoreBefore??v?.before??v?.remainingBefore),after=integer(v?.scoreAfter??v?.after??v?.remainingAfter);
+    if(!side||before===undefined||after===undefined||before>start||after>before||before===0)return result;
+    const bust=!!(v.bust??v.isBust), finish=!!(v.finish??v.isFinish??v.isCheckout)||(!bust&&after===0);
+    if((bust&&before!==after)||(finish&&(bust||after!==0)))return result;
+    const points=before-after;
+    if(points>180)return result;
+    const set=positive(v.setNo??v.setIndex??v.currentSet),within=positive(v.legInSet??v.currentLeg),global=positive(v.matchLegNo??v.legNo??v.legIndex);
+    const key=set&&within?`${set}:${within}`:global?`g:${global}`:single?'g:1':'';
+    if(!key)return result;
+    if(key!==previousKey){if(closedKeys.has(key))return result;if(previousKey)closedKeys.add(previousKey);previousKey=key;}
+    let g=groups.get(key);if(!g){g={set,within,global:global??(single?1:undefined),rows:[]};groups.set(key,g);}
+    const darts=array(v.darts,v.segments,v.hits,v.throws);
+    const isScoreOnly=unknownScoreOnly||scoreOnly(v)||darts.some(scoreOnly);
+    const hasSynthetic=darts.some(synthetic);
+    const explicit=positive(v.dartsCount??v.dartsThrown??v.nbDarts??v.countDarts);
+    const count=explicit??(darts.length>=1&&darts.length<=3?darts.length:undefined);
+    const validCount=count!==undefined&&count<=3&&(!explicit||!darts.length||explicit===darts.length);
+    // Score-only regular three-dart visits can establish opening totals; a short/bust/finish visit cannot establish exact dart records.
+    const knownImpacts=darts.every(d=>{const seg=integer(d?.segment??d?.v),mult=integer(d?.multiplier??d?.mult??d?.m);return seg!==undefined&&mult!==undefined&&((seg<=20&&mult<=3)||(seg===25&&mult>=1&&mult<=2));});
+    const exact=!!(validCount&&!isScoreOnly&&!hasSynthetic&&(darts.length===count||!!explicit)&&knownImpacts&&!darts.some(d=>d?.source==='estimated'));
+    const openingEstimated=!exact;
+    const openingCount=validCount&&(exact||(!bust&&!finish&&count===3&&isScoreOnly&&!hasSynthetic))?count:undefined;
+    // Only split a visit when each dart's credited points can be verified.
+    let prefix:number[]|undefined;
+    if(exact&&darts.length===count){
+      const credits=darts.map(d=>integer(d?.creditedPoints));
+      const impacts=darts.map(d=>{const seg=integer(d?.segment??d?.v),mult=integer(d?.multiplier??d?.mult??d?.m);return seg!==undefined&&mult!==undefined&&((seg<=20&&mult<=3)||(seg===25&&mult>=1&&mult<=2))?seg*mult:undefined;});
+      const chosen=bust?darts.map(()=>0):credits.every(x=>x!==undefined)&&sum(credits as number[])===points?credits:impacts.every(x=>x!==undefined)&&sum(impacts as number[])===points?impacts:undefined;
+      if(chosen)prefix=(chosen as number[]).map((_,i)=>sum((chosen as number[]).slice(0,i+1)));
+    }
+    g.rows.push({pid,side,before,after,points,bust,finish,count:openingCount,exact,openingEstimated,prefix});
+  }
+  const legs=[...groups.values()];
+  if(legs.some((l,i)=>{
+    const p=legs[i-1];
+    if(l.set&&l.within){return i===0?l.set!==1||l.within!==1:!p.set||!p.within||(l.set===p.set?l.within!==p.within+1:l.set!==p.set+1||l.within!==1);}
+    return !l.global||(i===0?l.global!==1:!p.global||l.global!==p.global+1);
+  }))return result;
+  const finishedLegs:{rows:Visit[]; first:Visit; winner:Visit; remaining:Map<string,number>}[]=[];
+  for(const [i,leg] of legs.entries()){
+    const remaining=new Map(sides.map(s=>[s,start]));
+    let winner:Visit|undefined, snapshot:Map<string,number>|undefined;
+    for(const v of leg.rows){
+      if(remaining.get(v.side)!==v.before)return result;
+      remaining.set(v.side,v.after);
+      if(v.finish&&!winner){winner=v;snapshot=new Map(remaining);}
+    }
+    if(!winner){if(i!==legs.length-1||finished)return result;continue;}
+    finishedLegs.push({rows:leg.rows,first:leg.rows[0],winner,remaining:snapshot!});
+  }
+  result.legs=finishedLegs.length;
+  const last=legs[legs.length-1];
+  const stateConfirms=positive(state.currentSet)===last.set&&positive(state.currentLeg)===last.within&&last.set!==undefined&&last.within!==undefined;
+  // No "all legs" aggregate if we cannot establish the match's coverage.
+  result.complete=finishedLegs.length>0&&(expected!==undefined?finishedLegs.length===expected:single?finishedLegs.length===1:finished&&stateConfirms)&&(!finished||finishedLegs.length===legs.length);
+  if(!result.complete)return result;
+  for(const pid of ids){
+    const side=sideById.get(pid)!;
+    const m=players[pid];
+    const openings:number[]=[], winningDarts:number[]=[], checkouts:number[]=[];
+    let estimated=false, opportunities=0, holds=0, breaks=0, wins=0, total100=0;
+    let scoringPoints=0,scoringDarts=0,finishingPoints=0,finishingDarts=0;
+    let phaseExact=true;
+    for(const leg of finishedLegs){
+      const own=leg.rows.filter(v=>v.pid===pid);
+      let count=0,points=0,openingValid=true,openingEstimate=false;
+      for(const v of own){
+        if(count===9)break;
+        if(v.count===undefined){openingValid=false;break;}
+        if(count+v.count>9){const part=v.prefix?.[9-count-1];if(part===undefined){openingValid=false;break;}points+=part;count=9;break;}
+        count+=v.count;points+=v.points;openingEstimate ||= v.openingEstimated;
+      }
+      if(openingValid&&count===9){openings.push(points);estimated ||= openingEstimate;}
+      if(leg.winner.side===side){
+        wins++;
+        if(!result.teams&&own.length&&own.every(v=>v.exact&&v.count!==undefined))winningDarts.push(sum(own.map(v=>v.count!)));
+        if(sides.length===2){if(leg.first.side===side)holds++;else breaks++;}
+      }
+      for(const v of own){
+        if(v.finish)checkouts.push(v.points);
+        if(v.points>=100)total100++;
+        if(finishable){const finishing=v.finish||finishable(v.before);if(finishing)opportunities++;
+          if(!v.exact||v.count===undefined)phaseExact=false;
+          else if(finishing){finishingPoints+=v.points;finishingDarts+=v.count;}
+          else {scoringPoints+=v.points;scoringDarts+=v.count;}
+        }
+      }
+    }
+    m.remainingAverage=mean(finishedLegs.map(l=>l.remaining.get(side)!));
+    m.openingLegs=openings.length; m.first9Average=openings.length?sum(openings)/(3*openings.length):undefined;
+    m.bestFirst9=openings.length?Math.max(...openings):undefined;m.estimatedOpening=estimated;result.estimatedOpening ||= estimated;
+    m.wonLegs=wins;m.winRate=wins*100/finishedLegs.length;
+    if(!result.teams){m.exactWinningLegs=winningDarts.length;m.bestWinningDarts=winningDarts.length?Math.min(...winningDarts):undefined;m.averageWinningDarts=mean(winningDarts);}
+    m.total100=total100;
+    m.averageCheckout=mean(checkouts);m.checkouts100=checkouts.filter(x=>x>=100).length;m.checkoutSuccesses=checkouts.length;
+    if(finishable){m.checkoutVisits=opportunities;if(phaseExact){m.scoringAverage=scoringDarts?3*scoringPoints/scoringDarts:undefined;m.finishAverage=finishingDarts?3*finishingPoints/finishingDarts:undefined;}}
+    if(sides.length===2&&!result.teams){m.holds=holds;m.breaks=breaks;}
+  }
+  return result;
+}

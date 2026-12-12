@@ -10,6 +10,8 @@ import { uniqueHistoryParticipants } from "../lib/historyIdentityDedupe";
 // ============================================
 
 import React from "react";
+import ProfileAvatar from "./ProfileAvatar";
+import type { historyMedallionProfile } from "../lib/historyAvatarPresentation";
 import {
   ResponsiveContainer,
   BarChart,
@@ -29,7 +31,14 @@ import type { LegStats } from "../lib/stats";
 import { getTeamAvatarUrl } from "../assets/teamAvatars";
 
 // --- Types légers (compat) ---
-type PlayerMini = { id: string; name: string; avatarDataUrl?: string | null };
+type PlayerMini = { id: string; name: string; avatarDataUrl?: string | null; medallionProfile?: ReturnType<typeof historyMedallionProfile> };
+
+// The live overlay keeps its original image path. Historical reports additionally
+// provide the canonical profile reference for media/cache resolution.
+function OverlayPlayerAvatar({ player, size }: { player?: PlayerMini; size: number }) {
+  if (player?.medallionProfile) return <ProfileAvatar profile={player.medallionProfile} size={size} noFrame showStars={false} loading="eager" />;
+  return player?.avatarDataUrl ? <img src={player.avatarDataUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <div style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", color: "#999", fontWeight: 700 }}>?</div>;
+}
 
 type TeamMini = {
   id: string;
@@ -966,9 +975,10 @@ function Inner({
         name: r.name,
         avg3: Number(f2(r.avg3)),
         avatar: avatarOf(r.pid),
+        medallionProfile: playersById[r.pid]?.medallionProfile,
         color: barColors[idx % barColors.length],
       })),
-    [rows, avatarOf]
+    [rows, avatarOf, playersById]
   );
 
   // Label halo lumineux au-dessus des barres
@@ -1017,7 +1027,7 @@ function Inner({
     (props: any) => {
       const { x, y, width, height, index } = props;
       const entry = barData[index];
-      if (!entry || !entry.avatar) return null;
+      if (!entry || (!entry.avatar && !entry.medallionProfile)) return null;
 
       const w = Number(width || 0);
       const h = Number(height || 0);
@@ -1036,6 +1046,11 @@ function Inner({
               <circle cx={cx} cy={cy} r={half} />
             </clipPath>
           </defs>
+          {entry.medallionProfile ? (
+            <foreignObject x={cx - half} y={cy - half} width={size} height={size}>
+              <ProfileAvatar profile={entry.medallionProfile} size={size} noFrame showStars={false} loading="eager" />
+            </foreignObject>
+          ) : (
           <image
             href={entry.avatar}
             xlinkHref={entry.avatar}
@@ -1047,6 +1062,7 @@ function Inner({
             clipPath={`url(#clip-${entry.pid})`}
             opacity={0.95}
           />
+          )}
           {/* double anneau de couleur */}
           <circle
             cx={cx}
@@ -1310,13 +1326,12 @@ function Inner({
                     </div>
                     <div style={{ padding: "0 8px 8px 76px", display: "grid", gap: 4 }}>
                       {team.members.map((r: any, mIdx: number) => {
-                        const avatar = avatarOf(r.pid);
                         const memberColor = color;
                         const playerPoints = Number(r.points || 0);
                         return (
                           <div key={r.pid} style={{ display: "grid", gridTemplateColumns: "24px 1fr auto", alignItems: "center", gap: 7, padding: "4px 6px", borderRadius: 8, background: "rgba(255,255,255,.035)" }}>
                             <div style={{ width: 24, height: 24, borderRadius: "50%", overflow: "hidden", border: `1px solid ${memberColor}`, background: "rgba(255,255,255,.08)" }}>
-                              {avatar ? <img src={avatar} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+                              {(playersById[r.pid]?.medallionProfile || playersById[r.pid]?.avatarDataUrl) ? <OverlayPlayerAvatar player={playersById[r.pid]} size={24} /> : null}
                             </div>
                             <div style={{ fontWeight: 900, color: memberColor }}>{r.name}</div>
                             <div style={{ fontSize: 11, fontWeight: 900, color: "rgba(255,255,255,.78)" }}>+{playerPoints} pts</div>
@@ -1339,7 +1354,6 @@ function Inner({
   }}
 >
   {rows.map((r, idx) => {
-    const avatar = avatarOf(r.pid);
     const isWinner = r.pid === winnerId;
     const remainingRaw = typeof (r as any).remainingRaw === "number" && isFinite((r as any).remainingRaw) ? (r as any).remainingRaw : null;
     const remainingComputed = typeof r.remaining === "number" && isFinite(r.remaining) ? r.remaining : 0;
@@ -1349,7 +1363,7 @@ function Inner({
     return (
       <div key={r.pid} style={{ padding: "6px 8px", display: "grid", gridTemplateColumns: "26px 36px 1fr auto", alignItems: "center", gap: 8, borderBottom: "1px solid rgba(255,255,255,.06)", background: isWinner ? "radial-gradient(circle at 0% 0%, rgba(127,226,169,.28), transparent 55%)" : "transparent", boxShadow: isWinner ? "0 0 22px rgba(127,226,169,.35)" : "0 0 0 rgba(0,0,0,0)", transition: "background .18s, box-shadow .18s" }}>
         <div style={{ width: 22, height: 22, borderRadius: 6, background: "rgba(255,255,255,.06)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, color: "var(--dc-accent, #ffcf57)", fontSize: 12 }}>{idx + 1}</div>
-        <div style={{ width: 36, height: 36, borderRadius: "50%", overflow: "hidden", background: "rgba(255,255,255,.08)" }}>{avatar ? <img src={avatar} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#999", fontWeight: 700 }}>?</div>}</div>
+        <div style={{ width: 36, height: 36, borderRadius: "50%", overflow: "hidden", background: "rgba(255,255,255,.08)" }}><OverlayPlayerAvatar player={playersById[r.pid]} size={36} /></div>
         <div style={{ fontWeight: 800, color: isWinner ? "#7fe2a9" : "var(--dc-accent, #ffcf57)", fontSize: 13 }}>{r.name}</div>
         <div style={{ fontWeight: 900, color: isWinner ? "#7fe2a9" : "var(--dc-accent, #ffcf57)" }}>{displayScore}</div>
       </div>

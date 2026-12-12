@@ -2191,6 +2191,7 @@ function StatsDetailRoute({ store, go, params }: any) {
   if (params?.showEnd && rec) {
     return (
       <X01End
+        store={store}
         go={go}
         params={{
           matchId: rec.id,
@@ -6922,7 +6923,7 @@ case "babyfoot_team_edit":
         break;
 
       case "x01_end":
-        page = <X01End go={go} params={routeParams} />;
+        page = <X01End store={store} go={go} params={routeParams} />;
         break;
 
       case "cricket": {

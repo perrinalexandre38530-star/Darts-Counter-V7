@@ -9,7 +9,7 @@ assert.equal(ast.parseDiagnostics.length, 0);
 const fn = name => ast.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === name).getText(ast);
 const compile = s => ts.transpileModule(s, {compilerOptions:{jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2020},reportDiagnostics:true}).outputText;
 const ctx = vm.createContext({Date, Math, Number, Set, String, matchLink:()=>undefined});
-vm.runInContext(compile(['startOf','inRange','historyPageSize','historyPageWindow','asHistoryTs','historyPlayedAt','historyCompactKey'].map(fn).join('\n')),ctx);
+vm.runInContext(compile(['startOf','historyArchiveCutoff','inRange','historyPageSize','historyPageWindow','asHistoryTs','historyPlayedAt','historyCompactKey'].map(fn).join('\n')),ctx);
 const date = (d,h=0,m=0) => new Date(2026,11,d,h,m);
 const now = date(11,8);
 assert.equal(ctx.inRange(+date(11), 'today', now), true);
@@ -22,8 +22,22 @@ assert.equal(ctx.inRange(+date(12), 'week', now), false);
 assert.equal(ctx.inRange(+date(1), 'month', now), true);
 assert.equal(ctx.inRange(+new Date(2026,10,30,23,59), 'month', now), false);
 assert.equal(ctx.inRange(+new Date(2026,0,1), 'year', now), true);
-assert.equal(ctx.inRange(+new Date(2025,11,31,23,59), 'archives', now), true);
+assert.equal(ctx.inRange(+new Date(2025,11,31,23,59), 'archives', now), false);
+assert.equal(ctx.inRange(+new Date(2025,11,31,23,59), 'all', now), true);
 assert.equal(ctx.inRange(+new Date(2026,0,1), 'archives', now), false);
+// Anniversary day is archived from local midnight, including the entire match date.
+const lastArchived = +new Date(2025,11,11,23,59,59,999);
+const firstCurrent = +new Date(2025,11,12);
+assert.equal(ctx.inRange(lastArchived,'archives',now),true);
+assert.equal(ctx.inRange(firstCurrent,'archives',now),false);
+assert.equal(ctx.inRange(firstCurrent,'all',now),true);
+for (const key of ['all','today','week','month','year']) assert.equal(ctx.inRange(lastArchived,key,now),false,key);
+assert.equal(ctx.inRange(+new Date(2024,1,29,23,59),'archives',new Date(2025,1,27)),false);
+assert.equal(ctx.inRange(+new Date(2024,1,29,23,59),'archives',new Date(2025,1,28)),true);
+assert.equal(ctx.inRange(+new Date(2023,1,28,23,59),'archives',new Date(2024,1,29)),true);
+assert.equal(ctx.inRange(+new Date(2023,2,1),'archives',new Date(2024,1,29)),false);
+assert.equal(ctx.inRange(+new Date(2025,11,31),'all',new Date(2026,0,1)),true);
+assert.equal(ctx.inRange(+new Date(2025,11,31),'archives',new Date(2026,0,1)),false);
 for (const missing of [0, NaN, Infinity, -1]) {assert.equal(ctx.inRange(missing,'today',now),false);assert.equal(ctx.inRange(missing,'all',now),true);}
 assert.equal(ctx.inRange(+new Date(2026,2,23), 'week', new Date(2026,2,29,12)),true); // DST
 assert.equal(ctx.inRange(+new Date(2026,2,22,23,59), 'week', new Date(2026,2,29,12)),false);
@@ -45,10 +59,35 @@ vm.runInContext(compile('this.scope='+memo('scopedHistory')+';this.kpis='+memo('
 for(const sub of ['all','today','week','month','year','archives']) {ctx.sub=sub;ctx.scopedHistory=ctx.scope();ctx.scopedEntries=new Set(ctx.scopedHistory.map(ctx.historyCompactKey));ctx.sportSource=rows;const k=ctx.kpis();assert.equal(k.all,ctx.visible().length);assert.equal(k.done+k.running,k.all);}
 ctx.sub='week';ctx.scopedHistory=ctx.scope();const week=ctx.scopedHistory.length;assert.ok(week>0);ctx.sub='today';const today=ctx.scope().length;
 assert.doesNotMatch(source,/IntersectionObserver|historyLoadMoreRef|TOTAL HISTORIQUE JOUÉ/);
-assert.match(source,/visibleFiltered\.map\(historyCompactSummary\)/);
+assert.match(source,/visibleFiltered\.map\(entry => historyCompactSummary\(entry, storeRef\.current, lang\)\)/);
 assert.match(source,/filtered\.slice\(pageWindow\.start, pageWindow\.end\)/);
 assert.match(source,/aria-label="Aller à la page"/);
 assert.match(source,/expanded \? createPortal\(/);
 assert.match(source,/scopedIds\.has\(String\(id\)\)/);
+// Verify actual page memo scopes on both sides of the archive boundary, with GameSelect.
+const fixtures = [
+  {id:'old-darts',kind:'x01',finishedAt:lastArchived,status:'finished'},
+  {id:'new-darts',kind:'x01',createdAt:firstCurrent,status:'in_progress'},
+  {id:'old-babyfoot',kind:'babyfoot',createdAt:lastArchived,status:'finished'},
+  {id:'new-babyfoot',kind:'babyfoot',createdAt:firstCurrent,status:'finished'},
+  {id:'undated',kind:'x01',status:'finished'},
+];
+Object.assign(ctx,{rawAllItems:fixtures,allSports:false,done:fixtures.filter(e=>e.status==='finished'),quickItems:[],competitionIds:new Set(['old-darts'])});
+vm.runInContext(compile('this.options='+memo('sportFilterOptionsSource')),ctx);
+for(const sport of ['darts','babyfoot']) {
+  ctx.sport=sport;
+  const expected=sport==='darts'?['new-darts','undated']:['new-babyfoot'];
+  ctx.sportSource=fixtures.filter(e=>ctx.inferSportKey(e)===sport);
+  for(const [sub,ids] of [['all',expected],['archives',[sport==='darts'?'old-darts':'old-babyfoot']]]) {
+    ctx.sub=sub;ctx.scopedHistory=ctx.scope();ctx.scopedEntries=new Set(ctx.scopedHistory.map(ctx.historyCompactKey));
+    assert.deepEqual(Array.from(ctx.visible(),e=>e.id),ids);
+    assert.deepEqual(Array.from(ctx.options(),e=>e.id),ids);
+    assert.equal(ctx.kpis().all,ids.length);
+    assert.equal(ctx.kpis().competitions,sub==='archives'&&sport==='darts'?1:0);
+  }
+}
+assert.match(source,/key === "archives" \? <Icon\.Archive/);
+assert.match(source,/rows\.every\(\(row: any\) => inRange\(historyPlayedAt\(row\), "archives", now\)\)/);
+assert.doesNotMatch(source,/Années précédentes|"ARV",/);
 const css=fs.readFileSync('src/pages/historyCompactList.css','utf8');assert.match(css,/grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
-console.log(`PASS pagination and dates: ${rows.length} original rows reachable without duplication, J=${today}, S=${week} at 2026-12-11 (raw archive, before app exclusions), date boundaries and DST, KPI scope, clamp, syntax.`);
+console.log(`PASS pagination and dates: ${rows.length} original rows reachable without duplication, J=${today}, S=${week} at 2026-12-11 (raw archive, before app exclusions), anniversary archives, leap years, date boundaries and DST, GameSelect and KPI scope, clamp, syntax.`);

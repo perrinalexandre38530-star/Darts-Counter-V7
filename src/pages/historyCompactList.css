@@ -1,5 +1,5 @@
-/* Lightweight saved match rows; no per-row image, blur, shadow or animation. */
-.mss-history-page .mss-history-compact-item { min-width: 0; width: 100%; }
+/* Lightweight saved match rows; one ticker, no blur or animation. */
+.mss-history-page .mss-history-compact-item { min-width: 0; width: 100%; container: mss-history-row / inline-size; }
 .mss-history-page .mss-history-compact-row {
   display: grid; grid-template-columns: minmax(0,1fr) auto 18px; align-items: center;
   gap: 3px 8px; width: 100%; min-height: 52px; box-sizing: border-box;
@@ -10,15 +10,21 @@
   position: relative; overflow: hidden; isolation: isolate;
 }
 
+/* Use the actual card width, not the viewport (landscape has a sidebar). */
 .mss-history-page .mss-history-compact-ticker {
-  position:absolute; inset:0 0 0 auto; width:min(58%, 420px);
-  background-image: linear-gradient(90deg, rgba(7,13,24,1) 0%, rgba(7,13,24,.96) 10%, rgba(7,13,24,.84) 22%, rgba(7,13,24,.48) 36%, rgba(7,13,24,.12) 48%, rgba(7,13,24,0) 58%), var(--mss-history-ticker-image, none);
-  background-position: left center, right center;
-  background-repeat: no-repeat, no-repeat;
-  background-size: 100% 100%, auto 100%;
-  opacity: .96;
-  pointer-events:none;
-  z-index:0;
+  position:absolute; top:0; right:0; height:100%; width:auto; max-width:55%;
+  object-fit:cover; object-position:right center; display:block;
+  -webkit-mask-image:linear-gradient(to right, transparent, #000 24%);
+  mask-image:linear-gradient(to right, transparent, #000 24%);
+  opacity:.88; pointer-events:none; z-index:0;
+}
+@container mss-history-row (min-width: 560px) {
+  .mss-history-page .mss-history-compact-ticker {
+    left:50%; right:auto; transform:translateX(-50%); max-width:46%;
+    object-fit:contain; object-position:center;
+    -webkit-mask-image:linear-gradient(to right, transparent, #000 18%, #000 87%, transparent);
+    mask-image:linear-gradient(to right, transparent, #000 18%, #000 87%, transparent);
+  }
 }
 .mss-history-page .mss-history-compact-row > *:not(.mss-history-compact-ticker) { position:relative; z-index:1; }
 .mss-history-page .mss-history-compact-row[aria-expanded="true"] { border-color: var(--mss-history-mode-color, currentColor); }
@@ -27,7 +33,7 @@
 .mss-history-page .mss-history-compact-main { min-width:0; display:grid; gap:3px; }
 .mss-history-page .mss-history-compact-meta { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 2px; font-size: 11px; opacity: .94; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0,0,0,.55); }
 .mss-history-page .mss-history-compact-avatars { grid-column: 2; display:flex; align-items:center; justify-content:flex-end; min-width:0; margin-left:8px; padding-right: 2px; }
-.mss-history-page .mss-history-compact-avatar-wrap { width:22px; height:22px; border-radius:999px; overflow:hidden; border:1px solid rgba(255,255,255,.7); background:rgba(0,0,0,.45); box-shadow:0 0 0 1px rgba(0,0,0,.25); margin-left:-6px; }
+.mss-history-page .mss-history-compact-avatar-wrap { display:grid; place-items:center; flex:none; width:22px; height:22px; border-radius:999px; overflow:hidden; border:1px solid rgba(255,255,255,.7); background:rgba(0,0,0,.45); box-shadow:0 0 0 1px rgba(0,0,0,.25); margin-left:-6px; }
 .mss-history-page .mss-history-compact-avatar-wrap:first-child { margin-left:0; }
 .mss-history-page .mss-history-compact-avatar { width:100%; height:100%; object-fit:cover; display:block; }
 .mss-history-page .mss-history-compact-chevron { grid-column: 3; font-size: 18px; opacity: .75; }
@@ -96,9 +102,13 @@ html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-hist
   .mss-history-page .mss-history-compact-meta { column-gap: 7px; font-size: 10px; }
 }
 
-@media (max-width: 700px) {
-  .mss-history-page .mss-history-compact-ticker { width:min(54%, 300px); background-size: 100% 100%, auto 100%; }
-}
-@media (max-width: 420px) {
-  .mss-history-page .mss-history-compact-ticker { width:50%; }
-}
+
+/* Archives: compact outlined BottomNav-style icon, same row as date filters. */
+.mss-history-page .mss-history-periods > .mss-history-archive-filter { display:flex; align-items:center; justify-content:center; padding:2px !important; min-height:0; }
+.mss-history-page .mss-history-archive-filter svg { display:block; flex:none; width:18px; height:18px; }
+
+/* Detail header: equal side tracks keep the ticker centered. */
+.mss-history-detail-overlay .mss-history-detail-heading {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr);gap:6px;min-height:44px;align-items:center;}
+.mss-history-detail-parameters {grid-column:1;min-width:0;font-size:11px;font-weight:850;line-height:1.2;overflow-wrap:anywhere;}
+.mss-history-detail-ticker {grid-column:2;display:block;width:100%;height:44px;object-fit:contain;object-position:center;pointer-events:none;}
+.mss-history-detail-heading > button {grid-column:3;grid-row:1;justify-self:end;}

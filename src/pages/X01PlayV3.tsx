@@ -26,6 +26,7 @@ import BackDot from "../components/BackDot";
 // Caméra assistée (dartsmind-like UX)
 import CameraAssistedOverlay from "../components/CameraAssistedOverlay";
 import { DuelHeaderCompact } from "../components/DuelHeaderCompact";
+import { TeamsHeaderCompact } from "../components/TeamsHeaderCompact";
 import X01LegOverlayV3 from "../lib/x01v3/x01LegOverlayV3";
 import { extAdaptCheckoutSuggestion, type X01OutModeV3 } from "../lib/x01v3/x01CheckoutV3";
 
@@ -8314,80 +8315,6 @@ const PlayersListOnly = React.memo(PlayersListOnlyInner);
 // - Si 2 équipes : on utilise DuelHeaderCompact au-dessus.
 // - Si 3/4 équipes : on affiche une rangée d’avatars + micro KPIs Sets/Legs.
 // =====================================================
-function TeamsHeaderCompact({
-  teams,
-  teamLegsWon,
-  teamSetsWon,
-}: {
-  teams: Array<{ id: string; name: string; color: string; players: Array<{ avatar: string | null }> }>;
-  teamLegsWon: Record<string, number>;
-  teamSetsWon: Record<string, number>;
-}) {
-  const shown = (teams || []).slice(0, 4);
-
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 10,
-        paddingInline: 8,
-      }}
-    >
-      {shown.map((t) => {
-        const avatar = (t as any)?.players?.[0]?.avatar ?? "";
-        const compactAvatarFallback = makeAvatarPlaceholderDataUrl((t as any)?.players?.[0]?.name || t.name, String(t.id));
-        const sets = teamSetsWon?.[String(t.id)] ?? 0;
-        const legs = teamLegsWon?.[String(t.id)] ?? 0;
-        return (
-          <div
-            key={String(t.id)}
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: 4,
-              minWidth: 44,
-            }}
-          >
-            <div
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 999,
-                border: `2px solid ${t.color || "rgba(255,255,255,0.22)"}`,
-                background: "rgba(0,0,0,0.35)",
-                boxShadow: "0 10px 24px rgba(0,0,0,0.45)",
-                overflow: "hidden",
-              }}
-            >
-              <img
-                src={avatar || compactAvatarFallback}
-                alt={t.name}
-                onError={(event) => { event.currentTarget.src = compactAvatarFallback; }}
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
-              />
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                gap: 6,
-                fontSize: 11,
-                lineHeight: 1,
-                color: "rgba(255,255,255,0.92)",
-              }}
-            >
-              <span style={{ color: "rgba(255,255,255,0.72)" }}>{sets}S</span>
-              <span style={{ color: "#ffd36a" }}>{legs}L</span>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 function X01HeaderTicker({ compact = false }: { compact?: boolean }) {
   return (

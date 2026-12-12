@@ -17,6 +17,10 @@ import { mssHitStyle } from "../components/MssDartHit";
 import React from "react";
 import { History } from "../lib/history";
 import EndOfLegOverlay from "../components/EndOfLegOverlay";
+import ProfileAvatar from "../components/ProfileAvatar";
+import { historyReportPlayer, type historyMedallionProfile } from "../lib/historyAvatarPresentation";
+import { quickPartyProfileLinks } from "../lib/quickParty";
+import type { Store } from "../lib/types";
 import {
   buildLegStatsFromX01V3Summary,
   type LegStats,
@@ -24,7 +28,8 @@ import {
 import { exportSharedMatchPack } from "../lib/backup/sharedMatch";
 import { shareOrDownload } from "../lib/backup/fileExport";
 import { getTeamAvatarUrl } from "../assets/teamAvatars";
-import { readArchivedDoubleStats, type buildArchivedDoubleStats } from "../lib/x01FloatingStats";
+import { readArchivedDoubleStats, isX01Finishable, type buildArchivedDoubleStats } from "../lib/x01FloatingStats";
+import { readX01HistoryTvStats, type X01TvPlayer } from "../lib/x01HistoryTvStats";
 import { readX01ProMatchReport } from "../lib/x01ProMatchReport";
 import { recoverX01ProReports } from "../lib/x01ProArchiveRecovery";
 import X01ProReportPanel from "../components/X01ProReportPanel";
@@ -34,9 +39,10 @@ import "../components/X01ProVisual.css";
 /* ================================
    Types basiques
 ================================ */
-type PlayerLite = { id: string; name?: string; avatarDataUrl?: string | null; avatarUrl?: string | null; photoUrl?: string | null; imageUrl?: string | null };
+type PlayerLite = { id: string; name?: string; avatarDataUrl?: string | null; avatarUrl?: string | null; photoUrl?: string | null; imageUrl?: string | null; medallionProfile?: ReturnType<typeof historyMedallionProfile> };
 
 type Props = {
+  store?: Store;
   go: (tab: string, params?: any) => void;
   params?: {
     matchId?: string;
@@ -318,7 +324,7 @@ function x01EndRawTeams(rec: any): any[] {
 /* ================================
    Composant principal
 ================================ */
-export default function X01End({ go, params }: Props) {
+export default function X01End({ go, params, store }: Props) {
   const lang = useLangOptional()?.lang ?? "fr";
   // --- Hooks toujours au même ordre ---
   const [rec, setRec] = React.useState<any | null>(null);
@@ -453,27 +459,9 @@ export default function X01End({ go, params }: Props) {
   const players: PlayerLite[] = React.useMemo(() => {
     if (!rec) return [];
     const arr = rec.players?.length ? rec.players : rec.payload?.players || [];
-    return arr.map((p: any) => {
-      const avatar =
-        p?.avatarDataUrl ||
-        p?.avatarUrl ||
-        p?.avatar ||
-        p?.photoUrl ||
-        p?.imageUrl ||
-        p?.picture ||
-        p?.profile?.avatarDataUrl ||
-        p?.profile?.avatarUrl ||
-        null;
-      return {
-        id: p.id || p.profileId || p.playerId,
-        name: p?.name || p?.displayName || "—",
-        avatarDataUrl: avatar,
-        avatarUrl: p?.avatarUrl ?? null,
-        photoUrl: p?.photoUrl ?? null,
-        imageUrl: p?.imageUrl ?? null,
-      };
-    });
-  }, [rec]);
+    const links = { ...quickPartyProfileLinks(params?.rec), ...quickPartyProfileLinks(rec) };
+    return arr.map((p: any) => historyReportPlayer(rec, p, store, links, params?.rec));
+  }, [rec, store, params?.rec]);
 
   // tenir playersById synchro (évite setState dans useMemo)
   React.useEffect(() => {
@@ -554,6 +542,12 @@ export default function X01End({ go, params }: Props) {
       : {};
   }, [rec, matchSummary, legSummary, players, legStats]);
 
+  const tvStats = React.useMemo(() => {
+    const out = rec?.payload?.config?.outMode ?? rec?.resume?.config?.outMode ?? rec?.summary?.game?.outMode ?? rec?.summary?.outMode ?? rec?.payload?.outMode ?? rec?.config?.outMode ?? rec?.outMode;
+    const knownOut = typeof out === "string" && /^(single|simple|straight|double|master)$/i.test(out);
+    const mode = getX01OutMode(rec);
+    return readX01HistoryTvStats(rec, players.map(p => p.id), x01EndRawTeams(rec), knownOut ? score => isX01Finishable(score, mode === "simple" ? "single" : mode) : undefined);
+  }, [rec, players]);
   const has = detectAvailability(M);
   const hideDetailedHitStats = isVisitScoreInputRecord(rec);
 
@@ -941,12 +935,30 @@ export default function X01End({ go, params }: Props) {
     title: p.name || "—",
     player: p,
     rank: idx + 1,
-    remaining: (() => {
-      const m = M[p.id] || emptyMetrics(p);
-      return computeX01RemainingScore(m, rec, winnerId);
-    })(),
+    // Cumulative tables must not repeat the last leg's remaining score under each avatar.
+    // The verified match average is displayed in the dedicated row below.
   }));
 
+  const tv = (m: PlayerMetrics): X01TvPlayer => tvStats.players[m.id] || {};
+  const tvValue = (value: number | undefined, decimals = 0) => value == null || !Number.isFinite(value) ? "—" : value.toFixed(decimals);
+  const tvRows: RowDef[] = [
+    { label: "First 9 · AVG3D", get: m => tv(m).first9Average == null ? "—" : tvValue(tv(m).first9Average, 2) + (tv(m).estimatedOpening ? "*" : "") },
+    { label: "Best First 9 · points", get: m => tv(m).bestFirst9 == null ? "—" : tvValue(tv(m).bestFirst9) + (tv(m).estimatedOpening ? "*" : "") },
+    ...(has.first9 && players.some(p => tvStats.players[p.id]?.first9Average == null) ? [{ label: "First 9 archivé · 3 volées", comparison: "none" as const, get: (m: PlayerMetrics) => tv(m).first9Average == null ? tvValue(m.first9, 2) : "—" }] : []),
+    { label: "Legs avec First 9", comparison: "none", get: m => tvValue(tv(m).openingLegs) },
+    ...(!tvStats.teams ? [
+      { label: "Meilleure descente · fl.", comparison: "low" as const, get: (m: PlayerMetrics) => tvValue(tv(m).bestWinningDarts) },
+      { label: "Moy. fl. / leg gagné", comparison: "low" as const, get: (m: PlayerMetrics) => tvValue(tv(m).averageWinningDarts, 2) },
+      { label: "Legs gagnés · fl. confirmées", comparison: "none" as const, get: (m: PlayerMetrics) => tvValue(tv(m).exactWinningLegs) },
+    ] : []),
+    { label: tvStats.teams ? "Legs gagnés · équipe %" : "Legs gagnés %", get: m => tv(m).winRate == null ? "—" : `${tvValue(tv(m).winRate, 1)} %` },
+    ...(!tvStats.teams && players.length === 2 ? [
+      { label: "Hold · départ gagné", get: (m: PlayerMetrics) => tvValue(tv(m).holds) },
+      { label: "Break · départ adverse gagné", get: (m: PlayerMetrics) => tvValue(tv(m).breaks) },
+    ] : []),
+    { label: "AVG3D · scoring", get: m => tvValue(tv(m).scoringAverage, 2) },
+    { label: "AVG3D · finition", get: m => tvValue(tv(m).finishAverage, 2) },
+  ];
   const proMatchReport = savedProReport ?? recoveredPro?.report;
   const archiveDoubleStats: ReturnType<typeof buildArchivedDoubleStats> =
     savedDoubles ?? recoveredPro?.doubles;
@@ -1023,20 +1035,27 @@ export default function X01End({ go, params }: Props) {
         </Panel>
       ) : null}
 
-      <CardTable title={teamsForOverlay && teamsForOverlay.length >= 2 ? "Stats joueurs — score restant individuel" : "Score du match"}>
+      <CardTable title={teamsForOverlay && teamsForOverlay.length >= 2 ? "Stats joueurs — score restant collectif" : "Score du match"}>
         <TableColMajor
           columns={cols}
           rowGroups={[{ rows: [
             { label: "Sets remportés", get: (m) => f0(m.setsWon ?? (m.id === winnerId ? 1 : 0)) },
             { label: "Legs remportées", get: (m) => f0(m.legsWon ?? (m.id === winnerId ? 1 : 0)) },
-            { label: "Score restant", get: (m) => {
-              const rem = computeX01RemainingScore(m, rec, winnerId);
-              return rem != null ? f0(rem) : "—";
-            } },
+            { label: "Score restant moyen", comparison: "low", get: m => tvValue(tv(m).remainingAverage, 2) },
           ] }]}
           dataMap={M}
           tableStyle={tableStyle}
         />
+      </CardTable>
+
+      <CardTable title="Statistiques TV — départ & manches">
+        <TableColMajor columns={cols} rowGroups={[{ rows: tvRows }]} dataMap={M} tableStyle={tableStyle} />
+        <p style={{fontSize:11, lineHeight:1.45, opacity:.72, margin:"8px 2px 2px"}}>
+          {tvStats.complete ? `${tvStats.legs} manche(s) vérifiée(s). Score restant moyen au premier checkout de chaque manche, vainqueurs inclus (0).` : "Historique de manches incomplet ou non vérifiable : les nouveaux indicateurs restent indisponibles (—)."}
+          {tvStats.teams ? " En équipes, le restant est partagé par les partenaires ; le First 9 est individuel." : " Meilleure descente : minimum de fléchettes sur une manche gagnée avec nombre de lancers confirmé."}
+          {tvStats.estimatedOpening ? " * First 9 : certaines volées en score total supposent trois fléchettes ; moyenne et record portent sur les départs exploitables." : " First 9 : moyenne 3D des neuf premières fléchettes, sur les manches avec neuf fléchettes exploitables."}
+          {" Scoring / finition : selon la possibilité de sortir au début de la volée."}
+        </p>
       </CardTable>
 
       {/* ===== 1) VOLUMES (lignes) ===== */}
@@ -1060,15 +1079,6 @@ export default function X01End({ go, params }: Props) {
                       ? f2(m.points / m.visits)
                       : "—",
                 },
-                ...(has.first9
-                  ? [
-                      {
-                        label: "First9",
-                        get: (m) =>
-                          m.first9 != null ? f2(m.first9) : "—",
-                      },
-                    ]
-                  : []),
                 ...(has.dartsToFinish
                   ? [
                       {
@@ -1111,8 +1121,8 @@ export default function X01End({ go, params }: Props) {
                 { label: "140+", get: (m) => f0(m.t140) },
                 { label: "180", get: (m) => f0(m.t180) },
                 {
-                  label: "Tons (100+)",
-                  get: (m) => f0(m.t100),
+                  label: "Total 100+ (inclusif)",
+                  get: m => tvValue(tv(m).total100),
                 },
               ],
             },
@@ -1130,6 +1140,10 @@ export default function X01End({ go, params }: Props) {
             {
               rows: [
                 { label: "Best CO", get: (m) => f0(m.bestCO) },
+                { label: "Checkout moyen", get: m => tvValue(tv(m).averageCheckout, 2) },
+                { label: "Checkouts 100+", get: m => tvValue(tv(m).checkouts100) },
+                { label: "Sorties / occasions", comparison: "none", get: m => { const t=tv(m);return t.checkoutVisits==null||t.checkoutSuccesses==null?"—":`${t.checkoutSuccesses}/${t.checkoutVisits}`; } },
+                { label: "Réussite · volées de sortie", get: m => { const t=tv(m);return t.checkoutVisits&&t.checkoutSuccesses!=null?`${tvValue(100*t.checkoutSuccesses/t.checkoutVisits, 1)} %`:"—"; } },
                 { label: "CO", get: (m) => f0(m.coAtt) },
                 { label: "CO hits", get: (m) => f0(m.coHits) },
                 {
@@ -3367,7 +3381,7 @@ function MatchLegDetails({
   hideDartDetails?: boolean;
   teamsForOverlay?: any[] | null;
 }) {
-  const cols = players.map((p) => ({ key: p.id, title: p.name || "—" }));
+  const cols = players.map((p) => ({ key: p.id, title: p.name || "—", player: p }));
 
   const sets = React.useMemo(() => {
     const map = new Map<number, LegBreakdown[]>();
@@ -3604,14 +3618,6 @@ function modeTitleFromRec(rec: any) {
   return value.toUpperCase();
 }
 
-function avatarInitials(name?: string) {
-  const s = String(name || "?").trim();
-  if (!s) return "?";
-  const parts = s.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return s.slice(0, 2).toUpperCase();
-}
-
 function AvatarBubble({
   player,
   crowned,
@@ -3621,7 +3627,6 @@ function AvatarBubble({
   crowned?: boolean;
   size?: number;
 }) {
-  const src = getAvatarSrc(player);
   return (
     <div
       className="x-player-avatar"
@@ -3647,15 +3652,7 @@ function AvatarBubble({
       }}
       title={player?.name || "Joueur"}
     >
-      {src ? (
-        <img
-          src={src}
-          alt={player.name || "avatar"}
-          style={{ width: "100%", height: "100%", objectFit: "cover" }}
-        />
-      ) : (
-        <span>{avatarInitials(player?.name)}</span>
-      )}
+      <ProfileAvatar profile={player.medallionProfile || player} size={Math.max(1, size - 4)} noFrame showStars={false} loading="eager" />
     </div>
   );
 }

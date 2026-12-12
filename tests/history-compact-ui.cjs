@@ -21,6 +21,8 @@ const ctx = vm.createContext({
   HistoryCompactRow:'compact', toggleHistoryCard(){}, lang:'fr', expandedHistoryLoading:false,
   matchLink:()=>undefined, isQuickPartyRecord:e=>!!e.quick, quickPartyParticipants:e=>e.quickPlayers||[],
   getAllEntryPlayers:e=>e.players||[], modeLabel:e=>e.kind||'X01', getModeColor:()=> '#fff', historyPlayedAt:e=>e.createdAt||0,
+  historyMedallionProfile:(_entry,p)=>({id:p?.id||'',name:p?.name||'Joueur'}),
+  quickPartyProfileLinks:()=>({}), compactTickerBackground:()=>null,
   expandedHistoryKey:null, expandedHistoryEntry:null,
   statusOf(){detailCalls++;throw sentinel;},
 });

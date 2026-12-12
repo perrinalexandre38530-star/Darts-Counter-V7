@@ -10,19 +10,25 @@ import { makeAvatarPlaceholderDataUrl } from "../lib/avatarSafe";
 type Props = {
   leftAvatarUrl: string;
   rightAvatarUrl: string;
-  leftSets: number;
-  rightSets: number;
-  leftLegs: number;
-  rightLegs: number;
+  leftAvatar?: React.ReactNode;
+  rightAvatar?: React.ReactNode;
+  leftSets: number | "—";
+  rightSets: number | "—";
+  leftLegs: number | "—";
+  rightLegs: number | "—";
+  setLegRows?: Array<{setNo:number; legs:(number | "—")[]}>;
 };
 
 export const DuelHeaderCompact: React.FC<Props> = ({
   leftAvatarUrl,
   rightAvatarUrl,
+  leftAvatar,
+  rightAvatar,
   leftSets,
   rightSets,
   leftLegs,
   rightLegs,
+  setLegRows,
 }) => {
   const leftFallback = makeAvatarPlaceholderDataUrl("Joueur 1", "duel-left");
   const rightFallback = makeAvatarPlaceholderDataUrl("Joueur 2", "duel-right");
@@ -84,12 +90,12 @@ export const DuelHeaderCompact: React.FC<Props> = ({
           flexShrink: 0,
         }}
       >
-        <img
+        {leftAvatar ?? <img
           src={leftAvatarUrl || leftFallback}
           alt=""
           onError={(event) => { event.currentTarget.src = leftFallback; }}
           style={{ width: "100%", height: "100%", objectFit: "cover" }}
-        />
+        />}
       </div>
 
       {/* SCORE CENTRAL */}
@@ -135,7 +141,7 @@ export const DuelHeaderCompact: React.FC<Props> = ({
           >
             {leftSets}
           </span>
-          <span style={legPillStyle}>{leftLegs}</span>
+          {setLegRows?.length ? <div style={{display:"grid",gap:3}}>{setLegRows.map(row=><span key={row.setNo} title={`Set ${row.setNo}`} aria-label={`Set ${row.setNo}: ${row.legs[0]}`} style={legPillStyle}>{row.legs[0]}</span>)}</div> : <span style={legPillStyle}>{leftLegs}</span>}
         </div>
 
         {/* Bloc droite : leg (doré) puis set (rose) qui chevauche */}
@@ -147,7 +153,7 @@ export const DuelHeaderCompact: React.FC<Props> = ({
             zIndex: 1,
           }}
         >
-          <span style={legPillStyle}>{rightLegs}</span>
+          {setLegRows?.length ? <div style={{display:"grid",gap:3}}>{setLegRows.map(row=><span key={row.setNo} title={`Set ${row.setNo}`} aria-label={`Set ${row.setNo}: ${row.legs[1]}`} style={legPillStyle}>{row.legs[1]}</span>)}</div> : <span style={legPillStyle}>{rightLegs}</span>}
           <span
             style={{
               ...setPillStyle,
@@ -170,12 +176,12 @@ export const DuelHeaderCompact: React.FC<Props> = ({
           flexShrink: 0,
         }}
       >
-        <img
+        {rightAvatar ?? <img
           src={rightAvatarUrl || rightFallback}
           alt=""
           onError={(event) => { event.currentTarget.src = rightFallback; }}
           style={{ width: "100%", height: "100%", objectFit: "cover" }}
-        />
+        />}
       </div>
     </div>
   );

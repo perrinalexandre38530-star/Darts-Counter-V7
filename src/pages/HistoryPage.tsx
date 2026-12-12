@@ -22,6 +22,10 @@ import { dartsFamilyHistoryKey } from "../lib/historyDartsVariants";
 // ✅ FIX BUILD: aucune dépendance npm "lz-string" (fallback via window.LZString si présent)
 // ============================================
 
+import { DuelHeaderCompact } from "../components/DuelHeaderCompact";
+import { TeamsHeaderCompact } from "../components/TeamsHeaderCompact";
+import { historyX01Format, historyWinCount, historyFinalPlacements, historyX01OutLabel, historySetLegRows } from "../lib/historyFinalPresentation";
+import { historyMedallionProfile } from "../lib/historyAvatarPresentation";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./historyCompactList.css";
@@ -56,7 +60,6 @@ import logoDarts from "../assets/games/logo-darts.webp";
 import logoPingPong from "../assets/games/logo-pingpong.webp";
 import logoPetanque from "../assets/games/logo-petanque.webp";
 import logoBabyfoot from "../assets/games/logo-babyfoot.webp";
-import victoryCup from "../assets/victory.webp";
 import { getTeamAvatarUrl } from "../assets/teamAvatars";
 import ProfileAvatar from "../components/ProfileAvatar";
 import CargoHistoryScoreBlock from "../components/history/CargoHistoryScoreBlock";
@@ -149,6 +152,12 @@ const Icon = {
   User: (p: any) => (
     <svg viewBox="0 0 24 24" width={18} height={18} {...p}>
       <path fill="currentColor" d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z" />
+    </svg>
+  ),
+  Archive: (p: any) => (
+    <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" {...p}>
+      <rect x="3" y="4" width="18" height="5" rx="1.5" />
+      <path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" />
     </svg>
   ),
   Inbox: (p: any) => (
@@ -937,10 +946,8 @@ function modeLabel(e: SavedEntry) {
       Array.isArray((e as any)?.ranking) ? (e as any).ranking.length : 0,
       Array.isArray((e as any)?.finalRanking) ? (e as any).finalRanking.length : 0
     );
-    const hasSetsLegs = Number((e as any)?.summary?.game?.legsPerSet || (e as any)?.payload?.summary?.game?.legsPerSet || (e as any)?.payload?.config?.legsPerSet || 0) > 1;
-    const hasTeams = historyX01Teams(e).length >= 2;
-    const explicitMulti = /multi/.test(raw) || String((e as any)?.payload?.config?.matchMode || "").toLowerCase() === "multi" || String((e as any)?.payload?.config?.gameMode || "").toLowerCase() === "multi";
-    const prefix = isTraining ? "TRAINING X01" : isOnline ? "X01 ONLINE" : hasTeams ? "X01 TEAMS" : explicitMulti || playerCount > 2 ? "X01 MULTI" : playerCount === 2 || hasSetsLegs ? "X01 DUO" : "X01";
+    const format = historyX01Format(e, playerCount, historyX01Teams(e).length);
+    const prefix = isTraining ? "TRAINING X01" : format === "teams" ? "X01 TEAMS" : format === "multi" ? "X01 MULTI" : format === "duo" ? "X01 DUO" : isOnline ? "X01 ONLINE" : "X01";
     return `${prefix} · ${sc}`;
   }
   return m.toUpperCase();
@@ -1078,10 +1085,24 @@ function startOf(period: RangeKey, now = new Date()) {
   return 0;
 }
 
+// Archive by local calendar anniversary, not by calendar year or 365 fixed days.
+// A 29 February match reaches its anniversary on 28 February in non-leap years.
+function historyArchiveCutoff(now = new Date()): number {
+  const year = now.getFullYear() - 1;
+  const month = now.getMonth();
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  let day = Math.min(now.getDate(), lastDay);
+  if (month === 1 && now.getDate() === new Date(now.getFullYear(), 2, 0).getDate()) day = lastDay;
+  return new Date(year, month, day + 1).getTime();
+}
+
 function inRange(ts: number, key: RangeKey, now = new Date()): boolean {
+  // Keep undated legacy records reachable in ALL; never guess their age.
+  if (!Number.isFinite(ts) || ts <= 0 || !Number.isFinite(new Date(ts).getTime())) return key === "all";
+  const archived = ts < historyArchiveCutoff(now);
+  if (key === "archives") return archived;
+  if (archived) return false;
   if (key === "all") return true;
-  if (!Number.isFinite(ts) || ts <= 0 || !Number.isFinite(new Date(ts).getTime())) return false;
-  if (key === "archives") return ts < startOf("year", now);
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
   return ts >= startOf(key, now) && ts < end;
 }
@@ -2217,6 +2238,53 @@ function SuperBullHistoryScoreBlock({ e, theme }: { e: SavedEntry; theme: any })
         return `${name}: BULL50 ${Number(r.dbulls||0)} • centre ${precision.toFixed(1)}% • série ${Number(r.bestStreak||0)} • volées parfaites ${Number(r.perfectVisits||0)}${posLabel}`;
       }).join("  |  ")}
     </div>
+  </div>;
+}
+
+// Use the very same compact scoreboard as the X01 play header.
+function HistoryResultSummary({ e, store, lang }: { e: SavedEntry; store: Store; lang: string }) {
+  const fr = lang === "fr";
+  const roster = isQuickPartyRecord(e) ? quickPartyParticipants(e) : getAllEntryPlayers(e);
+  const x01 = historyIsX01Like(e);
+  const teams = x01 ? historyX01Teams(e) : [];
+  const format = x01 ? historyX01Format(e, Math.max(roster.length, Number(e.playersCount || e.summary?.playersCount || 0)), teams.length) : null;
+  if (format === "duo" || format === "teams") {
+    const isTeam = format === "teams";
+    const sides = isTeam ? teams : roster;
+    if (sides.length < 2) return <span>{fr ? "Scoreboard non disponible" : "Scoreboard unavailable"}</span>;
+    const labels = sides.map((p:any) => getName(p) || historyScoreName(e,p));
+    const avatar = (p:any, i:number) => (isTeam ? historyTeamLogo(p) || getAvatarUrl(store, p) : null) || makeAvatarPlaceholderDataUrl(labels[i], getId(p));
+    const medallion = (p:any) => <ProfileAvatar profile={historyMedallionProfile(e, p, store, quickPartyProfileLinks(e))} size={24} noFrame showStars={false} loading="eager" />;
+    const sets = sides.map(p=>historyWinCount(e,p,"sets",isTeam));
+    const legs = sides.map(p=>historyWinCount(e,p,"legs",isTeam));
+    const savedSetRows = historySetLegRows(e,sides,isTeam);
+    const totalSets = sets.reduce<number>((total,n)=>total+(typeof n === "number" ? n : 0),0);
+    const multipleSets = totalSets > 1 || savedSetRows.length > 1;
+    // Never pass the aggregate legs as the score of a single set in a multi-set match.
+    const setLegRows = multipleSets ? (() => {
+      const rows = new Map(savedSetRows.map(row=>[row.setNo,row]));
+      const last = Math.min(100, Math.max(totalSets, savedSetRows[0]?.setNo || 0));
+      return Array.from({length:last},(_,i)=>last-i).map(setNo=>rows.get(setNo) ?? {setNo,legs:sides.map(()=>"—" as const)});
+    })() : undefined;
+    return <div style={{display:"grid",gap:6,justifyItems:"center",padding:"8px 0"}}>
+      {sides.length===2 ? <><div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:12,width:"100%",fontWeight:900}}><span>{labels[0]}</span><DuelHeaderCompact leftAvatarUrl={avatar(sides[0],0)} rightAvatarUrl={avatar(sides[1],1)} leftAvatar={!isTeam ? medallion(sides[0]) : undefined} rightAvatar={!isTeam ? medallion(sides[1]) : undefined} leftSets={sets[0]} rightSets={sets[1]} leftLegs={legs[0]} rightLegs={legs[1]} setLegRows={setLegRows} /><span>{labels[1]}</span></div></> :
+        <><TeamsHeaderCompact teams={sides.map((p:any,i:number)=>({...p,id:String(p.id),players:[{avatar:avatar(p,i),name:labels[i]}]}))} teamSetsWon={Object.fromEntries(sides.map((p:any,i:number)=>[String(p.id),sets[i]]))} teamLegsWon={Object.fromEntries(sides.map((p:any,i:number)=>[String(p.id),legs[i]]))} setLegRows={setLegRows}/><span>{labels.join(" · ")}</span></>}
+      {([...sets,...legs].includes("—") || setLegRows?.some(row=>row.legs.includes("—"))) && <span style={{fontSize:10,opacity:.8}}>{fr ? "— : résultat non enregistré" : "— : result not recorded"}</span>}
+    </div>;
+  }
+  if (statusOf(e) === "in_progress") return <span>{fr ? "Partie en cours — classement final non disponible" : "Match in progress — final standings unavailable"}</span>;
+  const roots = [e.summary,e.payload?.summary,e.payload,e];
+  const rankedTeams = roots.map((r:any)=>r?.teams).find((r:any)=>Array.isArray(r)&&r.length>=2) || [];
+  let placements = historyFinalPlacements(e, roster, rankedTeams);
+  if (isBabyFootEntry(e)) {
+    const d = babyFootHistoryData(e);
+    const winner = d.winnerTeam;
+    placements = [{id:"A",name:d.teamA,rank:winner==="A"?1:winner==="B"?2:null},{id:"B",name:d.teamB,rank:winner==="B"?1:winner==="A"?2:null}].sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity));
+  }
+  return <div style={{display:"grid",gap:5,padding:"5px 0"}}>
+    <strong>{fr ? "Classement final" : "Final standings"}</strong>
+    {placements.length ? placements.map(p=><div key={p.id} style={{display:"flex",alignItems:"center",gap:9}}><span style={{minWidth:24,color:p.rank===null?"inherit":historyRankColor(p.rank),fontWeight:950}}>{p.rank===null?"—":`${p.rank}.`}</span><span>{p.name}</span></div>) : <span>{fr ? "Classement non enregistré" : "Standings not recorded"}</span>}
+    {placements.some(p=>p.rank===null) && <span style={{fontSize:10,opacity:.8}}>{fr ? "— : place non enregistrée" : "— : position not recorded"}</span>}
   </div>;
 }
 
@@ -3846,10 +3914,8 @@ function historyCompactSummary(entry: SavedEntry, store: Store, lang: string) {
     .map(Number).find(n => Number.isInteger(n) && n > 0) || 0;
   const playedAt = historyPlayedAt(entry);
   const avatars = roster.slice(0, 3).map((player: any, index: number) => {
-    const name = getName(player) || `Joueur ${index + 1}`;
-    const id = getId(player) || `${historyCompactKey(entry)}-${index}`;
-    const url = getAvatarUrl(store, player) || (player && typeof player === "object" ? String(player.avatarDataUrl || player.avatarUrl || player.avatar || "") : "") || makeAvatarPlaceholderDataUrl(name, id);
-    return { id, name, url };
+    const profile = historyMedallionProfile(entry, player, store, quickPartyProfileLinks(entry));
+    return { id: profile.id || `${historyCompactKey(entry)}-${index}`, name: profile.name, profile };
   });
   return {
     key: historyCompactKey(entry),
@@ -3871,12 +3937,11 @@ const HistoryCompactRow = React.memo(function HistoryCompactRow({ summary, expan
   const playersLabel = summary.players ? `${summary.players} ${fr ? (summary.players === 1 ? "joueur" : "joueurs") : (summary.players === 1 ? "player" : "players")}` : (fr ? "Joueurs : —" : "Players: —");
   const rowStyle: React.CSSProperties = {
     ["--mss-history-mode-color" as any]: summary.color,
-    ["--mss-history-ticker-image" as any]: summary.backgroundUrl ? `url(${summary.backgroundUrl})` : "none",
   } as React.CSSProperties;
   return (
     <button type="button" className="mss-history-compact-row" aria-expanded={expanded} title={summary.mode}
       onClick={() => onToggle(summary.key)} style={rowStyle}>
-      <span className="mss-history-compact-ticker" aria-hidden="true" />
+      {summary.backgroundUrl ? <img className="mss-history-compact-ticker" src={summary.backgroundUrl} alt="" aria-hidden="true" decoding="async" /> : null}
       <span className="mss-history-compact-main">
         <span className="mss-history-compact-mode">{summary.mode}</span>
         <span className="mss-history-compact-meta"><span>{playersLabel}</span><span>{summary.date}</span></span>
@@ -3884,7 +3949,7 @@ const HistoryCompactRow = React.memo(function HistoryCompactRow({ summary, expan
       <span className="mss-history-compact-avatars" aria-label={fr ? "Joueurs concernés" : "Players involved"}>
         {summary.avatars.map((avatar, index) => (
           <span key={`${avatar.id}-${index}`} className="mss-history-compact-avatar-wrap" title={avatar.name}>
-            <img className="mss-history-compact-avatar" src={avatar.url} alt={avatar.name} loading="lazy" decoding="async" />
+            <ProfileAvatar profile={avatar.profile} size={18} noFrame showStars={false} fallbackMode="local" loading="lazy" />
           </span>
         ))}
       </span>
@@ -4445,8 +4510,9 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
     setPlayerFilter("all");
     setFilterOpen(false);
     setTab("all");
-    const newestImportedAt = rows.reduce((max: number, row: any) => Math.max(max, Number(row?.updatedAt || row?.createdAt || row?.finishedAt || 0) || 0), 0);
-    setSub(newestImportedAt > 0 && newestImportedAt < startOf("year") ? "archives" : "year");
+    const now = new Date();
+    // Mixed imports land on the current history; all-archived imports open Archives.
+    setSub(rows.length > 0 && rows.every((row: any) => inRange(historyPlayedAt(row), "archives", now)) ? "archives" : "all");
 
     window.alert(
       replaceRequested
@@ -4554,7 +4620,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
       // dans la liste finale, après levée du tombstone + écriture IDB/fallback.
       const wantedMatchId = String(item?.packet?.matchId || "").trim();
       const listedRows = await History.list().catch(() => [] as any[]);
-      const listed = Array.isArray(listedRows) && listedRows.some((row: any) => {
+      const listed = Array.isArray(listedRows) && listedRows.find((row: any) => {
         const id = String(row?.matchId || row?.id || row?.resumeId || "").trim();
         return !!wantedMatchId && id === wantedMatchId;
       });
@@ -4567,7 +4633,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
       setInboxLocal(inboxListLocal());
       setGameFilter("all");
       setPlayerFilter("all");
-      setSub(packetTs && packetTs < startOf("year") ? "archives" : "year");
+      setSub(inRange(historyPlayedAt(listed) || packetTs, "archives") ? "archives" : "all");
       setTab("done");
       await loadHistory();
     } catch (e: any) {
@@ -5313,7 +5379,10 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
   const sportSource = useMemo(() => {
     return allSports ? source : source.filter((e) => inferSportKey(e) === sport);
   }, [source, sport, allSports]);
-  const sportFilterOptionsSource = useMemo(() => allSports ? rawAllItems : rawAllItems.filter((e) => inferSportKey(e) === sport), [rawAllItems, sport, allSports]);
+  const sportFilterOptionsSource = useMemo(() => {
+    const now = new Date(filterDay);
+    return rawAllItems.filter(e => (allSports || inferSportKey(e) === sport) && inRange(historyPlayedAt(e), sub === "archives" ? "archives" : "all", now));
+  }, [rawAllItems, sport, allSports, sub, filterDay]);
 
   const gameOptions = useMemo(() => {
     const configured = allSports ? [...new Map(Object.values(SPORT_GAME_FILTERS).flat().map(g => [g.key, g])).values()] : (SPORT_GAME_FILTERS[sport] || []);
@@ -5368,7 +5437,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
   const effectivePageSize = tab === "inbox" ? 1 : rowsPerPage;
   const pageWindow = historyPageWindow(totalPaged, historyPage, effectivePageSize);
   const visibleFiltered = useMemo(() => filtered.slice(pageWindow.start, pageWindow.end), [filtered, pageWindow.start, pageWindow.end]);
-  const compactSummaries = useMemo(() => visibleFiltered.map(entry => historyCompactSummary(entry, storeRef.current, lang)), [visibleFiltered, lang]);
+  const compactSummaries = useMemo(() => visibleFiltered.map(entry => historyCompactSummary(entry, store, lang)), [visibleFiltered, store, lang]);
   const selectedHistoryEntry = useMemo(() => expandedHistoryKey === null ? null : visibleFiltered.find(entry => historyCompactKey(entry) === expandedHistoryKey) || null, [visibleFiltered, expandedHistoryKey]);
 
   useEffect(() => {
@@ -6511,12 +6580,12 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
         <>
           <div className="mss-history-periods" style={S.filtersRow}>
             {([
-              ["all", "ALL", "Toutes les dates"], ["today", "J", "Aujourd’hui"],
+              ["all", "ALL", "Historique courant (moins d’un an)"], ["today", "J", "Aujourd’hui"],
               ["week", "S", "7 derniers jours, aujourd’hui inclus"], ["month", "M", "Mois en cours"],
-              ["year", "A", "Année en cours"], ["archives", "ARV", "Années précédentes"],
+              ["year", "A", "Année en cours"], ["archives", "", "Archives — parties d’un an ou plus"],
             ] as const).map(([key, label, title]) => (
-              <button type="button" key={key} aria-pressed={sub === key} aria-label={title} title={title}
-                style={S.filterBtn(sub === key)} onClick={() => setSub(key)}>{label}</button>
+              <button type="button" key={key} className={key === "archives" ? "mss-history-archive-filter" : undefined} aria-pressed={sub === key} aria-label={title} title={title}
+                style={S.filterBtn(sub === key)} onClick={() => setSub(key)}>{key === "archives" ? <Icon.Archive aria-hidden="true" /> : label}</button>
             ))}
           </div>
         </>
@@ -6646,7 +6715,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                   ))}
                 </div>
               ) : (
-                <div className="mss-history-empty">{sub === "today" ? "Aucune partie aujourd’hui." : sub === "week" ? "Aucune partie sur les 7 derniers jours." : "Aucune partie pour ces filtres."}{sub !== "all" && <button type="button" onClick={() => setSub("all")}>Voir toutes les dates</button>}</div>
+                <div className="mss-history-empty">{sub === "today" ? "Aucune partie aujourd’hui." : sub === "week" ? "Aucune partie sur les 7 derniers jours." : sub === "archives" ? "Aucune partie archivée pour ces filtres." : "Aucune partie pour ces filtres."}{sub !== "all" && <button type="button" onClick={() => setSub("all")}>Voir l’historique courant</button>}</div>
               )
 	          ) : (
               <div className="mss-history-page-rows">
@@ -6659,7 +6728,16 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                   {expanded ? createPortal(
                     <div className="mss-history-page mss-history-detail-overlay" onClick={() => setExpandedHistoryKey(null)}>
                     <div className="mss-history-expanded-card mss-history-detail-panel" role="dialog" aria-modal="true" aria-label={summary.mode} style={{ background: theme.bg, color: theme.text }} onClick={event => event.stopPropagation()}>
-                      <div className="mss-history-detail-heading"><strong>{summary.mode}</strong><button type="button" autoFocus aria-label="Fermer la partie" onClick={() => setExpandedHistoryKey(null)}>×</button></div>
+                      {(() => {
+                        const entry = expandedHistoryEntry && historyCompactKey(expandedHistoryEntry) === summary.key ? expandedHistoryEntry : row;
+                        const exit = historyIsX01Like(entry) ? historyX01OutLabel(entry) : "";
+                        const ticker = compactTickerBackground(entry, lang);
+                        return <div className="mss-history-detail-heading">
+                          <strong className="mss-history-detail-parameters" style={{color:theme.primary}}>{modeLabel(entry)}{exit ? ` · ${exit}` : ""}</strong>
+                          {ticker && <img className="mss-history-detail-ticker" src={ticker} alt="" decoding="async" />}
+                          <button type="button" autoFocus aria-label="Fermer la partie" onClick={() => setExpandedHistoryKey(null)}>×</button>
+                        </div>;
+                      })()}
                       {expandedHistoryLoading && <div role="status" className="mss-history-detail-loading">{lang === "fr" ? "Chargement de la partie…" : "Loading match…"}</div>}
                       {(() => {
             const e = expandedHistoryEntry && historyCompactKey(expandedHistoryEntry) === summary.key ? expandedHistoryEntry : row;
@@ -6727,7 +6805,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                 </div>
 
                 <div style={{ marginTop: 8, fontSize: 11.5, lineHeight: 1.4, color: "rgba(255,255,255,0.9)", fontWeight: 800, whiteSpace: "normal", overflowWrap: "anywhere" }}>
-                  <HistoryScoreLine e={e} theme={theme} />
+                  <HistoryResultSummary e={e} store={store} lang={lang} />
                 </div>
 
                 <div style={{ ...S.rowBetween, marginTop: 10, gap: 8, alignItems: "center" }}>
@@ -6747,12 +6825,11 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                   ) : (
                     <div style={{ ...S.avatars, minWidth: 0, flex: "1 1 auto" }}>
                       {getHistoryAvatarPlayersInFinalOrder(e).slice(0, 6).map((p, i) => {
-                        const nm = getName(p);
-                        const url = getAvatarUrl(store, p);
+                        const profile = historyMedallionProfile(e, p, store, quickPartyProfileLinks(e));
                         return (
                           <div key={i} style={{ ...S.avWrap, marginLeft: i === 0 ? 0 : -8 }}>
                             <ProfileAvatar
-                              profile={{ ...(p || {}), id: getId(p), name: nm, avatarDataUrl: url || (p as any)?.avatarDataUrl || makeAvatarPlaceholderDataUrl(nm, getId(p)) }}
+                              profile={profile}
                               size={42}
                               showStars={false}
                               noFrame
@@ -6763,17 +6840,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                     </div>
                   )}
 
-                  {(() => {
-                    const winnerName = !inProg ? deriveHistoryWinnerName(e) : "";
-                    return winnerName ? (
-                      <div style={{ display: "grid", justifyItems: "center", gap: 1, minWidth: 86, color: theme.primary }}>
-                        <img src={victoryCup} style={{ width: 48, height: 38, objectFit: "contain", filter: "drop-shadow(0 0 8px rgba(255,210,80,.62))" }} />
-                        <div style={{ fontSize: 10, lineHeight: 1, fontWeight: 950, color: "#ffd76a", textAlign: "center", maxWidth: 92, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textShadow: "0 0 5px rgba(255,214,106,.95), 0 0 12px rgba(255,176,0,.45)" }}>
-                          {winnerName}
-                        </div>
-                      </div>
-                    ) : null;
-                  })()}
+
                 </div>
 
                 <div style={{ marginTop: 12, position: "relative", zIndex: 20, display: "grid", gap: 8, width: "100%", maxWidth: "100%" }}>
