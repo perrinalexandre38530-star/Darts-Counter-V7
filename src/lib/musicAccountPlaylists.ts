@@ -115,18 +115,29 @@ export async function listAccountPlaylists(provider: AccountProvider, token: str
   if(provider==='plexamp')return (await plexLibrary(token)).playlists;
   if(provider==='tidal')return (await tidalLibrary(token)).playlists;
   const result: AccountPlaylist[] = []; let page = '', offset = 0;
+  const visited = new Set<string>();
   for (let i = 0; i < 100; i++) {
     const url = provider === 'youtube' ? 'https://www.googleapis.com/youtube/v3/playlists?' + new URLSearchParams({ part: 'snippet', mine: 'true', maxResults: '50', ...(page ? { pageToken: page } : {}) }) : 'https://api.spotify.com/v1/me/playlists?' + new URLSearchParams({ limit: '50', offset: String(offset) });
+    if (visited.has(url)) throw new Error('Pagination musicale répétée.');
+    visited.add(url);
     const body = await json(url, { headers: { Authorization: 'Bearer ' + token } });
-    for (const item of body.items || []) {
+    if (!Array.isArray(body?.items)) throw new Error('Bibliothèque musicale : réponse inattendue.');
+    for (const item of body.items) {
       const id = String(item?.id || '');
       if (provider === 'youtube' && /^[\w-]{2,150}$/.test(id)) result.push({ id, name: String(item.snippet?.title || id), url: 'https://www.youtube.com/playlist?list=' + id, image: item.snippet?.thumbnails?.medium?.url });
       if (provider === 'spotify' && /^[a-zA-Z0-9]{22}$/.test(id)) result.push({ id, name: String(item.name || id), url: 'https://open.spotify.com/playlist/' + id, image: item.images?.[0]?.url });
     }
-    if (provider === 'youtube') { page = body.nextPageToken || ''; if (!page) break; }
-    else { if (!body.next || !body.items?.length) break; offset += body.items.length; }
+    if (provider === 'youtube') {
+      page = body.nextPageToken || '';
+      if (!page) return [...new Map(result.map(p => [p.id, p])).values()];
+      if (typeof page !== 'string') throw new Error('Pagination YouTube invalide.');
+    } else {
+      if (!body.next) return [...new Map(result.map(p => [p.id, p])).values()];
+      if (!body.items.length) throw new Error('Pagination Spotify incomplète.');
+      offset += body.items.length;
+    }
   }
-  return [...new Map(result.map(p => [p.id, p])).values()];
+  throw new Error('Bibliothèque musicale : limite de pagination atteinte.');
 }
 const tidalApi='https://openapi.tidal.com/v2/';
 const tidalId=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
