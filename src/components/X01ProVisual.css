@@ -156,11 +156,34 @@
 .x-end .x01-end-archived-rounds .xfs-leg-nav button {color:var(--xfs-accent);font-size:23px;}
 @media(max-width:420px){.x-end .x01-end-archived-rounds .xfs-side-head {min-height:90px;padding:7px 3px;border-radius:12px;}.x-end .x01-end-archived-rounds .xfs-score{font-size:32px;}.x-end .x01-end-archived-rounds .xfs-visit strong{font-size:24px;}.x-end .x01-end-archived-rounds .xfs-leg-nav{gap:4px;}.x-end .x01-end-archived-rounds .xfs-leg-nav button{width:32px;}}
 
-/* V42: real imported <img> elements; the compact artwork is visible even without this CSS.
-   Switch only the asset, never crop or stretch it. The query follows the cell size. */
-@container x01-stats-v42 (min-aspect-ratio: 27/10) {
-  .x01-stats-compact-v42 { display: none !important; }
-  .x01-stats-wide-v42 { display: block !important; }
+/* X01End: the responsive outer ring may shrink independently of ProfileAvatar.
+   Size its inner wrappers to the actual content box, not the original JS size.
+   The trophy is a sibling of the ring and is deliberately left unclipped. */
+.x-end .x01-end-header-players .x-player-avatar {
+  box-sizing:border-box; min-width:0; min-height:0;
+}
+.x-end .x01-end-header-players .x-player-avatar > div,
+.x-end .x01-end-header-players .x-player-avatar > div > div {
+  width:100% !important; height:100% !important;
+  min-width:0; min-height:0; max-width:100%; max-height:100%;
+  box-sizing:border-box; overflow:hidden; border-radius:50% !important;
+}
+.x-end .x01-end-header-players .x-player-avatar > div > div > img {
+  width:100% !important; height:100% !important;
+  max-width:100%; max-height:100%; object-fit:contain !important;
+  object-position:center; transform:none; border-radius:50% !important;
+}
+/* Portrait must always use the compact artwork. In landscape keep the
+   validated cell-ratio switch, so narrow landscape cells remain readable. */
+@media (orientation:portrait) {
+  .x-end .x01-stats-compact-v42 { display:block !important; }
+  .x-end .x01-stats-wide-v42 { display:none !important; }
+}
+@media (orientation:landscape) {
+  @container x01-stats-v42 (min-aspect-ratio: 27/10) {
+    .x01-stats-compact-v42 { display: none !important; }
+    .x01-stats-wide-v42 { display: block !important; }
+  }
 }
 .x-end .x01-end-leg-selector button { min-width:30px; padding-inline:8px; }
 @media(max-width:600px){
