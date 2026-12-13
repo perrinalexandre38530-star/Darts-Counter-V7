@@ -22,7 +22,7 @@ if(url==='https://api.multisports-api.fr/auth/me'){
   return new Response(null,{status:init.headers.authorization==='Bearer '+jwt(founder)?503:401});
 }
 supa++;assert.equal(url,'https://auth.example.test/auth/v1/user');const bearer=init.headers.authorization;return bearer==='Bearer expired'?new Response(null,{status:401}):bearer==='Bearer offline'?new Response(null,{status:503}):Response.json({id:'uid',email:bearer==='Bearer founder'?'owner@example.test':'other@example.test',email_confirmed_at:'2026-01-01'});};
-const call=async(token,overrides={})=>{const r=await onRequestGet({request:new Request('https://mss.example.test/api/music/config',{headers:token?{authorization:'Bearer '+token}:{}}),env:{...env,...overrides}});assert.match(r.headers.get('cache-control'),/no-store/);const body=await r.json();assert.equal(body.revision,'music-pilot-hf3-20261213');assert.ok(!JSON.stringify(body).includes(env.JWT_SECRET));return body.providers.youtube;};
+const call=async(token,overrides={})=>{const r=await onRequestGet({request:new Request('https://mss.example.test/api/music/config',{headers:token?{authorization:'Bearer '+token}:{}}),env:{...env,...overrides}});assert.match(r.headers.get('cache-control'),/no-store/);const body=await r.json();assert.equal(body.revision,'music-pilot-hf4-20261213');assert.ok(!JSON.stringify(body).includes(env.JWT_SECRET));return body.providers.youtube;};
 assert.equal((await call()).reason,'pilot_sign_in');
 assert.equal((await call(jwt(founder))).clientId,id);assert.equal(supa,0);
 assert.equal((await call(jwt({...founder,email:'other@example.test'}))).reason,'pilot_only');
@@ -48,7 +48,7 @@ const founderToken=jwt(founder);
 globalThis.fetch=async(url,init)=>{
   backendCalls++;
   assert.equal(url,'https://api.multisports-api.fr/auth/me');
-  assert.equal(init.redirect,'error');
+  assert.equal(init.redirect,'manual');
   assert.equal(init.cache,'no-store');
   assert.equal(init.headers.authorization,'Bearer '+founderToken);
   return Response.json({ok:true,user:{id:founder.sub,email:'owner@example.test'},token:'new-token-never-returned'});
@@ -80,5 +80,5 @@ globalThis.fetch=priorFetch;
 const middleware=musicConfigDevMiddleware(async()=>Response.json({version:1,providers:{youtube:{status:'pending',reason:'pilot_session_invalid'}}}));
 let out;await middleware({url:'/api/music/config',method:'GET',headers:{}},{setHeader(){},end(s){out=JSON.parse(s);}},()=>{});assert.equal(out.providers.youtube.reason,'pilot_session_invalid');
 music.setMusicAccountOwner('owner');globalThis.fetch=async()=>Response.json({version:1,pilotDiagnostic:'NAS_AUTH_UNREACHABLE',providers:{youtube:{status:'pending',reason:'pilot_auth_unavailable'}}});await music.loadMusicConnectConfig('owner','test-token');assert.equal(music.getMusicProviderConfigIssue('youtube'),'pilot_auth_unavailable');assert.equal(music.accountClientIds.youtube,'');assert.equal(music.getMusicPilotDiagnostic(),'NAS_AUTH_UNREACHABLE');music.setMusicAccountOwner('other');assert.equal(music.getMusicPilotDiagnostic(),undefined);
-const ui=readFileSync(new URL('../src/components/settings/MusicAccountPlaylists.tsx',import.meta.url),'utf8');assert.match(ui,/session\?\.user.id===owner/);assert.match(ui,/P7-HF3/);assert.match(ui,/Session MSS refusée ou expirée/);assert.doesNotMatch(ui,/configureMusicClientId/);
-console.log('P7-HF3 OK — production binding, founder gate, signed NAS JWT, Supabase verification, fail-closed, diagnostics and proxy');
+const ui=readFileSync(new URL('../src/components/settings/MusicAccountPlaylists.tsx',import.meta.url),'utf8');assert.match(ui,/session\?\.user.id===owner/);assert.match(ui,/P7-HF4/);assert.match(ui,/Session MSS refusée ou expirée/);assert.doesNotMatch(ui,/configureMusicClientId/);
+console.log('P7-HF4 OK — production binding, founder gate, signed NAS JWT, Supabase verification, fail-closed, diagnostics and proxy');

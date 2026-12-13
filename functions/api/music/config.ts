@@ -10,6 +10,9 @@ const patterns: Record<Provider, RegExp> = {
   tidal: /^[A-Za-z0-9_-]{16,128}$/,
 };
 type PilotIdentity = 'founder' | 'other' | 'pilot_sign_in' | 'pilot_session_invalid' | 'pilot_auth_unavailable';
+// Pages uses a compatibility date before redirect: 'error' is supported.
+// Manual redirects are never followed; all 3xx responses fail the !ok check.
+// Keep cache disabled and do not forward bearer tokens to redirected origins.
 // The NAS backend is the existing authority for NAS-issued sessions. Pages
 // may not have its signing key; never copy that key to the browser or require
 // a second key solely for Music Connect. Fixed origin matches the Pages bridge.
@@ -17,7 +20,7 @@ async function verifyNasAtAuthority(auth: string, subject: string, founders: str
   try {
     const response = await fetch('https://api.multisports-api.fr/auth/me', {
       method: 'GET', headers: { authorization: auth, accept: 'application/json' },
-      redirect: 'error', signal: AbortSignal.timeout(4500), cache: 'no-store',
+      redirect: 'manual', signal: AbortSignal.timeout(4500), cache: 'no-store',
     });
     if (!response.ok) { diagnostic.code = 'NAS_AUTH_HTTP_' + response.status; return response.status === 401 || response.status === 403 ? 'pilot_session_invalid' : 'pilot_auth_unavailable'; }
     const body = await response.json() as { ok?: boolean; user?: { id?: string; email?: string } };
@@ -68,7 +71,7 @@ async function pilotIdentity(request: Request, env: Env, diagnostic: { code?: st
   try {
     const response = await fetch(env.SUPABASE_URL.replace(/\/+$/, '') + '/auth/v1/user', {
       headers: { authorization: auth, apikey: env.SUPABASE_ANON_KEY },
-      redirect: 'error', signal: AbortSignal.timeout(4000), cache: 'no-store',
+      redirect: 'manual', signal: AbortSignal.timeout(4000), cache: 'no-store',
     });
     if (!response.ok) { diagnostic.code = 'SUPABASE_AUTH_HTTP_' + response.status; return response.status === 401 || response.status === 403 ? 'pilot_session_invalid' : 'pilot_auth_unavailable'; }
     const user = await response.json() as { id?: string; email?: string; email_confirmed_at?: string };
@@ -93,7 +96,7 @@ export async function onRequestGet({ request, env }: { request: Request; env: En
     const allowed = enabled(env[`MSS_MUSIC_${key}_PUBLIC`]) || (founder && enabled(env[`MSS_MUSIC_${key}_PILOT`]));
     providers[provider] = allowed && valid ? { status: 'ready', clientId: id } : { status: 'pending', reason: allowed ? 'configuration_missing' : enabled(env[`MSS_MUSIC_${key}_PILOT`]) ? (identity === 'other' ? 'pilot_only' : identity) : 'approval_pending' };
   }
-  return new Response(JSON.stringify({ version: 1, revision: 'music-pilot-hf3-20261213', providers, ...(identity === 'pilot_auth_unavailable' && diagnostic.code ? { pilotDiagnostic: diagnostic.code } : {}) }), {
+  return new Response(JSON.stringify({ version: 1, revision: 'music-pilot-hf4-20261213', providers, ...(identity === 'pilot_auth_unavailable' && diagnostic.code ? { pilotDiagnostic: diagnostic.code } : {}) }), {
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store, max-age=0', 'vary': 'Authorization', 'x-content-type-options': 'nosniff' },
   });
 }
