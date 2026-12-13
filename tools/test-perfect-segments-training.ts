@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { trainingTargets, trainingProgress, nextTrainingTarget, buildPerfectTrainingRecord, type PrecisionTurn } from '../src/lib/perfectSegmentsTraining';
+import { extractPerfectVisits, summarizePerfectVisits, perfectProfileKey } from '../src/lib/perfectSegments';
+import { buildDartsTelemetry } from '../src/lib/dartsTelemetry';
+const player={id:'p1',name:'Alice'};
+const make=(i:number,v:number,m:1|2|3,target:string|null):PrecisionTurn=>({id:`id:${i}`,playerId:player.id,visitIndex:i,darts:Array.from({length:3},()=>({v,mult:m})),target,timestamp:1000+i,dartSetId:'set1'});
+assert.equal(trainingTargets('S').length,20);assert.equal(trainingTargets('B').length,2);assert.equal(trainingTargets('free').length,0);assert.equal(trainingTargets('random').length,62);
+const turns=[make(0,20,3,'S1'),make(1,1,1,'S1'),make(2,2,1,'S2'),make(3,0,1,'S3')];
+let stats=trainingProgress(turns,trainingTargets('S'),'S');assert.equal(stats.perfect,3);assert.equal(stats.success,2);assert.equal(stats.bestStreak,2);assert.equal(stats.streak,0);assert.equal(nextTrainingTarget(trainingTargets('S'),'S',turns),'S3');assert.equal(stats.complete,false);
+assert.equal(nextTrainingTarget(['S1','D2'],'random',[],1),'D2');assert.equal(nextTrainingTarget([], 'free',[]),null);
+assert.equal(trainingProgress([make(0,25,1,'B25'),make(1,25,2,'B50')],trainingTargets('B'),'B').complete,true);
+const record=buildPerfectTrainingRecord({id:'m1',profile:player,dartSetId:'set1',variant:'S',targets:trainingTargets('S'),limit:10,startedAt:1000,endedAt:2000,turns});
+const visits=extractPerfectVisits(JSON.parse(JSON.stringify(record)),[player]);assert.equal(visits.length,4);assert.equal(visits[0].key,perfectProfileKey(player));assert.equal(visits[0].dartSetId,'set1');assert.equal(summarizePerfectVisits(visits).total,3);assert.equal(visits[0].segment,'T20');assert.equal(visits[3].segment,null);
+const telemetry=buildDartsTelemetry(record);assert.equal(telemetry?.visits.length,4);assert.equal(telemetry?.totals.darts,12);
+assert.equal(trainingTargets('collection',visits).length,59);assert(!trainingTargets('collection',visits).includes('T20'));assert.equal(trainingTargets('weak',visits).slice(-3).includes('T20'),true);
+assert.equal(record.summary.perfectVisits,3);assert.equal(record.summary.targetSuccesses,2);
+console.log('PASS PERFECT SEGMENTS TRAINING — eight variants, targets, streaks, off-target successes, record extraction, telemetry, dartset, collection.');
