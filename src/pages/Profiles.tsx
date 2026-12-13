@@ -55,6 +55,7 @@ import { THEMES, type ThemeId } from "../theme/themePresets";
 
 import { sha256 } from "../lib/crypto";
 import DartSetsPanel from "../components/DartSetsPanel";
+import PerfectSegmentsLink from "../components/PerfectSegmentsLink";
 import DartSetImage from "../components/DartSetImage";
 import TopTicker from "../components/TopTicker";
 import tickerDartsets from "../assets/tickers/ticker_dartsets.png";
@@ -4308,6 +4309,7 @@ React.useEffect(() => {
           initialStatsSubTab: "dashboard",
         });
       }}
+      onOpenPerfectSegments={sportResolved === "darts" && go ? ()=>go("perfect_segments",{profileId:active.id,returnTo:"profile"}) : undefined}
       onResetStats={resetActiveStats}
       onOpenPanel={openMePanel}
       canOpenIdentities={auth.status === "signed_in"}
@@ -4429,6 +4431,7 @@ React.useEffect(() => {
                   onLinkFriend={linkLocalProfileToFriend}
                   onRecoverFriendLink={recoverLocalProfileFriendLink}
                   onSyncLinkedStats={handleManualLinkedProfileStatsSync}
+                  onOpenPerfectSegments={sportResolved === "darts" && go ? (profileId:string)=>go("perfect_segments",{profileId,returnTo:"localProfile"}) : undefined}
                   onboardingMode={nasProfileOnboarding}
                   autoFocusCreate={nasProfileOnboarding || autoCreateFlag}
                   deferHeavy={!localsHeavyReady || restoreBusy}
@@ -5364,6 +5367,7 @@ function ActiveProfileBlock({
   onEdit,
   onOpenAvatarGallery,
   onOpenStats,
+  onOpenPerfectSegments,
   onResetStats,
   onOpenPanel,
   canOpenIdentities,
@@ -5380,6 +5384,7 @@ function ActiveProfileBlock({
   onEdit: (name: string, avatar?: File | null) => void | Promise<void>;
   onOpenAvatarGallery?: () => void;
   onOpenStats?: () => void;
+  onOpenPerfectSegments?: () => void;
   onResetStats?: () => void;
   onOpenPanel: (panel: "identities" | "matchConnect") => void;
   canOpenIdentities: boolean;
@@ -5725,6 +5730,7 @@ function ActiveProfileBlock({
         {active?.id && (
           <div style={{ marginTop: 8 }}>
             <GoldMiniStats profileId={active.id} profileName={active.name} seed={activeStats} />
+            {sportResolved === "darts" && onOpenPerfectSegments && <PerfectSegmentsLink onClick={onOpenPerfectSegments}/>}
           </div>
         )}
 
@@ -8080,6 +8086,7 @@ function LocalProfilesRefonte({
   onLinkFriend,
   onRecoverFriendLink,
   onSyncLinkedStats,
+  onOpenPerfectSegments,
   onboardingMode = false,
   autoFocusCreate = false,
   deferHeavy = false,
@@ -8111,6 +8118,7 @@ function LocalProfilesRefonte({
   onLinkFriend?: (profileId: string, friend: FriendLike | null) => void | Promise<void>;
   onRecoverFriendLink?: (profileId: string) => void | Promise<void>;
   onSyncLinkedStats?: (profileId?: string) => void | Promise<void>;
+  onOpenPerfectSegments?: (profileId:string)=>void;
   onboardingMode?: boolean;
   autoFocusCreate?: boolean;
   deferHeavy?: boolean;
@@ -9176,6 +9184,7 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
                 )}
               </div>
 
+              {isDarts && renderedCurrent?.id && onOpenPerfectSegments && <PerfectSegmentsLink onClick={()=>onOpenPerfectSegments(renderedCurrent.id)}/>}
               {/* Sets de fléchettes déplacés vers une vue dédiée dédiée du menu Profils */}
 
               {/* Actions directes, sans menu déroulant : même langage visuel que la BottomNav. */}
@@ -10411,6 +10420,7 @@ const MemoActiveProfileBlock = React.memo(ActiveProfileBlock, (prev, next) => {
     firstStringChunk((prev.active as any)?.avatarDataUrl, 80) === firstStringChunk((next.active as any)?.avatarDataUrl, 80) &&
     prev.selfStatus === next.selfStatus &&
     prev.onOpenPanel === next.onOpenPanel &&
+    prev.onOpenPerfectSegments === next.onOpenPerfectSegments &&
     prev.canOpenIdentities === next.canOpenIdentities &&
     prev.canChangeStatus === next.canChangeStatus &&
     prev.activeAvg3D === next.activeAvg3D &&

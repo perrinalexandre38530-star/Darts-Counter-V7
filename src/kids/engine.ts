@@ -1,7 +1,8 @@
+import { decodeJournal, type Journal } from './journal.js';
 import { cleanAcademy, type Academy } from './academy.js';
 import { GAMES, finished, type GameRun, type GameId } from './games.js';
 export type Level = 'discovery' | 'numbers' | 'precision';
-export type Junior = { id: string; nickname: string; level: Level; attempts: number; hits: number; sessions: number; academy?: Academy; games?: Partial<Record<GameId, GameStats>> };
+export type Junior = { id: string; nickname: string; level: Level; attempts: number; hits: number; sessions: number; journal?: Journal; academy?: Academy; games?: Partial<Record<GameId, GameStats>> };
 export type Session = { level: Level; attempts: number; hits: number; target: number; limit: number };
 export function start(level: Level, seed = 0): Session { return { level, attempts: 0, hits: 0, target: level === 'precision' ? 1 + (Math.max(0, Math.floor(seed)) % 20) : 1, limit: 9 }; }
 export function throwResult(s: Session, hit: boolean): Session {
@@ -31,7 +32,9 @@ export function decodeProfiles(data:unknown):Junior[] {
  return data.map(p=>{
  if(!p||typeof p.id!=='string'||!p.id||p.id.length>128||ids.has(p.id)||typeof p.nickname!=='string'||!p.nickname.trim()||p.nickname.length>24||!['discovery','numbers','precision'].includes(p.level)||![p.attempts,p.hits,p.sessions].every(n=>Number.isSafeInteger(n)&&n>=0)||p.hits>p.attempts)throw Error('Invalid profile');
  ids.add(p.id);
- return {id:p.id,nickname:p.nickname,level:p.level,attempts:p.attempts,hits:p.hits,sessions:p.sessions,...(p.games===undefined?{}:{games:cleanGames(p.games)}),...(p.academy===undefined?{}:{academy:cleanAcademy(p.academy)})};
+ const journal=p.journal===undefined?undefined:decodeJournal(p.journal);
+ if(journal&&(journal.length>p.sessions||journal.reduce((n,e)=>n+e.attempts,0)>p.attempts||journal.reduce((n,e)=>n+e.hits,0)>p.hits))throw Error('Invalid journal totals');
+ return {id:p.id,nickname:p.nickname,level:p.level,attempts:p.attempts,hits:p.hits,sessions:p.sessions,...(journal===undefined?{}:{journal}),...(p.games===undefined?{}:{games:cleanGames(p.games)}),...(p.academy===undefined?{}:{academy:cleanAcademy(p.academy)})};
  });
 }
 export function load(): Junior[] {

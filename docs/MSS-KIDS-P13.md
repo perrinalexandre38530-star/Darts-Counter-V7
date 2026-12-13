@@ -1,0 +1,2 @@
+# P13 — Journal local et restauration additive
+Base V7(51)(3). Les quatre activités enregistrent les nouvelles séances avec identifiant unique. Les anciens totaux sont conservés sans inventer des événements. Les imports ajoutent uniquement les profils absents. Aucune fusion des profils existants, aucun cloud ni rattachement compte. Limites : journal 10000 entrées par profil, import 2 Mo, validation navigateur et build global non effectués.

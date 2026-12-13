@@ -318,6 +318,15 @@ export default function StatsShell({ store, go, sportOverride }: Props) {
 
 
         <div className="mss-stats-extra-ad"><PageAdBanner placement="stats" slotKey="page-stats-top-right" style={{margin:0}} /></div>
+        {effectiveSport === "darts" && (
+          <StatsShellCard
+            title="PERFECT SEGMENTS"
+            subtitle={L("62 segments à collectionner · 3 fléchettes identiques en une volée.", "62 segments to collect · 3 identical darts in one visit.", "62 segmentos para coleccionar · 3 dardos iguales en una tirada.")}
+            theme={theme}
+            onClick={() => go("perfect_segments", { profileId: active?.id })}
+            onInfo={() => go("perfect_segments", { profileId: active?.id })}
+          />
+        )}
         {!isMolkkySport && !isFitSport && (
           <>
             <StatsShellCard

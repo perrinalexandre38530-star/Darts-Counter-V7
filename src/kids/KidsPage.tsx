@@ -1,3 +1,4 @@
+import { appendSession, newSessionId, restoreMissing, type Entry } from './journal';
 import { readPreferences, writePreferences, readPin, makePin, verifyPin, validPin, PIN_KEY } from './parent';
 import { speakKids, stopVoice } from './voice';
 import React, { useState, useEffect, useRef } from 'react';
@@ -29,6 +30,9 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
   const [blockedUntil,setBlockedUntil]=useState(0);
   useEffect(()=>{if(!blockedUntil)return;const timer=window.setTimeout(()=>setBlockedUntil(0),Math.max(0,blockedUntil-Date.now()));return ()=>window.clearTimeout(timer);},[blockedUntil]); const failures=useRef(0);
   const gateEpoch=useRef(0);
+  const sessionId=useRef('');
+  const latestProfiles=useRef(profiles);
+  latestProfiles.current=profiles;
   function lock(){gateEpoch.current++;setUnlocked(false);setPin('');setConfirmPin('');setChangePin(false);setReady(false);}
   useEffect(()=>()=>{gateEpoch.current++;stopVoice();},[]);
   useEffect(()=>{if(view!=='parents'&&unlocked){lock();}},[view,unlocked]);
@@ -44,7 +48,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
     }catch{if(epoch===gateEpoch.current)setError(t('Protection locale indisponible sur cet appareil.','Local protection unavailable on this device.'));}finally{setBusy(false);}
   }
   function downloadJunior(){if(!unlocked)return;try{const url=URL.createObjectURL(new Blob([exportJunior(profiles)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='MSS-KIDS-backup.json';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setError(t('Export impossible.','Export failed.'));}}
-  async function restoreJunior(file:File){if(!unlocked)return;const epoch=gateEpoch.current;try{if(file.size>2000000)throw Error('File too large');const next=importJunior(await file.text());if(epoch!==gateEpoch.current)return;if(!window.confirm(t(`Remplacer les ${profiles.length} profils locaux par ${next.length} profils du fichier ? Exportez vos profils actuels avant de continuer.`,`Replace ${profiles.length} local profiles with ${next.length} backed-up profiles? Export current profiles first.`)))return;if(persist(next)){setId('');setReady(false);}}catch{if(epoch===gateEpoch.current)setError(t('Fichier Junior invalide. Aucune donnée remplacée.','Invalid Junior backup. No data replaced.'));}}
+  async function restoreJunior(file:File){if(!unlocked)return;const epoch=gateEpoch.current;try{if(file.size>2000000)throw Error('File too large');const incoming=importJunior(await file.text());if(epoch!==gateEpoch.current)return;const local=latestProfiles.current;const next=restoreMissing(local,incoming);if(!window.confirm(t(`Ajouter ${next.length-local.length} profils manquants ? Les profils existants restent inchangés.`,`Add ${next.length-local.length} missing profiles? Existing profiles remain unchanged.`)))return;if(persist(next)){setId('');setReady(false);}}catch{if(epoch===gateEpoch.current)setError(t('Fichier Junior invalide. Aucune donnée remplacée.','Invalid Junior backup. No data replaced.'));}}
   function preferences(next:typeof prefs){try{writePreferences(next);setPrefs(next);if(!next.voice)stopVoice();setError('');}catch{setError(t('Impossible de sauvegarder les réglages.','Could not save settings.'));}}
   const [name, setName] = useState('');
   const [level, setLevel] = useState<Level>('discovery');
@@ -70,6 +74,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
   function persist(next: Junior[]) {
     try {
       save(next);
+      latestProfiles.current=next;
       setProfiles(next);
       setError('');
       return true;
@@ -92,15 +97,18 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
 
   function updateCurrent(updater: (p: Junior) => Junior) {
     if (!current) return false;
-    return persist(profiles.map((p) => (p.id === current.id ? updater(p) : p)));
+    return persist(latestProfiles.current.map((p) => (p.id === current.id ? updater(p) : p)));
   }
 
+  function logSession(kind:Entry['kind'],activity:string,attempts:number,hits:number,apply:(p:Junior)=>Junior){
+    try{return updateCurrent(p=>appendSession(p,{id:sessionId.current,kind,activity,attempts,hits,at:Date.now()},apply));}catch{setError(t('Séance non enregistrée.','Session not saved.'));return false;}
+  }
   function submit(hit: boolean) {
     if (!session || !current || session.attempts >= session.limit) return;
     const next = throwResult(session, hit);
     setSession(next);
     if (next.attempts === next.limit) {
-      updateCurrent((p) => record(p, next));
+      logSession('free',next.level,next.attempts,next.hits,p => record(p,next));
       setView('result');
     }
   }
@@ -110,7 +118,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
     const next = playThrow(run, hit);
     setRun(next);
     if (gameFinished(next)) {
-      updateCurrent((p) => recordGame(p, next));
+      logSession('game',next.id,next.attempts,next.hits,p => recordGame(p,next));
       setView('gameResult');
     }
   }
@@ -120,7 +128,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
     const next = missionThrow(mission, hit);
     setMission(next);
     if (next.attempts === next.limit) {
-      updateCurrent((p) => ({ ...p, academy: recordMission(p.academy ?? {}, next), sessions: p.sessions + 1, attempts: p.attempts + next.attempts, hits: p.hits + next.hits }));
+      logSession('academy',next.id,next.attempts,next.hits,p => ({ ...p, academy: recordMission(p.academy ?? {}, next), sessions: p.sessions + 1, attempts: p.attempts + next.attempts, hits: p.hits + next.hits }));
       setView('missionResult');
     }
   }
@@ -131,7 +139,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
     setFamilyRun(next);
     if (familyFinished(next)) {
       const junior = next.players[0];
-      updateCurrent((p) => ({ ...p, sessions: p.sessions + 1, attempts: p.attempts + junior.throws, hits: p.hits + junior.hits }));
+      logSession('family',next.id,junior.throws,junior.hits,p => ({ ...p, sessions: p.sessions + 1, attempts: p.attempts + junior.throws, hits: p.hits + junior.hits }));
       setView('familyResult');
     }
   }
@@ -205,7 +213,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
               <button onClick={() => setView('progress')}>🏅 {t('Ma progression', 'My progress')}</button>
               <h3>{levels.find((l) => l[0] === current.level)?.[1]}</h3>
               <label className="mss-kids-check"><input type="checkbox" checked={ready} onChange={(e) => setReady(e.target.checked)} />{t('Un adulte supervise et le matériel est adapté.', 'An adult supervises and equipment is age appropriate.')}</label>
-              <button disabled={!ready} onClick={() => { setSession(start(current.level, current.sessions)); setView('play'); }}>{t('Exercice libre', 'Free exercise')}</button>
+              <button disabled={!ready} onClick={() => { sessionId.current=newSessionId(); setSession(start(current.level, current.sessions)); setView('play'); }}>{t('Exercice libre', 'Free exercise')}</button>
               <button disabled={!ready} onClick={() => setView('academy')}>🗺️ {t('Académie', 'Academy')}</button>
               <button disabled={!ready} onClick={() => setView('catalog')}>🎮 {t('Mini-jeux', 'Mini games')}</button>
               <button disabled={!ready || !prefs.family} onClick={() => setView('family')}>🤝 {t('Mode famille', 'Family mode')}</button>
@@ -254,7 +262,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
             <div className="mss-kids-options">{MISSIONS.map((m) => {
               const stat = current.academy?.[m.id];
               const open = accessible(m.id, current.level, current.academy);
-              return <button key={m.id} disabled={!open} onClick={() => { setMission(beginMission(m.id, current.level, current.academy)); setView('mission'); }}>{m.icon} {fr ? m.fr : m.en}<small style={{ display: 'block' }}>{stat?.mastered ? t('Maîtrisé ✓', 'Mastered ✓') : !open ? t('À découvrir', 'To discover') : recommend(current.level, current.academy) === m.id ? t('Conseillé', 'Recommended') : t('Jouer', 'Play')} {stat ? ` · ${stat.best}/9` : ''}</small></button>;
+              return <button key={m.id} disabled={!open} onClick={() => { sessionId.current=newSessionId(); setMission(beginMission(m.id, current.level, current.academy)); setView('mission'); }}>{m.icon} {fr ? m.fr : m.en}<small style={{ display: 'block' }}>{stat?.mastered ? t('Maîtrisé ✓', 'Mastered ✓') : !open ? t('À découvrir', 'To discover') : recommend(current.level, current.academy) === m.id ? t('Conseillé', 'Recommended') : t('Jouer', 'Play')} {stat ? ` · ${stat.best}/9` : ''}</small></button>;
             })}</div>
             {!recommend(current.level, current.academy) && <p>{t('Bravo ! Un adulte peut choisir le niveau suivant dans les profils.', 'Well done! An adult can select the next level in profiles.')}</p>}
           </>}
@@ -281,7 +289,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
           {view === 'catalog' && current && <>
             <h2>{t('Choisis ton mini-jeu', 'Choose your mini game')}</h2>
             <label className="mss-kids-check"><input type="checkbox" checked={colors} onChange={(e) => setColors(e.target.checked)} />{t('Ma cible possède les zones rouge, bleue, jaune et verte.', 'My target has red, blue, yellow and green zones.')}</label>
-            <div className="mss-kids-options mss-kids-game-grid">{available(current.level).map((g) => <button key={g.id} onClick={() => { setRun(beginGame(g.id, current.level, current.games?.[g.id]?.sessions || 0)); setView('game'); }}><KidsArt kind={g.id}/><strong>{fr ? g.fr : g.en}</strong><small style={{ display: 'block' }}>{current.games?.[g.id]?.wins || 0} {t('missions réussies', 'missions completed')}</small></button>)}</div>
+            <div className="mss-kids-options mss-kids-game-grid">{available(current.level).map((g) => <button key={g.id} onClick={() => { sessionId.current=newSessionId(); setRun(beginGame(g.id, current.level, current.games?.[g.id]?.sessions || 0)); setView('game'); }}><KidsArt kind={g.id}/><strong>{fr ? g.fr : g.en}</strong><small style={{ display: 'block' }}>{current.games?.[g.id]?.wins || 0} {t('missions réussies', 'missions completed')}</small></button>)}</div>
           </>}
 
           {view === 'game' && run && <>
@@ -308,7 +316,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
             <div className="mss-kids-options mss-kids-rivals">
               {(['adult', 'child', 'bot'] as RivalKind[]).map((option) => <button key={option} aria-pressed={rival === option} onClick={() => setRival(option)}>{option === 'adult' ? '🧑' : option === 'child' ? '🧒' : '🤖'} {rivalLabel(option, fr)}</button>)}
             </div>
-            <div className="mss-kids-options">{FAMILY_GAMES.map((game) => <button key={game.id} onClick={() => { setFamilyRun(beginFamily(game.id, current.level, rival, current.nickname)); setView('familyPlay'); }}>{game.icon} {fr ? game.fr : game.en}<small style={{ display: 'block' }}>{game.id === 'race' ? t('Handicap intelligent', 'Smart handicap') : game.id === 'x01' ? t('Version simplifiée', 'Simplified version') : t('Jouer ensemble', 'Play together')}</small></button>)}</div>
+            <div className="mss-kids-options">{FAMILY_GAMES.map((game) => <button key={game.id} onClick={() => { sessionId.current=newSessionId(); setFamilyRun(beginFamily(game.id, current.level, rival, current.nickname)); setView('familyPlay'); }}>{game.icon} {fr ? game.fr : game.en}<small style={{ display: 'block' }}>{game.id === 'race' ? t('Handicap intelligent', 'Smart handicap') : game.id === 'x01' ? t('Version simplifiée', 'Simplified version') : t('Jouer ensemble', 'Play together')}</small></button>)}</div>
           </>}
 
           {view === 'familyPlay' && familyRun && current && <>

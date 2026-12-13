@@ -16,6 +16,7 @@
 // =============================================================
 
 import React from "react";
+import PerfectSegmentsLink from "./PerfectSegmentsLink";
 import { useTheme } from "../contexts/ThemeContext";
 import { useLang } from "../contexts/LangContext";
 
@@ -2148,8 +2149,8 @@ export async function prewarmDartSetStatsRenderCache(
   return job;
 }
 
-export default function StatsDartSetsSection(props: { activeProfileId: string | null; activePlayerName?: string | null; title?: string }) {
-  const { activeProfileId, activePlayerName, title } = props;
+export default function StatsDartSetsSection(props: { activeProfileId: string | null; activePlayerName?: string | null; title?: string; onOpenPerfectSegments?: (dartSetId:string)=>void }) {
+  const { activeProfileId, activePlayerName, title, onOpenPerfectSegments } = props;
   const { theme } = useTheme();
   const { t } = useLang() as any;
 
@@ -2777,6 +2778,7 @@ export default function StatsDartSetsSection(props: { activeProfileId: string | 
             <ArrowBtn right disabled={selectedIdx >= visibleRows.length - 1} onClick={navNext} />
           </div>
 
+          {onOpenPerfectSegments && currentId && <PerfectSegmentsLink dartset onClick={()=>onOpenPerfectSegments(currentId===X01_UNASSIGNED_DARTSET_ID?"__unassigned__":canonicalDartSetIdForStats(currentId,activeProfileId))}/>}
           <div style={{ marginTop: 8 }}>
             <DartSetCard row={current} mySets={displaySets} recent={recentBySet?.[canonicalDartSetIdForStats(String(current?.dartSetId || ""), activeProfileId)] || []} accent={accent} accentSoft={accentSoft} t={t} />
           </div>

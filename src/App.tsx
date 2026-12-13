@@ -242,6 +242,7 @@ const OrganizationVenueLandingPage = React.lazy(() => import("./pages/Organizati
 const OrganizationVenueBoardPage = React.lazy(() => import("./pages/OrganizationVenueBoardPage"));
 const OrganizationWorkspaceSwitcher = React.lazy(() => import("./components/OrganizationWorkspaceSwitcher"));
 const StatsShell = React.lazy(() => import("./pages/StatsShell"));
+const PerfectSegmentsPage = React.lazy(() => import("./pages/PerfectSegmentsPage"));
 const StatsHub = React.lazy(() => import("./pages/StatsHub"));
 const StorageVaultPage = React.lazy(() => import("./pages/StorageVaultPage"));
 
@@ -1332,6 +1333,7 @@ type Tab =
   | "organization_more"
   | "stats"
   | "statsHub"
+  | "perfect_segments"
   | "stats_online"
   | "cricket_stats"
   | "cricket_match_detail"
@@ -6385,6 +6387,10 @@ case "babyfoot_team_edit":
 
       case "pingpong_match_detail":
         page = <PingPongMatchDetail store={store} go={go} params={routeParams} />;
+        break;
+
+      case "perfect_segments":
+        page = <PerfectSegmentsPage key={`perfect-${routeParams?.profileId||""}-${routeParams?.dartSetId||""}-${routeParams?.returnTo||""}`} store={store} go={go} params={routeParams} />;
         break;
 
       case "statsHub":

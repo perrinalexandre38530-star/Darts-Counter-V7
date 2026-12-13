@@ -164,3 +164,39 @@
   [data-spider-play] [data-mss-keypad="1"] [data-mss-bull] small{display:none;}
 }
 @media (orientation:landscape) and (max-height:350px){[data-spider-play] .spider-mini-web{display:none;}[data-spider-play] .spider-play-nav button{min-height:28px;}}
+
+/* SPIDER configurator: bounded shell, one compact section at a time. */
+[data-spider-config].spider-screen{height:calc(100dvh - 64px);min-height:0;display:flex;flex-direction:column;overflow:hidden;}
+[data-spider-config] .spider-config-layout{width:100%;flex:1;min-height:0;height:auto;padding:6px;grid-template-columns:minmax(150px,.65fr) minmax(0,1.9fr);gap:6px;}
+[data-spider-config] .spider-config-body{padding:9px;overflow:auto;overscroll-behavior:contain;}
+[data-spider-config] .spider-section{gap:7px;}
+[data-spider-config] .spider-side{gap:7px;padding:8px;}
+[data-spider-config] .spider-step-list{gap:4px;}
+[data-spider-config] .spider-step-list button{padding:4px;}
+[data-spider-config] .spider-step-list b{width:24px;height:24px;}
+[data-spider-config] .spider-field{padding:4px 7px;}
+[data-spider-config] .spider-field select{padding:5px;min-width:0;}
+[data-spider-config] .spider-summary-table{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;}
+[data-spider-config] .spider-summary-table>div{padding:5px 2px;min-width:0;}
+[data-spider-config] .spider-mini-grid>div{padding:4px;}
+[data-spider-config] .spider-mini-grid b{font-size:21px;}
+[data-spider-config] .spider-choice-grid button{min-height:72px;gap:4px;}
+[data-spider-config] .spider-config-actions{position:static;padding:5px;gap:4px;flex-wrap:wrap;}
+[data-spider-config] .spider-config-actions button{height:36px;min-width:0;padding:0 9px;font-size:10px;}
+[data-spider-config] .spider-config-actions .spider-error{flex-basis:100%;}
+[data-spider-config] .spider-config-actions .spider-config-tip{font-size:19px;}
+.spider-config-tools{display:flex;gap:5px;}
+.spider-config-tools button{flex:1;min-width:0;display:grid;place-items:center;gap:3px;background:#1a1529;color:#e9bbff;border:1px solid #79518b;border-radius:10px;padding:5px;font-size:10px;font-weight:800;}
+.spider-config-tools button b{font-size:21px;line-height:1;}
+.spider-config-tools button:disabled{opacity:.45;}
+.spider-config-selection-preview{display:flex;gap:4px;flex-wrap:wrap;font-size:10px;}
+.spider-config-selection-preview span{background:#21172e;border-radius:8px;padding:4px 7px;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.spider-config-overlay{position:fixed;inset:0;z-index:10030;display:grid;place-items:center;padding:10px;background:#000b;color:#eee;--spider-border:#79518b;}
+.spider-config-dialog{width:min(480px,100%);max-height:85dvh;display:flex;flex-direction:column;min-height:0;overflow:hidden;background:#151023;border:1px solid #ab6bc9;border-radius:16px;}
+.spider-config-dialog header{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;color:#e9bbff;border-bottom:1px solid #79518b;flex:none;}
+.spider-config-dialog header button{background:#30203e;color:white;border:0;border-radius:8px;width:34px;height:34px;font-size:23px;}
+.spider-config-dialog-body{min-height:0;overflow:auto;padding:10px;}
+.spider-config-selected-list{display:grid;gap:6px;}
+.spider-config-selected-list button{display:flex;justify-content:space-between;background:#261b36;color:white;border:1px solid #79518b;border-radius:8px;padding:10px;}
+@media (orientation:portrait){[data-spider-config] .spider-config-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);}[data-spider-config] .spider-config-main{max-height:none;min-height:0;}[data-spider-config] .spider-step-list{grid-template-columns:repeat(5,minmax(0,1fr));}[data-spider-config] .spider-step-list button{font-size:8px;padding:3px 0;}[data-spider-config] .spider-config-mode button{padding:5px;} }
+@media (orientation:landscape) and (max-height:500px){[data-spider-config] .spider-side-title,[data-spider-config] .spider-sidebar-facts{display:none;}[data-spider-config] .spider-step-list button{padding:2px;}[data-spider-config] .spider-step-list b{width:19px;height:19px;}[data-spider-config] .spider-config-mode button{padding:3px;}[data-spider-config] .spider-config-actions button{height:30px;} }

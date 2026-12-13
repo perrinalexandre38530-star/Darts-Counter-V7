@@ -1,4 +1,4 @@
-import { mergeTrainingArchive, persistTrainingArchive } from "./trainingSessionArchive";
+import { mergeTrainingArchive, persistTrainingArchive, queueTrainingQuotaRecovery, retryTrainingQuotaRecovery, hasPendingTrainingRow, hasPendingTrainingRecovery } from "./trainingSessionArchive";
 // ============================================
 // src/training/stats/trainingStatsHub.ts
 // Training V3 — agrégats locaux + sessions détaillées.
@@ -207,7 +207,10 @@ function saveV2(store: StoreV2) {
   try {
     localStorage.setItem(KEY_V2, JSON.stringify(store));
     window.dispatchEvent(new Event("dc-training-stats-updated"));
-  } catch {}
+  } catch (error) {
+    console.warn("[training-stats] Agrégats non enregistrés", error);
+    try { window.dispatchEvent(new CustomEvent("dc-training-storage-error", { detail: { message: String(error) } })); } catch {}
+  }
 }
 
 function migrateIfNeeded() {
@@ -358,12 +361,17 @@ function loadDetailedSessions(includeArchive = true): TrainingDetailedSession[] 
 }
 
 function saveDetailedSessions(rows: TrainingDetailedSession[]): boolean {
+  if (hasPendingTrainingRecovery("individual")) { queueTrainingQuotaRecovery("individual", rows); return false; }
   try {
     localStorage.setItem(
       KEY_SESSIONS_V3,
       JSON.stringify(rows)
     );
-  } catch (error) { window.dispatchEvent(new CustomEvent("dc-training-storage-error", { detail: { message: String(error) } })); return false; }
+  } catch (error) {
+    queueTrainingQuotaRecovery("individual", rows);
+    window.dispatchEvent(new CustomEvent("dc-training-storage-error", { detail: { message: String(error) } }));
+    return false;
+  }
   persistTrainingArchive("individual", rows, MAX_DETAILED_SESSIONS);
   try { window.dispatchEvent(new Event("dc-training-history-updated")); } catch {}
   return true;
@@ -406,11 +414,15 @@ export function recordTrainingDetailedSession(input: TrainingDetailedSession, _o
 
   const existing = loadDetailedSessions();
   const previous = existing.find(row => row.id === record.id);
-  if (previous) return previous; // same session must not increment counters or emit twice
+  if (previous) {
+    retryTrainingQuotaRecovery("individual");
+    if (_options?.requireDurableSave && hasPendingTrainingRow("individual", record.id)) throw new Error("Enregistrement détaillé en attente de confirmation.");
+    return previous;
+  } // same session must not increment counters or emit twice
   const rows = loadDetailedSessions(false);
   rows.unshift(record);
   const saved = saveDetailedSessions(rows);
-  if (!saved) throw new Error("Enregistrement détaillé impossible : stockage local indisponible.");
+
 
   const meta = {
     ...(record.metrics || {}),
@@ -451,6 +463,7 @@ export function recordTrainingDetailedSession(input: TrainingDetailedSession, _o
   if (record.participantType === "player" && record.participantId && record.darts > 0) {
     void import("../sync/trainingGoalSync").then(m => m.syncGoalSessions([record])).catch(() => {});
   }
+  if (!saved && _options?.requireDurableSave) throw new Error("Enregistrement détaillé en attente de confirmation.");
   return record;
 }
 
@@ -499,13 +512,14 @@ function loadGroupSessions(includeArchive = true): TrainingGroupSession[] {
 }
 
 function saveGroupSessions(rows: TrainingGroupSession[]) {
+  if (hasPendingTrainingRecovery("group")) { queueTrainingQuotaRecovery("group", rows); return; }
   try {
     localStorage.setItem(KEY_GROUP_SESSIONS_V4, JSON.stringify(rows));
     persistTrainingArchive("group", rows, MAX_GROUP_SESSIONS);
     window.dispatchEvent(new Event("dc-training-group-history-updated"));
   } catch (error) {
     window.dispatchEvent(new CustomEvent("dc-training-storage-error", { detail: { message: String(error) } }));
-    throw error;
+    queueTrainingQuotaRecovery("group", rows);
   }
 }
 

@@ -7,6 +7,9 @@ type Kind = "individual" | "group";
 type Entry = { key: string; scope: string; row: Row };
 const caches = new Map<string, Map<string, Row>>();
 const loading = new Map<string, Promise<void>>();
+const pending = new Map<string, Map<string, Row>>();
+const writing = new Map<string, Promise<void>>();
+const warned = new Set<string>();
 let database: Promise<IDBDatabase> | undefined;
 export function trainingArchiveOwner(): string | null {
   try { return localStorage.getItem(OWNER_KEY)?.trim() || null; } catch { return null; }
@@ -83,13 +86,12 @@ export function archiveTrainingRows(kind: Kind, rows: Row[]): Promise<boolean> {
  * silently resurrect an unrelated archive. Recent snapshot wins on conflicts. */
 export function mergeTrainingArchive<T extends Row>(kind: Kind, recent: T[]): T[] {
   const scope = scopeFor(kind);
-  if (!scope) return recent;
-  hydrate(scope, kind);
-  const cache = caches.get(scope);
-  if (!cache || !recent.some(row => cache.has(row.id))) return recent;
+  if (scope) hydrate(scope, kind);
+  const cache = scope ? caches.get(scope) : undefined;
   const merged = new Map<string, T>();
-  for (const row of cache.values()) merged.set(row.id, row as T);
+  if (cache && recent.some(row => cache.has(row.id))) for (const row of cache.values()) merged.set(row.id, row as T);
   for (const row of recent) merged.set(row.id, row);
+  for (const row of pending.get(scope || `anonymous:${kind}`)?.values() || []) merged.set(row.id, row as T);
   return Array.from(merged.values()).sort((a,b) => b.endedAt - a.endedAt);
 }
 
@@ -128,6 +130,7 @@ export async function exportTrainingArchiveSnapshot(uid: string | null, values: 
   for (const kind of KINDS) {
     const scope = scopeFor(kind);
     if (!scope) throw new Error("TRAINING archive scope unavailable");
+    if (pending.get(scope)?.size) throw new Error("TRAINING quota recovery pending; retry backup after storage commit");
     const recent = readRecent(kind, values);
     const archived = await readScope(scope);
     if (scopeFor(kind) !== scope) throw new Error("TRAINING account or archive changed during export");
@@ -185,4 +188,51 @@ export function persistTrainingArchive(kind: Kind, rows: Row[], recentLimit: num
     if (rows.length > recentLimit) localStorage.setItem(key, JSON.stringify(rows.slice(0,recentLimit)));
     notify(kind);
   }).catch(report);
+}
+
+/** Keep quota-failed rows visible immediately, then commit before compacting.
+ * No deletion of the legacy snapshot until IDB has confirmed the transaction. */
+export function queueTrainingQuotaRecovery(kind: Kind, rows: Row[]): void {
+  const scope = scopeFor(kind);
+  const token = scope || `anonymous:${kind}`;
+  const buffer = pending.get(token) || new Map<string, Row>();
+  for (const row of rows) buffer.set(row.id, row);
+  pending.set(token, buffer);
+  if (writing.has(token)) return;
+  const warn = () => {
+    if (warned.has(token)) return;
+    warned.add(token);
+    try { window.alert("TRAINING : stockage saturé. Les résultats restent en mémoire, mais leur sauvegarde n’est pas confirmée. Ne ferme pas MSS avant d’avoir sécurisé tes données."); } catch {}
+  };
+  if (!scope) { warn(); return; }
+  const key = KEYS[kind];
+  const work = (async () => {
+    while (buffer.size && scopeFor(kind) === scope) {
+      const batch = [...buffer.values()];
+      const expected = localStorage.getItem(key);
+      if (!await archiveTrainingRows(kind, batch)) { warn(); return; }
+      if (scopeFor(kind) !== scope) return;
+      if (localStorage.getItem(key) !== expected) { warn(); return; }
+      // Preserve a full existing row as anchor; choose the smallest committed row
+      // to release quota without losing any telemetry from the durable archive.
+      const anchor = batch.reduce((a,b) => JSON.stringify(a).length <= JSON.stringify(b).length ? a : b);
+      try { localStorage.setItem(key, JSON.stringify([anchor])); }
+      catch (error) { report(error); warn(); return; }
+      for (const row of batch) if (buffer.get(row.id) === row) buffer.delete(row.id);
+      warned.delete(token);
+      notify(kind);
+    }
+  })().catch(error => { report(error); warn(); }).finally(() => { writing.delete(token); });
+  writing.set(token, work);
+}
+export function retryTrainingQuotaRecovery(kind: Kind): void {
+  const token = scopeFor(kind) || `anonymous:${kind}`;
+  const rows = pending.get(token);
+  if (rows?.size) queueTrainingQuotaRecovery(kind, [...rows.values()]);
+}
+export function hasPendingTrainingRecovery(kind: Kind): boolean {
+  return !!pending.get(scopeFor(kind) || `anonymous:${kind}`)?.size;
+}
+export function hasPendingTrainingRow(kind: Kind, id: string): boolean {
+  return pending.get(scopeFor(kind) || `anonymous:${kind}`)?.has(id) || false;
 }

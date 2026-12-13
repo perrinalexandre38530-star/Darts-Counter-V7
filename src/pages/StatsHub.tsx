@@ -12,6 +12,7 @@ import { MssSectionTabs } from "../components/mss/MssSectionTabs";
 import { isQuickPartyRecord } from "../lib/quickParty";
 import { dartsFamilyStatsMode, shouldHydrateFamilyHistoryForStats } from "../lib/stats/dartsFamilyStatsSource";
 import React from "react";
+import PerfectSegmentsLink from "../components/PerfectSegmentsLink";
 const STATS_HUB_DEBUG = false;
 import { useSport } from "../contexts/SportContext";
 import { History } from "../lib/history";
@@ -10162,6 +10163,7 @@ return (
 
             {currentMode === "dashboard" && (
     <>
+      {effectiveSport === "darts" && selectedPlayer && go && <PerfectSegmentsLink onClick={()=>go("perfect_segments",{profileId:selectedPlayer.id,returnTo:"dashboard"})}/>}
       {selectedPlayer && !isMolkkySport && globalModeDashboard.length > 0 && (
         <div style={{ ...card, marginTop: 0, overflow: "hidden" }}>
           <style>{`
@@ -10378,6 +10380,7 @@ return (
                       activeProfileId={selectedPlayer.id}
                       activePlayerName={selectedPlayer.name || selectedPlayer.displayName || selectedPlayer.nickname || null}
                       title="MES FLÉCHETTES"
+                      onOpenPerfectSegments={effectiveSport === "darts" && go ? (dartSetId:string)=>go("perfect_segments",{profileId:selectedPlayer.id,dartSetId,returnTo:"dartsets"}) : undefined}
                     />
                   </React.Suspense>
                 ) : (
