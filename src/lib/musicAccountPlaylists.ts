@@ -1,6 +1,7 @@
-import { plexGrant, plexLibrary, plexTracks, plexHomeProfiles, plexSwitchProfile, type PlexHomeProfile, type PlexSource, type PlexServerInfo } from './plexMusic';
+import { rememberMusicAccount, forgetMusicAccount } from './musicAccountMemory.ts';
+import { plexGrant, plexLibrary, plexTracks, plexArtworkBlob, plexHomeProfiles, plexSwitchProfile, type PlexHomeProfile, type PlexSource, type PlexServerInfo } from './plexMusic';
 export type AccountProvider = 'youtube' | 'plexamp' | 'tidal';
-export type AccountPlaylist = { id: string; name: string; url: string; image?: string; serverId?: string; smart?: boolean; trackCount?: number };
+export type AccountPlaylist = { id: string; name: string; url: string; image?: string; serverId?: string; smart?: boolean; trackCount?: number; artworkKey?: string };
 export type MusicAccount = { name: string; playlists: AccountPlaylist[]; expiresAt: number; warning?: string; diagnostics?: string[]; profiles?: PlexHomeProfile[]; activeProfile?: string; servers?: PlexServerInfo[] };
 type Grant = { accessToken: string; expiresAt: number; refreshToken?: string };
 const env = (import.meta.env ?? {}) as Record<string, string | boolean | undefined>;
@@ -146,14 +147,14 @@ export async function listAccountPlaylists(provider: AccountProvider, token: str
   const result: AccountPlaylist[] = []; let page = '';
   const visited = new Set<string>();
   for (let i = 0; i < 100; i++) {
-    const url = 'https://www.googleapis.com/youtube/v3/playlists?' + new URLSearchParams({ part: 'snippet', mine: 'true', maxResults: '50', ...(page ? { pageToken: page } : {}) });
+    const url = 'https://www.googleapis.com/youtube/v3/playlists?' + new URLSearchParams({ part: 'snippet,contentDetails', mine: 'true', maxResults: '50', ...(page ? { pageToken: page } : {}) });
     if (visited.has(url)) throw new Error('Pagination musicale répétée.');
     visited.add(url);
     const body = await json(url, { headers: { Authorization: 'Bearer ' + token } });
     if (!Array.isArray(body?.items)) throw new Error('Bibliothèque musicale : réponse inattendue.');
     for (const item of body.items) {
       const id = String(item?.id || '');
-      if (provider === 'youtube' && /^[\w-]{2,150}$/.test(id)) result.push({ id, name: String(item.snippet?.title || id), url: 'https://www.youtube.com/playlist?list=' + id, image: item.snippet?.thumbnails?.medium?.url });
+      if (provider === 'youtube' && /^[\w-]{2,150}$/.test(id)) result.push({ id, name: String(item.snippet?.title || id), url: 'https://www.youtube.com/playlist?list=' + id, image: item.snippet?.thumbnails?.medium?.url, trackCount: Number.isSafeInteger(item.contentDetails?.itemCount)?item.contentDetails.itemCount:undefined });
     }
     page = body.nextPageToken || '';
     if (!page) return [...new Map(result.map(p => [p.id, p])).values()];
@@ -224,7 +225,7 @@ function scheduleExpiry(){
   const now=Date.now();const upcoming=[...sessions.values()].map(s=>s.grant.expiresAt).filter(t=>t>now&&t<Number.MAX_SAFE_INTEGER);
   if(upcoming.length){expiryTimer=setTimeout(()=>{emit();scheduleExpiry();},Math.min(2147483647,Math.max(1,Math.min(...upcoming)-now+5)));(expiryTimer as any)?.unref?.();}
 }
-function saveSession(provider:AccountProvider,session:MusicSession){sessions.set(provider,session);scheduleExpiry();emit();}
+function saveSession(provider:AccountProvider,session:MusicSession){sessions.set(provider,session);rememberMusicAccount(owner,provider,session.account.name);scheduleExpiry();emit();}
 export function hasExpiredMusicAccount(provider:AccountProvider,accountOwner:string|null){return owner===accountOwner&&!!sessions.get(provider)&&!getMusicAccount(provider,accountOwner);}
 
 function emit() { subscribers.forEach(fn => fn()); }
@@ -314,7 +315,17 @@ export function disconnectMusicAccount(provider: AccountProvider, accountOwner: 
   if (owner !== accountOwner) return;
   // Local logout only. Google revocation can remove grants shared by other
   // clients of the same Cloud project (including Drive). Use explicit Google management instead.
-  revisions.set(provider, (revisions.get(provider) || 0) + 1); sessions.delete(provider);scheduleExpiry();emit();
+  revisions.set(provider, (revisions.get(provider) || 0) + 1); sessions.delete(provider);forgetMusicAccount(accountOwner,provider);scheduleExpiry();emit();
+}
+
+export async function getPlexPlaylistArtwork(accountOwner:string|null,url:string,signal:AbortSignal) {
+  const session=owner===accountOwner?sessions.get('plexamp'):undefined;
+  const playlist=session?.account.playlists.find(p=>p.url===url);
+  const source=session?.sources?.find(s=>s.id===playlist?.serverId);
+  if(!session||session.grant.expiresAt<=Date.now()||!playlist?.artworkKey||!source) return null;
+  const blob=await plexArtworkBlob(source,playlist.artworkKey,signal);
+  if(signal.aborted||owner!==accountOwner||sessions.get('plexamp')!==session) return null;
+  return blob;
 }
 
 export async function getPlexPlayback(accountOwner:string|null,url:string,signal:AbortSignal) {

@@ -227,6 +227,10 @@ function emitAudioPreferences(next: AudioPreferences) {
 
 export function setAudioPreferences(nextValue: unknown): AudioPreferences {
   const next = sanitizeAudioPreferences(nextValue);
+  // External playback and the continuous MSS menu soundtrack are independent.
+  // Persist ONLY the off switch, never an external account or playlist. Other
+  // MSS tabs on this origin already subscribe to this preference via storage.
+  if (next.musicProvider !== "mss") next.navigationMusicEnabled = false;
   sessionSelection={musicProvider:next.musicProvider,externalPlaylists:{...next.externalPlaylists}};
   if (typeof window !== "undefined") {
     try { window.localStorage.setItem(AUDIO_PREFERENCES_STORAGE_KEY, JSON.stringify({...next,musicProvider:"mss",externalPlaylists:{}})); } catch {}
@@ -237,6 +241,11 @@ export function setAudioPreferences(nextValue: unknown): AudioPreferences {
 
 export function updateAudioPreferences(patch: Partial<AudioPreferences>): AudioPreferences {
   return setAudioPreferences({ ...getAudioPreferences(), ...patch, version: 11 });
+}
+
+export function suspendNavigationMusicForExternal(): void {
+  const current = getAudioPreferences();
+  if (current.navigationMusicEnabled) updateAudioPreferences({ navigationMusicEnabled: false });
 }
 
 export function resetAudioPreferences(): AudioPreferences {

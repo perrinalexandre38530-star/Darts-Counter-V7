@@ -1,5 +1,7 @@
 import { pickLegacyLocalizedText } from "../../i18n/legacyLocalizedText";
 import React from "react";
+import { useAuthOnline } from "../../hooks/useAuthOnline";
+import { readMusicAccountHint } from "../../lib/musicAccountMemory";
 import { isExternalMusicFocused, registerMssAmbientStop } from "../../lib/musicPlaybackFocus";
 import { MUSIC_PROVIDERS, parseMusicPlaylist, type ExternalMusicProvider } from "../../lib/externalMusic";
 import MusicAccountPlaylists from "./MusicAccountPlaylists";
@@ -38,7 +40,9 @@ export default function AudioSettingsPanel() {
   const { lang } = useLang();
   const L = React.useCallback((fr: string, en: string, es: string) => pickLegacyLocalizedText(lang, fr, en, es), [lang]);
   const [section,setSection]=React.useState<"accounts"|"music"|"effects"|"startup">("accounts");
+  const musicAuth=useAuthOnline();
   const [providerTab,setProviderTab]=React.useState<MusicProvider>(()=>getAudioPreferences().musicProvider);
+  React.useEffect(()=>{if(musicAuth.ready){const current=getAudioPreferences().musicProvider;setProviderTab(current!=="mss"?current:(readMusicAccountHint(musicAuth.userId||null)?.provider||"mss"));}},[musicAuth.ready,musicAuth.userId]);
   const [prefs, setPrefs] = React.useState<AudioPreferences>(() => getAudioPreferences());
   const [introEnabled, setIntroEnabledState] = React.useState<boolean>(() => getStartupIntroEnabled());
   const [previewTrackId, setPreviewTrackId] = React.useState<NavigationMusicTrackId | null>(null);
@@ -218,8 +222,8 @@ export default function AudioSettingsPanel() {
       {section==='accounts'&&<section style={sectionStyle}>
         {sectionTitle("COMPTES MUSICAUX", L("Source musicale", "Music source", "Fuente musical"), L("Connecte tes comptes et choisis leurs playlists directement dans MSS.", "Connect your accounts and choose playlists directly in MSS.", "Conecta tus cuentas y elige sus listas desde MSS."))}
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(64px,1fr))',gap:6,marginBottom:12}}>{MUSIC_PROVIDERS.map(provider=><button type="button" key={provider} aria-pressed={providerTab===provider} onClick={()=>setProviderTab(provider)} style={{display:'grid',placeItems:'center',gap:5,padding:8,minWidth:0,borderRadius:13,border:`1px solid ${providerTab===provider?theme.primary:theme.borderSoft}`,background:providerTab===provider?`${theme.primary}18`:INNER_BG,color:theme.text,fontSize:10,fontWeight:850}}><MusicProviderIcon provider={provider}/><span>{MUSIC_PROVIDER_NAMES[provider]}</span></button>)}</div>
-        {providerTab==='mss'&&<button type="button" onClick={()=>{stopPreview();patch({musicProvider:"mss"});}} style={{width:"100%",padding:10,color:prefs.musicProvider==="mss"?theme.primary:theme.text,background:INNER_BG,border:`1px solid ${theme.borderSoft}`,borderRadius:10}}>{L('Utiliser la musique MSS','Use MSS music','Usar música MSS')} {prefs.musicProvider==="mss"?"✓":""}</button>}
-        {MUSIC_PROVIDERS.filter(p=>p!=="mss"&&p===providerTab).map(p=>{const provider=p as ExternalMusicProvider;return <MusicAccountPlaylists key={provider} compact keyMode="settings" provider={provider} selectedUrl={prefs.musicProvider===provider?prefs.externalPlaylists[provider]:undefined} onSelect={url=>{const parsed=parseMusicPlaylist(provider,url);if(!parsed)return;stopPreview();const current=getAudioPreferences();patch({musicProvider:provider,navigationMusicEnabled:true,externalPlaylists:{...current.externalPlaylists,[provider]:parsed.url}});}} onDisconnect={()=>{const current=getAudioPreferences();const externalPlaylists={...current.externalPlaylists};delete externalPlaylists[provider];patch({externalPlaylists,...(current.musicProvider===provider?{musicProvider:"mss" as const}:{})});}}/>;})}
+        {providerTab==='mss'&&<button type="button" onClick={()=>{stopPreview();patch({musicProvider:"mss",navigationMusicEnabled:true});}} style={{width:"100%",padding:10,color:prefs.musicProvider==="mss"?theme.primary:theme.text,background:INNER_BG,border:`1px solid ${theme.borderSoft}`,borderRadius:10}}>{L('Utiliser la musique MSS','Use MSS music','Usar música MSS')} {prefs.musicProvider==="mss"?"✓":""}</button>}
+        {MUSIC_PROVIDERS.filter(p=>p!=="mss"&&p===providerTab).map(p=>{const provider=p as ExternalMusicProvider;return <MusicAccountPlaylists key={provider} compact keyMode="settings" provider={provider} selectedUrl={prefs.musicProvider===provider?prefs.externalPlaylists[provider]:undefined} onSelect={url=>{const parsed=parseMusicPlaylist(provider,url);if(!parsed)return;stopPreview();const current=getAudioPreferences();patch({musicProvider:provider,navigationMusicEnabled:false,externalPlaylists:{...current.externalPlaylists,[provider]:parsed.url}});}} onDisconnect={()=>{const current=getAudioPreferences();const externalPlaylists={...current.externalPlaylists};delete externalPlaylists[provider];patch({externalPlaylists,...(current.musicProvider===provider?{musicProvider:"mss" as const}:{})});}}/>;})}
         <div style={{fontSize:11,color:theme.textSoft}}>{L("Les comptes restent connectés pendant la session MSS. Lecture via le lecteur officiel selon les droits du service.","Accounts stay connected during the MSS session. Playback depends on official service permissions.","Las cuentas permanecen conectadas durante la sesión MSS. La reproducción depende de los permisos del servicio.")}</div>
       </section>}
 
@@ -232,11 +236,13 @@ export default function AudioSettingsPanel() {
 
         {toggleRow(
           L("Fond musical", "Background music", "Música de fondo"),
-          enabledCount === 0
+          prefs.musicProvider !== "mss"
+            ? L("Suspendu par le lecteur externe. Réactiver sélectionne MSS.", "Suspended by the external player. Enabling selects MSS.", "Suspendido por el reproductor externo. Activar selecciona MSS.")
+            : enabledCount === 0
             ? L("Aucune piste sélectionnée.", "No track selected.", "Ninguna pista seleccionada.")
             : L(`${enabledCount} piste${enabledCount > 1 ? "s" : ""} active${enabledCount > 1 ? "s" : ""}.`, `${enabledCount} active track${enabledCount > 1 ? "s" : ""}.`, `${enabledCount} pista${enabledCount > 1 ? "s" : ""} activa${enabledCount > 1 ? "s" : ""}.`),
           prefs.navigationMusicEnabled,
-          () => patch({ navigationMusicEnabled: !prefs.navigationMusicEnabled }),
+          () => patch(prefs.navigationMusicEnabled ? { navigationMusicEnabled: false } : { musicProvider: "mss", navigationMusicEnabled: true }),
         )}
 
         {rangeRow(L("Volume de la musique", "Music volume", "Volumen de música"), prefs.navigationVolume, (navigationVolume) => patch({ navigationVolume }), !prefs.masterEnabled || !prefs.navigationMusicEnabled)}

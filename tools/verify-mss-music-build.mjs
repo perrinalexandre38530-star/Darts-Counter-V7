@@ -5,7 +5,7 @@ const arg = process.argv[2] || 'dist';
 const remote = /^https?:\/\//i.test(arg);
 const base = remote ? new URL(arg) : null;
 if (remote && (base.pathname !== '/' || base.search || base.hash)) throw new Error('Provide the site origin, without a path.');
-const marker = 'MSS_MUSIC_DOCK_P11_1_V59';
+const marker = 'MSS_MUSIC_DOCK_P12_V59';
 const get = async (file) => {
   if (!file || file.startsWith('/') || file.split('/').includes('..')) throw new Error('Invalid manifest path');
   if (!remote) return readFile(resolve(arg, file), 'utf8');
@@ -21,8 +21,7 @@ try {
   const html = await get('index.html');
   const entryFiles = Object.values(manifest).filter(entry => entry.isEntry && /\.m?js$/.test(entry.file || '')).map(entry => entry.file);
   if (!entryFiles.length || !entryFiles.some(file => html.includes(`/${file}`))) throw new Error('index.html does not reference a current manifest entry. Check deployment consistency.');
-  const roots = Object.keys(manifest).filter(key => /(?:^|\/)App\.tsx$/.test(key));
-  if (!roots.length) throw new Error('App.tsx is missing from the Vite manifest.');
+  const roots = Object.keys(manifest).filter(key => manifest[key].isEntry && entryFiles.includes(manifest[key].file) && html.includes(`/${manifest[key].file}`));
   const visited = new Set(), js = new Set(), css = new Set();
   const walk = key => {
     if (visited.has(key)) return;
@@ -31,11 +30,11 @@ try {
     if (!entry) return;
     if (/\.m?js$/.test(entry.file || '')) js.add(entry.file);
     for (const file of entry.css || []) css.add(file);
-    for (const dep of entry.imports || []) walk(dep);
+    for (const dep of [...(entry.imports || []), ...(entry.dynamicImports || [])]) walk(dep);
   };
   for (const root of roots) walk(root);
   // CSS can also be attached to the Vite main entry, so include its static imports.
-  for (const [key, entry] of Object.entries(manifest)) if (entry.isEntry) walk(key);
+
   let found = null, styleFound = false;
   for (const file of js) {
     const source = await get(file);
@@ -45,7 +44,7 @@ try {
     const source = await get(file);
     if (source.includes('.mss-music-nav-button') && source.includes('grid-area:actions')) { styleFound = true; break; }
   }
-  if (!found || !styleFound) throw new Error(`P11.1 not found in current App build (JS=${!!found}, CSS=${styleFound}). Check the deployed commit and output directory.`);
+  if (!found || !styleFound) throw new Error(`P12 not found in reachable application build (JS=${!!found}, CSS=${styleFound}). Check the deployed commit and output directory.`);
   console.log(`OK ${marker}: ${found} — compact dock CSS verified (${remote ? base.origin : resolve(arg)}).`);
 } catch (error) {
   console.error(`MSS music build check: ${error.message}`);

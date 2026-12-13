@@ -14,7 +14,7 @@ assert.match(tour,/!publicSpectator && <div className="mss-competition-music-doc
 assert.match(nav,/createPortal\(<>/);assert.match(nav,/headerDock\.element\):null/);
 assert.match(nav,/musicPanelOpen\|\|showExternal/);assert.doesNotMatch(nav,/const showExternal = [^;]*musicPanelOpen/);
 assert.match(css,/orientation:landscape.*min-width:1000px/);assert.match(css,/grid-column:3/);assert.match(css,/is-reduced\{\s*position:relative!important/);
-assert.match(nav,/prefsRef.current = next;\s*if \(next.musicProvider !== "mss"[^\n]*suspendMssMusic\(\)/);
+assert.match(nav,/prefsRef.current = next;\s*if \(isExternalMusicFocused\(\) \|\| next.musicProvider !== "mss"[^\n]*suspendMssMusic\(\)/);
 assert.match(nav,/const suspendMssMusic = React.useCallback\(\(\) => \{[\s\S]*?audioRef.current\?\.pause\(\)/);
 assert.match(nav,/const onPlaying = \(\) => \{\s*if \([^\n]*!canPlay\(\)\) \{ audio.muted=true; try \{ audio.pause\(\)/);
 assert.match(nav,/if\(parsed\)\{suspendMssMusic\(\)/);

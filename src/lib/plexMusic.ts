@@ -1,11 +1,11 @@
 // Plex account and personal music server API. Tokens stay in memory only.
 export type PlexSource = { id: string; name: string; base: string; token: string };
-export type PlexPlaylist = { id: string; name: string; url: string; serverId: string; smart: boolean; trackCount?: number };
+export type PlexPlaylist = { id: string; name: string; url: string; serverId: string; smart: boolean; trackCount?: number; artworkKey?: string };
 export type PlexServerInfo = { id: string; name: string; count: number; status: 'ready'|'empty'|'unavailable' };
 export type PlexHomeProfile = { id: string; uuid?: string; name: string; protected: boolean; admin: boolean };
 export type PlexTrack = { name: string; key: string; title?: string; artist?: string; album?: string; duration?: number; metadataKey?: string; albumArt?: string; artistArt?: string; codec?: string; container?: string };
 const safeMetadataKey=(key:unknown):key is string=>typeof key==='string'&&/^\/library\/metadata\/\d+$/.test(key);
-const safeArtworkKey=(key:unknown):key is string=>typeof key==='string'&&/^\/library\/metadata\/\d+\/(?:thumb|art)(?:\/\d+)?$/.test(key);
+const safeArtworkKey=(key:unknown):key is string=>typeof key==='string'&&/^\/(?:library\/metadata\/\d+\/(?:thumb|art|composite)|playlists\/\d+\/composite)(?:\/\d+)?$/.test(key);
 const product = 'Multisports Scoring';
 let clientId = '';
 function client() {
@@ -105,7 +105,7 @@ async function readPlaylists(source:PlexSource,path:string){
     const id=String(item.ratingKey||(/^\/playlists\/(\d+)(?:\/items)?$/.exec(String(item.key||''))?.[1]||''));
     if(String(item.playlistType).toLowerCase()!=='audio'||!/^\d+$/.test(id))continue;
     const count=item.leafCount==null?undefined:Number(item.leafCount);
-    found.set(id,{id:source.id+':'+id,name:`${item.title||id} · ${source.name}`,url:plexPlaylistUrl(source.id,id),serverId:source.id,smart:truthy(item.smart),trackCount:count!==undefined&&Number.isFinite(count)&&count>=0?count:undefined});
+    found.set(id,{id:source.id+':'+id,name:`${item.title||id} · ${source.name}`,url:plexPlaylistUrl(source.id,id),serverId:source.id,smart:truthy(item.smart),artworkKey:[item.composite,item.thumb].find(safeArtworkKey),trackCount:count!==undefined&&Number.isFinite(count)&&count>=0?count:undefined});
   }
   return [...found.values()];
 }
