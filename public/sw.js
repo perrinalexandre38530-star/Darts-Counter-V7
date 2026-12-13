@@ -409,6 +409,8 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   let url = null;
   try { url = new URL(event.request.url); } catch {}
+  // OAuth callbacks contain one-time codes, never an app shell or cached asset.
+  if (url?.origin === self.location.origin && ["/music-oauth.html", "/music-oauth-return.js", "/api/music/config"].includes(url.pathname)) return;
   const isContentPack = !!url && url.pathname.includes("/mss-content-packs/");
   if (isContentPack) {
     event.respondWith(serveContentPackRequest(event.request));

@@ -3,10 +3,11 @@
 // ============================================
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { musicConfigDevProxy } from "./tools/music-config-dev-proxy.mjs";
 
 export default defineConfig({
   base: "/", // ✅ important pour Cloudflare Pages (serveur racine)
-  plugins: [react()],
+  plugins: [react(), musicConfigDevProxy()],
   build: {
     outDir: "dist",
     sourcemap: false,

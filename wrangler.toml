@@ -29,9 +29,11 @@ CLOUD_OBJECT_MAX_UPLOAD_BYTES = "26214400"
 MSS_MUSIC_YOUTUBE_PUBLIC = "false"
 MSS_MUSIC_YOUTUBE_PILOT = "true"
 MSS_MUSIC_SPOTIFY_PUBLIC = "false"
+MSS_MUSIC_SPOTIFY_PILOT = "false"
 MSS_MUSIC_TIDAL_PUBLIC = "false"
+MSS_MUSIC_TIDAL_PILOT = "false"
 # Set public application IDs once in Cloudflare or here, not in user settings.
 # Existing VITE_MUSIC_*_CLIENT_ID runtime bindings are supported as a fallback.
-# MSS_MUSIC_YOUTUBE_CLIENT_ID = "<production client ID>"
+MSS_MUSIC_YOUTUBE_CLIENT_ID = "294491527201-17a7uvu4h6uo436mmnq7r4mmomkvg80b.apps.googleusercontent.com"
 # MSS_MUSIC_SPOTIFY_CLIENT_ID = "<public application ID>"
 # MSS_MUSIC_TIDAL_CLIENT_ID = "<public application ID>"

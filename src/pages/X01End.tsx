@@ -16,7 +16,8 @@ import { mssHitStyle } from "../components/MssDartHit";
 // ============================================
 import React from "react";
 import { History } from "../lib/history";
-import EndOfLegOverlay from "../components/EndOfLegOverlay";
+import EndOfLegOverlay, { type LegacyLegResult } from "../components/EndOfLegOverlay";
+import { X01RoundTable, type X01RoundSide, type X01RoundVisit } from "../components/X01RoundTable";
 import ProfileAvatar from "../components/ProfileAvatar";
 import { historyReportPlayer, type historyMedallionProfile } from "../lib/historyAvatarPresentation";
 import { quickPartyProfileLinks } from "../lib/quickParty";
@@ -52,6 +53,7 @@ type Props = {
     resumeId?: string | null;
     rec?: any;
     showEnd?: boolean;
+    from?: string;
   };
 };
 function hydrateX01HistoryRecord(input: any): any {
@@ -171,6 +173,7 @@ type VisitRow = {
   score?: number;
   scoreInputMode?: string;
   visitScoreInput?: number | string;
+  reconstructedRound?: boolean;
 };
 
 function isVisitScoreInputRecord(rec: any): boolean {
@@ -340,13 +343,12 @@ export default function X01End({ go, params, store }: Props) {
   // cible: ne pas dépendre de rec au moment de l'initialisation
   const [chartPid, setChartPid] = React.useState<string>("");
   const [summaryTab, setSummaryTab] = React.useState<"summary" | "details">("summary");
-  const [summarySection, setSummarySection] = React.useState<EndSection>("score");
+  const [summarySection, setSummarySection] = React.useState<EndSection>(params?.from === "history" ? "resume" : "score");
 
   // NEW: overlay “à la demande”
   const [overlayOpen, setOverlayOpen] = React.useState<boolean>(
-    !!params?.showEnd
+    !!params?.showEnd && params?.from !== "history"
   );
-  const [overlayResult, setOverlayResult] = React.useState<any | null>(null);
   const [playersById, setPlayersById] = React.useState<
     Record<string, PlayerLite>
   >({});
@@ -600,9 +602,10 @@ export default function X01End({ go, params, store }: Props) {
     );
   }, [players]);
 
-  // NEW: si showEnd demandé, construire un "legacy" overlay depuis M (sans rien toucher aux profils)
-  React.useEffect(() => {
-    if (!params?.showEnd || !players.length || !rec) return;
+  // Read-only recap adapter. No state update here: old archives may rebuild M
+  // on every render, so an effect writing state would cause a render loop.
+  const overlayResult = React.useMemo(() => {
+    if (!players.length || !rec) return null;
 
     const ids = players.map((p) => p.id);
     const zmap = () => Object.fromEntries(ids.map((id) => [id, 0]));
@@ -687,9 +690,9 @@ export default function X01End({ go, params, store }: Props) {
           return (avg3[b] ?? 0) - (avg3[a] ?? 0);
         });
 
-    setOverlayResult({
+    return {
       legNo: 1,
-      winnerId: winnerId ?? order[0] ?? ids[0],
+      winnerId: winnerId ?? "",
       order,
       finishedAt: rec.updatedAt ?? Date.now(),
       remaining,
@@ -711,8 +714,11 @@ export default function X01End({ go, params, store }: Props) {
       doubles,
       triples,
       bulls,
-    });
-  }, [params?.showEnd, players, M, rec, winnerId]);
+      points: Object.fromEntries(ids.map(id=>[id,M[id]?.points ?? 0])),
+      coAtt: Object.fromEntries(ids.map(id=>[id,M[id]?.coAtt ?? 0])),
+      coHits: Object.fromEntries(ids.map(id=>[id,M[id]?.coHits ?? 0])),
+    };
+  }, [players, M, rec, winnerId]);
 
   // Historique des volées — priorité à legStats / __legStats
   const visits: VisitRow[] = React.useMemo(
@@ -819,14 +825,14 @@ export default function X01End({ go, params, store }: Props) {
                 width: 36,
                 height: 36,
                 borderRadius: 999,
-                border: "1px solid color-mix(in srgb, var(--dc-accent, #f6c256) 28%, transparent)",
+                border: "1px solid color-mix(in srgb, var(--dc-accent, #f6c256) 34%, transparent)",
                 background:
-                  "radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--dc-accent, #f6c256) 22%, transparent), color-mix(in srgb, var(--dc-accent, #f6c256) 6%, transparent) 45%, rgba(255,255,255,.02) 100%)",
+                  "radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--dc-accent, #f6c256) 30%, transparent), rgba(255,255,255,.02) 40%, rgba(10,14,20,.95) 100%)",
                 color: THEME_ACCENT,
                 display: "grid",
                 placeItems: "center",
                 cursor: "pointer",
-                boxShadow: "0 0 14px color-mix(in srgb, var(--dc-accent, #f6c256) 18%, transparent), inset 0 0 10px color-mix(in srgb, var(--dc-accent, #f6c256) 6%, transparent)",
+                boxShadow: "0 0 18px color-mix(in srgb, var(--dc-accent, #f6c256) 26%, transparent), inset 0 0 16px color-mix(in srgb, var(--dc-accent, #f6c256) 12%, transparent)",
                 flex: "0 0 auto",
               }}
             >
@@ -924,10 +930,10 @@ export default function X01End({ go, params, store }: Props) {
   };
 
   const avgSeries: AvgSeries[] = cols.map(c=>({id:c.key,name:c.title,values:tvStats.players[c.key]?.legAverages||[]}));
-  const summarySections: EndSection[] = ["score","volumes","power","impacts","doubles","checkout","evolution"];
+  const summarySections: EndSection[] = ["resume","score","volumes","power","impacts","doubles","checkout","evolution"];
   if (!hideDetailedHitStats && chartMetrics) summarySections.push("radar");
   if (proMatchReport || (rec?.kind === "x01" && rec?.status === "finished")) summarySections.push("report");
-  if (visits.length) summarySections.push("visits");
+  if (visits.length) { summarySections.push("visits"); summarySections.push("rounds"); }
   const visibleSection = summarySections.includes(summarySection) ? summarySection : "score";
 
   const tableStyle: React.CSSProperties = {
@@ -968,6 +974,9 @@ export default function X01End({ go, params, store }: Props) {
         <>
           <EndSectionNav active={visibleSection} available={summarySections} onChange={setSummarySection} />
           <section className="x01-end-section-content" key={visibleSection} aria-label="Statistiques du match">
+      {visibleSection === "resume" && <>
+      {overlayResult ? <EndOfLegOverlay open embedded summaryScope="match" result={overlayResult} playersById={playersById as any} teams={teamsForOverlay as any} visitHistory={visits} onClose={() => {}} /> : <InfoCard>Résumé indisponible.</InfoCard>}
+      </>}
       {visibleSection === "score" && <>
       {teamsForOverlay && teamsForOverlay.length >= 2 ? (
         <Panel title="Score collectif équipes — legs gagnés">
@@ -1307,6 +1316,12 @@ export default function X01End({ go, params, store }: Props) {
       ) : null}
 
       </>}
+      {visibleSection === "rounds" && <>
+      <Panel className="x-card">
+        <h3 style={{ margin: "0 0 6px", fontSize: D.fsHead + 1, letterSpacing: 0.2, color: THEME_ACCENT }}>Scores par round</h3>
+        <RoundScoresPanel breakdown={legBreakdown} players={players} teams={teamsForOverlay} />
+      </Panel>
+      </>}
           </section>
         </>
       ) : (
@@ -1323,7 +1338,7 @@ export default function X01End({ go, params, store }: Props) {
       )}
 
       {/* ===== Overlay fin (optionnel) ===== */}
-      {overlayOpen && overlayResult && (
+      {params?.from !== "history" && overlayOpen && overlayResult && (
         <div style={{ position: "fixed", inset: 0, zIndex: 9999 }}>
           <EndOfLegOverlay
             open={overlayOpen}
@@ -3441,42 +3456,65 @@ function MatchLegDetails({
   const legRows: RowDef[] = legSection === "score" ? [
                   { label: "Score restant", get: (m) => (m.remaining != null ? f0(m.remaining) : "—") },
                   { label: "AVG3D", get: (m) => f2(m.avg3) },
-                ] : legSection === "volumes" ? [
-                  { label: "AVG3D", get: (m) => f2(m.avg3) },
+                  { label: "Avg/1D", get: (m) => f2(m.avg1) },
                   { label: hideDartDetails ? "Best score" : "Best visit", get: (m) => f0(m.bestVisit) },
                   { label: "Darts", get: (m) => f0(m.darts) },
                   { label: hideDartDetails ? "Scores saisis" : "Visits", get: (m) => f0(m.visits) },
                   { label: "Points", get: (m) => f0(m.points) },
+                  { label: "Score/visit", get: (m) => m.visits > 0 ? f2(m.points / m.visits) : "—" },
+                  { label: "Best CO", get: (m) => f0(m.bestCO) },
+                  { label: "CO", get: (m) => f0(m.coAtt) },
+                  { label: "CO hits", get: (m) => f0(m.coHits) },
+                  { label: "CO %", get: (m) => pct(m.coPct) },
+                ] : legSection === "volumes" ? [
+                  { label: "AVG3D", get: (m) => f2(m.avg3) },
+                  { label: "Avg/1D", get: (m) => f2(m.avg1) },
+                  { label: hideDartDetails ? "Best score" : "Best visit", get: (m) => f0(m.bestVisit) },
+                  { label: "First 9 · AVG3D", get: (m) => m.first9 != null ? f2(m.first9) : "—" },
+                  { label: "Darts", get: (m) => f0(m.darts) },
+                  { label: hideDartDetails ? "Scores saisis" : "Visits", get: (m) => f0(m.visits) },
+                  { label: "Points", get: (m) => f0(m.points) },
+                  { label: "Darts→CO", get: (m) => m.dartsToFinish != null ? f0(m.dartsToFinish) : "—" },
+                  { label: "Hi non-CO", get: (m) => m.highestNonCO != null ? f0(m.highestNonCO) : "—" },
                 ] : legSection === "power" ? [
-                  { label: "60+", get: (m) => f0(m.t60) },
-                  { label: "100+", get: (m) => f0(m.t100) },
-                  { label: "140+", get: (m) => f0(m.t140) },
+                  { label: "60–99", get: (m) => f0(m.t60) },
+                  { label: "100–139 · Tons", get: (m) => f0(m.t100) },
+                  { label: "140–179", get: (m) => f0(m.t140) },
                   { label: "180", get: (m) => f0(m.t180) },
                 ] : legSection === "checkout" ? [
                   { label: "Best CO", get: (m) => f0(m.bestCO) },
                   { label: "CO", get: (m) => f0(m.coAtt) },
                   { label: "CO hits", get: (m) => f0(m.coHits) },
                   { label: "CO %", get: (m) => pct(m.coPct) },
+                  { label: "Darts→CO", get: (m) => m.dartsToFinish != null ? f0(m.dartsToFinish) : "—" },
+                  { label: "Darts CO", get: (m) => { const total = n(m.checkoutDartsTotal ?? m.avgCoDarts, 0); return total > 0 ? f0(total) : "0"; } },
                 ] : legSection === "impacts" ? [
                   {label:"Darts",get:m=>f0(m.darts)},
                   {label:"Bust",get:m=>f0(m.busts||0)},
+                  {label:"Bust %",get:(m:PlayerMetrics)=>pct(m.darts > 0 ? (n(m.busts) / m.darts) * 100 : undefined)},
                   ...(!hideDartDetails ? [
                     {label:"Miss",get:(m:PlayerMetrics)=>m.misses==null?"—":f0(m.misses)},
+                    {label:"Miss %",get:(m:PlayerMetrics)=>pct(m.darts > 0 ? (n(m.misses) / m.darts) * 100 : undefined)},
                     {label:"Singles",get:(m:PlayerMetrics)=>m.singles==null?"—":f0(m.singles)},
+                    {label:"Singles %",get:(m:PlayerMetrics)=>pct(m.singleRate)},
                     {label:"Doubles",get:(m:PlayerMetrics)=>f0(m.doubles)},
+                    {label:"Dbl %",get:(m:PlayerMetrics)=>pct(m.doublePct)},
                     {label:"Triples",get:(m:PlayerMetrics)=>f0(m.triples)},
+                    {label:"Trpl %",get:(m:PlayerMetrics)=>pct(m.triplePct)},
                     {label:"1/2 BULL",get:(m:PlayerMetrics)=>f0(m.bulls)},
+                    {label:"1/2 BULL %",get:(m:PlayerMetrics)=>pct(m.bullPct)},
                     {label:"BULL",get:(m:PlayerMetrics)=>f0(m.dbulls)},
+                    {label:"BULL %",get:(m:PlayerMetrics)=>pct(m.dbullPct)},
                   ]:[]),
                 ] : [];
 
   return (
     <>
       <div className="x01-end-leg-selectors">
-        <div className="x01-end-leg-selector sets"><span>SETS</span><div>{sets.map(set=><button type="button" key={set.setNo} aria-pressed={set.setNo===selectedSet?.setNo} onClick={()=>{setActiveSet(set.setNo);setActiveLegKey(set.legs[0]?.key||"");}}>Set {set.setNo}</button>)}</div></div>
-        <div className="x01-end-leg-selector legs"><span>LEGS</span><div>{(selectedSet?.legs||[]).map(leg=><button type="button" key={leg.key} aria-pressed={leg.key===selectedLeg?.key} onClick={()=>setActiveLegKey(leg.key)}>Leg {leg.legInSet}</button>)}</div></div>
+        <div className="x01-end-leg-selector sets"><span>SETS</span><div>{sets.map(set=><button type="button" key={set.setNo} aria-pressed={set.setNo===selectedSet?.setNo} onClick={()=>{setActiveSet(set.setNo);setActiveLegKey(set.legs[0]?.key||"");}}>{set.setNo}</button>)}</div></div>
+        <div className="x01-end-leg-selector legs"><div>{[...((selectedSet?.legs||[]))].reverse().map(leg=><button type="button" key={leg.key} aria-pressed={leg.key===selectedLeg?.key} onClick={()=>setActiveLegKey(leg.key)}>{leg.legInSet}</button>)}</div><span>LEGS</span></div>
       </div>
-      <EndSectionNav active={legSection} available={["score","volumes","power","impacts","doubles","checkout","evolution","radar","visits"]} onChange={setLegSection} />
+      <EndSectionNav active={legSection} available={["resume","score","volumes","power","impacts","doubles","checkout","evolution","radar","visits","rounds"]} onChange={setLegSection} />
 
       {legSection === "score" && teamsForOverlay && teamsForOverlay.length >= 2 ? (
         <Panel title="Match équipes" className="x-card" style={{ padding: D.cardPad }}>
@@ -3525,23 +3563,11 @@ function MatchLegDetails({
               Set {selectedLeg.setNo} — Leg {selectedLeg.legInSet}
             </h3>
             {winnerName ? (
-              <span
-                style={{
-                  padding: "4px 8px",
-                  borderRadius: 999,
-                  border: "1px solid color-mix(in srgb, var(--dc-accent, #f6c256) 30%, transparent)",
-                  background: "color-mix(in srgb, var(--dc-accent, #f6c256) 10%, transparent)",
-                  color: THEME_ACCENT,
-                  fontSize: 10.5,
-                  fontWeight: 1000,
-                  whiteSpace: "nowrap",
-                }}
-              >
-                🏆 {winnerName}
-              </span>
+              <WinnerChip player={players.find((p) => p.id === selectedLeg.winnerId) || null} label={winnerName} />
             ) : null}
           </div>
 
+          {legSection === "resume" && <EndOfLegOverlay open embedded result={legRecapResult(selectedLeg, players, record)} playersById={Object.fromEntries(players.map(p=>[p.id,p])) as any} teams={teamsForOverlay?.map(t=>({...t,score:t.playerIds?.includes(selectedLeg.winnerId)?1:0,matchScore:t.playerIds?.includes(selectedLeg.winnerId)?1:0,legsWon:t.playerIds?.includes(selectedLeg.winnerId)?1:0})) as any} visitHistory={selectedLeg.visits} onClose={() => {}} />}
           {legRows.length>0 && <TableColMajor
             columns={cols}
             rowGroups={[
@@ -3565,6 +3591,7 @@ function MatchLegDetails({
               hideDartDetails={hideDartDetails}
             />
           </div>}
+          {legSection === "rounds" && <RoundScoresPanel breakdown={[selectedLeg]} players={players} teams={teamsForOverlay} />}
         </Panel>
       ) : null}
     </>
@@ -3663,6 +3690,108 @@ function getAvatarSrc(player?: PlayerLite | null): string | null {
     player?.imageUrl ||
     null
   );
+}
+
+function WinnerChip({ player, label }: { player: PlayerLite | null; label: string }) {
+  return (
+    <div
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 8,
+        padding: "3px 8px 3px 4px",
+        borderRadius: 999,
+        border: "1px solid color-mix(in srgb, var(--dc-accent, #f6c256) 30%, transparent)",
+        background: "color-mix(in srgb, var(--dc-accent, #f6c256) 10%, transparent)",
+        color: THEME_ACCENT,
+        fontSize: 10.5,
+        fontWeight: 1000,
+        whiteSpace: "nowrap",
+      }}
+    >
+      <div style={{ position: "relative", display: "inline-flex" }}>
+        {player ? <AvatarBubble player={player} crowned size={26} /> : <div style={{ width: 26, height: 26, borderRadius: 999, background: "rgba(255,255,255,.08)" }} />}
+        <span
+          style={{
+            position: "absolute",
+            right: -3,
+            bottom: -3,
+            width: 14,
+            height: 14,
+            borderRadius: 999,
+            display: "grid",
+            placeItems: "center",
+            background: "linear-gradient(180deg,#ffe58a,#ffb300)",
+            color: "#17130a",
+            boxShadow: "0 0 8px color-mix(in srgb, var(--dc-accent, #f6c256) 32%, transparent)",
+            border: "1px solid rgba(0,0,0,.25)",
+          }}
+        >
+          <Trophy width={8} height={8} />
+        </span>
+      </div>
+      <span>{label}</span>
+    </div>
+  );
+}
+
+// Adapt the already reconstructed per-leg data to the existing recap component.
+function legRecapResult(leg: LegBreakdown, players: PlayerLite[], record: any): LegacyLegResult {
+  const map = (key: keyof PlayerMetrics) => Object.fromEntries(players.flatMap(p => {
+    const value = leg.metrics[p.id]?.[key];
+    return typeof value === "number" && Number.isFinite(value) ? [[p.id,value]] : [];
+  }));
+  const remaining = map("remaining");
+  for (const p of players) {
+    const last = leg.visits.filter(v => v.playerId === p.id).at(-1);
+    if (last && Number.isFinite(last.scoreAfter)) remaining[p.id] = last.scoreAfter;
+  }
+  return {legNo:leg.legNo,winnerId:leg.winnerId || "",finishedAt:record?.updatedAt ?? record?.createdAt ?? 0,
+    remaining,darts:map("darts"),visits:map("visits"),avg3:map("avg3"),points:map("points"),
+    bestVisit:map("bestVisit"),bestCheckout:map("bestCO"),h60:map("t60"),h100:map("t100"),h140:map("t140"),h180:map("t180"),
+    coAtt:map("coAtt"),coHits:map("coHits"),doubles:map("doubles"),triples:map("triples"),bulls:map("bulls"),dbull:map("dbulls"),miss:map("misses"),bust:map("busts")};
+}
+
+function RoundScoresPanel({ breakdown, players, teams }: { breakdown: LegBreakdown[]; players: PlayerLite[]; teams?: any[] | null }) {
+  const [legKey,setLegKey] = React.useState("");
+  const [page,setPage] = React.useState(0);
+  const leg = breakdown.find(l=>l.key===legKey) || breakdown[0];
+  if (!leg) return <div className="x01-end-empty">Aucune manche archivée pour cette partie.</div>;
+  const byId = Object.fromEntries(players.map(p=>[p.id,p]));
+  const grouped = new Set<string>();
+  const groups = (teams || []).flatMap(t=>{
+    const members: string[] = (t.playerIds || []).filter((id:string)=>byId[id]&&!grouped.has(id));
+    members.forEach(id=>grouped.add(id));
+    return members.length ? [{id:`team:${t.id || t.name}`,name:String(t.name || "Équipe"),members,avatar:x01EndTeamLogo(t) || getAvatarSrc(byId[members[0]])}] : [];
+  });
+  for(const p of players) if(!grouped.has(p.id)) groups.push({id:`player:${p.id}`,name:p.name || "—",members:[p.id],avatar:getAvatarSrc(p)});
+  const sides: X01RoundSide[] = groups.map(g=>{
+    const visits = leg.visits.filter(v=>g.members.includes(v.playerId));
+    const last = visits.at(-1);
+    const known = g.members.map(id=>leg.metrics[id]).filter(Boolean);
+    const darts = known.reduce((n,m)=>n+m.darts,0);
+    const points = known.reduce((n,m)=>n+m.points,0);
+    const avg = g.members.length===1 ? known[0]?.avg3 : darts>0 ? points/darts*3 : null;
+    return {...g,remaining:last?.scoreAfter ?? (g.members.length===1 ? known[0]?.remaining : null),average:typeof avg==='number'&&Number.isFinite(avg)&&darts>0?avg.toFixed(2):"—"};
+  });
+  const perSide: X01RoundVisit[][] = groups.map(g=>leg.visits.filter(v=>g.members.includes(v.playerId)).map((v,i)=>({
+    id:i,playerName:byId[v.playerId]?.name || "—",score:v.bust?0:typeof v.score==="number"&&Number.isFinite(v.score)?v.score:Number.isFinite(v.scoreBefore)&&Number.isFinite(v.scoreAfter)?Math.max(0,v.scoreBefore-v.scoreAfter):null,bust:v.bust,finish:v.finish,
+  })));
+  const count = Math.max(0,...perSide.map(v=>v.length));
+  const pageSize=8, pages=Math.max(1,Math.ceil(count/pageSize)), current=Math.min(page,pages-1);
+  const index=breakdown.indexOf(leg);
+  const select=(key:string)=>{setLegKey(key);setPage(0);};
+  return <div className="x01-end-archived-rounds" style={{"--xfs-accent":THEME_ACCENT} as React.CSSProperties}>
+    {breakdown.length>1 && <div className="xfs-leg-nav">
+      <button type="button" disabled={index<=0} onClick={()=>select(breakdown[index-1].key)} aria-label="Manche précédente">‹</button>
+      <label className="xfs-leg-select-shell"><span className="xfs-leg-select-label">Navigation</span><select aria-label="Manche sélectionnée" value={leg.key} onChange={e=>select(e.target.value)}>{breakdown.map(l=><option key={l.key} value={l.key}>Set {l.setNo} · Leg {l.legInSet}</option>)}</select></label>
+      <button type="button" disabled={index>=breakdown.length-1} onClick={()=>select(breakdown[index+1].key)} aria-label="Manche suivante">›</button>
+    </div>}
+    {pages>1 && <div className="x01-end-visit-pages"><button type="button" aria-label="Page précédente" disabled={current===0} onClick={()=>setPage(current-1)}>‹</button><span>Page {current+1} / {pages}</span><button type="button" aria-label="Page suivante" disabled={current>=pages-1} onClick={()=>setPage(current+1)}>›</button></div>}
+    {leg.visits.some(v=>v.reconstructedRound) && <div className="x01-end-empty">Rounds reconstitués à partir des scores archivés : ordre et manches non certifiés.</div>}
+    <X01RoundTable sides={sides} perSide={perSide.map(v=>v.slice(current*pageSize,(current+1)*pageSize))} offset={current*pageSize} labels={{title:"Scores par round",remaining:"RESTE",average:"Moy. 3D",bust:"BUST"}} />
+    {!count && <div className="x01-end-empty">Aucune volée disponible.</div>}
+  </div>;
 }
 
 /* ================================
@@ -3943,9 +4072,14 @@ function DuelPlayerHeader({ col, align }: { col: Col; align: "left" | "right" })
     </div>
   );
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: align === "left" ? "flex-start" : "flex-end", gap: 8, minWidth: 0 }}>
-      {align === "right" ? <>{textNode}{avatarNode}</> : <>{avatarNode}{textNode}</>}
-    </div>
+    <>
+      <div className="x01-end-duel-avatar" aria-hidden="true">
+        <ProfileAvatar profile={player.medallionProfile || player} size={165} noFrame showStars={false} showDartOverlay={false} fallbackMode="local" loading="eager" />
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: align === "left" ? "flex-start" : "flex-end", gap: 8, minWidth: 0 }}>
+        {align === "right" ? <>{textNode}{avatarNode}</> : <>{avatarNode}{textNode}</>}
+      </div>
+    </>
   );
 }
 
@@ -4709,6 +4843,7 @@ function buildVisitHistory(
           score: finish || !bust ? points : 0,
           scoreInputMode: isVisitScoreInputRecord(rec) ? "visit_score" : undefined,
           visitScoreInput: points,
+          reconstructedRound: true,
         } as any);
 
         scores[pid] = after;
@@ -5108,19 +5243,19 @@ function VisitsList({
   playersById: Record<string, PlayerLite>;
   hideDartDetails?: boolean;
 }) {
-  const [page,setPage] = React.useState(0);
-  const pageSize = 10;
-  const pageCount = Math.max(1,Math.ceil(visits.length/pageSize));
-  const currentPage = Math.min(page,pageCount-1);
+  const [page, setPage] = React.useState(0);
+  const pageSize = 8;
+  const pageCount = Math.max(1, Math.ceil(visits.length / pageSize));
+  const currentPage = Math.min(page, pageCount - 1);
   if (!visits.length) return null;
 
   return (
-    <div style={{marginTop:4}}>
+    <div style={{ marginTop: 4 }}>
       <div className="x01-end-visit-pages"><button type="button" aria-label="Page précédente" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>‹</button><span>Page {currentPage+1} / {pageCount}</span><button type="button" aria-label="Page suivante" disabled={currentPage>=pageCount-1} onClick={()=>setPage(currentPage+1)}>›</button></div>
-      {visits.slice(currentPage*pageSize,(currentPage+1)*pageSize).map((v) => {
+      {visits.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map((v) => {
         const p = playersById[v.playerId];
         const name = p?.name || "—";
-        const visitTotal = v.bust ? 0 : Math.max(0, v.scoreBefore - v.scoreAfter);
+        const visitTotal = v.bust ? 0 : Math.max(0, Number(v.scoreBefore || 0) - Number(v.scoreAfter || 0));
         const visitScoreMode = hideDartDetails || v.scoreInputMode === "visit_score" || (v.darts || []).some((d: any) => d?.source === "visit_score" || d?.scoreInputMode === "visit_score");
 
         return (
@@ -5128,191 +5263,48 @@ function VisitsList({
             key={v.idx}
             style={{
               display: "grid",
-              gridTemplateColumns: "64px 1fr auto",
               gap: 8,
-              alignItems: "center",
-              padding: "8px 8px",
+              padding: "8px 10px",
               borderRadius: 14,
               border: "1px solid rgba(255,255,255,.08)",
-              background:
-                "linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02))",
+              background: "linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02))",
               boxShadow: "0 10px 24px rgba(0,0,0,.22)",
               marginBottom: 6,
             }}
           >
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 4,
-                minWidth: 0,
-              }}
-            >
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 900,
-                  color: THEME_ACCENT,
-                  letterSpacing: 0.2,
-                }}
-              >
-                #{v.idx}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 11, fontWeight: 900, color: THEME_ACCENT }}>#{v.idx}</span>
+                {p ? <AvatarBubble player={p} size={28} /> : null}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 12, fontWeight: 900, color: "#f3f3f7" }}>{name}</div>
+                  <div style={{ fontSize: 10, color: "#9aa3af", fontWeight: 700 }}>Leg {v.legNo}</div>
+                </div>
+                <div style={{ color: "#a9b2bd", fontSize: 12, fontWeight: 900 }}>+{visitTotal}</div>
+                {v.finish && !v.bust ? <span style={{ padding: "2px 8px", borderRadius: 999, fontSize: 10, fontWeight: 900, color: "#0f1411", background: "linear-gradient(180deg,#86efac,#22c55e)", boxShadow: "0 0 12px rgba(34,197,94,.35)" }}>FINISH</span> : null}
+                {v.bust ? <span style={{ padding: "2px 8px", borderRadius: 999, fontSize: 10, fontWeight: 900, color: "#190f10", background: "linear-gradient(180deg,#fca5a5,#ef4444)", boxShadow: "0 0 12px rgba(239,68,68,.35)" }}>BUST</span> : null}
               </div>
-              <div
-                style={{
-                  fontSize: 10,
-                  color: "#a9a9b2",
-                  fontWeight: 700,
-                }}
-              >
-                Leg {v.legNo}
+              <div style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end", minWidth: 112 }}>
+                <div style={scoreBoxStyle(false)}>{v.scoreBefore}</div>
+                <div style={{ color: "#8f8f99", fontWeight: 900, fontSize: 12 }}>→</div>
+                <div style={scoreBoxStyle(true)}>{v.scoreAfter}</div>
               </div>
             </div>
 
-            <div
-              style={{
-                minWidth: 0,
-                display: "flex",
-                flexDirection: "column",
-                gap: 6,
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  flexWrap: "wrap",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 900,
-                    color: "#f3f3f7",
-                  }}
-                >
-                  {name}
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              {visitScoreMode ? (
+                <div style={{ padding: "7px 10px", borderRadius: 12, border: "1px solid color-mix(in srgb, var(--dc-accent, #f6c256) 22%, transparent)", color: THEME_ACCENT, fontSize: 11, fontWeight: 900, background: "linear-gradient(180deg, color-mix(in srgb, var(--dc-accent, #f6c256) 12%, transparent), rgba(255,255,255,.03))" }}>
+                  SCORE SAISI
                 </div>
-
-                {v.finish && !v.bust ? (
-                  <span
-                    style={{
-                      padding: "2px 8px",
-                      borderRadius: 999,
-                      fontSize: 10,
-                      fontWeight: 900,
-                      color: "#0f1411",
-                      background:
-                        "linear-gradient(180deg,#86efac,#22c55e)",
-                      boxShadow: "0 0 12px rgba(34,197,94,.35)",
-                    }}
-                  >
-                    FINISH
-                  </span>
-                ) : null}
-
-                {v.bust ? (
-                  <span
-                    style={{
-                      padding: "2px 8px",
-                      borderRadius: 999,
-                      fontSize: 10,
-                      fontWeight: 900,
-                      color: "#190f10",
-                      background:
-                        "linear-gradient(180deg,#fca5a5,#ef4444)",
-                      boxShadow: "0 0 12px rgba(239,68,68,.35)",
-                    }}
-                  >
-                    BUST
-                  </span>
-                ) : null}
-              </div>
-
-              <div
-                style={{
-                  display: "flex",
-                  gap: 6,
-                  flexWrap: "wrap",
-                }}
-              >
-                {visitScoreMode ? (
-                  <div
-                    style={{
-                      padding: "7px 10px",
-                      borderRadius: 12,
-                      border: "1px solid color-mix(in srgb, var(--dc-accent, #f6c256) 22%, transparent)",
-                      color: THEME_ACCENT,
-                      fontSize: 11,
-                      fontWeight: 900,
-                      background: "linear-gradient(180deg, color-mix(in srgb, var(--dc-accent, #f6c256) 12%, transparent), rgba(255,255,255,.03))",
-                    }}
-                  >
-                    SCORE SAISI
+              ) : v.darts?.length ? (
+                v.darts.map((d, i) => (
+                  <div key={`${v.idx}-${i}`} style={dartBadgeStyle(d.v, d.mult)}>
+                    {dartToString(d.v, d.mult)}
                   </div>
-                ) : v.darts?.length ? (
-                  v.darts.map((d, i) => (
-                    <div
-                      key={`${v.idx}-${i}`}
-                      style={dartBadgeStyle(d.v, d.mult)}
-                    >
-                      {dartToString(d.v, d.mult)}
-                    </div>
-                  ))
-                ) : (
-                  <div
-                    style={{
-                      padding: "7px 10px",
-                      borderRadius: 12,
-                      border: "1px solid rgba(255,255,255,.10)",
-                      color: "#9a9aa3",
-                      fontSize: 11,
-                    }}
-                  >
-                    —
-                  </div>
-                )}
-
-                <div
-                  style={{
-                    marginLeft: 2,
-                    padding: "7px 10px",
-                    borderRadius: 12,
-                    border: "1px solid color-mix(in srgb, var(--dc-accent, #f6c256) 18%, transparent)",
-                    background:
-                      "linear-gradient(180deg, color-mix(in srgb, var(--dc-accent, #f6c256) 16%, transparent), color-mix(in srgb, var(--dc-accent, #f6c256) 6%, transparent))",
-                    color: THEME_ACCENT,
-                    fontSize: 11,
-                    fontWeight: 900,
-                    boxShadow: "0 0 10px color-mix(in srgb, var(--dc-accent, #f6c256) 14%, transparent)",
-                  }}
-                >
-                  {v.bust ? "BUST" : `+${visitTotal}`}
-                </div>
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                justifyContent: "flex-end",
-                minWidth: 112,
-              }}
-            >
-              <div style={scoreBoxStyle(false)}>{v.scoreBefore}</div>
-              <div
-                style={{
-                  color: "#8f8f99",
-                  fontWeight: 900,
-                  fontSize: 12,
-                }}
-              >
-                →
-              </div>
-              <div style={scoreBoxStyle(true)}>{v.scoreAfter}</div>
+                ))
+              ) : (
+                <div style={{ padding: "7px 10px", borderRadius: 12, border: "1px solid rgba(255,255,255,.10)", color: "#9a9aa3", fontSize: 11 }}>—</div>
+              )}
             </div>
           </div>
         );

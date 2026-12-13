@@ -1,7 +1,7 @@
-import { plexGrant, plexLibrary, plexTracks, plexHomeProfiles, plexSwitchProfile, type PlexHomeProfile, type PlexSource } from './plexMusic';
+import { plexGrant, plexLibrary, plexTracks, plexHomeProfiles, plexSwitchProfile, type PlexHomeProfile, type PlexSource, type PlexServerInfo } from './plexMusic';
 export type AccountProvider = 'youtube' | 'spotify' | 'plexamp' | 'tidal';
-export type AccountPlaylist = { id: string; name: string; url: string; image?: string };
-export type MusicAccount = { name: string; playlists: AccountPlaylist[]; expiresAt: number; warning?: string; diagnostics?: string[]; profiles?: PlexHomeProfile[]; activeProfile?: string };
+export type AccountPlaylist = { id: string; name: string; url: string; image?: string; serverId?: string; smart?: boolean; trackCount?: number };
+export type MusicAccount = { name: string; playlists: AccountPlaylist[]; expiresAt: number; warning?: string; diagnostics?: string[]; profiles?: PlexHomeProfile[]; activeProfile?: string; servers?: PlexServerInfo[] };
 type Grant = { accessToken: string; expiresAt: number; refreshToken?: string };
 const env = (import.meta.env ?? {}) as Record<string, string | boolean | undefined>;
 type OAuthProvider='youtube'|'spotify'|'tidal';
@@ -11,9 +11,21 @@ const validId = (provider:OAuthProvider,id:string) => provider==='youtube'?/^[a-
 const localTest = import.meta.env === undefined || (env.DEV===true && env.VITE_MUSIC_DEV_TEST==='true');
 const temporaryIds:Partial<Record<OAuthProvider,string>>={};
 let runtimeIds:Partial<Record<OAuthProvider,string>>={};
+type ConfigIssue='approval_pending'|'pilot_sign_in'|'pilot_only'|'pilot_session_invalid'|'pilot_auth_unavailable'|'configuration_missing';
+let runtimeIssues:Partial<Record<OAuthProvider,ConfigIssue>>={};
+export function getMusicProviderConfigIssue(provider:OAuthProvider){return runtimeIssues[provider];}
+export function musicOAuthPreviewNeedsOfficial(origin:string){
+  const official=['https://multisports-api.fr','https://multisports-scoring.pages.dev'];
+  return !official.includes(origin) && !(env.DEV===true && String(env.VITE_MUSIC_DEV_OAUTH_ORIGIN||'').trim()===origin);
+}
 let configState:'idle'|'loading'|'ready'|'error'='idle';
 let configRequest:Promise<void>|undefined;
 let configRevision=0;
+// The auth token is held only in memory to distinguish anonymous/verified requests.
+let configAuthToken:string|undefined;
+let configAbort:AbortController|undefined;
+let configFailure:'network'|'response'|undefined;
+export function getMusicConfigFailure(){return configFailure;}
 function devId(provider:OAuthProvider){const id=String(env['VITE_MUSIC_'+provider.toUpperCase()+'_CLIENT_ID']||'').trim();return localTest&&validId(provider,id)?id:'';}
 export const accountClientIds={get youtube(){return runtimeIds.youtube||temporaryIds.youtube||devId('youtube');},get spotify(){return runtimeIds.spotify||temporaryIds.spotify||devId('spotify');},get tidal(){return runtimeIds.tidal||temporaryIds.tidal||devId('tidal');},plexamp:'plex-pin'};
 // Compatibility for automated tests only, or an explicitly enabled Vite development server.
@@ -27,23 +39,31 @@ export function isMusicClientIdBuiltIn(provider:OAuthProvider){return !!(runtime
 export function getMusicConfigState(){return configState;}
 export function loadMusicConnectConfig(accountOwner:string|null, mssToken?:string, retry=false):Promise<void>{
   if(owner!==accountOwner)return Promise.resolve();
-  if(configRequest)return configRequest;
-  if(configState==='ready'&&!retry)return Promise.resolve();
+  const sameAuth=configAuthToken===mssToken;
+  if(configRequest&&sameAuth)return configRequest;
+  if(configState==='ready'&&sameAuth&&!retry)return Promise.resolve();
+  configAbort?.abort();
+  // A lost MSS session must not retain founder-only access. A normal token
+  // rotation for the same owner is rechecked without dropping the music session.
+  if(configAuthToken&&!mssToken){for(const p of oauthProviders){sessions.delete(p);revisions.set(p,(revisions.get(p)||0)+1);}runtimeIds={};scheduleExpiry();}
+  configAuthToken=mssToken;
   const revision=++configRevision;
-  configState='loading';emit();
-  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);
+  configState='loading';configFailure=undefined;runtimeIssues={};emit();
+  const controller=new AbortController();configAbort=controller;const timeout=setTimeout(()=>controller.abort(),8000);
   configRequest=(async()=>{
     try{
       const response=await fetch('/api/music/config',{cache:'no-store',credentials:'same-origin',redirect:'error',headers:mssToken?{Authorization:'Bearer '+mssToken}:{},signal:controller.signal});
-      if(!response.ok)throw new Error('Music config unavailable');
-      const body=await response.json();if(body?.version!==1||!body.providers)throw new Error('Invalid music config');
+      if(!response.ok)throw Object.assign(new Error('Music config unavailable'),{configResponse:true});
+      const body=await response.json().catch(()=>null);if(body?.version!==1||!body.providers||typeof body.providers!=='object')throw Object.assign(new Error('Invalid music config'),{configResponse:true});
       if(owner!==accountOwner||revision!==configRevision)return;
       const ids:Partial<Record<OAuthProvider,string>>={};
-      for(const p of oauthProviders){const entry=body.providers[p];if(entry?.status==='ready'&&typeof entry.clientId==='string'&&validId(p,entry.clientId))ids[p]=entry.clientId;}
+      const issues:Partial<Record<OAuthProvider,ConfigIssue>>={};
+      for(const p of oauthProviders){const entry=body.providers[p];if(entry?.status==='ready'&&typeof entry.clientId==='string'&&validId(p,entry.clientId))ids[p]=entry.clientId;else if(entry?.status==='pending'&&['approval_pending','pilot_sign_in','pilot_only','pilot_session_invalid','pilot_auth_unavailable','configuration_missing'].includes(entry.reason))issues[p]=entry.reason;else if(entry?.status==='ready')issues[p]='configuration_missing';}
+      runtimeIssues=issues;
       for(const p of oauthProviders){if(runtimeIds[p]&&runtimeIds[p]!==ids[p]){sessions.delete(p);revisions.set(p,(revisions.get(p)||0)+1);}}
       runtimeIds=ids;configState='ready';scheduleExpiry();
-    }catch{if(owner===accountOwner&&revision===configRevision){configState='error';}}
-    finally{clearTimeout(timeout);if(revision===configRevision){configRequest=undefined;emit();}}
+    }catch(e){if(owner===accountOwner&&revision===configRevision){if(!sameAuth){for(const p of oauthProviders){sessions.delete(p);revisions.set(p,(revisions.get(p)||0)+1);}runtimeIds={};scheduleExpiry();}configState='error';configFailure=(e as {configResponse?:boolean})?.configResponse?'response':'network';}}
+    finally{clearTimeout(timeout);if(revision===configRevision){configRequest=undefined;configAbort=undefined;emit();}}
   })();
   return configRequest;
 }
@@ -52,7 +72,10 @@ try{if(typeof window!=='undefined')for(const p of oauthProviders)window.localSto
 const hex = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), x => x.toString(16).padStart(2, '0')).join('');
 async function json(url: string, init?: RequestInit) {
   const response = await fetch(url, { ...init, cache: 'no-store', redirect: 'error', credentials:'omit', referrerPolicy:'no-referrer',signal:init?.signal||AbortSignal.timeout(15000) });
-  if (!response.ok) throw Object.assign(new Error(`Service musical : HTTP ${response.status}`),{status:response.status});
+  if (!response.ok) {
+    const detail=response.status===401?' — autorisation expirée ou refusée':response.status===403?' — accès non autorisé par la plateforme':response.status===429?' — limite de requêtes, réessaie plus tard':'';
+    throw Object.assign(new Error(`Service musical : HTTP ${response.status}${detail}`),{status:response.status});
+  }
   return response.json();
 }
 const grantFrom = (r: any, previous?: Grant): Grant => {
@@ -100,14 +123,16 @@ async function pkceGrant(provider:'spotify'|'tidal'): Promise<Grant> {
     const challenge = btoa(String.fromCharCode(...hash)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
     const code = await new Promise<string>((resolve, reject) => {
       const channel = new BroadcastChannel(state);
-      let timeout = 0;
-      const finish = (error?: Error, code?: string) => { clearTimeout(timeout); channel.close(); error ? reject(error) : resolve(code!); };
+      let timeout = 0, finished=false;
+      const finish = (error?: Error, code?: string) => { if(finished)return;finished=true;clearTimeout(timeout); channel.close(); error ? reject(error) : resolve(code!); };
       timeout = window.setTimeout(() => finish(new Error(`Connexion ${service.name} expirée.`)), 180000);
       channel.onmessage = e => { if (e.data?.state !== state) return; e.data.code ? finish(undefined, String(e.data.code)) : finish(new Error(`Autorisation ${service.name} refusée.`)); };
       const params = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirect, scope: service.scope, state, code_challenge_method: 'S256', code_challenge: challenge, ...(provider==='spotify'?{show_dialog:'true'}:{}) });
       try { popup.opener=null; popup.location.href = service.authorize+'?' + params; } catch { finish(new Error(`Impossible d’ouvrir ${service.name}.`)); }
     });
-    return grantFrom(await json(service.token, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: clientId, code_verifier: verifier }) }));
+    const response=await json(service.token, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: clientId, code_verifier: verifier }) });
+    if(typeof response.scope==='string'&&!service.scope.split(' ').every(scope=>response.scope.split(/\s+/).includes(scope)))throw new Error(`Autorisations ${service.name} insuffisantes.`);
+    return grantFrom(response);
   } finally { try { popup.close(); } catch {} }
 }
 export async function spotifyToken() { return (await pkceGrant('spotify')).accessToken; }
@@ -125,7 +150,7 @@ export async function listAccountPlaylists(provider: AccountProvider, token: str
     for (const item of body.items) {
       const id = String(item?.id || '');
       if (provider === 'youtube' && /^[\w-]{2,150}$/.test(id)) result.push({ id, name: String(item.snippet?.title || id), url: 'https://www.youtube.com/playlist?list=' + id, image: item.snippet?.thumbnails?.medium?.url });
-      if (provider === 'spotify' && /^[a-zA-Z0-9]{22}$/.test(id)) result.push({ id, name: String(item.name || id), url: 'https://open.spotify.com/playlist/' + id, image: item.images?.[0]?.url });
+      if (provider === 'spotify' && /^[a-zA-Z0-9]{22}$/.test(id)) result.push({ id, name: String(item.name || id), url: 'https://open.spotify.com/playlist/' + id, image: item.images?.[0]?.url, trackCount: Number.isSafeInteger(item.items?.total ?? item.tracks?.total) && (item.items?.total ?? item.tracks?.total)>=0 ? (item.items?.total ?? item.tracks?.total) : undefined });
     }
     if (provider === 'youtube') {
       page = body.nextPageToken || '';
@@ -171,6 +196,11 @@ async function tidalLibrary(token:string):Promise<{name:string;playlists:Account
     tidalPages('playlists',{'filter[r.owners.id]':String(profile.id),...region},token),
     tidalPages('userCollectionPlaylists/'+id+'/relationships/items',{include:'items'},token)
   ]);
+  if(sources.every(source=>source.status==='rejected')){
+    const failures=sources as PromiseRejectedResult[];
+    const unauthorized=failures.find(source=>(source.reason as {status?:number})?.status===401);
+    throw unauthorized?.reason || new Error('Bibliothèque TIDAL inaccessible : '+failures.map(source=>source.reason instanceof Error?source.reason.message:'accès indisponible').join(' · '));
+  }
   const result=new Map<string,AccountPlaylist>();const pending=new Set<string>();const warnings:string[]=[];
   for(const [i,source] of sources.entries()){
     if(source.status==='rejected'){warnings.push((i===0?'Playlists créées':'Playlists favorites')+' : '+(source.reason instanceof Error?source.reason.message:'accès indisponible'));continue;}
@@ -206,7 +236,7 @@ export function setMusicAccountOwner(next: string | null) {
   if (next === owner) return false;
   owner = next;
   for (const p of ['youtube', 'spotify', 'plexamp', 'tidal'] as const) revisions.set(p, (revisions.get(p) || 0) + 1);
-  sessions.clear(); runtimeIds={};configState='idle';configRequest=undefined;++configRevision;scheduleExpiry();emit();
+  sessions.clear(); runtimeIds={};runtimeIssues={};configState='idle';configFailure=undefined;configAuthToken=undefined;configAbort?.abort();configAbort=undefined;configRequest=undefined;++configRevision;scheduleExpiry();emit();
   return true;
 }
 export function getMusicAccount(provider: AccountProvider, accountOwner: string | null): MusicAccount | null {
@@ -220,7 +250,7 @@ async function accountName(provider: AccountProvider, token: string) {
     return String(data.items?.[0]?.snippet?.title || 'YouTube');
   }
   const data = await json('https://api.spotify.com/v1/me', { headers });
-  return String(data.display_name || data.id || 'Spotify');
+  return String(data.display_name || data.id || data.account_id || 'Spotify');
 }
 export async function connectMusicAccount(provider: AccountProvider, accountOwner: string | null, refresh = false) {
   if(owner!==accountOwner)throw new Error('Session MSS modifiée.');
@@ -232,16 +262,27 @@ export async function connectMusicAccount(provider: AccountProvider, accountOwne
   let grant: Grant;
   if (previous && previous.expiresAt > Date.now() + 30000) grant = previous;
   else if ((provider === 'spotify'||provider==='tidal') && previous?.refreshToken) {
-    grant = grantFrom(await json(pkceServices[provider].token, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: previous.refreshToken, client_id: accountClientIds[provider] }) }), previous);
+    try {
+      grant = grantFrom(await json(pkceServices[provider].token, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: previous.refreshToken, client_id: accountClientIds[provider] }) }), previous);
+    } catch (e) {
+      // A revoked/invalid refresh token cannot be retried indefinitely. Require
+      // a fresh user gesture for the next OAuth popup instead of opening one here.
+      if(owner===accountOwner&&revisions.get(provider)===revision&&[400,401].includes((e as {status?:number})?.status||0)){
+        sessions.delete(provider);scheduleExpiry();emit();
+        throw new Error('Autorisation musicale expirée. Connecte à nouveau ton compte.');
+      }
+      throw e;
+    }
   } else grant = await (provider === 'youtube' ? youtubeGrant() : provider === 'plexamp' ? plexGrant() : pkceGrant(provider));
   if(owner!==accountOwner||revisions.get(provider)!==revision)throw new Error('Connexion annulée.');
   if(provider==='plexamp'){
     const existing=refresh?sessions.get(provider):undefined;
     const rootGrant=existing?.rootGrant||grant;
     const profileList=await plexHomeProfiles(rootGrant.accessToken).then(profiles=>({profiles,profileWarning:undefined as string|undefined})).catch(()=>({profiles:existing?.account.profiles||[],profileWarning:'Profils Plex Home indisponibles. Le compte connecté reste utilisable.'}));
-    const plex=await plexLibrary(grant.accessToken).catch(()=>({name:existing?.account.name||'Plex',playlists:[] as AccountPlaylist[],sources:[] as PlexSource[],diagnostics:[] as string[],warning:'Compte Plex autorisé, mais la bibliothèque ne répond pas. Actualise ou change de profil.'}));
     if(owner!==accountOwner||revisions.get(provider)!==revision)throw new Error('Connexion annulée.');
-    const account:MusicAccount={name:existing?.account.activeProfile?existing.account.name:plex.name,playlists:plex.playlists,expiresAt:grant.expiresAt,warning:[plex.warning,profileList.profileWarning].filter(Boolean).join(' ')||undefined,diagnostics:plex.diagnostics,profiles:profileList.profiles,activeProfile:existing?.account.activeProfile||undefined};
+    const plex=await plexLibrary(grant.accessToken).catch(()=>({name:existing?.account.name||'Plex',playlists:[] as AccountPlaylist[],sources:[] as PlexSource[],servers:[] as PlexServerInfo[],diagnostics:[] as string[],warning:'Compte Plex autorisé, mais la bibliothèque ne répond pas. Actualise ou change de profil.'}));
+    if(owner!==accountOwner||revisions.get(provider)!==revision)throw new Error('Connexion annulée.');
+    const account:MusicAccount={name:existing?.account.activeProfile?existing.account.name:plex.name,playlists:plex.playlists,expiresAt:grant.expiresAt,warning:[plex.warning,profileList.profileWarning].filter(Boolean).join(' ')||undefined,diagnostics:plex.diagnostics,servers:plex.servers,profiles:profileList.profiles,activeProfile:existing?.account.activeProfile||undefined};
     saveSession(provider,{grant,rootGrant,account,sources:plex.sources});return account;
   }
   if(provider==='tidal'){
@@ -265,10 +306,11 @@ export async function switchPlexMusicProfile(accountOwner:string|null,id:string,
   const profile=existing.account.profiles?.find(p=>p.id===id);if(!profile)throw new Error('Profil Plex inconnu.');
   const revision=(revisions.get(provider)||0)+1;revisions.set(provider,revision);
   const token=await plexSwitchProfile(existing.rootGrant.accessToken,profile,pin);
-  const grant={accessToken:token,expiresAt:Number.MAX_SAFE_INTEGER};
-  const plex=await plexLibrary(token).catch(()=>({name:profile.name,playlists:[] as AccountPlaylist[],sources:[] as PlexSource[],diagnostics:[] as string[],warning:'Profil autorisé, mais bibliothèque inaccessible. Actualise pour réessayer.'}));
   if(owner!==accountOwner||revisions.get(provider)!==revision)throw new Error('Connexion annulée.');
-  const account:MusicAccount={name:profile.name,playlists:plex.playlists,expiresAt:grant.expiresAt,profiles:existing.account.profiles,activeProfile:profile.id,warning:plex.warning,diagnostics:plex.diagnostics};
+  const grant={accessToken:token,expiresAt:Number.MAX_SAFE_INTEGER};
+  const plex=await plexLibrary(token).catch(()=>({name:profile.name,playlists:[] as AccountPlaylist[],sources:[] as PlexSource[],servers:[] as PlexServerInfo[],diagnostics:[] as string[],warning:'Profil autorisé, mais bibliothèque inaccessible. Actualise pour réessayer.'}));
+  if(owner!==accountOwner||revisions.get(provider)!==revision)throw new Error('Connexion annulée.');
+  const account:MusicAccount={name:profile.name,playlists:plex.playlists,expiresAt:grant.expiresAt,profiles:existing.account.profiles,activeProfile:profile.id,warning:plex.warning,diagnostics:plex.diagnostics,servers:plex.servers};
   saveSession(provider,{grant,rootGrant:existing.rootGrant,account,sources:plex.sources});return account;
 }
 

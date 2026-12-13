@@ -1,6 +1,7 @@
 // Plex account and personal music server API. Tokens stay in memory only.
 export type PlexSource = { id: string; name: string; base: string; token: string };
-export type PlexPlaylist = { id: string; name: string; url: string };
+export type PlexPlaylist = { id: string; name: string; url: string; serverId: string; smart: boolean; trackCount?: number };
+export type PlexServerInfo = { id: string; name: string; count: number; status: 'ready'|'empty'|'unavailable' };
 export type PlexHomeProfile = { id: string; uuid?: string; name: string; protected: boolean; admin: boolean };
 export type PlexTrack = { name: string; key: string };
 const product = 'Multisports Scoring';
@@ -22,7 +23,7 @@ async function request(url:string, token?:string, init:RequestInit={}) {
     const node=(el:Element):any=>{const out:any=attrs(el);for(const child of Array.from(el.children)){const k=child.tagName; (out[k]??=[]).push(node(child));}return out;};
     const root=doc.documentElement, out=node(root);
     if(root.tagName.toLowerCase()==='user')return out;
-    if(root.tagName.toLowerCase()==='home')return {users:out.User||out.user||[]};
+    if(['home','users'].includes(root.tagName.toLowerCase()))return {users:out.User||out.user||[]};
     if(root.tagName==='MediaContainer')return {MediaContainer:{...out,Metadata:out.Metadata||[...(out.Playlist||[]),...(out.Track||[])]}};
     throw new Error('Format Plex non reconnu.');
   }
@@ -53,8 +54,12 @@ export function safePlexBase(value:unknown):string|null {
 }
 const truthy=(v:unknown)=>v===true||v===1||v==='1'||v==='true';
 export async function plexHomeProfiles(token:string):Promise<PlexHomeProfile[]> {
-  const data=await request('https://plex.tv/api/v2/home/users',token);
-  const rows=Array.isArray(data)?data:data.users||data.home?.users||data.MediaContainer?.User;
+  let data:any;
+  try{data=await request('https://plex.tv/api/v2/home/users',token);}catch(e){
+    if(![404,405].includes((e as any)?.status))throw e;
+    data=await request('https://plex.tv/api/home/users',token);
+  }
+  const rows=Array.isArray(data)?data:data?.users||data?.home?.users||data?.home?.User||data?.MediaContainer?.User||data?.MediaContainer?.Metadata;
   if(!Array.isArray(rows))throw new Error('Liste des profils Plex Home non reconnue.');
   return rows.filter((p:any)=>/^\d+$/.test(String(p.id))||/^[a-zA-Z0-9-]{8,80}$/.test(String(p.uuid||''))).map((p:any)=>({id:String(p.id||p.uuid),uuid:/^[a-zA-Z0-9-]{8,80}$/.test(String(p.uuid||''))?String(p.uuid):undefined,name:String(p.title||p.username||'Profil Plex'),protected:truthy(p.protected),admin:truthy(p.admin)}));
 }
@@ -72,52 +77,86 @@ export async function plexSwitchProfile(token:string,profile:PlexHomeProfile,pin
   if(typeof value!=='string'||!value)throw new Error('Autorisation du profil Plex non reçue.');
   return value;
 }
+// Request pagination in both query and headers for PMS versions that differ in support.
+async function mediaPages(source:PlexSource,path:string,signal?:AbortSignal){
+  if(safePlexBase(source.base)!==source.base)throw new Error('Serveur Plex invalide.');
+  const rows:any[]=[];const seen=new Set<string>();let offset=0;
+  for(let page=0;page<100;page++){
+    const u=new URL(source.base+path);u.searchParams.set('X-Plex-Container-Start',String(offset));u.searchParams.set('X-Plex-Container-Size','100');
+    const data=await request(u.href,source.token,{signal,headers:{'X-Plex-Container-Start':String(offset),'X-Plex-Container-Size':'100'}});
+    const box=data.MediaContainer;if(!box)throw new Error('Réponse Plex invalide.');
+    const items=box.Metadata||box.Playlist||box.Track||[];if(!Array.isArray(items))throw new Error('Format Plex invalide.');
+    const total=box.totalSize==null?null:Number(box.totalSize);
+    if(!items.length){if(total!==null&&offset<total)throw new Error('Pagination Plex incomplète.');return rows;}
+    const signature=JSON.stringify(items.map((item:any)=>[item.playlistItemID,item.ratingKey,item.key,item.title,item.Media?.[0]?.Part?.[0]?.key]));
+    if(seen.has(signature))throw new Error('Pagination Plex répétée.');seen.add(signature);
+    rows.push(...items);offset+=items.length;
+    if(total!==null&&Number.isFinite(total)&&offset>=total)return rows;
+    // Absent total: continue a full page, otherwise the server returned its last page.
+    if(total===null&&items.length<100)return rows;
+  }
+  throw new Error('Pagination Plex : limite de sécurité atteinte.');
+}
 async function readPlaylists(source:PlexSource,path:string){
-  const found=new Map<string,PlexPlaylist>();let offset=0;const pages=new Set<string>();
-  for(let i=0;i<100;i++){
-    const data=await request(source.base+path,source.token,{headers:{'X-Plex-Container-Start':String(offset),'X-Plex-Container-Size':'100'}});
-    const box=data.MediaContainer;if(!box)throw new Error('Réponse playlists Plex invalide.');
-    const items=box.Metadata||box.Playlist||[];if(!Array.isArray(items))throw new Error('Format playlists Plex invalide.');
-    const signature=items.map((item:any)=>String(item.ratingKey||item.key||'')).join(',');if(pages.has(signature))break;pages.add(signature);
-    for(const item of items){const id=String(item.ratingKey||'');if(item.playlistType==='audio'&&/^\d+$/.test(id))found.set(id,{id:source.id+':'+id,name:`${item.title||id} · ${source.name}`,url:plexPlaylistUrl(source.id,id)});}
-    offset+=items.length;const total=box.totalSize==null?null:Number(box.totalSize);if(!items.length||(total!==null&&offset>=total)||(total===null&&items.length<100))break;
-  }return [...found.values()];
+  const found=new Map<string,PlexPlaylist>();
+  for(const item of await mediaPages(source,path)){
+    const id=String(item.ratingKey||(/^\/playlists\/(\d+)(?:\/items)?$/.exec(String(item.key||''))?.[1]||''));
+    if(String(item.playlistType).toLowerCase()!=='audio'||!/^\d+$/.test(id))continue;
+    const count=item.leafCount==null?undefined:Number(item.leafCount);
+    found.set(id,{id:source.id+':'+id,name:`${item.title||id} · ${source.name}`,url:plexPlaylistUrl(source.id,id),serverId:source.id,smart:truthy(item.smart),trackCount:count!==undefined&&Number.isFinite(count)&&count>=0?count:undefined});
+  }
+  return [...found.values()];
 }
 export async function plexLibrary(token:string) {
-  const [account,resources]=await Promise.all([request('https://plex.tv/api/v2/user',token),request('https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1',token)]);
+  // Managed accounts may not be allowed to read /user; resources are still usable.
+  const [account,resources]=await Promise.all([request('https://plex.tv/api/v2/user',token).catch(()=>null),request('https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1',token)]);
   if(!Array.isArray(resources))throw new Error('Liste de serveurs Plex invalide.');
-  const servers=resources.filter((r:any)=>String(r.provides||'').split(',').includes('server')&&/^[a-zA-Z0-9_-]{1,128}$/.test(String(r.clientIdentifier||'')));
+  const servers=[...new Map<string,any>(resources.filter((r:any)=>String(r.provides||'').split(',').map(p=>p.trim()).includes('server')&&/^[a-zA-Z0-9_-]{1,128}$/.test(String(r.clientIdentifier||''))).map((r:any)=>[String(r.clientIdentifier),r])).values()];
   const results=await Promise.all(servers.map(async (r:any)=>{
-    const candidates=[...new Set<string>((r.connections||[]).map((c:any)=>safePlexBase(c.uri)).filter(Boolean))];
-    const name=String(r.name||'Plex');let issue='aucune adresse HTTPS plex.direct';let empty:{source:PlexSource;playlists:PlexPlaylist[]}|undefined;
-    for(const base of candidates){
-      const source:PlexSource={id:String(r.clientIdentifier),name,base,token:String(r.accessToken||token)};
+    const id=String(r.clientIdentifier),name=String(r.name||'Plex');
+    const connections=Array.isArray(r.connections)?r.connections:[];
+    // Prefer direct/local connections, then remote, then relay. All candidates must be HTTPS plex.direct.
+    const ordered=[...connections].sort((a,b)=>Number(truthy(a.relay))-Number(truthy(b.relay))||Number(truthy(b.local))-Number(truthy(a.local)));
+    const candidates=[...new Set<string>(ordered.map((c:any)=>safePlexBase(c.uri)).filter(Boolean) as string[])];
+    const serverToken=typeof r.accessToken==='string'?r.accessToken.trim():'';
+    let issue=!serverToken?'autorisation serveur absente':'aucune adresse HTTPS plex.direct';let empty:{source:PlexSource;playlists:PlexPlaylist[]}|undefined;
+    // Never substitute the Plex account (or administrator) token for a missing server grant.
+    for(const base of serverToken?candidates:[]){
+      const source:PlexSource={id,name,base,token:serverToken};
       try {
-        let playlists:PlexPlaylist[]=[];
-        try{playlists=await readPlaylists(source,'/playlists?type=15&playlistType=audio');}catch(e){issue=e instanceof Error?e.message:'requête refusée';}
-        if(!playlists.length)playlists=await readPlaylists(source,'/playlists?playlistType=audio');
-        if(playlists.length)return {source,playlists,diagnostic:`${name} : ${playlists.length} playlist(s) musicale(s)`};
+        let playlists:PlexPlaylist[]=[];let success=false;let lastError:unknown;
+        for(const path of ['/playlists?type=15&playlistType=audio','/playlists?playlistType=audio','/playlists']){
+          try{playlists=await readPlaylists(source,path);success=true;if(playlists.length)break;}catch(e){lastError=e;if([401,403].includes((e as any)?.status))throw e;}
+        }
+        if(!success)throw lastError||new Error('Playlists Plex indisponibles.');
+        if(playlists.length)return {source,playlists,info:{id,name,count:playlists.length,status:'ready' as const},diagnostic:`${name} : ${playlists.length} playlist(s) musicale(s)`};
         empty={source,playlists};
       }catch(e){issue=e instanceof Error&&/^Plex : HTTP \d+$/.test(e.message)?e.message:'réseau, délai, CORS ou réponse invalide';}
     }
-    if(empty)return {...empty,diagnostic:`${name} : aucune playlist musicale pour ce profil`};
-    return {source:null,playlists:[] as PlexPlaylist[],diagnostic:`${name} : ${issue}`};
+    if(empty)return {...empty,info:{id,name,count:0,status:'empty' as const},diagnostic:`${name} : aucune playlist musicale pour ce profil`};
+    return {source:null,playlists:[] as PlexPlaylist[],info:{id,name,count:0,status:'unavailable' as const},diagnostic:`${name} : ${issue}`};
   }));
   const sources=results.flatMap(r=>r.source?[r.source]:[]),playlists=results.flatMap(r=>r.playlists);
-  return {name:String(account.title||account.username||'Plex'),sources,playlists,diagnostics:results.map(r=>r.diagnostic),warning:!servers.length?'Aucun serveur Plex accessible à ce profil.':!sources.length?'Aucun serveur Plex joignable en HTTPS. Vérifie le réseau, l’accès distant et les autorisations du profil.':!playlists.length?'Aucune playlist musicale trouvée. Choisis le profil Plex Home qui les possède.':sources.length<servers.length?'Certains serveurs Plex sont inaccessibles.':undefined};
+  return {name:String(account?.title||account?.username||'Plex'),sources,playlists,servers:results.map(r=>r.info),diagnostics:results.map(r=>r.diagnostic),warning:!servers.length?'Aucun serveur Plex accessible à ce profil.':!sources.length?'Aucun serveur Plex joignable en HTTPS. Vérifie le réseau, l’accès distant et les autorisations du profil.':!playlists.length?'Aucune playlist musicale trouvée. Choisis le profil Plex Home qui les possède.':sources.length<servers.length?'Certains serveurs Plex sont inaccessibles.':undefined};
+}
+function safeTrackKey(key:unknown):key is string {
+  if(typeof key!=='string'||!/^\/library\/parts\/\d+\/[\w./%-]+$/.test(key))return false;
+  try{return key.split('/').slice(1).every(part=>{const decoded=decodeURIComponent(part);return decoded!=='.'&&decoded!=='..'&&!/[\\/\x00-\x1f%]/.test(decoded);});}catch{return false;}
 }
 export async function plexTracks(source:PlexSource,id:string,signal:AbortSignal):Promise<PlexTrack[]> {
   if(!/^\d+$/.test(id))throw new Error('Playlist Plex invalide.');const result:PlexTrack[]=[];
-  for(let offset=0,i=0;i<100;i++){
-    const data=await request(source.base+'/playlists/'+id+'/items',source.token,{signal,headers:{'X-Plex-Container-Start':String(offset),'X-Plex-Container-Size':'100'}});
-    const box=data.MediaContainer;if(!box)throw new Error('Réponse Plex invalide.');const items=box.Metadata||[];
-    for(const t of items){const key=t.Media?.[0]?.Part?.[0]?.key;if(t.type==='track'&&typeof key==='string'&&/^\/library\/parts\/\d+\/[\w./%-]+$/.test(key)&&!key.includes('..'))result.push({name:[t.grandparentTitle,t.title].filter(Boolean).join(' — '),key});}
-    offset+=items.length;if(!items.length||offset>=Number(box.totalSize??offset))break;
-  }return result;
+  for(const t of await mediaPages(source,'/playlists/'+id+'/items',signal)){
+    const key=t.Media?.[0]?.Part?.[0]?.key;
+    if(t.type==='track'&&safeTrackKey(key))result.push({name:[t.grandparentTitle,t.title].filter(Boolean).join(' — '),key});
+  }
+  return result;
 }
 export async function plexTrackBlob(source:PlexSource,track:PlexTrack,signal:AbortSignal) {
+  if(safePlexBase(source.base)!==source.base||!safeTrackKey(track.key))throw new Error('Piste Plex invalide.');
   const r=await fetch(source.base+track.key,{headers:headers(source.token),signal,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
   if(!r.ok||!r.body)throw new Error(`Lecture Plex : HTTP ${r.status}`);
+  const mime=(r.headers.get('Content-Type')||'application/octet-stream').split(';')[0].trim().toLowerCase();
+  if(!mime.startsWith('audio/')&&!['application/octet-stream','application/ogg','video/mp4'].includes(mime)){await r.body.cancel();throw new Error('Format audio Plex non reconnu.');}
   const max=64*1024*1024; if(Number(r.headers.get('Content-Length'))>max){await r.body.cancel();throw new Error('Piste trop volumineuse (64 Mo maximum).');}
   const reader=r.body.getReader(), chunks:ArrayBuffer[]=[];let size=0;
   try {while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw new Error('Piste trop volumineuse (64 Mo maximum).');}chunks.push(new Uint8Array(value).buffer);}}finally{reader.releaseLock();}

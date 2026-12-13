@@ -6325,7 +6325,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
     }
 
     // ✅ FALLBACK X01
-    go("x01_end", { rec: e, resumeId, showEnd: true, from: "history" });
+    go("x01_end", { rec: e, resumeId, from: "history" });
   }
 
 

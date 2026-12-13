@@ -22,6 +22,6 @@ assert.ok(MUSIC_PROVIDERS.includes('tidal'));assert.equal(parseMusicPlaylist('ti
 setMusicAccountOwner('owner-a');configureMusicClientId('tidal','a'.repeat(32));let a=await connectMusicAccount('tidal','owner-a');assert.equal(a.name,'Musique');assert.equal(a.playlists.length,3);assert.equal(tokenCalls,1);assert.equal(getMusicAccount('tidal','owner-b'),null);
 a=await connectMusicAccount('tidal','owner-a',true);assert.equal(a.playlists.length,3);assert.equal(tokenCalls,1);
 failFavorites=true;a=await connectMusicAccount('tidal','owner-a',true);assert.equal(a.playlists.length,2);assert.match(a.warning,/403/);
-evil=true;const partial=await listAccountPlaylists('tidal','tidal-token');assert.equal(partial.length,0); // unsafe next link rejected, no token sent off-origin
+evil=true;await assert.rejects(listAccountPlaylists('tidal','tidal-token'),/inaccessible/); // both sources failed; no token sent off-origin
 assert.ok(apiCalls>4);disconnectMusicAccount('tidal','owner-a');assert.equal(getMusicAccount('tidal','owner-a'),null);setMusicAccountOwner('owner-b');resetMusicClientId('tidal');
 console.log('TIDAL V1 = OK (PKCE, owned + favorite playlists, pagination, origin validation, refresh, disconnect, account isolation)');

@@ -111,6 +111,8 @@ type Props = {
   onSave?: (res: LegacyLegResult | LegStats) => void;
   visitHistory?: OverlayVisitRow[];
   teams?: TeamMini[] | null;
+  embedded?: boolean;
+  summaryScope?: "match" | "leg";
 };
 
 // ---------- Utils ----------
@@ -799,6 +801,8 @@ export default function EndOfLegOverlay({
   onSave,
   visitHistory: rawVisitHistory = [],
   teams = null,
+  embedded = false,
+  summaryScope = "leg",
 }: Props) {
   if (!open || !result) return null;
 
@@ -825,6 +829,8 @@ export default function EndOfLegOverlay({
       onSave={onSave}
       safeVisitHistory={safeVisitHistory}
       teams={teams}
+      embedded={embedded}
+      summaryScope={summaryScope}
     />
   );
 }
@@ -837,6 +843,8 @@ function Inner({
   onSave,
   safeVisitHistory,
   teams,
+  embedded,
+  summaryScope,
 }: {
   result: LegacyLegResult | LegStats;
   playersById: Record<string, PlayerMini>;
@@ -845,6 +853,8 @@ function Inner({
   onSave?: (res: LegacyLegResult | LegStats) => void;
   safeVisitHistory: OverlayVisitRow[];
   teams?: TeamMini[] | null;
+  embedded: boolean;
+  summaryScope: "match" | "leg";
 }) {
   const nameOf = React.useCallback(
     (id?: string | null) => playersById[id || ""]?.name ?? (id || "—"),
@@ -888,9 +898,11 @@ function Inner({
   const finishedAt = isLegStatsObj(result)
     ? (result as any).finishedAt ?? Date.now()
     : (result as LegacyLegResult).finishedAt ?? Date.now();
-  const winnerId: string | null = isLegStatsObj(result)
-    ? (result as any).winnerId ?? rowsRaw[0]?.pid ?? null
-    : (result as LegacyLegResult).winnerId ?? rowsRaw[0]?.pid ?? null;
+  const winnerId: string | null = embedded
+    ? ((result as any).winnerId || null)
+    : isLegStatsObj(result)
+      ? (result as any).winnerId ?? rowsRaw[0]?.pid ?? null
+      : (result as LegacyLegResult).winnerId ?? rowsRaw[0]?.pid ?? null;
 
   const finishedLabel = new Date(finishedAt).toLocaleString();
 
@@ -1126,6 +1138,7 @@ function Inner({
 
   // Actions
   const handleSave = () => {
+    if (embedded) return; // historique en lecture seule
     try {
       const rowsLite = rowsForLite().map((r) => ({
         pid: r.pid,
@@ -1230,10 +1243,11 @@ function Inner({
   // --- UI ---
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-      style={{
+      role={embedded ? "region" : "dialog"}
+      aria-label={embedded ? (summaryScope === "match" ? "Résumé du match" : "Résumé de la manche") : undefined}
+      aria-modal={embedded ? undefined : true}
+      onClick={embedded ? undefined : onClose}
+      style={embedded ? { color: "#e7e7e7", minWidth: 0, width: "100%" } : {
         position: "fixed",
         inset: 0,
         zIndex: 1000,
@@ -1249,20 +1263,21 @@ function Inner({
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: "min(980px, 96vw)",
-          maxHeight: "92vh",
-          overflow: "auto",
+          width: embedded ? "100%" : "min(980px, 96vw)",
+          maxHeight: embedded ? undefined : "92vh",
+          overflow: embedded ? "hidden" : "auto",
+          boxSizing: "border-box",
           borderRadius: 14,
           background: "linear-gradient(180deg, #17181c, #101116)",
           border: "1px solid rgba(255,255,255,.08)",
-          boxShadow: "0 16px 44px rgba(0,0,0,.45)",
+          boxShadow: embedded ? "none" : "0 16px 44px rgba(0,0,0,.45)",
           fontSize: 12,
         }}
       >
         {/* Header */}
         <div
           style={{
-            position: "sticky",
+            position: embedded ? "relative" : "sticky",
             top: 0,
             zIndex: 1,
             background: "linear-gradient(180deg, #1a1b20, #13141a)",
@@ -1282,7 +1297,7 @@ function Inner({
               fontSize: 14,
             }}
           >
-            Résumé de la manche #{legNo}
+            {summaryScope === "match" ? "Résumé du match" : `Résumé de la manche #${legNo}`}
           </div>
           <div
             style={{
@@ -1291,16 +1306,16 @@ function Inner({
               marginLeft: 6,
             }}
           >
-            Manche terminée — {finishedLabel}
+            {summaryScope === "match" ? finishedLabel : `Manche terminée — ${finishedLabel}`}
           </div>
           <div style={{ flex: 1 }} />
-          <button
+          {!embedded && <button
             onClick={onClose}
             title="Fermer"
             style={btn("transparent", "#ddd", "#ffffff22")}
           >
             ✕
-          </button>
+          </button>}
         </div>
 
         {/* Corps */}
@@ -1358,7 +1373,7 @@ function Inner({
     const remainingRaw = typeof (r as any).remainingRaw === "number" && isFinite((r as any).remainingRaw) ? (r as any).remainingRaw : null;
     const remainingComputed = typeof r.remaining === "number" && isFinite(r.remaining) ? r.remaining : 0;
     const remainingForDisplay = remainingRaw !== null ? remainingRaw : remainingComputed;
-    const displayScore = isWinner ? 0 : Math.max(0, Math.round(remainingForDisplay));
+    const displayScore = embedded && summaryScope === "match" ? (remainingRaw === null ? "—" : Math.max(0, Math.round(remainingRaw))) : isWinner ? 0 : Math.max(0, Math.round(remainingForDisplay));
 
     return (
       <div key={r.pid} style={{ padding: "6px 8px", display: "grid", gridTemplateColumns: "26px 36px 1fr auto", alignItems: "center", gap: 8, borderBottom: "1px solid rgba(255,255,255,.06)", background: isWinner ? "radial-gradient(circle at 0% 0%, rgba(127,226,169,.28), transparent 55%)" : "transparent", boxShadow: isWinner ? "0 0 22px rgba(127,226,169,.35)" : "0 0 0 rgba(0,0,0,0)", transition: "background .18s, box-shadow .18s" }}>
@@ -1373,9 +1388,9 @@ function Inner({
           )}
 
           {/* Résumé en KPI */}
-          <Accordion title="Résumé de la manche" defaultOpen>
+          <Accordion title={summaryScope === "match" ? "Résumé du match" : "Résumé de la manche"} defaultOpen>
             <SummaryRows
-              winnerName={isTeamsSummary ? (teamRows.find((t:any) => t.isWinnerTeam)?.name || "Équipe gagnante") : nameOf(winnerId || "")}
+              winnerName={isTeamsSummary ? (teamRows.find((t:any) => t.isWinnerTeam)?.name || (embedded ? "—" : "Équipe gagnante")) : nameOf(winnerId || "")}
               minDartsRow={minDartsRow}
               bestAvgRow={bestAvgRow}
               bestVolRow={bestVolRow}
@@ -1670,8 +1685,8 @@ function Inner({
             </div>
           </Accordion>
 
-          {/* Actions */}
-          <div
+          {/* Actions : uniquement dans le véritable overlay de jeu */}
+          {!embedded && <div
             style={{
               display: "flex",
               gap: 6,
@@ -1704,7 +1719,7 @@ function Inner({
             >
               Fermer
             </button>
-          </div>
+          </div>}
         </div>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { X01RoundTable } from './X01RoundTable';
 import { createPortal } from 'react-dom';
 import type { X01ConfigV3, X01MatchStateV3, X01PlayerV3 } from '../types/x01v3';
 import {
@@ -650,69 +651,11 @@ export default function X01FloatingStats({
                   {w.first} : {names[win.playerId]} · {win.score}
                 </div>
               )}
-              <div className="xfs-table-scroll" tabIndex={0} role="region" aria-label={w.title}>
-                <table className={`xfs-visits ${duel ? 'duel' : ''}`}>
-                  <thead>
-                    <tr>
-                      {!duel && <th className="xfs-num">#</th>}
-                      {sides.map((s, i) => {
-                        const a = summaryFor(perSide[i]);
-                        return (
-                          <React.Fragment key={s.id}>
-                            {duel && i === 1 && <th className="xfs-num">#</th>}
-                            <th>
-                              <div className="xfs-side-head" style={sideAvatarStyle(s.id)}>
-                                <div className="xfs-side-head-avatar" aria-hidden="true" />
-                                <span className="xfs-name">{s.name}</span>
-                                <strong className="xfs-score">{leg?.remaining[s.id] ?? '—'}</strong>
-                                <small>
-                                  <span>{w.remaining}</span>
-                                  <span>{w.average}</span>
-                                  <b>
-                                    {fmt(a.avg, true)}
-                                    {a.estimated ? '*' : ''}
-                                  </b>
-                                </small>
-                              </div>
-                            </th>
-                          </React.Fragment>
-                        );
-                      })}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Array.from({ length }, (_, i) => (
-                      <tr key={i}>
-                        {!duel && <th className="xfs-num">{i + 1}</th>}
-                        {perSide.map((vs, j) => {
-                          const v = vs[i];
-                          return (
-                            <React.Fragment key={sides[j].id}>
-                              {duel && j === 1 && <th className="xfs-num">{i + 1}</th>}
-                              <td>
-                                {v ? (
-                                  <button
-                                    type="button"
-                                    className={`xfs-visit ${v.finish ? 'finish' : v.bust ? 'bust' : v.score >= 100 ? 'power' : ''}`}
-                                    aria-pressed={detail === v.id}
-                                    onClick={() => setDetail(detail === v.id ? null : v.id)}
-                                  >
-                                    {sides[j].members.length > 1 && <small>{names[v.playerId]}</small>}
-                                    <strong>{v.bust ? w.bust : v.score}</strong>
-                                    {v.finish && <small>FINISH</small>}
-                                  </button>
-                                ) : (
-                                  '—'
-                                )}
-                              </td>
-                            </React.Fragment>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <X01RoundTable
+                sides={sides.map((s,i)=>{const a=summaryFor(perSide[i]);return {...s,avatar:sideAvatar(s.id),remaining:leg?.remaining[s.id],average:fmt(a.avg,true)+(a.estimated?'*':'')};})}
+                perSide={perSide.map(vs=>vs.map(v=>({...v,playerName:names[v.playerId]})))}
+                labels={w} detail={detail} onSelect={id=>setDetail(detail===id?null:id)}
+              />
               {!length && <p className="xfs-empty">{w.empty}</p>}
               {activeDetail && (
                 <section className="xfs-detail">

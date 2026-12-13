@@ -22,3 +22,9 @@
   Cache-Control: no-store, no-cache, must-revalidate, max-age=0
 /account-deletion*
   Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/music-oauth.html
+  Cache-Control: no-store, max-age=0
+  Referrer-Policy: no-referrer
+/music-oauth-return.js
+  Cache-Control: no-store, max-age=0
