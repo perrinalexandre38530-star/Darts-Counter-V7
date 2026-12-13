@@ -1,7 +1,7 @@
-export type MusicProvider = 'mss'|'youtube'|'spotify'|'deezer'|'plexamp'|'tidal';
+export type MusicProvider = 'mss'|'youtube'|'deezer'|'plexamp'|'tidal';
 export type ExternalMusicProvider = Exclude<MusicProvider,'mss'>;
-export const MUSIC_PROVIDERS: MusicProvider[]=['mss','youtube','spotify','deezer','plexamp','tidal'];
-export const MUSIC_PROVIDER_NAMES: Record<MusicProvider,string>={mss:'MSS',youtube:'YouTube Music',spotify:'Spotify',deezer:'Deezer',plexamp:'Plexamp',tidal:'TIDAL'};
+export const MUSIC_PROVIDERS: MusicProvider[]=['mss','youtube','deezer','plexamp','tidal'];
+export const MUSIC_PROVIDER_NAMES: Record<MusicProvider,string>={mss:'MSS',youtube:'YouTube Music',deezer:'Deezer',plexamp:'Plexamp',tidal:'TIDAL'};
 export function parseMusicPlaylist(provider:ExternalMusicProvider,input:unknown):{url:string;embed:string}|null {
   if(typeof input!=='string')return null;
   try {
@@ -10,10 +10,6 @@ export function parseMusicPlaylist(provider:ExternalMusicProvider,input:unknown)
     if(provider==='youtube' && ['youtube.com','www.youtube.com','music.youtube.com','m.youtube.com','youtu.be'].includes(host)){
       const id=u.searchParams.get('list')||'';if(!/^[A-Za-z0-9_-]{2,150}$/.test(id))return null;
       return {url:`https://www.youtube.com/playlist?list=${id}`,embed:`https://www.youtube.com/embed/videoseries?list=${id}`};
-    }
-    if(provider==='spotify'&&host==='open.spotify.com'){
-      const id=u.pathname.match(/^\/(?:intl-[a-z]+\/)?(?:embed\/)?playlist\/([A-Za-z0-9]{22})\/?$/)?.[1];if(!id)return null;
-      return {url:`https://open.spotify.com/playlist/${id}`,embed:`https://open.spotify.com/embed/playlist/${id}`};
     }
     if(provider==='plexamp'&&host==='app.plex.tv'&&u.pathname==='/desktop/'&&!u.search){
       const match=u.hash.match(/^#!\/server\/([a-zA-Z0-9_-]{1,128})\/details\?key=%2Fplaylists%2F(\d+)$/i);if(!match)return null;

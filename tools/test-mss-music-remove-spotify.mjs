@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
+registerHooks({resolve(specifier,context,next){
+ if(specifier==='./navigationMusicCatalog')return {url:'data:text/javascript,export const NAVIGATION_MUSIC_TRACK_IDS=Object.freeze(["stadium_pulse","victory_circuit"]);',shortCircuit:true};
+ return next(['./plexMusic','./externalMusic'].includes(specifier)?specifier+'.ts':specifier,context);
+}});
+const {MUSIC_PROVIDERS,parseMusicPlaylist}=await import('../src/lib/externalMusic.ts');
+const m=await import('../src/lib/musicAccountPlaylists.ts');
+const audio=await import('../src/lib/audioPreferences.ts');
+const {onRequestGet}=await import('../functions/api/music/config.ts');
+assert.deepEqual(MUSIC_PROVIDERS,['mss','youtube','deezer','plexamp','tidal']);
+assert.equal(parseMusicPlaylist('spotify','https://open.spotify.com/playlist/'+'a'.repeat(22)),null);
+assert.ok(parseMusicPlaylist('youtube','https://www.youtube.com/playlist?list=PLabc'));
+assert.ok(parseMusicPlaylist('plexamp','https://app.plex.tv/desktop/#!/server/abc/details?key=%2Fplaylists%2F123'));
+let requests=0;globalThis.fetch=async()=>{requests++;throw new Error('unexpected network');};
+const env={MSS_MUSIC_SPOTIFY_PUBLIC:'true',MSS_MUSIC_SPOTIFY_PILOT:'true',MSS_MUSIC_SPOTIFY_CLIENT_ID:'a'.repeat(32),MSS_MUSIC_YOUTUBE_PUBLIC:'true',MSS_MUSIC_YOUTUBE_CLIENT_ID:'294491527201-test.apps.googleusercontent.com',MSS_MUSIC_TIDAL_PUBLIC:'true',MSS_MUSIC_TIDAL_CLIENT_ID:'b'.repeat(32)};
+const config=await (await onRequestGet({request:new Request('https://mss.example/api/music/config'),env})).json();
+assert.equal(config.providers.spotify,undefined);assert.equal(config.providers.youtube.clientId,env.MSS_MUSIC_YOUTUBE_CLIENT_ID);assert.equal(config.providers.plexamp.status,'ready');assert.equal(config.providers.tidal.clientId,env.MSS_MUSIC_TIDAL_CLIENT_ID);assert.equal(requests,0);
+m.setMusicAccountOwner('owner');assert.throws(()=>m.configureMusicClientId('spotify','a'.repeat(32)),/retiré/);await assert.rejects(m.connectMusicAccount('spotify','owner'),/indisponible/);await assert.rejects(m.listAccountPlaylists('spotify','token'),/retiré/);assert.equal(requests,0);
+const store=new Map();const win=new EventTarget();win.localStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};globalThis.window=win;
+audio.updateAudioPreferences({musicProvider:'spotify',externalPlaylists:{spotify:'https://open.spotify.com/playlist/'+'a'.repeat(22),youtube:'https://www.youtube.com/playlist?list=PLabc'},navigationVolume:0.42});
+assert.equal(audio.getAudioPreferences().musicProvider,'mss');assert.equal(audio.getAudioPreferences().externalPlaylists.spotify,undefined);assert.equal(audio.getAudioPreferences().externalPlaylists.youtube,'https://www.youtube.com/playlist?list=PLabc');assert.equal(audio.getAudioPreferences().navigationVolume,0.42);
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+for(const p of ['src/components/settings/AudioSettingsPanel.tsx','src/components/NavigationBackgroundMusic.tsx'])assert.match(read(p),/MUSIC_PROVIDERS\.(?:filter|map)/);
+assert.doesNotMatch(read('wrangler.toml'),/MSS_MUSIC_SPOTIFY_/);
+console.log('REMOVE SPOTIFY OK — UI registry, no API config or direct OAuth, old preferences fallback, other providers preserved');

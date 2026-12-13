@@ -821,14 +821,14 @@ export default function X01End({ go, params, store }: Props) {
     <header className="x01-end-match-header" data-mss-page-header="1">
       {headerTicker ? <img className="x01-end-header-ticker" src={headerTicker} alt="" aria-hidden="true" decoding="async" /> : null}
         <div className="x01-end-header-actions">
-          <BackDot onClick={() => go("stats", { tab: "history" })} size={36} title="Retour à la page précédente" color={THEME_ACCENT} glow="rgba(246,194,86,.55)" />
+          <BackDot onClick={() => go("stats", { tab: "history" })} size={36} title="Retour à la page précédente" color={THEME_ACCENT} glow={`color-mix(in srgb, ${THEME_ACCENT} 55%, transparent)`} />
           {shareMatchId ? (
             <BackDot
               onClick={handleShareMatch}
               size={36}
               title="Partager la partie"
               color={THEME_ACCENT}
-              glow="rgba(246,194,86,.55)"
+              glow={`color-mix(in srgb, ${THEME_ACCENT} 55%, transparent)`}
               icon={<ShareIcon width={18} height={18} focusable="false" />}
             />
           ) : null}

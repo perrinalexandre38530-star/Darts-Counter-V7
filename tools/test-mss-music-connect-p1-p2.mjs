@@ -24,7 +24,7 @@ globalThis.fetch=async(input,init)=>{
 };
 let data=await config();assert.equal(data.providers.youtube.status,'pending');assert.equal(data.providers.youtube.clientId,undefined);assert.equal(verifyCount,0);assert.equal(data.providers.plexamp.status,'ready');assert.equal(data.providers.deezer.status,'pending');
 data=await config('stranger');assert.equal(data.providers.youtube.status,'pending');
-data=await config('founder');assert.equal(data.providers.youtube.clientId,fakeId);assert.equal(data.providers.spotify.clientId,undefined);
+data=await config('founder');assert.equal(data.providers.youtube.clientId,fakeId);assert.equal(data.providers.spotify,undefined);
 data=await config(undefined,{MSS_MUSIC_YOUTUBE_PUBLIC:'true'});assert.equal(data.providers.youtube.clientId,fakeId);
 data=await config(undefined,{MSS_MUSIC_YOUTUBE_PUBLIC:'true',MSS_MUSIC_YOUTUBE_CLIENT_ID:'914999069307-test.apps.googleusercontent.com'});assert.equal(data.providers.youtube.status,'pending');
 data=await config(undefined,{MSS_MUSIC_YOUTUBE_CLIENT_ID:'',VITE_MUSIC_YOUTUBE_CLIENT_ID:fakeId,MSS_MUSIC_YOUTUBE_PUBLIC:'true'});assert.equal(data.providers.youtube.clientId,fakeId);

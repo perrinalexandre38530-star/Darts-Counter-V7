@@ -19,7 +19,7 @@ assert.equal(getMusicAccount('youtube','mss-a'),account);
 assert.equal(getMusicAccount('youtube','mss-b'),null);
 assert.ok(requests.every(([,authorization])=>authorization==='Bearer test-token'));
 assert.equal((await connectMusicAccount('youtube','mss-a',true)).playlists.length,2);
-assert.equal((await listAccountPlaylists('spotify','spotify-token')).length,2);
+const beforeRetired = requests.length; await assert.rejects(listAccountPlaylists('spotify','spotify-token'),/retiré/); assert.equal(requests.length,beforeRetired);
 disconnectMusicAccount('youtube','mss-a');
 assert.equal(getMusicAccount('youtube','mss-a'),null); assert.equal(revoked,false); // local disconnect must not revoke Google Drive grants
 await connectMusicAccount('youtube','mss-a');

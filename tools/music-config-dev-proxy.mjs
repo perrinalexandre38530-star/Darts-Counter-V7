@@ -29,11 +29,11 @@ export function musicConfigDevMiddleware(fetchImpl = globalThis.fetch) {
       }
       // Only relay the small public contract, never arbitrary upstream fields.
       const providers = {};
-      for (const key of ['youtube', 'spotify', 'tidal', 'plexamp', 'deezer']) {
+      for (const key of ['youtube', 'tidal', 'plexamp', 'deezer']) {
         const p = data.providers[key];
         if (!p || !['ready', 'pending'].includes(p.status)) continue;
         providers[key] = { status: p.status };
-        if (p.status === 'ready' && ['youtube','spotify','tidal'].includes(key) && typeof p.clientId === 'string') providers[key].clientId = p.clientId;
+        if (p.status === 'ready' && ['youtube','tidal'].includes(key) && typeof p.clientId === 'string') providers[key].clientId = p.clientId;
         if (p.status === 'pending' && ['approval_pending','pilot_sign_in','pilot_only','pilot_session_invalid','pilot_auth_unavailable','configuration_missing'].includes(p.reason)) providers[key].reason = p.reason;
       }
       return reply(200, { version: 1, providers });

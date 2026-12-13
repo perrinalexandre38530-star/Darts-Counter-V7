@@ -1,12 +1,11 @@
 // MSS Music Connect — independent of storage, backups and Google Drive OAuth.
 // This endpoint returns public OAuth application IDs only. Never return secrets.
-type Provider = 'youtube' | 'spotify' | 'tidal';
+type Provider = 'youtube' | 'tidal';
 type Env = Record<string, string | undefined>;
 const enabled = (v?: string) => v === 'true';
 const clean = (v?: string) => (v || '').trim();
 const patterns: Record<Provider, RegExp> = {
   youtube: /^294491527201-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/,
-  spotify: /^[a-fA-F0-9]{32}$/,
   tidal: /^[A-Za-z0-9_-]{16,128}$/,
 };
 type PilotIdentity = 'founder' | 'other' | 'pilot_sign_in' | 'pilot_session_invalid' | 'pilot_auth_unavailable';
@@ -84,7 +83,7 @@ export async function onRequestGet({ request, env }: { request: Request; env: En
     plexamp: { status: 'ready' }, deezer: { status: 'pending' },
   };
   // No pilot access based on browser flags or email supplied by the browser.
-  const keys = ['youtube', 'spotify', 'tidal'] as const;
+  const keys = ['youtube', 'tidal'] as const;
   const pilotRequested = keys.some(p => enabled(env[`MSS_MUSIC_${p.toUpperCase()}_PILOT`]) && !enabled(env[`MSS_MUSIC_${p.toUpperCase()}_PUBLIC`]));
   const diagnostic: { code?: string } = {};
   const identity = pilotRequested ? await pilotIdentity(request, env, diagnostic) : 'other';

@@ -1,8 +1,9 @@
 import { pickLegacyLocalizedText } from "../../i18n/legacyLocalizedText";
 import React from "react";
 import { MUSIC_PROVIDERS, parseMusicPlaylist, type ExternalMusicProvider } from "../../lib/externalMusic";
-import AppLogo from "../../assets/MSS_LOGO_OFFICIEL.jpg";
 import MusicAccountPlaylists from "./MusicAccountPlaylists";
+import MusicProviderIcon from "./MusicProviderIcon";
+import { MUSIC_PROVIDER_NAMES, type MusicProvider } from "../../lib/externalMusic";
 import SplashScreen from "../SplashScreen";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLang } from "../../contexts/LangContext";
@@ -35,6 +36,8 @@ export default function AudioSettingsPanel() {
   const { theme } = useTheme();
   const { lang } = useLang();
   const L = React.useCallback((fr: string, en: string, es: string) => pickLegacyLocalizedText(lang, fr, en, es), [lang]);
+  const [section,setSection]=React.useState<"accounts"|"music"|"effects"|"startup">("accounts");
+  const [providerTab,setProviderTab]=React.useState<MusicProvider>(()=>getAudioPreferences().musicProvider);
   const [prefs, setPrefs] = React.useState<AudioPreferences>(() => getAudioPreferences());
   const [introEnabled, setIntroEnabledState] = React.useState<boolean>(() => getStartupIntroEnabled());
   const [previewTrackId, setPreviewTrackId] = React.useState<NavigationMusicTrackId | null>(null);
@@ -149,6 +152,7 @@ export default function AudioSettingsPanel() {
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={enabled}
       style={{
         minWidth: 74,
         minHeight: 36,
@@ -198,27 +202,23 @@ export default function AudioSettingsPanel() {
   const enabledCount = prefs.enabledTrackIds.length;
 
   return (
-    <div>
+    <div style={{width:"100%",maxWidth:760,margin:"0 auto",boxSizing:"border-box"}}>
       <section style={{ ...sectionStyle, borderColor: prefs.masterEnabled ? `${theme.primary}66` : "rgba(255,95,110,.45)" }}>
-        {sectionTitle(
-          L("CONTRÔLE GÉNÉRAL", "MASTER CONTROL", "CONTROL GENERAL"),
-          L("Audio de l’application", "Application audio", "Audio de la aplicación"),
-          L("Coupe ou réactive en une seule fois les musiques, bruitages, clics et voix qui respectent le contrôle audio global.", "Mute or restore music, effects, clicks and voices that use the global audio control.", "Silencia o restaura música, efectos, clics y voces que usan el control global."),
-        )}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 9 }}>
-          <button type="button" onClick={() => patch({ masterEnabled: true })} style={{ minHeight: 50, borderRadius: 15, border: `1px solid ${prefs.masterEnabled ? theme.primary : theme.borderSoft}`, background: prefs.masterEnabled ? `${theme.primary}20` : INNER_BG, color: prefs.masterEnabled ? theme.primary : theme.textSoft, fontSize: 13, fontWeight: 1000, cursor: "pointer" }}>{L("SON ACTIVÉ", "SOUND ON", "SONIDO ACTIVADO")}</button>
-          <button type="button" onClick={() => patch({ masterEnabled: false })} style={{ minHeight: 50, borderRadius: 15, border: `1px solid ${!prefs.masterEnabled ? "rgba(255,100,115,.8)" : theme.borderSoft}`, background: !prefs.masterEnabled ? "rgba(255,70,90,.11)" : INNER_BG, color: !prefs.masterEnabled ? "#ff8190" : theme.textSoft, fontSize: 13, fontWeight: 1000, cursor: "pointer" }}>{L("TOUT COUPER", "MUTE ALL", "SILENCIAR TODO")}</button>
-        </div>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}><div><div style={{fontWeight:950,fontSize:15}}>{L("Audio de l’application","Application audio","Audio de la aplicación")}</div><small style={{color:theme.textSoft}}>{L("Contrôle général","Master control","Control general")}</small></div>{toggle(prefs.masterEnabled,()=>patch({masterEnabled:!prefs.masterEnabled}),L("SON ON","SOUND ON","SONIDO ON"),L("SON OFF","SOUND OFF","SONIDO OFF"))}</div>
       </section>
 
-      <section style={sectionStyle}>
+      <nav aria-label="Audio" style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:6,marginBottom:12}}>
+        {([['accounts','♫',L('Comptes','Accounts','Cuentas')],['music','≋',L('Ambiance','Ambience','Ambiente')],['effects','◉',L('Bruitages','Effects','Efectos')],['startup','▷',L('Intro','Intro','Inicio')]] as const).map(([id,icon,label])=><button key={id} type="button" aria-pressed={section===id} onClick={()=>{stopPreview();setSection(id);}} style={{minWidth:0,minHeight:52,borderRadius:13,border:`1px solid ${section===id?theme.primary:theme.borderSoft}`,background:section===id?`${theme.primary}18`:INNER_BG,color:section===id?theme.primary:theme.textSoft,cursor:'pointer',fontSize:10,fontWeight:850}}><span aria-hidden="true" style={{display:'block',fontSize:20}}>{icon}</span>{label}</button>)}
+      </nav>
+      {section==='accounts'&&<section style={sectionStyle}>
         {sectionTitle("COMPTES MUSICAUX", L("Source musicale", "Music source", "Fuente musical"), L("Connecte tes comptes et choisis leurs playlists directement dans MSS.", "Connect your accounts and choose playlists directly in MSS.", "Conecta tus cuentas y elige sus listas desde MSS."))}
-        <button type="button" onClick={()=>{stopPreview();patch({musicProvider:"mss"});}} style={{width:"100%",padding:10,color:prefs.musicProvider==="mss"?theme.primary:theme.text,background:INNER_BG,border:`1px solid ${theme.borderSoft}`,borderRadius:10}}><img src={AppLogo} alt="Multisports Scoring" style={{height:36,maxWidth:"85%",objectFit:"contain",verticalAlign:"middle"}}/> {prefs.musicProvider==="mss"?"✓":""}</button>
-        {MUSIC_PROVIDERS.filter(p=>p!=="mss").map(p=>{const provider=p as ExternalMusicProvider;return <MusicAccountPlaylists key={provider} provider={provider} selectedUrl={prefs.musicProvider===provider?prefs.externalPlaylists[provider]:undefined} onSelect={url=>{const parsed=parseMusicPlaylist(provider,url);if(!parsed)return;stopPreview();const current=getAudioPreferences();patch({musicProvider:provider,navigationMusicEnabled:true,externalPlaylists:{...current.externalPlaylists,[provider]:parsed.url}});}} onDisconnect={()=>{const current=getAudioPreferences();const externalPlaylists={...current.externalPlaylists};delete externalPlaylists[provider];patch({externalPlaylists,...(current.musicProvider===provider?{musicProvider:"mss" as const}:{})});}}/>;})}
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(64px,1fr))',gap:6,marginBottom:12}}>{MUSIC_PROVIDERS.map(provider=><button type="button" key={provider} aria-pressed={providerTab===provider} onClick={()=>setProviderTab(provider)} style={{display:'grid',placeItems:'center',gap:5,padding:8,minWidth:0,borderRadius:13,border:`1px solid ${providerTab===provider?theme.primary:theme.borderSoft}`,background:providerTab===provider?`${theme.primary}18`:INNER_BG,color:theme.text,fontSize:10,fontWeight:850}}><MusicProviderIcon provider={provider}/><span>{MUSIC_PROVIDER_NAMES[provider]}</span></button>)}</div>
+        {providerTab==='mss'&&<button type="button" onClick={()=>{stopPreview();patch({musicProvider:"mss"});}} style={{width:"100%",padding:10,color:prefs.musicProvider==="mss"?theme.primary:theme.text,background:INNER_BG,border:`1px solid ${theme.borderSoft}`,borderRadius:10}}>{L('Utiliser la musique MSS','Use MSS music','Usar música MSS')} {prefs.musicProvider==="mss"?"✓":""}</button>}
+        {MUSIC_PROVIDERS.filter(p=>p!=="mss"&&p===providerTab).map(p=>{const provider=p as ExternalMusicProvider;return <MusicAccountPlaylists key={provider} compact keyMode="settings" provider={provider} selectedUrl={prefs.musicProvider===provider?prefs.externalPlaylists[provider]:undefined} onSelect={url=>{const parsed=parseMusicPlaylist(provider,url);if(!parsed)return;stopPreview();const current=getAudioPreferences();patch({musicProvider:provider,navigationMusicEnabled:true,externalPlaylists:{...current.externalPlaylists,[provider]:parsed.url}});}} onDisconnect={()=>{const current=getAudioPreferences();const externalPlaylists={...current.externalPlaylists};delete externalPlaylists[provider];patch({externalPlaylists,...(current.musicProvider===provider?{musicProvider:"mss" as const}:{})});}}/>;})}
         <div style={{fontSize:11,color:theme.textSoft}}>{L("Les comptes restent connectés pendant la session MSS. Lecture via le lecteur officiel selon les droits du service.","Accounts stay connected during the MSS session. Playback depends on official service permissions.","Las cuentas permanecen conectadas durante la sesión MSS. La reproducción depende de los permisos del servicio.")}</div>
-      </section>
+      </section>}
 
-      <section style={sectionStyle}>
+      {section==='music'&&<section style={sectionStyle}>
         {sectionTitle(
           L("AMBIANCE", "AMBIENCE", "AMBIENTE"),
           L("Musique de navigation", "Navigation music", "Música de navegación"),
@@ -300,9 +300,9 @@ export default function AudioSettingsPanel() {
         <div style={{ marginTop: 4, borderRadius: 12, border: `1px solid ${theme.borderSoft}`, background: "rgba(0,0,0,.18)", padding: 9, color: theme.textSoft, fontSize: 9.5, lineHeight: 1.45 }}>
           {L("Comportement conservé : continuité entre les pages, pause pendant une vidéo audible, arrêt et remise à zéro sur les écrans PLAY, puis nouvelle session au retour.", "Preserved behavior: continuous across pages, paused for audible video, stopped and reset on PLAY screens, then restarted on return.", "Comportamiento conservado: continuidad entre páginas, pausa con vídeo audible, parada y reinicio en PLAY y nueva sesión al volver.")}
         </div>
-      </section>
+      </section>}
 
-      <section style={sectionStyle}>
+      {section==='effects'&&<section style={sectionStyle}>
         {sectionTitle(
           L("PARTIES", "GAMEPLAY", "PARTIDAS"),
           L("Sons et bruitages de jeu", "Game sounds and effects", "Sonidos y efectos de juego"),
@@ -314,9 +314,9 @@ export default function AudioSettingsPanel() {
         {rangeRow(L("Volume général des bruitages", "Global effects volume", "Volumen general de efectos"), prefs.gameplaySfxVolume, (gameplaySfxVolume) => patch({ gameplaySfxVolume }), !prefs.gameplaySfxEnabled || !prefs.masterEnabled)}
         {toggleRow(L("Clics et confirmations des menus", "Menu clicks and confirmations", "Clics y confirmaciones de menús"), L("Sons courts de navigation, validation et boutons compatibles.", "Short navigation, validation and compatible button sounds.", "Sonidos cortos de navegación, validación y botones compatibles."), prefs.uiSfxEnabled, () => patch({ uiSfxEnabled: !prefs.uiSfxEnabled }))}
         {rangeRow(L("Volume des menus", "Menu volume", "Volumen de menús"), prefs.uiSfxVolume, (uiSfxVolume) => patch({ uiSfxVolume }), !prefs.uiSfxEnabled || !prefs.masterEnabled)}
-      </section>
+      </section>}
 
-      <section style={sectionStyle}>
+      {section==='startup'&&<section style={sectionStyle}>
         {sectionTitle(
           L("DÉMARRAGE", "STARTUP", "INICIO"),
           L("Intro animée", "Animated intro", "Intro animada"),
@@ -330,9 +330,9 @@ export default function AudioSettingsPanel() {
           <button type="button" onClick={() => setIntro(true)} style={{ minHeight: 44, borderRadius: 14, border: `1px solid ${introEnabled ? theme.primary : theme.borderSoft}`, background: introEnabled ? `${theme.primary}20` : INNER_BG, color: introEnabled ? theme.primary : theme.textSoft, fontWeight: 1000, cursor: "pointer" }}>ON</button>
           <button type="button" onClick={() => setIntro(false)} style={{ minHeight: 44, borderRadius: 14, border: `1px solid ${!introEnabled ? "rgba(255,100,115,.75)" : theme.borderSoft}`, background: !introEnabled ? "rgba(255,70,90,.1)" : INNER_BG, color: !introEnabled ? "#ff8190" : theme.textSoft, fontWeight: 1000, cursor: "pointer" }}>OFF</button>
         </div>
-      </section>
+      </section>}
 
-      <button
+      {section==='startup'&&<button
         type="button"
         onClick={() => {
           stopPreview();
@@ -344,7 +344,7 @@ export default function AudioSettingsPanel() {
         style={{ width: "100%", minHeight: 44, borderRadius: 14, border: `1px solid ${theme.borderSoft}`, background: "rgba(255,255,255,.025)", color: theme.textSoft, fontSize: 10.5, fontWeight: 1000, cursor: "pointer" }}
       >
         {L("RÉTABLIR LES RÉGLAGES AUDIO PAR DÉFAUT", "RESTORE DEFAULT AUDIO SETTINGS", "RESTAURAR AJUSTES DE AUDIO")}
-      </button>
+      </button>}
 
       <div style={{ height: 8 }} />
     </div>

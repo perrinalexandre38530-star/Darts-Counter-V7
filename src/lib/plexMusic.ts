@@ -3,7 +3,9 @@ export type PlexSource = { id: string; name: string; base: string; token: string
 export type PlexPlaylist = { id: string; name: string; url: string; serverId: string; smart: boolean; trackCount?: number };
 export type PlexServerInfo = { id: string; name: string; count: number; status: 'ready'|'empty'|'unavailable' };
 export type PlexHomeProfile = { id: string; uuid?: string; name: string; protected: boolean; admin: boolean };
-export type PlexTrack = { name: string; key: string };
+export type PlexTrack = { name: string; key: string; title?: string; artist?: string; album?: string; duration?: number; metadataKey?: string; albumArt?: string; artistArt?: string; codec?: string; container?: string };
+const safeMetadataKey=(key:unknown):key is string=>typeof key==='string'&&/^\/library\/metadata\/\d+$/.test(key);
+const safeArtworkKey=(key:unknown):key is string=>typeof key==='string'&&/^\/library\/metadata\/\d+\/(?:thumb|art)(?:\/\d+)?$/.test(key);
 const product = 'Multisports Scoring';
 let clientId = '';
 function client() {
@@ -147,18 +149,43 @@ export async function plexTracks(source:PlexSource,id:string,signal:AbortSignal)
   if(!/^\d+$/.test(id))throw new Error('Playlist Plex invalide.');const result:PlexTrack[]=[];
   for(const t of await mediaPages(source,'/playlists/'+id+'/items',signal)){
     const key=t.Media?.[0]?.Part?.[0]?.key;
-    if(t.type==='track'&&safeTrackKey(key))result.push({name:[t.grandparentTitle,t.title].filter(Boolean).join(' — '),key});
+    if(t.type==='track'&&safeTrackKey(key)){
+      const metadataKey=safeMetadataKey(t.key)?t.key:/^\d+$/.test(String(t.ratingKey||''))?'/library/metadata/'+t.ratingKey:undefined;
+      const albumArt=[t.parentThumb,t.thumb].find(safeArtworkKey)||(/^\d+$/.test(String(t.parentRatingKey||''))?'/library/metadata/'+t.parentRatingKey+'/thumb':undefined),artistArt=[t.grandparentThumb,t.grandparentArt].find(safeArtworkKey)||(/^\d+$/.test(String(t.grandparentRatingKey||''))?'/library/metadata/'+t.grandparentRatingKey+'/thumb':undefined);
+      result.push({name:[t.grandparentTitle,t.title].filter(Boolean).join(' — '),key,title:String(t.title||'Piste Plex'),artist:String(t.grandparentTitle||''),album:String(t.parentTitle||''),duration:Number(t.duration)||undefined,metadataKey,albumArt,artistArt,codec:String(t.Media?.[0]?.audioCodec||''),container:String(t.Media?.[0]?.container||'')});
+    }
   }
   return result;
 }
-export async function plexTrackBlob(source:PlexSource,track:PlexTrack,signal:AbortSignal) {
+export function plexTranscodePath(track:PlexTrack) {
+  if(!safeMetadataKey(track.metadataKey))throw new Error('Métadonnées Plex manquantes pour la conversion.');
+  const params=new URLSearchParams({path:track.metadataKey,mediaIndex:'0',partIndex:'0',protocol:'http',directPlay:'0',directStream:'0',musicBitrate:'192',audioCodec:'mp3',container:'mp3','X-Plex-Client-Profile-Extra':'add-transcode-target(type=musicProfile&context=streaming&protocol=http&container=mp3&audioCodec=mp3)'});
+  return '/music/:/transcode/universal/start.mp3?'+params;
+}
+export function plexAudioMime(track:PlexTrack):string {
+  const c=(track.container||track.key.split('.').pop()||'').toLowerCase();
+  return ({mp3:'audio/mpeg',flac:'audio/flac',m4a:'audio/mp4',mp4:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',opus:'audio/ogg',wav:'audio/wav',aiff:'audio/aiff',aif:'audio/aiff',wma:'audio/x-ms-wma'} as Record<string,string>)[c]||'';
+}
+export async function plexArtworkBlob(source:PlexSource,key:string,signal:AbortSignal) {
+  if(safePlexBase(source.base)!==source.base||!safeArtworkKey(key))throw new Error('Image Plex invalide.');
+  const r=await fetch(source.base+key,{headers:{...headers(source.token),Accept:'image/*'},signal,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+  const mime=(r.headers.get('Content-Type')||'').split(';')[0].toLowerCase();
+  if(!r.ok||!['image/jpeg','image/png','image/webp','image/gif'].includes(mime)){await r.body?.cancel();throw new Error('Image Plex indisponible.');}
+  return readMediaBlob(r,mime,8*1024*1024);
+}
+async function readMediaBlob(r:Response,mime:string,max:number) {
+  if(!r.body)throw new Error('Réponse Plex vide.');
+  if(Number(r.headers.get('Content-Length'))>max){await r.body.cancel();throw new Error('Fichier Plex trop volumineux.');}
+  const reader=r.body.getReader(), chunks:ArrayBuffer[]=[];let size=0;
+  try {while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw new Error('Fichier Plex trop volumineux.');}chunks.push(new Uint8Array(value).buffer);}}finally{reader.releaseLock();}
+  return new Blob(chunks,{type:mime});
+}
+export async function plexTrackBlob(source:PlexSource,track:PlexTrack,signal:AbortSignal,transcode=false) {
   if(safePlexBase(source.base)!==source.base||!safeTrackKey(track.key))throw new Error('Piste Plex invalide.');
-  const r=await fetch(source.base+track.key,{headers:headers(source.token),signal,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+  const r=await fetch(source.base+(transcode?plexTranscodePath(track):track.key),{headers:{...headers(source.token),Accept:transcode?'audio/mpeg':'audio/*, application/octet-stream'},signal,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
   if(!r.ok||!r.body)throw new Error(`Lecture Plex : HTTP ${r.status}`);
   const mime=(r.headers.get('Content-Type')||'application/octet-stream').split(';')[0].trim().toLowerCase();
   if(!mime.startsWith('audio/')&&!['application/octet-stream','application/ogg','video/mp4'].includes(mime)){await r.body.cancel();throw new Error('Format audio Plex non reconnu.');}
-  const max=64*1024*1024; if(Number(r.headers.get('Content-Length'))>max){await r.body.cancel();throw new Error('Piste trop volumineuse (64 Mo maximum).');}
-  const reader=r.body.getReader(), chunks:ArrayBuffer[]=[];let size=0;
-  try {while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw new Error('Piste trop volumineuse (64 Mo maximum).');}chunks.push(new Uint8Array(value).buffer);}}finally{reader.releaseLock();}
-  return new Blob(chunks,{type:r.headers.get('Content-Type')||'application/octet-stream'});
+  const outputMime=mime==='application/octet-stream'?(transcode?'audio/mpeg':plexAudioMime(track)||mime):mime;
+  return readMediaBlob(r,outputMime,64*1024*1024);
 }

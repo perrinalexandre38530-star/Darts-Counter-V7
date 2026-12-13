@@ -44,7 +44,7 @@ import {
 type NavigationMusicZone = "navigation" | null;
 
 type NowPlayingBanner = {
-  trackId: NavigationMusicTrackId;
+  trackId?: NavigationMusicTrackId;
   title: string;
 };
 
@@ -116,8 +116,13 @@ export default function NavigationBackgroundMusic({
   const zone = navigationMusicZoneForRoute(route, gameplayActive || (route === "training_mode" && trainingPlayActive));
   const [prefs, setPrefs] = React.useState<AudioPreferences>(() => getAudioPreferences());
   const [musicPanelOpen,setMusicPanelOpen]=React.useState(false);
+  const [playerEngaged,setPlayerEngaged]=React.useState(false);
+  const playerPanel=React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(()=>{if(playerPanel.current)playerPanel.current.scrollTop=0;},[musicPanelOpen]);
+  const [externalFocus,setExternalFocus]=React.useState(isAwenaAudioFocusActive());
+  React.useEffect(()=>{const f=(e:Event)=>setExternalFocus(!!(e as CustomEvent<AwenaAudioFocusDetail>).detail?.active);window.addEventListener(AWENA_AUDIO_FOCUS_EVENT,f);return()=>window.removeEventListener(AWENA_AUDIO_FOCUS_EVENT,f);},[]);
   const [selectedProvider,setSelectedProvider]=React.useState<MusicProvider|null>(null);
-  React.useEffect(()=>{setMusicPanelOpen(false);setSelectedProvider(null);},[route]);
+  React.useEffect(()=>{setMusicPanelOpen(false);setPlayerEngaged(false);setSelectedProvider(null);},[route]);
   const [musicPageVisible,setMusicPageVisible]=React.useState(()=>typeof document!=="undefined"&&document.visibilityState==="visible");
   React.useEffect(()=>{
     const onVisibility=()=>setMusicPageVisible(document.visibilityState==="visible");
@@ -199,13 +204,11 @@ export default function NavigationBackgroundMusic({
     }
   }, []);
 
-  const showNowPlayingBanner = React.useCallback((trackId: NavigationMusicTrackId) => {
+  const showTrackTitle = React.useCallback((title:string,trackId?:NavigationMusicTrackId) => {
     if (typeof window === "undefined") return;
-    const track = getNavigationMusicTrack(trackId);
-    if (!track) return;
 
     clearNowPlayingTimers();
-    setNowPlaying({ trackId, title: track.name });
+    setNowPlaying({ trackId, title });
     setNowPlayingVisible(false);
     nowPlayingShowRafRef.current = window.requestAnimationFrame(() => {
       nowPlayingShowRafRef.current = window.requestAnimationFrame(() => {
@@ -222,6 +225,8 @@ export default function NavigationBackgroundMusic({
       setNowPlaying(null);
     }, 4700);
   }, [clearNowPlayingTimers]);
+
+  const showNowPlayingBanner=React.useCallback((trackId:NavigationMusicTrackId)=>{const track=getNavigationMusicTrack(trackId);if(track)showTrackTitle(track.name,trackId);},[showTrackTitle]);
 
   const getTargetVolume = React.useCallback((settings = prefsRef.current) => {
     const base = Math.max(0, Math.min(1, settings.navigationVolume));
@@ -682,9 +687,11 @@ export default function NavigationBackgroundMusic({
 
   const external = prefs.musicProvider === "mss" ? null : parseMusicPlaylist(prefs.musicProvider,prefs.externalPlaylists[prefs.musicProvider]);
   const audioOn = !muted && prefs.masterEnabled && prefs.navigationMusicEnabled;
-  // Closing or muting the player removes the embedded media entirely.
+  // Closing the expanded UI keeps an engaged player mounted. Explicit stop, mute,
+  // route departure and authorization loss still remove playback.
   const authorizedExternal = musicAuth.ready && prefs.musicProvider!=='mss' && prefs.musicProvider!=='deezer' && !!external && !!getMusicAccount(prefs.musicProvider,musicAuth.userId||null)?.playlists.some(item=>item.url===external.url);
-  const showExternal = route === "tournament_view" && !!headerDock && !!zone && audioOn && musicPanelOpen && authorizedExternal && musicPageVisible;
+  const showExternal = route === "tournament_view" && !!headerDock && !!zone && audioOn && playerEngaged && authorizedExternal && (prefs.musicProvider==='plexamp'||musicPageVisible);
+  React.useEffect(()=>{if(!authorizedExternal||!audioOn)setPlayerEngaged(false);},[authorizedExternal,audioOn]);
   const activePlaylist = authorizedExternal && prefs.musicProvider!=="mss" && prefs.musicProvider!=="deezer" ? getMusicAccount(prefs.musicProvider,musicAuth.userId||null)?.playlists.find(item=>item.url===external?.url) : undefined;
 
 
@@ -695,15 +702,17 @@ export default function NavigationBackgroundMusic({
   const text = theme.text ?? "#ffffff";
 
   return (<>
-    {zone && route==="tournament_view" && headerDock ? <button type="button" aria-label="Audio" title="Audio" aria-expanded={musicPanelOpen} onClick={()=>{if(!musicPanelOpen)setSelectedProvider(prefs.musicProvider);setMusicPanelOpen(v=>!v);}} style={{position:"fixed",zIndex:30041,top:headerDock?.top??"calc(env(safe-area-inset-top, 0px) + 44px)",right:headerDock?.right??8,width:40,height:40,borderRadius:"50%",color:text,background:panel,border:`1px solid ${accent}88`,fontSize:20,cursor:"pointer"}}>{muted?"🔇":"🔊"}</button>:null}
-    {zone && route==="tournament_view" && headerDock && musicPanelOpen ? <section aria-label="Music player" style={{position:"fixed",zIndex:30049,right:8,top:headerDock ? headerDock.top+44 : "calc(env(safe-area-inset-top, 0px) + 84px)",width:"min(440px, calc(100vw - 16px))",boxSizing:"border-box",maxHeight:`max(0px, calc(100dvh - ${headerDock.top+44}px - 88px - env(safe-area-inset-bottom, 0px)))`,overflowY:"auto",overscrollBehavior:"contain",padding:10,borderRadius:14,background:panel,color:text,border:`1px solid ${accent}88`,boxShadow:"0 8px 24px #0008"}}>
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><button type="button" onClick={()=>setMuted(!muted)} aria-label={muted?L("Rétablir le son","Unmute","Activar sonido"):L("Couper le son","Mute","Silenciar")} style={{minWidth:36,minHeight:32}}>{muted?"🔇":"🔊"}</button><strong>{L("Musique","Music","Música")}</strong><button type="button" onClick={()=>setMusicPanelOpen(false)} aria-label={L("Fermer et arrêter la lecture externe","Close and stop external playback","Cerrar y detener reproducción externa")} style={{minWidth:36,minHeight:32}}>×</button></div>
-      <div style={{display:"flex",justifyContent:"space-around",flexWrap:"wrap",gap:4,margin:"10px 0"}}>{MUSIC_PROVIDERS.map(provider=><button key={provider} type="button" aria-label={MUSIC_PROVIDER_NAMES[provider]} aria-pressed={selectedProvider===provider} title={MUSIC_PROVIDER_NAMES[provider]} onClick={()=>{setSelectedProvider(provider);if(provider==='mss')updateAudioPreferences({musicProvider:'mss',navigationMusicEnabled:true});}} style={{padding:5,borderRadius:10,background:'transparent',border:`1px solid ${selectedProvider===provider?accent:'transparent'}`}}><MusicProviderIcon provider={provider}/></button>)}</div>
-      {selectedProvider&&selectedProvider!=='mss'&&<MusicAccountPlaylists compact key={selectedProvider} provider={selectedProvider} selectedUrl={prefs.musicProvider===selectedProvider?prefs.externalPlaylists[selectedProvider]:undefined} onSelect={url=>{const parsed=parseMusicPlaylist(selectedProvider,url);if(parsed){setMuted(false);updateAudioPreferences({musicProvider:selectedProvider,navigationMusicEnabled:true,externalPlaylists:{...getAudioPreferences().externalPlaylists,[selectedProvider]:parsed.url}});}}} onDisconnect={()=>{const current=getAudioPreferences();const externalPlaylists={...current.externalPlaylists};delete externalPlaylists[selectedProvider];updateAudioPreferences({externalPlaylists,...(current.musicProvider===selectedProvider?{musicProvider:'mss' as const}:{})});}}/>}
-      {showExternal&&selectedProvider===prefs.musicProvider&&prefs.musicProvider==="plexamp"&&external?<PlexMusicPlayer owner={musicAuth.userId||null} url={external.url} volume={prefs.navigationVolume}/>:null}
-      {showExternal&&selectedProvider===prefs.musicProvider&&prefs.musicProvider!=="mss"&&prefs.musicProvider!=="plexamp"&&external?<ExternalPlaylistPlayer key={external.url} provider={prefs.musicProvider} url={external.url} name={activePlaylist?.name} accent={accent}/>:null}
-      {selectedProvider===prefs.musicProvider&&selectedProvider!=='mss'&&authorizedExternal&&!audioOn&&<small role="status">{L('Son désactivé : réactive le son pour afficher le lecteur.','Sound off: enable sound to display the player.','Sonido desactivado: activa el sonido para mostrar el reproductor.')}</small>}
-      {selectedProvider==='mss'&&<small>{nowPlaying?.title||L('Playlist intégrée','Built-in playlist','Lista integrada')}</small>}
+    {zone && route==="tournament_view" && headerDock ? <button type="button" aria-label="Audio" title="Audio" aria-expanded={musicPanelOpen} onClick={()=>{if(!musicPanelOpen){setSelectedProvider(prefs.musicProvider);if(authorizedExternal&&audioOn)setPlayerEngaged(true);}setMusicPanelOpen(v=>!v);}} style={{position:"fixed",zIndex:30041,top:headerDock.top,right:headerDock.right,width:40,height:40,borderRadius:"50%",color:text,background:panel,border:`1px solid ${accent}88`,fontSize:20,cursor:"pointer"}}>{muted?"🔇":"♫"}</button>:null}
+    {zone && route==="tournament_view" && headerDock && (musicPanelOpen||showExternal) ? <section aria-label="Music player" style={{position:"fixed",zIndex:30049,right:8,top:`min(${headerDock.top+44}px, max(8px, calc(100dvh - 350px)))`,width:musicPanelOpen?"min(390px, calc(100vw - 16px))":"min(268px, calc(100vw - 16px))",boxSizing:"border-box",maxHeight:`max(0px, calc(100dvh - min(${headerDock.top+44}px, max(8px, calc(100dvh - 350px))) - 88px - env(safe-area-inset-bottom, 0px)))`,display:"flex",flexDirection:"column",overflow:"hidden",padding:8,borderRadius:18,background:"#111520",color:text,border:`1px solid ${accent}55`,boxShadow:"0 12px 32px #000b"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:6,marginBottom:6,flexShrink:0}}><button type="button" onClick={()=>{if(muted&&authorizedExternal)setPlayerEngaged(true);setMuted(!muted);}} aria-label={muted?L("Rétablir le son","Unmute","Activar sonido"):L("Couper le son","Mute","Silenciar")} style={{minWidth:36,minHeight:32}}>{muted?"🔇":"🔊"}</button><strong style={{fontSize:12,letterSpacing:1}}>{L("MUSIQUE","MUSIC","MÚSICA")}</strong><div style={{display:'flex',gap:4}}>{showExternal&&<button type="button" onClick={()=>{setPlayerEngaged(false);setMusicPanelOpen(false);}} aria-label={L('Arrêter la lecture','Stop playback','Detener reproducción')} title={L('Arrêter','Stop','Detener')} style={{minWidth:34,minHeight:32}}>■</button>}<button type="button" onClick={()=>{if(!musicPanelOpen)setSelectedProvider(prefs.musicProvider);setMusicPanelOpen(v=>!v);}} aria-label={musicPanelOpen?L("Réduire le lecteur","Minimize player","Minimizar reproductor"):L("Agrandir le lecteur","Expand player","Ampliar reproductor")} style={{minWidth:34,minHeight:32}}>{musicPanelOpen?'−':'⤢'}</button></div></div>
+      <div ref={playerPanel} style={{minHeight:0,overflowY:"auto",overscrollBehavior:"contain"}}>
+      {showExternal&&prefs.musicProvider==="plexamp"&&external?<PlexMusicPlayer key={external.url} owner={musicAuth.userId||null} url={external.url} volume={prefs.navigationVolume} minimized={!musicPanelOpen} paused={externalFocus} onTrack={showTrackTitle}/>:null}
+      {showExternal&&prefs.musicProvider!=="mss"&&prefs.musicProvider!=="plexamp"&&external?<ExternalPlaylistPlayer key={external.url} provider={prefs.musicProvider} url={external.url} name={activePlaylist?.name} accent={accent} minimized={!musicPanelOpen} owner={musicAuth.userId||null} onTrack={showTrackTitle}/>:null}
+      {musicPanelOpen&&<div style={{display:"flex",justifyContent:"space-around",flexWrap:"wrap",gap:4,margin:"6px 0"}}>{MUSIC_PROVIDERS.map(provider=><button key={provider} type="button" aria-label={MUSIC_PROVIDER_NAMES[provider]} aria-pressed={selectedProvider===provider} title={MUSIC_PROVIDER_NAMES[provider]} onClick={()=>{setSelectedProvider(provider);if(provider==='mss'){setPlayerEngaged(false);updateAudioPreferences({musicProvider:'mss',navigationMusicEnabled:true});}}} style={{padding:7,borderRadius:12,background:selectedProvider===provider?`${accent}15`:'transparent',border:`1px solid ${selectedProvider===provider?accent:'transparent'}`}}><MusicProviderIcon provider={provider}/></button>)}</div>}
+      {musicPanelOpen&&selectedProvider&&selectedProvider!=='mss'&&<MusicAccountPlaylists compact key={selectedProvider} provider={selectedProvider} selectedUrl={prefs.musicProvider===selectedProvider?prefs.externalPlaylists[selectedProvider]:undefined} onSelect={url=>{const parsed=parseMusicPlaylist(selectedProvider,url);if(parsed){setMuted(false);setPlayerEngaged(true);updateAudioPreferences({masterEnabled:true,musicProvider:selectedProvider,navigationMusicEnabled:true,externalPlaylists:{...getAudioPreferences().externalPlaylists,[selectedProvider]:parsed.url}});}}} onDisconnect={()=>{const current=getAudioPreferences();const externalPlaylists={...current.externalPlaylists};delete externalPlaylists[selectedProvider];updateAudioPreferences({externalPlaylists,...(current.musicProvider===selectedProvider?{musicProvider:'mss' as const}:{})});}}/>}
+      {musicPanelOpen&&selectedProvider===prefs.musicProvider&&selectedProvider!=='mss'&&authorizedExternal&&!audioOn&&<small role="status">{L('Son désactivé : réactive le son pour afficher le lecteur.','Sound off: enable sound to display the player.','Sonido desactivado: activa el sonido para mostrar el reproductor.')}</small>}
+      {musicPanelOpen&&selectedProvider==='mss'&&<small>{nowPlaying?.title||L('Playlist intégrée','Built-in playlist','Lista integrada')}</small>}
+      </div>
     </section>:null}
     {nowPlaying ? <div
       aria-live="polite"

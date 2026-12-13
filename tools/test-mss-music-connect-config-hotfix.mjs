@@ -13,7 +13,7 @@ assert.equal((await call()).providers.youtube.reason,'pilot_sign_in');
 assert.equal((await call('stranger')).providers.youtube.reason,'pilot_only');
 assert.equal((await call('founder')).providers.youtube.clientId,id);
 assert.equal((await call('founder',{MSS_MUSIC_YOUTUBE_CLIENT_ID:''})).providers.youtube.reason,'configuration_missing');
-assert.equal((await call()).providers.spotify.reason,'approval_pending');
+assert.equal((await call()).providers.spotify,undefined);
 let upstreamCalls=0;
 const handler=musicConfigDevMiddleware(async(url,init)=>{
   upstreamCalls++;assert.equal(url,MUSIC_CONFIG_UPSTREAM);assert.equal(init.redirect,'error');assert.equal(init.credentials,'omit');assert.equal(init.headers.Authorization,'Bearer founder');assert.equal(init.headers.cookie,undefined);assert.equal(init.headers.origin,undefined);
@@ -22,7 +22,7 @@ const handler=musicConfigDevMiddleware(async(url,init)=>{
 async function invoke(fn,url='/api/music/config',method='GET',headers={authorization:'Bearer founder',cookie:'no',origin:'https://untrusted.test'}){
   const out={headers:{},next:false};await fn({url,method,headers},{setHeader(k,v){out.headers[k]=v;},set statusCode(v){out.status=v;},end(v){out.body=JSON.parse(v);}},()=>{out.next=true;});return out;
 }
-let res=await invoke(handler);assert.equal(res.status,200);assert.equal(res.body.providers.youtube.clientId,id);assert.equal(res.body.providers.spotify.reason,'approval_pending');assert.doesNotMatch(JSON.stringify(res.body),/never-forward/);assert.match(res.headers['cache-control'],/no-store/);
+let res=await invoke(handler);assert.equal(res.status,200);assert.equal(res.body.providers.youtube.clientId,id);assert.equal(res.body.providers.spotify,undefined);assert.doesNotMatch(JSON.stringify(res.body),/never-forward/);assert.match(res.headers['cache-control'],/no-store/);
 assert.equal((await invoke(handler,'/api/music/config-other')).next,true);assert.equal((await invoke(handler,'/api/storage')).next,true);assert.equal((await invoke(handler,'/api/music/config','POST')).status,405);assert.equal(upstreamCalls,1);
 assert.equal((await invoke(musicConfigDevMiddleware(async()=>new Response('<html>Vite</html>')))).status,502);
 assert.equal((await invoke(musicConfigDevMiddleware(async()=>{throw new Error('offline');}))).status,502);

@@ -19,10 +19,10 @@ globalThis.fetch=async (input,init)=>{count++;assert.equal(init.headers.Authoriz
 assert.equal((await listAccountPlaylists('youtube','mock')).length,2);assert.equal(count,2);
 globalThis.fetch=async()=>new Response(JSON.stringify({items:[],nextPageToken:'repeat'}));await assert.rejects(listAccountPlaylists('youtube','mock'),/répétée/);
 globalThis.fetch=async()=>new Response(JSON.stringify({error:'invalid'}));await assert.rejects(listAccountPlaylists('youtube','mock'),/inattendue/);
-globalThis.fetch=async()=>new Response(JSON.stringify({items:[],next:'next'}));await assert.rejects(listAccountPlaylists('spotify','mock'),/incomplète/);
+globalThis.fetch=async()=>new Response(JSON.stringify({items:[],next:'next'}));await assert.rejects(listAccountPlaylists('spotify','mock'),/retiré/);
 assert.equal(parseMusicPlaylist('youtube','https://evil.example/playlist?list=PL1'),null);
 assert.equal(parseMusicPlaylist('youtube','https://www.youtube.com/playlist?list=PL1').embed,'https://www.youtube.com/embed/videoseries?list=PL1');
 const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const player=read('src/components/settings/ExternalPlaylistPlayer.tsx');assert.match(player,/IntersectionObserver/);assert.match(player,/strict-origin-when-cross-origin/);assert.match(player,/href=\{parsed.url\}/);assert.doesNotMatch(player,/autoplay=1/);
-const nav=read('src/components/NavigationBackgroundMusic.tsx');assert.match(nav,/musicPanelOpen && authorizedExternal/);assert.match(nav,/visibilitychange/);assert.match(nav,/<MusicAccountPlaylists compact/);assert.match(nav,/<ExternalPlaylistPlayer/);
+const nav=read('src/components/NavigationBackgroundMusic.tsx');assert.match(nav,/playerEngaged && authorizedExternal/);assert.match(nav,/minimized=\{!musicPanelOpen\}/);assert.match(nav,/visibilitychange/);assert.match(nav,/<MusicAccountPlaylists compact/);assert.match(nav,/<ExternalPlaylistPlayer/);
 console.log('MSS Music Connect P3/P4 OK — search, sort, pages, API pagination, official player and lifecycle contracts');

@@ -1,12 +1,12 @@
 import { plexGrant, plexLibrary, plexTracks, plexHomeProfiles, plexSwitchProfile, type PlexHomeProfile, type PlexSource, type PlexServerInfo } from './plexMusic';
-export type AccountProvider = 'youtube' | 'spotify' | 'plexamp' | 'tidal';
+export type AccountProvider = 'youtube' | 'plexamp' | 'tidal';
 export type AccountPlaylist = { id: string; name: string; url: string; image?: string; serverId?: string; smart?: boolean; trackCount?: number };
 export type MusicAccount = { name: string; playlists: AccountPlaylist[]; expiresAt: number; warning?: string; diagnostics?: string[]; profiles?: PlexHomeProfile[]; activeProfile?: string; servers?: PlexServerInfo[] };
 type Grant = { accessToken: string; expiresAt: number; refreshToken?: string };
 const env = (import.meta.env ?? {}) as Record<string, string | boolean | undefined>;
-type OAuthProvider='youtube'|'spotify'|'tidal';
-const oauthProviders = ['youtube','spotify','tidal'] as const;
-const validId = (provider:OAuthProvider,id:string) => provider==='youtube'?/^[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(id):provider==='spotify'?/^[a-fA-F0-9]{32}$/.test(id):/^[a-zA-Z0-9_-]{16,128}$/.test(id);
+type OAuthProvider='youtube'|'tidal';
+const oauthProviders = ['youtube','tidal'] as const;
+const validId = (provider:OAuthProvider,id:string) => provider==='youtube'?/^[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(id):/^[a-zA-Z0-9_-]{16,128}$/.test(id);
 // Local developer testing is explicit and unavailable in a production browser.
 const localTest = import.meta.env === undefined || (env.DEV===true && env.VITE_MUSIC_DEV_TEST==='true');
 const temporaryIds:Partial<Record<OAuthProvider,string>>={};
@@ -29,10 +29,11 @@ let pilotDiagnostic:string|undefined;
 export function getMusicPilotDiagnostic(){return pilotDiagnostic;}
 export function getMusicConfigFailure(){return configFailure;}
 function devId(provider:OAuthProvider){const id=String(env['VITE_MUSIC_'+provider.toUpperCase()+'_CLIENT_ID']||'').trim();return localTest&&validId(provider,id)?id:'';}
-export const accountClientIds={get youtube(){return runtimeIds.youtube||temporaryIds.youtube||devId('youtube');},get spotify(){return runtimeIds.spotify||temporaryIds.spotify||devId('spotify');},get tidal(){return runtimeIds.tidal||temporaryIds.tidal||devId('tidal');},plexamp:'plex-pin'};
+export const accountClientIds={get youtube(){return runtimeIds.youtube||temporaryIds.youtube||devId('youtube');},get tidal(){return runtimeIds.tidal||temporaryIds.tidal||devId('tidal');},plexamp:'plex-pin'};
 // Compatibility for automated tests only, or an explicitly enabled Vite development server.
 export function configureMusicClientId(provider:OAuthProvider,value:string){
   if(!localTest)throw new Error('Configuration réservée au développeur MSS.');
+  if(!oauthProviders.includes(provider))throw new Error('Service musical retiré.');
   const id=value.trim();if(!validId(provider,id))throw new Error('Client ID public invalide.');
   temporaryIds[provider]=id;emit();
 }
@@ -71,7 +72,7 @@ export function loadMusicConnectConfig(accountOwner:string|null, mssToken?:strin
   return configRequest;
 }
 // Do not trust or reuse legacy per-browser OAuth IDs in the public application.
-try{if(typeof window!=='undefined')for(const p of oauthProviders)window.localStorage?.removeItem('mss.music.client-id.'+p);}catch{}
+try{if(typeof window!=='undefined')for(const p of [...oauthProviders,'spotify'])window.localStorage?.removeItem('mss.music.client-id.'+p);}catch{}
 const hex = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), x => x.toString(16).padStart(2, '0')).join('');
 async function json(url: string, init?: RequestInit) {
   const response = await fetch(url, { ...init, cache: 'no-store', redirect: 'error', credentials:'omit', referrerPolicy:'no-referrer',signal:init?.signal||AbortSignal.timeout(15000) });
@@ -113,8 +114,8 @@ function youtubeGrant(): Promise<Grant> {
   });
 }
 export async function youtubeToken() { return (await youtubeGrant()).accessToken; }
-const pkceServices = { spotify:{name:'Spotify',authorize:'https://accounts.spotify.com/authorize',token:'https://accounts.spotify.com/api/token',scope:'user-read-private playlist-read-private playlist-read-collaborative'}, tidal:{name:'TIDAL',authorize:'https://login.tidal.com/authorize',token:'https://auth.tidal.com/v1/oauth2/token',scope:'user.read collection.read playlists.read'} } as const;
-async function pkceGrant(provider:'spotify'|'tidal'): Promise<Grant> {
+const pkceServices = { tidal:{name:'TIDAL',authorize:'https://login.tidal.com/authorize',token:'https://auth.tidal.com/v1/oauth2/token',scope:'user.read collection.read playlists.read'} } as const;
+async function pkceGrant(provider:'tidal'): Promise<Grant> {
   const service=pkceServices[provider];
   const clientId=accountClientIds[provider];
   if(!clientId)throw new Error('Client ID public manquant.');
@@ -130,7 +131,7 @@ async function pkceGrant(provider:'spotify'|'tidal'): Promise<Grant> {
       const finish = (error?: Error, code?: string) => { if(finished)return;finished=true;clearTimeout(timeout); channel.close(); error ? reject(error) : resolve(code!); };
       timeout = window.setTimeout(() => finish(new Error(`Connexion ${service.name} expirée.`)), 180000);
       channel.onmessage = e => { if (e.data?.state !== state) return; e.data.code ? finish(undefined, String(e.data.code)) : finish(new Error(`Autorisation ${service.name} refusée.`)); };
-      const params = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirect, scope: service.scope, state, code_challenge_method: 'S256', code_challenge: challenge, ...(provider==='spotify'?{show_dialog:'true'}:{}) });
+      const params = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirect, scope: service.scope, state, code_challenge_method: 'S256', code_challenge: challenge });
       try { popup.opener=null; popup.location.href = service.authorize+'?' + params; } catch { finish(new Error(`Impossible d’ouvrir ${service.name}.`)); }
     });
     const response=await json(service.token, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: clientId, code_verifier: verifier }) });
@@ -138,14 +139,14 @@ async function pkceGrant(provider:'spotify'|'tidal'): Promise<Grant> {
     return grantFrom(response);
   } finally { try { popup.close(); } catch {} }
 }
-export async function spotifyToken() { return (await pkceGrant('spotify')).accessToken; }
 export async function listAccountPlaylists(provider: AccountProvider, token: string): Promise<AccountPlaylist[]> {
   if(provider==='plexamp')return (await plexLibrary(token)).playlists;
   if(provider==='tidal')return (await tidalLibrary(token)).playlists;
-  const result: AccountPlaylist[] = []; let page = '', offset = 0;
+  if(provider!=='youtube')throw new Error('Service musical retiré.');
+  const result: AccountPlaylist[] = []; let page = '';
   const visited = new Set<string>();
   for (let i = 0; i < 100; i++) {
-    const url = provider === 'youtube' ? 'https://www.googleapis.com/youtube/v3/playlists?' + new URLSearchParams({ part: 'snippet', mine: 'true', maxResults: '50', ...(page ? { pageToken: page } : {}) }) : 'https://api.spotify.com/v1/me/playlists?' + new URLSearchParams({ limit: '50', offset: String(offset) });
+    const url = 'https://www.googleapis.com/youtube/v3/playlists?' + new URLSearchParams({ part: 'snippet', mine: 'true', maxResults: '50', ...(page ? { pageToken: page } : {}) });
     if (visited.has(url)) throw new Error('Pagination musicale répétée.');
     visited.add(url);
     const body = await json(url, { headers: { Authorization: 'Bearer ' + token } });
@@ -153,17 +154,10 @@ export async function listAccountPlaylists(provider: AccountProvider, token: str
     for (const item of body.items) {
       const id = String(item?.id || '');
       if (provider === 'youtube' && /^[\w-]{2,150}$/.test(id)) result.push({ id, name: String(item.snippet?.title || id), url: 'https://www.youtube.com/playlist?list=' + id, image: item.snippet?.thumbnails?.medium?.url });
-      if (provider === 'spotify' && /^[a-zA-Z0-9]{22}$/.test(id)) result.push({ id, name: String(item.name || id), url: 'https://open.spotify.com/playlist/' + id, image: item.images?.[0]?.url, trackCount: Number.isSafeInteger(item.items?.total ?? item.tracks?.total) && (item.items?.total ?? item.tracks?.total)>=0 ? (item.items?.total ?? item.tracks?.total) : undefined });
     }
-    if (provider === 'youtube') {
-      page = body.nextPageToken || '';
-      if (!page) return [...new Map(result.map(p => [p.id, p])).values()];
-      if (typeof page !== 'string') throw new Error('Pagination YouTube invalide.');
-    } else {
-      if (!body.next) return [...new Map(result.map(p => [p.id, p])).values()];
-      if (!body.items.length) throw new Error('Pagination Spotify incomplète.');
-      offset += body.items.length;
-    }
+    page = body.nextPageToken || '';
+    if (!page) return [...new Map(result.map(p => [p.id, p])).values()];
+    if (typeof page !== 'string') throw new Error('Pagination YouTube invalide.');
   }
   throw new Error('Bibliothèque musicale : limite de pagination atteinte.');
 }
@@ -238,7 +232,7 @@ export function subscribeMusicAccounts(fn: () => void) { subscribers.add(fn); re
 export function setMusicAccountOwner(next: string | null) {
   if (next === owner) return false;
   owner = next;
-  for (const p of ['youtube', 'spotify', 'plexamp', 'tidal'] as const) revisions.set(p, (revisions.get(p) || 0) + 1);
+  for (const p of ['youtube', 'plexamp', 'tidal'] as const) revisions.set(p, (revisions.get(p) || 0) + 1);
   sessions.clear(); runtimeIds={};runtimeIssues={};configState='idle';configFailure=undefined;pilotDiagnostic=undefined;configAuthToken=undefined;configAbort?.abort();configAbort=undefined;configRequest=undefined;++configRevision;scheduleExpiry();emit();
   return true;
 }
@@ -252,19 +246,18 @@ async function accountName(provider: AccountProvider, token: string) {
     const data = await json('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', { headers });
     return String(data.items?.[0]?.snippet?.title || 'YouTube');
   }
-  const data = await json('https://api.spotify.com/v1/me', { headers });
-  return String(data.display_name || data.id || data.account_id || 'Spotify');
+  throw new Error('Service musical retiré.');
 }
 export async function connectMusicAccount(provider: AccountProvider, accountOwner: string | null, refresh = false) {
   if(owner!==accountOwner)throw new Error('Session MSS modifiée.');
-  if(!accountClientIds[provider])throw new Error('Service musical indisponible.');
+  if(!(['youtube','plexamp','tidal'] as const).includes(provider)||!accountClientIds[provider])throw new Error('Service musical indisponible.');
   const revision = (revisions.get(provider) || 0) + 1; revisions.set(provider, revision);
   const previous = refresh ? sessions.get(provider)?.grant : undefined;
   if(!refresh){sessions.delete(provider);scheduleExpiry();emit();}
   try {
   let grant: Grant;
   if (previous && previous.expiresAt > Date.now() + 30000) grant = previous;
-  else if ((provider === 'spotify'||provider==='tidal') && previous?.refreshToken) {
+  else if (provider==='tidal' && previous?.refreshToken) {
     try {
       grant = grantFrom(await json(pkceServices[provider].token, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: previous.refreshToken, client_id: accountClientIds[provider] }) }), previous);
     } catch (e) {
@@ -333,4 +326,26 @@ export async function getPlexPlayback(accountOwner:string|null,url:string,signal
   const tracks=await plexTracks(source,id,signal);
   if(owner!==accountOwner||sessions.get('plexamp')!==session)throw new Error('Session Plex modifiée.');
   return {source,tracks};
+}
+
+export type YouTubeMusicTrack={id:string;title:string;artist:string;image?:string};
+// Metadata is read through the current account's existing readonly grant. Never
+// expose the grant to the iframe, persist it, or use another account's playlist.
+export async function getYouTubePlaylistTracks(accountOwner:string|null,url:string,signal:AbortSignal):Promise<YouTubeMusicTrack[]> {
+  const session=owner===accountOwner?sessions.get('youtube'):undefined;
+  const playlist=session?.account.playlists.find(p=>p.url===url);
+  if(!session||!playlist||session.grant.expiresAt<=Date.now())throw new Error('YouTube : session expirée.');
+  const tracks:YouTubeMusicTrack[]=[];let page='';const visited=new Set<string>();
+  for(let n=0;n<100;n++){
+    const endpoint='https://www.googleapis.com/youtube/v3/playlistItems?'+new URLSearchParams({part:'snippet',playlistId:playlist.id,maxResults:'50',...(page?{pageToken:page}:{})});
+    if(visited.has(endpoint))throw new Error('Pagination YouTube répétée.');visited.add(endpoint);
+    const data=await json(endpoint,{signal,headers:{Authorization:'Bearer '+session.grant.accessToken}});
+    if(signal.aborted||owner!==accountOwner||sessions.get('youtube')!==session)throw new Error('Session YouTube modifiée.');
+    if(!Array.isArray(data?.items))throw new Error('Liste YouTube indisponible.');
+    for(const item of data.items){const s=item?.snippet;const id=s?.resourceId?.videoId;if(typeof id!=='string'||!/^[-\w]{11}$/.test(id))continue;
+      const image=s.thumbnails?.medium?.url||s.thumbnails?.default?.url;
+      tracks.push({id,title:String(s.title||id),artist:String(s.videoOwnerChannelTitle||''),image:typeof image==='string'&&/^https:\/\/(?:i\.ytimg\.com|img\.youtube\.com)\//.test(image)?image:undefined});}
+    page=data.nextPageToken||'';if(!page)return tracks;if(typeof page!=='string')throw new Error('Pagination YouTube invalide.');
+  }
+  throw new Error('Pagination YouTube : limite atteinte.');
 }

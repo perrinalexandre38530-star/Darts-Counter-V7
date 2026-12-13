@@ -2,38 +2,63 @@ import React from 'react';
 import { useLang } from '../../contexts/LangContext';
 import { pickLegacyLocalizedText } from '../../i18n/legacyLocalizedText';
 import { MUSIC_PROVIDER_NAMES, parseMusicPlaylist, type ExternalMusicProvider } from '../../lib/externalMusic';
+import { getYouTubePlaylistTracks, type YouTubeMusicTrack } from '../../lib/musicAccountPlaylists';
 
-type EmbedProvider = Exclude<ExternalMusicProvider, 'plexamp'>;
-
-// Official embed only: no proxy, audio extraction, or attempt to override playback rights.
-export default function ExternalPlaylistPlayer({provider,url,name,accent}:{provider:EmbedProvider;url:string;name?:string;accent:string}) {
-  const {lang}=useLang();
-  const L=(fr:string,en:string,es:string)=>pickLegacyLocalizedText(lang,fr,en,es);
-  const [attempt,setAttempt]=React.useState(0);
-  const [failed,setFailed]=React.useState(false);
-  const playerArea=React.useRef<HTMLDivElement>(null);
-  const [visible,setVisible]=React.useState(false);
+type EmbedProvider=Exclude<ExternalMusicProvider,'plexamp'>;
+type YouTubePlayer={getVideoUrl:()=>string;getPlayerState:()=>number;getPlaylist:()=>string[];playVideoAt:(n:number)=>void;destroy:()=>void};
+type YouTubeApi={Player:new (element:HTMLIFrameElement,options:{events:{onReady:(event:{target:YouTubePlayer})=>void;onStateChange:(event:{target:YouTubePlayer;data:number})=>void;onError:()=>void}})=>YouTubePlayer};
+let apiPromise:Promise<YouTubeApi>|undefined;
+function loadYouTubePlayerAPI(){
+  const w=window as Window&{YT?:YouTubeApi};if(w.YT?.Player)return Promise.resolve(w.YT);
+  if(apiPromise)return apiPromise;
+  apiPromise=new Promise<YouTubeApi>((resolve,reject)=>{
+    let script=document.querySelector<HTMLScriptElement>('script[src="https://www.youtube.com/iframe_api"]');
+    if(!script){script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.async=true;document.head.appendChild(script);}
+    const start=Date.now();const poll=window.setInterval(()=>{if(w.YT?.Player){clearInterval(poll);resolve(w.YT);}else if(Date.now()-start>12000){clearInterval(poll);reject(new Error('YouTube API unavailable'));}},100);
+  }).catch(e=>{apiPromise=undefined;throw e;});return apiPromise;
+}
+function currentVideoId(player:YouTubePlayer){try{const u=new URL(player.getVideoUrl());return u.searchParams.get('v')||'';}catch{return '';}}
+// Official, visible embed only. Reduction hides library controls, never video.
+export default function ExternalPlaylistPlayer({provider,url,name,accent,minimized=false,owner=null,onTrack}:{provider:EmbedProvider;url:string;name?:string;accent:string;minimized?:boolean;owner?:string|null;onTrack?:(title:string)=>void}) {
+  const {lang}=useLang();const L=(fr:string,en:string,es:string)=>pickLegacyLocalizedText(lang,fr,en,es);
+  const [attempt,setAttempt]=React.useState(0),[failed,setFailed]=React.useState(false),[visible,setVisible]=React.useState(false);
+  const [tracks,setTracks]=React.useState<YouTubeMusicTrack[]>([]),[videoId,setVideoId]=React.useState(''),[queueOpen,setQueueOpen]=React.useState(false),[page,setPage]=React.useState(0),[metadataError,setMetadataError]=React.useState(false),[playerReady,setPlayerReady]=React.useState(false);
+  const playerArea=React.useRef<HTMLDivElement>(null),host=React.useRef<HTMLDivElement>(null),player=React.useRef<YouTubePlayer|null>(null),last=React.useRef('');
+  const callback=React.useRef(onTrack);callback.current=onTrack;
+  const parsed=parseMusicPlaylist(provider,url),embed=parsed?.embed;
   React.useEffect(()=>{
-    const area=playerArea.current;
-    if(!area)return;
+    const area=playerArea.current;if(!area)return;
     if(typeof IntersectionObserver==='undefined'){setVisible(true);return;}
-    // Remove the embed when its viewport is no longer mostly visible. Returning
-    // creates a paused official player, never invisible background playback.
-    const observer=new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting&&entry.intersectionRatio>=0.5),{threshold:[0,0.5]});
-    observer.observe(area);return ()=>observer.disconnect();
+    const observer=new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting&&entry.intersectionRatio>=0.95),{threshold:[0,0.95]});
+    observer.observe(area);return()=>observer.disconnect();
   },[]);
-  const parsed=parseMusicPlaylist(provider,url);
+  React.useEffect(()=>{
+    setTracks([]);setVideoId('');setMetadataError(false);setPage(0);last.current='';
+    if(provider!=='youtube')return;const controller=new AbortController();
+    void getYouTubePlaylistTracks(owner,url,controller.signal).then(result=>{if(!controller.signal.aborted)setTracks(result);}).catch(()=>{if(!controller.signal.aborted)setMetadataError(true);});return()=>controller.abort();
+  },[provider,url,owner]);
+  React.useEffect(()=>{
+    const target=host.current;if(!target||!embed||!visible)return;let disposed=false;let attached:YouTubePlayer|undefined;setPlayerReady(false);
+    const iframe=document.createElement('iframe');const src=new URL(embed);
+    if(provider==='youtube'){src.searchParams.set('enablejsapi','1');src.searchParams.set('origin',window.location.origin);}
+    iframe.src=src.href;iframe.title=MUSIC_PROVIDER_NAMES[provider];iframe.width='100%';iframe.height='100%';iframe.style.cssText='border:0;display:block;width:100%;height:100%;border-radius:8px';iframe.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';iframe.allowFullscreen=true;iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.onerror=()=>setFailed(true);target.appendChild(iframe);
+    const read=(p:YouTubePlayer)=>{if(disposed)return;try{if(p.getPlayerState()===1){const id=currentVideoId(p);if(id)setVideoId(id);}}catch{}};
+    if(provider==='youtube')void loadYouTubePlayerAPI().then(api=>{if(disposed)return;attached=new api.Player(iframe,{events:{onReady:e=>{if(!disposed){player.current=e.target;setPlayerReady(true);read(e.target);}},onStateChange:e=>{if(e.data===1)read(e.target);},onError:()=>{if(!disposed)setFailed(true);}}});}).catch(()=>{/* Native iframe remains usable if JS controls are unavailable. */});
+    const interval=provider==='youtube'?window.setInterval(()=>{if(player.current)read(player.current);},1000):undefined;
+    return()=>{disposed=true;if(interval!==undefined)clearInterval(interval);player.current=null;try{attached?.destroy();}catch{}target.replaceChildren();};
+  },[provider,embed,visible,attempt]);
+  const current=tracks.find(t=>t.id===videoId);
+  React.useEffect(()=>{if(current&&last.current!==current.id){last.current=current.id;callback.current?.(current.title+(current.artist?' · '+current.artist:''));}},[current]);
   if(!parsed?.embed)return null;
-  const title=MUSIC_PROVIDER_NAMES[provider];
-  const retry=()=>{setFailed(false);setAttempt(n=>n+1);};
-  return <div style={{display:'grid',gap:6,minWidth:0,marginTop:8}}>
-    <strong style={{overflowWrap:'anywhere',fontSize:13}}>{name||title}</strong>
-    <div ref={playerArea} style={{width:'100%',height:provider==='youtube'?220:352,minWidth:provider==='youtube'?200:0}}>{visible?<iframe key={`${parsed.embed}:${attempt}`} title={`${title} · ${name||'Playlist'}`} src={parsed.embed} width="100%" height={provider==='youtube'?220:352} style={{border:0,borderRadius:8,display:'block',minWidth:provider==='youtube'?200:0}} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" onError={()=>setFailed(true)}/>:<div style={{height:"100%",display:"grid",placeItems:"center",textAlign:"center",borderRadius:8,background:"rgba(0,0,0,.2)"}}>{L("Affiche le lecteur pour lancer la musique.","Bring the player into view to start music.","Muestra el reproductor para iniciar la música.")}</div>}</div>
-    {failed&&<small role="alert">{L('Le lecteur ne répond pas.','The player did not load.','El reproductor no responde.')}</small>}
-    <small style={{opacity:.8,fontSize:11}}>{L('Lance la lecture dans le lecteur. Certains titres ou playlists ne sont pas autorisés en lecture intégrée.','Start playback in the player. Some tracks or playlists cannot be played in embeds.','Inicia la reproducción en el reproductor. Algunas listas o pistas no admiten reproducción integrada.')}</small>
-    <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,justifyContent:'space-between'}}>
-      <button type="button" onClick={retry} style={{background:'transparent',color:'inherit',border:'1px solid currentColor',borderRadius:8,padding:'6px 9px',cursor:'pointer'}}>{L('Recharger le lecteur','Reload player','Recargar reproductor')}</button>
-      <a href={parsed.url} target="_blank" rel="noopener noreferrer" style={{color:accent,fontSize:12}}>{L('Ouvrir dans','Open in','Abrir en')} {title} ↗</a>
-    </div>
+  const title=MUSIC_PROVIDER_NAMES[provider];const select=(id:string)=>{try{const p=player.current;const index=p?.getPlaylist()?.indexOf(id)??-1;if(index>=0)p?.playVideoAt(index);}catch{}};
+  return <div style={{display:'grid',gap:6,minWidth:0,padding:4,borderRadius:12,background:'#090b10'}}>
+    {!minimized&&provider!=='youtube'&&<strong style={{overflowWrap:'anywhere',fontSize:12,color:accent}}>{title} · {name||'Playlist'}</strong>}
+    <div ref={playerArea} style={{width:'100%',height:provider==='youtube'?(minimized?200:'clamp(200px, 45dvh, 220px)'):352,minWidth:provider==='youtube'?200:0,position:'relative'}}><div ref={host} style={{width:'100%',height:'100%'}}/>{!visible&&<div style={{position:'absolute',inset:0,display:'grid',placeItems:'center',textAlign:'center',background:'#14161c'}}>{L('Affiche le lecteur pour lancer la musique.','Bring the player into view to start music.','Muestra el reproductor para iniciar la música.')}</div>}</div>
+    {!minimized&&provider==='youtube'&&<small style={{color:'#ff5151'}}>{title} · {name||'Playlist'}</small>}
+    {current&&<div style={{fontSize:12,overflowWrap:'anywhere'}}><b>{current.title}</b><div style={{opacity:.7,fontSize:10}}>{current.artist}</div></div>}
+    {!minimized&&provider==='youtube'&&tracks.length>0&&<><button type="button" onClick={()=>setQueueOpen(v=>!v)} aria-expanded={queueOpen} style={{padding:7,borderRadius:8,border:'1px solid #ffffff25',background:'transparent',color:'inherit'}}>☷ {L('Liste de lecture','Play queue','Cola')} ({tracks.length})</button>{queueOpen&&<div style={{display:'grid',gap:4}}>{tracks.slice(page*6,page*6+6).map((t,i)=><button type="button" key={`${t.id}:${i}`} disabled={!playerReady||!visible} onClick={()=>select(t.id)} aria-pressed={t.id===videoId} style={{display:'flex',gap:8,alignItems:'center',textAlign:'left',padding:6,color:'inherit',background:t.id===videoId?'#ff515120':'transparent',border:'1px solid #ffffff20',borderRadius:8}}>{t.image&&<img src={t.image} alt="" loading="lazy" referrerPolicy="no-referrer" style={{width:48,height:36,borderRadius:5,objectFit:'cover'}}/>}<span style={{flex:1,minWidth:0,overflowWrap:'anywhere'}}><b style={{fontSize:12}}>{t.title}</b><small style={{display:'block',opacity:.7}}>{t.artist}</small></span><span>{t.id===videoId?'♫':'▶'}</span></button>)}<div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><button disabled={page===0} onClick={()=>setPage(v=>v-1)}>‹</button><small>{page+1}/{Math.ceil(tracks.length/6)}</small><button disabled={(page+1)*6>=tracks.length} onClick={()=>setPage(v=>v+1)}>›</button></div></div>}</>}
+    {!minimized&&metadataError&&<small>{L('Titres indisponibles : le lecteur officiel reste utilisable.','Track list unavailable; the official player remains usable.','Lista no disponible; el reproductor oficial sigue disponible.')}</small>}
+    {failed&&<small role="alert">{L('Certains titres ne sont pas disponibles dans le lecteur intégré.','Some tracks are unavailable in the embedded player.','Algunas pistas no están disponibles en el reproductor.')}</small>}
+    {!minimized&&<div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,justifyContent:'space-between'}}><button type="button" onClick={()=>{setFailed(false);setAttempt(n=>n+1);}} style={{background:'transparent',color:'inherit',border:'1px solid #ffffff30',borderRadius:8,padding:'6px 9px',cursor:'pointer',fontSize:11}}>{L('Recharger','Reload','Recargar')}</button><a href={parsed.url} target="_blank" rel="noopener noreferrer" style={{color:accent,fontSize:11}}>{L('Ouvrir dans','Open in','Abrir en')} {title} ↗</a></div>}
   </div>;
 }
