@@ -7,7 +7,7 @@ const path = require('node:path');
 const os = require('node:os');
 const nav = fs.readFileSync('src/components/NavigationBackgroundMusic.tsx','utf8');
 assert.equal(ts.createSourceFile('NavigationBackgroundMusic.tsx',nav,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
-assert.match(nav,/MSS_MUSIC_DOCK_P12_V59/);
+assert.match(nav,/MSS_MUSIC_DOCK_P13_V62/);
 assert.equal((nav.match(/data-mss-music-revision=\{MUSIC_DOCK_REVISION\}/g)||[]).length,2);
 assert.doesNotMatch(nav,/mss-music-dock-heading/);
 assert.match(nav,/const task = nativePlay\s*\.then\(\(\) => \{[\s\S]*?if \(!canPlay\(\)\) \{\s*audio.muted = true;\s*try \{ audio.pause\(\); \}/);
@@ -35,7 +35,7 @@ vm.runInContext(sw,ctx);
     fs.writeFileSync(path.join(fixture,'assets/app.js'),'mss-music-dock-heading');
     const verify=()=>spawnSync(process.execPath,['tools/verify-mss-music-build.mjs',fixture],{encoding:'utf8'});
     assert.equal(verify().status,1,'must detect old bundle');
-    fs.writeFileSync(path.join(fixture,'assets/app.js'),'MSS_MUSIC_DOCK_P12_V59 mss-music-nav-button mss-music-dock-controls');
+    fs.writeFileSync(path.join(fixture,'assets/app.js'),'MSS_MUSIC_DOCK_P13_V62 mss-music-nav-button mss-music-dock-controls');
     assert.equal(verify().status,0,'must detect current bundle');
   } finally { fs.rmSync(fixture,{recursive:true,force:true}); }
   console.log('P11.1 OK — actual source, late-play guard, fresh navigation, offline fallback, old/new bundle detection');

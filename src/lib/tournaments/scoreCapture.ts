@@ -157,7 +157,8 @@ function loadOcrEngine(): Promise<TesseractGlobal> {
 
 /** Shared OCR worker for a full image or a bounded set of calibrated crops. */
 export async function recognizeScoreImages(blobs:readonly Blob[],onProgress?:(label:string)=>void,singleLine=false):Promise<{text:string;confidence:number}[]> {
-  if(!blobs.length||blobs.length>6)throw Error('Entre une et six images attendues.');
+  const limit=singleLine?24:6;
+  if(!blobs.length||blobs.length>limit)throw Error(`Entre une et ${limit} images attendues.`);
   const engine=await loadOcrEngine();
   const worker=await engine.createWorker('eng',1,{logger:(event:any)=>{if(event?.status)onProgress?.(`${event.status} ${Number.isFinite(event?.progress)?Math.round(event.progress*100)+' %':''}`.trim());}});
   try {

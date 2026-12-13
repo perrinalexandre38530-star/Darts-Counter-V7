@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {buildFinishedReport,valuesFromReportReadings,validateReportZones,REPORT_DEMO_ZONES,type ReportValues} from '../src/lib/matchConnect/finishedReport';
+import {saveScanStats,restoreScanStats} from '../src/lib/matchConnect/scanStats';
+import {buildManualMatchSummary} from '../src/lib/tournaments/manualMatchEntry';
+const v:ReportValues={nameA:'NICO',nameB:'THOMAS',scoreA:'3',scoreB:'1','avg3:0':'62.45','avg3:1':'54,18','visits180:0':'2','visits180:1':'0'};
+const report=buildFinishedReport(v,['Nico','Thomas'],5,'dartcounter',false);
+assert.equal(report.scoreA,3);assert.equal(report.legs.length,0);assert.deepEqual(report.reportedStats?.rows.avg3,[62.45,54.18]);assert.deepEqual(report.reportedStats?.rows.visits180,[2,0]);
+const swapped=buildFinishedReport(v,['Thomas','Nico'],5,'dartcounter',true);assert.equal(swapped.scoreA,1);assert.deepEqual(swapped.reportedStats?.rows.avg3,[54.18,62.45]);assert.deepEqual(swapped.reportedStats?.rows.visits180,[0,2]);
+for(const bad of [{scoreA:'2'},{scoreB:'3'},{scoreA:'161'},{nameB:'NICO'},{nameA:''},{'avg3:0':'181'},{'checkoutSuccesses:0':'3','checkoutAttempts:0':'2'}])assert.throws(()=>buildFinishedReport({...v,...bad},['Nico','Thomas'],5,'dartcounter',false));
+assert.throws(()=>buildFinishedReport(v,['Nico','Thomas'],4,'dartcounter',false));
+assert.deepEqual(valuesFromReportReadings({scoreA:{text:'3',confidence:95},scoreB:{text:'1 2',confidence:98},'visits180:1':{text:'0',confidence:95},'avg3:0':{text:'62.45',confidence:40}}),{scoreA:'3','visits180:1':'0'});
+assert.equal(validateReportZones(REPORT_DEMO_ZONES).length,14);assert.throws(()=>validateReportZones({nameA:[0,0,500,500],nameB:[100,100,800,800]}));
+const {summary}=buildManualMatchSummary({aId:'a',bId:'b',scoreA:3,scoreB:1,unit:'legs',legs:[],overallVisitsA:'',overallVisitsB:'',fastestA:'',fastestB:''});
+const saved=saveScanStats(report.reportedStats!,'a','b',[3,1])!;assert.equal(saved.players.b?.visits180,0);assert.equal(restoreScanStats(saved,'a','b')?.rows.avg3?.[0],62.45);assert.deepEqual(summary.legs,[]);assert.equal(summary.avg3ByPlayer.a,undefined);
+console.log('Finished report: BO, mapping, null/zero, confidence, geometry and manual result contract OK');

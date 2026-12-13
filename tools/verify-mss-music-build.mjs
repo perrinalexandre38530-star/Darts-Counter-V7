@@ -5,7 +5,7 @@ const arg = process.argv[2] || 'dist';
 const remote = /^https?:\/\//i.test(arg);
 const base = remote ? new URL(arg) : null;
 if (remote && (base.pathname !== '/' || base.search || base.hash)) throw new Error('Provide the site origin, without a path.');
-const marker = 'MSS_MUSIC_DOCK_P12_V59';
+const marker = 'MSS_MUSIC_DOCK_P13_V62';
 const get = async (file) => {
   if (!file || file.startsWith('/') || file.split('/').includes('..')) throw new Error('Invalid manifest path');
   if (!remote) return readFile(resolve(arg, file), 'utf8');
@@ -44,7 +44,7 @@ try {
     const source = await get(file);
     if (source.includes('.mss-music-nav-button') && source.includes('grid-area:actions')) { styleFound = true; break; }
   }
-  if (!found || !styleFound) throw new Error(`P12 not found in reachable application build (JS=${!!found}, CSS=${styleFound}). Check the deployed commit and output directory.`);
+  if (!found || !styleFound) throw new Error(`P13 not found in reachable application build (JS=${!!found}, CSS=${styleFound}). Check the deployed commit and output directory.`);
   console.log(`OK ${marker}: ${found} — compact dock CSS verified (${remote ? base.origin : resolve(arg)}).`);
 } catch (error) {
   console.error(`MSS music build check: ${error.message}`);

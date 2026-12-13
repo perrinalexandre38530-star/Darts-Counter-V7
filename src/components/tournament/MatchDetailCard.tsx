@@ -289,6 +289,9 @@ export default function MatchDetailCard({
   });
   const perLegAvgs = legs.map((leg:any,idx:number)=>({index:idx+1,a:Number(leg?.summary?.perPlayer?.[aId]?.avg3||leg?.summary?.avg3ByPlayer?.[aId]||0),b:Number(leg?.summary?.perPlayer?.[bId]?.avg3||leg?.summary?.avg3ByPlayer?.[bId]||0)}));
   const historyAvailable = !!summary && !!legs.length;
+  const reportOnly = !!report && Object.keys(report.rows).length>0 && !historyAvailable;
+  const reportValue=(key:"avg3"|"darts"|"bestVisit"|"bestCheckout",side:number)=>report?.rows[key]?.[side]??null;
+
   const graphValues = perLegAvgs.map(v=>[v.a,v.b]).flat();
   const graphMax = Math.max(100, ...graphValues);
   const graphCoords = (key:"a"|"b") => perLegAvgs.map((r,i)=>`${30+(i*580/Math.max(1,perLegAvgs.length-1))},${166-(r[key]/graphMax)*140}`).join(" ");
@@ -370,15 +373,16 @@ export default function MatchDetailCard({
                   <span className="mss-comp-detail-player-panel-label" style={{color:done?player.winner?"#75f3ac":"#ff9887":player.color}}>{done?player.winner?"VAINQUEUR":"FINALISTE":`JOUEUR ${index+1}`}</span>
                   <strong className="mss-comp-detail-player-panel-name">{player.side.label}</strong>
                   <div className="mss-comp-detail-big-values">
-                    <div><small>AVG/3</small><strong style={{color:player.color}}>{historyAvailable ? fmt(player.metrics.avg3,2) : "—"}</strong></div>
-                    <div><small>FLÉCHETTES</small><strong style={{color:player.color}}>{historyAvailable ? player.metrics.darts : "—"}</strong></div>
-                    <div><small>MEILLEURE VOLÉE</small><strong style={{color:player.color}}>{historyAvailable ? player.metrics.bestVisit : "—"}</strong></div>
-                    <div><small>CHECKOUT</small><strong style={{color:player.color}}>{historyAvailable ? player.metrics.bestCheckout || "—" : "—"}</strong></div>
+                    <div><small>AVG/3</small><strong style={{color:player.color}}>{historyAvailable ? fmt(player.metrics.avg3,2) : reportValue("avg3",index) != null ? fmt(reportValue("avg3",index),2) : "—"}</strong></div>
+                    <div><small>FLÉCHETTES</small><strong style={{color:player.color}}>{historyAvailable ? player.metrics.darts : reportValue("darts",index) ?? "—"}</strong></div>
+                    <div><small>MEILLEURE VOLÉE</small><strong style={{color:player.color}}>{historyAvailable ? player.metrics.bestVisit : reportValue("bestVisit",index) ?? "—"}</strong></div>
+                    <div><small>CHECKOUT</small><strong style={{color:player.color}}>{historyAvailable ? player.metrics.bestCheckout || "—" : reportValue("bestCheckout",index) ?? "—"}</strong></div>
                   </div>
                 </div>
               </div>;
             })}
           </div>
+          {reportOnly?<small style={{color:"#ef70b5"}}>Valeurs du rapport externe déclaré · détail des volées indisponible.</small>:null}
           <nav className="mss-comp-detail-tabs" aria-label="Rubriques du match">
             {([["summary","Résumé","home"],["stats","Statistiques","stats"],["legs","Sets / Legs","matches"],["charts","Graphiques","standings"],["photos","Photos / Scan","camera"]] as any[]).map(([key,label,icon])=>
               <button type="button" className={detailTab===key?"active":""} key={key} onClick={()=>setDetailTab(key)} aria-pressed={detailTab===key}>
@@ -393,12 +397,12 @@ export default function MatchDetailCard({
             <StatTile label="Plus belle descente" value={fastestLegDarts !== null ? `${fastestLegDarts} fléchettes` : "—"} accent="#ffb347" sub="Leg terminé · moins de fléchettes"/>
             <StatTile label="Meilleure série (3 volées)" value={bestRun ? `${bestRun} pts` : "—"} accent="#ffcf73" sub="3 volées consécutives dans un même leg"/>
             <StatTile label="Meilleure volée" value={historyAvailable ? Math.max(metricsA.bestVisit,metricsB.bestVisit) : "—"} accent="#5cc8ff"/>
-            <StatTile label="Manches jouées" value={historyAvailable ? legs.length : "—"}/>
+            <StatTile label="Manches jouées" value={reportOnly && done && score && /legs/i.test(formatLabel||"") ? score.a+score.b : historyAvailable ? legs.length : "—"}/>
             <StatTile label="Sets joués" value={historyAvailable && hasRealSetBreakdown ? groupKeys.length : "—"}/>
             <StatTile label="Fléchettes totales" value={historyAvailable ? metricsA.darts+metricsB.darts : "—"}/>
             <StatTile label="Moyenne des joueurs" value={historyAvailable ? fmt((metricsA.avg3+metricsB.avg3)/2,2) : "—"}/>
           </div> : null}
-          {detailTab==="stats" ? <div className="mss-comp-detail-stats-grid" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 14 }}>
+          {detailTab==="stats" && !reportOnly ? <div className="mss-comp-detail-stats-grid" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 14 }}>
             <div style={{ borderRadius: 18, border: winnerA ? "1px solid rgba(127,226,169,0.40)" : "1px solid rgba(255,255,255,0.10)", background: "linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.03))", padding: 14 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
                 <AvatarCircle name={sideA?.label} avatarUrl={sideA?.player?.avatar || sideA?.player?.avatarDataUrl || sideA?.player?.avatarUrl} size={46} />
@@ -428,7 +432,7 @@ export default function MatchDetailCard({
             </div>
           </div> : null}
 
-          {detailTab==="stats"&&report&&Object.keys(report.rows).length?<section style={{borderRadius:18,border:"1px solid rgba(239,112,181,.35)",padding:12,marginTop:10}}>
+          {(detailTab==="stats"||(detailTab==="summary"&&reportOnly))&&report&&Object.keys(report.rows).length?<section style={{borderRadius:18,border:"1px solid rgba(239,112,181,.35)",padding:12,marginTop:10}}>
             <div style={{color:"#ef70b5",fontWeight:900}}>RAPPORT EXTERNE · {report.provider==="unknown"?"Source non identifiée":PROVIDER_LABELS[report.provider]||"Autre"}</div>
             <small>Statistiques déclarées, validées manuellement · non cumulées avec les volées.</small>
             <div style={{display:"grid",gridTemplateColumns:"minmax(0,1.4fr) repeat(2,minmax(0,1fr))",gap:7,marginTop:8,textAlign:"center"}}><small>Indicateur</small><small>{sideTitle(sideA)}</small><small>{sideTitle(sideB)}</small>{SCAN_METRICS.filter(m=>report.rows[m.key]).map(m=><React.Fragment key={m.key}><span style={{fontSize:12,textAlign:"left"}}>{m.label}</span>{report.rows[m.key]!.map((v,i)=><strong key={i}>{v==null?"—":v.toLocaleString("fr-FR")+(m.key==="checkoutPct"?" %":"")}</strong>)}</React.Fragment>)}</div>
