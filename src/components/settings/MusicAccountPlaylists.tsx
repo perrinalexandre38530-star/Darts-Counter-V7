@@ -43,9 +43,9 @@ export default function MusicAccountPlaylists({provider,onSelect,onDisconnect,se
   const musicToken=owner?(auth.session?.access_token || (fallbackSession?.owner===owner?fallbackSession.token:undefined) || undefined):undefined;
   const {theme} = useTheme(); const {lang} = useLang();
   const L = (fr:string,en:string,es:string) => pickLegacyLocalizedText(lang,fr,en,es);
-  const supported = provider !== 'deezer';
+  const supported = provider !== 'deezer' && provider !== 'tidal';
   const nativeOAuth = isCapacitorNativeRuntime() && provider!=='plexamp';
-  const oauthProvider = provider==='youtube'||provider==='tidal';
+  const oauthProvider = provider==='youtube';
   const previewOAuth = oauthProvider && typeof window!=='undefined' && musicOAuthPreviewNeedsOfficial(window.location.origin);
   const configured = auth.ready && supported && !nativeOAuth && !previewOAuth && !!accountClientIds[provider];
   const issue = oauthProvider ? getMusicProviderConfigIssue(provider) : undefined;
@@ -65,7 +65,7 @@ export default function MusicAccountPlaylists({provider,onSelect,onDisconnect,se
   React.useEffect(()=>{if(account)setExpanded(true);},[!!account,compact,owner,provider]);
   React.useEffect(()=>{if(provider==='youtube'&&configured){let active=true;loadYouTubeIdentity().then(()=>{if(active)setReady(true);}).catch(e=>{if(active)setError(String(e.message));});return()=>{active=false;};}},[provider,configured]);
   const connect = async (refresh=false) => {
-    if(provider==='deezer'||busy||!configured)return;
+    if(provider==='deezer'||provider==='tidal'||busy||!configured)return;
     const context=contextRef.current;setBusy(true);setError('');
     try{const next=await connectMusicAccount(provider,owner,refresh);if(contextRef.current!==context||getMusicAccount(provider,owner)!==next)return;if(selectedUrl&&!next.playlists.some(p=>p.url===selectedUrl))onDisconnect?.();setExpanded(true);}
     catch(e){if(contextRef.current===context)setError(e instanceof Error?e.message:String(e));}

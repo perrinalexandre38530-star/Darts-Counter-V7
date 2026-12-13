@@ -1,7 +1,7 @@
 /* P10: a real right-hand header slot. The same mounted player expands in place
    (fixed overlay) and docks in the header without moving/recreating its iframe/audio. */
 .mss-competition-music-dock{display:contents}
-@media (orientation:landscape) and (min-width:1000px) and (min-height:550px){
+@media (orientation:landscape) and (min-width:1000px) and (min-height:550px) and (pointer:fine){
   .mss-competition-refresh.mss-competition-view-v3:not([data-mss-spectator="true"]) > .mss-competition-full-header:has(> .mss-competition-music-dock){
     grid-template-columns:minmax(145px, auto) minmax(0,1fr) auto!important;
     gap:clamp(8px,1vw,16px)!important;
@@ -45,7 +45,7 @@
 .mss-music-nav-button:focus-visible,.mss-music-transport button:focus-visible{outline:2px solid var(--mss-music-accent,#42d9eb);outline-offset:2px}
 .mss-music-volume{display:grid;gap:3px;padding:4px 6px;font-size:11px;font-weight:700;color:var(--mss-music-accent,#42d9eb);flex-shrink:0}
 .mss-music-volume input{width:100%;margin:0;accent-color:var(--mss-music-accent,#42d9eb)}
-@media (orientation:landscape) and (min-width:1000px) and (min-height:550px){
+@media (orientation:landscape) and (min-width:1000px) and (min-height:550px) and (pointer:fine){
   .mss-competition-music-dock .is-reduced.is-youtube{display:grid!important;grid-template-columns: minmax(200px,1fr) 32px;grid-template-areas:'video actions' 'volume volume';align-items:start;gap:4px;width:272px!important;padding:4px!important;}
   .mss-competition-music-dock .is-reduced.is-youtube .mss-music-dock-controls{grid-area:actions;flex-direction:column;justify-content:flex-start!important;gap:5px;margin:0!important;}
   .mss-competition-music-dock .is-reduced.is-youtube .mss-music-dock-actions{flex-direction:column;gap:5px}
@@ -80,7 +80,7 @@
 .is-grid .mss-library-art{grid-column:1/-1;width:100%;border-radius:8px;}
 .is-grid .mss-library-playlist-name{padding-left:5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
 .is-grid .mss-library-play{padding-right:5px;}
-@media (orientation:landscape) and (min-width:1000px) and (min-height:550px){
+@media (orientation:landscape) and (min-width:1000px) and (min-height:550px) and (pointer:fine){
  .mss-music-dock-player.is-expanded:has(.has-player){width:min(780px,calc(100vw - 36px))!important;}
  .mss-music-dock-player.is-expanded .has-player{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr auto;align-items:start;gap:10px;}
  .mss-music-dock-player.is-expanded .has-player>.mss-external-embed-player,.mss-music-dock-player.is-expanded .has-player>.mss-plex-player{grid-column:1;grid-row:1/3;min-width:0;}
@@ -98,8 +98,71 @@
  .mss-competition-music-dock .is-reduced.is-plex .mss-plex-player{padding:3px!important;gap:2px!important;}
 }
 
-@media (orientation:landscape) and (min-width:1000px) and (min-height:550px){
+@media (orientation:landscape) and (min-width:1000px) and (min-height:550px) and (pointer:fine){
  .mss-competition-music-dock .is-reduced.is-youtube .mss-external-embed-player{padding:0!important;border:0!important;gap:0!important;}
  .mss-competition-music-dock .is-reduced.is-youtube .mss-music-dock-body{width:200px;}
  .mss-competition-music-dock .is-reduced.is-youtube{box-sizing:border-box;}
 }
+
+/* P14 — one stable player portal, separate in-flow launcher. No floating
+   reduced player on touch devices or small landscape screens. */
+.mss-music-header-chip{display:flex;align-items:center;gap:7px;min-width:0;max-width:100%;padding:3px 6px 3px 3px;border:1px solid color-mix(in srgb,var(--mss-music-accent,#42d9eb) 55%,transparent);border-radius:11px;background:#111520e8;color:inherit;text-align:left;cursor:pointer;box-sizing:border-box;min-height:36px;}
+.mss-music-header-chip:focus-visible{outline:2px solid var(--mss-music-accent,#42d9eb);outline-offset:2px;}
+.mss-music-chip-avatar{width:32px;height:32px;flex:0 0 32px;border-radius:50%;display:grid;place-items:center;overflow:hidden;color:var(--mss-music-accent,#42d9eb);background:#172331;}
+.mss-music-chip-avatar img{width:100%;height:100%;object-fit:cover;display:block;}
+.mss-music-chip-label{min-width:0;display:grid;gap:2px;line-height:1.13;}
+.mss-music-chip-label strong,.mss-music-chip-label small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.mss-music-chip-label strong{font-size:11px;color:var(--mss-music-accent,#42d9eb);font-weight:850;}
+.mss-music-chip-label small{font-size:9px;color:#f4f4f5;}
+.mss-global-music-slot{display:none;}
+.mss-global-music-slot:has(>.mss-music-header-chip){display:flex;justify-content:flex-end;align-items:center;padding:3px 8px;min-width:0;}
+.mss-global-music-slot .mss-music-header-chip{max-width:210px;}
+.mss-music-dock-player.is-chip-only{display:none!important;}
+/* The slot reserves exactly the space occupied by the fixed desktop player. */
+.mss-music-desktop-reserve{display:block;flex:none;width:244px;height:120px;}
+.mss-music-desktop-reserve.is-youtube{width:240px;height:208px;}
+.mss-music-desktop-reserve.has-volume{height:153px;}
+.mss-music-desktop-reserve.is-youtube.has-volume{height:244px;}
+.mss-music-dock-player.is-header-docked{width:244px;max-height:none;box-shadow:none!important;border-radius:12px!important;padding:3px!important;}
+.mss-music-dock-player.is-header-docked .mss-music-dock-body{overflow:visible!important;}
+.mss-music-dock-player.is-header-docked .mss-music-dock-controls{margin-bottom:3px;}
+.mss-music-dock-player.is-header-docked .mss-plex-player{padding:3px!important;gap:2px!important;}
+.mss-music-dock-player.is-header-docked .mss-plex-track-info>div:first-child{width:42px!important;}
+.mss-music-dock-player.is-header-docked .mss-plex-track-info>div:first-child>img+img{width:22px!important;height:22px!important;}
+.mss-music-dock-player.is-header-docked .mss-plex-track-info{gap:7px!important;}
+.mss-music-dock-player.is-header-docked .mss-plex-track-label>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.mss-music-dock-player.is-header-docked .mss-plex-transport button{min-height:26px!important;min-width:32px!important;width:auto!important;}
+.mss-music-dock-player.is-header-docked.is-youtube{display:grid!important;grid-template-columns:200px 30px;grid-template-areas:'video actions' 'volume volume';width:240px!important;gap:3px;padding:2px!important;}
+.mss-music-dock-player.is-header-docked.is-youtube .mss-music-dock-controls{grid-area:actions;flex-direction:column;gap:3px;margin:0!important;}
+.mss-music-dock-player.is-header-docked.is-youtube .mss-music-dock-actions{flex-direction:column;gap:3px;}
+.mss-music-dock-player.is-header-docked.is-youtube .mss-music-dock-body{grid-area:video;width:200px;}
+.mss-music-dock-player.is-header-docked.is-youtube .mss-music-volume{grid-area:volume;}
+.mss-music-dock-player.is-header-docked.is-youtube .mss-external-video-area{width:200px!important;height:200px!important;min-width:200px!important;}
+.mss-music-dock-player.is-header-docked.is-youtube .mss-external-embed-player{padding:0!important;border:0!important;gap:0!important;}
+.mss-music-dock-player.is-header-docked.is-youtube .mss-external-track-label{display:none!important;}
+.mss-music-dock-player.is-header-docked .mss-music-nav-button{min-width:30px!important;min-height:30px!important;padding:3px!important;}
+@media (orientation:landscape) and (min-width:1000px) and (min-height:550px) and (pointer:fine){
+ .mss-competition-refresh.mss-competition-view-v3:not([data-mss-spectator="true"]) > .mss-competition-full-header:has(.mss-music-desktop-reserve){padding-block:5px!important;}
+ .mss-competition-full-header:has(.mss-music-desktop-reserve) .mss-competition-header-updated{display:none!important;}
+}
+@media (orientation:portrait), (max-width:999px), (max-height:549px), (pointer:coarse){
+ .mss-competition-refresh.mss-competition-view-v3:not([data-mss-spectator="true"]) > .mss-competition-full-header:has(>.mss-competition-music-dock){grid-template-columns:minmax(90px,auto) minmax(0,1fr) minmax(100px,160px)!important;gap:5px!important;}
+ .mss-competition-full-header .mss-competition-music-dock{display:flex;grid-row:1;grid-column:3;justify-content:flex-end;min-width:0;margin-right:48px;align-self:center;z-index:2;}
+ .mss-competition-full-header .mss-music-header-chip{width:auto;max-width:100%;}
+ .mss-competition-full-header .mss-competition-header-center{min-width:0;}
+ .mss-competition-full-header .mss-competition-header-name{overflow-wrap:anywhere;}
+ .mss-competition-full-header .mss-competition-header-updated{display:none!important;}
+}
+@media (orientation:portrait){
+ .mss-competition-refresh.mss-competition-view-v3:not([data-mss-spectator="true"]) > .mss-competition-full-header:has(>.mss-competition-music-dock){grid-template-columns:minmax(90px,auto) minmax(0,1fr)!important;grid-template-rows:auto auto!important;}
+ .mss-competition-full-header .mss-competition-music-dock{grid-column:2;grid-row:1;margin-right:48px;}
+ .mss-competition-full-header .mss-competition-header-center{grid-column:1/-1;grid-row:2;}
+}
+@media (orientation:landscape) and (max-height:549px){
+ .mss-competition-full-header .mss-comp-header-qr{width:54px!important;height:54px!important;}
+ .mss-competition-full-header .mss-competition-header-logo{width:40px!important;height:40px!important;}
+ .mss-competition-full-header .mss-competition-header-name{font-size:clamp(16px,3vw,26px)!important;}
+ .mss-competition-full-header .mss-competition-music-dock{margin-right:50px;}
+}
+/* Leave room for the existing Awena and sport/account launchers. */
+.mss-global-music-slot:has(>.mss-music-header-chip){padding-right:clamp(54px,8vw,82px);}

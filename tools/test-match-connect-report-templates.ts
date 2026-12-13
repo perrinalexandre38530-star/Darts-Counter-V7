@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { REPORT_DEMO_ZONES, buildFinishedReport, valuesFromReportReadings } from '../src/lib/matchConnect/finishedReport';
+import { parseReportTemplate, decodeReportTemplates, templateMatches, readReportTemplates, updateReportTemplates, reportCoreRead, suggestReportSwap, REPORT_TEMPLATE_STORAGE, MAX_REPORT_TEMPLATES } from '../src/lib/matchConnect/reportTemplates';
+const base={version:1,id:'dc-test',provider:'dartcounter',label:'Portrait résumé',width:1000,height:1200,zones:REPORT_DEMO_ZONES};
+const t=parseReportTemplate(base);
+assert.equal(t.label,base.label);assert.equal(Object.keys(t.zones).length,14);
+assert(templateMatches(t,'dartcounter',1000,1200));
+assert(!templateMatches(t,'dartsmind',1000,1200));assert(!templateMatches(t,'dartcounter',1200,1000));assert(!templateMatches(t,'dartcounter',500,600));
+for(const bad of [{version:2},{provider:'unknown'},{width:0},{width:20000,height:20000},{label:' '},{id:'../test'},{zones:{...base.zones,nameA:undefined}},{zones:{...base.zones,scoreA:[-1,0,500,500]}},{zones:{...base.zones,nameB:base.zones.nameA}},{zones:{...base.zones,fake:[0,0,500,500]}}])assert.throws(()=>parseReportTemplate({...base,...bad}));
+assert.throws(()=>decodeReportTemplates(JSON.stringify([t,t])));assert.throws(()=>decodeReportTemplates('invalid'));
+assert.throws(()=>decodeReportTemplates(JSON.stringify(Array.from({length:MAX_REPORT_TEMPLATES+1},(_,i)=>({...t,id:`id-${i}`})))));
+const store=new Map<string,string>();const storage={getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>{store.set(k,v);}};
+assert.deepEqual(readReportTemplates(storage),[]);
+updateReportTemplates(storage,()=>[t]);assert.deepEqual(readReportTemplates(storage),[t]);
+const before=store.get(REPORT_TEMPLATE_STORAGE);assert.throws(()=>updateReportTemplates(storage,old=>[...old,t]));assert.equal(store.get(REPORT_TEMPLATE_STORAGE),before);
+assert.throws(()=>updateReportTemplates({...storage,setItem:()=>{throw Error('quota');}},()=>[]));assert.deepEqual(readReportTemplates(storage),[t]);
+assert.deepEqual(updateReportTemplates(storage,()=>[]),[]);
+const reading=(text:string,confidence=95)=>({text,confidence});
+const r={nameA:reading('THOMAS'),nameB:reading('NICO'),scoreA:reading('1'),scoreB:reading('3'),'visits180:0':reading('0'),'avg3:1':reading('62.45')};
+const v=valuesFromReportReadings(r);assert(reportCoreRead(v,r));assert(!reportCoreRead(v,{...r,scoreA:reading('1',50)}));assert(!reportCoreRead({...v,nameA:''},r));
+assert.equal(suggestReportSwap(v,['Nico','Thomas']),true);assert.equal(suggestReportSwap(v,['Thomas','Nico']),false);assert.equal(suggestReportSwap(v,['Other','Nico']),null);assert.equal(suggestReportSwap(v,['Nico','Nico']),null);
+const draft=buildFinishedReport(v,['Nico','Thomas'],5,'dartcounter',true);assert.equal(draft.scoreA,3);assert.equal(draft.scoreB,1);assert.deepEqual(draft.legs,[]);assert.deepEqual(draft.reportedStats?.rows.visits180,[null,0]);
+// Metadata survives, but extra personal data is stripped by the parser.
+assert(!JSON.stringify(parseReportTemplate({...base,players:['SECRET'],image:'data:image/png;base64,xxx',scoreA:3})).includes('SECRET'));
+console.log('P7D report templates: storage, geometry, scope, invalid input, OCR review, mapping and privacy OK');

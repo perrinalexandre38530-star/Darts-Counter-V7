@@ -83,7 +83,7 @@ export async function onRequestGet({ request, env }: { request: Request; env: En
     plexamp: { status: 'ready' }, deezer: { status: 'pending' },
   };
   // No pilot access based on browser flags or email supplied by the browser.
-  const keys = ['youtube', 'tidal'] as const;
+  const keys = ['youtube'] as const;
   const pilotRequested = keys.some(p => enabled(env[`MSS_MUSIC_${p.toUpperCase()}_PILOT`]) && !enabled(env[`MSS_MUSIC_${p.toUpperCase()}_PUBLIC`]));
   const diagnostic: { code?: string } = {};
   const identity = pilotRequested ? await pilotIdentity(request, env, diagnostic) : 'other';

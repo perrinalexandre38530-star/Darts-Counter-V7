@@ -9,14 +9,14 @@ const {MUSIC_PROVIDERS,parseMusicPlaylist}=await import('../src/lib/externalMusi
 const m=await import('../src/lib/musicAccountPlaylists.ts');
 const audio=await import('../src/lib/audioPreferences.ts');
 const {onRequestGet}=await import('../functions/api/music/config.ts');
-assert.deepEqual(MUSIC_PROVIDERS,['mss','youtube','deezer','plexamp','tidal']);
+assert.deepEqual(MUSIC_PROVIDERS,['mss','youtube','deezer','plexamp']);
 assert.equal(parseMusicPlaylist('spotify','https://open.spotify.com/playlist/'+'a'.repeat(22)),null);
 assert.ok(parseMusicPlaylist('youtube','https://www.youtube.com/playlist?list=PLabc'));
 assert.ok(parseMusicPlaylist('plexamp','https://app.plex.tv/desktop/#!/server/abc/details?key=%2Fplaylists%2F123'));
 let requests=0;globalThis.fetch=async()=>{requests++;throw new Error('unexpected network');};
 const env={MSS_MUSIC_SPOTIFY_PUBLIC:'true',MSS_MUSIC_SPOTIFY_PILOT:'true',MSS_MUSIC_SPOTIFY_CLIENT_ID:'a'.repeat(32),MSS_MUSIC_YOUTUBE_PUBLIC:'true',MSS_MUSIC_YOUTUBE_CLIENT_ID:'294491527201-test.apps.googleusercontent.com',MSS_MUSIC_TIDAL_PUBLIC:'true',MSS_MUSIC_TIDAL_CLIENT_ID:'b'.repeat(32)};
 const config=await (await onRequestGet({request:new Request('https://mss.example/api/music/config'),env})).json();
-assert.equal(config.providers.spotify,undefined);assert.equal(config.providers.youtube.clientId,env.MSS_MUSIC_YOUTUBE_CLIENT_ID);assert.equal(config.providers.plexamp.status,'ready');assert.equal(config.providers.tidal.clientId,env.MSS_MUSIC_TIDAL_CLIENT_ID);assert.equal(requests,0);
+assert.equal(config.providers.spotify,undefined);assert.equal(config.providers.youtube.clientId,env.MSS_MUSIC_YOUTUBE_CLIENT_ID);assert.equal(config.providers.plexamp.status,'ready');assert.equal(config.providers.tidal,undefined);assert.equal(requests,0);
 m.setMusicAccountOwner('owner');assert.throws(()=>m.configureMusicClientId('spotify','a'.repeat(32)),/retiré/);await assert.rejects(m.connectMusicAccount('spotify','owner'),/indisponible/);await assert.rejects(m.listAccountPlaylists('spotify','token'),/retiré/);assert.equal(requests,0);
 const store=new Map();const win=new EventTarget();win.localStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};globalThis.window=win;
 audio.updateAudioPreferences({musicProvider:'spotify',externalPlaylists:{spotify:'https://open.spotify.com/playlist/'+'a'.repeat(22),youtube:'https://www.youtube.com/playlist?list=PLabc'},navigationVolume:0.42});

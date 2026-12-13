@@ -8,11 +8,12 @@ export function readMusicAccountHint(owner: string | null): Hint | null {
     const k = key(owner), raw = window.localStorage.getItem(k);
     if (!raw) return null;
     const h = JSON.parse(raw);
-    if (!['youtube','plexamp','tidal'].includes(h?.provider) || typeof h.name !== 'string' || h.name.length > 150 || !Number.isFinite(h.at) || h.at > Date.now() || Date.now()-h.at >= MAX_AGE) { window.localStorage.removeItem(k); return null; }
+    if (!['youtube','plexamp'].includes(h?.provider) || typeof h.name !== 'string' || h.name.length > 150 || !Number.isFinite(h.at) || h.at > Date.now() || Date.now()-h.at >= MAX_AGE) { window.localStorage.removeItem(k); return null; }
     return { provider:h.provider, name:h.name, at:h.at };
   } catch { return null; }
 }
 export function rememberMusicAccount(owner: string | null, provider: RememberedMusicProvider, name: string) {
+  if(provider==='tidal')return;
   try { window.localStorage.setItem(key(owner), JSON.stringify({provider,name:String(name).slice(0,150),at:Date.now()})); } catch {}
 }
 export function forgetMusicAccount(owner: string | null, provider: RememberedMusicProvider) {

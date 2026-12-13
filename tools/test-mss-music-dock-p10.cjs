@@ -13,7 +13,7 @@ for(const path of ['src/components/NavigationBackgroundMusic.tsx','src/pages/Tou
 assert.match(tour,/!publicSpectator && <div className="mss-competition-music-dock" data-mss-music-dock="true"/);
 assert.match(nav,/createPortal\(<>/);assert.match(nav,/headerDock\.element\):null/);
 assert.match(nav,/musicPanelOpen\|\|showExternal/);assert.doesNotMatch(nav,/const showExternal = [^;]*musicPanelOpen/);
-assert.match(css,/orientation:landscape.*min-width:1000px/);assert.match(css,/grid-column:3/);assert.match(css,/is-reduced\{\s*position:relative!important/);
+assert.match(css,/orientation:landscape.*min-width:1000px/);assert.match(css,/grid-column:3/);assert.match(css,/mss-music-desktop-reserve/);assert.match(nav,/document\.body\):null/);
 assert.match(nav,/prefsRef.current = next;\s*if \(isExternalMusicFocused\(\) \|\| next.musicProvider !== "mss"[^\n]*suspendMssMusic\(\)/);
 assert.match(nav,/const suspendMssMusic = React.useCallback\(\(\) => \{[\s\S]*?audioRef.current\?\.pause\(\)/);
 assert.match(nav,/const onPlaying = \(\) => \{\s*if \([^\n]*!canPlay\(\)\) \{ audio.muted=true; try \{ audio.pause\(\)/);

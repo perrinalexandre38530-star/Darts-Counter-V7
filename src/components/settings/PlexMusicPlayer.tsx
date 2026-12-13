@@ -17,7 +17,7 @@ const time=(s:number)=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(
 const control:React.CSSProperties={background:'transparent',color:'inherit',border:'1px solid #ffffff24',borderRadius:12,minWidth:42,minHeight:38,cursor:'pointer',fontSize:18};
 // The component remains mounted when the panel is minimized. Only explicit stop,
 // source/account change or leaving the allowed playback zone destroys playback.
-export default function PlexMusicPlayer({owner,url,volume,minimized=false,paused=false,onTrack,onPlaybackStart}:{owner:string|null;url:string;volume:number;minimized?:boolean;paused?:boolean;onTrack?:(title:string)=>void;onPlaybackStart?:()=>void}) {
+export default function PlexMusicPlayer({owner,url,volume,minimized=false,paused=false,onTrack,onTrackDetails,onPlaybackStart}:{owner:string|null;url:string;volume:number;minimized?:boolean;paused?:boolean;onTrack?:(title:string)=>void;onTrackDetails?:(details:{artist:string;title:string;artistImage?:string;albumImage?:string})=>void;onPlaybackStart?:()=>void}) {
   const {lang}=useLang();const L=(fr:string,en:string,es:string)=>pickLegacyLocalizedText(lang,fr,en,es);
   const [,update]=React.useReducer(n=>n+1,0);
   React.useEffect(()=>subscribeMusicAccounts(update),[]);
@@ -31,6 +31,7 @@ export default function PlexMusicPlayer({owner,url,volume,minimized=false,paused
   const audio=React.useRef<HTMLAudioElement>(null),autoplay=React.useRef(false),announced=React.useRef(''),resume=React.useRef(false);
   const onTrackRef=React.useRef(onTrack);onTrackRef.current=onTrack;
   const track=queue?.tracks[index];const albumImage=usePlexArtwork(queue?.source,track?.albumArt),artistImage=usePlexArtwork(queue?.source,track?.artistArt);
+  React.useEffect(()=>{if(track)onTrackDetails?.({artist:track.artist||'Plexamp',title:track.title||track.name,artistImage:artistImage||undefined,albumImage:albumImage||undefined});},[track,artistImage,albumImage,onTrackDetails]);
   React.useEffect(()=>{
     const controller=new AbortController();setQueue(null);setIndex(0);setBlobUrl('');setError('');setPlaying(false);setConverted(false);setQueuePage(0);autoplay.current=false;resume.current=false;announced.current='';
     if(!account||!account.playlists.some(p=>p.url===url)){setBusy(false);return ()=>controller.abort();}

@@ -11,8 +11,8 @@ let authCalls=0;
 globalThis.fetch=async (url,init)=>{authCalls++;assert.equal(url,'https://auth.example.test/auth/v1/user');return Response.json({id:'uid',email:init.headers.authorization==='Bearer founder'?'owner@example.test':'other@example.test',email_confirmed_at:'2026-01-01'});};
 async function config(token,overrides={}){return (await onRequestGet({request:new Request('https://mss.example.test/api/music/config',{headers:token?{authorization:'Bearer '+token}:{}}),env:{...env,...overrides}})).json();}
 let c=await config();assert.equal(c.providers.spotify,undefined);assert.equal(authCalls,0);
-c=await config('stranger');assert.equal(c.providers.tidal.status,'pending');assert.equal(authCalls,1);
-c=await config('founder');assert.equal(c.providers.spotify,undefined);assert.equal(c.providers.tidal.clientId,tidal);assert.equal(c.providers.youtube.clientId,youtube);assert.equal(c.providers.deezer.status,'pending');assert.equal(authCalls,2);
+c=await config('stranger');assert.equal(c.providers.tidal,undefined);assert.equal(authCalls,1);
+c=await config('founder');assert.equal(c.providers.spotify,undefined);assert.equal(c.providers.tidal,undefined);assert.equal(c.providers.youtube.clientId,youtube);assert.equal(c.providers.deezer.status,'pending');assert.equal(authCalls,2);
 c=await config(undefined,{MSS_MUSIC_SPOTIFY_PUBLIC:'true'});assert.equal(c.providers.spotify,undefined);assert.equal(c.providers.youtube.status,'pending');
 m.setMusicAccountOwner('owner');let late;let calls=0;
 globalThis.fetch=async (_url,init)=>{calls++;if(!init.headers.Authorization)return new Promise(r=>late=r);return Response.json({version:1,providers:{spotify:{status:'ready',clientId:spotify},tidal:{status:'ready',clientId:tidal},youtube:{status:'ready',clientId:youtube}}});};
@@ -32,4 +32,4 @@ const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');const eve
 vm.runInNewContext(read('public/music-oauth-return.js'),{URLSearchParams,location:{search:'?state=mss_music_'+ 'a'.repeat(64)+'&code=secret-code',pathname:'/music-oauth.html'},history:{replaceState(){events.push('scrub');}},document:{getElementById:()=>({})},BroadcastChannel:class{postMessage(x){events.push(x.code);}},setTimeout(){}});assert.deepEqual(events,['scrub','secret-code']);
 assert.match(read('public/sw.js'),/\["\/music-oauth.html", "\/music-oauth-return.js", "\/api\/music\/config"\]\.includes\(url.pathname\)\) return;/);
 assert.match(read('public/_headers'),/\/music-oauth.html\n  Cache-Control: no-store/);
-console.log('P6 OK — independent pilot gates, authentication race, failure diagnostics, retired Spotify blocked, TIDAL and YouTube config, callback cache bypass');
+console.log('P6 OK — independent pilot gates, authentication race, failure diagnostics, retired Spotify blocked, retired TIDAL and YouTube config, callback cache bypass');

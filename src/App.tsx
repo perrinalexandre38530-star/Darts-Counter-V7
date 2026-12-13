@@ -8422,6 +8422,7 @@ case "babyfoot_team_edit":
           <PlayLandscapeAutoLayout active={isGamePlayRoute} />
 
 
+          {appChromeAllowed && !isThemePreviewFrame && !isGamePlayRoute && tab !== "tournament_view" && <div className="mss-global-music-slot" data-mss-global-music-dock="true"/>}
           <AppGate go={go} tab={tab}>
             <React.Suspense fallback={<div className="container" style={{ padding: 16, color: "#cfe48b" }}>Chargement…</div>}>
               {needsUniversalDartsConfigGuide ? (
@@ -8431,7 +8432,7 @@ case "babyfoot_team_edit":
           </AppGate>
         </div>
 
-        {tab !== "kids" && !isThemePreviewFrame && <NavigationBackgroundMusic route={String(tab)} />}
+        {tab !== "kids" && !isThemePreviewFrame && <NavigationBackgroundMusic route={String(tab)} musicUiAllowed={appChromeAllowed && !isGamePlayRoute} />}
 
         {appChromeAllowed && (tab === "home" || tab === "organization_home") && !HIDE_BOTTOM_NAV_TABS.has(tab) && (
           <React.Suspense fallback={null}>
