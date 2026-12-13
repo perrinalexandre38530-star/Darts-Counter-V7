@@ -25,6 +25,8 @@ let configRevision=0;
 let configAuthToken:string|undefined;
 let configAbort:AbortController|undefined;
 let configFailure:'network'|'response'|undefined;
+let pilotDiagnostic:string|undefined;
+export function getMusicPilotDiagnostic(){return pilotDiagnostic;}
 export function getMusicConfigFailure(){return configFailure;}
 function devId(provider:OAuthProvider){const id=String(env['VITE_MUSIC_'+provider.toUpperCase()+'_CLIENT_ID']||'').trim();return localTest&&validId(provider,id)?id:'';}
 export const accountClientIds={get youtube(){return runtimeIds.youtube||temporaryIds.youtube||devId('youtube');},get spotify(){return runtimeIds.spotify||temporaryIds.spotify||devId('spotify');},get tidal(){return runtimeIds.tidal||temporaryIds.tidal||devId('tidal');},plexamp:'plex-pin'};
@@ -48,7 +50,7 @@ export function loadMusicConnectConfig(accountOwner:string|null, mssToken?:strin
   if(configAuthToken&&!mssToken){for(const p of oauthProviders){sessions.delete(p);revisions.set(p,(revisions.get(p)||0)+1);}runtimeIds={};scheduleExpiry();}
   configAuthToken=mssToken;
   const revision=++configRevision;
-  configState='loading';configFailure=undefined;runtimeIssues={};emit();
+  configState='loading';configFailure=undefined;pilotDiagnostic=undefined;runtimeIssues={};emit();
   const controller=new AbortController();configAbort=controller;const timeout=setTimeout(()=>controller.abort(),8000);
   configRequest=(async()=>{
     try{
@@ -59,6 +61,7 @@ export function loadMusicConnectConfig(accountOwner:string|null, mssToken?:strin
       const ids:Partial<Record<OAuthProvider,string>>={};
       const issues:Partial<Record<OAuthProvider,ConfigIssue>>={};
       for(const p of oauthProviders){const entry=body.providers[p];if(entry?.status==='ready'&&typeof entry.clientId==='string'&&validId(p,entry.clientId))ids[p]=entry.clientId;else if(entry?.status==='pending'&&['approval_pending','pilot_sign_in','pilot_only','pilot_session_invalid','pilot_auth_unavailable','configuration_missing'].includes(entry.reason))issues[p]=entry.reason;else if(entry?.status==='ready')issues[p]='configuration_missing';}
+      pilotDiagnostic=typeof body.pilotDiagnostic==='string' && /^(?:FOUNDER_ALLOWLIST_MISSING|SUPABASE_CONFIG_MISSING|(?:NAS|SUPABASE)_AUTH_(?:UNREACHABLE|HTTP_[1-5][0-9]{2}))$/.test(body.pilotDiagnostic) ? body.pilotDiagnostic : undefined;
       runtimeIssues=issues;
       for(const p of oauthProviders){if(runtimeIds[p]&&runtimeIds[p]!==ids[p]){sessions.delete(p);revisions.set(p,(revisions.get(p)||0)+1);}}
       runtimeIds=ids;configState='ready';scheduleExpiry();
@@ -236,7 +239,7 @@ export function setMusicAccountOwner(next: string | null) {
   if (next === owner) return false;
   owner = next;
   for (const p of ['youtube', 'spotify', 'plexamp', 'tidal'] as const) revisions.set(p, (revisions.get(p) || 0) + 1);
-  sessions.clear(); runtimeIds={};runtimeIssues={};configState='idle';configFailure=undefined;configAuthToken=undefined;configAbort?.abort();configAbort=undefined;configRequest=undefined;++configRevision;scheduleExpiry();emit();
+  sessions.clear(); runtimeIds={};runtimeIssues={};configState='idle';configFailure=undefined;pilotDiagnostic=undefined;configAuthToken=undefined;configAbort?.abort();configAbort=undefined;configRequest=undefined;++configRevision;scheduleExpiry();emit();
   return true;
 }
 export function getMusicAccount(provider: AccountProvider, accountOwner: string | null): MusicAccount | null {

@@ -35,9 +35,16 @@ import { readX01ProMatchReport } from "../lib/x01ProMatchReport";
 import { recoverX01ProReports, recoverX01Archive } from "../lib/x01ProArchiveRecovery";
 import X01ProReportPanel from "../components/X01ProReportPanel";
 import BackDot from "../components/BackDot";
+import InfoMini from "../components/InfoMini";
+import RulesModal from "../components/RulesModal";
+import { x01HistoryStatLabel, x01HistoryStatLegend } from "./x01HistoryStatLabels";
 import { createHistoryModeTickerResolver } from "./historyModeTicker";
 import { useLangOptional } from "../contexts/LangContext";
 import "../components/X01ProVisual.css";
+import statsCompactFr from "../assets/x01-stats-header/stats_compact_v44_fr.webp";
+import statsCompactEn from "../assets/x01-stats-header/stats_compact_v44_en.webp";
+import statsWideFr from "../assets/x01-stats-header/stats_wide_v43_fr.webp";
+import statsWideEn from "../assets/x01-stats-header/stats_wide_v43_en.webp";
 import { EndSectionNav, AvgLegChart, DoubleDonuts, type EndSection, type AvgSeries } from "./X01EndDashboard";
 
 /* ================================
@@ -816,28 +823,14 @@ export default function X01End({ go, params, store }: Props) {
         <div className="x01-end-header-actions">
           <BackDot onClick={() => go("stats", { tab: "history" })} size={36} title="Retour à la page précédente" color={THEME_ACCENT} glow="rgba(246,194,86,.55)" />
           {shareMatchId ? (
-            <button
-              type="button"
+            <BackDot
               onClick={handleShareMatch}
-              aria-label="Partager la partie"
+              size={36}
               title="Partager la partie"
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 999,
-                border: "1px solid color-mix(in srgb, var(--dc-accent, #f6c256) 34%, transparent)",
-                background:
-                  "radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--dc-accent, #f6c256) 30%, transparent), rgba(255,255,255,.02) 40%, rgba(10,14,20,.95) 100%)",
-                color: THEME_ACCENT,
-                display: "grid",
-                placeItems: "center",
-                cursor: "pointer",
-                boxShadow: "0 0 18px color-mix(in srgb, var(--dc-accent, #f6c256) 26%, transparent), inset 0 0 16px color-mix(in srgb, var(--dc-accent, #f6c256) 12%, transparent)",
-                flex: "0 0 auto",
-              }}
-            >
-              <ShareIcon width={15} height={15} />
-            </button>
+              color={THEME_ACCENT}
+              glow="rgba(246,194,86,.55)"
+              icon={<ShareIcon width={18} height={18} focusable="false" />}
+            />
           ) : null}
         </div>
       <div className="x01-end-header-players" aria-label={modeTitleFromRec(rec)}>
@@ -956,6 +949,7 @@ export default function X01End({ go, params, store }: Props) {
       canResume={!!resumeId && !finished}
       resumeId={resumeId}
       header={customHeader}
+      legendSetNumbers={setNumbers}
     >
       <style dangerouslySetInnerHTML={{ __html: mobileDenseCss }} />
 
@@ -3205,6 +3199,7 @@ function Shell({
   canResume,
   resumeId,
   header,
+  legendSetNumbers,
 }: {
   go: (t: string, p?: any) => void;
   title?: string;
@@ -3212,7 +3207,12 @@ function Shell({
   canResume?: boolean;
   resumeId?: string | null;
   header?: React.ReactNode;
+  legendSetNumbers?: number[];
 }) {
+  const lang = useLangOptional()?.lang ?? "fr";
+  const fr = lang.toLowerCase().startsWith("fr");
+  const [legendOpen, setLegendOpen] = React.useState(false);
+  const legendTitle = fr ? "Légende" : "Legend";
   return (
     <div
       className="x-end"
@@ -3231,7 +3231,7 @@ function Shell({
         </>
       )}
       {children}
-      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+      <div className="x01-end-footer" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
         <button
           onClick={() => go("stats", { tab: "history" })}
           style={btn()}
@@ -3246,7 +3246,24 @@ function Shell({
             Reprendre
           </button>
         ) : null}
+        {legendSetNumbers !== undefined && (
+          <div className="x01-end-legend-trigger">
+            <InfoMini size={18} title={legendTitle} content="" onOpen={() => setLegendOpen(true)} />
+            <span>{legendTitle}</span>
+          </div>
+        )}
       </div>
+      {legendSetNumbers !== undefined && legendOpen && (
+        <RulesModal fixedHeader open={legendOpen} onClose={() => setLegendOpen(false)} title={fr ? "Légende des statistiques" : "Statistics legend"}>
+          <dl className="x01-end-legend-list">
+            {x01HistoryStatLegend(lang, legendSetNumbers).map(info => (
+              <div key={info.short + info.detail}>
+                <dt>{info.short}</dt><dd>{info.detail}</dd>
+              </div>
+            ))}
+          </dl>
+        </RulesModal>
+      )}
     </div>
   );
 }
@@ -3622,11 +3639,13 @@ function ArrowLeftIcon(props: any) {
 
 function ShareIcon(props: any) {
   return (
-    <svg viewBox="0 0 24 24" width={16} height={16} {...props}>
-      <path
-        fill="currentColor"
-        d="M15 5a3 3 0 1 1 .22 1.13l-5.17 3.02a3 3 0 0 1 0 3.7l5.17 3.02A3 3 0 1 1 14 18a3 3 0 0 1 .05-.54l-5.17-3.02a3 3 0 1 1 0-4.88l5.17-3.02A3 3 0 0 1 15 5Z"
-      />
+    <svg viewBox="0 0 24 24" width={16} height={16} {...props}
+      fill="none" stroke="currentColor" strokeWidth={1.35}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M8.4 10.7 15.6 6.5 M8.4 13.3l7.2 4.2" />
+      <circle cx="6" cy="12" r="2.8" />
+      <circle cx="18" cy="5" r="2.8" />
+      <circle cx="18" cy="19" r="2.8" />
     </svg>
   );
 }
@@ -3808,14 +3827,40 @@ type RowDef = { label: string; get: (m: PlayerMetrics) => string | number; compa
 
 type CellTone = "best" | "neutral";
 
-function historyStatHint(label: string): string | undefined {
-  if (label === "First 9 · AVG3D" || label === "Best First 9 · points") return "Neuf premières fléchettes des legs exploitables. * : volées en score total estimées à trois fléchettes.";
-  if (label === "First 9 archivé · 3 volées") return "Valeur historique conservée sans recalcul.";
-  if (label === "Score restant moyen") return "Moyenne des scores au premier checkout de chaque leg, y compris les zéros des vainqueurs.";
-  if (label.includes("sous pression")) return "Volée de finition commencée alors qu'au moins un adversaire peut également sortir.";
-  if (label.includes("écart-type")) return "Dispersion des points des volées confirmées de trois fléchettes ; plus bas = plus régulier.";
-  if (label.startsWith("Legs gagnés ≤")) return "Seuil cumulatif : les manches plus courtes sont également incluses.";
-  return undefined;
+// Keep the full metric key for comparison logic; abbreviate only the rendered label.
+function HistoryStatLabel({ label, lang }: { label: string; lang: string }) {
+  const info = x01HistoryStatLabel(label, lang);
+  return <span className="x01-end-stat-short" title={info.detail || info.title}>
+    <span className="x01-end-stat-short-text">{info.short}</span>
+  </span>;
+}
+
+// Separate component: the language hook is unconditional, even when the parent switches views.
+function DuelStatsHeaderArt() {
+  const lang = useLangOptional()?.lang ?? "fr";
+  const fr = lang.toLowerCase().startsWith("fr");
+  const label = fr ? "Statistiques" : "Statistics";
+  const artStyle: React.CSSProperties = {
+    position: "absolute", inset: 0, width: "100%", height: "100%",
+    objectFit: "contain", objectPosition: "center",
+    // Blend only the artwork edges into the shared anthracite header surface.
+    maskImage: "linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent)",
+    WebkitMaskImage: "linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent)",
+    pointerEvents: "none", userSelect: "none", maxWidth: "none", maxHeight: "none",
+  };
+  return (
+    <div className="x-th x01-stats-cell-v42" data-mss-stats-art="v44"
+      role="img" aria-label={label}
+      style={{ ...thStyle(false), position: "relative", top: "auto", padding: 0,
+        minWidth: 0, minHeight: 76, alignSelf: "stretch", overflow: "hidden",
+        containerType: "size", containerName: "x01-stats-v42",
+        background: "transparent" }}>
+      <img className="x01-stats-compact-v42" src={fr ? statsCompactFr : statsCompactEn}
+        alt="" aria-hidden="true" decoding="async" style={{ ...artStyle, display: "block" }} />
+      <img className="x01-stats-wide-v42" src={fr ? statsWideFr : statsWideEn}
+        alt="" aria-hidden="true" decoding="async" style={{ ...artStyle, display: "none" }} />
+    </div>
+  );
 }
 
 function TableColMajor({
@@ -3829,6 +3874,7 @@ function TableColMajor({
   dataMap: Record<string, PlayerMetrics>;
   tableStyle?: React.CSSProperties;
 }) {
+  const lang = useLangOptional()?.lang ?? "fr";
   const rows = rowGroups.flatMap((g) => g.rows);
   const isDuel = columns.length === 2;
 
@@ -3861,22 +3907,21 @@ function TableColMajor({
     const rightM = dataMap[right.key] || emptyMetrics({ id: right.key });
 
     return (
+      <>
       <div className="x-table x-table-duel" style={{ ...tableWrapStyle(), overflow: "hidden" }}>
         <div
           style={{
             display: "grid",
             gridTemplateColumns: "minmax(0,1fr) minmax(94px,1.15fr) minmax(0,1fr)",
             alignItems: "stretch",
-            background: "rgba(255,255,255,.035)",
+            background: "#181b21",
             borderBottom: "1px solid rgba(255,255,255,.06)",
           }}
         >
           <div className="x-th x01-end-duel-player left" style={{ ...thStyle(false), textAlign: "left", position: "relative", top: "auto", background: "transparent" }}>
             <DuelPlayerHeader col={left} align="left" />
           </div>
-          <div className="x-th" style={{ ...thStyle(false), textAlign: "center", color: THEME_ACCENT, position: "relative", top: "auto" }}>
-            Stat
-          </div>
+          <DuelStatsHeaderArt />
           <div className="x-th x01-end-duel-player right" style={{ ...thStyle(false), textAlign: "right", position: "relative", top: "auto", background: "transparent" }}>
             <DuelPlayerHeader col={right} align="right" />
           </div>
@@ -3890,6 +3935,7 @@ function TableColMajor({
             <DuelStatRow
               key={`duel-r-${ri}`}
               label={r.label}
+              lang={lang}
               leftValue={r.get(leftM)}
               rightValue={r.get(rightM)}
               leftBest={leftBest}
@@ -3898,10 +3944,12 @@ function TableColMajor({
           );
         })}
       </div>
+      </>
     );
   }
 
   return (
+    <>
     <div className="x-table" style={tableWrapStyle()}>
       <table style={tableStyle}>
         <thead>
@@ -3919,7 +3967,7 @@ function TableColMajor({
             const tones = rankForRow(r);
             return (
               <tr key={`r-${ri}`}>
-                <td className="x-td" title={historyStatHint(r.label)} style={tdStyle(true)}>{r.label}</td>
+                <td className="x-td" style={tdStyle(true)}><HistoryStatLabel label={r.label} lang={lang} /></td>
                 {columns.map((c) => {
                   const m = dataMap[c.key] || emptyMetrics({ id: c.key });
                   return (
@@ -3934,17 +3982,20 @@ function TableColMajor({
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
 function DuelStatRow({
   label,
+  lang,
   leftValue,
   rightValue,
   leftBest,
   rightBest,
 }: {
   label: string;
+  lang: string;
   leftValue: string | number;
   rightValue: string | number;
   leftBest: boolean;
@@ -4007,7 +4058,7 @@ function DuelStatRow({
           }}
         />
       </div>
-      <div className="x01-end-duel-label" title={historyStatHint(label)}
+      <div className="x01-end-duel-label"
         style={{
           ...valueBase,
           textAlign: "center",
@@ -4015,10 +4066,11 @@ function DuelStatRow({
           fontSize: D.fsBody,
           fontWeight: 800,
           textTransform: "none",
-          letterSpacing: .1,
+          letterSpacing: 0,
+          paddingInline: 3,
         }}
       >
-        {label}
+        <HistoryStatLabel label={label} lang={lang} />
       </div>
       <div className="x01-end-duel-value" style={{ ...valueBase, textAlign: "right", ...valueToneStyle(rightBest ? "best" : "neutral") }}>
         {rightValue}

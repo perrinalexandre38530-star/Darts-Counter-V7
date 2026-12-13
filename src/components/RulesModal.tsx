@@ -12,6 +12,7 @@ export default function RulesModal({
   hideClose,
   /** Optional compact control displayed immediately next to the modal title. */
   titleAddon,
+  fixedHeader = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -20,6 +21,8 @@ export default function RulesModal({
   topRight?: React.ReactNode;
   hideClose?: boolean;
   titleAddon?: React.ReactNode;
+  /** Keep the title and close control visible while only the body scrolls. */
+  fixedHeader?: boolean;
 }) {
   if (!open) return null;
 
@@ -46,7 +49,8 @@ export default function RulesModal({
           maxWidth: 720,
           width: "92%",
           maxHeight: "80vh",
-          overflow: "auto",
+          overflow: fixedHeader ? "hidden" : "auto",
+          ...(fixedHeader ? { display: "flex", flexDirection: "column", minHeight: 0, boxSizing: "border-box", maxHeight: "80dvh" } : {}),
           position: "relative",
           margin: 0,
           transform: "none",
@@ -61,6 +65,7 @@ export default function RulesModal({
             alignItems: "center",
             gap: 8,
             minWidth: 0,
+            ...(fixedHeader ? { flex: "0 0 auto", minHeight: 34 } : {}),
           }}
         >
           <h2 style={{ margin: 0, minWidth: 0 }}>{title}</h2>
@@ -110,7 +115,10 @@ export default function RulesModal({
           </button>
         ) : null}
 
-        <div style={{ paddingTop: 6 }}>{children}</div>
+        <div style={{
+          paddingTop: 6,
+          ...(fixedHeader ? { flex: "1 1 auto", minHeight: 0, overflowY: "auto", overflowX: "hidden", overscrollBehaviorY: "contain" } : {}),
+        }}>{children}</div>
       </div>
     </div>
   );

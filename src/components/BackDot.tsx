@@ -15,6 +15,7 @@ type Props = {
   glow?: string;
   title?: string;
   size?: number; // px
+  icon?: React.ReactNode; // Optional custom icon; same control surface.
   color?: string; // ✅ NEW : couleur icône (sinon theme.primary)
 };
 
@@ -24,6 +25,7 @@ export default function BackDot({
   title = "Retour",
   size = 42,
   color,
+  icon,
 }: Props) {
   const { theme } = useTheme();
 
@@ -78,6 +80,11 @@ export default function BackDot({
         pointerEvents: "auto",
       }}
     >
+      {icon != null ? (
+        <span aria-hidden="true" style={{ display: "grid", placeItems: "center", filter: `drop-shadow(0 0 14px ${halo}) drop-shadow(0 0 24px ${halo})` }}>
+          {icon}
+        </span>
+      ) : (
       <svg
         width={Math.max(18, Math.round(size * 0.52))}
         height={Math.max(18, Math.round(size * 0.52))}
@@ -109,6 +116,7 @@ export default function BackDot({
 -247 26 -272z"/>
         </g>
       </svg>
+      )}
     </div>
   );
 }

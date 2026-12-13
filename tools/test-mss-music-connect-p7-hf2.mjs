@@ -15,8 +15,14 @@ const env={MSS_MUSIC_YOUTUBE_CLIENT_ID:id,MSS_MUSIC_YOUTUBE_PILOT:'true',MSS_MUS
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 const jwt=(payload,secret=env.JWT_SECRET,alg='HS256')=>{const h=b64({alg,typ:'JWT'}),p=b64(payload);return `${h}.${p}.${createHmac('sha256',secret).update(`${h}.${p}`).digest('base64url')}`;};
 const now=Math.floor(Date.now()/1000), founder={sub:'usr-founder',email:'owner@example.test',exp:now+3600};
-let supa=0;globalThis.fetch=async(url,init)=>{supa++;assert.equal(url,'https://auth.example.test/auth/v1/user');const bearer=init.headers.authorization;return bearer==='Bearer expired'?new Response(null,{status:401}):bearer==='Bearer offline'?new Response(null,{status:503}):Response.json({id:'uid',email:bearer==='Bearer founder'?'owner@example.test':'other@example.test',email_confirmed_at:'2026-01-01'});};
-const call=async(token,overrides={})=>{const r=await onRequestGet({request:new Request('https://mss.example.test/api/music/config',{headers:token?{authorization:'Bearer '+token}:{}}),env:{...env,...overrides}});assert.match(r.headers.get('cache-control'),/no-store/);const body=await r.json();assert.equal(body.revision,'music-pilot-fix-20261213');assert.ok(!JSON.stringify(body).includes(env.JWT_SECRET));return body.providers.youtube;};
+let supa=0, nas=0;
+globalThis.fetch=async(url,init)=>{
+if(url==='https://api.multisports-api.fr/auth/me'){
+  nas++;
+  return new Response(null,{status:init.headers.authorization==='Bearer '+jwt(founder)?503:401});
+}
+supa++;assert.equal(url,'https://auth.example.test/auth/v1/user');const bearer=init.headers.authorization;return bearer==='Bearer expired'?new Response(null,{status:401}):bearer==='Bearer offline'?new Response(null,{status:503}):Response.json({id:'uid',email:bearer==='Bearer founder'?'owner@example.test':'other@example.test',email_confirmed_at:'2026-01-01'});};
+const call=async(token,overrides={})=>{const r=await onRequestGet({request:new Request('https://mss.example.test/api/music/config',{headers:token?{authorization:'Bearer '+token}:{}}),env:{...env,...overrides}});assert.match(r.headers.get('cache-control'),/no-store/);const body=await r.json();assert.equal(body.revision,'music-pilot-hf3-20261213');assert.ok(!JSON.stringify(body).includes(env.JWT_SECRET));return body.providers.youtube;};
 assert.equal((await call()).reason,'pilot_sign_in');
 assert.equal((await call(jwt(founder))).clientId,id);assert.equal(supa,0);
 assert.equal((await call(jwt({...founder,email:'other@example.test'}))).reason,'pilot_only');
@@ -35,8 +41,44 @@ assert.equal((await call('founder',{MSS_MUSIC_YOUTUBE_CLIENT_ID:''})).reason,'co
 assert.equal((await call('founder',{MSS_MUSIC_YOUTUBE_PILOT:'false'})).reason,'approval_pending');
 assert.equal((await call(undefined,{MSS_MUSIC_YOUTUBE_PUBLIC:'true'})).clientId,id);
 assert.equal((await call(jwt({...founder,iss:'https://auth.example.test/auth/v1'}))).reason,'pilot_only'); // Supabase branch always verifies remotely
+// Regression HF3: no Pages JWT_SECRET, but issuer can verify an existing session.
+const priorFetch=globalThis.fetch;
+let backendCalls=0;
+const founderToken=jwt(founder);
+globalThis.fetch=async(url,init)=>{
+  backendCalls++;
+  assert.equal(url,'https://api.multisports-api.fr/auth/me');
+  assert.equal(init.redirect,'error');
+  assert.equal(init.cache,'no-store');
+  assert.equal(init.headers.authorization,'Bearer '+founderToken);
+  return Response.json({ok:true,user:{id:founder.sub,email:'owner@example.test'},token:'new-token-never-returned'});
+};
+assert.equal((await call(founderToken,{JWT_SECRET:''})).clientId,id);
+assert.equal((await call(founderToken,{JWT_SECRET:'stale-pages-key'})).clientId,id);
+assert.equal(backendCalls,2);
+assert.equal((await call(jwt({...founder,exp:now-1}),{JWT_SECRET:''})).reason,'pilot_session_invalid');
+assert.equal(backendCalls,2);
+globalThis.fetch=async()=>Response.json({ok:true,user:{id:founder.sub,email:'stranger@example.test'}});
+assert.equal((await call(founderToken,{JWT_SECRET:''})).reason,'pilot_only');
+globalThis.fetch=async()=>Response.json({ok:true,user:{id:'another-id',email:'owner@example.test'}});
+assert.equal((await call(founderToken,{JWT_SECRET:''})).reason,'pilot_session_invalid');
+globalThis.fetch=async()=>new Response(null,{status:401});
+assert.equal((await call(founderToken,{JWT_SECRET:''})).reason,'pilot_session_invalid');
+globalThis.fetch=async()=>new Response(null,{status:503});
+assert.equal((await call(founderToken,{JWT_SECRET:''})).reason,'pilot_auth_unavailable');
+globalThis.fetch=async()=>{throw new Error('unreachable');};
+assert.equal((await call(founderToken,{JWT_SECRET:''})).reason,'pilot_auth_unavailable');
+globalThis.fetch=priorFetch;
+const diagReq=new Request('https://mss.example.test/api/music/config',{headers:{authorization:'Bearer '+founderToken}});
+globalThis.fetch=async()=>new Response(null,{status:503});
+let diag=await (await onRequestGet({request:diagReq,env:{...env,JWT_SECRET:''}})).json();
+assert.equal(diag.pilotDiagnostic,'NAS_AUTH_HTTP_503');
+diag=await (await onRequestGet({request:diagReq,env:{...env,FOUNDER_EMAILS:''}})).json();
+assert.equal(diag.pilotDiagnostic,'FOUNDER_ALLOWLIST_MISSING');
+assert.equal(diag.providers.youtube.clientId,undefined);
+globalThis.fetch=priorFetch;
 const middleware=musicConfigDevMiddleware(async()=>Response.json({version:1,providers:{youtube:{status:'pending',reason:'pilot_session_invalid'}}}));
 let out;await middleware({url:'/api/music/config',method:'GET',headers:{}},{setHeader(){},end(s){out=JSON.parse(s);}},()=>{});assert.equal(out.providers.youtube.reason,'pilot_session_invalid');
-music.setMusicAccountOwner('owner');globalThis.fetch=async()=>Response.json({version:1,providers:{youtube:{status:'pending',reason:'pilot_auth_unavailable'}}});await music.loadMusicConnectConfig('owner','test-token');assert.equal(music.getMusicProviderConfigIssue('youtube'),'pilot_auth_unavailable');assert.equal(music.accountClientIds.youtube,'');
-const ui=readFileSync(new URL('../src/components/settings/MusicAccountPlaylists.tsx',import.meta.url),'utf8');assert.match(ui,/session\?\.user.id===owner/);assert.match(ui,/P7-HF2/);assert.match(ui,/Session MSS refusée ou expirée/);assert.doesNotMatch(ui,/configureMusicClientId/);
-console.log('P7-HF2 OK — production binding, founder gate, signed NAS JWT, Supabase verification, fail-closed, diagnostics and proxy');
+music.setMusicAccountOwner('owner');globalThis.fetch=async()=>Response.json({version:1,pilotDiagnostic:'NAS_AUTH_UNREACHABLE',providers:{youtube:{status:'pending',reason:'pilot_auth_unavailable'}}});await music.loadMusicConnectConfig('owner','test-token');assert.equal(music.getMusicProviderConfigIssue('youtube'),'pilot_auth_unavailable');assert.equal(music.accountClientIds.youtube,'');assert.equal(music.getMusicPilotDiagnostic(),'NAS_AUTH_UNREACHABLE');music.setMusicAccountOwner('other');assert.equal(music.getMusicPilotDiagnostic(),undefined);
+const ui=readFileSync(new URL('../src/components/settings/MusicAccountPlaylists.tsx',import.meta.url),'utf8');assert.match(ui,/session\?\.user.id===owner/);assert.match(ui,/P7-HF3/);assert.match(ui,/Session MSS refusée ou expirée/);assert.doesNotMatch(ui,/configureMusicClientId/);
+console.log('P7-HF3 OK — production binding, founder gate, signed NAS JWT, Supabase verification, fail-closed, diagnostics and proxy');

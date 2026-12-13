@@ -94,7 +94,7 @@
 .x-end .x01-end-section-content {min-width:0;width:100%;display:grid;gap:8px;}
 /* Single SETS / LEGS rail: independent scrollers, shared gold-to-cyan surface. */
 .x-end .x01-end-leg-selectors {
-  --set-accent:var(--dc-accent,#f6c256);
+  --set-accent:#f6c256;
   --leg-accent:#39d9ed;
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;
   gap:8px;margin:0 0 8px;padding:4px 6px;min-width:0;box-sizing:border-box;
@@ -156,29 +156,11 @@
 .x-end .x01-end-archived-rounds .xfs-leg-nav button {color:var(--xfs-accent);font-size:23px;}
 @media(max-width:420px){.x-end .x01-end-archived-rounds .xfs-side-head {min-height:90px;padding:7px 3px;border-radius:12px;}.x-end .x01-end-archived-rounds .xfs-score{font-size:32px;}.x-end .x01-end-archived-rounds .xfs-visit strong{font-size:24px;}.x-end .x01-end-archived-rounds .xfs-leg-nav{gap:4px;}.x-end .x01-end-archived-rounds .xfs-leg-nav button{width:32px;}}
 
-/* X01 duel central stats artwork: follow the actual grid cell, not the viewport. */
-.x-end .x01-end-stats-art {
-  position:relative; min-width:0; align-self:stretch; overflow:hidden;
-  container-name:x01-stats-cell; container-type:size;
-  --stats-compact:url('../assets/x01-stats-header/stats_compact_en.webp');
-  --stats-wide:url('../assets/x01-stats-header/stats_wide_en.webp');
-}
-.x-end .x01-end-stats-art[data-lang="fr"] {
-  --stats-compact:url('../assets/x01-stats-header/stats_compact_fr.webp');
-  --stats-wide:url('../assets/x01-stats-header/stats_wide_fr.webp');
-}
-.x-end .x01-end-stats-art-image {
-  position:absolute; inset:0; display:block;
-  --stats-art:var(--stats-compact);
-  /* Keep the entire foreground visible; the background only fills the spare area. */
-  background:var(--stats-art) center / contain no-repeat,
-    linear-gradient(90deg,#181b21,#0b0e14 32%,#0b0e14 68%,#181b21);
-  filter:grayscale(1) saturate(.08) contrast(1.04) brightness(.9);
-  opacity:.96;
-  pointer-events:none;
-}
-@container x01-stats-cell (min-aspect-ratio: 2/1) {
-  .x-end .x01-end-stats-art-image { --stats-art:var(--stats-wide); }
+/* V42: real imported <img> elements; the compact artwork is visible even without this CSS.
+   Switch only the asset, never crop or stretch it. The query follows the cell size. */
+@container x01-stats-v42 (min-aspect-ratio: 27/10) {
+  .x01-stats-compact-v42 { display: none !important; }
+  .x01-stats-wide-v42 { display: block !important; }
 }
 .x-end .x01-end-leg-selector button { min-width:30px; padding-inline:8px; }
 @media(max-width:600px){
@@ -188,3 +170,16 @@
   .x-end .x01-end-leg-selector>div{gap:3px;padding:2px;}
   .x-end .x01-end-leg-selector button{min-width:27px;padding-inline:6px;}
 }
+
+
+/* V48 — compact stat labels only, shared by history DUO/MULTI/TEAMS. */
+.x-end .x01-end-stat-short{display:inline-flex;align-items:center;justify-content:center;gap:3px;max-width:100%;min-width:0;vertical-align:middle;line-height:1.15;font-size:clamp(10px,2.8vw,12px);font-weight:800;letter-spacing:0}
+.x-end .x01-end-stat-short-text{min-width:0;overflow-wrap:normal;word-break:normal;white-space:normal}
+.x-end .x01-end-duel-label .x01-end-stat-short{justify-content:center}
+
+/* Single footer legend, not one action per metric. */
+.x-end .x01-end-legend-trigger{margin-inline-start:auto;display:inline-flex;align-items:center;gap:6px;color:var(--dc-accent,#f6c256);font-size:12px;font-weight:800;white-space:nowrap;flex-shrink:0}
+.x01-end-legend-list{margin:0;display:grid;gap:0;font-size:13px;line-height:1.45}
+.x01-end-legend-list>div{display:grid;grid-template-columns:minmax(85px,30%) minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.09)}
+.x01-end-legend-list dt{font-weight:800;color:var(--dc-accent,#f6c256);overflow-wrap:anywhere}
+.x01-end-legend-list dd{margin:0;min-width:0;overflow-wrap:anywhere}
