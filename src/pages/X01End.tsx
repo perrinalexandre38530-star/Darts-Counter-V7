@@ -30,7 +30,7 @@ import { exportSharedMatchPack } from "../lib/backup/sharedMatch";
 import { shareOrDownload } from "../lib/backup/fileExport";
 import { getTeamAvatarUrl } from "../assets/teamAvatars";
 import { readArchivedDoubleStats, isX01Finishable, summarizeDoubleAttempts, type buildArchivedDoubleStats } from "../lib/x01FloatingStats";
-import { readX01HistoryTvStats, type X01TvPlayer } from "../lib/x01HistoryTvStats";
+import { readX01RecordedVisits, readX01HistoryTvStats, type X01TvPlayer, type X01VerifiedCore } from "../lib/x01HistoryTvStats";
 import { readX01ProMatchReport } from "../lib/x01ProMatchReport";
 import { recoverX01ProReports, recoverX01Archive } from "../lib/x01ProArchiveRecovery";
 import X01ProReportPanel from "../components/X01ProReportPanel";
@@ -98,7 +98,8 @@ function hydrateX01HistoryRecord(input: any): any {
       : [];
 
   const firstNonEmptyArray = (...arrs: any[]) => arrs.find((a) => Array.isArray(a) && a.length > 0) || [];
-  const richVisitHistory = firstNonEmptyArray(
+  let richVisitHistory = firstNonEmptyArray(
+    readX01RecordedVisits({...input,payload,summary}),
     input.visitHistory,
     input.visitsHistory,
     input.__legStats?.visits,
@@ -118,6 +119,20 @@ function hydrateX01HistoryRecord(input: any): any {
     payload?.payload?.summary?.visitHistory,
     payload?.payload?.summary?.visitsHistory
   );
+
+  // If the original visits are absent, reuse the existing strict archive
+  // recovery (canonical replay + verified final state), without writing History.
+  if (!richVisitHistory.length) {
+    try {
+      const recovered = recoverX01Archive({...input,payload,summary}).data;
+      if (recovered) richVisitHistory = recovered.model.legs.flatMap((leg,i) => leg.visits.map(v=>({
+        playerId:v.playerId,setNo:leg.set,legInSet:leg.leg,matchLegNo:i+1,
+        scoreBefore:v.before,scoreAfter:v.after,score:v.score,bust:v.bust,finish:v.finish,
+        scoreInputMode:v.scoreOnly?"visit_score":undefined,
+        darts:v.darts.map((d,j)=>({...d,source:v.scoreOnly?"visit_score":"recovered_replay",autoFilled:v.syntheticDartIndices?.includes(j),creditedPoints:v.creditedPoints?.[j],x01DoubleIntent:v.doubleIntent?.[j]})),
+      })));
+    } catch { /* An incomplete archive remains unchanged. */ }
+  }
 
   return {
     ...input,
@@ -172,7 +187,7 @@ type VisitRow = {
   setNo?: number;
   legInSet?: number;
   playerId: string;
-  darts: { v: number; mult: 0 | 1 | 2 | 3; source?: string; scoreInputMode?: string; visitScoreInput?: number | string; visitScoreSource?: string; x01DoubleIntent?: boolean }[];
+  darts: { v: number; mult: 0 | 1 | 2 | 3; source?: string; scoreInputMode?: string; visitScoreInput?: number | string; visitScoreSource?: string; x01DoubleIntent?: boolean; autoFilled?: boolean; missingAsMiss?: boolean; creditedPoints?: number }[];
   scoreBefore: number;
   scoreAfter: number;
   bust: boolean;
@@ -181,6 +196,8 @@ type VisitRow = {
   scoreInputMode?: string;
   visitScoreInput?: number | string;
   reconstructedRound?: boolean;
+  recordedScore?: boolean;
+  dartsCount?: number;
 };
 
 function isVisitScoreInputRecord(rec: any): boolean {
@@ -548,41 +565,42 @@ export default function X01End({ go, params, store }: Props) {
     setLegStats(leg || null);
   }, [rec]);
 
-  const M = React.useMemo(() => {
-    return rec
-      ? buildPerPlayerMetrics(
-          rec,
-          matchSummary || legSummary,
-          players,
-          legStats || undefined
-        )
-      : {};
-  }, [rec, matchSummary, legSummary, players, legStats]);
-
   const tvStats = React.useMemo(() => {
     const out = rec?.payload?.config?.outMode ?? rec?.resume?.config?.outMode ?? rec?.summary?.game?.outMode ?? rec?.summary?.outMode ?? rec?.payload?.outMode ?? rec?.config?.outMode ?? rec?.outMode;
     const knownOut = typeof out === "string" && /^(single|simple|straight|double|master)$/i.test(out);
     const mode = getX01OutMode(rec);
     return readX01HistoryTvStats(rec, players.map(p => p.id), x01EndRawTeams(rec), knownOut ? score => isX01Finishable(score, mode === "simple" ? "single" : mode) : undefined);
   }, [rec, players]);
+  const M = React.useMemo(() => {
+    if (!rec) return {};
+    const metrics = buildPerPlayerMetrics(rec, matchSummary || legSummary, players, legStats || undefined);
+    for (const p of players) {
+      const verified = tvStats.players[p.id];
+      const m = metrics[p.id];
+      if (!m) continue;
+      if (verified?.core) applyVerifiedX01Core(m, verified.core, false);
+      if (verified?.wonLegs != null) m.legsWon = verified.wonLegs;
+      else m.legsWon = archivedMatchLegTotal(rec, p.id, players.map(x=>x.id), x01EndRawTeams(rec));
+      if (verified?.wonSets != null) m.setsWon = verified.wonSets;
+      else m.setsWon = archivedMatchSets(rec,p.id,x01EndRawTeams(rec));
+    }
+    return metrics;
+  }, [rec, matchSummary, legSummary, players, legStats, tvStats]);
   const has = detectAvailability(M);
   const hideDetailedHitStats = isVisitScoreInputRecord(rec);
 
   const teamsForOverlay = React.useMemo(() => {
     const rawTeams = x01EndRawTeams(rec);
     if (rawTeams.length < 2) return null;
-    const legWins = x01EndTeamLegWins(rec, rawTeams);
-    const setWins = x01EndTeamSetsWon(rec, rawTeams);
     const playerById = Object.fromEntries(players.map((p: any) => [String(p.id), p]));
     return rawTeams.map((t: any) => {
-      const teamKey = String(t.id || t.name);
       const members = t.playerIds.map((pid: string) => {
         const p = playerById[pid];
         const mm = (M as any)?.[pid] || {};
         const pts = Number(mm.points || 0) || 0;
         const darts = Number(mm.darts || 0) || 0;
         const visits = Number(mm.visits || 0) || 0;
-        const remaining = computeX01RemainingScore(mm, rec, winnerId);
+        const remaining = mm.remaining;
         return p
           ? { id: p.id, name: p.name, avatar: p.avatarDataUrl || p.avatarUrl || null, points: pts, darts, visits, remaining }
           : { id: pid, name: pid, points: pts, darts, visits, remaining };
@@ -590,13 +608,13 @@ export default function X01End({ go, params, store }: Props) {
       const totalPoints = members.reduce((acc: number, m: any) => acc + Number(m.points || 0), 0);
       const totalDarts = members.reduce((acc: number, m: any) => acc + Number(m.darts || 0), 0);
       const totalVisits = members.reduce((acc: number, m: any) => acc + Number(m.visits || 0), 0);
-      const remainingTotal = members.reduce((acc: number, m: any) => acc + (Number.isFinite(Number(m.remaining)) ? Number(m.remaining) : 0), 0);
-      const legsWon = Number(t.matchScore ?? t.legsWon ?? legWins[teamKey] ?? 0) || 0;
-      const setsWon = Number(t.setsWon ?? setWins[teamKey] ?? 0) || 0;
+      const remainingTotal = members[0]?.remaining;
+      const legsWon = M[t.playerIds[0]]?.legsWon;
+      const setsWon = M[t.playerIds[0]]?.setsWon;
       const avg3 = totalDarts > 0 ? (totalPoints / totalDarts) * 3 : 0;
       return { ...t, players: members, avatarUrl: x01EndTeamLogo(t), score: legsWon, matchScore: legsWon, legsWon, setsWon, totalPoints, totalDarts, totalVisits, remainingTotal, avg3 };
     }).sort((a:any,b:any)=>Number(b.legsWon||0)-Number(a.legsWon||0) || Number(a.remainingTotal||0)-Number(b.remainingTotal||0) || Number(a._idx||0)-Number(b._idx||0));
-  }, [rec, players, M, winnerId]);
+  }, [rec, players, M, winnerId, tvStats]);
 
   const resumeId =
     params?.resumeId ?? rec?.resumeId ?? rec?.payload?.resumeId ?? null;
@@ -674,7 +692,7 @@ export default function X01End({ go, params, store }: Props) {
       // Score restant réel : seul le vainqueur finit à 0.
       // Le perdant doit garder son score final ; si un payload historique l'a écrasé à 0,
       // on recalcule depuis les points marqués (ex. 301 - 286 = 15).
-      remaining[id] = computeX01RemainingScore(m, rec, winnerId) ?? 0;
+      remaining[id] = m.remaining ?? 0;
     }
 
     const explicitOrder = readExplicitX01RankingOrder(rec, ids);
@@ -796,7 +814,7 @@ export default function X01End({ go, params, store }: Props) {
 
   const getFinalRankTuple = (p: PlayerLite): [number, number, number, number, string] => {
     const m = M[p.id] || emptyMetrics(p);
-    const remaining = computeX01RemainingScore(m, rec, winnerId);
+    const remaining = m.remaining;
     const setsWon = n(m.setsWon ?? (winnerId && p.id === winnerId ? 1 : 0), 0);
     const legsWon = n(m.legsWon ?? (winnerId && p.id === winnerId ? 1 : 0), 0);
     const safeRemaining = remaining == null ? Number.MAX_SAFE_INTEGER : n(remaining, Number.MAX_SAFE_INTEGER);
@@ -804,6 +822,8 @@ export default function X01End({ go, params, store }: Props) {
   };
 
   const rankedPlayers = [...players].sort((a, b) => {
+    if(winnerId&&a.id===winnerId&&b.id!==winnerId)return -1;
+    if(winnerId&&b.id===winnerId&&a.id!==winnerId)return 1;
     const ta = getFinalRankTuple(a);
     const tb = getFinalRankTuple(b);
     for (let i = 0; i < ta.length; i++) {
@@ -985,7 +1005,7 @@ export default function X01End({ go, params, store }: Props) {
                       {logo ? <img src={logo} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : String(t.name || "T").slice(0,2).toUpperCase()}
                     </div>
                     <div style={{ fontWeight: 1000, color }}>{t.name || `Équipe ${idx + 1}`}</div>
-                    <div style={{ fontWeight: 1000, color, fontSize: 18 }}>{Math.round(Number(t.score) || 0)}</div>
+                    <div style={{ fontWeight: 1000, color, fontSize: 18 }}>{f0(t.score)}</div>
                   </div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 7, paddingLeft: 42 }}>
                     {(t.players || []).map((m: any) => {
@@ -1005,8 +1025,8 @@ export default function X01End({ go, params, store }: Props) {
         <TableColMajor
           columns={cols}
           rowGroups={[{ rows: [
-            { label: "Sets remportés", get: (m) => f0(m.setsWon ?? (m.id === winnerId ? 1 : 0)) },
-            { label: "Legs remportées", get: (m) => f0(m.legsWon ?? (m.id === winnerId ? 1 : 0)) },
+            { label: "Sets remportés", get: (m) => f0(m.setsWon) },
+            { label: "Legs remportées", get: (m) => f0(m.legsWon) },
             { label: "Score restant moyen", comparison: "low", get: m => tvValue(tv(m).remainingAverage, 2) },
             ...matchTvRows,
           ] }]}
@@ -1115,25 +1135,25 @@ export default function X01End({ go, params, store }: Props) {
               rows: hideDetailedHitStats
                 ? [
                     { label: "Darts", get: (m) => f0(m.darts) },
-                    { label: "Bust", get: (m) => f0(m.busts || 0) },
-                    { label: "Bust %", get: (m) => pct(m.darts > 0 ? (n(m.busts) / m.darts) * 100 : undefined) },
+                    { label: "Bust", get: (m) => f0(m.busts) },
+                    { label: "Bust %", get: (m) => pct(m.visits > 0 && m.busts != null ? (m.busts / m.visits) * 100 : undefined) },
                   ]
                 : [
                     { label: "Darts", get: (m) => f0(m.darts) },
-                    { label: "Miss hits", get: (m) => f0(m.misses || 0) },
-                    { label: "Miss %", get: (m) => pct(m.darts > 0 ? (n(m.misses) / m.darts) * 100 : undefined) },
-                    { label: "Singles hits", get: (m) => f0(m.singles || 0) },
-                    { label: "Singles %", get: (m) => pct(m.darts > 0 ? (n(m.singles) / m.darts) * 100 : undefined) },
-                    { label: "Double hits", get: (m) => f0(m.doubles || 0) },
+                    { label: "Miss hits", get: (m) => f0(m.misses) },
+                    { label: "Miss %", get: (m) => pct(m.darts > 0 && m.misses != null ? (m.misses / m.darts) * 100 : undefined) },
+                    { label: "Singles hits", get: (m) => f0(m.singles) },
+                    { label: "Singles %", get: (m) => pct(m.darts > 0 && m.singles != null ? (m.singles / m.darts) * 100 : undefined) },
+                    { label: "Double hits", get: (m) => f0(m.doubles) },
                     { label: "Dbl %", get: (m) => pct(m.doublePct) },
-                    { label: "Triples hits", get: (m) => f0(m.triples || 0) },
+                    { label: "Triples hits", get: (m) => f0(m.triples) },
                     { label: "Trpl %", get: (m) => pct(m.triplePct) },
-                    { label: "Bull 25 hits", get: (m) => f0(m.bulls || 0) },
+                    { label: "Bull 25 hits", get: (m) => f0(m.bulls) },
                     { label: "Bull 25 %", get: (m) => pct(m.bullPct) },
-                    { label: "DBull 50 hits", get: (m) => f0(m.dbulls || 0) },
+                    { label: "DBull 50 hits", get: (m) => f0(m.dbulls) },
                     { label: "DBull 50 %", get: (m) => pct(m.dbullPct) },
-                    { label: "Bust", get: (m) => f0(m.busts || 0) },
-                    { label: "Bust %", get: (m) => pct(m.darts > 0 ? (n(m.busts) / m.darts) * 100 : undefined) },
+                    { label: "Bust", get: (m) => f0(m.busts) },
+                    { label: "Bust %", get: (m) => pct(m.visits > 0 && m.busts != null ? (m.busts / m.visits) * 100 : undefined) },
                   ],
             },
           ]}
@@ -1184,8 +1204,7 @@ export default function X01End({ go, params, store }: Props) {
                 {
                   label: "Darts CO",
                   get: (m) => {
-                    const total = n(m.checkoutDartsTotal ?? m.avgCoDarts, 0);
-                    return total > 0 ? f0(total) : "0";
+                    return f0(m.checkoutDartsTotal);
                   },
                 },
               ],
@@ -1638,7 +1657,7 @@ function isX01FinishableScore(score: number, outMode: any): boolean {
   const target = Number(score);
   const mode = String(outMode || "double");
   const maxFinish = mode === "double" ? 170 : 180;
-  if (!Number.isFinite(target) || target <= 1 || target > maxFinish) return false;
+  if (!Number.isFinite(target) || target < (mode === "simple" ? 1 : 2) || target > maxFinish) return false;
   const finishers = X01_FINISH_DARTS.filter((d) => {
     if (mode === "simple") return true;
     if (mode === "master") return d.mult === 2 || d.mult === 3;
@@ -1666,7 +1685,7 @@ function getX01StartScore(rec: any): number {
     rec?.payload?.config?.startScore ??
     rec?.payload?.game?.startScore ??
     rec?.config?.startScore ??
-    rec?.game?.startScore;
+    rec?.game?.startScore ?? rec?.startScore ?? rec?.x01StartScore;
 
   const val = Number(raw);
   if (Number.isFinite(val) && val > 0) return val;
@@ -2085,6 +2104,7 @@ function buildPerPlayerMetrics(
   );
 
   const derivedByPid = derivedVisits.reduce((acc: any, v) => {
+    if (v.reconstructedRound) return acc;
     const pid = String(v.playerId || "");
     if (!pid) return acc;
     const row =
@@ -2187,6 +2207,8 @@ function buildPerPlayerMetrics(
     if (v.bust) {
       row.busts += 1;
       visitPoints = 0;
+    } else if (v.recordedScore && v.scoreBefore>=v.scoreAfter && v.scoreBefore-v.scoreAfter<=180) {
+      visitPoints=v.scoreBefore-v.scoreAfter;
     }
 
     row.finalScore = n(v.scoreAfter, row.finalScore ?? undefined);
@@ -2213,10 +2235,10 @@ function buildPerPlayerMetrics(
     if (v.finish) {
       row.bestCO = Math.max(row.bestCO, visitPoints);
       row.coHits += 1;
-      if (!isCheckoutAttemptVisit && row.coAtt <= 0) {
+      if (!isCheckoutAttemptVisit) {
         const checkoutVisitDarts = visitDarts.length || explicitDartsCount;
-        row.coAtt = 1;
-        row.checkoutDarts = Math.max(n(row.checkoutDarts, 0), checkoutVisitDarts);
+        row.coAtt += 1;
+        row.checkoutDarts += checkoutVisitDarts;
       }
     }
 
@@ -2880,56 +2902,21 @@ function buildPerPlayerMetrics(
     m.bustRate =
       bstAtt > 0
         ? (bstHit / bstAtt) * 100
-        : darts
-        ? (n(m.busts) / darts) * 100
+        : m.visits > 0
+        ? (n(m.busts) / m.visits) * 100
         : undefined;
 
-    // Checkout fallback historique : si le joueur a un Best CO, il y a forcément
-    // un checkout réussi, même si la carte historique n'a pas stocké coHits/coAtt.
-    // C'était le dernier cas où le résumé live était bon mais la fiche historique
-    // affichait CO hits/att/%/Darts CO à 0.
-    if (n(m.bestCO, 0) > 0) {
-      if (m.coHits <= 0) m.coHits = 1;
-      if (m.coAtt <= 0) m.coAtt = 1;
-
-      if (!m.checkoutDartsTotal || m.checkoutDartsTotal <= 0) {
-        const finishVisit = derivedVisits
-          .filter((vv) => String(vv.playerId) === String(pid))
-          .slice()
-          .reverse()
-          .find((vv) => !!vv.finish || n(vv.score, 0) === n(m.bestCO, 0));
-        const fd = Array.isArray(finishVisit?.darts) ? finishVisit!.darts.length : 0;
-        if (fd > 0) {
-          m.checkoutDartsTotal = fd;
-          m.avgCoDarts = fd;
-        }
-      }
-    }
-
-    // Darts CO fallback : quand le résumé historique indique bien un checkout
-    // réussi mais ne stocke pas la longueur exacte de la volée de finish, on
-    // déduit le nombre de fléchettes de la dernière volée du joueur.
-    if ((!m.checkoutDartsTotal || m.checkoutDartsTotal <= 0) && m.coHits > 0) {
-      const lastVisitDarts = m.darts > 0 && m.visits > 0 ? m.darts - (m.visits - 1) * 3 : 0;
-      if (lastVisitDarts > 0 && lastVisitDarts <= 3) {
-        m.checkoutDartsTotal = lastVisitDarts;
-        m.avgCoDarts = lastVisitDarts;
-      } else if (m.dartsToFinish != null && m.dartsToFinish > 0) {
-        m.checkoutDartsTotal = m.dartsToFinish;
-        m.avgCoDarts = m.dartsToFinish;
-      }
-    }
-
-    if ((m.checkoutDartsTotal == null || m.checkoutDartsTotal <= 0) && m.avgCoDarts != null && m.avgCoDarts > 0) {
-      m.checkoutDartsTotal = m.avgCoDarts;
-    }
+    // A best checkout proves at least one success, not the number of
+    // opportunities or the number of darts aimed at a finishing double.
+    if (n(m.bestCO, 0) > 0 && m.coHits <= 0) m.coHits = 1;
+    if (m.coHits > 0 && m.coAtt < m.coHits) m.coAtt = NaN;
 
     // CO%
     if (m.coAtt > 0) {
       m.coPct = (m.coHits / m.coAtt) * 100;
     } else if (m.coHits > 0) {
-      // fallback simple si on n'a pas les tentatives détaillées
-      m.coPct = 100;
+      // A successful checkout alone is not evidence of a 100% rate.
+      m.coPct = NaN;
     }
 
     // ===== 5) données cible / byNumber =====
@@ -3067,6 +3054,66 @@ function isX01MatchWithDetails(rec: any, visits: VisitRow[]): boolean {
   return distinctLegs > 1 || legsPerSet > 1 || setsToWin > 1 || maxLegsWon > 1 || maxSetsWon > 1;
 }
 
+// Keep whole-match counters separate from live (current-set) counters. Old
+// archives without proof of a total must not display a plausible but false 1-0.
+function archivedMatchSets(rec:any,pid:string,teams:any[]):number|undefined {
+  const t=teams.find(t=>t.playerIds?.includes(pid));
+  const key=t?String(t.id||t.name):pid;
+  for(const root of [rec?.payload?.summary,rec?.summary,rec?.payload,rec,rec?.payload?.state,rec?.resume?.state]){
+    const value=t?root?.teamSetsWon?.[key]:root?.setsByPlayer?.[key]??root?.setsWon?.[key]??root?.detailedByPlayer?.[key]?.setsWonTotal;
+    if(value!=null&&value!==""&&Number.isInteger(Number(value))&&Number(value)>=0)return Number(value);
+  }
+  return undefined;
+}
+
+function archivedMatchLegTotal(rec:any, pid:string, ids:string[], teams:any[]):number|undefined {
+  const roots=[rec?.summary,rec?.payload?.summary,rec?.payload,rec].filter(Boolean);
+  const team=teams.find(t=>t.playerIds?.includes(pid));
+  const keys=team?teams.map(t=>String(t.id||t.name)):ids;
+  const key=team?String(team.id||team.name):pid;
+  const known=(x:any):x is number=>x!=null&&x!==""&&Number.isInteger(Number(x))&&Number(x)>=0;
+  const played=roots.map(r=>r.legsPlayedByPlayer).find(m=>m&&ids.every(id=>known(m[id]))&&new Set(ids.map(id=>Number(m[id]))).size===1);
+  const expected=played&&Number(played[ids[0]])>0?Number(played[ids[0]]):undefined;
+  for(const r of roots){
+    const totalMap=team?r.teamLegsWonTotal:r.legsWonTotal;
+    const detailed=team?undefined:Object.fromEntries(ids.map(id=>[id,r.detailedByPlayer?.[id]?.legsWonTotal]));
+    for(const map of [totalMap,detailed,team?r.teamLegsWon:r.legsByPlayer,team?undefined:r.legsWon]){
+      if(!map||!keys.every(id=>known(map[id])))continue;
+      const sum=keys.reduce((a,id)=>a+Number(map[id]),0);
+      if(expected!==undefined&&sum===expected)return Number(map[key]);
+      // A single set cannot suffer from a set-reset counter.
+      if(expected===undefined&&getSetsToWinFromRecord(rec)===1&&sum>0&&roots.some(x=>Number(x.game?.setsToWin??x.config?.setsToWin)===1))return Number(map[key]);
+    }
+  }
+  return undefined;
+}
+
+function applyVerifiedX01Core(m:PlayerMetrics, core:X01VerifiedCore, isolated:boolean) {
+  // Copy only values established by the actual chronological replay. A leg
+  // never inherits the match's averages, counters, or final score.
+  Object.assign(m,core);
+  if(core.darts===undefined){m.darts=NaN;}
+  if(core.avg3===undefined)m.avg3=NaN;
+  if(core.avg1===undefined)m.avg1=NaN;
+  if(core.coAtt===undefined)m.coAtt=NaN;
+  m.coPct=core.coPct??NaN;
+  m.checkoutDartsTotal=core.checkoutDartsTotal;
+  m.avgCoDarts=core.checkoutDartsTotal;
+  if(isolated)m.dartsToFinish=core.dartsToFinish;
+  m.highestNonCO=core.highestNonCO;
+  const impactsKnown=core.singles!==undefined;
+  // A score-only reconstructed combination is not a recorded dart impact.
+  if(!impactsKnown){
+    m.singles=undefined;m.misses=undefined;m.doubles=NaN;m.triples=NaN;m.bulls=NaN;m.dbulls=NaN;
+    m.byNumber=undefined;m.segInner=undefined;m.segOuter=undefined;m.segDouble=undefined;m.segTriple=undefined;m.segMiss=undefined;
+  }else{
+    m.segInner=core.singles;m.segOuter=0;m.segDouble=core.doubles;m.segTriple=core.triples;m.segMiss=core.misses;
+  }
+  const rate=(hits:number|undefined)=>impactsKnown&&core.darts&&hits!=null?100*hits/core.darts:undefined;
+  m.singleRate=rate(core.singles);m.doublePct=rate(core.doubles);m.triplePct=rate(core.triples);m.bullPct=rate(core.bulls);m.dbullPct=rate(core.dbulls);
+  m.bustRate=core.visits?100*core.busts/core.visits:undefined;
+}
+
 function buildLegBreakdown(
   rec: any,
   players: PlayerLite[],
@@ -3075,6 +3122,7 @@ function buildLegBreakdown(
   if (!rec || !players.length || !visits.length) return [];
 
   const legsPerSet = getLegsPerSetFromRecord(rec);
+  const originalVisits=readX01RecordedVisits(rec);
   const groups = new Map<string, VisitRow[]>();
 
   for (const visit of visits) {
@@ -3094,43 +3142,26 @@ function buildLegBreakdown(
       const legNo = Math.max(1, Number(first.legNo || 1) || 1);
       const setNo = Math.max(1, Number(first.setNo || Math.floor((legNo - 1) / legsPerSet) + 1) || 1);
       const legInSet = Math.max(1, Number(first.legInSet || ((legNo - 1) % legsPerSet) + 1) || 1);
-      const winnerVisit = rows.find((v) => v.finish && !v.bust) || null;
-      const winnerId = winnerVisit ? String(winnerVisit.playerId || "") : null;
-
-      const syntheticSummary = {
-        kind: "x01",
-        winnerId,
-        game: {
-          ...(rec?.summary?.game || rec?.payload?.summary?.game || {}),
-          startScore: getX01StartScore(rec),
-          legsPerSet,
-        },
-        visitHistory: rows,
-        visitsHistory: rows,
-        __legStats: { visits: rows },
-        legacy: {
-          winnerId,
-          visitHistory: rows,
-          visitsHistory: rows,
-        },
-      };
-
-      const syntheticRec = {
-        ...rec,
-        winnerId,
-        summary: syntheticSummary,
-        payload: {
-          ...(rec?.payload || {}),
-          winnerId,
-          visitHistory: rows,
-          visitsHistory: rows,
-          __legStats: { visits: rows },
-          summary: syntheticSummary,
-        },
-        visitHistory: rows,
-        visitsHistory: rows,
-        __legStats: { visits: rows },
-      };
+      // Never spread rec/payload here: those objects contain full-match finalScores,
+      // rankings, hits, and counters. Scope the replay to the selected leg.
+      const mode=getX01OutMode(rec);
+      const knownOut=[rec?.payload?.config?.outMode,rec?.resume?.config?.outMode,rec?.summary?.game?.outMode,rec?.summary?.outMode,rec?.payload?.outMode,rec?.config?.outMode,rec?.outMode].some(v=>typeof v==="string"&&/^(single|simple|straight|double|master)$/i.test(v));
+      const legRows=rows.map(v=>({...originalVisits[v.idx-1],...v,
+        darts:originalVisits[v.idx-1]?.darts??originalVisits[v.idx-1]?.segments??originalVisits[v.idx-1]?.hits??originalVisits[v.idx-1]?.throws??v.darts,
+        setNo:1,legInSet:1,matchLegNo:1,legNo:1}));
+      const recorded=rows.every(v=>v.recordedScore===true&&!v.reconstructedRound);
+      const verified=recorded ? readX01HistoryTvStats({kind:"x01",status:"finished",summary:{game:{startScore:getX01StartScore(rec),outMode:mode,legsPerSet:1,setsToWin:1},visitHistory:legRows}},players.map(p=>p.id),x01EndRawTeams(rec),knownOut?score=>isX01Finishable(score,mode==="simple"?"single":mode):undefined) : null;
+      const metrics=Object.fromEntries(players.map(p=>{
+        const m=emptyMetrics(p), tv=verified?.players[p.id];
+        if(tv?.core){applyVerifiedX01Core(m,tv.core,true);m.first9=tv.first9Average;}
+        else {
+          // No confirmed leg replay: don't substitute whole-match stats or
+          // invent zeros from legacy scorePerVisit reconstruction.
+          Object.assign(m,{darts:NaN,visits:NaN,points:NaN,avg1:NaN,avg3:NaN,bestVisit:NaN,bestCO:NaN,t60:NaN,t100:NaN,t140:NaN,t180:NaN,coAtt:NaN,coHits:NaN,coPct:NaN,doubles:NaN,triples:NaN,bulls:NaN,dbulls:NaN});
+        }
+        m.remaining=verified?.legSnapshots[0]?.remaining[p.id];
+        return [p.id,m];
+      }));
 
       return {
         key,
@@ -3138,9 +3169,10 @@ function buildLegBreakdown(
         setNo,
         legInSet,
         title: `Set ${setNo} — Leg ${legInSet}`,
-        winnerId,
+        winnerId: verified?.legSnapshots[0]?.winnerId ?? null,
         visits: rows,
-        metrics: buildPerPlayerMetrics(syntheticRec, syntheticSummary, players),
+        metrics,
+        tv: verified?.players ?? {},
       } as LegBreakdown;
     })
     .sort((a, b) => a.legNo - b.legNo || a.setNo - b.setNo || a.legInSet - b.legInSet);
@@ -3154,7 +3186,7 @@ function detectAvailability(M: Record<string, PlayerMetrics>) {
   const vals = Object.values(M);
   const any = (k: keyof PlayerMetrics) =>
     vals.some(
-      (v) => v[k] != null && Number(v[k] as any) !== 0
+      (v) => v[k] != null && Number.isFinite(Number(v[k] as any)) && Number(v[k] as any) !== 0
     );
   const segAny = ["segOuter", "segInner", "segDouble", "segTriple", "segMiss"].some(
     (k) => any(k as any)
@@ -3387,6 +3419,7 @@ type LegBreakdown = {
   winnerId: string | null;
   visits: VisitRow[];
   metrics: Record<string, PlayerMetrics>;
+  tv: Record<string, X01TvPlayer>;
 };
 
 function MatchLegDetails({
@@ -3470,6 +3503,8 @@ function MatchLegDetails({
       ? players.find((p) => p.id === selectedLeg.winnerId)?.name
       : null;
 
+  const legTV=(m:PlayerMetrics):X01TvPlayer=>selectedLeg?.tv[m.id]||{};
+  const legVal=(value:number|undefined,decimals=0)=>value==null||!Number.isFinite(value)?"—":value.toFixed(decimals);
   const legRows: RowDef[] = legSection === "score" ? [
                   { label: "Score restant", get: (m) => (m.remaining != null ? f0(m.remaining) : "—") },
                   { label: "AVG3D", get: (m) => f2(m.avg3) },
@@ -3487,7 +3522,11 @@ function MatchLegDetails({
                   { label: "AVG3D", get: (m) => f2(m.avg3) },
                   { label: "Avg/1D", get: (m) => f2(m.avg1) },
                   { label: hideDartDetails ? "Best score" : "Best visit", get: (m) => f0(m.bestVisit) },
-                  { label: "First 9 · AVG3D", get: (m) => m.first9 != null ? f2(m.first9) : "—" },
+                  { label: "First 9 · AVG3D", get: m => legTV(m).first9Average==null?"—":legVal(legTV(m).first9Average,2)+(legTV(m).estimatedOpening?"*":"") },
+                  { label: "Best First 9 · points", get:m=>legTV(m).bestFirst9==null?"—":legVal(legTV(m).bestFirst9)+(legTV(m).estimatedOpening?"*":"") },
+                  { label: "AVG3D · scoring", get:m=>legVal(legTV(m).scoringAverage,2) },
+                  { label: "AVG3D · finition", get:m=>legVal(legTV(m).finishAverage,2) },
+                  { label: "Meilleure descente · fl.", comparison:"low",get:m=>legVal(legTV(m).bestWinningDarts) },
                   { label: "Darts", get: (m) => f0(m.darts) },
                   { label: hideDartDetails ? "Scores saisis" : "Visits", get: (m) => f0(m.visits) },
                   { label: "Points", get: (m) => f0(m.points) },
@@ -3498,20 +3537,24 @@ function MatchLegDetails({
                   { label: "100–139 · Tons", get: (m) => f0(m.t100) },
                   { label: "140–179", get: (m) => f0(m.t140) },
                   { label: "180", get: (m) => f0(m.t180) },
+                  { label: "Total 100+ (inclusif)",get:m=>legVal(legTV(m).total100) },
+                  { label: "Régularité · écart-type (3 fl. confirmées)",comparison:"low",get:m=>legVal(legTV(m).visitDeviation,2) },
                 ] : legSection === "checkout" ? [
                   { label: "Best CO", get: (m) => f0(m.bestCO) },
+                  { label: "Sorties sous pression",comparison:"none",get:m=>legTV(m).pressureAttempts==null||legTV(m).pressureCheckouts==null?"—":`${legTV(m).pressureCheckouts}/${legTV(m).pressureAttempts}` },
+                  { label: "Réussite sous pression %",get:m=>legTV(m).pressureRate==null?"—":`${legVal(legTV(m).pressureRate,1)} %` },
                   { label: "CO", get: (m) => f0(m.coAtt) },
                   { label: "CO hits", get: (m) => f0(m.coHits) },
                   { label: "CO %", get: (m) => pct(m.coPct) },
                   { label: "Darts→CO", get: (m) => m.dartsToFinish != null ? f0(m.dartsToFinish) : "—" },
-                  { label: "Darts CO", get: (m) => { const total = n(m.checkoutDartsTotal ?? m.avgCoDarts, 0); return total > 0 ? f0(total) : "0"; } },
+                  { label: "Darts CO", get: (m) => { return f0(m.checkoutDartsTotal); } },
                 ] : legSection === "impacts" ? [
                   {label:"Darts",get:m=>f0(m.darts)},
-                  {label:"Bust",get:m=>f0(m.busts||0)},
-                  {label:"Bust %",get:(m:PlayerMetrics)=>pct(m.darts > 0 ? (n(m.busts) / m.darts) * 100 : undefined)},
+                  {label:"Bust",get:m=>f0(m.busts)},
+                  {label:"Bust %",get:(m:PlayerMetrics)=>pct(m.visits > 0 && m.busts != null ? (m.busts / m.visits) * 100 : undefined)},
                   ...(!hideDartDetails ? [
                     {label:"Miss",get:(m:PlayerMetrics)=>m.misses==null?"—":f0(m.misses)},
-                    {label:"Miss %",get:(m:PlayerMetrics)=>pct(m.darts > 0 ? (n(m.misses) / m.darts) * 100 : undefined)},
+                    {label:"Miss %",get:(m:PlayerMetrics)=>pct(m.darts > 0 && m.misses != null ? (m.misses / m.darts) * 100 : undefined)},
                     {label:"Singles",get:(m:PlayerMetrics)=>m.singles==null?"—":f0(m.singles)},
                     {label:"Singles %",get:(m:PlayerMetrics)=>pct(m.singleRate)},
                     {label:"Doubles",get:(m:PlayerMetrics)=>f0(m.doubles)},
@@ -3550,7 +3593,7 @@ function MatchLegDetails({
                       {(t.players || []).map((m:any) => <span key={m.id} style={{ color }}>{m.name}</span>)}
                     </div>
                   </div>
-                  <div style={{ fontWeight: 1000, color, fontSize: 18 }}>{Math.round(Number(t.score)||0)}</div>
+                  <div style={{ fontWeight: 1000, color, fontSize: 18 }}>{selectedLeg?.winnerId ? (t.playerIds?.includes(selectedLeg.winnerId) ? 1 : 0) : "—"}</div>
                 </div>
               );
             })}
@@ -3584,7 +3627,7 @@ function MatchLegDetails({
             ) : null}
           </div>
 
-          {legSection === "resume" && <EndOfLegOverlay open embedded result={legRecapResult(selectedLeg, players, record)} playersById={Object.fromEntries(players.map(p=>[p.id,p])) as any} teams={teamsForOverlay?.map(t=>({...t,score:t.playerIds?.includes(selectedLeg.winnerId)?1:0,matchScore:t.playerIds?.includes(selectedLeg.winnerId)?1:0,legsWon:t.playerIds?.includes(selectedLeg.winnerId)?1:0})) as any} visitHistory={selectedLeg.visits} onClose={() => {}} />}
+          {selectedLeg.winnerId && legSection === "resume" && <EndOfLegOverlay open embedded result={legRecapResult(selectedLeg, players, record)} playersById={Object.fromEntries(players.map(p=>[p.id,p])) as any} teams={teamsForOverlay?.map(t=>({...t,score:t.playerIds?.includes(selectedLeg.winnerId)?1:0,matchScore:t.playerIds?.includes(selectedLeg.winnerId)?1:0,legsWon:t.playerIds?.includes(selectedLeg.winnerId)?1:0})) as any} visitHistory={selectedLeg.visits} onClose={() => {}} />}{legSection === "resume" && !selectedLeg.winnerId && <InfoCard>Résumé de cette manche non vérifiable.</InfoCard>}
           {legRows.length>0 && <TableColMajor
             columns={cols}
             rowGroups={[
@@ -3761,10 +3804,6 @@ function legRecapResult(leg: LegBreakdown, players: PlayerLite[], record: any): 
     return typeof value === "number" && Number.isFinite(value) ? [[p.id,value]] : [];
   }));
   const remaining = map("remaining");
-  for (const p of players) {
-    const last = leg.visits.filter(v => v.playerId === p.id).at(-1);
-    if (last && Number.isFinite(last.scoreAfter)) remaining[p.id] = last.scoreAfter;
-  }
   return {legNo:leg.legNo,winnerId:leg.winnerId || "",finishedAt:record?.updatedAt ?? record?.createdAt ?? 0,
     remaining,darts:map("darts"),visits:map("visits"),avg3:map("avg3"),points:map("points"),
     bestVisit:map("bestVisit"),bestCheckout:map("bestCO"),h60:map("t60"),h100:map("t100"),h140:map("t140"),h180:map("t180"),
@@ -3791,7 +3830,7 @@ function RoundScoresPanel({ breakdown, players, teams }: { breakdown: LegBreakdo
     const darts = known.reduce((n,m)=>n+m.darts,0);
     const points = known.reduce((n,m)=>n+m.points,0);
     const avg = g.members.length===1 ? known[0]?.avg3 : darts>0 ? points/darts*3 : null;
-    return {...g,remaining:last?.scoreAfter ?? (g.members.length===1 ? known[0]?.remaining : null),average:typeof avg==='number'&&Number.isFinite(avg)&&darts>0?avg.toFixed(2):"—"};
+    return {...g,remaining:known[0]?.remaining ?? null,average:typeof avg==='number'&&Number.isFinite(avg)&&darts>0?avg.toFixed(2):"—"};
   });
   const perSide: X01RoundVisit[][] = groups.map(g=>leg.visits.filter(v=>g.members.includes(v.playerId)).map((v,i)=>({
     id:i,playerName:byId[v.playerId]?.name || "—",score:v.bust?0:typeof v.score==="number"&&Number.isFinite(v.score)?v.score:Number.isFinite(v.scoreBefore)&&Number.isFinite(v.scoreAfter)?Math.max(0,v.scoreBefore-v.scoreAfter):null,bust:v.bust,finish:v.finish,
@@ -3879,11 +3918,11 @@ function TableColMajor({
   const isDuel = columns.length === 2;
 
   const rankForRow = (row: RowDef): Record<string, CellTone> => {
-    if (row.comparison === "none") return {};
+    if (row.comparison === "none" || ["Darts","Visits","Scores saisis","CO","Darts CO"].includes(row.label)) return {};
     const vals = columns
       .map((c) => ({ key: c.key, value: parseStatNumber(row.get(dataMap[c.key] || emptyMetrics({ id: c.key }))) }))
       .filter((x) => Number.isFinite(x.value));
-    if (vals.length < 2) return {};
+    if (vals.length < 2 || vals.length !== columns.length) return {};
     const sorted = [...vals].sort((a, b) =>
       (row.comparison === "low" || (row.comparison !== "high" && isLowBetterRow(row.label))) ? a.value - b.value : b.value - a.value
     );
@@ -4923,6 +4962,7 @@ function buildVisitHistory(
   };
 
   let rawVisits: any[] = firstNonEmptyArray(
+    readX01RecordedVisits(rec),
     legLike?.visits,
     rec?.visitHistory,
     rec?.visitsHistory,
@@ -4957,7 +4997,7 @@ function buildVisitHistory(
     for (const p of players) {
       const row = dp?.[p.id] || {};
       const pv = Array.isArray(row.visitHistory) ? row.visitHistory : Array.isArray(row.visitsHistory) ? row.visitsHistory : Array.isArray(row.visitsList) ? row.visitsList : [];
-      pv.forEach((v: any) => rebuilt.push({ ...v, playerId: v?.playerId ?? v?.pid ?? p.id }));
+      pv.forEach((v: any) => rebuilt.push({ ...v, playerId: v?.playerId ?? v?.pid ?? p.id, reconstructedRound:true }));
     }
     rawVisits = rebuilt;
   }
@@ -4967,6 +5007,7 @@ function buildVisitHistory(
   }
 
   if (rawVisits.length) {
+    const globallyScoreOnly=isVisitScoreInputRecord(rec)&&!rawVisits.some(v=>v.source==="visit_score"||v.scoreInputMode==="visit_score"||v.visitScoreInput!=null||(v.darts||[]).some?.((d:any)=>d?.source==="visit_score"||d?.scoreInputMode==="visit_score"));
     const legsPerSet = getLegsPerSetFromRecord(rec);
     let inferredLegNo = 1;
     let previousWasFinish = false;
@@ -4991,12 +5032,13 @@ function buildVisitHistory(
         visitScoreInput: d?.visitScoreInput,
         visitScoreSource: d?.visitScoreSource,
         x01DoubleIntent: typeof d?.x01DoubleIntent === "boolean" ? d.x01DoubleIntent : undefined,
+        autoFilled: d?.autoFilled, missingAsMiss: d?.missingAsMiss, creditedPoints: d?.creditedPoints,
       }));
       const visitScoreMode =
         v?.scoreInputMode === "visit_score" ||
         v?.source === "visit_score" ||
         dartsSrc.some((d: any) => d?.source === "visit_score" || d?.scoreInputMode === "visit_score") ||
-        isVisitScoreInputRecord(rec);
+        globallyScoreOnly;
       const before = n(
         v.scoreBefore ?? v.before ?? v.startScore ?? v.scoreStart ?? v.remainingBefore,
         0
@@ -5042,7 +5084,10 @@ function buildVisitHistory(
         scoreAfter: after,
         bust,
         finish,
-        score: compactScore,
+        score: bust ? 0 : (v.scoreBefore ?? v.before ?? v.startScore ?? v.scoreStart ?? v.remainingBefore)!=null && (v.scoreAfter ?? v.after ?? v.endScore ?? v.scoreEnd ?? v.remainingAfter)!=null && before>=after && before-after<=180 ? before-after : compactScore,
+        recordedScore: !v.reconstructedRound && (v.scoreBefore ?? v.before ?? v.startScore ?? v.scoreStart ?? v.remainingBefore)!=null && (v.scoreAfter ?? v.after ?? v.endScore ?? v.scoreEnd ?? v.remainingAfter)!=null && Number.isFinite(Number(v.scoreBefore ?? v.before ?? v.startScore ?? v.scoreStart ?? v.remainingBefore)) && Number.isFinite(Number(v.scoreAfter ?? v.after ?? v.endScore ?? v.scoreEnd ?? v.remainingAfter)) && !!(v.playerId ?? v.pid ?? v.p ?? v.profileId) && !v.reconstructedRound,
+        reconstructedRound: v.reconstructedRound,
+        dartsCount: v.dartsCount ?? v.dartsThrown ?? v.nbDarts ?? v.countDarts,
         scoreInputMode: visitScoreMode ? "visit_score" : v?.scoreInputMode,
         visitScoreInput: v?.visitScoreInput ?? (visitScoreMode ? compactScore : undefined),
       };
@@ -5454,17 +5499,17 @@ function v(x: any) {
 }
 function f2(x: any) {
   const v = Number(x);
-  return Number.isFinite(v) ? v.toFixed(2) : "0.00";
+  return x != null && Number.isFinite(v) ? v.toFixed(2) : "—";
 }
 function f0(x: any) {
   const v = Number(x);
-  return Number.isFinite(v) ? (v | 0) : 0;
+  return x != null && Number.isFinite(v) ? Math.trunc(v) : "—";
 }
 function pct(x?: number) {
   const v = Number(x);
-  return Number.isFinite(v)
-    ? `${Math.round(Math.max(0, Math.min(100, v)))}%`
-    : "0%";
+  return x != null && Number.isFinite(v) && v>=0 && v<=100
+    ? `${Math.round(v)}%`
+    : "—";
 }
 
 function pick(obj: any, paths: string[], def?: any) {

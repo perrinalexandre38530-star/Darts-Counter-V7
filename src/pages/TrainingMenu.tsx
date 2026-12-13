@@ -52,6 +52,7 @@ type Tab =
   | "kids"
   | "training"
   | "training_x01"
+  | "training_perfect_segments"
   | "training_clock"
   | "training_stats"
   | "top_10_config"
@@ -374,7 +375,13 @@ export default function TrainingMenu({ go, section }: Props) {
       accentGlow: "rgba(255,140,116,0.44)",
       tickerSrc: findTickerSmart("finish_do"),
     };
-    return section === "free" ? [finishDo, x01, clock, doubleIOCard] : [evolution, labCard, freeCard, challengesCard];
+    const perfectSegments: ModeDef = {
+      id: "perfect_segments", titleKey: "training.perfectSegments.title", titleDefault: "PERFECT SEGMENTS",
+      subtitleKey: "training.perfectSegments.subtitle", subtitleDefault: lang === "fr" ? "Précision · 3 impacts identiques" : "Precision · 3 identical hits",
+      infoKey: "training.perfectSegments.info", infoDefault: lang === "fr" ? "Ferme les segments en une volée de trois fléchettes identiques. Chaque réussite alimente ta collection." : "Close segments with three identical darts. Every success feeds your collection.",
+      tab: "training_perfect_segments", enabled: true,
+    };
+    return section === "free" ? [perfectSegments, finishDo, x01, clock, doubleIOCard] : [evolution, labCard, freeCard, challengesCard];
   }, [t, lang, regById, section]);
 
   const extraModes: ModeDef[] = React.useMemo(() => {

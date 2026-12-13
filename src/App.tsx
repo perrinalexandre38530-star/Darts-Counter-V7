@@ -242,6 +242,7 @@ const OrganizationVenueLandingPage = React.lazy(() => import("./pages/Organizati
 const OrganizationVenueBoardPage = React.lazy(() => import("./pages/OrganizationVenueBoardPage"));
 const OrganizationWorkspaceSwitcher = React.lazy(() => import("./components/OrganizationWorkspaceSwitcher"));
 const StatsShell = React.lazy(() => import("./pages/StatsShell"));
+const PerfectSegmentsTrainingPage = React.lazy(() => import("./pages/PerfectSegmentsTrainingPage"));
 const PerfectSegmentsPage = React.lazy(() => import("./pages/PerfectSegmentsPage"));
 const StatsHub = React.lazy(() => import("./pages/StatsHub"));
 const StorageVaultPage = React.lazy(() => import("./pages/StorageVaultPage"));
@@ -1334,6 +1335,7 @@ type Tab =
   | "stats"
   | "statsHub"
   | "perfect_segments"
+  | "training_perfect_segments"
   | "stats_online"
   | "cricket_stats"
   | "cricket_match_detail"
@@ -6389,6 +6391,10 @@ case "babyfoot_team_edit":
         page = <PingPongMatchDetail store={store} go={go} params={routeParams} />;
         break;
 
+      case "training_perfect_segments":
+        page = <PerfectSegmentsTrainingPage key={`perfect-training-${routeParams?.profileId||""}-${routeParams?.variant||""}`} store={store} go={go} params={routeParams} onSave={(m:any)=>pushHistory(m,{navigate:false,confirmPersistence:true,suppressFailureAlert:true})} />;
+        break;
+
       case "perfect_segments":
         page = <PerfectSegmentsPage key={`perfect-${routeParams?.profileId||""}-${routeParams?.dartSetId||""}-${routeParams?.returnTo||""}`} store={store} go={go} params={routeParams} />;
         break;
@@ -8151,6 +8157,7 @@ case "babyfoot_team_edit":
     "five_lives_play",
     "gros_6_play",
     "training_x01_play",
+    "training_perfect_segments",
     "training_clock",
 
     // ✅ NEW: Darts modes (play) — plein écran
@@ -8393,7 +8400,7 @@ case "babyfoot_team_edit":
           data-msc-game-layout={gameLandscapeKind}
           data-mss-bottom-nav-visible={showBottomNav ? "1" : "0"}
           style={{
-            paddingBottom: tab === "kids" ? 12 : 88,
+            paddingBottom: tab === "kids" || tab === "training_perfect_segments" ? 12 : 88,
             // Les sélecteurs Compte/Organisation et Sport sont désormais des médaillons
             // flottants anti-collision : plus de barre réservée en haut de page.
             paddingTop: undefined,

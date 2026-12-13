@@ -5,7 +5,7 @@ import { MUSIC_PROVIDER_NAMES, parseMusicPlaylist, type ExternalMusicProvider } 
 import { getYouTubePlaylistTracks, type YouTubeMusicTrack } from '../../lib/musicAccountPlaylists';
 
 type EmbedProvider=Exclude<ExternalMusicProvider,'plexamp'>;
-type YouTubePlayer={getVideoUrl:()=>string;getPlayerState:()=>number;getPlaylist:()=>string[];playVideoAt:(n:number)=>void;destroy:()=>void};
+type YouTubePlayer={setVolume:(volume:number)=>void;mute:()=>void;unMute:()=>void;getVideoUrl:()=>string;getPlayerState:()=>number;getPlaylist:()=>string[];playVideoAt:(n:number)=>void;destroy:()=>void};
 type YouTubeApi={Player:new (element:HTMLIFrameElement,options:{events:{onReady:(event:{target:YouTubePlayer})=>void;onStateChange:(event:{target:YouTubePlayer;data:number})=>void;onError:()=>void}})=>YouTubePlayer};
 let apiPromise:Promise<YouTubeApi>|undefined;
 function loadYouTubePlayerAPI(){
@@ -19,13 +19,16 @@ function loadYouTubePlayerAPI(){
 }
 function currentVideoId(player:YouTubePlayer){try{const u=new URL(player.getVideoUrl());return u.searchParams.get('v')||'';}catch{return '';}}
 // Official, visible embed only. Reduction hides library controls, never video.
-export default function ExternalPlaylistPlayer({provider,url,name,accent,minimized=false,owner=null,onTrack,onPlaybackStart}:{provider:EmbedProvider;url:string;name?:string;accent:string;minimized?:boolean;owner?:string|null;onTrack?:(title:string)=>void;onPlaybackStart?:()=>void}) {
+export default function ExternalPlaylistPlayer({provider,url,name,accent,minimized=false,owner=null,volume=1,muted=false,onTrack,onPlaybackStart}:{provider:EmbedProvider;url:string;name?:string;accent:string;minimized?:boolean;owner?:string|null;volume?:number;muted?:boolean;onTrack?:(title:string)=>void;onPlaybackStart?:()=>void}) {
   const {lang}=useLang();const L=(fr:string,en:string,es:string)=>pickLegacyLocalizedText(lang,fr,en,es);
   const [attempt,setAttempt]=React.useState(0),[failed,setFailed]=React.useState(false),[visible,setVisible]=React.useState(false);
   const [tracks,setTracks]=React.useState<YouTubeMusicTrack[]>([]),[videoId,setVideoId]=React.useState(''),[queueOpen,setQueueOpen]=React.useState(false),[page,setPage]=React.useState(0),[metadataError,setMetadataError]=React.useState(false),[playerReady,setPlayerReady]=React.useState(false);
   const playerArea=React.useRef<HTMLDivElement>(null),host=React.useRef<HTMLDivElement>(null),player=React.useRef<YouTubePlayer|null>(null),last=React.useRef('');
   const callback=React.useRef(onTrack);callback.current=onTrack;
   const playbackStart=React.useRef(onPlaybackStart);playbackStart.current=onPlaybackStart;
+  const audioSettings=React.useRef({volume,muted});audioSettings.current={volume,muted};
+  const applyAudioSettings=React.useCallback((p:YouTubePlayer)=>{try{p.setVolume(Math.round(Math.max(0,Math.min(1,audioSettings.current.volume))*100));if(audioSettings.current.muted)p.mute();else p.unMute();}catch{}},[]);
+  React.useEffect(()=>{if(player.current&&playerReady)applyAudioSettings(player.current);},[volume,muted,playerReady,applyAudioSettings]);
   const parsed=parseMusicPlaylist(provider,url),embed=parsed?.embed;
   React.useEffect(()=>{
     const area=playerArea.current;if(!area)return;
@@ -44,17 +47,17 @@ export default function ExternalPlaylistPlayer({provider,url,name,accent,minimiz
     if(provider==='youtube'){src.searchParams.set('enablejsapi','1');src.searchParams.set('origin',window.location.origin);}
     iframe.src=src.href;iframe.title=MUSIC_PROVIDER_NAMES[provider];iframe.width='100%';iframe.height='100%';iframe.style.cssText='border:0;display:block;width:100%;height:100%;border-radius:8px';iframe.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';iframe.allowFullscreen=true;iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.onerror=()=>setFailed(true);target.appendChild(iframe);
     const read=(p:YouTubePlayer)=>{if(disposed)return;try{const playing=p.getPlayerState()===1;if(playing){if(!wasPlaying)playbackStart.current?.();const id=currentVideoId(p);if(id)setVideoId(id);}wasPlaying=playing;}catch{}};
-    if(provider==='youtube')void loadYouTubePlayerAPI().then(api=>{if(disposed)return;attached=new api.Player(iframe,{events:{onReady:e=>{if(!disposed){player.current=e.target;setPlayerReady(true);read(e.target);}},onStateChange:e=>{read(e.target);},onError:()=>{if(!disposed)setFailed(true);}}});}).catch(()=>{/* Native iframe remains usable if JS controls are unavailable. */});
+    if(provider==='youtube')void loadYouTubePlayerAPI().then(api=>{if(disposed)return;attached=new api.Player(iframe,{events:{onReady:e=>{if(!disposed){player.current=e.target;setPlayerReady(true);applyAudioSettings(e.target);read(e.target);}},onStateChange:e=>{read(e.target);},onError:()=>{if(!disposed)setFailed(true);}}});}).catch(()=>{/* Native iframe remains usable if JS controls are unavailable. */});
     const interval=provider==='youtube'?window.setInterval(()=>{if(player.current)read(player.current);},1000):undefined;
     return()=>{disposed=true;if(interval!==undefined)clearInterval(interval);player.current=null;try{attached?.destroy();}catch{}target.replaceChildren();};
-  },[provider,embed,visible,attempt]);
+  },[provider,embed,visible,attempt,applyAudioSettings]);
   const current=tracks.find(t=>t.id===videoId);
   React.useEffect(()=>{if(current&&last.current!==current.id){last.current=current.id;callback.current?.(current.title+(current.artist?' · '+current.artist:''));}},[current]);
   if(!parsed?.embed)return null;
   const title=MUSIC_PROVIDER_NAMES[provider];const select=(id:string)=>{try{const p=player.current;const index=p?.getPlaylist()?.indexOf(id)??-1;if(index>=0)p?.playVideoAt(index);}catch{}};
   return <div className="mss-external-embed-player" style={{display:'grid',gap:6,minWidth:0,padding:4,borderRadius:12,background:'#090b10'}}>
     {!minimized&&provider!=='youtube'&&<strong style={{overflowWrap:'anywhere',fontSize:12,color:accent}}>{title} · {name||'Playlist'}</strong>}
-    <div ref={playerArea} style={{width:'100%',height:provider==='youtube'?(minimized?200:'clamp(200px, 45dvh, 220px)'):352,minWidth:provider==='youtube'?200:0,position:'relative'}}><div ref={host} style={{width:'100%',height:'100%'}}/>{!visible&&<div style={{position:'absolute',inset:0,display:'grid',placeItems:'center',textAlign:'center',background:'#14161c'}}>{L('Affiche le lecteur pour lancer la musique.','Bring the player into view to start music.','Muestra el reproductor para iniciar la música.')}</div>}</div>
+    <div className="mss-external-video-area" ref={playerArea} style={{width:'100%',height:provider==='youtube'?(minimized?200:'clamp(200px, 45dvh, 220px)'):352,minWidth:provider==='youtube'?200:0,position:'relative'}}><div ref={host} style={{width:'100%',height:'100%'}}/>{!visible&&<div style={{position:'absolute',inset:0,display:'grid',placeItems:'center',textAlign:'center',background:'#14161c'}}>{L('Affiche le lecteur pour lancer la musique.','Bring the player into view to start music.','Muestra el reproductor para iniciar la música.')}</div>}</div>
     {!minimized&&provider==='youtube'&&<small style={{color:'#ff5151'}}>{title} · {name||'Playlist'}</small>}
     {current&&<div className="mss-external-track-label" style={{fontSize:12,overflowWrap:'anywhere'}}>{minimized?<><div title={current.artist} style={{color:accent,fontWeight:800}}>{current.artist}</div><b title={current.title}>{current.title}</b></>:<><b>{current.title}</b><div style={{opacity:.7,fontSize:10}}>{current.artist}</div></>}</div>}
     {!minimized&&provider==='youtube'&&tracks.length>0&&<><button type="button" onClick={()=>setQueueOpen(v=>!v)} aria-expanded={queueOpen} style={{padding:7,borderRadius:8,border:'1px solid #ffffff25',background:'transparent',color:'inherit'}}>☷ {L('Liste de lecture','Play queue','Cola')} ({tracks.length})</button>{queueOpen&&<div style={{display:'grid',gap:4}}>{tracks.slice(page*6,page*6+6).map((t,i)=><button type="button" key={`${t.id}:${i}`} disabled={!playerReady||!visible} onClick={()=>select(t.id)} aria-pressed={t.id===videoId} style={{display:'flex',gap:8,alignItems:'center',textAlign:'left',padding:6,color:'inherit',background:t.id===videoId?'#ff515120':'transparent',border:'1px solid #ffffff20',borderRadius:8}}>{t.image&&<img src={t.image} alt="" loading="lazy" referrerPolicy="no-referrer" style={{width:48,height:36,borderRadius:5,objectFit:'cover'}}/>}<span style={{flex:1,minWidth:0,overflowWrap:'anywhere'}}><b style={{fontSize:12}}>{t.title}</b><small style={{display:'block',opacity:.7}}>{t.artist}</small></span><span>{t.id===videoId?'♫':'▶'}</span></button>)}<div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><button disabled={page===0} onClick={()=>setPage(v=>v-1)}>‹</button><small>{page+1}/{Math.ceil(tracks.length/6)}</small><button disabled={(page+1)*6>=tracks.length} onClick={()=>setPage(v=>v+1)}>›</button></div></div>}</>}

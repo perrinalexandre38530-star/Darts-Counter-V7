@@ -16,9 +16,9 @@ assert.match(nav,/musicPanelOpen\|\|showExternal/);assert.doesNotMatch(nav,/cons
 assert.match(css,/orientation:landscape.*min-width:1000px/);assert.match(css,/grid-column:3/);assert.match(css,/is-reduced\{\s*position:relative!important/);
 assert.match(nav,/prefsRef.current = next;\s*if \(next.musicProvider !== "mss"[^\n]*suspendMssMusic\(\)/);
 assert.match(nav,/const suspendMssMusic = React.useCallback\(\(\) => \{[\s\S]*?audioRef.current\?\.pause\(\)/);
-assert.match(nav,/const onPlaying = \(\) => \{\s*if \([^\n]*!canPlay\(\)\) \{ try \{ audio.pause\(\)/);
+assert.match(nav,/const onPlaying = \(\) => \{\s*if \([^\n]*!canPlay\(\)\) \{ audio.muted=true; try \{ audio.pause\(\)/);
 assert.match(nav,/if\(parsed\)\{suspendMssMusic\(\)/);
-assert.equal((nav.match(/onPlaybackStart=\{suspendMssMusic\}/g)||[]).length,2);
+assert.equal((nav.match(/onPlaybackStart=\{onExternalPlaybackStart\}/g)||[]).length,2);
 assert.match(plex,/onPlay=\{\(\)=>\{onPlaybackStart\?\.\(\)/);assert.match(plex,/artistImage/);assert.match(plex,/albumImage/);
 assert.match(yt,/if\(!wasPlaying\)playbackStart.current\?\.\(\)/);assert.match(yt,/minimized\?200:/);assert.match(yt,/IntersectionObserver/);
 console.log('P10 OK — TSX syntax, reserved header dock, same portal across reduction, immediate MSS pause and late-play guard, official visible YouTube embed');

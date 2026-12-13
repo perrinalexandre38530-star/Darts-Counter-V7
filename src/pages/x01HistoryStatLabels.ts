@@ -2,7 +2,7 @@
 type StatLabelEntry = readonly [string, string, string, string];
 const labels: Record<string, StatLabelEntry> = {
   "Sets remportés": ["Sets gagnés", "Sets won", "Nombre de sets remportés.", "Number of sets won."],
-  "Legs remportées": ["Legs gagnés", "Legs won", "Nombre de legs remportés.", "Number of legs won."],
+  "Legs remportées": ["Legs gagnés", "Legs won", "Nombre total de legs remportés, tous sets confondus.", "Total legs won across all sets."],
   "Score restant moyen": ["Reste moy.", "Avg left", "Moyenne des scores restants au premier checkout de chaque leg, zéro compris pour le vainqueur.", "Average remaining score at the first checkout of each leg, including zero for the winner."],
   "Score restant": ["Reste", "Left", "Score restant à la fin du leg.", "Score remaining at the end of the leg."],
   "Legs gagnés %": ["Legs %", "Legs %", "Pourcentage de legs gagnés parmi les legs terminés et exploitables.", "Percentage of won legs among usable completed legs."],
@@ -42,7 +42,7 @@ const labels: Record<string, StatLabelEntry> = {
   "Total 100+ (inclusif)": ["100+ total", "100+ total", "Toutes les volées d’au moins 100 points, 140+ et 180 inclus.", "All visits scoring at least 100, including 140+ and 180."],
   "Régularité · écart-type (3 fl. confirmées)": ["Régularité", "Consistency", "Écart-type des scores des volées confirmées de trois fléchettes. Plus bas = plus régulier.", "Standard deviation of confirmed three-dart visit scores. Lower means more consistent."],
   "Bust": ["Bust", "Bust", "Nombre de volées annulées par un dépassement ou une sortie invalide selon les règles.", "Number of visits voided by an overshoot or invalid finish under the rules."],
-  "Bust %": ["Bust %", "Bust %", "Nombre de busts rapporté au nombre de fléchettes (calcul actuel de MSS).", "Bust count divided by dart count (current MSS calculation)."],
+  "Bust %": ["Bust %", "Bust %", "Nombre de volées annulées (busts) divisé par le nombre total de volées.", "Bust visits divided by the total number of visits."],
   "Miss hits": ["Miss", "Miss", "Nombre de fléchettes manquées.", "Number of missed darts."],
   "Miss %": ["Miss %", "Miss %", "Part des fléchettes manquées.", "Share of missed darts."],
   "Singles hits": ["Simples", "Singles", "Nombre d’impacts dans les simples.", "Number of single hits."],
@@ -69,7 +69,7 @@ const labels: Record<string, StatLabelEntry> = {
   "CO": ["Tent. CO", "CO attempts", "Tentatives de checkout comptabilisées par les statistiques existantes (volées avec sortie possible dans le replay).", "Checkout attempts in the existing stats (visits with a possible finish in replay)."],
   "CO hits": ["CO réussis", "CO hits", "Nombre de checkouts réussis comptabilisés.", "Number of recorded successful checkouts."],
   "CO %": ["CO %", "CO %", "Taux de réussite des checkouts selon les compteurs historiques. Ne mesure pas forcément les lancers individuels au double.", "Checkout success rate from historical counters. Does not necessarily measure individual double attempts."],
-  "Darts CO": ["Fl. CO", "CO darts", "Total des fléchettes de finition comptabilisées par les statistiques de checkout.", "Total finishing darts recorded by the checkout statistics."],
+  "Darts CO": ["Fl. CO", "CO darts", "Total des fléchettes jouées dans les volées de finition (sortie possible ou réussie), distinct des lancers intentionnels au double.", "All darts thrown in finishing visits (possible or successful checkout), distinct from intentional attempts at doubles."],
   "Miss": ["Miss", "Miss", "Nombre de fléchettes manquées.", "Number of missed darts."],
   "Singles": ["Simples", "Singles", "Nombre d’impacts dans les simples.", "Number of single hits."],
   "Doubles": ["Doubles", "Doubles", "Nombre d’impacts dans les doubles, pas uniquement en finition.", "Number of double hits, not just finishing doubles."],

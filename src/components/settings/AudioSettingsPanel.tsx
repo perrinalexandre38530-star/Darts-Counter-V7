@@ -1,5 +1,6 @@
 import { pickLegacyLocalizedText } from "../../i18n/legacyLocalizedText";
 import React from "react";
+import { isExternalMusicFocused, registerMssAmbientStop } from "../../lib/musicPlaybackFocus";
 import { MUSIC_PROVIDERS, parseMusicPlaylist, type ExternalMusicProvider } from "../../lib/externalMusic";
 import MusicAccountPlaylists from "./MusicAccountPlaylists";
 import MusicProviderIcon from "./MusicProviderIcon";
@@ -62,6 +63,8 @@ export default function AudioSettingsPanel() {
     }
   }, []);
 
+  React.useEffect(() => registerMssAmbientStop(() => { if (previewAudioRef.current) { previewAudioRef.current.muted=true; stopPreview(); } }), [stopPreview]);
+
   React.useEffect(() => {
     return () => {
       const audio = previewAudioRef.current;
@@ -75,7 +78,7 @@ export default function AudioSettingsPanel() {
   }, []);
 
   const previewTrack = React.useCallback((id: NavigationMusicTrackId) => {
-    if (!prefs.masterEnabled || prefs.musicProvider !== "mss") return;
+    if (isExternalMusicFocused() || !prefs.masterEnabled || prefs.musicProvider !== "mss") return;
     if (previewTrackId === id) {
       stopPreview();
       return;
@@ -87,6 +90,8 @@ export default function AudioSettingsPanel() {
       const audio = new Audio(track.url);
       audio.preload = "auto";
       audio.volume = clamp01(prefs.navigationVolume);
+      const guard = () => { if (isExternalMusicFocused()) { audio.muted=true; audio.pause(); } };
+      audio.addEventListener("play",guard);audio.addEventListener("playing",guard);
       audio.addEventListener("ended", () => stopPreview(), { once: true });
       previewAudioRef.current = audio;
       setPreviewTrackId(id);

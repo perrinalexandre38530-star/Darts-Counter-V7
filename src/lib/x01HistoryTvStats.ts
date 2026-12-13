@@ -1,8 +1,17 @@
 /** Read-only TV statistics. Use recorded visits, never the synthetic scorePerVisit replay. */
+export type X01VerifiedCore = {
+  visits:number; points:number; bestVisit:number; bestCO:number; highestNonCO?:number;
+  t60:number;t100:number;t140:number;t180:number;busts:number;coHits:number;
+  darts?:number;avg3?:number;avg1?:number;dartsToFinish?:number;checkoutDartsTotal?:number;
+  coAtt?:number;coPct?:number;remaining:number;
+  singles?:number;doubles?:number;triples?:number;bulls?:number;dbulls?:number;misses?:number;
+  byNumber?:Record<string,any>;
+};
 export type X01TvPlayer = {
+  core?: X01VerifiedCore;
   remainingAverage?: number; first9Average?: number; bestFirst9?: number; openingLegs?: number;
   estimatedOpening?: boolean; bestWinningDarts?: number; averageWinningDarts?: number;
-  exactWinningLegs?: number; wonLegs?: number; winRate?: number;
+  exactWinningLegs?: number; wonLegs?: number; wonSets?: number; winRate?: number;
   averageCheckout?: number; checkouts100?: number; checkoutVisits?: number; checkoutSuccesses?: number;
   holds?: number; breaks?: number; scoringAverage?: number; finishAverage?: number; total100?: number;
   bestLegAverage?: number; lostLegAverage?: number; longestWinStreak?: number;
@@ -11,7 +20,8 @@ export type X01TvPlayer = {
   pressureAttempts?: number; pressureCheckouts?: number; pressureRate?: number;
   first9BySet?: Record<number, number>; legAverages?: (number | undefined)[];
 };
-export type X01TvStats = { players: Record<string, X01TvPlayer>; complete: boolean; legs: number; expected?: number; teams: boolean; estimatedOpening: boolean };
+export type X01LegSnapshot = {set?:number; within?:number; global?:number; winnerId:string; remaining:Record<string,number>};
+export type X01TvStats = { legSnapshots: X01LegSnapshot[]; players: Record<string, X01TvPlayer>; complete: boolean; legs: number; expected?: number; teams: boolean; estimatedOpening: boolean };
 const number = (v: any): number | undefined => v == null || typeof v === 'boolean' || (typeof v === 'string' && !v.trim()) ? undefined : Number.isFinite(Number(v)) ? Number(v) : undefined;
 const integer = (v: any): number | undefined => { const n=number(v); return n!==undefined && Number.isInteger(n) && n>=0?n:undefined; };
 const positive = (v: any) => {const n=integer(v);return n && n>0?n:undefined;};
@@ -22,17 +32,26 @@ const idOf = (p:any) => String(typeof p==='string'?p:p?.id??p?.playerId??p?.prof
 const scoreOnly = (v:any) => v?.source==='visit_score'||v?.scoreInputMode==='visit_score'||v?.visitScoreInput!=null;
 const synthetic = (d:any) => !!(d?.autoFilled||d?.missingAsMiss||d?.source==='missing_dart_miss');
 
-type Visit = {pressure?:boolean; pid:string; side:string; before:number; after:number; points:number; bust:boolean; finish:boolean; count?:number; exact:boolean; openingEstimated:boolean; prefix?:number[]};
+type Visit = {pressure?:boolean; pid:string; side:string; before:number; after:number; points:number; bust:boolean; finish:boolean; count?:number; exact:boolean; openingEstimated:boolean; prefix?:number[]; thrown?:number; impacts?:{seg:number;mult:number}[]};
 type Leg = {set?:number; within?:number; global?:number; rows:Visit[]};
+
+// A single source-selection policy for both the cumulative and per-leg views.
+export function readX01RecordedVisits(rec:any):any[]{
+  const p=rec?.payload||{};
+  const roots=[p.summary,rec?.summary,p,rec,rec?.resume?.summary,rec?.resume].filter(Boolean);
+  const legs=array(...roots.flatMap(r=>[r.legDetails,r.legSummaries,r.legs,r.__legStats?.legs]));
+  return array(...roots.flatMap(r=>[r.visitHistory,r.visitsHistory,r.__legStats?.visits,r.legacy?.visitHistory,r.legacy?.visitsHistory]),
+    legs.filter(l=>Array.isArray(l?.visits)&&l.visits.length).flatMap(l=>l.visits.map((v:any)=>({...v,matchLegNo:v.matchLegNo??l.matchLegNo??l.legNo,setNo:v.setNo??l.setNo,legInSet:v.legInSet??l.legInSet}))));
+}
 
 export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[] = [], finishable?: (score:number)=>boolean): X01TvStats {
   const ids = [...new Set(playerIds.map(String).filter(Boolean))];
   const players:Record<string,X01TvPlayer> = Object.fromEntries(ids.map(id=>[id,{}]));
-  const result:X01TvStats = {players,complete:false,legs:0,teams:rawTeams.length>=2,estimatedOpening:false};
+  const result:X01TvStats = {players,legSnapshots:[],complete:false,legs:0,teams:rawTeams.length>=2,estimatedOpening:false};
   if(!rec||!ids.length)return result;
   const payload=rec.payload||{}, summary=payload.summary||rec.summary||{}, cfg=payload.config||rec.resume?.config||rec.config||{};
   const roots=[payload.summary,rec.summary,payload,rec,rec.resume?.summary,rec.resume].filter(Boolean);
-  const start=positive(cfg.startScore??summary.game?.startScore??summary.startScore??payload.startScore??rec.game?.startScore??rec.startScore);
+  const start=positive(cfg.startScore??summary.game?.startScore??summary.startScore??payload.startScore??rec.game?.startScore??rec.startScore??rec.x01StartScore);
   if(!start)return result;
   const sideById=new Map(ids.map(id=>[id,id]));
   if(result.teams){
@@ -48,15 +67,18 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
   const archivedLegs=array(...roots.flatMap(r=>[r.legDetails,r.legSummaries,r.legs,r.__legStats?.legs]));
   const legRows=archivedLegs.filter(l=>Array.isArray(l?.visits)&&l.visits.length);
   // Prefer authoritative visit history. A malformed present source is not repaired with guessed data.
-  const raw=array(...roots.flatMap(r=>[r.visitHistory,r.visitsHistory,r.__legStats?.visits,r.legacy?.visitHistory,r.legacy?.visitsHistory]),
-    legRows.flatMap(l=>l.visits.map((v:any)=>({...v,matchLegNo:v.matchLegNo??l.matchLegNo??l.legNo,setNo:v.setNo??l.setNo,legInSet:v.legInSet??l.legInSet}))));
+  const raw=readX01RecordedVisits(rec);
   const state=payload.state||rec.resume?.state||rec.state||{};
   // Count of played legs is not the number of sets, nor the final leg index within a set.
   const played=roots.map(r=>r.legsPlayedByPlayer).find(m=>m&&ids.every(id=>positive(m[id]))&&new Set(ids.map(id=>Number(m[id]))).size===1);
   const winnerMap=!result.teams?roots.map(r=>r.legsByPlayer??r.legsWon).find(m=>m&&!Array.isArray(m)&&ids.every(id=>integer(m[id])!==undefined)):undefined;
   const teamWins=result.teams?roots.map(r=>r.teamLegsWon).find(m=>m&&rawTeams.every(t=>integer(m[t.id])!==undefined)):undefined;
   const wonCount=winnerMap?sum(ids.map(id=>Number(winnerMap[id]))):teamWins?sum(rawTeams.map(t=>Number(teamWins[t.id]))):0;
-  const expected=positive(played?.[ids[0]])??positive(wonCount)??(legRows.length===archivedLegs.length?positive(legRows.length):undefined);
+  // State legsWon is reset at every set. Do not treat it as a match length
+  // when a played-count or full leg archive is available.
+  const archivedCount=legRows.length===archivedLegs.length?positive(legRows.length):undefined;
+  const strongExpected=positive(played?.[ids[0]])??archivedCount;
+  const expected=strongExpected??positive(wonCount);
   result.expected=expected;
   if(!raw.length)return result;
   const finished=['finished','match_end','completed'].includes(String(rec.status||payload.status||state.status))||summary.finished===true||rec.summary?.finished===true;
@@ -68,7 +90,7 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
   for(const v of raw){
     const pid=String(v?.playerId??v?.pid??v?.profileId??v?.p??''),side=sideById.get(pid);
     const before=integer(v?.scoreBefore??v?.before??v?.remainingBefore),after=integer(v?.scoreAfter??v?.after??v?.remainingAfter);
-    if(!side||before===undefined||after===undefined||before>start||after>before||before===0)return result;
+    if(v?.reconstructedRound||!side||before===undefined||after===undefined||before>start||after>before||before===0)return result;
     const bust=!!(v.bust??v.isBust), finish=!!(v.finish??v.isFinish??v.isCheckout)||(!bust&&after===0);
     if((bust&&before!==after)||(finish&&(bust||after!==0)))return result;
     const points=before-after;
@@ -97,7 +119,11 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
       const chosen=bust?darts.map(()=>0):credits.every(x=>x!==undefined)&&sum(credits as number[])===points?credits:impacts.every(x=>x!==undefined)&&sum(impacts as number[])===points?impacts:undefined;
       if(chosen)prefix=(chosen as number[]).map((_,i)=>sum((chosen as number[]).slice(0,i+1)));
     }
-    g.rows.push({pid,side,before,after,points,bust,finish,count:openingCount,exact,openingEstimated,prefix});
+    const impacts=exact&&darts.length===count?darts.map(d=>({seg:integer(d?.segment??d?.v)!,mult:integer(d?.multiplier??d?.mult??d?.m)!})):undefined;
+    // In score-only input, three darts are known for normal full visits only
+    // if explicitly recorded; generated dart patterns do not prove impacts.
+    const thrown=validCount&&!hasSynthetic&&(exact||(!isScoreOnly&&!!explicit)||!!explicit&&isScoreOnly)?count:undefined;
+    g.rows.push({pid,side,before,after,points,bust,finish,count:openingCount,exact,openingEstimated,prefix,thrown,impacts});
   }
   const legs=[...groups.values()];
   if(legs.some((l,i)=>{
@@ -105,7 +131,7 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
     if(l.set&&l.within){return i===0?l.set!==1||l.within!==1:!p.set||!p.within||(l.set===p.set?l.within!==p.within+1:l.set!==p.set+1||l.within!==1);}
     return !l.global||(i===0?l.global!==1:!p.global||l.global!==p.global+1);
   }))return result;
-  const finishedLegs:{set?:number; rows:Visit[]; first:Visit; winner:Visit; remaining:Map<string,number>}[]=[];
+  const finishedLegs:{set?:number; within?:number; global?:number; rows:Visit[]; first:Visit; winner:Visit; remaining:Map<string,number>}[]=[];
   for(const [i,leg] of legs.entries()){
     const remaining=new Map(sides.map(s=>[s,start]));
     let winner:Visit|undefined, snapshot:Map<string,number>|undefined;
@@ -118,14 +144,38 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
     }
     if(!winner){if(i!==legs.length-1||finished)return result;continue;}
     // A leg ends at its first checkout; later rows cannot count as match play.
-    finishedLegs.push({set:leg.set,rows:leg.rows.slice(0,leg.rows.indexOf(winner)+1),first:leg.rows[0],winner,remaining:snapshot!});
+    finishedLegs.push({set:leg.set,within:leg.within,global:leg.global,rows:leg.rows.slice(0,leg.rows.indexOf(winner)+1),first:leg.rows[0],winner,remaining:snapshot!});
   }
   result.legs=finishedLegs.length;
+  result.legSnapshots=finishedLegs.map(l=>({set:l.set,within:l.within,global:l.global,winnerId:l.winner.pid,remaining:Object.fromEntries(ids.map(id=>[id,l.remaining.get(sideById.get(id)!)!]))}));
   const last=legs[legs.length-1];
   const stateConfirms=positive(state.currentSet)===last.set&&positive(state.currentLeg)===last.within&&last.set!==undefined&&last.within!==undefined;
   // No "all legs" aggregate if we cannot establish the match's coverage.
-  result.complete=finishedLegs.length>0&&(expected!==undefined?finishedLegs.length===expected:single?finishedLegs.length===1:finished&&stateConfirms)&&(!finished||finishedLegs.length===legs.length);
+  result.complete=finishedLegs.length>0&&(strongExpected!==undefined?finishedLegs.length===strongExpected:finished&&stateConfirms?true:expected!==undefined?finishedLegs.length===expected:single?finishedLegs.length===1:false)&&(!finished||finishedLegs.length===legs.length);
   if(!result.complete)return result;
+  // Same set threshold as x01FlowV3 (BO = majority, FT = explicit target).
+  // Don't promote a leading player in a partial set to set winner.
+  const rules={...summary.game,...cfg};
+  const legFormat=rules.legFormat;
+  const legMode=String(legFormat?.type??rules.legVictoryMode??(String(rules.matchFormat?.unit??'').includes('leg')?rules.matchFormat?.type??rules.matchVictoryMode??rules.victoryMode:'best_of')).toLowerCase();
+  const maxLegs=positive(rules.legsPerSet);
+  const threshold=legMode.includes('first')?positive(legFormat?.target??rules.legVictoryTarget)??(maxLegs?Math.floor(maxLegs/2)+1:undefined):maxLegs?Math.floor(maxLegs/2)+1:undefined;
+  const setWins=new Map(sides.map(s=>[s,0]));
+  let setsKnown=threshold!==undefined&&finishedLegs.every(l=>l.set!==undefined);
+  if(setsKnown){
+    const setIds=[...new Set(finishedLegs.map(l=>l.set))];
+    for(const [i,set] of setIds.entries()){
+      const ls=finishedLegs.filter(l=>l.set===set),counts=new Map<string,number>();
+      let won:string|undefined;
+      for(const l of ls){
+        if(won){setsKnown=false;break;}
+        const side=l.winner.side, value=(counts.get(side)||0)+1;
+        counts.set(side,value);if(value===threshold)won=side;
+      }
+      if(won)setWins.set(won,setWins.get(won)!+1);
+      else if(i<setIds.length-1||finished)setsKnown=false;
+    }
+  }
   for(const pid of ids){
     const side=sideById.get(pid)!;
     const m=players[pid];
@@ -172,10 +222,35 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
         }
       }
     }
+    const own=finishedLegs.flatMap(l=>l.rows.filter(v=>v.pid===pid));
+    const ownDartsKnown=own.every(v=>v.thrown!==undefined);
+    const dartTotal=ownDartsKnown?sum(own.map(v=>v.thrown!)):undefined;
+    const nonFinish=own.filter(v=>!v.finish);
+    const core:X01VerifiedCore={visits:own.length,points:sum(own.map(v=>v.points)),bestVisit:Math.max(0,...own.map(v=>v.points)),bestCO:Math.max(0,...checkouts),
+      highestNonCO:nonFinish.length?Math.max(...nonFinish.map(v=>v.points)):undefined,
+      t60:own.filter(v=>v.points>=60&&v.points<100).length,t100:own.filter(v=>v.points>=100&&v.points<140).length,t140:own.filter(v=>v.points>=140&&v.points<180).length,t180:own.filter(v=>v.points===180).length,
+      busts:own.filter(v=>v.bust).length,coHits:checkouts.length,remaining:finishedLegs.at(-1)!.remaining.get(side)!};
+    if(dartTotal!==undefined){core.darts=dartTotal;if(dartTotal){core.avg1=core.points/dartTotal;core.avg3=3*core.avg1;}}
+    if(finishable){core.coAtt=opportunities;if(opportunities)core.coPct=100*checkouts.length/opportunities;
+      const attempts=own.filter(v=>v.finish||finishable(v.before));
+      if(attempts.every(v=>v.thrown!==undefined))core.checkoutDartsTotal=sum(attempts.map(v=>v.thrown!));}
+    if(!result.teams&&finishedLegs.length===1&&finishedLegs[0].winner.pid===pid&&dartTotal!==undefined)core.dartsToFinish=dartTotal;
+    if(own.every(v=>v.impacts!==undefined)){
+      core.singles=0;core.doubles=0;core.triples=0;core.bulls=0;core.dbulls=0;core.misses=0;core.byNumber={};
+      for(const d of own.flatMap(v=>v.impacts!)){
+        if(!d.seg||!d.mult){core.misses++;core.byNumber.miss=(core.byNumber.miss??0)+1;continue;}
+        if(d.seg===25){const k=d.mult===2?'dbull':'bull';if(d.mult===2)core.dbulls++;else core.bulls++;core.byNumber[k]=(core.byNumber[k]??0)+1;continue;}
+        const k=d.mult===3?'triple':d.mult===2?'double':'inner';if(d.mult===3)core.triples++;else if(d.mult===2)core.doubles++;else core.singles++;
+        const slot=core.byNumber[d.seg]??(core.byNumber[d.seg]={});slot[k]=(slot[k]??0)+1;
+      }
+    }
+    // Multi-continue archives may contain real throws after the first winner.
+    // The first-checkout snapshot is useful but not the full volume in that mode.
+    if(legs.length===finishedLegs.length&&legs.every((l,i)=>l.rows.length===finishedLegs[i].rows.length))m.core=core;
     m.remainingAverage=mean(finishedLegs.map(l=>l.remaining.get(side)!));
     m.openingLegs=openings.length; m.first9Average=openings.length?sum(openings)/(3*openings.length):undefined;
     m.bestFirst9=openings.length?Math.max(...openings):undefined;m.estimatedOpening=estimated;result.estimatedOpening ||= estimated;
-    m.wonLegs=wins;m.winRate=wins*100/finishedLegs.length;
+    m.wonLegs=wins;if(setsKnown)m.wonSets=setWins.get(side);m.winRate=wins*100/finishedLegs.length;
     if(!result.teams){m.exactWinningLegs=winningDarts.length;m.bestWinningDarts=winningDarts.length?Math.min(...winningDarts):undefined;m.averageWinningDarts=mean(winningDarts);}
     m.total100=total100;
     m.averageCheckout=mean(checkouts);m.checkouts100=checkouts.filter(x=>x>=100).length;m.checkoutSuccesses=checkouts.length;

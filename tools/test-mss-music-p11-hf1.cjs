@@ -1,0 +1,41 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const ts = require('typescript');
+const {spawnSync} = require('node:child_process');
+const path = require('node:path');
+const os = require('node:os');
+const nav = fs.readFileSync('src/components/NavigationBackgroundMusic.tsx','utf8');
+assert.equal(ts.createSourceFile('NavigationBackgroundMusic.tsx',nav,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
+assert.match(nav,/MSS_MUSIC_DOCK_P11_1_V59/);
+assert.equal((nav.match(/data-mss-music-revision=\{MUSIC_DOCK_REVISION\}/g)||[]).length,2);
+assert.doesNotMatch(nav,/mss-music-dock-heading/);
+assert.match(nav,/const task = nativePlay\s*\.then\(\(\) => \{[\s\S]*?if \(!canPlay\(\)\) \{\s*audio.muted = true;\s*try \{ audio.pause\(\); \}/);
+const sw = fs.readFileSync('public/sw.js','utf8');
+const calls = [];
+let offline = false;
+const cached = { cached: true };
+const ctx = vm.createContext({self:{addEventListener(){}},caches:{open:async()=>({put:async()=>{},match:async()=>cached})},fetch:async(...args)=>{calls.push(args);if(offline)throw new Error('offline');return {ok:true,clone(){return this;}};},Response});
+vm.runInContext(sw,ctx);
+(async()=>{
+  const navRequest={mode:'navigate'};
+  await ctx.serveAppRequestNetworkFirst(navRequest);
+  assert.equal(calls[0][1].cache,'no-store');
+  await ctx.serveAppRequestNetworkFirst({mode:'cors'});
+  assert.equal(calls[1].length,1);
+  offline=true;
+  assert.equal(await ctx.serveAppRequestNetworkFirst(navRequest),cached);
+  const fixture=fs.mkdtempSync(path.join(os.tmpdir(),'mss-build-test-'));
+  try {
+    fs.mkdirSync(path.join(fixture,'assets'));
+    fs.writeFileSync(path.join(fixture,'manifest.json'),JSON.stringify({'src/App.tsx':{isEntry:true,file:'assets/app.js',css:['assets/app.css']}}));
+    fs.writeFileSync(path.join(fixture,'index.html'),'<script type="module" src="/assets/app.js"></script>');
+    fs.writeFileSync(path.join(fixture,'assets/app.css'),'.mss-music-nav-button{} .dock{grid-area:actions}');
+    fs.writeFileSync(path.join(fixture,'assets/app.js'),'mss-music-dock-heading');
+    const verify=()=>spawnSync(process.execPath,['tools/verify-mss-music-build.mjs',fixture],{encoding:'utf8'});
+    assert.equal(verify().status,1,'must detect old bundle');
+    fs.writeFileSync(path.join(fixture,'assets/app.js'),'MSS_MUSIC_DOCK_P11_1_V59 mss-music-nav-button mss-music-dock-controls');
+    assert.equal(verify().status,0,'must detect current bundle');
+  } finally { fs.rmSync(fixture,{recursive:true,force:true}); }
+  console.log('P11.1 OK — actual source, late-play guard, fresh navigation, offline fallback, old/new bundle detection');
+})().catch(err=>{console.error(err);process.exitCode=1;});

@@ -18,7 +18,6 @@
   }
   .mss-competition-music-dock .mss-music-dock-player.is-reduced.is-plex{width:242px!important}
   .mss-competition-music-dock .is-reduced .mss-music-dock-controls{margin-bottom:3px!important;justify-content:flex-end!important}
-  .mss-competition-music-dock .is-reduced .mss-music-dock-heading{margin-right:auto;order:-1;font-size:10px!important}
   .mss-competition-music-dock .is-reduced .mss-music-dock-controls button{min-height:25px!important;min-width:27px!important;padding:1px 5px}
   .mss-competition-music-dock .is-reduced .mss-music-dock-body{overflow:visible!important}
   .mss-competition-music-dock .is-reduced .mss-plex-player{gap:4px!important;padding:5px!important;border-radius:8px!important}
@@ -35,3 +34,27 @@
   .mss-competition-full-header:has(.mss-music-dock-player.is-reduced) .mss-competition-header-name{font-size:clamp(20px,2.7vw,40px)}
 }
 .mss-competition-full-header:has(.mss-music-dock-player){z-index:10;overflow:visible!important}
+
+/* P11: real bottomnav-style commands. Keep controls outside the official video. */
+.mss-music-dock-toggle,.mss-music-nav-button{display:grid;place-items:center;cursor:pointer;flex-shrink:0;box-sizing:border-box}
+.mss-music-dock-toggle.has-account{border-radius:11px!important}
+.mss-music-dock-controls,.mss-music-dock-actions{display:flex;align-items:center;gap:5px}
+.mss-music-dock-controls{justify-content:space-between;margin-bottom:5px;flex-shrink:0}
+.mss-music-nav-button,.mss-music-transport button{--mss-music-button-bg:#111520;display:grid!important;place-items:center;min-width:32px;min-height:32px;padding:4px;border:1px solid #ffffff24;border-radius:10px;background:var(--mss-music-button-bg);color:inherit;cursor:pointer}
+.mss-music-nav-button.is-active,.mss-music-nav-button[aria-pressed=true]{color:var(--mss-music-accent,#42d9eb);border-color:currentColor;box-shadow:0 0 10px color-mix(in srgb,currentColor 40%,transparent)}
+.mss-music-nav-button:focus-visible,.mss-music-transport button:focus-visible{outline:2px solid var(--mss-music-accent,#42d9eb);outline-offset:2px}
+.mss-music-volume{display:grid;gap:3px;padding:4px 6px;font-size:11px;font-weight:700;color:var(--mss-music-accent,#42d9eb);flex-shrink:0}
+.mss-music-volume input{width:100%;margin:0;accent-color:var(--mss-music-accent,#42d9eb)}
+@media (orientation:landscape) and (min-width:1000px) and (min-height:550px){
+  .mss-competition-music-dock .is-reduced.is-youtube{display:grid!important;grid-template-columns: minmax(200px,1fr) 32px;grid-template-areas:'video actions' 'volume volume';align-items:start;gap:4px;width:272px!important;padding:4px!important;}
+  .mss-competition-music-dock .is-reduced.is-youtube .mss-music-dock-controls{grid-area:actions;flex-direction:column;justify-content:flex-start!important;gap:5px;margin:0!important;}
+  .mss-competition-music-dock .is-reduced.is-youtube .mss-music-dock-actions{flex-direction:column;gap:5px}
+  .mss-competition-music-dock .is-reduced.is-youtube .mss-music-dock-body{grid-area:video;min-width:0;}
+  .mss-competition-music-dock .is-reduced.is-youtube .mss-music-volume{grid-area:volume}
+  .mss-competition-music-dock .is-reduced.is-youtube .mss-external-embed-player{padding:0!important;gap:2px!important;}
+  /* The official player itself displays track and channel. No redundant strip. */
+  .mss-competition-music-dock .is-reduced.is-youtube .mss-external-track-label{display:none!important}
+  .mss-competition-music-dock .is-reduced .mss-music-nav-button{min-width:30px!important;min-height:30px!important;padding:4px!important}
+  .mss-competition-music-dock .is-reduced.is-plex .mss-music-dock-controls{justify-content:space-between!important}
+  .mss-competition-refresh.mss-competition-view-v3:not([data-mss-spectator="true"]) > .mss-competition-full-header:has(.mss-music-dock-player.is-reduced.is-youtube){padding-block:5px!important;}
+}

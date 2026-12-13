@@ -360,7 +360,12 @@ function isSameOriginAppRequest(request, url) {
 async function serveAppRequestNetworkFirst(request) {
   const cache = await caches.open(APP_SHELL_CACHE);
   try {
-    const response = await fetch(request);
+    // P11.1: bypass the browser HTTP cache for the HTML entry point.
+    // A cached HTML document can reference an obsolete (valid but old) hashed
+    // JavaScript bundle. Keep the existing offline fallback and cache namespace.
+    const response = request.mode === "navigate"
+      ? await fetch(request, { cache: "no-store" })
+      : await fetch(request);
     if (response && response.ok) {
       try { await cache.put(request, response.clone()); } catch {}
       if (request.mode === "navigate") {
