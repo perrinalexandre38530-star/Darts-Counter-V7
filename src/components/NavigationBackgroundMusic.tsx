@@ -1,4 +1,6 @@
 import React from "react";
+import { createPortal } from "react-dom";
+import "../styles/competition-music-dock-p10.css";
 import ExternalPlaylistPlayer from "./settings/ExternalPlaylistPlayer";
 import { useLang } from "../contexts/LangContext";
 import { pickLegacyLocalizedText } from "../i18n/legacyLocalizedText";
@@ -129,20 +131,24 @@ export default function NavigationBackgroundMusic({
     document.addEventListener("visibilitychange",onVisibility);onVisibility();
     return ()=>document.removeEventListener("visibilitychange",onVisibility);
   },[]);
-  const [headerDock,setHeaderDock]=React.useState<{top:number;right:number}|null>(null);
+  const [headerDock,setHeaderDock]=React.useState<{top:number;right:number;element:HTMLElement}|null>(null);
   React.useEffect(()=>{
     if(route!=="tournament_view"){setHeaderDock(null);return;}
     const update=()=>{
-      const back=document.querySelector<HTMLElement>('.mss-competition-full-header .mss-competition-header-back');
-      const header=back?.closest<HTMLElement>('.mss-competition-full-header');
-      if(!back||!header){setHeaderDock(null);return;}
+      const element=document.querySelector<HTMLElement>('.mss-competition-full-header [data-mss-music-dock]');
+      const header=element?.closest<HTMLElement>('.mss-competition-full-header');
+      const back=header?.querySelector<HTMLElement>('.mss-competition-header-back');
+      if(!back||!header||!element){setHeaderDock(null);return;}
       const b=back.getBoundingClientRect(),h=header.getBoundingClientRect();
-      const next={top:Math.round(b.top+b.height/2-20),right:Math.round(window.innerWidth-h.right+74)};
-      setHeaderDock(old=>old?.top===next.top&&old?.right===next.right?old:next);
+      const next={top:Math.round(b.top+b.height/2-20),right:Math.round(window.innerWidth-h.right+74),element};
+      setHeaderDock(old=>old?.top===next.top&&old?.right===next.right&&old?.element===element?old:next);
     };
-    const observer=new MutationObserver(update);observer.observe(document.body,{childList:true,subtree:true});
-    const frame=requestAnimationFrame(update);window.addEventListener('resize',update);window.addEventListener('scroll',update,true);
-    return ()=>{observer.disconnect();cancelAnimationFrame(frame);window.removeEventListener('resize',update);window.removeEventListener('scroll',update,true);};
+    let observedHeader:Element|null=null;
+    const resize=typeof ResizeObserver==='undefined'?null:new ResizeObserver(update);
+    const sync=()=>{update();const h=document.querySelector('.mss-competition-full-header');if(h!==observedHeader){resize?.disconnect();if(h)resize?.observe(h);observedHeader=h;}};
+    const observer=new MutationObserver(sync);observer.observe(document.body,{childList:true,subtree:true});
+    const frame=requestAnimationFrame(sync);window.addEventListener('resize',update);window.addEventListener('scroll',update,true);
+    return ()=>{observer.disconnect();resize?.disconnect();cancelAnimationFrame(frame);window.removeEventListener('resize',update);window.removeEventListener('scroll',update,true);};
   },[route]);
   const [nowPlaying, setNowPlaying] = React.useState<NowPlayingBanner | null>(null);
   const [nowPlayingVisible, setNowPlayingVisible] = React.useState(false);
@@ -175,8 +181,20 @@ export default function NavigationBackgroundMusic({
 
   const awenaSpeaking = awena?.speechCue?.phase === "pending" || awena?.speechCue?.phase === "speaking";
 
-  React.useEffect(() => subscribeAudioPreferences(setPrefs), []);
-  React.useEffect(() => { prefsRef.current = prefs; }, [prefs]);
+  // Update the imperative guard in the same event turn as the source switch.
+  // The navigation element must not wait for a React render to stop.
+  const suspendMssMusic = React.useCallback(() => {
+    playRequestSerialRef.current += 1;
+    playInFlightRef.current = null;
+    pendingAutoplayRef.current = false;
+    pendingTrackStartRef.current = false;
+    try { audioRef.current?.pause(); } catch {}
+  }, []);
+  React.useEffect(() => subscribeAudioPreferences(next => {
+    prefsRef.current = next;
+    if (next.musicProvider !== "mss" || !next.masterEnabled || !next.navigationMusicEnabled) suspendMssMusic();
+    setPrefs(next);
+  }), [suspendMssMusic]);
   React.useEffect(() => { routeRef.current = route; }, [route]);
   React.useEffect(() => { gameplayActiveRef.current = gameplayActive; }, [gameplayActive]);
   React.useEffect(() => { mutedRef.current = muted; }, [muted]);
@@ -261,7 +279,7 @@ export default function NavigationBackgroundMusic({
   const canPlay = React.useCallback(() => {
     const settings = prefsRef.current;
     return !!zoneRef.current
-      && !muted
+      && !mutedRef.current
       && settings.masterEnabled
       && settings.navigationMusicEnabled
       && settings.musicProvider === "mss"
@@ -463,7 +481,7 @@ export default function NavigationBackgroundMusic({
     audioRef.current = audio;
 
     const onPlaying = () => {
-      if (!mountedRef.current || !zoneRef.current || !canPlay()) return;
+      if (!mountedRef.current || !zoneRef.current || !canPlay()) { try { audio.pause(); } catch {} return; }
       pendingAutoplayRef.current = false;
       announceCurrentTrack();
     };
@@ -702,18 +720,20 @@ export default function NavigationBackgroundMusic({
   const text = theme.text ?? "#ffffff";
 
   return (<>
-    {zone && route==="tournament_view" && headerDock ? <button type="button" aria-label="Audio" title="Audio" aria-expanded={musicPanelOpen} onClick={()=>{if(!musicPanelOpen){setSelectedProvider(prefs.musicProvider);if(authorizedExternal&&audioOn)setPlayerEngaged(true);}setMusicPanelOpen(v=>!v);}} style={{position:"fixed",zIndex:30041,top:headerDock.top,right:headerDock.right,width:40,height:40,borderRadius:"50%",color:text,background:panel,border:`1px solid ${accent}88`,fontSize:20,cursor:"pointer"}}>{muted?"🔇":"♫"}</button>:null}
-    {zone && route==="tournament_view" && headerDock && (musicPanelOpen||showExternal) ? <section aria-label="Music player" style={{position:"fixed",zIndex:30049,right:8,top:`min(${headerDock.top+44}px, max(8px, calc(100dvh - 350px)))`,width:musicPanelOpen?"min(390px, calc(100vw - 16px))":"min(268px, calc(100vw - 16px))",boxSizing:"border-box",maxHeight:`max(0px, calc(100dvh - min(${headerDock.top+44}px, max(8px, calc(100dvh - 350px))) - 88px - env(safe-area-inset-bottom, 0px)))`,display:"flex",flexDirection:"column",overflow:"hidden",padding:8,borderRadius:18,background:"#111520",color:text,border:`1px solid ${accent}55`,boxShadow:"0 12px 32px #000b"}}>
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:6,marginBottom:6,flexShrink:0}}><button type="button" onClick={()=>{if(muted&&authorizedExternal)setPlayerEngaged(true);setMuted(!muted);}} aria-label={muted?L("Rétablir le son","Unmute","Activar sonido"):L("Couper le son","Mute","Silenciar")} style={{minWidth:36,minHeight:32}}>{muted?"🔇":"🔊"}</button><strong style={{fontSize:12,letterSpacing:1}}>{L("MUSIQUE","MUSIC","MÚSICA")}</strong><div style={{display:'flex',gap:4}}>{showExternal&&<button type="button" onClick={()=>{setPlayerEngaged(false);setMusicPanelOpen(false);}} aria-label={L('Arrêter la lecture','Stop playback','Detener reproducción')} title={L('Arrêter','Stop','Detener')} style={{minWidth:34,minHeight:32}}>■</button>}<button type="button" onClick={()=>{if(!musicPanelOpen)setSelectedProvider(prefs.musicProvider);setMusicPanelOpen(v=>!v);}} aria-label={musicPanelOpen?L("Réduire le lecteur","Minimize player","Minimizar reproductor"):L("Agrandir le lecteur","Expand player","Ampliar reproductor")} style={{minWidth:34,minHeight:32}}>{musicPanelOpen?'−':'⤢'}</button></div></div>
-      <div ref={playerPanel} style={{minHeight:0,overflowY:"auto",overscrollBehavior:"contain"}}>
-      {showExternal&&prefs.musicProvider==="plexamp"&&external?<PlexMusicPlayer key={external.url} owner={musicAuth.userId||null} url={external.url} volume={prefs.navigationVolume} minimized={!musicPanelOpen} paused={externalFocus} onTrack={showTrackTitle}/>:null}
-      {showExternal&&prefs.musicProvider!=="mss"&&prefs.musicProvider!=="plexamp"&&external?<ExternalPlaylistPlayer key={external.url} provider={prefs.musicProvider} url={external.url} name={activePlaylist?.name} accent={accent} minimized={!musicPanelOpen} owner={musicAuth.userId||null} onTrack={showTrackTitle}/>:null}
+    {zone && route==="tournament_view" && headerDock ? createPortal(<>
+    <button className="mss-music-dock-toggle" type="button" aria-label="Audio" title="Audio" aria-expanded={musicPanelOpen} onClick={()=>{if(!musicPanelOpen){setSelectedProvider(prefs.musicProvider);if(authorizedExternal&&audioOn)setPlayerEngaged(true);}setMusicPanelOpen(v=>!v);}} style={{position:"fixed",zIndex:30041,top:headerDock.top,right:headerDock.right,width:40,height:40,borderRadius:"50%",color:text,background:panel,border:`1px solid ${accent}88`,fontSize:20,cursor:"pointer"}}>{muted?"🔇":"♫"}</button>
+    {(musicPanelOpen||showExternal) ? <section className={`mss-music-dock-player ${musicPanelOpen?"is-expanded":"is-reduced"} ${prefs.musicProvider==="youtube"?"is-youtube":""} ${prefs.musicProvider==="plexamp"?"is-plex":""}`} aria-label="Music player" style={{position:"fixed",zIndex:30049,right:8,top:`min(${headerDock.top+44}px, max(8px, calc(100dvh - 350px)))`,width:musicPanelOpen?"min(390px, calc(100vw - 16px))":"min(268px, calc(100vw - 16px))",boxSizing:"border-box",maxHeight:`max(0px, calc(100dvh - min(${headerDock.top+44}px, max(8px, calc(100dvh - 350px))) - 88px - env(safe-area-inset-bottom, 0px)))`,display:"flex",flexDirection:"column",overflow:"hidden",padding:8,borderRadius:18,background:"#111520",color:text,border:`1px solid ${accent}55`,boxShadow:"0 12px 32px #000b"}}>
+      <div className="mss-music-dock-controls" style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:6,marginBottom:6,flexShrink:0}}><button type="button" onClick={()=>{if(muted&&authorizedExternal)setPlayerEngaged(true);setMuted(!muted);}} aria-label={muted?L("Rétablir le son","Unmute","Activar sonido"):L("Couper le son","Mute","Silenciar")} style={{minWidth:36,minHeight:32}}>{muted?"🔇":"🔊"}</button><strong className="mss-music-dock-heading" style={{fontSize:12,letterSpacing:1}}>{L("MUSIQUE","MUSIC","MÚSICA")}</strong><div style={{display:'flex',gap:4}}>{showExternal&&<button type="button" onClick={()=>{setPlayerEngaged(false);setMusicPanelOpen(false);}} aria-label={L('Arrêter la lecture','Stop playback','Detener reproducción')} title={L('Arrêter','Stop','Detener')} style={{minWidth:34,minHeight:32}}>■</button>}<button type="button" onClick={()=>{if(!musicPanelOpen)setSelectedProvider(prefs.musicProvider);setMusicPanelOpen(v=>!v);}} aria-label={musicPanelOpen?L("Réduire le lecteur","Minimize player","Minimizar reproductor"):L("Agrandir le lecteur","Expand player","Ampliar reproductor")} style={{minWidth:34,minHeight:32}}>{musicPanelOpen?'−':'⤢'}</button></div></div>
+      <div className="mss-music-dock-body" ref={playerPanel} style={{minHeight:0,overflowY:"auto",overscrollBehavior:"contain"}}>
+      {showExternal&&prefs.musicProvider==="plexamp"&&external?<PlexMusicPlayer key={external.url} owner={musicAuth.userId||null} url={external.url} volume={prefs.navigationVolume} minimized={!musicPanelOpen} paused={externalFocus} onTrack={showTrackTitle} onPlaybackStart={suspendMssMusic}/>:null}
+      {showExternal&&prefs.musicProvider!=="mss"&&prefs.musicProvider!=="plexamp"&&external?<ExternalPlaylistPlayer key={external.url} provider={prefs.musicProvider} url={external.url} name={activePlaylist?.name} accent={accent} minimized={!musicPanelOpen} owner={musicAuth.userId||null} onTrack={showTrackTitle} onPlaybackStart={suspendMssMusic}/>:null}
       {musicPanelOpen&&<div style={{display:"flex",justifyContent:"space-around",flexWrap:"wrap",gap:4,margin:"6px 0"}}>{MUSIC_PROVIDERS.map(provider=><button key={provider} type="button" aria-label={MUSIC_PROVIDER_NAMES[provider]} aria-pressed={selectedProvider===provider} title={MUSIC_PROVIDER_NAMES[provider]} onClick={()=>{setSelectedProvider(provider);if(provider==='mss'){setPlayerEngaged(false);updateAudioPreferences({musicProvider:'mss',navigationMusicEnabled:true});}}} style={{padding:7,borderRadius:12,background:selectedProvider===provider?`${accent}15`:'transparent',border:`1px solid ${selectedProvider===provider?accent:'transparent'}`}}><MusicProviderIcon provider={provider}/></button>)}</div>}
-      {musicPanelOpen&&selectedProvider&&selectedProvider!=='mss'&&<MusicAccountPlaylists compact key={selectedProvider} provider={selectedProvider} selectedUrl={prefs.musicProvider===selectedProvider?prefs.externalPlaylists[selectedProvider]:undefined} onSelect={url=>{const parsed=parseMusicPlaylist(selectedProvider,url);if(parsed){setMuted(false);setPlayerEngaged(true);updateAudioPreferences({masterEnabled:true,musicProvider:selectedProvider,navigationMusicEnabled:true,externalPlaylists:{...getAudioPreferences().externalPlaylists,[selectedProvider]:parsed.url}});}}} onDisconnect={()=>{const current=getAudioPreferences();const externalPlaylists={...current.externalPlaylists};delete externalPlaylists[selectedProvider];updateAudioPreferences({externalPlaylists,...(current.musicProvider===selectedProvider?{musicProvider:'mss' as const}:{})});}}/>}
+      {musicPanelOpen&&selectedProvider&&selectedProvider!=='mss'&&<MusicAccountPlaylists compact key={selectedProvider} provider={selectedProvider} selectedUrl={prefs.musicProvider===selectedProvider?prefs.externalPlaylists[selectedProvider]:undefined} onSelect={url=>{const parsed=parseMusicPlaylist(selectedProvider,url);if(parsed){suspendMssMusic();setMuted(false);setPlayerEngaged(true);updateAudioPreferences({masterEnabled:true,musicProvider:selectedProvider,navigationMusicEnabled:true,externalPlaylists:{...getAudioPreferences().externalPlaylists,[selectedProvider]:parsed.url}});}}} onDisconnect={()=>{const current=getAudioPreferences();const externalPlaylists={...current.externalPlaylists};delete externalPlaylists[selectedProvider];updateAudioPreferences({externalPlaylists,...(current.musicProvider===selectedProvider?{musicProvider:'mss' as const}:{})});}}/>}
       {musicPanelOpen&&selectedProvider===prefs.musicProvider&&selectedProvider!=='mss'&&authorizedExternal&&!audioOn&&<small role="status">{L('Son désactivé : réactive le son pour afficher le lecteur.','Sound off: enable sound to display the player.','Sonido desactivado: activa el sonido para mostrar el reproductor.')}</small>}
       {musicPanelOpen&&selectedProvider==='mss'&&<small>{nowPlaying?.title||L('Playlist intégrée','Built-in playlist','Lista integrada')}</small>}
       </div>
     </section>:null}
+    </>,headerDock.element):null}
     {nowPlaying ? <div
       aria-live="polite"
       aria-atomic="true"

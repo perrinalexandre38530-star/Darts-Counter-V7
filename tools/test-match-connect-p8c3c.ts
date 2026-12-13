@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {BRIDGE_TEST_FIXTURE as c,checkBridgeImage,pixelZone,type ZoneReadings} from '../src/lib/matchConnect/bridgeImageTest';
+import {makeCalibration} from '../src/lib/matchConnect/bridgeCalibration';
+const row=(text:string,confidence=95)=>({text,confidence});
+const r:ZoneReadings={nameA:row('NICO'),nameB:row('THOMAS'),remainingA:row('161'),remainingB:row('224'),legsA:row('1'),legsB:row('0')};
+assert.deepEqual(makeCalibration(c,c.names,c.bestOf,c.startScore),c);
+assert.deepEqual(pixelZone(c.zones.nameA,1000,600),[65,120,390,69]);
+const good=checkBridgeImage(c,r);assert(good.ok);assert.deepEqual(good.remaining,[161,224]);assert.deepEqual(good.legs,[1,0]);
+for(const bad of [{remainingA:row('161 180')},{remainingA:row('502')},{remainingA:row('0')},{legsB:row('4')},{nameA:row('THOMAS')},{legsA:row('1',30)},{legsA:row('')},{legsA:row('3'),legsB:row('3')}])assert(!checkBridgeImage(c,{...r,...bad}).ok);
+console.log('P8C.3C: 13 assertions on calibrated image results OK');

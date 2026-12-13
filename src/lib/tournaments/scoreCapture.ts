@@ -135,7 +135,7 @@ export function parseExternalScoreFile(text: string, fileName: string): ScoreCap
   throw new Error('Choisis un fichier .json (format MSS) ou .csv (volées).');
 }
 
-type TesseractGlobal = { createWorker:(language: string, oem?: number, options?: {logger?: (msg:any)=>void}) => Promise<{ recognize:(file: Blob)=>Promise<{data:{text:string;confidence:number}}>;terminate:()=>Promise<any> }> };
+type TesseractGlobal = { createWorker:(language: string, oem?: number, options?: {logger?: (msg:any)=>void}) => Promise<{ setParameters?:(params:Record<string,string>)=>Promise<unknown>;recognize:(file: Blob)=>Promise<{data:{text:string;confidence:number}}>;terminate:()=>Promise<any> }> };
 let engineLoading: Promise<TesseractGlobal> | null = null;
 
 /** Download OCR code on demand; image pixels stay local in the browser's worker. Requires network on first use. */
@@ -147,21 +147,27 @@ function loadOcrEngine(): Promise<TesseractGlobal> {
     const script = document.createElement('script');
     script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';
     script.async = true;
-    script.onload = () => host.Tesseract ? resolve(host.Tesseract) : reject(new Error('Le moteur OCR ne s’est pas initialisé.'));
-    script.onerror = () => reject(new Error('Impossible de charger le moteur OCR. Une connexion réseau est nécessaire au premier scan.'));
+    const timeout=window.setTimeout(()=>{script.remove();reject(new Error('Chargement OCR trop long. Vérifie la connexion et les restrictions du navigateur.'));},30000);
+    script.onload = () => {window.clearTimeout(timeout);host.Tesseract ? resolve(host.Tesseract) : reject(new Error('Le moteur OCR ne s’est pas initialisé.'));};
+    script.onerror = () => {window.clearTimeout(timeout);script.remove();reject(new Error('Impossible de charger le moteur OCR. Une connexion réseau est nécessaire au premier scan.'));};
     document.head.appendChild(script);
   }).catch((err) => { engineLoading = null; throw err; });
   return engineLoading;
 }
 
-export async function recognizeScorePhoto(blob: Blob, onProgress?: (label:string)=>void): Promise<ScoreCaptureDraft> {
-  const engine = await loadOcrEngine();
-  const worker = await engine.createWorker('eng', 1, {logger:(event:any)=> {
-    if (event?.status) onProgress?.(`${event.status} ${Number.isFinite(event?.progress) ? `${Math.round(event.progress * 100)} %` : ''}`.trim());
-  }});
+/** Shared OCR worker for a full image or a bounded set of calibrated crops. */
+export async function recognizeScoreImages(blobs:readonly Blob[],onProgress?:(label:string)=>void,singleLine=false):Promise<{text:string;confidence:number}[]> {
+  if(!blobs.length||blobs.length>6)throw Error('Entre une et six images attendues.');
+  const engine=await loadOcrEngine();
+  const worker=await engine.createWorker('eng',1,{logger:(event:any)=>{if(event?.status)onProgress?.(`${event.status} ${Number.isFinite(event?.progress)?Math.round(event.progress*100)+' %':''}`.trim());}});
   try {
-    onProgress?.('Lecture du document…');
-    const result = await worker.recognize(blob);
-    return parseScoreCaptureText(result.data.text, result.data.confidence);
-  } finally { await worker.terminate(); }
+    if(singleLine&&worker.setParameters)await worker.setParameters({tessedit_pageseg_mode:'7'});
+    const results:{text:string;confidence:number}[]=[];
+    for(let i=0;i<blobs.length;i++){onProgress?.(`Lecture ${i+1}/${blobs.length}…`);const result=await worker.recognize(blobs[i]!);results.push({text:result.data.text,confidence:result.data.confidence});}
+    return results;
+  }finally{await worker.terminate();}
+}
+export async function recognizeScorePhoto(blob:Blob,onProgress?:(label:string)=>void):Promise<ScoreCaptureDraft>{
+ const [result]=await recognizeScoreImages([blob],onProgress);
+ return parseScoreCaptureText(result!.text,result!.confidence);
 }

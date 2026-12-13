@@ -1,5 +1,5 @@
 import type {BridgeCalibration} from './bridgeCalibration';
-import type {BridgeInvite,BridgeRequest} from './bridgeDirect';
+import {BRIDGE_ORIGIN,type BridgeInvite,type BridgeRequest} from './bridgeDirect';
 import {Capacitor,registerPlugin} from '@capacitor/core';
 export type AutoCaptureStatus={supported:boolean;active:boolean;status:string;ready:boolean};
 type BridgePlugin={guestLiveRequest(options:BridgeInvite & {body:BridgeRequest}):Promise<Record<string,unknown>>;startAutoCapture(options:{calibration?:BridgeCalibration}):Promise<{cancelled:boolean}>;autoCaptureStatus():Promise<AutoCaptureStatus>;stopAutoCapture(options:{keep:boolean}):Promise<{text:string}>;scanScreenshot():Promise<{cancelled:boolean;text?:string}>;copyDraft(options:{text:string}):Promise<void>};
@@ -12,4 +12,10 @@ export const startBridgeAuto=(calibration?:BridgeCalibration)=>plugin.startAutoC
 export const getBridgeAutoStatus=()=>plugin.autoCaptureStatus();
 export const stopBridgeAuto=(keep:boolean)=>plugin.stopAutoCapture({keep});
 
-export const bridgeGuestRequest=(invite:BridgeInvite,body:BridgeRequest)=>plugin.guestLiveRequest({...invite,body});
+export async function bridgeGuestRequest(invite:BridgeInvite,body:BridgeRequest):Promise<Record<string,unknown>>{
+ if(hasNativeMatchBridge())return plugin.guestLiveRequest({...invite,body});
+ if(typeof location==='undefined'||location.origin!==BRIDGE_ORIGIN)throw Error('Relais web réservé au domaine MSS de production.');
+ const url=new URL(`/api/public-competitions/${encodeURIComponent(invite.publicId)}/match-connect`,BRIDGE_ORIGIN);url.searchParams.set('matchId',invite.matchId);
+ const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-mss-guest-token':invite.token},body:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error'});
+ const data=await response.json();if(!response.ok||data?.ok!==true)throw Error(data?.error||'Relais indisponible.');return data;
+}
