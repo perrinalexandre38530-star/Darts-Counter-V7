@@ -37,3 +37,9 @@ html[data-mss-topnav=visible] .dc-themed-route:not([data-msc-game-screen=play]){
 .mss-top-handle::after{content:"";position:absolute;top:0;width:72px;height:12px;}
 html[data-mss-topnav=visible][data-msc-orientation=landscape] .bottom-nav{padding-top:calc(50px + env(safe-area-inset-top,0px))!important;}
 html[data-mss-topnav=visible][data-msc-orientation=landscape] .dc-themed-route:not([data-msc-game-screen=play]){padding-top:calc(50px + env(safe-area-inset-top,0px))!important;}
+
+/* TOPNAV P2: visible official YouTube player, never an audio-only hidden iframe. */
+.mss-control-center.is-video-dock{left:auto;right:max(6px,env(safe-area-inset-right,0px));transform:none;width:min(254px,calc(100vw - 12px));padding:4px;gap:3px;max-height:calc(100dvh - 56px);overflow:auto;}
+.is-video-dock .mss-control-heading,.is-video-dock .mss-music-dock-controls,.is-video-dock .mss-music-volume,.is-video-dock .mss-external-track-label{display:none!important;}
+.is-video-dock .mss-control-player{padding:0;border:0;gap:0;}.is-video-dock .mss-external-embed-player{padding:0!important;gap:0!important;}
+.mss-mini-video-actions{display:flex;justify-content:flex-end;gap:5px;}.mss-mini-video-actions button{background:#0003;color:var(--mss-top-accent);border:1px solid var(--mss-top-accent);border-radius:8px;display:grid;place-items:center;width:30px;height:28px;cursor:pointer;}

@@ -23,8 +23,8 @@ function Glyph({name}:{name:string}) {
   const paths:Record<string,React.ReactNode>={more:<><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></>,close:<path d="m6 6 12 12M18 6 6 18"/>,mic:<><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6"/></>,effects:<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>,fullscreen:<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>};
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
-type Props={route:string; gameplayActive:boolean; go:(route:any,params?:any)=>void; organizationMode?:boolean; organizationId?:string|null; open:boolean; onOpen:()=>void; onClose:()=>void; track?:{artist:string;title:string;artistImage?:string;albumImage?:string}|null; children:React.ReactNode};
-export default function GlobalTopNav({route,gameplayActive,go,organizationMode,organizationId,open,onOpen,onClose,track,children}:Props){
+type Props={route:string; gameplayActive:boolean; go:(route:any,params?:any)=>void; organizationMode?:boolean; organizationId?:string|null; open:boolean; onOpen:()=>void; onClose:()=>void; compactVideo?:boolean; onHideVideo?:()=>void; track?:{artist:string;title:string;artistImage?:string;albumImage?:string}|null; children:React.ReactNode};
+export default function GlobalTopNav({route,gameplayActive,go,organizationMode,organizationId,open,onOpen,onClose,track,compactVideo=false,onHideVideo,children}:Props){
   const {theme}=useTheme(); const {lang,setLang}=useLang();const {muted,setMuted}=useAudio();const storeBridge=useStore();const awena=useAwenaOptional();
   const L=(fr:string,en:string,es:string)=>pickLegacyLocalizedText(lang,fr,en,es);
   const [collapsed,setCollapsed]=React.useState(()=>{try{return localStorage.getItem(KEY)==="1";}catch{return false;}});
@@ -74,9 +74,10 @@ export default function GlobalTopNav({route,gameplayActive,go,organizationMode,o
     </div>
     {open&&<div className="mss-top-backdrop" onClick={()=>{setLanguages(false);onClose();}}/>}
     {/* Keep this container and its Plex audio element mounted when closed. */}
-    <section ref={panelRef} tabIndex={-1} role="dialog" aria-modal={open||undefined} aria-label={L("Centre de contrôle MSS","MSS control center","Centro de control MSS")} className="mss-control-center" hidden={!open}>
+    <section ref={panelRef} tabIndex={-1} role={open?"dialog":"region"} aria-modal={open||undefined} aria-label={L("Centre de contrôle MSS","MSS control center","Centro de control MSS")} className={`mss-control-center${!open&&compactVideo?" is-video-dock":""}`} hidden={!open&&!compactVideo}>
       <header className="mss-control-heading" onTouchStart={e=>{panelGesture.current=e.touches[0]?.clientY??null;}} onTouchEnd={e=>{const start=panelGesture.current;panelGesture.current=null;const end=e.changedTouches[0]?.clientY;if(start!==null&&end!==undefined&&end-start < -24)onClose();}}><strong>{L("CENTRE DE CONTRÔLE","CONTROL CENTER","CENTRO DE CONTROL")}</strong><button type="button" className="mss-top-icon" aria-label={L("Fermer","Close","Cerrar")} onClick={onClose}><span className="mss-top-pill"><Glyph name="close"/></span></button></header>
-      <div className="mss-control-music">{children}</div>
+      {!open&&compactVideo&&<div className="mss-mini-video-actions"><button type="button" aria-label={L("Agrandir le lecteur","Expand player","Ampliar reproductor")} onClick={onOpen}><MusicDockIcon name="expand"/></button><button type="button" aria-label={L("Masquer la vidéo et suspendre","Hide video and pause","Ocultar vídeo y pausar")} onClick={onHideVideo}><Glyph name="close"/></button></div>}
+       <div className="mss-control-music">{children}</div>
       {open&&<><div className="mss-control-primary">
         <div className="mss-top-primary-tile"><React.Suspense fallback={null}><WorkspaceSwitcher go={orgGo} currentTab={route} embeddedSize={54} beforeSwitch={confirmLeave}/></React.Suspense><span>ORGANISATIONS</span></div>
         <div className="mss-top-primary-tile"><SportQuickSwitch embeddedSize={54} beforeSwitch={confirmLeave} onAfterSwitch={afterSport}/><span>SPORTSWITCH</span></div>
