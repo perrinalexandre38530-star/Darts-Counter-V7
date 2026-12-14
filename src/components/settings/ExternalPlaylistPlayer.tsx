@@ -1,7 +1,7 @@
 import React from 'react';
 import { useLang } from '../../contexts/LangContext';
 import { pickLegacyLocalizedText } from '../../i18n/legacyLocalizedText';
-import { MUSIC_PROVIDER_NAMES, parseMusicPlaylist, type ExternalMusicProvider } from '../../lib/externalMusic';
+import { MUSIC_PROVIDER_NAMES, parseMusicPlaylist, youtubeWatchHandoff, type ExternalMusicProvider } from '../../lib/externalMusic';
 import { getYouTubePlaylistTracks, type YouTubeMusicTrack } from '../../lib/musicAccountPlaylists';
 
 type EmbedProvider=Exclude<ExternalMusicProvider,'plexamp'>;
@@ -19,7 +19,7 @@ function loadYouTubePlayerAPI(){
 }
 function currentVideoId(player:YouTubePlayer){try{const u=new URL(player.getVideoUrl());return u.searchParams.get('v')||'';}catch{return '';}}
 // Official, visible embed only. Reduction hides library controls, never video.
-export default function ExternalPlaylistPlayer({provider,url,name,accent,minimized=false,owner=null,volume=1,muted=false,onTrack,onTrackDetails,videoAllowed=true,onPlaybackStart}:{provider:EmbedProvider;url:string;name?:string;accent:string;minimized?:boolean;owner?:string|null;volume?:number;muted?:boolean;onTrack?:(title:string)=>void;onTrackDetails?:(details:{artist:string;title:string;albumImage?:string;artistImage?:string})=>void;videoAllowed?:boolean;onPlaybackStart?:()=>void}) {
+export default function ExternalPlaylistPlayer({provider,url,name,accent,minimized=false,owner=null,volume=1,muted=false,onTrack,onTrackDetails,videoAllowed=true,onPlaybackStart,onOpenExternally}:{provider:EmbedProvider;url:string;name?:string;accent:string;minimized?:boolean;owner?:string|null;volume?:number;muted?:boolean;onTrack?:(title:string)=>void;onTrackDetails?:(details:{artist:string;title:string;albumImage?:string;artistImage?:string})=>void;videoAllowed?:boolean;onPlaybackStart?:()=>void;onOpenExternally?:()=>void}) {
   const {lang}=useLang();const L=(fr:string,en:string,es:string)=>pickLegacyLocalizedText(lang,fr,en,es);
   const [attempt,setAttempt]=React.useState(0),[failed,setFailed]=React.useState(false),[visible,setVisible]=React.useState(false);
   const [tracks,setTracks]=React.useState<YouTubeMusicTrack[]>([]),[videoId,setVideoId]=React.useState(''),[queueOpen,setQueueOpen]=React.useState(false),[page,setPage]=React.useState(0),[metadataError,setMetadataError]=React.useState(false),[playerReady,setPlayerReady]=React.useState(false);
@@ -57,14 +57,25 @@ export default function ExternalPlaylistPlayer({provider,url,name,accent,minimiz
   React.useEffect(()=>{if(current)onTrackDetails?.({artist:current.artist,title:current.title,albumImage:current.image,artistImage:current.artistImage});},[current,onTrackDetails]);
   if(!parsed?.embed)return null;
   const title=MUSIC_PROVIDER_NAMES[provider];const select=(id:string)=>{try{const p=player.current;const index=p?.getPlaylist()?.indexOf(id)??-1;if(index>=0)p?.playVideoAt(index);}catch{}};
+  const openOfficial=(e:React.MouseEvent<HTMLAnchorElement>)=>{
+    if(provider!=='youtube')return;
+    let id=videoId,seconds=resumePoint.current?.url===url?resumePoint.current.seconds:0;
+    try{const p=player.current;if(p){id=currentVideoId(p)||id;seconds=p.getCurrentTime();}}catch{}
+    const destination=youtubeWatchHandoff(url,id,seconds);
+    if(destination)e.currentTarget.href=destination;
+    // Keep normal browser anchor activation (new tab); only reduce MSS UI.
+    // The existing visibility gate stops the embedded player, not YouTube's tab.
+    onOpenExternally?.();
+  };
   return <div className="mss-external-embed-player" style={{display:'grid',gap:6,minWidth:0,padding:4,borderRadius:12,background:'#090b10'}}>
     {!minimized&&provider!=='youtube'&&<strong style={{overflowWrap:'anywhere',fontSize:12,color:accent}}>{title} · {name||'Playlist'}</strong>}
     <div className="mss-external-video-area" ref={playerArea} style={{width:'100%',height:provider==='youtube'?(minimized?200:'clamp(200px, 45dvh, 220px)'):352,minWidth:provider==='youtube'?200:0,position:'relative'}}><div ref={host} style={{width:'100%',height:'100%'}}/>{!visible&&<div style={{position:'absolute',inset:0,display:'grid',placeItems:'center',textAlign:'center',background:'#14161c'}}>{L('Affiche le lecteur pour lancer la musique.','Bring the player into view to start music.','Muestra el reproductor para iniciar la música.')}</div>}</div>
     {!minimized&&provider==='youtube'&&<small style={{color:'#ff5151'}}>{title} · {name||'Playlist'}</small>}
+    {!minimized&&provider==='youtube'&&<div style={{display:'grid',gap:4,padding:'6px 0'}}><a href={parsed.url} target="_blank" rel="noopener noreferrer" onClick={openOfficial} style={{color:accent,fontSize:11,fontWeight:700}}>{L('Écouter dans YouTube (autre onglet)','Listen in YouTube (new tab)','Escuchar en YouTube (otra pestaña)')} ↗</a><small style={{opacity:.75}}>{L('Lance la lecture dans YouTube si nécessaire, puis reviens dans MSS. Le titre MSS ne suit pas les changements de morceau de cet onglet.','Start playback in YouTube if needed, then return to MSS. MSS does not track song changes in that tab.','Inicia la reproducción en YouTube si es necesario y vuelve a MSS. MSS no sigue los cambios de canción de esa pestaña.')}</small></div>}
     {current&&<div className="mss-external-track-label" style={{fontSize:12,overflowWrap:'anywhere'}}>{minimized?<><div title={current.artist} style={{color:accent,fontWeight:800}}>{current.artist}</div><b title={current.title}>{current.title}</b></>:<><b>{current.title}</b><div style={{opacity:.7,fontSize:10}}>{current.artist}</div></>}</div>}
     {!minimized&&provider==='youtube'&&tracks.length>0&&<><button type="button" onClick={()=>setQueueOpen(v=>!v)} aria-expanded={queueOpen} style={{padding:7,borderRadius:8,border:'1px solid #ffffff25',background:'transparent',color:'inherit'}}>☷ {L('Liste de lecture','Play queue','Cola')} ({tracks.length})</button>{queueOpen&&<div style={{display:'grid',gap:4}}>{tracks.slice(page*6,page*6+6).map((t,i)=><button type="button" key={`${t.id}:${i}`} disabled={!playerReady||!visible} onClick={()=>select(t.id)} aria-pressed={t.id===videoId} style={{display:'flex',gap:8,alignItems:'center',textAlign:'left',padding:6,color:'inherit',background:t.id===videoId?'#ff515120':'transparent',border:'1px solid #ffffff20',borderRadius:8}}>{t.image&&<img src={t.image} alt="" loading="lazy" referrerPolicy="no-referrer" style={{width:48,height:36,borderRadius:5,objectFit:'cover'}}/>}<span style={{flex:1,minWidth:0,overflowWrap:'anywhere'}}><b style={{fontSize:12}}>{t.title}</b><small style={{display:'block',opacity:.7}}>{t.artist}</small></span><span>{t.id===videoId?'♫':'▶'}</span></button>)}<div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><button disabled={page===0} onClick={()=>setPage(v=>v-1)}>‹</button><small>{page+1}/{Math.ceil(tracks.length/6)}</small><button disabled={(page+1)*6>=tracks.length} onClick={()=>setPage(v=>v+1)}>›</button></div></div>}</>}
     {!minimized&&metadataError&&<small>{L('Titres indisponibles : le lecteur officiel reste utilisable.','Track list unavailable; the official player remains usable.','Lista no disponible; el reproductor oficial sigue disponible.')}</small>}
     {failed&&<small role="alert">{L('Certains titres ne sont pas disponibles dans le lecteur intégré.','Some tracks are unavailable in the embedded player.','Algunas pistas no están disponibles en el reproductor.')}</small>}
-    {!minimized&&<div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,justifyContent:'space-between'}}><button type="button" onClick={()=>{setFailed(false);setAttempt(n=>n+1);}} style={{background:'transparent',color:'inherit',border:'1px solid #ffffff30',borderRadius:8,padding:'6px 9px',cursor:'pointer',fontSize:11}}>{L('Recharger','Reload','Recargar')}</button><a href={parsed.url} target="_blank" rel="noopener noreferrer" style={{color:accent,fontSize:11}}>{L('Ouvrir dans','Open in','Abrir en')} {title} ↗</a></div>}
+    {!minimized&&<div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,justifyContent:'space-between'}}><button type="button" onClick={()=>{setFailed(false);setAttempt(n=>n+1);}} style={{background:'transparent',color:'inherit',border:'1px solid #ffffff30',borderRadius:8,padding:'6px 9px',cursor:'pointer',fontSize:11}}>{L('Recharger','Reload','Recargar')}</button>{provider!=='youtube'&&<a href={parsed.url} target="_blank" rel="noopener noreferrer" style={{color:accent,fontSize:11}}>{L('Ouvrir dans','Open in','Abrir en')} {title} ↗</a>}</div>}
   </div>;
 }

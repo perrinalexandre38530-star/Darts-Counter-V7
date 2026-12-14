@@ -22,3 +22,15 @@ export function parseMusicPlaylist(provider:ExternalMusicProvider,input:unknown)
   }catch{}
   return null;
 }
+
+/** Official watch page handoff; never transfers media or authorization tokens. */
+export function youtubeWatchHandoff(playlist:unknown, videoId:unknown, seconds:unknown):string|null {
+  const parsed=parseMusicPlaylist('youtube',playlist);
+  if(!parsed)return null;
+  if(typeof videoId!=='string'||!/^[A-Za-z0-9_-]{11}$/.test(videoId))return parsed.url;
+  const watch=new URL('https://www.youtube.com/watch');
+  watch.searchParams.set('v',videoId);
+  watch.searchParams.set('list',new URL(parsed.url).searchParams.get('list')!);
+  if(typeof seconds==='number'&&Number.isFinite(seconds)&&seconds>=1&&seconds<=Number.MAX_SAFE_INTEGER)watch.searchParams.set('t',`${Math.floor(seconds)}s`);
+  return watch.href;
+}

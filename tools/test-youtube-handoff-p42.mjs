@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {runInNewContext} from 'node:vm';
+const ts=createRequire(import.meta.url)('typescript');
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const compile=(p)=>{const r=ts.transpileModule(read(p),{fileName:p,reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}});assert.deepEqual(r.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error),[]);return r.outputText;};
+const exports={};runInNewContext(compile('src/lib/externalMusic.ts'),{exports,URL});
+const h=exports.youtubeWatchHandoff, playlist='https://www.youtube.com/playlist?list=PLabc123';
+assert.equal(h(playlist,'abcdefghijk',42.9),'https://www.youtube.com/watch?v=abcdefghijk&list=PLabc123&t=42s');
+assert.equal(h(playlist,'abcdefghijk',0),'https://www.youtube.com/watch?v=abcdefghijk&list=PLabc123');
+assert.equal(h(playlist,'abcdefghijk',Infinity),'https://www.youtube.com/watch?v=abcdefghijk&list=PLabc123');
+assert.equal(h(playlist,'bad',42),playlist);
+assert.equal(h('https://evil.example/playlist?list=PLabc123','abcdefghijk',42),null);
+assert.equal(h('https://user:pass@www.youtube.com/playlist?list=PLabc123','abcdefghijk',42),null);
+compile('src/components/settings/ExternalPlaylistPlayer.tsx');compile('src/components/NavigationBackgroundMusic.tsx');
+console.log('P4.2 official handoff URL checks + TSX syntax OK');

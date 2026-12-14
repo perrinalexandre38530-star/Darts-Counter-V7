@@ -25,6 +25,12 @@ function scenario(provider, mode, native=false) {
   const initial=render();assert.equal(initial.type,component);assert.equal(initial.props.open,false);assert.equal(initial.props.compactVideo,false);
   initial.props.onOpen();const opened=render();assert.equal(opened.props.open,true);
   if(provider==='youtube'&&!native){assert.equal(opened.props.track.title,'Test playlist');assert.equal(opened.props.youtubeSuspended,false);}
+  if(provider==='youtube'&&!native){
+    const find=(node)=>{if(!node||typeof node!=='object')return null;if(node.props?.onOpenExternally)return node;for(const child of (Array.isArray(node)?node:node.props?.children||[])){const result=find(child);if(result)return result;}return null;};
+    const embed=find(opened);assert.ok(embed);assert.equal(embed.props.videoAllowed,true);embed.props.onOpenExternally();
+    const handed=render('home');assert.equal(handed.props.open,false);assert.equal(handed.props.compactVideo,false);assert.equal(find(handed).props.videoAllowed,false);
+    handed.props.onOpen();assert.equal(render().props.open,true);
+  }
   opened.props.onClose();const closed=render('home');assert.equal(closed.props.open,false);
   if(provider==='youtube'&&!native){assert.equal(closed.props.compactVideo,mode==='video');assert.equal(closed.props.youtubeSuspended,mode!=='video');assert.equal(closed.props.track.title,'Test playlist');}
   if(native){assert.equal(closed.props.nativeMusicPlaying,true);assert.equal(closed.props.track.title,'Native song');assert.equal(closed.props.compactVideo,false);}
