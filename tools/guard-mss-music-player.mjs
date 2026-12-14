@@ -7,6 +7,7 @@ const prefs = read('src/lib/audioPreferences.ts');
 const css = read('src/styles/global-top-nav.css');
 const top = read('src/components/GlobalTopNav.tsx');
 const checks = [
+  [nav, /const\s*\[playerEngaged\s*,\s*setPlayerEngaged\]\s*=\s*React\.useState\(false\)/, 'external playback state must be declared before render'],
   [nav, /const audioOn = !muted && prefs\.masterEnabled\s*;/, 'external player must not depend on navigationMusicEnabled'],
   [nav, /claimExternalMusicFocus\(owner\);\s*suspendNavigationMusicForExternal\(\)/, 'external focus must suspend ambience'],
   [nav, /claimExternalMusicFocus\(focusOwner\.current\);\s*suspendMssMusic\(\);\s*suspendNavigationMusicForExternal\(\)/, 'playback start must suspend ambience'],
@@ -22,8 +23,8 @@ const p14Checks = [
   [top, /hidden=\{!open&&!compactVideo\}/, 'stable player container is missing'],
   [nav, /const panelVisible=\(musicPanelOpen\|\|compactVideo\)&&musicPageVisible/, 'YouTube must remain visible and suspend when hidden'],
   [css, /\.mss-control-center\.is-video-dock/, 'visible desktop mini-video layout missing'],
-  [nav, /const compactVideo=[^;]+&&!compactPhone;/, 'phone must not display a reduced video dock'],
-  [nav, /pointer: coarse\) and \(max-height: 600px\)/, 'phone landscape detection missing'], 
+  [nav, /const compactVideo=[^;]+&&headerVideoPosition\?\.mode==="video";/, 'video dock requires real header clearance'],
+  [nav, /useYoutubeHeaderDock\(route,/, 'responsive header geometry missing'], 
   [nav, /<MusicProviderIcon provider="bandcamp-pilot"\/>/, 'recognizable Bandcamp icon missing'],
   [nav, /musicPanelOpen&&bandcampSelected&&<BandcampPilot\/>/, 'Bandcamp topnav missing'],
   [nav, /videoAllowed=\{panelVisible\}/, 'YouTube visibility gate is missing'],

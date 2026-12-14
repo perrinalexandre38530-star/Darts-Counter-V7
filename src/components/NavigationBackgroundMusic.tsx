@@ -1,5 +1,6 @@
 import React from "react";
 import GlobalTopNav from "./GlobalTopNav";
+import {useYoutubeHeaderDock} from "../hooks/useYoutubeHeaderDock";
 import {useNativeMusicConnect} from "../hooks/useNativeMusicConnect";
 import NativeMusicConnectPanel from "./settings/NativeMusicConnectPanel";
 import BandcampPilot from "./settings/BandcampPilot";
@@ -51,8 +52,8 @@ import {
 } from "../lib/awenaAudioFocus";
 
 // Release fingerprint: check the running bundle, not just the source ZIP.
-const MUSIC_DOCK_REVISION = "MSS_GLOBAL_TOPNAV_P3";
-const MUSIC_DOCK_VERSION_LABEL = "TOPNAV P3 · P16.2 · Music Connect Android P1";
+const MUSIC_DOCK_REVISION = "MSS_GLOBAL_TOPNAV_P41_HEADER_FIT";
+const MUSIC_DOCK_VERSION_LABEL = "TOPNAV P4.1 HF1 · P16.2 · Music Connect Android P1";
 
 type NavigationMusicZone = "navigation" | null;
 
@@ -139,15 +140,6 @@ export default function NavigationBackgroundMusic({
   const restoreBandcampDock=React.useSyncExternalStore(subscribeBandcampSession,()=>getBandcampSession().dockRoute===route,()=>false);
   React.useEffect(()=>{if(restoreBandcampDock&&musicUiAllowed&&zone)setMusicPanelOpen(true);},[restoreBandcampDock,musicUiAllowed,zone]);
   const [youtubeDock,setYoutubeDock]=React.useState(true);
-  // Phone portrait AND landscape. Narrow desktop windows also use compact UI.
-  const [compactPhone,setCompactPhone]=React.useState(()=>typeof window!=="undefined"&&window.matchMedia("(max-width: 767px), (pointer: coarse) and (max-height: 600px)").matches);
-  React.useEffect(()=>{
-    const mq=window.matchMedia("(max-width: 767px), (pointer: coarse) and (max-height: 600px)");
-    const update=()=>setCompactPhone(mq.matches);
-    update();
-    if(mq.addEventListener){mq.addEventListener("change",update);return()=>mq.removeEventListener("change",update);}
-    mq.addListener(update);return()=>mq.removeListener(update);
-  },[]);
   const [playerEngaged,setPlayerEngaged]=React.useState(false);
   const nativeMusic=useNativeMusicConnect(musicUiAllowed);
   const nativePlaying=nativeMusic.available&&!!nativeMusic.track?.playing;
@@ -759,7 +751,8 @@ export default function NavigationBackgroundMusic({
   // stop, authorization loss or leaving the private app shell releases playback.
   const authorizedExternal = musicAuth.ready && prefs.musicProvider!=='mss' && prefs.musicProvider!=='deezer' && prefs.musicProvider!=='tidal' && !!external && !!getMusicAccount(prefs.musicProvider,musicAuth.userId||null)?.playlists.some(item=>item.url===external.url);
   const showExternal = musicUiAllowed && playerEngaged && authorizedExternal && !nativePlaying;
-  const compactVideo=showExternal&&prefs.musicProvider==="youtube"&&youtubeDock&&!!zone&&!musicPanelOpen&&!compactPhone;
+  const headerVideoPosition=useYoutubeHeaderDock(route,showExternal&&prefs.musicProvider==="youtube"&&youtubeDock&&!!zone);
+  const compactVideo=showExternal&&prefs.musicProvider==="youtube"&&youtubeDock&&!!zone&&!musicPanelOpen&&headerVideoPosition?.mode==="video";
   const panelVisible=(musicPanelOpen||compactVideo)&&musicPageVisible;
   const trackKey=showExternal?`${musicAuth.userId||'local'}:${prefs.musicProvider}:${external?.url}`:'';
   React.useLayoutEffect(()=>{if(detailsKey.current!==trackKey){detailsKey.current=trackKey;setTrackDetails(null);}},[trackKey]);
@@ -796,7 +789,7 @@ export default function NavigationBackgroundMusic({
     setPlayerEngaged(false);suspendMssMusic();suspendNavigationMusicForExternal();void nativeMusic.openYouTubeMusic(id);
   };
   const track = showExternal ? (trackDetails || {artist:MUSIC_PROVIDER_NAMES[prefs.musicProvider],title:activePlaylist?.name||L('Playlist','Playlist','Lista')}) : (nativeTrack || (zone && audioOn && prefs.musicProvider==='mss' && prefs.navigationMusicEnabled && ambientTrack ? {artist:'MSS',title:ambientTrack} : null));
-  return musicUiAllowed ? <GlobalTopNav route={route} gameplayActive={!zone} go={go} organizationMode={organizationMode} organizationId={organizationId} open={musicPanelOpen} onOpen={openPanel} onClose={closePanel} track={track} nativeMusicPlaying={nativePlaying} youtubeSuspended={showExternal&&prefs.musicProvider==="youtube"&&!panelVisible} compactVideo={compactVideo} onHideVideo={()=>setYoutubeDock(false)}>
+  return musicUiAllowed ? <GlobalTopNav route={route} gameplayActive={!zone} go={go} organizationMode={organizationMode} organizationId={organizationId} open={musicPanelOpen} onOpen={openPanel} onClose={closePanel} track={track} nativeMusicPlaying={nativePlaying} youtubeSuspended={showExternal&&prefs.musicProvider==="youtube"&&!panelVisible} compactVideo={compactVideo} headerVideoPosition={headerVideoPosition} onHideVideo={()=>setYoutubeDock(false)}>
     <section className="mss-control-player" data-mss-music-revision={MUSIC_DOCK_REVISION} aria-label="Music player" style={{"--mss-music-accent":accent} as React.CSSProperties}>
       <div className="mss-music-dock-controls">
         <button className="mss-music-nav-button is-active" type="button" onClick={closePanel} aria-label={L('Musique','Music','Música')} title={`${L('Musique','Music','Música')} · ${MUSIC_DOCK_VERSION_LABEL}`} aria-expanded={musicPanelOpen}><MusicDockIcon name="music"/></button>
@@ -816,7 +809,7 @@ export default function NavigationBackgroundMusic({
        {musicPanelOpen&&nativePlaying&&<small role="status">{L("Lecture externe active : arrête-la dans ton application musicale avant de lancer une autre source MSS.","External playback active: stop it in your music app before playing another MSS source.","Reproducción externa activa: detenla en tu app antes de iniciar otra fuente MSS.")}</small>}
        {musicPanelOpen&&bandcampSelected&&<BandcampPilot/>}
       {musicPanelOpen&&!bandcampSelected&&selectedProvider&&selectedProvider!=='mss'&&<MusicAccountPlaylists compact key={selectedProvider} provider={selectedProvider} selectedUrl={prefs.musicProvider===selectedProvider?prefs.externalPlaylists[selectedProvider]:undefined} onSelect={url=>{const parsed=parseMusicPlaylist(selectedProvider,url);if(!parsed)return;if(selectedProvider==="youtube"&&nativeYoutubeReady){const id=new URL(parsed.url).searchParams.get("list");if(!id)return;setPlayerEngaged(false);suspendMssMusic();suspendNavigationMusicForExternal();updateAudioPreferences({musicProvider:"youtube",navigationMusicEnabled:false,externalPlaylists:{...getAudioPreferences().externalPlaylists,youtube:parsed.url}});void nativeMusic.openYouTubeMusic(id);return;}if(nativePlaying)return;if(parsed){if(getAudioPreferences().musicProvider==="mss")resumeAmbientRef.current=getAudioPreferences().navigationMusicEnabled;suspendMssMusic();setMuted(false);setPlayerEngaged(true);updateAudioPreferences({masterEnabled:true,musicProvider:selectedProvider,navigationMusicEnabled:false,externalPlaylists:{...getAudioPreferences().externalPlaylists,[selectedProvider]:parsed.url}});}}} onDisconnect={()=>{const current=getAudioPreferences();const externalPlaylists={...current.externalPlaylists};delete externalPlaylists[selectedProvider];updateAudioPreferences({externalPlaylists,...(current.musicProvider===selectedProvider?{musicProvider:'mss' as const}:{})});}}/>}
-      {musicPanelOpen&&prefs.musicProvider==='youtube'&&showExternal&&<small style={{opacity:.75}}>{compactPhone?L('Sur téléphone, réduire suspend la lecture YouTube. Rouvre le lecteur depuis la topnav pour reprendre, ou écoute dans YouTube Music.','On phones, minimizing suspends YouTube playback. Reopen the player from the top bar to resume, or listen in YouTube Music.','En el móvil, minimizar suspende YouTube. Abre el reproductor desde la barra superior o escucha en YouTube Music.'):L('Réduire conserve la vidéo YouTube visible. Masquer la vidéo suspend la lecture.','Minimizing keeps the YouTube video visible. Hiding the video suspends playback.','Minimizar mantiene el vídeo de YouTube visible. Ocultarlo suspende la reproducción.')}</small>}
+      {musicPanelOpen&&prefs.musicProvider==='youtube'&&showExternal&&<small style={{opacity:.75}}>{headerVideoPosition?L('Réduire place la vidéo sur le ticker du menu. Masquer la vidéo suspend la lecture.','Minimizing docks the video on the menu header. Hiding it suspends playback.','Minimizar coloca el vídeo en la cabecera. Ocultarlo suspende la reproducción.'):L('Si le header manque de place, réduire suspend YouTube. Rouvre le lecteur depuis la topnav ou écoute dans YouTube Music.','If the header has insufficient space, minimizing suspends YouTube. Reopen from the top bar or use YouTube Music.','Si no hay espacio en la cabecera, minimizar suspende YouTube. Abre el reproductor o usa YouTube Music.')}</small>}
       {musicPanelOpen&&!bandcampSelected&&selectedProvider===prefs.musicProvider&&selectedProvider!=='mss'&&authorizedExternal&&!audioOn&&!showExternal&&<small role="status">{L('Son général désactivé : réactive le son pour afficher le lecteur.','Sound off: enable sound to display the player.','Sonido desactivado: activa el sonido para mostrar el reproductor.')}</small>}
       {musicPanelOpen&&<small className="mss-music-revision" style={{display:"block",textAlign:"right",opacity:.65,fontSize:10,marginTop:4}}>MSS Music · {MUSIC_DOCK_VERSION_LABEL}</small>}
       {musicPanelOpen&&!bandcampSelected&&selectedProvider==='mss'&&<small>{nowPlaying?.title||L('Playlist intégrée','Built-in playlist','Lista integrada')}</small>}

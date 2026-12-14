@@ -21,6 +21,7 @@ export default function TopTicker({
 }: Props) {
   return (
     <div
+      data-mss-top-ticker="1"
       style={{
         position: "relative",
         width: "100%",

@@ -38,14 +38,25 @@ html[data-mss-topnav=visible] .dc-themed-route:not([data-msc-game-screen=play]){
 html[data-mss-topnav=visible][data-msc-orientation=landscape] .bottom-nav{padding-top:calc(50px + env(safe-area-inset-top,0px))!important;}
 html[data-mss-topnav=visible][data-msc-orientation=landscape] .dc-themed-route:not([data-msc-game-screen=play]){padding-top:calc(50px + env(safe-area-inset-top,0px))!important;}
 
-/* TOPNAV P2: visible official YouTube player, never an audio-only hidden iframe. */
-.mss-control-center.is-video-dock{left:auto;right:max(6px,env(safe-area-inset-right,0px));transform:none;width:min(254px,calc(100vw - 12px));padding:4px;gap:3px;max-height:calc(100dvh - 56px);overflow:auto;}
+/* TOPNAV P4.1: exact in-header dimensions, no overflow into the content. */
+.mss-control-center.is-video-dock{z-index:30055;right:auto;transform:none;width:208px;height:234px;padding:3px;gap:2px;grid-template-rows:24px 200px;align-content:start;border-radius:8px;max-height:none;overflow:hidden;box-shadow:0 6px 18px #0008;}
 .is-video-dock .mss-control-heading,.is-video-dock .mss-music-dock-controls,.is-video-dock .mss-music-volume,.is-video-dock .mss-external-track-label{display:none!important;}
 .is-video-dock .mss-control-player{padding:0;border:0;gap:0;}.is-video-dock .mss-external-embed-player{padding:0!important;gap:0!important;}
-.mss-mini-video-actions{display:flex;justify-content:flex-end;gap:5px;}.mss-mini-video-actions button{background:#0003;color:var(--mss-top-accent);border:1px solid var(--mss-top-accent);border-radius:8px;display:grid;place-items:center;width:30px;height:28px;cursor:pointer;}
+.mss-mini-video-actions{display:flex;justify-content:flex-end;gap:5px;}.mss-mini-video-actions button{background:#0003;color:var(--mss-top-accent);border:1px solid var(--mss-top-accent);border-radius:8px;display:grid;place-items:center;width:28px;height:24px;cursor:pointer;}
 
 /* TOPNAV P3 — name every source; five compact columns even on narrow phones. */
 .mss-music-provider-bar{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px!important;align-items:stretch}
 .mss-music-provider-bar>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:5px 1px!important}
 .mss-music-provider-bar>button>span{font-size:clamp(8px,2.4vw,11px);line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit}
 .mss-top-track[data-youtube-suspended=true] .mss-top-track-text{opacity:.75}
+
+/* The 200 × 200 minimum applies to the actual iframe, not its surrounding panel. */
+.is-video-dock .mss-external-video-area{width:100%!important;min-width:200px!important;height:200px!important;}
+.is-video-dock .mss-mini-video-actions button{height:24px;box-sizing:border-box;}
+.is-video-dock .mss-external-embed-player>small[role="alert"]{display:none;}
+
+/* Short headers use an honest, compact launcher (not a hidden or scaled iframe). */
+.mss-youtube-header-preview{position:fixed;z-index:30055;box-sizing:border-box;overflow:hidden;padding:0;border:1px solid color-mix(in srgb,var(--mss-top-accent) 48%,transparent);border-radius:7px;background:#10141e;color:#fff;cursor:pointer;display:grid;place-items:center;}
+.mss-youtube-header-preview>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;}
+.mss-youtube-preview-icon{position:relative;display:grid;place-items:center;padding:3px;background:#0008;border-radius:5px;pointer-events:none;}
+.is-video-dock .mss-control-music,.is-video-dock .mss-music-dock-body{min-width:0;min-height:0;}

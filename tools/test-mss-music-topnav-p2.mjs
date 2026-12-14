@@ -17,9 +17,9 @@ assert.ok(read('src/components/NavigationBackgroundMusic.tsx').includes('musicPa
 assert.ok(read('src/components/NavigationBackgroundMusic.tsx').includes('const track = showExternal ?'));
 assert.ok(read('src/components/settings/ExternalPlaylistPlayer.tsx').includes('intersectionRatio>=0.95'));
 const nav=read('src/components/NavigationBackgroundMusic.tsx');
-assert.match(nav,/const compactVideo=[^;]+&&!compactPhone;/);
-assert.ok(nav.includes('(max-width: 767px), (pointer: coarse) and (max-height: 600px)'));
+assert.match(nav,/const compactVideo=[^;]+&&headerVideoPosition\?\.mode==="video";/);
+assert.ok(nav.includes('useYoutubeHeaderDock(route,'));
 assert.ok(nav.includes('<MusicProviderIcon provider="bandcamp-pilot"/><span>Bandcamp</span>'));
 assert.ok(read('src/components/settings/AudioSettingsPanel.tsx').includes('<MusicProviderIcon provider="bandcamp-pilot"/>'));
 assert.ok(read('src/components/settings/MusicProviderIcon.tsx').includes('https://bandcamp.com/img/app-icon-fanapp-ios.png'));
-console.log('TOPNAV P3 phone contracts and Bandcamp session isolation OK');
+console.log('TOPNAV P4 header contracts and Bandcamp session isolation OK');

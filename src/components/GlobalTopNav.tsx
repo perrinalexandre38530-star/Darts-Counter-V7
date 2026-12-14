@@ -1,4 +1,5 @@
 import React from "react";
+import type {YoutubeDockPosition} from "../lib/youtubeHeaderDock";
 import { useTheme } from "../contexts/ThemeContext";
 import { useLang, type Lang } from "../contexts/LangContext";
 import { isCapacitorNativeRuntime } from "../lib/nativePlatform";
@@ -23,8 +24,8 @@ function Glyph({name}:{name:string}) {
   const paths:Record<string,React.ReactNode>={more:<><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></>,close:<path d="m6 6 12 12M18 6 6 18"/>,mic:<><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6"/></>,effects:<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>,fullscreen:<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>};
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
-type Props={route:string; gameplayActive:boolean; go:(route:any,params?:any)=>void; organizationMode?:boolean; organizationId?:string|null; open:boolean; onOpen:()=>void; onClose:()=>void; compactVideo?:boolean; onHideVideo?:()=>void; youtubeSuspended?:boolean; nativeMusicPlaying?:boolean; track?:{artist:string;title:string;artistImage?:string;albumImage?:string}|null; children:React.ReactNode};
-export default function GlobalTopNav({route,gameplayActive,go,organizationMode,organizationId,open,onOpen,onClose,track,compactVideo=false,onHideVideo,youtubeSuspended=false,nativeMusicPlaying=false,children}:Props){
+type Props={route:string; gameplayActive:boolean; go:(route:any,params?:any)=>void; organizationMode?:boolean; organizationId?:string|null; open:boolean; onOpen:()=>void; onClose:()=>void; compactVideo?:boolean; headerVideoPosition?:YoutubeDockPosition|null; onHideVideo?:()=>void; youtubeSuspended?:boolean; nativeMusicPlaying?:boolean; track?:{artist:string;title:string;artistImage?:string;albumImage?:string}|null; children:React.ReactNode};
+export default function GlobalTopNav({route,gameplayActive,go,organizationMode,organizationId,open,onOpen,onClose,track,compactVideo=false,headerVideoPosition,onHideVideo,youtubeSuspended=false,nativeMusicPlaying=false,children}:Props){
   const {theme}=useTheme(); const {lang,setLang}=useLang();const {muted,setMuted}=useAudio();const storeBridge=useStore();const awena=useAwenaOptional();
   const L=(fr:string,en:string,es:string)=>pickLegacyLocalizedText(lang,fr,en,es);
   const [collapsed,setCollapsed]=React.useState(()=>{try{return localStorage.getItem(KEY)==="1";}catch{return false;}});
@@ -56,6 +57,7 @@ export default function GlobalTopNav({route,gameplayActive,go,organizationMode,o
   const languageLabel=L("Langues","Languages","Idiomas");
   const awenaAvailable=!!awena;
   const trackImage=track?.artistImage||track?.albumImage;
+  const headerPreview=!open&&headerVideoPosition?.mode==="preview"?headerVideoPosition:null;
   const flags=LANGS.find(x=>x[0]===lang)||LANGS[0]!;
   const applyLanguage=(next:Lang)=>{setLang(next);try{const current=storeBridge.getStore?.()??storeBridge.store;const id=String((current as any)?.activeProfileId||"");if(id&&Array.isArray((current as any)?.profiles)&&typeof storeBridge.update==="function")storeBridge.update((state:any)=>({...state,profiles:(state?.profiles||[]).map((profile:any)=>String(profile?.id||"")===id?{...profile,privateInfo:{...profile.privateInfo,appLang:next},preferences:{...profile.preferences,appLang:next}}:profile)}));}catch(error){console.warn("[TopNav] local language preference",error);}void onlineApi.updateProfile({preferences:{appLang:next},privateInfo:{appLang:next}}).catch(()=>{});};
   const quick=(key:string,label:string,icon:React.ReactNode,action:()=>void,active?:boolean,disabled=false)=><button type="button" key={key} className="mss-top-tile" onClick={action} aria-pressed={active} disabled={disabled}><span className="mss-top-pill">{icon}</span><span>{label}</span></button>;
@@ -73,8 +75,11 @@ export default function GlobalTopNav({route,gameplayActive,go,organizationMode,o
       </nav>}
     </div>
     {open&&<div className="mss-top-backdrop" onClick={()=>{setLanguages(false);onClose();}}/>}
+    {headerPreview&&!languages&&<button type="button" className="mss-youtube-header-preview" style={{top:headerPreview.top,left:headerPreview.left,width:headerPreview.width,height:headerPreview.height}} aria-label={L("YouTube suspendu — ouvrir le lecteur","YouTube paused — open player","YouTube en pausa — abrir reproductor")} title={L("YouTube suspendu — ouvrir le lecteur","YouTube paused — open player","YouTube en pausa — abrir reproductor")} onClick={onOpen}>
+      {(track?.albumImage||trackImage)&&<img src={track?.albumImage||trackImage} alt=""/>}<span className="mss-youtube-preview-icon" aria-hidden="true"><svg width="22" height="16" viewBox="0 0 24 17"><rect width="24" height="17" rx="4" fill="#ff0033"/><path d="M10 4.5v8l7-4z" fill="white"/></svg></span>
+    </button>}
     {/* Keep this container and its Plex audio element mounted when closed. */}
-    <section ref={panelRef} tabIndex={-1} role={open?"dialog":"region"} aria-modal={open||undefined} aria-label={L("Centre de contrôle MSS","MSS control center","Centro de control MSS")} className={`mss-control-center${!open&&compactVideo?" is-video-dock":""}`} hidden={!open&&!compactVideo}>
+    <section ref={panelRef} tabIndex={-1} role={open?"dialog":"region"} aria-modal={open||undefined} aria-label={L("Centre de contrôle MSS","MSS control center","Centro de control MSS")} className={`mss-control-center${!open&&compactVideo?" is-video-dock":""}`} hidden={!open&&!compactVideo} style={!open&&compactVideo&&headerVideoPosition?{top:headerVideoPosition.top,left:headerVideoPosition.left,width:headerVideoPosition.width,height:headerVideoPosition.height}:undefined}>
       <header className="mss-control-heading" onTouchStart={e=>{panelGesture.current=e.touches[0]?.clientY??null;}} onTouchEnd={e=>{const start=panelGesture.current;panelGesture.current=null;const end=e.changedTouches[0]?.clientY;if(start!==null&&end!==undefined&&end-start < -24)onClose();}}><strong>{L("CENTRE DE CONTRÔLE","CONTROL CENTER","CENTRO DE CONTROL")}</strong><button type="button" className="mss-top-icon" aria-label={L("Fermer","Close","Cerrar")} onClick={onClose}><span className="mss-top-pill"><Glyph name="close"/></span></button></header>
       {!open&&compactVideo&&<div className="mss-mini-video-actions"><button type="button" aria-label={L("Agrandir le lecteur","Expand player","Ampliar reproductor")} onClick={onOpen}><MusicDockIcon name="expand"/></button><button type="button" aria-label={L("Masquer la vidéo et suspendre","Hide video and pause","Ocultar vídeo y pausar")} onClick={onHideVideo}><Glyph name="close"/></button></div>}
        <div className="mss-control-music">{children}</div>
