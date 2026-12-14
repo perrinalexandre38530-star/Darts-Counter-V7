@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SocialAuthPlugin.class);
         registerPlugin(KeepAwakePlugin.class);
         registerPlugin(MatchBridgePlugin.class);
+        registerPlugin(MusicConnectPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Background navigation music must be able to start immediately after

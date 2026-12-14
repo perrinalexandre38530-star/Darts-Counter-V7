@@ -1,5 +1,7 @@
 import React from "react";
 import GlobalTopNav from "./GlobalTopNav";
+import {useNativeMusicConnect} from "../hooks/useNativeMusicConnect";
+import NativeMusicConnectPanel from "./settings/NativeMusicConnectPanel";
 import BandcampPilot from "./settings/BandcampPilot";
 import {getBandcampSession,subscribeBandcampSession,selectBandcampSurface,setBandcampDockOpen} from "../lib/bandcampSession";
 import "../styles/competition-music-dock-p10.css";
@@ -50,7 +52,7 @@ import {
 
 // Release fingerprint: check the running bundle, not just the source ZIP.
 const MUSIC_DOCK_REVISION = "MSS_GLOBAL_TOPNAV_P3";
-const MUSIC_DOCK_VERSION_LABEL = "TOPNAV P3 · P16.2";
+const MUSIC_DOCK_VERSION_LABEL = "TOPNAV P3 · P16.2 · Music Connect Android P1";
 
 type NavigationMusicZone = "navigation" | null;
 
@@ -147,6 +149,11 @@ export default function NavigationBackgroundMusic({
     mq.addListener(update);return()=>mq.removeListener(update);
   },[]);
   const [playerEngaged,setPlayerEngaged]=React.useState(false);
+  const nativeMusic=useNativeMusicConnect(musicUiAllowed);
+  const nativePlaying=nativeMusic.available&&!!nativeMusic.track?.playing;
+  const [nativeYoutubeMode,setNativeYoutubeMode]=React.useState(true);
+  const nativeYoutubeReady=nativeMusic.available&&nativeMusic.enabled&&nativeMusic.permission&&nativeYoutubeMode;
+  const nativeFocusOwner=React.useRef({});
   const resumeAmbientRef=React.useRef<boolean|null>(null);
   const focusOwner=React.useRef({});
   const focusActiveRef=React.useRef(false);
@@ -211,6 +218,15 @@ export default function NavigationBackgroundMusic({
     if (audioRef.current) { audioRef.current.muted = true; audioRef.current.volume = 0; }
     try { audioRef.current?.pause(); } catch {}
   }, []);
+  React.useLayoutEffect(()=>{
+    const owner=nativeFocusOwner.current;
+    if(!nativePlaying)return;
+    claimExternalMusicFocus(owner);
+    suspendMssMusic();
+    suspendNavigationMusicForExternal();
+    setPlayerEngaged(false);
+    return()=>releaseExternalMusicFocus(owner);
+  },[nativePlaying,suspendMssMusic]);
   React.useEffect(() => subscribeAudioPreferences(next => {
     prefsRef.current = next;
     if (isExternalMusicFocused() || next.musicProvider !== "mss" || !next.masterEnabled || !next.navigationMusicEnabled) suspendMssMusic();
@@ -742,7 +758,7 @@ export default function NavigationBackgroundMusic({
   // Keep the external session mounted across routes and master mute. Only explicit
   // stop, authorization loss or leaving the private app shell releases playback.
   const authorizedExternal = musicAuth.ready && prefs.musicProvider!=='mss' && prefs.musicProvider!=='deezer' && prefs.musicProvider!=='tidal' && !!external && !!getMusicAccount(prefs.musicProvider,musicAuth.userId||null)?.playlists.some(item=>item.url===external.url);
-  const showExternal = musicUiAllowed && playerEngaged && authorizedExternal;
+  const showExternal = musicUiAllowed && playerEngaged && authorizedExternal && !nativePlaying;
   const compactVideo=showExternal&&prefs.musicProvider==="youtube"&&youtubeDock&&!!zone&&!musicPanelOpen&&!compactPhone;
   const panelVisible=(musicPanelOpen||compactVideo)&&musicPageVisible;
   const trackKey=showExternal?`${musicAuth.userId||'local'}:${prefs.musicProvider}:${external?.url}`:'';
@@ -766,19 +782,26 @@ export default function NavigationBackgroundMusic({
     suspendNavigationMusicForExternal();
   },[suspendMssMusic]);
   const externalVolumeSupported=prefs.musicProvider==='youtube'||prefs.musicProvider==='plexamp';
-  const openPanel=()=>{setYoutubeDock(true);setBandcampDockOpen(route);setSelectedProvider(prefs.musicProvider!=="mss"?prefs.musicProvider:(readMusicAccountHint(musicAuth.userId||null)?.provider||prefs.musicProvider));if(authorizedExternal&&audioOn)setPlayerEngaged(true);setMusicPanelOpen(true);};
+  const openPanel=()=>{setYoutubeDock(true);setBandcampDockOpen(route);setSelectedProvider(prefs.musicProvider!=="mss"?prefs.musicProvider:(readMusicAccountHint(musicAuth.userId||null)?.provider||prefs.musicProvider));if(authorizedExternal&&audioOn&&!nativeMusic.track&&!(nativeYoutubeReady&&prefs.musicProvider==="youtube"))setPlayerEngaged(true);setMusicPanelOpen(true);};
   const closePanel=()=>{setMusicPanelOpen(false);setVolumeOpen(false);setBandcampDockOpen(null);};
   const activePlaylist = authorizedExternal && prefs.musicProvider!=="mss" && prefs.musicProvider!=="deezer" ? getMusicAccount(prefs.musicProvider,musicAuth.userId||null)?.playlists.find(item=>item.url===external?.url) : undefined;
 
 
   const accent = (theme as any)?.navAccent ?? theme.primary ?? "#22e6ff";
-  const track = showExternal ? (trackDetails || {artist:MUSIC_PROVIDER_NAMES[prefs.musicProvider],title:activePlaylist?.name||L('Playlist','Playlist','Lista')}) : (zone && audioOn && prefs.musicProvider==='mss' && prefs.navigationMusicEnabled && ambientTrack ? {artist:'MSS',title:ambientTrack} : null);
-  return musicUiAllowed ? <GlobalTopNav route={route} gameplayActive={!zone} go={go} organizationMode={organizationMode} organizationId={organizationId} open={musicPanelOpen} onOpen={openPanel} onClose={closePanel} track={track} youtubeSuspended={showExternal&&prefs.musicProvider==="youtube"&&!panelVisible} compactVideo={compactVideo} onHideVideo={()=>setYoutubeDock(false)}>
+  const nativeTrack=nativeMusic.track&&(!prefs.navigationMusicEnabled||nativePlaying)?{...nativeMusic.track,title:nativeMusic.track.title||L("Titre non fourni","Title unavailable","Título no disponible")}:null;
+  const openNativeYouTube=()=>{
+    const url=selectedProvider==="youtube"||prefs.musicProvider==="youtube"?getAudioPreferences().externalPlaylists.youtube:undefined;
+    const parsed=url?parseMusicPlaylist("youtube",url):null;
+    const id=parsed?new URL(parsed.url).searchParams.get("list")||"":"";
+    setPlayerEngaged(false);suspendMssMusic();suspendNavigationMusicForExternal();void nativeMusic.openYouTubeMusic(id);
+  };
+  const track = showExternal ? (trackDetails || {artist:MUSIC_PROVIDER_NAMES[prefs.musicProvider],title:activePlaylist?.name||L('Playlist','Playlist','Lista')}) : (nativeTrack || (zone && audioOn && prefs.musicProvider==='mss' && prefs.navigationMusicEnabled && ambientTrack ? {artist:'MSS',title:ambientTrack} : null));
+  return musicUiAllowed ? <GlobalTopNav route={route} gameplayActive={!zone} go={go} organizationMode={organizationMode} organizationId={organizationId} open={musicPanelOpen} onOpen={openPanel} onClose={closePanel} track={track} nativeMusicPlaying={nativePlaying} youtubeSuspended={showExternal&&prefs.musicProvider==="youtube"&&!panelVisible} compactVideo={compactVideo} onHideVideo={()=>setYoutubeDock(false)}>
     <section className="mss-control-player" data-mss-music-revision={MUSIC_DOCK_REVISION} aria-label="Music player" style={{"--mss-music-accent":accent} as React.CSSProperties}>
       <div className="mss-music-dock-controls">
         <button className="mss-music-nav-button is-active" type="button" onClick={closePanel} aria-label={L('Musique','Music','Música')} title={`${L('Musique','Music','Música')} · ${MUSIC_DOCK_VERSION_LABEL}`} aria-expanded={musicPanelOpen}><MusicDockIcon name="music"/></button>
         <div className="mss-music-dock-actions">
-          <button className="mss-music-nav-button" type="button" onClick={()=>{if(showExternal&&externalVolumeSupported)setExternalMuted(v=>!v);else{if(muted&&authorizedExternal)setPlayerEngaged(true);setMuted(!muted);}}} aria-pressed={showExternal&&externalVolumeSupported?externalMuted:muted} aria-label={(showExternal&&externalVolumeSupported?externalMuted:muted)?L("Rétablir le son","Unmute","Activar sonido"):L("Couper le son","Mute","Silenciar")} title={L('Son','Sound','Sonido')}><MusicDockIcon name={(showExternal&&externalVolumeSupported?externalMuted:muted)?'mute':'sound'}/></button>
+          <button className="mss-music-nav-button" type="button" onClick={()=>{if(showExternal&&externalVolumeSupported)setExternalMuted(v=>!v);else{if(muted&&authorizedExternal&&!nativePlaying&&!(nativeYoutubeReady&&prefs.musicProvider==="youtube"))setPlayerEngaged(true);setMuted(!muted);}}} aria-pressed={showExternal&&externalVolumeSupported?externalMuted:muted} aria-label={(showExternal&&externalVolumeSupported?externalMuted:muted)?L("Rétablir le son","Unmute","Activar sonido"):L("Couper le son","Mute","Silenciar")} title={L('Son','Sound','Sonido')}><MusicDockIcon name={(showExternal&&externalVolumeSupported?externalMuted:muted)?'mute':'sound'}/></button>
           {showExternal&&externalVolumeSupported&&<button className={`mss-music-nav-button ${volumeOpen?'is-active':''}`} type="button" onClick={()=>setVolumeOpen(v=>!v)} aria-expanded={volumeOpen} aria-label={L('Volume','Volume','Volumen')} title={L('Volume','Volume','Volumen')}><MusicDockIcon name="volume"/></button>}
           {showExternal&&<button className="mss-music-nav-button" type="button" onClick={()=>{setPlayerEngaged(false);setVolumeOpen(false);const previous=resumeAmbientRef.current;resumeAmbientRef.current=null;if(previous!==null){setSelectedProvider("mss");updateAudioPreferences({musicProvider:"mss",navigationMusicEnabled:previous});}}} aria-label={L('Arrêter la lecture','Stop playback','Detener reproducción')} title={L('Arrêter','Stop','Detener')}><MusicDockIcon name="stop"/></button>}
           <button className="mss-music-nav-button" type="button" onClick={closePanel} aria-label={musicPanelOpen?L("Réduire le lecteur","Minimize player","Minimizar reproductor"):L("Agrandir le lecteur","Expand player","Ampliar reproductor")} title={musicPanelOpen?L('Réduire','Minimize','Minimizar'):L('Agrandir','Expand','Ampliar')}><MusicDockIcon name={musicPanelOpen?'reduce':'expand'}/></button>
@@ -788,9 +811,11 @@ export default function NavigationBackgroundMusic({
       <div className={`mss-music-dock-body ${musicPanelOpen&&showExternal?"has-player":""}`} ref={playerPanel} style={{minHeight:0,overflowY:"auto",overscrollBehavior:"contain"}}>
       {showExternal&&prefs.musicProvider==="plexamp"&&external?<PlexMusicPlayer key={external.url} owner={musicAuth.userId||null} url={external.url} volume={muted||externalMuted?0:externalVolume} minimized={!musicPanelOpen} paused={externalFocus} onTrack={showTrackTitle} onTrackDetails={onTrackDetails} onPlaybackStart={onExternalPlaybackStart}/>:null}
       {showExternal&&prefs.musicProvider!=="mss"&&prefs.musicProvider!=="plexamp"&&external?<ExternalPlaylistPlayer key={external.url} provider={prefs.musicProvider} url={external.url} name={activePlaylist?.name} accent={accent} volume={externalVolume} muted={muted||externalMuted} minimized={!musicPanelOpen} owner={musicAuth.userId||null} onTrack={showTrackTitle} onTrackDetails={onTrackDetails} videoAllowed={panelVisible} onPlaybackStart={onExternalPlaybackStart}/>:null}
-      {musicPanelOpen&&<div className="mss-music-provider-bar" style={{display:"flex",justifyContent:"space-around",flexWrap:"wrap",gap:4,margin:"6px 0"}}>{MUSIC_PROVIDERS.map(provider=><button key={provider} type="button" aria-label={MUSIC_PROVIDER_NAMES[provider]} aria-pressed={!bandcampSelected&&selectedProvider===provider} title={MUSIC_PROVIDER_NAMES[provider]} onClick={()=>{selectBandcampSurface("dock",false);setSelectedProvider(provider);if(provider==='mss'){resumeAmbientRef.current=null;setPlayerEngaged(false);updateAudioPreferences({musicProvider:'mss',navigationMusicEnabled:true});}}} style={{padding:7,borderRadius:12,background:!bandcampSelected&&selectedProvider===provider?`${accent}15`:'transparent',border:`1px solid ${!bandcampSelected&&selectedProvider===provider?accent:'transparent'}`}}><MusicProviderIcon provider={provider}/><span>{provider==="mss"?"MSS":provider==="youtube"?"YouTube":provider==="plexamp"?"Plexamp":MUSIC_PROVIDER_NAMES[provider]}</span></button>)}<button type="button" aria-label="Bandcamp" aria-pressed={bandcampSelected} title="Bandcamp · bêta" onClick={()=>{selectBandcampSurface("dock",true);setBandcampDockOpen(route);}} style={{padding:7,borderRadius:12,background:bandcampSelected?`${accent}15`:"transparent",border:`1px solid ${bandcampSelected?accent:"transparent"}`}}><MusicProviderIcon provider="bandcamp-pilot"/><span>Bandcamp</span></button></div>}
-      {musicPanelOpen&&bandcampSelected&&<BandcampPilot/>}
-      {musicPanelOpen&&!bandcampSelected&&selectedProvider&&selectedProvider!=='mss'&&<MusicAccountPlaylists compact key={selectedProvider} provider={selectedProvider} selectedUrl={prefs.musicProvider===selectedProvider?prefs.externalPlaylists[selectedProvider]:undefined} onSelect={url=>{const parsed=parseMusicPlaylist(selectedProvider,url);if(parsed){if(getAudioPreferences().musicProvider==="mss")resumeAmbientRef.current=getAudioPreferences().navigationMusicEnabled;suspendMssMusic();setMuted(false);setPlayerEngaged(true);updateAudioPreferences({masterEnabled:true,musicProvider:selectedProvider,navigationMusicEnabled:false,externalPlaylists:{...getAudioPreferences().externalPlaylists,[selectedProvider]:parsed.url}});}}} onDisconnect={()=>{const current=getAudioPreferences();const externalPlaylists={...current.externalPlaylists};delete externalPlaylists[selectedProvider];updateAudioPreferences({externalPlaylists,...(current.musicProvider===selectedProvider?{musicProvider:'mss' as const}:{})});}}/>}
+      {musicPanelOpen&&<div className="mss-music-provider-bar" style={{display:"flex",justifyContent:"space-around",flexWrap:"wrap",gap:4,margin:"6px 0"}}>{MUSIC_PROVIDERS.map(provider=><button key={provider} type="button" aria-label={MUSIC_PROVIDER_NAMES[provider]} aria-pressed={!bandcampSelected&&selectedProvider===provider} title={MUSIC_PROVIDER_NAMES[provider]} onClick={()=>{selectBandcampSurface("dock",false);setSelectedProvider(provider);if(provider==='mss'&&!nativePlaying){resumeAmbientRef.current=null;setPlayerEngaged(false);updateAudioPreferences({musicProvider:'mss',navigationMusicEnabled:true});}}} style={{padding:7,borderRadius:12,background:!bandcampSelected&&selectedProvider===provider?`${accent}15`:'transparent',border:`1px solid ${!bandcampSelected&&selectedProvider===provider?accent:'transparent'}`}}><MusicProviderIcon provider={provider}/><span>{provider==="mss"?"MSS":provider==="youtube"?"YouTube":provider==="plexamp"?"Plexamp":MUSIC_PROVIDER_NAMES[provider]}</span></button>)}<button type="button" aria-label="Bandcamp" aria-pressed={bandcampSelected} title="Bandcamp · bêta" onClick={()=>{selectBandcampSurface("dock",true);setBandcampDockOpen(route);}} style={{padding:7,borderRadius:12,background:bandcampSelected?`${accent}15`:"transparent",border:`1px solid ${bandcampSelected?accent:"transparent"}`}}><MusicProviderIcon provider="bandcamp-pilot"/><span>Bandcamp</span></button></div>}
+      {musicPanelOpen&&<NativeMusicConnectPanel music={nativeMusic} L={L} onOpenYouTube={openNativeYouTube} nativeYoutubeMode={nativeYoutubeMode} setNativeYoutubeMode={setNativeYoutubeMode}/>}
+       {musicPanelOpen&&nativePlaying&&<small role="status">{L("Lecture externe active : arrête-la dans ton application musicale avant de lancer une autre source MSS.","External playback active: stop it in your music app before playing another MSS source.","Reproducción externa activa: detenla en tu app antes de iniciar otra fuente MSS.")}</small>}
+       {musicPanelOpen&&bandcampSelected&&<BandcampPilot/>}
+      {musicPanelOpen&&!bandcampSelected&&selectedProvider&&selectedProvider!=='mss'&&<MusicAccountPlaylists compact key={selectedProvider} provider={selectedProvider} selectedUrl={prefs.musicProvider===selectedProvider?prefs.externalPlaylists[selectedProvider]:undefined} onSelect={url=>{const parsed=parseMusicPlaylist(selectedProvider,url);if(!parsed)return;if(selectedProvider==="youtube"&&nativeYoutubeReady){const id=new URL(parsed.url).searchParams.get("list");if(!id)return;setPlayerEngaged(false);suspendMssMusic();suspendNavigationMusicForExternal();updateAudioPreferences({musicProvider:"youtube",navigationMusicEnabled:false,externalPlaylists:{...getAudioPreferences().externalPlaylists,youtube:parsed.url}});void nativeMusic.openYouTubeMusic(id);return;}if(nativePlaying)return;if(parsed){if(getAudioPreferences().musicProvider==="mss")resumeAmbientRef.current=getAudioPreferences().navigationMusicEnabled;suspendMssMusic();setMuted(false);setPlayerEngaged(true);updateAudioPreferences({masterEnabled:true,musicProvider:selectedProvider,navigationMusicEnabled:false,externalPlaylists:{...getAudioPreferences().externalPlaylists,[selectedProvider]:parsed.url}});}}} onDisconnect={()=>{const current=getAudioPreferences();const externalPlaylists={...current.externalPlaylists};delete externalPlaylists[selectedProvider];updateAudioPreferences({externalPlaylists,...(current.musicProvider===selectedProvider?{musicProvider:'mss' as const}:{})});}}/>}
       {musicPanelOpen&&prefs.musicProvider==='youtube'&&showExternal&&<small style={{opacity:.75}}>{compactPhone?L('Sur téléphone, réduire suspend la lecture YouTube. Rouvre le lecteur depuis la topnav pour reprendre, ou écoute dans YouTube Music.','On phones, minimizing suspends YouTube playback. Reopen the player from the top bar to resume, or listen in YouTube Music.','En el móvil, minimizar suspende YouTube. Abre el reproductor desde la barra superior o escucha en YouTube Music.'):L('Réduire conserve la vidéo YouTube visible. Masquer la vidéo suspend la lecture.','Minimizing keeps the YouTube video visible. Hiding the video suspends playback.','Minimizar mantiene el vídeo de YouTube visible. Ocultarlo suspende la reproducción.')}</small>}
       {musicPanelOpen&&!bandcampSelected&&selectedProvider===prefs.musicProvider&&selectedProvider!=='mss'&&authorizedExternal&&!audioOn&&!showExternal&&<small role="status">{L('Son général désactivé : réactive le son pour afficher le lecteur.','Sound off: enable sound to display the player.','Sonido desactivado: activa el sonido para mostrar el reproductor.')}</small>}
       {musicPanelOpen&&<small className="mss-music-revision" style={{display:"block",textAlign:"right",opacity:.65,fontSize:10,marginTop:4}}>MSS Music · {MUSIC_DOCK_VERSION_LABEL}</small>}

@@ -28,6 +28,7 @@
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <package android:name="com.google.android.apps.youtube.music" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -110,6 +111,9 @@
             android:foregroundServiceType="location"
             android:stopWithTask="false" />
 
+        <service android:name=".MusicConnectListenerService" android:label="MSS Music Connect" android:exported="false" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
         <service android:name=".MatchBridgeCaptureService" android:exported="false"
             android:foregroundServiceType="mediaProjection" android:stopWithTask="true" />
 

@@ -33,5 +33,6 @@ const p14Checks = [
   [read('src/lib/externalMusic.ts'), /MUSIC_PROVIDERS: MusicProvider\[\]=\['mss','youtube','deezer','plexamp'\]/, 'retired TIDAL must remain absent'],
 ];
 checks.push(...p14Checks);
+checks.push([nav,/authorizedExternal && !nativePlaying/,'native music must exclude embedded playback'],[nav,/useNativeMusicConnect\(musicUiAllowed\)/,'native music bridge missing'],[nav,/nativeTrack \|\|/,'native track must appear in topnav'],[read('android/app/src/main/AndroidManifest.xml'),/\.MusicConnectListenerService[\s\S]*BIND_NOTIFICATION_LISTENER_SERVICE/,'native permission service missing']);
 for (const [source, pattern, message] of checks) assert.match(source, pattern, 'MSS Music regression: ' + message);
 console.log('MSS MUSIC GUARD OK — independent ambience, account memory and centered player');
