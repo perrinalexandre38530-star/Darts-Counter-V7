@@ -130,7 +130,7 @@ export async function plexLibrary(token:string) {
       try {
         let playlists:PlexPlaylist[]=[];let success=false;let lastError:unknown;
         for(const path of ['/playlists?type=15&playlistType=audio','/playlists?playlistType=audio','/playlists']){
-          try{playlists=await readPlaylists(source,path);success=true;if(playlists.length)break;}catch(e){lastError=e;if([401,403].includes((e as any)?.status)||!Number.isInteger((e as any)?.status))throw e;}
+          try{playlists=await readPlaylists(source,path);success=true;if(playlists.length)break;}catch(e){lastError=e;if([401,403].includes((e as any)?.status)||e instanceof TypeError||['AbortError','TimeoutError'].includes((e as any)?.name))throw e;}
         }
         if(!success)throw lastError||new Error('Playlists Plex indisponibles.');
         if(playlists.length)return {source,playlists,info:{id,name,count:playlists.length,status:'ready' as const},diagnostic:`${name} : ${playlists.length} playlist(s) musicale(s)`};
