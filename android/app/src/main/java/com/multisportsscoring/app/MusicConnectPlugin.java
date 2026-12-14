@@ -9,6 +9,7 @@ import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.Settings;
 import android.util.Base64;
 import com.getcapacitor.JSObject;
@@ -25,7 +26,10 @@ public final class MusicConnectPlugin extends Plugin {
     private boolean enabled(){return getContext().getSharedPreferences("mss_music_connect",Context.MODE_PRIVATE).getBoolean("enabled",false);}
     private boolean granted(){
         NotificationManager m=getContext().getSystemService(NotificationManager.class);
-        return m!=null&&m.isNotificationListenerAccessGranted(listener());
+        if(Build.VERSION.SDK_INT>=28)return m!=null&&m.isNotificationListenerAccessGranted(listener());
+        String raw=Settings.Secure.getString(getContext().getContentResolver(),"enabled_notification_listeners");
+        if(raw!=null)for(String entry:raw.split(":"))if(listener().equals(ComponentName.unflattenFromString(entry)))return true;
+        return false;
     }
     private static String source(String p){
         switch(p){
@@ -73,7 +77,6 @@ public final class MusicConnectPlugin extends Plugin {
         JSObject r=new JSObject();r.put("enabled",on);call.resolve(r);
     }
     @PluginMethod public void openPermissionSettings(PluginCall call){
-        if(!enabled()){call.reject("Music Connect disabled");return;}
         try{getActivity().startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));call.resolve();}
         catch(RuntimeException e){call.reject("Settings unavailable");}
     }

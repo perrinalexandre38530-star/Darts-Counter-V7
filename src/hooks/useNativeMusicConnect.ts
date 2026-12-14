@@ -42,7 +42,7 @@ export function useNativeMusicConnect(active:boolean){
     finally{action.current=false;if(alive.current){setBusy(false);void refresh();}}
   };
   return {...snapshot,available,error,busy,
-    enable:async(next:boolean)=>{if(await act(()=>bridge.setEnabled({enabled:next}),"toggle")&&alive.current)setSnapshot(old=>next?{...old,enabled:true}:empty);},
+    enable:async(next:boolean)=>{if(await act(()=>bridge.setEnabled({enabled:next}),"toggle")&&alive.current)setSnapshot(old=>next?{...old,enabled:true}:{...empty,permission:old.permission});},
     permissionSettings:()=>act(()=>bridge.openPermissionSettings(),"permission"),
     openYouTubeMusic:(playlistId:string)=>act(()=>bridge.openYouTubeMusic({playlistId}),"youtube")
   };
