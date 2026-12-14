@@ -1,4 +1,5 @@
 import React from 'react';
+import MusicProviderIcon from './MusicProviderIcon';
 import { BANDCAMP_FAN_SETTINGS } from '../../lib/bandcampPilot';
 import {getBandcampSession,subscribeBandcampSession,editBandcampDraft,disconnectBandcamp,cancelBandcampRequest,connectBandcampSession,openBandcampPlaylist,backBandcamp,searchBandcamp,pageBandcamp} from '../../lib/bandcampSession';
 import { useLang } from '../../contexts/LangContext';
@@ -19,7 +20,7 @@ export default function BandcampPilot(){
   const filtered=(playlists||[]).filter(p=>p.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   const items=tracks!==null?tracks.length:filtered.length;const pages=Math.max(1,Math.ceil(items/12));const current=Math.min(page,pages-1);
   return <section className="mss-bandcamp-pilot" data-mss-bandcamp-revision="P16.2" style={{display:'grid',gap:9,padding:12,border:'1px solid #629aa855',borderRadius:14,minWidth:0}}>
-    <div style={{display:'flex',alignItems:'center',gap:9}}><span aria-hidden="true" style={{background:'#629aa8',width:28,height:19,transform:'skewX(-19deg)',borderRadius:2,flexShrink:0}}/><div style={{flex:1,minWidth:0}}><strong style={{color:'#9dd9e7'}}>Bandcamp</strong><small style={{display:'block',opacity:.8}}>{L('Bêta · test de connexion et playlists','Beta · connection and playlist test','Beta · prueba de conexión y listas')}</small></div></div>
+    <div style={{display:'flex',alignItems:'center',gap:9}}><MusicProviderIcon provider="bandcamp-pilot" size={32}/><div style={{flex:1,minWidth:0}}><strong style={{color:'#9dd9e7'}}>Bandcamp</strong><small style={{display:'block',opacity:.8}}>{L('Bêta · test de connexion et playlists','Beta · connection and playlist test','Beta · prueba de conexión y listas')}</small></div></div>
     {playlists===null?<>
       <small>{L('Utilise les identifiants Subsonic dédiés générés dans les réglages Bandcamp, pas ton mot de passe principal. Le mot de passe reste en mémoire ; seul l’identifiant est restauré après un rechargement complet.','Use dedicated Subsonic credentials from Bandcamp settings, not your main password. The password stays in memory; only the username is restored after a full reload.','Usa las credenciales Subsonic específicas de Bandcamp, no tu contraseña principal. La contraseña queda en memoria; tras recargar solo se restaura el usuario.')}</small>
       <a href={BANDCAMP_FAN_SETTINGS} target="_blank" rel="noopener noreferrer" style={{color:'#9dd9e7',fontSize:12}}>{L('Ouvrir les réglages Bandcamp ↗','Open Bandcamp settings ↗','Abrir ajustes de Bandcamp ↗')}</a>
