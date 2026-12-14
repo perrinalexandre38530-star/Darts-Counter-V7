@@ -19,7 +19,13 @@ const checks = [
 ];
 const p14Checks = [
   [top, /mss-top-track/, 'compact centered launcher is missing'],
-  [top, /className="mss-control-center" hidden=\{!open\}/, 'stable player container is missing'],
+  [top, /hidden=\{!open&&!compactVideo\}/, 'stable player container is missing'],
+  [nav, /const panelVisible=\(musicPanelOpen\|\|compactVideo\)&&musicPageVisible/, 'YouTube must remain visible and suspend when hidden'],
+  [css, /\.mss-control-center\.is-video-dock/, 'visible desktop mini-video layout missing'],
+  [nav, /const compactVideo=[^;]+&&!compactPhone;/, 'phone must not display a reduced video dock'],
+  [nav, /pointer: coarse\) and \(max-height: 600px\)/, 'phone landscape detection missing'], 
+  [nav, /<MusicProviderIcon provider="bandcamp-pilot"\/>/, 'recognizable Bandcamp icon missing'],
+  [nav, /musicPanelOpen&&bandcampSelected&&<BandcampPilot\/>/, 'Bandcamp topnav missing'],
   [nav, /videoAllowed=\{panelVisible\}/, 'YouTube visibility gate is missing'],
   [nav, /const showExternal = musicUiAllowed && playerEngaged && authorizedExternal/, 'persistent navigation playback is missing'],
   [nav, /volume=\{muted\|\|externalMuted\?0:externalVolume\}/, 'master mute must preserve Plex position'],

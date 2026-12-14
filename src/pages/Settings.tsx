@@ -71,6 +71,7 @@ import { useSport } from "../contexts/SportContext";
 import MonetizationSettingsPanel from "../monetization/MonetizationSettingsPanel";
 import AwenaSettingsSection from "../awena/components/AwenaSettingsSection";
 import AudioSettingsPanel from "../components/settings/AudioSettingsPanel";
+import {getBandcampSession,selectBandcampSurface,subscribeBandcampSession} from "../lib/bandcampSession";
 import ContentPacksSettingsPanel from "../components/settings/ContentPacksSettingsPanel";
 import ThemeRealPagePreview from "../components/settings/ThemeRealPagePreview";
 import AccountSyncDiagnosticsPanel from "../components/settings/AccountSyncDiagnosticsPanel";
@@ -4810,10 +4811,11 @@ export function Settings({ go, params }: Props) {
 
   const validSettingsTabs: SettingsTab[] = ["menu", "sync", "account", "advertising", "shop", "privacy", "theme", "lang", "audio", "contentPacks", "display", "general", "sport", "castViewer", "developer", "awena"];
   const validAccountPages: AccountPage[] = ["account_menu", "account_storage", "account_notifications", "account_danger"];
-  const initialSettingsTab = validSettingsTabs.includes(String(params?.settingsTab || "") as SettingsTab)
-    ? (String(params?.settingsTab) as SettingsTab)
-    : "menu";
+  const requestedSettingsTab=String(params?.settingsTab||"") as SettingsTab;
+  const initialSettingsTab=getBandcampSession().settingsSelected&&(!requestedSettingsTab||requestedSettingsTab==="menu"||requestedSettingsTab==="audio")?"audio":validSettingsTabs.includes(requestedSettingsTab)?requestedSettingsTab:"menu";
   const [tab, setTab] = React.useState<SettingsTab>(initialSettingsTab);
+  const restoreBandcampTab=React.useSyncExternalStore(subscribeBandcampSession,()=>getBandcampSession().settingsSelected,()=>false);
+  React.useLayoutEffect(()=>{if(restoreBandcampTab&&(!requestedSettingsTab||requestedSettingsTab==="menu"||requestedSettingsTab==="audio"))setTab(current=>current==="menu"?"audio":current);},[restoreBandcampTab,requestedSettingsTab]);
   // Conserve la position parcourue dans le carrousel LANGUES même si Settings se
   // rerend pendant le chargement des traductions. Sans cela, le sous-composant
   // LangSection est remonté et se recentre sur la langue déjà sélectionnée.
@@ -4847,7 +4849,7 @@ export function Settings({ go, params }: Props) {
 
   React.useEffect(() => {
     const requestedTab = String(params?.settingsTab || "") as SettingsTab;
-    if (validSettingsTabs.includes(requestedTab)) setTab(requestedTab);
+    if (validSettingsTabs.includes(requestedTab)) {if(requestedTab==="menu"&&getBandcampSession().settingsSelected)setTab("audio");else{if(requestedTab!=="audio")selectBandcampSurface("settings",false);setTab(requestedTab);}}
     const requestedAccountPage = String(params?.accountPage || "") as AccountPage;
     if (validAccountPages.includes(requestedAccountPage)) setAccountPage(requestedAccountPage);
   }, [params?.settingsTab, params?.accountPage]);
@@ -5276,9 +5278,7 @@ export function Settings({ go, params }: Props) {
   }
 
 
-  function StartupIntroSection() {
-    return <AudioSettingsPanel />;
-  }
+
 
   function GeneralSection() {
     return (
@@ -6462,6 +6462,7 @@ export function Settings({ go, params }: Props) {
     if (tab === "theme" && themeBackActionRef.current?.()) {
       return;
     }
+    if(tab==="audio")selectBandcampSurface("settings",false);
     setTab("menu");
   };
 
@@ -6662,7 +6663,7 @@ export function Settings({ go, params }: Props) {
             applyLanguage={applyLanguage}
           />
         )}
-        {tab === "audio" && <StartupIntroSection />}
+        {tab === "audio" && <AudioSettingsPanel />}
         {tab === "contentPacks" && <ContentPacksSettingsPanel />}
         {tab === "display" && <DisplaySleepSettingsSection />}
         {tab === "sport" && <SportSection />}
