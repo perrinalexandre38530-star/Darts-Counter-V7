@@ -45,7 +45,7 @@ export async function plexGrant() {
     while(Date.now()<deadline) {
       const status=await request('https://plex.tv/api/v2/pins/'+pin.id+'?'+new URLSearchParams({code:String(pin.code)}));
       if(status.authToken) return {accessToken:String(status.authToken),expiresAt:Number.MAX_SAFE_INTEGER};
-      await new Promise(resolve=>setTimeout(resolve,1500));
+      await new Promise(resolve=>setTimeout(resolve,1000));
     }
     throw new Error('Connexion Plex expirée.');
   } finally {try {popup.close();}catch {}}
@@ -120,6 +120,8 @@ export async function plexLibrary(token:string) {
     // Prefer direct/local connections, then remote, then relay. All candidates must be HTTPS plex.direct.
     const ordered=[...connections].sort((a,b)=>Number(truthy(a.relay))-Number(truthy(b.relay))||Number(truthy(b.local))-Number(truthy(a.local)));
     const candidates=[...new Set<string>(ordered.map((c:any)=>safePlexBase(c.uri)).filter(Boolean) as string[])];
+    // Cellular users generally cannot reach a LAN address. Keep relay as fallback.
+    if(typeof navigator!=='undefined'&&(navigator as any).connection?.type==='cellular'){const remote=new Set(ordered.filter((c:any)=>!truthy(c.local)&&!truthy(c.relay)).map((c:any)=>safePlexBase(c.uri)));candidates.sort((a,b)=>Number(remote.has(b))-Number(remote.has(a)));}
     const serverToken=typeof r.accessToken==='string'?r.accessToken.trim():'';
     let issue=!serverToken?'autorisation serveur absente':'aucune adresse HTTPS plex.direct';let empty:{source:PlexSource;playlists:PlexPlaylist[]}|undefined;
     // Never substitute the Plex account (or administrator) token for a missing server grant.
@@ -128,7 +130,7 @@ export async function plexLibrary(token:string) {
       try {
         let playlists:PlexPlaylist[]=[];let success=false;let lastError:unknown;
         for(const path of ['/playlists?type=15&playlistType=audio','/playlists?playlistType=audio','/playlists']){
-          try{playlists=await readPlaylists(source,path);success=true;if(playlists.length)break;}catch(e){lastError=e;if([401,403].includes((e as any)?.status))throw e;}
+          try{playlists=await readPlaylists(source,path);success=true;if(playlists.length)break;}catch(e){lastError=e;if([401,403].includes((e as any)?.status)||e instanceof TypeError||['AbortError','TimeoutError'].includes((e as any)?.name))throw e;}
         }
         if(!success)throw lastError||new Error('Playlists Plex indisponibles.');
         if(playlists.length)return {source,playlists,info:{id,name,count:playlists.length,status:'ready' as const},diagnostic:`${name} : ${playlists.length} playlist(s) musicale(s)`};

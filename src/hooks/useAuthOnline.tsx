@@ -14,6 +14,7 @@
 // ============================================================
 
 import * as React from "react";
+import {clearBandcampSession,syncBandcampOwner} from "../lib/bandcampSession";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase, isSupabaseRestCircuitOpen, isSupabaseTransientUnavailableError } from "../lib/supabaseClient";
 import { setStorageUser } from "../lib/storage";
@@ -829,6 +830,7 @@ function SessionExpiredFloatingCard({
 
 export function AuthOnlineProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = React.useState<AuthState>(initial);
+  React.useLayoutEffect(()=>{syncBandcampOwner({ready:state.ready,status:state.status,userId:state.user?.id??null});},[state.ready,state.status,state.user?.id]);
   const lastNasAuthAttemptRef = React.useRef(0);
   const authChangeInFlightRef = React.useRef(false);
   const lastProfileHydrationRef = React.useRef(new Map<string, number>());
@@ -1305,6 +1307,7 @@ export function AuthOnlineProvider({ children }: { children: React.ReactNode }) 
     // Ainsi une API lente/hors-ligne ou un listener Supabase retardé ne peut plus
     // maintenir/restaurer artificiellement l'utilisateur dans l'application.
     markExplicitLogout();
+    clearBandcampSession();
     setIncrementalJournalAccount(null);
     try { delete (window as any).__dc_primary_auth_user_id; } catch {}
     lastSignedInSessionRef.current = null;
@@ -1347,6 +1350,7 @@ export function AuthOnlineProvider({ children }: { children: React.ReactNode }) 
 
 
   const deleteAccount = React.useCallback(async () => {
+    clearBandcampSession();
     try {
       await (onlineApi as any).deleteAccount?.();
     } catch (e) {

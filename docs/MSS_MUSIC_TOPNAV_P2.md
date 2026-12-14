@@ -1,0 +1,5 @@
+# TOPNAV P2 + Bandcamp P16.2
+Branch-only preview. Retains the latest topnav from main. YouTube metadata remains in the header; the official visible mini video is kept at least 200×200 CSS px. Its close button hides the video and suspends playback. No audio-only/background YouTube workaround. Plex skips repeated endpoint fallbacks when the same server address fails at network level, prefers remote direct addresses when cellular is reported, and polls PIN authorization at 1s. Bandcamp session/draft and selector shared across settings and topnav; password never persisted. Bandcamp audio remains disabled. No OAuth, Wrangler, production deployment, or backup configuration changes.
+
+## P3
+Phone portrait and landscape: no reduced YouTube video overlay; retain last artist/title in topnav, suspend video when hidden in accordance with YouTube rules. Desktop visible mini-player unchanged. Plex remains mounted. Bandcamp now uses the official fan app icon with offline fallback and visible label in the global provider bar, same shared component in AUDIO settings. No OAuth or production changes.
