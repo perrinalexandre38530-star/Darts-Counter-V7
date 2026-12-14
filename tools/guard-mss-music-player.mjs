@@ -26,7 +26,7 @@ const p14Checks = [
   [nav, /const compactVideo=[^;]+&&headerVideoPosition\?\.mode==="video";/, 'video dock requires real header clearance'],
   [nav, /useYoutubeHeaderDock\(route,/, 'responsive header geometry missing'], 
   [nav, /<MusicProviderIcon provider="bandcamp-pilot"\/>/, 'recognizable Bandcamp icon missing'],
-  [nav, /musicPanelOpen&&bandcampSelected&&<BandcampPilot\/>/, 'Bandcamp topnav missing'],
+  [nav, /musicPanelOpen&&bandcampSelected&&<BandcampPilot\b/, 'Bandcamp topnav missing'],
   [nav, /videoAllowed=\{panelVisible\}/, 'YouTube visibility gate is missing'],
   [nav, /const showExternal = musicUiAllowed && playerEngaged && authorizedExternal/, 'persistent navigation playback is missing'],
   [nav, /volume=\{muted\|\|externalMuted\?0:externalVolume\}/, 'master mute must preserve Plex position'],

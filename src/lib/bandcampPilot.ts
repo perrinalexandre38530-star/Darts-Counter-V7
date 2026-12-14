@@ -3,7 +3,7 @@ export const BANDCAMP_RELAY_PATH = '/api/music/bandcamp';
 export const BANDCAMP_FAN_SETTINGS = 'https://bandcamp.com/settings?pane=fan';
 export type BandcampCredentials = { username: string; password: string };
 export type BandcampPlaylist = { id: string; name: string; trackCount?: number };
-export type BandcampTrack = { id: string; title: string; artist: string; album: string; duration?: number };
+export type BandcampTrack = { id: string; title: string; artist: string; album: string; duration?: number; coverArt?: string };
 // Subsonic v1.13+ requires MD5(password + random salt), not a password in the URL.
 // This is protocol compatibility only; MD5 must not be used for password storage.
 export function subsonicMD5(text: string): string {
@@ -109,7 +109,7 @@ export async function bandcampPlaylistTracks(credentials:BandcampCredentials,id:
   if(!id||id.length>512)throw new Error('Playlist invalide.');
   const root=await request('getPlaylist',credentials,signal,id);
   const playlist=rows(root.playlist)[0];if(!playlist)throw new Error('Bandcamp ne renvoie pas le contenu de cette playlist.');
-  return rows(playlist.entry).flatMap(p=>{const id=scalar(p.id);return id?[{id,title:scalar(p.title)||id,artist:scalar(p.artist),album:scalar(p.album),duration:count(p.duration)}]:[];});
+  return rows(playlist.entry).flatMap(p=>{const id=scalar(p.id);return id?[{id,title:scalar(p.title)||id,artist:scalar(p.artist),album:scalar(p.album),duration:count(p.duration),...(scalar(p.coverArt)&&scalar(p.coverArt).length<=512?{coverArt:scalar(p.coverArt)}:{})}]:[];});
 }
 
 export type BandcampArtist={id:string;name:string;albumCount?:number};
@@ -130,5 +130,5 @@ export async function bandcampArtistAlbums(credentials:BandcampCredentials,id:st
 export async function bandcampAlbumTracks(credentials:BandcampCredentials,id:string,signal:AbortSignal):Promise<BandcampTrack[]>{
   const root=await request('getAlbum',credentials,signal,id);
   const album=rows(root.album)[0];if(!album)throw new Error('Bandcamp ne renvoie pas le contenu de cet album.');
-  return rows(album.song).flatMap(p=>{const id=scalar(p.id);return id?[{id,title:scalar(p.title)||id,artist:scalar(p.artist)||scalar(album.artist),album:scalar(p.album)||scalar(album.name),duration:count(p.duration)}]:[];});
+  return rows(album.song).flatMap(p=>{const id=scalar(p.id);return id?[{id,title:scalar(p.title)||id,artist:scalar(p.artist)||scalar(album.artist),album:scalar(p.album)||scalar(album.name),duration:count(p.duration),...(scalar(p.coverArt)&&scalar(p.coverArt).length<=512?{coverArt:scalar(p.coverArt)}:{})}]:[];});
 }

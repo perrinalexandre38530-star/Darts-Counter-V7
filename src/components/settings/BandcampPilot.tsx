@@ -8,7 +8,7 @@ import { useAuthOnline } from '../../hooks/useAuthOnline';
 import MusicDockIcon from './MusicDockIcon';
 
 // Isolated beta: only discovery, no active audio source and no persistent credentials.
-export default function BandcampPilot(){
+export default function BandcampPilot({onPlay}:{onPlay?:(index:number)=>void}={}){
   const auth=useAuthOnline();const {lang}=useLang();
   const L=(fr:string,en:string,es:string)=>pickLegacyLocalizedText(lang,fr,en,es);
   const {username,password,accountName,playlists,tracks,selected,busy,error,query,page,artists,albums,artistId,view,artistError,playlistError}=React.useSyncExternalStore(subscribeBandcampSession,getBandcampSession,getBandcampSession);
@@ -22,7 +22,7 @@ export default function BandcampPilot(){
   const visibleError=view==='artists'?artistError:playlistError;
   const listLabel=view==='playlists'?L('Mes playlists','My playlists','Mis listas'):artistId?L('Albums','Albums','Álbumes'):L('Ma collection','My collection','Mi colección');
   const items=tracks!==null?tracks.length:filtered.length;const pages=Math.max(1,Math.ceil(items/12));const current=Math.min(page,pages-1);
-  return <section className="mss-bandcamp-pilot" data-mss-bandcamp-revision="P16.4" style={{display:'grid',gap:9,padding:12,border:'1px solid #629aa855',borderRadius:14,minWidth:0}}>
+  return <section className="mss-bandcamp-pilot" data-mss-bandcamp-revision="P16.5" style={{display:'grid',gap:9,padding:12,border:'1px solid #629aa855',borderRadius:14,minWidth:0}}>
     <div style={{display:'flex',alignItems:'center',gap:9}}><MusicProviderIcon provider="bandcamp-pilot" size={32}/><div style={{flex:1,minWidth:0}}><strong style={{color:'#9dd9e7'}}>Bandcamp</strong><small style={{display:'block',opacity:.8}}>{L('Bêta · collection et playlists','Beta · collection and playlists','Beta · colección y listas')}</small></div></div>
     {!accountName?<>
       <small>{L('Utilise les identifiants Subsonic dédiés générés dans les réglages Bandcamp, pas ton mot de passe principal. Le mot de passe reste en mémoire ; seul l’identifiant est restauré après un rechargement complet.','Use dedicated Subsonic credentials from Bandcamp settings, not your main password. The password stays in memory; only the username is restored after a full reload.','Usa las credenciales Subsonic específicas de Bandcamp, no tu contraseña principal. La contraseña queda en memoria; tras recargar solo se restaura el usuario.')}</small>
@@ -45,7 +45,8 @@ export default function BandcampPilot(){
       {!selected&&<input style={field} value={query} onChange={e=>searchBandcamp(e.target.value)} placeholder={L('Rechercher…','Search…','Buscar…')} aria-label={L('Rechercher','Search','Buscar')}/>}
       {!!busy&&<small role="status">{L('Chargement Bandcamp…','Loading Bandcamp…','Cargando Bandcamp…')}</small>}
       {!selected&&filtered.slice(current*12,current*12+12).map(p=><button type="button" key={p.id} style={{...action,display:'flex',gap:8,alignItems:'center',textAlign:'left'}} onClick={()=>void (view==='artists'&&!artistId?openBandcampArtist(p.id):open(p.id))} disabled={!!busy}><MusicDockIcon name="queue" size={19}/><span style={{flex:1,overflowWrap:'anywhere'}}>{p.name}{'artist' in p&&p.artist?<small style={{display:'block',opacity:.75}}>{p.artist}</small>:null}</span><small>{'albumCount' in p?p.albumCount:'trackCount' in p?p.trackCount:''}</small><span>›</span></button>)}
-      {tracks?.slice(current*12,current*12+12).map((t,i)=><div key={`${t.id}:${i}`} style={{...field,display:'grid',gap:3}}><b>{t.title}</b><small style={{opacity:.75}}>{[t.artist,t.album].filter(Boolean).join(' · ')}</small></div>)}
+      {tracks?.length&&onPlay?<button type="button" style={action} onClick={()=>onPlay(0)} disabled={!!busy}>▶ {L('Lire tous les titres','Play all tracks','Reproducir todas')}</button>:null}
+      {tracks?.slice(current*12,current*12+12).map((t,i)=><div key={`${t.id}:${i}`} style={{...field,display:'flex',gap:8,alignItems:'center'}}><span style={{flex:1,minWidth:0,overflowWrap:'anywhere'}}><b>{t.title}</b><small style={{opacity:.75,display:'block'}}>{[t.artist,t.album].filter(Boolean).join(' · ')}</small></span>{onPlay&&<button type="button" style={{...action,width:'auto'}} disabled={!!busy} aria-label={`${L('Lire','Play','Reproducir')} ${t.title}`} onClick={()=>onPlay(current*12+i)}><MusicDockIcon name="play"/></button>}</div>)}
       {!busy&&!selected&&!artistId&&visibleError&&<small role="alert" style={{color:'#ff9d9d'}}>{visibleError}</small>}
       {!busy&&!selected&&!artistId&&entries===null&&!visibleError&&<small>{L('Liste non chargée. Utilise Actualiser.','List not loaded. Use Refresh.','Lista sin cargar. Usa Actualizar.')}</small>}
       {!busy&&!error&&((tracks!==null&&tracks.length===0)||(!selected&&entries!==null&&filtered.length===0))&&<small>{query?L('Aucun résultat pour cette recherche.','No search results.','Sin resultados.'):view==='playlists'&&!selected?L('Aucune playlist renvoyée. Consulte aussi ta collection.','No playlists returned. Check your collection too.','No se devolvieron listas. Consulta tu colección.'):view==='artists'&&!artistId?L('Aucun artiste renvoyé. Vérifie les achats dans ta collection Bandcamp.','No artists returned. Check purchases in your Bandcamp collection.','No se devolvieron artistas. Revisa las compras de tu colección.'):L('Aucun titre ou album renvoyé.','No tracks or albums returned.','No se devolvieron pistas ni álbumes.')}</small>}
@@ -53,6 +54,6 @@ export default function BandcampPilot(){
     </>}
     {busy&&<button type="button" style={action} onClick={cancelBandcampRequest}>{L('Annuler','Cancel','Cancelar')}</button>}
     {error&&<small role="alert" style={{color:'#ff9d9d'}}>{error}</small>}
-    <small style={{opacity:.72}}>{L('Lecture audio non activée dans cette bêta MSS. Aucun changement sur tes autres comptes.','Audio playback is not enabled in this MSS beta. Your other accounts are unchanged.','La reproducción de audio no está activada en esta beta MSS. Tus otras cuentas no cambian.')}</small>
+    <small style={{opacity:.72}}>{onPlay?L('Lecture directe de ta collection Bandcamp (bêta).','Direct playback of your Bandcamp collection (beta).','Reproducción directa de tu colección Bandcamp (beta).'):L('Pour écouter, ouvre Bandcamp dans le centre de contrôle.','To listen, open Bandcamp in the control center.','Para escuchar, abre Bandcamp en el centro de control.')}</small>
   </section>;
 }
