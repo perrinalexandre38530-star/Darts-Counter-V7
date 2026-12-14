@@ -1,4 +1,5 @@
-import { appendSession, newSessionId, restoreMissing, type Entry } from './journal';
+import { mergeJunior } from './merge';
+import { appendSession, newSessionId, type Entry } from './journal';
 import { readPreferences, writePreferences, readPin, makePin, verifyPin, validPin, PIN_KEY } from './parent';
 import { speakKids, stopVoice } from './voice';
 import React, { useState, useEffect, useRef } from 'react';
@@ -48,7 +49,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
     }catch{if(epoch===gateEpoch.current)setError(t('Protection locale indisponible sur cet appareil.','Local protection unavailable on this device.'));}finally{setBusy(false);}
   }
   function downloadJunior(){if(!unlocked)return;try{const url=URL.createObjectURL(new Blob([exportJunior(profiles)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='MSS-KIDS-backup.json';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setError(t('Export impossible.','Export failed.'));}}
-  async function restoreJunior(file:File){if(!unlocked)return;const epoch=gateEpoch.current;try{if(file.size>2000000)throw Error('File too large');const incoming=importJunior(await file.text());if(epoch!==gateEpoch.current)return;const local=latestProfiles.current;const next=restoreMissing(local,incoming);if(!window.confirm(t(`Ajouter ${next.length-local.length} profils manquants ? Les profils existants restent inchangés.`,`Add ${next.length-local.length} missing profiles? Existing profiles remain unchanged.`)))return;if(persist(next)){setId('');setReady(false);}}catch{if(epoch===gateEpoch.current)setError(t('Fichier Junior invalide. Aucune donnée remplacée.','Invalid Junior backup. No data replaced.'));}}
+  async function restoreJunior(file:File){if(!unlocked)return;const epoch=gateEpoch.current;try{if(file.size>2000000)throw Error('File too large');const incoming=importJunior(await file.text());if(epoch!==gateEpoch.current)return;const local=latestProfiles.current;const result=mergeJunior(local,incoming);const summary=t(`Ajouter ${result.added} profils, fusionner ${result.merged} profils et récupérer ${result.sessions} séances ?`,`Add ${result.added} profiles, merge ${result.merged} profiles and recover ${result.sessions} sessions?`);const warning=result.conflicts.length?t(`\nProfils incompatibles conservés sans changement : ${result.conflicts.join(', ')}.`,`\nConflicting profiles kept unchanged: ${result.conflicts.join(', ')}.`):'';if(!window.confirm(summary+warning))return;if(persist(result.profiles)){setId('');setReady(false);if(warning)setError(warning);}}catch{if(epoch===gateEpoch.current)setError(t('Fichier Junior invalide. Aucune donnée remplacée.','Invalid Junior backup. No data replaced.'));}}
   function preferences(next:typeof prefs){try{writePreferences(next);setPrefs(next);if(!next.voice)stopVoice();setError('');}catch{setError(t('Impossible de sauvegarder les réglages.','Could not save settings.'));}}
   const [name, setName] = useState('');
   const [level, setLevel] = useState<Level>('discovery');

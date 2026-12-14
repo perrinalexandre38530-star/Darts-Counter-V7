@@ -19,6 +19,6 @@ assert.match(nav,/audioRef.current.muted = true/);assert.match(nav,/registerMssA
 assert.match(nav,/React.useLayoutEffect\(\(\)=>\{\s*const owner=focusOwner.current;\s*if\(!showExternal\)return;\s*focusActiveRef.current=true;\s*claimExternalMusicFocus\(owner\)/);
 assert.match(nav,/releaseExternalMusicFocus\(owner\)/);assert.match(nav,/if\(!focusActiveRef.current\)return/);
 assert.match(preview,/registerMssAmbientStop/);assert.match(preview,/if \(isExternalMusicFocused\(\) \|\| !prefs.masterEnabled/);
-assert.match(nav,/mss-music-header-chip/);assert.doesNotMatch(nav,/mss-music-dock-heading/);assert.match(nav,/name="music"/);assert.match(nav,/name="volume"/);assert.match(nav,/volume=\{externalMuted\?0:externalVolume\}/);assert.match(nav,/muted=\{externalMuted\}/);
+assert.match(read("src/components/GlobalTopNav.tsx"),/mss-top-track/);assert.doesNotMatch(nav,/mss-music-dock-heading/);assert.match(nav,/name="music"/);assert.match(nav,/name="volume"/);assert.match(nav,/volume=\{muted\|\|externalMuted\?0:externalVolume\}/);assert.match(nav,/muted=\{muted\|\|externalMuted\}/);
 assert.match(yt,/p.setVolume\(/);assert.match(yt,/p.mute\(\);else p.unMute\(\)/);assert.match(yt,/minimized\?200:/);assert.match(yt,/minWidth:provider==='youtube'\?200/);assert.match(plex,/audio.current.volume/);assert.match(css,/grid-template-areas:'video actions'/);
 console.log('P11 OK — exclusive session focus, late-mounted ambience, independent volume/mute, compact dock contracts');

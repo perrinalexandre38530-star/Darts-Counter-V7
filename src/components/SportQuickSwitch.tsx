@@ -58,16 +58,17 @@ function readStoredSport(): QuickSportId {
   }
 }
 
-export default function SportQuickSwitch({ onAfterSwitch, collisionKey, landscapeHeaderDocked = false }: { onAfterSwitch?: () => void; collisionKey?: string | number | null; landscapeHeaderDocked?: boolean }) {
+export default function SportQuickSwitch({ onAfterSwitch, collisionKey, landscapeHeaderDocked = false, embeddedSize, beforeSwitch }: { embeddedSize?: number; beforeSwitch?: () => boolean; onAfterSwitch?: () => void; collisionKey?: string | number | null; landscapeHeaderDocked?: boolean }) {
   const sportApi = useSport() as any;
   const availableSports = React.useMemo(() => filterSportsForCurrentRuntime(SPORTS), []);
   const currentSport = normalizeSport(sportApi?.sport ?? readStoredSport());
   const currentIndex = Math.max(0, availableSports.findIndex((sport) => sport.id === currentSport));
   const current = availableSports[currentIndex] || availableSports[0] || SPORTS[0];
   const next = availableSports[(currentIndex + 1) % Math.max(1, availableSports.length)] || current;
-  const floating = useFloatingCornerAvoidance({ side: "right", size: 54, baseInset: 8, baseTop: 8, collisionKey });
+  const floating = useFloatingCornerAvoidance({ side: "right", size: 54, baseInset: 8, baseTop: 8, collisionKey, enabled: !embeddedSize });
 
   const switchSport = React.useCallback(() => {
+    if (beforeSwitch && !beforeSwitch()) return;
     const nextSport = next.id;
 
     try {
@@ -91,24 +92,24 @@ export default function SportQuickSwitch({ onAfterSwitch, collisionKey, landscap
     } catch {}
 
     onAfterSwitch?.();
-  }, [next.id, onAfterSwitch, sportApi]);
+  }, [next.id, onAfterSwitch, sportApi, beforeSwitch]);
 
   return (
     <button
       ref={floating.ref as any}
-      data-mss-floating-control="sport-switch"
-      data-mss-header-docked={landscapeHeaderDocked ? "1" : undefined}
+      data-mss-floating-control={embeddedSize ? undefined : "sport-switch"}
+      data-mss-header-docked={!embeddedSize && landscapeHeaderDocked ? "1" : undefined}
       type="button"
       onClick={switchSport}
       aria-label={`Sport actif : ${current.label}. Cliquer pour passer à ${next.label}.`}
       title={`Sport actif : ${current.label} → ${next.label}`}
       style={{
-        position: "fixed",
-        top: `calc(env(safe-area-inset-top, 0px) + ${floating.top}px)`,
-        right: `calc(env(safe-area-inset-right, 0px) + ${floating.inset}px)`,
-        zIndex: 80,
-        width: 54,
-        height: 54,
+        position: embeddedSize ? "relative" : "fixed",
+        top: embeddedSize ? undefined : `calc(env(safe-area-inset-top, 0px) + ${floating.top}px)`,
+        right: embeddedSize ? undefined : `calc(env(safe-area-inset-right, 0px) + ${floating.inset}px)`,
+        zIndex: embeddedSize ? undefined : 80,
+        width: embeddedSize || 54,
+        height: embeddedSize || 54,
         padding: 0,
         border: "none",
         borderRadius: 999,
@@ -126,8 +127,8 @@ export default function SportQuickSwitch({ onAfterSwitch, collisionKey, landscap
         alt=""
         aria-hidden="true"
         style={{
-          width: 52,
-          height: 52,
+          width: embeddedSize ? embeddedSize - 2 : 52,
+          height: embeddedSize ? embeddedSize - 2 : 52,
           objectFit: "contain",
           display: "block",
           filter: `drop-shadow(0 0 8px ${current.accent}AA) drop-shadow(0 0 14px rgba(0,0,0,0.75))`,

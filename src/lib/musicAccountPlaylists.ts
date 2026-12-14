@@ -185,9 +185,11 @@ export async function connectMusicAccount(provider: AccountProvider, accountOwne
   if(provider==='plexamp'){
     const existing=refresh?sessions.get(provider):undefined;
     const rootGrant=existing?.rootGrant||grant;
-    const profileList=await plexHomeProfiles(rootGrant.accessToken).then(profiles=>({profiles,profileWarning:undefined as string|undefined})).catch(()=>({profiles:existing?.account.profiles||[],profileWarning:'Profils Plex Home indisponibles. Le compte connecté reste utilisable.'}));
-    if(owner!==accountOwner||revisions.get(provider)!==revision)throw new Error('Connexion annulée.');
-    const plex=await plexLibrary(grant.accessToken).catch(()=>({name:existing?.account.name||'Plex',playlists:[] as AccountPlaylist[],sources:[] as PlexSource[],servers:[] as PlexServerInfo[],diagnostics:[] as string[],warning:'Compte Plex autorisé, mais la bibliothèque ne répond pas. Actualise ou change de profil.'}));
+    // Independent read-only operations: don't wait for Plex Home before discovering the library.
+    const [profileList,plex]=await Promise.all([
+      plexHomeProfiles(rootGrant.accessToken).then(profiles=>({profiles,profileWarning:undefined as string|undefined})).catch(()=>({profiles:existing?.account.profiles||[],profileWarning:'Profils Plex Home indisponibles. Le compte connecté reste utilisable.'})),
+      plexLibrary(grant.accessToken).catch(()=>({name:existing?.account.name||'Plex',playlists:[] as AccountPlaylist[],sources:[] as PlexSource[],servers:[] as PlexServerInfo[],diagnostics:[] as string[],warning:'Compte Plex autorisé, mais la bibliothèque ne répond pas. Actualise ou change de profil.'}))
+    ]);
     if(owner!==accountOwner||revisions.get(provider)!==revision)throw new Error('Connexion annulée.');
     const account:MusicAccount={name:existing?.account.activeProfile?existing.account.name:plex.name,playlists:plex.playlists,expiresAt:grant.expiresAt,warning:[plex.warning,profileList.profileWarning].filter(Boolean).join(' ')||undefined,diagnostics:plex.diagnostics,servers:plex.servers,profiles:profileList.profiles,activeProfile:existing?.account.activeProfile||undefined};
     saveSession(provider,{grant,rootGrant,account,sources:plex.sources});return account;

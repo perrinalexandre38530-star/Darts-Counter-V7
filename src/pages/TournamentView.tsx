@@ -6570,7 +6570,6 @@ async function createSyntheticHistoryForSimulation(args: any) {
             </div>
           </div>
         </div>
-        {!publicSpectator && <div className="mss-competition-music-dock" data-mss-music-dock="true"/>}
         <span className="mss-competition-header-updated">Mise à jour : {formatDate((tour as any)?.updatedAt || (tour as any)?.createdAt || Date.now())}</span>
 
       </header>

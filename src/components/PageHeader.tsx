@@ -204,7 +204,6 @@ export default function PageHeader(props: {
 
         <div style={{ display: "flex", justifyContent: "flex-end" }}>{right ?? null}</div>
       </div>
-      <div className="mss-global-music-slot" data-mss-page-music-dock="true"/>
     </div>
   );
 }

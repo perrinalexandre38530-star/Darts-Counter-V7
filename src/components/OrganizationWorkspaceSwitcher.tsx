@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import React from "react";
 import { useAuthOnline } from "../hooks/useAuthOnline";
 import { useTheme } from "../contexts/ThemeContext";
@@ -73,7 +74,10 @@ function OrganizationWorkspaceAvatar({
 export default function OrganizationWorkspaceSwitcher({
   go,
   currentTab,
+  embeddedSize, beforeSwitch,
 }: {
+  embeddedSize?: number;
+  beforeSwitch?: () => boolean;
   go?: (tab: any, params?: any) => void;
   currentTab?: string;
 }) {
@@ -86,7 +90,7 @@ export default function OrganizationWorkspaceSwitcher({
   const [organizations, setOrganizations] = React.useState<OrganizationRecord[]>(() => loadOrganizationLocalState(userId).organizations);
   const [workspace, setWorkspace] = React.useState<OrganizationWorkspace>(() => loadOrganizationWorkspace(userId));
   const [open, setOpen] = React.useState(false);
-  const floating = useFloatingCornerAvoidance({ side: "left", size: 54, baseInset: 8, baseTop: 8, collisionKey: currentTab });
+  const floating = useFloatingCornerAvoidance({ side: "left", size: 54, baseInset: 8, baseTop: 8, collisionKey: currentTab, enabled: !embeddedSize });
 
   const refresh = React.useCallback(async () => {
     const result = await listMyOrganizations(userId);
@@ -148,6 +152,7 @@ export default function OrganizationWorkspaceSwitcher({
   const activeLabel = active?.name || L("Espace personnel", "Personal space", "Espacio personal");
 
   const choosePersonal = () => {
+    if (beforeSwitch && !beforeSwitch()) return;
     clearOrganizationPlayContext();
     enterPersonalWorkspace(userId);
     setActiveOrganization(userId, null);
@@ -156,6 +161,7 @@ export default function OrganizationWorkspaceSwitcher({
     go?.("home", { workspaceKind: "personal" });
   };
   const chooseOrganization = (org: OrganizationRecord) => {
+    if (beforeSwitch && !beforeSwitch()) return;
     const venueContext = loadOrganizationPlayContext();
     if (venueContext && venueContext.organizationId !== org.id) clearOrganizationPlayContext();
     setActiveOrganization(userId, org.id);
@@ -175,19 +181,19 @@ export default function OrganizationWorkspaceSwitcher({
     <>
       <button
         ref={floating.ref as any}
-        data-mss-floating-control="workspace-switch"
-        data-mss-header-docked="1"
+        data-mss-floating-control={embeddedSize ? undefined : "workspace-switch"}
+        data-mss-header-docked={embeddedSize ? undefined : "1"}
         type="button"
         aria-label={`${L("Changer d’espace", "Switch workspace", "Cambiar espacio")} · ${activeLabel}`}
         title={`${activeLabel} · ${L("Changer d’espace", "Switch workspace", "Cambiar espacio")}`}
         onClick={() => setOpen((value) => !value)}
         style={{
-          position: "fixed",
-          top: `calc(env(safe-area-inset-top, 0px) + ${floating.top}px)`,
-          left: `calc(env(safe-area-inset-left, 0px) + ${floating.inset}px)`,
-          zIndex: 2000,
-          width: 54,
-          height: 54,
+          position: embeddedSize ? "relative" : "fixed",
+          top: embeddedSize ? undefined : `calc(env(safe-area-inset-top, 0px) + ${floating.top}px)`,
+          left: embeddedSize ? undefined : `calc(env(safe-area-inset-left, 0px) + ${floating.inset}px)`,
+          zIndex: embeddedSize ? undefined : 2000,
+          width: embeddedSize || 54,
+          height: embeddedSize || 54,
           padding: 2,
           borderRadius: 999,
           border: `1px solid ${active ? theme.primary : theme.borderSoft}`,
@@ -199,11 +205,11 @@ export default function OrganizationWorkspaceSwitcher({
           overflow: "visible",
         }}
       >
-        <span style={{ width: 48, height: 48, borderRadius: "50%", overflow: "hidden", display: "grid", placeItems: "center", background: "#050914" }}>
+        <span style={{ width: (embeddedSize || 54) - 6, height: (embeddedSize || 54) - 6, borderRadius: "50%", overflow: "hidden", display: "grid", placeItems: "center", background: "#050914" }}>
           {active ? (
-            <OrganizationWorkspaceAvatar organization={active} theme={theme} size={48} active />
+            <OrganizationWorkspaceAvatar organization={active} theme={theme} size={(embeddedSize || 54) - 6} active />
           ) : canonicalProfile ? (
-            <ProfileAvatar profile={canonicalProfile as any} size={48} showStars={false} preferProfileAvatarUrl />
+            <ProfileAvatar profile={canonicalProfile as any} size={(embeddedSize || 54) - 6} showStars={false} preferProfileAvatarUrl />
           ) : (
             <ResilientUserImage
               mediaKey={onlineAvatarMediaKey(userId || "account")}
@@ -223,8 +229,8 @@ export default function OrganizationWorkspaceSwitcher({
             position: "absolute",
             right: -4,
             bottom: -3,
-            minWidth: 20,
-            height: 20,
+            minWidth: embeddedSize && embeddedSize < 40 ? 14 : 20,
+            height: embeddedSize && embeddedSize < 40 ? 14 : 20,
             padding: "0 4px",
             borderRadius: 999,
             border: `2px solid rgba(5,9,16,.96)`,
@@ -242,17 +248,18 @@ export default function OrganizationWorkspaceSwitcher({
         </span>
       </button>
 
-      {open ? <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 2010, background: "rgba(0,0,0,.38)", backdropFilter: "blur(2px)" }} /> : null}
+      {open && createPortal(<>
+      {open ? <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: embeddedSize ? 30110 : 2010, background: "rgba(0,0,0,.38)", backdropFilter: "blur(2px)" }} /> : null}
       {open ? (
         <div
           data-mss-workspace-menu="1"
           style={{
             position: "fixed",
-            top: `calc(env(safe-area-inset-top, 0px) + ${floating.top + 62}px)`,
+            top: `calc(env(safe-area-inset-top, 0px) + ${embeddedSize ? 50 : floating.top + 62}px)`,
             left: "max(8px, env(safe-area-inset-left, 0px))",
-            zIndex: 2011,
+            zIndex: embeddedSize ? 30111 : 2011,
             width: "min(92vw, 430px)",
-            maxHeight: `calc(100dvh - ${floating.top + 82}px - env(safe-area-inset-bottom, 0px))`,
+            maxHeight: `calc(100dvh - ${embeddedSize ? 70 : floating.top + 82}px - env(safe-area-inset-bottom, 0px))`,
             overflowY: "auto",
             borderRadius: 18,
             border: `1px solid ${theme.borderSoft}`,
@@ -297,9 +304,10 @@ export default function OrganizationWorkspaceSwitcher({
               );
             })}
           </div>
-          <button type="button" onClick={() => { setOpen(false); go?.("organizations", { fromWorkspace: true }); }} style={{ width: "100%", marginTop: 7, minHeight: 38, borderRadius: 11, border: `1px dashed ${theme.borderSoft}`, background: "transparent", color: theme.primary, fontWeight: 900, fontSize: 9, cursor: "pointer" }}>+ {L("GÉRER / AJOUTER UNE ORGANISATION", "MANAGE / ADD AN ORGANIZATION", "GESTIONAR / AÑADIR UNA ORGANIZACIÓN")}</button>
+          <button type="button" onClick={() => { if (beforeSwitch && !beforeSwitch()) return; setOpen(false); go?.("organizations", { fromWorkspace: true }); }} style={{ width: "100%", marginTop: 7, minHeight: 38, borderRadius: 11, border: `1px dashed ${theme.borderSoft}`, background: "transparent", color: theme.primary, fontWeight: 900, fontSize: 9, cursor: "pointer" }}>+ {L("GÉRER / AJOUTER UNE ORGANISATION", "MANAGE / ADD AN ORGANIZATION", "GESTIONAR / AÑADIR UNA ORGANIZACIÓN")}</button>
         </div>
       ) : null}
+      </>, document.body)}
     </>
   );
 }

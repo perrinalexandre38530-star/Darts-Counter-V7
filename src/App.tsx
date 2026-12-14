@@ -8227,20 +8227,6 @@ case "babyfoot_team_edit":
 
 
 
-  // ✅ SportQuickSwitch: affichage STRICTEMENT limité aux pages principales du BottomNav.
-  // Objectif: aucun affichage dans les menus/config/settings spécifiques aux modes,
-  // ni dans les pages Play, Cast, Viewer, Auth, sous-pages Stats/Tournois/Profils, etc.
-  const SPORT_QUICK_SWITCH_ALLOWED_TABS = new Set<Tab>([
-    "home",        // Accueil
-    "live",        // LIVE SPORTS : même médaillon flottant que la Home
-    "organization_home", // Accueil organisation : mêmes contrôles flottants que Home
-    "profiles",    // Profils
-    "games",       // Local
-    "tournaments", // Tournoi
-    "stats",       // Stats
-    "settings",    // Réglages global
-  ] as any);
-
   const AUTH_SHELL_TABS = new Set<Tab>([
     "auth_callback",
     "auth_reset",
@@ -8345,7 +8331,8 @@ case "babyfoot_team_edit":
   const appChromeAllowed =
     !isAuthShell &&
     !isStandaloneCompanion && tab !== "kids";
-  const showSportQuickSwitch = SPORT_QUICK_SWITCH_ALLOWED_TABS.has(tab) && appChromeAllowed;
+  const globalTopNavAllowed = appChromeAllowed && !["cast_room", "viewer_display", "spectator"].includes(String(tab));
+  const showSportQuickSwitch = (tab === "home" || tab === "organization_home") && appChromeAllowed;
   const landscapeHeaderDocked = LANDSCAPE_HEADER_DOCK_TABS.has(tab) || isGameConfigRoute || (isGamePlayRoute && isLandscapeViewport);
   // Règle paysage globale : la BottomNav devient normalement une rail verticale pendant PLAY.
   // P’TIT 1 fait exception : son écran de jeu exploite toute la largeur disponible en paysage,
@@ -8422,7 +8409,6 @@ case "babyfoot_team_edit":
           <PlayLandscapeAutoLayout active={isGamePlayRoute} />
 
 
-          {appChromeAllowed && !isThemePreviewFrame && !isGamePlayRoute && tab !== "tournament_view" && <div className="mss-global-music-slot" data-mss-global-music-dock="true"/>}
           <AppGate go={go} tab={tab}>
             <React.Suspense fallback={<div className="container" style={{ padding: 16, color: "#cfe48b" }}>Chargement…</div>}>
               {needsUniversalDartsConfigGuide ? (
@@ -8432,7 +8418,7 @@ case "babyfoot_team_edit":
           </AppGate>
         </div>
 
-        {tab !== "kids" && !isThemePreviewFrame && <NavigationBackgroundMusic route={String(tab)} musicUiAllowed={appChromeAllowed && !isGamePlayRoute} />}
+        {tab !== "kids" && !isThemePreviewFrame && <NavigationBackgroundMusic route={String(tab)} musicUiAllowed={globalTopNavAllowed} gameplayActive={isGamePlayRoute} go={go} organizationMode={organizationMode} organizationId={activeOrganizationId} />}
 
         {appChromeAllowed && (tab === "home" || tab === "organization_home") && !HIDE_BOTTOM_NAV_TABS.has(tab) && (
           <React.Suspense fallback={null}>
@@ -8440,13 +8426,14 @@ case "babyfoot_team_edit":
           </React.Suspense>
         )}
 
-        {appChromeAllowed && tab !== "super_bull_play" && (
+        {appChromeAllowed && (
           <AwenaOverlay
             route={String(tab)}
             sport={String(activeSport || "")}
             sportMode={String(routeParams?.mode || routeParams?.cfg?.mode || "")}
             go={go}
             landscapeHeaderDocked={landscapeHeaderDocked}
+            hideFloatingLauncher={globalTopNavAllowed}
             inGame={!showBottomNav && HIDE_BOTTOM_NAV_TABS.has(tab) && tab !== "gameSelect"}
           />
         )}
@@ -8458,6 +8445,7 @@ case "babyfoot_team_edit":
             onChange={(k: any) => go(k, organizationMode ? { organizationId: activeOrganizationId, workspaceMode: true } : undefined)}
             sportOverride={activeSport}
             organizationMode={organizationMode}
+            globalControlsMoved={!isThemePreviewFrame && globalTopNavAllowed}
           />
         )}
 

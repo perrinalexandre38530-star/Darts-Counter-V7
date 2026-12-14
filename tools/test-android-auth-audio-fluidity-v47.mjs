@@ -38,7 +38,7 @@ ok('Native OAuth fallback polling is no longer sub-second', /setInterval\(\(\) =
 ok('Navigation music owns exactly one Audio element', (audio.match(/new Audio\(\)/g) || []).length === 1);
 ok('Normal navigation keeps the same music zone', audio.includes('if (zone === previousZone)') && audio.includes('if (zone) void requestPlay()'));
 ok('Awena music listener no longer re-registers on every route', audio.includes('}, [loadRequestedTrack, requestPlay]);'));
-ok('Expensive now-playing backdrop blur is disabled in native runtime', audio.includes('nativeRuntime ? "none" : "blur(14px)'));
+ok('Expensive now-playing backdrop blur is disabled in native runtime', read('src/components/GlobalTopNav.tsx').includes('isCapacitorNativeRuntime()') && read('src/styles/global-top-nav.css').includes('backdrop-filter:none'));
 
 ok('Android route state uses React.startTransition', app.includes('getRuntimePlatform() === "android"') && app.includes('React.startTransition(commitRouteState)'));
 ok('OAuth progress animation is throttled', app.includes('}, 110);'));

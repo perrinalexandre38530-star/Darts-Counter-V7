@@ -1,0 +1,16 @@
+import {register} from 'node:module';register('./kids-test-loader.mjs',import.meta.url);
+import assert from 'node:assert/strict';
+const {mergeJunior,mergeProfile}=await import('../src/kids/merge.ts');
+const {appendSession}=await import('../src/kids/journal.ts');
+const {exportJunior,importJunior}=await import('../src/kids/engine.ts');
+const base={id:'a',nickname:'Test',level:'discovery',sessions:3,attempts:27,hits:12};
+const entry=(id,hits=5)=>({id,kind:'free',activity:'discovery',attempts:9,hits,at:1});
+const add=(p,e)=>appendSession(p,e,p=>({...p,sessions:p.sessions+1,attempts:p.attempts+e.attempts,hits:p.hits+e.hits}));
+const common=add(base,entry('shared'));const a=add(common,entry('a'));const b=add(common,entry('b',2));const merged=mergeProfile(a,b);
+assert.equal(merged.sessions,6);assert.equal(merged.attempts,54);assert.equal(merged.hits,24);assert.equal(merged.journal.length,3);assert.deepEqual(mergeProfile(merged,b),merged);assert.deepEqual(importJunior(exportJunior([merged])),[merged]);
+assert.equal(mergeJunior([a],[{...b,hits:b.hits+1}]).conflicts.length,1);assert.deepEqual(mergeJunior([a],[{...b,hits:b.hits+1}]).profiles,[a]);assert.equal(mergeJunior([a],[{...b,id:'other'}]).added,1);
+assert.throws(()=>mergeProfile(a,add(common,entry('a',4))));
+const g=(id)=>({id,kind:'game',activity:'treasure',attempts:5,hits:5,at:2});const addGame=(p,e)=>appendSession(p,e,p=>({...p,sessions:p.sessions+1,attempts:p.attempts+5,hits:p.hits+5,games:{treasure:{sessions:1,attempts:5,hits:5,wins:1,best:5}}}));
+const gm=mergeProfile(addGame(base,g('g1')),addGame(base,g('g2')));assert.equal(gm.games.treasure.wins,2);assert.equal(gm.games.treasure.hits,10);
+const skill=(id,mastered)=>appendSession(base,{id,kind:'academy',activity:'target',attempts:9,hits:7,at:3},p=>({...p,sessions:p.sessions+1,attempts:p.attempts+9,hits:p.hits+7,academy:{target:{sessions:1,attempts:9,hits:7,best:7,recent:[7],mastered}}}));const sm=mergeProfile(skill('s1',false),skill('s2',false));assert.equal(sm.academy.target.sessions,2);assert.equal(sm.academy.target.mastered,false);assert.deepEqual(sm.academy.target.recent,[]);assert.equal(mergeProfile(skill('s1',true),skill('s2',false)).academy.target.mastered,true);
+console.log('P14 OK');

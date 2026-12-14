@@ -323,11 +323,13 @@ export default function BottomNav({
   onChange,
   sportOverride,
   organizationMode = false,
+  globalControlsMoved = true,
 }: {
   value: TabKey;
   onChange: (k: TabKey) => void;
   sportOverride?: SportId | null;
   organizationMode?: boolean;
+  globalControlsMoved?: boolean;
 }) {
   const { theme } = useTheme();
   const { t, lang } = useLang();
@@ -416,7 +418,7 @@ export default function BottomNav({
     };
   }, [hideOnline]);
 
-  const tabs = (organizationMode
+  const tabs = ((organizationMode
     ? [
         { k: "organization_home", label: tr("Accueil", "Home", "Inicio"), icon: <BottomNavIcon name="organization_home" /> },
         { k: "organization_calendar", label: tr("Agenda", "Agenda", "Agenda"), icon: <BottomNavIcon name="organization_calendar" /> },
@@ -492,7 +494,7 @@ export default function BottomNav({
         { k: "settings", label: t("nav.settings", tr("Réglages", "Settings", "Ajustes")), icon: <BottomNavIcon name="settings" /> },
         { k: "cast_host", label: t("nav.screens", tr("Écrans", "Screens", "Pantallas")), icon: <BottomNavIcon name="cast_host" /> },
         ...liveSportsTabs,
-      ]) as NavItem[];
+      ]) as NavItem[]).filter(item => !globalControlsMoved || (item.k !== "cast_host" && item.k !== "settings"));
 
   const tap = (k: NavItem["k"]) => {
     (navigator as any)?.vibrate?.(8);

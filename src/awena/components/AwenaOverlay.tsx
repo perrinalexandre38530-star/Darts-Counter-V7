@@ -26,6 +26,7 @@ type Props = {
   sportMode?: string;
   go?: (route: any, params?: any) => void;
   inGame?: boolean;
+  hideFloatingLauncher?: boolean;
   landscapeHeaderDocked?: boolean;
 };
 
@@ -165,7 +166,7 @@ export default function AwenaOverlay(props: Props) {
   return <AwenaOverlayInner {...props} awena={awena} />;
 }
 
-function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landscapeHeaderDocked = false, awena }: Props & { awena: AwenaContextValue }) {
+function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landscapeHeaderDocked = false, hideFloatingLauncher = false, awena }: Props & { awena: AwenaContextValue }) {
   const { theme } = useTheme() as any;
   const langContext = useLangOptional();
   const lang = React.useMemo<Lang>(() => {
@@ -530,7 +531,7 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
     <>
       {x01EndDock
         ? (x01EndSlot?.isConnected ? createPortal(launcher, x01EndSlot) : null)
-        : (!inGame || cricketPlayDock || tournamentViewDock) && launcher}
+        : !hideFloatingLauncher && (!inGame || cricketPlayDock || tournamentViewDock) && launcher}
 
       {open && (
         <div data-awena-overlay="1" data-mss-header-docked={landscapeHeaderDocked ? "1" : undefined} style={{

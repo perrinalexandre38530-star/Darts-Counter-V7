@@ -5,7 +5,7 @@ const arg = process.argv[2] || 'dist';
 const remote = /^https?:\/\//i.test(arg);
 const base = remote ? new URL(arg) : null;
 if (remote && (base.pathname !== '/' || base.search || base.hash)) throw new Error('Provide the site origin, without a path.');
-const marker = 'MSS_MUSIC_DOCK_P14_V62';
+const marker = 'MSS_GLOBAL_TOPNAV_P1_V66';
 const get = async (file) => {
   if (!file || file.startsWith('/') || file.split('/').includes('..')) throw new Error('Invalid manifest path');
   if (!remote) return readFile(resolve(arg, file), 'utf8');
@@ -38,14 +38,14 @@ try {
   let found = null, styleFound = false;
   for (const file of js) {
     const source = await get(file);
-    if (source.includes(marker) && source.includes('mss-music-nav-button') && source.includes('mss-music-dock-controls') && source.includes('mss-music-header-chip') && !source.includes('mss-music-dock-heading')) { found = file; break; }
+    if (source.includes(marker) && source.includes('mss-music-nav-button') && source.includes('mss-music-dock-controls') && source.includes('mss-top-track') && !source.includes('mss-music-dock-heading')) { found = file; break; }
   }
   for (const file of css) {
     const source = await get(file);
-    if (source.includes('.mss-music-nav-button') && source.includes('grid-area:actions') && source.includes('.mss-music-dock-player.is-chip-only')) { styleFound = true; break; }
+    if (source.includes('.mss-music-nav-button') && source.includes('.mss-control-center') && source.includes('.mss-topnav-row')) { styleFound = true; break; }
   }
-  if (!found || !styleFound) throw new Error(`P14 not found in reachable application build (JS=${!!found}, CSS=${styleFound}). Check the deployed commit and output directory.`);
-  console.log(`OK ${marker}: ${found} — compact dock CSS verified (${remote ? base.origin : resolve(arg)}).`);
+  if (!found || !styleFound) throw new Error(`TOPNAV P1 not found in reachable application build (JS=${!!found}, CSS=${styleFound}). Check the deployed commit and output directory.`);
+  console.log(`OK ${marker}: ${found} — global control center CSS verified (${remote ? base.origin : resolve(arg)}).`);
 } catch (error) {
   console.error(`MSS music build check: ${error.message}`);
   process.exitCode = 1;
