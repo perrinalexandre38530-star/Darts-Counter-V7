@@ -5,9 +5,11 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { musicConfigDevProxy } from "./tools/music-config-dev-proxy.mjs";
 
+import { bandcampDevRelay } from "./tools/bandcamp-dev-relay.mjs";
+
 export default defineConfig({
   base: "/", // ✅ important pour Cloudflare Pages (serveur racine)
-  plugins: [react(), musicConfigDevProxy()],
+  plugins: [react(), musicConfigDevProxy(), bandcampDevRelay()],
   build: {
     outDir: "dist",
     sourcemap: false,

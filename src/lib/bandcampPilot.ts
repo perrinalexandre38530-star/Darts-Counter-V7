@@ -1,5 +1,5 @@
-// Bandcamp's official Subsonic beta. No MSS proxy, persistent credentials or writes.
-export const BANDCAMP_SUBSONIC_BASE = 'https://bandcamp.com/api/subsonic/rest/';
+// Bandcamp official Subsonic beta via a fixed read-only MSS relay. No persistent password or writes.
+export const BANDCAMP_RELAY_PATH = '/api/music/bandcamp';
 export const BANDCAMP_FAN_SETTINGS = 'https://bandcamp.com/settings?pane=fan';
 export type BandcampCredentials = { username: string; password: string };
 export type BandcampPlaylist = { id: string; name: string; trackCount?: number };
@@ -69,16 +69,26 @@ async function request(method:'ping'|'getPlaylists'|'getPlaylist',credentials:Ba
   if(!validCredentials(credentials))throw new Error('Renseigne les identifiants Subsonic dédiés.');
   if(signal.aborted)throw new DOMException('Aborted','AbortError');
   const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-  const body=new URLSearchParams({u:credentials.username.trim(),t:subsonicMD5(credentials.password+salt),s:salt,v:'1.16.1',c:'Multisports Scoring',f:'json'});
-  if(id)body.set('id',id);
+  const body=JSON.stringify({method,u:credentials.username.trim(),t:subsonicMD5(credentials.password+salt),s:salt,...(id?{id}:{})});
   const controller=new AbortController();const abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});
   const timeout=setTimeout(abort,18000);
   try{
     let response:Response;
-    try{response=await fetch(BANDCAMP_SUBSONIC_BASE+method+'.view',{method:'POST',body,signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});}
-    catch{if(signal.aborted)throw new DOMException('Aborted','AbortError');throw new Error(controller.signal.aborted?'Bandcamp ne répond pas dans le délai imparti.':'Bandcamp inaccessible depuis ce navigateur (réseau, CORS ou redirection).');}
-    if(!response.ok)throw new Error(`Bandcamp : HTTP ${response.status}.`);
-    return parseSubsonicResponse(await response.text());
+    try{response=await fetch(BANDCAMP_RELAY_PATH,{method:'POST',body,headers:{'content-type':'application/json'},signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});}
+    catch{if(signal.aborted)throw new DOMException('Aborted','AbortError');throw new Error(controller.signal.aborted?'Bandcamp ne répond pas dans le délai imparti.':'Relais Bandcamp MSS inaccessible (réseau ou serveur).');}
+    if(!response.ok){
+      let code='';try{code=(await response.json())?.error||'';}catch{}
+      if(code==='upstream_denied')throw new Error('Bandcamp refuse la connexion (HTTP '+response.status+'). Vérifie les identifiants Subsonic.');
+      if(code==='upstream_rate_limit')throw new Error('Bandcamp limite temporairement les requêtes. Réessaie plus tard.');
+      if(code==='upstream_redirect')throw new Error('Bandcamp redirige la requête API ; le relais refuse cette redirection.');
+      if(code==='upstream_format')throw new Error('Bandcamp renvoie un format inattendu, au lieu de sa réponse Subsonic.');
+      if(code==='upstream_timeout'||code==='upstream_unavailable'||code==='upstream_http')throw new Error('Le relais MSS atteint le serveur, mais Bandcamp ne répond pas correctement ('+code+').');
+      if(response.status===404||response.status===405)throw new Error('Relais Bandcamp MSS non déployé. Redémarre Vite ou déploie les Pages Functions.');
+      throw new Error(`Relais Bandcamp MSS : HTTP ${response.status}.`);
+    }
+    const text=await response.text();
+    if(/^\s*(?:<!doctype html|<html)/i.test(text))throw new Error('Relais Bandcamp MSS non déployé (page HTML reçue).');
+    return parseSubsonicResponse(text);
   }finally{clearTimeout(timeout);signal.removeEventListener('abort',abort);}
 }
 export async function connectBandcampPilot(credentials:BandcampCredentials,signal:AbortSignal){
