@@ -1,7 +1,8 @@
 // Read-only Subsonic relay. No cookies, passwords, cache, logs, arbitrary URLs or redirects.
 export const BANDCAMP_RELAY_PATH = '/api/music/bandcamp';
 const BASE = 'https://bandcamp.com/api/subsonic/rest/';
-const METHODS = new Set(['ping', 'getPlaylists', 'getPlaylist']);
+const METHODS = new Set(['ping', 'getPlaylists', 'getPlaylist', 'getArtists', 'getArtist', 'getAlbum']);
+const ID_METHODS = new Set(['getPlaylist','getArtist','getAlbum']);
 const headers = {'cache-control':'private, no-store, max-age=0','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox"};
 const error = (status, code) => new Response(JSON.stringify({error:code}), {status, headers:{...headers,'content-type':'application/json; charset=utf-8'}});
 export async function boundedText(stream, limit) {
@@ -19,9 +20,9 @@ export async function handleBandcampRelay(request, fetchImpl=globalThis.fetch) {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')||'')) return error(415,'invalid_content_type');
   let input;
   try { input=JSON.parse(await boundedText(request.body,4096)); } catch { return error(400,'invalid_body'); }
-  if (!input || typeof input!=='object' || Array.isArray(input) || Object.keys(input).some(k=>!['method','u','t','s','id'].includes(k)) || !METHODS.has(input.method) || typeof input.u!=='string' || !input.u.trim() || input.u.length>256 || typeof input.t!=='string' || !/^[a-f0-9]{32}$/.test(input.t) || typeof input.s!=='string' || !/^[a-f0-9]{32}$/.test(input.s) || (input.method==='getPlaylist' ? typeof input.id!=='string'||!input.id||input.id.length>512 : input.id!==undefined)) return error(400,'invalid_parameters');
+  if (!input || typeof input!=='object' || Array.isArray(input) || Object.keys(input).some(k=>!['method','u','t','s','id'].includes(k)) || !METHODS.has(input.method) || typeof input.u!=='string' || !input.u.trim() || input.u.length>256 || typeof input.t!=='string' || !/^[a-f0-9]{32}$/.test(input.t) || typeof input.s!=='string' || !/^[a-f0-9]{32}$/.test(input.s) || (ID_METHODS.has(input.method) ? typeof input.id!=='string'||!input.id||input.id.length>512 : input.id!==undefined)) return error(400,'invalid_parameters');
   const form=new URLSearchParams({u:input.u.trim(),t:input.t,s:input.s,v:'1.16.1',c:'Multisports Scoring',f:'json'});
-  if(input.method==='getPlaylist') form.set('id',input.id);
+  if(ID_METHODS.has(input.method)) form.set('id',input.id);
   try {
     const upstream=await fetchImpl(BASE+input.method+'.view',{method:'POST',body:form,headers:{accept:'application/json, application/xml, text/xml'},redirect:'manual',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(12000)});
     if(upstream.status>=300&&upstream.status<400) return error(502,'upstream_redirect');
