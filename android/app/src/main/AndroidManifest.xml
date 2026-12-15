@@ -29,6 +29,7 @@
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
         <package android:name="com.google.android.apps.youtube.music" />
+        <package android:name="deezer.android.app" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

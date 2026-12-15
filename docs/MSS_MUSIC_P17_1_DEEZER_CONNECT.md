@@ -1,0 +1,8 @@
+# Deezer P17.1 — relais officiel PC / Android
+Base : Darts-Counter-V7(9).zip. Extraire à la racine du projet. Aucun secret, OAuth Deezer, proxy de flux, changement des sauvegardes ni modification des modules Bandcamp/YouTube/Plex.
+
+- Centre de contrôle et Réglages > Audio > Comptes : panneau Deezer, lien officiel et lien de playlist facultatif (URL complète, non enregistrée). Sur PC, connecter son compte sur Deezer et démarrer la lecture dans l'autre onglet. Depuis le centre de contrôle, le relais arrête les lecteurs MSS et l'ambiance pour éviter la double lecture. Les réglages proposent uniquement les liens de navigation.
+- Android : reconstruire/installer l'APK (une mise à jour web seule ne suffit pas). Activer Music Connect et autoriser l'accès Android depuis le centre de contrôle, puis ouvrir Deezer. L'application officielle joue la musique ; revenir dans MSS pour récupérer titre, artiste, pochette si la session Android les fournit. La lecture dépend de l'application et de l'abonnement. L'ouverture de playlist dépend des liens pris en charge par l'application Deezer ; en cas d'échec utiliser le lien officiel.
+- Pas de synchronisation des playlists privées, de contrôle de lecture Deezer à distance ni de remontée du titre depuis un autre onglet PC. L'accès développeur reste en attente, aucun faux compte connecté. La saisie du lien est temporaire.
+
+Tests : `node tools/test-deezer-connect-p171.mjs`, `node tools/guard-mss-music-player.mjs`, `node tools/test-topnav-p41-render.mjs`, `node tools/test-bandcamp-queue-p167.mjs`. Réussis en simulation avec TypeScript disponible. Compilation Vite/Gradle et lecture réelle non exécutées ici. Vérifier avec un compte Deezer réel et un APK fraîchement reconstruit.

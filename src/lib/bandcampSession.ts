@@ -1,4 +1,4 @@
-import {startBandcampShuffled,stopBandcampPlayback} from './bandcampPlayback';
+import {startBandcampShuffled,stopBandcampPlayback,appendBandcampUpcoming} from './bandcampPlayback';
 // P16.2: shared runtime state, isolated by the confirmed MSS owner.
 import {pingBandcamp,listBandcampPlaylists,listBandcampArtists,bandcampArtistAlbums,bandcampAlbumTracks,bandcampPlaylistTracks,type BandcampArtist,type BandcampAlbum,type BandcampCredentials,type BandcampPlaylist,type BandcampTrack} from './bandcampPilot';
 type Snapshot={username:string;password:string;accountName:string;playlists:BandcampPlaylist[]|null;tracks:BandcampTrack[]|null;artists:BandcampArtist[]|null;albums:BandcampAlbum[]|null;artistId:string;view:'artists'|'playlists';artistError:string;playlistError:string;selected:string;busy:''|'connect'|'tracks'|'library'|'albums';error:string;query:string;page:number;settingsSelected:boolean;dockSelected:boolean;dockRoute:string|null};
@@ -34,3 +34,5 @@ export async function openBandcampArtist(id:string){if(!credentials||active||!sn
 export async function openBandcampPlaylist(id:string){const isAlbum=snapshot.view==='artists';if(!credentials||active||!(isAlbum?snapshot.albums:snapshot.playlists)?.some(p=>p.id===id))return;const controller=new AbortController();active=controller;publish({busy:'tracks',error:'',tracks:null,selected:id,query:'',page:0});try{const tracks=await (isAlbum?bandcampAlbumTracks:bandcampPlaylistTracks)(credentials,id,controller.signal);if(active===controller&&!controller.signal.aborted)publish({tracks});}catch(e){if(active===controller&&!controller.signal.aborted)publish({error:message(e)});}finally{if(active===controller){active=null;publish({busy:''});}}}
 
 export function playBandcampSelection(index:number){if(!credentials||!snapshot.tracks?.[index]||snapshot.busy)return;startBandcampShuffled(snapshot.tracks,index,credentials);}
+
+export function queueBandcampSelection(index:number|null,next=false){if(!credentials||snapshot.busy||!snapshot.tracks)return;const tracks=index===null?snapshot.tracks:[snapshot.tracks[index]];if(tracks.some(t=>!t))return;appendBandcampUpcoming(tracks,next);}

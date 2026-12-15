@@ -2,7 +2,7 @@ import React from "react";
 import {Capacitor,registerPlugin} from "@capacitor/core";
 export type NativeMusicTrack={source:string;artist:string;title:string;playing:boolean;albumImage?:string};
 type Snapshot={enabled:boolean;permission:boolean;track?:NativeMusicTrack;unavailable?:boolean};
-type Bridge={getSnapshot():Promise<Snapshot>;setEnabled(p:{enabled:boolean}):Promise<unknown>;openPermissionSettings():Promise<void>;openYouTubeMusic(p:{playlistId:string}):Promise<void>};
+type Bridge={getSnapshot():Promise<Snapshot>;setEnabled(p:{enabled:boolean}):Promise<unknown>;openPermissionSettings():Promise<void>;openYouTubeMusic(p:{playlistId:string}):Promise<void>;openDeezer(p:{playlistId:string}):Promise<void>};
 const bridge=registerPlugin<Bridge>("MusicConnect");
 const empty:Snapshot={enabled:false,permission:false};
 export function useNativeMusicConnect(active:boolean){
@@ -44,6 +44,7 @@ export function useNativeMusicConnect(active:boolean){
   return {...snapshot,available,error,busy,
     enable:async(next:boolean)=>{if(await act(()=>bridge.setEnabled({enabled:next}),"toggle")&&alive.current)setSnapshot(old=>next?{...old,enabled:true}:{...empty,permission:old.permission});},
     permissionSettings:()=>act(()=>bridge.openPermissionSettings(),"permission"),
-    openYouTubeMusic:(playlistId:string)=>act(()=>bridge.openYouTubeMusic({playlistId}),"youtube")
+    openYouTubeMusic:(playlistId:string)=>act(()=>bridge.openYouTubeMusic({playlistId}),"youtube"),
+    openDeezer:(playlistId:string)=>act(()=>bridge.openDeezer({playlistId}),"deezer")
   };
 }

@@ -88,6 +88,15 @@ public final class MusicConnectPlugin extends Plugin {
             getActivity().startActivity(new Intent(Intent.ACTION_VIEW,uri).setPackage(YTM));call.resolve();
         }catch(RuntimeException e){call.reject("Official YouTube Music app unavailable");}
     }
+    @PluginMethod public void openDeezer(PluginCall call){
+        String id=call.getString("playlistId","");
+        if(!enabled()||!granted()||id==null||(!id.isEmpty()&&!id.matches("[0-9]{1,20}"))){call.reject("Invalid request");return;}
+        try{
+            Intent intent=id.isEmpty()?getContext().getPackageManager().getLaunchIntentForPackage("deezer.android.app"):new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.deezer.com/playlist/"+id)).setPackage("deezer.android.app");
+            if(intent==null){call.reject("Official Deezer app unavailable");return;}
+            getActivity().startActivity(intent);call.resolve();
+        }catch(RuntimeException e){call.reject("Official Deezer app unavailable");}
+    }
     @PluginMethod public void getSnapshot(PluginCall call){
         JSObject r=new JSObject();boolean on=enabled(),access=granted();
         r.put("enabled",on);r.put("permission",access);
