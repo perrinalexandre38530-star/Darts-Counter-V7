@@ -56,7 +56,7 @@ import {
 
 // Release fingerprint: check the running bundle, not just the source ZIP.
 const MUSIC_DOCK_REVISION = "MSS_GLOBAL_TOPNAV_P42_YOUTUBE_HANDOFF";
-const MUSIC_DOCK_VERSION_LABEL = "TOPNAV P4.2 · MUSIC CONNECT UNIVERSAL P11";
+const MUSIC_DOCK_VERSION_LABEL = "TOPNAV P4.2 · MUSIC CONNECT UNIVERSAL P15";
 
 type NavigationMusicZone = "navigation" | null;
 
@@ -826,7 +826,8 @@ export default function NavigationBackgroundMusic({
   };
   const startBandcamp=(index:number)=>{if(!musicAuth.ready||nativePlaying||!musicUiAllowed)return;if(webFocus||webRecognition.running)webRecognition.stop();setPlayerEngaged(false);setExternalMuted(false);suspendMssMusic();setMuted(false);updateAudioPreferences({masterEnabled:true});setBandcampVolume(externalVolume);playBandcampSelection(index);};
   const webTrack=webFocus&&webRecognition.track?{...webRecognition.track,artist:[webRecognition.track.artist,L("Reconnu","Recognized","Identificado")].filter(Boolean).join(" · ")}:null;
-  const track = webFocus ? webTrack : bandcampPlayback.track ? {artist:bandcampPlayback.track.artist||'Bandcamp',title:bandcampPlayback.track.title,albumImage:bandcampPlayback.art} : showExternal ? (trackDetails || {artist:MUSIC_PROVIDER_NAMES[prefs.musicProvider],title:activePlaylist?.name||L('Playlist','Playlist','Lista')}) : (nativeTrack || (zone && audioOn && prefs.musicProvider==='mss' && prefs.navigationMusicEnabled && ambientTrack ? {artist:'MSS',title:ambientTrack} : null));
+  const webPendingTrack=webFocus&&webRecognition.running&&!webTrack?{artist:'MSS Music Connect',title:webRecognition.status==='silence'?L('Aucun son détecté','No sound detected','Sin sonido'):webRecognition.status==='not-found'?L('Morceau non reconnu','No match','Sin coincidencia'):webRecognition.status==='waiting'?L('Reviens dans MSS','Return to MSS','Vuelve a MSS'):L('Détection en cours…','Detecting…','Detectando…')}:null;
+  const track = webFocus ? (webTrack||webPendingTrack) : bandcampPlayback.track ? {artist:bandcampPlayback.track.artist||'Bandcamp',title:bandcampPlayback.track.title,albumImage:bandcampPlayback.art} : showExternal ? (trackDetails || {artist:MUSIC_PROVIDER_NAMES[prefs.musicProvider],title:activePlaylist?.name||L('Playlist','Playlist','Lista')}) : (nativeTrack || (zone && audioOn && prefs.musicProvider==='mss' && prefs.navigationMusicEnabled && ambientTrack ? {artist:'MSS',title:ambientTrack} : null));
   return musicUiAllowed ? <GlobalTopNav route={route} gameplayActive={!zone} go={go} organizationMode={organizationMode} organizationId={organizationId} open={musicPanelOpen} onOpen={openPanel} onClose={closePanel} track={track} nativeMusicPlaying={nativePlaying||webFocus} youtubeSuspended={showExternal&&prefs.musicProvider==="youtube"&&!panelVisible} compactVideo={compactVideo} headerVideoPosition={headerVideoPosition} onHideVideo={()=>setYoutubeDock(false)}>
     <section className="mss-control-player" data-mss-music-revision={MUSIC_DOCK_REVISION} aria-label="Music player" style={{"--mss-music-accent":accent} as React.CSSProperties}>
       <div className="mss-music-dock-controls">

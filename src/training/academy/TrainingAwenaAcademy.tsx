@@ -17,6 +17,7 @@ import {
   loadAcademyQuizStats, saveAcademyQuizRound, type AcademyQuizStats,
 } from "./academyStore";
 import "./trainingAwenaAcademy.css";
+import AcademyStanceGuide from "./AcademyStanceGuide";
 import { recommendAcademyLesson } from "./academyRecommendations";
 import { loadFinishDoProgress, getFinishDoPriority, finishDoLessonForAim } from "../modes/finish/finishDoProgress";
 import FinishDoWeeklyPanel from "../modes/finish/FinishDoWeeklyPanel";
@@ -147,7 +148,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
   const [progressView,setProgressView]=React.useState<"summary"|"lessons"|"coach"|"finish">("summary");
   const [showLibrary,setShowLibrary]=React.useState(false);
   const [progressSummaryOpen,setProgressSummaryOpen] = React.useState(false);
-  const [floatingPanel, setFloatingPanel] = React.useState<null | "catalog" | "week" | "finish-tip">(null);
+  const [floatingPanel, setFloatingPanel] = React.useState<null | "catalog" | "week" | "finish-tip" | "stance">(null);
   const [filtersOpen,setFiltersOpen]=React.useState(false);
   const [finishPracticeTarget, setFinishPracticeTarget] = React.useState<string | null>(null);
   const [lesson, setLesson] = React.useState<AcademyLesson | null>(null);
@@ -430,6 +431,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
       <button type="button" className={!finishOnly ? "active" : ""} aria-pressed={!finishOnly} onClick={() => { setFinishOnly(false); setFamilyFilter("all"); setLessonPage(0); }}>TOUTES LES LEÇONS</button>
       <button type="button" className={finishOnly ? "active" : ""} aria-pressed={finishOnly} onClick={() => openFinishCourse(freePractice)}><BottomNavIcon name="games" size={17} /> FINISH DO <span>{CATALOGUE.filter(item => item.family === "checkout" && item.id.startsWith("finish-do-")).length}</span></button>
     </div>
+    {!freePractice && <button type="button" className="mssAcademyLibraryButton" onClick={()=>setFloatingPanel("stance")}><BottomNavIcon name="profiles" size={18}/> STANCE · GUIDE 3D · 8 ÉTAPES</button>}
     <button type="button" className="mssAcademyLibraryButton mssAcademyFilterP15" aria-expanded={filtersOpen} onClick={()=>setFiltersOpen(v=>!v)}><BottomNavIcon name="stats" size={19}/> FILTRES · {filteredLessons.length} leçons</button>
     {filtersOpen && <div className="mssAcademyFilters">
       <label>RECHERCHE <input type="search" placeholder="Rechercher une leçon" value={search} onChange={e => { setSearch(e.target.value); setLessonPage(0); }} /></label>
@@ -561,10 +563,17 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
       }
       {!showLibrary && screen === "learn" && finishPriority && finishSuggestedLesson && <button type="button" className="mssAcademyCoach mssAcademyWeekP13 mssAcademyWeekLaunch" aria-haspopup="dialog" aria-expanded={floatingPanel === "finish-tip"} onClick={()=>setFloatingPanel("finish-tip")}><BottomNavIcon name="stats" size={22}/> CONSEIL FINISH DO <span className="mssAcademyWeekChevron">›</span></button>}
       {floatingPanel === "finish-tip" && finishPriority && finishSuggestedLesson && <AcademyFloatingPanel title="CONSEIL FINISH DO" icon="games" onClose={()=>setFloatingPanel(null)}><p className="mssAcademyFloatingDescription">{finishPriority.label} · {finishPriority.hits}/{finishPriority.attempts} touches</p><button type="button" className="mssAcademyLibraryButton" onClick={()=>beginLesson(finishSuggestedLesson,screen==="practice")}>{finishSuggestedLesson.title} ›</button></AcademyFloatingPanel>}
-      <button className="mssAcademyLibraryButton" type="button" aria-haspopup="dialog" aria-expanded={floatingPanel === "catalog"} onClick={()=>{
+      {floatingPanel === "stance" && <AcademyFloatingPanel title="STANCE · POSTURE DE TIR" icon="profiles" onClose={()=>{setFloatingPanel(null);void awenaVoice.stop();voiceSeq.current++;}}><AcademyStanceGuide key={participantId || "guest"} participantId={participantId} speak={speak}/></AcademyFloatingPanel>}
+      {screen === "learn" ? <div className="mssAcademyLibraryButton mssStanceEntryRail">
+        <button type="button" className="mssAcademyLibraryButton" aria-haspopup="dialog" aria-expanded={floatingPanel === "stance"} onClick={()=>setFloatingPanel("stance")}><BottomNavIcon name="profiles" size={21}/><span>STANCE · GUIDE 3D</span></button>
+        <button className="mssAcademyLibraryButton" type="button" aria-haspopup="dialog" aria-expanded={floatingPanel === "catalog"} onClick={()=>{
         setFinishOnly(false);setFamilyFilter("all");setLevelFilter("all");setSearch("");
         setLessonPage(0);setFiltersOpen(false);setFloatingPanel("catalog");
       } }><AcademyBookIcon size={22}/>CATALOGUE DES LEÇONS</button>
+      </div> : <button className="mssAcademyLibraryButton" type="button" aria-haspopup="dialog" aria-expanded={floatingPanel === "catalog"} onClick={()=>{
+        setFinishOnly(false);setFamilyFilter("all");setLevelFilter("all");setSearch("");
+        setLessonPage(0);setFiltersOpen(false);setFloatingPanel("catalog");
+      } }><AcademyBookIcon size={22}/>CATALOGUE DES LEÇONS</button>}
       {floatingPanel === "catalog" && <AcademyFloatingPanel title={finishOnly ? "FINISH DO" : "CATALOGUE DES LEÇONS"} icon="book" onClose={()=>{setFloatingPanel(null);setFiltersOpen(false);}}>
         {renderList(screen === "practice")}
       </AcademyFloatingPanel>}

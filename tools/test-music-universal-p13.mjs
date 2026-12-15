@@ -14,7 +14,7 @@ function setup(service={enabled:true}){
  const createTrack=()=>({readyState:'live',stop(){this.readyState='ended';},getSettings:()=>({displaySurface:'browser'}),addEventListener(_,fn){this.end=fn;}});
  const getDisplayMedia=async()=>{pickers++;const audio=createTrack(),video=createTrack(),stream={getAudioTracks:()=>[audio],getVideoTracks:()=>[video],getTracks:()=>[audio,video]};streams.push(stream);return stream;};
  const lib={CLIP_MS:10000,MAX_RECOGNITIONS:5,RECOGNITION_INTERVAL:60000,RECOGNITION_PATH:'/api/music/recognize',normalizeRecognition:x=>x||null,recordAudioClip:(_s,signal)=>new Promise((resolve,reject)=>{recordings.push({resolve,reject});signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true});})};
- const ex={};runInNewContext(compile('src/hooks/useWebMusicRecognition.ts'),{exports:ex,require:id=>id==='react'?React:lib,navigator:{mediaDevices:{getDisplayMedia}},MediaRecorder:class{},AbortController,document:{get visibilityState(){return hidden?'hidden':'visible';}},Date:{now:()=>now},setTimeout:(fn,delay)=>{timers.set(++seq,{fn,at:now+delay});return seq;},clearTimeout:id=>timers.delete(id),fetch:(_url,opts)=>{if(opts.method!=='POST')return Promise.resolve({ok:true,json:async()=>service});posts++;return new Promise(resolve=>responses.push(resolve));}});
+ const ex={};runInNewContext(compile('src/hooks/useWebMusicRecognition.ts'),{exports:ex,require:id=>id==='react'?React:lib,navigator:{mediaDevices:{getDisplayMedia}},MediaRecorder:class{},AbortController,Error,document:{get visibilityState(){return hidden?'hidden':'visible';}},Date:{now:()=>now},setTimeout:(fn,delay)=>{timers.set(++seq,{fn,at:now+delay});return seq;},clearTimeout:id=>timers.delete(id),fetch:(_url,opts)=>{if(opts.method!=='POST')return Promise.resolve({ok:true,json:async()=>service});posts++;return new Promise(resolve=>responses.push(resolve));}});
  const render=()=>{cursor=0;const state=ex.useWebMusicRecognition(active);const todo=effects;effects=[];todo.forEach(f=>f());return state;};
  const advance=async ms=>{const end=now+ms;while(true){const next=[...timers].filter(([,v])=>v.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;now=next[1].at;timers.delete(next[0]);next[1].fn();await flush();}now=end;};
  const clip=async()=>{assert.equal(recordings.length,1);recordings.shift().resolve({type:'audio/webm'});await flush();};
@@ -53,6 +53,13 @@ function setup(service={enabled:true}){
 }
 {
  const t=setup();t.render();await flush();await t.render().start('manual');await t.clip();const s=await t.respond(null,503,'not-configured');assert.equal(s.available,false);assert.equal(s.serviceStatus,'not-configured');assert.equal(s.running,false);
+}
+// P15: silence must not consume requests; auto retries locally, manual releases.
+{
+ const t=setup();t.render();await flush();await t.render().start('auto');t.recordings.shift().reject(Error('silence'));await flush();let s=t.render();assert.equal(s.status,'silence');assert.equal(s.running,true);assert.equal(s.used,0);assert.equal(t.posts,0);assert.equal(s.canSample,true);await t.advance(15000);s=await t.match('After silence');assert.equal(s.track.title,'After silence');assert.equal(t.posts,1);assert.equal(t.pickers,1);s.stop();
+}
+{
+ const t=setup();t.render();await flush();await t.render().start('manual');t.recordings.shift().reject(Error('silence'));await flush();const s=t.render();assert.equal(s.status,'silence');assert.equal(s.running,false);assert.equal(t.posts,0);assert.equal(t.streams[0].getTracks().every(x=>x.readyState==='ended'),true);
 }
 for(const p of ['src/hooks/useNativeMusicConnect.ts','src/hooks/useDesktopMusicConnect.ts','src/components/settings/NativeMusicConnectPanel.tsx','src/components/settings/WebMusicRecognitionPanel.tsx','src/components/NavigationBackgroundMusic.tsx'])compile(p);
 assert.match(read('src/components/settings/NativeMusicConnectPanel.tsx'),/music.refresh\(\)/);

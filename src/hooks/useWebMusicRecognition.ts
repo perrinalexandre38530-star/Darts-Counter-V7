@@ -1,6 +1,6 @@
 import React from 'react';
 import {CLIP_MS,MAX_RECOGNITIONS,RECOGNITION_INTERVAL,RECOGNITION_PATH,normalizeRecognition,recordAudioClip,type RecognizedTrack} from '../lib/webMusicRecognition';
-type Status='idle'|'sharing'|'waiting'|'listening'|'matching'|'matched'|'not-found'|'no-audio'|'unsupported'|'quota'|'limit'|'error'|'provider-error'|'timeout'|'ended';
+type Status='idle'|'sharing'|'waiting'|'listening'|'matching'|'matched'|'not-found'|'no-audio'|'silence'|'unsupported'|'quota'|'limit'|'error'|'provider-error'|'timeout'|'ended';
 type Mode='manual'|'auto';
 type ServiceStatus='checking'|'ready'|'disabled'|'not-configured'|'quota-unavailable'|'daily-quota'|'budget-exhausted'|'network'|'outdated';
 const serviceStatuses:ServiceStatus[]=['ready','disabled','not-configured','quota-unavailable','daily-quota','budget-exhausted'];
@@ -71,7 +71,14 @@ export function useWebMusicRecognition(active:boolean){
           if(s.mode==='manual'){release();return;}
           if(s.count>=MAX_RECOGNITIONS){release();setStatus('limit');return;}
           schedule(Math.max(1000,RECOGNITION_INTERVAL-(Date.now()-started)));setCanSample(true);
-        }catch(e){if(alive())stop(e instanceof Error&&e.message==='timeout'?'timeout':'error');}
+        }catch(e){if(alive()){
+          const reason=e instanceof Error?e.message:'';
+          if(reason==='silence'){
+            clearResult();setStatus('silence');
+            // Silence costs nothing. Keep automatic mode alive so music can start later.
+            if(s.mode==='auto'){schedule(15000);setCanSample(true);}else release();
+          }else stop(reason==='timeout'?'timeout':reason==='no-audio'?'no-audio':'error');
+        }}
         finally{s.busy=false;}
       };
       s.sample=sample;s.busy=false;void sample();
