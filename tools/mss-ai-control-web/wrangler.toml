@@ -1,0 +1,14 @@
+# Projet autonome : ne jamais remplacer le wrangler.toml racine.
+name = "mss-ai-control"
+main = "worker.mjs"
+compatibility_date = "2026-12-15"
+workers_dev = false
+preview_urls = false
+
+# Configuration volontairement incomplète et fermée.
+# Après création d'un espace privé dédié, configurer :
+# MSS_OWNER_EMAIL et MSS_ACCESS_AUD (variables/secrets du Worker).
+# [[kv_namespaces]]
+# binding = "MSS_REGISTRY"
+# id = "<ID de l'espace KV privé dédié>"
+# Activer l'URL de ce Worker seul après validation de la politique Access.
