@@ -1,0 +1,41 @@
+name: MSS Desktop Windows (pilot)
+on:
+  workflow_dispatch:
+  push:
+    branches: ["mss-desktop-*"]
+    paths:
+      - "desktop/windows/**"
+      - ".github/workflows/mss-desktop-windows.yml"
+permissions:
+  contents: read
+jobs:
+  windows-pilot:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: desktop/windows
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup default stable-x86_64-pc-windows-msvc
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2.0.0" --locked
+      - name: Check native media adapter
+        run: cargo test --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
+      - name: Compile desktop and generate NSIS installer
+        run: cargo tauri build --bundles nsis --target x86_64-pc-windows-msvc
+      - name: Verify installer exists
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem -Path src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis -Filter "*-setup.exe" -ErrorAction Stop)
+          if ($installers.Count -eq 0) { throw "NSIS installer missing" }
+      - name: Upload CI pilot artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MSS-Desktop-Windows-pilot-x64
+          path: |
+            desktop/windows/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+            desktop/windows/src-tauri/Cargo.lock
+          if-no-files-found: error
+          retention-days: 7

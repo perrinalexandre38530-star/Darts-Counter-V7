@@ -1,0 +1,9 @@
+{
+  "name": "mss-desktop-windows",
+  "version": "0.2.1",
+  "private": true,
+  "scripts": {
+    "desktop:dev": "cargo tauri dev",
+    "desktop:build": "cargo tauri build --bundles nsis --target x86_64-pc-windows-msvc"
+  }
+}

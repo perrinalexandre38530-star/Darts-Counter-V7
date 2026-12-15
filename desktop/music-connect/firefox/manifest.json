@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "MSS Music Connect PC",
+  "version": "0.2.0",
+  "description": "M\u00e9tadonn\u00e9es de lecture Deezer vers un onglet MSS explicitement autoris\u00e9.",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://www.deezer.com/*",
+    "https://deezer.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "music-connect-pc@multisports-api.fr",
+      "strict_min_version": "128.0"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "mss-desktop"
+version = "0.2.1"
+edition = "2021"
+description = "MULTISPORTS SCORING desktop music pilot"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = ["Foundation", "Foundation_Collections", "Media_Control", "Storage_Streams", "Win32_System_WinRT"] }
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

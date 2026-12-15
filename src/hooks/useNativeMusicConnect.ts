@@ -1,48 +1,51 @@
 import React from "react";
 import {Capacitor,registerPlugin} from "@capacitor/core";
-export type NativeMusicTrack={source:string;artist:string;title:string;playing:boolean;albumImage?:string};
-type Snapshot={enabled:boolean;permission:boolean;track?:NativeMusicTrack;unavailable?:boolean};
-type Bridge={getSnapshot():Promise<Snapshot>;setEnabled(p:{enabled:boolean}):Promise<unknown>;openPermissionSettings():Promise<void>;openYouTubeMusic(p:{playlistId:string}):Promise<void>;openDeezer(p:{playlistId:string}):Promise<void>};
+import {EMPTY_MUSIC_SNAPSHOT as empty,normalizeUniversalMusicSnapshot,type UniversalMusicSnapshot as Snapshot,type UniversalMusicTrack,type UniversalMusicSnapshotRequest} from "../lib/universalMusic";
+export type NativeMusicTrack=UniversalMusicTrack;
+type Bridge={getSnapshot(p:UniversalMusicSnapshotRequest):Promise<Snapshot>;setEnabled(p:{enabled:boolean}):Promise<unknown>;openPermissionSettings():Promise<void>;openYouTubeMusic(p:{playlistId:string}):Promise<void>;openDeezer(p:{playlistId:string}):Promise<void>};
 const bridge=registerPlugin<Bridge>("MusicConnect");
-const empty:Snapshot={enabled:false,permission:false};
 export function useNativeMusicConnect(active:boolean){
   const available=active&&Capacitor.getPlatform()==="android"&&Capacitor.isNativePlatform()&&Capacitor.isPluginAvailable("MusicConnect");
   const [snapshot,setSnapshot]=React.useState<Snapshot>(empty);
   const [error,setError]=React.useState("");
   const [busy,setBusy]=React.useState(false);
+  const [preferredSourceId,setPreferredSourceId]=React.useState("");
+  const preferred=React.useRef("");
+  const previous=React.useRef(""),lifecycle=React.useRef(0);
   const alive=React.useRef(false),running=React.useRef(false),action=React.useRef(false),generation=React.useRef(0);
   const refresh=React.useCallback(async()=>{
     if(!available||!alive.current||running.current||action.current||document.visibilityState!=="visible")return;
     running.current=true;const id=++generation.current;
+    let timer:number|undefined;
     try{
-      const data=await bridge.getSnapshot();
-      if(!alive.current||generation.current!==id)return;
-      const next:Snapshot={enabled:!!data.enabled,permission:!!data.permission,unavailable:!!data.unavailable};
-      if(next.enabled&&next.permission&&!next.unavailable&&data.track){
-        const t=data.track,cover=t.albumImage;
-        next.track={source:String(t.source||"").slice(0,80),artist:String(t.artist||"").slice(0,300),title:String(t.title||"").slice(0,300),playing:t.playing===true,
-          albumImage:typeof cover==="string"&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(cover)&&cover.length<100000?cover:undefined};
-      }
+      const data=await Promise.race([bridge.getSnapshot({preferredSourceId:preferred.current,previousSourceId:previous.current}),new Promise<never>((_,reject)=>{timer=window.setTimeout(()=>reject(new Error("Music Connect timeout")),8000);})]);
+      if(!alive.current||generation.current!==id||document.visibilityState!=="visible")return;
+      const next=normalizeUniversalMusicSnapshot(data);
+      if(!next.unavailable&&(!next.enabled||!next.permission)&&preferred.current){preferred.current="";setPreferredSourceId("");}
+      if(!next.unavailable)previous.current=next.track?.sourceId||"";
       setSnapshot(old=>JSON.stringify(old)===JSON.stringify(next)?old:next);
-    }catch{if(alive.current&&generation.current===id)setSnapshot(old=>({...empty,enabled:old.enabled,unavailable:true}));}
-    finally{running.current=false;}
+    }catch{if(alive.current&&generation.current===id)setSnapshot(old=>({...empty,enabled:old.enabled,permission:old.permission,unavailable:true}));}
+    finally{if(timer!==undefined)window.clearTimeout(timer);running.current=false;}
   },[available]);
   React.useEffect(()=>{
-    alive.current=true;
-    if(!available){setSnapshot(empty);return()=>{alive.current=false;++generation.current;};}
-    const poll=()=>void refresh();poll();
+    alive.current=true;++lifecycle.current;
+    if(!available){previous.current="";preferred.current="";setPreferredSourceId("");setSnapshot(empty);setBusy(false);setError("");return()=>{alive.current=false;++generation.current;++lifecycle.current;};}
+    const poll=()=>void refresh();
+    const visibility=()=>{if(document.visibilityState!=="visible"){++generation.current;return;}poll();};
+    poll();
     const timer=window.setInterval(poll,2000);
-    window.addEventListener("focus",poll);document.addEventListener("visibilitychange",poll);
-    return()=>{alive.current=false;++generation.current;window.clearInterval(timer);window.removeEventListener("focus",poll);document.removeEventListener("visibilitychange",poll);};
+    window.addEventListener("focus",poll);document.addEventListener("visibilitychange",visibility);
+    return()=>{alive.current=false;++generation.current;++lifecycle.current;window.clearInterval(timer);window.removeEventListener("focus",poll);document.removeEventListener("visibilitychange",visibility);};
   },[available,refresh]);
-  const act=async(fn:()=>Promise<unknown>,message:string)=>{
-    if(!available||action.current)return false;
-    action.current=true;setBusy(true);setError("");++generation.current;
-    try{await fn();return true;}catch{if(alive.current)setError(message);return false;}
-    finally{action.current=false;if(alive.current){setBusy(false);void refresh();}}
+  const act=async(fn:()=>Promise<unknown>,message:string,onSuccess?:()=>void)=>{
+    if(!available||!alive.current||action.current)return false;
+    action.current=true;const epoch=lifecycle.current;setBusy(true);setError("");++generation.current;
+    try{await fn();if(alive.current&&epoch===lifecycle.current)onSuccess?.();return true;}catch{if(alive.current&&epoch===lifecycle.current)setError(message);return false;}
+    finally{action.current=false;if(alive.current&&epoch===lifecycle.current){setBusy(false);void refresh();}}
   };
-  return {...snapshot,available,error,busy,
-    enable:async(next:boolean)=>{if(await act(()=>bridge.setEnabled({enabled:next}),"toggle")&&alive.current)setSnapshot(old=>next?{...old,enabled:true}:{...empty,permission:old.permission});},
+  return {...(available?snapshot:empty),available,error,busy,preferredSourceId,
+    preferSource:(id:string)=>{if(!available||!alive.current||!snapshot.enabled||!snapshot.permission)return;if(id&&!snapshot.sources?.some(s=>s.id===id))return;preferred.current=id;setPreferredSourceId(id);++generation.current;void refresh();},
+    enable:(next:boolean)=>{if(!available||!alive.current||action.current)return Promise.resolve(false);if(!next){previous.current="";setSnapshot(old=>({...empty,permission:old.permission}));}return act(()=>bridge.setEnabled({enabled:next}),"toggle",()=>{if(!next){previous.current="";preferred.current="";setPreferredSourceId("");}setSnapshot(old=>next?{...old,enabled:true}:{...empty,permission:old.permission});});},
     permissionSettings:()=>act(()=>bridge.openPermissionSettings(),"permission"),
     openYouTubeMusic:(playlistId:string)=>act(()=>bridge.openYouTubeMusic({playlistId}),"youtube"),
     openDeezer:(playlistId:string)=>act(()=>bridge.openDeezer({playlistId}),"deezer")

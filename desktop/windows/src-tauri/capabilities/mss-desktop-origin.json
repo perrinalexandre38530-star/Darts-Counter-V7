@@ -1,0 +1,18 @@
+{
+  "identifier": "mss-desktop-origin",
+  "description": "Official MSS origin: desktop handshake and opt-in read-only music metadata. No file, shell or playback access.",
+  "windows": [
+    "main"
+  ],
+  "local": false,
+  "remote": {
+    "urls": [
+      "https://multisports-scoring.pages.dev/*"
+    ]
+  },
+  "permissions": [
+    "allow-desktop-info",
+    "allow-desktop-music-set-enabled",
+    "allow-desktop-music-snapshot"
+  ]
+}

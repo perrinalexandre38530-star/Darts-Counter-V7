@@ -3,6 +3,8 @@ import android.app.NotificationManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.SystemClock;
 import android.graphics.Bitmap;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
@@ -18,6 +20,9 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import com.getcapacitor.JSArray;
 
 @CapacitorPlugin(name="MusicConnect")
 public final class MusicConnectPlugin extends Plugin {
@@ -31,7 +36,7 @@ public final class MusicConnectPlugin extends Plugin {
         if(raw!=null)for(String entry:raw.split(":"))if(listener().equals(ComponentName.unflattenFromString(entry)))return true;
         return false;
     }
-    private static String source(String p){
+    private String source(String p){
         switch(p){
             case YTM:return "YouTube Music";
             case "com.google.android.youtube":return "YouTube";
@@ -42,7 +47,13 @@ public final class MusicConnectPlugin extends Plugin {
             case "com.bandcamp.android":return "Bandcamp";
             case "tv.plex.labs.plexamp":return "Plexamp";
             case "com.plexapp.android":return "Plex";
-            default:return "";
+            default:
+                try {
+                    PackageManager pm=getContext().getPackageManager();
+                    CharSequence label=pm.getApplicationLabel(pm.getApplicationInfo(p,0));
+                    if(label!=null&&!label.toString().trim().isEmpty())return label.toString().trim();
+                }catch(PackageManager.NameNotFoundException|RuntimeException ignored){}
+                return p;
         }
     }
     private static String field(MediaMetadata m,String key){
@@ -103,22 +114,53 @@ public final class MusicConnectPlugin extends Plugin {
         if(!on||!access){call.resolve(r);return;}
         try{
             MediaSessionManager manager=getContext().getSystemService(MediaSessionManager.class);
-            if(manager==null){call.resolve(r);return;}
-            MediaController best=null;MediaMetadata meta=null;int rank=0;
+            if(manager==null){r.put("unavailable",true);call.resolve(r);return;}
+            String preferred=call.getString("preferredSourceId", "");
+            if(preferred==null||preferred.length()>256)preferred="";
+            String previousId=call.getString("previousSourceId", "");
+            if(previousId==null||previousId.length()>256)previousId="";
+            MediaController best=null;MediaMetadata meta=null;PlaybackState bestState=null;int rank=0;
+            Map<String,Integer> ranks=new LinkedHashMap<>();
             for(MediaController c:manager.getActiveSessions(listener())){
-                if(source(c.getPackageName()).isEmpty())continue;
-                PlaybackState ps=c.getPlaybackState();if(ps==null)continue;
-                int next=playing(ps.getState())?2:ps.getState()==PlaybackState.STATE_PAUSED?1:0;
-                if(next<=rank)continue;
-                MediaMetadata m=c.getMetadata();
-                if(next==1&&first(field(m,MediaMetadata.METADATA_KEY_TITLE),field(m,MediaMetadata.METADATA_KEY_DISPLAY_TITLE)).isEmpty())continue;
-                best=c;meta=m;rank=next;if(rank==2)break;
+                try{
+                    String id=c.getPackageName();
+                    if(getContext().getPackageName().equals(c.getPackageName()))continue;
+                    PlaybackState ps=c.getPlaybackState();if(ps==null)continue;
+                    // Playing beats buffering/transition, then paused. User preference only breaks ties.
+                    int next=ps.getState()==PlaybackState.STATE_PLAYING?3:playing(ps.getState())?2:ps.getState()==PlaybackState.STATE_PAUSED?1:0;
+                    if(next==0)continue;
+                    MediaMetadata m=c.getMetadata();
+                    if(next==1&&first(field(m,MediaMetadata.METADATA_KEY_TITLE),field(m,MediaMetadata.METADATA_KEY_DISPLAY_TITLE)).isEmpty())continue;
+                    Integer previous=ranks.get(id);
+                    if(previous==null||next>previous)ranks.put(id,next);
+                    if(MusicSessionPriority.preferStable(next,id,rank,best==null?null:best.getPackageName(),preferred,previousId)){
+                        best=c;meta=m;bestState=ps;rank=next;
+                    }
+                }catch(SecurityException e){throw e;}
+                catch(RuntimeException ignored){/* Session may close between enumeration and lookup. */}
             }
+            JSArray sources=new JSArray();
+            for(Map.Entry<String,Integer> entry:ranks.entrySet()){
+                JSObject item=new JSObject();item.put("id",entry.getKey());item.put("name",source(entry.getKey()));
+                item.put("playing",entry.getValue()>=2);sources.put(item);
+            }
+            r.put("sources",sources);
             if(best!=null){
                 String name=source(best.getPackageName());
-                JSObject t=new JSObject();t.put("source",name);t.put("playing",rank==2);
-                t.put("artist",first(field(meta,MediaMetadata.METADATA_KEY_ARTIST),field(meta,MediaMetadata.METADATA_KEY_ALBUM_ARTIST),field(meta,MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE),name));
+                JSObject t=new JSObject();t.put("source",name);t.put("sourceId",best.getPackageName());t.put("playing",rank>=2);
+                t.put("artist",first(field(meta,MediaMetadata.METADATA_KEY_ARTIST),field(meta,MediaMetadata.METADATA_KEY_ALBUM_ARTIST),field(meta,MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)));
                 t.put("title",first(field(meta,MediaMetadata.METADATA_KEY_TITLE),field(meta,MediaMetadata.METADATA_KEY_DISPLAY_TITLE)));
+                t.put("album",field(meta,MediaMetadata.METADATA_KEY_ALBUM));
+                long duration=meta==null?0:meta.getLong(MediaMetadata.METADATA_KEY_DURATION);
+                if(duration>0)t.put("duration",duration/1000.0);
+                PlaybackState state=bestState;
+                if(state!=null&&state.getPosition()>=0){
+                    double position=state.getPosition();
+                    if(state.getState()==PlaybackState.STATE_PLAYING&&state.getLastPositionUpdateTime()>0){
+                        position+=Math.max(0,SystemClock.elapsedRealtime()-state.getLastPositionUpdateTime())*state.getPlaybackSpeed();
+                    }
+                    if(!Double.isNaN(position)&&!Double.isInfinite(position))t.put("position",Math.max(0,duration>0?Math.min(duration,position):position)/1000.0);
+                }
                 String image=cover(meta);if(!image.isEmpty())t.put("albumImage",image);
                 r.put("track",t);
             }

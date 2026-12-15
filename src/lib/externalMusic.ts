@@ -34,3 +34,11 @@ export function youtubeWatchHandoff(playlist:unknown, videoId:unknown, seconds:u
   if(typeof seconds==='number'&&Number.isFinite(seconds)&&seconds>=1&&seconds<=Number.MAX_SAFE_INTEGER)watch.searchParams.set('t',`${Math.floor(seconds)}s`);
   return watch.href;
 }
+
+/** UI availability is independent of OAuth readiness. Account connection still uses its own authorization checks. */
+export function isDirectMusicProviderEnabled(provider:MusicProvider, _youtubeReady=true):boolean {
+  return provider==='mss'||provider==='plexamp'||provider==='youtube';
+}
+export function publicMusicSelection(provider:MusicProvider|null|undefined,youtubeReady=true):MusicProvider {
+  return provider&&isDirectMusicProviderEnabled(provider,youtubeReady)?provider:'mss';
+}
