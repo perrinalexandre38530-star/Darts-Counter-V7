@@ -1,6 +1,6 @@
 import React from 'react';
 import {CLIP_MS,MAX_RECOGNITIONS,RECOGNITION_INTERVAL,RECOGNITION_PATH,normalizeRecognition,recordAudioClip,type RecognizedTrack} from '../lib/webMusicRecognition';
-type Status='idle'|'sharing'|'waiting'|'listening'|'matching'|'matched'|'not-found'|'no-audio'|'silence'|'unsupported'|'quota'|'limit'|'error'|'provider-error'|'timeout'|'ended';
+type Status='idle'|'sharing'|'waiting'|'listening'|'matching'|'matched'|'not-found'|'no-audio'|'silence'|'unsupported'|'quota'|'limit'|'error'|'provider-error'|'timeout'|'ended'|'recording-error'|'cancelled';
 type Mode='manual'|'auto';
 type ServiceStatus='checking'|'ready'|'disabled'|'not-configured'|'quota-unavailable'|'daily-quota'|'budget-exhausted'|'network'|'outdated';
 const serviceStatuses:ServiceStatus[]=['ready','disabled','not-configured','quota-unavailable','daily-quota','budget-exhausted'];
@@ -40,11 +40,13 @@ export function useWebMusicRecognition(active:boolean){
     const alive=()=>session.current===s&&!s.controller.signal.aborted;
     try{
       // Direct user gesture required. Never reopen the browser picker automatically.
-      const opts={video:true,audio:{suppressLocalAudioPlayback:false},selfBrowserSurface:'exclude',systemAudio:'exclude',surfaceSwitching:'exclude',monitorTypeSurfaces:'exclude',preferCurrentTab:false} as DisplayMediaStreamOptions;
+      const opts={video:true,audio:{suppressLocalAudioPlayback:false},selfBrowserSurface:'exclude',systemAudio:'include',windowAudio:'system',surfaceSwitching:'exclude',monitorTypeSurfaces:'exclude',preferCurrentTab:false} as DisplayMediaStreamOptions;
       const stream=await navigator.mediaDevices.getDisplayMedia(opts);
       if(!alive()){stream.getTracks().forEach(t=>t.stop());return;}
       s.stream=stream;
-      if(stream.getVideoTracks()[0]?.getSettings().displaySurface!=='browser'){stop('unsupported');return;}
+      // Windows can provide system audio with a window share. Never accept a full-screen share.
+      const surface=stream.getVideoTracks()[0]?.getSettings().displaySurface;
+      if(surface!=='browser'&&surface!=='window'){stop('unsupported');return;}
       if(!stream.getAudioTracks().some(t=>t.readyState==='live')){stop('no-audio');return;}
       stream.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(alive())stop('ended');},{once:true}));
       // Don't retain a forgotten share indefinitely, even if the MSS tab is hidden.
@@ -77,12 +79,12 @@ export function useWebMusicRecognition(active:boolean){
             clearResult();setStatus('silence');
             // Silence costs nothing. Keep automatic mode alive so music can start later.
             if(s.mode==='auto'){schedule(15000);setCanSample(true);}else release();
-          }else stop(reason==='timeout'?'timeout':reason==='no-audio'?'no-audio':'error');
+          }else stop(reason==='timeout'?'timeout':reason==='no-audio'?'no-audio':reason==='recording'?'recording-error':reason==='unsupported'?'unsupported':'error');
         }}
         finally{s.busy=false;}
       };
       s.sample=sample;s.busy=false;void sample();
-    }catch{if(alive())stop('ended');}
+    }catch(e){if(alive()){const name=e instanceof Error?e.name:(e as {name?:string}|null)?.name;stop(name==='NotAllowedError'||name==='AbortError'?'cancelled':'error');}}
   };
   // In auto mode, manual recognition uses the already-authorized tab and the same quota.
   const detectNow=()=>{const s=session.current;if(s){if(s.mode==='auto'&&!s.busy&&s.sample&&s.count<MAX_RECOGNITIONS)void s.sample();return;}void start('manual');};

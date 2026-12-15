@@ -6,13 +6,13 @@ const ts=createRequire(import.meta.url)('typescript');
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const compile=p=>{const r=ts.transpileModule(read(p),{fileName:p,reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}});assert.equal(r.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,p);return r.outputText;};
 const flush=async()=>{for(let i=0;i<16;i++)await Promise.resolve();};
-function setup(service={enabled:true}){
+function setup(service={enabled:true},surface='browser',hasAudio=true){
  let cursor=0,effects=[],seq=0,now=0,hidden=false,active=true,pickers=0,posts=0;
  const slots=[],timers=new Map(),recordings=[],responses=[],streams=[];
  const changed=(a,b)=>!a||a.length!==b.length||b.some((d,j)=>d!==a[j]);
  const React={useState(init){const i=cursor++;if(!(i in slots))slots[i]=init;return [slots[i],v=>{slots[i]=typeof v==='function'?v(slots[i]):v;}];},useRef(init){const i=cursor++;return slots[i]??(slots[i]={current:init});},useCallback(fn,deps){const i=cursor++;if(changed(slots[i]?.deps,deps))slots[i]={deps,fn};return slots[i].fn;},useEffect(fn,deps){const i=cursor++;const old=slots[i];if(changed(old?.deps,deps))effects.push(()=>{old?.cleanup?.();slots[i]={deps,cleanup:fn()};});}};
- const createTrack=()=>({readyState:'live',stop(){this.readyState='ended';},getSettings:()=>({displaySurface:'browser'}),addEventListener(_,fn){this.end=fn;}});
- const getDisplayMedia=async()=>{pickers++;const audio=createTrack(),video=createTrack(),stream={getAudioTracks:()=>[audio],getVideoTracks:()=>[video],getTracks:()=>[audio,video]};streams.push(stream);return stream;};
+ const createTrack=()=>({readyState:'live',stop(){this.readyState='ended';},getSettings:()=>({displaySurface:surface}),addEventListener(_,fn){this.end=fn;}});
+ const getDisplayMedia=async(opts)=>{assert.equal(opts.systemAudio,'include');assert.equal(opts.windowAudio,'system');pickers++;const audio=createTrack(),video=createTrack(),stream={getAudioTracks:()=>hasAudio?[audio]:[],getVideoTracks:()=>[video],getTracks:()=>hasAudio?[audio,video]:[video]};streams.push(stream);return stream;};
  const lib={CLIP_MS:10000,MAX_RECOGNITIONS:5,RECOGNITION_INTERVAL:60000,RECOGNITION_PATH:'/api/music/recognize',normalizeRecognition:x=>x||null,recordAudioClip:(_s,signal)=>new Promise((resolve,reject)=>{recordings.push({resolve,reject});signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true});})};
  const ex={};runInNewContext(compile('src/hooks/useWebMusicRecognition.ts'),{exports:ex,require:id=>id==='react'?React:lib,navigator:{mediaDevices:{getDisplayMedia}},MediaRecorder:class{},AbortController,Error,document:{get visibilityState(){return hidden?'hidden':'visible';}},Date:{now:()=>now},setTimeout:(fn,delay)=>{timers.set(++seq,{fn,at:now+delay});return seq;},clearTimeout:id=>timers.delete(id),fetch:(_url,opts)=>{if(opts.method!=='POST')return Promise.resolve({ok:true,json:async()=>service});posts++;return new Promise(resolve=>responses.push(resolve));}});
  const render=()=>{cursor=0;const state=ex.useWebMusicRecognition(active);const todo=effects;effects=[];todo.forEach(f=>f());return state;};
@@ -65,3 +65,13 @@ for(const p of ['src/hooks/useNativeMusicConnect.ts','src/hooks/useDesktopMusicC
 assert.match(read('src/components/settings/NativeMusicConnectPanel.tsx'),/music.refresh\(\)/);
 assert.match(read('src/components/settings/WebMusicRecognitionPanel.tsx'),/r.detectNow/);
 console.log('P13: legacy responses, provider failure, daily quota, timeout, late response, configuration change and P9: manual one-shot, automatic repeated recognition, shared quota, immediate manual refresh, expiry, visibility, stop/late reply, 429 and deactivation passed (simulated).');
+
+// Regression P16: window audio must work as well as a shared browser tab.
+for (const mode of ['manual','auto']) {
+ const t=setup({enabled:true},'window');t.render();await flush();await t.render().start(mode);
+ assert.equal(t.render().status,'listening');const s=await t.match('Window music');assert.equal(s.track.title,'Window music');assert.equal(t.posts,1);assert.equal(s.running,mode==='auto');s.stop();
+}
+for(const [surface,hasAudio,status] of [['window',false,'no-audio'],['monitor',true,'unsupported']]){
+ const t=setup({enabled:true},surface,hasAudio);t.render();await flush();await t.render().start('auto');const s=t.render();assert.equal(s.status,status);assert.equal(s.running,false);assert.equal(t.posts,0);assert.equal(t.streams[0].getTracks().every(x=>x.readyState==='ended'),true);
+}
+console.log('P16: window manual/automatic, no audio, and full-screen rejection passed (simulated).');
