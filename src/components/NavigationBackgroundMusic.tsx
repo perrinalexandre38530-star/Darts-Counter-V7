@@ -2,6 +2,8 @@ import React from "react";
 import GlobalTopNav from "./GlobalTopNav";
 import {useYoutubeHeaderDock} from "../hooks/useYoutubeHeaderDock";
 import {useUniversalMusicConnect} from "../hooks/useUniversalMusicConnect";
+import {useWebMusicRecognition} from "../hooks/useWebMusicRecognition";
+import WebMusicRecognitionPanel from "./settings/WebMusicRecognitionPanel";
 import NativeMusicConnectPanel from "./settings/NativeMusicConnectPanel";
 import BandcampPilot from "./settings/BandcampPilot";
 import {getBandcampSession,subscribeBandcampSession,selectBandcampSurface,setBandcampDockOpen,playBandcampSelection} from "../lib/bandcampSession";
@@ -54,7 +56,7 @@ import {
 
 // Release fingerprint: check the running bundle, not just the source ZIP.
 const MUSIC_DOCK_REVISION = "MSS_GLOBAL_TOPNAV_P42_YOUTUBE_HANDOFF";
-const MUSIC_DOCK_VERSION_LABEL = "TOPNAV P4.2 · MUSIC CONNECT UNIVERSAL P1";
+const MUSIC_DOCK_VERSION_LABEL = "TOPNAV P4.2 · MUSIC CONNECT UNIVERSAL P9";
 
 type NavigationMusicZone = "navigation" | null;
 
@@ -145,6 +147,7 @@ export default function NavigationBackgroundMusic({
   const [youtubeHandoff,setYoutubeHandoff]=React.useState(false);
   const nativeMusic=useUniversalMusicConnect(musicUiAllowed);
   const nativePlaying=nativeMusic.available&&nativeMusic.track?.playing===true;
+  const webRecognition=useWebMusicRecognition(musicUiAllowed&&!nativeMusic.available);
   const [nativeYoutubeMode,setNativeYoutubeMode]=React.useState(true);
   const nativeYoutubeReady=nativeMusic.platform==="android"&&nativeMusic.available&&nativeMusic.enabled&&nativeMusic.permission&&nativeYoutubeMode;
   const nativeFocusOwner=React.useRef({});
@@ -805,7 +808,7 @@ export default function NavigationBackgroundMusic({
     stopBandcampPlayback();setPlayerEngaged(false);suspendMssMusic();suspendNavigationMusicForExternal();void nativeMusic.openYouTubeMusic(id);
   };
   const startBandcamp=(index:number)=>{if(!musicAuth.ready||nativePlaying||!musicUiAllowed)return;setPlayerEngaged(false);setExternalMuted(false);suspendMssMusic();setMuted(false);updateAudioPreferences({masterEnabled:true});setBandcampVolume(externalVolume);playBandcampSelection(index);};
-  const track = bandcampPlayback.track ? {artist:bandcampPlayback.track.artist||'Bandcamp',title:bandcampPlayback.track.title,albumImage:bandcampPlayback.art} : showExternal ? (trackDetails || {artist:MUSIC_PROVIDER_NAMES[prefs.musicProvider],title:activePlaylist?.name||L('Playlist','Playlist','Lista')}) : (nativeTrack || (zone && audioOn && prefs.musicProvider==='mss' && prefs.navigationMusicEnabled && ambientTrack ? {artist:'MSS',title:ambientTrack} : null));
+  const track = bandcampPlayback.track ? {artist:bandcampPlayback.track.artist||'Bandcamp',title:bandcampPlayback.track.title,albumImage:bandcampPlayback.art} : showExternal ? (trackDetails || {artist:MUSIC_PROVIDER_NAMES[prefs.musicProvider],title:activePlaylist?.name||L('Playlist','Playlist','Lista')}) : (nativeTrack || (webRecognition.track ? {...webRecognition.track,artist:[webRecognition.track.artist,L("Reconnu","Recognized","Identificado")].filter(Boolean).join(" · ")} : null) || (zone && audioOn && prefs.musicProvider==='mss' && prefs.navigationMusicEnabled && ambientTrack ? {artist:'MSS',title:ambientTrack} : null));
   return musicUiAllowed ? <GlobalTopNav route={route} gameplayActive={!zone} go={go} organizationMode={organizationMode} organizationId={organizationId} open={musicPanelOpen} onOpen={openPanel} onClose={closePanel} track={track} nativeMusicPlaying={nativePlaying} youtubeSuspended={showExternal&&prefs.musicProvider==="youtube"&&!panelVisible} compactVideo={compactVideo} headerVideoPosition={headerVideoPosition} onHideVideo={()=>setYoutubeDock(false)}>
     <section className="mss-control-player" data-mss-music-revision={MUSIC_DOCK_REVISION} aria-label="Music player" style={{"--mss-music-accent":accent} as React.CSSProperties}>
       <div className="mss-music-dock-controls">
@@ -823,7 +826,8 @@ export default function NavigationBackgroundMusic({
       {showExternal&&prefs.musicProvider!=="mss"&&prefs.musicProvider!=="plexamp"&&external?<ExternalPlaylistPlayer key={external.url} provider={prefs.musicProvider} url={external.url} name={activePlaylist?.name} accent={accent} volume={externalVolume} muted={muted||externalMuted} minimized={!musicPanelOpen} owner={musicAuth.userId||null} onTrack={showTrackTitle} onTrackDetails={onTrackDetails} videoAllowed={panelVisible} onPlaybackStart={onExternalPlaybackStart} onOpenExternally={()=>{setYoutubeHandoff(true);closePanel();}}/>:null}
       {musicPanelOpen&&<div className="mss-music-provider-bar" style={{display:"flex",justifyContent:"space-around",flexWrap:"wrap",gap:4,margin:"6px 0"}}>{MUSIC_PROVIDERS.map(provider=><button key={provider} type="button" aria-label={MUSIC_PROVIDER_NAMES[provider]} aria-pressed={!bandcampSelected&&selectedProvider===provider} disabled={!isDirectMusicProviderEnabled(provider,youtubeReady)} title={isDirectMusicProviderEnabled(provider,youtubeReady)?MUSIC_PROVIDER_NAMES[provider]:L("Connexion directe en attente","Direct connection pending","Conexión directa pendiente")} onClick={()=>{if(!isDirectMusicProviderEnabled(provider,youtubeReady))return;selectBandcampSurface("dock",false);setSelectedProvider(provider);if(provider==='mss'&&!nativePlaying){stopBandcampPlayback();resumeAmbientRef.current=null;setPlayerEngaged(false);updateAudioPreferences({musicProvider:'mss',navigationMusicEnabled:true});}}} style={{padding:7,borderRadius:12,opacity:isDirectMusicProviderEnabled(provider,youtubeReady)?1:.38,filter:isDirectMusicProviderEnabled(provider,youtubeReady)?"none":"grayscale(1)",cursor:isDirectMusicProviderEnabled(provider,youtubeReady)?"pointer":"not-allowed",background:!bandcampSelected&&selectedProvider===provider?`${accent}15`:'transparent',border:`1px solid ${!bandcampSelected&&selectedProvider===provider?accent:'transparent'}`}}><MusicProviderIcon provider={provider}/><span>{provider==="mss"?"MSS":provider==="youtube"?"YouTube":provider==="plexamp"?"Plexamp":MUSIC_PROVIDER_NAMES[provider]}</span>{!isDirectMusicProviderEnabled(provider,youtubeReady)&&<small>{L("En attente","Pending","Pendiente")}</small>}</button>)}<button type="button" aria-label="Bandcamp" aria-pressed={bandcampSelected} title="Bandcamp · bêta" onClick={()=>{selectBandcampSurface("dock",true);setBandcampDockOpen(route);}} style={{padding:7,borderRadius:12,background:bandcampSelected?`${accent}15`:"transparent",border:`1px solid ${bandcampSelected?accent:"transparent"}`}}><MusicProviderIcon provider="bandcamp-pilot"/><span>Bandcamp</span></button></div>}
       {musicPanelOpen&&<NativeMusicConnectPanel music={nativeMusic} L={L} onOpenYouTube={openNativeYouTube} nativeYoutubeMode={nativeYoutubeMode} setNativeYoutubeMode={setNativeYoutubeMode}/>}
-       {musicPanelOpen&&nativePlaying&&<small role="status">{L("Lecture externe active : arrête-la dans ton application musicale avant de lancer une autre source MSS.","External playback active: stop it in your music app before playing another MSS source.","Reproducción externa activa: detenla en tu app antes de iniciar otra fuente MSS.")}</small>}
+       {musicPanelOpen&&!nativeMusic.available&&<WebMusicRecognitionPanel recognition={webRecognition} L={L}/>}
+      {musicPanelOpen&&nativePlaying&&<small role="status">{L("Lecture externe active : arrête-la dans ton application musicale avant de lancer une autre source MSS.","External playback active: stop it in your music app before playing another MSS source.","Reproducción externa activa: detenla en tu app antes de iniciar otra fuente MSS.")}</small>}
        {musicPanelOpen&&bandcampActive&&<div style={{display:'grid',gap:8,padding:10,border:'1px solid #629aa855',borderRadius:12}}>
         <div style={{display:'flex',gap:10,alignItems:'center'}}>{bandcampPlayback.art&&<img src={bandcampPlayback.art} referrerPolicy="no-referrer" alt="" width={44} height={44} style={{borderRadius:7,objectFit:'cover'}}/>}<div style={{flex:1,minWidth:0}}><strong>{bandcampPlayback.track?.title}</strong><small style={{display:'block'}}>{bandcampPlayback.track?.artist||'Bandcamp'} · {bandcampPlayback.index+1}/{bandcampPlayback.total}</small></div></div>
         <div style={{display:'flex',justifyContent:'center',gap:8,flexWrap:'wrap'}}>

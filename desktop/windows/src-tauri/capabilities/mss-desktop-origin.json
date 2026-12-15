@@ -1,6 +1,6 @@
 {
   "identifier": "mss-desktop-origin",
-  "description": "Official MSS origin: desktop handshake and opt-in read-only music metadata. No file, shell or playback access.",
+  "description": "Official MSS origin: opt-in music metadata and explicit transport commands only. No file or shell access.",
   "windows": [
     "main"
   ],
@@ -13,6 +13,7 @@
   "permissions": [
     "allow-desktop-info",
     "allow-desktop-music-set-enabled",
-    "allow-desktop-music-snapshot"
+    "allow-desktop-music-snapshot",
+    "allow-desktop-music-command"
   ]
 }

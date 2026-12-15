@@ -2,7 +2,8 @@ name: MSS Desktop Windows (pilot)
 on:
   workflow_dispatch:
   push:
-    branches: ["mss-desktop-*"]
+    branches: ["**"]
+    tags: ["mss-desktop-v*"]
     paths:
       - "desktop/windows/**"
       - ".github/workflows/mss-desktop-windows.yml"
@@ -10,32 +11,79 @@ permissions:
   contents: read
 jobs:
   windows-pilot:
+    if: github.event_name == 'workflow_dispatch' || github.ref_name == github.event.repository.default_branch || startsWith(github.ref, 'refs/heads/mss-desktop-') || startsWith(github.ref, 'refs/tags/mss-desktop-v')
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: desktop/windows
     steps:
       - uses: actions/checkout@v4
-      - name: Install Rust
+      - name: Install Rust MSVC
         run: rustup default stable-x86_64-pc-windows-msvc
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "^2.0.0" --locked
-      - name: Check native media adapter
-        run: cargo test --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
-      - name: Compile desktop and generate NSIS installer
-        run: cargo tauri build --bundles nsis --target x86_64-pc-windows-msvc
-      - name: Verify installer exists
+      - name: Compile, test and package the Windows pilot
         shell: pwsh
         run: |
-          $installers = @(Get-ChildItem -Path src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis -Filter "*-setup.exe" -ErrorAction Stop)
-          if ($installers.Count -eq 0) { throw "NSIS installer missing" }
+          $ErrorActionPreference = 'Stop'
+          Start-Transcript -Path windows-build.log
+          try {
+            ./build-pilot.ps1 -InstallTauriCli
+          } finally {
+            Stop-Transcript
+          }
+      - name: Upload compilation diagnostics (including failed builds)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MSS-Desktop-Windows-build-log
+          path: |
+            desktop/windows/windows-build.log
+            desktop/windows/src-tauri/Cargo.lock
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload CI pilot artifact
         uses: actions/upload-artifact@v4
         with:
           name: MSS-Desktop-Windows-pilot-x64
-          path: |
-            desktop/windows/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
-            desktop/windows/src-tauri/Cargo.lock
+          path: desktop/windows/pilot-output/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
+  # Release only from the trusted default branch (or its explicit release tag)
+  # and only after the owner enables publication of the unsigned pilot.
+  publish-pilot:
+    needs: windows-pilot
+    if: github.event.repository.private == false && vars.MSS_DESKTOP_PUBLISH_PILOT == 'true' && (github.ref_name == github.event.repository.default_branch || startsWith(github.ref, 'refs/tags/mss-desktop-v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MSS-Desktop-Windows-pilot-x64
+          path: pilot-output
+      - name: Publish versioned Windows pilot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(jq -er .version desktop/windows/src-tauri/tauri.conf.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="mss-desktop-v${version}"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$tag" ]]; then exit 1; fi
+          # Do not silently replace a release already published under the same version.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; bump desktop version for a new build." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cd pilot-output
+          sha256sum --check SHA256SUMS.txt
+          shopt -s nullglob
+          files=(*-setup.exe)
+          [[ ${#files[@]} == 1 ]]
+          cp -- "${files[0]}" MSS-Desktop-Windows-x64.exe
+          sha256sum MSS-Desktop-Windows-x64.exe > MSS-Desktop-Windows-x64.sha256
+          gh release create "$tag" --target "$GITHUB_SHA" --title "MSS Desktop Windows $version (pilot)" --notes "Unsigned Windows pilot. Test before general availability. The official web application remains independent." --prerelease --latest=false MSS-Desktop-Windows-x64.exe MSS-Desktop-Windows-x64.sha256 BUILD-INFO.txt
+          echo "Public download: https://github.com/$GH_REPO/releases/download/$tag/MSS-Desktop-Windows-x64.exe" >> "$GITHUB_STEP_SUMMARY"

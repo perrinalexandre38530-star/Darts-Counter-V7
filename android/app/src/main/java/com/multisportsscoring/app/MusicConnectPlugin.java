@@ -108,6 +108,52 @@ public final class MusicConnectPlugin extends Plugin {
             getActivity().startActivity(intent);call.resolve();
         }catch(RuntimeException e){call.reject("Official Deezer app unavailable");}
     }
+    private static long actionFlag(String action){
+        switch(action){
+            case "play":return PlaybackState.ACTION_PLAY;
+            case "pause":return PlaybackState.ACTION_PAUSE;
+            case "previous":return PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+            case "next":return PlaybackState.ACTION_SKIP_TO_NEXT;
+            case "stop":return PlaybackState.ACTION_STOP;
+            default:return 0;
+        }
+    }
+    private static JSArray actions(PlaybackState state){
+        JSArray result=new JSArray();
+        if(state!=null)for(String action:new String[]{"play","pause","previous","next","stop"})
+            if((state.getActions()&actionFlag(action))!=0)result.put(action);
+        return result;
+    }
+    @PluginMethod public void control(PluginCall call){
+        String id=call.getString("sourceId", ""), action=call.getString("action", "");
+        if(!enabled()||!granted()||id==null||id.isEmpty()||id.length()>256||id.equals(getContext().getPackageName())||action==null||actionFlag(action)==0){call.reject("Music command denied");return;}
+        try{
+            MediaSessionManager manager=getContext().getSystemService(MediaSessionManager.class);
+            if(manager==null){call.reject("Music session unavailable");return;}
+            MediaController target=null;
+            for(MediaController c:manager.getActiveSessions(listener())){
+                if(!id.equals(c.getPackageName()))continue;
+                if(target!=null){call.reject("Ambiguous music session");return;}
+                target=c;
+            }
+            PlaybackState state=target==null?null:target.getPlaybackState();
+            if(state==null||(!playing(state.getState())&&state.getState()!=PlaybackState.STATE_PAUSED)||
+                (state.getActions()&actionFlag(action))==0||!enabled()||!granted()){
+                call.reject("Music command unavailable");return;
+            }
+            MediaController.TransportControls controls=target.getTransportControls();
+            switch(action){
+                case "play":controls.play();break;
+                case "pause":controls.pause();break;
+                case "previous":controls.skipToPrevious();break;
+                case "next":controls.skipToNext();break;
+                case "stop":controls.stop();break;
+                default:call.reject("Music command denied");return;
+            }
+            // Android dispatch is asynchronous; the next snapshot confirms the state.
+            call.resolve();
+        }catch(RuntimeException e){call.reject("Music command unavailable");}
+    }
     @PluginMethod public void getSnapshot(PluginCall call){
         JSObject r=new JSObject();boolean on=enabled(),access=granted();
         r.put("enabled",on);r.put("permission",access);
@@ -120,11 +166,12 @@ public final class MusicConnectPlugin extends Plugin {
             String previousId=call.getString("previousSourceId", "");
             if(previousId==null||previousId.length()>256)previousId="";
             MediaController best=null;MediaMetadata meta=null;PlaybackState bestState=null;int rank=0;
-            Map<String,Integer> ranks=new LinkedHashMap<>();
+            Map<String,Integer> ranks=new LinkedHashMap<>(),counts=new LinkedHashMap<>();
             for(MediaController c:manager.getActiveSessions(listener())){
                 try{
                     String id=c.getPackageName();
                     if(getContext().getPackageName().equals(c.getPackageName()))continue;
+                    counts.put(id,counts.getOrDefault(id,0)+1);
                     PlaybackState ps=c.getPlaybackState();if(ps==null)continue;
                     // Playing beats buffering/transition, then paused. User preference only breaks ties.
                     int next=ps.getState()==PlaybackState.STATE_PLAYING?3:playing(ps.getState())?2:ps.getState()==PlaybackState.STATE_PAUSED?1:0;
@@ -154,6 +201,7 @@ public final class MusicConnectPlugin extends Plugin {
                 long duration=meta==null?0:meta.getLong(MediaMetadata.METADATA_KEY_DURATION);
                 if(duration>0)t.put("duration",duration/1000.0);
                 PlaybackState state=bestState;
+                t.put("actions",counts.getOrDefault(best.getPackageName(),0)==1?actions(state):new JSArray());
                 if(state!=null&&state.getPosition()>=0){
                     double position=state.getPosition();
                     if(state.getState()==PlaybackState.STATE_PLAYING&&state.getLastPositionUpdateTime()>0){

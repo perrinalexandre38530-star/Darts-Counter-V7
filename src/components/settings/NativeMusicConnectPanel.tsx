@@ -1,26 +1,36 @@
 import React from "react";
+import DesktopDownload from "./DesktopDownload";
+import type {UniversalMusicAction} from "../../lib/universalMusic";
 import {readDesktopRuntime,type DesktopRuntimeInfo} from "../../lib/desktopRuntime";
 import type {useUniversalMusicConnect} from "../../hooks/useUniversalMusicConnect";
 type Props={music:ReturnType<typeof useUniversalMusicConnect>;L:(fr:string,en:string,es:string)=>string;onOpenYouTube:()=>void;nativeYoutubeMode:boolean;setNativeYoutubeMode:(value:boolean)=>void};
 export default function NativeMusicConnectPanel({music,L,onOpenYouTube,nativeYoutubeMode,setNativeYoutubeMode}:Props){
   const [desktop,setDesktop]=React.useState<DesktopRuntimeInfo|null>(null);
   React.useEffect(()=>{
-    if(music.available)return;
+    if(music.available&&music.platform!=="windows")return;
     let alive=true;
     void readDesktopRuntime().then(info=>{if(alive)setDesktop(info);});
     return()=>{alive=false;};
-  },[music.available]);
+  },[music.available,music.platform]);
   if(!music.available)return <section aria-label="MSS Music Connect" style={{display:"grid",gap:5,padding:9,border:"1px solid #ffffff25",borderRadius:12}}>
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}><strong style={{fontSize:13}}>MSS MUSIC CONNECT · UNIVERSAL</strong><button type="button" disabled style={{opacity:.45,cursor:"not-allowed"}}>{L("Indisponible","Unavailable","No disponible")}</button></div>
     <small>{desktop?L("MSS Desktop Windows détecté (version "+desktop.version+"). Installe MSS Desktop 0.2.0 ou une version ultérieure pour activer la passerelle musicale.","MSS Desktop Windows detected (version "+desktop.version+"). Install MSS Desktop 0.2.0 or later to activate the music bridge.","MSS Desktop Windows detectado (versión "+desktop.version+"). Instala MSS Desktop 0.2.0 o posterior para activar el puente musical."):L("La version web ne peut pas lire les sessions des autres applications. Utilise MSS Desktop Windows ou l’application Android native.","The web version cannot read other apps' media sessions. Use MSS Desktop Windows or the native Android app.","La versión web no puede leer sesiones de otras apps. Utiliza MSS Desktop Windows o la aplicación Android nativa.")}</small>
+    <DesktopDownload L={L}/>
   </section>;
   const windows=music.platform==="windows";
   const btn:React.CSSProperties={padding:"8px 10px",borderRadius:9,border:"1px solid currentColor",background:"transparent",color:"inherit",cursor:"pointer",fontSize:12};
+  const controls:{action:UniversalMusicAction;icon:string;label:string}[]=[
+    {action:"previous",icon:"⏮",label:L("Précédent","Previous","Anterior")},
+    {action:music.track?.playing?"pause":"play",icon:music.track?.playing?"⏸":"▶",label:music.track?.playing?L("Pause","Pause","Pausa"):L("Lecture","Play","Reproducir")},
+    {action:"next",icon:"⏭",label:L("Suivant","Next","Siguiente")},
+    {action:"stop",icon:"■",label:L("Arrêter","Stop","Detener")},
+  ];
   return <section aria-label="MSS Music Connect" style={{display:"grid",gap:7,padding:9,border:"1px solid #ffffff25",borderRadius:12}}>
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:6}}>
       <strong style={{fontSize:13}}>MSS MUSIC CONNECT · UNIVERSAL / {windows?"WINDOWS":"ANDROID"}</strong>
       <button type="button" aria-pressed={music.enabled} disabled={music.busy} style={btn} onClick={()=>void music.enable(!music.enabled)}>{music.enabled?L("Désactiver","Disable","Desactivar"):L("Activer","Enable","Activar")}</button>
     </div>
+    {music.enabled&&<div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:6,flexWrap:"wrap"}}><small>{L("Suivi automatique · toutes les 2 s","Automatic tracking · every 2 s","Seguimiento automático · cada 2 s")}</small><button type="button" disabled={music.busy} style={btn} onClick={()=>void music.refresh()}>{L("Détecter maintenant","Detect now","Detectar ahora")}</button></div>}
     {!music.enabled?<small>{windows?L("Autorise la lecture locale des métadonnées des sessions Windows. Aucun enregistrement ni historique. L’accès est désactivé à chaque fermeture de MSS Desktop.","Allow local reading of Windows media-session metadata. No recording or history. Access resets when MSS Desktop closes.","Permite leer localmente los metadatos de sesiones Windows. Sin grabación ni historial. El acceso se desactiva al cerrar MSS Desktop."):L("Affiche le morceau joué par ton application musicale sans vidéo dans MSS. Android demande l’accès aux notifications ; MSS ne lit que les métadonnées des sessions multimédias compatibles. Aucun historique ni envoi au serveur.","Show music from your music app without video. Android requires notification access; MSS reads only compatible media-session metadata. No history or server upload.","Muestra la música de tu app sin vídeo. Android requiere acceso a notificaciones; MSS solo lee metadatos de sesiones multimedia compatibles. Sin historial ni envío al servidor.")}</small>:<>
       {music.unavailable?<small role="status">{L("Lecture des sessions temporairement indisponible. Nouvelle tentative automatique…","Media sessions temporarily unavailable. Retrying automatically…","Sesiones multimedia temporalmente no disponibles. Reintento automático…")}</small>:!music.permission?<small>{windows?L("Session Windows indisponible. Vérifie que ton lecteur publie les informations multimédias, puis réessaie.","Windows session unavailable. Check your player publishes media metadata, then retry.","Sesión Windows no disponible. Comprueba los metadatos del reproductor y vuelve a intentar."):L("Autorise MSS Music Connect dans les réglages Android, puis reviens ici.","Allow MSS Music Connect in Android settings, then return.","Autoriza MSS Music Connect en ajustes Android y vuelve.")}</small>:<>
         <small>{music.unavailable?L("Session multimédia indisponible","Media session unavailable","Sesión multimedia no disponible"):music.track?music.track.source+" · "+(music.track.playing?L("Lecture","Playing","Reproduciendo"):L("Pause","Paused","En pausa"))+" · "+(music.track.title||L("Titre non fourni","Title unavailable","Título no disponible")):L("Aucun lecteur détecté. Lance une musique dans ton application habituelle.","No player detected. Start music in your usual app.","No se detecta reproductor. Inicia música en tu app habitual.")}</small>
@@ -38,6 +48,12 @@ export default function NativeMusicConnectPanel({music,L,onOpenYouTube,nativeYou
           <div style={{minWidth:0,flex:1}}><strong style={{display:"block",overflowWrap:"anywhere"}}>{music.track.title||L("Titre non fourni","Title unavailable","Título no disponible")}</strong><small style={{display:"block",overflowWrap:"anywhere"}}>{[music.track.artist,music.track.album].filter(Boolean).join(" · ")}</small>
           {music.track.duration!==undefined&&music.track.position!==undefined&&<><progress max={music.track.duration} value={music.track.position} style={{width:"100%"}}/><small>{Math.floor(music.track.position/60)}:{String(Math.floor(music.track.position%60)).padStart(2,"0")} / {Math.floor(music.track.duration/60)}:{String(Math.floor(music.track.duration%60)).padStart(2,"0")}</small></>}</div>
         </div>}
+        {music.track&&<div style={{display:"grid",gap:4}}>
+          <div role="group" aria-label={L("Commandes du lecteur externe","External player controls","Controles del reproductor externo")} style={{display:"flex",justifyContent:"center",gap:8,flexWrap:"wrap"}}>
+            {controls.map(c=>{const disabled=music.busy||!music.track?.sourceId||!music.track?.actions?.includes(c.action);return <button key={c.action} type="button" title={c.label} aria-label={c.label} disabled={disabled} onClick={()=>void music.command(c.action)} style={{...btn,minWidth:42,minHeight:38,fontSize:19,opacity:disabled ? .35 : 1,cursor:disabled?"not-allowed":"pointer"}}>{c.icon}</button>;})}
+          </div>
+          {!music.track.actions?.length&&<small>{L("Commandes indisponibles pour cette session (lecteur non compatible, sessions multiples ou version native ancienne).","Controls unavailable for this session (unsupported player, multiple sessions or older native version).","Controles no disponibles (reproductor incompatible, varias sesiones o versión nativa antigua).")}</small>}
+        </div>}
         <small>{L("Lance Deezer, Spotify, VLC ou tout autre lecteur compatible. La connexion directe de certaines plateformes peut rester en attente.","Start Deezer, Spotify, VLC or another compatible player. Direct integration for some services may still be pending.","Inicia Deezer, Spotify, VLC u otro reproductor compatible. La conexión directa de algunos servicios puede estar pendiente.")}</small>
         {!windows&&<><label style={{display:"flex",alignItems:"center",gap:8,fontSize:12}}><input type="checkbox" checked={nativeYoutubeMode} onChange={e=>setNativeYoutubeMode(e.target.checked)}/>{L("Ouvrir les playlists YouTube dans l’application officielle","Open YouTube playlists in the official app","Abrir listas de YouTube en la app oficial")}</label>
         <button type="button" disabled={music.busy} style={btn} onClick={onOpenYouTube}>{L("Ouvrir YouTube Music","Open YouTube Music","Abrir YouTube Music")} ↗</button>
@@ -46,6 +62,18 @@ export default function NativeMusicConnectPanel({music,L,onOpenYouTube,nativeYou
       {!windows&&<button type="button" disabled={music.busy} style={btn} onClick={()=>void music.permissionSettings()}>{music.permission?L("Gérer l’autorisation Android","Manage Android permission","Gestionar permiso Android"):L("Autoriser l’accès Android","Grant Android access","Autorizar acceso Android")}</button>}
     </>}
     {!windows&&!music.enabled&&music.permission&&<button type="button" disabled={music.busy} style={btn} onClick={()=>void music.permissionSettings()}>{L("Révoquer l’accès dans Android","Revoke access in Android","Revocar acceso en Android")}</button>}
-    {music.error&&<small role="alert" style={{color:"#ff9a9a"}}>{windows?L("Action Windows indisponible. Réessaie.","Windows action unavailable. Try again.","Acción Windows no disponible. Reintenta."):music.error==="youtube"?L("Vérifie que YouTube Music est installé.","Check that YouTube Music is installed.","Comprueba que YouTube Music esté instalado."):L("Action Android indisponible.","Android action unavailable.","Acción Android no disponible.")}</small>}
+    {windows&&desktop?.version&&<DesktopDownload L={L} currentVersion={desktop.version}/>}
+    {windows&&<details style={{fontSize:12,opacity:.85}}>
+      <summary style={{cursor:"pointer"}}>{L("Diagnostic Windows","Windows diagnostics","Diagnóstico Windows")}</summary>
+      <div style={{display:"grid",gap:4,paddingTop:6}}>
+        <small>MSS Desktop {desktop?.version||"—"} · {L("Passerelle détectée","Bridge detected","Puente detectado")}</small>
+        <small>{L("Détection","Detection","Detección")} : {music.enabled?L("Activée","Enabled","Activada"):L("Désactivée","Disabled","Desactivada")}</small>
+        <small>{L("État du service","Service status","Estado del servicio")} : {music.unavailable?L("Indisponible","Unavailable","No disponible"):!music.enabled?L("Inactif","Inactive","Inactivo"):!music.permission?L("En attente de réponse","Awaiting response","Esperando respuesta"):L("Disponible","Available","Disponible")}</small>
+        <small>{L("Sessions compatibles","Compatible sessions","Sesiones compatibles")} : {music.enabled&&music.permission&&!music.unavailable?(music.sources?.length??"—"):"—"}</small>
+        <small>{L("Titre fourni par Windows","Title supplied by Windows","Título proporcionado por Windows")} : {music.track?.title?L("Oui","Yes","Sí"):L("Non","No","No")}</small>
+        <small>{L("Pour tester : lance un morceau dans Chrome, puis vérifie que les commandes multimédias de Windows reconnaissent ce morceau. Reviens ensuite dans MSS Desktop avec la détection activée.","To test: play a track in Chrome and check that Windows media controls recognize it. Then return to MSS Desktop with detection enabled.","Para probar: reproduce una canción en Chrome y comprueba que los controles multimedia de Windows la reconocen. Vuelve a MSS Desktop con la detección activada.")}</small>
+      </div>
+    </details>}
+    {music.error&&<small role="alert" style={{color:"#ff9a9a"}}>{music.error==="command"?L("Commande non confirmée. Vérifie le lecteur et réessaie si nécessaire.","Command not confirmed. Check the player before retrying.","Comando no confirmado. Comprueba el reproductor antes de reintentar."):windows?L("Action Windows indisponible. Réessaie.","Windows action unavailable. Try again.","Acción Windows no disponible. Reintenta."):music.error==="youtube"?L("Vérifie que YouTube Music est installé.","Check that YouTube Music is installed.","Comprueba que YouTube Music esté instalado."):L("Action Android indisponible.","Android action unavailable.","Acción Android no disponible.")}</small>}
   </section>;
 }

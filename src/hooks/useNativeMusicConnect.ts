@@ -1,8 +1,8 @@
 import React from "react";
 import {Capacitor,registerPlugin} from "@capacitor/core";
-import {EMPTY_MUSIC_SNAPSHOT as empty,normalizeUniversalMusicSnapshot,type UniversalMusicSnapshot as Snapshot,type UniversalMusicTrack,type UniversalMusicSnapshotRequest} from "../lib/universalMusic";
+import {EMPTY_MUSIC_SNAPSHOT as empty,normalizeUniversalMusicSnapshot,musicCommandTarget,type UniversalMusicAction,type UniversalMusicSnapshot as Snapshot,type UniversalMusicTrack,type UniversalMusicSnapshotRequest} from "../lib/universalMusic";
 export type NativeMusicTrack=UniversalMusicTrack;
-type Bridge={getSnapshot(p:UniversalMusicSnapshotRequest):Promise<Snapshot>;setEnabled(p:{enabled:boolean}):Promise<unknown>;openPermissionSettings():Promise<void>;openYouTubeMusic(p:{playlistId:string}):Promise<void>;openDeezer(p:{playlistId:string}):Promise<void>};
+type Bridge={control(p:{sourceId:string;action:UniversalMusicAction}):Promise<void>;getSnapshot(p:UniversalMusicSnapshotRequest):Promise<Snapshot>;setEnabled(p:{enabled:boolean}):Promise<unknown>;openPermissionSettings():Promise<void>;openYouTubeMusic(p:{playlistId:string}):Promise<void>;openDeezer(p:{playlistId:string}):Promise<void>};
 const bridge=registerPlugin<Bridge>("MusicConnect");
 export function useNativeMusicConnect(active:boolean){
   const available=active&&Capacitor.getPlatform()==="android"&&Capacitor.isNativePlatform()&&Capacitor.isPluginAvailable("MusicConnect");
@@ -43,9 +43,14 @@ export function useNativeMusicConnect(active:boolean){
     try{await fn();if(alive.current&&epoch===lifecycle.current)onSuccess?.();return true;}catch{if(alive.current&&epoch===lifecycle.current)setError(message);return false;}
     finally{action.current=false;if(alive.current&&epoch===lifecycle.current){setBusy(false);void refresh();}}
   };
-  return {...(available?snapshot:empty),available,error,busy,preferredSourceId,
+  return {...(available?snapshot:empty),available,error,busy,preferredSourceId,refresh,
     preferSource:(id:string)=>{if(!available||!alive.current||!snapshot.enabled||!snapshot.permission)return;if(id&&!snapshot.sources?.some(s=>s.id===id))return;preferred.current=id;setPreferredSourceId(id);++generation.current;void refresh();},
     enable:(next:boolean)=>{if(!available||!alive.current||action.current)return Promise.resolve(false);if(!next){previous.current="";setSnapshot(old=>({...empty,permission:old.permission}));}return act(()=>bridge.setEnabled({enabled:next}),"toggle",()=>{if(!next){previous.current="";preferred.current="";setPreferredSourceId("");}setSnapshot(old=>next?{...old,enabled:true}:{...empty,permission:old.permission});});},
+    command:(command:UniversalMusicAction)=>{
+      const sourceId=musicCommandTarget(snapshot,command);
+      if(!sourceId||document.visibilityState!=="visible")return Promise.resolve(false);
+      return act(()=>bridge.control({sourceId,action:command}),"command");
+    },
     permissionSettings:()=>act(()=>bridge.openPermissionSettings(),"permission"),
     openYouTubeMusic:(playlistId:string)=>act(()=>bridge.openYouTubeMusic({playlistId}),"youtube"),
     openDeezer:(playlistId:string)=>act(()=>bridge.openDeezer({playlistId}),"deezer")

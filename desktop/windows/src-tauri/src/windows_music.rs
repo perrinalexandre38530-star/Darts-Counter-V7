@@ -1,4 +1,4 @@
-//! Read-only GSMTC adapter. No audio capture, network requests or playback commands.
+//! Opt-in GSMTC metadata and explicit transport commands. No audio capture or network requests.
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use image::{codecs::jpeg::JpegEncoder, ImageFormat, ImageReader, Limits};
 use std::{io::Cursor, collections::BTreeMap};
@@ -60,6 +60,39 @@ fn cover(p: &Properties) -> Option<String> {
     (result.len() < 100_000).then_some(result)
 }
 fn seconds(ticks: i64) -> Option<f64> { (ticks >= 0).then_some(ticks as f64 / 10_000_000.0) }
+fn actions(session: &Session) -> Vec<&'static str> {
+    let Ok(info) = session.GetPlaybackInfo() else { return Vec::new() };
+    let Ok(c) = info.Controls() else { return Vec::new() };
+    let mut result = Vec::new();
+    for (name, enabled) in [("play", c.IsPlayEnabled()), ("pause", c.IsPauseEnabled()), ("previous", c.IsPreviousEnabled()), ("next", c.IsNextEnabled()), ("stop", c.IsStopEnabled())] {
+        if enabled.unwrap_or(false) { result.push(name); }
+    }
+    result
+}
+pub(super) fn command(id: &str, action: &str, allowed: impl Fn() -> bool) -> WinResult<bool> {
+    if own_source(id) || !allowed() { return Ok(false); }
+    let _apartment = Apartment::new()?;
+    let manager = Manager::RequestAsync()?.get()?;
+    let sessions = manager.GetSessions()?;
+    // Fail closed on ambiguous app IDs (e.g. multiple tabs in the same browser).
+    let mut target = None;
+    for i in 0..sessions.Size()? {
+        let s = sessions.GetAt(i)?;
+        if bounded(s.SourceAppUserModelId()?.to_string_lossy(), 256) != id { continue; }
+        if target.is_some() { return Ok(false); }
+        target = Some(s);
+    }
+    let Some(s) = target else { return Ok(false) };
+    if priority(s.GetPlaybackInfo()?.PlaybackStatus()?) == 0 || !actions(&s).contains(&action) || !allowed() { return Ok(false); }
+    match action {
+        "play" => s.TryPlayAsync()?.get(),
+        "pause" => s.TryPauseAsync()?.get(),
+        "previous" => s.TrySkipPreviousAsync()?.get(),
+        "next" => s.TrySkipNextAsync()?.get(),
+        "stop" => s.TryStopAsync()?.get(),
+        _ => Ok(false),
+    }
+}
 fn track(session: &Session, id: &str, playing: bool) -> Option<MusicTrack> {
     let p = session.TryGetMediaPropertiesAsync().ok().and_then(|op| op.get().ok());
     let title = p.as_ref().and_then(|m| m.Title().ok()).map(|s| bounded(s.to_string_lossy(), 300)).unwrap_or_default();
@@ -75,7 +108,7 @@ fn track(session: &Session, id: &str, playing: bool) -> Option<MusicTrack> {
             if let (Some(d), Some(pos)) = (duration, position) { position = Some(pos.min(d)); }
         }
     }
-    Some(MusicTrack { source: display_source(id), source_id: id.into(), artist, title, playing, album, album_image: p.as_ref().and_then(cover), duration, position })
+    Some(MusicTrack { source: display_source(id), source_id: id.into(), artist, title, playing, album, album_image: p.as_ref().and_then(cover), duration, position, actions: actions(session) })
 }
 pub(super) fn snapshot(preferred: &str, previous: &str) -> WinResult<MusicSnapshot> {
     let _apartment = Apartment::new()?;
@@ -84,11 +117,13 @@ pub(super) fn snapshot(preferred: &str, previous: &str) -> WinResult<MusicSnapsh
     let sessions = manager.GetSessions()?;
     let mut sources = BTreeMap::<String, MusicSource>::new();
     let mut candidates = Vec::new();
-    for i in 0..sessions.Size()?.min(128) {
+    let mut counts = BTreeMap::<String,usize>::new();
+    for i in 0..sessions.Size()? {
         let Ok(s) = sessions.GetAt(i) else { continue };
         let Ok(raw_id) = s.SourceAppUserModelId() else { continue };
         let id = bounded(raw_id.to_string_lossy(), 256);
         if id.is_empty() || own_source(&id) { continue; }
+        *counts.entry(id.clone()).or_default() += 1;
         let Ok(status) = s.GetPlaybackInfo().and_then(|p| p.PlaybackStatus()) else { continue };
         let p = priority(status);
         if p == 0 { continue; }
@@ -98,7 +133,11 @@ pub(super) fn snapshot(preferred: &str, previous: &str) -> WinResult<MusicSnapsh
         candidates.push((rank(p, &id, preferred, previous, is_current), id, s, playing));
     }
     candidates.sort_by(|a,b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    let track = candidates.iter().find_map(|(_,id,s,playing)| track(s,id,*playing));
+    let track = candidates.iter().find_map(|(_,id,s,playing)| {
+        let mut t = track(s,id,*playing)?;
+        if counts.get(id) != Some(&1) { t.actions.clear(); }
+        Some(t)
+    });
     Ok(MusicSnapshot { enabled: true, permission: true, unavailable: false, track, sources: sources.into_values().collect() })
 }
 #[cfg(test)]

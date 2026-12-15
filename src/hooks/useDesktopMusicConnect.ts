@@ -1,7 +1,7 @@
 import React from 'react';
 import {readDesktopRuntime} from '../lib/desktopRuntime';
-import {readDesktopMusic,setDesktopMusicEnabled} from '../lib/desktopMusic';
-import {EMPTY_MUSIC_SNAPSHOT as empty,type UniversalMusicSnapshot as Snapshot} from '../lib/universalMusic';
+import {readDesktopMusic,setDesktopMusicEnabled,sendDesktopMusicCommand} from '../lib/desktopMusic';
+import {EMPTY_MUSIC_SNAPSHOT as empty,musicCommandTarget,type UniversalMusicAction,type UniversalMusicSnapshot as Snapshot} from '../lib/universalMusic';
 
 /** Desktop-only polling; the native bridge keeps consent in memory until app exit. */
 export function useDesktopMusicConnect(active:boolean){
@@ -49,8 +49,16 @@ export function useDesktopMusicConnect(active:boolean){
     catch{if(alive.current&&epoch===lifecycle.current){setError('toggle');setSnapshot({...empty,enabled:next,unavailable:true});}return false;}
     finally{action.current=false;if(alive.current&&epoch===lifecycle.current){setBusy(false);void refresh();}}
   };
+  const command=async(command:UniversalMusicAction)=>{
+    const sourceId=musicCommandTarget(snapshot,command);
+    if(!sourceId||!ready||!alive.current||action.current||document.visibilityState!=="visible")return false;
+    action.current=true;const epoch=lifecycle.current;setBusy(true);setError('');++generation.current;
+    try{await sendDesktopMusicCommand(sourceId,command);return true;}
+    catch{if(alive.current&&epoch===lifecycle.current)setError('command');return false;}
+    finally{action.current=false;if(alive.current&&epoch===lifecycle.current){setBusy(false);void refresh();}}
+  };
   const unsupported=async()=>false;
-  return {...(ready?snapshot:empty),available:ready,error,busy,preferredSourceId,platform:'windows' as const,enable,
+  return {...(ready?snapshot:empty),available:ready,error,busy,preferredSourceId,refresh,platform:'windows' as const,enable,command,
     preferSource:(id:string)=>{if(!ready||!alive.current||!snapshot.enabled||!snapshot.permission)return;if(id&&!snapshot.sources?.some(s=>s.id===id))return;preferred.current=id;setPreferredSourceId(id);++generation.current;void refresh();},
     permissionSettings:unsupported,openYouTubeMusic:(_id:string)=>unsupported(),openDeezer:(_id:string)=>unsupported()};
 }

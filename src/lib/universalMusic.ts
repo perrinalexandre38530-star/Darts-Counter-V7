@@ -1,7 +1,12 @@
 /** Local-only metadata contract for native adapters. No media URLs or credentials. */
+export const MUSIC_ACTIONS = ['play','pause','previous','next','stop'] as const;
+export type UniversalMusicAction = typeof MUSIC_ACTIONS[number];
+export function isUniversalMusicAction(value:unknown):value is UniversalMusicAction {
+  return MUSIC_ACTIONS.some(action=>action===value);
+}
 export type UniversalMusicTrack = {
   source: string; sourceId?: string; artist: string; title: string; playing: boolean;
-  album?: string; albumImage?: string; duration?: number; position?: number;
+  album?: string; albumImage?: string; duration?: number; position?: number; actions?: UniversalMusicAction[];
 };
 export type UniversalMusicSource = {id:string; name:string; playing:boolean};
 export type UniversalMusicSnapshot = { enabled: boolean; permission: boolean; track?: UniversalMusicTrack; sources?: UniversalMusicSource[]; unavailable?: boolean };
@@ -35,5 +40,12 @@ export function normalizeUniversalMusicSnapshot(value:unknown):UniversalMusicSna
   result.track={source,sourceId:sourceId||undefined,title,artist,playing:t.playing===true,album:album||undefined,
     albumImage:typeof cover==='string'&&cover.length<100000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(cover)?cover:undefined,
     duration:duration&&duration>0?duration:undefined,position:position!==undefined&&duration&&duration>0?Math.min(position,duration):position};
+  if(sourceId&&Array.isArray(t.actions))result.track.actions=MUSIC_ACTIONS.filter(action=>(t.actions as unknown[]).includes(action));
   return result;
+}
+/** Only the currently displayed, authorized native session can receive a command. */
+export function musicCommandTarget(snapshot:UniversalMusicSnapshot,action:unknown):string|undefined {
+  if(!snapshot.enabled||!snapshot.permission||snapshot.unavailable||!isUniversalMusicAction(action))return undefined;
+  const track=snapshot.track;
+  return track?.sourceId&&track.actions?.includes(action)?track.sourceId:undefined;
 }
