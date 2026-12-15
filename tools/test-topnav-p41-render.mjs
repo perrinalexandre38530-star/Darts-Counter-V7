@@ -26,21 +26,23 @@ function scenario(provider, mode, native=false, bandcamp=false, desktop=false, y
   const initial=render();assert.equal(initial.type,component);assert.equal(initial.props.open,false);assert.equal(initial.props.compactVideo,false);
   initial.props.onOpen();const opened=render();assert.equal(opened.props.open,true);
   const nodes=[];const walk=n=>{if(Array.isArray(n)){n.forEach(walk);return;}if(!n||typeof n!=='object')return;nodes.push(n);walk(n.props?.children);};walk(opened);const deezer=nodes.find(n=>n.type==='button'&&n.props['aria-label']==='Deezer');assert.ok(deezer);assert.equal(deezer.props.disabled,true);assert.equal(deezer.props.style.filter,'grayscale(1)');const youtube=nodes.find(n=>n.type==='button'&&n.props['aria-label']==='YouTube Music');assert.ok(youtube);assert.equal(youtube.props.disabled,false);assert.equal(youtube.props.style.filter,"none");assert.equal(youtube.props.style.opacity,1);youtube.props.onClick();assert.equal(render().props.open,true);
-  if(provider==='youtube'&&!native&&!bandcamp&&!desktop){assert.equal(opened.props.track.title,'Test playlist');assert.equal(opened.props.youtubeSuspended,false);}
-  if(provider==='youtube'&&!native&&!bandcamp&&!desktop){
+  if(provider==='youtube'&&!native&&!bandcamp&&!desktop&&!recognized){assert.equal(opened.props.track.title,'Test playlist');assert.equal(opened.props.youtubeSuspended,false);}
+  if(provider==='youtube'&&!native&&!bandcamp&&!desktop&&!recognized){
     const find=(node)=>{if(!node||typeof node!=='object')return null;if(node.props?.onOpenExternally)return node;for(const child of (Array.isArray(node)?node:node.props?.children||[])){const result=find(child);if(result)return result;}return null;};
     const embed=find(opened);assert.ok(embed);assert.equal(embed.props.videoAllowed,true);embed.props.onOpenExternally();
     const handed=render('home');assert.equal(handed.props.open,false);assert.equal(handed.props.compactVideo,false);assert.equal(find(handed).props.videoAllowed,false);
     handed.props.onOpen();assert.equal(render().props.open,true);
   }
   opened.props.onClose();const closed=render('home');assert.equal(closed.props.open,false);
-  if(provider==='youtube'&&!native&&!bandcamp&&!desktop){assert.equal(closed.props.compactVideo,mode==='video');assert.equal(closed.props.youtubeSuspended,mode!=='video');assert.equal(closed.props.track.title,'Test playlist');}
-  if(bandcamp){assert.equal(closed.props.track.title,'Bandcamp song');assert.equal(closed.props.compactVideo,false);}
+  if(provider==='youtube'&&!native&&!bandcamp&&!desktop&&!recognized){assert.equal(closed.props.compactVideo,mode==='video');assert.equal(closed.props.youtubeSuspended,mode!=='video');assert.equal(closed.props.track.title,'Test playlist');}
+  if(bandcamp&&!recognized){assert.equal(closed.props.track.title,'Bandcamp song');assert.equal(closed.props.compactVideo,false);}
   if(desktop){assert.equal(closed.props.nativeMusicPlaying,true);assert.equal(closed.props.track?.title,'PC song');assert.equal(closed.props.compactVideo,false);}
-  if(recognized){assert.equal(closed.props.track.title,'Recognized song');assert.equal(closed.props.nativeMusicPlaying,false);assert.match(closed.props.track.artist,/Reconnu/);}
+  if(recognized){assert.equal(closed.props.track.title,'Recognized song');assert.equal(closed.props.nativeMusicPlaying,true);assert.equal(closed.props.compactVideo,false);assert.match(closed.props.track.artist,/Reconnu/);}
   if(native){assert.equal(closed.props.nativeMusicPlaying,true);assert.equal(closed.props.track.title,'Native song');assert.equal(closed.props.compactVideo,false);}
   assert.equal(render('home',false),null);
 }
 scenario('mss','preview');scenario('youtube','preview');scenario('youtube','video');scenario('youtube','preview',true);scenario('youtube','preview',false,true);scenario('youtube','preview',false,false,true);scenario('mss','preview',false,false,true);scenario('mss','preview',false,false,false,false);scenario('youtube','preview',false,false,false,false);
 scenario('mss','preview',false,false,false,true,true);
+scenario('youtube','video',false,false,false,true,true);
+scenario('mss','preview',false,true,false,true,true);
 console.log('TOPNAV P4.1 render smoke OK — MSS, YouTube preview/video, native music, open/close, route change and disabled UI (mocked hooks).');

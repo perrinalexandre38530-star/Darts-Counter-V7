@@ -14,8 +14,8 @@ const env={MSS_MUSIC_RECOGNITION_PUBLIC:'true',MSS_AUDD_TOKEN:'test-only-server-
 let calls=0;
 const ex={};runInNewContext(compile('functions/api/music/recognize.ts'),{exports:ex,Response,Request,URL,Blob,FormData,crypto:webcrypto,TextEncoder,AbortSignal,fetch:async(url,opts)=>{calls++;assert.equal(url,'https://api.audd.io/');assert.equal(opts.body.get('api_token'),env.MSS_AUDD_TOKEN);assert.equal(opts.body.get('file').type,'audio/webm');assert.equal(opts.redirect,'error');return Response.json({status:'success',result:{title:'Worlds on Fire',artist:'Skindred',album:'Kill the Power',spotify:{album:{images:[{url:'https://i.scdn.co/image/abc123'}]}}}});}});
 const make=(headers={},body)=>{const bytes=new Uint8Array(2048);bytes.set([0x1a,0x45,0xdf,0xa3]);return new Request(origin+'/api/music/recognize',{method:'POST',headers:{origin,'cf-connecting-ip':'192.0.2.1','content-type':'audio/webm',...headers},body:body||bytes});};
-assert.equal((await ex.onRequestGet({env:{}}).json()).enabled,false);
-assert.equal((await ex.onRequestGet({env}).json()).enabled,true);
+assert.equal((await (await ex.onRequestGet({env:{}})).json()).enabled,false);
+assert.equal((await (await ex.onRequestGet({env})).json()).enabled,true);
 assert.equal((await ex.onRequestPost({request:make(),env:{}})).status,503);
 assert.equal((await ex.onRequestPost({request:make({origin:'https://evil.example'}),env})).status,403);
 assert.equal((await ex.onRequestPost({request:make({'content-type':'video/webm'}),env})).status,415);
@@ -44,7 +44,7 @@ await assert.rejects(lib.recordAudioClip({getAudioTracks:()=>[]},new AbortContro
 const desktop={};let asset=true,ghCalls=0;const tag='mss-desktop-v0.2.3',repo='owner/mss',url=`https://github.com/${repo}/releases/download/${tag}/MSS-Desktop-Windows-x64.exe`;
 runInNewContext(compile('functions/api/music/desktop-download.ts'),{exports:desktop,Response,AbortSignal,fetch:async()=>{ghCalls++;return Response.json({draft:false,prerelease:true,tag_name:tag,assets:asset?[{name:'MSS-Desktop-Windows-x64.exe',state:'uploaded',size:123,browser_download_url:url}]:[]});}});
 assert.equal((await (await desktop.onRequestGet({env:{}})).json()).available,false);assert.equal(ghCalls,0);
-const release=await (await desktop.onRequestGet({env:{MSS_DESKTOP_RELEASE_REPO:repo}})).json();assert.equal(release.url,url);assert.equal(release.pilot,true);
-asset=false;assert.equal((await (await desktop.onRequestGet({env:{MSS_DESKTOP_RELEASE_REPO:repo}})).json()).available,false);
+const release=await (await desktop.onRequestGet({env:{MSS_DESKTOP_RELEASE_REPO:repo,MSS_DESKTOP_RELEASE_TAG:tag}})).json();assert.equal(release.url,url);assert.equal(release.pilot,true);
+asset=false;assert.equal((await (await desktop.onRequestGet({env:{MSS_DESKTOP_RELEASE_REPO:repo,MSS_DESKTOP_RELEASE_TAG:tag}})).json()).available,false);
 for(const p of ['src/hooks/useWebMusicRecognition.ts','src/components/settings/WebMusicRecognitionPanel.tsx','src/components/settings/DesktopDownload.tsx','src/components/settings/NativeMusicConnectPanel.tsx','src/components/NavigationBackgroundMusic.tsx'])compile(p);
 console.log('P8: audio-only recording, cancellation, recognition normalization, actual SQLite quota, origin and size gates, verified installer availability, TS/TSX syntax OK. Browser, AudD and GitHub requests simulated.');

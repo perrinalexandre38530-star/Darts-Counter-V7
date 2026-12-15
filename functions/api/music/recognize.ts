@@ -1,14 +1,50 @@
-// Optional recognition, never enabled unless the operator configures both a token and a quota DB.
+// Optional recognition: explicit operator opt-in, server token and persistent budgets required.
 // Audio only, no video, no recording storage or music history in MSS.
 type Statement = { bind(...args: unknown[]): Statement; first<T=unknown>(): Promise<T|null>; run(): Promise<unknown> };
-type Env = { MSS_MUSIC_RECOGNITION_PUBLIC?: string; MSS_AUDD_TOKEN?: string; MSS_MUSIC_RECOGNITION_DAILY_LIMIT?: string; MSS_MUSIC_RECOGNITION_QUOTA?: {prepare(sql:string):Statement} };
+type QuotaDb = {prepare(sql:string):Statement};
+type Env = { MSS_MUSIC_RECOGNITION_PUBLIC?: string; MSS_AUDD_TOKEN?: string; MSS_MUSIC_RECOGNITION_DAILY_LIMIT?: string; MSS_MUSIC_RECOGNITION_TOTAL_LIMIT?: string; MSS_MUSIC_RECOGNITION_TRIAL_END?: string; MSS_MUSIC_RECOGNITION_QUOTA?: QuotaDb; CHALLENGE_DB?: QuotaDb };
 type Context = {request:Request;env:Env};
 const MAX_BYTES=384*1024;
 const ORIGIN='https://multisports-scoring.pages.dev';
 const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
-const limit=(env:Env)=>{const n=Number(env.MSS_MUSIC_RECOGNITION_DAILY_LIMIT);return Number.isInteger(n)&&n>=1&&n<=1000?n:0;};
-const configured=(env:Env)=>env.MSS_MUSIC_RECOGNITION_PUBLIC==='true'&&!!env.MSS_AUDD_TOKEN?.trim()&&!!env.MSS_MUSIC_RECOGNITION_QUOTA&&limit(env)>0;
-export function onRequestGet({env}:Context){return response({enabled:configured(env),provider:'AudD'});}
+// A dedicated binding wins. When explicitly enabled, reuse the existing MSS D1
+// binding if needed, in an isolated table; never touch challenge records.
+const database=(env:Env)=>env.MSS_MUSIC_RECOGNITION_QUOTA||env.CHALLENGE_DB;
+const numericLimit=(raw:string|undefined,fallback:number,max:number)=>{const n=raw===undefined?fallback:Number(raw);return Number.isSafeInteger(n)&&n>=1&&n<=max?n:0;};
+const limit=(env:Env)=>numericLimit(env.MSS_MUSIC_RECOGNITION_DAILY_LIMIT,20,1000);
+const totalLimit=(env:Env)=>numericLimit(env.MSS_MUSIC_RECOGNITION_TOTAL_LIMIT,250,100000);
+const LIFE_DAY='9999-12-31';
+const LIFE_BUCKET='lifetime';
+const schema='CREATE TABLE IF NOT EXISTS music_recognition_quota (day TEXT NOT NULL, bucket TEXT NOT NULL, used INTEGER NOT NULL CHECK (used >= 0), PRIMARY KEY(day,bucket))';
+const initialized=new WeakMap<QuotaDb,Promise<unknown>>();
+function ensureSchema(db:QuotaDb){
+  const existing=initialized.get(db);if(existing)return existing;
+  const work=Promise.resolve().then(()=>db.prepare(schema).bind().run());
+  initialized.set(db,work);void work.catch(()=>{if(initialized.get(db)===work)initialized.delete(db);});return work;
+}
+function configuration(env:Env){
+  if(env.MSS_MUSIC_RECOGNITION_PUBLIC!=='true')return 'disabled';
+  // Optional operator-set trial cutoff, fail closed for an invalid date.
+  if(env.MSS_MUSIC_RECOGNITION_TRIAL_END!==undefined){
+    const cutoff=env.MSS_MUSIC_RECOGNITION_TRIAL_END;
+    const stamp=Date.parse(cutoff);
+    if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(cutoff)||!Number.isFinite(stamp)||new Date(stamp).toISOString()!==cutoff.replace('Z','.000Z'))return 'not-configured';
+    if(Date.now()>=stamp)return 'disabled';
+  }
+  if(!env.MSS_AUDD_TOKEN?.trim()||!database(env)||!limit(env)||!totalLimit(env))return 'not-configured';
+  return 'ready';
+}
+const today=()=>new Date().toISOString().slice(0,10);
+async function count(db:QuotaDb,day:string,bucket:string){const row=await db.prepare('SELECT used FROM music_recognition_quota WHERE day=?1 AND bucket=?2').bind(day,bucket).first<{used:number}>();return row?.used??0;}
+export async function onRequestGet({env}:Context){
+  const config=configuration(env);if(config!=='ready')return response({enabled:false,provider:'AudD',status:config});
+  try{
+    const db=database(env)!;await ensureSchema(db);
+    if(await count(db,LIFE_DAY,LIFE_BUCKET)>=totalLimit(env))return response({enabled:false,provider:'AudD',status:'budget-exhausted'});
+    if(await count(db,today(),'global')>=limit(env))return response({enabled:false,provider:'AudD',status:'daily-quota'});
+    return response({enabled:true,provider:'AudD',status:'ready'});
+  }catch{return response({enabled:false,provider:'AudD',status:'quota-unavailable'});}
+}
 const text=(v:unknown)=>typeof v==='string'?v.trim().slice(0,300):'';
 export function mapRecognition(body:any){
   if(body?.status!=='success')throw new Error('provider');
@@ -28,7 +64,7 @@ async function boundedBody(request:Request){
   return bytes;
 }
 export async function onRequestPost({request,env}:Context){
-  if(!configured(env))return response({error:'disabled'},503);
+  const config=configuration(env);if(config!=='ready')return response({error:config},503);
   if(new URL(request.url).origin!==ORIGIN||request.headers.get('origin')!==ORIGIN)return response({error:'origin'},403);
   const ip=request.headers.get('cf-connecting-ip');if(!ip||ip.length>100)return response({error:'origin'},403);
   const type=(request.headers.get('content-type')||'').split(';')[0];
@@ -39,18 +75,25 @@ export async function onRequestPost({request,env}:Context){
     // Reject obvious non-audio data before spending quota; container is decoded by AudD.
     const valid=type==='audio/webm'?audio[0]===0x1a&&audio[1]===0x45&&audio[2]===0xdf&&audio[3]===0xa3:type==='audio/ogg'?String.fromCharCode(...audio.subarray(0,4))==='OggS':String.fromCharCode(...audio.subarray(4,8))==='ftyp';
     if(!valid)return response({error:'format'},415);
-    const day=new Date().toISOString().slice(0,10);
+    const day=today();
     // A daily keyed hash avoids storing raw IPs. Only counters are stored, not music or clips.
     const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.MSS_AUDD_TOKEN!),{name:'HMAC',hash:'SHA-256'},false,['sign']);
     const id=Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(day+'|'+ip))),x=>x.toString(16).padStart(2,'0')).join('');
-    const db=env.MSS_MUSIC_RECOGNITION_QUOTA!;
-    const consume=(bucket:string,cap:number)=>db.prepare('INSERT INTO music_recognition_quota(day,bucket,used) VALUES (?1,?2,1) ON CONFLICT(day,bucket) DO UPDATE SET used=used+1 WHERE used<?3 RETURNING used').bind(day,bucket,cap).first();
-    if(!await consume('client:'+id,12)||!await consume('global',limit(env)))return response({error:'quota'},429);
+    const db=database(env)!;await ensureSchema(db);
+    const consume=(day:string,bucket:string,cap:number)=>db.prepare('INSERT INTO music_recognition_quota(day,bucket,used) VALUES (?1,?2,1) ON CONFLICT(day,bucket) DO UPDATE SET used=used+1 WHERE used<?3 RETURNING used').bind(day,bucket,cap).first();
+    if(!await consume(day,'client:'+id,12))return response({error:'quota'},429);
+    if(!await consume(day,'global',limit(env)))return response({error:'daily-quota'},429);
+    // Reserve a lifetime request before sending any audio. Failed attempts count too.
+    // Sequential reservations can conservatively consume daily quota but cannot exceed either budget.
+    if(!await consume(LIFE_DAY,LIFE_BUCKET,totalLimit(env)))return response({error:'budget-exhausted'},429);
     // Daily global budget is atomically consumed before the provider call, including failed attempts.
     await db.prepare('DELETE FROM music_recognition_quota WHERE day < ?1').bind(day).run();
     const form=new FormData();form.set('api_token',env.MSS_AUDD_TOKEN!);form.set('return','spotify');form.set('file',new Blob([audio],{type}),'clip.'+(type==='audio/webm'?'webm':type==='audio/ogg'?'ogg':'m4a'));
-    const upstream=await fetch('https://api.audd.io/',{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(15000)});
-    if(!upstream.ok)return response({error:'provider'},502);
-    return response({track:mapRecognition(await upstream.json())});
+    try{
+      const finalConfig=configuration(env);if(finalConfig!=='ready')return response({error:finalConfig},503);
+      const upstream=await fetch('https://api.audd.io/',{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(15000)});
+      if(!upstream.ok)return response({error:'provider'},502);
+      return response({track:mapRecognition(await upstream.json())});
+    }catch{return response({error:'provider'},502);}
   }catch{return response({error:'unavailable'},503);}
 }
