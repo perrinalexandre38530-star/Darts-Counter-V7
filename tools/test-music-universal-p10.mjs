@@ -51,7 +51,7 @@ const db13=new DatabaseSync(':memory:');const env13={...env,MSS_MUSIC_RECOGNITIO
 let r13=await ex.onRequestPost({request:request('192.0.2.31'),env:{...env13,MSS_AUDD_TOKEN:undefined}});
 assert.equal(r13.status,503);assert.equal((await r13.json()).error,'not-configured');
 refuse=true;r13=await ex.onRequestPost({request:request('192.0.2.31'),env:env13});refuse=false;
-assert.equal(r13.status,502);assert.deepEqual(await r13.json(),{error:'provider'});
+assert.equal(r13.status,502);assert.deepEqual(await r13.json(),{error:'provider',providerStage:'api',providerHttp:200,providerCode:900});
 r13=await ex.onRequestPost({request:request('192.0.2.32'),env:env13});assert.equal(r13.status,429);assert.equal((await r13.json()).error,'daily-quota');
 // Release discovery: numeric version, exclude drafts/missing assets, honor explicit pin.
 const release={};const repo='owner/mss';let answer,urls=[];

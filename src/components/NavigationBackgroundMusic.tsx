@@ -56,7 +56,7 @@ import {
 
 // Release fingerprint: check the running bundle, not just the source ZIP.
 const MUSIC_DOCK_REVISION = "MSS_GLOBAL_TOPNAV_P42_YOUTUBE_HANDOFF";
-const MUSIC_DOCK_VERSION_LABEL = "TOPNAV P4.2 · MUSIC CONNECT UNIVERSAL P16";
+const MUSIC_DOCK_VERSION_LABEL = "TOPNAV P4.2 · MUSIC CONNECT UNIVERSAL P17";
 
 type NavigationMusicZone = "navigation" | null;
 
@@ -833,7 +833,7 @@ export default function NavigationBackgroundMusic({
     'no-audio': L('Audio non partagé','Audio not shared','Audio no compartido'),
     'silence': L('Aucun son détecté','No sound detected','Sin sonido'),
     'not-found': L('Morceau non reconnu','No match','Sin coincidencia'),
-    'provider-error': L('Service de reconnaissance en erreur','Recognition service error','Error de reconocimiento'),
+    'provider-error': webRecognition.diagnostic?.code ? `AudD #${webRecognition.diagnostic.code}` : webRecognition.diagnostic?.http ? `AudD HTTP ${webRecognition.diagnostic.http}` : L('Service de reconnaissance en erreur','Recognition service error','Error de reconocimiento'),
     'recording-error': L('Capture audio impossible','Audio capture failed','Error de captura'),
     'timeout': L('Délai dépassé','Recognition timed out','Tiempo agotado'),
     'quota': L('Quota atteint','Quota reached','Cuota agotada'),

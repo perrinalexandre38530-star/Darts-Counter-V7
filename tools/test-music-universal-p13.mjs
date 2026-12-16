@@ -18,7 +18,7 @@ function setup(service={enabled:true},surface='browser',hasAudio=true){
  const render=()=>{cursor=0;const state=ex.useWebMusicRecognition(active);const todo=effects;effects=[];todo.forEach(f=>f());return state;};
  const advance=async ms=>{const end=now+ms;while(true){const next=[...timers].filter(([,v])=>v.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;now=next[1].at;timers.delete(next[0]);next[1].fn();await flush();}now=end;};
  const clip=async()=>{assert.equal(recordings.length,1);recordings.shift().resolve({type:'audio/webm'});await flush();};
- const respond=async(title,status=200,error)=>{assert.equal(responses.length,1);responses.shift()({status,ok:status===200,json:async()=>error?{error}:{track:title?{title,artist:'Artist'}:null}});await flush();return render();};
+ const respond=async(title,status=200,error)=>{assert.equal(responses.length,1);responses.shift()({status,ok:status===200,json:async()=>error?(typeof error==='string'?{error}:error):{track:title?{title,artist:'Artist'}:null}});await flush();return render();};
  const match=async title=>{await clip();return respond(title);};
  return {render,advance,match,clip,respond,streams,recordings,responses,get posts(){return posts;},get pickers(){return pickers;},hide:v=>{hidden=v;},deactivate:()=>{active=false;render();}};
 }
@@ -75,3 +75,8 @@ for(const [surface,hasAudio,status] of [['window',false,'no-audio'],['monitor',t
  const t=setup({enabled:true},surface,hasAudio);t.render();await flush();await t.render().start('auto');const s=t.render();assert.equal(s.status,status);assert.equal(s.running,false);assert.equal(t.posts,0);assert.equal(t.streams[0].getTracks().every(x=>x.readyState==='ended'),true);
 }
 console.log('P16: window manual/automatic, no audio, and full-screen rejection passed (simulated).');
+
+{
+ const t=setup();t.render();await flush();await t.render().start('auto');await t.clip();let s=await t.respond(null,502,{error:'provider',providerStage:'api',providerCode:500,providerHttp:200});assert.equal(s.status,'provider-error');assert.equal(s.diagnostic.code,500);assert.equal(s.running,false);s.stop();assert.equal(t.render().diagnostic,null);
+}
+console.log('P17: provider diagnostic preserved, cleared on stop, no automatic retry.');

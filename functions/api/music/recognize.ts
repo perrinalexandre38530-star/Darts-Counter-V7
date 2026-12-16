@@ -68,12 +68,12 @@ export async function onRequestPost({request,env}:Context){
   if(new URL(request.url).origin!==ORIGIN||request.headers.get('origin')!==ORIGIN)return response({error:'origin'},403);
   const ip=request.headers.get('cf-connecting-ip');if(!ip||ip.length>100)return response({error:'origin'},403);
   const type=(request.headers.get('content-type')||'').split(';')[0];
-  if(!['audio/webm','audio/ogg','audio/mp4'].includes(type))return response({error:'format'},415);
+  if(!['audio/webm','audio/ogg','audio/mp4','audio/wav'].includes(type))return response({error:'format'},415);
   const declared=Number(request.headers.get('content-length'));if(declared>MAX_BYTES)return response({error:'size'},413);
   try{
     const audio=await boundedBody(request);if(!audio)return response({error:'size'},413);
     // Reject obvious non-audio data before spending quota; container is decoded by AudD.
-    const valid=type==='audio/webm'?audio[0]===0x1a&&audio[1]===0x45&&audio[2]===0xdf&&audio[3]===0xa3:type==='audio/ogg'?String.fromCharCode(...audio.subarray(0,4))==='OggS':String.fromCharCode(...audio.subarray(4,8))==='ftyp';
+    const valid=type==='audio/wav'?audio.length>=44&&String.fromCharCode(...audio.subarray(0,4))==='RIFF'&&String.fromCharCode(...audio.subarray(8,12))==='WAVE':type==='audio/webm'?audio[0]===0x1a&&audio[1]===0x45&&audio[2]===0xdf&&audio[3]===0xa3:type==='audio/ogg'?String.fromCharCode(...audio.subarray(0,4))==='OggS':String.fromCharCode(...audio.subarray(4,8))==='ftyp';
     if(!valid)return response({error:'format'},415);
     const day=today();
     // A daily keyed hash avoids storing raw IPs. Only counters are stored, not music or clips.
@@ -88,12 +88,18 @@ export async function onRequestPost({request,env}:Context){
     if(!await consume(LIFE_DAY,LIFE_BUCKET,totalLimit(env)))return response({error:'budget-exhausted'},429);
     // Daily global budget is atomically consumed before the provider call, including failed attempts.
     await db.prepare('DELETE FROM music_recognition_quota WHERE day < ?1').bind(day).run();
-    const form=new FormData();form.set('api_token',env.MSS_AUDD_TOKEN!);form.set('return','spotify');form.set('file',new Blob([audio],{type}),'clip.'+(type==='audio/webm'?'webm':type==='audio/ogg'?'ogg':'m4a'));
+    const form=new FormData();form.set('api_token',env.MSS_AUDD_TOKEN!.trim());form.set('return','spotify');form.set('file',new Blob([audio],{type}),'clip.'+(type==='audio/webm'?'webm':type==='audio/ogg'?'ogg':type==='audio/wav'?'wav':'m4a'));
     try{
       const finalConfig=configuration(env);if(finalConfig!=='ready')return response({error:finalConfig},503);
       const upstream=await fetch('https://api.audd.io/',{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(15000)});
-      if(!upstream.ok)return response({error:'provider'},502);
-      return response({track:mapRecognition(await upstream.json())});
-    }catch{return response({error:'provider'},502);}
+      // Never return upstream messages, credentials, request data or arbitrary JSON.
+      let body:any;try{body=await upstream.json();}catch{return response({error:'provider',providerStage:'response',providerHttp:upstream.status},502);}
+      if(body?.status==='error'){
+        const code=Number(body.error?.error_code);
+        return response({error:'provider',providerStage:'api',providerHttp:upstream.status,...(Number.isSafeInteger(code)&&code>0&&code<=99999?{providerCode:code}:{})},502);
+      }
+      if(!upstream.ok||body?.status!=='success')return response({error:'provider',providerStage:'response',providerHttp:upstream.status},502);
+      return response({track:mapRecognition(body)});
+    }catch(e){return response({error:'provider',providerStage:e instanceof Error&&e.name==='TimeoutError'?'timeout':'transport'},502);}
   }catch{return response({error:'unavailable'},503);}
 }

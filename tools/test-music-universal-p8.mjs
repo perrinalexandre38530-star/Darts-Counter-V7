@@ -35,10 +35,10 @@ assert.throws(()=>ex.mapRecognition({status:'error'}));
 const lib={};const audio={readyState:'live'},video={readyState:'live'},timers=[];let recorder;
 class Stream{constructor(tracks){this.tracks=tracks;}}
 class Recorder{static isTypeSupported(v){return v==='audio/webm;codecs=opus';}constructor(stream){assert.deepEqual(stream.tracks,[audio]);this.state='inactive';recorder=this;}start(){this.state='recording';}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob([new Uint8Array(2048)])});this.onstop?.();}}
-runInNewContext(compile('src/lib/webMusicRecognition.ts'),{exports:lib,MediaRecorder:Recorder,MediaStream:Stream,Blob,setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout:()=>{}});
+runInNewContext(compile('src/lib/webMusicRecognition.ts'),{exports:lib,MediaRecorder:Recorder,MediaStream:Stream,OfflineAudioContext:class{async decodeAudioData(){return {sampleRate:16000,numberOfChannels:1,length:160000,getChannelData:()=>new Float32Array(160000).fill(.05)};}},Blob,setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout:()=>{}});
 assert.equal(lib.normalizeRecognition({title:' Song ',artist:'A',albumImage:'javascript:bad'}).title,'Song');assert.equal(lib.normalizeRecognition({title:'x',albumImage:'https://evil.test/cover'}).albumImage,undefined);assert.equal(lib.normalizeRecognition({title:' '}),null);
 const stream={getAudioTracks:()=>[audio],getVideoTracks:()=>[video]};
-const c=new AbortController();const recorded=lib.recordAudioClip(stream,c.signal);timers.shift()();const clip=await recorded;assert.equal(clip.type,'audio/webm');assert.equal(clip.size,2048);
+const c=new AbortController();const recorded=lib.recordAudioClip(stream,c.signal);timers.shift()();const clip=await recorded;assert.equal(clip.type,'audio/wav');assert.equal(clip.size,320044);
 const c2=new AbortController();const stopped=lib.recordAudioClip(stream,c2.signal);c2.abort();await assert.rejects(stopped,/cancelled/);assert.equal(recorder.state,'inactive');
 await assert.rejects(lib.recordAudioClip({getAudioTracks:()=>[]},new AbortController().signal),/no-audio/);
 const desktop={};let asset=true,ghCalls=0;const tag='mss-desktop-v0.2.3',repo='owner/mss',url=`https://github.com/${repo}/releases/download/${tag}/MSS-Desktop-Windows-x64.exe`;
