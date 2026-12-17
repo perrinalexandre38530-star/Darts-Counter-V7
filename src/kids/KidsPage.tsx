@@ -1,3 +1,5 @@
+import { readOwner, accountAccess, bindOwner, OWNER_KEY } from './owner';
+import { useAuthOnline } from '../hooks/useAuthOnline';
 import { mergeJunior } from './merge';
 import { appendSession, newSessionId, type Entry } from './journal';
 import { readPreferences, writePreferences, readPin, makePin, verifyPin, validPin, PIN_KEY } from './parent';
@@ -16,6 +18,16 @@ type Origin = 'games' | 'training' | 'profiles';
 type View = 'home' | 'parents' | 'play' | 'result' | 'catalog' | 'game' | 'gameResult' | 'academy' | 'mission' | 'missionResult' | 'progress' | 'medals' | 'diploma' | 'family' | 'familyPlay' | 'familyResult';
 
 export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; origin: Origin }) {
+  const auth=useAuthOnline();
+  const {lang}=useLang(); const fr=lang==='fr';
+  const account=auth.ready&&auth.status==='signed_in'?auth.userId:null;
+  const [revision,setRevision]=useState(0);
+  useEffect(()=>{const refresh=(e:StorageEvent)=>{if(e.key===OWNER_KEY||e.key===null)setRevision(n=>n+1);};window.addEventListener('storage',refresh);return ()=>window.removeEventListener('storage',refresh);},[]);
+  const owner=readOwner(localStorage);
+  if(!accountAccess(owner,auth.ready,account))return <main className="mss-kids"><header><button onClick={()=>go(origin)}>← {fr?'Retour':'Back'}</button><h1>MSS KIDS</h1></header><section><h2>{fr?'Espace Junior privé':'Private Junior area'}</h2><p>{owner.kind==='unavailable'?(fr?'Rattachement local indisponible. Aucune donnée effacée.':'Local ownership unavailable. No data erased.'):(fr?'Connectez le compte adulte associé sur cet appareil. Les profils restent conservés.':'Sign in to the linked adult account on this device. Profiles are preserved.')}</p></section></main>;
+  return <KidsContent key={JSON.stringify([account,revision,owner.kind])} go={go} origin={origin} account={account} onBound={()=>setRevision(n=>n+1)}/>;
+}
+function KidsContent({ go, origin, account, onBound }: { go: (tab: Origin) => void; origin: Origin; account:string|null; onBound:()=>void }) {
   const { lang } = useLang();
   const fr = lang === 'fr';
   const t = (a: string, b: string) => (fr ? a : b);
@@ -74,6 +86,7 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
   useEffect(()=>{if(prefs.voice&&voicePrompt)speakKids(voicePrompt,fr);return stopVoice;},[prefs.voice,voicePrompt,fr,view,session?.attempts,mission?.attempts,run?.attempts,familyRun?.turn,familyRun?.round]);
   function persist(next: Junior[]) {
     try {
+      if(!accountAccess(readOwner(localStorage),true,account))throw Error("Account mismatch");
       save(next);
       latestProfiles.current=next;
       setProfiles(next);
@@ -368,6 +381,8 @@ export default function KidsPage({ go, origin }: { go: (tab: Origin) => void; or
             <label className="mss-kids-check"><input type="checkbox" checked={prefs.family} onChange={e=>preferences({...prefs,family:e.target.checked})}/>{t('Mode famille autorisé','Allow family mode')}</label>
             <label className="mss-kids-check"><input type="checkbox" checked={prefs.print} onChange={e=>preferences({...prefs,print:e.target.checked})}/>{t('Impression des diplômes autorisée','Allow certificate printing')}</label>
             <button onClick={()=>{setChangePin(true);setPin('');setConfirmPin('');}}>{t('Modifier le code','Change PIN')}</button>
+            <h2>{t('Compte adulte','Adult account')}</h2>
+            {readOwner(localStorage).kind==='bound'?<p>{t('Profils rattachés au compte adulte connecté. Données locales uniquement.','Profiles linked to the signed-in adult account. Local data only.')}</p>:<><p>{t('Le rattachement associe tous les profils Junior de cet appareil au compte adulte connecté. Aucun transfert vers le cloud.','Linking associates all Junior profiles on this device with the signed-in adult account. No cloud transfer.')}</p><button disabled={!account} onClick={()=>{if(!unlocked||!account||!window.confirm(t('Associer tous les profils Junior locaux à ce compte ? Le compte sera nécessaire pour accéder à MSS KIDS sur cet appareil.','Link all local Junior profiles to this account? This account will be required to access MSS KIDS on this device.')))return;try{bindOwner(localStorage,account,true);onBound();}catch{setError(t('Rattachement impossible.','Linking failed.'));}}}>{t('Rattacher au compte connecté','Link to signed-in account')}</button></>}
             <h2>{t('Sauvegarde Junior','Junior backup')}</h2>
             <p>{t('Fichier privé : profils et progression uniquement. Le code adulte et les réglages de cet appareil restent inchangés.','Private file: profiles and progress only. Device PIN and settings remain unchanged.')}</p>
             <button onClick={downloadJunior}>{t('Exporter les profils Junior','Export Junior profiles')}</button>

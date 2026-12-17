@@ -1,3 +1,4 @@
+import { useKidsVisible } from "../kids/useKidsVisible";
 import KidsEntry from "../kids/KidsEntry";
 // ============================================
 // src/pages/Games.tsx — Sélecteur de modes de jeu
@@ -503,6 +504,7 @@ function pickFavoriteByCounts(
 }
 
 export default function Games({ setTab, params }: Props) {
+  const kidsVisible = useKidsVisible();
   const { theme } = useTheme();
   const { t, lang } = useLang();
   const dev = useDevMode() as any;
@@ -1973,7 +1975,7 @@ export default function Games({ setTab, params }: Props) {
 
       {gamesView === "hub" && isSamsungSharedTv ? (
         <div className="mss-tv-games-hub-cards" aria-label="Choisir une rubrique de jeux">
-          <KidsEntry lang={lang} variant="games" onClick={() => navigate("kids", { origin: "games" })} />
+          {kidsVisible && <KidsEntry lang={lang} variant="games" onClick={() => navigate("kids", { origin: "games" })} />}
           {renderHubCard({
             title: HUB_COPY.favorites.title,
             infoTitle: HUB_COPY.favorites.infoTitle,
@@ -2015,7 +2017,7 @@ export default function Games({ setTab, params }: Props) {
       ) : null}
 
       {gamesView === "hub" ? <div className="msc-games-hub-quick-landscape mss-games-left-slot mss-games-left-feature">{renderQuickLaunchTicker("msc-games-hub-quick-card")}</div> : null}
-      {gamesView === "hub" && !isSamsungSharedTv ? <div className="mss-games-left-slot mss-games-left-kids"><KidsEntry compact lang={lang} variant="games" onClick={() => navigate("kids", { origin: "games" })} /></div> : null}
+      {kidsVisible && gamesView === "hub" && !isSamsungSharedTv ? <div className="mss-games-left-slot mss-games-left-kids"><KidsEntry compact lang={lang} variant="games" onClick={() => navigate("kids", { origin: "games" })} /></div> : null}
       {gamesView === "all" ? <div className="msc-games-primary-quick">{renderQuickLaunchTicker("msc-games-primary-quick-card")}</div> : null}
       {gamesView === "all" ? renderCategoryKpis("portrait") : null}
       {gamesView === "all" ? renderSubcategoryTabs("portrait") : null}

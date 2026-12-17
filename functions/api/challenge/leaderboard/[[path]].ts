@@ -1,3 +1,4 @@
+import {perfectOnlineSubmission,isPerfectOnlineTarget,perfectOnlineMin} from '../../../../src/lib/perfectSegmentsOnline.ts';
 import {spiderSubmission,isSpiderOnlineTarget} from '../../../../src/lib/spiderOnline.ts';
 // @ts-nocheck
 import {contextMatchesRequest,contextRoomsRequest} from '../../../../src/lib/challengeContextOnlineServer.ts';
@@ -165,12 +166,13 @@ async function validateScope(env: Env, identity: Identity, scopeType: string, te
   return { scopeKey: `official:${key}`, teamName: team.name };
 }
 
-function onlineOrdering(target:string){return arcadeOnlineMin(target)?'score ASC, accuracy DESC, best_streak DESC, darts ASC':parseArcadeOnlineKey(target)?'score DESC, best_streak DESC, accuracy DESC, darts ASC':legacyOnlineFamilyTarget(target)?'score DESC, tie_break_points DESC, accuracy DESC, best_streak DESC, darts ASC':'score DESC, accuracy DESC, best_streak DESC, darts ASC';}
+function onlineOrdering(target:string){return isPerfectOnlineTarget(target)?(perfectOnlineMin(target)?'score DESC, darts ASC':'score DESC'):arcadeOnlineMin(target)?'score ASC, accuracy DESC, best_streak DESC, darts ASC':parseArcadeOnlineKey(target)?'score DESC, best_streak DESC, accuracy DESC, darts ASC':legacyOnlineFamilyTarget(target)?'score DESC, tie_break_points DESC, accuracy DESC, best_streak DESC, darts ASC':'score DESC, accuracy DESC, best_streak DESC, darts ASC';}
 function legacyTieExpression(alias:string,matchColumn:string){return `COALESCE((SELECT t.points FROM challenge_legacy_tie_breaks t WHERE t.objective_key=${alias}.objective_key AND t.scope_key=${alias}.scope_key AND t.user_id=${alias}.user_id AND t.match_id=${alias}.${matchColumn}),0)`;}
 async function readLegacyTie(db:any,key:string,scope:string,user:string,match:string){return Number((await db.prepare('SELECT points FROM challenge_legacy_tie_breaks WHERE objective_key=?1 AND scope_key=?2 AND user_id=?3 AND match_id=?4').bind(key,scope,user,match).first())?.points||0);}
 async function withDuelTie(db:any,row:any){return row&&legacyOnlineFamilyTarget(row.target)?{...row,benchmark_tie_break_points:await readLegacyTie(db,row.objective_key,'public',row.sender_id,row.benchmark_match_id)}:row;}
 function better(next: any, current: any | null, target = ''): boolean {
   if (!current) return true;
+  if (isPerfectOnlineTarget(target)) return Number(next.score)!==Number(current.score)?Number(next.score)>Number(current.score):perfectOnlineMin(target)&&Number(next.darts)<Number(current.darts);
   if (Number(next.score) !== Number(current.score)) return arcadeOnlineMin(target) ? Number(next.score) < Number(current.score) : Number(next.score) > Number(current.score);
   if(legacyOnlineFamilyTarget(target)&&Number(next.tieBreakPoints||0)!==Number(current.tie_break_points||0))return Number(next.tieBreakPoints||0)>Number(current.tie_break_points||0);
   if (parseArcadeOnlineKey(target) && !arcadeOnlineMin(target) && Number(next.bestStreak) !== Number(current.best_streak)) return Number(next.bestStreak) > Number(current.best_streak);
@@ -288,7 +290,7 @@ function legacyCandidateBetter(next: any, current: any) {
 }
 
 async function importLegacyLeaderboardIfNeeded(env: Env, db: D1Database, identity: Identity, objective: Objective, scopeKey: string) {
-  if (isReplayOnlineTarget(objective.target)||isSpiderOnlineTarget(objective.target)) return 0;
+  if (isReplayOnlineTarget(objective.target)||isSpiderOnlineTarget(objective.target)||isPerfectOnlineTarget(objective.target)) return 0;
   const key = objectiveKey(objective);
   if (await migrationMarked(db, key, scopeKey)) return 0;
 
@@ -416,7 +418,7 @@ async function importLegacyLeaderboardIfNeeded(env: Env, db: D1Database, identit
 }
 
 async function migrateLegacyDetail(env: Env, db: D1Database, bucket: R2Bucket | undefined, identity: Identity, objective: Objective, scopeKey: string, row: any) {
-  if (row?.detail_state === 'missing') return null;
+  if (row?.detail_state === 'missing' || isPerfectOnlineTarget(objective.target)) return null;
   const data = await supabaseRpc(env, identity.token, 'ms_challenge_score_detail_v3', {
     p_objective_key: objectiveKey(objective),
     p_scope_key: scopeKey,
@@ -470,7 +472,7 @@ async function submitScope(env: Env, db: D1Database, bucket: R2Bucket | undefine
   const current = await db.prepare(`SELECT * FROM challenge_best_scores WHERE objective_key=?1 AND scope_key=?2 AND user_id=?3 LIMIT 1`)
     .bind(key, scopeKey, userId).first();
 
-  const verifiedChain = input?.stats?.spiderEvidenceVersion === 1 || input?.stats?.chainEvidenceVersion === 1 || input?.stats?.fishEvidenceVersion === 1 || input?.stats?.impactEvidenceVersion === 1 || input?.stats?.arcadeEvidenceVersion === 1 || input?.stats?.legacyEvidenceVersion === 1;
+  const verifiedChain = input?.stats?.perfectEvidenceVersion === 1 || input?.stats?.spiderEvidenceVersion === 1 || input?.stats?.chainEvidenceVersion === 1 || input?.stats?.fishEvidenceVersion === 1 || input?.stats?.impactEvidenceVersion === 1 || input?.stats?.arcadeEvidenceVersion === 1 || input?.stats?.legacyEvidenceVersion === 1;
   if (verifiedChain && receipt && current) return {improved:false,bestScore:Number(current.score),playedCount:Number(current.played_count)};
   const mutations = [];
   const write = async (statement) => { mutations.push(statement); };
@@ -755,6 +757,15 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       return json({ok:results.every(r=>r.ok),results,backend:'cloudflare-d1-r2-chain-v1'});
     }
 
+    if(method==='POST' && parts[0]==='perfect-submit'){
+      if(!env.USER_DATA_BUCKET)return json({ok:false,code:'challenge_r2_not_configured'},503);
+      const body:any=await request.json().catch(()=>({}));
+      const matchId=clean(body?.matchId);
+      if(!/^[a-zA-Z0-9._-]{1,160}$/.test(matchId))return json({ok:false,code:'match_id_required'},400);
+      if(body.expectedUserId!==identity.userId)return json({ok:false,code:'perfect_account_changed'},403);
+      const input={...perfectOnlineSubmission(body),matchId,displayName:clean(body.displayName,'Joueur').slice(0,80)};
+      return json({ok:true,...await submitScope(env,db,env.USER_DATA_BUCKET,identity,input,objectiveFrom(input),'public')});
+    }
     if(method==='POST' && parts[0]==='spider-submit'){
       if(!env.USER_DATA_BUCKET)return json({ok:false,code:'challenge_r2_not_configured'},503);
       const body:any=await request.json().catch(()=>({}));
@@ -847,6 +858,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
     if (method === 'POST' && parts[0] === 'submit') {
       if (!env.USER_DATA_BUCKET) return json({ ok: false, code: 'challenge_r2_not_configured', error: 'Binding R2 USER_DATA_BUCKET manquant.' }, 503);
       const body: any = await request.json().catch(() => ({}));
+      if(lower(body?.target).startsWith('perfect-v1-'))return json({ok:false,code:'perfect_evidence_required'},400);
+      if(body?.stats?.perfectEvidenceVersion)delete body.stats.perfectEvidenceVersion;
       if(lower(body?.target).startsWith('spider-v1-'))return json({ok:false,code:'spider_evidence_required'},400);
       if(body?.stats?.spiderEvidenceVersion)delete body.stats.spiderEvidenceVersion;
       if(lower(body?.target).startsWith('legacy-v1-'))return json({ok:false,code:'legacy_evidence_required'},400);
@@ -938,12 +951,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
           ON b.objective_key=a.objective_key AND b.scope_key=a.scope_key AND b.user_id=a.user_id
           WHERE a.objective_key=?1 AND a.scope_key=?2 AND (?3='' OR UPPER(b.country_code)=?3) AND a.published_at>=?4 AND a.published_at<=?5
         ), ranked AS (
-          SELECT *,ROW_NUMBER() OVER(ORDER BY ${ordering},updated_at ASC,user_id ASC) AS standing_rank
+          SELECT *,${isPerfectOnlineTarget(objective.target)?`RANK() OVER(ORDER BY ${ordering})`:`ROW_NUMBER() OVER(ORDER BY ${ordering},updated_at ASC,user_id ASC)`} AS standing_rank
           FROM candidates WHERE attempt_rank=1
         )`;
         const args=[key,scope.scopeKey,country,start,end];
         const [list,mine,totals,countries]=await Promise.all([
-          db.prepare(`${qualified} SELECT * FROM ranked ORDER BY standing_rank LIMIT ?6 OFFSET ?7`).bind(...args,size+1,page*size).all(),
+          db.prepare(`${qualified} SELECT * FROM ranked ORDER BY standing_rank, user_id ASC LIMIT ?6 OFFSET ?7`).bind(...args,size+1,page*size).all(),
           db.prepare(`${qualified} SELECT * FROM ranked WHERE user_id=?6`).bind(...args,identity.userId).first(),
           db.prepare(`${qualified} SELECT COUNT(*) AS participants FROM ranked`).bind(...args).first(),
           db.prepare(`SELECT DISTINCT UPPER(b.country_code) AS code FROM challenge_online_attempts a JOIN challenge_best_scores b ON b.objective_key=a.objective_key AND b.scope_key=a.scope_key AND b.user_id=a.user_id WHERE a.objective_key=?1 AND a.scope_key=?2 AND a.published_at>=?3 AND a.published_at<=?4 AND LENGTH(b.country_code)=2 ORDER BY code`).bind(key,scope.scopeKey,start,end).all(),
@@ -952,10 +965,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
         return json({ok:true,period,periodStart:start,periodEnd:end,rows:rows.map((r,i)=>({...r,rank:Number(visible[i].standing_rank)})),personal:personal?{...personal,rank:Number(mine.standing_rank)}:null,participants:Number(totals?.participants||0),countries:(countries.results||[]).map(r=>r.code).filter(c=>/^[A-Z]{2}$/.test(c)),hasMore:raw.length>size});
       }
       await importLegacyLeaderboardIfNeeded(env, db, identity, objective, scope.scopeKey);
-      const base = `WITH candidates AS (SELECT b.*${family?`, ${legacyTieExpression('b','best_match_id')} AS tie_break_points`:''} FROM challenge_best_scores b WHERE objective_key=?1 AND scope_key=?2 AND (?3='' OR UPPER(country_code)=?3)), ranked AS (SELECT *, ROW_NUMBER() OVER (ORDER BY ${ordering}, updated_at ASC, user_id ASC) AS standing_rank FROM candidates)`;
+      const base = `WITH candidates AS (SELECT b.*${family?`, ${legacyTieExpression('b','best_match_id')} AS tie_break_points`:''} FROM challenge_best_scores b WHERE objective_key=?1 AND scope_key=?2 AND (?3='' OR UPPER(country_code)=?3)), ranked AS (SELECT *, ${isPerfectOnlineTarget(objective.target)?`RANK() OVER(ORDER BY ${ordering})`:`ROW_NUMBER() OVER (ORDER BY ${ordering}, updated_at ASC, user_id ASC)`} AS standing_rank FROM candidates)`;
       const args=[key,scope.scopeKey,country];
       const [list,mine,totals,countries]=await Promise.all([
-        db.prepare(`${base} SELECT * FROM ranked ORDER BY standing_rank LIMIT ?4 OFFSET ?5`).bind(...args,size+1,page*size).all(),
+        db.prepare(`${base} SELECT * FROM ranked ORDER BY standing_rank, user_id ASC LIMIT ?4 OFFSET ?5`).bind(...args,size+1,page*size).all(),
         db.prepare(`${base} SELECT * FROM ranked WHERE user_id=?4`).bind(...args,identity.userId).first(),
         db.prepare(`${base} SELECT COUNT(*) AS participants FROM ranked`).bind(...args).first(),
         db.prepare(`SELECT DISTINCT UPPER(country_code) AS code FROM challenge_best_scores WHERE objective_key=?1 AND scope_key=?2 AND LENGTH(country_code)=2 ORDER BY code`).bind(key,scope.scopeKey).all(),
@@ -977,7 +990,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       // Supabase de disparaître dès le premier nouveau score D1.
       await importLegacyLeaderboardIfNeeded(env, db, identity, objective, scope.scopeKey);
       const rows = await queryBestRows(db, key, scope.scopeKey, limit);
-      return json({ ok: true, backend: 'cloudflare-d1-r2-v1', objectiveKey: key, scopeKey: scope.scopeKey, rows: await mapLeaderboard(rows, env.USER_DATA_BUCKET) });
+      const mapped=await mapLeaderboard(rows,env.USER_DATA_BUCKET);
+      if(isPerfectOnlineTarget(objective.target))for(let i=1;i<mapped.length;i++){
+        const a=mapped[i-1]!,b=mapped[i]!;
+        if(a.score===b.score&&(!perfectOnlineMin(objective.target)||a.darts===b.darts))b.rank=a.rank;
+      }
+      return json({ ok: true, backend: 'cloudflare-d1-r2-v1', objectiveKey: key, scopeKey: scope.scopeKey, rows: mapped });
     }
 
     return json({ ok: false, code: 'not_found', error: 'Route Challenge inconnue.' }, 404);

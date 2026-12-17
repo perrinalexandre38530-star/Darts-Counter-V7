@@ -23,6 +23,19 @@ assert(/Cloudflare/.test(privacy) && /Supabase/.test(privacy), "Privacy page dis
 assert(/durées? de conservation|conserv/.test(privacy), "Privacy page includes retention information");
 assert(/href=["\']\/account-deletion(?:\.html)?["\']/.test(privacy), "Privacy page links to account deletion");
 
+const googleFR = privacy.split('id="google-data-fr"')[1]?.split('</article>')[0] || "";
+const googleEN = privacy.split('id="google-data-en"')[1]?.split('</article>')[0] || "";
+assert(/Données utilisateur Google : accès, conservation et suppression/.test(googleFR), "Explicit French Google retention and deletion disclosure");
+assert(/Google user data: access, retention and deletion/.test(googleEN), "Explicit English Google retention and deletion disclosure");
+for (const [label, section] of [["FR", googleFR], ["EN", googleEN]]) {
+  assert(/Google Drive/.test(section) && /youtube\.readonly/.test(section) && /Google sign-in|Connexion avec Google/.test(section), label + " covers Google sign-in, Drive and YouTube");
+  assert(/30 (jours|days)/.test(section) && /7 (jours calendaires|calendar days)/.test(section), label + " specifies retention and API deletion deadlines");
+  assert(/security\.google\.com\/settings\/security\/permissions/.test(section) && /\/account-deletion#google-data/.test(section), label + " links to revocation and dedicated data deletion");
+  assert(/developers\.google\.com\/terms\/api-services-user-data-policy/.test(section) && /Limited Use/.test(section), label + " states Google API Limited Use");
+}
+assert(/id="google-data"/.test(deletion) && /sans supprimer votre compte MSS/.test(deletion) && /without deleting your MSS account/.test(deletion), "Public page offers Google data deletion without deleting MSS account");
+assert(/privacy-policy#google-data-fr/.test(deletion) && /privacy-policy#google-data-en/.test(deletion), "Deletion page links to specific bilingual retention policy");
+
 assert(/Suppression du compte et des données/i.test(deletion), "Deletion page has a clear title");
 assert(/mailto:multisports\.scoring@gmail\.com/.test(deletion), "Deletion page provides a request mechanism");
 assert(/Réglages[\s\S]*Compte[\s\S]*Zone dangereuse/.test(deletion), "Deletion page documents the in-app path");

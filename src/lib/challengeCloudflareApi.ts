@@ -161,3 +161,5 @@ export async function purgeContextAccountCloud(expectedUserId:string):Promise<vo
 }
 
 export const submitSpiderCloud=(input:any)=>request<any>('/spider-submit',{method:'POST',body:JSON.stringify(input)});
+
+export const submitPerfectSegmentsCloud=(input:any)=>request<any>('/perfect-submit',{method:'POST',body:JSON.stringify(input)});

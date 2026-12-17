@@ -13,3 +13,94 @@
 .mssStanceEntryRail>button svg{flex-shrink:0}
 .mssAcademyFloatingSheet.mssAwenaAcademy:has(.mssStanceGuide){width:min(900px,100%);max-width:900px;max-height:calc(100dvh - 24px)}
 @media (max-width:420px){.mssStanceEntryRail>button svg{width:17px;height:17px}}
+/* P3: guide / atelier / bilan stay inside the existing floating panel. */
+.mssStanceGuide [hidden]{display:none!important}.mssStanceGuideContent,.mssStancePractice{display:grid;gap:8px;min-width:0}.mssStanceModeRail,.mssStanceRating{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.mssStanceModeRail button,.mssStanceRating button{font-size:11px;min-width:0;overflow-wrap:anywhere}.mssStancePractice h3,.mssStancePractice p{margin:0}.mssStancePractice h3{font-size:16px}.mssStancePracticeBlocks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.mssStancePracticeBlocks>div{display:grid;gap:3px;padding:7px;border:1px solid rgba(180,200,215,.25);border-radius:9px;min-width:0;overflow-wrap:anywhere}.mssStancePracticeBlocks>div[data-active=true]{border-color:var(--stance-accent)}.mssStancePracticeBlocks small,.mssStancePracticeBlocks span{font-size:11px}.mssStancePracticeBlocks strong{font-size:13px}.mssStancePractice progress{width:100%;height:8px;accent-color:var(--stance-accent)}.mssStancePracticeInstruction{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:8px;align-items:center}.mssStancePracticeInstruction img{width:100%;max-height:28dvh;object-fit:contain;border-radius:10px}.mssStancePracticeInstruction img.isLeft{transform:scaleX(-1)}.mssStancePracticeInstruction>div{display:grid;gap:5px;min-width:0}.mssStancePracticeInstruction button{font-size:10px}.mssStancePractice fieldset{margin:0;min-width:0;padding:6px;border:1px solid rgba(180,200,215,.25);border-radius:9px}.mssStanceGuide .mssStancePrimary{border-color:var(--stance-accent)}.mssStanceHistoryRow{display:flex;justify-content:space-between;gap:6px;padding:5px 0;border-bottom:1px solid rgba(180,200,215,.15)}
+@media (max-width:380px){.mssStancePracticeInstruction{grid-template-columns:1fr}.mssStancePracticeInstruction img{max-height:19dvh}}
+
+/* P4: both technique guides and catalogue share a single landing row. */
+.mssStanceSteps.mssGripSteps{grid-template-columns:repeat(6,minmax(0,1fr))}
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssStanceEntryRail.mssTechniqueEntryRail{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.mssTechniqueEntryRail>button.mssAcademyLibraryButton{flex-wrap:wrap;gap:3px!important;font-size:clamp(10px,1.8vw,13px)!important}
+
+/* P4 UI — technique workspace: same outline icons as MSS BottomNav.
+   Only the STANCE/GRIP portal is raised above the global music TopNav. */
+.mssAcademyFloatingBackdrop.mssTechniqueBackdrop{z-index:30080;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));}
+.mssTechniqueBackdrop .mssAcademyFloatingSheet.mssAwenaAcademy.mssAcademyP15.mssAcademyP22{width:min(820px,100%);max-width:820px;height:min(800px,100%);max-height:100%!important;min-height:0!important;border-color:#51d5e444;}
+.mssTechniqueBackdrop .mssAcademyFloatingHeader{min-height:46px;padding:5px 9px;gap:7px;box-sizing:border-box;background:linear-gradient(100deg,#12303b,#111823 65%);border-color:#51d5e42b;}
+.mssTechniqueBackdrop .mssAcademyFloatingHeader strong{color:#7ee9f0;font-size:clamp(11px,3.2vw,16px);letter-spacing:.045em;}
+.mssTechniqueBackdrop .mssAcademyFloatingIcon{color:#68dce5;border-color:#51d5e444;background:#51d5e414;width:33px;height:33px;flex-basis:33px;}
+.mssTechniqueBackdrop .mssAcademyFloatingClose{width:34px;height:34px;flex-basis:34px;font-size:24px;}
+.mssTechniqueBackdrop .mssAcademyFloatingBody{padding:8px;overflow:hidden;min-height:0;}
+.mssTechniqueGuide{--stance-accent:#65dce8;--tech-gold:#f7ce73;--tech-pink:#df96f7;--tech-green:#76e3b2;display:flex;flex-direction:column;flex:1 1 0;min-height:0;gap:7px;font-size:clamp(12px,2.8vw,15px);line-height:1.42;}
+.mssTechniqueGuide button{box-sizing:border-box;touch-action:manipulation;}
+.mssTechniqueGuide .mssTechniqueIcon{--tech-icon:var(--stance-accent);display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;gap:3px;min-width:0;min-height:48px;padding:4px 2px;border-radius:12px;border:1px solid color-mix(in srgb,var(--tech-icon) 30%,transparent);color:var(--tech-icon);background:linear-gradient(160deg,color-mix(in srgb,var(--tech-icon) 10%,#121823),#10141e);box-shadow:inset 0 0 10px #0005;}
+.mssTechniqueGuide .mssTechniqueIcon[data-color=gold]{--tech-icon:var(--tech-gold)}
+.mssTechniqueGuide .mssTechniqueIcon[data-color=pink]{--tech-icon:var(--tech-pink)}
+.mssTechniqueGuide .mssTechniqueIcon[data-color=green]{--tech-icon:var(--tech-green)}
+.mssTechniqueGuide .mssTechniqueIcon[aria-pressed=true]{border-color:var(--tech-icon);box-shadow:inset 0 0 12px color-mix(in srgb,var(--tech-icon) 15%,transparent),0 0 8px color-mix(in srgb,var(--tech-icon) 20%,transparent);}
+.mssTechniqueIcon svg{display:block;flex:none;width:22px;height:22px;}
+.mssTechniqueIconLabel{font-size:clamp(8px,2.1vw,10px);font-weight:900;letter-spacing:.035em;line-height:1.1;white-space:normal;text-align:center;}
+.mssTechniqueIcon i{position:absolute;top:3px;right:5px;font-style:normal;font-size:11px;color:var(--tech-green);}
+.mssTechniqueTop{display:flex;justify-content:space-between;align-items:center;gap:10px;flex:0 0 auto;}
+.mssTechniqueTop>.mssTechniqueIcon{min-width:70px;min-height:42px;}
+.mssTechniqueProgress{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:1px 8px;flex:1;min-width:0;color:var(--stance-accent);}
+.mssTechniqueProgress strong{font-size:23px;line-height:1;white-space:nowrap;}
+.mssTechniqueProgress strong small{font-size:13px;color:#95aab7;}
+.mssTechniqueProgress span{font-size:10px;letter-spacing:.08em;font-weight:850;}
+.mssTechniqueProgress progress{grid-column:1/-1;width:100%;height:5px;accent-color:var(--stance-accent);}
+.mssTechniquePages{display:flex;flex-direction:column;flex:1 1 0;min-height:0;gap:6px;overflow:hidden;}
+.mssTechniquePageHeading{display:flex;justify-content:space-between;align-items:center;flex:0 0 auto;color:var(--stance-accent);font-size:10px;font-weight:900;letter-spacing:.08em;}
+.mssTechniqueLesson{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;flex:1 1 0;min-height:0;gap:8px;align-items:stretch;}
+.mssTechniqueLesson figure{min-height:0;display:grid;place-items:center;overflow:hidden;}
+.mssTechniqueLesson figure img{width:100%;height:100%;min-height:0;max-height:100%;max-width:100%;object-fit:contain;display:block;border-radius:12px;}
+.mssTechniqueLesson .mssStanceText{padding:8px 10px;border:1px solid #65dce824;border-radius:12px;background:linear-gradient(145deg,#65dce80b,#0d141e);gap:4px;align-content:start;}
+.mssTechniqueLesson h3{color:var(--stance-accent);font-size:clamp(16px,4vw,23px);line-height:1.16;font-weight:900;}
+.mssTechniqueLesson p{color:#e2ebf2;font-size:clamp(12px,3vw,15px);line-height:1.38;overflow-wrap:anywhere;}
+.mssTechniqueActions,.mssTechniqueNav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;flex:0 0 auto;}
+.mssTechniqueNav{grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #65dce826;padding-top:6px;}
+.mssTechniqueGuide footer.mssTechniquePager{grid-template-columns:56px minmax(0,1fr) 56px;gap:6px;flex:0 0 auto;align-items:stretch;}
+.mssTechniquePager .mssTechniqueIcon{min-height:38px;flex-direction:row;gap:0;}
+.mssTechniquePager .mssTechniqueIcon svg{width:17px;height:17px;}
+.mssTechniqueGuide .mssTechniqueValidate{min-height:38px;border-color:#76e3b277;background:linear-gradient(150deg,#1d3c36,#10261f);color:var(--tech-green);font-size:clamp(10px,2.5vw,13px);letter-spacing:.035em;}
+.mssTechniqueDetail{display:flex;flex-direction:column;gap:9px;padding:10px;border:1px solid #65dce83b;border-radius:14px;background:linear-gradient(155deg,#17232f,#0e141e);flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;}
+.mssTechniqueDetail>header{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.mssTechniqueDetail>header .mssTechniqueIcon{min-width:56px;min-height:40px;}
+.mssTechniqueDetail h3,.mssTechniqueDetail h4,.mssTechniqueDetail p,.mssTechniqueDone,.mssTechniqueRetry{margin:0;}
+.mssTechniqueDetail h3{color:var(--stance-accent);font-size:clamp(16px,3.5vw,21px);}
+.mssTechniqueDetail h4{color:var(--tech-gold);font-size:15px;}
+.mssTechniqueDetail p{color:#e2ebf2;}
+.mssTechniqueDetail small{color:#a7bac8;font-size:11px;}
+.mssTechniqueDetail a{color:var(--stance-accent);}
+.mssTechniqueStepList{display:grid;gap:5px;}
+.mssTechniqueStepList button{display:grid;grid-template-columns:27px 1fr 18px;gap:7px;align-items:center;text-align:left;min-height:37px;padding:5px 8px;}
+.mssTechniqueStepList b{color:var(--stance-accent);font-size:13px;}
+.mssTechniqueStepList strong{color:var(--tech-green);text-align:right;}
+.mssTechniqueDetail fieldset{display:grid;gap:7px;border:0;padding:0;margin:0;min-width:0;}
+.mssTechniqueDetail legend{color:var(--tech-gold);font-weight:850;margin-bottom:8px;}
+.mssTechniqueDetail fieldset button{text-align:left;min-height:42px;}
+.mssTechniqueDetail .isCorrect{background:#16382e;color:var(--tech-green);}.mssTechniqueDetail .isWrong{background:#3a2027;color:#ffb0ac;}
+.mssTechniqueGuide .mssTechniqueDone{color:var(--tech-green);font-size:12px;font-weight:800;}.mssTechniqueGuide .mssTechniqueRetry{color:#ffb0ac;font-size:12px;}
+.mssTechniqueDetailActions,.mssTechniqueHand,.mssTechniquePracticeActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:stretch;}
+.mssTechniqueDetailActions{grid-template-columns:70px minmax(0,1fr);}
+.mssTechniquePracticePage{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;}
+.mssTechniquePracticePage .mssStancePractice h3{color:var(--stance-accent);}
+.mssTechniquePracticePage .mssStancePracticeBlocks small{color:var(--tech-gold);}
+.mssTechniquePracticePage .mssStancePrimary{color:var(--tech-green);border-color:#76e3b277;background:#15332b;}
+.mssTechniquePracticePage .mssStancePracticeInstruction img{max-height:min(28dvh,230px);}
+.mssTechniquePracticePage .mssStancePracticeInstruction .mssTechniquePracticeActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+@media (orientation:landscape) and (min-width:620px){
+ .mssTechniqueLesson{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch;}
+ .mssTechniqueLesson .mssStanceText{align-content:center;padding:clamp(8px,1.3vw,18px);}
+ .mssTechniqueLesson p{font-size:clamp(13px,1.8vw,18px);}
+ .mssTechniqueStepList{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media (max-height:540px){
+ .mssTechniqueGuide{gap:4px;}.mssTechniquePages{gap:4px;}.mssTechniqueBackdrop .mssAcademyFloatingBody{padding:5px;}
+ .mssTechniqueGuide .mssTechniqueIcon{min-height:34px;flex-direction:row;gap:3px;}.mssTechniqueIcon svg{width:18px;height:18px;}
+ .mssTechniqueTop>.mssTechniqueIcon{min-height:32px;}.mssTechniqueProgress strong{font-size:18px;}
+ .mssTechniqueLesson .mssStanceText{padding:5px 7px;}.mssTechniqueLesson h3{font-size:15px;}.mssTechniqueLesson p{font-size:12px;}
+ .mssTechniquePager .mssTechniqueIcon,.mssTechniqueGuide .mssTechniqueValidate{min-height:30px;}.mssTechniqueNav{padding-top:4px;}
+ .mssTechniqueBackdrop .mssAcademyFloatingHeader{min-height:37px;padding:3px 7px;}.mssTechniqueBackdrop .mssAcademyFloatingIcon,.mssTechniqueBackdrop .mssAcademyFloatingClose{width:28px;height:28px;flex-basis:28px;}
+}
+/* Tiny or zoomed viewports: allow internal lesson reading instead of clipping. */
+@media (max-height:480px) and (orientation:portrait){.mssTechniqueLesson{overflow:auto;grid-template-rows:minmax(80px,1fr) auto;}.mssTechniqueLesson figure{min-height:80px;}}

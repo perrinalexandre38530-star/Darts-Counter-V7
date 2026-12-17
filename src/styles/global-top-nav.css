@@ -9,7 +9,7 @@
 .mss-top-icon,.mss-top-track{background:transparent;border:0;color:var(--mss-top-accent);padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center;min-width:0;}
 .mss-top-icon{width:var(--mss-top-icon-size);height:var(--mss-top-icon-size);flex:0 0 var(--mss-top-icon-size);}
 .mss-top-pill{width:28px;height:28px;border:1px solid color-mix(in srgb,var(--mss-top-accent) 38%,transparent);border-radius:10px;display:grid;place-items:center;color:var(--mss-top-accent);background:#0003;box-shadow:0 0 7px color-mix(in srgb,var(--mss-top-accent) 25%,transparent);flex:none;box-sizing:border-box;}
-.mss-top-icon[aria-pressed=true] .mss-top-pill,.mss-top-icon[aria-expanded=true] .mss-top-pill,.mss-top-tile[aria-pressed=true] .mss-top-pill{border-color:var(--mss-top-accent);box-shadow:0 0 10px var(--mss-top-accent);}
+.mss-top-icon[aria-current=page] .mss-top-pill,.mss-top-icon[aria-pressed=true] .mss-top-pill,.mss-top-icon[aria-expanded=true] .mss-top-pill,.mss-top-tile[aria-pressed=true] .mss-top-pill{border-color:var(--mss-top-accent);box-shadow:0 0 10px var(--mss-top-accent);}
 .mss-top-flag{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:19px;line-height:1;}
 .mss-top-track{justify-self:center;max-width:100%;gap:5px;text-align:left;overflow:hidden;height:32px;}
 .mss-top-art{border-radius:50%;overflow:hidden;}.mss-top-art img{width:100%;height:100%;object-fit:cover;}

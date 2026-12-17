@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {readOwner,accountAccess,bindOwner,OWNER_KEY} from '../src/kids/owner.ts';
+const m=new Map();const storage={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};
+assert.equal(accountAccess(readOwner(storage),false,null),true);
+assert.throws(()=>bindOwner(storage,'adult-a',false));
+assert.throws(()=>bindOwner(storage,null,true));
+assert.equal(m.size,0);
+bindOwner(storage,'adult-a',true);
+assert.equal(accountAccess(readOwner(storage),true,'adult-a'),true);
+for(const [ready,id] of [[true,'adult-b'],[true,null],[false,'adult-a']])assert.equal(accountAccess(readOwner(storage),ready,id),false);
+assert.throws(()=>bindOwner(storage,'adult-b',true));
+assert.equal(readOwner(storage).owner,'adult-a');
+m.set(OWNER_KEY,'broken');assert.equal(accountAccess(readOwner(storage),true,'adult-a'),false);assert.throws(()=>bindOwner(storage,'adult-a',true));
+assert.equal(readOwner({getItem(){throw Error()},setItem(){throw Error()}}).kind,'unavailable');
+console.log('P15 OK');

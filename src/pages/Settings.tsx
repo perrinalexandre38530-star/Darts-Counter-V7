@@ -1,3 +1,5 @@
+import { useKidsVisible } from "../kids/useKidsVisible";
+import { setKidsVisible } from "../kids/visibility";
 import UniversalSyncCenter from "../components/settings/UniversalSyncCenter";
 // ============================================
 // src/pages/Settings.tsx — Thème + Langue + Compte + Reset App + Choix de sport
@@ -2011,6 +2013,8 @@ function DevModeBlock({ go }: { go?: (tab: any, params?: any) => void }) {
 }
 
 function DisplaySleepSettingsSection() {
+  const kidsVisible = useKidsVisible();
+  const [kidsSaveError, setKidsSaveError] = React.useState(false);
   const { theme } = useTheme();
   const { lang } = useLang();
   const L = (fr: string, en: string, es: string) => pickLegacyLocalizedText(lang, fr, en, es);
@@ -2053,6 +2057,16 @@ function DisplaySleepSettingsSection() {
 
   return (
     <section style={{ display: "grid", gap: 12, paddingBottom: 72 }}>
+      <div style={card}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, justifyContent: "space-between" }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ color: theme.primary, fontSize: 14.5, fontWeight: 1000 }}>MSS KIDS</div>
+            <div style={{ color: theme.textSoft, fontSize: 11, marginTop: 4, lineHeight: 1.4 }}>{L("Afficher les cartes Junior dans Jeux, Training et Profils. Masquer ne supprime aucune donnée.", "Show Junior cards in Games, Training and Profiles. Hiding does not delete data.", "Mostrar tarjetas Junior en Juegos, Entrenamiento y Perfiles. Ocultarlas no elimina datos.")}</div>
+          </div>
+          <button type="button" role="switch" aria-checked={kidsVisible} aria-label={L("Afficher MSS KIDS", "Show MSS KIDS", "Mostrar MSS KIDS")} onClick={() => setKidsSaveError(!setKidsVisible(!kidsVisible))} style={{ ...optionButton(kidsVisible), minWidth: 66, flexShrink: 0, padding: "8px 12px" }}>{kidsVisible ? "ON" : "OFF"}</button>
+        </div>
+        {kidsSaveError && <p role="alert" style={{ color: theme.textSoft }}>{L("Impossible d’enregistrer le réglage.", "Could not save setting.", "No se pudo guardar el ajuste.")}</p>}
+      </div>
       <div style={card}>
         <div style={{ display: "grid", gridTemplateColumns: "48px minmax(0,1fr)", gap: 12, alignItems: "center" }}>
           <div style={{ width: 48, height: 48, borderRadius: 15, border: `1px solid ${theme.primary}55`, background: `${theme.primary}10`, color: theme.primary, display: "grid", placeItems: "center" }}>

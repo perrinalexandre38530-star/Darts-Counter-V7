@@ -1,5 +1,6 @@
 import DurableTeamLogo from "../components/DurableTeamLogo";
 import { FloatingProfileChoices } from "../components/ProfileFilterBar";
+import { useKidsVisible } from "../kids/useKidsVisible";
 import KidsEntry from "../kids/KidsEntry";
 import ExternalAccountsPanel from "../components/matchConnect/ExternalAccountsPanel";
 import type { ExternalAccount } from "../lib/matchConnect/normalize";
@@ -4541,6 +4542,7 @@ function ProfilesMenuView({
   onSelectKids?: () => void;
   avatarGalleryCount?: number;
 }) {
+  const kidsVisible = useKidsVisible();
   const { theme } = useTheme();
 
   // ✅ FIX build: évite le conflit "Identifier 'sport' has already been declared"
@@ -4707,7 +4709,7 @@ function ProfilesMenuView({
           onClick={onSelectLocals}
         />
 
-        {isDarts && onSelectKids ? (
+        {kidsVisible && isDarts && onSelectKids ? (
           <div style={{ marginBottom: 10 }}>
             <KidsEntry profiles variant="profiles" lang={lang} onClick={onSelectKids} />
           </div>

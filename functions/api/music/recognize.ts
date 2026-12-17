@@ -4,9 +4,13 @@ type Statement = { bind(...args: unknown[]): Statement; first<T=unknown>(): Prom
 type QuotaDb = {prepare(sql:string):Statement};
 type Env = { MSS_MUSIC_RECOGNITION_PUBLIC?: string; MSS_AUDD_TOKEN?: string; MSS_MUSIC_RECOGNITION_DAILY_LIMIT?: string; MSS_MUSIC_RECOGNITION_TOTAL_LIMIT?: string; MSS_MUSIC_RECOGNITION_TRIAL_END?: string; MSS_MUSIC_RECOGNITION_QUOTA?: QuotaDb; CHALLENGE_DB?: QuotaDb };
 type Context = {request:Request;env:Env};
+const REVISION='P20-V42';
+// AudD's documented demonstration URL; never accept an arbitrary URL from a client.
+const SAMPLE_URL='https://audd.tech/example1.mp3';
+const SAMPLE_TYPE='application/x-mss-audd-test';
 const MAX_BYTES=384*1024;
 const ORIGIN='https://multisports-scoring.pages.dev';
-const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
+const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','x-mss-music-revision':REVISION}});
 // A dedicated binding wins. When explicitly enabled, reuse the existing MSS D1
 // binding if needed, in an isolated table; never touch challenge records.
 const database=(env:Env)=>env.MSS_MUSIC_RECOGNITION_QUOTA||env.CHALLENGE_DB;
@@ -37,13 +41,13 @@ function configuration(env:Env){
 const today=()=>new Date().toISOString().slice(0,10);
 async function count(db:QuotaDb,day:string,bucket:string){const row=await db.prepare('SELECT used FROM music_recognition_quota WHERE day=?1 AND bucket=?2').bind(day,bucket).first<{used:number}>();return row?.used??0;}
 export async function onRequestGet({env}:Context){
-  const config=configuration(env);if(config!=='ready')return response({enabled:false,provider:'AudD',status:config});
+  const config=configuration(env);if(config!=='ready')return response({revision:REVISION,enabled:false,provider:'AudD',status:config});
   try{
     const db=database(env)!;await ensureSchema(db);
-    if(await count(db,LIFE_DAY,LIFE_BUCKET)>=totalLimit(env))return response({enabled:false,provider:'AudD',status:'budget-exhausted'});
-    if(await count(db,today(),'global')>=limit(env))return response({enabled:false,provider:'AudD',status:'daily-quota'});
-    return response({enabled:true,provider:'AudD',status:'ready'});
-  }catch{return response({enabled:false,provider:'AudD',status:'quota-unavailable'});}
+    if(await count(db,LIFE_DAY,LIFE_BUCKET)>=totalLimit(env))return response({revision:REVISION,enabled:false,provider:'AudD',status:'budget-exhausted'});
+    if(await count(db,today(),'global')>=limit(env))return response({revision:REVISION,enabled:false,provider:'AudD',status:'daily-quota'});
+    return response({revision:REVISION,enabled:true,provider:'AudD',status:'ready',sampleTest:true});
+  }catch{return response({revision:REVISION,enabled:false,provider:'AudD',status:'quota-unavailable'});}
 }
 const text=(v:unknown)=>typeof v==='string'?v.trim().slice(0,300):'';
 export function mapRecognition(body:any){
@@ -54,12 +58,12 @@ export function mapRecognition(body:any){
   const image=images.map((i:any)=>i?.url).find((s:unknown)=>typeof s==='string'&&/^https:\/\/i\.scdn\.co\/image\/[a-zA-Z0-9]+$/.test(s));
   return {title,artist:text(r.artist),album:text(r.album),albumImage:image||undefined};
 }
-async function boundedBody(request:Request){
+async function boundedBody(request:Request,max=MAX_BYTES,min=1024){
   const reader=request.body?.getReader();if(!reader)return null;
   let length=0;const chunks:Uint8Array[]=[];
-  try{while(true){const {done,value}=await reader.read();if(done)break;if(!value)continue;length+=value.length;if(length>MAX_BYTES){await reader.cancel();return null;}chunks.push(value);}}
+  try{while(true){const {done,value}=await reader.read();if(done)break;if(!value)continue;length+=value.length;if(length>max){await reader.cancel();return null;}chunks.push(value);}}
   finally{reader.releaseLock();}
-  if(length<1024)return null;
+  if(length<min)return null;
   const bytes=new Uint8Array(length);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.length;}
   return bytes;
 }
@@ -68,12 +72,15 @@ export async function onRequestPost({request,env}:Context){
   if(new URL(request.url).origin!==ORIGIN||request.headers.get('origin')!==ORIGIN)return response({error:'origin'},403);
   const ip=request.headers.get('cf-connecting-ip');if(!ip||ip.length>100)return response({error:'origin'},403);
   const type=(request.headers.get('content-type')||'').split(';')[0];
-  if(!['audio/webm','audio/ogg','audio/mp4','audio/wav'].includes(type))return response({error:'format'},415);
+  const sample=type===SAMPLE_TYPE;
+  if(sample&&new URL(request.url).searchParams.get('test')!=='sample')return response({error:'format'},415);
+  if(!sample&&!['audio/webm','audio/ogg','audio/mp4','audio/wav'].includes(type))return response({error:'format'},415);
   const declared=Number(request.headers.get('content-length'));if(declared>MAX_BYTES)return response({error:'size'},413);
   try{
-    const audio=await boundedBody(request);if(!audio)return response({error:'size'},413);
+    if(sample){const marker=await boundedBody(request,6,6);if(!marker||String.fromCharCode(...marker)!=='sample')return response({error:'format'},415);}
+    const audio=sample?null:await boundedBody(request);if(!sample&&!audio)return response({error:'size'},413);
     // Reject obvious non-audio data before spending quota; container is decoded by AudD.
-    const valid=type==='audio/wav'?audio.length>=44&&String.fromCharCode(...audio.subarray(0,4))==='RIFF'&&String.fromCharCode(...audio.subarray(8,12))==='WAVE':type==='audio/webm'?audio[0]===0x1a&&audio[1]===0x45&&audio[2]===0xdf&&audio[3]===0xa3:type==='audio/ogg'?String.fromCharCode(...audio.subarray(0,4))==='OggS':String.fromCharCode(...audio.subarray(4,8))==='ftyp';
+    const valid=sample||!!audio&&(type==='audio/wav'?audio.length>=44&&String.fromCharCode(...audio.subarray(0,4))==='RIFF'&&String.fromCharCode(...audio.subarray(8,12))==='WAVE':type==='audio/webm'?audio[0]===0x1a&&audio[1]===0x45&&audio[2]===0xdf&&audio[3]===0xa3:type==='audio/ogg'?String.fromCharCode(...audio.subarray(0,4))==='OggS':String.fromCharCode(...audio.subarray(4,8))==='ftyp');
     if(!valid)return response({error:'format'},415);
     const day=today();
     // A daily keyed hash avoids storing raw IPs. Only counters are stored, not music or clips.
@@ -88,10 +95,13 @@ export async function onRequestPost({request,env}:Context){
     if(!await consume(LIFE_DAY,LIFE_BUCKET,totalLimit(env)))return response({error:'budget-exhausted'},429);
     // Daily global budget is atomically consumed before the provider call, including failed attempts.
     await db.prepare('DELETE FROM music_recognition_quota WHERE day < ?1').bind(day).run();
-    const form=new FormData();form.set('api_token',env.MSS_AUDD_TOKEN!.trim());form.set('return','spotify');form.set('file',new Blob([audio],{type}),'clip.'+(type==='audio/webm'?'webm':type==='audio/ogg'?'ogg':type==='audio/wav'?'wav':'m4a'));
+    const form=new FormData();form.set('api_token',env.MSS_AUDD_TOKEN!.trim());form.set('return','spotify');if(sample)form.set('url',SAMPLE_URL);else form.set('file',new Blob([audio!],{type}),'clip.'+(type==='audio/webm'?'webm':type==='audio/ogg'?'ogg':type==='audio/wav'?'wav':'m4a'));
     try{
       const finalConfig=configuration(env);if(finalConfig!=='ready')return response({error:finalConfig},503);
-      const upstream=await fetch('https://api.audd.io/',{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(15000)});
+      const upstream=await fetch('https://api.audd.io/',{method:'POST',body:form,redirect:'manual',signal:AbortSignal.timeout(15000)});
+      // Workers with the project's compatibility date do not support redirect:'error'.
+      // Manual mode never follows a redirect; reject it before parsing, without forwarding secrets.
+      if([301,302,303,307,308].includes(upstream.status))return response({error:'provider',providerStage:'redirect',providerHttp:upstream.status},502);
       // Never return upstream messages, credentials, request data or arbitrary JSON.
       let body:any;try{body=await upstream.json();}catch{return response({error:'provider',providerStage:'response',providerHttp:upstream.status},502);}
       if(body?.status==='error'){
@@ -99,7 +109,7 @@ export async function onRequestPost({request,env}:Context){
         return response({error:'provider',providerStage:'api',providerHttp:upstream.status,...(Number.isSafeInteger(code)&&code>0&&code<=99999?{providerCode:code}:{})},502);
       }
       if(!upstream.ok||body?.status!=='success')return response({error:'provider',providerStage:'response',providerHttp:upstream.status},502);
-      return response({track:mapRecognition(body)});
+      return response({track:mapRecognition(body),...(sample?{sampleTest:true}: {})});
     }catch(e){return response({error:'provider',providerStage:e instanceof Error&&e.name==='TimeoutError'?'timeout':'transport'},502);}
   }catch{return response({error:'unavailable'},503);}
 }

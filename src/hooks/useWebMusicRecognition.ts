@@ -2,10 +2,12 @@ import React from 'react';
 import {CLIP_MS,MAX_RECOGNITIONS,RECOGNITION_INTERVAL,RECOGNITION_PATH,normalizeRecognition,recordAudioClip,type RecognizedTrack} from '../lib/webMusicRecognition';
 type Status='idle'|'sharing'|'waiting'|'listening'|'matching'|'matched'|'not-found'|'no-audio'|'silence'|'unsupported'|'quota'|'limit'|'error'|'provider-error'|'timeout'|'ended'|'recording-error'|'cancelled';
 type Mode='manual'|'auto';
-export type ProviderDiagnostic={code?:number;http?:number;stage?:'api'|'response'|'timeout'|'transport'};
+export type ProviderDiagnostic={code?:number;http?:number;stage?:'api'|'response'|'timeout'|'transport'|'redirect';relayHttp?:number;revision?:string;ray?:string};
+const safeRevision=(v:unknown)=>typeof v==='string'&&/^P[0-9]+(?:[.-][A-Za-z0-9]+)*$/.test(v)&&v.length<=40?v:undefined;
+const safeRay=(v:unknown)=>typeof v==='string'&&/^[a-fA-F0-9]{8,32}(?:-[A-Z]{3})?$/.test(v)?v:undefined;
 export function providerDiagnostic(body:any):ProviderDiagnostic{
   const code=body?.providerCode,http=body?.providerHttp,stage=body?.providerStage;
-  return {code:Number.isInteger(code)&&code>0&&code<=99999?code:undefined,http:Number.isInteger(http)&&http>=100&&http<=599?http:undefined,stage:['api','response','timeout','transport'].includes(stage)?stage:undefined};
+  return {code:Number.isInteger(code)&&code>0&&code<=99999?code:undefined,http:Number.isInteger(http)&&http>=100&&http<=599?http:undefined,stage:['api','response','timeout','transport','redirect'].includes(stage)?stage:undefined};
 }
 type ServiceStatus='checking'|'ready'|'disabled'|'not-configured'|'quota-unavailable'|'daily-quota'|'budget-exhausted'|'network'|'outdated';
 const serviceStatuses:ServiceStatus[]=['ready','disabled','not-configured','quota-unavailable','daily-quota','budget-exhausted'];
@@ -21,7 +23,7 @@ async function requestJson(path:string,options:RequestInit,parent:AbortSignal,ms
   let timer:ReturnType<typeof setTimeout>|undefined;
   try{
     return await Promise.race([
-      (async()=>{const r=await fetch(path,{...options,signal:c.signal});let body:any=null;try{body=await r.json();}catch{}return {status:r.status,ok:r.ok,body};})(),
+      (async()=>{const r=await fetch(path,{...options,signal:c.signal});let body:any=null;try{body=await r.json();}catch{}return {status:r.status,ok:r.ok,body,revision:safeRevision(r.headers?.get('x-mss-music-revision'))||safeRevision(body?.revision),ray:safeRay(r.headers?.get('cf-ray'))};})(),
       new Promise<never>((_,reject)=>{timer=setTimeout(()=>{reject(new Error('timeout'));c.abort();},ms);})
     ]);
   }finally{clearTimeout(timer);parent.removeEventListener('abort',cancel);}
@@ -31,13 +33,14 @@ export function useWebMusicRecognition(active:boolean){
   const supported=typeof navigator!=='undefined'&&typeof navigator.mediaDevices?.getDisplayMedia==='function'&&typeof MediaRecorder!=='undefined';
   const [available,setAvailable]=React.useState(false),[status,setStatus]=React.useState<Status>('idle'),[track,setTrack]=React.useState<RecognizedTrack|null>(null),[running,setRunning]=React.useState(false);
   const [diagnostic,setDiagnostic]=React.useState<ProviderDiagnostic|null>(null);
+  const [serviceRevision,setServiceRevision]=React.useState<string|undefined>(undefined);
   const [serviceStatus,setServiceStatus]=React.useState<ServiceStatus>('checking'),[probe,setProbe]=React.useState(0);
   const [mode,setMode]=React.useState<Mode|null>(null),[used,setUsed]=React.useState(0),[canSample,setCanSample]=React.useState(false);
   const session=React.useRef<Session|null>(null),expiry=React.useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const clearResult=React.useCallback(()=>{clearTimeout(expiry.current);expiry.current=undefined;setTrack(null);},[]);
   const release=React.useCallback(()=>{const s=session.current;session.current=null;if(s){s.controller.abort();clearTimeout(s.timer);clearTimeout(s.deadline);s.stream?.getTracks().forEach(t=>t.stop());}setRunning(false);setMode(null);setCanSample(false);},[]);
   const stop=React.useCallback((next:Status='idle')=>{release();clearResult();setStatus(next);setUsed(0);if(next!=='provider-error')setDiagnostic(null);},[release,clearResult]);
-  React.useEffect(()=>{if(!active||!supported){setAvailable(false);stop();return;}const c=new AbortController();setAvailable(false);setServiceStatus('checking');void requestJson(RECOGNITION_PATH,{cache:'no-store'},c.signal,8000).then(r=>{if(c.signal.aborted)return;const v=r.ok?r.body:null;setAvailable(v?.enabled===true);setServiceStatus(v?.enabled===true?'ready':serviceStatuses.includes(v?.status)&&v.status!=='ready'?v.status:v?.enabled===false?'outdated':'network');}).catch(()=>{if(!c.signal.aborted){setAvailable(false);setServiceStatus('network');}});return()=>c.abort();},[active,supported,probe,stop]);
+  React.useEffect(()=>{if(!active||!supported){setAvailable(false);stop();return;}const c=new AbortController();setAvailable(false);setServiceRevision(undefined);setServiceStatus('checking');void requestJson(RECOGNITION_PATH,{cache:'no-store'},c.signal,8000).then(r=>{if(c.signal.aborted)return;const v=r.ok?r.body:null;setServiceRevision(r.revision);setAvailable(v?.enabled===true);setServiceStatus(v?.enabled===true?'ready':serviceStatuses.includes(v?.status)&&v.status!=='ready'?v.status:v?.enabled===false?'outdated':'network');}).catch(()=>{if(!c.signal.aborted){setAvailable(false);setServiceStatus('network');}});return()=>c.abort();},[active,supported,probe,stop]);
   React.useEffect(()=>()=>stop(),[stop]);
   const refreshService=()=>{if(!session.current){setStatus('idle');setProbe(n=>n+1);}};
   const start=async(requestedMode:Mode='auto')=>{
@@ -71,7 +74,7 @@ export function useWebMusicRecognition(active:boolean){
           setStatus('matching');s.count++;setUsed(s.count);
           const response=await requestJson(RECOGNITION_PATH,{method:'POST',body:clip,headers:{'content-type':clip.type},cache:'no-store'},s.controller.signal,25000);if(!alive())return;
           if(response.status===429){const reason=response.body?.error;stop('quota');if(reason==='budget-exhausted'||reason==='daily-quota'){setAvailable(false);setServiceStatus(reason);}return;}
-          if(!response.ok){const reason=response.body?.error;if(reason==='disabled'||reason==='not-configured'){stop('error');setAvailable(false);setServiceStatus(reason);}else if(response.status===502||reason==='provider'){setDiagnostic(providerDiagnostic(response.body));stop('provider-error');}else stop('error');return;}
+          if(!response.ok){const reason=response.body?.error;if(reason==='disabled'||reason==='not-configured'){stop('error');setAvailable(false);setServiceStatus(reason);}else if(response.status===502||reason==='provider'){setDiagnostic({...providerDiagnostic(response.body),relayHttp:response.status,revision:response.revision,ray:response.ray});stop('provider-error');}else stop('error');return;}
           const body=response.body;if(!body||!Object.prototype.hasOwnProperty.call(body,'track')){stop('error');return;}
           const next=normalizeRecognition(body.track);clearResult();setTrack(next);setStatus(next?'matched':'not-found');
           if(next)expiry.current=setTimeout(()=>{expiry.current=undefined;setTrack(null);},RESULT_TTL);
@@ -94,5 +97,5 @@ export function useWebMusicRecognition(active:boolean){
   };
   // In auto mode, manual recognition uses the already-authorized tab and the same quota.
   const detectNow=()=>{const s=session.current;if(s){if(s.mode==='auto'&&!s.busy&&s.sample&&s.count<MAX_RECOGNITIONS)void s.sample();return;}void start('manual');};
-  return {available,supported,running,status,track,mode,used,canSample,serviceStatus,diagnostic,refreshService,start,detectNow,stop};
+  return {available,supported,running,status,track,mode,used,canSample,serviceStatus,serviceRevision,diagnostic,refreshService,start,detectNow,stop};
 }

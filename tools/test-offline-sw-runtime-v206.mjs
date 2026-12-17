@@ -121,3 +121,13 @@ if (!markerAfterFull.fullReady) throw new Error('fullReady=false after full cach
 if (markerAfterFull.manifestAssets < 295) throw new Error(`manifestAssets unexpectedly low: ${markerAfterFull.manifestAssets}`);
 
 console.log(`✅ SW runtime simulation: cached offline navigation OK · install JS=${afterInstall.filter((x) => x.endsWith('.js')).length}, full manifest=${markerAfterFull.manifestAssets}`);
+
+// Music API diagnostics must never be treated as HTML app-shell navigations.
+for (const path of ['/api/music/recognize','/api/music/desktop-download']) {
+ for (const mode of ['navigate','cors']) {
+  let intercepted=false;
+  listeners.get('fetch')?.({request:{method:'GET',url:'https://example.test'+path,mode,destination:mode==='navigate'?'document':''},respondWith(){intercepted=true;}});
+  if(intercepted)throw new Error('Music API intercepted: '+path+' '+mode);
+ }
+}
+console.log('P19-V37: music API navigations bypass the offline cache.');

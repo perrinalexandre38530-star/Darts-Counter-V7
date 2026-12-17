@@ -425,6 +425,7 @@ export default function BottomNav({
         { k: "games", label: tr("Jouer", "Play", "Jugar"), icon: <BottomNavIcon name="games" /> },
         { k: "organization_teams", label: tr("Équipes", "Teams", "Equipos"), icon: <BottomNavIcon name="organization_teams" /> },
         { k: "organization_more", label: tr("Plus", "More", "Más"), icon: <BottomNavIcon name="organization_more" /> },
+        { k: "settings", label: t("nav.settings", tr("Réglages", "Settings", "Ajustes")), icon: <BottomNavIcon name="settings" /> },
       ]
     : sportLc === "esports"
     ? [
@@ -494,7 +495,7 @@ export default function BottomNav({
         { k: "settings", label: t("nav.settings", tr("Réglages", "Settings", "Ajustes")), icon: <BottomNavIcon name="settings" /> },
         { k: "cast_host", label: t("nav.screens", tr("Écrans", "Screens", "Pantallas")), icon: <BottomNavIcon name="cast_host" /> },
         ...liveSportsTabs,
-      ]) as NavItem[]).filter(item => !globalControlsMoved || (item.k !== "cast_host" && item.k !== "settings"));
+      ]) as NavItem[]).filter(item => !globalControlsMoved || (item.k !== "cast_host"));
 
   const tap = (k: NavItem["k"]) => {
     (navigator as any)?.vibrate?.(8);

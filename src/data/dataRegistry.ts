@@ -56,6 +56,13 @@ export type PersistentLocalStorageRule = {
  * son nom possède un préfixe particulier.
  */
 export const PERSISTENT_LOCAL_STORAGE_RULES: readonly PersistentLocalStorageRule[] = [
+  // MSS KIDS — device-private; never portable before account-scoped consent and server authorization.
+  { key: "mss.kids.visible.v1", domain: "settings", scope: "device", portable: false },
+  { key: "mss.kids.local.v1", domain: "training", scope: "device", portable: false },
+  { key: "mss.kids.owner.v1", domain: "identity", scope: "device", portable: false },
+  { key: "mss.kids.pin.v1", domain: "settings", scope: "device", portable: false },
+  { key: "mss.kids.preferences.v1", domain: "settings", scope: "device", portable: false },
+
   // WAVE 9 — journal de migration legacy, account-scoped et portable.
   { key: "dc_legacy_migration_v1", domain: "legacy_migration", scope: "account", portable: true, maxBytes: 500_000, notes: "Journal idempotent des sources legacy déjà migrées et des quarantaines." },
 

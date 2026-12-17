@@ -222,10 +222,12 @@
           <h1>Politique de confidentialité</h1>
         </div>
       </div>
-      <p class="meta"><strong>Dernière mise à jour :</strong> 11 décembre 2026</p>
+      <p class="meta"><strong>Dernière mise à jour :</strong> 17 décembre 2026</p>
       <nav class="language-nav" aria-label="Choix de la langue">
         <a href="#fr">Français</a>
         <a href="#en" lang="en">English</a>
+        <a href="#google-data-fr">Données Google</a>
+        <a href="#google-data-en" lang="en">Google user data</a>
       </nav>
       <div class="notice">
         Cette page est publique, indépendante de l’application et ne charge ni publicité, ni outil d’analyse, ni cookie publicitaire.
@@ -336,7 +338,7 @@
       <h2>6. Prestataires et destinataires</h2>
       <p>Selon les fonctions utilisées, certaines données peuvent être traitées par les catégories de prestataires suivantes :</p>
       <ul>
-        <li><strong>Google :</strong> AdMob, consentement UMP, Google Play et, lorsque l’utilisateur l’active, l’interface Health Connect présente sur l’appareil ;</li>
+        <li><strong>Google :</strong> AdMob, consentement UMP, Google Play, connexion Google, Google Drive, YouTube et, lorsque l’utilisateur l’active, l’interface Health Connect présente sur l’appareil ;</li>
         <li><strong>Cloudflare :</strong> hébergement web, fonctions, sécurité et stockage R2 ;</li>
         <li><strong>Supabase :</strong> authentification, base de données et fonctions publiques en ligne ;</li>
         <li><strong>Stripe :</strong> paiements et abonnements lorsqu’une offre Stripe est utilisée ;</li>
@@ -351,7 +353,7 @@
       <p>
         Une partie des données peut rester uniquement sur l’appareil (par exemple dans IndexedDB ou le stockage local). Lorsque l’utilisateur active un compte,
         la synchronisation, une sauvegarde cloud ou une destination externe, les données sélectionnées peuvent être copiées vers cette destination.
-        Les options disponibles peuvent inclure le stockage local, un fichier externe, un support amovible, Cloudflare R2 ou une infrastructure privée autorisée.
+        Les options disponibles peuvent inclure le stockage local, un fichier externe, un support amovible, Cloudflare R2, Google Drive ou une infrastructure privée autorisée.
       </p>
 
       <h2>8. Durées de conservation</h2>
@@ -410,12 +412,36 @@
         La date de mise à jour figurant en haut de page sera modifiée. Une information supplémentaire pourra être affichée dans l’application en cas de changement important.
       </p>
 
+      <h2 id="google-data-fr">14. Données utilisateur Google : accès, conservation et suppression</h2>
+      <p>Les fonctions de connexion Google, Google Drive et YouTube sont facultatives. MSS ne demande ni ne reçoit votre mot de passe Google. Seules les données nécessaires aux fonctions que vous choisissez sont demandées, conformément aux autorisations acceptées sur l’écran de consentement Google.</p>
+
+      <h3>14.1 Connexion avec Google</h3>
+      <p>Lorsque vous choisissez de vous connecter avec Google, MSS peut recevoir votre identifiant Google, votre adresse e-mail et les informations de profil autorisées (nom et photo). Ces données servent à authentifier votre compte MSS, à le reconnaître lors des connexions suivantes et à afficher votre profil. Les informations d’identité associées au compte sont conservées tant que ce compte est actif et nécessaire à ces finalités. Lors d’une demande de suppression de compte ou des données Google associées, MSS supprime les informations d’identité Google et les autorisations de connexion qu’il conserve et qui font l’objet de la demande, sous réserve d’une conservation strictement imposée par la loi. Le retrait de l’autorisation Google seul ne supprime pas automatiquement le compte MSS.</p>
+
+      <h3>14.2 Google Drive — sauvegardes personnelles</h3>
+      <p>Si vous connectez Google Drive, MSS utilise les autorisations accordées pour enregistrer, lister et restaurer les fichiers de sauvegarde MSS concernés. Le traitement peut inclure les identifiants de fichiers, leurs noms, tailles, dates et contenu, ainsi que l’identifiant du compte connecté et les informations et jetons d’autorisation nécessaires au service de sauvegarde. Ces opérations passent par le service de sauvegarde MSS et l’API Google Drive. MSS ne les utilise pas pour explorer vos autres documents.</p>
+      <p>Les informations de liaison et les autorisations nécessaires à la connexion Drive sont conservées uniquement le temps de fournir cette fonction, tant que la liaison est active et les autorisations valides. Les données de transfert sont conservées pendant la durée nécessaire à l’opération de sauvegarde ou de restauration. À la déconnexion, MSS cesse d’utiliser la liaison et traite la suppression des informations de liaison et jetons conservés par MSS ; si des copies techniques subsistent, vous pouvez également demander leur effacement à l’adresse de contact ci-dessous.</p>
+      <p>Pour déconnecter Drive, utilisez <strong>Réglages → Compte → Stockage &amp; abonnements → Google Drive</strong> (bouton Déconnecter dans la section Google Drive). Les fichiers MSS déjà placés dans votre espace Google Drive restent sous votre contrôle jusqu’à ce que vous les supprimiez vous-même, y compris dans la corbeille Drive. La déconnexion ne supprime pas ces fichiers et MSS ne supprime pas votre compte Google. Vous pouvez également supprimer les copies MSS stockées ailleurs via les commandes de suppression disponibles ou par demande au support.</p>
+
+      <h3>14.3 YouTube — connexion musicale facultative</h3>
+      <p>MSS utilise YouTube API Services (YouTube Data API v3) et le lecteur intégré officiel. En utilisant cette fonction, vous acceptez les <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">conditions d’utilisation de YouTube</a>. Consultez également les <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">règles de confidentialité de Google</a>.</p>
+      <p>L’autorisation <code>youtube.readonly</code> permet de lire le nom de la chaîne, les identifiants, titres, miniatures et nombres d’éléments des playlists, ainsi que les titres, identifiants de vidéos et informations de chaînes nécessaires à la sélection et à l’affichage de la musique. MSS ne demande pas l’autorisation de créer, modifier ou supprimer du contenu YouTube. Les requêtes d’accès à ces données sont envoyées depuis le navigateur à Google. Le lecteur intégré communique également avec YouTube, qui peut traiter les informations techniques et les cookies nécessaires à son service.</p>
+      <p>Les jetons OAuth YouTube, les playlists récupérées, les métadonnées musicales et la sélection de lecture sont traités en mémoire pendant la session. Ils ne sont pas enregistrés comme préférences persistantes ni sauvegardés par ce module. Pour faciliter une nouvelle connexion, seul le nom du dernier compte musical et la date de mémorisation sont susceptibles d’être conservés localement dans le navigateur ; ce rappel expire après 30 jours et n’est plus utilisé passé ce délai. Il est effacé lors de sa prochaine lecture après expiration, ou immédiatement avec Déconnecter ou Oublier. Les éventuelles données API mises en cache doivent être actualisées ou supprimées sous 30 jours.</p>
+      <p>Pour effacer les données YouTube utilisées par MSS, ouvrez <strong>Réglages → Audio → YouTube</strong> et choisissez Déconnecter (ou Oublier pour le nom du dernier compte). Cette action ferme la session musicale locale et retire la sélection associée ; elle ne supprime aucune vidéo ni playlist dans YouTube. Pour révoquer également l’autorisation Google, utilisez le lien dans le paragraphe suivant. Cette révocation peut aussi affecter les autres accès Google du même projet.</p>
+      <p>Les données API YouTube conservées par MSS faisant l’objet d’une demande de suppression, d’une suppression de compte ou d’un retrait de consentement auprès de MSS sont effacées dès que possible et au plus tard dans les 7 jours calendaires. En cas de retrait de l’autorisation depuis le compte Google, les éventuelles données API conservées sont effacées dès que possible, au plus tard dans les 30 jours calendaires. Les données locales d’un appareil non connecté ne peuvent pas être effacées à distance : utilisez Déconnecter, Oublier ou l’effacement des données du site sur chacun de vos appareils.</p>
+
+      <h3>14.4 Comment demander la suppression de vos données Google</h3>
+      <ol>
+        <li>Pour interrompre les accès Google, ouvrez les <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener noreferrer">paramètres de sécurité Google — applications et services tiers</a>, sélectionnez MULTISPORTS SCORING et retirez l’accès.</li>
+        <li>Pour supprimer les données Google conservées par MSS, même sans supprimer votre compte MSS, envoyez une demande à <a href="mailto:multisports.scoring@gmail.com?subject=Suppression%20des%20donn%C3%A9es%20Google">multisports.scoring@gmail.com</a> ou utilisez la <a href="/account-deletion#google-data">page publique de suppression des données Google</a>. Indiquez l’adresse de votre compte MSS et le service concerné ; ne communiquez jamais de mot de passe ou de jeton. Une vérification d’identité proportionnée peut être nécessaire.</li>
+        <li>Pour supprimer entièrement votre compte MSS et les données associées, utilisez Réglages → Compte → Zone dangereuse, ou la <a href="/account-deletion">page publique de demande de suppression du compte</a>.</li>
+      </ol>
+      <p>Nous traitons les demandes d’effacement des données Google détenues par MSS dès que possible, dans un délai maximal de 30 jours pour les données concernées, sauf délai plus court applicable (notamment 7 jours pour les demandes concernant les données API YouTube). Les données dont la conservation est légalement obligatoire sont limitées à cette obligation et ne sont pas réutilisées pour d’autres finalités. Les données et fichiers que Google conserve dans ses propres services ne sont pas supprimés par une demande adressée à MSS.</p>
+
+      <h3>14.5 Utilisation limitée et confidentialité des données Google</h3>
+      <p>Les échanges avec les services Google utilisent des connexions HTTPS, et l’accès aux informations de liaison est réservé aux fonctions authentifiées. Les données utilisateur reçues via les API Google sont utilisées uniquement pour fournir les fonctions visibles de connexion, sauvegarde et musique décrites ci-dessus. MSS ne vend pas ces données et ne les utilise pas pour la publicité, le profilage publicitaire ou l’entraînement de modèles d’intelligence artificielle. Elles sont transmises à Google et, dans la mesure nécessaire à la fonction choisie, traitées par les services techniques d’authentification, d’hébergement ou de sauvegarde de MSS, ou divulguées si la loi l’impose. Elles ne sont pas partagées à d’autres fins. Ceci est distinct des traitements publicitaires AdMob décrits à la section 5.</p>
+      <p>L’utilisation et le transfert des informations reçues des API Google respectent la <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, y compris les exigences d’utilisation limitée (Limited Use).</p>
       <a class="back-top" href="#top">↑ Retour en haut</a>
-          <h2>14. Connexion facultative à YouTube</h2>
-      <p>MSS utilise les services de l’API YouTube (YouTube Data API v3) et le lecteur intégré officiel. En utilisant cette fonctionnalité, vous acceptez également les <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">conditions d’utilisation de YouTube</a>. Consultez la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">politique de confidentialité de Google</a>.</p>
-      <p>Lorsque vous choisissez de connecter votre compte, l’autorisation <code>youtube.readonly</code> permet de consulter le nom de votre chaîne et les identifiants, titres et miniatures de vos playlists afin de les afficher, de les rechercher et de sélectionner une playlist. MSS ne demande pas l’autorisation de créer, modifier ou supprimer du contenu YouTube. Les requêtes sont envoyées directement à Google depuis le navigateur ; le lecteur intégré communique également avec YouTube et peut transmettre les informations techniques nécessaires à son fonctionnement. MSS ne reçoit pas votre mot de passe Google.</p>
-      <p>Les jetons OAuth et les listes de playlists récupérées sont conservés en mémoire pendant la session. L’adresse de la playlist choisie est enregistrée dans les préférences audio locales du navigateur jusqu’à sa suppression ou au changement de sélection. Ces données servent à la fonctionnalité musicale et ne sont pas utilisées par ce module pour le ciblage publicitaire.</p>
-      <p>Vous pouvez déconnecter YouTube et supprimer la sélection dans Réglages &gt; Audio &gt; YouTube. Vous pouvez également retirer l’autorisation dans les <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener noreferrer">paramètres de sécurité Google</a>. Pour toute demande de suppression de données ou question relative à la confidentialité, contactez <a href="mailto:multisports.scoring@gmail.com">multisports.scoring@gmail.com</a>. Les données API conservées qui font l’objet d’une demande de suppression sont à supprimer au plus tard dans les 30 jours.</p>
     </article>
 
     <article class="policy" id="en" lang="en">
@@ -469,7 +495,7 @@
       <h2>6. Service providers</h2>
       <p>Depending on the features used, data may be processed by:</p>
       <ul>
-        <li>Google (AdMob, UMP, Google Play and, when explicitly enabled by the user, the on-device Health Connect interface);</li>
+        <li>Google (AdMob, UMP, Google Play, Google sign-in, Google Drive, YouTube and, when explicitly enabled by the user, the on-device Health Connect interface);</li>
         <li>Cloudflare (web hosting, security, functions and R2 storage);</li>
         <li>Supabase (authentication, database and public online features);</li>
         <li>Stripe or another disclosed payment provider;</li>
@@ -511,12 +537,36 @@
         This policy may be updated when the app, providers or legal requirements change. The revision date at the top of the page will be updated.
       </p>
 
+      <h2 id="google-data-en">11. Google user data: access, retention and deletion</h2>
+      <p>Google sign-in, Google Drive and YouTube are optional features. MSS does not request or receive your Google password. MSS requests only the data necessary for the features you choose, subject to the permissions granted on Google's consent screen.</p>
+
+      <h3>11.1 Google sign-in</h3>
+      <p>When you choose Google sign-in, MSS may receive your Google user identifier, email address and authorized profile information (name and photo). MSS uses this information to authenticate and recognize your MSS account and display your profile. Identity information associated with your MSS account is retained while that account is active and the data is necessary for these purposes. When you request account deletion or deletion of associated Google data, MSS deletes the Google identity information and sign-in authorizations it holds that are covered by the request, unless retention is strictly required by law. Revoking Google's authorization alone does not automatically delete your MSS account.</p>
+
+      <h3>11.2 Google Drive — personal backups</h3>
+      <p>If you connect Google Drive, MSS uses the granted permissions to save, list and restore the relevant MSS backup files. This may involve file identifiers, names, sizes, dates and contents, the connected account identifier and the authorization information and tokens required for the backup service. These operations are carried out through the MSS backup service and the Google Drive API. MSS does not use this access to browse your other documents.</p>
+      <p>Connection information and authorizations needed for Drive are retained only for as long as needed to provide this feature, while the connection is active and the authorizations valid. Transfer data is retained for the time necessary to complete the backup or restore operation. On disconnection, MSS stops using the connection and processes deletion of connection information and tokens held by MSS; you may also request deletion of any remaining technical copies using the contact address below.</p>
+      <p>To disconnect Drive, open <strong>Settings → Account → Storage &amp; subscriptions → Google Drive</strong> (the Disconnect button in the Google Drive section). MSS backup files already placed in your personal Google Drive remain under your control until you delete them yourself, including from the Drive trash. Disconnecting does not delete these files or your Google account. You may also delete copies of MSS data stored elsewhere using the available deletion controls or by contacting support.</p>
+
+      <h3>11.3 YouTube — optional music connection</h3>
+      <p>MSS uses YouTube API Services (YouTube Data API v3) and the official embedded player. By using this feature you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>. Please also see the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>.</p>
+      <p>The <code>youtube.readonly</code> permission allows MSS to read channel names, playlist identifiers, titles, thumbnails and item counts, as well as track titles, video identifiers and channel details needed to select and display music. MSS does not request permission to create, edit or delete YouTube content. Data requests go directly from the browser to Google. The embedded player also communicates with YouTube, which may process technical information and cookies needed for its service.</p>
+      <p>YouTube OAuth tokens, retrieved playlists, music metadata and the selected playlist are processed in memory during the session. They are not written to persistent preferences or backed up by this module. To facilitate a later connection, only the last music account name and the date it was remembered may be stored locally in the browser; this hint expires after 30 days and is no longer used after that period. It is removed when next read after expiration, or immediately using Disconnect or Forget. Any cached API data must be refreshed or deleted within 30 days.</p>
+      <p>To clear YouTube data used by MSS, open <strong>Settings → Audio → YouTube</strong> and choose Disconnect (or Forget to remove the last account name). This ends the local music session and clears its selection; it does not delete any videos or playlists from YouTube. To also revoke Google's authorization, use the link in the next section. Such revocation can affect other Google access granted to the same project.</p>
+      <p>YouTube API data retained by MSS and covered by a deletion request, MSS account deletion or withdrawal of consent through MSS is deleted as soon as possible and no later than 7 calendar days. If you revoke access through your Google account, any retained API data is deleted as soon as possible and within 30 calendar days. Data stored locally on an offline device cannot be erased remotely: use Disconnect, Forget or clear site data on each relevant device.</p>
+
+      <h3>11.4 How to request deletion of your Google user data</h3>
+      <ol>
+        <li>To stop Google access, open <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener noreferrer">Google security settings — third-party apps and services</a>, select MULTISPORTS SCORING and remove access.</li>
+        <li>To delete Google user data retained by MSS without having to delete your MSS account, email <a href="mailto:multisports.scoring@gmail.com?subject=Google%20user%20data%20deletion">multisports.scoring@gmail.com</a> or use the <a href="/account-deletion#google-data">public Google data deletion request page</a>. Specify your MSS account email and the relevant service; never send passwords or tokens. Proportionate identity verification may be required.</li>
+        <li>To permanently delete your MSS account and associated data, use Settings → Account → Danger zone or the <a href="/account-deletion">public account deletion request page</a>.</li>
+      </ol>
+      <p>We process deletion requests for Google user data held by MSS as soon as possible and within 30 days for the data concerned, unless a shorter deadline applies (including 7 days for YouTube API data deletion requests). Any legally mandatory retention is limited to that obligation, and such data is not reused for other purposes. A request to MSS does not delete data or files that Google maintains within its own services.</p>
+
+      <h3>11.5 Limited Use and disclosure of Google user data</h3>
+      <p>Connections to Google services use HTTPS, and access to connection information is restricted to authenticated features. Google user data obtained through Google APIs is used only to provide the user-facing sign-in, backup and music features described above. MSS does not sell this data or use it for advertising, ad profiling or training artificial intelligence models. It is transmitted to Google and, only where needed for the chosen feature, processed by MSS's technical authentication, hosting or backup service providers, or disclosed where legally required. It is not shared for unrelated purposes. This is separate from the AdMob advertising data described in section 5.</p>
+      <p>MSS's use and transfer of information received from Google APIs complies with the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
       <a class="back-top" href="#top">↑ Back to top</a>
-          <h2>11. Optional YouTube connection</h2>
-      <p>MSS uses YouTube API Services (YouTube Data API v3) and the official embedded player. By using this feature you also agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>. See the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>.</p>
-      <p>When you choose to connect your account, the <code>youtube.readonly</code> permission allows MSS to read your channel name and playlist identifiers, titles and thumbnails to display, search and select playlists. MSS does not request permission to create, edit or delete YouTube content. Requests go directly from the browser to Google; the embedded player also communicates with YouTube and may transmit technical information necessary for playback. MSS does not receive your Google password.</p>
-      <p>OAuth tokens and retrieved playlist lists are held in memory during the session. The selected playlist URL is stored in the browser's local audio preferences until it is removed or replaced. This data is used for the music feature and is not used by this module for advertising targeting.</p>
-      <p>You can disconnect YouTube and remove the selected playlist in Settings &gt; Audio &gt; YouTube. You can also revoke access in your <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener noreferrer">Google security settings</a>. For deletion requests or privacy questions, contact <a href="mailto:multisports.scoring@gmail.com">multisports.scoring@gmail.com</a>. Retained API data subject to a deletion request must be deleted within 30 days.</p>
     </article>
 
     <footer>

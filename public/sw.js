@@ -416,6 +416,8 @@ self.addEventListener("fetch", (event) => {
   try { url = new URL(event.request.url); } catch {}
   // OAuth callbacks contain one-time codes, never an app shell or cached asset.
   if (url?.origin === self.location.origin && ["/music-oauth.html", "/music-oauth-return.js", "/api/music/config"].includes(url.pathname)) return;
+  // Music API responses are never app shell documents, even when opened directly.
+  if (url?.origin === self.location.origin && ["/api/music/recognize", "/api/music/desktop-download"].includes(url.pathname)) return;
   const isContentPack = !!url && url.pathname.includes("/mss-content-packs/");
   if (isContentPack) {
     event.respondWith(serveContentPackRequest(event.request));

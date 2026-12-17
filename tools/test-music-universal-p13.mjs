@@ -18,7 +18,7 @@ function setup(service={enabled:true},surface='browser',hasAudio=true){
  const render=()=>{cursor=0;const state=ex.useWebMusicRecognition(active);const todo=effects;effects=[];todo.forEach(f=>f());return state;};
  const advance=async ms=>{const end=now+ms;while(true){const next=[...timers].filter(([,v])=>v.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;now=next[1].at;timers.delete(next[0]);next[1].fn();await flush();}now=end;};
  const clip=async()=>{assert.equal(recordings.length,1);recordings.shift().resolve({type:'audio/webm'});await flush();};
- const respond=async(title,status=200,error)=>{assert.equal(responses.length,1);responses.shift()({status,ok:status===200,json:async()=>error?(typeof error==='string'?{error}:error):{track:title?{title,artist:'Artist'}:null}});await flush();return render();};
+ const respond=async(title,status=200,error,headers)=>{assert.equal(responses.length,1);responses.shift()({status,ok:status===200,headers,json:async()=>error?(typeof error==='string'?{error}:error):{track:title?{title,artist:'Artist'}:null}});await flush();return render();};
  const match=async title=>{await clip();return respond(title);};
  return {render,advance,match,clip,respond,streams,recordings,responses,get posts(){return posts;},get pickers(){return pickers;},hide:v=>{hidden=v;},deactivate:()=>{active=false;render();}};
 }
@@ -80,3 +80,21 @@ console.log('P16: window manual/automatic, no audio, and full-screen rejection p
  const t=setup();t.render();await flush();await t.render().start('auto');await t.clip();let s=await t.respond(null,502,{error:'provider',providerStage:'api',providerCode:500,providerHttp:200});assert.equal(s.status,'provider-error');assert.equal(s.diagnostic.code,500);assert.equal(s.running,false);s.stop();assert.equal(t.render().diagnostic,null);
 }
 console.log('P17: provider diagnostic preserved, cleared on stop, no automatic retry.');
+
+// P18: preserve a blocked redirect and a legacy transport failure in the UI.
+for (const diagnostic of [{providerStage:'redirect',providerHttp:307},{providerStage:'transport'}]) {
+ const t=setup();t.render();await flush();await t.render().start('auto');await t.clip();const s=await t.respond(null,502,{error:'provider',...diagnostic});assert.equal(s.status,'provider-error');assert.equal(s.diagnostic.stage,diagnostic.providerStage);assert.equal(s.diagnostic.http,diagnostic.providerHttp);assert.equal(s.running,false);await t.advance(120000);assert.equal(t.posts,1);
+}
+console.log('P18: redirect and transport diagnostics retained; no paid retry.');
+
+// P19-V37: report the actual relay HTTP and deployed revision without leaking arbitrary headers.
+{
+ const t=setup({enabled:true,revision:'P19-V37'});t.render();await flush();assert.equal(t.render().serviceRevision,'P19-V37');await t.render().start('manual');await t.clip();
+ const headers={get:k=>({'x-mss-music-revision':'P19-V37','cf-ray':'1234567890abcdef-CDG'})[k]};
+ const s=await t.respond(null,502,{error:'provider',providerStage:'transport'},headers);assert.equal(s.diagnostic.relayHttp,502);assert.equal(s.diagnostic.revision,'P19-V37');assert.equal(s.diagnostic.ray,'1234567890abcdef-CDG');assert.equal(s.running,false);
+}
+{
+ const t=setup({enabled:true,revision:'<unsafe>'});t.render();await flush();assert.equal(t.render().serviceRevision,undefined);await t.render().start('manual');await t.clip();
+ const s=await t.respond(null,502,{error:'provider'}, {get:()=>'<unsafe>'});assert.equal(s.diagnostic.revision,undefined);assert.equal(s.diagnostic.ray,undefined);assert.equal(s.diagnostic.relayHttp,502);
+}
+console.log('P19-V37: server revision, relay HTTP, safe CF-Ray and untrusted header filtering passed.');

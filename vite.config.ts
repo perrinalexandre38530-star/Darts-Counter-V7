@@ -6,10 +6,11 @@ import react from "@vitejs/plugin-react";
 import { musicConfigDevProxy } from "./tools/music-config-dev-proxy.mjs";
 
 import { bandcampDevRelay } from "./tools/bandcamp-dev-relay.mjs";
+import { musicHmrGuard } from "./tools/music-hmr-guard";
 
 export default defineConfig({
   base: "/", // ✅ important pour Cloudflare Pages (serveur racine)
-  plugins: [react(), musicConfigDevProxy(), bandcampDevRelay()],
+  plugins: [react(), musicConfigDevProxy(), bandcampDevRelay(), musicHmrGuard()],
   build: {
     outDir: "dist",
     sourcemap: false,
