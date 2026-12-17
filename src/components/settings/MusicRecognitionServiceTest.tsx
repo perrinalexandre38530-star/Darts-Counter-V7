@@ -7,7 +7,7 @@ export function readSampleResult(http:number,body:any,revision?:string|null,ray?
   const safeRevision=typeof revision==='string'&&/^P[0-9]+(?:[.-][A-Za-z0-9]+)*$/.test(revision)&&revision.length<=40?revision:undefined;
   const safeRay=typeof ray==='string'&&/^[a-fA-F0-9]{8,32}(?:-[A-Z]{3})?$/.test(ray)?ray:undefined;
   const code=body?.providerCode,stage=body?.providerStage;
-  if(http===200&&body?.sampleTest===true){const track=normalizeRecognition(body.track);return track?{kind:'matched',title:track.title,artist:track.artist,revision:safeRevision}:{kind:'not-found',revision:safeRevision};}
+  if(http===200&&body?.sampleTest===true){const track=normalizeRecognition(body.track);return track?{kind:'matched',title:track.title,artist:track.artist,revision:safeRevision}:body.track===null?{kind:'not-found',revision:safeRevision}:{kind:'error',http,stage:'response',revision:safeRevision};}
   return {kind:'error',http,code:Number.isInteger(code)&&code>0&&code<=99999?code:undefined,stage:['api','response','timeout','transport','redirect'].includes(stage)?stage:undefined,revision:safeRevision,ray:safeRay};
 }
 export default function MusicRecognitionServiceTest({available,revision,checking,L}:Props){
@@ -15,7 +15,7 @@ export default function MusicRecognitionServiceTest({available,revision,checking
   const request=React.useRef<AbortController|null>(null);
   React.useEffect(()=>()=>{request.current?.abort();request.current=null;},[]);
   const run=async()=>{
-    if(request.current||!available||revision!=='P20-V42')return;
+    if(request.current||!available||!['P20-V42','P21-V45'].includes(revision||''))return;
     const c=new AbortController();request.current=c;setBusy(true);setResult(null);
     const timer=setTimeout(()=>c.abort(),25000);
     try{
@@ -27,7 +27,7 @@ export default function MusicRecognitionServiceTest({available,revision,checking
     finally{clearTimeout(timer);if(request.current===c){request.current=null;setBusy(false);}}
   };
   if(checking)return null;
-  if(revision!=='P20-V42')return <small role="status" style={{color:'#ffad87'}}>{L('Le serveur ne signale pas la révision P20-V42. Vérifie le déploiement des Pages Functions avant de relancer les tests.','The server does not report P20-V42. Check the Pages Functions deployment before retrying.','El servidor no indica P20-V42. Comprueba el despliegue de Pages Functions antes de reintentar.')}</small>;
+  if(!['P20-V42','P21-V45'].includes(revision||''))return <small role="status" style={{color:'#ffad87'}}>{L('Le serveur ne signale pas une révision compatible (P20-V42 ou P21-V45). Vérifie le déploiement des Pages Functions avant de relancer les tests.','The server does not report a compatible revision (P20-V42 or P21-V45). Check the Pages Functions deployment before retrying.','El servidor no indica una revisión compatible (P20-V42 o P21-V45). Comprueba el despliegue de Pages Functions antes de reintentar.')}</small>;
   if(!available)return null;
   return <details style={{border:'1px solid #ffffff20',borderRadius:9,padding:7}}>
     <summary style={{cursor:'pointer',fontSize:12}}>{L('Diagnostic réel AudD','Live AudD diagnostic','Diagnóstico real AudD')}</summary>

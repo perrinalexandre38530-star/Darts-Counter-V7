@@ -4,11 +4,12 @@ type Statement = { bind(...args: unknown[]): Statement; first<T=unknown>(): Prom
 type QuotaDb = {prepare(sql:string):Statement};
 type Env = { MSS_MUSIC_RECOGNITION_PUBLIC?: string; MSS_AUDD_TOKEN?: string; MSS_MUSIC_RECOGNITION_DAILY_LIMIT?: string; MSS_MUSIC_RECOGNITION_TOTAL_LIMIT?: string; MSS_MUSIC_RECOGNITION_TRIAL_END?: string; MSS_MUSIC_RECOGNITION_QUOTA?: QuotaDb; CHALLENGE_DB?: QuotaDb };
 type Context = {request:Request;env:Env};
-const REVISION='P20-V42';
+const REVISION='P21-V45';
 // AudD's documented demonstration URL; never accept an arbitrary URL from a client.
 const SAMPLE_URL='https://audd.tech/example1.mp3';
 const SAMPLE_TYPE='application/x-mss-audd-test';
 const MAX_BYTES=384*1024;
+const MAX_WAV_BYTES=2304*1024;
 const ORIGIN='https://multisports-scoring.pages.dev';
 const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','x-mss-music-revision':REVISION}});
 // A dedicated binding wins. When explicitly enabled, reuse the existing MSS D1
@@ -52,8 +53,9 @@ export async function onRequestGet({env}:Context){
 const text=(v:unknown)=>typeof v==='string'?v.trim().slice(0,300):'';
 export function mapRecognition(body:any){
   if(body?.status!=='success')throw new Error('provider');
-  const r=body.result;if(!r)return null;
-  const title=text(r.title);if(!title)return null;
+  const r=body.result;if(r===null||(Array.isArray(r)&&r.length===0))return null;
+  if(!r||typeof r!=='object'||Array.isArray(r))throw new Error('provider');
+  const title=text(r.title);if(!title)throw new Error('provider');
   const images=Array.isArray(r.spotify?.album?.images)?r.spotify.album.images:[];
   const image=images.map((i:any)=>i?.url).find((s:unknown)=>typeof s==='string'&&/^https:\/\/i\.scdn\.co\/image\/[a-zA-Z0-9]+$/.test(s));
   return {title,artist:text(r.artist),album:text(r.album),albumImage:image||undefined};
@@ -75,13 +77,19 @@ export async function onRequestPost({request,env}:Context){
   const sample=type===SAMPLE_TYPE;
   if(sample&&new URL(request.url).searchParams.get('test')!=='sample')return response({error:'format'},415);
   if(!sample&&!['audio/webm','audio/ogg','audio/mp4','audio/wav'].includes(type))return response({error:'format'},415);
-  const declared=Number(request.headers.get('content-length'));if(declared>MAX_BYTES)return response({error:'size'},413);
+  const maxBytes=type==='audio/wav'?MAX_WAV_BYTES:MAX_BYTES;
+  const declared=Number(request.headers.get('content-length'));if(declared>maxBytes)return response({error:'size'},413);
   try{
     if(sample){const marker=await boundedBody(request,6,6);if(!marker||String.fromCharCode(...marker)!=='sample')return response({error:'format'},415);}
-    const audio=sample?null:await boundedBody(request);if(!sample&&!audio)return response({error:'size'},413);
+    const audio=sample?null:await boundedBody(request,maxBytes);if(!sample&&!audio)return response({error:'size'},413);
     // Reject obvious non-audio data before spending quota; container is decoded by AudD.
     const valid=sample||!!audio&&(type==='audio/wav'?audio.length>=44&&String.fromCharCode(...audio.subarray(0,4))==='RIFF'&&String.fromCharCode(...audio.subarray(8,12))==='WAVE':type==='audio/webm'?audio[0]===0x1a&&audio[1]===0x45&&audio[2]===0xdf&&audio[3]===0xa3:type==='audio/ogg'?String.fromCharCode(...audio.subarray(0,4))==='OggS':String.fromCharCode(...audio.subarray(4,8))==='ftyp');
     if(!valid)return response({error:'format'},415);
+    // Only canonical bounded PCM from P21 may exceed the legacy 384 KiB cap.
+    if(audio&&audio.length>MAX_BYTES){
+      const v=new DataView(audio.buffer,audio.byteOffset,audio.byteLength),channels=v.getUint16(22,true),data=v.getUint32(40,true);
+      if(type!=='audio/wav'||v.getUint32(4,true)!==audio.length-8||v.getUint32(12)!==0x666d7420||v.getUint32(16,true)!==16||v.getUint16(20,true)!==1||(channels!==1&&channels!==2)||v.getUint32(24,true)!==44100||v.getUint16(34,true)!==16||v.getUint16(32,true)!==channels*2||v.getUint32(28,true)!==44100*channels*2||v.getUint32(36)!==0x64617461||data!==audio.length-44||data%(channels*2)!==0||data<44100*channels*2*8||data>44100*channels*2*12)return response({error:'format'},415);
+    }
     const day=today();
     // A daily keyed hash avoids storing raw IPs. Only counters are stored, not music or clips.
     const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.MSS_AUDD_TOKEN!),{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -109,7 +117,8 @@ export async function onRequestPost({request,env}:Context){
         return response({error:'provider',providerStage:'api',providerHttp:upstream.status,...(Number.isSafeInteger(code)&&code>0&&code<=99999?{providerCode:code}:{})},502);
       }
       if(!upstream.ok||body?.status!=='success')return response({error:'provider',providerStage:'response',providerHttp:upstream.status},502);
-      return response({track:mapRecognition(body),...(sample?{sampleTest:true}: {})});
+      let track;try{track=mapRecognition(body);}catch{return response({error:'provider',providerStage:'response',providerHttp:upstream.status},502);}
+      return response({track,...(sample?{sampleTest:true}: {})});
     }catch(e){return response({error:'provider',providerStage:e instanceof Error&&e.name==='TimeoutError'?'timeout':'transport'},502);}
   }catch{return response({error:'unavailable'},503);}
 }

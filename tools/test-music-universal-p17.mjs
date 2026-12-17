@@ -25,6 +25,6 @@ console.log('P17: PCM WAV header, mono downmix, clip length, WAV multipart trans
 
 console.log('P18: legacy Workers redirect-mode regression and five blocked redirects passed; no forwarding or retry.');
 
-const health=await ex.onRequestGet({env});assert.equal(health.headers.get('x-mss-music-revision'),'P20-V42');assert.equal((await health.json()).revision,'P20-V42');
-const disabled=await ex.onRequestGet({env:{}});assert.equal((await disabled.json()).revision,'P20-V42');
+const health=await ex.onRequestGet({env});assert.equal(health.headers.get('x-mss-music-revision'),'P21-V45');assert.equal((await health.json()).revision,'P21-V45');
+const disabled=await ex.onRequestGet({env:{}});assert.equal((await disabled.json()).revision,'P21-V45');
 console.log('P20-V42: recognition readiness revision verified for enabled and disabled service.');

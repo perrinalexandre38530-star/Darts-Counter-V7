@@ -1,8 +1,8 @@
 import React from 'react';
-import {CLIP_MS,MAX_RECOGNITIONS,RECOGNITION_INTERVAL,RECOGNITION_PATH,normalizeRecognition,recordAudioClip,type RecognizedTrack} from '../lib/webMusicRecognition';
+import {CLIP_MS,MAX_RECOGNITIONS,RECOGNITION_INTERVAL,RECOGNITION_PATH,normalizeRecognition,recordAudioClip,inspectRecognitionWav,HIGH_QUALITY_REVISION,type CaptureQuality,type RecognizedTrack} from '../lib/webMusicRecognition';
 type Status='idle'|'sharing'|'waiting'|'listening'|'matching'|'matched'|'not-found'|'no-audio'|'silence'|'unsupported'|'quota'|'limit'|'error'|'provider-error'|'timeout'|'ended'|'recording-error'|'cancelled';
 type Mode='manual'|'auto';
-export type ProviderDiagnostic={code?:number;http?:number;stage?:'api'|'response'|'timeout'|'transport'|'redirect';relayHttp?:number;revision?:string;ray?:string};
+export type ProviderDiagnostic={code?:number;http?:number;stage?:'api'|'response'|'timeout'|'transport'|'redirect';relayHttp?:number;revision?:string;ray?:string;capture?:CaptureQuality};
 const safeRevision=(v:unknown)=>typeof v==='string'&&/^P[0-9]+(?:[.-][A-Za-z0-9]+)*$/.test(v)&&v.length<=40?v:undefined;
 const safeRay=(v:unknown)=>typeof v==='string'&&/^[a-fA-F0-9]{8,32}(?:-[A-Z]{3})?$/.test(v)?v:undefined;
 export function providerDiagnostic(body:any):ProviderDiagnostic{
@@ -68,15 +68,17 @@ export function useWebMusicRecognition(active:boolean){
         if(document.visibilityState!=='visible'){setStatus('waiting');schedule(3000);return;}
         s.busy=true;const started=Date.now();
         try{
-          setStatus('listening');const clip=await recordAudioClip(stream,s.controller.signal);if(!alive())return;
+          setStatus('listening');setDiagnostic(null);const highQuality=serviceRevision===HIGH_QUALITY_REVISION&&!!HIGH_QUALITY_REVISION;const clip=await recordAudioClip(stream,s.controller.signal,highQuality);if(!alive())return;
+          const capture=highQuality?await inspectRecognitionWav(clip):undefined;if(!alive())return;
+          if(capture)setDiagnostic({capture});
           // No sample uploaded if the user left MSS during the recording.
           if(document.visibilityState!=='visible'){setStatus('waiting');schedule(3000);return;}
           setStatus('matching');s.count++;setUsed(s.count);
           const response=await requestJson(RECOGNITION_PATH,{method:'POST',body:clip,headers:{'content-type':clip.type},cache:'no-store'},s.controller.signal,25000);if(!alive())return;
           if(response.status===429){const reason=response.body?.error;stop('quota');if(reason==='budget-exhausted'||reason==='daily-quota'){setAvailable(false);setServiceStatus(reason);}return;}
-          if(!response.ok){const reason=response.body?.error;if(reason==='disabled'||reason==='not-configured'){stop('error');setAvailable(false);setServiceStatus(reason);}else if(response.status===502||reason==='provider'){setDiagnostic({...providerDiagnostic(response.body),relayHttp:response.status,revision:response.revision,ray:response.ray});stop('provider-error');}else stop('error');return;}
+          if(!response.ok){const reason=response.body?.error;if(reason==='disabled'||reason==='not-configured'){stop('error');setAvailable(false);setServiceStatus(reason);}else if(response.status===502||reason==='provider'){setDiagnostic({...providerDiagnostic(response.body),relayHttp:response.status,revision:response.revision,ray:response.ray,capture});stop('provider-error');}else stop('error');return;}
           const body=response.body;if(!body||!Object.prototype.hasOwnProperty.call(body,'track')){stop('error');return;}
-          const next=normalizeRecognition(body.track);clearResult();setTrack(next);setStatus(next?'matched':'not-found');
+          const next=normalizeRecognition(body.track);if(body.track!==null&&!next){setDiagnostic({stage:'response',relayHttp:response.status,revision:response.revision,ray:response.ray,capture});stop('provider-error');return;}clearResult();setTrack(next);setStatus(next?'matched':'not-found');
           if(next)expiry.current=setTimeout(()=>{expiry.current=undefined;setTrack(null);},RESULT_TTL);
           // Manual mode releases the share immediately. The result remains briefly in the topnav.
           if(s.mode==='manual'){release();return;}
