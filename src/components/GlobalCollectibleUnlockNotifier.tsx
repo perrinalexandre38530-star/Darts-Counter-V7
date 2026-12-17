@@ -2,7 +2,6 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { useLang } from "../contexts/LangContext";
 import { IMAGE_BY_CARD } from "../lib/collectibleCardImages";
-import { playCollectibleUnlockSound } from "../lib/collectibleUnlockSound";
 import {
   COLLECTIBLE_CARDS,
   computeCollectibleMetrics,
@@ -133,7 +132,15 @@ export default function GlobalCollectibleUnlockNotifier({ profileId, persistedUn
 
   React.useEffect(() => {
     if (!card || !visible) return;
-    playCollectibleUnlockSound(card.collection, card.rarity === "ultra" ? card.id : undefined);
+    // Optional audio must never be a dependency of the global notification graph.
+    // Load only for a visible reward; cancellation prevents stale sounds after navigation.
+    let cancelled = false;
+    void import("../lib/collectibleUnlockSound").then(({ playCollectibleUnlockSound }) => {
+      if (!cancelled) playCollectibleUnlockSound(card.collection, card.rarity === "ultra" ? card.id : undefined);
+    }).catch((error: unknown) => {
+      console.warn("[Collectibles] Fanfare unavailable; reward retained.", error);
+    });
+    return () => { cancelled = true; };
   }, [card?.id, visible]);
   React.useEffect(() => {
     if (!card || !visible) return;

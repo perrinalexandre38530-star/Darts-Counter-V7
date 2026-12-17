@@ -29,7 +29,7 @@ export default function AcademyStanceGuide({participantId, speak, initialView="g
     if(index<STANCE_STEPS.length-1)go(index+1);else setDetail("lesson");
   };
   const changeView=(next:"guide"|"practice"|"history")=>{setView(next);setDetail("lesson");};
-  return <section className="mssStanceGuide mssTechniqueGuide" data-technique="stance" aria-label="Guide STANCE">
+  return <section className="mssStanceGuide mssTechniqueGuide" data-technique="stance" aria-label="Guide de posture">
     <header className="mssTechniqueTop">
       <div className="mssTechniqueProgress"><strong>{progress.done.length}<small> / {STANCE_STEPS.length}</small></strong><span>ÉTAPES VALIDÉES</span><progress max={STANCE_STEPS.length} value={progress.done.length} aria-label="Étapes validées"/></div>
       <TechniqueIconButton icon="settings" label={progress.left?"GAUCHER":"DROITIER"} color="gold" active={view==="guide"&&detail==="settings"} onClick={()=>{setView("guide");setDetail(detail==="settings"&&view==="guide"?"lesson":"settings");}}/>
@@ -59,6 +59,6 @@ export default function AcademyStanceGuide({participantId, speak, initialView="g
     </div>
     <div className="mssTechniquePracticePage" hidden={view==="guide"}><AcademyStancePractice participantId={participantId} left={progress.left} speak={speak} historyOnly={view==="history"} onGuide={n=>{go(n);setView("guide");}} onHistory={()=>changeView("history")}/></div>
     {storageError&&<p role="alert" className="mssTechniqueRetry">Stockage local indisponible : progression non enregistrée.</p>}
-    <nav className="mssStanceModeRail mssTechniqueNav" aria-label="Parcours stance"><TechniqueIconButton icon="book" label="GUIDE" color="cyan" active={view==="guide"} onClick={()=>changeView("guide")}/><TechniqueIconButton icon="target" label="ATELIER" color="gold" active={view==="practice"} onClick={()=>changeView("practice")}/><TechniqueIconButton icon="stats" label="MON BILAN" color="pink" active={view==="history"} onClick={()=>changeView("history")}/></nav>
+    <nav className="mssStanceModeRail mssTechniqueNav" aria-label="Parcours posture"><TechniqueIconButton icon="book" label="GUIDE" color="cyan" active={view==="guide"} onClick={()=>changeView("guide")}/><TechniqueIconButton icon="target" label="ATELIER" color="gold" active={view==="practice"} onClick={()=>changeView("practice")}/><TechniqueIconButton icon="stats" label="MON BILAN" color="pink" active={view==="history"} onClick={()=>changeView("history")}/></nav>
   </section>;
 }

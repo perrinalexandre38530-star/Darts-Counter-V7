@@ -1,3 +1,4 @@
+import { isOptionalCollectibleSoundLoadError } from "../lib/optionalCollectibleSoundError";
 import React from "react";
 import { captureCrash, copyCrashReport, formatCrashReportText, type CrashReport } from "../lib/crashReporter";
 import { repairApplication, safeModeReload } from "../lib/appRecovery";
@@ -8,6 +9,7 @@ export default function BootGuard({ children }: any) {
 
   React.useEffect(() => {
     const handler = (e: any) => {
+      if (isOptionalCollectibleSoundLoadError(e?.error || e?.message)) return;
       console.error("Boot error", e.error || e);
       const report = captureCrash("boot-window-error", e.error || e.message || e, {
         source: e?.filename ? `${e.filename}:${e.lineno || 0}:${e.colno || 0}` : undefined,

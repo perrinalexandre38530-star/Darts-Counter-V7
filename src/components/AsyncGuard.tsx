@@ -1,3 +1,4 @@
+import { isOptionalCollectibleSoundLoadError } from "../lib/optionalCollectibleSoundError";
 import React from "react";
 import { captureCrash, copyCrashReport, formatCrashReportText, type CrashReport } from "../lib/crashReporter";
 import { repairApplication, safeModeReload } from "../lib/appRecovery";
@@ -24,6 +25,7 @@ export default class AsyncGuard extends React.Component<Props, State> {
     };
 
     this.onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      if (isOptionalCollectibleSoundLoadError(event?.reason)) return;
       try {
         const report = captureCrash("unhandledrejection", event?.reason ?? event);
         console.error("[AsyncGuard] unhandledrejection:", event?.reason);

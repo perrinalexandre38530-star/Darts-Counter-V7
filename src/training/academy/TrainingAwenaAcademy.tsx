@@ -19,6 +19,7 @@ import {
 import "./trainingAwenaAcademy.css";
 import AcademyStanceGuide from "./AcademyStanceGuide";
 import AcademyGripGuide from "./AcademyGripGuide";
+import { TechniqueIcon } from "./AcademyTechniqueIcons";
 import { recommendAcademyLesson } from "./academyRecommendations";
 import { loadFinishDoProgress, getFinishDoPriority, finishDoLessonForAim } from "../modes/finish/finishDoProgress";
 import FinishDoWeeklyPanel from "../modes/finish/FinishDoWeeklyPanel";
@@ -84,7 +85,7 @@ function AcademyBookIcon({ size=22 }: { size?:number }) {
 function AcademyFloatingPanel({ title, icon = "home", onClose, children, technique = false }: {
   title: string;
   technique?: boolean;
-  icon?: React.ComponentProps<typeof BottomNavIcon>["name"] | "book";
+  icon?: React.ComponentProps<typeof BottomNavIcon>["name"] | "book" | "stance" | "grip";
   onClose: () => void;
   children: React.ReactNode;
 }) {
@@ -135,7 +136,7 @@ function AcademyFloatingPanel({ title, icon = "home", onClose, children, techniq
     <div className={"mssAcademyFloatingBackdrop"+(technique?" mssTechniqueBackdrop":"")} role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="mssAcademyFloatingSheet mssAwenaAcademy mssAcademyP15 mssAcademyP22" ref={panelRef} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <header className="mssAcademyFloatingHeader">
-          <span className="mssAcademyFloatingIcon" aria-hidden="true">{icon === "book" ? <AcademyBookIcon size={21}/> : <BottomNavIcon name={icon} size={21}/>}</span>
+          <span className="mssAcademyFloatingIcon" aria-hidden="true">{icon === "book" ? <AcademyBookIcon size={21}/> : icon === "stance" || icon === "grip" ? <TechniqueIcon icon={icon} size={21}/> : <BottomNavIcon name={icon} size={21}/>}</span>
           <strong>{title}</strong>
           <button type="button" className="mssAcademyFloatingClose" aria-label={`Fermer ${title}`} onClick={onClose}>×</button>
         </header>
@@ -435,8 +436,8 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
       <button type="button" className={!finishOnly ? "active" : ""} aria-pressed={!finishOnly} onClick={() => { setFinishOnly(false); setFamilyFilter("all"); setLessonPage(0); }}>TOUTES LES LEÇONS</button>
       <button type="button" className={finishOnly ? "active" : ""} aria-pressed={finishOnly} onClick={() => openFinishCourse(freePractice)}><BottomNavIcon name="games" size={17} /> FINISH DO <span>{CATALOGUE.filter(item => item.family === "checkout" && item.id.startsWith("finish-do-")).length}</span></button>
     </div>
-    {!freePractice && <button type="button" className="mssAcademyLibraryButton" onClick={()=>{setStanceView("guide");setFloatingPanel("stance");}}><BottomNavIcon name="profiles" size={18}/> STANCE · GUIDE 3D · 8 ÉTAPES</button>}
-    {!freePractice && <button type="button" className="mssAcademyLibraryButton" onClick={()=>{setGripView("guide");setFloatingPanel("grip");}}><BottomNavIcon name="profiles" size={18}/> GRIP · GUIDE 3D · 6 ÉTAPES</button>}
+    {!freePractice && <button type="button" className="mssAcademyLibraryButton" onClick={()=>{setStanceView("guide");setFloatingPanel("stance");}}><TechniqueIcon icon="stance" size={20}/> POSTURE</button>}
+    {!freePractice && <button type="button" className="mssAcademyLibraryButton" onClick={()=>{setGripView("guide");setFloatingPanel("grip");}}><TechniqueIcon icon="grip" size={20}/> GRIP</button>}
     <button type="button" className="mssAcademyLibraryButton mssAcademyFilterP15" aria-expanded={filtersOpen} onClick={()=>setFiltersOpen(v=>!v)}><BottomNavIcon name="stats" size={19}/> FILTRES · {filteredLessons.length} leçons</button>
     {filtersOpen && <div className="mssAcademyFilters">
       <label>RECHERCHE <input type="search" placeholder="Rechercher une leçon" value={search} onChange={e => { setSearch(e.target.value); setLessonPage(0); }} /></label>
@@ -513,8 +514,8 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
     </div>}
 
     <div key={screen} className="mssAcademyContent" role="region" aria-label="Contenu de la rubrique Académie" tabIndex={0} data-academy-workspace={lesson ? "lesson" : round.length && !roundFinished ? "quiz" : "overview"}>
-    {floatingPanel === "stance" && <AcademyFloatingPanel technique title="STANCE · POSTURE DE TIR" icon="profiles" onClose={()=>{setFloatingPanel(null);void awenaVoice.stop();voiceSeq.current++;}}><AcademyStanceGuide key={participantId || "guest"} participantId={participantId} speak={speak} initialView={stanceView}/></AcademyFloatingPanel>}
-    {floatingPanel === "grip" && <AcademyFloatingPanel technique title="GRIP · PRISE DE FLÉCHETTE" icon="profiles" onClose={()=>{setFloatingPanel(null);void awenaVoice.stop();voiceSeq.current++;}}><AcademyGripGuide key={participantId || "guest"} participantId={participantId} speak={speak} initialView={gripView}/></AcademyFloatingPanel>}
+    {floatingPanel === "stance" && <AcademyFloatingPanel technique title="POSTURE DE TIR" icon="stance" onClose={()=>{setFloatingPanel(null);void awenaVoice.stop();voiceSeq.current++;}}><AcademyStanceGuide key={participantId || "guest"} participantId={participantId} speak={speak} initialView={stanceView}/></AcademyFloatingPanel>}
+    {floatingPanel === "grip" && <AcademyFloatingPanel technique title="GRIP · PRISE DE FLÉCHETTE" icon="grip" onClose={()=>{setFloatingPanel(null);void awenaVoice.stop();voiceSeq.current++;}}><AcademyGripGuide key={participantId || "guest"} participantId={participantId} speak={speak} initialView={gripView}/></AcademyFloatingPanel>}
     {!lesson && (screen === "learn" || screen === "practice") && <>
       {!showLibrary && <div className={`mssAcademyBanner ${screen === "practice" ? "mssAcademyPracticeBanner" : ""}`}>
         <div className="mssAcademyBannerIcon" aria-hidden="true"><BottomNavIcon name={screen === "practice" ? "games" : "home"} size={22} /></div>
@@ -571,12 +572,12 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
       {!showLibrary && screen === "learn" && finishPriority && finishSuggestedLesson && <button type="button" className="mssAcademyCoach mssAcademyWeekP13 mssAcademyWeekLaunch" aria-haspopup="dialog" aria-expanded={floatingPanel === "finish-tip"} onClick={()=>setFloatingPanel("finish-tip")}><BottomNavIcon name="stats" size={22}/> CONSEIL FINISH DO <span className="mssAcademyWeekChevron">›</span></button>}
       {floatingPanel === "finish-tip" && finishPriority && finishSuggestedLesson && <AcademyFloatingPanel title="CONSEIL FINISH DO" icon="games" onClose={()=>setFloatingPanel(null)}><p className="mssAcademyFloatingDescription">{finishPriority.label} · {finishPriority.hits}/{finishPriority.attempts} touches</p><button type="button" className="mssAcademyLibraryButton" onClick={()=>beginLesson(finishSuggestedLesson,screen==="practice")}>{finishSuggestedLesson.title} ›</button></AcademyFloatingPanel>}
       <div className="mssAcademyLibraryButton mssStanceEntryRail mssTechniqueEntryRail">
-        <button type="button" className="mssAcademyLibraryButton" aria-haspopup="dialog" aria-expanded={floatingPanel === "stance"} onClick={()=>{setStanceView(screen==="practice"?"practice":"guide");setFloatingPanel("stance");}}><BottomNavIcon name="profiles" size={21}/><span>{screen==="practice"?"STANCE · ATELIER":"STANCE · GUIDE 3D"}</span></button>
-        <button type="button" className="mssAcademyLibraryButton" aria-haspopup="dialog" aria-expanded={floatingPanel === "grip"} onClick={()=>{setGripView(screen==="practice"?"practice":"guide");setFloatingPanel("grip");}}><BottomNavIcon name="profiles" size={21}/><span>{screen==="practice"?"GRIP · ATELIER":"GRIP · GUIDE 3D"}</span></button>
+        <button type="button" className="mssAcademyLibraryButton" aria-haspopup="dialog" aria-expanded={floatingPanel === "stance"} onClick={()=>{setStanceView(screen==="practice"?"practice":"guide");setFloatingPanel("stance");}}><TechniqueIcon icon="stance" size={23}/><span>POSTURE</span></button>
+        <button type="button" className="mssAcademyLibraryButton" aria-haspopup="dialog" aria-expanded={floatingPanel === "grip"} onClick={()=>{setGripView(screen==="practice"?"practice":"guide");setFloatingPanel("grip");}}><TechniqueIcon icon="grip" size={23}/><span>GRIP</span></button>
         <button className="mssAcademyLibraryButton" type="button" aria-haspopup="dialog" aria-expanded={floatingPanel === "catalog"} onClick={()=>{
         setFinishOnly(false);setFamilyFilter("all");setLevelFilter("all");setSearch("");
         setLessonPage(0);setFiltersOpen(false);setFloatingPanel("catalog");
-      } }><AcademyBookIcon size={22}/>CATALOGUE DES LEÇONS</button>
+      } }><AcademyBookIcon size={23}/><span>CATALOGUE DES LEÇONS</span></button>
       </div>
       {floatingPanel === "catalog" && <AcademyFloatingPanel title={finishOnly ? "FINISH DO" : "CATALOGUE DES LEÇONS"} icon="book" onClose={()=>{setFloatingPanel(null);setFiltersOpen(false);}}>
         {renderList(screen === "practice")}
@@ -771,8 +772,8 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily }: 
         <div><small>RÉPONSES JUSTES</small><strong>{quizStats.correct}/{quizStats.questions}</strong></div>
       </div>
 
-        <button type="button" className="mssAcademyLibraryButton" onClick={()=>{setProgressSummaryOpen(false);setStanceView("history");setFloatingPanel("stance");}}><BottomNavIcon name="profiles" size={19}/> STANCE · MON BILAN ›</button>
-        <button type="button" className="mssAcademyLibraryButton" onClick={()=>{setProgressSummaryOpen(false);setGripView("history");setFloatingPanel("grip");}}><BottomNavIcon name="profiles" size={19}/> GRIP · MON BILAN ›</button>
+        <button type="button" className="mssAcademyLibraryButton" onClick={()=>{setProgressSummaryOpen(false);setStanceView("history");setFloatingPanel("stance");}}><TechniqueIcon icon="stance" size={20}/> POSTURE · MON BILAN ›</button>
+        <button type="button" className="mssAcademyLibraryButton" onClick={()=>{setProgressSummaryOpen(false);setGripView("history");setFloatingPanel("grip");}}><TechniqueIcon icon="grip" size={20}/> GRIP · MON BILAN ›</button>
         <p className="mssAcademyFloatingDescription">Statistiques enregistrées pour ton profil, issues des leçons, quiz et séances terminées.</p>
       </AcademyFloatingPanel>}
       <button type="button" className="mssAcademyReviewFocus" onClick={() => switchScreen("review")}>

@@ -95,7 +95,13 @@ import { setMusicAccountOwner } from "./lib/musicAccountPlaylists";
 import { clearExternalMusicSelection } from "./lib/audioPreferences";
 import GlobalMessengerCallBridge from "./components/GlobalMessengerCallBridge";
 import RunningActiveSessionDock from "./components/RunningActiveSessionDock";
-const GlobalCollectibleUnlockNotifier = React.lazy(() => import("./components/GlobalCollectibleUnlockNotifier"));
+// The global collectible overlay is optional; a failed lazy load must not take down GameSelect.
+const GlobalCollectibleUnlockNotifier = React.lazy(() =>
+  import("./components/GlobalCollectibleUnlockNotifier").catch((error: unknown) => {
+    console.warn("[Collectibles] Notification module unavailable until reload.", error);
+    return { default: () => null };
+  })
+);
 import SportQuickSwitch from "./components/SportQuickSwitch";
 import DartsConfigGuideBoundary from "./components/DartsConfigGuideBoundary";
 import PlayLandscapeAutoLayout from "./components/gameplay/PlayLandscapeAutoLayout";

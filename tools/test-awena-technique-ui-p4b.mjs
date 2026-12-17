@@ -17,7 +17,7 @@ for(const mode of ['Grip','Stance']){
  assert(practice.includes('onHistory?.()'));assert(practice.includes('{historyOnly&&'));assert(!practice.includes('(historyOnly||!draft)'));
 }
 const css=read('academyStance.css');assert(css.includes('.mssAcademyFloatingBackdrop.mssTechniqueBackdrop{z-index:30080'));assert(css.includes('.mssTechniqueLesson figure img'));assert(css.includes('object-fit:contain'));
-const ui=read('TrainingAwenaAcademy.tsx');assert(ui.includes('<AcademyFloatingPanel technique title="GRIP'));assert(ui.includes('<AcademyFloatingPanel technique title="STANCE'));
+const ui=read('TrainingAwenaAcademy.tsx');assert(ui.includes('<AcademyFloatingPanel technique title="GRIP'));assert(ui.includes('<AcademyFloatingPanel technique title="POSTURE DE TIR" icon="stance"'));assert(ui.includes('title="GRIP · PRISE DE FLÉCHETTE" icon="grip"'));assert(!ui.includes('GUIDE 3D'));assert(ui.includes('<TechniqueIcon icon="stance" size={23}/><span>POSTURE</span>'));assert(ui.includes('<TechniqueIcon icon="grip" size={23}/><span>GRIP</span>'));const icons=read('AcademyTechniqueIcons.tsx');assert(icons.includes('icon==="stance"'));assert(icons.includes('icon==="grip"'));
 for(const f of ['AcademyGripGuide.tsx','AcademyStanceGuide.tsx','AcademyTechniqueIcons.tsx','AcademyGripPractice.tsx','AcademyStancePractice.tsx','TrainingAwenaAcademy.tsx']){
  const r=ts.transpileModule(read(f),{fileName:f,reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}});
  assert.equal(r.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,f);

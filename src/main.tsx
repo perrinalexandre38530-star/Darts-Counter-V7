@@ -1,3 +1,4 @@
+import { isOptionalCollectibleSoundLoadError } from "./lib/optionalCollectibleSoundError";
 import { isKidsRouteActive } from "./kids/routePrivacy";
 // ============================================
 // src/main.tsx — Entrée principale Cloudflare + React + Tailwind
@@ -303,9 +304,12 @@ async function hardRecoverFromChunkFailure(reason: any) {
 // Recover the app shell (SW and code caches only), never the user data.
 try {
   window.addEventListener("vite:preloadError", (event: Event) => {
+    const payload = (event as Event & { payload?: unknown }).payload || event;
+    // Leave the rejection to the optional audio caller instead of reloading MSS.
+    if (isOptionalCollectibleSoundLoadError(payload)) return;
     if (!shouldAttemptRemoteWork()) return;
     event.preventDefault();
-    void hardRecoverFromChunkFailure((event as Event & { payload?: unknown }).payload || event);
+    void hardRecoverFromChunkFailure(payload);
   });
 } catch {}
 
@@ -326,14 +330,14 @@ try {
 
   window.addEventListener("error", (e: any) => {
     const message = String(e?.message || e?.error?.message || "");
-    if (!shouldReloadOnce(message)) return;
+    if (isOptionalCollectibleSoundLoadError(message) || !shouldReloadOnce(message)) return;
     try { e.preventDefault?.(); } catch {}
     void hardRecoverFromChunkFailure(message);
   });
 
   window.addEventListener("unhandledrejection", (e: any) => {
     const message = String(e?.reason?.message || e?.reason || "");
-    if (!shouldReloadOnce(message)) return;
+    if (isOptionalCollectibleSoundLoadError(message) || !shouldReloadOnce(message)) return;
     try { e.preventDefault?.(); } catch {}
     void hardRecoverFromChunkFailure(message);
   });
@@ -538,6 +542,7 @@ async function recoverDynamicImportOnce() {
 
   window.addEventListener("error", (e: any) => {
     const payload = e?.error || e?.message || e;
+    if (isOptionalCollectibleSoundLoadError(payload)) return;
     try {
       localStorage.setItem("dc_last_runtime_error_v1", JSON.stringify({ at: Date.now(), type: "error", message: String(payload?.message || payload || ""), stack: String(payload?.stack || ""), href: location.href }));
     } catch {}
@@ -554,6 +559,7 @@ async function recoverDynamicImportOnce() {
   });
   window.addEventListener("unhandledrejection", (e: any) => {
     const payload = e?.reason || e;
+    if (isOptionalCollectibleSoundLoadError(payload)) return;
     try {
       localStorage.setItem("dc_last_runtime_error_v1", JSON.stringify({ at: Date.now(), type: "unhandledrejection", message: String(payload?.message || payload || ""), stack: String(payload?.stack || ""), href: location.href }));
     } catch {}
