@@ -1,3 +1,4 @@
+import { getX01CriticalCheckpoint } from "../lib/x01CriticalCheckpoint";
 import { buildCompetitionHistoryGroups, isNonPlayedCompetitionHistory } from "../lib/tournaments/competitionHistoryPolicy";
 import { listTournamentsLocalAsync, listMatchesForTournamentLocalAsync } from "../lib/tournaments/storeLocal";
 import { validP12Resume, validP12Arcade } from "../lib/consolidatedResumePolicy";
@@ -4670,15 +4671,31 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
         ]);
       };
       const loaded = (wantedId && (await getWithTimeout(wantedId))) || (wantedResume && wantedResume !== wantedId && (await getWithTimeout(wantedResume))) || null;
-      if (!loaded || typeof loaded !== "object") return entry;
+      const entryKind = String((loaded as any)?.kind || (entry as any)?.kind || "");
+      const isX01InProgress = entryKind === "x01" && String((loaded as any)?.status || (entry as any)?.status || "") === "in_progress";
+      const critical = isX01InProgress ? await getX01CriticalCheckpoint(wantedResume || wantedId).catch(() => null) : null;
+      if ((!loaded || typeof loaded !== "object") && !critical) return entry;
 
       const entryPayload = (entry as any)?.payload && typeof (entry as any).payload === "object" && !Array.isArray((entry as any).payload) ? (entry as any).payload : {};
       const loadedPayload = (loaded as any)?.payload && typeof (loaded as any).payload === "object" && !Array.isArray((loaded as any).payload) ? (loaded as any).payload : {};
-      const payload = { ...entryPayload, ...loadedPayload };
+      const payload: any = { ...entryPayload, ...loadedPayload };
+      const historyUpdatedAt = Number((loaded as any)?.updatedAt || (entry as any)?.updatedAt || 0);
+      if (critical && critical.updatedAt >= historyUpdatedAt &&
+          critical.updatedAt > Number((loaded as any)?.__mssLiveImportedAt || 0)) {
+        payload.config = critical.config;
+        payload.darts = critical.darts;
+        payload.x01Diagnostics = critical.x01Diagnostics;
+        // Don't export a truncated resume array alongside the authoritative log.
+        payload.resume = { ...(payload.resume || {}), config: critical.config,
+          darts: critical.darts, totalDarts: critical.darts.length,
+          livePayload: { ...(payload.resume?.livePayload || {}), config: critical.config,
+            darts: critical.darts, x01Diagnostics: critical.x01Diagnostics } };
+      }
       const summary = {
         ...(((entry as any).summary && typeof (entry as any).summary === "object") ? (entry as any).summary : {}),
         ...(((loaded as any).summary && typeof (loaded as any).summary === "object") ? (loaded as any).summary : {}),
         ...((payload as any)?.summary && typeof (payload as any).summary === "object" ? (payload as any).summary : {}),
+        ...(critical && payload.darts === critical.darts ? { darts: critical.darts.length } : {}),
       };
       const players = Array.isArray((payload as any).players) && (payload as any).players.length
         ? (payload as any).players
@@ -4690,6 +4707,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
         ...(entry as any),
         ...(loaded as any),
         payload: { ...payload, summary },
+        ...(critical && payload.darts === critical.darts ? { resume: payload.resume } : {}),
         summary,
         players,
       } as SavedEntry;

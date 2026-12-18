@@ -107,6 +107,8 @@ import DartsConfigGuideBoundary from "./components/DartsConfigGuideBoundary";
 import PlayLandscapeAutoLayout from "./components/gameplay/PlayLandscapeAutoLayout";
 import LandscapePageFitBridge from "./components/gameplay/LandscapePageFitBridge";
 import ChoiceStartOrderModal from "./components/ChoiceStartOrderModal";
+import X01DoublesPreMatchModal from "./components/X01DoublesPreMatchModal";
+import { usesFixedDoublesOrder } from "./lib/x01v3/x01DoublesOrder";
 import { readStartParticipants, applyChosenStartOrder } from "./lib/choiceStartOrder";
 import { ORGANIZATION_WORKSPACE_EVENT, loadOrganizationWorkspace, type OrganizationWorkspace } from "./organizations/organizationWorkspace";
 import { applyOrganizationPlayContext } from "./organizations/organizationPlayContext";
@@ -3599,9 +3601,17 @@ useEffect(() => {
     }
     const launchingPlay = nextName === 'x01' || nextName === 'x01_play_v3' || nextName.endsWith('_play') || nextName.endsWith('_game') || nextName === 'darts_mode_play';
     const fromConfig = fromName.endsWith('_config') || fromName === 'x01setup' || fromName === 'x01_config_v3' || fromName === 'x01_online_setup' || fromName === 'shanghai' || fromName === 'battle_royale' || fromName === 'killer' || fromName === 'cricket' || fromName === 'training_x01';
+    // 2v2 uses its own pre-match setup. No generic order override may alter the
+    // resolved team membership or the fixed openers.
+    const doublesConfig = nextName === 'x01_play_v3' ? choiceStartOrderCurrentConfig.current : null;
+    const doublesLaunch = launchingPlay && fromConfig && !params?.resume && !params?.resumeId && usesFixedDoublesOrder(doublesConfig);
+    if (doublesLaunch && !doublesConfig.doublesStartApplied && !choiceStartOrderBypassRef.current) {
+      setChoiceStartOrderPending({next,params,doublesConfig,isX01V3:true});
+      return;
+    }
     // The universal configuration selector is authoritative only when actually used.
     // Do not overwrite existing native configuration defaults or resumed matches.
-    if (universalOrderTouchedRef.current && launchingPlay && fromConfig && !params?.resume && !params?.resumeId) {
+    if (!doublesLaunch && universalOrderTouchedRef.current && launchingPlay && fromConfig && !params?.resume && !params?.resumeId) {
       params = {
         ...(params || {}),
         startOrderMode: choiceStartOrderMode,
@@ -3609,7 +3619,7 @@ useEffect(() => {
       };
     }
     const configuredMode = universalOrderTouchedRef.current ? choiceStartOrderMode : (nextName === 'x01_play_v3' ? String(choiceStartOrderCurrentConfig.current?.serveMode || choiceStartOrderMode) : String(params?.serveMode || params?.startOrderMode || params?.config?.startOrderMode || choiceStartOrderMode));
-    if (!choiceStartOrderBypassRef.current && (configuredMode === 'manual' || configuredMode === 'bull') && launchingPlay && fromConfig && !params?.resume && !params?.resumeId) {
+    if (!doublesLaunch && !choiceStartOrderBypassRef.current && (configuredMode === 'manual' || configuredMode === 'bull') && launchingPlay && fromConfig && !params?.resume && !params?.resumeId) {
       const source = nextName === 'x01_play_v3' ? choiceStartOrderCurrentConfig.current : (params?.config || params);
       const participants = readStartParticipants(source, (store as any)?.profiles || []);
       if (participants.length > 1) {
@@ -8353,7 +8363,17 @@ case "babyfoot_team_edit":
     <CrashCatcher>
       <>
         <MobileErrorOverlay />
-        {tab !== "kids" && choiceStartOrderPending && (choiceStartOrderPending.error ?
+        {tab !== "kids" && choiceStartOrderPending && (choiceStartOrderPending.doublesConfig ?
+          <X01DoublesPreMatchModal key={choiceStartOrderPending.doublesConfig.id} config={choiceStartOrderPending.doublesConfig}
+            onCancel={() => setChoiceStartOrderPending(null)}
+            onConfirm={(resolved) => {
+              const pending = choiceStartOrderPending;
+              choiceStartOrderCurrentConfig.current = resolved;
+              setX01ConfigV3(resolved);
+              setChoiceStartOrderPending(null);
+              choiceStartOrderBypassRef.current = true;
+              try { go(pending.next, pending.params); } finally { choiceStartOrderBypassRef.current = false; }
+            }} /> : choiceStartOrderPending.error ?
           <div role="alertdialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: 2147482000, display: 'grid', placeItems: 'center', background: '#000c', padding: 16 }}>
             <div style={{ maxWidth: 420, background: '#162436', padding: 24, borderRadius: 16, color: 'white' }}>
               <h2>Ordre de départ</h2>
@@ -8953,7 +8973,8 @@ function X01PlayV3Route({
           };
         }
 
-        // ✅ darts replay
+        // ✅ darts replay + exact saved cursor when present (including an empty new leg).
+        let diagnostics = payload?.x01Diagnostics ?? rec?.resume?.livePayload?.x01Diagnostics;
         let darts =
           payload?.darts ??
           payload?.replayDarts ??
@@ -8975,6 +8996,7 @@ function X01PlayV3Route({
             criticalUpdatedAt > Number(rec?.__mssLiveImportedAt || 0)
           ) {
             darts = (criticalCheckpoint as any).darts.slice();
+            diagnostics = criticalCheckpoint.x01Diagnostics;
             if ((criticalCheckpoint as any)?.config) cfg = (criticalCheckpoint as any).config;
           }
         } catch {}
@@ -9008,6 +9030,7 @@ function X01PlayV3Route({
           resumeId,
           config: cfg,
           darts,
+          x01Diagnostics: diagnostics,
         });
 
         setLoading(false);

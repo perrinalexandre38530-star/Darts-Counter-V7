@@ -1,6 +1,6 @@
 import React from 'react';
 import {normalizeRecognition, RECOGNITION_PATH} from '../../lib/webMusicRecognition';
-type Props={available:boolean;revision?:string;checking:boolean;L:(fr:string,en:string,es:string)=>string};
+type Props={available:boolean;revision?:string;checking:boolean;onQuota?:()=>void;L:(fr:string,en:string,es:string)=>string};
 type Result={kind:'matched'|'not-found'|'error';title?:string;artist?:string;http?:number;code?:number;stage?:string;revision?:string;ray?:string};
 // Only sanitized, bounded diagnostics are displayed. No provider message, token or URL.
 export function readSampleResult(http:number,body:any,revision?:string|null,ray?:string|null):Result{
@@ -10,24 +10,24 @@ export function readSampleResult(http:number,body:any,revision?:string|null,ray?
   if(http===200&&body?.sampleTest===true){const track=normalizeRecognition(body.track);return track?{kind:'matched',title:track.title,artist:track.artist,revision:safeRevision}:body.track===null?{kind:'not-found',revision:safeRevision}:{kind:'error',http,stage:'response',revision:safeRevision};}
   return {kind:'error',http,code:Number.isInteger(code)&&code>0&&code<=99999?code:undefined,stage:['api','response','timeout','transport','redirect'].includes(stage)?stage:undefined,revision:safeRevision,ray:safeRay};
 }
-export default function MusicRecognitionServiceTest({available,revision,checking,L}:Props){
+export default function MusicRecognitionServiceTest({available,revision,checking,onQuota,L}:Props){
   const [busy,setBusy]=React.useState(false),[result,setResult]=React.useState<Result|null>(null);
   const request=React.useRef<AbortController|null>(null);
   React.useEffect(()=>()=>{request.current?.abort();request.current=null;},[]);
   const run=async()=>{
-    if(request.current||!available||!['P20-V42','P21-V45'].includes(revision||''))return;
+    if(request.current||!available||!['P20-V42','P21-V45','P22-V46'].includes(revision||''))return;
     const c=new AbortController();request.current=c;setBusy(true);setResult(null);
     const timer=setTimeout(()=>c.abort(),25000);
     try{
       const r=await fetch(`${RECOGNITION_PATH}?test=sample`,{method:'POST',headers:{'content-type':'application/x-mss-audd-test'},body:'sample',cache:'no-store',signal:c.signal});
       let body:any=null;try{body=await r.json();}catch{}
-      if(request.current===c&&!c.signal.aborted)setResult(readSampleResult(r.status,body,r.headers.get('x-mss-music-revision'),r.headers.get('cf-ray')));
+      if(request.current===c&&!c.signal.aborted){setResult(readSampleResult(r.status,body,r.headers.get('x-mss-music-revision'),r.headers.get('cf-ray')));if(body?.providerCode===902)onQuota?.();}
       else if(request.current===c)setResult({kind:'error',stage:'timeout'});
     }catch{if(request.current===c)setResult({kind:'error',stage:c.signal.aborted?'timeout':'transport'});}
     finally{clearTimeout(timer);if(request.current===c){request.current=null;setBusy(false);}}
   };
   if(checking)return null;
-  if(!['P20-V42','P21-V45'].includes(revision||''))return <small role="status" style={{color:'#ffad87'}}>{L('Le serveur ne signale pas une révision compatible (P20-V42 ou P21-V45). Vérifie le déploiement des Pages Functions avant de relancer les tests.','The server does not report a compatible revision (P20-V42 or P21-V45). Check the Pages Functions deployment before retrying.','El servidor no indica una revisión compatible (P20-V42 o P21-V45). Comprueba el despliegue de Pages Functions antes de reintentar.')}</small>;
+  if(!['P20-V42','P21-V45','P22-V46'].includes(revision||''))return <small role="status" style={{color:'#ffad87'}}>{L('Le serveur ne signale pas une révision compatible (P20-V42 / P21-V45 / P22-V46). Vérifie le déploiement des Pages Functions avant de relancer les tests.','The server does not report a compatible revision (P20-V42 / P21-V45 / P22-V46). Check the Pages Functions deployment before retrying.','El servidor no indica una revisión compatible (P20-V42 / P21-V45 / P22-V46). Comprueba el despliegue de Pages Functions antes de reintentar.')}</small>;
   if(!available)return null;
   return <details style={{border:'1px solid #ffffff20',borderRadius:9,padding:7}}>
     <summary style={{cursor:'pointer',fontSize:12}}>{L('Diagnostic réel AudD','Live AudD diagnostic','Diagnóstico real AudD')}</summary>

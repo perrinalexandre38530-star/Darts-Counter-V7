@@ -2,9 +2,9 @@
 // Audio only, no video, no recording storage or music history in MSS.
 type Statement = { bind(...args: unknown[]): Statement; first<T=unknown>(): Promise<T|null>; run(): Promise<unknown> };
 type QuotaDb = {prepare(sql:string):Statement};
-type Env = { MSS_MUSIC_RECOGNITION_PUBLIC?: string; MSS_AUDD_TOKEN?: string; MSS_MUSIC_RECOGNITION_DAILY_LIMIT?: string; MSS_MUSIC_RECOGNITION_TOTAL_LIMIT?: string; MSS_MUSIC_RECOGNITION_TRIAL_END?: string; MSS_MUSIC_RECOGNITION_QUOTA?: QuotaDb; CHALLENGE_DB?: QuotaDb };
+type Env = { MSS_MUSIC_RECOGNITION_PUBLIC?: string; MSS_AUDD_TOKEN?: string; MSS_MUSIC_RECOGNITION_DAILY_LIMIT?: string; MSS_MUSIC_RECOGNITION_TOTAL_LIMIT?: string; MSS_MUSIC_RECOGNITION_TRIAL_END?: string; MSS_MUSIC_RECOGNITION_PROVIDER_RESET?: string; MSS_MUSIC_RECOGNITION_QUOTA?: QuotaDb; CHALLENGE_DB?: QuotaDb };
 type Context = {request:Request;env:Env};
-const REVISION='P21-V45';
+const REVISION='P22-V46';
 // AudD's documented demonstration URL; never accept an arbitrary URL from a client.
 const SAMPLE_URL='https://audd.tech/example1.mp3';
 const SAMPLE_TYPE='application/x-mss-audd-test';
@@ -20,6 +20,8 @@ const limit=(env:Env)=>numericLimit(env.MSS_MUSIC_RECOGNITION_DAILY_LIMIT,20,100
 const totalLimit=(env:Env)=>numericLimit(env.MSS_MUSIC_RECOGNITION_TOTAL_LIMIT,250,100000);
 const LIFE_DAY='9999-12-31';
 const LIFE_BUCKET='lifetime';
+// An explicit operator reset is needed only after AudD credit has really been restored.
+const providerBlock=(env:Env)=>'audd-blocked:'+(/^[A-Za-z0-9._-]{1,64}$/.test(env.MSS_MUSIC_RECOGNITION_PROVIDER_RESET||'')?env.MSS_MUSIC_RECOGNITION_PROVIDER_RESET:'initial');
 const schema='CREATE TABLE IF NOT EXISTS music_recognition_quota (day TEXT NOT NULL, bucket TEXT NOT NULL, used INTEGER NOT NULL CHECK (used >= 0), PRIMARY KEY(day,bucket))';
 const initialized=new WeakMap<QuotaDb,Promise<unknown>>();
 function ensureSchema(db:QuotaDb){
@@ -45,6 +47,7 @@ export async function onRequestGet({env}:Context){
   const config=configuration(env);if(config!=='ready')return response({revision:REVISION,enabled:false,provider:'AudD',status:config});
   try{
     const db=database(env)!;await ensureSchema(db);
+    if(await count(db,LIFE_DAY,providerBlock(env)))return response({revision:REVISION,enabled:false,provider:'AudD',status:'provider-quota',providerCode:902});
     if(await count(db,LIFE_DAY,LIFE_BUCKET)>=totalLimit(env))return response({revision:REVISION,enabled:false,provider:'AudD',status:'budget-exhausted'});
     if(await count(db,today(),'global')>=limit(env))return response({revision:REVISION,enabled:false,provider:'AudD',status:'daily-quota'});
     return response({revision:REVISION,enabled:true,provider:'AudD',status:'ready',sampleTest:true});
@@ -95,6 +98,7 @@ export async function onRequestPost({request,env}:Context){
     const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.MSS_AUDD_TOKEN!),{name:'HMAC',hash:'SHA-256'},false,['sign']);
     const id=Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(day+'|'+ip))),x=>x.toString(16).padStart(2,'0')).join('');
     const db=database(env)!;await ensureSchema(db);
+    if(await count(db,LIFE_DAY,providerBlock(env)))return response({error:'provider-quota',providerCode:902},429);
     const consume=(day:string,bucket:string,cap:number)=>db.prepare('INSERT INTO music_recognition_quota(day,bucket,used) VALUES (?1,?2,1) ON CONFLICT(day,bucket) DO UPDATE SET used=used+1 WHERE used<?3 RETURNING used').bind(day,bucket,cap).first();
     if(!await consume(day,'client:'+id,12))return response({error:'quota'},429);
     if(!await consume(day,'global',limit(env)))return response({error:'daily-quota'},429);
@@ -106,6 +110,7 @@ export async function onRequestPost({request,env}:Context){
     const form=new FormData();form.set('api_token',env.MSS_AUDD_TOKEN!.trim());form.set('return','spotify');if(sample)form.set('url',SAMPLE_URL);else form.set('file',new Blob([audio!],{type}),'clip.'+(type==='audio/webm'?'webm':type==='audio/ogg'?'ogg':type==='audio/wav'?'wav':'m4a'));
     try{
       const finalConfig=configuration(env);if(finalConfig!=='ready')return response({error:finalConfig},503);
+      if(await count(db,LIFE_DAY,providerBlock(env)))return response({error:'provider-quota',providerCode:902},429);
       const upstream=await fetch('https://api.audd.io/',{method:'POST',body:form,redirect:'manual',signal:AbortSignal.timeout(15000)});
       // Workers with the project's compatibility date do not support redirect:'error'.
       // Manual mode never follows a redirect; reject it before parsing, without forwarding secrets.
@@ -114,6 +119,7 @@ export async function onRequestPost({request,env}:Context){
       let body:any;try{body=await upstream.json();}catch{return response({error:'provider',providerStage:'response',providerHttp:upstream.status},502);}
       if(body?.status==='error'){
         const code=Number(body.error?.error_code);
+        if(code===902){try{await consume(LIFE_DAY,providerBlock(env),1);}catch{/* retain provider diagnostic if D1 write fails */}}
         return response({error:'provider',providerStage:'api',providerHttp:upstream.status,...(Number.isSafeInteger(code)&&code>0&&code<=99999?{providerCode:code}:{})},502);
       }
       if(!upstream.ok||body?.status!=='success')return response({error:'provider',providerStage:'response',providerHttp:upstream.status},502);

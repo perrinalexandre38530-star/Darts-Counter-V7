@@ -15,6 +15,8 @@ import "../styles/mss-scoring-palette.css";
 import { MssGuidedConfigNav, MssParticipantTypeChoice } from "../components/config/MssGuidedConfigNav";
 import { MssConfigFact, MssInputMethodChoice } from "../components/config/MssPremiumConfig";
 import MssMatchFormatPanel, { MssStartOrderSection } from "../components/config/MssMatchFormatPanel";
+import X01DoublesOrderSection, { doublesFormationLabel, doublesLeaderLabel, doublesStartLabel } from "../components/config/X01DoublesOrderSection";
+import { DEFAULT_DOUBLES_SETUP, isDoublesRoster } from "../lib/x01v3/x01DoublesOrder";
 import MssGuidedAudioPanel from "../components/config/MssGuidedAudioPanel";
 import DartsRelatedModesPanel from "../components/DartsRelatedModesPanel";
 import { dartsFamilyGameNavigation } from "../games/dartsGameFamilies";
@@ -2605,6 +2607,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
   const [legVictoryTarget, setLegVictoryTarget] = React.useState<number>(3);
   const [showProFormats, setShowProFormats] = React.useState<boolean>(false);
   const [serveMode, setServeMode] = React.useState<ServiceModeV3>("alternate");
+  const [doublesSetup, setDoublesSetup] = React.useState({...DEFAULT_DOUBLES_SETUP});
   React.useEffect(() => { onStartOrderModeChange?.(serveMode); }, [serveMode, onStartOrderModeChange]);
   const [matchMode, setMatchMode] = React.useState<MatchModeV3>("solo");
   const [multiFinishMode, setMultiFinishMode] = React.useState<MultiFinishModeV3>("stop_on_first");
@@ -3253,8 +3256,12 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
     return used.size;
   }, [selectedIds, teamAssignments]);
 
+  // Bull composition selects four individuals; no provisional manual assignments required.
+  const bullPoolMode = participantMode==="teams" && teamFormatCount===2 && teamFormatSize===2 && doublesSetup.doublesFormation!=="configured";
+  const bullPoolIds = selectedIds.filter(id=>humanProfiles.some(p=>p.id===id));
   // ---- conditions pour pouvoir démarrer ----
   const canStart = React.useMemo(() => {
+    if (bullPoolMode) return bullPoolIds.length===4 && new Set(bullPoolIds).size===4;
     if (configViewMode === "guided" && participantMode === "teams") {
       const selectedTeams = teamsSourceMode === "saved" || teamsSourceMode === "auto"
         ? selectedSavedTeams.map((team: any) => {
@@ -3283,7 +3290,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
     if (matchMode === "solo") return totalPlayers === 2;
     if (matchMode === "multi") return totalPlayers >= 2;
     return totalPlayers >= 4; // équipes manuelles legacy
-  }, [configViewMode, participantMode, totalPlayers, matchMode, teamsSourceMode, selectedSavedTeamsCount, savedTeamPlayerIds.length, selectedBotTeamsCount, manualAssignedTeamsCount, teamFormatCount, teamFormatSize, selectedSavedTeams, selectedBotTeams, savedTeamMemberSelections, teamProfiles, selectedIds, teamAssignments]);
+  }, [bullPoolMode,bullPoolIds.join("|"), configViewMode, participantMode, totalPlayers, matchMode, teamsSourceMode, selectedSavedTeamsCount, savedTeamPlayerIds.length, selectedBotTeamsCount, manualAssignedTeamsCount, teamFormatCount, teamFormatSize, selectedSavedTeams, selectedBotTeams, savedTeamMemberSelections, teamProfiles, selectedIds, teamAssignments]);
 
   const guidedSteps = React.useMemo(() => (
     participantMode === "teams"
@@ -3707,6 +3714,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
           setSelectedStoredTeamIds([]);
           setSelectedBotTeamIds([]);
           setSavedTeamMemberSelections({});
+          setDoublesSetup({...DEFAULT_DOUBLES_SETUP});
           matched.forEach((team: any) => addStoredTeamSelection(String(team.id), (team.playerIds || []).map(String)));
           setParticipantMode("teams");
           setMatchMode("teams");
@@ -3795,15 +3803,23 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
           setLegVictoryMode(victory.mode);
           setLegVictoryTarget(target);
           setLegsPerSet(totalCountFromSelection(victory.mode, target));
-          await awenaVoiceSpeak(`${victory.mode === "first_to" ? `Premier à ${target}` : `Best Of ${target}`} legs. Pour l'ordre de départ, veux-tu alterné ou aléatoire ?`, "serve");
+          await awenaVoiceSpeak(`${victory.mode === "first_to" ? `Premier à ${target}` : `Best Of ${target}`} legs. Pour l’ordre de départ, ${participantMode==="teams"&&teamFormatCount===2&&teamFormatSize===2 ? "veux-tu décider à la bulle, garder l’ordre actuel, ou choisir au hasard ?" : "veux-tu alterné ou aléatoire ?"}`, "serve");
           return;
         }
 
         if (awenaVoiceStep === "serve") {
-          if (/\b(aleatoire|random|hasard)\b/.test(text)) setServeMode("random");
-          else if (/\b(alterne|alterne|alternance|tour a tour)\b/.test(text)) setServeMode("alternate");
-          else {
-            await awenaVoiceSpeak("Dis alterné, ou aléatoire.");
+          const isVoiceDouble = participantMode==="teams" && teamFormatCount===2 && teamFormatSize===2;
+          if (/\b(aleatoire|random|hasard)\b/.test(text)) {
+            setServeMode("random");
+            if(isVoiceDouble) setDoublesSetup({...DEFAULT_DOUBLES_SETUP,doublesLeaderMode:"random",doublesStartMode:"random"});
+          } else if (/\b(alterne|alternance|tour a tour|ordre actuel|actuel)\b/.test(text)) {
+            setServeMode("alternate");
+            if(isVoiceDouble) setDoublesSetup({...DEFAULT_DOUBLES_SETUP,doublesLeaderMode:"configured",doublesStartMode:"configured"});
+          } else if(isVoiceDouble && /\b(bull|bulle)\b/.test(text)) {
+            setServeMode("alternate");
+            setDoublesSetup({...DEFAULT_DOUBLES_SETUP});
+          } else {
+            await awenaVoiceSpeak(isVoiceDouble?"Dis bulle, ordre actuel, ou aléatoire.":"Dis alterné, ou aléatoire.");
             return;
           }
           setGuidedStep(7);
@@ -3879,7 +3895,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
             ? `${selectedSavedTeamsCount || selectedStoredTeamIds.length} équipes`
             : (selectedParticipantProfiles || []).map((p: any) => p?.name).filter(Boolean).join(", ") || `${selectedIds.length} joueurs`;
           const formatLabel = formatSummaryLabel(matchVictoryMode, setVictoryTarget, setsToWin, legVictoryMode, legVictoryTarget, legsPerSet);
-          await awenaVoiceSpeak(`Récapitulatif. ${playerLabel}. Départ ${startScore}. ${inMode} in, ${outMode} out. Format ${formatLabel}. Ordre ${serveMode === "alternate" ? "alterné" : serveMode === "random" ? "aléatoire" : serveMode === "bull" ? "bull" : "manuel"}. Saisie ${scoreInputMethod}. Sons arcade ${arcadeEnabled ? "activés" : "désactivés"}, bruitages ${hitEnabled ? "activés" : "désactivés"}, voix de partie ${voiceEnabled ? "activée" : "désactivée"}. Comptage externe ${externalScoringEnabled ? "activé" : "désactivé"}. Si tout est correct, dis oui lance la partie. Sinon, dis recommence ou annule.`, "confirm");
+          await awenaVoiceSpeak(`Récapitulatif. ${playerLabel}. Départ ${startScore}. ${inMode} in, ${outMode} out. Format ${formatLabel}. Ordre ${participantMode==="teams"&&teamFormatCount===2&&teamFormatSize===2 ? `ouvreurs : ${doublesLeaderLabel(doublesSetup.doublesLeaderMode)}, première équipe : ${doublesStartLabel(doublesSetup.doublesStartMode)} puis alternance` : serveMode === "alternate" ? "alterné" : serveMode === "random" ? "aléatoire" : serveMode === "bull" ? "bull" : "manuel"}. Saisie ${scoreInputMethod}. Sons arcade ${arcadeEnabled ? "activés" : "désactivés"}, bruitages ${hitEnabled ? "activés" : "désactivés"}, voix de partie ${voiceEnabled ? "activée" : "désactivée"}. Comptage externe ${externalScoringEnabled ? "activé" : "désactivé"}. Si tout est correct, dis oui lance la partie. Sinon, dis recommence ou annule.`, "confirm");
           return;
         }
 
@@ -3908,13 +3924,14 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
     activeProfileId, humanProfiles, botProfiles, storedDartsTeams, selectedStoredTeamIds.length,
     selectedSavedTeamsCount, selectedParticipantProfiles, selectedIds.length, participantMode,
     matchVictoryMode, setVictoryTarget, setsToWin, legVictoryMode, legVictoryTarget, legsPerSet,
-    startScore, inMode, outMode, serveMode, scoreInputMethod, arcadeEnabled, hitEnabled, voiceEnabled,
+    startScore, inMode, outMode, serveMode, doublesSetup, teamFormatCount, teamFormatSize, scoreInputMethod, arcadeEnabled, hitEnabled, voiceEnabled,
     externalScoringEnabled, awena,
   ]);
 
   // ---- validation & lancement ----
   function handleStart() {
     if (!canStart) {
+      if (bullPoolMode) { alert("Sélectionne exactement quatre joueurs pour la composition à la bulle."); return; }
       if (configViewMode === "guided" && participantMode === "teams") {
         alert(`Compose exactement ${teamFormatCount} équipes de ${teamFormatSize} membres distincts avant de lancer.`);
         return;
@@ -3955,12 +3972,15 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
 
     let teams: null | Array<any> = null;
 
-    if (participantMode === "teams" || matchMode === "teams") {
+    if (bullPoolMode) {
+      teams = [{id:"gold",name:TEAM_LABELS.gold,color:TEAM_COLORS.gold,logoDataUrl:teamGoldLogo,players:bullPoolIds.slice(0,2)},
+        {id:"pink",name:TEAM_LABELS.pink,color:TEAM_COLORS.pink,logoDataUrl:teamPinkLogo,players:bullPoolIds.slice(2,4)}];
+    } else if (participantMode === "teams" || matchMode === "teams") {
       teams = teamsSourceMode === "saved" || teamsSourceMode === "auto" ? validateSavedTeams() : validateTeams();
       if (!teams) return;
     }
 
-    const effectivePlayerIds =
+    const effectivePlayerIds = bullPoolMode ? bullPoolIds :
       participantMode === "teams" && (teamsSourceMode === "saved" || teamsSourceMode === "auto")
         ? savedTeamPlayerIds
         : participantMode === "teams" && teamsSourceMode === "manual" && selectedBotTeams.length > 0
@@ -4039,7 +4059,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
       // `matchMode` reste un champ UI/backward-compat ("solo" | "multi" | "teams")
       gameMode: participantMode === "teams" || matchMode === "teams" ? "teams" : matchMode === "multi" ? "multi" : "solo",
       matchMode: participantMode === "teams" ? "teams" : matchMode,
-      teamsSourceMode: participantMode === "teams" || matchMode === "teams" ? teamsSourceMode : undefined,
+      teamsSourceMode: bullPoolMode ? "manual" : participantMode === "teams" || matchMode === "teams" ? teamsSourceMode : undefined,
       // MULTI / FFA : choix utilisateur après le premier joueur fini
       multiFinishMode: matchMode === "multi" ? multiFinishMode : "stop_on_first",
       players,
@@ -4067,6 +4087,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
     };
 
     if ((participantMode === "teams" || matchMode === "teams") && teams) baseCfg.teams = teams;
+    if (isDoublesRoster(baseCfg)) Object.assign(baseCfg,{doublesOrderVersion:1,...doublesSetup,serveMode:"alternate"});
 
     try {
       try {
@@ -4110,6 +4131,8 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
     });
     return groups;
   }, [teamsSourceMode, selectedIds, teamAssignments, teamFormatCount, selectedStoredTeams, selectedBotTeams, savedTeamMemberSelections, teamProfiles]);
+
+  const isDoublesUI = bullPoolMode || participantMode==="teams" && (configViewMode==="guided" ? teamFormatCount===2 && teamFormatSize===2 : premiumSelectedTeamCards.length===2 && premiumSelectedTeamCards.every((t:any)=>t.ids.length===2) || premiumSelectedTeamCards.length===0 && teamFormatCount===2 && teamFormatSize===2);
 
   function premiumOpenTeamTab(tab: "manual" | "saved" | "auto" | "bots") {
     setPremiumTeamTab(tab);
@@ -4269,16 +4292,17 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
           {([[2,2],[2,3],[2,4],[3,2],[4,2]] as const).map(([count,size]) => <PillButton key={`${count}x${size}`} label={`${count}×${size}`} active={teamFormatCount === count && teamFormatSize === size} primary={primary} primarySoft={primarySoft} compact onClick={() => { setTeamFormatCount(count); setTeamFormatSize(size); }} />)}
         </div>}
       </div>}
+      {group && teamFormatCount===2 && teamFormatSize===2 && <div style={{marginBottom:14}}><X01DoublesOrderSection accent={primary} value={doublesSetup} onChange={setDoublesSetup} formationOnly/></div>}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 9, marginBottom: 10 }}>
-        <h3 style={{ fontSize: 13, letterSpacing: .7, color: primary, textTransform: "uppercase", margin: 0, fontWeight: 950 }}>{group ? "CHOIX ÉQUIPES" : "CHOIX JOUEURS"}</h3>
-        <span style={{ fontSize: 11, color: "#9da6c8", fontWeight: 800 }}>{group ? `${summaryCards.length}/${teamFormatCount} équipes` : `${selectedIds.length} joueurs/bots`}</span>
+        <h3 style={{ fontSize: 13, letterSpacing: .7, color: primary, textTransform: "uppercase", margin: 0, fontWeight: 950 }}>{group && !bullPoolMode ? "CHOIX ÉQUIPES" : "CHOIX JOUEURS"}</h3>
+        <span style={{ fontSize: 11, color: "#9da6c8", fontWeight: 800 }}>{bullPoolMode ? `${bullPoolIds.length}/4 joueurs` : group ? `${summaryCards.length}/${teamFormatCount} équipes` : `${selectedIds.length} joueurs/bots`}</span>
       </div>
       <div style={{ display: "flex", justifyContent: "center", gap: 9, alignItems: "center", flexWrap: "wrap", marginBottom: 13 }}>
-        {group ? <>
+        {group && !bullPoolMode ? <>
           {tabIcons.map((tab) => <MssSelectorIconButton key={tab.id} icon={tab.icon as any} label={tab.label} accent={primary}
             active={premiumTeamsOpen && premiumTeamTab === tab.id} onClick={() => premiumOpenTeamTab(tab.id)} />)}
         </> : <>
-          <PlayerPagedSelector usageMode="x01" profiles={preferredHumanProfiles} selectedIds={selectedIds}
+          <PlayerPagedSelector usageMode="x01" profiles={preferredHumanProfiles} selectedIds={bullPoolMode?bullPoolIds:selectedIds}
             onToggle={togglePlayer} onAfterToggle={openDartSetPickerAfterPlayerSelection} accent={primary} pageSize={9}
             modalTitle="CHOISIR DES JOUEURS" showSelectedSummary={false} showListButton={true}
             modalHeaderExtra={<MssSelectorIconButton icon="plus" label="Créer un joueur ou un bot CPU" accent={primary} onClick={() => setPremiumCreateMenu(true)} />}
@@ -4286,12 +4310,12 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
               onChange={(id) => handleChangePlayerDartSet(p.id, id)} compact allProfiles={humanProfiles}
               autoOpenToken={autoDartSetPicker?.profileId === String(p.id) ? autoDartSetPicker.seq : null} />}
             onClose={() => setAutoDartSetPicker(null)} />
-          <div style={{ width: 45, flex: "0 0 45px" }}><BotPagedSelector bots={botProfiles} selectedIds={selectedIds} onToggle={togglePlayer}
-            accent={primary} pageSize={4} label="BOTS IA" showCheckbox={false} showSelectedSummary={false} hideCompactSelectedSummary/></div>
+          {!bullPoolMode && <div style={{ width: 45, flex: "0 0 45px" }}><BotPagedSelector bots={botProfiles} selectedIds={selectedIds} onToggle={togglePlayer}
+            accent={primary} pageSize={4} label="BOTS IA" showCheckbox={false} showSelectedSummary={false} hideCompactSelectedSummary/></div>}
         </>}
         <MssSelectorIconButton icon="plus" label={group ? "Créer joueur, bot ou équipe" : "Créer joueur ou bot"} accent={primary} onClick={() => setPremiumCreateMenu(true)}/>
       </div>
-      {group ? <div style={{ border: `1px solid ${primary}55`, borderRadius: 16, padding: 9, background: "rgba(255,255,255,.027)" }}>
+      {group && !bullPoolMode ? <div style={{ border: `1px solid ${primary}55`, borderRadius: 16, padding: 9, background: "rgba(255,255,255,.027)" }}>
         <div style={{ color: primary, fontSize: 11, fontWeight: 950, letterSpacing: .65, margin: "0 0 8px" }}>ÉQUIPES SÉLECTIONNÉES</div>
         {summaryCards.length ? <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 9 }}>
           {summaryCards.map((item: any) => <article key={item.id} style={{ borderRadius: 14, border: `1px solid ${primary}44`, background: "rgba(255,255,255,.025)", padding: "10px 5px", minWidth: 0, display: "grid", justifyItems: "center", gap: 6 }}>
@@ -4307,10 +4331,10 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
             </div>
           </article>)}
         </div> : <div style={{ textAlign: "center", fontSize: 12, color: "#9ca5bb", padding: 13 }}>Choisis les équipes avec les icônes ci-dessus.</div>}
-      </div> : <SelectedParticipantsCompactBlock items={selectedParticipantProfiles} accent={primary} onRemove={togglePlayer}
+      </div> : <SelectedParticipantsCompactBlock items={bullPoolMode?selectedParticipantProfiles.filter(entry=>bullPoolIds.includes(entry.id)):selectedParticipantProfiles} accent={primary} onRemove={togglePlayer}
         playerDartSets={playerDartSets} onDartSetChange={handleChangePlayerDartSet} allProfiles={humanProfiles} />}
 
-      {group && premiumTeamsOpen && <div role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setPremiumTeamsOpen(false); }}
+      {group && !bullPoolMode && premiumTeamsOpen && <div role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setPremiumTeamsOpen(false); }}
         style={{ position: "fixed", inset: 0, zIndex: 9970, background: "rgba(0,0,0,.79)", padding: 12, display: "grid", placeItems: "center" }}>
         <div role="dialog" aria-modal="true" aria-label="CHOIX ÉQUIPES" style={{ width: "min(620px,100%)", boxSizing: "border-box", maxHeight: "89dvh", overflowY: "auto", background: "#090d1b", borderRadius: 18, border: `1px solid ${primary}77`, padding: 13, boxShadow: "0 18px 60px #000" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
@@ -4741,7 +4765,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
 
             {guidedStep === 4 && (
               <section data-mss-guide-section="x01-start-order" style={{ background: cardBg, borderRadius: 18, padding: 14, marginBottom: 14, border: "1px solid rgba(255,255,255,0.05)", boxShadow: "0 16px 40px rgba(0,0,0,0.55)" }}>
-                <MssStartOrderSection accent={primary} value={serveMode} onChange={setServeMode} />
+                {isDoublesUI ? <X01DoublesOrderSection accent={primary} value={doublesSetup} onChange={setDoublesSetup}/> : <MssStartOrderSection accent={primary} value={serveMode} onChange={setServeMode} />}
               </section>
             )}
 
@@ -5007,7 +5031,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
                   <div style={{ display: "grid", gap: 2, minWidth: 0 }}>
                     <strong style={{ fontSize: 14, fontWeight: 1000, letterSpacing: .65, color: primary }}>FICHE DE PARTIE</strong>
                     <span style={{ color: "#afb8cb", fontSize: 11 }}>
-                      {participantMode === "teams"
+                      {bullPoolMode ? `${bullPoolIds.length}/4 joueurs · équipes à la bulle` : participantMode === "teams"
                         ? `${premiumSelectedTeamCards.length} équipes · ${teamFormatSize} membres / équipe`
                         : `${selectedParticipantProfiles.length} profils · ${matchMode === "multi" ? "Multi" : "Duel"}`}
                     </span>
@@ -5019,10 +5043,10 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
 
                 <div style={{ borderTop: "1px solid rgba(255,255,255,.09)", paddingTop: 9 }}>
                   <div style={{ fontWeight: 950, fontSize: 11, letterSpacing: .9, color: primary, textTransform: "uppercase", marginBottom: 7 }}>
-                    {participantMode === "teams" ? "ÉQUIPES EN JEU" : "JOUEURS EN JEU"}
+                    {participantMode === "teams" && !bullPoolMode ? "ÉQUIPES EN JEU" : "JOUEURS EN JEU"}
                   </div>
                   <div style={{ display: "grid", gap: 5 }}>
-                    {participantMode === "teams" ? premiumSelectedTeamCards.map((group: any, index: number) => (
+                    {participantMode === "teams" && !bullPoolMode ? premiumSelectedTeamCards.map((group: any, index: number) => (
                       <div key={`${group.id}-${index}`} style={{ display: "flex", alignItems: "center", gap: 9, padding: "6px 8px", borderRadius: 10, minWidth: 0, background: "rgba(255,255,255,.025)", borderLeft: `2px solid ${primary}` }}>
                         <div style={{ width: 40, height: 40, borderRadius: 12, overflow: "hidden", border: `1px solid ${primary}55`, background: "rgba(255,255,255,.05)", display: "grid", placeItems: "center", flex: "0 0 40px" }}>
                           {group.logo ? <img src={group.logo} alt={group.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ color: primary, fontWeight: 900 }}>{String(group.name || "Équipe").slice(0, 1).toUpperCase()}</span>}
@@ -5043,7 +5067,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
                       </div>
                     )) : (
                       <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 6 }}>
-                        {selectedParticipantProfiles.map((entry: any) => {
+                        {(bullPoolMode?selectedParticipantProfiles.filter(entry=>bullPoolIds.includes(entry.id)):selectedParticipantProfiles).map((entry: any) => {
                           const profile = entry?.profile || {};
                           const avatar = profile?.avatarDataUrl || profile?.avatarUrl || profile?.avatar || null;
                           const name = entry?.name || profile?.name || "Joueur";
@@ -5068,7 +5092,8 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
                     <MssConfigFact label="Participants" value={guidedSelectionLabel} />
                     <MssConfigFact label="Score" value={`${startScore} · ${inMode.toUpperCase()} IN · ${outMode.toUpperCase()} OUT`} />
                     <MssConfigFact label="Format" value={formatSummaryLabel(matchVictoryMode, setVictoryTarget, setsToWin, legVictoryMode, legVictoryTarget, legsPerSet)} />
-                    <MssConfigFact label="Ordre" value={{ alternate: "Alterné", random: "Aléatoire", manual: "Manuel", bull: "Bull" }[serveMode]} />
+                    <MssConfigFact label="Ordre" value={isDoublesUI?doublesStartLabel(doublesSetup.doublesStartMode):{ alternate: "Alterné", random: "Aléatoire", manual: "Manuel", bull: "Bull" }[serveMode]} />
+                    {isDoublesUI && <><MssConfigFact label="Composition" value={doublesFormationLabel(doublesSetup.doublesFormation)}/><MssConfigFact label="Ouvreurs" value={doublesLeaderLabel(doublesSetup.doublesLeaderMode)}/></>}
                     <MssConfigFact label="Voix" value={selectedVoiceOption?.label || "Défaut"} />
                   </div>
                 </div>
@@ -5217,6 +5242,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
 
           {/* ✅ SERVICE / ORDRE DE DÉPART (intégré dans Paramètres de base) */}
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+            {isDoublesUI ? <X01DoublesOrderSection accent={primary} value={doublesSetup} onChange={setDoublesSetup}/> : <>
             <div
               style={{
                 fontSize: 12,
@@ -5252,6 +5278,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
             </div>
           </div>
 
+          </>}
           {/* Le mode Duel / Multi / Équipes est défini uniquement dans le bloc Participants MSS. */}
 
           {matchMode === "multi" && (

@@ -13,6 +13,7 @@
 // =============================================================
 
 import * as React from "react";
+import { fixedDoublesThrowOrder, usesFixedDoublesOrder } from "../lib/x01v3/x01DoublesOrder";
 import { useDevMode } from "../contexts/DevModeContext";
 
 import type {
@@ -26,7 +27,6 @@ import type {
 import {
   startNewVisitV3,
   applyDartToCurrentPlayerV3,
-  hasX01EntryGate,
   isMultiContinueMode, // 👈 helper MULTI "continuer" (FF)
 } from "../lib/x01v3/x01LogicV3";
 
@@ -167,7 +167,7 @@ function normalizeConfigV3(input: X01ConfigV3): X01ConfigV3 {
   return { ...input, gameMode } as any;
 }
 
-function createInitialMatchState(config: X01ConfigV3): X01MatchStateV3 {
+export function createInitialMatchState(config: X01ConfigV3): X01MatchStateV3 {
   const cfg = normalizeConfigV3(config);
   const scores: Record<string, number> = {};
   const legsWon: Record<string, number> = {};
@@ -207,6 +207,8 @@ const teamSetsWon: Record<string, number> | undefined =
     status: "playing",
   };
 
+  (state as any)._baseThrowOrder = [...throwOrder];
+  (state as any)._globalLegIndex = 0;
   (state as any).lastLegWinnerId = null;
   (state as any).lastWinnerId = null;
   (state as any).lastWinningPlayerId = null;
@@ -442,7 +444,59 @@ type X01ReplayHistoryDart = {
   v: number;
   m: number;
   p?: X01PlayerId | string | null;
+  setNo?: number;
+  legInSet?: number;
+  ts?: number;
+  [key: string]: any;
 };
+
+type ReplayCursor = { currentSet: number; currentLeg: number; status?: string; baseThrowOrder?: X01PlayerId[]; scores?: Record<string, number>; legsWon?: Record<string, number>; setsWon?: Record<string, number>; teamLegsWon?: Record<string, number>; teamSetsWon?: Record<string, number>; activePlayer?: string };
+type ReplayOptions = { matchId?: string; throwOrder?: X01PlayerId[]; target?: ReplayCursor };
+type ReplayResult = {
+  newState: X01MatchStateV3;
+  newLiveStats: Record<X01PlayerId, X01StatsLiveV3>;
+  legBase: Record<X01PlayerId, X01StatsLiveV3>;
+};
+
+function replayDart(d: any, state?: X01MatchStateV3): X01ReplayHistoryDart {
+  return {
+    ...d,
+    v: Number(d.segment ?? d.v ?? 0),
+    m: Number(d.multiplier ?? d.mult ?? d.m ?? 1),
+    p: d.playerId ?? d.pid ?? d.profileId ?? d.p ?? state?.activePlayer ?? null,
+    setNo: d.setNo ?? d.currentSet ?? d.setIndex ?? state?.currentSet,
+    legInSet: d.legInSet ?? d.currentLeg ?? state?.currentLeg,
+  };
+}
+
+function sameLeg(a: ReplayCursor, b: ReplayCursor): boolean {
+  return a.currentSet === b.currentSet && a.currentLeg === b.currentLeg;
+}
+function replayError(code: string, index: number, state: X01MatchStateV3): Error {
+  return new Error(`X01_${code} | dart=${index} | set=${state.currentSet} | leg=${state.currentLeg} | status=${state.status}`);
+}
+function replayLegOf(d: X01ReplayHistoryDart): ReplayCursor | null {
+  const currentSet = Number(d.setNo);
+  const currentLeg = Number(d.legInSet);
+  return Number.isInteger(currentSet) && currentSet > 0 && Number.isInteger(currentLeg) && currentLeg > 0
+    ? { currentSet, currentLeg } : null;
+}
+function sameCounterMap(a: any, b: any): boolean {
+  return [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].every(k => Number(a?.[k] ?? 0) === Number(b?.[k] ?? 0));
+}
+
+export function assertUndoCandidate(before: X01MatchStateV3, after: X01MatchStateV3): void {
+  if (!sameLeg(before, after) || after.matchId !== before.matchId || after.status !== "playing") {
+    throw replayError("UNDO_INVALID_CURSOR", -1, after);
+  }
+  // With a playing leg, deleting a visit must not change any won leg/set.
+  // A checkout may be reopened only while still on that exact completed leg.
+  if (before.status === "playing" && (
+    !sameCounterMap(before.legsWon, after.legsWon) || !sameCounterMap(before.setsWon, after.setsWon) ||
+    !sameCounterMap(before.teamLegsWon, after.teamLegsWon) || !sameCounterMap(before.teamSetsWon, after.teamSetsWon)
+  )) throw replayError("UNDO_CHANGED_CLOSED_RESULTS", -1, after);
+}
+
 
 function normalizeReplayThrowOrder(
   config: X01ConfigV3,
@@ -458,7 +512,11 @@ function normalizeReplayThrowOrder(
     target.push(pid as X01PlayerId);
   };
 
-  (darts || []).forEach((d: any) => pushUnique(firstReplayOrder, d?.p));
+  for (const d of darts || []) {
+    const leg = replayLegOf(d);
+    if (leg && (leg.currentSet !== 1 || leg.currentLeg !== 1)) break;
+    pushUnique(firstReplayOrder, d.p);
+  }
 
   const preferred = (preferredOrder || []).filter((id: any) => validIds.has(String(id))) as X01PlayerId[];
   const preferredMatchesReplay =
@@ -519,262 +577,69 @@ function forceReplayActivePlayer(
   refreshRebuildVisitCheckoutSuggestion(config, state);
 }
 
-function rebuildMatchFromHistory(
+// Replay uses exactly the same reducer as live play. It must not stop at leg 1.
+export function rebuildMatchFromHistory(
   config: X01ConfigV3,
   darts: X01ReplayHistoryDart[],
-  opts?: { matchId?: string; throwOrder?: X01PlayerId[] }
-): {
-  newState: X01MatchStateV3;
-  newLiveStats: Record<X01PlayerId, X01StatsLiveV3>;
-} {
+  opts?: ReplayOptions
+): ReplayResult {
   let m = createInitialMatchState(config);
-
-  const replayThrowOrder = normalizeReplayThrowOrder(config, darts, opts?.throwOrder);
-  if (replayThrowOrder.length) {
-    m.throwOrder = replayThrowOrder as any;
-    m.activePlayer = replayThrowOrder[0] as any;
+  const order = fixedDoublesThrowOrder(config, 0) ?? normalizeReplayThrowOrder(config, darts, opts?.throwOrder);
+  if (order.length) {
+    m.throwOrder = order;
+    (m as any)._baseThrowOrder = [...order];
+    m.activePlayer = order[0];
     startNewVisitV3(m);
     refreshRebuildVisitCheckoutSuggestion(config, m);
   }
+  if (opts?.matchId) m.matchId = opts.matchId;
 
-  // on conserve le même matchId pour l'historique
-  if (opts?.matchId) {
-    (m as any).matchId = opts.matchId;
+  let live: Record<X01PlayerId, X01StatsLiveV3> = {} as any;
+  for (const p of config.players) live[p.id] = createEmptyLiveStatsV3();
+  let legBase = structuredClone(live);
+  let closedVisit: { p: string; ts?: number; leg: ReplayCursor } | null = null;
+  const advance = (index: number) => {
+    if (m.status !== "leg_end" && m.status !== "set_end") throw replayError("REPLAY_ILLEGAL_TRANSITION", index, m);
+    const previous = m;
+    m = goToNextLeg(m, config);
+    if (sameLeg(previous, m)) throw replayError("REPLAY_STALLED_TRANSITION", index, m);
+    legBase = structuredClone(live);
+    closedVisit = null;
+  };
+
+  for (let i = 0; i < darts.length; i++) {
+    const d = darts[i];
+    const expected = replayLegOf(d);
+    const pid = String(d.p || "");
+    // Legacy raw logs may contain padding after an early checkout/BUST. It was
+    // recorded by the UI before the reducer finished. Do not start a phantom visit.
+    if (closedVisit && d.ts != null && closedVisit.ts === d.ts &&
+        pid === closedVisit.p && (!expected || sameLeg(expected, closedVisit.leg))) continue;
+    if (m.status !== "playing") {
+      if (expected && sameLeg(expected, m)) throw replayError("REPLAY_DART_AFTER_CHECKOUT", i, m);
+      advance(i);
+    }
+    if (expected && !sameLeg(expected, m)) throw replayError("REPLAY_LEG_MISMATCH", i, m);
+    if (pid && !config.players.some(p => String(p.id) === pid)) throw replayError("REPLAY_UNKNOWN_PLAYER", i, m);
+    if (pid && usesFixedDoublesOrder(config) && pid !== m.activePlayer) throw replayError("DOUBLES_PLAYER_ORDER_MISMATCH", i, m);
+    if (pid && pid !== m.activePlayer && (m.visit?.darts.length ?? 0) > 0) throw replayError("REPLAY_PARTIAL_VISIT_PLAYER_CHANGED", i, m);
+    if (!Number.isInteger(d.v) || (d.v !== 25 && (d.v < 0 || d.v > 20)) ||
+        ![0, 1, 2, 3].includes(d.m) || (d.v === 25 && d.m > 2)) throw replayError("REPLAY_INVALID_DART", i, m);
+    const before = m;
+    const applied = applyDartWithFlow(config, m, live, {
+      ...d, segment: d.v, multiplier: d.m, playerId: pid || undefined,
+    } as X01DartInputV3);
+    m = applied.state;
+    live = applied.liveStats;
+    if (m.status !== "playing" || String(m.activePlayer) !== (pid || String(before.activePlayer)) || m.visit?.darts.length === 0) {
+      closedVisit = { p: pid || String(before.activePlayer), ts: d.ts, leg: before };
+    } else closedVisit = null;
   }
-
-  const live: Record<X01PlayerId, X01StatsLiveV3> = {} as any;
-  for (const p of config.players) {
-    live[p.id] = createEmptyLiveStatsV3();
-  }
-
-  for (const d of darts) {
-    if (m.status !== "playing") break;
-
-    if (!m.visit) startNewVisitV3(m);
-
-    const explicitPlayerId = String((d as any).p || "").trim() as X01PlayerId;
-    if (explicitPlayerId) {
-      forceReplayActivePlayer(config, m, explicitPlayerId);
-    }
-
-    const input: X01DartInputV3 = {
-      segment: d.v,
-      multiplier: d.m,
-      playerId: explicitPlayerId || undefined,
-      pid: explicitPlayerId || undefined,
-      profileId: explicitPlayerId || undefined,
-    } as X01DartInputV3;
-
-    ensureMultiActivePlayerIsPlayable(config, m);
-
-    const result = applyDartToCurrentPlayerV3(config, m, input);
-    const visit = m.visit!;
-    const pid = m.activePlayer;
-
-    const visitEnded =
-      result.bust || visit.dartsLeft === 0 || result.scoreAfter === 0;
-
-    if (!visitEnded) {
-      // checkout adaptatif tant que la visite continue
-      if (!result.bust && visit.dartsLeft > 0 && result.scoreAfter > 1) {
-        visit.checkoutSuggestion = (() => {
-  const raw = extAdaptCheckoutSuggestion({
-score: visit.currentScore,
-          dartsLeft: visit.dartsLeft,
-          outMode: config.outMode,
-  });
-  return filterCheckoutSuggestions(raw, config.outMode);
-})()
-      } else {
-        visit.checkoutSuggestion = null;
-      }
-      continue;
-    }
-
-    // -------- FIN DE VISITE (stats uniques) --------
-    const dartsArr = (visit as any).dartsThrown
-      ? (visit as any).dartsThrown.map((dd: any) => ({
-          v: dd.value,
-          m: dd.mult,
-        }))
-      : (visit.darts || []).map((dd) => ({
-          v: dd.segment,
-          m: dd.multiplier,
-        }));
-
-    const isCheckout = !result.bust && result.scoreAfter === 0;
-
-    const base = live[pid] ?? createEmptyLiveStatsV3();
-    const stPlayer: X01StatsLiveV3 = structuredClone(
-      base
-    ) as X01StatsLiveV3;
-
-    // Stats live "classiques"
-    applyVisitToLiveStatsV3(stPlayer, visit as any, result.bust, isCheckout, config.outMode);
-
-    // Patch étendu : hits/miss/bust/segments + power scoring
-    ensureExtendedStatsFor(stPlayer);
-    // applyVisitToLiveStatsV3 enregistre déjà la volée, les hits, le bust,
-    // scorePerVisit et les tranches 60+/100+/140+/180. Ne pas doubler ici.
-    finalizeStatsFor(stPlayer);
-
-    live[pid] = stPlayer;
-    (m as any).liveStatsByPlayer = live;
-
-    // ======================================================
-    // MULTI FFA "continuer le classement" pendant un REBUILD
-    // Même règle que le live : uniquement si multiFinishMode === "continue_ranking".
-    // Sinon, stop_on_first doit tomber dans le flux classique leg/set/match_end.
-    // ======================================================
-    const isMultiFFARebuild =
-      isMultiContinueMode(config) && (config.players?.length ?? 0) > 2;
-
-    if (isMultiFFARebuild) {
-      let finishOrder: X01PlayerId[] =
-        ((m as any).finishOrder as X01PlayerId[]) || [];
-      if (!Array.isArray(finishOrder)) finishOrder = [];
-
-      if (isCheckout && !finishOrder.includes(pid)) {
-        finishOrder.push(pid);
-      }
-
-      (m as any).finishOrder = finishOrder;
-
-      const totalPlayers = config.players.length;
-      const finishedCount = finishOrder.length;
-      const shouldContinueLeg =
-        !isCheckout || finishedCount <= totalPlayers - 2;
-
-      if (shouldContinueLeg) {
-        const nextId = getNextPlayableMultiPlayer(config, m, pid);
-        if (nextId) {
-          m.activePlayer = nextId;
-        }
-        startNewVisitV3(m);
-        ensureMultiActivePlayerIsPlayable(config, m);
-        if (m.visit) {
-          m.visit.checkoutSuggestion = (() => {
-            const raw = extAdaptCheckoutSuggestion({
-              score: m.visit.currentScore,
-              dartsLeft: m.visit.dartsLeft,
-              outMode: config.outMode,
-            });
-            return filterCheckoutSuggestions(raw, config.outMode);
-          })();
-        }
-        m.status = "playing";
-        continue;
-      }
-
-      // L'avant-dernier joueur vient de finir : on termine immédiatement le match
-      // avec le classement FFA réel, sans passer par checkLegWinV3 qui prendrait
-      // le premier score à 0 dans l'ordre des joueurs au lieu de l'ordre d'arrivée.
-      if (finalizeMultiContinueMatch(config, m)) {
-        break;
-      }
-    }
-
-    // ---------- Fin de leg / set / match ----------
-    const legWinner = checkLegWinV3(config, m);
-    if (legWinner) {
-      // Agrégation des stats live -> summary.detailedByPlayer
-      const aggregated = buildAggregatedStats(
-        (m as any).liveStatsByPlayer as Record<X01PlayerId, X01StatsLiveV3>
-      );
-
-      const bestCheckoutByPlayer: Record<string, number> = {};
-      for (const pId of Object.keys(aggregated)) {
-        const bc = aggregated[pId].bestCheckout || 0;
-        if (bc > 0) bestCheckoutByPlayer[pId] = bc;
-      }
-
-      (m as any).summary = {
-        ...(m as any).summary,
-        detailedByPlayer: aggregated,
-        bestCheckoutByPlayer,
-      };
-
-      applyLegWinV3(config, m, legWinner);
-
-      if (legWinner.winnerPlayerId) {
-        (m as any).lastLegWinnerId = legWinner.winnerPlayerId;
-        (m as any).lastWinnerId = legWinner.winnerPlayerId;
-        (m as any).lastWinningPlayerId = legWinner.winnerPlayerId;
-      }
-
-      const setWinner = checkSetWinV3(config, m);
-      if (setWinner) {
-        applySetWinV3(config, m, setWinner);
-
-        if (checkMatchWinV3(config, m)) {
-          // ========= FIN DE MATCH =========
-          const rankings = [...config.players].map((p) => {
-            const pid2 = p.id as X01PlayerId;
-            const legs = m.legsWon[pid2] ?? 0;
-            const sets = m.setsWon[pid2] ?? 0;
-            return {
-              id: pid2,
-              name: p.name,
-              legsWon: legs,
-              setsWon: sets,
-              score: sets || legs || 0,
-            };
-          });
-
-          rankings.sort((a, b) => {
-            if (b.setsWon !== a.setsWon) return b.setsWon - a.setsWon;
-            if (b.legsWon !== a.legsWon) return b.legsWon - a.legsWon;
-            return 0;
-          });
-
-          const summaryAny: any = (m as any).summary || {};
-
-          (m as any).summary = {
-            ...summaryAny,
-            game: {
-              ...(summaryAny.game || {}),
-              mode: "x01",
-              ...x01ContextGameMeta(config),
-              legsPerSet: config.legsPerSet ?? null,
-              setsToWin: config.setsToWin ?? null,
-            },
-            rankings,
-            winnerName:
-              summaryAny.winnerName ??
-              (m as any).winnerName ??
-              (rankings[0]?.name ?? null),
-          };
-
-          m.status = "match_end";
-          break;
-        }
-
-        m.status = "set_end";
-      } else {
-        m.status = "leg_end";
-      }
-
-      // si leg_end / set_end, on arrête de rejouer (comme en live)
-      break;
-    }
-
-    // Joueur suivant
-    m.activePlayer = getNextPlayerV3(m);
-
-    startNewVisitV3(m);
-    if (m.visit) {
-      m.visit.checkoutSuggestion = (() => {
-  const raw = extAdaptCheckoutSuggestion({
-score: m.visit.currentScore,
-        dartsLeft: m.visit.dartsLeft,
-        outMode: config.outMode,
-  });
-  return filterCheckoutSuggestions(raw, config.outMode);
-})()
-    }
-  }
-
-  return { newState: m, newLiveStats: live };
+  // Removing the first visit of leg N leaves the previous checkout as the
+  // final dart. The target cursor tells us to open leg N, never roll back to N-1.
+  if (opts?.target && !sameLeg(opts.target, m)) advance(darts.length);
+  if (opts?.target && !sameLeg(opts.target, m)) throw replayError("REPLAY_TARGET_MISMATCH", darts.length, m);
+  return { newState: m, newLiveStats: live, legBase };
 }
 
 // -------------------------------------------------------------
@@ -1014,15 +879,14 @@ function finalizeMultiContinueMatch(
   return true;
 }
 
-function goToNextLeg(
+export function goToNextLeg(
   prev: X01MatchStateV3,
   config: X01ConfigV3
 ): X01MatchStateV3 {
+  if (prev.status !== "leg_end" && prev.status !== "set_end") return prev;
   const next: any = { ...prev };
 
   const startScore = (config as any).startScore ?? 501;
-  const legsPerSet = (config as any).legsPerSet ?? 1;
-  const setsToWin = (config as any).setsToWin ?? 1;
 
   const playerIds: X01PlayerId[] = (config.players ?? []).map(
     (p: any) => p.id as X01PlayerId
@@ -1045,7 +909,7 @@ function goToNextLeg(
 
   if (prev.status === "set_end") {
     // 👉 nouveau set
-    const nextSet = Math.min(curSet + 1, setsToWin);
+    const nextSet = curSet + 1;
     next.currentSet = nextSet;
     next.currentLeg = 1;
 
@@ -1061,9 +925,12 @@ function goToNextLeg(
         legsWonPrev[pid] && nextSet === curSet + 1 ? 0 : legsWonPrev[pid] ?? 0;
     }
     next.legsWon = legsWonNew;
+    if (prev.teamLegsWon) {
+      next.teamLegsWon = Object.fromEntries(Object.keys(prev.teamLegsWon).map(id => [id, 0]));
+    }
   } else {
     // 👉 manche suivante dans le même set
-    const nextLeg = Math.min(curLeg + 1, legsPerSet);
+    const nextLeg = curLeg + 1;
     next.currentSet = curSet;
     next.currentLeg = nextLeg;
   }
@@ -1094,11 +961,16 @@ function goToNextLeg(
     const n = baseOrder.length || 1;
 
     // index global du prochain départ (0-based)
-    const nextSetIdx = (next.currentSet ?? 1) - 1;
-    const nextLegIdx = (next.currentLeg ?? 1) - 1;
-    const globalLegIndex = nextSetIdx * legsPerSet + nextLegIdx;
+    // Count actual legs, not configured maximum legs per set.
+    const globalLegIndex = Number((prev as any)._globalLegIndex ?? 0) + 1;
+    next._globalLegIndex = globalLegIndex;
 
-    if (isAlternate || isRandom) {
+    const doublesOrder = fixedDoublesThrowOrder(config, globalLegIndex);
+    if (doublesOrder) {
+      next.throwOrder = doublesOrder;
+      next.activePlayer = doublesOrder[0];
+      next._baseThrowOrder = fixedDoublesThrowOrder(config, 0);
+    } else if (isAlternate || isRandom) {
       const starterOffset = ((globalLegIndex % n) + n) % n;
       next.throwOrder = baseOrder
         .slice(starterOffset)
@@ -1112,8 +984,9 @@ function goToNextLeg(
       next.activePlayer = (order && order.length ? order[0] : (prev as any).activePlayer) as any;
       (next as any)._baseThrowOrder = baseOrder;
     }
-  } catch {
-    // ignore
+  } catch (error) {
+    if (config.doublesOrderVersion === 1) throw error;
+    // Preserve legacy fallback only for unversioned games.
   }
 
   // Recrée une visite propre (currentScore cohérent avec next.scores)
@@ -1139,7 +1012,7 @@ score: (next as any).visit.currentScore,
 // Helper pur : appliquer 1 dart sur (state, liveStats)
 // -------------------------------------------------------------
 
-function applyDartWithFlow(
+export function applyDartWithFlow(
   config: X01ConfigV3,
   prevState: X01MatchStateV3,
   prevLiveStats: Record<X01PlayerId, X01StatsLiveV3>,
@@ -1167,6 +1040,7 @@ function applyDartWithFlow(
   ).trim() as X01PlayerId;
 
   if (explicitInputPlayerId && String(m.activePlayer || "") !== String(explicitInputPlayerId)) {
+    if (usesFixedDoublesOrder(config)) throw replayError("DOUBLES_WRONG_PLAYER", -1, m);
     // Le moteur doit respecter le playerId porté par la fléchette.
     // C'est le garde-fou principal du bouton ANNULER : quand une volée
     // précédente est restaurée en édition, la validation ne doit jamais
@@ -1518,9 +1392,6 @@ export function useX01EngineV3({
   // On calcule nextState/nextLive UNE seule fois et on commit via setState(nextState).
   // -----------------------------------------------------------
   const stateRef = React.useRef<X01MatchStateV3>(state);
-  React.useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
 
   const initialLive = React.useMemo(() => {
     if (initialLiveStats) {
@@ -1540,9 +1411,6 @@ export function useX01EngineV3({
   const liveStatsByPlayerRef =
     React.useRef<Record<X01PlayerId, X01StatsLiveV3>>(initialLive);
 
-  React.useEffect(() => {
-    liveStatsByPlayerRef.current = liveStatsByPlayer;
-  }, [liveStatsByPlayer]);
 
   // Historique interne de tous les darts saisis (pour rebuildFromDarts).
   // IMPORTANT : on conserve aussi le playerId. Sinon un rebuild après ANNULER
@@ -1640,48 +1508,41 @@ export function useX01EngineV3({
   // -----------------------------------------------------------
 
   const rebuildFromDarts = React.useCallback(
-    (allDarts: X01DartInputV3[], opts?: { activePlayerId?: X01PlayerId | string | null }) => {
-      // UNDO fiable : on reconstruit l'état complet depuis l'historique UI
-      // puis on synchronise IMMÉDIATEMENT les refs moteur. Sans ça, le rendu
-      // React peut afficher le bon état, mais le prochain dart repart encore
-      // de l'ancien stateRef => scores/joueur actif incohérents après ANNULER.
-      const dartsVM: X01ReplayHistoryDart[] = allDarts.map((d: any) => ({
-        v: Number(d.segment ?? d.v ?? 0),
-        m: Number(d.multiplier ?? d.mult ?? d.m ?? 1),
-        p: (d.playerId ?? d.pid ?? d.profileId ?? d.p ?? null) as any,
-      }));
-
-      const previousThrowOrder = Array.isArray(stateRef.current?.throwOrder)
-        ? ([...(stateRef.current.throwOrder as any)] as X01PlayerId[])
-        : undefined;
-
-      dartsHistoryRef.current = dartsVM.slice();
-
-      const { newState, newLiveStats } = rebuildMatchFromHistory(
-        config,
-        dartsVM,
-        { matchId: stateRef.current.matchId, throwOrder: previousThrowOrder }
+    (allDarts: X01DartInputV3[], opts?: { activePlayerId?: X01PlayerId | string | null; undo?: boolean; target?: ReplayCursor; matchId?: string }) => {
+      const before = stateRef.current;
+      const dartsVM = allDarts.map(d => replayDart(d));
+      const baseOrder = opts?.target?.baseThrowOrder ?? (before as any)._baseThrowOrder ?? before.throwOrder;
+      const target = opts?.undo ? before : opts?.target;
+      const { newState, newLiveStats, legBase } = rebuildMatchFromHistory(
+        config, dartsVM, { matchId: opts?.matchId || before.matchId, throwOrder: baseOrder, target }
       );
-
-      const forcedActivePlayerId = String(opts?.activePlayerId || "").trim();
-      if (forcedActivePlayerId && newState.status === "playing") {
-        // UNDO édition de volée : après avoir retiré la volée du replay,
-        // le joueur actif DOIT redevenir le joueur de cette volée.
-        // Sinon l'UI peut afficher l'avatar d'un autre joueur et la validation
-        // réattribue la volée corrigée au mauvais profil.
-        forceReplayActivePlayer(config, newState, forcedActivePlayerId);
+      if (opts?.activePlayerId && newState.status === "playing") {
+        if (usesFixedDoublesOrder(config) && newState.activePlayer !== opts.activePlayerId)
+          throw replayError("DOUBLES_UNDO_PLAYER_MISMATCH", dartsVM.length, newState);
+        forceReplayActivePlayer(config, newState, opts.activePlayerId);
       }
-
+      if (opts?.undo) assertUndoCandidate(before, newState);
+      else if (opts?.target) {
+        const c = opts.target;
+        if ((c.status && c.status !== newState.status) ||
+            (c.activePlayer && c.activePlayer !== newState.activePlayer) ||
+            (c.scores && !sameCounterMap(c.scores, newState.scores)) ||
+            (c.legsWon && !sameCounterMap(c.legsWon, newState.legsWon)) ||
+            (c.setsWon && !sameCounterMap(c.setsWon, newState.setsWon)) ||
+            (c.teamLegsWon && !sameCounterMap(c.teamLegsWon, newState.teamLegsWon)) ||
+            (c.teamSetsWon && !sameCounterMap(c.teamSetsWon, newState.teamSetsWon)))
+          throw replayError("RESUME_CURSOR_DIVERGENCE", dartsVM.length, newState);
+      }
+      // Commit only after the complete candidate has passed all checks.
+      dartsHistoryRef.current = dartsVM;
+      snapshotLegBaseFromTotals(legBase);
       stateRef.current = newState;
       liveStatsByPlayerRef.current = newLiveStats;
-
       setState(newState);
       setLiveStatsByPlayer(newLiveStats);
-      setLiveLegStatsByPlayer(computeLegStats(newLiveStats as any));
-
+      setLiveLegStatsByPlayer(computeLegStats(newLiveStats));
       return { state: newState, liveStatsByPlayer: newLiveStats };
-    },
-    [config]
+    }, [config]
   );
 
   // -----------------------------------------------------------
@@ -1694,29 +1555,9 @@ export function useX01EngineV3({
       const prevState = stateRef.current;
       const prevLive = liveStatsByPlayerRef.current;
 
-      // Historique brut {v,m,p}. Le playerId est indispensable pour que
-      // ANNULER/rebuild n'intervertisse jamais les volées entre joueurs.
-      const historyPlayerId = String(
-        (input as any)?.playerId ||
-          (input as any)?.pid ||
-          (input as any)?.profileId ||
-          prevState?.activePlayer ||
-          ""
-      ).trim();
-      dartsHistoryRef.current.push({
-        v: input.segment,
-        m: input.multiplier,
-        p: historyPlayerId || null,
-      });
-
-      // Calcule UNE seule fois (évite double-exec StrictMode)
-      const { state: nextState, liveStats: nextLive } = applyDartWithFlow(
-        config,
-        prevState,
-        prevLive,
-        input
-      );
-
+      if (prevState.status !== "playing") return { state: prevState, liveStatsByPlayer: prevLive, acceptedDarts: 0 };
+      const { state: nextState, liveStats: nextLive } = applyDartWithFlow(config, prevState, prevLive, input);
+      dartsHistoryRef.current.push(replayDart(input, prevState));
       // Commit refs d'abord (pour enchaîner plusieurs darts rapidement)
       stateRef.current = nextState;
       liveStatsByPlayerRef.current = nextLive;
@@ -1725,6 +1566,7 @@ export function useX01EngineV3({
       setLiveStatsByPlayer(nextLive);
       setLiveLegStatsByPlayer(computeLegStats(nextLive as any));
       setState(nextState);
+      return { state: nextState, liveStatsByPlayer: nextLive, acceptedDarts: 1 };
     },
     [config]
   );
@@ -1738,31 +1580,26 @@ export function useX01EngineV3({
     (inputs: X01DartInputV3[]) => {
       const darts = Array.isArray(inputs) ? inputs.filter(Boolean) : [];
       if (!darts.length) {
-        return { state: stateRef.current, liveStatsByPlayer: liveStatsByPlayerRef.current };
+        return { state: stateRef.current, liveStatsByPlayer: liveStatsByPlayerRef.current, acceptedDarts: 0 };
       }
 
       let nextState = stateRef.current;
       let nextLive = liveStatsByPlayerRef.current;
 
+      const accepted: X01ReplayHistoryDart[] = [];
       for (const input of darts) {
-        const historyPlayerId = String(
-          (input as any)?.playerId ||
-            (input as any)?.pid ||
-            (input as any)?.profileId ||
-            nextState?.activePlayer ||
-            ""
-        ).trim();
-        dartsHistoryRef.current.push({
-          v: input.segment,
-          m: input.multiplier,
-          p: historyPlayerId || null,
-        });
-
-        const applied = applyDartWithFlow(config, nextState, nextLive, input);
+        if (nextState.status !== "playing") break;
+        const before = nextState;
+        const tracked = replayDart(input, before);
+        const applied = applyDartWithFlow(config, before, nextLive, input);
         nextState = applied.state;
         nextLive = applied.liveStats;
-        if (hasX01EntryGate(config) && (nextState.status !== "playing" || nextState.activePlayer !== historyPlayerId || nextState.visit?.darts.length === 0)) break;
+        accepted.push(tracked);
+        // A BUST, checkout or completed turn ends this batch, including SOLO.
+        if (nextState.status !== "playing" || String(nextState.activePlayer) !== String(tracked.p) ||
+            nextState.visit?.darts.length === 0) break;
       }
+      dartsHistoryRef.current.push(...accepted);
 
       stateRef.current = nextState;
       liveStatsByPlayerRef.current = nextLive;
@@ -1770,7 +1607,7 @@ export function useX01EngineV3({
       setLiveLegStatsByPlayer(computeLegStats(nextLive as any));
       setState(nextState);
 
-      return { state: nextState, liveStatsByPlayer: nextLive };
+      return { state: nextState, liveStatsByPlayer: nextLive, acceptedDarts: accepted.length };
     },
     [config]
   );
@@ -1780,53 +1617,26 @@ export function useX01EngineV3({
   // -----------------------------------------------------------
 
   const undoLastDart = React.useCallback(() => {
-    // UNDO = retirer exactement la dernière fléchette commitée, puis reconstruire
-    // tout l'état moteur depuis l'historique restant.
-    if (dartsHistoryRef.current.length === 0) return null;
-
-    dartsHistoryRef.current.pop();
-
-    const previousThrowOrder = Array.isArray(stateRef.current?.throwOrder)
-      ? ([...(stateRef.current.throwOrder as any)] as X01PlayerId[])
-      : undefined;
-
-    const { newState, newLiveStats } = rebuildMatchFromHistory(
-      config,
-      dartsHistoryRef.current.slice(),
-      { matchId: stateRef.current.matchId, throwOrder: previousThrowOrder }
-    );
-
-    // Sync refs + React state (évite état "fantôme" au prochain tir)
-    stateRef.current = newState;
-    liveStatsByPlayerRef.current = newLiveStats;
-
-    setLiveStatsByPlayer(newLiveStats);
-    setLiveLegStatsByPlayer(computeLegStats(newLiveStats as any));
-    setState(newState);
-
-    // Important pour l'UI : X01PlayV3 peut se resynchroniser immédiatement
-    // sur CE nouvel état au lieu d'attendre un rendu React avec un state stale.
-    return { state: newState, liveStatsByPlayer: newLiveStats };
-  }, [config]);
+    const before = stateRef.current;
+    const last = dartsHistoryRef.current.at(-1);
+    if (!last || !replayLegOf(last) || !sameLeg(before, replayLegOf(last)!)) return null;
+    return rebuildFromDarts(dartsHistoryRef.current.slice(0, -1) as any, { undo: true });
+  }, [rebuildFromDarts]);
 
   // -----------------------------------------------------------
   // startNextLeg
   // -----------------------------------------------------------
 
   const startNextLeg = React.useCallback(() => {
-    // ✅ snapshot début de leg (pour avg/mini-stats leg-only)
-    snapshotLegBaseFromTotals(liveStatsByPlayerRef.current as any);
-
-    // nouvelle manche = reset de la manche + reset UNDO / historique
-    setState((prev) => goToNextLeg(prev, config));
-    setLiveStatsByPlayer((prev) => {
-      const clone = structuredClone(prev);
-      liveStatsByPlayerRef.current = clone;
-      // ✅ la leg repart à 0 après snapshot
-      setLiveLegStatsByPlayer(computeLegStats(clone as any));
-      return clone;
-    });
-    dartsHistoryRef.current = [];
+    const before = stateRef.current;
+    if (before.status !== "leg_end" && before.status !== "set_end") return;
+    const next = goToNextLeg(before, config);
+    snapshotLegBaseFromTotals(liveStatsByPlayerRef.current);
+    stateRef.current = next;
+    setState(next);
+    setLiveLegStatsByPlayer(computeLegStats(liveStatsByPlayerRef.current));
+    // Keep complete history; the undo guard limits correction to the current leg.
+    return next;
   }, [config]);
 
   // -----------------------------------------------------------

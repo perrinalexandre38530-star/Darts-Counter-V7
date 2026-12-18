@@ -37,7 +37,7 @@ function scenario(provider, mode, native=false, bandcamp=false, desktop=false, y
   if(provider==='youtube'&&!native&&!bandcamp&&!desktop&&!recognized){assert.equal(closed.props.compactVideo,mode==='video');assert.equal(closed.props.youtubeSuspended,mode!=='video');assert.equal(closed.props.track.title,'Test playlist');}
   if(bandcamp&&!recognized){assert.equal(closed.props.track.title,'Bandcamp song');assert.equal(closed.props.compactVideo,false);}
   if(desktop){assert.equal(closed.props.nativeMusicPlaying,true);assert.equal(closed.props.track?.title,'PC song');assert.equal(closed.props.compactVideo,false);}
-  if(recognized){assert.equal(closed.props.track.title,'Recognized song');assert.equal(closed.props.nativeMusicPlaying,true);assert.equal(closed.props.compactVideo,false);assert.match(closed.props.track.artist,/Reconnu/);}
+  if(recognized){assert.equal(closed.props.track.title,'Recognized song');assert.equal(closed.props.nativeMusicPlaying,true);assert.equal(closed.props.compactVideo,false);assert.equal(closed.props.track.artist,'Recognized artist');}
   if(native){assert.equal(closed.props.nativeMusicPlaying,true);assert.equal(closed.props.track.title,'Native song');assert.equal(closed.props.compactVideo,false);}
   assert.equal(render('home',false),null);
 }

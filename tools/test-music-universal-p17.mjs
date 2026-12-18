@@ -17,7 +17,7 @@ const send=(bytes=audio)=>ex.onRequestPost({request:new Request(origin+'/api/mus
 let bad=await send(new Uint8Array(2048));assert.equal(bad.status,415);assert.equal(calls,0);
 reply=Response.json({status:'success',result:{title:'Track',artist:'Artist'}});assert.equal((await (await send()).json()).track.title,'Track');
 reply=Response.json({status:'success',result:null});assert.equal((await (await send()).json()).track,null);
-for(const code of [900,902,904,500,700]){reply=Response.json({status:'error',error:{error_code:code,error_message:secret}});const r=await send();assert.equal(r.status,502);const payload=await r.json();assert.equal(payload.providerCode,code);assert.equal(payload.providerStage,'api');assert.ok(!JSON.stringify(payload).includes(secret));}
+for(const code of [900,902,904,500,700]){reply=Response.json({status:'error',error:{error_code:code,error_message:secret}});const r=await send();assert.equal(r.status,502);const payload=await r.json();assert.equal(payload.providerCode,code);assert.equal(payload.providerStage,'api');assert.ok(!JSON.stringify(payload).includes(secret));if(code===902){assert.equal((await send()).status,429);assert.equal((await (await ex.onRequestGet({env})).json()).status,'provider-quota');env.MSS_MUSIC_RECOGNITION_PROVIDER_RESET='test-restored';}}
 reply=new Response('<html>bad gateway</html>',{status:503});let result=await (await send()).json();assert.deepEqual(result,{error:'provider',providerStage:'response',providerHttp:503});
 for(const status of [301,302,303,307,308]){reply=new Response(null,{status,headers:{location:'https://example.invalid/never-forward'}});const before=calls;const r=await send();assert.equal(r.status,502);assert.deepEqual(await r.json(),{error:'provider',providerStage:'redirect',providerHttp:status});assert.equal(calls,before+1);}
 thrown=new Error('private network details');result=await (await send()).json();assert.deepEqual(result,{error:'provider',providerStage:'transport'});assert.equal(calls,14);
@@ -25,6 +25,6 @@ console.log('P17: PCM WAV header, mono downmix, clip length, WAV multipart trans
 
 console.log('P18: legacy Workers redirect-mode regression and five blocked redirects passed; no forwarding or retry.');
 
-const health=await ex.onRequestGet({env});assert.equal(health.headers.get('x-mss-music-revision'),'P21-V45');assert.equal((await health.json()).revision,'P21-V45');
-const disabled=await ex.onRequestGet({env:{}});assert.equal((await disabled.json()).revision,'P21-V45');
+const health=await ex.onRequestGet({env});assert.equal(health.headers.get('x-mss-music-revision'),'P22-V46');assert.equal((await health.json()).revision,'P22-V46');
+const disabled=await ex.onRequestGet({env:{}});assert.equal((await disabled.json()).revision,'P22-V46');
 console.log('P20-V42: recognition readiness revision verified for enabled and disabled service.');

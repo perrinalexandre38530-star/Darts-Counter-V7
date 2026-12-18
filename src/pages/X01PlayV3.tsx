@@ -331,6 +331,7 @@ type Props = {
   resume?: {
     resumeId: string;
     darts: X01DartInputV3[];
+    x01Diagnostics?: any;
   };
 };
 
@@ -1680,6 +1681,9 @@ const themePrimary = (theme as any)?.colors?.primary ?? (theme as any)?.primary 
   const replayDartsRef = React.useRef<X01DartInputV3[]>([]);
   const isReplayingRef = React.useRef(false);
   const hasReplayedRef = React.useRef(false);
+  const x01DiagnosticEventsRef = React.useRef<any[]>([]);
+  const resumeFailedRef = React.useRef(false);
+  const [resumeFailure, setResumeFailure] = React.useState<string | null>(null);
   const autosaveCreatedAtRef = React.useRef(Date.now());
   const historyCheckpointLastAtRef = React.useRef(0);
 
@@ -1849,7 +1853,6 @@ const {
   status,
   throwDart,
   throwVisit,
-  undoLastDart, // 🔥 UNDO illimité du moteur V3
   rebuildFromDarts, // 🔁 UNDO fiable depuis l'historique UI complet
   getCurrentEngineState, // ✅ état moteur frais pour éviter les hits fantômes après changement de joueur
   startNextLeg,
@@ -2536,11 +2539,11 @@ React.useEffect(() => {
 // le résumé final et dans l'historique détaillé. Sans ça, un match en plusieurs
 // legs était relu comme une seule manche continue.
 const currentReplayLegMeta = React.useCallback(() => {
-  const st: any = state || {};
+  const st: any = getCurrentEngineState() || state || {};
   const currentSet = Number(st.currentSet ?? 1) || 1;
   const currentLeg = Number(st.currentLeg ?? 1) || 1;
   const legsPerSet = Math.max(1, Number((config as any)?.legsPerSet ?? 1) || 1);
-  const matchLegNo = (currentSet - 1) * legsPerSet + currentLeg;
+  const matchLegNo = Number.isInteger(st._globalLegIndex) ? st._globalLegIndex + 1 : (currentSet - 1) * legsPerSet + currentLeg;
   return {
     setNo: currentSet,
     setIndex: currentSet,
@@ -2552,7 +2555,7 @@ const currentReplayLegMeta = React.useCallback(() => {
     legInSet: currentLeg,
     legsPerSet,
   };
-}, [state, config]);
+}, [state, config, getCurrentEngineState]);
 
 
 const forceSyncFromEngine = React.useCallback((freshState?: any) => {
@@ -2733,17 +2736,16 @@ const isBotTurn = React.useMemo(() => {
           return { segment: d.base, multiplier: mult } as any;
         });
 
-        inputs.forEach((input, index) => {
-          setTimeout(() => {
-            throwDart(input);
-
-            // Autosave + replay log
-            const tracked = enrichReplayDart(input, pid, { ...currentReplayLegMeta(), source: "voice", ts: Date.now() });
-            replayDartsRef.current = replayDartsRef.current.concat([tracked] as any);
-            debugReplayDarts("voice-dart", [tracked] as any);
-            persistAutosave();
-          }, index * 10);
-        });
+        const meta = currentReplayLegMeta();
+        const ts = Date.now();
+        const applied = throwVisit(inputs.map(input => ({ ...input, playerId: pid } as any)));
+        const tracked = inputs.slice(0, applied.acceptedDarts).map(input =>
+          enrichReplayDart(input, pid, { ...meta, source: "voice", ts }));
+        if (tracked.length) {
+          replayDartsRef.current = replayDartsRef.current.concat(tracked as any);
+          debugReplayDarts("voice-visit", tracked as any);
+          persistAutosave();
+        }
       } catch (e) {
         console.warn("[X01PlayV3] voice scoring commit failed", e);
       }
@@ -2960,11 +2962,46 @@ const activeTeam = React.useMemo(() => {
   // Autosave : persistance / reprise (A1 basé sur la liste des darts)
   // =====================================================
 
-  const persistAutosave = React.useCallback(() => {
-    if (typeof window === "undefined") return;
+  const getX01DiagnosticState = React.useCallback(() => {
+    const st: any = getCurrentEngineState();
+    return {
+      matchId: st.matchId, status: st.status, currentSet: st.currentSet, currentLeg: st.currentLeg,
+      globalLegIndex: st._globalLegIndex, activePlayer: st.activePlayer, throwOrder: st.throwOrder, baseThrowOrder: st._baseThrowOrder,
+      scores: { ...st.scores }, legsWon: { ...st.legsWon }, setsWon: { ...st.setsWon },
+      teamLegsWon: { ...st.teamLegsWon }, teamSetsWon: { ...st.teamSetsWon },
+      visit: st.visit ? { playerId: st.visit.playerId, startingScore: st.visit.startingScore,
+        currentScore: st.visit.currentScore, dartsLeft: st.visit.dartsLeft,
+        darts: (st.visit.darts || []).map((d: any) => ({ segment: d.segment, multiplier: d.multiplier })) } : null,
+    };
+  }, [getCurrentEngineState]);
+
+  const recordX01Diagnostic = React.useCallback((action: string, details: any = {}, error?: unknown) => {
+    const e: any = error;
+    x01DiagnosticEventsRef.current = [...x01DiagnosticEventsRef.current.slice(-63), {
+      at: new Date().toISOString(), action, dartCount: replayDartsRef.current.length,
+      ...details, after: getX01DiagnosticState(),
+      ...(error ? { error: { name: String(e?.name || "Error"), message: String(e?.message || e).slice(0, 1000), stack: String(e?.stack || "").slice(0, 4000) } } : {}),
+    }];
+  }, [getX01DiagnosticState]);
+  const x01Diagnostics = React.useCallback(() => ({
+    schemaVersion: 1, enginePatch: "x01-multileg-undo-guard-v2-doubles",
+    ...((config as any).doublesOrderVersion === 1 ? { doublesOrder: {
+      formation: (config as any).doublesFormation, formationRanking: (config as any).doublesFormationRanking,
+      formationPartnerId: (config as any).doublesFormationPartnerId,
+      openerMode: (config as any).doublesLeaderMode, openerRanking: (config as any).doublesLeaderRanking,
+      startingTeamMode: (config as any).doublesStartMode, startingTeamId: (config as any).doublesStartingTeamId,
+      startingTeamOpenerOrder: (config as any).doublesStartRanking, initialThrowOrder: (config as any).chosenStartOrder,
+      teams: ((config as any).teams || []).map((t:any)=>({id:t.id,name:t.name,opener:t.players?.[0],partner:t.players?.[1]}))
+    }} : {}),
+    capturedAt: new Date().toISOString(), dartCount: replayDartsRef.current.length,
+    cursor: getX01DiagnosticState(), events: x01DiagnosticEventsRef.current.slice(),
+  }), [config, getX01DiagnosticState]);
+
+  const persistAutosave = React.useCallback((forceHeader = false) => {
+    if (typeof window === "undefined" || resumeFailedRef.current) return;
 
     try {
-      const engineMatchId: string | undefined = (state as any)?.matchId;
+      const engineMatchId: string | undefined = getCurrentEngineState()?.matchId;
       const matchId =
         historyIdRef.current ||
         engineMatchId ||
@@ -2985,6 +3022,7 @@ const activeTeam = React.useMemo(() => {
       });
       const lightConfig = { ...config, players: lightPlayers } as any;
       const now = Date.now();
+      const diagnostics = x01Diagnostics();
 
       // 1) CRASH-SAFE RAW CHECKPOINT — immediate IndexedDB write, no telemetry,
       // compression, StatsHub refresh, cloud auth or global event.
@@ -2993,17 +3031,20 @@ const activeTeam = React.useMemo(() => {
         config: lightConfig,
         darts,
         createdAt: autosaveCreatedAtRef.current,
+        x01Diagnostics: diagnostics,
       }).catch((err) => {
         console.warn("[X01PlayV3] critical checkpoint failed", err);
+        recordX01Diagnostic("CHECKPOINT_WRITE_FAILED", {}, err);
+        writeX01PagehideFallback({ matchId, config: lightConfig, darts, createdAt: autosaveCreatedAtRef.current, x01Diagnostics: x01Diagnostics() });
       });
 
       // 2) Lightweight History header only for discoverability. The complete
       // raw log above is the per-visit durability layer, so the main history DB
       // does not need a transaction on every single visit.
       const shouldRefreshHistoryHeader =
-        historyCheckpointLastAtRef.current === 0 ||
+        forceHeader || historyCheckpointLastAtRef.current === 0 ||
         now - historyCheckpointLastAtRef.current >= 5000;
-      if (shouldRefreshHistoryHeader) {
+      if (shouldRefreshHistoryHeader && getCurrentEngineState().status !== "match_end") {
         historyCheckpointLastAtRef.current = now;
         const record: any = {
           id: matchId,
@@ -3035,6 +3076,7 @@ const activeTeam = React.useMemo(() => {
             profileStatsDeferred: isQuickParty,
             config: lightConfig,
             darts,
+            x01Diagnostics: diagnostics,
           },
         };
         void History.upsert(record).catch((err) => {
@@ -3045,7 +3087,7 @@ const activeTeam = React.useMemo(() => {
     } catch (e) {
       console.warn("[X01PlayV3] persistAutosave failed", e);
     }
-  }, [config, state]);
+  }, [config, getCurrentEngineState, x01Diagnostics, recordX01Diagnostic, isQuickParty]);
 
   // Emergency synchronous copy only when Android/browser backgrounds the page.
   // Normal keypad presses never touch localStorage.
@@ -3055,13 +3097,14 @@ const activeTeam = React.useMemo(() => {
     const flushPagehideFallback = () => {
       try {
         const matchId = String(historyIdRef.current || (state as any)?.matchId || "").trim();
-        if (!matchId || status === "match_end") return;
+        if (!matchId || getCurrentEngineState()?.status === "match_end" || resumeFailedRef.current) return;
         const darts = Array.isArray(replayDartsRef.current) ? replayDartsRef.current.slice() : [];
         writeX01PagehideFallback({
           matchId,
           config,
           darts,
           createdAt: autosaveCreatedAtRef.current,
+          x01Diagnostics: x01Diagnostics(),
         });
         // Keep the legacy debug/manual recovery snapshot compatible, but only
         // on pagehide/hidden so it cannot freeze gameplay.
@@ -3079,6 +3122,7 @@ const activeTeam = React.useMemo(() => {
           config,
           darts,
           createdAt: autosaveCreatedAtRef.current,
+          x01Diagnostics: x01Diagnostics(),
         }).catch(() => {});
       } catch {}
     };
@@ -3087,13 +3131,23 @@ const activeTeam = React.useMemo(() => {
       if (document.visibilityState === "hidden") flushPagehideFallback();
     };
 
+    const onUnexpectedError = (event: ErrorEvent | PromiseRejectionEvent) => {
+      if (resumeFailedRef.current || !historyIdRef.current || getCurrentEngineState().status === "match_end") return;
+      recordX01Diagnostic("UNEXPECTED_ERROR", {}, "reason" in event ? event.reason : event.error || event.message);
+      flushPagehideFallback();
+      persistAutosave(true);
+    };
+    window.addEventListener("error", onUnexpectedError);
+    window.addEventListener("unhandledrejection", onUnexpectedError);
     window.addEventListener("pagehide", flushPagehideFallback);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
+      window.removeEventListener("error", onUnexpectedError);
+      window.removeEventListener("unhandledrejection", onUnexpectedError);
       window.removeEventListener("pagehide", flushPagehideFallback);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [config, state, status]);
+  }, [config, state, status, getCurrentEngineState, x01Diagnostics, recordX01Diagnostic, persistAutosave]);
 
   // =====================================================
   // Reprise depuis HISTORIQUE (props.resume)
@@ -3111,31 +3165,44 @@ const activeTeam = React.useMemo(() => {
       // On reprend sur le même record d'historique
       historyIdRef.current = String(resume.resumeId);
 
-      // On conserve aussi le replay log pour les futures saves
-      replayDartsRef.current = resume.darts.slice();
-
-      // Rejoue les darts de façon séquentielle (évite un batch qui peut être ignoré)
       const darts = resume.darts.slice();
-      darts.forEach((d, i) => {
-        setTimeout(() => {
-          try {
-            throwDart(d);
-          } catch (e) {
-            console.warn("[X01PlayV3] resume replay dart failed", e);
-          }
-        }, i * 5);
-      });
-
-      // Fin de replay (flag)
-      setTimeout(() => {
-        isReplayingRef.current = false;
-      }, darts.length * 5 + 10);
-    } catch (e) {
-      console.warn("[X01PlayV3] resume(history) failed", e);
+      const saved = resume.x01Diagnostics;
+      if (Array.isArray(saved?.events)) x01DiagnosticEventsRef.current = saved.events.slice(-63);
+      const target = saved?.dartCount === darts.length ? saved?.cursor : undefined;
+      const rebuilt = rebuildFromDarts(darts, { matchId: String(resume.resumeId), target });
+      replayDartsRef.current = darts;
+      syncUiFromEngineState(rebuilt.state);
+      setLastVisitsByPlayer(rebuildOnlineLastVisitsFromDarts(darts));
+      recordX01Diagnostic("RESUME_OK", { source: "history" });
+      persistAutosave(true);
       isReplayingRef.current = false;
+    } catch (e) {
+      // Preserve the original checkpoint; never replace it with an empty game.
+      resumeFailedRef.current = true;
+      recordX01Diagnostic("RESUME_REJECTED", { originalDartCount: resume.darts.length }, e);
+      // Persist the failure WITH the original raw darts and original cursor,
+      // never the fresh, invalid engine state.
+      const saved = resume.x01Diagnostics;
+      const failureCheckpoint = { matchId: String(resume.resumeId), config, darts: resume.darts.slice(),
+        createdAt: autosaveCreatedAtRef.current, x01Diagnostics: {
+          schemaVersion: 1, enginePatch: "x01-multileg-undo-guard-v2-doubles",
+    ...((config as any).doublesOrderVersion === 1 ? { doublesOrder: {
+      formation: (config as any).doublesFormation, formationRanking: (config as any).doublesFormationRanking,
+      formationPartnerId: (config as any).doublesFormationPartnerId,
+      openerMode: (config as any).doublesLeaderMode, openerRanking: (config as any).doublesLeaderRanking,
+      startingTeamMode: (config as any).doublesStartMode, startingTeamId: (config as any).doublesStartingTeamId,
+      startingTeamOpenerOrder: (config as any).doublesStartRanking, initialThrowOrder: (config as any).chosenStartOrder,
+      teams: ((config as any).teams || []).map((t:any)=>({id:t.id,name:t.name,opener:t.players?.[0],partner:t.players?.[1]}))
+    }} : {}),
+          capturedAt: new Date().toISOString(), dartCount: resume.darts.length,
+          cursor: saved?.cursor, events: x01DiagnosticEventsRef.current.slice(),
+        } };
+      void saveX01CriticalCheckpoint(failureCheckpoint).catch(() => writeX01PagehideFallback(failureCheckpoint));
+      setResumeFailure(String((e as Error)?.message || e));
+      console.warn("[X01PlayV3] resume(history) failed", e);
+      isReplayingRef.current = true;
     }
-  }, [resume, throwDart]);
-
+  }, [resume, rebuildFromDarts, syncUiFromEngineState, rebuildOnlineLastVisitsFromDarts, recordX01Diagnostic, persistAutosave]);
 
   // Reprise auto : DÉSACTIVÉE par défaut (évite les "volées fantômes").
 // Pour forcer une reprise (debug), mettre localStorage[AUTOSAVE_KEY + ":resume"] = "1"
@@ -3171,17 +3238,15 @@ const activeTeam = React.useMemo(() => {
       if (!sameNames) return;
 
       isReplayingRef.current = true;
+      const rebuilt = rebuildFromDarts(snap.darts, { matchId: snap.id });
       replayDartsRef.current = snap.darts.slice();
-
-      snap.darts.forEach((d) => {
-        throwDart(d);
-      });
+      syncUiFromEngineState(rebuilt.state);
 
       isReplayingRef.current = false;
     } catch (e) {
       console.warn("[X01PlayV3] autosave resume failed", e);
     }
-  }, [config, throwDart]);
+  }, [config, rebuildFromDarts, syncUiFromEngineState]);
 
   // Quand le match est terminé : on vide seulement l’autosave navigateur.
   // IMPORTANT : on ne vide PAS replayDartsRef ici, car l'effet de sauvegarde
@@ -3915,7 +3980,7 @@ const handleSubmitVisitScore = (score: number, opts?: { bust?: boolean; dartsUse
 };
 
 const handleCorrectVisitScore = () => {
-  if (!onlineCanScore) return;
+  if (!onlineCanScore || isValidatingRef.current || isReplayingRef.current || getCurrentEngineState().status === "match_end") return;
   setVisitScoreFeedback(null);
 
   // Si une volée "score total" est en cours/restaurée, on la vide entièrement :
@@ -3950,7 +4015,9 @@ const handleCorrectVisitScore = () => {
     const restoredKey = replayDartVisitKey((restored.visitDarts?.[0] as any) || null);
     const matchUsesSeveralLegs =
       Number((config as any)?.legsPerSet ?? 1) > 1 || Number((config as any)?.setsToWin ?? 1) > 1;
-    if (matchUsesSeveralLegs && isKnownReplayVisitKey(currentKey) && isKnownReplayVisitKey(restoredKey) && currentKey !== restoredKey) {
+    if (matchUsesSeveralLegs && (!isKnownReplayVisitKey(currentKey) || !isKnownReplayVisitKey(restoredKey) || currentKey !== restoredKey)) {
+      recordX01Diagnostic("UNDO_BOUNDARY_BLOCKED", { currentKey, restoredKey });
+      persistAutosave(true);
       setVisitScoreFeedback("Correction bloquée : impossible de revenir dans une leg précédente.");
       return;
     }
@@ -3960,9 +4027,11 @@ const handleCorrectVisitScore = () => {
       return;
     }
 
+    const beforeState = getX01DiagnosticState();
+    rebuildFromDarts(restored.nextReplay as any, { activePlayerId: restored.playerId, undo: true });
     replayDartsRef.current = restored.nextReplay as any;
-    undoEditingPlayerIdRef.current = null;
-    rebuildFromDarts(restored.nextReplay as any, { activePlayerId: restored.playerId } as any);
+    undoEditingPlayerIdRef.current = restored.playerId || null;
+    recordX01Diagnostic("UNDO_SCORE_OK", { before: beforeState, removed: restored.visitDarts });
 
     suppressNextActivePlayerClearRef.current = true;
     currentThrowFromEngineRef.current = false;
@@ -3980,9 +4049,13 @@ const handleCorrectVisitScore = () => {
     }
 
     window.setTimeout(() => {
-      try { persistAutosave(); } catch {}
+      try { persistAutosave(true); } catch {}
       publishOnlineReplayState("visit-score-correct").catch(() => {});
     }, 0);
+  } catch (error) {
+    recordX01Diagnostic("UNDO_SCORE_REJECTED", {}, error);
+    setVisitScoreFeedback("Correction refusée : la partie précédente a été conservée.");
+    persistAutosave(true);
   } finally {
     window.setTimeout(() => {
       botUndoGuardRef.current = false;
@@ -4004,7 +4077,7 @@ const handleBackspace = () => {
 };
 
 const handleCancel = () => {
-  if (!onlineCanScore) return;
+  if (!onlineCanScore || isValidatingRef.current || isReplayingRef.current || getCurrentEngineState().status === "match_end") return;
 
   bustPreviewPlayedRef.current = false;
   if (bustSoundTimeoutRef.current) {
@@ -4053,20 +4126,23 @@ const handleCancel = () => {
       const restoredKey = replayDartVisitKey((restored.visitDarts?.[0] as any) || null);
       const matchUsesSeveralLegs =
         Number((config as any)?.legsPerSet ?? 1) > 1 || Number((config as any)?.setsToWin ?? 1) > 1;
-      if (matchUsesSeveralLegs && isKnownReplayVisitKey(currentKey) && isKnownReplayVisitKey(restoredKey) && currentKey !== restoredKey) {
+      if (matchUsesSeveralLegs && (!isKnownReplayVisitKey(currentKey) || !isKnownReplayVisitKey(restoredKey) || currentKey !== restoredKey)) {
         // Limite volontaire : on autorise la correction de la leg courante,
         // mais jamais le retour dans une leg précédente, sinon les scores de
         // sets/legs peuvent être reconstruits dans un état incohérent.
+        recordX01Diagnostic("UNDO_BOUNDARY_BLOCKED", { currentKey, restoredKey });
+        persistAutosave(true);
         setBustError("Annulation bloquée : impossible de revenir dans une leg précédente.");
         return;
       }
     }
 
     if (restored && typeof rebuildFromDarts === "function") {
+      const beforeState = getX01DiagnosticState();
+      const rebuilt: any = rebuildFromDarts(restored.nextReplay as any, { activePlayerId: restored.playerId, undo: true });
       replayDartsRef.current = restored.nextReplay as any;
       undoEditingPlayerIdRef.current = restored.playerId || null;
-
-      const rebuilt: any = rebuildFromDarts(restored.nextReplay as any, { activePlayerId: restored.playerId } as any);
+      recordX01Diagnostic("UNDO_VISIT_OK", { before: beforeState, removed: restored.visitDarts });
       const rebuiltState = rebuilt?.state || (typeof getCurrentEngineState === "function" ? getCurrentEngineState() : null);
 
       // Le changement de joueur actif provoqué par rebuild ne doit pas vider
@@ -4091,7 +4167,7 @@ const handleCancel = () => {
         // Ne pas recopier la visite moteur vide/parfois stale dans currentThrow :
         // la source d'affichage voulue est la volée restaurée ci-dessus.
         window.setTimeout(() => {
-          try { persistAutosave(); } catch {}
+          try { persistAutosave(true); } catch {}
         }, 0);
       }
     } else {
@@ -4106,19 +4182,12 @@ const handleCancel = () => {
           return;
         }
       }
-      undoEditingPlayerIdRef.current = null;
-      const undoResult: any = undoLastDart();
-      const freshState = undoResult?.state || (typeof getCurrentEngineState === "function" ? getCurrentEngineState() : null);
-      if (freshState) {
-        syncUiFromEngineState(freshState);
-      } else {
-        currentThrowFromEngineRef.current = false;
-        setCurrentThrow([]);
-      }
-      window.setTimeout(() => {
-        persistAutosave();
-      }, 0);
+      setBustError("Aucune volée de cette manche à annuler.");
     }
+  } catch (error) {
+    recordX01Diagnostic("UNDO_VISIT_REJECTED", {}, error);
+    setBustError("Annulation refusée : la partie a été conservée.");
+    persistAutosave(true);
   } finally {
     window.setTimeout(() => {
       botUndoGuardRef.current = false;
@@ -4127,14 +4196,14 @@ const handleCancel = () => {
   }
 };
 const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: string | null) => {
-  if (isValidatingRef.current) return;
+  if (isValidatingRef.current || isReplayingRef.current || getCurrentEngineState().status !== "playing") return;
   if (effectiveOnline && !onlineCanScore) return;
   if (effectiveOnline && onlineCurrentUserId && !onlineActiveIdentitySet.has(String(onlineCurrentUserId))) return;
   let toSend = normalizeManualX01VisitDarts(
     Array.isArray(forcedDarts) ? forcedDarts : (Array.isArray(currentThrow) ? currentThrow : [])
   );
-  const pid = forcedPlayerId || undoEditingPlayerIdRef.current || activePlayerId;
-  if (!pid || toSend.length <= 0) return;
+  const pid = undoEditingPlayerIdRef.current || forcedPlayerId || activePlayerId;
+  if (!pid || toSend.length <= 0 || String(getCurrentEngineState().activePlayer) !== String(pid)) return;
 
   isValidatingRef.current = true;
 
@@ -4248,23 +4317,35 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
     visitScoreSource: input?.visitScoreSource,
     ts: batchReplayTimestamp,
   }));
-  replayDartsRef.current = replayDartsRef.current.concat(trackedInputs as any);
-  debugReplayDarts("manual-visit", trackedInputs as any);
-  undoEditingPlayerIdRef.current = null;
-  persistAutosave();
+
 
   if (inputs.length) {
     // Let the keypad/throw chips paint first, then apply the exact same darts
     // through the engine in one React commit instead of three 10ms-separated
     // renders. Rules/scoring are unchanged; only publication is batched.
     window.setTimeout(() => {
+      let committedOK = false;
       try {
-        throwVisit(inputs);
+        const beforeState = getX01DiagnosticState();
+        const applied = throwVisit(trackedInputs);
+        if (!applied.acceptedDarts) throw new Error("X01_VISIT_NOT_APPLIED");
+        const committed = trackedInputs.slice(0, applied.acceptedDarts);
+        replayDartsRef.current = replayDartsRef.current.concat(committed as any);
+        debugReplayDarts("manual-visit", committed as any);
+        undoEditingPlayerIdRef.current = null;
+        committedOK = true;
+        recordX01Diagnostic("VISIT_OK", { before: beforeState, input: committed, method: committed[0]?.source });
+        persistAutosave();
+      } catch (error) {
+        recordX01Diagnostic("VISIT_REJECTED", { input: trackedInputs }, error);
+        setCurrentThrow(toSend);
+        setBustError("Volée non validée. Réessaie sans perdre les scores précédents.");
+        persistAutosave(true);
       } finally {
         isValidatingRef.current = false;
 
         // ✅ CRITIQUE (BUST / TEAMS): resync UI depuis le moteur après la fin de visite
-        window.setTimeout(() => {
+        if (committedOK) window.setTimeout(() => {
           forceSyncFromEngine();
           publishOnlineReplayState("manual-visit").catch(() => {});
           if (effectiveOnline && effectiveLobbyCode) {
@@ -4747,10 +4828,12 @@ React.useEffect(() => {
       } catch {}
 
       // Pousse dans le moteur
-      throwDart(dart);
+      const metaBefore = currentReplayLegMeta();
+      const applied = throwDart(dart);
+      if (!applied.acceptedDarts) return;
 
       // Autosave + replay log
-      const tracked = enrichReplayDart(dart, activePlayerId, { ...currentReplayLegMeta(), source: "external", ts: Date.now() });
+      const tracked = enrichReplayDart(dart, activePlayerId, { ...metaBefore, source: "external", ts: Date.now() });
       replayDartsRef.current = replayDartsRef.current.concat([tracked] as any);
       debugReplayDarts("external-dart", [tracked] as any);
       persistAutosave();
@@ -4835,15 +4918,17 @@ React.useEffect(() => {
       currentThrowFromEngineRef.current = true;
 
       // Petits SFX (1 par dart, sans spam)
+      const metaBefore = currentReplayLegMeta();
       for (const d of darts) {
         try {
           playHitSfx("dart_hit", { rateLimitMs: 40, volume: 0.55 });
         } catch {}
-        throwDart(d);
       }
+      const applied = throwVisit(darts);
+      if (!applied.acceptedDarts) return;
 
       const batchReplayTimestamp = Date.now();
-      const trackedDarts = darts.map((d: any) => enrichReplayDart(d, pid, { ...currentReplayLegMeta(), source: "external_visit", ts: batchReplayTimestamp }));
+      const trackedDarts = darts.slice(0, applied.acceptedDarts).map((d: any) => enrichReplayDart(d, pid, { ...metaBefore, source: "external_visit", ts: batchReplayTimestamp }));
       replayDartsRef.current = replayDartsRef.current.concat(trackedDarts as any);
       debugReplayDarts("external-visit", trackedDarts as any);
       persistAutosave();
@@ -4866,6 +4951,7 @@ React.useEffect(() => {
   activePlayerId, // ✅ important sinon pid stale
   ensureAudioUnlockedNow,
   throwDart,
+  throwVisit,
   persistAutosave,
   playHitSfx,
   currentReplayLegMeta,
@@ -5375,6 +5461,7 @@ React.useEffect(() => {
         scores,
         liveStatsByPlayer,
         historyId: fallbackId,
+        x01Diagnostics: x01Diagnostics(),
         darts: Array.isArray(replayDartsRef.current) ? replayDartsRef.current.slice() : [],
       });
       hasSavedMatchRef.current = true;
@@ -5390,7 +5477,7 @@ React.useEffect(() => {
     } catch {}
 
     return fallbackId;
-  }, [effectiveRuntimeConfig, state, scores, liveStatsByPlayer]);
+  }, [effectiveRuntimeConfig, state, scores, liveStatsByPlayer, x01Diagnostics]);
 
   // =====================================================
   // Quitter / Rejouer / Résumé / Continuer
@@ -5529,7 +5616,18 @@ React.useEffect(() => {
 
   // CONTINUER (3+ joueurs) : on laisse le moteur passer à la suite
   function handleContinueMulti() {
-    startNextLeg();
+    if (isValidatingRef.current || isReplayingRef.current) return;
+    try {
+      const before = getX01DiagnosticState();
+      const next = startNextLeg();
+      if (!next) return;
+      recordX01Diagnostic("NEXT_LEG", { before });
+      persistAutosave(true);
+    } catch (error) {
+      recordX01Diagnostic("NEXT_LEG_REJECTED", {}, error);
+      persistAutosave(true);
+      setBustError("Impossible de passer à la manche suivante. Partie conservée.");
+    }
   }
 
 // =====================================================
@@ -5631,6 +5729,7 @@ try {
       scores,
       liveStatsByPlayer,
       historyId: historyIdRef.current,
+      x01Diagnostics: x01Diagnostics(),
       darts: Array.isArray(replayDartsRef.current) ? replayDartsRef.current.slice() : [],
     });
   } catch (err) {
@@ -5760,11 +5859,12 @@ try {
       });
 
       // Joue TOUTE la volée (3 darts) avec un seul commit React.
-      throwVisit(inputs);
+      const botLegMeta = currentReplayLegMeta();
+      const applied = throwVisit(inputs);
 
       // Autosave : on enregistre aussi les volées des bots
       const batchReplayTimestamp = Date.now();
-      const trackedInputs = inputs.map((input) => enrichReplayDart(input, pid, { ...currentReplayLegMeta(), source: "bot", ts: batchReplayTimestamp }));
+      const trackedInputs = inputs.slice(0, applied.acceptedDarts).map((input) => enrichReplayDart(input, pid, { ...botLegMeta, source: "bot", ts: batchReplayTimestamp }));
       replayDartsRef.current = replayDartsRef.current.concat(trackedInputs as any);
       debugReplayDarts("bot-visit", trackedInputs as any);
       persistAutosave();
@@ -5967,6 +6067,15 @@ try {
       />
     )
   ) : null;
+
+  if (resumeFailure) return (
+    <div role="alert" style={{ padding: 20 }}>
+      <strong>Reprise protégée : partie originale conservée.</strong>
+      <p>Le journal ne permet pas de reconstruire cette partie sans risque.</p>
+      <p>{resumeFailure}</p>
+      <button onClick={() => onExit?.()}>Retour</button>
+    </div>
+  );
 
   return (
     <div
@@ -6727,7 +6836,7 @@ try {
         config={config}
         state={state}
         liveStatsByPlayer={liveStatsByPlayer}
-        onNextLeg={startNextLeg}
+        onNextLeg={handleContinueMulti}
         onExitMatch={handleQuit}
         onReplaySameConfig={handleReplaySameConfig}
         onReplayNewConfig={handleReplayNewConfigInternal}
@@ -8428,6 +8537,7 @@ type X01V3HistoryPayload = {
   historyId?: string | null;
   /** V3 FIX: replay complet X01, indispensable à la reprise et aux stats détaillées. */
   darts?: any[];
+  x01Diagnostics?: any;
 };
 
 /* -------------------------------------------------------------
@@ -8558,18 +8668,18 @@ function replayDartPlayerId(d: any): string {
 
 function replayDartVisitKey(d: any): string {
   const setNo = String(d?.setNo ?? d?.setIndex ?? d?.currentSet ?? "");
-  const legNo = String(d?.matchLegNo ?? d?.legNo ?? d?.legIndex ?? d?.currentLeg ?? d?.legInSet ?? "");
+  const legNo = String(d?.legInSet ?? d?.currentLeg ?? d?.matchLegNo ?? d?.legNo ?? d?.legIndex ?? "");
   return `${setNo}|${legNo}`;
 }
 
 function currentReplayVisitKeyFromMeta(meta: any): string {
   const setNo = String(meta?.setNo ?? meta?.setIndex ?? meta?.currentSet ?? "");
-  const legNo = String(meta?.matchLegNo ?? meta?.legNo ?? meta?.legIndex ?? meta?.currentLeg ?? meta?.legInSet ?? "");
+  const legNo = String(meta?.legInSet ?? meta?.currentLeg ?? meta?.matchLegNo ?? meta?.legNo ?? meta?.legIndex ?? "");
   return `${setNo}|${legNo}`;
 }
 
 function isKnownReplayVisitKey(key: string): boolean {
-  return !!String(key || "").replace(/\|/g, "").trim();
+  return /^\d+\|\d+$/.test(String(key || ""));
 }
 
 function replayDartToUiDart(d: any): UIDart {
@@ -8608,6 +8718,8 @@ function splitLastCommittedReplayVisit(allDarts: X01DartInputV3[]): null | {
     const prev = replay[start - 1] as any;
     if (replayDartPlayerId(prev) !== playerId) break;
     if (replayDartVisitKey(prev) !== visitKey) break;
+    const batched = ["manual", "visit_score", "bot", "external_visit", "voice"].includes(String(last?.source));
+    if (batched && last?.ts != null && prev?.ts != null && last.ts !== prev.ts) break;
     // Une volée X01 ne peut pas dépasser 3 fléchettes. Limite volontaire pour
     // éviter d'absorber plusieurs volées anormales consécutives du même joueur.
     if (replay.length - start >= 3) break;
@@ -9562,6 +9674,7 @@ function saveX01V3MatchToHistory({
   liveStatsByPlayer,
   historyId,
   darts: replayDarts,
+  x01Diagnostics,
 }: X01V3HistoryPayload) {
   const players = Array.isArray((config as any)?.players) ? (config as any).players : [];
   const isOnlineMatch = isX01OnlineRecord(config);
@@ -10422,6 +10535,7 @@ function saveX01V3MatchToHistory({
     players: lightPlayers,
     summary,
     state: finalStateForPayload,
+    x01Diagnostics,
     teamWinnerId,
     winnerTeamId: teamWinnerId,
     teamWinnerName,

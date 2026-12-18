@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-L7KzkflAye4IzjTBAdN9bOWEQTvsiMRIuVrgocBgXl0=' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src blob:; connect-src https://cdn.jsdelivr.net; img-src blob: data:; base-uri 'none'; form-action 'none'"><title>MSS local OCR sandbox</title></head><body><script>
+/* P22: sandboxed, pinned browser OCR. No MSS API, audio, account or storage access. */
+(() => {
+  'use strict';
+  if(window===parent)return;
+  const CDN='https://cdn.jsdelivr.net/npm/';
+  const parentOrigin=new URL(location.href).origin;
+  let engine, worker, busy=false;
+  async function getWorker(){
+    if(!engine){engine=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');script.src=CDN+'tesseract.js@6.0.1/dist/tesseract.min.js';
+      script.crossOrigin='anonymous';script.referrerPolicy='no-referrer';script.onload=()=>resolve(window.Tesseract);script.onerror=reject;document.head.appendChild(script);
+    });}
+    const api=await engine;if(!api?.createWorker)throw Error('engine');
+    if(!worker){worker=await api.createWorker('eng',1,{workerPath:CDN+'tesseract.js@6.0.1/dist/worker.min.js',corePath:CDN+'tesseract.js-core@6.0.0',langPath:CDN+'@tesseract.js-data/eng@1.0.0/4.0.0_best_int',cacheMethod:'none',workerBlobURL:true});await worker.setParameters({tessedit_pageseg_mode:'6'});}
+    return worker;
+  }
+  window.addEventListener('message',async event=>{
+    const data=event.data;
+    if(event.source!==parent||event.origin!==parentOrigin||data?.type!=='mss-ocr-read'||!Number.isSafeInteger(data.id)||!(data.blob instanceof Blob)||data.blob.type!=='image/png'||data.blob.size>5*1024*1024||busy)return;
+    busy=true;
+    const reply=payload=>parent.postMessage({type:'mss-ocr-result',id:data.id,...payload},parentOrigin);
+    try{const instance=await getWorker();const result=await instance.recognize(data.blob);reply({text:String(result.data.text||'').slice(0,4000),confidence:Number(result.data.confidence)||0});}
+    catch{reply({error:true});}
+    finally{busy=false;}
+  });
+})();
+
+</script></body></html>

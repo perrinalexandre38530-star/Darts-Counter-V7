@@ -15,6 +15,7 @@ export type X01CriticalCheckpoint = {
   createdAt: number;
   config: any;
   darts: any[];
+  x01Diagnostics?: any;
 };
 
 const DB_BASE = "dc-x01-critical-v1";
@@ -104,6 +105,7 @@ export async function saveX01CriticalCheckpoint(input: {
   config: any;
   darts: any[];
   createdAt?: number;
+  x01Diagnostics?: any;
 }): Promise<void> {
   const matchId = String(input?.matchId || "").trim();
   if (!matchId) return;
@@ -115,6 +117,7 @@ export async function saveX01CriticalCheckpoint(input: {
     updatedAt: now,
     config: sanitizeConfig(input?.config),
     darts: Array.isArray(input?.darts) ? input.darts.slice() : [],
+    x01Diagnostics: input.x01Diagnostics,
   };
 
   const db = await openDb();
@@ -138,8 +141,11 @@ export async function getX01CriticalCheckpoint(matchId: string): Promise<X01Crit
       req.onerror = () => resolve(null);
     });
     await txDone(tx).catch(() => {});
-    if (value && String(value.matchId || "") === id) return value as X01CriticalCheckpoint;
-    return readX01PagehideFallback(id);
+    const fallback = readX01PagehideFallback(id);
+    if (value && String(value.matchId || "") === id) {
+      return fallback && fallback.updatedAt > Number(value.updatedAt || 0) ? fallback : value as X01CriticalCheckpoint;
+    }
+    return fallback;
   } catch {
     return readX01PagehideFallback(id);
   }
@@ -172,6 +178,7 @@ export function writeX01PagehideFallback(input: {
   config: any;
   darts: any[];
   createdAt?: number;
+  x01Diagnostics?: any;
 }): void {
   try {
     if (typeof localStorage === "undefined") return;
@@ -184,6 +191,7 @@ export function writeX01PagehideFallback(input: {
       updatedAt: now,
       config: sanitizeConfig(input?.config),
       darts: Array.isArray(input?.darts) ? input.darts.slice() : [],
+    x01Diagnostics: input.x01Diagnostics,
     };
     localStorage.setItem(scopedStorageKey(PAGEHIDE_FALLBACK_KEY), JSON.stringify(payload));
   } catch {}

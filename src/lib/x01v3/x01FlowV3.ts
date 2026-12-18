@@ -1,3 +1,4 @@
+import { fixedDoublesThrowOrder } from "./x01DoublesOrder";
 // =======================================================
 // src/lib/x01v3/x01FlowV3.ts
 // Logique de rotation / flow X01 V3
@@ -134,6 +135,8 @@ export function generateThrowOrderV3(
   previousOrder: X01PlayerId[] | null,
   setIndex: number
 ): X01PlayerId[] {
+  const doubles = fixedDoublesThrowOrder(config, 0);
+  if (doubles) return previousOrder?.[0] === doubles[0] ? fixedDoublesThrowOrder(config, 1)! : doubles;
   // SOLO / MULTI (comportement historique)
   const base: X01PlayerId[] = Array.isArray(config.players)
     ? config.players.map((p) => p.id)

@@ -105,6 +105,20 @@ export interface X01ConfigV3 {
 
   // Serve: random / alterné
   serveMode: "random" | "alternate" | "manual" | "bull";
+  // X01 doubles only, versioned to preserve legacy matches.
+  doublesOrderVersion?: 1;
+  doublesFormation?: "configured" | "bull_14_23" | "bull_13_24" | "bull_12_34" | "bull_captain";
+  doublesLeaderMode?: "formation" | "bull_all" | "manual" | "configured" | "random";
+  doublesStartMode?: "leader_ranking" | "formation" | "bull_leaders" | "manual" | "configured" | "random";
+  doublesLeaderRanking?: X01PlayerId[];
+  doublesLeadersApplied?: boolean;
+  doublesStartingTeamId?: X01TeamId;
+  doublesStartApplied?: boolean;
+  doublesStartRanking?: X01PlayerId[];
+  doublesFormationApplied?: boolean;
+  doublesFormationRanking?: X01PlayerId[];
+  doublesFormationPartnerId?: X01PlayerId;
+
 
   // -------------------------------------------------
   // ✅ EXTENSIONS APP (UI X01 V3)

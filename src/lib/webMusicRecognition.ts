@@ -4,7 +4,7 @@ export const MAX_RECOGNITIONS=5;
 export const RECOGNITION_INTERVAL=60000;
 export const CLIP_MS=10000;
 export const HIGH_QUALITY_CLIP_MS=12000;
-export const HIGH_QUALITY_REVISION="P21-V45";
+export const HIGH_QUALITY_REVISION="P22-V46";
 export const HIGH_QUALITY_MAX_BYTES=2304*1024;
 export type CaptureQuality={durationMs:number;sampleRate:number;channels:number;rmsDb:number;activePercent:number};
 export function normalizeRecognition(value:unknown):RecognizedTrack|null{

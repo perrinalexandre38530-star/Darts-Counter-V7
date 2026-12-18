@@ -12,6 +12,8 @@ import { MSS_HIT } from "../lib/mssVisualCharter";
 import MssSelectorIconButton from "../components/MssSelectorIconButton";
 import { MssConfigCaption, MssConfigFact } from "../components/config/MssPremiumConfig";
 import MssMatchFormatPanel, { MssStartOrderSection } from "../components/config/MssMatchFormatPanel";
+import X01DoublesOrderSection, { doublesFormationLabel, doublesLeaderLabel, doublesStartLabel } from "../components/config/X01DoublesOrderSection";
+import { DEFAULT_DOUBLES_SETUP, normalizeDoublesSetup } from "../lib/x01v3/x01DoublesOrder";
 import MssParticipantModeIcon from "../components/config/MssParticipantModeIcon";
 import MssArcadeAwenaTip from "../components/config/MssArcadeAwenaTip";
 
@@ -43,6 +45,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
   const [quickStep, setQuickStep] = React.useState(0);
   const [mode, setMode] = React.useState<QuickMode>("duel");
   const [serveMode, setServeMode] = React.useState<"random" | "alternate" | "manual" | "bull">("alternate");
+  const [doublesSetup, setDoublesSetup] = React.useState({...DEFAULT_DOUBLES_SETUP});
   const [multiCount, setMultiCount] = React.useState(4);
   const [startScore, setStartScore] = React.useState<301 | 501 | 701 | 901 | 1001>(501);
   const [inMode, setInMode] = React.useState<"single" | "double">("single");
@@ -62,6 +65,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
       const v = JSON.parse(raw);
       if (["duel", "teams", "multi"].includes(v?.mode)) setMode(v.mode);
       if (["random", "alternate", "manual", "bull"].includes(v?.serveMode)) setServeMode(v.serveMode);
+      setDoublesSetup(normalizeDoublesSetup(v?.doublesSetup));
       if ([301, 501, 701, 901, 1001].includes(Number(v?.startScore))) setStartScore(Number(v.startScore) as any);
       if (["single", "double"].includes(v?.inMode)) setInMode(v.inMode);
       if (["single", "double"].includes(v?.outMode)) setOutMode(v.outMode);
@@ -153,7 +157,8 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
           ]
         : undefined,
       multiFinishMode: isMulti ? "stop_on_first" : "stop_on_first",
-      serveMode,
+      serveMode: isTeams ? "alternate" : serveMode,
+      ...(isTeams ? {doublesOrderVersion:1,...doublesSetup} : {}),
       matchVictoryMode: setVictoryMode,
       victoryMode: setVictoryMode,
       matchFormat,
@@ -179,7 +184,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
 
     try {
       gameStorage.setItem(LS_KEY, JSON.stringify({
-        mode, multiCount, startScore, inMode, outMode, serveMode,
+        mode, multiCount, startScore, inMode, outMode, serveMode, doublesSetup,
         legVictoryMode, legVictoryTarget, setVictoryMode, setVictoryTarget,
         // Pour une éventuelle ancienne version encore déployée.
         victoryMode: setVictoryTarget > 1 ? setVictoryMode : legVictoryMode,
@@ -323,7 +328,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
         </section>}
 
         {quickStep === 3 && <section style={card}>
-          <MssStartOrderSection accent={accent} value={serveMode} onChange={setServeMode}/>
+          {mode==="teams" ? <X01DoublesOrderSection accent={accent} value={doublesSetup} onChange={setDoublesSetup}/> : <MssStartOrderSection accent={accent} value={serveMode} onChange={setServeMode}/>}
         </section>}
 
         {quickStep === 4 && <section style={{ ...card, borderColor: `${accent}66`, background:'linear-gradient(155deg,rgba(22,23,35,.97),rgba(8,10,21,.97))' }} aria-label="Fiche de partie rapide">
@@ -335,8 +340,8 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
             <span style={{ border:`1px solid ${accent}80`, borderRadius:99, padding:'5px 9px', color:accent, fontSize:10, fontWeight:950, whiteSpace:'nowrap' }}>✓ PRÊT</span>
           </div>
           <div style={{ borderTop:'1px solid rgba(255,255,255,.09)', marginTop:12, paddingTop:10 }}>
-            <MssConfigCaption accent={accent}>{mode==='teams'?'ÉQUIPES EN JEU':'JOUEURS EN JEU'}</MssConfigCaption>
-            {mode==='teams' ? <div style={{ display:'grid', gap:7 }}>
+            <MssConfigCaption accent={accent}>{mode==='teams'&&doublesSetup.doublesFormation==='configured'?'ÉQUIPES EN JEU':'JOUEURS EN JEU'}</MssConfigCaption>
+            {mode==='teams' && doublesSetup.doublesFormation==='configured' ? <div style={{ display:'grid', gap:7 }}>
               {[0,1].map(teamIndex => <div key={teamIndex} style={{ display:'flex', alignItems:'center', gap:9, borderLeft:`2px solid ${accent}`, borderRadius:10, background:'rgba(255,255,255,.03)', padding:'8px 10px' }}>
                 <strong style={{ fontSize:11, color:accent, minWidth:63 }}>ÉQUIPE {teamIndex===0?'A':'B'}</strong>
                 <span style={{ fontSize:11, color:'#d5d9e5', overflowWrap:'anywhere' }}>{shownNames.slice(teamIndex*2,teamIndex*2+2).map((n,i)=>String(n||'').trim()||`J${teamIndex*2+i+1}`).join(' · ')}</span>
@@ -355,7 +360,8 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
               <MssConfigFact label="Entrée" value={`${inMode==='double'?'Double':'Simple'} IN`}/>
               <MssConfigFact label="Sortie" value={`${outMode==='double'?'Double':'Simple'} OUT`}/>
               <MssConfigFact label="Format" value={formatSummary}/>
-              <MssConfigFact label="Départ" value={({random:'Aléatoire',alternate:'Alterné',manual:'Manuel',bull:'Bull'} as const)[serveMode]}/>
+              <MssConfigFact label="Départ" value={mode==="teams"?doublesStartLabel(doublesSetup.doublesStartMode):({random:'Aléatoire',alternate:'Alterné',manual:'Manuel',bull:'Bull'} as const)[serveMode]}/>
+              {mode==="teams" && <><MssConfigFact label="Composition" value={doublesFormationLabel(doublesSetup.doublesFormation)}/><MssConfigFact label="Ouvreurs" value={doublesLeaderLabel(doublesSetup.doublesLeaderMode)}/></>}
               <MssConfigFact label="Saisie" value="Score volée"/>
             </div>
           </div>
