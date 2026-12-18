@@ -13,5 +13,5 @@ const panel=read('src/components/matchConnect/BridgeDirectPanel.tsx','utf8');
 assert(panel.includes('window.confirm'));assert(panel.includes('setRelay(null);onReviewReset();const state=readBridgeRelay(await bridgeGuestRequest(current,req))'));
 assert(!/setInterval|localStorage|sessionStorage|clipboard/.test(panel));
 assert(panel.includes('invite.current=null'));
-const parent=read('src/components/matchConnect/MatchBridgePanel.tsx','utf8');assert(parent.includes('{bridgeOpen?<BridgeDirectPanel'));
+const parent=read('src/components/matchConnect/MatchBridgePanel.tsx','utf8');assert(parent.includes('{bridgeOpen&&directAvailable?<BridgeDirectPanel'));
 console.log('P8C.3: 12 native/UI static safety checks OK (not Android runtime tests)');

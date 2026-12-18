@@ -19,7 +19,7 @@
 
 /* P4: both technique guides and catalogue share a single landing row. */
 .mssStanceSteps.mssGripSteps{grid-template-columns:repeat(6,minmax(0,1fr))}
-.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssStanceEntryRail.mssTechniqueEntryRail{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssStanceEntryRail.mssTechniqueEntryRail{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssTechniqueEntryRail>button.mssAcademyLibraryButton{flex-direction:column!important;flex-wrap:nowrap!important;gap:4px!important;padding:4px 3px!important;font-size:clamp(10px,2.4vw,14px)!important;box-sizing:border-box;min-height:44px!important}
 .mssTechniqueEntryRail>button.mssAcademyLibraryButton>svg{width:clamp(18px,4.2vw,24px);height:clamp(18px,4.2vw,24px);flex:none}
 .mssTechniqueEntryRail>button.mssAcademyLibraryButton>span{display:block;max-width:100%;line-height:1.12;text-align:center;overflow-wrap:normal}
@@ -107,3 +107,6 @@
 }
 /* Tiny or zoomed viewports: allow internal lesson reading instead of clipping. */
 @media (max-height:480px) and (orientation:portrait){.mssTechniqueLesson{overflow:auto;grid-template-rows:minmax(80px,1fr) auto;}.mssTechniqueLesson figure{min-height:80px;}}
+
+/* P5: four compact technical entries in the existing row. */
+@media (max-width:380px){.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssTechniqueEntryRail>button.mssAcademyLibraryButton{font-size:9px!important;letter-spacing:0!important;padding:4px 1px!important}}

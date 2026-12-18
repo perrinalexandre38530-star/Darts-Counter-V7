@@ -45,7 +45,12 @@ export function useNativeMusicConnect(active:boolean){
   };
   return {...(available?snapshot:empty),available,error,busy,preferredSourceId,refresh,
     preferSource:(id:string)=>{if(!available||!alive.current||!snapshot.enabled||!snapshot.permission)return;if(id&&!snapshot.sources?.some(s=>s.id===id))return;preferred.current=id;setPreferredSourceId(id);++generation.current;void refresh();},
-    enable:(next:boolean)=>{if(!available||!alive.current||action.current)return Promise.resolve(false);if(!next){previous.current="";setSnapshot(old=>({...empty,permission:old.permission}));}return act(()=>bridge.setEnabled({enabled:next}),"toggle",()=>{if(!next){previous.current="";preferred.current="";setPreferredSourceId("");}setSnapshot(old=>next?{...old,enabled:true}:{...empty,permission:old.permission});});},
+    enable:(next:boolean)=>{if(!available||!alive.current||action.current)return Promise.resolve(false);if(!next){previous.current="";setSnapshot(old=>({...empty,permission:old.permission}));}return act(async()=>{
+      await bridge.setEnabled({enabled:next});
+      // A single ON gesture opens the system grant if needed; the existing
+      // focus/visibility polling confirms the grant when the user returns.
+      if(next&&alive.current&&!snapshot.permission){try{await bridge.openPermissionSettings();}catch{if(alive.current)setError("permission");}}
+    },"toggle",()=>{if(!next){previous.current="";preferred.current="";setPreferredSourceId("");}setSnapshot(old=>next?{...old,enabled:true}:{...empty,permission:old.permission});});},
     command:(command:UniversalMusicAction)=>{
       const sourceId=musicCommandTarget(snapshot,command);
       if(!sourceId||document.visibilityState!=="visible")return Promise.resolve(false);

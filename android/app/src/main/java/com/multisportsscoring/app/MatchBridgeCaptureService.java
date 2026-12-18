@@ -31,7 +31,7 @@ import java.util.List;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
-/** Explicit, short foreground session. No networking, file writes, or raw OCR retention. */
+/** Explicit foreground capture. Optional session-only relay of calibrated scores; no file writes or raw OCR retention. */
 public final class MatchBridgeCaptureService extends Service {
     static final String CHANNEL = "mss_match_bridge_capture";
     static final String STOP = "com.multisportsscoring.app.MATCH_BRIDGE_STOP";
@@ -40,7 +40,9 @@ public final class MatchBridgeCaptureService extends Service {
     // All service and plugin access is on the main looper.
     static boolean starting, running;
     private static MatchBridgeCaptureService instance;
-    static String status = "inactive";
+    static String status = "inactive", relayStatus="";
+    static int relayPublished;
+    static String relayScore="";
     private static String snapshot;
     private static long snapshotAt;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -49,7 +51,12 @@ public final class MatchBridgeCaptureService extends Service {
     private ImageReader reader;
     private TextRecognizer recognizer;
     private MatchBridgeCalibration calibration;
-    private boolean closed, inFlight, visible = true;
+    private volatile boolean closed;
+    private boolean inFlight, visible = true, relayInFlight;
+    private MatchBridgeAutoRelay relay;
+    private volatile String eligibleRows;
+    private volatile long eligibleAt;
+    private long sessionAt,lastStableAt,lastDispatchAt,invalidSince;
     private int width, height, density, generation;
     private String previous, accepted;
     private long previousAt, lastFrameTimestamp = -1;
@@ -73,10 +80,10 @@ public final class MatchBridgeCaptureService extends Service {
     }
     static boolean hasSnapshot() { return snapshot != null && SystemClock.elapsedRealtime() - snapshotAt <= FRESH_MS; }
     static String stopSession(Context context, boolean keep) {
-        String result = keep ? takeSnapshot() : null;
+        String result = keep && (instance==null || instance.relay==null) ? takeSnapshot() : null;
         clearSnapshot();
         if(instance!=null) instance.finish("stopped");
-        else { starting=false;running=false;status="stopped";context.stopService(new Intent(context,MatchBridgeCaptureService.class)); }
+        else { starting=false;running=false;status="stopped";if(!relayStatus.isEmpty())relayStatus="stopped";context.stopService(new Intent(context,MatchBridgeCaptureService.class)); }
         return result;
     }
     @Override public void onCreate(){super.onCreate();instance=this;}
@@ -87,11 +94,14 @@ public final class MatchBridgeCaptureService extends Service {
         try {
             if (Build.VERSION.SDK_INT < 34 || intent == null || !starting) throw new IllegalStateException();
             calibration=MatchBridgePlugin.readCalibration(intent.getStringExtra("calibration"));
+            String relayConfig=intent.getStringExtra("relay");
+            if(relayConfig!=null)relay=new MatchBridgeAutoRelay(relayConfig,calibration);
+            intent.removeExtra("relay");
             channel(this);
             PendingIntent stop = PendingIntent.getService(this, NOTICE, new Intent(this, MatchBridgeCaptureService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notification notification = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_camera).setContentTitle("MSS BRIDGE – capture active")
-                .setContentText("Analyse locale, 2 minutes maximum. Arrêt à tout moment.")
+                .setContentText(relay==null?"Analyse locale, 2 minutes maximum. Arrêt à tout moment.":"LIVE provisoire automatique, 15 minutes maximum. Arrêt à tout moment.")
                 .setOngoing(true).setOnlyAlertOnce(true).addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"ARRÊTER",stop).build()).build();
             startForeground(NOTICE, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
             if (!notificationsEnabled(this)) throw new IllegalStateException();
@@ -103,7 +113,7 @@ public final class MatchBridgeCaptureService extends Service {
             projection.registerCallback(new MediaProjection.Callback() {
                 @Override public void onStop() { finish("system-stopped"); }
                 @Override public void onCapturedContentResize(int w,int h) { if (!closed) try { resize(w,h); } catch (RuntimeException e) { finish("error"); } }
-                @Override public void onCapturedContentVisibilityChanged(boolean isVisible) { visible = isVisible; if(!isVisible){previous=null;generation++;} }
+                @Override public void onCapturedContentVisibilityChanged(boolean isVisible) { visible = isVisible; if(!isVisible){previous=null;generation++;eligibleRows=null;if(relay!=null&&lastStableAt>0)finish("lost");} }
             }, handler);
             density = getResources().getDisplayMetrics().densityDpi;
             Rect bounds = getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
@@ -113,7 +123,7 @@ public final class MatchBridgeCaptureService extends Service {
             if (display == null) throw new IllegalStateException();
             recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
             starting=false;running=true;status="running";clearSnapshot();
-            handler.post(tick);handler.postDelayed(()->finish("expired"),SESSION_MS);
+            sessionAt=SystemClock.elapsedRealtime();handler.post(tick);handler.postDelayed(()->finish("expired"),relay==null?SESSION_MS:900_000L);
         } catch (Exception | OutOfMemoryError e) { finish("error"); }
         return START_NOT_STICKY;
     }
@@ -124,7 +134,8 @@ public final class MatchBridgeCaptureService extends Service {
     }
     private void resize(int w,int h) {
         int[] size=bounded(w,h); if(size[0]==width&&size[1]==height)return;
-        generation++;previous=null;lastFrameTimestamp=-1;clearSnapshot();
+        generation++;previous=null;lastFrameTimestamp=-1;clearSnapshot();eligibleRows=null;
+        if(relay!=null&&lastStableAt>0){finish("lost");return;}
         if(display==null)return;
         ImageReader next=ImageReader.newInstance(size[0],size[1],PixelFormat.RGBA_8888,2);
         try {display.setSurface(null);display.resize(size[0],size[1],density);display.setSurface(next.getSurface());}
@@ -141,6 +152,8 @@ public final class MatchBridgeCaptureService extends Service {
     }
     private void sample() {
         if(reader==null)return;
+        long tickAt=SystemClock.elapsedRealtime();
+        if(relay!=null&&(lastStableAt==0?tickAt-sessionAt>45_000L:invalidSince>0&&tickAt-invalidSince>FRESH_MS)){finish("lost");return;}
         if(!notificationsEnabled(this)){finish("stopped");return;}
         Bitmap frame=null;
         try (Image image=reader.acquireLatestImage()) {
@@ -153,7 +166,7 @@ public final class MatchBridgeCaptureService extends Service {
             Bitmap padded=Bitmap.createBitmap(paddedWidth,height,Bitmap.Config.ARGB_8888);
             try {padded.copyPixelsFromBuffer(plane.getBuffer());frame=Bitmap.createBitmap(padded,0,0,width,height);}
             finally {if(frame!=padded)padded.recycle();}
-        } catch(Exception|OutOfMemoryError e){if(frame!=null)frame.recycle();previous=null;return;}
+        } catch(Exception|OutOfMemoryError e){if(frame!=null)frame.recycle();previous=null;eligibleRows=null;if(invalidSince==0)invalidSince=SystemClock.elapsedRealtime();return;}
         if(frame==null)return;
         final Bitmap bitmap=frame;final int epoch=generation;
         inFlight=true;
@@ -163,19 +176,44 @@ public final class MatchBridgeCaptureService extends Service {
                     if(closed||epoch!=generation||!visible)return;
                     MatchBridgeFrame result=task.isSuccessful()&&task.getResult()!=null?calibratedFrame(task.getResult(),bitmap.getWidth(),bitmap.getHeight()):null;
                     long now=SystemClock.elapsedRealtime();
-                    if(result==null){previous=null;return;}
-                    if(!result.rows.equals(previous)){clearSnapshot();}
+                    if(result==null){previous=null;eligibleRows=null;if(invalidSince==0)invalidSince=now;return;}
+                    if(!result.rows.equals(previous)){clearSnapshot();eligibleRows=null;if(invalidSince==0)invalidSince=now;}
                     else if(now-previousAt<=10_000L){
                         if(calibration!=null&&!calibration.acceptsTransition(accepted,result.rows)){finish("anomaly");return;}
                         accepted=result.rows;snapshot=result.rows;snapshotAt=now;
+                        if(relay!=null){eligibleAt=now;eligibleRows=result.rows;lastStableAt=now;invalidSince=0;dispatch(result.rows,now);}
                     }
                     previous=result.rows;previousAt=now;
                 } finally {bitmap.recycle();inFlight=false;}
             });
-        } catch(Exception e){bitmap.recycle();inFlight=false;previous=null;}
+        } catch(Exception e){bitmap.recycle();inFlight=false;previous=null;eligibleRows=null;if(invalidSince==0)invalidSince=SystemClock.elapsedRealtime();}
+    }
+    private void dispatch(String rows,long now) {
+        if(relayInFlight||now-lastDispatchAt<2500L||relay.isDuplicate(rows))return;
+        relayInFlight=true;lastDispatchAt=now;relayStatus="publishing";
+        MatchBridgeAutoRelay client=relay;
+        new Thread(()->{
+            String outcome;
+            try{outcome=client.publish(rows,()->!closed&&rows.equals(eligibleRows)&&SystemClock.elapsedRealtime()-eligibleAt<=FRESH_MS);}
+            catch(MatchBridgeAutoRelay.RelayFailure e){outcome=e.code;}
+            catch(java.io.IOException e){outcome="network";}
+            catch(Exception e){outcome="conflict";}
+            final String result=outcome;
+            handler.post(()->{
+                if(closed)return;
+                relayInFlight=false;relayPublished=client.published;relayStatus=result;
+                if("published".equals(result)||"finished".equals(result)){
+                    MatchBridgeAutoScore s=MatchBridgeAutoScore.read(rows);
+                    relayScore="Legs "+s.la+" – "+s.lb+(s.ended(client.need)?"":" · Restants "+s.ra+" – "+s.rb);
+                }
+                if(!"published".equals(result))finish(result);
+            });
+        },"mss-auto-live").start();
     }
     private void finish(String reason) {
-        if(closed)return;closed=true;starting=false;running=false;status=reason;clearSnapshot();previous=null;
+        if(closed)return;closed=true;starting=false;running=false;status=reason;clearSnapshot();previous=null;eligibleRows=null;
+        if(relay!=null){relay.cancel();relayPublished=relay.published;relayStatus=reason;relay=null;}
+        else if("waiting".equals(relayStatus))relayStatus=reason;
         handler.removeCallbacksAndMessages(null);
         if(display!=null){display.release();display=null;}
         if(reader!=null){reader.close();reader=null;}

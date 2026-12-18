@@ -40,6 +40,9 @@ type Props = {
   initialChallengeId?: string;
   x01PerformancePlan?: unknown;
   initialChallengeCatalog?: boolean;
+  initialAcademyPerfect?: boolean;
+  onOpenPerfect?: (profileId:string,dartSetId:string,targets:string[])=>void;
+  onOpenPerfectStats?: (profileId:string)=>void;
   onOpenChallenge?: (config:any,presetId:string,snapshot?:any)=>void;
   onCustomizeChallenge?: (presetId:string,participantId:string)=>void;
   onExit: () => void;
@@ -107,7 +110,7 @@ function normalizeQueue(config: any, profiles?: Profile[]): TrainingQueuedPartic
   return out;
 }
 
-export default function TrainingModePage({ modeId, onExit, profiles, initialChallengeId, x01PerformancePlan, initialChallengeCatalog, onOpenChallenge, onCustomizeChallenge }: Props) {
+export default function TrainingModePage({ modeId, onExit, profiles, initialChallengeId, x01PerformancePlan, initialChallengeCatalog, initialAcademyPerfect, onOpenPerfect, onOpenPerfectStats, onOpenChallenge, onCustomizeChallenge }: Props) {
   const { user, online } = useAuthOnline();
   const currentProfile = useCurrentProfile();
   const id = canonicalTrainingId(modeId);
@@ -306,7 +309,7 @@ export default function TrainingModePage({ modeId, onExit, profiles, initialChal
   }, [activeParticipant, config, participantIndex, queue.length]);
 
   const configProps = { profiles, onStart: start, onExit: exitAndSync };
-  const labConfigProps = { ...configProps, x01PerformancePlan, initialChallengeCatalog, onOpenChallenge, onCustomizeChallenge, accountProfile: currentProfile || null, initialDetailExerciseId: id === "training_lab" ? String(config?.returnExerciseDetailId || "") || null : null };
+  const labConfigProps = { ...configProps, x01PerformancePlan, initialChallengeCatalog, initialAcademyPerfect, onOpenPerfect, onOpenPerfectStats, onOpenChallenge, onCustomizeChallenge, accountProfile: currentProfile || null, initialDetailExerciseId: id === "training_lab" ? String(config?.returnExerciseDetailId || "") || null : null };
   const playProps = { config: activePlayConfig, onExit: finishOrAdvance };
 
   if (id === "training_finish_do" || id === "training_finish_challenge") return <FinishDoTraining key={id} onExit={exitAndSync} challenge={id === "training_finish_challenge"} participantId={currentProfile?.id ? String(currentProfile.id) : null} onFishChallenge={currentProfile?.id && onCustomizeChallenge ? ()=>onCustomizeChallenge("challenge_arcade_fish-the-fish",String(currentProfile.id)) : undefined} />;

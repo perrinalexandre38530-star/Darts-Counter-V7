@@ -9,7 +9,7 @@ import java.util.Locale;
 final class MatchBridgeCalibration {
     static final String[] KEYS={"nameA","nameB","remainingA","remainingB","legsA","legsB"};
     final int width,height,bestOf,startScore;
-    final String[] names;
+    final String[] names,originalNames;
     final int[][] zones;
     static final class Line {
         final String text; final int l,t,r,b;
@@ -19,6 +19,7 @@ final class MatchBridgeCalibration {
     MatchBridgeCalibration(int width,int height,int bestOf,int startScore,String[] names,int[][] zones){
         if(width<1||width>20000||height<1||height>20000||bestOf<1||bestOf>99||bestOf%2!=1||startScore<101||startScore>1501||names.length!=2||zones.length!=6)throw new IllegalArgumentException();
         this.width=width;this.height=height;this.bestOf=bestOf;this.startScore=startScore;
+        this.originalNames=names.clone();
         this.names=new String[]{key(names[0]),key(names[1])};
         if(this.names[0].isEmpty()||this.names[1].isEmpty()||names[0].length()>120||names[1].length()>120||this.names[0].equals(this.names[1]))throw new IllegalArgumentException();
         this.zones=new int[6][];

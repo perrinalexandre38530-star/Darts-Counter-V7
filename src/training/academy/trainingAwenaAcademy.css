@@ -2030,3 +2030,21 @@
     border-radius:13px!important;
   }
 }
+
+/* P8 — short entry rail and scroll confined to the existing floating sheet. */
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssStanceEntryRail.mssTechniqueEntryRail.mssAcademyPerfectRail{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyPerfectRail>button.mssAcademyLibraryButton>span{white-space:normal!important;overflow-wrap:anywhere}
+.mssAcademyPerfectPanel{display:grid;gap:12px;min-width:0}
+.mssAcademyPerfectHeading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mssAcademyPerfectHeading button{color:inherit;background:transparent;border:1px solid currentColor;border-radius:8px;padding:5px 10px;cursor:pointer}
+.mssAcademyPerfectMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.mssAcademyPerfectMetrics>div,.mssAcademyPerfectExercise,.mssAcademyPerfectTrend{border:1px solid #ff9f8b44;border-radius:12px;padding:10px;background:#ff9f8b0a;min-width:0}
+.mssAcademyPerfectMetrics>div{display:grid;gap:5px;text-align:center;align-content:center}
+.mssAcademyPerfectMetrics b{font-size:clamp(16px,4vw,24px);color:#ffb4a4}.mssAcademyPerfectMetrics small{font-size:10px;overflow-wrap:anywhere}
+.mssAcademyPerfectFamilies{display:grid;gap:8px}.mssAcademyPerfectFamilies>div{display:grid;grid-template-columns:65px minmax(0,1fr) 42px;gap:8px;align-items:center;font-size:12px}.mssAcademyPerfectFamilies progress{width:100%;height:8px;accent-color:#ff9f8b}
+.mssAcademyPerfectExercise,.mssAcademyPerfectTrend{display:grid;gap:7px}.mssAcademyPerfectExercise span,.mssAcademyPerfectTrend span{font-size:12px;line-height:1.4}
+.mssAcademyPerfectTargets{display:flex;flex-wrap:wrap;gap:6px}.mssAcademyPerfectTargets b{border:1px solid currentColor;border-radius:7px;padding:4px 8px;color:#a1a1aa}.mssAcademyPerfectTargets b[data-ring="D"]{color:#22d3ee}.mssAcademyPerfectTargets b[data-ring="T"]{color:#d946ef}.mssAcademyPerfectTargets b[data-ring="B"]{color:#22c55e}
+.mssAcademyPerfectPanel .mssAcademyLibraryButton{min-height:40px;padding:8px;font-size:12px}.mssAcademyPerfectPanel button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:420px){.mssAcademyPerfectRail>button.mssAcademyLibraryButton{font-size:9px!important;flex-direction:column;gap:3px!important}}
+
+.mssAcademyPerfectTargets b[data-segment="B50"]{color:#ef4444}

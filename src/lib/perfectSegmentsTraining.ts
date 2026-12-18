@@ -1,11 +1,16 @@
 import { SEGMENTS, perfectSegment, type PerfectVisit } from './perfectSegments';
 
 export const PERFECT_TRAINING_MODE = 'training_perfect_segments';
-export const PERFECT_TRAINING_VARIANTS = ['free','S','D','T','B','random','collection','weak'] as const;
+export const PERFECT_TRAINING_VARIANTS = ['free','S','D','T','B','random','collection','weak','coach'] as const;
 export type PerfectTrainingVariant = typeof PERFECT_TRAINING_VARIANTS[number];
 export type PrecisionDart = {v:number;mult:1|2|3};
 export type PrecisionTurn = {id:string;playerId:string;visitIndex:number;darts:PrecisionDart[];target:string|null;timestamp:number;dartSetId?:string};
-export function trainingTargets(variant:PerfectTrainingVariant, history:PerfectVisit[]=[]):string[] {
+export function normalizeCoachTargets(input:unknown):string[] {
+  if(!Array.isArray(input))return [];
+  return [...new Set(input.filter((s):s is string=>typeof s==='string'&&SEGMENTS.includes(s)))].slice(0,3);
+}
+export function trainingTargets(variant:PerfectTrainingVariant, history:PerfectVisit[]=[], coachTargets:unknown=[]):string[] {
+  if(variant==='coach')return normalizeCoachTargets(coachTargets);
   if(variant==='free')return [];
   if(variant==='random')return [...SEGMENTS];
   if(variant==='collection'||variant==='weak'){

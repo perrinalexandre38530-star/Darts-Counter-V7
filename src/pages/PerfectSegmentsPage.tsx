@@ -76,6 +76,7 @@ export default function PerfectSegmentsPage({store,go,params}:Props){
     else if(params?.returnTo==='localProfile')go('profiles',{view:'locals'});
     else if(params?.returnTo==='dartsets'||params?.returnTo==='dashboard')go('statsHub',{tab:'stats',mode:'locals',initialPlayerId:profile,playerId:profile,initialStatsSubTab:params.returnTo});
     else if(params?.returnTo==='perfectChallenge')go('challenge_perfect_segments',{profileId:profile,dartSetId:selectedSet==='__unassigned__'?'':selectedSet,challenge:params?.challenge,challengeReturn:params?.challengeReturn});
+    else if(params?.returnTo==='academy')go('training_mode',{modeId:'training_lab',academyPerfect:true});
     else if(params?.returnTo==='training')go('training',{section:'free'});
     else go('stats');
   };
