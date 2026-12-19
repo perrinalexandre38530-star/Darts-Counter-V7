@@ -1,9 +1,9 @@
 import React from "react";
-import SimpleRoundsConfig from "./SimpleRoundsConfig";
+import ScoreRaceConfig from "./ScoreRaceConfig";
 import type { CommonConfig } from "../lib/simpleRounds/types";
 
 export type HappyMilleConfigPayload = CommonConfig;
 
 export default function HappyMilleConfig(props: any) {
-  return <SimpleRoundsConfig {...props} variantId="happy_mille" playTab="happy_mille_play" />;
+  return <ScoreRaceConfig {...props} mode="happy_mille" />;
 }

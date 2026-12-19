@@ -19,7 +19,7 @@
 
 /* P4: both technique guides and catalogue share a single landing row. */
 .mssStanceSteps.mssGripSteps{grid-template-columns:repeat(6,minmax(0,1fr))}
-.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssStanceEntryRail.mssTechniqueEntryRail{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssStanceEntryRail.mssTechniqueEntryRail{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssTechniqueEntryRail>button.mssAcademyLibraryButton{flex-direction:column!important;flex-wrap:nowrap!important;gap:4px!important;padding:4px 3px!important;font-size:clamp(10px,2.4vw,14px)!important;box-sizing:border-box;min-height:44px!important}
 .mssTechniqueEntryRail>button.mssAcademyLibraryButton>svg{width:clamp(18px,4.2vw,24px);height:clamp(18px,4.2vw,24px);flex:none}
 .mssTechniqueEntryRail>button.mssAcademyLibraryButton>span{display:block;max-width:100%;line-height:1.12;text-align:center;overflow-wrap:normal}
@@ -110,3 +110,21 @@
 
 /* P5: four compact technical entries in the existing row. */
 @media (max-width:380px){.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssTechniqueEntryRail>button.mssAcademyLibraryButton{font-size:9px!important;letter-spacing:0!important;padding:4px 1px!important}}
+
+/* P6: five short icons; prevent long catalogue label from overflowing on phones. */
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssTechniqueEntryRail>button.mssAcademyLibraryButton{font-size:clamp(9px,1.9vw,13px)!important;min-width:0!important;letter-spacing:0!important}
+.mssTechniqueEntryRail>button.mssAcademyLibraryButton:last-child>span{white-space:normal;overflow-wrap:anywhere}
+
+/* P7: single technical workspace, fixed top tabs and existing lower guide rail. */
+.mssTechniqueWorkspace{display:flex;flex-direction:column;flex:1 1 0;min-height:0;min-width:0;gap:6px;overflow:hidden}
+.mssTechniqueTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;flex:0 0 auto;padding-bottom:5px;border-bottom:1px solid #65dce82b}
+.mssTechniqueTabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:44px;padding:4px 1px;border:1px solid #65dce830;border-radius:10px;color:#a6bbc9;background:#131d27;font-size:clamp(8px,2.4vw,12px);font-weight:850;line-height:1.15;cursor:pointer}
+.mssTechniqueTabs button svg{width:20px;height:20px;flex:none}
+.mssTechniqueTabs button[aria-selected=true]{color:#79edf3;border-color:#65dce8;background:linear-gradient(145deg,#24434d,#142630);box-shadow:inset 0 -2px #65dce8}
+.mssTechniqueTabs button:focus-visible{outline:2px solid #f7ce73;outline-offset:-2px}
+.mssTechniqueTabPanel{display:flex;flex:1 1 0;min-height:0;min-width:0;overflow:hidden;flex-direction:column}
+.mssTechniqueTabPanel[hidden]{display:none!important}
+.mssTechniqueBackdrop .mssAcademyFloatingBody:has(>.mssTechniqueWorkspace){display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden}
+@media (max-height:540px){.mssTechniqueWorkspace{gap:3px}.mssTechniqueTabs{padding-bottom:3px}.mssTechniqueTabs button{min-height:31px;flex-direction:row;gap:2px}.mssTechniqueTabs button svg{width:15px;height:15px}}
+@media (max-height:540px) and (max-width:480px){.mssTechniqueTabs button{flex-direction:column}.mssTechniqueTabPanel .mssTechniqueLesson{overflow:auto;grid-template-rows:minmax(65px,1fr) auto}}
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssTechniqueEntryRail>button.mssAcademyLibraryButton{font-size:clamp(11px,2.4vw,14px)!important}

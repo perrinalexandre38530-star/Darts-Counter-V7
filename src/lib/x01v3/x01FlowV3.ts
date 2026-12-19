@@ -242,10 +242,28 @@ export function applyLegWinV3(
 /* -------------------------------------------------------
    5. Détection SET gagné (règle tennis)
 ------------------------------------------------------- */
+export function decidingSetScores(config: X01ConfigV3, state: X01MatchStateV3) {
+  if (!config.decidingSetTieBreak || getLegsNeeded(config) !== 3) return null;
+  const target=getMatchTargetSets(config), teams=config.gameMode==="teams";
+  const sides=teams?config.teams:config.players;
+  if(target<2||sides?.length!==2)return null;
+  const sets:Record<string,number>=(teams?state.teamSetsWon:state.setsWon)??{};
+  const legs:Record<string,number>=(teams?state.teamLegsWon:state.legsWon)??{};
+  const a=sides[0].id,b=sides[1].id;
+  if(sets[a]!==target-1||sets[b]!==target-1)return null;
+  return [legs[a]??0,legs[b]??0] as const;
+}
 export function checkSetWinV3(
   config: X01ConfigV3,
   state: X01MatchStateV3
 ): { winnerPlayerId?: X01PlayerId; winnerTeamId?: X01TeamId } | null {
+  const scores=decidingSetScores(config,state);
+  if(scores){
+    const [a,b]=scores;
+    if(Math.max(a,b)<3||(Math.abs(a-b)<2&&Math.max(a,b)<6))return null;
+    const i=a>b?0:1;
+    return config.gameMode==="teams"?{winnerTeamId:config.teams![i].id}:{winnerPlayerId:config.players[i].id};
+  }
   const legsNeeded = getLegsNeeded(config);
 
   if (config.gameMode === "teams") {

@@ -1,0 +1,76 @@
+// Moteur partagé exclusivement par 170 et HAPPY MILLE.
+// Le journal des volées est la source de vérité : annulation et reprise rejouent
+// le même calcul, sans modifier les statistiques des autres modes.
+export type RaceMode = "game_170" | "happy_mille";
+export type RaceDart = { v: number; mult: 1 | 2 | 3 };
+export type RaceRules = { rounds: number; objective: number; alternate?: boolean };
+export type RaceVisit = { playerId: string; darts: RaceDart[]; score: number; roundIndex: number; visitIndex: number; at: number };
+export type RaceState = { visits: RaceVisit[]; currentThrow: RaceDart[]; multiplier: 1 | 2 | 3 };
+export type RacePlayer = { id: string; name: string; isBot?: boolean; botLevel?: string; avatarDataUrl?: string | null; avatarUrl?: string | null; profileId?: string | null; isTemporary?: boolean; temporaryPlayerId?: string };
+export const emptyRace = (): RaceState => ({ visits: [], currentThrow: [], multiplier: 1 });
+export const validDart = (d: RaceDart) => !!d && Number.isInteger(d.v) && (d.v >= 0 && d.v <= 20 || d.v === 25) && [1,2,3].includes(d.mult) && (d.v !== 25 || d.mult !== 3) && (d.v !== 0 || d.mult === 1);
+export const dartPoints = (d: RaceDart) => d.v * d.mult;
+export const visitPoints = (darts: RaceDart[]) => darts.reduce((n,d) => n + dartPoints(d), 0);
+export const dartLabel = (d?: RaceDart) => !d ? "—" : d.v === 0 ? "MISS" : d.v === 25 ? (d.mult === 2 ? "50" : "25") : (["","S","D","T"][d.mult] + d.v);
+
+export function deriveRace(mode: RaceMode, rules: RaceRules, players: RacePlayer[], visits: RaceVisit[]) {
+  const stats = players.map(p => ({ id:p.id, score:0, points:0, visits:0, darts:0, bestVisit:0, successes:0, lastVisit:0, singles:0,doubles:0,triples:0,bulls:0,dbulls:0,misses:0, positions:[0,0,0] }));
+  let finished = false, consumed = 0, forcedWinner: string | null = null;
+  const count = players.length;
+  const turn = (n: number) => count ? ((rules.alternate ? Math.floor(n/count) : 0) + n%count)%count : 0;
+  for (const visit of visits) {
+    if (finished || !count || !visit || visit.playerId !== players[turn(consumed)]?.id || !Array.isArray(visit.darts) || visit.darts.length !== 3 || !visit.darts.every(validDart)) break;
+    const i = turn(consumed), s = stats[i]!, points = visitPoints(visit.darts);
+    s.visits++; s.darts += 3; s.points += points; s.lastVisit = points;
+    s.bestVisit = Math.max(s.bestVisit, points);
+    if (points === 170) s.successes++;
+    s.score += mode === "game_170" ? Number(points === 170) : points;
+    visit.darts.forEach((d,j) => {
+      s.positions[j] = (s.positions[j] || 0) + dartPoints(d);
+      if (d.v === 0) s.misses++;
+      else if (d.v === 25) d.mult === 2 ? s.dbulls++ : s.bulls++;
+      else if (d.mult === 3) s.triples++;
+      else if (d.mult === 2) s.doubles++;
+      else s.singles++;
+    });
+    consumed++;
+    if (mode === "happy_mille" && rules.objective > 0 && s.score >= rules.objective) {
+      finished = true; forcedWinner = s.id;
+    } else if (consumed >= rules.rounds * count) finished = true;
+  }
+  const ranking = stats.map((s,i) => ({...s, index:i, avg3:s.visits ? s.points/s.visits : 0}))
+    .sort((a,b) => b.score-a.score || a.index-b.index)
+    .map((s, _i, rows) => ({...s, rank:rows.findIndex(r=>r.score===s.score)+1}));
+  const winners = !finished ? [] : forcedWinner ? [forcedWinner] : ranking.filter(s=>s.rank===1).map(s=>s.id);
+  return { stats, ranking, finished, winners, consumed, playerIdx:turn(consumed), roundIdx:count ? Math.min(rules.rounds-1,Math.floor(consumed/count)) : 0, forcedWinner };
+}
+
+export function commitRaceVisit(mode: RaceMode, rules: RaceRules, players: RacePlayer[], state: RaceState, darts: RaceDart[], at: number): RaceState {
+  const result = deriveRace(mode,rules,players,state.visits);
+  if (!players.length || result.finished || result.consumed !== state.visits.length || darts.length !== 3 || !darts.every(validDart)) return state;
+  const i = result.playerIdx;
+  return { visits:[...state.visits,{playerId:players[i]!.id,darts:darts.map(d=>({...d})),score:visitPoints(darts),roundIndex:result.roundIdx,visitIndex:result.stats[i]!.visits,at}],currentThrow:[],multiplier:1 };
+}
+
+export function undoRace(state: RaceState, players: RacePlayer[]): RaceState {
+  if (state.currentThrow.length) return {...state,currentThrow:state.currentThrow.slice(0,-1),multiplier:1};
+  // Une correction humaine retire également les tours IA suivants, pour ne pas
+  // reboucler instantanément sur le même BOT et empêcher l'annulation.
+  let index = state.visits.length-1;
+  while (index >= 0 && players.find(p=>p.id===state.visits[index]?.playerId)?.isBot) index--;
+  if (index < 0) return state;
+  return {...emptyRace(),visits:state.visits.slice(0,index),currentThrow:state.visits[index]!.darts.slice(0,2)};
+}
+
+export function botRaceDarts(mode: RaceMode, level: string, random = Math.random): RaceDart[] {
+  const hard = /hard|strong|expert|pro|elite|legend|challenger/i.test(level);
+  const easy = /easy|rookie|facile/i.test(level);
+  if (mode === "game_170" && random() < (hard ? .22 : easy ? .04 : .11)) return [{v:20,mult:3},{v:20,mult:3},{v:25,mult:2}];
+  return Array.from({length:3}, (): RaceDart => {
+    const r = random();
+    if (r < (easy ? .10 : .04)) return {v:0,mult:1};
+    if (r < (hard ? .42 : easy ? .12 : .27)) return {v:20,mult:3};
+    if (r < .65) return {v:20,mult:1};
+    return {v:1+Math.floor(random()*20),mult:1};
+  });
+}

@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { deriveRace, emptyRace, commitRaceVisit, undoRace, botRaceDarts, validDart, visitPoints } from "../src/lib/scoreRace/engine.ts";
+const p=[{id:"a",name:"Nico"},{id:"b",name:"Thomas"}];
+const rules={rounds:2,objective:170};
+const max=[{v:20,mult:3},{v:20,mult:3},{v:20,mult:3}];
+const target=[{v:20,mult:3},{v:20,mult:3},{v:25,mult:2}];
+const miss=Array.from({length:3},()=>({v:0,mult:1}));
+let s=emptyRace();
+const add=(mode,r,d)=>{s=commitRaceVisit(mode,r,p,s,d,100+s.visits.length);};
+add("game_170",rules,target);
+assert.equal(deriveRace("game_170",rules,p,s.visits).stats[0].score,1);
+add("game_170",rules,max);
+assert.equal(deriveRace("game_170",rules,p,s.visits).stats[1].score,0);
+add("game_170",rules,miss);add("game_170",rules,target);
+let d=deriveRace("game_170",rules,p,s.visits);assert.deepEqual(d.winners,["a","b"]);assert.equal(d.finished,true);assert.equal(d.ranking[1].rank,1);assert.equal(d.stats[0].points,170);assert.equal(d.stats[1].points,350);
+assert.equal(commitRaceVisit("game_170",rules,p,s,target,9),s);
+s=undoRace(s,p); assert.equal(s.visits.length,3); assert.equal(s.currentThrow.length,2);
+assert.equal(deriveRace("game_170",rules,p,s.visits).finished,false);
+s=commitRaceVisit("game_170",rules,p,s,miss,5);assert.deepEqual(deriveRace("game_170",rules,p,s.visits).winners,["a"]);
+const copy=JSON.parse(JSON.stringify(s));assert.deepEqual(deriveRace("game_170",rules,p,copy.visits),deriveRace("game_170",rules,p,s.visits));
+s=emptyRace();const happy={rounds:10,objective:300};
+add("happy_mille",happy,max); add("happy_mille",happy,miss);add("happy_mille",happy,max);
+d=deriveRace("happy_mille",happy,p,s.visits);assert.equal(d.finished,true);assert.equal(d.stats[0].score,360);assert.deepEqual(d.winners,["a"]);
+s=emptyRace();const libre={rounds:1,objective:0};add("happy_mille",libre,target);add("happy_mille",libre,max);assert.deepEqual(deriveRace("happy_mille",libre,p,s.visits).winners,["b"]);
+s=emptyRace();const alternating={rounds:2,objective:0,alternate:true};add("happy_mille",alternating,max);add("happy_mille",alternating,target);assert.equal(deriveRace("happy_mille",alternating,p,s.visits).playerIdx,1);add("happy_mille",alternating,miss);assert.equal(s.visits[2].playerId,"b");
+let cpuPlayers=[p[0],{...p[1],isBot:true}];let c=commitRaceVisit("game_170",rules,cpuPlayers,emptyRace(),target,1);c=commitRaceVisit("game_170",rules,cpuPlayers,c,miss,2);c=undoRace(c,cpuPlayers);assert.equal(c.visits.length,0);assert.deepEqual(c.currentThrow,target.slice(0,2));assert.equal(deriveRace("game_170",rules,cpuPlayers,c.visits).playerIdx,0);
+assert.equal(commitRaceVisit("game_170",rules,p,emptyRace(),[{v:25,mult:3}],1).visits.length,0);
+assert.equal(commitRaceVisit("game_170",rules,p,emptyRace(),[{v:25,mult:3},{v:20,mult:3},{v:20,mult:3}],1).visits.length,0);
+assert.equal(visitPoints(botRaceDarts("game_170","hard",()=>0)),170);
+for(const mode of ["game_170","happy_mille"]) for(const lvl of ["easy","normal","hard"]) for(let i=0;i<100;i++){const darts=botRaceDarts(mode,lvl);assert.equal(darts.length,3);assert.ok(darts.every(validDart));assert.ok(visitPoints(darts)<=180);}
+console.log("OK — scoring 170, Happy Mille, objectif, score libre, égalité, alternance, reprise JSON, annulation et 600 volées BOT.");
+const {encodeCompactMatch,decodeCompactMatch}=await import("../src/lib/matchCompactCodec.ts");
+for (const mode of ["game_170","happy_mille"]){
+  const players=p;
+  const snapshot={mode,players,raceState:{visits:[],currentThrow:[],multiplier:1}};
+  const summary={perPlayer:[{id:"a",score:1,visits:1,darts:3,points:170},{id:"b",score:0,visits:1,darts:3,points:0}],winnerIds:["a"],mode};
+  const rec={id:"test-"+mode,kind:mode,mode,status:"finished",createdAt:1700000000000,players,winnerId:"a",summary,payload:{mode,players,summary,config:{rounds:5,objective:170},stateSnapshot:snapshot,visitHistory:[]}};
+  const compact=encodeCompactMatch(rec);assert.ok(compact);const decoded=decodeCompactMatch(compact);
+  assert.equal(decoded.kind,mode);assert.equal(decoded.summary.perPlayer[0].score,1);assert.deepEqual(decoded.summary.winnerIds,["a"]);assert.equal(decoded.stateSnapshot.mode,mode);assert.ok(decoded.stateSnapshot.raceState);
+}
+console.log("OK — compression/décompression des deux modes, score/résultat/snapshot préservés.");

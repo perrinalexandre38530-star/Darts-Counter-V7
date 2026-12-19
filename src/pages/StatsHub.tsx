@@ -1,3 +1,4 @@
+import ScoreRaceStatsPanel from "../components/ScoreRaceStatsPanel";
 import SpiderHistoryPanel from '../components/SpiderHistoryPanel';
 import TrainingX01Overview from "../components/stats/TrainingX01Overview";
 import TrainingRankingsHub from "../components/stats/TrainingRankingsHub";
@@ -1445,7 +1446,7 @@ function useHistoryAPI(enabled = true, focusMode?: string | null): SavedMatch[] 
       const arr = toArr<SavedMatch>(list);
 
       // Keep fast: only hydrate records likely used by the dashboard.
-      const NEED = new Set(["x01", "cricket", "killer", "challenge", "super_bull", "golf", "shanghai", "training", "batard", "scram", "baseball", "attrape_moi", "president", "bobs_27", "bowling", "halve_it", "split_score", "shooter", "darts_racer", "darts_poker", "castle", "gotcha", "hare_hounds", "pendu", "menteur", "crados", "fifty_one_by_five", "looper", "call_three", "steeplechase", "cargo", "ocean_control", "football", "prisoner", "loterie", "warfare", "tour", "clock", "battle_royale", "territories", "darts_firefighter", "spider", "five_lives", "top_10", "tic_tac_toe", "gros_6", "capital", "molkky", "dicegame", "babyfoot", "pingpong", "petanque"]);
+      const NEED = new Set(["x01", "cricket", "killer", "challenge", "super_bull", "game_170", "happy_mille", "golf", "shanghai", "training", "batard", "scram", "baseball", "attrape_moi", "president", "bobs_27", "bowling", "halve_it", "split_score", "shooter", "darts_racer", "darts_poker", "castle", "gotcha", "hare_hounds", "pendu", "menteur", "crados", "fifty_one_by_five", "looper", "call_three", "steeplechase", "cargo", "ocean_control", "football", "prisoner", "loterie", "warfare", "tour", "clock", "battle_royale", "territories", "darts_firefighter", "spider", "five_lives", "top_10", "tic_tac_toe", "gros_6", "capital", "molkky", "dicegame", "babyfoot", "pingpong", "petanque"]);
       const focusedMode = (() => {
         const key = String(focusMode || "").trim();
         if (key === "x01_multi" || key === "x01_compare") return "x01";
@@ -1763,6 +1764,8 @@ function classifyRecordMode(rec: SavedMatch): string {
   if (tag.includes("cricket")) return "cricket";
   if (tag.includes("killer")) return "killer";
   if (tag.includes("challenge")) return "challenge";
+  if (tag.includes("game_170") || tag.includes("game170") || tag.includes("v170")) return "game_170";
+  if (tag.includes("happy_mille") || tag.includes("happy mille") || tag.includes("happymille")) return "happy_mille";
   if (tag.includes("super_bull") || tag.includes("super bull") || tag.includes("superbull")) return "super_bull";
   if (tag.includes("shanghai")) return "shanghai";
   if (tag.includes("golf")) return "golf";
@@ -6192,6 +6195,8 @@ const modeDefs = React.useMemo(
               { key: "killer", label: "Killer" },
               { key: "challenge", label: "Challenge" },
               { key: "super_bull", label: "SUPER BULL" },
+              { key: "game_170", label: "170" },
+              { key: "happy_mille", label: "HAPPY MILLE" },
               { key: "golf", label: "Golf" },
               { key: "battle_royale", label: "Battle Royale" },
               { key: "warfare", label: "Warfare" },
@@ -7869,6 +7874,8 @@ const modeThemeColor: Record<string, string> = {
   killer: "#ff6a3c",
   shanghai: "#ffb000",
   super_bull: "#29deff",
+  game_170: "#f6c256",
+  happy_mille: "#60e9a1",
   golf: "#f6c256",
   territories: "#4ac29a",
   darts_firefighter: "#ff6b27",
@@ -7934,6 +7941,8 @@ const globalModeDashboard = React.useMemo<ModeDashboardCard[]>(() => {
     killer: "Killer",
     challenge: "Challenge",
     super_bull: "SUPER BULL",
+    game_170: "170",
+    happy_mille: "HAPPY MILLE",
     shanghai: "Shanghai",
     golf: "Golf",
     battle_royale: "Battle Royale",
@@ -7975,7 +7984,7 @@ const globalModeDashboard = React.useMemo<ModeDashboardCard[]>(() => {
     spider: "SPIDER",
     clock: "Tour de l’horloge",
   };
-  const order = ["x01", "killer", "challenge", "super_bull", "cricket", "shanghai", "golf", "battle_royale", "warfare", "five_lives", "top_10", "tic_tac_toe", "gros_6", "scram", "baseball", "attrape_moi", "president", "bobs_27", "bowling", "halve_it", "split_score", "shooter", "darts_racer", "darts_poker", "castle", "gotcha", "hare_hounds", "pendu", "menteur", "crados", "fifty_one_by_five", "looper", "call_three", "steeplechase", "cargo", "ocean_control", "football", "prisoner", "loterie", "capital", "batard", "territories", "darts_firefighter", "spider", "clock"];
+  const order = ["x01", "killer", "challenge", "super_bull", "game_170", "happy_mille", "cricket", "shanghai", "golf", "battle_royale", "warfare", "five_lives", "top_10", "tic_tac_toe", "gros_6", "scram", "baseball", "attrape_moi", "president", "bobs_27", "bowling", "halve_it", "split_score", "shooter", "darts_racer", "darts_poker", "castle", "gotcha", "hare_hounds", "pendu", "menteur", "crados", "fifty_one_by_five", "looper", "call_three", "steeplechase", "cargo", "ocean_control", "football", "prisoner", "loterie", "capital", "batard", "territories", "darts_firefighter", "spider", "clock"];
   const n = (v: any, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
   const sumNumericValues = (v: any): number => {
     if (!v || typeof v !== "object") return 0;
@@ -8408,7 +8417,7 @@ const globalModeDashboard = React.useMemo<ModeDashboardCard[]>(() => {
     if (!pid || !recordHasPlayer(r as any, pid, selectedPlayer?.name)) continue;
     const mode = classifyRecordMode(r as any);
     if (!mode || mode === "other") continue;
-    if (mode === "super_bull") {
+    if (mode === "super_bull" || mode === "game_170" || mode === "happy_mille") {
       const quickParty = Boolean(
         (r as any)?.quickParty === true || (r as any)?.summary?.quickParty === true || (r as any)?.payload?.quickParty === true || (r as any)?.payload?.summary?.quickParty === true ||
         String((r as any)?.entryMode ?? (r as any)?.summary?.entryMode ?? (r as any)?.payload?.entryMode ?? (r as any)?.payload?.config?.entryMode ?? "").toLowerCase() === "quick"
@@ -10491,6 +10500,10 @@ return (
                   playerName={selectedPlayer?.name || null}
                 />
               </div>
+            )}
+
+            {(currentMode === "game_170" || currentMode === "happy_mille") && (
+              <div style={card}><ScoreRaceStatsPanel mode={currentMode} records={detailRecords as any[]} playerId={selectedPlayer?.id || null} go={go}/></div>
             )}
 
             {currentMode === "golf" && (

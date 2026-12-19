@@ -3,13 +3,18 @@
 // Registry des 5 variantes (darts) basées sur rounds simples.
 // ============================================
 
-import tickerCountUp from "../../assets/tickers/ticker_count_up.png";
-import tickerSuperBull from "../../assets/tickers/ticker_super_bull.png";
 import tickerHappyMille from "../../assets/tickers/ticker_happy_mille.png";
-import tickerEnculette from "../../assets/tickers/ticker_enculette.png";
 import ticker170 from "../../assets/tickers/ticker_v170.png";
 
 import type { VariantSpec } from "./types";
+
+// Other classic modes retain their original ticker whenever present in the
+// installed asset pack; if omitted in a source ZIP PageHeader displays its title.
+const legacyTickers = import.meta.glob(["../../assets/tickers/ticker_count_up.{png,webp}", "../../assets/tickers/ticker_super_bull.{png,webp}", "../../assets/tickers/ticker_enculette.{png,webp}"], { eager: true, import: "default" }) as Record<string,string>;
+const optionalTicker = (id:string) => legacyTickers["../../assets/tickers/ticker_"+id+".png"] || legacyTickers["../../assets/tickers/ticker_"+id+".webp"] || "";
+const tickerCountUp = optionalTicker("count_up");
+const tickerSuperBull = optionalTicker("super_bull");
+const tickerEnculette = optionalTicker("enculette");
 
 const clampVisit = (n: number) => {
   const v = Math.round(Number.isFinite(n) ? n : 0);
@@ -80,7 +85,7 @@ export const SIMPLE_ROUND_VARIANTS: Record<string, VariantSpec> = {
     title: "HAPPY MILLE",
     tickerSrc: tickerHappyMille,
     infoTitle: "Règles HAPPY MILLE",
-    infoText: "Additionne tes points. Objectif par défaut: 1000. Si l'objectif est activé, le premier à l'atteindre gagne ; sinon meilleur score après X rounds.",
+    infoText: "Additionne les points de chaque volée de trois fléchettes. Objectif par défaut : 1000. Le premier à l'atteindre ou le dépasser gagne ; sinon meilleur total après les rounds. Égalité : ex æquo.",
     playersOptions: [2, 3, 4],
     roundsOptions: [5, 8, 10, 12, 15],
     objectiveOptions: [0, 300, 500, 700, 1000, 1200],
@@ -140,7 +145,7 @@ export const SIMPLE_ROUND_VARIANTS: Record<string, VariantSpec> = {
     title: "170",
     tickerSrc: ticker170,
     infoTitle: "Règles 170",
-    infoText: "Objectif fixe: 170. 1 point si la volée est EXACTEMENT 170. Le gagnant est celui qui a le plus de réussites après X rounds.",
+    infoText: "Trois fléchettes par volée. 1 réussite si la volée fait EXACTEMENT 170 (T20 + T20 + BULL50). Le joueur avec le plus de réussites après les rounds gagne. Égalité : ex æquo.",
     playersOptions: [2, 3, 4],
     roundsOptions: [5, 8, 10, 12, 15],
     objectiveOptions: [170],

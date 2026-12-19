@@ -448,6 +448,8 @@ const SPORT_GAME_FILTERS: Record<string, { key: string; label: string; aliases: 
     { key: "clock", label: "Horloge", aliases: ["clock", "tourdelhorloge", "tour_de_lhorloge", "tdh"] },
     { key: "training", label: "Training", aliases: ["training", "entrainement", "practice"] },
     { key: "countup", label: "Count Up", aliases: ["countup", "count_up"] },
+    { key: "v170", label: "170", aliases: ["game_170", "game170", "v170", "170"] },
+    { key: "happy_mille", label: "HAPPY MILLE", aliases: ["happy_mille", "happymille"] },
     { key: "closest_center", label: "Darts Pétanque · Plus près du centre", aliases: ["closest_center", "closestcenter", "darts petanque", "dartspetanque", "plus pres du centre", "plus près du centre"] },
   ],
   petanque: [
@@ -685,6 +687,12 @@ function isGenericDartsSummaryMode(mode: string): boolean {
     "darts_poker",
     "super_bull",
     "superbull",
+    "game_170",
+    "game170",
+    "v170",
+    "170",
+    "happy_mille",
+    "happymille",
     "cargo",
     "castle",
     "gotcha",
@@ -5917,6 +5925,12 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
         bowling: "bowling_play",
         superbull: "super_bull_play",
         super_bull: "super_bull_play",
+        game_170: "game_170_play",
+        game170: "game_170_play",
+        v170: "game_170_play",
+        "170": "game_170_play",
+        happy_mille: "happy_mille_play",
+        happymille: "happy_mille_play",
       };
       const canonicalByMode: Record<string, string> = {
         harehounds: "hare_hounds",
@@ -5937,6 +5951,10 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
         territories: "departements",
         territoires: "departements",
         superbull: "super_bull",
+        game170: "game_170",
+        v170: "game_170",
+        "170": "game_170",
+        happymille: "happy_mille",
       };
       const newModeRoute = routeByMode[rawMode] || null;
       if (newModeRoute && statusOf(e) === "in_progress") {
@@ -5989,7 +6007,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
       return;
     }
 
-    if (!preview && (isGenericDartsSummaryMode(baseMode(e)) || isGenericDartsSummaryMode(inferredMode))) {
+    if ((!preview || ["game170","v170","170","happymille"].includes(normalizeToken(baseMode(e)))) && (isGenericDartsSummaryMode(baseMode(e)) || isGenericDartsSummaryMode(inferredMode))) {
       go("darts_mode_summary", { rec: e, resumeId, from: "history", mode: inferredMode || baseMode(e) });
       return;
     }

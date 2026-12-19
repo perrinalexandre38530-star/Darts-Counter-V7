@@ -1,3 +1,4 @@
+import { decidingSetScores } from "./x01FlowV3";
 // =============================================================
 // src/components/x01v3/X01LegOverlayV3.tsx
 // Overlay fin de manche / set / match pour X01 V3
@@ -86,7 +87,9 @@ export default function X01LegOverlayV3({
   // ------------------------------------------------------------
   // Détermination vainqueur (solo/multi) / équipe gagnante (teams)
   // ------------------------------------------------------------
+  const timedResult = state?.timerResult;
   const winnerId =
+    timedResult?.winnerPlayerId ||
     (state as any)?.lastLegWinnerId ||
     (state as any)?.lastWinnerId ||
     (state as any)?.lastWinningPlayerId ||
@@ -109,6 +112,7 @@ export default function X01LegOverlayV3({
   // Teams: on déduit l'équipe gagnante via teamSetsWon/teamLegsWon (fallback: 1ère team)
   const rankedTeams = isTeams
     ? [...teams].sort((a: any, b: any) => {
+        if(timedResult) return Number(b.id===timedResult.winnerSideId)-Number(a.id===timedResult.winnerSideId) || (scores[a.players?.[0]]??0)-(scores[b.players?.[0]]??0);
         const aSets = (teamSetsWon as any)[a.id] ?? 0;
         const bSets = (teamSetsWon as any)[b.id] ?? 0;
         if (bSets !== aSets) return bSets - aSets;
@@ -131,16 +135,21 @@ export default function X01LegOverlayV3({
   const winningTeam = isTeams ? rankedTeams[0] || teams[0] || null : null;
 
   const victoryLabel =
-    status === "match_end"
+    timedResult ? (timedResult.reason==="timer"?"Victoire au chrono":"Victoire en prolongation") : status === "match_end"
       ? t("x01.leg_overlay.victory", "Victoire")
       : status === "set_end"
       ? t("x01.leg_overlay.set_won", "Gain Set")
       : t("x01.leg_overlay.leg_won", "Gain Leg");
 
-  const topChipLabel = `${t(
+  const tieScores = config?.decidingSetTieBreak && state ? decidingSetScores(config, state) : null;
+  const topChipLabel = timedResult ? (timedResult.reason==="timer"?"Victoire au chrono":"Victoire en prolongation") : state?.timerEvent?.tied ? "Chrono · Mort subite" : tieScores && tieScores[0] === 5 && tieScores[1] === 5
+    ? t("x01.nextSuddenDeath", "5–5 · Mort subite à la prochaine leg")
+    : config?.decidingSetTieBreak && currentLeg === 11
+    ? t("x01.suddenDeath", "Mort subite · Leg 11")
+    : `${t(
     "x01.leg_overlay.leg",
     "Manche"
-  )} ${currentLeg}/${legsPerSet} · ${t(
+  )} ${currentLeg}${currentLeg > Number(legsPerSet) ? "" : "/" + legsPerSet} · ${t(
     "x01.leg_overlay.set",
     "Set"
   )} ${currentSet}/${setsToWin}`;
@@ -148,6 +157,7 @@ export default function X01LegOverlayV3({
   // CONTINUER (3+ joueurs)
   const finishedCount = (Array.isArray(players) ? players : []).filter((p: any) => scores?.[p?.id] === 0).length;
   const showContinueMulti =
+    !timedResult && !(isTeams && config?.decidingSetTieBreak) &&
     players.length >= 3 &&
     finishedCount >= 1 &&
     finishedCount < players.length &&
@@ -190,6 +200,7 @@ export default function X01LegOverlayV3({
 
   const rankedPlayers = isMultiPlayers
     ? [...players].sort((a: any, b: any) => {
+        if(timedResult) return Number(b.id===timedResult.winnerPlayerId)-Number(a.id===timedResult.winnerPlayerId) || (scores[a.id]??0)-(scores[b.id]??0);
         const aSets = setsWon[a.id] ?? 0;
         const bSets = setsWon[b.id] ?? 0;
         if (bSets !== aSets) return bSets - aSets;
@@ -325,6 +336,7 @@ export default function X01LegOverlayV3({
               accent={accent}
               t={t}
               startScore={config?.startScore ?? 0}
+              sharedScore={!!timedResult}
             />
           ) : isDuel ? (
             <DuelLayout
@@ -348,6 +360,14 @@ export default function X01LegOverlayV3({
             />
           )}
 
+          {timedResult && <div style={{marginTop:10,padding:10,border:"1px solid "+accent+"55",borderRadius:12,background:"#0b1019",color:"#e5ebf7",fontSize:12}}>
+            <strong style={{color:accent}}>{timedResult.reason==="timer"?"Scores restants à l’expiration":"Scores à l’expiration · prolongation décidée au checkout"}</strong>
+            <div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:6}}>
+              {Object.entries(timedResult.remainingAtExpiry||{}).map(([id,remaining])=><span key={id} style={{padding:"4px 7px",background:"#ffffff0a",borderRadius:8}}>
+                {(isTeams?teams:players).find((p:any)=>p.id===id)?.name||id} : {String(remaining)}
+              </span>)}
+            </div>
+          </div>}
           {/* Mini stats vainqueur + perdant */}
           {!isTeams && showMiniStats && (
             <div
@@ -772,6 +792,7 @@ function TeamRankingLayout({
   teamSetsWon,
   teamLegsWon,
   startScore,
+  sharedScore=false,
   accent,
   t,
 }: {
@@ -781,6 +802,7 @@ function TeamRankingLayout({
   teamSetsWon: Record<string, number>;
   teamLegsWon: Record<string, number>;
   startScore: number;
+  sharedScore?:boolean;
   accent: string;
   t: (k: string, d: string) => string;
 }) {
@@ -817,7 +839,7 @@ function TeamRankingLayout({
           const lg = (teamLegsWon as any)[team.id] ?? 0;
 
           const memberIds: string[] = (Array.isArray(team?.players) ? team.players : []).filter(Boolean);
-          const remaining = memberIds.reduce(
+          const remaining = sharedScore ? (scores[memberIds[0]] ?? startScore) : memberIds.reduce(
             (sum, pid) => sum + ((scores as any)[pid] ?? startScore),
             0
           );

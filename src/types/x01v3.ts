@@ -1,3 +1,4 @@
+import type { X01TimerEvent, X01TimerResult } from "../lib/x01v3/x01TimedRules";
 // ===============================================
 // src/types/x01v3.ts
 // Types unifiés pour le moteur X01 V3
@@ -78,6 +79,9 @@ export interface X01ConfigV3 {
   // teams
   teams?: X01TeamV3[] | null;
 
+  matchTimerSeconds?: number;
+  visitTimerSeconds?: number;
+  decidingSetTieBreak?: boolean;
   // Format Sets / Legs
   legsPerSet: number;
   setsToWin: number;
@@ -223,6 +227,8 @@ export interface X01MatchStateV3 {
   // Visite en cours (peut être null entre deux legs / au boot)
   visit: X01VisitStateV3 | null;
 
+  timerEvent?: X01TimerEvent;
+  timerResult?: X01TimerResult;
   // Statut global du match
   status: "playing" | "leg_end" | "set_end" | "match_end";
 

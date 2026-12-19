@@ -15,6 +15,7 @@ import "../styles/mss-scoring-palette.css";
 import { MssGuidedConfigNav, MssParticipantTypeChoice } from "../components/config/MssGuidedConfigNav";
 import { MssConfigFact, MssInputMethodChoice } from "../components/config/MssPremiumConfig";
 import MssMatchFormatPanel, { MssStartOrderSection } from "../components/config/MssMatchFormatPanel";
+import X01TimedRulesSection, { timedRulesLabel, type X01TimedRules } from "../components/config/X01TimedRulesSection";
 import X01DoublesOrderSection, { doublesFormationLabel, doublesLeaderLabel, doublesStartLabel } from "../components/config/X01DoublesOrderSection";
 import { DEFAULT_DOUBLES_SETUP, isDoublesRoster } from "../lib/x01v3/x01DoublesOrder";
 import MssGuidedAudioPanel from "../components/config/MssGuidedAudioPanel";
@@ -2599,6 +2600,8 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
   const [inMode, setInMode] = React.useState<InModeV3>("simple");
   const [outMode, setOutMode] = React.useState<OutModeV3>("double");
   const [legsPerSet, setLegsPerSet] = React.useState<number>(3);
+  const [timedRules, setTimedRules] = React.useState<X01TimedRules>({matchTimerSeconds:0,visitTimerSeconds:0});
+  const [tieBreak, setTieBreak] = React.useState(false);
   const [setsToWin, setSetsToWin] = React.useState<number>(1);
   const [matchVictoryMode, setMatchVictoryMode] = React.useState<MatchVictoryModeV3>("best_of");
   const [matchFormatUnit, setMatchFormatUnit] = React.useState<MatchFormatUnitV3>("sets");
@@ -2638,6 +2641,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
   }, [legVictoryTarget]);
 
   const applyProVictoryPreset = React.useCallback((preset: ProVictoryPresetV3) => {
+    setTieBreak(preset.id.startsWith("world-"));
     setMatchVictoryMode(preset.setMode);
     setSetVictoryTarget(preset.setTarget);
     setSetsToWin(totalCountFromSelection(preset.setMode, preset.setTarget));
@@ -3294,9 +3298,9 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
 
   const guidedSteps = React.useMemo(() => (
     participantMode === "teams"
-      ? ["Awena", "Participants", "Format des équipes", "Choix équipes", "Ordre de départ", "Score", "Format de match", "Saisie", "Audio", "Récap"]
+      ? ["Awena", "Participants", "Format des équipes", bullPoolMode ? "Choix joueurs" : "Choix équipes", "Ordre de départ", "Score", "Format de match", "Saisie", "Audio", "Récap"]
       : ["Awena", "Participants", "Duel ou Multi", "Choix joueurs", "Ordre de départ", "Score", "Format de match", "Saisie", "Audio", "Récap"]
-  ), [participantMode]);
+  ), [participantMode, bullPoolMode]);
   const guidedMaxStep = Math.max(0, guidedSteps.length - 1);
   React.useEffect(() => {
     setGuidedStep((step) => Math.max(0, Math.min(step, guidedMaxStep)));
@@ -3929,6 +3933,10 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
   ]);
 
   // ---- validation & lancement ----
+  const tieBreakAvailable = setsToWin > 1 && legsPerSet === 5 &&
+    (participantMode === "teams" || matchMode === "teams" ? teamFormatCount === 2 : selectedIds.length === 2);
+  const timedControl = <X01TimedRulesSection accent={primary} value={timedRules} onChange={setTimedRules}
+      tieBreakAvailable={tieBreakAvailable} tieBreak={tieBreak} onTieBreak={setTieBreak}/>;
   function handleStart() {
     if (!canStart) {
       if (bullPoolMode) { alert("Sélectionne exactement quatre joueurs pour la composition à la bulle."); return; }
@@ -4039,6 +4047,8 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
       id: `x01v3-${Date.now()}`,
       startScore,
       x01StartScore: startScore,
+      ...timedRules,
+      decidingSetTieBreak: tieBreakAvailable && tieBreak && (teams?.length || players.length) === 2,
       x01Variant,
       matchVictoryMode: normalizedVictoryMode,
       victoryMode: normalizedVictoryMode,
@@ -4292,7 +4302,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
           {([[2,2],[2,3],[2,4],[3,2],[4,2]] as const).map(([count,size]) => <PillButton key={`${count}x${size}`} label={`${count}×${size}`} active={teamFormatCount === count && teamFormatSize === size} primary={primary} primarySoft={primarySoft} compact onClick={() => { setTeamFormatCount(count); setTeamFormatSize(size); }} />)}
         </div>}
       </div>}
-      {group && teamFormatCount===2 && teamFormatSize===2 && <div style={{marginBottom:14}}><X01DoublesOrderSection accent={primary} value={doublesSetup} onChange={setDoublesSetup} formationOnly/></div>}
+      {configViewMode === "complete" && group && teamFormatCount===2 && teamFormatSize===2 && <div style={{marginBottom:14}}><X01DoublesOrderSection accent={primary} value={doublesSetup} onChange={setDoublesSetup} presentation="composition"/></div>}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 9, marginBottom: 10 }}>
         <h3 style={{ fontSize: 13, letterSpacing: .7, color: primary, textTransform: "uppercase", margin: 0, fontWeight: 950 }}>{group && !bullPoolMode ? "CHOIX ÉQUIPES" : "CHOIX JOUEURS"}</h3>
         <span style={{ fontSize: 11, color: "#9da6c8", fontWeight: 800 }}>{bullPoolMode ? `${bullPoolIds.length}/4 joueurs` : group ? `${summaryCards.length}/${teamFormatCount} équipes` : `${selectedIds.length} joueurs/bots`}</span>
@@ -4756,6 +4766,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
                       </div>
                     </div>
                     <div style={{ textAlign: "center", fontWeight: 850, fontSize: 12, color: primary }}>{teamFormatCount} équipes × {teamFormatSize} membres · {teamFormatCount * teamFormatSize} participants</div>
+                    {teamFormatCount===2 && teamFormatSize===2 && <X01DoublesOrderSection accent={primary} value={doublesSetup} onChange={setDoublesSetup} presentation="composition"/>}
                   </div>
                 )}
               </section>
@@ -4765,7 +4776,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
 
             {guidedStep === 4 && (
               <section data-mss-guide-section="x01-start-order" style={{ background: cardBg, borderRadius: 18, padding: 14, marginBottom: 14, border: "1px solid rgba(255,255,255,0.05)", boxShadow: "0 16px 40px rgba(0,0,0,0.55)" }}>
-                {isDoublesUI ? <X01DoublesOrderSection accent={primary} value={doublesSetup} onChange={setDoublesSetup}/> : <MssStartOrderSection accent={primary} value={serveMode} onChange={setServeMode} />}
+                {isDoublesUI ? <X01DoublesOrderSection accent={primary} value={doublesSetup} onChange={setDoublesSetup} presentation="summary"/> : <MssStartOrderSection accent={primary} value={serveMode} onChange={setServeMode} />}
               </section>
             )}
 
@@ -4801,6 +4812,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
                   onTogglePro={() => setShowProFormats(v => !v)}
                   proContent={<ProFormatsTable presets={PRO_VICTORY_PRESETS} activePresetId={activeProPresetId} onSelect={applyProVictoryPreset} primary={primary} />}
                 />
+                {timedControl}
               </section>
             )}
 
@@ -5091,7 +5103,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
                     <MssConfigFact label="Mode" value={participantMode === "teams" ? "Équipes" : matchMode === "multi" ? "Multi" : "Duel 1v1"} />
                     <MssConfigFact label="Participants" value={guidedSelectionLabel} />
                     <MssConfigFact label="Score" value={`${startScore} · ${inMode.toUpperCase()} IN · ${outMode.toUpperCase()} OUT`} />
-                    <MssConfigFact label="Format" value={formatSummaryLabel(matchVictoryMode, setVictoryTarget, setsToWin, legVictoryMode, legVictoryTarget, legsPerSet)} />
+                    <MssConfigFact label="Format" value={formatSummaryLabel(matchVictoryMode, setVictoryTarget, setsToWin, legVictoryMode, legVictoryTarget, legsPerSet) + (tieBreakAvailable && tieBreak ? " · Mort subite" : "") + timedRulesLabel(timedRules)} />
                     <MssConfigFact label="Ordre" value={isDoublesUI?doublesStartLabel(doublesSetup.doublesStartMode):{ alternate: "Alterné", random: "Aléatoire", manual: "Manuel", bull: "Bull" }[serveMode]} />
                     {isDoublesUI && <><MssConfigFact label="Composition" value={doublesFormationLabel(doublesSetup.doublesFormation)}/><MssConfigFact label="Ouvreurs" value={doublesLeaderLabel(doublesSetup.doublesLeaderMode)}/></>}
                     <MssConfigFact label="Voix" value={selectedVoiceOption?.label || "Défaut"} />
@@ -5240,9 +5252,10 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
             </div>
           </div>
 
+          {timedControl}
           {/* ✅ SERVICE / ORDRE DE DÉPART (intégré dans Paramètres de base) */}
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-            {isDoublesUI ? <X01DoublesOrderSection accent={primary} value={doublesSetup} onChange={setDoublesSetup}/> : <>
+            {isDoublesUI ? <X01DoublesOrderSection accent={primary} value={doublesSetup} onChange={setDoublesSetup} presentation="summary"/> : <>
             <div
               style={{
                 fontSize: 12,

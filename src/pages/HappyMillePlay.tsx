@@ -1,6 +1,6 @@
 import React from "react";
-import SimpleRoundsPlay from "./SimpleRoundsPlay";
+import ScoreRacePlay from "./ScoreRacePlay";
 
 export default function HappyMillePlay(props: any) {
-  return <SimpleRoundsPlay {...props} variantId="happy_mille" />;
+  return <ScoreRacePlay {...props} mode="happy_mille" />;
 }

@@ -13,6 +13,7 @@
 // =============================================================
 
 import * as React from "react";
+import { applyX01TimerEvent, makeX01TimerEvent, finishX01TimedMatch, type X01TimerEvent } from "../lib/x01v3/x01TimedRules";
 import { fixedDoublesThrowOrder, usesFixedDoublesOrder } from "../lib/x01v3/x01DoublesOrder";
 import { useDevMode } from "../contexts/DevModeContext";
 
@@ -35,6 +36,7 @@ import {
   getNextPlayerV3,
   checkLegWinV3,
   applyLegWinV3,
+  decidingSetScores,
   checkSetWinV3,
   applySetWinV3,
   checkMatchWinV3,
@@ -450,7 +452,7 @@ type X01ReplayHistoryDart = {
   [key: string]: any;
 };
 
-type ReplayCursor = { currentSet: number; currentLeg: number; status?: string; baseThrowOrder?: X01PlayerId[]; scores?: Record<string, number>; legsWon?: Record<string, number>; setsWon?: Record<string, number>; teamLegsWon?: Record<string, number>; teamSetsWon?: Record<string, number>; activePlayer?: string };
+type ReplayCursor = { timerEvent?: X01TimerEvent; currentSet: number; currentLeg: number; status?: string; baseThrowOrder?: X01PlayerId[]; scores?: Record<string, number>; legsWon?: Record<string, number>; setsWon?: Record<string, number>; teamLegsWon?: Record<string, number>; teamSetsWon?: Record<string, number>; activePlayer?: string };
 type ReplayOptions = { matchId?: string; throwOrder?: X01PlayerId[]; target?: ReplayCursor };
 type ReplayResult = {
   newState: X01MatchStateV3;
@@ -607,7 +609,16 @@ export function rebuildMatchFromHistory(
     closedVisit = null;
   };
 
+  const timerEvent = opts?.target?.timerEvent;
+  if (timerEvent && (!Number.isInteger(timerEvent.dartCount) || timerEvent.dartCount < 0 || timerEvent.dartCount > darts.length))
+    throw replayError("TIMER_EVENT_OUTSIDE_HISTORY", darts.length, m);
+  const replayTimerAt = (index:number) => {
+    if (!timerEvent || timerEvent.dartCount !== index) return;
+    if (!sameLeg(timerEvent, m)) advance(index);
+    m = applyX01TimerEvent(config, m, timerEvent);
+  };
   for (let i = 0; i < darts.length; i++) {
+    replayTimerAt(i);
     const d = darts[i];
     const expected = replayLegOf(d);
     const pid = String(d.p || "");
@@ -635,6 +646,7 @@ export function rebuildMatchFromHistory(
       closedVisit = { p: pid || String(before.activePlayer), ts: d.ts, leg: before };
     } else closedVisit = null;
   }
+  replayTimerAt(darts.length);
   // Removing the first visit of leg N leaves the previous checkout as the
   // final dart. The target cursor tells us to open leg N, never roll back to N-1.
   if (opts?.target && !sameLeg(opts.target, m)) advance(darts.length);
@@ -970,7 +982,7 @@ export function goToNextLeg(
       next.throwOrder = doublesOrder;
       next.activePlayer = doublesOrder[0];
       next._baseThrowOrder = fixedDoublesThrowOrder(config, 0);
-    } else if (isAlternate || isRandom) {
+    } else if (isAlternate || isRandom || decidingSetScores(config, next)) {
       const starterOffset = ((globalLegIndex % n) + n) % n;
       next.throwOrder = baseOrder
         .slice(starterOffset)
@@ -1202,6 +1214,7 @@ score: m.visit.currentScore,
     // CRITIQUE : ne pas passer par checkLegWinV3, car plusieurs joueurs sont à 0
     // et checkLegWinV3 choisirait le premier 0 dans l'ordre interne, pas l'ordre d'arrivée.
     if (finalizeMultiContinueMatch(config, m)) {
+      if (m.timerEvent?.tied) return {state:finishX01TimedMatch(config,m,(m as any).lastWinnerId,"timer_sudden_death"),liveStats:liveMap};
       return { state: m, liveStats: liveMap };
     }
   }
@@ -1235,8 +1248,11 @@ score: m.visit.currentScore,
     }
 
     const setWinner = checkSetWinV3(config, m);
+    if (setWinner) applySetWinV3(config, m, setWinner);
+    if (m.timerEvent?.tied) {
+      return {state:finishX01TimedMatch(config,m,(legWinner.winnerTeamId||legWinner.winnerPlayerId)!,"timer_sudden_death"),liveStats:liveMap};
+    }
     if (setWinner) {
-      applySetWinV3(config, m, setWinner);
 
       if (checkMatchWinV3(config, m)) {
         // ========= FIN DE MATCH =========
@@ -1612,6 +1628,18 @@ export function useX01EngineV3({
     [config]
   );
 
+  // A clock expiry is a reducer transition journaled separately from darts.
+  const expireMatchTimer = React.useCallback((at:number, dartCount:number) => {
+    const before = stateRef.current;
+    if (before.status === "match_end" || before.timerEvent) return before;
+    if (dartCount !== dartsHistoryRef.current.length) throw replayError("TIMER_DART_COUNT_MISMATCH", dartCount, before);
+    const event=makeX01TimerEvent(config,before,dartCount,at);
+    const next=applyX01TimerEvent(config,before,event);
+    stateRef.current=next;
+    setState(next);
+    return next;
+  },[config]);
+
   // -----------------------------------------------------------
   // UNDO illimité : efface le dernier dart, remonte volées/joueurs
   // -----------------------------------------------------------
@@ -1708,6 +1736,7 @@ export function useX01EngineV3({
     throwVisit,
     undoLastDart,     // 👉 à brancher sur la touche ANNULER du keypad
     rebuildFromDarts, // 👉 si tu veux reconstruire depuis un historique externe
+    expireMatchTimer,
     getCurrentEngineState, // ✅ sync UI depuis la ref moteur fraîche (pas le state React stale)
     startNextLeg,
   };

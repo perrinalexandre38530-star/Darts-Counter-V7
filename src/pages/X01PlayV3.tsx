@@ -17,6 +17,8 @@ import type {
   X01PlayerId,
   X01DartInputV3,
 } from "../types/x01v3";
+import { decidingSetScores } from "../lib/x01v3/x01FlowV3";
+import { normalizeX01TimerSeconds, syncX01Clock, x01TimeLabel, type X01ClockSnapshot } from "../lib/x01v3/x01TimedRules";
 import { useX01EngineV3 } from "../hooks/useX01EngineV3";
 import type { Dart as UIDart } from "../lib/types";
 
@@ -1856,8 +1858,30 @@ const {
   rebuildFromDarts, // 🔁 UNDO fiable depuis l'historique UI complet
   getCurrentEngineState, // ✅ état moteur frais pour éviter les hits fantômes après changement de joueur
   startNextLeg,
+  expireMatchTimer,
 } = useX01EngineV3({ config: effectiveRuntimeConfig as any });
 
+// Absolute deadlines survive reload and browser background throttling.
+// Local timed rules only: online clocks require server authority.
+const localTimed = !effectiveOnlinePre && !!(normalizeX01TimerSeconds(config.matchTimerSeconds)||normalizeX01TimerSeconds(config.visitTimerSeconds));
+const clockRef = React.useRef<X01ClockSnapshot|null>(null);
+const clockRestoredRef = React.useRef(false);
+if (!clockRestoredRef.current) {
+  const saved=resume?.x01Diagnostics?.clock;
+  clockRef.current=saved && (saved.matchDeadline===null||Number.isFinite(saved.matchDeadline)) &&
+    (saved.visitDeadline===null||Number.isFinite(saved.visitDeadline)) &&
+    (saved.visitKey===null||typeof saved.visitKey==="string") ? saved : null;
+  clockRestoredRef.current=true;
+}
+const syncClock = React.useCallback(() => {
+  if(!localTimed || resumeFailedRef.current || (resume && !hasReplayedRef.current))return null;
+  clockRef.current=syncX01Clock(config,getCurrentEngineState(),replayDartsRef.current.length,clockRef.current,Date.now());
+  return clockRef.current;
+},[localTimed,config,getCurrentEngineState,resume]);
+const [clockNow,setClockNow]=React.useState(Date.now);
+const clockGateRef=React.useRef<()=>boolean>(()=>true);
+const clockTickRef=React.useRef<()=>void>(()=>{});
+const clockGate=React.useCallback(()=>clockGateRef.current(),[]);
 const safePlayersForOnline = React.useMemo(() => (Array.isArray(players) ? players : []), [players]);
 const activePlayer = safePlayersForOnline.find((p: any) => String(p?.id) === String(activePlayerId)) || null;
 
@@ -2738,6 +2762,7 @@ const isBotTurn = React.useMemo(() => {
 
         const meta = currentReplayLegMeta();
         const ts = Date.now();
+        if (!clockGate()) return;
         const applied = throwVisit(inputs.map(input => ({ ...input, playerId: pid } as any)));
         const tracked = inputs.slice(0, applied.acceptedDarts).map(input =>
           enrichReplayDart(input, pid, { ...meta, source: "voice", ts }));
@@ -2893,6 +2918,9 @@ const activeTeam = React.useMemo(() => {
     activePlayer ? (scores[activePlayer.id] ?? config.startScore) : config.startScore;
 
   const currentVisit = state.visit;
+  const decidingScores=decidingSetScores(config,state);
+  const tieLabel=decidingScores&&Math.min(...decidingScores)>=2
+    ? (Math.min(...decidingScores)===5?"MORT SUBITE":"2 LEGS D’ÉCART") : undefined;
   const castSetNo = Number((state as any)?.currentSet ?? 1);
   const castLegNo = Number((state as any)?.currentLeg ?? 1);
 
@@ -2966,6 +2994,7 @@ const activeTeam = React.useMemo(() => {
     const st: any = getCurrentEngineState();
     return {
       matchId: st.matchId, status: st.status, currentSet: st.currentSet, currentLeg: st.currentLeg,
+      ...(st.timerEvent ? {timerEvent:st.timerEvent,timerResult:st.timerResult}:{}),
       globalLegIndex: st._globalLegIndex, activePlayer: st.activePlayer, throwOrder: st.throwOrder, baseThrowOrder: st._baseThrowOrder,
       scores: { ...st.scores }, legsWon: { ...st.legsWon }, setsWon: { ...st.setsWon },
       teamLegsWon: { ...st.teamLegsWon }, teamSetsWon: { ...st.teamSetsWon },
@@ -2984,7 +3013,7 @@ const activeTeam = React.useMemo(() => {
     }];
   }, [getX01DiagnosticState]);
   const x01Diagnostics = React.useCallback(() => ({
-    schemaVersion: 1, enginePatch: "x01-multileg-undo-guard-v2-doubles",
+    schemaVersion: 1, enginePatch: "x01-v52-doubles-clock-sudden-death",
     ...((config as any).doublesOrderVersion === 1 ? { doublesOrder: {
       formation: (config as any).doublesFormation, formationRanking: (config as any).doublesFormationRanking,
       formationPartnerId: (config as any).doublesFormationPartnerId,
@@ -2995,7 +3024,8 @@ const activeTeam = React.useMemo(() => {
     }} : {}),
     capturedAt: new Date().toISOString(), dartCount: replayDartsRef.current.length,
     cursor: getX01DiagnosticState(), events: x01DiagnosticEventsRef.current.slice(),
-  }), [config, getX01DiagnosticState]);
+    ...(localTimed ? {clock:syncClock(),timedRules:{matchTimerSeconds:config.matchTimerSeconds,visitTimerSeconds:config.visitTimerSeconds}}:{}),
+  }), [config, getX01DiagnosticState,localTimed,syncClock]);
 
   const persistAutosave = React.useCallback((forceHeader = false) => {
     if (typeof window === "undefined" || resumeFailedRef.current) return;
@@ -3174,6 +3204,7 @@ const activeTeam = React.useMemo(() => {
       syncUiFromEngineState(rebuilt.state);
       setLastVisitsByPlayer(rebuildOnlineLastVisitsFromDarts(darts));
       recordX01Diagnostic("RESUME_OK", { source: "history" });
+      if(localTimed&&!clockRef.current) recordX01Diagnostic("TIMER_RESUME_MISSING_CLOCK", {note:"Scores restored; no saved deadline was present, so the configured countdown starts from resume."});
       persistAutosave(true);
       isReplayingRef.current = false;
     } catch (e) {
@@ -3185,7 +3216,7 @@ const activeTeam = React.useMemo(() => {
       const saved = resume.x01Diagnostics;
       const failureCheckpoint = { matchId: String(resume.resumeId), config, darts: resume.darts.slice(),
         createdAt: autosaveCreatedAtRef.current, x01Diagnostics: {
-          schemaVersion: 1, enginePatch: "x01-multileg-undo-guard-v2-doubles",
+          schemaVersion: 1, enginePatch: "x01-v52-doubles-clock-sudden-death",
     ...((config as any).doublesOrderVersion === 1 ? { doublesOrder: {
       formation: (config as any).doublesFormation, formationRanking: (config as any).doublesFormationRanking,
       formationPartnerId: (config as any).doublesFormationPartnerId,
@@ -3195,7 +3226,7 @@ const activeTeam = React.useMemo(() => {
       teams: ((config as any).teams || []).map((t:any)=>({id:t.id,name:t.name,opener:t.players?.[0],partner:t.players?.[1]}))
     }} : {}),
           capturedAt: new Date().toISOString(), dartCount: resume.darts.length,
-          cursor: saved?.cursor, events: x01DiagnosticEventsRef.current.slice(),
+          cursor: saved?.cursor, clock:saved?.clock, timedRules:saved?.timedRules, events: x01DiagnosticEventsRef.current.slice(),
         } };
       void saveX01CriticalCheckpoint(failureCheckpoint).catch(() => writeX01PagehideFallback(failureCheckpoint));
       setResumeFailure(String((e as Error)?.message || e));
@@ -3210,6 +3241,7 @@ const activeTeam = React.useMemo(() => {
   React.useEffect(() => {
     if (hasReplayedRef.current) return;
     hasReplayedRef.current = true;
+    if (localTimed) return;
 
     if (typeof window === "undefined") return;
     try {
@@ -3765,6 +3797,7 @@ React.useEffect(() => {
 }, [activePlayerId]);
 
 function pushDart(value: number, multOverride?: 1 | 2 | 3) {
+  if (!clockGate()) return;
   if (effectiveOnline && !onlineCanScore) return;
   ensureAudioUnlockedNow();
   currentThrowFromEngineRef.current = false;
@@ -3933,6 +3966,7 @@ const handleSetVisitDarts = (darts: UIDart[]) => {
 };
 
 const handleSubmitVisitScore = (score: number, opts?: { bust?: boolean; dartsUsed?: number; source?: "typed" | "quick" | "next" | "bust" }) => {
+  if (!clockGate()) return;
   if (entryGate) { setVisitScoreFeedback("Double / Master In : saisie détaillée obligatoire."); return; }
   if (!onlineCanScore) return;
   if (!activePlayerId) return;
@@ -3980,7 +4014,7 @@ const handleSubmitVisitScore = (score: number, opts?: { bust?: boolean; dartsUse
 };
 
 const handleCorrectVisitScore = () => {
-  if (!onlineCanScore || isValidatingRef.current || isReplayingRef.current || getCurrentEngineState().status === "match_end") return;
+  if (!clockGate() || !onlineCanScore || isValidatingRef.current || isReplayingRef.current || getCurrentEngineState().status === "match_end") return;
   setVisitScoreFeedback(null);
 
   // Si une volée "score total" est en cours/restaurée, on la vide entièrement :
@@ -4077,7 +4111,7 @@ const handleBackspace = () => {
 };
 
 const handleCancel = () => {
-  if (!onlineCanScore || isValidatingRef.current || isReplayingRef.current || getCurrentEngineState().status === "match_end") return;
+  if (!clockGate() || !onlineCanScore || isValidatingRef.current || isReplayingRef.current || getCurrentEngineState().status === "match_end") return;
 
   bustPreviewPlayedRef.current = false;
   if (bustSoundTimeoutRef.current) {
@@ -4196,6 +4230,7 @@ const handleCancel = () => {
   }
 };
 const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: string | null) => {
+  if (!clockGate()) return;
   if (isValidatingRef.current || isReplayingRef.current || getCurrentEngineState().status !== "playing") return;
   if (effectiveOnline && !onlineCanScore) return;
   if (effectiveOnline && onlineCurrentUserId && !onlineActiveIdentitySet.has(String(onlineCurrentUserId))) return;
@@ -4829,6 +4864,7 @@ React.useEffect(() => {
 
       // Pousse dans le moteur
       const metaBefore = currentReplayLegMeta();
+      if (!clockGate()) return;
       const applied = throwDart(dart);
       if (!applied.acceptedDarts) return;
 
@@ -4924,6 +4960,7 @@ React.useEffect(() => {
           playHitSfx("dart_hit", { rateLimitMs: 40, volume: 0.55 });
         } catch {}
       }
+      if (!clockGate()) return;
       const applied = throwVisit(darts);
       if (!applied.acceptedDarts) return;
 
@@ -5530,7 +5567,8 @@ React.useEffect(() => {
     } catch {}
     try {
       const matchId = String(historyIdRef.current || (state as any)?.matchId || "").trim();
-      if (matchId) void clearX01CriticalCheckpoint(matchId);
+      if (localTimed && getCurrentEngineState().status !== "match_end") persistAutosave(true);
+      else if (matchId) void clearX01CriticalCheckpoint(matchId);
     } catch {}
 
     if (onExit) {
@@ -5616,6 +5654,7 @@ React.useEffect(() => {
 
   // CONTINUER (3+ joueurs) : on laisse le moteur passer à la suite
   function handleContinueMulti() {
+    if (!clockGate()) return;
     if (isValidatingRef.current || isReplayingRef.current) return;
     try {
       const before = getX01DiagnosticState();
@@ -5860,6 +5899,7 @@ try {
 
       // Joue TOUTE la volée (3 darts) avec un seul commit React.
       const botLegMeta = currentReplayLegMeta();
+      if (!clockGate()) return;
       const applied = throwVisit(inputs);
 
       // Autosave : on enregistre aussi les volées des bots
@@ -5886,6 +5926,70 @@ try {
     persistAutosave,
     currentReplayLegMeta,
   ]);
+
+  // =====================================================
+  // CHRONOS X01 — no synthetic darts, no automatic visit change.
+  // =====================================================
+  const warnedVisitRef=React.useRef<string|null>(null);
+  const timerErrorRef=React.useRef(false);
+  clockTickRef.current=()=>{
+    if(!localTimed || resumeFailedRef.current || isReplayingRef.current || (resume && !hasReplayedRef.current))return;
+    const fresh=getCurrentEngineState();
+    if(fresh.status==="match_end")return;
+    const clock=syncClock(), now=Date.now();
+    if(!clock)return;
+    const matchExpired=clock.matchDeadline!=null && now>=clock.matchDeadline && !fresh.timerEvent;
+    if(matchExpired){
+      // A manually accepted pre-deadline batch commits before judging the score.
+      if(isValidatingRef.current||timerErrorRef.current)return;
+      try{
+        const before=getX01DiagnosticState();
+        const next=expireMatchTimer(clock.matchDeadline!,replayDartsRef.current.length);
+        recordX01Diagnostic(next.timerResult?"MATCH_TIMER_WIN":"MATCH_TIMER_TIE",{before,timerEvent:next.timerEvent,timerResult:next.timerResult,observedAt:now,unvalidatedDraft:currentThrowFromEngineRef.current?undefined:currentThrow});
+        persistAutosave(true);
+        if(next.status==="match_end"){
+          setCurrentThrow([]);
+          setMultiplier(1);
+          currentThrowFromEngineRef.current=false;
+        }
+      }catch(error){
+        timerErrorRef.current=true;
+        recordX01Diagnostic("MATCH_TIMER_REJECTED",{},error);
+        persistAutosave(true);
+        setBustError("Chrono : décision impossible. Match conservé, consulte le diagnostic.");
+      }
+    }
+    const current=getCurrentEngineState();
+    if(current.status==="playing" && clock.visitDeadline!=null && now>=clock.visitDeadline && warnedVisitRef.current!==clock.visitKey){
+      warnedVisitRef.current=clock.visitKey;
+      recordX01Diagnostic("VISIT_TIMER_WARNING",{player:current.activePlayer,visitKey:clock.visitKey,deadline:clock.visitDeadline});
+      persistAutosave();
+    }
+  };
+  clockGateRef.current=()=>{
+    if(!localTimed)return true;
+    if(resumeFailedRef.current||isReplayingRef.current)return false;
+    const fresh=getCurrentEngineState();
+    if(fresh.status==="match_end")return false;
+    const clock=syncClock();
+    if(clock?.matchDeadline!=null&&Date.now()>=clock.matchDeadline&&!fresh.timerEvent){
+      clockTickRef.current();
+      return !!getCurrentEngineState().timerEvent?.tied&&getCurrentEngineState().status!=="match_end";
+    }
+    return true;
+  };
+  React.useEffect(()=>{
+    if(!localTimed || status==="match_end")return;
+    syncClock();
+    persistAutosave();
+    const tick=()=>{clockTickRef.current();setClockNow(previous=>Math.floor(previous/1000)===Math.floor(Date.now()/1000)?previous:Date.now());};
+    tick();
+    const interval=window.setInterval(tick,250);
+    document.addEventListener("visibilitychange",tick);
+    return()=>{window.clearInterval(interval);document.removeEventListener("visibilitychange",tick);};
+  },[localTimed,status,syncClock,persistAutosave]);
+  const clockBadge=localTimed&&status!=="match_end"?<X01ClockBadge clock={clockRef.current} now={clockNow}
+    prolongation={!!state.timerEvent?.tied} playing={status==="playing"}/>:null;
 
   // =====================================================
   // Rendu principal : UI du "beau" X01Play
@@ -6146,8 +6250,9 @@ try {
               ) : null}
             </div>
             <div className="x01ql-head__right">
+              {clockBadge}
               {useSetsUi ? (
-                <SetLegChip
+                <SetLegChip tieLabel={tieLabel}
                   currentSet={(state as any).currentSet ?? 1}
                   currentLegInSet={(state as any).currentLeg ?? 1}
                   setsTarget={setsTarget}
@@ -6207,7 +6312,7 @@ try {
         topRightExtra={(
           <div className="x01-play-header-actions" style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {isGameplayLandscape && useSetsUi && !showFullX01TickerHeader ? (
-              <SetLegChip
+              <SetLegChip tieLabel={tieLabel}
                 currentSet={(state as any).currentSet ?? 1}
                 currentLegInSet={(state as any).currentLeg ?? 1}
                 setsTarget={setsTarget}
@@ -6337,7 +6442,7 @@ try {
               </div>
 
               {useSetsUi ? (
-                <SetLegChip
+                <SetLegChip tieLabel={tieLabel}
                   currentSet={(state as any).currentSet ?? 1}
                   currentLegInSet={(state as any).currentLeg ?? 1}
                   setsTarget={setsTarget}
@@ -6352,6 +6457,7 @@ try {
         ) : null}
         activeProfileHeader={
           <div style={{ maxWidth: CONTENT_MAX, margin: "0 auto" }}>
+            {clockBadge&&<div style={{display:"flex",justifyContent:"center",marginBottom:3}}>{clockBadge}</div>}
             {quickUsesArcadeHeader ? (
               quickArcadeActiveHeader
             ) : isQuickParty && !isGameplayLandscape ? (
@@ -8452,7 +8558,18 @@ function X01HeaderTicker({ compact = false }: { compact?: boolean }) {
   );
 }
 
+function X01ClockBadge({clock,now,prolongation,playing}:{clock:X01ClockSnapshot|null;now:number;prolongation:boolean;playing:boolean}) {
+  if(!clock)return null;
+  const visitMs=clock.visitDeadline==null?null:clock.visitDeadline-now;
+  const matchMs=clock.matchDeadline==null?null:clock.matchDeadline-now;
+  return <div style={{display:"inline-flex",flexWrap:"wrap",justifyContent:"center",alignItems:"center",gap:3,fontSize:"clamp(9px,2.4vw,12px)",fontWeight:900,fontVariantNumeric:"tabular-nums",lineHeight:1.15}}>
+    {matchMs!=null&&<span style={{padding:"3px 6px",border:"1px solid #ffc95e66",borderRadius:8,background:"#221a0e",color:"#ffd56f",whiteSpace:"nowrap"}}>{prolongation?"MORT SUBITE":`MATCH ${x01TimeLabel(matchMs)}`}</span>}
+    {playing&&visitMs!=null&&<span role={visitMs<=0?"alert":undefined} style={{padding:"3px 6px",border:"1px solid "+(visitMs<=0?"#fa596f":"#47dbff66"),borderRadius:8,background:visitMs<=0?"#41101d":"#0b202e",color:visitMs<=0?"#ffb1ba":"#72e8ff",whiteSpace:"nowrap"}}>{visitMs<=0?"TEMPS VOLÉE ÉCOULÉ":`VOLÉE ${x01TimeLabel(visitMs)}`}</span>}
+  </div>;
+}
+
 function SetLegChip(props: {
+  tieLabel?:string;
   currentSet: number;
   currentLegInSet: number;
   setsTarget: number;
@@ -8488,6 +8605,7 @@ function SetLegChip(props: {
   };
 
   const isFirstTo = String(victoryMode || "best_of").toLowerCase().includes("first");
+  if(props.tieLabel)return <span role="status" style={{...st,fontSize:"clamp(9px,2.4vw,11px)"}}>{props.tieLabel} · L{currentLegInSet}</span>;
   const visibleSetsTarget = setsTarget;
   const visibleLegsTarget = legsTarget;
   const currentGlobalLeg = useSets ? ((Math.max(1, currentSet) - 1) * Math.max(1, legsTarget)) + Math.max(1, currentLegInSet) : Math.max(1, currentLegInSet);
@@ -9645,8 +9763,9 @@ function buildFinalStateForX01HistorySave(args: {
     scores: finalScores,
     finalScores,
     remainingScores: finalScores,
-    legsWon: Object.fromEntries((config?.players || []).map((p: any) => [String(p?.id || ""), String(p?.id || "") === String(winnerId || "") ? 1 : 0]).filter(([id]: any) => !!id)),
-    setsWon: Object.fromEntries((config?.players || []).map((p: any) => [String(p?.id || ""), String(p?.id || "") === String(winnerId || "") ? 1 : 0]).filter(([id]: any) => !!id)),
+    legsWon: state?.timerResult ? {...state.legsWon} : Object.fromEntries((config?.players || []).map((p: any) => [String(p?.id || ""), String(p?.id || "") === String(winnerId || "") ? 1 : 0]).filter(([id]: any) => !!id)),
+    setsWon: state?.timerResult ? {...state.setsWon} : Object.fromEntries((config?.players || []).map((p: any) => [String(p?.id || ""), String(p?.id || "") === String(winnerId || "") ? 1 : 0]).filter(([id]: any) => !!id)),
+    ...(state?.timerResult?{timerResult:state.timerResult,timerEvent:state.timerEvent,teamLegsWon:state.teamLegsWon,teamSetsWon:state.teamSetsWon}:{}),
     status: "match_end",
     finishOrder,
     lastLegWinnerId: winnerId,
@@ -9703,8 +9822,8 @@ function saveX01V3MatchToHistory({
   // store it as a simple match even if the live online config had legsPerSet/setsToWin > 1.
   // This prevents broken online saves from becoming "leg 2 playing" with setsWon = 0.
   const replayLegCountForSave = Array.isArray(replayLegs) ? replayLegs.length : 0;
-  const effectiveSavedLegsPerSet = replayLegCountForSave <= 1 ? 1 : Math.max(1, Number((config as any)?.legsPerSet ?? 1) || 1);
-  const effectiveSavedSetsToWin = replayLegCountForSave <= 1 ? 1 : Math.max(1, Number((config as any)?.setsToWin ?? 1) || 1);
+  const effectiveSavedLegsPerSet = replayLegCountForSave <= 1 && !state?.timerResult ? 1 : Math.max(1, Number((config as any)?.legsPerSet ?? 1) || 1);
+  const effectiveSavedSetsToWin = replayLegCountForSave <= 1 && !state?.timerResult ? 1 : Math.max(1, Number((config as any)?.setsToWin ?? 1) || 1);
 
   const x01StartScoreForHistory = Number((config as any)?.x01StartScore ?? config.startScore ?? 501) || 501;
   const x01HasTeamsForHistory = Array.isArray((config as any)?.teams) && (config as any).teams.length > 0;
@@ -9744,6 +9863,8 @@ function saveX01V3MatchToHistory({
     const after = Number(v?.scoreAfter ?? v?.after);
     if (Number.isFinite(after)) finalRemainingFromReplay[pid] = Math.max(0, after);
   }
+
+  if(state?.timerResult) Object.assign(finalRemainingFromReplay,state.scores);
 
   const matchId =
     historyId ||
@@ -9999,7 +10120,8 @@ function saveX01V3MatchToHistory({
     ? engineSummary.rankings
     : [];
 
-  const isMultiContinueSave = isX01MultiContinueConfigForSave(config as any, players as any[]);
+  const timedResult = state?.timerResult;
+  const isMultiContinueSave = !timedResult && isX01MultiContinueConfigForSave(config as any, players as any[]);
   const finishOrderFromState: string[] = Array.isArray((state as any)?.finishOrder)
     ? ((state as any).finishOrder as any[]).map(String).filter(Boolean)
     : Array.isArray(engineSummary.finishOrder)
@@ -10017,6 +10139,7 @@ function saveX01V3MatchToHistory({
     winnerId = rankings[0]?.id ?? winnerId;
   }
 
+  if(timedResult) winnerId=timedResult.winnerPlayerId;
   const engineGame = engineSummary.game || {};
 
   const winnerName =
@@ -10158,11 +10281,18 @@ function saveX01V3MatchToHistory({
         legsPlayedByPlayer[pid] = replayLegTotal;
       }
     }
-    if (replaySetTotal > 0) {
+    if (replaySetTotal > 0 && !timedResult) {
       for (const [pid, val] of Object.entries(replaySetsByPlayer)) {
         setsByPlayer[pid] = Number(val) || 0;
         setsPlayedByPlayer[pid] = replaySetTotal;
       }
+    }
+  }
+
+  if(timedResult){
+    for(const p of players as any[]){
+      setsByPlayer[p.id]=Number(state.setsWon?.[p.id]??0);
+      setsPlayedByPlayer[p.id]=Object.values(state.setsWon??{}).reduce((a:number,b:any)=>a+Number(b||0),0);
     }
   }
 
@@ -10214,13 +10344,13 @@ function saveX01V3MatchToHistory({
           points,
           darts,
           avg3: darts > 0 ? (points / darts) * 3 : 0,
-          isWinner: winnerId ? ids.includes(String(winnerId)) : false,
+          isWinner: timedResult ? String(team?.id)===timedResult.winnerSideId : winnerId ? ids.includes(String(winnerId)) : false,
         };
       })
     : [];
   const maxTeamScore = teamSummaries.length ? Math.max(0, ...teamSummaries.map((t: any) => Number(t.score) || 0)) : 0;
   for (const t of teamSummaries as any[]) {
-    if (!t.isWinner && maxTeamScore > 0 && Number(t.score || 0) === maxTeamScore) t.isWinner = true;
+    if (!timedResult && !t.isWinner && maxTeamScore > 0 && Number(t.score || 0) === maxTeamScore) t.isWinner = true;
   }
   const winningTeamSummary = teamSummaries.find((t: any) => !!t.isWinner) || null;
   const teamWinnerName = winningTeamSummary?.name || null;
@@ -10308,7 +10438,7 @@ function saveX01V3MatchToHistory({
     };
   }
 
-  const finalScoresForHistory: Record<string, number> = { ...legacyRemaining };
+  const finalScoresForHistory: Record<string, number> = timedResult ? {...state.scores} : { ...legacyRemaining };
   const finishOrderForHistory = isMultiContinueSave
     ? rankings
         .filter((r: any) => Number(r?.remaining ?? r?.finalScore ?? r?.score) === 0)
@@ -10325,6 +10455,7 @@ function saveX01V3MatchToHistory({
   catch (err) { console.warn('[X01] PRO match report unavailable', err); }
   const summary = {
     ...engineSummary,
+    ...(timedResult?{timerResult:timedResult,terminationReason:timedResult.reason}:{}),
     proDoubleStatsV1,
     proMatchReportV1,
 

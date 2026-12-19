@@ -12,6 +12,8 @@ import { MSS_HIT } from "../lib/mssVisualCharter";
 import MssSelectorIconButton from "../components/MssSelectorIconButton";
 import { MssConfigCaption, MssConfigFact } from "../components/config/MssPremiumConfig";
 import MssMatchFormatPanel, { MssStartOrderSection } from "../components/config/MssMatchFormatPanel";
+import X01TimedRulesSection, { timedRulesLabel, type X01TimedRules } from "../components/config/X01TimedRulesSection";
+import { normalizeX01TimerSeconds } from "../lib/x01v3/x01TimedRules";
 import X01DoublesOrderSection, { doublesFormationLabel, doublesLeaderLabel, doublesStartLabel } from "../components/config/X01DoublesOrderSection";
 import { DEFAULT_DOUBLES_SETUP, normalizeDoublesSetup } from "../lib/x01v3/x01DoublesOrder";
 import MssParticipantModeIcon from "../components/config/MssParticipantModeIcon";
@@ -42,6 +44,8 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
   const { theme } = useTheme();
   const accent = theme?.primary || "#55e6ff";
   const [rulesVideoOpen, setRulesVideoOpen] = React.useState(false);
+  const [timedRules, setTimedRules] = React.useState<X01TimedRules>({matchTimerSeconds:0,visitTimerSeconds:0});
+  const [tieBreak, setTieBreak] = React.useState(false);
   const [quickStep, setQuickStep] = React.useState(0);
   const [mode, setMode] = React.useState<QuickMode>("duel");
   const [serveMode, setServeMode] = React.useState<"random" | "alternate" | "manual" | "bull">("alternate");
@@ -81,11 +85,14 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
       setSetVictoryMode(restoredSetMode);
       setLegVictoryTarget(legOptionsFor(legMode).includes(requestedLegs) ? requestedLegs : 3);
       setSetVictoryTarget(SET_VALUES.includes(requestedSets) ? requestedSets : 1);
+      setTimedRules({matchTimerSeconds:normalizeX01TimerSeconds(v?.matchTimerSeconds),visitTimerSeconds:normalizeX01TimerSeconds(v?.visitTimerSeconds)});
+      setTieBreak(v?.tieBreak === true);
       if (Number.isFinite(Number(v?.multiCount))) setMultiCount(Math.max(3, Math.min(10, Number(v.multiCount))));
     } catch {}
   }, []);
 
   const legVictoryOptions = legOptionsFor(legVictoryMode);
+  const tieBreakAvailable = mode !== "multi" && setVictoryTarget > 1 && countFromSelection(legVictoryMode, legVictoryTarget) === 5;
   const formatSummary = setVictoryTarget <= 1
     ? formatPart(legVictoryMode, legVictoryTarget, "legs")
     : `${formatPart(setVictoryMode, setVictoryTarget, "sets")} • ${formatPart(legVictoryMode, legVictoryTarget, "legs")}`;
@@ -143,6 +150,8 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
       createdAt: Date.now(),
       startScore,
       x01StartScore: startScore,
+      ...timedRules,
+      decidingSetTieBreak: tieBreakAvailable && tieBreak,
       inMode,
       entryRulesVersion: 1,
       outMode,
@@ -184,7 +193,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
 
     try {
       gameStorage.setItem(LS_KEY, JSON.stringify({
-        mode, multiCount, startScore, inMode, outMode, serveMode, doublesSetup,
+        mode, multiCount, startScore, inMode, outMode, serveMode, doublesSetup, ...timedRules, tieBreak,
         legVictoryMode, legVictoryTarget, setVictoryMode, setVictoryTarget,
         // Pour une éventuelle ancienne version encore déployée.
         victoryMode: setVictoryTarget > 1 ? setVictoryMode : legVictoryMode,
@@ -276,9 +285,10 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
             <button type="button" style={roundChoice(false)} onClick={() => setMultiCount(n => Math.min(10, n+1))} aria-label="Un joueur de plus">+</button>
           </div>}
           {mode === 'teams' && <div style={{ textAlign: 'center', color: '#aeb6cb', fontSize: 11, marginTop: 10 }}>2 équipes · 2 joueurs par équipe</div>}
+          {mode === "teams" && <div style={{marginTop:12}}><X01DoublesOrderSection accent={accent} value={doublesSetup} onChange={setDoublesSetup} presentation="composition"/></div>}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 7, marginTop: 12 }}>
             {shownNames.map((name,i) => <label key={i} style={{ display: "flex", alignItems: "center", gap: 7, padding: "7px 9px", borderRadius: 12, border: "1px solid rgba(255,255,255,.10)", background: "rgba(255,255,255,.025)", minWidth: 0 }}>
-              <span style={{ fontSize: 10, fontWeight: 950, color: accent, flexShrink: 0 }}>{mode === "teams" ? `${i<2 ? 'A' : 'B'}${i%2+1}` : `J${i+1}`}</span>
+              <span style={{ fontSize: 10, fontWeight: 950, color: accent, flexShrink: 0 }}>{mode === "teams" && doublesSetup.doublesFormation === "configured" ? `${i<2 ? 'A' : 'B'}${i%2+1}` : `J${i+1}`}</span>
               <input value={name} maxLength={22} aria-label={`Nom du joueur ${i+1}`} onChange={e => updateName(i,e.target.value)} onFocus={e => e.currentTarget.select()}
                 style={{ border: 0, background: "transparent", outline: 0, fontSize: 12, fontWeight: 850, color: "#fff", width: "100%", minWidth: 0 }} />
             </label>)}
@@ -325,10 +335,11 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
             showAdvancedFormats={false}
             showStartOrder={false}
           />
+          <X01TimedRulesSection accent={accent} value={timedRules} onChange={setTimedRules} tieBreakAvailable={tieBreakAvailable} tieBreak={tieBreak} onTieBreak={setTieBreak}/>
         </section>}
 
         {quickStep === 3 && <section style={card}>
-          {mode==="teams" ? <X01DoublesOrderSection accent={accent} value={doublesSetup} onChange={setDoublesSetup}/> : <MssStartOrderSection accent={accent} value={serveMode} onChange={setServeMode}/>}
+          {mode==="teams" ? <X01DoublesOrderSection accent={accent} value={doublesSetup} onChange={setDoublesSetup} presentation="summary"/> : <MssStartOrderSection accent={accent} value={serveMode} onChange={setServeMode}/>}
         </section>}
 
         {quickStep === 4 && <section style={{ ...card, borderColor: `${accent}66`, background:'linear-gradient(155deg,rgba(22,23,35,.97),rgba(8,10,21,.97))' }} aria-label="Fiche de partie rapide">
@@ -359,7 +370,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
               <MssConfigFact label="Score" value={startScore}/>
               <MssConfigFact label="Entrée" value={`${inMode==='double'?'Double':'Simple'} IN`}/>
               <MssConfigFact label="Sortie" value={`${outMode==='double'?'Double':'Simple'} OUT`}/>
-              <MssConfigFact label="Format" value={formatSummary}/>
+              <MssConfigFact label="Format" value={formatSummary+(tieBreakAvailable&&tieBreak?" · Mort subite":"")+timedRulesLabel(timedRules)}/>
               <MssConfigFact label="Départ" value={mode==="teams"?doublesStartLabel(doublesSetup.doublesStartMode):({random:'Aléatoire',alternate:'Alterné',manual:'Manuel',bull:'Bull'} as const)[serveMode]}/>
               {mode==="teams" && <><MssConfigFact label="Composition" value={doublesFormationLabel(doublesSetup.doublesFormation)}/><MssConfigFact label="Ouvreurs" value={doublesLeaderLabel(doublesSetup.doublesLeaderMode)}/></>}
               <MssConfigFact label="Saisie" value="Score volée"/>

@@ -86,7 +86,7 @@ const DART_MODE_HINTS = [
   "bobs", "bob's", "shooter", "prisoner", "scram", "golf", "baseball", "attrape",
   "president", "président", "capital", "loterie", "lottery", "territ", "departement",
   "département", "warfare", "battle_royale", "battle royale", "darts_racer", "bowling",
-  "knockout", "tic_tac_toe", "tic-tac-toe", "happy_mille", "enculette", "batard",
+  "knockout", "tic_tac_toe", "tic-tac-toe", "happy_mille", "game_170", "enculette", "batard",
   "bâtard", "rugby", "football", "170", "training", "darts_mode",
 ];
 

@@ -547,7 +547,7 @@ function compactDetailForMode(mode: CompactMatchMode, payload: any, playerIds: s
   if (
     mode === "pendu" || mode === "menteur" || mode === "crados" || mode === "bss_king" ||
     mode === "fifty_one_by_five" || mode === "looper" ||
-    mode === "call_three" || mode === "steeplechase"
+    mode === "call_three" || mode === "steeplechase" || mode === "game_170" || mode === "happy_mille"
   ) {
     const snapshot = payload?.stateSnapshot ?? payload?.resume?.state ?? payload?.state ?? null;
     const visitsExact = payload?.visitHistory ?? payload?.visits ?? snapshot?.visits ?? [];
@@ -1380,7 +1380,7 @@ export function decodeCompactMatch(compact: any): DecodedCompactMatch | null {
     const originalParty = (
       compact.m === "pendu" || compact.m === "menteur" || compact.m === "crados" || compact.m === "bss_king" ||
       compact.m === "fifty_one_by_five" || compact.m === "looper" ||
-      compact.m === "call_three" || compact.m === "steeplechase"
+      compact.m === "call_three" || compact.m === "steeplechase" || compact.m === "game_170" || compact.m === "happy_mille"
     ) && compact.d?.pm && typeof compact.d.pm === "object" ? compact.d.pm : null;
     const summary = {
       players: playersMap,

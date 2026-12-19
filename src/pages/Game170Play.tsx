@@ -1,6 +1,6 @@
 import React from "react";
-import SimpleRoundsPlay from "./SimpleRoundsPlay";
+import ScoreRacePlay from "./ScoreRacePlay";
 
 export default function Game170Play(props: any) {
-  return <SimpleRoundsPlay {...props} variantId="game_170" />;
+  return <ScoreRacePlay {...props} mode="game_170" />;
 }

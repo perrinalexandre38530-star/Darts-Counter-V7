@@ -641,7 +641,7 @@ export const DARTS_PUBLIC_RULE_AUDIT: Record<string, PublicRuleAudit> = {
       "src/pages/HappyMilleConfig.tsx"
     ],
     "options": [
-      "./SimpleRoundsConfig",
+      "./ScoreRaceConfig",
       "../lib/simpleRounds/types"
     ]
   },
@@ -651,7 +651,7 @@ export const DARTS_PUBLIC_RULE_AUDIT: Record<string, PublicRuleAudit> = {
       "src/pages/Game170Config.tsx"
     ],
     "options": [
-      "./SimpleRoundsConfig",
+      "./ScoreRaceConfig",
       "../lib/simpleRounds/types"
     ]
   },

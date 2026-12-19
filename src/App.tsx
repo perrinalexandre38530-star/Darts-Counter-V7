@@ -205,6 +205,7 @@ import { useAutoBackup } from "./hooks/useAutoBackup";
 
 const ShanghaiConfigPage = React.lazy(() => import("./pages/ShanghaiConfig"));
 const ShanghaiEnd = React.lazy(() => import("./pages/ShanghaiEnd"));
+const ScoreRaceSummary = React.lazy(() => import("./pages/ScoreRaceSummary"));
 const DartsModeSummaryPage = React.lazy(() => import("./pages/DartsModeSummaryPage"));
 
 // ✅ NEW: WARFARE
@@ -7086,9 +7087,12 @@ case "babyfoot_team_edit":
         page = <ShanghaiEnd params={{ ...routeParams, go }} />;
         break;
 
-      case "darts_mode_summary":
-        page = <DartsModeSummaryPage store={store} go={go} params={routeParams} />;
+      case "darts_mode_summary": {
+        const mode = String(routeParams?.rec?.kind || routeParams?.mode || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (["game170","v170","170","happymille"].includes(mode)) page = <ScoreRaceSummary mode={mode==="happymille"?"happy_mille":"game_170"} go={go} params={routeParams} />;
+        else page = <DartsModeSummaryPage store={store} go={go} params={routeParams} />;
         break;
+      }
 
       // ✅ NEW: WARFARE
       case "warfare_config":
@@ -7682,8 +7686,8 @@ case "babyfoot_team_edit":
       case "game_170_config": {
         const launchMode = String(routeParams?.launchMode || "");
         if (launchMode === "quick") page = <QuickSimpleRoundsConfig modeId="game_170" onBack={() => go("game_170_config")} onStart={(params) => go("game_170_play", params)} />;
-        else if (launchMode === "arcade" || routeParams?.resume || routeParams?.config) page = <Game170Config setTab={go} params={routeParams} />;
-        else page = <GameModeEntryChoice title="GAME 170" tickerId="game_170" gameId="v170" onOpenRelatedGame={id => { const target=dartsFamilyGameNavigation(id); if(target) go(target.tab as Tab,target.params); }} onBack={() => go("games")} onQuick={() => go("game_170_config", { ...routeParams, launchMode: "quick" })} onArcade={() => go("game_170_config", { ...routeParams, launchMode: "arcade" })} />;
+        else if (launchMode === "arcade" || routeParams?.resume || routeParams?.config) page = <Game170Config store={store} setTab={go} params={routeParams} />;
+        else page = <GameModeEntryChoice title="170" tickerId="game_170" gameId="v170" onOpenRelatedGame={id => { const target=dartsFamilyGameNavigation(id); if(target) go(target.tab as Tab,target.params); }} onBack={() => go("games")} onQuick={() => go("game_170_config", { ...routeParams, launchMode: "quick" })} onArcade={() => go("game_170_config", { ...routeParams, launchMode: "arcade" })} />;
         break;
       }
       case "game_170_play":
@@ -7758,7 +7762,7 @@ case "babyfoot_team_edit":
       case "happy_mille_config": {
         const launchMode = String(routeParams?.launchMode || "");
         if (launchMode === "quick") page = <QuickSimpleRoundsConfig modeId="happy_mille" onBack={() => go("happy_mille_config")} onStart={(params) => go("happy_mille_play", params)} />;
-        else if (launchMode === "arcade" || routeParams?.resume || routeParams?.config) page = <HappyMilleConfig setTab={go} params={routeParams} />;
+        else if (launchMode === "arcade" || routeParams?.resume || routeParams?.config) page = <HappyMilleConfig store={store} setTab={go} params={routeParams} />;
         else page = <GameModeEntryChoice title="HAPPY MILLE" tickerId="happy_mille" gameId="happy_mille" onOpenRelatedGame={id => { const target=dartsFamilyGameNavigation(id); if(target) go(target.tab as Tab,target.params); }} onBack={() => go("games")} onQuick={() => go("happy_mille_config", { ...routeParams, launchMode: "quick" })} onArcade={() => go("happy_mille_config", { ...routeParams, launchMode: "arcade" })} />;
         break;
       }
