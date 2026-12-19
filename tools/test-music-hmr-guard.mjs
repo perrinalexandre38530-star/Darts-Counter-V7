@@ -21,6 +21,7 @@ const guarded = [
   'src/hooks/useUniversalMusicConnect.ts',
   'src/hooks/useNativeMusicConnect.ts',
   'src/hooks/useDesktopMusicConnect.ts',
+  'src/hooks/useBrowserMusicConnect.ts',
   'src/hooks/useYoutubeHeaderDock.ts',
 ];
 let count = 0;

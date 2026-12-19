@@ -56,7 +56,7 @@ import {
 
 // Release fingerprint: check the running bundle, not just the source ZIP.
 const MUSIC_DOCK_REVISION = "MSS_GLOBAL_TOPNAV_P42_YOUTUBE_HANDOFF";
-const MUSIC_DOCK_VERSION_LABEL = "TOPNAV P4.2 · MUSIC CONNECT P23-V50";
+const MUSIC_DOCK_VERSION_LABEL = "TOPNAV P4.2 · MUSIC CONNECT P23-V50 · PC P25";
 
 type NavigationMusicZone = "navigation" | null;
 

@@ -1,11 +1,21 @@
 const api=typeof browser!=='undefined'?browser:chrome;
 const status=document.getElementById('status');
-// Limit the explicit activeTab grant to the known MSS web/preview hosts.
 function isMss(url){try{const u=new URL(url);return !u.username&&!u.password&&((u.protocol==='https:'&&!u.port&&(u.hostname==='multisports-scoring.pages.dev'||u.hostname==='multisports-api.fr'||/^dartscounter[a-z0-9-]*\.(?:local-corp\.)?webcontainer\.io$/.test(u.hostname)))||(['http:','https:'].includes(u.protocol)&&['localhost','127.0.0.1'].includes(u.hostname)&&['5173','4173'].includes(u.port)));}catch{return false;}}
-document.getElementById('connect').addEventListener('click',async()=>{
-  try{const [tab]=await api.tabs.query({active:true,currentWindow:true});if(!tab||!isMss(tab.url))throw new Error('Ouvre MSS dans cet onglet (site officiel ou aperçu DartsCounter).');
-    const granted=await api.permissions.contains({origins:['https://www.deezer.com/*','https://deezer.com/*']});
-    if(!granted){status.textContent='Autorise l’accès aux sites Deezer dans les réglages de l’extension.';return;}
-    await api.scripting.executeScript({target:{tabId:tab.id},files:['mss.js']});status.textContent='Onglet relié. Active Music Connect PC dans le panneau Deezer de MSS. Répète après un rechargement complet.';
+const button=document.getElementById('connect');
+let currentTab;button.disabled=true;
+api.tabs.query({active:true,currentWindow:true}).then(tabs=>{currentTab=tabs[0];button.disabled=false;},()=>{status.textContent='Onglet indisponible.';});
+button.addEventListener('click',async()=>{
+  try{
+    const tab=currentTab;if(!tab||!isMss(tab.url))throw new Error('Ouvre MSS ou son aperçu StackBlitz dans un onglet séparé.');
+    const u=new URL(tab.url),official=['multisports-scoring.pages.dev','multisports-api.fr'].includes(u.hostname);
+    if(!official){
+      const match=`${u.protocol}//${u.hostname}/*`;
+      if(!await api.permissions.request({origins:[match]}))throw new Error('Autorisation refusée.');
+      const id='mss-dev-'+u.hostname.replace(/[^a-z0-9-]/g,'-')+'-'+u.protocol.slice(0,-1);
+      const existing=await api.scripting.getRegisteredContentScripts({ids:[id]});
+      if(!existing.length)await api.scripting.registerContentScripts([{id,matches:[match],js:['mss.js'],allFrames:true,persistAcrossSessions:true,runAt:'document_idle'}]);
+    }
+    await api.scripting.executeScript({target:{tabId:tab.id},files:['mss.js']});
+    status.textContent='MSS relié. Active Détection automatique dans MSS. La connexion est conservée après rechargement.';
   }catch(e){status.textContent=e?.message||'Connexion impossible.';}
 });

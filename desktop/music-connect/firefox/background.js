@@ -45,3 +45,68 @@ api.runtime.onMessage.addListener((message,sender,sendResponse)=>{
   if(message?.type!=='mss-deezer-read-v1'||sender.frameId!==0||!sender.tab||!isMss(sender.url))return false;
   snapshot().then(sendResponse,()=>sendResponse({status:'unavailable'}));return true;
 });
+
+/* P24: generic local metadata, separate from the legacy Deezer protocol. */
+const musicHosts={
+  'www.youtube.com':'YouTube','youtube.com':'YouTube','music.youtube.com':'YouTube Music',
+  'open.spotify.com':'Spotify','www.deezer.com':'Deezer','deezer.com':'Deezer',
+  'play.qobuz.com':'Qobuz','listen.tidal.com':'TIDAL','music.apple.com':'Apple Music',
+  'bandcamp.com':'Bandcamp','app.plex.tv':'Plex','listen.plex.tv':'Plexamp',
+  'soundcloud.com':'SoundCloud','www.soundcloud.com':'SoundCloud'
+};
+const musicPatterns=[...Object.keys(musicHosts).map(h=>`https://${h}/*`),'https://*.bandcamp.com/*'];
+function sourceName(url){try{const u=new URL(url);if(u.protocol!=='https:'||u.port||u.username||u.password)return '';return Object.hasOwn(musicHosts,u.hostname)?musicHosts[u.hostname]:u.hostname.endsWith('.bandcamp.com')?'Bandcamp':'';}catch{return '';}}
+function readUniversalMedia(expectedHost){
+  if(location.protocol!=='https:'||location.hostname!==expectedHost)return null;
+  const session=navigator.mediaSession,meta=session?.metadata;
+  const media=Array.from(document.querySelectorAll('audio,video')).filter(e=>e.currentSrc&&e.readyState>0&&!e.ended);
+  // DOM playback is authoritative when a player exists. No audio sampling.
+  const playing=media.length?media.some(e=>!e.paused&&!e.muted&&e.volume>0):session?.playbackState==='playing'?true:session?.playbackState==='paused'?false:null;
+  const text=v=>typeof v==='string'?v.trim().slice(0,300):'';
+  let title=text(meta?.title),artist=text(meta?.artist),album=text(meta?.album);
+  const host=location.hostname;
+  if((host==='www.youtube.com'||host==='youtube.com')&&location.pathname==='/watch'){
+    const watchTitle=text(document.querySelector('ytd-watch-metadata h1 yt-formatted-string, ytd-watch-metadata h1')?.textContent);
+    // Explicit artist/title separator, not a guess from recommendations.
+    const match=watchTitle.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+    if(match&&(!title||!artist||title===watchTitle)){artist=text(match[1]);title=text(match[2]).replace(/^["“”]+|["“”]+$/g,'');}
+    else if(!title)title=watchTitle;
+  }
+  if(!title)return {playing};
+  return {title,artist,album,playing,albumImage:String(meta?.artwork?.find(a=>a.src)?.src||'').slice(0,2000)};
+}
+function browserCover(value){try{const u=new URL(value);const allowed=['ytimg.com','ggpht.com','googleusercontent.com','scdn.co','dzcdn.net','bcbits.com','qobuz.com','tidal.com','mzstatic.com','sndcdn.com'];if(u.protocol!=='https:'||u.port||u.username||u.password||!allowed.some(h=>u.hostname===h||u.hostname.endsWith('.'+h)))return undefined;u.search='';u.hash='';return u.href;}catch{return undefined;}}
+function cleanBrowserTrack(value,tab){
+  const source=sourceName(tab.url);if(!source||!value||typeof value.title!=='string'||!value.title.trim())return null;
+  const text=v=>typeof v==='string'?v.trim().slice(0,300):'';
+  // Do not surface paused media or muted tabs. Unknown state needs audible evidence.
+  const playing=tab.mutedInfo?.muted!==true&&(value.playing===true||value.playing==null&&tab.audible===true);
+  return {source,sourceId:'browser:'+tab.id,title:text(value.title),artist:text(value.artist),album:text(value.album),playing,albumImage:browserCover(value.albumImage)};
+}
+async function universalSnapshot(previous,preferred){
+  const tabs=(await api.tabs.query({url:musicPatterns})).filter(t=>typeof t.id==='number'&&sourceName(t.url)&&!t.incognito);
+  // Read only relevant tabs, prioritise currently audible tabs, bound work.
+  const order=[...tabs].sort((a,b)=>Number(!!b.audible)-Number(!!a.audible)||Number('browser:'+b.id===preferred)-Number('browser:'+a.id===preferred)||Number('browser:'+b.id===previous)-Number('browser:'+a.id===previous)||Number(!!b.active)-Number(!!a.active)).slice(0,12);
+  const tracks=(await Promise.all(order.map(async tab=>{try{
+    const r=await api.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:readUniversalMedia,args:[new URL(tab.url).hostname]});
+    return cleanBrowserTrack(r?.[0]?.result,tab);
+  }catch{return null;}}))).filter(Boolean);
+  const active=tracks.filter(t=>t.playing);
+  const track=active.find(t=>t.sourceId===preferred)||active.find(t=>t.sourceId===previous)||active[0];
+  return {enabled:true,permission:true,track,sources:tracks.map(t=>({id:t.sourceId,name:t.source,playing:t.playing}))};
+}
+const validSourceId=v=>typeof v==='string'&&/^browser:\d{1,12}$/.test(v)?v:'';
+api.runtime.onMessage.addListener((m,sender,sendResponse)=>{
+  if(!['mss-browser-probe-v1','mss-browser-read-v1'].includes(m?.type)||!sender.tab||!isMss(sender.url))return false;
+  // Embedded previews are allowed only on explicitly granted DEV hosts, never other frames.
+  if(sender.frameId!==0&&!/^dartscounter[a-z0-9-]*\.(?:local-corp\.)?webcontainer\.io$/.test(new URL(sender.url).hostname))return false;
+  if(m.type==='mss-browser-probe-v1'){sendResponse({protocol:1});return false;}
+  universalSnapshot(validSourceId(m.previous),validSourceId(m.preferred)).then(sendResponse,()=>sendResponse({enabled:true,permission:true,unavailable:true}));return true;
+});
+
+// Connect already-open official MSS tabs after a user-approved install/update.
+// No new permissions, no reload of a running game, no music reads during setup.
+api.runtime.onInstalled?.addListener(()=>{
+  const urls=['https://multisports-scoring.pages.dev/*','https://multisports-api.fr/*'];
+  void api.tabs.query({url:urls}).then(tabs=>Promise.allSettled(tabs.filter(t=>typeof t.id==='number'&&!t.incognito&&isMss(t.url)&&urls.some(pattern=>t.url.startsWith(pattern.slice(0,-1)))).map(t=>api.scripting.executeScript({target:{tabId:t.id},files:['mss.js']})))).catch(()=>{});
+});

@@ -6,7 +6,7 @@ const ts=createRequire(import.meta.url)('typescript');
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const compile=p=>{const r=ts.transpileModule(read(p),{fileName:p,reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}});assert.equal(r.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,p);return r.outputText;};
 let listener, tabs=[],responses=new Map(),calls=[];
-const chrome={runtime:{onMessage:{addListener:fn=>listener=fn}},tabs:{query:async()=>tabs},scripting:{executeScript:async o=>{calls.push(o);return [{result:responses.get(o.target.tabId)}];}}};
+const chrome={runtime:{onMessage:{addListener:fn=>{listener??=fn;}}},tabs:{query:async()=>tabs},scripting:{executeScript:async o=>{calls.push(o);return [{result:responses.get(o.target.tabId)}];}}};
 const ctx={chrome,URL,navigator:{mediaSession:{metadata:{title:'Track',artist:'Artist',artwork:[{src:'https://e-cdns-images.dzcdn.net/a.jpg'}]},playbackState:'playing'}},document:{querySelectorAll:()=>[]},location:{protocol:'https:',hostname:'www.deezer.com'}};
 runInNewContext(read('desktop/music-connect/chromium/background.js'),ctx);
 assert.equal(runInNewContext('readMedia().title',ctx),'Track');
@@ -27,7 +27,7 @@ assert.equal(ex.sanitizeDesktopDeezer({status:'ready',track:{source:'Deezer',tit
 assert.equal(ex.sanitizeDesktopDeezer({status:'ready',track:{source:'Deezer',title:' X ',artist:'Y',playing:true}}).track.title,'X');
 assert.equal(ex.sanitizeDesktopDeezer({status:'ready',track:{source:'Other',title:'X'}}).status,'unavailable');
 assert.equal(ex.sanitizeDesktopDeezer({status:'no-tab',track:{title:'old'}}).track,undefined);
-for(const kind of ['chromium','firefox']){const manifest=JSON.parse(read(`desktop/music-connect/${kind}/manifest.json`));assert.deepEqual(manifest.permissions,['activeTab','scripting']);assert.equal(manifest.host_permissions.length,2);assert.equal(manifest.externally_connectable,undefined);for(const file of ['background.js','mss.js','popup.js'])assert.equal(read(`desktop/music-connect/${kind}/${file}`),read(`desktop/music-connect/chromium/${file}`));}
+for(const kind of ['chromium','firefox']){const manifest=JSON.parse(read(`desktop/music-connect/${kind}/manifest.json`));assert.deepEqual(manifest.permissions,['activeTab','scripting']);assert.ok(manifest.host_permissions.includes("https://www.deezer.com/*"));assert.ok(manifest.host_permissions.includes("https://deezer.com/*"));assert.ok(!manifest.host_permissions.includes("<all_urls>"));assert.equal(manifest.externally_connectable,undefined);for(const file of ['background.js','mss.js','popup.js'])assert.equal(read(`desktop/music-connect/${kind}/${file}`),read(`desktop/music-connect/chromium/${file}`));}
 for(const p of ['src/components/NavigationBackgroundMusic.tsx','src/components/settings/DeezerConnectPanel.tsx'])compile(p);
 console.log('P17.2 PC: media metadata, tab priority, origin gate, frame gate, URL sanitization, no-tab/no-track, permissions and TS syntax OK (simulated).');
 // Exercise the actual polling effect with a fake clock and browser events.
