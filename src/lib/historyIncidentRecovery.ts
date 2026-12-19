@@ -26,6 +26,7 @@ function makeRecoveryPlan(dump: HistoryDumpV1) {
     const owners = aliasOwners.get(alias);
     if (!owners || owners.size !== 1) return "";
     const id = [...owners][0];
+    if (!id) return "";
     return originals.has(id) ? id : "";
   };
   function offer(copy: any): boolean {

@@ -34,7 +34,7 @@ export default function ExternalPlaylistPlayer({provider,url,name,accent,minimiz
   React.useEffect(()=>{
     const area=playerArea.current;if(!area)return;
     if(typeof IntersectionObserver==='undefined'){setVisible(true);return;}
-    const observer=new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting&&entry.intersectionRatio>=0.95),{threshold:[0,0.95]});
+    const observer=new IntersectionObserver(([entry])=>setVisible(!!entry&&entry.isIntersecting&&entry.intersectionRatio>=0.95),{threshold:[0,0.95]});
     observer.observe(area);return()=>observer.disconnect();
   },[]);
   React.useEffect(()=>{

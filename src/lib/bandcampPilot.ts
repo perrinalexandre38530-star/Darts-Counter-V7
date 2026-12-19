@@ -24,8 +24,8 @@ export function subsonicMD5(text: string): string {
       else if(i<32){f=(d&b)|(~d&c);g=(5*i+1)%16;}
       else if(i<48){f=b^c^d;g=(3*i+5)%16;}
       else{f=c^(b|~d);g=(7*i)%16;}
-      const x=(a+f+k[i]+view.getInt32(offset+4*g,true))|0;
-      const s=shifts[Math.floor(i/16)*4+i%4];
+      const x=(a+f+k[i]!+view.getInt32(offset+4*g,true))|0;
+      const s=shifts[Math.floor(i/16)*4+i%4]!;
       const next=(b+((x<<s)|(x>>>(32-s))))|0;
       a=d;d=c;c=b;b=next;
     }

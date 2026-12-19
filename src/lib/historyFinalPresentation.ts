@@ -102,8 +102,8 @@ export function historySetLegRows(e: any, sides: any[], team: boolean): HistoryS
   const sideOf = (leg: any) => {
     const winner = String(leg?.winnerId ?? leg?.winner ?? '');
     const teamWinner = String(leg?.winnerTeamId ?? leg?.teamWinnerId ?? '');
-    const matches = sideIds.map((key,i) => key && (team ? (teamWinner ? key === teamWinner : key === winner || members[i].includes(winner)) : key === winner) ? i : -1).filter(i=>i>=0);
-    return matches.length === 1 ? matches[0] : -1;
+    const matches = sideIds.map((key,i) => key && (team ? (teamWinner ? key === teamWinner : key === winner || members[i]?.includes(winner)) : key === winner) ? i : -1).filter(i=>i>=0);
+    return matches.length === 1 ? (matches[0] ?? -1) : -1;
   };
   const pools = sources(e).flatMap(root => [root.legDetails,root.legSummaries,root.legs,root.__legStats?.legs]);
   let best: HistorySetLegRow[] = [], bestCount = 0;
@@ -123,7 +123,7 @@ export function historySetLegRows(e: any, sides: any[], team: boolean): HistoryS
     const rows = [...groups].map(([setNo,group]) => {
       const legs: HistoryWinCount[] = sides.map(()=>0);
       const keys = [...group.keys()].sort((a,b)=>a-b);
-      const hasGap = keys.some((key,i)=>i>0 && key!==keys[i-1]+1);
+      const hasGap = keys.some((key,i)=>i>0 && key!==keys[i-1]!+1);
       if (hasGap || [...group.values()].some(i=>i<0)) return {setNo,legs:sides.map(()=> '—' as const)};
       for (const i of group.values()) { legs[i] = Number(legs[i])+1; count++; }
       return {setNo,legs};
@@ -131,9 +131,10 @@ export function historySetLegRows(e: any, sides: any[], team: boolean): HistoryS
     if(count>bestCount){best=rows;bestCount=count;}
   }
   // Missing intermediate set numbers are not silently compressed.
-  if(best.length && best[0].setNo <= 100) {
+  const latest = best[0];
+  if(latest && latest.setNo <= 100) {
     const bySet = new Map(best.map(row=>[row.setNo,row]));
-    best = Array.from({length:best[0].setNo},(_,i)=>best[0].setNo-i).map(setNo=>bySet.get(setNo)??{setNo,legs:sides.map(()=> '—' as const)});
+    best = Array.from({length:latest.setNo},(_,i)=>latest.setNo-i).map(setNo=>bySet.get(setNo)??{setNo,legs:sides.map(()=> '—' as const)});
   }
   return best;
 }

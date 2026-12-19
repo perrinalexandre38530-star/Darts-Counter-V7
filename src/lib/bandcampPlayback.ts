@@ -45,8 +45,8 @@ export function toggleBandcampPlayback(){if(!state.track)return;if(state.status=
 export function nextBandcampTrack(){if(!state.track)return;if(state.index+1>=queue.length){stopBandcampPlayback();return;}load(state.index+1);}
 export function previousBandcampTrack(){if(!state.track)return;if(audio&&audio.currentTime>3&&state.seekable){seekBandcampPlayback(0);return;}load(Math.max(0,state.index-1));}
 export function seekBandcampPlayback(value:number){const a=audio;if(!a||!state.seekable||!Number.isFinite(value)||!Number.isFinite(a.duration))return;try{a.currentTime=Math.max(0,Math.min(a.duration,value));syncProgress(a);}catch{}}
-export function setBandcampShuffle(enabled:boolean){if(state.shuffle===enabled)return;if(state.track){const rest=queue.slice(state.index+1);if(enabled){for(let i=rest.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[rest[i],rest[j]]=[rest[j],rest[i]];}}else{rest.sort((a,b)=>original.indexOf(a)-original.indexOf(b));}queue=[...queue.slice(0,state.index+1),...rest];}publish({shuffle:enabled,items:queue});}
-export function startBandcampShuffled(tracks:BandcampTrack[],index:number,c:BandcampCredentials){if(!state.shuffle){startBandcampPlayback(tracks,index,c);return;}if(!tracks[index]||!tracks[index].id||tracks[index].id.length>512)return;const ordered=tracks.map(t=>({...t}));const chosen=ordered[index];const shuffled=ordered.filter((_,i)=>i!==index);for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];}queue=[chosen,...shuffled];original=ordered;credentials={...c};claimExternalMusicFocus(owner);load(0);}
+export function setBandcampShuffle(enabled:boolean){if(state.shuffle===enabled)return;if(state.track){const rest=queue.slice(state.index+1);if(enabled){for(let i=rest.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[rest[i],rest[j]]=[rest[j]!,rest[i]!];}}else{rest.sort((a,b)=>original.indexOf(a)-original.indexOf(b));}queue=[...queue.slice(0,state.index+1),...rest];}publish({shuffle:enabled,items:queue});}
+export function startBandcampShuffled(tracks:BandcampTrack[],index:number,c:BandcampCredentials){if(!state.shuffle){startBandcampPlayback(tracks,index,c);return;}if(!tracks[index]||!tracks[index].id||tracks[index].id.length>512)return;const ordered=tracks.map(t=>({...t}));const chosen=ordered[index];if(!chosen)return;const shuffled=ordered.filter((_,i)=>i!==index);for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j]!,shuffled[i]!];}queue=[chosen,...shuffled];original=ordered;credentials={...c};claimExternalMusicFocus(owner);load(0);}
 export function setBandcampVolume(value:number){volume=Math.max(0,Math.min(1,Number.isFinite(value)?value:0));if(audio)audio.volume=volume;}
 export function setBandcampInterrupted(value:boolean){if(interrupted===value)return;interrupted=value;if(!audio)return;if(value){cancelAttempt();audio.pause();if(state.status!=='error')publish({status:'paused'});}else if(wanted)attempt();}
 
@@ -54,7 +54,7 @@ export function setBandcampInterrupted(value:boolean){if(interrupted===value)ret
 // Track identity protects a stale UI event after automatic advancement.
 export function moveBandcampUpcoming(index:number,delta:-1|1,expected:BandcampTrack){
   const target=index+delta;if(!Number.isInteger(index)||Math.abs(delta)!==1||index<=state.index||target<=state.index||target>=queue.length||queue[index]!==expected)return;
-  const next=queue.slice();[next[index],next[target]]=[next[target],next[index]];queue=next;
+  const next=queue.slice();[next[index],next[target]]=[next[target]!,next[index]!];queue=next;
   // Manual ordering becomes the baseline when shuffle is off.
   if(!state.shuffle)original=queue.slice();publish({items:queue,total:queue.length});
 }

@@ -77,7 +77,7 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
   // State legsWon is reset at every set. Do not treat it as a match length
   // when a played-count or full leg archive is available.
   const archivedCount=legRows.length===archivedLegs.length?positive(legRows.length):undefined;
-  const strongExpected=positive(played?.[ids[0]])??archivedCount;
+  const strongExpected=positive(played?.[ids[0]!])??archivedCount;
   const expected=strongExpected??positive(wonCount);
   result.expected=expected;
   if(!raw.length)return result;
@@ -128,8 +128,9 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
   const legs=[...groups.values()];
   if(legs.some((l,i)=>{
     const p=legs[i-1];
-    if(l.set&&l.within){return i===0?l.set!==1||l.within!==1:!p.set||!p.within||(l.set===p.set?l.within!==p.within+1:l.set!==p.set+1||l.within!==1);}
-    return !l.global||(i===0?l.global!==1:!p.global||l.global!==p.global+1);
+    if(i>0&&!p)return true;
+    if(l.set&&l.within){return i===0?l.set!==1||l.within!==1:!p?.set||!p.within||(l.set===p.set?l.within!==p.within+1:l.set!==p.set+1||l.within!==1);}
+    return !l.global||(i===0?l.global!==1:!p?.global||l.global!==p.global+1);
   }))return result;
   const finishedLegs:{set?:number; within?:number; global?:number; rows:Visit[]; first:Visit; winner:Visit; remaining:Map<string,number>}[]=[];
   for(const [i,leg] of legs.entries()){
@@ -144,11 +145,12 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
     }
     if(!winner){if(i!==legs.length-1||finished)return result;continue;}
     // A leg ends at its first checkout; later rows cannot count as match play.
-    finishedLegs.push({set:leg.set,within:leg.within,global:leg.global,rows:leg.rows.slice(0,leg.rows.indexOf(winner)+1),first:leg.rows[0],winner,remaining:snapshot!});
+    finishedLegs.push({set:leg.set,within:leg.within,global:leg.global,rows:leg.rows.slice(0,leg.rows.indexOf(winner)+1),first:leg.rows[0]!,winner,remaining:snapshot!});
   }
   result.legs=finishedLegs.length;
   result.legSnapshots=finishedLegs.map(l=>({set:l.set,within:l.within,global:l.global,winnerId:l.winner.pid,remaining:Object.fromEntries(ids.map(id=>[id,l.remaining.get(sideById.get(id)!)!]))}));
   const last=legs[legs.length-1];
+  if(!last)return result;
   const stateConfirms=positive(state.currentSet)===last.set&&positive(state.currentLeg)===last.within&&last.set!==undefined&&last.within!==undefined;
   // No "all legs" aggregate if we cannot establish the match's coverage.
   result.complete=finishedLegs.length>0&&(strongExpected!==undefined?finishedLegs.length===strongExpected:finished&&stateConfirms?true:expected!==undefined?finishedLegs.length===expected:single?finishedLegs.length===1:false)&&(!finished||finishedLegs.length===legs.length);
@@ -179,6 +181,7 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
   for(const pid of ids){
     const side=sideById.get(pid)!;
     const m=players[pid];
+    if(!m)continue;
     const openings:number[]=[], winningDarts:number[]=[], checkouts:number[]=[];
     let estimated=false, opportunities=0, holds=0, breaks=0, wins=0, total100=0;
     let scoringPoints=0,scoringDarts=0,finishingPoints=0,finishingDarts=0;
@@ -234,7 +237,7 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
     if(finishable){core.coAtt=opportunities;if(opportunities)core.coPct=100*checkouts.length/opportunities;
       const attempts=own.filter(v=>v.finish||finishable(v.before));
       if(attempts.every(v=>v.thrown!==undefined))core.checkoutDartsTotal=sum(attempts.map(v=>v.thrown!));}
-    if(!result.teams&&finishedLegs.length===1&&finishedLegs[0].winner.pid===pid&&dartTotal!==undefined)core.dartsToFinish=dartTotal;
+    if(!result.teams&&finishedLegs.length===1&&finishedLegs[0]?.winner.pid===pid&&dartTotal!==undefined)core.dartsToFinish=dartTotal;
     if(own.every(v=>v.impacts!==undefined)){
       core.singles=0;core.doubles=0;core.triples=0;core.bulls=0;core.dbulls=0;core.misses=0;core.byNumber={};
       for(const d of own.flatMap(v=>v.impacts!)){
@@ -246,7 +249,7 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
     }
     // Multi-continue archives may contain real throws after the first winner.
     // The first-checkout snapshot is useful but not the full volume in that mode.
-    if(legs.length===finishedLegs.length&&legs.every((l,i)=>l.rows.length===finishedLegs[i].rows.length))m.core=core;
+    if(legs.length===finishedLegs.length&&legs.every((l,i)=>l.rows.length===finishedLegs[i]?.rows.length))m.core=core;
     m.remainingAverage=mean(finishedLegs.map(l=>l.remaining.get(side)!));
     m.openingLegs=openings.length; m.first9Average=openings.length?sum(openings)/(3*openings.length):undefined;
     m.bestFirst9=openings.length?Math.max(...openings):undefined;m.estimatedOpening=estimated;result.estimatedOpening ||= estimated;

@@ -33,8 +33,11 @@ export function fixedDoublesThrowOrder(config: Config, globalLegIndex = 0): stri
   const first = teams.findIndex(t => t.id === config.doublesStartingTeamId);
   if(first<0 || !Number.isInteger(globalLegIndex) || globalLegIndex<0) throw new Error("X01_DOUBLES_INVALID_START");
   const a = teams[(first + globalLegIndex % 2) % 2];
-  const b = teams.find(t => t.id !== a.id)!;
-  return [a.players[0], b.players[0], a.players[1], b.players[1]];
+  if(!a)throw new Error("X01_DOUBLES_INVALID_START");
+  const b = teams.find(t => t.id !== a.id);
+  const order=[a.players[0],b?.players[0],a.players[1],b?.players[1]];
+  if(!order.every((id): id is string=>typeof id==="string" && id.length>0))throw new Error("X01_DOUBLES_SETUP_INCOMPLETE");
+  return order;
 }
 
 function validateRanking(config: Config, ranking: string[]): void {
@@ -48,6 +51,7 @@ export function formDoublesTeams<T extends Config>(config: T, ranking: string[],
   const kind: X01DoublesFormation = config.doublesFormation ?? "configured";
   if (kind === "configured") return config;
   const [a,b,c,d] = ranking;
+  if(!a||!b||!c||!d)throw new Error("Classement incomplet.");
   let pairs: string[][];
   switch (kind) {
     case "bull_14_23": pairs = [[a,d],[b,c]]; break;
@@ -74,7 +78,9 @@ export function randomDoublesRanking(config: Config, random = Math.random): stri
   validateRanking(config, ids);
   for(let i=ids.length-1;i>0;i--){
     const j=Math.floor(random()*(i+1));
-    [ids[i],ids[j]]=[ids[j],ids[i]];
+    const a=ids[i],b=ids[j];
+    if(a===undefined||b===undefined)throw new Error("Classement aléatoire invalide.");
+    [ids[i],ids[j]]=[b,a];
   }
   return ids;
 }
@@ -91,7 +97,7 @@ export function resolveDoublesLeaders<T extends Config>(config: T, ranking: stri
 export function resolveDoublesStart<T extends Config>(config: T, startingTeamId: string, ranking?: string[]): T {
   if (!isDoublesRoster(config) || !config.doublesLeadersApplied) throw new Error("Valide les deux ouvreurs avant de jouer.");
   if (!config.teams!.some(t=>t.id===startingTeamId)) throw new Error("Équipe de départ inconnue.");
-  if (ranking && (ranking.length !== 2 || new Set(ranking).size !== 2 || config.teams!.some(t=>!ranking.includes(t.players[0])))) throw new Error("Le départ doit être décidé entre les deux ouvreurs.");
+  if (ranking && (ranking.length !== 2 || new Set(ranking).size !== 2 || config.teams!.some(t=>!t.players[0] || !ranking.includes(t.players[0])))) throw new Error("Le départ doit être décidé entre les deux ouvreurs.");
   if (ranking && !config.teams!.find(t=>t.players[0]===ranking[0] && t.id===startingTeamId)) throw new Error("Le classement ne correspond pas à l’équipe de départ.");
   const next = {
     ...config, doublesOrderVersion:1, doublesStartingTeamId:startingTeamId,

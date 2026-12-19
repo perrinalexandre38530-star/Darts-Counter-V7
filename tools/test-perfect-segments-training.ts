@@ -10,7 +10,7 @@ let stats=trainingProgress(turns,trainingTargets('S'),'S');assert.equal(stats.pe
 assert.equal(nextTrainingTarget(['S1','D2'],'random',[],1),'D2');assert.equal(nextTrainingTarget([], 'free',[]),null);
 assert.equal(trainingProgress([make(0,25,1,'B25'),make(1,25,2,'B50')],trainingTargets('B'),'B').complete,true);
 const record=buildPerfectTrainingRecord({id:'m1',profile:player,dartSetId:'set1',variant:'S',targets:trainingTargets('S'),limit:10,startedAt:1000,endedAt:2000,turns});
-const visits=extractPerfectVisits(JSON.parse(JSON.stringify(record)),[player]);assert.equal(visits.length,4);assert.equal(visits[0].key,perfectProfileKey(player));assert.equal(visits[0].dartSetId,'set1');assert.equal(summarizePerfectVisits(visits).total,3);assert.equal(visits[0].segment,'T20');assert.equal(visits[3].segment,null);
+const visits=extractPerfectVisits(JSON.parse(JSON.stringify(record)),[player]);assert.equal(visits.length,4);assert.equal(visits[0]!.key,perfectProfileKey(player));assert.equal(visits[0]!.dartSetId,'set1');assert.equal(summarizePerfectVisits(visits).total,3);assert.equal(visits[0]!.segment,'T20');assert.equal(visits[3]!.segment,null);
 const telemetry=buildDartsTelemetry(record);assert.equal(telemetry?.visits.length,4);assert.equal(telemetry?.totals.darts,12);
 assert.equal(trainingTargets('collection',visits).length,59);assert(!trainingTargets('collection',visits).includes('T20'));assert.equal(trainingTargets('weak',visits).slice(-3).includes('T20'),true);
 assert.equal(record.summary.perfectVisits,3);assert.equal(record.summary.targetSuccesses,2);

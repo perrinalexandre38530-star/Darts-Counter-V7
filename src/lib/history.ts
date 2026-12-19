@@ -1909,7 +1909,7 @@ export async function listVerifiedAliasHistoryRecoveryCopies(): Promise<any[]> {
       check();
       const idOf = (r: any) => String(r?.id || r?.matchId || "").trim();
       const blocked = new Set([...tombs, ...index.filter(r => r?.deleted)].map(idOf));
-      for (const [hs, ps] of [[headers, details], [legacyHeaders, legacyDetails]]) {
+      for (const [hs, ps] of [[headers, details], [legacyHeaders, legacyDetails]] as const) {
         const byId = new Map(ps.map(r => [idOf(r), r]));
         for (const h of hs) {
           const id = idOf(h);

@@ -1,0 +1,1 @@
+import{a5 as t,a2 as s}from"./App-Cbie6kdq.js";function c(r){const e=String(r||"").toLowerCase(),a=["180","bust","victory","game-intro","shanghai"].some(o=>e.includes(o))?"arcade":"impact";if(t(a))try{const o=new Audio(`/sounds/${r}.mp3`);o.volume=s(.9,a),o.play().catch(()=>{})}catch(o){console.warn("Erreur lecture son:",r,o)}}export{c as p};

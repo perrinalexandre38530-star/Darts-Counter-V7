@@ -5160,7 +5160,7 @@ export function Settings({ go, params }: Props) {
                 theme={theme}
                 itemWidth={116}
                 gap={10}
-                initialIndex={Math.max(0, selectedPack.ids.indexOf(previewThemeId || selectedPack.ids[0]))}
+                initialIndex={Math.max(0, (previewThemeId ? selectedPack.ids.indexOf(previewThemeId) : 0))}
                 ariaLabel="Carrousel de thèmes"
                 onActiveIndexChange={(index) => {
                   setSelectedThemeIndex(index);

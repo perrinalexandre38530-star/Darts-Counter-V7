@@ -1,5 +1,5 @@
 import * as React from "react";
-import { normalizeX01TimerSeconds } from "../../lib/x01v3/x01TimedRules";
+import { normalizeX01TimerSeconds } from "../lib/x01v3/x01TimedRules";
 export type X01TimedRules = {matchTimerSeconds:number;visitTimerSeconds:number};
 export function timedRulesLabel(v:X01TimedRules) {
   return (v.matchTimerSeconds ? " · Match "+v.matchTimerSeconds/60+" min · Mort subite si égalité" : "") +

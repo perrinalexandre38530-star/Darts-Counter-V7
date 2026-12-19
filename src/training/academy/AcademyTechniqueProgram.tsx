@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { TechniqueIcon, TechniqueIconButton } from './AcademyTechniqueIcons';
-import { readTechniqueProgram, type ProgramTechnique } from './academyTechniqueProgram';
+import { readTechniqueProgram, type ProgramTechnique } from './academyTechniqueProgramModel';
 export default function AcademyTechniqueProgram({participantId,speak,open}:{participantId?:string|null;speak:(text:string)=>void;open:(id:ProgramTechnique,view:'guide'|'practice'|'history')=>void}){
  const [view,setView]=React.useState<'summary'|'plan'>('summary');
  const data=readTechniqueProgram(participantId);

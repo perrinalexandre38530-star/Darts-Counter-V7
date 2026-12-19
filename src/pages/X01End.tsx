@@ -54,7 +54,7 @@ type PlayerLite = { id: string; name?: string; avatarDataUrl?: string | null; av
 
 type Props = {
   store?: Store;
-  go: (tab: string, params?: any) => void;
+  go: (tab: "stats" | "x01", params?: any) => void;
   params?: {
     matchId?: string;
     resumeId?: string | null;
@@ -3073,7 +3073,7 @@ function archivedMatchLegTotal(rec:any, pid:string, ids:string[], teams:any[]):n
   const key=team?String(team.id||team.name):pid;
   const known=(x:any):x is number=>x!=null&&x!==""&&Number.isInteger(Number(x))&&Number(x)>=0;
   const played=roots.map(r=>r.legsPlayedByPlayer).find(m=>m&&ids.every(id=>known(m[id]))&&new Set(ids.map(id=>Number(m[id]))).size===1);
-  const expected=played&&Number(played[ids[0]])>0?Number(played[ids[0]]):undefined;
+  const expected=played&&Number(played[ids[0]!])>0?Number(played[ids[0]!]):undefined;
   for(const r of roots){
     const totalMap=team?r.teamLegsWonTotal:r.legsWonTotal;
     const detailed=team?undefined:Object.fromEntries(ids.map(id=>[id,r.detailedByPlayer?.[id]?.legsWonTotal]));
@@ -3820,13 +3820,13 @@ function RoundScoresPanel({ breakdown, players, teams }: { breakdown: LegBreakdo
   const groups = (teams || []).flatMap(t=>{
     const members: string[] = (t.playerIds || []).filter((id:string)=>byId[id]&&!grouped.has(id));
     members.forEach(id=>grouped.add(id));
-    return members.length ? [{id:`team:${t.id || t.name}`,name:String(t.name || "Équipe"),members,avatar:x01EndTeamLogo(t) || getAvatarSrc(byId[members[0]])}] : [];
+    return members.length ? [{id:`team:${t.id || t.name}`,name:String(t.name || "Équipe"),members,avatar:x01EndTeamLogo(t) || getAvatarSrc(byId[members[0]!])}] : [];
   });
   for(const p of players) if(!grouped.has(p.id)) groups.push({id:`player:${p.id}`,name:p.name || "—",members:[p.id],avatar:getAvatarSrc(p)});
   const sides: X01RoundSide[] = groups.map(g=>{
     const visits = leg.visits.filter(v=>g.members.includes(v.playerId));
     const last = visits.at(-1);
-    const known = g.members.map(id=>leg.metrics[id]).filter(Boolean);
+    const known = g.members.flatMap(id=>{const metric=leg.metrics[id];return metric?[metric]:[];});
     const darts = known.reduce((n,m)=>n+m.darts,0);
     const points = known.reduce((n,m)=>n+m.points,0);
     const avg = g.members.length===1 ? known[0]?.avg3 : darts>0 ? points/darts*3 : null;
@@ -3841,9 +3841,9 @@ function RoundScoresPanel({ breakdown, players, teams }: { breakdown: LegBreakdo
   const select=(key:string)=>{setLegKey(key);setPage(0);};
   return <div className="x01-end-archived-rounds" style={{"--xfs-accent":THEME_ACCENT} as React.CSSProperties}>
     {breakdown.length>1 && <div className="xfs-leg-nav">
-      <button type="button" disabled={index<=0} onClick={()=>select(breakdown[index-1].key)} aria-label="Manche précédente">‹</button>
+      <button type="button" disabled={index<=0} onClick={()=>breakdown[index-1] && select(breakdown[index-1]!.key)} aria-label="Manche précédente">‹</button>
       <label className="xfs-leg-select-shell"><span className="xfs-leg-select-label">Navigation</span><select aria-label="Manche sélectionnée" value={leg.key} onChange={e=>select(e.target.value)}>{breakdown.map(l=><option key={l.key} value={l.key}>Set {l.setNo} · Leg {l.legInSet}</option>)}</select></label>
-      <button type="button" disabled={index>=breakdown.length-1} onClick={()=>select(breakdown[index+1].key)} aria-label="Manche suivante">›</button>
+      <button type="button" disabled={index>=breakdown.length-1} onClick={()=>breakdown[index+1] && select(breakdown[index+1]!.key)} aria-label="Manche suivante">›</button>
     </div>}
     {pages>1 && <div className="x01-end-visit-pages"><button type="button" aria-label="Page précédente" disabled={current===0} onClick={()=>setPage(current-1)}>‹</button><span>Page {current+1} / {pages}</span><button type="button" aria-label="Page suivante" disabled={current>=pages-1} onClick={()=>setPage(current+1)}>›</button></div>}
     {leg.visits.some(v=>v.reconstructedRound) && <div className="x01-end-empty">Rounds reconstitués à partir des scores archivés : ordre et manches non certifiés.</div>}

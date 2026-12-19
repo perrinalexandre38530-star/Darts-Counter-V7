@@ -1599,7 +1599,7 @@ export function startAccountOwnedDataSync(options: StartOptions): Cleanup {
         for (let j = 0; j < fetched.length; j++) {
           if (!historyScopeCurrent() || remotePaused()) throw new Error("history_sync_interrupted");
           const row = fetched[j], meta = batchMeta[j];
-          if (cleanId(row.document_id) !== cleanId(meta.document_id) || Number(row.client_updated_at) < Number(meta.client_updated_at) || !await applyHistoryRow(row)) unconfirmedPulls++;
+          if (!row || !meta || cleanId(row.document_id) !== cleanId(meta.document_id) || Number(row.client_updated_at) < Number(meta.client_updated_at) || !await applyHistoryRow(row)) unconfirmedPulls++;
         }
       });
     }

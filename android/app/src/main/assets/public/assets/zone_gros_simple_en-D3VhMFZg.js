@@ -1,0 +1,1 @@
+const s="/assets/zone_petit_simple-CMeAd0nP.webp",e="/assets/zone_gros_simple-zo4MP6TC.webp",n="/assets/zone_petit_simple_en-WCv43Agi.webp",i="/assets/zone_gros_simple_en-BzDv4jo3.webp";export{n as a,e as b,i as c,s};

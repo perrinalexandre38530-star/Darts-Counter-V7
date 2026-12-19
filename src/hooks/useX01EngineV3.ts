@@ -590,7 +590,7 @@ export function rebuildMatchFromHistory(
   if (order.length) {
     m.throwOrder = order;
     (m as any)._baseThrowOrder = [...order];
-    m.activePlayer = order[0];
+    m.activePlayer = order[0]!;
     startNewVisitV3(m);
     refreshRebuildVisitCheckoutSuggestion(config, m);
   }
@@ -620,6 +620,7 @@ export function rebuildMatchFromHistory(
   for (let i = 0; i < darts.length; i++) {
     replayTimerAt(i);
     const d = darts[i];
+    if (!d) throw replayError("REPLAY_INVALID_DART", i, m);
     const expected = replayLegOf(d);
     const pid = String(d.p || "");
     // Legacy raw logs may contain padding after an early checkout/BUST. It was

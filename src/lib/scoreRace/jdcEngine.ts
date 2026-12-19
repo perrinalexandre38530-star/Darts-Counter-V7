@@ -12,7 +12,7 @@ export const emptyRace = (): RaceState => ({ visits: [], currentThrow: [], multi
 export const validDart = (d: RaceDart) => !!d && Number.isInteger(d.v) && (d.v >= 0 && d.v <= 20 || d.v === 25) && [1,2,3].includes(d.mult) && (d.v !== 25 || d.mult !== 3) && (d.v !== 0 || d.mult === 1);
 export const dartPoints = (d: RaceDart) => d.v * d.mult;
 export const visitPoints = (darts: RaceDart[]) => darts.reduce((n,d) => n + dartPoints(d), 0);
-export const dartLabel = (d?: RaceDart) => !d ? "—" : d.v === 0 ? "MISS" : d.v === 25 ? (d.mult === 2 ? "50" : "25") : (["","S","D","T"][d.mult] + d.v);
+export const dartLabel = (d?: RaceDart) => !d ? "—" : d.v === 0 ? "MISS" : d.v === 25 ? (d.mult === 2 ? "50" : "25") : ((["","S","D","T"] as const)[d.mult] + d.v);
 
 const legalTotals = new Set<number>();
 const beds = [0,25,50,...Array.from({length:20},(_,i)=>i+1).flatMap(n=>[n,n*2,n*3])];
@@ -23,7 +23,7 @@ export function deriveRace(mode: RaceMode, rules: RaceRules, players: RacePlayer
   const stats = players.map(p => ({ id:p.id, score:0, points:0, visits:0, darts:0, bestVisit:0, successes:0, lastVisit:0, singles:0,doubles:0,triples:0,bulls:0,dbulls:0,misses:0, positions:[0,0,0], scoreOnlyVisits:0, jdcPhaseScores:[0,0,0], jdcShanghaiCount:0, jdcDoubleHits:0, jdcBullHits:0, jdcHits:0 }));
   let finished = false, consumed = 0, forcedWinner: string | null = null;
   let tied: number[] = []; let expiryApplied = false; let extra = 0;
-  const expire = () => { if(mode==="jdc" || finished || expiryApplied || rules.expiryVisit !== consumed || !stats.length) return; expiryApplied=true; const best=Math.max(...stats.map(s=>s.score)); tied=stats.map((s,i)=>s.score===best?i:-1).filter(i=>i>=0); if(tied.length===1){finished=true;forcedWinner=stats[tied[0]]!.id;} };
+  const expire = () => { if(mode==="jdc" || finished || expiryApplied || rules.expiryVisit !== consumed || !stats.length) return; expiryApplied=true; const best=Math.max(...stats.map(s=>s.score)); tied=stats.map((s,i)=>s.score===best?i:-1).filter(i=>i>=0); if(tied.length===1){finished=true;forcedWinner=stats[tied[0]!]!.id;} };
   const count = players.length;
   const turn = (n: number) => expiryApplied && tied.length>1 ? tied[extra%tied.length]! : count ? ((rules.alternate ? Math.floor(n/count) : 0) + n%count)%count : 0;
   expire();
@@ -46,7 +46,7 @@ export function deriveRace(mode: RaceMode, rules: RaceRules, players: RacePlayer
       else s.singles++;
     });
     consumed++;
-    if(expiryApplied && tied.length>1){ extra++; if(extra%tied.length===0){const best=Math.max(...tied.map(i=>stats[i]!.score)); tied=tied.filter(i=>stats[i]!.score===best); extra=0; if(tied.length===1){finished=true;forcedWinner=stats[tied[0]]!.id;}} } else if (mode === "happy_mille" && rules.objective > 0 && s.score >= rules.objective) {
+    if(expiryApplied && tied.length>1){ extra++; if(extra%tied.length===0){const best=Math.max(...tied.map(i=>stats[i]!.score)); tied=tied.filter(i=>stats[i]!.score===best); extra=0; if(tied.length===1){finished=true;forcedWinner=stats[tied[0]!]!.id;}} } else if (mode === "happy_mille" && rules.objective > 0 && s.score >= rules.objective) {
       finished = true; forcedWinner = s.id;
     } else if (consumed >= (mode==="jdc"?JDC_TOTAL_VISITS:rules.rounds) * count) finished = true;
     expire();

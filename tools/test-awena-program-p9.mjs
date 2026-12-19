@@ -10,7 +10,7 @@ const dir='src/training/academy/';
 function transpile(file){const result=ts.transpileModule(readFileSync(file,'utf8'),{fileName:file,reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}});assert.equal(result.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,file);return result.outputText;}
 const cache=new Map();
 function load(file){if(cache.has(file))return cache.get(file).exports;const m={exports:{}};cache.set(file,m);new Function('require','module','exports',transpile(file))(name=>{assert(name.startsWith('.'));return load(resolve(dirname(file),name+'.ts'));},m,m.exports);return m.exports;}
-const p=load(resolve(root,dir+'academyTechniqueProgram.ts'));
+const p=load(resolve(root,dir+'academyTechniqueProgramModel.ts'));
 const data=new Map();const storage={getItem:k=>data.get(k)??null};
 let r=p.readTechniqueProgram('a',storage);assert.equal(r.total,38);assert.equal(r.done,0);assert.equal(r.rows.length,6);assert.equal(r.rows[0].rating,null);
 data.set('mss_academy_stance_v1:a',JSON.stringify({done:[0,0,1,-1,99]}));

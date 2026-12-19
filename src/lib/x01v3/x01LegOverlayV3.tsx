@@ -839,7 +839,7 @@ function TeamRankingLayout({
           const lg = (teamLegsWon as any)[team.id] ?? 0;
 
           const memberIds: string[] = (Array.isArray(team?.players) ? team.players : []).filter(Boolean);
-          const remaining = sharedScore ? (scores[memberIds[0]] ?? startScore) : memberIds.reduce(
+          const remaining = sharedScore ? ((memberIds[0] ? scores[memberIds[0]] : undefined) ?? startScore) : memberIds.reduce(
             (sum, pid) => sum + ((scores as any)[pid] ?? startScore),
             0
           );

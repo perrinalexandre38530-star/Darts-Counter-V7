@@ -54,5 +54,6 @@ export function englishCricketThrow(state:EnglishCricketState,hit:EnglishCricket
 export function englishCricketUndo(state:EnglishCricketState):EnglishCricketState {
   if(!state.history.length)return state;
   const old=state.history[state.history.length-1];
+  if(!old)return state;
   return {...old,history:state.history.slice(0,-1)};
 }

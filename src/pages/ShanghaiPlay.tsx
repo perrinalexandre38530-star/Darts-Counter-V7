@@ -381,7 +381,7 @@ export default function ShanghaiPlay(props: Props) {
         : buildTargetOrder(maxRounds, targetOrderMode);
   }
 
-  const safePlayers = players.length
+  const safePlayers: PlayerLite[] = players.length
     ? players
     : [{ id: "p1", name: "Joueur", avatarDataUrl: null }];
 
@@ -494,7 +494,7 @@ export default function ShanghaiPlay(props: Props) {
         };
       });
 
-      const snapshot = {
+      const snapshot: import("../cast/castTypes").CastSnapshot = {
         screen: "game",
         game: "shanghai",
         title: "Shanghai",

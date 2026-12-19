@@ -76,10 +76,10 @@ export default function SpiderConfig(props: any) {
     if (!humanProfiles.length) merged.set('spider-guest',{id:'spider-guest',name:'Joueur invité'});
     return merged;
   },[humanProfiles,bots]);
-  const selected = selectedIds.map(id=>pool.get(id)).filter(Boolean);
+  const selected: Array<{id:string;name:string;[key:string]:any}> = selectedIds.map(id=>pool.get(id)).filter(Boolean);
   const selectedBotCount = selected.filter(isBot).length;
   const toggler = (id: string) => { setError(''); setSelectedIds(prev=> prev.includes(String(id)) ? prev.filter(p=>p!==String(id)) : prev.length>=8 ? prev : [...prev,String(id)]); };
-  const teams: SpiderTeam[] = Array.from({length:teamsCount},(_,i)=>({id:`spider-team-${i+1}`,name:`${tr('Équipe','Team')} ${i+1}`,color:TEAM_COLORS[i],playerIds:selected.map(p=>String(p.id)).filter((id,idx)=>((assignments[id] ?? (idx%teamsCount))%teamsCount)===i)}));
+  const teams: SpiderTeam[] = Array.from({length:teamsCount},(_,i)=>({id:`spider-team-${i+1}`,name:`${tr('Équipe','Team')} ${i+1}`,color:TEAM_COLORS[i%TEAM_COLORS.length]!,playerIds:selected.map(p=>String(p.id)).filter((id,idx)=>((assignments[id] ?? (idx%teamsCount))%teamsCount)===i)}));
   const validTeams = participantMode==='players'||(selected.length>=2&&teams.every(t=>t.playerIds.length>0));
   const canStart = (selected.length > 0 || (!humanProfiles.length && participantMode==='players')) && selected.length<=8 && validTeams;
 
@@ -104,8 +104,8 @@ export default function SpiderConfig(props: any) {
     <div className="spider-config-selection-preview">{selected.slice(0,4).map(p=> <span key={p.id}>{nameOf(p)}</span>)}{selected.length>4&&<span>+{selected.length-4}</span>}</div>
 
   </div>;
-  const teamDetails = <div className="spider-section">    {participantMode==='teams' && <><label className="spider-field"><span>{tr('Nombre d’équipes','Teams')}</span><select value={teamsCount} onChange={e=>setTeamsCount(Number(e.target.value))}>{[2,3,4].map(n=><option key={n}>{n}</option>)}</select></label><div className="spider-assignments">{selected.map((p:any,i)=><div key={p.id}><b>{nameOf(p)}</b><select value={(assignments[p.id]??(i%teamsCount))%teamsCount} onChange={e=>setAssignments(a=>({...a,[p.id]:Number(e.target.value)}))}>{teams.map((t,idx)=><option value={idx} key={t.id}>{t.name}</option>)}</select></div>)}</div></>}</div>;
-  const dartDetails = <div className="spider-section">    {selected.length>0 && <div className="spider-dartsets">{selected.filter(p=>!isBot(p)).map((p:any)=> <label key={p.id}>{nameOf(p)} <select value={playerDartSets[p.id]??p.dartSetId??''} onChange={e=>setPlayerDartSets(a=>({...a,[p.id]:e.target.value||null}))}><option value="">{tr('Dartset du profil / favori','Profile / favorite darts')}</option>{(() => { const matches=getDartSetsForProfile(String(p.id)); return matches.map((d:any)=><option key={d.id} value={d.id}>{d.name||'Dartset'}{d.isFavorite?' ★':''}</option>); })()}</select></label>)}</div>}</div>;
+  const teamDetails = <div className="spider-section">    {participantMode==='teams' && <><label className="spider-field"><span>{tr('Nombre d’équipes','Teams')}</span><select value={teamsCount} onChange={e=>setTeamsCount(Number(e.target.value))}>{[2,3,4].map(n=><option key={n}>{n}</option>)}</select></label><div className="spider-assignments">{selected.map((p:any,i)=><div key={p.id}><b>{nameOf(p)}</b><select value={(assignments[p.id]??(i%teamsCount))%teamsCount} onChange={e=>setAssignments((a:Record<string,number>)=>({...a,[p.id]:Number(e.target.value)}))}>{teams.map((t,idx)=><option value={idx} key={t.id}>{t.name}</option>)}</select></div>)}</div></>}</div>;
+  const dartDetails = <div className="spider-section">    {selected.length>0 && <div className="spider-dartsets">{selected.filter(p=>!isBot(p)).map((p:any)=> <label key={p.id}>{nameOf(p)} <select value={playerDartSets[p.id]??p.dartSetId??''} onChange={e=>setPlayerDartSets((a:Record<string,string|null>)=>({...a,[p.id]:e.target.value||null}))}><option value="">{tr('Dartset du profil / favori','Profile / favorite darts')}</option>{(() => { const matches=getDartSetsForProfile(String(p.id)); return matches.map((d:any)=><option key={d.id} value={d.id}>{d.name||'Dartset'}{d.isFavorite?' ★':''}</option>); })()}</select></label>)}</div>}</div>;
   const spiders = <div className="spider-section"><h3>{tr('Parcours des araignées','Spider course')}</h3>
     {options(tr('Difficulté','Difficulty'),difficulty,setDifficulty,[{value:'normal',label:tr('NORMAL · progressif','NORMAL · progressive')},{value:'hard',label:'HARD · 90+'}],tr('HARD démarre à plus de 90 points','Hard starts above 90'))}
     <div className="spider-mini-grid">{spiderTargets(difficulty).map((n,i)=><div key={i}><span>🕷 {i+1}</span><b>{n}</b></div>)}</div>
@@ -141,9 +141,9 @@ export default function SpiderConfig(props: any) {
     <main className="spider-config-main"><div className="spider-config-body">{blocks[step]}</div>
     <footer className="spider-config-actions">{error&&<span role="alert" className="spider-error">{error}</span>}
       <button className="spider-config-tip" onClick={()=>setDialog('awena')} aria-label={tr('Conseil Awena','Awena tip')}>ⓘ</button>
-      <button onClick={()=>setStep(s=>Math.max(0,s-1))} disabled={step===0}>{tr('PRÉC.','BACK')}</button>
+      <button onClick={()=>setStep((s:number)=>Math.max(0,s-1))} disabled={step===0}>{tr('PRÉC.','BACK')}</button>
       {(quick||complete)&&step!==4&&<button onClick={()=>setStep(4)}>{tr('RÉSUMÉ','SUMMARY')}</button>}
-      {step===4?<button className="primary" disabled={!canStart} onClick={start}>{tr('LANCER','START')}</button>:<button className="primary" onClick={()=>setStep(s=>Math.min(STEPS.length-1,s+1))}>{tr('CONTINUER','CONTINUE')}</button>}
+      {step===4?<button className="primary" disabled={!canStart} onClick={start}>{tr('LANCER','START')}</button>:<button className="primary" onClick={()=>setStep((s:number)=>Math.min(STEPS.length-1,s+1))}>{tr('CONTINUER','CONTINUE')}</button>}
     </footer></main></div>
     {dialog&&createPortal(<div className="spider-config-overlay" onClick={e=>{if(e.target===e.currentTarget)setDialog(null);}}><section className="spider-config-dialog" role="dialog" aria-modal="true" aria-label={dialog}><header><strong>{dialog==='teams'?tr('ÉQUIPES','TEAMS'):dialog==='darts'?'DARTSETS':dialog==='selected'?tr('JOUEURS SÉLECTIONNÉS','SELECTED PLAYERS'):'AWENA'}</strong><button autoFocus onClick={()=>setDialog(null)} aria-label={tr('Fermer','Close')}>×</button></header><div className="spider-config-dialog-body">{dialog==='teams'?teamDetails:dialog==='darts'?dartDetails:dialog==='selected'?<div className="spider-config-selected-list">{selected.map(p=><button key={p.id} onClick={()=>toggler(String(p.id))}>{nameOf(p)} <span>×</span></button>)}</div>:<MssArcadeAwenaTip quick={quick} tips={quick?TIPS:undefined} tip={quick?undefined:TIPS[step]}/>}</div></section></div>,document.body)}
 

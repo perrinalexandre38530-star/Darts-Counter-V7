@@ -29,7 +29,7 @@ export function trainingProgress(turns:PrecisionTurn[],targets:string[],variant:
 }
 export function nextTrainingTarget(targets:string[],variant:PerfectTrainingVariant,turns:PrecisionTurn[],randomIndex=0):string|null{
   if(variant==='free'||!targets.length)return null;
-  if(variant==='random')return targets[Math.max(0,Math.min(targets.length-1,Math.floor(randomIndex)))];
+  if(variant==='random')return targets[Math.max(0,Math.min(targets.length-1,Math.floor(randomIndex)))]??null;
   const closed=trainingProgress(turns,targets,variant).closed;
   return targets.find(s=>!closed.has(s))??null;
 }

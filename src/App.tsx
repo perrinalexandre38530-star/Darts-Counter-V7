@@ -7085,7 +7085,7 @@ case "babyfoot_team_edit":
           );
           break;
         }
-        page = <ShanghaiPlay store={store} go={go} config={cfg} params={routeParams} onFinish={(m: any) => pushHistory(enrichOnlineMatchForHistory(m, "shanghai", routeParams))} />;
+        page = <ShanghaiPlay config={cfg} params={routeParams} onFinish={(m: any) => pushHistory(enrichOnlineMatchForHistory(m, "shanghai", routeParams))} />;
         break;
       }
 
@@ -8429,7 +8429,7 @@ case "babyfoot_team_edit":
             collisionKey={String(tab)}
             landscapeHeaderDocked={landscapeHeaderDocked}
             onAfterSwitch={() => {
-              if (tab === "home" || tab === "live" || tab === "organization_home" || tab === "games" || tab === "stats" || tab === "statsHub" || tab === "tournaments") return;
+              if (["home", "live", "organization_home", "games", "stats", "statsHub", "tournaments"].includes(tab)) return;
               go("home");
             }}
           />

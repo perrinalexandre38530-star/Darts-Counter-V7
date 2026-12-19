@@ -35,4 +35,4 @@ export async function openBandcampPlaylist(id:string){const isAlbum=snapshot.vie
 
 export function playBandcampSelection(index:number){if(!credentials||!snapshot.tracks?.[index]||snapshot.busy)return;startBandcampShuffled(snapshot.tracks,index,credentials);}
 
-export function queueBandcampSelection(index:number|null,next=false){if(!credentials||snapshot.busy||!snapshot.tracks)return;const tracks=index===null?snapshot.tracks:[snapshot.tracks[index]];if(tracks.some(t=>!t))return;appendBandcampUpcoming(tracks,next);}
+export function queueBandcampSelection(index:number|null,next=false){if(!credentials||snapshot.busy||!snapshot.tracks)return;const tracks=index===null?snapshot.tracks:[snapshot.tracks[index]];const valid=tracks.filter((t):t is BandcampTrack=>!!t);if(valid.length!==tracks.length)return;appendBandcampUpcoming(valid,next);}

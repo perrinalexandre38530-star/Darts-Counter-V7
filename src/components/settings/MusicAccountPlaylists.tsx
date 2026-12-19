@@ -57,7 +57,7 @@ export default function MusicAccountPlaylists({provider,onSelect,onDisconnect,se
   const [profileId,setProfileId]=React.useState(''),[pin,setPin]=React.useState(''),[serverId,setServerId]=React.useState('');
   const contextRef=React.useRef({owner,provider});
   React.useLayoutEffect(()=>{contextRef.current={owner,provider};if(auth.ready&&setMusicAccountOwner(owner))clearExternalMusicSelection();return()=>{contextRef.current={owner,provider};};},[owner,provider,auth.ready]);
-  const [, update] = React.useReducer(n=>n+1,0);
+  const [, update] = React.useReducer((n:number)=>n+1,0);
   const account = auth.ready && supported && !nativeOAuth ? getMusicAccount(provider,owner) : null;
   React.useEffect(()=>{const unsubscribe=subscribeMusicAccounts(update);update();return unsubscribe;},[]);
   React.useEffect(()=>{if(auth.ready&&supported&&provider!=='plexamp')void loadMusicConnectConfig(owner,musicToken);},[auth.ready,owner,musicToken,provider,supported]);
@@ -103,7 +103,7 @@ export default function MusicAccountPlaylists({provider,onSelect,onDisconnect,se
     </div></details>}
 
     {provider==='tidal'&&<small style={{color:theme.textSoft}}>{L('Playlists créées et favorites · lecteur officiel, selon disponibilité et abonnement.','Created and favorite playlists · official player, subject to availability and subscription.','Listas creadas y favoritas · reproductor oficial, sujeto a disponibilidad y suscripción.')}</small>}
-    {account&&<button type="button" style={{...button,fontSize:12}} aria-expanded={manage} onClick={()=>setManage(v=>!v)}>{L('⚙ Compte et options','⚙ Account and options','⚙ Cuenta y opciones')} {manage?'▴':'▾'}</button>}
+    {account&&<button type="button" style={{...button,fontSize:12}} aria-expanded={manage} onClick={()=>setManage((v:boolean)=>!v)}>{L('⚙ Compte et options','⚙ Account and options','⚙ Cuenta y opciones')} {manage?'▴':'▾'}</button>}
     {provider==='plexamp'&&account&&manage&&<div style={{display:'grid',gap:6}}><b style={{color:accent,fontSize:12}}>{L('PROFIL PLEX HOME','PLEX HOME PROFILE','PERFIL PLEX HOME')} · {account.name}</b>
       {!!account.profiles?.length&&<><select aria-label={L('Profil Plex Home','Plex Home profile','Perfil Plex Home')} value={profileId} onChange={e=>{setProfileId(e.target.value);setPin('');setError('');}} disabled={busy} style={{...button,width:'100%',color:theme.text,background:'#18202c'}}><option value="">{L('Choisir un profil Plex…','Choose a Plex profile…','Elegir perfil Plex…')}</option>{account.profiles.map(p=><option key={p.id} value={p.id}>{p.name}{p.protected?' 🔒':''}{p.id===account.activeProfile?' ✓':''}</option>)}</select>
       {selectedProfile?.protected&&<input type="password" inputMode="numeric" autoComplete="off" maxLength={4} aria-label="PIN du profil Plex" placeholder="PIN Plex (4 chiffres)" value={pin} onChange={e=>setPin(e.target.value.replace(/[^0-9]/g,''))} style={button}/>}
@@ -118,7 +118,7 @@ export default function MusicAccountPlaylists({provider,onSelect,onDisconnect,se
       <small style={{color:theme.textSoft}}>{L('Musique uniquement · playlists personnelles et intelligentes.','Music only · personal and smart playlists.','Solo música · listas personales e inteligentes.')}</small>
       {!!account.diagnostics?.length&&<details><summary style={{cursor:'pointer',fontSize:12}}>{L('Diagnostic des serveurs Plex','Plex server diagnostics','Diagnóstico de servidores Plex')}</summary>{account.diagnostics.map((d,i)=><div key={i} style={{fontSize:12,overflowWrap:'anywhere'}}>{d}</div>)}</details>}
     </div>}
-    {account&&<><button type="button" className="mss-library-heading" style={{...button,color:accent}} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{L('MES PLAYLISTS','MY PLAYLISTS','MIS LISTAS')} ({account.playlists.length}) {expanded?'▴':'▾'}</button>{manage&&<div style={{display:'flex',flexWrap:'wrap',gap:6}}><button type="button" style={{...button,flex:1}} disabled={busy} onClick={()=>void connect(true)}>{busy?'…':L('Actualiser','Refresh','Actualizar')}</button><button type="button" style={{...button,flex:1}} disabled={busy} onClick={()=>void connect(false)}>{L('Changer de compte','Switch account','Cambiar cuenta')}</button></div>}
+    {account&&<><button type="button" className="mss-library-heading" style={{...button,color:accent}} aria-expanded={expanded} onClick={()=>setExpanded((v:boolean)=>!v)}>{L('MES PLAYLISTS','MY PLAYLISTS','MIS LISTAS')} ({account.playlists.length}) {expanded?'▴':'▾'}</button>{manage&&<div style={{display:'flex',flexWrap:'wrap',gap:6}}><button type="button" style={{...button,flex:1}} disabled={busy} onClick={()=>void connect(true)}>{busy?'…':L('Actualiser','Refresh','Actualizar')}</button><button type="button" style={{...button,flex:1}} disabled={busy} onClick={()=>void connect(false)}>{L('Changer de compte','Switch account','Cambiar cuenta')}</button></div>}
       {expanded&&<>
         <div style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}}>
           <input aria-label={L('Rechercher une playlist','Find a playlist','Buscar lista')} value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}} placeholder={L('Rechercher une playlist…','Find a playlist…','Buscar lista…')} style={{...button,flex:'1 1 130px',minWidth:0,fontWeight:500}}/>

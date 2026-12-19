@@ -56,7 +56,7 @@ export function encodeHighQualityWav(buffer:AudioBuffer):Blob{
   str(0,'RIFF');view.setUint32(4,bytes.byteLength-8,true);str(8,'WAVE');str(12,'fmt ');view.setUint32(16,16,true);
   view.setUint16(20,1,true);view.setUint16(22,channels,true);view.setUint32(24,rate,true);view.setUint32(28,rate*channels*2,true);view.setUint16(32,channels*2,true);view.setUint16(34,16,true);
   str(36,'data');view.setUint32(40,count*channels*2,true);
-  for(let i=0;i<count;i++)for(let ch=0;ch<channels;ch++){const v=Math.max(-1,Math.min(1,samples[ch][i]||0));view.setInt16(44+(i*channels+ch)*2,Math.round(v<0?v*32768:v*32767),true);}
+  for(let i=0;i<count;i++)for(let ch=0;ch<channels;ch++){const v=Math.max(-1,Math.min(1,samples[ch]?.[i]||0));view.setInt16(44+(i*channels+ch)*2,Math.round(v<0?v*32768:v*32767),true);}
   return new Blob([bytes],{type:'audio/wav'});
 }
 // Check the actual PCM submitted to the relay, using AC energy per channel.

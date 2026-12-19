@@ -171,7 +171,7 @@ export function plexAudioMime(track:PlexTrack):string {
 export async function plexArtworkBlob(source:PlexSource,key:string,signal:AbortSignal) {
   if(safePlexBase(source.base)!==source.base||!safeArtworkKey(key))throw new Error('Image Plex invalide.');
   const r=await fetch(source.base+key,{headers:{...headers(source.token),Accept:'image/*'},signal,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
-  const mime=(r.headers.get('Content-Type')||'').split(';')[0].toLowerCase();
+  const mime=(r.headers.get('Content-Type')||'').split(';')[0]!.toLowerCase();
   if(!r.ok||!['image/jpeg','image/png','image/webp','image/gif'].includes(mime)){await r.body?.cancel();throw new Error('Image Plex indisponible.');}
   return readMediaBlob(r,mime,8*1024*1024);
 }
@@ -186,7 +186,7 @@ export async function plexTrackBlob(source:PlexSource,track:PlexTrack,signal:Abo
   if(safePlexBase(source.base)!==source.base||!safeTrackKey(track.key))throw new Error('Piste Plex invalide.');
   const r=await fetch(source.base+(transcode?plexTranscodePath(track):track.key),{headers:{...headers(source.token),Accept:transcode?'audio/mpeg':'audio/*, application/octet-stream'},signal,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
   if(!r.ok||!r.body)throw new Error(`Lecture Plex : HTTP ${r.status}`);
-  const mime=(r.headers.get('Content-Type')||'application/octet-stream').split(';')[0].trim().toLowerCase();
+  const mime=(r.headers.get('Content-Type')||'application/octet-stream').split(';')[0]!.trim().toLowerCase();
   if(!mime.startsWith('audio/')&&!['application/octet-stream','application/ogg','video/mp4'].includes(mime)){await r.body.cancel();throw new Error('Format audio Plex non reconnu.');}
   const outputMime=mime==='application/octet-stream'?(transcode?'audio/mpeg':plexAudioMime(track)||mime):mime;
   return readMediaBlob(r,outputMime,64*1024*1024);

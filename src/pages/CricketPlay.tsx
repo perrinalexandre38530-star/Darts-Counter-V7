@@ -1926,7 +1926,7 @@ return {
       scoringVariant,
       cutThroat: isCutThroatRoute,
     },
-    resume: !finishedFlag && !params?.competitionId && !params?.tournamentId && !params?.onlineMatchId ? { version:12, route:"cricket", mode:"cricket", config:{ variantId,scoreMode,maxRounds,continueToLast,rotateFirstPlayer,randomStart,teamMode,fillWithBots,pickItNumbers,masterAllowsTriples,cutThroat:isCutThroatRoute,quickParty:isQuickParty,dartSetId,players:state.players.map(p=>{const prof=profileById.get(p.id);return {id:p.id,name:p.name,isBot:isBotProfile(prof),botLevel:prof?.botLevel,dartSetId:prof?.dartSetId??prof?.favoriteDartSetId??dartSetId};}) }, state:{engine:state,events:cricketRecorder.eventsRef.current.slice(),legId:legIdRef.current,pendingBull50,pendingWildMouse,hitMode} } : undefined,
+    resume: !finishedFlag && !params?.competitionId && !params?.tournamentId && !params?.onlineMatchId ? { version:12, route:"cricket", mode:"cricket", config:{ variantId,scoreMode,maxRounds,continueToLast,rotateFirstPlayer,randomStart,teamMode,fillWithBots,pickItNumbers,masterAllowsTriples,cutThroat:isCutThroatRoute,quickParty:isQuickParty,dartSetId,players:state.players.map((p:{id:string;name:string})=>{const prof=profileById.get(p.id);return {id:p.id,name:p.name,isBot:isBotProfile(prof),botLevel:prof?.botLevel,dartSetId:prof?.dartSetId??prof?.favoriteDartSetId??dartSetId};}) }, state:{engine:state,events:cricketRecorder.eventsRef.current.slice(),legId:legIdRef.current,pendingBull50,pendingWildMouse,hitMode} } : undefined,
     payload: {
       mode: "cricket",
       quickParty: isQuickParty,

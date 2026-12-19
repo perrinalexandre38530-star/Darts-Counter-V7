@@ -44,7 +44,7 @@ export default function AudioSettingsPanel() {
   const L = React.useCallback((fr: string, en: string, es: string) => pickLegacyLocalizedText(lang, fr, en, es), [lang]);
   const [section,setSection]=React.useState<"accounts"|"music"|"effects"|"startup">("accounts");
   const musicAuth=useAuthOnline();
-  const [,refreshMusicConfig]=React.useReducer(n=>n+1,0);
+  const [,refreshMusicConfig]=React.useReducer((n:number)=>n+1,0);
   React.useEffect(()=>subscribeMusicAccounts(()=>refreshMusicConfig()),[]);
   const youtubeReady=!!accountClientIds.youtube;
   const [providerTab,setProviderTab]=React.useState<MusicProvider|"bandcamp-pilot">(()=>getBandcampSession().settingsSelected?"bandcamp-pilot":publicMusicSelection(getAudioPreferences().musicProvider,youtubeReady));

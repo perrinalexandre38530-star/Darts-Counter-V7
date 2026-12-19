@@ -29,7 +29,7 @@ export const DuelHeaderCompact: React.FC<Props> = ({
   leftLegs,
   rightLegs,
   setLegRows,
-}) => {
+}: Props) => {
   const leftFallback = makeAvatarPlaceholderDataUrl("Joueur 1", "duel-left");
   const rightFallback = makeAvatarPlaceholderDataUrl("Joueur 2", "duel-right");
   // Style “triple” pour les petits ronds de sets

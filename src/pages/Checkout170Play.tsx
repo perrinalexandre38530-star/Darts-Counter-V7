@@ -38,7 +38,7 @@ function setup(params:any){
  return {raw,players,rules,state,valid,quick,id:String(params?.resumeId||rec?.id||snap?.matchId||newId()),startedAt:Number(snap?.startedAt||rec?.createdAt||Date.now()),updatedAt:Number(rec?.updatedAt||0)};
 }
 export default function Checkout170Play({setTab,params}:{setTab:(route:string,params?:any)=>void;params:any}){
- const {theme}=useTheme(),accent=theme?.primary||"#f6c256",spec=SIMPLE_ROUND_VARIANTS.game_170;
+ const {theme}=useTheme(),accent=theme?.primary||"#f6c256",spec=SIMPLE_ROUND_VARIANTS.game_170!;
  useFullscreenPlay();
  const [start]=React.useState(()=>setup(params));
  const {raw,players,rules,valid,quick}=start,preview=params?.preview===true;

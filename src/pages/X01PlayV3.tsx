@@ -4369,7 +4369,7 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
         debugReplayDarts("manual-visit", committed as any);
         undoEditingPlayerIdRef.current = null;
         committedOK = true;
-        recordX01Diagnostic("VISIT_OK", { before: beforeState, input: committed, method: committed[0]?.source });
+        recordX01Diagnostic("VISIT_OK", { before: beforeState, input: committed, method: (committed[0] as (X01DartInputV3 & {source?:string}) | undefined)?.source });
         persistAutosave();
       } catch (error) {
         recordX01Diagnostic("VISIT_REJECTED", { input: trackedInputs }, error);
@@ -5982,7 +5982,7 @@ try {
     if(!localTimed || status==="match_end")return;
     syncClock();
     persistAutosave();
-    const tick=()=>{clockTickRef.current();setClockNow(previous=>Math.floor(previous/1000)===Math.floor(Date.now()/1000)?previous:Date.now());};
+    const tick=()=>{clockTickRef.current();setClockNow((previous:number)=>Math.floor(previous/1000)===Math.floor(Date.now()/1000)?previous:Date.now());};
     tick();
     const interval=window.setInterval(tick,250);
     document.addEventListener("visibilitychange",tick);

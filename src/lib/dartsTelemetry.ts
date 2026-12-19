@@ -391,6 +391,7 @@ function groupSingleDartEvents(visits: CanonicalVisit[]): CanonicalVisit[] {
     });
 
     const first = rows[0];
+    if (!first) continue;
     const darts: CanonicalDart[] = [];
     const seenDartSlots = new Set<string>();
     let startedAt: number | undefined;

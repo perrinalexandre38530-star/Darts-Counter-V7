@@ -19,7 +19,7 @@ export function x01LinkedSummary(record: any): any {
   });
   for (const id of ids) {
     const existing = (Array.isArray(source.perPlayer) ? source.perPlayer.find((p:any)=>String(p?.playerId||p?.id)===id) : source.perPlayer?.[id]) || source.detailedByPlayer?.[id] || {};
-    const visits = normalizedLegs.flatMap((leg:any)=>leg.visitsHistoryByPlayer[id] || []);
+    const visits: Array<{finish?:boolean;isFinish?:boolean;checkout?:boolean;isCheckout?:boolean;score?:number;total?:number}> = normalizedLegs.flatMap((leg:any)=>leg.visitsHistoryByPlayer[id] || []);
     const exactRows = normalizedLegs.map((leg:any)=>(leg.summary||leg.stats||leg)?.perPlayer?.[id]);
     const total = (key:string)=>exactRows.length && exactRows.every((p:any)=>typeof p?.[key]==='number'&&Number.isFinite(p[key])) ? exactRows.reduce((sum:number,p:any)=>sum+p[key],0) : undefined;
     const points=total('points') ?? total('pointsScored'); const darts=total('darts');

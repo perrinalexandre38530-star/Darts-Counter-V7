@@ -19,22 +19,25 @@ export function sideRemaining(config:X01ConfigV3,state:X01MatchStateV3) {
     config.players.map(p=>({id:p.id,name:p.name,players:[p.id]}));
   return sides.map(s=>{
     const values=s.players.map(p=>state.scores[p]);
-    if (!values.length||values.some(v=>!Number.isFinite(v)||v<0)||values.some(v=>v!==values[0])) throw new Error("X01_TIMER_INCONSISTENT_SCORE");
-    return {...s,remaining:values[0]};
+    const remaining=values[0];
+    if (remaining===undefined||values.some(v=>v===undefined||!Number.isFinite(v)||v<0)||values.some(v=>v!==remaining)) throw new Error("X01_TIMER_INCONSISTENT_SCORE");
+    return {...s,remaining};
   }).sort((a,b)=>a.remaining-b.remaining);
 }
 export function makeX01TimerEvent(config:X01ConfigV3,state:X01MatchStateV3,dartCount:number,at:number):X01TimerEvent {
   if (state.status==="match_end"||state.timerEvent||!normalizeX01TimerSeconds(config.matchTimerSeconds)) throw new Error("X01_TIMER_INVALID_EXPIRY");
   const sides=sideRemaining(config,state);
-  if (!sides.length) throw new Error("X01_TIMER_NO_SIDES");
+  const first=sides[0], second=sides[1];
+  if (!first) throw new Error("X01_TIMER_NO_SIDES");
   return {dartCount,at,currentSet:state.currentSet,currentLeg:state.currentLeg,beforeStatus:state.status,
-    remaining:Object.fromEntries(sides.map(s=>[s.id,s.remaining])),tied:sides.length>1&&sides[0].remaining===sides[1].remaining};
+    remaining:Object.fromEntries(sides.map(s=>[s.id,s.remaining])),tied:second!==undefined&&first.remaining===second.remaining};
 }
 export function finishX01TimedMatch(config:X01ConfigV3,state:X01MatchStateV3,winnerSideId:string,reason:X01TimerResult["reason"]):X01MatchStateV3 {
   const m=structuredClone(state), sides=sideRemaining(config,m);
   const winner=sides.find(s=>s.id===winnerSideId);
   if(!winner||!m.timerEvent)throw new Error("X01_TIMER_UNKNOWN_WINNER");
   const winnerPlayerId=winner.players[0];
+  if(!winnerPlayerId)throw new Error("X01_TIMER_UNKNOWN_WINNER_PLAYER");
   const result:X01TimerResult={reason,winnerSideId,winnerPlayerId,remainingAtExpiry:{...m.timerEvent.remaining},expiredAt:m.timerEvent.at};
   const ordered=[winner,...sides.filter(s=>s.id!==winner.id)];
   const rankings=ordered.flatMap(s=>s.players.map(id=>({
@@ -54,7 +57,9 @@ export function applyX01TimerEvent(config:X01ConfigV3,state:X01MatchStateV3,even
     Object.entries(expected.remaining).some(([id,v])=>v!==event.remaining[id]))throw new Error("X01_TIMER_REPLAY_DIVERGENCE");
   const m={...state,timerEvent:event};
   if(event.tied)return m;
-  return finishX01TimedMatch(config,m,sideRemaining(config,m)[0].id,"timer");
+  const first=sideRemaining(config,m)[0];
+  if(!first)throw new Error("X01_TIMER_NO_SIDES");
+  return finishX01TimedMatch(config,m,first.id,"timer");
 }
 export function x01VisitClockKey(state:X01MatchStateV3,dartCount:number):string|null {
   if(state.status!=="playing")return null;

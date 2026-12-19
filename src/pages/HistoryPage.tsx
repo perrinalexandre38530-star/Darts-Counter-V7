@@ -2280,7 +2280,7 @@ function HistoryResultSummary({ e, store, lang }: { e: SavedEntry; store: Store;
     })() : undefined;
     return <div style={{display:"grid",gap:6,justifyItems:"center",padding:"8px 0"}}>
       {sides.length===2 ? <><div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:12,width:"100%",fontWeight:900}}><span>{labels[0]}</span><DuelHeaderCompact leftAvatarUrl={avatar(sides[0],0)} rightAvatarUrl={avatar(sides[1],1)} leftAvatar={!isTeam ? medallion(sides[0]) : undefined} rightAvatar={!isTeam ? medallion(sides[1]) : undefined} leftSets={sets[0]} rightSets={sets[1]} leftLegs={legs[0]} rightLegs={legs[1]} setLegRows={setLegRows} /><span>{labels[1]}</span></div></> :
-        <><TeamsHeaderCompact teams={sides.map((p:any,i:number)=>({...p,id:String(p.id),players:[{avatar:avatar(p,i),name:labels[i]}]}))} teamSetsWon={Object.fromEntries(sides.map((p:any,i:number)=>[String(p.id),sets[i]]))} teamLegsWon={Object.fromEntries(sides.map((p:any,i:number)=>[String(p.id),legs[i]]))} setLegRows={setLegRows}/><span>{labels.join(" · ")}</span></>}
+        <><TeamsHeaderCompact teams={sides.map((p:any,i:number)=>({...p,id:String(p.id),players:[{avatar:avatar(p,i),name:labels[i]}]}))} teamSetsWon={Object.fromEntries(sides.map((p:any,i:number)=>[String(p.id),sets[i]??"—" as const]))} teamLegsWon={Object.fromEntries(sides.map((p:any,i:number)=>[String(p.id),legs[i]??"—" as const]))} setLegRows={setLegRows}/><span>{labels.join(" · ")}</span></>}
       {([...sets,...legs].includes("—") || setLegRows?.some(row=>row.legs.includes("—"))) && <span style={{fontSize:10,opacity:.8}}>{fr ? "— : résultat non enregistré" : "— : result not recorded"}</span>}
     </div>;
   }
@@ -6739,7 +6739,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                     <div
                       key={`history-skeleton-${index}`}
                       style={{
-                        ...S.card,
+                        ...(S.card as React.CSSProperties),
                         boxShadow: "none",
                         minHeight: 56,
                         opacity: 0.58 - index * 0.08,
@@ -6761,6 +6761,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
               <div className="mss-history-page-rows">
 	            {visibleFiltered.map((row, index) => {
               const summary = compactSummaries[index];
+              if (!summary) return null;
               const expanded = expandedHistoryKey === summary.key;
               return (
                 <div key={summary.key} className="mss-history-compact-item">
@@ -6887,7 +6888,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                   {inProg ? <HistoryLiveConflictNotice id={String(e.id || "")} /> : null}
                   {inProg || quickParty ? <div style={{ display: "grid", gridTemplateColumns: inProg && quickParty ? "repeat(2, minmax(0,1fr))" : "minmax(0,1fr)", gap: 7, minWidth: 0 }}>
                     {inProg ? (
-                      <button type="button" style={{ ...S.primaryAction, maxWidth: "none", width: "100%", minHeight: 40 }} onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); void goResume(e, false); }}>
+                      <button type="button" style={{ ...(S.primaryAction as React.CSSProperties), maxWidth: "none", width: "100%", minHeight: 40 }} onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); void goResume(e, false); }}>
                         <Icon.Play /> REPRENDRE
                       </button>
                     ) : null}
@@ -6896,7 +6897,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                       <button
                         type="button"
                         onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); openQuickProfileLinks(e); }}
-                        style={{ ...S.primaryAction, maxWidth: "none", width: "100%", minHeight: 40, border: "1px solid rgba(82,245,178,.65)", color: "#baffdf", background: "rgba(82,245,178,.08)", fontSize: 9.5, lineHeight: 1.15, whiteSpace: "normal" }}
+                        style={{ ...(S.primaryAction as React.CSSProperties), maxWidth: "none", width: "100%", minHeight: 40, border: "1px solid rgba(82,245,178,.65)", color: "#baffdf", background: "rgba(82,245,178,.08)", fontSize: 9.5, lineHeight: 1.15, whiteSpace: "normal" }}
                       >
                         ASSOCIER PROFILS {Object.keys(quickPartyProfileLinks(e)).length}/{quickParticipants.length}
                       </button>
@@ -6912,14 +6913,14 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                   {expandedHistoryTools ? <>
                   <div style={{ display: "grid", gridTemplateColumns: `repeat(${canPreview ? 3 : 2}, minmax(0,1fr))`, gap: 7, width: "100%", minWidth: 0 }}>
                     {canPreview ? (
-                      <button type="button" style={{ ...S.iconBtn, width: "100%" }} onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); void goResume(e, true); }} title="Aperçu sans reprendre">
+                      <button type="button" style={{ ...(S.iconBtn as React.CSSProperties), width: "100%" }} onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); void goResume(e, true); }} title="Aperçu sans reprendre">
                         <Icon.Eye />
                       </button>
                     ) : null}
-                    <button type="button" style={{ ...S.iconBtn, width: "100%" }} onClick={(event) => { event.stopPropagation(); void handleExportMatchFile(e); }} title="Enregistrer le fichier dans Téléchargements">
+                    <button type="button" style={{ ...(S.iconBtn as React.CSSProperties), width: "100%" }} onClick={(event) => { event.stopPropagation(); void handleExportMatchFile(e); }} title="Enregistrer le fichier dans Téléchargements">
                       <Icon.Export />
                     </button>
-                    <button type="button" style={{ ...S.iconBtn, width: "100%" }} onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); void handleSendToFriend(e); }} title="Envoyer directement à un ami">
+                    <button type="button" style={{ ...(S.iconBtn as React.CSSProperties), width: "100%" }} onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); void handleSendToFriend(e); }} title="Envoyer directement à un ami">
                       <Icon.Send />
                     </button>
                   </div>

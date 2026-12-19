@@ -2568,7 +2568,7 @@ const LazyFallback = ({ label = "Chargement…" }: { label?: string }) => (
         const idx = metricKeys.indexOf(prev);
         const nextIdx =
           idx === -1 ? 0 : (idx + 1) % metricKeys.length;
-        return metricKeys[nextIdx];
+        return metricKeys[nextIdx] ?? prev;
       });
     }, 4000);
 
@@ -6829,7 +6829,8 @@ const playersForMode = React.useMemo(() => {
     }
     const byRaw = activePlayerIdRaw ? allPlayers.find((p) => p.id === String(activePlayerIdRaw)) : null;
     // Keep the active profile selected during slow history/profile hydration.
-    return byRaw ? [byRaw] : (allPlayers.length ? [allPlayers[0]] : []);
+    const fallback = allPlayers[0];
+    return byRaw ? [byRaw] : fallback ? [fallback] : [];
   }
 
   if (mode === "locals") {
@@ -6887,11 +6888,11 @@ React.useEffect(() => {
     return;
   }
   if (!selectedPlayerId) {
-    setSelectedPlayerId(filteredPlayers[0].id);
+    setSelectedPlayerId(filteredPlayers[0]?.id ?? null);
     return;
   }
   const exists = filteredPlayers.some((p) => p.id === selectedPlayerId);
-  if (!exists) setSelectedPlayerId(filteredPlayers[0].id);
+  if (!exists) setSelectedPlayerId(filteredPlayers[0]?.id ?? null);
 }, [filteredPlayers, selectedPlayerId]);
 
 const selectedPlayer = React.useMemo(
@@ -7336,14 +7337,14 @@ const goPrevPlayer = React.useCallback(() => {
   if (!canScrollPlayers || !filteredPlayers.length) return;
   const idx = currentPlayerIndex >= 0 ? currentPlayerIndex : 0;
   const nextIndex = (idx - 1 + filteredPlayers.length) % filteredPlayers.length;
-  setSelectedPlayerId(filteredPlayers[nextIndex].id);
+  setSelectedPlayerId(filteredPlayers[nextIndex]?.id ?? null);
 }, [canScrollPlayers, filteredPlayers, currentPlayerIndex]);
 
 const goNextPlayer = React.useCallback(() => {
   if (!canScrollPlayers || !filteredPlayers.length) return;
   const idx = currentPlayerIndex >= 0 ? currentPlayerIndex : 0;
   const nextIndex = (idx + 1) % filteredPlayers.length;
-  setSelectedPlayerId(filteredPlayers[nextIndex].id);
+  setSelectedPlayerId(filteredPlayers[nextIndex]?.id ?? null);
 }, [canScrollPlayers, filteredPlayers, currentPlayerIndex]);
 
 // ==========================

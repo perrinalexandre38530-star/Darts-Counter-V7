@@ -14,12 +14,12 @@ export function parseVisibleMusicTitle(raw:unknown,confidence:number):Recognized
     const parts=s.split(/\s+[-–—]\s+/);
     if(parts.length!==2)continue;
     const clean=(v:string)=>v.trim().replace(/^["“”«»]+|["“”«»]+$/g,'').trim();
-    const artist=clean(parts[0]),title=clean(parts[1]);
+    const artist=clean(parts[0]!),title=clean(parts[1]!);
     if(artist.length<2||artist.length>90||title.length<2||title.length>150||!/[\p{L}]/u.test(artist)||!/[\p{L}]/u.test(title))continue;
     if(/https?:|www\.|@|(?:youtube|recommandations|recommended|up next|à suivre|sponsored|publicité)/i.test(artist)||/https?:|www\./i.test(title))continue;
     candidates.set(`${artist.toLowerCase()}\0${title.toLowerCase()}`,{artist,title});
   }
-  return candidates.size===1?[...candidates.values()][0]:null;
+  return candidates.size===1?[...candidates.values()][0]??null:null;
 }
 export function visibleTitleCrop(width:number,height:number,region:TitleRegion){
   // YouTube desktop: title below the player on the left. Users can choose a

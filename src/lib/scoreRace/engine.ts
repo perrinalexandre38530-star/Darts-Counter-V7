@@ -25,7 +25,7 @@ export const emptyRace = (): RaceState => ({ visits: [], currentThrow: [], multi
 export const validDart = (d: RaceDart) => !!d && Number.isInteger(d.v) && (d.v >= 0 && d.v <= 20 || d.v === 25) && [1,2,3].includes(d.mult) && (d.v !== 25 || d.mult !== 3) && (d.v !== 0 || d.mult === 1);
 export const dartPoints = (d: RaceDart) => d.v * d.mult;
 export const visitPoints = (darts: RaceDart[]) => darts.reduce((n,d) => n + dartPoints(d), 0);
-export const dartLabel = (d?: RaceDart) => !d ? "—" : d.v === 0 ? "MISS" : d.v === 25 ? (d.mult === 2 ? "50" : "25") : (["","S","D","T"][d.mult] + d.v);
+export const dartLabel = (d?: RaceDart) => !d ? "—" : d.v === 0 ? "MISS" : d.v === 25 ? (d.mult === 2 ? "50" : "25") : ((["","S","D","T"] as const)[d.mult] + d.v);
 
 const legalTotals = new Set<number>();
 const beds = [0,25,50,...Array.from({length:20},(_,i)=>i+1).flatMap(n=>[n,n*2,n*3])];
