@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import { strict as assert } from 'node:assert';
 import { challengeTargets, challengeProgress, compareChallengeScores, buildPerfectChallengeRecord, readPerfectChallengeScore, bestPerfectChallengeScores, PERFECT_CHALLENGES, BULL_VISITS, type PerfectChallengeId } from '../src/lib/perfectSegmentsChallenge';
 import { extractPerfectVisits, summarizePerfectVisits, SEGMENTS } from '../src/lib/perfectSegments';
 import { buildDartsTelemetry, enrichDartsTelemetry } from '../src/lib/dartsTelemetry';

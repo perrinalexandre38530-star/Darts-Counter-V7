@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import { History } from '../lib/history';
 import { getCanonicalAccountScopeId } from '../lib/canonicalAccountScope';
 import { getChallengeOnlineUserId,isChallengeProfileLinkedToUser } from '../lib/challengeLeaderboard';

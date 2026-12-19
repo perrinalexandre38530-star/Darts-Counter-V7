@@ -1,7 +1,7 @@
 import * as React from "react";
 import { TechniqueIconButton } from "./AcademyTechniqueIcons";
 import { throwImage, throwMirror } from "./academyThrow";
-import { THROW_BLOCKS, THROW_RATINGS, countThrowVisit, loadThrowPractice, rateThrowBlock, saveThrowPractice, throwPracticeAdvice, startThrowPractice, type ThrowPractice, type ThrowRating } from "./academyThrowPractice";
+import { THROW_BLOCKS, THROW_RATINGS, countThrowVisit, loadThrowPractice, rateThrowBlock, saveThrowPractice, throwPracticeAdvice, startThrowPractice, type ThrowPractice, type ThrowRating } from "./academyThrowPracticeModel";
 
 export default function AcademyThrowPractice({participantId,left,speak,historyOnly=false,onGuide,onHistory}: {participantId?:string|null;left:boolean;speak:(text:string)=>void;historyOnly?:boolean;onGuide:(index:number)=>void;onHistory?:()=>void}) {
   const [state,setState] = React.useState(()=>loadThrowPractice(participantId));

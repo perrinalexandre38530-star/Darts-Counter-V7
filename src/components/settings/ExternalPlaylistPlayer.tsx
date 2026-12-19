@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import { useLang } from '../../contexts/LangContext';
 import { pickLegacyLocalizedText } from '../../i18n/legacyLocalizedText';
 import { MUSIC_PROVIDER_NAMES, parseMusicPlaylist, youtubeWatchHandoff, type ExternalMusicProvider } from '../../lib/externalMusic';

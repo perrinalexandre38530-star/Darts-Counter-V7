@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import './X01FloatingStats.css';
 
 // Shared between X01 Play and the archived match. Only confirmed visits are

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { BottomNavIcon } from "../../components/BottomNav";
 
-type Icon = "stance"|"grip"|"aim"|"throw"|"release"|"technique"|"book"|"target"|"stats"|"settings"|"list"|"volume"|"quiz"|"prev"|"next"|"close"|"discard";
+type Icon = "stance"|"grip"|"aim"|"throw"|"release"|"follow"|"technique"|"book"|"target"|"stats"|"settings"|"list"|"volume"|"quiz"|"prev"|"next"|"close"|"discard";
 export function TechniqueIcon({icon,size=22}:{icon:Icon;size?:number}) {
   if(icon==="target"||icon==="stats"||icon==="settings")return <span aria-hidden="true"><BottomNavIcon name={icon==="target"?"games":icon==="stats"?"stats":"settings"} size={size}/></span>;
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -19,6 +19,7 @@ export function TechniqueIcon({icon,size=22}:{icon:Icon;size?:number}) {
     {icon==="throw"&&<><path d="M3 9h12M3 9 2 6h3l3 3-3 3H2l1-3M15 9l6 0-3-2m3 2-3 2"/><path d="M4 16h7m-5 4h10"/></>}
     {icon==="technique"&&<><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3m-7-7 5-5"/></>}
     {icon==="release"&&<><path d="M3 16c3 0 4-2 6-4l4-4a1.5 1.5 0 0 1 2 2l-3 4 5-3a1.5 1.5 0 0 1 2 2l-5 5c-1 1-3 2-5 2H3"/><path d="M15 5h6m-2-2 2 2-2 2"/></>}
+    {icon==="follow"&&<><path d="M3 17c5 0 7-5 10-8l5-4m-5 0h5v5M5 21c7-1 11-4 15-9"/></>}
     {icon==="book"&&<><path d="M12 5.2C9.2 3.6 6.1 3.7 3 4.7v14.2c3.1-1 6.2-1.1 9 .6 2.8-1.7 5.9-1.6 9-.6V4.7c-3.1-1-6.2-1.1-9 .5Z"/><path d="M12 5.2v14.3"/></>}
     {icon==="list"&&<><path d="M8 5h12M8 12h12M8 19h12"/><path d="M4 5h.01M4 12h.01M4 19h.01" strokeWidth="3"/></>}
     {icon==="volume"&&<><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></>}

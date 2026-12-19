@@ -2032,7 +2032,7 @@
 }
 
 /* P8 — short entry rail and scroll confined to the existing floating sheet. */
-.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssStanceEntryRail.mssTechniqueEntryRail.mssAcademyPerfectRail{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssStanceEntryRail.mssTechniqueEntryRail.mssAcademyPerfectRail{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssAcademyPerfectRail>button.mssAcademyLibraryButton>span{white-space:normal!important;overflow-wrap:anywhere}
 .mssAcademyPerfectPanel{display:grid;gap:12px;min-width:0}
 .mssAcademyPerfectHeading{display:flex;align-items:center;justify-content:space-between;gap:8px}

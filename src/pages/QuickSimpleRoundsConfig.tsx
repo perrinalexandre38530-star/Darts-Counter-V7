@@ -1,4 +1,8 @@
-import React from "react";
+import * as React from "react";
+import Checkout170Controls from "../components/config/Checkout170Controls";
+import {checkoutOptions,type Checkout170Options} from "../lib/scoreRace/checkout170";
+import ScoreRaceFormatControls from "../components/config/ScoreRaceFormatControls";
+import { normalizeRaceFormat, raceFormatLabel, type RaceFormat } from "../lib/scoreRace/engine";
 import NativeStartOrderConfig, {type NativeStartOrderMode} from "../components/NativeStartOrderConfig";
 import { gameStorage } from "../lib/gameSlotStorage";
 import { quickPartyAvatar } from "../lib/quickPartyAvatars";
@@ -19,10 +23,14 @@ export default function QuickSimpleRoundsConfig({ modeId, onBack, onStart }: {
   const [names, setNames] = React.useState(Array.from({ length: 12 }, (_, i) => `J${i + 1}`));
   const [rounds, setRounds] = React.useState(spec.roundsOptions.includes(saved.rounds)?saved.rounds:spec.defaults.rounds);
   const [objective, setObjective] = React.useState(spec.objectiveOptions.includes(saved.objective)?saved.objective:spec.defaults.objective);
+  const [variant170,setVariant170]=React.useState<"exact"|"checkout">(saved.variant170==="checkout"?"checkout":"exact");
+  const [checkout170,setCheckout170]=React.useState<Checkout170Options>(()=>checkoutOptions(saved.checkout170));
+  const checkout=modeId==="game_170"&&variant170==="checkout";
+  const [format,setFormat]=React.useState<RaceFormat>(()=>normalizeRaceFormat(saved.format));
   const [matchTimerSec,setMatchTimerSec] = React.useState<number>([0,300,600,900,1200,1800,2700,3600].includes(saved.matchTimerSec)?saved.matchTimerSec:0);
   const [turnTimerSec,setTurnTimerSec] = React.useState<number>([0,30,45,60,90].includes(saved.turnTimerSec)?saved.turnTimerSec:0);
   const [order,setOrder] = React.useState<NativeStartOrderMode>("alternate");
-  React.useEffect(()=>{if(race)try{gameStorage.setItem(storageKey,JSON.stringify({count,rounds,objective,matchTimerSec,turnTimerSec}));}catch{}},[race,storageKey,count,rounds,objective,matchTimerSec,turnTimerSec]);
+  React.useEffect(()=>{if(race)try{gameStorage.setItem(storageKey,JSON.stringify({count,rounds,objective,variant170,checkout170,format,matchTimerSec,turnTimerSec}));}catch{}},[race,storageKey,count,rounds,objective,variant170,checkout170,format,matchTimerSec,turnTimerSec]);
   const choices = spec.playersOptions.map(Number);
   const launch = () => {
     const players = names.slice(0, count).map((name, index) => ({
@@ -30,8 +38,9 @@ export default function QuickSimpleRoundsConfig({ modeId, onBack, onStart }: {
       name: name.trim() || `J${index + 1}`, profileId: null, isTemporary: true, isBot: false,
       avatarDataUrl: quickPartyAvatar(index, sessionId, name), avatarUrl: quickPartyAvatar(index, sessionId, name),
     }));
-    if(race&&order==="random") for(let i=players.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[players[i],players[j]]=[players[j]!,players[i]!];}
-    onStart({ config: { players: race?players:count, ...(race?{playersCount:count,matchTimerSec,turnTimerSec,startOrderMode:order, mode:modeId}:{}), humansCount: count, botsEnabled: false, botLevel: "normal",
+    if(race&&!checkout&&order==="random") for(let i=players.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[players[i],players[j]]=[players[j]!,players[i]!];}
+    if(checkout)window.dispatchEvent(new CustomEvent("mss:start-order-changed",{detail:{mode:"bull",touched:false}}));
+    onStart({ config: { players: race?players:count, ...(race?{playersCount:count,variant170,checkout170,format,matchTimerSec:checkout?0:matchTimerSec,turnTimerSec,startOrderMode:checkout?"bull":order, mode:modeId}:{}), humansCount: count, botsEnabled: false, botLevel: "normal",
       rounds, objective, quickParty: true, partyMode: "quick", temporaryParticipants: true, profileStatsDeferred: true },
       players, quickParty: true, partyMode: "quick", temporaryParticipants: true, profileStatsDeferred: true });
   };
@@ -41,11 +50,13 @@ export default function QuickSimpleRoundsConfig({ modeId, onBack, onStart }: {
       <DartsQuickIntro title={spec.title} />
       <MssQuickPlayers count={count} choices={choices} onCount={setCount} names={names} onNames={setNames} sessionId={sessionId} />
       <MssQuickPanel title={`Règles · ${spec.title}`}>
-        <MssQuickChoices label={race?"Rounds (volées par joueur)":"Manches"} options={spec.roundsOptions.map(Number).map(n => ({ value: n, label: String(n) }))} value={rounds} onChange={setRounds} compact />
+        {modeId==="game_170"&&<MssQuickChoices label="Variante 170" options={[{value:"exact" as const,label:"170 EN 3 FLÉCHETTES"},{value:"checkout" as const,label:"170 À FERMER (DO)"}]} value={variant170} onChange={setVariant170}/>}
+        {checkout?<Checkout170Controls value={checkout170} onChange={setCheckout170}/>:<><MssQuickChoices label={race?"Rounds (volées par joueur)":"Manches"} options={spec.roundsOptions.map(Number).map(n => ({ value: n, label: String(n) }))} value={rounds} onChange={setRounds} compact />
         {modeId==="game_170"?<strong>170 exact = 1 réussite</strong>:<MssQuickChoices label="Objectif" options={spec.objectiveOptions.map(Number).map(n => ({ value: n, label: n === 0 ? "SANS OBJECTIF" : String(n) }))} value={objective} onChange={setObjective} compact />}
-        {race&&<><MssQuickChoices label="Chrono match" options={[0,300,600,900,1200,1800,2700,3600].map(value=>({value,label:value?value/60+" min":"OFF"}))} value={matchTimerSec} onChange={setMatchTimerSec} compact/>{matchTimerSec>0&&<small>Meilleur score au chrono. Égalité : mort subite par tours complets entre les leaders.</small>}<MssQuickChoices label="Chrono volée (alerte uniquement)" options={[0,30,45,60,90].map(value=>({value,label:value?value+" s":"OFF"}))} value={turnTimerSec} onChange={setTurnTimerSec} compact/><NativeStartOrderConfig initialMode={order} onModeChange={setOrder}/></>}
+        {race&&<><ScoreRaceFormatControls value={format} onChange={setFormat}/><MssQuickChoices label="Chrono match" options={[0,300,600,900,1200,1800,2700,3600].map(value=>({value,label:value?value/60+" min":"OFF"}))} value={matchTimerSec} onChange={setMatchTimerSec} compact/>{matchTimerSec>0&&<small>Au chrono : sets, legs du set, puis meilleur score de la manche. Égalité : mort subite par tours complets entre les leaders.</small>}<MssQuickChoices label="Chrono volée (alerte uniquement)" options={[0,30,45,60,90].map(value=>({value,label:value?value+" s":"OFF"}))} value={turnTimerSec} onChange={setTurnTimerSec} compact/><NativeStartOrderConfig initialMode={order} onModeChange={setOrder}/></>}</>}
+        {checkout&&<MssQuickChoices label="Chrono volée (alerte uniquement)" options={[0,30,45,60,90].map(value=>({value,label:value?value+" s":"OFF"}))} value={turnTimerSec} onChange={setTurnTimerSec} compact/>}
       </MssQuickPanel>
-      <MssQuickRecap entries={[["Participants", count], ["Manches", rounds], ["Objectif", objective || "Sans objectif"]]} />
+      <MssQuickRecap entries={[["Participants", count], ...(checkout?[["170 à fermer",checkout170.target] as [string,number],["Finition","DOUBLE OUT"] as [string,string],["Après fermeture",checkout170.carry?"Continuer":"Tour suivant"] as [string,string]]:[["Manches",rounds] as [string,number],...(race?[["Format",raceFormatLabel(format)] as [string,string]]:[]),["Objectif",objective||"Sans objectif"] as [string,string|number]])]} />
       <MssQuickStart onClick={launch} />
     </main>
   </div>;

@@ -120,7 +120,7 @@ const GAMEPLAY_TABS = new Set([
   "darts_racer_play", "loterie_play", "tic_tac_toe_play", "knockout_play", "bobs_27_play",
   "bowling_play", "scram_play", "golf_play", "baseball_play", "attrape_moi_play",
   "president_play", "game_170_play", "football_play", "batard_play", "capital_play",
-  "happy_mille_play", "rugby_play", "departements_play", "enculette_play", "tournament_match_play",
+  "jdc_play", "happy_mille_play", "rugby_play", "departements_play", "enculette_play", "tournament_match_play",
   "petanque_play", "babyfoot_play", "pingpong_play", "molkky_play", "dice_play", "foot_play",
 ]);
 

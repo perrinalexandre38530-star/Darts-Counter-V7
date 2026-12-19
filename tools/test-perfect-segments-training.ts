@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import { strict as assert } from 'node:assert';
 import { trainingTargets, trainingProgress, nextTrainingTarget, buildPerfectTrainingRecord, type PrecisionTurn } from '../src/lib/perfectSegmentsTraining';
 import { extractPerfectVisits, summarizePerfectVisits, perfectProfileKey } from '../src/lib/perfectSegments';
 import { buildDartsTelemetry } from '../src/lib/dartsTelemetry';

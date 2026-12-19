@@ -19,7 +19,7 @@ export function stableLiveJSON(value: any): string {
 }
 const WAVE_LIVE = new Set(DARTS_WAVE_61.map(m=>m.id));
 const LEGACY_LIVE = new Set(["x01", "killer", "killer_progressive", "gros_6"]);
-const STATE_LIVE = new Set(["castle","gotcha","hare_hounds","pendu","menteur","crados","fifty_one_by_five","looper","call_three","steeplechase","ptit_hun","bss_king","darts_poker","football","ocean_control","cargo","darts_firefighter","loterie","super_bull","game_170","happy_mille","challenge"]);
+const STATE_LIVE = new Set(["castle","gotcha","hare_hounds","pendu","menteur","crados","fifty_one_by_five","looper","call_three","steeplechase","ptit_hun","bss_king","darts_poker","football","ocean_control","cargo","darts_firefighter","loterie","super_bull","game_170","happy_mille","jdc","challenge"]);
 const obj = (v:any) => !!v && typeof v === "object" && !Array.isArray(v);
 export function isGlobalLiveCandidate(row:any):boolean {
   const kind=String(row?.kind||"");
@@ -37,7 +37,7 @@ function validGlobalState(row:any):boolean {
   if(!STATE_LIVE.has(kind))return false;
   // Distinguish the arcade challenge engine, which has a different launch path.
   if(kind==="challenge")return !r.config.catalogChallengeId && r.config.exerciseType!=="arcade" && row.summary?.exerciseType!=="arcade" && Array.isArray(s.log);
-  if(kind==="game_170"||kind==="happy_mille")return r.route===kind+"_play"&&s.mode===kind&&Array.isArray(s.players)&&s.players.length>=2&&s.players.length<=4&&Array.isArray(s.raceState?.visits)&&Array.isArray(s.raceState?.currentThrow)&&Number.isInteger(s.playerIdx)&&Number.isInteger(s.roundIdx);
+  if(kind==="game_170"||kind==="happy_mille"||kind==="jdc")return r.route===kind+"_play"&&s.mode===kind&&Array.isArray(s.players)&&s.players.length>=2&&s.players.length<=4&&Array.isArray(s.raceState?.visits)&&Array.isArray(s.raceState?.currentThrow)&&Number.isInteger(s.playerIdx)&&Number.isInteger(s.roundIdx);
   if(kind==="super_bull")return r.route==="super_bull_play"&&Array.isArray(s.scores)&&Number.isInteger(s.playerIdx)&&Number.isInteger(s.roundIdx);
   if(kind==="loterie")return Array.isArray(s.players)&&s.players.length>0&&Number.isInteger(s.activeIndex)&&s.activeIndex>=0&&s.activeIndex<s.players.length&&Array.isArray(s.darts)&&Array.isArray(s.events)&&s.seed!=null&&s.multiplier!=null;
   return s.mode===kind&&Array.isArray(s.players)&&s.players.length>0;

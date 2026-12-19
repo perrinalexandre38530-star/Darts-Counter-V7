@@ -635,6 +635,11 @@ export const DARTS_PUBLIC_RULE_AUDIT: Record<string, PublicRuleAudit> = {
       "super_bull_play"
     ]
   },
+  "jdc": {
+    "status": 'available',
+    "sources": ["src/pages/JdcConfig.tsx", "src/pages/JdcPlay.tsx"],
+    "options": ["DUEL", "MULTI", "TEAMS", "19 volées"]
+  },
   "happy_mille": {
     "status": 'available',
     "sources": [

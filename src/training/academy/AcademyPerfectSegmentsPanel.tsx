@@ -1,15 +1,16 @@
-import React from 'react';
+import * as React from 'react';
 import type { Profile } from '../../lib/types';
 import { History } from '../../lib/history';
 import { getCanonicalAccountScopeId } from '../../lib/canonicalAccountScope';
-import { isDartsRecord } from '../../lib/dartsTelemetry';
-import { extractPerfectVisits, perfectProfileKey, type PerfectVisit } from '../../lib/perfectSegments';
+import { readPerfectHistory, PERFECT_HISTORY_EVENTS } from '../../lib/perfectSegmentsHistory';
+import { perfectProfileKey, type PerfectVisit } from '../../lib/perfectSegments';
 import { academyPerfectPlan } from './academyPerfectSegments';
 import { BottomNavIcon } from '../../components/BottomNav';
 export type AcademyPerfectLaunch = (targets:string[])=>void;
 const label=(s:string)=>s==='B25'?'½ BULL':s==='B50'?'BULL':s;
 export default function AcademyPerfectSegmentsPanel({profile,profiles,onLaunch,onStats,speak}:{profile?:Profile|null;profiles?:Profile[];onLaunch?:AcademyPerfectLaunch;onStats?:()=>void;speak:(text:string)=>void}) {
  const [revision,setRevision]=React.useState(0);
+ const generation=React.useRef(0);
  const scope=getCanonicalAccountScopeId();
  const owner=JSON.stringify([scope,profile?.id||'']);
  const signature=JSON.stringify((profiles||[]).map((p:any)=>[p.id,p.name,p.aliases,p.isBot,p.bot,p.cpu,p.botLevel,p.kind,p.type]));
@@ -17,33 +18,22 @@ export default function AcademyPerfectSegmentsPanel({profile,profiles,onLaunch,o
  const state=snapshot.owner===owner?snapshot:{owner,visits:[],loading:true,unread:0,error:false};
  React.useEffect(()=>{
    let timer:number|undefined;
-   const refresh=()=>{window.clearTimeout(timer);timer=window.setTimeout(()=>setRevision(v=>v+1),400);};
-   const events=['dc-history-updated','dc:account-history-local-change','mss-training-account-synced'];
+   const refresh=()=>{generation.current++;setState(prev=>({...prev,loading:true}));window.clearTimeout(timer);timer=window.setTimeout(()=>setRevision(v=>v+1),500);};
+   const events=PERFECT_HISTORY_EVENTS;
    events.forEach(e=>window.addEventListener(e,refresh));
    return()=>{window.clearTimeout(timer);events.forEach(e=>window.removeEventListener(e,refresh));};
  },[]);
  React.useEffect(()=>{
    let active=true;
-   const current=()=>active&&getCanonicalAccountScopeId()===scope;
+   const run=generation.current;
+   const current=()=>active&&generation.current===run&&getCanonicalAccountScopeId()===scope;
    setState({owner,visits:[],loading:true,unread:0,error:false});
    if(!profile?.id)return()=>{active=false;};
    (async()=>{
      try{
-       const rows=await History.list();const visits:PerfectVisit[]=[];const seen=new Set<string>();let unread=0;
        const all=[...(profiles||[]).filter(p=>p.id!==profile.id),profile];const key=perfectProfileKey(profile);
-       for(const [i,row] of rows.entries()){
-         if(!current())return;
-         if(row.status!=='finished'||(row.sport&&!isDartsRecord(row)))continue;
-         try{
-           const full=await History.getCanonicalV4(row.id);if(!current())return;
-           if(!full){unread++;continue;}
-           if(!isDartsRecord(full))continue;
-           const id=String(full.matchId??full.sessionId??full.id);if(seen.has(id))continue;seen.add(id);
-           visits.push(...extractPerfectVisits(full,all).filter(v=>v.key===key));
-         }catch{unread++;}
-         if(i%5===0)await new Promise<void>(resolve=>window.setTimeout(resolve,0));
-       }
-       if(current())setState({owner,visits,loading:false,unread,error:false});
+       const result=await readPerfectHistory(History,all,current);
+       if(current()&&result)setState({owner,visits:result.visits.filter(v=>v.key===key),loading:false,unread:result.unread,error:false});
      }catch{if(current())setState({owner,visits:[],loading:false,unread:0,error:true});}
    })();
    return()=>{active=false;};

@@ -1,4 +1,4 @@
-import React from "react";
+import * as React from "react";
 import { ResponsiveContainer, LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from "recharts";
 
 export type EndSection =

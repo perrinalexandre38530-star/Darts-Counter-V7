@@ -2,7 +2,7 @@ import * as React from "react";
 import { normalizeX01TimerSeconds } from "../../lib/x01v3/x01TimedRules";
 export type X01TimedRules = {matchTimerSeconds:number;visitTimerSeconds:number};
 export function timedRulesLabel(v:X01TimedRules) {
-  return (v.matchTimerSeconds ? " · Match "+v.matchTimerSeconds/60+" min" : "") +
+  return (v.matchTimerSeconds ? " · Match "+v.matchTimerSeconds/60+" min · Mort subite si égalité" : "") +
     (v.visitTimerSeconds ? " · Volée "+v.visitTimerSeconds+" s" : "");
 }
 type Props = {accent:string; value:X01TimedRules; onChange:(v:X01TimedRules)=>void; tieBreakAvailable?:boolean; tieBreak?:boolean; onTieBreak?:(v:boolean)=>void};
@@ -13,7 +13,7 @@ export default function X01TimedRulesSection({accent,value,onChange,tieBreakAvai
     const factor=unit==="min"?60:1, n=value[key]/factor;
     const change=(x:number)=>onChange({...value,[key]:normalizeX01TimerSeconds(x*factor)});
     return <div style={{display:"grid",gap:8}}>
-      {toggle(key==="matchTimerSeconds"?"Victoire au chrono":"Temps limite par volée",n>0,()=>change(n>0?0:def))}
+      {toggle(key==="matchTimerSeconds"?"Chrono match + mort subite":"Temps limite par volée",n>0,()=>change(n>0?0:def))}
       {n>0&&<>
         <div role="group" aria-label={key==="matchTimerSeconds"?"Durée du match":"Durée de la volée"} style={{display:"flex",gap:6,flexWrap:"wrap"}}>
           {presets.map(x=><button key={x} type="button" aria-pressed={n===x} style={button(n===x)} onClick={()=>change(x)}>{x} {unit}</button>)}
@@ -31,6 +31,7 @@ export default function X01TimedRulesSection({accent,value,onChange,tieBreakAvai
       {toggle("Mort subite · set décisif",!!tieBreak,()=>onTieBreak?.(!tieBreak))}
       {tieBreak&&<small style={{color:"#aeb9d0"}}>Deux legs d’écart. À 5–5, la 11e leg décide du match, sans nouvelle bulle.</small>}
     </div>}
+    <div style={{fontSize:12,color:accent,fontWeight:800}}>MORT SUBITE AU CHRONO : {value.matchTimerSeconds?"AUTOMATIQUE (égalité du score restant)":"inactive — activez le chrono match ci-dessous"}</div>
     {duration("matchTimerSeconds","min",[5,10,15,20,30,45,60],15)}
     {duration("visitTimerSeconds","s",[15,20,30,45,60,90],30)}
   </section>;

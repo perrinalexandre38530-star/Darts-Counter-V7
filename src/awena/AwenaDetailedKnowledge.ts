@@ -918,6 +918,10 @@ const DEEP: Record<string, ModeDeepDetail> = {
       ] },
     ],
   },
+  jdc: {
+    rules: [{ title: "PRINCIPE", body: "19 volées par joueur : Shanghai 10–15, doubles 1–20 et Bull 50, Shanghai 15–20. Bonus Shanghai +100, double demandé +50, Bull demandé +100. Maximum 3380 points." }],
+    configuration: [{ title: "FORMATS", bullets: ["DUEL 2 joueurs", "MULTI 3–4 joueurs", "TEAMS 2 contre 2 : scores cumulés", "Partie rapide ou Arcade, profils et BOTS IA en Arcade"] }],
+  },
   happy_mille: {
     rules: [
       { title: "ÉTAT DANS L’APPLICATION", body: "Variante X01 / course au score présente dans l’application." },

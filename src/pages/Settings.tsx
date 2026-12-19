@@ -29,7 +29,7 @@ import UniversalSyncCenter from "../components/settings/UniversalSyncCenter";
 // ============================================
 
 import { localeForLang, pickLegacyLocalizedText } from "../i18n/legacyLocalizedText";
-import React from "react";
+import * as React from "react";
 import BackDot from "../components/BackDot";
 import InfoDot from "../components/InfoDot";
 import ProfileAvatar from "../components/ProfileAvatar";
@@ -2012,7 +2012,7 @@ function DevModeBlock({ go }: { go?: (tab: any, params?: any) => void }) {
   );
 }
 
-function DisplaySleepSettingsSection() {
+function DisplaySettingsSection() {
   const kidsVisible = useKidsVisible();
   const [kidsSaveError, setKidsSaveError] = React.useState(false);
   const { theme } = useTheme();
@@ -2068,6 +2068,34 @@ function DisplaySleepSettingsSection() {
         {kidsSaveError && <p role="alert" style={{ color: theme.textSoft }}>{L("Impossible d’enregistrer le réglage.", "Could not save setting.", "No se pudo guardar el ajuste.")}</p>}
       </div>
       <div style={card}>
+        <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+          <span aria-hidden="true" style={{ fontSize: 20 }}>✦</span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ color: theme.primary, fontWeight: 1000, fontSize: 13.5 }}>
+              {L("DÉCORATIONS SAISONNIÈRES", "SEASONAL DECORATIONS", "DECORACIONES DE TEMPORADA")}
+            </div>
+            <div style={{ color: theme.textSoft, fontSize: 10.8, lineHeight: 1.45, marginTop: 4 }}>
+              {L(
+                "Affiche ou masque les branches, feuilles, neige et animations sur les accueils des sports, des organisations et la Buvette. Le fond personnalisé de la Buvette reste inchangé.",
+                "Show or hide seasonal branches, leaves, snow and animations on sport and organization home pages and the club bar. Custom bar covers remain unchanged.",
+                "Muestra u oculta ramas, hojas, nieve y animaciones en los inicios deportivos, organizaciones y bar del club. La portada personalizada no cambia."
+              )}
+            </div>
+          </div>
+        </div>
+        <div role="group" aria-label={L("Décorations saisonnières", "Seasonal decorations", "Decoraciones de temporada")} style={{ marginTop: 11, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 9 }}>
+          <button type="button" aria-pressed={seasonalDecorEnabled} onClick={() => setSeasonalDecorationsEnabled(true)} style={optionButton(seasonalDecorEnabled)}>
+            {L("ACTIVER", "ENABLE", "ACTIVAR")}
+          </button>
+          <button type="button" aria-pressed={!seasonalDecorEnabled} onClick={() => setSeasonalDecorationsEnabled(false)} style={optionButton(!seasonalDecorEnabled)}>
+            {L("DÉSACTIVER", "DISABLE", "DESACTIVAR")}
+          </button>
+        </div>
+        <div style={{ marginTop: 8, fontSize: 10.5, color: theme.textSoft, textAlign: "center" }}>
+          {L("Préférence conservée sur cet appareil", "Preference saved on this device", "Preferencia guardada en este dispositivo")}
+        </div>
+      </div>
+      <div style={card}>
         <div style={{ display: "grid", gridTemplateColumns: "48px minmax(0,1fr)", gap: 12, alignItems: "center" }}>
           <div style={{ width: 48, height: 48, borderRadius: 15, border: `1px solid ${theme.primary}55`, background: `${theme.primary}10`, color: theme.primary, display: "grid", placeItems: "center" }}>
             <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -2108,46 +2136,17 @@ function DisplaySleepSettingsSection() {
           </span>
         </div>
 
-        <div style={{ marginTop: 15, paddingTop: 14, borderTop: `1px solid ${theme.borderSoft}` }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-            <span aria-hidden="true" style={{ fontSize: 20 }}>✦</span>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ color: theme.primary, fontWeight: 1000, fontSize: 13.5 }}>
-                {L("DÉCORATIONS SAISONNIÈRES", "SEASONAL DECORATIONS", "DECORACIONES DE TEMPORADA")}
-              </div>
-              <div style={{ color: theme.textSoft, fontSize: 10.8, lineHeight: 1.45, marginTop: 4 }}>
-                {L(
-                  "Affiche ou masque les branches, feuilles, neige et animations sur les accueils des sports, des organisations et la Buvette. Le fond personnalisé de la Buvette reste inchangé.",
-                  "Show or hide seasonal branches, leaves, snow and animations on sport and organization home pages and the club bar. Custom bar covers remain unchanged.",
-                  "Muestra u oculta ramas, hojas, nieve y animaciones en los inicios deportivos, organizaciones y bar del club. La portada personalizada no cambia."
-                )}
-              </div>
-            </div>
+        <div style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${theme.borderSoft}` }}>
+          <div style={{ color: theme.text, fontSize: 11, fontWeight: 950 }}>
+            {L("À savoir", "Good to know", "Información")}
           </div>
-          <div role="group" aria-label={L("Décorations saisonnières", "Seasonal decorations", "Decoraciones de temporada")} style={{ marginTop: 11, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 9 }}>
-            <button type="button" aria-pressed={seasonalDecorEnabled} onClick={() => setSeasonalDecorationsEnabled(true)} style={optionButton(seasonalDecorEnabled)}>
-              {L("ACTIVER", "ENABLE", "ACTIVAR")}
-            </button>
-            <button type="button" aria-pressed={!seasonalDecorEnabled} onClick={() => setSeasonalDecorationsEnabled(false)} style={optionButton(!seasonalDecorEnabled)}>
-              {L("DÉSACTIVER", "DISABLE", "DESACTIVAR")}
-            </button>
+          <div style={{ marginTop: 5, color: theme.textSoft, fontSize: 10.5, lineHeight: 1.45 }}>
+            {L(
+              "Ce réglage est activé par défaut. Il bloque l’extinction automatique de l’écran, mais ne peut pas empêcher un verrouillage manuel avec le bouton d’alimentation ni maintenir l’application au premier plan si tu ouvres une autre application.",
+              "This setting is enabled by default. It blocks automatic screen timeout, but it cannot override a manual power-button lock or keep the app in the foreground after you switch to another app.",
+              "Este ajuste está activado por defecto. Bloquea el apagado automático, pero no puede impedir un bloqueo manual con el botón de encendido ni mantener la app en primer plano si abres otra aplicación."
+            )}
           </div>
-          <div style={{ marginTop: 8, fontSize: 10.5, color: theme.textSoft, textAlign: "center" }}>
-            {L("Préférence conservée sur cet appareil", "Preference saved on this device", "Preferencia guardada en este dispositivo")}
-          </div>
-        </div>
-      </div>
-
-      <div style={{ ...card, padding: 12 }}>
-        <div style={{ color: theme.text, fontSize: 11, fontWeight: 950 }}>
-          {L("Comportement", "Behavior", "Comportamiento")}
-        </div>
-        <div style={{ marginTop: 5, color: theme.textSoft, fontSize: 10.5, lineHeight: 1.45 }}>
-          {L(
-            "Ce réglage est activé par défaut. Il bloque l’extinction automatique de l’écran, mais ne peut pas empêcher un verrouillage manuel avec le bouton d’alimentation ni maintenir l’application au premier plan si tu ouvres une autre application.",
-            "This setting is enabled by default. It blocks automatic screen timeout, but it cannot override a manual power-button lock or keep the app in the foreground after you switch to another app.",
-            "Este ajuste está activado por defecto. Bloquea el apagado automático, pero no puede impedir un bloqueo manual con el botón de encendido ni mantener la app en primer plano si abres otra aplicación."
-          )}
         </div>
       </div>
     </section>
@@ -6382,7 +6381,7 @@ export function Settings({ go, params }: Props) {
       : tab === "contentPacks"
       ? L("PACKS DE CONTENU", "CONTENT PACKS", "PACKS DE CONTENIDO")
       : tab === "display"
-      ? L("ÉCRAN & VEILLE", "SCREEN & SLEEP", "PANTALLA Y REPOSO")
+      ? L("AFFICHAGE", "DISPLAY", "PANTALLA")
       : tab === "general"
       ? L("SAUVEGARDE", "BACKUP", "COPIA DE SEGURIDAD")
       : tab === "castViewer"
@@ -6433,7 +6432,7 @@ export function Settings({ go, params }: Props) {
       : tab === "contentPacks"
       ? L("Installe ou supprime les gros médias Cloudflare sans alourdir le cœur de l’application.", "Install or remove large Cloudflare media without bloating the app core.", "Instala o elimina los medios pesados de Cloudflare sin aumentar el núcleo de la app.")
       : tab === "display"
-      ? L("Écran actif, mise en veille et comportement d’affichage.", "Screen awake, sleep timeout and display behavior.", "Pantalla activa, reposo y comportamiento de visualización.")
+      ? L("Visibilité de MSS KIDS, décorations et maintien de l’écran allumé.", "MSS KIDS visibility, decorations and screen wake settings.", "Visibilidad de MSS KIDS, decoraciones y pantalla encendida.")
       : tab === "sport"
       ? t("settings.sport.subtitle", "Contrôle le sport/jeu au démarrage.")
       : tab === "castViewer"
@@ -6611,10 +6610,9 @@ export function Settings({ go, params }: Props) {
               onClick={() => setTab("contentPacks")}
             />
             <SettingsMenuCard
-              title={L("ÉCRAN & VEILLE", "SCREEN & SLEEP", "PANTALLA Y REPOSO")}
-              subtitle={L("Garder l’écran allumé pendant l’utilisation de l’application. Activé par défaut.", "Keep the screen awake while using the app. Enabled by default.", "Mantener la pantalla encendida mientras se usa la aplicación. Activado por defecto.")}
+              title={L("AFFICHAGE", "DISPLAY", "PANTALLA")}
+              subtitle={L("Afficher ou masquer MSS KIDS, gérer les décorations saisonnières et la mise en veille.", "Show or hide MSS KIDS, manage seasonal decorations and screen sleep.", "Mostrar u ocultar MSS KIDS, gestionar las decoraciones de temporada y el reposo de pantalla.")}
               theme={theme}
-              rightHint={getKeepScreenAwakePreference() ? "ON" : "OFF"}
               onClick={() => setTab("display")}
             />
             <SettingsMenuCard
@@ -6679,7 +6677,7 @@ export function Settings({ go, params }: Props) {
         )}
         {tab === "audio" && <AudioSettingsPanel />}
         {tab === "contentPacks" && <ContentPacksSettingsPanel />}
-        {tab === "display" && <DisplaySleepSettingsSection />}
+        {tab === "display" && <DisplaySettingsSection />}
         {tab === "sport" && <SportSection />}
         {tab === "castViewer" && <CastViewerSettingsSection go={go} />}
         {tab === "developer" && <DeveloperSection />}

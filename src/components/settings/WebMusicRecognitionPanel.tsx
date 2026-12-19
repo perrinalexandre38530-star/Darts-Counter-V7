@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import type {useWebMusicRecognition} from '../../hooks/useWebMusicRecognition';
 import {MAX_RECOGNITIONS,HIGH_QUALITY_REVISION} from '../../lib/webMusicRecognition';
 import MusicRecognitionServiceTest from './MusicRecognitionServiceTest';

@@ -1050,6 +1050,12 @@ const ROUTES: RouteEntry[] = [
     aliases: ["Loterie Partie", "loterie play", "Loterie"],
   },
   {
+    id: "jdc_config", label: "JDC · Configuration", category: "Fléchettes / Jeu", purpose: "Configuration DUEL, MULTI ou TEAMS du JDC.", aliases: ["JDC", "JDC Challenge", "jdc config"],
+  },
+  {
+    id: "jdc_play", label: "JDC · Partie", category: "Fléchettes / Jeu", purpose: "Partie JDC à 19 volées et suivi des objectifs.", aliases: ["JDC partie", "jdc play"],
+  },
+  {
     id: "happy_mille_config",
     label: "Happy · Mille · Configuration",
     category: "Fléchettes / Jeu",

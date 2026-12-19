@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import { strict as assert } from 'node:assert';
 import { REPORT_DEMO_ZONES, buildFinishedReport, type ReportValues } from '../src/lib/matchConnect/finishedReport';
 import { parseReportTemplate, updateReportTemplates, REPORT_TEMPLATE_STORAGE } from '../src/lib/matchConnect/reportTemplates';
 import { encodeTemplatePack, decodeTemplatePack, mergeTemplatePack, prepareReportPage, mergeReviewedReportPages } from '../src/lib/matchConnect/reportUniversal';

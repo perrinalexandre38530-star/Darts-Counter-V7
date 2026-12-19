@@ -1,7 +1,7 @@
 import * as React from "react";
 import { TechniqueIconButton } from "./AcademyTechniqueIcons";
 import { releaseImage, releaseMirror } from "./academyRelease";
-import { RELEASE_BLOCKS, RELEASE_RATINGS, countReleaseVisit, loadReleasePractice, rateReleaseBlock, saveReleasePractice, releasePracticeAdvice, startReleasePractice, type ReleasePractice, type ReleaseRating } from "./academyReleasePractice";
+import { RELEASE_BLOCKS, RELEASE_RATINGS, countReleaseVisit, loadReleasePractice, rateReleaseBlock, saveReleasePractice, releasePracticeAdvice, startReleasePractice, type ReleasePractice, type ReleaseRating } from "./academyReleasePracticeModel";
 
 export default function AcademyReleasePractice({participantId,left,speak,historyOnly=false,onGuide,onHistory}: {participantId?:string|null;left:boolean;speak:(text:string)=>void;historyOnly?:boolean;onGuide:(index:number)=>void;onHistory?:()=>void}) {
   const [state,setState] = React.useState(()=>loadReleasePractice(participantId));

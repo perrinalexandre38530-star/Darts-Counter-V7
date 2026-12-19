@@ -117,7 +117,7 @@
 
 /* P7: single technical workspace, fixed top tabs and existing lower guide rail. */
 .mssTechniqueWorkspace{display:flex;flex-direction:column;flex:1 1 0;min-height:0;min-width:0;gap:6px;overflow:hidden}
-.mssTechniqueTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;flex:0 0 auto;padding-bottom:5px;border-bottom:1px solid #65dce82b}
+.mssTechniqueTabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;flex:0 0 auto;padding-bottom:5px;border-bottom:1px solid #65dce82b}
 .mssTechniqueTabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:44px;padding:4px 1px;border:1px solid #65dce830;border-radius:10px;color:#a6bbc9;background:#131d27;font-size:clamp(8px,2.4vw,12px);font-weight:850;line-height:1.15;cursor:pointer}
 .mssTechniqueTabs button svg{width:20px;height:20px;flex:none}
 .mssTechniqueTabs button[aria-selected=true]{color:#79edf3;border-color:#65dce8;background:linear-gradient(145deg,#24434d,#142630);box-shadow:inset 0 -2px #65dce8}
@@ -128,3 +128,19 @@
 @media (max-height:540px){.mssTechniqueWorkspace{gap:3px}.mssTechniqueTabs{padding-bottom:3px}.mssTechniqueTabs button{min-height:31px;flex-direction:row;gap:2px}.mssTechniqueTabs button svg{width:15px;height:15px}}
 @media (max-height:540px) and (max-width:480px){.mssTechniqueTabs button{flex-direction:column}.mssTechniqueTabPanel .mssTechniqueLesson{overflow:auto;grid-template-rows:minmax(65px,1fr) auto}}
 .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssTechniqueEntryRail>button.mssAcademyLibraryButton{font-size:clamp(11px,2.4vw,14px)!important}
+
+@media (max-width:380px){.mssTechniqueTabs button{font-size:8px;overflow-wrap:anywhere;}}
+/* P9: global dashboard, one compact extra row rather than seven tiny tabs. */
+.mssTechniqueTabs .mssProgramTab{grid-column:1/-1;flex-direction:row;min-height:32px;color:#df96f7;gap:7px}
+.mssProgram{min-height:0;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.mssProgramHeader{display:flex;justify-content:space-around;gap:8px;color:#65dce8;text-align:center}
+.mssProgramHeader strong{display:block;font-size:clamp(18px,4vw,25px)}
+.mssProgramHeader small{display:block;font-size:10px;color:#a6bbc9}
+.mssProgram progress{width:100%;height:5px;accent-color:#65dce8;flex:none}
+.mssProgramBody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.mssProgramGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.mssProgramTile{display:grid;justify-items:center;gap:3px;padding:7px;border:1px solid #65dce840;border-radius:12px;background:#131d27;color:#65dce8;min-width:0;cursor:pointer}
+.mssProgramTile small,.mssProgramPlan small{font-size:11px;color:#a6bbc9}.mssProgramTile span{color:#f7ce73;font-size:13px}
+.mssProgramAdvice{display:flex;align-items:center;gap:8px;border:1px solid #df96f744;border-radius:10px;padding:7px;font-size:12px;color:#e2ebf2}.mssProgramAdvice strong{color:#df96f7}
+.mssProgramPlan{display:grid;gap:6px}.mssProgramPlan>div{display:grid;grid-template-columns:1fr auto;gap:4px;padding:8px;border:1px solid #f7ce7344;border-radius:10px;color:#f7ce73}.mssProgramPlan small{grid-column:1}.mssProgramPlan button{grid-column:2;grid-row:1/3;border:1px solid #f7ce7355;background:#29251d;color:#f7ce73;border-radius:8px;padding:6px;cursor:pointer}
+@media (orientation:landscape) and (min-width:620px){.mssProgramGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}

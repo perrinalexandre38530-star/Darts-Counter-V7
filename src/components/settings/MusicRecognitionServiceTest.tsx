@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import {normalizeRecognition, RECOGNITION_PATH} from '../../lib/webMusicRecognition';
 type Props={available:boolean;revision?:string;checking:boolean;onQuota?:()=>void;L:(fr:string,en:string,es:string)=>string};
 type Result={kind:'matched'|'not-found'|'error';title?:string;artist?:string;http?:number;code?:number;stage?:string;revision?:string;ray?:string};

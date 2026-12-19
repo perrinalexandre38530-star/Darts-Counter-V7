@@ -1,7 +1,7 @@
 import * as React from "react";
 import { TechniqueIconButton } from "./AcademyTechniqueIcons";
 import { gripImage } from "./academyGrip";
-import { GRIP_BLOCKS, GRIP_RATINGS, countGripVisit, loadGripPractice, rateGripBlock, saveGripPractice, gripPracticeAdvice, startGripPractice, type GripPractice, type GripRating } from "./academyGripPractice";
+import { GRIP_BLOCKS, GRIP_RATINGS, countGripVisit, loadGripPractice, rateGripBlock, saveGripPractice, gripPracticeAdvice, startGripPractice, type GripPractice, type GripRating } from "./academyGripPracticeModel";
 
 export default function AcademyGripPractice({participantId,left,speak,historyOnly=false,onGuide,onHistory}: {participantId?:string|null;left:boolean;speak:(text:string)=>void;historyOnly?:boolean;onGuide:(index:number)=>void;onHistory?:()=>void}) {
   const [state,setState] = React.useState(()=>loadGripPractice(participantId));

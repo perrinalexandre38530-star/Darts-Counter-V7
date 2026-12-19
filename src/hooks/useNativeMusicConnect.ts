@@ -1,4 +1,4 @@
-import React from "react";
+import * as React from "react";
 import {Capacitor,registerPlugin} from "@capacitor/core";
 import {EMPTY_MUSIC_SNAPSHOT as empty,normalizeUniversalMusicSnapshot,musicCommandTarget,type UniversalMusicAction,type UniversalMusicSnapshot as Snapshot,type UniversalMusicTrack,type UniversalMusicSnapshotRequest} from "../lib/universalMusic";
 export type NativeMusicTrack=UniversalMusicTrack;

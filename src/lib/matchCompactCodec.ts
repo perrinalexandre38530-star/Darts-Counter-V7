@@ -35,6 +35,7 @@ export type CompactMatchMode =
   | "super_bull"
   | "knockout"
   | "tic_tac_toe"
+  | "jdc"
   | "happy_mille"
   | "enculette"
   | "capital"
@@ -301,6 +302,7 @@ function inferMode(rec: any, payload: any): CompactMatchMode {
   if (raw.includes("super_bull") || raw.includes("super bull")) return "super_bull";
   if (raw.includes("knockout")) return "knockout";
   if (raw.includes("tic_tac_toe") || raw.includes("tic-tac-toe")) return "tic_tac_toe";
+  if (raw.split(/\s+/).includes("jdc")) return "jdc";
   if (raw.includes("happy_mille") || raw.includes("happy mille")) return "happy_mille";
   if (raw.includes("enculette")) return "enculette";
   if (raw.includes("capital")) return "capital";
@@ -547,7 +549,7 @@ function compactDetailForMode(mode: CompactMatchMode, payload: any, playerIds: s
   if (
     mode === "pendu" || mode === "menteur" || mode === "crados" || mode === "bss_king" ||
     mode === "fifty_one_by_five" || mode === "looper" ||
-    mode === "call_three" || mode === "steeplechase" || mode === "game_170" || mode === "happy_mille"
+    mode === "call_three" || mode === "steeplechase" || mode === "game_170" || mode === "happy_mille" || mode === "jdc"
   ) {
     const snapshot = payload?.stateSnapshot ?? payload?.resume?.state ?? payload?.state ?? null;
     const visitsExact = payload?.visitHistory ?? payload?.visits ?? snapshot?.visits ?? [];
@@ -1380,7 +1382,7 @@ export function decodeCompactMatch(compact: any): DecodedCompactMatch | null {
     const originalParty = (
       compact.m === "pendu" || compact.m === "menteur" || compact.m === "crados" || compact.m === "bss_king" ||
       compact.m === "fifty_one_by_five" || compact.m === "looper" ||
-      compact.m === "call_three" || compact.m === "steeplechase" || compact.m === "game_170" || compact.m === "happy_mille"
+      compact.m === "call_three" || compact.m === "steeplechase" || compact.m === "game_170" || compact.m === "happy_mille" || compact.m === "jdc"
     ) && compact.d?.pm && typeof compact.d.pm === "object" ? compact.d.pm : null;
     const summary = {
       players: playersMap,

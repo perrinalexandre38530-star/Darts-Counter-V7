@@ -27,7 +27,8 @@ import { DuelHeaderCompact } from "../components/DuelHeaderCompact";
 import { TeamsHeaderCompact } from "../components/TeamsHeaderCompact";
 import { historyX01Format, historyWinCount, historyFinalPlacements, historyX01OutLabel, historySetLegRows } from "../lib/historyFinalPresentation";
 import { historyMedallionProfile } from "../lib/historyAvatarPresentation";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import * as React from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./historyCompactList.css";
 import type { Store } from "../lib/types";
@@ -449,6 +450,7 @@ const SPORT_GAME_FILTERS: Record<string, { key: string; label: string; aliases: 
     { key: "training", label: "Training", aliases: ["training", "entrainement", "practice"] },
     { key: "countup", label: "Count Up", aliases: ["countup", "count_up"] },
     { key: "v170", label: "170", aliases: ["game_170", "game170", "v170", "170"] },
+    { key: "jdc", label:"JDC",aliases:["jdc"] },
     { key: "happy_mille", label: "HAPPY MILLE", aliases: ["happy_mille", "happymille"] },
     { key: "closest_center", label: "Darts Pétanque · Plus près du centre", aliases: ["closest_center", "closestcenter", "darts petanque", "dartspetanque", "plus pres du centre", "plus près du centre"] },
   ],
@@ -691,6 +693,7 @@ function isGenericDartsSummaryMode(mode: string): boolean {
     "game170",
     "v170",
     "170",
+    "jdc",
     "happy_mille",
     "happymille",
     "cargo",
@@ -5929,6 +5932,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
         game170: "game_170_play",
         v170: "game_170_play",
         "170": "game_170_play",
+        jdc: "jdc_play",
         happy_mille: "happy_mille_play",
         happymille: "happy_mille_play",
       };
@@ -6007,7 +6011,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
       return;
     }
 
-    if ((!preview || ["game170","v170","170","happymille"].includes(normalizeToken(baseMode(e)))) && (isGenericDartsSummaryMode(baseMode(e)) || isGenericDartsSummaryMode(inferredMode))) {
+    if ((!preview || ["game170","v170","170","happymille","jdc"].includes(normalizeToken(baseMode(e)))) && (isGenericDartsSummaryMode(baseMode(e)) || isGenericDartsSummaryMode(inferredMode))) {
       go("darts_mode_summary", { rec: e, resumeId, from: "history", mode: inferredMode || baseMode(e) });
       return;
     }

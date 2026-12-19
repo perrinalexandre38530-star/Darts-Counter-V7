@@ -56,6 +56,7 @@ const GAME_RATINGS: Readonly<Record<string, MSSDifficulty>> = {
   cricket_cut_throat: 3.5,
   killer_progressive: 3.5,
   super_bull: 2,
+  jdc: 4,
   happy_mille: 2,
   v170: 4.5,
   count_up: 1,

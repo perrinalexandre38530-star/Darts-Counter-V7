@@ -3,9 +3,12 @@
 // Registry des 5 variantes (darts) basées sur rounds simples.
 // ============================================
 
+import tickerJdcFr from "../../assets/tickers/ticker_jdc.png";
+import tickerJdcEn from "../../assets/tickers/ticker_jdc_en.png";
 import tickerHappyMille from "../../assets/tickers/ticker_happy_mille.png";
 import ticker170 from "../../assets/tickers/ticker_v170.png";
 
+import { JDC_RULES_TEXT } from "../scoreRace/jdc";
 import type { VariantSpec } from "./types";
 
 // Other classic modes retain their original ticker whenever present in the
@@ -22,6 +25,13 @@ const clampVisit = (n: number) => {
 };
 
 export const SIMPLE_ROUND_VARIANTS: Record<string, VariantSpec> = {
+  jdc: {
+    id:"jdc", title:"JDC", tickerSrc:tickerJdcFr, infoTitle:"JDC", infoText:JDC_RULES_TEXT,
+    playersOptions:[2,3,4],roundsOptions:[19],objectiveOptions:[0],
+    defaults:{players:2,botsEnabled:false,botLevel:"normal",rounds:19,objective:0,humansCount:2},
+    applyVisit:()=>({delta:0}), // JDC must use individual dart data through ScoreRace.
+    computeWinnerOnEnd:scores=>scores.indexOf(Math.max(...scores)),
+  },
   count_up: {
     id: "count_up",
     title: "COUNT-UP",
@@ -145,7 +155,7 @@ export const SIMPLE_ROUND_VARIANTS: Record<string, VariantSpec> = {
     title: "170",
     tickerSrc: ticker170,
     infoTitle: "Règles 170",
-    infoText: "Trois fléchettes par volée. 1 réussite si la volée fait EXACTEMENT 170 (T20 + T20 + BULL50). Le joueur avec le plus de réussites après les rounds gagne. Égalité : ex æquo.",
+    infoText: "170 exact : une réussite par volée de 170 (T20 + T20 + BULL50), meilleur total de réussites aux rounds. 170 à fermer : descendre de 170 à zéro en Double Out sur plusieurs volées, puis recommencer ; le premier au nombre de fermetures choisi gagne.",
     playersOptions: [2, 3, 4],
     roundsOptions: [5, 8, 10, 12, 15],
     objectiveOptions: [170],
@@ -168,3 +178,9 @@ export const SIMPLE_ROUND_VARIANTS: Record<string, VariantSpec> = {
     },
   },
 };
+
+/** JDC is the standalone competitive mode name in every language. */
+export function localizedRoundVariant(mode:string,lang:string):VariantSpec {
+  const spec=SIMPLE_ROUND_VARIANTS[mode]!;
+  return mode==="jdc"&&lang!=="fr"?{...spec,title:"JDC",infoTitle:"JDC",tickerSrc:tickerJdcEn}:spec;
+}

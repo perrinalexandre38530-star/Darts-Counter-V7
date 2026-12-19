@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import { strict as assert } from 'node:assert';
 import { REPORT_DEMO_ZONES, buildFinishedReport, valuesFromReportReadings } from '../src/lib/matchConnect/finishedReport';
 import { parseReportTemplate, decodeReportTemplates, templateMatches, readReportTemplates, updateReportTemplates, reportCoreRead, suggestReportSwap, REPORT_TEMPLATE_STORAGE, MAX_REPORT_TEMPLATES } from '../src/lib/matchConnect/reportTemplates';
 const base={version:1,id:'dc-test',provider:'dartcounter',label:'Portrait résumé',width:1000,height:1200,zones:REPORT_DEMO_ZONES};

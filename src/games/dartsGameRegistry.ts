@@ -25,6 +25,7 @@ export type DartsGameTab =
   | "scram_config"
   | "enculette_config"
   | "super_bull_config"
+  | "jdc_config"
   | "happy_mille_config"
   | "game_170_config"
   | "halve_it_config"
@@ -516,6 +517,12 @@ const rawDartsGameRegistry: DartsGameDef[] = [
       "Mode centre de cible : BULL25 = 25 points, BULL50 = 50 points, toute autre zone = MISS (0). Trois fléchettes par volée. En Arcade, joue avec des profils, des BOTS ou des équipes enregistrées ; une équipe est un participant de score collectif avec son logo et ses membres conservés dans l’historique. Le meilleur total après les rounds gagne, ou le premier à atteindre l’objectif configuré.",
   },
   {
+    id:"jdc",label:"JDC",category:"challenge",entry:"games",tab:"jdc_config",
+    popularityRank:26,ready:true,maxPlayers:4,supportsTeams:true,supportsBots:true,
+    statsKey:"game:jdc",infoTitle:"JDC",
+    infoBody:"19 volées par joueur : Shanghai 10–15, D1–D20 + Bull 50, Shanghai 15–20. Bonus Shanghai 100 points, doubles ciblés 50 points, Bull ciblé 100 points. Duel, multi ou deux équipes de deux : meilleur total après toutes les volées."
+  },
+  {
     id: "happy_mille",
     label: "Happy Mille",
     category: "variant",
@@ -549,7 +556,7 @@ const rawDartsGameRegistry: DartsGameDef[] = [
     statsKey: "game:v170",
     infoTitle: "170",
     infoBody:
-      "Défi 170 : tu marques 1 point si ta volée fait exactement 170. Après X rounds, celui qui a le plus de réussites gagne.",
+      "Deux variantes : 170 exact en trois fléchettes, ou course aux fermetures de 170 en Double Out sur plusieurs volées. Chaque joueur conserve son propre reste.",
   },
 
   // ===========================================================
@@ -1696,6 +1703,7 @@ const rawDartsGameRegistry: DartsGameDef[] = [
 // Everything else is shown as "À venir" (disabled) in the Games menu.
 const READY_IDS = new Set<string>([
   "v170", // 170 : configurateur et moteur ScoreRace intégrés
+  "jdc",
   "happy_mille", // Happy Mille : configurateur et moteur ScoreRace intégrés
   "x01",
   "challenge",
@@ -1796,6 +1804,7 @@ const CHALLENGE_SUBCATEGORY_BY_ID: Record<string, string> = {
   baseball: "scoring",
 
   // PRÉCISION — viser des zones/cibles imposées
+  jdc: "precision",
   bobs_27: "precision",
   spider: "precision",
   shooter: "precision",

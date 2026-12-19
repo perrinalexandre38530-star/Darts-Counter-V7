@@ -22,6 +22,7 @@ export const NEW_MODE_IDS: string[] = [
   "bss_king",
   "halve_it",
   "bobs_27",
+  "jdc",
   "happy_mille",
   "v170",
   "count_up",

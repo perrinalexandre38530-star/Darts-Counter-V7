@@ -1,7 +1,7 @@
 import * as React from "react";
 import { TechniqueIconButton } from "./AcademyTechniqueIcons";
 import { stanceImage } from "./academyStance";
-import { STANCE_BLOCKS, STANCE_RATINGS, countStanceVisit, loadStancePractice, rateStanceBlock, saveStancePractice, stancePracticeAdvice, startStancePractice, type StancePractice, type StanceRating } from "./academyStancePractice";
+import { STANCE_BLOCKS, STANCE_RATINGS, countStanceVisit, loadStancePractice, rateStanceBlock, saveStancePractice, stancePracticeAdvice, startStancePractice, type StancePractice, type StanceRating } from "./academyStancePracticeModel";
 
 export default function AcademyStancePractice({participantId,left,speak,historyOnly=false,onGuide,onHistory}: {participantId?:string|null;left:boolean;speak:(text:string)=>void;historyOnly?:boolean;onGuide:(index:number)=>void;onHistory?:()=>void}) {
   const [state,setState] = React.useState(()=>loadStancePractice(participantId));

@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import {createVisibleTitleReader,VISIBLE_INTERVAL,VISIBLE_TTL,type TitleRegion,type VisibleTitleReader} from '../lib/musicVisibleTitle';
 import {CLIP_MS,MAX_RECOGNITIONS,RECOGNITION_INTERVAL,RECOGNITION_PATH,normalizeRecognition,recordAudioClip,inspectRecognitionWav,HIGH_QUALITY_REVISION,type CaptureQuality,type RecognizedTrack} from '../lib/webMusicRecognition';
 type Status='idle'|'sharing'|'waiting'|'listening'|'matching'|'matched'|'not-found'|'no-audio'|'silence'|'unsupported'|'quota'|'limit'|'error'|'provider-error'|'timeout'|'ended'|'recording-error'|'cancelled'|'reading-title'|'title-not-visible'|'ocr-unavailable';

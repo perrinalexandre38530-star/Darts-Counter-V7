@@ -1,4 +1,4 @@
-import LZString from "lz-string";
+import * as LZString from "lz-string";
 
 // Same, lossless codec for History, V4, restore, individual backups and worker.
 // A nonempty output from the wrong decoder is not proof of valid JSON.

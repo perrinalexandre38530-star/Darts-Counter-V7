@@ -1,10 +1,10 @@
-import React from 'react';
+import * as React from 'react';
 import type { Store } from '../lib/types';
 import { History } from '../lib/history';
 import { getCanonicalAccountScopeId } from '../lib/canonicalAccountScope';
-import { isDartsRecord } from '../lib/dartsTelemetry';
+import { readPerfectHistory, PERFECT_HISTORY_EVENTS } from '../lib/perfectSegmentsHistory';
 import { getDartSetById, getCanonicalDartSetId } from '../lib/dartSetsStore';
-import { extractPerfectVisits, perfectProfileKey, SEGMENTS, summarizePerfectVisits, type PerfectVisit } from '../lib/perfectSegments';
+import { perfectProfileKey, SEGMENTS, summarizePerfectVisits, type PerfectVisit } from '../lib/perfectSegments';
 import { MASTERY_LEVELS, masteryIndex, masterySummary, comparisonRows } from '../lib/perfectSegmentsMastery';
 import { useTheme } from '../contexts/ThemeContext';
 import { useLang } from '../contexts/LangContext';
@@ -14,7 +14,6 @@ import './perfectSegments.css';
 type Props={store:Store;go:(tab:any,params?:any)=>void;params?:any};
 const families=['S','D','T','B'] as const;
 const color=(s:string)=>s==='B25'?'#22c55e':s==='B50'?'#ef4444':s.startsWith('S')?'#a1a1aa':s.startsWith('D')?'#22d3ee':'#d946ef';
-const pause=()=>new Promise<void>(resolve=>window.setTimeout(resolve,0));
 export default function PerfectSegmentsPage({store,go,params}:Props){
   const {theme}=useTheme(); const {lang}=useLang();
   const L=(fr:string,en:string,es:string)=>String(lang).startsWith('fr')?fr:String(lang).startsWith('es')?es:en;
@@ -26,38 +25,29 @@ export default function PerfectSegmentsPage({store,go,params}:Props){
   const [panel,setPanel]=React.useState<'mastery'|'compare'|null>(null);
   const [comparisonPage,setComparisonPage]=React.useState(0);
   const [selected,setSelected]=React.useState<string|null>(null);
-  const [visits,setVisits]=React.useState<PerfectVisit[]>([]);
+  const [snapshot,setSnapshot]=React.useState<{scope:string|null;visits:PerfectVisit[]}>({scope:getCanonicalAccountScopeId(),visits:[]});
   const [loading,setLoading]=React.useState(true); const [error,setError]=React.useState(false);
-  const [progress,setProgress]=React.useState({done:0,total:0,missing:0});
+  const [progress,setProgress]=React.useState({done:0,total:0,missing:0,unread:0});
   const [revision,setRevision]=React.useState(0);
+ const generation=React.useRef(0);
   const profileSignature=JSON.stringify(profiles.map((p:any)=>[p.id,p.name,p.isBot,p.bot,p.cpu,p.botLevel,p.type,p.kind,p.aliases]));
   const scope=getCanonicalAccountScopeId();
+  const visits=React.useMemo(()=>snapshot.scope===scope?snapshot.visits:[],[snapshot,scope]);
   React.useEffect(()=>{
     let timer:number|undefined;
-    const refresh=()=>{window.clearTimeout(timer);timer=window.setTimeout(()=>setRevision(v=>v+1),400);};
-    window.addEventListener('dc-history-updated',refresh);window.addEventListener('dc:account-history-local-change',refresh);
-    return()=>{window.clearTimeout(timer);window.removeEventListener('dc-history-updated',refresh);window.removeEventListener('dc:account-history-local-change',refresh);};
+    const refresh=()=>{generation.current++;setLoading(true);window.clearTimeout(timer);timer=window.setTimeout(()=>setRevision(v=>v+1),500);};
+    PERFECT_HISTORY_EVENTS.forEach(e=>window.addEventListener(e,refresh));
+    return()=>{window.clearTimeout(timer);PERFECT_HISTORY_EVENTS.forEach(e=>window.removeEventListener(e,refresh));};
   },[]);
   React.useEffect(()=>{
     let cancelled=false;
-    const current=()=>!cancelled&&getCanonicalAccountScopeId()===scope;
-    setLoading(true);setError(false);setVisits([]);setProgress({done:0,total:0,missing:0});
+    const run=generation.current;
+    const current=()=>!cancelled&&generation.current===run&&getCanonicalAccountScopeId()===scope;
+    setLoading(true);setError(false);setSnapshot({scope,visits:[]});setProgress({done:0,total:0,missing:0,unread:0});
     (async()=>{
       try{
-        const headers=await History.list();if(!current())return;
-        const rows=headers.filter(r=>r.status==='finished'&&(!r.sport||isDartsRecord(r)));
-        let missing=0; const result:PerfectVisit[]=[];const seen=new Set<string>();
-        setProgress({done:0,total:rows.length,missing:0});
-        for(const [i,row] of rows.entries()){
-          if(!current())return;
-          try{
-            const full=await History.getCanonicalV4(row.id);if(!current())return;
-            if(!full)missing++;
-            else if(isDartsRecord(full)) {const id=String(full.matchId??full.sessionId??full.id);if(!seen.has(id)){seen.add(id);const items=extractPerfectVisits(full,profiles);if(!items.length)missing++;result.push(...items);}}
-          }catch{missing++;}
-          if((i+1)%5===0||i+1===rows.length){if(!current())return;setProgress({done:i+1,total:rows.length,missing});await pause();}
-        }
-        if(current())setVisits(result);
+        const result=await readPerfectHistory(History,profiles,current,setProgress);
+        if(current()&&result)setSnapshot({scope,visits:result.visits});
       }catch{if(current())setError(true);}
       finally{if(current())setLoading(false);}
     })();
@@ -98,7 +88,7 @@ export default function PerfectSegmentsPage({store,go,params}:Props){
         <div className="ps-counters"><div><strong>{loading||error?'—':`${stats.closed}/62`}</strong><small>{L('Segments','Segments','Segmentos')}</small></div><div><strong>{loading||error?'—':stats.total}</strong><small>{L('Volées parfaites','Perfect visits','Tiradas perfectas')}</small></div><div><strong>{loading||error?'—':`${Math.round(stats.closed/62*100)}%`}</strong><small>{L('Collection','Collection','Colección')}</small></div></div>
         <div className="ps-progress" role="progressbar" aria-label="Collection" aria-valuenow={stats.closed} aria-valuemax={62}><i style={{width:`${stats.closed/62*100}%`}}/></div>
         <div className="ps-filters"><label className="ps-label">{L('Mode','Mode','Modo')}<select value={mode} onChange={e=>setMode(e.target.value)}><option value="">{L('Tous','All','Todos')}</option>{modes.map(m=><option key={m} value={m}>{m.toUpperCase()}</option>)}</select></label><label className="ps-label">Dartset<select value={selectedSet} onChange={e=>setDartSet(e.target.value)}><option value="">{L('Tous','All','Todos')}</option><option value="__unassigned__">{L('Non renseigné','Not recorded','No registrado')}</option>{sets.map(s=><option key={s} value={s}>{getDartSetById(s)?.name || s}</option>)}</select></label></div>
-        <button type="button" className="ps-training-link" disabled={!picked||loading||error} onClick={()=>go('training_perfect_segments',{profileId:profile,dartSetId:selectedSet==='__unassigned__'?'':selectedSet,variant:'collection',returnTo:'stats',statsReturnTo:params?.returnTo})}>🎯 {L('ENTRAÎNER MA COLLECTION','TRAIN MY COLLECTION','ENTRENAR MI COLECCIÓN')}</button>
+        <button type="button" className="ps-training-link" disabled={!picked||loading||error||progress.unread>0} onClick={()=>go('training_perfect_segments',{profileId:profile,dartSetId:selectedSet==='__unassigned__'?'':selectedSet,variant:'collection',returnTo:'stats',statsReturnTo:params?.returnTo})}>🎯 {L('ENTRAÎNER MA COLLECTION','TRAIN MY COLLECTION','ENTRENAR MI COLECCIÓN')}</button>
         <div className="ps-tools"><button className="ps-training-link" disabled={loading||error||!picked} onClick={()=>setPanel('mastery')}>◇ {L('MÉDAILLES','MEDALS','MEDALLAS')} {mastery.earned}/{mastery.possible}</button><button className="ps-training-link" disabled={loading||error} onClick={()=>{setComparisonPage(0);setPanel('compare');}}>⇄ {L('COMPARER','COMPARE','COMPARAR')}</button></div>
         <nav className="ps-families" aria-label={L('Familles','Families','Familias')}>{families.map(f=><button type="button" key={f} onClick={()=>{setFamily(f);setSelected(null);}} aria-pressed={family===f} style={{'--ps-family':color(f==='B'?'B25':f)} as React.CSSProperties}><span>{familyLabel(f)}</span><b>{loading||error?'—':`${familyClosed(f)}/${f==='B'?2:20}`}</b></button>)}</nav>
         <div className="ps-note" role="status">{loading?`${L('Analyse de l’historique','Reading history','Analizando historial')} ${progress.done}/${progress.total}`:error?L('Lecture impossible. Actualise pour réessayer.','Could not read history. Refresh to retry.','Error de lectura. Actualiza para reintentar.'):!picked?L('Sélectionne un profil local.','Select a local profile.','Selecciona un perfil local.'):L(`${stats.observed} volées de 3 fléchettes exactes analysées.`,` ${stats.observed} exact three-dart visits analysed.`,`${stats.observed} tiradas exactas analizadas.`)}</div>

@@ -88,7 +88,7 @@ export function isViewerRemoteTabAllowed(tab: string) {
   // Les écrans TV peuvent ouvrir les configurations de jeu déjà existantes
   // sans transformer la télécommande en routeur arbitraire. On limite aux
   // familles de routes de configuration/menus connues de l'application.
-  if (/^(?:petanque|babyfoot|pingpong|molkky|dice|foot|darts|killer|shanghai|warfare|five_lives|halve_it|count_up|prisoner|super_bull|happy_mille|game_170|bobs_27|bowling|knockout|shooter|darts_racer|baseball|attrape_moi|president|football|rugby|capital|loterie|departements|cargo|ocean_control|tic_tac_toe|batard|golf|scram|enculette).*_config$/.test(value)) return true;
+  if (/^(?:petanque|babyfoot|pingpong|molkky|dice|foot|darts|killer|shanghai|warfare|five_lives|halve_it|count_up|prisoner|super_bull|happy_mille|jdc|game_170|bobs_27|bowling|knockout|shooter|darts_racer|baseball|attrape_moi|president|football|rugby|capital|loterie|departements|cargo|ocean_control|tic_tac_toe|batard|golf|scram|enculette).*_config$/.test(value)) return true;
 
   return [
     "cricket",

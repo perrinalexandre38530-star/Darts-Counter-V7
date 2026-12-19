@@ -1,4 +1,5 @@
-import React from 'react';
+import { readPerfectHistory } from '../lib/perfectSegmentsHistory';
+import * as React from 'react';
 import type { Store } from '../lib/types';
 import { History } from '../lib/history';
 import { getCanonicalAccountScopeId } from '../lib/canonicalAccountScope';
@@ -39,9 +40,10 @@ export default function PerfectSegmentsTrainingPage({store,go,params,onSave}:Pro
  async function start(){if(lock.current||!chosen||(variant==='coach'&&!coachAvailable))return;lock.current=true;setBusy(true);setError('');const scope=getCanonicalAccountScopeId();const player={id:profileId,name:chosen.name||profileId};try{
    const past:PerfectVisit[]=[];
    if(variant==='collection'||variant==='weak'){
-     const headers=await History.list();const seen=new Set<string>();let unread=0;
-     for(const row of headers){if(!live.current||getCanonicalAccountScopeId()!==scope)return;if(row.status!=='finished'||(row.sport&&!['darts','dart'].includes(String(row.sport).toLowerCase())))continue;const full=await History.getCanonicalV4(row.id);if(!full){unread++;continue;}const id=String((full as any).matchId??(full as any).sessionId??full.id);if(seen.has(id))continue;seen.add(id);past.push(...extractPerfectVisits(full,profiles).filter(v=>v.key===perfectProfileKey(chosen)));}
-     if(unread)throw new Error('incomplete');
+     const snapshot=await readPerfectHistory(History,profiles,()=>live.current&&getCanonicalAccountScopeId()===scope);
+     if(!snapshot)return;
+     if(snapshot.unread)throw new Error('incomplete');
+     past.push(...snapshot.visits.filter(v=>v.key===perfectProfileKey(chosen)));
    }
    if(!live.current||getCanonicalAccountScopeId()!==scope)return;
    const list=trainingTargets(variant,past,coachTargets);if(variant==='collection'&&!list.length){setError(L('Collection complète ! Choisis Points faibles.','Collection complete! Choose Weak spots.','¡Colección completa! Elige Puntos débiles.'));return;}

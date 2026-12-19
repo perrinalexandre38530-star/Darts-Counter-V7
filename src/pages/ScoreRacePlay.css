@@ -9,3 +9,11 @@
 
 .msrace-timer{color:var(--race-accent);font-variant-numeric:tabular-nums}.msrace-timer.expired{color:#ff8585;font-weight:900}
 .msrace-total{display:grid;gap:6px;min-height:0;flex:1;align-content:center}.msrace-total-value{text-align:center;font-size:clamp(22px,5vh,42px);font-weight:900;color:var(--race-accent)}.msrace-total-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.msrace-total button{background:#151d29;color:#fff;border:1px solid #ffffff25;border-radius:9px;font-weight:800;min-height:28px;padding:5px}.msrace-total>button{color:var(--race-accent);border-color:var(--race-accent)}.msrace-total small{color:#ff8585;text-align:center}
+
+.msrace-series-head{flex-shrink:0}.msrace-series-score{display:flex!important;flex-wrap:wrap;gap:3px;flex:0 0 auto!important;font-weight:900;font-size:9px;white-space:nowrap;overflow:visible!important}.msrace-series-score .msrace-sets{color:#f6c256;flex:none!important}.msrace-series-score .msrace-legs{color:#53d9f9;flex:none!important}.msrace-roster .msrace-series-score{margin-left:auto;max-width:90px}.msrace-log>div{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(44px,auto)}
+@media(orientation:portrait){.msrace-roster .msrace-series-score{flex-direction:column;gap:0;font-size:8px}.msrace-series-head small{font-size:9px}.msrace-tools button{font-size:9px}}
+
+/* JDC: preserve room for the exact target in each dart slot and team totals. */
+.msrace-jdc .msrace-darts small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(8px,1vw,12px)}
+.msrace-jdc .msrace-darts>div{border-color:color-mix(in srgb,var(--race-accent) 50%,#324056)}
+@media (orientation:portrait) and (max-height:740px){.msrace-jdc .msrace-scoreboard{gap:3px}.msrace-jdc .msrace-active>div:first-child{transform:scale(.8);margin:-5px}.msrace-jdc .msrace-roster button{min-height:30px}.msrace-jdc .msrace-roster span small{display:inline;margin-left:3px}.msrace-jdc .msrace-head{max-height:56px}.msrace-jdc .msrace-head img{max-height:50px}}

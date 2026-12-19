@@ -1,4 +1,4 @@
-import LZString from "lz-string";
+import * as LZString from "lz-string";
 import { decodeStoredHistoryPayload } from "./historyPayloadCodec";
 type DecodeRequest = {
   id: number;

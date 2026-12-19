@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { SEGMENTS, perfectProfileKey, extractPerfectVisits, type PerfectVisit } from '../src/lib/perfectSegments';
 import { academyPerfectPlan } from '../src/training/academy/academyPerfectSegments';
@@ -28,10 +28,12 @@ const after=academyPerfectPlan([...past,...visits],now);assert.equal(after.stats
 const files=['src/App.tsx','src/pages/TrainingModePage.tsx','src/training/modes/lab/TrainingLabConfig.tsx','src/training/academy/TrainingAwenaAcademy.tsx','src/pages/PerfectSegmentsTrainingPage.tsx','src/pages/PerfectSegmentsPage.tsx'].map(f=>readFileSync(f,'utf8'));
 assert(files[0]!.includes('coachTargets:targets,returnTo:"academy"'));assert(files[1]!.includes('initialAcademyPerfect, onOpenPerfect, onOpenPerfectStats'));assert(files[2]!.includes('initialAcademyPerfect ? "academy"'));assert(files[3]!.includes('initialPerfectOpen ? "perfect"'));assert(files[4]!.includes('academyPerfect:true'));assert(files[5]!.includes('academyPerfect:true'));
 console.log('PASS PERFECT SEGMENTS P8 — personalised discovery, mastery, 30-day periods, target validation, off-target evidence, canonical session extraction and route wiring.');
-// V47 rebase: the precision panel must coexist with the two technique workspaces.
+// P7: the precision panel coexists with the unified five-tab technique workspace.
 const academyUi=files[3]!;
 const rail=academyUi.split('mssStanceEntryRail mssTechniqueEntryRail mssAcademyPerfectRail')[1]?.split('</div>')[0]||'';
-for(const entry of ['PERFECT SEGMENTS','POSTURE','GRIP','CATALOGUE DES LEÇONS'])assert(rail.includes(entry),`Missing Academy entry: ${entry}`);
-for(const token of ['initialView={stanceView}','initialView={gripView}','POSTURE · MON BILAN','GRIP · MON BILAN'])assert(academyUi.includes(token),`Missing V47 technique feature: ${token}`);
-assert(readFileSync('src/training/academy/trainingAwenaAcademy.css','utf8').includes('.mssStanceEntryRail.mssTechniqueEntryRail.mssAcademyPerfectRail{grid-template-columns:repeat(4,minmax(0,1fr))!important}'));
-console.log('PASS V47 rebase — four entries, posture/grip practice and history retained.');
+for(const entry of ['PERFECT SEGMENTS','TECHNIQUE','CATALOGUE'])assert(rail.includes(entry),`Missing Academy entry: ${entry}`);
+for(const token of ['<AcademyTechniqueWorkspace','initialView={techniqueView}','<AcademyPerfectSegmentsPanel','onLaunch={onOpenPerfect}','onStats={onOpenPerfectStats}'])assert(academyUi.includes(token),`Missing feature: ${token}`);
+const workspace=readFileSync('src/training/academy/AcademyTechniqueWorkspace.tsx','utf8');
+for(const label of ['POSTURE','GRIP','VISÉE','LANCER','LÂCHER'])assert(workspace.includes(label));
+assert(readFileSync('src/training/academy/trainingAwenaAcademy.css','utf8').includes('.mssStanceEntryRail.mssTechniqueEntryRail.mssAcademyPerfectRail{grid-template-columns:repeat(3,minmax(0,1fr))!important}'));
+console.log('PASS P7 rebase — precision, technique workspace and catalogue retained.');

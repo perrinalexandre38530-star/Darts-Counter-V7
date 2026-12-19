@@ -17,7 +17,7 @@ export type CommonConfig = {
   objective: number;
 };
 
-export type VariantId = "count_up" | "super_bull" | "happy_mille" | "enculette" | "game_170";
+export type VariantId = "count_up" | "super_bull" | "happy_mille" | "enculette" | "game_170" | "jdc";
 
 export type VariantSpec = {
   id: VariantId;

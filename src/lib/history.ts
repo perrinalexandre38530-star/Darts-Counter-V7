@@ -1,5 +1,5 @@
 import { getCanonicalAccountScopeId, getVerifiedRecoveryAccountAliases } from "./canonicalAccountScope";
-import StandardLZString from "lz-string";
+import * as StandardLZString from "lz-string";
 import { decodeStoredHistoryPayload, encodeStoredHistoryPayload } from "./historyPayloadCodec";
 import { LIVE_HISTORY_EVENT } from "./historyLiveSyncPolicy";
 // src/lib/history.ts

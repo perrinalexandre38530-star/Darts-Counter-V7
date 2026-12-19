@@ -1,4 +1,4 @@
-import React from "react";
+import * as React from "react";
 import GlobalTopNav from "./GlobalTopNav";
 import {useYoutubeHeaderDock} from "../hooks/useYoutubeHeaderDock";
 import {useUniversalMusicConnect} from "../hooks/useUniversalMusicConnect";

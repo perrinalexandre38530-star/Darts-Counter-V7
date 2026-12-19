@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import { strict as assert } from 'node:assert';
 import { SEGMENTS, perfectSegment, exactSegment, extractPerfectVisits, summarizePerfectVisits, perfectProfileKey } from '../src/lib/perfectSegments';
 const triple=(v:number,m:number)=>Array.from({length:3},()=>({v,mult:m}));
 assert.equal(new Set(SEGMENTS).size,62);

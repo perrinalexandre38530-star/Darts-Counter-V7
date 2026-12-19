@@ -1,4 +1,4 @@
-import React from "react";
+import * as React from "react";
 import type {YoutubeDockPosition} from "../lib/youtubeHeaderDock";
 import { useTheme } from "../contexts/ThemeContext";
 import { useLang, type Lang } from "../contexts/LangContext";

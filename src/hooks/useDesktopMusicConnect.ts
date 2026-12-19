@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import {readDesktopRuntime} from '../lib/desktopRuntime';
 import {readDesktopMusic,setDesktopMusicEnabled,sendDesktopMusicCommand} from '../lib/desktopMusic';
 import {EMPTY_MUSIC_SNAPSHOT as empty,musicCommandTarget,type UniversalMusicAction,type UniversalMusicSnapshot as Snapshot} from '../lib/universalMusic';

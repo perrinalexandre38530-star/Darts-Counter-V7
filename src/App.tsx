@@ -456,6 +456,10 @@ const CapitalConfig = React.lazy(() => import("./pages/CapitalConfig"));
 const CapitalPlay = React.lazy(() => import("./pages/CapitalPlay"));
 const LoterieConfig = React.lazy(() => import("./pages/LoterieConfig"));
 const LoteriePlay = React.lazy(() => import("./pages/LoteriePlay"));
+const JdcConfig = React.lazy(() => import("./pages/JdcConfig"));
+const JdcPlay = React.lazy(() => import("./pages/JdcPlay"));
+const JdcQuickConfig = React.lazy(() => import("./pages/JdcQuickConfig"));
+const JdcSummary = React.lazy(() => import("./pages/JdcSummary"));
 const HappyMilleConfig = React.lazy(() => import("./pages/HappyMilleConfig"));
 const HappyMillePlay = React.lazy(() => import("./pages/HappyMillePlay"));
 const RugbyConfig = React.lazy(() => import("./pages/RugbyConfig"));
@@ -1444,6 +1448,8 @@ type Tab =
   | "capital_play"
   | "loterie_config"
   | "loterie_play"
+  | "jdc_config"
+  | "jdc_play"
   | "happy_mille_config"
   | "happy_mille_play"
   | "rugby_config"
@@ -7089,7 +7095,8 @@ case "babyfoot_team_edit":
 
       case "darts_mode_summary": {
         const mode = String(routeParams?.rec?.kind || routeParams?.mode || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-        if (["game170","v170","170","happymille"].includes(mode)) page = <ScoreRaceSummary mode={mode==="happymille"?"happy_mille":"game_170"} go={go} params={routeParams} />;
+        if (mode==="jdc") page = <JdcSummary go={go} params={routeParams} />;
+        else if (["game170","v170","170","happymille"].includes(mode)) page = <ScoreRaceSummary mode={mode==="happymille"?"happy_mille":"game_170"} go={go} params={routeParams} />;
         else page = <DartsModeSummaryPage store={store} go={go} params={routeParams} />;
         break;
       }
@@ -7759,6 +7766,16 @@ case "babyfoot_team_edit":
         page = <LoteriePlay setTab={go} go={go} store={store} params={routeParams} onFinish={(m: any) => pushHistory(enrichOnlineMatchForHistory(m, "loterie", routeParams), { navigate: false })} />;
         break;
 
+      case "jdc_config": {
+        const launchMode = String(routeParams?.launchMode || "");
+        if(launchMode==="quick") page=<JdcQuickConfig modeId="jdc" onBack={()=>go("jdc_config")} onStart={params=>go("jdc_play",params)} />;
+        else if(launchMode==="arcade"||routeParams?.resume||routeParams?.config) page=<JdcConfig store={store} setTab={go} params={routeParams}/>;
+        else page=<GameModeEntryChoice title="JDC" tickerId="jdc" gameId="jdc" onBack={()=>go("games")} onQuick={()=>go("jdc_config",{launchMode:"quick"})} onArcade={()=>go("jdc_config",{launchMode:"arcade"})}/>;
+        break;
+      }
+      case "jdc_play":
+        page=<JdcPlay setTab={go} params={routeParams}/>;
+        break;
       case "happy_mille_config": {
         const launchMode = String(routeParams?.launchMode || "");
         if (launchMode === "quick") page = <QuickSimpleRoundsConfig modeId="happy_mille" onBack={() => go("happy_mille_config")} onStart={(params) => go("happy_mille_play", params)} />;
@@ -8209,6 +8226,7 @@ case "babyfoot_team_edit":
     "football_play",
     "batard_play",
     "capital_play",
+    "jdc_play",
     "happy_mille_play",
     "rugby_play",
     "departements_play",
@@ -8292,7 +8310,7 @@ case "babyfoot_team_edit":
     "bobs_27_config", "bowling_config", "scram_config", "golf_config",
     "baseball_config", "attrape_moi_config", "president_config", "kilo_de_merde_config", "game_170_config",
     "football_config", "batard_config", "fun_gages_config", "capital_config",
-    "loterie_config", "happy_mille_config", "rugby_config", "departements_config",
+    "loterie_config", "jdc_config", "happy_mille_config", "rugby_config", "departements_config",
     "darts_firefighter_config", "spider_config", "darts_poker_config", "cargo_config",
     "ocean_control_config", "castle_config", "gotcha_config", "hare_hounds_config",
     "pendu_config", "menteur_config", "crados_config", "bss_king_config", "fifty_one_by_five_config",

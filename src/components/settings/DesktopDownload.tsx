@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 type Download={url:string;version:string;pilot:boolean};
 // Known uploaded public pilot, verified 2026-12-17. Used only when automatic discovery fails.
 const PUBLISHED_PILOT='https://github.com/perrinalexandre38530-star/Darts-Counter-V7/releases/download/mss-desktop-v0.2.3/MSS-Desktop-Windows-x64.exe';

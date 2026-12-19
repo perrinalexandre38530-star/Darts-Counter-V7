@@ -1,4 +1,4 @@
-import LZString from "lz-string";
+import * as LZString from "lz-string";
 import { getAccountScopeId, adoptLegacyLocalStorageKey, accountScopedLocalStorageKey } from "./accountScope";
 import { stableLiveJSON } from "./historyLiveSyncPolicy";
 

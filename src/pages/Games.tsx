@@ -32,7 +32,7 @@ import KidsEntry from "../kids/KidsEntry";
 // ============================================
 
 import { pickLegacyLocalizedText } from "../i18n/legacyLocalizedText";
-import React from "react";
+import * as React from "react";
 import { useTheme } from "../contexts/ThemeContext";
 import { useLang } from "../contexts/LangContext";
 import { useDevMode } from "../contexts/DevModeContext";
@@ -163,6 +163,7 @@ const GAME_LABELS_I18N: Record<string, { en: string; es?: string }> = {
 function localizedGameLabel(game: DartsGameDef | null | undefined, langCode: any): string {
   if (!game) return "";
   const lang = String(langCode || "fr").toLowerCase();
+  if(game.id==="jdc")return "JDC";
   const fr = String(game.label || game.id || "");
   const entry = GAME_LABELS_I18N[String(game.id || "")];
   const en = entry?.en || fr;

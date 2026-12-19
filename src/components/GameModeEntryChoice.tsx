@@ -1,4 +1,4 @@
-import React from "react";
+import * as React from "react";
 import { useLang } from "../contexts/LangContext";
 import BackDot from "./BackDot";
 import GameDifficultyStars from "./GameDifficultyStars";
@@ -70,6 +70,7 @@ type Props = {
 export default function GameModeEntryChoice({ title, tickerId, onQuick, onArcade, onBack, gameId, onOpenRelatedGame, family, onVariant }: Props) {
   const { lang } = useLang();
   const isFr = String(lang || "fr").toLowerCase() === "fr";
+  if(gameId==="jdc")title="JDC";
   // Un mode récent peut avoir un libellé différent de son identifiant
   // (ex. 9 DART CENTURY). Le ticker doit provenir de l'ID de la carte.
   const modeTicker = (gameId ? resolveEntryTicker(gameId, lang) : null) || (tickerId ? resolveEntryTicker(tickerId, lang) : null) || resolveEntryTicker(title, lang);

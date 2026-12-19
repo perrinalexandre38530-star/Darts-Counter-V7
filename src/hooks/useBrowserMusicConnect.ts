@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import {consumeMusicConnectInstall,cancelMusicConnectInstall} from '../lib/musicConnectInstall';
 import {EMPTY_MUSIC_SNAPSHOT as empty,normalizeUniversalMusicSnapshot,type UniversalMusicSnapshot,type UniversalMusicAction} from '../lib/universalMusic';
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import type { Store } from '../lib/types';
 import { History } from '../lib/history';
 import { getCanonicalAccountScopeId } from '../lib/canonicalAccountScope';

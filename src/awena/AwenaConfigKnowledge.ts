@@ -392,6 +392,10 @@ const DETAILS: Record<string, AwenaModeConfigDetail> = {
     options: ["participants", "paramètres de Bull / Double Bull et objectifs proposés"],
     victory: "obtenir le meilleur résultat en visant les Bulls selon le barème du mode",
   },
+  jdc: {
+    options: ["DUEL 2 joueurs", "MULTI 3–4 joueurs", "TEAMS 2 contre 2", "profils et BOTS IA", "19 volées fixes"],
+    victory: "meilleur score après 19 volées par joueur ; en équipes, cumul des deux scores individuels",
+  },
   happy_mille: {
     options: ["participants", "objectif et paramètres de score affichés dans la configuration"],
     victory: "atteindre l’objectif du mode Happy Mille avant les adversaires",

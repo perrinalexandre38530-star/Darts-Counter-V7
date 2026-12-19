@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 export type MusicDockIconName = 'music'|'sound'|'mute'|'stop'|'expand'|'reduce'|'volume'|'previous'|'next'|'play'|'pause'|'queue';
 export default function MusicDockIcon({name,size=20}:{name:MusicDockIconName;size?:number}) {
   const paths:Record<MusicDockIconName,React.ReactNode>={

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { TechniqueIconButton } from "./AcademyTechniqueIcons";
 import { aimImage, aimMirror } from "./academyAim";
-import { AIM_BLOCKS, AIM_RATINGS, countAimVisit, loadAimPractice, rateAimBlock, saveAimPractice, aimPracticeAdvice, startAimPractice, type AimPractice, type AimRating } from "./academyAimPractice";
+import { AIM_BLOCKS, AIM_RATINGS, countAimVisit, loadAimPractice, rateAimBlock, saveAimPractice, aimPracticeAdvice, startAimPractice, type AimPractice, type AimRating } from "./academyAimPracticeModel";
 
 export default function AcademyAimPractice({participantId,left,speak,historyOnly=false,onGuide,onHistory}: {participantId?:string|null;left:boolean;speak:(text:string)=>void;historyOnly?:boolean;onGuide:(index:number)=>void;onHistory?:()=>void}) {
   const [state,setState] = React.useState(()=>loadAimPractice(participantId));

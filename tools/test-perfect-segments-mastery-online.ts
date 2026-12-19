@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import { strict as assert } from 'node:assert';
 import { SEGMENTS, summarizePerfectVisits, type PerfectVisit } from '../src/lib/perfectSegments';
 import { masteryIndex,masterySummary,comparisonRows,MASTERY_LEVELS } from '../src/lib/perfectSegmentsMastery';
 import { perfectOnlineSubmission,perfectOnlineObjective,isPerfectOnlineTarget,perfectOnlineMin } from '../src/lib/perfectSegmentsOnline';

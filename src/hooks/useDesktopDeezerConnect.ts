@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 export type DesktopDeezerTrack={source:'Deezer';title:string;artist:string;albumImage?:string;playing:boolean|null};
 export type DesktopDeezerStatus='off'|'connecting'|'ready'|'no-tab'|'no-track'|'unavailable';
 export function sanitizeDesktopDeezer(value:unknown):{status:DesktopDeezerStatus;track?:DesktopDeezerTrack}{

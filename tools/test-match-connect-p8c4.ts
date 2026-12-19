@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import { strict as assert } from 'node:assert';
 import {prepareAutoRelay,type AutoRelayPair} from '../src/lib/matchConnect/bridgeAutoRelay';
 import {BRIDGE_TEST_FIXTURE as calibration} from '../src/lib/matchConnect/bridgeImageTest';
 import {applyLiveUpdate,emptyLiveLedger} from '../src/lib/matchConnect/live';

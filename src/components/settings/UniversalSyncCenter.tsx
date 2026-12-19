@@ -1,5 +1,5 @@
 import { HISTORY_INCIDENT_LOCAL_ONLY } from "../../lib/historyIncidentMode";
-import React from 'react';
+import * as React from 'react';
 import { useAuthOnline } from '../../hooks/useAuthOnline';
 import { getAccountScopeId } from '../../lib/accountScope';
 import { readUniversalSync, summarizeSignals, UNIVERSAL_SYNC_EVENT, UNIVERSAL_SYNC_REQUEST } from '../../lib/universalSyncStatus';

@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import { strict as assert } from 'node:assert';
 import {BRIDGE_TEST_FIXTURE as c,checkBridgeImage,pixelZone,type ZoneReadings} from '../src/lib/matchConnect/bridgeImageTest';
 import {makeCalibration} from '../src/lib/matchConnect/bridgeCalibration';
 const row=(text:string,confidence=95)=>({text,confidence});

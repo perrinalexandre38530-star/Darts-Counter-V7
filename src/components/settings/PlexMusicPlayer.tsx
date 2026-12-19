@@ -1,5 +1,5 @@
 import MusicDockIcon from "./MusicDockIcon";
-import React from 'react';
+import * as React from 'react';
 import { getMusicAccount, getPlexPlayback, subscribeMusicAccounts } from '../../lib/musicAccountPlaylists';
 import { plexTrackBlob, plexArtworkBlob, plexAudioMime, type PlexSource, type PlexTrack } from '../../lib/plexMusic';
 import { useLang } from '../../contexts/LangContext';

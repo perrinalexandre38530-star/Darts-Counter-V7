@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import { REPORT_KEYS, REPORT_DEMO_ZONES, readFinishedReport, valuesFromReportReadings, buildFinishedReport, type ReportKey, type ReportZones, type ReportValues, type ReportReadings } from '../../lib/matchConnect/finishedReport';
 import { zoneFromPoints } from '../../lib/matchConnect/bridgeCalibration';
 import { SCAN_METRICS, parseScanStats, type ScanStatDraft } from '../../lib/matchConnect/scanStats';

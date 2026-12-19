@@ -53,6 +53,7 @@ type ModeKey =
   | "football"
   | "rugby"
   | "knockout"
+  | "jdc"
   | "happy_mille"
   | "defi"
   | "fun_gages"
@@ -107,7 +108,7 @@ const DARTS_MODE_KEYS = new Set<ModeKey>([
   "clock", "baseball", "bowling", "bobs_27", "halve_it", "shooter",
   "prisoner", "attrape_moi", "darts_racer", "president", "count_up",
   "game_170", "super_bull", "tic_tac_toe", "football", "rugby", "knockout",
-  "happy_mille", "defi", "fun_gages", "simple_rounds", "training",
+  "jdc", "happy_mille", "defi", "fun_gages", "simple_rounds", "training",
 ]);
 
 const MODE_TITLES: Record<ModeKey, string> = {
@@ -150,6 +151,7 @@ const MODE_TITLES: Record<ModeKey, string> = {
   football: "DARTS FOOTBALL",
   rugby: "RUGBY DARTS",
   knockout: "KNOCKOUT",
+  jdc: "JDC",
   happy_mille: "HAPPY MILLE",
   defi: "DÉFI",
   fun_gages: "FUN GAGES",
@@ -248,6 +250,7 @@ export function detectHomeMode(record: any): ModeKey {
   if (tag.includes("football")) return "football";
   if (tag.includes("rugby")) return "rugby";
   if (tag.includes("knockout") || tag.includes("knock_out")) return "knockout";
+  if (tag.split(/[^a-z0-9_]+/).includes("jdc")) return "jdc";
   if (tag.includes("happy_mille") || tag.includes("happymille")) return "happy_mille";
   if (tag.includes("fun_gages") || tag.includes("gages") || tag.split("|").includes("fun")) return "fun_gages";
   if (tag.includes("defi") || tag.includes("challenge")) return "defi";
@@ -618,6 +621,11 @@ function extractMetrics(record: any, row: any, detail: any): MatchMetrics {
 
 function isWinner(record: any, row: any, profileId: string): boolean {
   if (!row) return false;
+  if (detectHomeMode(record)==="jdc") {
+    const summary=record?.summary||record?.payload?.summary||{};
+    const aliases=new Set([String(profileId||""),...playerIds(row)]);
+    return !summary.draw&&Array.isArray(summary.winnerIds)&&summary.winnerIds.some((id:any)=>aliases.has(String(id)));
+  }
   if (row?.win === true || row?.winner === true || row?.isWinner === true) return true;
   if ([row?.rank, row?.place, row?.position, row?.pos].some((v) => Number(v) === 1)) return true;
   const pid = String(profileId || "");
@@ -918,6 +926,7 @@ function rowsForMode(agg: ModeAgg): HomeModeSlide["rows"] {
     case "capital":
     case "count_up":
     case "game_170":
+    case "jdc":
     case "happy_mille":
     case "simple_rounds":
       return [

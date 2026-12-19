@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import MusicProviderIcon from './MusicProviderIcon';
 import { BANDCAMP_FAN_SETTINGS } from '../../lib/bandcampPilot';
 import {getBandcampSession,subscribeBandcampSession,editBandcampDraft,disconnectBandcamp,cancelBandcampRequest,connectBandcampSession,openBandcampPlaylist,backBandcamp,searchBandcamp,pageBandcamp,setBandcampView,refreshBandcampLibrary,openBandcampArtist} from '../../lib/bandcampSession';

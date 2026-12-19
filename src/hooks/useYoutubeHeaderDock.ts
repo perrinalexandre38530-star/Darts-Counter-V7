@@ -1,4 +1,4 @@
-import React from "react";
+import * as React from "react";
 import {placeYoutubeHeaderDock, type YoutubeDockPosition} from "../lib/youtubeHeaderDock";
 
 const HEADER = '[data-mss-page-header="1"], [data-mss-top-ticker], .msc-config-ticker-header, .msc-landscape-header, .mss-competition-full-header, .msc-mode-play-header, .msc-sport-home-welcome-card';

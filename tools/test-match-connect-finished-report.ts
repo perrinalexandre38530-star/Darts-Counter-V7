@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import { strict as assert } from 'node:assert';
 import {buildFinishedReport,valuesFromReportReadings,validateReportZones,REPORT_DEMO_ZONES,type ReportValues} from '../src/lib/matchConnect/finishedReport';
 import {saveScanStats,restoreScanStats} from '../src/lib/matchConnect/scanStats';
 import {buildManualMatchSummary} from '../src/lib/tournaments/manualMatchEntry';

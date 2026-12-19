@@ -6,7 +6,7 @@ export const SEGMENTS = [...(['S','D','T'] as const).flatMap(r => Array.from({le
 export type PerfectVisit = { playerId:string; key:string; mode:string; date:number; matchId:string; segment:string|null; dartSetId:string; };
 const str = (v:any) => String(v ?? '').trim();
 const arr = (v:any):any[] => Array.isArray(v) ? v : [];
-const pid = (v:any) => str(v?.teamMemberId ?? v?.playerId ?? v?.participantId ?? v?.pid ?? v?.actorId ?? v?.by ?? v?.profileId);
+const pid = (v:any) => [v?.teamMemberId,v?.playerId,v?.participantId,v?.pid,v?.actorId,v?.by,v?.profileId].map(str).find(Boolean)||'';
 const stamp = (v:any) => {const n = typeof v === 'string' && !/^\d+$/.test(v) ? Date.parse(v) : Number(v); return Number.isFinite(n) && n>0 ? n : 0;};
 const synthetic = (v:any) => Boolean(v && (v.scoreOnly || v.synthetic || v.isSynthetic || v.autoFilled || v.missingAsMiss || v.source === "missing_dart_miss" || v.visitScoreInput != null || /visit_score|score_only|synthetic|inferred|estimated/i.test(str(v.source)+' '+str(v.scoreInputMode)) || (v.meta && (v.meta.synthetic || v.meta.scoreOnly))));
 /** MISS is a known dart, null means insufficient or contradictory evidence. */
@@ -106,9 +106,9 @@ export function recordedPerfectDartSet(rec:any,v:any,playerId:string):string {
   return new Set(recorded).size===1?recorded[0]! : '';
 }
 export function extractPerfectVisits(rec:any,profiles:any[]=[]):PerfectVisit[] {
-  if (!rec || rec.status!=='finished' || !isDartsRecord(rec,rec.payload)) return [];
+  if (!rec || rec.deleted || rec.conflictOf || rec.status!=='finished' || !isDartsRecord(rec,rec.payload)) return [];
   const p=rec.payload||{};
-  const matchId=str(rec.matchId??rec.sessionId??rec.id); if(!matchId)return [];
+  const matchId=str(rec.matchId)||str(rec.sessionId)||str(rec.resumeId)||str(p.matchId)||str(p.sessionId)||str(rec.id); if(!matchId)return [];
   const mode=str(p.mode??rec.kind??rec.mode??rec.game?.mode)||'darts';
   const out:PerfectVisit[]=[]; const seen=new Set<string>();
   for(const [index,v] of rawVisits(rec).entries()) {
