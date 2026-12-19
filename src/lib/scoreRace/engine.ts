@@ -3,8 +3,8 @@
 // le même calcul, sans modifier les statistiques des autres modes.
 export type RaceMode = "game_170" | "happy_mille";
 export type RaceDart = { v: number; mult: 1 | 2 | 3 };
-export type RaceRules = { rounds: number; objective: number; alternate?: boolean };
-export type RaceVisit = { playerId: string; darts: RaceDart[]; score: number; roundIndex: number; visitIndex: number; at: number };
+export type RaceRules = { rounds: number; objective: number; alternate?: boolean; expiryVisit?: number };
+export type RaceVisit = { playerId: string; darts: RaceDart[]; score: number; scoreOnly?: boolean; roundIndex: number; visitIndex: number; at: number };
 export type RaceState = { visits: RaceVisit[]; currentThrow: RaceDart[]; multiplier: 1 | 2 | 3 };
 export type RacePlayer = { id: string; name: string; isBot?: boolean; botLevel?: string; avatarDataUrl?: string | null; avatarUrl?: string | null; profileId?: string | null; isTemporary?: boolean; temporaryPlayerId?: string };
 export const emptyRace = (): RaceState => ({ visits: [], currentThrow: [], multiplier: 1 });
@@ -13,14 +13,23 @@ export const dartPoints = (d: RaceDart) => d.v * d.mult;
 export const visitPoints = (darts: RaceDart[]) => darts.reduce((n,d) => n + dartPoints(d), 0);
 export const dartLabel = (d?: RaceDart) => !d ? "—" : d.v === 0 ? "MISS" : d.v === 25 ? (d.mult === 2 ? "50" : "25") : (["","S","D","T"][d.mult] + d.v);
 
+const legalTotals = new Set<number>();
+const beds = [0,25,50,...Array.from({length:20},(_,i)=>i+1).flatMap(n=>[n,n*2,n*3])];
+for(const a of beds) for(const b of beds) for(const c of beds) legalTotals.add(a+b+c);
+export const validRaceTotal = (n:number) => Number.isInteger(n) && legalTotals.has(n);
+
 export function deriveRace(mode: RaceMode, rules: RaceRules, players: RacePlayer[], visits: RaceVisit[]) {
-  const stats = players.map(p => ({ id:p.id, score:0, points:0, visits:0, darts:0, bestVisit:0, successes:0, lastVisit:0, singles:0,doubles:0,triples:0,bulls:0,dbulls:0,misses:0, positions:[0,0,0] }));
+  const stats = players.map(p => ({ id:p.id, score:0, points:0, visits:0, darts:0, bestVisit:0, successes:0, lastVisit:0, singles:0,doubles:0,triples:0,bulls:0,dbulls:0,misses:0, positions:[0,0,0], scoreOnlyVisits:0 }));
   let finished = false, consumed = 0, forcedWinner: string | null = null;
+  let tied: number[] = []; let expiryApplied = false; let extra = 0;
+  const expire = () => { if(finished || expiryApplied || rules.expiryVisit !== consumed || !stats.length) return; expiryApplied=true; const best=Math.max(...stats.map(s=>s.score)); tied=stats.map((s,i)=>s.score===best?i:-1).filter(i=>i>=0); if(tied.length===1){finished=true;forcedWinner=stats[tied[0]]!.id;} };
   const count = players.length;
-  const turn = (n: number) => count ? ((rules.alternate ? Math.floor(n/count) : 0) + n%count)%count : 0;
+  const turn = (n: number) => expiryApplied && tied.length>1 ? tied[extra%tied.length]! : count ? ((rules.alternate ? Math.floor(n/count) : 0) + n%count)%count : 0;
+  expire();
   for (const visit of visits) {
-    if (finished || !count || !visit || visit.playerId !== players[turn(consumed)]?.id || !Array.isArray(visit.darts) || visit.darts.length !== 3 || !visit.darts.every(validDart)) break;
-    const i = turn(consumed), s = stats[i]!, points = visitPoints(visit.darts);
+    if (finished || !count || !visit || visit.playerId !== players[turn(consumed)]?.id || !Array.isArray(visit.darts) || (visit.scoreOnly ? visit.darts.length !== 0 || !validRaceTotal(visit.score) : visit.darts.length !== 3 || !visit.darts.every(validDart))) break;
+    const i = turn(consumed), s = stats[i]!, points = visit.scoreOnly ? visit.score : visitPoints(visit.darts);
+    if(visit.scoreOnly) s.scoreOnlyVisits++;
     s.visits++; s.darts += 3; s.points += points; s.lastVisit = points;
     s.bestVisit = Math.max(s.bestVisit, points);
     if (points === 170) s.successes++;
@@ -34,15 +43,16 @@ export function deriveRace(mode: RaceMode, rules: RaceRules, players: RacePlayer
       else s.singles++;
     });
     consumed++;
-    if (mode === "happy_mille" && rules.objective > 0 && s.score >= rules.objective) {
+    if(expiryApplied && tied.length>1){ extra++; if(extra%tied.length===0){const best=Math.max(...tied.map(i=>stats[i]!.score)); tied=tied.filter(i=>stats[i]!.score===best); extra=0; if(tied.length===1){finished=true;forcedWinner=stats[tied[0]]!.id;}} } else if (mode === "happy_mille" && rules.objective > 0 && s.score >= rules.objective) {
       finished = true; forcedWinner = s.id;
     } else if (consumed >= rules.rounds * count) finished = true;
+    expire();
   }
   const ranking = stats.map((s,i) => ({...s, index:i, avg3:s.visits ? s.points/s.visits : 0}))
     .sort((a,b) => b.score-a.score || a.index-b.index)
     .map((s, _i, rows) => ({...s, rank:rows.findIndex(r=>r.score===s.score)+1}));
   const winners = !finished ? [] : forcedWinner ? [forcedWinner] : ranking.filter(s=>s.rank===1).map(s=>s.id);
-  return { stats, ranking, finished, winners, consumed, playerIdx:turn(consumed), roundIdx:count ? Math.min(rules.rounds-1,Math.floor(consumed/count)) : 0, forcedWinner };
+  return { stats, ranking, finished, winners, consumed, playerIdx:turn(consumed), prolongation:expiryApplied && !finished, timed:expiryApplied, roundIdx:count ? Math.min(rules.rounds-1,Math.floor(consumed/count)) : 0, forcedWinner };
 }
 
 export function commitRaceVisit(mode: RaceMode, rules: RaceRules, players: RacePlayer[], state: RaceState, darts: RaceDart[], at: number): RaceState {
@@ -50,6 +60,13 @@ export function commitRaceVisit(mode: RaceMode, rules: RaceRules, players: RaceP
   if (!players.length || result.finished || result.consumed !== state.visits.length || darts.length !== 3 || !darts.every(validDart)) return state;
   const i = result.playerIdx;
   return { visits:[...state.visits,{playerId:players[i]!.id,darts:darts.map(d=>({...d})),score:visitPoints(darts),roundIndex:result.roundIdx,visitIndex:result.stats[i]!.visits,at}],currentThrow:[],multiplier:1 };
+}
+
+export function commitRaceTotal(mode:RaceMode,rules:RaceRules,players:RacePlayer[],state:RaceState,score:number,at:number):RaceState {
+  const r=deriveRace(mode,rules,players,state.visits);
+  if(!players.length || r.finished || r.consumed!==state.visits.length || state.currentThrow.length || !validRaceTotal(score)) return state;
+  const p=players[r.playerIdx]!;
+  return {...emptyRace(),visits:[...state.visits,{playerId:p.id,darts:[],score,scoreOnly:true,roundIndex:r.roundIdx,visitIndex:r.stats[r.playerIdx]!.visits,at}]};
 }
 
 export function undoRace(state: RaceState, players: RacePlayer[]): RaceState {

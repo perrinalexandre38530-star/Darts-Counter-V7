@@ -19,8 +19,10 @@ export default function QuickSimpleRoundsConfig({ modeId, onBack, onStart }: {
   const [names, setNames] = React.useState(Array.from({ length: 12 }, (_, i) => `J${i + 1}`));
   const [rounds, setRounds] = React.useState(spec.roundsOptions.includes(saved.rounds)?saved.rounds:spec.defaults.rounds);
   const [objective, setObjective] = React.useState(spec.objectiveOptions.includes(saved.objective)?saved.objective:spec.defaults.objective);
+  const [matchTimerSec,setMatchTimerSec] = React.useState<number>([0,300,600,900,1200,1800,2700,3600].includes(saved.matchTimerSec)?saved.matchTimerSec:0);
+  const [turnTimerSec,setTurnTimerSec] = React.useState<number>([0,30,45,60,90].includes(saved.turnTimerSec)?saved.turnTimerSec:0);
   const [order,setOrder] = React.useState<NativeStartOrderMode>("alternate");
-  React.useEffect(()=>{if(race)try{gameStorage.setItem(storageKey,JSON.stringify({count,rounds,objective}));}catch{}},[race,storageKey,count,rounds,objective]);
+  React.useEffect(()=>{if(race)try{gameStorage.setItem(storageKey,JSON.stringify({count,rounds,objective,matchTimerSec,turnTimerSec}));}catch{}},[race,storageKey,count,rounds,objective,matchTimerSec,turnTimerSec]);
   const choices = spec.playersOptions.map(Number);
   const launch = () => {
     const players = names.slice(0, count).map((name, index) => ({
@@ -29,7 +31,7 @@ export default function QuickSimpleRoundsConfig({ modeId, onBack, onStart }: {
       avatarDataUrl: quickPartyAvatar(index, sessionId, name), avatarUrl: quickPartyAvatar(index, sessionId, name),
     }));
     if(race&&order==="random") for(let i=players.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[players[i],players[j]]=[players[j]!,players[i]!];}
-    onStart({ config: { players: race?players:count, ...(race?{playersCount:count,startOrderMode:order, mode:modeId}:{}), humansCount: count, botsEnabled: false, botLevel: "normal",
+    onStart({ config: { players: race?players:count, ...(race?{playersCount:count,matchTimerSec,turnTimerSec,startOrderMode:order, mode:modeId}:{}), humansCount: count, botsEnabled: false, botLevel: "normal",
       rounds, objective, quickParty: true, partyMode: "quick", temporaryParticipants: true, profileStatsDeferred: true },
       players, quickParty: true, partyMode: "quick", temporaryParticipants: true, profileStatsDeferred: true });
   };
@@ -41,7 +43,7 @@ export default function QuickSimpleRoundsConfig({ modeId, onBack, onStart }: {
       <MssQuickPanel title={`Règles · ${spec.title}`}>
         <MssQuickChoices label={race?"Rounds (volées par joueur)":"Manches"} options={spec.roundsOptions.map(Number).map(n => ({ value: n, label: String(n) }))} value={rounds} onChange={setRounds} compact />
         {modeId==="game_170"?<strong>170 exact = 1 réussite</strong>:<MssQuickChoices label="Objectif" options={spec.objectiveOptions.map(Number).map(n => ({ value: n, label: n === 0 ? "SANS OBJECTIF" : String(n) }))} value={objective} onChange={setObjective} compact />}
-        {race&&<NativeStartOrderConfig initialMode={order} onModeChange={setOrder}/>}
+        {race&&<><MssQuickChoices label="Chrono match" options={[0,300,600,900,1200,1800,2700,3600].map(value=>({value,label:value?value/60+" min":"OFF"}))} value={matchTimerSec} onChange={setMatchTimerSec} compact/>{matchTimerSec>0&&<small>Meilleur score au chrono. Égalité : mort subite par tours complets entre les leaders.</small>}<MssQuickChoices label="Chrono volée (alerte uniquement)" options={[0,30,45,60,90].map(value=>({value,label:value?value+" s":"OFF"}))} value={turnTimerSec} onChange={setTurnTimerSec} compact/><NativeStartOrderConfig initialMode={order} onModeChange={setOrder}/></>}
       </MssQuickPanel>
       <MssQuickRecap entries={[["Participants", count], ["Manches", rounds], ["Objectif", objective || "Sans objectif"]]} />
       <MssQuickStart onClick={launch} />

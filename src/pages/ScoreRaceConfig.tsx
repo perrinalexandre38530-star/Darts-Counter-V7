@@ -33,6 +33,8 @@ export default function ScoreRaceConfig({mode, store, setTab, params}: {mode:Rac
   const [ids,setIds] = React.useState<string[]>(() => Array.isArray(initial.selectedIds) ? [...new Set<string>(initial.selectedIds.map(String))].slice(0,4) : []);
   const [rounds,setRounds] = React.useState<number>(spec.roundsOptions.includes(initial.rounds) ? initial.rounds : spec.defaults.rounds);
   const [objective,setObjective] = React.useState<number>(spec.objectiveOptions.includes(initial.objective) ? initial.objective : spec.defaults.objective);
+  const [matchTimerSec,setMatchTimerSec] = React.useState<number>([0,300,600,900,1200,1800,2700,3600].includes(initial.matchTimerSec)?initial.matchTimerSec:0);
+  const [turnTimerSec,setTurnTimerSec] = React.useState<number>([0,30,45,60,90].includes(initial.turnTimerSec)?initial.turnTimerSec:0);
   const [order,setOrder] = React.useState<NativeStartOrderMode>(["manual","bull","random","alternate"].includes(initial.startOrderMode) ? initial.startOrderMode : "alternate");
   const humans = (Array.isArray(store?.profiles) ? store.profiles : []).filter((p:any)=>!isBotLike(p));
   const [bots] = React.useState(()=>{try{return loadBotPlayers();}catch{return [];}});
@@ -42,13 +44,13 @@ export default function ScoreRaceConfig({mode, store, setTab, params}: {mode:Rac
   const visible = (s:number) => view==="complete" || s===step;
   const toggle = (id:string) => setIds(prev=>prev.includes(id)?prev.filter(x=>x!==id):prev.length<4?[...prev,id]:prev);
   React.useEffect(()=>{
-    try { gameStorage.setItem(storageKey,JSON.stringify({selectedIds:ids,rounds,objective,startOrderMode:order})); } catch {}
-  },[storageKey,ids,rounds,objective,order]);
+    try { gameStorage.setItem(storageKey,JSON.stringify({selectedIds:ids,rounds,objective,matchTimerSec,turnTimerSec,startOrderMode:order})); } catch {}
+  },[storageKey,ids,rounds,objective,matchTimerSec,turnTimerSec,order]);
   const start = () => {
     if (!ready) return;
     let players = selected.map((p:any)=>({id:String(p.id),name:String(p.name||"Joueur"),avatarDataUrl:p.avatarDataUrl||p.avatarUrl||p.avatar||null,isBot:isBotLike(p),botLevel:p.botLevel||p.level||"normal",profileId:isBotLike(p)?null:String(p.id)}));
     if(order==="random") for(let i=players.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[players[i],players[j]]=[players[j]!,players[i]!];}
-    const config={players,selectedIds:players.map(p=>p.id),playersCount:players.length,humansCount:players.filter(p=>!p.isBot).length,botsEnabled:players.some(p=>p.isBot),rounds,objective,startOrderMode:order,partyMode:"arcade",quickParty:false,mode};
+    const config={players,selectedIds:players.map(p=>p.id),playersCount:players.length,humansCount:players.filter(p=>!p.isBot).length,botsEnabled:players.some(p=>p.isBot),rounds,objective,matchTimerSec,turnTimerSec,startOrderMode:order,partyMode:"arcade",quickParty:false,mode};
     setTab(mode+"_play",{config,players,startOrderMode:order});
   };
   return <div className="page msc-mode-config" style={{paddingBottom:105,color:"#fff"}}>
@@ -60,8 +62,8 @@ export default function ScoreRaceConfig({mode, store, setTab, params}: {mode:Rac
       {visible(1)&&<MssQuickPanel title="Profils locaux"><PlayerPagedSelector usageMode={mode} profiles={humans} selectedIds={ids} onToggle={toggle} maxSelection={4} accent={accent} pageSize={9} modalTitle={"Joueurs "+spec.title} showSelectedSummary={true}/>{!humans.length&&<p>Aucun profil local. Utilisez Partie rapide ou créez un profil.</p>}</MssQuickPanel>}
       {visible(2)&&<MssQuickPanel title="Bots IA"><BotPagedSelector bots={bots} selectedIds={ids} onToggle={toggle} maxSelection={4} accent={accent} label="BOTS IA" showCheckbox={false} showSelectedSummary={false}/><small>2 à 4 participants, dont au moins un joueur humain.</small></MssQuickPanel>}
       {(visible(1)||visible(2)||visible(4))&&<MssQuickPanel title={"Participants sélectionnés · "+selected.length+"/4"}><div style={{display:"flex",gap:10,flexWrap:"wrap"}}>{selected.map((p:any,i:number)=><button type="button" key={p.id} onClick={()=>toggle(String(p.id))} style={{background:"#101724",color:"#fff",border:"1px solid "+accent+"55",borderRadius:14,padding:7,display:"grid",justifyItems:"center",gap:5,maxWidth:110}}><ProfileAvatar profile={p} size={48} showStars={false}/><b style={{fontSize:12,overflowWrap:"anywhere"}}>{i+1}. {p.name}</b><small>{isBotLike(p)?"BOT IA":"Retirer"}</small></button>)}</div></MssQuickPanel>}
-      {visible(3)&&<MssQuickPanel title="Règles"><MssQuickChoices label="Rounds (volées par joueur)" options={spec.roundsOptions.map(value=>({value,label:String(value)}))} value={rounds} onChange={setRounds} compact/>{mode==="happy_mille"?<MssQuickChoices label="Objectif" options={spec.objectiveOptions.map(value=>({value,label:value?String(value):"LIBRE"}))} value={objective} onChange={setObjective} compact/>:<p style={{margin:0,color:accent,fontWeight:900}}>170 exact = 1 réussite</p>}<NativeStartOrderConfig initialMode={order} onModeChange={setOrder}/></MssQuickPanel>}
-      {visible(4)&&<><MssClassicRecap ready={ready} accent={accent} entries={[["Jeu",spec.title],["Participants",selected.length],["Rounds",rounds],["Objectif",mode==="game_170"?"170 exact":objective||"Libre"],["Ordre",order==="bull"?"À la bull":order==="manual"?"Manuel":order==="random"?"Aléatoire":"Alterné"]]}/>{ready?<MssQuickStart onClick={start}/>:<p style={{color:"#ffb2b2"}}>Sélectionnez 2 à 4 participants, avec au moins un profil humain.</p>}</>}
+      {visible(3)&&<MssQuickPanel title="Règles"><MssQuickChoices label="Rounds (volées par joueur)" options={spec.roundsOptions.map(value=>({value,label:String(value)}))} value={rounds} onChange={setRounds} compact/>{mode==="happy_mille"?<MssQuickChoices label="Objectif" options={spec.objectiveOptions.map(value=>({value,label:value?String(value):"LIBRE"}))} value={objective} onChange={setObjective} compact/>:<p style={{margin:0,color:accent,fontWeight:900}}>170 exact = 1 réussite</p>}<MssQuickChoices label="Chrono match" options={[0,300,600,900,1200,1800,2700,3600].map(value=>({value,label:value?value/60+" min":"OFF"}))} value={matchTimerSec} onChange={setMatchTimerSec} compact/>{matchTimerSec>0&&<small>Meilleur score au chrono. Égalité : mort subite par tours complets entre les leaders.</small>}<MssQuickChoices label="Chrono volée (alerte uniquement)" options={[0,30,45,60,90].map(value=>({value,label:value?value+" s":"OFF"}))} value={turnTimerSec} onChange={setTurnTimerSec} compact/><NativeStartOrderConfig initialMode={order} onModeChange={setOrder}/></MssQuickPanel>}
+      {visible(4)&&<><MssClassicRecap ready={ready} accent={accent} entries={[["Jeu",spec.title],["Participants",selected.length],["Rounds",rounds],["Chrono volée",turnTimerSec?turnTimerSec+" s":"OFF"],["Objectif",mode==="game_170"?"170 exact":objective||"Libre"],["Ordre",order==="bull"?"À la bull":order==="manual"?"Manuel":order==="random"?"Aléatoire":"Alterné"]]}/>{ready?<MssQuickStart onClick={start}/>:<p style={{color:"#ffb2b2"}}>Sélectionnez 2 à 4 participants, avec au moins un profil humain.</p>}</>}
     </main>
   </div>;
 }

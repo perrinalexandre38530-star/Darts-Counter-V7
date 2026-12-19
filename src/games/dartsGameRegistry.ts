@@ -1695,6 +1695,8 @@ const rawDartsGameRegistry: DartsGameDef[] = [
 // ✅ Only expose the modes that are currently stable/functional.
 // Everything else is shown as "À venir" (disabled) in the Games menu.
 const READY_IDS = new Set<string>([
+  "v170", // 170 : configurateur et moteur ScoreRace intégrés
+  "happy_mille", // Happy Mille : configurateur et moteur ScoreRace intégrés
   "x01",
   "challenge",
   "bss_king",
