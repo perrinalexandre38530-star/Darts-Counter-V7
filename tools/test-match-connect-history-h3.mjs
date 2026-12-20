@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFileSync as read} from 'node:fs';
+import {parseHistoryBundle} from '../src/lib/matchConnect/historyBridge.ts';
+import {bridgeNames,bridgeProfileStats,suggestBridgeProfile} from '../src/lib/matchConnect/historyProfileLinks.ts';
+const r=parseHistoryBundle(JSON.parse(read(process.argv[2],'utf8')));const matches=r.matches;
+assert.equal(matches.length,2);assert.deepEqual(bridgeNames(matches),['Alex','Jo','Sam']);
+assert.equal(suggestBridgeProfile('alex',[{id:'p',name:'Alex'}]),'p');assert.equal(suggestBridgeProfile('Alex',[{id:'p',name:'Alex'},{id:'q',name:'ALEX'}]),undefined);
+assert.equal(suggestBridgeProfile('Alex',[{id:'p',name:'Alexandre'}]),undefined);
+let s=bridgeProfileStats([...matches,...matches],{Alex:'p'},'p');assert.equal(s.played,1);assert.equal(s.wins,1);assert.equal(s.avg3,34.73);assert.equal(s.reportedDarts,26);assert.equal(s.legsWon,1);
+s=bridgeProfileStats(matches,{Sam:'p'},'p');assert.equal(s.played,2);assert.equal(s.wins,1);assert.equal(s.avgMatches,1);assert.equal(s.avg3,30.56);
+s=bridgeProfileStats(matches,{Alex:'p',Sam:'p'},'p');assert.equal(s.identityConflicts,1);assert.equal(s.played,1);
+const service=read('android/app/src/debug/java/com/multisportsscoring/app/HistoryBridgeService.java','utf8'),plugin=read('android/app/src/debug/java/com/multisportsscoring/app/HistoryBridgePlugin.java','utf8'),panel=read('src/components/matchConnect/HistoryBridgePanel.tsx','utf8'),store=read('src/lib/matchConnect/historyBridgeStore.ts','utf8');
+assert(service.includes('REVISION="H2.1-H3"'));assert(plugin.includes('out.put("revision",HistoryBridgeService.REVISION)'));assert(panel.includes("status?.revision!=='H2.1-H3'"));assert(!service.includes('stop("Le détail ne correspond pas'));assert(service.includes('rejectChosen("Le détail ne correspond pas'));assert(store.includes("indexedDB.open(DB,2)"));assert(store.includes("!req.result.objectStoreNames.contains('matches')"));assert(!store.includes('deleteObjectStore'));
+console.log('H3/H4 local: exact proposals, ambiguity, no fabricated data, profile totals, duplicate and conflict exclusion, build revision contracts OK.');

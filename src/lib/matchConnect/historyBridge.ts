@@ -54,7 +54,7 @@ export function parseHistoryBundle(bundle:HistoryBundle){
  for(const g of bundle.history){const m=parseHistoryCard(g);if(m){matches.set(m.id,m);}else if(DATE.test(g[0]||''))ignored++;}
  for(const d of bundle.details){const header=d.pages.flat().map(parseHistoryCard).find(Boolean);if(!header){warnings.push('Détail sans en-tête complet : ignoré.');continue;}
   const selected=d.card?parseHistoryCard(d.card):null;if(d.card&&!selected){warnings.push('Carte sélectionnée invalide : détail ignoré.');continue;}
-  const candidates=[...matches.values()].filter(m=>signature(m)===signature(header)&&(!selected||m.id===selected.id));
+  const candidates=selected?[matches.get(selected.id)].filter((m):m is HistoryMatch=>!!m&&signature(m)===signature(header)):[...matches.values()].filter(m=>signature(m)===signature(header));
   if(candidates.length!==1){warnings.push('Détail non associé de façon unique : '+header.players.map(p=>p.name).join(' / '));continue;}
   const m=candidates[0]!;const groups=d.pages.flat();if(!groups.some(g=>g.includes('Statistiques'))||!groups.some(g=>g[0]==='Joueurs')){warnings.push('Écran de statistiques incomplet ou non reconnu.');continue;}const conflicts=conflictByMatch.get(m.id)||new Set<string>();conflictByMatch.set(m.id,conflicts);
   for(const g of groups)table(g,m,conflicts);m.detail=m.players.some(p=>Object.keys(p.stats).length>0);if(m.detail)m.detailDate=header.date;
@@ -69,11 +69,17 @@ export function groupsFromXml(raw:string):TextGroup[]{
  const nodes=Array.from(doc.querySelectorAll('node'));if(nodes[0]?.getAttribute('package')!==HISTORY_PACKAGE)throw Error('Ce fichier ne provient pas de Compteur de fléchettes.');
  return nodes.filter(n=>n.getAttribute('package')===HISTORY_PACKAGE).map(n=>Array.from(n.children).filter(c=>c.getAttribute('package')===HISTORY_PACKAGE).map(c=>(c.getAttribute('text')||'').trim()).filter(Boolean)).filter(g=>g.length>0);
 }
-export function bundleFromXml(history:string,details:string[]):HistoryBundle{const groups=groupsFromXml(history);if(!groups.some(g=>g.includes('Tous les jeux'))||groups.some(g=>g.includes('Statistiques')))throw Error('Le premier fichier doit montrer Tous les jeux, pas le détail.');return {schema:'mss.history.bridge.v1',package:HISTORY_PACKAGE,history:groups,details:details.map(raw=>({pages:[groupsFromXml(raw)]}))};}
+export function bundleFromXml(history:string,details:string[]):HistoryBundle{const groups=groupsFromXml(history);if(!groups.some(g=>g.includes('Tous les jeux'))||!groups.some(g=>parseHistoryCard(g)))throw Error('Le premier fichier doit montrer Tous les jeux, pas le détail.');return {schema:'mss.history.bridge.v1',package:HISTORY_PACKAGE,history:groups,details:details.map(raw=>({pages:[groupsFromXml(raw)]}))};}
 /** Existing portable MSS format, only for known complete leg totals. Extra reported stats are retained in a separate field. */
 export async function portableHistory(m:HistoryMatch){
  const scores=m.players.map(p=>p.stats.legsWon??(m.setsToWin===1&&m.legsToWin===1?p.sets:null));
  if(m.setsToWin!==1||scores.some(s=>s===null)||scores[0]===scores[1]||scores.some(s=>Number(s)>99)||Math.max(...scores.map(Number))!==m.legsToWin||scores.findIndex(s=>s===m.legsToWin)!==m.players.findIndex(p=>p.sets===m.setsToWin))throw Error('Total de legs inconnu : export tournoi indisponible.');
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(m.id));const externalMatchId='da-history-'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
  return {schema:'mss.match.v1',sport:'darts',mode:'x01',status:'finished',scoreUnit:'legs',provider:'darts_assistant',externalMatchId,playedAtLocal:m.date,sourceRules:m.rules,players:m.players.map((p,i)=>({name:p.name,score:scores[i],reportedStats:p.stats,remaining:p.remaining})),source:'android-accessibility',verified:false};
+}
+
+/** All supported report columns are present for both players, not merely a readable detail. */
+export function historyReportComplete(m:HistoryMatch){
+ const keys=['legsPlayed','legsWon','legsWinPct','darts','doubleHitPct','tripleHitPct','avg3','first9','bestVisit','visits60','visits100','visits140','visits180','checkoutPct','bestCheckout','fastestLeg'];
+ return m.detail&&m.players.length===2&&m.players.every(p=>keys.every(k=>Number.isFinite(p.stats[k])));
 }

@@ -1,0 +1,19 @@
+import * as React from 'react';
+import type {HistoryMatch} from '../../lib/matchConnect/historyBridge';
+import {bridgeNames,bridgeProfileStats,suggestBridgeProfile,type BridgeProfile,type BridgeLinks} from '../../lib/matchConnect/historyProfileLinks';
+import {listBridgeLinks,saveBridgeLinks} from '../../lib/matchConnect/historyBridgeStore';
+export default function HistoryProfilePanel({scope,matches,profiles}:{scope:string;matches:HistoryMatch[];profiles:BridgeProfile[]}){
+ const [links,setLinks]=React.useState<BridgeLinks>({}),[draft,setDraft]=React.useState<BridgeLinks>({}),[ready,setReady]=React.useState(false),[busy,setBusy]=React.useState(false),[message,setMessage]=React.useState(''),[profile,setProfile]=React.useState('');
+ React.useEffect(()=>{let alive=true;setReady(false);void listBridgeLinks(scope).then(v=>{if(alive){setLinks(v);setDraft(v);setReady(true);}}).catch(e=>{if(alive)setMessage(String(e));});return()=>{alive=false;};},[scope]);
+ const names=bridgeNames(matches),validIds=new Set(profiles.map(p=>p.id));
+ const setOne=(name:string,id:string)=>setDraft(old=>Object.fromEntries([...Object.entries(old).filter(([n])=>n!==name),...(id?[[name,id]]:[])]));
+ const stats=profile&&validIds.has(profile)?bridgeProfileStats(matches,links,profile):null;
+ return <details style={{border:'1px solid #546173',borderRadius:10,padding:8,marginTop:8}}><summary style={{fontWeight:900,color:'#e7b864'}}>H3 · ASSOCIATION DES PROFILS / H4 · STATS EXTERNES</summary>
+ <p style={{fontSize:12}}>Relie les noms sources à tes profils locaux. Les propositions de noms identiques ne sont appliquées qu’après validation. Les données restent dans cette archive, séparées des statistiques natives.</p>
+ <button type="button" disabled={!ready||busy} onClick={()=>setDraft(old=>Object.fromEntries([...Object.entries(old),...names.filter(n=>!Object.hasOwn(old,n)).flatMap(n=>{const id=suggestBridgeProfile(n,profiles);return id?[[n,id]]:[];})]))}>Proposer les correspondances exactes</button>
+ <div style={{display:'grid',gap:6,marginTop:8}}>{names.map(n=><label key={n}>{n}<select style={{display:'block',width:'100%',background:'#131923',color:'white',padding:6}} disabled={!ready||busy} value={Object.hasOwn(draft,n)&&validIds.has(draft[n]!)?draft[n]:''} onChange={e=>setOne(n,e.target.value)}><option value="">Non associé</option>{profiles.map(p=><option key={p.id} value={p.id}>{p.name} · {p.id.slice(-6)}</option>)}</select></label>)}</div>
+ <button type="button" disabled={!ready||busy||JSON.stringify(links)===JSON.stringify(draft)} onClick={async()=>{setBusy(true);try{const next=Object.fromEntries(Object.entries(draft).filter(([,id])=>validIds.has(id)));await saveBridgeLinks(scope,next);setLinks(next);setDraft(next);setMessage('Associations enregistrées.');}catch(e){setMessage(String(e));}finally{setBusy(false);}}}>VALIDER LES ASSOCIATIONS</button>
+ <h4>STATISTIQUES IMPORTÉES · H4 LOCAL</h4><select style={{width:'100%',background:'#131923',color:'white',padding:6}} value={profile} onChange={e=>setProfile(e.target.value)}><option value="">Choisir un profil MSS</option>{profiles.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+ {stats&&<div style={{fontSize:12,lineHeight:1.6}}><b>{stats.played} parties · {stats.wins} victoires</b><div>Moyenne 3D pondérée : {stats.avg3===null?'Non disponible':stats.avg3.toFixed(2)} ({stats.avgMatches}/{stats.played} rapports)</div><div>Fléchettes documentées : {stats.reportedDarts}</div><div>Legs documentés : {stats.legsWon}/{stats.legsPlayed} ({stats.knownLegMatches} rapports)</div><div>Meilleure volée : {stats.bestVisit??'—'} · Checkout : {stats.bestCheckout??'—'}</div>{stats.identityConflicts>0&&<div>{stats.identityConflicts} match(s) exclus : deux adversaires associés au même profil.</div>}</div>}
+ {message&&<p role="status">{message}</p>}</details>;
+}

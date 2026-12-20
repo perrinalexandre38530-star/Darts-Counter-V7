@@ -3,7 +3,7 @@ import MatchBridgePanel from "./MatchBridgePanel";
 import HistoryBridgePanel from "./HistoryBridgePanel";
 import AuthorizedAccountsPanel from "./AuthorizedAccountsPanel";
 import {MATCH_PROVIDERS,PROVIDER_LABELS,readExternalAccounts,type ExternalAccount,type MatchProvider} from "../../lib/matchConnect/normalize";
-export default function ExternalAccountsPanel({accounts,onSave,ownerId,profileId,embedded=false}:{embedded?:boolean;accounts:unknown;profileId?:string;ownerId?:string;onSave:(accounts:ExternalAccount[])=>Promise<void>|void}){
+export default function ExternalAccountsPanel({accounts,onSave,ownerId,profileId,embedded=false,profiles=[]}:{profiles?:{id:string;name:string}[];embedded?:boolean;accounts:unknown;profileId?:string;ownerId?:string;onSave:(accounts:ExternalAccount[])=>Promise<void>|void}){
  const saved=readExternalAccounts(accounts);
  const [provider,setProvider]=React.useState<MatchProvider>("dartcounter");
  const [identifier,setIdentifier]=React.useState("");
@@ -18,6 +18,6 @@ export default function ExternalAccountsPanel({accounts,onSave,ownerId,profileId
  <label>Identifiant externe<input style={field} value={identifier} maxLength={200} disabled={busy} autoComplete="off" placeholder="Identifiant public (pas le mot de passe)" onChange={e=>setIdentifier(e.target.value)}/></label>
  <button type="button" disabled={busy||!identifier.trim()} onClick={()=>void save([...saved.filter(x=>x.provider!==provider),{provider,externalUserId:identifier.trim()}])}>Enregistrer l’identifiant</button>
  {notice&&<div role="status" style={{fontSize:12}}>{notice}</div>}</div>
- {ownerId ? <AuthorizedAccountsPanel key={ownerId} ownerId={ownerId} profileId={profileId} accounts={saved} onAssociate={async account=>{await onSave([...saved.filter(x=>x.provider!==account.provider),account]);}}/> : <p style={{fontSize:12,opacity:.75}}>Connecte-toi au compte MSS public et sélectionne ton profil lié pour gérer les autorisations.</p>}<HistoryBridgePanel key={JSON.stringify([ownerId||"local",profileId||"unassigned"])} scope={JSON.stringify([ownerId||"local",profileId||"unassigned"])}/><MatchBridgePanel/></>;
+ {ownerId ? <AuthorizedAccountsPanel key={ownerId} ownerId={ownerId} profileId={profileId} accounts={saved} onAssociate={async account=>{await onSave([...saved.filter(x=>x.provider!==account.provider),account]);}}/> : <p style={{fontSize:12,opacity:.75}}>Connecte-toi au compte MSS public et sélectionne ton profil lié pour gérer les autorisations.</p>}<HistoryBridgePanel profiles={profiles} key={JSON.stringify([ownerId||"local",profileId||"unassigned"])} scope={JSON.stringify([ownerId||"local",profileId||"unassigned"])}/><MatchBridgePanel/></>;
  return embedded ? <div style={{color:"inherit",padding:4}}><small>{saved.length} identifiant(s)</small>{content}</div> : <details style={{color:"inherit",padding:4}}><summary style={{fontWeight:900,color:"#e7b864",cursor:"pointer"}}>MSS MATCH CONNECT · {saved.length} identifiant(s)</summary>{content}</details>;
 }

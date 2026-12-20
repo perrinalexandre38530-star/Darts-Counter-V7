@@ -4503,6 +4503,7 @@ React.useEffect(() => {
             embedded
             key={String(active.id)}
             profileId={String(active.id)}
+            profiles={(stableProfilesBase as any[]).filter(p=>p?.id&&!p.isBot&&!isMirrorProfile(p)).map(p=>({id:String(p.id),name:String(p.name||p.displayName||p.id)}))}
             ownerId={auth.status === "signed_in" && isLinkedOnlineProfile(active) ? String((auth.user as any)?.id || "") : undefined}
             accounts={(active as any)?.privateInfo?.matchConnectAccounts}
             onSave={async accounts => { await patchProfilePrivateInfo(String(active.id), { matchConnectAccounts: accounts }); }}
