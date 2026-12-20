@@ -11,8 +11,9 @@ export function parseVisibleMusicTitle(raw:unknown,confidence:number):Recognized
   for(const line of raw.slice(0,4000).split(/\r?\n/)){
     const s=line.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim();
     // Do not guess artist/title from recommendations, channel names or unrelated text.
-    const parts=s.split(/\s+[-–—]\s+/);
-    if(parts.length!==2)continue;
+    const separator=/\s+[-–—]\s+/.exec(s);
+    if(!separator||separator.index===undefined)continue;
+    const parts=[s.slice(0,separator.index),s.slice(separator.index+separator[0].length)];
     const clean=(v:string)=>v.trim().replace(/^["“”«»]+|["“”«»]+$/g,'').trim();
     const artist=clean(parts[0]!),title=clean(parts[1]!);
     if(artist.length<2||artist.length>90||title.length<2||title.length>150||!/[\p{L}]/u.test(artist)||!/[\p{L}]/u.test(title))continue;
@@ -54,7 +55,7 @@ export function createVisibleTitleReader(stream:MediaStream,signal:AbortSignal):
     if(!frame){
       frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('aria-hidden','true');frame.title='MSS local music OCR';frame.referrerPolicy='no-referrer';frame.style.display='none';
       const target=frame;frameReady=new Promise<void>((resolve,reject)=>{target.addEventListener('load',()=>resolve(),{once:true});target.addEventListener('error',()=>reject(new Error('ocr-unavailable')),{once:true});});
-      frame.src='/music-ocr-frame.html?rev=P22-V46';document.body.appendChild(frame);
+      frame.src='/music-ocr-frame.html?rev=P26-V91';document.body.appendChild(frame);
     }
     await wait(frameReady!,12000);if(closed||!frame?.contentWindow)throw new Error('cancelled');
     const target=frame.contentWindow;

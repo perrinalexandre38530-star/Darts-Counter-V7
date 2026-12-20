@@ -6,8 +6,10 @@ export const MUSIC_CONNECT_STORE_URLS: Record<MusicBrowser,string> = {
   edge: '',
   firefox: '',
 };
-export function musicConnectBrowser(ua: string): MusicBrowser|null {
-  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return null;
+// Chrome responsive emulation can replace the UA but retain the Windows host platform.
+export function musicConnectDesktopHost(platform: string): boolean { return /^Win(?:32|64|dows)/i.test(platform); }
+export function musicConnectBrowser(ua: string, platform = ''): MusicBrowser|null {
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua) && !musicConnectDesktopHost(platform)) return null;
   if (/\bEdg\//i.test(ua)) return 'edge';
   if (/\bFirefox\//i.test(ua)) return 'firefox';
   if (/\bChrome\//i.test(ua) && !/\bOPR\//i.test(ua)) return 'chrome';

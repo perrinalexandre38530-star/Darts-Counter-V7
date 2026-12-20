@@ -61,3 +61,6 @@ let clock=1000;runInNewContext(read(base+'chromium/mss.js'),{window:win2,locatio
 const bridge2=events2[1];const evt={source:win2,origin:'https://multisports-scoring.pages.dev',data:{type:'mss-browser-probe-v1',id:'id-1'}};
 await bridge2({...evt,origin:'https://evil.test'});await bridge2({...evt,data:{...evt.data,id:'bad id'}});assert.equal(requests.length,0);await bridge2(evt);assert.equal(requests.length,1);assert.equal(posts[0].m.id,'id-1');await bridge2(evt);assert.equal(requests.length,1);clock+=1000;await bridge2({...evt,data:{...evt.data,id:'id-2'}});assert.equal(requests.length,2);
 console.log('P24: exact DEV grant, persistent script registration, refused permission, official connection and content bridge origin/ID/rate checks OK (simulated).');
+
+nav.userAgent='Mozilla Android Mobile Chrome/140';nav.platform='Win32';render();assert.equal(messages.at(-1).type,'mss-browser-probe-v1');reply({protocol:1});assert.equal(render().available,true);render(false);nav.platform='Linux armv8l';render();assert.equal(render().available,false);render(false);
+console.log('V91: extension probe stays available on Windows mobile emulation.');

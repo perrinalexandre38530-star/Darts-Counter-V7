@@ -1,3 +1,4 @@
+import {BridgeHistoryViews} from "../components/matchConnect/BridgeHistoryViews";
 import { getX01CriticalCheckpoint } from "../lib/x01CriticalCheckpoint";
 import { buildCompetitionHistoryGroups, isNonPlayedCompetitionHistory } from "../lib/tournaments/competitionHistoryPolicy";
 import { listTournamentsLocalAsync, listMatchesForTournamentLocalAsync } from "../lib/tournaments/storeLocal";
@@ -6432,6 +6433,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
 
       <div className="mss-history-workspace">
       <section className="mss-history-controls">
+      {sport === "darts" && <BridgeHistoryViews profileId={store.activeProfileId} offlineProfileId={store.activeProfileId}/>} 
       <div className="mss-history-kpis">
         {([
           ["all", "Toutes", "Toutes", kpiCounts.all, theme.primary],

@@ -4503,6 +4503,8 @@ React.useEffect(() => {
             embedded
             key={String(active.id)}
             profileId={String(active.id)}
+            bridgeOwnerId={auth.status === "signed_in" ? String(auth.user?.id || "") : undefined}
+            onRestore={go ? ()=>{setMePanel(null);go("storage_vault");} : undefined}
             profiles={(stableProfilesBase as any[]).filter(p=>p?.id&&!p.isBot&&!isMirrorProfile(p)).map(p=>({id:String(p.id),name:String(p.name||p.displayName||p.id)}))}
             ownerId={auth.status === "signed_in" && isLinkedOnlineProfile(active) ? String((auth.user as any)?.id || "") : undefined}
             accounts={(active as any)?.privateInfo?.matchConnectAccounts}

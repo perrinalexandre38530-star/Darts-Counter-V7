@@ -1,5 +1,5 @@
 import * as React from "react";
-import {musicConnectBrowser,musicConnectStoreUrl,isMusicConnectDev,beginMusicConnectInstall} from "../../lib/musicConnectInstall";
+import {musicConnectBrowser,musicConnectDesktopHost,musicConnectStoreUrl,isMusicConnectDev,beginMusicConnectInstall} from "../../lib/musicConnectInstall";
 import DesktopDownload from "./DesktopDownload";
 import {getRuntimePlatform} from "../../lib/nativePlatform";
 import type {UniversalMusicAction} from "../../lib/universalMusic";
@@ -14,16 +14,19 @@ export default function NativeMusicConnectPanel({music,L,onOpenYouTube,nativeYou
     void readDesktopRuntime().then(info=>{if(alive)setDesktop(info);});
     return()=>{alive=false;};
   },[music.available,music.platform]);
-  const androidDevice=getRuntimePlatform()==="android"||(typeof navigator!=="undefined"&&/Android/i.test(navigator.userAgent));
-  const iosDevice=getRuntimePlatform()==="ios"||(typeof navigator!=="undefined"&&/iPhone|iPad|iPod/i.test(navigator.userAgent));
-  const windowsDevice=typeof navigator!=="undefined"&&/Windows/i.test(navigator.userAgent);
-  const browserKind=musicConnectBrowser(typeof navigator!=="undefined"?navigator.userAgent:"");
+  const ua=typeof navigator!=="undefined"?navigator.userAgent:"";
+  const host=typeof navigator!=="undefined"?navigator.platform||"":"";
+  const runtime=getRuntimePlatform();
+  const windowsDevice=runtime==="web"&&(/Windows/i.test(ua)||musicConnectDesktopHost(host));
+  const androidDevice=runtime==="android"||(runtime==="web"&&!windowsDevice&&/Android/i.test(ua));
+  const iosDevice=runtime==="ios"||(runtime==="web"&&!windowsDevice&&/iPhone|iPad|iPod/i.test(ua));
+  const browserKind=musicConnectBrowser(ua,host);
   const storeUrl=musicConnectStoreUrl(browserKind);
   const devPreview=typeof window!=="undefined"&&isMusicConnectDev(window.location.href);
   const switchStyle:React.CSSProperties={minWidth:68,minHeight:38,borderRadius:24,border:"1px solid currentColor",fontWeight:800,letterSpacing:1,background:music.enabled?"#164a39":"#ffffff08",color:music.enabled?"#75e4ad":"inherit",cursor:music.busy?"wait":"pointer"};
   if(!music.available)return <section aria-label="MSS Music Connect" style={{display:"grid",gap:7,padding:10,border:"1px solid #ffffff25",borderRadius:12}}>
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}><div><strong>{L("Détection automatique","Automatic detection","Detección automática")}</strong><small style={{display:"block",opacity:.75}}>{L("Musique de cet appareil","Music on this device","Música de este dispositivo")}</small></div><button type="button" role="switch" aria-label={L("Détection automatique","Automatic detection","Detección automática")} aria-checked={false} disabled style={{...switchStyle,opacity:.5,cursor:"not-allowed"}}>OFF</button></div>
-    <small role="status">{androidDevice?L("Ouvre l’application Android MSS pour activer la détection.","Open the MSS Android app to enable detection.","Abre la aplicación Android MSS para activar la detección."):iosDevice?L("Détection système non disponible sur iOS.","System detection is unavailable on iOS.","Detección del sistema no disponible en iOS."):storeUrl?L("Installation unique. Confirme dans ton navigateur, puis reviens ici.","One-time installation. Confirm in your browser, then return here.","Instalación única. Confirma en tu navegador y vuelve aquí."):L("Module PC non détecté. Installation grand public en attente de publication.","PC module not detected. Public installation pending publication.","Módulo PC no detectado. Instalación pública pendiente de publicación.")}</small>
+    <small role="status">{androidDevice?L("Si tu es sur Android, ouvre MSS natif. Sur PC, quitte la simulation mobile du navigateur.","On Android, open native MSS. On PC, exit mobile browser emulation.","En Android, abre MSS nativo. En PC, sal de la emulación móvil."):iosDevice?L("Détection système non disponible sur iOS.","System detection is unavailable on iOS.","Detección del sistema no disponible en iOS."):storeUrl?L("Installation unique. Confirme dans ton navigateur, puis reviens ici.","One-time installation. Confirm in your browser, then return here.","Instalación única. Confirma en tu navegador y vuelve aquí."):L("Module PC non détecté. Installation grand public en attente de publication.","PC module not detected. Public installation pending publication.","Módulo PC no detectado. Instalación pública pendiente de publicación.")}</small>
     {!androidDevice&&!iosDevice&&<>
       {storeUrl&&<a href={storeUrl} target="_blank" rel="noopener noreferrer" onClick={beginMusicConnectInstall} style={{display:"block",textAlign:"center",padding:"10px 12px",borderRadius:9,border:"1px solid currentColor",color:"#75e4ad",fontWeight:800,textDecoration:"none"}}>{L("INSTALLER ET ACTIVER MUSIC CONNECT","INSTALL AND ENABLE MUSIC CONNECT","INSTALAR Y ACTIVAR MUSIC CONNECT")} ↗</a>}
       {!storeUrl&&browserKind&&<div style={{display:"grid",gap:7,padding:8,borderRadius:9,border:"1px solid #ffffff25"}}>

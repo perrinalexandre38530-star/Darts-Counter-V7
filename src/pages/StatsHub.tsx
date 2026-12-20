@@ -1,3 +1,4 @@
+import {BridgeHistoryViews} from "../components/matchConnect/BridgeHistoryViews";
 import ScoreRaceStatsPanel from "../components/ScoreRaceStatsPanel";
 import SpiderHistoryPanel from '../components/SpiderHistoryPanel';
 import TrainingX01Overview from "../components/stats/TrainingX01Overview";
@@ -10178,6 +10179,7 @@ return (
 
             {currentMode === "dashboard" && (
     <>
+      {effectiveSport === "darts" && <BridgeHistoryViews stats profileId={effectiveProfileId} offlineProfileId={store?.activeProfileId}/>}
       {effectiveSport === "darts" && selectedPlayer && go && <PerfectSegmentsLink onClick={()=>go("perfect_segments",{profileId:selectedPlayer.id,returnTo:"dashboard"})}/>}
       {selectedPlayer && !isMolkkySport && globalModeDashboard.length > 0 && (
         <div style={{ ...card, marginTop: 0, overflow: "hidden" }}>

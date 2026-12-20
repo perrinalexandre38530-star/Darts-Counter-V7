@@ -826,9 +826,10 @@ export default function NavigationBackgroundMusic({
   };
   const startBandcamp=(index:number)=>{if(!musicAuth.ready||nativePlaying||!musicUiAllowed)return;if(webFocus||webRecognition.running)webRecognition.stop();setPlayerEngaged(false);setExternalMuted(false);suspendMssMusic();setMuted(false);updateAudioPreferences({masterEnabled:true});setBandcampVolume(externalVolume);playBandcampSelection(index);};
   const webTrack=webFocus&&webRecognition.track?{...webRecognition.track,artist:webRecognition.track.artist||L("Artiste non fourni","Artist unavailable","Artista no disponible")}:null;
-  const webPendingTrack=webFocus&&webRecognition.running&&!webTrack?{artist:'MSS Music Connect',title:webRecognition.status==='silence'?L('Aucun son détecté','No sound detected','Sin sonido'):webRecognition.status==='not-found'?L('Morceau non reconnu','No match','Sin coincidencia'):webRecognition.status==='waiting'?L('Reviens dans MSS','Return to MSS','Vuelve a MSS'):L('Détection en cours…','Detecting…','Detectando…')}:null;
+  const webPendingTrack=webFocus&&webRecognition.running&&!webTrack?{artist:'MSS Music Connect',title:webRecognition.status==='silence'?L('Aucun son détecté','No sound detected','Sin sonido'):webRecognition.status==='title-not-visible'?L('Titre non trouvé','Title not found','Título no encontrado'):webRecognition.status==='not-found'?L('Morceau non reconnu','No match','Sin coincidencia'):webRecognition.status==='waiting'?L('Reviens dans MSS','Return to MSS','Vuelve a MSS'):L('Détection en cours…','Detecting…','Detectando…')}:null;
   // Preserve a terminal recognition diagnostic when no other player is showing.
   const webStatusLabels: Partial<Record<typeof webRecognition.status,string>> = {
+    'ocr-unavailable': L('Lecture visuelle indisponible','Visual reading unavailable','Lectura visual no disponible'),
     'unsupported': L('Partage incompatible','Unsupported share','Compartición incompatible'),
     'no-audio': L('Audio non partagé','Audio not shared','Audio no compartido'),
     'silence': L('Aucun son détecté','No sound detected','Sin sonido'),

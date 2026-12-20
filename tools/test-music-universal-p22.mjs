@@ -44,3 +44,9 @@ function setup({surface='browser',enabled=false}={}){
 for(const p of ['src/components/settings/WebMusicRecognitionPanel.tsx','src/components/settings/MusicRecognitionServiceTest.tsx','src/components/NavigationBackgroundMusic.tsx','functions/api/music/recognize.ts'])compile(p);
 assert.match(read('src/components/settings/WebMusicRecognitionPanel.tsx'),/r.startVisible\('auto',region\)/);assert.match(read('src/components/NavigationBackgroundMusic.tsx'),/artist:webRecognition.track.artist\|\|L/);
 console.log('P22: exact artist/title split, confidence and ambiguity rejection, pinned sandbox/CSP hash, quota-independent manual and 8+ automatic reads, no audio requests, visibility, cleanup, stale result rejection, unsupported window and OCR error (engine simulated).');
+
+assert.deepEqual(parse("L'ENTOURLOOP - En Roue Libre Mix - Special Radio Nova (Official Video)"),{artist:"L'ENTOURLOOP",title:"En Roue Libre Mix - Special Radio Nova (Official Video)"});
+assert.match(html,/connect-src https:\/\/cdn\.jsdelivr\.net data:;/);
+assert.match(read('src/lib/musicVisibleTitle.ts'),/rev=P26-V91/);
+assert.match(read('src/components/NavigationBackgroundMusic.tsx'),/'ocr-unavailable': L\(/);
+console.log('V91: isolated WASM data fetch policy, multi-hyphen title and OCR diagnostic.');

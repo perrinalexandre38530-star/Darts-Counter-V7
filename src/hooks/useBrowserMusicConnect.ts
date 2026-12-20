@@ -1,5 +1,5 @@
 import * as React from 'react';
-import {consumeMusicConnectInstall,cancelMusicConnectInstall} from '../lib/musicConnectInstall';
+import {consumeMusicConnectInstall,cancelMusicConnectInstall,musicConnectDesktopHost} from '../lib/musicConnectInstall';
 import {EMPTY_MUSIC_SNAPSHOT as empty,normalizeUniversalMusicSnapshot,type UniversalMusicSnapshot,type UniversalMusicAction} from '../lib/universalMusic';
 
 const PREF='mss_music_browser_enabled_v1';
@@ -20,7 +20,7 @@ export function normalizeBrowserMusic(value:unknown):UniversalMusicSnapshot {
   }
   return result;
 }
-const allowedBrowser=()=>typeof window!=='undefined'&&typeof navigator!=='undefined'&&!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const allowedBrowser=()=>typeof window!=='undefined'&&typeof navigator!=='undefined'&&(!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||musicConnectDesktopHost(navigator.platform||''));
 /** Read-only local extension adapter. Probe is metadata-free; OFF never requests a track. */
 export function useBrowserMusicConnect(active:boolean){
   const eligible=active&&allowedBrowser();
