@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <queries><package android:name="com.gamelikeapps.dartsAssistant" /></queries>
-    <application android:label="@string/mss_history_bridge_label">
+    <application android:label="@string/mss_history_bridge_label" tools:replace="android:label">
+        <!-- Distinguish the debug pilot from the installed public app in the launcher. -->
+        <activity android:name="com.multisportsscoring.app.MainActivity"
+            android:label="@string/mss_history_bridge_label"
+            tools:replace="android:label" />
         <service android:name=".HistoryBridgeService" android:label="@string/mss_history_bridge_label" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/mss_history_accessibility" />
