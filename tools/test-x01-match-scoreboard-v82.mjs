@@ -52,4 +52,15 @@ assert.match(page,/x01ql-match-score/);
 assert.match(page,/\{matchBoardElement\}<div className="x01ql-active-scroll">/);
 assert.match(page,/isQuickParty && \(showDuelMatchBoard \|\| isTeamsMode/);
 assert.equal((layout.match(/className="msc-gameplay-match-board"/g)||[]).length,2);
-console.log("PASS X01 scoreboard: 4-player doubles, engine counters, active teammate, zero/undo/reset projection, 2-player duel, excluded multi, Arcade & Quick Party slot wiring.");
+// P3: ticker restored for every match with a scoreboard; metadata lives
+// in the same fixed panel before the table, not in either header.
+assert.match(page,/headerFullBleedImage=\{showDuelMatchBoard \|\| showFullX01TickerHeader \? tickerX01 : undefined\}/);
+assert.match(page,/headerCenter=\{showDuelMatchBoard \? null :/);
+assert.match(page,/className="x01-match-board-panel"[\s\S]*?className="x01-match-info-strip"[\s\S]*?<X01MatchScoreboard rows=\{matchBoard.rows\}/);
+assert.match(page,/className=\{showDuelMatchBoard \? "x01ql-head x01ql-ticker-match" : "x01ql-head"\}/);
+assert.doesNotMatch(page,/matchBoardHeading/);
+const styles=readFileSync(new URL("../src/components/X01MatchScoreboard.css",import.meta.url),"utf8");
+assert.match(styles,/\.x01-duel-layout \.msc-gameplay-header > img\s*\{[\s\S]*?object-fit: contain !important/);
+assert.match(styles,/\.x01ql-play \.x01ql-match-score > \.x01-match-board-panel\s*\{[\s\S]*?height:auto/);
+
+console.log("PASS X01 scoreboard: 4-player doubles, engine counters, active teammate, zero/undo/reset projection, 2-player duel, excluded multi, Arcade & Quick Party slot wiring, ticker and compact metadata strip.");

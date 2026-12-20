@@ -45,16 +45,42 @@
 .x01-match-board tr[data-active="1"] .x01-match-board__remaining { color:var(--row-accent); }
 
 .x01-duel-layout .msc-gameplay-shell { gap: 5px !important; }
-.x01-duel-layout .msc-gameplay-header { padding: 4px 8px !important; flex-shrink: 0; }
+/* The original 800×230 ticker fits a compact header without cropping its title. */
+.x01-duel-layout .msc-gameplay-header {
+  padding: 0 !important; flex: 0 0 clamp(56px, 10vh, 82px) !important;
+  height: clamp(56px, 10vh, 82px); min-height: 0; max-height: clamp(56px, 10vh, 82px);
+  background: #070b11;
+}
+.x01-duel-layout .msc-gameplay-header > img {
+  width: 100% !important; height: 100% !important; min-height: 0 !important;
+  object-fit: contain !important; object-position: center;
+}
 .x01-duel-layout .msc-gameplay-primary { gap: 5px !important; }
 .x01-duel-layout .msc-gameplay-duel-active { padding: 3px !important; }
 .x01-duel-layout .msc-gameplay-match-board { flex: 0 0 auto; min-width:0; }
-.x01-duel-layout .x01-duel-heading {
-  min-width:0; width:100%; text-align:center; line-height:1.15; font-weight:950;
+/* One very thin line, immediately attached to the top of the scoreboard.
+   Wrap only in exceptional narrow/long tie cases, never truncate match data. */
+.x01-match-board-panel {
+  width:100%; min-width:0; max-width:100%;
+  display:flex; flex-direction:column; gap:2px; box-sizing:border-box;
 }
-.x01-duel-layout .x01-duel-heading strong { color:#f6c256; font-size:clamp(14px,2.4vh,22px); }
-.x01-duel-layout .x01-duel-heading small { display:block; font-size:clamp(9px,1.55vh,12px); color:#d5dbe5; }
-.x01-duel-layout .x01-duel-heading .x01-duel-tie { color:#f6c256; font-weight:900; }
+.x01-match-info-strip {
+  box-sizing:border-box; width:100%; min-width:0;
+  display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
+  column-gap:4px; row-gap:1px;
+  padding:2px 4px; min-height:17px; line-height:1.13;
+  border:1px solid rgba(246,194,86,.23); border-radius:6px;
+  background:linear-gradient(90deg,#0e1117,#17150e,#0e1117);
+  color:#d5dbe5; font-size:clamp(9px,1.35vh,11px); font-weight:800;
+  font-variant-numeric:tabular-nums; text-align:center;
+}
+.x01-match-info-strip > span, .x01-match-info-strip > strong { white-space:nowrap; }
+.x01-match-info-strip strong, .x01-match-info-progress, .x01-match-info-tie { color:#f6c256; }
+.x01-match-info-sep { opacity:.48; }
+.x01-match-info-tie { font-weight:950; white-space:normal !important; overflow-wrap:anywhere; }
+@media (max-width:380px), (orientation:landscape) and (max-height:520px) {
+  .x01-match-info-strip { font-size:9px; column-gap:3px; padding:2px; }
+}
 @media (orientation: landscape) {
   html[data-msc-orientation="landscape"] .x01-duel-layout .msc-gameplay-header {
     flex-basis: clamp(48px, 10vh, 85px) !important;
@@ -98,14 +124,14 @@
 /* Quick Party keeps its native two-column layout. Only the score zone
    becomes a fixed board + an independently scrollable active-player card. */
 .x01ql-play .x01ql-match-score { display:flex; flex-direction:column; gap:4px; }
-.x01ql-play .x01ql-match-score > .x01-match-board { flex:0 0 auto; }
+.x01ql-play .x01ql-match-score > .x01-match-board-panel {
+  flex:0 0 auto; height:auto; min-width:0; min-height:0;
+}
+/* The dedicated Quick Party header must not crop the X01 ticker on wide TVs. */
+.x01ql-play .x01ql-ticker-match > .x01ql-head__bg { object-fit:contain !important; }
 .x01ql-play .x01ql-match-score > .x01ql-active-scroll {
   flex:1 1 auto; height:auto; min-width:0; min-height:0; overflow:auto;
 }
-.x01ql-play .x01-duel-heading { min-width:0; text-align:center; line-height:1.04; color:#f6c256; font-weight:950; }
-.x01ql-play .x01-duel-heading strong { display:block; font-size:clamp(11px,2.4vh,20px); }
-.x01ql-play .x01-duel-heading small { display:block; font-size:clamp(8px,1.5vh,11px); color:#d5dbe5; }
-
 @media (max-width: 430px) {
   .x01-match-board[data-teams="1"][data-sets="1"] .x01-match-board__counter-col { width: 12%; }
   .x01-match-board[data-teams="1"] { --x01-avatar-size: 19px; }

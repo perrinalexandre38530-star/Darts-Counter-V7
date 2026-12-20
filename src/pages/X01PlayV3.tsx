@@ -6145,19 +6145,23 @@ try {
   const duelShowSets = matchFormatUnitForUi === "sets" && (setsTarget > 1 || legsTarget > 1);
   const duelFormatTarget = duelShowSets ? setsTarget : legsTarget;
   const duelFormatLabel = `${isFirstToUi ? "FT" : "BO"}${duelFormatTarget} ${duelShowSets ? "SETS" : "LEGS"}`;
+  // Keep the original ticker in the main header. Group match metadata and
+  // scoreboard in the same fixed slot so they stay together in every layout.
   const matchBoardElement = showDuelMatchBoard ? (
-    <X01MatchScoreboard rows={matchBoard.rows} teams={isTeamsMode} activeRowId={matchBoard.activeRowId}
-      activePlayerId={activePlayerId} showSets={duelShowSets} lang={lang} />
-  ) : undefined;
-  const matchBoardHeading = showDuelMatchBoard ? (
-    <div className="x01-duel-heading">
-      <strong>X01 {isTeamsMode ? "TEAMS" : "DUO"}</strong>
-      <small>{config.startScore} · {outMode === "double" ? "DO" : outMode === "master" ? "MO" : "SO"} · {duelFormatLabel}</small>
-      <small className={tieLabel ? "x01-duel-tie" : undefined}>
-        {tieLabel ? `${tieLabel} · ` : duelShowSets ? `SET ${state.currentSet ?? 1} · ` : ""}LEG {state.currentLeg ?? 1}
-      </small>
+    <div className="x01-match-board-panel">
+      <div className="x01-match-info-strip" aria-label="Match">
+        <strong>{isTeamsMode ? "TEAMS" : "DUO"}</strong>
+        <span className="x01-match-info-sep" aria-hidden="true">·</span>
+        <span>{config.startScore} · {outMode === "double" ? "DO" : outMode === "master" ? "MO" : "SO"} · {duelFormatLabel}</span>
+        <span className="x01-match-info-sep" aria-hidden="true">·</span>
+        <span className={tieLabel ? "x01-match-info-tie" : "x01-match-info-progress"}>
+          {tieLabel ? `${tieLabel} · ` : duelShowSets ? `SET ${state.currentSet ?? 1} · ` : ""}LEG {state.currentLeg ?? 1}
+        </span>
+      </div>
+      <X01MatchScoreboard rows={matchBoard.rows} teams={isTeamsMode} activeRowId={matchBoard.activeRowId}
+        activePlayerId={activePlayerId} showSets={duelShowSets} lang={lang} />
     </div>
-  ) : null;
+  ) : undefined;
 
   // Partie rapide DUO / MULTI / ÉQUIPES : même carte joueur/équipe active que X01 Arcade.
   // La liste des participants ci-dessous porte les scores individuels ; aucune
@@ -6255,13 +6259,13 @@ try {
             }
           `}</style>
 
-          <header className="x01ql-head">
+          <header className={showDuelMatchBoard ? "x01ql-head x01ql-ticker-match" : "x01ql-head"}>
             <img className="x01ql-head__bg" src={tickerX01} alt="" aria-hidden draggable={false} />
             <div className="x01ql-head__left">
               <BackDot onClick={handleQuit} size={34} color={quickLandscapeAccent} glow={`${quickLandscapeAccent}88`} />
             </div>
             <div className="x01ql-head__center">
-              {showDuelMatchBoard ? matchBoardHeading : useSetsUi ? (
+              {!showDuelMatchBoard && useSetsUi ? (
                 isTeamsMode && teamsView && (teamsView as any[]).length >= 2 ? (
                   (teamsView as any[]).length === 2 ? (
                     <DuelHeaderCompact
@@ -6345,8 +6349,8 @@ try {
         title=""
         onBack={handleQuit}
         showInfo={false}
-        headerFullBleedImage={showFullX01TickerHeader && !showDuelMatchBoard ? tickerX01 : undefined}
-        headerFullBleedAlt={showFullX01TickerHeader && !showDuelMatchBoard ? "X01" : ""}
+        headerFullBleedImage={showDuelMatchBoard || showFullX01TickerHeader ? tickerX01 : undefined}
+        headerFullBleedAlt={showDuelMatchBoard || showFullX01TickerHeader ? "X01" : ""}
         topRightExtra={(
           <div className="x01-play-header-actions" style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {!showDuelMatchBoard && isGameplayLandscape && useSetsUi && !showFullX01TickerHeader ? (
@@ -6405,7 +6409,7 @@ try {
             </button>
           </div>
         )}
-        headerCenter={showDuelMatchBoard ? matchBoardHeading : isGameplayLandscape && !showFullX01TickerHeader && useSetsUi ? (
+        headerCenter={showDuelMatchBoard ? null : isGameplayLandscape && !showFullX01TickerHeader && useSetsUi ? (
           <div style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", minWidth: 0 }}>
             {isTeamsMode && teamsView && (teamsView as any[]).length >= 2 ? (
               (teamsView as any[]).length === 2 ? (
