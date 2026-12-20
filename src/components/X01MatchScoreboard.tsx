@@ -1,4 +1,4 @@
-import React from "react";
+import * as React from "react";
 import { makeAvatarPlaceholderDataUrl } from "../lib/avatarSafe";
 import "./X01MatchScoreboard.css";
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import * as React from 'react';
 import {Capacitor,registerPlugin} from '@capacitor/core';
 import {bundleFromXml,parseHistoryBundle,portableHistory,historyCardGroup,type HistoryBundle,type HistoryMatch} from '../../lib/matchConnect/historyBridge';
 import {listBridgeHistory,saveBridgeHistory,removeBridgeHistory} from '../../lib/matchConnect/historyBridgeStore';

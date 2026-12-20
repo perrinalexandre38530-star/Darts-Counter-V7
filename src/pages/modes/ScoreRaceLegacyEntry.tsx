@@ -1,4 +1,4 @@
-import React from "react";
+import * as React from "react";
 
 /** Les anciens identifiants génériques ne doivent jamais lancer le moteur de score générique. */
 export function canonicalScoreRaceMode(id:unknown):"game_170"|"happy_mille"|null {

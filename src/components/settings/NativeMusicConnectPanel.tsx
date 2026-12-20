@@ -1,4 +1,4 @@
-import React from "react";
+import * as React from "react";
 import {musicConnectBrowser,musicConnectStoreUrl,isMusicConnectDev,beginMusicConnectInstall} from "../../lib/musicConnectInstall";
 import DesktopDownload from "./DesktopDownload";
 import {getRuntimePlatform} from "../../lib/nativePlatform";
