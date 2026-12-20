@@ -1,6 +1,6 @@
+import { perfectSegmentsSources } from '../../lib/perfectSegmentsSources';
 import * as React from 'react';
 import type { Profile } from '../../lib/types';
-import { History } from '../../lib/history';
 import { getCanonicalAccountScopeId } from '../../lib/canonicalAccountScope';
 import { readPerfectHistory, PERFECT_HISTORY_EVENTS } from '../../lib/perfectSegmentsHistory';
 import { perfectProfileKey, type PerfectVisit } from '../../lib/perfectSegments';
@@ -32,7 +32,7 @@ export default function AcademyPerfectSegmentsPanel({profile,profiles,onLaunch,o
    (async()=>{
      try{
        const all=[...(profiles||[]).filter(p=>p.id!==profile.id),profile];const key=perfectProfileKey(profile);
-       const result=await readPerfectHistory(History,all,current);
+       const result=await readPerfectHistory(perfectSegmentsSources,all,current);
        if(current()&&result)setState({owner,visits:result.visits.filter(v=>v.key===key),loading:false,unread:result.unread,error:false});
      }catch{if(current())setState({owner,visits:[],loading:false,unread:0,error:true});}
    })();

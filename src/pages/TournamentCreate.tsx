@@ -1460,8 +1460,8 @@ const [teamOfPlayer, setTeamOfPlayer] = React.useState<Record<string, number>>({
       const logoKey = String(org?.profile?.logoMediaKey || organizationLogoMediaKey(org.id));
       const coverKey = String(org?.profile?.coverMediaKey || organizationCoverMediaKey(org.id));
       const [logo,cover] = await Promise.all([
-        resolveUserMediaFallback(logoKey,"",{kind:"club_logo",allowR2:true}),
-        resolveUserMediaFallback(coverKey,"",{kind:"club_cover",allowR2:true}),
+        org.profile?.logoUrl || resolveUserMediaFallback(logoKey,"",{kind:"club_logo",allowR2:true}),
+        org.profile?.coverUrl || resolveUserMediaFallback(coverKey,"",{kind:"club_cover",allowR2:true}),
       ]);
       if (!alive) return;
       setCompetitionAvatar(logo || null);

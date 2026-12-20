@@ -170,9 +170,9 @@ export default function OrganizationProfilePanel({ organization, userId, logoUrl
   }
 
   async function pick(file: File | undefined, kind: "logo" | "cover") {
-    if (!file) return;
+    if (!file || !canManage || busy) return;
     setError("");
-    if (!file.type.startsWith("image/")) {
+    if (!/^image\/(jpeg|png|webp|gif)$/i.test(file.type)) {
       setError(L("Sélectionne une image.", "Select an image.", "Selecciona una imagen."));
       return;
     }
@@ -202,88 +202,45 @@ export default function OrganizationProfilePanel({ organization, userId, logoUrl
     setError("");
     setNotice("");
     try {
-      const identity = await updateOrganizationIdentity(userId, organization.id, {
+      const identityChanged = cleanName !== organization.name || form.kind !== organization.kind || form.city !== organization.city || form.countryCode !== organization.countryCode || form.description !== organization.description;
+      const identity = identityChanged ? await updateOrganizationIdentity(userId, organization.id, {
         name: cleanName,
         kind: form.kind,
         city: form.city,
         countryCode: form.countryCode,
         description: form.description,
-      });
+      }) : null;
       const prefs = loadStoragePrefs();
       const mirrorR2 = prefs.selectedDestination === "cloud_r2";
       let logoKey = organization.profile.logoMediaKey || organizationLogoMediaKey(organization.id);
       let coverKey = organization.profile.coverMediaKey || organizationCoverMediaKey(organization.id);
       let logoPublicUrl = organization.profile.logoUrl || "";
       let coverPublicUrl = organization.profile.coverUrl || "";
-      let mediaCloudWarning = "";
-      if (logoPreview) {
-        const nextLogoKey = organizationLogoMediaKey(organization.id);
-        try {
-          const revision = Date.now();
-          const savedLogo = await captureUserMediaFallback(nextLogoKey, logoPreview, { kind: "club_logo", mirrorR2, updatedAt: revision });
-          if (!savedLogo) throw new Error("logo_capture_failed");
-          logoKey = nextLogoKey;
-          setSavedLogoUrl(savedLogo);
-          if (organization.source === "cloud" && userId) {
-            try {
-              const uploaded = await uploadOrganizationPublicMedia({
-                organizationId: organization.id,
-                kind: "logo",
-                dataUrl: savedLogo,
-                userId,
-                updatedAt: revision,
-              });
-              if (uploaded.publicUrl) {
-                logoPublicUrl = uploaded.publicUrl;
-                setSavedLogoUrl(uploaded.publicUrl);
-              }
-            } catch (mediaError) {
-              console.warn("[organizations] Supabase logo upload unavailable, local fallback kept", mediaError);
-              mediaCloudWarning = L(
-                "Le logo reste enregistré localement, mais sa copie multi-appareils n’a pas pu être envoyée.",
-                "The logo remains saved locally, but its multi-device copy could not be uploaded.",
-                "El logotipo permanece guardado localmente, pero no se pudo subir su copia multidispositivo.",
-              );
-            }
-          }
-        } catch {
-          throw new Error(L("Le logo n’a pas pu être enregistré. Réessaie avec une image PNG, JPG ou WebP.", "The logo could not be saved. Try again with a PNG, JPG or WebP image.", "No se pudo guardar el logotipo. Inténtalo de nuevo con PNG, JPG o WebP."));
+      // Une clé par version empêche un autre appareil de résoudre l'ancien
+      // logo/couverture depuis son coffre local. Les anciennes fiches restent lisibles.
+      async function persistVisual(kind: "logo" | "cover", preview: string) {
+        const revision = Date.now();
+        const base = kind === "logo" ? organizationLogoMediaKey(organization.id) : organizationCoverMediaKey(organization.id);
+        const key = base + ":" + revision + "-" + Math.random().toString(36).slice(2, 10);
+        const saved = await captureUserMediaFallback(key, preview, {
+          kind: kind === "logo" ? "club_logo" : "club_cover",
+          mirrorR2: organization.source === "local" && mirrorR2,
+          mirrorAccount: organization.source === "local",
+          updatedAt: revision,
+        });
+        if (!saved) throw new Error(L("Impossible d’enregistrer le visuel.", "Unable to save image.", "No se puede guardar la imagen."));
+        let url = "";
+        if (organization.source === "cloud") {
+          if (!userId) throw new Error(L("Connexion requise.", "Sign-in required.", "Conexión requerida."));
+          const uploaded = await uploadOrganizationPublicMedia({ organizationId: organization.id, kind, dataUrl: saved, userId, updatedAt: revision });
+          url = uploaded.publicUrl;
         }
+        return { key, url, saved };
       }
-      if (coverPreview) {
-        const nextCoverKey = organizationCoverMediaKey(organization.id);
-        try {
-          const revision = Date.now();
-          const savedCover = await captureUserMediaFallback(nextCoverKey, coverPreview, { kind: "club_cover", mirrorR2, updatedAt: revision });
-          if (!savedCover) throw new Error("cover_capture_failed");
-          coverKey = nextCoverKey;
-          setSavedCoverUrl(savedCover);
-          if (organization.source === "cloud" && userId) {
-            try {
-              const uploaded = await uploadOrganizationPublicMedia({
-                organizationId: organization.id,
-                kind: "cover",
-                dataUrl: savedCover,
-                userId,
-                updatedAt: revision,
-              });
-              if (uploaded.publicUrl) {
-                coverPublicUrl = uploaded.publicUrl;
-                setSavedCoverUrl(uploaded.publicUrl);
-              }
-            } catch (mediaError) {
-              console.warn("[organizations] Supabase cover upload unavailable, local fallback kept", mediaError);
-              mediaCloudWarning = mediaCloudWarning || L(
-                "La couverture reste enregistrée localement, mais sa copie multi-appareils n’a pas pu être envoyée.",
-                "The cover remains saved locally, but its multi-device copy could not be uploaded.",
-                "La portada permanece guardada localmente, pero no se pudo subir su copia multidispositivo.",
-              );
-            }
-          }
-        } catch {
-          throw new Error(L("La photo de couverture n’a pas pu être enregistrée. Réessaie avec une image PNG, JPG ou WebP.", "The cover photo could not be saved. Try again with a PNG, JPG or WebP image.", "No se pudo guardar la foto de portada. Inténtalo de nuevo con PNG, JPG o WebP."));
-        }
-      }
+      const nextLogo = logoPreview ? await persistVisual("logo", logoPreview) : null;
+      const nextCover = coverPreview ? await persistVisual("cover", coverPreview) : null;
+      if (nextLogo) { logoKey = nextLogo.key; logoPublicUrl = nextLogo.url; }
+      if (nextCover) { coverKey = nextCover.key; coverPublicUrl = nextCover.url; }
       const profile = normalizeOrganizationProfile({
         ...organization.profile,
         legalName: form.legalName,
@@ -304,8 +261,10 @@ export default function OrganizationProfilePanel({ organization, userId, logoUrl
         coverUrl: coverPublicUrl,
         profileCompleted: true,
       });
-      const profileResult = await updateOrganizationProfile(userId, organization.id, profile);
-      setNotice([identity.warning, profileResult.warning, mediaCloudWarning, L("Fiche organisme mise à jour.", "Organization profile updated.", "Ficha de organización actualizada.")].filter(Boolean).join(" "));
+      const profileResult = await updateOrganizationProfile(userId, organization.id, profile, { requireCloud: true });
+      if (nextLogo) setSavedLogoUrl(nextLogo.url || nextLogo.saved);
+      if (nextCover) setSavedCoverUrl(nextCover.url || nextCover.saved);
+      setNotice([identity?.warning, profileResult.warning, L("Fiche organisme mise à jour.", "Organization profile updated.", "Ficha de organización actualizada.")].filter(Boolean).join(" "));
       setEditing(false);
       setLogoPreview("");
       setCoverPreview("");
@@ -334,10 +293,10 @@ export default function OrganizationProfilePanel({ organization, userId, logoUrl
     [L("Stockage médias", "Media storage", "Almacenamiento multimedia"), getStorageDestination(loadStoragePrefs().selectedDestination).shortLabel],
   ];
 
-  const VisualHero = ({ editable }: { editable: boolean }) => (
+  const renderVisualHero = (editable: boolean) => (
     <div style={{ minHeight: 184, background: currentCover ? `url(${currentCover}) center/cover no-repeat` : `linear-gradient(135deg,${theme.primary}18,rgba(0,0,0,.45))`, position: "relative" }}>
       <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,rgba(0,0,0,.08),rgba(0,0,0,.8))" }} />
-      {editable ? <button type="button" style={{ ...mediaButton, position: "absolute", top: 10, right: 10, zIndex: 2 }} onClick={() => coverInputRef.current?.click()}>{currentCover ? L("CHANGER LA COUVERTURE", "CHANGE COVER", "CAMBIAR PORTADA") : L("+ AJOUTER UNE COUVERTURE", "+ ADD COVER", "+ AÑADIR PORTADA")}</button> : null}
+      {editable ? <button type="button" style={{ ...mediaButton, position: "absolute", top: 10, right: 10, zIndex: 2 }} disabled={busy} onClick={() => coverInputRef.current?.click()}>{currentCover ? L("CHANGER LA COUVERTURE", "CHANGE COVER", "CAMBIAR PORTADA") : L("+ AJOUTER UNE COUVERTURE", "+ ADD COVER", "+ AÑADIR PORTADA")}</button> : null}
       <div style={{ position: "absolute", left: 14, right: 14, bottom: 13, display: "grid", gridTemplateColumns: "74px minmax(0,1fr) auto", gap: 11, alignItems: "end" }}>
         <div style={{ width: 72, height: 72, position: "relative" }}>
           <button type="button" disabled={!editable} onClick={() => editable && logoInputRef.current?.click()} aria-label={L("Changer le logo", "Change logo", "Cambiar logotipo")} style={{ width: 72, height: 72, padding: 0, borderRadius: 18, border: `1px solid ${theme.primary}88`, background: "rgba(5,8,18,.9)", display: "grid", placeItems: "center", overflow: "hidden", cursor: editable ? "pointer" : "default", boxShadow: "0 10px 24px rgba(0,0,0,.35)" }}>
@@ -359,16 +318,17 @@ export default function OrganizationProfilePanel({ organization, userId, logoUrl
 
   if (!editing) return <div style={{ display: "grid", gap: 10 }}>
     <div style={{ ...card, overflow: "hidden" }}>
-      <VisualHero editable={canManage} />
-      {canManage && (!logoUrl || !coverUrl) ? <div style={{ padding: "10px 12px 0", display: "flex", flexWrap: "wrap", gap: 7 }}>
-        {!logoUrl ? <button type="button" style={primary} onClick={() => logoInputRef.current?.click()}>{L("+ AJOUTER UN LOGO", "+ ADD LOGO", "+ AÑADIR LOGO")}</button> : null}
-        {!coverUrl ? <button type="button" style={button} onClick={() => coverInputRef.current?.click()}>{L("+ AJOUTER UNE PHOTO DE COUVERTURE", "+ ADD COVER PHOTO", "+ AÑADIR FOTO DE PORTADA")}</button> : null}
+      {renderVisualHero(canManage && !busy)}
+      {canManage ? <div style={{ padding: "10px 12px 0", display: "flex", flexWrap: "wrap", gap: 7 }}>
+        <button type="button" style={primary} disabled={busy} onClick={() => logoInputRef.current?.click()}>{currentLogo ? L("CHANGER LE LOGO", "CHANGE LOGO", "CAMBIAR LOGOTIPO") : L("+ AJOUTER UN LOGO", "+ ADD LOGO", "+ AÑADIR LOGO")}</button>
+        <button type="button" style={button} disabled={busy} onClick={() => coverInputRef.current?.click()}>{currentCover ? L("CHANGER LA PHOTO DE COUVERTURE", "CHANGE COVER PHOTO", "CAMBIAR FOTO DE PORTADA") : L("+ AJOUTER UNE PHOTO DE COUVERTURE", "+ ADD COVER PHOTO", "+ AÑADIR FOTO DE PORTADA")}</button>
       </div> : null}
       <div style={{ padding: 14, display: "grid", gap: 5 }}>
         {rows.map(([rowLabel, value]) => <div key={rowLabel} style={{ display: "grid", gridTemplateColumns: "105px minmax(0,1fr)", gap: 9, padding: "7px 0", borderBottom: `1px solid ${theme.borderSoft}` }}><div style={{ color: theme.textSoft, fontSize: 8.5, fontWeight: 900 }}>{rowLabel}</div><div style={{ color: theme.text, fontSize: 9.8, fontWeight: 850, lineHeight: 1.35, wordBreak: "break-word" }}>{value}</div></div>)}
       </div>
       {canManage ? <div style={{ padding: "0 14px 14px" }}><button type="button" onClick={() => startEdit("identity")} style={{ ...primary, width: "100%" }}>{L("MODIFIER LA PAGE DU CLUB / ORGANISME", "EDIT CLUB / ORGANIZATION PAGE", "EDITAR PÁGINA DEL CLUB / ORGANIZACIÓN")}</button></div> : null}
     </div>
+    {!canManage ? <div style={{ ...card, padding: 9, color: theme.textSoft, fontSize: 9 }}>{L("Modification réservée au propriétaire et aux administrateurs.", "Only the owner and administrators may edit.", "Solo el propietario y los administradores pueden editar.")}</div> : null}
     {notice ? <div style={{ ...card, padding: 9, color: theme.primary, fontSize: 9 }}>{notice}</div> : null}
     {error ? <div style={{ ...card, padding: 9, color: "#ffaaaa", borderColor: "rgba(255,90,90,.45)", fontSize: 9 }}>{error}</div> : null}
   </div>;
@@ -380,7 +340,7 @@ export default function OrganizationProfilePanel({ organization, userId, logoUrl
   ];
 
   return <div style={{ display: "grid", gap: 10 }}>
-    <div style={{ ...card, overflow: "hidden" }}><VisualHero editable={true} /></div>
+    <div style={{ ...card, overflow: "hidden" }}>{renderVisualHero(canManage && !busy)}</div>
 
     <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 6 }}>
       {sections.map((section) => <button key={section.id} type="button" onClick={() => setEditSection(section.id)} style={{ ...button, minHeight: 50, borderColor: editSection === section.id ? `${theme.primary}88` : theme.borderSoft, background: editSection === section.id ? `${theme.primary}12` : "rgba(255,255,255,.025)", color: editSection === section.id ? theme.primary : theme.text }}><span style={{ display: "block", fontSize: 9.2 }}>{section.title}</span><span style={{ display: "block", marginTop: 2, color: theme.textSoft, fontSize: 7.4, fontWeight: 700 }}>{section.subtitle}</span></button>)}
@@ -411,9 +371,9 @@ export default function OrganizationProfilePanel({ organization, userId, logoUrl
         <div style={{ color: theme.textSoft, fontSize: 9, lineHeight: 1.45 }}>{L("Ajoute l’identité visuelle du club : logo carré et photo de couverture (stade, gymnase, devanture, équipe…). Les images sont compressées automatiquement et restent dans le stockage média choisi.", "Add your club identity: square logo and cover photo (stadium, gym, storefront, team…). Images are automatically compressed and stay in the selected media storage.", "Añade la identidad visual del club: logo cuadrado y portada (estadio, gimnasio, fachada, equipo…). Las imágenes se comprimen automáticamente y permanecen en el almacenamiento elegido.")}</div>
         <div style={{ display: "grid", gridTemplateColumns: "112px minmax(0,1fr)", gap: 12, alignItems: "center" }}>
           <div style={{ width: 110, height: 110, borderRadius: 22, border: `1px dashed ${theme.primary}66`, background: "rgba(0,0,0,.24)", display: "grid", placeItems: "center", overflow: "hidden" }}>{currentLogo ? <img src={currentLogo} alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <OrganizationTypeIcon kind={form.kind} size={40} color={theme.primary} />}</div>
-          <div><div style={{ color: theme.text, fontSize: 11.5, fontWeight: 1000 }}>{L("Logo du club / organisme", "Club / organization logo", "Logo del club / organización")}</div><div style={{ marginTop: 4, color: theme.textSoft, fontSize: 8.5, lineHeight: 1.4 }}>{L("Conseillé : image carrée PNG ou WebP.", "Recommended: square PNG or WebP.", "Recomendado: PNG o WebP cuadrado.")}</div><button type="button" style={{ ...primary, marginTop: 8 }} onClick={() => logoInputRef.current?.click()}>{currentLogo ? L("REMPLACER LE LOGO", "REPLACE LOGO", "REEMPLAZAR LOGO") : L("+ AJOUTER LE LOGO", "+ ADD LOGO", "+ AÑADIR LOGO")}</button></div>
+          <div><div style={{ color: theme.text, fontSize: 11.5, fontWeight: 1000 }}>{L("Logo du club / organisme", "Club / organization logo", "Logo del club / organización")}</div><div style={{ marginTop: 4, color: theme.textSoft, fontSize: 8.5, lineHeight: 1.4 }}>{L("Conseillé : image carrée PNG ou WebP.", "Recommended: square PNG or WebP.", "Recomendado: PNG o WebP cuadrado.")}</div><button type="button" style={{ ...primary, marginTop: 8 }} disabled={busy} onClick={() => logoInputRef.current?.click()}>{currentLogo ? L("REMPLACER LE LOGO", "REPLACE LOGO", "REEMPLAZAR LOGO") : L("+ AJOUTER LE LOGO", "+ ADD LOGO", "+ AÑADIR LOGO")}</button></div>
         </div>
-        <div style={{ minHeight: 150, borderRadius: 16, border: `1px dashed ${theme.primary}55`, overflow: "hidden", position: "relative", background: currentCover ? `url(${currentCover}) center/cover no-repeat` : "rgba(0,0,0,.24)" }}><div style={{ position: "absolute", inset: 0, background: currentCover ? "linear-gradient(180deg,transparent,rgba(0,0,0,.66))" : "transparent" }} /><div style={{ position: "absolute", left: 12, right: 12, bottom: 10, display: "flex", alignItems: "end", justifyContent: "space-between", gap: 10 }}><div><div style={{ color: theme.text, fontSize: 11, fontWeight: 1000 }}>{L("Photo de couverture", "Cover photo", "Foto de portada")}</div><div style={{ color: theme.textSoft, fontSize: 8.3 }}>{L("Stade · gymnase · devanture · locaux · équipe", "Stadium · gym · storefront · premises · team", "Estadio · gimnasio · fachada · local · equipo")}</div></div><button type="button" style={mediaButton} onClick={() => coverInputRef.current?.click()}>{currentCover ? L("REMPLACER", "REPLACE", "REEMPLAZAR") : L("+ AJOUTER", "+ ADD", "+ AÑADIR")}</button></div></div>
+        <div style={{ minHeight: 150, borderRadius: 16, border: `1px dashed ${theme.primary}55`, overflow: "hidden", position: "relative", background: currentCover ? `url(${currentCover}) center/cover no-repeat` : "rgba(0,0,0,.24)" }}><div style={{ position: "absolute", inset: 0, background: currentCover ? "linear-gradient(180deg,transparent,rgba(0,0,0,.66))" : "transparent" }} /><div style={{ position: "absolute", left: 12, right: 12, bottom: 10, display: "flex", alignItems: "end", justifyContent: "space-between", gap: 10 }}><div><div style={{ color: theme.text, fontSize: 11, fontWeight: 1000 }}>{L("Photo de couverture", "Cover photo", "Foto de portada")}</div><div style={{ color: theme.textSoft, fontSize: 8.3 }}>{L("Stade · gymnase · devanture · locaux · équipe", "Stadium · gym · storefront · premises · team", "Estadio · gimnasio · fachada · local · equipo")}</div></div><button type="button" style={mediaButton} disabled={busy} onClick={() => coverInputRef.current?.click()}>{currentCover ? L("REMPLACER", "REPLACE", "REEMPLAZAR") : L("+ AJOUTER", "+ ADD", "+ AÑADIR")}</button></div></div>
         <div style={{ borderRadius: 12, background: `${theme.primary}09`, border: `1px solid ${theme.primary}22`, padding: 9, color: theme.textSoft, fontSize: 8.5, lineHeight: 1.45 }}>{L("Stockage actuel", "Current storage", "Almacenamiento actual")} : <strong style={{ color: theme.primary }}>{getStorageDestination(loadStoragePrefs().selectedDestination).label}</strong>. {L("Supabase ne reçoit que les références des médias.", "Supabase only receives media references.", "Supabase solo recibe las referencias de los medios.")}</div>
       </div> : null}
     </div>

@@ -1,3 +1,4 @@
+import { perfectSegmentsSources } from '../lib/perfectSegmentsSources';
 import { readPerfectHistory } from '../lib/perfectSegmentsHistory';
 import * as React from 'react';
 import type { Store } from '../lib/types';
@@ -40,7 +41,7 @@ export default function PerfectSegmentsTrainingPage({store,go,params,onSave}:Pro
  async function start(){if(lock.current||!chosen||(variant==='coach'&&!coachAvailable))return;lock.current=true;setBusy(true);setError('');const scope=getCanonicalAccountScopeId();const player={id:profileId,name:chosen.name||profileId};try{
    const past:PerfectVisit[]=[];
    if(variant==='collection'||variant==='weak'){
-     const snapshot=await readPerfectHistory(History,profiles,()=>live.current&&getCanonicalAccountScopeId()===scope);
+     const snapshot=await readPerfectHistory(perfectSegmentsSources,profiles,()=>live.current&&getCanonicalAccountScopeId()===scope);
      if(!snapshot)return;
      if(snapshot.unread)throw new Error('incomplete');
      past.push(...snapshot.visits.filter(v=>v.key===perfectProfileKey(chosen)));

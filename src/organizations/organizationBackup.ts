@@ -91,7 +91,7 @@ export async function exportOrganizationsBackupSnapshot(
   }
   try {
     const listed = await listMyOrganizations(uid);
-    if (listed.organizations.length) organizations = listed.organizations;
+    organizations = listed.organizations;
   } catch {}
 
   const archived = await Promise.all(organizations.map(async (organization) => {

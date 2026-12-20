@@ -1,4 +1,4 @@
-/* Scoped to X01 DUO: no shared keypad or global card rules. */
+/* Scoped to X01 DUO / two TEAMS: no shared keypad or global card rules. */
 .x01-match-board {
   width: 100%; max-width: 100%; min-width: 0;
   table-layout: fixed; border-collapse: separate; border-spacing: 3px 2px;
@@ -85,4 +85,28 @@
 @media (max-width: 380px) {
   .x01-match-board { --x01-score-size: clamp(18px, 6.8vw, 25px); }
   .x01-match-board .x01-match-board__identity { gap: 2px; }
+}
+
+/* Teams: the two actual player medallions share the row; active thrower
+   is distinguished without increasing the height or column count. */
+.x01-match-board__avatars { display:flex; flex:0 0 auto; align-items:center; }
+.x01-match-board__avatars img + img { margin-left:-6px; }
+.x01-match-board .x01-match-board__avatars img[data-throwing="1"] {
+  position:relative; z-index:1; border-color:#fff; box-shadow:0 0 4px var(--row-accent);
+}
+
+/* Quick Party keeps its native two-column layout. Only the score zone
+   becomes a fixed board + an independently scrollable active-player card. */
+.x01ql-play .x01ql-match-score { display:flex; flex-direction:column; gap:4px; }
+.x01ql-play .x01ql-match-score > .x01-match-board { flex:0 0 auto; }
+.x01ql-play .x01ql-match-score > .x01ql-active-scroll {
+  flex:1 1 auto; height:auto; min-width:0; min-height:0; overflow:auto;
+}
+.x01ql-play .x01-duel-heading { min-width:0; text-align:center; line-height:1.04; color:#f6c256; font-weight:950; }
+.x01ql-play .x01-duel-heading strong { display:block; font-size:clamp(11px,2.4vh,20px); }
+.x01ql-play .x01-duel-heading small { display:block; font-size:clamp(8px,1.5vh,11px); color:#d5dbe5; }
+
+@media (max-width: 430px) {
+  .x01-match-board[data-teams="1"][data-sets="1"] .x01-match-board__counter-col { width: 12%; }
+  .x01-match-board[data-teams="1"] { --x01-avatar-size: 19px; }
 }

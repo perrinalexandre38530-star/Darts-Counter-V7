@@ -64,6 +64,11 @@ function hydrate(scope: string, kind: Kind) {
   loading.set(scope, work);
   return work;
 }
+/** Wait for the scoped archive before a one-shot historical statistics rebuild. */
+export async function awaitTrainingIndividualArchive(): Promise<void> {
+  const scope=scopeFor("individual");
+  if(scope)await hydrate(scope,"individual");
+}
 /** Only archive a known account's rows; never attach anonymous data automatically. */
 export function archiveTrainingRows(kind: Kind, rows: Row[]): Promise<boolean> {
   const scope = scopeFor(kind);

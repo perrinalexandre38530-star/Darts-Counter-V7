@@ -36,13 +36,13 @@ export async function uploadOrganizationPublicMedia(opts: {
   const organizationId = cleanSegment(opts.organizationId);
   const kind = opts.kind;
   const dataUrl = String(opts.dataUrl || "").trim();
-  if (!organizationId || !dataUrl.startsWith("data:image/")) return { publicUrl: "", path: "" };
+  if (!organizationId || !dataUrl.startsWith("data:image/")) throw new Error("Image ou organisation invalide.");
 
   const { data: sessionData } = await supabase.auth.getSession();
   const sessionUserId = String(sessionData?.session?.user?.id || "").trim();
   const requestedUserId = String(opts.userId || "").trim();
   const userId = cleanSegment(sessionUserId || requestedUserId);
-  if (!userId || !sessionUserId) return { publicUrl: "", path: "" };
+  if (!userId || !sessionUserId || (requestedUserId && sessionUserId !== requestedUserId)) throw new Error("Connexion du compte actif requise pour le visuel.");
 
   const blob = dataUrlToBlob(dataUrl);
   const mime = blob.type || "image/webp";

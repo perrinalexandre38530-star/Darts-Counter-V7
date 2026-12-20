@@ -47,7 +47,9 @@ function OrganizationWorkspaceAvatar({
     const mediaKey = String(organization?.profile?.logoMediaKey || organizationLogoMediaKey(organization?.id)).trim();
     if (remoteUrl) {
       setLogoUrl(remoteUrl);
+      return () => { cancelled = true; };
     }
+    setLogoUrl("");
     if (!mediaKey) {
       setLogoUrl("");
       return () => { cancelled = true; };

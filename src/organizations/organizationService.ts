@@ -2,6 +2,7 @@ import { getAccountScopeId } from "../lib/accountScope";
 import { reconcileCloudGroups, removeRevokedOrganizationTeams, ownGroupPlayerIds } from "../lib/teamSyncPolicy";
 import { supabase, isSupabaseRestCircuitOpen, isSupabaseTransientUnavailableError } from "../lib/supabaseClient";
 import { loadTeams, saveTeams, type TeamEntity } from "../lib/petanqueTeamsStore";
+import { loadOrganizationWorkspace, enterPersonalWorkspace } from "./organizationWorkspace";
 import { teamLogoMediaKey } from "../lib/userMediaFallback";
 
 const ORGANIZATION_MUTATION_RPC = /^(?:ms_org_(?:create|update|delete|set|invite|respond|cancel|rotate|join|generate|remove|upsert|touch))/i;
@@ -539,11 +540,12 @@ export function loadOrganizationLocalState(userId?: string | null): LocalState {
   }
 }
 
-function saveOrganizationLocalState(userId: string | null | undefined, state: LocalState): void {
+function saveOrganizationLocalState(userId: string | null | undefined, state: LocalState, strict = false): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(storageKey(userId), JSON.stringify(state));
   } catch (error) {
+    if (strict) throw new Error("Impossible d’enregistrer les organisations sur cet appareil.");
     warnOrganizationCloudError("local save failed", error);
   }
 }
@@ -647,7 +649,7 @@ function normalizeOrganizationMediaKey(organizationId: string, kind: "logo" | "c
   if (!raw) return canonical;
   const prefix = `club_${kind}:`;
   // Une clé appartenant à une autre organisation ne doit jamais être réutilisée.
-  if (raw.startsWith(prefix) && raw !== canonical) return canonical;
+  if (raw.startsWith(prefix) && raw !== canonical && !(raw.startsWith(canonical + ":") && /^\d+-[a-z0-9-]+$/.test(raw.slice(canonical.length + 1)))) return canonical;
   return raw;
 }
 
@@ -689,8 +691,17 @@ function parseOrganizationRow(row: any, source: OrganizationSource): Organizatio
   };
 }
 
+const deletedOrganizationIds = new Map<string, Set<string>>();
+const organizationMutationVersions = new Map<string, number>();
+function markOrganizationMutation(userId: string | null | undefined) {
+  const scope = normalizeUserKey(userId);
+  organizationMutationVersions.set(scope, (organizationMutationVersions.get(scope) || 0) + 1);
+}
+
 function mergeCloudIntoLocal(userId: string | null | undefined, cloudRows: OrganizationRecord[]): OrganizationRecord[] {
   const state = loadOrganizationLocalState(userId);
+  const deleted = deletedOrganizationIds.get(normalizeUserKey(userId));
+  cloudRows = cloudRows.filter(row => !deleted?.has(row.id));
   const localById = new Map(state.organizations.map((org) => [String(org.id), org] as const));
   const cloudMerged = cloudRows.map((cloud) => {
     const local = localById.get(String(cloud.id));
@@ -711,8 +722,8 @@ function mergeCloudIntoLocal(userId: string | null | undefined, cloudRows: Organ
         ...(cloud.profile || {}),
         logoMediaKey,
         coverMediaKey,
-        logoUrl: cloud.profile.logoUrl || local?.profile?.logoUrl || "",
-        coverUrl: cloud.profile.coverUrl || local?.profile?.coverUrl || "",
+        logoUrl: cloud.profile.logoUrl || (local && local.profile.logoMediaKey === logoMediaKey ? local.profile.logoUrl : "") || "",
+        coverUrl: cloud.profile.coverUrl || (local && local.profile.coverMediaKey === coverMediaKey ? local.profile.coverUrl : "") || "",
       }),
     };
   });
@@ -743,17 +754,20 @@ export async function listMyOrganizations(userId: string | null | undefined): Pr
   const local = loadOrganizationLocalState(userId).organizations;
   if (!userId) return { organizations: local, cloudAvailable: false, warning: "Compte en ligne requis pour synchroniser une organisation entre plusieurs appareils." };
 
+  const scope = normalizeUserKey(userId);
+  const version = organizationMutationVersions.get(scope) || 0;
   try {
     const { data, error } = await orgRpc("ms_org_list_mine");
     if (error) throw error;
     if (!Array.isArray(data) || data.some(row => !String(row?.id || row?.organization_id || row?.organizationId || ""))) throw new Error("Invalid organization list");
     if (getAccountScopeId() !== userId) return { organizations: [], cloudAvailable: false };
+    if (version !== (organizationMutationVersions.get(scope) || 0)) return { organizations: loadOrganizationLocalState(userId).organizations, cloudAvailable: true };
     const rows = data.map((row) => parseOrganizationRow(row, "cloud"));
     return { organizations: mergeCloudIntoLocal(userId, rows), cloudAvailable: true };
   } catch (error: any) {
     const message = String(error?.message || "");
     return {
-      organizations: local,
+      organizations: loadOrganizationLocalState(userId).organizations,
       cloudAvailable: false,
       warning: message
         ? "Le socle Organisation fonctionne localement. La migration Supabase PARTENARIATS doit être déployée pour le partage multi-utilisateur."
@@ -762,10 +776,11 @@ export async function listMyOrganizations(userId: string | null | undefined): Pr
   }
 }
 
-function cacheOrganization(userId: string | null | undefined, organization: OrganizationRecord) {
+function cacheOrganization(userId: string | null | undefined, organization: OrganizationRecord, strict = false) {
+  if (deletedOrganizationIds.get(normalizeUserKey(userId))?.has(organization.id)) throw new Error("Organisation supprimée.");
   const state = loadOrganizationLocalState(userId);
   const next = [organization, ...state.organizations.filter((item) => item.id !== organization.id)];
-  saveOrganizationLocalState(userId, { ...state, organizations: next, activeOrganizationId: organization.id });
+  saveOrganizationLocalState(userId, { ...state, organizations: next, activeOrganizationId: organization.id }, strict);
 }
 
 export async function createOrganization(userId: string | null | undefined, input: OrganizationCreateInput): Promise<{ organization: OrganizationRecord; cloudAvailable: boolean; warning?: string }> {
@@ -829,20 +844,56 @@ export async function createOrganization(userId: string | null | undefined, inpu
   };
 }
 
+/** Suppression explicite : aucune disparition locale silencieuse en cas de refus cloud. */
+export async function deleteOrganization(userId: string | null | undefined, organizationId: string): Promise<void> {
+  const current = loadOrganizationLocalState(userId).organizations.find(item => item.id === organizationId);
+  if (!current) throw new Error("Organisation introuvable.");
+  if (current.role !== "owner") throw new Error("Seul le propriétaire peut supprimer l’organisation.");
+  if (current.source === "cloud") {
+    if (!userId || getAccountScopeId() !== userId) throw new Error("Connexion du propriétaire requise.");
+    const { data, error } = await orgRpc("ms_org_delete_organization", { p_org_id: organizationId });
+    if (error) throw new Error(rpcMessage(error, "Suppression cloud impossible."));
+    if (data !== true) throw new Error("La suppression n’a pas été confirmée par le serveur.");
+  }
+  const state = loadOrganizationLocalState(userId);
+  const organizations = state.organizations.filter(item => item.id !== organizationId);
+  saveOrganizationLocalState(userId, {
+    ...state, organizations,
+    activeOrganizationId: state.activeOrganizationId === organizationId ? organizations[0]?.id ?? null : state.activeOrganizationId,
+    groups: state.groups.filter(item => item.organizationId !== organizationId),
+    events: state.events.filter(item => item.organizationId !== organizationId),
+  }, current.source === "local");
+  const scope = normalizeUserKey(userId);
+  if (!deletedOrganizationIds.has(scope)) deletedOrganizationIds.set(scope, new Set());
+  deletedOrganizationIds.get(scope)!.add(organizationId);
+  markOrganizationMutation(userId);
+  if (getAccountScopeId() === userId) {
+    const teams = loadTeams();
+    const retained = removeRevokedOrganizationTeams(teams, new Set([organizationId]));
+    if (retained.length !== teams.length) saveTeams(retained, { projection: true });
+  }
+  const workspace = loadOrganizationWorkspace(userId);
+  if (workspace.kind === "organization" && workspace.organizationId === organizationId) enterPersonalWorkspace(userId);
+  queueOrganizationBackup("delete_organization");
+}
+
 export async function updateOrganizationProfile(
   userId: string | null | undefined,
   organizationId: string,
   profileInput: Partial<OrganizationProfile>,
+  options: { requireCloud?: boolean } = {},
 ): Promise<{ organization: OrganizationRecord; cloudAvailable: boolean; warning?: string }> {
   const state = loadOrganizationLocalState(userId);
   const current = state.organizations.find((item) => item.id === organizationId);
   if (!current) throw new Error("Organisation introuvable.");
 
+  if (!["owner", "admin"].includes(current.role)) throw new Error("Modification réservée au propriétaire ou aux administrateurs.");
   const profile = normalizeOrganizationProfile({ ...current.profile, ...profileInput });
   profile.logoMediaKey = normalizeOrganizationMediaKey(organizationId, "logo", profile.logoMediaKey);
   profile.coverMediaKey = normalizeOrganizationMediaKey(organizationId, "cover", profile.coverMediaKey);
   const localOrganization: OrganizationRecord = { ...current, profile, updatedAt: nowIso() };
-  cacheOrganization(userId, localOrganization);
+  if (current.source === "cloud" && options.requireCloud && (!userId || getAccountScopeId() !== userId)) throw new Error("Connexion du compte actif requise.");
+  if (current.source !== "cloud" || !options.requireCloud) cacheOrganization(userId, localOrganization, current.source === "local");
 
   if (userId && current.source === "cloud") {
     try {
@@ -860,9 +911,12 @@ export async function updateOrganizationProfile(
       if (row && typeof row === "object") {
         const organization = parseOrganizationRow(row, "cloud");
         cacheOrganization(userId, organization);
+        markOrganizationMutation(userId);
         return { organization, cloudAvailable: true };
       }
+      throw new Error("Réponse de mise à jour invalide.");
     } catch (error) {
+      if (options.requireCloud) throw new Error(rpcMessage(error, "Enregistrement cloud impossible."));
       warnOrganizationCloudError("cloud profile update unavailable, keeping local metadata", error);
       return {
         organization: localOrganization,
@@ -1605,7 +1659,7 @@ function rpcMessage(error: any, fallback: string): string {
     PROPOSAL_NOT_FOUND: "Proposition d’adhésion introuvable.",
     OWNER_APPROVAL_REQUIRED: "Seul le créateur de l’organisation peut valider cette proposition.",
     OWNER_MUST_TRANSFER: "Le créateur doit transférer la propriété de l’organisation avant de pouvoir la quitter.",
-    OWNER_ONLY: "Seul le propriétaire actuel peut transférer la propriété de l’organisation.",
+    OWNER_ONLY: "Cette action est réservée au propriétaire actuel de l’organisation.",
     OWNER_TRANSFER_TARGET_ACTIVE_REQUIRED: "Le nouveau propriétaire doit être un membre MSS actif de l’organisation.",
     OWNER_TRANSFER_SELF: "Choisis un autre membre pour transférer la propriété.",
     LOCAL_PROFILE_REQUIRED: "Profil local invalide.",

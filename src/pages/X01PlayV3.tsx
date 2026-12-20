@@ -29,6 +29,7 @@ import BackDot from "../components/BackDot";
 import CameraAssistedOverlay from "../components/CameraAssistedOverlay";
 import { DuelHeaderCompact } from "../components/DuelHeaderCompact";
 import { X01MatchScoreboard } from "../components/X01MatchScoreboard";
+import { projectX01MatchBoard } from "../lib/x01v3/x01MatchScoreboard";
 import { TeamsHeaderCompact } from "../components/TeamsHeaderCompact";
 import X01LegOverlayV3 from "../lib/x01v3/x01LegOverlayV3";
 import { extAdaptCheckoutSuggestion, type X01OutModeV3 } from "../lib/x01v3/x01CheckoutV3";
@@ -6125,13 +6126,47 @@ try {
     />
   );
 
-  // Partie rapide MULTI / ÉQUIPES : même carte joueur/équipe active que X01 Arcade.
+  // The same live scoreboard is used by Arcade and Quick Party, for
+  // two individual players OR two teams (including four-player doubles).
+  const matchBoard = projectX01MatchBoard({
+    isTeamsMode,
+    players: players.map(p => ({ id: p.id, name: p.name || "—", avatarUrl: profileById[p.id]?.avatarDataUrl })),
+    teams: teamsView,
+    scores,
+    setsWon: state.setsWon,
+    legsWon: state.legsWon,
+    teamSetsWon: state.teamSetsWon,
+    teamLegsWon: state.teamLegsWon,
+    startScore: config.startScore,
+    activePlayerId,
+    playing: state.status === "playing",
+  });
+  const showDuelMatchBoard = matchBoard.rows.length === 2;
+  const duelShowSets = matchFormatUnitForUi === "sets" && (setsTarget > 1 || legsTarget > 1);
+  const duelFormatTarget = duelShowSets ? setsTarget : legsTarget;
+  const duelFormatLabel = `${isFirstToUi ? "FT" : "BO"}${duelFormatTarget} ${duelShowSets ? "SETS" : "LEGS"}`;
+  const matchBoardElement = showDuelMatchBoard ? (
+    <X01MatchScoreboard rows={matchBoard.rows} teams={isTeamsMode} activeRowId={matchBoard.activeRowId}
+      activePlayerId={activePlayerId} showSets={duelShowSets} lang={lang} />
+  ) : undefined;
+  const matchBoardHeading = showDuelMatchBoard ? (
+    <div className="x01-duel-heading">
+      <strong>X01 {isTeamsMode ? "TEAMS" : "DUO"}</strong>
+      <small>{config.startScore} · {outMode === "double" ? "DO" : outMode === "master" ? "MO" : "SO"} · {duelFormatLabel}</small>
+      <small className={tieLabel ? "x01-duel-tie" : undefined}>
+        {tieLabel ? `${tieLabel} · ` : duelShowSets ? `SET ${state.currentSet ?? 1} · ` : ""}LEG {state.currentLeg ?? 1}
+      </small>
+    </div>
+  ) : null;
+
+  // Partie rapide DUO / MULTI / ÉQUIPES : même carte joueur/équipe active que X01 Arcade.
   // La liste des participants ci-dessous porte les scores individuels ; aucune
   // mosaïque de scores imbriquée dans la carte de score principale.
-  const quickUsesArcadeHeader = isQuickParty && (isTeamsMode || players.length > 2);
+  const quickUsesArcadeHeader = isQuickParty && (showDuelMatchBoard || isTeamsMode || players.length > 2);
   const quickArcadeActiveHeader = quickUsesArcadeHeader ? (
     isTeamsMode && activeTeam ? (
       <TeamHeaderBlock
+        compactMatch={showDuelMatchBoard}
         teamColor={activeTeam.color}
         teamId={activeTeam.id}
         teamName={activeTeam.name}
@@ -6154,6 +6189,7 @@ try {
       />
     ) : (
       <HeaderBlock
+        compactDuel={showDuelMatchBoard}
         currentPlayer={activePlayer}
         currentAvatar={activePlayer ? profileById[activePlayer.id]?.avatarDataUrl ?? null : null}
         currentRemaining={currentScore}
@@ -6173,21 +6209,6 @@ try {
       />
     )
   ) : null;
-
-  // Standard X01 DUO only: Quick Party and teams keep their dedicated layouts.
-  // Read committed scores, never the temporary darts-entry preview.
-  const showDuelMatchBoard = isDuel && !isTeamsMode && !isQuickParty;
-  const duelShowSets = matchFormatUnitForUi === "sets" && (setsTarget > 1 || legsTarget > 1);
-  const duelFormatTarget = duelShowSets ? setsTarget : legsTarget;
-  const duelFormatLabel = `${isFirstToUi ? "FT" : "BO"}${duelFormatTarget} ${duelShowSets ? "SETS" : "LEGS"}`;
-  const duelRows = showDuelMatchBoard ? players.map((player) => ({
-    id: player.id,
-    name: player.name || "—",
-    avatarUrl: profileById[player.id]?.avatarDataUrl,
-    sets: state.setsWon?.[player.id] ?? 0,
-    legs: state.legsWon?.[player.id] ?? 0,
-    remaining: scores[player.id] ?? config.startScore,
-  })) : [];
 
   if (resumeFailure) return (
     <div role="alert" style={{ padding: 20 }}>
@@ -6240,7 +6261,7 @@ try {
               <BackDot onClick={handleQuit} size={34} color={quickLandscapeAccent} glow={`${quickLandscapeAccent}88`} />
             </div>
             <div className="x01ql-head__center">
-              {useSetsUi ? (
+              {showDuelMatchBoard ? matchBoardHeading : useSetsUi ? (
                 isTeamsMode && teamsView && (teamsView as any[]).length >= 2 ? (
                   (teamsView as any[]).length === 2 ? (
                     <DuelHeaderCompact
@@ -6268,7 +6289,7 @@ try {
             </div>
             <div className="x01ql-head__right">
               {clockBadge}
-              {useSetsUi ? (
+              {!showDuelMatchBoard && useSetsUi ? (
                 <SetLegChip tieLabel={tieLabel}
                   currentSet={(state as any).currentSet ?? 1}
                   currentLegInSet={(state as any).currentLeg ?? 1}
@@ -6287,8 +6308,8 @@ try {
 
           <main className="x01ql-stage">
             <section className="x01ql-left">
-              <div className="x01ql-score">
-                {quickUsesArcadeHeader ? quickArcadeActiveHeader : <QuickPartyScoreboard
+              <div className={showDuelMatchBoard ? "x01ql-score x01ql-match-score" : "x01ql-score"}>
+                {showDuelMatchBoard ? <>{matchBoardElement}<div className="x01ql-active-scroll">{quickArcadeActiveHeader}</div></> : quickUsesArcadeHeader ? quickArcadeActiveHeader : <QuickPartyScoreboard
                   players={players}
                   teams={teamsView}
                   scores={scores}
@@ -6384,15 +6405,7 @@ try {
             </button>
           </div>
         )}
-        headerCenter={showDuelMatchBoard ? (
-          <div className="x01-duel-heading">
-            <strong>X01 DUO</strong>
-            <small>{config.startScore} · {outMode === "double" ? "DO" : outMode === "master" ? "MO" : "SO"} · {duelFormatLabel}</small>
-            <small className={tieLabel ? "x01-duel-tie" : undefined}>
-              {tieLabel ? `${tieLabel} · ` : duelShowSets ? `SET ${state.currentSet ?? 1} · ` : ""}LEG {state.currentLeg ?? 1}
-            </small>
-          </div>
-        ) : isGameplayLandscape && !showFullX01TickerHeader && useSetsUi ? (
+        headerCenter={showDuelMatchBoard ? matchBoardHeading : isGameplayLandscape && !showFullX01TickerHeader && useSetsUi ? (
           <div style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", minWidth: 0 }}>
             {isTeamsMode && teamsView && (teamsView as any[]).length >= 2 ? (
               (teamsView as any[]).length === 2 ? (
@@ -6480,9 +6493,7 @@ try {
             </div>
           </div>
         ) : null}
-        matchScoreboard={showDuelMatchBoard ? (
-          <X01MatchScoreboard rows={duelRows} activePlayerId={state.status === "playing" ? activePlayerId : null} showSets={duelShowSets} lang={lang} />
-        ) : undefined}
+        matchScoreboard={matchBoardElement}
         activeProfileHeader={
           <div style={{ maxWidth: CONTENT_MAX, margin: "0 auto" }}>
             {clockBadge&&<div style={{display:"flex",justifyContent:"center",marginBottom:3}}>{clockBadge}</div>}
@@ -6507,6 +6518,7 @@ try {
               />
             ) : isTeamsMode && activeTeam ? (
               <TeamHeaderBlock
+                compactMatch={showDuelMatchBoard}
                 teamColor={activeTeam.color}
                 teamId={activeTeam.id}
                 teamName={activeTeam.name}
@@ -7608,6 +7620,7 @@ function HeaderBlock(props: HeaderBlockProps) {
 
 
 function TeamHeaderBlock(props: {
+  compactMatch?: boolean;
   teamColor?: string;
   teamId: string;
   teamName: string;
@@ -7631,6 +7644,7 @@ function TeamHeaderBlock(props: {
   showThrowCounter?: boolean;
   configuredScoreInputMethod?: string;
 }) {
+  const compactMatch = props.compactMatch === true;
   const isVisitScoreMode = props.configuredScoreInputMethod === "visit_score";
 
   // =====================================================
@@ -7795,11 +7809,11 @@ function TeamHeaderBlock(props: {
           }}
         >
           {/* Medaillons superposés */}
-          <div style={{ position: "relative", width: "min(112px, 100%)", height: 96, maxWidth: "100%" }}>
+          <div style={{ position: "relative", width: "min(112px, 100%)", height: compactMatch ? 65 : 96, maxWidth: "100%" }}>
             {teamPlayers.slice(0, 4).map((p, i) => {
               const isActive = p.id === activePlayerId;
               const dense = teamPlayers.length >= 3;
-              const size = dense ? (isActive ? 74 : 66) : (isActive ? 86 : 76);
+              const size = compactMatch ? (isActive ? 56 : 49) : dense ? (isActive ? 74 : 66) : (isActive ? 86 : 76);
               const left = dense ? 2 + i * 10 : 8 + i * 14;
               const top = isActive ? 4 : 10;
               const z = isActive ? 50 : 10 + i;
@@ -7932,7 +7946,7 @@ function TeamHeaderBlock(props: {
         >
           <div
             style={{
-              fontSize: "clamp(40px, 15.5vw, 64px)",
+              fontSize: compactMatch ? "clamp(32px, 7dvh, 56px)" : "clamp(40px, 15.5vw, 64px)",
               fontWeight: 900,
               color,
               textShadow: "0 4px 18px rgba(0,0,0,.35)",
@@ -8043,8 +8057,8 @@ function TeamHeaderBlock(props: {
             </div>
           ) : null}
 
-          {/* Mini ranking (inchangé) */}
-          <div
+          {/* Full ranking remains available from game tools. */}
+          {!compactMatch ? <div
             style={{
               ...miniCard,
               alignSelf: "center",
@@ -8070,7 +8084,7 @@ function TeamHeaderBlock(props: {
                 </div>
               ))}
             </div>
-          </div>
+          </div> : null}
         </div>
       </div>
     </div>

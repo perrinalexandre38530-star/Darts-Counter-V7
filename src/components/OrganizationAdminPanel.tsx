@@ -3,6 +3,7 @@ import { useTheme } from "../contexts/ThemeContext";
 import { useLang } from "../contexts/LangContext";
 import { pickLegacyLocalizedText } from "../i18n/legacyLocalizedText";
 import {
+  deleteOrganization,
   organizationPlanLabel,
   organizationRoleLabel,
   rotateOrganizationJoinCode,
@@ -24,12 +25,14 @@ export default function OrganizationAdminPanel({
   go,
   onOpenProfile,
   onChanged,
+  onDeleted,
 }: {
   organization: OrganizationRecord;
   userId: string | null;
   go?: (tab: any, params?: any) => void;
   onOpenProfile?: () => void;
   onChanged?: () => void;
+  onDeleted?: () => void | Promise<void>;
 }) {
   const { theme } = useTheme();
   const { lang } = useLang();
@@ -67,6 +70,22 @@ export default function OrganizationAdminPanel({
       onChanged?.();
     } catch (e: any) { setError(String(e?.message || "Impossible de générer un nouveau code.")); }
     finally { setBusy(""); }
+  }
+
+  async function removeOrganization() {
+    if (busy || organization.role !== "owner") return;
+    if (!window.confirm(L(
+      `Supprimer définitivement « ${organization.name} » ? Ses membres, équipes, compétitions et autres données collectives seront supprimés. Les profils et historiques personnels ne sont pas ciblés. Cette action est irréversible.`,
+      `Permanently delete "${organization.name}" and its collective data? Personal profiles and histories are not targeted. This cannot be undone.`,
+      `¿Eliminar definitivamente "${organization.name}" y sus datos colectivos? No se eliminarán los perfiles ni historiales personales. Esta acción es irreversible.`
+    ))) return;
+    setBusy("delete"); setError(""); setNotice("");
+    try {
+      await deleteOrganization(userId, organization.id);
+      await onDeleted?.();
+    } catch (e: any) {
+      setError(String(e?.message || L("Suppression impossible.", "Deletion failed.", "No se pudo eliminar.")));
+    } finally { setBusy(""); }
   }
 
   function exportConfiguration() {
@@ -150,6 +169,11 @@ export default function OrganizationAdminPanel({
       ].map((line,index) => <div key={index} style={{ display: "grid", gridTemplateColumns: "7px minmax(0,1fr)", gap: 7, color: theme.textSoft, fontSize: 9, lineHeight: 1.4 }}><span style={{ width: 5, height: 5, borderRadius: 999, background: theme.primary, marginTop: 4 }}/><span>{line}</span></div>)}</div>
     </div>
 
+    {organization.role === "owner" ? <div style={{ ...card, borderColor: "rgba(255,90,90,.5)", display: "grid", gap: 8 }}>
+      <div style={{ color: "#ffaaaa", fontSize: 10, fontWeight: 950 }}>{L("SUPPRESSION DE L’ORGANISATION", "DELETE ORGANIZATION", "ELIMINAR ORGANIZACIÓN")}</div>
+      <div style={{ color: theme.textSoft, fontSize: 9 }}>{L("Supprime définitivement cette structure et ses données collectives. Réservé au propriétaire.", "Permanently deletes this organization and its collective data. Owner only.", "Elimina esta organización y sus datos colectivos de forma permanente. Solo el propietario.")}</div>
+      <button type="button" disabled={!!busy} onClick={() => void removeOrganization()} style={{ ...button, color: "#ffaaaa", borderColor: "rgba(255,90,90,.5)", background: "rgba(255,50,50,.09)" }}>{busy === "delete" ? L("SUPPRESSION…", "DELETING…", "ELIMINANDO…") : L("SUPPRIMER L’ORGANISATION", "DELETE ORGANIZATION", "ELIMINAR ORGANIZACIÓN")}</button>
+    </div> : null}
     {!canManage ? <div style={{ ...card, color: theme.textSoft, fontSize: 9.2 }}>{L("Cette page est en lecture seule pour ton rôle. Les réglages sont réservés au propriétaire et aux administrateurs.", "This page is read-only for your role. Settings are reserved for the owner and administrators.", "Esta página es de solo lectura para tu rol. Los ajustes están reservados al propietario y administradores.")}</div> : null}
   </div>;
 }

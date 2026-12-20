@@ -353,13 +353,13 @@ export default function OrganizationsPage({ go, params }: Props) {
     const coverKey = String(active.profile.coverMediaKey || organizationCoverMediaKey(active.id)).trim();
 
     if (logoRemote) setActiveLogo(logoRemote);
-    if (logoKey) {
-      void resolveUserMediaFallback(logoKey, logoRemote, { kind: "club_logo", allowR2: true }).then((url) => { if (!cancelled) setActiveLogo(url || logoRemote); });
+    if (logoKey && !logoRemote) {
+      void resolveUserMediaFallback(logoKey, logoRemote, { kind: "club_logo", allowR2: true }).then((url) => { if (!cancelled) setActiveLogo(url || logoRemote); }).catch(() => undefined);
     }
 
     if (coverRemote) setActiveCover(coverRemote);
-    if (coverKey) {
-      void resolveUserMediaFallback(coverKey, coverRemote, { kind: "club_cover", allowR2: true }).then((url) => { if (!cancelled) setActiveCover(url || coverRemote); });
+    if (coverKey && !coverRemote) {
+      void resolveUserMediaFallback(coverKey, coverRemote, { kind: "club_cover", allowR2: true }).then((url) => { if (!cancelled) setActiveCover(url || coverRemote); }).catch(() => undefined);
     }
     return () => { cancelled = true; };
   }, [active?.id, active?.profile.logoMediaKey, active?.profile.coverMediaKey, active?.profile.logoUrl, active?.profile.coverUrl]);
@@ -1026,7 +1026,7 @@ export default function OrganizationsPage({ go, params }: Props) {
     if (!active) return renderEntry();
     if (view === "home") return renderHome();
     if (view === "more") return renderMore();
-    if (view === "profile") return <div style={{ display: "grid", gap: 10 }}>{sectionHeader(L("FICHE ORGANISME", "ORGANIZATION PROFILE", "FICHA DE LA ORGANIZACIÓN"), active.name)}<OrganizationProfilePanel organization={active} userId={userId} logoUrl={activeLogo} coverUrl={activeCover} onChanged={async () => { await load(); }} /></div>;
+    if (view === "profile") return <div style={{ display: "grid", gap: 10 }}>{sectionHeader(L("FICHE ORGANISME", "ORGANIZATION PROFILE", "FICHA DE LA ORGANIZACIÓN"), active.name)}<OrganizationProfilePanel key={active.id} organization={active} userId={userId} logoUrl={activeLogo} coverUrl={activeCover} onChanged={async () => { await load(); }} /></div>;
     if (view === "members") return <OrganizationMembersPanel organization={active} groups={localGroups} userId={userId} onChanged={() => void load()} />;
     if (view === "groups") return <OrganizationTeamsPanel organization={active} userId={userId} initialGroups={localGroups} onChanged={async () => { setRefreshTick((value) => value + 1); await load(); }} />;
     if (view === "competitions") return <OrganizationCompetitionsPanel organization={active} userId={userId} initialGroups={localGroups} go={go} />;
@@ -1054,7 +1054,7 @@ export default function OrganizationsPage({ go, params }: Props) {
         },
       }}
     />;
-    if (view === "admin") return <div style={{ display: "grid", gap: 10 }}>{sectionHeader(L("ADMINISTRATION", "ADMINISTRATION", "ADMINISTRACIÓN"), active.name)}<OrganizationAdminPanel organization={active} userId={userId} go={go} onOpenProfile={() => navigateView("profile")} onChanged={async () => { await load(); }} /></div>;
+    if (view === "admin") return <div style={{ display: "grid", gap: 10 }}>{sectionHeader(L("ADMINISTRATION", "ADMINISTRATION", "ADMINISTRACIÓN"), active.name)}<OrganizationAdminPanel key={active.id} organization={active} userId={userId} go={go} onOpenProfile={() => navigateView("profile")} onChanged={async () => { await load(); }} onDeleted={async () => { setOrganizations(rows => rows.filter(row => row.id !== active.id)); setActiveId(null); setView("home"); await load(); if (workspaceMode) go?.("home", { workspaceKind: "personal" }); }} /></div>;
     if (view === "offers") return <div style={{ display: "grid", gap: 10 }}>{sectionHeader(L("OFFRES MULTISPORTS SCORING", "MULTISPORTS SCORING PLANS", "PLANES MULTISPORTS SCORING"), active.name)}<OrganizationPlansPanel organization={active} userId={userId} onChanged={async () => { await load(); }} /></div>;
 
     return renderHome();

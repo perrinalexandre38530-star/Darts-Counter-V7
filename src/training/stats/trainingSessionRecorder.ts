@@ -5,6 +5,15 @@ import {
 } from "./trainingStatsHub";
 import { History } from "../../lib/history";
 import { buildDartsTelemetry, normalizeDart } from "../../lib/dartsTelemetry";
+import { exactSegment } from "../../lib/perfectSegments";
+
+function normalizeRecordedTrainingDart(raw: any) {
+  const dart=normalizeDart(raw);
+  if(!dart)return null;
+  // Preserve the existing canonical stats representation, but do not turn
+  // aggregate, inferred or unlabelled input into proof of a perfect segment.
+  return exactSegment(raw)===null?{...dart,meta:{...dart.meta,perfectEvidenceUnknown:true}}:dart;
+}
 
 export type TrainingVisitLogRow = {
   id?: string;
@@ -33,7 +42,7 @@ export function appendTrainingVisit(
 ): TrainingVisitLogRow | null {
   if (!Array.isArray(target)) return null;
   const darts = (Array.isArray(rawDarts) ? rawDarts : [])
-    .map((dart) => normalizeDart(dart))
+    .map((dart) => normalizeRecordedTrainingDart(dart))
     .filter(Boolean)
     .map((dart) => ({ ...dart }));
   if (!darts.length) return null;
@@ -69,7 +78,7 @@ function normalizeTrainingVisitHistory(
         ? [raw.dart]
         : [];
       const darts = rawDarts
-        .map((dart: any) => normalizeDart(dart))
+        .map((dart: any) => normalizeRecordedTrainingDart(dart))
         .filter(Boolean)
         .map((dart: any) => ({ ...dart }));
       if (!darts.length) return null;
