@@ -1,7 +1,8 @@
+import './register-typescript-relative-imports.mjs';
 import assert from "node:assert/strict";
-import {deriveRace,emptyRace,commitRaceVisit,commitRaceTotal,undoRace,botRaceDarts,validDart} from "../src/lib/scoreRace/jdcEngine.ts";
-import {assignJdcTeams,jdcFormatValid,jdcTeamsValid,jdcVisitScore,jdcObjectiveForDart,JDC_TOTAL_VISITS,JDC_MAX_SCORE} from "../src/lib/scoreRace/jdc.ts";
-import {encodeCompactMatch,decodeCompactMatch} from "../src/lib/matchCompactCodec.ts";
+const {deriveRace,emptyRace,commitRaceVisit,commitRaceTotal,undoRace,botRaceDarts,validDart} = await import("../src/lib/scoreRace/jdcEngine.ts");
+const {assignJdcTeams,jdcFormatValid,jdcTeamsValid,jdcVisitScore,jdcObjectiveForDart,JDC_TOTAL_VISITS,JDC_MAX_SCORE} = await import("../src/lib/scoreRace/jdc.ts");
+const {encodeCompactMatch,decodeCompactMatch} = await import("../src/lib/matchCompactCodec.ts");
 const base=[{id:"a",name:"A"},{id:"b",name:"B"},{id:"c",name:"C"},{id:"d",name:"D"}];
 const miss=Array.from({length:3},()=>({v:0,mult:1}));
 function ideal(visit){return Array.from({length:3},(_,i)=>{const o=jdcObjectiveForDart(visit*3+i);return o.hit==="bull"?{v:25,mult:2}:o.hit==="double"?{v:o.sector,mult:2}:{v:o.sector,mult:i+1};});}

@@ -3262,7 +3262,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
 
   // Bull composition selects four individuals; no provisional manual assignments required.
   const bullPoolMode = participantMode==="teams" && teamFormatCount===2 && teamFormatSize===2 && doublesSetup.doublesFormation!=="configured";
-  const bullPoolIds = selectedIds.filter(id=>humanProfiles.some(p=>p.id===id));
+  const bullPoolIds = selectedIds.filter((id: string)=>humanProfiles.some((p: {id: string})=>p.id===id));
   // ---- conditions pour pouvoir démarrer ----
   const canStart = React.useMemo(() => {
     if (bullPoolMode) return bullPoolIds.length===4 && new Set(bullPoolIds).size===4;
@@ -4341,7 +4341,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
             </div>
           </article>)}
         </div> : <div style={{ textAlign: "center", fontSize: 12, color: "#9ca5bb", padding: 13 }}>Choisis les équipes avec les icônes ci-dessus.</div>}
-      </div> : <SelectedParticipantsCompactBlock items={bullPoolMode?selectedParticipantProfiles.filter(entry=>bullPoolIds.includes(entry.id)):selectedParticipantProfiles} accent={primary} onRemove={togglePlayer}
+      </div> : <SelectedParticipantsCompactBlock items={bullPoolMode?selectedParticipantProfiles.filter((entry: {id: string})=>bullPoolIds.includes(entry.id)):selectedParticipantProfiles} accent={primary} onRemove={togglePlayer}
         playerDartSets={playerDartSets} onDartSetChange={handleChangePlayerDartSet} allProfiles={humanProfiles} />}
 
       {group && !bullPoolMode && premiumTeamsOpen && <div role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setPremiumTeamsOpen(false); }}
@@ -5079,7 +5079,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
                       </div>
                     )) : (
                       <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 6 }}>
-                        {(bullPoolMode?selectedParticipantProfiles.filter(entry=>bullPoolIds.includes(entry.id)):selectedParticipantProfiles).map((entry: any) => {
+                        {(bullPoolMode?selectedParticipantProfiles.filter((entry: {id: string})=>bullPoolIds.includes(entry.id)):selectedParticipantProfiles).map((entry: any) => {
                           const profile = entry?.profile || {};
                           const avatar = profile?.avatarDataUrl || profile?.avatarUrl || profile?.avatar || null;
                           const name = entry?.name || profile?.name || "Joueur";
@@ -5104,7 +5104,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
                     <MssConfigFact label="Participants" value={guidedSelectionLabel} />
                     <MssConfigFact label="Score" value={`${startScore} · ${inMode.toUpperCase()} IN · ${outMode.toUpperCase()} OUT`} />
                     <MssConfigFact label="Format" value={formatSummaryLabel(matchVictoryMode, setVictoryTarget, setsToWin, legVictoryMode, legVictoryTarget, legsPerSet) + (tieBreakAvailable && tieBreak ? " · Mort subite" : "") + timedRulesLabel(timedRules)} />
-                    <MssConfigFact label="Ordre" value={isDoublesUI?doublesStartLabel(doublesSetup.doublesStartMode):{ alternate: "Alterné", random: "Aléatoire", manual: "Manuel", bull: "Bull" }[serveMode]} />
+                    <MssConfigFact label="Ordre" value={isDoublesUI?doublesStartLabel(doublesSetup.doublesStartMode):{ alternate: "Alterné", random: "Aléatoire", manual: "Manuel", bull: "Bull" }[serveMode as ServiceModeV3]} />
                     {isDoublesUI && <><MssConfigFact label="Composition" value={doublesFormationLabel(doublesSetup.doublesFormation)}/><MssConfigFact label="Ouvreurs" value={doublesLeaderLabel(doublesSetup.doublesLeaderMode)}/></>}
                     <MssConfigFact label="Voix" value={selectedVoiceOption?.label || "Défaut"} />
                   </div>

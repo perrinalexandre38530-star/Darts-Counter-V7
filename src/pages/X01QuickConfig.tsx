@@ -371,7 +371,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
               <MssConfigFact label="Entrée" value={`${inMode==='double'?'Double':'Simple'} IN`}/>
               <MssConfigFact label="Sortie" value={`${outMode==='double'?'Double':'Simple'} OUT`}/>
               <MssConfigFact label="Format" value={formatSummary+(tieBreakAvailable&&tieBreak?" · Mort subite":"")+timedRulesLabel(timedRules)}/>
-              <MssConfigFact label="Départ" value={mode==="teams"?doublesStartLabel(doublesSetup.doublesStartMode):({random:'Aléatoire',alternate:'Alterné',manual:'Manuel',bull:'Bull'} as const)[serveMode]}/>
+              <MssConfigFact label="Départ" value={mode==="teams"?doublesStartLabel(doublesSetup.doublesStartMode):({random:'Aléatoire',alternate:'Alterné',manual:'Manuel',bull:'Bull'} as const)[serveMode as 'random' | 'alternate' | 'manual' | 'bull']}/>
               {mode==="teams" && <><MssConfigFact label="Composition" value={doublesFormationLabel(doublesSetup.doublesFormation)}/><MssConfigFact label="Ouvreurs" value={doublesLeaderLabel(doublesSetup.doublesLeaderMode)}/></>}
               <MssConfigFact label="Saisie" value="Score volée"/>
             </div>

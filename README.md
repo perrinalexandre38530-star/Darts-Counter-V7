@@ -191,8 +191,8 @@ Official website:
 
 ## Current release
 
-Version de référence : **1.0.0-rc18**  
-Code Google Play : **19**  
+Version de référence : **1.0.0-rc20**  
+Code Google Play : **21**  
 Package Android : `com.multisportsscoring.app`
 
 La source unique de version est :

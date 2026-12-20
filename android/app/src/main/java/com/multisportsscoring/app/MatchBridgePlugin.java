@@ -8,8 +8,6 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
-import android.os.Build;
-import android.media.projection.MediaProjectionManager;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -35,7 +33,6 @@ import org.json.JSONArray;
 @CapacitorPlugin(name = "MatchBridge")
 public class MatchBridgePlugin extends Plugin {
     private static final int MAX_BYTES = 12 * 1024 * 1024;
-    private long consentGeneration;
     private final AtomicBoolean busy = new AtomicBoolean(false);
 
     @PluginMethod
@@ -117,63 +114,28 @@ public class MatchBridgePlugin extends Plugin {
     }
     private static int strictInt(Object n){if(!(n instanceof Number)||((Number)n).doubleValue()!=((Number)n).intValue())throw new IllegalArgumentException();return ((Number)n).intValue();}
 
+    // RC20: automatic screen capture intentionally unavailable; manual OCR remains enabled.
     @PluginMethod
     public void startAutoCapture(PluginCall call) {
-        getActivity().runOnUiThread(() -> {
-            if (Build.VERSION.SDK_INT < 34) { call.reject("Capture pilote disponible à partir d’Android 14."); return; }
-            if (MatchBridgeCaptureService.isBusy() || !busy.compareAndSet(false,true)) { call.reject("Une capture est déjà en cours."); return; }
-            if (!MatchBridgeCaptureService.notificationsEnabled(getContext())) { busy.set(false);call.reject("Active les notifications MSS et le canal MSS BRIDGE dans les réglages Android.");return; }
-            try {
-                JSObject calibration=call.getObject("calibration");
-                MatchBridgeCalibration checked=calibration==null?null:readCalibration(calibration.toString());
-                JSObject relay=call.getObject("relay");
-                if(relay!=null)new MatchBridgeAutoRelay(relay.toString(),checked);
-                MediaProjectionManager manager = getContext().getSystemService(MediaProjectionManager.class);
-                call.getData().put("_captureGeneration",++consentGeneration);
-                startActivityForResult(call,manager.createScreenCaptureIntent(),"autoConsent");
-            } catch (Exception e) { busy.set(false);call.reject("Autorisation de capture indisponible."); }
-        });
-    }
-
-    @ActivityCallback
-    private void autoConsent(PluginCall call, ActivityResult result) {
-        busy.set(false);
-        if(call==null)return;
-        JSObject out=new JSObject();
-        if(call.getData().optLong("_captureGeneration",-1)!=consentGeneration||result==null||result.getResultCode()!=Activity.RESULT_OK||result.getData()==null){out.put("cancelled",true);call.resolve(out);return;}
-        try {
-            if(MatchBridgeCaptureService.isBusy())throw new IllegalStateException();
-            MatchBridgeCaptureService.clearSnapshot();MatchBridgeCaptureService.starting=true;MatchBridgeCaptureService.status="starting";
-            Intent service=new Intent(getContext(),MatchBridgeCaptureService.class).putExtra("result",result.getResultCode()).putExtra("consent",result.getData());
-            JSObject calibration=call.getObject("calibration");
-            if(calibration!=null){readCalibration(calibration.toString());service.putExtra("calibration",calibration.toString());}
-            JSObject relay=call.getObject("relay");
-            if(relay!=null){
-                new MatchBridgeAutoRelay(relay.toString(),calibration==null?null:readCalibration(calibration.toString()));
-                service.putExtra("relay",relay.toString());
-            }
-            MatchBridgeCaptureService.relayStatus=relay==null?"":"waiting";MatchBridgeCaptureService.relayPublished=0;MatchBridgeCaptureService.relayScore="";
-            getContext().startForegroundService(service);
-            out.put("cancelled",false);call.resolve(out);
-        }catch(Exception e){MatchBridgeCaptureService.starting=false;MatchBridgeCaptureService.status="error";if(!MatchBridgeCaptureService.relayStatus.isEmpty())MatchBridgeCaptureService.relayStatus="error";call.reject("Démarrage de capture impossible.");}
+        call.reject("Capture automatique temporairement indisponible. Utilise une image locale.");
     }
 
     @PluginMethod
     public void autoCaptureStatus(PluginCall call) {
-        getActivity().runOnUiThread(()->{
-            JSObject out=new JSObject();out.put("supported",Build.VERSION.SDK_INT>=34);out.put("active",MatchBridgeCaptureService.running||MatchBridgeCaptureService.starting);
-            out.put("autoRelaySupported",Build.VERSION.SDK_INT>=34);out.put("relayStatus",MatchBridgeCaptureService.relayStatus);out.put("published",MatchBridgeCaptureService.relayPublished);out.put("relayScore",MatchBridgeCaptureService.relayScore);
-            out.put("status",MatchBridgeCaptureService.status);out.put("ready",MatchBridgeCaptureService.hasSnapshot());call.resolve(out);
-        });
+        JSObject out = new JSObject();
+        out.put("supported", false);
+        out.put("active", false);
+        out.put("autoRelaySupported", false);
+        out.put("status", "disabled");
+        out.put("ready", false);
+        call.resolve(out);
     }
 
     @PluginMethod
     public void stopAutoCapture(PluginCall call) {
-        getActivity().runOnUiThread(()->{
-            consentGeneration++;
-            String rows=MatchBridgeCaptureService.stopSession(getContext(),Boolean.TRUE.equals(call.getBoolean("keep",false)));
-            JSObject out=new JSObject();out.put("text",rows==null?"":rows);call.resolve(out);
-        });
+        JSObject out = new JSObject();
+        out.put("text", "");
+        call.resolve(out);
     }
 
     /** Explicit guest relay actions only. No raw image/OCR text, no redirects, no token persistence. */

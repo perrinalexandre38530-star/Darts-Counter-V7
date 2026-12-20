@@ -9064,7 +9064,8 @@ const globalModeDashboard = React.useMemo<ModeDashboardCard[]>(() => {
       if (shanghaiDone) a.shanghais = Number(a.shanghais || 0) + 1;
     }
     if (mode === "golf") {
-      a.holes = Number(a.holes || 0) + (n(r?.payload?.stats?.global?.holes) || n(r?.payload?.global?.holes) || n(r?.summary?.holes) || n(r?.game?.holes));
+      const legacyGame: unknown = r?.game;
+      a.holes = Number(a.holes || 0) + (n(r?.payload?.stats?.global?.holes) || n(r?.payload?.global?.holes) || n(r?.summary?.holes) || n(typeof legacyGame === 'object' && legacyGame !== null && 'holes' in legacyGame ? legacyGame.holes : undefined));
       // Compat ancien stockage : hit1/hit2/hit3 restent lus, mais ne sont plus affichés comme P1/P2/P3.
       a.p1 = Number(a.p1 || 0) + (n(stats?.p1) || n(summaryRankingPlayer?.p1) || n(modeStatsPlayer?.special?.p1) || n(golfPlayerStats?.hit1));
       a.p2 = Number(a.p2 || 0) + (n(stats?.p2) || n(summaryRankingPlayer?.p2) || n(modeStatsPlayer?.special?.p2) || n(golfPlayerStats?.hit2));

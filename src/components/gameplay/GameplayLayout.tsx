@@ -124,6 +124,8 @@ type Props = {
   /** Contenus (slots) */
   headerScoreboard?: React.ReactNode; // fallback sous le header si headerCenter n'est pas utilisé
   activeProfileHeader?: React.ReactNode;
+  /** Optional fixed scoreboard immediately above the active player (phone and tablet). */
+  matchScoreboard?: React.ReactNode;
   volleyInputDisplay?: React.ReactNode;
   inputModes?: React.ReactNode;
 
@@ -162,6 +164,7 @@ export default function GameplayLayout({
   infoDotSize = 36,
   headerScoreboard,
   activeProfileHeader,
+  matchScoreboard,
   playersPanelTitle = "Joueurs",
   playersPanel,
   playersRowRight,
@@ -324,7 +327,7 @@ export default function GameplayLayout({
   };
 
   return (
-    <div className={`msc-gameplay-layout${modeId ? ` msc-gameplay-layout--${modeId}` : ""}`} style={outerStyle}>
+    <div className={`msc-gameplay-layout${modeId ? ` msc-gameplay-layout--${modeId}` : ""}${matchScoreboard ? " x01-duel-layout" : ""}`} style={outerStyle}>
       <div className="msc-gameplay-shell" style={containerStyle}>
         {/* 1) HEADER SCOREBOARD + MENU & INFOS */}
         <div
@@ -455,7 +458,7 @@ export default function GameplayLayout({
               flex: 1,
               minHeight: 0,
               overflow: "hidden",
-              gap: 10,
+              gap: matchScoreboard ? 4 : 10,
             }}
           >
             {/*
@@ -465,6 +468,7 @@ export default function GameplayLayout({
               - Pas de double scale (ScoreInputHub gère déjà l'auto-fit interne).
             */}
 
+            {matchScoreboard ? <div className="msc-gameplay-match-board">{matchScoreboard}</div> : null}
             {/* Scroll zone (tout sauf la saisie) */}
             <div
               style={{
@@ -479,7 +483,7 @@ export default function GameplayLayout({
             >
               {/* 2) HEADER PROFIL ACTIF */}
               {activeProfileHeader ? (
-                <div className="card" style={{ padding: "10px 12px" }}>
+                <div className={matchScoreboard ? "card msc-gameplay-duel-active" : "card"} style={{ padding: "10px 12px" }}>
                   {activeProfileHeader}
                 </div>
               ) : null}
@@ -563,8 +567,9 @@ export default function GameplayLayout({
                   overflow: "hidden",
                 }}
               >
+                {matchScoreboard ? <div className="msc-gameplay-match-board">{matchScoreboard}</div> : null}
                 {activeProfileHeader ? (
-                  <div className="card" style={{ padding: "10px 12px" }}>
+                  <div className={matchScoreboard ? "card msc-gameplay-duel-active" : "card"} style={{ padding: "10px 12px" }}>
                     {activeProfileHeader}
                   </div>
                 ) : null}

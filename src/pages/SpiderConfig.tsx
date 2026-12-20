@@ -76,7 +76,7 @@ export default function SpiderConfig(props: any) {
     if (!humanProfiles.length) merged.set('spider-guest',{id:'spider-guest',name:'Joueur invité'});
     return merged;
   },[humanProfiles,bots]);
-  const selected: Array<{id:string;name:string;[key:string]:any}> = selectedIds.map(id=>pool.get(id)).filter(Boolean);
+  const selected: Array<{id:string;name:string;[key:string]:any}> = selectedIds.map((id: string)=>pool.get(id)).filter(Boolean);
   const selectedBotCount = selected.filter(isBot).length;
   const toggler = (id: string) => { setError(''); setSelectedIds(prev=> prev.includes(String(id)) ? prev.filter(p=>p!==String(id)) : prev.length>=8 ? prev : [...prev,String(id)]); };
   const teams: SpiderTeam[] = Array.from({length:teamsCount},(_,i)=>({id:`spider-team-${i+1}`,name:`${tr('Équipe','Team')} ${i+1}`,color:TEAM_COLORS[i%TEAM_COLORS.length]!,playerIds:selected.map(p=>String(p.id)).filter((id,idx)=>((assignments[id] ?? (idx%teamsCount))%teamsCount)===i)}));

@@ -1,3 +1,4 @@
+import './register-typescript-relative-imports.mjs';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';

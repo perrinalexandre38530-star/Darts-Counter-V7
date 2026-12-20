@@ -1,0 +1,2 @@
+# P4 — V74 / RC18 code 19
+Décompresser à la racine. Exécuter `node tools/migrate-academy-models-v71.mjs` AVANT `npm run typecheck`. Le script vérifie les empreintes des sept anciens modèles avant suppression. Les modèles `*Model.ts` et composants `.tsx` sont conservés. Ensuite `git add -A` pour enregistrer les suppressions, vérifier `git status --short` avant commit. Ne pas réintégrer les anciens modèles depuis un autre ZIP. Ne pas modifier la baseline ni le tsconfig. Compiler avec `npm run android:play:aab` uniquement si typecheck réussit.

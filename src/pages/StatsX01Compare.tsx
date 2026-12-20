@@ -1718,7 +1718,7 @@ function directOnlineSamplesFromFullHistory(rows: any[], targetProfile: Pick<Pro
 
 // ----------------- Composant principal -----------------
 
-const StatsX01Compare: React.FC<Props> = ({ store, profileId, compact, go, accountProfileId }) => {
+const StatsX01Compare = ({ store, profileId, compact, go, accountProfileId }: Props) => {
   const { theme } = useTheme();
   const { lang } = useLang();
 

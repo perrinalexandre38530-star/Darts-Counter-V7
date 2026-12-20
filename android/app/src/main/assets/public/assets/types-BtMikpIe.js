@@ -1,1 +1,0 @@
-const e="dc-score-input-method";function s(t,r){return t==="visit_score"?r?.allowVisitScore===!1?"keypad":"visit_score":t==="keypad"||t==="dartboard"||t==="presets"||t==="voice"?t:"keypad"}export{e as S,s};

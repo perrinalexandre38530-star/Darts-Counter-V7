@@ -929,7 +929,7 @@ export default function X01End({ go, params, store }: Props) {
       { label: "Legs gagnés · fl. confirmées", comparison: "none" as const, get: (m: PlayerMetrics) => tvValue(tv(m).exactWinningLegs) },
     ] : []),
   ];
-  const setNumbers = [...new Set(Object.values(tvStats.players).flatMap(p => Object.keys(p.first9BySet || {}).map(Number)))].sort((a,b)=>a-b);
+  const setNumbers = [...new Set(Object.values(tvStats.players as Record<string, X01TvPlayer>).flatMap(p => Object.keys(p.first9BySet || {}).map(Number)))].sort((a,b)=>a-b);
   const legNumbers = Array.from({length:tvStats.complete ? tvStats.legs : 0}, (_,i)=>i);
   const proMatchReport = savedProReport ?? recoveredPro?.report;
   const archiveDoubleStats: ReturnType<typeof buildArchivedDoubleStats> =
@@ -3233,7 +3233,7 @@ function Shell({
   header,
   legendSetNumbers,
 }: {
-  go: (t: string, p?: any) => void;
+  go: Props['go'];
   title?: string;
   children?: React.ReactNode;
   canResume?: boolean;
@@ -3484,10 +3484,10 @@ function MatchLegDetails({
     catch { return null; }
   }, [record, legSection]);
   const legPro = legProReplay && selectedLeg
-    ? legProReplay.model.legs.find(l=>l.set===selectedLeg.setNo && l.leg===selectedLeg.legInSet)
+    ? legProReplay.model.legs.find((l: import('../lib/x01FloatingStats').StatsLeg)=>l.set===selectedLeg.setNo && l.leg===selectedLeg.legInSet)
     : undefined;
   const legDoublePlayers = legPro && legProReplay && ["double","master"].includes(legProReplay.config.outMode)
-    ? players.map(p=>({id:p.id,name:p.name||"—",stats:summarizeDoubleAttempts(legPro.visits.filter(v=>v.playerId===p.id),legProReplay.config.outMode)}))
+    ? players.map(p=>({id:p.id,name:p.name||"—",stats:summarizeDoubleAttempts(legPro.visits.filter((v: import('../lib/x01FloatingStats').StatsVisit)=>v.playerId===p.id),legProReplay.config.outMode)}))
     : null;
 
   if (!breakdown.length) {
@@ -3571,7 +3571,7 @@ function MatchLegDetails({
   return (
     <>
       <div className="x01-end-leg-selectors">
-        <div className="x01-end-leg-selector sets"><span>SETS</span><div>{sets.map(set=><button type="button" key={set.setNo} aria-pressed={set.setNo===selectedSet?.setNo} onClick={()=>{setActiveSet(set.setNo);setActiveLegKey(set.legs[0]?.key||"");}}>{set.setNo}</button>)}</div></div>
+        <div className="x01-end-leg-selector sets"><span>SETS</span><div>{sets.map((set: {setNo: number; legs: LegBreakdown[]})=><button type="button" key={set.setNo} aria-pressed={set.setNo===selectedSet?.setNo} onClick={()=>{setActiveSet(set.setNo);setActiveLegKey(set.legs[0]?.key||"");}}>{set.setNo}</button>)}</div></div>
         <div className="x01-end-leg-selector legs"><div>{[...((selectedSet?.legs||[]))].reverse().map(leg=><button type="button" key={leg.key} aria-pressed={leg.key===selectedLeg?.key} onClick={()=>setActiveLegKey(leg.key)}>{leg.legInSet}</button>)}</div><span>LEGS</span></div>
       </div>
       <EndSectionNav active={legSection} available={["resume","score","volumes","power","impacts","doubles","checkout","evolution","radar","visits","rounds"]} onChange={setLegSection} />
@@ -4800,7 +4800,7 @@ function LegendDot({
 /* ================================
    Historique des volées
 ================================ */
-function dartToString(v: number, mult: 1 | 2 | 3) {
+function dartToString(v: number, mult: 0 | 1 | 2 | 3) {
   if (!v) return "MISS";
   if (v === 25) return mult === 2 ? "BULL50" : "BULL25";
   const prefix = mult === 3 ? "T" : mult === 2 ? "D" : "S";
@@ -5410,7 +5410,7 @@ function VisitsList({
   );
 }
 
-function dartBadgeStyle(v: number, mult: 1 | 2 | 3): React.CSSProperties {
+function dartBadgeStyle(v: number, mult: 0 | 1 | 2 | 3): React.CSSProperties {
   return {display:"inline-flex",alignItems:"center",justifyContent:"center",padding:"7px 10px",minWidth:52,borderRadius:12,fontSize:11,fontWeight:900,...mssHitStyle({v,mult})};
 }
 

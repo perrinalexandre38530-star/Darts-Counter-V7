@@ -17,6 +17,7 @@ import {
   type LiveRankInput,
   type StatsDart,
   type StatsVisit,
+  type StatsSide,
 } from '../lib/x01FloatingStats';
 import './X01ProVisual.css';
 import SectorHeatmap from './MssSectorHeatmap';
@@ -652,8 +653,8 @@ export default function X01FloatingStats({
                 </div>
               )}
               <X01RoundTable
-                sides={sides.map((s,i)=>{const a=summaryFor(perSide[i]);return {...s,avatar:sideAvatar(s.id),remaining:leg?.remaining[s.id],average:fmt(a.avg,true)+(a.estimated?'*':'')};})}
-                perSide={perSide.map(vs=>vs.map(v=>({...v,playerName:names[v.playerId]})))}
+                sides={sides.map((s: StatsSide,i: number)=>{const a=summaryFor(perSide[i] ?? []);return {...s,avatar:sideAvatar(s.id),remaining:leg?.remaining[s.id],average:fmt(a.avg,true)+(a.estimated?'*':'')};})}
+                perSide={perSide.map((vs: StatsVisit[])=>vs.map((v: StatsVisit)=>({...v,playerName:names[v.playerId]})))}
                 labels={w} detail={detail} onSelect={id=>setDetail(detail===id?null:id)}
               />
               {!length && <p className="xfs-empty">{w.empty}</p>}

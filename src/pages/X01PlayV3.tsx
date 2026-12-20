@@ -28,6 +28,7 @@ import BackDot from "../components/BackDot";
 // Caméra assistée (dartsmind-like UX)
 import CameraAssistedOverlay from "../components/CameraAssistedOverlay";
 import { DuelHeaderCompact } from "../components/DuelHeaderCompact";
+import { X01MatchScoreboard } from "../components/X01MatchScoreboard";
 import { TeamsHeaderCompact } from "../components/TeamsHeaderCompact";
 import X01LegOverlayV3 from "../lib/x01v3/x01LegOverlayV3";
 import { extAdaptCheckoutSuggestion, type X01OutModeV3 } from "../lib/x01v3/x01CheckoutV3";
@@ -96,6 +97,7 @@ function useMediaQueryLocal(query: string) {
 }
 
 type HeaderBlockProps = {
+  compactDuel?: boolean;
   showThrowCounter?: boolean;
   currentPlayer: any;
   currentAvatar: string | null;
@@ -6172,6 +6174,21 @@ try {
     )
   ) : null;
 
+  // Standard X01 DUO only: Quick Party and teams keep their dedicated layouts.
+  // Read committed scores, never the temporary darts-entry preview.
+  const showDuelMatchBoard = isDuel && !isTeamsMode && !isQuickParty;
+  const duelShowSets = matchFormatUnitForUi === "sets" && (setsTarget > 1 || legsTarget > 1);
+  const duelFormatTarget = duelShowSets ? setsTarget : legsTarget;
+  const duelFormatLabel = `${isFirstToUi ? "FT" : "BO"}${duelFormatTarget} ${duelShowSets ? "SETS" : "LEGS"}`;
+  const duelRows = showDuelMatchBoard ? players.map((player) => ({
+    id: player.id,
+    name: player.name || "—",
+    avatarUrl: profileById[player.id]?.avatarDataUrl,
+    sets: state.setsWon?.[player.id] ?? 0,
+    legs: state.legsWon?.[player.id] ?? 0,
+    remaining: scores[player.id] ?? config.startScore,
+  })) : [];
+
   if (resumeFailure) return (
     <div role="alert" style={{ padding: 20 }}>
       <strong>Reprise protégée : partie originale conservée.</strong>
@@ -6307,11 +6324,11 @@ try {
         title=""
         onBack={handleQuit}
         showInfo={false}
-        headerFullBleedImage={showFullX01TickerHeader ? tickerX01 : undefined}
-        headerFullBleedAlt={showFullX01TickerHeader ? "X01" : ""}
+        headerFullBleedImage={showFullX01TickerHeader && !showDuelMatchBoard ? tickerX01 : undefined}
+        headerFullBleedAlt={showFullX01TickerHeader && !showDuelMatchBoard ? "X01" : ""}
         topRightExtra={(
           <div className="x01-play-header-actions" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            {isGameplayLandscape && useSetsUi && !showFullX01TickerHeader ? (
+            {!showDuelMatchBoard && isGameplayLandscape && useSetsUi && !showFullX01TickerHeader ? (
               <SetLegChip tieLabel={tieLabel}
                 currentSet={(state as any).currentSet ?? 1}
                 currentLegInSet={(state as any).currentLeg ?? 1}
@@ -6367,7 +6384,15 @@ try {
             </button>
           </div>
         )}
-        headerCenter={isGameplayLandscape && !showFullX01TickerHeader && useSetsUi ? (
+        headerCenter={showDuelMatchBoard ? (
+          <div className="x01-duel-heading">
+            <strong>X01 DUO</strong>
+            <small>{config.startScore} · {outMode === "double" ? "DO" : outMode === "master" ? "MO" : "SO"} · {duelFormatLabel}</small>
+            <small className={tieLabel ? "x01-duel-tie" : undefined}>
+              {tieLabel ? `${tieLabel} · ` : duelShowSets ? `SET ${state.currentSet ?? 1} · ` : ""}LEG {state.currentLeg ?? 1}
+            </small>
+          </div>
+        ) : isGameplayLandscape && !showFullX01TickerHeader && useSetsUi ? (
           <div style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", minWidth: 0 }}>
             {isTeamsMode && teamsView && (teamsView as any[]).length >= 2 ? (
               (teamsView as any[]).length === 2 ? (
@@ -6455,6 +6480,9 @@ try {
             </div>
           </div>
         ) : null}
+        matchScoreboard={showDuelMatchBoard ? (
+          <X01MatchScoreboard rows={duelRows} activePlayerId={state.status === "playing" ? activePlayerId : null} showSets={duelShowSets} lang={lang} />
+        ) : undefined}
         activeProfileHeader={
           <div style={{ maxWidth: CONTENT_MAX, margin: "0 auto" }}>
             {clockBadge&&<div style={{display:"flex",justifyContent:"center",marginBottom:3}}>{clockBadge}</div>}
@@ -6504,6 +6532,7 @@ try {
             />
             ) : (
               <HeaderBlock
+                compactDuel={showDuelMatchBoard && !x01OnlineCameraActive}
                 currentPlayer={activePlayer}
                 currentAvatar={
                   activePlayer
@@ -6981,6 +7010,7 @@ try {
 
 function HeaderBlock(props: HeaderBlockProps) {
   const {
+    compactDuel = false,
     currentPlayer,
     currentAvatar,
     currentRemaining,
@@ -7131,7 +7161,7 @@ function HeaderBlock(props: HeaderBlockProps) {
         >
           <div
             style={{
-              width: "min(96px, 72%)",
+              width: compactDuel ? "min(clamp(38px, 8dvh, 76px), 64%)" : "min(96px, 72%)",
               aspectRatio: "1 / 1",
               borderRadius: "50%",
               overflow: "visible",
@@ -7407,7 +7437,7 @@ function HeaderBlock(props: HeaderBlockProps) {
           {!onlineCameraActive ? (
           <div
             style={{
-              fontSize: "clamp(40px, 15.5vw, 64px)",
+              fontSize: compactDuel ? "clamp(32px, 7dvh, 56px)" : "clamp(40px, 15.5vw, 64px)",
               fontWeight: 900,
               position: "relative",
               zIndex: 2,
@@ -7530,8 +7560,9 @@ function HeaderBlock(props: HeaderBlockProps) {
             </div>
           ) : null}
 
-          {/* Mini ranking */}
-          <div
+          {/* The fixed DUO scoreboard already shows both committed scores.
+              Full ranking remains available from the existing game tools. */}
+          {!compactDuel ? <div
             style={{
               ...miniCard,
               alignSelf: "center",
@@ -7568,7 +7599,7 @@ function HeaderBlock(props: HeaderBlockProps) {
                 </div>
               ))}
             </div>
-          </div>
+          </div> : null}
         </div>
       </div>
     </div>

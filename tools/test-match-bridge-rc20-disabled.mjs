@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFileSync as read} from 'node:fs';
+const manifest=read('android/app/src/main/AndroidManifest.xml','utf8');
+const plugin=read('android/app/src/main/java/com/multisportsscoring/app/MatchBridgePlugin.java','utf8');
+const panel=read('src/components/matchConnect/MatchBridgePanel.tsx','utf8');
+assert(!/FOREGROUND_SERVICE_MEDIA_PROJECTION|mediaProjection|MatchBridgeCaptureService/.test(manifest));
+assert(manifest.includes('FOREGROUND_SERVICE_LOCATION'));
+assert(!/MediaProjectionManager|createScreenCaptureIntent|MatchBridgeCaptureService|startForegroundService/.test(plugin));
+assert(/public void startAutoCapture\(PluginCall call\)\s*\{\s*call\.reject\(/.test(plugin));
+for(const key of ['supported','active','autoRelaySupported','ready'])assert(plugin.includes(`out.put("${key}", false)`));
+assert(plugin.includes('public void scanScreenshot'));
+assert(plugin.includes('Intent.ACTION_OPEN_DOCUMENT'));
+assert(plugin.includes('TextRecognition.getClient'));
+assert(plugin.includes('public void guestLiveRequest'));
+assert(panel.includes('scanBridgeScreenshot()')&&panel.includes('BridgeCalibrationPanel')&&panel.includes('BridgeDirectPanel'));
+console.log('RC20: automatic capture disabled, GPS and manual OCR preserved (static checks).');

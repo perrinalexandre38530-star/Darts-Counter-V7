@@ -1,0 +1,88 @@
+/* Scoped to X01 DUO: no shared keypad or global card rules. */
+.x01-match-board {
+  width: 100%; max-width: 100%; min-width: 0;
+  table-layout: fixed; border-collapse: separate; border-spacing: 3px 2px;
+  box-sizing: border-box; border: 1px solid rgba(246,194,86,.32);
+  border-radius: 12px; background: linear-gradient(160deg,#151416,#080b11);
+  color: #f2f5fa; font-variant-numeric: tabular-nums;
+  --x01-row-height: clamp(24px, 3.65vh, 38px);
+  --x01-avatar-size: clamp(20px, 3vh, 32px);
+  --x01-counter-size: clamp(15px, 2.45vh, 26px);
+  --x01-score-size: clamp(20px, 3.4vh, 36px);
+}
+.x01-match-board .x01-match-board__counter-col { width: 14%; }
+.x01-match-board .x01-match-board__remaining-col { width: 25%; }
+.x01-match-board[data-sets="0"] .x01-match-board__counter-col { width: 20%; }
+.x01-match-board thead th {
+  color: #b7bfcc; font-size: clamp(9px, 1.4vh, 12px); letter-spacing: .3px;
+  line-height: 1; padding: 2px 0; font-weight: 850; text-align: center;
+}
+.x01-match-board thead th:first-child { text-align: left; padding-left: 5px; }
+.x01-match-board tbody tr { --row-accent: #f6c256; }
+.x01-match-board tbody tr[data-side="cyan"] { --row-accent: #39d6ee; }
+.x01-match-board tbody :is(th,td) {
+  height: var(--x01-row-height); box-sizing: border-box; padding: 0 3px;
+  background: #161c24; border: 1px solid rgba(255,255,255,.07); border-radius: 6px;
+  text-align: center; vertical-align: middle; line-height: 1; font-weight: 950;
+}
+.x01-match-board tbody tr[data-active="1"] :is(th,td) { border-color: var(--row-accent); }
+.x01-match-board tbody tr[data-active="1"] th { background: #222126; }
+.x01-match-board .x01-match-board__identity {
+  display:flex; align-items:center; gap:4px; min-width:0; overflow:hidden;
+}
+.x01-match-board .x01-match-board__turn { flex: 0 0 8px; color: var(--row-accent); font-size: 15px; }
+.x01-match-board .x01-match-board__identity img {
+  flex: 0 0 var(--x01-avatar-size); width: var(--x01-avatar-size); height: var(--x01-avatar-size);
+  border-radius: 50%; border: 1px solid var(--row-accent); object-fit: cover; box-sizing: border-box;
+}
+.x01-match-board .x01-match-board__name {
+  color: var(--row-accent); font-size: clamp(10px, 1.85vh, 16px);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width:0; text-align:left;
+}
+.x01-match-board .x01-match-board__sets { background:#312718; color:#f6c256; font-size:var(--x01-counter-size); }
+.x01-match-board .x01-match-board__legs { background:#132c36; color:#39d6ee; font-size:var(--x01-counter-size); }
+.x01-match-board .x01-match-board__remaining { background:#090d14; color:#f3f5fa; font-size:var(--x01-score-size); }
+.x01-match-board tr[data-active="1"] .x01-match-board__remaining { color:var(--row-accent); }
+
+.x01-duel-layout .msc-gameplay-shell { gap: 5px !important; }
+.x01-duel-layout .msc-gameplay-header { padding: 4px 8px !important; flex-shrink: 0; }
+.x01-duel-layout .msc-gameplay-primary { gap: 5px !important; }
+.x01-duel-layout .msc-gameplay-duel-active { padding: 3px !important; }
+.x01-duel-layout .msc-gameplay-match-board { flex: 0 0 auto; min-width:0; }
+.x01-duel-layout .x01-duel-heading {
+  min-width:0; width:100%; text-align:center; line-height:1.15; font-weight:950;
+}
+.x01-duel-layout .x01-duel-heading strong { color:#f6c256; font-size:clamp(14px,2.4vh,22px); }
+.x01-duel-layout .x01-duel-heading small { display:block; font-size:clamp(9px,1.55vh,12px); color:#d5dbe5; }
+.x01-duel-layout .x01-duel-heading .x01-duel-tie { color:#f6c256; font-weight:900; }
+@media (orientation: landscape) {
+  html[data-msc-orientation="landscape"] .x01-duel-layout .msc-gameplay-header {
+    flex-basis: clamp(48px, 10vh, 85px) !important;
+    max-height: clamp(48px, 10vh, 85px) !important;
+  }
+}
+@media (max-height: 740px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
+  .x01-match-board { --x01-row-height:24px; --x01-avatar-size:20px; --x01-counter-size:15px; --x01-score-size:20px; border-spacing:2px; }
+  .x01-duel-layout .x01-play-awena-medallion { width:36px !important; height:36px !important; flex-basis:36px !important; }
+}
+
+/* On very short landscape screens keep the tools reachable within the left column.
+   The scoreboard stays pinned; the scoring surface never scrolls with the sidebar. */
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-msc-orientation="landscape"] .x01-duel-layout .msc-gameplay-primary {
+    overflow-x: hidden !important; overflow-y: auto !important;
+  }
+  .x01-duel-layout .msc-gameplay-primary > .msc-gameplay-match-board {
+    position: sticky; top: 0; z-index: 4;
+  }
+  .x01-duel-layout .msc-gameplay-primary > .msc-gameplay-duel-active {
+    flex: 0 0 auto;
+  }
+  .x01-duel-layout .msc-gameplay-primary > .card:not(.msc-gameplay-duel-active) {
+    flex: 1 0 90px !important;
+  }
+}
+@media (max-width: 380px) {
+  .x01-match-board { --x01-score-size: clamp(18px, 6.8vw, 25px); }
+  .x01-match-board .x01-match-board__identity { gap: 2px; }
+}

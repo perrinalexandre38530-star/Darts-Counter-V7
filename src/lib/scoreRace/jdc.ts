@@ -1,5 +1,5 @@
-import { evaluateChallengeEntries, jdcObjectiveForDart, JDC_TOTAL_VISITS, JDC_MAX_SCORE, type ChallengeEntryLike } from "../challengeExercises.ts";
-import type { RaceDart, RacePlayer } from "./jdcEngine.ts";
+import { evaluateChallengeEntries, jdcObjectiveForDart, JDC_TOTAL_VISITS, JDC_MAX_SCORE, type ChallengeEntryLike } from "../challengeExercises";
+import type { RaceDart, RacePlayer } from "./jdcEngine";
 export { jdcObjectiveForDart, JDC_TOTAL_VISITS, JDC_MAX_SCORE };
 export type JdcFormat = "duel" | "multi" | "teams";
 export const JDC_RULES_TEXT = "19 volées par joueur (57 fléchettes) : Shanghai 10 à 15, doubles D1 à D20 puis Bull 50, Shanghai 15 à 20. Sur les secteurs : valeur réelle des touches et 100 points de bonus pour S+D+T dans la même volée. Chaque double demandé vaut 50 points, le Bull final 100. Maximum 3380 points. Meilleur total après les 19 volées ; en équipes, cumul des deux joueurs.";

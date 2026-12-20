@@ -1,4 +1,4 @@
-import { rememberMusicAccount, forgetMusicAccount } from './musicAccountMemory.ts';
+import { rememberMusicAccount, forgetMusicAccount } from './musicAccountMemory';
 import { plexGrant, plexLibrary, plexTracks, plexArtworkBlob, plexHomeProfiles, plexSwitchProfile, type PlexHomeProfile, type PlexSource, type PlexServerInfo } from './plexMusic';
 export type AccountProvider = 'youtube' | 'plexamp' | 'tidal';
 export type AccountPlaylist = { id: string; name: string; url: string; image?: string; serverId?: string; smart?: boolean; trackCount?: number; artworkKey?: string };

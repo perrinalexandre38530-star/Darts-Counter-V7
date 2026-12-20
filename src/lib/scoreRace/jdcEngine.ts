@@ -1,4 +1,4 @@
-import { jdcVisitScore, jdcObjectiveForDart, jdcTeamStandings, JDC_TOTAL_VISITS, type JdcFormat } from "./jdc.ts";
+import { jdcVisitScore, jdcObjectiveForDart, jdcTeamStandings, JDC_TOTAL_VISITS, type JdcFormat } from "./jdc";
 // Moteur de compétition JDC isolé du moteur 170 / Happy Mille (V62).
 // Le journal des volées est la source de vérité : annulation et reprise rejouent
 // le même calcul, sans modifier les statistiques des autres modes.

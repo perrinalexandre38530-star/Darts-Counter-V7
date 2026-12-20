@@ -1,3 +1,4 @@
+import './register-typescript-relative-imports.mjs';
 // P14 intentionally retires TIDAL, including stale OAuth configuration.
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';

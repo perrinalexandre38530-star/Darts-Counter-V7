@@ -64,3 +64,7 @@ MSS_RECOVERY/*.tar
 avatars/*.rar
 # Packages Samsung Tizen fabriqués localement : non versionnés
 *.wgt
+
+# Rapports locaux Android
+/android-local-media-report.json
+/mss_darts_test.xml

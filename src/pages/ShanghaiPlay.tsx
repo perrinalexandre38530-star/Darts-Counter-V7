@@ -48,6 +48,9 @@ type PlayerLite = {
   id: string;
   name: string;
   avatarDataUrl?: string | null;
+  avatarUrl?: string | null;
+  avatar?: string | null;
+  photoUrl?: string | null;
   isBot?: boolean;
 };
 
@@ -164,6 +167,9 @@ type EndData = {
     id: string;
     name: string;
     avatarDataUrl?: string | null;
+  avatarUrl?: string | null;
+  avatar?: string | null;
+  photoUrl?: string | null;
     score: number;
   }>;
   createdAt: number;
@@ -514,8 +520,8 @@ export default function ShanghaiPlay(props: Props) {
       appendGoogleCastDiag("shanghai_snapshot_send_now", {
         players: castPlayers.length,
         currentPlayer: snapshot.currentPlayer,
-        round: snapshot.meta.round,
-        target: snapshot.meta.target,
+        round: snapshot.meta?.round,
+        target: snapshot.meta?.target,
       });
 
       void appendGoogleCastDiag("shanghai_snapshot_payload_slim", { hasBase64Avatar: castPlayers.some((p: any) => !!p?.avatarDataUrl) });

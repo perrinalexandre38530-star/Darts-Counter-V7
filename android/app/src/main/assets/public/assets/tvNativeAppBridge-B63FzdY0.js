@@ -1,1 +1,0 @@
-function e(n){typeof window>"u"||(window.__MSS_SAMSUNG_TV_NATIVE_APP_BOOT__=n)}function t(){if(typeof window>"u")return null;const n=window.__MSS_SAMSUNG_TV_NATIVE_APP_BOOT__;return!n||typeof n!="object"||!String(n.tab||"")?null:n}function o(){return!!t()}export{o as i,t as r,e as s};

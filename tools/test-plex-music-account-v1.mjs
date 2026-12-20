@@ -1,3 +1,4 @@
+import './register-typescript-relative-imports.mjs';
 import assert from 'node:assert/strict';
 import {safePlexBase,plexPlaylistUrl,plexGrant,plexLibrary,plexTracks,plexTrackBlob} from '../src/lib/plexMusic.ts';
 import {parseMusicPlaylist,MUSIC_PROVIDERS} from '../src/lib/externalMusic.ts';
