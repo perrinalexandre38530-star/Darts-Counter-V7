@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {readFileSync as read} from 'node:fs';
+import {parseHistoryBundle,parseHistoryCard,historyCardGroup,portableHistory} from '../src/lib/matchConnect/historyBridge.ts';
+const card=['28.03.2026 19:55','FINISHED','X01 (301, Straight Out, First to 1 Set 1 Leg)','1.','A','Sets:','1','Legs:','0','0','2.','B','Sets:','0','Legs:','0','26'];
+const detail=[...card];detail[0]='20.12.2026 19:03';
+const tables=[['Statistiques'],detail,['Joueurs','Legs','Legs Won','Legs Win %','1.','A','1','1','100,00%','2.','B','1','0','0,00%'],['Joueurs','Flèches','Double %','Triple %','1.','A','26','0,00%','11,54%','2.','B','27','0,00%','3,70%'],['Joueurs','Moyenne ∅','Première-9 ∅','Points Max','1.','A','34,73','33,33','63','2.','B','30,56','27,33','67']];
+const bundle={schema:'mss.history.bridge.v1',package:'com.gamelikeapps.dartsAssistant',history:[card,card],details:[{card,pages:[tables]}]};
+const r=parseHistoryBundle(bundle);assert.equal(r.matches.length,1);const m=r.matches[0];assert.equal(m.date,card[0]);assert.equal(m.detailDate,detail[0]);assert.equal(m.players[0].stats.legsWon,1);assert.equal(m.players[0].stats.avg3,34.73);assert.equal(m.players[0].stats.tripleHitPct,11.54);assert.equal(m.players[1].stats.first9,27.33);assert.equal(m.players[0].stats.checkoutPct,undefined);assert.deepEqual(historyCardGroup(m),card);
+assert.equal(parseHistoryCard([...card.slice(0,1),'IN PROGRESS',...card.slice(2)]),null);assert.equal(parseHistoryCard(card.slice(0,-1)),null);assert.equal(parseHistoryCard(['31.02.2026 19:55',...card.slice(1)]),null);assert.throws(()=>parseHistoryBundle({...bundle,package:'com.android.vending'}));assert.throws(()=>parseHistoryBundle({...bundle,history:[null]}));
+assert.equal(parseHistoryBundle({...bundle,details:[{pages:[[card]]}]}).matches[0].detail,false);
+assert.equal(parseHistoryBundle({...bundle,history:[card,['28.03.2026 19:54',...card.slice(1)]],details:[{pages:[tables]}]}).matches.filter(x=>x.detail).length,0);
+const conflict=[...tables,['Joueurs','Flèches','Double %','Triple %','1.','A','99','0,00%','11,54%','2.','B','27','0,00%','3,70%']];assert.equal(parseHistoryBundle({...bundle,details:[{card,pages:[conflict]}]}).matches[0].players[0].stats.darts,undefined);
+const exported=await portableHistory(m);assert.equal(exported.players[0].score,1);assert.equal(exported.provider,'darts_assistant');assert(exported.externalMatchId.length<200);assert(!('visits' in exported.players[0]));assert.equal((await portableHistory(m)).externalMatchId,exported.externalMatchId);
+const main=read('android/app/src/main/AndroidManifest.xml','utf8'),debug=read('android/app/src/debug/AndroidManifest.xml','utf8');assert(!main.includes('HistoryBridgeService'));assert(debug.includes('android.permission.BIND_ACCESSIBILITY_SERVICE'));const config=read('android/app/src/debug/res/xml/mss_history_accessibility.xml','utf8');assert(config.includes('android:packageNames="com.gamelikeapps.dartsAssistant"'));assert(!config.includes('canPerformGestures'));
+console.log('H1: parsing, original date, dedup key, conflicts, wrong source, portable export and debug scope OK.');

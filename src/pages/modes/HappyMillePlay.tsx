@@ -1,6 +1,6 @@
 import React from "react";
-import DartsModeScaffold from "./DartsModeScaffold";
+import ScoreRaceLegacyEntry from "./ScoreRaceLegacyEntry";
 
-export default function HappyMillePlay(props:any) {
-  return <DartsModeScaffold gameId="happymille" go={props.go} />;
+export default function HappyMillePlay(props:any){
+ return <ScoreRaceLegacyEntry mode="happy_mille" go={props.go??props.setTab} config={props.config??props.params?.config} launchMode={props.params?.launchMode}/>;
 }

@@ -19,6 +19,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(KeepAwakePlugin.class);
         registerPlugin(MatchBridgePlugin.class);
         registerPlugin(MusicConnectPlugin.class);
+        // History Bridge pilot exists only in src/debug, never in the Play release.
+        try {
+            registerPlugin(Class.forName("com.multisportsscoring.app.HistoryBridgePlugin").asSubclass(com.getcapacitor.Plugin.class));
+        } catch (ClassNotFoundException ignored) { }
         super.onCreate(savedInstanceState);
 
         // Background navigation music must be able to start immediately after

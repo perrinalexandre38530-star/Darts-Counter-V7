@@ -6,6 +6,7 @@ import NativeStartOrderConfig from '../../components/NativeStartOrderConfig';
 // Config generique pour les nouveaux modes (design proche configs existantes)
 // =============================================================
 import * as React from "react";
+import ScoreRaceLegacyEntry,{canonicalScoreRaceMode} from "./ScoreRaceLegacyEntry";
 import DartsQuickHeader, { DartsQuickIntro } from "../../components/DartsQuickHeader";
 import InfoDot from "../../components/InfoDot";
 import { getModeById } from "../../lib/dartsModesCatalog";
@@ -40,7 +41,7 @@ type ConfigProps = {
   params?: { launchMode?: string };
 };
 
-export default function DartsModeConfig({ store, go, gameId, params }: ConfigProps) {
+function GenericDartsModeConfig({ store, go, gameId, params }: ConfigProps) {
   const isQuick = params?.launchMode === "quick";
   const mode = getModeById(gameId);
 
@@ -339,4 +340,9 @@ export default function DartsModeConfig({ store, go, gameId, params }: ConfigPro
       
       </div>
   );
+}
+
+export default function DartsModeConfig(props:ConfigProps) {
+  const mode=canonicalScoreRaceMode(props.gameId);
+  return mode?<ScoreRaceLegacyEntry mode={mode} go={props.go as (tab:string,params?:any)=>void} launchMode={props.params?.launchMode}/>:<GenericDartsModeConfig {...props}/>;
 }

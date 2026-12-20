@@ -12,7 +12,7 @@ import {canonicalVisitFromUiDarts} from "../lib/dartsTelemetry";
 import {SIMPLE_ROUND_VARIANTS} from "../lib/simpleRounds/variants";
 import {dartLabel,validDart,type RaceDart,type RacePlayer} from "../lib/scoreRace/engine";
 import {checkoutOptions,emptyCheckout,deriveCheckout,evaluateCheckout,pushCheckout,commitCheckout,undoCheckout,botCheckoutDart,type CheckoutState} from "../lib/scoreRace/checkout170";
-import {RacePremiumHero,RacePremiumDock,RacePremiumRoster,RacePremiumMetrics,RacePremiumDialog,type RaceDockAction} from "../components/gameplay/ScoreRacePremium";
+import {RacePremiumHero,RacePremiumDock,RacePremiumRoster,RacePremiumMetrics,RacePremiumPlayers,RacePremiumDialog,type RaceDockAction} from "../components/gameplay/ScoreRacePremium";
 import "./ScoreRacePlay.css";
 import "./Checkout170Play.css";
 
@@ -46,7 +46,7 @@ export default function Checkout170Play({setTab,params}:{setTab:(route:string,pa
  const [match,setMatch]=React.useState({id:start.id,startedAt:start.startedAt});
  const [method,setMethod]=React.useState<"keypad"|"dartboard">(raw.inputMethod==="dartboard"?"dartboard":"keypad");
  const [focus,setFocus]=React.useState<number|null>(null);
- const [panel,setPanel]=React.useState<"table"|"stats"|"ranking"|"log"|"rules"|null>(null);
+ const [panel,setPanel]=React.useState<"table"|"stats"|"ranking"|"log"|"rules"|"players"|null>(null);
  const [tableView,setTableView]=React.useState<"individual"|"all">("individual");
  const [attempt,setAttempt]=React.useState<number|null>(null);
  const [status,setStatus]=React.useState<"saving"|"saved"|"error">("saving");
@@ -111,19 +111,21 @@ export default function Checkout170Play({setTab,params}:{setTab:(route:string,pa
  const open=(p:NonNullable<typeof panel>)=>{if(p==="stats"||p==="table"){setFocus(null);setAttempt(null);}setPanel(p);};
  const inspect=(i:number,p:"stats"|"table")=>{setFocus(i);setAttempt(null);setTableView("individual");setPanel(p);};
  const actions:RaceDockAction[]=[
-  {id:"table",label:"TRAME",icon:"agenda",run:()=>open("table")},
+  {id:"table",label:"TRAME DE SCORE",icon:"agenda",run:()=>open("table")},
   {id:"stats",label:"STATS",icon:"stats",run:()=>open("stats")},
   {id:"ranking",label:"CLASSEMENT",icon:"tournaments",run:()=>open("ranking")},
-  {id:"log",label:"VOLÉES",icon:"games",run:()=>open("log")},
+  {id:"players",label:"JOUEURS",icon:"profiles",run:()=>open("players")},
+  {id:"log",label:"LOGS",icon:"games",run:()=>open("log")},
   {id:"rules",label:"RÈGLES",icon:"settings",run:()=>open("rules")}
  ];
- const toolbar=<RacePremiumDock actions={actions} open={panel}/>;
+ const toolbar=<RacePremiumDock actions={actions} open={panel} ticker={spec.tickerSrc}/>;
+ const rosterValues=players.map((_,i)=>({score:liveStats(i).remaining,detail:liveStats(i).closed+"/"+rules.target+" FERMÉS"}));
  const currentTotal=state.currentThrow.reduce((n,d)=>n+d.v*d.mult,0);
  const liveStatus=trial.bust?"BUST · RESTE RÉTABLI":trial.won?"OBJECTIF ATTEINT · VALIDEZ":trial.stopped?"VALIDER LA VOLÉE":trial.closed>activeStat!.closed?"170 FERMÉ · ENCHAÎNEZ":rules.carry?"ENCHAÎNEMENT AUTORISÉ":"NOUVEAU 170 AU PROCHAIN TOUR";
  const undoDisabled=preview||(!state.currentThrow.length&&!state.visits.some(v=>!players.find(p=>p.id===v.playerId)?.isBot))||result.finished;
  const avg=(p:typeof selectedStat)=>p.darts?(3*p.points/p.darts).toFixed(1):"—";
- return <div className="msrace-root ms170-root race-premium-root" style={{"--race-accent":accent} as React.CSSProperties}>
-  <header className="msrace-head"><PageHeader title="170 · DOUBLE OUT" tickerSrc={spec.tickerSrc} tickerFit="contain" left={<BackDot onClick={back}/>} right={<InfoDot title="170 À FERMER" content={ruleText}/>}/></header>
+ return <div className="msrace-root ms170-root race-premium-root" data-mss-score-race-play="premium-shove-v66" style={{"--race-accent":accent} as React.CSSProperties}>
+  <header className="msrace-head"><PageHeader title="170 · DOUBLE OUT" tickerSrc={spec.tickerSrc} tickerFit="contain" tickerBottomGap={8} left={<BackDot onClick={back}/>} right={<InfoDot title="170 À FERMER" content={ruleText}/>}/></header>
   {result.finished?<main className="msrace-card msrace-result">
    <small>170 · DOUBLE OUT · RÉSULTAT FINAL</small><h2>🏆 VAINQUEUR</h2>
    <div className="msrace-winners"><div>{avatar(players[winnerIndex]!,76)}<b>{players[winnerIndex]!.name}</b><strong>{rules.target}/{rules.target} FERMÉS</strong></div></div>
@@ -131,9 +133,9 @@ export default function Checkout170Play({setTab,params}:{setTab:(route:string,pa
    <div className="msrace-tools"><button onClick={back}>CONFIGURATION</button><button onClick={replay} disabled={preview||status!=="saved"}>REJOUER</button><button onClick={history} disabled={!preview&&status!=="saved"}>HISTORIQUE</button></div>
   </main>:<main className="race-premium-layout">
    <section className="race-premium-side">
-    <RacePremiumHero player={active} accent={accent} score={trial.remaining} unit="RESTE À FERMER" objective={trial.closed+"/"+rules.target} detail="170 FERMÉS · DOUBLE OUT" meta={"170 N° "+Math.min(rules.target,trial.closed+1)} progress={100*trial.closed/rules.target} ticker={spec.tickerSrc} status={liveStatus} onObjective={()=>open("rules")}/>
-    <RacePremiumRoster players={players} active={result.playerIdx} accent={accent} values={players.map((_,i)=>({score:liveStats(i).remaining,detail:liveStats(i).closed+"/"+rules.target+" FERMÉS"}))} onSelect={i=>inspect(i,"table")}/>
+    <RacePremiumHero player={active} accent={accent} score={trial.remaining} unit="RESTE À FERMER" objective={trial.closed+"/"+rules.target} detail="170 FERMÉS · DOUBLE OUT" meta={"170 N° "+Math.min(rules.target,trial.closed+1)} progress={100*trial.closed/rules.target} darts={state.currentThrow} status={liveStatus} onObjective={()=>open("rules")}/>
     {toolbar}
+        <RacePremiumRoster players={players} active={result.playerIdx} accent={accent} values={rosterValues} onSelect={i=>inspect(i,"table")}/>
     <RacePremiumMetrics onOpen={()=>open("stats")} values={[{label:"MOY. 3D",value:avg(activeStat!)},{label:"BEST",value:activeStat!.bestVisit},{label:"170 FERMÉS",value:trial.closed+"/"+rules.target}]}/>
    </section>
    <section className="msrace-card race-premium-input">
@@ -147,8 +149,8 @@ export default function Checkout170Play({setTab,params}:{setTab:(route:string,pa
    </section>
   </main>}
   <footer className="msrace-save" role="status">{preview?"Lecture seule":status==="saved"?"✓ Enregistré":status==="saving"?"Enregistrement…":<button onClick={()=>setRetry(x=>x+1)}>Réessayer la sauvegarde</button>}</footer>
-  {panel&&<RacePremiumDialog title={panel==="table"?"TRAME DE SCORE":panel==="stats"?"STATISTIQUES":panel==="ranking"?"CLASSEMENT":panel==="log"?"JOURNAL DES VOLÉES":"RÈGLES ET OBJECTIF"} ticker={spec.tickerSrc} accent={accent} onClose={()=>setPanel(null)} dock={toolbar}>
-   {panel==="table"?<>
+  {panel&&<RacePremiumDialog title={panel==="table"?"TRAME DE SCORE":panel==="stats"?"STATISTIQUES":panel==="ranking"?"CLASSEMENT":panel==="players"?"LISTE DES JOUEURS":panel==="log"?"JOURNAL DES VOLÉES":"RÈGLES ET OBJECTIF"} ticker={spec.tickerSrc} accent={accent} onClose={()=>setPanel(null)} dock={toolbar}>
+   {panel==="players"?<RacePremiumPlayers players={players} active={result.playerIdx} accent={accent} values={rosterValues} finished={result.finished} onSelect={i=>inspect(i,"stats")}/>:panel==="table"?<>
     <div className="msrace-tools"><button aria-pressed={tableView==="individual"} onClick={()=>setTableView("individual")}>PAR JOUEUR</button><button aria-pressed={tableView==="all"} onClick={()=>setTableView("all")}>TOUS LES JOUEURS</button></div>
     {tableView==="all"?<div className="race-premium-table-wrap"><table className="race-premium-table"><thead><tr><th>170 N°</th>{players.map(p=><th key={p.id}>{avatar(p,32)}<small>{p.name}</small></th>)}</tr></thead><tbody>
      {Array.from({length:rules.target},(_,i)=><tr key={i}><td>{i+1}</td>{players.map((p,j)=>{const r=liveStats(j);return <td key={p.id} className={i<r.closed?"success":i===r.closed?"current":""}>{i<r.closed?"✓ FERMÉ":i===r.closed?r.remaining:"—"}</td>;})}</tr>)}
@@ -168,7 +170,7 @@ export default function Checkout170Play({setTab,params}:{setTab:(route:string,pa
     <div className="race-premium-tabs">{players.map((p,i)=><button key={p.id} aria-pressed={i===selected} onClick={()=>setFocus(i)}>{p.name}</button>)}</div>
     <div className="msrace-active">{avatar(selectedPlayer,52)}<b>{selectedPlayer.name}</b><strong>{selectedStat.closed}/{rules.target}</strong></div>
     <div className="msrace-kpis detailed">{[["170 FERMÉS",selectedStat.closed],["RESTE",selectedStat.remaining],["POINTS LANCÉS",selectedStat.points],["POINTS VALIDÉS",selectedStat.credited],["MOY. 3D",avg(selectedStat)],["BEST",selectedStat.bestVisit],["VOLÉES",selectedStat.visits],["FLÉCHETTES",selectedStat.darts],["BUST",selectedStat.segments.filter(s=>s.bust).length],["SIMPLES",selectedStat.singles],["DOUBLES",selectedStat.doubles],["TRIPLES",selectedStat.triples],["BULL 25",selectedStat.bulls],["BULL 50",selectedStat.dbulls],["MISS",selectedStat.misses]].map(([label,value])=><div key={label}><small>{label}</small><b>{value}</b></div>)}</div>
-   </>:panel==="ranking"?<div className="msrace-rank">{result.ranking.map(r=><button key={r.id} onClick={()=>inspect(r.index,"stats")}><b>#{r.rank}</b>{avatar(players[r.index]!,40)}<span>{players[r.index]!.name}<small>{r.closed}/{rules.target} FERMÉS</small></span><strong>{r.remaining}</strong></button>)}</div>:panel==="log"?<div className="msrace-log">{result.turns.length?result.turns.slice().reverse().map((t,i)=><div key={i}><small>{players.find(p=>p.id===t.visit.playerId)?.name} · V{t.visitIndex+1}</small><b>{t.visit.darts.map(dartLabel).join(" · ")}{t.segments.some(s=>s.closed)?" ✓":""}{t.bust?" · BUST":""}</b><strong>{t.score}</strong></div>):<p>Aucune volée validée.</p>}</div>:<div className="msrace-card"><b>PREMIER À {rules.target} × 170 · DOUBLE OUT</b><p>{ruleText}</p><small>{rules.carry?"Les fléchettes restantes comptent pour le prochain 170.":"Après une fermeture, passage au joueur suivant."}</small><small>{timerSec?timerSec+" secondes par volée":"Pas de chrono de volée"}</small></div>}
+   </>:panel==="ranking"?<div className="msrace-rank">{result.ranking.map(r=><button key={r.id} onClick={()=>inspect(r.index,"stats")}><b>#{r.rank}</b>{avatar(players[r.index]!,40)}<span>{players[r.index]!.name}<small>{r.closed}/{rules.target} FERMÉS</small></span><strong>{r.remaining}</strong></button>)}</div>:panel==="log"?<div className="msrace-log">{result.turns.length?result.turns.slice().reverse().map((t,i)=><div key={i}><small>{players.find(p=>p.id===t.visit.playerId)?.name} · V{t.visitIndex+1}</small><b>{t.visit.darts.map(dartLabel).join(" · ")}{t.segments.some(s=>s.closed)?" ✓":""}{t.bust?" · BUST":""}</b><strong>{t.score}</strong></div>):<p>Aucune volée validée.</p>}</div>:panel==="rules"?<div className="msrace-card"><b>PREMIER À {rules.target} × 170 · DOUBLE OUT</b><p>{ruleText}</p><small>{rules.carry?"Les fléchettes restantes comptent pour le prochain 170.":"Après une fermeture, passage au joueur suivant."}</small><small>{timerSec?timerSec+" secondes par volée":"Pas de chrono de volée"}</small></div>:null}
   </RacePremiumDialog>}
  </div>;
 }

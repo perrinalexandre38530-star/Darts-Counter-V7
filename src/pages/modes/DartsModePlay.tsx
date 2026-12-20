@@ -6,6 +6,7 @@ import { gameStorage } from "../../lib/gameSlotStorage";
 // UI historique conservée + journal exact S / D / T / BULL / DBULL / MISS.
 // =============================================================
 import * as React from "react";
+import ScoreRaceLegacyEntry,{canonicalScoreRaceMode} from "./ScoreRaceLegacyEntry";
 import InfoDot from "../../components/InfoDot";
 import ScoreInputHub from "../../components/ScoreInputHub";
 import { getModeById } from "../../lib/dartsModesCatalog";
@@ -56,7 +57,7 @@ function normalizePlayers(cfg: PlayConfig) {
   }));
 }
 
-export default function DartsModePlay({ go, gameId, config }: PlayProps) {
+function GenericDartsModePlay({ go, gameId, config }: PlayProps) {
   const mode = getModeById(gameId);
   const cfg: PlayConfig = config ?? (() => {
     try {
@@ -378,4 +379,9 @@ export default function DartsModePlay({ go, gameId, config }: PlayProps) {
       )}
     </div>
   );
+}
+
+export default function DartsModePlay(props:PlayProps) {
+  const mode=canonicalScoreRaceMode(props.gameId);
+  return mode?<ScoreRaceLegacyEntry mode={mode} go={props.go as (tab:string,params?:any)=>void} config={props.config}/>:<GenericDartsModePlay {...props}/>;
 }

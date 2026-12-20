@@ -1,6 +1,6 @@
 import React from "react";
-import DartsModeScaffold from "./DartsModeScaffold";
+import ScoreRaceLegacyEntry from "./ScoreRaceLegacyEntry";
 
-export default function Mode170Play(props:any) {
-  return <DartsModeScaffold gameId="mode170" go={props.go} />;
+export default function Mode170Play(props:any){
+ return <ScoreRaceLegacyEntry mode="game_170" go={props.go??props.setTab} config={props.config??props.params?.config} launchMode={props.params?.launchMode}/>;
 }

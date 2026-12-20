@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries><package android:name="com.gamelikeapps.dartsAssistant" /></queries>
+    <application android:label="@string/mss_history_bridge_label">
+        <service android:name=".HistoryBridgeService" android:label="@string/mss_history_bridge_label" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/mss_history_accessibility" />
+        </service>
+    </application>
+</manifest>

@@ -1,5 +1,5 @@
 import * as React from "react";
-import {RacePremiumHero,RacePremiumDock,RacePremiumRoster,RacePremiumMetrics,RacePremiumDialog,type RaceDockAction} from "../components/gameplay/ScoreRacePremium";
+import {RacePremiumHero,RacePremiumDock,RacePremiumRoster,RacePremiumMetrics,RacePremiumPlayers,RacePremiumDialog,type RaceDockAction} from "../components/gameplay/ScoreRacePremium";
 import BackDot from "../components/BackDot";
 import InfoDot from "../components/InfoDot";
 import PageHeader from "../components/PageHeader";
@@ -47,7 +47,7 @@ export default function ScoreRacePlay({mode, setTab, params}:{mode:RaceMode;setT
   const [method,setMethod] = React.useState<"keypad"|"dartboard"|"score">(["keypad","dartboard","score"].includes(raw.inputMethod)?raw.inputMethod:"keypad");
   const [totalText,setTotalText]=React.useState("");
   const [totalError,setTotalError]=React.useState("");
-  const [panel,setPanel] = React.useState<null|"stats"|"log"|"ranking"|"legs"|"table"|"rules">(null);
+  const [panel,setPanel] = React.useState<null|"stats"|"log"|"ranking"|"legs"|"table"|"rules"|"players">(null);
   const [tableLeg,setTableLeg]=React.useState<number|null>(null);
   const [selected,setSelected] = React.useState(0);
   const [saveStatus,setSaveStatus] = React.useState<"saving"|"saved"|"error">("saving");
@@ -130,20 +130,23 @@ export default function ScoreRacePlay({mode, setTab, params}:{mode:RaceMode;setT
   const seriesScore=(i:number)=>result.format.setsEnabled?<><span className="msrace-sets">{result.setsWon[i]} SETS</span><span className="msrace-legs">{result.setLegsWon[i]} LEGS</span></>:<span className="msrace-legs">{result.legsWon[i]} LEGS</span>;
   const open=(p:NonNullable<typeof panel>)=>{if(p==="stats")setSelected(result.finished?(result.ranking[0]?.index??0):result.playerIdx);if(p==="table")setTableLeg(null);setPanel(p);};
   const actions:RaceDockAction[]=[
-    {id:"table",label:"TABLEAU",icon:"agenda",run:()=>open("table")},
+    {id:"table",label:"TABLEAU DES SCORES",icon:"agenda",run:()=>open("table")},
     {id:"stats",label:"STATS",icon:"stats",run:()=>open("stats")},
     {id:"ranking",label:"CLASSEMENT",icon:"tournaments",run:()=>open("ranking")},
-    {id:"log",label:"VOLÉES",icon:"games",run:()=>open("log")},
+    {id:"players",label:"JOUEURS",icon:"profiles",run:()=>open("players")},
+    {id:"log",label:"LOGS",icon:"games",run:()=>open("log")},
+    {id:"rules",label:"RÈGLES",icon:"settings",run:()=>open("rules")},
     ...(series?[{id:"legs",label:"SETS / LEGS",icon:"organization_competitions" as const,run:()=>open("legs")}]:[])
   ];
-  const toolbar=<RacePremiumDock actions={actions} open={panel}/>;
+  const toolbar=<RacePremiumDock actions={actions} open={panel} ticker={spec.tickerSrc}/>;
+  const rosterValues=players.map((p,i)=>({score:result.legStats[i]!.score,detail:series?(result.format.setsEnabled?result.setsWon[i]+" S · ":"")+result.setLegsWon[i]+" L":p.isBot?"BOT IA":unit}));
   const legId=tableLeg??result.legIndex;
   const visitColumns=players.map(p=>state.visits.filter(v=>v.playerId===p.id&&(v.legIndex??0)===legId));
   const tableRows=Math.max(rules.rounds,...visitColumns.map(col=>col.length));
   const elapsedLabel=result.prolongation?"MORT SUBITE":matchTimerSec?`MATCH ${Math.floor(matchRemaining/60)}:${String(matchRemaining%60).padStart(2,"0")}`:quick?"PARTIE RAPIDE":"ARCADE";
   const progress=100*activeStats.score/maxProgress;
-  return <div className="msrace-root race-premium-root" style={{"--race-accent":accent} as React.CSSProperties}>
-    <header className="msrace-head"><PageHeader title={spec.title} tickerSrc={spec.tickerSrc} tickerFit="contain" tickerBottomGap={0} left={<BackDot onClick={back}/>} right={<InfoDot title={spec.infoTitle} content={spec.infoText}/>}/></header>
+  return <div className="msrace-root race-premium-root" data-mss-score-race-play="premium-shove-v66" style={{"--race-accent":accent} as React.CSSProperties}>
+    <header className="msrace-head"><PageHeader title={spec.title} tickerSrc={spec.tickerSrc} tickerFit="contain" tickerBottomGap={8} left={<BackDot onClick={back}/>} right={<InfoDot title={spec.infoTitle} content={spec.infoText}/>}/></header>
     {result.finished?<main className="msrace-result msrace-card">
       <small>{spec.title} · RÉSULTAT FINAL · {raceFormatLabel(result.format)}{result.timed?" · CHRONO":""}</small>
       <h2>{result.winners.length>1?"ÉGALITÉ":"🏆 VAINQUEUR"}</h2><div className="msrace-winners">{result.winners.map(id=>{const p=players.find(x=>x.id===id)!;return <div key={id}>{avatar(p,65)}<b>{p.name}</b></div>;})}</div>
@@ -151,9 +154,9 @@ export default function ScoreRacePlay({mode, setTab, params}:{mode:RaceMode;setT
       <div className="msrace-tools"><button onClick={back}>CONFIGURATION</button><button onClick={replay} disabled={preview||saveStatus!=="saved"}>REJOUER</button><button onClick={history} disabled={!preview&&saveStatus!=="saved"}>HISTORIQUE</button></div>
     </main>:<main className="race-premium-layout">
       <section className="race-premium-side">
-        <RacePremiumHero player={active} accent={accent} score={activeStats.score} unit={unit} objective={mode==="game_170"?"170":rules.objective||"LIBRE"} detail={mode==="game_170"?"EXACT EN 3 DARTS":rules.objective?"PREMIER À L’OBJECTIF":"MAXIMUM DE POINTS"} meta={"ROUND "+(result.roundIdx+1)+"/"+rules.rounds} status={series?raceFormatLabel(result.format)+" · LEG "+(result.legInSet+1)+" · "+elapsedLabel:elapsedLabel} ticker={spec.tickerSrc} progress={mode==="happy_mille"&&rules.objective?progress:undefined} onObjective={()=>open("rules")}/>
-        <RacePremiumRoster players={players} active={result.playerIdx} accent={accent} values={players.map((p,i)=>({score:result.legStats[i]!.score,detail:series?(result.format.setsEnabled?result.setsWon[i]+" S · ":"")+result.setLegsWon[i]+" L":p.isBot?"BOT IA":unit}))} onSelect={i=>{setSelected(i);setPanel("stats");}}/>
+        <RacePremiumHero player={active} accent={accent} score={activeStats.score} unit={mode==="game_170"?"170 RÉUSSIS":"POINTS CUMULÉS"} objective={mode==="game_170"?"170":rules.objective||"LIBRE"} detail={mode==="game_170"?"EXACT EN 3 DARTS":rules.objective?"PREMIER À L’OBJECTIF":"MAXIMUM DE POINTS"} meta={"ROUND "+(result.roundIdx+1)+"/"+rules.rounds} status={series?raceFormatLabel(result.format)+" · LEG "+(result.legInSet+1)+" · "+elapsedLabel:elapsedLabel} darts={state.currentThrow} progress={mode==="happy_mille"&&rules.objective?progress:undefined} onObjective={()=>open("rules")}/>
         {toolbar}
+        <RacePremiumRoster players={players} active={result.playerIdx} accent={accent} values={rosterValues} onSelect={i=>{setSelected(i);setPanel("stats");}}/>
         <RacePremiumMetrics onOpen={()=>open("stats")} values={[{label:"MOY. 3D",value:activeStats.visits?(activeStats.points/activeStats.visits).toFixed(1):"—"},{label:"BEST",value:activeStats.bestVisit},{label:mode==="game_170"?"TAUX 170":"POINTS",value:mode==="game_170"?(activeStats.visits?Math.round(activeStats.successes/activeStats.visits*100)+"%":"—"):activeStats.points}]}/>
       </section>
       <section className="msrace-card race-premium-input">
@@ -166,8 +169,8 @@ export default function ScoreRacePlay({mode, setTab, params}:{mode:RaceMode;setT
       </section>
     </main>}
     <footer className="msrace-save" role="status">{preview?"Aucune modification":saveStatus==="saved"?"✓ Enregistré":saveStatus==="saving"?"Enregistrement…":<><span>Enregistrement impossible.</span> <button onClick={()=>setRetry(x=>x+1)}>Réessayer</button></>}</footer>
-    {panel&&<RacePremiumDialog title={panel==="stats"?"STATISTIQUES":panel==="ranking"?"CLASSEMENT":panel==="legs"?"DÉTAIL SETS / LEGS":panel==="table"?"TABLEAU DES VOLÉES":panel==="rules"?"RÈGLES ET OBJECTIF":"JOURNAL DES VOLÉES"} ticker={spec.tickerSrc} accent={accent} onClose={()=>setPanel(null)} dock={toolbar}>
-      {panel==="rules"?<div className="msrace-card"><b>{mode==="game_170"?"170 EXACT EN TROIS FLÉCHETTES":"HAPPY MILLE"}</b><p>{mode==="game_170"?"Une réussite pour chaque volée de 170. Le plus grand nombre de réussites gagne la manche.":spec.infoText}</p><small>{raceFormatLabel(result.format)} · {rules.rounds} rounds par leg · {matchTimerSec?matchTimerSec/60+" min":"Sans chrono match"}</small></div>:panel==="table"?<>
+    {panel&&<RacePremiumDialog title={panel==="stats"?"STATISTIQUES":panel==="ranking"?"CLASSEMENT":panel==="players"?"LISTE DES JOUEURS":panel==="legs"?"DÉTAIL SETS / LEGS":panel==="table"?"TABLEAU DES VOLÉES":panel==="rules"?"RÈGLES ET OBJECTIF":"JOURNAL DES VOLÉES"} ticker={spec.tickerSrc} accent={accent} onClose={()=>setPanel(null)} dock={toolbar}>
+      {panel==="players"?<RacePremiumPlayers players={players} active={result.playerIdx} accent={accent} values={rosterValues} finished={result.finished} onSelect={i=>{setSelected(i);setPanel("stats");}}/>:panel==="rules"?<div className="msrace-card"><b>{mode==="game_170"?"170 EXACT EN TROIS FLÉCHETTES":"HAPPY MILLE"}</b><p>{mode==="game_170"?"Une réussite pour chaque volée de 170. Le plus grand nombre de réussites gagne la manche.":spec.infoText}</p><small>{raceFormatLabel(result.format)} · {rules.rounds} rounds par leg · {matchTimerSec?matchTimerSec/60+" min":"Sans chrono match"}</small></div>:panel==="table"?<>
         {series&&<div className="race-premium-tabs">{Array.from({length:result.legIndex+1},(_,i)=><button key={i} aria-pressed={i===legId} onClick={()=>setTableLeg(i)}>LEG {i+1}</button>)}</div>}
         <div className="race-premium-table-wrap"><table className="race-premium-table"><thead><tr><th>VOLÉE</th>{players.map(p=><th key={p.id}>{avatar(p,30)}<small>{p.name}</small></th>)}</tr></thead><tbody>{Array.from({length:tableRows},(_,r)=><tr key={r}><td>{r+1}</td>{visitColumns.map((col,i)=>{const v=col[r];return <td key={players[i]!.id} className={v&&mode==="game_170"&&v.score===170?"success":""}>{v?v.score:"—"}{v&&<small>{v.scoreOnly?"SCORE":v.darts.map(dartLabel).join(" · ")}</small>}</td>;})}</tr>)}</tbody></table></div>
       </>:panel==="legs"?<div className="msrace-log">{result.legResults.length?result.legResults.map(l=><div key={l.legIndex}><small>SET {l.setIndex+1} · LEG {l.legInSet+1}</small><span>{l.winnerIds.map(id=>players.find(p=>p.id===id)?.name).join(" / ")}</span><strong>{l.scores.join(" – ")}</strong></div>):<p>Aucune manche terminée.</p>}</div>:panel==="ranking"?<div className="msrace-rank">{result.ranking.map(r=><button key={r.id} onClick={()=>{setSelected(r.index);setPanel("stats");}}><b>#{r.rank}</b>{avatar(players[r.index]!)}<span>{players[r.index]!.name}{series&&<span className="msrace-series-score">{seriesScore(r.index)}</span>}</span><strong>{r.score}</strong></button>)}</div>:panel==="log"?<div className="msrace-log">{state.visits.length?state.visits.slice().reverse().map((v,i)=><div key={i}><small>{series?"S"+((v.setIndex??0)+1)+" L"+((v.legIndex??0)+1)+" · ":""}R{v.roundIndex+1} · {players.find(p=>p.id===v.playerId)?.name}</small><b>{v.scoreOnly?"SCORE SAISI":v.darts.map(dartLabel).join(" · ")}</b><strong>{v.score}{mode==="game_170"&&v.score===170?" ✓":""}</strong></div>):<p>Aucune volée validée.</p>}</div>:<>
