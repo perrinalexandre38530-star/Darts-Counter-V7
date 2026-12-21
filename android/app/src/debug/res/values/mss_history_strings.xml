@@ -1,4 +1,4 @@
 <resources>
     <string name="mss_history_bridge_label">MSS Bridge History (pilote)</string>
-    <string name="mss_history_bridge_description">Sur demande uniquement, lit les résultats de fléchettes visibles de Compteur de fléchettes et parcourt son historique. Les données restent sur cet appareil jusqu’à validation. Quitter cette application arrête la lecture. Service de test, désactivable ici à tout moment.</string>
+    <string name="mss_history_bridge_description">Sur demande uniquement, lit les résultats de fléchettes visibles de Compteur de fléchettes et parcourt son historique. Avec ton accord, parcourt aussi horizontalement les graphiques et analyse uniquement la fenêtre source sur Android 14+. Les images sont temporaires. Les données restent sur cet appareil jusqu’à validation. Quitter cette application arrête la lecture. Service de test, désactivable ici à tout moment.</string>
 </resources>

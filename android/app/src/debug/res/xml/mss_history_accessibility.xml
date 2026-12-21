@@ -5,6 +5,8 @@
     android:accessibilityFlags="flagDefault|flagReportViewIds"
     android:packageNames="com.gamelikeapps.dartsAssistant"
     android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
+    android:canPerformGestures="true"
     android:notificationTimeout="150"
     android:description="@string/mss_history_bridge_description"
     android:isAccessibilityTool="false" />

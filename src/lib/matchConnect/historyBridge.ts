@@ -3,7 +3,21 @@ export const HISTORY_PACKAGE='com.gamelikeapps.dartsAssistant';
 export type TextGroup=string[];
 export type HistoryPlayer={name:string;sets:number;currentLegs:number;remaining:number;stats:Record<string,number>};
 export type HistoryMatch={id:string;date:string;rules:string;start:number;out:string;setsToWin:number;legsToWin:number;players:HistoryPlayer[];detail:boolean;detailDate?:string};
-export type HistoryBundle={schema:'mss.history.bridge.v1';package:string;history:TextGroup[];details:{card?:TextGroup;pages:TextGroup[][]}[]};
+export type SectorObservation={player:string;rank:number;hits:Record<string,number>;method:'chart-visual-v1'};
+export type HistoryBundle={schema:'mss.history.bridge.v1';package:string;history:TextGroup[];details:{card?:TextGroup;pages:TextGroup[][];sectors?:SectorObservation[]}[]};
+/** Source chart labels: preserve 0/25/50, never infer a missing sector as zero. */
+export const SECTOR_KEYS=['0',...Array.from({length:20},(_,i)=>'S'+(i+1)),...Array.from({length:20},(_,i)=>'D'+(i+1)),...Array.from({length:20},(_,i)=>'T'+(i+1)),'25','50'];
+const sectorSet=new Set(SECTOR_KEYS);
+export const isSectorStat=(k:string)=>k.startsWith('hits:')&&sectorSet.has(k.slice(5));
+function validSectorObservation(v:unknown):v is SectorObservation{
+ if(!v||typeof v!=='object')return false;const x=v as SectorObservation;
+ return x.method==='chart-visual-v1'&&typeof x.player==='string'&&x.player.length>0&&x.player.length<=120&&Number.isInteger(x.rank)&&x.rank>=1&&x.rank<=10&&!!x.hits&&typeof x.hits==='object'&&!Array.isArray(x.hits)&&Object.keys(x.hits).length<=SECTOR_KEYS.length&&Object.entries(x.hits).every(([k,n])=>sectorSet.has(k)&&Number.isInteger(n)&&n>=0&&n<=100000);
+}
+export function historySectorComplete(m:HistoryMatch){return m.players.every(p=>!sectorStatConflict(p.stats)&&SECTOR_KEYS.every(k=>Number.isInteger(p.stats['hits:'+k])));}
+export function sectorStatConflict(stats:Record<string,number>){const sum=SECTOR_KEYS.reduce((n,k)=>n+(stats['hits:'+k]??0),0);return Number.isFinite(stats.darts)&&sum>stats.darts!;}
+export function playerSectorHits(p:HistoryPlayer){if(sectorStatConflict(p.stats))return {};return Object.fromEntries(SECTOR_KEYS.filter(k=>Number.isInteger(p.stats['hits:'+k])&&p.stats['hits:'+k]!>=0).map(k=>[k,p.stats['hits:'+k]!]));}
+/** Add absent fields only. Contradictory optical enrichment must not displace a prior report. */
+export function mergeHistoryStats(prior:Record<string,number>,incoming:Record<string,number>){const stats={...prior};let conflicts=0;const sectors:Record<string,number>={};for(const [k,v] of Object.entries(incoming)){if(Object.hasOwn(stats,k)){if(stats[k]!==v)conflicts++;}else if(isSectorStat(k))sectors[k]=v;else stats[k]=v;}const candidate={...stats,...sectors};if(sectorStatConflict(candidate)){conflicts+=Object.keys(sectors).length;return {stats,conflicts};}return {stats:candidate,conflicts};}
 const DATE=/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/;
 function validDate(s:string){if(!DATE.test(s))return false;const [d,m,y,h,min]=s.split(/[. :]/).map(Number) as [number,number,number,number,number];const date=new Date(Date.UTC(y,m-1,d,h,min));return y>=2000&&date.getUTCFullYear()===y&&date.getUTCMonth()===m-1&&date.getUTCDate()===d&&date.getUTCHours()===h&&date.getUTCMinutes()===min;}
 
@@ -21,8 +35,8 @@ export function parseHistoryCard(g:TextGroup):HistoryMatch|null{
   if(g[i]!==`${players.length+1}.`||!name||name.length>120||g[i+2]!=='Sets:'||g[i+4]!=='Legs:'||sets===null||legs===null||remaining===null)return null;
   players.push({name,sets,currentLegs:legs,remaining,stats:{}});
  }
- // H1 only fully visible completed duels; don't interpret reset legs as total legs.
- if(players.length!==2||nkey(players[0]!.name)===nkey(players[1]!.name)||players.filter(p=>p.sets===setsToWin).length!==1||players.some(p=>p.sets>setsToWin))return null;
+ // Completed X01 only; never interpret reset legs as total legs.
+ if(players.length<2||players.length>10||new Set(players.map(p=>nkey(p.name))).size!==players.length||players.filter(p=>p.sets===setsToWin).length!==1||players.some(p=>p.sets>setsToWin))return null;
  const date=g[0]!;const id='da-history:'+JSON.stringify([date,rules,players.map(p=>[p.name,p.sets,p.currentLegs,p.remaining])]);
  return {id,date,rules,start,out:m[2]!,setsToWin,legsToWin,players,detail:false};
 }
@@ -49,7 +63,7 @@ function table(g:TextGroup,m:HistoryMatch,conflicts:Set<string>){
 export function parseHistoryBundle(bundle:HistoryBundle){
  if(bundle.schema!=='mss.history.bridge.v1'||bundle.package!==HISTORY_PACKAGE||!Array.isArray(bundle.history)||!Array.isArray(bundle.details))throw Error('Format MSS Bridge History invalide.');
  const validGroup=(g:unknown):g is TextGroup=>Array.isArray(g)&&g.length<=200&&g.every(v=>typeof v==='string'&&v.length<=1000);
- if(bundle.history.length>15000||bundle.details.length>100||!bundle.history.every(validGroup)||!bundle.details.every(d=>d&&(!d.card||validGroup(d.card))&&Array.isArray(d.pages)&&d.pages.length<=20&&d.pages.every(p=>Array.isArray(p)&&p.length<=5000&&p.every(validGroup))))throw Error('Lot trop volumineux ou structure invalide.');
+ if(bundle.history.length>15000||bundle.details.length>100||!bundle.history.every(validGroup)||!bundle.details.every(d=>d&&(!d.card||validGroup(d.card))&&Array.isArray(d.pages)&&d.pages.length<=40&&d.pages.every(p=>Array.isArray(p)&&p.length<=5000&&p.every(validGroup))&&(d.sectors===undefined||(Array.isArray(d.sectors)&&d.sectors.length<=10&&d.sectors.every(validSectorObservation)))))throw Error('Lot trop volumineux ou structure invalide.');
  const matches=new Map<string,HistoryMatch>(),warnings:string[]=[];const conflictByMatch=new Map<string,Set<string>>();let ignored=0;
  for(const g of bundle.history){const m=parseHistoryCard(g);if(m){matches.set(m.id,m);}else if(DATE.test(g[0]||''))ignored++;}
  for(const d of bundle.details){const header=d.pages.flat().map(parseHistoryCard).find(Boolean);if(!header){warnings.push('Détail sans en-tête complet : ignoré.');continue;}
@@ -57,9 +71,13 @@ export function parseHistoryBundle(bundle:HistoryBundle){
   const candidates=selected?[matches.get(selected.id)].filter((m):m is HistoryMatch=>!!m&&signature(m)===signature(header)):[...matches.values()].filter(m=>signature(m)===signature(header));
   if(candidates.length!==1){warnings.push('Détail non associé de façon unique : '+header.players.map(p=>p.name).join(' / '));continue;}
   const m=candidates[0]!;const groups=d.pages.flat();if(!groups.some(g=>g.includes('Statistiques'))||!groups.some(g=>g[0]==='Joueurs')){warnings.push('Écran de statistiques incomplet ou non reconnu.');continue;}const conflicts=conflictByMatch.get(m.id)||new Set<string>();conflictByMatch.set(m.id,conflicts);
-  for(const g of groups)table(g,m,conflicts);m.detail=m.players.some(p=>Object.keys(p.stats).length>0);if(m.detail)m.detailDate=header.date;
+  for(const g of groups)table(g,m,conflicts);
+  for(const obs of d.sectors||[]){const p=m.players[obs.rank-1];if(!p||p.name!==obs.player){warnings.push('Graphique non associé : '+m.date);continue;}const hits=Object.entries(obs.hits);const total=hits.reduce((sum,[,v])=>sum+v,0);if(Number.isFinite(p.stats.darts)&&total>p.stats.darts!){warnings.push('Impacts supérieurs aux fléchettes : '+m.date+' / '+p.name);continue;}for(const [sector,v] of hits){const k='hits:'+sector,key=p.name+'\0'+k;if(conflicts.has(key))continue;if(p.stats[k]!==undefined&&p.stats[k]!==v){delete p.stats[k];conflicts.add(key);}else p.stats[k]=v;}}
+  m.detail=m.players.some(p=>Object.keys(p.stats).length>0);if(m.detail)m.detailDate=header.date;
   if(conflicts.size)warnings.push('Statistiques contradictoires écartées : '+m.date);
  }
+ // Multiple pages/observations may be individually valid but jointly inconsistent.
+ for(const m of matches.values()){for(const p of m.players)if(sectorStatConflict(p.stats)){for(const k of Object.keys(p.stats))if(isSectorStat(k))delete p.stats[k];warnings.push('Total graphique incohérent : '+m.date+' / '+p.name);}m.detail=m.players.some(p=>Object.keys(p.stats).length>0);if(!m.detail)delete m.detailDate;}
  return {matches:[...matches.values()],ignored,warnings};
 }
 /** Only read the expected app's node text; never store the full system tree. */
@@ -72,14 +90,15 @@ export function groupsFromXml(raw:string):TextGroup[]{
 export function bundleFromXml(history:string,details:string[]):HistoryBundle{const groups=groupsFromXml(history);if(!groups.some(g=>g.includes('Tous les jeux'))||!groups.some(g=>parseHistoryCard(g)))throw Error('Le premier fichier doit montrer Tous les jeux, pas le détail.');return {schema:'mss.history.bridge.v1',package:HISTORY_PACKAGE,history:groups,details:details.map(raw=>({pages:[groupsFromXml(raw)]}))};}
 /** Existing portable MSS format, only for known complete leg totals. Extra reported stats are retained in a separate field. */
 export async function portableHistory(m:HistoryMatch){
+ if(m.players.length!==2)throw Error('Export tournoi réservé aux duels X01.');
  const scores=m.players.map(p=>p.stats.legsWon??(m.setsToWin===1&&m.legsToWin===1?p.sets:null));
  if(m.setsToWin!==1||scores.some(s=>s===null)||scores[0]===scores[1]||scores.some(s=>Number(s)>99)||Math.max(...scores.map(Number))!==m.legsToWin||scores.findIndex(s=>s===m.legsToWin)!==m.players.findIndex(p=>p.sets===m.setsToWin))throw Error('Total de legs inconnu : export tournoi indisponible.');
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(m.id));const externalMatchId='da-history-'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
  return {schema:'mss.match.v1',sport:'darts',mode:'x01',status:'finished',scoreUnit:'legs',provider:'darts_assistant',externalMatchId,playedAtLocal:m.date,sourceRules:m.rules,players:m.players.map((p,i)=>({name:p.name,score:scores[i],reportedStats:p.stats,remaining:p.remaining})),source:'android-accessibility',verified:false};
 }
 
-/** All supported report columns are present for both players, not merely a readable detail. */
+/** All supported report columns are present for all players, not merely a readable detail. */
 export function historyReportComplete(m:HistoryMatch){
  const keys=['legsPlayed','legsWon','legsWinPct','darts','doubleHitPct','tripleHitPct','avg3','first9','bestVisit','visits60','visits100','visits140','visits180','checkoutPct','bestCheckout','fastestLeg'];
- return m.detail&&m.players.length===2&&m.players.every(p=>keys.every(k=>Number.isFinite(p.stats[k])));
+ return m.detail&&m.players.length>=2&&m.players.every(p=>keys.every(k=>Number.isFinite(p.stats[k])));
 }

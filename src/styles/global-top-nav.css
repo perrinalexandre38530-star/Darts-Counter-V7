@@ -4,7 +4,7 @@
 .mss-topnav.is-collapsed{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border:0;left:50%;right:auto;width:72px;transform:translateX(-50%);padding:0;}
 .mss-top-handle{display:grid;place-items:center;width:72px;height:10px;margin:0 auto;border:0;background:transparent;padding:0;cursor:pointer;touch-action:none;}
 .mss-top-handle span{height:3px;width:34px;background:var(--mss-top-accent);border-radius:8px;opacity:.85;box-shadow:0 0 6px var(--mss-top-accent);}
-.mss-topnav-row{height:34px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);align-items:center;gap:3px;grid-template-columns:minmax(96px,1fr) minmax(0,3fr) minmax(96px,1fr);}
+.mss-topnav-row{height:34px;display:grid;grid-template-columns:minmax(126px,1fr) minmax(0,3fr) minmax(126px,1fr);align-items:center;gap:3px;}
 .mss-top-side{display:flex;align-items:center;gap:2px;min-width:0;}.mss-top-left{justify-content:flex-start}.mss-top-right{justify-content:flex-end}
 .mss-top-icon,.mss-top-track{background:transparent;border:0;color:var(--mss-top-accent);padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center;min-width:0;}
 .mss-top-icon{width:var(--mss-top-icon-size);height:var(--mss-top-icon-size);flex:0 0 var(--mss-top-icon-size);}
@@ -26,7 +26,8 @@
 html[data-mss-topnav] .msc-game-select-topbar{display:none!important;}
 /* Avoid adding a separate layout row / viewport overflow; gameplay starts collapsed. */
 html[data-mss-topnav=visible] .dc-themed-route:not([data-msc-game-screen=play]){padding-top:calc(48px + env(safe-area-inset-top,0px));}
-@media (max-width:380px){.mss-topnav-row{grid-template-columns:minmax(94px,1fr) minmax(0,3fr) minmax(94px,1fr)}.mss-top-track-text strong{font-size:10px}.mss-top-track-text small{font-size:9px}.mss-top-primary-tile{font-size:9px;}}
+@media (max-width:480px){.mss-topnav-row{grid-template-columns:minmax(94px,1fr) minmax(0,3fr) minmax(126px,1fr)}}
+@media (max-width:380px){.mss-top-track-text strong{font-size:10px}.mss-top-track-text small{font-size:9px}.mss-top-primary-tile{font-size:9px;}}
 @media (min-width:900px){.mss-topnav-row{height:38px;}.mss-control-primary{gap:10px}.mss-control-quick{grid-template-columns:repeat(5,minmax(0,1fr));}.mss-control-center{top:calc(env(safe-area-inset-top,0px) + 52px);}}
 @media (prefers-reduced-motion:no-preference){.mss-topnav-row{animation:mss-top-show .16s ease-out;}@keyframes mss-top-show{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}}
 /* Native WebViews and older TV engines: readable fallback without expensive blur. */
@@ -60,3 +61,11 @@ html[data-mss-topnav=visible][data-msc-orientation=landscape] .dc-themed-route:n
 .mss-youtube-header-preview>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;}
 .mss-youtube-preview-icon{position:relative;display:grid;place-items:center;padding:3px;background:#0008;border-radius:5px;pointer-events:none;}
 .is-video-dock .mss-control-music,.is-video-dock .mss-music-dock-body{min-width:0;min-height:0;}
+
+/* P4.3: volume is reachable from the compact bar without opening the full player. */
+.mss-top-volume-panel{position:fixed;z-index:30069;top:calc(env(safe-area-inset-top,0px) + 48px);right:max(6px,env(safe-area-inset-right,0px));width:min(270px,calc(100vw - 12px));box-sizing:border-box;display:grid;gap:7px;padding:12px;border:1px solid color-mix(in srgb,var(--mss-top-accent) 55%,transparent);border-radius:13px;background:var(--mss-top-bg);box-shadow:0 10px 30px #0009;}
+.mss-top-volume-panel label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--mss-top-accent);}
+.mss-top-volume-panel label span{font-variant-numeric:tabular-nums;}
+.mss-top-volume-panel input{width:100%;margin:0;min-height:28px;accent-color:var(--mss-top-accent);touch-action:none;cursor:pointer;}
+.mss-top-volume-panel small{font-size:11px;line-height:1.35;color:var(--mss-top-text);opacity:.8;}
+@media (min-width:900px){.mss-top-volume-panel{top:calc(env(safe-area-inset-top,0px) + 52px);}}

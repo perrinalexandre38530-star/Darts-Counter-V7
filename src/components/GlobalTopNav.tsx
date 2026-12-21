@@ -24,13 +24,17 @@ function Glyph({name}:{name:string}) {
   const paths:Record<string,React.ReactNode>={more:<><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></>,close:<path d="m6 6 12 12M18 6 6 18"/>,mic:<><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6"/></>,effects:<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>,fullscreen:<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>};
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
-type Props={route:string; gameplayActive:boolean; go:(route:any,params?:any)=>void; organizationMode?:boolean; organizationId?:string|null; open:boolean; onOpen:()=>void; onClose:()=>void; compactVideo?:boolean; headerVideoPosition?:YoutubeDockPosition|null; onHideVideo?:()=>void; youtubeSuspended?:boolean; nativeMusicPlaying?:boolean; track?:{artist:string;title:string;artistImage?:string;albumImage?:string}|null; children:React.ReactNode};
-export default function GlobalTopNav({route,gameplayActive,go,organizationMode,organizationId,open,onOpen,onClose,track,compactVideo=false,headerVideoPosition,onHideVideo,youtubeSuspended=false,nativeMusicPlaying=false,children}:Props){
+type VolumeControl={label:string;value:number;onChange:(value:number)=>void;notice?:string};
+type Props={volumeControl:VolumeControl;route:string; gameplayActive:boolean; go:(route:any,params?:any)=>void; organizationMode?:boolean; organizationId?:string|null; open:boolean; onOpen:()=>void; onClose:()=>void; compactVideo?:boolean; headerVideoPosition?:YoutubeDockPosition|null; onHideVideo?:()=>void; youtubeSuspended?:boolean; nativeMusicPlaying?:boolean; track?:{artist:string;title:string;artistImage?:string;albumImage?:string}|null; children:React.ReactNode};
+export default function GlobalTopNav({route,gameplayActive,go,organizationMode,organizationId,open,onOpen,onClose,track,volumeControl,compactVideo=false,headerVideoPosition,onHideVideo,youtubeSuspended=false,nativeMusicPlaying=false,children}:Props){
   const {theme}=useTheme(); const {lang,setLang}=useLang();const {muted,setMuted}=useAudio();const storeBridge=useStore();const awena=useAwenaOptional();
   const L=(fr:string,en:string,es:string)=>pickLegacyLocalizedText(lang,fr,en,es);
   const [collapsed,setCollapsed]=React.useState(()=>{try{return localStorage.getItem(KEY)==="1";}catch{return false;}});
   const [playOverride,setPlayOverride]=React.useState(false);
   const [languages,setLanguages]=React.useState(false);
+  const [quickVolumeOpen,setQuickVolumeOpen]=React.useState(false);
+  const volumeButtonRef=React.useRef<HTMLButtonElement>(null);
+  const volumePanelRef=React.useRef<HTMLDivElement>(null);
   const [prefs,setPrefs]=React.useState(getAudioPreferences);
   const [voiceBusy,setVoiceBusy]=React.useState(false);
   const gesture=React.useRef<{x:number;y:number}|null>(null); const suppressClick=React.useRef(false);
@@ -41,7 +45,19 @@ export default function GlobalTopNav({route,gameplayActive,go,organizationMode,o
   const home=route==="home"||route==="organization_home";
   const hidden=gameplayActive ? !playOverride : collapsed;
   React.useEffect(()=>subscribeAudioPreferences(setPrefs),[]);
-  React.useEffect(()=>{setLanguages(false);setPlayOverride(false);},[route,gameplayActive]);
+  React.useEffect(()=>{setLanguages(false);setPlayOverride(false);setQuickVolumeOpen(false);},[route,gameplayActive]);
+  React.useEffect(()=>{if(open||languages||hidden)setQuickVolumeOpen(false);},[open,languages,hidden]);
+  React.useEffect(()=>{
+    if(!quickVolumeOpen)return;
+    const dismiss=(e:PointerEvent)=>{
+      const target=e.target;
+      if(target instanceof Node&&!volumePanelRef.current?.contains(target)&&!volumeButtonRef.current?.contains(target))setQuickVolumeOpen(false);
+    };
+    const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.stopPropagation();setQuickVolumeOpen(false);volumeButtonRef.current?.focus();}};
+    window.addEventListener("pointerdown",dismiss,true);
+    window.addEventListener("keydown",escape);
+    return()=>{window.removeEventListener("pointerdown",dismiss,true);window.removeEventListener("keydown",escape);};
+  },[quickVolumeOpen]);
   React.useLayoutEffect(()=>{const root=document.documentElement;root.dataset.mssTopnav=hidden?"collapsed":"visible";window.dispatchEvent(new Event("dc:floating-controls-refresh"));return()=>{delete root.dataset.mssTopnav;};},[hidden]);
   React.useEffect(()=>{if(open){wasOpen.current=true;panelRef.current?.focus();}else if(wasOpen.current){wasOpen.current=false;moreRef.current?.focus();}},[open]);
   React.useEffect(()=>{if(!open&&!languages)return;const fn=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.stopPropagation();if(languages)setLanguages(false);else onClose();}};window.addEventListener("keydown",fn);return()=>window.removeEventListener("keydown",fn);},[open,languages,onClose]);
@@ -50,8 +66,8 @@ export default function GlobalTopNav({route,gameplayActive,go,organizationMode,o
   const navigate=(tab:string,params?:any)=>{if(!confirmLeave())return;onClose();go(tab,params??(organizationMode?{organizationId,workspaceMode:true}:undefined));};
   const orgGo=(tab:any,params?:any)=>{onClose();go(tab,params);};
   const afterSport=()=>{onClose();if(!["home","organization_home","live","games","stats","statsHub","tournaments"].includes(route))go("home");};
-  const toggleLanguage=()=>setLanguages(v=>!v);
-  const openCenter=()=>{setLanguages(false);if(open)onClose();else onOpen();};
+  const toggleLanguage=()=>{setQuickVolumeOpen(false);setLanguages(v=>!v);};
+  const openCenter=()=>{setQuickVolumeOpen(false);setLanguages(false);if(open)onClose();else onOpen();};
   const accent=(theme as any).navAccent||theme.primary||"#22e6ff";
   const themeStyle={"--mss-top-accent":accent,"--mss-top-text":theme.text||"#fff","--mss-top-bg":theme.card||"#10141f"} as React.CSSProperties;
   const languageLabel=L("Langues","Languages","Idiomas");
@@ -71,9 +87,14 @@ export default function GlobalTopNav({route,gameplayActive,go,organizationMode,o
         <button type="button" className="mss-top-track" data-youtube-suspended={youtubeSuspended||undefined} title={youtubeSuspended?L("YouTube suspendu · ouvrir le lecteur","YouTube paused · open player","YouTube en pausa · abrir reproductor"):undefined} aria-label={youtubeSuspended?L("YouTube suspendu, ouvrir le lecteur","YouTube paused, open player","YouTube en pausa, abrir reproductor"):L("Ouvrir le lecteur musical","Open music player","Abrir reproductor")} aria-expanded={open} onClick={openCenter}>
           <span className="mss-top-pill mss-top-art">{trackImage?<img src={trackImage} referrerPolicy="no-referrer" alt=""/>:<MusicDockIcon name="music" size={19}/>}</span>{track&&<span className="mss-top-track-text"><strong title={track.artist}>{track.artist}</strong><small title={track.title}>{track.title}</small></span>}
         </button>
-        <div className="mss-top-side mss-top-right"><button className="mss-top-icon" type="button" aria-label={muted?L("Rétablir le son","Unmute","Activar sonido"):L("Couper le son","Mute","Silenciar")} aria-pressed={muted} onClick={()=>setMuted(!muted)}><span className="mss-top-pill"><MusicDockIcon name={muted?"mute":"sound"} size={19}/></span></button><button type="button" className="mss-top-icon" title={L("Réglages","Settings","Ajustes")} aria-label={L("Réglages","Settings","Ajustes")} aria-current={route==="settings"?"page":undefined} onClick={()=>navigate("settings")}><span className="mss-top-pill"><BottomNavIcon name="settings" size={19}/></span></button><button ref={moreRef} type="button" className="mss-top-icon" aria-label={L("Centre de contrôle","Control center","Centro de control")} aria-expanded={open} onClick={openCenter}><span className="mss-top-pill"><Glyph name="more"/></span></button></div>
+        <div className="mss-top-side mss-top-right"><button className="mss-top-icon" type="button" aria-label={muted?L("Rétablir le son","Unmute","Activar sonido"):L("Couper le son","Mute","Silenciar")} aria-pressed={muted} onClick={()=>setMuted(!muted)}><span className="mss-top-pill"><MusicDockIcon name={muted?"mute":"sound"} size={19}/></span></button><button ref={volumeButtonRef} type="button" className="mss-top-icon" title={L("Volume","Volume","Volumen")} aria-label={L("Volume","Volume","Volumen")} aria-expanded={quickVolumeOpen&&!hidden&&!open&&!languages} aria-controls="mss-top-volume-panel" onClick={()=>setQuickVolumeOpen(v=>!v)}><span className="mss-top-pill"><MusicDockIcon name="volume" size={19}/></span></button><button type="button" className="mss-top-icon" title={L("Réglages","Settings","Ajustes")} aria-label={L("Réglages","Settings","Ajustes")} aria-current={route==="settings"?"page":undefined} onClick={()=>navigate("settings")}><span className="mss-top-pill"><BottomNavIcon name="settings" size={19}/></span></button><button ref={moreRef} type="button" className="mss-top-icon" aria-label={L("Centre de contrôle","Control center","Centro de control")} aria-expanded={open} onClick={openCenter}><span className="mss-top-pill"><Glyph name="more"/></span></button></div>
       </nav>}
     </div>
+    {quickVolumeOpen&&!hidden&&!open&&!languages&&<div ref={volumePanelRef} id="mss-top-volume-panel" className="mss-top-volume-panel" role="group" aria-label={volumeControl.label}>
+      <label htmlFor="mss-top-volume-range"><strong>{volumeControl.label}</strong><span>{Math.round(volumeControl.value*100)}%</span></label>
+      <input id="mss-top-volume-range" type="range" min={0} max={1} step={.01} value={volumeControl.value} onChange={e=>volumeControl.onChange(Number(e.target.value))}/>
+      {volumeControl.notice&&<small>{volumeControl.notice}</small>}
+    </div>}
     {open&&<div className="mss-top-backdrop" onClick={()=>{setLanguages(false);onClose();}}/>}
     {headerPreview&&!languages&&<button type="button" className="mss-youtube-header-preview" style={{top:headerPreview.top,left:headerPreview.left,width:headerPreview.width,height:headerPreview.height}} aria-label={L("YouTube suspendu — ouvrir le lecteur","YouTube paused — open player","YouTube en pausa — abrir reproductor")} title={L("YouTube suspendu — ouvrir le lecteur","YouTube paused — open player","YouTube en pausa — abrir reproductor")} onClick={onOpen}>
       {(track?.albumImage||trackImage)&&<img src={track?.albumImage||trackImage} alt=""/>}<span className="mss-youtube-preview-icon" aria-hidden="true"><svg width="22" height="16" viewBox="0 0 24 17"><rect width="24" height="17" rx="4" fill="#ff0033"/><path d="M10 4.5v8l7-4z" fill="white"/></svg></span>

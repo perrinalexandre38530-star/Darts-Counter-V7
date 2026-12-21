@@ -1,4 +1,4 @@
-import type {HistoryMatch} from './historyBridge';
+import {mergeHistoryStats,type HistoryMatch} from './historyBridge';
 import {makeBridgeArchive,parseBridgeArchive} from './historyArchiveTransfer';
 import type {BridgeLinks} from './historyProfileLinks';
 export type CloudPayload={kind:'match';match:HistoryMatch}|{kind:'link';name:string;profileId:string};
@@ -26,8 +26,8 @@ export function mergeCloudMatch(prior:HistoryMatch,incoming:HistoryMatch){
  let conflicts=0;
  const players=prior.players.map((p,i)=>{
   const q=incoming.players[i];if(!q||q.name!==p.name)throw Error('Joueurs incompatibles.');
-  const stats={...p.stats};for(const [k,v] of Object.entries(q.stats)){if(Object.hasOwn(stats,k)){if(stats[k]!==v)conflicts++;}else stats[k]=v;}
-  return {...p,stats};
+  const merged=mergeHistoryStats(p.stats,q.stats);conflicts+=merged.conflicts;
+  return {...p,stats:merged.stats};
  });
  return {match:{...prior,players,detail:prior.detail||incoming.detail,detailDate:prior.detailDate||incoming.detailDate},conflicts};
 }

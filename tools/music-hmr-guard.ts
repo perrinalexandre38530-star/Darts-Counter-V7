@@ -6,6 +6,7 @@ import type { ModuleNode, Plugin } from 'vite';
 // those files only, rather than reusing a stale React fiber (error #311).
 const guardedFiles = new Set([
   'src/components/NavigationBackgroundMusic.tsx',
+  'src/components/GlobalTopNav.tsx',
   'src/hooks/useWebMusicRecognition.ts',
   'src/hooks/useUniversalMusicConnect.ts',
   'src/hooks/useNativeMusicConnect.ts',

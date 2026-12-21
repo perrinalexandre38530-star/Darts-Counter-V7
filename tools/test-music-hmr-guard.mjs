@@ -17,6 +17,7 @@ assert.equal(plugin.enforce, 'post');
 assert.match(read('vite.config.ts'), /plugins:\s*\[react\(\), musicConfigDevProxy\(\), bandcampDevRelay\(\), musicHmrGuard\(\)\]/);
 const guarded = [
   'src/components/NavigationBackgroundMusic.tsx',
+  'src/components/GlobalTopNav.tsx',
   'src/hooks/useWebMusicRecognition.ts',
   'src/hooks/useUniversalMusicConnect.ts',
   'src/hooks/useNativeMusicConnect.ts',
