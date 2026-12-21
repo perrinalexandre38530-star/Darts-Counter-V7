@@ -113,6 +113,7 @@ import {
   reviveCanonicalHistoryV4,
   reviveHistoryRestoreGapV4,
   listCanonicalHistoryV4,
+  prepareCanonicalHistoryV4StatsRead,
   getCanonicalHistoryV4,
   historyV4Diagnostics,
 } from "./historyV4";
@@ -5029,6 +5030,22 @@ export async function listCanonicalForStats(): Promise<SavedMatch[]> {
   return rows
     .filter(isHistoryRowUsable)
     .map((row: any) => normalizeHistoryRow(row)) as SavedMatch[];
+}
+
+/** Scoped read-only session; retain the physical ID for payload hydration. */
+export async function preparePerfectHistoryRead() {
+  const scope=historyDbName();
+  await migrateFromLocalStorageOnce();
+  if(historyDbName()!==scope)throw new Error("history_scope_changed");
+  const prepared=await prepareCanonicalHistoryV4StatsRead();
+  if(historyDbName()!==scope)throw new Error("history_scope_changed");
+  return {
+    rows:prepared.rows.filter(isHistoryRowUsable).map(row=>({...normalizeHistoryRow(row),id:row.id})),
+    get:async(id:string)=>{
+      const row=await prepared.get(id);
+      return row?{...normalizeHistoryRow(row),id:row.id}:null;
+    }
+  };
 }
 
 export async function getCanonicalV4(id: string): Promise<SavedMatch | null> {

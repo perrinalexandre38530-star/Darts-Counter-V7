@@ -572,6 +572,37 @@ export async function getCanonicalHistoryV4(idInput: any, options?: { hydratePay
   return row;
 }
 
+/** One reconciliation per stats scan; preserve actual storage IDs and account scope. */
+export async function prepareCanonicalHistoryV4StatsRead() {
+  const scope=historyV4DbName();
+  const rows=await listCanonicalHistoryV4({hydratePayload:false,includeDeleted:false});
+  if(historyV4DbName()!==scope)throw new Error("history_scope_changed");
+  const db=await openHistoryV4Db();
+  if(db.name!==scope||historyV4DbName()!==scope)throw new Error("history_scope_changed");
+  const ids=new Set(rows.map(r=>cleanId(r.id)));
+  return {rows,async get(id:string){
+    if(historyV4DbName()!==scope)throw new Error("history_scope_changed");
+    if(!ids.has(id))return null;
+    const tx=db.transaction([HISTORY_V4_HEADERS,HISTORY_V4_PAYLOADS,HISTORY_V4_TOMBSTONES,HISTORY_V4_INDEX],"readonly");
+    const done=txDone(tx);
+    void done.catch(()=>{});
+    const [header,payload,tombstone,index]=await Promise.all([
+      reqValue<any>(tx.objectStore(HISTORY_V4_HEADERS).get(id)),
+      reqValue<any>(tx.objectStore(HISTORY_V4_PAYLOADS).get(id)),
+      reqValue<any>(tx.objectStore(HISTORY_V4_TOMBSTONES).get(id)),
+      reqValue<any>(tx.objectStore(HISTORY_V4_INDEX).get(id)),
+    ]);
+    await done;
+    if(historyV4DbName()!==scope)throw new Error("history_scope_changed");
+    if(!header||tombstone||index?.deleted)return null;
+    const row:any={...header,id,matchId:cleanId(header.matchId)||id};
+    const detail=decodePayload(payload?.payloadCompressed);
+    if(detail&&typeof detail==="object")row.payload=detail;
+    else if(payload?.payloadCompressed)row.perfectPayloadUnread=true;
+    return row;
+  }};
+}
+
 export async function listHistoryV4Tombstones(): Promise<HistoryV4Tombstone[]> {
   await ensureHistoryV4Backfill();
   const db = await openHistoryV4Db();

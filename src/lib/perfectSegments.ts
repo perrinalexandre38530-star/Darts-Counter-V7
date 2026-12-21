@@ -158,12 +158,18 @@ export function extractPerfectVisits(rec:any,profiles:any[]=[],resolve:(id:strin
   const matchId=str(rec.matchId)||str(rec.sessionId)||str(rec.resumeId)||str(p.matchId)||str(p.sessionId)||str(rec.id); if(!matchId)return [];
   const mode=str(p.mode??rec.kind??rec.mode??rec.game?.mode)||'darts';
   const out:PerfectVisit[]=[]; const seen=new Set<string>();
+  const identities=new Map<string,string|null>();
+  const sets=new Map<string,string>();
   for(const [index,v] of rawVisits(rec).entries()) {
     if(synthetic(v)||v.darts.length!==3||v.darts.some((d:any)=>exactSegment(d)===null)) continue;
-    const playerId=pid(v); const key=identity(rec,playerId,profiles,resolve); if(!key)continue;
+    const playerId=pid(v);
+    if(!identities.has(playerId))identities.set(playerId,identity(rec,playerId,profiles,resolve));
+    const key=identities.get(playerId);if(!key)continue;
     const id=str(v.id??v.visitId??v.idx); const unique=id?JSON.stringify([playerId,v.legId??v.legNo??v.legIndex??v.leg??'',v.setId??v.setNo??v.setIndex??v.set??'',id]):String(index);
     if(seen.has(unique))continue;seen.add(unique);
-    const dartSetId=recordedPerfectDartSet(rec,v,playerId);
+    const directSet=str(v.dartSetId??v.dartsetId??v.dartPresetId);
+    if(!sets.has(playerId))sets.set(playerId,recordedPerfectDartSet(rec,{},playerId));
+    const dartSetId=directSet||sets.get(playerId)||"";
     out.push({playerId,key,mode,date:stamp(v.endedAt??v.date??v.createdAt??v.timestamp??v.at)||stamp(rec.finishedAt??rec.updatedAt??rec.createdAt),matchId,segment:perfectSegment(v.darts),dartSetId});
   }
   return out;

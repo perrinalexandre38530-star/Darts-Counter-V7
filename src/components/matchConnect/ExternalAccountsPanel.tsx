@@ -1,7 +1,7 @@
 import React from "react";
 import {BottomNavIcon} from "../BottomNav";
 import {listBridgePartitions,BRIDGE_UPDATED} from "../../lib/matchConnect/historyBridgeStore";
-import {bridgeScope} from "../../lib/matchConnect/historyReadModel";
+import {bridgeScope,isBridgeScopeFor} from "../../lib/matchConnect/historyReadModel";
 import {HISTORY_INCIDENT_LOCAL_ONLY} from "../../lib/historyIncidentMode";
 import "./bridgeWorkspace.css";
 import LegacyBridgeTransferPanel from "./LegacyBridgeTransferPanel";
@@ -34,7 +34,7 @@ export default function ExternalAccountsPanel({accounts,onSave,ownerId,profileId
  const content=<div className="mss-bridge-workspace"><nav className="mss-bridge-nav" aria-label="Match Connect">{nav.map(([key,icon,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><BottomNavIcon name={icon} size={23}/>{label}</button>)}</nav>
  {tab==='history'&&<><div className="mss-bridge-kpis"><div><strong>{partitions.reduce((n,p)=>n+p.count,0)}</strong><small>Archives locales (brut)</small></div><div><strong>{profiles.length}</strong><small>Profils locaux</small></div><div><strong>{owner?'✓':'—'}</strong><small>Compte MSS</small></div></div>{profiles.length<=1&&<button type="button" className="mss-bridge-action" onClick={()=>setTab('restore')}>Restaurer mes profils et parties MSS</button>}
  {partitions.some(p=>p.scope!==baseScope)&&<label>Archive de travail<select style={field} value={scope} onChange={e=>setScope(e.target.value)}><option value={baseScope}>Profil actif</option>{partitions.filter(p=>p.scope!==baseScope).map(p=>{const id=JSON.parse(p.scope)[1];return <option key={p.scope} value={p.scope}>{profiles.find(x=>x.id===id)?.name||`Ancien profil ${String(id).slice(-6)}`} · {p.count} parties</option>;})}</select></label>}
- <HistoryBridgePanel profiles={profiles} key={scope} scope={scope} onRestore={onRestore}/></>}
+ <HistoryBridgePanel profiles={profiles} key={isBridgeScopeFor(scope,owner,profileId)?scope:baseScope} scope={isBridgeScopeFor(scope,owner,profileId)?scope:baseScope} onRestore={onRestore}/></>}
  {tab==='accounts'&&<div className="mss-bridge-body">{declared}</div>}
  {tab==='authorized'&&<div className="mss-bridge-body">{ownerId?<AuthorizedAccountsPanel key={ownerId} ownerId={ownerId} profileId={profileId} accounts={saved} onAssociate={async account=>{await onSave([...saved.filter(x=>x.provider!==account.provider),account]);}}/>:<p>Connecte le profil local au compte MSS pour gérer les autorisations partenaires.</p>}</div>}
  {tab==='capture'&&<div className="mss-bridge-body"><MatchBridgePanel/></div>}

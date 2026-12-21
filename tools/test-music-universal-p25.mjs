@@ -16,7 +16,7 @@ assert.ok(install.isMusicConnectDev('https://dartscounterv7-ywyz--5173--9d3f0376
 for(const kind of ['chromium','firefox']){
  let onInstall;const calls=[];const chrome={runtime:{onMessage:{addListener:()=>{}},onInstalled:{addListener:f=>onInstall=f}},tabs:{query:async()=>[{id:1,url:'https://multisports-scoring.pages.dev/'},{id:2,url:'https://multisports-api.fr/'},{id:3,url:'https://multisports-scoring.pages.dev.evil.test/'},{id:4,url:'https://dartscounterv7.local-corp.webcontainer.io/'},{id:5,url:'https://multisports-scoring.pages.dev/',incognito:true}]},scripting:{executeScript:async o=>calls.push(o)}};
  const base=`desktop/music-connect/${kind}/`;runInNewContext(read(base+'background.js'),{chrome,URL});onInstall();for(let i=0;i<8;i++)await Promise.resolve();assert.deepEqual(calls.map(x=>x.target.tabId),[1,2]);assert.ok(calls.every(x=>x.files[0]==='mss.js'));
- const manifest=JSON.parse(read(base+'manifest.json'));assert.equal(manifest.version,'0.3.1');assert.ok(manifest.icons['128']);assert.ok(!manifest.host_permissions.includes('<all_urls>'));assert.equal(manifest.content_scripts[0].matches.length,2);
+ const manifest=JSON.parse(read(base+'manifest.json'));assert.equal(manifest.version,'0.3.2');assert.ok(manifest.icons['128']);assert.ok(!manifest.host_permissions.includes('<all_urls>'));assert.equal(manifest.content_scripts[0].matches.length,2);
 }
 // Actual panel: missing store configuration never advertises a fake link; valid config is browser-specific.
 const fakeReact={useState:()=>[null,()=>{}],useEffect:()=>{},createElement:(type,props,...children)=>({type,props:{...props,children}})};

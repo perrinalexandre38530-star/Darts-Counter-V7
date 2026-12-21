@@ -1,10 +1,11 @@
 import * as React from "react";
+import JdcStatsPanel from "./JdcStatsPanel";
 import { useLang } from "../contexts/LangContext";
 import { useTheme } from "../contexts/ThemeContext";
 import type { RaceMode } from "../lib/scoreRace/engine";
 import { localizedRoundVariant } from "../lib/simpleRounds/variants";
 
-export default function ScoreRaceStatsPanel({mode,records,playerId,go}:{mode:RaceMode|"jdc";records:any[];playerId:string|null;go?:(tab:string,params?:any)=>void}){
+function LegacyScoreRaceStatsPanel({mode,records,playerId,go}:{mode:RaceMode|"jdc";records:any[];playerId:string|null;go?:(tab:string,params?:any)=>void}){
   const {lang}=useLang();
   const {theme}=useTheme(), accent=theme?.primary||"#f6c256", spec=localizedRoundVariant(mode,lang);
   const [variant,setVariant]=React.useState<"exact"|"checkout">("exact");
@@ -54,4 +55,8 @@ export default function ScoreRaceStatsPanel({mode,records,playerId,go}:{mode:Rac
       {entries.slice(0,12).map(e=><button type="button" key={e.id} disabled={!go} onClick={()=>go?.("darts_mode_summary",{rec:e.rec,mode,from:"statsHub"})} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:6,border:"1px solid #354258",borderRadius:12,color:"#fff",background:"#111b2b",padding:10,fontWeight:850}}><span>{new Date(e.rec.createdAt||0).toLocaleDateString("fr-FR")}</span><small>{e.won?"VICTOIRE":e.tied?"ÉGALITÉ":"TERMINÉE"}</small><strong style={{color:accent}}>{e.score??"—"}</strong></button>)}
     </>}
   </section>;
+}
+
+export default function ScoreRaceStatsPanel(props:React.ComponentProps<typeof LegacyScoreRaceStatsPanel>){
+  return props.mode==="jdc"?<JdcStatsPanel records={props.records} playerId={props.playerId} go={props.go}/>:<LegacyScoreRaceStatsPanel {...props}/>;
 }

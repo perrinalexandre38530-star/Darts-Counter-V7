@@ -1,15 +1,23 @@
 /** Read-only projection of canonical History V4 and the dedicated Training archive. */
 import { extractPerfectVisits, type PerfectVisit } from './perfectSegments';
 import { isDartsRecord } from './dartsTelemetry';
-export const PERFECT_HISTORY_EVENTS=['dc-history-updated','dc:account-history-local-change','mss-training-account-synced','dc-training-history-updated','dc-training-group-history-updated','dc-x01-canonical-updated'];
-type Source={list:()=>Promise<any[]>;getCanonicalV4:(id:string)=>Promise<any>;listTraining?:()=>Promise<any[]>;resolveProfileId?:(id:string)=>string};
-type Progress={done:number;total:number;missing:number;unread:number};
+export const PERFECT_HISTORY_EVENTS=['dc-history-updated','dc:account-history-local-change','mss-training-account-synced','dc-training-history-updated','dc-training-group-history-updated'];
+type Source={prepare?:()=>Promise<{rows:any[];get:(id:string)=>Promise<any>}>;list:()=>Promise<any[]>;getCanonicalV4:(id:string)=>Promise<any>;listTraining?:()=>Promise<any[]>;resolveProfileId?:(id:string)=>string};
+export type PerfectHistoryProgress={done:number;total:number;missing:number;unread:number};
 const text=(v:any)=>String(v??'').trim();
 const time=(v:any)=>{const n=typeof v==='string'&&!/^\d+$/.test(v)?Date.parse(v):Number(v);return Number.isFinite(n)?n:0;};
 const matchKey=(r:any)=>text(r.matchId)||text(r.sessionId)||text(r.resumeId)||text(r.payload?.matchId)||text(r.payload?.sessionId)||text(r.id);
 const version=(r:any)=>time(r.updatedAt)||time(r.finishedAt)||time(r.createdAt);
 const usable=(r:any)=>r&&!r.deleted&&!r.conflictOf&&r.status==='finished'&&isDartsRecord(r);
 const linkedTrainingId=(r:any)=>text(r.metrics?.matchId)||text(r.config?.matchId)||text(r.historyId)||text(r.id);
+
+class PerfectReadTimeout extends Error {}
+function boundedRead<T>(promise:Promise<T>,ms:number):Promise<T>{
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new PerfectReadTimeout("Perfect Segments read timed out")),ms);
+    promise.then(value=>{clearTimeout(timer);resolve(value);},error=>{clearTimeout(timer);reject(error);});
+  });
+}
 
 /** Session rows have an explicit participant, even when the visits predate playerId storage. */
 export function trainingPerfectRecord(r:any) {
@@ -32,38 +40,47 @@ export function trainingPerfectRecord(r:any) {
   return {id,matchId:linkedTrainingId(r),kind:mode,sport:'darts',status:'finished',createdAt:r.startedAt,updatedAt:r.endedAt,players,payload:{mode,sport:'darts',players,visitHistory:visits}};
 }
 
-export async function readPerfectHistory(source:Source,profiles:any[],current:()=>boolean,progress:(p:Progress)=>void=()=>{},pause:()=>Promise<void>=()=>new Promise(resolve=>setTimeout(resolve,0))) {
-  const headers=await source.list(); if(!current())return null;
+export async function readPerfectHistory(source:Source,profiles:any[],current:()=>boolean,progress:(p:PerfectHistoryProgress,visits:PerfectVisit[])=>void=()=>{},pause:()=>Promise<void>=()=>new Promise(resolve=>setTimeout(resolve,0))) {
+  const prepared=source.prepare?await boundedRead(source.prepare(),20000):null;
+  const headers=prepared?prepared.rows:await boundedRead(source.list(),20000);
+  const get=prepared?prepared.get:source.getCanonicalV4;
+  if(!current())return null;
   // Do not filter unknown historical modes from light headers before reading the payload.
   const rows=headers.filter(r=>r&&!r.deleted&&!r.conflictOf&&r.status==='finished'&&(!r.sport||isDartsRecord(r)));
   const chosen=new Map<string,{version:number;visits:PerfectVisit[];id:string}>();
   const aliases=new Map<string,string>();
   let unread=0;const attempted=new Set<string>();
   let training:any[]=[];
-  try{training=source.listTraining?await source.listTraining():[];}catch{unread++;}
+  try{training=source.listTraining?await boundedRead(source.listTraining(),10000):[];}catch{unread++;}
   if(!current())return null;
   const total=rows.length+training.length;
-  const report=(done:number)=>progress({done,total,missing:unread+[...chosen.values()].filter(r=>!r.visits.length).length,unread});
+  const report=(done:number)=>progress({done,total,missing:unread+[...chosen.values()].filter(r=>!r.visits.length).length,unread},[...chosen.values()].flatMap(r=>r.visits));
   report(0);
+  let consecutiveTimeouts=0;
   for(const [i,row] of rows.entries()){
     if(!current())return null;
     const id=text(row.id);
     if(!attempted.has(id)){
       attempted.add(id);
       try{
-        const full=id?await source.getCanonicalV4(id):null;if(!current())return null;
+        const full=id?await boundedRead(get(id),8000):null;if(!current())return null;
+        consecutiveTimeouts=0;
         if(!full)unread++;
         else if(usable(full)){
           const key=matchKey(full);if(!key){unread++;continue;}
           for(const alias of [id,full.id,full.matchId,full.sessionId,full.resumeId,full.payload?.matchId,full.payload?.sessionId])if(text(alias))aliases.set(text(alias),key);
           const visits=extractPerfectVisits(full,profiles,source.resolveProfileId);
+          if(full.perfectPayloadUnread)unread++;
           const candidate={version:version(full),visits,id:text(full.id)};
           const previous=chosen.get(key);
           if(!previous||candidate.version>previous.version||candidate.version===previous.version&&(visits.length>previous.visits.length||visits.length===previous.visits.length&&candidate.id<previous.id))chosen.set(key,candidate);
         }
-      }catch{unread++;}
+      }catch(error){unread++;consecutiveTimeouts=error instanceof PerfectReadTimeout?consecutiveTimeouts+1:0;}
     }
-    if((i+1)%5===0||i+1===rows.length){if(!current())return null;report(i+1);await pause();}
+    if(!current())return null;
+    if(consecutiveTimeouts>=2){unread+=rows.length-i-1;report(rows.length);break;}
+    if(i===0||(i+1)%5===0||i+1===rows.length){if(!current())return null;report(i+1);}
+    await pause();
   }
   // History is authoritative when an exercise is mirrored there. Supplement only
   // a participant with no usable exact visits, not a second copy of the same turn.

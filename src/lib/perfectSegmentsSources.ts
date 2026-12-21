@@ -1,4 +1,4 @@
-import { History } from './history';
+import { History, preparePerfectHistoryRead } from './history';
 import { getTrainingDetailedSessions } from '../training/stats/trainingStatsHub';
 import { trainingArchiveOwner, awaitTrainingIndividualArchive } from '../training/stats/trainingSessionArchive';
 import { getCanonicalAccountScopeId } from './canonicalAccountScope';
@@ -6,6 +6,7 @@ import { resolveCanonicalX01ProfileId } from './x01CanonicalIndexStoreV2';
 
 /** Same account-scoped sources used by StatsHub and Training. */
 export const perfectSegmentsSources={
+  prepare:preparePerfectHistoryRead,
   list:()=>History.list(),
   getCanonicalV4:(id:string)=>History.getCanonicalV4(id),
   resolveProfileId:resolveCanonicalX01ProfileId,

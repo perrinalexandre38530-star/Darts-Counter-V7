@@ -47,14 +47,14 @@ compile('src/components/settings/NativeMusicConnectPanel.tsx');console.log('P24:
 // Popup: official origin uses existing access, DEV requests only its exact host.
 async function popup(url,grant=true,registered=false){
   const calls=[],status={},button={addEventListener:(_event,fn)=>button.click=fn};
-  const api={tabs:{query:async()=>[{id:9,url}]},permissions:{request:async arg=>{calls.push(['permission',arg]);return grant;}},scripting:{getRegisteredContentScripts:async()=>registered?[{}]:[],registerContentScripts:async arg=>calls.push(['register',arg]),executeScript:async arg=>calls.push(['inject',arg])}};
+  const api={tabs:{query:async()=>[{id:9,url}]},permissions:{request:async arg=>{calls.push(['permission',arg]);return grant;}},scripting:{getRegisteredContentScripts:async()=>registered?[{}]:[],registerContentScripts:async arg=>calls.push(['register',arg]),executeScript:async arg=>{calls.push([arg.func?'probe':'inject',arg]);return [{result:true}];}}};
   runInNewContext(read(base+'chromium/popup.js'),{chrome:api,URL,document:{getElementById:id=>id==='status'?status:button}});
   for(let i=0;i<4;i++)await Promise.resolve();await button.click();return{calls,status};
 }
 assert.equal((await popup('https://multisports-scoring.pages.dev/')).calls[0][0],'inject');
 const dev='https://dartscounterv7-ywyz--5173--9d3f0376.local-corp.webcontainer.io/';
-let test=await popup(dev);assert.equal(test.calls[0][1].origins[0],dev+'*');assert.equal(test.calls[1][1][0].persistAcrossSessions,true);assert.equal(test.calls[1][1][0].allFrames,true);assert.equal(test.calls[2][0],'inject');
-assert.equal((await popup(dev,false)).calls.length,1);assert.equal((await popup(dev,true,true)).calls.length,2);assert.equal((await popup('https://evil.test')).calls.length,0);
+let test=await popup(dev);assert.equal(test.calls[0][1].origins[0],dev+'*');assert.equal(test.calls[1][1][0].persistAcrossSessions,true);assert.equal(test.calls[1][1][0].allFrames,true);assert.equal(test.calls[2][0],'inject');assert.equal(test.calls[3][0],'probe');assert.match(test.status.textContent,/Liaison vérifiée/);
+assert.equal((await popup(dev,false)).calls.length,1);assert.equal((await popup(dev,true,true)).calls.length,3);assert.equal((await popup('https://evil.test')).calls.length,0);
 // Content script: validates origin, correlation ID, and prevents parallel requests.
 const events2=[],posts=[],requests=[];const win2={addEventListener:(_k,f)=>events2.push(f),postMessage:(m,o)=>posts.push({m,o})};
 let clock=1000;runInNewContext(read(base+'chromium/mss.js'),{window:win2,location:{origin:'https://multisports-scoring.pages.dev'},chrome:{runtime:{sendMessage:async m=>{requests.push(m);return{protocol:1};}}},Date:{now:()=>clock}});

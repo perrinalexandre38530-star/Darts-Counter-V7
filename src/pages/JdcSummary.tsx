@@ -5,44 +5,47 @@ import PageHeader from "../components/PageHeader";
 import ProfileAvatar from "../components/ProfileAvatar";
 import { useTheme } from "../contexts/ThemeContext";
 import { localizedRoundVariant } from "../lib/simpleRounds/variants";
-import type { RaceMode } from "../lib/scoreRace/jdcEngine";
+import { readJdcMatch } from "../lib/scoreRace/jdcHistory";
+import { JDC_MAX_SCORE } from "../lib/scoreRace/jdc";
+import { jdcTableRows, JDC_PHASES, jdcVisitTargets } from "../lib/scoreRace/jdcPresentation";
+import { dartLabel } from "../lib/scoreRace/jdcEngine";
+import { JdcMetrics, JdcPhases, jdcNumber, jdcPercent } from "../components/JdcStatsPanel";
+import "../components/JdcStats.css";
 
-function JdcSummaryBody({mode,go,params}:{mode:RaceMode;go:(tab:any,params?:any)=>void;params:any}){
-  const {lang}=useLang();
-  const spec=localizedRoundVariant(mode,lang), rec=params?.rec||params?.record||{}, payload=rec.decoded||rec.payload||{};
-  const summary=rec.summary||payload.summary||{};
-  const players=Array.isArray(rec.players)?rec.players:Array.isArray(payload.players)?payload.players:[];
-  const rows=Array.isArray(summary.perPlayer)?summary.perPlayer:summary.perPlayer&&typeof summary.perPlayer==="object"?Object.entries(summary.perPlayer).map(([id,row])=>({id,...(row as object)})):[];
-  const log=Array.isArray(payload.visitHistory)?payload.visitHistory:Array.isArray(payload.visits)?payload.visits:Array.isArray(summary.visits)?summary.visits:Array.isArray(rec.visitHistory)?rec.visitHistory:[];
-  const {theme}=useTheme();const accent=theme?.primary||"#f6c256";
-  const [tab,setTab]=React.useState<"ranking"|"stats"|"log">("ranking");
-  const [selected,setSelected]=React.useState(0);
-  const items=players.map((p:any,i:number)=>{
-    const row=rows.find((r:any)=>String(r.id||r.playerId)===String(p.id))||{};
-    const score=row.score??summary.scores?.[i]??payload.scores?.[i]??(mode==="game_170"?row.successes:row.points);
-    return {...row,id:String(p.id),name:p.name,profile:p,score:typeof score==="number"?score:null};
-  }).sort((a:any,b:any)=>(b.score??-1)-(a.score??-1));
-  const person=items[selected];
-  const tile=(label:string,value:any)=><div key={label} style={{padding:12,borderRadius:12,background:"#0b1220",border:"1px solid #293549"}}><small style={{color:"#aab6cb",fontWeight:800}}>{label}</small><div style={{fontWeight:950,fontSize:21,color:accent}}>{value??"—"}</div></div>;
-  const btn=(active:boolean):React.CSSProperties=>({flex:1,borderRadius:12,border:"1px solid "+(active?accent:"#344155"),background:"#111b2b",color:active?accent:"#fff",fontWeight:900,padding:10});
-  const quick=rec.quickParty===true||summary.quickParty===true||payload.quickParty===true;
-  const back=()=>{if(params?.from==="statsHub"){go("statsHub",{initialStatsSubTab:mode,tab:mode});return;}if(quick)try{sessionStorage.setItem("mss:history:open-quick","1");}catch{}go("history");};
-  const winnerIds=Array.isArray(summary.winnerIds)?summary.winnerIds:rec.winnerId?[String(rec.winnerId)]:[];
+export default function JdcSummary({go,params}:{go:(tab:any,params?:any)=>void;params:any}){
+  const {lang}=useLang(), {theme}=useTheme(), spec=localizedRoundVariant("jdc",lang);
+  const rec=params?.rec||params?.record||{};
+  const match=React.useMemo(()=>readJdcMatch(rec),[rec]);
+  const ranked=React.useMemo(()=>[...match.items].sort((a,b)=>(b.score??-1)-(a.score??-1)),[match]);
+  const [tab,setTab]=React.useState<"ranking"|"stats"|"table"|"log">("ranking");
+  const [selected,setSelected]=React.useState<string>(String(params?.playerId||""));
+  const person=ranked.find(p=>p.id===selected||p.profile.profileId===selected)||ranked[0];
+  const winnerIds=match.winnerIds;
+  const title=!match.finished?"PARTIE NON TERMINÉE":match.draw?"ÉGALITÉ":match.winnerTeamIds.length===1?"🏆 "+(match.teams.find((t:any)=>t.id===match.winnerTeamIds[0])?.name||"ÉQUIPE "+match.winnerTeamIds[0]):winnerIds.length?"🏆 VAINQUEUR":"RÉSULTAT FINAL";
+  const back=()=>{if(params?.from==="statsHub"){go("statsHub",{initialStatsSubTab:"jdc",tab:"jdc"});return;}if(match.quick)try{sessionStorage.setItem("mss:history:open-quick","1");}catch{}go("history");};
+  const rows=React.useMemo(()=>jdcTableRows(match.players,match.visits),[match]);
+  const chronological=[...match.visits].sort((a,b)=>a.at&&b.at?a.at-b.at:a.visitIndex-b.visitIndex);
+  const rate=(v:number|null,n:number)=>v===null||person?.visits!==19?null:100*v/n;
   return <div className="page" style={{paddingBottom:105,color:"#fff"}}>
     <PageHeader title={spec.title} tickerSrc={spec.tickerSrc} tickerFit="contain" left={<BackDot onClick={back}/>}/>
-    <main style={{maxWidth:820,margin:"auto",padding:12,display:"grid",gap:12}}>
-      <section style={{borderRadius:18,border:"1px solid "+accent+"55",background:"#101724",padding:12,textAlign:"center"}}>
-        <small style={{color:"#adb8ca"}}>{rec.createdAt?new Date(rec.createdAt).toLocaleString("fr-FR"):"PARTIE TERMINÉE"}</small>
-        <h2 style={{color:accent,margin:"7px 0"}}>{summary.draw||(!summary.winnerTeamIds?.length&&winnerIds.length>1)?"ÉGALITÉ":summary.winnerTeamIds?.length===1?"🏆 ÉQUIPE "+summary.winnerTeamIds[0]:winnerIds.length===1?"🏆 VAINQUEUR":"RÉSULTAT FINAL"}</h2>
-        <div style={{display:"flex",justifyContent:"center",gap:12,flexWrap:"wrap"}}>{items.filter((p:any)=>winnerIds.includes(p.id)).map((p:any)=><div key={p.id} style={{display:"grid",justifyItems:"center",gap:5}}><ProfileAvatar profile={p.profile} size={65} showStars={false}/><b>{p.name}</b></div>)}</div>
-      </section>
-      <div style={{display:"flex",gap:6}}>{(["ranking","stats","log"] as const).map((id,i)=><button key={id} style={btn(tab===id)} onClick={()=>setTab(id)}>{["CLASSEMENT","STATS","VOLÉES"][i]}</button>)}</div>
-      {tab==="ranking"&&Array.isArray(summary.teamStandings)&&summary.teamStandings.map((t:any)=><div key={t.id} style={{...btn(false),display:"flex",justifyContent:"space-between"}}><b>#{t.rank} · {t.name}</b><strong>{t.score} PTS</strong></div>)}
-      {tab==="ranking"&&items.map((p:any,i:number)=><button key={p.id} style={{...btn(false),display:"flex",gap:10,alignItems:"center",textAlign:"left"}} onClick={()=>{setSelected(i);setTab("stats");}}><b>#{p.score===null?"—":items.findIndex((r:any)=>r.score===p.score)+1}</b><ProfileAvatar profile={p.profile} size={46} showStars={false}/><span style={{flex:1}}>{p.name}</span><strong style={{color:accent,fontSize:23}}>{p.score??"—"} <small>{mode==="game_170"?"RÉUSSITES":"PTS"}</small></strong></button>)}
-      {tab==="stats"&&person&&<><div style={{display:"flex",gap:5,flexWrap:"wrap"}}>{items.map((p:any,i:number)=><button key={p.id} style={btn(i===selected)} onClick={()=>setSelected(i)}>{p.name}</button>)}</div><div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:6}}>{[["SCORE",person.score],["POINTS LANCÉS",person.totalScore??(mode==="happy_mille"?person.points:null)],["FLÉCHETTES",person.darts??person.dartsThrown],["VOLÉES",person.visits],["MOY. 3D",person.avg3!=null?Number(person.avg3).toFixed(1):null],["BEST",person.bestVisit],...(mode==="jdc"?[["PHASE 1",person.jdcPhaseScores?.[0]],["PHASE 2",person.jdcPhaseScores?.[1]],["PHASE 3",person.jdcPhaseScores?.[2]],["SHANGHAI",person.jdcShanghaiCount],["DOUBLES CIBLÉS",person.jdcDoubleHits],["BULL CIBLÉ",person.jdcBullHits]]:[["170 EXACT",person.successes??(mode==="game_170"?person.score:null)]]),["SIMPLES",person.singles],["DOUBLES",person.doubles],["TRIPLES",person.triples],["BULL25",person.bulls],["BULL50",person.dbulls],["MISS",person.misses]].map(([l,v])=>tile(String(l),v))}</div></>}
-      {tab==="log"&&(log.length?log.slice().reverse().map((v:any,i:number)=><div key={i} style={{display:"grid",gridTemplateColumns:"1fr 1fr auto",gap:7,padding:10,borderRadius:12,background:"#111b2b",fontSize:12}}><span>{players.find((p:any)=>String(p.id)===String(v.playerId))?.name||"Joueur"}</span><b>{(Array.isArray(v.darts)?v.darts:[]).map((d:any)=>typeof d==="string"?d:d.label||"—").join(" · ")}</b><strong>{(mode==="jdc"?v.jdcScore??v.score:v.score)??"—"}</strong></div>):<p>Journal détaillé indisponible pour cette ancienne partie.</p>)}
+    <main className="jdc-stats jdc-summary" style={{"--jdc-accent":theme?.primary||"#54dfff"} as React.CSSProperties}>
+      <section className="jdc-stat-card" style={{textAlign:"center"}}><small>{match.format.toUpperCase()} · {match.date?new Date(match.date).toLocaleString("fr-FR"):"JDC"}</small><h2 style={{margin:0,color:"var(--jdc-accent)"}}>{title}</h2><div className="jdc-summary-winners">{ranked.filter(p=>winnerIds.includes(p.id)).map(p=><div key={p.id}><ProfileAvatar profile={p.profile} size={65} showStars={false}/><b>{p.name}</b></div>)}</div></section>
+      <nav className="jdc-stat-tabs" aria-label="Résultat JDC">{(["ranking","stats","table","log"] as const).map((id,i)=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{["CLASSEMENT","STATS","TABLEAU","VOLÉES"][i]}</button>)}</nav>
+      {tab==="ranking"&&<>
+        {match.teams.length>0&&<><h3>ÉQUIPES</h3>{[...match.teams].sort((a:any,b:any)=>(a.rank??3)-(b.rank??3)).map((t:any)=><section key={t.id} className="jdc-stat-match jdc-summary-team"><span>#{t.rank??"—"} · {t.name}<small>{match.players.filter(p=>t.playerIds.includes(p.id)||p.teamId===t.id).map(p=>p.name).join(" / ")}</small></span><strong>{jdcNumber(t.score)} PTS</strong></section>)}<h3>CLASSEMENT INDIVIDUEL</h3></>}
+        {ranked.map(p=><button type="button" className="jdc-stat-match" key={p.id} onClick={()=>{setSelected(p.id);setTab("stats");}}><div className="jdc-summary-player"><b>#{p.score===null?"—":ranked.findIndex(r=>r.score===p.score)+1}</b><ProfileAvatar profile={p.profile} size={46} showStars={false}/><span>{p.name}<small>{p.profile.teamId?"ÉQUIPE "+p.profile.teamId+" · ":""}{p.profile.isBot?"BOT IA":jdcNumber(p.visits)+" VOLÉES"}</small></span></div><strong>{jdcNumber(p.score)} PTS</strong></button>)}
+      </>}
+      {tab==="stats"&&person&&<>
+        <nav className="jdc-stat-tabs" aria-label="Joueur">{ranked.map(p=><button type="button" key={p.id} aria-pressed={person.id===p.id} onClick={()=>setSelected(p.id)}>{p.name}</button>)}</nav>
+        <section className="jdc-stat-card jdc-stat-record"><small>{person.name} · SCORE JDC</small><strong>{jdcNumber(person.score)} <small>/ {JDC_MAX_SCORE}</small></strong><div className="jdc-stat-track"><i style={{width:Math.min(100,(person.score??0)/JDC_MAX_SCORE*100)+"%"}}/></div></section>
+        <JdcMetrics values={[["VOLÉES",jdcNumber(person.visits)],["FLÉCHETTES",jdcNumber(person.darts)],["BEST JDC",jdcNumber(person.bestVisit)],["MOY. JDC",jdcNumber(person.score!==null&&person.visits?person.score/person.visits:null,1)],["POINTS BRUTS",jdcNumber(person.rawPoints)],["MOY. 3D BRUTE",jdcNumber(person.rawPoints!==null&&person.darts?3*person.rawPoints/person.darts:null,1)],["SHANGHAI",jdcNumber(person.shanghai)+" / 12"],["DOUBLES",jdcNumber(person.doubles)+" / 20"],["BULL 50",jdcNumber(person.bull)+" / 1"],["CIBLES TOUCHÉES",jdcPercent(rate(person.hits,57))],["TAUX DOUBLES",jdcPercent(rate(person.doubles,20))],["TAUX SHANGHAI",jdcPercent(rate(person.shanghai,12))]]}/>
+        <JdcPhases scores={person.phaseScores} label="DÉTAIL DES TROIS PHASES"/>
+      </>}
+      {tab==="table"&&<>
+        <small className="jdc-stat-note">19 volées · points JDC · ★ Shanghai. Une cellule vide signifie qu'aucune volée exacte n'est disponible.</small>
+        <div className="jdc-stat-table-wrap"><table className="jdc-stat-table"><thead><tr><th>VOLÉE / CIBLES</th>{match.players.map(p=><th key={p.id}>{p.name}{p.teamId&&<small>ÉQ. {p.teamId}</small>}</th>)}</tr></thead><tbody>{rows.map(row=><React.Fragment key={row.index}>{[0,6,13].includes(row.index)&&<tr className="jdc-stat-divider"><th colSpan={match.players.length+1}>PHASE {row.phase} · {JDC_PHASES[row.phase-1]!.title}</th></tr>}<tr><td>{row.index+1}<small>{row.label}</small></td>{row.cells.map((c,i)=><td key={match.players[i]!.id} className={c?.shanghai?"jdc-stat-shanghai":""}>{c?c.score:"—"}{c&&<small>{c.visit.darts.map(dartLabel).join(" · ")}{c.shanghai?" ★":""}</small>}</td>)}</tr></React.Fragment>)}<tr className="jdc-stat-divider"><th>TOTAL JDC</th>{match.items.map(p=><th key={p.id}>{jdcNumber(p.score)}</th>)}</tr></tbody></table></div>
+      </>}
+      {tab==="log"&&(chronological.length?chronological.slice().reverse().map(v=><div key={v.playerId+":"+v.visitIndex} className="jdc-stat-match"><span>{match.players.find(p=>p.id===v.playerId)?.name}<small>V{v.visitIndex+1} · {jdcVisitTargets(v.visitIndex).label} · {v.darts.map(dartLabel).join(" · ")}</small></span><strong>{v.score} PTS</strong></div>):<p>Journal détaillé indisponible pour cette ancienne partie.</p>)}
     </main>
   </div>;
 }
-
-export default function JdcSummary(props:any){return <JdcSummaryBody {...props} mode="jdc"/>;}

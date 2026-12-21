@@ -65,8 +65,23 @@ function readUniversalMedia(expectedHost){
   const text=v=>typeof v==='string'?v.trim().slice(0,300):'';
   let title=text(meta?.title),artist=text(meta?.artist),album=text(meta?.album);
   const host=location.hostname;
+  if(host==='music.youtube.com'){
+    // Player bar only: never infer a title from search results or recommendations.
+    const bar=document.querySelector('ytmusic-player-bar');
+    if(bar){
+      const label=bar.querySelector('.title, yt-formatted-string.title');
+      const currentTitle=text(label?.getAttribute?.('title')||label?.textContent);
+      const byline=bar.querySelector('.byline, .subtitle');
+      const artistLink=byline?.querySelector?.('a[href*="/channel/"], a[href*="/browse/"]');
+      const currentArtist=text(artistLink?.textContent)||text(byline?.textContent?.split(/[•·]/)[0]);
+      // Keep Media Session authoritative when available; the player bar fills gaps.
+      if(!title)title=currentTitle;
+      if(!artist)artist=currentArtist;
+    }
+  }
   if((host==='www.youtube.com'||host==='youtube.com')&&location.pathname==='/watch'){
-    const watchTitle=text(document.querySelector('ytd-watch-metadata h1 yt-formatted-string, ytd-watch-metadata h1')?.textContent);
+    const watchTitle=text(document.querySelector('ytd-watch-metadata h1 yt-formatted-string, ytd-watch-metadata h1')?.textContent)
+      || (media.length?text(document.title?.replace(/\s+(?:[-–—]\s+)?YouTube$/i,'')):'');
     // Explicit artist/title separator, not a guess from recommendations.
     const match=watchTitle.match(/^(.+?)\s+[-–—]\s+(.+)$/);
     if(match&&(!title||!artist||title===watchTitle)){artist=text(match[1]);title=text(match[2]).replace(/^["“”]+|["“”]+$/g,'');}
@@ -87,17 +102,21 @@ async function universalSnapshot(previous,preferred){
   const tabs=(await api.tabs.query({url:musicPatterns})).filter(t=>typeof t.id==='number'&&sourceName(t.url)&&!t.incognito);
   // Read only relevant tabs, prioritise currently audible tabs, bound work.
   const order=[...tabs].sort((a,b)=>Number(!!b.audible)-Number(!!a.audible)||Number('browser:'+b.id===preferred)-Number('browser:'+a.id===preferred)||Number('browser:'+b.id===previous)-Number('browser:'+a.id===previous)||Number(!!b.active)-Number(!!a.active)).slice(0,12);
-  const tracks=(await Promise.all(order.map(async tab=>{try{
+  // Distinguish install/permission issues from a paused or title-less player.
+  const reads=await Promise.all(order.map(async tab=>{try{
     const r=await api.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:readUniversalMedia,args:[new URL(tab.url).hostname]});
-    return cleanBrowserTrack(r?.[0]?.result,tab);
-  }catch{return null;}}))).filter(Boolean);
+    const value=r?.[0]?.result;
+    return {readable:!!value,track:cleanBrowserTrack(value,tab),active:tab.mutedInfo?.muted!==true&&(value?.playing===true||value?.playing==null&&tab.audible===true)};
+  }catch{return {readable:false,track:null,active:false};}}));
+  const tracks=reads.map(r=>r.track).filter(Boolean);
   const active=tracks.filter(t=>t.playing);
   const track=active.find(t=>t.sourceId===preferred)||active.find(t=>t.sourceId===previous)||active[0];
-  return {enabled:true,permission:true,track,sources:tracks.map(t=>({id:t.sourceId,name:t.source,playing:t.playing}))};
+  const diagnostic=track?'playing':!order.length?'no-tab':!reads.some(r=>r.readable)?'blocked':reads.some(r=>r.active)?'no-metadata':'paused';
+  return {enabled:true,permission:true,track,diagnostic,sources:tracks.map(t=>({id:t.sourceId,name:t.source,playing:t.playing}))};
 }
 const validSourceId=v=>typeof v==='string'&&/^browser:\d{1,12}$/.test(v)?v:'';
 api.runtime.onMessage.addListener((m,sender,sendResponse)=>{
-  if(!['mss-browser-probe-v1','mss-browser-read-v1'].includes(m?.type)||!sender.tab||!isMss(sender.url))return false;
+  if(!['mss-browser-probe-v1','mss-browser-read-v1'].includes(m?.type)||!sender.tab||sender.tab.incognito||!isMss(sender.url))return false;
   // Embedded previews are allowed only on explicitly granted DEV hosts, never other frames.
   if(sender.frameId!==0&&!/^dartscounter[a-z0-9-]*\.(?:local-corp\.)?webcontainer\.io$/.test(new URL(sender.url).hostname))return false;
   if(m.type==='mss-browser-probe-v1'){sendResponse({protocol:1});return false;}

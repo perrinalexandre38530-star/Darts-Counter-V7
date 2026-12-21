@@ -1,0 +1,66 @@
+{
+  "manifest_version": 3,
+  "name": "MSS Music Connect PC",
+  "version": "0.3.2",
+  "description": "Affiche les métadonnées des onglets musicaux compatibles dans MSS, localement et sans analyse audio.",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "https://music.youtube.com/*",
+    "https://youtube.com/*",
+    "https://open.spotify.com/*",
+    "https://www.deezer.com/*",
+    "https://deezer.com/*",
+    "https://play.qobuz.com/*",
+    "https://listen.tidal.com/*",
+    "https://music.apple.com/*",
+    "https://bandcamp.com/*",
+    "https://*.bandcamp.com/*",
+    "https://app.plex.tv/*",
+    "https://listen.plex.tv/*",
+    "https://soundcloud.com/*",
+    "https://www.soundcloud.com/*",
+    "https://multisports-scoring.pages.dev/*",
+    "https://multisports-api.fr/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "icon-32.png",
+      "48": "icon-48.png",
+      "128": "icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "optional_host_permissions": [
+    "https://*.webcontainer.io/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://localhost/*",
+    "https://127.0.0.1/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://multisports-scoring.pages.dev/*",
+        "https://multisports-api.fr/*"
+      ],
+      "js": [
+        "mss.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  }
+}

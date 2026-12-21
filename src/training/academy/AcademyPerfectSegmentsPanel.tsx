@@ -1,51 +1,27 @@
-import { perfectSegmentsSources } from '../../lib/perfectSegmentsSources';
+import { usePerfectHistoryScan } from '../../lib/usePerfectHistoryScan';
 import * as React from 'react';
 import type { Profile } from '../../lib/types';
 import { getCanonicalAccountScopeId } from '../../lib/canonicalAccountScope';
-import { readPerfectHistory, PERFECT_HISTORY_EVENTS } from '../../lib/perfectSegmentsHistory';
-import { perfectProfileKey, type PerfectVisit } from '../../lib/perfectSegments';
+import { perfectProfileKey } from '../../lib/perfectSegments';
 import { academyPerfectPlan } from './academyPerfectSegments';
 import { BottomNavIcon } from '../../components/BottomNav';
 export type AcademyPerfectLaunch = (targets:string[])=>void;
 const label=(s:string)=>s==='B25'?'½ BULL':s==='B50'?'BULL':s;
 export default function AcademyPerfectSegmentsPanel({profile,profiles,onLaunch,onStats,speak}:{profile?:Profile|null;profiles?:Profile[];onLaunch?:AcademyPerfectLaunch;onStats?:()=>void;speak:(text:string)=>void}) {
- const [revision,setRevision]=React.useState(0);
- const generation=React.useRef(0);
  const scope=getCanonicalAccountScopeId();
- const owner=JSON.stringify([scope,profile?.id||'']);
- const signature=JSON.stringify((profiles||[]).map((p:any)=>[p.id,p.name,p.aliases,p.isBot,p.bot,p.cpu,p.botLevel,p.kind,p.type]));
- const [snapshot,setState]=React.useState<{owner:string;visits:PerfectVisit[];loading:boolean;unread:number;error:boolean}>({owner,visits:[],loading:true,unread:0,error:false});
- const state=snapshot.owner===owner?snapshot:{owner,visits:[],loading:true,unread:0,error:false};
- React.useEffect(()=>{
-   let timer:number|undefined;
-   const refresh=()=>{generation.current++;setState(prev=>({...prev,loading:true}));window.clearTimeout(timer);timer=window.setTimeout(()=>setRevision(v=>v+1),500);};
-   const events=PERFECT_HISTORY_EVENTS;
-   events.forEach(e=>window.addEventListener(e,refresh));
-   return()=>{window.clearTimeout(timer);events.forEach(e=>window.removeEventListener(e,refresh));};
- },[]);
- React.useEffect(()=>{
-   let active=true;
-   const run=generation.current;
-   const current=()=>active&&generation.current===run&&getCanonicalAccountScopeId()===scope;
-   setState({owner,visits:[],loading:true,unread:0,error:false});
-   if(!profile?.id)return()=>{active=false;};
-   (async()=>{
-     try{
-       const all=[...(profiles||[]).filter(p=>p.id!==profile.id),profile];const key=perfectProfileKey(profile);
-       const result=await readPerfectHistory(perfectSegmentsSources,all,current);
-       if(current()&&result)setState({owner,visits:result.visits.filter(v=>v.key===key),loading:false,unread:result.unread,error:false});
-     }catch{if(current())setState({owner,visits:[],loading:false,unread:0,error:true});}
-   })();
-   return()=>{active=false;};
- },[owner,signature,profile?.name,revision]);
+ const all=profile?[...(profiles||[]).filter(p=>p.id!==profile.id),profile]:(profiles||[]);
+ const signature=JSON.stringify(all.map((p:any)=>[p.id,p.name,p.aliases,p.isBot,p.bot,p.cpu,p.botLevel,p.kind,p.type]));
+ const scan=usePerfectHistoryScan(all,signature,!!profile?.id);
+ const key=profile?perfectProfileKey(profile):'';
+ const state={...scan,visits:scan.visits.filter(v=>v.key===key),unread:scan.progress.unread};
  const plan=React.useMemo(()=>academyPerfectPlan(state.visits),[state.visits]);
  const ready=!!profile?.id&&!state.loading&&!state.error&&!state.unread;
  const narration=!plan.stats.observed?'Je te propose de commencer par trois simples pour travailler le groupement.':`Tu as documenté ${plan.stats.closed} segments sur 62. ${plan.discovery.length?`Je te propose ${plan.discovery.map(label).join(', ')} pour compléter ta collection.`:'Ta collection est complète, nous allons renforcer ta maîtrise.'}`;
  const exercise=(title:string,targets:string[],description:string)=><div className="mssAcademyPerfectExercise"><strong>{title}</strong><span>{description}</span><div className="mssAcademyPerfectTargets">{targets.map(s=><b key={s} data-ring={s[0]} data-segment={s}>{label(s)}</b>)}</div><button type="button" className="mssAcademyLibraryButton" disabled={!ready||!onLaunch||!targets.length} onClick={()=>{if(getCanonicalAccountScopeId()===scope)onLaunch?.(targets);}}>LANCER · 20 VOLÉES ›</button></div>;
  if(!profile?.id)return <p>Associe un profil à ton compte MSS pour obtenir un diagnostic personnalisé.</p>;
  return <div className="mssAcademyPerfectPanel">
-   <div className="mssAcademyPerfectHeading"><strong>{profile.name} · PRÉCISION</strong><button type="button" aria-label="Actualiser le diagnostic" onClick={()=>setRevision(v=>v+1)} disabled={state.loading}>↻</button></div>
-   {state.loading?<p role="status">Analyse des volées enregistrées…</p>:state.error?<p role="alert">Historique indisponible. Actualise pour réessayer.</p>:<>
+   <div className="mssAcademyPerfectHeading"><strong>{profile.name} · PRÉCISION</strong><button type="button" aria-label="Actualiser le diagnostic" onClick={scan.refresh} disabled={state.loading}>↻</button></div>
+   {state.loading&&!state.hasData?<p role="status">Analyse des volées enregistrées… {scan.progress.done}/{scan.progress.total}</p>:state.error?<p role="alert">Historique indisponible. Actualise pour réessayer.</p>:<>
      {!!state.unread&&<p role="alert">{state.unread} partie(s) non lisible(s). Bilan partiel ; actualise avant de lancer un objectif personnalisé.</p>}
      <div className="mssAcademyPerfectMetrics"><div><b>{plan.stats.closed}/62</b><small>COLLECTION</small></div><div><b>{plan.stats.total}</b><small>VOLÉES PARFAITES</small></div><div><b>{plan.stats.observed?`${Math.round(plan.stats.total/plan.stats.observed*1000)/10}%`:'—'}</b><small>VOLÉES EXACTES PARFAITES</small></div></div>
      <div className="mssAcademyPerfectFamilies">{plan.families.map(f=><div key={f.family}><span>{({S:'Simples',D:'Doubles',T:'Triples',B:'Bulls'} as Record<string,string>)[f.family]}</span><progress max={f.size} value={f.closed}/><b>{f.closed}/{f.size}</b></div>)}</div>

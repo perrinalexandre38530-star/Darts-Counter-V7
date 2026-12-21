@@ -15,8 +15,20 @@ export async function listBridgePartitions(owner:string|null|undefined,profile:s
  const db=await open();try{
  const rows=await new Promise<RecordRow[]>((ok,no)=>{const tx=db.transaction('matches','readonly');const prefix=JSON.stringify([owner||'local']).slice(0,-1)+',';const key=owner?IDBKeyRange.bound(prefix,prefix+'\uffff'):bridgeScope(null,profile);const r=tx.objectStore('matches').index('scope').getAll(key);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
  const byScope=new Map<string,HistoryMatch[]>();for(const r of rows){if(!isBridgeScopeFor(r.scope,owner,profile))continue;const list=byScope.get(r.scope)||[];list.push(r.match);byScope.set(r.scope,list);}
- return await Promise.all([...byScope].map(async([scope,matches])=>({scope,matches,links:await listBridgeLinks(scope)})));
+ const linkRows=await new Promise<{scope:string;entries:[string,string][]}[]>((ok,no)=>{const tx=db.transaction('links','readonly');const prefix=JSON.stringify([owner||'local']).slice(0,-1)+',';const key=owner?IDBKeyRange.bound(prefix,prefix+'\\uffff'):bridgeScope(null,profile);const r=tx.objectStore('links').getAll(key);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
+ const byLink=new Map<string,Record<string,string>>();
+ for(const row of linkRows){if(!isBridgeScopeFor(row.scope,owner,profile))continue;byLink.set(row.scope,Object.fromEntries(row.entries||[]));if(!byScope.has(row.scope))byScope.set(row.scope,[]);}
+ return [...byScope].map(([scope,matches])=>({scope,matches,links:byLink.get(scope)||{}}));
  }finally{db.close();}
 }
 export const BRIDGE_UPDATED='mss-bridge-history-updated';
 function notifyBridge(){if(typeof window!=='undefined')window.dispatchEvent(new Event(BRIDGE_UPDATED));}
+
+/** Add only absent links atomically, never overwrite a local edit from another tab. */
+export async function addBridgeLinksIfAbsent(scope:string,links:Record<string,string>){
+ const db=await open();try{return await new Promise<number>((ok,no)=>{
+  const tx=db.transaction('links','readwrite'),s=tx.objectStore('links'),r=s.get(scope);let added=0;
+  r.onsuccess=()=>{const entries=new Map<string,string>(r.result?.entries||[]);for(const [name,id] of Object.entries(links)){if(name&&id&&!entries.has(name)){entries.set(name,id);added++;}}if(added)s.put({scope,entries:[...entries]});};
+  tx.oncomplete=()=>{if(added)notifyBridge();ok(added);};tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error);
+ });}finally{db.close();}
+}

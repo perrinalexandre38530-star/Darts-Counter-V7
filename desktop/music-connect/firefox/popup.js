@@ -16,6 +16,11 @@ button.addEventListener('click',async()=>{
       if(!existing.length)await api.scripting.registerContentScripts([{id,matches:[match],js:['mss.js'],allFrames:true,persistAcrossSessions:true,runAt:'document_idle'}]);
     }
     await api.scripting.executeScript({target:{tabId:tab.id},files:['mss.js']});
-    status.textContent='MSS relié. Active Détection automatique dans MSS. La connexion est conservée après rechargement.';
+    const check=await api.scripting.executeScript({target:{tabId:tab.id},func:async()=>{
+      const ext=typeof browser!=='undefined'?browser:chrome;
+      try{const result=await ext.runtime.sendMessage({type:'mss-browser-probe-v1'});return result?.protocol===1;}catch{return false;}
+    }});
+    if(check?.[0]?.result!==true)throw new Error('Pont MSS non confirmé. Recharge cet onglet puis réessaie.');
+    status.textContent='✓ Liaison vérifiée. Retourne dans MSS et active Détection automatique (ON).';
   }catch(e){status.textContent=e?.message||'Connexion impossible.';}
 });

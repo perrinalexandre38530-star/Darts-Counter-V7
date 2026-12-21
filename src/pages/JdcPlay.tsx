@@ -59,6 +59,7 @@ function JdcPlayBody({mode, setTab, params}:{mode:RaceMode;setTab:(tab:string,pa
   const [retry,setRetry] = React.useState(0);
   const lastClock = React.useRef(setup.updatedAt);
   const saveVersion = React.useRef(0);
+  const latestRecord = React.useRef<any>(null);
   const result = React.useMemo(()=>deriveRace(mode,rules,players,state.visits),[mode,rules,players,state.visits]);
   const matchTimerSec=mode!=="jdc"&&[300,600,900,1200,1800,2700,3600].includes(raw.matchTimerSec)?Number(raw.matchTimerSec):0;
   const [matchRemaining,setMatchRemaining]=React.useState(matchTimerSec);
@@ -112,6 +113,7 @@ function JdcPlayBody({mode, setTab, params}:{mode:RaceMode;setTab:(tab:string,pa
     const rec:any={id:match.id,matchId:match.id,kind:mode,mode,sport:"darts",status,...flags,createdAt:match.startedAt,updatedAt:now,players,winnerId,game:{mode,...rules,...flags},summary,
       payload:{mode,variantId:mode,sport:"darts",status,...flags,config,players,quickPlayers:quick?players:undefined,startedAt:match.startedAt,scores:snapshot.scores,visitHistory,summary,stateSnapshot:snapshot, result:result.finished?{winnerId,winnerName,winnerIds:result.winners,draw:result.draw,...(mode==="jdc"?{winnerTeamIds:result.winnerTeams.map(t=>t.id)}:{})}:undefined},
       ...(!result.finished?{resume:{route:mode+"_play",mode,config,state:snapshot,livePayload:{config,stateSnapshot:snapshot}}}:{})};
+    latestRecord.current=rec;
     // History owns local checkpoints and finished-match synchronization.
     void Promise.resolve(History.upsert(rec)).then(()=>{if(saveVersion.current===version)setSaveStatus("saved");}).catch(e=>{console.warn("[score race] history",e);if(saveVersion.current===version)setSaveStatus("error");});
   },[state,result,match,mode,rules,players,quick,raw,valid,preview,retry,method]);
@@ -146,7 +148,7 @@ function JdcPlayBody({mode, setTab, params}:{mode:RaceMode;setTab:(tab:string,pa
       <small>{spec.title} · RÉSULTAT FINAL</small>
       <h2>{result.draw?"ÉGALITÉ":result.winnerTeams.length?"🏆 "+result.winnerTeams[0]?.name:"🏆 VAINQUEUR"}</h2><div className="msrace-winners">{result.winners.map(id=>{const p=players.find(x=>x.id===id)!;return <div key={id}>{avatar(p,65)}<b>{p.name}</b></div>;})}</div>
       {teamBoard}{toolbar}{result.teamStandings.length>0&&<small>CLASSEMENT INDIVIDUEL</small>}<section className="msrace-rank">{result.ranking.map(r=><button key={r.id} onClick={()=>{setSelected(r.index);setPanel("stats");}}><b>#{r.rank}</b>{avatar(players[r.index]!)}<span>{players[r.index]!.name}<small>MOY. {r.avg3.toFixed(1)} · {r.darts} DARTS</small></span><strong>{r.score} <small>{unit}</small></strong></button>)}</section>
-      <div className="msrace-tools"><button onClick={back}>CONFIGURATION</button><button onClick={replay} disabled={preview||saveStatus!=="saved"}>REJOUER</button><button onClick={history} disabled={!preview&&saveStatus!=="saved"}>HISTORIQUE</button></div>
+      <div className="msrace-tools"><button onClick={back}>CONFIGURATION</button><button onClick={replay} disabled={preview||saveStatus!=="saved"}>REJOUER</button><button onClick={()=>setTab("darts_mode_summary",{rec:preview?(params?.rec||params?.record):latestRecord.current,mode:"jdc",from:"game_end"})} disabled={preview?!(params?.rec||params?.record):saveStatus!=="saved"}>RÉSULTATS</button><button onClick={history} disabled={!preview&&saveStatus!=="saved"}>HISTORIQUE</button></div>
     </main>:<main className="race-premium-layout">
       <section className="race-premium-side">
         <RacePremiumHero player={active} accent={accent} score={activeStats.score} unit="PTS JDC" objective={state.currentThrow.length===3?"✓":nextTarget.label} detail={phaseInfo.title+" · "+phaseInfo.range} meta={"VOLÉE "+(activeStats.visits+1)+"/"+JDC_TOTAL_VISITS} status={formatLabel+(active.teamId?" · ÉQUIPE "+active.teamId:"")+" · PHASE "+visitGoal.phase+"/3"} ticker={spec.tickerSrc} progress={activeStats.visits/JDC_TOTAL_VISITS*100} onObjective={()=>open("rules")}/>
