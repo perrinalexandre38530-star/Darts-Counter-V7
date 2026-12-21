@@ -26,7 +26,7 @@ import java.util.Set;
 public class HistoryBridgeService extends AccessibilityService {
     static final String SOURCE="com.gamelikeapps.dartsAssistant";
     private static volatile HistoryBridgeService instance;
-    static final String REVISION="H2.1-H3";
+    static final String REVISION="H6";
     static final int MAX_MATCHES=100, MAX_SUMMARIES=2000, MAX_BYTES=12_000_000;
     private static final long LIMIT_MS=900000L;
     private static final int MAX_PAGES=12, MAX_HISTORY_SCROLLS=2500, MAX_WAIT=6;
@@ -38,7 +38,7 @@ public class HistoryBridgeService extends AccessibilityService {
     private boolean running=false,entered=false,quick=false,scrollPending=false,pending=false;
     private String scope="",phase="idle",message="Prêt",lastScreen="",diagnostic="Aucune lecture.";
     private long started, actionAt;
-    private int retries=0,pages=0,scrolls=0,headerBacks=0;
+    private int retries=0,pages=0,scrolls=0,headerBacks=0,stalledScrolls=0;
     private JSONArray chosen,detailPages;
     private final Runnable tick=this::step;
     static HistoryBridgeService active(){return instance;}
@@ -75,7 +75,7 @@ public class HistoryBridgeService extends AccessibilityService {
         if(readCheckpoint(this,owner)!=null)throw new IllegalStateException("Charge et enregistre le brouillon précédent avant de démarrer.");
         reset();scope=owner;quick=fast;
         if(known!=null)for(int i=0;i<Math.min(known.length(),15000);i++){JSONArray a=known.optJSONArray(i);if(a!=null&&card(a))attempted.add(a.toString());}
-        running=true;entered=false;phase="history";message="Ouvre Tous les jeux dans Compteur de fléchettes.";started=SystemClock.elapsedRealtime();retries=pages=scrolls=headerBacks=0;lastScreen="";scrollPending=false;diagnostic="Session "+REVISION+" démarrée.";Log.i("MssHistoryBridge",diagnostic);
+        running=true;entered=false;phase="history";message="Ouvre Tous les jeux dans Compteur de fléchettes.";started=SystemClock.elapsedRealtime();retries=pages=scrolls=headerBacks=stalledScrolls=0;lastScreen="";scrollPending=false;diagnostic="Session "+REVISION+" démarrée.";Log.i("MssHistoryBridge",diagnostic);
         try{checkpoint();}catch(Exception e){running=false;throw e;}schedule(850);
     }
     void stop(String why){if(!running)return;running=false;h.removeCallbacks(tick);phase="stopped";message=why;chosen=null;detailPages=null;Log.i("MssHistoryBridge","Arrêt: "+why+" | "+diagnostic);try{checkpoint();}catch(Exception e){message+=" Dernière sauvegarde non actualisée.";Log.w("MssHistoryBridge","Checkpoint non actualisé.");}}
@@ -84,7 +84,7 @@ public class HistoryBridgeService extends AccessibilityService {
         HistoryBridgeService s=active();if(s!=null&&s.owns(owner))return s.currentSnapshot(includeBundle);
         JSONObject saved=readCheckpoint(context,owner);JSONObject out=new JSONObject();out.put("running",false);out.put("otherSession",s!=null&&s.running);out.put("pending",saved!=null);
         if(saved==null)return out;
-        JSONObject b=saved.getJSONObject("bundle");JSONArray f=saved.optJSONArray("failures");out.put("count",b.getJSONArray("details").length());out.put("historyCount",b.getJSONArray("history").length());out.put("failureCount",f==null?0:f.length());out.put("message","Brouillon H2 conservé. "+saved.optString("message"));out.put("diagnostic",saved.optString("diagnostic"));if(includeBundle){out.put("bundle",b);out.put("failures",f==null?new JSONArray():f);}return out;
+        JSONObject b=saved.getJSONObject("bundle");JSONArray f=saved.optJSONArray("failures");out.put("count",b.getJSONArray("details").length());out.put("historyCount",b.getJSONArray("history").length());out.put("failureCount",f==null?0:f.length());out.put("message","Brouillon conservé. "+saved.optString("message"));out.put("diagnostic",saved.optString("diagnostic"));if(includeBundle){out.put("bundle",b);out.put("failures",f==null?new JSONArray():f);}return out;
     }
     private JSONObject currentSnapshot(boolean includeBundle)throws Exception{JSONObject obj=new JSONObject();obj.put("running",running);obj.put("message",message);obj.put("count",details.length());obj.put("diagnostic",diagnostic);obj.put("historyCount",history.size());obj.put("failureCount",failures.length());obj.put("pending",pending);if(includeBundle&&pending){obj.put("bundle",bundle());obj.put("failures",failures);}return obj;}
     private void schedule(long ms){h.removeCallbacks(tick);if(running)h.postDelayed(tick,ms);}
@@ -97,7 +97,7 @@ public class HistoryBridgeService extends AccessibilityService {
     private void walk(AccessibilityNodeInfo n,Scan s,int depth){if(!source(n)||!n.isVisibleToUser()||depth>45||++s.count>5000)return;String t=text(n);if(t.equals("Tous les jeux"))s.historyTitle=true;if(t.equals("Statistiques"))s.statsTitle=true;if(n.isClickable()&&s.back==null){for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo c=n.getChild(i);if(c!=null){if(source(c)&&"Back".contentEquals(c.getContentDescription()==null?"":c.getContentDescription()))s.back=AccessibilityNodeInfo.obtain(n);c.recycle();if(s.back!=null)break;}}}JSONArray a=direct(n);if(a.length()>0)s.groups.put(a);if(card(a)&&n.isClickable()){s.cards.add(AccessibilityNodeInfo.obtain(n));s.cardGroups.add(a);}if(n.isScrollable()&&s.scroll==null)s.scroll=AccessibilityNodeInfo.obtain(n);for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo c=n.getChild(i);if(c!=null){walk(c,s,depth+1);c.recycle();}}}
     static boolean isHistory(boolean historyTitle,boolean statsTitle,boolean hasBack){return historyTitle&&!hasBack;}
     static boolean isDetail(boolean historyTitle,boolean statsTitle,boolean hasBack){return statsTitle&&hasBack&&!historyTitle;}
-    private void diagnose(Scan s){String next="H2 phase="+phase+" ; historique="+isHistory(s.historyTitle,s.statsTitle,s.back!=null)+" ; détail="+isDetail(s.historyTitle,s.statsTitle,s.back!=null)+" ; cartes="+s.cards.size()+" ; groupes="+s.groups.length()+" ; rapports="+details.length()+" ; anomalies="+failures.length();if(!next.equals(diagnostic)){diagnostic=next;Log.i("MssHistoryBridge",next);}}
+    private void diagnose(Scan s){String next="H6 phase="+phase+" ; historique="+isHistory(s.historyTitle,s.statsTitle,s.back!=null)+" ; détail="+isDetail(s.historyTitle,s.statsTitle,s.back!=null)+" ; cartes="+s.cards.size()+" ; groupes="+s.groups.length()+" ; résumés="+history.size()+" ; connus="+attempted.size()+" ; rapports="+details.length()+" ; anomalies="+failures.length();if(!next.equals(diagnostic)){diagnostic=next;Log.i("MssHistoryBridge",next);}}
     private boolean scroll(Scan s,int action){return s.scroll!=null&&s.scroll.performAction(action);}
     private void waitAgain(String why){message=why;if(++retries>MAX_WAIT)stop(why+" Session arrêtée.");else schedule(650);}
     /** On a recognized detail page, use only its actual Back control, never a global click. */
@@ -124,7 +124,12 @@ public class HistoryBridgeService extends AccessibilityService {
                 if(changed)checkpoint();
                 if(history.size()>=MAX_SUMMARIES){stop("Limite de 2 000 résumés atteinte.");return;}
                 if(!quick)for(int i=0;i<s.cards.size();i++){JSONArray a=s.cardGroups.get(i);if(attempted.contains(a.toString()))continue;Rect r=new Rect();s.cards.get(i).getBoundsInScreen(r);if(r.height()<100)continue;chosen=a;detailPages=new JSONArray();pages=0;headerBacks=0;lastScreen="";scrollPending=false;retries=0;if(s.cards.get(i).performAction(AccessibilityNodeInfo.ACTION_CLICK)){phase="detail";message="Lecture du détail.";Log.i("MssHistoryBridge","Carte ouverte, attente du détail.");schedule(650);return;}rejectChosen("Ouverture de carte refusée.",s);return;}
-                String screen=s.groups.toString();if(scrollPending&&screen.equals(lastScreen)&&SystemClock.elapsedRealtime()-actionAt<1800){schedule(300);return;}if(!historyScreens.add(screen)||++scrolls>MAX_HISTORY_SCROLLS||!scroll(s,AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)){stop("Fin du parcours visible ou défilement indisponible. Charge le lot dans MSS.");return;}lastScreen=screen;scrollPending=true;actionAt=SystemClock.elapsedRealtime();schedule(650);return;
+                String screen=s.groups.toString();
+                if(scrollPending&&screen.equals(lastScreen)&&SystemClock.elapsedRealtime()-actionAt<1800){schedule(300);return;}
+                if(!historyScreens.add(screen)){if(++stalledScrolls>=3){stop("Défilement sans progression. Charge le lot dans MSS.");return;}}else stalledScrolls=0;
+                if(++scrolls>MAX_HISTORY_SCROLLS){stop("Limite de parcours atteinte. Charge le lot dans MSS.");return;}
+                if(!scroll(s,AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)){if(++stalledScrolls>=3){stop("Fin du parcours visible ou défilement indisponible. Charge le lot dans MSS.");return;}schedule(650);return;}
+                lastScreen=screen;scrollPending=true;actionAt=SystemClock.elapsedRealtime();schedule(650);return;
             }
             if(phase.equals("detail")){
                 if(!isDetail(s.historyTitle,s.statsTitle,s.back!=null)){if(++retries>MAX_WAIT)rejectChosen("Écran statistiques non reconnu.",s);else schedule(600);return;}
@@ -135,7 +140,7 @@ public class HistoryBridgeService extends AccessibilityService {
                 retries=0;if(!screen.equals(lastScreen)){detailPages.put(s.groups);lastScreen=screen;pages++;if(pages<MAX_PAGES&&scroll(s,AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)){scrollPending=true;actionAt=SystemClock.elapsedRealtime();schedule(600);return;}}
                 finishDetail(s);return;
             }
-            if(phase.equals("return")){if(isHistory(s.historyTitle,s.statsTitle,s.back!=null)){phase="history";historyScreens.clear();scrollPending=false;retries=0;schedule(120);}else waitAgain("Retour à l’historique non confirmé.");}
+            if(phase.equals("return")){if(isHistory(s.historyTitle,s.statsTitle,s.back!=null)){phase="history";historyScreens.clear();scrollPending=false;retries=stalledScrolls=0;schedule(120);}else waitAgain("Retour à l’historique non confirmé.");}
         }catch(Exception e){Log.w("MssHistoryBridge","Erreur H2: "+e.getClass().getSimpleName());stop("Lecture interrompue ; dernier brouillon conservé si sauvegardé.");}finally{s.release();root.recycle();}
     }
 }

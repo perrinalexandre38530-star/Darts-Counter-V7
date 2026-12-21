@@ -1,0 +1,9 @@
+import {historyCardGroup,historyReportComplete,type HistoryMatch,type TextGroup} from './historyBridge';
+/** Only suppress reports already available at the requested level of detail. */
+export function historyScanPlan(matches:HistoryMatch[],options:{quick:boolean;enrich:boolean;reread:boolean}):TextGroup[]{
+ if(options.reread)return [];
+ const known=new Map<string,TextGroup>();
+ for(const m of matches){if(options.quick||(options.enrich?historyReportComplete(m):m.detail))known.set(m.id,historyCardGroup(m));}
+ if(known.size>15000)throw Error('Plus de 15 000 parties connues : limite du pilote atteinte.');
+ return [...known.values()];
+}

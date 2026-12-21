@@ -13,7 +13,7 @@ export default function ExternalAccountsPanel({accounts,onSave,ownerId,profileId
  const saved=readExternalAccounts(accounts);
  const owner=bridgeOwnerId||ownerId;
  const baseScope=bridgeScope(owner,profileId);
- const [tab,setTab]=React.useState<'history'|'accounts'|'authorized'|'capture'|'restore'>('history');
+ const [tab,setTab]=React.useState<'history'|'accounts'|'authorized'|'capture'|'restore'|'more'>('history');
  const [scope,setScope]=React.useState(baseScope),[partitions,setPartitions]=React.useState<{scope:string;count:number}[]>([]);
  React.useEffect(()=>{setScope(baseScope);setPartitions([]);let alive=true;const load=()=>void listBridgePartitions(owner,profileId).then(rows=>{if(alive)setPartitions(rows.map(p=>({scope:p.scope,count:p.matches.length})));}).catch(()=>{});load();window.addEventListener(BRIDGE_UPDATED,load);return()=>{alive=false;window.removeEventListener(BRIDGE_UPDATED,load);};},[baseScope]);
  const [provider,setProvider]=React.useState<MatchProvider>("dartcounter");
@@ -30,11 +30,14 @@ export default function ExternalAccountsPanel({accounts,onSave,ownerId,profileId
  <button type="button" disabled={busy||!identifier.trim()} onClick={()=>void save([...saved.filter(x=>x.provider!==provider),{provider,externalUserId:identifier.trim()}])}>Enregistrer l’identifiant</button>
  {notice&&<div role="status" style={{fontSize:12}}>{notice}</div>}</div>
  </>;
- const nav=[['history','games','Historique'],['accounts','profiles','Identités'],['authorized','online','Connexions'],['capture','live','Capture'],['restore','settings','Compte']] as const;
- const content=<div className="mss-bridge-workspace"><nav className="mss-bridge-nav" aria-label="Match Connect">{nav.map(([key,icon,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}><BottomNavIcon name={icon} size={23}/>{label}</button>)}</nav>
- {tab==='history'&&<><div className="mss-bridge-kpis"><div><strong>{partitions.reduce((n,p)=>n+p.count,0)}</strong><small>Archives locales (brut)</small></div><div><strong>{profiles.length}</strong><small>Profils locaux</small></div><div><strong>{owner?'✓':'—'}</strong><small>Compte MSS</small></div></div>{profiles.length<=1&&<button type="button" className="mss-bridge-action" onClick={()=>setTab('restore')}>Restaurer mes profils et parties MSS</button>}
- {partitions.some(p=>p.scope!==baseScope)&&<label>Archive de travail<select style={field} value={scope} onChange={e=>setScope(e.target.value)}><option value={baseScope}>Profil actif</option>{partitions.filter(p=>p.scope!==baseScope).map(p=>{const id=JSON.parse(p.scope)[1];return <option key={p.scope} value={p.scope}>{profiles.find(x=>x.id===id)?.name||`Ancien profil ${String(id).slice(-6)}`} · {p.count} parties</option>;})}</select></label>}
- <HistoryBridgePanel profiles={profiles} key={isBridgeScopeFor(scope,owner,profileId)?scope:baseScope} scope={isBridgeScopeFor(scope,owner,profileId)?scope:baseScope} onRestore={onRestore}/></>}
+
+ const content=<div className="mss-bridge-workspace mss-connect-simple">
+ {tab!=='history'&&<button type="button" className="mss-bridge-action" onClick={()=>setTab('history')}>← Mes parties</button>}
+ {tab==='more'&&<div className="mss-connect-options">{([['restore','settings','Compte et sauvegarde'],['accounts','profiles','Identités externes'],['authorized','friends','Connexions partenaires'],['capture','live','Capture de match']] as const).map(([key,icon,label])=><button type="button" key={key} className="mss-bridge-action" onClick={()=>setTab(key)}><BottomNavIcon name={icon}/>{label}</button>)}</div>}
+ {tab!=='history'&&tab!=='more'&&<button type="button" className="mss-bridge-action" onClick={()=>setTab('more')}>← Options</button>}
+ <div hidden={tab!=='history'}>
+ {partitions.some(p=>p.scope!==baseScope)&&<details><summary>Autres archives du compte</summary><label>Archive de travail<select style={field} value={scope} onChange={e=>setScope(e.target.value)}><option value={baseScope}>Profil actif</option>{partitions.filter(p=>p.scope!==baseScope).map(p=>{const id=JSON.parse(p.scope)[1];return <option key={p.scope} value={p.scope}>{profiles.find(x=>x.id===id)?.name||`Ancien profil ${String(id).slice(-6)}`} · {p.count} parties</option>;})}</select></label></details>}
+ <HistoryBridgePanel profiles={profiles} key={isBridgeScopeFor(scope,owner,profileId)?scope:baseScope} scope={isBridgeScopeFor(scope,owner,profileId)?scope:baseScope} onRestore={()=>setTab('restore')} onOptions={()=>setTab('more')}/></div>
  {tab==='accounts'&&<div className="mss-bridge-body">{declared}</div>}
  {tab==='authorized'&&<div className="mss-bridge-body">{ownerId?<AuthorizedAccountsPanel key={ownerId} ownerId={ownerId} profileId={profileId} accounts={saved} onAssociate={async account=>{await onSave([...saved.filter(x=>x.provider!==account.provider),account]);}}/>:<p>Connecte le profil local au compte MSS pour gérer les autorisations partenaires.</p>}</div>}
  {tab==='capture'&&<div className="mss-bridge-body"><MatchBridgePanel/></div>}

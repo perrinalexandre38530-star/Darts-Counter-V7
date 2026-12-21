@@ -1,5 +1,4 @@
 import * as React from 'react';
-import {BottomNavIcon} from '../BottomNav';
 import {syncBridgeCloud,type CloudSyncResult} from '../../lib/matchConnect/historyCloudSync';
 import {cloudLinkProposals} from '../../lib/matchConnect/historyCloudModel';
 import {listBridgePartitions,listBridgeLinks,addBridgeLinksIfAbsent} from '../../lib/matchConnect/historyBridgeStore';
@@ -53,10 +52,10 @@ export default function HistoryCloudPanel({scope,profiles,onSynced,paused=false}
    if(active.current)setNotice('Associations validées.');
   }catch(e){if(active.current)setNotice(String(e));}finally{lock.current=false;if(active.current)setBusy(false);}
  }
- return <div className="mss-bridge-tile"><strong><BottomNavIcon name="online" size={20}/> Cloud Bridge · H5B</strong>
+ return <div className="mss-bridge-tile"><strong>Cloud privé</strong>
  {!signed?<small>Connecte ton compte MSS pour synchroniser.</small>:<>
- <button type="button" className="mss-bridge-primary" disabled={busy||paused} onClick={()=>void run()}>{busy?'Synchronisation…':'SYNCHRONISER MES PARTIES'}</button>
- <label><input type="checkbox" checked={auto} onChange={e=>toggleAuto(e.target.checked)}/> Auto-sync pendant l’ouverture de Match Connect</label>
+ <button type="button" className="mss-bridge-primary" disabled={busy||paused} onClick={()=>void run()}>{busy?'Synchronisation…':'SYNCHRONISER'}</button>
+ <label><input type="checkbox" checked={auto} onChange={e=>toggleAuto(e.target.checked)}/> Synchronisation automatique</label>
  {paused&&<small>Synchronisation suspendue pendant le scan ou un enregistrement.</small>}
  {result&&<><div className="mss-bridge-kpis"><div><strong>{result.total}</strong><small>Compte</small></div><div><strong>{result.added}</strong><small>Reçues</small></div><div><strong>{result.updated}</strong><small>Enrichies</small></div></div><small>{result.uploaded} observations envoyées · {result.conflicts} divergences statistiques conservées sans écrasement.</small>
  {!!result.linkConflicts.length&&<small>Associations contradictoires : {result.linkConflicts.join(', ')}.</small>}
