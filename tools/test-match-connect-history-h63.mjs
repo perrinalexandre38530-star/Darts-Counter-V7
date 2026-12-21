@@ -32,5 +32,5 @@ assert(native.includes('if(known!=null&&targets.isEmpty())'));assert(native.incl
 assert(native.includes('attempted.add(d.getJSONArray("card").toString())'));assert(native.includes('previous.optBoolean("resumable")'));
 assert(native.includes('pause("Scan en pause : application source quittée.'));assert(native.includes('!resumable&&phase.equals("detail")'));
 assert(native.includes('!collectSectors&&HistoryFastTables.complete(detailPages,chosen)'));
-const panel=read('src/components/matchConnect/HistoryBridgePanel.tsx','utf8');assert(panel.includes('[quick,setQuick]=React.useState(true)'));assert(panel.includes('[sectors,setSectors]=React.useState(false)'));assert(panel.includes('historyScanRequest(latest,chosen,limit)'));assert(panel.includes('Compléter ({targets.size})'));
+const panel=read('src/components/matchConnect/HistoryBridgePanel.tsx','utf8');assert(panel.includes('[quick,setQuick]=React.useState(!initialTarget)'));assert(panel.includes('[sectors,setSectors]=React.useState(!!initialTarget?.sectors)'));assert(panel.includes('historyScanRequest(latest,chosen,limit)'));assert(panel.includes('Compléter ({targets.size})'));
 console.log('H6.3 OK: 47-result fixture, new-only dedup, exact selected enrichment, partial-to-complete union, real Sam–Jo stats, separate profile totals, native checkpoint/target contracts (static).');

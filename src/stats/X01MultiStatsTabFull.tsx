@@ -12,6 +12,7 @@
 // ============================================================
 
 import * as React from "react";
+import {BridgeImpactGraph} from "../components/matchConnect/BridgeImpactGraph";
 import SparklinePro from "../components/SparklinePro";
 import TrainingRadar from "../components/TrainingRadar";
 import GoldPill from "../components/GoldPill";
@@ -2849,11 +2850,13 @@ export default function X01MultiStatsTabFull({
   playerId,
   playerName,
   records,
+  offlineProfileId,
 }: {
   profileId?: string | null;
   playerId?: string | null;
   playerName?: string | null;
   records?: any[];
+  offlineProfileId?: string | null;
 }) {
   // 👉 ID effectivement utilisé pour filtrer les sessions :
   //    - priorité au playerId (venant de StatsHub / carrousel)
@@ -4898,6 +4901,7 @@ return (
         </div>
       )}
 
+      {totalSessions === 0 && <BridgeImpactGraph profileId={effectiveProfileId} offlineProfileId={offlineProfileId} filter={{range,score:scoreFilter,out:outFilter,variant:variantFilter}} nativeGraph={null}/>}
       {totalSessions > 0 && (
         <>
 
@@ -6453,6 +6457,7 @@ return (
                 Hits par segment (S / D / T / MISS)
               </div>
 
+              <BridgeImpactGraph profileId={effectiveProfileId} offlineProfileId={offlineProfileId} filter={{range,score:scoreFilter,out:outFilter,variant:variantFilter}} nativeGraph={<>
               {maxStackHits > 0 || chartMissCount > 0 ? (
                 <>
                   {(() => {
@@ -6696,6 +6701,7 @@ return (
                   Miss
                 </div>
               </div>
+              </>}/>
             </div>
           </div>
 

@@ -36,3 +36,16 @@ export function normalizeHistoryMatch(raw:unknown,provider:Provider,ownerExterna
 export function historyPage(raw:unknown,c:HistoryConfig,provider:Provider,externalId:string){const items=get(raw,c.itemsField);if(!Array.isArray(items)||items.length>100)throw Error('Invalid history page');const matches=[];const seen=new Set<string>();let skipped=0;for(const row of items){try{const m=normalizeHistoryMatch(row,provider,externalId,c.mapping);if(seen.has(m.externalMatchId)){skipped++;continue;}seen.add(m.externalMatchId);matches.push(m);}catch{skipped++;}}const cursor=get(raw,c.cursorField);if(cursor!=null&&cursor!==''&&(typeof cursor!=='string'||cursor.length>1024))throw Error('Invalid next cursor');return {matches,nextCursor:typeof cursor==='string'&&cursor?cursor:null,skipped};}
 export type Token={access_token:string;refresh_token:string|null;scope:string};
 export function refreshedToken(raw:unknown,previous:Token,c:Config){const t=obj(raw);if(typeof t.access_token!=='string'||!t.access_token||t.access_token.length>16000||!/^bearer$/i.test(String(t.token_type||'')))throw Error('Invalid token');if(t.refresh_token!=null&&(typeof t.refresh_token!=='string'||!t.refresh_token||t.refresh_token.length>16000))throw Error('Invalid refresh token');const scope=typeof t.scope==='string'?t.scope:previous.scope;if(scope.split(/\s+/).some(s=>s&&!c.scope.split(/\s+/).includes(s)))throw Error('Unexpected scope');const ttl=Number(t.expires_in);return {token:{access_token:t.access_token,refresh_token:typeof t.refresh_token==='string'?t.refresh_token:previous.refresh_token,scope},expiresAt:Number.isFinite(ttl)&&ttl>0&&ttl<315360000?new Date(Date.now()+ttl*1000).toISOString():null};}
+
+/** H7: a separate action makes older servers reject rather than archive an entire page. */
+export function parseHistorySelection(value:unknown):string[]{
+ if(!Array.isArray(value)||!value.length||value.length>100)throw Error('Invalid selection');
+ const seen=new Set<string>();
+ for(const id of value){if(typeof id!=='string'||!id.trim()||id.length>200||seen.has(id))throw Error('Invalid selected match');seen.add(id);}
+ return [...seen];
+}
+export function selectHistoryPage<T extends {externalMatchId:string}>(matches:T[],ids:string[]):T[]{
+ const byId=new Map(matches.map(m=>[m.externalMatchId,m]));
+ if(ids.some(id=>!byId.has(id)))throw Error('Selection changed');
+ return ids.map(id=>byId.get(id)!);
+}

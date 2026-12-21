@@ -1,3 +1,4 @@
+import {BridgeCombinedStats} from "../components/matchConnect/BridgeCombinedStats";
 import DurableTeamLogo from "../components/DurableTeamLogo";
 import { FloatingProfileChoices } from "../components/ProfileFilterBar";
 import { useKidsVisible } from "../kids/useKidsVisible";
@@ -9189,6 +9190,7 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
                 )}
               </div>
 
+              {isDarts && listDetailOpen && renderedCurrent?.id && <BridgeCombinedStats profileId={renderedCurrent.id} offlineProfileId={activeProfileId}/>}
               {isDarts && renderedCurrent?.id && onOpenPerfectSegments && <PerfectSegmentsLink onClick={()=>onOpenPerfectSegments(renderedCurrent.id)}/>}
               {/* Sets de fléchettes déplacés vers une vue dédiée dédiée du menu Profils */}
 

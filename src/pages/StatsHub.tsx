@@ -1,3 +1,4 @@
+import {BridgeCombinedStats} from "../components/matchConnect/BridgeCombinedStats";
 import {BridgeHistoryViews} from "../components/matchConnect/BridgeHistoryViews";
 import ScoreRaceStatsPanel from "../components/ScoreRaceStatsPanel";
 import SpiderHistoryPanel from '../components/SpiderHistoryPanel';
@@ -10179,6 +10180,7 @@ return (
 
             {currentMode === "dashboard" && (
     <>
+      {effectiveSport === "darts" && <BridgeCombinedStats profileId={effectiveProfileId} offlineProfileId={store?.activeProfileId}/>}
       {effectiveSport === "darts" && <BridgeHistoryViews stats profileId={effectiveProfileId} offlineProfileId={store?.activeProfileId}/>}
       {effectiveSport === "darts" && selectedPlayer && go && <PerfectSegmentsLink onClick={()=>go("perfect_segments",{profileId:selectedPlayer.id,returnTo:"dashboard"})}/>}
       {selectedPlayer && !isMolkkySport && globalModeDashboard.length > 0 && (
@@ -10410,9 +10412,11 @@ return (
 
             {currentMode === "x01_multi" && (
               <div style={card}>
+                {selectedPlayer && <BridgeCombinedStats profileId={selectedPlayer.id} offlineProfileId={store?.activeProfileId}/>}
                 {selectedPlayer ? (
                   <React.Suspense fallback={<LazyFallback label="Chargement X01 multi…" />}>
                     <X01MultiStatsTabFull
+                      offlineProfileId={store?.activeProfileId}
                       records={detailRecords}
                       playerId={selectedPlayer.id}
                       playerName={selectedPlayer.name || selectedPlayer.displayName || selectedPlayer.nickname || null}

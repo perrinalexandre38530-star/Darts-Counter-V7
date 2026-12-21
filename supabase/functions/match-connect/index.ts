@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { providers, type Provider, loadConfig, httpsUrl, randomSecret, digest, keyFromSecret, seal, open, context, authorizeUrl, identity } from './core.ts';
-import { loadHistoryConfig, historyURL, historyPage, refreshedToken, type Token } from './history.ts';
+import { loadHistoryConfig, historyURL, historyPage, parseHistorySelection, selectHistoryPage, refreshedToken, type Token } from './history.ts';
 import { archiveRow } from './archive.ts';
 const env=(k:string)=>Deno.env.get(k)||'';
 const config=(p:Provider)=>loadConfig(env(`MSS_MC_${p.toUpperCase()}_OAUTH`));
@@ -57,11 +57,13 @@ Deno.serve(async(req)=>{
    if(cleanupError)throw Error('DB error');
    const {data,error}=await db.from(table).select('provider,phase,external_user_id,display_name,expires_at,pending_until,updated_at').eq('owner_id',owner);
    if(error)throw Error('DB error');
-   const items=await Promise.all(providers.map(async p=>{const r=data?.find(x=>x.provider===p);const available=await ready(p);const expired=(r?.phase==='pending'||r?.phase==='exchanging')&&(!r.pending_until||Date.parse(r.pending_until)<=Date.now());return {provider:p,available,historyAvailable:available&&!!historyConfig(p),historyDateFilter:!!historyConfig(p)?.sinceParam,status:expired?'failed':r?.phase||'disconnected',externalUserId:r?.phase==='connected'?r.external_user_id:null,displayName:r?.phase==='connected'?r.display_name:null,expiresAt:r?.phase==='connected'?r.expires_at:null};}));
+   const items=await Promise.all(providers.map(async p=>{const r=data?.find(x=>x.provider===p);const available=await ready(p);const expired=(r?.phase==='pending'||r?.phase==='exchanging')&&(!r.pending_until||Date.parse(r.pending_until)<=Date.now());return {provider:p,available,historyAvailable:available&&!!historyConfig(p),historySelection:available&&!!historyConfig(p),historyDateFilter:!!historyConfig(p)?.sinceParam,status:expired?'failed':r?.phase||'disconnected',externalUserId:r?.phase==='connected'?r.external_user_id:null,displayName:r?.phase==='connected'?r.display_name:null,expiresAt:r?.phase==='connected'?r.expires_at:null};}));
    return json({ok:true,ownerId:owner,items});
   }
   const p=body.provider as Provider;if(!providers.includes(p))return json({ok:false,code:'invalid_provider'},400);
-  if(body.action==='history'){
+  if(body.action==='history'||body.action==='history_selected'){
+   let selected:string[]|undefined;
+   if(body.action==='history_selected'){try{selected=parseHistorySelection(body.selectedIds);}catch{return json({ok:false,code:'invalid_history_selection'},400);}}
    const c=config(p), hc=historyConfig(p);
    if(!c||!hc||!await ready(p))return json({ok:false,code:'history_unavailable'},409);
    let target:string;try{target=historyURL(hc,body.cursor,body.since);}catch{return json({ok:false,code:'invalid_history_filter'},400);}
@@ -86,14 +88,16 @@ Deno.serve(async(req)=>{
     if(identity(profile,c.identityIdField)!==row.external_user_id)throw Error('External identity changed');
     const page=historyPage(await remote(target,{headers:{Authorization:`Bearer ${token.access_token}`,Accept:'application/json'}}),hc,p,row.external_user_id);
     let archived:number|undefined;
-    if(body.archive===true){
-     const rows=page.matches.map(m=>archiveRow(m,row.external_user_id));
+    if(body.archive===true||selected){
+     let chosen=page.matches;
+     if(selected){try{chosen=selectHistoryPage(page.matches,selected);}catch{return json({ok:false,code:'history_selection_changed'},409);}}
+     const rows=chosen.map(m=>archiveRow(m,row.external_user_id));
      const {data:count,error:archiveError}=await db.rpc('mss_mc_archive_page',{p_owner:owner,p_provider:p,p_attempt:row.attempt_id,p_lease:lease,p_rows:rows});
      if(archiveError||typeof count!=='number')return json({ok:false,code:'archive_unavailable'},503);
      archived=count;
     }
     const {data:done,error:releaseError}=await owned().select('provider').maybeSingle();if(releaseError||!done)throw Error('Connection no longer valid');
-    return json({ok:true,ownerId:owner,provider:p,...page,...(archived!==undefined?{archived}: {})});
+    return json({ok:true,ownerId:owner,provider:p,...page,...(archived!==undefined?{archived}: {}),...(selected?{archivedSelectionCount:selected.length}:{})});
    }finally{await owned();}
   }
   if(body.action==='disconnect'){
