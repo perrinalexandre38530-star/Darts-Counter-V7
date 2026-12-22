@@ -1,6 +1,8 @@
 // @ts-nocheck
 import React from "react";
 import { History } from "../lib/history";
+import ScoreRaceSummary from "./ScoreRaceSummary";
+import {isScoreRaceCompetition} from "../lib/tournaments/scoreRaceCompetition";
 import { projectLinkedPlayers } from "../lib/tournaments/playerLinkMapping";
 import { x01LinkedSummary } from "../lib/tournaments/linkedX01Summary";
 import { computeDescentStats } from "../lib/tournaments/descentStats";
@@ -549,7 +551,8 @@ export default function TournamentMatchResult({ go, params }: any) {
         const ms = tournamentId ? await listMatchesForTournamentLocal(tournamentId) : [];
         const m = (ms || []).find((x: any) => String(x?.id || "") === matchId) || null;
         let rec = null;
-        if (historyMatchId) { try { rec = await (History as any)?.get?.(historyMatchId); } catch {} }
+        const linkedId=historyMatchId||String(m?.historyMatchId||"");
+        if (linkedId) { try { rec = isScoreRaceCompetition(t?.game?.mode)?await History.getCanonicalV4(linkedId):await (History as any)?.get?.(linkedId); } catch {} }
         const mapping = m?.resultData?.meta?.playerMapping;
         if (rec && Array.isArray(mapping) && mapping.length===2) {
           try {
@@ -621,6 +624,7 @@ export default function TournamentMatchResult({ go, params }: any) {
   const legTimeline = React.useMemo(() => buildLegTimelineItems(sets, looseLegs, { aId, bId, winnerId, finalScoreA: scoreInfo?.a, finalScoreB: scoreInfo?.b, bestOf }), [sets, looseLegs, aId, bId, winnerId, scoreInfo?.a, scoreInfo?.b, bestOf]);
 
 
+  if(!loading&&tm&&record&&isScoreRaceCompetition(tour?.game?.mode)&&record.summary?.perPlayer)return <ScoreRaceSummary mode={tour.game.mode} params={{rec:record}} go={()=>go("tournament_view",{id:tournamentId})}/>;
   if (loading) return <div style={{ minHeight: "100vh", padding: 16, background: "#05070c", color: "#fff" }}>Chargement…</div>;
   if (!tm) return <div style={{ minHeight: "100vh", padding: 16, background: "#05070c", color: "#fff" }}><button onClick={() => go("tournament_view", { id: tournamentId })} style={{ borderRadius: 999, padding: "8px 12px", border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.06)", color: "#fff", cursor: "pointer" }}>← Retour tournoi</button><div style={{ marginTop: 16, fontWeight: 950 }}>Match introuvable</div></div>;
 

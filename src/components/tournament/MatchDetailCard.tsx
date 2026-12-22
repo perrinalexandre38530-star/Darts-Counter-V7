@@ -1,6 +1,9 @@
 import {SCAN_METRICS,restoreScanStats} from "../../lib/matchConnect/scanStats";
 import {PROVIDER_LABELS} from "../../lib/matchConnect/normalize";
 import React from "react";
+import HistorySectorChart from "../matchConnect/HistorySectorChart";
+import {playerSectorHits,isSectorStat} from "../../lib/matchConnect/historyBridge";
+import type {BridgeTournamentReport} from "../../lib/matchConnect/historyTournament";
 import MatchEvidencePanel from "./MatchEvidencePanel";
 import type { ScoreCaptureDraft } from "../../lib/tournaments/scoreCapture";
 import { History } from "../../lib/history";
@@ -264,6 +267,8 @@ export default function MatchDetailCard({
   const summary = storedHistory?.summary || storedHistory?.payload?.summary || extractSummary(match);
   const legs = extractLegs(storedHistory || match, summary);
   const report=restoreScanStats(summary?.matchScanReport,aId,bId);
+  const bridgeReport=(match?.resultData?.meta?.matchConnect?.bridgeReport||summary?.bridgeArchiveReport) as BridgeTournamentReport|undefined;
+  const bridgeValid=bridgeReport?.playerIds?.[0]===aId&&bridgeReport?.playerIds?.[1]===bId&&bridgeReport?.score?.[0]===score?.a&&bridgeReport?.score?.[1]===score?.b&&Array.isArray(bridgeReport.players)&&bridgeReport.players.length===2;
   const setsWonA = readFromMap(summary?.setsWon, aId);
   const setsWonB = readFromMap(summary?.setsWon, bId);
   const legsWonA = readFromMap(summary?.legsWon, aId) ?? score?.a ?? null;
@@ -432,6 +437,10 @@ export default function MatchDetailCard({
             </div>
           </div> : null}
 
+          {(detailTab==="stats"||detailTab==="summary")&&bridgeValid&&bridgeReport?<section style={{borderRadius:18,border:"1px solid rgba(239,112,181,.35)",padding:12,marginTop:10}}>
+            <b style={{color:"#ef70b5"}}>RAPPORT IMPORTÉ · Compteur de fléchettes</b><div>{bridgeReport.date} · {bridgeReport.rules}</div><small>Valeurs déclarées, aucun lancer individuel reconstitué.</small>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>{bridgeReport.players.map((p,i)=><div key={i} style={{minWidth:0}}><b>{p.name}</b>{Object.entries(p.stats||{}).filter(([k])=>!isSectorStat(k)).map(([k,v])=><div key={k}><small>{SCAN_METRICS.find(m=>m.key===k)?.label||k} : {v}</small></div>)}<HistorySectorChart hits={playerSectorHits({name:p.name,stats:p.stats||{},sets:0,currentLegs:0,remaining:0})}/></div>)}</div>
+          </section>:null}
           {(detailTab==="stats"||(detailTab==="summary"&&reportOnly))&&report&&Object.keys(report.rows).length?<section style={{borderRadius:18,border:"1px solid rgba(239,112,181,.35)",padding:12,marginTop:10}}>
             <div style={{color:"#ef70b5",fontWeight:900}}>RAPPORT EXTERNE · {report.provider==="unknown"?"Source non identifiée":PROVIDER_LABELS[report.provider]||"Autre"}</div>
             <small>Statistiques déclarées, validées manuellement · non cumulées avec les volées.</small>

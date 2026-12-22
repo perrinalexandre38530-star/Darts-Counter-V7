@@ -39,6 +39,8 @@ import FiftyOneByFivePlay from "./FiftyOneByFivePlay";
 import LooperPlay from "./LooperPlay";
 import CallThreePlay from "./CallThreePlay";
 import SteeplechasePlay from "./SteeplechasePlay";
+import TournamentScoreRacePlay from "./TournamentScoreRacePlay";
+import {isScoreRaceCompetition,scoreRaceCompetitionConfig,scoreRaceFixturePlayers,scoreRaceFixtureResult} from "../lib/tournaments/scoreRaceCompetition";
 
 // ✅ Baby-Foot store (pour lancer un vrai match depuis un match de tournoi)
 import {
@@ -540,6 +542,24 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
     go("tournament_view", { id: (tour as any).id });
   }
 
+  const [petSa, setPetSa] = React.useState<number>(0);
+  const [petSb, setPetSb] = React.useState<number>(0);
+  const [petErr, setPetErr] = React.useState<string>("");
+
+  // ✅ Baby-foot (tournoi) — saisie score simple
+  const [bfSa, setBfSa] = React.useState<number>(0);
+  const [bfSb, setBfSb] = React.useState<number>(0);
+  const [bfErr, setBfErr] = React.useState<string>("");
+
+  React.useEffect(() => {
+    // reset quand on change de match / tournoi / mode
+    setPetSa(0);
+    setPetSb(0);
+    setPetErr("");
+  }, [tournamentId, matchId, tour?.game?.mode]);
+
+  const petClamp = React.useCallback((v: any) => clampInt(v, 0, 13), []);
+
   // ---------- UI fallback / anti écran noir ----------
   if (!tournamentId || !matchId) {
     return (
@@ -583,7 +603,7 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
 
   const mode = detectMode(tour);
 
-  const isBabyFootMode = isBabyFoot || mode === "babyfoot" || String((tour as any)?.game?.rules?.sport || "").toLowerCase() === "babyfoot";
+  const isBabyFootMode = mode === "babyfoot" || String((tour as any)?.game?.rules?.sport || "").toLowerCase() === "babyfoot";
 
   const aId = String((tm as any).aPlayerId || "");
   const bId = String((tm as any).bPlayerId || "");
@@ -597,23 +617,6 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
   // ------------------------------------------------------------
   const isPetanque = mode === "petanque" || String(mode).includes("petanque");
 
-  const [petSa, setPetSa] = React.useState<number>(0);
-  const [petSb, setPetSb] = React.useState<number>(0);
-  const [petErr, setPetErr] = React.useState<string>("");
-
-  // ✅ Baby-foot (tournoi) — saisie score simple
-  const [bfSa, setBfSa] = React.useState<number>(0);
-  const [bfSb, setBfSb] = React.useState<number>(0);
-  const [bfErr, setBfErr] = React.useState<string>("");
-
-  React.useEffect(() => {
-    // reset quand on change de match / tournoi / mode
-    setPetSa(0);
-    setPetSb(0);
-    setPetErr("");
-  }, [tournamentId, matchId, mode]);
-
-  const petClamp = React.useCallback((v: any) => clampInt(v, 0, 13), []);
   const petA = petClamp(petSa);
   const petB = petClamp(petSb);
   const petCanSubmit = petA !== petB && (petA === 13 || petB === 13);
@@ -1103,6 +1106,22 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
         }
       }catch(e){console.error("[tournament_match_play] Challenge submitResult error:",e)}finally{go("tournament_view",{id:tournamentId})}
     }}/>;
+  }
+
+  if(isScoreRaceCompetition(mode)){
+    const context={tournamentId,matchId:String(tm.id),name:tour.name||"Tournoi",aId,bId};
+    try{
+      if(String(tm.status)==="done")return <div className="page"><p>Cette rencontre est déjà terminée.</p><button onClick={()=>go("tournament_view",{id:tournamentId})}>Retour compétition</button></div>;
+      const participants=scoreRaceFixturePlayers(tournamentParticipant(tour,aId),tournamentParticipant(tour,bId),store?.profiles||[]);
+      const config=scoreRaceCompetitionConfig(mode,matchGameRules,participants,context);
+      return <TournamentScoreRacePlay key={tournamentId+":"+matchId} mode={mode} config={config} go={go} onComplete={record=>{
+        const scores=scoreRaceFixtureResult(record,context);
+        const next=submitResult({tournament:tour,matches:safeMatches.map(m=>({...m})),matchId:String(tm.id),historyMatchId:record.id,...scores});
+        upsertTournamentLocal(next.tournament);
+        upsertMatchesForTournamentLocal(tournamentId,next.matches);
+        go("tournament_view",{id:tournamentId});
+      }}/>;
+    }catch(e){return <div className="page"><p role="alert">{e instanceof Error?e.message:"Configuration incompatible."}</p><button onClick={()=>go("tournament_view",{id:tournamentId})}>Retour compétition</button></div>;}
   }
 
   // ------------------------------------------------------------

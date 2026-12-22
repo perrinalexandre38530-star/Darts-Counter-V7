@@ -5667,6 +5667,9 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
         const config = anyE?.resume?.config || payload?.config || anyE?.summary?.config || null;
         const snapshot = anyE?.resume?.state || payload?.stateSnapshot || payload?.state || payload?.snapshot || null;
         const resumeModeId = String(anyE?.resume?.modeId || snapshot?.modeId || anyE?.modeId || anyE?.game?.modeId || baseMode(e) || "");
+        if(!preview&&["game_170_play","happy_mille_play"].includes(explicitResumeRoute)&&config?.competition?.tournamentId&&config?.competition?.matchId){
+          go("tournament_match_play",{tournamentId:config.competition.tournamentId,matchId:config.competition.matchId});return;
+        }
         const params = { rec: e, resumeId, config, snapshot, mode: resumeModeId || baseMode(e), gameId: resumeModeId || undefined, from: preview ? "history_preview" : "history", preview: !!preview };
         const ok = safeGo([explicitResumeRoute], params);
         if (!ok) go(explicitResumeRoute as any, params);

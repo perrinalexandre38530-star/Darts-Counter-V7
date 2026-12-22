@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
+import {readFileSync as read} from 'node:fs';
+registerHooks({resolve(s,c,n){try{return n(s,c);}catch(e){if(e.code==='ERR_MODULE_NOT_FOUND'&&s.startsWith('.')&&!/\.[a-z]+$/i.test(s))return n(s+'.ts',c);throw e;}}});
+const {HISTORY_ADAPTERS,parseInstalledHistoryBundle}=await import('../src/lib/matchConnect/historyAdapters.ts');
+const {sampleXml,sampleFile,makeAdapterSample,replayAdapterSample,SAMPLE_SCHEMA}=await import('../src/lib/matchConnect/historyAdapterSample.ts');
+const pkg='com.gamelikeapps.dartsAssistant',unknown='org.example.dartapp';
+const card=['28.03.2026 20:03','FINISHED','X01 (301, Straight Out, First to 1 Set 1 Leg)','1.','Sam','Sets:','1','Legs:','0','0','2.','Jo','Sets:','0','Legs:','0','29'];
+const history={role:'history',kind:'xml-text',package:pkg,groups:[card]},result={role:'result',kind:'xml-text',package:pkg,groups:[['Statistiques'],card,['Joueurs','Flèches','Double %','Triple %','1.','Sam','26','3,85%','3,85%','2.','Jo','24','0,00%','0,00%']]};
+assert.equal(HISTORY_ADAPTERS.length,1);
+const sample=makeAdapterSample('Compteur','1',[history,result]);assert.equal(sample.schema,SAMPLE_SCHEMA);assert(sample.knownAdapter);
+const replay=replayAdapterSample(sample);assert.equal(replay.matches.length,1);assert.equal(replay.matches[0].players[0].stats.darts,26);assert.throws(()=>parseInstalledHistoryBundle(sample));
+const otherCard=card.map((v,i)=>i===4?'Quelqu’un':v);assert.throws(()=>replayAdapterSample(makeAdapterSample('Compteur','',[history,result,{...result,role:'stats',groups:[otherCard]}])),/Plusieurs résultats/);
+assert.throws(()=>parseInstalledHistoryBundle({schema:'mss.history.bridge.v1',package:unknown,history:[card],details:[]}));
+const next=makeAdapterSample('Autre','',[{...history,package:unknown},{...result,package:unknown}]);assert(!next.knownAdapter);assert.throws(()=>replayAdapterSample(next),/Aucun adaptateur/);
+assert.throws(()=>makeAdapterSample('Mix','',[history,{...result,package:unknown}]),/plusieurs/);assert.throws(()=>makeAdapterSample('Mix','',[history]),/au moins/);
+const png=new File([new Uint8Array([137,80,78,71,13,10,26,10,1])],'screen.png',{type:'image/png'});const image=await sampleFile(png,'history');assert.equal(image.kind,'image');assert.equal(image.mime,'image/png');assert.equal(atob(image.base64).length,9);await assert.rejects(sampleFile(new File(['<html>'],'fake.png'),'history'),/attendue/);await assert.rejects(sampleFile(new File([new Uint8Array(4000001)],'big.png'),'history'),/4 Mo/);
+assert.throws(()=>makeAdapterSample('Big','',Array.from({length:8},(_,i)=>({...image,role:i===1?'result':'history',base64:'a'.repeat(2200000)}))),/16 Mo/);
+// Minimal DOM fixture exercises node selection and package filtering; WebView parser behavior still needs a device test.
+const N=(p,t='',children=[])=>{const n={tagName:'node',children,parentElement:null,getAttribute(k){return k==='package'?p:k==='text'?t:null;}};children.forEach(c=>c.parentElement=n);return n;};
+const own=N(unknown,'',[N(unknown,'Visible match'),N('com.android.systemui','private notification'),N(unknown,'0–1')]);const nodes=[own,...own.children];
+globalThis.DOMParser=class{parseFromString(){return {documentElement:{tagName:'hierarchy'},querySelector:()=>null,querySelectorAll:()=>nodes};}};
+const xml=sampleXml('<hierarchy/>','history');assert.equal(xml.package,unknown);assert.deepEqual(xml.groups,[['Visible match','0–1']]);assert.throws(()=>sampleXml('<!DOCTYPE foo>','history'));
+const panel=read('src/components/matchConnect/HistoryBridgePanel.tsx','utf8');assert(panel.includes("{section==='tools'&&<><details><summary>Tester une autre application"));assert(panel.includes('parseInstalledHistoryBundle(s.bundle)'));
+const lab=read('src/components/matchConnect/HistoryAdapterSamplePanel.tsx','utf8');assert(!/fetch\(|saveBridgeHistory|localStorage|native\.start/.test(lab));assert(lab.includes('if(!agree)return'));
+console.log('H11 OK — verified adapter dispatch, known XML replay, unknown and diagnostic refusal, source isolation, limits, local-only diagnostic, image signature and consent; DOM/UI fixtures.');

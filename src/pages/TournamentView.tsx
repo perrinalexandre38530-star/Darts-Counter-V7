@@ -84,6 +84,9 @@ import { projectLinkedPlayers } from "../lib/tournaments/playerLinkMapping";
 import { x01LinkedSummary } from "../lib/tournaments/linkedX01Summary";
 import { listCanonicalHistoryV4 } from "../lib/historyV4";
 import ArchiveMatchPicker from "../components/matchConnect/ArchiveMatchPicker";
+import BridgeTournamentPicker from "../components/matchConnect/BridgeTournamentPicker";
+import {bridgeTournamentRules,assertBridgeTournamentReport,attachBridgeReport,type BridgeTournamentReport,type BridgeTournamentTarget} from "../lib/matchConnect/historyTournament";
+import {bridgeDateLocal} from "../lib/matchConnect/historyCombinedStats";
 import GuestResultPanel from "../components/matchConnect/GuestResultPanel";
 import LiveMatchPanel from "../components/matchConnect/LiveMatchPanel";
 import {visibleLiveEntries, LIVE_TTL_MS, type LiveEntry} from "../lib/matchConnect/live";
@@ -1108,7 +1111,7 @@ function getHistoryMode(rec: any) {
 function normalizeHistorySport(v: any) {
   const raw = linkedSafeLower(v);
   if (!raw) return "";
-  if (["darts", "x01", "cricket", "shanghai", "killer", "clock", "scram", "golf", "fifty_one_by_five", "looper", "call_three", "steeplechase"].includes(raw)) return "darts";
+  if (["darts", "x01", "cricket", "shanghai", "killer", "clock", "scram", "golf", "fifty_one_by_five", "looper", "call_three", "steeplechase", "game_170", "happy_mille"].includes(raw)) return "darts";
   if (["babyfoot", "baby-foot", "foosball", "baby_foot"].includes(raw)) return "babyfoot";
   if (["petanque", "pétanque", "boules"].includes(raw)) return "petanque";
   if (["pingpong", "ping-pong", "table_tennis", "table-tennis"].includes(raw)) return "pingpong";
@@ -5380,7 +5383,11 @@ async function createSyntheticHistoryForSimulation(args: any) {
     }
   }
   function externalExpectedPlayer(id:string) {return {name:String(playersById[id]?.name || ""),accounts:readExternalAccounts(allProfiles.find(p=>String(p?.id)===id)?.privateInfo?.matchConnectAccounts)};}
-  function stageExternalResult(raw:string,targetMatch:any=editingMatch,fromArchive=false,fromGuest=false,guestReference=false,aliasRaw?:string): boolean {
+  function bridgeTarget(m:any):BridgeTournamentTarget {
+    const aId=String(m.aPlayerId||""),bId=String(m.bPlayerId||""),round=effectiveMatchRules(tour,m);
+    return {aId,bId,a:externalExpectedPlayer(aId),b:externalExpectedPlayer(bId),bestOf:round.bestOf,matchId:String(m.id),matches:safeMatches,...bridgeTournamentRules((tour as any)?.game?.rules||{},round)};
+  }
+  function stageExternalResult(raw:string,targetMatch:any=editingMatch,fromArchive=false,fromGuest=false,guestReference=false,aliasRaw?:string,bridgeReport?:BridgeTournamentReport): boolean {
     if (!targetMatch || !tour || !isCompetitionAdmin || !canAdmin("results") || publicSpectator || editBusy) return false;
     try {
       const aId=String(targetMatch.aPlayerId || ""), bId=String(targetMatch.bPlayerId || "");
@@ -5389,6 +5396,12 @@ async function createSyntheticHistoryForSimulation(args: any) {
       assertExternalLegFormat(targetMatch);
       const draft=parseMatchConnectJSON(raw,{a:expected(aId),b:expected(bId)});
       if(fromArchive) draft.source.method="account-archive";
+      if(bridgeReport){
+        if(String(targetMatch.id)!==importTarget.current)throw Error("La rencontre a changé.");
+        assertBridgeTournamentReport(bridgeReport,bridgeTarget(targetMatch));
+        if(draft.source.provider!=="darts_assistant"||Number(draft.scoreA)!==bridgeReport.score[0]||Number(draft.scoreB)!==bridgeReport.score[1])throw Error("Rapport Bridge incompatible.");
+        draft.source=attachBridgeReport(draft.source,bridgeReport);
+      }
       if(fromGuest) {draft.source.method="guest-submission";draft.source.guestReference=guestReference;}
       if(aliasRaw){
         const alias=parseMatchConnectJSON(aliasRaw,{a:expected(aId),b:expected(bId)});
@@ -5397,6 +5410,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
         draft.source.aliasScore=[Number(draft.scoreA),Number(draft.scoreB)];
       }
       const previousSource=targetMatch?.resultData?.meta?.matchConnect;
+      if(previousSource?.bridgeReport&&!bridgeReport)throw Error("Cette rencontre est déjà rattachée à une partie Bridge : sélectionne cette même partie depuis Mes parties.");
       if(previousSource?.provider===draft.source.provider&&previousSource?.externalMatchId===draft.source.externalMatchId&&previousSource.aliases?.length){
         draft.source.aliases=[...new Map([...previousSource.aliases,...(draft.source.aliases||[])].map(r=>[JSON.stringify([r.provider,r.externalMatchId]),r])).values()];
         draft.source.aliasScore=previousSource.aliasScore||[Number(draft.scoreA),Number(draft.scoreB)];
@@ -5471,6 +5485,13 @@ async function createSyntheticHistoryForSimulation(args: any) {
         if(externalMatchAlreadyUsed(safeMatches,String(editingMatch.id),editExternalSource)) throw new Error("Match externe déjà utilisé dans cette compétition.");
         if(Math.max(scoreA,scoreB)!==expectedWins) throw new Error("Le résultat externe ne correspond pas au nombre de legs gagnants attendu.");
         if(editExternalSource.aliasScore&&(editExternalSource.aliasScore[0]!==scoreA||editExternalSource.aliasScore[1]!==scoreB))throw Error("Le score modifié ne correspond plus aux deux rapports associés. Recharge les preuves concordantes avant de valider.");
+        if(editExternalSource.bridgeReport){
+          const report=editExternalSource.bridgeReport;
+          assertBridgeTournamentReport(report,bridgeTarget(editingMatch));
+          if(report.score[0]!==scoreA||report.score[1]!==scoreB)throw Error("Le score doit rester identique au rapport Bridge. Détache la source avant une saisie manuelle non liée.");
+          if(editScanStats||editLegRows.length||editVisitsA.trim()||editVisitsB.trim()||editFastestLegA.trim()||editFastestLegB.trim())throw Error("Le rapport Bridge ne contient pas de volées exactes. Ne les mélange pas avec une saisie manuelle.");
+          (summary as any).bridgeArchiveReport=report;
+        }
         delete (summary as any).setsWon;
       }
       if (Math.max(scoreA, scoreB) > expectedWins) {
@@ -5502,10 +5523,14 @@ async function createSyntheticHistoryForSimulation(args: any) {
         externalHistoryId=await reservePublishedResult(publicClaimId,{fixtureId:String(editingMatch.id),playerIds:[aId,bId],score:[scoreA,scoreB],historyId:localId},editExternalSource,sharedClaimRevision);
         if(externalHistoryId!==localId&&(editingMatch.historyMatchId||externalHeaders.some(h=>String(h.id||h.matchId||"")===localId)))throw Error("L’historique local diffère du registre partagé. Actualise les données avant de valider.");
       }
+      const bridgeReport=editExternalSource?.bridgeReport;
+      const playedAt=bridgeReport?bridgeDateLocal(bridgeReport.date):nowStamp;
+      if(bridgeReport&&!Number.isFinite(playedAt))throw Error("Date historique Bridge invalide.");
       const baseRecord: any = {
+        ...(bridgeReport?{startScore:bridgeReport.start,outMode:bridgeReport.out,finishedAt:playedAt}:{}),
         id: externalHistoryId || (String(editingMatch.status)==="done" && editingMatch?.resultData?.meta?.manualEntry && editingMatch.historyMatchId ? String(editingMatch.historyMatchId) : null) || `manual-${String((tour as any).id)}-${String(editingMatch.id)}-${nowStamp}`,
         kind: String((tour as any)?.game?.mode || "x01"),
-        status: "finished", winnerId, createdAt:nowStamp,updatedAt:nowStamp,
+        status: "finished", winnerId, createdAt:playedAt,updatedAt:nowStamp,
         players: [
           { id:aId,name:aName,avatarDataUrl:playersById[aId]?.avatarDataUrl || playersById[aId]?.avatar || null },
           { id:bId,name:bName,avatarDataUrl:playersById[bId]?.avatarDataUrl || playersById[bId]?.avatar || null },
@@ -8203,6 +8228,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
             {editScoreMethod==="connect" && getTournamentSport(tour)==="darts" && String((tour as any)?.game?.mode || "").toLowerCase()==="x01" && !publicSpectator ? <details open className="mss-admin-leg-editor" style={{marginBottom:10}}>
               <summary style={{color:"#ef70b5",fontWeight:900,cursor:"pointer"}}>MSS MATCH CONNECT · Import externe</summary>
               <div className="mss-admin-hint">X01 en legs · archive privée ou JSON MSS v1 · validation de l’organisateur obligatoire.</div>
+              {(()=>{try{assertExternalLegFormat(editingMatch);return <BridgeTournamentPicker key={String(editingMatch.id)+":"+editingMatch.aPlayerId+":"+editingMatch.bPlayerId} target={bridgeTarget(editingMatch)} profileId={activeProfileId} disabled={editBusy||!isCompetitionAdmin||!canAdmin("results")||!!editingMatch.historyMatchId&&!editingMatch?.resultData?.meta?.matchConnect?.bridgeReport} onSelect={(raw,report)=>{importRequest.current++;stageExternalResult(raw,editingMatch,false,false,false,undefined,report);}}/>;}catch{return null;}})()}
               {(()=>{try{assertExternalLegFormat(editingMatch);return <ArchiveMatchPicker key={String(editingMatch.id)} target={{aId:String(editingMatch.aPlayerId||""),bId:String(editingMatch.bPlayerId||""),a:externalExpectedPlayer(String(editingMatch.aPlayerId||"")),b:externalExpectedPlayer(String(editingMatch.bPlayerId||"")),bestOf:effectiveMatchRules(tour,editingMatch).bestOf,matchId:String(editingMatch.id),matches:safeMatches}} disabled={editBusy||!canAdmin("results")} onSelect={raw=>{importRequest.current++;stageExternalResult(raw,editingMatch,true);}}/>;}catch{return null;}})()}
               {(()=>{try{assertExternalLegFormat(editingMatch);return <GuestResultPanel key={String(editingMatch.id)} publicId={String((tour as any)?.publicSpectatorId||"")} matchId={String(editingMatch.id)} playerIds={[String(editingMatch.aPlayerId||""),String(editingMatch.bPlayerId||"")]} names={[externalExpectedPlayer(String(editingMatch.aPlayerId||"")).name,externalExpectedPlayer(String(editingMatch.bPlayerId||"")).name]} bestOf={effectiveMatchRules(tour,editingMatch).bestOf} disabled={editBusy||!canAdmin("results")} onSelect={(raw,report,alias,stats)=>{importRequest.current++;if(stageExternalResult(raw,editingMatch,false,true,report.referenceKind==="guest-reference",alias?.raw)&&stats){setEditScanStats(stats);setEditScanInputs(scanDraftInputs(stats.rows));}}}/>;}catch{return null;}})()}
               {(()=>{try{assertExternalLegFormat(editingMatch);if(!['pending','running','playing'].includes(String(editingMatch.status)))return null;return <LiveMatchPanel key={String(editingMatch.id)+':'+editingMatch.aPlayerId+':'+editingMatch.bPlayerId} publicId={String((tour as any)?.publicSpectatorId||"")} matchId={String(editingMatch.id)} playerIds={[String(editingMatch.aPlayerId||""),String(editingMatch.bPlayerId||"")]} names={[externalExpectedPlayer(String(editingMatch.aPlayerId||"")).name,externalExpectedPlayer(String(editingMatch.bPlayerId||"")).name]} bestOf={effectiveMatchRules(tour,editingMatch).bestOf} disabled={editBusy||!canAdmin("results")} onChange={entry=>setExternalLive(prev=>[...prev.filter(row=>row.fixtureId!==entry.fixtureId),entry])}/>;}catch{return null;}})()}
@@ -8210,7 +8236,7 @@ async function createSyntheticHistoryForSimulation(args: any) {
               <label>Ou coller le JSON<textarea rows={3} value={editExternalText} maxLength={25 * 1024 * 1024} disabled={editBusy} onChange={e=>{importRequest.current++;setEditExternalText(e.target.value);}} placeholder="Format mss.match.v1"/></label>
               <button type="button" className="mss-admin-primary" disabled={editBusy || !editExternalText.trim()} onClick={()=>{importRequest.current++;stageExternalResult(editExternalText);}}>CHARGER POUR VÉRIFICATION</button>
             </details> : null}
-            {editExternalSource ? <div className="mss-admin-hint">Source {editExternalSource.method==="account-archive"?"archive privée":editExternalSource.method==="guest-submission"?"proposition joueur":"déclarée"} : {editExternalSource.provider} · {editExternalSource.externalMatchId} · non vérifiée. {editExternalSource.aliases?.length?`${editExternalSource.aliases.length} autre(s) source(s) associée(s), sans cumul des volées. `:""}Toute correction est manuelle. {!editingMatch?.resultData?.meta?.matchConnect ? <button type="button" onClick={()=>setEditExternalSource(null)}>Détacher la source</button> : null}</div> : null}
+            {editExternalSource ? <div className="mss-admin-hint">Source {editExternalSource.method==="bridge-archive"?"historique Compteur de fléchettes":editExternalSource.method==="account-archive"?"archive privée":editExternalSource.method==="guest-submission"?"proposition joueur":"déclarée"} : {editExternalSource.provider} · {editExternalSource.externalMatchId} · non vérifiée. {editExternalSource.bridgeReport&&<span> Date jouée : {editExternalSource.bridgeReport.date}. Score du rapport verrouillé.</span>} {editExternalSource.aliases?.length?`${editExternalSource.aliases.length} autre(s) source(s) associée(s), sans cumul des volées. `:""}Toute correction est manuelle. {!editingMatch?.resultData?.meta?.matchConnect ? <button type="button" onClick={()=>setEditExternalSource(null)}>Détacher la source</button> : null}</div> : null}
             <div className="mss-comp-match-edit-participants" style={{gridTemplateColumns:"1fr 1fr",gap:10}}>
               <label>{playersById[String(editingMatch?.aPlayerId||"")]?.name || "Joueur A"}<input inputMode="numeric" value={editScoreA} onChange={e=>setEditScoreA(e.target.value.replace(/\D/g,"").slice(0,2))} placeholder="0"/></label>
               <label>{playersById[String(editingMatch?.bPlayerId||"")]?.name || "Joueur B"}<input inputMode="numeric" value={editScoreB} onChange={e=>setEditScoreB(e.target.value.replace(/\D/g,"").slice(0,2))} placeholder="0"/></label>

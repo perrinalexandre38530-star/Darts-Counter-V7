@@ -31,7 +31,7 @@ function LegacyScoreRaceStatsPanel({mode,records,playerId,go}:{mode:RaceMode|"jd
       // Old 170 summaries counted successes as points: never treat them as raw dart scores.
       const rawPoints=n(row.totalScore)??(mode==="happy_mille"?n(row.points):null);
       const winnerIds=Array.isArray(summary.winnerIds)?summary.winnerIds:[rec.winnerId||summary.winnerId].filter(Boolean);
-      return [{rec,id,score,visits,darts,rawPoints,best:n(row.bestVisit),successes:n(row.successes)??(mode==="game_170"?score:null),won:mode==="jdc"?winnerIds.includes(playerId)&&!summary.draw:winnerIds.length===1&&String(winnerIds[0])===playerId,tied:mode==="jdc"?!!summary.draw&&winnerIds.includes(playerId):winnerIds.length>1&&winnerIds.includes(playerId)}];
+      return [{rec,id,score,visits,darts,rawPoints,best:n(row.bestVisit),successes:n(row.successes)??(mode==="game_170"?score:null),won:(mode==="jdc"||summary.teamsEnabled===true)?winnerIds.includes(playerId)&&!summary.draw:winnerIds.length===1&&String(winnerIds[0])===playerId,tied:(mode==="jdc"||summary.teamsEnabled===true)?!!summary.draw&&winnerIds.includes(playerId):winnerIds.length>1&&winnerIds.includes(playerId)}];
     }).sort((a,b)=>Number(b.rec.createdAt||0)-Number(a.rec.createdAt||0));
   },[mode,records,playerId,variant]);
   const sum=(key:"score"|"visits"|"darts"|"rawPoints"|"successes")=>entries.reduce((a,b)=>a+(b[key]??0),0);

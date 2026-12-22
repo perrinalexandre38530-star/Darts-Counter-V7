@@ -30,6 +30,7 @@ export type NormalizedX01Participant = X01ResolvedIdentity & {
 
 export type NormalizedX01Match = {
   matchId: string;
+  bridgeArchiveId?: string;
   date: number;
   status: string;
   startScore: X01StartScoreKey | null;
@@ -261,6 +262,7 @@ export function normalizeX01HistoryRecord(
   );
   return {
     matchId: text(record?.matchId ?? record?.id),
+    ...(record?.meta?.matchConnect?.method==='bridge-archive'&&typeof record.meta.matchConnect.bridgeReport?.archiveId==='string'?{bridgeArchiveId:record.meta.matchConnect.bridgeReport.archiveId}:{}),
     date: Number(record?.finishedAt ?? record?.updatedAt ?? record?.createdAt ?? 0) || 0,
     status: text(record?.status || "finished").toLowerCase() || "finished",
     startScore: context.startScore,

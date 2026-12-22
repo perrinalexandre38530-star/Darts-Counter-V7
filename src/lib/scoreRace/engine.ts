@@ -5,7 +5,7 @@ export type RaceMode = "game_170" | "happy_mille";
 export type RaceDart = { v: number; mult: 1 | 2 | 3 };
 export type RaceSeriesMode = "BO" | "FT";
 export type RaceFormat = { setsEnabled:boolean; legsMode:RaceSeriesMode; legsTarget:number; setsMode:RaceSeriesMode; setsTarget:number };
-export const RACE_BO = [1,3,5,7,9];
+export const RACE_BO = [1,3,5,7,9,11,13,15];
 export const RACE_FT = [1,2,3,4,5];
 export function normalizeRaceFormat(value:unknown):RaceFormat {
   const v=(value||{}) as Partial<RaceFormat>;
@@ -17,10 +17,26 @@ export function raceFormatLabel(value:unknown):string {
   const f=normalizeRaceFormat(value);
   return f.setsEnabled?f.setsMode+f.setsTarget+" SETS · "+f.legsMode+f.legsTarget+" LEGS":f.legsMode+f.legsTarget+" LEGS";
 }
-export type RaceRules = { rounds: number; objective: number; alternate?: boolean; expiryVisit?: number; format?: RaceFormat };
+export type RaceRules = { rounds: number; objective: number; teamsEnabled?:boolean; requireWinner?:boolean; alternate?: boolean; expiryVisit?: number; format?: RaceFormat };
 export type RaceVisit = { playerId: string; darts: RaceDart[]; score: number; scoreOnly?: boolean; legIndex?: number; setIndex?: number; roundIndex: number; visitIndex: number; at: number };
 export type RaceState = { visits: RaceVisit[]; currentThrow: RaceDart[]; multiplier: 1 | 2 | 3 };
-export type RacePlayer = { id: string; name: string; isBot?: boolean; botLevel?: string; avatarDataUrl?: string | null; avatarUrl?: string | null; profileId?: string | null; isTemporary?: boolean; temporaryPlayerId?: string };
+export type RacePlayer = { id: string; name: string; teamId?:string; isBot?: boolean; botLevel?: string; avatarDataUrl?: string | null; avatarUrl?: string | null; profileId?: string | null; isTemporary?: boolean; temporaryPlayerId?: string };
+export function assignRaceTeams<T extends RacePlayer>(players:T[],enabled:boolean,pairing=0):(T & {teamId?:string})[]{
+ const partner=[1,2,3][pairing]??1;
+ return players.map((p,i)=>({...p,teamId:enabled&&players.length===4?(i===0||i===partner?"A":"B"):undefined}));
+}
+export function validRaceTeams(players:RacePlayer[],enabled?:boolean){
+ return !enabled||players.length===4&&["A","B"].every(id=>players.filter(p=>p.teamId===id).length===2);
+}
+export function raceGroups(players:RacePlayer[],enabled?:boolean){
+ if(!enabled)return players.map((_,i)=>[i]);
+ return ["A","B"].map(id=>players.flatMap((p,i)=>p.teamId===id?[i]:[]));
+}
+export function raceTurnIndices(players:RacePlayer[],enabled?:boolean){
+ if(!enabled||!validRaceTeams(players,true))return players.map((_,i)=>i);
+ const groups=raceGroups(players,true).sort((a,b)=>a[0]!-b[0]!);
+ return [groups[0]![0]!,groups[1]![0]!,groups[0]![1]!,groups[1]![1]!];
+}
 export const emptyRace = (): RaceState => ({ visits: [], currentThrow: [], multiplier: 1 });
 export const validDart = (d: RaceDart) => !!d && Number.isInteger(d.v) && (d.v >= 0 && d.v <= 20 || d.v === 25) && [1,2,3].includes(d.mult) && (d.v !== 25 || d.mult !== 3) && (d.v !== 0 || d.mult === 1);
 export const dartPoints = (d: RaceDart) => d.v * d.mult;
@@ -60,31 +76,36 @@ export function deriveRace(mode: RaceMode, rules: RaceRules, players: RacePlayer
   const format=normalizeRaceFormat(rules.format);
   const singleLeg=!format.setsEnabled&&format.legsTarget===1;
   const count=players.length, all=players.map((_,i)=>i);
+  const teams=!!rules.teamsEnabled&&validRaceTeams(players,true), groups=raceGroups(players,teams), order=raceTurnIndices(players,teams);
+  const side=(i:number)=>groups.find(g=>g.includes(i))||[i];
+  const distinct=(indices:number[])=>groups.filter(g=>g.some(i=>indices.includes(i)));
+  const sideLeaders=(scores:number[],pool=all)=>{const eligible=distinct(pool);return leaders(eligible.map(g=>scores[g[0]!]!)).flatMap(i=>eligible[i]!);};
+  const sideSeriesWinner=(wins:number[],played:number,mode:RaceSeriesMode,target:number)=>{const i=seriesWinner(groups.map(g=>wins[g[0]!]!),played,mode,target);return i===undefined?undefined:groups[i]![0];};
   const legsWon=all.map(()=>0),setsWon=all.map(()=>0);
   let setLegsWon=all.map(()=>0),setLegsPlayed=0,setIndex=0,legIndex=0,legStart=0;
   let finished=false,consumed=0,forcedWinner:string|null=null,winners:string[]=[],reason:"objective"|"rounds"|"format"|"timer"|"timer_sudden_death"|undefined;
   let timed=false,clockTie=false,extraPool:number[]|null=null,extraTurn=0;
   const legResults:{setIndex:number;legIndex:number;legInSet:number;startVisit:number;endVisit:number;winnerIds:string[];scores:number[];perPlayer:ReturnType<typeof newStats>}[]=[];
   const setResults:{setIndex:number;winnerId:string;legsWon:number[]}[]=[];
-  const legScores=()=>legStats.map(s=>s.score);
-  const legTurn=()=>count?((rules.alternate?legIndex+Math.floor((consumed-legStart)/count):0)+(consumed-legStart)%count)%count:0;
+  const legScores=()=>all.map(i=>side(i).reduce((n,j)=>n+legStats[j]!.score,0));
+  const legTurn=()=>{if(!count)return 0;const offset=consumed-legStart;if(teams)return order[(offset%4)^(rules.alternate?legIndex%2:0)]!;return order[((rules.alternate?legIndex+Math.floor(offset/count):0)+offset%count)%count]!;};
   const turn=()=>extraPool?.length?extraPool[extraTurn%extraPool.length]!:legTurn();
   const finish=(indices:number[],why:typeof reason)=>{
     finished=true;reason=why;winners=indices.map(i=>players[i]!.id);forcedWinner=winners.length===1?winners[0]!:null;
   };
   const endLeg=(indices:number[],why:"objective"|"rounds"|"timer"|"timer_sudden_death")=>{
     legResults.push({setIndex,legIndex,legInSet:setLegsPlayed,startVisit:legStart,endVisit:consumed,winnerIds:indices.map(i=>players[i]!.id),scores:legScores(),perPlayer:legStats});
-    if(indices.length===1){const i=indices[0]!;legsWon[i]!++;setLegsWon[i]!++;}
+    if(distinct(indices).length===1)for(const i of indices){legsWon[i]!++;setLegsWon[i]!++;}
     if(timed){finish(indices,why);return;}
     if(singleLeg){finish(indices,why);return;}
     setLegsPlayed++;
-    const legSeriesWinner=seriesWinner(setLegsWon,setLegsPlayed,format.legsMode,format.legsTarget);
+    const legSeriesWinner=sideSeriesWinner(setLegsWon,setLegsPlayed,format.legsMode,format.legsTarget);
     if(legSeriesWinner!==undefined){
-      if(!format.setsEnabled){finish([legSeriesWinner],"format");return;}
-      setsWon[legSeriesWinner]!++;
+      if(!format.setsEnabled){finish(side(legSeriesWinner),"format");return;}
+      for(const i of side(legSeriesWinner))setsWon[i]!++;
       setResults.push({setIndex,winnerId:players[legSeriesWinner]!.id,legsWon:[...setLegsWon]});
-      const matchWinner=seriesWinner(setsWon,setResults.length,format.setsMode,format.setsTarget);
-      if(matchWinner!==undefined){finish([matchWinner],"format");return;}
+      const matchWinner=sideSeriesWinner(setsWon,setResults.length,format.setsMode,format.setsTarget);
+      if(matchWinner!==undefined){finish(side(matchWinner),"format");return;}
       setIndex++;setLegsWon=all.map(()=>0);setLegsPlayed=0;
     }
     legIndex++;legStart=consumed;legStats=newStats(players);extraPool=null;extraTurn=0;
@@ -94,11 +115,11 @@ export function deriveRace(mode: RaceMode, rules: RaceRules, players: RacePlayer
     timed=true;
     // In a series, completed sets/legs take precedence over the current leg.
     let pool=all;
-    if(format.setsEnabled)pool=leaders(setsWon,pool);
-    if(!singleLeg)pool=leaders(setLegsWon,pool);
-    pool=leaders(legScores(),pool);
-    if(pool.length===1){finish(pool,"timer");return;}
-    clockTie=true;extraPool=pool;extraTurn=0;
+    if(format.setsEnabled)pool=sideLeaders(setsWon,pool);
+    if(!singleLeg)pool=sideLeaders(setLegsWon,pool);
+    pool=sideLeaders(legScores(),pool);
+    if(distinct(pool).length===1){finish(pool,"timer");return;}
+    clockTie=true;extraPool=order.filter(i=>pool.includes(i));extraTurn=0;
   };
   expire();
   for(const visit of visits){
@@ -111,25 +132,26 @@ export function deriveRace(mode: RaceMode, rules: RaceRules, players: RacePlayer
     if(extraPool){
       extraTurn++;
       if(extraTurn===extraPool.length){
-        const pool=leaders(legScores(),extraPool);
-        if(pool.length===1)endLeg(pool,timed?"timer_sudden_death":"rounds");
-        else {extraPool=pool;extraTurn=0;}
+        const pool=sideLeaders(legScores(),extraPool);
+        if(distinct(pool).length===1)endLeg(pool,timed?"timer_sudden_death":"rounds");
+        else {extraPool=order.filter(i=>pool.includes(i));extraTurn=0;}
       }
-    }else if(mode==="happy_mille"&&rules.objective>0&&legStats[i]!.score>=rules.objective){
-      endLeg([i],"objective");
+    }else if(mode==="happy_mille"&&rules.objective>0&&legScores()[i]!>=rules.objective){
+      endLeg(side(i),"objective");
     }else if(consumed-legStart>=rules.rounds*count){
-      const pool=leaders(legScores());
-      if(pool.length===1||singleLeg)endLeg(pool,"rounds");
-      else {extraPool=pool;extraTurn=0;}
+      const pool=sideLeaders(legScores());
+      if(distinct(pool).length===1||singleLeg&&!rules.requireWinner)endLeg(pool,"rounds");
+      else {extraPool=order.filter(i=>pool.includes(i));extraTurn=0;}
     }
     expire();
   }
-  const rankKey=(i:number)=>[Number(finished&&winners.includes(players[i]!.id)),format.setsEnabled?setsWon[i]!:0,singleLeg?0:setLegsWon[i]!,legStats[i]!.score];
+  const rankKey=(i:number)=>[Number(finished&&winners.includes(players[i]!.id)),format.setsEnabled?setsWon[i]!:0,singleLeg?0:setLegsWon[i]!,legScores()[i]!];
   const compare=(a:number,b:number)=>{const x=rankKey(a),y=rankKey(b);for(let j=0;j<x.length;j++)if(x[j]!==y[j])return y[j]!-x[j]!;return 0;};
   const ranking=stats.map((s,i)=>({...s,index:i,avg3:s.visits?s.points/s.visits:0,legsWon:legsWon[i]!,setsWon:setsWon[i]!,setLegsWon:setLegsWon[i]!}))
     .sort((a,b)=>compare(a.index,b.index)||a.index-b.index)
-    .map((s,_,rows)=>({...s,rank:rows.findIndex(r=>compare(s.index,r.index)===0)+1}));
-  return {stats,legStats,ranking,finished,winners,consumed,playerIdx:turn(),prolongation:!!extraPool&&!finished,timed,clockTie,reason,
+    .map((s,_,rows)=>({...s,rank:teams?1+groups.filter(g=>compare(g[0]!,s.index)<0).length:rows.findIndex(r=>compare(s.index,r.index)===0)+1}));
+  const teamStandings=teams?groups.map(g=>({teamId:players[g[0]!]!.teamId!,playerIds:g.map(i=>players[i]!.id),score:legScores()[g[0]!]!,totalScore:g.reduce((n,i)=>n+stats[i]!.score,0),rank:ranking.find(r=>r.index===g[0])!.rank,legsWon:legsWon[g[0]!]!,setsWon:setsWon[g[0]!]!})):[];
+  return {stats,legStats,teamStandings,teamScores:legScores(),draw:finished&&distinct(winners.map(id=>players.findIndex(p=>p.id===id))).length>1,ranking,finished,winners,consumed,playerIdx:turn(),prolongation:!!extraPool&&!finished,timed,clockTie,reason,
     roundIdx:count?Math.max(0,Math.min(rules.rounds-1,Math.floor((consumed-legStart)/count))):0,forcedWinner,format,legsWon,setsWon,setLegsWon,legIndex,legInSet:Math.max(0,setLegsPlayed-(finished&&legResults[legResults.length-1]?.legIndex===legIndex&&!singleLeg&&!timed?1:0)),setIndex,legResults,setResults,legStart};
 }
 

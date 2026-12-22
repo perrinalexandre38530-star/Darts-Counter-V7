@@ -33,10 +33,14 @@ function nativeHits(p:NormalizedX01Participant){
 export function combineBridgeX01(native:NormalizedX01Match[],external:HistoryMatch[],links:BridgeLinks,profileId:string,filter:BridgeX01Filter={}){
  const rows:Observation[]=[],nativeCandidates:NormalizedX01Match[]=[];
  const seen=new Set<string>();let nativeAmbiguous=0,externalAmbiguous=0,possibleOverlap=0;
+ // An explicitly attached external game materializes a tournament History record.
+ // Keep the richer original archive once, instead of counting both copies.
+ const attached=new Set(external.filter(m=>externalInFilter(m,filter)&&m.players.filter(p=>Object.hasOwn(links,p.name)&&links[p.name]===profileId).length===1).map(m=>m.id));
  for(const m of native){
   if(!finished(m)||!m.matchId||seen.has(m.matchId))continue;seen.add(m.matchId);
   const players=m.participants.filter(p=>p.canonicalProfileId===profileId);
   if(!players.length)continue;
+  if(m.bridgeArchiveId&&attached.has(m.bridgeArchiveId))continue;
   nativeCandidates.push(m);
   if(!nativeInFilter(m,filter))continue;
   if(players.length!==1){nativeAmbiguous++;continue;}

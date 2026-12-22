@@ -5,7 +5,7 @@ import ShoveFloatingHeader from "../ShoveFloatingHeader";
 import ShoveActivePlayerCard from "../ShoveActivePlayerCard";
 import "./ScoreRacePremium.css";
 
-type Player={id:string;name:string;avatarDataUrl?:string|null;avatarUrl?:string|null;isBot?:boolean};
+type Player={id:string;name:string;teamId?:string;avatarDataUrl?:string|null;avatarUrl?:string|null;isBot?:boolean};
 type NavIcon=React.ComponentProps<typeof BottomNavIcon>["name"];
 export type RaceDockAction={id:string;label:string;icon:NavIcon;run:()=>void;disabled?:boolean};
 /** Les quatre panneaux de référence SHOVE, puis les règles ; le tableau garde son accès dédié. */
@@ -44,4 +44,14 @@ export function RacePremiumDialog({title,ticker,accent,onClose,dock,children}:{t
    <div className="race-premium-modal-head"><ShoveFloatingHeader title={title} accent={accent} tickerSrc={ticker} tickerAlt={title} onClose={onClose}/>{dock}</div>
    <div className="race-premium-modal-body">{children}</div>
  </section></div>;
+}
+
+export function RacePremiumTeams({players,active,values,onSelect,finished=false}:{players:Player[];active:number;values:{score:React.ReactNode;detail:React.ReactNode}[];onSelect:(i:number)=>void;finished?:boolean}){
+ return <div className="race-premium-teams" aria-label="Score des équipes">{["A","B"].map((id,j)=>{
+  const members=players.map((p,i)=>({p,i})).filter(({p})=>p.teamId===id);
+  const first=members[0], turn=members.find(x=>x.i===active);
+  if(!first)return null;
+  const color=j?"#53d9f9":"#f6c256";
+  return <button type="button" key={id} onClick={()=>onSelect((turn||first).i)} className={!finished&&turn?"is-active":""} style={{"--team-color":color} as React.CSSProperties}><span className="race-team-members">{members.map(({p,i})=><span key={p.id}><ProfileAvatar profile={p} size={36} showStars={false} ringColor={!finished&&i===active?color:"#596477"}/><small>{p.name}</small></span>)}</span><span className="race-team-score"><small>ÉQUIPE {j+1}</small><strong>{values[first.i]?.score}</strong><small>{values[first.i]?.detail}</small></span></button>;
+ })}</div>;
 }

@@ -106,3 +106,13 @@
  .race-premium-roster[data-count="3"] button strong,.race-premium-roster[data-count="4"] button strong{grid-row:1;grid-column:2;font-size:15px}
  .race-premium-visit-total strong{font-size:20px}
 }
+
+.race-premium-teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
+.race-premium-teams>button{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:7px;border-radius:14px;border:1px solid color-mix(in srgb,var(--team-color) 45%,transparent);background:linear-gradient(120deg,#121b29,#080e17);color:#fff;text-align:left;min-width:0}
+.race-premium-teams>button.is-active{border-color:var(--team-color);box-shadow:inset 0 0 14px color-mix(in srgb,var(--team-color) 18%,transparent)}
+.race-team-members{display:flex;min-width:0;gap:4px;flex:1}
+.race-team-members>span{display:grid;justify-items:center;min-width:0;max-width:60px;flex:1}
+.race-team-members small{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.race-team-score{display:grid;text-align:right;gap:1px;min-width:0}
+.race-team-score>strong{font-size:clamp(22px,4vw,36px);line-height:1;color:var(--team-color)}
+.race-team-score>small{font-size:9px;font-weight:800;white-space:normal;color:var(--team-color)}

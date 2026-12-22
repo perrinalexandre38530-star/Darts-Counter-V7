@@ -108,7 +108,7 @@ type Props = {
   params?: any; // ✅ IMPORTANT: route params (ex: { forceMode: "petanque" })
 };
 
-type Mode = "x01" | "cricket" | "killer" | "shanghai" | "challenge" | "fifty_one_by_five" | "looper" | "call_three" | "steeplechase" | "petanque" | "babyfoot" | "pingpong" | "molkky" | "dicegame" | "football" | "rugby" | "basket" | "badminton" | "tennis";
+type Mode = "game_170" | "happy_mille" | "x01" | "cricket" | "killer" | "shanghai" | "challenge" | "fifty_one_by_five" | "looper" | "call_three" | "steeplechase" | "petanque" | "babyfoot" | "pingpong" | "molkky" | "dicegame" | "football" | "rugby" | "basket" | "badminton" | "tennis";
 type TourFormat = "single_ko" | "double_ko" | "round_robin" | "groups_ko";
 type BestOf = 1 | 3 | 5 | 7;
 
@@ -279,6 +279,8 @@ const TENNIS_COVER_PRESETS = [
 ];
 
 const COMPETITION_COVER_PRESETS_BY_MODE: Partial<Record<Mode, any[]>> = {
+  game_170: DARTS_COVER_PRESETS,
+  happy_mille: DARTS_COVER_PRESETS,
   x01: DARTS_COVER_PRESETS,
   cricket: DARTS_COVER_PRESETS,
   killer: DARTS_COVER_PRESETS,
@@ -303,6 +305,8 @@ const getCompetitionCoverPresets = (m?: Mode | null) => [
 ];
 
 const MODE_LABEL: Record<Mode, string> = {
+  game_170: "170",
+  happy_mille: "HAPPY MILLE",
   x01: "X01",
   cricket: "Cricket",
   killer: "Killer",
@@ -325,7 +329,7 @@ const MODE_LABEL: Record<Mode, string> = {
 };
 
 
-const DARTS_CREATE_MODES: Mode[] = ["x01", "cricket", "shanghai", "challenge", "fifty_one_by_five", "looper", "call_three", "steeplechase"];
+const DARTS_CREATE_MODES: Mode[] = ["x01","game_170","happy_mille", "cricket", "shanghai", "challenge", "fifty_one_by_five", "looper", "call_three", "steeplechase"];
 const SPORT_CREATE_MODES: Record<string, Mode[]> = {
   darts: DARTS_CREATE_MODES,
   petanque: ["petanque"],
@@ -342,7 +346,7 @@ const SPORT_CREATE_MODES: Record<string, Mode[]> = {
 
 function normalizeCompetitionSport(value: any): string {
   const raw = String(value || "darts").toLowerCase().trim();
-  if (!raw || raw === "darts" || raw === "x01" || raw === "cricket" || raw === "killer" || raw === "shanghai" || raw === "fifty_one_by_five" || raw === "looper" || raw === "call_three" || raw === "steeplechase") return "darts";
+  if (!raw || raw === "darts" || raw === "x01" || raw === "cricket" || raw === "killer" || raw === "shanghai" || raw === "fifty_one_by_five" || raw === "looper" || raw === "call_three" || raw === "steeplechase" || raw === "game_170" || raw === "happy_mille") return "darts";
   if (raw === "baby-foot" || raw === "baby_foot" || raw === "foosball") return "babyfoot";
   if (raw === "ping-pong" || raw === "tabletennis" || raw === "table_tennis") return "pingpong";
   if (raw === "dice" || raw === "dice_game") return "dicegame";
@@ -2139,6 +2143,11 @@ const petanqueTeamsReady = React.useMemo(() => {
 
   // ---- Format tournoi / ligue
   const [format, setFormat] = React.useState<TourFormat>(isLeague ? "round_robin" : "single_ko");
+  const isScoreRace = mode==="game_170"||mode==="happy_mille";
+  const [raceVariant,setRaceVariant]=React.useState<"exact"|"checkout">("exact");
+  const [raceRounds,setRaceRounds]=React.useState(10);
+  const [raceObjective,setRaceObjective]=React.useState(1000);
+  const [raceCarry,setRaceCarry]=React.useState(true);
   const [bestOf, setBestOf] = React.useState<BestOf>(3);
   const isNewFourDartsMode = mode === "fifty_one_by_five" || mode === "looper" || mode === "call_three" || mode === "steeplechase";
   const tournamentBestOfOptions: BestOf[] = isNewFourDartsMode ? [1, 3, 5] : [1, 3, 5, 7];
@@ -2367,7 +2376,8 @@ const petanqueTeamsReady = React.useMemo(() => {
 
   // ✅ create gate
   const challengeParticipantGate = isChallengePerformanceCompetition ? ((registrationCanStartEmpty || isChallengeParticipantless) ? true : (participantKind === "teams" ? (teamsInput || []).length >= 1 : totalSelectedIds.length >= 1)) : minPlayersOk;
-  const canCreate = !!name.trim() && !!mode && (isParticipantlessLeague || (isChallengeCompetition ? challengeParticipantGate : minPlayersOk)) && (!isPetanque || isParticipantlessLeague || (petanqueMultipleOk && petanqueTeamsReady));
+  const raceRosterOk=!(mode==="game_170"||mode==="happy_mille")||participantKind!=="teams"||((teamsInput||[]).length>=2&&(teamsInput||[]).every(t=>t.playerIds?.length===2)&&new Set((teamsInput||[]).flatMap(t=>t.playerIds||[])).size===(teamsInput||[]).length*2);
+  const canCreate = raceRosterOk && !!name.trim() && !!mode && (isParticipantlessLeague || (isChallengeCompetition ? challengeParticipantGate : minPlayersOk)) && (!isPetanque || isParticipantlessLeague || (petanqueMultipleOk && petanqueTeamsReady));
 
   const TYPE_INFO: Record<TourFormat, string> = {
     single_ko: "Tableau KO : une défaite = élimination. Rapide et clair.",
@@ -3145,6 +3155,10 @@ async function createTournament() {
           teamConfrontation,
         };
 
+  if(isScoreRace){
+    Object.assign(rules,{roundUnit:"legs",scoreRaceConfig:{variant170:mode==="game_170"?raceVariant:"exact",rounds:raceRounds,objective:mode==="game_170"?170:raceObjective,carry:raceCarry}});
+    if(participantKind==="teams")Object.assign(rules,{teamConfrontation:{format:"single",label:"Double 2 contre 2",playersPerTeam:2,singlesMatches:0,doublesMatches:1,multiMatches:0,totalLines:1,winMode:"match_points"}});
+  }
   // Conservé dans game.rules pour chaque type de compétition, y compris les poules.
   // Limité à X01 : le match chronométré possède un compteur de points par volée.
   if (mode === "x01") {
@@ -3289,7 +3303,7 @@ async function createTournament() {
       challengeAttemptsPerObjective: mode === "challenge" ? challengeAttemptsPerObjective : undefined,
       challengePointsTable: mode === "challenge" ? challengePointsTable : undefined,
       challengeCountBestObjectives: mode === "challenge" && challengeCountBestObjectives > 0 ? challengeCountBestObjectives : null,
-      teamConfrontation: participantKind === "teams" ? teamConfrontation : undefined,
+      teamConfrontation: participantKind === "teams" ? (isScoreRace?(rules as any).teamConfrontation:teamConfrontation) : undefined,
       teams: participantKind === "teams" ? finalPlayers.map((t: any) => ({ id: t.id, name: t.name, memberIds: t.memberIds || [] })) : undefined,
       isPetanque,
       petanqueTeamSize: isPetanque ? petanqueTeamSize : undefined,
@@ -5626,6 +5640,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               <ParticipantIconChoice active={participantKind === "teams"} kind="teams" onClick={() => setParticipantChoice("teams")} />
             </div>
 
+            {isScoreRace&&participantKind==="teams"&&<small>Deux membres distincts par équipe, sans joueur commun.</small>}
             {isPetanque ? (
               <div style={{ marginTop: 12 }}>
                 <RowTitle label="Taille d’équipe pétanque" />
@@ -5670,6 +5685,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 ) : null}
               </div>
             </div>
+            {isScoreRace&&participantKind==="teams"&&!raceRosterOk&&<p role="alert">Chaque équipe doit compter exactement deux profils distincts, sans membre commun.</p>}
             {competitionScope === "team" && participantKind !== "teams" ? (
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 10px", marginTop: 10, borderRadius: 13, background: "rgba(255,255,255,.035)", border: `1px solid ${primary}44` }}>
                 <div style={{ minWidth: 0, fontSize: 11, opacity: .9 }}>
@@ -6268,7 +6284,11 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                 </div>
               ) : null}
 
-              {mode !== "x01" && mode !== "challenge" ? (
+              {isScoreRace&&<div className="mss-comp-rules-info" style={{display:"grid",gap:10}}>
+                {mode==="game_170"&&<><RowTitle label="VARIANTE 170"/><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><NeonPill active={raceVariant==="exact"} label="170 EXACT" onClick={()=>setRaceVariant("exact")} primary={primary}/><NeonPill active={raceVariant==="checkout"} label="170 DOUBLE OUT" onClick={()=>setRaceVariant("checkout")} primary={primary}/></div></>}
+                {mode==="game_170"&&raceVariant==="checkout"?<><RowTitle label="Après une fermeture"/><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><NeonPill active={raceCarry} label="ENCHAÎNER" onClick={()=>setRaceCarry(true)} primary={primary}/><NeonPill active={!raceCarry} label="TOUR SUIVANT" onClick={()=>setRaceCarry(false)} primary={primary}/></div><small>Chaque 170 fermé vaut une manche. BO3 = premier à deux fermetures.</small></>:<><RowTitle label="Volées par joueur et par manche"/><div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{[5,8,10,12,15].map(n=><NeonPill key={n} active={raceRounds===n} label={String(n)} onClick={()=>setRaceRounds(n)} primary={primary}/>)}</div>{mode==="happy_mille"&&<><RowTitle label="Objectif"/><div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{[0,300,500,700,1000,1200].map(n=><NeonPill key={n} active={raceObjective===n} label={n?String(n):"LIBRE"} onClick={()=>setRaceObjective(n)} primary={primary}/>)}</div></>}<small>Égalité : volées supplémentaires jusqu'au départage.</small></>}
+              </div>}
+              {mode !== "x01" && mode !== "challenge" && !isScoreRace ? (
                 <div className="mss-comp-rules-info">
                   <strong>{mode ? String(MODE_LABEL[mode] || mode) : sportLabel}</strong>
                   <span>Le mode de jeu est sélectionné. Les manches et la structure des rencontres sont configurées dans l'étape suivante.</span>
@@ -6293,7 +6313,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
               </div> : null}
               {!isPetanque ? (
                 <div className="mss-comp-match-bo">
-                  <div className="mss-comp-setting-title"><RowTitle label="Best-of · legs / sets"/><InfoIconButton onClick={()=>openInfo("bestof")}/></div>
+                  <div className="mss-comp-setting-title"><RowTitle label={isScoreRace?(mode==="game_170"&&raceVariant==="checkout"?"Best-of · fermetures 170":"Best-of · manches"):"Best-of · legs / sets"}/><InfoIconButton onClick={()=>openInfo("bestof")}/></div>
                   <div className="mss-comp-setting-note">BO1 · 1 manche&nbsp;&nbsp;•&nbsp;&nbsp;BO3 · 2 manches&nbsp;&nbsp;•&nbsp;&nbsp;BO5 · 3 manches</div>
                   <div className="mss-comp-consolation-options">
                     {tournamentBestOfOptions.map(v=><NeonPill key={v} active={bestOf === v} label={`BO${v}`} onClick={()=>setBestOf(v)} primary={primary}/>)}
