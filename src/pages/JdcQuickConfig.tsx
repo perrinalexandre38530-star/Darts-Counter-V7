@@ -7,7 +7,8 @@ import DartsQuickHeader, { DartsQuickIntro } from "../components/DartsQuickHeade
 import { localizedRoundVariant } from "../lib/simpleRounds/variants";
 import { MssQuickPlayers, MssQuickPanel, MssQuickChoices, MssQuickRecap, MssQuickStart } from "../components/config/MssQuickClassicControls";
 
-import { assignJdcTeams, jdcFormatValid, type JdcFormat } from "../lib/scoreRace/jdc";
+import { jdcFormatValid, type JdcFormat } from "../lib/scoreRace/jdc";
+import { jdcStartOrder, orderJdcPlayers } from "../lib/scoreRace/jdcSetup";
 type ModeId = "count_up" | "happy_mille" | "game_170" | "enculette" | "jdc";
 export default function JdcQuickConfig({ modeId, onBack, onStart }: {
   modeId: ModeId; onBack: () => void; onStart: (params: any) => void;
@@ -25,8 +26,8 @@ export default function JdcQuickConfig({ modeId, onBack, onStart }: {
   const [objective, setObjective] = React.useState(spec.objectiveOptions.includes(saved.objective)?saved.objective:spec.defaults.objective);
   const [matchTimerSec,setMatchTimerSec] = React.useState<number>([0,300,600,900,1200,1800,2700,3600].includes(saved.matchTimerSec)?saved.matchTimerSec:0);
   const [turnTimerSec,setTurnTimerSec] = React.useState<number>([0,30,45,60,90].includes(saved.turnTimerSec)?saved.turnTimerSec:0);
-  const [order,setOrder] = React.useState<NativeStartOrderMode>("alternate");
-  React.useEffect(()=>{if(race)try{gameStorage.setItem(storageKey,JSON.stringify({count,rounds,objective,matchTimerSec,turnTimerSec,...(modeId==="jdc"?{format}:{})}));}catch{}},[race,storageKey,count,rounds,objective,matchTimerSec,turnTimerSec,format,modeId]);
+  const [order,setOrder] = React.useState<NativeStartOrderMode>(jdcStartOrder(saved.startOrderMode));
+  React.useEffect(()=>{if(race)try{gameStorage.setItem(storageKey,JSON.stringify({count,rounds,objective,matchTimerSec,turnTimerSec,startOrderMode:order,...(modeId==="jdc"?{format}:{})}));}catch{}},[race,storageKey,count,rounds,objective,matchTimerSec,turnTimerSec,format,modeId,order]);
   const choices = modeId==="jdc"?(format==="duel"?[2]:format==="teams"?[4]:[3,4]):spec.playersOptions.map(Number);
   const launch = () => {
     if(modeId==="jdc"&&!jdcFormatValid(format,count))return;
@@ -35,8 +36,7 @@ export default function JdcQuickConfig({ modeId, onBack, onStart }: {
       name: name.trim() || `J${index + 1}`, profileId: null, isTemporary: true, isBot: false,
       avatarDataUrl: quickPartyAvatar(index, sessionId, name), avatarUrl: quickPartyAvatar(index, sessionId, name),
     }));
-    if(modeId==="jdc")players=assignJdcTeams(players,format);
-    if(race&&order==="random") for(let i=players.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[players[i],players[j]]=[players[j]!,players[i]!];}
+    if(modeId==="jdc")players=orderJdcPlayers(players,format,jdcStartOrder(order));
     onStart({ config: { players: race?players:count, ...(race?{playersCount:count,matchTimerSec:modeId==="jdc"?0:matchTimerSec,turnTimerSec,startOrderMode:order, mode:modeId,...(modeId==="jdc"?{format}:{})}:{}), humansCount: count, botsEnabled: false, botLevel: "normal",
       rounds, objective, quickParty: true, partyMode: "quick", temporaryParticipants: true, profileStatsDeferred: true },
       players, quickParty: true, partyMode: "quick", temporaryParticipants: true, profileStatsDeferred: true });
@@ -51,6 +51,7 @@ export default function JdcQuickConfig({ modeId, onBack, onStart }: {
         <MssQuickChoices label={race?"Rounds (volées par joueur)":"Manches"} options={spec.roundsOptions.map(Number).map(n => ({ value: n, label: String(n) }))} value={rounds} onChange={setRounds} compact />
         {modeId==="jdc"?<p>{spec.infoText}</p>:modeId==="game_170"?<strong>170 exact = 1 réussite</strong>:<MssQuickChoices label="Objectif" options={spec.objectiveOptions.map(Number).map(n => ({ value: n, label: n === 0 ? "SANS OBJECTIF" : String(n) }))} value={objective} onChange={setObjective} compact />}
         {race&&modeId!=="jdc"&&<><MssQuickChoices label="Chrono match" options={[0,300,600,900,1200,1800,2700,3600].map(value=>({value,label:value?value/60+" min":"OFF"}))} value={matchTimerSec} onChange={setMatchTimerSec} compact/>{matchTimerSec>0&&<small>Meilleur score au chrono. Égalité : mort subite par tours complets entre les leaders.</small>}<MssQuickChoices label="Chrono volée (alerte uniquement)" options={[0,30,45,60,90].map(value=>({value,label:value?value+" s":"OFF"}))} value={turnTimerSec} onChange={setTurnTimerSec} compact/><NativeStartOrderConfig initialMode={order} onModeChange={setOrder}/></>}
+        {modeId==="jdc"&&<><MssQuickChoices label="Chrono volée (alerte uniquement)" options={[0,30,45,60,90].map(value=>({value,label:value?value+" s":"OFF"}))} value={turnTimerSec} onChange={setTurnTimerSec} compact/><MssQuickChoices<NativeStartOrderMode> label="Ordre de départ" options={[{value:"manual",label:"MANUEL"},{value:"random",label:"ALÉATOIRE"},{value:"alternate",label:"ALTERNÉ"}]} value={order} onChange={setOrder}/></>}
       </MssQuickPanel>
       <MssQuickRecap entries={[["Participants", count], ["Manches", rounds], ["Objectif", modeId==="jdc"?"Meilleur total":objective || "Sans objectif"]]} />
       <MssQuickStart onClick={launch} />

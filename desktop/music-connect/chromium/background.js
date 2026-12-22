@@ -98,20 +98,44 @@ function cleanBrowserTrack(value,tab){
   const playing=tab.mutedInfo?.muted!==true&&(value.playing===true||value.playing==null&&tab.audible===true);
   return {source,sourceId:'browser:'+tab.id,title:text(value.title),artist:text(value.artist),album:text(value.album),playing,albumImage:browserCover(value.albumImage)};
 }
+// A discarded/frozen tab or a stalled browser API must not hold the whole poll.
+const browserTimeout=Symbol('mss-browser-timeout');
+async function browserDeadline(promise,ms){
+  let timer;
+  try{return await Promise.race([promise,new Promise(resolve=>{timer=setTimeout(()=>resolve(browserTimeout),ms);})]);}
+  finally{clearTimeout(timer);}
+}
+// Reuse a still-pending injection on the same document, rather than queueing
+// a new one every two seconds. Retry after a bounded lease; never cache tracks.
+const pendingBrowserReads=new Map();
+function readBrowserTab(tab){
+  const existing=pendingBrowserReads.get(tab.id);
+  if(existing?.url===tab.url&&Date.now()-existing.started<10000)return existing.promise;
+  const entry={url:tab.url,started:Date.now(),promise:Promise.resolve().then(()=>api.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:readUniversalMedia,args:[new URL(tab.url).hostname]}))};
+  pendingBrowserReads.set(tab.id,entry);
+  const clear=()=>{if(pendingBrowserReads.get(tab.id)===entry)pendingBrowserReads.delete(tab.id);};
+  entry.promise.then(clear,clear);
+  return entry.promise;
+}
 async function universalSnapshot(previous,preferred){
-  const tabs=(await api.tabs.query({url:musicPatterns})).filter(t=>typeof t.id==='number'&&sourceName(t.url)&&!t.incognito);
+  const queried=await browserDeadline(api.tabs.query({url:musicPatterns}),800);
+  if(queried===browserTimeout)return {enabled:true,permission:true,diagnostic:'timeout',sources:[]};
+  const tabs=queried.filter(t=>typeof t.id==='number'&&sourceName(t.url)&&!t.incognito);
+  const openIds=new Set(tabs.map(t=>t.id));
+  for(const id of pendingBrowserReads.keys())if(!openIds.has(id))pendingBrowserReads.delete(id);
   // Read only relevant tabs, prioritise currently audible tabs, bound work.
   const order=[...tabs].sort((a,b)=>Number(!!b.audible)-Number(!!a.audible)||Number('browser:'+b.id===preferred)-Number('browser:'+a.id===preferred)||Number('browser:'+b.id===previous)-Number('browser:'+a.id===previous)||Number(!!b.active)-Number(!!a.active)).slice(0,12);
   // Distinguish install/permission issues from a paused or title-less player.
   const reads=await Promise.all(order.map(async tab=>{try{
-    const r=await api.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:readUniversalMedia,args:[new URL(tab.url).hostname]});
+    const r=await browserDeadline(readBrowserTab(tab),1600);
+    if(r===browserTimeout)return {readable:false,track:null,active:false,timedOut:true};
     const value=r?.[0]?.result;
     return {readable:!!value,track:cleanBrowserTrack(value,tab),active:tab.mutedInfo?.muted!==true&&(value?.playing===true||value?.playing==null&&tab.audible===true)};
   }catch{return {readable:false,track:null,active:false};}}));
   const tracks=reads.map(r=>r.track).filter(Boolean);
   const active=tracks.filter(t=>t.playing);
   const track=active.find(t=>t.sourceId===preferred)||active.find(t=>t.sourceId===previous)||active[0];
-  const diagnostic=track?'playing':!order.length?'no-tab':!reads.some(r=>r.readable)?'blocked':reads.some(r=>r.active)?'no-metadata':'paused';
+  const diagnostic=track?'playing':!order.length?'no-tab':reads.some(r=>r.timedOut)?'timeout':!reads.some(r=>r.readable)?'blocked':reads.some(r=>r.active)?'no-metadata':'paused';
   return {enabled:true,permission:true,track,diagnostic,sources:tracks.map(t=>({id:t.sourceId,name:t.source,playing:t.playing}))};
 }
 const validSourceId=v=>typeof v==='string'&&/^browser:\d{1,12}$/.test(v)?v:'';
@@ -119,7 +143,7 @@ api.runtime.onMessage.addListener((m,sender,sendResponse)=>{
   if(!['mss-browser-probe-v1','mss-browser-read-v1'].includes(m?.type)||!sender.tab||sender.tab.incognito||!isMss(sender.url))return false;
   // Embedded previews are allowed only on explicitly granted DEV hosts, never other frames.
   if(sender.frameId!==0&&!/^dartscounter[a-z0-9-]*\.(?:local-corp\.)?webcontainer\.io$/.test(new URL(sender.url).hostname))return false;
-  if(m.type==='mss-browser-probe-v1'){sendResponse({protocol:1});return false;}
+  if(m.type==='mss-browser-probe-v1'){sendResponse({protocol:1,version:'0.3.3'});return false;}
   universalSnapshot(validSourceId(m.previous),validSourceId(m.preferred)).then(sendResponse,()=>sendResponse({enabled:true,permission:true,unavailable:true}));return true;
 });
 

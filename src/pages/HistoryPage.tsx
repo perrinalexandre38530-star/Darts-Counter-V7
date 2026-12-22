@@ -6013,7 +6013,8 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
     }
 
     if ((!preview || ["game170","v170","170","happymille","jdc"].includes(normalizeToken(baseMode(e)))) && (isGenericDartsSummaryMode(baseMode(e)) || isGenericDartsSummaryMode(inferredMode))) {
-      go("darts_mode_summary", { rec: e, resumeId, from: "history", mode: inferredMode || baseMode(e) });
+      const isJdc = [baseMode(e), inferredMode].some(v=>normalizeToken(v)==="jdc");
+      go("darts_mode_summary", { rec: isJdc ? await hydrateSavedEntry(e) : e, resumeId, from: "history", mode: isJdc ? "jdc" : inferredMode || baseMode(e) });
       return;
     }
 
@@ -6279,7 +6280,8 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
 
     // ✅ MODES DARTS DÉDIÉS : résumé propre, jamais X01
     if (isGenericDartsSummaryMode(m) || isGenericDartsSummaryMode(inferredMode)) {
-      go("darts_mode_summary", { rec: e, resumeId, from: "history", mode: inferredMode || m });
+      const isJdc = [baseMode(e), inferredMode].some(v=>normalizeToken(v)==="jdc");
+      go("darts_mode_summary", { rec: isJdc ? await hydrateSavedEntry(e) : e, resumeId, from: "history", mode: isJdc ? "jdc" : inferredMode || m });
       return;
     }
 

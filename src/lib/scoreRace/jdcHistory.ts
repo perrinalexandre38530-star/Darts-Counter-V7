@@ -1,6 +1,6 @@
 import { decodeCompactMatch } from "../matchCompactCodec";
 import { normalizeDart } from "../dartsTelemetry";
-import { JDC_TOTAL_VISITS, jdcVisitScore } from "./jdc";
+import { JDC_TOTAL_VISITS, jdcVisitScore, jdcTeamsValid, jdcTeamStandings } from "./jdc";
 import { validDart, dartPoints, type RaceDart, type RacePlayer, type RaceVisit } from "./jdcEngine";
 
 export const JDC_PHASE_MAX = [1050, 1100, 1230] as const;
@@ -40,10 +40,13 @@ function readVisits(source: any[], players: RacePlayer[]): RaceVisit[] {
 }
 
 export function readJdcMatch(rec: any) {
-  const decoded = rec?.decoded || decodeCompactMatch(rec?.compact ?? rec?.payload?.compact ?? (rec?.__compact==="match.v1"?rec:null)) || {};
+  const decoded = {...obj(decodeCompactMatch(rec?.compact ?? rec?.payload?.compact ?? (rec?.__compact==="match.v1"?rec:null))),...obj(rec?.decoded)};
   const payload = obj(rec?.payload), summary = {...obj(decoded.summary),...obj(payload.summary),...obj(rec?.summary)};
   const config = {...obj(decoded.config),...obj(payload.config),...obj(rec?.config),...obj(rec?.game)};
-  const snapshot = payload.stateSnapshot || rec?.stateSnapshot || decoded.stateSnapshot || rec?.resume?.state;
+  const isFinished=String(rec?.status||summary.status||decoded.status)==="finished";
+  const liveSnapshot=rec?.resume?.state||rec?.resume?.livePayload?.stateSnapshot;
+  const savedSnapshot=payload.stateSnapshot||rec?.stateSnapshot||decoded.stateSnapshot;
+  const snapshot=isFinished?(savedSnapshot||liveSnapshot):(liveSnapshot||savedSnapshot);
   const sourcePlayers = firstList(rec?.players,payload.players,snapshot?.players,decoded.players,config.players);
   const players: RacePlayer[] = sourcePlayers.filter((p:any)=>id(p?.id || p?.playerId)).map((p:any)=> {
     const pid=id(p.id||p.playerId);
@@ -54,7 +57,7 @@ export function readJdcMatch(rec: any) {
   // Snapshot is authoritative. Fall back to the richest available exact journal,
   // never derive a dart bed from raw aggregate points.
   const journals=[snapshot?.raceState?.visits,payload.visitHistory,decoded.visits,rec?.visits,summary.visits,rec?.visitHistory].filter(Array.isArray);
-  const visits=readVisits(journals.reduce((a:any[],b:any[])=>b.length>a.length?b:a,[]),players);
+  const visits=Array.isArray(snapshot?.raceState?.visits)&&(!isFinished||!!savedSnapshot)?readVisits(snapshot.raceState.visits,players):journals.map(j=>readVisits(j,players)).reduce((a:RaceVisit[],b:RaceVisit[])=>b.length>a.length?b:a,[]);
   const items=players.map((profile,i)=>{
     const matching=rawRows.filter(r=>[r.id,r.playerId,r.profileId].some(v=>id(v)===profile.id));
     const row=Object.assign({},...matching.reverse());
@@ -73,8 +76,11 @@ export function readJdcMatch(rec: any) {
       rawPoints:known(row.totalScore??row.points,own.reduce((n,v)=>n+v.darts.reduce((a,d)=>a+dartPoints(d),0),0)),
       exactVisits:own, complete};
   });
-  const teams=firstList(summary.teamStandings,decoded.summary?.teamStandings).map((t:any)=>({id:id(t.id),name:String(t.name||"Équipe "+t.id),score:num(t.score),rank:num(t.rank),playerIds:list(t.playerIds).map(id)}));
-  const format: Exclude<JdcFormatFilter,"all"> = config.format==="teams"||teams.length>0?"teams":config.format==="multi"||players.length>2?"multi":"duel";
+  let teams=firstList(summary.teamStandings,decoded.summary?.teamStandings).map((t:any)=>({id:id(t.id),name:String(t.name||"Équipe "+t.id),score:num(t.score),rank:num(t.rank),playerIds:list(t.playerIds).map(id)}));
+  const format: Exclude<JdcFormatFilter,"all"> = config.format==="teams"||teams.length>0||jdcTeamsValid(players)?"teams":config.format==="multi"||players.length>2?"multi":"duel";
+  if(format==="teams"&&jdcTeamsValid(players)&&items.every(p=>p.score!==null)){
+    teams=jdcTeamStandings(players,items.map(p=>({id:p.id,score:p.score!})));
+  }
   let winnerIds=firstList(summary.winnerIds,payload.result?.winnerIds,decoded.summary?.winnerIds).map(id);
   if(!winnerIds.length&&id(rec?.winnerId||summary.winnerId||decoded.winnerId)) winnerIds.push(id(rec?.winnerId||summary.winnerId||decoded.winnerId));
   let winnerTeamIds=firstList(summary.winnerTeamIds,payload.result?.winnerTeamIds,decoded.summary?.winnerTeamIds).map(id);
@@ -87,7 +93,7 @@ export function readJdcMatch(rec: any) {
     const high=Math.max(...teams.map((t:any)=>t.score));winnerTeamIds=teams.filter((t:any)=>t.score===high).map((t:any)=>t.id);
     winnerIds=items.filter(p=>teams.some((t:any)=>winnerTeamIds.includes(t.id)&&(t.id===p.profile.teamId||t.playerIds.includes(p.id)))).map(p=>p.id);
   }
-  const draw=summary.draw===true||payload.result?.draw===true||(format==="teams"?winnerTeamIds.length>1:winnerIds.length>1);
+  const draw=finished&&(format==="teams"&&winnerTeamIds.length?winnerTeamIds.length>1:format!=="teams"&&winnerIds.length?winnerIds.length>1:summary.draw===true||payload.result?.draw===true);
   const quick=[rec,payload,summary,config,decoded].some(x=>x?.quickParty===true||x?.partyMode==="quick"||x?.profileStatsDeferred===true);
   const matchId=id(rec?.matchId||rec?.id||decoded.id);
   return {rec,id:matchId,players,items,visits,teams,format,winnerIds,winnerTeamIds,finished,draw,quick,date:num(rec?.createdAt??decoded.createdAt)??0,updated:num(rec?.updatedAt??decoded.updatedAt)??0};

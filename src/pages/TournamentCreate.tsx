@@ -1,3 +1,4 @@
+import X01TimedRulesSection, { defaultSetTieBreak, normalizeSetTieBreak } from "../components/config/X01TimedRulesSection";
 import PlannedClassificationEditor from "../components/tournament/PlannedClassificationEditor";
 import {validateClassificationPlans,type PlannedClassification} from "../lib/tournaments/plannedClassification";
 import {useLangOptional} from '../contexts/LangContext';
@@ -2185,11 +2186,17 @@ const petanqueTeamsReady = React.useMemo(() => {
   const [consolationBottom, setConsolationBottom] = React.useState(1);
   const [consolationDraw, setConsolationDraw] = React.useState<"random" | "by_group" | "by_rank">("by_group");
   const [consolationRounds, setConsolationRounds] = React.useState<1 | 2>(1);
-  // Matchs au chrono : points cumulés jusqu'à l'expiration (pas de nul aux fléchettes).
+  // Chrono X01 BO1 uniquement ; départage à la bulle si nécessaire.
   const [timerVictoryEnabled, setTimerVictoryEnabled] = React.useState(false);
   const [timerVictoryMinutes, setTimerVictoryMinutes] = React.useState(10);
-  const [timerVictoryUnit, setTimerVictoryUnit] = React.useState<"leg" | "set">("leg");
-  const [consolationTimerUnit, setConsolationTimerUnit] = React.useState<"leg" | "set">("leg");
+  const timerVictoryUnit = "match" as const;
+  const consolationTimerUnit = "match" as const;
+  const timerBO1=bestOf===1;
+  const [competitionTieBreak,setCompetitionTieBreak]=React.useState(defaultSetTieBreak);
+  const effectiveCompetitionTieBreak=normalizeSetTieBreak(competitionTieBreak,!timerBO1);
+  React.useEffect(()=>{if(timerBO1&&competitionTieBreak.scope!=="off")setCompetitionTieBreak({...defaultSetTieBreak});},[timerBO1,competitionTieBreak.scope]);
+  const effectiveTimerEnabled=timerBO1&&timerVictoryEnabled;
+  React.useEffect(()=>{if(!timerBO1&&timerVictoryEnabled)setTimerVictoryEnabled(false);},[timerBO1,timerVictoryEnabled]);
   const [consolationTimerMode, setConsolationTimerMode] = React.useState<"inherit" | "off" | "custom">("inherit");
   const [consolationTimerMinutes, setConsolationTimerMinutes] = React.useState(10);
   const [consolationBestOf, setConsolationBestOf] = React.useState<number | null>(null);
@@ -2203,7 +2210,7 @@ const petanqueTeamsReady = React.useMemo(() => {
     rounds: consolationRounds, name: consolationName.trim() || "Consolante",
     reentryFromMain: consolationFormat==='single_elim'?consolationReentryMode:'none',
     bestOf: consolationBestOf,
-    timeVictory: { mode: consolationTimerMode, durationSeconds: consolationTimerMinutes * 60, unit: consolationTimerUnit },
+    timeVictory: { mode: (consolationBestOf??bestOf)===1?consolationTimerMode:"off", durationSeconds: consolationTimerMinutes * 60, unit: consolationTimerUnit },
     finishMode: consolationMatchRules,
     standingsRules: { ...consolationStandingsRules },
   } as const;
@@ -3104,6 +3111,9 @@ async function createTournament() {
       : mode === "x01"
       ? {
           start: x01Start,
+          roundUnit: "legs",
+          x01FormatVersion: 1,
+          setTieBreak: effectiveCompetitionTieBreak,
           doubleOut: x01Out === "double",
           inMode: x01In,
           outMode: x01Out,
@@ -3139,10 +3149,10 @@ async function createTournament() {
   // Limité à X01 : le match chronométré possède un compteur de points par volée.
   if (mode === "x01") {
     (rules as any).timeVictory = {
-      enabled: timerVictoryEnabled,
+      enabled: effectiveTimerEnabled,
       durationSeconds: timerVictoryMinutes * 60,
       unit: timerVictoryUnit,
-      scoring: "points_total",
+      scoring: "x01_remaining",
       tieBreak: "bull_shootout",
     };
   }
@@ -5270,8 +5280,8 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
       cons_standings: ["Classement Consolante", "Barème victoire / nul / défaite, classement et départage entièrement séparés des poules principales. Uniquement disponible en Consolante championnat."],
       cons_reentry: ["Deuxième chance en consolante", "Les éliminés du premier tour du tableau principal rencontrent les vainqueurs du premier tour de consolante. Aucun retour possible en tableau principal. Accessible à partir de quatre rencontres au premier tour principal (quarts au plus tard)."],
       placement_places: ["Matchs de classement", "Une branche indépendante reçoit les perdants du tour concerné : deux demi-finalistes éliminés jouent pour la 3e place, quatre quart-de-finalistes éliminés jouent un mini-tableau pour la 5e, etc. Les résultats n’affectent jamais la finale."],
-      time_victory: ["Victoire au chrono", "Durée de 3 à 60 minutes par rencontre X01. Les joueurs jouent des volées de trois fléchettes ; chaque volée ajoute ses points au total. Le chrono est démarré par l'arbitre et peut être mis en pause. Quand il expire, le plus haut total gagne. En cas d'égalité, un tir au Bull départage les joueurs ; aucun match nul n'est enregistré."],
-      cons_timer: ["Consolante · chrono par leg ou set", "Reprendre les réglages du tournoi, désactiver le chrono ou utiliser une limite indépendante par leg ou set. Le BO Consolante est toujours réglable séparément. Chaque manche chronométrée possède son propre compteur."],
+      time_victory: ["Victoire au chrono", "Chrono X01 disponible uniquement en BO1. La manche se termine au checkout ou à zéro au chrono. À l’expiration, le plus faible score restant gagne ; égalité départagée par un lancer à la bulle."],
+      cons_timer: ["Consolante · chrono global", "Reprendre le chrono du tournoi, le désactiver ou choisir une durée globale indépendante pour la Consolante. Le BO reste réglable séparément."],
       cons_matches: ["Format des matchs Consolante", "Best-of : nombre de manches prévu pour chaque rencontre de Consolante. Même BO reprend le paramètre principal ; BO1, BO3, BO5 ou BO7 le remplacent uniquement pour cette phase."],
       cons_finish: ["Sortie X01 Consolante", "Le réglage de sortie s'applique au X01 : Simple OUT autorise une fermeture sur un simple, Double OUT exige une double, Même sortie reprend la règle du tournoi."],
     };
@@ -5476,7 +5486,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
         ...(mode === "x01" ? [["Départ", String(x01Start)], ["Sortie", String(x01Out).toUpperCase()]] as Array<[string,string]> : []),
       ] },
       { key: "match_format", label: "Rencontres", entries: [
-        ["Victoire", mode === "x01" && timerVictoryEnabled ? `BO${bestOf} · ${timerVictoryMinutes} min/${timerVictoryUnit}` : `BO${bestOf}`],
+        ["Victoire", mode === "x01" && effectiveTimerEnabled ? `BO${bestOf} · ${timerVictoryMinutes} min / match` : `BO${bestOf}`],
         ["Tours", String(rrRounds)],
         ["Tableau", bracketAuto ? "Automatique" : "Manuel"],
       ] },
@@ -5648,7 +5658,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                     <NeonPill active={petanqueEntry === "teams"} label="Par équipes" onClick={() => setPetanqueEntry("teams")} small primary={primary} />
                   </>
                 ) : null}
-                {participantKind === "teams" && !isPetanque ? (
+              {participantKind === "teams" && !isPetanque ? (
                   <>
                     <NeonGhost label="Vider" onClick={() => setTeamsInput([])} />
                   </>
@@ -6290,28 +6300,28 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   </div>
                 </div>
               ) : null}
-              {mode === "x01" ? (
+              {mode === "x01" && timerBO1 ? (
                 <div className="mss-comp-match-timer">
                   <div className="mss-comp-setting-title"><RowTitle label="Chrono"/><InfoIconButton onClick={()=>openInfo("time_victory")}/></div>
                   <div className="mss-comp-consolation-options">
                     <button type="button" className={!timerVictoryEnabled ? "selected" : ""} onClick={()=>setTimerVictoryEnabled(false)}>Sans chrono</button>
-                    <button type="button" className={timerVictoryEnabled ? "selected" : ""} onClick={()=>setTimerVictoryEnabled(true)}>Chrono par manche</button>
+                    <button type="button" className={timerVictoryEnabled ? "selected" : ""} onClick={()=>setTimerVictoryEnabled(true)}>Chrono match</button>
                   </div>
                   {timerVictoryEnabled ? <div className="mss-comp-timer-duration">
-                    <strong>Application</strong>
-                    <div className="mss-comp-consolation-options">
-                      <button type="button" className={timerVictoryUnit === "leg" ? "selected" : ""} onClick={()=>setTimerVictoryUnit("leg")}>Chaque leg</button>
-                      <button type="button" className={timerVictoryUnit === "set" ? "selected" : ""} onClick={()=>setTimerVictoryUnit("set")}>Chaque set</button>
-                    </div>
+                    <strong>BO1 · une manche</strong>
                     <strong>Durée</strong>
                     <div className="mss-comp-consolation-options">
                       {[3,5,10,15,20,30,45,60].map(min=><button type="button" key={min} className={timerVictoryMinutes===min ? "selected" : ""} onClick={()=>setTimerVictoryMinutes(min)}>{min} min</button>)}
                     </div>
-                    <small>Réinitialisé à chaque manche · égalité départagée au Bull.</small>
+                    <small>Chrono uniquement en BO1. À zéro : reste le plus bas, puis Bull-off si égalité.</small>
                   </div> : null}
                 </div>
               ) : null}
 
+                {mode==="x01" && !timerBO1 && <div style={{display:"grid",gap:10}}>
+                <X01TimedRulesSection accent={primary} value={{matchTimerSeconds:0,visitTimerSeconds:0}} onChange={()=>{}} tieBreakAvailable tieBreak={effectiveCompetitionTieBreak} onTieBreak={setCompetitionTieBreak} legsNeeded={Math.floor(bestOf/2)+1} singleSet section="tie_break"/>
+                {effectiveCompetitionTieBreak.scope!=="off"&&<X01TimedRulesSection accent={primary} value={{matchTimerSeconds:0,visitTimerSeconds:0}} onChange={()=>{}} tieBreakAvailable tieBreak={effectiveCompetitionTieBreak} onTieBreak={setCompetitionTieBreak} legsNeeded={Math.floor(bestOf/2)+1} singleSet section="sudden_death"/>}
+              </div>}
               {participantKind === "teams" && !isPetanque ? (
                 <div style={{ display: "grid", gap: 12, padding: 12, borderRadius: 18, border: `1px solid ${primary}33`, background: "rgba(255,255,255,.035)" }}>
                   <RowTitle label="Programme d’une rencontre équipe" />
@@ -6348,7 +6358,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
 
               {format === "groups_ko" && consolationConfig.enabled ? (
                 <div className="mss-comp-match-consolante">
-                  {mode === "x01" ? <div className="mss-comp-timer-duration">
+                  {mode === "x01" && (consolationBestOf??bestOf)===1 ? <div className="mss-comp-timer-duration">
                     <div className="mss-comp-setting-title"><RowTitle label="Consolante · chrono"/><InfoIconButton onClick={()=>openInfo("cons_timer")}/></div>
                     <div className="mss-comp-consolation-options">
                       <button type="button" className={consolationTimerMode === "inherit" ? "selected" : ""} onClick={()=>setConsolationTimerMode("inherit")}>Même règle</button>
@@ -6356,10 +6366,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                       <button type="button" className={consolationTimerMode === "custom" ? "selected" : ""} onClick={()=>setConsolationTimerMode("custom")}>Personnalisé</button>
                     </div>
                     {consolationTimerMode === "custom" ? <>
-                      <div className="mss-comp-consolation-options">
-                        <button type="button" className={consolationTimerUnit === "leg" ? "selected" : ""} onClick={()=>setConsolationTimerUnit("leg")}>Par leg</button>
-                        <button type="button" className={consolationTimerUnit === "set" ? "selected" : ""} onClick={()=>setConsolationTimerUnit("set")}>Par set</button>
-                      </div>
+                      <small>Chrono uniquement en BO1 Consolante.</small>
                       <div className="mss-comp-consolation-options">
                         {[3,5,10,15,20,30,45,60].map(min=><button type="button" key={min} className={consolationTimerMinutes===min ? "selected" : ""} onClick={()=>setConsolationTimerMinutes(min)}>{min} min</button>)}
                       </div>
@@ -6484,7 +6491,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   format === "double_ko" ? "Double élimination" : "Élimination directe"
                 }</strong></div>
                 <div><small>PARTICIPANTS</small><strong>{participantKind === "teams" ? (teamsInput || []).length : totalSelectedIds.length}</strong></div>
-                <div><small>RENCONTRES</small><strong>{mode === "x01" && timerVictoryEnabled ? `BO${bestOf} · ${timerVictoryMinutes} min/${timerVictoryUnit}` : `BO${bestOf}`}</strong></div>
+                <div><small>RENCONTRES</small><strong>{mode === "x01" && effectiveTimerEnabled ? `BO${bestOf} · ${timerVictoryMinutes} min / match` : `BO${bestOf}`}</strong></div>
                 <div><small>IDENTITÉ</small><strong>{competitionAvatar ? "Logo ✓" : "Logo —"} · {competitionCover ? "Bannière ✓" : "Bannière —"}</strong></div>
               </div>
               {format === "groups_ko" && !isLeague && !isPetanque ? (
@@ -6503,7 +6510,7 @@ function IdentityImageCard({ label, value, onChange, variant = "avatar", accent 
                   <span>{consolationEntry === "all" ? "Tous les non-qualifiés" : consolationEntry === "ranks" ? `Rangs ${consolationRankSelection.join(", ")}` : `${consolationBottom} derniers par poule`}</span>
                   <span>{consolationFormat === "single_elim" ? "Élimination directe" : `Championnat ${consolationRounds === 2 ? "aller-retour" : "aller simple"}`}</span>
                   <span>{consolationDraw === "random" ? "Tirage aléatoire" : consolationDraw === "by_rank" ? "Selon le classement" : consolationDraw === "same_group" ? "Même poule" : "Poules différentes"}</span>
-                  <span>Rencontres : {mode === "x01" && (consolationTimerMode === "custom" || (consolationTimerMode === "inherit" && timerVictoryEnabled)) ? `BO${consolationBestOf == null ? bestOf : consolationBestOf} · ${consolationTimerMode === "custom" ? consolationTimerMinutes : timerVictoryMinutes} min/${consolationTimerMode === "custom" ? consolationTimerUnit : timerVictoryUnit}` : (consolationBestOf == null ? `BO${bestOf} (tournoi)` : `BO${consolationBestOf}`)} · {consolationMatchRules === "inherit" ? "Sortie identique" : consolationMatchRules === "double" ? "Double OUT" : "Simple OUT"}</span>
+                  <span>Rencontres : {mode === "x01" && (consolationBestOf??bestOf)===1 && (consolationTimerMode === "custom" || (consolationTimerMode === "inherit" && effectiveTimerEnabled)) ? `BO${consolationBestOf == null ? bestOf : consolationBestOf} · ${consolationTimerMode === "custom" ? consolationTimerMinutes : timerVictoryMinutes} min / match` : (consolationBestOf == null ? `BO${bestOf} (tournoi)` : `BO${consolationBestOf}`)} · {consolationMatchRules === "inherit" ? "Sortie identique" : consolationMatchRules === "double" ? "Double OUT" : "Simple OUT"}</span>
                 </> : null}
               </div> : null}
               {format === "groups_ko" && !isLeague && !isPetanque ? (

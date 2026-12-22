@@ -1,4 +1,4 @@
-import { decidingSetScores } from "./x01FlowV3";
+import { getX01SetTieBreak } from "./x01FlowV3";
 // =============================================================
 // src/components/x01v3/X01LegOverlayV3.tsx
 // Overlay fin de manche / set / match pour X01 V3
@@ -17,7 +17,7 @@ import trophyCup from "../../ui_assets/trophy-cup.png";
 
 type Props = {
   open: boolean;
-  status: "playing" | "leg_end" | "set_end" | "match_end";
+  status: "playing" | "leg_end" | "set_end" | "match_end" | "timer_bull";
   config: any;
   state: any;
   liveStatsByPlayer: any;
@@ -59,7 +59,7 @@ export default function X01LegOverlayV3({
 
   // 🔒 Comportement simple : si le parent dit open=false ou status=playing,
   // on ne rend rien.
-  if (!open || status === "playing") return null;
+  if (!open || status === "playing" || status === "timer_bull") return null;
 
   // ONLINE EXIT SAFE: pendant le retour salon, le parent peut nettoyer la config
   // avant que React ait démonté l’overlay. Tous les tableaux sont donc normalisés.
@@ -88,6 +88,7 @@ export default function X01LegOverlayV3({
   // Détermination vainqueur (solo/multi) / équipe gagnante (teams)
   // ------------------------------------------------------------
   const timedResult = state?.timerResult;
+  const timedDraw = timedResult?.reason === "timer_draw";
   const winnerId =
     timedResult?.winnerPlayerId ||
     (state as any)?.lastLegWinnerId ||
@@ -135,17 +136,17 @@ export default function X01LegOverlayV3({
   const winningTeam = isTeams ? rankedTeams[0] || teams[0] || null : null;
 
   const victoryLabel =
-    timedResult ? (timedResult.reason==="timer"?"Victoire au chrono":"Victoire en prolongation") : status === "match_end"
+    timedResult ? (timedDraw?"Match nul au chrono":timedResult.reason==="timer"?"Victoire au chrono":timedResult.reason==="timer_bull"?"Victoire à la bulle":"Victoire en prolongation") : status === "match_end"
       ? t("x01.leg_overlay.victory", "Victoire")
       : status === "set_end"
       ? t("x01.leg_overlay.set_won", "Gain Set")
       : t("x01.leg_overlay.leg_won", "Gain Leg");
 
-  const tieScores = config?.decidingSetTieBreak && state ? decidingSetScores(config, state) : null;
-  const topChipLabel = timedResult ? (timedResult.reason==="timer"?"Victoire au chrono":"Victoire en prolongation") : state?.timerEvent?.tied ? "Chrono · Mort subite" : tieScores && tieScores[0] === 5 && tieScores[1] === 5
-    ? t("x01.nextSuddenDeath", "5–5 · Mort subite à la prochaine leg")
-    : config?.decidingSetTieBreak && currentLeg === 11
-    ? t("x01.suddenDeath", "Mort subite · Leg 11")
+  const tieRule = config && state && status === "leg_end" ? getX01SetTieBreak(config, state) : null;
+  const topChipLabel = timedResult ? victoryLabel : state?.timerEvent?.tied && !state.timerEvent.policy ? "Chrono · Ancienne prolongation" : tieRule?.phase === "sudden_death"
+    ? "Mort subite · Manche décisive"
+    : tieRule?.phase === "extension"
+    ? "Tie-break · 2 manches d’écart"
     : `${t(
     "x01.leg_overlay.leg",
     "Manche"
@@ -326,7 +327,9 @@ export default function X01LegOverlayV3({
           </div>
 
           {/* Solo/Multijoueurs : duel ou classement joueurs — TEAMS : classement équipes */}
-          {isTeams ? (
+          {timedDraw ? (
+            <div style={{textAlign:"center",padding:18,color:accent,fontWeight:900,fontSize:22}}>MATCH NUL</div>
+          ) : isTeams ? (
             <TeamRankingLayout
               teams={rankedTeams}
               players={players}
@@ -361,7 +364,7 @@ export default function X01LegOverlayV3({
           )}
 
           {timedResult && <div style={{marginTop:10,padding:10,border:"1px solid "+accent+"55",borderRadius:12,background:"#0b1019",color:"#e5ebf7",fontSize:12}}>
-            <strong style={{color:accent}}>{timedResult.reason==="timer"?"Scores restants à l’expiration":"Scores à l’expiration · prolongation décidée au checkout"}</strong>
+            <strong style={{color:accent}}>{timedResult.reason==="timer_sudden_death"?"Scores à l’expiration · ancienne prolongation":"Scores restants à l’expiration"}</strong>
             <div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:6}}>
               {Object.entries(timedResult.remainingAtExpiry||{}).map(([id,remaining])=><span key={id} style={{padding:"4px 7px",background:"#ffffff0a",borderRadius:8}}>
                 {(isTeams?teams:players).find((p:any)=>p.id===id)?.name||id} : {String(remaining)}
@@ -369,7 +372,7 @@ export default function X01LegOverlayV3({
             </div>
           </div>}
           {/* Mini stats vainqueur + perdant */}
-          {!isTeams && showMiniStats && (
+          {!timedDraw && !isTeams && showMiniStats && (
             <div
               style={{
                 display: "flex",

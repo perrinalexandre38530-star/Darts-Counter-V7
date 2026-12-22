@@ -11,6 +11,7 @@
 // - Horloge / autres modes : fallback propre (pas d'écran noir)
 // ============================================
 
+import { normalizeSetTieBreak } from "../lib/x01v3/x01RuleConfig";
 import { effectiveMatchRules, roundRuleFor } from "../lib/tournaments/adminStructure";
 import React from "react";
 import { useTheme } from "../contexts/ThemeContext";
@@ -423,7 +424,7 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
         bestOf:settings.bestOf,
         roundUnit:settings.unit,
         timeVictory:settings.timerMode === 'off' ? { enabled:false } : settings.timerMode === 'custom'
-          ? { enabled:true,durationSeconds:settings.timerSeconds,unit:settings.timerUnit,scoring:'points_total',tieBreak:'bull_shootout' }
+          ? { enabled:true,durationSeconds:settings.timerSeconds,unit:settings.timerUnit,scoring:settings.timerUnit==='match'?'x01_remaining':'points_total',tieBreak:'bull_shootout' }
           : baseline.timeVictory,
         ...(fm === 'simple' || fm === 'double' ? { doubleOut:fm === 'double',x01v3:{...currentX01,doubleOut:fm==='double',outMode:fm} } : {}),
       };
@@ -433,7 +434,7 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
     const chronoConfig = consolation.timeVictory || {};
     const inheritedChrono = common.timeVictory || {enabled:false};
     const timeVictory = chronoConfig.mode === "custom"
-      ? {enabled:true,durationSeconds:Number(chronoConfig.durationSeconds)||600,unit:chronoConfig.unit === "set" ? "set" : "leg",scoring:"points_total",tieBreak:"bull_shootout"}
+      ? {enabled:true,durationSeconds:Number(chronoConfig.durationSeconds)||600,unit:chronoConfig.unit === "match" ? "match" : chronoConfig.unit === "set" ? "set" : "leg",scoring:chronoConfig.unit==="match"?"x01_remaining":"points_total",tieBreak:"bull_shootout"}
       : chronoConfig.mode === "off" ? {enabled:false} : inheritedChrono;
     const mode = String(consolation.finishMode || "inherit");
     const mainX01 = common?.x01v3 || {};
@@ -1227,7 +1228,7 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
   // ------------------------------------------------------------
   // ✅ X01 V3  (FIX NaN + header dans X01)
   // ------------------------------------------------------------
-  if ((mode === "x01" || mode.includes("x01") || mode.includes("501") || mode.includes("301") || mode === "") && matchGameRules?.timeVictory?.enabled) {
+  if ((mode === "x01" || mode.includes("x01") || mode.includes("501") || mode.includes("301") || mode === "") && matchGameRules?.timeVictory?.enabled && matchGameRules.timeVictory.unit!=="match") {
     return <TimedTournamentX01
       key={`${tournamentId}:${matchId}`}
       title={String(tour?.name || "Tournoi")}
@@ -1314,15 +1315,23 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
       config.matchFormat={ ...((config.matchFormat && typeof config.matchFormat==='object')?config.matchFormat:{}),unit:byLegs?'legs':'sets',type:'best_of',target:required};
     }
 
-    return (
-      <div style={{ minHeight: "100vh", background: theme.bg, color: theme.text }}>
-        {/* ✅ pas de mini-header ici : on laisse X01PlayV3 gérer SON header
-            => évite le chevauchement (Mon tournoi derrière / doublons) */}
-        <X01PlayV3
-          config={config}
-          onExit={() => go("tournament_view", { id: tournamentId })}
-          onReplayNewConfig={() => go("tournament_view", { id: tournamentId })}
-          onShowSummary={async (historyMatchId: string) => {
+    const globalTimer=matchGameRules.timeVictory?.enabled && matchGameRules.timeVictory.unit==="match" && advancedRule.bestOf===1 && (advancedRule.unit==="legs" || Number(cfgFromTour?.legsPerSet??1)===1);
+    const nativeFormat=globalTimer || matchGameRules.x01FormatVersion===1;
+    if(nativeFormat) {
+      const bo=Math.max(1,Math.floor(Number(matchGameRules.bestOf ?? advancedRule.bestOf)||1));
+      const byLegs=advancedRule.unit==="legs";
+      const setTotal=byLegs?1:bo;
+      const legTotal=byLegs?bo:Math.max(1,Number(cfgFromTour?.legsPerSet)||1);
+      Object.assign(config,{gameMode:"solo",matchMode:"solo",outMode:doubleOut?"double":"simple",serveMode:config.serveMode??"alternate",
+        setsToWin:setTotal,legsPerSet:legTotal,sets:setTotal,legs:legTotal,
+        matchVictoryMode:"best_of",victoryMode:"best_of",setVictoryMode:"best_of",legVictoryMode:"best_of",
+        setVictoryTarget:setTotal,legVictoryTarget:legTotal,setFormat:{type:"best_of",target:setTotal,unit:"sets"},
+        legFormat:{type:"best_of",target:legTotal,unit:"legs"},matchFormat:{type:"best_of",target:byLegs?legTotal:setTotal,unit:byLegs?"legs":"sets"},
+        matchTimerScope:"bo1",
+        matchTimerSeconds:globalTimer?Math.max(60,Math.min(7200,Number(matchGameRules.timeVictory.durationSeconds)||600)):0,
+        setTieBreak:normalizeSetTieBreak(matchGameRules.setTieBreak,!globalTimer&&legTotal>1),decidingSetTieBreak:false});
+    }
+    const submitX01Result=async (historyMatchId: string, finalState?:any) => {
             try {
               // winner depuis History si dispo
               let rec: any = null;
@@ -1330,8 +1339,10 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
                 rec = await (History as any)?.get?.(historyMatchId);
               } catch {}
 
-              const winnerId = rec?.winnerId || rec?.payload?.winnerId || rec?.summary?.winnerId || null;
-              const scoreInfo = extractTournamentScore(rec, aId, bId);
+              const winnerId = (nativeFormat&&finalState?.status==="match_end"?(finalState.timerResult?.winnerPlayerId??finalState.lastWinnerId??finalState.summary?.winnerId):null) || rec?.winnerId || rec?.payload?.winnerId || rec?.summary?.winnerId || null;
+              const configuredMap=advancedRule.unit==="legs"?(finalState?.legsWon??rec?.summary?.legsWon??rec?.payload?.state?.legsWon):(finalState?.setsWon??rec?.summary?.setsWon??rec?.payload?.state?.setsWon);
+              const actual = nativeFormat ? readScoreMap(configuredMap,aId,bId) : null;
+              const scoreInfo = actual ? {...actual,kind:advancedRule.unit} : extractTournamentScore(rec, aId, bId);
 
               if (winnerId) {
                 const r = submitResult({
@@ -1356,7 +1367,17 @@ export default function TournamentMatchPlay({ store, go, params }: any) {
             } finally {
               go("tournament_view", { id: tournamentId });
             }
-          }}
+          };
+    return (
+      <div style={{ minHeight: "100vh", background: theme.bg, color: theme.text }}>
+        {/* ✅ pas de mini-header ici : on laisse X01PlayV3 gérer SON header
+            => évite le chevauchement (Mon tournoi derrière / doublons) */}
+        <X01PlayV3
+          config={config}
+          onExit={() => go("tournament_view", { id: tournamentId })}
+          onReplayNewConfig={() => go("tournament_view", { id: tournamentId })}
+          onShowSummary={submitX01Result}
+          onFinishExit={nativeFormat?(id,finalState)=>{if(id)void submitX01Result(id,finalState);else go("tournament_view",{id:tournamentId});}:undefined}
         />
       </div>
     );

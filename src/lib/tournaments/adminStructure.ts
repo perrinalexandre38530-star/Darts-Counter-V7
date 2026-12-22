@@ -12,7 +12,7 @@ export type RoundVictoryRules = {
   finishMode: 'inherit' | 'simple' | 'double';
   timerMode: 'inherit' | 'off' | 'custom';
   timerSeconds: number;
-  timerUnit: 'leg' | 'set';
+  timerUnit: 'leg' | 'set' | 'match';
 };
 
 export function roundRuleFor(tour: Tournament | null | undefined, match: any): Partial<RoundVictoryRules> {
@@ -41,7 +41,8 @@ export function effectiveMatchRules(tour: Tournament | null | undefined, match: 
     ? { enabled: true, durationSeconds: time.durationSeconds, unit: time.unit }
     : timeMode === 'off' ? { enabled: false } : inheritedTime;
   const bestOf = Number(override.bestOf || consolation.bestOf || rules.bestOf || (tour as any)?.game?.bestOf || 1);
-  const timerMode = override.timerMode || (baseTime.enabled ? 'custom' : 'off');
+  const timerUnit = (override.timerUnit || baseTime.unit || (baseTime.enabled?'leg':'match')) === 'set' ? 'set' : (override.timerUnit || baseTime.unit || (baseTime.enabled?'leg':'match')) === 'leg' ? 'leg' : 'match';
+  const timerMode = timerUnit==='match' && bestOf!==1 ? 'off' : override.timerMode || (baseTime.enabled ? 'custom' : 'off');
   const fm = String(override.finishMode || consolation.finishMode || 'inherit');
   const unit = String(override.unit || rules.roundUnit || 'sets');
   return {
@@ -50,7 +51,7 @@ export function effectiveMatchRules(tour: Tournament | null | undefined, match: 
     finishMode: fm === 'simple' || fm === 'double' ? fm : 'inherit',
     timerMode: timerMode === 'custom' || timerMode === 'off' ? timerMode : 'inherit',
     timerSeconds: Math.max(60, Math.min(7200, Number(override.timerSeconds || baseTime.durationSeconds || 600))),
-    timerUnit: (override.timerUnit || baseTime.unit) === 'set' ? 'set' : 'leg',
+    timerUnit,
   };
 }
 
@@ -63,6 +64,7 @@ export function withRoundVictoryRules(tour: Tournament, phase: BracketPhase, rou
     throw new Error('Choisis un BO impair entre 1 et 15.');
   if (!['sets','legs'].includes(next.unit)) throw new Error('Unité de rencontre inconnue.');
   if (!['inherit','simple','double'].includes(next.finishMode)) throw new Error('Condition de sortie invalide.');
+  if(next.timerUnit==='match' && next.bestOf!==1)next.timerMode='off';
   if (!['inherit','off','custom'].includes(next.timerMode)) throw new Error('Condition de chrono invalide.');
   if (next.timerMode === 'custom' && (!Number.isFinite(next.timerSeconds) || next.timerSeconds < 60 || next.timerSeconds > 7200))
     throw new Error('Durée comprise entre 1 et 120 minutes.');

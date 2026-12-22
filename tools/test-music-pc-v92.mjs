@@ -9,7 +9,7 @@ const location={protocol:'https:',hostname:'music.youtube.com',pathname:'/'};
 const session={metadata:null,playbackState:'playing'};
 const bar={querySelector:s=>s.includes('.title')?{textContent:'Diamonds and Guns'}:{textContent:'The Transplants • Transplants',querySelector:()=>({textContent:'The Transplants'})}};
 const document={title:'YouTube Music',querySelectorAll:()=>[],querySelector:s=>s==='ytmusic-player-bar'?bar:null};
-const ctx={chrome,URL,location,navigator:{mediaSession:session},document};
+const ctx={chrome,URL,setTimeout,clearTimeout,location,navigator:{mediaSession:session},document};
 runInNewContext(read(base+'chromium/background.js'),ctx);
 const inspect=()=>runInNewContext('readUniversalMedia(location.hostname)',ctx);
 let t=inspect();assert.equal(t.title,'Diamonds and Guns');assert.equal(t.artist,'The Transplants');assert.equal(t.playing,true);
@@ -30,7 +30,7 @@ tabs[0].incognito=true;assert.equal((await call()).diagnostic,'no-tab');
 assert.equal(handlers[1]({type:'mss-browser-read-v1'},{...sender,tab:{id:99,incognito:true}},()=>assert.fail()),false);
 assert.equal(handlers[1]({type:'mss-browser-read-v1'},{...sender,url:'https://evil.test'},()=>assert.fail()),false);
 for(const kind of ['chromium','firefox']){
- const m=JSON.parse(read(base+kind+'/manifest.json'));assert.equal(m.version,'0.3.2');assert.deepEqual(m.permissions,['activeTab','scripting']);assert.ok(!m.host_permissions.includes('<all_urls>'));assert.equal(m.externally_connectable,undefined);
+ const m=JSON.parse(read(base+kind+'/manifest.json'));assert.equal(m.version,'0.3.3');assert.deepEqual(m.permissions,['activeTab','scripting']);assert.ok(!m.host_permissions.includes('<all_urls>'));assert.equal(m.externally_connectable,undefined);
  for(const file of ['background.js','popup.js','popup.html'])assert.equal(read(base+kind+'/'+file),read(base+'chromium/'+file));
 }
 async function link(url,success=true){

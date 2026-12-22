@@ -12,8 +12,7 @@ import { MSS_HIT } from "../lib/mssVisualCharter";
 import MssSelectorIconButton from "../components/MssSelectorIconButton";
 import { MssConfigCaption, MssConfigFact } from "../components/config/MssPremiumConfig";
 import MssMatchFormatPanel, { MssStartOrderSection } from "../components/config/MssMatchFormatPanel";
-import X01TimedRulesSection, { timedRulesLabel, type X01TimedRules } from "../components/config/X01TimedRulesSection";
-import { normalizeX01TimerSeconds } from "../lib/x01v3/x01TimedRules";
+import X01TimedRulesSection, { timedRulesLabel, setTieBreakLabel, defaultSetTieBreak, defaultTimedRules, normalizeX01TimedRules, normalizeSetTieBreak, x01TieBreakAvailable, x01RuleSteps, type X01TimedRules } from "../components/config/X01TimedRulesSection";
 import X01DoublesOrderSection, { doublesFormationLabel, doublesLeaderLabel, doublesStartLabel } from "../components/config/X01DoublesOrderSection";
 import { DEFAULT_DOUBLES_SETUP, normalizeDoublesSetup } from "../lib/x01v3/x01DoublesOrder";
 import MssParticipantModeIcon from "../components/config/MssParticipantModeIcon";
@@ -23,7 +22,7 @@ type QuickMode = "duel" | "teams" | "multi";
 type VictoryMode = "best_of" | "first_to";
 
 const LS_KEY = "mss:x01:quick-config:v1";
-const X01_QUICK_STEPS = ["Participants", "Score et sortie", "Format de match", "Ordre de départ", "Récapitulatif"] as const;
+
 const X01_QUICK_TIPS = [
   "En 501 double out, prépare un double confortable avant la dernière volée.",
   "Un double IN oblige à ouvrir le score avec une double : anticipe ta première fléchette.",
@@ -44,8 +43,8 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
   const { theme } = useTheme();
   const accent = theme?.primary || "#55e6ff";
   const [rulesVideoOpen, setRulesVideoOpen] = React.useState(false);
-  const [timedRules, setTimedRules] = React.useState<X01TimedRules>({matchTimerSeconds:0,visitTimerSeconds:0});
-  const [tieBreak, setTieBreak] = React.useState(false);
+  const [timedRules, setTimedRules] = React.useState<X01TimedRules>(defaultTimedRules);
+  const [tieBreak, setTieBreak] = React.useState(defaultSetTieBreak);
   const [quickStep, setQuickStep] = React.useState(0);
   const [mode, setMode] = React.useState<QuickMode>("duel");
   const [serveMode, setServeMode] = React.useState<"random" | "alternate" | "manual" | "bull">("alternate");
@@ -85,14 +84,25 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
       setSetVictoryMode(restoredSetMode);
       setLegVictoryTarget(legOptionsFor(legMode).includes(requestedLegs) ? requestedLegs : 3);
       setSetVictoryTarget(SET_VALUES.includes(requestedSets) ? requestedSets : 1);
-      setTimedRules({matchTimerSeconds:normalizeX01TimerSeconds(v?.matchTimerSeconds),visitTimerSeconds:normalizeX01TimerSeconds(v?.visitTimerSeconds)});
-      setTieBreak(v?.tieBreak === true);
+      setTimedRules(normalizeX01TimedRules(v || {}));
+      setTieBreak(v?.setTieBreak ? normalizeSetTieBreak(v.setTieBreak,true) : {...defaultSetTieBreak,scope:v?.tieBreak===true?"deciding":"off",extraPairs:v?.tieBreak===true?3:0});
       if (Number.isFinite(Number(v?.multiCount))) setMultiCount(Math.max(3, Math.min(10, Number(v.multiCount))));
     } catch {}
   }, []);
 
   const legVictoryOptions = legOptionsFor(legVictoryMode);
-  const tieBreakAvailable = mode !== "multi" && setVictoryTarget > 1 && countFromSelection(legVictoryMode, legVictoryTarget) === 5;
+  const matchTimerAvailable=countFromSelection(legVictoryMode,legVictoryTarget)===1 && countFromSelection(setVictoryMode,setVictoryTarget)===1;
+  const effectiveTimedRules=normalizeX01TimedRules(timedRules,matchTimerAvailable);
+  React.useEffect(()=>{if(!matchTimerAvailable && timedRules.matchTimerSeconds)setTimedRules(v=>normalizeX01TimedRules(v,false));},[matchTimerAvailable,timedRules.matchTimerSeconds]);
+  const tieLegsNeeded = legVictoryMode==="first_to" ? legVictoryTarget : Math.floor(legVictoryTarget/2)+1;
+  const tieBreakAvailable = x01TieBreakAvailable(mode==="multi"?multiCount:2,tieLegsNeeded,effectiveTimedRules.matchTimerSeconds);
+  const effectiveTieBreak=normalizeSetTieBreak(tieBreak,tieBreakAvailable);
+  React.useEffect(()=>{if(!tieBreakAvailable && tieBreak.scope!=="off")setTieBreak({...defaultSetTieBreak});},[tieBreakAvailable,tieBreak.scope]);
+  const ruleSteps=x01RuleSteps(tieBreakAvailable,effectiveTieBreak,matchTimerAvailable);
+  const quickSteps=["Participants","Score et sortie","Format de match",...ruleSteps,"Ordre de départ","Récapitulatif"];
+  const quickMax=quickSteps.length-1;
+  const activeQuickStep=quickSteps[Math.min(quickStep,quickMax)];
+  React.useEffect(()=>setQuickStep(n=>Math.min(n,quickMax)),[quickMax]);
   const formatSummary = setVictoryTarget <= 1
     ? formatPart(legVictoryMode, legVictoryTarget, "legs")
     : `${formatPart(setVictoryMode, setVictoryTarget, "sets")} • ${formatPart(legVictoryMode, legVictoryTarget, "legs")}`;
@@ -150,8 +160,9 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
       createdAt: Date.now(),
       startScore,
       x01StartScore: startScore,
-      ...timedRules,
-      decidingSetTieBreak: tieBreakAvailable && tieBreak,
+      ...effectiveTimedRules,
+      matchTimerScope:"bo1",
+      setTieBreak: effectiveTieBreak,
       inMode,
       entryRulesVersion: 1,
       outMode,
@@ -193,7 +204,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
 
     try {
       gameStorage.setItem(LS_KEY, JSON.stringify({
-        mode, multiCount, startScore, inMode, outMode, serveMode, doublesSetup, ...timedRules, tieBreak,
+        mode, multiCount, startScore, inMode, outMode, serveMode, doublesSetup, ...effectiveTimedRules, setTieBreak:effectiveTieBreak,
         legVictoryMode, legVictoryTarget, setVictoryMode, setVictoryTarget,
         // Pour une éventuelle ancienne version encore déployée.
         victoryMode: setVictoryTarget > 1 ? setVictoryMode : legVictoryMode,
@@ -262,10 +273,10 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
         </section>
 
         <section style={{ ...card, display: "grid", gap: 10 }} aria-label="Étapes partie rapide X01">
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><strong style={heading}>CONFIGURATION RAPIDE</strong><span style={{ color: "#aeb8d0", fontSize: 11 }}>Étape {quickStep + 1}/5 · {X01_QUICK_STEPS[quickStep]}</span></div>
-          <div style={{ display: "flex", justifyContent: "center", gap: 8 }}>{X01_QUICK_STEPS.map((name,i) => <button type="button" key={name} aria-label={`Étape ${i+1} : ${name}`} aria-current={i===quickStep ? "step" : undefined} onClick={() => setQuickStep(i)} style={{ width: 34, height: 34, borderRadius: 11, border: `1px solid ${i===quickStep ? accent : "rgba(255,255,255,.15)"}`, background: i===quickStep ? `${accent}20` : "rgba(255,255,255,.025)", color: i===quickStep ? accent : "#b5bfd2", fontWeight: 950, cursor: "pointer" }}>{i+1}</button>)}</div>
-          <div style={{ height: 4, borderRadius: 99, overflow: "hidden", background: "rgba(255,255,255,.09)" }}><div style={{ height: "100%", width: `${(quickStep+1)*20}%`, background: accent }}/></div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 9 }}><button type="button" disabled={quickStep===0} onClick={()=>setQuickStep(n=>Math.max(0,n-1))} style={{ ...compactChoice(false), minHeight: 44 }}>← Précédent</button><button type="button" disabled={quickStep===4} onClick={()=>setQuickStep(n=>Math.min(4,n+1))} style={{ ...compactChoice(true), minHeight: 44 }}>Suivant →</button></div>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><strong style={heading}>CONFIGURATION RAPIDE</strong><span style={{ color: "#aeb8d0", fontSize: 11 }}>Étape {Math.min(quickStep,quickMax) + 1}/{quickSteps.length} · {activeQuickStep}</span></div>
+          <div style={{ display: "flex", justifyContent: "center", flexWrap:"wrap", gap: 6 }}>{quickSteps.map((name,i) => <button type="button" key={name} aria-label={`Étape ${i+1} : ${name}`} aria-current={i===quickStep ? "step" : undefined} onClick={() => setQuickStep(i)} style={{ width: 34, height: 34, borderRadius: 11, border: `1px solid ${i===quickStep ? accent : "rgba(255,255,255,.15)"}`, background: i===quickStep ? `${accent}20` : "rgba(255,255,255,.025)", color: i===quickStep ? accent : "#b5bfd2", fontWeight: 950, cursor: "pointer" }}>{i+1}</button>)}</div>
+          <div style={{ height: 4, borderRadius: 99, overflow: "hidden", background: "rgba(255,255,255,.09)" }}><div style={{ height: "100%", width: `${(Math.min(quickStep,quickMax)+1)*100/quickSteps.length}%`, background: accent }}/></div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 9 }}><button type="button" disabled={quickStep===0} onClick={()=>setQuickStep(n=>Math.max(0,n-1))} style={{ ...compactChoice(false), minHeight: 44 }}>← Précédent</button><button type="button" disabled={quickStep>=quickMax} onClick={()=>setQuickStep(n=>Math.min(quickMax,n+1))} style={{ ...compactChoice(true), minHeight: 44 }}>Suivant →</button></div>
         </section>
         {quickStep === 0 && <section style={card}>
           <h3 style={heading}>PARTICIPANTS</h3>
@@ -335,14 +346,14 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
             showAdvancedFormats={false}
             showStartOrder={false}
           />
-          <X01TimedRulesSection accent={accent} value={timedRules} onChange={setTimedRules} tieBreakAvailable={tieBreakAvailable} tieBreak={tieBreak} onTieBreak={setTieBreak}/>
         </section>}
+        {ruleSteps.includes(activeQuickStep)&&<section style={card}><X01TimedRulesSection accent={accent} value={effectiveTimedRules} onChange={setTimedRules} matchTimerAvailable={matchTimerAvailable} tieBreakAvailable={tieBreakAvailable} tieBreak={effectiveTieBreak} onTieBreak={setTieBreak} legsNeeded={tieLegsNeeded} singleSet={setVictoryTarget<=1} section={(activeQuickStep==="Timer"||activeQuickStep==="Temps de volée")?"timer":activeQuickStep==="Tie-Break"?"tie_break":"sudden_death"}/></section>}
 
-        {quickStep === 3 && <section style={card}>
+        {activeQuickStep === "Ordre de départ" && <section style={card}>
           {mode==="teams" ? <X01DoublesOrderSection accent={accent} value={doublesSetup} onChange={setDoublesSetup} presentation="summary"/> : <MssStartOrderSection accent={accent} value={serveMode} onChange={setServeMode}/>}
         </section>}
 
-        {quickStep === 4 && <section style={{ ...card, borderColor: `${accent}66`, background:'linear-gradient(155deg,rgba(22,23,35,.97),rgba(8,10,21,.97))' }} aria-label="Fiche de partie rapide">
+        {activeQuickStep === "Récapitulatif" && <section style={{ ...card, borderColor: `${accent}66`, background:'linear-gradient(155deg,rgba(22,23,35,.97),rgba(8,10,21,.97))' }} aria-label="Fiche de partie rapide">
           <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:8 }}>
             <div>
               <h3 style={{ ...heading, fontSize:15 }}>FICHE DE PARTIE</h3>
@@ -370,7 +381,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
               <MssConfigFact label="Score" value={startScore}/>
               <MssConfigFact label="Entrée" value={`${inMode==='double'?'Double':'Simple'} IN`}/>
               <MssConfigFact label="Sortie" value={`${outMode==='double'?'Double':'Simple'} OUT`}/>
-              <MssConfigFact label="Format" value={formatSummary+(tieBreakAvailable&&tieBreak?" · Mort subite":"")+timedRulesLabel(timedRules)}/>
+              <MssConfigFact label="Format" value={formatSummary+setTieBreakLabel(effectiveTieBreak,tieBreakAvailable,tieLegsNeeded)+timedRulesLabel(effectiveTimedRules)}/>
               <MssConfigFact label="Départ" value={mode==="teams"?doublesStartLabel(doublesSetup.doublesStartMode):({random:'Aléatoire',alternate:'Alterné',manual:'Manuel',bull:'Bull'} as const)[serveMode as 'random' | 'alternate' | 'manual' | 'bull']}/>
               {mode==="teams" && <><MssConfigFact label="Composition" value={doublesFormationLabel(doublesSetup.doublesFormation)}/><MssConfigFact label="Ouvreurs" value={doublesLeaderLabel(doublesSetup.doublesLeaderMode)}/></>}
               <MssConfigFact label="Saisie" value="Score volée"/>
@@ -382,7 +393,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
             LANCER LA PARTIE
           </button>
         </section>}
-        {quickStep === 4 && <MssArcadeAwenaTip quick tips={X01_QUICK_TIPS} />}
+        {activeQuickStep === "Récapitulatif" && <MssArcadeAwenaTip quick tips={X01_QUICK_TIPS} />}
       </main>
       <X01AwenaRulesVideo open={rulesVideoOpen} onDone={() => setRulesVideoOpen(false)} />
     </div>

@@ -14,11 +14,12 @@ import { useFullscreenPlay } from "../hooks/useFullscreenPlay";
 import { getTeamAvatarUrl } from "../assets/teamAvatars";
 import type {
   X01ConfigV3,
+  X01MatchStateV3,
   X01PlayerId,
   X01DartInputV3,
 } from "../types/x01v3";
-import { decidingSetScores } from "../lib/x01v3/x01FlowV3";
-import { normalizeX01TimerSeconds, syncX01Clock, x01TimeLabel, type X01ClockSnapshot } from "../lib/x01v3/x01TimedRules";
+import { getX01SetTieBreak } from "../lib/x01v3/x01FlowV3";
+import { normalizeX01TimerSeconds, x01MatchTimerSeconds, syncX01Clock, x01TimeLabel, type X01ClockSnapshot } from "../lib/x01v3/x01TimedRules";
 import { useX01EngineV3 } from "../hooks/useX01EngineV3";
 import type { Dart as UIDart } from "../lib/types";
 
@@ -31,6 +32,8 @@ import { DuelHeaderCompact } from "../components/DuelHeaderCompact";
 import { X01MatchScoreboard } from "../components/X01MatchScoreboard";
 import { projectX01MatchBoard } from "../lib/x01v3/x01MatchScoreboard";
 import { TeamsHeaderCompact } from "../components/TeamsHeaderCompact";
+import ChoiceStartOrderModal from "../components/ChoiceStartOrderModal";
+import { timerBullCandidates } from "../lib/x01v3/x01TimedRules";
 import X01LegOverlayV3 from "../lib/x01v3/x01LegOverlayV3";
 import { extAdaptCheckoutSuggestion, type X01OutModeV3 } from "../lib/x01v3/x01CheckoutV3";
 
@@ -329,8 +332,8 @@ type Props = {
   lobbyCode?: string | null;
   onlineUserId?: string | null;
   onExit?: () => void; // QUITTER en cours de partie
-  onFinishExit?: () => void; // TERMINER LA PARTIE -> Historique
-  onShowSummary?: (matchId: string) => void; // RÉSUMÉ -> page détail/résumé
+  onFinishExit?: (historyMatchId?:string, finalState?:X01MatchStateV3) => void; // TERMINER LA PARTIE -> Historique
+  onShowSummary?: (matchId: string, finalState?:X01MatchStateV3) => void; // RÉSUMÉ -> page détail/résumé
   onReplaySameConfig?: () => void; // REJOUER -> même config + mêmes joueurs
   onReplayNewConfig?: () => void; // NOUVELLE PARTIE -> configurateur
   resume?: {
@@ -1862,11 +1865,12 @@ const {
   getCurrentEngineState, // ✅ état moteur frais pour éviter les hits fantômes après changement de joueur
   startNextLeg,
   expireMatchTimer,
+  confirmTimerBull,
 } = useX01EngineV3({ config: effectiveRuntimeConfig as any });
 
 // Absolute deadlines survive reload and browser background throttling.
 // Local timed rules only: online clocks require server authority.
-const localTimed = !effectiveOnlinePre && !!(normalizeX01TimerSeconds(config.matchTimerSeconds)||normalizeX01TimerSeconds(config.visitTimerSeconds));
+const localTimed = !effectiveOnlinePre && !!(x01MatchTimerSeconds(config)||normalizeX01TimerSeconds(config.visitTimerSeconds));
 const clockRef = React.useRef<X01ClockSnapshot|null>(null);
 const clockRestoredRef = React.useRef(false);
 if (!clockRestoredRef.current) {
@@ -2921,9 +2925,8 @@ const activeTeam = React.useMemo(() => {
     activePlayer ? (scores[activePlayer.id] ?? config.startScore) : config.startScore;
 
   const currentVisit = state.visit;
-  const decidingScores=decidingSetScores(config,state);
-  const tieLabel=decidingScores&&Math.min(...decidingScores)>=2
-    ? (Math.min(...decidingScores)===5?"MORT SUBITE":"2 LEGS D’ÉCART") : undefined;
+  const setTieBreakState=getX01SetTieBreak(config,state);
+  const tieLabel=setTieBreakState?.phase==="sudden_death"?"MORT SUBITE":setTieBreakState?.phase==="extension"?"2 LEGS D’ÉCART":undefined;
   const castSetNo = Number((state as any)?.currentSet ?? 1);
   const castLegNo = Number((state as any)?.currentLeg ?? 1);
 
@@ -5525,9 +5528,9 @@ React.useEffect(() => {
 
   function handleQuit() {
     if (status === "match_end") {
-      forceSaveFinishedMatchToHistory();
+      const savedId=forceSaveFinishedMatchToHistory();
       if (!effectiveOnline && onFinishExit) {
-        onFinishExit();
+        onFinishExit(savedId || undefined,state);
         return;
       }
     }
@@ -5619,7 +5622,7 @@ React.useEffect(() => {
     const savedMatchId = status === "match_end" ? forceSaveFinishedMatchToHistory() : (_matchId || (state as any).matchId || "");
 
     if (status === "match_end" && onShowSummary) {
-      onShowSummary(savedMatchId);
+      onShowSummary(savedMatchId,state);
       return;
     }
 
@@ -5650,7 +5653,7 @@ React.useEffect(() => {
       console.warn("[X01PlayV3] failed to build LegStats for summary", err);
       // fallback : si jamais ça casse, on garde l'ancien comportement
       if (onShowSummary) {
-        onShowSummary(savedMatchId);
+        onShowSummary(savedMatchId,state);
       }
     }
   }
@@ -5721,12 +5724,12 @@ try {
     "Joueur";
 
   // ✅ Son "victory" UNIQUEMENT si "Sons Arcade" activés
-  if (arcadeEnabled) {
+  if (arcadeEnabled && state?.timerResult?.reason!=="timer_draw") {
     playArcadeMapped("victory", { rateLimitMs: 800, volume: 0.25 });
   }
 
   // ✅ Voix IA UNIQUEMENT si "Voix IA" activée
-  if (voiceEnabled) {
+  if (voiceEnabled && state?.timerResult?.reason!=="timer_draw") {
     if (voiceId === "awena") {
       const awenaSettings = loadAwenaSettings();
       const isFr = String(lang || "fr").toLowerCase().startsWith("fr");
@@ -5829,6 +5832,7 @@ try {
     if (
       status === "leg_end" ||
       status === "set_end" ||
+      status === "timer_bull" ||
       status === "match_end"
     ) {
       logX01Bot("[X01PlayV3][BOT] stop: end status", { status });
@@ -5938,7 +5942,7 @@ try {
   clockTickRef.current=()=>{
     if(!localTimed || resumeFailedRef.current || isReplayingRef.current || (resume && !hasReplayedRef.current))return;
     const fresh=getCurrentEngineState();
-    if(fresh.status==="match_end")return;
+    if(fresh.status==="match_end"||fresh.status==="timer_bull")return;
     const clock=syncClock(), now=Date.now();
     if(!clock)return;
     const matchExpired=clock.matchDeadline!=null && now>=clock.matchDeadline && !fresh.timerEvent;
@@ -5948,9 +5952,9 @@ try {
       try{
         const before=getX01DiagnosticState();
         const next=expireMatchTimer(clock.matchDeadline!,replayDartsRef.current.length);
-        recordX01Diagnostic(next.timerResult?"MATCH_TIMER_WIN":"MATCH_TIMER_TIE",{before,timerEvent:next.timerEvent,timerResult:next.timerResult,observedAt:now,unvalidatedDraft:currentThrowFromEngineRef.current?undefined:currentThrow});
+        recordX01Diagnostic(next.timerResult?.reason==="timer_draw"?"MATCH_TIMER_DRAW":next.timerResult?"MATCH_TIMER_WIN":"MATCH_TIMER_TIE",{before,timerEvent:next.timerEvent,timerResult:next.timerResult,observedAt:now,unvalidatedDraft:currentThrowFromEngineRef.current?undefined:currentThrow});
         persistAutosave(true);
-        if(next.status==="match_end"){
+        if((next.status==="match_end"||next.status==="timer_bull")){
           setCurrentThrow([]);
           setMultiplier(1);
           currentThrowFromEngineRef.current=false;
@@ -5973,16 +5977,16 @@ try {
     if(!localTimed)return true;
     if(resumeFailedRef.current||isReplayingRef.current)return false;
     const fresh=getCurrentEngineState();
-    if(fresh.status==="match_end")return false;
+    if(fresh.status==="match_end"||fresh.status==="timer_bull")return false;
     const clock=syncClock();
     if(clock?.matchDeadline!=null&&Date.now()>=clock.matchDeadline&&!fresh.timerEvent){
       clockTickRef.current();
-      return !!getCurrentEngineState().timerEvent?.tied&&getCurrentEngineState().status!=="match_end";
+      return !!getCurrentEngineState().timerEvent?.tied&&!getCurrentEngineState().timerEvent?.policy&&getCurrentEngineState().status!=="match_end";
     }
     return true;
   };
   React.useEffect(()=>{
-    if(!localTimed || status==="match_end")return;
+    if(!localTimed || status==="match_end" || status==="timer_bull")return;
     syncClock();
     persistAutosave();
     const tick=()=>{clockTickRef.current();setClockNow((previous:number)=>Math.floor(previous/1000)===Math.floor(Date.now()/1000)?previous:Date.now());};
@@ -5992,7 +5996,7 @@ try {
     return()=>{window.clearInterval(interval);document.removeEventListener("visibilitychange",tick);};
   },[localTimed,status,syncClock,persistAutosave]);
   const clockBadge=localTimed&&status!=="match_end"?<X01ClockBadge clock={clockRef.current} now={clockNow}
-    prolongation={!!state.timerEvent?.tied} playing={status==="playing"}/>:null;
+    prolongation={!!state.timerEvent?.tied&&!state.timerEvent.policy&&status!=="match_end"} playing={status==="playing"}/>:null;
 
   // =====================================================
   // Rendu principal : UI du "beau" X01Play
@@ -6976,6 +6980,23 @@ try {
         </>
       ) : null}
 
+      {status==="timer_bull" && <ChoiceStartOrderModal
+        key={state.matchId+":timer-bull"} title="BULL-OFF · CHRONO TERMINÉ"
+        tickerHints={["x01"]} winnerOnly cancelLabel="REPRENDRE PLUS TARD"
+        confirmLabel="VALIDER LE VAINQUEUR"
+        helper="Un lancer par joueur (ou représentant d’équipe) encore à égalité selon la règle du chrono. Le plus proche du centre gagne. Si la distance est identique, relancez entre les ex æquo avant de choisir le vainqueur. Les scores et statistiques X01 restent figés."
+        participants={timerBullCandidates(effectiveRuntimeConfig,state).map(side=>({
+          id:side.id,name:side.name,teamId:config.gameMode==="teams"?side.id:undefined,
+          avatar:config.gameMode==="teams"?undefined:resolveAvatar(config.players.find(p=>p.id===side.id))||undefined
+        }))}
+        teams={config.teams||[]}
+        onCancel={handleQuit}
+        onConfirm={ids=>{try{
+          const next=confirmTimerBull(ids[0]);
+          recordX01Diagnostic("MATCH_TIMER_BULL_WIN",{timerEvent:next.timerEvent,timerResult:next.timerResult});
+          persistAutosave(true);
+        }catch(error){recordX01Diagnostic("MATCH_TIMER_BULL_REJECTED",{},error);}}}
+      />}
       {/* OVERLAY FIN DE MANCHE / SET / MATCH (V3) */}
       <X01LegOverlayV3
         open={
@@ -6983,7 +7004,7 @@ try {
           status === "set_end" ||
           status === "match_end"
         }
-        status={status}
+        status={status==="timer_bull"?"playing":status}
         config={config}
         state={state}
         liveStatsByPlayer={liveStatsByPlayer}

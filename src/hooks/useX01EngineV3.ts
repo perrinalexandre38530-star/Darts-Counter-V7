@@ -13,7 +13,7 @@
 // =============================================================
 
 import * as React from "react";
-import { applyX01TimerEvent, makeX01TimerEvent, finishX01TimedMatch, type X01TimerEvent } from "../lib/x01v3/x01TimedRules";
+import { applyX01TimerEvent, makeX01TimerEvent, finishX01TimedMatch, resolveX01TimerBull, x01MatchTimerSeconds, type X01TimerEvent } from "../lib/x01v3/x01TimedRules";
 import { fixedDoublesThrowOrder, usesFixedDoublesOrder } from "../lib/x01v3/x01DoublesOrder";
 import { useDevMode } from "../contexts/DevModeContext";
 
@@ -37,6 +37,7 @@ import {
   checkLegWinV3,
   applyLegWinV3,
   decidingSetScores,
+  getX01SetTieBreak,
   checkSetWinV3,
   applySetWinV3,
   checkMatchWinV3,
@@ -146,6 +147,7 @@ function setScoresForPlayerOrTeam(cfg: X01ConfigV3, state: X01MatchStateV3, pid:
 // -------------------------------------------------------------
 
 function normalizeConfigV3(input: X01ConfigV3): X01ConfigV3 {
+  if(input.matchTimerScope==="bo1")input={...input,matchTimerSeconds:x01MatchTimerSeconds(input)};
   const anyIn: any = input as any;
   // backward-compat: certains écrans ont longtemps stocké `matchMode`
   const legacyMode = anyIn.matchMode;
@@ -983,7 +985,7 @@ export function goToNextLeg(
       next.throwOrder = doublesOrder;
       next.activePlayer = doublesOrder[0];
       next._baseThrowOrder = fixedDoublesThrowOrder(config, 0);
-    } else if (isAlternate || isRandom || decidingSetScores(config, next)) {
+    } else if (isAlternate || isRandom || (config.setTieBreak ? (getX01SetTieBreak(config,next)?.phase === "extension" || getX01SetTieBreak(config,next)?.phase === "sudden_death") : decidingSetScores(config, next))) {
       const starterOffset = ((globalLegIndex % n) + n) % n;
       next.throwOrder = baseOrder
         .slice(starterOffset)
@@ -1215,7 +1217,7 @@ score: m.visit.currentScore,
     // CRITIQUE : ne pas passer par checkLegWinV3, car plusieurs joueurs sont à 0
     // et checkLegWinV3 choisirait le premier 0 dans l'ordre interne, pas l'ordre d'arrivée.
     if (finalizeMultiContinueMatch(config, m)) {
-      if (m.timerEvent?.tied) return {state:finishX01TimedMatch(config,m,(m as any).lastWinnerId,"timer_sudden_death"),liveStats:liveMap};
+      if (m.timerEvent?.tied && !m.timerEvent.policy) return {state:finishX01TimedMatch(config,m,(m as any).lastWinnerId,"timer_sudden_death"),liveStats:liveMap};
       return { state: m, liveStats: liveMap };
     }
   }
@@ -1250,7 +1252,7 @@ score: m.visit.currentScore,
 
     const setWinner = checkSetWinV3(config, m);
     if (setWinner) applySetWinV3(config, m, setWinner);
-    if (m.timerEvent?.tied) {
+    if (m.timerEvent?.tied && !m.timerEvent.policy) {
       return {state:finishX01TimedMatch(config,m,(legWinner.winnerTeamId||legWinner.winnerPlayerId)!,"timer_sudden_death"),liveStats:liveMap};
     }
     if (setWinner) {
@@ -1641,6 +1643,13 @@ export function useX01EngineV3({
     return next;
   },[config]);
 
+  const confirmTimerBull = React.useCallback((winnerSideId:string) => {
+    const next=resolveX01TimerBull(config,stateRef.current,winnerSideId);
+    stateRef.current=next;
+    setState(next);
+    return next;
+  },[config]);
+
   // -----------------------------------------------------------
   // UNDO illimité : efface le dernier dart, remonte volées/joueurs
   // -----------------------------------------------------------
@@ -1738,6 +1747,7 @@ export function useX01EngineV3({
     undoLastDart,     // 👉 à brancher sur la touche ANNULER du keypad
     rebuildFromDarts, // 👉 si tu veux reconstruire depuis un historique externe
     expireMatchTimer,
+    confirmTimerBull,
     getCurrentEngineState, // ✅ sync UI depuis la ref moteur fraîche (pas le state React stale)
     startNextLeg,
   };

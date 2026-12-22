@@ -22,7 +22,7 @@ export default function JdcSummary({go,params}:{go:(tab:any,params?:any)=>void;p
   const person=ranked.find(p=>p.id===selected||p.profile.profileId===selected)||ranked[0];
   const winnerIds=match.winnerIds;
   const title=!match.finished?"PARTIE NON TERMINÉE":match.draw?"ÉGALITÉ":match.winnerTeamIds.length===1?"🏆 "+(match.teams.find((t:any)=>t.id===match.winnerTeamIds[0])?.name||"ÉQUIPE "+match.winnerTeamIds[0]):winnerIds.length?"🏆 VAINQUEUR":"RÉSULTAT FINAL";
-  const back=()=>{if(params?.from==="statsHub"){go("statsHub",{initialStatsSubTab:"jdc",tab:"jdc"});return;}if(match.quick)try{sessionStorage.setItem("mss:history:open-quick","1");}catch{}go("history");};
+  const back=()=>{if(params?.from==="statsHub"){go("statsHub",{initialStatsSubTab:"jdc",tab:"stats",initialPlayerId:params?.playerId,playerId:params?.playerId});return;}if(match.quick)try{sessionStorage.setItem("mss:history:open-quick","1");}catch{}go("history");};
   const rows=React.useMemo(()=>jdcTableRows(match.players,match.visits),[match]);
   const chronological=[...match.visits].sort((a,b)=>a.at&&b.at?a.at-b.at:a.visitIndex-b.visitIndex);
   const rate=(v:number|null,n:number)=>v===null||person?.visits!==19?null:100*v/n;

@@ -3,7 +3,7 @@ import type { StartParticipant } from '../lib/choiceStartOrder';
 import { getTeamAvatarUrl, type TeamSkin } from '../assets/teamAvatars';
 
 type TeamLogo = { id?: string; teamId?: string; name?: string; color?: string; logoDataUrl?: string; logoUrl?: string; avatarUrl?: string; avatar?: string; imageUrl?: string; logo?: string; playerIds?: string[]; memberIds?: string[]; players?: Array<string | { id?: string; playerId?: string; profileId?: string }>; members?: Array<string | { id?: string; playerId?: string; profileId?: string }> };
-type Props = { title?: string; helper?: string; confirmLabel?: string; readOnly?: boolean; mode?: 'manual' | 'bull'; participants: StartParticipant[]; teams?: TeamLogo[]; tickerHints?: string[]; onConfirm: (ids: string[]) => void; onCancel: () => void };
+type Props = { title?: string; helper?: string; confirmLabel?: string; readOnly?: boolean; winnerOnly?: boolean; cancelLabel?: string; mode?: 'manual' | 'bull'; participants: StartParticipant[]; teams?: TeamLogo[]; tickerHints?: string[]; onConfirm: (ids: string[]) => void; onCancel: () => void };
 
 const TICKERS = import.meta.glob([
   '../assets/tickers/*.png',
@@ -101,8 +101,9 @@ function findTickerByHints(hints: string[]): string | undefined {
   return undefined;
 }
 
-export default function ChoiceStartOrderModal({ participants, teams = [], tickerHints = [], title = "ORDRE DE DÉPART", helper, confirmLabel = "VALIDER", readOnly = false, onConfirm, onCancel }: Props) {
+export default function ChoiceStartOrderModal({ participants, teams = [], tickerHints = [], title = "ORDRE DE DÉPART", helper, confirmLabel = "VALIDER", readOnly = false, winnerOnly = false, cancelLabel = "ANNULER", onConfirm, onCancel }: Props) {
   const [ordered, setOrdered] = React.useState(() => [...participants]);
+  const [winnerId,setWinnerId] = React.useState<string|null>(null);
   const tickerSrc = React.useMemo(() => findTickerByHints(tickerHints), [tickerHints]);
   const move = (from: number, to: number) => setOrdered(previous => {
     if (to < 0 || to >= previous.length) return previous;
@@ -111,7 +112,7 @@ export default function ChoiceStartOrderModal({ participants, teams = [], ticker
     return result;
   });
   return <div role="presentation" style={{ position: 'fixed', inset: 0, zIndex: 2147482000, background: 'rgba(3,9,19,.84)', display: 'grid', placeItems: 'center', padding: 12 }}>
-    <section role="dialog" aria-modal="true" aria-labelledby="mss-choice-order-title" style={{ width: 'min(100%, 480px)', maxHeight: 'min(90dvh, 760px)', overflowY: 'auto', border: '1px solid #d4b66e', borderRadius: 20, padding: 18, color: '#fff', background: 'linear-gradient(150deg,#17263a,#090f19)', boxShadow: '0 12px 50px #000a' }}>
+    <section role="dialog" aria-modal="true" aria-labelledby="mss-choice-order-title" style={{ width: 'min(100%, 480px)', boxSizing: 'border-box', maxHeight: 'min(90dvh, 760px)', overflowY: 'auto', border: '1px solid #d4b66e', borderRadius: 20, padding: 18, color: '#fff', background: 'linear-gradient(150deg,#17263a,#090f19)', boxShadow: '0 12px 50px #000a' }}>
       <div style={{ position: 'relative', height: 106, margin: '0 0 14px', borderRadius: 16, overflow: 'hidden', border: '1px solid rgba(212,182,110,.36)', display: 'grid', placeItems: 'center', isolation: 'isolate', background: '#142235' }}>
         {tickerSrc && <img src={tickerSrc} alt="" aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: .30, filter: 'grayscale(1) brightness(.9)', pointerEvents: 'none' }} />}
         <div aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: 1, background: 'linear-gradient(90deg,rgba(7,14,25,.50),rgba(7,14,25,.35),rgba(7,14,25,.50))', pointerEvents: 'none' }} />
@@ -121,16 +122,16 @@ export default function ChoiceStartOrderModal({ participants, teams = [], ticker
       <div style={{ display: 'grid', gap: 8 }}>
         {ordered.map((p, i) => { const logo = assignedTeamLogo(p, teams); return <div key={p.id} style={{ position: 'relative', overflow: 'hidden', display: 'flex', alignItems: 'center', gap: 10, borderRadius: 12, background: '#ffffff12', border: '1px solid #ffffff26', padding: 10 }}>
           {logo ? <img aria-hidden="true" alt="" src={logo} style={{ position: 'absolute', zIndex: 0, width: 160, height: 160, objectFit: 'cover', top: '50%', left: -45, transform: 'translateY(-50%)', opacity: .22, filter: 'saturate(.8)', pointerEvents: 'none' }} /> : null}
-          <strong style={{ position: 'relative', zIndex: 1, minWidth: 30, fontSize: 19, color: '#f8d78b' }}>{i + 1}.</strong>
+          <strong style={{ position: 'relative', zIndex: 1, minWidth: 30, fontSize: 19, color: '#f8d78b' }}>{winnerOnly ? (winnerId===p.id?"✓":"○") : (i+1)+"."}</strong>
           {p.avatar ? <img src={p.avatar} alt="" style={{ position: 'relative', zIndex: 1, height: 34, width: 34, borderRadius: '50%', objectFit: 'cover' }} /> : null}
           <span style={{ position: 'relative', zIndex: 1, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
-          {!readOnly && <><button type="button" aria-label={`Monter ${p.name}`} disabled={i === 0} onClick={() => move(i, i - 1)} style={{ ...smallButton, position: 'relative', zIndex: 1 }}>↑</button>
+          {winnerOnly ? <button type="button" aria-pressed={winnerId===p.id} onClick={()=>setWinnerId(p.id)} style={{...smallButton, position:"relative",zIndex:1,background:winnerId===p.id?"#b99135":"#152a40",color:winnerId===p.id?"#111":"white"}}>{winnerId===p.id?"CHOISI":"GAGNANT"}</button> : !readOnly && <><button type="button" aria-label={`Monter ${p.name}`} disabled={i === 0} onClick={() => move(i, i - 1)} style={{ ...smallButton, position: 'relative', zIndex: 1 }}>↑</button>
           <button type="button" aria-label={`Descendre ${p.name}`} disabled={i === ordered.length - 1} onClick={() => move(i, i + 1)} style={{ ...smallButton, position: 'relative', zIndex: 1 }}>↓</button></>}
         </div>; })}
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
-        <button type="button" onClick={onCancel} style={{ ...actionButton, background: '#344154' }}>ANNULER</button>
-        <button type="button" onClick={() => onConfirm(ordered.map(p => p.id))} style={{ ...actionButton, background: '#b99135', color: '#111' }}>{confirmLabel}</button>
+        <button type="button" onClick={onCancel} style={{ ...actionButton, background: '#344154' }}>{cancelLabel}</button>
+        <button type="button" disabled={winnerOnly && !winnerId} onClick={() => {if(winnerOnly){if(winnerId)onConfirm([winnerId]);}else onConfirm(ordered.map(p => p.id));}} style={{ ...actionButton, background: '#b99135', color: '#111' }}>{confirmLabel}</button>
       </div>
     </section>
   </div>;

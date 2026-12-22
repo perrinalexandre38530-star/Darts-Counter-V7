@@ -80,8 +80,12 @@ export interface X01ConfigV3 {
   teams?: X01TeamV3[] | null;
 
   matchTimerSeconds?: number;
+  /** New matches restrict the global match timer to a single leg. */
+  matchTimerScope?: "bo1";
   visitTimerSeconds?: number;
+  /** Legacy world championship preset (only used when setTieBreak is absent). */
   decidingSetTieBreak?: boolean;
+  setTieBreak?: X01SetTieBreak;
   // Format Sets / Legs
   legsPerSet: number;
   setsToWin: number;
@@ -230,7 +234,7 @@ export interface X01MatchStateV3 {
   timerEvent?: X01TimerEvent;
   timerResult?: X01TimerResult;
   // Statut global du match
-  status: "playing" | "leg_end" | "set_end" | "match_end";
+  status: "playing" | "leg_end" | "set_end" | "match_end" | "timer_bull";
 
   // 🔥 MULTI "Continuer" : ordre d'arrivée des joueurs
   // (NE CONTIENT QUE ceux qui ont vraiment fini à 0)
@@ -407,3 +411,6 @@ export type X01CommandV3 =
   | { type: "next" }
   | { type: "force_next_player" }
   | { type: "sync_state"; state: X01MatchStateV3 };
+
+/** "all" is accepted only for older saved settings and interpreted as "deciding". */
+export type X01SetTieBreak = { scope: "off" | "deciding" | "all"; extraPairs: number };

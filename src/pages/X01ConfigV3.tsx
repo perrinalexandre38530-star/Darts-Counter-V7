@@ -15,7 +15,7 @@ import "../styles/mss-scoring-palette.css";
 import { MssGuidedConfigNav, MssParticipantTypeChoice } from "../components/config/MssGuidedConfigNav";
 import { MssConfigFact, MssInputMethodChoice } from "../components/config/MssPremiumConfig";
 import MssMatchFormatPanel, { MssStartOrderSection } from "../components/config/MssMatchFormatPanel";
-import X01TimedRulesSection, { timedRulesLabel, type X01TimedRules } from "../components/config/X01TimedRulesSection";
+import X01TimedRulesSection, { timedRulesLabel, setTieBreakLabel, defaultSetTieBreak, defaultTimedRules, normalizeX01TimedRules, normalizeSetTieBreak, x01TieBreakAvailable, x01RuleSteps, type X01TimedRules } from "../components/config/X01TimedRulesSection";
 import X01DoublesOrderSection, { doublesFormationLabel, doublesLeaderLabel, doublesStartLabel } from "../components/config/X01DoublesOrderSection";
 import { DEFAULT_DOUBLES_SETUP, isDoublesRoster } from "../lib/x01v3/x01DoublesOrder";
 import MssGuidedAudioPanel from "../components/config/MssGuidedAudioPanel";
@@ -2600,8 +2600,8 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
   const [inMode, setInMode] = React.useState<InModeV3>("simple");
   const [outMode, setOutMode] = React.useState<OutModeV3>("double");
   const [legsPerSet, setLegsPerSet] = React.useState<number>(3);
-  const [timedRules, setTimedRules] = React.useState<X01TimedRules>({matchTimerSeconds:0,visitTimerSeconds:0});
-  const [tieBreak, setTieBreak] = React.useState(false);
+  const [timedRules, setTimedRules] = React.useState<X01TimedRules>(defaultTimedRules);
+  const [tieBreak, setTieBreak] = React.useState(defaultSetTieBreak);
   const [setsToWin, setSetsToWin] = React.useState<number>(1);
   const [matchVictoryMode, setMatchVictoryMode] = React.useState<MatchVictoryModeV3>("best_of");
   const [matchFormatUnit, setMatchFormatUnit] = React.useState<MatchFormatUnitV3>("sets");
@@ -2641,7 +2641,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
   }, [legVictoryTarget]);
 
   const applyProVictoryPreset = React.useCallback((preset: ProVictoryPresetV3) => {
-    setTieBreak(preset.id.startsWith("world-"));
+    setTieBreak({...defaultSetTieBreak,scope:preset.id.startsWith("world-")?"deciding":"off",extraPairs:preset.id.startsWith("world-")?3:0});
     setMatchVictoryMode(preset.setMode);
     setSetVictoryTarget(preset.setTarget);
     setSetsToWin(totalCountFromSelection(preset.setMode, preset.setTarget));
@@ -3296,11 +3296,18 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
     return totalPlayers >= 4; // équipes manuelles legacy
   }, [bullPoolMode,bullPoolIds.join("|"), configViewMode, participantMode, totalPlayers, matchMode, teamsSourceMode, selectedSavedTeamsCount, savedTeamPlayerIds.length, selectedBotTeamsCount, manualAssignedTeamsCount, teamFormatCount, teamFormatSize, selectedSavedTeams, selectedBotTeams, savedTeamMemberSelections, teamProfiles, selectedIds, teamAssignments]);
 
-  const guidedSteps = React.useMemo(() => (
-    participantMode === "teams"
-      ? ["Awena", "Participants", "Format des équipes", bullPoolMode ? "Choix joueurs" : "Choix équipes", "Ordre de départ", "Score", "Format de match", "Saisie", "Audio", "Récap"]
-      : ["Awena", "Participants", "Duel ou Multi", "Choix joueurs", "Ordre de départ", "Score", "Format de match", "Saisie", "Audio", "Récap"]
-  ), [participantMode, bullPoolMode]);
+  const matchTimerAvailable=legVictoryTarget===1 && setVictoryTarget===1;
+  const effectiveTimedRules=normalizeX01TimedRules(timedRules,matchTimerAvailable);
+  React.useEffect(()=>{if(!matchTimerAvailable && timedRules.matchTimerSeconds)setTimedRules(v=>normalizeX01TimedRules(v,false));},[matchTimerAvailable,timedRules.matchTimerSeconds]);
+  const tieLegsNeeded = legVictoryMode==="first_to" ? legVictoryTarget : Math.floor(legVictoryTarget/2)+1;
+  const tieSides = participantMode==="teams" || matchMode==="teams" ? teamFormatCount : selectedIds.length;
+  const tieBreakAvailable=x01TieBreakAvailable(tieSides,tieLegsNeeded,effectiveTimedRules.matchTimerSeconds);
+  const effectiveTieBreak=normalizeSetTieBreak(tieBreak,tieBreakAvailable);
+  React.useEffect(()=>{if(!tieBreakAvailable && tieBreak.scope!=="off")setTieBreak({...defaultSetTieBreak});},[tieBreakAvailable,tieBreak.scope]);
+  const ruleSteps=x01RuleSteps(tieBreakAvailable,effectiveTieBreak,matchTimerAvailable);
+  const guidedSteps = ["Awena","Participants",participantMode==="teams"?"Format des équipes":"Duel ou Multi",
+    participantMode==="teams"&&!bullPoolMode?"Choix équipes":"Choix joueurs","Ordre de départ","Score","Format de match",...ruleSteps,"Saisie","Audio","Récap"];
+  const activeGuidedStep=guidedSteps[Math.min(guidedStep,guidedSteps.length-1)];
   const guidedMaxStep = Math.max(0, guidedSteps.length - 1);
   React.useEffect(() => {
     setGuidedStep((step) => Math.max(0, Math.min(step, guidedMaxStep)));
@@ -3933,10 +3940,8 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
   ]);
 
   // ---- validation & lancement ----
-  const tieBreakAvailable = setsToWin > 1 && legsPerSet === 5 &&
-    (participantMode === "teams" || matchMode === "teams" ? teamFormatCount === 2 : selectedIds.length === 2);
-  const timedControl = <X01TimedRulesSection accent={primary} value={timedRules} onChange={setTimedRules}
-      tieBreakAvailable={tieBreakAvailable} tieBreak={tieBreak} onTieBreak={setTieBreak}/>;
+  const ruleControl=(section:"timer"|"tie_break"|"sudden_death"|"all")=><X01TimedRulesSection accent={primary} value={effectiveTimedRules} onChange={setTimedRules} matchTimerAvailable={matchTimerAvailable}
+      tieBreakAvailable={tieBreakAvailable} tieBreak={effectiveTieBreak} onTieBreak={setTieBreak} legsNeeded={tieLegsNeeded} singleSet={setsToWin<=1} section={section}/>;
   function handleStart() {
     if (!canStart) {
       if (bullPoolMode) { alert("Sélectionne exactement quatre joueurs pour la composition à la bulle."); return; }
@@ -4047,8 +4052,9 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
       id: `x01v3-${Date.now()}`,
       startScore,
       x01StartScore: startScore,
-      ...timedRules,
-      decidingSetTieBreak: tieBreakAvailable && tieBreak && (teams?.length || players.length) === 2,
+      ...effectiveTimedRules,
+      matchTimerScope:"bo1",
+      setTieBreak: normalizeSetTieBreak(effectiveTieBreak,(teams?.length || players.length) === 2 && tieBreakAvailable),
       x01Variant,
       matchVictoryMode: normalizedVictoryMode,
       victoryMode: normalizedVictoryMode,
@@ -4812,11 +4818,11 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
                   onTogglePro={() => setShowProFormats(v => !v)}
                   proContent={<ProFormatsTable presets={PRO_VICTORY_PRESETS} activePresetId={activeProPresetId} onSelect={applyProVictoryPreset} primary={primary} />}
                 />
-                {timedControl}
               </section>
             )}
 
-            {guidedStep === 7 && (
+            {ruleSteps.includes(activeGuidedStep) && <section style={{background:cardBg,borderRadius:18,padding:14,marginBottom:14}}>{ruleControl((activeGuidedStep==="Timer"||activeGuidedStep==="Temps de volée")?"timer":activeGuidedStep==="Tie-Break"?"tie_break":"sudden_death")}</section>}
+            {activeGuidedStep === "Saisie" && (
               <>
                 <section data-mss-guide-section="x01-input-mode" style={{ background: cardBg, borderRadius: 18, padding: 14, marginBottom: 14, border: "1px solid rgba(255,255,255,0.05)", boxShadow: "0 16px 40px rgba(0,0,0,0.55)" }}>
                   <h3 style={{ fontSize: 13, textTransform: "uppercase", letterSpacing: 1, fontWeight: 950, color: primary, margin: "0 0 14px" }}>MODE DE SAISIE</h3>
@@ -5027,7 +5033,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
               </>
             )}
 
-            {guidedStep === 8 && (
+            {activeGuidedStep === "Audio" && (
               <section data-mss-guide-section="x01-audio" style={{ background: cardBg, borderRadius: 18, padding: 14, marginBottom: 14, border: "1px solid rgba(255,255,255,0.05)", boxShadow: "0 16px 40px rgba(0,0,0,0.55)" }}>
                 <MssGuidedAudioPanel accent={primary} arcade={arcadeEnabled} hits={hitEnabled} voice={voiceEnabled}
                   onArcadeChange={setArcadeEnabled} onHitsChange={setHitEnabled} onVoiceChange={setVoiceEnabled}
@@ -5035,7 +5041,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
               </section>
             )}
 
-            {guidedStep === 9 && (
+            {activeGuidedStep === "Récap" && (
               <section
                 style={{ border: `1px solid ${primary}55`, borderRadius: 16, background: "linear-gradient(155deg,rgba(25,26,37,.9),rgba(9,11,21,.94))", padding: "12px 12px 10px", display: "grid", gap: 12, minWidth: 0, marginBottom: 14 }}
               >
@@ -5103,7 +5109,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
                     <MssConfigFact label="Mode" value={participantMode === "teams" ? "Équipes" : matchMode === "multi" ? "Multi" : "Duel 1v1"} />
                     <MssConfigFact label="Participants" value={guidedSelectionLabel} />
                     <MssConfigFact label="Score" value={`${startScore} · ${inMode.toUpperCase()} IN · ${outMode.toUpperCase()} OUT`} />
-                    <MssConfigFact label="Format" value={formatSummaryLabel(matchVictoryMode, setVictoryTarget, setsToWin, legVictoryMode, legVictoryTarget, legsPerSet) + (tieBreakAvailable && tieBreak ? " · Mort subite" : "") + timedRulesLabel(timedRules)} />
+                    <MssConfigFact label="Format" value={formatSummaryLabel(matchVictoryMode, setVictoryTarget, setsToWin, legVictoryMode, legVictoryTarget, legsPerSet) + setTieBreakLabel(effectiveTieBreak,tieBreakAvailable,tieLegsNeeded) + timedRulesLabel(effectiveTimedRules)} />
                     <MssConfigFact label="Ordre" value={isDoublesUI?doublesStartLabel(doublesSetup.doublesStartMode):{ alternate: "Alterné", random: "Aléatoire", manual: "Manuel", bull: "Bull" }[serveMode as ServiceModeV3]} />
                     {isDoublesUI && <><MssConfigFact label="Composition" value={doublesFormationLabel(doublesSetup.doublesFormation)}/><MssConfigFact label="Ouvreurs" value={doublesLeaderLabel(doublesSetup.doublesLeaderMode)}/></>}
                     <MssConfigFact label="Voix" value={selectedVoiceOption?.label || "Défaut"} />
@@ -5137,7 +5143,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
               "La cible facilite la saisie visuelle ; le keypad reste une méthode précise.",
               "Vérifie les bruitages et la voix avant la première volée.",
               "Relis les scores, participants et paramètres avant le lancement.",
-            ][guidedStep]} />}
+            ][guidedStep<=6?guidedStep:activeGuidedStep==="Saisie"?7:activeGuidedStep==="Audio"?8:activeGuidedStep==="Récap"?9:6]} />}
           </>
         ) : (
           <>
@@ -5252,7 +5258,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
             </div>
           </div>
 
-          {timedControl}
+          {ruleControl("all")}
           {/* ✅ SERVICE / ORDRE DE DÉPART (intégré dans Paramètres de base) */}
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(255,255,255,0.06)" }}>
             {isDoublesUI ? <X01DoublesOrderSection accent={primary} value={doublesSetup} onChange={setDoublesSetup} presentation="summary"/> : <>

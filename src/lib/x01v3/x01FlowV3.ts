@@ -1,3 +1,4 @@
+import { x01MatchTimerSeconds } from "./x01TimedRules";
 import { fixedDoublesThrowOrder } from "./x01DoublesOrder";
 // =======================================================
 // src/lib/x01v3/x01FlowV3.ts
@@ -242,25 +243,44 @@ export function applyLegWinV3(
 /* -------------------------------------------------------
    5. Détection SET gagné (règle tennis)
 ------------------------------------------------------- */
+/** Returns the active two-leg-gap rule and its optional sudden-death threshold.
+ * extraPairs counts tied pairs after the normal deciding score (e.g. 2–2).
+ * Zero means no sudden-death limit. Legacy configurations retain the old 5–5 rule.
+ */
+export function getX01SetTieBreak(config: X01ConfigV3, state: X01MatchStateV3) {
+  const legsNeeded = getLegsNeeded(config);
+  const target = getMatchTargetSets(config), teams = config.gameMode === "teams";
+  const sides = teams ? config.teams : config.players;
+  const rule = config.setTieBreak;
+  if (sides?.length !== 2 || legsNeeded < 2) return null;
+  if (rule) {
+    if (!(rule.scope === "all" || rule.scope === "deciding") || x01MatchTimerSeconds(config) > 0) return null;
+  } else if (!config.decidingSetTieBreak || legsNeeded !== 3 || target < 2) return null;
+  const sets: Record<string,number> = (teams ? state.teamSetsWon : state.setsWon) ?? {};
+  const legs: Record<string,number> = (teams ? state.teamLegsWon : state.legsWon) ?? {};
+  const a = sides[0]!.id, b = sides[1]!.id;
+  // Only the deciding set is eligible, including imported legacy "all" settings.
+  // Both opponents must be exactly one set away from winning the match.
+  if ((sets[a] ?? 0) !== target-1 || (sets[b] ?? 0) !== target-1) return null;
+  const scores = [legs[a] ?? 0, legs[b] ?? 0] as const;
+  const pairs = rule ? Math.max(0, Math.min(99, Math.floor(Number(rule.extraPairs) || 0))) : 3;
+  const suddenDeathAt = pairs > 0 ? legsNeeded-1+pairs : null;
+  const phase = suddenDeathAt !== null && Math.min(...scores) >= suddenDeathAt ? "sudden_death" :
+    Math.min(...scores) >= legsNeeded-1 ? "extension" : "normal";
+  return {scores, legsNeeded, suddenDeathAt, phase} as const;
+}
 export function decidingSetScores(config: X01ConfigV3, state: X01MatchStateV3) {
-  if (!config.decidingSetTieBreak || getLegsNeeded(config) !== 3) return null;
-  const target=getMatchTargetSets(config), teams=config.gameMode==="teams";
-  const sides=teams?config.teams:config.players;
-  if(target<2||sides?.length!==2)return null;
-  const sets:Record<string,number>=(teams?state.teamSetsWon:state.setsWon)??{};
-  const legs:Record<string,number>=(teams?state.teamLegsWon:state.legsWon)??{};
-  const a=sides[0]!.id,b=sides[1]!.id;
-  if(sets[a]!==target-1||sets[b]!==target-1)return null;
-  return [legs[a]??0,legs[b]??0] as const;
+  return getX01SetTieBreak(config, state)?.scores ?? null;
 }
 export function checkSetWinV3(
   config: X01ConfigV3,
   state: X01MatchStateV3
 ): { winnerPlayerId?: X01PlayerId; winnerTeamId?: X01TeamId } | null {
-  const scores=decidingSetScores(config,state);
-  if(scores){
-    const [a,b]=scores;
-    if(Math.max(a,b)<3||(Math.abs(a-b)<2&&Math.max(a,b)<6))return null;
+  const rule=getX01SetTieBreak(config,state);
+  if(rule && rule.phase!=="normal"){
+    const [a,b]=rule.scores;
+    if(a===b || Math.max(a,b)<rule.legsNeeded ||
+      (Math.abs(a-b)<2 && !(rule.suddenDeathAt!==null && Math.min(a,b)>=rule.suddenDeathAt)))return null;
     const i=a>b?0:1;
     return config.gameMode==="teams"?{winnerTeamId:config.teams![i]!.id}:{winnerPlayerId:config.players[i]!.id};
   }

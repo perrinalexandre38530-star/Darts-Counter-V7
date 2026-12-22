@@ -17,7 +17,9 @@ import { MssClassicConfigFlow, MssClassicOverview, MssClassicRecap, type Classic
 import { MssQuickChoices, MssQuickPanel, MssQuickStart } from "../components/config/MssQuickClassicControls";
 import type { RaceMode } from "../lib/scoreRace/jdcEngine";
 
-import { assignJdcTeams, jdcFormatValid, type JdcFormat } from "../lib/scoreRace/jdc";
+import { jdcFormatValid, type JdcFormat } from "../lib/scoreRace/jdc";
+
+import { jdcStartOrder, orderJdcPlayers } from "../lib/scoreRace/jdcSetup";
 
 const steps = ["Awena","Participants","Bots IA","Règles","Récapitulatif"];
 function JdcConfigBody({mode, store, setTab, params}: {mode:RaceMode;store?:any;setTab:(tab:string,params?:any)=>void;params?:any}) {
@@ -40,7 +42,7 @@ function JdcConfigBody({mode, store, setTab, params}: {mode:RaceMode;store?:any;
   const [objective,setObjective] = React.useState<number>(spec.objectiveOptions.includes(initial.objective) ? initial.objective : spec.defaults.objective);
   const [matchTimerSec,setMatchTimerSec] = React.useState<number>([0,300,600,900,1200,1800,2700,3600].includes(initial.matchTimerSec)?initial.matchTimerSec:0);
   const [turnTimerSec,setTurnTimerSec] = React.useState<number>([0,30,45,60,90].includes(initial.turnTimerSec)?initial.turnTimerSec:0);
-  const [order,setOrder] = React.useState<NativeStartOrderMode>(["manual","bull","random","alternate"].includes(initial.startOrderMode) ? initial.startOrderMode : "alternate");
+  const [order,setOrder] = React.useState<NativeStartOrderMode>(jdcStartOrder(initial.startOrderMode));
   const humans = (Array.isArray(store?.profiles) ? store.profiles : []).filter((p:any)=>!isBotLike(p));
   const [bots] = React.useState(()=>{try{return loadBotPlayers();}catch{return [];}});
   const all = [...humans,...bots.map((b:any)=>({...b,isBot:true}))];
@@ -54,9 +56,7 @@ function JdcConfigBody({mode, store, setTab, params}: {mode:RaceMode;store?:any;
   const start = () => {
     if (!ready) return;
     let players = selected.map((p:any)=>({id:String(p.id),name:String(p.name||"Joueur"),avatarDataUrl:p.avatarDataUrl||p.avatarUrl||p.avatar||null,isBot:isBotLike(p),botLevel:p.botLevel||p.level||"normal",profileId:isBotLike(p)?null:String(p.id)}));
-    if(mode==="jdc")players=assignJdcTeams(players,format);
-    if(order==="random") for(let i=players.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[players[i],players[j]]=[players[j]!,players[i]!];}
-    if(mode==="jdc"&&format==="teams"){const a=players.filter(p=>(p as any).teamId==="A"),b=players.filter(p=>(p as any).teamId==="B");players=[a[0]!,b[0]!,a[1]!,b[1]!];}
+    players=orderJdcPlayers(players,format,jdcStartOrder(order));
     const config={players,selectedIds:players.map(p=>p.id),playersCount:players.length,humansCount:players.filter(p=>!p.isBot).length,botsEnabled:players.some(p=>p.isBot),rounds,objective,matchTimerSec:mode==="jdc"?0:matchTimerSec,turnTimerSec,startOrderMode:order,...(mode==="jdc"?{format}:{}),partyMode:"arcade",quickParty:false,mode};
     setTab(mode+"_play",{config,players,startOrderMode:order});
   };

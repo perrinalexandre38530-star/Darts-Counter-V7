@@ -15,27 +15,12 @@ import { botRaceDarts, commitRaceTotal, validRaceTotal, commitRaceVisit, deriveR
 import { jdcVisitScore, jdcFormatValid, jdcTeamsValid, JDC_MAX_SCORE } from "../lib/scoreRace/jdc";
 import { RacePremiumHero, RacePremiumDock, RacePremiumRoster, RacePremiumMetrics, RacePremiumDialog, type RaceDockAction } from "../components/gameplay/ScoreRacePremium";
 import { JDC_PHASES, jdcVisitTargets, jdcTableRows } from "../lib/scoreRace/jdcPresentation";
+import { getJdcSetup } from "../lib/scoreRace/jdcSetup";
 import { JDC_RULES_TEXT, JDC_TOTAL_VISITS } from "../lib/scoreRace/jdc";
 import "./ScoreRacePlay.css";
 import "./JdcPlay.css";
 
 function freshId(){return globalThis.crypto?.randomUUID?.()||"race-"+Date.now()+"-"+Math.random().toString(36).slice(2);}
-function getSetup(mode: RaceMode, params:any) {
-  const spec=localizedRoundVariant(mode,"fr");
-  const rec = params?.rec || params?.record || null;
-  const snapshot = params?.snapshot || rec?.resume?.state || rec?.resume?.livePayload?.stateSnapshot || rec?.decoded?.stateSnapshot || rec?.stateSnapshot || rec?.payload?.stateSnapshot;
-  const raw = params?.config || rec?.resume?.config || rec?.decoded?.config || rec?.config || rec?.payload?.config || spec.defaults;
-  const quick = raw.quickParty===true || raw.partyMode==="quick";
-  const list = snapshot?.players || params?.players || (Array.isArray(raw.players)?raw.players:null);
-  const players:RacePlayer[] = Array.isArray(list) ? list.filter((p:any)=>p&&typeof p==="object").map((p:any)=>({...p,id:String(p.id),name:String(p.name||"Joueur"),isBot:!!p.isBot,profileId:quick||p.isBot?null:p.profileId??String(p.id),isTemporary:quick,temporaryPlayerId:quick?String(p.id):undefined})) : [];
-  const rules = {format:mode==="jdc"?raw.format:undefined,expiryVisit:Number.isInteger(raw.expiryVisit)&&raw.expiryVisit>=0?Number(raw.expiryVisit):undefined,rounds:spec.roundsOptions.includes(raw.rounds)?raw.rounds:spec.defaults.rounds,objective:mode==="game_170"?170:spec.objectiveOptions.includes(raw.objective)?raw.objective:spec.defaults.objective,alternate:raw.startOrderMode==="alternate"&&!raw.startOrderApplied};
-  const state:RaceState = snapshot?.raceState || emptyRace();
-  const valid = (mode!=="jdc"||(jdcFormatValid(raw.format,players.length)&&(raw.format!=="teams"||jdcTeamsValid(players)))) && players.length>=2 && players.length<=4 && new Set(players.map(p=>p.id)).size===players.length && players.every(p=>p.id&&p.id!=="undefined") &&
-    players.some(p=>!p.isBot) && Array.isArray(state.visits) && Array.isArray(state.currentThrow) && state.currentThrow.length<=3 && state.currentThrow.every(validDart) &&
-    [1,2,3].includes(state.multiplier) && (!snapshot || snapshot.mode===mode && !!snapshot.raceState) && (!params?.resumeId || !!snapshot) &&
-    deriveRace(mode,rules,players,state.visits).consumed===state.visits.length;
-  return {players,rules,state,valid,quick,raw,id:String(params?.resumeId||rec?.id||snapshot?.matchId||freshId()),startedAt:Number(snapshot?.startedAt||rec?.createdAt||Date.now()),updatedAt:Number(rec?.updatedAt||0)};
-}
 
 function JdcPlayBody({mode, setTab, params}:{mode:RaceMode;setTab:(tab:string,params?:any)=>void;params?:any}) {
   const {lang}=useLang();
@@ -43,7 +28,7 @@ function JdcPlayBody({mode, setTab, params}:{mode:RaceMode;setTab:(tab:string,pa
   const {theme} = useTheme();
   const accent = theme?.primary || "#f6c256";
   useFullscreenPlay();
-  const [setup] = React.useState(()=>getSetup(mode,params));
+  const [setup] = React.useState(()=>getJdcSetup(params,freshId));
   const {players,quick,valid,raw} = setup;
   const [expiryVisit,setExpiryVisit]=React.useState<number|undefined>(setup.rules.expiryVisit);
   const rules=React.useMemo(()=>({...setup.rules,expiryVisit}),[setup.rules,expiryVisit]);
@@ -122,7 +107,7 @@ function JdcPlayBody({mode, setTab, params}:{mode:RaceMode;setTab:(tab:string,pa
   const history=()=>{if(quick){try{sessionStorage.setItem("mss:history:open-quick","1");}catch{}}setTab("history");};
   const replay=()=>{setExpiryVisit(undefined);setMatchRemaining(matchTimerSec);setMatch({id:freshId(),startedAt:Date.now()});setState(emptyRace());setTotalText("");setTotalError("");setPanel(null);};
   const avatar=(p:RacePlayer,size=42)=><ProfileAvatar profile={p} size={size} showStars={false} ringColor={accent}/>;
-  if(!valid) return <div className="page"><PageHeader title={spec.title} tickerSrc={spec.tickerSrc} left={<BackDot onClick={back}/>}/><p>Configuration ou sauvegarde incompatible. Retournez au configurateur : aucune partie existante n’a été modifiée.</p><button className="btn-primary" onClick={back}>CONFIGURATION</button></div>;
+  if(!valid) return <div className="page"><PageHeader title={spec.title} tickerSrc={spec.tickerSrc} left={<BackDot onClick={back}/>}/><p>Configuration ou sauvegarde incompatible. Aucune partie existante n’a été modifiée.</p><button className="btn-primary" onClick={back}>{params?.resumeId||params?.preview?"RETOUR HISTORIQUE":"CONFIGURATION"}</button></div>;
   const activeStats=result.stats[result.playerIdx]!;
   const stats=result.stats[selected]||activeStats, person=players[selected]||active;
   const last=state.visits[state.visits.length-1];
@@ -147,7 +132,7 @@ function JdcPlayBody({mode, setTab, params}:{mode:RaceMode;setTab:(tab:string,pa
     {result.finished?<main className="msrace-result msrace-card">
       <small>{spec.title} · RÉSULTAT FINAL</small>
       <h2>{result.draw?"ÉGALITÉ":result.winnerTeams.length?"🏆 "+result.winnerTeams[0]?.name:"🏆 VAINQUEUR"}</h2><div className="msrace-winners">{result.winners.map(id=>{const p=players.find(x=>x.id===id)!;return <div key={id}>{avatar(p,65)}<b>{p.name}</b></div>;})}</div>
-      {teamBoard}{toolbar}{result.teamStandings.length>0&&<small>CLASSEMENT INDIVIDUEL</small>}<section className="msrace-rank">{result.ranking.map(r=><button key={r.id} onClick={()=>{setSelected(r.index);setPanel("stats");}}><b>#{r.rank}</b>{avatar(players[r.index]!)}<span>{players[r.index]!.name}<small>MOY. {r.avg3.toFixed(1)} · {r.darts} DARTS</small></span><strong>{r.score} <small>{unit}</small></strong></button>)}</section>
+      {teamBoard}{toolbar}{result.teamStandings.length>0&&<small>CLASSEMENT INDIVIDUEL</small>}<section className="msrace-rank">{result.ranking.map(r=><button key={r.id} onClick={()=>{setSelected(r.index);setPanel("stats");}}><b>#{r.rank}</b>{avatar(players[r.index]!)}<span>{players[r.index]!.name}<small>MOY. JDC {(r.visits?r.score/r.visits:0).toFixed(1)} · {r.darts} DARTS</small></span><strong>{r.score} <small>{unit}</small></strong></button>)}</section>
       <div className="msrace-tools"><button onClick={back}>CONFIGURATION</button><button onClick={replay} disabled={preview||saveStatus!=="saved"}>REJOUER</button><button onClick={()=>setTab("darts_mode_summary",{rec:preview?(params?.rec||params?.record):latestRecord.current,mode:"jdc",from:"game_end"})} disabled={preview?!(params?.rec||params?.record):saveStatus!=="saved"}>RÉSULTATS</button><button onClick={history} disabled={!preview&&saveStatus!=="saved"}>HISTORIQUE</button></div>
     </main>:<main className="race-premium-layout">
       <section className="race-premium-side">
