@@ -1,0 +1,7 @@
+/* History: use the same floating dock as the live premium boards.
+   Normal document flow keeps the existing History navigation available. */
+.msrace-root.race-summary-page{position:relative;inset:auto;height:auto;min-height:100%;z-index:auto;overflow:visible;padding:0 7px 105px;color:#f5f7fb}
+.race-summary-content{max-width:820px;width:100%;margin:0 auto;padding:8px;display:grid;gap:8px}
+.race-summary-content>button{min-height:58px}
+.race-summary-content>button>span{min-width:0;overflow-wrap:anywhere}
+.race-summary-page .race-premium-modal{max-height:88dvh}

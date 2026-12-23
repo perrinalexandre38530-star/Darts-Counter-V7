@@ -13,24 +13,26 @@ import { canonicalVisitFromUiDarts } from "../lib/dartsTelemetry";
 import { SIMPLE_ROUND_VARIANTS } from "../lib/simpleRounds/variants";
 import { validRaceTeams,raceTurnIndices, normalizeRaceFormat, raceFormatLabel, botRaceDarts, commitRaceTotal, validRaceTotal, commitRaceVisit, deriveRace, emptyRace, undoRace, validDart, visitPoints, dartLabel, type RaceDart, type RaceMode, type RacePlayer, type RaceState } from "../lib/scoreRace/engine";
 import "./ScoreRacePlay.css";
+import {enqueueRaceSave,raceResumeDraft} from "../lib/scoreRace/presentation";
 
 function freshId(){return globalThis.crypto?.randomUUID?.()||"race-"+Date.now()+"-"+Math.random().toString(36).slice(2);}
 function getSetup(mode: RaceMode, params:any) {
   const spec = SIMPLE_ROUND_VARIANTS[mode]!;
   const rec = params?.rec || params?.record || null;
   const snapshot = params?.snapshot || rec?.resume?.state || rec?.resume?.livePayload?.stateSnapshot||rec?.decoded?.stateSnapshot||rec?.payload?.stateSnapshot;
-  const raw = params?.config || rec?.resume?.config || rec?.payload?.config || spec.defaults;
+  const raw = params?.config || rec?.resume?.config || rec?.resume?.livePayload?.config || rec?.decoded?.config || rec?.payload?.config || spec.defaults;
   const quick = raw.quickParty===true || raw.partyMode==="quick";
   const list = snapshot?.players || params?.players || (Array.isArray(raw.players)?raw.players:null);
   let players:RacePlayer[] = Array.isArray(list) ? list.filter((p:any)=>p&&typeof p==="object").map((p:any)=>({...p,id:String(p.id),name:String(p.name||"Joueur"),isBot:!!p.isBot,profileId:quick||p.isBot?null:p.profileId??String(p.id),isTemporary:quick,temporaryPlayerId:quick?String(p.id):undefined})) : [];
-  const rules = {teamsEnabled:raw.teamsEnabled===true,requireWinner:raw.requireWinner===true,format:normalizeRaceFormat(raw.format),expiryVisit:Number.isInteger(raw.expiryVisit)&&raw.expiryVisit>=0?Number(raw.expiryVisit):undefined,rounds:spec.roundsOptions.includes(raw.rounds)?raw.rounds:spec.defaults.rounds,objective:mode==="game_170"?170:spec.objectiveOptions.includes(raw.objective)?raw.objective:spec.defaults.objective,alternate:raw.startOrderMode==="alternate"&&!raw.startOrderApplied};
+  const rules = {teamsEnabled:raw.teamsEnabled===true,requireWinner:raw.requireWinner===true,format:normalizeRaceFormat(raw.format),expiryVisit:Number.isInteger(raw.expiryVisit)&&raw.expiryVisit>=0?Number(raw.expiryVisit):undefined,rounds:spec.roundsOptions.includes(raw.rounds)?raw.rounds:spec.defaults.rounds,objective:mode==="game_170"?170:spec.objectiveOptions.includes(raw.objective)?raw.objective:spec.defaults.objective,alternate:typeof raw.alternate==="boolean"?raw.alternate:raw.startOrderMode==="alternate"&&!raw.startOrderApplied};
   const state:RaceState = snapshot?.raceState || emptyRace();
   if(rules.teamsEnabled&&validRaceTeams(players,true))players=raceTurnIndices(players,true).map(i=>players[i]!);
-  const valid = validRaceTeams(players,rules.teamsEnabled)&&players.length>=2 && players.length<=4 && new Set(players.map(p=>p.id)).size===players.length && players.every(p=>p.id&&p.id!=="undefined") &&
+  const structurallyValid = validRaceTeams(players,rules.teamsEnabled)&&players.length>=2 && players.length<=4 && new Set(players.map(p=>p.id)).size===players.length && players.every(p=>p.id&&p.id!=="undefined"&&p.id!=="null"&&p.id.trim()!=="") &&
     (raw.competition||players.some(p=>!p.isBot)) && Array.isArray(state.visits) && Array.isArray(state.currentThrow) && state.currentThrow.length<=3 && state.currentThrow.every(validDart) &&
-    [1,2,3].includes(state.multiplier) && (!snapshot || snapshot.mode===mode && !!snapshot.raceState) && (!params?.resumeId || !!snapshot) &&
-    deriveRace(mode,rules,players,state.visits).consumed===state.visits.length;
-  return {players,rules,state,valid,quick,raw,id:String(params?.competitionRecordId||params?.resumeId||rec?.id||snapshot?.matchId||freshId()),startedAt:Number(snapshot?.startedAt||rec?.createdAt||Date.now()),updatedAt:Number(rec?.updatedAt||0)};
+    [1,2,3].includes(state.multiplier) && (!snapshot || snapshot.mode===mode && !!snapshot.raceState) && (!(params?.resumeId||params?.preview||rec?.id||rec?.matchId) || !!snapshot);
+  const replay=structurallyValid?deriveRace(mode,rules,players,state.visits):null;
+  const valid=!!replay&&replay.consumed===state.visits.length&&(!replay.finished||!state.currentThrow.length);
+  return {players,rules,state,valid,quick,raw,scoreDraft:valid?raceResumeDraft(snapshot,raw.inputMethod,state.currentThrow.length>0,!!replay?.finished):"",id:String(params?.competitionRecordId||params?.resumeId||rec?.id||snapshot?.matchId||freshId()),startedAt:Number(snapshot?.startedAt||rec?.createdAt||Date.now()),updatedAt:Number(rec?.updatedAt||0)};
 }
 
 export default function ScoreRacePlay({mode, setTab, params}:{mode:RaceMode;setTab:(tab:string,params?:any)=>void;params?:any}) {
@@ -46,8 +48,8 @@ export default function ScoreRacePlay({mode, setTab, params}:{mode:RaceMode;setT
   const preview = params?.preview===true;
   const [state,setState] = React.useState<RaceState>(setup.valid?setup.state:emptyRace());
   const [match,setMatch] = React.useState({id:setup.id,startedAt:setup.startedAt});
-  const [method,setMethod] = React.useState<"keypad"|"dartboard"|"score">(["keypad","dartboard","score"].includes(raw.inputMethod)?raw.inputMethod:"keypad");
-  const [totalText,setTotalText]=React.useState("");
+  const [method,setMethod] = React.useState<"keypad"|"dartboard"|"score">(["keypad","dartboard","score"].includes(raw.inputMethod)&&!(raw.inputMethod==="score"&&setup.state?.currentThrow?.length)?raw.inputMethod:"keypad");
+  const [totalText,setTotalText]=React.useState(setup.scoreDraft);
   const [totalError,setTotalError]=React.useState("");
   const [panel,setPanel] = React.useState<null|"stats"|"log"|"ranking"|"legs"|"table"|"rules"|"players">(null);
   const [tableLeg,setTableLeg]=React.useState<number|null>(null);
@@ -56,6 +58,7 @@ export default function ScoreRacePlay({mode, setTab, params}:{mode:RaceMode;setT
   const [retry,setRetry] = React.useState(0);
   const lastClock = React.useRef(setup.updatedAt);
   const saveVersion = React.useRef(0);
+  const saveQueue=React.useRef<Promise<unknown>>(Promise.resolve());
   const result = React.useMemo(()=>deriveRace(mode,rules,players,state.visits),[mode,rules,players,state.visits]);
   const matchTimerSec=[300,600,900,1200,1800,2700,3600].includes(raw.matchTimerSec)?Number(raw.matchTimerSec):0;
   const [matchRemaining,setMatchRemaining]=React.useState(matchTimerSec);
@@ -111,14 +114,15 @@ export default function ScoreRacePlay({mode, setTab, params}:{mode:RaceMode;setT
     const winnerId=result.winners.length===1?result.winners[0]:undefined;
     const winnerName=winnerId?players.find(p=>p.id===winnerId)?.name:rules.teamsEnabled&&!result.draw&&result.finished?result.winners.map(id=>players.find(p=>p.id===id)?.name).join(" / "):undefined;
     const status=result.finished?"finished":"in_progress";
-    const snapshot={mode,matchId:match.id,players,raceState:state,scores:result.teamScores,playerIdx:result.playerIdx,roundIdx:result.roundIdx,startedAt:match.startedAt};
+    const snapshot={mode,matchId:match.id,players,raceState:state,scoreDraft:method==="score"&&!result.finished?totalText:"",scores:result.teamScores,playerIdx:result.playerIdx,roundIdx:result.roundIdx,startedAt:match.startedAt};
     const summary={mode,status,teamsEnabled:rules.teamsEnabled,teamStandings:result.teamStandings,winnerTeamId:!result.draw?players.find(p=>p.id===result.winners[0])?.teamId:undefined,...flags,legs:result.legResults.length,sets:result.setResults.length,format:result.format,legResults:result.legResults,setResults:result.setResults,legsWon:result.legsWon,setsWon:result.setsWon,currentLeg:result.legIndex,currentSet:result.setIndex,currentLegScores:snapshot.scores,roundIdx:result.roundIdx,playerIdx:result.playerIdx,scores:result.stats.map(s=>s.score),durationMs:now-match.startedAt, winnerName, winnerIds:result.winners,draw:result.draw,finishReason:result.reason,perPlayer,ranking:result.ranking.map(r=>({playerId:r.id,rank:r.rank,score:r.score,legsWon:r.legsWon,setsWon:r.setsWon})),avg3ByPlayer:map("avg3"),darts:map("darts"),bestVisitByPlayer:map("bestVisit")};
     const rec:any={...(competition?{competition,tournamentId:competition.tournamentId,tournamentMatchId:competition.matchId}:{}),id:match.id,matchId:match.id,kind:mode,mode,sport:"darts",status,...flags,createdAt:match.startedAt,updatedAt:now,players,winnerId,game:{mode,...rules,...flags},summary,
       payload:{...(competition?{competition,tournamentId:competition.tournamentId,tournamentMatchId:competition.matchId}:{}),mode,variantId:mode,sport:"darts",status,...flags,config,players,quickPlayers:quick?players:undefined,startedAt:match.startedAt,scores:summary.scores,visitHistory,summary,stateSnapshot:snapshot, result:result.finished?{winnerId,winnerName,winnerIds:result.winners,draw:result.draw}:undefined},
       ...(!result.finished?{resume:{route:mode+"_play",mode,config,state:snapshot,livePayload:{config,stateSnapshot:snapshot}}}:{})};
     // History owns local checkpoints and finished-match synchronization.
-    void Promise.resolve(History.upsert(rec)).then(()=>{if(saveVersion.current===version){setSaveStatus("saved");if(competition&&result.finished)params?.onCompetitionFinish?.(rec);}}).catch(e=>{console.warn("[score race] history",e);if(saveVersion.current===version)setSaveStatus("error");});
-  },[state,result,match,mode,rules,players,quick,raw,valid,preview,retry,method]);
+    saveQueue.current=enqueueRaceSave(saveQueue.current,()=>History.upsert(rec));
+    void saveQueue.current.then(()=>{if(saveVersion.current===version){setSaveStatus("saved");if(competition&&result.finished)params?.onCompetitionFinish?.(rec);}}).catch(e=>{console.warn("[score race] history",e);if(saveVersion.current===version)setSaveStatus("error");});
+  },[state,result,match,mode,rules,players,quick,raw,valid,preview,retry,method,totalText]);
 
   const back=()=>competition||preview||params?.resumeId?history():setTab(mode+"_config",{launchMode:quick?"quick":"arcade",config:{...raw,format:result.format,inputMethod:method,expiryVisit:undefined}});
   const history=()=>{if(competition){setTab("tournament_view",{id:competition.tournamentId});return;}if(quick){try{sessionStorage.setItem("mss:history:open-quick","1");}catch{}}setTab("history");};
@@ -157,8 +161,9 @@ export default function ScoreRacePlay({mode, setTab, params}:{mode:RaceMode;setT
     </main>:<main className="race-premium-layout">
       <section className="race-premium-side">
         <RacePremiumHero player={active} accent={accent} score={result.teamScores[result.playerIdx]} unit={mode==="game_170"?"170 RÉUSSIS":"POINTS CUMULÉS"} objective={mode==="game_170"?"170":rules.objective||"LIBRE"} detail={mode==="game_170"?"EXACT EN 3 DARTS":rules.objective?"PREMIER À L’OBJECTIF":"MAXIMUM DE POINTS"} meta={"ROUND "+(result.roundIdx+1)+"/"+rules.rounds} status={series?raceFormatLabel(result.format)+" · LEG "+(result.legInSet+1)+" · "+elapsedLabel:elapsedLabel} darts={state.currentThrow} progress={mode==="happy_mille"&&rules.objective?progress:undefined} onObjective={()=>open("rules")}/>
+        {series&&<div className="race-series-board" aria-label="Score sets et legs">{(rules.teamsEnabled?players.filter((p,i)=>players.findIndex(x=>x.teamId===p.teamId)===i):players).map(p=>{const i=players.indexOf(p);return <div key={p.id} className={rules.teamsEnabled?p.teamId===active.teamId?"is-active":"":i===result.playerIdx?"is-active":""}><small>{rules.teamsEnabled?"ÉQUIPE "+p.teamId:p.name}</small>{seriesScore(i)}</div>;})}</div>}
         {toolbar}
-        {rules.teamsEnabled?<RacePremiumTeams players={players} active={result.playerIdx} values={rosterValues} onSelect={()=>open("ranking")}/>:<RacePremiumRoster players={players} active={result.playerIdx} accent={accent} values={rosterValues} onSelect={i=>{setSelected(i);setPanel("stats");}}/>}
+        {rules.teamsEnabled?<RacePremiumTeams players={players} active={result.playerIdx} values={rosterValues} onSelect={i=>{setSelected(i);setPanel("stats");}}/>:<RacePremiumRoster players={players} active={result.playerIdx} accent={accent} values={rosterValues} onSelect={i=>{setSelected(i);setPanel("stats");}}/>}
         <RacePremiumMetrics onOpen={()=>open("stats")} values={[{label:"MOY. 3D",value:activeStats.visits?(activeStats.points/activeStats.visits).toFixed(1):"—"},{label:"BEST",value:activeStats.bestVisit},{label:mode==="game_170"?"TAUX 170":"POINTS",value:mode==="game_170"?(activeStats.visits?Math.round(activeStats.successes/activeStats.visits*100)+"%":"—"):activeStats.points}]}/>
       </section>
       <section className="msrace-card race-premium-input">
@@ -166,7 +171,7 @@ export default function ScoreRacePlay({mode, setTab, params}:{mode:RaceMode;setT
         <div className="race-premium-visit"><div className="race-premium-visit-total"><strong>{currentTotal}</strong><small>{mode==="game_170"?(currentTotal===170?"170 RÉUSSI":currentTotal>170?"DÉPASSÉ":"POINTS"):"POINTS"}</small></div><div className="msrace-darts">{[0,1,2].map(i=><div key={i} style={state.currentThrow[i]?mssHitStyle(state.currentThrow[i]):undefined}><small>D{i+1}</small><b>{dartLabel(state.currentThrow[i])}</b></div>)}</div></div>
         {last&&<div className="msrace-topline"><small>DERNIÈRE · {players.find(p=>p.id===last.playerId)?.name}</small><small>{last.score}</small></div>}
         {!botTurn&&!preview&&<div className="msrace-tools msrace-method"><button aria-pressed={method==="keypad"} disabled={!!totalText} onClick={()=>setMethod("keypad")}>KEYPAD</button><button aria-pressed={method==="dartboard"} disabled={!!totalText} onClick={()=>setMethod("dartboard")}>CIBLE</button><button disabled={state.currentThrow.length>0} aria-pressed={method==="score"} onClick={()=>setMethod("score")}>SCORE</button></div>}
-        {preview?<div className="msrace-bot"><b>APERÇU · LECTURE SEULE</b><button onClick={history}>RETOUR HISTORIQUE</button></div>:botTurn?<div className="msrace-bot">{avatar(active,76)}<b>{active.name} joue…</b></div>:method==="score"?<div className="msrace-total"><div className="msrace-total-value">{totalText||"0"}</div><div className="msrace-total-grid">{[1,2,3,4,5,6,7,8,9,"C",0,"⌫"].map(k=><button key={k} onClick={()=>{setTotalError("");setTotalText(t=>k==="C"?"":k==="⌫"?t.slice(0,-1):(t+String(k)).replace(/^0+(?=\d)/,"").slice(0,3));}}>{k}</button>)}</div><button onClick={submitTotal} disabled={!totalText}>VALIDER</button>{totalError&&<small role="alert">{totalError}</small>}</div>:<ScoreInputHub key={active.id} preferredMethod={method} voiceControl={{supported:false}} currentThrow={state.currentThrow} multiplier={state.multiplier} onSimple={()=>setMultiplier(1)} onDouble={()=>setMultiplier(2)} onTriple={()=>setMultiplier(3)} onNumber={n=>changeDart({v:n,mult:n===0?1:state.multiplier})} onBull={()=>changeDart({v:25,mult:state.multiplier===2?2:1})} onDirectDart={changeDart} onSetVisitDarts={d=>{if(d.length<=3&&d.every(validDart))setState(s=>({...s,currentThrow:d,multiplier:1}));}} onCancel={()=>setState(s=>({...s,currentThrow:[],multiplier:1}))} onBackspace={undo} onValidate={validate} validateDisabled={state.currentThrow.length!==3} validateLabel="VALIDER" keypadSplitBull allowVisitScore={false} hidePreview hideTotal fitToParent fitMinScale={.35} compact/>}
+        {preview?<div className="msrace-bot"><b>APERÇU · LECTURE SEULE</b><button onClick={history}>RETOUR HISTORIQUE</button></div>:botTurn?<div className="msrace-bot">{avatar(active,76)}<b>{active.name} joue…</b></div>:method==="score"?<div className="msrace-total"><div className="msrace-total-value">{totalText||"0"}</div><div className="msrace-total-grid">{[1,2,3,4,5,6,7,8,9,"C",0,"⌫"].map(k=><button key={k} onClick={()=>{setTotalError("");setTotalText(t=>k==="C"?"":k==="⌫"?t.slice(0,-1):(t+String(k)).replace(/^0+(?=\d)/,"").slice(0,3));}}>{k}</button>)}</div><button onClick={submitTotal} disabled={!totalText}>VALIDER</button>{totalError&&<small role="alert">{totalError}</small>}</div>:<ScoreInputHub key={active.id} preferredMethod={method} voiceControl={{supported:false}} currentThrow={state.currentThrow} multiplier={state.multiplier} onSimple={()=>setMultiplier(1)} onDouble={()=>setMultiplier(2)} onTriple={()=>setMultiplier(3)} onNumber={n=>changeDart({v:n,mult:n===0?1:state.multiplier})} onBull={()=>changeDart({v:25,mult:state.multiplier===2?2:1})} onDirectDart={changeDart} onSetVisitDarts={d=>{if(!preview&&!botTurn&&!result.finished&&beforeDeadline()&&d.length<=3&&d.every(validDart))setState(s=>({...s,currentThrow:d,multiplier:1}));}} onCancel={()=>setState(s=>({...s,currentThrow:[],multiplier:1}))} onBackspace={undo} onValidate={validate} validateDisabled={state.currentThrow.length!==3} validateLabel="VALIDER" keypadSplitBull allowVisitScore={false} hidePreview hideTotal fitToParent fitMinScale={.35} compact/>}
         {!preview&&<button className="msrace-undo" disabled={!totalText&&!state.currentThrow.length&&(expiryVisit!==undefined||!state.visits.some(v=>!players.find(p=>p.id===v.playerId)?.isBot))} onClick={undo}>↶ ANNULER DERNIÈRE SAISIE</button>}
       </section>
     </main>}

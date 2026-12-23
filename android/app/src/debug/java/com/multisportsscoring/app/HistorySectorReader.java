@@ -67,16 +67,22 @@ final class HistorySectorReader {
                     // A coordinate mismatch is never corrected by guessing offsets.
                     if(wrapped.getWidth()!=window.width()||wrapped.getHeight()!=window.height()||wrapped.getWidth()>3000||wrapped.getHeight()>4000){reason="Dimensions de fenêtre non concordantes.";return;}
                     full=wrapped.copy(Bitmap.Config.ARGB_8888,false);if(full==null)return;
-                    int w=full.getWidth(),h=full.getHeight();int[] data=new int[w*h];full.getPixels(data,0,w,0,0,w,h);
-                    SectorChartMath.Box box=SectorChartMath.findChart(w,h,data,new SectorChartMath.Box(region.left-window.left,region.top-window.top,region.right-window.left,region.bottom-window.top));
+                    // Only allocate pixels for the verified graph region, not the entire display.
+                    int left=Math.max(0,region.left-window.left),top=Math.max(0,region.top-window.top);
+                    int right=Math.min(full.getWidth(),region.right-window.left),bottom=Math.min(full.getHeight(),region.bottom-window.top);
+                    int w=right-left,h=bottom-top;
+                    if(w<=0||h<=0||(long)w*h>3_000_000L){reason="Zone graphique trop grande.";return;}
+                    int[] data=new int[w*h];full.getPixels(data,0,w,left,top,w,h);
+                    SectorChartMath.Box local=SectorChartMath.findChart(w,h,data,new SectorChartMath.Box(0,0,w,h));
+                    SectorChartMath.Box box=local==null?null:new SectorChartMath.Box(local.left+left,local.top+top,local.right+left,local.bottom+top);
                     if(box==null){reason="Graphique non visible en entier.";return;}
                     // In a horizontal sweep the graph must not move vertically or change size.
                     if(chartBox!=null&&(Math.abs(chartBox.top-box.top)>8||Math.abs(chartBox.bottom-box.bottom)>8||Math.abs(chartBox.left-box.left)>8||Math.abs(chartBox.right-box.right)>8)){reason="Position du graphique modifiée.";return;}
                     chartBox=box;
                     Bitmap crop=Bitmap.createBitmap(full,box.left,box.top,box.width(),box.height());
-                    if(crop==full)full=null;
+                    if(crop==full)full=null;else{full.recycle();full=null;}
                     processing=crop;read(crop);
-                }catch(Exception ignored){}finally{if(full!=null)full.recycle();if(wrapped!=null)wrapped.recycle();hardware.close();if(processing==null&&!closed)finish();}
+                }catch(OutOfMemoryError e){reason="Mémoire graphique insuffisante ; statistiques conservées.";}catch(Exception ignored){}finally{if(full!=null)full.recycle();if(wrapped!=null)wrapped.recycle();hardware.close();if(processing==null&&!closed)finish();}
             }
             @Override public void onFailure(int errorCode){reason="Capture de fenêtre indisponible ("+errorCode+").";finish();}
         });}catch(Exception e){finish();}
@@ -87,7 +93,7 @@ final class HistorySectorReader {
             try{if(ready()&&task.isSuccessful()&&task.getResult()!=null){List<SectorChartMath.Token> tokens=new ArrayList<>();
                 for(Text.TextBlock block:task.getResult().getTextBlocks())for(Text.Line line:block.getLines())for(Text.Element element:line.getElements()){Rect b=element.getBoundingBox();if(b!=null)tokens.add(new SectorChartMath.Token(element.getText(),b.left,b.top,b.right,b.bottom));}
                 int w=crop.getWidth(),h=crop.getHeight();int[] data=new int[w*h];crop.getPixels(data,0,w,0,0,w,h);result=SectorChartMath.read(w,h,data,tokens);}}
-            catch(Exception ignored){}finally{processing=null;crop.recycle();}
+            catch(OutOfMemoryError e){reason="Mémoire graphique insuffisante ; statistiques conservées.";finish();}catch(Exception ignored){}finally{processing=null;crop.recycle();}
             if(closed)return;if(result==null){reason="Graduations non reconnues.";if(++readFailures<=1&&ready()){handler.postDelayed(()->capture(),450);return;}readFailures=0;if(readAny&&ready()&&(!right?leftMoves<MAX_LEFT:rightMoves<MAX_RIGHT)){move(right);return;}finish();return;}readFailures=0;reason="";readAny=true;
             for(Map.Entry<String,Integer> e:result.hits.entrySet()){String k=e.getKey();if(conflicts.contains(k))continue;Integer old=hits.get(k);if(old!=null&&!old.equals(e.getValue())){hits.remove(k);conflicts.add(k);}else hits.put(k,e.getValue());}
             if(hits.size()>=63){finish();return;}
@@ -95,7 +101,7 @@ final class HistorySectorReader {
             if(!right&&(stalls>=2||leftMoves>=MAX_LEFT)){right=true;stalls=0;previous="";}
             if(right&&(stalls>=2||rightMoves>=MAX_RIGHT)){finish();return;}
             move(right);
-        });}catch(Exception e){processing=null;crop.recycle();finish();}
+        });}catch(OutOfMemoryError e){processing=null;crop.recycle();reason="Mémoire graphique insuffisante ; statistiques conservées.";finish();}catch(Exception e){processing=null;crop.recycle();finish();}
     }
     private void move(boolean toRight){
         if(!ready()||chartBox==null){finish();return;}

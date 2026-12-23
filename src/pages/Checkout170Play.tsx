@@ -15,25 +15,27 @@ import {checkoutOptions,emptyCheckout,deriveCheckout,evaluateCheckout,pushChecko
 import {RacePremiumTeams,RacePremiumHero,RacePremiumDock,RacePremiumRoster,RacePremiumMetrics,RacePremiumPlayers,RacePremiumDialog,type RaceDockAction} from "../components/gameplay/ScoreRacePremium";
 import "./ScoreRacePlay.css";
 import "./Checkout170Play.css";
+import Checkout170Sheet from "../components/gameplay/Checkout170Sheet";
+import {enqueueRaceSave} from "../lib/scoreRace/presentation";
 
 const ruleText="Descendre de 170 à 0 en Double Out. Chaque joueur joue à tour de rôle dans l’ordre de la bulle. Le premier à fermer le nombre de 170 demandé gagne. Après une fermeture, selon le réglage, les fléchettes restantes servent au prochain 170 ou la volée s’arrête.";
 const newId=()=>globalThis.crypto?.randomUUID?.()||"checkout170-"+Date.now()+"-"+Math.random().toString(36).slice(2);
 export function checkout170Config(params:any){
  const rec=params?.rec||params?.record;
- return params?.config||rec?.resume?.config||rec?.decoded?.config||rec?.payload?.config||{};
+ return params?.config||rec?.resume?.config||rec?.resume?.livePayload?.config||rec?.decoded?.config||rec?.payload?.config||{};
 }
 function setup(params:any){
  const rec=params?.rec||params?.record,raw=checkout170Config(params);
  const snap=params?.snapshot||rec?.resume?.state||rec?.resume?.livePayload?.stateSnapshot||rec?.decoded?.stateSnapshot||rec?.payload?.stateSnapshot;
  const source=snap?.players||params?.players||raw.players;
  const quick=raw.quickParty===true||raw.partyMode==="quick";
- let players:RacePlayer[]=Array.isArray(source)?source.filter(p=>p&&p.id!=null).map(p=>({...p,id:String(p.id),name:String(p.name||"Joueur"),isBot:!!p.isBot,profileId:quick||p.isBot?null:p.profileId??String(p.id),isTemporary:quick})): [];
+ let players:RacePlayer[]=Array.isArray(source)?source.filter(p=>p&&p.id!=null&&String(p.id).trim()!=="").map(p=>({...p,id:String(p.id),name:String(p.name||"Joueur"),isBot:!!p.isBot,profileId:quick||p.isBot?null:p.profileId??String(p.id),isTemporary:quick,temporaryPlayerId:quick?String(p.id):undefined})): [];
  const rules=checkoutOptions({...raw.checkout170,teamsEnabled:raw.teamsEnabled===true||raw.checkout170?.teamsEnabled===true});
  const state:CheckoutState=snap?.raceState||emptyCheckout();
  if(rules.teamsEnabled&&validRaceTeams(players,true))players=raceTurnIndices(players,true).map(i=>players[i]!);
  const structurallyValid=validRaceTeams(players,rules.teamsEnabled)&&players.length>=2&&players.length<=4&&new Set(players.map(p=>p.id)).size===players.length&&(raw.competition||players.some(p=>!p.isBot))&&
  Array.isArray(state.visits)&&Array.isArray(state.currentThrow)&&state.currentThrow.length<=3&&state.currentThrow.every(validDart)&&[1,2,3].includes(state.multiplier)&&
- (!snap||snap.variant170==="checkout"&&!!snap.raceState)&&(!params?.resumeId||!!snap);
+ (!snap||snap.variant170==="checkout"&&!!snap.raceState)&&(!(params?.resumeId||params?.preview||rec?.id||rec?.matchId)||!!snap);
  const d=structurallyValid?deriveCheckout(players,rules,state.visits):null;
  const valid=!!d&&d.consumed===state.visits.length&&(d.finished?state.currentThrow.length===0:evaluateCheckout(d.progressByPlayer[d.playerIdx]!,state.currentThrow,rules).used===state.currentThrow.length);
  return {raw,players,rules,state,valid,quick,id:String(params?.competitionRecordId||params?.resumeId||rec?.id||snap?.matchId||newId()),startedAt:Number(snap?.startedAt||rec?.createdAt||Date.now()),updatedAt:Number(rec?.updatedAt||0)};
@@ -51,6 +53,7 @@ export default function Checkout170Play({setTab,params}:{setTab:(route:string,pa
  const [panel,setPanel]=React.useState<"table"|"stats"|"ranking"|"log"|"rules"|"players"|null>(null);
  const [tableView,setTableView]=React.useState<"individual"|"all">("individual");
  const [attempt,setAttempt]=React.useState<number|null>(null);
+ const [continuous,setContinuous]=React.useState(false);
  const [status,setStatus]=React.useState<"saving"|"saved"|"error">("saving");
  const [retry,setRetry]=React.useState(0);
  const saveQueue=React.useRef<Promise<unknown>>(Promise.resolve()),revision=React.useRef(0),lastClock=React.useRef(start.updatedAt);
@@ -61,8 +64,6 @@ export default function Checkout170Play({setTab,params}:{setTab:(route:string,pa
  const selected=focus??(result.finished?Math.max(0,players.findIndex(p=>p.id===result.winnerId)):result.playerIdx),selectedStat=result.stats[selected],selectedProgress=result.progressByPlayer[selected],selectedPlayer=players[selected];
  const selectedTrial=(selected===result.playerIdx||rules.teamsEnabled&&selectedPlayer?.teamId===active?.teamId)&&!result.finished?trial:null;
  const displayAttempt=attempt??Math.min(rules.target,(selectedTrial?.closed??selectedProgress?.closed??0)+1);
- const sheetRef=React.useRef<HTMLDivElement>(null);
- React.useEffect(()=>{const el=sheetRef.current;if(el)el.scrollTop=el.scrollHeight;},[panel,tableView,selected,displayAttempt,state.visits.length,state.currentThrow.length]);
  React.useEffect(()=>{if(focus===null)setAttempt(null);},[result.playerIdx,focus]);
  const timerSec=[30,45,60,90].includes(raw.turnTimerSec)?Number(raw.turnTimerSec):0;
  const [remaining,setRemaining]=React.useState(timerSec);
@@ -100,14 +101,14 @@ export default function Checkout170Play({setTab,params}:{setTab:(route:string,pa
   const rec:any={...(competition?{competition,tournamentId:competition.tournamentId,tournamentMatchId:competition.matchId}:{}),id:match.id,matchId:match.id,kind:"game_170",mode:"game_170",sport:"darts",status:gameStatus,...flags,createdAt:match.startedAt,updatedAt:now,players,winnerId,game:{mode:"game_170",variant170:"checkout",checkout170:rules,...flags},summary,
   payload:{...(competition?{competition,tournamentId:competition.tournamentId,tournamentMatchId:competition.matchId}:{}),mode:"game_170",variantId:"170",variant170:"checkout",sport:"darts",status:gameStatus,...flags,config,players,quickPlayers:quick?players:undefined,startedAt:match.startedAt,scores,visitHistory,summary,stateSnapshot:snapshot,result:result.finished?{winnerId,winnerName,winnerIds:result.winnerIds,draw:false}:undefined},
   ...(!result.finished?{resume:{route:"game_170_play",mode:"game_170",config,state:snapshot,livePayload:{config,stateSnapshot:snapshot}}}:{})};
-  saveQueue.current=saveQueue.current.catch(()=>{}).then(()=>History.upsert(rec));
+  saveQueue.current=enqueueRaceSave(saveQueue.current,()=>History.upsert(rec));
   void saveQueue.current.then(()=>{if(revision.current===version){setStatus("saved");if(competition&&result.finished)params?.onCompetitionFinish?.(rec);}},()=>{if(revision.current===version)setStatus("error");});
  },[state,result,match,players,rules,valid,preview,quick,raw,method,retry]);
  const history=()=>{if(competition){setTab("tournament_view",{id:competition.tournamentId});return;}if(quick)try{sessionStorage.setItem("mss:history:open-quick","1");}catch{}setTab("history");};
- const back=()=>competition||preview||params?.resumeId?history():setTab("game_170_config",{launchMode:quick?"quick":"arcade"});
+ const back=()=>competition||preview||params?.resumeId?history():setTab("game_170_config",{launchMode:quick?"quick":"arcade",config:{...raw,checkout170:rules,inputMethod:method}});
  const replay=()=>{setMatch({id:newId(),startedAt:Date.now()});setState(emptyCheckout());setFocus(null);setAttempt(null);setPanel(null);};
  if(!valid||!active||!trial||!selectedStat||!selectedPlayer)return <div className="page"><PageHeader title="170" tickerSrc={spec.tickerSrc} left={<BackDot onClick={back}/>}/><p>Configuration ou sauvegarde incompatible. Aucune partie modifiée.</p><button onClick={back}>RETOUR</button></div>;
- const segments=[...selectedProgress!.segments,...(selectedTrial?.segments||[])].filter(s=>s.attempt===displayAttempt);
+ const segments=[...selectedProgress!.segments,...(selectedTrial?.segments||[]).map(s=>({...s,playerId:active.id}))];
  const avatar=(p:RacePlayer,size:number)=><ProfileAvatar profile={p} size={size} showStars={false} ringColor={accent}/>;
  const liveStats=(i:number)=>(i===result.playerIdx||rules.teamsEnabled&&players[i]?.teamId===active?.teamId)&&!result.finished?trial!:result.progressByPlayer[i]!;
  
@@ -138,7 +139,7 @@ export default function Checkout170Play({setTab,params}:{setTab:(route:string,pa
    <section className="race-premium-side">
     <RacePremiumHero player={active} accent={accent} score={trial.remaining} unit="RESTE À FERMER" objective={trial.closed+"/"+rules.target} detail="170 FERMÉS · DOUBLE OUT" meta={"170 N° "+Math.min(rules.target,trial.closed+1)} progress={100*trial.closed/rules.target} darts={state.currentThrow} status={liveStatus} onObjective={()=>open("rules")}/>
     {toolbar}
-        {rules.teamsEnabled?<RacePremiumTeams players={players} active={result.playerIdx} values={rosterValues} onSelect={()=>open("table")}/>:<RacePremiumRoster players={players} active={result.playerIdx} accent={accent} values={rosterValues} onSelect={i=>inspect(i,"table")}/>}
+        {rules.teamsEnabled?<RacePremiumTeams players={players} active={result.playerIdx} values={rosterValues} onSelect={i=>inspect(i,"table")}/>:<RacePremiumRoster players={players} active={result.playerIdx} accent={accent} values={rosterValues} onSelect={i=>inspect(i,"table")}/>}
     <RacePremiumMetrics onOpen={()=>open("stats")} values={[{label:"MOY. 3D",value:avg(activeStat!)},{label:"BEST",value:activeStat!.bestVisit},{label:"170 FERMÉS",value:trial.closed+"/"+rules.target}]}/>
    </section>
    <section className="msrace-card race-premium-input">
@@ -160,13 +161,9 @@ export default function Checkout170Play({setTab,params}:{setTab:(route:string,pa
     </tbody></table></div>:<>
      <div className="race-premium-tabs">{players.map((p,i)=><button key={p.id} aria-pressed={i===selected} onClick={()=>{setFocus(i);setAttempt(null);}}>{p.name}</button>)}</div>
      <div className="msrace-active">{avatar(selectedPlayer,45)}<b>{selectedPlayer.name}</b><strong>{selectedTrial?.remaining??selectedProgress!.remaining}</strong></div>
-     <div className="ms170-tabs">{Array.from({length:rules.target},(_,i)=><button key={i} aria-pressed={displayAttempt===i+1} className={i<(selectedTrial?.closed??selectedProgress!.closed)?"closed":""} onClick={()=>setAttempt(i+1)}>{i+1}{i<(selectedTrial?.closed??selectedProgress!.closed)?" ✓":""}</button>)}</div>
-     <div ref={sheetRef} className="ms170-sheet" key={selectedPlayer.id+":"+displayAttempt}>
-      <div className="ms170-line"><small>VOLÉE / POINTS</small><small>RESTE</small></div>
-      <div className="ms170-line start"><span>DÉPART</span><strong>170</strong></div>
-      {segments.map((seg,i)=><div className={"ms170-line"+(seg.closed?" closed":seg.bust?" bust":"")} key={i}><span>{seg.bust?"BUST":seg.points}<small>{rules.teamsEnabled&&seg.playerId?players.find(p=>p.id===seg.playerId)?.name+" · ":""}{seg.darts.map(dartLabel).join(" · ")}</small></span><strong>{seg.after}</strong></div>)}
-      {segments.some(s=>s.closed)?<div className="ms170-closed">✓ 170 FERMÉ · DO</div>:displayAttempt>(selectedTrial?.closed??selectedProgress!.closed)+1?<small>Pas encore commencé</small>:null}
-     </div>
+     <div className="msrace-tools"><button aria-pressed={!continuous} onClick={()=>setContinuous(false)}>PAR 170</button><button aria-pressed={continuous} onClick={()=>setContinuous(true)}>TRAME CONTINUE</button></div>
+     {!continuous&&<div className="ms170-tabs">{Array.from({length:rules.target},(_,i)=><button key={i} aria-pressed={displayAttempt===i+1} className={i<(selectedTrial?.closed??selectedProgress!.closed)?"closed":""} onClick={()=>setAttempt(i+1)}>{i+1}{i<(selectedTrial?.closed??selectedProgress!.closed)?" ✓":""}</button>)}</div>}
+     <Checkout170Sheet key={selectedPlayer.id} segments={segments} target={rules.target} closed={selectedTrial?.closed??selectedProgress!.closed} attempt={continuous?null:displayAttempt} showNames={rules.teamsEnabled} playerNames={Object.fromEntries(players.map(p=>[p.id,p.name]))}/>
      <div className="msrace-topline"><small>MOY. 3D {avg(selectedStat)}</small><small>{selectedStat.darts} DARTS VALIDÉS</small></div>
     </>}
    </>:panel==="stats"?<>

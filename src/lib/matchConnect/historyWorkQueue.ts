@@ -19,3 +19,9 @@ export function pendingHistoryReview(matches:HistoryMatch[],archive:HistoryMatch
 export function historyReviewDisposition(native:boolean,resumable:boolean,remaining:number):'review'|'resume'|'close'|'archive'{
  return remaining>0?'review':!native?'archive':resumable?'resume':'close';
 }
+
+/** A stale review must never close a newer Android session (including a resumed session).
+ * Earlier H8 drivers have no token; running still blocks their automatic close. */
+export function historyReviewSessionChanged(expected:string|undefined,current:{sessionToken?:string;running?:boolean}|null|undefined){
+ return !!current?.running||!!expected&&current?.sessionToken!==expected;
+}

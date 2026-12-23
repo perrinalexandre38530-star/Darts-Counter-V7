@@ -116,3 +116,19 @@
 .race-team-score{display:grid;text-align:right;gap:1px;min-width:0}
 .race-team-score>strong{font-size:clamp(22px,4vw,36px);line-height:1;color:var(--team-color)}
 .race-team-score>small{font-size:9px;font-weight:800;white-space:normal;color:var(--team-color)}
+
+/* P5 — scoreboard sets/legs follows the X01 gold + cyan convention. */
+.race-series-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;flex-shrink:0}
+.race-series-board>div{display:grid;gap:3px;justify-items:center;min-width:0;border:1px solid #ffffff24;background:#101826;border-radius:10px;padding:5px 2px}
+.race-series-board>div.is-active{border-color:var(--race-accent)}
+.race-series-board>div>small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}
+.race-series-board .msrace-series-score{justify-content:center;gap:5px;font-size:11px}
+.race-premium-teams>button:focus-visible{outline:2px solid var(--team-color)}
+/* Scope the compact sizing to score-race only; keep SHOVE and JDC intact. */
+@media(orientation:portrait) and (max-height:740px){
+ .race-premium-root .race-premium-layout{grid-template-rows:minmax(0,auto) minmax(200px,1fr)}
+ .race-premium-root .race-premium-side{max-height:48dvh}
+ .race-premium-root .race-premium-teams>button{padding:4px}
+ .race-premium-root .race-team-members>span>div{max-width:30px;max-height:30px}
+ .race-premium-root .race-team-score>strong{font-size:23px}
+}

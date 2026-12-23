@@ -11,3 +11,11 @@
 .ms170-active-rest{display:flex;align-items:center;justify-content:space-between;gap:6px}.ms170-active-rest strong{color:var(--race-accent);font-size:clamp(26px,5vh,46px);line-height:1}.ms170-active-rest span{font-size:11px;font-weight:900;color:#c5d0df;text-align:right}.ms170-input>[data-mss-score-input-hub]{flex:1;min-height:0;overflow:hidden;height:auto!important}.ms170-winner{color:var(--race-accent);font-weight:900;text-align:center}
 @media(orientation:portrait){.ms170-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(100px,.65fr) minmax(0,1.35fr);gap:4px}.ms170-roster{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}.ms170-roster button{padding:3px}.ms170-roster button strong{font-size:22px}.ms170-line{padding:3px 6px}.ms170-line strong{font-size:16px}.ms170-input .msrace-darts>div{padding:2px}.ms170-input .msrace-darts b{font-size:12px}}
 @media(orientation:landscape) and (max-height:550px){.ms170-layout{gap:4px}.ms170-roster button{padding:3px}.ms170-active-rest strong{font-size:25px}.ms170-input .msrace-darts>div{padding:2px}.ms170-line{padding:3px 5px}}
+
+/* P5 — one vertical sheet for both live play and history. */
+.race-checkout-sheet{min-height:110px;gap:6px;max-height:52dvh}
+.race-checkout-columns{position:sticky;top:0;z-index:1;background:#111b2b}
+.race-checkout-group{display:grid;gap:2px;min-width:0}
+.race-checkout-divider{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:7px;border-top:1px solid var(--race-accent);background:color-mix(in srgb,var(--race-accent) 11%,#111b2b);color:var(--race-accent);font-size:12px}
+.race-checkout-divider small{color:#69e5a5!important}
+.race-checkout-empty{padding:10px;text-align:center}
