@@ -21,6 +21,6 @@ const N=(p,t='',children=[])=>{const n={tagName:'node',children,parentElement:nu
 const own=N(unknown,'',[N(unknown,'Visible match'),N('com.android.systemui','private notification'),N(unknown,'0–1')]);const nodes=[own,...own.children];
 globalThis.DOMParser=class{parseFromString(){return {documentElement:{tagName:'hierarchy'},querySelector:()=>null,querySelectorAll:()=>nodes};}};
 const xml=sampleXml('<hierarchy/>','history');assert.equal(xml.package,unknown);assert.deepEqual(xml.groups,[['Visible match','0–1']]);assert.throws(()=>sampleXml('<!DOCTYPE foo>','history'));
-const panel=read('src/components/matchConnect/HistoryBridgePanel.tsx','utf8');assert(panel.includes("{section==='tools'&&<><details><summary>Tester une autre application"));assert(panel.includes('parseInstalledHistoryBundle(s.bundle)'));
+const panel=read('src/components/matchConnect/HistoryBridgePanel.tsx','utf8');assert(panel.includes("{section==='tools'&&<>"));assert(panel.includes("<details><summary>Tester une autre application"));assert(panel.includes('parseInstalledHistoryBundle(s.bundle)'));
 const lab=read('src/components/matchConnect/HistoryAdapterSamplePanel.tsx','utf8');assert(!/fetch\(|saveBridgeHistory|localStorage|native\.start/.test(lab));assert(lab.includes('if(!agree)return'));
 console.log('H11 OK — verified adapter dispatch, known XML replay, unknown and diagnostic refusal, source isolation, limits, local-only diagnostic, image signature and consent; DOM/UI fixtures.');

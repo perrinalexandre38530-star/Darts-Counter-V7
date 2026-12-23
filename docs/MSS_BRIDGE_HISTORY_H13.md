@@ -1,0 +1,18 @@
+# H13 — contrôle réel et déduplication du compte
+
+Référence : Darts-Counter-V7(7).zip. H12 est présent (protocole H8, patch H12, retour en haut, protection de session et test H12). Aucun changement Java, serveur, schéma cloud/IndexedDB ou History V4.
+
+## Correctif
+Le scan des nouveautés et la revue Android utilisent désormais le même référentiel : projection des partitions locales du compte connecté, ou archive exacte du profil hors ligne. Une partie déjà complète ailleurs n'est plus proposée comme nouvelle. Avant d'enregistrer un lot, une seconde lecture réduit les doublons créés depuis la revue. Les enrichissements conservent les valeurs déjà acceptées ; les compteurs d'ajout/enrichissement sont calculés sur la projection du compte et non sur les copies physiques. Les imports manuels JSON/XML restent rattachés à l'archive explicitement choisie. Le stockage reste additif et des copies d'enrichissement entre partitions peuvent toujours exister ; les vues les dédupliquent. Aucun historique natif n'est réécrit.
+
+## Essai réel conseillé — sans effacer tes données
+1. Sur le pilote H12, ouvre Match Connect → Fichiers (icône dossier) → Contrôle avant / après (H13), puis Point de départ. Le point de départ existe en mémoire tant que ce panneau Match Connect reste monté (il ne survit pas à une fermeture/recréation de l'écran).
+2. Dans Applications, choisir Express et limiter à 1 ou 10 parties. Si toutes sont déjà connues, le résultat attendu est zéro nouvelle partie, pas une seconde copie. Valider uniquement les vraies nouveautés.
+3. Revenir au contrôle H13, appuyer Contrôler maintenant. Vérifier : aucune partie disparue ; nouveaux matchs = ceux effectivement enregistrés.
+4. Dans Parties, sélectionner un match incomplet, Statistiques, et valider le rapport. Refaire le contrôle : le compte de parties doit rester identique ; la couverture des stats peut progresser. Si Android ne trouve pas le match, vérifier le nombre de cibles restant dans Applications.
+5. Dans Joueurs, associer le nom source à un profil MSS existant. Vérifier Stats externes du profil actif puis Bilan X01 combiné. Le premier reflète les rapports liés ; le second applique également le filtre et la détection prudente de doublons natifs. Le diagnostic H13 contrôle la projection externe, pas les agrégats natifs ni le rendu de ces écrans.
+6. Si le scan reste long, tester une pause volontaire, utiliser le téléphone, revenir à MSS et reprendre. Le défilement dans la source ne peut pas continuer pendant l'utilisation d'une autre application. Comparer les totaux ; les cartes connues peuvent être traversées sans rouvrir leurs rapports.
+7. Exporter le diagnostic H13 et le transmettre si nécessaire. Le rapport contient les compteurs, états du pilote, écarts de couverture, identités ajoutées/disparues sous forme de nombres, et le temps écoulé entre contrôles (pas la durée CPU du scan). Aucun nom, ID, détail individuel, image, contenu brut du journal ni jeton de session. Le contrôle n'écrit pas dans les archives et ne déclenche pas la synchro. Un état indisponible est signalé, pas interprété comme zéro. L'export est un diagnostic non importable.
+
+## Vérification
+11 suites Node 24 (H1, H2, H6.3, H6.4, H6.5/H7, H8, H9, H10, H11, H12, H13) réussies. H13 teste 47 parties synthétiques réparties sur deux partitions, une copie, enrichissement sans écrasement, comparaison exacte sur les IDs conservés seulement en mémoire, invalidité et anonymisation. L'intégration UI est vérifiée statiquement. Pas de node_modules, SDK Android ni téléphone connecté dans l'environnement : build complet, persistance réelle, performances et affichage réel à confirmer. Les autres applications ne sont pas encore activées sans exemples réels.

@@ -32,7 +32,7 @@ public class HistoryBridgeService extends AccessibilityService {
     static final String SOURCE="com.gamelikeapps.dartsAssistant";
     private static volatile HistoryBridgeService instance;
     static final String REVISION="H8"; // Checkpoint / JS protocol retained.
-    static final String PATCH="H12";
+    static final String PATCH="H16";
     private static final int SOFT_CHECKPOINT_BYTES=8_000_000, MAX_DETAIL_BYTES=250_000, MAX_REWIND_STEPS=2500;
     static final int MAX_MATCHES=100, MAX_SUMMARIES=2000, MAX_BYTES=12_000_000;
     private static final long LIMIT_MS=900000L;
@@ -51,7 +51,9 @@ public class HistoryBridgeService extends AccessibilityService {
     private String rewindScreen="",sessionToken="";
     private long rewindAt=0;
     private String scope="",phase="idle",message="Prêt",lastScreen="",diagnostic="Aucune lecture.";
-    private long started, actionAt;
+    private long started, actionAt, scanSpentMs=0;
+    private int scanRuns=0;
+    private boolean scanTimingComplete=true;
     private int retries=0,pages=0,scrolls=0,headerBacks=0,stalledScrolls=0;
     private JSONArray chosen,detailPages;
     private boolean collectSectors=false,sectorSection=false;
@@ -82,8 +84,14 @@ public class HistoryBridgeService extends AccessibilityService {
     private JSONObject bundle()throws Exception{
         JSONObject b=new JSONObject();b.put("schema","mss.history.bridge.v1");b.put("package",SOURCE);JSONArray list=new JSONArray();for(JSONArray a:history.values())list.put(a);b.put("history",list);b.put("details",details);return b;
     }
+    /** Monotonic active duration: no idle time between paused attempts. The
+     * saved checkpoint is a lower bound after process death or an old driver. */
+    private long activeScanMs(){return scanSpentMs+(running?Math.max(0,SystemClock.elapsedRealtime()-started):0);}
+    private void putMetrics(JSONObject obj)throws Exception{
+        obj.put("scanActiveMs",activeScanMs());obj.put("scanRuns",scanRuns);obj.put("scanTimingComplete",scanTimingComplete);obj.put("scanMode",quick?"express":collectSectors?"impacts":"stats");obj.put("scanLimit",summaryLimit);obj.put("knownSkipped",knownSkipped);obj.put("scanScrolls",scrolls);obj.put("rewindSteps",rewindSteps);
+    }
     private void checkpoint()throws Exception{
-        JSONObject obj=new JSONObject();obj.put("bundle",bundle());obj.put("sessionToken",sessionToken);obj.put("failures",failures);obj.put("resumable",running||resumable);obj.put("quick",quick);obj.put("sectors",collectSectors);obj.put("limit",summaryLimit);JSONArray selected=new JSONArray();for(String key:targets)selected.put(new JSONArray(key));obj.put("targets",selected);JSONArray rejectedCards=new JSONArray();for(String key:rejected)rejectedCards.put(new JSONArray(key));obj.put("rejectedCards",rejectedCards);obj.put("sectorCount",sectorReadCount);obj.put("message",message);obj.put("diagnostic",diagnostic);
+        JSONObject obj=new JSONObject();obj.put("bundle",bundle());obj.put("sessionToken",sessionToken);obj.put("failures",failures);obj.put("resumable",running||resumable);obj.put("quick",quick);obj.put("sectors",collectSectors);obj.put("limit",summaryLimit);JSONArray selected=new JSONArray();for(String key:targets)selected.put(new JSONArray(key));obj.put("targets",selected);JSONArray rejectedCards=new JSONArray();for(String key:rejected)rejectedCards.put(new JSONArray(key));obj.put("rejectedCards",rejectedCards);obj.put("sectorCount",sectorReadCount);obj.put("message",message);obj.put("diagnostic",diagnostic);putMetrics(obj);obj.put("runningAtCheckpoint",running);
         byte[] raw=obj.toString().getBytes(StandardCharsets.UTF_8);if(raw.length>MAX_BYTES)throw new IllegalStateException("checkpoint too large");
         AtomicFile f=file(this,scope);FileOutputStream stream=f.startWrite();try{stream.write(raw);f.finishWrite(stream);pending=true;checkpointBytes=raw.length;}catch(Exception e){f.failWrite(stream);throw e;}
     }
@@ -97,6 +105,11 @@ public class HistoryBridgeService extends AccessibilityService {
         if(resume&&previous==null)throw new IllegalStateException("Pas de session à reprendre.");
         reset();sessionToken=java.util.UUID.randomUUID().toString();needsRewind=true;rewindPending=false;rewindSteps=rewindStalls=checkpointBytes=0;rewindScreen="";scope=owner;quick=fast;collectSectors=!fast&&sectors&&Build.VERSION.SDK_INT>=34;resumable=false;
         summaryLimit=limit==1||limit==10||limit==25?limit:0;
+        scanSpentMs=0;scanRuns=1;scanTimingComplete=true;
+        if(previous!=null){
+            scanSpentMs=Math.max(0,previous.optLong("scanActiveMs",0));scanRuns=Math.max(0,previous.optInt("scanRuns",0))+1;
+            scanTimingComplete=previous.has("scanActiveMs")&&previous.optBoolean("scanTimingComplete",false)&&!previous.optBoolean("runningAtCheckpoint",true);
+        }
         if(previous!=null){quick=previous.optBoolean("quick");collectSectors=previous.optBoolean("sectors")&&Build.VERSION.SDK_INT>=34;summaryLimit=previous.optInt("limit");selected=previous.optJSONArray("targets");}
         if(selected!=null){if(selected.length()>100)throw new IllegalArgumentException("100 parties maximum.");for(int i=0;i<selected.length();i++){JSONArray a=selected.optJSONArray(i);if(!card(a))throw new IllegalArgumentException("Carte invalide.");targets.add(a.toString());}}
         if(!targets.isEmpty()){quick=false;summaryLimit=0;}
@@ -115,12 +128,14 @@ public class HistoryBridgeService extends AccessibilityService {
         try{checkpoint();}catch(Exception e){running=false;throw e;}schedule(400);
     }
     void pause(String why){if(running){resumable=true;stop(why);}}
-    void stop(String why){if(!running)return;running=false;h.removeCallbacks(tick);if(sectorReader!=null){sectorReader.cancel();sectorReader=null;}if(!resumable&&phase.equals("detail")&&chosen!=null&&detailPages!=null&&pages>0&&details.length()<MAX_MATCHES&&!attempted.contains(chosen.toString()))try{appendCurrentDetail();why+=" Rapport en cours conservé partiellement.";}catch(Exception ignored){}phase="stopped";message=why;chosen=null;detailPages=null;Log.i("MssHistoryBridge","Arrêt: "+why+" | "+diagnostic);try{checkpoint();}catch(Exception e){message+=" Dernière sauvegarde non actualisée.";Log.w("MssHistoryBridge","Checkpoint non actualisé.");}}
+    void stop(String why){if(!running)return;scanSpentMs=activeScanMs();running=false;h.removeCallbacks(tick);if(sectorReader!=null){sectorReader.cancel();sectorReader=null;}if(!resumable&&phase.equals("detail")&&chosen!=null&&detailPages!=null&&pages>0&&details.length()<MAX_MATCHES&&!attempted.contains(chosen.toString()))try{appendCurrentDetail();why+=" Rapport en cours conservé partiellement.";}catch(Exception ignored){}phase="stopped";message=why;chosen=null;detailPages=null;Log.i("MssHistoryBridge","Arrêt: "+why+" | "+diagnostic);try{checkpoint();}catch(Exception e){message+=" Dernière sauvegarde non actualisée.";Log.w("MssHistoryBridge","Checkpoint non actualisé.");}}
     void clear(String owner)throws Exception{if(running)throw new IllegalStateException("Arrête la session d’abord.");deleteCheckpoint(this,owner);if(owns(owner)){reset();pending=false;resumable=false;phase="idle";message="Brouillon effacé.";diagnostic="Aucune lecture.";}}
     static JSONObject snapshot(Context context,String owner,boolean includeBundle)throws Exception{
         HistoryBridgeService s=active();if(s!=null&&s.owns(owner))return s.currentSnapshot(includeBundle);
         JSONObject saved=readCheckpoint(context,owner);JSONObject out=new JSONObject();out.put("running",false);out.put("otherSession",s!=null&&s.running);out.put("pending",saved!=null);out.put("resumable",saved!=null&&saved.optBoolean("resumable"));
         if(saved==null)return out;out.put("sessionToken",saved.optString("sessionToken"));
+        for(String key:new String[]{"scanActiveMs","scanRuns","scanTimingComplete","scanMode","scanLimit","knownSkipped","scanScrolls","rewindSteps"})if(saved.has(key))out.put(key,saved.get(key));
+        if(saved.optBoolean("runningAtCheckpoint",false))out.put("scanTimingComplete",false);
         JSONObject b=saved.getJSONObject("bundle");JSONArray f=saved.optJSONArray("failures");out.put("count",b.getJSONArray("details").length());out.put("historyCount",b.getJSONArray("history").length());out.put("sectorCount",saved.optInt("sectorCount",0));out.put("failureCount",f==null?0:f.length());JSONArray selected=saved.optJSONArray("targets");out.put("targetCount",selected==null?0:selected.length());out.put("targetRemaining",missingTargets(selected,b.getJSONArray("details")));out.put("message","Brouillon conservé. "+saved.optString("message"));out.put("diagnostic",saved.optString("diagnostic"));if(includeBundle){out.put("bundle",b);out.put("failures",f==null?new JSONArray():f);}return out;
     }
     private static int missingTargets(JSONArray selected,JSONArray reports){
@@ -129,7 +144,7 @@ public class HistoryBridgeService extends AccessibilityService {
         int missing=0;for(int i=0;i<selected.length();i++){JSONArray c=selected.optJSONArray(i);if(c!=null&&!found.contains(c.toString()))missing++;}return missing;
     }
     private JSONArray selectedCards()throws Exception{JSONArray selected=new JSONArray();for(String key:targets)selected.put(new JSONArray(key));return selected;}
-    private JSONObject currentSnapshot(boolean includeBundle)throws Exception{JSONObject obj=new JSONObject();obj.put("running",running);obj.put("sessionToken",sessionToken);obj.put("message",message);obj.put("count",details.length());obj.put("diagnostic",diagnostic);obj.put("historyCount",history.size());obj.put("sectorCount",sectorReadCount);obj.put("failureCount",failures.length());obj.put("pending",pending);obj.put("resumable",resumable);obj.put("knownSkipped",knownSkipped);obj.put("targetCount",targets.size());obj.put("targetRemaining",missingTargets(selectedCards(),details));if(includeBundle&&pending){obj.put("bundle",bundle());obj.put("sessionToken",sessionToken);obj.put("failures",failures);obj.put("resumable",running||resumable);obj.put("quick",quick);obj.put("sectors",collectSectors);obj.put("limit",summaryLimit);JSONArray selected=new JSONArray();for(String key:targets)selected.put(new JSONArray(key));obj.put("targets",selected);}return obj;}
+    private JSONObject currentSnapshot(boolean includeBundle)throws Exception{JSONObject obj=new JSONObject();obj.put("running",running);obj.put("sessionToken",sessionToken);obj.put("message",message);obj.put("count",details.length());obj.put("diagnostic",diagnostic);obj.put("historyCount",history.size());obj.put("sectorCount",sectorReadCount);obj.put("failureCount",failures.length());obj.put("pending",pending);obj.put("resumable",resumable);obj.put("knownSkipped",knownSkipped);obj.put("targetCount",targets.size());obj.put("targetRemaining",missingTargets(selectedCards(),details));if(pending||running)putMetrics(obj);if(includeBundle&&pending){obj.put("bundle",bundle());obj.put("sessionToken",sessionToken);obj.put("failures",failures);obj.put("resumable",running||resumable);obj.put("quick",quick);obj.put("sectors",collectSectors);obj.put("limit",summaryLimit);JSONArray selected=new JSONArray();for(String key:targets)selected.put(new JSONArray(key));obj.put("targets",selected);}return obj;}
     private void schedule(long ms){h.removeCallbacks(tick);if(running)h.postDelayed(tick,ms);}
     private static String text(AccessibilityNodeInfo n){return n==null||n.getText()==null?"":n.getText().toString().trim();}
     private static boolean source(AccessibilityNodeInfo n){return n!=null&&SOURCE.contentEquals(n.getPackageName()==null?"":n.getPackageName());}

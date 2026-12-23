@@ -15,3 +15,12 @@ export function projectBridgePartitions(parts:BridgePartition[]){
  const dateKey=(s:string)=>s.slice(6,10)+s.slice(3,5)+s.slice(0,2)+s.slice(11);
  return {matches:[...matches.values()].sort((a,b)=>dateKey(b.date).localeCompare(dateKey(a.date))),links,conflicts,matchScopes};
 }
+
+/** One read model for the workspace. The account list is deduplicated; local
+ * destructive actions and manual file exports remain scoped to the current profile. */
+export function historyWorkspaceProjection(parts:BridgePartition[],scope:string){
+ const [owner,profile]=JSON.parse(scope) as [string,string];
+ const allowed=parts.filter(p=>isBridgeScopeFor(p.scope,owner==='local'?null:owner,profile));
+ const local=allowed.filter(p=>p.scope===scope).flatMap(p=>p.matches);
+ return {scope,...projectBridgePartitions(allowed),local,localIds:new Set(local.map(m=>m.id))};
+}

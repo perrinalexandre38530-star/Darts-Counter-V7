@@ -8,6 +8,7 @@ export type SampleScreen={role:SampleRole;kind:'image';mime:'image/png'|'image/j
 export const MAX_SAMPLE_FILE=4_000_000;
 export const MAX_SAMPLE_BYTES=16_000_000;
 const PACKAGE=/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/;
+export function isAdapterSamplePackage(pkg:string){return PACKAGE.test(pkg)&&pkg!=='android'&&!/^com\.android\./i.test(pkg)&&!/^com\.multisportsscoring\.app(?:\.|$)/i.test(pkg);}
 const clean=(text:string)=>text.replace(/\s+/g,' ').trim();
 const checkRole=(role:SampleRole)=>{if(!SAMPLE_ROLES.includes(role))throw Error('Type d’écran inconnu.');};
 export function sampleXml(raw:string,role:SampleRole):SampleScreen{
@@ -18,11 +19,12 @@ export function sampleXml(raw:string,role:SampleRole):SampleScreen{
  const nodes=Array.from(doc.querySelectorAll('node'));
  if(!nodes.length||nodes.length>20000)throw Error('Arbre Android vide ou trop volumineux.');
  const pkg=nodes[0]?.getAttribute('package')||'';
- if(!PACKAGE.test(pkg)||pkg==='com.multisportsscoring.app'||pkg==='com.android.systemui'||pkg==='com.android.settings')throw Error('Ouvre l’écran de l’application de fléchettes, pas MSS ni les réglages Android.');
+ if(!isAdapterSamplePackage(pkg))throw Error('Ouvre l’écran de l’application de fléchettes, pas MSS ni les réglages Android.');
  // The outermost selected app is the only permitted source. Ignore other packages and attributes (IDs, coordinates, etc.).
  const groups:string[][]=[];let total=0;
- for(const n of nodes){if(n.getAttribute('package')!==pkg)continue;
-  const children=Array.from(n.children).filter(c=>c.tagName==='node'&&c.getAttribute('package')===pkg);
+ const allowed=(node:Element)=>{let n:Element|null=node;let depth=0;while(n?.tagName==='node'){if(++depth>80||n.getAttribute('package')!==pkg||n.getAttribute('password')==='true')return false;n=n.parentElement;}return true;};
+ for(const n of nodes){if(!allowed(n))continue;
+  const children=Array.from(n.children).filter(c=>c.tagName==='node'&&allowed(c));
   const row=children.map(c=>clean(c.getAttribute('text')||c.getAttribute('content-desc')||'')).filter(Boolean);
   // Preserve direct leaf labels without including duplicated nested nodes.
   const own=clean(n.getAttribute('text')||n.getAttribute('content-desc')||'');
@@ -68,4 +70,25 @@ export function replayAdapterSample(sample:ReturnType<typeof makeAdapterSample>)
  const signatures=new Set(pages.flat().map(parseHistoryCard).filter(m=>m!==null).map(m=>JSON.stringify([m.rules,m.players.map(p=>[p.name,p.sets,p.currentLegs,p.remaining])])));
  if(signatures.size>1)throw Error('Plusieurs résultats différents dans les écrans de détail. Prépare une partie à la fois.');
  return parseInstalledHistoryBundle({schema:adapter.format,package:adapter.package,history,details:[{pages}]});
+}
+
+/** Named XML files from the guided ADB capture. Validate the whole batch
+ * before returning it; a wrong package or missing role never partially loads. */
+export function sampleWizardRole(name:string):SampleRole{
+ const match=/^\d{2}-(history|result|stats|impacts)(?:-\d+)?\.xml$/i.exec(name);
+ if(!match)throw Error('Nom XML non reconnu : utilise les fichiers créés par l’assistant Android.');
+ return match[1]!.toLowerCase() as SampleRole;
+}
+export async function sampleWizardFiles(files:File[]){
+ if(files.length<2||files.length>8)throw Error('Sélectionne 2 à 8 XML d’une même partie.');
+ const screens:SampleScreen[]=[];
+ for(const file of [...files].sort((a,b)=>a.name.localeCompare(b.name))){
+  const item=await sampleFile(file,sampleWizardRole(file.name));
+  if(item.kind!=='xml-text')throw Error('Le lot de l’assistant Android doit contenir uniquement du XML.');
+  screens.push(item);
+  if(sampleSize(screens)>MAX_SAMPLE_BYTES-1000)throw Error('Lot trop volumineux.');
+ }
+ if(new Set(screens.map(s=>s.kind==='xml-text'?s.package:'')).size!==1)throw Error('Plusieurs applications dans le lot.');
+ if(!screens.some(s=>s.role==='history')||!screens.some(s=>s.role==='result'))throw Error('Historique et résultat obligatoires.');
+ return screens;
 }

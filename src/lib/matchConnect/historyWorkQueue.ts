@@ -1,4 +1,4 @@
-import {historyReportComplete,historySectorComplete,type HistoryMatch} from './historyBridge';
+import {historyReportComplete,historySectorComplete,mergeHistoryStats,type HistoryMatch} from './historyBridge';
 import {hasBridgeEnrichment} from './historyArchiveTransfer';
 export type HistoryQueueFilter='all'|'stats'|'impacts'|'complete';
 export function historyQueueCounts(matches:HistoryMatch[]){
@@ -24,4 +24,26 @@ export function historyReviewDisposition(native:boolean,resumable:boolean,remain
  * Earlier H8 drivers have no token; running still blocks their automatic close. */
 export function historyReviewSessionChanged(expected:string|undefined,current:{sessionToken?:string;running?:boolean}|null|undefined){
  return !!current?.running||!!expected&&current?.sessionToken!==expected;
+}
+
+/** Account-level native enrichment: preserve already accepted values even if the new copy
+ * will be saved in a different partition. Only an actual additional field is actionable. */
+export function prepareAccountHistoryReview(incoming:HistoryMatch[],existing:HistoryMatch[]){
+ const byId=new Map(existing.map(m=>[m.id,m])),next=new Map<string,HistoryMatch>();
+ for(const row of incoming){
+  const prior=next.get(row.id)||byId.get(row.id);
+  if(!prior){next.set(row.id,row);continue;}
+  if(!hasBridgeEnrichment(row,prior))continue;
+  const players=prior.players.map((p,i)=>{const q=row.players[i];return q?.name===p.name?{...p,stats:mergeHistoryStats(p.stats,q.stats).stats}:p;});
+  next.set(row.id,{...prior,players,detail:players.some(p=>Object.keys(p.stats).length>0),detailDate:prior.detailDate||row.detailDate});
+ }
+ return [...next.values()];
+}
+
+/** Report logical account changes, not physical IndexedDB copies. */
+export function accountHistoryReviewOutcome(selected:HistoryMatch[],before:HistoryMatch[],after:HistoryMatch[]){
+ const old=new Map(before.map(m=>[m.id,m])),saved=new Map(after.map(m=>[m.id,m]));
+ let added=0,updated=0,skipped=0;
+ for(const id of new Set(selected.map(m=>m.id))){const prior=old.get(id),current=saved.get(id);if(current&&!prior)added++;else if(current&&prior&&hasBridgeEnrichment(current,prior))updated++;else skipped++;}
+ return {added,updated,skipped};
 }

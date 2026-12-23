@@ -55,9 +55,15 @@ export default function KnockoutPlay(props: any) {
     const candidates = props?.params?.players;
     return Array.from({ length: cfg.players }, (_, i) => {
       const source = Array.isArray(candidates) ? candidates[i] : null;
-      return { id: `p${i + 1}`, name: typeof source?.name === "string" && source.name.trim() ? source.name.trim() : `Joueur ${i + 1}` };
+      const name = typeof source?.name === "string" && source.name.trim() ? source.name.trim() : `Joueur ${i + 1}`;
+      // Preserve the internal p1/p2 identifiers used by visit telemetry, while
+      // keeping quick-game participants explicitly separate from saved profiles.
+      const quickParty = props?.params?.quickParty === true || props?.params?.config?.quickParty === true;
+      return quickParty
+        ? { id: `p${i + 1}`, name, temporaryPlayerId: source?.temporaryPlayerId || source?.id || `quick-knockout-p${i + 1}`, profileId: null, isTemporary: true, isBot: false }
+        : { id: `p${i + 1}`, name };
     });
-  }, [props?.params?.players, cfg.players]);
+  }, [props?.params?.players, props?.params?.quickParty, props?.params?.config?.quickParty, cfg.players]);
   const playerName = (index: number) => temporaryPlayers[index]?.name ?? `Joueur ${index + 1}`;
   const [roundIdx, setRoundIdx] = useState(0);
   const [active, setActive] = useState<boolean[]>(() => Array.from({ length: cfg.players }, () => true));
