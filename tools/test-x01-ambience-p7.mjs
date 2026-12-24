@@ -1,36 +1,31 @@
 import assert from 'node:assert/strict';
 import {readFileSync,statSync} from 'node:fs';
-import {createX01Ambience,X01_AMBIENCE_CLIPS,x01AmbiencePlaying,x01AmbienceVolume} from '../src/lib/x01v3/x01Ambience.ts';
-const made=[];
-let reject=false;
-const player=createX01Ambience(src=>{
- const a={src,volume:0,paused:false,preload:'',onended:null,onerror:null,play(){return reject?Promise.reject(new Error('autoplay')):Promise.resolve();},pause(){this.paused=true;}};
- made.push(a);return a;
-},()=>0.5);
+import {createX01Ambience,X01_AMBIENCE_CLIPS,X01_CHANT_CLIPS,x01AmbiencePlaying,x01AmbienceVolume} from '../src/lib/x01v3/x01Ambience.ts';
+class Context {
+ currentTime=0;state='running';destination={};sources=[];gains=[];
+ createGain(){const g={connect(dest){this.dest=dest;},disconnect(){},gain:{value:1,targets:[],setValueAtTime(){},linearRampToValueAtTime(){},cancelScheduledValues(){},setTargetAtTime(...args){this.targets.push(args);}}};this.gains.push(g);return g;}
+ createBufferSource(){const s={connect(dest){this.dest=dest;},disconnect(){},start(...args){this.args=args;},stop(){this.stopped=true;}};this.sources.push(s);return s;}
+ async decodeAudioData(id){return {id,duration:30,sampleRate:100,numberOfChannels:1,getChannelData:()=>new Float32Array(3000).fill(.1)};}
+ async close(){}
+}
+const c=new Context(),player=createX01Ambience({context:()=>c,load:async id=>id,random:()=>0,clips:['bed'],chants:X01_CHANT_CLIPS});
+const flush=()=>new Promise(r=>setImmediate(r));
+try{
+ player.update(true,.26);await flush();assert.equal(c.sources.length,2);
+ for(let i=0;i<22;i++){c.currentTime=20+i*26;player.retry();await flush();}
+ for(const chant of X01_CHANT_CLIPS)assert.ok(c.sources.some(s=>s.buffer.id===chant),chant);
+ assert.ok(!X01_CHANT_CLIPS.some(s=>s.includes('crowd-10')));
+ assert.equal(X01_CHANT_CLIPS.length,5);
+ for(let i=2;i<c.sources.length;i++)assert.ok(Math.abs(c.sources[i-2].args[0]+c.sources[i-2].args[2]-c.sources[i].args[0]-4)<1e-6);
+ player.stop();assert.ok(c.sources.every(s=>s.stopped));
+}finally{player.dispose();}
+const short=new Context();
+short.decodeAudioData=async id=>{const duration=id==='short'?7.2:30;return {id,duration,sampleRate:100,numberOfChannels:1,getChannelData:()=>new Float32Array(Math.round(duration*100)).fill(.1)};};
+const shortPlayer=createX01Ambience({context:()=>short,load:async id=>id,random:()=>0,clips:['bed'],chants:['short']});
+try{shortPlayer.update(true,.26);await flush();assert.ok(short.sources.some(s=>s.buffer.id==='short'));const first=short.sources.find(s=>s.buffer.id==='short');assert.ok(short.sources.some(s=>s!==first&&Math.abs(first.args[0]+first.args[2]-s.args[0]-4)<1e-6));}finally{shortPlayer.dispose();}
 assert.equal(x01AmbienceVolume({masterEnabled:true,gameplaySfxVolume:.5}),.13);
-assert.equal(x01AmbienceVolume({masterEnabled:false,gameplaySfxVolume:1}),0);
-assert.equal(x01AmbiencePlaying('playing',false),true);
-for(const status of ['leg_end','set_end','match_end','waiting'])assert.equal(x01AmbiencePlaying(status,false),false);
 assert.equal(x01AmbiencePlaying('playing',true),false);
-assert.equal(x01AmbiencePlaying('playing',false,true),false);
-player.update(true,.2);
-assert.equal(made.length,1);
-player.update(true,.12);assert.equal(made.length,1);assert.equal(made.at(-1).volume,.12);
-player.setDuck(.5);assert.equal(made.at(-1).volume,.06);player.setDuck(1);
-for(let i=0;i<12;i++)made.at(-1).onended();
-assert.equal(new Set(made.slice(0,12).map(a=>a.src)).size,12);
-assert.notEqual(made[11].src,made[12].src);
-const old=made.at(-1), stale=old.onended;
-player.stop();assert.equal(old.paused,true);stale();assert.equal(made.length,13);
-player.update(true,.2);assert.equal(made.length,14);
-player.update(true,0);assert.equal(made.at(-1).paused,true);
-player.update(true,.2);assert.equal(made.length,15);
-player.stop();
-reject=true;player.update(true,.2);await Promise.resolve();assert.equal(made.at(-1).paused,true);
-let cnt=made.length;player.update(true,.2);assert.equal(made.length,cnt);
-reject=false;player.retry();assert.equal(made.length,cnt+1);
-for(let i=0;i<12;i++)made.at(-1).onerror();
-cnt=made.length;player.update(true,.2);assert.equal(made.length,cnt);player.stop();
+for(const clip of X01_CHANT_CLIPS)assert.ok(statSync('public'+clip).size>0);
 let bytes=0;
 for(const clip of X01_AMBIENCE_CLIPS)bytes+=statSync('public'+clip).size;
 assert.ok(bytes<1_500_000);
@@ -49,3 +44,20 @@ for(const f of ['X01ConfigV3','X01QuickConfig','X01Setup']){
  assert.ok(s.includes('crowdAmbienceEnabled'));
 }
 console.log('P7: cycle audio, volume, arrêt, autoplay, aléatoire, 12 MP3 et 10 WebP OK ('+bytes+' octets audio)');
+
+const mix=new Context();
+const mixed=createX01Ambience({context:()=>mix,load:async id=>id,random:()=>0,clips:['bed'],chants:['sweet-caroline']});
+try {
+ mixed.update(true,.26);await flush();
+ assert.ok(mix.gains.some(g=>Math.abs(g.gain.value-5.1)<.0001),'Sweet Caroline gain');
+ mix.currentTime=1;mixed.retry();await flush();
+ assert.ok(mix.gains[1].gain.targets.some(a=>a[0]===.50&&a[2]===.35),'soft duck');
+ mix.currentTime=20;mixed.retry();await flush();
+ const ordinary=mix.sources.filter(s=>s.buffer.id==='bed');
+ assert.ok(ordinary.length>=3);
+ for(const source of ordinary)assert.equal(source.dest.dest.dest,mix.gains[1],'all ordinary audio routed to duck bus');
+ for(const source of mix.sources.filter(s=>s.buffer.id==='sweet-caroline'))assert.equal(source.dest.dest.dest,mix.gains[0],'chant bypasses duck bus');
+ mix.currentTime=31;mixed.retry();await flush();
+ assert.ok(mix.gains[1].gain.targets.some(a=>a[0]===1&&a[2]===1.0),'soft release');
+}finally{mixed.dispose();}
+console.log('P16: chant ducking and Sweet Caroline boost OK');

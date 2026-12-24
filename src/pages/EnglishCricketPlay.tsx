@@ -1,3 +1,4 @@
+import { playSfx } from "../lib/sfx";
 import React from 'react';
 import BackDot from '../components/BackDot';
 import type {Profile} from '../lib/types';
@@ -30,7 +31,7 @@ export default function EnglishCricketPlay({profiles=[],params,go}:Props){
  const chosen=selectedIds.map(id=>available.find(p=>String(p.id)===id)).filter(Boolean) as any[];
  const ready=participantKind==='players'&&chosen.length===2&&new Set(chosen.map(p=>String(p.id))).size===2;
  const steps=['Awena vous explique','Joueurs / Équipes','Format joueurs','Sélection des joueurs','Règles et scoring','Récapitulatif'];
- const start=()=>{if(!ready)return;setState(newEnglishCricket(chosen.map(p=>({id:String(p.id),name:String(p.name)}))));setPhase('play');};
+ const start=()=>{if(!ready)return;setState(newEnglishCricket(chosen.map(p=>({id:String(p.id),name:String(p.name)}))));setPhase('play');playSfx('/sounds/cricket/jingle-cricket.mp3',{volume:.82});};
  const hit=(sector:number,multiplier:1|2|3=mult)=>{setState(prev=>prev?englishCricketThrow(prev,{sector,multiplier}):prev);setMult(1);};
  const title=(s:string)=><strong style={{color:gold,letterSpacing:.6,fontWeight:1000}}>{s}</strong>;
  return <div style={{minHeight:'100%',background:'#050712',color:'#fff',padding:'12px 12px 28px',display:'grid',gap:13,alignContent:'start'}}>

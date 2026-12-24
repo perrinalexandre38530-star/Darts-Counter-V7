@@ -1,3 +1,4 @@
+import { playSfx } from "../lib/sfx";
 import { publishCoachSnapshot } from "../awena/AwenaCoachP16";
 import { cricketTactics } from "../awena/AwenaCoachP17";
 import { publishDartsRules, yn } from "../awena/AwenaActiveDartsP14";
@@ -1317,7 +1318,7 @@ function renderAvatarCircle(
     setHitMode("S");
     setLegStartAt(Date.now());
     setShowEnd(false);
-    quickSafePlaySound("start");
+    playSfx("/sounds/cricket/jingle-cricket.mp3", { volume: 0.82 });
   }
 
   const quickAutoStartedRef = React.useRef(false);
@@ -1566,7 +1567,7 @@ function renderAvatarCircle(
     setHitMode("S");
     setLegStartAt(Date.now());;
     setShowEnd(false);
-    quickSafePlaySound("start");
+    playSfx("/sounds/cricket/jingle-cricket.mp3", { volume: 0.82 });
   }
 
   function handleQuitInternal() {
