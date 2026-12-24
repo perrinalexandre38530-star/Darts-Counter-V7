@@ -15,7 +15,7 @@ type Slot = { audio:BedAudio; started:boolean; ready:boolean };
 export function createX01Ambience(makeAudio:(src:string)=>BedAudio, random=Math.random, clips:readonly string[]=X01_AMBIENCE_CLIPS) {
   let running=false, volume=0, duck=1;
   let timer:ReturnType<typeof setInterval>|null=null;
-  function layer(sources:readonly string[], gain:number, overlap:number, warmup=2.8, tail=0.8) {
+  function layer(sources:readonly string[], gain:number, overlap:number, warmup=4, tail=0.8) {
     let  current:Slot|null=null, next:Slot|null=null;
     let blocked=false, errors=0, fadeStart:number|null=null;
     let index=0;
@@ -35,10 +35,10 @@ export function createX01Ambience(makeAudio:(src:string)=>BedAudio, random=Math.
       if(!next&&!blocked)next=make();
       const a=current.audio;
       const remaining=a.duration-a.currentTime;
-      if(next&&!blocked&&current.ready&&Number.isFinite(remaining)&&remaining<=overlap+warmup+tail)start(next);
+      if(next&&!blocked&&current.ready&&Number.isFinite(remaining)&&remaining<=overlap+warmup+tail+.6)start(next);
       if(!current||current.audio!==a)return;
       if(next?.ready&&!next.audio.paused&&next.audio.currentTime>0&&current.ready){
-        if(fadeStart===null&&remaining>overlap+tail){a.volume=level();next.audio.volume=level()*.18*Math.min(1,next.audio.currentTime/.6);return;}
+        if(fadeStart===null&&(remaining>overlap+tail||(next.audio.currentTime<warmup+.6&&remaining>tail+1))){a.volume=level();next.audio.volume=level()*.18*Math.min(1,next.audio.currentTime/.6);return;}
         if(fadeStart===null)fadeStart=a.currentTime;
         const span=Math.max(.05,Math.min(overlap,a.duration-tail-fadeStart));
         const p=Math.max(0,Math.min(1,(a.currentTime-fadeStart)/span));
@@ -48,7 +48,8 @@ export function createX01Ambience(makeAudio:(src:string)=>BedAudio, random=Math.
     };
     return {tick, reset(){release(current);release(next);current=next=null;fadeStart=null;blocked=false;errors=0;},retry(){blocked=false;errors=0;tick();}};
   }
-  const bed=layer(clips,1,4), chants=layer(X01_CHANT_CLIPS,1.65,5,3,2.5);
+  // Ten audible seconds: four seconds of pre-overlap, then six seconds of crossfade.
+  const bed=layer(clips,1,6,4,.8), chants=layer(X01_CHANT_CLIPS,1.65,6,4,2.5);
   const tick=()=>{bed.tick();chants.tick();};
   const stop=()=>{if(timer!==null){clearInterval(timer);timer=null;}bed.reset();chants.reset();};
   return {
