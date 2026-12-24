@@ -38,6 +38,7 @@ import {
 } from "../lib/audioPreferences";
 import {
   getNavigationMusicTrack,
+  NAVIGATION_MUSIC_TRACKS,
   type NavigationMusicTrackId,
 } from "../lib/navigationMusicCatalog";
 import {
@@ -147,7 +148,27 @@ export default function NavigationBackgroundMusic({
   const [playerEngaged,setPlayerEngaged]=React.useState(false);
   const [youtubeHandoff,setYoutubeHandoff]=React.useState(false);
   const nativeMusic=useUniversalMusicConnect(musicUiAllowed);
-  const nativePlaying=nativeMusic.available&&nativeMusic.enabled&&nativeMusic.permission&&!nativeMusic.unavailable&&nativeMusic.track?.playing===true;
+  // Music Connect refreshes every 2s. Never let a transient snapshot or our
+  // own WebView/media-session metadata repeatedly steal/release the music focus.
+  const detectedTrack=nativeMusic.track;
+  const nativeSourceId=detectedTrack?.sourceId?.toLowerCase()||"";
+  const nativeSource=detectedTrack?.source?.trim().toLowerCase()||"";
+  const nativeArtist=detectedTrack?.artist?.trim().toLowerCase()||"";
+  const ownSession=nativeSourceId==="com.multisportsscoring.app"||nativeSourceId.startsWith("com.multisportsscoring.app.")||
+    nativeSource==="multisports scoring"||nativeSource==="mss"||
+    (nativeArtist==="mss"&&NAVIGATION_MUSIC_TRACKS.some(t=>t.name.toLowerCase()===detectedTrack?.title?.trim().toLowerCase()));
+  const nativeAuthorized=!!(nativeMusic.available&&nativeMusic.enabled&&nativeMusic.permission);
+  const detectedExternal=nativeAuthorized&&!nativeMusic.unavailable&&!ownSession&&detectedTrack?.playing===true;
+  const [nativePlaying,setNativePlaying]=React.useState(false);
+  React.useEffect(()=>{
+    // Explicit disable/revocation or own-session detection releases immediately.
+    if(!nativeAuthorized||ownSession){setNativePlaying(false);return;}
+    if(detectedExternal){setNativePlaying(true);return;}
+    // An isolated missing/paused snapshot must not restart the internal player
+    // just as the next 2-second poll returns the external session again.
+    const timer=window.setTimeout(()=>setNativePlaying(false),3500);
+    return()=>window.clearTimeout(timer);
+  },[nativeAuthorized,ownSession,detectedExternal]);
   const webRecognition=useWebMusicRecognition(musicUiAllowed&&!nativeMusic.available);
   // The share picker itself is not consent. Take audio focus only after the
   // selected tab has been accepted, or while a fresh recognition is displayed.
@@ -439,6 +460,7 @@ export default function NavigationBackgroundMusic({
     // render. Letting each one call audio.play() created a race where an older
     // promise could resolve late and pause the track started by a newer call.
     if (playInFlightRef.current) return playInFlightRef.current;
+    if (!audio.paused && !audio.ended && !audio.muted) return Promise.resolve();
 
     const requestSerial = playRequestSerialRef.current;
     audio.muted = false;
@@ -913,3 +935,4 @@ export default function NavigationBackgroundMusic({
     </section>
   </GlobalTopNav> : null;
 }
+
