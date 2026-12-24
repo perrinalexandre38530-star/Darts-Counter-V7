@@ -12,13 +12,13 @@ try {
  const [a,b,c,d]=made;
  assert.equal(a.paused,false);assert.equal(b.paused,true);
  assert.equal(c.src,X01_CHANT_CLIPS[0]);assert.equal(d.src,'ordinary-a');
- a.currentTime=18.6;c.currentTime=16.9;
+ a.currentTime=18.65;c.currentTime=16.95;
  player.update(true,.2);await Promise.resolve();
  assert.equal(b.paused,false);assert.equal(d.paused,false);
  b.currentTime=.7;d.currentTime=.7;
  player.update(true,.2);
  assert.equal(a.volume,.2);assert.ok(b.volume>0);
- a.currentTime=23.2;c.currentTime=21.5;b.currentTime=4.6;d.currentTime=4.6;
+ a.currentTime=23.25;c.currentTime=21.55;b.currentTime=4.6;d.currentTime=4.6;
  player.update(true,.2);
  a.currentTime=26.2;c.currentTime=24.5;b.currentTime=7.6;d.currentTime=7.6;
  player.update(true,.2);
