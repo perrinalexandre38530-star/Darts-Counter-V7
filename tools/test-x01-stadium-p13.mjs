@@ -12,19 +12,19 @@ try {
  const [a,b,c,d]=made;
  assert.equal(a.paused,false);assert.equal(b.paused,true);
  assert.equal(c.src,X01_CHANT_CLIPS[0]);assert.equal(d.src,'ordinary-a');
- a.currentTime=23;c.currentTime=20;
+ a.currentTime=18.6;c.currentTime=16.9;
  player.update(true,.2);await Promise.resolve();
  assert.equal(b.paused,false);assert.equal(d.paused,false);
  b.currentTime=.7;d.currentTime=.7;
  player.update(true,.2);
  assert.equal(a.volume,.2);assert.ok(b.volume>0);
- a.currentTime=26;c.currentTime=24;b.currentTime=3;d.currentTime=3;
+ a.currentTime=23.2;c.currentTime=21.5;b.currentTime=4.6;d.currentTime=4.6;
  player.update(true,.2);
- a.currentTime=28;c.currentTime=26;b.currentTime=5;d.currentTime=5;
+ a.currentTime=26.2;c.currentTime=24.5;b.currentTime=7.6;d.currentTime=7.6;
  player.update(true,.2);
  assert.ok(a.volume>0&&a.volume<.2);assert.ok(b.volume>0&&b.volume<.2);
  const stale=b.onended;
  player.stop();assert.ok(made.every(x=>x.paused));stale?.();
  assert.ok(made.every(x=>x.paused));
 } finally {player.stop();}
-console.log('P13: preload, early overlap, crossfade, repeat/alternation, stop OK');
+console.log('P14: ten-second overlap, preload, early overlap, crossfade, repeat/alternation, stop OK');
