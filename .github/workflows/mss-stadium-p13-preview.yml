@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - run: node --experimental-strip-types tools/test-x01-stadium-p13.mjs
+      - run: node --experimental-strip-types tools/test-x01-ambience-p7.mjs
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - name: Deploy only the P14 preview branch

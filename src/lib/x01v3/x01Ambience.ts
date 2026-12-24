@@ -179,8 +179,8 @@ export function createX01Ambience(options:Options={}){
     master.gain.cancelScheduledValues(now);
     master.gain.setTargetAtTime(running?volume*duck:0,now,.025);
   }
-  function resume(){
-    if(!ctx||ctx.state==='running'||resumePending)return;
+  function resume(fromGesture=false){
+    if(!ctx||ctx.state==='running'||(resumePending&&!fromGesture))return;
     resumePending=true;
     try{void ctx.resume().then(()=>{if(running)tick();}).catch(()=>{}).finally(()=>{resumePending=false;});}
     catch{resumePending=false;}
@@ -202,7 +202,7 @@ export function createX01Ambience(options:Options={}){
       setLevel();resume();tick();
       if(timer===null)timer=setInterval(tick,200);
     },
-    retry(){if(running&&!disposed){resume();tick();}},
+    retry(){if(running&&!disposed){resume(true);tick();}},
     setDuck(factor:number){duck=clamp(Number(factor)||0,0,1);setLevel();},
     stop,
     dispose(){if(disposed)return;disposed=true;stop();cache.clear();try{master?.disconnect();void ctx?.close().catch(()=>{});}catch{}ctx=null;master=null;},
