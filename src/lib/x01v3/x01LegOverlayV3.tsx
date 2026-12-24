@@ -10,6 +10,10 @@ import { getX01SetTieBreak } from "./x01FlowV3";
 // =============================================================
 
 import React from "react";
+import { getAudioPreferences, resolveAudioVolume, subscribeAudioPreferences } from "../audioPreferences";
+import type { StatsDart } from "../x01FloatingStats";
+import { createX01CrowdCelebration, X01_CROWD_GAIN } from "./x01CrowdCelebration";
+import X01TransitionRecap from "../../components/X01TransitionRecap";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLang } from "../../contexts/LangContext";
 import BackDot from "../../components/BackDot";
@@ -23,6 +27,11 @@ type Props = {
   liveStatsByPlayer: any;
 
   onNextLeg: () => void;
+  replayDarts?: any[];
+  replayConfig?: any;
+  replayAvatars?: Record<string, { avatarDataUrl?: string | null }>;
+  parseReplayDart?: (dart: any) => StatsDart;
+  onShowStats?: () => void;
 
   // Noms "anciens" (X01PlayV3 première version)
   onExitMatch?: () => void;
@@ -45,6 +54,10 @@ export default function X01LegOverlayV3({
   state,
   liveStatsByPlayer,
   onNextLeg,
+  replayDarts,
+  replayConfig,
+  replayAvatars,
+  parseReplayDart,
   onExitMatch,
   onReplaySameConfig,
   onReplayNewConfig,
@@ -55,7 +68,22 @@ export default function X01LegOverlayV3({
   onContinueMulti,
 }: Props) {
   const { theme } = useTheme();
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const celebrationKey = open && (status === "leg_end" || status === "set_end") ? `${state?.matchId}:${state?.currentSet}:${state?.currentLeg}` : null;
+  const [audioPrefs, setAudioPrefs] = React.useState(getAudioPreferences);
+  React.useEffect(() => subscribeAudioPreferences(setAudioPrefs), []);
+  const crowdVolume = config?.audio?.arcadeEnabled === false ? 0 : resolveAudioVolume((config?.audio?.sfxVolume ?? 0.75) * X01_CROWD_GAIN, "arcade", audioPrefs);
+  const crowdRef = React.useRef<ReturnType<typeof createX01CrowdCelebration> | null>(null);
+  const crowdMatchId = state?.matchId;
+  React.useEffect(() => {
+    if (typeof Audio === "undefined") return;
+    const player = createX01CrowdCelebration(() => new Audio("/sounds/x01-leg-crowd.mp3"));
+    crowdRef.current = player;
+    return () => { player.reset(); crowdRef.current = null; };
+  }, [crowdMatchId]);
+  React.useEffect(() => {
+    crowdRef.current?.update(celebrationKey, crowdVolume);
+  }, [celebrationKey, crowdVolume, crowdMatchId]);
 
   // 🔒 Comportement simple : si le parent dit open=false ou status=playing,
   // on ne rend rien.
@@ -272,15 +300,17 @@ export default function X01LegOverlayV3({
     >
       <div
         style={{
-          width: "min(92vw,520px)",
+          width: status === "match_end" ? "min(92vw,520px)" : "min(96vw,800px)",
           borderRadius: 22,
-          padding: 18,
+          padding: status === "match_end" ? 18 : 12,
           background:
             "radial-gradient(circle at top,#141824 0%,#05060b 58%,#020308 100%)",
           position: "relative",
           border: "1px solid rgba(255,255,255,0.08)",
           boxShadow: "0 0 32px rgba(0,0,0,0.9)",
-          overflow: "hidden",
+          overflowY: "auto",
+          maxHeight: "calc(100dvh - 24px)",
+          boxSizing: "border-box",
         }}
       >
         {/* Halo léger */}
@@ -350,6 +380,7 @@ export default function X01LegOverlayV3({
               opponentSets={opponentSets}
               opponentLegs={opponentLegs}
               victoryLabel={victoryLabel}
+              compact={status !== "match_end" && !!replayDarts && !!parseReplayDart}
               accent={accent}
             />
           ) : (
@@ -372,7 +403,7 @@ export default function X01LegOverlayV3({
             </div>
           </div>}
           {/* Mini stats vainqueur + perdant */}
-          {!timedDraw && !isTeams && showMiniStats && (
+          {status === "match_end" && !timedDraw && !isTeams && showMiniStats && (
             <div
               style={{
                 display: "flex",
@@ -407,11 +438,15 @@ export default function X01LegOverlayV3({
             />
           )}
 
+          {status !== "match_end" && replayDarts && parseReplayDart && (
+            <X01TransitionRecap key={celebrationKey ?? "recap"} config={replayConfig ?? config} avatars={replayAvatars} state={state} raw={replayDarts} parse={parseReplayDart} accent={accent} fr={lang.toLowerCase().startsWith("fr")} setEnd={status === "set_end"} />
+          )}
+
           {/* BOUTONS */}
           {status !== "match_end" ? (
-            <div style={{ marginTop: 18, display: "flex", gap: 10 }}>
+            <div style={{ marginTop: 12, display: "flex", gap: 10, position: "sticky", bottom: -12, padding: "10px 0", background: "#080a10", zIndex: 5 }}>
               <button style={btnGold} onClick={nextLeg}>
-                {t("x01.leg_overlay.next_leg", "MANCHE SUIVANTE")}
+                {status === "set_end" ? (lang === "fr" ? "SET SUIVANT" : "NEXT SET") : t("x01.leg_overlay.next_leg", "MANCHE SUIVANTE")}
               </button>
 
               <BackDot onClick={quitMatch} size={40} />
@@ -479,6 +514,7 @@ function DuelLayout({
   opponentSets,
   opponentLegs,
   victoryLabel,
+  compact = false,
   accent,
 }: {
   winner: any;
@@ -488,10 +524,11 @@ function DuelLayout({
   opponentSets: number;
   opponentLegs: number;
   victoryLabel: string;
+  compact?: boolean;
   accent: string;
 }) {
   const loserLabel = "Défaite";
-  const AVATAR_SIZE = 72;
+  const AVATAR_SIZE = compact ? 48 : 72;
 
   return (
     <div
@@ -1249,3 +1286,5 @@ const btnGhostWide: React.CSSProperties = {
   color: "#fff",
   cursor: "pointer",
 };
+
+

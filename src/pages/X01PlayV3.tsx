@@ -9,6 +9,8 @@ import { publishDartsRules, entryExit, formatVictory } from "../awena/AwenaActiv
 
 import React, { useEffect } from "react";
 import { resolveAudioVolume } from "../lib/audioPreferences";
+import { crowdReaction, hasSixRealDarts, nineDarterCrowdReaction, X01_TRIPLE_SPEAKER_GAIN } from "../lib/x01v3/x01CrowdReactions";
+import { X01_INTRO_GAIN } from "../lib/x01v3/x01CrowdCelebration";
 import { useFullscreenPlay } from "../hooks/useFullscreenPlay";
 
 import { getTeamAvatarUrl } from "../assets/teamAvatars";
@@ -3647,7 +3649,7 @@ React.useEffect(() => {
   introPlayedRef.current = true;
   if (!arcadeEnabled) return;
   // intro dès l'entrée dans le match
-  playPublicSound("game-intro.mp3", { volume: sfxVolume });
+  playPublicSound("game-intro.mp3", { volume: sfxVolume * X01_INTRO_GAIN });
 }, [arcadeEnabled, playPublicSound, sfxVolume]);
 
 // =====================================================
@@ -3662,6 +3664,17 @@ const [visitScoreFeedback, setVisitScoreFeedback] = React.useState<string | null
   const [isBust, setIsBust] = React.useState<boolean>(false);
 
 const [currentThrow, setCurrentThrow] = React.useState<UIDart[]>([]);
+const crowdReactionAudioRef = React.useRef<HTMLAudioElement | null>(null);
+const stopCrowdReaction = React.useCallback(() => {
+  const audio = crowdReactionAudioRef.current;
+  crowdReactionAudioRef.current = null;
+  if (audio) { audio.pause(); audio.onended = null; audio.onerror = null; }
+}, []);
+React.useEffect(() => () => stopCrowdReaction(), [stopCrowdReaction]);
+React.useEffect(() => {
+  if (!arcadeEnabled || !["keypad", "dartboard"].includes(configuredScoreInputMethod)) stopCrowdReaction();
+}, [arcadeEnabled, configuredScoreInputMethod, stopCrowdReaction]);
+
 const voiceExpectedHitIndex = getVoiceExpectedHitIndexForUi(voiceScore, currentThrow.length);
 const voiceHitPromptActive = isVoiceHitPromptActiveForUi(
   voiceScoreEnabled,
@@ -3827,11 +3840,38 @@ function pushDart(value: number, multOverride?: 1 | 2 | 3) {
   else if (isBullNow) playArcadeMapped("bull");
 
   if (!isDbull) {
-    if (dart.mult === 3) playArcadeMapped("triple");
+    if (dart.mult === 3) playArcadeMapped("triple", { volume: sfxVolume * X01_TRIPLE_SPEAKER_GAIN });
     else if (dart.mult === 2) playArcadeMapped("double");
   }
 
   const nextThrow = [...currentThrow, dart];
+  // Only actual individual manual inputs; no effects on replay, bots or aggregate visits.
+  if (arcadeEnabled && scoringSource !== "external" && !isBotTurn &&
+      ["keypad", "dartboard"].includes(configuredScoreInputMethod) && !voiceHitPromptActive &&
+      !isVisitScoreVisit(nextThrow) && !nextThrow.some(isSyntheticX01Dart)) {
+    const preview = getManualX01VisitPreview(nextThrow, currentScore, outMode, config);
+    const meta = currentReplayLegMeta();
+    const nineEligible = config.startScore === 501 && !isTeamsMode && outMode === "double" &&
+      hasSixRealDarts(replayDartsRef.current, String(activePlayerId), meta.setNo, meta.legInSet);
+    const nineReaction = nineDarterCrowdReaction(nextThrow, currentScore, config, nineEligible);
+    // undefined means an ordinary visit; null means the nine-darter has already failed.
+    const reaction = nineReaction === undefined
+      ? crowdReaction(nextThrow, preview.isFinish, preview.bust)
+      : nineReaction;
+    if (reaction) {
+      stopCrowdReaction();
+      const volume = resolveAudioVolume(sfxVolume * (reaction === "t20" ? 0.80 : 0.95), "arcade");
+      if (volume > 0) {
+        const audio = playPublicSound(`x01-crowd-${reaction}.mp3`, { volume: sfxVolume * (reaction === "t20" ? 0.80 : 0.95) });
+        if (audio) {
+          crowdReactionAudioRef.current = audio;
+          const clear = () => { if (crowdReactionAudioRef.current === audio) crowdReactionAudioRef.current = null; };
+          audio.onended = clear;
+          audio.onerror = clear;
+        }
+      }
+    }
+  }
   setCurrentThrow(nextThrow);
   setMultiplier(1);
 
@@ -4113,6 +4153,7 @@ const handleBackspace = () => {
     bustSoundTimeoutRef.current = null;
   }
 
+  stopCrowdReaction();
   setCurrentThrow((prev) => prev.slice(0, -1));
 };
 
@@ -4133,6 +4174,7 @@ const handleCancel = () => {
   // le dernier hit local. On ne touche pas au moteur tant que la volée n'est
   // pas revalidée.
   if (currentThrow.length > 0 && !currentThrowFromEngineRef.current) {
+    stopCrowdReaction();
     const nextThrow = currentThrow.slice(0, -1);
     const editPid = undoEditingPlayerIdRef.current || activePlayerId;
     setCurrentThrow(nextThrow);
@@ -7008,6 +7050,10 @@ try {
         config={config}
         state={state}
         liveStatsByPlayer={liveStatsByPlayer}
+        replayDarts={replayDartsRef.current}
+        replayConfig={effectiveRuntimeConfig}
+        replayAvatars={profileById}
+        parseReplayDart={parseReplayDartParts}
         onNextLeg={handleContinueMulti}
         onExitMatch={handleQuit}
         onReplaySameConfig={handleReplaySameConfig}

@@ -8,6 +8,7 @@
 
 import React from "react";
 import { resolveAudioVolume } from "../lib/audioPreferences";
+import { X01_INTRO_GAIN } from "../lib/x01v3/x01CrowdCelebration";
 import { useViewport } from "../hooks/useViewport";
 
 import type {
@@ -1557,7 +1558,7 @@ React.useEffect(() => {
   introPlayedRef.current = true;
   if (!arcadeEnabled) return;
   // intro dès l'entrée dans le match
-  playPublicSound("game-intro.mp3", { volume: sfxVolume });
+  playPublicSound("game-intro.mp3", { volume: sfxVolume * X01_INTRO_GAIN });
 }, [arcadeEnabled, playPublicSound, sfxVolume]);
 
 // 🔄 SYNC AVEC LE MOTEUR UNIQUEMENT POUR LES CAS "ENGINE-DRIVEN"

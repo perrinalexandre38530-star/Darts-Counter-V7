@@ -1,0 +1,2 @@
+# Charte — exigences utilisateur à confronter au code
+Réutiliser les composants et styles actuels : header avec ticker image, BackDot, Awena, navigation par icônes, blocs flottants. Préserver la couleur du thème et les exceptions métier (scoreboard X01 or/cyan). Éviter les longs scrolls non nécessaires ; vérifier portrait, paysage, téléphone, tablette, PC et TV. Ne pas remplacer des tickers par du texte ni inventer de nouveaux visuels sans validation. Préserver FR/EN et les autres langues existantes. Inventaire précis des composants et tokens à réaliser en P2/P3.

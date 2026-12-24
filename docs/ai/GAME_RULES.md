@@ -1,0 +1,4 @@
+# Règles métier — décisions historiques à vérifier dans le code
+X01 : respecter IN/OUT, BO/FT, sets/legs, bust, annulation et restauration. En doubles, le premier tireur de chaque équipe déterminé au départ reste premier tireur ; alternance entre équipes. Chrono match demandé uniquement en BO1 ; score restant le plus bas à expiration, égalité parfaite : mort subite. Tie-break optionnel uniquement à égalité sur dernier set et legs. Ne pas extrapoler à d'autres formats.
+Segments parfaits : trois impacts dans le même segment exact dans une seule volée (S20 distinct de T20), cumul historique et training sans doublons.
+Compétitions : scores manuels hors historique global, classement et qualification selon configuration. Les autres règles doivent être extraites des moteurs et tests existants avant modification. Ce document n'est pas une spécification exhaustive ni une certification de conformité officielle.
