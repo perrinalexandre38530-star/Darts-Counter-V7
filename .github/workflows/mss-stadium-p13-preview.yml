@@ -1,15 +1,15 @@
-name: MSS STADIUM P13 (preview only)
+name: MSS STADIUM P14 (preview only)
 on:
   push:
-    branches: [mss-stadium-p13]
+    branches: [mss-stadium-p14]
 permissions:
   contents: read
 concurrency:
-  group: mss-stadium-p13-preview
+  group: mss-stadium-p14-preview
   cancel-in-progress: true
 jobs:
   preview:
-    if: github.ref == 'refs/heads/mss-stadium-p13'
+    if: github.ref == 'refs/heads/mss-stadium-p14'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -21,10 +21,10 @@ jobs:
       - run: node --experimental-strip-types tools/test-x01-stadium-p13.mjs
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - name: Deploy only the P13 preview branch
+      - name: Deploy only the P14 preview branch
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo 'Cloudflare credentials unavailable'; exit 1; }
-          npx wrangler pages deploy dist --project-name multisports-scoring --branch mss-stadium-p13 --commit-hash "$GITHUB_SHA"
+          npx wrangler pages deploy dist --project-name multisports-scoring --branch mss-stadium-p14 --commit-hash "$GITHUB_SHA"
