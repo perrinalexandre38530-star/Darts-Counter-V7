@@ -27,4 +27,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo 'Cloudflare credentials unavailable'; exit 1; }
-          npx wrangler pages deploy dist --project-name multisports-scoring --branch mss-stadium-p14 --commit-hash "$GITHUB_SHA"
+          set -o pipefail
+          npx wrangler pages deploy dist --project-name multisports-scoring --branch mss-stadium-p14 --commit-hash "$GITHUB_SHA" | tee /tmp/stadium-p14-deploy.log
+          URL=$(grep -Eo 'https://[a-z0-9-]+\.multisports-scoring\.pages\.dev' /tmp/stadium-p14-deploy.log | head -n 1)
+          test -n "$URL"
+          curl --fail --silent --show-error --retry 5 --retry-delay 4 --retry-all-errors --location "$URL/" -o /tmp/stadium-p14-preview.html
+          echo "Verified preview: $URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified preview: $URL"
+

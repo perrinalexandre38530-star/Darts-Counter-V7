@@ -12,8 +12,8 @@ export function useX01Ambience(enabled:boolean,playing:boolean,matchId:string) {
   },[]);
   // Layout effects remove the background channel before the end-board paints.
   React.useLayoutEffect(()=>{
-    if(!enabled||typeof Audio==='undefined'||typeof document==='undefined')return;
-    const instance=createX01Ambience(src=>new Audio(src));
+    if(!enabled||typeof window==='undefined'||typeof document==='undefined')return;
+    const instance=createX01Ambience();
     player.current=instance;
     const gesture=()=>{if(wantsPlay.current&&!pageSuspended.current&&!document.hidden){sync();instance.retry();}};
     const unsub=subscribeAudioPreferences(sync);
@@ -31,7 +31,7 @@ export function useX01Ambience(enabled:boolean,playing:boolean,matchId:string) {
       document.removeEventListener('keydown',gesture,true);
       window.removeEventListener('pagehide',pagehide);
       window.removeEventListener('pageshow',pageshow);
-      instance.stop();if(player.current===instance)player.current=null;
+      instance.dispose();if(player.current===instance)player.current=null;
     };
   },[enabled,matchId,stop,sync]);
   React.useLayoutEffect(()=>{
@@ -40,3 +40,4 @@ export function useX01Ambience(enabled:boolean,playing:boolean,matchId:string) {
   },[enabled,playing,matchId,sync]);
   return stop;
 }
+
