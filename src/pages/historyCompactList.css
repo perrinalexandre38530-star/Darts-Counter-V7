@@ -112,3 +112,6 @@ html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-hist
 .mss-history-detail-parameters {grid-column:1;min-width:0;font-size:11px;font-weight:850;line-height:1.2;overflow-wrap:anywhere;}
 .mss-history-detail-ticker {grid-column:2;display:block;width:100%;height:44px;object-fit:contain;object-position:center;pointer-events:none;}
 .mss-history-detail-heading > button {grid-column:3;grid-row:1;justify-self:end;}
+
+/* Only cards containing highlights grow by one line; ordinary rows stay compact. */
+.mss-history-page .mss-history-page-rows .mss-history-compact-row.has-x01-achievements {height:69px;min-height:69px;max-height:69px;}

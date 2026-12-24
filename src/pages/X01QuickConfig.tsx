@@ -1,3 +1,4 @@
+import X01AmbienceToggle, {useX01AmbienceChoice} from "../components/X01AmbienceToggle";
 import { gameStorage } from "../lib/gameSlotStorage";
 import { publishDartsRules, entryExit, formatVictory } from "../awena/AwenaActiveDartsP14";
 import React from "react";
@@ -41,6 +42,7 @@ const formatPart = (mode: VictoryMode, target: number, kind: string) =>
 
 export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void; onStart: (cfg: X01ConfigV3) => void }) {
   const { theme } = useTheme();
+  const [crowdAmbienceEnabled,setCrowdAmbienceEnabled]=useX01AmbienceChoice();
   const accent = theme?.primary || "#55e6ff";
   const [rulesVideoOpen, setRulesVideoOpen] = React.useState(false);
   const [timedRules, setTimedRules] = React.useState<X01TimedRules>(defaultTimedRules);
@@ -194,7 +196,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
       externalScoring: false,
       scoreInputDefaultMethod: inMode === "double" ? "keypad" : "visit_score",
       voiceScoreInputEnabled: false,
-      audio: { arcadeEnabled: false, hitEnabled: false, voiceEnabled: false, sfxVolume: 0 },
+      audio: { arcadeEnabled: false, hitEnabled: false, voiceEnabled: false, sfxVolume: 0, crowdAmbienceEnabled },
       quickParty: true,
       partyMode: "quick",
       profileStatsDeferred: true,
@@ -387,6 +389,7 @@ export default function X01QuickConfig({ onBack, onStart }: { onBack: () => void
               <MssConfigFact label="Saisie" value="Score volée"/>
             </div>
           </div>
+          <X01AmbienceToggle enabled={crowdAmbienceEnabled} onChange={setCrowdAmbienceEnabled} accent={accent}/>
           <button type="button" onClick={start}
             style={{ display:'block', width:'100%', marginTop:16, minHeight:49, borderRadius:999, border:'none', cursor:'pointer', fontSize:15, fontWeight:1000,
               background:`linear-gradient(90deg, ${accent}, #ffe4a4)`, color:'#161823', boxShadow:`0 0 19px ${accent}30` }}>

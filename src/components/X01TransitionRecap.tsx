@@ -1,3 +1,4 @@
+import { achievementsFromLegs, countAchievementEvents, mergeAchievementCounts, X01_ACHIEVEMENTS } from "../lib/x01v3/x01Achievements";
 import React from "react";
 import type { X01ConfigV3, X01MatchStateV3 } from "../types/x01v3";
 import { buildFloatingStats, isEstimatedX01Visit, summarizeFloatingVisits, summarizeOpeningNine, summarizeHoldBreak, type StatsDart, type StatsVisit } from "../lib/x01FloatingStats";
@@ -25,6 +26,8 @@ export default function X01TransitionRecap({config,state,raw,parse,accent,fr,set
   const leg = chosen.length===1 ? chosen[0] : undefined;
   const fullSet = setEnd && selected==="all";
   const visits = chosen.flatMap(l=>l.visits);
+  const achievements=countAchievementEvents(achievementsFromLegs(chosen,config));
+  const activeFeatIds=new Set(X01_ACHIEVEMENTS.filter(d=>Object.values(achievements).some(c=>!!c[d.id])).map(d=>d.id));
   const label = (f:string,e:string)=>fr?f:e;
   const playerName = (id:string)=>config.players.find(p=>p.id===id)?.name??id;
   const avatar = (id:string|undefined) => {
@@ -80,6 +83,8 @@ export default function X01TransitionRecap({config,state,raw,parse,accent,fr,set
       number("140","140+",(stats.buckets[3]??0)+(stats.buckets[4]??0)),
       number("180","180",stats.buckets[4]??0),
     ];
+    const feats=mergeAchievementCounts(side.members.map(id=>achievements[id]));
+    const featMetrics=X01_ACHIEVEMENTS.filter(d=>d.id==="nine"||d.id==="nineMiss"||(d.id!=="max180"&&activeFeatIds.has(d.id))).map(d=>number("feat-"+d.id,label(d.fr,d.en),feats[d.id]??0,{compare:false}));
     const finishMetrics:Metric[] = [
       number("bestFinish",label("Meill. finish","Best checkout"),stats.bestFinish||null),
       number("finishes",label("Finishes réussis","Checkouts"),stats.finishes),
@@ -87,7 +92,7 @@ export default function X01TransitionRecap({config,state,raw,parse,accent,fr,set
       number("rate",label("Réussite finish","Checkout %"),rate,{percent:true}),
       number("bust","BUST",stats.busts,{lower:true}),
     ];
-    return {...side,own,stats,wins,avatar:avatar(side.members[0]),remaining:left,metrics:view==="finish"?finishMetrics:fullSet&&view==="stats"?setMetrics:scoreMetrics};
+    return {...side,own,stats,wins,avatar:avatar(side.members[0]),remaining:left,metrics:view==="finish"?finishMetrics:fullSet&&view==="stats"?[...setMetrics,...featMetrics]:[...scoreMetrics,...featMetrics]};
   });
   const rows=summaries[0]?.metrics??[];
   const completedWinner = !isPartial && chosen.length>0

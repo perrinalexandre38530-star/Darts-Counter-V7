@@ -1,3 +1,4 @@
+import X01AmbienceToggle, {useX01AmbienceChoice} from "../components/X01AmbienceToggle";
 // ============================================
 // src/pages/X01Setup.tsx
 // Paramètres X01 (pré-match) + Couronne d’étoiles autour des avatars
@@ -25,6 +26,7 @@ type SetupProps = {
     setsToWin: number; // 1/3/5/7/9/11/13
     legsPerSet: number; // 1/3/5/7
     randomOrder: boolean;
+    crowdAmbienceEnabled?: boolean;
   }) => void;
 
   // 👇 nouveau : valeurs par défaut venant du store (getX01DefaultStart / settings.doubleOut)
@@ -309,6 +311,7 @@ export default function X01Setup({ profiles, initialPlayers, initialPlayerIds, o
     saved.sfxOn ?? DEFAULT_SETTINGS_X01.sfxOn ?? true
   );
 
+  const [crowdAmbienceEnabled,setCrowdAmbienceEnabled]=useX01AmbienceChoice();
   // Joueurs dispo / sélectionnés
   const [available, setAvailable] = React.useState<Profile[]>([]);
   const [selected, setSelected] = React.useState<Profile[]>([]);
@@ -398,7 +401,7 @@ export default function X01Setup({ profiles, initialPlayers, initialPlayerIds, o
       randomOrder,
       officialMatch,
       finishPolicy: "firstToZero" as const,
-      audio: { voiceOn, sfxOn },
+      audio: { voiceOn, sfxOn, crowdAmbienceEnabled },
     };
     (window as any).__x01StartParams = payloadForPlay;
 
@@ -412,6 +415,7 @@ export default function X01Setup({ profiles, initialPlayers, initialPlayerIds, o
       setsToWin: safeSetsToWin,
       legsPerSet: safeLegsPerSet,
       randomOrder,
+      crowdAmbienceEnabled,
     });
   }
 
@@ -580,6 +584,7 @@ export default function X01Setup({ profiles, initialPlayers, initialPlayerIds, o
             />
             <span>Sons arcade</span>
           </label>
+          <X01AmbienceToggle enabled={crowdAmbienceEnabled} onChange={setCrowdAmbienceEnabled} accent="#ffcc55"/>
         </div>
 
         <div style={{ ...sub, marginTop: 8 }}>

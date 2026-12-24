@@ -1,3 +1,7 @@
+import {useX01Ambience} from "../hooks/useX01Ambience";
+import {x01AmbiencePlaying} from "../lib/x01v3/x01Ambience";
+import { achievementsFromLegs, detectLegAchievements, countAchievementEvents, type AchievementEvent } from "../lib/x01v3/x01Achievements";
+import { X01AchievementOverlay } from "../components/X01AchievementCards";
 import { publishDartsRules, entryExit, formatVictory } from "../awena/AwenaActiveDartsP14";
 // =============================================================
 // src/pages/X01PlayV3.tsx
@@ -2777,6 +2781,7 @@ const isBotTurn = React.useMemo(() => {
           enrichReplayDart(input, pid, { ...meta, source: "voice", ts }));
         if (tracked.length) {
           replayDartsRef.current = replayDartsRef.current.concat(tracked as any);
+          showCommittedAchievement(applied.state,tracked,String(pid));
           debugReplayDarts("voice-visit", tracked as any);
           persistAutosave();
         }
@@ -3316,6 +3321,9 @@ const activeTeam = React.useMemo(() => {
 
   // ⚙️ defaults = ON
   const audioCfg = (config as any)?.audio ?? {};
+  const stopAmbientCrowd=useX01Ambience(audioCfg.crowdAmbienceEnabled===true,
+    x01AmbiencePlaying(status,summaryOpen,!!resumeFailure||onlineExitingToLobby),String(state.matchId??""));
+
 
   // "Sons Arcade" : DBULL/BULL/180/DOUBLE/TRIPLE/BUST/VICTORY
   const arcadeEnabled: boolean = audioCfg.arcadeEnabled !== false;
@@ -3664,6 +3672,35 @@ const [visitScoreFeedback, setVisitScoreFeedback] = React.useState<string | null
   const [isBust, setIsBust] = React.useState<boolean>(false);
 
 const [currentThrow, setCurrentThrow] = React.useState<UIDart[]>([]);
+const [achievementFlash,setAchievementFlash] = React.useState<{events:AchievementEvent[];playerName:string;nonce:number}|null>(null);
+const achievementTimer = React.useRef<ReturnType<typeof setTimeout>|null>(null);
+const clearAchievementFlash = React.useCallback(() => {
+  if(achievementTimer.current!==null)clearTimeout(achievementTimer.current);
+  achievementTimer.current=null;setAchievementFlash(null);
+},[]);
+React.useEffect(()=>()=>{if(achievementTimer.current!==null)clearTimeout(achievementTimer.current);},[]);
+// All sources that actually commit a visit can show a graphic; crowd audio
+// retains its existing keypad/target restriction.
+function showCommittedAchievement(nextState:X01MatchStateV3, committed:readonly any[],pid:string,name?:string) {
+  if(nextState.status!=="playing")stopAmbientCrowd();
+  if(!committed.length)return;
+  try {
+    const meta=committed[0];
+    const set=Number(meta?.setNo??1),leg=Number(meta?.legInSet??1);
+    const legRaw=replayDartsRef.current.filter((d:any)=>Number(d.setNo??d.currentSet)===set&&Number(d.legInSet??d.currentLeg)===leg);
+    const model=buildFloatingStats(config,nextState,legRaw,parseReplayDartParts);
+    const currentLeg=model.legs.find(l=>l.set===set&&l.leg===leg);
+    const last=currentLeg?.visits[currentLeg.visits.length-1];
+    if(last?.playerId!==pid||last.rawIndices?.[last.rawIndices.length-1]!==legRaw.length-1)return;
+    const events=detectLegAchievements(currentLeg!.visits,config,set,leg).filter(e=>e.visitId===last.id&&e.id!=="nineMiss");
+    if(!events.length)return;
+    if(achievementTimer.current!==null)clearTimeout(achievementTimer.current);
+    const playerName=name??players.find(p=>String(p.id)===pid)?.name??pid;
+    setAchievementFlash({events,playerName,nonce:Date.now()});
+    achievementTimer.current=setTimeout(()=>{achievementTimer.current=null;setAchievementFlash(null);},2700);
+  } catch(error) {console.warn("[X01] achievement overlay unavailable",error);}
+}
+
 const crowdReactionAudioRef = React.useRef<HTMLAudioElement | null>(null);
 const stopCrowdReaction = React.useCallback(() => {
   const audio = crowdReactionAudioRef.current;
@@ -4154,10 +4191,12 @@ const handleBackspace = () => {
   }
 
   stopCrowdReaction();
+  clearAchievementFlash();
   setCurrentThrow((prev) => prev.slice(0, -1));
 };
 
 const handleCancel = () => {
+  clearAchievementFlash();
   if (!clockGate() || !onlineCanScore || isValidatingRef.current || isReplayingRef.current || getCurrentEngineState().status === "match_end") return;
 
   bustPreviewPlayedRef.current = false;
@@ -4417,6 +4456,7 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
         debugReplayDarts("manual-visit", committed as any);
         undoEditingPlayerIdRef.current = null;
         committedOK = true;
+        showCommittedAchievement(applied.state,committed, String(pid),visitPlayerName);
         recordX01Diagnostic("VISIT_OK", { before: beforeState, input: committed, method: (committed[0] as (X01DartInputV3 & {source?:string}) | undefined)?.source });
         persistAutosave();
       } catch (error) {
@@ -4919,6 +4959,7 @@ React.useEffect(() => {
       // Autosave + replay log
       const tracked = enrichReplayDart(dart, activePlayerId, { ...metaBefore, source: "external", ts: Date.now() });
       replayDartsRef.current = replayDartsRef.current.concat([tracked] as any);
+      showCommittedAchievement(applied.state,[tracked],String(activePlayerId));
       debugReplayDarts("external-dart", [tracked] as any);
       persistAutosave();
       publishOnlineReplayState("external-dart").catch(() => {});
@@ -5015,6 +5056,7 @@ React.useEffect(() => {
       const batchReplayTimestamp = Date.now();
       const trackedDarts = darts.slice(0, applied.acceptedDarts).map((d: any) => enrichReplayDart(d, pid, { ...metaBefore, source: "external_visit", ts: batchReplayTimestamp }));
       replayDartsRef.current = replayDartsRef.current.concat(trackedDarts as any);
+      showCommittedAchievement(applied.state,trackedDarts,String(pid));
       debugReplayDarts("external-visit", trackedDarts as any);
       persistAutosave();
       publishOnlineReplayState("external-visit").catch(() => {});
@@ -5569,6 +5611,7 @@ React.useEffect(() => {
   // =====================================================
 
   function handleQuit() {
+    stopAmbientCrowd();
     if (status === "match_end") {
       const savedId=forceSaveFinishedMatchToHistory();
       if (!effectiveOnline && onFinishExit) {
@@ -5955,6 +5998,7 @@ try {
       const batchReplayTimestamp = Date.now();
       const trackedInputs = inputs.slice(0, applied.acceptedDarts).map((input) => enrichReplayDart(input, pid, { ...botLegMeta, source: "bot", ts: batchReplayTimestamp }));
       replayDartsRef.current = replayDartsRef.current.concat(trackedInputs as any);
+      showCommittedAchievement(applied.state,trackedInputs,String(pid));
       debugReplayDarts("bot-visit", trackedInputs as any);
       persistAutosave();
     }, 650);
@@ -6276,6 +6320,7 @@ try {
       // 100dvh = évite l'effet "aplati" quand la barre navigateur mobile change la hauteur utile.
       style={{ overflow: "hidden", height: "100dvh", minHeight: 0 }}
     >
+      {achievementFlash&&<X01AchievementOverlay key={achievementFlash.nonce} events={achievementFlash.events} playerName={achievementFlash.playerName}/>}
       {isQuickParty && isGameplayLandscape ? (
         <div className="x01ql-play" data-mss-native-play-layout="1" style={{ ["--x01ql-accent" as any]: quickLandscapeAccent }}>
           <style>{`
@@ -9426,6 +9471,8 @@ function buildReplayVisitsForX01History(
         scoreInputMode: raw?.scoreInputMode,
         visitScoreInput: raw?.visitScoreInput,
         visitScoreSource: raw?.visitScoreSource,
+        autoFilled: raw?.autoFilled,
+        missingAsMiss: raw?.missingAsMiss,
         x01DoubleIntent: typeof raw?.x01DoubleIntent === "boolean" ? raw.x01DoubleIntent : undefined,
       };
     });
@@ -10569,8 +10616,16 @@ function saveX01V3MatchToHistory({
   let proMatchReportV1: ReturnType<typeof buildArchivedX01ProMatchReport>;
   try { proMatchReportV1 = buildArchivedX01ProMatchReport(config, state, replayDarts || [], parseReplayDartParts, new Date(createdAt).toISOString()); }
   catch (err) { console.warn('[X01] PRO match report unavailable', err); }
+  let x01AchievementsV1: {version:1;byPlayer:ReturnType<typeof countAchievementEvents>;scoreRange:1}|undefined;
+  try {
+    const model=buildFloatingStats(config,state,replayDarts||[],parseReplayDartParts);
+    const byPlayer=countAchievementEvents(achievementsFromLegs(model.legs,config));
+    for(const l of model.legs)for(const v of l.visits)if(!byPlayer[v.playerId])byPlayer[v.playerId]={};
+    if(Object.keys(byPlayer).length)x01AchievementsV1={version:1,byPlayer,scoreRange:1};
+  } catch(error) {console.warn("[X01] achievement stats unavailable",error);}
   const summary = {
     ...engineSummary,
+    x01AchievementsV1,
     ...(timedResult?{timerResult:timedResult,terminationReason:timedResult.reason}:{}),
     proDoubleStatsV1,
     proMatchReportV1,

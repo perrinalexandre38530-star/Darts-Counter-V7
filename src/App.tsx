@@ -6665,6 +6665,7 @@ case "babyfoot_team_edit":
                 setsToWin: normalizeX01V3Count(opts.setsToWin, 1),
                 serveMode: opts.randomOrder ? "random" : "alternate",
                 scoringSource: "manual",
+                audio: { crowdAmbienceEnabled: opts.crowdAmbienceEnabled === true },
                 createdAt: Date.now(),
               };
 

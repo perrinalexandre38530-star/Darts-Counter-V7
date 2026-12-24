@@ -1,3 +1,4 @@
+import X01AmbienceToggle, {useX01AmbienceChoice} from "../components/X01AmbienceToggle";
 import { publishDartsRules, entryExit, formatVictory } from "../awena/AwenaActiveDartsP14";
 // @ts-nocheck
 // =============================================================
@@ -2664,6 +2665,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
   }, [legVictoryMode]);
 
   // ---- NEW : AUDIO OPTIONS ----
+  const [crowdAmbienceEnabled,setCrowdAmbienceEnabled]=useX01AmbienceChoice();
   const [arcadeEnabled, setArcadeEnabled] = React.useState<boolean>(() => { const p = getAudioPreferences(); return p.gameplaySfxEnabled && p.arcadeSfxEnabled; });
   const [hitEnabled, setHitEnabled] = React.useState<boolean>(() => { const p = getAudioPreferences(); return p.gameplaySfxEnabled && p.impactSfxEnabled; });
   const [voiceEnabled, setVoiceEnabled] = React.useState<boolean>(true);
@@ -3935,7 +3937,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
     activeProfileId, humanProfiles, botProfiles, storedDartsTeams, selectedStoredTeamIds.length,
     selectedSavedTeamsCount, selectedParticipantProfiles, selectedIds.length, participantMode,
     matchVictoryMode, setVictoryTarget, setsToWin, legVictoryMode, legVictoryTarget, legsPerSet,
-    startScore, inMode, outMode, serveMode, doublesSetup, teamFormatCount, teamFormatSize, scoreInputMethod, arcadeEnabled, hitEnabled, voiceEnabled,
+    startScore, inMode, outMode, serveMode, doublesSetup, teamFormatCount, teamFormatSize, scoreInputMethod, arcadeEnabled, hitEnabled, voiceEnabled, crowdAmbienceEnabled,
     externalScoringEnabled, awena,
   ]);
 
@@ -4099,7 +4101,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
       scoreInputDefaultMethod: (inMode === "double" || inMode === "master") && scoreInputMethod === "visit_score" ? "keypad" : scoreInputMethod,
 
       // ✅ audio config consommée par X01PlayV3
-      audio: { arcadeEnabled, hitEnabled, voiceEnabled, voiceId, sfxVolume: profileSfxVolume },
+      audio: { arcadeEnabled, hitEnabled, voiceEnabled, voiceId, sfxVolume: profileSfxVolume, crowdAmbienceEnabled },
     };
 
     if ((participantMode === "teams" || matchMode === "teams") && teams) baseCfg.teams = teams;
@@ -5038,6 +5040,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
                 <MssGuidedAudioPanel accent={primary} arcade={arcadeEnabled} hits={hitEnabled} voice={voiceEnabled}
                   onArcadeChange={setArcadeEnabled} onHitsChange={setHitEnabled} onVoiceChange={setVoiceEnabled}
                   voiceId={voiceId} voices={VOICE_OPTIONS} onVoiceIdChange={value => { voiceTouchedRef.current = true; setVoiceId(value); }} />
+                <X01AmbienceToggle enabled={crowdAmbienceEnabled} onChange={setCrowdAmbienceEnabled} accent={primary}/>
               </section>
             )}
 
@@ -5120,6 +5123,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
                   <div style={{ fontWeight: 950, fontSize: 11, letterSpacing: .9, color: primary, textTransform: "uppercase", marginBottom: 7 }}>SAISIE & AUDIO</div>
                   <MssConfigFact label="Saisie" value={inputMethodSummaryLabel} />
                   <div style={{ marginTop: 6, display: "flex", gap: 5, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 10, borderRadius: 20, padding: "4px 8px", border: `1px solid ${primary}4d`, color: "#e2e5ee", background: `${primary}11` }}>{crowdAmbienceEnabled ? "Tribunes ON" : "Tribunes OFF"}</span>
                     <span style={{ fontSize: 10, borderRadius: 20, padding: "4px 8px", border: `1px solid ${primary}4d`, color: "#e2e5ee", background: `${primary}11` }}>{arcadeEnabled ? "Arcade ON" : "Arcade OFF"}</span>
                     <span style={{ fontSize: 10, borderRadius: 20, padding: "4px 8px", border: `1px solid ${primary}4d`, color: "#e2e5ee", background: `${primary}11` }}>{hitEnabled ? "Bruitages ON" : "Bruitages OFF"}</span>
                     <span style={{ fontSize: 10, borderRadius: 20, padding: "4px 8px", border: `1px solid ${primary}4d`, color: "#e2e5ee", background: `${primary}11` }}>{voiceEnabled ? `Voix ON · ${selectedVoiceOption?.label || "Défaut"}` : "Voix OFF"}</span>
@@ -5345,6 +5349,7 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
               {t("x01v3.audio.title", "Audio")}
             </div>
 
+            <X01AmbienceToggle enabled={crowdAmbienceEnabled} onChange={setCrowdAmbienceEnabled} accent={primary}/>
             {/* Sons Arcade */}
             <div style={{ marginBottom: 10 }}>
               <div style={{ fontSize: 12, color: "#c8cbe4", marginBottom: 6 }}>

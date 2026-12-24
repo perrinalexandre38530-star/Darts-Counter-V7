@@ -1,3 +1,4 @@
+import { readX01Achievements, type X01AchievementCounts, type X01AchievementMap } from "./x01v3/x01Achievements";
 import { getX01StatsContext, type X01InModeKey, type X01OutModeKey, type X01StartScoreKey, type X01VariantKey } from "./x01StatsContext.ts";
 import { historicalParticipantId, resolveX01CanonicalIdentity, type X01IdentityResolverOptions, type X01ResolvedIdentity } from "./x01IdentityResolver.ts";
 
@@ -6,6 +7,7 @@ export type X01TelemetryQuality = "exact" | "partial" | "summary_only" | "unknow
 
 export type NormalizedX01Participant = X01ResolvedIdentity & {
   name: string;
+  achievements?: X01AchievementCounts;
   teamId?: string | null;
   darts: number | null;
   points: number | null;
@@ -190,7 +192,7 @@ function bestCheckoutFor(record: any, ids: string[], stats: any): number | null 
   return direct === null ? null : Math.max(0, direct);
 }
 
-function normalizeParticipant(record: any, participant: any, options: X01IdentityResolverOptions): NormalizedX01Participant {
+function normalizeParticipant(record: any, participant: any, options: X01IdentityResolverOptions, achievements?:X01AchievementMap): NormalizedX01Participant {
   const identity = resolveX01CanonicalIdentity(participant, record, options);
   const stats = findStatObject(record, participant) || {};
   const ids = [identity.historicalPlayerId, text(participant?.id), text(participant?.playerId), text(participant?.profileId)].filter(Boolean);
@@ -219,6 +221,7 @@ function normalizeParticipant(record: any, participant: any, options: X01Identit
 
   return {
     ...identity,
+    achievements: ids.map(id=>achievements?.[id]).find(value=>value!==undefined),
     name: text(participant?.name ?? participant?.displayName ?? stats?.name ?? "Joueur"),
     teamId: text(participant?.teamId ?? stats?.teamId) || null,
     darts,
@@ -257,8 +260,9 @@ export function normalizeX01HistoryRecord(
 ): NormalizedX01Match | null {
   if (!isX01HistoryRecord(record)) return null;
   const context = getX01StatsContext(record);
+  const achievementMap=readX01Achievements(record)?.byPlayer;
   const participants = uniqueHistoricalParticipants(participantsSource(record)).map((participant) =>
-    normalizeParticipant(record, participant, options)
+    normalizeParticipant(record, participant, options,achievementMap)
   );
   return {
     matchId: text(record?.matchId ?? record?.id),

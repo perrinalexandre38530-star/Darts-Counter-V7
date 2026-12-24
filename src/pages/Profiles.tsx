@@ -1,3 +1,4 @@
+import { X01ProfileAchievementPanel } from "../components/X01AchievementCards";
 import {BridgeCombinedStats} from "../components/matchConnect/BridgeCombinedStats";
 import DurableTeamLogo from "../components/DurableTeamLogo";
 import { FloatingProfileChoices } from "../components/ProfileFilterBar";
@@ -9190,6 +9191,7 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
                 )}
               </div>
 
+              {isDarts && listDetailOpen && renderedCurrent?.id && <X01ProfileAchievementPanel profileId={renderedCurrent.id}/>}
               {isDarts && listDetailOpen && renderedCurrent?.id && <BridgeCombinedStats profileId={renderedCurrent.id} offlineProfileId={activeProfileId}/>}
               {isDarts && renderedCurrent?.id && onOpenPerfectSegments && <PerfectSegmentsLink onClick={()=>onOpenPerfectSegments(renderedCurrent.id)}/>}
               {/* Sets de fléchettes déplacés vers une vue dédiée dédiée du menu Profils */}

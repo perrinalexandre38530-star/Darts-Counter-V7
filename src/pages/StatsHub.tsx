@@ -1,3 +1,4 @@
+import { X01ProfileAchievementPanel } from "../components/X01AchievementCards";
 import {BridgeCombinedStats} from "../components/matchConnect/BridgeCombinedStats";
 import {BridgeHistoryViews} from "../components/matchConnect/BridgeHistoryViews";
 import ScoreRaceStatsPanel from "../components/ScoreRaceStatsPanel";
@@ -10180,6 +10181,7 @@ return (
 
             {currentMode === "dashboard" && (
     <>
+      {effectiveSport === "darts" && <X01ProfileAchievementPanel profileId={effectiveProfileId}/>}
       {effectiveSport === "darts" && <BridgeCombinedStats profileId={effectiveProfileId} offlineProfileId={store?.activeProfileId}/>}
       {effectiveSport === "darts" && <BridgeHistoryViews stats profileId={effectiveProfileId} offlineProfileId={store?.activeProfileId}/>}
       {effectiveSport === "darts" && selectedPlayer && go && <PerfectSegmentsLink onClick={()=>go("perfect_segments",{profileId:selectedPlayer.id,returnTo:"dashboard"})}/>}
@@ -10412,6 +10414,7 @@ return (
 
             {currentMode === "x01_multi" && (
               <div style={card}>
+                {selectedPlayer && <X01ProfileAchievementPanel profileId={effectiveProfileId||selectedPlayer.id}/>}
                 {selectedPlayer && <BridgeCombinedStats profileId={selectedPlayer.id} offlineProfileId={store?.activeProfileId}/>}
                 {selectedPlayer ? (
                   <React.Suspense fallback={<LazyFallback label="Chargement X01 multi…" />}>

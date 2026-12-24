@@ -1,3 +1,5 @@
+import { readX01Achievements } from "../lib/x01v3/x01Achievements";
+import { X01MatchAchievementPanel } from "../components/X01AchievementCards";
 import { mssHitStyle } from "../components/MssDartHit";
 
 /* FINAL TENNIS TV PATCH
@@ -989,9 +991,11 @@ export default function X01End({ go, params, store }: Props) {
           <EndSectionNav active={visibleSection} available={summarySections} onChange={setSummarySection} />
           <section className="x01-end-section-content" key={visibleSection} aria-label="Statistiques du match">
       {visibleSection === "resume" && <>
+      <X01MatchAchievementPanel map={readX01Achievements(rec)?.byPlayer} players={players}/>
       {overlayResult ? <EndOfLegOverlay open embedded summaryScope="match" result={overlayResult} playersById={playersById as any} teams={teamsForOverlay as any} visitHistory={visits} onClose={() => {}} /> : <InfoCard>Résumé indisponible.</InfoCard>}
       </>}
       {visibleSection === "score" && <>
+      <X01MatchAchievementPanel map={readX01Achievements(rec)?.byPlayer} players={players}/>
       {teamsForOverlay && teamsForOverlay.length >= 2 ? (
         <Panel title="Score collectif équipes — legs gagnés">
           <div style={{ display: "grid", gap: 8 }}>

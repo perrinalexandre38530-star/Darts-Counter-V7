@@ -191,6 +191,7 @@ export interface X01ConfigV3 {
   // Audio consommé côté X01PlayV3 (optionnel)
   audio?: {
     arcadeEnabled?: boolean;
+    crowdAmbienceEnabled?: boolean;
     hitEnabled?: boolean;
     voiceEnabled?: boolean;
     voiceId?: string;

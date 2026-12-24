@@ -4,6 +4,7 @@
 // ✅ UI UNIQUE (copie du modèle Stats Center) — données via StatsProvider
 // ============================================
 
+import { X01ProfileAchievementPanel } from "../components/X01AchievementCards";
 import React, { useEffect, useMemo, useState } from "react";
 import { useTheme } from "../contexts/ThemeContext";
 import { useLang } from "../contexts/LangContext";
@@ -388,6 +389,7 @@ export default function StatsCenterPlayersPage({ go }: Props) {
         </div>
       </div>
 
+      {sport==="darts"&&<X01ProfileAchievementPanel profileId={selected?.id}/>}
       {/* ===== Moyenne ===== */}
       <div style={metricCard}>
         <div style={metricLeft}>

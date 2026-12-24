@@ -11,3 +11,11 @@ Bilan inspiré de X01End : art STATS officiel, avatars, lignes lumineuses, ongle
 
 ## X01 CROWD REACTIONS P5 — V20 + P4
 Détection de la faisabilité du 9-darter sur chaque impact du troisième round, réutilisation du solveur de sortie. 236 routes réussies vérifiées et cas de rupture de la tentative. Son P4 préservé. Validation sur appareil à faire.
+
+- X01 P6 V22 : détection exploits + statistiques 9-darter, bandeau graphique MSS éphémère, projection historique et profils/centre stats. Tests ciblés P6 et P5 exécutés OK ; compilation et QA réelle en attente (dépendances absentes).
+
+- X01 P7 V22 : 10 images de célébration personnalisées, option ambiance tribune et lecteur aléatoire indépendant, 12 extraits compressés ~1,45 Mo. Tests ciblés P7/P6/P5 et décodage OK ; typecheck et usage réel à vérifier. Future couche darts aléatoire non encore intégrée.
+
+- X01 P8 V22 : remplacement des bandeaux par dix stickers arcade transparents, animation pop/fondu, correction uniquement visuelle. Tests P8/P7/P6/P5 réussis.
+
+- X01 P9 V22 : 22 scores admissibles entre 150 et 180, 16 stickers supplémentaires (dont 150 ordinaire), 26 visuels au total, compteurs automatiques, archivage rétrocompatible. P9/P8/P7/P6/P5 réussis ; compilation complète à vérifier.

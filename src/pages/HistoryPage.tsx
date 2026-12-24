@@ -1,3 +1,5 @@
+import { readX01Achievements, mergeAchievementCounts, X01_ACHIEVEMENTS } from "../lib/x01v3/x01Achievements";
+import { X01MatchAchievementPanel } from "../components/X01AchievementCards";
 import {BridgeHistoryViews} from "../components/matchConnect/BridgeHistoryViews";
 import { getX01CriticalCheckpoint } from "../lib/x01CriticalCheckpoint";
 import { buildCompetitionHistoryGroups, isNonPlayedCompetitionHistory } from "../lib/tournaments/competitionHistoryPolicy";
@@ -3938,6 +3940,7 @@ function historyCompactSummary(entry: SavedEntry, store: Store, lang: string) {
     date: playedAt > 0 && Number.isFinite(new Date(playedAt).getTime()) ? new Date(playedAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "—",
     avatars,
     backgroundUrl: compactTickerBackground(entry, lang),
+    achievements: historyIsX01Like(entry) ? mergeAchievementCounts(Object.values(readX01Achievements(entry)?.byPlayer??{})) : {},
   };
 }
 
@@ -3952,12 +3955,13 @@ const HistoryCompactRow = React.memo(function HistoryCompactRow({ summary, expan
     ["--mss-history-mode-color" as any]: summary.color,
   } as React.CSSProperties;
   return (
-    <button type="button" className="mss-history-compact-row" aria-expanded={expanded} title={summary.mode}
+    <button type="button" className={"mss-history-compact-row"+(Object.keys(summary.achievements).length?" has-x01-achievements":"")} aria-expanded={expanded} title={summary.mode}
       onClick={() => onToggle(summary.key)} style={rowStyle}>
       {summary.backgroundUrl ? <img className="mss-history-compact-ticker" src={summary.backgroundUrl} alt="" aria-hidden="true" decoding="async" /> : null}
       <span className="mss-history-compact-main">
         <span className="mss-history-compact-mode">{summary.mode}</span>
         <span className="mss-history-compact-meta"><span>{playersLabel}</span><span>{summary.date}</span></span>
+        {Object.keys(summary.achievements).length>0&&<span style={{color:"#f4c66b",fontSize:9,fontWeight:850,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{X01_ACHIEVEMENTS.filter(d=>summary.achievements[d.id]).map(d=>`${d.id==="nineMiss"?(fr?"9D manqué":"9D missed"):d.title} ×${summary.achievements[d.id]}`).join(" · ")}</span>}
       </span>
       <span className="mss-history-compact-avatars" aria-label={fr ? "Joueurs concernés" : "Players involved"}>
         {summary.avatars.map((avatar, index) => (
@@ -6854,6 +6858,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
 
                 <div style={{ marginTop: 8, fontSize: 11.5, lineHeight: 1.4, color: "rgba(255,255,255,0.9)", fontWeight: 800, whiteSpace: "normal", overflowWrap: "anywhere" }}>
                   <HistoryResultSummary e={e} store={store} lang={lang} />
+                  {!inProg&&canShowVisits&&<X01MatchAchievementPanel map={readX01Achievements(e)?.byPlayer} players={getAllEntryPlayers(e).map((p:any)=>({id:String(p.id??p.playerId??p.pid??""),name:p.name}))}/>}
                 </div>
 
                 <div style={{ ...S.rowBetween, marginTop: 10, gap: 8, alignItems: "center" }}>
