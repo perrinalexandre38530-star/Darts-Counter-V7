@@ -6344,3 +6344,10 @@ html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-hist
   flex: none !important; transform: none !important;
 }
 html[data-msc-orientation="landscape"] .msc-statshub-history-secondary .mss-history-workspace > .mss-history-list > :last-child { margin-bottom: 0 !important; }
+
+/* PLAY without navigation must not reserve the landscape rail. */
+@media (orientation: landscape) {
+ html[data-msc-orientation="landscape"] .dc-themed-route[data-msc-game-screen="play"][data-mss-bottom-nav-visible="0"] {
+ width:100%!important;max-width:100%!important;margin-left:0!important;margin-right:0!important;left:auto!important;right:auto!important;padding:0!important;box-sizing:border-box!important;
+ }
+}

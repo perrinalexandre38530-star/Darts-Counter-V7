@@ -1,4 +1,5 @@
 import * as React from "react";
+import "./GameModeEntryChoice.css";
 import { useLang } from "../contexts/LangContext";
 import BackDot from "./BackDot";
 import GameDifficultyStars from "./GameDifficultyStars";
@@ -90,6 +91,7 @@ export default function GameModeEntryChoice({ title, tickerId, onQuick, onArcade
   const tickerButton = (src: string, alt: string, onClick: () => void) => (
     <button
       type="button"
+      className="mss-entry-choice-button"
       onClick={onClick}
       aria-label={alt}
       style={{
@@ -122,8 +124,9 @@ export default function GameModeEntryChoice({ title, tickerId, onQuick, onArcade
 
   return (
     <div
+      className="mss-entry-choice" data-mss-entry-choice="1"
       style={{
-        minHeight: "100%",
+        minHeight: "0",
         width: "100%",
         boxSizing: "border-box",
         color: "#fff",
@@ -135,7 +138,7 @@ export default function GameModeEntryChoice({ title, tickerId, onQuick, onArcade
       }}
     >
       {modeTicker ? (
-        <div style={{ position: "relative", width: "100%", maxWidth: 900, margin: "0 auto" }}>
+        <div className="mss-entry-choice-header" style={{ position: "relative", width: "100%", maxWidth: 900, margin: "0 auto" }}>
           <img src={modeTicker} alt={title} style={{ width: "100%", height: "auto", display: "block", borderRadius: 16 }} />
           <div style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }}>
             <BackDot onClick={onBack} title={labels.back} size={36} />
@@ -168,6 +171,7 @@ export default function GameModeEntryChoice({ title, tickerId, onQuick, onArcade
       </div>
 
       <div
+        className="mss-entry-choice-options"
         style={{
           width: "100%",
           maxWidth: 800,

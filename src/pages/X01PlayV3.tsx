@@ -1,3 +1,5 @@
+import { getStadiumControl, subscribeStadiumControl, mountStadiumControl } from "../lib/x01StadiumControl";
+import { X01LivePreview } from "../components/X01LivePreview";
 import { x01PlayerColors } from "../lib/x01v3/x01PlayerColors";
 import "../components/X01ResponsivePlay.css";
 import {useX01Ambience} from "../hooks/useX01Ambience";
@@ -26,7 +28,7 @@ import type {
   X01PlayerId,
   X01DartInputV3,
 } from "../types/x01v3";
-import { getX01SetTieBreak } from "../lib/x01v3/x01FlowV3";
+import { getX01SetTieBreak, getLegsNeeded } from "../lib/x01v3/x01FlowV3";
 import { normalizeX01TimerSeconds, x01MatchTimerSeconds, syncX01Clock, x01TimeLabel, type X01ClockSnapshot } from "../lib/x01v3/x01TimedRules";
 import { useX01EngineV3 } from "../hooks/useX01EngineV3";
 import type { Dart as UIDart } from "../lib/types";
@@ -3329,7 +3331,9 @@ const activeTeam = React.useMemo(() => {
     const a=stadiumIntroAudio.current;
     return a===null||!!a&&(a.ended||a.error!==null||(Number.isFinite(a.duration)&&a.currentTime>=Math.max(0,a.duration-2)));
   },[]);
-  const stopAmbientCrowd=useX01Ambience(audioCfg.crowdAmbienceEnabled===true,
+  const stadiumControl = React.useSyncExternalStore(subscribeStadiumControl,getStadiumControl);
+  React.useLayoutEffect(()=>mountStadiumControl(audioCfg.crowdAmbienceEnabled===true),[audioCfg.crowdAmbienceEnabled,state.matchId]);
+  const stopAmbientCrowd=useX01Ambience(audioCfg.crowdAmbienceEnabled===true && stadiumControl.enabled,
     x01AmbiencePlaying(status,summaryOpen,!!resumeFailure||onlineExitingToLobby),String(state.matchId??""),stadiumIntroReady);
 
 
@@ -6163,17 +6167,23 @@ try {
   const duelFormatLabel = `${isFirstToUi ? "FT" : "BO"}${duelFormatTarget} ${duelShowSets ? "SETS" : "LEGS"}`;
   // Keep the original ticker in the main header. Group match metadata and
   // scoreboard in the same fixed slot so they stay together in every layout.
+  const configuredTie = showDuelMatchBoard && getLegsNeeded(config)>1 && !x01MatchTimerSeconds(config) && (config.setTieBreak ? config.setTieBreak.scope !== "off" : !!config.decidingSetTieBreak && getLegsNeeded(config)===3 && setsTarget>1);
+  const configuredPairs = config.setTieBreak ? Math.max(0,Math.min(99,Math.floor(Number(config.setTieBreak.extraPairs)||0))) : 3;
+  const configuredSudden = configuredTie && configuredPairs>0 ? getLegsNeeded(config)-1+configuredPairs : null;
   const matchBoardElement = showDuelMatchBoard ? (
     <div className="x01-match-board-panel">
-      <div className="x01-match-info-strip" aria-label="Match">
+      <X01SingleLineMatchInfo>
         <strong>{isTeamsMode ? "TEAMS" : "DUO"}</strong>
         <span className="x01-match-info-sep" aria-hidden="true">·</span>
         <span>{config.startScore} · {outMode === "double" ? "DO" : outMode === "master" ? "MO" : "SO"} · {duelFormatLabel}</span>
         <span className="x01-match-info-sep" aria-hidden="true">·</span>
-        <span className={tieLabel ? "x01-match-info-tie" : "x01-match-info-progress"}>
-          {tieLabel ? `${tieLabel} · ` : duelShowSets ? `SET ${state.currentSet ?? 1} · ` : ""}LEG {state.currentLeg ?? 1}
+        <span className="x01-match-info-progress">
+          {duelShowSets ? `SET ${state.currentSet ?? 1} · ` : ""}LEG {state.currentLeg ?? 1}
         </span>
-      </div>
+        {configuredTie && <><span className="x01-match-info-sep" aria-hidden="true">·</span><strong className={setTieBreakState?.phase === "extension" ? "x01-match-info-current-rule" : undefined}>TIE-BREAK</strong></>}
+        {configuredSudden !== null && <><span className="x01-match-info-sep" aria-hidden="true">·</span><strong className={`x01-match-info-sudden${setTieBreakState?.phase === "sudden_death" ? " x01-match-info-current-rule" : ""}`}>{lang === "fr" ? "MORT SUBITE" : "SUDDEN DEATH"} {configuredSudden}</strong></>}
+        {!!x01MatchTimerSeconds(config) && <><span className="x01-match-info-sep" aria-hidden="true">·</span><strong>TIMER {x01TimeLabel(x01MatchTimerSeconds(config) * 1000)}</strong></>}
+      </X01SingleLineMatchInfo>
       <X01MatchScoreboard rows={matchBoard.rows} teams={isTeamsMode} activeRowId={matchBoard.activeRowId}
         activePlayerId={activePlayerId} showSets={duelShowSets} lang={lang} />
     </div>
@@ -6405,7 +6415,7 @@ try {
         ) : null}
         matchScoreboard={matchBoardElement}
         activeProfileHeader={
-          <div style={{ maxWidth: CONTENT_MAX, margin: "0 auto" }}>
+          <div className="x01-active-content" style={{ maxWidth: CONTENT_MAX, margin: "0 auto" }}>
             {clockBadge&&<div style={{display:"flex",justifyContent:"center",marginBottom:3}}>{clockBadge}</div>}
             {quickUsesArcadeHeader ? (
               quickArcadeActiveHeader
@@ -6488,6 +6498,11 @@ try {
             />
             )}
           </div>
+        }
+        landscapeExtra={
+            isGameplayLandscape && activePlayer && !x01OnlineCameraActive && (
+              <X01LivePreview key={activePlayer.id} name={activePlayer.name} playerId={activePlayer.id} lang={lang} accent={isTeamsMode && activeTeam ? activeTeam.color : playerColors[activePlayer.id] || themePrimary} config={config} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} playerColors={playerColors} />
+            )
         }
         playersRowLeading={gameTools}
         playersRowLabel="JOUEURS"
@@ -7042,7 +7057,9 @@ function HeaderBlock(props: HeaderBlockProps) {
                 top: "45%",
                 left: "75%",
                 transform: "translate(-50%, -50%)",
-                height: "220%",
+                height: "100%",
+                maxWidth: "50%",
+                objectFit: "contain",
                 width: "auto",
                 WebkitMaskImage:
                   "linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.85) 52%, rgba(0,0,0,1) 69%, rgba(0,0,0,1) 100%)",
@@ -7078,6 +7095,7 @@ function HeaderBlock(props: HeaderBlockProps) {
       />
 
       <div
+        className={compactDuel && !onlineCameraActive && !isVisitScoreMode ? "x01-aligned-active" : undefined}
         style={{
           display: "grid",
           gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
@@ -7103,9 +7121,10 @@ function HeaderBlock(props: HeaderBlockProps) {
             overflow: "hidden",
           }}
         >
+          <div className="x01-active-identity">
           <div
             style={{
-              width: compactDuel ? "min(clamp(34px, 6dvh, 58px), 60%)" : "min(96px, 72%)",
+              width: compactDuel ? "min(clamp(34px, 8dvh, 82px), 60%)" : "min(96px, 72%)",
               aspectRatio: "1 / 1",
               borderRadius: "50%",
               overflow: "visible",
@@ -7255,6 +7274,7 @@ function HeaderBlock(props: HeaderBlockProps) {
           </div>
           ) : null}
 
+          </div>
           {/* Mini card : stats classiques OFF / score + volée ON */}
           <div
             style={{
@@ -7347,6 +7367,7 @@ function HeaderBlock(props: HeaderBlockProps) {
             justifyContent: onlineCameraActive ? "stretch" : undefined,
           }}
         >
+          <div className="x01-active-score-head">
           {/* BG ancré AU SCORE (centre = centre du 501) */}
           
 
@@ -7383,6 +7404,7 @@ function HeaderBlock(props: HeaderBlockProps) {
           </div>
           ) : null}
 
+          </div>
           {/* Pastilles live */}
           {!onlineCameraActive && !isVisitScoreMode ? (
           <div
@@ -7655,7 +7677,9 @@ function TeamHeaderBlock(props: {
             top: "44%",
             left: "72%",
             transform: "translate(-50%, -50%)",
-            height: "150%",
+            height: "100%",
+            maxWidth: "50%",
+            objectFit: "contain",
             width: "auto",
             opacity: 0.14,
             filter: "saturate(1.20) contrast(1.10) brightness(1.06) drop-shadow(-8px 0 22px rgba(0,0,0,.55))",
@@ -7705,6 +7729,7 @@ function TeamHeaderBlock(props: {
       />
 
       <div
+        className={compactMatch && !isVisitScoreMode ? "x01-aligned-active" : undefined}
         style={{
           display: "grid",
           gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
@@ -7730,6 +7755,7 @@ function TeamHeaderBlock(props: {
             overflow: "hidden",
           }}
         >
+          <div className="x01-active-identity">
           {/* Medaillons superposés */}
           <div style={{ position: "relative", width: "min(112px, 100%)", height: compactMatch ? 65 : 96, maxWidth: "100%" }}>
             {teamPlayers.slice(0, 4).map((p, i) => {
@@ -7832,7 +7858,8 @@ function TeamHeaderBlock(props: {
 
           {null}
 
-          <div style={{ ...miniCard, width: "100%", maxWidth: 260, boxSizing: "border-box", height: "auto", padding: 2 }}>
+</div>
+                    <div style={{ ...miniCard, width: "100%", maxWidth: 260, boxSizing: "border-box", height: "auto", padding: 2 }}>
             <div className="x01-kpi-row">
                   <X01ActiveKpi kind="best" label={isVisitScoreMode ? "Meilleur score" : "Meilleure volée"} value={bestVisit} />
                   <X01ActiveKpi kind="avg" label="AVG3D" value={curM3D} />
@@ -7855,6 +7882,7 @@ function TeamHeaderBlock(props: {
             boxSizing: "border-box",
           }}
         >
+          <div className="x01-active-score-head">
           <div
             style={{
               fontSize: compactMatch ? "clamp(32px, 7dvh, 56px)" : "clamp(40px, 15.5vw, 64px)",
@@ -7886,6 +7914,7 @@ function TeamHeaderBlock(props: {
             {teamName}
           </div>
 
+          </div>
           {!isVisitScoreMode ? (
           <div
             style={{
@@ -8223,9 +8252,7 @@ function TeamsPlayersListInner(props: {
                         hideLastVisitDetails
                       )}
                     </div>
-                    <div style={{ fontSize: 11.5, color: "#cfd1d7", marginTop: 2 }}>
-                      Darts: {dCount} • AVG3D: {a3d}
-                    </div>
+                    <X01PlayerListKpis darts={dCount} avg={a3d} />
                   </div>
 
                   {/* Contribution joueur -> équipe (volées + points marqués) */}
@@ -8434,15 +8461,7 @@ function PlayersListOnlyInner(props: {
                         hideLastVisitDetails
                       )}
               </div>
-              <div
-                style={{
-                  fontSize: 11.5,
-                  color: "#cfd1d7",
-                  marginTop: 2,
-                }}
-              >
-                Darts: {dCount} • AVG3D: {a3d}
-              </div>
+              <X01PlayerListKpis darts={dCount} avg={a3d} />
               {null}
 
             </div>
@@ -10818,10 +10837,45 @@ function saveX01V3MatchToHistory({
   }
 }
 
+// Reuse the active-player KPI icons in the compact floating player list.
+function X01PlayerListKpis({ darts, avg }: { darts: number; avg: string }) {
+  return (
+    <div className="x01-player-list-kpis">
+      <X01ActiveKpi kind="darts" label="Darts jouées" value={darts} />
+      <X01ActiveKpi kind="avg" label="AVG3D" value={avg} />
+    </div>
+  );
+}
+
 function X01ActiveKpi({kind,label,value}: {kind: "best" | "avg" | "darts"; label: string; value: React.ReactNode}) {
   return <div className="x01-kpi" title={label} aria-label={`${label}: ${value}`}>
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       {kind === "best" ? <path d="M8 3h8v7a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 14v5m-4 2h8"/> : kind === "avg" ? <path d="M4 20V4m0 16h16M8 16v-4m5 4V8m5 8V5"/> : <path d="m4 20 12-12m-5 5 1-7 6-3 3 3-3 6-7 1M4 20l2-5"/>}
     </svg><b>{value}</b>
   </div>;
+}
+
+// Fit the actual text to the scoreboard width, including split-screen landscape.
+function X01SingleLineMatchInfo({ children }: { children: React.ReactNode }) {
+  const outer = React.useRef<HTMLDivElement>(null);
+  const inner = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const host = outer.current;
+    const content = inner.current;
+    if (!host || !content) return;
+    const fit = () => {
+      const available = Math.max(0, host.clientWidth - 8);
+      const natural = content.offsetWidth;
+      if (natural > 0 && available > 0) {
+        content.style.transform = `scale(${Math.min(1, available / natural)})`;
+      }
+    };
+    fit();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
+    observer?.observe(host);
+    observer?.observe(content);
+    window.addEventListener("resize", fit);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", fit); };
+  }, []);
+  return <div ref={outer} className="x01-match-info-strip" aria-label="Match"><div ref={inner} className="x01-match-info-content">{children}</div></div>;
 }

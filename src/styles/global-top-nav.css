@@ -69,3 +69,5 @@ html[data-mss-topnav=visible][data-msc-orientation=landscape] .dc-themed-route:n
 .mss-top-volume-panel input{width:100%;margin:0;min-height:28px;accent-color:var(--mss-top-accent);touch-action:none;cursor:pointer;}
 .mss-top-volume-panel small{font-size:11px;line-height:1.35;color:var(--mss-top-text);opacity:.8;}
 @media (min-width:900px){.mss-top-volume-panel{top:calc(env(safe-area-inset-top,0px) + 52px);}}
+.mss-topnav-row.has-stadium{grid-template-columns:minmax(94px,1fr) minmax(0,3fr) minmax(158px,1fr);}
+@media(max-width:360px){.mss-topnav-row.has-stadium{--mss-top-icon-size:26px;grid-template-columns:minmax(90px,1fr) minmax(0,1fr) 138px;}.has-stadium .mss-top-pill{width:25px;height:25px;}}

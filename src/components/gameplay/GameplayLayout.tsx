@@ -126,6 +126,7 @@ type Props = {
   /** Contenus (slots) */
   headerScoreboard?: React.ReactNode; // fallback sous le header si headerCenter n'est pas utilisé
   activeProfileHeader?: React.ReactNode;
+  landscapeExtra?: React.ReactNode;
   /** Optional fixed scoreboard immediately above the active player (phone and tablet). */
   matchScoreboard?: React.ReactNode;
   volleyInputDisplay?: React.ReactNode;
@@ -167,6 +168,7 @@ export default function GameplayLayout({
   infoDotSize = 36,
   headerScoreboard,
   activeProfileHeader,
+  landscapeExtra,
   matchScoreboard,
   playersPanelTitle = "Joueurs",
   playersPanel,
@@ -342,6 +344,7 @@ export default function GameplayLayout({
             overflow: "hidden",
           }}
         >
+          {modeId === "x01" && headerFullBleedImage && <div aria-hidden="true" className="x01-ticker-ambient" style={{ backgroundImage: `url(${headerFullBleedImage})` }} />}
           {headerFullBleedImage ? (
             x01LandscapeTicker ? (
               <div
@@ -399,6 +402,7 @@ export default function GameplayLayout({
                 alt={headerFullBleedAlt}
                 draggable={false}
                 style={{
+                  position: modeId === "x01" ? "relative" : undefined,
                   width: "100%",
                   height: "auto",
                   minHeight: 64,
@@ -562,7 +566,7 @@ export default function GameplayLayout({
             >
               {/* LEFT: profil + joueurs */}
               <div
-                className="msc-gameplay-primary"
+                className={`msc-gameplay-primary${fitX01 && landscapeExtra && !playersInSidebar ? " x01-landscape-dashboard" : ""}`}
                 style={{
                   display: "flex",
                   flexDirection: "column",
@@ -619,6 +623,7 @@ export default function GameplayLayout({
                     </RulesModal>
                   </>
                 )}
+                {fitX01 && landscapeExtra && !playersInSidebar ? <div className="x01-landscape-extra">{landscapeExtra}</div> : null}
               </div>
 
               {/* RIGHT: volée + modes */}

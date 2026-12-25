@@ -59,14 +59,14 @@
 .x01-duel-layout .msc-gameplay-duel-active { padding: 3px !important; }
 .x01-duel-layout .msc-gameplay-match-board { flex: 0 0 auto; min-width:0; }
 /* One very thin line, immediately attached to the top of the scoreboard.
-   Wrap only in exceptional narrow/long tie cases, never truncate match data. */
+   Fit the complete metadata to one line, never truncate match data. */
 .x01-match-board-panel {
   width:100%; min-width:0; max-width:100%;
   display:flex; flex-direction:column; gap:2px; box-sizing:border-box;
 }
 .x01-match-info-strip {
   box-sizing:border-box; width:100%; min-width:0;
-  display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
+  display:flex; align-items:center; justify-content:center; flex-wrap:nowrap; overflow:hidden;
   column-gap:4px; row-gap:1px;
   padding:2px 4px; min-height:17px; line-height:1.13;
   border:1px solid rgba(246,194,86,.23); border-radius:6px;
@@ -136,3 +136,11 @@
   .x01-match-board[data-teams="1"][data-sets="1"] .x01-match-board__counter-col { width: 12%; }
   .x01-match-board[data-teams="1"] { --x01-avatar-size: 19px; }
 }
+
+.x01-match-info-content {
+  display:flex; flex:0 0 auto; width:max-content; align-items:center;
+  justify-content:center; gap:3px; white-space:nowrap; transform-origin:center;
+}
+.x01-match-info-content > * { flex:0 0 auto; white-space:nowrap; }
+.x01-match-info-content .x01-match-info-sudden { color:#ff9777; }
+.x01-match-info-current-rule { text-decoration:underline; text-underline-offset:2px; }

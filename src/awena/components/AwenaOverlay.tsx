@@ -1,6 +1,6 @@
 import React from "react";
 import {Capacitor} from "@capacitor/core";
-import {isMusicVoiceProtected,subscribeMusicVoiceActivity,shouldListenForAwena} from "../../lib/musicVoiceActivity";
+import {isMusicVoiceProtected,subscribeMusicVoiceActivity,shouldListenForAwena,isAndroidAudioRuntime} from "../../lib/musicVoiceActivity";
 import {acquireAwenaAudioFocus,releaseAwenaAudioFocus} from "../../lib/awenaAudioFocus";
 import { createPortal } from "react-dom";
 import { useAwenaOptional } from "../AwenaProvider";
@@ -197,7 +197,7 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
   const voiceDialog=React.useSyncExternalStore(subscribeAwenaVoiceDialogOwner,getAwenaVoiceDialogOwner,()=>null);
   const [voiceRequested,setVoiceRequested]=React.useState(false);
   const [voicePageVisible,setVoicePageVisible]=React.useState(()=>typeof document==="undefined"||document.visibilityState==="visible");
-  const androidVoice=Capacitor.getPlatform()==="android"&&Capacitor.isNativePlatform();
+  const androidVoice=isAndroidAudioRuntime(Capacitor.getPlatform(),typeof navigator==="undefined"?"":navigator.userAgent);
   React.useEffect(()=>{
     const update=()=>setVoicePageVisible(document.visibilityState==="visible");
     document.addEventListener("visibilitychange",update);update();

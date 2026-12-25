@@ -19,3 +19,9 @@ export function shouldListenForAwena(options: {
   return options.enabled && options.visible && !options.inGame &&
     (!options.android || !options.musicProtected || options.explicit);
 }
+
+// Capacitor reports "web" for an installed Android PWA. The microphone
+// still competes with HTML media for Android audio focus in that runtime.
+export function isAndroidAudioRuntime(platform: string, userAgent: string): boolean {
+  return platform === "android" || /\bAndroid\b/i.test(userAgent);
+}

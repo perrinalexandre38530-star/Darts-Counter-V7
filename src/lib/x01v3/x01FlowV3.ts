@@ -105,7 +105,7 @@ function getMatchTargetSets(config: any): number {
   return configuredTarget <= 1 ? 1 : Math.floor(configuredTarget / 2) + 1;
 }
 
-function getLegsNeeded(config: any): number {
+export function getLegsNeeded(config: any): number {
   const mode = normalizeLegVictoryMode(config);
   const totalLegs = Math.max(1, Math.floor(Number(config?.legsPerSet ?? 1) || 1));
   if (mode === "first_to") {

@@ -129,7 +129,7 @@ class AwenaSpeechRecognitionController {
     if (!this.canListen() || typeof window === "undefined" || this.restartTimer !== null) return;
     // A final result + idle callback are one completion, not two restarts.
     // Android audio/busy/client errors must never create a sub-second loop.
-    const android = Capacitor.getPlatform() === "android";
+    const android = Capacitor.getPlatform() === "android" || (typeof navigator !== "undefined" && /\bAndroid\b/i.test(navigator.userAgent));
     if (failed && android) this.failures = Math.min(5, this.failures + 1);
     const wait = android ? Math.max(delay, failed ? Math.min(30000, 2000 * 2 ** (this.failures-1)) : 800) : Math.max(160,delay);
     const epoch = this.generation;
@@ -271,21 +271,24 @@ class AwenaSpeechRecognitionController {
           onDevice: false,
         });
       };
+      let terminalError = "";
       rec.onerror = (event: any) => {
         if (!current()) return;
         const err = String(event?.error || "speech-error");
+        terminalError = err;
         this.publishStatus({ listening: false, state: "error", lastError: err, engine: "web-speech" });
       };
       rec.onend = () => {
         if (!current()) return;
         this.publishStatus({ listening: false, state: "idle", engine: "web-speech" });
-        this.scheduleRestart(420);
+        if (["not-allowed", "service-not-allowed", "audio-capture"].includes(terminalError)) return;
+        this.scheduleRestart(terminalError ? 2000 : 420, !!terminalError);
       };
       rec.start();
       return true;
     } catch (error) {
       this.publishStatus({ listening: false, state: "error", lastError: error instanceof Error ? error.message : String(error) });
-      this.scheduleRestart(850);
+      this.scheduleRestart(850, true);
       return false;
     }
   }
