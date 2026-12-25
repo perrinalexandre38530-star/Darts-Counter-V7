@@ -284,7 +284,7 @@ const KeypadNumberGrid = React.memo(function KeypadNumberGrid({
 }) {
   const highlighted = new Set((highlightSegmentNumbers || []).map(Number));
   return (
-    <div style={{ display: "grid", gap: 8 }}>
+    <div data-mss-number-grid="1" style={{ display: "grid", gap: 8 }}>
       {NUMBER_ROWS.map((row, idx) => (
         <div
           key={idx}
@@ -299,6 +299,7 @@ const KeypadNumberGrid = React.memo(function KeypadNumberGrid({
             return (
             <button
               key={n}
+              data-mss-miss={n === 0 && showMissOnZero ? "1" : undefined}
               type="button"
               style={{
                 ...cell,
@@ -482,6 +483,7 @@ export default function Keypad({
   return (
     <div
       data-mss-keypad="1"
+      data-mss-split-bull={onBullValue ? "1" : undefined}
       style={{
         ...wrapCard,
         width: "100%",
@@ -978,6 +980,7 @@ export default function Keypad({
 
       {/* BULL ou SLOT à gauche + centre + VALIDER */}
       <div
+        data-mss-keypad-footer="1"
         style={{
           display: "grid",
           gridTemplateColumns: onBullValue ? "minmax(0, 1fr) minmax(42px, .38fr) minmax(0, 1fr)" : equalFooterColumns ? "repeat(3, minmax(0, 1fr))" : "minmax(88px, .8fr) minmax(50px, .42fr) minmax(118px, 1fr)",

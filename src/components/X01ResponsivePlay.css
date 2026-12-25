@@ -7,7 +7,7 @@
 .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .msc-gameplay-primary{overflow:hidden!important;gap:4px!important}
 .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 [data-mss-players-tools="1"]{gap:3px!important}
 .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .x01-players-button{padding:3px 8px!important;margin:0!important;min-height:28px!important;font-size:clamp(10px,2.4dvh,15px)}
-.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .x01-input-dock{flex:0 0 41%;min-height:0!important;padding:0!important;position:relative!important;bottom:auto!important}
+.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .x01-input-dock{flex:0 0 48%!important;min-height:0!important;padding:0!important;position:relative!important;bottom:auto!important}
 .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .x01-input-dock>div{height:100%!important;max-height:100%!important}
 .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .mss-x01-game-tools .mss-x01-stats-trigger{min-height:30px!important;padding:2px!important}
 .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .mss-x01-game-tools .mss-x01-stats-trigger svg{width:16px;height:16px}
@@ -30,3 +30,21 @@
 
 .x01play-container[data-mss-native-play-layout="1"] [data-mss-bull] small{display:none!important}
 .x01play-container[data-mss-native-play-layout="1"] .x01-play-awena-medallion{width:clamp(28px,6.6dvh,48px)!important;height:clamp(28px,6.6dvh,48px)!important;flex:0 0 clamp(28px,6.6dvh,48px)!important}
+
+/* Native X01 keypad: use the allocated height, not a scaled fixed-height card. */
+.x01play-container .x01-kpi-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;width:100%;min-width:0}
+.x01play-container .x01-kpi{display:flex;min-width:0;align-items:center;justify-content:center;gap:3px;padding:4px 1px;border:1px solid rgba(255,255,255,.15);border-radius:7px;background:rgba(255,255,255,.045);font-size:clamp(9px,2.4vw,14px);white-space:nowrap;font-variant-numeric:tabular-nums}
+.x01play-container .x01-kpi svg{width:clamp(10px,2.6vw,16px);height:clamp(10px,2.6vw,16px);flex:none;color:#efc45c}
+.x01play-container .x01-kpi b{min-width:0;letter-spacing:-.3px}
+.x01play-container .x01-active-kpi-card{padding:5px!important}
+.x01play-container [data-mss-keypad-fit="1"]:has([data-mss-split-bull="1"]){display:flex;flex-direction:column;min-height:0;padding:0!important}
+.x01play-container [data-mss-keypad-fit-inner="1"]:has([data-mss-split-bull="1"]){transform:none!important;width:100%!important;flex:1;min-height:0;display:flex;flex-direction:column}
+.x01play-container [data-mss-split-bull="1"]{display:flex;flex-direction:column;flex:1;min-height:0;box-sizing:border-box;padding:5px!important;gap:4px;container-type:inline-size}
+.x01play-container [data-mss-split-bull="1"] [data-mss-x01-action-row],.x01play-container [data-mss-split-bull="1"] [data-mss-keypad-footer]{flex:1;min-height:0;margin:0!important;gap:4px!important;align-items:stretch!important}
+.x01play-container [data-mss-split-bull="1"] [data-mss-number-grid]{flex:3;min-height:0;grid-template-rows:repeat(3,minmax(0,1fr));gap:4px!important}
+.x01play-container [data-mss-split-bull="1"] [data-mss-number-grid]>div{min-height:0;gap:4px!important}
+.x01play-container [data-mss-split-bull="1"] button{height:100%!important;min-height:0!important;min-width:0!important;padding:0 2px!important;box-sizing:border-box;font-size:clamp(12px,4cqw,22px)!important;line-height:1.05;white-space:nowrap}
+.x01play-container [data-mss-split-bull="1"] [data-mss-miss="1"]{font-size:clamp(8px,2.5cqw,14px)!important;letter-spacing:0!important}
+.x01play-container [data-mss-split-bull="1"] [data-mss-x01-action-row] button,.x01play-container [data-mss-split-bull="1"] [data-mss-keypad-footer] button{font-size:clamp(9px,3cqw,16px)!important}
+.x01play-container [data-mss-split-bull="1"] [data-mss-keypad-footer]>div{min-height:0;align-items:stretch!important}
+.x01play-container [data-mss-split-bull="1"] [data-mss-keypad-footer]>div>div{min-height:0}

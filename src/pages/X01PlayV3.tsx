@@ -7008,6 +7008,7 @@ function HeaderBlock(props: HeaderBlockProps) {
 
   return (
     <div
+      className="x01-active-kpi-card"
       style={{
         background:
           "radial-gradient(120% 140% at 0% 0%, rgba(255,195,26,.10), transparent 55%), linear-gradient(180deg, rgba(15,15,18,.9), rgba(10,10,12,.8))",
@@ -7104,7 +7105,7 @@ function HeaderBlock(props: HeaderBlockProps) {
         >
           <div
             style={{
-              width: compactDuel ? "min(clamp(38px, 8dvh, 76px), 64%)" : "min(96px, 72%)",
+              width: compactDuel ? "min(clamp(34px, 6dvh, 58px), 60%)" : "min(96px, 72%)",
               aspectRatio: "1 / 1",
               borderRadius: "50%",
               overflow: "visible",
@@ -7259,11 +7260,11 @@ function HeaderBlock(props: HeaderBlockProps) {
             style={{
               ...miniCard,
               width: "100%",
-              maxWidth: 176,
+              maxWidth: 260,
               boxSizing: "border-box",
               minHeight: onlineCameraActive ? 92 : undefined,
               height: "auto",
-              padding: onlineCameraActive ? 8 : 7,
+              padding: onlineCameraActive ? 8 : 2,
             }}
           >
             {onlineCameraActive ? (
@@ -7321,21 +7322,10 @@ function HeaderBlock(props: HeaderBlockProps) {
 
               </div>
             ) : (
-              <div style={miniText}>
-                <div>
-                  {isVisitScoreMode ? "Meilleur score" : "Meilleure volée"} : <b>{bestVisit}</b>
-                </div>
-                <div>
-                  AVG3D : <b>{curM3D}</b>
-                </div>
-                <div>
-                  Darts jouées : <b>{curDarts}</b>
-                </div>
-                {!isVisitScoreMode && showThrowCounter && currentThrowUi.length > 0 ? (
-                  <div>
-                    Volée : <b>{currentThrowUi.length}/3</b>
-                  </div>
-                ) : null}
+              <div className="x01-kpi-row">
+                  <X01ActiveKpi kind="best" label={isVisitScoreMode ? "Meilleur score" : "Meilleure volée"} value={bestVisit} />
+                  <X01ActiveKpi kind="avg" label="AVG3D" value={curM3D} />
+                  <X01ActiveKpi kind="darts" label="Darts jouées" value={curDarts} />
               </div>
             )}
           </div>
@@ -7643,6 +7633,7 @@ function TeamHeaderBlock(props: {
 
   return (
     <div
+      className="x01-active-kpi-card"
       style={{
         background:
           "radial-gradient(120% 140% at 0% 0%, rgba(255,195,26,.10), transparent 55%), linear-gradient(180deg, rgba(15,15,18,.9), rgba(10,10,12,.8))",
@@ -7841,22 +7832,11 @@ function TeamHeaderBlock(props: {
 
           {null}
 
-          <div style={{ ...miniCard, width: "100%", maxWidth: 176, boxSizing: "border-box", height: "auto", padding: 7 }}>
-            <div style={miniText}>
-              <div>
-                {isVisitScoreMode ? "Meilleur score" : "Meilleure volée"} : <b>{bestVisit}</b>
-              </div>
-              <div>
-                AVG3D : <b>{curM3D}</b>
-              </div>
-              <div>
-                Darts jouées : <b>{curDarts}</b>
-              </div>
-              {!isVisitScoreMode && showThrowCounter && currentThrow.length > 0 ? (
-                <div>
-                  Volée : <b>{currentThrow.length}/3</b>
-                </div>
-              ) : null}
+          <div style={{ ...miniCard, width: "100%", maxWidth: 260, boxSizing: "border-box", height: "auto", padding: 2 }}>
+            <div className="x01-kpi-row">
+                  <X01ActiveKpi kind="best" label={isVisitScoreMode ? "Meilleur score" : "Meilleure volée"} value={bestVisit} />
+                  <X01ActiveKpi kind="avg" label="AVG3D" value={curM3D} />
+                  <X01ActiveKpi kind="darts" label="Darts jouées" value={curDarts} />
             </div>
           </div>
         </div>
@@ -10836,4 +10816,12 @@ function saveX01V3MatchToHistory({
       err
     );
   }
+}
+
+function X01ActiveKpi({kind,label,value}: {kind: "best" | "avg" | "darts"; label: string; value: React.ReactNode}) {
+  return <div className="x01-kpi" title={label} aria-label={`${label}: ${value}`}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {kind === "best" ? <path d="M8 3h8v7a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 14v5m-4 2h8"/> : kind === "avg" ? <path d="M4 20V4m0 16h16M8 16v-4m5 4V8m5 8V5"/> : <path d="m4 20 12-12m-5 5 1-7 6-3 3 3-3 6-7 1M4 20l2-5"/>}
+    </svg><b>{value}</b>
+  </div>;
 }

@@ -660,6 +660,7 @@ export default function ScoreInputHub({
       ) : (
         <div
           ref={fitToParent ? fitOuterRef : null}
+          data-mss-keypad-fit="1"
           style={{
             ...contentBoxStyle,
             ...(fitToParent ? { flex: 1, minHeight: 0, overflow: "hidden" } : null),
@@ -667,6 +668,7 @@ export default function ScoreInputHub({
         >
           <div
             ref={fitToParent ? fitInnerRef : null}
+            data-mss-keypad-fit-inner="1"
             style={
               fitToParent
                 ? {
