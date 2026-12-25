@@ -1,10 +1,11 @@
 import React from "react";
 
-function AudioRowIcon({ kind, accent }: { kind: "arcade" | "hits" | "voice"; accent: string }) {
+function AudioRowIcon({ kind, accent }: { kind: "arcade" | "hits" | "voice" | "crowd"; accent: string }) {
   return (
     <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "0 0 27px" }}>
       {kind === "arcade" && <><path d="M7 10h4l5-4v12l-5-4H7z"/><path d="M18 9c2 1.5 2 4.5 0 6M20 6c3.5 3 3.5 9 0 12"/></>}
       {kind === "hits" && <><path d="M2.5 10v4M6.2 7v10M9.8 4v16M13.5 8v8M17.1 5.5v13M20.8 9v6" strokeWidth="2.2"/></>}
+      {kind === "crowd" && <><circle cx="12" cy="7" r="3"/><path d="M6 20v-3a6 6 0 0 1 12 0v3M5 5a3 3 0 0 0 0 6M19 5a3 3 0 0 1 0 6M2 19v-3a4 4 0 0 1 3-4M22 19v-3a4 4 0 0 0-3-4"/></>}
       {kind === "voice" && <><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></>}
     </svg>
   );
@@ -70,7 +71,7 @@ const voiceHints: Record<string, string> = {
  */
 export default function MssGuidedAudioPanel({
   accent, arcade, hits, voice, onArcadeChange, onHitsChange, onVoiceChange,
-  voiceId, voices, onVoiceIdChange,
+  voiceId, voices, onVoiceIdChange, crowd, onCrowdChange,
 }: {
   accent: string;
   arcade: boolean;
@@ -79,6 +80,8 @@ export default function MssGuidedAudioPanel({
   onArcadeChange: (enabled: boolean) => void;
   onHitsChange: (enabled: boolean) => void;
   onVoiceChange: (enabled: boolean) => void;
+  crowd?: boolean;
+  onCrowdChange?: (enabled: boolean) => void;
   voiceId: string;
   voices: ReadonlyArray<{ id: string; label: string }>;
   onVoiceIdChange: (id: string) => void;
@@ -93,6 +96,7 @@ export default function MssGuidedAudioPanel({
     { id: "arcade", name: "SONS ARCADE", hint: "BULL, DOUBLE, TRIPLE, 180, BUST et victoire", checked: arcade, setChecked: onArcadeChange },
     { id: "hits", name: "BRUITAGES", hint: "Impacts de fléchettes", checked: hits, setChecked: onHitsChange },
     { id: "voice", name: "ANNONCES VOCALES", hint: "Scores et fin de match", checked: voice, setChecked: onVoiceChange },
+    ...(onCrowdChange ? [{ id: "crowd" as const, name: "AMBIANCE TRIBUNES", hint: "Public en fond pendant le jeu", checked: !!crowd, setChecked: onCrowdChange }] : []),
   ] as const;
 
   const selectedVoiceKind = detectVoiceKind(String(selectedVoice?.id || "default"), String(selectedVoice?.label || "Défaut"));

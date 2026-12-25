@@ -9,9 +9,15 @@ export function x01AmbiencePlaying(status:string,summaryOpen:boolean,blocked=fal
 export function x01AmbienceVolume(prefs:{masterEnabled:boolean;gameplaySfxVolume:number}) {
   return prefs.masterEnabled ? X01_AMBIENCE_GAIN*Math.max(0,Math.min(1,Number(prefs.gameplaySfxVolume)||0)) : 0;
 }
+export const X01_PDC_INTRO = "/sounds/x01-ambient/chant-ambiance-pdc.mp3";
 export const X01_CHANT_CLIPS = [
+  X01_PDC_INTRO,
+  "/sounds/x01-ambient/chant-yaya-kolo.mp3",
   '/sounds/x01-ambient/chant-sweet-caroline.mp3',
   '/sounds/x01-ambient/chant-mr-brightside.mp3',
+  '/sounds/x01-ambient/chant-zombie.mp3',
+  '/sounds/x01-ambient/chant-fear-of-the-dark.mp3',
+  '/sounds/x01-ambient/chant-angels.mp3',
   '/sounds/x01-ambient/chant-hey-hey-hey.mp3',
   '/sounds/x01-ambient/chant-hey-baby-alt.mp3',
   '/sounds/x01-leg-crowd.mp3', // HEY BABY — CHANT AMBIANCE
@@ -19,7 +25,7 @@ export const X01_CHANT_CLIPS = [
 export const STADIUM_OVERLAP=4, STADIUM_CROSSFADE=2;
 type Clip={buffer:AudioBuffer;offset:number;duration:number;gain:number;url?:string};
 type Voice={source:AudioBufferSourceNode;env:GainNode;norm:GainNode;clip:Clip;start:number;end:number;chant:boolean};
-type Options={context?:()=>AudioContext;load?:(url:string,signal:AbortSignal)=>Promise<ArrayBuffer>;random?:()=>number;clips?:readonly string[];chants?:readonly string[]};
+type Options={introReady?:()=>boolean;context?:()=>AudioContext;load?:(url:string,signal:AbortSignal)=>Promise<ArrayBuffer>;random?:()=>number;clips?:readonly string[];chants?:readonly string[]};
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 export function prepareStadiumClip(buffer:AudioBuffer):Clip {
   const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
@@ -34,6 +40,7 @@ export function createX01Ambience(options:Options={}){
   const random=options.random??Math.random, clips=options.clips??X01_AMBIENCE_CLIPS,chants=options.chants??X01_CHANT_CLIPS;
   let ctx:AudioContext|null=null,master:GainNode|null=null,bedBus:GainNode|null=null,abort:AbortController|null=null;
   let bedTarget=1;
+  let openingPending=!!options.introReady;
   let running=false,disposed=false,volume=0,duck=1,timer:ReturnType<typeof setInterval>|null=null;
   const cache=new Map<string,Clip>(),pending=new Map<string,Promise<Clip>>(),voices=new Set<Voice>();
   const load=options.load??(async(url,signal)=>{const r=await fetch(url,{signal});if(!r.ok)throw Error(String(r.status));return r.arrayBuffer();});
@@ -66,6 +73,7 @@ export function createX01Ambience(options:Options={}){
     let chantDeck:string[]=[],lastChant:string|undefined;
     function family(url:string){return /hey-baby|x01-leg-crowd/.test(url)?'hey-baby':url;}
     function pick(){
+      if(overlay&&openingPending&&chants.includes(X01_PDC_INTRO)){openingPending=false;seq++;lastChant=X01_PDC_INTRO;return X01_PDC_INTRO;}
       if(overlay&&chants.length&&(seq++%2===0||!clips.length)){
         if(!chantDeck.length){chantDeck=[...chants];for(let i=chantDeck.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[chantDeck[i],chantDeck[j]]=[chantDeck[j],chantDeck[i]];}}
         const index=lastChant?chantDeck.findIndex(url=>family(url)!==family(lastChant!)):0;
@@ -77,7 +85,7 @@ export function createX01Ambience(options:Options={}){
       void get(url).then(c=>{if(token===epoch)ready=c;}).catch(()=>{if(token===epoch)retryAt=ctx!.currentTime+1;}).finally(()=>{if(token===epoch){loading=false;tick();}});
     }
     function tick(){if(!running||!ctx||ctx.state!=='running')return;const now=ctx.currentTime;
-      if(!current&&ready){current=voice(ready,now+.03,gain,0,overlay);ready=null;}
+      if(!current&&ready&&(!options.introReady||options.introReady())){current=voice(ready,now+.03,gain,0,overlay);ready=null;}
       if(current){const transition=current.end-4;
         if(transition-now<=8&&(ready||transition-now<=1)){
           const clip=ready??current.clip,at=Math.max(now+.03,transition),overlap=Math.max(0,current.end-at);

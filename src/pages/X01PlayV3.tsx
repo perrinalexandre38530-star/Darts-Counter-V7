@@ -3321,8 +3321,13 @@ const activeTeam = React.useMemo(() => {
 
   // ⚙️ defaults = ON
   const audioCfg = (config as any)?.audio ?? {};
+  const stadiumIntroAudio=React.useRef<HTMLAudioElement|null|undefined>(undefined);
+  const stadiumIntroReady=React.useCallback(()=>{
+    const a=stadiumIntroAudio.current;
+    return a===null||!!a&&(a.ended||a.error!==null||(Number.isFinite(a.duration)&&a.currentTime>=Math.max(0,a.duration-2)));
+  },[]);
   const stopAmbientCrowd=useX01Ambience(audioCfg.crowdAmbienceEnabled===true,
-    x01AmbiencePlaying(status,summaryOpen,!!resumeFailure||onlineExitingToLobby),String(state.matchId??""));
+    x01AmbiencePlaying(status,summaryOpen,!!resumeFailure||onlineExitingToLobby),String(state.matchId??""),stadiumIntroReady);
 
 
   // "Sons Arcade" : DBULL/BULL/180/DOUBLE/TRIPLE/BUST/VICTORY
@@ -3655,9 +3660,18 @@ const introPlayedRef = React.useRef(false);
 React.useEffect(() => {
   if (introPlayedRef.current) return;
   introPlayedRef.current = true;
-  if (!arcadeEnabled) return;
-  // intro dès l'entrée dans le match
-  playPublicSound("game-intro.mp3", { volume: sfxVolume * X01_INTRO_GAIN });
+  if (!arcadeEnabled) {stadiumIntroAudio.current=null;return;}
+  // Synchronise STADIUM sur la position réelle du jingle, pas sur un délai de chargement.
+  const intro=playPublicSound("game-intro.mp3", { volume: sfxVolume * X01_INTRO_GAIN });
+  stadiumIntroAudio.current=intro||null;
+  if(intro){
+    const release=()=>{stadiumIntroAudio.current=null;};
+    intro.addEventListener("error",release,{once:true});
+    intro.addEventListener("ended",release,{once:true});
+    // Autoplay refusé : ne pas bloquer STADIUM indéfiniment.
+    const fallback=window.setTimeout(()=>{if(intro.paused&&intro.currentTime===0)release();},1500);
+    return ()=>{window.clearTimeout(fallback);intro.removeEventListener("error",release);intro.removeEventListener("ended",release);};
+  }
 }, [arcadeEnabled, playPublicSound, sfxVolume]);
 
 // =====================================================

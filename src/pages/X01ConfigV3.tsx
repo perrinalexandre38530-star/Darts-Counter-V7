@@ -5039,8 +5039,8 @@ export default function X01ConfigV3({ profiles, activeProfileId: activeProfileId
               <section data-mss-guide-section="x01-audio" style={{ background: cardBg, borderRadius: 18, padding: 14, marginBottom: 14, border: "1px solid rgba(255,255,255,0.05)", boxShadow: "0 16px 40px rgba(0,0,0,0.55)" }}>
                 <MssGuidedAudioPanel accent={primary} arcade={arcadeEnabled} hits={hitEnabled} voice={voiceEnabled}
                   onArcadeChange={setArcadeEnabled} onHitsChange={setHitEnabled} onVoiceChange={setVoiceEnabled}
+                  crowd={crowdAmbienceEnabled} onCrowdChange={setCrowdAmbienceEnabled}
                   voiceId={voiceId} voices={VOICE_OPTIONS} onVoiceIdChange={value => { voiceTouchedRef.current = true; setVoiceId(value); }} />
-                <X01AmbienceToggle enabled={crowdAmbienceEnabled} onChange={setCrowdAmbienceEnabled} accent={primary}/>
               </section>
             )}
 

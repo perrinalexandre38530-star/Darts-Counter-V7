@@ -12,10 +12,11 @@ const c=new Context(),player=createX01Ambience({context:()=>c,load:async id=>id,
 const flush=()=>new Promise(r=>setImmediate(r));
 try{
  player.update(true,.26);await flush();assert.equal(c.sources.length,2);
- for(let i=0;i<22;i++){c.currentTime=20+i*26;player.retry();await flush();}
+ for(let i=0;i<36;i++){c.currentTime=20+i*26;player.retry();await flush();}
  for(const chant of X01_CHANT_CLIPS)assert.ok(c.sources.some(s=>s.buffer.id===chant),chant);
  assert.ok(!X01_CHANT_CLIPS.some(s=>s.includes('crowd-10')));
- assert.equal(X01_CHANT_CLIPS.length,5);
+ assert.equal(X01_CHANT_CLIPS.length,8);
+ for(const name of ["zombie","fear-of-the-dark","angels"])assert.ok(X01_CHANT_CLIPS.includes(`/sounds/x01-ambient/chant-${name}.mp3`));
  for(let i=2;i<c.sources.length;i++)assert.ok(Math.abs(c.sources[i-2].args[0]+c.sources[i-2].args[2]-c.sources[i].args[0]-4)<1e-6);
  player.stop();assert.ok(c.sources.every(s=>s.stopped));
 }finally{player.dispose();}

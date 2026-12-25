@@ -2,7 +2,7 @@ import React from 'react';
 import {getAudioPreferences,subscribeAudioPreferences} from '../lib/audioPreferences';
 import {createX01Ambience,x01AmbienceVolume} from '../lib/x01v3/x01Ambience';
 
-export function useX01Ambience(enabled:boolean,playing:boolean,matchId:string) {
+export function useX01Ambience(enabled:boolean,playing:boolean,matchId:string,introReady?:()=>boolean) {
   const player=React.useRef<ReturnType<typeof createX01Ambience>|null>(null);
   const wantsPlay=React.useRef(false);
   const pageSuspended=React.useRef(false);
@@ -13,7 +13,7 @@ export function useX01Ambience(enabled:boolean,playing:boolean,matchId:string) {
   // Layout effects remove the background channel before the end-board paints.
   React.useLayoutEffect(()=>{
     if(!enabled||typeof window==='undefined'||typeof document==='undefined')return;
-    const instance=createX01Ambience();
+    const instance=createX01Ambience({introReady});
     player.current=instance;
     const gesture=()=>{if(wantsPlay.current&&!pageSuspended.current&&!document.hidden){sync();instance.retry();}};
     const unsub=subscribeAudioPreferences(sync);
@@ -33,7 +33,7 @@ export function useX01Ambience(enabled:boolean,playing:boolean,matchId:string) {
       window.removeEventListener('pageshow',pageshow);
       instance.dispose();if(player.current===instance)player.current=null;
     };
-  },[enabled,matchId,stop,sync]);
+  },[enabled,matchId,stop,sync,introReady]);
   React.useLayoutEffect(()=>{
     wantsPlay.current=enabled&&playing;
     if(player.current)sync();
