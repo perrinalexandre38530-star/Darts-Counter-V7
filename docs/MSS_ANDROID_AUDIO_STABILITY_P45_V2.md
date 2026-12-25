@@ -1,0 +1,24 @@
+# P45 — stabilité audio Android au premier plan
+Référence : Darts-Counter-V7(2).zip fourni dans ce fil (rc20).
+SHA-256 : 00a9586cdf583d57d19ed27fde6bf64b0d0673bdf11561c2d148c9e3c03fbd26.
+Patch différentiel ; aucune suppression ; ni déploiement, ni changement de données, ni MP3.
+
+## Audit et correction
+- AwenaSpeechRecognition : la reconnaissance en continu démarrait une session Android après chaque fin/erreur, avec des temporisations de quelques centaines de ms. Le moteur système peut interrompre ou réduire la sortie audio lors de chaque activation micro. C'est une cause plausible des coupures uniquement au premier plan ; elle n'est pas mesurée sur le téléphone. Les opérations natives sont sérialisées, les appels obsolètes invalidés, les retours dupliqués regroupés, les erreurs temporisées (2–30 s), et aucun redémarrage après arrêt ou refus de permission.
+- AwenaOverlay : la lecture possède une réservation stable par intention, non par événement instantané de lecture. En Android natif, pendant une musique réservée, le micro passif attend ; l'option commandes vocales reste enregistrée. Un micro dans le panneau Awena démarre une session explicite, et le dialogue X01 conserve son propriétaire. Les réponses et le dialogue utilisent une priorité exclusive locale, qui ne commande pas les lecteurs externes natifs. Dès qu'il n'y a plus de musique réservée, l'écoute passive revient. Limite assumée : le mot d'éveil mains libres n'est pas écouté pendant la musique Android ; appuyer sur le micro permet de parler. La détection des métadonnées reste active, sans micro.
+- NavigationBackgroundMusic : les callbacks de lecture stables et les numéros de requête empêchent une promesse périmée de couper une lecture nouvelle ; la priorité Awena imbriquée ne déclenche pas plusieurs pauses/reprises. La musique conserve sa position pendant une session vocale explicite.
+- Music Connect : hook natif existant conservé, polling 2 s uniquement visible, autorisations inchangées. Le filtre de session MSS est maintenu, avec une grâce de 5 s pour les snapshots transitoires et exclusion des métadonnées MSS comme source externe. Aucun nouveau provider, aucune reconnaissance acoustique automatique.
+- Topnav : aucune modification des composants d'affichage, volume, ON/OFF ou logo. Les fichiers modifiés sont protégés du Fast Refresh dans le garde Vite.
+- Plugin Java : démarrage idempotent, destruction après annulation, callbacks d'un ancien recognizer ignorés. Rebuild Android nécessaire.
+
+## Validation effectuée (Node 24)
+PASS : tools/test-android-audio-stability-p45.mjs (contrôleur réel TS + pont natif simulé), tools/guard-mss-music-player.mjs, tools/test-music-topnav-p43-v99.mjs, tools/test-navigation-music-route-contract-v1.mjs, tools/test-awena-x01-voice-bridge.mjs, tools/test-awena-v6-stable-voice.mjs.
+Tests historiques en échec sur contrats indépendants : test-android-auth-audio-fluidity-v47.mjs (auth cache), test-awena-v86-voice-ultra.mjs (lexique), et test-music-pc-v105-p44.mjs (version extension 0.3.3, constaté avant patch). Typecheck global impossible : dépendances TypeScript absentes. Aucun APK compilé ici et aucun test sonore sur Android physique. Aucune certification globale de non-régression.
+
+## Intégration et validation Android
+1. Extraire uniquement le ZIP différentiel à la racine du projet de référence, en remplaçant les fichiers portant les mêmes chemins. Conserver les changements récents d'autres branches dans les trois documents de suivi.
+2. Avec les dépendances installées, exécuter npm run typecheck et les six commandes Node ci-dessus. Refaire le build web et la synchronisation Capacitor Android selon le processus établi MSS, puis reconstruire l'APK/AAB natif et installer la version sur le téléphone (un rechargement web seul ne met pas à jour Java).
+3. Laisser Music Connect ET commandes vocales activés. Démarrer playlist MSS, écouter au moins 60 s au premier plan puis en arrière-plan, revenir, naviguer entre Home/Profiles/Settings, changer de titre et de volume. Attendu : aucune coupure périodique ni reprise en boucle.
+4. Lancer Plexamp/YouTube Music ou une autre session Android publiée : MSS doit suivre titre/artiste réels sans prendre sa propre session pour une source externe ; arrêter et attendre environ 5 s. Ne pas désactiver Music Connect pendant le test.
+5. Ouvrir Awena et appuyer sur le micro pendant la musique ; dire « Awena, lance X01 ». Vérifier le dialogue guidé, sa clôture et la reprise de la piste locale. Tester aussi le mot d'éveil sans musique, le refus d'autorisation micro, et l'entrée/sortie de jeu.
+6. Si les coupures persistent malgré ce patch, relever le modèle/Android, le lecteur/source, le menu et l'état du micro ; capturer logcat AudioFocus/AudioManager/SpeechRecognizer pendant les coupures pour distinguer l'audio focus natif d'un souci WebView ou du lecteur. Ne pas multiplier les patchs sans cette preuve.
