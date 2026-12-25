@@ -1,4 +1,7 @@
 import React from "react";
+import {Capacitor} from "@capacitor/core";
+import {isMusicVoiceProtected,subscribeMusicVoiceActivity,shouldListenForAwena} from "../../lib/musicVoiceActivity";
+import {acquireAwenaAudioFocus,releaseAwenaAudioFocus} from "../../lib/awenaAudioFocus";
 import { createPortal } from "react-dom";
 import { useAwenaOptional } from "../AwenaProvider";
 import { findAwenaMode, findAwenaModeById } from "../AwenaKnowledge";
@@ -11,6 +14,7 @@ import { hideAllInlineGoogleAds } from "../../monetization/inlineAdMob";
 import { awenaSpeechRecognition, type AwenaSpeechStatus } from "../AwenaSpeechRecognition";
 import {
   getAwenaVoiceDialogOwner,
+  subscribeAwenaVoiceDialogOwner,
   parseAwenaVoiceIntent,
   publishAwenaVoiceTranscript,
 } from "../AwenaVoiceCommands";
@@ -189,6 +193,26 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
   const [input, setInput] = React.useState("");
   const [speechStatus, setSpeechStatus] = React.useState<AwenaSpeechStatus | null>(null);
   const voiceIntentBusyRef = React.useRef(false);
+  const musicProtected=React.useSyncExternalStore(subscribeMusicVoiceActivity,isMusicVoiceProtected,()=>false);
+  const voiceDialog=React.useSyncExternalStore(subscribeAwenaVoiceDialogOwner,getAwenaVoiceDialogOwner,()=>null);
+  const [voiceRequested,setVoiceRequested]=React.useState(false);
+  const [voicePageVisible,setVoicePageVisible]=React.useState(()=>typeof document==="undefined"||document.visibilityState==="visible");
+  const androidVoice=Capacitor.getPlatform()==="android"&&Capacitor.isNativePlatform();
+  React.useEffect(()=>{
+    const update=()=>setVoicePageVisible(document.visibilityState==="visible");
+    document.addEventListener("visibilitychange",update);update();
+    return()=>document.removeEventListener("visibilitychange",update);
+  },[]);
+  React.useEffect(()=>{if(!open||!voicePageVisible||inGame)setVoiceRequested(false);},[open,voicePageVisible,inGame]);
+  const explicitVoice=Boolean(voiceDialog||(open&&voiceRequested));
+  const shouldListen=shouldListenForAwena({enabled:!!settings.enabled&&settings.interventionMode!=="off"&&!!settings.voiceCommandsEnabled,visible:voicePageVisible,inGame:!!inGame,android:androidVoice,musicProtected,explicit:explicitVoice});
+  // One exclusive local pause for an intentional dialogue, rather than a
+  // pause/resume on each SpeechRecognizer restart. No OS media commands.
+  React.useLayoutEffect(()=>{
+    if(!androidVoice||!explicitVoice||!shouldListen)return;
+    const token=acquireAwenaAudioFocus("microphone","awena-explicit-mic");
+    return()=>releaseAwenaAudioFocus(token);
+  },[androidVoice,explicitVoice,shouldListen]);
   const [busy, setBusy] = React.useState(false);
   const scrollRef = React.useRef<HTMLDivElement | null>(null);
 
@@ -233,10 +257,6 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
   }, []);
 
   React.useEffect(() => {
-    const shouldListen = !!settings.enabled
-      && settings.interventionMode !== "off"
-      && !!settings.voiceCommandsEnabled
-      && !inGame;
     if (!shouldListen) {
       void awenaSpeechRecognition.stop();
       return;
@@ -246,11 +266,11 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
       requestPermission: false,
     });
     return () => { void awenaSpeechRecognition.stop(); };
-  }, [settings.enabled, settings.interventionMode, settings.voiceCommandsEnabled, settings.preferOnDeviceRecognition, lang, inGame]);
+  }, [shouldListen, settings.preferOnDeviceRecognition, lang]);
 
   // Awena ne doit jamais interpréter sa propre voix comme une commande.
   React.useEffect(() => {
-    if (!settings.voiceCommandsEnabled || inGame) return;
+    if (!shouldListen) return;
     if (speechCue?.phase === "pending" || speechCue?.phase === "speaking") {
       void awenaSpeechRecognition.pause();
       return;
@@ -259,11 +279,11 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
       const timer = window.setTimeout(() => { void awenaSpeechRecognition.resume(); }, 320);
       return () => window.clearTimeout(timer);
     }
-  }, [speechCue?.phase, speechCue?.messageId, settings.voiceCommandsEnabled, inGame]);
+  }, [speechCue?.phase, speechCue?.messageId, shouldListen]);
 
   React.useEffect(() => {
     return awenaSpeechRecognition.onResult((result) => {
-      if (!result.final || !settings.voiceCommandsEnabled || inGame) return;
+      if (!result.final || !shouldListen) return;
       const text = String(result.text || "").trim();
       if (!text) return;
 
@@ -295,7 +315,7 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
         }
       })();
     });
-  }, [settings.voiceCommandsEnabled, inGame, ask, go, closePanel]);
+  }, [shouldListen, ask, go, closePanel]);
 
   // Les bannières AdMob inline Android sont des vues natives superposées à la
   // WebView : un simple z-index CSS ne peut donc pas les placer derrière Awena.
@@ -555,10 +575,17 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
                 </div>
               )}
             </div>
+            {androidVoice && settings.voiceCommandsEnabled && (musicProtected||voiceRequested) && !inGame && <button
+              type="button" aria-pressed={voiceRequested} aria-label={lang==="fr"?"Parler à Awena":"Speak to Awena"}
+              title={lang==="fr"?"Micro à la demande pendant la musique":"On-demand microphone during music"}
+              onClick={()=>{if(voiceRequested){setVoiceRequested(false);return;} void (async()=>{if(await awenaSpeechRecognition.requestPermission())setVoiceRequested(true);})();}}
+              style={{border:`1px solid ${primary}88`,background:voiceRequested?`${primary}35`:"rgba(255,255,255,.05)",color:"#fff",borderRadius:999,minWidth:34,height:34,cursor:"pointer"}}>🎙️</button>}
             <button onClick={() => void stop()} style={{ border: "1px solid rgba(255,255,255,.14)", background: "rgba(255,255,255,.05)", color: "#fff", borderRadius: 999, width: 34, height: 34, cursor: "pointer" }} title={ui.stopVoice}>■</button>
             <button onClick={closePanel} style={{ border: "1px solid rgba(255,255,255,.14)", background: "rgba(255,255,255,.05)", color: "#fff", borderRadius: 999, width: 34, height: 34, cursor: "pointer" }}>×</button>
           </div>
 
+          {androidVoice && musicProtected && settings.voiceCommandsEnabled && !inGame && !explicitVoice &&
+            <div style={{padding:"5px 12px",fontSize:11,color:"#aeb6d9"}}>{lang==="fr"?"Musique prioritaire · touche le micro pour parler à Awena.":"Music priority · tap the microphone to speak to Awena."}</div>}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 6, padding: "9px 10px 0" }}>
             {(proceduralRoute
               ? [

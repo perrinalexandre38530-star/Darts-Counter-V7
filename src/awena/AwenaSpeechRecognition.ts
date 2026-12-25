@@ -74,6 +74,17 @@ class AwenaSpeechRecognitionController {
   private paused = false;
   private startInFlight = false;
   private restartTimer: number | null = null;
+  private generation = 0;
+  private failures = 0;
+  private nativeQueue: Promise<unknown> = Promise.resolve();
+  private canListen() {
+    return this.running && !this.paused && (typeof document === "undefined" || document.visibilityState === "visible");
+  }
+  private queueNative<T>(operation: () => Promise<T>): Promise<T> {
+    const next = this.nativeQueue.then(operation, operation);
+    this.nativeQueue = next.catch(() => {});
+    return next;
+  }
   private language = "fr-FR";
   private preferOffline = true;
   private lastFinalAt = 0;
@@ -114,13 +125,18 @@ class AwenaSpeechRecognitionController {
     this.restartTimer = null;
   }
 
-  private scheduleRestart(delay = 380) {
-    this.clearRestart();
-    if (!this.running || this.paused || typeof window === "undefined") return;
+  private scheduleRestart(delay = 380, failed = false) {
+    if (!this.canListen() || typeof window === "undefined" || this.restartTimer !== null) return;
+    // A final result + idle callback are one completion, not two restarts.
+    // Android audio/busy/client errors must never create a sub-second loop.
+    const android = Capacitor.getPlatform() === "android";
+    if (failed && android) this.failures = Math.min(5, this.failures + 1);
+    const wait = android ? Math.max(delay, failed ? Math.min(30000, 2000 * 2 ** (this.failures-1)) : 800) : Math.max(160,delay);
+    const epoch = this.generation;
     this.restartTimer = window.setTimeout(() => {
       this.restartTimer = null;
-      void this.startOneCycle();
-    }, Math.max(160, delay));
+      if (epoch === this.generation && this.canListen()) void this.startOneCycle();
+    }, wait);
   }
 
   private async ensureNativeListeners() {
@@ -128,6 +144,7 @@ class AwenaSpeechRecognitionController {
     this.nativeListenersReady = true;
     try {
       const resultHandle = await NativeSpeech.addListener("speechResult", (event) => {
+        if (!this.canListen()) return;
         this.publishResult({
           text: String(event?.text || ""),
           alternatives: Array.isArray(event?.alternatives) ? event.alternatives : [],
@@ -136,11 +153,13 @@ class AwenaSpeechRecognitionController {
           onDevice: !!event?.onDevice,
         });
         if (event?.final !== false) {
+          this.failures = 0;
           this.publishStatus({ listening: false, state: "idle" });
           this.scheduleRestart(320);
         }
       });
       const stateHandle = await NativeSpeech.addListener("speechState", (event) => {
+        if (!this.canListen()) return;
         const raw = String(event?.state || "idle");
         const state: AwenaSpeechState = ["idle","starting","ready","speech","processing","permission-denied","error"].includes(raw)
           ? raw as AwenaSpeechState
@@ -151,11 +170,13 @@ class AwenaSpeechRecognitionController {
           lastError: event?.error || (state === "error" ? this.status.lastError : null),
           engine: event?.onDevice ? "android-on-device" : this.status.engine,
         });
+        if (state === "permission-denied") this.clearRestart();
         if (state === "idle") this.scheduleRestart(360);
         if (state === "error") {
           const err = String(event?.error || "speech-error");
-          const delay = err === "busy" ? 900 : err === "speech-timeout" || err === "no-match" ? 450 : 700;
-          this.scheduleRestart(delay);
+          if (err === "permission") { this.clearRestart(); return; }
+          const normalEnd = err === "speech-timeout" || err === "no-match";
+          this.scheduleRestart(normalEnd ? 1200 : 2000, !normalEnd);
         }
       });
       this.nativeHandles.push(resultHandle, stateHandle);
@@ -222,18 +243,22 @@ class AwenaSpeechRecognitionController {
 
   private startBrowserCycle() {
     const Ctor = browserCtor();
-    if (!Ctor || !this.running || this.paused) return false;
+    if (!Ctor || !this.canListen()) return false;
     try {
-      try { this.browserRecognition?.abort?.(); } catch {}
+      const old = this.browserRecognition;
+      this.browserRecognition = null;
+      try { old?.abort?.(); } catch {}
       const rec = new Ctor();
       this.browserRecognition = rec;
       rec.lang = this.language;
       rec.interimResults = true;
       rec.maxAlternatives = 5;
       rec.continuous = false;
-      rec.onstart = () => this.publishStatus({ listening: true, state: "ready", engine: "web-speech" });
-      rec.onspeechstart = () => this.publishStatus({ listening: true, state: "speech" });
+      const current = () => this.browserRecognition === rec && this.canListen();
+      rec.onstart = () => current() && this.publishStatus({ listening: true, state: "ready", engine: "web-speech" });
+      rec.onspeechstart = () => current() && this.publishStatus({ listening: true, state: "speech" });
       rec.onresult = (event: any) => {
+        if (!current()) return;
         const idx = Math.max(0, Number(event?.resultIndex || 0));
         const result = event?.results?.[idx];
         if (!result) return;
@@ -247,10 +272,12 @@ class AwenaSpeechRecognitionController {
         });
       };
       rec.onerror = (event: any) => {
+        if (!current()) return;
         const err = String(event?.error || "speech-error");
         this.publishStatus({ listening: false, state: "error", lastError: err, engine: "web-speech" });
       };
       rec.onend = () => {
+        if (!current()) return;
         this.publishStatus({ listening: false, state: "idle", engine: "web-speech" });
         this.scheduleRestart(420);
       };
@@ -264,75 +291,93 @@ class AwenaSpeechRecognitionController {
   }
 
   private async startOneCycle() {
-    if (!this.running || this.paused || this.startInFlight) return;
+    if (!this.canListen() || this.startInFlight) return;
     this.startInFlight = true;
+    const epoch = this.generation;
+    const valid = () => epoch === this.generation && this.canListen();
     try {
       if (Capacitor.getPlatform() === "android") {
         await this.ensureNativeListeners();
-        const status = await this.getStatus();
-        if (!status.available) return;
-        await NativeSpeech.startListening({ language: this.language, preferOffline: this.preferOffline, partialResults: true, maxResults: 5 });
-        this.publishStatus({ listening: true, state: "starting" });
+        if (!valid()) return;
+        await this.queueNative(async () => {
+          if (!valid()) return;
+          const status = await this.getStatus();
+          if (!valid() || !status.available || status.listening) return;
+          // Permission is requested only by the explicit UI gesture.
+          if (status.permission !== "granted") {
+            this.publishStatus({ listening:false,state:"permission-denied" });
+            return;
+          }
+          this.publishStatus({ listening: true, state: "starting" });
+          await NativeSpeech.startListening({ language: this.language, preferOffline: this.preferOffline, partialResults: true, maxResults: 5 });
+        });
       } else {
         this.startBrowserCycle();
       }
     } catch (error) {
+      if (!valid()) return;
       const message = error instanceof Error ? error.message : String(error);
       this.publishStatus({ listening: false, state: "error", lastError: message });
-      this.scheduleRestart(/permission/i.test(message) ? 5000 : 800);
+      if (!/permission/i.test(message)) this.scheduleRestart(800,true);
     } finally {
       this.startInFlight = false;
+      // A newer start/resume may have arrived while the old bridge call was pending.
+      if (epoch !== this.generation && this.canListen()) this.scheduleRestart(800);
     }
   }
 
   async start(lang = "fr", options?: { preferOffline?: boolean; requestPermission?: boolean }) {
-    this.language = appLanguageToSpeechTag(lang);
-    this.preferOffline = options?.preferOffline !== false;
+    const language = appLanguageToSpeechTag(lang);
+    const preferOffline = options?.preferOffline !== false;
+    if (this.running && !this.paused && this.language===language && this.preferOffline===preferOffline) return true;
+    this.language = language;
+    this.preferOffline = preferOffline;
     this.running = true;
     this.paused = false;
+    this.failures = 0;
+    const epoch = ++this.generation;
     this.clearRestart();
-    await this.getStatus();
     if (options?.requestPermission) {
       const granted = await this.requestPermission();
-      if (!granted) {
-        this.running = false;
-        return false;
-      }
+      if (epoch !== this.generation) return false;
+      if (!granted) { this.running = false; return false; }
     }
     await this.startOneCycle();
-    return true;
+    return epoch === this.generation && this.running;
+  }
+
+  private async cancelCycle() {
+    const epoch = ++this.generation;
+    this.clearRestart();
+    if (Capacitor.getPlatform() === "android") {
+      try { await this.queueNative(() => NativeSpeech.cancel()); } catch {}
+    } else {
+      const rec = this.browserRecognition;
+      this.browserRecognition = null;
+      try { rec?.abort?.(); } catch {}
+    }
+    if (epoch === this.generation) this.publishStatus({ listening: false, state: "idle" });
   }
 
   async pause() {
+    if (this.paused) return;
     this.paused = true;
-    this.clearRestart();
-    if (Capacitor.getPlatform() === "android") {
-      try { await NativeSpeech.cancel(); } catch {}
-    } else {
-      try { this.browserRecognition?.abort?.(); } catch {}
-      this.browserRecognition = null;
-    }
-    this.publishStatus({ listening: false, state: "idle" });
+    await this.cancelCycle();
   }
 
   async resume() {
-    if (!this.running) return;
+    if (!this.running || !this.paused) return;
     this.paused = false;
+    ++this.generation;
     this.clearRestart();
     await this.startOneCycle();
   }
 
   async stop() {
+    if (!this.running && !this.paused) return;
     this.running = false;
     this.paused = false;
-    this.clearRestart();
-    if (Capacitor.getPlatform() === "android") {
-      try { await NativeSpeech.cancel(); } catch {}
-    } else {
-      try { this.browserRecognition?.abort?.(); } catch {}
-      this.browserRecognition = null;
-    }
-    this.publishStatus({ listening: false, state: "idle" });
+    await this.cancelCycle();
   }
 
   isRunning() { return this.running; }

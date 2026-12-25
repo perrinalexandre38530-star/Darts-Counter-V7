@@ -1,5 +1,6 @@
 import * as React from "react";
 import GlobalTopNav from "./GlobalTopNav";
+import {setMusicVoiceActivity} from "../lib/musicVoiceActivity";
 import {useYoutubeHeaderDock} from "../hooks/useYoutubeHeaderDock";
 import {useUniversalMusicConnect} from "../hooks/useUniversalMusicConnect";
 import {useWebMusicRecognition} from "../hooks/useWebMusicRecognition";
@@ -159,9 +160,10 @@ export default function NavigationBackgroundMusic({
   const detectedExternal=nativeAuthorized&&!nativeMusic.unavailable&&!ownSession&&detectedTrack?.playing===true;
   const [nativePlaying,setNativePlaying]=React.useState(false);
   React.useEffect(()=>{
-    if(!nativeAuthorized||ownSession){setNativePlaying(false);return;}
+    if(!nativeAuthorized){setNativePlaying(false);return;}
     if(detectedExternal){setNativePlaying(true);return;}
-    const timer=window.setTimeout(()=>setNativePlaying(false),3500);
+    // The same release grace applies to a transient own/empty snapshot.
+    const timer=window.setTimeout(()=>setNativePlaying(false),5000);
     return()=>window.clearTimeout(timer);
   },[nativeAuthorized,ownSession,detectedExternal]);
   const webRecognition=useWebMusicRecognition(musicUiAllowed&&!nativeMusic.available);
@@ -326,11 +328,13 @@ export default function NavigationBackgroundMusic({
 
   const showNowPlayingBanner=React.useCallback((trackId:NavigationMusicTrackId)=>{const track=getNavigationMusicTrack(trackId);if(track){showTrackTitle(track.name,trackId);}},[showTrackTitle]);
 
+  const awenaSpeakingRef=React.useRef(awenaSpeaking);
+  React.useLayoutEffect(()=>{awenaSpeakingRef.current=awenaSpeaking;},[awenaSpeaking]);
   const getTargetVolume = React.useCallback((settings = prefsRef.current) => {
     const base = Math.max(0, Math.min(1, settings.navigationVolume));
-    if (awenaSpeaking && settings.duckAwenaEnabled) return base * settings.duckAwenaRatio;
+    if (awenaSpeakingRef.current && settings.duckAwenaEnabled) return base * settings.duckAwenaRatio;
     return base;
-  }, [awenaSpeaking]);
+  }, []);
 
   const rampVolume = React.useCallback((target: number, durationMs = 320) => {
     const audio = audioRef.current;
@@ -366,8 +370,9 @@ export default function NavigationBackgroundMusic({
       && settings.musicProvider === "mss"
       && (explicitTrackActiveRef.current || getEnabledTrackIds(settings).length > 0)
       && !pausedByPreviewRef.current
-      && !pausedByAwenaRef.current;
-  }, [muted]);
+      && !pausedByAwenaRef.current
+      && !isAwenaAudioFocusActive();
+  }, []);
 
   const rebuildCycle = React.useCallback((settings = prefsRef.current) => {
     const active = getEnabledTrackIds(settings);
@@ -478,12 +483,12 @@ export default function NavigationBackgroundMusic({
         // already stop/replace the player, so a stale promise must NEVER pause a
         // newer valid playback.
         // A late native play resolution must not revive ambience during external playback.
+        if (requestSerial !== playRequestSerialRef.current) return;
         if (!canPlay()) {
           audio.muted = true;
           try { audio.pause(); } catch {}
           return;
         }
-        if (requestSerial !== playRequestSerialRef.current) return;
         pendingAutoplayRef.current = false;
         pendingTrackStartRef.current = false;
         rampVolume(getTargetVolume(), 220);
@@ -742,6 +747,7 @@ export default function NavigationBackgroundMusic({
     const onAwenaAudioFocus = (event: Event) => {
       const detail = (event as CustomEvent<AwenaAudioFocusDetail>).detail;
       const active = typeof detail?.active === "boolean" ? detail.active : isAwenaAudioFocusActive();
+      if (pausedByAwenaRef.current === active) return;
       pausedByAwenaRef.current = active;
       if (active) {
         // Awena always gets exclusive audio priority: pause completely, keep the
@@ -807,6 +813,12 @@ export default function NavigationBackgroundMusic({
   // stop, authorization loss or leaving the private app shell releases playback.
   const authorizedExternal = musicAuth.ready && prefs.musicProvider!=='mss' && prefs.musicProvider!=='deezer' && prefs.musicProvider!=='tidal' && !!external && !!getMusicAccount(prefs.musicProvider,musicAuth.userId||null)?.playlists.some(item=>item.url===external.url);
   const showExternal = musicUiAllowed && playerEngaged && authorizedExternal && !nativePlaying && !bandcampActive && !webFocus;
+  const voiceMusicOwner=React.useRef({});
+  // Keep the reservation through buffering, voice interruptions and track changes.
+  const protectVoiceMusic=(musicUiAllowed&&(nativePlaying||webFocus))||
+    (audioOn&&(showExternal||bandcampActive||Boolean(zone&&prefs.musicProvider==="mss"&&prefs.navigationMusicEnabled&&(explicitTrackActiveRef.current||getEnabledTrackIds(prefs).length))));
+  React.useLayoutEffect(()=>{setMusicVoiceActivity(voiceMusicOwner.current,protectVoiceMusic);},[protectVoiceMusic]);
+  React.useLayoutEffect(()=>{const owner=voiceMusicOwner.current;return()=>setMusicVoiceActivity(owner,false);},[]);
   const headerVideoPosition=useYoutubeHeaderDock(route,showExternal&&prefs.musicProvider==="youtube"&&youtubeDock&&!!zone);
   const compactVideo=showExternal&&prefs.musicProvider==="youtube"&&youtubeDock&&!!zone&&!musicPanelOpen&&!youtubeHandoff&&headerVideoPosition?.mode==="video";
   const panelVisible=(musicPanelOpen||compactVideo)&&musicPageVisible;
@@ -855,7 +867,7 @@ export default function NavigationBackgroundMusic({
 
   const accent = (theme as any)?.navAccent ?? theme.primary ?? "#22e6ff";
   const connectedTrack=nativeMusic.track;
-  const nativeTrack=connectedTrack&&nativePlaying?{...connectedTrack,artist:connectedTrack.artist||connectedTrack.source,title:connectedTrack.title||L("Titre non fourni","Title unavailable","Título no disponible")}:null;
+  const nativeTrack=connectedTrack&&nativePlaying&&!ownSession?{...connectedTrack,artist:connectedTrack.artist||connectedTrack.source,title:connectedTrack.title||L("Titre non fourni","Title unavailable","Título no disponible")}:null;
   const openNativeYouTube=()=>{
     if(nativeMusic.platform!=="android")return;
     const url=selectedProvider==="youtube"||prefs.musicProvider==="youtube"?getAudioPreferences().externalPlaylists.youtube:undefined;

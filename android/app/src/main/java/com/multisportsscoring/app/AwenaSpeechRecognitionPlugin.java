@@ -38,7 +38,7 @@ import java.util.Locale;
 public class AwenaSpeechRecognitionPlugin extends Plugin implements RecognitionListener {
     private SpeechRecognizer recognizer;
     private boolean usingOnDevice = false;
-    private boolean listening = false;
+    private volatile boolean listening = false;
 
     @Override
     protected void handleOnDestroy() {
@@ -48,14 +48,13 @@ public class AwenaSpeechRecognitionPlugin extends Plugin implements RecognitionL
 
     private void destroyRecognizer() {
         getActivity().runOnUiThread(() -> {
-            try {
-                if (recognizer != null) {
-                    recognizer.cancel();
-                    recognizer.destroy();
-                }
-            } catch (Exception ignored) {}
-            recognizer = null;
             listening = false;
+            SpeechRecognizer old = recognizer;
+            recognizer = null;
+            if (old != null) {
+                try { old.cancel(); } catch (Exception ignored) {}
+                try { old.destroy(); } catch (Exception ignored) {}
+            }
         });
     }
 
@@ -107,15 +106,7 @@ public class AwenaSpeechRecognitionPlugin extends Plugin implements RecognitionL
 
     @PluginMethod
     public void startListening(PluginCall call) {
-        if (getPermissionState("microphone") != PermissionState.GRANTED) {
-            requestPermissionForAlias("microphone", call, "startListeningPermissionCallback");
-            return;
-        }
-        startListeningInternal(call);
-    }
-
-    @PermissionCallback
-    private void startListeningPermissionCallback(PluginCall call) {
+        // The user-facing permission action is separate from the automatic loop.
         if (getPermissionState("microphone") != PermissionState.GRANTED) {
             call.reject("Microphone permission denied", "MICROPHONE_DENIED");
             emitState("permission-denied", null);
@@ -138,20 +129,26 @@ public class AwenaSpeechRecognitionPlugin extends Plugin implements RecognitionL
         getActivity().runOnUiThread(() -> {
             try {
                 if (recognizer != null && listening) {
-                    try { recognizer.cancel(); } catch (Exception ignored) {}
-                    listening = false;
+                    JSObject ret = new JSObject();
+                    ret.put("started", true);
+                    ret.put("onDevice", usingOnDevice);
+                    ret.put("language", language);
+                    call.resolve(ret);
+                    return;
                 }
 
                 boolean shouldUseOnDevice = preferOffline && onDeviceAvailable();
-                if (recognizer == null || shouldUseOnDevice != usingOnDevice) {
+                {
                     if (recognizer != null) {
-                        try { recognizer.destroy(); } catch (Exception ignored) {}
+                        SpeechRecognizer old = recognizer;
+                        recognizer = null;
+                        try { old.destroy(); } catch (Exception ignored) {}
                     }
                     usingOnDevice = shouldUseOnDevice;
                     recognizer = usingOnDevice
                         ? SpeechRecognizer.createOnDeviceSpeechRecognizer(getContext())
                         : SpeechRecognizer.createSpeechRecognizer(getContext());
-                    recognizer.setRecognitionListener(this);
+                    recognizer.setRecognitionListener(listenerFor(recognizer));
                 }
 
                 Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
@@ -194,10 +191,13 @@ public class AwenaSpeechRecognitionPlugin extends Plugin implements RecognitionL
     @PluginMethod
     public void cancel(PluginCall call) {
         getActivity().runOnUiThread(() -> {
-            try {
-                if (recognizer != null) recognizer.cancel();
-            } catch (Exception ignored) {}
             listening = false;
+            SpeechRecognizer old = recognizer;
+            recognizer = null;
+            if (old != null) {
+                try { old.cancel(); } catch (Exception ignored) {}
+                try { old.destroy(); } catch (Exception ignored) {}
+            }
             emitState("idle", null);
             call.resolve();
         });
@@ -243,14 +243,31 @@ public class AwenaSpeechRecognitionPlugin extends Plugin implements RecognitionL
         }
     }
 
-    @Override public void onReadyForSpeech(Bundle params) { emitState("ready", null); }
-    @Override public void onBeginningOfSpeech() { emitState("speech", null); }
+    // A terminal callback from an old recognizer must never stop its successor.
+    private RecognitionListener listenerFor(final SpeechRecognizer owner) {
+        return new RecognitionListener() {
+            private boolean current() { return recognizer == owner && listening; }
+            @Override public void onReadyForSpeech(Bundle b) { if (current()) AwenaSpeechRecognitionPlugin.this.onReadyForSpeech(b); }
+            @Override public void onBeginningOfSpeech() { if (current()) AwenaSpeechRecognitionPlugin.this.onBeginningOfSpeech(); }
+            @Override public void onRmsChanged(float rms) {}
+            @Override public void onBufferReceived(byte[] b) {}
+            @Override public void onEndOfSpeech() { if (current()) AwenaSpeechRecognitionPlugin.this.onEndOfSpeech(); }
+            @Override public void onError(int e) { if (current()) AwenaSpeechRecognitionPlugin.this.onError(e); }
+            @Override public void onResults(Bundle b) { if (current()) AwenaSpeechRecognitionPlugin.this.onResults(b); }
+            @Override public void onPartialResults(Bundle b) { if (current()) AwenaSpeechRecognitionPlugin.this.onPartialResults(b); }
+            @Override public void onEvent(int e, Bundle b) {}
+        };
+    }
+
+    @Override public void onReadyForSpeech(Bundle params) { if (!listening) return; emitState("ready", null); }
+    @Override public void onBeginningOfSpeech() { if (!listening) return; emitState("speech", null); }
     @Override public void onRmsChanged(float rmsdB) {}
     @Override public void onBufferReceived(byte[] buffer) {}
-    @Override public void onEndOfSpeech() { emitState("processing", null); }
+    @Override public void onEndOfSpeech() { if (!listening) return; emitState("processing", null); }
 
     @Override
     public void onError(int error) {
+        if (!listening) return;
         listening = false;
         String name = errorName(error);
         JSObject data = new JSObject();
@@ -264,6 +281,7 @@ public class AwenaSpeechRecognitionPlugin extends Plugin implements RecognitionL
 
     @Override
     public void onResults(Bundle results) {
+        if (!listening) return;
         listening = false;
         emitResult(results, true);
         emitState("idle", null);
@@ -271,6 +289,7 @@ public class AwenaSpeechRecognitionPlugin extends Plugin implements RecognitionL
 
     @Override
     public void onPartialResults(Bundle partialResults) {
+        if (!listening) return;
         emitResult(partialResults, false);
     }
 

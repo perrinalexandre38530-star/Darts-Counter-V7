@@ -12,6 +12,8 @@ export function x01AmbienceVolume(prefs:{masterEnabled:boolean;gameplaySfxVolume
 export const X01_PDC_INTRO = "/sounds/x01-ambient/chant-ambiance-pdc.mp3";
 export const X01_CHANT_CLIPS = [
   X01_PDC_INTRO,
+  "/sounds/x01-ambient/chant-hey-jude.mp3",
+  "/sounds/x01-ambient/chant-dont-take-me-home.mp3",
   "/sounds/x01-ambient/chant-allez.mp3",
   "/sounds/x01-ambient/chant-queen.mp3",
   "/sounds/x01-ambient/chant-wonderwall.mp3",
@@ -62,8 +64,9 @@ export function createX01Ambience(options:Options={}){
   function voice(clip:Clip,at:number,gain:number,overlap:number,overlay:boolean):Voice{
     const c=ctx!,source=c.createBufferSource(),env=c.createGain(),norm=c.createGain();
     const chant=overlay&&chants.includes(clip.url??'');
-    const sweet=chant&&/sweet-caroline/i.test(clip.url??'');
-    source.buffer=clip.buffer;norm.gain.value=clip.gain*(sweet?3.4:chant?gain:overlay?.8:gain);
+    // All chants share the same playback gain; Sweet Caroline is EQ'd and
+    // level-matched in its asset, not boosted over the other chants.
+    source.buffer=clip.buffer;norm.gain.value=clip.gain*(chant?gain:overlay?.8:gain);
     source.connect(env);env.connect(norm);norm.connect(chant?master!:bedBus!);
     const v={source,env,norm,clip,start:at,end:at+clip.duration,chant};
     const lead=overlap>2?.25:0;

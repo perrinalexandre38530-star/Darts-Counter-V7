@@ -13,6 +13,11 @@ const guardedFiles = new Set([
   'src/hooks/useDesktopMusicConnect.ts',
   'src/hooks/useBrowserMusicConnect.ts',
   'src/hooks/useYoutubeHeaderDock.ts',
+  'src/awena/components/AwenaOverlay.tsx',
+  'src/awena/AwenaSpeechRecognition.ts',
+  'src/awena/AwenaVoiceCommands.ts',
+  'src/lib/musicVoiceActivity.ts',
+  'src/lib/awenaAudioFocus.ts',
 ]);
 const slash = (value: string) => value.replace(/\\/g, '/');
 

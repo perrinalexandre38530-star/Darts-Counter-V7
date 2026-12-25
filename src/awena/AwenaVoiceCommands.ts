@@ -13,6 +13,11 @@ export type AwenaVoiceIntent =
   | { kind: "none"; raw: string };
 
 let activeDialogOwner: AwenaVoiceDialogOwner = null;
+const ownerListeners = new Set<() => void>();
+export function subscribeAwenaVoiceDialogOwner(listener: () => void) {
+  ownerListeners.add(listener);
+  return () => { ownerListeners.delete(listener); };
+}
 
 export function normalizeAwenaVoiceText(input: string) {
   return String(input || "")
@@ -73,7 +78,9 @@ export function parseAwenaVoiceIntent(input: string): AwenaVoiceIntent {
 }
 
 export function setAwenaVoiceDialogOwner(owner: AwenaVoiceDialogOwner) {
+  if (activeDialogOwner === owner) return;
   activeDialogOwner = owner;
+  for (const listener of ownerListeners) listener();
 }
 
 export function getAwenaVoiceDialogOwner() {

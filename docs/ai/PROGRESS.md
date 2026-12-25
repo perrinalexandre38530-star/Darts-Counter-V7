@@ -19,3 +19,7 @@ Détection de la faisabilité du 9-darter sur chaque impact du troisième round,
 - X01 P8 V22 : remplacement des bandeaux par dix stickers arcade transparents, animation pop/fondu, correction uniquement visuelle. Tests P8/P7/P6/P5 réussis.
 
 - X01 P9 V22 : 22 scores admissibles entre 150 et 180, 16 stickers supplémentaires (dont 150 ordinaire), 26 visuels au total, compteurs automatiques, archivage rétrocompatible. P9/P8/P7/P6/P5 réussis ; compilation complète à vérifier.
+
+- 2026-12-25 — MSS MUSIC P45 V7(2) : correctif de stabilité micro/lecteur Android, détection Music Connect préservée, voix explicite disponible en musique, écoute passive hors musique. Six tests ciblés OK ; compilation globale et validation téléphone non effectuées. Voir docs/MSS_ANDROID_AUDIO_STABILITY_P45_V2.md.
+
+- 2026-12-25 — X01 STADIUM P23 V7(3) : Sweet Caroline réalignée, gain spécifique supprimé, aigus EQ, niveau estimé -15,9 à -26,0 LUFS dans le mix. Test ciblé P7 adapté et réussi ; écoute physique à valider.

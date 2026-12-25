@@ -1,6 +1,6 @@
 export const AWENA_AUDIO_FOCUS_EVENT = "dc:awena-audio-focus";
 
-export type AwenaAudioFocusSource = "voice" | "video";
+export type AwenaAudioFocusSource = "voice" | "video" | "microphone";
 
 export type AwenaAudioFocusDetail = {
   active: boolean;

@@ -15,3 +15,7 @@ Pour chaque livraison suivante : date, ID, référence, fichiers, tests et résu
 - P8 X01 STADIUM STICKERS V22 : cumulatif P7, 10 WebP remplacés, X01AchievementCards TSX/CSS modifiés, test transparence P8 ajouté, documentation mise à jour. Aucun autre fichier de P7 modifié. Visuels 800 × 450, véritable alpha. Tests P8/P7/P6/P5 OK ; application complète non compilée/testée.
 
 - P9 X01 STADIUM HIGH SCORES V22 : cumulatif P8, table des scores réalisables, détection et archive enrichies, 16 WebP transparents supplémentaires, ajout test P9 et actualisation de l'attendu P6 pour 150 ordinaire. Tous les sons précédents et les 10 stickers P8 sont inchangés. Aucun fichier supprimé. Tests ciblés P9/P8/P7/P6/P5 OK ; typecheck indisponible faute de dépendances.
+
+- 2026-12-25 — MSS MUSIC P45 V7(2) : modification AwenaSpeechRecognition.ts, AwenaOverlay.tsx, AwenaVoiceCommands.ts, NavigationBackgroundMusic.tsx, awenaAudioFocus.ts, AwenaSpeechRecognitionPlugin.java et music-hmr-guard.ts ; ajout musicVoiceActivity.ts, test-android-audio-stability-p45.mjs et audit, mise à jour des trois documents de suivi. Aucune suppression, aucun asset changé. Six tests ciblés OK ; test physique et build natif à faire, typecheck bloqué (dépendances absentes). 
+
+- 2026-12-25 — X01 STADIUM P23 SWEET CAROLINE V7(3) : modification exclusive du MP3 Sweet Caroline, x01Ambience.ts, test-x01-ambience-p7.mjs et documents de suivi. Aucun autre média, gain ou règle modifié. Mesures FFmpeg et test Node 24 OK ; compilation et écoute sur appareil non réalisées.
