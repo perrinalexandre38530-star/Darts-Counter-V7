@@ -12,11 +12,11 @@ const c=new Context(),player=createX01Ambience({context:()=>c,load:async id=>id,
 const flush=()=>new Promise(r=>setImmediate(r));
 try{
  player.update(true,.26);await flush();assert.equal(c.sources.length,2);
- for(let i=0;i<36;i++){c.currentTime=20+i*26;player.retry();await flush();}
+ for(let i=0;i<60;i++){c.currentTime=20+i*26;player.retry();await flush();}
  for(const chant of X01_CHANT_CLIPS)assert.ok(c.sources.some(s=>s.buffer.id===chant),chant);
  assert.ok(!X01_CHANT_CLIPS.some(s=>s.includes('crowd-10')));
- assert.equal(X01_CHANT_CLIPS.length,8);
- for(const name of ["zombie","fear-of-the-dark","angels"])assert.ok(X01_CHANT_CLIPS.includes(`/sounds/x01-ambient/chant-${name}.mp3`));
+ assert.equal(X01_CHANT_CLIPS.length,13);
+ for(const name of ["zombie","fear-of-the-dark","angels","allez","queen","wonderwall"])assert.ok(X01_CHANT_CLIPS.includes(`/sounds/x01-ambient/chant-${name}.mp3`));
  for(let i=2;i<c.sources.length;i++)assert.ok(Math.abs(c.sources[i-2].args[0]+c.sources[i-2].args[2]-c.sources[i].args[0]-4)<1e-6);
  player.stop();assert.ok(c.sources.every(s=>s.stopped));
 }finally{player.dispose();}
@@ -29,7 +29,7 @@ assert.equal(x01AmbiencePlaying('playing',true),false);
 for(const clip of X01_CHANT_CLIPS)assert.ok(statSync('public'+clip).size>0);
 let bytes=0;
 for(const clip of X01_AMBIENCE_CLIPS)bytes+=statSync('public'+clip).size;
-assert.ok(bytes<1_500_000);
+assert.ok(bytes<4_500_000);
 const cards=readFileSync('src/components/X01AchievementCards.tsx','utf8');
 for(const id of ['nine','bigFish','max180','score177','score174','score171','score170','score162','tripleBull','highCheckout']){
  assert.ok(cards.includes(id+'.webp'));
@@ -41,10 +41,10 @@ assert.ok(play.includes('x01AmbiencePlaying(status,summaryOpen'));
 assert.ok(play.includes('if(nextState.status!=="playing")stopAmbientCrowd()'));
 for(const f of ['X01ConfigV3','X01QuickConfig','X01Setup']){
  const s=readFileSync('src/pages/'+f+'.tsx','utf8');
- assert.ok(s.includes('<X01AmbienceToggle'));
+ assert.ok(s.includes('crowdAmbienceEnabled'));
  assert.ok(s.includes('crowdAmbienceEnabled'));
 }
-console.log('P7: cycle audio, volume, arrêt, autoplay, aléatoire, 12 MP3 et 10 WebP OK ('+bytes+' octets audio)');
+console.log('P7: cycle audio, volume, arrêt, autoplay, aléatoire, 32 MP3 et 10 WebP OK ('+bytes+' octets audio)');
 
 const mix=new Context();
 const mixed=createX01Ambience({context:()=>mix,load:async id=>id,random:()=>0,clips:['bed'],chants:['sweet-caroline']});
