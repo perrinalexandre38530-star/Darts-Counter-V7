@@ -6,6 +6,7 @@
 // ============================================
 
 import React from "react";
+import X01FitContent from "./X01FitContent";
 import BackDot from "../BackDot";
 import InfoDot from "../InfoDot";
 import RulesModal from "../RulesModal";
@@ -104,6 +105,7 @@ function useMediaQuery(query: string) {
 type Props = {
   /** Identifiant du mode (ex: "x01"). Sert de fallback pour certains assets (ex ticker). */
   modeId?: string;
+  fitActiveLayout?: boolean;
   /** Titre centré du header (optionnel). Si headerCenter est fourni, il prime. */
   title?: string;
   /** Contenu centré du header (ex: scoreboard compact). */
@@ -153,6 +155,7 @@ type Props = {
 
 export default function GameplayLayout({
   modeId,
+  fitActiveLayout = false,
   title = "",
   headerCenter,
   headerFullBleedImage,
@@ -187,6 +190,7 @@ export default function GameplayLayout({
   const isTablet =
     forceLayout === "tablet" ? true : forceLayout === "phone" ? false : isTabletByMedia;
 
+  const fitX01 = modeId === "x01" && fitActiveLayout;
   const playersInSidebar = isTablet && canOpenPlayers && playersPanelMode === "sidebar-auto";
   const showPlayersRowAsButton = canOpenPlayers && !playersInSidebar;
   const x01LandscapeTicker = isTablet && modeId === "x01" && !!headerFullBleedImage;
@@ -198,7 +202,7 @@ export default function GameplayLayout({
 
   const renderPlayersRow = () => (
     <div
-      className="card"
+      className={fitX01 ? "card x01-players-button" : "card"}
       role={showPlayersRowAsButton ? "button" : undefined}
       tabIndex={showPlayersRowAsButton ? 0 : -1}
       onClick={showPlayersRowAsButton && playersRowChevron ? () => setOpenPlayers(true) : undefined}
@@ -302,8 +306,8 @@ export default function GameplayLayout({
   // Sur mobile, 100vh / 100svh peut "raboter" la zone utile (barres navigateur / UI).
   // On préfère 100dvh (dynamic viewport height) pour que la zone INPUT puisse aller jusqu'en bas.
   const outerStyle: React.CSSProperties = {
-    height: "100dvh",
-    minHeight: "100dvh",
+    height: fitX01 ? "100%" : "100dvh",
+    minHeight: fitX01 ? 0 : "100dvh",
     width: "100%",
     overflow: "hidden",
     display: "flex",
@@ -327,7 +331,7 @@ export default function GameplayLayout({
   };
 
   return (
-    <div className={`msc-gameplay-layout${modeId ? ` msc-gameplay-layout--${modeId}` : ""}${matchScoreboard ? " x01-duel-layout" : ""}`} style={outerStyle}>
+    <div data-mss-native-play-layout={fitX01 ? "1" : undefined} className={`msc-gameplay-layout${modeId ? ` msc-gameplay-layout--${modeId}` : ""}${matchScoreboard ? " x01-duel-layout" : ""}`} style={outerStyle}>
       <div className="msc-gameplay-shell" style={containerStyle}>
         {/* 1) HEADER SCOREBOARD + MENU & INFOS */}
         <div
@@ -451,7 +455,7 @@ export default function GameplayLayout({
 
         {/* 2+) CONTENU */}
         {!isTablet ? (
-          <div
+          <div className={fitX01 ? "x01-portrait-stack" : undefined}
             style={{
               display: "flex",
               flexDirection: "column",
@@ -470,11 +474,11 @@ export default function GameplayLayout({
 
             {matchScoreboard ? <div className="msc-gameplay-match-board">{matchScoreboard}</div> : null}
             {/* Scroll zone (tout sauf la saisie) */}
-            <div
+            <div className={fitX01 ? "x01-active-slot" : undefined}
               style={{
                 flex: 1,
                 minHeight: 0,
-                overflow: "auto",
+                overflow: fitX01 ? "hidden" : "auto",
                 display: "flex",
                 flexDirection: "column",
                 gap: 10,
@@ -482,7 +486,7 @@ export default function GameplayLayout({
               }}
             >
               {/* 2) HEADER PROFIL ACTIF */}
-              {activeProfileHeader ? (
+              {activeProfileHeader ? (fitX01 ? <X01FitContent>{activeProfileHeader}</X01FitContent> :
                 <div className={matchScoreboard ? "card msc-gameplay-duel-active" : "card"} style={{ padding: "10px 12px" }}>
                   {activeProfileHeader}
                 </div>
@@ -506,7 +510,7 @@ export default function GameplayLayout({
 
             {/* 5) DOCK BAS: MODES DE SAISIE (KEYPAD / CIBLE) */}
             {inputModes ? (
-              <div
+              <div className={fitX01 ? "x01-input-dock" : undefined}
                 style={{
                   position: "sticky",
                   bottom: 0,
@@ -520,7 +524,8 @@ export default function GameplayLayout({
                 <div
                   style={{
                     width: "100%",
-                    maxHeight: "min(46dvh, 430px)",
+                    maxHeight: fitX01 ? "100%" : "min(46dvh, 430px)",
+                    height: fitX01 ? "100%" : undefined,
                     overflow: "hidden",
                   }}
                 >
@@ -568,7 +573,7 @@ export default function GameplayLayout({
                 }}
               >
                 {matchScoreboard ? <div className="msc-gameplay-match-board">{matchScoreboard}</div> : null}
-                {activeProfileHeader ? (
+                {activeProfileHeader ? (fitX01 ? <X01FitContent className="x01-active-slot">{activeProfileHeader}</X01FitContent> :
                   <div className={matchScoreboard ? "card msc-gameplay-duel-active" : "card"} style={{ padding: "10px 12px" }}>
                     {activeProfileHeader}
                   </div>

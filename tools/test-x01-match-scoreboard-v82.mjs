@@ -48,8 +48,9 @@ const page=readFileSync(new URL("../src/pages/X01PlayV3.tsx",import.meta.url),"u
 const layout=readFileSync(new URL("../src/components/gameplay/GameplayLayout.tsx",import.meta.url),"utf8");
 assert.match(page,/const showDuelMatchBoard = matchBoard\.rows\.length === 2/);
 assert.match(page,/matchScoreboard=\{matchBoardElement\}/);
-assert.match(page,/x01ql-match-score/);
-assert.match(page,/\{matchBoardElement\}<div className="x01ql-active-scroll">/);
+assert.doesNotMatch(page,/x01ql-match-score/);
+assert.doesNotMatch(page,/x01ql-active-scroll/);
+assert.match(layout,/<X01FitContent className="x01-active-slot">/);
 assert.match(page,/isQuickParty && \(showDuelMatchBoard \|\| isTeamsMode/);
 assert.equal((layout.match(/className="msc-gameplay-match-board"/g)||[]).length,2);
 // P3: ticker restored for every match with a scoreboard; metadata lives
@@ -57,10 +58,10 @@ assert.equal((layout.match(/className="msc-gameplay-match-board"/g)||[]).length,
 assert.match(page,/headerFullBleedImage=\{showDuelMatchBoard \|\| showFullX01TickerHeader \? tickerX01 : undefined\}/);
 assert.match(page,/headerCenter=\{showDuelMatchBoard \? null :/);
 assert.match(page,/className="x01-match-board-panel"[\s\S]*?className="x01-match-info-strip"[\s\S]*?<X01MatchScoreboard rows=\{matchBoard.rows\}/);
-assert.match(page,/className=\{showDuelMatchBoard \? "x01ql-head x01ql-ticker-match" : "x01ql-head"\}/);
+assert.match(page,/forceLayout=\{isGameplayLandscape \? "tablet" : "phone"\}/);
 assert.doesNotMatch(page,/matchBoardHeading/);
 const styles=readFileSync(new URL("../src/components/X01MatchScoreboard.css",import.meta.url),"utf8");
 assert.match(styles,/\.x01-duel-layout \.msc-gameplay-header > img\s*\{[\s\S]*?object-fit: contain !important/);
-assert.match(styles,/\.x01ql-play \.x01ql-match-score > \.x01-match-board-panel\s*\{[\s\S]*?height:auto/);
+assert.match(readFileSync(new URL("../src/components/X01ResponsivePlay.css",import.meta.url),"utf8"),/grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/);
 
 console.log("PASS X01 scoreboard: 4-player doubles, engine counters, active teammate, zero/undo/reset projection, 2-player duel, excluded multi, Arcade & Quick Party slot wiring, ticker and compact metadata strip.");

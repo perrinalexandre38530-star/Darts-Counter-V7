@@ -1,0 +1,32 @@
+/* One native X01 shell for both orientations. Scoped to V3 only. */
+.x01play-container[data-mss-native-play-layout="1"]{display:flex!important;flex-direction:column!important;width:100%!important;height:var(--msc-app-height,100dvh)!important;max-height:100%!important;min-height:0!important;overflow:hidden!important;box-sizing:border-box}
+.x01play-container[data-mss-native-play-layout="1"] > .msc-gameplay-layout--x01{height:100%!important;flex:1 1 0!important;min-height:0!important;max-height:100%!important;overflow:hidden!important}
+.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .msc-gameplay-shell{box-sizing:border-box;min-height:0!important;height:100%!important;flex:1 1 0!important;gap:4px!important;padding:4px max(5px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left))!important}
+.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .msc-gameplay-header{box-sizing:border-box;flex:0 0 clamp(42px,8.5dvh,77px)!important;height:clamp(42px,8.5dvh,77px)!important;max-height:clamp(42px,8.5dvh,77px)!important;margin:0!important}
+.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .x01-active-slot{flex:1 1 0!important;min-height:0!important;overflow:hidden!important;padding:0!important;gap:0!important}
+.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .msc-gameplay-primary{overflow:hidden!important;gap:4px!important}
+.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 [data-mss-players-tools="1"]{gap:3px!important}
+.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .x01-players-button{padding:3px 8px!important;margin:0!important;min-height:28px!important;font-size:clamp(10px,2.4dvh,15px)}
+.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .x01-input-dock{flex:0 0 41%;min-height:0!important;padding:0!important;position:relative!important;bottom:auto!important}
+.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .x01-input-dock>div{height:100%!important;max-height:100%!important}
+.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .mss-x01-game-tools .mss-x01-stats-trigger{min-height:30px!important;padding:2px!important}
+.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .mss-x01-game-tools .mss-x01-stats-trigger svg{width:16px;height:16px}
+.x01play-container .x01-match-board .x01-match-board__remaining{color:var(--row-accent)}
+.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .x01-match-board{--x01-row-height:clamp(20px,3.8dvh,34px);--x01-avatar-size:clamp(17px,3dvh,28px)}
+@media(orientation:landscape){
+  html[data-msc-orientation="landscape"] .x01play-container[data-mss-native-play-layout="1"]{height:var(--msc-app-height,100dvh)!important}
+  html[data-msc-orientation="landscape"] .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .msc-gameplay-body{flex:1 1 0!important;height:auto!important;min-height:0!important}
+  html[data-msc-orientation="landscape"] .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .msc-gameplay-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important;gap:5px!important;height:100%!important}
+  html[data-msc-orientation="landscape"] .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .msc-gameplay-primary,.x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .msc-gameplay-secondary{min-height:0!important;height:100%!important;overflow:hidden!important}
+  .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .msc-gameplay-secondary>.card{padding:3px!important;margin:0!important}
+  .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .msc-gameplay-match-board{position:static!important}
+}
+@media(max-height:500px) and (orientation:landscape){
+ .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .msc-gameplay-header{flex-basis:38px!important;height:38px!important;max-height:38px!important}
+ .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .x01-match-board{--x01-row-height:20px;--x01-avatar-size:17px;--x01-score-size:20px;--x01-counter-size:14px}
+ .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .mss-x01-game-tools .mss-x01-stats-trigger{flex-direction:row;min-height:26px!important}
+ .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-layout--x01 .x01-players-button{min-height:24px!important}
+}
+
+.x01play-container[data-mss-native-play-layout="1"] [data-mss-bull] small{display:none!important}
+.x01play-container[data-mss-native-play-layout="1"] .x01-play-awena-medallion{width:clamp(28px,6.6dvh,48px)!important;height:clamp(28px,6.6dvh,48px)!important;flex:0 0 clamp(28px,6.6dvh,48px)!important}

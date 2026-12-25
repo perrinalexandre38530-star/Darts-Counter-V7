@@ -1,4 +1,4 @@
-export type X01BoardMember = { id: string; name: string; avatarUrl?: string | null };
+export type X01BoardMember = { id: string; name: string; avatarUrl?: string | null; color?: string };
 export type X01BoardRow = X01BoardMember & {
   sets: number;
   legs: number;

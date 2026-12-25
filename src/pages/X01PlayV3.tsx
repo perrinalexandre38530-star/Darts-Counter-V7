@@ -1,3 +1,5 @@
+import { x01PlayerColors } from "../lib/x01v3/x01PlayerColors";
+import "../components/X01ResponsivePlay.css";
 import {useX01Ambience} from "../hooks/useX01Ambience";
 import {x01AmbiencePlaying} from "../lib/x01v3/x01Ambience";
 import { achievementsFromLegs, detectLegAchievements, countAchievementEvents, type AchievementEvent } from "../lib/x01v3/x01Achievements";
@@ -1406,6 +1408,7 @@ function QuickPartyScoreboard({
           detail: "",
           score: Number(scores?.[p.id] ?? startScore),
           active: String(p.id) === String(activePlayerId || ""),
+          teamColor: p.displayColor,
           legs: Number(state?.legsWon?.[p.id] || 0),
           sets: Number(state?.setsWon?.[p.id] || 0),
           ...st,
@@ -1624,7 +1627,7 @@ export default function X01PlayV3({
   
   const isTabletUi = useMediaQueryLocal("(min-width: 900px) and (orientation: landscape)");
   // Même seuil que GameplayLayout : inclut les téléphones Android en paysage.
-  const isGameplayLandscape = useMediaQueryLocal("(min-width: 640px) and (orientation: landscape)");
+  const isGameplayLandscape = useMediaQueryLocal("(orientation: landscape)");
 const themePrimary = (theme as any)?.colors?.primary ?? (theme as any)?.primary ?? "#ffcc55";
   const themeSecondary = (theme as any)?.colors?.secondary ?? (theme as any)?.secondary ?? themePrimary;
   const isQuickParty = (config as any)?.quickParty === true || String((config as any)?.partyMode || "") === "quick";
@@ -5317,6 +5320,7 @@ React.useEffect(() => {
       });
   }, [players, scores, state, config.startScore, avg3ByPlayer]);
 
+  const playerColors = React.useMemo(() => x01PlayerColors(String(state.matchId || ""), players.map(p => String(p.id))), [state.matchId, players]);
   const liveRanking = React.useMemo(
     () => {
       // En TEAMS : mini-classement par équipes (pas par joueurs)
@@ -5336,9 +5340,10 @@ React.useEffect(() => {
         id: r.id,
         name: r.name,
         score: r.score,
+        color: playerColors[r.id],
       }));
     },
-    [miniRanking, isTeamsMode, teamsView, config.startScore]
+    [miniRanking, isTeamsMode, teamsView, config.startScore, playerColors]
   );
 
   // Stats joueur actif
@@ -6117,44 +6122,6 @@ try {
 
 
   const quickLandscapeAccent = isTeamsMode && activeTeam ? activeTeam.color : themePrimary;
-  const quickLandscapeAccentDark = isTeamsMode && activeTeam ? ((activeTeam as any).colorDark || themeSecondary) : themeSecondary;
-
-  const quickLandscapePlayers = isTeamsMode && teamsView ? (
-    <TeamsPlayersList
-      cameraOpen={cameraOpen}
-      setCameraOpen={setCameraOpen}
-      teams={teamsView}
-      activePlayerId={activePlayerId}
-      profileById={profileById}
-      liveStatsByPlayer={liveStatsByPlayer}
-      start={config.startScore}
-      scoresByPlayer={scores}
-      useSets={useSetsUi}
-      lastVisitsByPlayer={lastVisitsByPlayer}
-      lastVisitIsBustByPlayer={lastVisitIsBustByPlayer}
-      lastVisitBustCountByPlayer={lastVisitBustCountByPlayer}
-      avg3ByPlayer={avg3ByPlayer}
-      hideLastVisitDetails={configuredScoreInputMethod === "visit_score"}
-    />
-  ) : (
-    <PlayersListOnly
-      cameraOpen={cameraOpen}
-      setCameraOpen={setCameraOpen}
-      players={playersInTurnOrder}
-      profileById={profileById}
-      liveStatsByPlayer={liveStatsByPlayer}
-      start={config.startScore}
-      scoresByPlayer={scores}
-      legsWon={(state as any).legsWon ?? {}}
-      setsWon={(state as any).setsWon ?? {}}
-      useSets={useSetsUi}
-      lastVisitsByPlayer={lastVisitsByPlayer}
-      lastVisitIsBustByPlayer={lastVisitIsBustByPlayer}
-      lastVisitBustCountByPlayer={lastVisitBustCountByPlayer}
-      avg3ByPlayer={avg3ByPlayer}
-      hideLastVisitDetails={configuredScoreInputMethod === "visit_score"}
-    />
-  );
 
   // PRO: a non-blocking optional control inside the existing game tools.
   // Draft-only annotations are attached to the dart object; undo/validation
@@ -6175,66 +6142,11 @@ try {
     }} />}
   </>;
 
-  const quickLandscapeInput = (
-    <ScoreInputHub
-      currentThrow={currentThrow}
-              keypadSplitBull
-              keypadLatchMultiplier
-      multiplier={multiplier}
-      onSimple={onlineCanScore ? handleSimple : (() => {})}
-      onDouble={onlineCanScore ? handleDouble : (() => {})}
-      onTriple={onlineCanScore ? handleTriple : (() => {})}
-      onBackspace={onlineCanScore ? handleBackspace : (() => {})}
-      onCancel={onlineCanScore ? handleCancel : (() => {})}
-      onNumber={onlineCanScore ? handleNumber : (() => {})}
-      onBull={onlineCanScore ? handleBull : (() => {})}
-      onValidate={onlineCanScore ? requestValidateThrow : (() => {})}
-      onDirectDart={onlineCanScore ? handleDirectDart : (() => {})}
-      onSetVisitDarts={onlineCanScore ? handleSetVisitDarts : (() => {})}
-      visitScoreRemaining={currentScore}
-      onSubmitVisitScore={onlineCanScore ? handleSubmitVisitScore : (() => {})}
-      onCorrectVisitScore={onlineCanScore ? handleCorrectVisitScore : (() => {})}
-      visitScoreFeedback={visitScoreFeedback}
-      preferredMethod={configuredScoreInputMethod}
-      allowVisitScore={!entryGate}
-      quickVisitSwitcher
-      onMethodChange={setConfiguredScoreInputMethod}
-      voiceControl={{
-        enabled: !!(voiceScoreEnabled && scoringSource !== "external" && !isBotTurn && onlineCanScore && !isBustLocked && voiceMatchIsLive),
-        supported: voiceScore.supported,
-        phase: voiceScore.phase,
-        activity: voiceScore.activity,
-        expectedIndex: voiceScore.expectedIndex,
-        awaitingConfirm: voiceScore.awaitingConfirm,
-        lastHeard: voiceScore.lastHeard,
-        dartsLabel: voiceScore.dartsLabel,
-        dartsTotal: voiceScore.dartsTotal,
-        permissionHint: voiceScore.permissionHint,
-        onStart: () => voiceScore.beginTurn(),
-        onStop: () => voiceScore.stop(),
-        onReset: () => voiceScore.resetTurn(),
-      }}
-      hidePreview
-      showPlaceholders={false}
-      disabled={!onlineCanScore}
-      hideSwitcher={false}
-      hideTabs={false}
-      switcherMode="inline"
-      hideQuickVisitHint
-      quickCameraAction={() => setCameraOpen(true)}
-      quickCameraActive={cameraOpen}
-      themePrimary={quickLandscapeAccent}
-      themeSecondary={quickLandscapeAccentDark}
-      fitToParent
-      fitMinScale={0.54}
-    />
-  );
-
   // The same live scoreboard is used by Arcade and Quick Party, for
   // two individual players OR two teams (including four-player doubles).
   const matchBoard = projectX01MatchBoard({
     isTeamsMode,
-    players: players.map(p => ({ id: p.id, name: p.name || "—", avatarUrl: profileById[p.id]?.avatarDataUrl })),
+    players: players.map(p => ({ id: p.id, name: p.name || "—", avatarUrl: profileById[p.id]?.avatarDataUrl, color: playerColors[p.id] })),
     teams: teamsView,
     scores,
     setsWon: state.setsWon,
@@ -6298,7 +6210,7 @@ try {
     ) : (
       <HeaderBlock
         compactDuel={showDuelMatchBoard}
-        currentPlayer={activePlayer}
+        currentPlayer={activePlayer ? {...activePlayer, displayColor:playerColors[activePlayer.id]} : activePlayer}
         currentAvatar={activePlayer ? profileById[activePlayer.id]?.avatarDataUrl ?? null : null}
         currentRemaining={currentScore}
         currentThrow={currentThrow}
@@ -6330,127 +6242,16 @@ try {
   return (
     <div
       className={`x01play-container theme-${theme.id}`}
-      data-mss-native-play-layout={isQuickParty && isGameplayLandscape ? "1" : undefined}
+      data-mss-native-play-layout="1"
       // 100dvh = évite l'effet "aplati" quand la barre navigateur mobile change la hauteur utile.
-      style={{ overflow: "hidden", height: "100dvh", minHeight: 0 }}
+      style={{ overflow: "hidden", height: "var(--msc-app-height, 100dvh)", minHeight: 0 }}
     >
       {achievementFlash&&<X01AchievementOverlay key={achievementFlash.nonce} events={achievementFlash.events} playerName={achievementFlash.playerName}/>}
-      {isQuickParty && isGameplayLandscape ? (
-        <div className="x01ql-play" data-mss-native-play-layout="1" style={{ ["--x01ql-accent" as any]: quickLandscapeAccent }}>
-          <style>{`
-            .x01ql-play{position:relative!important;width:100%!important;height:100%!important;max-height:100%!important;min-height:0!important;overflow:hidden!important;display:flex!important;flex-direction:column!important;gap:5px!important;padding:5px!important;background:linear-gradient(180deg,rgba(3,8,13,.92),rgba(2,5,9,.98));color:#fff;box-sizing:border-box;overscroll-behavior:none}
-            .x01ql-play *{box-sizing:border-box}
-            .x01ql-head{position:relative!important;flex:0 0 clamp(46px,10.5vh,66px)!important;width:100%!important;min-height:0;overflow:hidden;border-radius:14px;border:1px solid color-mix(in srgb,var(--x01ql-accent) 28%,rgba(255,255,255,.08));background:#070b11;display:flex;align-items:center;justify-content:center}
-            .x01ql-head__bg{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover!important;object-position:center;display:block;opacity:.88;filter:saturate(.94) brightness(.78)}
-            .x01ql-head:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(1,5,9,.78),rgba(1,5,9,.18) 28%,rgba(1,5,9,.12) 72%,rgba(1,5,9,.72));pointer-events:none}
-            .x01ql-head__left,.x01ql-head__right,.x01ql-head__center{position:relative;z-index:2;display:flex;align-items:center}
-            .x01ql-head__left{position:absolute;left:10px;top:50%;transform:translateY(-50%)}
-            .x01ql-head__right{position:absolute;right:10px;top:50%;transform:translateY(-50%);gap:7px}
-            .x01ql-head__center{justify-content:center;min-width:0;max-width:42%;height:100%}
-            .x01ql-stage{position:relative!important;flex:1 1 auto!important;width:100%!important;height:auto!important;min-height:0!important;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important;gap:6px!important;overflow:hidden!important;grid-column:auto!important;grid-row:auto!important}
-            .x01ql-left{width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;display:grid!important;grid-template-rows:minmax(0,64%) minmax(0,36%)!important;gap:6px!important;overflow:hidden!important;grid-column:auto!important;grid-row:1!important}
-            .x01ql-score{min-width:0;min-height:0;overflow:hidden;border-radius:16px;border:1px solid color-mix(in srgb,var(--x01ql-accent) 30%,rgba(255,255,255,.08));background:rgba(5,9,14,.88);padding:5px}
-            .x01ql-score>div{height:100%;min-height:0;min-width:0}
-            .x01ql-players{min-width:0;min-height:0;overflow:auto;border-radius:15px;border:1px solid rgba(255,255,255,.08);background:linear-gradient(180deg,rgba(13,17,24,.94),rgba(4,7,11,.98));padding:5px;scrollbar-width:thin}
-            .x01ql-input{width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:100%!important;max-height:100%!important;overflow:hidden!important;grid-column:auto!important;grid-row:1!important;border-radius:16px;border:1px solid color-mix(in srgb,var(--x01ql-accent) 30%,rgba(255,255,255,.08));background:linear-gradient(180deg,rgba(13,17,24,.96),rgba(4,7,11,.99));padding:5px;display:flex}
-            .x01ql-input>[data-mss-score-input-hub="1"]{height:100%;min-height:0;width:100%;overflow:hidden}
-            @media (orientation:landscape) and (max-width:980px){
-              .x01ql-play{gap:5px}
-              .x01ql-head{flex-basis:clamp(56px,16vh,72px);border-radius:12px}
-              .x01ql-stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:4px!important}
-              .x01ql-left{grid-template-rows:minmax(0,65%) minmax(0,35%)!important;gap:4px!important}
-              .x01ql-score,.x01ql-players,.x01ql-input{border-radius:13px;padding:4px}
-              .x01ql-head__left{left:6px}.x01ql-head__right{right:6px;gap:4px}.x01ql-head__center{max-width:38%}
-            }
-          `}</style>
-
-          <header className={showDuelMatchBoard ? "x01ql-head x01ql-ticker-match" : "x01ql-head"}>
-            <img className="x01ql-head__bg" src={tickerX01} alt="" aria-hidden draggable={false} />
-            <div className="x01ql-head__left">
-              <BackDot onClick={handleQuit} size={34} color={quickLandscapeAccent} glow={`${quickLandscapeAccent}88`} />
-            </div>
-            <div className="x01ql-head__center">
-              {!showDuelMatchBoard && useSetsUi ? (
-                isTeamsMode && teamsView && (teamsView as any[]).length >= 2 ? (
-                  (teamsView as any[]).length === 2 ? (
-                    <DuelHeaderCompact
-                      leftAvatarUrl={((teamsView as any[])[0]?.avatarUrl as string) ?? ""}
-                      rightAvatarUrl={((teamsView as any[])[1]?.avatarUrl as string) ?? ""}
-                      leftSets={(state as any).teamSetsWon?.[((teamsView as any[])[0]?.id as any)] ?? 0}
-                      rightSets={(state as any).teamSetsWon?.[((teamsView as any[])[1]?.id as any)] ?? 0}
-                      leftLegs={(state as any).teamLegsWon?.[((teamsView as any[])[0]?.id as any)] ?? 0}
-                      rightLegs={(state as any).teamLegsWon?.[((teamsView as any[])[1]?.id as any)] ?? 0}
-                    />
-                  ) : (
-                    <TeamsHeaderCompact teams={teamsView as any[]} teamLegsWon={(state as any).teamLegsWon ?? {}} teamSetsWon={(state as any).teamSetsWon ?? {}} />
-                  )
-                ) : isDuel ? (
-                  <DuelHeaderCompact
-                    leftAvatarUrl={profileById[players[0].id]?.avatarDataUrl ?? ""}
-                    rightAvatarUrl={profileById[players[1].id]?.avatarDataUrl ?? ""}
-                    leftSets={(state as any).setsWon?.[players[0].id] ?? 0}
-                    rightSets={(state as any).setsWon?.[players[1].id] ?? 0}
-                    leftLegs={(state as any).legsWon?.[players[0].id] ?? 0}
-                    rightLegs={(state as any).legsWon?.[players[1].id] ?? 0}
-                  />
-                ) : null
-              ) : null}
-            </div>
-            <div className="x01ql-head__right">
-              {clockBadge}
-              {!showDuelMatchBoard && useSetsUi ? (
-                <SetLegChip tieLabel={tieLabel}
-                  currentSet={(state as any).currentSet ?? 1}
-                  currentLegInSet={(state as any).currentLeg ?? 1}
-                  setsTarget={setsTarget}
-                  legsTarget={legsTarget}
-                  useSets={useSetsUi}
-                  unit={matchFormatUnitForUi as any}
-                  victoryMode={matchVictoryModeForUi as any}
-                />
-              ) : null}
-              <button type="button" aria-label="Awena" title="Awena" onClick={() => awena?.openPanel?.()} style={{width:36,height:36,borderRadius:999,padding:2,border:"none",background:"conic-gradient(#3dff96,#33d8ff,#ff4cc8,#3dff96)",boxShadow:"0 0 14px rgba(51,216,255,.32)",cursor:"pointer"}}>
-                <span style={{width:"100%",height:"100%",borderRadius:999,overflow:"hidden",display:"block",background:"#060815"}}><img src="/awena/awena-avatar.webp" alt="Awena" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}} /></span>
-              </button>
-            </div>
-          </header>
-
-          <main className="x01ql-stage">
-            <section className="x01ql-left">
-              <div className={showDuelMatchBoard ? "x01ql-score x01ql-match-score" : "x01ql-score"}>
-                {showDuelMatchBoard ? <>{matchBoardElement}<div className="x01ql-active-scroll">{quickArcadeActiveHeader}</div></> : quickUsesArcadeHeader ? quickArcadeActiveHeader : <QuickPartyScoreboard
-                  players={players}
-                  teams={teamsView}
-                  scores={scores}
-                  activePlayerId={activePlayerId}
-                  state={state}
-                  startScore={config.startScore}
-                  liveStatsByPlayer={liveStatsByPlayer}
-                  avg3ByPlayer={avg3ByPlayer}
-                  lastVisitsByPlayer={lastVisitsByPlayer}
-                  themePrimary={quickLandscapeAccent}
-                  themeSecondary={quickLandscapeAccentDark}
-                  lang={lang}
-                  showSeriesScore={false}
-                  seriesUnit={matchFormatUnitForUi}
-                  compactLandscape
-                />}
-              </div>
-              <div className="x01ql-players" style={{ display: "flex", flexDirection: "column", gap: 4, overflow: "hidden" }}>
-                {gameTools}
-                <div data-mss-players-tools="1" style={{ display: "grid", gap: 5, flex: "0 0 auto" }}>
-                  <div style={{ display: "grid", placeItems: "center", minWidth: 0, borderRadius: 13, border: `1px solid ${quickLandscapeAccent}38`, color: quickLandscapeAccent, fontWeight: 950, letterSpacing: .6, fontSize: 12, background: `linear-gradient(90deg,#050810c9,#05081080,#050810c9),url(${tickerX01}) center/cover no-repeat` }}>{t("x01v3.players", "JOUEURS").toUpperCase()}</div>
-                </div>
-                <div style={{ flex: "1 1 auto", minHeight: 0, overflow: "auto" }}>{quickLandscapePlayers}</div>
-              </div>
-            </section>
-            <section className="x01ql-input">{quickLandscapeInput}</section>
-          </main>
-        </div>
-      ) : (
         <GameplayLayout
         modeId="x01"
-        forceLayout={isGameplayLandscape ? "tablet" : "auto"}
+        fitActiveLayout
+        backDotSize={isGameplayLandscape ? 30 : 36}
+        forceLayout={isGameplayLandscape ? "tablet" : "phone"}
         title=""
         onBack={handleQuit}
         showInfo={false}
@@ -6608,9 +6409,9 @@ try {
             {clockBadge&&<div style={{display:"flex",justifyContent:"center",marginBottom:3}}>{clockBadge}</div>}
             {quickUsesArcadeHeader ? (
               quickArcadeActiveHeader
-            ) : isQuickParty && !isGameplayLandscape ? (
+            ) : isQuickParty ? (
               <QuickPartyScoreboard
-                players={players}
+                players={players.map(p=>({...p,displayColor:playerColors[p.id]}))}
                 teams={teamsView}
                 scores={scores}
                 activePlayerId={activePlayerId}
@@ -6654,7 +6455,7 @@ try {
             ) : (
               <HeaderBlock
                 compactDuel={showDuelMatchBoard && !x01OnlineCameraActive}
-                currentPlayer={activePlayer}
+                currentPlayer={activePlayer ? {...activePlayer, displayColor:playerColors[activePlayer.id]} : activePlayer}
                 currentAvatar={
                   activePlayer
                     ? profileById[activePlayer.id]?.avatarDataUrl ?? null
@@ -6690,7 +6491,7 @@ try {
         }
         playersRowLeading={gameTools}
         playersRowLabel="JOUEURS"
-        playersPanelMode={isGameplayLandscape ? "sidebar-auto" : "modal"}
+        playersPanelMode="modal"
         // ⚠️ Identité visuelle : le ticker X01 doit rester en fond du bandeau JOUEURS.
         playersBannerImage={tickerX01}
         playersPanelTitle={<span style={{ color: themePrimary, textShadow: `0 0 10px ${themePrimary}AA, 0 0 22px ${themePrimary}77`, letterSpacing: 0.4, fontWeight: 950 }}>Joueurs</span>}
@@ -6737,7 +6538,7 @@ try {
               <PlayersListOnly
                 cameraOpen={cameraOpen}
                 setCameraOpen={setCameraOpen}
-                players={playersInTurnOrder}
+                players={playersInTurnOrder.map(p=>({...p,displayColor:playerColors[p.id]}))}
                 profileById={profileById}
                 liveStatsByPlayer={liveStatsByPlayer}
                 start={config.startScore}
@@ -6758,7 +6559,7 @@ try {
         inputModes={
           <div
             ref={keypadWrapRef}
-            style={{ width: "100%", height: "100%", minHeight: 0, display: "flex", flexDirection: "column", paddingBottom: "calc(14px + env(safe-area-inset-bottom))" }}
+            style={{ width: "100%", height: "100%", minHeight: 0, display: "flex", flexDirection: "column", paddingBottom: 0 }}
           >
             {onlineTurnLocked ? (onlineStandbyChat || null) : isBotTurn ? (
           <div
@@ -6843,6 +6644,7 @@ try {
               boxShadow: isBustLocked ? "0 0 0 1px rgba(255,80,80,.25), 0 10px 24px rgba(0,0,0,.45)" : undefined,
               filter: isBustLocked ? "grayscale(.25) saturate(.9)" : undefined,
               opacity: isBustLocked ? 0.92 : 1,
+              flex: 1, minHeight: 0, display: "flex", flexDirection: "column",
             }}
           >
             {isBustLocked ? (
@@ -6927,7 +6729,6 @@ try {
           </div>
         }
       />
-      )}
 
       {isQuickParty ? (
         <CameraAssistedOverlay
@@ -7363,7 +7164,7 @@ function HeaderBlock(props: HeaderBlockProps) {
                   borderRadius: 999,
                   border: "2px solid rgba(255,207,87,.95)",
                   background: "linear-gradient(180deg,#15171d,#050608)",
-                  color: "#ffcf57",
+                  color: currentPlayer?.displayColor || "#ffcf57",
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -7425,7 +7226,7 @@ function HeaderBlock(props: HeaderBlockProps) {
             style={{
               fontWeight: 900,
               fontSize: "clamp(12px, 4.2vw, 17px)",
-              color: "#ffcf57",
+              color: currentPlayer?.displayColor || "#ffcf57",
               maxWidth: "100%",
               overflow: "hidden",
               textOverflow: "ellipsis",
@@ -7469,7 +7270,7 @@ function HeaderBlock(props: HeaderBlockProps) {
               <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
                 <div
                   style={{
-                    color: "#ffcf57",
+                    color: currentPlayer?.displayColor || "#ffcf57",
                     fontWeight: 950,
                     fontSize: 30,
                     lineHeight: 1,
@@ -7583,7 +7384,7 @@ function HeaderBlock(props: HeaderBlockProps) {
               fontWeight: 900,
               position: "relative",
               zIndex: 2,
-              color: "#ffcf57",
+              color: currentPlayer?.displayColor || "#ffcf57",
               textShadow: "0 4px 18px rgba(255,195,26,.25)",
               lineHeight: 1.02,
             }}
@@ -8625,7 +8426,7 @@ function PlayersListOnlyInner(props: {
                 <div
                   style={{
                     fontWeight: 800,
-                    color: "#ffcf57",
+                    color: p.displayColor || "#ffcf57",
                     whiteSpace: "nowrap",
                   }}
                 >
@@ -8670,7 +8471,7 @@ function PlayersListOnlyInner(props: {
             <div
               style={{
                 fontWeight: 900,
-                color: score === 0 ? "#7fe2a9" : "#ffcf57",
+                color: p.displayColor || "#ffcf57",
               }}
             >
               {score}

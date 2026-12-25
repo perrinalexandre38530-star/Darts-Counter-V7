@@ -1,5 +1,8 @@
 import React from 'react';
 import { X01RoundTable } from './X01RoundTable';
+import X01PagedContent, { chunks } from './X01PagedContent';
+import { x01PlayerColors } from '../lib/x01v3/x01PlayerColors';
+import './X01FloatingPremium.css';
 import { createPortal } from 'react-dom';
 import type { X01ConfigV3, X01MatchStateV3, X01PlayerV3 } from '../types/x01v3';
 import {
@@ -308,7 +311,7 @@ function ProgressionChart({values,label}:{values:number[];label:string}) {
   const y=(v:number)=>112-92*v/max;
   return <div className="xfs-pro-chart"><svg viewBox="0 0 320 140" role="img" aria-label={label}>
     {[0,.5,1].map(r=><g key={r}><line x1="28" x2="304" y1={y(max*r)} y2={y(max*r)} stroke="#ffffff20"/><text x="23" y={y(max*r)+3} textAnchor="end" fill="#aeb3be" fontSize="9">{max*r}</text></g>)}
-    <polyline points={values.map((v,i)=>`${x(i)},${y(v)}`).join(' ')} fill="none" stroke="var(--xfs-accent)" strokeWidth="2" strokeLinejoin="round"/>
+    <polyline points={values.map((v,i)=>`${x(i)},${y(v)}`).join(' ')} fill="none" stroke="var(--xfs-side,var(--xfs-accent))" strokeWidth="2" strokeLinejoin="round"/>
     <circle cx={x(values.length-1)} cy={y(values[values.length-1])} r="3" fill="var(--xfs-accent)"/>
     <text x="28" y="130" fill="#aeb3be" fontSize="9">1</text><text x="304" y="130" textAnchor="end" fill="#aeb3be" fontSize="9">{values.length}</text>
   </svg><strong>{values[values.length-1].toFixed(2)}</strong><small>{label}</small></div>;
@@ -355,14 +358,18 @@ export default function X01FloatingStats({
   const [logPlayer, setLogPlayer] = React.useState('');
   const [logLeg, setLogLeg] = React.useState('');
   const [reverse, setReverse] = React.useState(true);
-  const [limit, setLimit] = React.useState(40);
+  const [height, setHeight] = React.useState(() => typeof window==='undefined'?720:window.innerHeight);
+  const [reportExpanded,setReportExpanded]=React.useState(false);
+  React.useEffect(()=>{const update=()=>setHeight(window.visualViewport?.height||window.innerHeight);window.addEventListener('resize',update);window.visualViewport?.addEventListener('resize',update);return()=>{window.removeEventListener('resize',update);window.visualViewport?.removeEventListener('resize',update);};},[]);
+  const compact = height < 540;
+  const rowSize = height < 440 ? 3 : compact ? 4 : height < 740 ? 6 : 8;
   const [tab, setTab] = React.useState<Tab>('legs');
   const [legKey, setLegKey] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<number | null>(null);
   const [scope, setScope] = React.useState<'match' | 'leg'>('match');
   const [person, setPerson] = React.useState<string | null>(null);
   const [proPerson, setProPerson] = React.useState<string | null>(null);
-  const [candidateLimit, setCandidateLimit] = React.useState(20);
+
 
   const box = React.useRef<HTMLDivElement>(null);
   const closeRef = React.useRef(onClose);
@@ -400,6 +407,10 @@ export default function X01FloatingStats({
 
   const model = React.useMemo(() => buildFloatingStats(config, state, raw, parse), [config, state, raw, parse]);
   const { legs, sides } = model;
+  const colors = x01PlayerColors(String(state.matchId||''),config.players.map(p=>String(p.id)));
+  const sideColor=(id:string)=>id.startsWith('team:') ? liveRanking.find(r=>String(r.id)===id.slice(5))?.color || colors[sides.find(s=>s.id===id)?.members[0]||''] || accent : colors[id.replace(/^player:/,'')] || accent;
+  const colorStyle=(id:string)=>({'--xfs-side':sideColor(id)} as React.CSSProperties);
+
   const proMatchReport = React.useMemo(() => panel==='stats' && tab==='match' ? buildX01ProMatchReport(config,state,model,undefined,raw) : undefined,[panel,tab,config,state,model,raw]);
   const leg = legs.find((l) => l.key === legKey) || legs.find((l) => l.current) || legs[legs.length - 1];
   const index = legs.indexOf(leg);
@@ -427,7 +438,7 @@ export default function X01FloatingStats({
   const sidePro = sides.map(s=>summarizeProPerformance(all.filter(v=>v.sideId===s.id),config.outMode));
   const holds = sides.map(s=>summarizeHoldBreak(legs,s.id,sides.length,model.incomplete));
   const pct = (v:number|null)=>v===null?'—':`${v.toFixed(1)} %`;
-  const proSelector = <select className="xfs-player-select" aria-label={w.player} value={proPlayer?.id||''} onChange={e=>{setProPerson(e.target.value);setCandidateLimit(20);}}>{statsPeople.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>;
+  const proSelector = <select className="xfs-player-select" aria-label={w.player} value={proPlayer?.id||''} onChange={e=>{setProPerson(e.target.value);}}>{statsPeople.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>;
   const showEstimate = (tab === 'legs' ? selected : tab === 'match' ? all : scoped).some(isEstimatedX01Visit);
 
   const setLeg = (key: string) => {
@@ -438,31 +449,47 @@ export default function X01FloatingStats({
   const playerAvatar = (player?: X01PlayerV3 | null) => player?.avatar || player?.avatarDataUrl || null;
   const sideAvatar = (sideId: string) => {
     const side = sides.find((s) => s.id === sideId);
-    if (!side?.members?.length) return null;
+    if (!side?.members?.length) return playerAvatar(playerMap[sideId.replace(/^player:/,'')]);
     return playerAvatar(playerMap[side.members[0]]) || null;
   };
   const sideAvatarStyle = (sideId: string) => {
     const avatar = sideAvatar(sideId);
-    return avatar ? ({ '--xfs-avatar': `url("${avatar}")` } as React.CSSProperties) : undefined;
+    return {...colorStyle(sideId),...(avatar?{'--xfs-avatar':`url("${avatar}")`}:{})} as React.CSSProperties;
   };
 
-  const rowStats = (data: Summary[], rows: StatRow[], headers: string[]) => (
+  const shortLabel=(label:string)=>({
+    [w.average]: 'AVG 3D',[w.opening]:'FIRST 9',[w.points]:tr('PTS','PTS'),[w.darts]:tr('FL.','DARTS'),[w.visits]:tr('VOLÉES','VISITS'),[w.best]:tr('MAX VOL.','BEST VISIT'),[w.bestFinish]:'MAX FIN.',[w.finishes]:'CHECKOUTS',[w.chances]:tr('OPP. FIN.','FIN. OPP.'),[w.rate]:'FIN. %',
+    [tr('Manches gagnées (set actuel)','Legs won (current set)')]:'LEGS / SET',
+    [tr('Manches gagnées (match, replay)','Legs won (match, replay)')]:'LEGS / MATCH',
+    [tr('Sets gagnés','Sets won')]:'SETS',
+    [tr('Fl. / manche gagnée','Darts / won leg')]:tr('FL. / LEG','DARTS / LEG'),
+    [tr('Manche gagnée la plus courte (fl.)','Fewest darts in won leg')]:tr('MIN FL.','MIN DARTS'),
+    [tr('Moy. phase scoring','Scoring-phase average')]:'AVG SCOR.',
+    [tr('Moy. phase finition','Checkout-phase average')]:'AVG FIN.',
+    [tr('Écart-type des volées (3 fl.)','3-dart visit standard deviation')]:'SD 3D',
+    [tr('Holds (avec le lancer)','Holds (throw first)')]:'HOLDS',
+    [tr('Breaks (contre le lancer)','Breaks (throw second)')]:'BREAKS',
+    [tr('Taux de hold','Hold rate')]:'HOLD %',
+    [tr('Taux de break','Break rate')]:'BREAK %',
+    [tr('Finish moyen','Average checkout')]:'AVG FIN.',
+  } as Record<string,string>)[label]||label;
+  const rowStats = (data: Summary[], rows: StatRow[], headers: string[], ids:string[]=[]) => (
     <div className="xfs-table-scroll" tabIndex={0} role="region" aria-label={w.title}>
       <table className="xfs-table">
         <thead>
           <tr>
             <th></th>
             {headers.map((h, i) => (
-              <th key={i}>{h}</th>
+              <th key={i} style={colorStyle(ids[i]||"")}>{h}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.label}>
-              <th>{r.label}</th>
+              <th title={r.label}>{shortLabel(r.label)}</th>
               {data.map((s, i) => (
-                <td key={i}>{r.get(s, i)}</td>
+                <td key={i} style={colorStyle(ids[i]||"")}>{r.get(s, i)}</td>
               ))}
             </tr>
           ))}
@@ -502,12 +529,12 @@ export default function X01FloatingStats({
             const [leftBest, rightBest] = tonesForRow(row);
             return (
               <div className="xfs-end-duel-row" role="row" key={row.label}>
-                <div className={`xfs-end-duel-value left${leftBest ? ' best' : ''}`} role="cell">
+                <div className={`xfs-end-duel-value left${leftBest ? ' best' : ''}`} role="cell" style={colorStyle(sideIds?.[0]||"")}>
                   {row.get(data[0], 0)}
                   <span className={`xfs-end-line left${leftBest ? ' best' : ''}`} aria-hidden="true" />
                 </div>
-                <div className="xfs-end-duel-label" role="rowheader">{row.label}</div>
-                <div className={`xfs-end-duel-value right${rightBest ? ' best' : ''}`} role="cell">
+                <div className="xfs-end-duel-label" role="rowheader" title={row.label}>{shortLabel(row.label)}</div>
+                <div className={`xfs-end-duel-value right${rightBest ? ' best' : ''}`} role="cell" style={colorStyle(sideIds?.[1]||"")}>
                   {row.get(data[1], 1)}
                   <span className={`xfs-end-line right${rightBest ? ' best' : ''}`} aria-hidden="true" />
                 </div>
@@ -520,6 +547,13 @@ export default function X01FloatingStats({
   };
 
 
+  const matrixPages=(data:Summary[],rows:StatRow[],labels:string[],ids:string[])=>{
+    if(data.length===2)return chunks(rows,rowSize).map(group=>duelStats(data,group,labels,ids));
+    return chunks(rows,rowSize).flatMap(group=>chunks(data.map((_,i)=>i),3).map(indices=>
+      rowStats(indices.map(i=>data[i]!),group.map(r=>({...r,get:(v,i)=>r.get(v,indices[i]!)})),indices.map(i=>labels[i]!),indices.map(i=>ids[i]!))));
+  };
+  const pager=(pages:React.ReactNode[],key:string,labels?:string[]) => <X01PagedContent key={key} pages={pages} labels={labels} fr={fr}/>;
+  const glossary=(rows:StatRow[])=>chunks(rows.filter(r=>shortLabel(r.label)!==r.label),rowSize).map(group=><section className="xfs-pro-section xfs-glossary"><h3>{tr('LÉGENDE','LEGEND')}</h3>{group.map(r=><div key={r.label}><b>{shortLabel(r.label)}</b><span>{r.label}</span></div>)}</section>);
   const scopeBar = (
     <div className="xfs-scope">
       <span>{w.scope}</span>
@@ -632,7 +666,7 @@ export default function X01FloatingStats({
 
   return createPortal(
     <div className="xfs-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} role="dialog" aria-modal="true" aria-label={title} className="xfs-dialog" style={dialogStyle}>
+      <div ref={box} role="dialog" aria-modal="true" aria-label={title} className="xfs-dialog xfs-premium" style={dialogStyle}>
         <div className="xfs-mss-header">
           <ShoveFloatingHeader title={title} accent={accent} onClose={onClose} tickerSrc={tickerX01} tickerAlt="X01" />
           <small>
@@ -644,198 +678,74 @@ export default function X01FloatingStats({
           {panel !== 'ranking' && model.incomplete && <p className="xfs-note">{w.incomplete}</p>}
           {model.unsupportedEntry && <p className="xfs-note" role="status">{tr('Double In / Master In : ancienne partie sans contrôle d’entrée certifié. Rapport PRO indisponible.','Double In / Master In: legacy match without certified entry enforcement. PRO report unavailable.')}</p>}
 
-          {panel === 'stats' && tab === 'legs' && (
-            <>
-              {legNav}
-              {win && (
-                <div className="xfs-winner">
-                  {w.first} : {names[win.playerId]} · {win.score}
-                </div>
-              )}
-              <X01RoundTable
-                sides={sides.map((s: StatsSide,i: number)=>{const a=summaryFor(perSide[i] ?? []);return {...s,avatar:sideAvatar(s.id),remaining:leg?.remaining[s.id],average:fmt(a.avg,true)+(a.estimated?'*':'')};})}
-                perSide={perSide.map((vs: StatsVisit[])=>vs.map((v: StatsVisit)=>({...v,playerName:names[v.playerId]})))}
-                labels={w} detail={detail} onSelect={id=>setDetail(detail===id?null:id)}
-              />
-              {!length && <p className="xfs-empty">{w.empty}</p>}
-              {activeDetail && (
-                <section className="xfs-detail">
-                  <div className="xfs-detail-top">
-                    <strong>
-                      {w.detail} · {names[activeDetail.playerId]}
-                    </strong>
-                    <button type="button" onClick={() => setDetail(null)} aria-label={w.close}>
-                      <SymbolIcon tab="close" />
-                    </button>
-                  </div>
-                  <div className="xfs-detail-scores">
-                    <span>
-                      {w.before} <b>{activeDetail.before}</b>
-                    </span>
-                    <span>
-                      {w.after} <b>{activeDetail.after}</b>
-                    </span>
-                  </div>
-                  <div className="xfs-hits">
-                    {activeDetail.scoreOnly ? (
-                      <span>{w.scoreOnly}</span>
-                    ) : (
-                      activeDetail.darts.map((d, i) => activeDetail.syntheticDartIndices?.includes(i) ? <span key={i} className="xfs-note">{tr('MISS auto','Auto MISS')}</span> : <Hit key={i} dart={d} />)
-                    )}
-                  </div>
-                </section>
-              )}
-            </>
-          )}
+          {panel === 'stats' && tab === 'legs' && <>
+            {legNav}
+            {win && <div className="xfs-winner">{w.first} : {names[win.playerId]} · {win.score}</div>}
+            {activeDetail ? pager([<section className="xfs-detail xfs-inline-detail">
+              <div className="xfs-detail-top"><strong>{w.detail} · {names[activeDetail.playerId]}</strong><button type="button" onClick={()=>setDetail(null)} aria-label={w.close}><SymbolIcon tab="close"/></button></div>
+              <div className="xfs-detail-scores"><span>{w.before} <b>{activeDetail.before}</b></span><span>{w.after} <b>{activeDetail.after}</b></span></div>
+              <div className="xfs-hits">{activeDetail.scoreOnly?w.scoreOnly:activeDetail.darts.map((d,i)=>activeDetail.syntheticDartIndices?.includes(i)?<span key={i}>{tr('MISS auto','Auto MISS')}</span>:<Hit key={i} dart={d}/>)}</div>
+            </section>], 'detail') : pager(chunks(sides.map((_,i)=>i),duel?2:3).flatMap(indices=>chunks(Array.from({length},(_,i)=>i),rowSize).map(rounds=><>
+              <X01RoundTable compactLive sides={indices.map(i=>{const s=sides[i]!,a=summaryFor(perSide[i]||[]);return {...s,color:sideColor(s.id),avatar:sideAvatar(s.id),remaining:leg?.remaining[s.id],average:fmt(a.avg,true)+(a.estimated?'*':'')};})}
+                perSide={indices.map(i=>(perSide[i]||[]).slice(rounds[0]||0,(rounds[0]||0)+rowSize).map(v=>({...v,after:v.after,playerName:names[v.playerId]})))} offset={rounds[0]||0}
+                labels={w} detail={detail} onSelect={setDetail}/>
+              {!length&&<p className="xfs-empty">{w.empty}</p>}
+            </>)), `legs-${leg?.key}`)}
+          </>}
 
-          {panel === 'stats' && tab === 'match' && (
-            <>
-              <section className="xfs-pro-section">
-                <h3>{tr('RAPPORT DE MATCH PRO','PRO MATCH REPORT')}</h3>
-                <X01ProReportPanel snapshot={proMatchReport} accent={accent} lang={lang} live unavailableReason={model.unsupportedEntry?tr('Ancienne partie Double In / Master In sans règle d’entrée certifiée.','Legacy Double In / Master In match without certified entry rules.'):undefined}/>
-              </section>
-              {duel
-                ? duelStats(matchStats, matchRows, sides.map((s) => s.name), sides.map((s) => s.id))
-                : rowStats(matchStats, matchRows, sides.map((s) => s.name))}
-              {sides.some((s) => s.members.length > 1) &&
-                rowStats(
-                  statsPeople.map((p) => summaryFor(all.filter((v) => v.playerId === p.id))),
-                  [
-                    { label: w.average, get: (s) => fmt(s.avg, true) + (s.estimated ? '*' : '') },
-                    { label: w.points, get: (s) => s.points },
-                    { label: w.best, get: (s) => s.best },
-                    { label: w.darts, comparison: 'none', get: (s) => `${s.darts}${s.estimated ? '*' : ''}` },
-                  ],
-                  statsPeople.map((p) => p.name),
-                )}
-              <section className="xfs-pro-section">
-                <h3>{tr('ÉVOLUTION DE LA MOYENNE','AVERAGE PROGRESSION')}</h3>
-                {proSelector}
-                <ProgressionChart values={activePro.progression} label={tr('Moyenne 3D cumulée','Cumulative 3-dart average')} />
-                <p className="xfs-note">{tr('Scoring / finition : classement selon la possibilité de sortir au début de la volée. Breaks et holds : deux camps uniquement, selon la première volée enregistrée de chaque manche terminée.','Scoring / finishing: classified by checkout availability at visit start. Breaks and holds: two sides only, based on the first recorded visit in completed legs.')}</p>
-              </section>
-            </>
-          )}
+          {panel==='stats'&&tab==='match'&&<>
+            <div className={reportExpanded?'xfs-report-expanded':'xfs-report-actions'}>
+              <X01ProReportPanel snapshot={proMatchReport} accent={accent} lang={lang} live onExpandedChange={setReportExpanded}
+                unavailableReason={model.unsupportedEntry?tr('Ancienne partie Double In / Master In sans règle d’entrée certifiée.','Legacy Double In / Master In match without certified entry rules.'):undefined}/>
+            </div>
+            {!reportExpanded&&pager([
+              ...matrixPages(matchStats,matchRows,sides.map(s=>s.name),sides.map(s=>s.id)),
+              ...(sides.some(s=>s.members.length>1)?matrixPages(statsPeople.map(p=>summaryFor(all.filter(v=>v.playerId===p.id))),[
+                {label:w.average,get:s=>fmt(s.avg,true)+(s.estimated?'*':'')},{label:w.points,get:s=>s.points},{label:w.best,get:s=>s.best},{label:w.darts,get:s=>s.darts,comparison:'none'}
+              ],statsPeople.map(p=>p.name),statsPeople.map(p=>'player:'+p.id)):[]),
+              <section className="xfs-pro-section"><h3>{tr('ÉVOLUTION DE LA MOYENNE','AVERAGE PROGRESSION')}</h3>{proSelector}<div style={colorStyle('player:'+proPlayer?.id)}><ProgressionChart values={activePro.progression} label="AVG 3D"/></div><p className="xfs-note">{tr('Moyenne cumulée après chaque volée.','Cumulative average after every visit.')}</p></section>,
+              ...glossary(matchRows),
+              <p className="xfs-note">{tr('Scoring / finition : selon la possibilité de sortir au début de la volée. Breaks / holds : deux camps, selon la première volée enregistrée de chaque manche terminée.','Scoring / finishing: checkout availability at visit start. Breaks / holds: two sides, based on the first recorded visit in completed legs.')}</p>
+            ],'match')}
+          </>}
 
-          {panel === 'stats' && tab === 'finish' && (
-            <>
-              {scopeBar}
-              {scope === 'leg' && legNav}
-              {rowStats(
-                finishStats,
-                [
-                  { label: w.finishes, get: (s) => s.finishes },
-                  { label: w.bestFinish, get: (s) => (s.finishes ? s.bestFinish : '—') },
-                  { label: tr('Finish moyen', 'Average checkout'), get: (s) => fmt(s.avgFinish, true) },
-                  { label: tr('Checkouts 100+', '100+ checkouts'), get: (s) => s.finish100 },
-                  { label: w.chances, get: (s) => s.opportunities },
-                  {
-                    label: w.rate,
-                    get: (s) => (s.opportunities ? `${(100 * s.finishes / s.opportunities).toFixed(1)} %` : '—'),
-                  },
-                ],
-                statsPeople.map((p) => p.name),
-              )}
-              <p className="xfs-note">{w.finishNote}</p>
-              <div className="xfs-finish-list">
-                {scoped
-                  .filter((v) => v.finish)
-                  .map((v) => (
-                    <div key={v.id}>
-                      <strong>{names[v.playerId]}</strong>
-                      <b>{v.score}</b>
-                      <span>
-                        {v.scoreOnly
-                          ? w.scoreOnly
-                          : v.darts
-                              .map((d) =>
-                                !d.segment || !d.multiplier
-                                  ? 'MISS'
-                                  : d.segment === 25
-                                    ? d.multiplier === 2
-                                      ? 'BULL50'
-                                      : 'BULL25'
-                                    : `${['', 'S', 'D', 'T'][d.multiplier]}${d.segment}`,
-                              )
-                              .join(' · ')}
-                      </span>
-                    </div>
-                  ))}
-              </div>
-              {(config.outMode==='double'||config.outMode==='master') && <section className="xfs-pro-section">
-                <h3>{tr('DOUBLES DE FINITION','FINISHING DOUBLES')}</h3>
-                {proSelector}
-                <div className="xfs-pro-kpis">
-                  <div><strong>{doubleStats.attempts}</strong><small>{tr('Tentatives confirmées','Confirmed attempts')}</small></div>
-                  <div><strong>{doubleStats.successes}</strong><small>{tr('Doubles réussis','Successful doubles')}</small></div>
-                  <div><strong>{model.incomplete?'—':pct(doubleStats.rate)}</strong><small>{tr('Réussite réelle','Actual accuracy')}</small></div>
-                </div>
-                <p className="xfs-note">{tr('Une sortie sur double confirme automatiquement la tentative. Les autres lancers sur un reste finissable en double doivent être qualifiés. Le taux reste indisponible tant que des lancers sont non qualifiés, saisis en score total ou que le replay est incomplet.','A double checkout confirms the attempt automatically. Other darts on a double-finishable remainder need confirmation. Accuracy is unavailable with unclassified darts, total-score visits or incomplete replay.')}</p>
-                <p className="xfs-note">{tr('À qualifier','Unclassified')}: {doubleStats.unknown} · {tr('Volées score total','Total-score visits')}: {doubleStats.scoreOnly} · {tr('Fléchettes ajoutées','Auto-filled darts')}: {doubleStats.syntheticDarts}</p>
-                <div className="xfs-table-scroll" tabIndex={0} role="region" aria-label={w.title}><table className="xfs-table"><thead><tr><th>Double</th><th>{tr('Tent.','Att.')}</th><th>{tr('Réussis','Hit')}</th><th>?</th><th>%</th></tr></thead><tbody>{doubleStats.targets.filter(d=>d.attempts||d.unknown).map(d=><tr key={d.target}><th>{d.target===25?'BULL50':`D${d.target}`}</th><td>{d.attempts}</td><td>{d.successes}</td><td>{d.unknown}</td><td>{model.incomplete||doubleStats.scoreOnly||doubleStats.syntheticDarts?'—':pct(d.rate)}</td></tr>)}</tbody></table></div>
-                {onDoubleIntent && doubleCandidates.some(d=>!d.success) && !model.incomplete && <details className="xfs-pro-details"><summary>{tr('Qualifier / corriger les tentatives','Confirm / correct attempts')}</summary>
-                  {doubleCandidates.filter(d=>!d.success).slice().reverse().slice(0,candidateLimit).map(d=><div className="xfs-intent-row" key={`${d.visitId}:${d.index}`}><span>#{d.visitId} · {tr('Fl.','Dart')} {d.index+1} · {d.target===25?'BULL50':`D${d.target}`} <Hit dart={d.hit}/></span><div>{([true,false,undefined] as const).map((intent,i)=><button type="button" key={i} aria-pressed={d.intent===intent} disabled={d.rawIndex==null} onClick={()=>d.rawIndex!=null&&onDoubleIntent(d.rawIndex,intent)}>{i===0?tr('Visé','Aimed'):i===1?tr('Non','No'):'?'}</button>)}</div></div>)}
-                  {doubleCandidates.filter(d=>!d.success).length>candidateLimit&&<button type="button" className="xfs-more" onClick={()=>setCandidateLimit(n=>n+20)}>{tr('Afficher la suite','Show more')}</button>}
-                </details>}
-              </section>}
-            </>
-          )}
+          {panel==='stats'&&tab==='finish'&&(()=>{
+            const finishRows:StatRow[]=[
+              {label:w.finishes,get:s=>s.finishes},{label:w.bestFinish,get:s=>s.finishes?s.bestFinish:'—'},
+              {label:tr('Finish moyen','Average checkout'),get:s=>fmt(s.avgFinish,true)},{label:'100+ FIN.',get:s=>s.finish100},
+              {label:w.chances,get:s=>s.opportunities},{label:w.rate,get:s=>s.opportunities?`${(100*s.finishes/s.opportunities).toFixed(1)} %`:'—'}
+            ];
+            const finishes=scoped.filter(v=>v.finish);
+            const targets=doubleStats.targets.filter(d=>d.attempts||d.unknown);
+            const candidates=doubleCandidates.filter(d=>!d.success).slice().reverse();
+            const pages=[
+              ...matrixPages(finishStats,finishRows,statsPeople.map(p=>p.name),statsPeople.map(p=>'player:'+p.id)),
+              ...chunks(finishes,rowSize).map(group=><section className="xfs-pro-section"><h3>{tr('SORTIES RÉUSSIES','CHECKOUTS')}</h3>{group.length?group.map(v=><article key={v.id} className="xfs-finish-card" style={colorStyle('player:'+v.playerId)}><strong>{names[v.playerId]}</strong><b>{v.score}</b><div className="xfs-hits">{v.scoreOnly?w.scoreOnly:v.darts.map((d,i)=><Hit dart={d} key={i}/>)}</div></article>):<p className="xfs-empty">{tr('Aucune sortie réussie.','No checkouts yet.')}</p>}</section>),
+              ...((config.outMode==='double'||config.outMode==='master')?[
+                <section className="xfs-pro-section xfs-finish-premium" style={colorStyle('player:'+proPlayer?.id)}><h3>{tr('DOUBLES DE FINITION','FINISHING DOUBLES')}</h3>{proSelector}
+                  <div className="xfs-finish-gauge" style={{'--rate':`${model.incomplete||doubleStats.rate==null?0:doubleStats.rate}%`} as React.CSSProperties}><strong>{model.incomplete?'—':pct(doubleStats.rate)}</strong><small>{tr('Réussite réelle','Actual accuracy')}</small></div>
+                  <div className="xfs-pro-kpis"><div><strong>{doubleStats.attempts}</strong><small>{tr('Tentatives','Attempts')}</small></div><div><strong>{doubleStats.successes}</strong><small>{tr('Réussis','Hits')}</small></div><div><strong>{doubleStats.unknown}</strong><small>{tr('À qualifier','Unknown')}</small></div></div>
+                  <p className="xfs-note">{tr('Score total','Total score')}: {doubleStats.scoreOnly} · {tr('Fl. auto','Auto darts')}: {doubleStats.syntheticDarts}</p>
+                </section>,
+                ...chunks(targets,rowSize).map(group=><section className="xfs-pro-section"><h3>{tr('DÉTAIL DES DOUBLES','DOUBLE DETAILS')}</h3>{proSelector}<table className="xfs-table"><thead><tr><th>Double</th><th>{tr('Tent.','Att.')}</th><th>{tr('Réussis','Hit')}</th><th>?</th><th>%</th></tr></thead><tbody>{group.map(d=><tr key={d.target}><th>{d.target===25?'BULL':`D${d.target}`}</th><td>{d.attempts}</td><td>{d.successes}</td><td>{d.unknown}</td><td>{model.incomplete||doubleStats.scoreOnly||doubleStats.syntheticDarts?'—':pct(d.rate)}</td></tr>)}</tbody></table>{!group.length&&<p className="xfs-note">—</p>}</section>),
+                ...(onDoubleIntent&&!model.incomplete&&candidates.length?chunks(candidates,compact?3:5).map(group=><section className="xfs-pro-section"><h3>{tr('QUALIFIER LES TENTATIVES','CONFIRM ATTEMPTS')}</h3>{proSelector}{group.map(d=><div className="xfs-intent-row" key={`${d.visitId}:${d.index}`}><span>#{d.visitId} · {tr('Fl.','Dart')} {d.index+1} · {d.target===25?'BULL':`D${d.target}`} <Hit dart={d.hit}/></span><div>{([true,false,undefined] as const).map((intent,i)=><button type="button" key={i} aria-pressed={d.intent===intent} disabled={d.rawIndex==null} onClick={()=>d.rawIndex!=null&&onDoubleIntent(d.rawIndex,intent)}>{i===0?tr('Visé','Aimed'):i===1?tr('Non','No'):'?'}</button>)}</div></div>)}</section>):[]),
+                <p className="xfs-note">{tr('Une sortie sur double confirme automatiquement la tentative. Le taux reste indisponible avec les lancers non qualifiés, score total, fléchettes ajoutées ou replay incomplet.','A double checkout confirms the attempt automatically. Accuracy is unavailable with unclassified darts, total-score visits, padded darts or incomplete replay.')}</p>
+              ]:[]),
+              ...glossary(finishRows),<p className="xfs-note">{w.finishNote}</p>
+            ];
+            return <>{scopeBar}{scope==='leg'&&legNav}{pager(pages,`finish-${scope}-${leg?.key}`)}</>;
+          })()}
 
-          {panel === 'stats' && tab === 'hits' && (
-            <>
-              {scopeBar}
-              {scope === 'leg' && legNav}
-              <select className="xfs-player-select" aria-label={w.player} value={chosen?.id || ''} onChange={(e) => setPerson(e.target.value)}>
-                {statsPeople.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-              <p className="xfs-note">
-                {w.known}: {activeStats.knownDarts} / {activeStats.darts}
-                {activeStats.estimated ? '*' : ''}
-              </p>
-              {activeStats.knownDarts > 0 ? (
-                <>
-                  <div className="xfs-hit-grid">
-                    {['MISS', 'S', 'D', 'T', 'BULL25', 'BULL50'].map((label, i) => (
-                      <div key={label}>
-                        <span className={`xfs-hit ${['miss', 's', 'd', 't', 'bull', 'dbull'][i]}`}>{label}</span>
-                        <strong>{activeStats.hits[i]}</strong>
-                        <small>{(activeStats.hits[i] * 100 / activeStats.knownDarts).toFixed(1)} %</small>
-                      </div>
-                    ))}
-                  </div>
-                  <section className="xfs-pro-section"><h3>{tr('CARTE DES IMPACTS','HIT HEATMAP')}</h3><SectorHeatmap segments={activeStats.segments} bull={activeStats.hits[4]} dbull={activeStats.hits[5]}/><p className="xfs-note">{tr('Intensité = fréquence des impacts par secteur et multiplicateur. Les deux zones simples sont regroupées ; aucune position précise n’est déduite.','Intensity = hit frequency by sector and multiplier. Both single rings share one count; no precise position is inferred.')}</p></section>
-                  <div className="xfs-table-scroll" tabIndex={0} role="region" aria-label={w.title}>
-                    <table className="xfs-table xfs-segments">
-                      <thead>
-                        <tr>
-                          <th>#</th>
-                          <th>S</th>
-                          <th>D</th>
-                          <th>T</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {activeStats.segments.map((a, i) => (
-                          <tr key={i}>
-                            <th>{i + 1}</th>
-                            {a.map((n, j) => (
-                              <td key={j}>{n || '—'}</td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              ) : (
-                <p className="xfs-empty">{w.noHits}</p>
-              )}
-            </>
-          )}
+          {panel==='stats'&&tab==='hits'&&<>
+            {scopeBar}{scope==='leg'&&legNav}
+            <select className="xfs-player-select" aria-label={w.player} value={chosen?.id||''} onChange={e=>setPerson(e.target.value)}>{statsPeople.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+            <p className="xfs-note xfs-data-count">{w.known}: {activeStats.knownDarts} / {activeStats.darts}{activeStats.estimated?'*':''}</p>
+            {activeStats.knownDarts>0?pager([
+              <section className="xfs-pro-section"><h3>{tr('RÉPARTITION DES IMPACTS','HIT DISTRIBUTION')}</h3><div className="xfs-hit-bars">{['MISS','S','D','T','1/2 BULL','BULL'].map((label,i)=>{const ratio=100*(activeStats.hits[i]||0)/activeStats.knownDarts;return <div key={label} style={{'--hit-color':`var(--xfs-${['miss','s','d','t','bull','dbull'][i]})`} as React.CSSProperties}><b>{label}</b><span className="xfs-hit-track"><i style={{width:ratio+'%'}}/></span><strong>{activeStats.hits[i]}</strong><small>{ratio.toFixed(1)}%</small></div>;})}</div></section>,
+              <section className="xfs-pro-section"><h3>{tr('CARTE DES IMPACTS','HIT HEATMAP')}</h3><SectorHeatmap segments={activeStats.segments} bull={activeStats.hits[4]} dbull={activeStats.hits[5]}/><p className="xfs-note">{tr('Intensité = fréquence. Les simples intérieurs et extérieurs sont regroupés.','Intensity = frequency. Both single rings are grouped.')}</p></section>,
+              ...chunks(activeStats.segments.map((v,i)=>({v,n:i+1})),rowSize).map(group=><section className="xfs-pro-section"><h3>{tr('DÉTAIL PAR SECTEUR','SECTOR DETAILS')}</h3><table className="xfs-table xfs-segments"><thead><tr><th>#</th><th>S</th><th>D</th><th>T</th></tr></thead><tbody>{group.map(({v,n})=><tr key={n}><th>{n}</th>{v.map((x,j)=><td key={j}>{x||'—'}</td>)}</tr>)}</tbody></table></section>)
+            ],`hits-${scope}-${chosen?.id}-${leg?.key}`):<p className="xfs-empty">{w.noHits}</p>}
+          </>}
 
           {panel === 'stats' && showEstimate && <p className="xfs-note">* {w.missing}</p>}
 
@@ -849,59 +759,16 @@ export default function X01FloatingStats({
                   MATCH
                 </button>
               </div>
-              <p className="xfs-note">
-                {rankScope === 'leg'
-                  ? tr('Ordre d’arrivée si disponible, puis score restant.', 'Finish order if available, then remaining score.')
-                  : tr(
-                      'Sets puis manches du set actuel ; ordre d’arrivée en Multi Continuer. Résultat moteur si disponible en fin de match.',
-                      'Sets then current-set legs; finish order in Multi Continue. Engine result if available at match end.',
-                    )}
-              </p>
-              <div className="xfs-table-scroll" tabIndex={0} role="region" aria-label={w.title}>
-                <table className="xfs-table xfs-rank">
-                  <thead>
-                    <tr>
-                      <th>{tr('Rang / participant', 'Rank / participant')}</th>
-                      <th>{w.remaining}</th>
-                      <th>{tr('LEGS (set)', 'LEGS (set)')}</th>
-                      <th>SETS</th>
-                      <th>{w.average}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {buildFloatingRanking(config, state, liveRanking, rankScope).map((r) => {
-                      const side = sides.find((s) => s.id === `${config.gameMode === 'teams' ? 'team' : 'player'}:${r.id}`);
-                      const stats = summaryFor(
-                        (rankScope === 'leg' ? legs.find((l) => l.current)?.visits || [] : all).filter((v) => v.sideId === side?.id),
-                      );
-                      const active = side?.members.includes(state.activePlayer) && state.status === 'playing';
-                      return (
-                        <tr key={r.id}>
-                          <th>
-                            <span className="xfs-rank-id" style={{ color: r.color || accent }}>
-                              #{r.rank}
-                            </span>{' '}
-                            {r.name}
-                            {active && <small className="xfs-rank-active">{tr('À JOUER', 'TO THROW')}</small>}
-                            {r.arrival > 0 && (
-                              <small className="xfs-rank-active">
-                                {tr('Arrivée', 'Finish order')} #{r.arrival}
-                              </small>
-                            )}
-                          </th>
-                          <td>{r.score === 0 ? 'FINI' : r.score}</td>
-                          <td>{r.legs}</td>
-                          <td>{r.sets}</td>
-                          <td>
-                            {fmt(stats.avg, true)}
-                            {stats.estimated ? '*' : ''}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              {pager(chunks(buildFloatingRanking(config,state,liveRanking,rankScope),compact?3:5).map(group=><div className="xfs-rank-cards">{group.map(r=>{
+                const side=sides.find(s=>s.id===`${config.gameMode==='teams'?'team':'player'}:${r.id}`);
+                const stats=summaryFor((rankScope==='leg'?legs.find(l=>l.current)?.visits||[]:all).filter(v=>v.sideId===side?.id));
+                const active=side?.members.includes(state.activePlayer)&&state.status==='playing';
+                const avatar=side?sideAvatar(side.id):null;
+                return <article key={r.id} className="xfs-rank-card" data-active={active?'1':'0'} style={colorStyle(side?.id||'player:'+r.id)}>
+                  <div className="xfs-rank-identity"><b>#{r.rank}</b>{avatar?<img src={avatar} alt=""/>:<span className="xfs-rank-avatar-placeholder">{r.name.slice(0,1)}</span>}<strong>{r.name}{active&&<small>{tr('À JOUER','TO THROW')}</small>}{r.arrival>0&&<small>{tr('Arrivée','Finish')} #{r.arrival}</small>}</strong><div className="xfs-rank-score">{r.score===0?'FINI':r.score}<small>{w.remaining}</small></div></div>
+                  <div className="xfs-rank-metrics"><span>SETS <b>{r.sets}</b></span><span>LEGS <b>{r.legs}</b></span><span>AVG 3D <b>{fmt(stats.avg,true)}{stats.estimated?'*':''}</b></span></div>
+                </article>;
+              })}</div>),`rank-${rankScope}`)}
               {model.incomplete && <p className="xfs-note">{w.incomplete}</p>}
               {all.some(isEstimatedX01Visit) && <p className="xfs-note">* {w.missing}</p>}
             </>
@@ -917,7 +784,6 @@ export default function X01FloatingStats({
                     value={logLeg}
                     onChange={(e) => {
                       setLogLeg(e.target.value);
-                      setLimit(40);
                     }}
                   >
                     <option value="">{tr('Toutes les manches', 'All legs')}</option>
@@ -932,7 +798,6 @@ export default function X01FloatingStats({
                     value={logPlayer}
                     onChange={(e) => {
                       setLogPlayer(e.target.value);
-                      setLimit(40);
                     }}
                   >
                     <option value="">{tr('Tous les joueurs', 'All players')}</option>
@@ -947,7 +812,6 @@ export default function X01FloatingStats({
                     value={logFilter}
                     onChange={(e) => {
                       setLogFilter(e.target.value as typeof logFilter);
-                      setLimit(40);
                     }}
                   >
                     <option value="all">{tr('Toutes les volées', 'All visits')}</option>
@@ -959,7 +823,6 @@ export default function X01FloatingStats({
                     type="button"
                     onClick={() => {
                       setReverse(!reverse);
-                      setLimit(40);
                     }}
                   >
                     {reverse ? tr('Récentes ↓', 'Newest ↓') : tr('Anciennes ↑', 'Oldest ↑')}
@@ -968,9 +831,9 @@ export default function X01FloatingStats({
                 <p className="xfs-note">
                   {entries.length} {tr('volées validées · les annulations sont répercutées', 'completed visits · undo changes are reflected')}
                 </p>
-                <div className="xfs-log">
-                  {entries.slice(0, limit).map((v) => (
-                    <article key={v.id}>
+                {pager(chunks(entries,compact?3:rowSize>6?6:5).map(group=><div className="xfs-log">
+                  {group.map((v) => (
+                    <article key={v.id} style={colorStyle('player:'+v.playerId)}>
                       <div className="xfs-log-top">
                         <small>
                           #{v.id} · S{v.set} / {tr('M', 'L')}
@@ -999,13 +862,8 @@ export default function X01FloatingStats({
                       </div>
                     </article>
                   ))}
-                </div>
+                </div>),`log-${logLeg}-${logPlayer}-${logFilter}-${reverse}`)}
                 {!entries.length && <p className="xfs-empty">{w.empty}</p>}
-                {entries.length > limit && (
-                  <button type="button" className="xfs-more" onClick={() => setLimit(limit + 40)}>
-                    {tr('Afficher 40 volées de plus', 'Show 40 more visits')}
-                  </button>
-                )}
               </>
             );
           })()}
@@ -1020,6 +878,7 @@ export default function X01FloatingStats({
                 aria-pressed={tab === k}
                 onClick={() => {
                   setTab(k);
+                  setReportExpanded(false);
                   setDetail(null);
                 }}
               >
