@@ -126,3 +126,8 @@
 }
 
 .xfs-premium .xfs-rank-avatar-placeholder{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#080b11;border:1px solid var(--xfs-side);font-weight:900}
+
+.xfs-premium .xfs-page-viewport{position:relative}
+.xfs-adaptive-measure{position:absolute;top:0;left:0;width:100%;visibility:hidden;pointer-events:none;display:flex;flex-direction:column;gap:6px}
+.xfs-adaptive-group{display:flex;flex-direction:column;gap:6px}
+.xfs-adaptive-block{display:flow-root;min-width:0}

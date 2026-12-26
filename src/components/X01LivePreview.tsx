@@ -7,12 +7,13 @@ export function X01LivePreview({name,playerId,lang,accent,config,state,raw,parse
  const pages=opponents.length?[0,1,2,10,3,4,5,6,7,11,8,9]:[0,1,2,10,3,4,5,11,8,9];
  // Insert one independent image slot after every two existing tabs.
  const imagePage=12;
- const tabs=pages.flatMap((p,i)=>i%2===1?[p,imagePage]:[p]);
+ let statCount=0;
+ const tabs=pages.flatMap(p=>p===10||p===11?[p]:(++statCount%2===0?[p,imagePage]:[p]));
  const count=tabs.length;
- const imageSlots=pages.length/2;
+ const imageSlots=tabs.filter(p=>p===imagePage).length;
  const fr=lang==='fr';const [pageIndex,setPage]=React.useState(0);
  const slot=pageIndex%count;const page=tabs[slot];
- const imageSlot=Math.floor(slot/3);
+ const imageSlot=tabs.slice(0,slot).filter(p=>p===imagePage).length;
  const imageIndex=imageSlot<2?imageSlot:2+((Math.floor(pageIndex/count)*(imageSlots-2)+imageSlot-2)%4);
  const isMedia=page===imagePage||page===10||page===11;
  const imageUrls=React.useMemo(()=>['awena-x01','awena-bots-pro-ia','botia1','botia2','botia3','botia4'].map(n=>`${import.meta.env.BASE_URL}assets/x01-preview/${n}.webp`),[]);
@@ -36,8 +37,8 @@ export function X01LivePreview({name,playerId,lang,accent,config,state,raw,parse
  const series=[playerId,...opponents.slice(0,1).map(p=>p.id)].map(id=>({id,values:(current?.visits||[]).filter(v=>v.playerId===id).map(v=>v.score),color:playerColors?.[id]||(id===playerId?accent:'#8ba9e8')}));
  const maxVisits=Math.max(2,...series.map(v=>v.values.length));
  return <section className={`x01-live-preview x01-live-carousel${isMedia?' x01-preview-media':''}`} style={{'--preview-accent':accent} as React.CSSProperties}>
- {!isMedia&&<div className="x01-live-preview-title">{fr?'STATS EN DIRECT':'LIVE STATS'} · {name}</div>}
- <div className="x01-preview-content">{!isMedia&&<div className="x01-preview-heading">{titles[page]}{page!==imagePage&&(data.incomplete||s.estimated)?<small> · {fr?'Données partielles / estimées':'Partial / estimated data'}</small>:null}</div>}
+ {!isMedia&&<div className="x01-live-preview-title x01-preview-single-header"><span>{fr?'STATS EN DIRECT':'LIVE STATS'}</span><span>{(rival&&[1,3,6,7].includes(page))||page===8||page===9?null:name}</span><span title={(data.incomplete||s.estimated)?(fr?'Données partielles / estimées':'Partial / estimated data'):undefined}>{titles[page]}{(data.incomplete||s.estimated)?' *':''}</span></div>}
+ <div className="x01-preview-content">
  {page===imagePage?<div className="x01-preview-image"><img src={imageUrls[imageIndex]} alt={imageIndex===0?'Awena X01':imageIndex===1?'Awena · 20 Bots Pro IA':`BOT PRO IA ${imageIndex-1}/4`} /></div>:page===8?<div className="x01-preview-ranking">{ranking.slice(0,4).map(r=><div key={r.id} style={{color:r.color||accent}}><b>#{r.rank}</b><span>{r.name}</span><strong>{r.score}</strong></div>)}</div>:page===9?<div className="x01-preview-evolution"><svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label={fr?'Points par volée de la manche en cours':'Points per visit in current leg'}>{[0,60,120,180].map(v=><g key={v}><text x="0" y={90-v/2} fill="#aab2bf" fontSize="8">{v}</text><path d={`M22 ${90-v/2}H296`} stroke="#ffffff20"/></g>)}{series.map(line=><g key={line.id} stroke={line.color} fill={line.color}><polyline fill="none" strokeWidth="2" points={line.values.map((v,i)=>`${24+i*270/(maxVisits-1)},${90-v/2}`).join(' ')}/>{line.values.map((v,i)=><circle key={i} cx={24+i*270/(maxVisits-1)} cy={90-v/2} r="2.5"/>)}</g>)}</svg><div>{series.map(line=><small key={line.id} style={{color:line.color}}>{config.players.find(p=>p.id===line.id)?.name}</small>)}</div></div>:page===10||page===11?<div className="x01-preview-ad"><strong>{fr?'ESPACE PUBLICITAIRE':'ADVERTISING SPACE'} {page-9}</strong><small>{fr?'Emplacement disponible':'Available placement'}</small></div>:rival&&[1,3,6,7].includes(page)?<div className="x01-preview-diverging" style={{'--rival-accent':rivalColor} as React.CSSProperties}><div className="x01-preview-duel-head"><b>{name}</b><small>VS</small><b>{rival.name}</b></div><div className="x01-preview-duel-rows">{comparison.map(([label,a,b,kind])=>{const max=kind==='percent'?100:Math.max(1,...comparison.filter(([otherLabel,,,otherKind])=>page===1||page===3||page===6||(page===7&&otherLabel===label)).flatMap(([,left,right])=>[left??0,right??0]));return <div className="x01-preview-duel-row" key={label}><strong>{displayValue(a,kind)}</strong><span className="x01-preview-duel-track left"><i style={{width:`${(a??0)/max*100}%`}}/></span><small>{label}</small><span className="x01-preview-duel-track right"><i style={{width:`${(b??0)/max*100}%`}}/></span><strong>{displayValue(b,kind)}</strong></div>})}</div></div>:page===0||page===2||page===4||page===5?<div className="x01-live-preview-grid">{metrics.map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>:<div className="x01-preview-bars">{bars.map((v,i)=><div key={labels[i]}><small>{labels[i]}</small><span><i style={{width:`${v/Math.max(1,...bars)*100}%`,background:page===3?colors[i]:accent}}/></span><b>{page===3&&!s.knownDarts?'—':v}</b></div>)}</div>}
- </div><div className="x01-preview-dots">{tabs.map((p,i)=><button type="button" key={i} aria-label={p===imagePage?`IMAGE ${Math.floor(i/3)+1}`:titles[p]} aria-pressed={slot===i} onClick={()=>setPage(old=>Math.floor(old/count)*count+i)} />)}</div></section>;
+ </div><div className="x01-preview-dots">{tabs.map((p,i)=><button type="button" key={i} aria-label={p===imagePage?`IMAGE ${tabs.slice(0,i+1).filter(t=>t===imagePage).length}`:titles[p]} aria-pressed={slot===i} onClick={()=>setPage(old=>Math.floor(old/count)*count+i)} />)}</div></section>;
 }

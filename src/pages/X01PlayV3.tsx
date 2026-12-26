@@ -7223,10 +7223,11 @@ function HeaderBlock(props: HeaderBlockProps) {
                 aria-label="Pays du joueur"
                 style={{
                   position: "absolute",
-                  right: -8,
-                  bottom: -3,
-                  width: 34,
-                  height: 34,
+                  right: "-10%",
+                  bottom: "-4%",
+                  width: "46%",
+                  height: "46%",
+                  boxSizing: "border-box",
                   borderRadius: 999,
                   border: "2px solid rgba(255,255,255,.82)",
                   background: "rgba(0,0,0,.65)",
@@ -7255,24 +7256,6 @@ function HeaderBlock(props: HeaderBlockProps) {
           >
             {currentPlayer?.name ?? "—"}
           </div>
-          {!onlineCameraActive ? (
-          <div
-            style={{
-              fontSize: "clamp(9px, 3vw, 11.5px)",
-              color: "#d9dbe3",
-              maxWidth: "100%",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {liveRanking?.length ? (
-              <>
-                Leader : <b>{liveRanking[0]?.name}</b>
-              </>
-            ) : null}
-          </div>
-          ) : null}
 
           </div>
           {/* Mini card : stats classiques OFF / score + volée ON */}
@@ -7822,10 +7805,11 @@ function TeamHeaderBlock(props: {
                       aria-label="Pays du joueur"
                       style={{
                         position: "absolute",
-                        right: -7,
-                        bottom: -4,
-                        width: 28,
-                        height: 28,
+                        right: "-12%",
+                        bottom: "-7%",
+                        width: "50%",
+                        height: "50%",
+                        boxSizing: "border-box",
                         borderRadius: 999,
                         border: "2px solid rgba(255,255,255,.84)",
                         background: "rgba(0,0,0,.72)",

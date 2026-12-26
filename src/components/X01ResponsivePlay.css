@@ -176,3 +176,49 @@
 .x01-preview-media .x01-preview-image img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;}
 .x01-preview-media .x01-preview-ad{border:0;border-radius:0;}
 .x01-preview-media .x01-preview-dots{position:absolute;bottom:0;left:0;right:0;z-index:1;background:linear-gradient(transparent,#0009);}
+
+/* Mobile web X01: fill the allocated slots instead of leaving an empty
+   absolute-fit area. Desktop landscape (>=560px high) keeps its existing layout. */
+@media (orientation:portrait){
+ .x01play-container .x01-landscape-extra{display:none!important}
+ .x01play-container .x01-portrait-stack > .x01-active-slot .x01-fit-slot > div{min-height:100%;display:flex;flex-direction:column}
+ .x01play-container .x01-portrait-stack .x01-active-content{flex:1 0 auto;display:flex;flex-direction:column;width:100%;max-width:none!important}
+ .x01play-container .x01-portrait-stack .x01-active-kpi-card{flex:1 0 auto;display:grid;align-items:stretch;box-sizing:border-box}
+ .x01play-container .x01-portrait-stack .x01-aligned-active{grid-template-rows:minmax(0,1fr) auto auto}
+ .x01play-container .x01-portrait-stack [data-mss-players-tools="1"]{grid-template-rows:auto auto}
+ .x01play-container[data-mss-native-play-layout="1"] .x01-portrait-stack .mss-x01-game-tools .mss-x01-stats-trigger{min-height:clamp(30px,5dvh,48px)!important}
+ .x01play-container[data-mss-native-play-layout="1"] .x01-portrait-stack .x01-players-button{min-height:clamp(28px,4.5dvh,44px)!important}
+}
+@media (orientation:landscape) and (max-height:559px){
+ .x01play-container .x01-landscape-dashboard{container-type:size}
+ .x01play-container[data-mss-native-play-layout="1"] .x01-landscape-dashboard > .x01-active-slot{flex: 0 1 36%!important}
+ .x01play-container .x01-landscape-dashboard > [data-mss-players-tools="1"]{flex:0 0 auto!important}
+ .x01play-container .x01-landscape-dashboard .x01-active-content{width:100%;max-width:none!important}
+ .x01play-container .x01-landscape-extra{display:flex;flex:1 1 0;min-height:0;min-width:0;overflow:hidden}
+ .x01play-container .x01-landscape-extra .x01-live-preview{display:grid;flex:1;min-width:0;min-height:0;box-sizing:border-box;overflow:hidden;grid-template-rows:auto minmax(0,1fr) auto;gap:2px;padding:3px;border:1px solid color-mix(in srgb,var(--preview-accent) 40%,transparent);border-radius:8px;background:#101319}
+ .x01play-container .x01-live-preview-title,.x01play-container .x01-preview-heading{font-size:9px;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .x01play-container .x01-live-preview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;min-height:0}
+ .x01play-container .x01-live-preview-grid>div{display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;background:#ffffff09;border-radius:4px;overflow:hidden}
+ .x01play-container .x01-live-preview-grid small{font-size:8px;line-height:1;text-align:center}
+ .x01play-container .x01-live-preview-grid strong{font-size:clamp(10px,3.5cqh,20px);color:var(--preview-accent);line-height:1}
+ .x01play-container .x01-preview-dots{gap:2px}
+ .x01play-container .x01-preview-dots button{height:8px;padding:1px;min-width:5px}
+ .x01play-container .x01-preview-dots button:after{height:3px}
+ .x01play-container .x01-preview-duel-row,.x01play-container .x01-preview-bars>div,.x01play-container .x01-preview-ranking>div{font-size:8px;line-height:1}
+ .x01play-container .x01-preview-duel-head{font-size:8px;line-height:1}
+ .x01play-container .x01-preview-media.x01-live-carousel{grid-template-rows:minmax(0,1fr);padding:0;gap:0}
+}
+
+.x01play-container .x01-preview-single-header{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;align-items:center}
+.x01-preview-single-header>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.x01-preview-single-header>span:nth-child(2){text-align:center}.x01-preview-single-header>span:last-child{text-align:right}
+
+/* One content child: allocate the entire remaining preview height. */
+@media (orientation:landscape){
+ .x01play-container .x01-preview-content{grid-template-rows:minmax(0,1fr);align-items:stretch;container-type:size}
+ .x01play-container .x01-preview-ranking>div{font-size:clamp(9px,12cqh,20px)}
+ .x01play-container .x01-preview-diverging{font-size:clamp(8px,8cqh,17px)}
+ .x01play-container .x01-preview-duel-row{font-size:inherit}
+ .x01play-container .x01-preview-duel-head{font-size:inherit}
+ .x01play-container .x01-preview-bars>div{font-size:clamp(8px,9cqh,17px)}
+}

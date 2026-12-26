@@ -1,20 +1,16 @@
 /* Fit entry tickers to both available axes; never stretch the artwork. */
 .mss-entry-choice .mss-entry-choice-header img,.mss-entry-choice .mss-entry-choice-button img{object-fit:contain!important;width:100%!important;height:auto!important;max-width:100%;margin:auto}
 @media (orientation:landscape){
-.mss-entry-choice{height:calc(100dvh - 64px);max-height:100%;min-height:0!important;align-content:center!important;grid-template-rows:minmax(0,auto) auto minmax(0,1fr);padding:6px 12px!important;gap:4px!important;container-type:size}
-.mss-entry-choice .mss-entry-choice-header{max-width:min(900px,100%)!important;min-height:0}
-.mss-entry-choice .mss-entry-choice-header img{max-height: min(28dvh,35cqh)}
-.mss-entry-choice .mss-entry-choice-options{grid-template-columns:repeat(2,minmax(0,1fr))!important;max-width:1100px!important;align-items:center;align-content:center;min-height:0;gap:8px!important}
-.mss-entry-choice .mss-entry-choice-button img{max-height:min(23dvh,30cqh)}
-.mss-entry-choice .mss-entry-choice-options>section{grid-column:1/-1}
+html .dc-themed-route:has(.mss-entry-choice){padding:0!important;height:100dvh!important;min-height:0!important;overflow:hidden!important}
+.mss-entry-choice{height:100%;max-height:100dvh;min-height:0!important;box-sizing:border-box;align-content:stretch!important;grid-template-rows:auto auto minmax(0,1fr);padding:max(3px,env(safe-area-inset-top)) max(4px,env(safe-area-inset-right)) max(3px,env(safe-area-inset-bottom)) 4px!important;gap:3px!important;container-type:size}
+.mss-entry-choice .mss-entry-choice-header{max-width:100%!important;min-height:0}
+.mss-entry-choice .mss-entry-choice-header img{width:auto!important;max-height:24cqh;max-width:100%}
 .mss-entry-choice [data-mss-entry-difficulty]{margin:0 auto!important;min-height:12px!important}
-}
-
-@media (orientation:landscape){
-.mss-entry-choice .mss-entry-choice-options>section{margin:0 auto!important;min-height:0}
-.mss-entry-choice .mss-entry-choice-options>section [data-mss-variants-page]{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important}
-.mss-entry-choice .mss-entry-choice-options>section [data-mss-variants-page]>button{grid-template-rows:minmax(0,1fr) auto!important;padding:2px!important;gap:2px!important}
-.mss-entry-choice .mss-entry-choice-options>section [data-mss-variants-page] img{height:clamp(20px,7dvh,50px)!important;object-fit:contain!important}
-.mss-entry-choice .mss-entry-choice-header img{width:auto!important;max-width:100%;max-height:min(25dvh,30cqh)}
-.mss-entry-choice .mss-entry-choice-button img{width:auto!important;max-width:100%;max-height:min(20dvh,25cqh)}
+.mss-entry-choice .mss-entry-choice-options{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:minmax(0,1fr) auto;max-width:none!important;margin:0!important;align-content:stretch;align-items:center;min-height:0;gap:4px!important}
+.mss-entry-choice .mss-entry-choice-button{min-width:0;min-height:0;height:100%;display:flex!important;align-items:center;justify-content:center;overflow:hidden!important}
+.mss-entry-choice .mss-entry-choice-button img{width:100%!important;height:100%!important;max-height:100%;object-fit:contain!important}
+.mss-entry-choice .mss-entry-choice-options>section{grid-column:1/-1;align-self:end;margin:0!important;max-width:none!important;width:100%!important;min-height:0}
+.mss-entry-choice [data-mss-variants-page]{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important}
+.mss-entry-choice [data-mss-variants-page]>button{grid-template-rows:auto auto!important;padding:2px!important;gap:2px!important}
+.mss-entry-choice [data-mss-variants-page] img{height:clamp(20px,9cqh,72px)!important;object-fit:contain!important}
 }

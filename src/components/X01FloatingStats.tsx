@@ -363,6 +363,11 @@ export default function X01FloatingStats({
   React.useEffect(()=>{const update=()=>setHeight(window.visualViewport?.height||window.innerHeight);window.addEventListener('resize',update);window.visualViewport?.addEventListener('resize',update);return()=>{window.removeEventListener('resize',update);window.visualViewport?.removeEventListener('resize',update);};},[]);
   const compact = height < 540;
   const rowSize = height < 440 ? 3 : compact ? 4 : height < 740 ? 6 : 8;
+  const [measuredRows,setMeasuredRows]=React.useState<number|null>(null);
+  const onCapacity=React.useCallback((available:number,row:number,header:number)=>{
+    if(row>0)setMeasuredRows(Math.max(1,Math.floor((available-header-12)/row)));
+  },[]);
+  const statRowSize=measuredRows??rowSize;
   const [tab, setTab] = React.useState<Tab>('legs');
   const [legKey, setLegKey] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<number | null>(null);
@@ -548,11 +553,11 @@ export default function X01FloatingStats({
 
 
   const matrixPages=(data:Summary[],rows:StatRow[],labels:string[],ids:string[])=>{
-    if(data.length===2)return chunks(rows,rowSize).map(group=>duelStats(data,group,labels,ids));
-    return chunks(rows,rowSize).flatMap(group=>chunks(data.map((_,i)=>i),3).map(indices=>
+    if(data.length===2)return chunks(rows,statRowSize).map(group=>duelStats(data,group,labels,ids));
+    return chunks(rows,statRowSize).flatMap(group=>chunks(data.map((_,i)=>i),3).map(indices=>
       rowStats(indices.map(i=>data[i]!),group.map(r=>({...r,get:(v,i)=>r.get(v,indices[i]!)})),indices.map(i=>labels[i]!),indices.map(i=>ids[i]!))));
   };
-  const pager=(pages:React.ReactNode[],key:string,labels?:string[]) => <X01PagedContent key={key} pages={pages} labels={labels} fr={fr}/>;
+  const pager=(pages:React.ReactNode[],key:string,labels?:string[]) => <X01PagedContent key={key} pages={pages} labels={labels} fr={fr} adaptive={panel==='stats'} onCapacity={onCapacity}/>;
   const glossary=(rows:StatRow[])=>chunks(rows.filter(r=>shortLabel(r.label)!==r.label),rowSize).map(group=><section className="xfs-pro-section xfs-glossary"><h3>{tr('LÉGENDE','LEGEND')}</h3>{group.map(r=><div key={r.label}><b>{shortLabel(r.label)}</b><span>{r.label}</span></div>)}</section>);
   const scopeBar = (
     <div className="xfs-scope">
@@ -720,14 +725,14 @@ export default function X01FloatingStats({
             const candidates=doubleCandidates.filter(d=>!d.success).slice().reverse();
             const pages=[
               ...matrixPages(finishStats,finishRows,statsPeople.map(p=>p.name),statsPeople.map(p=>'player:'+p.id)),
-              ...chunks(finishes,rowSize).map(group=><section className="xfs-pro-section"><h3>{tr('SORTIES RÉUSSIES','CHECKOUTS')}</h3>{group.length?group.map(v=><article key={v.id} className="xfs-finish-card" style={colorStyle('player:'+v.playerId)}><strong>{names[v.playerId]}</strong><b>{v.score}</b><div className="xfs-hits">{v.scoreOnly?w.scoreOnly:v.darts.map((d,i)=><Hit dart={d} key={i}/>)}</div></article>):<p className="xfs-empty">{tr('Aucune sortie réussie.','No checkouts yet.')}</p>}</section>),
+              ...chunks(finishes,Math.min(statRowSize,6)).map(group=><section className="xfs-pro-section"><h3>{tr('SORTIES RÉUSSIES','CHECKOUTS')}</h3>{group.length?group.map(v=><article key={v.id} className="xfs-finish-card" style={colorStyle('player:'+v.playerId)}><strong>{names[v.playerId]}</strong><b>{v.score}</b><div className="xfs-hits">{v.scoreOnly?w.scoreOnly:v.darts.map((d,i)=><Hit dart={d} key={i}/>)}</div></article>):<p className="xfs-empty">{tr('Aucune sortie réussie.','No checkouts yet.')}</p>}</section>),
               ...((config.outMode==='double'||config.outMode==='master')?[
                 <section className="xfs-pro-section xfs-finish-premium" style={colorStyle('player:'+proPlayer?.id)}><h3>{tr('DOUBLES DE FINITION','FINISHING DOUBLES')}</h3>{proSelector}
                   <div className="xfs-finish-gauge" style={{'--rate':`${model.incomplete||doubleStats.rate==null?0:doubleStats.rate}%`} as React.CSSProperties}><strong>{model.incomplete?'—':pct(doubleStats.rate)}</strong><small>{tr('Réussite réelle','Actual accuracy')}</small></div>
                   <div className="xfs-pro-kpis"><div><strong>{doubleStats.attempts}</strong><small>{tr('Tentatives','Attempts')}</small></div><div><strong>{doubleStats.successes}</strong><small>{tr('Réussis','Hits')}</small></div><div><strong>{doubleStats.unknown}</strong><small>{tr('À qualifier','Unknown')}</small></div></div>
                   <p className="xfs-note">{tr('Score total','Total score')}: {doubleStats.scoreOnly} · {tr('Fl. auto','Auto darts')}: {doubleStats.syntheticDarts}</p>
                 </section>,
-                ...chunks(targets,rowSize).map(group=><section className="xfs-pro-section"><h3>{tr('DÉTAIL DES DOUBLES','DOUBLE DETAILS')}</h3>{proSelector}<table className="xfs-table"><thead><tr><th>Double</th><th>{tr('Tent.','Att.')}</th><th>{tr('Réussis','Hit')}</th><th>?</th><th>%</th></tr></thead><tbody>{group.map(d=><tr key={d.target}><th>{d.target===25?'BULL':`D${d.target}`}</th><td>{d.attempts}</td><td>{d.successes}</td><td>{d.unknown}</td><td>{model.incomplete||doubleStats.scoreOnly||doubleStats.syntheticDarts?'—':pct(d.rate)}</td></tr>)}</tbody></table>{!group.length&&<p className="xfs-note">—</p>}</section>),
+                ...chunks(targets,statRowSize).map(group=><section className="xfs-pro-section"><h3>{tr('DÉTAIL DES DOUBLES','DOUBLE DETAILS')}</h3>{proSelector}<table className="xfs-table"><thead><tr><th>Double</th><th>{tr('Tent.','Att.')}</th><th>{tr('Réussis','Hit')}</th><th>?</th><th>%</th></tr></thead><tbody>{group.map(d=><tr key={d.target}><th>{d.target===25?'BULL':`D${d.target}`}</th><td>{d.attempts}</td><td>{d.successes}</td><td>{d.unknown}</td><td>{model.incomplete||doubleStats.scoreOnly||doubleStats.syntheticDarts?'—':pct(d.rate)}</td></tr>)}</tbody></table>{!group.length&&<p className="xfs-note">—</p>}</section>),
                 ...(onDoubleIntent&&!model.incomplete&&candidates.length?chunks(candidates,compact?3:5).map(group=><section className="xfs-pro-section"><h3>{tr('QUALIFIER LES TENTATIVES','CONFIRM ATTEMPTS')}</h3>{proSelector}{group.map(d=><div className="xfs-intent-row" key={`${d.visitId}:${d.index}`}><span>#{d.visitId} · {tr('Fl.','Dart')} {d.index+1} · {d.target===25?'BULL':`D${d.target}`} <Hit dart={d.hit}/></span><div>{([true,false,undefined] as const).map((intent,i)=><button type="button" key={i} aria-pressed={d.intent===intent} disabled={d.rawIndex==null} onClick={()=>d.rawIndex!=null&&onDoubleIntent(d.rawIndex,intent)}>{i===0?tr('Visé','Aimed'):i===1?tr('Non','No'):'?'}</button>)}</div></div>)}</section>):[]),
                 <p className="xfs-note">{tr('Une sortie sur double confirme automatiquement la tentative. Le taux reste indisponible avec les lancers non qualifiés, score total, fléchettes ajoutées ou replay incomplet.','A double checkout confirms the attempt automatically. Accuracy is unavailable with unclassified darts, total-score visits, padded darts or incomplete replay.')}</p>
               ]:[]),
@@ -743,7 +748,7 @@ export default function X01FloatingStats({
             {activeStats.knownDarts>0?pager([
               <section className="xfs-pro-section"><h3>{tr('RÉPARTITION DES IMPACTS','HIT DISTRIBUTION')}</h3><div className="xfs-hit-bars">{['MISS','S','D','T','1/2 BULL','BULL'].map((label,i)=>{const ratio=100*(activeStats.hits[i]||0)/activeStats.knownDarts;return <div key={label} style={{'--hit-color':`var(--xfs-${['miss','s','d','t','bull','dbull'][i]})`} as React.CSSProperties}><b>{label}</b><span className="xfs-hit-track"><i style={{width:ratio+'%'}}/></span><strong>{activeStats.hits[i]}</strong><small>{ratio.toFixed(1)}%</small></div>;})}</div></section>,
               <section className="xfs-pro-section"><h3>{tr('CARTE DES IMPACTS','HIT HEATMAP')}</h3><SectorHeatmap segments={activeStats.segments} bull={activeStats.hits[4]} dbull={activeStats.hits[5]}/><p className="xfs-note">{tr('Intensité = fréquence. Les simples intérieurs et extérieurs sont regroupés.','Intensity = frequency. Both single rings are grouped.')}</p></section>,
-              ...chunks(activeStats.segments.map((v,i)=>({v,n:i+1})),rowSize).map(group=><section className="xfs-pro-section"><h3>{tr('DÉTAIL PAR SECTEUR','SECTOR DETAILS')}</h3><table className="xfs-table xfs-segments"><thead><tr><th>#</th><th>S</th><th>D</th><th>T</th></tr></thead><tbody>{group.map(({v,n})=><tr key={n}><th>{n}</th>{v.map((x,j)=><td key={j}>{x||'—'}</td>)}</tr>)}</tbody></table></section>)
+              ...chunks(activeStats.segments.map((v,i)=>({v,n:i+1})),statRowSize).map(group=><section className="xfs-pro-section"><h3>{tr('DÉTAIL PAR SECTEUR','SECTOR DETAILS')}</h3><table className="xfs-table xfs-segments"><thead><tr><th>#</th><th>S</th><th>D</th><th>T</th></tr></thead><tbody>{group.map(({v,n})=><tr key={n}><th>{n}</th>{v.map((x,j)=><td key={j}>{x||'—'}</td>)}</tr>)}</tbody></table></section>)
             ],`hits-${scope}-${chosen?.id}-${leg?.key}`):<p className="xfs-empty">{w.noHits}</p>}
           </>}
 
