@@ -6501,7 +6501,7 @@ try {
         }
         landscapeExtra={
             isGameplayLandscape && activePlayer && !x01OnlineCameraActive && (
-              <X01LivePreview key={activePlayer.id} name={activePlayer.name} playerId={activePlayer.id} lang={lang} accent={isTeamsMode && activeTeam ? activeTeam.color : playerColors[activePlayer.id] || themePrimary} config={config} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} playerColors={playerColors} />
+              <X01LivePreview name={activePlayer.name} playerId={activePlayer.id} lang={lang} accent={isTeamsMode && activeTeam ? activeTeam.color : playerColors[activePlayer.id] || themePrimary} config={config} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} playerColors={playerColors} />
             )
         }
         playersRowLeading={gameTools}

@@ -162,3 +162,17 @@
 .x01-player-list-kpis .x01-kpi{display:inline-flex;flex:0 1 auto;min-width:0;align-items:center;justify-content:center;gap:4px;padding:2px 6px;border:1px solid rgba(255,255,255,.15);border-radius:7px;background:rgba(255,255,255,.045);font-size:clamp(10px,2.4vw,12px);line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums;color:#e8eaf0}
 .x01-player-list-kpis .x01-kpi svg{width:12px;height:12px;flex:none;color:#efc45c}
 .x01-player-list-kpis .x01-kpi b{min-width:0;letter-spacing:-.3px}
+
+/* Keep the original panoramic artwork fully visible in the preview slot. */
+.x01-preview-image{display:grid;place-items:center;min-width:0;min-height:0;overflow:hidden;border-radius:8px;}
+.x01-preview-image img{display:block;width:100%;height:100%;min-height:0;object-fit:contain;}
+
+/* Media tabs occupy the entire preview, without statistics headings. */
+.x01play-container .x01-landscape-extra .x01-live-carousel.x01-preview-media{
+ position:relative;grid-template-rows:minmax(0,1fr);padding:0;gap:0;overflow:hidden;
+}
+.x01-preview-media .x01-preview-content{grid-template-rows:minmax(0,1fr);gap:0;min-width:0;overflow:hidden;}
+.x01-preview-media .x01-preview-image{position:relative;border-radius:0;}
+.x01-preview-media .x01-preview-image img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;}
+.x01-preview-media .x01-preview-ad{border:0;border-radius:0;}
+.x01-preview-media .x01-preview-dots{position:absolute;bottom:0;left:0;right:0;z-index:1;background:linear-gradient(transparent,#0009);}
