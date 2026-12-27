@@ -80,7 +80,7 @@ export function emptyActiveProfileStats(): ActiveProfileStats {
 
 /* ============================================================
    Aggreg Training X01 pour 1 profil (dc_training_x01_stats_v1)
-   - Compatible ancien format sans profileId (legacy)
+   - Sessions legacy sans propriétaire conservées mais non attribuées
 ============================================================ */
 
 const TRAINING_X01_STATS_KEY = "dc_training_x01_stats_v1";
@@ -128,7 +128,7 @@ function loadTrainingAggForProfile(profileId: string): TrainingX01Agg {
         row.profileId !== null &&
         String(row.profileId) !== "";
 
-      if (hasProfileId && String(row.profileId) !== profileId) {
+      if (!profileId || !hasProfileId || String(row.profileId).trim() === "" || String(row.profileId) !== profileId) {
         continue;
       }
 
@@ -210,7 +210,7 @@ function loadClockAggForProfile(profileId: string): ClockAgg {
         row.profileId !== null &&
         String(row.profileId) !== "";
 
-      if (hasProfileId && String(row.profileId) !== profileId) {
+      if (!profileId || !hasProfileId || String(row.profileId).trim() === "" || String(row.profileId) !== profileId) {
         continue;
       }
 

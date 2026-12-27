@@ -4,7 +4,7 @@
 // - Lit les clés localStorage existantes :
 //   • "dc_training_x01_stats_v1"
 //   • "dc_training_clock_stats_v1"
-// - Compatible ancien format sans profileId (legacy)
+// - Sessions legacy sans propriétaire conservées mais non attribuées
 // - Utilisable depuis Home, StatsHub, hooks de quick stats, etc.
 // =============================================================
 
@@ -65,13 +65,13 @@ export function loadTrainingAggForProfile(
     for (const row of parsed) {
       if (!row) continue;
 
-      // ⚠️ Compat ancien format : profileId facultatif
+      // ⚠️ Ne pas attribuer une session anonyme à un profil
       const hasProfileId =
         row.profileId !== undefined &&
         row.profileId !== null &&
         String(row.profileId) !== "";
 
-      if (hasProfileId && String(row.profileId) !== profileId) {
+      if (!profileId || !hasProfileId || String(row.profileId).trim() === "" || String(row.profileId) !== profileId) {
         continue;
       }
 
@@ -157,7 +157,7 @@ export function loadClockAggForProfile(profileId: string): ClockAgg {
         row.profileId !== null &&
         String(row.profileId) !== "";
 
-      if (hasProfileId && String(row.profileId) !== profileId) {
+      if (!profileId || !hasProfileId || String(row.profileId).trim() === "" || String(row.profileId) !== profileId) {
         continue;
       }
 

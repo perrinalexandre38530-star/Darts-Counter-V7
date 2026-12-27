@@ -20,7 +20,7 @@ import "./trainingAwenaAcademy.css";
 import AcademyPerfectSegmentsPanel, { type AcademyPerfectLaunch } from "./AcademyPerfectSegmentsPanel";
 import type { Profile } from "../../lib/types";
 import AcademyTechniqueWorkspace, { type TechniqueView, type TechniqueTab } from "./AcademyTechniqueWorkspace";
-import AcademyPrivateGuides from "./AcademyPrivateGuides";
+import AcademyPrivateGuides from "./AcademyPrivateGuidesPanel";
 import type { GuideAction } from "./academyPrivateGuides";
 import { TechniqueIcon } from "./AcademyTechniqueIcons";
 import { recommendAcademyLesson } from "./academyRecommendations";

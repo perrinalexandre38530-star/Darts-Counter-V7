@@ -194,3 +194,15 @@ assert.ok(fs.existsSync(path.join(root,'src/lib/challengeResultsExport.ts')));
 assert.ok(fs.readFileSync(path.join(root,'src/pages/X01PlayV3.tsx'),'utf8').includes('proMatchReportV1 = buildArchivedX01ProMatchReport'));
 assert.ok(fs.readFileSync(path.join(root,'src/pages/X01End.tsx'),'utf8').includes('proMatchReportV1'));
 console.log('X01 R10: 9-dart records, score-only and padded exclusions, incomplete replay, set comparison, team/individual, JSON and integration — OK');
+
+// Clock expiry freezes a real partial visit, without padding or checkout.
+for (const reason of ['timer','timer_bull','timer_draw']) {
+  const raw=v('A',[s(20),s(0,0)],1,1,'external');
+  const timed={...state({A:281,B:301},1,1,'match_end'),timerEvent:{beforeStatus:'playing',currentSet:1,currentLeg:1,dartCount:2},timerResult:{reason,winnerSideId:reason==='timer_draw'?null:'A'}};
+  const result=buildFloatingStats(config,timed,raw,parse);
+  assert.equal(result.incomplete,false);
+  const stats=summarizeFloatingVisits(result.legs[0].visits,'double');
+  assert.equal(stats.darts,2);assert.equal(stats.points,20);assert.equal(stats.finishes,0);assert.equal(stats.hits[0],1);
+  assert.equal(result.legs[0].timedWinnerSideId,reason==='timer_draw'?undefined:'player:A');
+}
+console.log('X01 timer: recorded partial visit, MISS, no phantom checkout — OK');

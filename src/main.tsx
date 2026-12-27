@@ -9,6 +9,7 @@ import { isKidsRouteActive } from "./kids/routePrivacy";
 // ✅ NEW: AsyncGuard + BootGuard + MemoryWatchdog
 // ============================================
 import React from "react";
+import { initGoogleConsentPreview } from "./monetization/googleConsentPreview";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import "./styles/responsive-landscape.css";
@@ -33,6 +34,7 @@ function markBootPhase(phase: string) {
 }
 
 markBootPhase("entry");
+initGoogleConsentPreview();
 
 // Publie la plateforme avant le premier rendu afin que les garde-fous CSS
 // Android soient actifs dès la première frame.

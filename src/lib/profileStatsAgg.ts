@@ -59,20 +59,12 @@ function loadTrainingAggForProfile(profileId: string): TrainingX01Agg {
     for (const row of parsed) {
       if (!row) continue;
 
-      // ⚠️ Compat ancien format :
-      // - si profileId présent ➜ on filtre dessus
-      // - si PAS de profileId ➜ on considère que c'est du "legacy"
-      //   et on l'inclut pour tous les profils (donc aussi l'actif)
-      const hasProfileId =
-        row.profileId !== undefined &&
-        row.profileId !== null &&
-        String(row.profileId) !== "";
-
-      if (hasProfileId && String(row.profileId) !== profileId) {
+      // Anonymous legacy sessions remain stored but cannot be attributed
+      // to an individual profile without a verified owner.
+      if (!profileId || row.profileId == null || String(row.profileId).trim() === "" || String(row.profileId) !== profileId) {
         continue;
       }
 
-      // ➜ Ici : soit c'est bien ce profil, soit c'est du legacy sans profileId
       agg.sessions += 1;
       agg.totalDarts += Number(row.darts) || 0;
       agg.sumAvg3D += Number(row.avg3D) || 0;

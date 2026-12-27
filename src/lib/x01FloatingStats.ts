@@ -83,7 +83,6 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     const expected=pending?.leg===current&&byPlayer[pending.pid]===side.id?pending.after:current.remaining[side.id];
     for (const member of side.members) {const remaining=state.scores?.[member];if (!Number.isFinite(remaining)||remaining!==expected) incomplete=true;}
   }
-  const legs=[...map.values()].sort((a,b)=>a.set-b.set||a.leg-b.leg);
   const timer = state.timerResult;
   const event = state.timerEvent;
   if (state.status === 'match_end' && event && timer && (timer.reason === 'timer' || timer.reason === 'timer_bull') && event.beforeStatus === 'playing') {
@@ -91,6 +90,14 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     const side = sides.find(s => s.id === `${config.gameMode === 'teams' ? 'team' : 'player'}:${timer.winnerSideId}`);
     if (side && !timedLeg.visits.some(v=>v.finish)) timedLeg.timedWinnerSideId = side.id;
   }
+  // At clock expiry, an already recorded partial visit is final, not a draft.
+  // Preserve its actual darts and credited points without padding or checkout.
+  if (pending && pending.leg === current && event?.beforeStatus === 'playing' &&
+      state.status === 'match_end' && (timer?.reason === 'timer' || timer?.reason === 'timer_bull' || timer?.reason === 'timer_draw') &&
+      event.dartCount === raw.length && event.currentSet === current.set && event.currentLeg === current.leg) {
+    finishVisit(false,false);
+  }
+  const legs=[...map.values()].sort((a,b)=>a.set-b.set||a.leg-b.leg);
   if (state.status === 'match_end' && !current.visits.some(v=>v.finish) && !current.timedWinnerSideId && timer?.reason !== 'timer_draw') incomplete=true;
   if (pending && (state.status !== 'playing' || pending.leg !== current)) incomplete=true;
   if (legs.some((l,i)=>i===0 ? l.set!==1||l.leg!==1 : l.set===legs[i-1].set ? l.leg!==legs[i-1].leg+1 : l.set!==legs[i-1].set+1||l.leg!==1) || legs.some(l=>!l.current&&!l.visits.some(v=>v.finish))) incomplete=true;

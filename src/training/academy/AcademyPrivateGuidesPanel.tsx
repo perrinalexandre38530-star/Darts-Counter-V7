@@ -1,0 +1,140 @@
+import * as React from "react";
+import { PRIVATE_GUIDES, guideActions, exerciseNumber, guideAwenaIllustration, type GuideAction } from "./academyPrivateGuides";
+import { importGuidePack, installedPrivateGuides, getGuidePage, getGuidePdf, removeGuide, remoteGuideVersion } from "./academyPrivateGuideStore";
+import { cachedRemoteGuides, fetchRemoteGuides, fetchRemotePage, fetchRemotePdf, fetchRemotePack, type RemoteGuide } from "./academyRemoteGuideCatalog";
+import { TRAINING_EXERCISE_CATALOG } from "../catalog/trainingExerciseCatalog";
+import "./academyPrivateGuides.css";
+import AcademyMssEdition from "./AcademyMssEdition";
+const titles={stance:"Posture",grip:"Grip",aim:"Visée",throw:"Lancer",release:"Lâcher",follow:"Suivi"};
+const otherTitles={finish:"FINISH DO",perfect:"Perfect Segments",challenges:"Challenges",program:"Programme d’entraînement",progress:"Bilan & progression",sessions:"Historique des séances",dartset:"Mes fléchettes · Dartset",diagnosis:"Diagnostic"};
+function actionLabel(a:GuideAction){
+ if(a.kind==="technique")return "Technique · "+titles[a.tab];
+ if(a.kind==="exercise")return TRAINING_EXERCISE_CATALOG.find(e=>e.id===a.id)?.title||"";
+ return otherTitles[a.kind];
+}
+function loadPosition(id:string){
+ try{return Number(localStorage.getItem("mss-private-guide-page:"+id))||1;}catch{return 1;}
+}
+export default function AcademyPrivateGuides({onAction}:{onAction:(a:GuideAction)=>void}){
+ const [remote,setRemote]=React.useState<RemoteGuide[]>(cachedRemoteGuides);
+ const [remoteVersions,setRemoteVersions]=React.useState<Record<string,string|undefined>>({});
+ const [catalogState,setCatalogState]=React.useState<"loading"|"online"|"offline">("loading");
+ const [catalogRefresh,setCatalogRefresh]=React.useState(0);
+ const [installed,setInstalled]=React.useState<string[]>([]);
+ const [selected,setSelected]=React.useState<string|null>(()=>{
+  try{const id=localStorage.getItem("mss-private-guide-current");return PRIVATE_GUIDES.some(g=>g.id===id)?id:null;}catch{return null;}
+ });
+ const [page,setPage]=React.useState(()=>selected?Math.min(PRIVATE_GUIDES.find(g=>g.id===selected)!.pages,Math.max(1,Math.floor(loadPosition(selected)))):1);
+ const [image,setImage]=React.useState("");
+ const [pdf,setPdf]=React.useState<Blob|null>(null);
+ const [notice,setNotice]=React.useState("");
+ const [busy,setBusy]=React.useState(false);
+ const [zoom,setZoom]=React.useState(false);
+ const [available,setAvailable]=React.useState(false);
+ const input=React.useRef<HTMLInputElement>(null);
+ const guide=PRIVATE_GUIDES.find(g=>g.id===selected);
+ const onlineGuide=remote.find(g=>g.id===guide?.id);
+ const remoteInstalled=!!onlineGuide&&remoteVersions[onlineGuide.id]===onlineGuide.version;
+ const privateInstalled=!!guide&&installed.includes(guide.id);
+ const ready=!!guide&&(!!onlineGuide||privateInstalled);
+ const [pageError,setPageError]=React.useState("");
+ const [privateFallback,setPrivateFallback]=React.useState(false);
+ const [pageRetry,setPageRetry]=React.useState(0);
+ React.useEffect(()=>{
+  let stale=false;const controller=new AbortController();setCatalogState("loading");
+  fetchRemoteGuides(controller.signal).then(rows=>{if(!stale){setRemote(rows);setCatalogState("online");}}).catch(()=>{if(!stale)setCatalogState("offline");});
+  const refresh=()=>setCatalogRefresh(n=>n+1);window.addEventListener("online",refresh);
+  return()=>{stale=true;controller.abort();window.removeEventListener("online",refresh);};
+ },[catalogRefresh]);
+ React.useEffect(()=>{let stale=false;Promise.all(PRIVATE_GUIDES.map(async g=>[g.id,await remoteGuideVersion(g.id)] as const)).then(rows=>{if(!stale)setRemoteVersions(Object.fromEntries(rows));}).catch(()=>{});return()=>{stale=true;};},[]);
+
+ const actions=guide?guideActions(guide.id,page):[];
+ const illustration=guideAwenaIllustration(actions[0]);
+ React.useEffect(()=>{let stale=false;installedPrivateGuides().then(ids=>{if(!stale){setInstalled(ids);setAvailable(true);}}).catch(()=>{if(!stale)setNotice("Stockage des guides indisponible sur cet appareil.");});return()=>{stale=true;};},[]);
+ React.useEffect(()=>{
+  let stale=false,url="";const controller=new AbortController();setImage("");setZoom(false);setPageError("");setPrivateFallback(false);
+  if(guide&&ready){
+   const load=async()=>{
+    if(onlineGuide){
+     if(remoteInstalled){const local=await getGuidePage(guide.id,page,true).catch(()=>undefined);if(local)return local;}
+     try{return await fetchRemotePage(onlineGuide,page,controller.signal);}
+     catch(error){if(!privateInstalled)throw error;const local=await getGuidePage(guide.id,page);if(local){if(!stale)setPrivateFallback(true);return local;}throw error;}
+    }
+    return getGuidePage(guide.id,page);
+   };
+   load().then(blob=>{
+    if(stale)return;if(!blob){setPageError("Page absente. Réessaie ou télécharge le guide.");return;}
+    url=URL.createObjectURL(blob);setImage(url);
+   }).catch(()=>{if(!stale)setPageError("Impossible de lire la page. Vérifie la connexion puis réessaie.");});
+  }
+  return()=>{stale=true;controller.abort();if(url)URL.revokeObjectURL(url);};
+ },[guide?.id,ready,page,onlineGuide?.version,remoteInstalled,privateInstalled,pageRetry]);
+ React.useEffect(()=>{
+  let stale=false;setPdf(null);
+  // Do not fetch a large PDF just to open a page.
+  if(guide&&(remoteInstalled||(!onlineGuide&&privateInstalled)))getGuidePdf(guide.id,remoteInstalled).then(blob=>{if(!stale)setPdf(blob||null);}).catch(()=>{});
+  return()=>{stale=true;};
+ },[guide?.id,remoteInstalled,privateInstalled,onlineGuide?.version]);
+ function choose(id:string){const g=PRIVATE_GUIDES.find(row=>row.id===id)!;setPdf(null);setSelected(id);try{localStorage.setItem("mss-private-guide-current",id);}catch{}setPage(Math.min(g.pages,Math.max(1,Math.floor(loadPosition(id)))));setNotice("");}
+ function move(p:number){if(!guide)return;const next=Math.max(1,Math.min(guide.pages,Math.floor(p)||1));setPage(next);try{localStorage.setItem("mss-private-guide-page:"+guide.id,String(next));}catch{}}
+ async function importPacks(files:FileList|null){
+  if(!files?.length||busy)return;setBusy(true);let ok=0;const failures:string[]=[];
+  for(const file of Array.from(files)){
+   try{setNotice("Import : "+file.name);const id=await importGuidePack(file);setInstalled(prev=>prev.includes(id)?prev:[...prev,id]);ok++;}
+   catch(e){failures.push(file.name+" : "+(e instanceof Error?e.message:"Stockage insuffisant ou fichier invalide."));}
+  }
+  setNotice(ok+" guide(s) importé(s). "+failures.join(" • "));setBusy(false);if(input.current)input.current.value="";
+ }
+ async function installRemote(){
+  if(!onlineGuide||busy)return;setBusy(true);setNotice("Téléchargement de "+Math.ceil(onlineGuide.bytes/1024/1024)+" Mo…");
+  try{
+   const file=await fetchRemotePack(onlineGuide);await importGuidePack(file,{id:onlineGuide.id,version:onlineGuide.version});
+   setRemoteVersions(prev=>({...prev,[onlineGuide.id]:onlineGuide.version}));setNotice("Guide disponible hors connexion.");
+  }catch(e){setNotice(e instanceof Error?e.message:"Téléchargement impossible.");}finally{setBusy(false);}
+ }
+ async function download(){
+  if(!guide||busy)return;
+  setBusy(true);
+  try{
+   const blob=remoteInstalled?await getGuidePdf(guide.id,true):onlineGuide?await fetchRemotePdf(onlineGuide):await getGuidePdf(guide.id);
+   if(!blob)throw new Error("PDF indisponible.");
+   const name="MSS_guide_"+guide.id+".pdf";const url=URL.createObjectURL(blob);
+   const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),60000);setNotice("Téléchargement PDF demandé.");
+  }catch(e){setNotice(e instanceof Error?e.message:"Téléchargement impossible.");}finally{setBusy(false);}
+ }
+ function share(){
+  if(!pdf||!guide)return;
+  const file=new File([pdf],"MSS_guide_"+guide.id+".pdf",{type:"application/pdf"});
+  if(typeof navigator.share!=="function"||(typeof navigator.canShare==="function"&&!navigator.canShare({files:[file]}))){setNotice("Partage non pris en charge : utilise Télécharger le PDF.");return;}
+  void navigator.share({files:[file],title:guide.title}).catch(e=>{if(e?.name!=="AbortError")setNotice("Partage indisponible : utilise Télécharger le PDF.");});
+ }
+ async function forget(){
+  if(!guide||!window.confirm("Retirer la copie hors ligne de cet appareil ?"))return;
+  setBusy(true);try{
+   if(remoteInstalled){await removeGuide(guide.id,true);setRemoteVersions(prev=>({...prev,[guide.id]:undefined}));}
+   else{await removeGuide(guide.id);setInstalled(prev=>prev.filter(id=>id!==guide.id));}
+   setNotice("Copie locale retirée.");
+  }catch{setNotice("Suppression impossible.");}finally{setBusy(false);}
+ }
+ return <div className="mssPrivateGuides">
+  <input ref={input} hidden type="file" accept=".zip,application/zip" multiple onChange={e=>void importPacks(e.target.files)}/>
+  <div className="mssGuideTop"><img src="/awena/awena-bot-medallion.webp" alt="Awena"/><div><strong>MES GUIDES DE FLÉCHETTES</strong><small>{remote.length}/10 en ligne · {catalogState==="loading"?"Synchronisation…":catalogState==="offline"?"Connexion indisponible":"Catalogue synchronisé"}</small></div><button disabled={busy||!available} type="button" onClick={()=>input.current?.click()}>{busy?"…":"IMPORT LOCAL"}</button><button type="button" disabled={busy||catalogState==="loading"} onClick={()=>setCatalogRefresh(n=>n+1)} aria-label="Actualiser le catalogue">↻</button></div>
+  {notice&&<p role="status" className="mssGuideNotice">{notice}</p>}
+  {!guide?<><AcademyMssEdition onAction={onAction}/>{catalogState!=="loading"&&remote.length===0&&<p>Aucun guide publié pour le moment. Les guides locaux déjà importés restent disponibles.</p>}
+   <div className="mssGuideList">{PRIVATE_GUIDES.map(g=><button key={g.id} type="button" onClick={()=>choose(g.id)}><span><strong>{g.title}</strong><small>{g.pages} pages · {remote.some(r=>r.id===g.id)?remote.some(r=>r.id===g.id&&remoteVersions[g.id]===r.version)?"En ligne + hors connexion":"En ligne":installed.includes(g.id)?"Copie locale":"À paraître"}</small></span><b>›</b></button>)}</div></>:<>
+   <div className="mssGuideToolbar"><button onClick={()=>{setSelected(null);try{localStorage.removeItem("mss-private-guide-current");}catch{}setNotice("");}} type="button">‹ GUIDES</button><strong>{guide.title}</strong>{ready&&<button type="button" disabled={busy} onClick={()=>void download()}>PDF ↓</button>}</div>
+   {!ready?<p>Ce guide n’est pas encore publié. Une copie personnelle peut être importée localement.</p>:<>
+    {onlineGuide&&<div className="mssGuideToolbar"><small>{remoteInstalled?"Disponible hors connexion":"Lecture en ligne · "+Math.ceil(onlineGuide.bytes/1024/1024)+" Mo pour la copie complète"}</small><button type="button" disabled={busy||!available||remoteInstalled} onClick={()=>void installRemote()}>{remoteInstalled?"HORS LIGNE ✓":"GARDER HORS LIGNE"}</button></div>}
+    <div className="mssGuideToolbar"><button type="button" disabled={page<=1} onClick={()=>move(page-1)}>‹</button><label>Page <input type="number" min={1} max={guide.pages} value={page} onChange={e=>{if(e.target.value)move(Number(e.target.value));}}/> / {guide.pages}</label><button type="button" disabled={page>=guide.pages} onClick={()=>move(page+1)}>›</button></div>
+    <select aria-label="Aller à un chapitre" value={[...guide.sections].reverse().find(s=>s.page<=page)?.page||1} onChange={e=>move(Number(e.target.value))}>{guide.sections.map(s=><option key={s.page} value={s.page}>{s.label} · p. {s.page}</option>)}</select>
+    {guide.id==="exercices"&&<select aria-label="Aller à un exercice" value={exerciseNumber(page)||0} onChange={e=>{const n=Number(e.target.value);if(n>0){for(let p=1;p<=guide.pages;p++)if(exerciseNumber(p)===n){move(p);break;}}}}><option value={0}>Aller à un exercice (1–150)</option>{Array.from({length:150},(_,i)=><option key={i+1} value={i+1}>Exercice {i+1}</option>)}</select>}
+    {image?<button className={"mssGuidePage"+(zoom?" zoom":"")} type="button" onClick={()=>setZoom(v=>!v)} aria-label={zoom?"Réduire la page":"Agrandir la page"}><img src={image} alt={guide.title+" — page "+page}/></button>:pageError?<div role="status"><p>{pageError}</p><button type="button" onClick={()=>setPageRetry(n=>n+1)}>RÉESSAYER</button></div>:<p>Chargement de la page…</p>}
+    {privateFallback&&<p role="status" className="mssGuideNotice">Connexion indisponible : affichage de ta copie locale personnelle, pas de l’édition publiée.</p>}
+    {guide.id==="exercices"&&page===8&&<p className="mssGuideNotice">Précision Awena : lors de ton lancer réel, oriente-toi vers la cible; le dessin de profil de cette page ne représente pas correctement sa direction.</p>}
+    {!!actions.length&&<section className="mssGuideActions"><strong>AWENA · METTRE EN PRATIQUE</strong>{illustration&&<img src={"/awena/academy/"+illustration} alt="Illustration complémentaire d’Awena" loading="lazy"/>}<p>Outils MSS associés à cette page. Les règles et objectifs des exercices MSS peuvent différer du guide.</p>{actions.filter(a=>actionLabel(a)).map((a,i)=><button type="button" key={i} onClick={()=>onAction(a)}>{actionLabel(a)} ›</button>)}</section>}
+    <div className="mssGuideToolbar"><button type="button" disabled={!pdf} onClick={share}>PARTAGER PDF</button>{(remoteInstalled||privateInstalled)&&<button type="button" disabled={busy} onClick={()=>void forget()}>RETIRER LA COPIE</button>}</div>
+   </>}
+  </>}
+ </div>;
+}
