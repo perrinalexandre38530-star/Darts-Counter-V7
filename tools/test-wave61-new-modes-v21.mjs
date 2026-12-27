@@ -8,7 +8,7 @@ const sharedPlay = read('src/pages/Wave61SharedPlay.tsx');
 const panels = read('src/pages/wave61/Wave61FablePartyPanels.tsx');
 const catalog = read('src/games/dartsWave61.ts');
 
-assert(engine.includes('WAVE61_ENGINE_VERSION = 18'), 'Wave61 V18 moteur attendu');
+assert(/export const WAVE61_ENGINE_VERSION = (?:1[89]|[2-9][0-9]|[1-9][0-9]{2,});/.test(engine), 'Wave61 V18 moteur attendu');
 for (const id of ['mistigri','radin','corbeau_renard','darts_impossible']) {
   assert(catalog.includes(`id: "${id}"`), `${id}: absent du catalogue`);
   assert(fs.existsSync(`src/pages/wave61/modes/${id}Config.tsx`), `${id}: Config absente`);

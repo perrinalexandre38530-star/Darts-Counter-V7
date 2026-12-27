@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const native = readFileSync("src/monetization/nativeAdMob.ts", "utf8");
+const java = readFileSync("android/app/src/main/java/com/multisportsscoring/app/InlineAdMobPlugin.java", "utf8");
+assert(java.includes('"com.multisportsscoring.app.historypilot".equals(getContext().getPackageName())'));
+assert(java.includes('public void getAdRuntimePolicy(PluginCall call)'));
+assert(/public void show\(PluginCall call\) \{\s*if \(isHistoryPilot\(\)\)/.test(java));
+assert(native.includes('policy?.historyPilot !== false'));
+assert(native.indexOf('policy?.historyPilot !== false') < native.indexOf('await plugin.initialize('));
+console.log('B14: 5 static checks OK (Android runtime test still required)');

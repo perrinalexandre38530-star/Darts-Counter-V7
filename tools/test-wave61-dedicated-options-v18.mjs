@@ -36,10 +36,10 @@ for (const [id, keys] of Object.entries(cases)) {
 
 const modeDir='src/pages/wave61/modes';
 const configs=fs.readdirSync(modeDir).filter((name)=>name.endsWith('Config.tsx'));
-const EXPECTED = 65;
+const EXPECTED = 74;
 assert(configs.length === EXPECTED, `${EXPECTED} Config attendues, trouvé ${configs.length}`);
 for (const name of configs) {
-  const text=read(`${modeDir}/${name}`);
+  const text=read(name === 'mexicainConfig.tsx' ? 'src/pages/wave61/mexicainConfig.tsx' : `${modeDir}/${name}`);
   assert(text.includes('dedicatedOptions={DEDICATED_OPTIONS}'), `${name}: finition individuelle manquante`);
 }
 

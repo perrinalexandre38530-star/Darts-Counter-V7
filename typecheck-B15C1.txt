@@ -1,0 +1,8 @@
+
+> darts-counter-v5@1.0.0-rc20 typecheck
+> node tools/typecheck.mjs
+
+[app] Baseline incompatible pour app (TypeScript 5.9.3)
+[vite] TS 5.9.3: 2 fichiers, 0 h├®rit├®s, 0 nouveaux, 0 r├®solus
+[tools] TS 5.9.3: 81 fichiers, 876 h├®rit├®s, 0 nouveaux, 81 r├®solus
+[tools] Baseline ├á r├®duire: 81 occurrence(s) r├®solue(s). V├®rifier le diff avant mise ├á jour.

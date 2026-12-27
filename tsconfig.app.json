@@ -15,6 +15,7 @@
 
     /* React / JSX */
     "jsx": "react-jsx",
+    "allowSyntheticDefaultImports": true,
 
     /* Linting / Strictness */
     "strict": true,

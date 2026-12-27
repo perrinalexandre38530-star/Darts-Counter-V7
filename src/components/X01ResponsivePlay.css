@@ -173,7 +173,7 @@
 }
 .x01-preview-media .x01-preview-content{grid-template-rows:minmax(0,1fr);gap:0;min-width:0;overflow:hidden;}
 .x01-preview-media .x01-preview-image{position:relative;border-radius:0;}
-.x01-preview-media .x01-preview-image img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;}
+.x01-preview-media .x01-preview-image img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center;}
 .x01-preview-media .x01-preview-ad{border:0;border-radius:0;}
 .x01-preview-media .x01-preview-dots{position:absolute;bottom:0;left:0;right:0;z-index:1;background:linear-gradient(transparent,#0009);}
 
@@ -230,4 +230,19 @@
  .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-primary .x01-active-kpi-card{flex:1 0 auto;display:grid;align-items:center;box-sizing:border-box}
  .x01play-container .x01-preview-media .x01-preview-dots{position:static;background:none}
  .x01play-container .x01-landscape-extra .x01-live-carousel.x01-preview-media{grid-template-rows:minmax(0,1fr) auto;}
+}
+
+/* P5: allocate the active slot according to the actual landscape column. */
+@media (orientation:landscape){
+ .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-primary{container-type:size}
+ .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-primary > .x01-active-slot{flex:1 1 0!important}
+ .x01play-container[data-mss-native-play-layout="1"] .x01-landscape-dashboard > .x01-active-slot{flex:1 1 0!important}
+ .x01play-container .x01-landscape-extra{flex:1 1 0;min-height:0}
+ @container (max-height: 340px) or (max-width: 240px){
+  .x01play-container .x01-landscape-dashboard > .x01-landscape-extra{display:none!important}
+ }
+ .x01play-container .x01-active-slot > div{box-sizing:border-box}
+ .x01play-container .x01-active-slot .x01-active-content{min-width:0}
+ .x01play-container .x01-active-slot .x01-active-kpi-card{min-width:0}
+ .x01play-container .x01-preview-media .x01-preview-image img{object-fit:contain}
 }

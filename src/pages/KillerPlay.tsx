@@ -5037,6 +5037,7 @@ if (isActiveKiller(me)) {
 
   if (victimIdx >= 0) {
     const victim = next[victimIdx];
+    if (!victim) return next;
 
     me.offensiveThrows += 1;
 
@@ -5919,6 +5920,7 @@ React.useEffect(() => {
       
         if (victimIdx >= 0) {
           const victim = next[victimIdx];
+          if (!victim) return next;
       
           me2.offensiveThrows += 1;
 

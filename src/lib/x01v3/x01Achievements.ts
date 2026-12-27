@@ -108,6 +108,7 @@ export function detectLegAchievements(visits:readonly Visit[],rules:Rules,set=1,
     }
     if(previous.length!==2||!eligibleRules(rules))continue;
     const [a,b]=previous;
+    if(!a||!b)continue;
     if(!validThree(a)||!validThree(b)||before(a)!==501||after(a)!==before(b)||after(b)!==before(v)||!checkout(before(v)))continue;
     if(!exact(v)){
       // An automatic missing-dart pad does not constitute a real miss.

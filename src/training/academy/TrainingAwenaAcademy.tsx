@@ -20,6 +20,8 @@ import "./trainingAwenaAcademy.css";
 import AcademyPerfectSegmentsPanel, { type AcademyPerfectLaunch } from "./AcademyPerfectSegmentsPanel";
 import type { Profile } from "../../lib/types";
 import AcademyTechniqueWorkspace, { type TechniqueView, type TechniqueTab } from "./AcademyTechniqueWorkspace";
+import AcademyBodyChecklist from "./AcademyBodyChecklistView";
+import {beginBodyChecklist} from "./academyBodyChecklist";
 import AcademyPrivateGuides from "./AcademyPrivateGuidesPanel";
 import type { GuideAction } from "./academyPrivateGuides";
 import { TechniqueIcon } from "./AcademyTechniqueIcons";
@@ -305,6 +307,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily, pe
     setReviewJournal(saveAcademyAnswer(participantId, questionId, isCorrect, origin));
   };
   const beginLesson = (next: AcademyLesson, skipTheory = false, coachStep: number | null = null) => {
+    beginBodyChecklist(participantId);
     setFloatingPanel(null);
     setProgressSummaryOpen(false);
     setProgressView("summary");
@@ -341,7 +344,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily, pe
   };
   const startPractice = () => {
     if (!lesson) return;
-    if(phase === "result") setQuizAnswers([]);
+    if(phase === "result") { setQuizAnswers([]); beginBodyChecklist(participantId); }
     const fresh = newAcademyRun(lesson.practice);
     runRef.current = fresh;
     setRun(fresh); setSavedScore(null);
@@ -506,7 +509,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily, pe
       </button>
     </div>
     {voiceNotice && <div className="mssAcademyVoiceNotice" role="status">{voiceNotice}</div>}
-    {!lesson && (!round.length || roundFinished) && <div className="mssAcademyTabs" role="group" aria-label="Parcours Académie Awena">
+    {floatingPanel!=="guides" && !lesson && (!round.length || roundFinished) && <div className="mssAcademyTabs" role="group" aria-label="Parcours Académie Awena">
       {SCREEN_TABS.map(({ id, label, icon }) =>
         <button key={id} type="button" aria-label={label} title={label} aria-pressed={screen === id} className={screen === id ? "active" : ""} onClick={() => switchScreen(id)}>
           <span className="mssAcademyTabIcon" aria-hidden="true"><BottomNavIcon name={icon} size={20} /></span>
@@ -514,14 +517,15 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily, pe
         </button>)}
     </div>}
 
-    <div key={screen} className="mssAcademyContent" role="region" aria-label="Contenu de la rubrique Académie" tabIndex={0} data-academy-workspace={lesson ? "lesson" : round.length && !roundFinished ? "quiz" : "overview"}>
-    {floatingPanel === "technique" && <AcademyFloatingPanel technique title="TECHNIQUE" icon="technique" onClose={()=>{setFloatingPanel(null);void awenaVoice.stop();voiceSeq.current++;}}><AcademyTechniqueWorkspace key={participantId || "guest"} participantId={participantId} speak={speak} initialView={techniqueView} initialTab={guideTechnique} onTabChange={()=>{void awenaVoice.stop();voiceSeq.current++;}}/></AcademyFloatingPanel>}
-    {floatingPanel === "guides" && <AcademyFloatingPanel title="GUIDES · AWENA" icon="book" onClose={()=>setFloatingPanel(null)}><AcademyPrivateGuides onAction={action=>{
+    <div key={screen} className={"mssAcademyContent"+(floatingPanel==="guides"?" mssAcademyGuidesContent":"")} role="region" aria-label="Contenu de la rubrique Académie" tabIndex={0} data-academy-workspace={lesson ? "lesson" : round.length && !roundFinished ? "quiz" : "overview"}>
+    {floatingPanel === "guides" ? <div className="mssAcademyGuidesPage"><AcademyPrivateGuides onBack={()=>setFloatingPanel(null)} participantId={participantId} onAction={action=>{
       if(action.kind==="technique"){setGuideTechnique(action.tab);setTechniqueView("guide");setFloatingPanel("technique");return;}
       if(action.kind==="perfect"){setFloatingPanel("perfect");return;}
       if(action.kind==="finish"){openFinishCourse(false);return;}
       setFloatingPanel(null);onGuideNavigate?.(action);
-    }}/></AcademyFloatingPanel>}
+    }}/></div> : <>
+    {floatingPanel === "technique" && <AcademyFloatingPanel technique title="TECHNIQUE" icon="technique" onClose={()=>{setFloatingPanel(null);void awenaVoice.stop();voiceSeq.current++;}}><AcademyTechniqueWorkspace key={participantId || "guest"} participantId={participantId} speak={speak} initialView={techniqueView} initialTab={guideTechnique} onTabChange={()=>{void awenaVoice.stop();voiceSeq.current++;}}/></AcademyFloatingPanel>}
+
     {floatingPanel === "perfect" && <AcademyFloatingPanel title="PERFECT SEGMENTS · AWENA" icon="games" onClose={()=>{setFloatingPanel(null);void awenaVoice.stop();voiceSeq.current++;}}><AcademyPerfectSegmentsPanel key={participantId || "guest"} profile={perfectProfile} profiles={perfectProfiles} onLaunch={onOpenPerfect} onStats={onOpenPerfectStats} speak={speak}/></AcademyFloatingPanel>}
     {!lesson && (screen === "learn" || screen === "practice") && <>
       {!showLibrary && <div className={`mssAcademyBanner ${screen === "practice" ? "mssAcademyPracticeBanner" : ""}`}>
@@ -558,6 +562,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily, pe
             <b aria-hidden="true">{step.completedAt !== null ? "✓" : index === coachSelectedIndex ? "•" : ""}</b>
           </button>)}
         </div>
+        <AcademyBodyChecklist participantId={participantId}/>
         <div className="mssAcademyCoachDetail">
           <div><small>{coachSelected?.completedAt !== null ? "SÉANCE TERMINÉE" : `SÉANCE ${coachSelectedIndex + 1} · ${coachSelected?.minutes || 4} MIN ENV.`}</small>
             <strong>{coachSelected?.title}</strong><p>{coachSelected?.detail}</p></div>
@@ -585,7 +590,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily, pe
         setFinishOnly(false);setFamilyFilter("all");setLevelFilter("all");setSearch("");
         setLessonPage(0);setFiltersOpen(false);setFloatingPanel("catalog");
       } }><AcademyBookIcon size={23}/><span>CATALOGUE</span></button>
-        <button type="button" className="mssAcademyLibraryButton mssPrivateGuideEntry" aria-haspopup="dialog" aria-expanded={floatingPanel === "guides"} onClick={()=>setFloatingPanel("guides")}><AcademyBookIcon size={23}/><span>GUIDES PDF</span></button>
+        <button type="button" className="mssAcademyLibraryButton mssPrivateGuideEntry" aria-expanded={floatingPanel === "guides"} onClick={()=>setFloatingPanel("guides")}><AcademyBookIcon size={23}/><span>GUIDES</span></button>
       </div>
       {floatingPanel === "catalog" && <AcademyFloatingPanel title={finishOnly ? "FINISH DO" : "CATALOGUE DES LEÇONS"} icon="book" onClose={()=>{setFloatingPanel(null);setFiltersOpen(false);}}>
         {renderList(screen === "practice")}
@@ -625,6 +630,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily, pe
         <div className="mssAcademyMiniScore">{quizEarned} bonne{quizEarned > 1 ? "s" : ""} réponse{quizEarned > 1 ? "s" : ""} pour le moment</div>
       </div>}
       {(phase === "practice" || phase === "result") && <div className="mssAcademyPractice">
+        <AcademyBodyChecklist participantId={participantId}/>
         <div className="mssAcademyMission"><small>EXERCICE RÉEL · SAISIE MSS</small><strong>{lesson.mission}</strong></div>
         <div className="mssAcademyScoreboard">
           {lesson.practice.kind === "checkout" ? <div><small>RESTANT</small><strong>{run.remaining}</strong></div> :
@@ -807,6 +813,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily, pe
       </AcademyFloatingPanel>}
     </div>}
 
+    </>}
     </div>
   </section>;
 }

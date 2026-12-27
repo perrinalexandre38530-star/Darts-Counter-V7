@@ -1,0 +1,31 @@
+# État au 23 décembre 2026
+P1 : documentation préparée, application au dépôt non vérifiée. P2–P6 : à faire.
+Match Bridge H17 : `docs/MSS_BRIDGE_HISTORY_H17_ANDROID.md` présent dans la référence ; validation téléphone et reconstruction Android à effectuer. Le document exige des parties réelles de référence pour les autres connecteurs. Ne pas confondre présence des fichiers et validation fonctionnelle.
+Autres chantiers : X01, historique/sync, training, compétitions, organisations, musique et publication Android. Leur état exact reste à auditer par mission ; aucune certification globale.
+
+## X01 CROWD RECAP P2 — V18
+P1 présent dans la base fournie (overlay et MP3). P2 enrichit le bilan de transition à partir de la reconstruction X01 existante ; le son survit à la fermeture de l'overlay. Tests ciblés Node v24 OK ; compilation complète et rendu Android/web encore à valider (dépendances absentes).
+
+## X01 CROWD RECAP P3 — V18 cumulatif
+Bilan inspiré de X01End : art STATS officiel, avatars, lignes lumineuses, onglets score/performance/finish et détail legs/volées. Intro 70 % du volume local précédent, foule 95 % du volume local au lieu de 65 %. Tests ciblés P2/P3 réussis ; compilation et QA réelle restent à faire.
+
+## X01 CROWD REACTIONS P5 — V20 + P4
+Détection de la faisabilité du 9-darter sur chaque impact du troisième round, réutilisation du solveur de sortie. 236 routes réussies vérifiées et cas de rupture de la tentative. Son P4 préservé. Validation sur appareil à faire.
+
+- X01 P6 V22 : détection exploits + statistiques 9-darter, bandeau graphique MSS éphémère, projection historique et profils/centre stats. Tests ciblés P6 et P5 exécutés OK ; compilation et QA réelle en attente (dépendances absentes).
+
+- X01 P7 V22 : 10 images de célébration personnalisées, option ambiance tribune et lecteur aléatoire indépendant, 12 extraits compressés ~1,45 Mo. Tests ciblés P7/P6/P5 et décodage OK ; typecheck et usage réel à vérifier. Future couche darts aléatoire non encore intégrée.
+
+- X01 P8 V22 : remplacement des bandeaux par dix stickers arcade transparents, animation pop/fondu, correction uniquement visuelle. Tests P8/P7/P6/P5 réussis.
+
+- X01 P9 V22 : 22 scores admissibles entre 150 et 180, 16 stickers supplémentaires (dont 150 ordinaire), 26 visuels au total, compteurs automatiques, archivage rétrocompatible. P9/P8/P7/P6/P5 réussis ; compilation complète à vérifier.
+
+- 2026-12-25 — MSS MUSIC P45 V7(2) : correctif de stabilité micro/lecteur Android, détection Music Connect préservée, voix explicite disponible en musique, écoute passive hors musique. Six tests ciblés OK ; compilation globale et validation téléphone non effectuées. Voir docs/MSS_ANDROID_AUDIO_STABILITY_P45_V2.md.
+
+- 2026-12-25 — X01 STADIUM P23 V7(3) : Sweet Caroline réalignée, gain spécifique supprimé, aigus EQ, niveau estimé -15,9 à -26,0 LUFS dans le mix. Test ciblé P7 adapté et réussi ; écoute physique à valider.
+
+## AWENA – 5 guides validés (27/12/2026)
+Base exacte : Darts-Counter-V7(1).zip fourni. Réintégration checklist, import groupé local transactionnel, priorité aux éditions validées ; 5 PDF inchangés, pack privé séparé. Tests import simulé, checklist, catalogue et liens PASS ; compilation complète bloquée par dépendances absentes. Pas de publication ni déploiement. Voir [AWENA_GUIDES_VALIDES.md](AWENA_GUIDES_VALIDES.md).
+
+## Rebase AWENA — 5 guides validés (27/12/2026)
+Référence : Darts-Counter-V7(3).zip, SHA-256 c9e039f46e22201ebf6e8d8167998dc89bf8a8eaa5d41c3dc2043f6dcddf5904. Les 4 documents de la précédente intervention étaient présents, mais les 17 fichiers de code/tests étaient absents ou identiques à leur base antérieure. Réapplication sans conflit. AcademyMssEdition, AcademyTarget, AcademyVisualNotes et academyMssEdition.css de la référence conservés sans modification. Pack privé des 52 pages inchangé. Tests ciblés sur cette référence : import du lot réel (IndexedDB simulé, adaptateur ZIP Node), checklist, catalogue/liens, Worker distant : PASS. Typecheck bloqué par dépendances TypeScript absentes ; build/appareil non vérifiés. Aucun déploiement.

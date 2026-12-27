@@ -1154,7 +1154,7 @@ function buildFootStats(events: any[], teamA: string, teamB: string, score: [num
     timePlayedSeconds: 0,
   });
 
-  const teams = [emptyTeam(), emptyTeam()];
+  const teams: [ReturnType<typeof emptyTeam>, ReturnType<typeof emptyTeam>] = [emptyTeam(), emptyTeam()];
   const players: any[] = [new Map(), new Map()];
   const visualByTeam: any[] = [new Map(), new Map()];
   const seedRoster = (team: number, roster?: any[]) => {

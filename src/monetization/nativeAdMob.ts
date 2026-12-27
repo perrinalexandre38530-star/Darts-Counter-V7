@@ -47,6 +47,10 @@ type AdMobPlugin = {
 
 let pluginCache: AdMobPlugin | null | undefined;
 let readyPromise: Promise<NativeAdMobStatus> | null = null;
+let initializationPending = false;
+let retryAfter = 0;
+let privacyPending = false;
+let consentEpoch = 0;
 let bannerSignature: string | null = null;
 
 // Les pubs plein écran sont préchargées pour éviter d'attendre le réseau au moment
@@ -143,6 +147,16 @@ async function performInitialization(): Promise<NativeAdMobStatus> {
   if (!plugin) return unavailable("Plugin AdMob natif indisponible. Lance android:bootstrap puis android:sync.");
 
   try {
+    // Fail closed: the installed Android package, not the web build, decides.
+    const cap = (window as any).Capacitor;
+    const policyPlugin = typeof cap?.registerPlugin === "function"
+      ? cap.registerPlugin("InlineAdMob") : cap?.Plugins?.InlineAdMob;
+    const policy = await policyPlugin?.getAdRuntimePolicy?.();
+    if (policy?.historyPilot !== false) {
+      return unavailable(policy?.historyPilot === true
+        ? "HistoryPilot : publicités désactivées."
+        : "Politique publicitaire native indisponible : reconstruire Android.");
+    }
     await plugin.initialize({
       initializeForTesting: config.mode === "real_test",
       testingDevices: config.mode === "real_test" ? config.testDeviceIds : [],
@@ -164,7 +178,7 @@ async function performInitialization(): Promise<NativeAdMobStatus> {
     }
 
     let consent = await plugin.requestConsentInfo(consentOptions);
-    if (!isKidsRouteActive() && !consent?.canRequestAds && consent?.isConsentFormAvailable) {
+    if (!isKidsRouteActive() && consent?.isConsentFormAvailable && (!consent?.canRequestAds || String(consent?.status).toUpperCase() === "REQUIRED")) {
       consent = await plugin.showConsentForm();
     }
 
@@ -193,7 +207,15 @@ async function performInitialization(): Promise<NativeAdMobStatus> {
 
 export function ensureNativeAdMobReady(forceRefresh = false): Promise<NativeAdMobStatus> {
   if (!isCapacitorNativeRuntime()) return Promise.resolve(unavailable());
-  if (forceRefresh || !readyPromise) readyPromise = performInitialization();
+  if (isKidsRouteActive() || privacyPending) return Promise.resolve(unavailable());
+  if (initializationPending && readyPromise) return readyPromise;
+  if (forceRefresh || !readyPromise || (retryAfter > 0 && Date.now() >= retryAfter)) {
+    initializationPending = true;
+    readyPromise = performInitialization().then(status => {
+      retryAfter = status.initialized ? 0 : Date.now() + 30000;
+      return status;
+    }).finally(() => { initializationPending = false; });
+  }
   return readyPromise;
 }
 
@@ -203,16 +225,25 @@ export async function getNativeAdMobStatus(forceRefresh = false): Promise<Native
 
 export async function showNativePrivacyOptions(): Promise<boolean> {
   const plugin = getAdMobPlugin();
-  if (!plugin) return false;
+  if (!plugin || privacyPending || isKidsRouteActive()) return false;
   const status = await ensureNativeAdMobReady();
-  if (!status.pluginAvailable || !status.privacyOptionsRequired) return false;
+  if (privacyPending || !status.pluginAvailable || !status.privacyOptionsRequired) return false;
+  privacyPending = true;
+  consentEpoch++;
+  const pending = [interstitialPreparePromise, rewardedPreparePromise];
+  clearNativeFullscreenAdCache();
   try {
+    await Promise.allSettled(pending);
+    const inline = await import("./inlineAdMob");
+    await inline.hideAllInlineGoogleAds();
     await plugin.showPrivacyOptionsForm();
-    readyPromise = performInitialization();
-    await readyPromise;
     return true;
   } catch {
     return false;
+  } finally {
+    readyPromise = null;
+    privacyPending = false;
+    await ensureNativeAdMobReady(true);
   }
 }
 
@@ -236,10 +267,12 @@ export async function preloadNativeInterstitial(forceGoogleTest = false): Promis
   if (interstitialPreparedKey === key) return true;
   if (interstitialPreparePromise && interstitialPrepareKey === key) return interstitialPreparePromise;
 
+  const epoch = consentEpoch;
   interstitialPrepareKey = key;
   interstitialPreparePromise = (async () => {
     try {
       await plugin.prepareInterstitial({ adId, isTesting, immersiveMode: true });
+      if (privacyPending || epoch !== consentEpoch || isKidsRouteActive()) return false;
       if (!canRequestPaidAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) {
         clearInterstitialCache();
         return false;
@@ -273,8 +306,11 @@ export async function showNativeInterstitial(forceGoogleTest = false): Promise<b
   if (!adId) return false;
   const key = fullscreenKey(adId, forceGoogleTest || config.testMode);
 
+  const status = await ensureNativeAdMobReady();
+  if (!status.canRequestAds || privacyPending) return false;
+  const epoch = consentEpoch;
   const prepared = interstitialPreparedKey === key || await preloadNativeInterstitial(forceGoogleTest);
-  if (!prepared || isKidsRouteActive()) return false;
+  if (!prepared || privacyPending || epoch !== consentEpoch || isKidsRouteActive()) return false;
   if (!forceGoogleTest && (!canRequestPaidAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active)) {
     clearInterstitialCache();
     return false;
@@ -310,10 +346,12 @@ export async function preloadNativeRewarded(forceGoogleTest = false): Promise<bo
   if (rewardedPreparedKey === key) return true;
   if (rewardedPreparePromise && rewardedPrepareKey === key) return rewardedPreparePromise;
 
+  const epoch = consentEpoch;
   rewardedPrepareKey = key;
   rewardedPreparePromise = (async () => {
     try {
       await plugin.prepareRewardVideoAd({ adId, isTesting, immersiveMode: true });
+      if (privacyPending || epoch !== consentEpoch || isKidsRouteActive()) return false;
       if (!canRequestPaidAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) {
         clearRewardedCache();
         return false;
@@ -347,8 +385,11 @@ export async function showNativeRewarded(forceGoogleTest = false): Promise<any |
   if (!adId) return null;
   const key = fullscreenKey(adId, forceGoogleTest || config.testMode);
 
+  const status = await ensureNativeAdMobReady();
+  if (!status.canRequestAds || privacyPending) return null;
+  const epoch = consentEpoch;
   const prepared = rewardedPreparedKey === key || await preloadNativeRewarded(forceGoogleTest);
-  if (!prepared || isKidsRouteActive()) return null;
+  if (!prepared || privacyPending || epoch !== consentEpoch || isKidsRouteActive()) return null;
   if (!forceGoogleTest && (!canRequestPaidAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active)) {
     clearRewardedCache();
     return null;

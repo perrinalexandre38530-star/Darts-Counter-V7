@@ -1,0 +1,13 @@
+.mssBodyChecklist{min-width:0;border:1px solid #b78f3b66;border-radius:10px;padding:8px 10px;color:inherit;background:#caa7540d}
+.mssBodyChecklist summary{cursor:pointer;color:#dfb755;font-weight:800;font-size:12px}
+.mssBodyChecklistGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
+.mssBodyChecklistGrid label{display:flex;align-items:center;gap:7px;min-height:34px;font-size:12px}
+.mssBodyChecklistGrid input{accent-color:#17c7dc;width:20px;height:20px;flex-shrink:0}
+.mssBodyChecklistSummary{display:grid;gap:6px;justify-items:center;min-width:0}
+.mssBodyChecklistSummary>strong{font-size:13px;color:#dfb755}
+.mssBodyChecklistImage{position:relative;width:min(100%,40vh);aspect-ratio:2/3}
+.mssBodyChecklistImage>img{display:block;width:100%;height:100%;object-fit:contain}
+.mssBodyChecklistHit{position:absolute;left:13.6%;width:13.1%;height:8.7%;cursor:pointer;color:#077786;display:grid;place-items:center}
+.mssBodyChecklistHit input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.mssBodyChecklistHit span{font-size:clamp(16px,5vh,45px);line-height:1;font-weight:900;pointer-events:none}
+.mssBodyChecklistHit:focus-within{outline:2px solid #077786;outline-offset:2px}

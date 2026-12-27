@@ -43,6 +43,17 @@ import java.util.Map;
 @CapacitorPlugin(name = "InlineAdMob")
 public class InlineAdMobPlugin extends Plugin {
 
+    private boolean isHistoryPilot() {
+        return "com.multisportsscoring.app.historypilot".equals(getContext().getPackageName());
+    }
+
+    @PluginMethod
+    public void getAdRuntimePolicy(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("historyPilot", isHistoryPilot());
+        call.resolve(result);
+    }
+
     private static final String LOG_TAG = "MSSInlineAdMob";
 
     private static final class SlotHolder {
@@ -210,6 +221,10 @@ public class InlineAdMobPlugin extends Plugin {
 
     @PluginMethod
     public void show(PluginCall call) {
+        if (isHistoryPilot()) {
+            call.reject("HistoryPilot: publicites desactivees");
+            return;
+        }
         if (!adsAllowed) {
             call.reject("Publicités désactivées par le droit Sans pub/Premium");
             return;

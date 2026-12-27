@@ -12,7 +12,7 @@ export const PRIVATE_GUIDES:PrivateGuide[]=[
  {id:"installation",title:"Installer sa cible",pages:12,sections:[section(1,"Installation"),section(5,"Hauteur et distance"),section(9,"Comptage des scores"),section(12,"Vérifications")]},
  {id:"steel-soft",title:"Steel ou électronique",pages:12,sections:[section(1,"Comparer les cibles"),section(6,"Comptage"),section(7,"Distances"),section(9,"Jeu et compétitions")]},
  {id:"entretien",title:"Entretien des fléchettes et de la cible",pages:12,sections:[section(1,"Entretien"),section(2,"Fûts et accessoires"),section(7,"Cible sisal"),section(10,"Cible électronique")]},
- {id:"corps",title:"Le corps du joueur",pages:12,sections:[section(1,"Préparation"),section(2,"Posture"),section(3,"Bras et articulations"),section(8,"Respiration et récupération")]},
+ {id:"corps",title:"Le corps du joueur",pages:12,sections:[section(1,"Préparation"),section(2,"Posture"),section(3,"Bras et articulations"),section(8,"Respiration et récupération"),section(12,"Résumé interactif")]},
  {id:"doubles",title:"30 exercices de doubles et check-out",pages:10,sections:[section(1,"Introduction"),section(2,"Exercices 1–4"),section(3,"Exercices 5–8"),section(4,"Exercices 9–12"),section(5,"Exercices 13–16"),section(6,"Exercices 17–20"),section(7,"Exercices 21–24"),section(8,"Exercices 25–27"),section(9,"Exercices 28–30")]},
  {id:"defis",title:"20 jeux et défis",pages:10,sections:[section(1,"Introduction"),section(2,"Jeux et défis"),section(8,"Défis de précision"),section(9,"Relais et défi hebdomadaire")]},
  {id:"suivi",title:"Fiches de suivi et feuilles de score",pages:10,sections:[section(1,"Introduction"),section(2,"Suivi des séances"),section(3,"Scores"),section(5,"Moyennes"),section(6,"Doubles"),section(7,"Finitions"),section(8,"Corrections et bilan")]},
@@ -67,4 +67,10 @@ export function exerciseNumber(page:number):number|null{
 export function guideAwenaIllustration(action:GuideAction|undefined):string|null{
  if(action?.kind!=="technique")return null;
  return ({stance:"stance/01.webp",grip:"grip/01.webp",aim:"aim/eye.webp",throw:"throw/forearm.webp",release:"release/advance.webp",follow:"release/follow.webp"})[action.tab];
+}
+
+/** Only these explicitly validated local editions take priority over a remote copy. */
+export function isApprovedGuideEdition(id:string,edition:unknown):boolean{
+ if(id==="corps")return edition==="mss-awena-corps-v4"||edition==="mss-awena-corps-v5";
+ return ["defis","doubles","programme","suivi"].includes(id)&&edition==="mss-awena-"+id+"-approved-v1";
 }

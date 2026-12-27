@@ -1,4 +1,6 @@
 import * as React from "react";
+import AcademyBodyChecklist from "./AcademyBodyChecklistView";
+import {beginBodyChecklist} from "./academyBodyChecklist";
 import { TechniqueIconButton } from "./AcademyTechniqueIcons";
 import { releaseImage, releaseMirror } from "./academyRelease";
 import { RELEASE_BLOCKS, RELEASE_RATINGS, countReleaseVisit, loadReleasePractice, rateReleaseBlock, saveReleasePractice, releasePracticeAdvice, startReleasePractice, type ReleasePractice, type ReleaseRating } from "./academyReleasePracticeModel";
@@ -14,17 +16,19 @@ export default function AcademyReleasePractice({participantId,left,speak,history
     stateRef.current=next;setState(next);setStorageError(!saveReleasePractice(participantId,next));
   };
   const draft=state.draft;
+  React.useEffect(()=>{if(draft&&!historyOnly)beginBodyChecklist(participantId,draft.id);},[participantId,draft?.id,historyOnly]);
   const block=draft?RELEASE_BLOCKS[draft.ratings.length]:null;
   const latest=state.sessions[0];
   const begin=()=>{
     const id=typeof crypto!=="undefined"&&typeof crypto.randomUUID==="function"?crypto.randomUUID():`${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    update(startReleasePractice(stateRef.current,left,id));setRating(null);setConfirmDiscard(false);
+    beginBodyChecklist(participantId,id);update(startReleasePractice(stateRef.current,left,id));setRating(null);setConfirmDiscard(false);
     speak(RELEASE_BLOCKS[0].instruction);
   };
   return <div className="mssStancePractice">
     {storageError&&<p role="alert">Stockage local indisponible : les changements ne sont pas sauvegardés. <button type="button" onClick={()=>setStorageError(!saveReleasePractice(participantId,stateRef.current))}>RÉESSAYER</button></p>}
     {!historyOnly && <>
       <h3>ATELIER · 27 FLÉCHETTES</h3>
+      {draft&&<AcademyBodyChecklist participantId={participantId} sessionId={draft.id}/>}
       {!draft ? <><p>Trois blocs de trois volées. Travaille la détente de la prise, la libération des doigts et la régularité du lâcher. Awena établit un bilan à partir de tes auto-évaluations.</p><div className="mssStancePracticeBlocks">{RELEASE_BLOCKS.map((b,i)=><div key={b.title}><small>0{i+1}</small><strong>{b.title}</strong><span>3 volées</span></div>)}</div><button type="button" className="mssStancePrimary" onClick={begin}>COMMENCER · {left?"GAUCHER":"DROITIER"}</button></> : block && <>
         <div className="mssStancePracticeBlocks">{RELEASE_BLOCKS.map((b,i)=><div key={b.title} data-active={i===draft.ratings.length}><small>{i<draft.ratings.length?"✓":`0${i+1}`}</small><strong>{b.title}</strong><span>{i<draft.ratings.length?"Terminé":i===draft.ratings.length?`${draft.visits}/3 volées`:"À venir"}</span></div>)}</div>
         <progress max={9} value={draft.ratings.length*3+draft.visits} aria-label="Volées déclarées réalisées"/><p>{(draft.ratings.length*3+draft.visits)*3}/27 fléchettes déclarées · {draft.left?"Gaucher":"Droitier"}</p>

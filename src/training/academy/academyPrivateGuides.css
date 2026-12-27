@@ -1,6 +1,6 @@
 .mssPrivateGuides{display:grid;gap:12px;padding:4px 2px;color:inherit;min-width:0}
-.mssPrivateGuides p{margin:0;font-size:13px;line-height:1.45;opacity:.88}
-.mssPrivateGuides button,.mssPrivateGuides select,.mssPrivateGuides input[type=number]{color:inherit;background:rgba(255,255,255,.065);border:1px solid rgba(202,167,84,.4);border-radius:10px;padding:9px 10px;font:inherit;font-weight:700;min-height:38px;cursor:pointer}
+.mssPrivateGuides p:not(.mssEdition p){margin:0;font-size:13px;line-height:1.45;opacity:.88}
+.mssPrivateGuides button:not(.mssEdition button):not(.mssAcademyLessonTile):not(.mssGuideRail button):not(.mssAcademyPager button),.mssPrivateGuides select:not(.mssEdition select),.mssPrivateGuides input[type=number]:not(.mssEdition input){color:inherit;background:rgba(255,255,255,.065);border:1px solid rgba(202,167,84,.4);border-radius:10px;padding:9px 10px;font:inherit;font-weight:700;min-height:38px;cursor:pointer}
 .mssPrivateGuides button:disabled{opacity:.42;cursor:default}
 .mssPrivateGuides select{width:100%;background:#27231b;color:#fff}
 .mssGuideTop,.mssGuideToolbar{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
@@ -19,3 +19,78 @@
 .mssGuideActions button{text-align:left;color:#e8c66f}
 .mssGuideNotice{padding:9px;border-radius:8px;background:#d6b65917;overflow-wrap:anywhere;white-space:pre-wrap}
 .mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssStanceEntryRail.mssTechniqueEntryRail.mssAcademyPerfectRail:has(>.mssPrivateGuideEntry){grid-template-columns:repeat(4,minmax(0,1fr))!important}
+
+.mssPrivateGuides{gap:8px;min-width:0}
+.mssTrainingHub[data-active-tab="academy"] .mssPrivateGuides .mssGuideRail.mssAcademyProgressIconRail{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.mssPrivateGuides .mssGuideRail button{min-width:0}
+.mssPrivateGuides .mssGuideList{grid-template-columns:1fr;gap:6px}
+.mssPrivateGuides .mssGuideList button{min-height:44px;padding:7px 10px}
+.mssGuideExerciseMenu{display:grid;gap:8px;min-width:0}
+.mssGuideExerciseMenu .mssGuideList button>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.mssGuideExerciseFilters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.mssGuideExerciseFilters input{min-width:0;width:100%;box-sizing:border-box;color:inherit;background:rgba(255,255,255,.065);border:1px solid rgba(202,167,84,.4);border-radius:10px;padding:8px;font:inherit}
+.mssGuideExerciseMenu .mssAcademyPager{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mssPrivateGuides .mssGuideToolbar strong{min-width:0;overflow-wrap:anywhere}
+
+/* Native Academy workspace, not a floating dialog. */
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent.mssAcademyGuidesContent{
+ display:flex!important;flex-direction:column!important;flex:1 1 0%!important;min-height:0!important;overflow:auto!important;grid-template-columns:none!important;
+}
+.mssAcademyGuidesPage{display:flex;flex-direction:column;flex:1 0 auto;min-width:0;width:100%;gap:8px}
+.mssAcademyGuideHeader{display:flex;align-items:center;gap:12px;color:#ffac94}
+.mssAcademyGuideHeader strong{flex:1;text-align:center}
+.mssAcademyGuidesPage .mssPrivateGuides{flex:1;align-content:start;padding:0;gap:10px}
+.mssAcademyGuidesPage .mssGuideRail{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
+.mssAcademyGuidesPage .mssGuideRail button{color:#ffac94;background:linear-gradient(135deg,#1c1b27,#111620);border:1px solid rgba(255,159,139,.25);border-radius:14px}
+.mssAcademyGuidesPage .mssGuideList.mssAcademyLessonGrid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))!important;gap:8px!important}
+.mssAcademyGuidesPage .mssGuideList .mssAcademyLessonTile{min-height:70px!important;width:100%;padding:10px!important}
+.mssAcademyGuidesPage .mssGuideList .mssAcademyLessonInfo{min-width:0}
+.mssAcademyGuidesPage .mssEdition{width:100%;box-sizing:border-box}
+.mssAcademyGuidesPage .mssGuidePage{max-height:none}
+.mssAcademyGuidesPage .mssGuidePage img{max-height:none}
+
+/* Guide workspace: only the current navigation depth remains visible. */
+.mssTrainingHub:has(.mssAcademyGuidesPage) .mssTrainingHubPrimaryNav,
+.mssTrainingHub:has(.mssAcademyGuidesPage) .mssTrainingHubNavAnchor,
+.mssAcademyGuidesPage .mssGuideExerciseMenu .mssGuideToolbar,
+.mssAwenaAcademy:has(.mssAcademyGuidesPage) > .mssAcademyHero,
+.mssAwenaAcademy:has(.mssAcademyGuidesPage) > .mssAcademyVoiceNotice,
+.mssAcademyGuidesPage:has(.mssGuideReading) > .mssAcademyGuideHeader,
+.mssAcademyGuidesPage:has(.mssGuideReading) .mssGuideBackLibrary,
+.mssAcademyGuidesPage:has([data-guide-view="reader"]) > .mssAcademyGuideHeader {display:none!important}
+.mssTrainingShell:has(.mssAcademyGuidesPage) .mssTrainingHub {min-height:0!important;padding-bottom:8px!important}
+.mssAcademyGuideHeader .mssAcademyLibraryButton{flex:0 0 auto!important;width:auto!important;min-height:36px!important;padding:6px 12px!important}
+.mssAcademyGuideHeader strong{white-space:nowrap;flex:1!important}
+.mssAcademyGuidesPage .mssGuideList .mssAcademyLessonTile{display:flex!important;justify-content:flex-start!important;gap:10px!important;min-height:54px!important}
+.mssAcademyGuidesPage .mssGuideList .mssAcademyLessonRail{flex:0 0 34px!important;width:34px!important}
+.mssAcademyGuidesPage .mssGuideList .mssAcademyLessonInfo{flex:1 1 0!important;width:auto!important;overflow-wrap:normal!important;word-break:normal!important}
+.mssAcademyGuidesPage .mssGuideList .mssAcademyLessonArrow{flex:0 0 auto!important}
+.mssGuideSplit,.mssGuideResults{display:grid;gap:8px;min-width:0;align-content:start}
+.mssGuideChapterTiles{display:none}
+.mssGuideReading{min-width:0;width:100%;display:grid;gap:8px}
+.mssGuideReading>.mssGuideToolbar{position:sticky;top:0;z-index:2;background:#10141e;padding:4px 0}
+.mssAcademyGuidesPage .mssGuidePage{overflow:visible!important;max-height:none!important}
+.mssAcademyGuidesPage .mssGuidePage img{max-height:none!important;min-width:0!important}
+@media (orientation:landscape) and (min-width:700px){
+ .mssGuideSplit:has(.mssGuideChapters){grid-template-columns:minmax(0, .8fr) minmax(0,1.2fr)}
+ .mssGuideChapters>select{display:none}
+ .mssGuideChapterTiles{display:grid;gap:5px}
+ .mssGuideChapterTiles button{text-align:left;min-height:36px!important;padding:6px 10px!important;border-color:rgba(255,159,139,.25)!important}
+ .mssGuideChapterTiles button[aria-pressed=true]{color:#ffac94!important;background:#392724!important}
+ .mssAcademyGuidesPage .mssGuideResults .mssGuideList{grid-template-columns:1fr!important}
+}
+
+.mssTrainingShell:has(.mssAcademyGuidesPage) .mssTrainingHeader{display:none!important}
+.mssTrainingHub:has(.mssAcademyGuidesPage) .mssAcademyContent.mssAcademyGuidesContent{overflow:visible!important;flex:1 0 auto!important;max-height:none!important;height:auto!important}
+.mssTrainingHub:has(.mssAcademyGuidesPage) .mssAwenaAcademy{overflow:visible!important;height:auto!important;max-height:none!important;min-height:0!important}
+.mssAcademyGuidesPage:has(.mssGuideReading) .mssPrivateGuides{gap:4px}
+.mssGuideBackLibrary{justify-self:start}
+
+/* Compact breadcrumb and native Academy identity; editorial sheets untouched. */
+.mssGuideUnifiedHeader{display:flex;flex-direction:column;gap:8px;min-width:0}
+.mssGuideBackRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mssGuideBackRow button{color:#ffac94!important;border-color:rgba(255,159,139,.25)!important;min-height:34px!important;padding:5px 10px!important}
+.mssGuideAcademyTitle{display:flex;align-items:center;gap:10px}
+.mssGuideAcademyTitle img{width:48px;height:48px;object-fit:contain}
+.mssGuideAcademyTitle h2{margin:0;font-size:clamp(18px,3vw,26px);color:inherit}
+.mssPrivateGuides:has(.mssGuideReading)>.mssGuideUnifiedHeader{display:none}

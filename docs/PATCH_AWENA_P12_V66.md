@@ -1,0 +1,1 @@
+P12 — 150 indicateurs pédagogiques, volumes indicatifs et durées estimées. Les volumes variables restent non chiffrés. Les passerelles et protocoles existants sont conservés. Aucun stockage de résultats ajouté. Build et tests navigateur non exécutés.

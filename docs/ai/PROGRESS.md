@@ -23,3 +23,9 @@ Détection de la faisabilité du 9-darter sur chaque impact du troisième round,
 - 2026-12-25 — MSS MUSIC P45 V7(2) : correctif de stabilité micro/lecteur Android, détection Music Connect préservée, voix explicite disponible en musique, écoute passive hors musique. Six tests ciblés OK ; compilation globale et validation téléphone non effectuées. Voir docs/MSS_ANDROID_AUDIO_STABILITY_P45_V2.md.
 
 - 2026-12-25 — X01 STADIUM P23 V7(3) : Sweet Caroline réalignée, gain spécifique supprimé, aigus EQ, niveau estimé -15,9 à -26,0 LUFS dans le mix. Test ciblé P7 adapté et réussi ; écoute physique à valider.
+
+## AWENA – 5 guides validés (27/12/2026)
+Base exacte : Darts-Counter-V7(1).zip fourni. Réintégration checklist, import groupé local transactionnel, priorité aux éditions validées ; 5 PDF inchangés, pack privé séparé. Tests import simulé, checklist, catalogue et liens PASS ; compilation complète bloquée par dépendances absentes. Pas de publication ni déploiement. Voir [AWENA_GUIDES_VALIDES.md](AWENA_GUIDES_VALIDES.md).
+
+## Rebase AWENA — 5 guides validés (27/12/2026)
+Référence : Darts-Counter-V7(3).zip, SHA-256 c9e039f46e22201ebf6e8d8167998dc89bf8a8eaa5d41c3dc2043f6dcddf5904. Les 4 documents de la précédente intervention étaient présents, mais les 17 fichiers de code/tests étaient absents ou identiques à leur base antérieure. Réapplication sans conflit. AcademyMssEdition, AcademyTarget, AcademyVisualNotes et academyMssEdition.css de la référence conservés sans modification. Pack privé des 52 pages inchangé. Tests ciblés sur cette référence : import du lot réel (IndexedDB simulé, adaptateur ZIP Node), checklist, catalogue/liens, Worker distant : PASS. Typecheck bloqué par dépendances TypeScript absentes ; build/appareil non vérifiés. Aucun déploiement.

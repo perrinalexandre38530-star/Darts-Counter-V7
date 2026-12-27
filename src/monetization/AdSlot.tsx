@@ -241,7 +241,7 @@ export function PaidInlineSurface({
     if (!node) return;
     let raf = 0;
     let retryTimer = 0;
-    let retryDelayMs = 2500;
+    let retryDelayMs = 60000;
     let destroyed = false;
 
     const clearRetry = () => {
@@ -255,12 +255,16 @@ export function PaidInlineSurface({
         retryTimer = 0;
         schedule();
       }, retryDelayMs);
-      retryDelayMs = Math.min(30000, Math.round(retryDelayMs * 1.8));
+      retryDelayMs = Math.min(300000, Math.round(retryDelayMs * 1.8));
     };
 
     const sync = () => {
       if (destroyed) return;
       const rect = measureInlineRect(node);
+      if (document.hidden) {
+        if (shownRef.current) void updateInlineGoogleAd(slotKey, { ...rect, visible: false });
+        return;
+      }
       if (!rect.visible) {
         if (shownRef.current) void updateInlineGoogleAd(slotKey, rect);
         // Le scroll/IntersectionObserver relancera la mesure dès que le slot
@@ -268,7 +272,7 @@ export function PaidInlineSurface({
         return;
       }
 
-      if (!shownRef.current && !requestRef.current) {
+      if (!shownRef.current && !requestRef.current && !retryTimer) {
         requestRef.current = true;
         clearRetry();
         void showInlineGoogleAd(slotKey, placement, rect)
@@ -276,7 +280,7 @@ export function PaidInlineSurface({
             if (destroyed) return;
             shownRef.current = shown;
             if (shown) {
-              retryDelayMs = 2500;
+              retryDelayMs = 60000;
               clearRetry();
 
               // IMPORTANT : le rectangle utilisé au début du chargement peut déjà
@@ -297,7 +301,7 @@ export function PaidInlineSurface({
             scheduleRetry();
           })
           .finally(() => {
-            requestRef.current = false;
+            if (!destroyed) requestRef.current = false;
           });
         return;
       }
@@ -312,7 +316,7 @@ export function PaidInlineSurface({
     };
 
     const onVisibilityChange = () => {
-      if (!document.hidden) schedule();
+      schedule();
     };
     const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
     const intersectionObserver = typeof IntersectionObserver !== "undefined"

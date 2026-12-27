@@ -1826,6 +1826,7 @@ function AvatarCreator({
     cropGestureRef.current.lastY = e.clientY;
     if (cropPointersRef.current.size === 2) {
       const pts = Array.from(cropPointersRef.current.values());
+      if (!pts[0] || !pts[1]) return;
       cropGestureRef.current.pinchDistance = distanceBetween(pts[0], pts[1]);
       cropGestureRef.current.zoomStart = zoom;
     }
@@ -1837,6 +1838,7 @@ function AvatarCreator({
     cropPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const points = Array.from(cropPointersRef.current.values());
     if (points.length >= 2) {
+      if (!points[0] || !points[1]) return;
       const dist = distanceBetween(points[0], points[1]);
       const base = cropGestureRef.current.pinchDistance || dist;
       const nextZoom = Math.max(

@@ -269,6 +269,7 @@ export function useX01CoreV2(params: UseX01CoreV2Params) {
   function validateThrow() {
     if (!currentThrow.length) return;
     const p = currentPlayer;
+    if (!p) return;
     // En mode TEAMS, le score est porté par l'équipe (tous les joueurs partagent le même score).
     const playerTeamId = getTeamIdForPlayer(p.id);
     const teamMemberIds = playerTeamId
@@ -276,6 +277,7 @@ export function useX01CoreV2(params: UseX01CoreV2Params) {
       : [p.id];
     const scoreRefId = teamMemberIds[0] ?? p.id;
     const oldScore = scores[scoreRefId];
+    if (oldScore === undefined || !Number.isFinite(oldScore)) return;
     const pts = currentThrow.reduce((s, d) => s + dartValue(d), 0);
     const after = oldScore - pts;
 
@@ -284,7 +286,7 @@ export function useX01CoreV2(params: UseX01CoreV2Params) {
     if (after < 0) bust = true;
     else if (after === 0 && doubleOut) {
       const last = currentThrow[currentThrow.length - 1];
-      if (!isDouble(last)) bust = true;
+      if (!last || !isDouble(last)) bust = true;
     }
 
     const finalScore = bust ? oldScore : after;
@@ -328,13 +330,13 @@ export function useX01CoreV2(params: UseX01CoreV2Params) {
 
     const order = [...players]
       .sort((a, b) => {
-        const sa = scores[a.id];
-        const sb = scores[b.id];
+        const sa = scores[a.id] ?? Number.POSITIVE_INFINITY;
+        const sb = scores[b.id] ?? Number.POSITIVE_INFINITY;
         const za = sa === 0;
         const zb = sb === 0;
         if (za && !zb) return -1;
         if (!za && zb) return 1;
-        return sa - sb;
+        return sa === sb ? 0 : sa - sb;
       })
       .map((p) => p.id);
     setFinishedOrder(order);

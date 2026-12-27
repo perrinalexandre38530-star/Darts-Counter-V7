@@ -57,7 +57,8 @@ assert.equal((layout.match(/className="msc-gameplay-match-board"/g)||[]).length,
 // in the same fixed panel before the table, not in either header.
 assert.match(page,/headerFullBleedImage=\{showDuelMatchBoard \|\| showFullX01TickerHeader \? tickerX01 : undefined\}/);
 assert.match(page,/headerCenter=\{showDuelMatchBoard \? null :/);
-assert.match(page,/className="x01-match-board-panel"[\s\S]*?className="x01-match-info-strip"[\s\S]*?<X01MatchScoreboard rows=\{matchBoard.rows\}/);
+assert.match(page,/className="x01-match-board-panel"[\s\S]*?<X01SingleLineMatchInfo>[\s\S]*?<\/X01SingleLineMatchInfo>[\s\S]*?<X01MatchScoreboard rows=\{matchBoard.rows\}/);
+assert.match(page,/function X01SingleLineMatchInfo[\s\S]*?className="x01-match-info-strip"/);
 assert.match(page,/forceLayout=\{isGameplayLandscape \? "tablet" : "phone"\}/);
 assert.doesNotMatch(page,/matchBoardHeading/);
 const styles=readFileSync(new URL("../src/components/X01MatchScoreboard.css",import.meta.url),"utf8");

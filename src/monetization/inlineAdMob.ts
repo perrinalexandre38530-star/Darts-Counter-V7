@@ -185,6 +185,8 @@ const slotEpochs = new Map<string, number>();
 let nativeLoadQueue: Promise<void> = Promise.resolve();
 let nextNativeLoadAt = 0;
 const NATIVE_LOAD_GAP_MS = 650;
+const lastLoadByPlacement = new Map<AdPlacement, number>();
+const PLACEMENT_LOAD_GAP_MS = 60000;
 const NATIVE_LOAD_TIMEOUT_MS = 15000;
 
 function slotEpoch(slotId: string): number {
@@ -304,6 +306,11 @@ export async function showInlineGoogleAd(
     if (!status.canRequestAds || slotEpoch(slotId) !== requestedEpoch) return false;
     if (isKidsRouteActive() || !canRequestBannerAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) return false;
 
+    if (document.hidden) return false;
+    const now = Date.now();
+    const last = lastLoadByPlacement.get(placement);
+    if (last !== undefined && now - last < PLACEMENT_LOAD_GAP_MS) return false;
+    lastLoadByPlacement.set(placement, now);
     const config = getAdMobRuntimeConfig();
     const adId = getAdMobBannerId(placement);
     nextNativeLoadAt = Date.now() + NATIVE_LOAD_GAP_MS;

@@ -13,7 +13,7 @@ sharp.cache(false);
 const ROOT = process.cwd();
 const DIST = path.join(ROOT, 'dist');
 const REPORT = path.join(ROOT, 'android-local-media-report.json');
-const MIN_IMAGE = Number(process.env.MSS_ANDROID_OPT_IMAGE_MIN_KB || 96) * 1024;
+const MIN_IMAGE = Number(process.env.MSS_ANDROID_OPT_IMAGE_MIN_KB || 48) * 1024;
 const MIN_AUDIO = Number(process.env.MSS_ANDROID_OPT_AUDIO_MIN_KB || 384) * 1024;
 const MIN_VIDEO = Number(process.env.MSS_ANDROID_OPT_VIDEO_MIN_KB || 384) * 1024;
 const FFMPEG = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;
@@ -140,11 +140,15 @@ async function optimizeImage(file) {
     }
 
     let pipeline = sharp(input, { animated: false }).rotate();
+    // Android only: preserve aspect ratio, format and alpha. Keep small artwork intact.
+    if (before >= 160 * 1024 && Math.max(meta.width || 0, meta.height || 0) > 1280) {
+      pipeline = pipeline.resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true });
+    }
 
     if (ext === '.webp') {
       pipeline = pipeline.webp({ quality: 76, effort: 5, smartSubsample: true });
     } else if (ext === '.png') {
-      pipeline = pipeline.png({ compressionLevel: 9, adaptiveFiltering: true, effort: 8 });
+      pipeline = pipeline.png({ compressionLevel: 9, adaptiveFiltering: true, effort: 8, palette: before >= 160 * 1024, quality: 90, colours: 256, dither: 0.7 });
     } else {
       pipeline = pipeline.jpeg({ quality: 80, mozjpeg: true, progressive: true });
     }
@@ -189,11 +193,11 @@ function ffmpegOptimize(file, type) {
       return Promise.resolve(null);
     }
   } else {
-    args.push('-an');
+    args.push('-map', '0:v:0', '-map', '0:a?');
 
     if (ext === '.webm') {
       args.push(
-        '-c:v', 'libvpx-vp9',
+        '-c:a', 'libopus', '-b:a', '96k', '-c:v', 'libvpx-vp9',
         '-crf', '36',
         '-b:v', '0',
         '-row-mt', '1',
@@ -201,7 +205,7 @@ function ffmpegOptimize(file, type) {
       );
     } else if (ext === '.mp4') {
       args.push(
-        '-c:v', 'libx264',
+        '-c:a', 'aac', '-b:a', '96k', '-c:v', 'libx264',
         '-preset', 'medium',
         '-crf', '30',
         '-pix_fmt', 'yuv420p',

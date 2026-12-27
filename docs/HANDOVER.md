@@ -1,0 +1,77 @@
+# Relais courant
+Mission : AI DEVELOPMENT BRIDGE P1. Base : Darts-Counter-V7(16)(1).zip (rc20). Aucun commit GitHub confirmé. Patch documentaire uniquement ; intégration non confirmée. Prochaine étape : P2, comparer référence StackBlitz/GitHub et cartographier les contrats techniques. Ne pas écraser les travaux parallèles.
+## Modèle à actualiser à chaque mission
+- ID / objectif / critères d'acceptation :
+- Référence exacte et commit si disponible :
+- Branche / fichiers réservés / conflits potentiels :
+- Décisions validées :
+- Fichiers créés, modifiés, suppressions proposées :
+- Tests exécutés (commande, résultat) :
+- Tests non exécutés et raison :
+- Risques / blocages / statut d'intégration :
+- Prochaine action concrète :
+## Transfert manuel
+Joindre AGENTS.md, ce fichier et uniquement les documents/fichiers utiles à la mission à l'autre IA. Demander un patch relatif à la même référence. Vérifier le diff avant intégration ; ne pas transmettre l'intégralité des données utilisateur ni des secrets. Une seule IA écrit sur un même périmètre à la fois.
+
+## Mission courante — X01 CROWD RECAP P2
+- Base : Darts-Counter-V7(18).zip, rc20, branche locale mss/x01-stadium-recap-p2 ; commit de référence inconnu.
+- Objectif : bilan comparatif manche/set, détail interactif des volées via X01RoundTable, chant intégral après « suivante ». Le MP3 de P1 reste intact (11,4155 s). Les sons de célébration simultanés sont mis en file ; arrêt sur mute, changement de match ou démontage.
+- Fichiers : src/components/X01TransitionRecap.tsx/.css, src/lib/x01v3/x01CrowdCelebration.ts et x01LegOverlayV3.tsx, src/pages/X01PlayV3.tsx, tools/test-x01-crowd-recap-p2.mjs. Aucun fichier supprimé ; moteur, historique et règles inchangés.
+- Preuve : node tools/test-x01-crowd-recap-p2.mjs (audio simulé et vrai modèle replay : OK). npm run typecheck et npm run test:x01-pro impossibles sans node_modules/typescript. Rendu et écoute sur appareil non testés.
+- Suivant : appliquer le ZIP différentiel à V18 ; vérifier duel/équipes/multi, score-only et set, en portrait/paysage ; cliquer suivante avant la fin du chant, puis quitter et couper le son. Lancer les validations habituelles avec les dépendances installées.
+
+## Mission courante — X01 CROWD RECAP P3
+- Base : Darts-Counter-V7(18).zip rc20 + patch P2 produit précédemment, branche locale mss/x01-stadium-recap-p3. ZIP P3 cumulatif depuis V18 ; pas de déploiement.
+- UI : visuels STATS existants FR/EN compact/large, médaillons Profil avec avatars résolus en jeu, lignes de comparaison lumineuses, nav résumé set/détail legs, données de score, performance et finition ; Hold/Break seulement en duel certifiable ; détail des volées conservé.
+- Audio : gain intro 0,70 sur X01Play et X01PlayV3 ; gain tribunes 0,95 au lieu de 0,65 ; volume global/arcade conservé et changement de réglage observé pendant la lecture. Chant non modifié, lecture P2 continue après suivante. Overlay de fin de match conservé.
+- Fichiers : P2 cumulatif et src/pages/X01Play.tsx, test P3. Aucune suppression, ni modification du moteur/archives, ni nouveau média.
+- Tests ciblés Node v24 P2 et P3 OK (réels calculs replay et audio simulé, vérifications statiques des connexions). Typecheck bloqué par node_modules/typescript absent ; essai de rendu Chromium local bloqué par binaire manquant. Écoute et rendu applicatif à vérifier sur StackBlitz/appareil.
+
+## Mission courante — X01 CROWD REACTIONS P5
+- Base : Darts-Counter-V7(20).zip rc20 + MSS_X01_CROWD_REACTIONS_V20.zip (P4 récupéré et vérifié) ; branche locale mss/x01-crowd-nine-darter-p5, sans push.
+- Objectif : au troisième round d'un 501 double-out, après six fléchettes réelles du même joueur et de la même manche, vérifier toutes les routes de finish possibles après chaque impact avec le solveur de checkout existant. Encouragement pour une route encore possible ; yeah sur le neuvième dart validant le double ; disappointed une seule fois dès que la sortie devient irréalisable. Hors tentative : règle T20/180 P4.
+- Périmètre : Keypad et cible uniquement, pas de BOT, d'externe, de saisie agrégée ni d'impacts synthétiques. Pas de 9-darter individuel inféré en équipe. Aucun changement de règles, de gains ni de fichier son P4.
+- ZIP cumulatif depuis V20 : X01PlayV3.tsx, x01CrowdReactions.ts, 3 MP3 P4 inchangés, test P5 et docs. Aucune suppression.
+- Tests : node tools/test-x01-crowd-nine-darter-p5.mjs OK, 236 routes de checkout valides entre 141 et 170, bull, erreurs sur les trois impacts, scores sans checkout, replay incomplet/agrégé et règle 180 classique. Typecheck/build et écoute réelle non vérifiés (dépendances absentes).
+
+## Mission courante — X01 EXPLOITS P6 / V22
+- Référence exacte : Darts-Counter-V7(22).zip (rc20), branche locale mss/x01-spectacular-events-v22 ; aucun push ni déploiement.
+- Ajout d'une détection centrale pure de volées spectaculaires et 9-darters (501 DO individuel ; 6 impacts réels et sortie possible à la 3e volée, réussite exacte sur la neuvième fléchette ou perte documentée). 180, 177, 174, 171, 170 hors checkout, Big Fish 170, T18×3, Bull×3, checkouts 160/161/164/167. Les scores seuls ne certifient pas un pattern ou un 9-darter. Les équipes ne sont pas assimilées à un exploit individuel. Pas de modification moteur, audio ou original des historiques.
+- Visuel flottant 2,7 s non bloquant, habillage réutilisant l'image STATS MSS, coloris et intitulé selon l'exploit. Déclenché sur volée validée manuelle/voix/externe/bot, pas sur brouillon/restauration ; aucun nouveau son. Métriques recap leg/set, résumé match, carte historique et détail, panneau profil et StatsHub ; compteurs dans summary.x01AchievementsV1 et projection canonique, sans nouveau stockage parallèle. Récupération des exploits observables uniquement sur anciennes volées modernes disponibles ; pas de garantie de couverture historique exhaustive.
+- Test : node tools/test-x01-achievements-v22.mjs OK (projection réelle replay, échecs/réussites/score seul/padding/bust/set, identité canonique et lecture historique) ; P5 236 routes checkout OK. Typecheck bloqué par absence de node_modules/typescript ; build et tests d'interface/appareil non exécutés. Vérifier visuels en portrait/paysage, transitions/undo, stats après sauvegarde puis rafraîchissement.
+
+## Mission courante — X01 STADIUM EXPLOITS P7 / V22
+- Référence : Darts-Counter-V7(22).zip + MSS_X01_EXPLOITS_P6_V22.zip, branche locale mss/x01-stadium-p7 ; patch cumulatif depuis V22, sans push.
+- 10 nouveaux tickers WebP originaux créés pour les exploits P6, affichés au premier plan 2,7 s ; joueur et détails préservés, pas de ticker d'échec. Pas de modification des règles ou compteurs.
+- Option Ambiance tribunes ON/OFF (OFF initialement, choix mémorisé par compte) dans X01 guidé/complet, rapide et setup hôte online. Lecteur séparé des annonces et du chant de victoire ; gain relatif 0,26 × volume bruitages global, respecte mute. Arrêt à la fin du leg/set/match ou ouverture du résumé ; reprise en jeu, nettoyage démontage/page cachée, reprise sur geste si autoplay bloqué.
+- Source audio fournie : Arena-Fight-_-Medieval-Ambience-_-1-Hour-_dnd_1.mp3, ~91 Mo. 12 extraits distincts de 30 secondes répartis dans l'heure, mono 22,05 kHz, MP3 32 kb/s, filtre 110–6500 Hz, normalisation -23 LUFS, fondus 0,65/0,8 s ; total 1 445 928 octets. Lecture mélangée sans répétition immédiate. Enregistrement source non remplacé, ambiance médiévale utilisée comme fond, pas une captation PDC certifiée. Nouvelle couche de sons ciblés à venir ; API setDuck préparée mais non branchée.
+- Tests : node tools/test-x01-ambience-p7.mjs, test-x01-achievements-v22.mjs, test-x01-crowd-nine-darter-p5.mjs OK. Les 12 MP3 sont décodables (ffmpeg), 10 WebP présents, git diff --check OK. Typecheck bloqué par node_modules/typescript/package.json absent. Aucun test de rendu/écoute sur appareil ni déploiement.
+- Prochain contrôle : lancer une partie avec ON et OFF, passer une manche/set ou ouvrir un résumé, couper/rétablir le son global, vérifier reprise et non-coupure du chant, déclencher un 180 et un Big Fish en portrait/paysage.
+
+## Mission courante — X01 STADIUM STICKERS P8 / V22
+- Référence : Darts-Counter-V7(22).zip + MSS_X01_STADIUM_EXPLOITS_P7_V22.zip, patch cumulatif. Correction visuelle demandée : remplacer les images panoramiques par des stickers arcade du type GOLF EAGLE/BIRDIE, véritable transparence alpha.
+- Les dix mêmes chemins WebP sont remplacés par des illustrations 800 × 450 transparentes. Le composant overlay utilise un sticker sans cadre ni fond rectangulaire ; ombre portée, léger voile global (comme GOLF), animation CSS pop/fondu sur 2,7 s ; mode réduction de mouvement respecté. Nom du joueur et éventuel finish ou exploit secondaire en texte non encadré. Aucun changement de règles, mapping, audio, statistiques ni déclenchement.
+- Tests ciblés P8 (alpha, coins, taille, CSS, durée, mapping), P7, P6 et P5 réussis. Vérification visuelle de la planche détourée sur fond gris. Compilation intégrale et rendu dans l'application sur appareil non testés, dépendances non installées. Aucun déploiement.
+
+## Mission courante — X01 STADIUM HIGH SCORES P9 / V22
+- Référence : Darts-Counter-V7(22).zip + MSS_X01_STADIUM_STICKERS_P8_V22.zip, patch cumulatif. Pas de push ni déploiement.
+- 22 scores réalisables 150–180 sur trois fléchettes : 150,151,152,153,154,155,156,157,158,159,160,161,162,164,165,167,168,170,171,174,177,180. Neuf impossibles : 163,166,169,172,173,175,176,178,179. Table centrale X01_HIGH_SCORE_IDS ; 16 nouveaux stickers WebP 800×450 RGBA (150 normal en plus du Triple Bull et 15 scores absents). Le 162 accepte désormais toutes ses routes valides. Big Fish et Big Checkout gardent leur catégorie dédiée, comme Triple Bull ; pas de double comptage avec le score normal.
+- Déclenchement sur volées validées, y compris saisie totale documentée si score réalisable ; refuse total impossible, bust, fausse volée synthétique et plus de trois impacts exacts. Compteurs intégrés aux vues existantes par liste centrale. Le marqueur scoreRange:1 identifie les nouveaux rapports ; anciens rapports conservés et complétés par maximum observé des compteurs numériques si volées historiques explicites disponibles, sans addition ni fabrication de données manquantes.
+- Tests P9 (470 combinaisons ordonnées de vrais hits, 22 scores, 9 exclusions, score-only, bust, Triple Bull/Big Fish/Big Checkout, historique et transparence de tous les stickers numériques), P8, P7, P6 et P5 : OK. Contrôle visuel des nouveaux WebP sur fond gris. Pas de changement des fichiers audio ni animation. Typecheck intégral impossible sans dépendances TypeScript ; QA réelle sur appareil non réalisée.
+
+## Mission — MSS MUSIC P45 (2026-12-25)
+- Base exacte : Darts-Counter-V7(2).zip, SHA-256 00a9586cdf583d57d19ed27fde6bf64b0d0673bdf11561c2d148c9e3c03fbd26, copie isolée sans dépôt Git fourni ; aucun push ni déploiement.
+- Audio Android : protéger la lecture contre le micro passif, conserver les métadonnées automatiques et le micro explicite Awena/X01. Pas de suppression. Limite : mot d'éveil en attente pendant une lecture Android. Priorités locales par jetons.
+- Détails, six tests réussis, échecs historiques indépendants et protocole physique : docs/MSS_ANDROID_AUDIO_STABILITY_P45_V2.md. Typecheck bloqué faute de TypeScript ; reconstruction Android et validation physique à réaliser.
+
+## Mission — X01 STADIUM P23 SWEET CAROLINE (2026-12-25)
+- Référence : Darts-Counter-V7(3).zip, SHA-256 047fd5524b32d74f87faa04fe03fa48d3552cd1c3473839b4640452eade80302. Copie ZIP isolée, pas de push ni déploiement.
+- Correction localisée : supprimer le gain spécifique Sweet Caroline (3,4 au lieu de 1,65) dans le mix X01 ; conserver le normaliseur et les autres gains. MP3 fourni : EQ -3 dB à 2,7 kHz (Q 1,1), shelf -5 dB à 4,2 kHz (Q 0,707), niveau -3,8 dB, stéréo 32 kHz MP3 96 kb/s. Durée décodée inchangée (49,062 s à 48 kHz). Aucun autre son modifié.
+- Mesure FFmpeg LUFS intégrés et estimation du gain du moteur (RMS central, pic, master 0,26, volume bruitages 100 %, hors foule/crossfade) : Sweet Caroline -15,9 avant, -26,0 après ; 14 autres chants de -27,3 à -23,1 (médiane environ -25,3). Le niveau acoustique sur téléphone dépend du volume matériel.
+- Tests : node tools/test-x01-ambience-p7.mjs OK, assertion de parité de gain pour 15 chants, cycles aléatoires, fondu 4 s, duck, arrêt, 32 MP3 et 10 WebP. Décodage MP3 et durée vérifiés. Typecheck/build et écoute physique non exécutés. Aucun changement Android natif. Intégrer le ZIP différentiel puis écouter avec même volume que les autres chants.
+
+## AWENA – 5 guides validés (27/12/2026)
+Base exacte : Darts-Counter-V7(1).zip fourni. Réintégration checklist, import groupé local transactionnel, priorité aux éditions validées ; 5 PDF inchangés, pack privé séparé. Tests import simulé, checklist, catalogue et liens PASS ; compilation complète bloquée par dépendances absentes. Pas de publication ni déploiement. Voir [AWENA_GUIDES_VALIDES.md](AWENA_GUIDES_VALIDES.md).
+
+## Rebase AWENA — 5 guides validés (27/12/2026)
+Référence : Darts-Counter-V7(3).zip, SHA-256 c9e039f46e22201ebf6e8d8167998dc89bf8a8eaa5d41c3dc2043f6dcddf5904. Les 4 documents de la précédente intervention étaient présents, mais les 17 fichiers de code/tests étaient absents ou identiques à leur base antérieure. Réapplication sans conflit. AcademyMssEdition, AcademyTarget, AcademyVisualNotes et academyMssEdition.css de la référence conservés sans modification. Pack privé des 52 pages inchangé. Tests ciblés sur cette référence : import du lot réel (IndexedDB simulé, adaptateur ZIP Node), checklist, catalogue/liens, Worker distant : PASS. Typecheck bloqué par dépendances TypeScript absentes ; build/appareil non vérifiés. Aucun déploiement.
