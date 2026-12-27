@@ -222,3 +222,12 @@
  .x01play-container .x01-preview-duel-head{font-size:inherit}
  .x01play-container .x01-preview-bars>div{font-size:clamp(8px,9cqh,17px)}
 }
+
+/* Fill the allocated active card on every landscape size, including compact phones. */
+@media (orientation:landscape){
+ .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-primary > .x01-active-slot > div{min-height:100%;display:flex;flex-direction:column}
+ .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-primary .x01-active-content{flex:1 0 auto;display:flex;flex-direction:column;width:100%;max-width:none!important}
+ .x01play-container[data-mss-native-play-layout="1"] .msc-gameplay-primary .x01-active-kpi-card{flex:1 0 auto;display:grid;align-items:center;box-sizing:border-box}
+ .x01play-container .x01-preview-media .x01-preview-dots{position:static;background:none}
+ .x01play-container .x01-landscape-extra .x01-live-carousel.x01-preview-media{grid-template-rows:minmax(0,1fr) auto;}
+}

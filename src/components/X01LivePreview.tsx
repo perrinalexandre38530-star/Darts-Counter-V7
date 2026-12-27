@@ -3,14 +3,14 @@ import {getPreviewCampaign} from '../lib/x01PreviewCampaigns';
 import {X01PreviewAdvertisement} from './X01PreviewAdvertisement';
 import {buildFloatingRanking,buildFloatingStats,summarizeFloatingVisits,summarizeOpeningNine,type StatsDart} from '../lib/x01FloatingStats';
 import type {X01ConfigV3,X01MatchStateV3} from '../types/x01v3';
-type Props={name:string;playerId:string;lang:string;accent:string;config:X01ConfigV3;state:X01MatchStateV3;raw:any[];playerColors?:Record<string,string>;parse:(d:any)=>StatsDart};
-export function X01LivePreview({name,playerId,lang,accent,config,state,raw,parse,playerColors}:Props){
+type Props={statisticsOnly?:boolean;name:string;playerId:string;lang:string;accent:string;config:X01ConfigV3;state:X01MatchStateV3;raw:any[];playerColors?:Record<string,string>;parse:(d:any)=>StatsDart};
+export function X01LivePreview({name,playerId,lang,accent,config,state,raw,parse,playerColors,statisticsOnly=false}:Props){
  const opponents=(config.players||[]).filter(p=>p.id!==playerId && !(config.gameMode==='teams' && (config.teams||[]).some(t=>{const ids=((t as any).players||(t as any).playerIds||[]).map(String);return ids.includes(playerId)&&ids.includes(p.id)})));
  const pages=opponents.length?[0,1,2,10,3,4,5,6,7,11,8,9]:[0,1,2,10,3,4,5,11,8,9];
  // Insert one independent image slot after every two existing tabs.
  const imagePage=12;
  let statCount=0;
- const tabs=pages.flatMap(p=>p===10||p===11?[p]:(++statCount%2===0?[p,imagePage]:[p]));
+ const tabs=statisticsOnly?pages.filter(p=>p!==10&&p!==11):pages.flatMap(p=>p===10||p===11?[p]:(++statCount%2===0?[p,imagePage]:[p]));
  const count=tabs.length;
  const imageSlots=tabs.filter(p=>p===imagePage).length;
  const fr=lang==='fr';const [pageIndex,setPage]=React.useState(0);
@@ -21,7 +21,7 @@ export function X01LivePreview({name,playerId,lang,accent,config,state,raw,parse
  const isMedia=page===imagePage||page===10||page===11;
  const imageUrls=React.useMemo(()=>['awena-x01','awena-bots-pro-ia','botia1','botia2','botia3','botia4'].map(n=>`${import.meta.env.BASE_URL}assets/x01-preview/${n}.webp`),[]);
  React.useEffect(()=>{const images=imageUrls.map(url=>{const img=new Image();img.src=url;return img;});return ()=>{images.forEach(img=>{img.onload=null;img.onerror=null;});};},[imageUrls]);
- React.useEffect(()=>{const timer=window.setTimeout(()=>{if(!document.hidden)setPage(p=>(p+1)%(count*(imageSlots===6?1:4)));},campaign?.durationMs??3000);const resume=()=>{if(!document.hidden)setPage(p=>(p+1)%(count*(imageSlots===6?1:4)));};document.addEventListener('visibilitychange',resume);return ()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',resume);};},[pageIndex,count,imageSlots,campaign?.durationMs]);
+ React.useEffect(()=>{const timer=window.setTimeout(()=>{if(!document.hidden&&!statisticsOnly)setPage(p=>(p+1)%(count*(imageSlots===6?1:4)));},campaign?.durationMs??3000);const resume=()=>{if(!document.hidden&&!statisticsOnly)setPage(p=>(p+1)%(count*(imageSlots===6?1:4)));};document.addEventListener('visibilitychange',resume);return ()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',resume);};},[pageIndex,count,imageSlots,campaign?.durationMs,statisticsOnly]);
  const data=React.useMemo(()=>{const model=buildFloatingStats(config,state,raw,parse);const accepts=(v:{playerId:string})=>v.playerId===playerId;const visits=model.legs.flatMap(l=>l.visits).filter(accepts);return {model,stats:summarizeFloatingVisits(visits,config.outMode),nine:summarizeOpeningNine(model.legs,accepts),incomplete:model.incomplete, opponents:opponents.map(p=>({id:p.id,name:p.name,stats:summarizeFloatingVisits(model.legs.flatMap(l=>l.visits).filter(v=>v.playerId===p.id),config.outMode),nine:summarizeOpeningNine(model.legs,v=>v.playerId===p.id)}))};},[config,state,raw,raw.length,parse,playerId]);
  const {stats:s,nine}=data;const fmt=(n:number|null)=>n==null?'—':n.toFixed(2);const pct=(n:number,d:number)=>d?`${Math.round(n*100/d)}%`:'—';
  const titles=fr?['PERFORMANCE','VOLÉES','FINITIONS','IMPACTS','RÉGULARITÉ','VOLUME DE JEU','DUEL · PERFORMANCE','DUEL · FINITIONS']:['PERFORMANCE','VISITS','CHECKOUTS','HITS','CONSISTENCY','PLAY VOLUME','DUEL · PERFORMANCE','DUEL · CHECKOUTS'];

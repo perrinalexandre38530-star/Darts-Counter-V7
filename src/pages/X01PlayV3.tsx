@@ -1630,6 +1630,7 @@ export default function X01PlayV3({
   const isTabletUi = useMediaQueryLocal("(min-width: 900px) and (orientation: landscape)");
   // Même seuil que GameplayLayout : inclut les téléphones Android en paysage.
   const isGameplayLandscape = useMediaQueryLocal("(orientation: landscape)");
+  const isPhoneLandscape = useMediaQueryLocal("(orientation: landscape) and (max-height: 500px) and (pointer: coarse)");
 const themePrimary = (theme as any)?.colors?.primary ?? (theme as any)?.primary ?? "#ffcc55";
   const themeSecondary = (theme as any)?.colors?.secondary ?? (theme as any)?.secondary ?? themePrimary;
   const isQuickParty = (config as any)?.quickParty === true || String((config as any)?.partyMode || "") === "quick";
@@ -4608,7 +4609,7 @@ const confirmOnlineVisit = () => {
   const pending = pendingOnlineVisitConfirm;
   setPendingOnlineVisitConfirm(null);
   validateThrow(
-    Array.isArray(pending?.darts) ? pending.darts : null,
+    Array.isArray(pending?.darts) ? pending.darts.map((d: any) => pending.missingDarts && d.source === "missing_dart_miss" ? {...d, source: "manual", autoFilled: false, missingAsMiss: false} : d) : null,
     pending?.playerId || null
   );
 };
@@ -6500,7 +6501,7 @@ try {
           </div>
         }
         landscapeExtra={
-            isGameplayLandscape && activePlayer && !x01OnlineCameraActive && (
+            isGameplayLandscape && !isPhoneLandscape && activePlayer && !x01OnlineCameraActive && (
               <X01LivePreview name={activePlayer.name} playerId={activePlayer.id} lang={lang} accent={isTeamsMode && activeTeam ? activeTeam.color : playerColors[activePlayer.id] || themePrimary} config={config} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} playerColors={playerColors} />
             )
         }

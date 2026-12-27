@@ -131,3 +131,9 @@
 .xfs-adaptive-measure{position:absolute;top:0;left:0;width:100%;visibility:hidden;pointer-events:none;display:flex;flex-direction:column;gap:6px}
 .xfs-adaptive-group{display:flex;flex-direction:column;gap:6px}
 .xfs-adaptive-block{display:flow-root;min-width:0}
+
+.xfs-won-darts table{width:100%;border-collapse:collapse;font-size:12px;text-align:center;table-layout:fixed}
+.xfs-won-darts th,.xfs-won-darts td{padding:4px 2px;border-bottom:1px solid #ffffff20;overflow-wrap:anywhere}
+.xfs-won-darts h3{margin:0 0 4px;font-size:12px}
+.xfs-won-darts small{display:block;font-size:10px;opacity:.7}
+.xfs-leg-subtabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;flex:none;margin-bottom:5px}.xfs-leg-subtabs button{background:#ffffff08;color:inherit;border:1px solid #ffffff25;border-radius:8px;padding:7px;font-weight:800}.xfs-leg-subtabs button[aria-pressed=true]{color:var(--xfs-accent,#efc45c);border-color:currentColor}

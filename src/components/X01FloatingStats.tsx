@@ -369,6 +369,7 @@ export default function X01FloatingStats({
   },[]);
   const statRowSize=measuredRows??rowSize;
   const [tab, setTab] = React.useState<Tab>('legs');
+  const [legTab, setLegTab] = React.useState<'scores' | 'darts'>('scores');
   const [legKey, setLegKey] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<number | null>(null);
   const [scope, setScope] = React.useState<'match' | 'leg'>('match');
@@ -410,7 +411,7 @@ export default function X01FloatingStats({
     };
   }, []);
 
-  const model = React.useMemo(() => buildFloatingStats(config, state, raw, parse), [config, state, raw, parse]);
+  const model = React.useMemo(() => buildFloatingStats(config, state, raw, parse), [config, state, raw, raw.length, parse]);
   const { legs, sides } = model;
   const colors = x01PlayerColors(String(state.matchId||''),config.players.map(p=>String(p.id)));
   const sideColor=(id:string)=>id.startsWith('team:') ? liveRanking.find(r=>String(r.id)===id.slice(5))?.color || colors[sides.find(s=>s.id===id)?.members[0]||''] || accent : colors[id.replace(/^player:/,'')] || accent;
@@ -684,6 +685,25 @@ export default function X01FloatingStats({
           {model.unsupportedEntry && <p className="xfs-note" role="status">{tr('Double In / Master In : ancienne partie sans contrôle d’entrée certifié. Rapport PRO indisponible.','Double In / Master In: legacy match without certified entry enforcement. PRO report unavailable.')}</p>}
 
           {panel === 'stats' && tab === 'legs' && <>
+            <nav className="xfs-leg-subtabs" aria-label={w.legs}>
+              <button type="button" aria-pressed={legTab==='scores'} onClick={()=>{setLegTab('scores');setDetail(null);}}>SCORES</button>
+              <button type="button" aria-pressed={legTab==='darts'} onClick={()=>{setLegTab('darts');setDetail(null);}}>DARTS</button>
+            </nav>
+            {legTab==='darts' ? pager([
+            ...chunks(statsPeople, 2).flatMap(group => {
+              const won = legs.filter(l => l.visits.some(v=>v.finish));
+              const counts = (l: typeof legs[number], id: string) => {
+                const winner = l.visits.find(v=>v.finish);
+                if (!winner || !sides.find(side=>side.id===winner.sideId)?.members.includes(id)) return null;
+                const visits = l.visits.filter(v=>v.playerId===id && v.id<=winner.id);
+                return {n:visits.reduce((n,v)=>n+v.darts.length,0), estimated:visits.some(isEstimatedX01Visit)||model.incomplete};
+              };
+              const lists = group.map(p=>won.flatMap(l=>{const c=counts(l,p.id);return c?[{l,c}]:[]}));
+              const pages = Math.max(1,...lists.map(l=>Math.ceil(l.length/Math.max(1,rowSize-2))));
+              return Array.from({length:pages},(_,page)=><section className="xfs-won-darts"><h3>{tr('FLÉCHETTES PAR LEG GAGNÉ','DARTS PER WON LEG')}</h3><div style={{display:'grid',gridTemplateColumns:`repeat(${group.length},minmax(0,1fr))`,gap:10,alignItems:'start'}}>{group.map((p,i)=><div key={p.id} style={{color:colors[p.id]}}><strong>{p.name}</strong>{lists[i].slice(page*Math.max(1,rowSize-2),(page+1)*Math.max(1,rowSize-2)).map(({l,c})=><div key={l.key} style={{display:'flex',justifyContent:'space-between',padding:'8px 0',borderBottom:'1px solid currentColor'}}><span>S{l.set} / L{l.leg}</span><b>{c.n}{c.estimated?'*':''}</b></div>)}</div>)}</div>{lists.some(list=>list.some(({c})=>c.estimated))&&<small>{tr('* Estimation ou replay incomplet.','* Estimated or incomplete replay.')}</small>}{!lists.some(list=>list.length)&&<p className="xfs-empty">{tr('Aucun leg remporté.','No legs won.')}</p>}</section>);
+
+            })
+          ], 'won-darts') : <>
             {legNav}
             {win && <div className="xfs-winner">{w.first} : {names[win.playerId]} · {win.score}</div>}
             {activeDetail ? pager([<section className="xfs-detail xfs-inline-detail">
@@ -696,6 +716,7 @@ export default function X01FloatingStats({
                 labels={w} detail={detail} onSelect={setDetail}/>
               {!length&&<p className="xfs-empty">{w.empty}</p>}
             </>)), `legs-${leg?.key}`)}
+            </>}
           </>}
 
           {panel==='stats'&&tab==='match'&&<>

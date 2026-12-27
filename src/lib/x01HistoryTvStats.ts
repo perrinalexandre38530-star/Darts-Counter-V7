@@ -11,7 +11,7 @@ export type X01TvPlayer = {
   core?: X01VerifiedCore;
   remainingAverage?: number; first9Average?: number; bestFirst9?: number; openingLegs?: number;
   estimatedOpening?: boolean; bestWinningDarts?: number; averageWinningDarts?: number;
-  exactWinningLegs?: number; wonLegs?: number; wonSets?: number; winRate?: number;
+  winningLegDetails?: {set?:number; within?:number; global?:number; darts?:number}[]; exactWinningLegs?: number; wonLegs?: number; wonSets?: number; winRate?: number;
   averageCheckout?: number; checkouts100?: number; checkoutVisits?: number; checkoutSuccesses?: number;
   holds?: number; breaks?: number; scoringAverage?: number; finishAverage?: number; total100?: number;
   bestLegAverage?: number; lostLegAverage?: number; longestWinStreak?: number;
@@ -122,7 +122,7 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
     const impacts=exact&&darts.length===count?darts.map(d=>({seg:integer(d?.segment??d?.v)!,mult:integer(d?.multiplier??d?.mult??d?.m)!})):undefined;
     // In score-only input, three darts are known for normal full visits only
     // if explicitly recorded; generated dart patterns do not prove impacts.
-    const thrown=validCount&&!hasSynthetic&&(exact||(!isScoreOnly&&!!explicit)||!!explicit&&isScoreOnly)?count:undefined;
+    const thrown=validCount&&(exact||!!explicit||(!isScoreOnly&&hasSynthetic&&!bust&&!finish&&count===3))?count:undefined;
     g.rows.push({pid,side,before,after,points,bust,finish,count:openingCount,exact,openingEstimated,prefix,thrown,impacts});
   }
   const legs=[...groups.values()];
@@ -195,8 +195,8 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
       const won=leg.winner.side===side;
       if(won){streak++;longest=Math.max(longest,streak);}else streak=0;
       if(sides.length===2){if(leg.first.side===side)holdChances++;else breakChances++;}
-      const exactLeg=own.length>0&&own.every(v=>v.exact&&v.count!==undefined);
-      const ownPoints=sum(own.map(v=>v.points)), ownDarts=sum(own.map(v=>v.count??0));
+      const exactLeg=own.length>0&&own.every(v=>v.thrown!==undefined);
+      const ownPoints=sum(own.map(v=>v.points)), ownDarts=sum(own.map(v=>v.thrown??0));
       legAverages.push(exactLeg&&ownDarts>0?3*ownPoints/ownDarts:undefined);
       if(!won&&own.length){if(!exactLeg)lostExact=false;else{lostPoints+=ownPoints;lostDarts+=ownDarts;}}
       for(const v of own) if(v.exact&&v.count===3)fullVisits.push(v.points);
@@ -212,16 +212,19 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
       }
       if(leg.winner.side===side){
         wins++;
-        if(!result.teams&&own.length&&own.every(v=>v.exact&&v.count!==undefined))winningDarts.push(sum(own.map(v=>v.count!)));
+        if(!result.teams){
+          (m.winningLegDetails??=[]).push({set:leg.set,within:leg.within,global:leg.global,darts:exactLeg?ownDarts:undefined});
+          if(exactLeg)winningDarts.push(ownDarts);
+        }
         if(sides.length===2){if(leg.first.side===side)holds++;else breaks++;}
       }
       for(const v of own){
         if(v.finish)checkouts.push(v.points);
         if(v.points>=100)total100++;
         if(finishable){const finishing=v.finish||finishable(v.before);if(finishing){opportunities++;if(v.pressure){pressureAttempts++;if(v.finish)pressureCheckouts++;}}
-          if(!v.exact||v.count===undefined)phaseExact=false;
-          else if(finishing){finishingPoints+=v.points;finishingDarts+=v.count;}
-          else {scoringPoints+=v.points;scoringDarts+=v.count;}
+          if(v.thrown===undefined)phaseExact=false;
+          else if(finishing){finishingPoints+=v.points;finishingDarts+=v.thrown;}
+          else {scoringPoints+=v.points;scoringDarts+=v.thrown;}
         }
       }
     }

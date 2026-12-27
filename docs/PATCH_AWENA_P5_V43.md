@@ -1,0 +1,1 @@
+P5 — 25 fiches techniques, 8 passerelles complémentaires, navigation précédente/suivante. Assets existants. Aucun PDF commercial ajouté. Contrôles statiques des références et du nombre de fiches. Build complet et tests UI non exécutés.

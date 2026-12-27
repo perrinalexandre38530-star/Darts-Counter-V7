@@ -1,3 +1,4 @@
+import { x01PlayerColors } from "../lib/x01v3/x01PlayerColors";
 import { readX01Achievements } from "../lib/x01v3/x01Achievements";
 import { X01MatchAchievementPanel } from "../components/X01AchievementCards";
 import { mssHitStyle } from "../components/MssDartHit";
@@ -1042,6 +1043,7 @@ export default function X01End({ go, params, store }: Props) {
       </>}
       {visibleSection === "volumes" && <>
       {/* ===== 1) VOLUMES (lignes) ===== */}
+      {!tvStats.teams && <CardTable title="Fléchettes par leg gagné"><div style={{display:"grid",gridTemplateColumns:`repeat(${Math.min(2,Math.max(1,players.length))},minmax(0,1fr))`,gap:12,alignItems:"start"}}>{players.map(p=>{const color=x01PlayerColors(String(rec?.id??rec?.matchId??""),players.map(x=>x.id))[p.id];return <div key={p.id} style={{color}}><strong>{p.name}</strong>{(tvStats.players[p.id]?.winningLegDetails??[]).map((l,i)=><div key={i} style={{display:"flex",justifyContent:"space-between",padding:"8px 0",borderBottom:"1px solid currentColor"}}><span>{l.set&&l.within?`S${l.set} / L${l.within}`:`L${l.global??i+1}`}</span><b>{l.darts??"?"}</b></div>)}</div>})}</div></CardTable>}
       <CardTable title="Volumes">
         <TableColMajor
           columns={cols}
