@@ -1,0 +1,21 @@
+.mssPrivateGuides{display:grid;gap:12px;padding:4px 2px;color:inherit;min-width:0}
+.mssPrivateGuides p{margin:0;font-size:13px;line-height:1.45;opacity:.88}
+.mssPrivateGuides button,.mssPrivateGuides select,.mssPrivateGuides input[type=number]{color:inherit;background:rgba(255,255,255,.065);border:1px solid rgba(202,167,84,.4);border-radius:10px;padding:9px 10px;font:inherit;font-weight:700;min-height:38px;cursor:pointer}
+.mssPrivateGuides button:disabled{opacity:.42;cursor:default}
+.mssPrivateGuides select{width:100%;background:#27231b;color:#fff}
+.mssGuideTop,.mssGuideToolbar{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.mssGuideTop img{width:45px;height:45px;object-fit:contain}
+.mssGuideTop div{flex:1;min-width:120px}.mssGuideTop strong,.mssGuideActions strong{color:#dfb755;font-size:13px}
+.mssGuideTop small,.mssGuideList small{display:block;font-size:11px;opacity:.72;margin-top:3px}
+.mssGuideList{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.mssGuideList button{display:flex;text-align:left;justify-content:space-between;align-items:center;gap:8px;min-height:64px}
+.mssGuideToolbar input[type=number]{width:64px;padding:6px;min-height:32px;text-align:center}
+.mssGuideToolbar strong{flex:1;text-align:center;font-size:13px}
+.mssPrivateGuides .mssGuidePage{overflow:auto;display:block;padding:0;border:1px solid #ad8b494d;background:transparent;max-height:62vh;min-height:0}
+.mssGuidePage img{display:block;width:auto;max-width:100%;height:auto;max-height:60vh;margin:auto;object-fit:contain}
+.mssGuidePage.zoom img{width:100%;max-width:none;max-height:none;min-width:650px}
+.mssGuideActions{display:grid;gap:8px;border:1px solid #b78f3b66;background:#caa7540d;border-radius:12px;padding:12px}
+.mssGuideActions img{max-width:100%;max-height:220px;object-fit:contain;margin:auto}
+.mssGuideActions button{text-align:left;color:#e8c66f}
+.mssGuideNotice{padding:9px;border-radius:8px;background:#d6b65917;overflow-wrap:anywhere;white-space:pre-wrap}
+.mssTrainingHub[data-active-tab="academy"] .mssAcademyContent>.mssStanceEntryRail.mssTechniqueEntryRail.mssAcademyPerfectRail:has(>.mssPrivateGuideEntry){grid-template-columns:repeat(4,minmax(0,1fr))!important}

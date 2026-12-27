@@ -323,7 +323,7 @@ function homePage(catalog, lang) {
   const homeMap = Object.fromEntries(Object.keys(locale).map((code)=>[code,`${BASE}/${code}/`]));
   const cards = catalog.sports.map((s)=>`<article class="card"><h2><a href="${urlPath(s.routes[lang])}">${escapeHtml(sportNames[lang][s.id])}</a></h2><p>${escapeHtml(s.androidPublicV1 ? t.android : t.webOnly)}</p></article>`).join('');
   const ld = jsonLd({lang,url,title:t.homeTitle,description:t.homeLead,breadcrumb:[{name:t.home,url}]});
-  return `<!doctype html><html lang="${lang}" dir="${t.dir}"><head>${head({lang,url,title:t.homeTitle,description:t.homeLead,alternatesMap:homeMap})}<script type="application/ld+json">${ld}</script></head><body><main class="wrap"><header class="hero"><div class="brand">MULTISPORTS SCORING</div><h1>${escapeHtml(t.homeH1)}</h1><p class="lead">${escapeHtml(t.homeLead)}</p><a class="cta" href="${PLAY}">${escapeHtml(t.play)}</a><a class="cta" href="/">${escapeHtml(t.web)}</a></header>${homeDiscoverySection(catalog,lang)}<section><h2>${escapeHtml(t.available)}</h2><div class="grid">${cards}</div></section><section><h2>${escapeHtml(t.about)}</h2><p>${escapeHtml(t.aboutText)}</p></section><section><h2>${escapeHtml(t.languages)}</h2><p>${languageLinks(catalog)}</p></section>${discoveryFooter(lang)}</main></body></html>`;
+  return `<!doctype html><html lang="${lang}" dir="${t.dir}"><head>${head({lang,url,title:t.homeTitle,description:t.homeLead,alternatesMap:homeMap})}<script type="application/ld+json">${ld}</script></head><body><main class="wrap"><header class="hero"><div class="brand">MULTISPORTS SCORING</div><h1>${escapeHtml(t.homeH1)}</h1><p class="lead">${escapeHtml(t.homeLead)}</p><a class="cta" href="${PLAY}">${escapeHtml(t.play)}</a><a class="cta" href="/">${escapeHtml(t.web)}</a></header>${["fr","en"].includes(lang) ? `<section><h2><a href="/${lang}/guides/">${lang === "fr" ? "Guides pratiques MSS" : "MSS practical guides"}</a></h2><p><a href="/privacy-policy/">${lang === "fr" ? "Confidentialité" : "Privacy"}</a> · <a href="mailto:multisports.scoring@gmail.com">Contact</a></p></section>` : ""}${homeDiscoverySection(catalog,lang)}<section><h2>${escapeHtml(t.available)}</h2><div class="grid">${cards}</div></section><section><h2>${escapeHtml(t.about)}</h2><p>${escapeHtml(t.aboutText)}</p></section><section><h2>${escapeHtml(t.languages)}</h2><p>${languageLinks(catalog)}</p></section>${discoveryFooter(lang)}</main></body></html>`;
 }
 
 function sportPage(catalog, lang, sport) {
@@ -504,6 +504,8 @@ async function main() {
     const map = guideAlternates(catalog,guideId);
     for (const lang of DARTS_LANGS) add(map[lang],guideId==='dart-counter'?'0.9':'0.8',map);
   }
+  const practicalGuides = {fr: `${BASE}/fr/guides/`, en: `${BASE}/en/guides/`};
+  for (const url of Object.values(practicalGuides)) add(url,'0.8',practicalGuides);
   sitemap.push('</urlset>');
   await writeFile(SITEMAP_PATH,sitemap.join('\n'));
   await writeFile(path.join(PUBLIC,'sitemap-google.txt'),sitemapUrls.join('\n'));

@@ -3,9 +3,9 @@ import {consumeMusicConnectInstall,cancelMusicConnectInstall,musicConnectDesktop
 import {EMPTY_MUSIC_SNAPSHOT as empty,normalizeUniversalMusicSnapshot,type UniversalMusicSnapshot,type UniversalMusicAction} from '../lib/universalMusic';
 
 const PREF='mss_music_browser_enabled_v1';
-type BrowserDiagnostic='playing'|'no-tab'|'blocked'|'no-metadata'|'paused'|'';
+type BrowserDiagnostic='playing'|'no-tab'|'blocked'|'no-metadata'|'paused'|'timeout'|'';
 function browserDiagnostic(value:unknown):BrowserDiagnostic {
-  return typeof value==='string'&&['playing','no-tab','blocked','no-metadata','paused'].includes(value)?value as BrowserDiagnostic:'';
+  return typeof value==='string'&&['playing','no-tab','blocked','no-metadata','paused','timeout'].includes(value)?value as BrowserDiagnostic:'';
 }
 const readPref=()=>{try{return localStorage.getItem(PREF)==='1';}catch{return false;}};
 const savePref=(value:boolean)=>{try{localStorage.setItem(PREF,value?'1':'0');}catch{/* optional local preference */}};
@@ -29,6 +29,7 @@ const allowedBrowser=()=>typeof window!=='undefined'&&typeof navigator!=='undefi
 export function useBrowserMusicConnect(active:boolean){
   const eligible=active&&allowedBrowser();
   const [available,setAvailable]=React.useState(false);
+  const [browserVersion,setBrowserVersion]=React.useState('');
   const [enabled,setEnabled]=React.useState(readPref);
   const [snapshot,setSnapshot]=React.useState<UniversalMusicSnapshot>(empty);
   const [preferredSourceId,setPreferredSourceId]=React.useState('');
@@ -50,7 +51,7 @@ export function useBrowserMusicConnect(active:boolean){
     const receive=(e:MessageEvent)=>{
       if(!live||(e.source!==window&&e.source!==null)||e.origin!==window.location.origin||e.data?.type!=='mss-browser-response-v1'||!pending||e.data.id!==pending||Date.now()>deadline||document.visibilityState!=='visible')return;
       pending='';const data=e.data.result;
-      if(data?.protocol===1){reachable=true;setAvailable(true);if(consumeMusicConnectInstall()&&!enabled){savePref(true);setEnabled(true);}return;}
+      if(data?.protocol===1){reachable=true;setAvailable(true);setBrowserVersion(typeof data.version==='string'&&/^\d+\.\d+\.\d+$/.test(data.version)?data.version:'');if(consumeMusicConnectInstall()&&!enabled){savePref(true);setEnabled(true);}return;}
       if(!enabled||!reachable)return;
       const next=normalizeBrowserMusic(data);setDiagnostic(browserDiagnostic(data?.diagnostic));previous.current=next.track?.sourceId||'';
       setSnapshot(old=>JSON.stringify(old)===JSON.stringify(next)?old:next);
@@ -63,7 +64,7 @@ export function useBrowserMusicConnect(active:boolean){
   },[eligible,enabled]);
   const ready=eligible&&available;
   const unsupported=async()=>false;
-  return {...(ready&&enabled?snapshot:empty),enabled:ready&&enabled,permission:ready,available:ready,platform:'browser' as const,error:'',busy:false,preferredSourceId,browserDiagnostic:ready&&enabled?diagnostic:'',
+  return {...(ready&&enabled?snapshot:empty),enabled:ready&&enabled,permission:ready,available:ready,platform:'browser' as const,browserVersion:ready?browserVersion:'',error:'',busy:false,preferredSourceId,browserDiagnostic:ready&&enabled?diagnostic:'',
     refresh:async()=>{refreshRef.current();},
     enable:async(next:boolean)=>{if(!ready)return false;cancelMusicConnectInstall();setSnapshot(empty);setDiagnostic('');previous.current='';if(!next){preferred.current='';setPreferredSourceId('');}savePref(next);setEnabled(next);return true;},
     preferSource:(id:string)=>{if(!ready||!enabled||id&&!snapshot.sources?.some(s=>s.id===id))return;preferred.current=id;setPreferredSourceId(id);refreshRef.current();},

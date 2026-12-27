@@ -1,4 +1,5 @@
 import React from "react";
+import { WebAdSenseBanner } from "./WebAdSenseBanner";
 import {
   canRequestBannerAds,
   getVerifiedAdFreeState,
@@ -443,12 +444,9 @@ export function InlineAdBanner({
         ...style,
       }}
     >
-      <InlineCard
-        placement={placement}
-        prefs={prefs}
-        packIndex={packIndex + offset}
-        compact={compact}
-      />
+      {stableSlotKey === "page-stats-under-header" && !isCapacitorNativeRuntime() ? (
+        <WebAdSenseBanner fallback={<InlineCard placement={placement} prefs={prefs} packIndex={packIndex + offset} compact={compact} />} />
+      ) : <InlineCard placement={placement} prefs={prefs} packIndex={packIndex + offset} compact={compact} />}
     </PaidInlineSurface>
   );
 }

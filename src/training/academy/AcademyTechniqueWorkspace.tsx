@@ -18,9 +18,9 @@ export const TECHNIQUE_TABS = [
  {id:"follow",label:"SUIVI",Guide:AcademyFollowGuide},
 ] as const;
 export type TechniqueTab = typeof TECHNIQUE_TABS[number]["id"];
-export default function AcademyTechniqueWorkspace({participantId,speak,initialView,onTabChange}: {participantId?:string|null;speak:(text:string)=>void;initialView:TechniqueView;onTabChange:()=>void}) {
- const [active,setActive]=React.useState<TechniqueTab|"program">(initialView==="guide"?"stance":"program");
- const [visited,setVisited]=React.useState<readonly TechniqueTab[]>(["stance"]);
+export default function AcademyTechniqueWorkspace({participantId,speak,initialView,onTabChange,initialTab}: {participantId?:string|null;speak:(text:string)=>void;initialView:TechniqueView;onTabChange:()=>void;initialTab?:TechniqueTab}) {
+ const [active,setActive]=React.useState<TechniqueTab|"program">(initialTab??(initialView==="guide"?"stance":"program"));
+ const [visited,setVisited]=React.useState<readonly TechniqueTab[]>(initialTab&&initialTab!=="stance"?["stance",initialTab]:["stance"]);
  const [overrides,setOverrides]=React.useState<Partial<Record<TechniqueTab,{view:TechniqueView;revision:number}>>>({});
  const prefix=React.useId();
  const refs=React.useRef<(HTMLButtonElement|null)[]>([]);

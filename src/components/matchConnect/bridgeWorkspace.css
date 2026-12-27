@@ -14,3 +14,9 @@
 @media(max-width:350px){.mss-impact-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 /* H8: count and filter the actual work remaining. */
 .mss-queue-filters button{display:grid;gap:3px;text-align:center;align-content:center;min-height:48px}.mss-queue-filters button strong{font-size:17px;color:#65d291}.mss-queue-filters button small{font-size:11px;line-height:1.15}
+
+/* H18 — one prominent action; batch and depth are progressive options. */
+.mss-history-copy{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px}
+.mss-history-copy-options{margin-top:4px;padding-top:5px;border-top:1px solid rgba(255,255,255,.12)}
+.mss-history-copy-options summary{font-size:12px;cursor:pointer;min-height:25px;align-content:center}
+.mss-history-copy-options[open]>*:not(summary){margin-top:6px}

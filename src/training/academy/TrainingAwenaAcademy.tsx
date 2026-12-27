@@ -19,7 +19,9 @@ import {
 import "./trainingAwenaAcademy.css";
 import AcademyPerfectSegmentsPanel, { type AcademyPerfectLaunch } from "./AcademyPerfectSegmentsPanel";
 import type { Profile } from "../../lib/types";
-import AcademyTechniqueWorkspace, { type TechniqueView } from "./AcademyTechniqueWorkspace";
+import AcademyTechniqueWorkspace, { type TechniqueView, type TechniqueTab } from "./AcademyTechniqueWorkspace";
+import AcademyPrivateGuides from "./AcademyPrivateGuides";
+import type { GuideAction } from "./academyPrivateGuides";
 import { TechniqueIcon } from "./AcademyTechniqueIcons";
 import { recommendAcademyLesson } from "./academyRecommendations";
 import { loadFinishDoProgress, getFinishDoPriority, finishDoLessonForAim } from "../modes/finish/finishDoProgress";
@@ -147,12 +149,13 @@ function AcademyFloatingPanel({ title, icon = "home", onClose, children, techniq
   );
 }
 
-export default function TrainingAwenaAcademy({ participantId, priorityFamily, perfectProfile, perfectProfiles, initialPerfectOpen, onOpenPerfect, onOpenPerfectStats }: { participantId?: string | null; priorityFamily?: string; perfectProfile?:Profile|null; perfectProfiles?:Profile[]; initialPerfectOpen?:boolean; onOpenPerfect?:AcademyPerfectLaunch; onOpenPerfectStats?:()=>void }) {
+export default function TrainingAwenaAcademy({ participantId, priorityFamily, perfectProfile, perfectProfiles, initialPerfectOpen, onOpenPerfect, onOpenPerfectStats, onGuideNavigate }: { participantId?: string | null; priorityFamily?: string; perfectProfile?:Profile|null; perfectProfiles?:Profile[]; initialPerfectOpen?:boolean; onOpenPerfect?:AcademyPerfectLaunch; onOpenPerfectStats?:()=>void; onGuideNavigate?:(action:GuideAction)=>void }) {
   const [screen, setScreen] = React.useState<AcademyScreen>("learn");
   const [progressView,setProgressView]=React.useState<"summary"|"lessons"|"coach"|"finish">("summary");
   const [showLibrary,setShowLibrary]=React.useState(false);
   const [progressSummaryOpen,setProgressSummaryOpen] = React.useState(false);
-  const [floatingPanel, setFloatingPanel] = React.useState<null | "catalog" | "week" | "finish-tip" | "technique" | "perfect">(initialPerfectOpen ? "perfect" : null);
+  const [floatingPanel, setFloatingPanel] = React.useState<null | "catalog" | "week" | "finish-tip" | "technique" | "perfect" | "guides">(initialPerfectOpen ? "perfect" : null);
+  const [guideTechnique,setGuideTechnique]=React.useState<TechniqueTab|undefined>(undefined);
   const [techniqueView,setTechniqueView] = React.useState<TechniqueView>("guide");
   const [filtersOpen,setFiltersOpen]=React.useState(false);
   const [finishPracticeTarget, setFinishPracticeTarget] = React.useState<string | null>(null);
@@ -512,7 +515,13 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily, pe
     </div>}
 
     <div key={screen} className="mssAcademyContent" role="region" aria-label="Contenu de la rubrique Académie" tabIndex={0} data-academy-workspace={lesson ? "lesson" : round.length && !roundFinished ? "quiz" : "overview"}>
-    {floatingPanel === "technique" && <AcademyFloatingPanel technique title="TECHNIQUE" icon="technique" onClose={()=>{setFloatingPanel(null);void awenaVoice.stop();voiceSeq.current++;}}><AcademyTechniqueWorkspace key={participantId || "guest"} participantId={participantId} speak={speak} initialView={techniqueView} onTabChange={()=>{void awenaVoice.stop();voiceSeq.current++;}}/></AcademyFloatingPanel>}
+    {floatingPanel === "technique" && <AcademyFloatingPanel technique title="TECHNIQUE" icon="technique" onClose={()=>{setFloatingPanel(null);void awenaVoice.stop();voiceSeq.current++;}}><AcademyTechniqueWorkspace key={participantId || "guest"} participantId={participantId} speak={speak} initialView={techniqueView} initialTab={guideTechnique} onTabChange={()=>{void awenaVoice.stop();voiceSeq.current++;}}/></AcademyFloatingPanel>}
+    {floatingPanel === "guides" && <AcademyFloatingPanel title="GUIDES · AWENA" icon="book" onClose={()=>setFloatingPanel(null)}><AcademyPrivateGuides onAction={action=>{
+      if(action.kind==="technique"){setGuideTechnique(action.tab);setTechniqueView("guide");setFloatingPanel("technique");return;}
+      if(action.kind==="perfect"){setFloatingPanel("perfect");return;}
+      if(action.kind==="finish"){openFinishCourse(false);return;}
+      setFloatingPanel(null);onGuideNavigate?.(action);
+    }}/></AcademyFloatingPanel>}
     {floatingPanel === "perfect" && <AcademyFloatingPanel title="PERFECT SEGMENTS · AWENA" icon="games" onClose={()=>{setFloatingPanel(null);void awenaVoice.stop();voiceSeq.current++;}}><AcademyPerfectSegmentsPanel key={participantId || "guest"} profile={perfectProfile} profiles={perfectProfiles} onLaunch={onOpenPerfect} onStats={onOpenPerfectStats} speak={speak}/></AcademyFloatingPanel>}
     {!lesson && (screen === "learn" || screen === "practice") && <>
       {!showLibrary && <div className={`mssAcademyBanner ${screen === "practice" ? "mssAcademyPracticeBanner" : ""}`}>
@@ -571,11 +580,12 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily, pe
       {floatingPanel === "finish-tip" && finishPriority && finishSuggestedLesson && <AcademyFloatingPanel title="CONSEIL FINISH DO" icon="games" onClose={()=>setFloatingPanel(null)}><p className="mssAcademyFloatingDescription">{finishPriority.label} · {finishPriority.hits}/{finishPriority.attempts} touches</p><button type="button" className="mssAcademyLibraryButton" onClick={()=>beginLesson(finishSuggestedLesson,screen==="practice")}>{finishSuggestedLesson.title} ›</button></AcademyFloatingPanel>}
       <div className="mssAcademyLibraryButton mssStanceEntryRail mssTechniqueEntryRail mssAcademyPerfectRail">
         <button type="button" className="mssAcademyLibraryButton" aria-haspopup="dialog" aria-expanded={floatingPanel === "perfect"} onClick={()=>setFloatingPanel("perfect")}><BottomNavIcon name="games" size={23}/><span>PERFECT SEGMENTS</span></button>
-        <button type="button" className="mssAcademyLibraryButton" aria-haspopup="dialog" aria-expanded={floatingPanel === "technique"} onClick={()=>{setTechniqueView(screen==="practice"?"practice":"guide");setFloatingPanel("technique");}}><TechniqueIcon icon="technique" size={23}/><span>TECHNIQUE</span></button>
+        <button type="button" className="mssAcademyLibraryButton" aria-haspopup="dialog" aria-expanded={floatingPanel === "technique"} onClick={()=>{setGuideTechnique(undefined);setTechniqueView(screen==="practice"?"practice":"guide");setFloatingPanel("technique");}}><TechniqueIcon icon="technique" size={23}/><span>TECHNIQUE</span></button>
         <button className="mssAcademyLibraryButton" type="button" aria-haspopup="dialog" aria-expanded={floatingPanel === "catalog"} onClick={()=>{
         setFinishOnly(false);setFamilyFilter("all");setLevelFilter("all");setSearch("");
         setLessonPage(0);setFiltersOpen(false);setFloatingPanel("catalog");
       } }><AcademyBookIcon size={23}/><span>CATALOGUE</span></button>
+        <button type="button" className="mssAcademyLibraryButton mssPrivateGuideEntry" aria-haspopup="dialog" aria-expanded={floatingPanel === "guides"} onClick={()=>setFloatingPanel("guides")}><AcademyBookIcon size={23}/><span>GUIDES PDF</span></button>
       </div>
       {floatingPanel === "catalog" && <AcademyFloatingPanel title={finishOnly ? "FINISH DO" : "CATALOGUE DES LEÇONS"} icon="book" onClose={()=>{setFloatingPanel(null);setFiltersOpen(false);}}>
         {renderList(screen === "practice")}
@@ -770,7 +780,7 @@ export default function TrainingAwenaAcademy({ participantId, priorityFamily, pe
         <div><small>RÉPONSES JUSTES</small><strong>{quizStats.correct}/{quizStats.questions}</strong></div>
       </div>
 
-        <button type="button" className="mssAcademyLibraryButton" onClick={()=>{setProgressSummaryOpen(false);setTechniqueView("history");setFloatingPanel("technique");}}><TechniqueIcon icon="technique" size={20}/> TECHNIQUE · MON BILAN ›</button>
+        <button type="button" className="mssAcademyLibraryButton" onClick={()=>{setProgressSummaryOpen(false);setGuideTechnique(undefined);setTechniqueView("history");setFloatingPanel("technique");}}><TechniqueIcon icon="technique" size={20}/> TECHNIQUE · MON BILAN ›</button>
         <p className="mssAcademyFloatingDescription">Statistiques enregistrées pour ton profil, issues des leçons, quiz et séances terminées.</p>
       </AcademyFloatingPanel>}
       <button type="button" className="mssAcademyReviewFocus" onClick={() => switchScreen("review")}>

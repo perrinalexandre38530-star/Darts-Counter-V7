@@ -7409,4 +7409,22 @@
     <xhtml:link rel="alternate" hreflang="es" href="https://multisports-scoring.pages.dev/es/dardos/dardos-online/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://multisports-scoring.pages.dev/en/darts/online-darts/" />
   </url>
+  <url>
+    <loc>https://multisports-scoring.pages.dev/fr/guides/</loc>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://multisports-scoring.pages.dev/fr/guides/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://multisports-scoring.pages.dev/en/guides/" />
+  </url>
+  <url>
+    <loc>https://multisports-scoring.pages.dev/en/guides/</loc>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://multisports-scoring.pages.dev/fr/guides/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://multisports-scoring.pages.dev/en/guides/" />
+  </url>
+  <url><loc>https://multisports-scoring.pages.dev/fr/guides/rules/</loc><lastmod>2026-12-27</lastmod><xhtml:link rel="alternate" hreflang="fr" href="https://multisports-scoring.pages.dev/fr/guides/rules/" /><xhtml:link rel="alternate" hreflang="en" href="https://multisports-scoring.pages.dev/en/guides/rules/" /></url>
+  <url><loc>https://multisports-scoring.pages.dev/en/guides/rules/</loc><lastmod>2026-12-27</lastmod><xhtml:link rel="alternate" hreflang="fr" href="https://multisports-scoring.pages.dev/fr/guides/rules/" /><xhtml:link rel="alternate" hreflang="en" href="https://multisports-scoring.pages.dev/en/guides/rules/" /></url>
+  <url><loc>https://multisports-scoring.pages.dev/fr/guides/academy/</loc><lastmod>2026-12-27</lastmod><xhtml:link rel="alternate" hreflang="fr" href="https://multisports-scoring.pages.dev/fr/guides/academy/" /><xhtml:link rel="alternate" hreflang="en" href="https://multisports-scoring.pages.dev/en/guides/academy/" /></url>
+  <url><loc>https://multisports-scoring.pages.dev/en/guides/academy/</loc><lastmod>2026-12-27</lastmod><xhtml:link rel="alternate" hreflang="fr" href="https://multisports-scoring.pages.dev/fr/guides/academy/" /><xhtml:link rel="alternate" hreflang="en" href="https://multisports-scoring.pages.dev/en/guides/academy/" /></url>
+<url><loc>https://multisports-scoring.pages.dev/fr/guides/statistics/</loc><lastmod>2026-12-27</lastmod><xhtml:link rel="alternate" hreflang="fr" href="https://multisports-scoring.pages.dev/fr/guides/statistics/" /><xhtml:link rel="alternate" hreflang="en" href="https://multisports-scoring.pages.dev/en/guides/statistics/" /></url>
+<url><loc>https://multisports-scoring.pages.dev/en/guides/statistics/</loc><lastmod>2026-12-27</lastmod><xhtml:link rel="alternate" hreflang="fr" href="https://multisports-scoring.pages.dev/fr/guides/statistics/" /><xhtml:link rel="alternate" hreflang="en" href="https://multisports-scoring.pages.dev/en/guides/statistics/" /></url>
+<url><loc>https://multisports-scoring.pages.dev/fr/guides/competitions/</loc><lastmod>2026-12-27</lastmod><xhtml:link rel="alternate" hreflang="fr" href="https://multisports-scoring.pages.dev/fr/guides/competitions/" /><xhtml:link rel="alternate" hreflang="en" href="https://multisports-scoring.pages.dev/en/guides/competitions/" /></url>
+<url><loc>https://multisports-scoring.pages.dev/en/guides/competitions/</loc><lastmod>2026-12-27</lastmod><xhtml:link rel="alternate" hreflang="fr" href="https://multisports-scoring.pages.dev/fr/guides/competitions/" /><xhtml:link rel="alternate" hreflang="en" href="https://multisports-scoring.pages.dev/en/guides/competitions/" /></url>
 </urlset>

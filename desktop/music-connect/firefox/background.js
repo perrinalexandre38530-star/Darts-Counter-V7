@@ -87,6 +87,28 @@ function readUniversalMedia(expectedHost){
     if(match&&(!title||!artist||title===watchTitle)){artist=text(match[1]);title=text(match[2]).replace(/^["“”]+|["“”]+$/g,'');}
     else if(!title)title=watchTitle;
   }
+  // Deezer player-only fallback when Media Session omits fields.
+  if(host==='www.deezer.com'||host==='deezer.com'){
+    const bar=document.querySelector('[data-testid="player"], .player-bottom, .player-track');
+    if(bar){
+      if(!title)title=text(bar.querySelector('[data-testid="track-title"], .track-title, .player-track-title')?.textContent);
+      if(!artist)artist=text(bar.querySelector('[data-testid="track-artist"], .track-artist, .player-track-artist')?.textContent);
+    }
+  }
+  // Scoped player controls only; never scrape search results or account data.
+  const selectors={
+    'open.spotify.com':['[data-testid="now-playing-widget"]','[data-testid="context-item-link"]','[data-testid="context-item-info-artist"]'],
+    'play.qobuz.com':['.player, .player-bar, [data-testid="player"]','.track-title, .track-name, [data-testid="track-title"]','.artist-name, .track-artist, [data-testid="track-artist"]'],
+    'listen.tidal.com':['[data-test="player"], [data-testid="player"]','[data-test="current-track-title"], [data-testid="track-title"]','[data-test="current-track-artist"], [data-testid="track-artist"]'],
+    'music.apple.com':['amp-chrome-player, .web-chrome-playback-lcd','.lcd__song-name, [data-testid="song-title"]','.lcd__sub-copy, [data-testid="artist-name"]'],
+    'soundcloud.com':['.playbackSoundBadge','.playbackSoundBadge__titleLink','.playbackSoundBadge__lightLink'],
+    'www.soundcloud.com':['.playbackSoundBadge','.playbackSoundBadge__titleLink','.playbackSoundBadge__lightLink']
+  };
+  const config=selectors[host];
+  if(config){const bar=document.querySelector(config[0]);if(bar){
+    if(!title)title=text(bar.querySelector(config[1])?.textContent);
+    if(!artist)artist=text(bar.querySelector(config[2])?.textContent);
+  }}
   if(!title)return {playing};
   return {title,artist,album,playing,albumImage:String(meta?.artwork?.find(a=>a.src)?.src||'').slice(0,2000)};
 }
@@ -143,7 +165,7 @@ api.runtime.onMessage.addListener((m,sender,sendResponse)=>{
   if(!['mss-browser-probe-v1','mss-browser-read-v1'].includes(m?.type)||!sender.tab||sender.tab.incognito||!isMss(sender.url))return false;
   // Embedded previews are allowed only on explicitly granted DEV hosts, never other frames.
   if(sender.frameId!==0&&!/^dartscounter[a-z0-9-]*\.(?:local-corp\.)?webcontainer\.io$/.test(new URL(sender.url).hostname))return false;
-  if(m.type==='mss-browser-probe-v1'){sendResponse({protocol:1,version:'0.3.3'});return false;}
+  if(m.type==='mss-browser-probe-v1'){sendResponse({protocol:1,version:'0.3.5'});return false;}
   universalSnapshot(validSourceId(m.previous),validSourceId(m.preferred)).then(sendResponse,()=>sendResponse({enabled:true,permission:true,unavailable:true}));return true;
 });
 

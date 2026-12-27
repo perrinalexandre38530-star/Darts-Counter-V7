@@ -1,5 +1,5 @@
 // /public/sw.js — minimal PWA SW, cache-safe + Push appels entrants
-const SW_VERSION = "dc-sw-2026-11-05-mobile-fast-v11";
+const SW_VERSION = "dc-sw-2026-12-27-public-guides-v12";
 const CONTENT_PACK_CACHE_PREFIX = "mss-content-packs-";
 const CONTENT_PACK_CACHE = "mss-content-packs-v3";
 const MAP_TILE_CACHE = "mss-map-tiles-v1";
@@ -368,7 +368,7 @@ async function serveAppRequestNetworkFirst(request) {
       : await fetch(request);
     if (response && response.ok) {
       try { await cache.put(request, response.clone()); } catch {}
-      if (request.mode === "navigate") {
+      if (request.mode === "navigate" && ["/", "/index.html"].includes(new URL(request.url).pathname)) {
         try { await cache.put("/index.html", response.clone()); } catch {}
       }
     }
@@ -414,6 +414,12 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   let url = null;
   try { url = new URL(event.request.url); } catch {}
+  // Public documents must never replace the offline React shell.
+  if (url?.origin === self.location.origin && (
+    /^\/(?:fr|en|es|de|it|pt|nl|ru|zh|ja|ar|hi|tr|da|no|sv|is|pl|ro|sr|hr|cs)(?:\/|$)/.test(url.pathname) ||
+    /^\/(?:privacy-policy|account-deletion)(?:\/|\.html|$)/.test(url.pathname) ||
+    /^\/(?:ads\.txt|app-ads\.txt|robots\.txt|sitemap\.xml|sitemap-google\.txt)$/.test(url.pathname)
+  )) return;
   // OAuth callbacks contain one-time codes, never an app shell or cached asset.
   if (url?.origin === self.location.origin && ["/music-oauth.html", "/music-oauth-return.js", "/api/music/config"].includes(url.pathname)) return;
   // Music API responses are never app shell documents, even when opened directly.

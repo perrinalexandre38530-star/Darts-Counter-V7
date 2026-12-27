@@ -2,6 +2,8 @@ package com.multisportsscoring.app;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
+import android.content.Intent;
+import android.widget.Toast;
 import android.os.Handler;
 import android.os.Build;
 import android.os.Bundle;
@@ -32,10 +34,10 @@ public class HistoryBridgeService extends AccessibilityService {
     static final String SOURCE="com.gamelikeapps.dartsAssistant";
     private static volatile HistoryBridgeService instance;
     static final String REVISION="H8"; // Checkpoint / JS protocol retained.
-    static final String PATCH="H16";
+    static final String PATCH="H19";
     private static final int SOFT_CHECKPOINT_BYTES=8_000_000, MAX_DETAIL_BYTES=250_000, MAX_REWIND_STEPS=2500;
     static final int MAX_MATCHES=100, MAX_SUMMARIES=2000, MAX_BYTES=12_000_000;
-    private static final long LIMIT_MS=900000L;
+    private static final long LIMIT_MS=900000L, START_WAIT_MS=30000L;
     private static final int MAX_PAGES=32, MAX_HISTORY_SCROLLS=2500, MAX_WAIT=6;
     private final Handler h=new Handler(Looper.getMainLooper());
     private final LinkedHashMap<String,JSONArray> history=new LinkedHashMap<>();
@@ -43,10 +45,11 @@ public class HistoryBridgeService extends AccessibilityService {
     private final Set<String> attempted=new HashSet<>(), historyScreens=new HashSet<>();
     private final LinkedHashMap<String,Integer> failedAttempts=new LinkedHashMap<>();
     private boolean running=false,entered=false,quick=false,scrollPending=false,pending=false,resumable=false;
+    private boolean returnWhenFinished=false, lastCheckpointOk=false;
     private final Set<String> targets=new HashSet<>();
     private int summaryLimit=0,knownSkipped=0;
     private final Set<String> skipped=new HashSet<>(), rejected=new HashSet<>();
-    private boolean resumeNavigation=false, needsRewind=false, rewindPending=false;
+    private boolean resumeNavigation=false, needsRewind=false, rewindPending=false, historyTabTried=false;
     private int rewindSteps=0, rewindStalls=0, checkpointBytes=0, detailBytes=0;
     private String rewindScreen="",sessionToken="";
     private long rewindAt=0;
@@ -91,26 +94,26 @@ public class HistoryBridgeService extends AccessibilityService {
         obj.put("scanActiveMs",activeScanMs());obj.put("scanRuns",scanRuns);obj.put("scanTimingComplete",scanTimingComplete);obj.put("scanMode",quick?"express":collectSectors?"impacts":"stats");obj.put("scanLimit",summaryLimit);obj.put("knownSkipped",knownSkipped);obj.put("scanScrolls",scrolls);obj.put("rewindSteps",rewindSteps);
     }
     private void checkpoint()throws Exception{
-        JSONObject obj=new JSONObject();obj.put("bundle",bundle());obj.put("sessionToken",sessionToken);obj.put("failures",failures);obj.put("resumable",running||resumable);obj.put("quick",quick);obj.put("sectors",collectSectors);obj.put("limit",summaryLimit);JSONArray selected=new JSONArray();for(String key:targets)selected.put(new JSONArray(key));obj.put("targets",selected);JSONArray rejectedCards=new JSONArray();for(String key:rejected)rejectedCards.put(new JSONArray(key));obj.put("rejectedCards",rejectedCards);obj.put("sectorCount",sectorReadCount);obj.put("message",message);obj.put("diagnostic",diagnostic);putMetrics(obj);obj.put("runningAtCheckpoint",running);
+        JSONObject obj=new JSONObject();obj.put("bundle",bundle());obj.put("sessionToken",sessionToken);obj.put("failures",failures);obj.put("resumable",running||resumable);obj.put("quick",quick);obj.put("sectors",collectSectors);obj.put("limit",summaryLimit);obj.put("boundedDetails",true);JSONArray selected=new JSONArray();for(String key:targets)selected.put(new JSONArray(key));obj.put("targets",selected);JSONArray rejectedCards=new JSONArray();for(String key:rejected)rejectedCards.put(new JSONArray(key));obj.put("rejectedCards",rejectedCards);obj.put("sectorCount",sectorReadCount);obj.put("message",message);obj.put("diagnostic",diagnostic);putMetrics(obj);obj.put("runningAtCheckpoint",running);
         byte[] raw=obj.toString().getBytes(StandardCharsets.UTF_8);if(raw.length>MAX_BYTES)throw new IllegalStateException("checkpoint too large");
         AtomicFile f=file(this,scope);FileOutputStream stream=f.startWrite();try{stream.write(raw);f.finishWrite(stream);pending=true;checkpointBytes=raw.length;}catch(Exception e){f.failWrite(stream);throw e;}
     }
     private void reset(){clearSectorState();sectorReadCount=0;history.clear();while(details.length()>0)details.remove(details.length()-1);while(failures.length()>0)failures.remove(failures.length()-1);attempted.clear();targets.clear();skipped.clear();rejected.clear();resumeNavigation=false;knownSkipped=0;historyScreens.clear();failedAttempts.clear();chosen=null;detailPages=null;}
     boolean isRunning(){return running;}
     boolean owns(String s){return scope.equals(s);}
-    void start(String owner,JSONArray known,boolean fast,boolean sectors,JSONArray selected,int limit,boolean resume)throws Exception{
+    void start(String owner,JSONArray known,boolean fast,boolean sectors,JSONArray selected,int limit,boolean resume,boolean autoReturn)throws Exception{
         if(running)throw new IllegalStateException("Session déjà active.");
         JSONObject previous=readCheckpoint(this,owner);
         if(previous!=null&&(!resume||!previous.optBoolean("resumable")))throw new IllegalStateException("Charge et enregistre le brouillon précédent avant de démarrer.");
         if(resume&&previous==null)throw new IllegalStateException("Pas de session à reprendre.");
-        reset();sessionToken=java.util.UUID.randomUUID().toString();needsRewind=true;rewindPending=false;rewindSteps=rewindStalls=checkpointBytes=0;rewindScreen="";scope=owner;quick=fast;collectSectors=!fast&&sectors&&Build.VERSION.SDK_INT>=34;resumable=false;
+        reset();returnWhenFinished=autoReturn;lastCheckpointOk=false;sessionToken=java.util.UUID.randomUUID().toString();needsRewind=true;rewindPending=false;rewindSteps=rewindStalls=checkpointBytes=0;rewindScreen="";scope=owner;quick=fast;collectSectors=!fast&&sectors&&Build.VERSION.SDK_INT>=34;resumable=false;
         summaryLimit=limit==1||limit==10||limit==25?limit:0;
         scanSpentMs=0;scanRuns=1;scanTimingComplete=true;
         if(previous!=null){
             scanSpentMs=Math.max(0,previous.optLong("scanActiveMs",0));scanRuns=Math.max(0,previous.optInt("scanRuns",0))+1;
             scanTimingComplete=previous.has("scanActiveMs")&&previous.optBoolean("scanTimingComplete",false)&&!previous.optBoolean("runningAtCheckpoint",true);
         }
-        if(previous!=null){quick=previous.optBoolean("quick");collectSectors=previous.optBoolean("sectors")&&Build.VERSION.SDK_INT>=34;summaryLimit=previous.optInt("limit");selected=previous.optJSONArray("targets");}
+        if(previous!=null){quick=previous.optBoolean("quick");collectSectors=previous.optBoolean("sectors")&&Build.VERSION.SDK_INT>=34;summaryLimit=quick||previous.optBoolean("boundedDetails",false)?previous.optInt("limit"):0;selected=previous.optJSONArray("targets");}
         if(selected!=null){if(selected.length()>100)throw new IllegalArgumentException("100 parties maximum.");for(int i=0;i<selected.length();i++){JSONArray a=selected.optJSONArray(i);if(!card(a))throw new IllegalArgumentException("Carte invalide.");targets.add(a.toString());}}
         if(!targets.isEmpty()){quick=false;summaryLimit=0;}
         if(known!=null&&targets.isEmpty())for(int i=0;i<Math.min(known.length(),15000);i++){JSONArray a=known.optJSONArray(i);if(a!=null&&card(a))attempted.add(a.toString());}
@@ -124,11 +127,38 @@ public class HistoryBridgeService extends AccessibilityService {
             if(rejectedCards!=null)for(int i=0;i<Math.min(rejectedCards.length(),MAX_SUMMARIES);i++){JSONArray a=rejectedCards.optJSONArray(i);if(card(a)){rejected.add(a.toString());attempted.add(a.toString());}}
             sectorReadCount=previous.optInt("sectorCount");
         }
-        running=true;entered=false;resumeNavigation=true;phase="history";message="Ouvre Tous les jeux dans Compteur de fléchettes.";started=SystemClock.elapsedRealtime();retries=pages=scrolls=headerBacks=stalledScrolls=0;lastScreen="";scrollPending=false;diagnostic="Session "+REVISION+" / "+PATCH+" démarrée.";Log.i("MssHistoryBridge",diagnostic);
+        running=true;entered=false;resumeNavigation=true;historyTabTried=false;phase="history";message="Ouvre Tous les jeux dans Compteur de fléchettes.";started=SystemClock.elapsedRealtime();retries=pages=scrolls=headerBacks=stalledScrolls=0;lastScreen="";scrollPending=false;diagnostic="Session "+REVISION+" / "+PATCH+" démarrée.";Log.i("MssHistoryBridge",diagnostic);
         try{checkpoint();}catch(Exception e){running=false;throw e;}schedule(400);
     }
     void pause(String why){if(running){resumable=true;stop(why);}}
-    void stop(String why){if(!running)return;scanSpentMs=activeScanMs();running=false;h.removeCallbacks(tick);if(sectorReader!=null){sectorReader.cancel();sectorReader=null;}if(!resumable&&phase.equals("detail")&&chosen!=null&&detailPages!=null&&pages>0&&details.length()<MAX_MATCHES&&!attempted.contains(chosen.toString()))try{appendCurrentDetail();why+=" Rapport en cours conservé partiellement.";}catch(Exception ignored){}phase="stopped";message=why;chosen=null;detailPages=null;Log.i("MssHistoryBridge","Arrêt: "+why+" | "+diagnostic);try{checkpoint();}catch(Exception e){message+=" Dernière sauvegarde non actualisée.";Log.w("MssHistoryBridge","Checkpoint non actualisé.");}}
+    void stop(String why){if(!running)return;scanSpentMs=activeScanMs();running=false;h.removeCallbacks(tick);if(sectorReader!=null){sectorReader.cancel();sectorReader=null;}if(!resumable&&phase.equals("detail")&&chosen!=null&&detailPages!=null&&pages>0&&details.length()<MAX_MATCHES&&!attempted.contains(chosen.toString()))try{appendCurrentDetail();why+=" Rapport en cours conservé partiellement.";}catch(Exception ignored){}phase="stopped";message=why;chosen=null;detailPages=null;Log.i("MssHistoryBridge","Arrêt: "+why+" | "+diagnostic);lastCheckpointOk=false;try{checkpoint();lastCheckpointOk=true;}catch(Exception e){message+=" Dernière sauvegarde non actualisée.";Log.w("MssHistoryBridge","Checkpoint non actualisé.");}}
+    /** One-shot return only after a fully written terminal checkpoint, with the original source still visible.
+     * No background relaunch on pause, interruption, source departure or old UI clients. */
+    private void finishAndReturn(String why){
+        stop(why);
+        if(!lastCheckpointOk||resumable)return;
+        boolean goBack=returnWhenFinished;
+        returnWhenFinished=false;
+        AccessibilityNodeInfo activeRoot=null;
+        try{
+            activeRoot=getRootInActiveWindow();
+            if(!source(activeRoot))return;
+            // Also informs the user when Android silently blocks the activity launch.
+            Toast.makeText(this,"Lecture terminée. Vérifie le lot dans MSS.",Toast.LENGTH_SHORT).show();
+            if(!goBack)return;
+            Intent launch=getPackageManager().getLaunchIntentForPackage(getPackageName());
+            if(launch!=null){launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);startActivity(launch);}
+        }catch(RuntimeException e){Log.w("MssHistoryBridge","Retour automatique indisponible.");}
+        finally{if(activeRoot!=null)activeRoot.recycle();}
+    }
+    private void pauseStartup(String why){
+        pause(why);
+        // No automatic foreground switch for a paused scan.
+        AccessibilityNodeInfo activeRoot=null;
+        try{activeRoot=getRootInActiveWindow();if(source(activeRoot))Toast.makeText(this,"Scan en pause. Reviens dans MSS pour reprendre.",Toast.LENGTH_LONG).show();}
+        catch(RuntimeException e){Log.w("MssHistoryBridge","Notification de pause indisponible.");}
+        finally{if(activeRoot!=null)activeRoot.recycle();}
+    }
     void clear(String owner)throws Exception{if(running)throw new IllegalStateException("Arrête la session d’abord.");deleteCheckpoint(this,owner);if(owns(owner)){reset();pending=false;resumable=false;phase="idle";message="Brouillon effacé.";diagnostic="Aucune lecture.";}}
     static JSONObject snapshot(Context context,String owner,boolean includeBundle)throws Exception{
         HistoryBridgeService s=active();if(s!=null&&s.owns(owner))return s.currentSnapshot(includeBundle);
@@ -153,8 +183,28 @@ public class HistoryBridgeService extends AccessibilityService {
     static boolean card(JSONArray a){if(a==null||a.length()<17||a.length()>73||(a.length()-3)%7!=0||!a.optString(0).matches("\\d{2}\\.\\d{2}\\.\\d{4} \\d{2}:\\d{2}")||!a.optString(1).equals("FINISHED")||!a.optString(2).matches("X01 \\(\\d+, (Straight Out|Double Out|Master Out), First to \\d+ Sets? \\d+ Legs?\\)"))return false;Set<String> names=new HashSet<>();for(int i=3;i<a.length();i+=7){if(!a.optString(i).equals(((i-3)/7+1)+".")||a.optString(i+1).isEmpty()||a.optString(i+1).length()>120||!names.add(a.optString(i+1).toLowerCase(Locale.ROOT))||!a.optString(i+2).equals("Sets:")||!a.optString(i+4).equals("Legs:"))return false;for(int j:new int[]{3,5,6})if(!a.optString(i+j).matches("\\d+"))return false;}return true;}
     static String signature(JSONArray a){JSONArray k=new JSONArray();for(int i=1;i<a.length();i++)k.put(a.optString(i));return k.toString();}
     private static class Label {final String text;final Rect bounds;Label(String t,Rect b){text=t;bounds=new Rect(b);}}
-    private static class Scan {boolean historyTitle=false,statsTitle=false;final List<Label> labels=new ArrayList<>();final JSONArray groups=new JSONArray();final List<AccessibilityNodeInfo> cards=new ArrayList<>();final List<JSONArray> cardGroups=new ArrayList<>();AccessibilityNodeInfo scroll,back;int count=0;void release(){for(AccessibilityNodeInfo n:cards)n.recycle();if(scroll!=null)scroll.recycle();if(back!=null)back.recycle();}}
-    private void walk(AccessibilityNodeInfo n,Scan s,int depth){if(!source(n)||!n.isVisibleToUser()||depth>45||++s.count>5000)return;String t=text(n);if(t.equals("Tous les jeux"))s.historyTitle=true;if(t.equals("Statistiques"))s.statsTitle=true;String labelText=t.isEmpty()&&n.getContentDescription()!=null?n.getContentDescription().toString().trim():t;if(!labelText.isEmpty()&&labelText.length()<=150&&s.labels.size()<1500){Rect b=new Rect();n.getBoundsInScreen(b);if(!b.isEmpty())s.labels.add(new Label(labelText,b));}if(n.isClickable()&&s.back==null){for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo c=n.getChild(i);if(c!=null){if(source(c)&&"Back".contentEquals(c.getContentDescription()==null?"":c.getContentDescription()))s.back=AccessibilityNodeInfo.obtain(n);c.recycle();if(s.back!=null)break;}}}JSONArray a=direct(n);boolean cardShape=card(a),wholeCard=!cardShape||allDirectTextVisible(n);if(a.length()>0&&a.length()<=200&&wholeCard){boolean bounded=true;for(int j=0;j<a.length();j++)if(a.optString(j).length()>1000){bounded=false;break;}if(bounded)s.groups.put(a);}if(cardShape&&wholeCard&&a.toString().getBytes(StandardCharsets.UTF_8).length<=4096&&n.isClickable()){s.cards.add(AccessibilityNodeInfo.obtain(n));s.cardGroups.add(a);}if(n.isScrollable()){Rect nb=new Rect();n.getBoundsInScreen(nb);boolean vertical=hasAction(n,AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN)||hasAction(n,AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP);if(s.scroll==null||(vertical&&!hasAction(s.scroll,AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN)&&!hasAction(s.scroll,AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP))){if(s.scroll!=null)s.scroll.recycle();s.scroll=AccessibilityNodeInfo.obtain(n);}}for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo c=n.getChild(i);if(c!=null){walk(c,s,depth+1);c.recycle();}}}
+    private static class Scan {boolean historyTitle=false,statsTitle=false;final List<Label> labels=new ArrayList<>();final JSONArray groups=new JSONArray();final List<AccessibilityNodeInfo> cards=new ArrayList<>();final List<JSONArray> cardGroups=new ArrayList<>();final Rect window=new Rect();AccessibilityNodeInfo scroll,back,historyTab;boolean ambiguousTab=false;int count=0;void release(){for(AccessibilityNodeInfo n:cards)n.recycle();if(scroll!=null)scroll.recycle();if(back!=null)back.recycle();if(historyTab!=null)historyTab.recycle();}}
+    private void walk(AccessibilityNodeInfo n,Scan s,int depth){if(!source(n)||!n.isVisibleToUser()||depth>45||++s.count>5000)return;if(depth==0)n.getBoundsInScreen(s.window);String t=text(n);Rect titleBounds=new Rect();n.getBoundsInScreen(titleBounds);
+        boolean header=s.window.isEmpty()||(!titleBounds.isEmpty()&&titleBounds.centerY()<s.window.top+s.window.height()*0.32);
+        if(t.equals("Tous les jeux")){if(header)s.historyTitle=true;else if(!entered&&!historyTabTried)rememberHistoryTab(n,s,titleBounds);}
+        if(t.equals("Statistiques")&&header)s.statsTitle=true;String labelText=t.isEmpty()&&n.getContentDescription()!=null?n.getContentDescription().toString().trim():t;if(!labelText.isEmpty()&&labelText.length()<=150&&s.labels.size()<1500){Rect b=new Rect();n.getBoundsInScreen(b);if(!b.isEmpty())s.labels.add(new Label(labelText,b));}if(n.isClickable()&&s.back==null){for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo c=n.getChild(i);if(c!=null){if(source(c)&&"Back".contentEquals(c.getContentDescription()==null?"":c.getContentDescription()))s.back=AccessibilityNodeInfo.obtain(n);c.recycle();if(s.back!=null)break;}}}JSONArray a=direct(n);boolean cardShape=card(a),wholeCard=!cardShape||allDirectTextVisible(n);if(a.length()>0&&a.length()<=200&&wholeCard){boolean bounded=true;for(int j=0;j<a.length();j++)if(a.optString(j).length()>1000){bounded=false;break;}if(bounded)s.groups.put(a);}if(cardShape&&wholeCard&&a.toString().getBytes(StandardCharsets.UTF_8).length<=4096&&n.isClickable()){s.cards.add(AccessibilityNodeInfo.obtain(n));s.cardGroups.add(a);}if(n.isScrollable()){Rect nb=new Rect();n.getBoundsInScreen(nb);boolean vertical=hasAction(n,AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN)||hasAction(n,AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP);if(s.scroll==null||(vertical&&!hasAction(s.scroll,AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN)&&!hasAction(s.scroll,AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP))){if(s.scroll!=null)s.scroll.recycle();s.scroll=AccessibilityNodeInfo.obtain(n);}}for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo c=n.getChild(i);if(c!=null){walk(c,s,depth+1);c.recycle();}}}
+    /** The bottom navigation label is not a page title. Navigate once only via a verified, small clickable source node. */
+    private void rememberHistoryTab(AccessibilityNodeInfo n,Scan s,Rect label){
+        if(s.ambiguousTab||s.window.isEmpty()||label.isEmpty()||label.centerY()<s.window.top+s.window.height()*0.72)return;
+        AccessibilityNodeInfo candidate=AccessibilityNodeInfo.obtain(n);
+        try{
+            for(int i=0;i<4&&candidate!=null;i++){
+                if(!source(candidate)||!candidate.isVisibleToUser())return;
+                Rect b=new Rect();candidate.getBoundsInScreen(b);
+                if(candidate.isClickable()&&candidate.isEnabled()&&!b.isEmpty()&&b.contains(label)&&b.width()<=s.window.width()*0.48&&b.height()<=s.window.height()*0.25&&b.centerY()>=s.window.top+s.window.height()*0.72){
+                    if(s.historyTab==null)s.historyTab=AccessibilityNodeInfo.obtain(candidate);
+                    else if(!s.historyTab.equals(candidate)){s.historyTab.recycle();s.historyTab=null;s.ambiguousTab=true;}
+                    return;
+                }
+                AccessibilityNodeInfo parent=candidate.getParent();candidate.recycle();candidate=parent;
+            }
+        }finally{if(candidate!=null)candidate.recycle();}
+    }
     static boolean isHistory(boolean historyTitle,boolean statsTitle,boolean hasBack){return historyTitle&&!hasBack;}
     static boolean isDetail(boolean historyTitle,boolean statsTitle,boolean hasBack){return statsTitle&&hasBack&&!historyTitle;}
     private void diagnose(Scan s){String next=REVISION+"/"+PATCH+" phase="+phase+" ; historique="+isHistory(s.historyTitle,s.statsTitle,s.back!=null)+" ; détail="+isDetail(s.historyTitle,s.statsTitle,s.back!=null)+" ; cartes="+s.cards.size()+" ; groupes="+s.groups.length()+" ; résumés="+history.size()+" ; connus="+attempted.size()+" ; rapports="+details.length()+" ; secteurs="+sectorReadCount+" ; anomalies="+failures.length();if(!next.equals(diagnostic)){diagnostic=next;Log.i("MssHistoryBridge",next);}}
@@ -173,7 +223,7 @@ public class HistoryBridgeService extends AccessibilityService {
         pause("Écran inattendu ; retour manuel nécessaire. Brouillon conservé.");
     }
     private void appendCurrentDetail()throws Exception{JSONObject d=new JSONObject();d.put("card",chosen);d.put("pages",detailPages);if(sectorResults.length()>0)d.put("sectors",sectorResults);boolean sectorsPartial=sectorResults.length()<(chosen.length()-3)/7;for(int i=0;i<sectorResults.length();i++){JSONObject o=sectorResults.optJSONObject(i);JSONObject hit=o==null?null:o.optJSONObject("hits");if(hit==null||hit.length()<63)sectorsPartial=true;}if(collectSectors&&sectorsPartial){JSONObject f=new JSONObject();f.put("date",chosen.optString(0));f.put("reason","Graphiques de secteurs non intégralement lisibles ; statistiques classiques conservées.");failures.put(f);}details.put(d);attempted.add(chosen.toString());}
-    private void finishDetail(Scan s)throws Exception{appendCurrentDetail();message=details.length()+" rapport(s) lu(s).";checkpoint();if(checkpointBytes>=SOFT_CHECKPOINT_BYTES){stop("Lot volumineux : enregistre les parties puis lance un nouveau scan.");return;}returnHistory(s);
+    private void finishDetail(Scan s)throws Exception{appendCurrentDetail();message=details.length()+" rapport(s) lu(s).";checkpoint();if(checkpointBytes>=SOFT_CHECKPOINT_BYTES){stop("Lot volumineux : enregistre les parties puis lance un nouveau scan.");return;}if(scanLimitReached()){finishAndReturn(!quick&&!rejected.isEmpty()?"Nombre demandé atteint ; certains rapports sont indisponibles.":"Nombre demandé atteint.");return;}returnHistory(s);
     }
     private static boolean hasAction(AccessibilityNodeInfo n,AccessibilityNodeInfo.AccessibilityAction wanted){if(n==null)return false;for(AccessibilityNodeInfo.AccessibilityAction a:n.getActionList())if(a.getId()==wanted.getId())return true;return false;}
     private void clearSectorState(){if(sectorReader!=null){sectorReader.cancel();sectorReader=null;}sectorSection=false;sectorPage="";sectorDone.clear();sectorPageAttempts.clear();sectorResults=new JSONArray();}
@@ -235,7 +285,8 @@ public class HistoryBridgeService extends AccessibilityService {
         rewindSteps++;rewindScreen=screen;rewindAt=SystemClock.elapsedRealtime();rewindPending=true;
         message="Retour au début de l’historique.";schedule(650);return true;
     }
-    private void step(){if(!running)return;if(SystemClock.elapsedRealtime()-started>LIMIT_MS){pause("Limite de 15 minutes atteinte. Reprends ou enregistre le lot.");return;}
+    private boolean scanLimitReached(){return summaryLimit>0&&history.size()>=summaryLimit&&(quick||attempted.containsAll(history.keySet()));}
+    private void step(){if(!running)return;if(!entered&&SystemClock.elapsedRealtime()-started>=START_WAIT_MS){pauseStartup("Historique non ouvert après 30 s. Ouvre Tous les jeux, puis reprends depuis MSS.");return;}if(SystemClock.elapsedRealtime()-started>LIMIT_MS){pause("Limite de 15 minutes atteinte. Reprends ou enregistre le lot.");return;}
         AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null){if(++retries>MAX_WAIT)pause("Fenêtre indisponible. Scan en pause.");else schedule(650);return;}if(!source(root)){root.recycle();if(entered){pause("Scan en pause : application source quittée. Brouillon conservé.");return;}schedule(750);return;}
         Scan s=new Scan();try{walk(root,s,0);diagnose(s);
             if(phase.equals("history")){
@@ -246,26 +297,29 @@ public class HistoryBridgeService extends AccessibilityService {
                         if(!s.back.performAction(AccessibilityNodeInfo.ACTION_CLICK)){pause("Retour à l’historique nécessaire.");return;}
                         schedule(550);return;
                     }
-                    if(!entered){message="En attente de Tous les jeux.";schedule(750);return;}waitAgain("Historique non reconnu.");return;
+                    if(!entered){
+                        if(!historyTabTried&&s.historyTab!=null&&!s.ambiguousTab&&s.back==null){historyTabTried=true;message="Ouverture de Tous les jeux.";if(s.historyTab.performAction(AccessibilityNodeInfo.ACTION_CLICK)){schedule(850);return;}}
+                        message="En attente de Tous les jeux.";schedule(750);return;
+                    }waitAgain("Historique non reconnu.");return;
                 }resumeNavigation=false;entered=true;retries=0;
-                if(quick&&summaryLimit>0&&history.size()>=summaryLimit){stop("Nombre demandé atteint.");return;}
-                if(!targets.isEmpty()&&attempted.containsAll(targets)){stop("Sélection traitée. Vérifie le lot.");return;}
+                if(scanLimitReached()){finishAndReturn(!quick&&!rejected.isEmpty()?"Nombre demandé atteint ; certains rapports sont indisponibles.":"Nombre demandé atteint.");return;}
+                if(!targets.isEmpty()&&attempted.containsAll(targets)){finishAndReturn("Sélection traitée. Vérifie le lot.");return;}
                 if(checkpointBytes>=SOFT_CHECKPOINT_BYTES){stop("Lot volumineux : enregistre les parties avant de continuer.");return;}
                 if(rewindHistory(s))return;
                 if(details.length()>=MAX_MATCHES||history.size()>=MAX_SUMMARIES){stop("Limite du lot H2 atteinte. Charge et enregistre le lot.");return;}
                 if(s.cardGroups.size()>100){pause("Trop de cartes visibles ; réduis la taille d’affichage ou utilise un autre écran.");return;}
                 Set<String> seen=new HashSet<>();boolean changed=false;
-                for(JSONArray a:s.cardGroups){String key=a.toString();if(!targets.isEmpty()&&!targets.contains(key))continue;if(!seen.add(key)){JSONObject f=new JSONObject();f.put("date",a.optString(0));f.put("reason","Deux cartes identiques : indiscernables");failures.put(f);history.remove(key);stop("Deux cartes identiques : vérification nécessaire.");return;}if(attempted.contains(key)&&!history.containsKey(key)&&skipped.add(key))knownSkipped++;if(history.size()<MAX_SUMMARIES&&(!quick||summaryLimit==0||history.size()<summaryLimit)&&!history.containsKey(key)&&!attempted.contains(key)){history.put(key,a);changed=true;}}
+                for(JSONArray a:s.cardGroups){String key=a.toString();if(!targets.isEmpty()&&!targets.contains(key))continue;if(!seen.add(key)){JSONObject f=new JSONObject();f.put("date",a.optString(0));f.put("reason","Deux cartes identiques : indiscernables");failures.put(f);history.remove(key);stop("Deux cartes identiques : vérification nécessaire.");return;}if(attempted.contains(key)&&!history.containsKey(key)&&skipped.add(key))knownSkipped++;if(history.size()<MAX_SUMMARIES&&(summaryLimit==0||history.size()<summaryLimit)&&!history.containsKey(key)&&!attempted.contains(key)){history.put(key,a);changed=true;}}
                 if(changed)checkpoint();
                 if(checkpointBytes>=SOFT_CHECKPOINT_BYTES){stop("Lot volumineux : enregistre les parties avant de continuer.");return;}
-                if(quick&&summaryLimit>0&&history.size()>=summaryLimit){stop("Nombre demandé atteint.");return;}
+                if(scanLimitReached()){finishAndReturn(!quick&&!rejected.isEmpty()?"Nombre demandé atteint ; certains rapports sont indisponibles.":"Nombre demandé atteint.");return;}
                 if(history.size()>=MAX_SUMMARIES){stop("Limite de 2 000 résumés atteinte.");return;}
-                if(!quick)for(int i=0;i<s.cards.size();i++){JSONArray a=s.cardGroups.get(i);if(attempted.contains(a.toString())||(!targets.isEmpty()&&!targets.contains(a.toString())))continue;Rect r=new Rect();s.cards.get(i).getBoundsInScreen(r);if(r.height()<100)continue;clearSectorState();chosen=a;detailPages=new JSONArray();detailBytes=0;pages=0;headerBacks=0;lastScreen="";scrollPending=false;retries=0;if(s.cards.get(i).performAction(AccessibilityNodeInfo.ACTION_CLICK)){phase="detail";message="Lecture du détail.";Log.i("MssHistoryBridge","Carte ouverte, attente du détail.");schedule(650);return;}rejectChosen("Ouverture de carte refusée.",s);return;}
+                if(!quick)for(int i=0;i<s.cards.size();i++){JSONArray a=s.cardGroups.get(i);if(!history.containsKey(a.toString())||attempted.contains(a.toString())||(!targets.isEmpty()&&!targets.contains(a.toString())))continue;Rect r=new Rect();s.cards.get(i).getBoundsInScreen(r);if(r.height()<100)continue;clearSectorState();chosen=a;detailPages=new JSONArray();detailBytes=0;pages=0;headerBacks=0;lastScreen="";scrollPending=false;retries=0;if(s.cards.get(i).performAction(AccessibilityNodeInfo.ACTION_CLICK)){phase="detail";message="Lecture du détail.";Log.i("MssHistoryBridge","Carte ouverte, attente du détail.");schedule(650);return;}rejectChosen("Ouverture de carte refusée.",s);return;}
                 String screen=s.groups.toString();
                 if(scrollPending&&screen.equals(lastScreen)&&SystemClock.elapsedRealtime()-actionAt<1800){schedule(300);return;}
-                if(!historyScreens.add(screen)){if(++stalledScrolls>=3){stop("Défilement sans progression. Charge le lot dans MSS.");return;}}else stalledScrolls=0;
+                if(!historyScreens.add(screen)){if(++stalledScrolls>=3){finishAndReturn("Défilement sans progression. Vérifie le lot dans MSS.");return;}}else stalledScrolls=0;
                 if(++scrolls>MAX_HISTORY_SCROLLS){stop("Limite de parcours atteinte. Charge le lot dans MSS.");return;}
-                if(!scroll(s,AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)){if(++stalledScrolls>=3){stop("Fin du parcours visible ou défilement indisponible. Charge le lot dans MSS.");return;}schedule(650);return;}
+                if(!scroll(s,AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)){if(++stalledScrolls>=3){finishAndReturn("Fin du parcours visible ou défilement indisponible. Vérifie le lot dans MSS.");return;}schedule(650);return;}
                 lastScreen=screen;scrollPending=true;actionAt=SystemClock.elapsedRealtime();schedule(650);return;
             }
             if(phase.equals("detail")){

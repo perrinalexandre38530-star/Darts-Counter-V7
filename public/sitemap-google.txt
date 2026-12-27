@@ -279,3 +279,13 @@ https://multisports-scoring.pages.dev/es/dardos/estadisticas-dardos/
 https://multisports-scoring.pages.dev/fr/flechettes/flechettes-en-ligne/
 https://multisports-scoring.pages.dev/en/darts/online-darts/
 https://multisports-scoring.pages.dev/es/dardos/dardos-online/
+https://multisports-scoring.pages.dev/fr/guides/
+https://multisports-scoring.pages.dev/en/guides/
+https://multisports-scoring.pages.dev/fr/guides/rules/
+https://multisports-scoring.pages.dev/en/guides/rules/
+https://multisports-scoring.pages.dev/fr/guides/academy/
+https://multisports-scoring.pages.dev/en/guides/academy/
+https://multisports-scoring.pages.dev/fr/guides/statistics/
+https://multisports-scoring.pages.dev/en/guides/statistics/
+https://multisports-scoring.pages.dev/fr/guides/competitions/
+https://multisports-scoring.pages.dev/en/guides/competitions/

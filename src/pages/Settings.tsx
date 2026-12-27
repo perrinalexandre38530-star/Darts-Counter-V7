@@ -70,6 +70,7 @@ import { simulateDevMatchesAllGames } from "../lib/devMatchSimulator";
 import { injectDevX01ReferenceMatch } from "../lib/devInjectX01TestMatch";
 import { useSport } from "../contexts/SportContext";
 // MONETIZATION_V1
+import X01CampaignSettings from "../components/settings/X01CampaignSettings";
 import MonetizationSettingsPanel from "../monetization/MonetizationSettingsPanel";
 import AwenaSettingsSection from "../awena/components/AwenaSettingsSection";
 import AudioSettingsPanel from "../components/settings/AudioSettingsPanel";
@@ -6635,6 +6636,12 @@ export function Settings({ go, params }: Props) {
               onClick={() => { setShopInitialTab("premium"); setShopFocusPackId(null); setTab("shop"); }}
             />
             <SettingsMenuCard
+              title={L("GUIDES MSS", "MSS GUIDES", "GUÍAS MSS")}
+              subtitle={L("Règles, entraînement et statistiques : documentation publique.", "Rules, practice and statistics: public documentation.", "Reglas, entrenamiento y estadísticas: documentación pública.")}
+              theme={theme}
+              onClick={() => window.open(`https://multisports-scoring.pages.dev/${L("fr", "en", "en")}/guides/`, "_blank", "noopener,noreferrer")}
+            />
+            <SettingsMenuCard
               title={L("CONFIDENTIALITÉ & DONNÉES", "PRIVACY & DATA", "PRIVACIDAD Y DATOS")}
               subtitle={L("Politique de confidentialité, droits, contact et suppression du compte.", "Privacy policy, rights, contact and account deletion.", "Política de privacidad, derechos, contacto y eliminación de la cuenta.")}
               theme={theme}
@@ -6656,7 +6663,7 @@ export function Settings({ go, params }: Props) {
         {tab === "sync" && <UniversalSyncCenter theme={theme} />}
         {tab === "account" && <AccountPages go={go} onFullReset={handleFullReset} page={accountPage} setPage={setAccountPage} />}
 
-        {tab === "advertising" && <MonetizationSettingsPanel mode="advertising" />}
+        {tab === "advertising" && <><MonetizationSettingsPanel mode="advertising" /><X01CampaignSettings /></>}
 
         {tab === "shop" && <MonetizationSettingsPanel mode="shop" initialShopTab={shopInitialTab} focusPackId={shopFocusPackId} />}
 
