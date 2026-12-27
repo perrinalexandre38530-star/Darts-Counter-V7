@@ -32,7 +32,12 @@ const long={...rec,summary:{...rec.summary,game:{...rec.summary.game,setsToWin:5
 const lt=read(long,ids,[],isX01Finishable);assert.equal(lt.complete,true);assert.equal(lt.legs,13);assert.deepEqual(ids.map(id=>lt.players[id].wonLegs),[7,6]);assert.deepEqual(ids.map(id=>lt.players[id].wonSets),[3,2]);assert.equal(a.archivedMatchLegTotal(long,'a',ids,[]),undefined);assert.equal(a.archivedMatchLegTotal({...long,summary:{...long.summary,legsWonTotal:{a:7,b:6}}},'a',ids,[]),7);
 assert.equal(a.buildLegBreakdown(long,players,a.buildVisitHistory(long,players,null)).length,13);
 const invalid=structuredClone(rec);invalid.summary.visitHistory[3].scoreBefore=50;assert.equal(read(invalid,ids,[],isX01Finishable).complete,false);const bad=a.buildLegBreakdown(invalid,players,a.buildVisitHistory(invalid,players,null));assert.equal(bad[0].metrics.a.remaining,undefined);assert.ok(Number.isNaN(bad[0].metrics.a.points));
-const scoreOnly=structuredClone(rec);scoreOnly.summary.visitHistory.forEach(v=>{v.source='visit_score';v.dartsCount=3;});const st=read(scoreOnly,ids,[],isX01Finishable);assert.equal(st.complete,true);assert.equal(st.players.a.core.darts,27);assert.equal(st.players.a.core.singles,undefined);assert.equal(st.players.a.bestWinningDarts,undefined);
+const scoreOnly=structuredClone(rec);scoreOnly.summary.visitHistory.forEach(v=>{v.source='visit_score';v.dartsCount=3;});const st=read(scoreOnly,ids,[],isX01Finishable);assert.equal(st.complete,true);assert.equal(st.players.a.core.darts,27);assert.equal(st.players.a.core.singles,undefined);assert.equal(st.players.a.bestWinningDarts,9);
 const m=a.emptyMetrics(players[0]);m.singles=99;m.coPct=100;a.applyVerifiedX01Core(m,st.players.a.core,true);assert.equal(m.singles,undefined);assert.equal(m.points,1404);assert.equal(m.avg3,1404/27*3);
 const compact={...rec,summary:{game:rec.summary.game,detailedByPlayer:{a:{scorePerVisit:[100,100,100]}}}};assert.equal(read(compact,ids).complete,false);
 compile(page,file);console.log('PASS actual history adapter: independent leg scores 0/106, 99/0, 0/55; totals 2/1 and 7/6 over five sets; weighted AVG; known zero; score-only; invalid archive; no mutation.');
+
+// Explicit counts without impacts certify volume, never segment totals.
+const countOnly=structuredClone(rec);countOnly.summary.visitHistory.forEach(v=>{v.dartsCount=v.darts.length;delete v.darts;});
+const ct=read(countOnly,ids,[],isX01Finishable);assert.equal(ct.complete,true);assert.equal(ct.players.a.core.darts,27);assert.equal(ct.players.a.core.singles,undefined);assert.equal(ct.players.a.core.byNumber,undefined);assert.equal(ct.players.a.bestWinningDarts,9);
+console.log('PASS explicit counts without impact fabrication');

@@ -3,7 +3,7 @@ import { scoreDartV3, isFinishingDartValidV3, creditedX01Dart, hasX01EntryGate, 
 
 export type StatsDart = { segment: number; multiplier: 0|1|2|3 };
 export type StatsVisit = { id: number; playerId: string; sideId: string; before: number; after: number; score: number; bust: boolean; finish: boolean; darts: StatsDart[]; scoreOnly: boolean; enteredScore?: number | "BUST"; timestamp?: number; rawIndices?: number[]; doubleIntent?: (boolean | undefined)[]; syntheticDartIndices?: number[]; creditedPoints?: number[] };
-export type StatsLeg = { key: string; set: number; leg: number; visits: StatsVisit[]; remaining: Record<string, number>; current: boolean };
+export type StatsLeg = { key: string; set: number; leg: number; visits: StatsVisit[]; remaining: Record<string, number>; current: boolean; timedWinnerSideId?: string };
 export type StatsSide = { id: string; name: string; members: string[] };
 /** Older restricted-entry matches cannot be certified retroactively. */
 export function supportsX01ProEntry(mode: unknown, version?: unknown): boolean { return mode === 'single' || mode === 'simple' || (version === 1 && (mode === 'double' || mode === 'master')); }
@@ -84,7 +84,14 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     for (const member of side.members) {const remaining=state.scores?.[member];if (!Number.isFinite(remaining)||remaining!==expected) incomplete=true;}
   }
   const legs=[...map.values()].sort((a,b)=>a.set-b.set||a.leg-b.leg);
-  if (state.status === 'match_end' && !current.visits.some(v=>v.finish)) incomplete=true;
+  const timer = state.timerResult;
+  const event = state.timerEvent;
+  if (state.status === 'match_end' && event && timer && (timer.reason === 'timer' || timer.reason === 'timer_bull') && event.beforeStatus === 'playing') {
+    const timedLeg = ensure(event.currentSet, event.currentLeg);
+    const side = sides.find(s => s.id === `${config.gameMode === 'teams' ? 'team' : 'player'}:${timer.winnerSideId}`);
+    if (side && !timedLeg.visits.some(v=>v.finish)) timedLeg.timedWinnerSideId = side.id;
+  }
+  if (state.status === 'match_end' && !current.visits.some(v=>v.finish) && !current.timedWinnerSideId && timer?.reason !== 'timer_draw') incomplete=true;
   if (pending && (state.status !== 'playing' || pending.leg !== current)) incomplete=true;
   if (legs.some((l,i)=>i===0 ? l.set!==1||l.leg!==1 : l.set===legs[i-1].set ? l.leg!==legs[i-1].leg+1 : l.set!==legs[i-1].set+1||l.leg!==1) || legs.some(l=>!l.current&&!l.visits.some(v=>v.finish))) incomplete=true;
   return {sides,legs,incomplete,unsupportedEntry};
@@ -168,9 +175,9 @@ export function filterFloatingLog(legs:StatsLeg[],legKey:string|null,player:stri
   return reverse?result.reverse():result;
 }
 export function summarizeLegPerformance(legs:StatsLeg[],sideId:string) {
-  const wins=legs.filter(l=>l.visits.find(v=>v.finish)?.sideId===sideId);
+  const wins=legs.filter(l=>(l.visits.find(v=>v.finish)?.sideId ?? l.timedWinnerSideId)===sideId);
   const counts=wins.map(l=>l.visits.filter(v=>v.sideId===sideId).reduce((n,v)=>n+v.darts.length,0));
-  const played=legs.filter(l=>l.visits.some(v=>v.finish)&&l.visits.some(v=>v.sideId===sideId)).length;
+  const played=legs.filter(l=>(l.visits.some(v=>v.finish)||!!l.timedWinnerSideId)&&(l.visits.some(v=>v.sideId===sideId)||l.timedWinnerSideId===sideId)).length;
   return {wins:wins.length,played,winRate:played?100*wins.length/played:null,avgDarts:counts.length?counts.reduce((a,b)=>a+b,0)/counts.length:null,bestDarts:counts.length?Math.min(...counts):null,estimated:wins.some(l=>l.visits.some(v=>v.sideId===sideId&&isEstimatedX01Visit(v)))};
 }
 

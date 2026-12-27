@@ -108,7 +108,7 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
     const validCount=count!==undefined&&count<=3&&(!explicit||!darts.length||explicit===darts.length);
     // Score-only regular three-dart visits can establish opening totals; a short/bust/finish visit cannot establish exact dart records.
     const knownImpacts=darts.every(d=>{const seg=integer(d?.segment??d?.v),mult=integer(d?.multiplier??d?.mult??d?.m);return seg!==undefined&&mult!==undefined&&((seg<=20&&mult<=3)||(seg===25&&mult>=1&&mult<=2));});
-    const exact=!!(validCount&&!isScoreOnly&&!hasSynthetic&&(darts.length===count||!!explicit)&&knownImpacts&&!darts.some(d=>d?.source==='estimated'));
+    const exact=!!(validCount&&!isScoreOnly&&!hasSynthetic&&darts.length===count&&knownImpacts&&!darts.some(d=>d?.source==='estimated'));
     const openingEstimated=!exact;
     const openingCount=validCount&&(exact||(!bust&&!finish&&count===3&&isScoreOnly&&!hasSynthetic))?count:undefined;
     // Only split a visit when each dart's credited points can be verified.
