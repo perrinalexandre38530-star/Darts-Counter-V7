@@ -17,6 +17,16 @@ type GuidanceMeta = { verb: string; fallback: string };
 // the engine target/state so the spoken hint follows the real rules instead of
 // being a generic "aim at the target" sentence.
 export const WAVE61_GUIDANCE: Record<string, GuidanceMeta> = {
+  mexicain: { verb: "Survis à la manche", fallback: "Vise les impacts autorisés par le contrat ; évite le plus petit score." },
+  black_vs_white: { verb: "Suis ta couleur", fallback: "Privilégie les simples de ta piste et respecte les bonus ou pénalités configurés." },
+  three_colors: { verb: "Varie les couleurs", fallback: "Cherche trois couleurs différentes dans la même volée." },
+  la_suite: { verb: "Compose la suite", fallback: "Vise trois nombres consécutifs dans l’ordre demandé." },
+  color_call: { verb: "Suis la couleur appelée", fallback: "Chaque impact de la couleur demandée rapporte sa valeur." },
+  bim_bam_boum: { verb: "Construis le combo", fallback: "Respecte le contrat BIM, BAM puis BOUM de la variante." },
+  saute_moutons: { verb: "Avance vers l’arrivée", fallback: "Les doubles et triples avancent davantage ; les Bulls donnent un grand bond." },
+  troupeau_en_danger: { verb: "Protège le troupeau", fallback: "Construis la défense de la volée ; utilise les Bulls pour protéger le troupeau." },
+  une_ptite_raclette: { verb: "Prépare les portions", fallback: "Assemble les ingrédients demandés et utilise les Bulls pour le bonus de chaleur." },
+
   tug_rush: { verb: "Tire la corde", fallback: "Cherche le secteur actif ; doubles et triples donnent plus de traction." },
   demineur: { verb: "Sécurise la grille", fallback: "Lis les chiffres déjà révélés et garde le BULL pour scanner sans prendre de risque." },
   heist_180: { verb: "Fais avancer le casse", fallback: "Valide la phase courante et utilise les BULLS pour calmer la chaleur." },

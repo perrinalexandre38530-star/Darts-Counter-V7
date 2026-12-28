@@ -3988,24 +3988,31 @@ export default function HistoryPage({
   go,
   showTopTicker = true,
   sportOverride,
+  initialFilter,
+  returnSection,
 }: {
   store: Store;
   go: (to: string, params?: any) => void;
   showTopTicker?: boolean;
   sportOverride?: SportId;
+  initialFilter?: unknown;
+  returnSection?: unknown;
 }) {
   const { theme } = useTheme();
   const { t, lang } = useLang();
   const { sport: contextSport } = useSport();
   const sport = sportOverride ?? contextSport;
+  const bowlingOnly = sport === "bowling";
   const S = useMemo(() => makeStyles(theme), [theme]);
 
   const [tab, setTab] = useState<"all" | "done" | "running" | "inbox" | "quick" | "competitions">(() => {
+    if (bowlingOnly) return initialFilter === "running" || initialFilter === "done" ? initialFilter : "all";
     try { return sessionStorage.getItem("mss:history:open-quick") === "1" ? "quick" : "all"; } catch { return "all"; }
   });
   useEffect(() => {
     try { sessionStorage.removeItem("mss:history:open-quick"); } catch {}
   }, []);
+  useEffect(() => { if (bowlingOnly) setTab(initialFilter === "running" || initialFilter === "done" ? initialFilter : "all"); }, [bowlingOnly, initialFilter]);
   const [isNarrow, setIsNarrow] = useState(() => (typeof window !== "undefined" ? window.innerWidth < 360 : false));
   useEffect(() => {
     const onR = () => setIsNarrow(window.innerWidth < 360);
@@ -4207,7 +4214,8 @@ export default function HistoryPage({
     setInboxLoading(true);
     try {
       // La liste locale doit toujours s'afficher, même si le serveur/cloud est indisponible.
-      setInboxLocal(inboxListLocal());
+      setInboxLocal(inboxListLocal().filter(item=>!bowlingOnly || isTenpinRecord(item.packet)));
+      if (bowlingOnly) { setInboxCloud([]); return; }
       try {
         const cloud = await listInboxCloud("pending");
         setInboxCloud(cloud.ok ? cloud.rows : []);
@@ -4417,7 +4425,7 @@ export default function HistoryPage({
   useEffect(() => {
     // refresh inbox quand on l'ouvre
     if (tab === "inbox") loadInbox();
-  }, [tab]);
+  }, [tab,bowlingOnly]);
 
   useEffect(() => {
     if (tab === "inbox") setFilterOpen(false);
@@ -4582,6 +4590,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
         return;
       }
 
+      if (bowlingOnly && !isTenpinRecord(json)) { window.alert(lang==="fr"?"Ce fichier ne contient pas une partie Bowling Ten-pin.":"This file is not a Bowling Ten-pin match."); return; }
       inboxAddLocal(json as MatchSharePacketV1);
 
       const importedMatchId = String((json as any)?.matchId || "").trim();
@@ -4594,7 +4603,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
         throw new Error("le fichier a été lu mais la carte Reçues n'a pas pu être conservée sur cet appareil");
       }
 
-      setInboxLocal(localAfterImport);
+      setInboxLocal(localAfterImport.filter(item=>!bowlingOnly || isTenpinRecord(item.packet)));
       setFilterOpen(false);
       setTab("inbox");
       await loadInbox();
@@ -4656,7 +4665,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
       }
 
       inboxRemoveLocal(item.id);
-      setInboxLocal(inboxListLocal());
+      setInboxLocal(inboxListLocal().filter(item=>!bowlingOnly || isTenpinRecord(item.packet)));
       setGameFilter("all");
       setPlayerFilter("all");
       setSub(inRange(historyPlayedAt(listed) || packetTs, "archives") ? "archives" : "all");
@@ -4670,7 +4679,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
 
   async function refuseLocal(item: InboxItemLocal) {
     inboxRemoveLocal(item.id);
-    setInboxLocal(inboxListLocal());
+    setInboxLocal(inboxListLocal().filter(item=>!bowlingOnly || isTenpinRecord(item.packet)));
   }
 
   async function acceptCloud(row: InboxRowCloud) {
@@ -5400,7 +5409,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
   const [competitionSelection,setCompetitionSelection]=useState("");
   const [competitionSources,setCompetitionSources]=useState<{tournaments:any[],fixtures:Record<string,any[]>}>({tournaments:[],fixtures:{}});
   useEffect(()=>{let active=true;void (async()=>{const tournaments=await listTournamentsLocalAsync();const fixtures=Object.fromEntries(await Promise.all(tournaments.map(async t=>[String(t.id),await listMatchesForTournamentLocalAsync(String(t.id))])));if(active)setCompetitionSources({tournaments,fixtures});})().catch(console.warn);return()=>{active=false;};},[items]);
-  const rawAllItems = useMemo(() => dedupe(items).filter((e) => !isNonPlayedCompetitionHistory(e) && (!isChallengeHistoryEntry(e) || challengeHistoryHasStarted(e))), [items]);
+  const rawAllItems = useMemo(() => dedupe(items).filter((e) => (!bowlingOnly || isTenpinRecord(e)) && !isNonPlayedCompetitionHistory(e) && (!isChallengeHistoryEntry(e) || challengeHistoryHasStarted(e))), [items,bowlingOnly]);
   const competitionGroups=useMemo(()=>buildCompetitionHistoryGroups(competitionSources.tournaments,competitionSources.fixtures,rawAllItems),[competitionSources,rawAllItems]);
   const competitionIds=useMemo(()=>new Set(competitionGroups.flatMap(g=>[...g.historyIds])),[competitionGroups]);
   const competitionItems=useMemo(()=>rawAllItems.filter(e=>competitionSelection ? competitionGroups.find(g=>g.id===competitionSelection)?.historyIds.has(String(e.id)) : competitionIds.has(String(e.id))),[rawAllItems,competitionGroups,competitionSelection,competitionIds]);
@@ -6448,7 +6457,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
     <div className="mss-history-page" style={S.page}>
       {showTopTicker ? (
         <PageHeader
-          left={sportOverride==="bowling"?<BackDot onClick={()=>go("stats",{precisionSport:"bowling"})}/>:undefined}
+          left={bowlingOnly?<BackDot onClick={()=>returnSection==="home"?go("home",{precisionSport:"bowling"}):returnSection==="games"||returnSection==="favorites"?go("games",{precisionSport:"bowling",precisionSection:returnSection}):go("stats",{precisionSport:"bowling"})}/>:undefined}
           tickerSrc={historyTickerSrc}
           tickerAlt={lang === "fr" ? "Historique" : "History"}
           tickerHeight={92}
@@ -6468,8 +6477,8 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
           ["running", "En cours", "En cours", kpiCounts.running, theme.danger],
           ["quick", "Rapides", "Parties rapides", kpiCounts.quick, "#52f5b2"],
           ["competitions", "Compét.", "Compétitions", kpiCounts.competitions, "#e887b7"],
-          ["inbox", "Reçues", "Parties reçues (hors filtres)", inboxCount, theme.primary],
-        ] as const).map(([key, label, title, count, color]) => (
+          ["inbox", bowlingOnly?"Importées":"Reçues", bowlingOnly?"Parties Bowling importées localement":"Parties reçues (hors filtres)", inboxCount, theme.primary],
+        ] as const).filter(([key])=>!bowlingOnly || key!=="competitions").map(([key, label, title, count, color]) => (
           <button key={key} type="button" className="mss-history-kpi" aria-pressed={tab === key} title={title}
             aria-label={`${title} : ${count}`} style={{ "--mss-kpi-color": color } as React.CSSProperties}
             onClick={() => { if (key === "competitions") setCompetitionSelection(""); setTab(key); }}>
@@ -6941,7 +6950,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                   </div>
                   <button type="button" className="mss-history-more-action" aria-expanded={expandedHistoryTools} onClick={() => setExpandedHistoryTools(v => !v)}>{lang === "fr" ? "Autres actions" : "More actions"} {expandedHistoryTools ? "⌃" : "⌄"}</button>
                   {expandedHistoryTools ? <>
-                  <div style={{ display: "grid", gridTemplateColumns: `repeat(${canPreview ? 3 : 2}, minmax(0,1fr))`, gap: 7, width: "100%", minWidth: 0 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: `repeat(${(canPreview ? 3 : 2) - (bowlingOnly ? 1 : 0)}, minmax(0,1fr))`, gap: 7, width: "100%", minWidth: 0 }}>
                     {canPreview ? (
                       <button type="button" style={{ ...(S.iconBtn as React.CSSProperties), width: "100%" }} onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); void goResume(e, true); }} title="Aperçu sans reprendre">
                         <Icon.Eye />
@@ -6950,9 +6959,9 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                     <button type="button" style={{ ...(S.iconBtn as React.CSSProperties), width: "100%" }} onClick={(event) => { event.stopPropagation(); void handleExportMatchFile(e); }} title="Enregistrer le fichier dans Téléchargements">
                       <Icon.Export />
                     </button>
-                    <button type="button" style={{ ...(S.iconBtn as React.CSSProperties), width: "100%" }} onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); void handleSendToFriend(e); }} title="Envoyer directement à un ami">
+                    {!bowlingOnly&&<button type="button" style={{ ...(S.iconBtn as React.CSSProperties), width: "100%" }} onClick={(event) => { event.stopPropagation(); setExpandedHistoryKey(null); void handleSendToFriend(e); }} title="Envoyer directement à un ami">
                       <Icon.Send />
-                    </button>
+                    </button>}
                   </div>
                   {!inProg && (
                     <div style={{ width: '100%', marginTop: 6, padding: '8px 8px 6px', borderRadius: 12,
@@ -7087,7 +7096,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
           setCapitalHistoryDetail(null);
           if (entry) void handleHistoryCardReport(entry, format);
         }} />
-      {friendShareEntry ? (
+      {!bowlingOnly&&friendShareEntry ? (
         <div
           role="dialog"
           aria-modal="true"

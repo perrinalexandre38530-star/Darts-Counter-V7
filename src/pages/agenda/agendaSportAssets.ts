@@ -1,3 +1,6 @@
+import calendarIconTossit from "../../assets/agenda/icons/agenda-icon-tossit.webp";
+import calendarIconAxeThrowing from "../../assets/agenda/icons/agenda-icon-axethrowing.webp";
+import calendarIconBowling from "../../assets/agenda/icons/agenda-icon-bowling.webp";
 import type { AppSportId } from "../../config/sportCatalog";
 
 import logoBowling from "../../assets/games/logo-bowling.webp";
@@ -75,9 +78,9 @@ import bannerTennis from "../../assets/agenda/agenda-tennis.webp";
 import bannerVolley from "../../assets/agenda/agenda-volley.webp";
 
 export const AGENDA_SPORT_ASSETS: Record<AppSportId, { logo: string; banner: string; calendarIcon: string }> = {
-  bowling: { calendarIcon: logoBowling, logo: logoBowling, banner: bannerBowling },
-  axethrowing: { calendarIcon: logoAxeThrowing, logo: logoAxeThrowing, banner: bannerAxe },
-  tossit: { calendarIcon: logoTossit, logo: logoTossit, banner: logoTossit },
+  bowling: { calendarIcon: calendarIconBowling, logo: logoBowling, banner: bannerBowling },
+  axethrowing: { calendarIcon: calendarIconAxeThrowing, logo: logoAxeThrowing, banner: bannerAxe },
+  tossit: { calendarIcon: calendarIconTossit, logo: logoTossit, banner: logoTossit },
   fit: { calendarIcon: calendarIconFit, logo: logoFit, banner: bannerFit },
   running: { calendarIcon: calendarIconRunning, logo: logoRunning, banner: bannerRunning },
   darts: { calendarIcon: calendarIconDarts, logo: logoDarts, banner: bannerDarts },

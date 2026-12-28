@@ -1,6 +1,8 @@
 import React from "react";
 import GameplayLayout from "../../components/gameplay/GameplayLayout";
 import { BottomNavIcon } from "../../components/BottomNav";
+import { TenpinFullModal,TenpinAction,TenpinIcon } from "./TenpinPremiumUI";
+import { createTenpinRematch } from "./bowlingPremiumStats";
 import RulesModal from "../../components/RulesModal";
 import { useLang } from "../../contexts/LangContext";
 import { useTheme } from "../../contexts/ThemeContext";
@@ -26,36 +28,16 @@ export default function BowlingTenpinPlay({store,go,params,onFinish}:{store?:Sto
   const [panel,setPanel]=React.useState<TenpinPanel|null>(null);
   const panelTrigger=React.useRef<HTMLButtonElement|null>(null);
   const closePanel=React.useCallback(()=>{setPanel(null);requestAnimationFrame(()=>panelTrigger.current?.focus());},[]);
-  React.useEffect(()=>{
-    if(!panel)return;
-    const dialog=document.querySelector<HTMLElement>(".tenpin-modal-content")?.closest<HTMLElement>(".card");
-    dialog?.setAttribute("role","dialog");
-    dialog?.setAttribute("aria-modal","true");
-    dialog?.setAttribute("aria-label",dialog.querySelector("h2")?.textContent||"Bowling");
-    const focusables=()=>Array.from(dialog?.querySelectorAll<HTMLElement>("button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),[tabindex='0']")??[]);
-    focusables()[0]?.focus();
-    const keyboard=(event:KeyboardEvent)=>{
-      if(event.key==="Escape"){event.preventDefault();closePanel();}
-      if(event.key==="Tab"){
-        const nodes=focusables(),first=nodes[0],last=nodes[nodes.length-1];
-        if(!first)return;
-        if(!dialog?.contains(document.activeElement)||(event.shiftKey&&document.activeElement===first)||(!event.shiftKey&&document.activeElement===last)){
-          event.preventDefault();(event.shiftKey?last:first).focus();
-        }
-      }
-    };
-    document.addEventListener("keydown",keyboard,true);
-    return()=>document.removeEventListener("keydown",keyboard,true);
-  },[panel,closePanel]);
   const lock=React.useRef(false),scope=React.useRef(getStorageUser());
   const alive=React.useRef(true);
   const persisted=React.useRef<BowlingMatch|null>(null);
+  const pendingRematch=React.useRef<BowlingHistoryGame|null>(null);
   const id=String(params?.resumeId??params?.matchId??"");
   const history=()=>go("bowling_tenpin_history",{precisionSport:"bowling"});
   const draft=!!game&&!!persisted.current&&JSON.stringify(game.session.match.events)!==JSON.stringify(persisted.current.events);
   const exit=()=>{if(lock.current)return;if(draft&&!window.confirm(fr?"Frame non terminée : les lancers de cette frame seront perdus. Quitter ?":"Incomplete frame: its rolls will be lost. Leave?"))return;history();};
   React.useEffect(()=>{if(!draft)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[draft]);
-  React.useEffect(()=>{alive.current=true;let cancelled=false;setGame(null);setPanel(null);setSaved(false);setBlocked(false);setError("");scope.current=getStorageUser();persisted.current=null;
+  React.useEffect(()=>{alive.current=true;let cancelled=false;setGame(null);setPanel(null);setSaved(false);setBlocked(false);setError("");scope.current=getStorageUser();persisted.current=null;pendingRematch.current=null;
     void (async()=>{try{if(!id)throw new Error("Missing match ID");const row=await History.get(id);if(cancelled)return;if(getStorageUser()!==scope.current||!row)throw new Error("Unavailable match");const restored=restoreTenpinRecord(row);persisted.current=restored.session.match;setGame(restored);setSaved(row.status==="finished");}
       catch{if(!cancelled)setError(fr?"Partie introuvable ou sauvegarde invalide. Aucun nouveau match créé.":"Missing or invalid saved game. No replacement game created.");}})();
     return()=>{cancelled=true;alive.current=false;};},[id,reload]);
@@ -93,10 +75,24 @@ export default function BowlingTenpinPlay({store,go,params,onFinish}:{store?:Sto
     try{await finalize(game);}catch{if(alive.current)setError(fr?"Résultat non confirmé. Réessaie l’enregistrement.":"Result not confirmed. Retry saving.");}
     finally{lock.current=false;if(alive.current)setBusy(false);}
   }
+  async function replay(){
+    if(!game||!saved||!view?.finished||lock.current)return;
+    lock.current=true;setBusy(true);setError("");
+    try{
+      if(getStorageUser()!==scope.current)throw new Error("ACCOUNT_CHANGED");
+      const next=pendingRematch.current??createTenpinRematch(game);
+      pendingRematch.current=next;
+      await saveTenpinCheckpoint(next,scope.current);
+      if(!alive.current||getStorageUser()!==scope.current)return;
+      pendingRematch.current=null;
+      go("bowling_tenpin_play",{precisionSport:"bowling",resumeId:next.id});
+    }catch{if(alive.current)setError(fr?"Revanche non confirmée. Réessaie.":"Rematch not confirmed. Try again.");}
+    finally{lock.current=false;if(alive.current)setBusy(false);}
+  }
   if(!game||!view)return <div className="tenpin-report"><p role={error?"alert":"status"}>{error||(fr?"Chargement de la partie…":"Loading match…")}</p><button onClick={history}>{fr?"Retour historique":"Back to history"}</button></div>;
   if(view.finished)return <BowlingTenpinReport game={game} store={store} onBack={exit} saving={busy} error={error} actions={<>
-    {!saved&&<button disabled={busy} onClick={()=>void retryFinal()}>{fr?"Enregistrer le résultat":"Save result"}</button>}
-    {saved&&<><span role="status">{fr?"✓ Partie enregistrée":"✓ Match saved"}</span><button onClick={history}>{fr?"Historique":"History"}</button><button onClick={()=>go("games",{precisionSport:"bowling",precisionSection:game.arcade?"arcade":"quick"})}>{fr?"Nouvelle partie":"New game"}</button></>}
+    {!saved&&<TenpinAction icon="saved" disabled={busy} onClick={()=>void retryFinal()} label={fr?"Enregistrer":"Save result"}/>}
+    {saved&&<><span className="tenpin-saved-status" role="status"><TenpinIcon name="saved" size={16}/>{fr?"Partie enregistrée":"Match saved"}</span><TenpinAction icon="history" label={fr?"Historique":"History"} onClick={history} disabled={busy}/><TenpinAction icon="replay" label={fr?"Rejouer":"Replay"} onClick={()=>void replay()} disabled={busy}/><TenpinAction icon="new" label={fr?"Nouvelle partie":"New game"} onClick={()=>go("games",{precisionSport:"bowling",precisionSection:game.arcade?"arcade":"quick"})} disabled={busy}/></>}
   </>}/>;
   const turn=view.turn!,ticker=fr?tickerFr:tickerEn;
   const panels:readonly {id:TenpinPanel;label:string}[]=[
@@ -124,9 +120,9 @@ export default function BowlingTenpinPlay({store,go,params,onFinish}:{store?:Sto
       {blocked&&<button disabled={busy} onClick={()=>setReload(n=>n+1)}>{fr?"Recharger la sauvegarde":"Reload checkpoint"}</button>}
       {error?<small role="alert">{error}</small>:<small role="status">{busy?(fr?"Sauvegarde…":"Saving…"):draft?(fr?"Frame en cours · sauvegarde à la fin de la frame":"Frame in progress · saves when complete"):(fr?"✓ Frame sauvegardée":"✓ Frame saved")}</small>}
       </section>}/>
-    <RulesModal open={panel!==null} onClose={closePanel} fixedHeader title={panel?panels.find(p=>p.id===panel)?.label:""}>
-      {panel&&<TenpinPanelBody panel={panel} gameId={game.id} session={game.session} view={view} store={store}/>}
-    </RulesModal>
+    {panel&&<TenpinFullModal title={panels.find(p=>p.id===panel)?.label??""} onClose={closePanel}>
+      <TenpinPanelBody panel={panel} gameId={game.id} session={game.session} view={view} store={store}/>
+    </TenpinFullModal>}
     <RulesModal open={rules} onClose={()=>setRules(false)} title="TEN-PIN"><p>{fr?"10 frames. Strike : 10 + les 2 lancers suivants. Spare : 10 + le lancer suivant. La dixième frame attribue les boules bonus. FAUTE : lancer compté, aucune quille créditée.":"10 frames. Strike: 10 + next 2 rolls. Spare: 10 + next roll. Bonus rolls in frame ten. FOUL: roll counts, no credited pins."}</p></RulesModal>
   </main>;
 }

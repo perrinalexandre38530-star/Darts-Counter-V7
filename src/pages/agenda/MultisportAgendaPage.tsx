@@ -13,7 +13,7 @@ import { loadStore } from "../../lib/storage";
 import { listFriends, type OnlineFriendUser } from "../../lib/friendsApi";
 import { DARTS_GAMES, type DartsGameDef } from "../../games/dartsGameRegistry";
 import { filterDartsGamesForCurrentRuntime } from "../../config/androidStoreV1";
-import { appSportMeta, enabledAppSports, type AppSportId } from "../../config/sportCatalog";
+import { enabledAppSports, type AppSportId } from "../../config/sportCatalog";
 import { AGENDA_SPORT_ASSETS } from "./agendaSportAssets";
 import { agendaVisualFromFixture, agendaVisualFromEvent, agendaCountryFlag } from "./liveAgendaVisual";
 import { findAgendaConflictIds, parseLiveAgendaStart } from "./liveAgendaSchedule";
@@ -157,8 +157,8 @@ function mapLiveOverviewToAgenda(sportId: string, overview: SportLiveOverview): 
   });
 }
 
-function enabledAgendaSports() {
-  return enabledAppSports();
+function enabledAgendaSports(lang="en") {
+  return enabledAppSports().map(entry=>entry.id==="axethrowing"?{...entry,label:pickLegacyLocalizedText(lang,"LANCER DE HACHE","AXE THROWING","LANZAMIENTO DE HACHAS")}:entry);
 }
 
 function tickerForDartsMode(id: string) {
@@ -249,6 +249,7 @@ function normalizeOrganizationSportId(value: string): MultisportEventSport | nul
     padel: "padel", pickleball: "pickleball", rugby: "rugby", tennis: "tennis",
     volley: "volley", volleyball: "volley", archery: "archery", tiralarc: "archery",
     esports: "esports", esport: "esports",
+    bowling: "bowling", bolos: "bowling", axethrowing: "axethrowing", "axe-throwing": "axethrowing", lancerdehache: "axethrowing", lancerdehaches: "axethrowing",
   };
   const compact = raw.replace(/[^a-z0-9-]/g, "");
   return aliases[raw] || aliases[compact] || (enabledAppSports().some((entry) => entry.id === raw) ? raw as MultisportEventSport : null);
@@ -333,12 +334,12 @@ export default function MultisportAgendaPage({ go, params }: Props) {
   const [selectedEvent, setSelectedEvent] = React.useState<MultisportAgendaEvent | null>(null);
   React.useEffect(()=>{if(personalLiveActive&&identities.status!=="ready")setSelectedEvent(null);},[personalLiveActive,identities.status]);
   const availableSports = React.useMemo(() => {
-    const all = enabledAgendaSports();
+    const all = enabledAgendaSports(lang);
     if (!organizationAgenda?.sports?.length || organizationAgenda.sports.some((value) => String(value).toLowerCase() === "multisport")) return all;
     const allowed = new Set(organizationAgenda.sports.map(normalizeOrganizationSportId).filter(Boolean));
     const filtered = all.filter((entry) => allowed.has(entry.id));
     return filtered.length ? filtered : all;
-  }, [organizationAgenda?.sports]);
+  }, [organizationAgenda?.sports,lang]);
 
   const refresh = React.useCallback(() => {
     if (isOrganizationAgenda && organizationAgenda) {
@@ -942,7 +943,7 @@ function statusLabel(status: MultisportAgendaEvent["status"]) { if (status === "
 function CreateEventDialog({ accent, lang, initialDraft, onClose, onCreated, onCreate, sportsOverride }: { accent: string; lang: string; initialDraft?: AgendaCreateDraft | null; onClose: () => void; onCreated: () => void; onCreate?: (input: AgendaCreateInput) => Promise<void> | void; sportsOverride?: ReturnType<typeof enabledAgendaSports> }) {
   const t = (fr: string, en: string, es: string) => pickLegacyLocalizedText(lang, fr, en, es);
   const tomorrow = Date.now() + DAY;
-  const sports = sportsOverride?.length ? sportsOverride : enabledAgendaSports();
+  const sports = sportsOverride?.length ? sportsOverride : enabledAgendaSports(lang);
   const requestedSport = initialDraft?.sport;
   const firstSport = ((requestedSport && sports.some((row) => row.id === requestedSport)) ? requestedSport : (sports[0]?.id || "fit")) as MultisportEventSport;
   const [title, setTitle] = React.useState(String(initialDraft?.title || ""));

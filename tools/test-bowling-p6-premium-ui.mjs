@@ -23,7 +23,7 @@ const bonus=tenpinLog(t,getBowlingMatchView(t.match)).filter(x=>x.frame===10);as
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const play=read("src/pages/bowling/BowlingTenpinPlay.tsx"),report=read("src/pages/bowling/BowlingTenpinReport.tsx"),css=read("src/pages/bowling/bowlingTenpin.css");
 assert(play.includes("<GameplayLayout")&&play.includes("playersRowLeading={panelTools}"));
-assert(play.includes("<RulesModal open={panel!==null}")&&play.includes("<TenpinPanelBody"));
+assert(play.includes("<TenpinFullModal")&&play.includes("<TenpinPanelBody"));
 assert(play.includes("tenpin-keypad-special")&&play.includes("commit(0,true)")&&play.includes("commit(turn.maxPins)")&&play.includes("commit(10)"));
 assert(play.includes("saveTenpinCheckpoint(checkpoint,scope.current)")&&play.includes("planTenpinCheckpoint(match,persisted.current)")&&play.includes("onFinish(tenpinRecord(next,true))"));
 assert(report.includes("tenpin-avatar")&&report.includes("rankTenpin")&&report.includes("tenpinFrameLogs")&&report.includes("tenpinStats"));

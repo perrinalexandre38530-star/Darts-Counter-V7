@@ -1,0 +1,30 @@
+.bowling-sport-menu{width:100%;max-width:980px;margin:0 auto;box-sizing:border-box;min-width:0;display:flex;flex-direction:column;gap:12px;padding:8px 8px 12px}
+.bowling-sport-header{height:clamp(62px,13vw,106px);flex:none;position:relative;display:grid;place-items:center;overflow:hidden;isolation:isolate;border-radius:12px;background:linear-gradient(115deg,#0d1421,#10131f 70%,#090a12);border:1px solid #48d9ff55}
+.bowling-sport-header-logo{position:absolute;right:5%;top:50%;transform:translateY(-50%);height:90%;width:auto;object-fit:contain;opacity:.5;pointer-events:none}
+.bowling-sport-header-title{width:min(49%,300px);aspect-ratio:320/100;background-size:375% 230%;background-position:26.7% 47%;background-repeat:no-repeat;z-index:1;mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent)}
+.bowling-sport-header-back{position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:2}
+.bowling-menu-heading{text-align:center;color:var(--bowling-menu-accent);font-size:clamp(15px,3vw,22px);margin:0;font-weight:950;letter-spacing:.06em}
+.bowling-compact-home{min-height:0;min-width:0;height:calc(var(--msc-app-height,100dvh) - var(--msc-bottom-nav-space,88px) - 20px);gap:8px;overflow:auto;overscroll-behavior:contain}
+.bowling-home-profile{display:flex;align-items:center;gap:9px;padding:7px 10px;border:1px solid #48d9ff35;background:var(--bowling-menu-card,#111722);border-radius:16px;flex:none;min-width:0}
+.bowling-home-profile> :first-child{flex-shrink:0}
+.bowling-home-person{min-width:0;flex:1;display:grid;gap:4px}
+.bowling-home-person strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(12px,3.8vw,16px)}
+.bowling-home-person small,.bowling-home-kpi small{font-size:10px;opacity:.7}
+.bowling-home-kpi{display:grid;gap:3px;text-align:center;flex:none;min-width:36px}
+.bowling-home-kpi b{font-size:19px;color:var(--bowling-menu-accent);font-variant-numeric:tabular-nums}
+.bowling-home-ads{min-width:0;flex:none;display:grid;gap:4px}
+.bowling-home-ads:empty{display:none}
+.bowling-home-grid,.bowling-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;min-width:0}
+.bowling-home-grid{flex:1;grid-template-rows:repeat(3,minmax(55px,1fr));min-height:0}
+.bowling-home-shortcut{position:relative;min-width:0;min-height:55px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:1px solid color-mix(in srgb,var(--tile-accent) 46%,transparent);border-radius:15px;background:radial-gradient(ellipse at 50% 20%,color-mix(in srgb,var(--tile-accent) 15%,transparent),transparent 85%),var(--bowling-menu-card,#101622);color:inherit;cursor:pointer;padding:7px 3px;text-align:center}
+.bowling-home-icon{display:grid;place-items:center;color:var(--tile-accent);filter:drop-shadow(0 0 7px color-mix(in srgb,var(--tile-accent) 50%,transparent))}
+.bowling-home-shortcut strong{font-size:clamp(11px,3vw,15px);line-height:1.15;overflow-wrap:anywhere}
+.bowling-shortcut-count{position:absolute;right:7px;top:5px;color:var(--tile-accent);font-size:11px}
+.bowling-menu-feature{width:100%;min-width:0;display:block;padding:0;border:1px solid #48d9ff55;border-radius:15px;background:#0b0e16;overflow:hidden;cursor:pointer}
+.bowling-menu-feature img{display:block;width:100%;height:auto;object-fit:contain}
+.bowling-stats-menu-grid{display:grid;gap:10px;min-width:0}
+.bowling-favorite{display:grid;gap:10px}
+.bowling-menu-unavailable{display:grid;place-items:center;gap:12px;text-align:center;padding:24px;color:var(--bowling-menu-accent)}
+@media(orientation:landscape){.bowling-sport-menu{max-width:900px;gap:7px}.bowling-compact-home{height:calc(var(--msc-app-height,100dvh) - 12px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:auto auto 1fr;align-content:stretch;overflow:auto}.bowling-compact-home .bowling-sport-header{grid-column:1;grid-row:1;height:clamp(50px,16vh,90px)}.bowling-home-profile{grid-column:1;grid-row:2}.bowling-home-ads{grid-column:1;grid-row:3;align-self:start}.bowling-home-grid{grid-column:2;grid-row:1/4;grid-template-rows:repeat(3,minmax(50px,1fr));min-height:0}.bowling-home-shortcut{min-height:50px}.bowling-stats-menu-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.bowling-menu-feature img{max-height:24vh}.bowling-sport-header{height:clamp(50px,16vh,90px)}}
+@media(orientation:portrait) and (max-height:650px){.bowling-compact-home{gap:5px;padding:4px}.bowling-home-grid{gap:5px}.bowling-home-shortcut{gap:3px;padding:4px}.bowling-home-icon svg{width:23px;height:23px}.bowling-home-profile{padding:4px 7px}}
+.tenpin-report.bowling-stats-center .bowling-sport-header{width:100%;margin:0 auto}

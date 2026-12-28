@@ -19,7 +19,7 @@ for (const token of [
 ]) assert(play.includes(token), `Wave61 paysage: ${token} absent`);
 
 assert(play.includes('if (isLandscapeTablet) {'), 'Branche paysage tablette absente');
-assert(play.includes('return <div style={{ minHeight: "calc(var(--vh,1vh) * 100)"'), 'Branche portrait historique absente');
+assert( /return <div[^\n]*style=\{\{ minHeight: "calc\(var\(--vh,1vh\) \* 100\)"/.test(play), 'Branche portrait historique absente');
 assert(play.includes('overflow: "hidden", display: "grid"'), 'Grille paysage sans verrouillage du scroll global');
 assert(play.includes('overflowY: "auto"'), 'Scroll interne des zones paysage absent');
 

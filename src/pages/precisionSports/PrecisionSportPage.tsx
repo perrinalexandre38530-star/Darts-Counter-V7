@@ -21,6 +21,9 @@ import bEn from "../../assets/tickers/ticker_bowling_classic_en.webp";
 import aFr from "../../assets/tickers/ticker_axethrowing_sport_fr.webp";
 import aEn from "../../assets/tickers/ticker_axethrowing_sport_en.webp";
 import BowlingQuick from "../bowling/BowlingQuick";
+import { History } from "../../lib/history";
+import { getStorageUser } from "../../lib/storage";
+import { bowlingMenuData } from "../bowling/bowlingMenuData";
 import "./precisionSport.css";
 
 // Same menu ticker library as Games.tsx. Do not use DARTS-specific mode assets.
@@ -47,6 +50,14 @@ export default function PrecisionSportPage({sport,section,returnSection,store,go
   const [competitionView,setCompetitionView]=React.useState<"menu"|"create"|"resume"|"consult">("menu");
   React.useEffect(()=>{setNotice(null);setCompetitionView("menu");},[sport,section]);
   const activeProfile=store?.profiles?.find(p=>p.id===store?.activeProfileId)??store?.profiles?.[0]??null;
+  const storageScope=getStorageUser();
+  const [bowlingData,setBowlingData]=React.useState<ReturnType<typeof bowlingMenuData>|null>(null);
+  React.useEffect(()=>{
+    let alive=true; setBowlingData(null);
+    if(sport==="bowling" && (section==="home"||section==="favorites"))
+      void History.list().then(rows=>{if(alive&&getStorageUser()===storageScope)setBowlingData(bowlingMenuData(rows,activeProfile?.id));}).catch(()=>{});
+    return()=>{alive=false};
+  },[sport,section,activeProfile?.id,storageScope]);
   const pending=t("Ce module Bowling / Axe Throwing n’est pas encore disponible.","This Bowling / Axe Throwing module is not available yet.","Este módulo aún no está disponible.");
   const soon=t("Bientôt disponible","Coming soon","Próximamente");
   const labels={games:t("JEUX","GAMES","JUEGOS"),favorites:t("FAVORIS","FAVORITES","FAVORITOS"),all:t("TOUS LES JEUX","ALL GAMES","TODOS LOS JUEGOS"),training:t("TRAINING","TRAINING","ENTRENAMIENTO"),stats:t("STATISTIQUES","STATISTICS","ESTADÍSTICAS"),competitions:t("COMPÉTITIONS","COMPETITIONS","COMPETICIONES")};
@@ -57,7 +68,7 @@ export default function PrecisionSportPage({sport,section,returnSection,store,go
     else go("games",{precisionSport:sport,...(next==="games"?{}:{precisionSection:next}),...(["entry","quick","arcade"].includes(next)?{precisionReturn:section==="entry"||section==="quick"||section==="arcade"?origin:section}:{})});
   };
   const unavailable=(name:string)=>setNotice({title:name,body:pending});
-  const ticker=(id:string)=>asset(`menu_${id}_${french?"fr":"en"}`);
+  const ticker=(id:string)=>asset(`menu_${id}_${french?"fr":"en"}`)??asset(`menu_${id}_fr`);
   const heading=(name:string,src:string|undefined,back:()=>void,cls="msc-games-header")=><div className={`msc-landscape-header ${cls} mss-precision-reference-header`}>
     <div className="mss-precision-reference-back"><BackDot onClick={back}/></div>
     {src?<img src={src} alt={name} draggable={false}/>:<h1 style={{color:accent,textShadow:`0 0 12px ${accent}66`}}>{name}</h1>}
@@ -99,10 +110,10 @@ export default function PrecisionSportPage({sport,section,returnSection,store,go
       <div className="msc-landscape-page-shell msc-home-layout">
         <div className="msc-landscape-header msc-home-header"><SportHomeWelcomeHeader sport={sport} title={title+" SCORING"} welcome={t("Bienvenue","Welcome","Bienvenido")} accent={accent} borderSoft={theme.borderSoft}/></div>
         <section className="msc-landscape-primary msc-home-primary"><div className="msc-home-ad msc-home-ad--top"><InlineAdBanner placement="home" slotKey={`home-${sport}-top`} compact offset={0}/></div>
-          {activeProfile&&<div className="msc-home-profile-slot"><ActiveProfileCard profile={activeProfile} hideStarRing hideStatus suppressDefaultStatsSlides stats={{}} globalTitle={labels.stats} globalKpis={[{label:t("Parties","Games"),value:"—"},{label:t("Records","Records"),value:"—"}]}/></div>}
+          {activeProfile&&<div className="msc-home-profile-slot"><ActiveProfileCard profile={activeProfile} hideStarRing hideStatus suppressDefaultStatsSlides stats={{}} globalTitle={labels.stats} globalKpis={[{label:t("Parties","Games"),value:bowlingData?.games??"—"},{label:t("Records","Records"),value:bowlingData?.high??"—"}]}/></div>}
           {activeProfile&&<div className="msc-home-ad msc-home-ad--secondary"><InlineAdBanner placement="home_secondary" slotKey={`home-${sport}-player`} compact offset={2}/></div>}
         </section>
-        <aside className="msc-landscape-secondary msc-home-secondary mss-precision-reference-stack">{hubCard(labels.games,ticker("games"),TINT_CHALLENGE,t("Choisis un jeu.","Choose a game."),()=>nav("games"))}{ready&&feature()}{training()}{hubCard(labels.stats,asset("statistics_center_universal"),TINT_CLASSIC,t("Tes performances et ton historique.","Your performance and history."),()=>nav("stats"))}</aside>
+        <aside className="msc-landscape-secondary msc-home-secondary mss-precision-reference-stack">{hubCard(labels.games,ticker("games"),TINT_CHALLENGE,t("Choisis un jeu.","Choose a game."),()=>nav("games"))}{training()}{hubCard(labels.stats,menuAssets["../../assets/tickers/ticker_statistics_center_universal.webp"],TINT_CLASSIC,t("Tes performances et ton historique.","Your performance and history."),()=>nav("stats"))}</aside>
       </div>
     </div>;
   } else if(section==="games"){
@@ -122,9 +133,9 @@ export default function PrecisionSportPage({sport,section,returnSection,store,go
     const isFav=section==="favorites";
     content=<div className="msc-landscape-page-shell msc-games-layout mss-precision-reference" style={{background:theme.pageBackground||theme.bg,color:theme.text}}>
       {heading(isFav?labels.favorites:labels.all,ticker(isFav?"favorites":"all_games"),()=>nav("games"))}
-      <section className="msc-landscape-primary msc-games-primary mss-precision-reference-stack">{ad("games",section+"-under-header")}{ready&&<div className="msc-games-primary-quick">{feature()}</div>}{isFav&&ready&&hubCard(t("REPRENDRE","RESUME"),undefined,TINT_CLASSIC,t("Reprendre une partie enregistrée.","Resume a saved game."),()=>go("bowling_tenpin_history",{precisionSport:"bowling"}))}</section>
+      <section className="msc-landscape-primary msc-games-primary mss-precision-reference-stack">{ad("games",section+"-under-header")}{ready&&<div className="msc-games-primary-quick">{feature()}</div>}{isFav&&ready&&hubCard(t("REPRENDRE","RESUME"),undefined,TINT_CLASSIC,t("Reprendre une partie enregistrée.","Resume a saved game."),()=>go("bowling_tenpin_history",{precisionSport:"bowling",initialFilter:"running",returnSection:"favorites"}))}</section>
       <aside className="msc-landscape-secondary msc-games-secondary mss-precision-reference-stack">
-        {isFav?<>{[[t("FAVORI — CLASSIQUES","FAVORITE — CLASSICS"),TINT_CLASSIC],[t("FAVORI — TRAINING","FAVORITE — TRAINING"),TINT_TRAINING],[t("FAVORI — VARIANTES","FAVORITE — VARIANTS"),{border:"rgba(160,120,255,0.45)",bg:"linear-gradient(180deg,rgba(160,120,255,0.16),rgba(255,255,255,0.05))",title:"#C7A7FF",glow:"rgba(160,120,255,0.24)"}],[t("FAVORI — DÉFIS","FAVORITE — CHALLENGES"),TINT_CHALLENGE],[t("FAVORI — FUN","FAVORITE — FUN"),{border:"rgba(255,120,200,0.48)",bg:"linear-gradient(180deg,rgba(255,120,200,0.16),rgba(255,255,255,0.05))",title:"#FF9FDC",glow:"rgba(255,120,200,0.26)"}]].map(([label,tint])=><MssFavoriteCard key={String(label)} title={String(label)} label={t("AUCUN","NONE")} tint={tint as typeof TINT_CLASSIC} visuallyDisabled onClick={()=>unavailable(String(label))}/>)}{allGames()}</>:<><div className="mss-precision-group-label" style={{borderColor:theme.borderSoft,color:theme.textSoft}}>{t("CLASSIQUES","CLASSICS","CLÁSICOS")}</div>{cfg.modes.map(modeCard)}</>}
+        {isFav?<>{[[t("FAVORI — CLASSIQUES","FAVORITE — CLASSICS"),TINT_CLASSIC],[t("FAVORI — TRAINING","FAVORITE — TRAINING"),TINT_TRAINING],[t("FAVORI — VARIANTES","FAVORITE — VARIANTS"),{border:"rgba(160,120,255,0.45)",bg:"linear-gradient(180deg,rgba(160,120,255,0.16),rgba(255,255,255,0.05))",title:"#C7A7FF",glow:"rgba(160,120,255,0.24)"}],[t("FAVORI — DÉFIS","FAVORITE — CHALLENGES"),TINT_CHALLENGE],[t("FAVORI — FUN","FAVORITE — FUN"),{border:"rgba(255,120,200,0.48)",bg:"linear-gradient(180deg,rgba(255,120,200,0.16),rgba(255,255,255,0.05))",title:"#FF9FDC",glow:"rgba(255,120,200,0.26)"}]].map(([label,tint])=><MssFavoriteCard key={String(label)} title={String(label)} label={ready&&label===t("FAVORI — CLASSIQUES","FAVORITE — CLASSICS")&&bowlingData?.games?"TEN-PIN":t("AUCUN","NONE")} tint={tint as typeof TINT_CLASSIC} visuallyDisabled={!(ready&&label===t("FAVORI — CLASSIQUES","FAVORITE — CLASSICS")&&bowlingData?.games)} onClick={()=>ready&&label===t("FAVORI — CLASSIQUES","FAVORITE — CLASSICS")&&bowlingData?.games?nav("entry"):unavailable(String(label))}/>)}{allGames()}</>:<><div className="mss-precision-group-label" style={{borderColor:theme.borderSoft,color:theme.textSoft}}>{t("CLASSIQUES","CLASSICS","CLÁSICOS")}</div>{cfg.modes.map(modeCard)}</>}
       </aside>
     </div>;
   } else if(section==="training"||section==="academy"||section==="challenges"){
@@ -139,7 +150,7 @@ export default function PrecisionSportPage({sport,section,returnSection,store,go
     </div>;
   } else if(section==="stats"){
     content=<div className="stats-shell-page container msc-landscape-page-shell msc-stats-layout mss-precision-reference" style={{background:theme.pageBackground||theme.bg,color:theme.text}}>
-      <StatsShellStyles theme={theme}/>{heading(labels.stats,asset("statistics_center_universal"),()=>nav("games"),"msc-stats-header")}
+      <StatsShellStyles theme={theme}/>{heading(labels.stats,menuAssets["../../assets/tickers/ticker_statistics_center_universal.webp"],()=>nav("games"),"msc-stats-header")}
       <section className="msc-landscape-primary msc-stats-primary mss-precision-reference-stack">{ad("stats","stats-under-header")}
         <div className="stats-shell-list msc-stats-primary-list mss-precision-reference-stack">
           <div className="stats-shell-card" style={{borderRadius:16,border:`1px solid ${theme.borderSoft}`,background:theme.card,padding:14,display:"flex",alignItems:"center",gap:10}}><ProfileAvatar profile={activeProfile} size={44} showStars={false} showDartOverlay={false}/><button type="button" onClick={()=>ready?go("bowling_tenpin_stats",{precisionSport:"bowling",playerId:activeProfile?.id}):unavailable(labels.stats)} style={{background:"none",border:0,color:accent,fontWeight:900,textAlign:"left"}}>{t("STATS","STATS")} {activeProfile?.name??title}</button></div>
@@ -149,7 +160,7 @@ export default function PrecisionSportPage({sport,section,returnSection,store,go
       </section>
       <aside className="stats-shell-list msc-landscape-secondary msc-stats-secondary mss-precision-reference-stack">
         {stat(labels.training,t("Statistiques des entraînements","Practice statistics"))}
-        {stat("ONLINE",t("Parties en ligne","Online games"))}
+        
         {stat(t("HISTORIQUE","HISTORY"),t("Parties et reprise des parties en cours","Games and ongoing matches"),ready?()=>go("bowling_tenpin_history",{precisionSport:"bowling"}):undefined)}
         {stat(t("SYNC & PARTAGE","SYNC & SHARE"),t("Synchronisation des statistiques","Statistics synchronization"))}
       </aside>

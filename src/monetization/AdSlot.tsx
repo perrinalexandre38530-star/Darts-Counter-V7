@@ -11,6 +11,7 @@ import { STORE_PACKS } from "./catalog";
 import type { AdPlacement, MonetizationPrefs } from "./types";
 import { removeNativeBanner } from "./nativeAdMob";
 import { isCapacitorNativeRuntime } from "../lib/nativePlatform";
+import { useSport } from "../contexts/SportContext";
 import { useLang } from "../contexts/LangContext";
 import { monetizationUiText } from "../i18n/monetizationUiLiteralRegistry";
 import {
@@ -62,7 +63,9 @@ const PLACEMENT_FR: Record<AdPlacement, string> = {
 
 function InlineCard({ placement, prefs, packIndex, compact = false }: InlineCardProps) {
   const { lang } = useLang();
-  const pack = STORE_PACKS[packIndex % Math.max(1, STORE_PACKS.length)];
+  const { sport } = useSport();
+  const packs = sport === "bowling" ? STORE_PACKS.filter(item => item.category !== "dartsets" && item.category !== "bundle" && item.category !== "bots") : STORE_PACKS;
+  const pack = packs[packIndex % Math.max(1, packs.length)];
   const isPreview = prefs.testMode;
   const M = React.useCallback((fr: string) => monetizationUiText(lang, fr), [lang]);
   // Les traductions et les appels JS externes ne doivent jamais faire planter le rendu.

@@ -3,6 +3,7 @@ import ProfileAvatar from "../../components/ProfileAvatar";
 import BackDot from "../../components/BackDot";
 import { rankTenpin, tenpinFrameLogs, tenpinColors } from "./bowlingPresentation";
 
+import { chunks,TenpinPages,TenpinIconNav,useTenpinPageSize } from "./TenpinPremiumUI";
 import ConfigTickerHeader from "../../components/ConfigTickerHeader";
 import { useLang } from "../../contexts/LangContext";
 import { useTheme } from "../../contexts/ThemeContext";
@@ -21,12 +22,12 @@ export function TenpinAvatar({id,name,store,size=38}:{id:string;name:string;stor
   const profile=store?.profiles?.find(p=>String(p.id)===id)??{id,name};
   return <span className="tenpin-avatar" style={{"--tenpin-avatar-size":size+"px"} as React.CSSProperties}><ProfileAvatar profile={profile} size={size} showStars={false} showDartOverlay={false} fallbackMode="local"/></span>;
 }
-export function TenpinScorecard({session,view,store,compact=false,hideHeader=false}:{session:BowlingSession;view:BowlingMatchView;store?:Store;compact?:boolean;hideHeader?:boolean}){
+export function TenpinScorecard({session,view,store,compact=false,hideHeader=false,playerIds}:{session:BowlingSession;view:BowlingMatchView;store?:Store;compact?:boolean;hideHeader?:boolean;playerIds?:readonly string[]}){
   const {lang}=useLang(),fr=String(lang).startsWith("fr");
   const teams=bowlingTeamScores(view,session.teams),colors=tenpinColors(session);
   return <div className={"tenpin-scorecard"+(compact?" tenpin-scorecard-compact":"")}>
     {!!teams.scores.length&&<div className="tenpin-team-scores">{teams.scores.map(({team,total,final},i)=><div key={team.id} style={{"--player-color":TEAM_COLORS[i%TEAM_COLORS.length]} as React.CSSProperties}><strong>{team.name}</strong><b>{final??total}</b>{view.finished&&teams.winnerIds.includes(team.id)&&<span>🏆</span>}</div>)}</div>}
-    {view.players.map(({player,game})=><article key={player.id} data-active={view.activePlayerId===player.id} style={{"--player-color":colors[player.id]} as React.CSSProperties}>
+    {view.players.filter(p=>!playerIds||playerIds.includes(p.player.id)).map(({player,game})=><article key={player.id} data-active={view.activePlayerId===player.id} style={{"--player-color":colors[player.id]} as React.CSSProperties}>
       {!hideHeader&&<div className="tenpin-score-player"><TenpinAvatar id={player.id} name={player.name} store={store} size={compact?27:37}/><strong>{player.name}</strong><b>{game.finalScore??game.confirmedTotal}</b></div>}
       <div className="tenpin-frames" aria-label={fr?"Scores par frame":"Frame scores"}>
       {game.frames.map(f=><div key={f.number} data-current={view.activePlayerId===player.id&&view.turn?.frame===f.number} data-kind={f.kind}><small>{f.number}</small><div className="tenpin-marks">{Array.from({length:f.number===10?3:2},(_,i)=><span key={i} data-mark={f.rolls[i]?.symbol??""}>{f.rolls[i]?.symbol??"·"}</span>)}</div><b data-pending={f.complete&&f.cumulative===null} title={f.cumulative===null&&f.complete?(fr?"Bonus en attente":"Pending bonus"):undefined}>{f.cumulative??(f.complete?"…":"–")}</b></div>)}
@@ -64,49 +65,58 @@ export function TenpinRanking({session,view,store}:BoardProps){
   const {lang}=useLang(),fr=String(lang).startsWith("fr");
   const teams=bowlingTeamScores(view,session.teams),colors=tenpinColors(session);
   const individuals=rankTenpin(view.players.map(({player,game})=>({id:player.id,name:player.name,score:game.finalScore??game.confirmedTotal,frames:game.frames.filter(f=>f.complete).length,strikes:game.stats.strikes,spares:game.stats.spareFrames})));
-  return <div className="tenpin-panel-content">
+  const pageSize=useTenpinPageSize(7,3);
+  const pages=chunks(individuals,pageSize).map(group=><div className="tenpin-panel-content"><h3>{fr?"JOUEURS":"PLAYERS"}</h3><div className="tenpin-table-scroll"><table className="tenpin-rank-table"><thead><tr><th>#</th><th>{fr?"Joueur":"Player"}</th><th>F</th><th>X</th><th>/</th><th>Score</th></tr></thead><tbody>{group.map(p=><tr key={p.id} data-active={p.id===view.activePlayerId} style={playerStyle(colors[p.id])}><td>{p.rank}</td><th scope="row"><div className="tenpin-table-player"><TenpinAvatar id={p.id} name={p.name} store={store} size={30}/><span>{p.name}{!teams.scores.length&&view.finished&&individuals.length>1&&view.winnerIds.includes(p.id)?" 🏆":""}<small>{session.teams.find(t=>t.playerIds.includes(p.id))?.name}</small></span></div></th><td>{p.frames}/10</td><td>{p.strikes}</td><td>{p.spares}</td><td className="tenpin-table-score">{p.score}</td></tr>)}</tbody></table></div><small className="tenpin-panel-note">{fr?"F = frames · X = strikes · / = spares":"F = frames · X = strikes · / = spares"}</small></div>);
+  return <div className="tenpin-panel-content tenpin-paged-panel">
     <small className="tenpin-panel-note">{view.finished?(fr?"Classement final":"Final ranking"):(fr?"Provisoire · scores confirmés, bonus en attente exclus":"Provisional · confirmed scores only, pending bonuses excluded")}</small>
-    {!!teams.scores.length&&<><h3>{fr?"ÉQUIPES":"TEAMS"}</h3><div className="tenpin-table-scroll"><table className="tenpin-rank-table"><thead><tr><th>#</th><th>{fr?"Équipe":"Team"}</th><th>{fr?"Joueurs":"Players"}</th><th>Score</th></tr></thead><tbody>{rankTenpin(teams.scores.map(({team,total,final})=>({team,score:final??total}))).map(({team,score,rank})=><tr key={team.id} style={playerStyle(TEAM_COLORS[session.teams.findIndex(t=>t.id===team.id)%TEAM_COLORS.length])}><td>{rank}</td><th scope="row">{team.name}{view.finished&&teams.winnerIds.includes(team.id)?" 🏆":""}</th><td><div className="tenpin-team-avatars">{team.playerIds.map(id=>{const p=session.match.players.find(p=>p.id===id);return p&&<TenpinAvatar key={id} id={id} name={p.name} store={store} size={24}/>})}</div></td><td className="tenpin-table-score">{score}</td></tr>)}</tbody></table></div></>}
-    <h3>{fr?"JOUEURS":"PLAYERS"}</h3><div className="tenpin-table-scroll"><table className="tenpin-rank-table"><thead><tr><th>#</th><th>{fr?"Joueur":"Player"}</th><th>F</th><th>X</th><th>/</th><th>Score</th></tr></thead><tbody>{individuals.map(p=><tr key={p.id} data-active={p.id===view.activePlayerId} style={playerStyle(colors[p.id])}><td>{p.rank}</td><th scope="row"><div className="tenpin-table-player"><TenpinAvatar id={p.id} name={p.name} store={store} size={30}/><span>{p.name}{!teams.scores.length&&view.finished&&individuals.length>1&&view.winnerIds.includes(p.id)?" 🏆":""}<small>{session.teams.find(t=>t.playerIds.includes(p.id))?.name}</small></span></div></th><td>{p.frames}/10</td><td>{p.strikes}</td><td>{p.spares}</td><td className="tenpin-table-score">{p.score}</td></tr>)}</tbody></table></div>
-    <small className="tenpin-panel-note">{fr?"F = frames terminées · X = strikes · / = spares":"F = completed frames · X = strikes · / = spares"}</small>
+    <TenpinPages pages={[...(teams.scores.length?[<div className="tenpin-panel-content"><><h3>{fr?"ÉQUIPES":"TEAMS"}</h3><div className="tenpin-table-scroll"><table className="tenpin-rank-table"><thead><tr><th>#</th><th>{fr?"Équipe":"Team"}</th><th>{fr?"Joueurs":"Players"}</th><th>Score</th></tr></thead><tbody>{rankTenpin(teams.scores.map(({team,total,final})=>({team,score:final??total}))).map(({team,score,rank})=><tr key={team.id} style={playerStyle(TEAM_COLORS[session.teams.findIndex(t=>t.id===team.id)%TEAM_COLORS.length])}><td>{rank}</td><th scope="row">{team.name}{view.finished&&teams.winnerIds.includes(team.id)?" 🏆":""}</th><td><div className="tenpin-team-avatars">{team.playerIds.map(id=>{const p=session.match.players.find(p=>p.id===id);return p&&<TenpinAvatar key={id} id={id} name={p.name} store={store} size={24}/>})}</div></td><td className="tenpin-table-score">{score}</td></tr>)}</tbody></table></div></></div>]:[]),...pages]}/>
   </div>;
 }
 export function TenpinLogs({session,view,store}:BoardProps){
   const {lang}=useLang(),fr=String(lang).startsWith("fr"),colors=tenpinColors(session);
   const [player,setPlayer]=React.useState("");
-  const rows=tenpinFrameLogs(session,view).filter(r=>!player||r.playerId===player);
-  return <div className="tenpin-frame-logs">
+  const rows=tenpinFrameLogs(session,view).filter(r=>!player||r.playerId===player),pageSize=useTenpinPageSize(4,1);
+  return <div className="tenpin-paged-panel">
     <label className="tenpin-log-filter">{fr?"Joueur":"Player"}<select value={player} onChange={e=>setPlayer(e.target.value)}><option value="">{fr?"Tous les joueurs":"All players"}</option>{session.match.players.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     {!rows.length&&<p className="tenpin-panel-note">{fr?"Aucun lancer enregistré.":"No rolls recorded."}</p>}
-    {rows.map(({playerId,name,frame,rolls})=><article key={JSON.stringify([playerId,frame.number])} style={playerStyle(colors[playerId])}>
+    {!!rows.length&&<TenpinPages key={player} pages={chunks(rows,pageSize).map(group=><div className="tenpin-frame-logs">{group.map(({playerId,name,frame,rolls})=><article key={JSON.stringify([playerId,frame.number])} style={playerStyle(colors[playerId])}>
       <div className="tenpin-log-header"><TenpinAvatar id={playerId} name={name} store={store} size={30}/><strong>{name}</strong><small>FRAME {frame.number}</small><b data-kind={frame.kind}>{frame.kind==="strike"?"STRIKE":frame.kind==="spare"?"SPARE":frame.kind==="open"?(fr?"OUVERTE":"OPEN"):(fr?"EN COURS":"IN PROGRESS")}</b></div>
       <div className="tenpin-log-deliveries">{rolls.map(r=><div key={r.index}><small>{r.delivery===3||(frame.number===10&&frame.kind==="strike"&&r.delivery===2)?(fr?"BONUS":"BONUS"):(fr?"LANCER":"ROLL")+" "+r.delivery}</small><b data-mark={r.symbol}>{r.symbol}</b><span>{r.count} {fr?"q.":"pins"}{r.foul?(fr?" · FAUTE":" · FOUL"):""}</span></div>)}</div>
       <div className="tenpin-log-total"><span>{fr?"Quilles":"Pins"} <b>{rolls.reduce((sum,r)=>sum+r.count,0)}</b></span><span>{fr?"Score frame":"Frame score"} <b>{frame.score??(frame.complete?(fr?"Bonus en attente":"Bonus pending"):(fr?"En cours":"In progress"))}</b></span><span>{fr?"Cumul":"Total"} <b>{frame.cumulative??"–"}</b></span>{frame.number<10&&(frame.kind==="strike"||frame.kind==="spare")&&<span>Bonus <b>{frame.score===null?(fr?"En attente":"Pending"):"+"+(frame.score-10)}</b></span>}</div>
-    </article>)}
+    </article>)}</div>)}/>}
   </div>;
+}
+function TenpinPagedScore({session,view,store}:BoardProps){
+  const pageSize=useTenpinPageSize(5,2);
+  return <TenpinPages pages={chunks(view.players.map(p=>p.player.id),pageSize).map(ids=><TenpinScorecard session={session} view={view} store={store} playerIds={ids}/>)}/>;
 }
 export function TenpinPanelBody({panel,session,view,store,gameId}:BoardProps&{panel:TenpinPanel;gameId?:string}){
   const {theme}=useTheme();
-  return <div className="tenpin-modal-content" style={{"--tenpin-accent":theme.primary} as React.CSSProperties}>
-    {panel==="stats"?<React.Suspense fallback={<p role="status">…</p>}><BowlingTenpinAnalytics session={session} view={view} gameId={gameId}/></React.Suspense>:panel==="ranking"?<TenpinRanking session={session} view={view} store={store}/>:panel==="score"?<TenpinScorecard session={session} view={view} store={store}/>:<TenpinLogs session={session} view={view} store={store}/>}
+  return <div className="tenpin-modal-content tenpin-paged-panel" style={{"--tenpin-accent":theme.primary} as React.CSSProperties}>
+    {panel==="stats"?<React.Suspense fallback={<p role="status">…</p>}><BowlingTenpinAnalytics session={session} view={view} gameId={gameId} store={store}/></React.Suspense>:panel==="ranking"?<TenpinRanking session={session} view={view} store={store}/>:panel==="score"?<TenpinPagedScore session={session} view={view} store={store}/>:<TenpinLogs session={session} view={view} store={store}/>}
   </div>;
 }
-export default function BowlingTenpinReport({game,store,onBack,actions,saving=false,error=""}:{game:BowlingHistoryGame;store?:Store;onBack:()=>void;actions?:React.ReactNode;saving?:boolean;error?:string}){
+export default function BowlingTenpinReport({game,store,onBack,actions,saving=false,error="",archived=false}:{game:BowlingHistoryGame;store?:Store;onBack:()=>void;actions?:React.ReactNode;saving?:boolean;error?:string;archived?:boolean}){
   const {lang}=useLang(),{theme}=useTheme(),fr=String(lang).startsWith("fr");
   const view=getBowlingMatchView(game.session.match),teams=bowlingTeamScores(view,game.session.teams);
-  const colors=tenpinColors(game.session),stats=tenpinStats(game.session).sort((a,b)=>b.score-a.score);
-  const [tab,setTab]=React.useState<TenpinPanel>("score");
-  return <main className="tenpin-report" style={{"--tenpin-accent":theme.primary} as React.CSSProperties}>
-    <ConfigTickerHeader src={fr?tickerFr:tickerEn} alt={fr?"BOWLING CLASSIQUE · 10 QUILLES":"BOWLING CLASSIC · TEN-PIN"} height={78} sticky={false} left={<BackDot onClick={onBack}/>}/>
+  const colors=tenpinColors(game.session),stats=rankTenpin(tenpinStats(game.session));
+  const [tab,setTab]=React.useState<TenpinPanel|"summary">("summary");
+  const podium=view.finished&&stats.length>=3&&!teams.scores.length,top=stats.slice(0,3);
+  // Shared ranks are honest in a tie. Avoid fake 1/2/3 podium steps if places tie.
+  const equal=top.some((p,i)=>i>0&&p.rank===top[i-1]?.rank)||stats.some((p,i)=>i>=3&&p.rank===top.at(-1)?.rank);
+  const visible=podium&&!equal?[top[1]!,top[0]!,top[2]!]:podium?stats.filter(p=>p.rank<=3):stats;
+  const resultsPage=useTenpinPageSize(6,3);
+  const roster=(group:typeof stats)=> <div className={"tenpin-podium tenpin-p8-podium"+(podium&&!equal?" has-podium":"")}>{group.map(s=><div key={s.id} data-rank={s.rank} style={playerStyle(colors[s.id])}><TenpinAvatar id={s.id} name={s.name} store={store} size={s.rank===1&&podium?70:55}/><strong>{s.name}</strong><b>{s.score}</b>{podium&&!equal?<span className="tenpin-podium-step">{s.rank}</span>:<small>{view.finished&&!teams.scores.length?(s.rank===1&&stats.length>1?"🏆 ":"")+s.rank:""}</small>}</div>)}</div>;
+  const nav=[{id:"summary",icon:"summary",label:fr?"Résultat":"Result"},{id:"score",icon:"score",label:fr?"Tableaux":"Scoreboard"},{id:"stats",icon:"stats",label:"Stats"},{id:"ranking",icon:"ranking",label:fr?"Classement":"Ranking"},{id:"logs",icon:"logs",label:"Logs"}] as const;
+  return <main className={"tenpin-report tenpin-p8-report"+(archived?" tenpin-report-archived":"")} style={{"--tenpin-accent":theme.primary} as React.CSSProperties}>
+    <ConfigTickerHeader src={fr?tickerFr:tickerEn} alt={fr?"BOWLING CLASSIQUE · 10 QUILLES":"BOWLING CLASSIC · TEN-PIN"} height={72} sticky={false} left={<BackDot onClick={onBack} size={34}/>}/>
     <div className="tenpin-report-title"><b>{view.finished?(fr?"RÉSULTAT FINAL":"FINAL RESULT"):(fr?"PARTIE EN COURS":"IN PROGRESS")}</b><small>{new Date(game.createdAt).toLocaleString(fr?"fr-FR":"en-GB")} · {game.arcade?"ARCADE":fr?"PARTIE RAPIDE":"QUICK GAME"}</small></div>
-    {!!teams.scores.length&&<div className="tenpin-rank">{[...teams.scores].sort((a,b)=>(b.final??b.total)-(a.final??a.total)).map(({team,final,total})=><div key={team.id}><span>{teams.winnerIds.includes(team.id)?"🏆":"●"}</span><strong>{team.name}</strong><b>{final??total}</b></div>)}</div>}
-    <div className="tenpin-podium">{stats.map(s=><div key={s.id} style={playerStyle(colors[s.id])}><TenpinAvatar id={s.id} name={s.name} store={store} size={55}/><strong>{!teams.scores.length&&view.winnerIds.includes(s.id)&&stats.length>1?"🏆 ":""}{s.name}</strong><b>{s.score}</b></div>)}</div>
-    <div className="tenpin-report-tabs">{([["score",fr?"TABLEAUX":"SCOREBOARD"],["stats","STATS"],["ranking",fr?"CLASSEMENT":"RANKING"],["logs","LOGS"]] as const).map(([id,label])=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</div>
-    {tab==="score"&&<TenpinScorecard session={game.session} view={view} store={store}/>}
-    {tab==="stats"&&<React.Suspense fallback={<p role="status">…</p>}><BowlingTenpinAnalytics session={game.session} view={view} gameId={game.id}/></React.Suspense>}
-    {tab==="ranking"&&<TenpinRanking session={game.session} view={view} store={store}/>}
-    {tab==="logs"&&<TenpinLogs session={game.session} view={view} store={store}/>}
-    {saving&&<p role="status">{fr?"Enregistrement dans l’historique…":"Saving to history…"}</p>}{error&&<p role="alert">{error}</p>}
-    {actions&&<div className="tenpin-report-actions">{actions}</div>}
+    <div className="tenpin-result-body" key={tab}>
+      {tab==="summary"?<TenpinPages pages={chunks(visible,podium&&!equal?3:resultsPage).map((group,i)=><div className="tenpin-result-summary">{i===0&&!!teams.scores.length&&<div className="tenpin-team-scores">{rankTenpin(teams.scores.map(({team,total,final})=>({team,score:final??total}))).map(({team,score,rank})=><div key={team.id} style={playerStyle(TEAM_COLORS[sessionTeamIndex(game.session,team.id)%TEAM_COLORS.length])}><strong>{team.name}</strong><b>{score}</b>{view.finished&&rank===1&&<span>🏆</span>}</div>)}</div>}{roster(group)}{podium&&<small className="tenpin-panel-note">{equal?(fr?"Classement avec ex æquo":"Tied ranks"):(fr?"Podium · classement complet dans l’onglet Classement":"Podium · all players in Ranking")}</small>}</div>)}/>:<TenpinPanelBody panel={tab} session={game.session} view={view} gameId={game.id} store={store}/>}
+    </div>
+    <TenpinIconNav<TenpinPanel|"summary"> items={nav} active={tab} onChange={setTab} label={fr?"Résultats":"Results"}/>
+    {saving&&<p className="tenpin-save-message" role="status">{fr?"Enregistrement…":"Saving…"}</p>}{error&&<p className="tenpin-save-message" role="alert">{error}</p>}
+    {actions&&<div className="tenpin-report-actions tenpin-p8-actions">{actions}</div>}
   </main>;
 }
+function sessionTeamIndex(session:BowlingSession,id:string){return Math.max(0,session.teams.findIndex(t=>t.id===id));}

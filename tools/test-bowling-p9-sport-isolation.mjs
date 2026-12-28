@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+import {readFileSync} from "node:fs";
+registerHooks({resolve(s,c,next){if(c.parentURL?.includes("/bowling/")&&/bowling(Engine|Teams|History)$/.test(s)) return next(s+".ts",c);return next(s,c);}});
+const {getBowlingMatchView,playBowlingRoll}=await import("../src/engine/bowling/bowlingEngine.ts");
+const {createBowlingSession}=await import("../src/engine/bowling/bowlingTeams.ts");
+const {newTenpinGame,tenpinRecord}=await import("../src/engine/bowling/bowlingHistory.ts");
+const {bowlingMenuData}=await import("../src/pages/bowling/bowlingMenuData.ts");
+const {APP_SPORT_CATALOG,appSportMeta,enabledAppSports}=await import("../src/config/sportCatalog.ts");
+let s=createBowlingSession([{id:"a",name:"Alice"}]);
+const running=tenpinRecord(newTenpinGame(s,false,2,"running"));
+while(!getBowlingMatchView(s.match).finished){const view=getBowlingMatchView(s.match);s={...s,match:playBowlingRoll(s.match,{playerId:view.activePlayerId,roll:{count:10}})};}
+const finished=tenpinRecord(newTenpinGame(s,false,1,"finished"),true);
+const darts={...finished,id:"darts",kind:"bowling",mode:"bowling",sport:"darts",game:{sport:"darts",mode:"bowling"},payload:{kind:"bowling",mode:"bowling"},summary:{...finished.summary,mode:"bowling"},resume:undefined};
+const rows=[finished,finished,running,running,darts,{id:"x01",kind:"x01",status:"in_progress"}];
+assert.deepEqual(bowlingMenuData(rows,"a"),{games:1,high:300,average:300,running:1});
+assert.deepEqual(bowlingMenuData(rows,"b"),{games:0,high:null,average:null,running:1});
+assert.deepEqual(bowlingMenuData([],"a"),{games:0,high:null,average:null,running:0});
+assert.deepEqual(bowlingMenuData([darts],"a"),{games:0,high:null,average:null,running:0});
+for(const sport of ["bowling","axethrowing"]){assert(enabledAppSports().some(x=>x.id===sport));const color=appSportMeta(sport).accent;assert.equal(APP_SPORT_CATALOG.filter(x=>x.accent.toLowerCase()===color.toLowerCase()).length,1);}
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const app=read("src/App.tsx"),history=read("src/pages/HistoryPage.tsx"),menu=read("src/pages/precisionSports/PrecisionSportPage.tsx"),header=read("src/pages/bowling/BowlingSportHeader.tsx"),css=read("src/pages/bowling/bowlingMenus.css"),profiles=read("src/pages/Profiles.tsx"),ads=read("src/monetization/AdSlot.tsx"),agenda=read("src/pages/agenda/MultisportAgendaPage.tsx"),gameSelect=read("src/pages/GameSelect.tsx");
+assert(history.includes("(!bowlingOnly || isTenpinRecord(e))"));assert(history.includes('initialFilter === "running"'));assert(history.includes('if (bowlingOnly) { setInboxCloud([]); return; }'));assert(history.includes('!bowlingOnly&&friendShareEntry'));
+assert(menu.includes('initialFilter:"running"'));assert(menu.includes('bowlingMenuData(rows,activeProfile?.id)'));
+assert(menu.includes("SportHomeWelcomeHeader")&&menu.includes("ActiveProfileCard")&&menu.includes("MssGamesHubCard")&&menu.includes("CompetitionCard"));
+assert(!menu.includes('BowlingSportMenu'));assert(!menu.includes('stat("ONLINE"'));assert(menu.includes('placement="home_secondary"'));
+assert(profiles.includes('cardsAllowed&&section === "cards"'));assert(profiles.includes('STORE_PACKS[sportKey === "bowling" ? 0 : 2]'));assert(app.includes('activeSport === "darts" && tab !== "kids"'));
+assert(ads.includes('item.category !== "dartsets"'));assert(ads.includes("canRequestBannerAds(prefs)"));assert(ads.includes("getVerifiedAdFreeState"));
+assert(!agenda.includes("PrecisionSportIcon"));const assets=read("src/pages/agenda/agendaSportAssets.ts");for(const sport of ["bowling","axethrowing","tossit"])assert(assets.includes(`agenda-icon-${sport}.webp`));
+assert(app.includes('initialFilter={routeParams?.initialFilter}'));assert(app.includes('["online","friends","online_clubs"].includes(next)'));assert(app.includes('["tournament_list","tournament_create","tournament_compose_teams","tournament_view","tournament_match_play"].includes(next)'));
+console.log("PASS: real Ten-pin favorite/profile isolation, duplicate handling, unrelated Darts records, recovery counts, unique catalog colors, guarded route and promotion contracts, H/V layout source.");

@@ -3681,6 +3681,11 @@ useEffect(() => {
   function commitGo(next: Tab, params?: any) {
     // Explicit discipline from GameSelect / precision menu: synchronize before routing.
     const requestedSport = params?.precisionSport;
+    // Bowling has local scoring only. Normalize obsolete menu/deep-link routes without touching account services.
+    if ((requestedSport === "bowling" || (!requestedSport && activeSport === "bowling"))) {
+      if (["online","friends","online_clubs"].includes(next)) { next="home"; params={precisionSport:"bowling"}; }
+      if (["tournament_list","tournament_create","tournament_compose_teams","tournament_view","tournament_match_play"].includes(next)) { next="tournaments"; params={precisionSport:"bowling"}; }
+    }
     if (isPrecisionSport(requestedSport) && (!isAndroidStoreV1Runtime() || isAndroidStoreV1SportAllowed(requestedSport))) {
       setActiveSport(requestedSport);
       setSportCtx?.(requestedSport);
@@ -6270,14 +6275,17 @@ case "babyfoot_team_edit":
         break;
 
       case "friends":
+        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="home" store={store} go={go}/>; break; }
         page = <FriendsPage store={store} update={update} go={go} />;
         break;
 
       case "online":
+        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="home" store={store} go={go}/>; break; }
         page = <FriendsPage store={store} update={update} go={go} initialOnlineTab={routeParams?.tab as any} />;
         break;
 
       case "online_clubs":
+        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="home" store={store} go={go}/>; break; }
         page = <FriendsPage store={store} update={update} go={go} initialOnlineTab="clubs" />;
         break;
 
@@ -6456,6 +6464,14 @@ case "babyfoot_team_edit":
         break;
 
       case "statsHub":
+        if (activeSport === "bowling" && routeParams?.tab === "history") {
+          page=<BowlingTenpinHistory store={store} go={go} sportOverride="bowling" initialFilter={routeParams?.initialFilter}/>;
+          break;
+        }
+        if (activeSport === "bowling" && (routeParams?.playerId || routeParams?.initialPlayerId)) {
+          page=<BowlingTenpinStats store={store} go={go} params={{...routeParams,playerId:routeParams?.playerId??routeParams?.initialPlayerId}}/>;
+          break;
+        }
         if (isPrecisionSport(activeSport)) {
           page = <PrecisionSportPage sport={activeSport} section="stats" store={store} go={go} />;
           break;
@@ -6520,6 +6536,7 @@ case "babyfoot_team_edit":
         }
 
         case "tournament_list": {
+        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="competitions" store={store} go={go}/>; break; }
           const sportLc = String((routeParams as any)?.forceMode || activeSport || "darts").toLowerCase();
           const sourceRaw = String((routeParams as any)?.source || "local").toLowerCase();
           const source = sourceRaw === "online" ? "online" : sourceRaw === "all" ? "all" : "local";
@@ -6536,21 +6553,25 @@ case "babyfoot_team_edit":
         }
 
       case "tournament_create":
+        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="competitions" store={store} go={go}/>; break; }
         page = <TournamentCreate store={store} go={go} params={routeParams} />;
         break;
 
 
       case "tournament_compose_teams":
+        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="competitions" store={store} go={go}/>; break; }
         page = <TournamentComposeTeams store={store} go={go} params={routeParams} />;
         break;
 
       case "tournament_view": {
+        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="competitions" store={store} go={go}/>; break; }
         const id = String(routeParams?.id ?? routeParams?.tournamentId ?? routeParams?.tid ?? "");
         page = <TournamentView store={store} go={go} id={id} sharedEntry={Boolean(routeParams?.sharedEntry)} />;
         break;
       }
 
       case "tournament_match_play": {
+        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="competitions" store={store} go={go}/>; break; }
         const tournamentId = String(routeParams?.tournamentId ?? routeParams?.id ?? routeParams?.tid ?? "");
         const matchId = String(routeParams?.matchId ?? "");
 
@@ -7622,7 +7643,7 @@ case "babyfoot_team_edit":
         page = <BowlingTenpinPlay key={String(routeParams?.resumeId||routeParams?.matchId||"")} store={store} go={go} params={routeParams} onFinish={(record)=>pushHistory(record as any,{navigate:false,confirmPersistence:true,suppressFailureAlert:true})}/>;
         break;
       case "bowling_tenpin_history":
-        page = <BowlingTenpinHistory store={store} go={go} sportOverride="bowling"/>;
+        page = <BowlingTenpinHistory store={store} go={go} sportOverride="bowling" initialFilter={routeParams?.initialFilter} returnSection={routeParams?.returnSection}/>;
         break;
       case "bowling_tenpin_stats":
       case "bowling_tenpin_detail":
@@ -8465,7 +8486,7 @@ case "babyfoot_team_edit":
           }} />)}
 
         {tab !== "kids" && <GlobalMessengerCallBridge />}
-        {tab !== "kids" && !isThemePreviewFrame && !loading && !!(store as any)?.activeProfileId && ((store as any)?.profiles || []).some((p: any) => String(p?.id) === String((store as any).activeProfileId)) && (
+        {activeSport === "darts" && tab !== "kids" && !isThemePreviewFrame && !loading && !!(store as any)?.activeProfileId && ((store as any)?.profiles || []).some((p: any) => String(p?.id) === String((store as any).activeProfileId)) && (
           <React.Suspense fallback={null}>
             <GlobalCollectibleUnlockNotifier
               key={String((store as any).activeProfileId)}

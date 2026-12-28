@@ -16,3 +16,13 @@
 .mss-precision-group-label{align-self:flex-start;border:1px solid;border-radius:999px;padding:6px 10px;font-size:11px;font-weight:900;letter-spacing:.6px}
 @media (orientation:portrait){.mss-precision-reference .msc-games-hub-quick-landscape{display:none!important}.mss-precision-reference .msc-games-hub-secondary-quick{display:block!important}.mss-precision-reference .msc-games-primary,.mss-precision-reference .msc-stats-primary{margin-bottom:10px}}
 @media (orientation:landscape) and (min-width:700px){.mss-precision-reference:not(.mss-games-hub-p26){max-height:var(--msc-app-height,100dvh);overflow-y:auto;min-height:0;padding:8px}.mss-precision-reference .msc-games-header{margin:0;width:100%}.mss-precision-reference-header>img{max-height:clamp(58px,16vh,142px)}}
+
+/* Keep the standard competition header in its own grid row. */
+.mss-precision-reference .msc-competitions-header{position:relative!important;grid-column:1/-1;min-height:0;height:auto;align-self:start;margin:0 0 12px;overflow:hidden}
+.mss-precision-reference .msc-competitions-header>img{max-height:clamp(64px,18vh,150px);width:100%;object-fit:contain}
+.mss-precision-reference .mss-precision-reference-back{position:absolute!important;left:8px!important;right:auto!important;top:50%!important;transform:translateY(-50%)!important}
+.mss-precision-reference .msc-competitions-layout{grid-template-rows:auto minmax(0,1fr);align-items:start}
+
+html[data-msc-orientation="landscape"] .dc-themed-route .mss-precision-reference .msc-competitions-layout{grid-template-rows:auto minmax(0,1fr)!important}
+html[data-msc-orientation="landscape"] .dc-themed-route .mss-precision-reference .msc-competitions-header{grid-row:1!important;grid-column:1/-1!important;height:auto!important;max-height:150px!important}
+html[data-msc-orientation="landscape"] .dc-themed-route .mss-precision-reference .msc-competitions-header>img{height:auto!important;max-height:clamp(58px,16vh,142px)!important}

@@ -1741,6 +1741,7 @@ export default function Profiles({
       : null) ||
     "darts";
 
+  React.useEffect(() => { if ((sportResolved === "bowling" && view === "friends") || (sportResolved !== "darts" && view === "dartsets")) setView("menu"); }, [sportResolved,view]);
   const { theme, themeId, setThemeId } = useTheme() as any;
   const { t, setLang, lang } = useLang();
   const auth = useAuthOnline();
@@ -4090,7 +4091,7 @@ React.useEffect(() => {
     onSelectFriends={() => openView("friends")}
     onSelectAvatarGallery={() => {
       avatarGalleryEntryRef.current = "menu";
-      avatarGallerySectionRef.current = "cards";
+      avatarGallerySectionRef.current = sportResolved === "darts" ? "cards" : "avatars";
       openView("avatarGallery");
     }}
             onSelectDartSets={() => openView("dartsets")}
@@ -4153,7 +4154,7 @@ React.useEffect(() => {
                           ? (pickLegacyLocalizedText(lang, "Cette page affiche les amis synchronisés avec ton compte Online.\n\n• Consulte leur statut de présence.\n• Retrouve leurs principales statistiques de jeu.\n• Utilise « Recharger » pour actualiser la liste et les informations.", "This page shows the friends synchronized with your Online account.\n\n• Check their current presence status.\n• View their main game statistics.\n• Use “Reload” to refresh the list and its information.", "Esta página muestra los amigos sincronizados con tu cuenta Online.\n\n• Consulta su estado de presencia.\n• Revisa sus principales estadísticas de juego.\n• Usa «Recargar» para actualizar la lista y la información."))
                           : view === "me"
                             ? (pickLegacyLocalizedText(lang, "Cette page affiche ton profil actif synchronisé avec ton compte.\n\n• Consulte ton avatar, ton statut et tes statistiques principales.\n• Modifie tes informations personnelles.\n• Accède rapidement à l'édition, aux statistiques et aux réglages liés à ton profil.", "This page shows your active profile synchronized with your account.\n\n• View your avatar, status and key statistics.\n• Edit your personal information.\n• Quickly access editing, statistics and profile-related settings.", "Esta página muestra tu perfil activo sincronizado con tu cuenta.\n\n• Consulta tu avatar, estado y estadísticas principales.\n• Modifica tu información personal.\n• Accede rápidamente a la edición, las estadísticas y los ajustes del perfil."))
-                            : (pickLegacyLocalizedText(lang, "Cette page regroupe deux espaces : la collection de cartes à débloquer du profil actif et la galerie médias du compte.\n\n• CARTES : relève les défis AWENA et Darts Firefighter, suis chaque jauge et débloque définitivement les cartes pour le profil actif.\n• AVATARS & LOGOS : retrouve les avatars IA, profils locaux, bots CPU, teams et l’avatar du profil actif.\n• Les cartes déjà obtenues restent débloquées même si les statistiques évoluent ensuite.", "This page contains two spaces: the active profile’s unlockable card collection and the account media gallery.\n\n• CARDS: complete AWENA and Darts Firefighter challenges, track each progress bar and permanently unlock cards for the active profile.\n• AVATARS & LOGOS: browse AI avatars, local profiles, CPU bots, teams and the active profile avatar.\n• Cards already earned stay unlocked even if statistics change later.", "Esta página reúne dos espacios: la colección de cartas desbloqueables del perfil activo y la galería multimedia de la cuenta.\n\n• CARTAS: completa desafíos de AWENA y Darts Firefighter, sigue cada progreso y desbloquea las cartas de forma permanente para el perfil activo.\n• AVATARES Y LOGOS: encuentra avatares IA, perfiles locales, bots CPU, equipos y el avatar del perfil activo.\n• Las cartas obtenidas permanecen desbloqueadas aunque las estadísticas cambien después."))
+                            : sportResolved !== "darts" ? pickLegacyLocalizedText(lang,"Retrouve les avatars et logos enregistrés pour ce compte.","See the avatars and logos saved for this account.","Consulta los avatares y logotipos guardados para esta cuenta.") : (pickLegacyLocalizedText(lang, "Cette page regroupe deux espaces : la collection de cartes à débloquer du profil actif et la galerie médias du compte.\n\n• CARTES : relève les défis AWENA et Darts Firefighter, suis chaque jauge et débloque définitivement les cartes pour le profil actif.\n• AVATARS & LOGOS : retrouve les avatars IA, profils locaux, bots CPU, teams et l’avatar du profil actif.\n• Les cartes déjà obtenues restent débloquées même si les statistiques évoluent ensuite.", "This page contains two spaces: the active profile’s unlockable card collection and the account media gallery.\n\n• CARDS: complete AWENA and Darts Firefighter challenges, track each progress bar and permanently unlock cards for the active profile.\n• AVATARS & LOGOS: browse AI avatars, local profiles, CPU bots, teams and the active profile avatar.\n• Cards already earned stay unlocked even if statistics change later.", "Esta página reúne dos espacios: la colección de cartas desbloqueables del perfil activo y la galería multimedia de la cuenta.\n\n• CARTAS: completa desafíos de AWENA y Darts Firefighter, sigue cada progreso y desbloquea las cartas de forma permanente para el perfil activo.\n• AVATARES Y LOGOS: encuentra avatares IA, perfiles locales, bots CPU, equipos y el avatar del perfil activo.\n• Las cartas obtenidas permanecen desbloqueadas aunque las estadísticas cambien después."))
                       }
                     />
                   }
@@ -4191,7 +4192,7 @@ React.useEffect(() => {
                   />
                 </div>
 
-                {view === "dartsets" && (
+                {sportResolved === "darts" && view === "dartsets" && (
                   <div
                     style={{
                       width: "min(100%, calc(100vw - 72px), 560px)",
@@ -4471,7 +4472,7 @@ React.useEffect(() => {
               </Card>
             )}
 
-            {view === "dartsets" && (
+            {sportResolved === "darts" && view === "dartsets" && (
               <Card>
                 <div style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box", display: "grid", gap: 10, overflow: "hidden" }}>
                   {dartsetsHeavyReady && !restoreBusy && selectedDartsetsProfile ? (
@@ -4487,7 +4488,7 @@ React.useEffect(() => {
               </Card>
             )}
 
-            {view === "friends" && (
+            {sportResolved !== "bowling" && view === "friends" && (
               <Card>
                 <FriendsMergedBlock friends={friends} loading={onlineProfileFriendsLoading} error={onlineProfileFriendsError} onRefresh={refreshProfileOnlineFriends} />
               </Card>
@@ -4741,8 +4742,8 @@ function ProfilesMenuView({
           <aside className="msc-profiles-menu-house-promo msc-profiles-menu-house-promo--top-right" aria-label={pickLegacyLocalizedText(lang, "Promotion MULTISPORTS SCORING", "MULTISPORTS SCORING promotion", "Promoción MULTISPORTS SCORING")}>
             <div className="msc-profiles-menu-house-promo__content">
               <div className="msc-profiles-menu-house-promo__eyebrow">MULTISPORTS SCORING · PUB</div>
-              <div className="msc-profiles-menu-house-promo__title">{monetizationUiText(lang, STORE_PACKS[2].title)}</div>
-              <div className="msc-profiles-menu-house-promo__subtitle">{monetizationUiText(lang, STORE_PACKS[2].subtitle)}</div>
+              <div className="msc-profiles-menu-house-promo__title">{monetizationUiText(lang, STORE_PACKS[sportKey === "bowling" ? 0 : 2].title)}</div>
+              <div className="msc-profiles-menu-house-promo__subtitle">{monetizationUiText(lang, STORE_PACKS[sportKey === "bowling" ? 0 : 2].subtitle)}</div>
             </div>
             <span className="msc-profiles-menu-house-promo__badge">{pickLegacyLocalizedText(lang, "BIENTÔT", "SOON", "PRÓXIMAMENTE")}</span>
           </aside>
@@ -4781,7 +4782,7 @@ function ProfilesMenuView({
 
         {(isOutdoorPerf || isFitPerf) ? <div style={{ margin: "16px 2px 9px", color: theme.textSoft, fontSize: 8.5, fontWeight: 1000, letterSpacing: 1.1 }}>{pickLegacyLocalizedText(lang, "COMPTE & SOCIAL", "ACCOUNT & SOCIAL", "CUENTA Y SOCIAL")}</div> : null}
 
-        {!isBabyFoot && (
+        {!isBabyFoot && sportKey !== "bowling" && (
           <CardBtn
             title={t("profiles.menu.friends.title", "AMIS")}
             subtitle={t("profiles.menu.friends.subtitle", "Amis en ligne et absents.")}
@@ -4859,8 +4860,10 @@ function GalleryHubPanel({ items, profiles, bots, activeProfileId, onRefresh, on
 }) {
   const { theme } = useTheme();
   const { lang } = useLang();
-  const [section, setSection] = React.useState<"cards" | "avatars">(initialSection);
-  React.useEffect(() => setSection(initialSection), [initialSection]);
+  const { sport } = useSport();
+  const cardsAllowed = sport === "darts";
+  const [section, setSection] = React.useState<"cards" | "avatars">(cardsAllowed ? initialSection : "avatars");
+  React.useEffect(() => setSection(cardsAllowed ? initialSection : "avatars"), [initialSection,cardsAllowed]);
   const activeProfile = React.useMemo(() => (profiles || []).find((profile: any) => String(profile?.id || "") === String(activeProfileId || "")) || null, [profiles, activeProfileId]);
   const unlocks = ((activeProfile as any)?.collectibleCards?.unlocks || {}) as CollectibleUnlockMap;
   const labels = pickLegacyLocalizedValue(
@@ -4870,13 +4873,13 @@ function GalleryHubPanel({ items, profiles, bots, activeProfileId, onRefresh, on
     { cards: "CARTAS", avatars: "AVATARES Y LOGOS", cardsHint: "Colecciones y desafíos", avatarsHint: "Galería multimedia de la cuenta" },
   );
   return <div style={{ display: "grid", gap: 12 }}>
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 8, padding: 6, borderRadius: 18, background: "rgba(0,0,0,.22)", border: `1px solid ${theme.borderSoft}` }}>
+    {cardsAllowed&&<div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 8, padding: 6, borderRadius: 18, background: "rgba(0,0,0,.22)", border: `1px solid ${theme.borderSoft}` }}>
       {([["cards", labels.cards, labels.cardsHint, "🃏"], ["avatars", labels.avatars, labels.avatarsHint, "🖼️"]] as const).map(([id,label,hint,icon]) => {
         const active = section === id;
         return <button key={id} type="button" onClick={() => setSection(id)} style={{ minWidth:0, border:`1px solid ${active ? theme.primary : "transparent"}`, background:active ? `${theme.primary}20` : "rgba(255,255,255,.025)", color:active ? theme.primary : theme.textSoft, borderRadius:14, padding:"10px 9px", cursor:"pointer", textAlign:"left", boxShadow:active ? `0 0 18px ${theme.primary}22` : "none" }}><div style={{ fontSize:10.5, fontWeight:1000, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{icon} {label}</div><div style={{ fontSize:8.5, opacity:.7, marginTop:2, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{hint}</div></button>;
       })}
-    </div>
-    {section === "cards" ? <CollectibleCardsPanel profileId={String(activeProfileId || "")} profileName={String(activeProfile?.name || activeProfile?.displayName || "")} persistedUnlocks={unlocks} onPersistUnlocks={onPersistCollectibleUnlocks} /> : <AvatarGalleryPanel items={items} profiles={profiles} bots={bots} activeProfileId={activeProfileId} onRefresh={onRefresh} onApplyToActive={onApplyToActive} onApplyToProfile={onApplyToProfile} onApplyToBot={onApplyToBot} onDeleteItem={onDeleteItem} />}
+    </div>}
+    {cardsAllowed&&section === "cards" ? <CollectibleCardsPanel profileId={String(activeProfileId || "")} profileName={String(activeProfile?.name || activeProfile?.displayName || "")} persistedUnlocks={unlocks} onPersistUnlocks={onPersistCollectibleUnlocks} /> : <AvatarGalleryPanel items={items} profiles={profiles} bots={bots} activeProfileId={activeProfileId} onRefresh={onRefresh} onApplyToActive={onApplyToActive} onApplyToProfile={onApplyToProfile} onApplyToBot={onApplyToBot} onDeleteItem={onDeleteItem} />}
   </div>;
 }
 

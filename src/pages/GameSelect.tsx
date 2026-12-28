@@ -1,3 +1,6 @@
+import showcaseBowlingIcon from "../assets/agenda/icons/agenda-icon-bowling.webp";
+import showcaseAxeThrowingIcon from "../assets/agenda/icons/agenda-icon-axethrowing.webp";
+import showcaseTossitIcon from "../assets/agenda/icons/agenda-icon-tossit.webp";
 // ============================================
 // src/pages/GameSelect.tsx
 // Hub de sélection de jeu (sans BottomNav)
@@ -176,10 +179,8 @@ function SportShowcaseIcon({ id }: { id: ShowcaseSportId }) {
   );
 
   switch (id) {
-    case "bowling":
-      return svg(<><circle {...p} cx="8" cy="16" r="5"/><path {...p} d="M17 3c-2 2 0 5-2 8-2 3-2 8 2 9s6-3 4-7c-3-4-1-8-4-10Z"/><circle cx="7" cy="14" r="1" fill="currentColor"/><circle cx="10" cy="15" r="1" fill="currentColor"/></>);
-    case "axethrowing":
-      return svg(<><circle {...p} cx="12" cy="12" r="10"/><circle {...p} cx="12" cy="12" r="5"/><path {...p} d="m8 19 9-13M13 5l7 5-3 3-6-4Z"/></>);
+    case "bowling": return <ShowcaseMaskedIcon src={showcaseBowlingIcon}/>;
+    case "axethrowing": return <ShowcaseMaskedIcon src={showcaseAxeThrowingIcon}/>;
     case "babyfoot":
       return <ShowcaseMaskedIcon src={showcaseBabyFootIcon} />;
     case "badminton":
@@ -223,7 +224,7 @@ function SportShowcaseIcon({ id }: { id: ShowcaseSportId }) {
     case "tennis":
       return <ShowcaseMaskedIcon src={showcaseTennisIcon} />;
     case "tossit":
-      return svg(<><circle {...p} cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path {...p} d="M3 3l6 6M21 3l-6 6"/></>);
+      return <ShowcaseMaskedIcon src={showcaseTossitIcon}/>;
     case "archery":
       return <ShowcaseMaskedIcon src={showcaseArcheryIcon} />;
     case "volley":

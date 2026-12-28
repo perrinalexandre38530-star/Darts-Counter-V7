@@ -62,7 +62,7 @@ const OTHER_META = { label: "SPORT", icon: "◆", accent: "#c7ccd6" };
 export function multisportSportMeta(sport: MultisportEventSport) {
   if (sport === "other") return OTHER_META;
   const meta = appSportMeta(sport);
-  return { label: meta.label, icon: "◆", accent: meta.accent };
+  return { label: meta.label, icon: sport === "bowling" ? "🎳" : sport === "axethrowing" ? "🪓" : "◆", accent: meta.accent };
 }
 
 function makeId(prefix = "agenda") {

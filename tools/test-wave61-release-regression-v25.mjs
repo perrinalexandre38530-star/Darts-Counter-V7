@@ -18,8 +18,16 @@ for (const id of ids) {
   const ply = `src/pages/wave61/modes/${id}Play.tsx`;
   assert(fs.existsSync(cfg), `Config absente: ${id}`);
   assert(fs.existsSync(ply), `Play absent: ${id}`);
-  assert(read(cfg).includes(`WAVE61_MODE_ID = "${id}"`), `Config ID incohérent: ${id}`);
-  assert(read(ply).includes(`WAVE61_MODE_ID = "${id}"`), `Play ID incohérent: ${id}`);
+  function implementation(entry, suffix) {
+    const source = read(entry);
+    if (id !== 'mexicain') return source;
+    const target = `../${id}${suffix}`;
+    assert(source.includes(`export { WAVE61_MODE_ID } from "${target}"`), `ID re-export absent: ${entry}`);
+    assert(source.includes(`export { default } from "${target}"`), `default re-export absent: ${entry}`);
+    return read(`src/pages/wave61/${id}${suffix}.tsx`);
+  }
+  assert(implementation(cfg, 'Config') .match(new RegExp(`WAVE61_MODE_ID\\s*=\\s*"${id}"`)), `Config ID incohérent: ${id}`);
+  assert(implementation(ply, 'Play') .match(new RegExp(`WAVE61_MODE_ID\\s*=\\s*"${id}"`)), `Play ID incohérent: ${id}`);
 }
 
 for (const token of ['tab: "wave61_config"', 'ready: true']) assert(registry.includes(token), `registry: ${token} absent`);

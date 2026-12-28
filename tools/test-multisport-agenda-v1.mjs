@@ -7,6 +7,7 @@ const check = (name, condition) => { checks.push([name, !!condition]); if (!cond
 const app = read("src/App.tsx");
 const nav = read("src/components/BottomNav.tsx");
 const agenda = read("src/planning/multisportAgenda.ts");
+const sportCatalog = read("src/config/sportCatalog.ts");
 const agendaPage = read("src/pages/agenda/MultisportAgendaPage.tsx");
 const programs = read("src/fit/fitProgramCatalog.ts");
 const fitPlan = read("src/pages/fit/FitPerfPlan.tsx");
@@ -20,7 +21,7 @@ check("running race bridge", agenda.includes("loadRunningRaces") && agenda.inclu
 check("fit program bridge", agenda.includes("getActiveFitProgramDefinition") && agenda.includes('source: "fit_program"'));
 check("invitation response", agenda.includes("respondToAgendaInvitation") && agendaPage.includes("ACCEPTER"));
 check("calendar views", agendaPage.includes('"today" | "week" | "month" | "invitations"'));
-check("all major sports", ["darts","foot","babyfoot","pingpong","petanque","molkky","running","fit"].every((sport) => agenda.includes(`${sport}:`)));
+check("all major sports", agenda.includes("APP_SPORT_CATALOG") && agendaPage.includes("enabledAppSports()") && ["darts","foot","babyfoot","pingpong","petanque","molkky","running","fit","bowling","axethrowing"].every((sport) => sportCatalog.includes(`id: "${sport}"`)));
 check("fit practices", ["calisthenics","hiit","military","yoga","mobility","stretching","functional","powerlifting"].every((id) => programs.includes(`\"${id}\"`)));
 check("fit program discovery", fitPlan.includes("Que veux-tu pratiquer ?") && fitPlan.includes("FIT_PROGRAMS"));
 check("fit home global next activity", fitHome.includes("nextSportEvent") && fitHome.includes("openSportEvent"));

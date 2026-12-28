@@ -1,6 +1,8 @@
 import React from "react";
-import BackDot from "../../components/BackDot";
-import ConfigTickerHeader from "../../components/ConfigTickerHeader";
+import { TenpinAction,TenpinIcon } from "./TenpinPremiumUI";
+import { createTenpinRematch } from "./bowlingPremiumStats";
+import { saveTenpinCheckpoint } from "./bowlingPersistence";
+import BowlingSportHeader from "./BowlingSportHeader";
 import { StatsShellCard, StatsShellStyles } from "../../components/menus/StatsShellCard";
 import { useLang } from "../../contexts/LangContext";
 import { useTheme } from "../../contexts/ThemeContext";
@@ -9,29 +11,49 @@ import { getStorageUser } from "../../lib/storage";
 import type { Store } from "../../lib/types";
 import { aggregateTenpin, restoreTenpinRecord, type BowlingHistoryGame } from "../../engine/bowling/bowlingHistory";
 import BowlingTenpinReport, { TenpinAvatar } from "./BowlingTenpinReport";
-import tickerFr from "../../assets/tickers/ticker_bowling_sport_fr.webp";
-import tickerEn from "../../assets/tickers/ticker_bowling_sport_en.webp";
 import "./bowlingTenpin.css";
 export default function BowlingTenpinStats({store,go,params,detail=false}:{store?:Store;go:(to:string,params?:any)=>void;params:any;detail?:boolean}){
   const {lang}=useLang(),{theme}=useTheme(),fr=String(lang).startsWith("fr");
   const [rows,setRows]=React.useState<ReturnType<typeof aggregateTenpin>>([]);
   const [game,setGame]=React.useState<BowlingHistoryGame|null>(null);
+  const [finished,setFinished]=React.useState(false),[replayBusy,setReplayBusy]=React.useState(false),[replayError,setReplayError]=React.useState("");
+  const replayLock=React.useRef(false),pending=React.useRef<BowlingHistoryGame|null>(null),loadedScope=React.useRef(getStorageUser());
+  const alive=React.useRef(true);
+  React.useEffect(()=>{alive.current=true;return()=>{alive.current=false};},[]);
   const [loading,setLoading]=React.useState(true),[error,setError]=React.useState(false);
   const [selected,setSelected]=React.useState(String(params?.playerId??store?.activeProfileId??""));
   const [tab,setTab]=React.useState<"profile"|"ranking"> (params?.view==="ranking"?"ranking":"profile");
   const history=()=>go("bowling_tenpin_history",{precisionSport:"bowling"});
   const back=()=>go("stats",{precisionSport:"bowling"});
   const id=String(params?.matchId??params?.resumeId??"");
-  React.useEffect(()=>{let cancelled=false;const scope=getStorageUser();setLoading(true);setError(false);setGame(null);
-    void (async()=>{try{if(detail){const record=await History.get(id);if(getStorageUser()!==scope||!record)throw new Error("Missing match");const next=restoreTenpinRecord(record);if(!cancelled)setGame(next);}
+  React.useEffect(()=>{let cancelled=false;const scope=getStorageUser();setLoading(true);setError(false);setGame(null);setFinished(false);setReplayError("");pending.current=null;loadedScope.current=scope;
+    void (async()=>{try{if(detail){const record=await History.get(id);if(getStorageUser()!==scope||!record)throw new Error("Missing match");const next=restoreTenpinRecord(record);if(!cancelled){setGame(next);setFinished(record.status==="finished");}}
       else{const records=await History.list();if(getStorageUser()!==scope)throw new Error("Account changed");const next=aggregateTenpin(records);if(!cancelled)setRows(next);}}
       catch{if(!cancelled)setError(true);}finally{if(!cancelled)setLoading(false);}})();
     return()=>{cancelled=true;};},[detail,id]);
-  if(detail&&game)return <BowlingTenpinReport game={game} store={store} onBack={history} actions={<button onClick={history}>{fr?"Retour historique":"Back to history"}</button>}/>;
+  async function replay(){
+    if(!game||!finished||replayLock.current)return;
+    const scope=loadedScope.current;
+    replayLock.current=true;setReplayBusy(true);setReplayError("");
+    try{
+      if(getStorageUser()!==scope)throw new Error("ACCOUNT_CHANGED");
+      const next=pending.current??createTenpinRematch(game);pending.current=next;
+      await saveTenpinCheckpoint(next,scope);
+      if(!alive.current||getStorageUser()!==scope)return;
+      pending.current=null;go("bowling_tenpin_play",{precisionSport:"bowling",resumeId:next.id});
+    }catch{if(alive.current)setReplayError(fr?"Revanche non confirmée. Réessaie.":"Rematch not confirmed. Try again.");}
+    finally{replayLock.current=false;if(alive.current)setReplayBusy(false);}
+  }
+  if(detail&&game)return <BowlingTenpinReport archived game={game} store={store} onBack={()=>{if(!replayLock.current)history();}} saving={replayBusy} error={replayError} actions={<>
+    {finished&&<span role="status" className="tenpin-saved-status"><TenpinIcon name="saved" size={16}/>{fr?"Partie enregistrée":"Match saved"}</span>}
+    <TenpinAction icon="history" onClick={history} disabled={replayBusy} label={fr?"Historique":"History"}/>
+    {finished&&<><TenpinAction icon="replay" onClick={()=>void replay()} disabled={replayBusy} label={fr?"Rejouer":"Replay"}/><TenpinAction icon="new" onClick={()=>go("games",{precisionSport:"bowling",precisionSection:game.arcade?"arcade":"quick"})} disabled={replayBusy} label={fr?"Nouvelle partie":"New game"}/></>}
+  </>}/>;
+
   const p=rows.find(p=>p.id===selected)??rows[0];
   const pct=(n:number,d:number)=>d?(n*100/d).toFixed(1)+" %":"–";
-  return <main className="tenpin-report stats-shell-page" style={{"--tenpin-accent":theme.primary} as React.CSSProperties}><StatsShellStyles theme={theme}/>
-    <ConfigTickerHeader src={fr?tickerFr:tickerEn} alt="BOWLING TEN-PIN" height={78} sticky={false} left={<BackDot onClick={detail?history:back}/>}/>
+  return <main className="tenpin-report stats-shell-page bowling-stats-center" style={{"--tenpin-accent":theme.primary} as React.CSSProperties}><StatsShellStyles theme={theme}/>
+    <BowlingSportHeader fr={fr} onBack={detail?history:back}/>
     <div className="tenpin-report-title"><b>{detail?(fr?"DÉTAIL DE PARTIE":"MATCH DETAIL"):(fr?"STATISTIQUES BOWLING":"BOWLING STATISTICS")}</b></div>
     {loading?<p role="status">{fr?"Chargement…":"Loading…"}</p>:error?<p role="alert">{fr?"Historique indisponible ou sauvegarde illisible.":"History unavailable or unreadable."}</p>:!detail&&<>
       <div className="tenpin-report-tabs"><button aria-pressed={tab==="profile"} onClick={()=>setTab("profile")}>{fr?"PROFILS":"PROFILES"}</button><button aria-pressed={tab==="ranking"} onClick={()=>setTab("ranking")}>{fr?"CLASSEMENT":"RANKING"}</button></div>
