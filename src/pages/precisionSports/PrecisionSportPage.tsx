@@ -43,7 +43,7 @@ export default function PrecisionSportPage({ sport, section, store, go }: Props)
   const nav = (next: PrecisionSection) => {
     if (next === "competitions") go("tournaments");
     else if (next === "stats" || next === "training" || next === "home") go(next);
-    else go("games", next === "games" ? {} : { precisionSection: next });
+    else go("games", { precisionSport: sport, ...(next === "games" ? {} : { precisionSection: next }) });
   };
   const items = (keys: PrecisionSection[]) => keys.map(key => ({ key, label: labels[key], icon: gameIcon[key] || "•" }));
   const mainItems = section === "home"

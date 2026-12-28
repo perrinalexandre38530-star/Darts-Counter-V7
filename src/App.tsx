@@ -330,6 +330,7 @@ const PetanqueMenuGames = React.lazy(() => import("./pages/petanque/PetanqueMenu
 const PetanqueConfig = React.lazy(() => import("./pages/petanque/PetanqueConfig"));
 
 // ✅ NEW: Baby-Foot (LOCAL)
+const PrecisionSportPage = React.lazy(() => import("./pages/precisionSports/PrecisionSportPage"));
 const TossitHome = React.lazy(() => import("./pages/tossit/TossitHome"));
 const TossitMenu = React.lazy(() => import("./pages/tossit/TossitScreens").then((m) => ({ default: m.TossitMenu })));
 const TossitConfig = React.lazy(() => import("./pages/tossit/TossitScreens").then((m) => ({ default: m.TossitConfig })));
@@ -395,7 +396,8 @@ const RunningStatsPage = React.lazy(() => import("./pages/running/RunningStatsPa
 // ✅ FIT PERF — musculation / salle / performance
 const FitPerfHome = React.lazy(() => import("./pages/fit/FitPerfHome"));
 const EsportsHub = React.lazy(() => import("./pages/esports/EsportsHub"));
-import { isEsportsEnabledForCurrentRuntime } from "./config/androidStoreV1";
+import { isPrecisionSport, precisionGamesSection } from "./config/precisionSports";
+import { isEsportsEnabledForCurrentRuntime, isAndroidStoreV1Runtime, isAndroidStoreV1SportAllowed } from "./config/androidStoreV1";
 const FitPerfModule = React.lazy(() => import("./pages/fit/FitPerfModule"));
 const FitPerfPlan = React.lazy(() => import("./pages/fit/FitPerfPlan"));
 const FitPerfStatsPage = React.lazy(() => import("./pages/fit/FitPerfStatsPage"));
@@ -821,7 +823,7 @@ function safeRouteParamsForCrash(input: any) {
 }
 
 const START_GAME_KEY = "dc-start-game";
-type StartGameId = "darts" | "petanque" | "pingpong" | "babyfoot" | "molkky" | "dicegame" | "foot" | "running" | "fit" | "tossit";
+type StartGameId = "darts" | "petanque" | "pingpong" | "babyfoot" | "molkky" | "dicegame" | "foot" | "running" | "fit" | "tossit" | "bowling" | "axethrowing" | "esports";
 
 // =============================================================
 // ✅ SAFE MERGE — profils (évite crash au boot)
@@ -3149,6 +3151,7 @@ useEffect(() => {
     if (samsungTvNativeBoot?.sportId) return samsungTvNativeBoot.sportId as StartGameId;
     try {
       const v = localStorage.getItem(START_GAME_KEY) as StartGameId | null;
+      if (isPrecisionSport(v) && isAndroidStoreV1Runtime() && !isAndroidStoreV1SportAllowed(v)) return "darts";
       return v ?? (sportFromCtx || "darts");
     } catch {
       return sportFromCtx || "darts";
@@ -3178,7 +3181,8 @@ useEffect(() => {
   // ✅ Listen Settings → runtime switch (dc:sport-change)
   React.useEffect(() => {
     const handler = (e: any) => {
-      const next = (e?.detail?.sport ?? e?.detail?.game ?? "darts") as StartGameId;
+      const requested = (e?.detail?.sport ?? e?.detail?.game ?? "darts") as StartGameId;
+      const next = isPrecisionSport(requested) && isAndroidStoreV1Runtime() && !isAndroidStoreV1SportAllowed(requested) ? "darts" : requested;
 
       setActiveSport(next);
 
@@ -3667,6 +3671,12 @@ useEffect(() => {
   }, [loading, showSplash, online?.ready, online?.status, tab]);
 
   function commitGo(next: Tab, params?: any) {
+    // Explicit discipline from GameSelect / precision menu: synchronize before routing.
+    const requestedSport = params?.precisionSport;
+    if (isPrecisionSport(requestedSport) && (!isAndroidStoreV1Runtime() || isAndroidStoreV1SportAllowed(requestedSport))) {
+      setActiveSport(requestedSport);
+      setSportCtx?.(requestedSport);
+    }
     if (next === "live" && tab !== "live") liveReturnRouteRef.current = { tab, params: routeParams };
     const nextParams = mergeOnlineRouteContext(routeParams, next, params);
 
@@ -5871,7 +5881,9 @@ const unifiedStats = (() => {
       // IMPORTANT: on utilise activeSport (et non uniquement sportContext) pour éviter le bug "Settings -> Fléchettes -> Home Pétanque".
       case "home":
         page =
-          activeSport === "tossit" ? (
+          isPrecisionSport(activeSport) ? (
+            <PrecisionSportPage sport={activeSport} section="home" store={store} go={go} />
+          ) : activeSport === "tossit" ? (
             <TossitHome store={store} update={update} go={go} />
           ) : activeSport === "petanque" ? (
             <PetanqueHome store={store} update={update} go={go} />
@@ -5903,9 +5915,12 @@ const unifiedStats = (() => {
         break;
 
       // ✅ GAMES = sport-aware (runtime-safe)
-      case "games":
+      case "games": {
+        const precisionSport = isPrecisionSport(sportFromCtx) ? sportFromCtx : isPrecisionSport(activeSport) ? activeSport : null;
         page =
-          activeSport === "tossit" ? (
+          precisionSport ? (
+            <PrecisionSportPage sport={precisionSport} section={precisionGamesSection(routeParams?.precisionSection)} store={store} go={go} />
+          ) : activeSport === "tossit" ? (
             <TossitMenu go={go} />
           ) : activeSport === "petanque" ? (
             <PetanqueMenuGames go={go} />
@@ -5929,6 +5944,7 @@ const unifiedStats = (() => {
             <Games setTab={(t: any, p?: any) => go(t, p)} params={routeParams} />
           );
         break;
+      }
 
       case "esports_rooms":
         page = activeSport === "esports" && isEsportsEnabledForCurrentRuntime() ? (
@@ -6324,7 +6340,9 @@ case "babyfoot_team_edit":
       // Pétanque => PetanqueStatsShell (UI identique StatsShell + ONLINE/TRAINING masqués)
       case "stats":
         page =
-          activeSport === "tossit" ? (
+          isPrecisionSport(activeSport) ? (
+            <PrecisionSportPage sport={activeSport} section="stats" store={store} go={go} />
+          ) : activeSport === "tossit" ? (
             <TossitStats go={go} />
           ) : activeSport === "petanque" ? (
             <PetanqueStatsShell store={store} go={go} />
@@ -6429,6 +6447,10 @@ case "babyfoot_team_edit":
         break;
 
       case "statsHub":
+        if (isPrecisionSport(activeSport)) {
+          page = <PrecisionSportPage sport={activeSport} section="stats" store={store} go={go} />;
+          break;
+        }
         page = activeSport === "fit" ? (
           <FitPerfStatsPage go={go} params={routeParams} store={store} />
         ) : (
@@ -6471,6 +6493,10 @@ case "babyfoot_team_edit":
         break;
 
         case "tournaments": {
+          if (isPrecisionSport(activeSport)) {
+            page = <PrecisionSportPage sport={activeSport} section="competitions" store={store} go={go} />;
+            break;
+          }
           const sportLc = String((routeParams as any)?.forceMode || activeSport || "darts").toLowerCase();
           page = (
             <TournamentsHome
@@ -7143,6 +7169,10 @@ case "babyfoot_team_edit":
         break;
 
       case "training":
+        if (isPrecisionSport(activeSport)) {
+          page = <PrecisionSportPage sport={activeSport} section="training" store={store} go={go} />;
+          break;
+        }
         page = <TrainingMenu go={go} section={routeParams?.section === "free" ? "free" : undefined} />;
         break;
 
@@ -8491,7 +8521,7 @@ case "babyfoot_team_edit":
         {showBottomNav && (
           <BottomNav
             value={tab as any}
-            onChange={(k: any) => go(k, organizationMode ? { organizationId: activeOrganizationId, workspaceMode: true } : undefined)}
+            onChange={(k: any) => go(k, { ...(organizationMode ? { organizationId: activeOrganizationId, workspaceMode: true } : {}), ...(k === "games" && isPrecisionSport(activeSport) ? { precisionSport: activeSport } : {}) })}
             sportOverride={activeSport}
             organizationMode={organizationMode}
             globalControlsMoved={!isThemePreviewFrame && globalTopNavAllowed}

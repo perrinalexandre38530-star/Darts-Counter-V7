@@ -71,7 +71,7 @@ import showcaseTennisIcon from "../assets/game-select-icons/tennis.ico";
 import showcaseVolleyIcon from "../assets/game-select-icons/volley.ico";
 
 type Props = {
-  go: (route: any) => void;
+  go: (route: any, params?: any) => void;
 };
 
 type GameId =
@@ -436,8 +436,8 @@ export default function GameSelect({ go }: Props) {
         go(HOME_ROUTE);
       },
     },
-    { id: "bowling", label: "Bowling Scoring", logo: logoBowling, enabled: isAppSportEnabled("bowling"), onClick: () => { setSport("bowling"); go(HOME_ROUTE); } },
-    { id: "axethrowing", label: "Axe Throwing Scoring", logo: logoAxeThrowing, enabled: isAppSportEnabled("axethrowing"), onClick: () => { setSport("axethrowing"); go(HOME_ROUTE); } },
+    { id: "bowling", label: "Bowling Scoring", logo: logoBowling, enabled: isAppSportEnabled("bowling"), onClick: () => { setSport("bowling"); window.dispatchEvent(new CustomEvent("dc:sport-change", { detail: { sport: "bowling", source: "game-select" } })); go(HOME_ROUTE, { precisionSport: "bowling" }); } },
+    { id: "axethrowing", label: "Axe Throwing Scoring", logo: logoAxeThrowing, enabled: isAppSportEnabled("axethrowing"), onClick: () => { setSport("axethrowing"); window.dispatchEvent(new CustomEvent("dc:sport-change", { detail: { sport: "axethrowing", source: "game-select" } })); go(HOME_ROUTE, { precisionSport: "axethrowing" }); } },
     {
       id: "petanque",
       label: "Pétanque Scoring",
