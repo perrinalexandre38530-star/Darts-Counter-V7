@@ -16,8 +16,8 @@ import { MssGamesHubCard } from "../../components/menus/MssGamesHubCard";
 import { StatsShellCard, StatsShellStyles } from "../../components/menus/StatsShellCard";
 import { CompetitionCard } from "../../components/menus/CompetitionCard";
 import ProfileAvatar from "../../components/ProfileAvatar";
-import bFr from "../../assets/tickers/ticker_bowling_sport_fr.webp";
-import bEn from "../../assets/tickers/ticker_bowling_sport_en.webp";
+import bFr from "../../assets/tickers/ticker_bowling_classic_fr.webp";
+import bEn from "../../assets/tickers/ticker_bowling_classic_en.webp";
 import aFr from "../../assets/tickers/ticker_axethrowing_sport_fr.webp";
 import aEn from "../../assets/tickers/ticker_axethrowing_sport_en.webp";
 import BowlingQuick from "../bowling/BowlingQuick";
@@ -68,7 +68,7 @@ export default function PrecisionSportPage({sport,section,returnSection,store,go
   const training=()=>hubCard(labels.training,ticker("training"),TINT_TRAINING,t("Accède aux outils d’entraînement.","Open practice tools."),()=>nav("training"));
   const ready=sport==="bowling";
   const openMode=()=>ready?nav("entry"):unavailable("WATL / IATF");
-  const feature=()=> <div className="msc-games-quick-launch" style={{display:"flex",justifyContent:"center"}}><button className="msc-games-quick-launch-card" aria-label={ready?"Ten-pin":title} type="button" onClick={openMode} style={{width:"100%",maxWidth:800,aspectRatio:"800 / 230",position:"relative",overflow:"hidden",borderRadius:18,border:"1px solid rgba(120,255,180,.45)",background:"linear-gradient(180deg,rgba(120,255,180,.10),rgba(0,0,0,.18))",boxShadow:"0 12px 26px rgba(0,0,0,.55)",padding:0,cursor:"pointer"}}><img src={modeTicker} alt={title} style={{width:"100%",height:"100%",objectFit:"contain",display:"block"}}/></button></div>;
+  const feature=()=> <div className="msc-games-quick-launch" style={{display:"flex",justifyContent:"center"}}><button className="msc-games-quick-launch-card" aria-label={ready?"Ten-pin":title} type="button" onClick={openMode} style={{width:"100%",maxWidth:800,aspectRatio:ready?"1200 / 230":"800 / 230",position:"relative",overflow:"hidden",borderRadius:18,border:"1px solid rgba(120,255,180,.45)",background:"linear-gradient(180deg,rgba(120,255,180,.10),rgba(0,0,0,.18))",boxShadow:"0 12px 26px rgba(0,0,0,.55)",padding:0,cursor:"pointer"}}><img src={modeTicker} alt={title} style={{width:"100%",height:"100%",objectFit:"contain",display:"block"}}/></button></div>;
   // Same list-card geometry, color and watermark as DARTS Games, but no DARTS registry/difficulty data.
   function modeCard(mode:string){
     const playable=ready&&mode==="Ten-pin";

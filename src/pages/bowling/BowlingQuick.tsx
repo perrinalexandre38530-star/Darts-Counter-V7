@@ -5,14 +5,13 @@ import TeamPagedSelector from "../../components/TeamPagedSelector";
 import ProfileAvatar from "../../components/ProfileAvatar";
 import BackDot from "../../components/BackDot";
 import InfoDot from "../../components/InfoDot";
-import ConfigTickerHeader from "../../components/ConfigTickerHeader";
 import MssParticipantModeIcon from "../../components/config/MssParticipantModeIcon";
 import MssSelectorIconButton from "../../components/MssSelectorIconButton";
 import { MssClassicConfigFlow, MssClassicRecap, type ClassicConfigView } from "../../components/config/MssClassicConfigFlow";
 import { MssConfigCaption, MssConfigFact } from "../../components/config/MssPremiumConfig";
 import { useTheme } from "../../contexts/ThemeContext";
-import tickerFr from "../../assets/tickers/ticker_bowling_sport_fr.webp";
-import tickerEn from "../../assets/tickers/ticker_bowling_sport_en.webp";
+import tickerFr from "../../assets/tickers/ticker_bowling_classic_fr.webp";
+import tickerEn from "../../assets/tickers/ticker_bowling_classic_en.webp";
 import { isBotLike } from "../../lib/bots";
 import { loadTeamsBySport } from "../../lib/petanqueTeamsStore";
 import { newTenpinGame, LEGACY_BOWLING_KEY } from "../../engine/bowling/bowlingHistory";
@@ -148,9 +147,11 @@ export default function BowlingQuick({store,french,onBack,arcade=false,onStart}:
   const smallChoice=(active:boolean):React.CSSProperties=>({borderRadius:999,border:`1px solid ${active?ACCENT:"rgba(255,255,255,.14)"}`,background:active?`${ACCENT}18`:"rgba(255,255,255,.02)",color:active?ACCENT:"#d5d9e8",padding:"8px 13px",fontWeight:900,fontSize:11,cursor:"pointer"});
   return <main className="mss-bowling-quick screen x01-config-v3-screen msc-mode-config bq-native-config" style={{"--bq-accent":ACCENT} as React.CSSProperties} aria-label="Bowling Ten-pin">
     <header className="msc-mode-config-header bq-native-header">
-      <ConfigTickerHeader src={ticker} alt="BOWLING · TEN-PIN" height={92} sticky={false}
-        left={<BackDot onClick={()=>{if(!lock.current)onBack();}} size={40} title={t("Retour","Back")}/>}
-        right={<InfoDot title="TEN-PIN" disableAwenaTakeover content={<p>{rules}</p>}/>}/>
+      <div className="msc-config-ticker-frame bq-classic-ticker-frame">
+        <img className="msc-config-ticker-image" src={ticker} alt={t("BOWLING CLASSIQUE","BOWLING CLASSIC")} draggable={false}/>
+        <div className="bq-header-back"><BackDot onClick={()=>{if(!lock.current)onBack();}} size={36} title={t("Retour","Back")}/></div>
+        <div className="bq-header-info"><InfoDot title="TEN-PIN" size={36} disableAwenaTakeover content={<p>{rules}</p>}/></div>
+      </div>
     </header>
     <div className="bq-native-body">
       {initial.session&&<button type="button" className="bq-native-launch" disabled={busy} style={smallChoice(false)} onClick={()=>{if(window.confirm(t("Importer cette ancienne partie dans l’historique du compte actuel ?","Import this legacy game into the current account history?")))void launch(initial.session!,true);}}>{t("Reprendre ancienne sauvegarde P4","Resume legacy P4 save")}</button>}
