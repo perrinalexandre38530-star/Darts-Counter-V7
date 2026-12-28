@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+import {readFileSync,existsSync} from "node:fs";
+registerHooks({resolve(s,c,next){if(/^\.\/bowling(Engine|Teams)$/.test(s)&&c.parentURL?.includes("/engine/bowling/"))return next(s+".ts",c);return next(s,c);}});
+const {getBowlingMatchView,playBowlingRoll,undoBowlingRoll}=await import("../src/engine/bowling/bowlingEngine.ts");
+const {createBowlingSession,bowlingTeamScores}=await import("../src/engine/bowling/bowlingTeams.ts");
+const {tenpinStats}=await import("../src/engine/bowling/bowlingHistory.ts");
+const {rankTenpin,tenpinLog}=await import("../src/pages/bowling/bowlingPresentation.ts");
+let s=createBowlingSession([{id:"a",name:"A"},{id:"b",name:"B"}]);
+const roll=(count,foul=false)=>{const v=getBowlingMatchView(s.match);s={...s,match:playBowlingRoll(s.match,{playerId:v.activePlayerId,roll:{count,foul}})}};
+roll(10);roll(7);roll(3);roll(0,true);roll(6);roll(10);
+let v=getBowlingMatchView(s.match);
+let logs=tenpinLog(s,v);
+assert.deepEqual(logs.map(x=>[x.playerId,x.frame,x.delivery,x.symbol]),[["a",1,1,"X"],["b",1,1,"7"],["b",1,2,"/"],["a",2,1,"F"],["a",2,2,"6"],["b",2,1,"X"]]);
+assert.equal(tenpinStats(s).find(x=>x.id==="a").fouls,1);
+s={...s,match:undoBowlingRoll(s.match)};
+assert.equal(tenpinLog(s,getBowlingMatchView(s.match)).length,5);
+assert.deepEqual(rankTenpin([{id:"a",score:10},{id:"b",score:19},{id:"c",score:19}]).map(x=>[x.id,x.rank]),[["b",1],["c",1],["a",3]]);
+let t=createBowlingSession([{id:"1",name:"1"},{id:"2",name:"2"},{id:"3",name:"3"},{id:"4",name:"4"}],[{id:"A",name:"Team A",playerIds:["1","2"]},{id:"B",name:"Team B",playerIds:["3","4"]}]);
+while(!getBowlingMatchView(t.match).finished){const current=getBowlingMatchView(t.match);t={...t,match:playBowlingRoll(t.match,{playerId:current.activePlayerId,roll:{count:current.turn.maxPins}})}}
+const teams=bowlingTeamScores(getBowlingMatchView(t.match),t.teams);assert.deepEqual(rankTenpin(teams.scores.map(x=>({score:x.final}))).map(x=>[x.score,x.rank]),[[600,1],[600,1]]);
+const bonus=tenpinLog(t,getBowlingMatchView(t.match)).filter(x=>x.frame===10);assert.equal(bonus.length,12);assert.equal(bonus.filter(x=>x.delivery===3&&x.symbol==="X").length,4);
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const play=read("src/pages/bowling/BowlingTenpinPlay.tsx"),report=read("src/pages/bowling/BowlingTenpinReport.tsx"),css=read("src/pages/bowling/bowlingTenpin.css");
+assert(play.includes("<GameplayLayout")&&play.includes("playersRowLeading={panelTools}"));
+assert(play.includes("<RulesModal open={panel!==null}")&&play.includes("<TenpinPanelBody"));
+assert(play.includes("tenpin-keypad-special")&&play.includes("commit(0,true)")&&play.includes("commit(turn.maxPins)")&&play.includes("commit(10)"));
+assert(play.includes("saveTenpinCheckpoint(next,scope.current)")&&play.includes("onFinish(tenpinRecord(next,true))"));
+assert(report.includes("tenpin-avatar")&&report.includes("rankTenpin")&&report.includes("tenpinLog")&&report.includes("tenpinStats"));
+assert(css.includes("grid-template-columns:repeat(3,minmax(0,1fr))")&&css.includes("flex:0 0 var(--tenpin-avatar-size)"));
+for(const lang of ["fr","en"]){const path="src/assets/tickers/ticker_bowling_classic_"+lang+".webp";assert(existsSync(new URL("../"+path,import.meta.url)));assert(play.includes("ticker_bowling_classic_"+lang));assert(report.includes("ticker_bowling_classic_"+lang));}
+const {createHistoryModeTickerResolver}=await import("../src/pages/historyModeTicker.ts");
+const resolve=createHistoryModeTickerResolver({"ticker_bowling_classic_fr.webp":"tenpin-fr","ticker_bowling_classic_en.webp":"tenpin-en","ticker_bowling.png":"darts-bowling","ticker_bowling_sport_fr.webp":"old"});
+assert.equal(resolve({kind:"bowling_tenpin"},"bowling","fr"),"tenpin-fr");
+assert.equal(resolve({kind:"bowling_tenpin"},"bowling","en"),"tenpin-en");
+assert.equal(resolve({kind:"bowling"},"darts","fr"),"darts-bowling");
+console.log("PASS: live notation/chronology, foul, undo, bonus deliveries, shared ranks, real team totals, four panels, keypad contract, avatar dimensions, P5 persistence calls and FR/EN ticker paths.");

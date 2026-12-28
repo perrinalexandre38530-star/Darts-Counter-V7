@@ -14,10 +14,20 @@ for (const id of ids) {
   const play = path.join(dir, `${id}Play.tsx`);
   assert(fs.existsSync(config), `Config dédiée absente: ${config}`);
   assert(fs.existsSync(play), `Play dédié absent: ${play}`);
-  const c = fs.readFileSync(config, 'utf8');
-  const p = fs.readFileSync(play, 'utf8');
-  assert(c.includes(`WAVE61_MODE_ID = "${id}"`), `Config ${id}: mode id absent`);
-  assert(p.includes(`WAVE61_MODE_ID = "${id}"`), `Play ${id}: mode id absent`);
+  function readImplementation(entry, suffix) {
+    const source = fs.readFileSync(entry, 'utf8');
+    if (id !== 'mexicain') return source;
+    const target = `../${id}${suffix}`;
+    assert(source.includes(`export { WAVE61_MODE_ID } from "${target}"`), `${entry}: ID re-export absent`);
+    assert(source.includes(`export { default } from "${target}"`), `${entry}: default re-export absent`);
+    const implementation = fs.readFileSync(path.resolve(path.dirname(entry), `${target}.tsx`), 'utf8');
+    assert(implementation.includes('export default function'), `${entry}: implementation default absent`);
+    return implementation;
+  }
+  const c = readImplementation(config, 'Config');
+  const p = readImplementation(play, 'Play');
+  assert(new RegExp(`WAVE61_MODE_ID\\s*=\\s*"${id}"`).test(c), `Config ${id}: mode id absent`);
+  assert(new RegExp(`WAVE61_MODE_ID\\s*=\\s*"${id}"`).test(p), `Play ${id}: mode id absent`);
   assert(c.includes('Wave61SharedConfig'), `Config ${id}: socle partagé absent`);
   assert(p.includes('Wave61SharedPlay'), `Play ${id}: socle partagé absent`);
 }

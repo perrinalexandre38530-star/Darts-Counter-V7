@@ -69,7 +69,7 @@
 .tenpin-stat-track{height:7px;background:#ffffff13;overflow:hidden;border-radius:99px}
 .tenpin-stat-track i{height:100%;display:block;background:var(--player-color,var(--tenpin-accent));border-radius:99px}
 @media (orientation:landscape) and (min-width:640px){.tenpin-play .msc-gameplay-header>img{height:clamp(42px,12vh,70px)!important}.tenpin-play .msc-gameplay-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)!important;gap:7px!important}.tenpin-play .tenpin-play-score-preview{display:none}.tenpin-play .card:has(.tenpin-play-score-preview){display:none}.tenpin-keypad button{min-height:clamp(30px,10vh,57px)}.tenpin-report{padding-bottom:12px}.tenpin-play .tenpin-active-heading>b{font-size:36px}.tenpin-play .tenpin-active-heading>div{gap:1px}.tenpin-play .tenpin-active-kpis>div{padding:2px}.tenpin-play .tenpin-current-rolls span{padding:2px}}
-@media(max-height:650px) and (orientation:portrait){.tenpin-play .tenpin-active{gap:4px}.tenpin-play .tenpin-keypad button{min-height:34px}.tenpin-play .tenpin-play-score-preview .tenpin-score-player{display:none}}
+@media(max-height:650px) and (orientation:portrait){.tenpin-play .tenpin-active{gap:4px}.tenpin-play .tenpin-keypad button{min-height:34px}.tenpin-play .tenpin-play-score-preview .tenpin-score-player{margin-bottom:3px}}
 
 /* Keep the keypad reachable on compact screens; the player/scoreboard region scrolls independently. */
 .tenpin-play div:has(> .tenpin-keypad-wrap){max-height:none!important;overflow:auto!important}
@@ -77,3 +77,87 @@
 .tenpin-play .msc-gameplay-primary>.card:has(.tenpin-scorecard){display:flex;flex-direction:column}
 .tenpin-play .msc-gameplay-primary>.card:has(.tenpin-scorecard)>div:last-child{flex:1;min-height:0}
 @media (orientation:landscape) and (min-width:640px){.tenpin-play .msc-gameplay-secondary .card:has(.tenpin-keypad-wrap){padding:4px!important}.tenpin-play .tenpin-keypad-wrap{min-height:100%;align-content:center}.tenpin-play .tenpin-keypad button{min-height:clamp(26px,8vh,52px)}}
+
+/* P6 — Ten-pin only. Use MSS scoring palette and native GameplayLayout slots. */
+.tenpin-avatar{display:inline-grid;place-items:center;flex:0 0 var(--tenpin-avatar-size);width:var(--tenpin-avatar-size);height:var(--tenpin-avatar-size);min-width:var(--tenpin-avatar-size);min-height:var(--tenpin-avatar-size);max-width:var(--tenpin-avatar-size);max-height:var(--tenpin-avatar-size);aspect-ratio:1/1;line-height:0}
+.tenpin-avatar>.avatar,.tenpin-avatar>div{flex:none!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:none!important;aspect-ratio:1/1!important}
+.tenpin-avatar>div>div:first-child{box-sizing:border-box;aspect-ratio:1/1!important;border-radius:50%!important}
+.tenpin-active-heading>.tenpin-active-identity{flex:1 1 0;min-width:0;gap:3px}
+.tenpin-active-heading>.tenpin-active-score{flex:0 0 auto;min-width:68px;display:grid;justify-items:end;gap:2px}
+.tenpin-active-score small{font-size:8px;letter-spacing:.35px;font-weight:850}
+.tenpin-active-score b{font-size:clamp(34px,9vw,54px);line-height:1;font-weight:1000;font-variant-numeric:tabular-nums;color:var(--tenpin-accent);text-shadow:0 0 16px color-mix(in srgb,var(--tenpin-accent) 32%,transparent)}
+.tenpin-active-heading strong{font-size:clamp(16px,4.7vw,22px)}
+.tenpin-active-kpis>div{background:linear-gradient(180deg,#1d2738,#0c131f);border-color:#ffffff20}
+.tenpin-current-rolls span{background:#080d16;min-height:23px}
+.tenpin-play .msc-gameplay-header>img{width:100%!important;height:clamp(56px,12dvh,100px)!important;object-fit:contain!important;background:#080b13}
+.tenpin-play .msc-gameplay-header>div:last-child{padding:4px 7px!important}
+.tenpin-play .msc-gameplay-header>div:last-child>div{flex-shrink:0}
+.tenpin-play .msc-gameplay-header>div:last-child>div:nth-child(2){flex:1 1 0}
+.tenpin-play .msc-gameplay-primary>.card:has(.tenpin-active){padding:8px 10px!important}
+.tenpin-game-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;width:100%;min-width:0;flex:0 0 auto}
+.tenpin-game-tools button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;gap:3px;min-height:45px;padding:4px 1px;border-radius:12px;border:1px solid color-mix(in srgb,var(--tenpin-accent) 35%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--tenpin-accent) 10%,#111722),#080d17);box-shadow:inset 0 1px 0 #ffffff0f,0 4px 12px #0004;color:var(--tenpin-accent);font-weight:950;cursor:pointer;touch-action:manipulation}
+.tenpin-game-tools button span{font-size:clamp(8px,2.1vw,11px);line-height:1.05;white-space:nowrap;letter-spacing:0}
+.tenpin-game-tools button[aria-expanded=true]{border-color:var(--tenpin-accent);box-shadow:0 0 12px color-mix(in srgb,var(--tenpin-accent) 30%,transparent)}
+.tenpin-game-tools button:focus-visible,.tenpin-keypad-wrap button:focus-visible{outline:2px solid var(--tenpin-accent);outline-offset:-2px}
+.tenpin-play .tenpin-play-score-preview article{padding:4px;border:0;box-shadow:none;background:transparent}
+.tenpin-play .tenpin-play-score-preview .tenpin-frames>div[data-current=true]{background:color-mix(in srgb,var(--tenpin-accent) 14%,#070c16);box-shadow:inset 0 0 0 1px var(--tenpin-accent)}
+.tenpin-frames .tenpin-marks{min-height:17px;align-items:center;font-variant-numeric:tabular-nums}
+.tenpin-frames b{font-variant-numeric:tabular-nums}
+.tenpin-keypad-wrap{gap:5px;padding:7px;border-color:#ffffff22;background:linear-gradient(180deg,#171b23,#090e17);box-shadow:0 10px 24px #0006;--tenpin-key-h:clamp(42px,8.2dvh,74px)}
+.tenpin-keypad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.tenpin-keypad-special{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.tenpin-keypad button,.tenpin-keypad-special button{min-width:0;min-height:var(--tenpin-key-h);border-radius:13px;font-weight:900;font-variant-numeric:tabular-nums;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer;color:var(--mss-hit-s-text,#fff);border:1px solid var(--mss-hit-s-border,#ffffff26);background:linear-gradient(180deg,#2c3441,#141a24);box-shadow:inset 0 1px 0 #ffffff12,0 3px 8px #0005;font-size:clamp(22px,6vw,32px)}
+.tenpin-keypad button.tenpin-zero{background:var(--mss-hit-miss-bg,linear-gradient(180deg,#e5a13a,#be741b));border-color:var(--mss-hit-miss-border,#f8b854);color:var(--mss-hit-miss-text,#41240b)}
+.tenpin-keypad-special button{display:grid;justify-items:center;align-content:center;gap:2px;padding:4px 2px;min-height:calc(var(--tenpin-key-h) + 10px)}
+.tenpin-keypad-special button b{font-size:clamp(21px,5vw,32px);line-height:1}
+.tenpin-keypad-special button span{font-size:clamp(9px,2.6vw,13px);line-height:1.1;letter-spacing:.5px}
+.tenpin-keypad-special .tenpin-strike{background:linear-gradient(180deg,#255b41,#102f23);border-color:#71e6a1;color:#c9ffe1;box-shadow:inset 0 1px 0 #ffffff15,0 0 11px #64ff9220}
+.tenpin-keypad-special .tenpin-spare{background:var(--mss-hit-d-bg,linear-gradient(180deg,#23546b,#122d42));border-color:#64dafa;color:#dcf6ff;box-shadow:inset 0 1px 0 #ffffff15,0 0 11px #42d6ff20}
+.tenpin-keypad-special .tenpin-foul{background:linear-gradient(180deg,#672e3f,#381924);border-color:#ff8d9f;color:#ffdce3;box-shadow:inset 0 1px 0 #ffffff15,0 0 11px #ff708820}
+.tenpin-keypad button:disabled,.tenpin-keypad-special button:disabled,.tenpin-undo:disabled{opacity:.34;filter:saturate(.45);box-shadow:none;cursor:default}
+.tenpin-keypad button:not(:disabled):active,.tenpin-keypad-special button:not(:disabled):active,.tenpin-undo:not(:disabled):active{transform:translateY(1px);filter:brightness(1.3)}
+.tenpin-undo{background:linear-gradient(180deg,#332b20,#181711);border-color:#bb975d7a;color:#f6cb73;min-height:36px;border-radius:12px;box-shadow:inset 0 1px 0 #ffffff0c}
+.tenpin-modal-content,.tenpin-panel-content{display:grid;gap:8px;min-width:0;color:#f4f6fd}
+.tenpin-panel-content h3{margin:4px 0 0;font-size:13px;color:var(--tenpin-accent);letter-spacing:.4px}
+.tenpin-panel-note{font-size:11px;color:#aab8cf;margin:2px 0}
+.tenpin-rank>div[data-active=true]{border:1px solid var(--tenpin-accent)}
+.tenpin-rank-place{width:22px;text-align:center;font-weight:900;color:var(--tenpin-accent)}
+.tenpin-rank-name{min-width:0;flex:1;display:grid;gap:3px}
+.tenpin-rank-name strong{overflow-wrap:anywhere;font-size:13px}
+.tenpin-rank-name small{font-size:10px;color:#aab8cf}
+.tenpin-rank>div>b,.tenpin-log>div>b{font-size:21px;font-variant-numeric:tabular-nums}
+.tenpin-log b[data-mark="X"]{color:#71e6a1}.tenpin-log b[data-mark="/"]{color:#64dafa}.tenpin-log b[data-mark="F"]{color:#ff8d9f}
+.tenpin-report-tabs button{min-width:0;flex:1 1 0;font-size:clamp(8px,2.4vw,12px);padding:5px 2px}
+@media (orientation:portrait),(max-width:639px){
+  /* TABLEAUX replaces the duplicate JOUEURS trigger on portrait. The same
+     sidebar remains visible on landscape via GameplayLayout. */
+  .tenpin-play [data-mss-players-tools="1"]>.card{display:none!important}
+  .tenpin-play .msc-gameplay-shell{gap:5px!important}
+  .tenpin-play .msc-gameplay-shell>div:nth-child(2){gap:5px!important}
+  .tenpin-play .msc-gameplay-shell>div:nth-child(2)>div:first-child{gap:5px!important;padding-bottom:0!important}
+  .tenpin-play .msc-gameplay-shell>div:nth-child(2)>div:first-child>.card:has(.tenpin-active){padding:8px!important;flex:0 0 auto}
+}
+@media (orientation:landscape) and (min-width:640px){
+  .tenpin-play .msc-gameplay-header>img{height:clamp(42px,12dvh,76px)!important}
+  .tenpin-play .msc-gameplay-grid{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)!important;gap:6px!important}
+  .tenpin-play .tenpin-active{gap:4px}
+  .tenpin-play .tenpin-active-score b{font-size:36px}
+  .tenpin-play .tenpin-active-heading .tenpin-avatar{--tenpin-avatar-size:48px!important}
+  .tenpin-play .tenpin-keypad-wrap{--tenpin-key-h:clamp(32px,10.5dvh,66px);height:100%;box-sizing:border-box;align-content:space-evenly}
+  .tenpin-play .tenpin-keypad button{font-size:clamp(19px,6.6dvh,32px)}
+  .tenpin-play .tenpin-keypad-special button{min-height:calc(var(--tenpin-key-h) + 7px)}
+  .tenpin-game-tools button{min-height:34px;flex-direction:row;gap:3px}
+  .tenpin-game-tools button span{font-size:clamp(7px,1.25vw,10px)}
+  .tenpin-game-tools button svg{width:14px;height:14px;flex:0 0 14px}
+}
+@media (max-height:640px) and (orientation:portrait){
+  .tenpin-play .msc-gameplay-header>img{height:clamp(42px,9dvh,64px)!important}
+  .tenpin-play .tenpin-active-heading .tenpin-avatar{--tenpin-avatar-size:48px!important}
+  .tenpin-play .tenpin-active-score b{font-size:34px}
+  .tenpin-play .tenpin-keypad-wrap{--tenpin-key-h:clamp(35px,6.4dvh,42px);padding:5px;gap:4px}
+  .tenpin-play .tenpin-game-tools button{min-height:37px}
+  .tenpin-play .tenpin-game-tools button svg{width:15px;height:15px}
+  .tenpin-play .tenpin-undo{min-height:30px}
+}
+
+.tenpin-report .msc-config-ticker-image{object-fit:contain!important;background:#080b13}

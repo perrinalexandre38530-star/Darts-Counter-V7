@@ -42,3 +42,6 @@ Patch incrémental après P4.2 TEAMS. Réutilisation des cartes Games/Favoris, T
 
 ## 2026-12-28 — BOWLING P5 PLAY/HISTORY/STATS
 Base Darts-Counter-V7(12).zip SHA-256 3b6786e022fbf60431e7bdda886ad8ae3178d0ea18d7c8114ca0cb67d06d1af7. UI GameplayLayout partagé X01PlayV3, ten-pin distinct de Bowling Darts, sauvegarde canonique par ID, reprise, rapport 10 frames, cumul équipe, stats par profil et codec compact, sortie par le pipeline de fin existant. Tests P1/P2, P3, P4.2, P4.3, P5 et monétisation PASS; navigation FR en échec préexistant confirmé; typecheck/build bloqués faute de dépendances, navigateur et IndexedDB réel non testés. Voir docs/MSS_BOWLING_P5_PLAY_HISTORY_STATS.md. Aucun déploiement.
+
+## 2026-12-28 — BOWLING P6 PREMIUM UI
+Base Darts-Counter-V7(16).zip SHA-256 97cc906d556bb1f4e67b34971fe131f7560ec644bdda0ceeafd620dbdbfe1a4d. Ticker Classic FR/EN 1200×230, médaillon circulaire, keypad palette MSS, trois actions pleine largeur, outils/panneaux live STATS CLASSEMENT TABLEAUX LOGS, rangs et notation moteur; réutilisation GameplayLayout, RulesModal, ProfileAvatar. X01 et persistance P5 inchangés. P3/P4.2/P4.3/P5/P6 et monétisation PASS; syntaxe Babel PASS; typecheck/build bloqués faute de dépendances, Chromium local manquant donc responsive réel à vérifier. Voir docs/MSS_BOWLING_P6_PREMIUM_UI.md. Aucun déploiement.
