@@ -6,6 +6,8 @@ export type AppSportId =
   | "babyfoot"
   | "pingpong"
   | "petanque"
+  | "bowling"
+  | "axethrowing"
   | "tossit"
   | "molkky"
   | "dicegame"
@@ -42,6 +44,8 @@ export const APP_SPORT_CATALOG: readonly AppSportCatalogEntry[] = [
   { id: "babyfoot", label: "BABY-FOOT", accent: "#248BFF", enabled: true },
   { id: "pingpong", label: "PING-PONG", accent: "#FF3FA4", enabled: true },
   { id: "petanque", label: "PÉTANQUE", accent: "#D79A2B", enabled: true },
+  { id: "bowling", label: "BOWLING", accent: "#48D9FF", enabled: true },
+  { id: "axethrowing", label: "AXE THROWING", accent: "#FFAA57", enabled: true },
   { id: "tossit", label: "TOSSIT SCORING", accent: "#48E7CF", enabled: true },
   { id: "molkky", label: "MÖLKKY", accent: "#F2C98F", enabled: true },
   { id: "dicegame", label: "DICE GAME", accent: "#9C6BFF", enabled: true },

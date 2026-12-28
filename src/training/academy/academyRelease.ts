@@ -1,3 +1,4 @@
+import { androidOptionalMedia } from "../../lib/androidOptionalMedia";
 import type { StanceStep } from "./academyStance";
 /** P7 : relâchement naturel, sans instant de lâcher ni angle imposé. */
 export const RELEASE_STEPS: readonly StanceStep[] = [
@@ -9,6 +10,6 @@ export const RELEASE_STEPS: readonly StanceStep[] = [
  {title:"Répéter un lâcher fluide",alt:"Awena enchaîne la préparation, la libération et la fin du geste",lesson:"Reproduis une prise souple, un mouvement naturel et une libération fluide. Garde tes appuis et ton regard stables. L’accompagnement sera approfondi dans le prochain guide.",drill:"Lance trois volées en retrouvant les mêmes sensations. Évalue ta régularité indépendamment du score.",question:"Comment évaluer ton lâcher ?",options:["Sur une seule fléchette","En imposant une force maximale","Sur plusieurs volées, avec les mêmes repères"],correct:2,explanation:"La répétition aide à observer la régularité du lâcher."},
 ];
 const RELEASE_IMAGES = ["grip/04.webp","release/advance.webp","throw/rhythm.webp","release/follow.webp","grip/02.webp","throw/rhythm.webp"] as const;
-export const releaseImage = (index:number) => `/awena/academy/${RELEASE_IMAGES[index] ?? RELEASE_IMAGES[0]}`;
+export const releaseImage = (index:number) => androidOptionalMedia(`/awena/academy/${RELEASE_IMAGES[index] ?? RELEASE_IMAGES[0]}`);
 // Preserve left-to-right sequence order.
 export const releaseMirror = (index:number) => index===0 || index===1 || index===3 || index===4;

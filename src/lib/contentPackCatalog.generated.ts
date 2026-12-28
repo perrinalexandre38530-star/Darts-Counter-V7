@@ -1149,6 +1149,1346 @@ export const CONTENT_PACK_CATALOG = {
         "bytes": 59328
       }
     ]
+  },
+  "academy-visuals": {
+    "version": "b15c8-e8cf22f8f9475213",
+    "totalBytes": 7171550,
+    "files": [
+      {
+        "path": "aim/eye.webp",
+        "bytes": 178708
+      },
+      {
+        "path": "aim/target.webp",
+        "bytes": 99266
+      },
+      {
+        "path": "body-v5/en/1.webp",
+        "bytes": 169250
+      },
+      {
+        "path": "body-v5/en/10.webp",
+        "bytes": 153758
+      },
+      {
+        "path": "body-v5/en/11.webp",
+        "bytes": 176400
+      },
+      {
+        "path": "body-v5/en/12.webp",
+        "bytes": 109776
+      },
+      {
+        "path": "body-v5/en/2.webp",
+        "bytes": 173036
+      },
+      {
+        "path": "body-v5/en/3.webp",
+        "bytes": 159026
+      },
+      {
+        "path": "body-v5/en/4.webp",
+        "bytes": 138770
+      },
+      {
+        "path": "body-v5/en/5.webp",
+        "bytes": 146710
+      },
+      {
+        "path": "body-v5/en/6.webp",
+        "bytes": 197936
+      },
+      {
+        "path": "body-v5/en/7.webp",
+        "bytes": 127134
+      },
+      {
+        "path": "body-v5/en/8.webp",
+        "bytes": 126276
+      },
+      {
+        "path": "body-v5/en/9.webp",
+        "bytes": 145186
+      },
+      {
+        "path": "body-v5/es/1.webp",
+        "bytes": 164276
+      },
+      {
+        "path": "body-v5/es/10.webp",
+        "bytes": 152694
+      },
+      {
+        "path": "body-v5/es/11.webp",
+        "bytes": 176788
+      },
+      {
+        "path": "body-v5/es/12.webp",
+        "bytes": 111352
+      },
+      {
+        "path": "body-v5/es/2.webp",
+        "bytes": 178468
+      },
+      {
+        "path": "body-v5/es/3.webp",
+        "bytes": 163754
+      },
+      {
+        "path": "body-v5/es/4.webp",
+        "bytes": 140138
+      },
+      {
+        "path": "body-v5/es/5.webp",
+        "bytes": 149876
+      },
+      {
+        "path": "body-v5/es/6.webp",
+        "bytes": 205566
+      },
+      {
+        "path": "body-v5/es/7.webp",
+        "bytes": 139918
+      },
+      {
+        "path": "body-v5/es/8.webp",
+        "bytes": 131038
+      },
+      {
+        "path": "body-v5/es/9.webp",
+        "bytes": 145314
+      },
+      {
+        "path": "body-v5/fr/1.webp",
+        "bytes": 169760
+      },
+      {
+        "path": "body-v5/fr/10.webp",
+        "bytes": 157046
+      },
+      {
+        "path": "body-v5/fr/11.webp",
+        "bytes": 186630
+      },
+      {
+        "path": "body-v5/fr/12.webp",
+        "bytes": 112128
+      },
+      {
+        "path": "body-v5/fr/2.webp",
+        "bytes": 180204
+      },
+      {
+        "path": "body-v5/fr/3.webp",
+        "bytes": 163974
+      },
+      {
+        "path": "body-v5/fr/4.webp",
+        "bytes": 145934
+      },
+      {
+        "path": "body-v5/fr/5.webp",
+        "bytes": 151476
+      },
+      {
+        "path": "body-v5/fr/6.webp",
+        "bytes": 196372
+      },
+      {
+        "path": "body-v5/fr/7.webp",
+        "bytes": 139484
+      },
+      {
+        "path": "body-v5/fr/8.webp",
+        "bytes": 132350
+      },
+      {
+        "path": "body-v5/fr/9.webp",
+        "bytes": 152042
+      },
+      {
+        "path": "grip/01.webp",
+        "bytes": 186014
+      },
+      {
+        "path": "grip/02.webp",
+        "bytes": 27532
+      },
+      {
+        "path": "grip/03.webp",
+        "bytes": 26920
+      },
+      {
+        "path": "grip/04.webp",
+        "bytes": 24802
+      },
+      {
+        "path": "grip/05.webp",
+        "bytes": 24026
+      },
+      {
+        "path": "grip/06.webp",
+        "bytes": 41090
+      },
+      {
+        "path": "release/advance.webp",
+        "bytes": 47854
+      },
+      {
+        "path": "release/follow.webp",
+        "bytes": 46836
+      },
+      {
+        "path": "stance/01.webp",
+        "bytes": 74234
+      },
+      {
+        "path": "stance/02.webp",
+        "bytes": 97292
+      },
+      {
+        "path": "stance/03.webp",
+        "bytes": 63750
+      },
+      {
+        "path": "stance/04.webp",
+        "bytes": 59770
+      },
+      {
+        "path": "stance/05.webp",
+        "bytes": 81508
+      },
+      {
+        "path": "stance/06.webp",
+        "bytes": 63456
+      },
+      {
+        "path": "stance/07.webp",
+        "bytes": 77468
+      },
+      {
+        "path": "stance/08.webp",
+        "bytes": 33002
+      },
+      {
+        "path": "throw/elbow.webp",
+        "bytes": 116206
+      },
+      {
+        "path": "throw/forearm.webp",
+        "bytes": 116040
+      },
+      {
+        "path": "throw/rhythm.webp",
+        "bytes": 115936
+      }
+    ]
+  },
+  "mss-bots-deck": {
+    "version": "b15c8-15511a0b801ab959",
+    "totalBytes": 17212624,
+    "files": [
+      {
+        "path": "clubs/10.webp",
+        "bytes": 306062
+      },
+      {
+        "path": "clubs/11.webp",
+        "bytes": 270094
+      },
+      {
+        "path": "clubs/12.webp",
+        "bytes": 308796
+      },
+      {
+        "path": "clubs/13.webp",
+        "bytes": 293128
+      },
+      {
+        "path": "clubs/14.webp",
+        "bytes": 300748
+      },
+      {
+        "path": "clubs/2.webp",
+        "bytes": 317594
+      },
+      {
+        "path": "clubs/3.webp",
+        "bytes": 306886
+      },
+      {
+        "path": "clubs/4.webp",
+        "bytes": 295762
+      },
+      {
+        "path": "clubs/5.webp",
+        "bytes": 302804
+      },
+      {
+        "path": "clubs/6.webp",
+        "bytes": 305850
+      },
+      {
+        "path": "clubs/7.webp",
+        "bytes": 277768
+      },
+      {
+        "path": "clubs/8.webp",
+        "bytes": 275408
+      },
+      {
+        "path": "clubs/9.webp",
+        "bytes": 288752
+      },
+      {
+        "path": "diamonds/10.webp",
+        "bytes": 318066
+      },
+      {
+        "path": "diamonds/11.webp",
+        "bytes": 318002
+      },
+      {
+        "path": "diamonds/12.webp",
+        "bytes": 321546
+      },
+      {
+        "path": "diamonds/13.webp",
+        "bytes": 327332
+      },
+      {
+        "path": "diamonds/14.webp",
+        "bytes": 328480
+      },
+      {
+        "path": "diamonds/2.webp",
+        "bytes": 319164
+      },
+      {
+        "path": "diamonds/3.webp",
+        "bytes": 323540
+      },
+      {
+        "path": "diamonds/4.webp",
+        "bytes": 304220
+      },
+      {
+        "path": "diamonds/5.webp",
+        "bytes": 319354
+      },
+      {
+        "path": "diamonds/6.webp",
+        "bytes": 311408
+      },
+      {
+        "path": "diamonds/7.webp",
+        "bytes": 316618
+      },
+      {
+        "path": "diamonds/8.webp",
+        "bytes": 313706
+      },
+      {
+        "path": "diamonds/9.webp",
+        "bytes": 326248
+      },
+      {
+        "path": "hearts/10.webp",
+        "bytes": 287470
+      },
+      {
+        "path": "hearts/11.webp",
+        "bytes": 267838
+      },
+      {
+        "path": "hearts/12.webp",
+        "bytes": 326410
+      },
+      {
+        "path": "hearts/13.webp",
+        "bytes": 335044
+      },
+      {
+        "path": "hearts/14.webp",
+        "bytes": 292366
+      },
+      {
+        "path": "hearts/2.webp",
+        "bytes": 286030
+      },
+      {
+        "path": "hearts/3.webp",
+        "bytes": 333084
+      },
+      {
+        "path": "hearts/4.webp",
+        "bytes": 283944
+      },
+      {
+        "path": "hearts/5.webp",
+        "bytes": 315116
+      },
+      {
+        "path": "hearts/6.webp",
+        "bytes": 330222
+      },
+      {
+        "path": "hearts/7.webp",
+        "bytes": 269246
+      },
+      {
+        "path": "hearts/8.webp",
+        "bytes": 331150
+      },
+      {
+        "path": "hearts/9.webp",
+        "bytes": 321324
+      },
+      {
+        "path": "jokers/billy-boy.webp",
+        "bytes": 321682
+      },
+      {
+        "path": "jokers/jinx.webp",
+        "bytes": 342746
+      },
+      {
+        "path": "spades/10.webp",
+        "bytes": 379122
+      },
+      {
+        "path": "spades/11.webp",
+        "bytes": 343126
+      },
+      {
+        "path": "spades/12.webp",
+        "bytes": 356532
+      },
+      {
+        "path": "spades/13.webp",
+        "bytes": 275730
+      },
+      {
+        "path": "spades/14.webp",
+        "bytes": 355334
+      },
+      {
+        "path": "spades/2.webp",
+        "bytes": 343518
+      },
+      {
+        "path": "spades/3.webp",
+        "bytes": 360324
+      },
+      {
+        "path": "spades/4.webp",
+        "bytes": 362180
+      },
+      {
+        "path": "spades/5.webp",
+        "bytes": 358804
+      },
+      {
+        "path": "spades/6.webp",
+        "bytes": 376440
+      },
+      {
+        "path": "spades/7.webp",
+        "bytes": 385312
+      },
+      {
+        "path": "spades/8.webp",
+        "bytes": 341026
+      },
+      {
+        "path": "spades/9.webp",
+        "bytes": 334168
+      }
+    ]
+  },
+  "mss-legends-deck": {
+    "version": "b15c8-d230c91a2dd2d728",
+    "totalBytes": 15163344,
+    "files": [
+      {
+        "path": "clubs/10.webp",
+        "bytes": 401738
+      },
+      {
+        "path": "clubs/11.webp",
+        "bytes": 390852
+      },
+      {
+        "path": "clubs/12.webp",
+        "bytes": 248584
+      },
+      {
+        "path": "clubs/13.webp",
+        "bytes": 232846
+      },
+      {
+        "path": "clubs/14.webp",
+        "bytes": 245644
+      },
+      {
+        "path": "clubs/2.webp",
+        "bytes": 382096
+      },
+      {
+        "path": "clubs/3.webp",
+        "bytes": 382794
+      },
+      {
+        "path": "clubs/4.webp",
+        "bytes": 384144
+      },
+      {
+        "path": "clubs/5.webp",
+        "bytes": 400418
+      },
+      {
+        "path": "clubs/6.webp",
+        "bytes": 379672
+      },
+      {
+        "path": "clubs/7.webp",
+        "bytes": 386974
+      },
+      {
+        "path": "clubs/8.webp",
+        "bytes": 386790
+      },
+      {
+        "path": "clubs/9.webp",
+        "bytes": 392036
+      },
+      {
+        "path": "diamonds/10.webp",
+        "bytes": 230282
+      },
+      {
+        "path": "diamonds/11.webp",
+        "bytes": 230924
+      },
+      {
+        "path": "diamonds/12.webp",
+        "bytes": 318280
+      },
+      {
+        "path": "diamonds/13.webp",
+        "bytes": 268426
+      },
+      {
+        "path": "diamonds/14.webp",
+        "bytes": 293918
+      },
+      {
+        "path": "diamonds/2.webp",
+        "bytes": 238460
+      },
+      {
+        "path": "diamonds/3.webp",
+        "bytes": 204780
+      },
+      {
+        "path": "diamonds/4.webp",
+        "bytes": 219840
+      },
+      {
+        "path": "diamonds/5.webp",
+        "bytes": 236880
+      },
+      {
+        "path": "diamonds/6.webp",
+        "bytes": 233626
+      },
+      {
+        "path": "diamonds/7.webp",
+        "bytes": 248600
+      },
+      {
+        "path": "diamonds/8.webp",
+        "bytes": 256176
+      },
+      {
+        "path": "diamonds/9.webp",
+        "bytes": 232348
+      },
+      {
+        "path": "hearts/10.webp",
+        "bytes": 220450
+      },
+      {
+        "path": "hearts/11.webp",
+        "bytes": 235924
+      },
+      {
+        "path": "hearts/12.webp",
+        "bytes": 257676
+      },
+      {
+        "path": "hearts/13.webp",
+        "bytes": 239754
+      },
+      {
+        "path": "hearts/14.webp",
+        "bytes": 226706
+      },
+      {
+        "path": "hearts/2.webp",
+        "bytes": 225378
+      },
+      {
+        "path": "hearts/3.webp",
+        "bytes": 222340
+      },
+      {
+        "path": "hearts/4.webp",
+        "bytes": 209684
+      },
+      {
+        "path": "hearts/5.webp",
+        "bytes": 212122
+      },
+      {
+        "path": "hearts/6.webp",
+        "bytes": 223062
+      },
+      {
+        "path": "hearts/7.webp",
+        "bytes": 215372
+      },
+      {
+        "path": "hearts/8.webp",
+        "bytes": 225952
+      },
+      {
+        "path": "hearts/9.webp",
+        "bytes": 212164
+      },
+      {
+        "path": "jokers/hawaii-501.webp",
+        "bytes": 577354
+      },
+      {
+        "path": "jokers/king-of-bling.webp",
+        "bytes": 596724
+      },
+      {
+        "path": "spades/10.webp",
+        "bytes": 203026
+      },
+      {
+        "path": "spades/11.webp",
+        "bytes": 216400
+      },
+      {
+        "path": "spades/12.webp",
+        "bytes": 235028
+      },
+      {
+        "path": "spades/13.webp",
+        "bytes": 237380
+      },
+      {
+        "path": "spades/14.webp",
+        "bytes": 250862
+      },
+      {
+        "path": "spades/2.webp",
+        "bytes": 277798
+      },
+      {
+        "path": "spades/3.webp",
+        "bytes": 265766
+      },
+      {
+        "path": "spades/4.webp",
+        "bytes": 285924
+      },
+      {
+        "path": "spades/5.webp",
+        "bytes": 278410
+      },
+      {
+        "path": "spades/6.webp",
+        "bytes": 305036
+      },
+      {
+        "path": "spades/7.webp",
+        "bytes": 265860
+      },
+      {
+        "path": "spades/8.webp",
+        "bytes": 199694
+      },
+      {
+        "path": "spades/9.webp",
+        "bytes": 214370
+      }
+    ]
+  },
+  "legends-gallery": {
+    "version": "b15c8-1aca4a72a7bd9d20",
+    "totalBytes": 14928928,
+    "files": [
+      {
+        "path": "001-the-bullet.webp",
+        "bytes": 118080
+      },
+      {
+        "path": "002-mcdanger.webp",
+        "bytes": 132762
+      },
+      {
+        "path": "003-one-dart.webp",
+        "bytes": 136038
+      },
+      {
+        "path": "004-the-giant.webp",
+        "bytes": 109968
+      },
+      {
+        "path": "005-smudger.webp",
+        "bytes": 95824
+      },
+      {
+        "path": "006-prince-of-style.webp",
+        "bytes": 127304
+      },
+      {
+        "path": "007-the-ferret.webp",
+        "bytes": 112152
+      },
+      {
+        "path": "008-wolfie.webp",
+        "bytes": 132734
+      },
+      {
+        "path": "009-jaws.webp",
+        "bytes": 91426
+      },
+      {
+        "path": "010-the-power.webp",
+        "bytes": 113722
+      },
+      {
+        "path": "011-beau-n-arrow.webp",
+        "bytes": 110316
+      },
+      {
+        "path": "012-the-count.webp",
+        "bytes": 141392
+      },
+      {
+        "path": "013-the-dreammaker.webp",
+        "bytes": 114128
+      },
+      {
+        "path": "014-the-crafty-cockney.webp",
+        "bytes": 111290
+      },
+      {
+        "path": "015-the-nuke.webp",
+        "bytes": 105136
+      },
+      {
+        "path": "016-the-iceman.webp",
+        "bytes": 116378
+      },
+      {
+        "path": "017-chizzy.webp",
+        "bytes": 113120
+      },
+      {
+        "path": "018-the-voltage.webp",
+        "bytes": 114742
+      },
+      {
+        "path": "019-the-flying-scotsman.webp",
+        "bytes": 109674
+      },
+      {
+        "path": "020-barney.webp",
+        "bytes": 114918
+      },
+      {
+        "path": "021-cool-hand-luke.webp",
+        "bytes": 108458
+      },
+      {
+        "path": "022-bully-boy.webp",
+        "bytes": 117034
+      },
+      {
+        "path": "023-the-asp.webp",
+        "bytes": 116910
+      },
+      {
+        "path": "024-the-fella.webp",
+        "bytes": 108324
+      },
+      {
+        "path": "025-the-bronzed-adonis.webp",
+        "bytes": 104436
+      },
+      {
+        "path": "026-marathon-man.webp",
+        "bytes": 107360
+      },
+      {
+        "path": "027-john-boy.webp",
+        "bytes": 107004
+      },
+      {
+        "path": "028-the-deadly-boomerang.webp",
+        "bytes": 121156
+      },
+      {
+        "path": "029-scotty2hotty.webp",
+        "bytes": 114584
+      },
+      {
+        "path": "030-scotty-dog.webp",
+        "bytes": 109052
+      },
+      {
+        "path": "031-webby.webp",
+        "bytes": 103442
+      },
+      {
+        "path": "032-the-lipstick.webp",
+        "bytes": 105002
+      },
+      {
+        "path": "033-the-cobra.webp",
+        "bytes": 107052
+      },
+      {
+        "path": "034-the-nodor.webp",
+        "bytes": 173708
+      },
+      {
+        "path": "035-the-wizard.webp",
+        "bytes": 117158
+      },
+      {
+        "path": "036-the-machine.webp",
+        "bytes": 115188
+      },
+      {
+        "path": "037-snakebite.webp",
+        "bytes": 109926
+      },
+      {
+        "path": "038-mighty-mike.webp",
+        "bytes": 113054
+      },
+      {
+        "path": "039-jackpot.webp",
+        "bytes": 110436
+      },
+      {
+        "path": "040-the-viking.webp",
+        "bytes": 114814
+      },
+      {
+        "path": "041-hawaii-501.webp",
+        "bytes": 112240
+      },
+      {
+        "path": "042-the-bull.webp",
+        "bytes": 104954
+      },
+      {
+        "path": "043-the-menace.webp",
+        "bytes": 104592
+      },
+      {
+        "path": "044-the-artist-a.webp",
+        "bytes": 112204
+      },
+      {
+        "path": "045-prince-of-wales-a.webp",
+        "bytes": 115046
+      },
+      {
+        "path": "046-the-artist-b.webp",
+        "bytes": 122114
+      },
+      {
+        "path": "047-silverback.webp",
+        "bytes": 130288
+      },
+      {
+        "path": "048-aubergenius.webp",
+        "bytes": 118296
+      },
+      {
+        "path": "049-rocky.webp",
+        "bytes": 112858
+      },
+      {
+        "path": "050-queen-of-the-palace.webp",
+        "bytes": 106560
+      },
+      {
+        "path": "051-prince-of-wales-b.webp",
+        "bytes": 132566
+      },
+      {
+        "path": "052-the-wall.webp",
+        "bytes": 155822
+      },
+      {
+        "path": "053-belli.webp",
+        "bytes": 172974
+      },
+      {
+        "path": "054-the-rockstar.webp",
+        "bytes": 170748
+      },
+      {
+        "path": "055-the-ton-machine.webp",
+        "bytes": 171872
+      },
+      {
+        "path": "056-flawlas.webp",
+        "bytes": 173652
+      },
+      {
+        "path": "057-old-stoneface.webp",
+        "bytes": 160730
+      },
+      {
+        "path": "058-the-heat.webp",
+        "bytes": 179368
+      },
+      {
+        "path": "059-mr-glitter.webp",
+        "bytes": 191082
+      },
+      {
+        "path": "060-the-african-warrior.webp",
+        "bytes": 167526
+      },
+      {
+        "path": "061-the-hurricane.webp",
+        "bytes": 208740
+      },
+      {
+        "path": "062-the-gambler.webp",
+        "bytes": 176086
+      },
+      {
+        "path": "063-hollywood.webp",
+        "bytes": 161928
+      },
+      {
+        "path": "064-the-gentle.webp",
+        "bytes": 166128
+      },
+      {
+        "path": "065-razmatazz.webp",
+        "bytes": 151414
+      },
+      {
+        "path": "066-the-french-touch.webp",
+        "bytes": 164458
+      },
+      {
+        "path": "067-the-limestone-cowboy.webp",
+        "bytes": 192692
+      },
+      {
+        "path": "068-frosty-the-throwman.webp",
+        "bytes": 179882
+      },
+      {
+        "path": "069-the-polish-eagle.webp",
+        "bytes": 168898
+      },
+      {
+        "path": "070-the-special-one.webp",
+        "bytes": 170086
+      },
+      {
+        "path": "071-the-dutch-destroyer.webp",
+        "bytes": 177896
+      },
+      {
+        "path": "072-big-cliff.webp",
+        "bytes": 166352
+      },
+      {
+        "path": "073-the-magpie.webp",
+        "bytes": 161690
+      },
+      {
+        "path": "074-braziliant.webp",
+        "bytes": 152104
+      },
+      {
+        "path": "075-the-ninja.webp",
+        "bytes": 168054
+      },
+      {
+        "path": "076-goldfinger.webp",
+        "bytes": 158408
+      },
+      {
+        "path": "077-big-rig.webp",
+        "bytes": 165948
+      },
+      {
+        "path": "078-the-blade.webp",
+        "bytes": 166992
+      },
+      {
+        "path": "079-demolition-man.webp",
+        "bytes": 176656
+      },
+      {
+        "path": "080-the-gunner.webp",
+        "bytes": 171524
+      },
+      {
+        "path": "081-superchin.webp",
+        "bytes": 175114
+      },
+      {
+        "path": "082-heavy-metal.webp",
+        "bytes": 182068
+      },
+      {
+        "path": "083-the-diamond.webp",
+        "bytes": 139786
+      },
+      {
+        "path": "084-the-thorn.webp",
+        "bytes": 154208
+      },
+      {
+        "path": "085-the-rocket.webp",
+        "bytes": 149788
+      },
+      {
+        "path": "086-the-history-maker.webp",
+        "bytes": 168630
+      },
+      {
+        "path": "087-the-warrior.webp",
+        "bytes": 158344
+      },
+      {
+        "path": "088-the-king.webp",
+        "bytes": 145386
+      },
+      {
+        "path": "089-special-brew.webp",
+        "bytes": 142664
+      },
+      {
+        "path": "090-jabba.webp",
+        "bytes": 158188
+      },
+      {
+        "path": "091-darth-maple.webp",
+        "bytes": 165284
+      },
+      {
+        "path": "092-the-force.webp",
+        "bytes": 147948
+      },
+      {
+        "path": "093-the-pieman.webp",
+        "bytes": 156398
+      },
+      {
+        "path": "094-ozzy.webp",
+        "bytes": 155546
+      },
+      {
+        "path": "095-the-freeze.webp",
+        "bytes": 149204
+      },
+      {
+        "path": "096-the-asset.webp",
+        "bytes": 152868
+      },
+      {
+        "path": "097-the-saint.webp",
+        "bytes": 156898
+      },
+      {
+        "path": "098-wessel-nijman.webp",
+        "bytes": 145604
+      },
+      {
+        "path": "ultra-green-machine.webp",
+        "bytes": 359748
+      },
+      {
+        "path": "ultra-the-flying-scotsman.webp",
+        "bytes": 462762
+      },
+      {
+        "path": "ultra-the-power.webp",
+        "bytes": 475862
+      }
+    ]
+  },
+  "stadium-x01": {
+    "version": "b15c8-7cab8550cf6b543d",
+    "totalBytes": 8728047,
+    "files": [
+      {
+        "path": "chant-allez.mp3",
+        "bytes": 161586
+      },
+      {
+        "path": "chant-ambiance-pdc.mp3",
+        "bytes": 167286
+      },
+      {
+        "path": "chant-angels.mp3",
+        "bytes": 277172
+      },
+      {
+        "path": "chant-crowd-10.mp3",
+        "bytes": 240812
+      },
+      {
+        "path": "chant-dont-take-me-home.mp3",
+        "bytes": 204440
+      },
+      {
+        "path": "chant-fear-of-the-dark.mp3",
+        "bytes": 168524
+      },
+      {
+        "path": "chant-hey-baby-alt.mp3",
+        "bytes": 366268
+      },
+      {
+        "path": "chant-hey-hey-hey.mp3",
+        "bytes": 230713
+      },
+      {
+        "path": "chant-hey-jude.mp3",
+        "bytes": 317620
+      },
+      {
+        "path": "chant-mr-brightside.mp3",
+        "bytes": 876022
+      },
+      {
+        "path": "chant-queen.mp3",
+        "bytes": 283926
+      },
+      {
+        "path": "chant-sweet-caroline.mp3",
+        "bytes": 589724
+      },
+      {
+        "path": "chant-wonderwall.mp3",
+        "bytes": 283868
+      },
+      {
+        "path": "chant-yaya-kolo.mp3",
+        "bytes": 356934
+      },
+      {
+        "path": "chant-zombie.mp3",
+        "bytes": 288404
+      },
+      {
+        "path": "crowd-01.mp3",
+        "bytes": 120494
+      },
+      {
+        "path": "crowd-02.mp3",
+        "bytes": 120494
+      },
+      {
+        "path": "crowd-03.mp3",
+        "bytes": 120494
+      },
+      {
+        "path": "crowd-04.mp3",
+        "bytes": 120494
+      },
+      {
+        "path": "crowd-05.mp3",
+        "bytes": 120494
+      },
+      {
+        "path": "crowd-06.mp3",
+        "bytes": 120494
+      },
+      {
+        "path": "crowd-07.mp3",
+        "bytes": 120494
+      },
+      {
+        "path": "crowd-08.mp3",
+        "bytes": 120494
+      },
+      {
+        "path": "crowd-09.mp3",
+        "bytes": 120494
+      },
+      {
+        "path": "crowd-10.mp3",
+        "bytes": 120494
+      },
+      {
+        "path": "crowd-11.mp3",
+        "bytes": 120494
+      },
+      {
+        "path": "crowd-12.mp3",
+        "bytes": 120494
+      },
+      {
+        "path": "crowd-13.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-14.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-15.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-16.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-17.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-18.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-19.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-20.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-21.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-22.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-23.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-24.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-25.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-26.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-27.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-28.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-29.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-30.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-31.mp3",
+        "bytes": 123441
+      },
+      {
+        "path": "crowd-32.mp3",
+        "bytes": 123441
+      }
+    ]
+  },
+  "navigation-extra": {
+    "version": "b15c8-3b424fcbac186020",
+    "totalBytes": 23182875,
+    "files": [
+      {
+        "path": "arcadia_80s_horror.m4a",
+        "bytes": 2086331
+      },
+      {
+        "path": "coin_corporation.m4a",
+        "bytes": 1556759
+      },
+      {
+        "path": "dark_pursuit.m4a",
+        "bytes": 1789313
+      },
+      {
+        "path": "dark_ritual.m4a",
+        "bytes": 1673722
+      },
+      {
+        "path": "deep_breath.m4a",
+        "bytes": 1258434
+      },
+      {
+        "path": "deep_tactix.m4a",
+        "bytes": 1523532
+      },
+      {
+        "path": "distant_horizons.m4a",
+        "bytes": 1808352
+      },
+      {
+        "path": "larcens.m4a",
+        "bytes": 2177105
+      },
+      {
+        "path": "rising_suspense.m4a",
+        "bytes": 1574083
+      },
+      {
+        "path": "shadow_signal.m4a",
+        "bytes": 1837716
+      },
+      {
+        "path": "space_odyssey.m4a",
+        "bytes": 2026875
+      },
+      {
+        "path": "speed_arcade.m4a",
+        "bytes": 1779800
+      },
+      {
+        "path": "suspiria_nights.m4a",
+        "bytes": 2090853
+      }
+    ]
   }
 } as const;
 export type GeneratedContentPackId = keyof typeof CONTENT_PACK_CATALOG;

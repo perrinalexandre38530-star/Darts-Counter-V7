@@ -1,3 +1,4 @@
+import { androidOptionalMedia } from "./androidOptionalMedia";
 import { History } from "./history";
 import { loadNormalizedHistory, type NormalizedMatch } from "./statsNormalized";
 import { loadDartsFirefighterStatsUnified } from "./dartsFirefighterStats";
@@ -468,313 +469,313 @@ export const COLLECTIBLE_CARDS: CollectibleCardDefinition[] = [
 
 
   // Collection LÉGENDES — cartes joueurs uniques, chacune avec son propre défi.
-  { id: "legend_the_bullet", collection: "legends", name: "THE BULLET", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/001-the-bullet.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_bullet", collection: "legends", name: "THE BULLET", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/001-the-bullet.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "x01Matches", target: 1, label: { fr: "Terminer une partie X01", en: "Complete an X01 match", es: "Completar una partida X01" } },
   ] },
-  { id: "legend_mcdanger", collection: "legends", name: "MCDANGER", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/002-mcdanger.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_mcdanger", collection: "legends", name: "MCDANGER", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/002-mcdanger.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "x01Wins", target: 1, label: { fr: "Gagner une partie X01", en: "Win an X01 match", es: "Ganar una partida X01" } },
   ] },
-  { id: "legend_one_dart", collection: "legends", name: "ONE DART", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/003-one-dart.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_one_dart", collection: "legends", name: "ONE DART", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/003-one-dart.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "cricketMatches", target: 1, label: { fr: "Terminer une partie Cricket", en: "Complete a Cricket match", es: "Completar una partida de Cricket" } },
   ] },
-  { id: "legend_the_giant", collection: "legends", name: "THE GIANT", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/004-the-giant.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_giant", collection: "legends", name: "THE GIANT", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/004-the-giant.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "cricketWins", target: 1, label: { fr: "Gagner une partie Cricket", en: "Win a Cricket match", es: "Ganar una partida de Cricket" } },
   ] },
-  { id: "legend_smudger", collection: "legends", name: "SMUDGER", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/005-smudger.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_smudger", collection: "legends", name: "SMUDGER", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/005-smudger.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "killerHistoryMatches", target: 1, label: { fr: "Terminer une partie Killer", en: "Complete a Killer match", es: "Completar una partida Killer" } },
   ] },
-  { id: "legend_prince_of_style", collection: "legends", name: "THE PRINCE OF STYLE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/006-prince-of-style.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_prince_of_style", collection: "legends", name: "THE PRINCE OF STYLE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/006-prince-of-style.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "killerHistoryWins", target: 1, label: { fr: "Gagner une partie Killer", en: "Win a Killer match", es: "Ganar una partida Killer" } },
   ] },
-  { id: "legend_the_ferret", collection: "legends", name: "THE FERRET", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/007-the-ferret.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_ferret", collection: "legends", name: "THE FERRET", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/007-the-ferret.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "shanghaiMatches", target: 1, label: { fr: "Terminer une partie Shanghai", en: "Complete a Shanghai match", es: "Completar una partida Shanghai" } },
   ] },
-  { id: "legend_wolfie", collection: "legends", name: "WOLFIE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/008-wolfie.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_wolfie", collection: "legends", name: "WOLFIE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/008-wolfie.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "shanghaiWins", target: 1, label: { fr: "Gagner une partie Shanghai", en: "Win a Shanghai match", es: "Ganar una partida Shanghai" } },
   ] },
-  { id: "legend_jaws", collection: "legends", name: "JAWS", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/009-jaws.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_jaws", collection: "legends", name: "JAWS", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/009-jaws.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "territoriesMatches", target: 1, label: { fr: "Terminer une partie Territories", en: "Complete a Territories match", es: "Completar una partida Territories" } },
   ] },
-  { id: "legend_the_power", collection: "legends", name: "THE POWER", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/010-the-power.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_power", collection: "legends", name: "THE POWER", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/010-the-power.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "territoriesWins", target: 1, label: { fr: "Gagner une partie Territories", en: "Win a Territories match", es: "Ganar una partida Territories" } },
   ] },
-  { id: "legend_beau_n_arrow", collection: "legends", name: "BEAU ’N’ ARROW", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/011-beau-n-arrow.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_beau_n_arrow", collection: "legends", name: "BEAU ’N’ ARROW", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/011-beau-n-arrow.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "fiftyOneByFiveMatches", target: 1, label: { fr: "Terminer une partie 51 BY 5", en: "Complete a 51 BY 5 match", es: "Completar una partida 51 BY 5" } },
   ] },
-  { id: "legend_the_count", collection: "legends", name: "THE COUNT", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/012-the-count.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_count", collection: "legends", name: "THE COUNT", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/012-the-count.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "fiftyOneByFiveWins", target: 1, label: { fr: "Gagner une partie 51 BY 5", en: "Win a 51 BY 5 match", es: "Ganar una partida 51 BY 5" } },
   ] },
-  { id: "legend_the_dreammaker", collection: "legends", name: "THE DREAMMAKER", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/013-the-dreammaker.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_dreammaker", collection: "legends", name: "THE DREAMMAKER", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/013-the-dreammaker.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "looperMatches", target: 1, label: { fr: "Terminer une partie Looper", en: "Complete a Looper match", es: "Completar una partida Looper" } },
   ] },
-  { id: "legend_the_crafty_cockney", collection: "legends", name: "THE CRAFTY COCKNEY", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/014-the-crafty-cockney.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_crafty_cockney", collection: "legends", name: "THE CRAFTY COCKNEY", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/014-the-crafty-cockney.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "looperWins", target: 1, label: { fr: "Gagner une partie Looper", en: "Win a Looper match", es: "Ganar una partida Looper" } },
   ] },
-  { id: "legend_the_nuke", collection: "legends", name: "THE NUKE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/015-the-nuke.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_nuke", collection: "legends", name: "THE NUKE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/015-the-nuke.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "callThreeMatches", target: 1, label: { fr: "Terminer une partie Call Three", en: "Complete a Call Three match", es: "Completar una partida Call Three" } },
   ] },
-  { id: "legend_the_iceman", collection: "legends", name: "THE ICEMAN", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/016-the-iceman.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_iceman", collection: "legends", name: "THE ICEMAN", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/016-the-iceman.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "callThreeWins", target: 1, label: { fr: "Gagner une partie Call Three", en: "Win a Call Three match", es: "Ganar una partida Call Three" } },
   ] },
-  { id: "legend_chizzy", collection: "legends", name: "CHIZZY", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/017-chizzy.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_chizzy", collection: "legends", name: "CHIZZY", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/017-chizzy.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "steeplechaseMatches", target: 1, label: { fr: "Terminer une partie Steeplechase", en: "Complete a Steeplechase match", es: "Completar una partida Steeplechase" } },
   ] },
-  { id: "legend_the_voltage", collection: "legends", name: "THE VOLTAGE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/018-the-voltage.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_voltage", collection: "legends", name: "THE VOLTAGE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/018-the-voltage.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "steeplechaseWins", target: 1, label: { fr: "Gagner une partie Steeplechase", en: "Win a Steeplechase match", es: "Ganar una partida Steeplechase" } },
   ] },
-  { id: "legend_the_flying_scotsman", collection: "legends", name: "THE FLYING SCOTSMAN", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/019-the-flying-scotsman.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_flying_scotsman", collection: "legends", name: "THE FLYING SCOTSMAN", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/019-the-flying-scotsman.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "dartsFirefighterHistoryMatches", target: 1, label: { fr: "Terminer une partie Darts Firefighter", en: "Complete a Darts Firefighter match", es: "Completar una partida Darts Firefighter" } },
   ] },
-  { id: "legend_barney", collection: "legends", name: "BARNEY", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/020-barney.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_barney", collection: "legends", name: "BARNEY", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/020-barney.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "dartsFirefighterHistoryWins", target: 1, label: { fr: "Gagner une partie Darts Firefighter", en: "Win a Darts Firefighter match", es: "Ganar una partida Darts Firefighter" } },
   ] },
-  { id: "legend_cool_hand_luke", collection: "legends", name: "COOL HAND LUKE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/021-cool-hand-luke.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_cool_hand_luke", collection: "legends", name: "COOL HAND LUKE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/021-cool-hand-luke.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "dartsPokerMatches", target: 1, label: { fr: "Terminer une partie Darts Poker", en: "Complete a Darts Poker match", es: "Completar una partida Darts Poker" } },
   ] },
-  { id: "legend_bully_boy", collection: "legends", name: "BULLY BOY", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/022-bully-boy.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_bully_boy", collection: "legends", name: "BULLY BOY", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/022-bully-boy.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "dartsPokerWins", target: 1, label: { fr: "Gagner une partie Darts Poker", en: "Win a Darts Poker match", es: "Ganar una partida Darts Poker" } },
   ] },
-  { id: "legend_the_asp", collection: "legends", name: "THE ASP", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/023-the-asp.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_asp", collection: "legends", name: "THE ASP", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/023-the-asp.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "oceanControlMatches", target: 1, label: { fr: "Terminer une partie Ocean Control", en: "Complete an Ocean Control match", es: "Completar una partida Ocean Control" } },
   ] },
-  { id: "legend_the_fella", collection: "legends", name: "THE FELLA", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/024-the-fella.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_fella", collection: "legends", name: "THE FELLA", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/024-the-fella.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "oceanControlWins", target: 1, label: { fr: "Gagner une partie Ocean Control", en: "Win an Ocean Control match", es: "Ganar una partida Ocean Control" } },
   ] },
-  { id: "legend_the_bronzed_adonis", collection: "legends", name: "THE BRONZED ADONIS", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/025-the-bronzed-adonis.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_bronzed_adonis", collection: "legends", name: "THE BRONZED ADONIS", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/025-the-bronzed-adonis.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "cargoMatches", target: 1, label: { fr: "Terminer une partie Cargo", en: "Complete a Cargo match", es: "Completar una partida Cargo" } },
   ] },
-  { id: "legend_marathon_man", collection: "legends", name: "MARATHON MAN", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/026-marathon-man.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_marathon_man", collection: "legends", name: "MARATHON MAN", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/026-marathon-man.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "cargoWins", target: 1, label: { fr: "Gagner une partie Cargo", en: "Win a Cargo match", es: "Ganar una partida Cargo" } },
   ] },
-  { id: "legend_john_boy", collection: "legends", name: "JOHN BOY", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/027-john-boy.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_john_boy", collection: "legends", name: "JOHN BOY", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/027-john-boy.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "golfMatches", target: 1, label: { fr: "Terminer une partie Golf", en: "Complete a Golf match", es: "Completar una partida Golf" } },
   ] },
-  { id: "legend_the_deadly_boomerang", collection: "legends", name: "THE DEADLY BOOMERANG", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/028-the-deadly-boomerang.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_deadly_boomerang", collection: "legends", name: "THE DEADLY BOOMERANG", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/028-the-deadly-boomerang.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "golfWins", target: 1, label: { fr: "Gagner une partie Golf", en: "Win a Golf match", es: "Ganar una partida Golf" } },
   ] },
-  { id: "legend_scotty2hotty", collection: "legends", name: "SCOTTY2HOTTY", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/029-scotty2hotty.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_scotty2hotty", collection: "legends", name: "SCOTTY2HOTTY", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/029-scotty2hotty.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "batardMatches", target: 1, label: { fr: "Terminer une partie Bâtard", en: "Complete a Bâtard match", es: "Completar una partida Bâtard" } },
   ] },
-  { id: "legend_scotty_dog", collection: "legends", name: "SCOTTY DOG", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/030-scotty-dog.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_scotty_dog", collection: "legends", name: "SCOTTY DOG", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/030-scotty-dog.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "batardWins", target: 1, label: { fr: "Gagner une partie Bâtard", en: "Win a Bâtard match", es: "Ganar una partida Bâtard" } },
   ] },
-  { id: "legend_webby", collection: "legends", name: "WEBBY", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/031-webby.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_webby", collection: "legends", name: "WEBBY", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/031-webby.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "battleRoyaleMatches", target: 1, label: { fr: "Terminer une partie Battle Royale", en: "Complete a Battle Royale match", es: "Completar una partida Battle Royale" } },
   ] },
-  { id: "legend_the_lipstick", collection: "legends", name: "THE LIPSTICK", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/032-the-lipstick.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_lipstick", collection: "legends", name: "THE LIPSTICK", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/032-the-lipstick.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "battleRoyaleWins", target: 1, label: { fr: "Gagner une partie Battle Royale", en: "Win a Battle Royale match", es: "Ganar una partida Battle Royale" } },
   ] },
-  { id: "legend_the_cobra", collection: "legends", name: "THE COBRA", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/033-the-cobra.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_cobra", collection: "legends", name: "THE COBRA", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/033-the-cobra.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "fiveLivesMatches", target: 1, label: { fr: "Terminer une partie Five Lives", en: "Complete a Five Lives match", es: "Completar una partida Five Lives" } },
   ] },
-  { id: "legend_the_nodor", collection: "legends", name: "JOCKY", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/034-the-nodor.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_nodor", collection: "legends", name: "JOCKY", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/034-the-nodor.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "fiveLivesWins", target: 1, label: { fr: "Gagner une partie Five Lives", en: "Win a Five Lives match", es: "Ganar una partida Five Lives" } },
   ] },
-  { id: "legend_the_wizard", collection: "legends", name: "THE WIZARD", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/035-the-wizard.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_wizard", collection: "legends", name: "THE WIZARD", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/035-the-wizard.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "scramMatches", target: 1, label: { fr: "Terminer une partie Scram", en: "Complete a Scram match", es: "Completar una partida Scram" } },
   ] },
-  { id: "legend_the_machine", collection: "legends", name: "THE MACHINE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/036-the-machine.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_machine", collection: "legends", name: "THE MACHINE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/036-the-machine.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "scramWins", target: 1, label: { fr: "Gagner une partie Scram", en: "Win a Scram match", es: "Ganar una partida Scram" } },
   ] },
-  { id: "legend_snakebite", collection: "legends", name: "SNAKEBITE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/037-snakebite.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_snakebite", collection: "legends", name: "SNAKEBITE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/037-snakebite.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "warfareMatches", target: 1, label: { fr: "Terminer une partie Warfare", en: "Complete a Warfare match", es: "Completar una partida Warfare" } },
   ] },
-  { id: "legend_mighty_mike", collection: "legends", name: "MIGHTY MIKE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/038-mighty-mike.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_mighty_mike", collection: "legends", name: "MIGHTY MIKE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/038-mighty-mike.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "warfareWins", target: 1, label: { fr: "Gagner une partie Warfare", en: "Win a Warfare match", es: "Ganar una partida Warfare" } },
   ] },
-  { id: "legend_jackpot", collection: "legends", name: "JACKPOT", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/039-jackpot.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_jackpot", collection: "legends", name: "JACKPOT", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/039-jackpot.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "clockMatches", target: 1, label: { fr: "Terminer une partie Clock", en: "Complete a Clock match", es: "Completar una partida Clock" } },
   ] },
-  { id: "legend_the_viking", collection: "legends", name: "THE VIKING", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/040-the-viking.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_viking", collection: "legends", name: "THE VIKING", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/040-the-viking.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "clockWins", target: 1, label: { fr: "Gagner une partie Clock", en: "Win a Clock match", es: "Ganar una partida Clock" } },
   ] },
-  { id: "legend_hawaii_501", collection: "legends", name: "HAWAII 501", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/041-hawaii-501.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_hawaii_501", collection: "legends", name: "HAWAII 501", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/041-hawaii-501.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "matches", target: 5, label: { fr: "Terminer 5 parties", en: "Complete 5 matches", es: "Completar 5 partidas" } },
   ] },
-  { id: "legend_the_bull", collection: "legends", name: "THE BULL", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/042-the-bull.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_bull", collection: "legends", name: "THE BULL", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/042-the-bull.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "wins", target: 3, label: { fr: "Remporter 3 victoires", en: "Earn 3 wins", es: "Conseguir 3 victorias" } },
   ] },
-  { id: "legend_the_menace", collection: "legends", name: "THE MENACE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/043-the-menace.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_menace", collection: "legends", name: "THE MENACE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/043-the-menace.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "modes", target: 3, label: { fr: "Jouer dans 3 modes différents", en: "Play 3 different modes", es: "Jugar 3 modos diferentes" } },
   ] },
-  { id: "legend_the_artist_a", collection: "legends", name: "THE ARTIST", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/044-the-artist-a.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_artist_a", collection: "legends", name: "THE ARTIST", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/044-the-artist-a.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "matches", target: 15, label: { fr: "Terminer 15 parties", en: "Complete 15 matches", es: "Completar 15 partidas" } },
   ] },
-  { id: "legend_prince_of_wales_a", collection: "legends", name: "THE PRINCE OF WALES", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/045-prince-of-wales-a.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_prince_of_wales_a", collection: "legends", name: "THE PRINCE OF WALES", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/045-prince-of-wales-a.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "wins", target: 10, label: { fr: "Remporter 10 victoires", en: "Earn 10 wins", es: "Conseguir 10 victorias" } },
   ] },
-  { id: "legend_silverback", collection: "legends", name: "SILVERBACK", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/047-silverback.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_silverback", collection: "legends", name: "SILVERBACK", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/047-silverback.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "matches", target: 25, label: { fr: "Terminer 25 parties", en: "Complete 25 matches", es: "Completar 25 partidas" } },
   ] },
-  { id: "legend_aubergenius", collection: "legends", name: "AUBERGENIUS", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/048-aubergenius.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_aubergenius", collection: "legends", name: "AUBERGENIUS", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/048-aubergenius.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "wins", target: 15, label: { fr: "Remporter 15 victoires", en: "Earn 15 wins", es: "Conseguir 15 victorias" } },
   ] },
-  { id: "legend_rocky", collection: "legends", name: "ROCKY", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/049-rocky.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_rocky", collection: "legends", name: "ROCKY", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/049-rocky.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "modes", target: 8, label: { fr: "Jouer dans 8 modes différents", en: "Play 8 different modes", es: "Jugar 8 modos diferentes" } },
   ] },
-  { id: "legend_queen_of_the_palace", collection: "legends", name: "QUEEN OF THE PALACE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/050-queen-of-the-palace.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_queen_of_the_palace", collection: "legends", name: "QUEEN OF THE PALACE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/050-queen-of-the-palace.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "matches", target: 50, label: { fr: "Terminer 50 parties", en: "Complete 50 matches", es: "Completar 50 partidas" } },
     { metric: "wins", target: 20, label: { fr: "Remporter 20 victoires", en: "Earn 20 wins", es: "Conseguir 20 victorias" } },
   ] },
-  { id: "legend_prince_of_wales_b", collection: "legends", name: "THE PRINCE OF WALES", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/051-prince-of-wales-b.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_prince_of_wales_b", collection: "legends", name: "THE PRINCE OF WALES", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/051-prince-of-wales-b.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "matches", target: 75, label: { fr: "Terminer 75 parties", en: "Complete 75 matches", es: "Completar 75 partidas" } },
     { metric: "modes", target: 10, label: { fr: "Jouer dans 10 modes différents", en: "Play 10 different modes", es: "Jugar 10 modos diferentes" } },
   ] },
   // V146 : nouveaux badges validés ; JOCKY remplace la carte existante THE NODOR.
-  { id: "legend_the_wall", collection: "legends", name: "THE WALL", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/052-the-wall.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_wall", collection: "legends", name: "THE WALL", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/052-the-wall.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "x01Wins", target: 2, label: { fr: "Gagner 2 parties X01", en: "Win 2 X01 matches", es: "Ganar 2 partidas de X01" } },
   ] },
-  { id: "legend_belli", collection: "legends", name: "BELLI", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/053-belli.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_belli", collection: "legends", name: "BELLI", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/053-belli.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "x01Matches", target: 10, label: { fr: "Terminer 10 parties X01", en: "Complete 10 X01 matches", es: "Completar 10 partidas de X01" } },
   ] },
-  { id: "legend_the_rockstar", collection: "legends", name: "THE ROCKSTAR", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/054-the-rockstar.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_rockstar", collection: "legends", name: "THE ROCKSTAR", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/054-the-rockstar.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "cricketWins", target: 3, label: { fr: "Gagner 3 parties Cricket", en: "Win 3 Cricket matches", es: "Ganar 3 partidas de Cricket" } },
   ] },
-  { id: "legend_the_ton_machine", collection: "legends", name: "THE TON MACHINE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/055-the-ton-machine.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_ton_machine", collection: "legends", name: "THE TON MACHINE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/055-the-ton-machine.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "cricketMatches", target: 6, label: { fr: "Terminer 6 parties Cricket", en: "Complete 6 Cricket matches", es: "Completar 6 partidas de Cricket" } },
   ] },
-  { id: "legend_flawlas", collection: "legends", name: "FLAWLAS", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/056-flawlas.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_flawlas", collection: "legends", name: "FLAWLAS", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/056-flawlas.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "killerHistoryWins", target: 2, label: { fr: "Gagner 2 parties Killer", en: "Win 2 Killer matches", es: "Ganar 2 partidas de Killer" } },
   ] },
-  { id: "legend_old_stoneface", collection: "legends", name: "OLD STONEFACE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/057-old-stoneface.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_old_stoneface", collection: "legends", name: "OLD STONEFACE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/057-old-stoneface.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "killerHistoryMatches", target: 8, label: { fr: "Terminer 8 parties Killer", en: "Complete 8 Killer matches", es: "Completar 8 partidas de Killer" } },
   ] },
-  { id: "legend_the_heat", collection: "legends", name: "THE HEAT", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/058-the-heat.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_heat", collection: "legends", name: "THE HEAT", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/058-the-heat.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "shanghaiWins", target: 2, label: { fr: "Gagner 2 parties Shanghai", en: "Win 2 Shanghai matches", es: "Ganar 2 partidas de Shanghai" } },
   ] },
-  { id: "legend_mr_glitter", collection: "legends", name: "MR GLITTER", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/059-mr-glitter.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_mr_glitter", collection: "legends", name: "MR GLITTER", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/059-mr-glitter.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "shanghaiMatches", target: 6, label: { fr: "Terminer 6 parties Shanghai", en: "Complete 6 Shanghai matches", es: "Completar 6 partidas de Shanghai" } },
   ] },
-  { id: "legend_the_african_warrior", collection: "legends", name: "THE AFRICAN WARRIOR", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/060-the-african-warrior.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_african_warrior", collection: "legends", name: "THE AFRICAN WARRIOR", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/060-the-african-warrior.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "territoriesWins", target: 2, label: { fr: "Gagner 2 parties Territories", en: "Win 2 Territories matches", es: "Ganar 2 partidas de Territories" } },
   ] },
-  { id: "legend_the_hurricane", collection: "legends", name: "THE HURRICANE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/061-the-hurricane.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_hurricane", collection: "legends", name: "THE HURRICANE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/061-the-hurricane.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "territoriesMatches", target: 7, label: { fr: "Terminer 7 parties Territories", en: "Complete 7 Territories matches", es: "Completar 7 partidas de Territories" } },
   ] },
-  { id: "legend_the_gambler", collection: "legends", name: "THE GAMBLER", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/062-the-gambler.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_gambler", collection: "legends", name: "THE GAMBLER", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/062-the-gambler.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "fiftyOneByFiveWins", target: 2, label: { fr: "Gagner 2 parties 51 BY 5", en: "Win 2 51 BY 5 matches", es: "Ganar 2 partidas de 51 BY 5" } },
   ] },
-  { id: "legend_hollywood", collection: "legends", name: "HOLLYWOOD", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/063-hollywood.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_hollywood", collection: "legends", name: "HOLLYWOOD", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/063-hollywood.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "fiftyOneByFiveMatches", target: 8, label: { fr: "Terminer 8 parties 51 BY 5", en: "Complete 8 51 BY 5 matches", es: "Completar 8 partidas de 51 BY 5" } },
   ] },
-  { id: "legend_the_gentle", collection: "legends", name: "THE GENTLE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/064-the-gentle.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_gentle", collection: "legends", name: "THE GENTLE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/064-the-gentle.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "looperWins", target: 2, label: { fr: "Gagner 2 parties Looper", en: "Win 2 Looper matches", es: "Ganar 2 partidas de Looper" } },
   ] },
-  { id: "legend_razmatazz", collection: "legends", name: "RAZMATAZZ", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/065-razmatazz.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_razmatazz", collection: "legends", name: "RAZMATAZZ", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/065-razmatazz.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "looperMatches", target: 5, label: { fr: "Terminer 5 parties Looper", en: "Complete 5 Looper matches", es: "Completar 5 partidas de Looper" } },
   ] },
-  { id: "legend_the_french_touch", collection: "legends", name: "THE FRENCH TOUCH", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/066-the-french-touch.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_french_touch", collection: "legends", name: "THE FRENCH TOUCH", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/066-the-french-touch.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "callThreeWins", target: 2, label: { fr: "Gagner 2 parties Call Three", en: "Win 2 Call Three matches", es: "Ganar 2 partidas de Call Three" } },
   ] },
-  { id: "legend_the_limestone_cowboy", collection: "legends", name: "THE LIMESTONE COWBOY", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/067-the-limestone-cowboy.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_limestone_cowboy", collection: "legends", name: "THE LIMESTONE COWBOY", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/067-the-limestone-cowboy.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "callThreeMatches", target: 7, label: { fr: "Terminer 7 parties Call Three", en: "Complete 7 Call Three matches", es: "Completar 7 partidas de Call Three" } },
   ] },
-  { id: "legend_frosty_the_throwman", collection: "legends", name: "FROSTY THE THROWMAN", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/068-frosty-the-throwman.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_frosty_the_throwman", collection: "legends", name: "FROSTY THE THROWMAN", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/068-frosty-the-throwman.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "steeplechaseWins", target: 2, label: { fr: "Gagner 2 parties Steeplechase", en: "Win 2 Steeplechase matches", es: "Ganar 2 partidas de Steeplechase" } },
   ] },
-  { id: "legend_the_polish_eagle", collection: "legends", name: "THE POLISH EAGLE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/069-the-polish-eagle.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_polish_eagle", collection: "legends", name: "THE POLISH EAGLE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/069-the-polish-eagle.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "steeplechaseMatches", target: 6, label: { fr: "Terminer 6 parties Steeplechase", en: "Complete 6 Steeplechase matches", es: "Completar 6 partidas de Steeplechase" } },
   ] },
-  { id: "legend_the_special_one", collection: "legends", name: "THE SPECIAL ONE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/070-the-special-one.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_special_one", collection: "legends", name: "THE SPECIAL ONE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/070-the-special-one.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "dartsPokerWins", target: 2, label: { fr: "Gagner 2 parties Darts Poker", en: "Win 2 Darts Poker matches", es: "Ganar 2 partidas de Darts Poker" } },
   ] },
-  { id: "legend_the_dutch_destroyer", collection: "legends", name: "THE DUTCH DESTROYER", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/071-the-dutch-destroyer.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_dutch_destroyer", collection: "legends", name: "THE DUTCH DESTROYER", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/071-the-dutch-destroyer.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "dartsPokerMatches", target: 6, label: { fr: "Terminer 6 parties Darts Poker", en: "Complete 6 Darts Poker matches", es: "Completar 6 partidas de Darts Poker" } },
   ] },
-  { id: "legend_big_cliff", collection: "legends", name: "BIG CLIFF", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/072-big-cliff.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_big_cliff", collection: "legends", name: "BIG CLIFF", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/072-big-cliff.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "oceanControlWins", target: 2, label: { fr: "Gagner 2 parties Ocean Control", en: "Win 2 Ocean Control matches", es: "Ganar 2 partidas de Ocean Control" } },
   ] },
-  { id: "legend_the_magpie", collection: "legends", name: "THE MAGPIE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/073-the-magpie.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_magpie", collection: "legends", name: "THE MAGPIE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/073-the-magpie.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "oceanControlMatches", target: 6, label: { fr: "Terminer 6 parties Ocean Control", en: "Complete 6 Ocean Control matches", es: "Completar 6 partidas de Ocean Control" } },
   ] },
-  { id: "legend_braziliant", collection: "legends", name: "BRAZILIANT", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/074-braziliant.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_braziliant", collection: "legends", name: "BRAZILIANT", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/074-braziliant.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "cargoWins", target: 2, label: { fr: "Gagner 2 parties Cargo", en: "Win 2 Cargo matches", es: "Ganar 2 partidas de Cargo" } },
   ] },
-  { id: "legend_the_ninja", collection: "legends", name: "THE NINJA", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/075-the-ninja.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_ninja", collection: "legends", name: "THE NINJA", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/075-the-ninja.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "cargoMatches", target: 6, label: { fr: "Terminer 6 parties Cargo", en: "Complete 6 Cargo matches", es: "Completar 6 partidas de Cargo" } },
   ] },
-  { id: "legend_goldfinger", collection: "legends", name: "GOLDFINGER", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/076-goldfinger.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_goldfinger", collection: "legends", name: "GOLDFINGER", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/076-goldfinger.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "golfWins", target: 2, label: { fr: "Gagner 2 parties Golf", en: "Win 2 Golf matches", es: "Ganar 2 partidas de Golf" } },
   ] },
-  { id: "legend_big_rig", collection: "legends", name: "BIG RIG", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/077-big-rig.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_big_rig", collection: "legends", name: "BIG RIG", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/077-big-rig.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "golfMatches", target: 6, label: { fr: "Terminer 6 parties Golf", en: "Complete 6 Golf matches", es: "Completar 6 partidas de Golf" } },
   ] },
-  { id: "legend_the_blade", collection: "legends", name: "THE BLADE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/078-the-blade.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_blade", collection: "legends", name: "THE BLADE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/078-the-blade.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "batardWins", target: 2, label: { fr: "Gagner 2 parties Bâtard", en: "Win 2 Bâtard matches", es: "Ganar 2 partidas de Bâtard" } },
   ] },
-  { id: "legend_demolition_man", collection: "legends", name: "DEMOLITION MAN", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/079-demolition-man.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_demolition_man", collection: "legends", name: "DEMOLITION MAN", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/079-demolition-man.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "battleRoyaleWins", target: 2, label: { fr: "Gagner 2 parties Battle Royale", en: "Win 2 Battle Royale matches", es: "Ganar 2 partidas de Battle Royale" } },
   ] },
-  { id: "legend_the_gunner", collection: "legends", name: "THE GUNNER", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/080-the-gunner.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_gunner", collection: "legends", name: "THE GUNNER", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/080-the-gunner.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "fiveLivesWins", target: 2, label: { fr: "Gagner 2 parties 5 Lives", en: "Win 2 5 Lives matches", es: "Ganar 2 partidas de 5 Lives" } },
   ] },
-  { id: "legend_superchin", collection: "legends", name: "SUPERCHIN", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/081-superchin.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_superchin", collection: "legends", name: "SUPERCHIN", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/081-superchin.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "scramWins", target: 2, label: { fr: "Gagner 2 parties Scram", en: "Win 2 Scram matches", es: "Ganar 2 partidas de Scram" } },
   ] },
-  { id: "legend_heavy_metal", collection: "legends", name: "HEAVY METAL", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/082-heavy-metal.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_heavy_metal", collection: "legends", name: "HEAVY METAL", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/082-heavy-metal.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "warfareWins", target: 2, label: { fr: "Gagner 2 parties Warfare", en: "Win 2 Warfare matches", es: "Ganar 2 partidas de Warfare" } },
   ] },
-  { id: "legend_the_diamond", collection: "legends", name: "THE DIAMOND", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/083-the-diamond.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_diamond", collection: "legends", name: "THE DIAMOND", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/083-the-diamond.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "x01Wins", target: 13, label: { fr: "Gagner 13 parties X01", en: "Win 13 X01 matches", es: "Ganar 13 partidas X01" } },
   ] },
-  { id: "legend_the_thorn", collection: "legends", name: "THE THORN", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/084-the-thorn.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_thorn", collection: "legends", name: "THE THORN", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/084-the-thorn.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "cricketWins", target: 5, label: { fr: "Gagner 5 parties Cricket", en: "Win 5 Cricket matches", es: "Ganar 5 partidas Cricket" } },
   ] },
-  { id: "legend_the_rocket", collection: "legends", name: "THE ROCKET", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/085-the-rocket.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_rocket", collection: "legends", name: "THE ROCKET", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/085-the-rocket.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "shanghaiMatches", target: 10, label: { fr: "Terminer 10 parties Shanghai", en: "Complete 10 Shanghai matches", es: "Completar 10 partidas Shanghai" } },
   ] },
-  { id: "legend_the_history_maker", collection: "legends", name: "THE HISTORY MAKER", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/086-the-history-maker.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_history_maker", collection: "legends", name: "THE HISTORY MAKER", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/086-the-history-maker.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "matches", target: 125, label: { fr: "Terminer 125 parties", en: "Complete 125 matches", es: "Completar 125 partidas" } },
   ] },
-  { id: "legend_the_warrior", collection: "legends", name: "THE WARRIOR", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/087-the-warrior.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_warrior", collection: "legends", name: "THE WARRIOR", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/087-the-warrior.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "killerHistoryWins", target: 5, label: { fr: "Gagner 5 parties Killer", en: "Win 5 Killer matches", es: "Ganar 5 partidas Killer" } },
   ] },
-  { id: "legend_the_king", collection: "legends", name: "THE KING", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/088-the-king.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_king", collection: "legends", name: "THE KING", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/088-the-king.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "wins", target: 60, label: { fr: "Remporter 60 victoires", en: "Earn 60 wins", es: "Conseguir 60 victorias" } },
   ] },
-  { id: "legend_special_brew", collection: "legends", name: "SPECIAL BREW", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/089-special-brew.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_special_brew", collection: "legends", name: "SPECIAL BREW", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/089-special-brew.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "fiftyOneByFiveWins", target: 5, label: { fr: "Gagner 5 parties 51 BY 5", en: "Win 5 games of 51 BY 5", es: "Ganar 5 partidas de 51 BY 5" } },
   ] },
-  { id: "legend_jabba", collection: "legends", name: "JABBA", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/090-jabba.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_jabba", collection: "legends", name: "JABBA", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/090-jabba.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "looperWins", target: 4, label: { fr: "Gagner 4 parties Looper", en: "Win 4 Looper matches", es: "Ganar 4 partidas Looper" } },
   ] },
-  { id: "legend_darth_maple", collection: "legends", name: "DARTH MAPLE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/091-darth-maple.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_darth_maple", collection: "legends", name: "DARTH MAPLE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/091-darth-maple.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "dartsPokerWins", target: 5, label: { fr: "Gagner 5 parties Darts Poker", en: "Win 5 Darts Poker matches", es: "Ganar 5 partidas Darts Poker" } },
   ] },
-  { id: "legend_the_force", collection: "legends", name: "THE FORCE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/092-the-force.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_force", collection: "legends", name: "THE FORCE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/092-the-force.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "territoriesWins", target: 5, label: { fr: "Gagner 5 parties Territories", en: "Win 5 Territories matches", es: "Ganar 5 partidas Territories" } },
   ] },
-  { id: "legend_the_pieman", collection: "legends", name: "THE PIEMAN", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/093-the-pieman.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_pieman", collection: "legends", name: "THE PIEMAN", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/093-the-pieman.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "x01Matches", target: 30, label: { fr: "Terminer 30 parties X01", en: "Complete 30 X01 matches", es: "Completar 30 partidas X01" } },
   ] },
-  { id: "legend_ozzy", collection: "legends", name: "OZZY", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/094-ozzy.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_ozzy", collection: "legends", name: "OZZY", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/094-ozzy.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "oceanControlWins", target: 5, label: { fr: "Gagner 5 parties Ocean Control", en: "Win 5 Ocean Control matches", es: "Ganar 5 partidas Ocean Control" } },
   ] },
-  { id: "legend_the_freeze", collection: "legends", name: "THE FREEZE", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/095-the-freeze.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_freeze", collection: "legends", name: "THE FREEZE", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/095-the-freeze.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "callThreeWins", target: 5, label: { fr: "Gagner 5 parties Call Three", en: "Win 5 Call Three matches", es: "Ganar 5 partidas Call Three" } },
   ] },
-  { id: "legend_the_asset", collection: "legends", name: "THE ASSET", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/096-the-asset.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_asset", collection: "legends", name: "THE ASSET", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/096-the-asset.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "steeplechaseWins", target: 5, label: { fr: "Gagner 5 parties Steeplechase", en: "Win 5 Steeplechase matches", es: "Ganar 5 partidas Steeplechase" } },
   ] },
-  { id: "legend_the_saint", collection: "legends", name: "THE SAINT", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/097-the-saint.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_the_saint", collection: "legends", name: "THE SAINT", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/097-the-saint.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "modes", target: 12, label: { fr: "Jouer à 12 modes de jeu différents", en: "Play 12 different modes", es: "Jugar 12 modos diferentes" } },
   ] },
-  { id: "legend_wessel_nijman", collection: "legends", name: "WESSEL NIJMAN", stars: 5, accent: "#f2c14e", image: "/images/collectible-legends/098-wessel-nijman.webp", subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
+  { id: "legend_wessel_nijman", collection: "legends", name: "WESSEL NIJMAN", stars: 5, accent: "#f2c14e", image: androidOptionalMedia("/images/collectible-legends/098-wessel-nijman.webp"), subtitle: { fr: "Légende des fléchettes", en: "Darts legend", es: "Leyenda de los dardos" }, requirements: [
     { metric: "scramWins", target: 5, label: { fr: "Gagner 5 parties Scram", en: "Win 5 Scram matches", es: "Ganar 5 partidas Scram" } },
   ] },
 
 
   // Editions holographiques de trois joueurs déjà présents : IDs séparés
   // pour ne pas écraser les cartes classiques ni leurs déblocages existants.
-  { id: "legend_ultra_the_power", collection: "legends", name: "THE POWER", rarity: "ultra", stars: 10, accent: "#ff5364", image: "/images/collectible-legends/ultra-the-power.webp", subtitle: { fr: "Édition holographique ultra rare", en: "Ultra-rare holographic edition", es: "Edición holográfica ultra rara" }, requirements: [
+  { id: "legend_ultra_the_power", collection: "legends", name: "THE POWER", rarity: "ultra", stars: 10, accent: "#ff5364", image: androidOptionalMedia("/images/collectible-legends/ultra-the-power.webp"), subtitle: { fr: "Édition holographique ultra rare", en: "Ultra-rare holographic edition", es: "Edición holográfica ultra rara" }, requirements: [
     { metric: "x01Wins", target: 200, label: { fr: "Remporter 200 parties X01", en: "Win 200 X01 matches", es: "Ganar 200 partidas X01" } },
     { metric: "modes", target: 15, label: { fr: "Jouer 15 modes de jeu différents", en: "Play 15 different game modes", es: "Jugar 15 modos diferentes" } },
   ] },
-  { id: "legend_ultra_green_machine", collection: "legends", name: "GREEN MACHINE", rarity: "ultra", stars: 10, accent: "#71ed3c", image: "/images/collectible-legends/ultra-green-machine.webp", subtitle: { fr: "Édition holographique ultra rare", en: "Ultra-rare holographic edition", es: "Edición holográfica ultra rara" }, requirements: [
+  { id: "legend_ultra_green_machine", collection: "legends", name: "GREEN MACHINE", rarity: "ultra", stars: 10, accent: "#71ed3c", image: androidOptionalMedia("/images/collectible-legends/ultra-green-machine.webp"), subtitle: { fr: "Édition holographique ultra rare", en: "Ultra-rare holographic edition", es: "Edición holográfica ultra rara" }, requirements: [
     { metric: "x01Wins", target: 150, label: { fr: "Remporter 150 parties X01", en: "Win 150 X01 matches", es: "Ganar 150 partidas X01" } },
     { metric: "cricketWins", target: 40, label: { fr: "Remporter 40 parties Cricket", en: "Win 40 Cricket matches", es: "Ganar 40 partidas Cricket" } },
   ] },
-  { id: "legend_ultra_the_flying_scotsman", collection: "legends", name: "THE FLYING SCOTSMAN", rarity: "ultra", stars: 10, accent: "#58b9ff", image: "/images/collectible-legends/ultra-the-flying-scotsman.webp", subtitle: { fr: "Édition holographique ultra rare", en: "Ultra-rare holographic edition", es: "Edición holográfica ultra rara" }, requirements: [
+  { id: "legend_ultra_the_flying_scotsman", collection: "legends", name: "THE FLYING SCOTSMAN", rarity: "ultra", stars: 10, accent: "#58b9ff", image: androidOptionalMedia("/images/collectible-legends/ultra-the-flying-scotsman.webp"), subtitle: { fr: "Édition holographique ultra rare", en: "Ultra-rare holographic edition", es: "Edición holográfica ultra rara" }, requirements: [
     { metric: "x01Wins", target: 120, label: { fr: "Remporter 120 parties X01", en: "Win 120 X01 matches", es: "Ganar 120 partidas X01" } },
     { metric: "cricketMatches", target: 80, label: { fr: "Terminer 80 parties Cricket", en: "Complete 80 Cricket matches", es: "Completar 80 partidas Cricket" } },
   ] },

@@ -3,6 +3,8 @@ import { useSport, type SportId } from "../contexts/SportContext";
 import { filterSportsForCurrentRuntime } from "../config/androidStoreV1";
 import { useFloatingCornerAvoidance } from "./useFloatingCornerAvoidance";
 
+import logoBowling from "../assets/games/logo-bowling.webp";
+import logoAxeThrowing from "../assets/games/logo-axethrowing.webp";
 import logoDarts from "../assets/games/logo-darts.webp";
 import logoPetanque from "../assets/games/logo-petanque.webp";
 import logoPingPong from "../assets/games/logo-pingpong.webp";
@@ -14,7 +16,7 @@ import logoRunning from "../assets/games/logo-running-performance.webp";
 import logoFitPerf from "../assets/games/logo-fit-performance.webp";
 import logoTossit from "../assets/games/logo-tossit.webp";
 
-type QuickSportId = Extract<SportId, "darts" | "petanque" | "babyfoot" | "pingpong" | "molkky" | "dicegame" | "foot" | "running" | "fit" | "tossit">;
+type QuickSportId = Extract<SportId, "darts" | "petanque" | "babyfoot" | "pingpong" | "molkky" | "dicegame" | "foot" | "running" | "fit" | "tossit" | "bowling" | "axethrowing">;
 
 const SPORTS: Array<{
   id: QuickSportId;
@@ -22,6 +24,8 @@ const SPORTS: Array<{
   logo: string;
   accent: string;
 }> = [
+  { id: "axethrowing", label: "Axe Throwing", logo: logoAxeThrowing, accent: "#FFAA57" },
+  { id: "bowling", label: "Bowling", logo: logoBowling, accent: "#48D9FF" },
   { id: "babyfoot", label: "Babyfoot", logo: logoBabyFoot, accent: "#ffcf5a" },
   { id: "dicegame", label: "Dice Game", logo: logoDiceGame, accent: "#b9a7ff" },
   { id: "darts", label: "Fléchettes", logo: logoDarts, accent: "#cfe48b" },
@@ -38,6 +42,7 @@ const LS_KEY = "dc-start-game";
 
 function normalizeSport(value: unknown): QuickSportId {
   const s = String(value || "").toLowerCase().trim();
+  if (s === "bowling" || s === "axethrowing") return s;
   if (s === "babyfoot") return "babyfoot";
   if (s === "dicegame" || s === "dice" || s === "dice_game") return "dicegame";
   if (s === "molkky") return "molkky";

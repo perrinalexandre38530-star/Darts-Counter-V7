@@ -1,4 +1,6 @@
 import React from "react";
+import logoBowling from "../../assets/games/logo-bowling.webp";
+import logoAxeThrowing from "../../assets/games/logo-axethrowing.webp";
 import logoDarts from "../../assets/games/logo-darts.webp";
 import logoPetanque from "../../assets/games/logo-petanque.webp";
 import logoPingPong from "../../assets/games/logo-pingpong.webp";
@@ -12,6 +14,8 @@ import logoEsports from "../../assets/games/logo-esports.webp";
 import logoTossit from "../../assets/games/logo-tossit.webp";
 
 const LOGOS: Record<string, string> = {
+  bowling: logoBowling,
+  axethrowing: logoAxeThrowing,
   darts: logoDarts,
   petanque: logoPetanque,
   pingpong: logoPingPong,

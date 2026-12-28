@@ -157,6 +157,9 @@ import { connectPersonalCloud, disconnectPersonalCloud, getPersonalCloudStatus, 
 import { useDevMode } from "../contexts/DevModeContext";
 
 // IMPORTANT: ajuste les chemins si tes assets sont ailleurs
+import logoBowling from "../assets/games/logo-bowling.webp";
+import logoAxeThrowing from "../assets/games/logo-axethrowing.webp";
+import { isAndroidStoreV1SportAllowed, isAndroidStoreV1Runtime } from "../config/androidStoreV1";
 import logoDarts from "../assets/games/logo-darts.webp";
 import logoPetanque from "../assets/games/logo-petanque.webp";
 import logoPingPong from "../assets/games/logo-pingpong.webp";
@@ -6262,9 +6265,10 @@ export function Settings({ go, params }: Props) {
   function SportSection() {
     type GameId =
       | "darts" | "petanque" | "pingpong" | "babyfoot" | "running" | "fit" | "archery" | "molkky" | "padel" | "pickleball"
-      | "frisbee" | "billard" | "badminton" | "basket" | "cornhole" | "dicegame" | "foot" | "rugby" | "volley" | "tennis" | "chess" | "tossit";
+      | "frisbee" | "billard" | "badminton" | "basket" | "cornhole" | "dicegame" | "foot" | "rugby" | "volley" | "tennis" | "chess" | "tossit" | "bowling" | "axethrowing";
 
     const GAMES: { id: GameId; label: string; logo: string }[] = [
+      { id: "bowling", label: "Bowling", logo: logoBowling }, { id: "axethrowing", label: "Axe Throwing", logo: logoAxeThrowing },
       { id: "darts", label: "Fléchettes", logo: logoDarts }, { id: "petanque", label: "Pétanque", logo: logoPetanque },
       { id: "pingpong", label: "Ping-Pong", logo: logoPingPong }, { id: "babyfoot", label: "Babyfoot", logo: logoBabyFoot },
       { id: "tossit", label: "TOSSIT SCORING", logo: logoTossit }, { id: "running", label: "Running Performance", logo: logoRunning }, { id: "fit", label: "FIT PERF", logo: logoFitPerf }, { id: "molkky", label: "Mölkky", logo: logoMolkky }, { id: "archery", label: "Tir à l'arc", logo: logoArchery },
@@ -6277,13 +6281,14 @@ export function Settings({ go, params }: Props) {
     ];
 
     const ENABLED: Record<GameId, boolean> = {
+      bowling: true, axethrowing: true,
       darts: true, petanque: true, pingpong: true, babyfoot: true, running: true, fit: true, molkky: true, dicegame: true, tossit: true,
       archery: false, padel: false, pickleball: false, frisbee: false, billard: false, badminton: false,
       basket: false, cornhole: false, foot: false, rugby: false, volley: false, tennis: false, chess: false,
     };
 
     const sortedGames = React.useMemo(() => {
-      const copy = [...GAMES];
+      const copy = GAMES.filter(g => (g.id !== "bowling" && g.id !== "axethrowing") || !isAndroidStoreV1Runtime() || isAndroidStoreV1SportAllowed(g.id));
       copy.sort((a, b) => a.label.localeCompare(b.label, "fr"));
       copy.sort((a, b) => Number(!!ENABLED[b.id]) - Number(!!ENABLED[a.id]));
       return copy;

@@ -1,3 +1,4 @@
+import { androidOptionalMedia } from "./androidOptionalMedia";
 /** MSS LEGENDS: static 52-card visual deck. Gameplay/card ranking is untouched. */
 export type MSSLegendSuit = "S" | "H" | "D" | "C";
 const MSS_SUIT_FOLDERS: Record<MSSLegendSuit, string> = {
@@ -7,7 +8,7 @@ const MSS_SUIT_FOLDERS: Record<MSSLegendSuit, string> = {
 export function mssLegendCardUrl(suit: MSSLegendSuit | null | undefined, rank: number): string | null {
   if (!suit || !(suit in MSS_SUIT_FOLDERS) || !Number.isInteger(rank) || rank < 2 || rank > 14) return null;
   const base = String(import.meta.env.BASE_URL || "/").replace(/\/?$/, "/");
-  return `${base}images/mss-legends/${MSS_SUIT_FOLDERS[suit]}/${rank}.webp`;
+  return androidOptionalMedia(`${base}images/mss-legends/${MSS_SUIT_FOLDERS[suit]}/${rank}.webp`);
 }
 
 /** Order of suits in Président: ♠, ♥, ♣, ♦. */
@@ -22,5 +23,5 @@ export type MSSJokerVariant = "hawaii-501" | "king-of-bling";
 export function mssJokerCardUrl(variant: MSSJokerVariant | string = "hawaii-501"): string {
   const name = variant === "king-of-bling" || variant === "JOKER_BLING" ? "king-of-bling" : "hawaii-501";
   const base = String(import.meta.env.BASE_URL || "/").replace(/\/?$/, "/");
-  return `${base}images/mss-legends/jokers/${name}.webp`;
+  return androidOptionalMedia(`${base}images/mss-legends/jokers/${name}.webp`);
 }

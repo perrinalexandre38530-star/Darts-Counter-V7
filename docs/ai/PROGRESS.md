@@ -29,3 +29,7 @@ Base exacte : Darts-Counter-V7(1).zip fourni. Réintégration checklist, import 
 
 ## Rebase AWENA — 5 guides validés (27/12/2026)
 Référence : Darts-Counter-V7(3).zip, SHA-256 c9e039f46e22201ebf6e8d8167998dc89bf8a8eaa5d41c3dc2043f6dcddf5904. Les 4 documents de la précédente intervention étaient présents, mais les 17 fichiers de code/tests étaient absents ou identiques à leur base antérieure. Réapplication sans conflit. AcademyMssEdition, AcademyTarget, AcademyVisualNotes et academyMssEdition.css de la référence conservés sans modification. Pack privé des 52 pages inchangé. Tests ciblés sur cette référence : import du lot réel (IndexedDB simulé, adaptateur ZIP Node), checklist, catalogue/liens, Worker distant : PASS. Typecheck bloqué par dépendances TypeScript absentes ; build/appareil non vérifiés. Aucun déploiement.
+
+- 28/12/2026 — Bowling + Axe Throwing P1/P2 : navigation Web/PWA et identité graphique ajoutées, écrans d'accès aux modules futurs ; moteur non lancé. Contrat ciblé PASS ; build/typecheck bloqués faute de dépendances, aucun déploiement.
+
+- 28/12/2026 — P3 Bowling : moteur Ten-pin isolé créé, bonus et dixième frame, journal/undo et multijoueur. 7 groupes de tests PASS (331 cas de 10e frame, 5 000 jeux complets). Raccordement du plateau et configurateur prévu en P4. Compilation complète toujours bloquée par dépendances manquantes.

@@ -1,3 +1,4 @@
+import { androidOptionalMedia } from "../../lib/androidOptionalMedia";
 import type { StanceStep } from './academyStance';
 export const FOLLOW_STEPS: readonly StanceStep[] = [
  {title:'Continuer après le lâcher',alt:'Awena décompose le lancer en trois phases',lesson:'Après la libération, laisse le bras poursuivre naturellement son mouvement vers la cible. Évite de freiner volontairement le geste au moment où la fléchette quitte les doigts.',drill:'Mime cinq gestes sans fléchette, puis lance une volée en laissant le mouvement se terminer.',question:'Que faire après la libération ?',options:['Arrêter net le bras','Laisser le geste se terminer','Ramener immédiatement la main'],correct:1,explanation:'La continuité évite un freinage volontaire au moment du lâcher.'},
@@ -8,5 +9,5 @@ export const FOLLOW_STEPS: readonly StanceStep[] = [
  {title:'Retrouver sa routine',alt:'Awena prête à reprendre sa routine de lancer',lesson:'Après chaque lancer, retrouve ta préparation habituelle. Associe posture, prise, visée, mouvement, lâcher et accompagnement sans chercher à contrôler chaque détail simultanément.',drill:'Lance trois volées avec une seule intention : terminer naturellement chaque geste.',question:'Quelle stratégie choisir ?',options:['Une routine confortable et répétable','Tout modifier après chaque raté','Forcer la position finale'],correct:0,explanation:'Une routine simple favorise la régularité.'},
 ];
 const FOLLOW_IMAGES=['throw/rhythm.webp','release/follow.webp','release/follow.webp','stance/07.webp','throw/forearm.webp','stance/08.webp'] as const;
-export const followImage=(index:number)=>`/awena/academy/${FOLLOW_IMAGES[index]??FOLLOW_IMAGES[0]}`;
+export const followImage=(index:number)=>androidOptionalMedia(`/awena/academy/${FOLLOW_IMAGES[index]??FOLLOW_IMAGES[0]}`);
 export const followMirror=(index:number)=>index===1||index===2||index===4||index===5;

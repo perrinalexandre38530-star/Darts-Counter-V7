@@ -1,3 +1,4 @@
+import { isPrecisionSport } from "../config/precisionSports";
 import { X01ProfileAchievementPanel } from "../components/X01AchievementCards";
 import {BridgeCombinedStats} from "../components/matchConnect/BridgeCombinedStats";
 import DurableTeamLogo from "../components/DurableTeamLogo";
@@ -715,7 +716,7 @@ function isFitSportKey(value: any): boolean {
 }
 
 function profileMiniStatsCacheKey(playerId: string | undefined | null, sportKey?: string | null): string {
-  const sportPart = isBabyFootSportKey(sportKey) ? "babyfoot" : isFitSportKey(sportKey) ? "fit" : "darts";
+  const sportPart = isPrecisionSport(sportKey) ? sportKey : isBabyFootSportKey(sportKey) ? "babyfoot" : isFitSportKey(sportKey) ? "fit" : "darts";
   return `${sportPart}:${String(playerId || "")}`;
 }
 
@@ -888,6 +889,7 @@ async function getStatsHubAlignedProfileMiniStats(
   playerName?: string | null,
   sportKey?: string | null
 ): Promise<ProfileMiniStats> {
+  if (isPrecisionSport(sportKey)) return EMPTY_PROFILE_MINI_STATS;
   if (isFitSportKey(sportKey)) return getFitProfileMiniStats(playerId);
   const override = readLinkedProfileStatsOverride(playerId);
   if (override && !isBabyFootSportKey(sportKey)) return override;
@@ -919,7 +921,7 @@ async function getStatsHubAlignedProfileMiniStats(
 }
 
 function readProfileMiniStatsSync(playerId: string | undefined | null, sportKey?: string | null): ProfileMiniStats {
-  if (!playerId) return EMPTY_PROFILE_MINI_STATS;
+  if (!playerId || isPrecisionSport(sportKey)) return EMPTY_PROFILE_MINI_STATS;
   const key = String(playerId);
   const cacheKey = profileMiniStatsCacheKey(key, sportKey);
   if (!isBabyFootSportKey(sportKey) && !isFitSportKey(sportKey)) {
@@ -985,6 +987,7 @@ function useBasicStats(
   const renderedKeyRef = React.useRef(cacheKey);
 
   React.useEffect(() => {
+    if (isPrecisionSport(sportKey)) { setStats(EMPTY_PROFILE_MINI_STATS); return; }
     // Si on change réellement de joueur/sport, on repart de SA dernière valeur connue.
     if (renderedKeyRef.current !== cacheKey) {
       renderedKeyRef.current = cacheKey;
@@ -1077,7 +1080,7 @@ function useBasicStats(
     };
   }, [key, cacheKey, enabled, playerName, sportKey, deepPriority]);
 
-  return stats;
+  return isPrecisionSport(sportKey) ? EMPTY_PROFILE_MINI_STATS : stats;
 }
 
 function useDeferredSectionReady(active: boolean, delay = 420) {
@@ -9165,7 +9168,9 @@ Sus partidas y estadísticas históricas permanecerán guardadas. Si más adelan
                   paddingBottom: 2,
                 }}
               >
-                {isFit ? (
+                {isPrecisionSport(sportResolved) ? (
+                  <KpiPill label={t("nav.stats", "Stats")} value="—" />
+                ) : isFit ? (
                   <>
                     <KpiPill label="FIT" value={String(Math.round(Number(fitStats?.score ?? 0)))} />
                     <KpiPill label="Séances" value={String(Number(fitStats?.sessions ?? 0))} />
@@ -10209,7 +10214,9 @@ function GoldMiniStats({
   const babyAvgGA = Number(baby?.avgGA ?? 0) || 0;
   const pillW = isBabyFoot ? "clamp(48px, 14vw, 64px)" : isFit ? "clamp(58px, 17vw, 82px)" : "clamp(58px, 17vw, 78px)";
 
-  const items = isFit
+  const items = isPrecisionSport(sportResolved)
+    ? [{ label: t("nav.stats", "Stats"), value: "—" }]
+    : isFit
     ? [
         { label: "FIT", value: String(Math.round(Number(fit?.score ?? 0))) },
         { label: "Séances", value: String(Number(fit?.sessions ?? 0)) },

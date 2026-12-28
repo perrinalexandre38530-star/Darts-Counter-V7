@@ -1,3 +1,4 @@
+import { androidOptionalMedia } from "../../lib/androidOptionalMedia";
 /** Original MSS exercises; source for general stance principles, not copied text. */
 export const STANCE_SOURCE = "https://www.dartshopper.fr/blog/position-au-pas-de-tir/";
 export const STANCE_SOURCE_EN = "https://www.dartshopper.com/blog/positioning-at-the-oche/";
@@ -12,4 +13,4 @@ export const STANCE_STEPS: readonly StanceStep[] = [
   {title:"Repérer les erreurs",alt:"Comparaison d’une position équilibrée et d’une inclinaison excessive",lesson:"Surveille le décentrage involontaire, les appuis trop rapprochés ou trop écartés, les bascules du buste et les tensions. Ne déduis pas une faute de posture d’une seule fléchette ratée.",drill:"Filme-toi de côté pendant une volée, dans une zone sûre. Observe les déplacements du buste et des pieds, sans modifier plusieurs paramètres d’un coup.",question:"Comment corriger une erreur ?",options:["Tout changer après un raté","Observer puis ajuster un paramètre à la fois","Se pencher davantage systématiquement"],correct:1,explanation:"Un changement isolé aide à identifier ce qui améliore réellement ta stabilité."},
   {title:"Une routine reproductible",alt:"Joueur en position complète, prêt à lancer",lesson:"Avant chaque volée, retrouve tes appuis, ton équilibre et ton relâchement. Garde une base simple ; expérimente de petites variantes seulement quand ta routine est stable.",drill:"Compare une vidéo de ta première et de ta dernière volée. Note ce qui reste identique et ce qui change avec la fatigue.",question:"Quel est le meilleur indicateur de progression ?",options:["Une seule grosse volée","Copier exactement un professionnel","Une position confortable et répétable"],correct:2,explanation:"La constance de la routine compte davantage qu’une posture spectaculaire."},
 ];
-export const stanceImage = (index: number) => `/awena/academy/stance/${String(index+1).padStart(2,"0")}.webp`;
+export const stanceImage = (index: number) => androidOptionalMedia(`/awena/academy/stance/${String(index+1).padStart(2,"0")}.webp`);

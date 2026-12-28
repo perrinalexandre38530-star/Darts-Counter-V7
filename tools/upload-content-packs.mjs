@@ -53,7 +53,7 @@ function contentType(file) {
   const ext = path.extname(file).toLowerCase();
   return ({
     '.webp':'image/webp', '.avif':'image/avif', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg',
-    '.m4a':'audio/mp4', '.mp4':'video/mp4', '.webm':'video/webm', '.opus':'audio/ogg', '.bvh':'text/plain',
+    '.mp3':'audio/mpeg', '.m4a':'audio/mp4', '.mp4':'video/mp4', '.webm':'video/webm', '.opus':'audio/ogg', '.bvh':'text/plain',
     '.json':'application/json', '.svg':'image/svg+xml',
   })[ext] || 'application/octet-stream';
 }

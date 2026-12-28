@@ -1,3 +1,4 @@
+import { androidOptionalMedia } from "../../lib/androidOptionalMedia";
 import type { StanceStep } from "./academyStance";
 /** P6: movement cues, not a compulsory elbow angle or throwing speed. */
 export const THROW_STEPS: readonly StanceStep[] = [
@@ -9,6 +10,6 @@ export const THROW_STEPS: readonly StanceStep[] = [
  {title:"Répéter le mouvement",alt:"Awena retrouve sa préparation de lancer, pointe dirigée dans le sens du regard",lesson:"Répète la même préparation et un mouvement confortable sur plusieurs volées. Après une erreur, retrouve ton geste habituel avant de corriger un seul paramètre. Le lâcher et l’accompagnement seront approfondis ensuite.",drill:"Fais trois volées vers le même grand simple. Évalue la régularité du mouvement, indépendamment du score.",question:"Comment observer la régularité ?",options:["Sur plusieurs volées, sans tout modifier","Sur un seul impact","En changeant de geste après chaque raté"],correct:0,explanation:"Plusieurs répétitions donnent un meilleur aperçu de la régularité du geste."},
 ];
 const THROW_IMAGES = ["stance/06.webp", "throw/elbow.webp", "throw/forearm.webp", "throw/rhythm.webp", "stance/07.webp", "stance/08.webp"] as const;
-export const throwImage = (index:number) => `/awena/academy/${THROW_IMAGES[index] ?? THROW_IMAGES[0]}`;
+export const throwImage = (index:number) => androidOptionalMedia(`/awena/academy/${THROW_IMAGES[index] ?? THROW_IMAGES[0]}`);
 // Keep dartboard numbers and the left-to-right sequence/comparison intact.
 export const throwMirror = (index:number) => index===1 || index===2 || index===5;

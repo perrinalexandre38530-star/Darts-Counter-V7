@@ -1,3 +1,4 @@
+import { androidOptionalMedia } from "../../lib/androidOptionalMedia";
 import * as React from "react";
 import { BottomNavIcon } from "../../components/BottomNav";
 import { PRIVATE_GUIDES, isApprovedGuideEdition, guideActions, exerciseNumber, guideAwenaIllustration, type GuideAction } from "./academyPrivateGuides";
@@ -143,7 +144,7 @@ export default function AcademyPrivateGuides({onAction,participantId}:{onAction:
     {guide.id==="exercices"&&page===8&&<p className="mssGuideNotice">Précision Awena : lors de ton lancer réel, oriente-toi vers la cible; le dessin de profil de cette page ne représente pas correctement sa direction.</p>}
     </>}
     {reader==="practice"&&!actions.length&&<p>Aucun exercice associé à cette page.</p>}
-    {reader==="practice"&&!!actions.length&&<section className="mssGuideActions"><strong>AWENA · METTRE EN PRATIQUE</strong>{illustration&&<img src={"/awena/academy/"+illustration} alt="Illustration complémentaire d’Awena" loading="lazy"/>}<p>Outils MSS associés à cette page. Les règles et objectifs des exercices MSS peuvent différer du guide.</p>{actions.filter(a=>actionLabel(a)).map((a,i)=><button type="button" key={i} onClick={()=>onAction(a)}>{actionLabel(a)} ›</button>)}</section>}
+    {reader==="practice"&&!!actions.length&&<section className="mssGuideActions"><strong>AWENA · METTRE EN PRATIQUE</strong>{illustration&&<img src={androidOptionalMedia("/awena/academy/"+illustration)} alt="Illustration complémentaire d’Awena" loading="lazy"/>}<p>Outils MSS associés à cette page. Les règles et objectifs des exercices MSS peuvent différer du guide.</p>{actions.filter(a=>actionLabel(a)).map((a,i)=><button type="button" key={i} onClick={()=>onAction(a)}>{actionLabel(a)} ›</button>)}</section>}
     {reader==="manage"&&<div className="mssGuideToolbar"><button type="button" disabled={busy} onClick={()=>void download()}>TÉLÉCHARGER</button><button type="button" disabled={!pdf} onClick={share}>PARTAGER PDF</button>{(remoteInstalled||privateInstalled)&&<button type="button" disabled={busy} onClick={()=>void forget()}>RETIRER LA COPIE</button>}</div>}
    </>}
   </>}

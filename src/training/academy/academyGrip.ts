@@ -1,3 +1,4 @@
+import { androidOptionalMedia } from "../../lib/androidOptionalMedia";
 import type { StanceStep } from "./academyStance";
 /** Original MSS technical course. Grip examples are illustrations, not biometric measurements. */
 export const GRIP_STEPS: readonly StanceStep[] = [
@@ -8,4 +9,4 @@ export const GRIP_STEPS: readonly StanceStep[] = [
   {title:"Un lâcher libre",alt:"Gros plan des doigts autour du barrel, sans blocage volontaire",lesson:"Laisse les doigts s'ouvrir naturellement au moment du lâcher. Évite de tirer la fléchette avec un doigt ou de forcer un mouvement du poignet. Un écart isolé en cible ne suffit pas à diagnostiquer une erreur de prise.",drill:"Fais trois volées à rythme calme. Observe la sensation de sortie du barrel, sans chercher à modifier le geste entier.",question:"Que rechercher lors du lâcher ?",options:["Une ouverture naturelle des doigts","Une torsion forcée du poignet","Un pincement jusqu'au dernier instant"],correct:0,explanation:"La fléchette doit pouvoir quitter les doigts sans obstacle inutile."},
   {title:"Retrouver sa prise",alt:"Awena en position de tir avec une prise répétable",lesson:"Avant chaque fléchette, retrouve les mêmes repères tactiles sur le barrel. Conserve une pression comparable. Si tu veux tester une variante, ne change qu'un paramètre à la fois et observe plusieurs volées.",drill:"Effectue trois volées avec ta prise habituelle et note sa régularité. Si tu ressens une douleur, arrête l'exercice.",question:"Comment comparer deux prises ?",options:["Changer tous les paramètres ensemble","Juger une seule fléchette","Changer un repère à la fois sur plusieurs volées"],correct:2,explanation:"Des essais répétés aident à distinguer le ressenti d'un résultat isolé."},
 ];
-export const gripImage = (index: number) => `/awena/academy/grip/${String(index+1).padStart(2,"0")}.webp`;
+export const gripImage = (index: number) => androidOptionalMedia(`/awena/academy/grip/${String(index+1).padStart(2,"0")}.webp`);

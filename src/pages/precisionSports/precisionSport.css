@@ -1,0 +1,23 @@
+.mss-precision-page { width: min(100%, 1120px); max-width: 100%; margin: 0 auto; padding: 8px 10px 14px; box-sizing: border-box; }
+.mss-precision-header { position: relative; margin-bottom: 8px; }
+.mss-precision-header picture { display: block; }
+.mss-precision-header img { display: block; width: 100%; max-height: 132px; object-fit: contain; }
+.mss-precision-info { position:absolute; right:3px; top:4px; z-index:1; }
+.mss-precision-header h2 { margin: 5px 0; font-size: clamp(17px, 3vw, 23px); color: var(--precision-accent); text-align: center; }
+.mss-precision-back { position: absolute; left: 3px; top: 4px; z-index: 1; }
+.mss-precision-columns { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+.mss-precision-primary, .mss-precision-secondary { min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+.mss-precision-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.mss-precision-tile { min-width: 0; min-height: 56px; padding: 9px; font-size: clamp(10px,2.4vw,14px); font-weight: 850; color: inherit; background: linear-gradient(135deg,#141d2a,#080e16); border: 1px solid color-mix(in srgb,var(--precision-accent) 48%,transparent); border-radius: 14px; display:flex; align-items:center; justify-content: center; gap: 6px; cursor:pointer; text-align:center; overflow-wrap:anywhere; }
+.mss-precision-tile:focus-visible { outline: 2px solid var(--precision-accent); outline-offset: 2px; }
+.mss-precision-icon { color:var(--precision-accent); font-size: 23px; }
+.mss-precision-disabled { cursor: not-allowed; opacity:.62; flex-direction:column; }
+.mss-precision-disabled small { font-size: 10px; }
+.mss-precision-panel { border: 1px solid #ffffff24; background:#0b141f; border-radius:14px; padding:12px; color:#d5dbe8; font-size:13px; }
+@media (orientation: landscape) and (min-width: 620px) {
+  .mss-precision-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); align-items:start; }
+  .mss-precision-header img { max-height: min(100px, 22vh); }
+  .mss-precision-tile { min-height: 42px; padding: 5px 8px; }
+  .mss-precision-page { padding-top: 3px; }
+}
+@media (max-width: 350px) { .mss-precision-grid { gap: 5px; } .mss-precision-tile { padding: 6px 4px; } }

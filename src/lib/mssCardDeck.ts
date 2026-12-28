@@ -1,3 +1,4 @@
+import { androidOptionalMedia } from "./androidOptionalMedia";
 /**
  * Cosmetic card-deck selection shared by Président, Kilo de Merde and Darts Poker.
  * Card values, suits, joker effects and shuffle rules belong to the game engines;
@@ -30,7 +31,7 @@ function botsBase(): string {
 export function mssVisualCardUrl(suit: MSSLegendSuit | null | undefined, rank: number, deck: MSSCardDeckId = getMSSCardDeck()): string | null {
   if (deck !== "bots") return mssLegendCardUrl(suit, rank);
   if (!suit || !(suit in SUIT_FOLDERS) || !Number.isInteger(rank) || rank < 2 || rank > 14) return null;
-  return `${botsBase()}${SUIT_FOLDERS[suit]}/${rank}.webp`;
+  return androidOptionalMedia(`${botsBase()}${SUIT_FOLDERS[suit]}/${rank}.webp`);
 }
 
 /** President and Kilo suit numbering: 0 ♠, 1 ♥, 2 ♣, 3 ♦. */
@@ -45,7 +46,7 @@ export function mssVisualPresidentCardUrl(suitIndex: number, rank: number, deck:
 export function mssVisualJokerUrl(variant: string = "hawaii-501", deck: MSSCardDeckId = getMSSCardDeck()): string {
   if (deck !== "bots") return mssJokerCardUrl(variant);
   const second = variant === "king-of-bling" || variant === "JOKER_BLING";
-  return `${botsBase()}jokers/${second ? "jinx" : "billy-boy"}.webp`;
+  return androidOptionalMedia(`${botsBase()}jokers/${second ? "jinx" : "billy-boy"}.webp`);
 }
 
 export function mssVisualJokerLabel(variant: string = "hawaii-501", deck: MSSCardDeckId = getMSSCardDeck()): string {

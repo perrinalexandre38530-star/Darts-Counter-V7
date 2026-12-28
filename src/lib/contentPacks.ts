@@ -51,6 +51,12 @@ export const CONTENT_PACK_META: Record<ContentPackId, { title: string; subtitle:
     subtitle: "Portraits Killer, Loterie et Firefighter chargés à la demande.",
     group: "visual",
   },
+  "academy-visuals": { title: "Awena Academy · illustrations", subtitle: "Médias à la demande, installables hors ligne.", group: "visual" },
+  "mss-bots-deck": { title: "MSS BOTS · cartes", subtitle: "Médias à la demande, installables hors ligne.", group: "visual" },
+  "mss-legends-deck": { title: "MSS LEGENDS · cartes", subtitle: "Médias à la demande, installables hors ligne.", group: "visual" },
+  "legends-gallery": { title: "Galerie Legends", subtitle: "Médias à la demande, installables hors ligne.", group: "visual" },
+  "stadium-x01": { title: "Stadium X01", subtitle: "Médias à la demande, installables hors ligne.", group: "audio" },
+  "navigation-extra": { title: "Musiques supplémentaires", subtitle: "Médias à la demande, installables hors ligne.", group: "audio" },
 };
 
 function readState(): Partial<Record<ContentPackId, ContentPackStatus>> {

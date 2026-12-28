@@ -1,30 +1,31 @@
+import { androidOptionalMedia } from "../androidOptionalMedia";
 // The stadium bed is deliberately independent of the existing score, speaker
 // and victory channels. Only this player is stopped on the recap screen.
 export const X01_AMBIENCE_GAIN = 0.26;
 export const X01_AMBIENCE_CLIPS = Array.from({length:32},(_,i)=>
-  `/sounds/x01-ambient/crowd-${String(i+1).padStart(2,'0')}.mp3`);
+  androidOptionalMedia(`/sounds/x01-ambient/crowd-${String(i+1).padStart(2,'0')}.mp3`));
 export function x01AmbiencePlaying(status:string,summaryOpen:boolean,blocked=false) {
   return status==='playing'&&!summaryOpen&&!blocked;
 }
 export function x01AmbienceVolume(prefs:{masterEnabled:boolean;gameplaySfxVolume:number}) {
   return prefs.masterEnabled ? X01_AMBIENCE_GAIN*Math.max(0,Math.min(1,Number(prefs.gameplaySfxVolume)||0)) : 0;
 }
-export const X01_PDC_INTRO = "/sounds/x01-ambient/chant-ambiance-pdc.mp3";
+export const X01_PDC_INTRO = androidOptionalMedia("/sounds/x01-ambient/chant-ambiance-pdc.mp3");
 export const X01_CHANT_CLIPS = [
   X01_PDC_INTRO,
-  "/sounds/x01-ambient/chant-hey-jude.mp3",
-  "/sounds/x01-ambient/chant-dont-take-me-home.mp3",
-  "/sounds/x01-ambient/chant-allez.mp3",
-  "/sounds/x01-ambient/chant-queen.mp3",
-  "/sounds/x01-ambient/chant-wonderwall.mp3",
-  "/sounds/x01-ambient/chant-yaya-kolo.mp3",
-  '/sounds/x01-ambient/chant-sweet-caroline.mp3',
-  '/sounds/x01-ambient/chant-mr-brightside.mp3',
-  '/sounds/x01-ambient/chant-zombie.mp3',
-  '/sounds/x01-ambient/chant-fear-of-the-dark.mp3',
-  '/sounds/x01-ambient/chant-angels.mp3',
-  '/sounds/x01-ambient/chant-hey-hey-hey.mp3',
-  '/sounds/x01-ambient/chant-hey-baby-alt.mp3',
+  androidOptionalMedia("/sounds/x01-ambient/chant-hey-jude.mp3"),
+  androidOptionalMedia("/sounds/x01-ambient/chant-dont-take-me-home.mp3"),
+  androidOptionalMedia("/sounds/x01-ambient/chant-allez.mp3"),
+  androidOptionalMedia("/sounds/x01-ambient/chant-queen.mp3"),
+  androidOptionalMedia("/sounds/x01-ambient/chant-wonderwall.mp3"),
+  androidOptionalMedia("/sounds/x01-ambient/chant-yaya-kolo.mp3"),
+  androidOptionalMedia('/sounds/x01-ambient/chant-sweet-caroline.mp3'),
+  androidOptionalMedia('/sounds/x01-ambient/chant-mr-brightside.mp3'),
+  androidOptionalMedia('/sounds/x01-ambient/chant-zombie.mp3'),
+  androidOptionalMedia('/sounds/x01-ambient/chant-fear-of-the-dark.mp3'),
+  androidOptionalMedia('/sounds/x01-ambient/chant-angels.mp3'),
+  androidOptionalMedia('/sounds/x01-ambient/chant-hey-hey-hey.mp3'),
+  androidOptionalMedia('/sounds/x01-ambient/chant-hey-baby-alt.mp3'),
   '/sounds/x01-leg-crowd.mp3', // HEY BABY — CHANT AMBIANCE
 ];
 export const STADIUM_OVERLAP=4, STADIUM_CROSSFADE=2;

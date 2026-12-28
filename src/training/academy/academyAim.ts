@@ -1,3 +1,4 @@
+import { androidOptionalMedia } from "../../lib/androidOptionalMedia";
 import type { StanceStep } from "./academyStance";
 /** Original MSS lessons: visual cues are individual, never a compulsory aiming geometry. */
 export const AIM_STEPS: readonly StanceStep[] = [
@@ -9,6 +10,6 @@ export const AIM_STEPS: readonly StanceStep[] = [
  {title:"Répéter sa routine",alt:"Awena prête à lancer, regard orienté dans le sens de la fléchette",lesson:"Place tes pieds, fixe la zone, présente la fléchette et lance à ton rythme. Recommence cette routine à chaque fléchette. Compare plusieurs volées plutôt qu’un seul résultat.",drill:"Fais trois volées en répétant la même préparation. Note si tu retrouves ton repère même après une fléchette manquée.",question:"Comment évaluer sa routine ?",options:["Sur une seule fléchette","En changeant de repère après chaque raté","Sur plusieurs volées avec une préparation stable"],correct:2,explanation:"La répétition permet d’observer la régularité de ton repère."},
 ];
 const AIM_IMAGES = ["stance/01.webp", "aim/eye.webp", "stance/06.webp", "aim/target.webp", "stance/07.webp", "stance/08.webp"] as const;
-export const aimImage = (index:number) => `/awena/academy/${AIM_IMAGES[index] ?? AIM_IMAGES[0]}`;
+export const aimImage = (index:number) => androidOptionalMedia(`/awena/academy/${AIM_IMAGES[index] ?? AIM_IMAGES[0]}`);
 // Do not reverse numbers on a dartboard or swap good/bad comparison panels.
 export const aimMirror = (index:number) => index === 1 || index === 5;

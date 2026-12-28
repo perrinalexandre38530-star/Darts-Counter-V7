@@ -25,3 +25,7 @@ Base exacte : Darts-Counter-V7(1).zip fourni. Réintégration checklist, import 
 
 ## Rebase AWENA — 5 guides validés (27/12/2026)
 Référence : Darts-Counter-V7(3).zip, SHA-256 c9e039f46e22201ebf6e8d8167998dc89bf8a8eaa5d41c3dc2043f6dcddf5904. Les 4 documents de la précédente intervention étaient présents, mais les 17 fichiers de code/tests étaient absents ou identiques à leur base antérieure. Réapplication sans conflit. AcademyMssEdition, AcademyTarget, AcademyVisualNotes et academyMssEdition.css de la référence conservés sans modification. Pack privé des 52 pages inchangé. Tests ciblés sur cette référence : import du lot réel (IndexedDB simulé, adaptateur ZIP Node), checklist, catalogue/liens, Worker distant : PASS. Typecheck bloqué par dépendances TypeScript absentes ; build/appareil non vérifiés. Aucun déploiement.
+
+- MSS_BOWLING_AXETHROWING_P1_P2 — base Darts-Counter-V7(2)(1).zip ; patch différentiel, aucune suppression, aucun chevauchement B15C8. Deux logos et huit tickers WebP, catalogue + routes + menus, test ciblé et documentation. P3/P4/P5/P6 restent à développer.
+
+- MSS_BOWLING_P3_ENGINE — incrémental après MSS_BOWLING_AXETHROWING_P1_P2 ; nouveau moteur pur et tests, documentation. Aucun fichier supprimé, aucun fichier de monétisation/médias/UI modifié. Contrat P1/P2 préservé ; build/typecheck incomplets faute de dépendances.

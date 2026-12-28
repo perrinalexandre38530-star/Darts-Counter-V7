@@ -6,6 +6,8 @@
 import React from "react";
 import { useSport } from "../contexts/SportContext";
 
+import PrecisionSportPage from "./precisionSports/PrecisionSportPage";
+import { isPrecisionSport, precisionGamesSection } from "../config/precisionSports";
 import Home from "./Home";
 import Games from "./Games";
 import StatsShell from "./StatsShell";
@@ -30,6 +32,7 @@ import FootMenuGames from "./foot/FootMenuGames";
 
 export function SportHome(props: any) {
   const { sport } = useSport();
+  if (isPrecisionSport(sport)) return <PrecisionSportPage {...props} sport={sport} section="home" />;
   if (sport === "tossit") return <TossitHome {...props} />;
   if (sport === "petanque") return <PetanqueHome {...props} />;
   if (sport === "babyfoot") return <BabyFootHome {...props} />;
@@ -42,6 +45,7 @@ export function SportHome(props: any) {
 export function SportGames(props: any) {
   const { sport } = useSport();
   // ✅ Menu "Local" identique DartsCounter, adapté au sport
+  if (isPrecisionSport(sport)) return <PrecisionSportPage {...props} sport={sport} section={precisionGamesSection(props.params?.precisionSection)} />;
   if (sport === "tossit") return <TossitMenu {...props} />;
   if (sport === "petanque") return <PetanqueMenuGames {...props} />;
   if (sport === "babyfoot") return <BabyFootMenuGames {...props} />;
@@ -52,11 +56,15 @@ export function SportGames(props: any) {
 }
 
 export function SportStats(props: any) {
+  const { sport } = useSport();
+  if (isPrecisionSport(sport)) return <PrecisionSportPage {...props} sport={sport} section="stats" />;
   // Visuel identique (StatsShell). Plus tard: dashboards pétanque.
   return <StatsShell {...props} />;
 }
 
 export function SportTournaments(props: any) {
+  const { sport } = useSport();
+  if (isPrecisionSport(sport)) return <PrecisionSportPage {...props} sport={sport} section="competitions" />;
   // Tournois commun multi-sport (visuel identique)
   return <TournamentsHome {...props} />;
 }

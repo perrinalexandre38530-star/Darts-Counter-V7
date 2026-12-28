@@ -18,6 +18,8 @@ import { appSportMeta, isAppSportEnabled } from "../config/sportCatalog";
 import { filterSportsForCurrentRuntime } from "../config/androidStoreV1";
 
 // IMPORTANT: ajuste les chemins si tu places ailleurs
+import logoBowling from "../assets/games/logo-bowling.webp";
+import logoAxeThrowing from "../assets/games/logo-axethrowing.webp";
 import logoDarts from "../assets/games/logo-darts.webp";
 import logoPetanque from "../assets/games/logo-petanque.webp";
 import logoPingPong from "../assets/games/logo-pingpong.webp";
@@ -74,6 +76,8 @@ type Props = {
 
 type GameId =
   | "darts"
+  | "bowling"
+  | "axethrowing"
   | "petanque"
   | "pingpong"
   | "babyfoot"
@@ -98,11 +102,13 @@ type GameId =
   | "chess";
 
 // Les deux bandes donnent une vue immédiate du catalogue complet :
-// 22 disciplines, réparties en 11 pictogrammes en haut et 11 en bas,
+// Disciplines réparties en deux bandes de taille dynamique,
 // triés alphabétiquement, sans scroll et sans débordement sur mobile.
 type ShowcaseSportId = GameId;
 
 const SPORT_SHOWCASE: ReadonlyArray<{ id: ShowcaseSportId; label: string }> = [
+  { id: "bowling", label: "Bowling" },
+  { id: "axethrowing", label: "Lancer de haches" },
   { id: "archery", label: "Tir à l'arc" },
   { id: "babyfoot", label: "Baby-Foot" },
   { id: "badminton", label: "Badminton" },
@@ -170,6 +176,10 @@ function SportShowcaseIcon({ id }: { id: ShowcaseSportId }) {
   );
 
   switch (id) {
+    case "bowling":
+      return svg(<><circle {...p} cx="8" cy="16" r="5"/><path {...p} d="M17 3c-2 2 0 5-2 8-2 3-2 8 2 9s6-3 4-7c-3-4-1-8-4-10Z"/><circle cx="7" cy="14" r="1" fill="currentColor"/><circle cx="10" cy="15" r="1" fill="currentColor"/></>);
+    case "axethrowing":
+      return svg(<><circle {...p} cx="12" cy="12" r="10"/><circle {...p} cx="12" cy="12" r="5"/><path {...p} d="m8 19 9-13M13 5l7 5-3 3-6-4Z"/></>);
     case "babyfoot":
       return <ShowcaseMaskedIcon src={showcaseBabyFootIcon} />;
     case "badminton":
@@ -302,6 +312,8 @@ const GAME_SELECT_LANG_OPTIONS: ReadonlyArray<{ code: Lang; label: string; flag:
 function localizedSportLabel(id: GameId, lang: Lang): string {
   const code = String(lang || "fr").toLowerCase().split("-")[0] as Lang;
   const byLang: Record<GameId, { fr: string; en: string; es: string }> = {
+    bowling: { fr: "Bowling Scoring", en: "Bowling Scoring", es: "Bolos Scoring" },
+    axethrowing: { fr: "Lancer de haches", en: "Axe Throwing Scoring", es: "Lanzamiento de hachas" },
     archery: { fr: "Tir à l'arc", en: "Archery", es: "Tiro con arco" },
     babyfoot: { fr: "Baby-Foot", en: "Foosball", es: "Futbolín" },
     badminton: { fr: "Badminton", en: "Badminton", es: "Bádminton" },
@@ -424,6 +436,8 @@ export default function GameSelect({ go }: Props) {
         go(HOME_ROUTE);
       },
     },
+    { id: "bowling", label: "Bowling Scoring", logo: logoBowling, enabled: isAppSportEnabled("bowling"), onClick: () => { setSport("bowling"); go(HOME_ROUTE); } },
+    { id: "axethrowing", label: "Axe Throwing Scoring", logo: logoAxeThrowing, enabled: isAppSportEnabled("axethrowing"), onClick: () => { setSport("axethrowing"); go(HOME_ROUTE); } },
     {
       id: "petanque",
       label: "Pétanque Scoring",
