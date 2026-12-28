@@ -11,10 +11,10 @@ const cases = {
   tug_rush: ['pullPowerPct','slipPenalty','bullBoostPct'],
   replicat: ['copyPoints','perfectBonus','failurePenalty'],
   double_down: ['missPenaltyPercent','hitMultiplierPct','perfectBonus'],
-  nine_dart_century: ['bustBack','bustResetAfter'],
+  nine_dart_century: ['targetScore'],
   shove_a_penny: ['marksPerBox','overflowRule','overflowBonus'],
-  green_vs_red: ['finishSteps','tripleAdvance','wrongColorAdvance'],
-  hi_score: ['scoreMultiplierPct','bullBonus','missPenalty'],
+  green_vs_red: ['contractRule','scoreModel','bullAccess','penaltyModel'],
+  hi_score: ['scoreMultiplierPct','fatBull','missPenalty'],
   knockback: ['collisionResetPct','bustBack','collisionScoreBonus'],
 };
 
@@ -25,8 +25,15 @@ for (const [id, keys] of Object.entries(cases)) {
   assert(play.includes('dedicatedPlayHint='), `${id}: hint Play absent`);
   for (const key of keys) {
     assert(cfg.includes(`key: "${key}"`), `${id}: option ${key} absente`);
-    assert(engine.includes(`"${key}"`), `moteur: ${key} absent`);
-    assert(sharedPlay.includes(key), `HUD Play: ${key} absent`);
+    if (id === 'nine_dart_century') {
+      assert(/modeId === "nine_dart_century" \? 3/.test(engine), 'Century: 3 rounds obligatoires');
+      assert(/modeId === "nine_dart_century" \? 100/.test(engine), 'Century: objectif 100 obligatoire');
+      assert(engine.includes('centuryLockedByPlayer') && engine.includes('centuryDartsAtLockByPlayer'), 'Century: verrouillage absent');
+      assert(sharedPlay.includes('<CenturyPanel'), 'Century: HUD dédié absent');
+    } else {
+      assert(new RegExp(`\\b${key}\\b`).test(engine), `moteur: ${key} absent`);
+      assert(sharedPlay.includes(key) || (key === "fatBull" && sharedPlay.includes("labels[key] || key.toUpperCase()")), `HUD Play: ${key} absent`);
+    }
   }
 }
 

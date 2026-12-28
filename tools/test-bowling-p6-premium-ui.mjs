@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
 import {readFileSync,existsSync} from "node:fs";
-registerHooks({resolve(s,c,next){if(/^\.\/bowling(Engine|Teams)$/.test(s)&&c.parentURL?.includes("/engine/bowling/"))return next(s+".ts",c);return next(s,c);}});
+registerHooks({resolve(s,c,next){if(/^\.\/bowling(Engine|Teams)$/.test(s)&&c.parentURL?.includes("/engine/bowling/"))return next(s+".ts",c);if(s==="../../lib/x01v3/x01PlayerColors"&&c.parentURL?.includes("/pages/bowling/"))return next(s+".ts",c);return next(s,c);}});
 const {getBowlingMatchView,playBowlingRoll,undoBowlingRoll}=await import("../src/engine/bowling/bowlingEngine.ts");
 const {createBowlingSession,bowlingTeamScores}=await import("../src/engine/bowling/bowlingTeams.ts");
 const {tenpinStats}=await import("../src/engine/bowling/bowlingHistory.ts");
@@ -25,8 +25,8 @@ const play=read("src/pages/bowling/BowlingTenpinPlay.tsx"),report=read("src/page
 assert(play.includes("<GameplayLayout")&&play.includes("playersRowLeading={panelTools}"));
 assert(play.includes("<RulesModal open={panel!==null}")&&play.includes("<TenpinPanelBody"));
 assert(play.includes("tenpin-keypad-special")&&play.includes("commit(0,true)")&&play.includes("commit(turn.maxPins)")&&play.includes("commit(10)"));
-assert(play.includes("saveTenpinCheckpoint(next,scope.current)")&&play.includes("onFinish(tenpinRecord(next,true))"));
-assert(report.includes("tenpin-avatar")&&report.includes("rankTenpin")&&report.includes("tenpinLog")&&report.includes("tenpinStats"));
+assert(play.includes("saveTenpinCheckpoint(checkpoint,scope.current)")&&play.includes("planTenpinCheckpoint(match,persisted.current)")&&play.includes("onFinish(tenpinRecord(next,true))"));
+assert(report.includes("tenpin-avatar")&&report.includes("rankTenpin")&&report.includes("tenpinFrameLogs")&&report.includes("tenpinStats"));
 assert(css.includes("grid-template-columns:repeat(3,minmax(0,1fr))")&&css.includes("flex:0 0 var(--tenpin-avatar-size)"));
 for(const lang of ["fr","en"]){const path="src/assets/tickers/ticker_bowling_classic_"+lang+".webp";assert(existsSync(new URL("../"+path,import.meta.url)));assert(play.includes("ticker_bowling_classic_"+lang));assert(report.includes("ticker_bowling_classic_"+lang));}
 const {createHistoryModeTickerResolver}=await import("../src/pages/historyModeTicker.ts");

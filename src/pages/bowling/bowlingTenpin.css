@@ -161,3 +161,99 @@
 }
 
 .tenpin-report .msc-config-ticker-image{object-fit:contain!important;background:#080b13}
+
+/* P7 — Shove hero composition + Killer summary strip; all overrides scoped to ten-pin. */
+.tenpin-play .msc-gameplay-header{border:0!important;box-shadow:none!important;background:transparent!important;border-radius:0!important}
+.tenpin-play .msc-gameplay-header>img{height:clamp(43px,9dvh,78px)!important;background:transparent!important}
+.tenpin-play .msc-gameplay-match-board{flex:0 0 auto;min-width:0}
+.tenpin-summary{display:grid;gap:3px;min-width:0}
+.tenpin-summary-roster,.tenpin-summary-teams{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin;padding:2px 1px 3px}
+.tenpin-summary-roster>div{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:4px;flex:1 0 94px;min-width:0;max-width:230px;padding:4px 5px;border-bottom:2px solid var(--player-color);background:linear-gradient(100deg,color-mix(in srgb,var(--player-color) 12%,#0b111a),#101722);border-radius:8px 8px 3px 3px}
+.tenpin-summary-roster>div[data-active=true]{background:color-mix(in srgb,var(--player-color) 25%,#101722);box-shadow:inset 0 0 0 1px var(--player-color)}
+.tenpin-summary-roster>div>span:not(.tenpin-avatar){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:800;color:#dce4ef}
+.tenpin-summary-roster b,.tenpin-summary-teams b{color:var(--player-color);font-variant-numeric:tabular-nums;font-size:16px}
+.tenpin-summary-teams>span{display:flex;flex:1 0 auto;gap:7px;align-items:center;justify-content:center;border-radius:5px;background:#131d2b;padding:2px 7px;font-size:10px;color:var(--player-color);font-weight:850}
+.tenpin-play .card:has(>.tenpin-shove-hero){padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;flex:0 0 auto}
+.tenpin-shove-hero{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:minmax(57px,.85fr) minmax(85px,1.3fr) minmax(68px,.85fr);align-items:center;gap:5px;padding:6px;border:1px solid color-mix(in srgb,var(--player-color) 65%,transparent);border-radius:15px;min-height:84px;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--player-color) 50%,transparent);background:linear-gradient(105deg,color-mix(in srgb,var(--player-color) 17%,#0a0e17),#090e18 75%)}
+.tenpin-hero-ghost{position:absolute;z-index:-1;left:-18px;top:-36px;width:146px;height:146px;object-fit:cover;opacity:.15;mask-image:linear-gradient(90deg,#000,transparent)}
+.tenpin-hero-identity,.tenpin-hero-score{display:grid;justify-items:center;min-width:0;gap:2px;text-align:center}
+.tenpin-hero-identity strong,.tenpin-hero-identity small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tenpin-hero-identity strong{font-size:clamp(11px,3vw,15px);color:var(--player-color);font-weight:950}
+.tenpin-hero-identity small,.tenpin-hero-score small,.tenpin-hero-score span{font-size:clamp(8px,2vw,10px);color:#bac7da;font-weight:800}
+.tenpin-hero-score b{font-size:clamp(35px,8.5vw,56px);line-height:1;font-weight:1000;font-variant-numeric:tabular-nums;color:var(--player-color);text-shadow:0 0 18px color-mix(in srgb,var(--player-color) 40%,transparent)}
+.tenpin-hero-kpis{display:grid;gap:3px}
+.tenpin-hero-kpis>div{display:flex;justify-content:space-between;align-items:center;gap:3px;padding:3px 5px;border-radius:6px;border:1px solid color-mix(in srgb,var(--kpi-color) 35%,transparent);background:color-mix(in srgb,var(--kpi-color) 9%,#0a111c);color:var(--kpi-color)}
+.tenpin-hero-kpis>div[data-kpi=strike]{--kpi-color:#71e6a1}.tenpin-hero-kpis>div[data-kpi=spare]{--kpi-color:#64dafa}.tenpin-hero-kpis>div[data-kpi=pins]{--kpi-color:#f6b967}
+.tenpin-hero-kpis small{font-size:clamp(8px,2vw,10px);font-weight:900}.tenpin-hero-kpis b{font-size:16px;line-height:1.1;font-variant-numeric:tabular-nums}
+.tenpin-scorecard article,.tenpin-play .tenpin-play-score-preview article{border:1px solid color-mix(in srgb,var(--player-color) 38%,#273142);border-radius:11px;background:linear-gradient(145deg,color-mix(in srgb,var(--player-color) 9%,#111722),#090f19);padding:5px;box-shadow:inset 0 1px 0 #ffffff0e}
+.tenpin-scorecard article[data-active=true],.tenpin-play .tenpin-play-score-preview article[data-active=true]{border-color:var(--player-color);box-shadow:0 0 10px color-mix(in srgb,var(--player-color) 22%,transparent)}
+.tenpin-score-player strong{color:var(--player-color);font-weight:900}
+.tenpin-frames{gap:2px}
+.tenpin-frames>div{border:1px solid color-mix(in srgb,var(--player-color) 27%,#222c3a);border-radius:5px;background:#0a101a}
+.tenpin-frames>div small{background:color-mix(in srgb,var(--player-color) 14%,#101722);color:var(--player-color);font-weight:900;padding:2px 0}
+.tenpin-frames .tenpin-marks{border-block-color:color-mix(in srgb,var(--player-color) 22%,#263140);color:#e8effa;min-height:17px}
+.tenpin-marks span+span{border-left:1px solid #ffffff12}
+.tenpin-frames b{color:var(--player-color);font-weight:950;padding:4px 0}
+.tenpin-frames b[data-pending=true]{color:#aab8cf}
+.tenpin-frames>div[data-current=true],.tenpin-play .tenpin-play-score-preview .tenpin-frames>div[data-current=true]{border-color:var(--player-color);background:color-mix(in srgb,var(--player-color) 14%,#070c16);box-shadow:inset 0 0 0 1px var(--player-color)}
+.tenpin-marks [data-mark="X"],.tenpin-frame-logs [data-mark="X"],.tenpin-log-header [data-kind=strike]{color:#71e6a1}
+.tenpin-marks [data-mark="/"],.tenpin-frame-logs [data-mark="/"],.tenpin-log-header [data-kind=spare]{color:#64dafa}
+.tenpin-marks [data-mark="F"],.tenpin-frame-logs [data-mark="F"]{color:#ff8d9f}
+.tenpin-podium>div{border-color:var(--player-color,#ffffff1f)}.tenpin-podium b,.tenpin-podium strong{color:var(--player-color,var(--tenpin-accent))}
+.tenpin-table-scroll{overflow:auto;min-width:0;border:1px solid #ffffff24;border-radius:10px}
+.tenpin-rank-table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;text-align:center}
+.tenpin-rank-table thead{background:#202938;color:#c7d2e3;font-size:10px;text-transform:uppercase}
+.tenpin-rank-table th,.tenpin-rank-table td{padding:7px 4px;border-bottom:1px solid #ffffff15}
+.tenpin-rank-table th:nth-child(2){text-align:left}
+.tenpin-rank-table tbody tr{background:linear-gradient(90deg,color-mix(in srgb,var(--player-color) 10%,#101827),#101827)}
+.tenpin-rank-table tbody tr[data-active=true]{box-shadow:inset 3px 0 var(--player-color)}
+.tenpin-rank-table tbody th,.tenpin-table-score{color:var(--player-color);font-weight:950}
+.tenpin-table-score{font-size:20px}
+.tenpin-table-player,.tenpin-team-avatars{display:flex;align-items:center;gap:4px;min-width:0}
+.tenpin-table-player span{overflow-wrap:anywhere}.tenpin-table-player small{display:block;color:#aab8cf;font-size:9px}
+.tenpin-log-filter{display:flex;align-items:center;gap:8px;font-size:11px;color:#aab8cf}
+.tenpin-log-filter select{flex:1;min-width:0;color:#f4f6fd;background:#121b29;border:1px solid #ffffff30;border-radius:8px;padding:7px}
+.tenpin-frame-logs{display:grid;gap:6px}
+.tenpin-frame-logs article{border:1px solid color-mix(in srgb,var(--player-color) 40%,#273142);border-radius:11px;background:#101827;padding:7px;display:grid;gap:5px}
+.tenpin-log-header{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.tenpin-log-header strong{flex:1;color:var(--player-color);font-size:13px;overflow-wrap:anywhere}
+.tenpin-log-header small,.tenpin-log-header b{font-size:10px}
+.tenpin-log-deliveries{display:flex;gap:4px}
+.tenpin-log-deliveries>div{display:grid;justify-items:center;flex:1;min-width:0;background:#080e18;border:1px solid #ffffff19;border-radius:7px;padding:4px}
+.tenpin-log-deliveries small,.tenpin-log-deliveries span{font-size:10px;color:#aab8cf}.tenpin-log-deliveries b{font-size:20px}
+.tenpin-log-total{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px;font-size:10px;color:#aab8cf}
+.tenpin-log-total b{color:#edf4ff}
+.tenpin-analytics{display:grid;gap:8px;min-width:0}
+.tenpin-chart-card{min-width:0;background:linear-gradient(180deg,#151d2b,#0d1420);border:1px solid #ffffff1e;border-radius:13px;padding:9px;display:grid;gap:6px}
+.tenpin-chart-card h3{margin:0;color:var(--tenpin-accent);font-size:13px}
+.tenpin-chart-card>small,.tenpin-chart-card>p{margin:0;font-size:11px;color:#aab8cf}
+.tenpin-analytics-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(88px,100%),1fr));gap:5px}
+.tenpin-analytics-kpis>div{display:grid;justify-items:center;text-align:center;gap:3px;border:1px solid #ffffff1a;border-radius:9px;background:#0b111c;padding:7px 3px}
+.tenpin-analytics-kpis small{font-size:10px;color:#aab8cf}.tenpin-analytics-kpis b{font-size:21px;color:var(--tenpin-accent);font-weight:950}
+.tenpin-analytics-players{display:flex;gap:4px;flex-wrap:wrap}
+.tenpin-analytics-players button{border:1px solid color-mix(in srgb,var(--player-color) 45%,transparent);border-radius:8px;padding:6px;background:#111827;color:var(--player-color);font-size:11px;font-weight:850}
+.tenpin-analytics-players button[aria-pressed=true]{background:color-mix(in srgb,var(--player-color) 20%,#111827);border-color:var(--player-color)}
+.tenpin-history-points{display:flex;gap:5px;overflow:auto;justify-content:space-between;color:#c7d2e3;font-size:10px}
+.tenpin-play .tenpin-keypad-wrap{--tenpin-key-h:clamp(33px,6.6dvh,65px);padding:5px;gap:4px}
+.tenpin-play .tenpin-keypad-special button{min-height:calc(var(--tenpin-key-h) + 4px)}
+.tenpin-play .tenpin-game-tools button{min-height:36px}
+.tenpin-play .tenpin-game-tools button svg{width:16px;height:16px}
+.tenpin-play .tenpin-undo{min-height:30px}
+@media (orientation:landscape) and (min-width:640px){
+ .tenpin-play .msc-gameplay-header>img{height:clamp(36px,10dvh,70px)!important}
+ .tenpin-play .msc-gameplay-primary>.card:not(.msc-gameplay-duel-active){flex:1 1 0!important;min-height:0!important}
+ .tenpin-play .tenpin-shove-hero{min-height:68px;padding:4px}
+ .tenpin-play .tenpin-hero-identity .tenpin-avatar{--tenpin-avatar-size:42px!important}
+ .tenpin-play .tenpin-hero-score b{font-size:36px}
+ .tenpin-play .tenpin-keypad-wrap{--tenpin-key-h:clamp(30px,10dvh,64px)}
+ .tenpin-play .tenpin-summary-roster>div{padding:2px 4px}
+}
+@media (max-height:650px) and (orientation:portrait){
+ .tenpin-play .tenpin-hero-identity .tenpin-avatar{--tenpin-avatar-size:44px!important}
+ .tenpin-play .tenpin-shove-hero{min-height:70px;padding:4px}
+ .tenpin-play .tenpin-hero-score b{font-size:36px}
+ .tenpin-play .tenpin-game-tools button{min-height:32px}
+ .tenpin-play .tenpin-keypad-wrap{--tenpin-key-h:clamp(30px,6dvh,40px)}
+}
+
+@media (orientation:landscape) and (max-height:520px) and (min-width:640px){.tenpin-play .msc-gameplay-primary{overflow-y:auto!important}.tenpin-play .msc-gameplay-primary>.card:not(.msc-gameplay-duel-active){flex:1 0 96px!important}}

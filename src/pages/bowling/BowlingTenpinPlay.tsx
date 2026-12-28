@@ -9,8 +9,10 @@ import { getStorageUser } from "../../lib/storage";
 import type { Store } from "../../lib/types";
 import { getBowlingMatchView, playBowlingRoll, undoBowlingRoll } from "../../engine/bowling/bowlingEngine";
 import { restoreTenpinRecord, tenpinRecord, updateTenpinGame, type BowlingHistoryGame } from "../../engine/bowling/bowlingHistory";
+import { planTenpinCheckpoint } from "./bowlingCheckpoint";
+import type { BowlingMatch } from "../../engine/bowling/bowlingEngine";
 import { saveTenpinCheckpoint } from "./bowlingPersistence";
-import BowlingTenpinReport, { TenpinActive, TenpinScorecard, TenpinPanelBody, type TenpinPanel } from "./BowlingTenpinReport";
+import BowlingTenpinReport, { TenpinActive, TenpinSummary, TenpinScorecard, TenpinPanelBody, type TenpinPanel } from "./BowlingTenpinReport";
 import tickerFr from "../../assets/tickers/ticker_bowling_classic_fr.webp";
 import tickerEn from "../../assets/tickers/ticker_bowling_classic_en.webp";
 import "./bowlingTenpin.css";
@@ -47,11 +49,14 @@ export default function BowlingTenpinPlay({store,go,params,onFinish}:{store?:Sto
   },[panel,closePanel]);
   const lock=React.useRef(false),scope=React.useRef(getStorageUser());
   const alive=React.useRef(true);
+  const persisted=React.useRef<BowlingMatch|null>(null);
   const id=String(params?.resumeId??params?.matchId??"");
   const history=()=>go("bowling_tenpin_history",{precisionSport:"bowling"});
-  const exit=()=>{if(!lock.current)history();};
-  React.useEffect(()=>{alive.current=true;let cancelled=false;setGame(null);setPanel(null);setSaved(false);setBlocked(false);setError("");scope.current=getStorageUser();
-    void (async()=>{try{if(!id)throw new Error("Missing match ID");const row=await History.get(id);if(cancelled)return;if(getStorageUser()!==scope.current||!row)throw new Error("Unavailable match");const restored=restoreTenpinRecord(row);setGame(restored);setSaved(row.status==="finished");}
+  const draft=!!game&&!!persisted.current&&JSON.stringify(game.session.match.events)!==JSON.stringify(persisted.current.events);
+  const exit=()=>{if(lock.current)return;if(draft&&!window.confirm(fr?"Frame non terminée : les lancers de cette frame seront perdus. Quitter ?":"Incomplete frame: its rolls will be lost. Leave?"))return;history();};
+  React.useEffect(()=>{if(!draft)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[draft]);
+  React.useEffect(()=>{alive.current=true;let cancelled=false;setGame(null);setPanel(null);setSaved(false);setBlocked(false);setError("");scope.current=getStorageUser();persisted.current=null;
+    void (async()=>{try{if(!id)throw new Error("Missing match ID");const row=await History.get(id);if(cancelled)return;if(getStorageUser()!==scope.current||!row)throw new Error("Unavailable match");const restored=restoreTenpinRecord(row);persisted.current=restored.session.match;setGame(restored);setSaved(row.status==="finished");}
       catch{if(!cancelled)setError(fr?"Partie introuvable ou sauvegarde invalide. Aucun nouveau match créé.":"Missing or invalid saved game. No replacement game created.");}})();
     return()=>{cancelled=true;alive.current=false;};},[id,reload]);
   const view=React.useMemo(()=>game?getBowlingMatchView(game.session.match):null,[game]);
@@ -67,9 +72,15 @@ export default function BowlingTenpinPlay({store,go,params,onFinish}:{store?:Sto
     if(!game||!view||view.finished||lock.current||saved||blocked||panel||rules)return;
     lock.current=true;setBusy(true);setError("");
     try{
+      if(getStorageUser()!==scope.current||!persisted.current)throw new Error("ACCOUNT_CHANGED");
       const match=count===undefined?undoBowlingRoll(game.session.match):playBowlingRoll(game.session.match,{playerId:view.activePlayerId!,roll:{count,foul}});
       const next=updateTenpinGame(game,{...game.session,match});
-      await saveTenpinCheckpoint(next,scope.current);
+      const planned=planTenpinCheckpoint(match,persisted.current);
+      if(planned){
+        const checkpoint={...next,session:{...next.session,match:planned}};
+        await saveTenpinCheckpoint(checkpoint,scope.current);
+        persisted.current=planned;
+      }
       if(!alive.current)return;
       setGame(next);
       if(getBowlingMatchView(next.session.match).finished)await finalize(next);
@@ -97,11 +108,12 @@ export default function BowlingTenpinPlay({store,go,params,onFinish}:{store?:Sto
     <span>{label}</span></button>)}</div>;
   return <main className="tenpin-play" style={{"--tenpin-accent":theme.primary} as React.CSSProperties}>
     <GameplayLayout modeId="bowling_tenpin" title="" headerFullBleedImage={ticker} headerFullBleedAlt={fr?"BOWLING CLASSIQUE · 10 QUILLES":"BOWLING CLASSIC · TEN-PIN"} onBack={exit} showInfo onInfo={()=>setRules(true)} backDotSize={34} infoDotSize={32}
+      matchScoreboard={<TenpinSummary session={game.session} view={view} store={store}/>}
       activeProfileHeader={<TenpinActive session={game.session} view={view} store={store}/>}
       playersPanel={<TenpinScorecard session={game.session} view={view} store={store} compact/>}
       playersRowLeading={panelTools} playersPanelTitle={fr?"Tableau des dix frames":"Ten-frame scoreboard"} playersRowLabel={fr?"JOUEURS":"PLAYERS"} playersBannerImage={ticker}
-      volleyInputDisplay={<div className="tenpin-play-score-preview"><TenpinScorecard session={game.session} view={view} store={store} compact hideHeader={view.players.length===1}/></div>}
-      inputModes={<section className="tenpin-keypad-wrap"><div className="tenpin-keypad-status"><span>FRAME {turn.frame} · {fr?"LANCER":"ROLL"} {turn.delivery}</span><b>{turn.maxPins} {fr?"quilles":"pins"}</b></div>
+      volleyInputDisplay={<div className="tenpin-play-score-preview"><TenpinScorecard session={game.session} view={view} store={store} compact/></div>}
+      inputModes={<section className="tenpin-keypad-wrap">
       <div className="tenpin-keypad">{[1,2,3,4,5,6,7,8,9,0].map(n=><button type="button" key={n} className={n===0?"tenpin-zero":undefined} aria-label={n===0?(fr?"Zéro quille":"Zero pins"):String(n)} disabled={busy||blocked||!!panel||rules||n>turn.maxPins} onClick={()=>void commit(n)}>{n}</button>)}</div>
       <div className="tenpin-keypad-special">
         <button className="tenpin-strike" type="button" disabled={busy||blocked||!!panel||rules||turn.maxPins!==10||!turn.freshRack} onClick={()=>void commit(10)}><b>X</b><span>STRIKE</span></button>
@@ -110,10 +122,10 @@ export default function BowlingTenpinPlay({store,go,params,onFinish}:{store?:Sto
       </div>
       <button className="tenpin-undo" disabled={busy||blocked||!!panel||rules||!game.session.match.events.length} onClick={()=>void commit()}>{fr?"↶ ANNULER DERNIER LANCER":"↶ UNDO LAST ROLL"}</button>
       {blocked&&<button disabled={busy} onClick={()=>setReload(n=>n+1)}>{fr?"Recharger la sauvegarde":"Reload checkpoint"}</button>}
-      {error?<small role="alert">{error}</small>:<small role="status">{busy?(fr?"Sauvegarde…":"Saving…"):(fr?"✓ Sauvegarde automatique":"✓ Autosave")}</small>}
+      {error?<small role="alert">{error}</small>:<small role="status">{busy?(fr?"Sauvegarde…":"Saving…"):draft?(fr?"Frame en cours · sauvegarde à la fin de la frame":"Frame in progress · saves when complete"):(fr?"✓ Frame sauvegardée":"✓ Frame saved")}</small>}
       </section>}/>
     <RulesModal open={panel!==null} onClose={closePanel} fixedHeader title={panel?panels.find(p=>p.id===panel)?.label:""}>
-      {panel&&<TenpinPanelBody panel={panel} session={game.session} view={view} store={store}/>}
+      {panel&&<TenpinPanelBody panel={panel} gameId={game.id} session={game.session} view={view} store={store}/>}
     </RulesModal>
     <RulesModal open={rules} onClose={()=>setRules(false)} title="TEN-PIN"><p>{fr?"10 frames. Strike : 10 + les 2 lancers suivants. Spare : 10 + le lancer suivant. La dixième frame attribue les boules bonus. FAUTE : lancer compté, aucune quille créditée.":"10 frames. Strike: 10 + next 2 rolls. Spare: 10 + next roll. Bonus rolls in frame ten. FOUL: roll counts, no credited pins."}</p></RulesModal>
   </main>;
