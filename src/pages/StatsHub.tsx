@@ -1,3 +1,4 @@
+import { isTenpinRecord } from "../engine/bowling/bowlingHistory";
 import { X01ProfileAchievementPanel } from "../components/X01AchievementCards";
 import {BridgeCombinedStats} from "../components/matchConnect/BridgeCombinedStats";
 import {BridgeHistoryViews} from "../components/matchConnect/BridgeHistoryViews";
@@ -1697,6 +1698,7 @@ function getGameMode(rec: any): string {
 }
 
 function classifyRecordMode(rec: SavedMatch): string {
+  if(isTenpinRecord(rec))return "bowling_tenpin";
   // Un moteur partagé n'implique pas une même famille statistique.
   // Priorité au variantId explicite de History V4 avant les libellés libres.
   const dartsFamilyMode = dartsFamilyStatsMode(rec);
@@ -1831,6 +1833,8 @@ function classifyRecordMode(rec: SavedMatch): string {
 function recordMatchesEffectiveSport(rec: any, sportName: string): boolean {
   const sp = lc(sportName);
   if (!sp) return true;
+  if(isTenpinRecord(rec))return sp==="bowling";
+  if(sp==="bowling")return false;
 
   const mode = classifyRecordMode(rec as any);
   const payload = (rec as any)?.payload ?? {};
@@ -1882,6 +1886,8 @@ function recordMatchesEffectiveSport(rec: any, sportName: string): boolean {
 function normalizedMatchMatchesEffectiveSport(m: any, sportName: string): boolean {
   const sp = lc(sportName);
   if (!sp) return true;
+  if(isTenpinRecord(m)||isTenpinRecord(m?.raw)||m?.mode==="bowling_tenpin")return sp==="bowling";
+  if(sp==="bowling")return false;
 
   const mode = lc(m?.mode ?? m?.kind);
   const rawTag = [

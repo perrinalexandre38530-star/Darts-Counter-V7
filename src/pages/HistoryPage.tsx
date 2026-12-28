@@ -1,3 +1,4 @@
+import { isTenpinRecord, BOWLING_TENPIN } from "../engine/bowling/bowlingHistory";
 import { readX01Achievements, mergeAchievementCounts, X01_ACHIEVEMENTS } from "../lib/x01v3/x01Achievements";
 import { X01MatchAchievementPanel } from "../components/X01AchievementCards";
 import {BridgeHistoryViews} from "../components/matchConnect/BridgeHistoryViews";
@@ -62,6 +63,8 @@ import { listFriends, type OnlineFriendUser } from "../lib/friendsApi";
 import { makeAvatarPlaceholderDataUrl } from "../lib/avatarSafe";
 import { saveJsonValueToDevice } from "../lib/nativeJsonFileTransfer";
 import logoDarts from "../assets/games/logo-darts.webp";
+import logoBowling from "../assets/games/logo-bowling.webp";
+import BackDot from "../components/BackDot";
 import logoPingPong from "../assets/games/logo-pingpong.webp";
 import logoPetanque from "../assets/games/logo-petanque.webp";
 import logoBabyfoot from "../assets/games/logo-babyfoot.webp";
@@ -405,6 +408,7 @@ type GameFilterKey = "all" | string;
 type PlayerFilterKey = "all" | string;
 
 const SPORT_GAME_FILTERS: Record<string, { key: string; label: string; aliases: string[] }[]> = {
+  bowling: [{key:BOWLING_TENPIN,label:"Ten-pin",aliases:[BOWLING_TENPIN]}],
   darts: [
     { key: "x01", label: "X01", aliases: ["x01", "leg", "301", "501", "701", "901"] },
     { key: "cricket", label: "Cricket", aliases: ["cricket", "cricket_cut_throat", "cut_throat", "cut-throat", "enculette", "vache"] },
@@ -638,6 +642,7 @@ function inferGameFilterKey(e: SavedEntry, sport: SportId): string {
 }
 
 function inferSportKey(e: SavedEntry): string {
+  if(isTenpinRecord(e))return "bowling";
   const tokens = collectEntryModeTokens(e);
   const joined = tokens.join("|");
   if (/closest_center|closestcenter|dartspetanque|darts petanque/.test(joined)) return "darts";
@@ -912,6 +917,7 @@ function statusOf(e: SavedEntry): "finished" | "in_progress" {
 }
 
 function modeLabel(e: SavedEntry) {
+  if(isTenpinRecord(e))return "BOWLING · TEN-PIN";
   const familyKey = dartsFamilyHistoryKey(e);
   if (familyKey === "chase") return "CHASE";
   if (familyKey === "split_score") return "SPLIT SCORE";
@@ -3981,14 +3987,17 @@ export default function HistoryPage({
   store,
   go,
   showTopTicker = true,
+  sportOverride,
 }: {
   store: Store;
   go: (to: string, params?: any) => void;
   showTopTicker?: boolean;
+  sportOverride?: SportId;
 }) {
   const { theme } = useTheme();
   const { t, lang } = useLang();
-  const { sport } = useSport();
+  const { sport: contextSport } = useSport();
+  const sport = sportOverride ?? contextSport;
   const S = useMemo(() => makeStyles(theme), [theme]);
 
   const [tab, setTab] = useState<"all" | "done" | "running" | "inbox" | "quick" | "competitions">(() => {
@@ -5395,7 +5404,7 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
   const competitionGroups=useMemo(()=>buildCompetitionHistoryGroups(competitionSources.tournaments,competitionSources.fixtures,rawAllItems),[competitionSources,rawAllItems]);
   const competitionIds=useMemo(()=>new Set(competitionGroups.flatMap(g=>[...g.historyIds])),[competitionGroups]);
   const competitionItems=useMemo(()=>rawAllItems.filter(e=>competitionSelection ? competitionGroups.find(g=>g.id===competitionSelection)?.historyIds.has(String(e.id)) : competitionIds.has(String(e.id))),[rawAllItems,competitionGroups,competitionSelection,competitionIds]);
-  const quickItems = useMemo(() => rawAllItems.filter((e) => isQuickPartyRecord(e) && !competitionIds.has(String(e.id))), [rawAllItems,competitionIds]);
+  const quickItems = useMemo(() => rawAllItems.filter((e) => (isQuickPartyRecord(e) || (isTenpinRecord(e) && !e.summary?.arcade)) && !competitionIds.has(String(e.id))), [rawAllItems,competitionIds]);
 
   const { done, running } = useMemo(() => {
     const fins = rawAllItems.filter((e) => statusOf(e) === "finished");
@@ -5650,6 +5659,12 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
         window.alert("Cette partie est terminée et ne peut pas être reprise.");
         return;
       }
+    }
+
+    if(isTenpinRecord(e)){
+      if(preview){go("bowling_tenpin_detail",{precisionSport:"bowling",matchId:String(resumeId)});return;}
+      if(!fullHydrated){window.alert("Sauvegarde Ten-pin indisponible.");return;}
+      go("bowling_tenpin_play",{precisionSport:"bowling",resumeId:String(resumeId)});return;
     }
 
     // P12: never open a new game when a legacy snapshot is incomplete.
@@ -6036,6 +6051,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
   }
 
   async function goStats(e: SavedEntry) {
+    if(isTenpinRecord(e)){go("bowling_tenpin_detail",{precisionSport:"bowling",matchId:String(e.resumeId||matchLink(e)||e.id)});return;}
     // PATCH hydrate history full record
     try {
       const wantedId = String((e as any)?.id || (e as any)?.matchId || (e as any)?.resumeId || "");
@@ -6406,6 +6422,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
 
   function sportLogoForKind(kind: string) {
     const k = String(kind || "").toLowerCase();
+    if (k === BOWLING_TENPIN) return logoBowling;
     if (k.includes("ping")) return logoPingPong;
     if (k.includes("closest_center") || k.includes("closestcenter") || k.includes("dartspetanque")) return logoDarts;
     if (k.includes("petanque")) return logoPetanque;
@@ -6431,6 +6448,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
     <div className="mss-history-page" style={S.page}>
       {showTopTicker ? (
         <PageHeader
+          left={sportOverride==="bowling"?<BackDot onClick={()=>go("stats",{precisionSport:"bowling"})}/>:undefined}
           tickerSrc={historyTickerSrc}
           tickerAlt={lang === "fr" ? "Historique" : "History"}
           tickerHeight={92}

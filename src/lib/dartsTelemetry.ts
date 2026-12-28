@@ -464,7 +464,7 @@ export function isDartsRecord(rec: any, payload?: any): boolean {
   const sport = cleanText(rec?.sport ?? p?.sport ?? rec?.summary?.sport ?? p?.summary?.sport).toLowerCase();
   if (sport) return sport === "darts" || sport === "dart";
   const kind = cleanText(rec?.kind ?? rec?.mode ?? p?.kind ?? p?.mode ?? rec?.game?.mode ?? p?.game?.mode).toLowerCase();
-  if (NON_DART_SPORTS.has(kind)) return false;
+  if (kind==="bowling_tenpin"||NON_DART_SPORTS.has(kind)) return false;
   const haystack = [kind, rec?.summary?.title, p?.summary?.title, rec?.game?.mode, p?.config?.mode]
     .filter(Boolean).map((x) => cleanText(x).toLowerCase()).join(" ");
   return DART_MODE_HINTS.some((hint) => haystack.includes(hint));

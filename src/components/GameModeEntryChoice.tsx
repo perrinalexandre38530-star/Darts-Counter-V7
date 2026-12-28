@@ -7,7 +7,7 @@ import DartsModeFamilyBridge from "./DartsModeFamilyBridge";
 import DartsRelatedModesPanel from "./DartsRelatedModesPanel";
 import tickerArcade from "../assets/tickers/ticker_arcade.png";
 import tickerPartieRapide from "../assets/tickers/ticker_partie_rapide.png";
-import tickerQuickGame from "../assets/tickers/ticker_quick_game.png";
+
 // Les pages d'entrée utilisent les mêmes fichiers tickers que les jeux.
 // Vite résout ces URL à la compilation, sans charger les images avant affichage.
 const modeTickerFiles = import.meta.glob("../assets/tickers/ticker_*.{png,webp,jpg,jpeg}", {
@@ -59,6 +59,8 @@ type Props = {
   title: string;
   tickerId?: string;
   subtitle?: string;
+  modeTickerSrc?: string;
+  hideDifficulty?: boolean;
   onQuick: () => void;
   onArcade: () => void;
   onBack: () => void;
@@ -68,13 +70,13 @@ type Props = {
   onVariant?: () => void;
 };
 
-export default function GameModeEntryChoice({ title, tickerId, onQuick, onArcade, onBack, gameId, onOpenRelatedGame, family, onVariant }: Props) {
+export default function GameModeEntryChoice({ title, tickerId, onQuick, onArcade, onBack, gameId, onOpenRelatedGame, family, onVariant, modeTickerSrc, hideDifficulty = false }: Props) {
   const { lang } = useLang();
   const isFr = String(lang || "fr").toLowerCase() === "fr";
   if(gameId==="jdc")title="JDC";
   // Un mode récent peut avoir un libellé différent de son identifiant
   // (ex. 9 DART CENTURY). Le ticker doit provenir de l'ID de la carte.
-  const modeTicker = (gameId ? resolveEntryTicker(gameId, lang) : null) || (tickerId ? resolveEntryTicker(tickerId, lang) : null) || resolveEntryTicker(title, lang);
+  const modeTicker = modeTickerSrc || (gameId ? resolveEntryTicker(gameId, lang) : null) || (tickerId ? resolveEntryTicker(tickerId, lang) : null) || resolveEntryTicker(title, lang);
 
   const labels = isFr
     ? {
@@ -88,7 +90,7 @@ export default function GameModeEntryChoice({ title, tickerId, onQuick, onArcade
         arcadeAlt: "Arcade",
       };
 
-  const tickerButton = (src: string, alt: string, onClick: () => void) => (
+  const tickerButton = (src: string | null | undefined, alt: string, onClick: () => void) => (
     <button
       type="button"
       className="mss-entry-choice-button"
@@ -108,7 +110,7 @@ export default function GameModeEntryChoice({ title, tickerId, onQuick, onArcade
         filter: "drop-shadow(0 10px 22px rgba(0,0,0,.34))",
       }}
     >
-      <img
+      {src ? <img
         src={src}
         alt={alt}
         style={{
@@ -118,7 +120,7 @@ export default function GameModeEntryChoice({ title, tickerId, onQuick, onArcade
           objectFit: "contain",
           borderRadius: 18,
         }}
-      />
+      /> : <span style={{display:"grid",placeItems:"center",minHeight:70,lineHeight:1.2,border:"1px solid #ffffff36",borderRadius:18,background:"#151b28",fontWeight:900,fontSize:20,color:"#fff"}}>{alt}</span>}
     </button>
   );
 
@@ -167,7 +169,7 @@ export default function GameModeEntryChoice({ title, tickerId, onQuick, onArcade
 
       {/* Difficulty belongs to the MODE ticker, not to the Quick/Arcade buttons. */}
       <div data-mss-entry-difficulty="1" style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 18, margin: "0 auto 4px" }}>
-        <GameDifficultyStars game={gameId || tickerId || tickerAliases[String(title || '').trim().toLowerCase()] || String(title || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')} compact showValue={false} />
+        {hideDifficulty ? <strong style={{fontWeight:950,letterSpacing:1}}>{title}</strong> : <GameDifficultyStars game={gameId || tickerId || tickerAliases[String(title || '').trim().toLowerCase()] || String(title || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')} compact showValue={false} />}
       </div>
 
       <div
@@ -182,7 +184,7 @@ export default function GameModeEntryChoice({ title, tickerId, onQuick, onArcade
           gap: 8,
         }}
       >
-        {tickerButton(isFr ? tickerPartieRapide : tickerQuickGame, labels.quickAlt, onQuick)}
+        {tickerButton(isFr ? tickerPartieRapide : resolveEntryTicker("quick_game", "en"), labels.quickAlt, onQuick)}
         {tickerButton(tickerArcade, labels.arcadeAlt, onArcade)}
         {gameId && onOpenRelatedGame ? <DartsRelatedModesPanel gameId={gameId} onOpenGame={onOpenRelatedGame} bare />
           : family && onVariant ? <DartsModeFamilyBridge family={family} current="main" onOpenRelated={onVariant} /> : null}

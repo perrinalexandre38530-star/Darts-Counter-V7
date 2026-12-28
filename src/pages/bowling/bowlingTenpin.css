@@ -1,0 +1,79 @@
+.tenpin-play,.tenpin-report{color:#f7f8ff;width:100%;min-width:0;box-sizing:border-box}
+.tenpin-play{height:var(--msc-app-height,100dvh);min-height:0;overflow:hidden}
+.tenpin-play .msc-gameplay-layout{height:100%!important;min-height:0!important}
+.tenpin-play .msc-gameplay-shell{box-sizing:border-box;gap:6px!important;padding-top:5px!important;padding-bottom:5px!important;max-width:none!important}
+.tenpin-play .msc-gameplay-header{flex:0 0 auto;min-height:0!important}
+.tenpin-play .msc-gameplay-header>img{height:clamp(48px,10vh,76px)!important;min-height:0!important;object-fit:contain;background:#090e18}
+.tenpin-play .msc-gameplay-header>div:last-child{padding:4px 8px!important}
+.tenpin-play .msc-gameplay-primary,.tenpin-play .msc-gameplay-secondary{gap:6px!important}
+.tenpin-play .msc-gameplay-primary>.card{min-height:0}
+.tenpin-play .msc-gameplay-primary>.card:has(.tenpin-scorecard){overflow:auto!important}
+.tenpin-play .card:has(.tenpin-play-score-preview){padding:4px!important}
+.tenpin-active{display:grid;gap:7px;min-width:0}
+.tenpin-active-heading{display:flex;align-items:center;gap:9px;min-width:0}
+.tenpin-active-heading>div{flex:1;min-width:0;display:grid;gap:3px}
+.tenpin-active-heading strong{font-size:clamp(14px,4vw,20px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tenpin-accent)}
+.tenpin-active-heading small,.tenpin-active-heading span{font-size:11px;color:#aab8cf}
+.tenpin-active-heading>b{font-size:clamp(30px,8vw,52px);font-weight:1000;color:var(--tenpin-accent);line-height:1;text-shadow:0 0 16px color-mix(in srgb,var(--tenpin-accent) 32%,transparent)}
+.tenpin-active-kpis,.tenpin-current-rolls{display:flex;gap:5px}
+.tenpin-active-kpis>div{flex:1;text-align:center;background:#111b2b;border:1px solid #ffffff20;border-radius:10px;padding:4px}
+.tenpin-active-kpis small{display:block;color:#aab8cf;font-size:9px;font-weight:800}
+.tenpin-active-kpis b{font-size:16px}
+.tenpin-current-rolls span{flex:1;text-align:center;border:1px solid #ffffff24;border-radius:8px;padding:4px;font-weight:900}
+.tenpin-current-rolls span[data-active=true]{border-color:var(--tenpin-accent);color:var(--tenpin-accent)}
+.tenpin-scorecard{display:grid;gap:6px;min-width:0}
+.tenpin-scorecard article{min-width:0;border:1px solid #ffffff20;border-radius:13px;background:#0d1622;padding:6px}
+.tenpin-scorecard article[data-active=true]{border-color:var(--player-color);box-shadow:0 0 10px color-mix(in srgb,var(--player-color) 25%,transparent)}
+.tenpin-score-player{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.tenpin-score-player strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.tenpin-score-player b{font-size:21px;color:var(--player-color)}
+.tenpin-frames{display:grid;grid-template-columns:repeat(9,minmax(0,1fr)) minmax(0,1.5fr);gap:2px;text-align:center}
+.tenpin-frames>div{min-width:0;overflow:hidden;border:1px solid #ffffff28;border-radius:4px;background:#070c16;display:grid;grid-template-rows:auto auto auto}
+.tenpin-frames>div[data-current=true]{border-color:var(--tenpin-accent,#42d6ff)}
+.tenpin-frames>div[data-kind=strike]{color:#f6c256}.tenpin-frames>div[data-kind=spare]{color:#42d6ff}
+.tenpin-frames small{font-size:9px;color:#aab8cf}
+.tenpin-marks{display:flex;justify-content:space-around;border-block:1px solid #ffffff22;font-size:clamp(8px,2.4vw,11px);font-weight:800}
+.tenpin-marks span{flex:1;min-width:0}
+.tenpin-frames b{font-size:clamp(9px,2.3vw,13px);padding:3px 0}
+.tenpin-team-scores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.tenpin-team-scores>div{display:flex;gap:6px;align-items:center;border:1px solid var(--player-color);border-radius:11px;padding:6px;background:#101925}
+.tenpin-team-scores strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}.tenpin-team-scores b{color:var(--player-color);font-size:20px}
+.tenpin-keypad-wrap{min-width:0;display:grid;gap:4px;padding:5px;border:1px solid #ffffff1f;border-radius:15px;background:#090e18}
+.tenpin-keypad-status{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#aab8cf;padding:2px 3px}
+.tenpin-keypad-status b{color:var(--tenpin-accent)}
+.tenpin-keypad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.tenpin-keypad button,.tenpin-undo{font:inherit;font-weight:900;border-radius:11px;border:1px solid #ffffff29;background:linear-gradient(180deg,#253348,#131d2b);color:white;min-height:clamp(34px,6.3dvh,52px);font-size:22px;touch-action:manipulation;cursor:pointer}
+.tenpin-keypad button:disabled,.tenpin-undo:disabled{opacity:.28;cursor:default}
+.tenpin-keypad .tenpin-strike{background:#176443;border-color:#6ef2a2}
+.tenpin-keypad .tenpin-spare{background:#125974;border-color:#42d6ff}
+.tenpin-keypad .tenpin-foul{background:#6f2636;border-color:#ff7f94}
+.tenpin-undo{font-size:12px;min-height:32px;color:#f6c256;width:100%}
+.tenpin-keypad-wrap>small{font-size:10px;text-align:center;color:#aab8cf;line-height:1.15}
+.tenpin-report{padding:10px 12px 90px;max-width:1100px;margin:auto;display:grid;gap:10px;overflow:auto;max-height:var(--msc-app-height,100dvh)}
+.tenpin-report-title{text-align:center;display:grid;gap:3px;color:var(--tenpin-accent)}
+.tenpin-report-title small{color:#aab8cf;font-size:11px}
+.tenpin-podium{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+.tenpin-podium>div{min-width:70px;flex:0 1 98px;display:grid;justify-items:center;gap:3px;padding:5px;background:#101827;border:1px solid #ffffff1f;border-radius:15px}
+.tenpin-podium strong{font-size:12px;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tenpin-podium b{color:var(--tenpin-accent);font-size:26px}
+.tenpin-rank,.tenpin-log{display:grid;gap:4px}
+.tenpin-rank>div,.tenpin-log>div{display:flex;align-items:center;gap:8px;padding:7px;border-radius:10px;background:#101827}
+.tenpin-rank strong,.tenpin-log strong{flex:1}
+.tenpin-report-tabs,.tenpin-report-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tenpin-report-tabs button,.tenpin-report-actions button,.tenpin-report>button{flex:1;min-height:36px;border:1px solid #ffffff24;border-radius:12px;color:#f1f3fc;background:#101827;font-weight:850;font-size:12px;padding:6px 10px;cursor:pointer}
+.tenpin-report-tabs button[aria-pressed=true]{color:var(--tenpin-accent);border-color:var(--tenpin-accent);background:#152535}
+.tenpin-stat-comparison{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr))}
+.tenpin-stat-comparison section{background:#101827;border:1px solid #ffffff1f;border-radius:14px;padding:10px;display:grid;gap:6px}
+.tenpin-stat-comparison section>strong{font-size:13px;color:var(--tenpin-accent)}
+.tenpin-stat-comparison section>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(40px,1fr) auto;align-items:center;gap:5px;font-size:11px}
+.tenpin-stat-track{height:7px;background:#ffffff13;overflow:hidden;border-radius:99px}
+.tenpin-stat-track i{height:100%;display:block;background:var(--player-color,var(--tenpin-accent));border-radius:99px}
+@media (orientation:landscape) and (min-width:640px){.tenpin-play .msc-gameplay-header>img{height:clamp(42px,12vh,70px)!important}.tenpin-play .msc-gameplay-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)!important;gap:7px!important}.tenpin-play .tenpin-play-score-preview{display:none}.tenpin-play .card:has(.tenpin-play-score-preview){display:none}.tenpin-keypad button{min-height:clamp(30px,10vh,57px)}.tenpin-report{padding-bottom:12px}.tenpin-play .tenpin-active-heading>b{font-size:36px}.tenpin-play .tenpin-active-heading>div{gap:1px}.tenpin-play .tenpin-active-kpis>div{padding:2px}.tenpin-play .tenpin-current-rolls span{padding:2px}}
+@media(max-height:650px) and (orientation:portrait){.tenpin-play .tenpin-active{gap:4px}.tenpin-play .tenpin-keypad button{min-height:34px}.tenpin-play .tenpin-play-score-preview .tenpin-score-player{display:none}}
+
+/* Keep the keypad reachable on compact screens; the player/scoreboard region scrolls independently. */
+.tenpin-play div:has(> .tenpin-keypad-wrap){max-height:none!important;overflow:auto!important}
+.tenpin-play .msc-gameplay-primary>.card:has(.tenpin-active){flex:0 0 auto}
+.tenpin-play .msc-gameplay-primary>.card:has(.tenpin-scorecard){display:flex;flex-direction:column}
+.tenpin-play .msc-gameplay-primary>.card:has(.tenpin-scorecard)>div:last-child{flex:1;min-height:0}
+@media (orientation:landscape) and (min-width:640px){.tenpin-play .msc-gameplay-secondary .card:has(.tenpin-keypad-wrap){padding:4px!important}.tenpin-play .tenpin-keypad-wrap{min-height:100%;align-content:center}.tenpin-play .tenpin-keypad button{min-height:clamp(26px,8vh,52px)}}

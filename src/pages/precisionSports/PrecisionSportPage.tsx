@@ -1,88 +1,170 @@
+import { MssFavoriteCard } from "../../components/menus/MssFavoriteCard";
+import { MssTrainingMenuCard } from "../../components/menus/MssTrainingMenuCard";
 import React from "react";
 import { useLang } from "../../contexts/LangContext";
 import { useTheme } from "../../contexts/ThemeContext";
 import type { Store } from "../../lib/types";
 import { PRECISION_SPORTS, type PrecisionSportId, type PrecisionSection } from "../../config/precisionSports";
 import { pickLegacyLocalizedText } from "../../i18n/legacyLocalizedText";
-import { PageAdBanner } from "../../monetization/AdSlot";
+import { InlineAdBanner, PageAdBanner } from "../../monetization/AdSlot";
 import BackDot from "../../components/BackDot";
 import InfoDot from "../../components/InfoDot";
 import ActiveProfileCard from "../../components/home/ActiveProfileCard";
 import SportHomeWelcomeHeader from "../../components/home/SportHomeWelcomeHeader";
+import GameModeEntryChoice from "../../components/GameModeEntryChoice";
+import { MssGamesHubCard } from "../../components/menus/MssGamesHubCard";
+import { StatsShellCard, StatsShellStyles } from "../../components/menus/StatsShellCard";
+import { CompetitionCard } from "../../components/menus/CompetitionCard";
+import ProfileAvatar from "../../components/ProfileAvatar";
 import bFr from "../../assets/tickers/ticker_bowling_sport_fr.webp";
 import bEn from "../../assets/tickers/ticker_bowling_sport_en.webp";
-import bFrV from "../../assets/tickers/ticker_bowling_sport_fr_v.webp";
-import bEnV from "../../assets/tickers/ticker_bowling_sport_en_v.webp";
 import aFr from "../../assets/tickers/ticker_axethrowing_sport_fr.webp";
 import aEn from "../../assets/tickers/ticker_axethrowing_sport_en.webp";
-import aFrV from "../../assets/tickers/ticker_axethrowing_sport_fr_v.webp";
-import aEnV from "../../assets/tickers/ticker_axethrowing_sport_en_v.webp";
-import "./precisionSport.css";
 import BowlingQuick from "../bowling/BowlingQuick";
+import "./precisionSport.css";
 
-type Props = { sport: PrecisionSportId; section: PrecisionSection; store?: Store; go: (route: any, params?: any) => void };
-type MenuItem = { key: PrecisionSection; label: string; icon: string };
-const gameIcon: Record<string, string> = {
-  games: "▦", quick: "⚡", arcade: "✦", training: "◎", challenges: "◇", competitions: "★", stats: "▥", academy: "▤",
-};
-export default function PrecisionSportPage({ sport, section, store, go }: Props) {
-  const { lang } = useLang();
-  const { theme } = useTheme();
-  const t = (fr: string, en: string, es: string) => pickLegacyLocalizedText(lang, fr, en, es);
-  const french = String(lang).startsWith("fr");
-  const cfg = PRECISION_SPORTS[sport];
-  const title = sport === "bowling" ? cfg.title : t("LANCER DE HACHES", "AXE THROWING", "LANZAMIENTO DE HACHAS");
-  const [wide, compact] = sport === "bowling" ? (french ? [bFr,bFrV] : [bEn,bEnV]) : (french ? [aFr,aFrV] : [aEn,aEnV]);
-  const activeProfile = store?.profiles?.find(p => p.id === store.activeProfileId) ?? store?.profiles?.[0] ?? null;
-  const labels: Record<PrecisionSection,string> = {
-    home: t("ACCUEIL","HOME","INICIO"), games: t("JEUX","GAMES","JUEGOS"),
-    quick: t("PARTIE RAPIDE","QUICK GAME","PARTIDA RÁPIDA"), arcade: "ARCADE",
-    training: t("ENTRAÎNEMENT","TRAINING","ENTRENAMIENTO"), challenges: t("DÉFIS","CHALLENGES","DESAFÍOS"),
-    competitions: t("COMPÉTITIONS","COMPETITIONS","COMPETICIONES"), stats: t("STATISTIQUES","STATISTICS","ESTADÍSTICAS"), academy: "AWENA ACADEMY",
+// Same menu ticker library as Games.tsx. Do not use DARTS-specific mode assets.
+const menuAssets = import.meta.glob("../../assets/tickers/*.{png,webp,jpg,jpeg,svg}", {eager:true,query:"?url",import:"default"}) as Record<string,string>;
+const competitionAssets = import.meta.glob("../../assets/ui/competition_*_watermark.png", {eager:true,query:"?url",import:"default"}) as Record<string,string>;
+function asset(name:string) {
+  const match=Object.keys(menuAssets).find(path=>["png","webp","jpg","jpeg","svg"].some(ext=>path.endsWith(`/ticker_${name}.${ext}`)));
+  return match?menuAssets[match]:undefined;
+}
+const TINT_CLASSIC={border:"rgba(255,215,120,0.45)",bg:"linear-gradient(180deg,rgba(255,215,120,0.16),rgba(255,255,255,0.05))",title:"#FFD88A",glow:"rgba(255,215,120,0.24)"};
+const TINT_CHALLENGE={border:"rgba(120,200,255,0.45)",bg:"linear-gradient(180deg,rgba(120,200,255,0.16),rgba(255,255,255,0.05))",title:"#9FD7FF",glow:"rgba(120,200,255,0.24)"};
+const TINT_TRAINING={border:"rgba(255,170,90,0.45)",bg:"linear-gradient(180deg,rgba(255,170,90,0.16),rgba(255,255,255,0.05))",title:"#FFBE7A",glow:"rgba(255,170,90,0.24)"};
+type Props={sport:PrecisionSportId;section:PrecisionSection;returnSection?:unknown;store?:Store;go:(route:any,params?:any)=>void};
+type Notice={title:string;body:string};
+
+export default function PrecisionSportPage({sport,section,returnSection,store,go}:Props){
+  const {lang}=useLang(), {theme}=useTheme();
+  const t=(fr:string,en:string,es:string=en)=>pickLegacyLocalizedText(lang,fr,en,es);
+  const french=String(lang).startsWith("fr");
+  const cfg=PRECISION_SPORTS[sport], accent=theme.primary||cfg.accent;
+  const title=sport==="bowling"?"BOWLING":t("LANCER DE HACHES","AXE THROWING","LANZAMIENTO DE HACHAS");
+  const modeTicker=sport==="bowling"?(french?bFr:bEn):(french?aFr:aEn);
+  const [notice,setNotice]=React.useState<Notice|null>(null);
+  const [competitionView,setCompetitionView]=React.useState<"menu"|"create"|"resume"|"consult">("menu");
+  React.useEffect(()=>{setNotice(null);setCompetitionView("menu");},[sport,section]);
+  const activeProfile=store?.profiles?.find(p=>p.id===store?.activeProfileId)??store?.profiles?.[0]??null;
+  const pending=t("Ce module Bowling / Axe Throwing n’est pas encore disponible.","This Bowling / Axe Throwing module is not available yet.","Este módulo aún no está disponible.");
+  const soon=t("Bientôt disponible","Coming soon","Próximamente");
+  const labels={games:t("JEUX","GAMES","JUEGOS"),favorites:t("FAVORIS","FAVORITES","FAVORITOS"),all:t("TOUS LES JEUX","ALL GAMES","TODOS LOS JUEGOS"),training:t("TRAINING","TRAINING","ENTRENAMIENTO"),stats:t("STATISTIQUES","STATISTICS","ESTADÍSTICAS"),competitions:t("COMPÉTITIONS","COMPETITIONS","COMPETICIONES")};
+  const origin:PrecisionSection = returnSection==="home"||returnSection==="games"||returnSection==="favorites"||returnSection==="stats" ? returnSection : "all";
+  const nav=(next:PrecisionSection)=>{
+    if(next==="competitions")go("tournaments",{precisionSport:sport});
+    else if(next==="stats"||next==="training"||next==="home")go(next,{precisionSport:sport});
+    else go("games",{precisionSport:sport,...(next==="games"?{}:{precisionSection:next}),...(["entry","quick","arcade"].includes(next)?{precisionReturn:section==="entry"||section==="quick"||section==="arcade"?origin:section}:{})});
   };
-  const nav = (next: PrecisionSection) => {
-    if (next === "competitions") go("tournaments");
-    else if (next === "stats" || next === "training" || next === "home") go(next);
-    else go("games", { precisionSport: sport, ...(next === "games" ? {} : { precisionSection: next }) });
-  };
-  const items = (keys: PrecisionSection[]) => keys.map(key => ({ key, label: labels[key], icon: gameIcon[key] || "•" }));
-  const mainItems = section === "home"
-    ? items(["games","quick","arcade","competitions","training","challenges","stats","academy"])
-    : section === "games" ? items(["quick","arcade","training","challenges","competitions","academy"])
-    : section === "training" ? items(["academy","challenges"]) : [];
-  const renderItem = (item: MenuItem) => <button key={item.key} type="button" className="mss-precision-tile" onClick={() => nav(item.key)}>
-    <span aria-hidden="true" className="mss-precision-icon">{item.icon}</span><strong>{item.label}</strong><span aria-hidden="true">›</span>
-  </button>;
-  const placement = section === "home" ? "home" : section === "stats" ? "stats" : section === "competitions" ? "competitions" : "games";
-  const pending = t("Disponible lors d’une prochaine phase. Le moteur de jeu n’est pas encore actif.", "Available in a later phase. The scoring engine is not active yet.", "Disponible en una fase posterior. El motor de puntuación aún no está activo.");
-  const showModes = section === "arcade" || section === "quick";
-  const modeNames = section === "quick" ? cfg.modes.slice(0, 1) : cfg.modes;
-  if (sport === "bowling" && section === "quick") return <BowlingQuick store={store} french={french} onBack={() => nav("games")} />;
-  return <main className="mss-precision-page" style={{ "--precision-accent": cfg.accent, color: theme.text } as React.CSSProperties} aria-label={title}>
-    <header className="mss-precision-header">
-      <picture><source media="(orientation: portrait)" srcSet={compact}/><img src={wide} alt={title + " SCORING"}/></picture>
-      {section !== "home" && <div className="mss-precision-back"><BackDot onClick={() => nav(section === "games" || section === "stats" || section === "competitions" || section === "training" ? "home" : "games")} title={t("Retour","Back","Atrás")} /></div>}
-      <div className="mss-precision-info"><InfoDot disableAwenaTakeover title={labels[section]} content={<p>{pending}</p>} /></div>
-      <h2>{labels[section]}</h2>
-    </header>
-    <div className="mss-precision-columns">
-      <section className="mss-precision-primary">
-        {section === "home" && <>
-          <SportHomeWelcomeHeader sport={sport} title={title} welcome={t("Bienvenue","Welcome","Bienvenido")} accent={cfg.accent} borderSoft={theme.borderSoft}/>
-          <ActiveProfileCard profile={activeProfile} hideStarRing hideStatus suppressDefaultStatsSlides stats={{}}
-            globalTitle={labels.stats} globalKpis={[{label:t("Parties","Games","Partidas"),value:"—"},{label:t("Records","Records","Récords"),value:"—"}]}/>
-          <button type="button" className="mss-precision-tile" onClick={() => go("profiles")}>{t("PROFILS","PROFILES","PERFILES")} ›</button>
-        </>}
-        {section !== "home" && <div className="mss-precision-panel" role="status">{pending}</div>}
-        {showModes && <div className="mss-precision-grid">{modeNames.map(mode => <button type="button" disabled className="mss-precision-tile mss-precision-disabled" key={mode}><strong>{mode}</strong><small>{t("À venir","Coming soon","Próximamente")}</small></button>)}</div>}
-        <PageAdBanner placement={placement} slotKey={`page-${sport}-${section}`}/>
+  const unavailable=(name:string)=>setNotice({title:name,body:pending});
+  const ticker=(id:string)=>asset(`menu_${id}_${french?"fr":"en"}`);
+  const heading=(name:string,src:string|undefined,back:()=>void,cls="msc-games-header")=><div className={`msc-landscape-header ${cls} mss-precision-reference-header`}>
+    <div className="mss-precision-reference-back"><BackDot onClick={back}/></div>
+    {src?<img src={src} alt={name} draggable={false}/>:<h1 style={{color:accent,textShadow:`0 0 12px ${accent}66`}}>{name}</h1>}
+  </div>;
+  const hubCard=(name:string,src:string|undefined,tint:typeof TINT_CLASSIC,body:string,action:()=>void)=><MssGamesHubCard title={name} infoTitle={name} infoBody={body} tickerSrc={src} textColor={theme.text} tint={tint} onClick={action}/>;
+  const favorites=()=>hubCard(labels.favorites,ticker("favorites"),TINT_CLASSIC,t("Retrouve tes modes les plus joués.","Find your most-played games."),()=>nav("favorites"));
+  const allGames=()=>hubCard(labels.all,ticker("all_games"),TINT_CHALLENGE,t("Parcours toutes les variantes de "+title+".","Browse all "+title+" variants."),()=>nav("all"));
+  const training=()=>hubCard(labels.training,ticker("training"),TINT_TRAINING,t("Accède aux outils d’entraînement.","Open practice tools."),()=>nav("training"));
+  const ready=sport==="bowling";
+  const openMode=()=>ready?nav("entry"):unavailable("WATL / IATF");
+  const feature=()=> <div className="msc-games-quick-launch" style={{display:"flex",justifyContent:"center"}}><button className="msc-games-quick-launch-card" aria-label={ready?"Ten-pin":title} type="button" onClick={openMode} style={{width:"100%",maxWidth:800,aspectRatio:"800 / 230",position:"relative",overflow:"hidden",borderRadius:18,border:"1px solid rgba(120,255,180,.45)",background:"linear-gradient(180deg,rgba(120,255,180,.10),rgba(0,0,0,.18))",boxShadow:"0 12px 26px rgba(0,0,0,.55)",padding:0,cursor:"pointer"}}><img src={modeTicker} alt={title} style={{width:"100%",height:"100%",objectFit:"contain",display:"block"}}/></button></div>;
+  // Same list-card geometry, color and watermark as DARTS Games, but no DARTS registry/difficulty data.
+  function modeCard(mode:string){
+    const playable=ready&&mode==="Ten-pin";
+    const body=playable?t("10 frames, strikes, spares et bonus. Solo, duel, multi ou équipes.","10 frames, strikes, spares and bonuses. Solo, duel, multi or teams."):pending;
+    return <div key={mode} className="mss-precision-mode-card" style={{position:"relative",width:"100%",padding:14,paddingRight:64,textAlign:"left",borderRadius:16,border:`1px solid ${theme.borderSoft}`,background:theme.card,cursor:"pointer",opacity:playable?1:.55,boxShadow:playable?"0 10px 24px rgba(0,0,0,.55)":"none",overflow:"hidden"}}>
+      {playable&&<div aria-hidden className="mss-precision-mode-watermark"><img src={modeTicker} alt=""/></div>}
+      <button type="button" onClick={()=>playable?nav("entry"):unavailable(mode)} className="mss-precision-mode-action"><strong style={{color:playable?accent:theme.textSoft,textShadow:playable?`0 0 12px ${accent}55`:undefined}}>{mode}</strong><span style={{color:theme.textSoft}}>{playable?t("Bowling classique · 10 frames","Classic bowling · 10 frames"):soon}</span></button>
+      <span className="mss-precision-mode-info"><InfoDot title={mode} disableAwenaTakeover content={<p>{body}</p>}/></span>
+    </div>;
+  }
+  const ad=(placement:"home"|"games"|"stats"|"competitions",slot:string)=> <PageAdBanner placement={placement} slotKey={`page-${sport}-${slot}`}/>;
+  const trainingCards=[
+    {id:"evolution",title:t("ÉVOLUTION","PROGRESS"),subtitle:t("Progression · Statistiques","Progress · Statistics"),color:"#8CFFCB",src:asset("evolution")},
+    {id:"lab",title:t("CENTRE D’ENTRAÎNEMENT","TRAINING CENTER"),subtitle:t("Programme • Exercices • Diagnostic • Progression","Programme • Drills • Progress"),color:"#ff9f8b",src:asset(`training_center_${french?"fr":"en"}`)},
+    {id:"free",title:t("ENTRAÎNEMENTS LIBRES","FREE TRAINING"),subtitle:t("Pratique à ton rythme","Practice at your own pace"),color:accent,src:asset(`free_training_${french?"fr":"en"}`)},
+    {id:"challenges",title:"CHALLENGE",subtitle:t("Défis • Records • Classements","Challenges • Records • Rankings"),color:accent,src:undefined},
+  ];
+  const trainingCard=(row:typeof trainingCards[number])=><MssTrainingMenuCard key={row.id} id={row.id} title={row.title} subtitle={row.subtitle} accent={{hex:row.color,border:row.color+"55",glow:row.color+"66"}} theme={theme} background={theme.card} infoGlow={row.color+"55"} onClick={()=>row.id==="lab"?nav("academy"):row.id==="challenges"?nav("challenges"):unavailable(row.title)} onInfo={()=>unavailable(row.title)}/>;
+  const stat=(name:string,subtitle:string,action?:()=>void)=> <StatsShellCard theme={theme} title={name} subtitle={subtitle} onClick={action??(()=>unavailable(name))} onInfo={()=>unavailable(name)}/>;
+  const competition=(tag:string,description:string,tone:"gold"|"blue"|"green"|"pink",watermark:string,onClick:()=>void)=><CompetitionCard tag={tag} title={description} tone={tone} watermark={competitionAssets[`../../assets/ui/competition_${watermark}_watermark.png`]} onClick={onClick} info={<p>{pending}</p>}/>;
+
+  let content:React.ReactNode;
+  if(sport === "bowling" && (section === "quick" || section === "arcade"))
+    return <BowlingQuick store={store} french={french} arcade={section==="arcade"} onBack={()=>nav("entry")} onStart={id=>go("bowling_tenpin_play",{precisionSport:"bowling",resumeId:id})}/>;
+  if(section==="entry"&&ready)return <GameModeEntryChoice title="TEN-PIN" modeTickerSrc={modeTicker} hideDifficulty onQuick={()=>nav("quick")} onArcade={()=>nav("arcade")} onBack={()=>nav(origin)}/>;
+  if(section==="home"){
+    content=<div className="msc-home-page" style={{background:theme.pageBackground||theme.bg,color:theme.text,padding:"16px 12px 84px",boxSizing:"border-box"}}>
+      <div className="msc-landscape-page-shell msc-home-layout">
+        <div className="msc-landscape-header msc-home-header"><SportHomeWelcomeHeader sport={sport} title={title+" SCORING"} welcome={t("Bienvenue","Welcome","Bienvenido")} accent={accent} borderSoft={theme.borderSoft}/></div>
+        <section className="msc-landscape-primary msc-home-primary"><div className="msc-home-ad msc-home-ad--top"><InlineAdBanner placement="home" slotKey={`home-${sport}-top`} compact offset={0}/></div>
+          {activeProfile&&<div className="msc-home-profile-slot"><ActiveProfileCard profile={activeProfile} hideStarRing hideStatus suppressDefaultStatsSlides stats={{}} globalTitle={labels.stats} globalKpis={[{label:t("Parties","Games"),value:"—"},{label:t("Records","Records"),value:"—"}]}/></div>}
+          {activeProfile&&<div className="msc-home-ad msc-home-ad--secondary"><InlineAdBanner placement="home_secondary" slotKey={`home-${sport}-player`} compact offset={2}/></div>}
+        </section>
+        <aside className="msc-landscape-secondary msc-home-secondary mss-precision-reference-stack">{hubCard(labels.games,ticker("games"),TINT_CHALLENGE,t("Choisis un jeu.","Choose a game."),()=>nav("games"))}{ready&&feature()}{training()}{hubCard(labels.stats,asset("statistics_center_universal"),TINT_CLASSIC,t("Tes performances et ton historique.","Your performance and history."),()=>nav("stats"))}</aside>
+      </div>
+    </div>;
+  } else if(section==="games"){
+    content=<div className="msc-landscape-page-shell msc-games-layout mss-games-hub-p26 mss-precision-reference" style={{background:theme.pageBackground||theme.bg,color:theme.text}}>
+      {heading(labels.games,ticker("games"),()=>nav("home"))}
+      <section className="msc-landscape-primary msc-games-primary">
+        <div className="mss-games-left-slot mss-games-left-ad">{ad("games","hub-under-header")}<div className="mss-games-left-ad-secondary"><InlineAdBanner placement="games" slotKey={`page-${sport}-hub-landscape-second-promo`} compact offset={1}/></div></div>
+        <div className="msc-games-hub-quick-landscape mss-games-left-slot mss-games-left-feature">{feature()}</div>
       </section>
-      <section className="mss-precision-secondary">
-        {mainItems.length > 0 && <div className="mss-precision-grid">{mainItems.map(renderItem)}</div>}
-        {section === "stats" && <div className="mss-precision-grid">{[t("HISTORIQUE","HISTORY","HISTORIAL"),t("RECORDS","RECORDS","RÉCORDS"),t("CLASSEMENTS","LEADERBOARDS","CLASIFICACIONES")].map(label => <button type="button" disabled key={label} className="mss-precision-tile mss-precision-disabled">{label}</button>)}</div>}
-        {section === "competitions" && <div className="mss-precision-grid">{[t("TOURNOIS","TOURNAMENTS","TORNEOS"),t("CHAMPIONNATS","LEAGUES","LIGAS")].map(label => <button type="button" disabled key={label} className="mss-precision-tile mss-precision-disabled">{label}</button>)}</div>}
-        {section !== "home" && section !== "games" && <button type="button" className="mss-precision-tile" onClick={() => nav("games")}>{labels.games} ›</button>}
+      <aside className="msc-landscape-secondary msc-games-secondary">
+        <div className="mss-games-right-stack" style={{display:"flex",flexDirection:"column",gap:12}}><div className="mss-games-right-cards" style={{display:"flex",flexDirection:"column",gap:10}}>
+          <div className="msc-games-hub-favorite-portrait mss-games-right-card">{favorites()}</div><div className="mss-games-right-card">{allGames()}</div><div className="mss-games-right-card">{training()}</div>
+        </div><div className="msc-games-hub-secondary-quick">{feature()}</div></div>
+      </aside>
+    </div>;
+  } else if(section==="all"||section==="favorites"||section==="arcade"||section==="quick"){
+    const isFav=section==="favorites";
+    content=<div className="msc-landscape-page-shell msc-games-layout mss-precision-reference" style={{background:theme.pageBackground||theme.bg,color:theme.text}}>
+      {heading(isFav?labels.favorites:labels.all,ticker(isFav?"favorites":"all_games"),()=>nav("games"))}
+      <section className="msc-landscape-primary msc-games-primary mss-precision-reference-stack">{ad("games",section+"-under-header")}{ready&&<div className="msc-games-primary-quick">{feature()}</div>}{isFav&&ready&&hubCard(t("REPRENDRE","RESUME"),undefined,TINT_CLASSIC,t("Reprendre une partie enregistrée.","Resume a saved game."),()=>go("bowling_tenpin_history",{precisionSport:"bowling"}))}</section>
+      <aside className="msc-landscape-secondary msc-games-secondary mss-precision-reference-stack">
+        {isFav?<>{[[t("FAVORI — CLASSIQUES","FAVORITE — CLASSICS"),TINT_CLASSIC],[t("FAVORI — TRAINING","FAVORITE — TRAINING"),TINT_TRAINING],[t("FAVORI — VARIANTES","FAVORITE — VARIANTS"),{border:"rgba(160,120,255,0.45)",bg:"linear-gradient(180deg,rgba(160,120,255,0.16),rgba(255,255,255,0.05))",title:"#C7A7FF",glow:"rgba(160,120,255,0.24)"}],[t("FAVORI — DÉFIS","FAVORITE — CHALLENGES"),TINT_CHALLENGE],[t("FAVORI — FUN","FAVORITE — FUN"),{border:"rgba(255,120,200,0.48)",bg:"linear-gradient(180deg,rgba(255,120,200,0.16),rgba(255,255,255,0.05))",title:"#FF9FDC",glow:"rgba(255,120,200,0.26)"}]].map(([label,tint])=><MssFavoriteCard key={String(label)} title={String(label)} label={t("AUCUN","NONE")} tint={tint as typeof TINT_CLASSIC} visuallyDisabled onClick={()=>unavailable(String(label))}/>)}{allGames()}</>:<><div className="mss-precision-group-label" style={{borderColor:theme.borderSoft,color:theme.textSoft}}>{t("CLASSIQUES","CLASSICS","CLÁSICOS")}</div>{cfg.modes.map(modeCard)}</>}
+      </aside>
+    </div>;
+  } else if(section==="training"||section==="academy"||section==="challenges"){
+    const academyCards=[{id:"guides",title:"GUIDES",subtitle:t("Guides techniques","Technique guides"),color:"#8CFFCB",src:undefined},{id:"exercises",title:t("EXERCICES","DRILLS"),subtitle:t("Exercices et ateliers","Practice drills"),color:accent,src:undefined},{id:"management",title:t("GESTION","MANAGEMENT"),subtitle:t("Programmes et suivi","Programs and tracking"),color:"#ff9f8b",src:undefined}];
+    const isRoot=section==="training", name=isRoot?labels.training:section==="academy"?"AWENA ACADEMY":"CHALLENGE";
+    content=<div className="container mss-training-menu-responsive mss-precision-reference" style={{background:theme.pageBackground||theme.bg,color:theme.text}}>
+      {heading(name,isRoot?ticker("training"):undefined,()=>nav(isRoot?"games":"training"),"msc-training-header")}
+      {ad("games",section+"-under-header")}
+      <div className="mss-training-menu-cards" style={{display:"flex",flexDirection:"column",gap:10}}>
+        {isRoot?trainingCards.map(trainingCard):section==="academy"?academyCards.map(trainingCard):<div role="status" style={{padding:14,color:theme.textSoft}}>{pending}</div>}
+      </div>
+    </div>;
+  } else if(section==="stats"){
+    content=<div className="stats-shell-page container msc-landscape-page-shell msc-stats-layout mss-precision-reference" style={{background:theme.pageBackground||theme.bg,color:theme.text}}>
+      <StatsShellStyles theme={theme}/>{heading(labels.stats,asset("statistics_center_universal"),()=>nav("games"),"msc-stats-header")}
+      <section className="msc-landscape-primary msc-stats-primary mss-precision-reference-stack">{ad("stats","stats-under-header")}
+        <div className="stats-shell-list msc-stats-primary-list mss-precision-reference-stack">
+          <div className="stats-shell-card" style={{borderRadius:16,border:`1px solid ${theme.borderSoft}`,background:theme.card,padding:14,display:"flex",alignItems:"center",gap:10}}><ProfileAvatar profile={activeProfile} size={44} showStars={false} showDartOverlay={false}/><button type="button" onClick={()=>ready?go("bowling_tenpin_stats",{precisionSport:"bowling",playerId:activeProfile?.id}):unavailable(labels.stats)} style={{background:"none",border:0,color:accent,fontWeight:900,textAlign:"left"}}>{t("STATS","STATS")} {activeProfile?.name??title}</button></div>
+          {stat(t("PROFILS LOCAUX","LOCAL PROFILES"),t("Performances individuelles","Individual performance"),ready?()=>go("bowling_tenpin_stats",{precisionSport:"bowling"}):()=>go("profiles",{view:"locals",sport}))}
+          {stat(t("CLASSEMENTS","RANKINGS"),t("Classements par mode","Rankings by mode"),ready?()=>go("bowling_tenpin_stats",{precisionSport:"bowling",view:"ranking"}):undefined)}
+        </div>
       </section>
-    </div>
-  </main>;
+      <aside className="stats-shell-list msc-landscape-secondary msc-stats-secondary mss-precision-reference-stack">
+        {stat(labels.training,t("Statistiques des entraînements","Practice statistics"))}
+        {stat("ONLINE",t("Parties en ligne","Online games"))}
+        {stat(t("HISTORIQUE","HISTORY"),t("Parties et reprise des parties en cours","Games and ongoing matches"),ready?()=>go("bowling_tenpin_history",{precisionSport:"bowling"}):undefined)}
+        {stat(t("SYNC & PARTAGE","SYNC & SHARE"),t("Synchronisation des statistiques","Statistics synchronization"))}
+      </aside>
+    </div>;
+  } else {
+    const back=()=>competitionView==="menu"?nav("home"):setCompetitionView("menu");
+    const isMenu=competitionView==="menu";
+    const actionName=competitionView==="create"?t("Créer","Create"):competitionView==="resume"?t("Reprendre","Resume"):t("Consulter","View");
+    content=<div className="msc-competitions-page mss-precision-reference" style={{padding:18,paddingBottom:108,color:theme.text}}><div className={`msc-landscape-page-shell msc-competitions-layout msc-competitions-layout--${competitionView}`}>
+      {heading(labels.competitions,asset("competitions"),back,"msc-competitions-header")}
+      <section className="msc-landscape-primary msc-competitions-primary mss-precision-reference-stack">{ad("competitions",competitionView+"-under-header")}
+        {isMenu?competition(t("CRÉER","CREATE"),t("Création d’une Compétition","Create a Competition"),"gold","league",()=>setCompetitionView("create")):competition(t("LIGUE / CHAMPIONNAT","LEAGUE / CHAMPIONSHIP"),actionName+" · "+title,"gold","league",()=>unavailable(labels.competitions))}
+      </section>
+      <aside className="msc-landscape-secondary msc-competitions-secondary mss-precision-reference-stack">{isMenu?<>{competition(t("REPRENDRE","RESUME"),t("Reprendre une Compétition en cours","Resume an Ongoing Competition"),"blue","resume",()=>setCompetitionView("resume"))}{competition(t("CONSULTER","VIEW"),t("Historique des compétitions terminées","Completed competitions"),"green","consult",()=>setCompetitionView("consult"))}</>:competition(t("TOURNOI","TOURNAMENT"),actionName+" · "+title,"pink","tournament",()=>unavailable(labels.competitions))}</aside>
+    </div></div>;
+  }
+  return <>{content}{notice&&<div role="presentation" onClick={()=>setNotice(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.72)",display:"grid",placeItems:"center",zIndex:90}}><section role="dialog" aria-modal="true" aria-label={notice.title} onClick={e=>e.stopPropagation()} style={{width:"min(420px,90vw)",padding:18,borderRadius:18,border:`1px solid ${accent}55`,background:theme.card,color:theme.text,boxShadow:"0 18px 40px rgba(0,0,0,.7)"}}><strong style={{color:accent}}>{notice.title}</strong><p style={{color:theme.textSoft}}>{notice.body}</p><button type="button" onClick={()=>setNotice(null)} style={{display:"block",marginLeft:"auto",border:0,borderRadius:999,padding:"8px 16px",fontWeight:900,background:accent,color:"#000"}}>{t("Fermer","Close","Cerrar")}</button></section></div>}</>;
 }

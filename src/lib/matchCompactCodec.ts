@@ -24,6 +24,7 @@ export type CompactMatchMode =
   | "battle_royale"
   | "darts_racer"
   | "bowling"
+  | "bowling_tenpin"
   | "baseball"
   | "shooter"
   | "prisoner"
@@ -290,6 +291,7 @@ function inferMode(rec: any, payload: any): CompactMatchMode {
   if (raw.includes("steeplechase") || raw.includes("steeple chase")) return "steeplechase";
   if (raw.includes("ocean_control") || raw.includes("ocean control") || raw.includes("oceancontrol")) return "ocean_control";
   if (raw.includes("cargo")) return "cargo";
+  if (raw.includes("bowling_tenpin")) return "bowling_tenpin";
   if (raw.includes("bowling")) return "bowling";
   if (raw.includes("baseball")) return "baseball";
   if (raw.includes("shooter")) return "shooter";
@@ -539,6 +541,10 @@ function compactDetailForMode(mode: CompactMatchMode, payload: any, playerIds: s
     });
   }
   const state = payload.finalState ?? payload.state ?? payload.result ?? payload.summary;
+  if(mode==="bowling_tenpin") {
+    out.tp={state:stripHeavyPreserveKeys(payload.state??payload.stateSnapshot),summary:stripHeavyPreserveKeys(payload.summary??{})};
+    return out;
+  }
   const cleanState = stripHeavy(state);
   if (cleanState && Object.keys(cleanState || {}).length) out.s = cleanState;
 
@@ -1384,6 +1390,7 @@ export function decodeCompactMatch(compact: any): DecodedCompactMatch | null {
       compact.m === "fifty_one_by_five" || compact.m === "looper" ||
       compact.m === "call_three" || compact.m === "steeplechase" || compact.m === "game_170" || compact.m === "happy_mille" || compact.m === "jdc"
     ) && compact.d?.pm && typeof compact.d.pm === "object" ? compact.d.pm : null;
+    const tenpin = compact.m==="bowling_tenpin"&&compact.d?.tp&&typeof compact.d.tp==="object"?compact.d.tp:null;
     const summary = {
       players: playersMap,
       perPlayer: players,
@@ -1410,6 +1417,7 @@ export function decodeCompactMatch(compact: any): DecodedCompactMatch | null {
       ...(football?.matchStats ? { matchStats: football.matchStats } : {}),
       ...(Array.isArray(football?.visits) ? { visits: football.visits } : {}),
       ...(originalParty?.summary || {}),
+      ...(tenpin?.summary || {}),
       ...(Array.isArray(originalParty?.visits) ? { visits: originalParty.visits } : {}),
     };
     return {
@@ -1424,6 +1432,7 @@ export function decodeCompactMatch(compact: any): DecodedCompactMatch | null {
       winnerId,
       summary,
       detail: compact.d,
+      ...(tenpin?{stateSnapshot:tenpin.state}:{}),
       ...(firefighter ? {
         config: firefighter.config || compact.o || {},
         stateSnapshot: firefighter.stateSnapshot,

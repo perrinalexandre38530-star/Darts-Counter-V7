@@ -1,23 +1,18 @@
-.mss-precision-page { width: min(100%, 1120px); max-width: 100%; margin: 0 auto; padding: 8px 10px 14px; box-sizing: border-box; }
-.mss-precision-header { position: relative; margin-bottom: 8px; }
-.mss-precision-header picture { display: block; }
-.mss-precision-header img { display: block; width: 100%; max-height: 132px; object-fit: contain; }
-.mss-precision-info { position:absolute; right:3px; top:4px; z-index:1; }
-.mss-precision-header h2 { margin: 5px 0; font-size: clamp(17px, 3vw, 23px); color: var(--precision-accent); text-align: center; }
-.mss-precision-back { position: absolute; left: 3px; top: 4px; z-index: 1; }
-.mss-precision-columns { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
-.mss-precision-primary, .mss-precision-secondary { min-width: 0; display: flex; flex-direction: column; gap: 9px; }
-.mss-precision-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-.mss-precision-tile { min-width: 0; min-height: 56px; padding: 9px; font-size: clamp(10px,2.4vw,14px); font-weight: 850; color: inherit; background: linear-gradient(135deg,#141d2a,#080e16); border: 1px solid color-mix(in srgb,var(--precision-accent) 48%,transparent); border-radius: 14px; display:flex; align-items:center; justify-content: center; gap: 6px; cursor:pointer; text-align:center; overflow-wrap:anywhere; }
-.mss-precision-tile:focus-visible { outline: 2px solid var(--precision-accent); outline-offset: 2px; }
-.mss-precision-icon { color:var(--precision-accent); font-size: 23px; }
-.mss-precision-disabled { cursor: not-allowed; opacity:.62; flex-direction:column; }
-.mss-precision-disabled small { font-size: 10px; }
-.mss-precision-panel { border: 1px solid #ffffff24; background:#0b141f; border-radius:14px; padding:12px; color:#d5dbe8; font-size:13px; }
-@media (orientation: landscape) and (min-width: 620px) {
-  .mss-precision-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); align-items:start; }
-  .mss-precision-header img { max-height: min(100px, 22vh); }
-  .mss-precision-tile { min-height: 42px; padding: 5px 8px; }
-  .mss-precision-page { padding-top: 3px; }
-}
-@media (max-width: 350px) { .mss-precision-grid { gap: 5px; } .mss-precision-tile { padding: 6px 4px; } }
+/* Only adaptations around the existing DARTS menu shells. The layout, cards and
+   images are those of Games, TrainingMenu, Home, StatsShell and TournamentsHome. */
+.mss-precision-reference{min-width:0;width:100%;box-sizing:border-box;padding:16px;padding-bottom:90px}
+.mss-precision-reference-header{position:relative;display:flex;align-items:center;justify-content:center;min-height:48px;margin:0 0 14px;min-width:0}
+.mss-precision-reference-header>img{width:100%;height:auto;max-width:none;object-fit:contain;display:block}
+.mss-precision-reference-header>h1{font-size:clamp(18px,4vw,25px);font-weight:950;letter-spacing:.7px;text-align:center;margin:0;padding:12px 48px;line-height:1.15}
+.mss-precision-reference-back{position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:5}
+.mss-precision-reference-stack{display:flex;flex-direction:column;gap:10px;min-width:0}
+.mss-precision-reference .msc-games-header{width:calc(100% + 32px);margin-left:-16px;margin-right:-16px}
+.mss-precision-mode-action{position:relative;z-index:1;display:grid;gap:5px;width:100%;min-height:44px;text-align:left;background:none;border:0;padding:0;cursor:pointer}
+.mss-precision-mode-action strong{font-size:14px;font-weight:800;letter-spacing:.8px;text-transform:uppercase}
+.mss-precision-mode-action span{font-size:12px;min-height:18px}
+.mss-precision-mode-info{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:3}
+.mss-precision-mode-watermark{position:absolute;right:0;top:0;width:75%;height:100%;pointer-events:none;opacity:.22;mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.22) 10%,#000 46%);-webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.22) 10%,#000 46%)}
+.mss-precision-mode-watermark img{width:100%;height:100%;object-fit:cover}
+.mss-precision-group-label{align-self:flex-start;border:1px solid;border-radius:999px;padding:6px 10px;font-size:11px;font-weight:900;letter-spacing:.6px}
+@media (orientation:portrait){.mss-precision-reference .msc-games-hub-quick-landscape{display:none!important}.mss-precision-reference .msc-games-hub-secondary-quick{display:block!important}.mss-precision-reference .msc-games-primary,.mss-precision-reference .msc-stats-primary{margin-bottom:10px}}
+@media (orientation:landscape) and (min-width:700px){.mss-precision-reference:not(.mss-games-hub-p26){max-height:var(--msc-app-height,100dvh);overflow-y:auto;min-height:0;padding:8px}.mss-precision-reference .msc-games-header{margin:0;width:100%}.mss-precision-reference-header>img{max-height:clamp(58px,16vh,142px)}}

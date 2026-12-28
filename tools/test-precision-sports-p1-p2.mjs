@@ -13,14 +13,14 @@ for (const id of ["bowling","axethrowing"]) {
   assert(!read("src/config/androidStoreV1.ts").match(new RegExp('"'+id+'"')));
 }
 for (const id of ["darts","babyfoot","petanque","pingpong","tossit"]) { assert(!isPrecisionSport(id)); assert(isAppSportEnabled(id)); }
-for (const s of ["quick","arcade","challenges","academy"]) assert.equal(precisionGamesSection(s),s);
+for (const s of ["quick","arcade","challenges","academy","favorites","all","entry"]) assert.equal(precisionGamesSection(s),s);
 for (const s of [null,undefined,"x01","training","home"]) assert.equal(precisionGamesSection(s),"games");
 const app=read("src/App.tsx"); const ui=read("src/pages/precisionSports/PrecisionSportPage.tsx");
 for (const section of ["home","stats","competitions","training"]) assert(app.includes(`<PrecisionSportPage sport={activeSport} section="${section}"`));
 assert(app.includes("precisionGamesSection(routeParams?.precisionSection)"));
 assert(ui.includes("PageAdBanner placement={placement}"));
-assert(ui.includes("disabled className="));
+assert(ui.includes('const playable=ready&&mode==="Ten-pin"') && ui.includes("unavailable(mode)"));
 assert(!ui.includes('go("x01'));
 assert(read("src/pages/Profiles.tsx").includes("return isPrecisionSport(sportKey) ? EMPTY_PROFILE_MINI_STATS : stats"));
-assert(read("src/pages/precisionSports/precisionSport.css").includes("orientation: landscape"));
+assert(read("src/pages/precisionSports/precisionSport.css").match(/orientation:\s*landscape/));
 console.log("PASS: new sport catalog, existing sport invariants, menu contracts, disabled game launch, local WebP headers, Android whitelist unchanged, profile stats isolation, responsive CSS contract.");

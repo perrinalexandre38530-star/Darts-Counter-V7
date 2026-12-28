@@ -7,9 +7,9 @@ import multiMask from "../../ui_assets/participants/multi.png";
  * Les PNG servent de MASQUES alpha : la couleur vient toujours de currentColor,
  * elle-même héritée du ThemeContext par le bouton parent.
  */
-export type MssParticipantMode = "duel" | "teams" | "multi";
+export type MssParticipantMode = "solo" | "duel" | "teams" | "multi";
 
-const modeMasks: Record<MssParticipantMode, string> = {
+const modeMasks: Record<Exclude<MssParticipantMode, "solo">, string> = {
   duel: duelMask,
   teams: teamsMask,
   multi: multiMask,
@@ -22,6 +22,7 @@ export default function MssParticipantModeIcon({
   kind: MssParticipantMode;
   size?: number;
 }) {
+  if (kind === "solo") return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="7" r="3"/><path d="M5.5 21v-2a6.5 6.5 0 0 1 13 0v2"/></svg>;
   const mask = `url("${modeMasks[kind]}")`;
   return (
     <span

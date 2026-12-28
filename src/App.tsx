@@ -331,6 +331,10 @@ const PetanqueConfig = React.lazy(() => import("./pages/petanque/PetanqueConfig"
 
 // ✅ NEW: Baby-Foot (LOCAL)
 const PrecisionSportPage = React.lazy(() => import("./pages/precisionSports/PrecisionSportPage"));
+const BowlingTenpinPlay = React.lazy(() => import("./pages/bowling/BowlingTenpinPlay"));
+const BowlingTenpinStats = React.lazy(() => import("./pages/bowling/BowlingTenpinStats"));
+const BowlingTenpinHistory = React.lazy(() => import("./pages/HistoryPage"));
+
 const TossitHome = React.lazy(() => import("./pages/tossit/TossitHome"));
 const TossitMenu = React.lazy(() => import("./pages/tossit/TossitScreens").then((m) => ({ default: m.TossitMenu })));
 const TossitConfig = React.lazy(() => import("./pages/tossit/TossitScreens").then((m) => ({ default: m.TossitConfig })));
@@ -1423,6 +1427,10 @@ type Tab =
   | "bobs_27_play"
   | "bowling_config"
   | "bowling_play"
+  | "bowling_tenpin_play"
+  | "bowling_tenpin_history"
+  | "bowling_tenpin_stats"
+  | "bowling_tenpin_detail"
   | "scram_config"
   | "scram_play"
   | "golf_config"
@@ -4973,6 +4981,7 @@ useEffect(() => {
     const saved: any = {
       id,
       kind: (m as any)?.kind || "x01",
+      ...((m as any)?.kind==="bowling_tenpin"?{sport:"bowling",mode:"bowling_tenpin",game:{sport:"bowling",mode:"bowling_tenpin"},matchId:id}:{}),
       status: "finished",
       players: String((m as any)?.kind || "").toLowerCase() === "scram" && Array.isArray(richPlayers) && richPlayers.length ? richPlayers : players,
       winnerId: (m as any)?.winnerId || (m as any)?.payload?.winnerId || null,
@@ -5919,7 +5928,7 @@ const unifiedStats = (() => {
         const precisionSport = isPrecisionSport(sportFromCtx) ? sportFromCtx : isPrecisionSport(activeSport) ? activeSport : null;
         page =
           precisionSport ? (
-            <PrecisionSportPage sport={precisionSport} section={precisionGamesSection(routeParams?.precisionSection)} store={store} go={go} />
+            <PrecisionSportPage sport={precisionSport} section={precisionGamesSection(routeParams?.precisionSection)} returnSection={routeParams?.precisionReturn} store={store} go={go} />
           ) : activeSport === "tossit" ? (
             <TossitMenu go={go} />
           ) : activeSport === "petanque" ? (
@@ -7609,6 +7618,16 @@ case "babyfoot_team_edit":
         );
         break;
 
+      case "bowling_tenpin_play":
+        page = <BowlingTenpinPlay key={String(routeParams?.resumeId||routeParams?.matchId||"")} store={store} go={go} params={routeParams} onFinish={(record)=>pushHistory(record as any,{navigate:false,confirmPersistence:true,suppressFailureAlert:true})}/>;
+        break;
+      case "bowling_tenpin_history":
+        page = <BowlingTenpinHistory store={store} go={go} sportOverride="bowling"/>;
+        break;
+      case "bowling_tenpin_stats":
+      case "bowling_tenpin_detail":
+        page = <BowlingTenpinStats store={store} go={go} params={routeParams} detail={tab==="bowling_tenpin_detail"}/>;
+        break;
       case "bowling_config": {
         const launchMode = String(routeParams?.launchMode || (routeParams?.quickParty ? "quick" : (routeParams?.config || routeParams?.resume || routeParams?.rec || routeParams?.mode === "bowling" ? "arcade" : "")));
         if (launchMode === "quick") page = <QuickPartyModeConfig modeId="bowling" title="BOWLING" params={routeParams} onBack={() => go("bowling_config")} onStart={(result) => go(result.route, result.params)} />;
@@ -8248,6 +8267,7 @@ case "babyfoot_team_edit":
     "knockout_play",
     "bobs_27_play",
     "bowling_play",
+    "bowling_tenpin_play",
     "scram_play",
     "golf_play",
     "baseball_play",

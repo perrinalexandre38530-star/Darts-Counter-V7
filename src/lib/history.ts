@@ -3154,6 +3154,12 @@ export async function upsertInProgressCheckpoint(rec: SavedMatch, journalScope =
   }
   if (staleCheckpointIgnored) return;
   if (wrote) {
+    // Ten-pin checkpoints must be canonical immediately. Incident mode purposely
+    // refuses legacy-only header backfill, so a mirror alone cannot be resumed.
+    if(incoming.kind==="bowling_tenpin") {
+      const committed=await upsertCanonicalHistoryV4({...incoming,id,matchId:id,status:"in_progress"},encodeStoredHistoryPayload(incoming.payload));
+      if(!committed||!isIncrementalJournalScopeCurrent(journalScope))throw new Error("tenpin_checkpoint_not_committed");
+    }
     try { window.dispatchEvent(new CustomEvent(LIVE_HISTORY_EVENT, { detail: { id } })); } catch {}
     invalidateHistoryListReadCache();
     try { _resumeIndexAdd(id); } catch {}
@@ -4185,7 +4191,7 @@ export async function upsert(rec: SavedMatch): Promise<void> {
     if (!isCloudImporting()) {
       try {
         const kind = String(rec.kind || safe.kind || "");
-        const sport = kind.includes("petanque")
+        const sport = kind === "bowling_tenpin" ? "bowling" : kind.includes("petanque")
           ? "petanque"
           : kind.includes("baby")
           ? "babyfoot"
@@ -4307,7 +4313,7 @@ export async function upsert(rec: SavedMatch): Promise<void> {
       if (!isCloudImporting()) {
         try {
           const kind = String(rec.kind || safe.kind || "");
-          const sport = kind.includes("petanque")
+          const sport = kind === "bowling_tenpin" ? "bowling" : kind.includes("petanque")
             ? "petanque"
             : kind.includes("baby")
             ? "babyfoot"

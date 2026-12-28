@@ -1,5 +1,7 @@
 import { androidOptionalMedia } from "../../lib/androidOptionalMedia";
 import * as React from "react";
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { BottomNavIcon } from "../../components/BottomNav";
 import type { GuideAction } from "./academyPrivateGuides";
 import "./academyMssEdition.css";
@@ -892,6 +894,7 @@ const lessonMetrics: readonly {darts:number|null;criterion:string}[] = [
 ];
 const levelNames = ["Tous", "Découverte", "Intermédiaire", "Avancé"] as const;
 const normalizeSearch = (value:string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+ const chapters=["Technique du lancer","Groupement et régularité","Triples et scoring","Doubles et précision","Finitions et stratégie","Mental et compétition"];
 export default function AcademyMssEdition({onAction}:{onAction:(a:GuideAction)=>void}){
  const [index,setIndex]=React.useState(0);
  const [reading,setReading]=React.useState(false);
@@ -902,19 +905,33 @@ export default function AcademyMssEdition({onAction}:{onAction:(a:GuideAction)=>
  const readingRef=React.useRef<HTMLDivElement>(null);
  const [printBusy,setPrintBusy]=React.useState(false);
  const [printError,setPrintError]=React.useState("");
- async function printLesson(){
+ function renderLesson(index:number){
+ const [title,img,tab,protocol,tip]=lessons[index]!;
+ const training=practice[index+1];
+ const metrics=lessonMetrics[index]!;
+ const minutes=metrics.darts===null?null:[Math.max(2,Math.ceil(metrics.darts/6)+2),Math.max(3,Math.ceil(metrics.darts/3)+3)];
+ const chapter=Math.floor(index/25)+1;
+ const details: readonly string[]=lessons[index]!;
+ const steps=protocol.includes("|")?protocol.split("|"):protocol.split(/\.\s+/).map(step=>step.endsWith(".")?step:step+".");
+ return <section className="mssEdition"><header><small>MSS SCORING · AWENA ACADEMY</small><h2>{chapters[chapter-1]}</h2><p>Édition MSS · chapitre {chapter} · fiche {index+1}/150</p></header>
+ <article><h3>{title}</h3><div className="mssEditionMeta"><strong>{levelNames[lessonLevels[index]??1]}</strong><span>Fiche {index+1} / {lessons.length}</span></div><img src={androidOptionalMedia("/awena/academy/"+img)} alt={"Awena — "+title}/><small className="mssEditionIllustration">Illustration technique de référence</small><AcademyTarget lesson={index+1}/><AcademyVisualNotes lesson={index+1}/><section className="mssEditionMetrics" aria-label="Objectifs et volume de la fiche"><h4>OBJECTIF &amp; PROGRESSION</h4><div className="mssEditionMetricsGrid"><div><small>Volume de la fiche</small><strong>{metrics.darts===null?"Variable":`${metrics.darts} darts (repère)`}</strong></div><div><small>Durée indicative</small><strong>{minutes?`${minutes[0]}–${minutes[1]} min`:"Selon le protocole"}</strong></div></div><p><strong>Indicateur à relever :</strong> {metrics.criterion}</p><small>Compare ce résultat à ta prochaine séance dans les mêmes conditions. Durée estimée hors pauses ; le protocole ci-dessous fait référence.</small></section><h4>À pratiquer</h4><ol className="mssEditionSteps">{steps.map((step,i)=><li key={i}>{step}</li>)}</ol><div className="mssEditionNotes"><aside><strong>Conseil Awena</strong><p>{tip}</p></aside><aside className="warning"><strong>Erreur fréquente</strong><p>{details[5]||"Modifier plusieurs paramètres du geste à la fois."}</p></aside><aside className="variant"><strong>Variante</strong><p>{details[6]||"Répète le protocole lors de la prochaine séance et compare tes observations."}</p></aside></div><button type="button" onClick={()=>onAction({kind:"technique",tab})}>OUVRIR LA TECHNIQUE MSS ›</button>{training&&<section className="mssEditionPractice"><h4>PASSER À LA PRATIQUE · MSS</h4><strong>{training.label}</strong><p>{training.goal}</p><small>Outil complémentaire : son protocole peut différer de la fiche.</small><button type="button" onClick={()=>onAction(training.action)}>OUVRIR {training.label.toUpperCase()} ›</button></section>}<div className="mssEditionPaging"><button type="button" disabled={index===0} onClick={()=>setIndex(i=>i-1)}>‹ Précédente</button><button type="button" disabled={index===lessons.length-1} onClick={()=>setIndex(i=>i+1)}>Suivante ›</button></div></article>
+ </section>;
+ }
+ async function printLesson(wholeChapter=false, wholeGuide=false){
   const source=readingRef.current?.querySelector(".mssEdition");
-  if(!source||printBusy)return;
+  if((!source&&!wholeChapter&&!wholeGuide)||printBusy)return;
   setPrintBusy(true);setPrintError("");
   const frame=document.createElement("iframe");
   frame.title="Impression de la fiche MSS";
   frame.style.cssText="position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0";
   document.body.appendChild(frame);
+  let root: ReturnType<typeof createRoot>|undefined;
   try{
    const doc=frame.contentDocument,win=frame.contentWindow;
    if(!doc||!win)throw new Error("Impression indisponible.");
    doc.open();doc.write("<!doctype html><html lang='fr'><head><meta charset='utf-8'></head><body></body></html>");doc.close();
-   doc.title=`MSS Awena — Fiche ${index+1}`;
+   const selectedChapter=reading?Math.floor(index/25)+1:menuChapter;
+   doc.title=wholeGuide?"MSS Awena — 150 exercices":wholeChapter?`MSS Awena — Chapitre ${selectedChapter}`:`MSS Awena — Fiche ${index+1}`;
    const style=doc.createElement("style");
    style.textContent=editionPrintCss+`
     @page{size:A4;margin:12mm}
@@ -927,36 +944,65 @@ export default function AcademyMssEdition({onAction}:{onAction:(a:GuideAction)=>
     .mssEdition button,.mssEditionPaging{display:none!important}
     .mssEdition header,.mssEditionMetrics,.mssEditionTarget,.mssVisualNotes,.mssEditionNotes aside,.mssEditionSteps li{break-inside:avoid}
     h2,h3,h4{break-after:avoid}
+    .mssChapterPrint>.mssEdition{break-before:page}
+    .mssPrintFront{break-after:page;padding:12mm;color:#10263e;background:#f7f1e4}
+    .mssPrintCover{background:#10263e;color:white;border:2px solid #c7a052;min-height:230mm;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:8mm}
+    .mssPrintCover img{width:100%;max-height:105mm;object-fit:contain}
+    .mssPrintFront h1{font-size:30pt;margin:0}
+    .mssPrintFront h2{color:#806522}
+    .mssPrintCover h2,.mssPrintCover small{color:#e2c47b}
+    .mssPrintContents li{padding:1.5mm 0;border-bottom:1px solid #d8cbb0;break-inside:avoid}
+    .mssPrintChapter{break-before:page;padding:15mm;background:#f7f1e4;border-top:4px solid #c7a052}
+    .mssPrintChapter h1{font-size:28pt}
+    .mssPrintChapter+.mssEdition{break-before:page}
+    .mssPrintContents+.mssPrintChapter{break-before:auto}
    `;
    doc.head.appendChild(style);
-   const copy=doc.importNode(source,true);
-   doc.body.appendChild(copy);
-   const originalImages=Array.from(source.querySelectorAll("img"));
-   const images=Array.from(copy.querySelectorAll("img"));
-   images.forEach((img,i)=>{img.src=originalImages[i].currentSrc||originalImages[i].src;img.loading="eager";});
+   if(wholeChapter||wholeGuide){
+    const mount=doc.createElement("div");
+    mount.className="mssChapterPrint";
+    doc.body.appendChild(mount);
+    root=createRoot(mount);
+    const selected=wholeGuide?chapters.map((_,i)=>i):[selectedChapter-1];
+    flushSync(()=>root!.render(<>
+      <section className="mssPrintFront mssPrintCover">
+        <small>MSS SCORING · AWENA ACADEMY</small>
+        <h1>150 exercices d’entraînement</h1>
+        <img src={androidOptionalMedia("/awena/academy/stance/01.webp")} alt="Awena"/>
+        <h2>{wholeGuide?"Guide complet":`Chapitre ${selectedChapter} · ${chapters[selectedChapter-1]}`}</h2>
+        <p>Édition originale MSS · {wholeGuide?lessons.length:25} fiches</p>
+      </section>
+      <section className="mssPrintFront mssPrintContents">
+        <h1>Sommaire</h1>
+        <p>Les numéros renvoient aux fiches, non aux pages physiques.</p>
+        {selected.map(c=><section key={c}><h2>{c+1} · {chapters[c]}</h2><ol start={c*25+1}>{lessons.slice(c*25,c*25+25).map((l,i)=><li key={i}>{l[0]}</li>)}</ol></section>)}
+      </section>
+      {selected.map(c=><React.Fragment key={c}>
+        <section className="mssPrintChapter"><small>AWENA ACADEMY · CHAPITRE {c+1}</small><h1>{chapters[c]}</h1><p>Fiches {c*25+1} à {(c+1)*25}</p></section>
+        {lessons.slice(c*25,c*25+25).map((_,i)=><React.Fragment key={i}>{renderLesson(c*25+i)}</React.Fragment>)}
+      </React.Fragment>)}
+    </>));
+   }else if(source){
+    doc.body.appendChild(doc.importNode(source,true));
+   }
+   const images=Array.from(doc.body.querySelectorAll("img"));
+   images.forEach(img=>{const src=img.getAttribute("src");if(src)img.src=new URL(src,document.baseURI).href;img.loading="eager";});
    await Promise.all(images.map(img=>img.decode()));
    await doc.fonts.ready;
    win.focus();win.print();
   }catch{setPrintError("Impossible de préparer l’impression. Vérifie le chargement des illustrations et réessaie.");}
-  finally{setPrintBusy(false);setTimeout(()=>frame.remove(),120000);}
+  finally{setPrintBusy(false);setTimeout(()=>{root?.unmount();frame.remove();},120000);}
  }
 
  React.useEffect(()=>{if(reading)readingRef.current?.scrollIntoView({block:"start"});},[reading,index]);
  const filtering=Boolean(query.trim())||level!==0;
  const matches=lessons.map((l,i)=>({l,i})).filter(({l,i})=>(level===0||lessonLevels[i]===level)&&(!query.trim()||normalizeSearch(`${i+1} ${l[0]} ${practice[i+1]?.label??""}`).includes(normalizeSearch(query.trim()))));
- const [title,img,tab,protocol,tip]=lessons[index]!;
- const training=practice[index+1];
- const metrics=lessonMetrics[index]!;
- const minutes=metrics.darts===null?null:[Math.max(2,Math.ceil(metrics.darts/6)+2),Math.max(3,Math.ceil(metrics.darts/3)+3)];
  const chapter=Math.floor(index/25)+1;
- const chapters=["Technique du lancer","Groupement et régularité","Triples et scoring","Doubles et précision","Finitions et stratégie","Mental et compétition"];
- const details: readonly string[]=lessons[index]!;
- const steps=protocol.includes("|")?protocol.split("|"):protocol.split(/\.\s+/).map(step=>step.endsWith(".")?step:step+".");
  const rows=filtering?matches:matches.filter(({i})=>Math.floor(i/25)===menuChapter-1);
  const pages=Math.max(1,Math.ceil(rows.length/5));
  const safePage=Math.min(menuPage,pages-1);
  if(!reading)return <section className="mssGuideExerciseMenu">
- <div className="mssGuideToolbar"><strong>150 EXERCICES · SOMMAIRE</strong></div>
+ <div className="mssGuideToolbar"><strong>150 EXERCICES · SOMMAIRE</strong><button type="button" disabled={printBusy||filtering} onClick={()=>void printLesson(true)}>{printBusy?"PRÉPARATION…":"PDF DU CHAPITRE"}</button><button type="button" disabled={printBusy} onClick={()=>void printLesson(false,true)}>PDF COMPLET</button></div>{printError&&<p role="alert">{printError}</p>}
  <div className="mssGuideExerciseFilters"><input aria-label="Rechercher une fiche" type="search" value={query} onChange={e=>{setQuery(e.target.value);setMenuPage(0);}} placeholder="Rechercher un exercice"/><select aria-label="Niveau" value={level} onChange={e=>{setLevel(Number(e.target.value));setMenuPage(0);}}>{levelNames.map((name,i)=><option key={name} value={i}>{name}</option>)}</select></div>
  <div className="mssGuideSplit">
  {!filtering&&<aside className="mssGuideChapters"><select aria-label="Chapitre" value={menuChapter} onChange={e=>{setMenuChapter(Number(e.target.value));setMenuPage(0);}}>{chapters.map((name,i)=><option key={name} value={i+1}>{i+1} · {name}</option>)}</select><div className="mssGuideChapterTiles">{chapters.map((name,i)=><button type="button" key={name} aria-pressed={menuChapter===i+1} onClick={()=>{setMenuChapter(i+1);setMenuPage(0);}}>{i+1} · {name}</button>)}</div></aside>}
@@ -965,7 +1011,5 @@ export default function AcademyMssEdition({onAction}:{onAction:(a:GuideAction)=>
  {!rows.length&&<p>Aucun exercice trouvé.</p>}
  <nav className="mssAcademyPager" aria-label="Pages du sommaire"><button type="button" disabled={safePage===0} onClick={()=>setMenuPage(safePage-1)}>‹</button><span>{safePage+1} / {pages} · {rows.length} fiches</span><button type="button" disabled={safePage+1>=pages} onClick={()=>setMenuPage(safePage+1)}>›</button></nav>
  </div></div></section>;
- return <div className="mssGuideReading" ref={readingRef}><div className="mssGuideToolbar"><button type="button" onClick={()=>{setMenuChapter(chapter);setMenuPage(Math.floor((index%25)/5));setQuery("");setLevel(0);setReading(false);}}>‹ SOMMAIRE</button><small>{index+1} / {lessons.length}</small><button type="button" disabled={printBusy} onClick={()=>void printLesson()}>{printBusy?"PRÉPARATION…":"IMPRIMER / PDF"}</button></div>{printError&&<p role="alert">{printError}</p>}<section className="mssEdition"><header><small>MSS SCORING · AWENA ACADEMY</small><h2>{chapters[chapter-1]}</h2><p>Édition MSS · chapitre {chapter} · fiche {index+1}/150</p></header>
- <article><h3>{title}</h3><div className="mssEditionMeta"><strong>{levelNames[lessonLevels[index]??1]}</strong><span>Fiche {index+1} / {lessons.length}</span></div><img src={androidOptionalMedia("/awena/academy/"+img)} alt={"Awena — "+title}/><small className="mssEditionIllustration">Illustration technique de référence</small><AcademyTarget lesson={index+1}/><AcademyVisualNotes lesson={index+1}/><section className="mssEditionMetrics" aria-label="Objectifs et volume de la fiche"><h4>OBJECTIF &amp; PROGRESSION</h4><div className="mssEditionMetricsGrid"><div><small>Volume de la fiche</small><strong>{metrics.darts===null?"Variable":`${metrics.darts} darts (repère)`}</strong></div><div><small>Durée indicative</small><strong>{minutes?`${minutes[0]}–${minutes[1]} min`:"Selon le protocole"}</strong></div></div><p><strong>Indicateur à relever :</strong> {metrics.criterion}</p><small>Compare ce résultat à ta prochaine séance dans les mêmes conditions. Durée estimée hors pauses ; le protocole ci-dessous fait référence.</small></section><h4>À pratiquer</h4><ol className="mssEditionSteps">{steps.map((step,i)=><li key={i}>{step}</li>)}</ol><div className="mssEditionNotes"><aside><strong>Conseil Awena</strong><p>{tip}</p></aside><aside className="warning"><strong>Erreur fréquente</strong><p>{details[5]||"Modifier plusieurs paramètres du geste à la fois."}</p></aside><aside className="variant"><strong>Variante</strong><p>{details[6]||"Répète le protocole lors de la prochaine séance et compare tes observations."}</p></aside></div><button type="button" onClick={()=>onAction({kind:"technique",tab})}>OUVRIR LA TECHNIQUE MSS ›</button>{training&&<section className="mssEditionPractice"><h4>PASSER À LA PRATIQUE · MSS</h4><strong>{training.label}</strong><p>{training.goal}</p><small>Outil complémentaire : son protocole peut différer de la fiche.</small><button type="button" onClick={()=>onAction(training.action)}>OUVRIR {training.label.toUpperCase()} ›</button></section>}<div className="mssEditionPaging"><button type="button" disabled={index===0} onClick={()=>setIndex(i=>i-1)}>‹ Précédente</button><button type="button" disabled={index===lessons.length-1} onClick={()=>setIndex(i=>i+1)}>Suivante ›</button></div></article>
- </section></div>;
+ return <div className="mssGuideReading" ref={readingRef}><div className="mssGuideToolbar"><button type="button" onClick={()=>{setMenuChapter(chapter);setMenuPage(Math.floor((index%25)/5));setQuery("");setLevel(0);setReading(false);}}>‹ SOMMAIRE</button><small>{index+1} / {lessons.length}</small><button type="button" disabled={printBusy} onClick={()=>void printLesson()}>{printBusy?"PRÉPARATION…":"IMPRIMER / PDF"}</button></div>{printError&&<p role="alert">{printError}</p>}{renderLesson(index)}</div>;
 }

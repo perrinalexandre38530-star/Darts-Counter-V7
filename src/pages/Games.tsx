@@ -1,3 +1,4 @@
+import { MssFavoriteCard } from "../components/menus/MssFavoriteCard";
 import { useKidsVisible } from "../kids/useKidsVisible";
 import KidsEntry from "../kids/KidsEntry";
 // ============================================
@@ -37,6 +38,7 @@ import { useTheme } from "../contexts/ThemeContext";
 import { useLang } from "../contexts/LangContext";
 import { useDevMode } from "../contexts/DevModeContext";
 import InfoDot from "../components/InfoDot";
+import { MssGamesHubCard } from "../components/menus/MssGamesHubCard";
 import GameDifficultyStars from "../components/GameDifficultyStars";
 import GameDifficultyFilter from "../components/GameDifficultyFilter";
 import DartsRelatedModesPanel from "../components/DartsRelatedModesPanel";
@@ -1098,161 +1100,10 @@ export default function Games({ setTab, params }: Props) {
       setTab(opts.fallbackTab);
     };
 
-    return (
-      <button
-        onClick={handleClick}
-        style={{
-          position: "relative",
-          width: "100%",
-          padding: 14,
-          textAlign: "center",
-          borderRadius: 16,
-          cursor: "pointer",
-          overflow: "hidden",
-          userSelect: "none",
-          WebkitTapHighlightColor: "transparent",
+    return <MssFavoriteCard title={opts.title} label={label} tint={opts.tint} visuallyDisabled={visuallyDisabled} onClick={handleClick}
+      difficulty={g ? <GameDifficultyStars game={g} compact showValue={false}/> : null}
+      info={g ? <InfoDot disableAwenaTakeover title={lang === "fr" ? g.infoTitle : localizedGameLabel(g,lang)} content={g.infoBody} color={titleColor} glow={glow}/> : null}/>;
 
-          border: `1px solid ${border}`,
-          background: opts.tint.bg,
-          boxShadow: visuallyDisabled
-            ? `0 8px 18px rgba(0,0,0,0.45)`
-            : `0 14px 28px rgba(0,0,0,0.60), 0 0 22px ${glow}`,
-          opacity: visuallyDisabled ? 0.6 : 1,
-          transform: "translateZ(0)",
-          transition: "transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease",
-        }}
-        onMouseDown={(e) => {
-          (e.currentTarget as HTMLButtonElement).style.transform = "scale(0.992)";
-        }}
-        onMouseUp={(e) => {
-          (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
-        }}
-        onMouseLeave={(e) => {
-          (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
-        }}
-      >
-        <div
-          aria-hidden
-          style={{
-            position: "absolute",
-            inset: -40,
-            background: `radial-gradient(320px 180px at 50% 15%, ${glow}, rgba(0,0,0,0) 60%)`,
-            opacity: visuallyDisabled ? 0.35 : 0.7,
-            pointerEvents: "none",
-            filter: "blur(2px)",
-          }}
-        />
-
-        <div
-          aria-hidden
-          style={{
-            position: "absolute",
-            top: -60,
-            left: -80,
-            width: 180,
-            height: 220,
-            transform: "rotate(20deg)",
-            background:
-              "linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0.0) 70%)",
-            opacity: visuallyDisabled ? 0.12 : 0.22,
-            pointerEvents: "none",
-          }}
-        />
-
-        <div
-          aria-hidden
-          style={{
-            position: "absolute",
-            inset: 1,
-            borderRadius: 15,
-            border: "1px solid rgba(255,255,255,0.08)",
-            pointerEvents: "none",
-          }}
-        />
-
-        <div
-          aria-hidden
-          style={{
-            position: "absolute",
-            inset: 0,
-            display: "grid",
-            placeItems: "center",
-            fontSize: 64,
-            fontWeight: 900,
-            color: "rgba(255,255,255,0.08)",
-            transform: "translateY(6px)",
-            pointerEvents: "none",
-            textShadow: `0 0 24px ${glow}`,
-            opacity: visuallyDisabled ? 0.05 : 0.08,
-          }}
-        >
-          ★
-        </div>
-
-        <div
-          aria-hidden
-          style={{
-            position: "absolute",
-            right: 10,
-            top: 10,
-            width: 10,
-            height: 10,
-            borderRadius: 999,
-            background: titleColor,
-            boxShadow: `0 0 10px ${glow}, 0 0 18px ${glow}`,
-            opacity: visuallyDisabled ? 0.35 : 0.85,
-            pointerEvents: "none",
-          }}
-        />
-
-        <div
-          style={{
-            fontSize: 12,
-            fontWeight: 900,
-            letterSpacing: 1.0,
-            color: titleColor,
-            textTransform: "uppercase",
-            textShadow: `0 0 12px ${glow}`,
-            position: "relative",
-            zIndex: 1,
-          }}
-        >
-          {opts.title}
-        </div>
-
-        <div
-          style={{
-            marginTop: 6,
-            fontSize: 13,
-            fontWeight: 950,
-            letterSpacing: 0.6,
-            color: "#fff",
-            textTransform: "uppercase",
-            textShadow: visuallyDisabled ? "none" : "0 0 10px rgba(0,0,0,0.35)",
-            position: "relative",
-            zIndex: 1,
-          }}
-        >
-          {label}
-        </div>
-
-        {g ? <div style={{position:"absolute",right:64,top:"50%",transform:"translateY(-50%)",zIndex:4,pointerEvents:"none"}}><GameDifficultyStars game={g} compact showValue={false} /></div> : null}
-        {g ? (
-          <div
-            style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", zIndex: 4 }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <InfoDot
-              disableAwenaTakeover
-              title={lang === "fr" ? g.infoTitle : localizedGameLabel(g, lang)}
-              content={g.infoBody}
-              color={titleColor}
-              glow={glow}
-            />
-          </div>
-        ) : null}
-      </button>
-    );
   }
 
   // ✅ Ticker NEW GAME : les 10 derniers modes réellement ajoutés à l'application.
@@ -1487,23 +1338,6 @@ export default function Games({ setTab, params }: Props) {
     return findTickerById(`menu_${id}_${menuLanguage}`);
   }
 
-  function renderHubInfoContent(body: string) {
-    return (
-      <div
-        style={{
-          textAlign: "center",
-          fontSize: 15,
-          lineHeight: 1.55,
-          fontWeight: 750,
-          color: theme.text,
-          padding: "10px 8px 14px",
-        }}
-      >
-        {body}
-      </div>
-    );
-  }
-
   function renderHubCard(opts: {
     title: string;
     infoTitle: string;
@@ -1512,110 +1346,7 @@ export default function Games({ setTab, params }: Props) {
     tint: { border: string; bg: string; title: string; glow: string };
     onClick: () => void;
   }) {
-    const tickerSrc = menuTicker(opts.tickerId);
-
-    return (
-      <div style={{ display: "flex", justifyContent: "center" }}>
-        <button
-          type="button"
-          onClick={opts.onClick}
-          aria-label={opts.title}
-          style={{
-            position: "relative",
-            width: "100%",
-            maxWidth: 800,
-            aspectRatio: "800 / 180",
-            minHeight: 0,
-            padding: 0,
-            textAlign: "left",
-            borderRadius: 20,
-            border: `1px solid ${opts.tint.border}`,
-            background: opts.tint.bg,
-            boxShadow: `0 12px 26px rgba(0,0,0,0.55), 0 0 20px ${opts.tint.glow}`,
-            cursor: "pointer",
-            overflow: "hidden",
-            WebkitTapHighlightColor: "transparent",
-          }}
-        >
-        <div
-          aria-hidden
-          style={{
-            position: "absolute",
-            inset: -50,
-            background: `radial-gradient(320px 180px at 18% 0%, ${opts.tint.glow}, rgba(0,0,0,0) 62%)`,
-            pointerEvents: "none",
-          }}
-        />
-
-        {tickerSrc ? (
-          <img
-            src={tickerSrc}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            aria-hidden
-            draggable={false}
-            style={{
-              position: "absolute",
-              inset: 0,
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              objectPosition: "center",
-              display: "block",
-              pointerEvents: "none",
-              filter: "saturate(1.05) contrast(1.04)",
-            }}
-          />
-        ) : (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              display: "grid",
-              placeItems: "center",
-              color: opts.tint.title,
-              fontSize: 21,
-              fontWeight: 950,
-              letterSpacing: 1,
-              textTransform: "uppercase",
-            }}
-          >
-            {opts.title}
-          </div>
-        )}
-
-        <div
-          aria-hidden
-          style={{
-            position: "absolute",
-            inset: 0,
-            background: "linear-gradient(90deg, rgba(0,0,0,.08), rgba(0,0,0,0) 60%, rgba(0,0,0,.24))",
-            pointerEvents: "none",
-          }}
-        />
-
-        <div
-          style={{
-            position: "absolute",
-            right: 12,
-            top: "50%",
-            transform: "translateY(-50%)",
-            zIndex: 3,
-          }}
-        >
-          <InfoDot
-            disableAwenaTakeover
-            title={opts.infoTitle}
-            size={38}
-            color={opts.tint.title}
-            glow={opts.tint.glow}
-            content={renderHubInfoContent(opts.infoBody)}
-          />
-        </div>
-      </button>
-    </div>
-    );
+    return <MssGamesHubCard {...opts} textColor={theme.text} tickerSrc={menuTicker(opts.tickerId)} />;
   }
 
   // ✅ helper: watermark ticker inside game cards (same visual treatment for all cards)

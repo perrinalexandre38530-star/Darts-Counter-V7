@@ -1,3 +1,4 @@
+import { MssTrainingMenuCard } from "../components/menus/MssTrainingMenuCard";
 import { useKidsVisible } from "../kids/useKidsVisible";
 import KidsEntry from "../kids/KidsEntry";
 // ============================================
@@ -31,7 +32,6 @@ import { useCurrentProfile } from "../hooks/useCurrentProfile";
 import { useTheme } from "../contexts/ThemeContext";
 import { useLang } from "../contexts/LangContext";
 import { useDevMode } from "../contexts/DevModeContext";
-import InfoDot from "../components/InfoDot";
 import GameDifficultyStars from "../components/GameDifficultyStars";
 import BackDot from "../components/BackDot";
 import { PageAdBanner } from "../monetization/AdSlot";
@@ -130,66 +130,7 @@ function findTickerSmart(gameId: string): string | null {
   return null;
 }
 
-function TickerOverlay({ src }: { src?: string | null }) {
-  if (!src) return null;
 
-  // ✅ 75% largeur, 100% hauteur, à droite
-  return (
-    <div
-      aria-hidden
-      style={{
-        position: "absolute",
-        inset: 0,
-        pointerEvents: "none",
-        zIndex: 0,
-      }}
-    >
-      <div
-        style={{
-          position: "absolute",
-          right: 0,
-          top: 0,
-          bottom: 0,
-          width: "89%",
-          opacity: 0.34,
-          overflow: "hidden",
-          // Real transparency mask (not an abrupt rectangle starting at 25%).
-          WebkitMaskImage: "linear-gradient(90deg, transparent 0%, rgba(0,0,0,.08) 8%, rgba(0,0,0,.38) 27%, rgba(0,0,0,.86) 53%, black 70%)",
-          maskImage: "linear-gradient(90deg, transparent 0%, rgba(0,0,0,.08) 8%, rgba(0,0,0,.38) 27%, rgba(0,0,0,.86) 53%, black 70%)",
-        }}
-      >
-        <img
-          src={src}
-          alt=""
-          style={{
-            width: "100%",
-            height: "100%",
-            objectFit: "cover", // remplit toute la zone (100% hauteur)
-            display: "block",
-            transform: "translateZ(0)",
-            filter: "saturate(1.05) contrast(1.05)",
-          }}
-          draggable={false}
-        />
-
-        {/* Left edge fades through the alpha mask above; no hard overlay seam. */}
-
-        {/* ✅ fondu droit */}
-        <div
-          style={{
-            position: "absolute",
-            right: 0,
-            top: 0,
-            bottom: 0,
-            width: "18%",
-            background:
-              "linear-gradient(270deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.25) 55%, rgba(0,0,0,0.0) 100%)",
-          }}
-        />
-      </div>
-    </div>
-  );
-}
 
 export default function TrainingMenu({ go, section }: Props) {
   const kidsVisible = useKidsVisible();
@@ -450,103 +391,8 @@ export default function TrainingMenu({ go, section }: Props) {
 
     const badge = m.badge ?? (visuallyDisabled ? t("training.menu.comingSoon", "En développement") : null);
 
-    return (
-      <button
-        key={m.id}
-        className={`mss-training-menu-card${landscapeImageSrc ? " mss-training-menu-card--hero" : ""}`}
-        aria-label={`${title} — ${subtitle}`}
-        onClick={() => clickable && navigate(m.tab, m.params)}
-        style={{
-          position: "relative",
-          width: "100%",
-          padding: 14,
-          paddingRight: section === "free" ? 105 : 50,
-          textAlign: "left",
-          borderRadius: 16,
-          border: `1px solid ${accent.border}`,
-          background: m.cardBackground ?? CARD_BG,
-          cursor: clickable ? "pointer" : "default",
-          opacity: visuallyDisabled ? 0.55 : 1,
-          boxShadow: visuallyDisabled ? "none" : (m.cardShadow ?? `0 10px 24px rgba(0,0,0,0.55)`),
-          overflow: "hidden",
-          filter: visuallyDisabled ? "grayscale(0.65)" : "none",
-        }}
-      >
-        {/* Paysage : le WebP FR/EN remplace le ticker et les textes au-dessus. */}
-        {landscapeImageSrc && (
-          <img
-            className="mss-training-card-landscape-image"
-            src={landscapeImageSrc}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-          />
-        )}
-        <div className="mss-training-card-original-ticker">
-          <TickerOverlay src={m.tickerSrc} />
-        </div>
+    return <MssTrainingMenuCard key={m.id} id={m.id} title={title} subtitle={subtitle} accent={accent} theme={theme} tickerSrc={m.tickerSrc} landscapeImageSrc={landscapeImageSrc} visuallyDisabled={visuallyDisabled} clickable={clickable} badge={badge} isFree={section === "free"} background={m.cardBackground ?? CARD_BG} shadow={m.cardShadow} infoGlow={m.accentGlow ?? m.infoGlow ?? `${theme.primary}55`} onClick={()=>clickable && navigate(m.tab,m.params)} onInfo={()=>setInfoMode(m)} difficulty={section === "free" ? <GameDifficultyStars game={m.id} compact showValue={false}/> : null}/>;
 
-        {/* Les titres et descriptions restent visibles en portrait uniquement. */}
-        <div className="mss-training-card-copy" style={{ position: "relative", zIndex: 1 }}>
-          <div
-            style={{
-              fontSize: 16,
-              fontWeight: 800,
-              letterSpacing: 0.8,
-              color: visuallyDisabled ? theme.textSoft : accent.hex,
-              textTransform: "uppercase",
-              textShadow: visuallyDisabled ? "none" : `0 0 12px ${accent.glow}`,
-            }}
-          >
-            {title}
-          </div>
-
-          <div
-            style={{
-              marginTop: 4,
-              fontSize: 12,
-              color: theme.textSoft,
-              opacity: 0.9,
-            }}
-          >
-            {subtitle}
-            {badge && (
-              <span
-                style={{
-                  marginLeft: 6,
-                  fontSize: 11,
-                  fontStyle: "italic",
-                  opacity: 0.9,
-                }}
-              >
-                • {badge}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {section === "free" ? <div style={{position:'absolute',right:50,top:'50%',transform:'translateY(-50%)',zIndex:2,pointerEvents:'none'}}><GameDifficultyStars game={m.id} compact showValue={false} /></div> : null}
-        <div
-          style={{
-            position: "absolute",
-            right: 10,
-            top: "50%",
-            transform: "translateY(-50%)",
-            zIndex: 2,
-          }}
-        >
-          <InfoDot
-            size={30}
-            color="#FFFFFF"
-            glow={m.accentGlow ?? m.infoGlow ?? `${theme.primary}55`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setInfoMode(m);
-            }}
-          />
-        </div>
-      </button>
-    );
   };
 
   return (

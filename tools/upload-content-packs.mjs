@@ -167,7 +167,6 @@ function putWrangler(key, file, immutable = true) {
     '--file', file,
     '--content-type', contentType(file),
     '--cache-control', immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
-    '--force',
     ...commonRemoteArgs(),
   ];
   runWrangler(args, `Upload failed: ${key}`);
