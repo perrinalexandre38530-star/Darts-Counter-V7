@@ -1,3 +1,4 @@
+import { wave61TickerFiles } from './wave61-ticker-files.mjs';
 import fs from 'node:fs';
 function read(file) { return fs.readFileSync(file, 'utf8'); }
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
@@ -11,7 +12,7 @@ const pkg = JSON.parse(read('package.json'));
 const ids = [...catalog.matchAll(/\{ id: "([a-z0-9_]+)", label:/g)].map((m) => m[1]);
 
 assert(ids.length === 74, `74 modes attendus, ${ids.length} trouvés`);
-for (const id of ids) assert(fs.existsSync(`src/assets/tickers/ticker_${id}.webp`), `ticker manquant: ${id}`);
+for (const id of ids) assert(wave61TickerFiles(id).complete, `ticker manquant: ${id}`);
 assert(games.includes('loading="lazy"'), 'lazy-loading des tickers Games absent');
 assert(games.includes('decoding="async"'), 'decoding async des tickers Games absent');
 assert(configRouter.includes('import.meta.glob("./wave61/modes/*Config.tsx")'), 'lazy Config Wave61 absent');

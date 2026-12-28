@@ -21,8 +21,8 @@ android {
         }
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 21
-        versionName "1.0.0-rc20"
+        versionCode 22
+        versionName "1.0.0-rc21"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Production Play Store: keep the two Android ARM ABIs only.
         // x86/x86_64 are emulator/ChromeOS-oriented and duplicate the very large
@@ -80,7 +80,7 @@ repositories {
 
 dependencies {
     implementation "com.android.billingclient:billing:9.1.0"
-    implementation "com.google.mlkit:translate:17.0.3"
+    implementation "com.google.mlkit:translate:17.0.3"
     // RUNNING PERFORMANCE V14: Health Connect bridge (stable API).
     implementation "androidx.health.connect:connect-client:1.1.0"
     // MSS Match Bridge: bundled on-device Latin OCR, no image upload.

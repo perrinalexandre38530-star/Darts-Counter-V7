@@ -14,7 +14,7 @@ export function premiumTenpinMetrics(game:BowlingMatchView["players"][number]["g
   const spareChances=game.frames.filter(f=>f.kind==="spare"||f.kind==="open").length;
   const spares=game.frames.filter(f=>f.kind==="spare").length;
   const series=tenpinSeries(game);
-  return {score:game.finalScore??game.confirmedTotal,frames:frames.length,closed,closedRate:ratio(closed,frames.length),
+  return {actualStrikes:rolls.filter(r=>r.symbol==="X"&&!r.noTap).length,awardedStrikes:rolls.filter(r=>r.noTap).length,handicap:game.handicap??0,adjustedScore:(game.finalScore??game.confirmedTotal)+(game.handicap??0),score:game.finalScore??game.confirmedTotal,frames:frames.length,closed,closedRate:ratio(closed,frames.length),
     strikes:game.stats.strikes,strikeRate:ratio(game.stats.strikes,game.stats.strikeOpportunities),spares,spareRate:ratio(spares,spareChances),opens:frames.filter(f=>f.kind==="open").length,
     rolls:rolls.length,pins:game.stats.creditedPinfall,pinAvg:rolls.length?round(game.stats.creditedPinfall/rolls.length):null,
     firstAvg:firsts.length?round(firsts.reduce((n,r)=>n+r.count,0)/firsts.length):null,
@@ -25,7 +25,7 @@ export function premiumTenpinMetrics(game:BowlingMatchView["players"][number]["g
 /** A revenge preserves roster/team order and mode, but never old events or identity. */
 export function createTenpinRematch(game:BowlingHistoryGame){
   if(!getBowlingMatchView(game.session.match).finished)throw new Error("INCOMPLETE_TENPIN");
-  return newTenpinGame(createBowlingSession(game.session.match.players,game.session.teams),game.arcade);
+  return newTenpinGame(createBowlingSession(game.session.match.players,game.session.teams,game.session.match.rules),game.arcade);
 }
 export function tenpinRecordHolders<T extends {id:string;value:number|null}>(rows:readonly T[]){
   const valid=rows.filter(r=>r.value!==null);

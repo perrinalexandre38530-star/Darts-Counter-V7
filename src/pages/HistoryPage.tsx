@@ -1,4 +1,5 @@
-import { isTenpinRecord, BOWLING_TENPIN } from "../engine/bowling/bowlingHistory";
+import { bowlingVariantName } from "../engine/bowling/bowlingEngine";
+import { isTenpinRecord, BOWLING_TENPIN, tenpinVariantOfRecord } from "../engine/bowling/bowlingHistory";
 import { readX01Achievements, mergeAchievementCounts, X01_ACHIEVEMENTS } from "../lib/x01v3/x01Achievements";
 import { X01MatchAchievementPanel } from "../components/X01AchievementCards";
 import {BridgeHistoryViews} from "../components/matchConnect/BridgeHistoryViews";
@@ -408,7 +409,7 @@ type GameFilterKey = "all" | string;
 type PlayerFilterKey = "all" | string;
 
 const SPORT_GAME_FILTERS: Record<string, { key: string; label: string; aliases: string[] }[]> = {
-  bowling: [{key:BOWLING_TENPIN,label:"Ten-pin",aliases:[BOWLING_TENPIN]}],
+  bowling: [{key:BOWLING_TENPIN,label:"Ten-pin",aliases:[BOWLING_TENPIN]},...["no-tap-9","no-tap-8","baker","handicap"].map(v=>({key:"bowling_"+v,label:bowlingVariantName(v as Parameters<typeof bowlingVariantName>[0]),aliases:[]}))],
   darts: [
     { key: "x01", label: "X01", aliases: ["x01", "leg", "301", "501", "701", "901"] },
     { key: "cricket", label: "Cricket", aliases: ["cricket", "cricket_cut_throat", "cut_throat", "cut-throat", "enculette", "vache"] },
@@ -624,6 +625,7 @@ function challengeHistoryHasStarted(e: SavedEntry): boolean {
 }
 
 function inferGameFilterKey(e: SavedEntry, sport: SportId): string {
+  if(isTenpinRecord(e)){const variant=tenpinVariantOfRecord(e);return variant==="classic"?BOWLING_TENPIN:"bowling_"+variant;}
   if (sport === "darts") {
     const familyKey = dartsFamilyHistoryKey(e);
     if (familyKey) return familyKey;
@@ -820,6 +822,7 @@ function entryHasPlayer(e: SavedEntry, playerId: string): boolean {
   aliases.add(wanted);
   // Historical Ninja aliases were already explicitly recognized by this page.
   if (HISTORICAL_NINJA_IDENTITIES.has(wanted)) for (const id of HISTORICAL_NINJA_IDENTITIES) aliases.add(id);
+  if(isTenpinRecord(e)&&tenpinVariantOfRecord(e)==="baker"&&Object.values((e as any).summary?.bakerRosters??{}).some((r:any)=>Array.isArray(r)&&r.some(p=>aliases.has(String(p.id)))))return true;
   return getAllEntryPlayers(e).some((p) => aliases.has(String(getId(p) || getName(p))) || aliases.has(historyIdentityKey(e, p).replace(/^profile:/, "")));
 }
 
@@ -844,7 +847,7 @@ function getKnownPlayers(store: Store, entries: SavedEntry[]): { id: string; lab
   }
 
   for (const e of entries) {
-    for (const p of getAllEntryPlayers(e)) {
+    for (const p of [...getAllEntryPlayers(e),...(isTenpinRecord(e)&&tenpinVariantOfRecord(e)==="baker"?Object.values((e as any).summary?.bakerRosters??{}).flatMap((v:any)=>Array.isArray(v)?v:[]):[])]) {
       const id = String(getId(p) || getName(p) || "").trim();
       if (!id) continue;
       const label = getName(p) || String((p as any)?.surname || (p as any)?.nickname || (p as any)?.displayName || id);
@@ -917,7 +920,7 @@ function statusOf(e: SavedEntry): "finished" | "in_progress" {
 }
 
 function modeLabel(e: SavedEntry) {
-  if(isTenpinRecord(e))return "BOWLING · TEN-PIN";
+  if(isTenpinRecord(e))return "BOWLING · "+bowlingVariantName(tenpinVariantOfRecord(e)).toUpperCase();
   const familyKey = dartsFamilyHistoryKey(e);
   if (familyKey === "chase") return "CHASE";
   if (familyKey === "split_score") return "SPLIT SCORE";

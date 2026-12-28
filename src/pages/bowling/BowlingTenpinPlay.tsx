@@ -17,6 +17,8 @@ import { saveTenpinCheckpoint } from "./bowlingPersistence";
 import BowlingTenpinReport, { TenpinActive, TenpinSummary, TenpinScorecard, TenpinPanelBody, type TenpinPanel } from "./BowlingTenpinReport";
 import tickerFr from "../../assets/tickers/ticker_bowling_classic_fr.webp";
 import tickerEn from "../../assets/tickers/ticker_bowling_classic_en.webp";
+import { bowlingRulesText,bowlingVariantName } from "../../engine/bowling/bowlingEngine";
+import { variantTicker } from "./bowlingVariantAssets";
 import "./bowlingTenpin.css";
 
 export default function BowlingTenpinPlay({store,go,params,onFinish}:{store?:Store;go:(to:string,params?:any)=>void;params:any;onFinish:(record:ReturnType<typeof tenpinRecord>)=>Promise<boolean>}){
@@ -92,9 +94,10 @@ export default function BowlingTenpinPlay({store,go,params,onFinish}:{store?:Sto
   if(!game||!view)return <div className="tenpin-report"><p role={error?"alert":"status"}>{error||(fr?"Chargement de la partie…":"Loading match…")}</p><button onClick={history}>{fr?"Retour historique":"Back to history"}</button></div>;
   if(view.finished)return <BowlingTenpinReport game={game} store={store} onBack={exit} saving={busy} error={error} actions={<>
     {!saved&&<TenpinAction icon="saved" disabled={busy} onClick={()=>void retryFinal()} label={fr?"Enregistrer":"Save result"}/>}
-    {saved&&<><span className="tenpin-saved-status" role="status"><TenpinIcon name="saved" size={16}/>{fr?"Partie enregistrée":"Match saved"}</span><TenpinAction icon="history" label={fr?"Historique":"History"} onClick={history} disabled={busy}/><TenpinAction icon="replay" label={fr?"Rejouer":"Replay"} onClick={()=>void replay()} disabled={busy}/><TenpinAction icon="new" label={fr?"Nouvelle partie":"New game"} onClick={()=>go("games",{precisionSport:"bowling",precisionSection:game.arcade?"arcade":"quick"})} disabled={busy}/></>}
+    {saved&&<><span className="tenpin-saved-status" role="status"><TenpinIcon name="saved" size={16}/>{fr?"Partie enregistrée":"Match saved"}</span><TenpinAction icon="history" label={fr?"Historique":"History"} onClick={history} disabled={busy}/><TenpinAction icon="replay" label={fr?"Rejouer":"Replay"} onClick={()=>void replay()} disabled={busy}/><TenpinAction icon="new" label={fr?"Nouvelle partie":"New game"} onClick={()=>go("games",{precisionSport:"bowling",precisionSection:game.arcade?"arcade":"quick",bowlingVariant:game.session.match.rules?.variant??"classic"})} disabled={busy}/></>}
   </>}/>;
-  const turn=view.turn!,ticker=fr?tickerFr:tickerEn;
+  const variant=game.session.match.rules?.variant??"classic";
+  const turn=view.turn!,ticker=variant==="classic"?(fr?tickerFr:tickerEn):variantTicker(variant,fr);
   const panels:readonly {id:TenpinPanel;label:string}[]=[
     {id:"stats",label:"STATS"},{id:"ranking",label:fr?"CLASSEMENT":"RANKING"},
     {id:"score",label:fr?"TABLEAUX":"SCOREBOARD"},{id:"logs",label:"LOGS"}
@@ -103,7 +106,7 @@ export default function BowlingTenpinPlay({store,go,params,onFinish}:{store?:Sto
     {id==="stats"?<BottomNavIcon name="stats" size={18}/>:id==="ranking"?<BottomNavIcon name="tournaments" size={18}/>:<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{id==="score"?<><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/></>:<path d="M8 5h13M8 12h13M8 19h13M3 4v2M3 11v2M3 18v2"/>}</svg>}
     <span>{label}</span></button>)}</div>;
   return <main className="tenpin-play" style={{"--tenpin-accent":theme.primary} as React.CSSProperties}>
-    <GameplayLayout modeId="bowling_tenpin" title="" headerFullBleedImage={ticker} headerFullBleedAlt={fr?"BOWLING CLASSIQUE · 10 QUILLES":"BOWLING CLASSIC · TEN-PIN"} onBack={exit} showInfo onInfo={()=>setRules(true)} backDotSize={34} infoDotSize={32}
+    <GameplayLayout modeId="bowling_tenpin" title="" headerFullBleedImage={ticker} headerFullBleedAlt={"BOWLING · "+bowlingVariantName(variant)} onBack={exit} showInfo onInfo={()=>setRules(true)} backDotSize={34} infoDotSize={32}
       matchScoreboard={<TenpinSummary session={game.session} view={view} store={store}/>}
       activeProfileHeader={<TenpinActive session={game.session} view={view} store={store}/>}
       playersPanel={<TenpinScorecard session={game.session} view={view} store={store} compact/>}
@@ -123,6 +126,6 @@ export default function BowlingTenpinPlay({store,go,params,onFinish}:{store?:Sto
     {panel&&<TenpinFullModal title={panels.find(p=>p.id===panel)?.label??""} onClose={closePanel}>
       <TenpinPanelBody panel={panel} gameId={game.id} session={game.session} view={view} store={store}/>
     </TenpinFullModal>}
-    <RulesModal open={rules} onClose={()=>setRules(false)} title="TEN-PIN"><p>{fr?"10 frames. Strike : 10 + les 2 lancers suivants. Spare : 10 + le lancer suivant. La dixième frame attribue les boules bonus. FAUTE : lancer compté, aucune quille créditée.":"10 frames. Strike: 10 + next 2 rolls. Spare: 10 + next roll. Bonus rolls in frame ten. FOUL: roll counts, no credited pins."}</p></RulesModal>
+    <RulesModal open={rules} onClose={()=>setRules(false)} title={bowlingVariantName(variant)}><p>{bowlingRulesText(variant,fr)}</p></RulesModal>
   </main>;
 }

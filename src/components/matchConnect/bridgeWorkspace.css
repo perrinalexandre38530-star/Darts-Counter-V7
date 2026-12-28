@@ -20,3 +20,7 @@
 .mss-history-copy-options{margin-top:4px;padding-top:5px;border-top:1px solid rgba(255,255,255,.12)}
 .mss-history-copy-options summary{font-size:12px;cursor:pointer;min-height:25px;align-content:center}
 .mss-history-copy-options[open]>*:not(summary){margin-top:6px}
+
+/* H21: result import is a normal compact review, no developer tooling. */
+.mss-image-import{gap:9px}.mss-image-import fieldset{border:0;min-width:0;padding:0;margin:0;display:grid;gap:7px}.mss-image-import legend{font-weight:800;margin-bottom:5px}.mss-image-import label{display:grid;gap:3px;min-width:0}.mss-image-import .mss-consent{display:flex;align-items:flex-start}.mss-image-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.mss-image-scores{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.mss-image-candidates{display:grid;gap:5px}.mss-image-import textarea{background:#131e2a;color:#fff;border:1px solid #405b6e;border-radius:9px;padding:8px;width:100%;box-sizing:border-box;resize:vertical}.mss-history-simple .mss-bridge-history-body.mss-image-body{max-height:min(65dvh,620px)}
+@media(orientation:landscape){.mss-history-simple .mss-bridge-history-body.mss-image-body{max-height:48dvh}}

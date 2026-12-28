@@ -1,9 +1,10 @@
+import type {OcrLine} from './historyImageImport';
 import type {AutoRelayConfig} from './bridgeAutoRelay';
 import type {BridgeCalibration} from './bridgeCalibration';
 import {BRIDGE_ORIGIN,type BridgeInvite,type BridgeRequest} from './bridgeDirect';
 import {Capacitor,registerPlugin} from '@capacitor/core';
 export type AutoCaptureStatus={supported:boolean;active:boolean;status:string;ready:boolean;autoRelaySupported?:boolean;relayStatus?:string;published?:number;relayScore?:string};
-type BridgePlugin={guestLiveRequest(options:BridgeInvite & {body:BridgeRequest}):Promise<Record<string,unknown>>;startAutoCapture(options:{calibration?:BridgeCalibration;relay?:AutoRelayConfig}):Promise<{cancelled:boolean}>;autoCaptureStatus():Promise<AutoCaptureStatus>;stopAutoCapture(options:{keep:boolean}):Promise<{text:string}>;scanScreenshot():Promise<{cancelled:boolean;text?:string}>;copyDraft(options:{text:string}):Promise<void>};
+type BridgePlugin={guestLiveRequest(options:BridgeInvite & {body:BridgeRequest}):Promise<Record<string,unknown>>;startAutoCapture(options:{calibration?:BridgeCalibration;relay?:AutoRelayConfig}):Promise<{cancelled:boolean}>;autoCaptureStatus():Promise<AutoCaptureStatus>;stopAutoCapture(options:{keep:boolean}):Promise<{text:string}>;scanScreenshot():Promise<{cancelled:boolean;text?:string;lines?:OcrLine[]}>;copyDraft(options:{text:string}):Promise<void>};
 const plugin=registerPlugin<BridgePlugin>('MatchBridge');
 export const hasNativeMatchBridge=()=>Capacitor.isNativePlatform()&&Capacitor.getPlatform()==='android'&&Capacitor.isPluginAvailable('MatchBridge');
 export const scanBridgeScreenshot=()=>plugin.scanScreenshot();

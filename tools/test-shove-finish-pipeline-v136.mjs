@@ -12,8 +12,8 @@ assert.match(play,/record\.resume\.currentThrow = \[\]/, 'no stale validated thr
 assert.match(play,/\.then\(\(\) => History\.remove\(matchId\)\)/, 'first-visit undo deletes phantom history row');
 assert.match(play,/matchIdRef\.current = `wave61-\$\{spec\.id\}-\$\{Date\.now\(\)\}/, 'new match id after a tombstone');
 assert.match(play,/historyWriteQueueRef\.current = historyWriteQueueRef\.current/, 'write ordering is preserved');
-assert.match(play,/setShoveHistorySaveError/, 'saving errors are visible');
-assert.equal((play.match(/exportActions=\{spec\.id === "shove_a_penny"/g)||[]).length,3,'end export in portrait, landscape and fallback');
+assert.match(play,/setFinalHistorySaveError/, 'saving errors are visible');
+assert.equal((play.match(/exportActions=\{spec\.id === "mexicain" \|\| spec\.id === "shove_a_penny" \? <ShoveFinalExportActions[^>]*saveError=\{finalHistorySaveError\} onRetrySave=\{retryFinalHistorySave\}/g)||[]).length,3,'end export in portrait, landscape and fallback');
 assert.match(end,/exportActions \? <div/, 'optional export actions do not alter other modes');
 assert.match(exporter,/exportChallengeResults\(report,format\)/, 'PDF and PNG use the existing approved report renderer');
 assert.match(exporter,/saveError \? <div/, 'failed History V4 write allows retry');

@@ -5933,7 +5933,7 @@ const unifiedStats = (() => {
         const precisionSport = isPrecisionSport(sportFromCtx) ? sportFromCtx : isPrecisionSport(activeSport) ? activeSport : null;
         page =
           precisionSport ? (
-            <PrecisionSportPage sport={precisionSport} section={precisionGamesSection(routeParams?.precisionSection)} returnSection={routeParams?.precisionReturn} store={store} go={go} />
+            <PrecisionSportPage sport={precisionSport} section={precisionGamesSection(routeParams?.precisionSection)} returnSection={routeParams?.precisionReturn} variant={routeParams?.bowlingVariant} store={store} go={go} />
           ) : activeSport === "tossit" ? (
             <TossitMenu go={go} />
           ) : activeSport === "petanque" ? (

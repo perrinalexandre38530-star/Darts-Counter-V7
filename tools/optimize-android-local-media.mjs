@@ -283,6 +283,37 @@ const results = [
   ...(await pool(video, (f) => ffmpegOptimize(f, 'video'), 1)),
 ];
 
+// Deuxième passe Android uniquement, déclenchée par le budget réel.
+const mediaPattern = /\.(png|jpe?g|webp|avif|gif|svg|mp4|webm|m4a|aac|mp3|wav|ogg)$/i;
+const budget = Number(process.env.MSS_ANDROID_LOCAL_MEDIA_MAX_MB || 200) * 1024 * 1024;
+const mediaTotal = () => walk(DIST).filter(f => mediaPattern.test(f)).reduce((n,f) => n + fs.statSync(f).size, 0);
+if (mediaTotal() > budget) {
+  const target = budget * 0.95;
+  console.log(`Passe adaptative: ${mb(mediaTotal())} MB, cible ${mb(target)} MB`);
+  for (const limit of [1024, 896, 800]) {
+    let total = mediaTotal();
+    const candidates = images.filter(f => fs.statSync(f).size >= 96 * 1024 && !/ticker/i.test(path.basename(f))).sort((a,b) => fs.statSync(b).size - fs.statSync(a).size);
+    for (const file of candidates) {
+      if (total <= target) break;
+      try {
+        const input = fs.readFileSync(file);
+        const meta = await sharp(input, {animated:true}).metadata();
+        if ((meta.pages || 1) > 1 || Math.max(meta.width || 0, meta.height || 0) <= limit) continue;
+        let p = sharp(input).rotate().resize({width:limit,height:limit,fit:'inside',withoutEnlargement:true});
+        const ext = path.extname(file).toLowerCase();
+        if (ext === '.png') p = p.png({palette:true,colours:256,quality:90,effort:8});
+        else if (ext === '.webp') p = p.webp({quality:76,effort:5});
+        else p = p.jpeg({quality:80,mozjpeg:true});
+        const r = writeBufferIfSmaller(file, await p.toBuffer());
+        total -= r.saved;
+        results.push({file,...r,note:'adaptive-android'});
+      } catch (error) { console.warn(`[adaptive] ${file}: ${error.message}`); }
+    }
+    if (mediaTotal() <= target) break;
+  }
+  console.log(`Budget après passe adaptative: ${mb(mediaTotal())} MB`);
+}
+
 const saved = results.reduce((n, r) => n + (r.saved || 0), 0);
 const before = results.reduce((n, r) => n + (r.before || 0), 0);
 const after = results.reduce((n, r) => n + (r.after || 0), 0);

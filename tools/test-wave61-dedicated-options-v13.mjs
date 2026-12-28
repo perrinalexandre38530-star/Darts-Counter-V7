@@ -1,3 +1,4 @@
+import { wave61TickerFiles } from './wave61-ticker-files.mjs';
 import fs from "node:fs";
 
 function read(file) { return fs.readFileSync(file, "utf8"); }
@@ -31,7 +32,7 @@ for (const [modeId, keys] of Object.entries(modes)) {
     assert(engine.includes(`"${key}"`), `moteur: ${key} absent`);
     assert(sharedPlay.includes(key), `HUD Play: ${key} absent`);
   }
-  assert(fs.existsSync(`src/assets/tickers/ticker_${modeId}.webp`), `${modeId}: ticker manquant`);
+  assert(wave61TickerFiles(modeId).complete, `${modeId}: ticker manquant`);
 }
 
 for (const token of ["conquestVictoryGoal", "conquestCaptureThreshold", "conquestResourceFactor", "conquestBaseFort", "ascentStartingOxygen", "ascentClimbFactor"]) {

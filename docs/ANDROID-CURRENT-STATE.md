@@ -1,7 +1,7 @@
 # MULTISPORTS SCORING — état Android (référence main / RC9)
 
-Version de référence : **1.0.0-rc20**  
-Code Google Play : **21**
+Version de référence : **1.0.0-rc21**  
+Code Google Play : **22**
 
 ## Identité
 - App: `MULTISPORTS SCORING`

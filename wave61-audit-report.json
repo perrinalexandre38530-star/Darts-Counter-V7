@@ -1,0 +1,702 @@
+[
+  {
+    "cmd": "node ./tools/test-wave61-engine-foundation-v1.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Vague 61: 74 modes, 74 IDs uniques\n✅ 11 familles moteur + config/play mutualisés\n✅ 74 modes redistribués dans Classiques / Défis / Fun + sous-onglets métier\n✅ Undo + History + Bots + Teams auto + ScoreInputHub\n✅ Spécialisations V1: ALIGN 4, DÉMINEUR, REPLICAT, DOUBLE DOWN, 9 DART CENTURY, CODEBREAKER\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-deduction-grid-v2.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V2 — Plateau & Déduction\n✅ ALIGN 4: historique de coups + grille\n✅ DÉMINEUR: indices voisins + flood safe + scanners BULL/DBULL\n✅ CODEBREAKER: code 3 secteurs + feedback exact/déplacé\n✅ FACE MYSTÈRE: 20 suspects + indices + élimination\n✅ COLIN-MAILLARD: séquence mémoire 6 étapes + aperçu 2s\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-score-precision-v3.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V3 — Score & Précision\n✅ REPLICAT: difficulté + progression corrigée\n✅ DOUBLE DOWN / 9 DART CENTURY / HI SCORE\n✅ SHOVE A PENNY / GREEN VS RED\n✅ SNIPER / LUCIOLE / GOLDEN DART\n✅ UI signature + bots + classement équipes\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-race-arcade-v4.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V4 — Course / Arcade / Performance\n✅ TUG RUSH / 1,2,3 SOLEIL / CHAT & SOURIS\n✅ MAZE CHASE / CHIEN & CHAT / ROLLER COASTER\n✅ ATHLÉTISME / CHUTE LIBRE / TYROLIEN / SAUT À LA CORDE\n✅ Panneaux dédiés + version moteur centralisée\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-survival-combat-v5.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V5 — Survie / Combat conservé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-mission-adventure-v6.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V6 — Mission / Aventure conservé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-conquest-history-v7.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V7 — Conquête / Histoire / Territoire\n✅ VIKINGS / BLACK FLAG / MENHIR MAYHEM / ATTILA / POSÉIDON\n✅ CHEVAL DE TROIE / SABAUDIA & DAUPHINÉ / GALAXIES\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-ascent-mountain-v8.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V8 — Ascension / Montagne\n✅ MONT BLANC / EVEREST / SUMMIT 14 spécialisés\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-party-arcade-v9.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V9 — Party / Arcade / Rôles cachés\n✅ FINAL BUZZER / JACKPOT / MAFIA spécialisés\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-dedicated-pages-v10.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V10 — 74 fichiers Config dédiés + 74 fichiers Play dédiés\n✅ Dispatchers lazy par gameId + moteur mutualisé conservé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-dedicated-options-v12.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V12 — premier lot de finitions individuelles\n✅ DÉMINEUR / ALIGN 4 / CODEBREAKER / FACE MYSTÈRE\n✅ COLIN-MAILLARD / LUCIOLE / GOLDEN DART / SNIPER\n✅ Options dédiées persistées + moteur + HUD Play\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-dedicated-options-v13.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V13 — deuxième lot de finitions individuelles\n✅ Mafia / Vikings / Black Flag / Menhir Mayhem / Attila\n✅ Mont Blanc / Everest / Summit 14 / Pyramides / Codebreaker+\n✅ Tickers branchés + options dédiées + moteur V11\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-dedicated-options-v14.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V14 — troisième lot de finitions individuelles\n✅ POSÉIDON / COSMO KNIGHTS / DRACO SPHERES\n✅ MYTHOLOGIE / CHEVAL DE TROIE / SABAUDIA & DAUPHINÉ / GALAXIES / JURASSIC DART\n✅ 3 tickers + options dédiées + moteur V12\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-dedicated-options-v15.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V15 — quatrième lot de finitions individuelles\n✅ TUG RUSH / REPLICAT / DOUBLE DOWN / 9 DART CENTURY\n✅ SHOVE A PENNY / GREEN VS RED / HI SCORE / KNOCKBACK\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-dedicated-options-v16.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V16 — cinquième lot de finitions individuelles\n✅ HOT POTATO / ZOMBIE SIEGE / LE LOUP / LES ÉPERVIERS\n✅ BALLON PRISONNIER / ICEBERG / APOCALYPSE / SPARTACUS\n✅ Goals dynamiques + panels + moteur V14\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-dedicated-options-v17.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V17 — sixième lot de finitions individuelles\n✅ 1,2,3 SOLEIL / CHAT & SOURIS / MAZE CHASE / CHIEN & CHAT\n✅ ROLLER COASTER / ATHLÉTISME / CHUTE LIBRE / TYROLIEN\n✅ SAUT À LA CORDE / FINAL BUZZER\n✅ 51 modes individualisés sur 61\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-dedicated-options-v18.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V18 — septième et dernier lot de finitions individuelles\n✅ HEIST 180 / ESCAPE GAME / OBJECTIF LUNE / HOLLYWOOD / CALENDRIER MAYA\n✅ LE JARDINIER / MICROSCOPIA / DISJONCTÉ / LE PETIT BAC / JACKPOT\n✅ 74/74 modes disposent désormais de réglages Config dédiés enrichis\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-end-stats-v19.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V19 — fin de partie + statistiques transverses\n✅ Podium / KPIs / tableau joueurs / équipes\n✅ Boutons STATS + HISTORIQUE depuis les 74 modes\n✅ DartsModeSummary reconnaît les 74 modeId Wave61\n✅ Historique enrichi rankings / playerStats / matchStats\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-awena-feedback-v20.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V20 — Awena + conseils cible + commentaires + bruitages\n✅ 74/74 modes possèdent une identité de guidage\n✅ Conseil flottant limité à 3 secondes + replay vocal\n✅ Commentaires importants après volée + SFX synthétiques sans média lourd\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-new-modes-v21.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V21 — MISTIGRI / RADIN / CORBEAU & RENARD / DARTS IMPOSSIBLE\n✅ Moteurs spécifiques + options dédiées + panneaux Play\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-landscape-v22.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V22 — responsive paysage / tablette / TV\n✅ 3 zones : joueurs / mission / saisie\n✅ scroll interne + keypad plein panneau + portrait conservé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-config-landscape-v23.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V23 — Config paysage / tablette / TV\n✅ 74 modes partagent la même structure Config 3 zones\n✅ Participants gauche · moteur/dédié centre · Awena/launch droite\n✅ Portrait inchangé : règles V23 limitées au paysage\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-android-ready-v24.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V24 — Android readiness restauré\n✅ 74 tickers présents + lazy loading Games + budget réel\n✅ Pipeline android:sync contrôlé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-release-regression-v25.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V25 — régression release Android\n✅ 74 routes Config/Play + familles + navigation\n✅ sauvegarde/reprise + historique + stats branchés\n✅ nouveaux modes et compatibilité GALAXIES contrôlés\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-runtime-contract-v26.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V26 — contrat runtime/gameplay 74/74\n✅ Config/Play · Undo · save/resume · finished gate · bots · nouveaux modes\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-runtime-guards-v27.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V27 — gardes runtime/play 74/74\n✅ commit/Undo · bots · finished gate · save/resume · Replay/Config · duplication callback interdite\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-resume-integrity-v28.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V28 — intégrité reprise/historique 74/74\n✅ joueurs issus du snapshot · enrichissement profil optionnel · Undo après fin · état spécial/config conservés\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-endgame-integrity-v29.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V29 — intégrité fin de partie 74/74\n✅ verrouillage post-victoire · winner team complet · winnerIds historique/stats · Replay/Stats/Historique/Config\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-special-terminal-v30.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V30 — terminaison moteurs spéciaux 74/74\n✅ 0 survivant joueur/équipe · limites rounds · exceptions spéciales · finished gate\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-tug-rush-v31.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V31 — TUG RUSH finalisé individuellement\n✅ cible dynamique · traction S/D/T/BULL · recul · camps · Teams/Bots · fin par corde · tie-break centre\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-demineur-v32.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V32 — DÉMINEUR finalisé individuellement\n✅ grille/mines/scanner · contribution Teams agrégée · départage PV · fin cohérente\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-heist-180-v33.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V33 — HEIST 180 finalisé individuellement\n✅ 4 phases · cible seedée · butin · chaleur · BULL cooling · alarme prioritaire · Teams/Bots · fin\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-hot-potato-v34.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ V34 HOT POTATO: mèche, passe, explosion\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-zombie-siege-v35.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ V35 ZOMBIE SIEGE: rôles, infection, barricade, cure, victoire\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-replicat-v36.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ V36 REPLICAT: référence, précision, pénalité, progression, victoire\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-knockback-v37.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ V37 KNOCKBACK: exact goal, BUST, collisions, recul, victoire\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-double-down-v38.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ V38 DOUBLE DOWN: 9 contracts, miss half/penalty, hit scoring and perfect bonus guarded.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-nine-dart-century-v39.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ V39 9 DART CENTURY: 9-dart cap, exact 100, over-100 ranking and all-bust fallback guarded.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-shove-a-penny-v40.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ V40 SHOVE A PENNY: marks, surplus, opponent shove/bonus and closure guarded.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-shove-targeted-keypad-v101.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ SHOVE A PENNY : règle traditionnelle et électronique, marques Cricket, bots et redistribution.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-shove-tungsten-rules-v102.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ SHOVE v102 : ordre libre 1-9, surplus, 3 dons, fin personnelle, variante électronique.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-shove-bot-accuracy-v128.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "Simulation of 80 completed matches per level:\n┌─────────┬───────┬───────────┬─────────────┐\n│ (index) │ stars │ avgVisits │ avgAccuracy │\n├─────────┼───────┼───────────┼─────────────┤\n│ 0       │ 1     │ 22.1      │ 36.4        │\n│ 1       │ 3     │ 12        │ 57.9        │\n│ 2       │ 5     │ 8.2       │ 75.5        │\n└─────────┴───────┴───────────┴─────────────┘\n✅ SHOVE bot stars V128: adjusted 36/45/55/65/75% curve, samples, engine, errors, bull and stats.\n┌─────────┬───────┬───────────┬───────────┬───────────┬───────────┬────────┬─────────────┐\n│ (index) │ stars │ aim hit % │ singles % │ doubles % │ triples % │ MISS % │ neighbour % │\n├─────────┼───────┼───────────┼───────────┼───────────┼───────────┼────────┼─────────────┤\n│ 0       │ '1'   │ 35.2      │ 27.6      │ 5         │ 2.6       │ 28.1   │ 36.7        │\n│ 1       │ '2'   │ 45.5      │ 32.6      │ 7.3       │ 5.5       │ 22.9   │ 31.6        │\n│ 2       │ '3'   │ 54.8      │ 33.8      │ 11        │ 10.1      │ 18.6   │ 26.6        │\n│ 3       │ '4'   │ 65.5      │ 35.8      │ 14.3      │ 15.5      │ 13.3   │ 21.1        │\n│ 4       │ '5'   │ 75.7      │ 35.1      │ 17.7      │ 22.9      │ 9.5    │ 14.8        │\n└─────────┴───────┴───────────┴───────────┴───────────┴───────────┴────────┴─────────────┘\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-shove-bot-form-oscillation-v129.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "┌─────────┬───────┬─────────┬────────────┬───────────┬─────────────┬─────────────────────┬────────────┬────────────┐\n│ (index) │ stars │ meanPct │ coldVisits │ hotVisits │ noHitVisits │ perfectSectorVisits │ minFormPct │ maxFormPct │\n├─────────┼───────┼─────────┼────────────┼───────────┼─────────────┼─────────────────────┼────────────┼────────────┤\n│ 0       │ 1     │ 35.9    │ 2762       │ 2742      │ 2956        │ 629                 │ 14         │ 58         │\n│ 1       │ 2     │ 45      │ 3011       │ 3013      │ 2045        │ 1183                │ 20         │ 70         │\n│ 2       │ 3     │ 55.3    │ 3144       │ 3322      │ 1258        │ 2146                │ 27         │ 83         │\n│ 3       │ 4     │ 65.1    │ 2877       │ 2928      │ 590         │ 3163                │ 41         │ 89         │\n│ 4       │ 5     │ 75.2    │ 2476       │ 2537      │ 272         │ 4486                │ 55         │ 95         │\n└─────────┴───────┴─────────┴────────────┴───────────┴─────────────┴─────────────────────┴────────────┴────────────┘\n3★ was in better form than 5★ in 888/5000 visits; made more hits in 911/5000 three-dart visits.\nReal engine 5★: 109 distinct visit patterns among 300 visits.\n✅ V129 fluctuating hot/cold bot form: long-run stars preserved, bad/good rounds, individual dart variety.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-shove-durable-resume-v140.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ SHOVE V140 : UNDO durable, reprise History V4, BOT recap, anti-corruption et snapshot borné.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node --experimental-strip-types ./tools/test-shove-history-report-v136.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ SHOVE History V136: historical variants, partial/closed marks, chronology, ranking, no fictional points.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node --experimental-strip-types ./tools/test-shove-finish-pipeline-v136.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ SHOVE V136: end export, first-undo, History V4, 10-player reports and stats integration.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-shove-v145-production-closing.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ SHOVE V145 : winners/ties, limited rounds, true darts, gift routing and History-style JSON resume.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node --experimental-strip-types ./tools/test-shove-v146-compact-history-cross-device.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ SHOVE V146 : compact History V4 JSON, ranks, duplicate names, marks, stats, 2/2 and no invented data.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-shove-v146-native-share-contract.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ SHOVE V146 : partage natif préparé, appel synchrone sur clic, contrôle identité, TypeScript TSX.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-green-vs-red-v41.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ V41 GREEN VS RED: duel/team/multi, bull variants, scoreboard, stats hooks and exact Wave61 history resume guarded.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-hi-score-v42.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ V42 HI SCORE: visit total, bonuses/penalties and team round-limit ranking guarded.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-red-light-green-light-v43.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V43 — red-light-green-light\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-le-loup-v44.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V44 — le-loup\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-chat-souris-v45.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V45 — chat-souris\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-eperviers-v46.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V46 — eperviers\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-colin-maillard-v47.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V47 — colin-maillard\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-ballon-prisonnier-v48.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V48 — BALLON PRISONNIER finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-final-buzzer-v49.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V49 — FINAL BUZZER finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-maze-chase-v50.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V50 — MAZE CHASE finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-chien-chat-v51.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V51 — CHIEN & CHAT finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-escape-game-v52.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V52 — ESCAPE GAME finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-iceberg-v53.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V53 — ICEBERG finalisé · naufrage prioritaire · coque/eau/compartiments · Teams/Bots\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-objectif-lune-v54.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V54 — OBJECTIF LUNE finalisé · carburant · stabilité · phases · Teams/Bots\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-golden-dart-v55.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V55 — GOLDEN DART finalisé · cible secrète · indices · bonus S/D/T · Bots\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-roller-coaster-v56.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V56 — ROLLER COASTER finalisé · vitesse · danger · boosts · arrivée · Bots\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-jackpot-v57.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V57 — JACKPOT finalisé · symboles · pot progressif · 777 · payouts · Bots\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-hollywood-v58.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V58 — HOLLYWOOD finalisé individuellement\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-saut-a-la-corde-v59.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V59 — SAUT-A-LA-CORDE finalisé individuellement\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-athletisme-v60.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V60 — ATHLETISME finalisé individuellement\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-calendrier-maya-v61.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V61 — CALENDRIER-MAYA finalisé individuellement\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-chute-libre-v62.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V62 — CHUTE-LIBRE finalisé individuellement\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-tyrolien-v63.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V63 — TYROLIEN finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-mont-blanc-v64.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V64 — MONT-BLANC finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-everest-v65.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V65 — EVEREST finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-summit-14-v66.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V66 — SUMMIT-14 finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-mafia-v67.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V67 — MAFIA finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-vikings-v68.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V68 — VIKINGS finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-codebreaker-v69.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V69 — CODEBREAKER finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-black-flag-v70.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V70 — BLACK-FLAG finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-pyramides-v71.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V71 — PYRAMIDES finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-menhir-mayhem-v72.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V72 — MENHIR-MAYHEM finalisé\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-attila-v73.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V73 — ATTILA finalisé · moteur spécialisé · Teams/Bots\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-poseidon-v74.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V74 — POSEIDON finalisé · moteur spécialisé · Teams/Bots\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-cosmo-knights-v75.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V75 — COSMO-KNIGHTS finalisé · moteur spécialisé · Teams/Bots\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-draco-spheres-v76.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V76 — DRACO-SPHERES finalisé · moteur spécialisé · Teams/Bots\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-mythologie-v77.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V77 — MYTHOLOGIE finalisé · moteur spécialisé · Teams/Bots\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-jardinier-v78.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V78 — LE JARDINIER finalisé · potager live · eau/croissance/récoltes · Bots\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-microscopia-v79.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V79 — MICROSCOPIA finalisé · laboratoire visuel · qualité/contamination · BULL décontamination\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-disjoncte-v80.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V80 — DISJONCTÉ finalisé · tableau électrique live · circuits ON/OFF · surcharge/disjonction · BULL refroidissement\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-jurassic-v81.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V81 — JURASSIC DART finalisé · expédition 5 étapes · menace/sécurité · BULL tranquillisant\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-face-mystere-v82.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V82 — FACE MYSTÈRE finalisé · mur 20 suspects · indices · progression enquête · dernier suspect\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-align4-v83.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V83 — ALIGN 4 finalisé · plateau live · dernier coup · menace · colonnes pleines · BULL configurable\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-batch-v84-v93.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 batch V84–V93 · 10 modes finalisés · Mistigri/Radin câblés\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-endgame-v96.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V96 — V94/V95 présents dans le Play actif\n✅ 74 modes conservés\n✅ Fin de partie enrichie: récompenses + métrique spécifique + détail mode + S/D/T/Bull\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-final-release-v97.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ Wave61 V97 FINAL — 74/74 modes · 74 Config · 74 Play · V94/V95 câblés · fin de partie V96 verrouillée\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-wave61-black-vs-white-v98.mjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ BLACK VS WHITE V98 — moteur/config/IA/Play/récap/stats/finale/historique/public wiring présents.\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/run-ts-regressions.mjs --only tools/test-wave61-runtime-gameplay-v26.ts",
+    "ok": true,
+    "status": 0,
+    "stdout": "\n▶ tools/test-wave61-runtime-gameplay-v26.ts\n✅ Wave61 V26 — runtime/gameplay agressif: 74/65 modes · 1388 volées simulées\n✅ Bots · NaN/undefined numériques · tours · snapshot Undo · save/resume · modeOptions/special · arrêt après victoire\n\n✅ GAME / HISTORY REGRESSION SUITE OK\n\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/check-wave61-asset-budget.mjs",
+    "ok": false,
+    "status": 1,
+    "stdout": "Wave61 tickers: 74/74 présents\nWave61 tickers locaux: 10.67 MB / 6 MB max\nLimite par ticker: 160 KB · format attendu 800×230 WEBP\n",
+    "stderr": "❌ Budget global dépassé: 10.67 MB > 6 MB\n"
+  },
+  {
+    "cmd": "node ./tools/test-mexicain-regression-v175.cjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ MEXICAIN : cibles, scoring S/D/T et BULL, égalités, pertes de vies, victoire, UNDO et historique OK\n✅ MEXICAIN V175 : bots, reprise JSON, manches complètes et fin à la limite OK\n✅ MEXICAIN V178 : classement historique de survie, égalités et source immuable OK\n✅ MEXICO : secteur renouvelé à chaque manche sans répétition, mêmes chances, bots, sauvegarde et rétrocompatibilité OK\n✅ MEXICAIN V184 : BOT → humain, reprise verrouillée, égalités et gardes PLAY OK\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "node ./tools/test-mexicain-mariachi-v231.cjs",
+    "ok": true,
+    "status": 0,
+    "stdout": "✅ MARIACHI V250 : étiquettes finales par variante, classement provisoire, éliminés et bonus inclus.\n",
+    "stderr": ""
+  }
+]

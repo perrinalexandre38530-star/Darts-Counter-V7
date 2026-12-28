@@ -2,7 +2,7 @@
  * MSS Bowling P3 – pure, deterministic ten-pin scoring.
  * Reference: USBC Playing Rules 2025–2026, Rule 2 (standard American Tenpins).
  * Only legal credited pinfall is entered. No automatic detection, no storage,
- * no account access, no UI. Modified formats are deliberately not implemented.
+ * no account access, no UI. P10 adds optional, replayable variant rules.
  */
 export type BowlingPin = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 const ALL_PINS: readonly BowlingPin[] = [1,2,3,4,5,6,7,8,9,10];
@@ -15,13 +15,35 @@ export type BowlingRoll = Readonly<{
   /** Optional exact identities of the newly knocked-down pins. */
   knockedPins?: readonly BowlingPin[];
 }>;
-export type BowlingEvent = Readonly<{ playerId: string; roll: BowlingRoll }>;
+export const BOWLING_VARIANTS = ["classic","no-tap-9","no-tap-8","baker","handicap"] as const;
+export type BowlingVariant = typeof BOWLING_VARIANTS[number];
+export type BowlingRules =
+  | {variant:"no-tap-9"|"no-tap-8"}
+  | {variant:"baker";rosters:Record<string,readonly BowlingPlayer[]>}
+  | {variant:"handicap";reference:number;percent:number;averages:Record<string,number>};
+export function normalizeBowlingVariant(value:unknown):BowlingVariant {
+  return BOWLING_VARIANTS.includes(value as BowlingVariant)?value as BowlingVariant:"classic";
+}
+export const bowlingVariantName=(variant:BowlingVariant)=>({"classic":"Ten-pin","no-tap-9":"No Tap 9","no-tap-8":"No Tap 8",baker:"Baker",handicap:"Handicap"}[variant]);
+export function bowlingRulesText(variant:BowlingVariant,fr:boolean):string {
+  const base=fr?"10 frames. Strike : 10 + les 2 lancers suivants. Spare : 10 + le lancer suivant. Bonus en frame 10. Une faute compte zéro quille.":"10 frames. Strike: 10 + next two rolls. Spare: 10 + next roll. Bonus balls in frame 10. A foul counts as zero pins.";
+  if(variant==="no-tap-9"||variant==="no-tap-8"){const n=variant==="no-tap-9"?9:8;return base+(fr?" Sur rack complet, "+n+" quilles ou plus valent un strike ; les quilles réelles restent enregistrées. X* = strike accordé.":" On a full rack, "+n+" or more pins count as a strike; actual pins are recorded. X* = awarded strike.");}
+  if(variant==="baker")return base+(fr?" Une ligne par équipe ; un membre joue toute la frame, puis rotation dans l’ordre choisi (2 à 5 membres). Les bonus de la 10e restent au même membre.":" One score per team; one member bowls the entire frame, rotating in selected order (2–5 members). Frame 10 bonuses stay with that member.");
+  if(variant==="handicap")return base+(fr?" Compensation individuelle fixe : partie entière de max(0, référence − moyenne) × pourcentage / 100. Le classement utilise le score compensé.":" Fixed individual allowance: floor(max(0, reference − average) × percentage / 100). Ranking uses adjusted score.");
+  return base+(fr?" En équipes, cumul des scores individuels.":" Teams add individual scores.");
+}
+export function bakerBowler(match:BowlingMatch,laneId:string,frame:number):BowlingPlayer|undefined {
+  const roster=match.rules?.variant==="baker"?match.rules.rosters[laneId]:undefined;
+  return roster?.[(frame-1)%roster.length];
+}
+export type BowlingEvent = Readonly<{ playerId: string; roll: BowlingRoll; bowlerId?:string }>;
 /** Canonical match state contains input events only; scores are always derived. */
 export type BowlingMatch = Readonly<{
   version: 1;
   mode: "ten-pin";
   players: readonly BowlingPlayer[];
   events: readonly BowlingEvent[];
+  rules?: BowlingRules;
 }>;
 export type BowlingErrorCode = "INVALID_PLAYER" | "DUPLICATE_PLAYER" | "INVALID_ROLL" | "TOO_MANY_PINS" |
   "UNKNOWN_RACK" | "PIN_NOT_STANDING" | "OUT_OF_TURN" | "GAME_FINISHED" | "INVALID_STATE";
@@ -33,6 +55,8 @@ function reject(code: BowlingErrorCode): never { throw new BowlingRuleError(code
 export type BowlingFrameKind = "empty" | "in-progress" | "strike" | "spare" | "open";
 export type BowlingDelivery = BowlingRoll & Readonly<{
   symbol: string;
+  scoringCount?:number;
+  noTap?:boolean;
   availableBefore: number;
   freshRack: boolean;
 }>;
@@ -74,6 +98,7 @@ export type BowlingGameView = Readonly<{
   confirmedTotal: number;
   finalScore: number | null;
   stats: BowlingStats;
+  handicap?: number;
 }>;
 export type BowlingPlayerView = Readonly<{ player: BowlingPlayer; game: BowlingGameView }>;
 export type BowlingMatchView = Readonly<{
@@ -116,12 +141,12 @@ function normalizeRoll(raw: unknown): BowlingRoll {
   }
   return { count: value.count, ...(value.foul === true ? { foul: true } : {}) };
 }
-function sum(rolls: readonly BowlingRoll[]): number {
-  return rolls.reduce((total, roll) => total + roll.count, 0);
+function sum(rolls: readonly BowlingDelivery[]): number {
+  return rolls.reduce((total, roll) => total + (roll.scoringCount??roll.count), 0);
 }
 
 /** Evaluates and validates a single player's legal rolls. */
-export function evaluateBowlingGame(input: readonly BowlingRoll[]): BowlingGameView {
+export function evaluateBowlingGame(input: readonly BowlingRoll[], threshold:8|9|10=10): BowlingGameView {
   if (!Array.isArray(input) || input.length > 21) reject("INVALID_ROLL");
   const frames = Array.from({ length: 10 }, (_, i) => newFrame(i+1));
   let index = 0;
@@ -147,7 +172,8 @@ export function evaluateBowlingGame(input: readonly BowlingRoll[]): BowlingGameV
       const knownStanding = standing;
       if (roll.knockedPins.some(pin => !knownStanding.includes(pin))) reject("PIN_NOT_STANDING");
     }
-    const symbol = roll.foul ? "F" : fresh && roll.count === 10 ? "X" :
+    const awarded = fresh && !roll.foul && roll.count >= threshold && roll.count < 10;
+    const symbol = roll.foul ? "F" : fresh && roll.count >= threshold ? "X" :
       !fresh && roll.count === maxPins ? "/" : roll.count === 0 ? "-" : String(roll.count);
     if (fresh) strikeOpportunities++;
     if (symbol === "X") { strikes++; streak++; longestStrikeStreak = Math.max(longestStrikeStreak, streak); }
@@ -156,9 +182,9 @@ export function evaluateBowlingGame(input: readonly BowlingRoll[]): BowlingGameV
     creditedPinfall += roll.count;
     if (frame.number === 10 && frame.rolls.length > 0) {
       const first = frame.rolls[0]!;
-      if (first.count === 10 || frame.rolls.length === 2) bonusRolls++;
+      if (first.symbol === "X" || frame.rolls.length === 2) bonusRolls++;
     }
-    frame.rolls.push({ ...roll, symbol, availableBefore: maxPins, freshRack: fresh });
+    frame.rolls.push({ ...roll, symbol, availableBefore: maxPins, freshRack: fresh, ...(awarded?{scoringCount:10,noTap:true}:{}) });
     maxPins -= roll.count;
     if (maxPins === 0) standing = [];
     else if (standing !== null && roll.knockedPins !== undefined) {
@@ -170,14 +196,14 @@ export function evaluateBowlingGame(input: readonly BowlingRoll[]): BowlingGameV
     const first = frame.rolls[0]!;
     const second = frame.rolls[1];
     if (frame.number < 10) {
-      if (first.count === 10) { frame.kind = "strike"; frame.complete = true; }
+      if (first.symbol === "X") { frame.kind = "strike"; frame.complete = true; }
       else if (second) { frame.kind = first.count + second.count === 10 ? "spare" : "open"; frame.complete = true; }
       else frame.kind = "in-progress";
     } else {
-      if (first.count === 10) {
+      if (first.symbol === "X") {
         frame.kind = "strike";
         // Bonus deliveries: a strike resets the rack, a partial hit does not.
-        if (frame.rolls.length === 1 || (frame.rolls.length === 2 && second?.count === 10)) fullRack();
+        if (frame.rolls.length === 1 || (frame.rolls.length === 2 && second?.symbol === "X")) fullRack();
         frame.complete = frame.rolls.length === 3;
       } else if (second) {
         frame.kind = first.count + second.count === 10 ? "spare" : "open";
@@ -218,8 +244,41 @@ export function evaluateBowlingGame(input: readonly BowlingRoll[]): BowlingGameV
   };
 }
 
-export function createBowlingMatch(players: readonly BowlingPlayer[]): BowlingMatch {
-  return { version: 1, mode: "ten-pin", players: normalizePlayers(players), events: [] };
+function normalizeRules(raw:unknown,players:readonly BowlingPlayer[]):BowlingRules|undefined {
+  if(raw===undefined)return undefined;
+  const r=object(raw);
+  if(r.variant==="no-tap-9"||r.variant==="no-tap-8")return {variant:r.variant};
+  if(r.variant==="baker"){
+    if(players.length!==2)reject("INVALID_STATE");
+    const source=object(r.rosters),rosters:Record<string,readonly BowlingPlayer[]>=Object.create(null);
+    const ids=new Set<string>();
+    for(const lane of players){
+      const roster=normalizePlayers(source[lane.id]);
+      if(roster.length<2||roster.length>5||roster.some(p=>ids.has(p.id)))reject("INVALID_STATE");
+      roster.forEach(p=>ids.add(p.id));rosters[lane.id]=roster;
+    }
+    if(Object.keys(source).length!==2||rosters[players[0]!.id]!.length!==rosters[players[1]!.id]!.length)reject("INVALID_STATE");
+    return {variant:"baker",rosters};
+  }
+  if(r.variant==="handicap"){
+    const reference=r.reference,percent=r.percent;
+    if(typeof reference!=="number"||!Number.isInteger(reference)||reference<1||reference>300||typeof percent!=="number"||!Number.isFinite(percent)||percent<0||percent>100)reject("INVALID_STATE");
+    const source=object(r.averages),averages:Record<string,number>=Object.create(null);
+    for(const p of players){const v=source[p.id];if(typeof v!=="number"||!Number.isFinite(v)||v<0||v>300)reject("INVALID_STATE");averages[p.id]=v;}
+    if(Object.keys(source).length!==players.length)reject("INVALID_STATE");
+    return {variant:"handicap",reference,percent,averages};
+  }
+  reject("INVALID_STATE");
+}
+export function bowlingHandicap(rules:BowlingRules|undefined,id:string):number {
+  return rules?.variant==="handicap"?Math.floor(Math.max(0,rules.reference-(rules.averages[id]??rules.reference))*rules.percent/100):0;
+}
+export function bowlingAdjustedScore(game:BowlingGameView):number {
+  return (game.finalScore??game.confirmedTotal)+(game.handicap??0);
+}
+export function createBowlingMatch(players: readonly BowlingPlayer[],rules?:BowlingRules): BowlingMatch {
+  const normalized=normalizePlayers(players),variant=normalizeRules(rules,normalized);
+  return { version: 1, mode: "ten-pin", players: normalized, events: [], ...(variant?{rules:variant}:{}) };
 }
 
 type Replay = { canonical: BowlingMatch; view: BowlingMatchView };
@@ -228,9 +287,11 @@ function replay(value: unknown): Replay {
   const obj = object(value);
   if (obj.version !== 1 || obj.mode !== "ten-pin" || !Array.isArray(obj.events)) reject("INVALID_STATE");
   const players = normalizePlayers(obj.players);
+  const rules=normalizeRules(obj.rules,players);
+  const threshold=rules?.variant==="no-tap-9"?9:rules?.variant==="no-tap-8"?8:10;
   if (obj.events.length > players.length * 21) reject("INVALID_STATE");
   const inputs = players.map((): BowlingRoll[] => []);
-  const games = players.map(() => evaluateBowlingGame([]));
+  const games = players.map(() => evaluateBowlingGame([],threshold));
   let activeIndex = 0;
   const events: BowlingEvent[] = [];
   for (const raw of obj.events as unknown[]) {
@@ -242,9 +303,11 @@ function replay(value: unknown): Replay {
     if (event.playerId !== player.id) reject("OUT_OF_TURN");
     const roll = normalizeRoll(event.roll);
     rolls.push(roll);
-    const next = evaluateBowlingGame(rolls);
+    const next = evaluateBowlingGame(rolls,threshold);
     games[activeIndex] = next;
-    events.push({ playerId: player.id, roll });
+    const bowler=rules?.variant==="baker"?rules.rosters[player.id]?.[(game.turn.frame-1)%rules.rosters[player.id]!.length]:undefined;
+    if(event.bowlerId!==undefined&&event.bowlerId!==bowler?.id)reject("OUT_OF_TURN");
+    events.push({ playerId: player.id, roll, ...(bowler?{bowlerId:bowler.id}:{}) });
     // The complete frame belongs to one player, including the tenth-frame fill balls.
     if (next.turn?.frame !== game.turn.frame) {
       activeIndex = (activeIndex + 1) % players.length;
@@ -252,11 +315,12 @@ function replay(value: unknown): Replay {
       for (let i=0; i<players.length && games[activeIndex]?.finished; i++) activeIndex = (activeIndex+1)%players.length;
     }
   }
+  if(rules?.variant==="handicap")games.forEach((g,i)=>{games[i]={...g,handicap:bowlingHandicap(rules,players[i]!.id)};});
   const finished = games.every(g => g.finished);
-  const maxScore = finished ? games.reduce((best,g) => Math.max(best,g.finalScore ?? 0), 0) : null;
-  const winnerIds = finished ? players.filter((_, i) => games[i]?.finalScore === maxScore).map(p => p.id) : [];
+  const maxScore = finished ? games.reduce((best,g) => Math.max(best,bowlingAdjustedScore(g)), 0) : null;
+  const winnerIds = finished ? players.filter((_, i) => bowlingAdjustedScore(games[i]!) === maxScore).map(p => p.id) : [];
   return {
-    canonical: { version: 1, mode: "ten-pin", players, events },
+    canonical: { version: 1, mode: "ten-pin", players, events, ...(rules?{rules}:{}) },
     view: {
       players: players.map((player,i) => ({ player, game: games[i]! })),
       activePlayerId: finished ? null : players[activeIndex]!.id,

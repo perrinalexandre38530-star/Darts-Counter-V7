@@ -362,3 +362,6 @@
  .tenpin-p8-report>.tenpin-save-message{grid-area:notice}
  .tenpin-p8-report>.tenpin-save-message[role=alert]{z-index:1;background:#1f131b}
 }
+
+/* P10: second score line only when handicap applies; no change to classic geometry. */
+.tenpin-score-player b>small{display:block;font-size:10px;line-height:1.1;text-align:right;white-space:nowrap}.tenpin-table-score>small{display:block;font-size:10px;white-space:nowrap}.tenpin-team-avatars{flex-wrap:wrap}

@@ -37,7 +37,7 @@ export function createHistoryModeTickerResolver(assets: Record<string, string>) 
     const modes = [e.game?.id, ...fields.flatMap(o => [o?.kind, o?.gameId, o?.modeId, o?.mode])].map(canonical).filter(Boolean);
     const variants = fields.flatMap(o => [o?.variantId, o?.presetVariantId, o?.variant, o?.scoringVariant]).map(canonical).filter(Boolean);
     const s = keyOf(sport);
-    if(s==="bowling"&&modes.includes(canonical("bowling_tenpin")))return find(keyOf("bowling_classic"),lang) || find(keyOf("bowling_sport"),lang);
+    if(s==="bowling"&&modes.includes(canonical("bowling_tenpin"))){const v=variants.find(v=>["notap9","notap8","baker","handicap"].includes(v));return (v?find("bowling"+v,lang):null)||find(keyOf("bowling_classic"),lang)||find(keyOf("bowling_sport"),lang);}
     if (s !== "darts") {
       const prefixes: Record<string,string> = {babyfoot:"babyfoot", pingpong:"pingpong", petanque:"petanque", molkky:"molkky", dicegame:"dice", tossit:"tossit"};
       const prefix = prefixes[s] || s;

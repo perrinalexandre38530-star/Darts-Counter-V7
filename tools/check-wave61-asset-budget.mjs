@@ -1,3 +1,4 @@
+import { wave61TickerFiles } from './wave61-ticker-files.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -30,25 +31,23 @@ function webpSize(file) {
 
 const catalog = fs.readFileSync(catalogPath, 'utf8');
 const ids = [...catalog.matchAll(/\{ id: "([a-z0-9_]+)", label:/g)].map((m) => m[1]);
-const rows = ids.map((id) => {
-  const full = path.join(tickerDir, `ticker_${id}.webp`);
-  if (!fs.existsSync(full)) return { id, full, missing: true, bytes: 0, width: 0, height: 0 };
+const missingIds = ids.filter(id => !wave61TickerFiles(id, tickerDir).complete);
+const rows = ids.flatMap(id => wave61TickerFiles(id, tickerDir).files.map(full => {
   const st = fs.statSync(full);
-  const size = webpSize(full);
-  return { id, full, missing: false, bytes: st.size, ...size };
-});
+  return { id: path.basename(full), full, missing: false, bytes: st.size, ...webpSize(full) };
+}));
 
-const missing = rows.filter((r) => r.missing);
+const missing = missingIds.map(id => ({ id }));
 const invalidSize = rows.filter((r) => !r.missing && (r.width !== expectedWidth || r.height !== expectedHeight));
 const oversize = rows.filter((r) => !r.missing && r.bytes > maxFileKb * 1024);
 const total = rows.reduce((sum, r) => sum + r.bytes, 0);
 const totalMb = total / 1024 / 1024;
 
-console.log(`Wave61 tickers: ${rows.length - missing.length}/${ids.length} présents`);
+console.log(`Wave61 tickers: ${ids.length - missing.length}/${ids.length} présents`);
 console.log(`Wave61 tickers locaux: ${totalMb.toFixed(2)} MB / ${maxTotalMb} MB max`);
 console.log(`Limite par ticker: ${maxFileKb} KB · format attendu ${expectedWidth}×${expectedHeight} WEBP`);
 
-for (const row of missing) console.error(`❌ ticker manquant: ${row.id}`);
+for (const row of missing) console.error(`❌ ticker générique ou paire FR/EN manquante: ${row.id}`);
 for (const row of invalidSize) console.error(`❌ dimensions ${row.width}×${row.height}: ${row.id}`);
 for (const row of oversize) console.error(`❌ ${(row.bytes / 1024).toFixed(0)} KB: ${row.id}`);
 if (totalMb > maxTotalMb) console.error(`❌ Budget global dépassé: ${totalMb.toFixed(2)} MB > ${maxTotalMb} MB`);

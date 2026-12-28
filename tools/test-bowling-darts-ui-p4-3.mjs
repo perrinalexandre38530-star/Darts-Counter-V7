@@ -10,7 +10,7 @@ for(const [component,original] of [["MssGamesHubCard","Games"],["StatsShellCard"
 for(const cls of ["msc-games-layout","mss-games-hub-p26","msc-home-layout","msc-stats-layout","msc-competitions-layout","mss-training-menu-responsive"]) assert(page.includes(cls),cls);
 for(const name of ["menu_games_fr","menu_favorites_fr","menu_all_games_fr","menu_training_fr","partie_rapide","arcade"]) assert(existsSync(new URL("../src/assets/tickers/ticker_"+name+".png",import.meta.url)),name);
 for(const section of ["favorites","all","entry","quick","arcade","academy","challenges"])assert.equal(precisionGamesSection(section),section);
-assert(page.includes('<GameModeEntryChoice title="TEN-PIN"'));
+assert(page.includes('<GameModeEntryChoice title={bowlingVariantName(variant).toUpperCase()}'));
 assert(page.includes('onQuick={()=>nav("quick")} onArcade={()=>nav("arcade")} onBack={()=>nav(origin)}'));
 assert(page.includes('precisionReturn:section==='));
 assert(read("src/App.tsx").includes('returnSection={routeParams?.precisionReturn}'));

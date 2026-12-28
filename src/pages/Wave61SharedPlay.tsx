@@ -258,15 +258,44 @@ function familyRules(spec: any, preset: any) {
 function Align4Board({ state, accent }: any) {
   const board = state?.special?.board;
   if (!Array.isArray(board)) return null;
+  const connectLength = Number(state?.config?.modeOptions?.connectLength || 4);
+  const bullColumn = Number(state?.config?.modeOptions?.bullColumn || 7);
+  const moves = state?.special?.align4Moves || [];
+  const last = moves[moves.length - 1];
+  const active = state?.players?.[state?.activePlayerIndex];
+  const token = state?.config?.participantMode === "teams" ? String(state?.config?.teamByPlayer?.[active?.id] || "A") : active?.id;
+  const streak = (grid: any[][], who: any) => {
+    if (!who) return 0;
+    let best = 0;
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) {
+      if (grid[r]?.[c] !== who) continue;
+      for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+        let n = 1;
+        while (grid[r+n*dr]?.[c+n*dc] === who) n++;
+        best = Math.max(best, n);
+      }
+    }
+    return best;
+  };
+  const winningCols = [0,1,2,3,4,5,6].filter(c => {
+    const grid = board.map((row: any[]) => [...row]);
+    for (let r = 5; r >= 0; r--) if (!grid[r][c]) {
+      grid[r][c] = token;
+      return streak(grid, token) >= connectLength;
+    }
+    return false;
+  }).map(c => c+1);
   const tokenColors: Record<string, string> = {};
   let idx = 0;
   for (const row of board) for (const token of row) if (token && !tokenColors[token]) tokenColors[token] = idx++ % 2 ? "#ff5e78" : accent;
   return <div style={{ ...panelStyle(accent + "55"), padding: 10 }}>
-    <div style={{ color: accent, fontSize: 10, fontWeight: 1100, marginBottom: 7 }}>ALIGN {state?.config?.modeOptions?.connectLength || 4} · GRILLE 7 × 6</div>
+    <div style={{ color: accent, fontSize: 10, fontWeight: 1100, marginBottom: 7 }}>ALIGN {connectLength} · PLATEAU EN DIRECT</div>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 4, maxWidth: 430, margin: "0 auto" }}>
       {board.flatMap((row: any[], r: number) => row.map((token: string | null, c: number) => <div key={`${r}-${c}`} style={{ aspectRatio: "1", borderRadius: 999, border: "1px solid rgba(255,255,255,.13)", background: token ? tokenColors[token] || accent : "rgba(255,255,255,.045)", boxShadow: token ? `0 0 12px ${tokenColors[token] || accent}66` : "inset 0 2px 8px rgba(0,0,0,.4)" }} />))}
     </div>
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 4, marginTop: 5, color: SOFT, fontSize: 8.5, textAlign: "center" }}>{[1,2,3,4,5,6,7].map((n)=><span key={n}>COL {n}</span>)}</div>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 4, marginTop: 5, color: SOFT, fontSize: 8.5, textAlign: "center" }}>{[1,2,3,4,5,6,7].map((n)=><span key={n}>{board[0]?.[n-1] ? "PLEIN" : n === bullColumn ? `BULL·${n}` : `COL ${n}`}</span>)}</div>
+    <div style={{marginTop:6,color:SOFT,fontSize:9}}>DERNIER COUP : {last ? `COL ${last.col} · LIGNE ${last.row}` : "—"} · Meilleure série : {streak(board, token)}/{connectLength}</div>
+    <div style={{color:accent,fontSize:9}}>MENACE ACTUELLE : {winningCols.length ? `victoire possible en COL ${winningCols.join(", ")}` : "aucune victoire immédiate"}</div>
   </div>;
 }
 
@@ -319,9 +348,10 @@ function FaceMysterePanel({ state, accent }: any) {
   const secret = Number(state?.special?.faceSecret || 0);
   return <div style={{ ...panelStyle(accent + "55"), padding: 10 }}>
     <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 7 }}>
-      <div style={{ color: accent, fontSize: 10, fontWeight: 1100 }}>FACE MYSTÈRE · SUSPECTS</div>
-      <div style={{ color: SOFT, fontSize: 9, fontWeight: 900 }}>{candidates.size} encore possible(s)</div>
+      <div style={{ color: accent, fontSize: 10, fontWeight: 1100 }}>FACE MYSTÈRE · ENQUÊTE EN DIRECT</div>
+      <div style={{ color: SOFT, fontSize: 9, fontWeight: 900 }}>PROGRESSION ENQUÊTE · {20-candidates.size}/20 éliminés</div>
     </div>
+    <div style={{color:SOFT,fontSize:9}}>MUR DES SUSPECTS</div>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(10,1fr)", gap: 4 }}>
       {Array.from({ length: 20 }, (_, i) => i + 1).map((n) => {
         const alive = candidates.has(n);
@@ -330,9 +360,13 @@ function FaceMysterePanel({ state, accent }: any) {
       })}
     </div>
     <div style={{ display: "grid", gap: 4, marginTop: 8 }}>
+      <b style={{color:accent,fontSize:9}}>DOSSIER D’INDICES</b>
       {clues.slice(-4).map((c: any, i: number) => <div key={`${c.key}-${i}`} style={{ color: "#dce1ec", fontSize: 9.5 }}>🔎 {c.label}</div>)}
-      {!clues.length ? <div style={{ color: SOFT, fontSize: 9.5 }}>Vise un suspect. Une erreur révélera un indice et réduira la liste.</div> : null}
+      {!clues.length ? <div style={{ color: SOFT, fontSize: 9.5 }}>RÉFLEXE ENQUÊTE : vise un suspect. Une erreur révélera un indice et réduira la liste.</div> : null}
     </div>
+    <div style={{color:SOFT,fontSize:9,marginTop:5}}>DERNIER SUSPECT : {candidates.size === 1 ? [...candidates][0] : "—"}</div>
+    <div style={{color:SOFT,fontSize:9}}>DERNIÈRES ACCUSATIONS : {(state?.special?.faceHistory || []).slice(-5).map((h:any)=>h.guess).join(" · ") || "—"}</div>
+    {state?.phase === "finished" && state?.winnerId ? <b style={{color:accent,fontSize:10}}>AFFAIRE RÉSOLUE · {secret}</b> : null}
   </div>;
 }
 
@@ -2342,7 +2376,7 @@ export default function Wave61SharedPlay(props: any) {
             const step=Math.min(10,Number(state.special?.greenRedStepByPlayer?.[id]||0));
             const bull=String(config?.modeOptions?.bullRule||"classic");
             const targetLabel=step>=10?(bull==="color_lock"?(color==="GREEN"?"BULL 25":"BULL 50"):"BULL"):`D/T ${path[step]}`;
-            return <><div style={{...panelStyle(tone+"55"),padding:12,textAlign:"center",display:"grid",justifyItems:"center",gap:8}}><div style={{color:tone,fontSize:9,fontWeight:1100,letterSpacing:.8}}>PISTE ACTUELLE · {color}</div><div style={{color:"#fff",fontSize:24,fontWeight:1200,lineHeight:1}}>{targetLabel}</div><GreenRedTargetBoard color={color as any} step={step} bullRule={bull} size={168} label={targetLabel} /><div style={{color:SOFT,fontSize:9.5}}>Étape {step+1}/11 · Score {Number(state.scores?.[id]||0)}</div></div><div style={{...panelStyle("rgba(255,255,255,.10)"),padding:11,color:"#dce2ed",fontSize:10.5,lineHeight:1.55}}>La cible est volontairement grisée pour mieux lire l'objectif du joueur. Seules les couronnes DOUBLE et TRIPLE de la valeur courante restent colorées et entourées. Le numéro actif reprend la couleur du joueur. À l'étape finale : {bull==="color_lock"?"BULL DE COULEUR — Vert = BULL 25, Rouge = BULL 50.":bull==="color_bonus"?"BULL BONUS — BULL 25 et BULL 50 sont valables ; celui de ta couleur reçoit le bonus configuré.":"CLASSIQUE — BULL 25 et BULL 50 sont valables."}</div></>;
+            return <><div style={{...panelStyle(tone+"55"),padding:12,textAlign:"center",display:"grid",justifyItems:"center",gap:8}}><div style={{color:tone,fontSize:9,fontWeight:1100,letterSpacing:.8}}>PISTE ACTUELLE · {String(config?.modeOptions?.matchFormat || "duel") === "teams" ? (color === "GREEN" ? "TEAM VERTE" : "TEAM ROUGE") : color}</div><div style={{color:"#fff",fontSize:24,fontWeight:1200,lineHeight:1}}>{targetLabel}</div><GreenRedTargetBoard color={color as any} step={step} bullRule={bull} size={168} label={targetLabel} /><div style={{color:SOFT,fontSize:9.5}}>Étape {step+1}/11 · Score {Number(state.scores?.[id]||0)}</div></div><div style={{...panelStyle("rgba(255,255,255,.10)"),padding:11,color:"#dce2ed",fontSize:10.5,lineHeight:1.55}}>La cible est volontairement grisée pour mieux lire l'objectif du joueur. Seules les couronnes DOUBLE et TRIPLE de la valeur courante restent colorées et entourées. Le numéro actif reprend la couleur du joueur. À l'étape finale : {bull==="color_lock"?"BULL DE COULEUR — Vert = BULL 25, Rouge = BULL 50.":bull==="color_bonus"?"BULL BONUS — BULL 25 et BULL 50 sont valables ; celui de ta couleur reçoit le bonus configuré.":"CLASSIQUE — BULL 25 et BULL 50 sont valables."}</div></>;
           })()}
         </div> : null}
 

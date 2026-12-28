@@ -90,7 +90,20 @@ public class MatchBridgePlugin extends Plugin {
                     if (!task.isSuccessful() || task.getResult() == null) { call.reject("Reconnaissance locale impossible."); return; }
                     String text = task.getResult().getText();
                     JSObject out = new JSObject(); out.put("cancelled", false);
-                    out.put("text", text.substring(0, Math.min(12000, text.length()))); call.resolve(out);
+                    out.put("text", text.substring(0, Math.min(12000, text.length())));
+                    JSONArray lines = new JSONArray();
+                    // Local coordinates let history OCR reconstruct the visual rows rather than column order.
+                    for (com.google.mlkit.vision.text.Text.TextBlock block : task.getResult().getTextBlocks()) {
+                        for (com.google.mlkit.vision.text.Text.Line line : block.getLines()) {
+                            if (lines.length() >= 1000) break;
+                            android.graphics.Rect r = line.getBoundingBox();
+                            if (r == null || line.getText().length() > 1000) continue;
+                            JSObject item = new JSObject();
+                            item.put("text",line.getText());item.put("left",r.left);item.put("top",r.top);item.put("right",r.right);item.put("bottom",r.bottom);
+                            lines.put(item);
+                        }
+                    }
+                    out.put("lines",lines);call.resolve(out);
                 } finally { engine.close(); image.recycle(); busy.set(false); }
             });
         } catch (Exception | OutOfMemoryError e) {

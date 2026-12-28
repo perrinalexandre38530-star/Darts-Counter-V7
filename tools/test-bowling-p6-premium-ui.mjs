@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
 import {readFileSync,existsSync} from "node:fs";
-registerHooks({resolve(s,c,next){if(/^\.\/bowling(Engine|Teams)$/.test(s)&&c.parentURL?.includes("/engine/bowling/"))return next(s+".ts",c);if(s==="../../lib/x01v3/x01PlayerColors"&&c.parentURL?.includes("/pages/bowling/"))return next(s+".ts",c);return next(s,c);}});
+registerHooks({resolve(s,c,next){if(/^\.\/bowling(Engine|Teams)$/.test(s)&&c.parentURL?.includes("/engine/bowling/"))return next(s+".ts",c);if((s==="../../engine/bowling/bowlingEngine"||s==="../../lib/x01v3/x01PlayerColors")&&c.parentURL?.includes("/pages/bowling/"))return next(s+".ts",c);return next(s,c);}});
 const {getBowlingMatchView,playBowlingRoll,undoBowlingRoll}=await import("../src/engine/bowling/bowlingEngine.ts");
 const {createBowlingSession,bowlingTeamScores}=await import("../src/engine/bowling/bowlingTeams.ts");
 const {tenpinStats}=await import("../src/engine/bowling/bowlingHistory.ts");

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 const engine = fs.readFileSync(new URL("../src/lib/gameEngines/wave61Engine.ts", import.meta.url), "utf8");
-const panel = fs.readFileSync(new URL("../src/pages/wave61/Wave61SharedPlay.tsx", import.meta.url), "utf8");
+const panel = fs.readFileSync(new URL("../src/pages/Wave61SharedPlay.tsx", import.meta.url), "utf8");
 const config = fs.readFileSync(new URL("../src/pages/wave61/modes/face_mystereConfig.tsx", import.meta.url), "utf8");
 const play = fs.readFileSync(new URL("../src/pages/wave61/modes/face_mysterePlay.tsx", import.meta.url), "utf8");
 for (const needle of ["function processFaceMystere", "faceSecret", "faceCandidates", "faceClues", "faceHistory", "cluesPerMiss"]) if (!engine.includes(needle)) throw new Error(`V82 face mystere: contrat moteur absent: ${needle}`);

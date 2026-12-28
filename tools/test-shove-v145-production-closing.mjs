@@ -32,6 +32,7 @@ const engine = moduleAt('src/lib/gameEngines/wave61Engine.ts',{
   './shoveAPennyTargets':targets,
   './shoveBotAccuracy':bot,
   './shoveAPennyRanking':ranking,
+  './mexicainMariachi':moduleAt('src/lib/gameEngines/mexicainMariachi.ts'),
 });
 const players = [{id:'p1',name:'Alpha'},{id:'p2',name:'Bravo'},{id:'p3',name:'Charlie'}];
 const start = (opts={}, count=2, rounds=6)=>engine.createWave61State(players.slice(0,count),'shove_a_penny',{rounds,randomOrder:false,modeOptions:{ruleSet:'traditional',marksPerBox:3,overflowRule:1,endMode:'fixed_rounds',...opts}});

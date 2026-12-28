@@ -1,3 +1,4 @@
+import { wave61TickerFiles } from './wave61-ticker-files.mjs';
 import fs from 'node:fs';
 
 function read(file) { return fs.readFileSync(file, 'utf8'); }
@@ -32,7 +33,7 @@ for (const [id, keys] of Object.entries(cases)) {
 }
 
 for (const id of ['poseidon','cosmo_knights','draco_spheres']) {
-  assert(fs.existsSync(`src/assets/tickers/ticker_${id}.webp`), `${id}: ticker manquant`);
+  assert(wave61TickerFiles(id).complete, `${id}: ticker manquant`);
 }
 
 for (const token of ['burstThreshold','energyThreshold','favorThreshold','alertGain','attackThreshold','conquestVictoryGoal']) {
