@@ -42,7 +42,7 @@ export function TenpinPages({pages,labels}:{pages:React.ReactNode[];labels?:stri
   const {lang}=useLang();
   return <div className="tenpin-pages"><X01PagedContent fr={String(lang).startsWith("fr")} pages={pages} labels={labels}/></div>;
 }
-export function TenpinFullModal({title,onClose,children}:{title:string;onClose:()=>void;children:React.ReactNode}){
+export function TenpinFullModal({title,onClose,children,logoSrc=logo}:{title:string;onClose:()=>void;children:React.ReactNode;logoSrc?:string}){
   const {theme}=useTheme(),{lang}=useLang(),fr=String(lang).startsWith("fr");
   const dialog=React.useRef<HTMLDivElement>(null),close=React.useRef<HTMLButtonElement>(null);
   const titleId=React.useId();
@@ -60,7 +60,7 @@ export function TenpinFullModal({title,onClose,children}:{title:string;onClose:(
     return()=>document.removeEventListener("keydown",key,true);
   },[onClose]);
   return createPortal(<div ref={dialog} className="tenpin-full-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} style={{"--tenpin-accent":theme.primary} as React.CSSProperties}>
-    <img className="tenpin-modal-watermark" src={logo} alt="" aria-hidden="true"/>
+    <img className="tenpin-modal-watermark" src={logoSrc} alt="" aria-hidden="true"/>
     <header className="tenpin-modal-header"><h2 id={titleId}>{title}</h2><button ref={close} type="button" onClick={onClose} aria-label={fr?"Fermer":"Close"}><TenpinIcon name="close" size={26}/></button></header>
     <div className="tenpin-full-body">{children}</div>
   </div>,document.body);

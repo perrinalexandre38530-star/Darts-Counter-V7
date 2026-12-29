@@ -1,3 +1,4 @@
+import {isAxeRecord} from "../engine/axe/axeEngine";
 import { isTenpinRecord } from "../engine/bowling/bowlingHistory";
 import { X01ProfileAchievementPanel } from "../components/X01AchievementCards";
 import {BridgeCombinedStats} from "../components/matchConnect/BridgeCombinedStats";
@@ -1698,6 +1699,7 @@ function getGameMode(rec: any): string {
 }
 
 function classifyRecordMode(rec: SavedMatch): string {
+  if(isAxeRecord(rec))return "axe_throwing_local";
   if(isTenpinRecord(rec))return "bowling_tenpin";
   // Un moteur partagé n'implique pas une même famille statistique.
   // Priorité au variantId explicite de History V4 avant les libellés libres.
@@ -1833,6 +1835,7 @@ function classifyRecordMode(rec: SavedMatch): string {
 function recordMatchesEffectiveSport(rec: any, sportName: string): boolean {
   const sp = lc(sportName);
   if (!sp) return true;
+  if(isAxeRecord(rec))return sp==="axethrowing";
   if(isTenpinRecord(rec))return sp==="bowling";
   if(sp==="bowling")return false;
 
@@ -1886,6 +1889,8 @@ function recordMatchesEffectiveSport(rec: any, sportName: string): boolean {
 function normalizedMatchMatchesEffectiveSport(m: any, sportName: string): boolean {
   const sp = lc(sportName);
   if (!sp) return true;
+  if(isAxeRecord(m)||isAxeRecord(m?.raw))return sp==="axethrowing";
+  if(sp==="axethrowing")return false;
   if(isTenpinRecord(m)||isTenpinRecord(m?.raw)||m?.mode==="bowling_tenpin")return sp==="bowling";
   if(sp==="bowling")return false;
 

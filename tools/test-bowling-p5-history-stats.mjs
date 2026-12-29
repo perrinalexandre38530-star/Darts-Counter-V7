@@ -33,7 +33,7 @@ const manyRecord=tenpinRecord(many,true);assert.equal(many.session.match.events.
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 assert(read("src/pages/bowling/BowlingTenpinPlay.tsx").includes("<GameplayLayout"));
 assert(read("src/pages/bowling/bowlingPersistence.ts").includes("History.upsertInProgressCheckpoint"));
-assert(read("src/lib/history.ts").includes('if(incoming.kind==="bowling_tenpin")'));
+assert(read("src/lib/history.ts").includes('if(incoming.kind==="bowling_tenpin"||incoming.kind==="axe_throwing_local")'));
 assert(read("src/pages/HistoryPage.tsx").includes('go("bowling_tenpin_play"'));
 assert(read("src/App.tsx").includes('case "bowling_tenpin_detail"'));
 console.log("PASS: independent saves, checkpoint/undo/replay, finish, 300/80, compact backup round-trip, 12-player 252-roll match, team ties, dedicated stats and Darts separation, route contracts.");

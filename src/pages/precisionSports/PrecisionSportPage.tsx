@@ -1,3 +1,6 @@
+import {readAxeRows} from "../axe/axePersistence";
+import PrecisionCompetitions from "./PrecisionCompetitions";
+import { AxeConfig } from "../axe/AxeLocal";
 import { MssFavoriteCard } from "../../components/menus/MssFavoriteCard";
 import { MssTrainingMenuCard } from "../../components/menus/MssTrainingMenuCard";
 import React from "react";
@@ -23,6 +26,8 @@ import aEn from "../../assets/tickers/ticker_axethrowing_sport_en.webp";
 import BowlingQuick from "../bowling/BowlingQuick";
 import { History } from "../../lib/history";
 import { getStorageUser } from "../../lib/storage";
+import { bowlingHomeKpis } from "../bowling/bowlingStatsCenterData";
+import { readBowlingStatsMatches } from "../bowling/bowlingStatsRead";
 import { bowlingMenuData,bowlingVariantFavorites } from "../bowling/bowlingMenuData";
 import "./precisionSport.css";
 
@@ -38,10 +43,10 @@ function asset(name:string) {
 const TINT_CLASSIC={border:"rgba(255,215,120,0.45)",bg:"linear-gradient(180deg,rgba(255,215,120,0.16),rgba(255,255,255,0.05))",title:"#FFD88A",glow:"rgba(255,215,120,0.24)"};
 const TINT_CHALLENGE={border:"rgba(120,200,255,0.45)",bg:"linear-gradient(180deg,rgba(120,200,255,0.16),rgba(255,255,255,0.05))",title:"#9FD7FF",glow:"rgba(120,200,255,0.24)"};
 const TINT_TRAINING={border:"rgba(255,170,90,0.45)",bg:"linear-gradient(180deg,rgba(255,170,90,0.16),rgba(255,255,255,0.05))",title:"#FFBE7A",glow:"rgba(255,170,90,0.24)"};
-type Props={sport:PrecisionSportId;section:PrecisionSection;returnSection?:unknown;variant?:unknown;store?:Store;go:(route:any,params?:any)=>void};
+type Props={competitionId?:string;sport:PrecisionSportId;section:PrecisionSection;returnSection?:unknown;variant?:unknown;store?:Store;go:(route:any,params?:any)=>void};
 type Notice={title:string;body:string};
 
-export default function PrecisionSportPage({sport,section,returnSection,variant:variantParam,store,go}:Props){
+export default function PrecisionSportPage({sport,section,returnSection,variant:variantParam,store,go,competitionId}:Props){
   const {lang}=useLang(), {theme}=useTheme();
   const t=(fr:string,en:string,es:string=en)=>pickLegacyLocalizedText(lang,fr,en,es);
   const french=String(lang).startsWith("fr");
@@ -52,14 +57,26 @@ export default function PrecisionSportPage({sport,section,returnSection,variant:
   const [notice,setNotice]=React.useState<Notice|null>(null);
   const [competitionView,setCompetitionView]=React.useState<"menu"|"create"|"resume"|"consult">("menu");
   React.useEffect(()=>{setNotice(null);setCompetitionView("menu");},[sport,section]);
+  const [competitionKind,setCompetitionKind]=React.useState<"league"|"knockout"|null>(null);
   const activeProfile=store?.profiles?.find(p=>p.id===store?.activeProfileId)??store?.profiles?.[0]??null;
   const storageScope=getStorageUser();
   const [variantFavorites,setVariantFavorites]=React.useState<ReturnType<typeof bowlingVariantFavorites>>([]);
+  const [homeKpiRead,setHomeKpiRead]=React.useState<{scope:typeof storageScope;profileId:string|undefined;value:ReturnType<typeof bowlingHomeKpis>}|null>(null);
+  const homeKpis=homeKpiRead?.scope===storageScope&&homeKpiRead?.profileId===activeProfile?.id?homeKpiRead?.value:null;
+  const [axeKpis,setAxeKpis]=React.useState<{games:number;wins:number;high:number|null;avg:number|null;played:boolean}|null>(null);
   const [bowlingData,setBowlingData]=React.useState<ReturnType<typeof bowlingMenuData>|null>(null);
   React.useEffect(()=>{
-    let alive=true; setBowlingData(null);setVariantFavorites([]);
+    let alive=true; setAxeKpis(null); setBowlingData(null);setHomeKpiRead(null);setVariantFavorites([]);
     if(sport==="bowling" && (section==="home"||section==="favorites"))
-      void History.list().then(rows=>{if(alive&&getStorageUser()===storageScope){setBowlingData(bowlingMenuData(rows,activeProfile?.id));setVariantFavorites(bowlingVariantFavorites(rows,activeProfile?.id));}}).catch(()=>{});
+      void History.list().then(async rows=>{if(alive&&getStorageUser()===storageScope){setBowlingData(bowlingMenuData(rows,activeProfile?.id));setVariantFavorites(bowlingVariantFavorites(rows,activeProfile?.id));if(section==="home"){const matches=await readBowlingStatsMatches(rows,storageScope,()=>alive);if(alive&&getStorageUser()===storageScope)setHomeKpiRead({scope:storageScope,profileId:activeProfile?.id,value:bowlingHomeKpis(matches,activeProfile?.id)});}}}).catch(()=>{});
+    if(sport==="axethrowing"&&(section==="home"||section==="favorites"))void readAxeRows(storageScope).then(rows=>{
+      if(!alive||getStorageUser()!==storageScope)return;
+      const finished=rows.filter(r=>r.status==="finished");
+      const player=activeProfile?.id;
+      const mine=finished.filter(r=>r.summary?.axeStats?.some((p:any)=>p.id===player));
+      const scores=mine.filter(r=>r.summary?.rounds===10&&!r.summary?.bonus).flatMap(r=>(r.summary?.axeStats??[]).filter((p:any)=>p.id===player).map((p:any)=>Number(p.score))).filter(Number.isFinite);
+      setAxeKpis({games:mine.length,wins:mine.filter(r=>(r.summary?.winnerIds??[]).includes(player)&&(r.summary?.axeStats?.length??0)>1).length,high:scores.length?Math.max(...scores):null,avg:scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:null,played:mine.length>0});
+    }).catch(()=>{});
     return()=>{alive=false};
   },[sport,section,activeProfile?.id,storageScope]);
   const pending=t("Ce module Bowling / Axe Throwing n’est pas encore disponible.","This Bowling / Axe Throwing module is not available yet.","Este módulo aún no está disponible.");
@@ -82,16 +99,16 @@ export default function PrecisionSportPage({sport,section,returnSection,variant:
   const allGames=()=>hubCard(labels.all,ticker("all_games"),TINT_CHALLENGE,t("Parcours toutes les variantes de "+title+".","Browse all "+title+" variants."),()=>nav("all"));
   const training=()=>hubCard(labels.training,ticker("training"),TINT_TRAINING,t("Accède aux outils d’entraînement.","Open practice tools."),()=>nav("training"));
   const ready=sport==="bowling";
-  const openMode=()=>ready?nav("entry","classic"):unavailable("WATL / IATF");
+  const openMode=()=>nav("entry","classic");
   const feature=()=> <div className="msc-games-quick-launch" style={{display:"flex",justifyContent:"center"}}><button className="msc-games-quick-launch-card" aria-label={ready?"Ten-pin":title} type="button" onClick={openMode} style={{width:"100%",maxWidth:800,aspectRatio:ready?"1200 / 230":"800 / 230",position:"relative",overflow:"hidden",borderRadius:18,border:"1px solid rgba(120,255,180,.45)",background:"linear-gradient(180deg,rgba(120,255,180,.10),rgba(0,0,0,.18))",boxShadow:"0 12px 26px rgba(0,0,0,.55)",padding:0,cursor:"pointer"}}><img src={modeTicker} alt={title} style={{width:"100%",height:"100%",objectFit:"contain",display:"block"}}/></button></div>;
   // Same list-card geometry, color and watermark as DARTS Games, but no DARTS registry/difficulty data.
   function modeCard(mode:string){
     const gameVariant:BowlingVariant=mode==="No Tap 9"?"no-tap-9":mode==="No Tap 8"?"no-tap-8":mode==="Baker"?"baker":mode==="Handicap"?"handicap":"classic";
-    const playable=ready;
-    const body=playable?bowlingRulesText(gameVariant,french):pending;
+    const playable=ready||mode==="Classic";
+    const body=!ready?t("Règles locales · zones 0 à 6, bonus optionnel.","Local rules · zones 0–6, optional bonus."):playable?bowlingRulesText(gameVariant,french):pending;
     return <div key={mode} className="mss-precision-mode-card" style={{position:"relative",width:"100%",padding:14,paddingRight:64,textAlign:"left",borderRadius:16,border:`1px solid ${theme.borderSoft}`,background:theme.card,cursor:"pointer",opacity:playable?1:.55,boxShadow:playable?"0 10px 24px rgba(0,0,0,.55)":"none",overflow:"hidden"}}>
-      {playable&&<div aria-hidden className="mss-precision-mode-watermark"><img src={variantTicker(gameVariant,french)} alt=""/></div>}
-      <button type="button" onClick={()=>playable?nav("entry",gameVariant):unavailable(mode)} className="mss-precision-mode-action"><strong style={{color:playable?accent:theme.textSoft,textShadow:playable?`0 0 12px ${accent}55`:undefined}}>{mode}</strong><span style={{color:theme.textSoft}}>{playable?(gameVariant==="classic"?t("Bowling classique · 10 frames","Classic bowling · 10 frames"):gameVariant==="baker"?t("Équipes · rotation par frame","Teams · frame rotation"):gameVariant==="handicap"?t("Score compensé · 10 frames","Adjusted score · 10 frames"):t("Strike accordé · rack complet","Awarded strike · full rack")):soon}</span></button>
+      {playable&&<div aria-hidden className="mss-precision-mode-watermark"><img src={(ready?variantTicker(gameVariant,french):modeTicker)} alt=""/></div>}
+      <button type="button" onClick={()=>playable?nav("entry",gameVariant):unavailable(mode)} className="mss-precision-mode-action"><strong style={{color:playable?accent:theme.textSoft,textShadow:playable?`0 0 12px ${accent}55`:undefined}}>{mode==="Classic"?t("CLASSIQUE","CLASSIC"):mode}</strong><span style={{color:theme.textSoft}}>{playable?(!ready?t("Lancers à la cible · règles locales","Target throws · local rules"):gameVariant==="classic"?t("Bowling classique · 10 frames","Classic bowling · 10 frames"):gameVariant==="baker"?t("Équipes · rotation par frame","Teams · frame rotation"):gameVariant==="handicap"?t("Score compensé · 10 frames","Adjusted score · 10 frames"):t("Strike accordé · rack complet","Awarded strike · full rack")):soon}</span></button>
       <span className="mss-precision-mode-info"><InfoDot title={mode} disableAwenaTakeover content={<p>{body}</p>}/></span>
     </div>;
   }
@@ -106,16 +123,19 @@ export default function PrecisionSportPage({sport,section,returnSection,variant:
   const stat=(name:string,subtitle:string,action?:()=>void)=> <StatsShellCard theme={theme} title={name} subtitle={subtitle} onClick={action??(()=>unavailable(name))} onInfo={()=>unavailable(name)}/>;
   const competition=(tag:string,description:string,tone:"gold"|"blue"|"green"|"pink",watermark:string,onClick:()=>void)=><CompetitionCard tag={tag} title={description} tone={tone} watermark={competitionAssets[`../../assets/ui/competition_${watermark}_watermark.png`]} onClick={onClick} info={<p>{pending}</p>}/>;
 
+  if(section==="competitions"&&(competitionKind||competitionId))return <PrecisionCompetitions sport={sport} store={store} go={go} view={competitionView==="menu"?"resume":competitionView} kind={competitionKind??"league"} initialId={competitionId} onBack={()=>{if(competitionId)go("tournaments",{precisionSport:sport});else setCompetitionKind(null);}}/>;
   let content:React.ReactNode;
   if(sport === "bowling" && (section === "quick" || section === "arcade"))
     return <BowlingQuick key={variant} variant={variant} store={store} french={french} arcade={section==="arcade"} onBack={()=>nav("entry")} onStart={id=>go("bowling_tenpin_play",{precisionSport:"bowling",resumeId:id})}/>;
+  if(sport==="axethrowing"&&(section==="quick"||section==="arcade"))return <AxeConfig store={store} go={go} onBack={()=>nav("entry")}/>;
+  if(section==="entry"&&!ready)return <GameModeEntryChoice title={t("CLASSIQUE","CLASSIC")} modeTickerSrc={modeTicker} hideDifficulty onQuick={()=>nav("quick")} onArcade={()=>nav("arcade")} onBack={()=>nav(origin)}/>;
   if(section==="entry"&&ready)return <GameModeEntryChoice title={bowlingVariantName(variant).toUpperCase()} modeTickerSrc={modeTicker} hideDifficulty onQuick={()=>nav("quick")} onArcade={()=>nav("arcade")} onBack={()=>nav(origin)}/>;
   if(section==="home"){
     content=<div className="msc-home-page" style={{background:theme.pageBackground||theme.bg,color:theme.text,padding:"16px 12px 84px",boxSizing:"border-box"}}>
       <div className="msc-landscape-page-shell msc-home-layout">
         <div className="msc-landscape-header msc-home-header"><SportHomeWelcomeHeader sport={sport} title={title+" SCORING"} welcome={t("Bienvenue","Welcome","Bienvenido")} accent={accent} borderSoft={theme.borderSoft}/></div>
         <section className="msc-landscape-primary msc-home-primary"><div className="msc-home-ad msc-home-ad--top"><InlineAdBanner placement="home" slotKey={`home-${sport}-top`} compact offset={0}/></div>
-          {activeProfile&&<div className="msc-home-profile-slot"><ActiveProfileCard profile={activeProfile} hideStarRing hideStatus suppressDefaultStatsSlides stats={{}} globalTitle={labels.stats} globalKpis={[{label:t("Parties","Games"),value:bowlingData?.games??"—"},{label:t("Records","Records"),value:bowlingData?.high??"—"}]}/></div>}
+          {activeProfile&&<div className="msc-home-profile-slot"><ActiveProfileCard profile={activeProfile} hideStarRing hideStatus suppressDefaultStatsSlides stats={{}} globalTitle={labels.stats} globalKpis={sport==="bowling"?[{label:t("Parties","Games"),value:homeKpis?.games??"—"},{label:t("Victoires","Wins"),value:homeKpis?.wins??"—"},{label:t("Record classique","Classic high"),value:homeKpis?.high??"—"},{label:t("Moy. classique","Classic avg"),value:homeKpis?.average?.toFixed(1)??"—"}]:[{label:t("Parties","Games"),value:axeKpis?.games??"—"},{label:t("Victoires","Wins"),value:axeKpis?.wins??"—"},{label:t("Record 10 lancers","10-throw best"),value:axeKpis?.high??"—"},{label:t("Moy. 10 lancers","10-throw avg"),value:axeKpis?.avg?.toFixed(1)??"—"}]}/></div>}
           {activeProfile&&<div className="msc-home-ad msc-home-ad--secondary"><InlineAdBanner placement="home_secondary" slotKey={`home-${sport}-player`} compact offset={2}/></div>}
         </section>
         <aside className="msc-landscape-secondary msc-home-secondary mss-precision-reference-stack">{hubCard(labels.games,ticker("games"),TINT_CHALLENGE,t("Choisis un jeu.","Choose a game."),()=>nav("games"))}{training()}{hubCard(labels.stats,menuAssets["../../assets/tickers/ticker_statistics_center_universal.webp"],TINT_CLASSIC,t("Tes performances et ton historique.","Your performance and history."),()=>nav("stats"))}</aside>
@@ -138,9 +158,9 @@ export default function PrecisionSportPage({sport,section,returnSection,variant:
     const isFav=section==="favorites";
     content=<div className="msc-landscape-page-shell msc-games-layout mss-precision-reference" style={{background:theme.pageBackground||theme.bg,color:theme.text}}>
       {heading(isFav?labels.favorites:labels.all,ticker(isFav?"favorites":"all_games"),()=>nav("games"))}
-      <section className="msc-landscape-primary msc-games-primary mss-precision-reference-stack">{ad("games",section+"-under-header")}{ready&&<div className="msc-games-primary-quick">{feature()}</div>}{isFav&&ready&&hubCard(t("REPRENDRE","RESUME"),undefined,TINT_CLASSIC,t("Reprendre une partie enregistrée.","Resume a saved game."),()=>go("bowling_tenpin_history",{precisionSport:"bowling",initialFilter:"running",returnSection:"favorites"}))}</section>
+      <section className="msc-landscape-primary msc-games-primary mss-precision-reference-stack">{ad("games",section+"-under-header")}{ready&&<div className="msc-games-primary-quick">{feature()}</div>}{isFav&&!ready&&hubCard(t("REPRENDRE","RESUME"),undefined,TINT_CLASSIC,t("Reprendre une partie enregistrée.","Resume a saved game."),()=>go("axe_local_history",{precisionSport:sport}))}{isFav&&ready&&hubCard(t("REPRENDRE","RESUME"),undefined,TINT_CLASSIC,t("Reprendre une partie enregistrée.","Resume a saved game."),()=>go("bowling_tenpin_history",{precisionSport:"bowling",initialFilter:"running",returnSection:"favorites"}))}</section>
       <aside className="msc-landscape-secondary msc-games-secondary mss-precision-reference-stack">
-        {isFav?<>{[[t("FAVORI — CLASSIQUES","FAVORITE — CLASSICS"),TINT_CLASSIC],[t("FAVORI — TRAINING","FAVORITE — TRAINING"),TINT_TRAINING],[t("FAVORI — VARIANTES","FAVORITE — VARIANTS"),{border:"rgba(160,120,255,0.45)",bg:"linear-gradient(180deg,rgba(160,120,255,0.16),rgba(255,255,255,0.05))",title:"#C7A7FF",glow:"rgba(160,120,255,0.24)"}],[t("FAVORI — DÉFIS","FAVORITE — CHALLENGES"),TINT_CHALLENGE],[t("FAVORI — FUN","FAVORITE — FUN"),{border:"rgba(255,120,200,0.48)",bg:"linear-gradient(180deg,rgba(255,120,200,0.16),rgba(255,255,255,0.05))",title:"#FF9FDC",glow:"rgba(255,120,200,0.26)"}]].map(([label,tint])=>{const favorite=label===t("FAVORI — CLASSIQUES","FAVORITE — CLASSICS")?variantFavorites.find(([v])=>v==="classic"):label===t("FAVORI — VARIANTES","FAVORITE — VARIANTS")?variantFavorites.find(([v])=>v!=="classic"):undefined;return <MssFavoriteCard key={String(label)} title={String(label)} label={ready&&!!favorite?bowlingVariantName(favorite![0]).toUpperCase():t("AUCUN","NONE")} tint={tint as typeof TINT_CLASSIC} visuallyDisabled={!(ready&&!!favorite)} onClick={()=>ready&&!!favorite?nav("entry",favorite![0]):unavailable(String(label))}/>})}{allGames()}</>:<><div className="mss-precision-group-label" style={{borderColor:theme.borderSoft,color:theme.textSoft}}>{t("CLASSIQUES","CLASSICS","CLÁSICOS")}</div>{cfg.modes.map(modeCard)}</>}
+        {isFav&&!ready?<>{axeKpis?.played&&modeCard("Classic")}{allGames()}</>:isFav?<>{[[t("FAVORI — CLASSIQUES","FAVORITE — CLASSICS"),TINT_CLASSIC],[t("FAVORI — TRAINING","FAVORITE — TRAINING"),TINT_TRAINING],[t("FAVORI — VARIANTES","FAVORITE — VARIANTS"),{border:"rgba(160,120,255,0.45)",bg:"linear-gradient(180deg,rgba(160,120,255,0.16),rgba(255,255,255,0.05))",title:"#C7A7FF",glow:"rgba(160,120,255,0.24)"}],[t("FAVORI — DÉFIS","FAVORITE — CHALLENGES"),TINT_CHALLENGE],[t("FAVORI — FUN","FAVORITE — FUN"),{border:"rgba(255,120,200,0.48)",bg:"linear-gradient(180deg,rgba(255,120,200,0.16),rgba(255,255,255,0.05))",title:"#FF9FDC",glow:"rgba(255,120,200,0.26)"}]].map(([label,tint])=>{const favorite=label===t("FAVORI — CLASSIQUES","FAVORITE — CLASSICS")?variantFavorites.find(([v])=>v==="classic"):label===t("FAVORI — VARIANTES","FAVORITE — VARIANTS")?variantFavorites.find(([v])=>v!=="classic"):undefined;return <MssFavoriteCard key={String(label)} title={String(label)} label={ready&&!!favorite?bowlingVariantName(favorite![0]).toUpperCase():t("AUCUN","NONE")} tint={tint as typeof TINT_CLASSIC} visuallyDisabled={!(ready&&!!favorite)} onClick={()=>ready&&!!favorite?nav("entry",favorite![0]):unavailable(String(label))}/>})}{allGames()}</>:<><div className="mss-precision-group-label" style={{borderColor:theme.borderSoft,color:theme.textSoft}}>{t("CLASSIQUES","CLASSICS","CLÁSICOS")}</div>{cfg.modes.map(modeCard)}</>}
       </aside>
     </div>;
   } else if(section==="training"||section==="academy"||section==="challenges"){
@@ -158,15 +178,15 @@ export default function PrecisionSportPage({sport,section,returnSection,variant:
       <StatsShellStyles theme={theme}/>{heading(labels.stats,menuAssets["../../assets/tickers/ticker_statistics_center_universal.webp"],()=>nav("games"),"msc-stats-header")}
       <section className="msc-landscape-primary msc-stats-primary mss-precision-reference-stack">{ad("stats","stats-under-header")}
         <div className="stats-shell-list msc-stats-primary-list mss-precision-reference-stack">
-          <div className="stats-shell-card" style={{borderRadius:16,border:`1px solid ${theme.borderSoft}`,background:theme.card,padding:14,display:"flex",alignItems:"center",gap:10}}><ProfileAvatar profile={activeProfile} size={44} showStars={false} showDartOverlay={false}/><button type="button" onClick={()=>ready?go("bowling_tenpin_stats",{precisionSport:"bowling",playerId:activeProfile?.id}):unavailable(labels.stats)} style={{background:"none",border:0,color:accent,fontWeight:900,textAlign:"left"}}>{t("STATS","STATS")} {activeProfile?.name??title}</button></div>
-          {stat(t("PROFILS LOCAUX","LOCAL PROFILES"),t("Performances individuelles","Individual performance"),ready?()=>go("bowling_tenpin_stats",{precisionSport:"bowling"}):()=>go("profiles",{view:"locals",sport}))}
-          {stat(t("CLASSEMENTS","RANKINGS"),t("Classements par mode","Rankings by mode"),ready?()=>go("bowling_tenpin_stats",{precisionSport:"bowling",view:"ranking"}):undefined)}
+          <div className="stats-shell-card" style={{borderRadius:16,border:`1px solid ${theme.borderSoft}`,background:theme.card,padding:14,display:"flex",alignItems:"center",gap:10}}><ProfileAvatar profile={activeProfile} size={44} showStars={false} showDartOverlay={false}/><button type="button" onClick={()=>ready?go("bowling_tenpin_stats",{precisionSport:"bowling",playerId:activeProfile?.id}):go("axe_local_stats",{precisionSport:sport,playerId:activeProfile?.id})} style={{background:"none",border:0,color:accent,fontWeight:900,textAlign:"left"}}>{t("STATS","STATS")} {activeProfile?.name??title}</button></div>
+          {stat(t("PROFILS LOCAUX","LOCAL PROFILES"),t("Performances individuelles","Individual performance"),ready?()=>go("bowling_tenpin_stats",{precisionSport:"bowling"}):()=>go("axe_local_stats",{precisionSport:sport}))}
+          {stat(t("CLASSEMENTS","RANKINGS"),t("Classements par mode","Rankings by mode"),ready?()=>go("bowling_tenpin_stats",{precisionSport:"bowling",view:"ranking"}):()=>go("axe_local_stats",{precisionSport:sport}))}
         </div>
       </section>
       <aside className="stats-shell-list msc-landscape-secondary msc-stats-secondary mss-precision-reference-stack">
         {stat(labels.training,t("Statistiques des entraînements","Practice statistics"))}
         
-        {stat(t("HISTORIQUE","HISTORY"),t("Parties et reprise des parties en cours","Games and ongoing matches"),ready?()=>go("bowling_tenpin_history",{precisionSport:"bowling"}):undefined)}
+        {stat(t("HISTORIQUE","HISTORY"),t("Parties et reprise des parties en cours","Games and ongoing matches"),ready?()=>go("bowling_tenpin_history",{precisionSport:"bowling"}):()=>go("axe_local_history",{precisionSport:sport}))}
         {stat(t("SYNC & PARTAGE","SYNC & SHARE"),t("Synchronisation des statistiques","Statistics synchronization"))}
       </aside>
     </div>;
@@ -177,9 +197,9 @@ export default function PrecisionSportPage({sport,section,returnSection,variant:
     content=<div className="msc-competitions-page mss-precision-reference" style={{padding:18,paddingBottom:108,color:theme.text}}><div className={`msc-landscape-page-shell msc-competitions-layout msc-competitions-layout--${competitionView}`}>
       {heading(labels.competitions,asset("competitions"),back,"msc-competitions-header")}
       <section className="msc-landscape-primary msc-competitions-primary mss-precision-reference-stack">{ad("competitions",competitionView+"-under-header")}
-        {isMenu?competition(t("CRÉER","CREATE"),t("Création d’une Compétition","Create a Competition"),"gold","league",()=>setCompetitionView("create")):competition(t("LIGUE / CHAMPIONNAT","LEAGUE / CHAMPIONSHIP"),actionName+" · "+title,"gold","league",()=>unavailable(labels.competitions))}
+        {isMenu?competition(t("CRÉER","CREATE"),t("Création d’une Compétition","Create a Competition"),"gold","league",()=>setCompetitionView("create")):competition(t("LIGUE / CHAMPIONNAT","LEAGUE / CHAMPIONSHIP"),actionName+" · "+title,"gold","league",()=>setCompetitionKind("league"))}
       </section>
-      <aside className="msc-landscape-secondary msc-competitions-secondary mss-precision-reference-stack">{isMenu?<>{competition(t("REPRENDRE","RESUME"),t("Reprendre une Compétition en cours","Resume an Ongoing Competition"),"blue","resume",()=>setCompetitionView("resume"))}{competition(t("CONSULTER","VIEW"),t("Historique des compétitions terminées","Completed competitions"),"green","consult",()=>setCompetitionView("consult"))}</>:competition(t("TOURNOI","TOURNAMENT"),actionName+" · "+title,"pink","tournament",()=>unavailable(labels.competitions))}</aside>
+      <aside className="msc-landscape-secondary msc-competitions-secondary mss-precision-reference-stack">{isMenu?<>{competition(t("REPRENDRE","RESUME"),t("Reprendre une Compétition en cours","Resume an Ongoing Competition"),"blue","resume",()=>setCompetitionView("resume"))}{competition(t("CONSULTER","VIEW"),t("Historique des compétitions terminées","Completed competitions"),"green","consult",()=>setCompetitionView("consult"))}</>:competition(t("TOURNOI","TOURNAMENT"),actionName+" · "+title,"pink","tournament",()=>setCompetitionKind("knockout"))}</aside>
     </div></div>;
   }
   return <>{content}{notice&&<div role="presentation" onClick={()=>setNotice(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.72)",display:"grid",placeItems:"center",zIndex:90}}><section role="dialog" aria-modal="true" aria-label={notice.title} onClick={e=>e.stopPropagation()} style={{width:"min(420px,90vw)",padding:18,borderRadius:18,border:`1px solid ${accent}55`,background:theme.card,color:theme.text,boxShadow:"0 18px 40px rgba(0,0,0,.7)"}}><strong style={{color:accent}}>{notice.title}</strong><p style={{color:theme.textSoft}}>{notice.body}</p><button type="button" onClick={()=>setNotice(null)} style={{display:"block",marginLeft:"auto",border:0,borderRadius:999,padding:"8px 16px",fontWeight:900,background:accent,color:"#000"}}>{t("Fermer","Close","Cerrar")}</button></section></div>}</>;

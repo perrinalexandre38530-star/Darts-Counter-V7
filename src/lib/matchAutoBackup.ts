@@ -444,6 +444,7 @@ function encodePayload(payload: any, fallbackPayloadCompressed = ""): { payloadC
 
 function inferSport(row: any): string {
   const raw = String(row?.sport || row?.summary?.sport || row?.game?.sport || row?.payload?.sport || row?.kind || "").toLowerCase();
+  if ([row?.kind,row?.mode,row?.game?.mode,row?.summary?.mode,row?.payload?.mode].includes("axe_throwing_local")||raw==="axethrowing") return "axethrowing";
   if ([row?.kind,row?.mode,row?.game?.mode,row?.summary?.mode,row?.payload?.mode].includes("bowling_tenpin")) return "bowling";
   if (raw.includes("baby")) return "babyfoot";
   if (raw.includes("petanque") || raw.includes("pétanque")) return "petanque";

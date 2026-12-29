@@ -44,6 +44,7 @@ export type GameKey =
   | "batard"
   | "babyfoot"
   | "bowling_tenpin"
+  | "axe_throwing_local"
   | "unknown";
 
 export type HistoryRec = {
@@ -335,6 +336,7 @@ function createEmptyStatsIndex(includeNonFinished = false): StatsIndex {
       scram: { mode: "scram", matches: 0, finished: 0, inProgress: 0, saved: 0 },
       capital: { mode: "capital", matches: 0, finished: 0, inProgress: 0, saved: 0 },
       batard: { mode: "batard", matches: 0, finished: 0, inProgress: 0, saved: 0 },
+      axe_throwing_local: { mode: "axe_throwing_local", matches: 0, finished: 0, inProgress: 0, saved: 0 },
       bowling_tenpin: { mode: "bowling_tenpin", matches: 0, finished: 0, inProgress: 0, saved: 0 },
       babyfoot: { mode: "babyfoot", matches: 0, finished: 0, inProgress: 0, saved: 0 },
       unknown: { mode: "unknown", matches: 0, finished: 0, inProgress: 0, saved: 0 },
@@ -362,6 +364,7 @@ function createEmptyStatsIndex(includeNonFinished = false): StatsIndex {
       scram: [],
       capital: [],
       batard: [],
+      axe_throwing_local: [],
       bowling_tenpin: [],
       babyfoot: [],
       unknown: [],
@@ -515,6 +518,7 @@ function normalizeGameKey(rec: any, payload: any): GameKey {
   ];
   const g = parts.filter((v) => v !== undefined && v !== null).map((v) => String(v).toLowerCase()).join(" ");
 
+  if (g.includes("axe_throwing_local")) return "axe_throwing_local";
   if (g.includes("bowling_tenpin")) return "bowling_tenpin";
   if (g.includes("babyfoot") || g.includes("baby-foot") || g.includes("foosball")) return "babyfoot";
   if (payload?.teamAProfileIds || payload?.teamBProfileIds || payload?.summary?.teamA || payload?.summary?.teamB) return "babyfoot";

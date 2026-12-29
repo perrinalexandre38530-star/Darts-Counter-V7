@@ -25,6 +25,7 @@ export type CompactMatchMode =
   | "darts_racer"
   | "bowling"
   | "bowling_tenpin"
+  | "axe_throwing_local"
   | "baseball"
   | "shooter"
   | "prisoner"
@@ -291,6 +292,7 @@ function inferMode(rec: any, payload: any): CompactMatchMode {
   if (raw.includes("steeplechase") || raw.includes("steeple chase")) return "steeplechase";
   if (raw.includes("ocean_control") || raw.includes("ocean control") || raw.includes("oceancontrol")) return "ocean_control";
   if (raw.includes("cargo")) return "cargo";
+  if (raw.includes("axe_throwing_local")) return "axe_throwing_local";
   if (raw.includes("bowling_tenpin")) return "bowling_tenpin";
   if (raw.includes("bowling")) return "bowling";
   if (raw.includes("baseball")) return "baseball";
@@ -541,7 +543,7 @@ function compactDetailForMode(mode: CompactMatchMode, payload: any, playerIds: s
     });
   }
   const state = payload.finalState ?? payload.state ?? payload.result ?? payload.summary;
-  if(mode==="bowling_tenpin") {
+  if(mode==="bowling_tenpin"||mode==="axe_throwing_local") {
     out.tp={state:stripHeavyPreserveKeys(payload.state??payload.stateSnapshot),summary:stripHeavyPreserveKeys(payload.summary??{})};
     return out;
   }
@@ -1390,7 +1392,7 @@ export function decodeCompactMatch(compact: any): DecodedCompactMatch | null {
       compact.m === "fifty_one_by_five" || compact.m === "looper" ||
       compact.m === "call_three" || compact.m === "steeplechase" || compact.m === "game_170" || compact.m === "happy_mille" || compact.m === "jdc"
     ) && compact.d?.pm && typeof compact.d.pm === "object" ? compact.d.pm : null;
-    const tenpin = compact.m==="bowling_tenpin"&&compact.d?.tp&&typeof compact.d.tp==="object"?compact.d.tp:null;
+    const tenpin = (compact.m==="bowling_tenpin"||compact.m==="axe_throwing_local")&&compact.d?.tp&&typeof compact.d.tp==="object"?compact.d.tp:null;
     const summary = {
       players: playersMap,
       perPlayer: players,

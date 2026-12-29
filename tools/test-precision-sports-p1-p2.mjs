@@ -19,8 +19,8 @@ const app=read("src/App.tsx"); const ui=read("src/pages/precisionSports/Precisio
 for (const section of ["home","stats","competitions","training"]) assert(app.includes(`<PrecisionSportPage sport={activeSport} section="${section}"`));
 assert(app.includes("precisionGamesSection(routeParams?.precisionSection)"));
 assert(ui.includes("PageAdBanner placement={placement}"));
-assert(ui.includes('const playable=ready&&mode==="Ten-pin"') && ui.includes("unavailable(mode)"));
+assert(ui.includes('const playable=ready||mode==="Classic"') && ui.includes("unavailable(mode)"));
 assert(!ui.includes('go("x01'));
 assert(read("src/pages/Profiles.tsx").includes("return isPrecisionSport(sportKey) ? EMPTY_PROFILE_MINI_STATS : stats"));
 assert(read("src/pages/precisionSports/precisionSport.css").match(/orientation:\s*landscape/));
-console.log("PASS: new sport catalog, existing sport invariants, menu contracts, disabled game launch, local WebP headers, Android whitelist unchanged, profile stats isolation, responsive CSS contract.");
+console.log("PASS: new sport catalog, existing sport invariants, menu contracts, discipline-specific game launch, local WebP headers, Android whitelist unchanged, profile stats isolation, responsive CSS contract.");

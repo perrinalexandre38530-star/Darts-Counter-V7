@@ -1,3 +1,4 @@
+import {isAxeRecord} from "../engine/axe/axeEngine";
 import { bowlingVariantName } from "../engine/bowling/bowlingEngine";
 import { isTenpinRecord, BOWLING_TENPIN, tenpinVariantOfRecord } from "../engine/bowling/bowlingHistory";
 import { readX01Achievements, mergeAchievementCounts, X01_ACHIEVEMENTS } from "../lib/x01v3/x01Achievements";
@@ -644,6 +645,7 @@ function inferGameFilterKey(e: SavedEntry, sport: SportId): string {
 }
 
 function inferSportKey(e: SavedEntry): string {
+  if(isAxeRecord(e))return "axethrowing";
   if(isTenpinRecord(e))return "bowling";
   const tokens = collectEntryModeTokens(e);
   const joined = tokens.join("|");
@@ -920,6 +922,7 @@ function statusOf(e: SavedEntry): "finished" | "in_progress" {
 }
 
 function modeLabel(e: SavedEntry) {
+  if(isAxeRecord(e))return "AXE THROWING · CLASSIC";
   if(isTenpinRecord(e))return "BOWLING · "+bowlingVariantName(tenpinVariantOfRecord(e)).toUpperCase();
   const familyKey = dartsFamilyHistoryKey(e);
   if (familyKey === "chase") return "CHASE";
@@ -5673,6 +5676,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
       }
     }
 
+    if(isAxeRecord(e)){go("axe_local_play",{precisionSport:"axethrowing",resumeId:String(resumeId)});return;}
     if(isTenpinRecord(e)){
       if(preview){go("bowling_tenpin_detail",{precisionSport:"bowling",matchId:String(resumeId)});return;}
       if(!fullHydrated){window.alert("Sauvegarde Ten-pin indisponible.");return;}
@@ -6063,6 +6067,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
   }
 
   async function goStats(e: SavedEntry) {
+    if(isAxeRecord(e)){go("axe_local_play",{precisionSport:"axethrowing",matchId:String(e.resumeId||matchLink(e)||e.id)});return;}
     if(isTenpinRecord(e)){go("bowling_tenpin_detail",{precisionSport:"bowling",matchId:String(e.resumeId||matchLink(e)||e.id)});return;}
     // PATCH hydrate history full record
     try {

@@ -187,6 +187,7 @@ let nextNativeLoadAt = 0;
 const NATIVE_LOAD_GAP_MS = 650;
 const lastLoadByPlacement = new Map<AdPlacement, number>();
 const PLACEMENT_LOAD_GAP_MS = 60000;
+const PROFILES_LOAD_GAP_MS = 120000;
 const NATIVE_LOAD_TIMEOUT_MS = 15000;
 
 function slotEpoch(slotId: string): number {
@@ -289,6 +290,8 @@ export async function showInlineGoogleAd(
   try { await plugin.setAdsAllowed({ allowed: true }); } catch {}
 
   const requestedEpoch = slotEpoch(slotId);
+  // Register even the first request so global invalidation cancels queued loads.
+  slotEpochs.set(slotId, requestedEpoch);
 
   // Les AdView inline sont chargées en file, une à la fois. Cela évite les
   // rafales simultanées (HOME possède deux bannières) et les throttles/no-fill
@@ -307,9 +310,15 @@ export async function showInlineGoogleAd(
     if (isKidsRouteActive() || !canRequestBannerAds(loadMonetizationPrefs()) || getVerifiedAdFreeState().active) return false;
 
     if (document.hidden) return false;
+    const surface = Array.from(document.querySelectorAll<HTMLElement>("[data-dc-paid-inline-ad]"))
+      .find((node) => node.dataset.dcPaidInlineAd === slotId);
+    if (!surface?.isConnected) return false;
+    const bounds = surface.getBoundingClientRect();
+    if (Math.min(window.innerWidth, bounds.right) - Math.max(0, bounds.left) < 280 ||
+        Math.min(window.innerHeight - 82, bounds.bottom) - Math.max(0, bounds.top) < 45) return false;
     const now = Date.now();
     const last = lastLoadByPlacement.get(placement);
-    if (last !== undefined && now - last < PLACEMENT_LOAD_GAP_MS) return false;
+    if (last !== undefined && now - last < (placement === "profiles" ? PROFILES_LOAD_GAP_MS : PLACEMENT_LOAD_GAP_MS)) return false;
     lastLoadByPlacement.set(placement, now);
     const config = getAdMobRuntimeConfig();
     const adId = getAdMobBannerId(placement);

@@ -47,7 +47,7 @@ assert(app.includes("precisionGamesSection(routeParams?.precisionSection)"));
 assert(app.includes('k === "games" && isPrecisionSport(activeSport)'));
 assert(ui.includes('sport === "bowling" && (section === "quick"'));
 assert(ui.includes('go("games",{precisionSport:sport'));
-assert(ui.includes('const playable=ready;'));
+assert(ui.includes('const playable=ready||mode==="Classic";'));
 assert(quick.includes('import PlayerPagedSelector from "../../components/PlayerPagedSelector"'));
 assert(quick.includes('import TeamPagedSelector from "../../components/TeamPagedSelector"'));
 assert(quick.includes('showProfileStarring={false}'));

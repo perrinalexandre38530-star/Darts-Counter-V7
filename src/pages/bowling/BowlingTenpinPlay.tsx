@@ -35,7 +35,7 @@ export default function BowlingTenpinPlay({store,go,params,onFinish}:{store?:Sto
   const persisted=React.useRef<BowlingMatch|null>(null);
   const pendingRematch=React.useRef<BowlingHistoryGame|null>(null);
   const id=String(params?.resumeId??params?.matchId??"");
-  const history=()=>go("bowling_tenpin_history",{precisionSport:"bowling"});
+  const history=()=>params?.precisionCompetitionId?go("tournaments",{precisionSport:"bowling",precisionCompetitionId:params.precisionCompetitionId}):go("bowling_tenpin_history",{precisionSport:"bowling"});
   const draft=!!game&&!!persisted.current&&JSON.stringify(game.session.match.events)!==JSON.stringify(persisted.current.events);
   const exit=()=>{if(lock.current)return;if(draft&&!window.confirm(fr?"Frame non terminée : les lancers de cette frame seront perdus. Quitter ?":"Incomplete frame: its rolls will be lost. Leave?"))return;history();};
   React.useEffect(()=>{if(!draft)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[draft]);
@@ -94,7 +94,7 @@ export default function BowlingTenpinPlay({store,go,params,onFinish}:{store?:Sto
   if(!game||!view)return <div className="tenpin-report"><p role={error?"alert":"status"}>{error||(fr?"Chargement de la partie…":"Loading match…")}</p><button onClick={history}>{fr?"Retour historique":"Back to history"}</button></div>;
   if(view.finished)return <BowlingTenpinReport game={game} store={store} onBack={exit} saving={busy} error={error} actions={<>
     {!saved&&<TenpinAction icon="saved" disabled={busy} onClick={()=>void retryFinal()} label={fr?"Enregistrer":"Save result"}/>}
-    {saved&&<><span className="tenpin-saved-status" role="status"><TenpinIcon name="saved" size={16}/>{fr?"Partie enregistrée":"Match saved"}</span><TenpinAction icon="history" label={fr?"Historique":"History"} onClick={history} disabled={busy}/><TenpinAction icon="replay" label={fr?"Rejouer":"Replay"} onClick={()=>void replay()} disabled={busy}/><TenpinAction icon="new" label={fr?"Nouvelle partie":"New game"} onClick={()=>go("games",{precisionSport:"bowling",precisionSection:game.arcade?"arcade":"quick",bowlingVariant:game.session.match.rules?.variant??"classic"})} disabled={busy}/></>}
+    {saved&&<><span className="tenpin-saved-status" role="status"><TenpinIcon name="saved" size={16}/>{fr?"Partie enregistrée":"Match saved"}</span><TenpinAction icon="history" label={fr?"Historique":"History"} onClick={history} disabled={busy}/><TenpinAction icon="replay" label={fr?"Rejouer":"Replay"} onClick={()=>void replay()} disabled={busy||!!params?.precisionCompetitionId}/><TenpinAction icon="new" label={fr?"Nouvelle partie":"New game"} onClick={()=>go("games",{precisionSport:"bowling",precisionSection:game.arcade?"arcade":"quick",bowlingVariant:game.session.match.rules?.variant??"classic"})} disabled={busy}/></>}
   </>}/>;
   const variant=game.session.match.rules?.variant??"classic";
   const turn=view.turn!,ticker=variant==="classic"?(fr?tickerFr:tickerEn):variantTicker(variant,fr);

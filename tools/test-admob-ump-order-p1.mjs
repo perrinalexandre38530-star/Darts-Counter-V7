@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const s = fs.readFileSync('src/monetization/nativeAdMob.ts','utf8');
+const start = s.indexOf('await plugin.requestConsentInfo(');
+const form = s.indexOf('await plugin.showConsentForm()', start);
+const guard = s.indexOf('if (consent?.canRequestAds === true && !isKidsRouteActive())', form);
+const init = s.indexOf('await plugin.initialize(', guard);
+assert(start >= 0 && form > start && guard > form && init > guard);
+assert(s.indexOf('policy?.historyPilot !== false') < start);
+console.log('OK UMP P1 — ordre et garde statiques');

@@ -1,0 +1,2 @@
+# P1 — Consentement avant initialisation AdMob
+Le SDK publicitaire est initialisé uniquement après mise à jour UMP et autorisation canRequestAds. Aucun choix de consentement forcé. Les identifiants, emplacements, temporisations et versions restent inchangés. Vérifier sur Android le premier lancement, refus, acceptation et modification des choix. Les données AdMob historiques ne prouvent pas la cause de la restriction de personnalisation.

@@ -19,7 +19,7 @@ const checks = [
   [panel.includes('Les bannières restent actives'), "reward scope disclosed"],
   [panel.includes('REGARDER 1 PUB → 3 PARTIES'), "explicit user action"],
   [panel.includes('!adMobConfig.rewardedReady'), "real rewarded button blocked until real id exists"],
-  [String(config.androidRewardedId || '') === '', "no production rewarded id invented"],
+  [config.androidRewardedId === 'ca-app-pub-5323277022978157/6776881356', "confirmed production rewarded ID"],
 ];
 
 const failed = checks.filter(([ok]) => !ok);

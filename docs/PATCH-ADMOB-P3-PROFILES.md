@@ -1,0 +1,1 @@
+P3: délai minimal PROFILES 120 s entre demandes explicites, autres 60 s inchangées. Annulation globale des premières demandes en attente et contrôle de visibilité avant appel natif. Le rafraîchissement SDK reste indépendant. Tests statiques uniquement; vérifier sur Android.

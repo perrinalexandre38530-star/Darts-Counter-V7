@@ -35,10 +35,10 @@ assert.ok(setter.includes("interstitial === rewarded"), "production setter must 
 assert.ok(setter.includes("fs.renameSync(tempPath, configPath)"), "production setter must update config atomically");
 
 assert.equal(config.mode, "production", "current public config must stay production banner-ready");
-assert.equal(String(config.androidInterstitialId || ""), "", "V80 must not invent a live interstitial ID");
-assert.equal(String(config.androidRewardedId || ""), "", "V80 must not invent a live rewarded ID");
+assert.equal(config.androidInterstitialId, "ca-app-pub-5323277022978157/7224650095", "Confirmed interstitial ID mismatch");
+assert.equal(config.androidRewardedId, "ca-app-pub-5323277022978157/6776881356", "Confirmed rewarded ID mismatch");
 
 console.log("✅ ADMOB RELEASE GATE V80 REGRESSION OK");
 console.log("   Release Android: guard AdMob automatique");
 console.log("   Fullscreen: activation atomique + validation éditeur + anti-ID démo");
-console.log("   État actuel: bannières live prêtes, interstitiel/rewarded toujours volontairement désactivés");
+console.log("   État actuel: IDs live confirmés pour bannières, interstitiel et rewarded");

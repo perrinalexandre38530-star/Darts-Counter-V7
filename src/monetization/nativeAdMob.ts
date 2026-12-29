@@ -9,6 +9,10 @@ export type NativeAdMobStatus = {
   initialized: boolean;
   canRequestAds: boolean;
   consentStatus: string;
+  consentFormAvailable?: boolean;
+  consentFormShown?: boolean;
+  consentStage?: string;
+  consentCheckedAt?: string;
   privacyOptionsRequired: boolean;
   testMode: boolean;
   mode: "google_test" | "real_test" | "production";
@@ -146,6 +150,10 @@ async function performInitialization(): Promise<NativeAdMobStatus> {
   const config = getAdMobRuntimeConfig();
   if (!plugin) return unavailable("Plugin AdMob natif indisponible. Lance android:bootstrap puis android:sync.");
 
+  let stage = "native-policy";
+  let formShown = false;
+  let consent: any;
+  let sdkInitialized = false;
   try {
     // Fail closed: the installed Android package, not the web build, decides.
     const cap = (window as any).Capacitor;
@@ -157,19 +165,6 @@ async function performInitialization(): Promise<NativeAdMobStatus> {
         ? "HistoryPilot : publicités désactivées."
         : "Politique publicitaire native indisponible : reconstruire Android.");
     }
-    await plugin.initialize({
-      initializeForTesting: config.mode === "real_test",
-      testingDevices: config.mode === "real_test" ? config.testDeviceIds : [],
-      tagForChildDirectedTreatment: false,
-      tagForUnderAgeOfConsent: false,
-    });
-
-    // Les banners natifs flottants sont volontairement désactivés dans MULTISPORTS SCORING.
-    // Nettoie un éventuel banner resté attaché à l'Activity après un ancien build/reload.
-    bannerSignature = null;
-    try { await plugin.hideBanner?.(); } catch {}
-    try { await plugin.removeBanner(); } catch {}
-
     const consentOptions: Record<string, unknown> = { tagForUnderAgeOfConsent: false };
     const debugGeography = consentDebugValue(config.consentDebugGeography);
     if (config.testMode && config.testDeviceIds.length) {
@@ -177,16 +172,41 @@ async function performInitialization(): Promise<NativeAdMobStatus> {
       if (debugGeography !== undefined) consentOptions.debugGeography = debugGeography;
     }
 
-    let consent = await plugin.requestConsentInfo(consentOptions);
+    stage = "request-consent-info";
+    consent = await plugin.requestConsentInfo(consentOptions);
     if (!isKidsRouteActive() && consent?.isConsentFormAvailable && (!consent?.canRequestAds || String(consent?.status).toUpperCase() === "REQUIRED")) {
+      stage = "show-consent-form";
       consent = await plugin.showConsentForm();
+      formShown = true;
+    }
+
+    if (consent?.canRequestAds === true && !isKidsRouteActive()) {
+      stage = "initialize-sdk";
+      await plugin.initialize({
+        initializeForTesting: config.mode === "real_test",
+        testingDevices: config.mode === "real_test" ? config.testDeviceIds : [],
+        tagForChildDirectedTreatment: false,
+        tagForUnderAgeOfConsent: false,
+      });
+
+      sdkInitialized = true;
+      // Les banners natifs flottants sont volontairement désactivés dans MULTISPORTS SCORING.
+      // Nettoie un éventuel banner resté attaché à l'Activity après un ancien build/reload.
+      bannerSignature = null;
+      try { await plugin.hideBanner?.(); } catch {}
+      try { await plugin.removeBanner(); } catch {}
+
     }
 
     return {
       native: true,
       pluginAvailable: true,
-      initialized: true,
-      canRequestAds: consent?.canRequestAds === true,
+      initialized: sdkInitialized,
+      consentStage: sdkInitialized ? "ready" : "ads-not-authorized",
+      consentFormAvailable: typeof consent?.isConsentFormAvailable === "boolean" ? consent.isConsentFormAvailable : undefined,
+      consentFormShown: formShown,
+      consentCheckedAt: new Date().toISOString(),
+      canRequestAds: consent?.canRequestAds === true && !isKidsRouteActive(),
       consentStatus: String(consent?.status || "UNKNOWN"),
       privacyOptionsRequired: String(consent?.privacyOptionsRequirementStatus || "") === "REQUIRED",
       ...baseStatus(),
@@ -197,8 +217,11 @@ async function performInitialization(): Promise<NativeAdMobStatus> {
       pluginAvailable: true,
       initialized: false,
       canRequestAds: false,
-      consentStatus: "UNKNOWN",
-      privacyOptionsRequired: false,
+      consentStatus: String(consent?.status || "UNKNOWN"),
+      consentStage: stage,
+      consentFormShown: formShown,
+      consentCheckedAt: new Date().toISOString(),
+      privacyOptionsRequired: String(consent?.privacyOptionsRequirementStatus || "") === "REQUIRED",
       ...baseStatus(),
       error: String(e?.message || e || "Initialisation AdMob/UMP impossible"),
     };

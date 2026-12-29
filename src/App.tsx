@@ -330,6 +330,8 @@ const PetanqueMenuGames = React.lazy(() => import("./pages/petanque/PetanqueMenu
 const PetanqueConfig = React.lazy(() => import("./pages/petanque/PetanqueConfig"));
 
 // ✅ NEW: Baby-Foot (LOCAL)
+const AxePlay = React.lazy(() => import("./pages/axe/AxeLocal").then(m=>({default:m.AxePlay})));
+const AxeArchive = React.lazy(() => import("./pages/axe/AxeLocal").then(m=>({default:m.AxeArchive})));
 const PrecisionSportPage = React.lazy(() => import("./pages/precisionSports/PrecisionSportPage"));
 const BowlingTenpinPlay = React.lazy(() => import("./pages/bowling/BowlingTenpinPlay"));
 const BowlingTenpinStats = React.lazy(() => import("./pages/bowling/BowlingTenpinStats"));
@@ -1427,6 +1429,9 @@ type Tab =
   | "bobs_27_play"
   | "bowling_config"
   | "bowling_play"
+  | "axe_local_play"
+  | "axe_local_history"
+  | "axe_local_stats"
   | "bowling_tenpin_play"
   | "bowling_tenpin_history"
   | "bowling_tenpin_stats"
@@ -3682,9 +3687,9 @@ useEffect(() => {
     // Explicit discipline from GameSelect / precision menu: synchronize before routing.
     const requestedSport = params?.precisionSport;
     // Bowling has local scoring only. Normalize obsolete menu/deep-link routes without touching account services.
-    if ((requestedSport === "bowling" || (!requestedSport && activeSport === "bowling"))) {
-      if (["online","friends","online_clubs"].includes(next)) { next="home"; params={precisionSport:"bowling"}; }
-      if (["tournament_list","tournament_create","tournament_compose_teams","tournament_view","tournament_match_play"].includes(next)) { next="tournaments"; params={precisionSport:"bowling"}; }
+    if (isPrecisionSport(requestedSport || activeSport)) {
+      if (["online","friends","online_clubs"].includes(next)) { next="home"; params={precisionSport:requestedSport || activeSport}; }
+      if (["tournament_list","tournament_create","tournament_compose_teams","tournament_view","tournament_match_play"].includes(next)) { next="tournaments"; params={precisionSport:requestedSport || activeSport}; }
     }
     if (isPrecisionSport(requestedSport) && (!isAndroidStoreV1Runtime() || isAndroidStoreV1SportAllowed(requestedSport))) {
       setActiveSport(requestedSport);
@@ -4986,6 +4991,7 @@ useEffect(() => {
     const saved: any = {
       id,
       kind: (m as any)?.kind || "x01",
+      ...((m as any)?.kind==="axe_throwing_local"?{sport:"axethrowing",mode:"axe_throwing_local",game:{sport:"axethrowing",mode:"axe_throwing_local"},matchId:id}:{}),
       ...((m as any)?.kind==="bowling_tenpin"?{sport:"bowling",mode:"bowling_tenpin",game:{sport:"bowling",mode:"bowling_tenpin"},matchId:id}:{}),
       status: "finished",
       players: String((m as any)?.kind || "").toLowerCase() === "scram" && Array.isArray(richPlayers) && richPlayers.length ? richPlayers : players,
@@ -6275,17 +6281,17 @@ case "babyfoot_team_edit":
         break;
 
       case "friends":
-        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="home" store={store} go={go}/>; break; }
+        if (isPrecisionSport(activeSport)) { page = <PrecisionSportPage sport={activeSport} section="home" store={store} go={go}/>; break; }
         page = <FriendsPage store={store} update={update} go={go} />;
         break;
 
       case "online":
-        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="home" store={store} go={go}/>; break; }
+        if (isPrecisionSport(activeSport)) { page = <PrecisionSportPage sport={activeSport} section="home" store={store} go={go}/>; break; }
         page = <FriendsPage store={store} update={update} go={go} initialOnlineTab={routeParams?.tab as any} />;
         break;
 
       case "online_clubs":
-        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="home" store={store} go={go}/>; break; }
+        if (isPrecisionSport(activeSport)) { page = <PrecisionSportPage sport={activeSport} section="home" store={store} go={go}/>; break; }
         page = <FriendsPage store={store} update={update} go={go} initialOnlineTab="clubs" />;
         break;
 
@@ -6464,6 +6470,7 @@ case "babyfoot_team_edit":
         break;
 
       case "statsHub":
+        if (activeSport === "axethrowing" && routeParams?.tab === "history") { page=<AxeArchive store={store} go={go} params={routeParams}/>; break; }
         if (activeSport === "bowling" && routeParams?.tab === "history") {
           page=<BowlingTenpinHistory store={store} go={go} sportOverride="bowling" initialFilter={routeParams?.initialFilter}/>;
           break;
@@ -6519,7 +6526,7 @@ case "babyfoot_team_edit":
 
         case "tournaments": {
           if (isPrecisionSport(activeSport)) {
-            page = <PrecisionSportPage sport={activeSport} section="competitions" store={store} go={go} />;
+            page = <PrecisionSportPage sport={activeSport} section="competitions" store={store} go={go} competitionId={routeParams?.precisionCompetitionId} />;
             break;
           }
           const sportLc = String((routeParams as any)?.forceMode || activeSport || "darts").toLowerCase();
@@ -6536,7 +6543,7 @@ case "babyfoot_team_edit":
         }
 
         case "tournament_list": {
-        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="competitions" store={store} go={go}/>; break; }
+        if (isPrecisionSport(activeSport)) { page = <PrecisionSportPage sport={activeSport} section="competitions" store={store} go={go}/>; break; }
           const sportLc = String((routeParams as any)?.forceMode || activeSport || "darts").toLowerCase();
           const sourceRaw = String((routeParams as any)?.source || "local").toLowerCase();
           const source = sourceRaw === "online" ? "online" : sourceRaw === "all" ? "all" : "local";
@@ -6553,25 +6560,25 @@ case "babyfoot_team_edit":
         }
 
       case "tournament_create":
-        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="competitions" store={store} go={go}/>; break; }
+        if (isPrecisionSport(activeSport)) { page = <PrecisionSportPage sport={activeSport} section="competitions" store={store} go={go}/>; break; }
         page = <TournamentCreate store={store} go={go} params={routeParams} />;
         break;
 
 
       case "tournament_compose_teams":
-        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="competitions" store={store} go={go}/>; break; }
+        if (isPrecisionSport(activeSport)) { page = <PrecisionSportPage sport={activeSport} section="competitions" store={store} go={go}/>; break; }
         page = <TournamentComposeTeams store={store} go={go} params={routeParams} />;
         break;
 
       case "tournament_view": {
-        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="competitions" store={store} go={go}/>; break; }
+        if (isPrecisionSport(activeSport)) { page = <PrecisionSportPage sport={activeSport} section="competitions" store={store} go={go}/>; break; }
         const id = String(routeParams?.id ?? routeParams?.tournamentId ?? routeParams?.tid ?? "");
         page = <TournamentView store={store} go={go} id={id} sharedEntry={Boolean(routeParams?.sharedEntry)} />;
         break;
       }
 
       case "tournament_match_play": {
-        if (activeSport === "bowling") { page = <PrecisionSportPage sport="bowling" section="competitions" store={store} go={go}/>; break; }
+        if (isPrecisionSport(activeSport)) { page = <PrecisionSportPage sport={activeSport} section="competitions" store={store} go={go}/>; break; }
         const tournamentId = String(routeParams?.tournamentId ?? routeParams?.id ?? routeParams?.tid ?? "");
         const matchId = String(routeParams?.matchId ?? "");
 
@@ -7639,6 +7646,13 @@ case "babyfoot_team_edit":
         );
         break;
 
+      case "axe_local_play":
+        page = <AxePlay key={String(routeParams?.resumeId||routeParams?.matchId||"")} store={store} go={go} params={routeParams} onFinish={(record)=>pushHistory(record as any,{navigate:false,confirmPersistence:true,suppressFailureAlert:true})}/>;
+        break;
+      case "axe_local_history":
+      case "axe_local_stats":
+        page = <AxeArchive key={tab} store={store} go={go} params={routeParams} stats={tab==="axe_local_stats"}/>;
+        break;
       case "bowling_tenpin_play":
         page = <BowlingTenpinPlay key={String(routeParams?.resumeId||routeParams?.matchId||"")} store={store} go={go} params={routeParams} onFinish={(record)=>pushHistory(record as any,{navigate:false,confirmPersistence:true,suppressFailureAlert:true})}/>;
         break;
@@ -8288,6 +8302,7 @@ case "babyfoot_team_edit":
     "knockout_play",
     "bobs_27_play",
     "bowling_play",
+    "axe_local_play",
     "bowling_tenpin_play",
     "scram_play",
     "golf_play",
