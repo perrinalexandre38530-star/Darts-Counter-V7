@@ -1,3 +1,5 @@
+import {HomeCompactVariant} from "../../components/home/CompactHomeCard";
+import {HomeInfoAction as CompactProfileAction} from "../../components/home/HomeInfoAction";
 import SportHomeWelcomeHeader from "../../components/home/SportHomeWelcomeHeader";
 import PremiumHome from "../../components/home/PremiumHome";
 import React from "react";
@@ -356,11 +358,23 @@ export default function FitPerfHome({ store, go }: Props) {
       `}</style>
 
       
-      <PremiumHome sport="fit" go={go}
+      <PremiumHome sport="fit" go={go} compactExtra={<div key="p10-fit-plan" className="mss-p10-info-card">
+          <strong>{t("Mon programme","My plan","Mi programa")}</strong>
+          {nextSportEvent&&<button type="button" className="mss-premium-fallback" onClick={()=>openSportEvent(nextSportEvent)}>{nextSportEvent.title} ›</button>}
+          <CompactProfileAction id="fit-goal"/>
+          <CompactProfileAction id="fit-activity"/>
+        </div>}
         header={<SportHomeWelcomeHeader sport="fit" title="FIT PERF" welcome={t("Bienvenue","Welcome","Bienvenido")} accent={accent}/>}
         topAd={<InlineAdBanner placement="home" slotKey="fit-home-top" offset={0} compact/>}
         bottomAd={<InlineAdBanner placement="home_secondary" slotKey="fit-home-player" offset={2} compact/>}>
-        <div className="mss-fit-home-panel"><section className="fit-home-panel" aria-live="polite">
+        <div className="mss-fit-home-panel"><HomeCompactVariant compact={<div className="mss-p10-profile-card">
+          <div className="mss-p10-player">{profile?<ProfileAvatar size={34} profile={profile as any} ringColor={accent} showStars={false}/>:<FitIcon name="profile" size={24}/>}<strong>{profileName}</strong></div>
+          <div className="mss-p10-kpis">
+            <div className="mss-p10-kpi"><strong>{summary.score}/99</strong><span>FIT SCORE</span></div>
+            <div className="mss-p10-kpi"><strong>{summary.weekSessions}/{weeklyGoal}</strong><span>{t("Séances / semaine","Workouts / week","Sesiones / semana")}</span></div>
+            <div className="mss-p10-kpi"><strong>{formatVolume(summary.weekVolumeKg)}</strong><span>{t("Volume / semaine","Volume / week","Volumen / semana")}</span></div>
+          </div><CompactProfileAction id="global" profileId={profile?.id}/>
+        </div>}><section className="fit-home-panel" aria-live="polite">
               <div className="fit-home-panel-title">FIT PERF · {panelTitle}</div>
               <div className="fit-home-snapshot">
                 <div style={{ width: 40, height: 40, display: "grid", placeItems: "center" }}>
@@ -518,7 +532,7 @@ export default function FitPerfHome({ store, go }: Props) {
               )
             )}
               </div>
-            </section>
+            </section></HomeCompactVariant>
 
             <nav className="fit-home-tabs" aria-label={t("Navigation accueil FIT PERF", "FIT PERF home navigation", "Navegación de inicio FIT PERF")}>
               {tabs.map((item) => {

@@ -615,6 +615,7 @@ export default function BottomNav({
             onClick={() => tap(t.k)}
             aria-current={active ? "page" : undefined}
             title={t.label}
+            aria-label={t.label}
             style={{
               color: active ? accent : textSoft,
             }}

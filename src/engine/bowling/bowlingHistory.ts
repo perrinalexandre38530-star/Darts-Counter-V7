@@ -74,7 +74,7 @@ export function aggregateTenpin(rows:readonly any[],variant:BowlingVariant="clas
     for(const entry of row.summary?.teamScores??[])if(teamWinners.has(entry.team?.id))for(const id of entry.team?.playerIds??[])winners.add(id);
     for(const s of stats){
       if(typeof s.id!=="string"||!Number.isInteger(s.finalScore)||s.finalScore<0||s.finalScore>300||s.framesCompleted!==10)continue;
-      const p=totals.get(s.id)??{id:s.id,name:String(s.name??s.id),games:0,wins:0,sum:0,high:0,strikes:0,strikeOpportunities:0,spares:0,spareChances:0,firstBallPins:0,firstBallCount:0,perfect:0,clean:0,actualStrikes:0,awardedStrikes:0,adjustedSum:0,adjustedHigh:0,points:[]};
+      const p=totals.get(s.id)??{id:s.id,name:String(s.name??s.id),games:0,wins:0,sum:0,high:0,strikes:0,strikeOpportunities:0,spares:0,spareChances:0,firstBallPins:0,firstBallCount:0,perfect:0,clean:0,actualStrikes:0,awardedStrikes:0,adjustedSum:0,adjustedHigh:0,points:[] as {date:number;score:number}[]};
       p.games++;p.wins+=stats.length>1&&winners.has(s.id)?1:0;p.sum+=s.finalScore;p.high=Math.max(p.high,s.finalScore);
       p.actualStrikes+=s.actualStrikes??s.strikes??0;p.awardedStrikes+=s.awardedStrikes??0;const adjusted=Number.isFinite(s.adjustedScore)?s.adjustedScore:s.finalScore;p.adjustedSum+=adjusted;p.adjustedHigh=Math.max(p.adjustedHigh,adjusted);
       p.strikes+=s.strikes||0;p.strikeOpportunities+=s.strikeOpportunities||0;p.spares+=s.spareFrames||0;p.spareChances+=s.spareChances||0;

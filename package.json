@@ -1,7 +1,7 @@
 {
   "name": "darts-counter-v5",
   "private": true,
-  "version": "1.0.0-rc20",
+  "version": "1.0.0-rc22",
   "type": "module",
   "scripts": {
     "test:competition-evidence:p32": "node tools/test-competition-evidence-p32.mjs",

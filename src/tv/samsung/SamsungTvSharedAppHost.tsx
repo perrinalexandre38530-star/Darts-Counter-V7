@@ -2,11 +2,13 @@ import * as React from "react";
 import type { SamsungTvNativeAppBoot } from "./tvNativeAppBridge";
 import type { ViewerLiveSnapshot } from "../../lib/viewer/types";
 import { setSamsungTvNativeAppBoot } from "./tvNativeAppBridge";
+import { applyViewerUiAction, installViewerTvGameplayRelay, type ViewerUiAction } from "../../lib/viewer/viewerUiActionBridge";
 import { installResponsiveLayout } from "../../lib/responsiveLayout";
 import "../../index.css";
 import "../../styles/responsive-landscape.css";
 import "./samsung-shared-app.css";
 import tvViewportV243Css from "./samsung-tv-viewport-v243.css?inline";
+import tvViewerSyncCss from "./samsung-tv-sync-v244.css?inline";
 
 const AppRoot = React.lazy(() => import("../../App"));
 
@@ -15,6 +17,7 @@ type Props = {
   snapshot?: ViewerLiveSnapshot | null;
   onExit: () => void;
   onNavigate?: (tab: string, params?: any) => void;
+  onRemoteAction?: (action: ViewerUiAction) => boolean;
 };
 
 const FOCUSABLE_SELECTOR = [
@@ -250,8 +253,84 @@ function X01TurnMirrorBridge({ snapshot, enabled }: { snapshot?: ViewerLiveSnaps
   return null;
 }
 
-export default function SamsungTvSharedAppHost({ boot, snapshot, onExit, onNavigate }: Props) {
+/** The phone owns the score; never label a local TV simulation as live. */
+function ViewerLiveScoreHud({ snapshot, tab }: { snapshot?: ViewerLiveSnapshot | null; tab: string }) {
+  const game = String(snapshot?.game || "").toLowerCase();
+  const [now, setNow] = React.useState(Date.now);
+  React.useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 4500);
+    return () => window.clearInterval(timer);
+  }, []);
+  const fresh = !!snapshot?.updatedAt && now - Number(snapshot.updatedAt) < 12000;
+  const active = /(?:_play|\.play)$|^(?:x01|cricket)$/.test(tab);
+  const matches = !!game && (
+    tab === String(snapshot?.meta?.tvRoute || "") ||
+    tab.includes(game.replace(/_/g, "")) ||
+    tab.replace(/_play.*$/, "").replace(/_/g, "") === game.replace(/_/g, "") ||
+    (game === "x01" && tab.startsWith("x01")) ||
+    (game === "killer" && tab.startsWith("killer"))
+  );
+  if (!active || !matches || !snapshot?.players?.length || snapshot.phase === "lobby") return null;
+  const players = snapshot.players.slice(0, 12);
+  return (
+    <aside className="mss-tv-live-score-hud" aria-live="polite" aria-label="Scores synchronisés depuis le téléphone">
+      <div className="mss-tv-live-score-head">
+        <strong><span className={`mss-tv-live-pulse${fresh ? "" : " is-stale"}`} /> {fresh ? "LIVE" : "HORS LIGNE"} · {snapshot.title || game.toUpperCase()}</strong>
+        <span>Scores du téléphone · {snapshot.phase === "finished" ? "TERMINÉ" : fresh ? "SYNCHRONISÉS" : "EN ATTENTE"}</span>
+      </div>
+      <div className="mss-tv-live-score-players">
+        {players.map((player, index) => {
+          const isActive = !!player.isActive || String(player.id) === String(snapshot.activePlayerId || "");
+          return (
+            <div className={`mss-tv-live-score-player${isActive ? " is-active" : ""}`} key={String(player.id || index)}>
+              {player.avatarUrl && !String(player.avatarUrl).startsWith("data:") ? <img src={player.avatarUrl} alt="" /> : null}
+              <span className="mss-tv-live-score-name">{player.name}</span>
+              <strong>{player.score ?? "—"}</strong>
+              {player.lives != null ? <small>♥ {player.lives}</small> : null}
+            </div>
+          );
+        })}
+      </div>
+    </aside>
+  );
+}
+
+export default function SamsungTvSharedAppHost({ boot, snapshot, onExit, onNavigate, onRemoteAction }: Props) {
   const [activeTab, setActiveTab] = React.useState(String(boot.tab));
+  const activeTabRef = React.useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const [relayWarning, setRelayWarning] = React.useState("");
+  React.useEffect(() => {
+    if (boot.storeMode !== "mirror" || !onRemoteAction) return;
+    return installViewerTvGameplayRelay(
+      () => activeTabRef.current,
+      onRemoteAction,
+      () => {
+        setRelayWarning("Téléphone hors ligne : score non envoyé");
+        window.setTimeout(() => setRelayWarning(""), 3500);
+      },
+    );
+  }, [boot.storeMode, onRemoteAction]);
+  React.useEffect(() => {
+    if (boot.storeMode !== "mirror") return;
+    const onMirror = (event: Event) => {
+      const action = (event as CustomEvent)?.detail?.action as ViewerUiAction | undefined;
+      if (action) applyViewerUiAction(action, activeTabRef.current);
+    };
+    const onResult = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail;
+      if (detail?.ok !== false) return;
+      setRelayWarning("Commande non appliquée sur le téléphone");
+      window.setTimeout(() => setRelayWarning(""), 3500);
+    };
+    window.addEventListener("mss:samsung-tv:mirror-ui-action", onMirror as EventListener);
+    window.addEventListener("mss:samsung-tv:action-result", onResult as EventListener);
+    return () => {
+      window.removeEventListener("mss:samsung-tv:mirror-ui-action", onMirror as EventListener);
+      window.removeEventListener("mss:samsung-tv:action-result", onResult as EventListener);
+    };
+  }, [boot.storeMode]);
+
   React.useEffect(() => {
     const onPhoneRoute = (event: Event) => {
       const tab = String((event as CustomEvent)?.detail?.tab || "");
@@ -302,10 +381,13 @@ export default function SamsungTvSharedAppHost({ boot, snapshot, onExit, onNavig
       <React.Suspense fallback={<div className="mss-tv-shared-app-loading">Chargement de l’interface MULTISPORTS SCORING…</div>}>
         <AppRoot />
       </React.Suspense>
+      {boot.storeMode === "mirror" ? <ViewerLiveScoreHud snapshot={snapshot} tab={activeTab} /> : null}
+      {relayWarning ? <div className="mss-tv-relay-warning" role="alert">{relayWarning}</div> : null}
       <div className="mss-tv-shared-app-hint">← ↑ ↓ → naviguer · OK valider · Retour : menu TV</div>
       {/* Keep TV-only layout rules last in the document. AppRoot is lazy-loaded,
           and its dynamically imported CSS otherwise overrides Samsung rules. */}
-      <style id="mss-samsung-tv-viewport-v243" data-mss-tv-styles="last">{tvViewportV243Css}</style>
+      <style id="mss-samsung-tv-viewport-v243">{tvViewportV243Css}</style>
+      <style id="mss-samsung-tv-sync-v244" data-mss-tv-styles="last">{tvViewerSyncCss}</style>
     </div>
   );
 }

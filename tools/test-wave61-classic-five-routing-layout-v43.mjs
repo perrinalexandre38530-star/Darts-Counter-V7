@@ -1,6 +1,7 @@
 import fs from "node:fs";
 
 const games = fs.readFileSync(new URL("../src/pages/Games.tsx", import.meta.url), "utf8");
+const resolver = fs.readFileSync(new URL("../src/games/dartsGameEntry.ts", import.meta.url), "utf8");
 const play = fs.readFileSync(new URL("../src/pages/Wave61SharedPlay.tsx", import.meta.url), "utf8");
 
 function ok(condition, message) {
@@ -10,10 +11,10 @@ function ok(condition, message) {
   }
 }
 
-ok(games.includes('if (tab === "wave61_config")'), "configPathForGame must special-case wave61_config");
-ok(games.includes('tab:wave61_config?gameId=${encodeURIComponent(String(g?.id || ""))}'), "wave61 config path must include gameId");
-ok(games.includes('String(g.tab || "") === "wave61_config"'), "main game cards must pass gameId to wave61_config");
-ok(games.includes('? { gameId: g.id }'), "main Wave61 cards must build a gameId param");
+ok(resolver.includes('if (tab === "wave61_config")'), "configPathForGame must special-case wave61_config");
+ok(resolver.includes('tab:wave61_config?gameId=${encodeURIComponent(String(g?.id || ""))}'), "wave61 config path must include gameId");
+ok(games.includes('resolveDartsGameEntry(g,'), "main game cards must use shared resolver");
+ok(resolver.includes('destinationParams.gameId = g.id'), "main Wave61 cards must build a gameId param");
 
 for (const id of ["double_down", "nine_dart_century", "shove_a_penny", "green_vs_red", "hi_score"]) {
   ok(play.includes(`"${id}"`), `${id} must be part of the classic-five dedicated layout`);

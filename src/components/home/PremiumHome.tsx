@@ -6,7 +6,10 @@ import { InlineAdBanner } from "../../monetization/AdSlot";
 import LiveSportsHomeCard from "./LiveSportsHomeCard";
 import "./premiumHome.css";
 
+import ArcadeTicker from "./ArcadeTicker";
+import { HomeNavigation } from "./HomeInfoAction";
 import HomeModesTicker from "./HomeModesTicker";
+import {useCompactHome} from "./useCompactHome";
 import HomeHousePromo from "./HomeHousePromo";
 import { HOME_ROTATION_MS } from "./homeCarousel";
 export { HOME_ROTATION_MS } from "./homeCarousel";
@@ -58,13 +61,14 @@ function FitPanel({ children, lane }: { children: React.ReactNode; lane: "left" 
   </div>;
 }
 
-export default function PremiumHome({sport, go, header, topAd, bottomAd, children}: {
+export default function PremiumHome({sport, go, header, topAd, bottomAd, compactExtra, children}: {
   sport: string; go: (route: any, params?: any) => void; header: React.ReactNode;
-  topAd?: React.ReactNode; bottomAd?: React.ReactNode; children: React.ReactNode;
+  topAd?: React.ReactNode; bottomAd?: React.ReactNode; compactExtra?: React.ReactNode; children: React.ReactNode;
 }) {
   const { theme } = useTheme();
   const { lang } = useLang();
   const tr = (fr:string,en:string,es:string) => pickLegacyLocalizedText(lang,fr,en,es);
+  const compact=useCompactHome();
   const slides = panels(children);
   if(slides.length < 2) slides.push(<button type="button" className="mss-premium-fallback" onClick={()=>go("profiles")}>{tr("Profils","Profiles","Perfiles")}</button>);
   if(slides.length < 2) slides.push(<button type="button" className="mss-premium-fallback" onClick={()=>go("games")}>{tr("Jeux","Games","Juegos")}</button>);
@@ -72,10 +76,12 @@ export default function PremiumHome({sport, go, header, topAd, bottomAd, childre
   const [landscape,setLandscape] = React.useState(()=>window.matchMedia("(orientation:landscape)").matches);
   React.useEffect(()=>{const m=window.matchMedia("(orientation:landscape)"); const update=()=>setLandscape(m.matches);update();m.addEventListener("change",update);return()=>m.removeEventListener("change",update);},[]);
   const hasClass = (node: React.ReactNode, pattern: RegExp): boolean => React.isValidElement<{className?: string; children?: React.ReactNode}>(node) && (pattern.test(node.props.className || "") || React.Children.toArray(node.props.children).some(child => hasClass(child, pattern)));
-  const hasTicker = (node: React.ReactNode): boolean => React.isValidElement<{children?: React.ReactNode}>(node) && ((typeof node.type === "function" && node.type.name === "ArcadeTicker") || React.Children.toArray(node.props.children).some(hasTicker));
+  const hasTicker = (node: React.ReactNode): boolean => React.isValidElement<{children?: React.ReactNode}>(node) && (node.type === ArcadeTicker || React.Children.toArray(node.props.children).some(hasTicker));
   const profileIndex = slides.findIndex(node => hasClass(node, /msc-home-profile-slot|running-home-profile-card|esports-hero-card|mss-fit-home-panel/));
   const eventIndex = slides.findIndex((node,i) => i !== profileIndex && (hasTicker(node) || hasClass(node,/mss-home-ticker-slide|fit-home-ticker-wrap/)));
-  const rotating = landscape ? slides.filter((_,i)=>i!==profileIndex && i!==eventIndex) : slides;
+  // Sports without an event ticker still expose the existing game-mode rotation in portrait.
+  if(!landscape && eventIndex<0) slides.push(<div key="p9-modes" className="mss-p9-modes-slide"><HomeModesTicker sport={sport} go={go}/></div>);
+  const rotating = compact ? [<div key="p10-modes" className="mss-p9-modes-slide"><HomeModesTicker sport={sport} go={go}/></div>, ...slides.filter((_,i)=>i!==profileIndex), ...panels(compactExtra)] : landscape ? slides.filter((_,i)=>i!==profileIndex && i!==eventIndex) : slides;
   if (!rotating.length) rotating.push(<button type="button" onClick={()=>go("games")}>{tr("Jeux","Games","Juegos")}</button>);
   const count = rotating.length;
   const [index, setIndex] = React.useState(0);
@@ -84,7 +90,7 @@ export default function PremiumHome({sport, go, header, topAd, bottomAd, childre
   const [revision,setRevision] = React.useState(0);
   const touch = React.useRef<{x:number;y:number;interactive:boolean}|null>(null);
   const active = index % count;
-  React.useEffect(() => { setIndex(0); },[sport,landscape]);
+  React.useEffect(() => { setIndex(0); setFocused(false); },[sport,landscape,compact]);
   React.useEffect(() => {
     const update = () => setVisible(!document.hidden);
     document.addEventListener("visibilitychange",update);
@@ -101,7 +107,7 @@ export default function PremiumHome({sport, go, header, topAd, bottomAd, childre
       <div className="mss-premium-dots">{Array.from({length:count},(_,i)=><button type="button" key={i} aria-label={`${i+1} / ${count}`} aria-current={i===current?"true":undefined} onClick={()=>select(i)}><span/></button>)}</div>
       <button type="button" onClick={()=>select(active+1)} aria-label={tr("Suivant","Next","Siguiente")}>›</button>
     </div>;
-  return <div className={`mss-premium-home${landscape?" mss-home-p4-landscape":""}`} style={{"--home-accent":theme.primary || "#F6C256"} as React.CSSProperties}>
+  if(!compact) return <HomeNavigation.Provider value={{sport,go}}><div className={`mss-premium-home${landscape?" mss-home-p4-landscape":""}`} style={{"--home-accent":theme.primary || "#F6C256"} as React.CSSProperties}>
     <div className="mss-premium-welcome">{header}</div>
     <div className="mss-premium-ad mss-premium-ad-top">{topAd ?? <InlineAdBanner placement="home" slotKey={`page-home-${sport}-under-header`} compact />}</div>
     {landscape && <>
@@ -116,12 +122,47 @@ export default function PremiumHome({sport, go, header, topAd, bottomAd, childre
       onTouchEnd={e => {const p=e.changedTouches[0],start=touch.current;touch.current=null;if(!p||!start)return;const dx=p.clientX-start.x,dy=p.clientY-start.y;if(!start.interactive&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy))select(active+(dx<0?1:-1));else setRevision(v=>v+1);}}
       onTouchCancel={() => { touch.current=null; }}>
       <div className="mss-premium-stage">
-        {rotating.map((slide,i)=><FitPanel key={React.isValidElement(slide)?slide.key??i:i} lane={i===active?"left":"hidden"}>{slide}</FitPanel>)}
+        {rotating.map((slide,i)=>{
+          const key = React.isValidElement(slide) ? slide.key ?? i : i;
+          if (!landscape && i === eventIndex) return (
+            <div key={key} className="mss-home-portrait-event-modes" hidden={i!==active}>
+              <div className="mss-home-portrait-events"><FitPanel lane={i===active?"left":"hidden"}>{slide}</FitPanel></div>
+              <div className="mss-home-portrait-modes">{i===active && <HomeModesTicker sport={sport} go={go}/>}</div>
+            </div>
+          );
+          return <FitPanel key={key} lane={i===active?"left":"hidden"}>{slide}</FitPanel>;
+        })}
       </div>
       {controls("left",active)}
 
     </section>
     <div className="mss-premium-ad mss-premium-ad-bottom">{bottomAd ?? <InlineAdBanner placement="home_secondary" slotKey={`page-home-${sport}-secondary`} compact offset={2}/>}</div>
     {landscape && <div className="mss-premium-ad mss-premium-ad-right-bottom"><HomeHousePromo offset={3} index={active}/></div>}
-  </div>;
+  </div></HomeNavigation.Provider>;
+  return <HomeNavigation.Provider value={{sport,go,compact:true}}>
+    <div className="mss-premium-home mss-home-p10-compact" style={{"--home-accent":theme.primary || "#F6C256"} as React.CSSProperties}>
+      <div className="mss-premium-welcome">{header}</div>
+      <div className="mss-p10-profile">
+        {profileIndex>=0 ? <FitPanel lane="left">{slides[profileIndex]}</FitPanel> :
+          <button type="button" className="mss-premium-fallback" onClick={()=>go("profiles")}>{tr("Choisir un profil","Choose a profile","Elegir perfil")}</button>}
+      </div>
+      <section className="mss-premium-carousel" aria-label={tr("Informations accueil","Home information","Información de inicio")}
+        onFocusCapture={e=>{if(e.target instanceof HTMLElement && e.target.matches(":focus-visible"))setFocused(true);}} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setFocused(false);}}
+        onTouchStart={e=>{const p=e.touches[0];if(p)touch.current={x:p.clientX,y:p.clientY,interactive:!!(e.target as HTMLElement).closest("button,a,input,select,[role=button]")};}}
+        onTouchEnd={e=>{const p=e.changedTouches[0],start=touch.current;touch.current=null;if(!p||!start)return;const dx=p.clientX-start.x,dy=p.clientY-start.y;if(!start.interactive&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy))select(active+(dx<0?1:-1));else setRevision(v=>v+1);}}
+        onTouchCancel={()=>{touch.current=null;}}>
+        <div className="mss-premium-stage">
+          {rotating.map((slide,i)=><FitPanel key={React.isValidElement(slide)?slide.key??i:i} lane={i===active?"left":"hidden"}>{slide}</FitPanel>)}
+        </div>
+        <div className="mss-premium-controls mss-p10-controls">
+          <button type="button" aria-label={tr("Précédent","Previous","Anterior")} onClick={()=>select(active-1)}>‹</button>
+          <span aria-live="off">{active+1} / {count}</span>
+          <button type="button" aria-label={tr("Suivant","Next","Siguiente")} onClick={()=>select(active+1)}>›</button>
+        </div>
+      </section>
+      <div className="mss-premium-news"><LiveSportsHomeCard sport={sport} onClick={()=>go("live")}/></div>
+      <div className="mss-premium-ad mss-premium-ad-top">{topAd ?? <InlineAdBanner placement="home" slotKey={`page-home-${sport}-under-header`} compact/>}</div>
+    </div>
+  </HomeNavigation.Provider>;
+
 }

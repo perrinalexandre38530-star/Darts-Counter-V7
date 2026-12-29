@@ -1,3 +1,4 @@
+// @refresh reset — remonter App après modification HMR : aucun état de hook périmé.
 import { hideAllInlineGoogleAds } from "./monetization/inlineAdMob";
 import { removeNativeBanner } from "./monetization/nativeAdMob";
 import SpiderChallenge from './pages/SpiderChallenge';
@@ -73,7 +74,7 @@ import { reconcileLocalProfiles, readProfileDeletions, rememberProfileDeletions 
 
 import * as React from "react";
 import { DARTS_GAMES } from "./games/dartsGameRegistry";
-import { useViewerInteractiveBridge } from "./lib/viewer/useViewerInteractiveBridge";
+import { ViewerInteractiveBridgeHost } from "./lib/viewer/ViewerInteractiveBridgeHost";
 import { isSamsungTvNativeAppMode, readSamsungTvNativeAppBoot } from "./tv/samsung/tvNativeAppBridge";
 import { installViewerPhoneAudioRelay } from "./lib/viewer/viewerAudioBridge";
 import "./styles/mss-universal-landscape-v242.css";
@@ -3842,7 +3843,7 @@ useEffect(() => {
 
   // Samsung TV / Viewer interactif : publie la navigation du téléphone et
   // accepte les commandes de navigation envoyées par la télécommande TV.
-  useViewerInteractiveBridge({
+  const viewerBridgeProps: React.ComponentProps<typeof ViewerInteractiveBridgeHost> = {
     tab: String(tab || ""),
     routeParams,
     gameConfig: tab === "x01_play_v3" ? x01ConfigV3 : (routeParams?.config ?? routeParams?.cfg ?? null),
@@ -3940,7 +3941,7 @@ useEffect(() => {
       setX01ConfigV3(cfg);
       go("x01_play_v3", { fresh: Date.now(), source: "samsung-tv" });
     },
-  });
+  };
 
   /* centralized update */
   function update(mut: (s: Store) => Store) {
@@ -5393,6 +5394,9 @@ useEffect(() => {
     });
 
     const summary = (m as any)?.summary ?? (m as any)?.payload?.summary ?? null;
+    const winnerTeamRaw = m?.winnerTeam ?? summary?.winnerTeam ?? m?.payload?.winnerTeam ?? m?.winner ?? summary?.winner ?? null;
+    const winnerTeamIndex = winnerTeamRaw === "A" || winnerTeamRaw === 0 || winnerTeamRaw === "0"
+      ? 0 : winnerTeamRaw === "B" || winnerTeamRaw === 1 || winnerTeamRaw === "1" ? 1 : null;
 
 
 // ✅ Unified lightweight stats for StatsHub aggregation
@@ -5827,7 +5831,12 @@ const unifiedStats = (() => {
   }, [needsHistoryForStatsHub, store?.history, store?.profiles]);
 
   if (showSplash) {
-    return <SplashScreen durationMs={6500} fadeOutMs={700} allowAudioOverflow={true} onFinish={handleSplashFinish} />;
+    return (
+      <>
+        <ViewerInteractiveBridgeHost {...viewerBridgeProps} />
+        <SplashScreen durationMs={6500} fadeOutMs={700} allowAudioOverflow={true} onFinish={handleSplashFinish} />
+      </>
+    );
   }
 
   /* --------------------------------------------
@@ -8471,6 +8480,8 @@ case "babyfoot_team_edit":
   return (
     <CrashCatcher>
       <>
+        {/* V245: Viewer hooks live in their own React component, not in App's hook chain. */}
+        <ViewerInteractiveBridgeHost {...viewerBridgeProps} />
         <MobileErrorOverlay />
         {tab !== "kids" && choiceStartOrderPending && (choiceStartOrderPending.doublesConfig ?
           <X01DoublesPreMatchModal key={choiceStartOrderPending.doublesConfig.id} config={choiceStartOrderPending.doublesConfig}

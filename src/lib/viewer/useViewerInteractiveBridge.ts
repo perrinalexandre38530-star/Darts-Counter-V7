@@ -2,6 +2,7 @@ import * as React from "react";
 import { useSport } from "../../contexts/SportContext";
 import { getAvatarCacheFast } from "../avatarCache";
 import { markViewerTvAudioReady } from "./viewerAudioBridge";
+import { applyViewerUiAction, installViewerPhoneGameplayRelay, type ViewerUiAction } from "./viewerUiActionBridge";
 import { getActiveViewerSession, subscribeViewerSessionChanged } from "./viewerSession";
 import {
   closeViewerRealtimeHost,
@@ -222,6 +223,17 @@ export function useViewerInteractiveBridge({
   };
 
   const [sessionId, setSessionId] = React.useState(() => getActiveViewerSession()?.sessionId || "");
+  // TV button presses are commands sent to the authoritative PHONE game engine.
+  // Acknowledge and mirror them back only after the actual phone handler ran.
+  const receivedTvActionsRef = React.useRef(new Map<string, number>());
+  React.useEffect(() => {
+    if (!sessionId) return;
+    return installViewerPhoneGameplayRelay(
+      () => latestRef.current.tab,
+      (action) => { sendViewerHostCommand({ type: "tv_mirror_action", action, at: Date.now() }); },
+    );
+  }, [sessionId]);
+
 
   const publishNavigation = React.useCallback((reason = "route") => {
     const current = latestRef.current;
@@ -273,6 +285,23 @@ export function useViewerInteractiveBridge({
         if (data.type === "tv_audio_failed") {
           // Autoplay blocked by TV: immediately restore phone audio output.
           markViewerTvAudioReady(sessionId, false);
+          return;
+        }
+        if (data.type === "tv_remote_action") {
+          const action = data.action as ViewerUiAction | undefined;
+          if (!action || typeof action.id !== "string" || action.id.length > 100) return;
+          const dedup = receivedTvActionsRef.current;
+          const now = Date.now();
+          for (const [id, at] of dedup) if (now - at > 12000) dedup.delete(id);
+          if (dedup.has(action.id)) return;
+          dedup.set(action.id, now);
+          const applied = applyViewerUiAction(action, current.tab);
+          sendViewerHostCommand({ type: "tv_action_result", actionId: action.id, ok: applied, at: now });
+          if (applied) {
+            // Make the TV run the SAME validated UI action once. The Viewer
+            // scoreboard separately converges to the phone's Cast snapshot.
+            sendViewerHostCommand({ type: "tv_mirror_action", action, at: now });
+          }
           return;
         }
         if (data.type === "request_tv_state") {

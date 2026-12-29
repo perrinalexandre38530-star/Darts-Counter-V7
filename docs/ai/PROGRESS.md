@@ -64,3 +64,12 @@ Base unique Darts-Counter-V7(23).zip SHA-256 e111434329e4c0a266c3844f1251771404a
 - 2026-12-29 — HOME PREMIUM P1 : code intégré sur V7(5) isolée ; tests ciblés PASS ; compilation/rendu H/V et flux réel restent à valider. Aucun déploiement.
 
 - 2026-12-29 — HOME PREMIUM P2 : gabarit commun H/V, 2/4 bandes publicitaires existantes, rotation synchronisée, commandes rétractables et saisons adaptatives implémentés sur V7(4). Cinq suites ciblées PASS; build gardes OK mais TypeScript/Vite, installation et rendu navigateur bloqués. QA appareil encore requise. Aucun déploiement.
+
+2026-12-29 — Home P9 : actions illustrées, suppression Patch Notes, accès aux stats et modes de jeu existants, P8 conservé. Tests Node P9 (304 résolutions), P1, P3, Wave61 V43 et monétisation PASS. Typecheck/build et QA navigateur bloqués (npm 403, TS/Vite/Chromium absents), test P2 ancien échoue déjà sur V8. Voir HANDOVER.
+
+
+### 2026-12-29 — Samsung Viewer V245 rebasé sur V10 (hook crash)
+- **Référence exacte :** `Darts-Counter-V7(10).zip` ; correction précédente V245 réintégrée dans `src/App.tsx` **sans écraser** l'ajout V10 `winnerTeamRaw` / `winnerTeamIndex` (statistiques Baby-Foot).
+- **Correction limitée :** `useViewerInteractiveBridge` déplacé dans `src/lib/viewer/ViewerInteractiveBridgeHost.tsx`, monté pendant le splash et dans le rendu normal ; `// @refresh reset` pour éviter la reprise du mauvais ordre de hooks après HMR.
+- **Contrôle :** `tools/test-samsung-v245-boot-hooks.mjs` étendu pour préserver le correctif Baby-Foot. Tests statiques / compilation partielle seulement ; démarrage StackBlitz et synchronisation TV/téléphone réels toujours à vérifier après intégration.
+- **Inchangés :** moteurs de jeux, historique, profils, NAS, modules de synchronisation V244, CSS TV, Android. Aucun déploiement exécuté.

@@ -1,3 +1,4 @@
+import {HomeInfoAction} from "../../components/home/HomeInfoAction";
 import SportHomeWelcomeHeader from "../../components/home/SportHomeWelcomeHeader";
 import PremiumHome from "../../components/home/PremiumHome";
 import { localeForLang, pickLegacyBilingualText, pickLegacyLocalizedText, pickLegacyLocalizedValue } from "../../i18n/legacyLocalizedText";
@@ -480,6 +481,7 @@ export default function RunningHome({ store, go }: Props) {
                       <PulseKpi label={copy.weekGoal} value={weekLabel} accent={accent} />
                       <PulseKpi label={copy.streak} value={`${stats.activeWeekStreak} ${copy.weeks}`} accent={accent} />
                     </div>
+                    <HomeInfoAction id={currentTicker.id} image={currentTicker.backgroundImage}/>
                   </div>
                 </div>
                 <div style={{ flex: 1, minWidth: 0, borderRadius: 18, overflow: "hidden", position: "relative", minHeight: 112, background: "linear-gradient(160deg, rgba(12,18,30,0.98), rgba(4,7,15,0.98))", border: `1px solid ${accent}1f` }}>

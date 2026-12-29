@@ -48,11 +48,11 @@ assert.equal(families.dartsFamilyGameNavigation('split_score').tab,'halve_it_con
 assert.equal(families.dartsFamilyGameNavigation('shove_a_penny').params.gameId,'shove_a_penny');
 
 // Execute the actual Games configuration resolver (without mounting React).
-const gamesTree=ts.createSourceFile('Games.tsx',gamesSource,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const gamesTree=ts.createSourceFile('dartsGameEntry.ts',read('src/games/dartsGameEntry.ts'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
 let fn;
 const visit=node=>{if(ts.isFunctionDeclaration(node)&&node.name?.text==='configPathForGame')fn=node;ts.forEachChild(node,visit)};
 visit(gamesTree);assert.ok(fn,'Games configPathForGame() missing');
-const fnText=fn.getText(gamesTree);
+const fnText=fn.getText(gamesTree).replace(/^export /,'');
 const compiled=ts.transpileModule(fnText,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
 const sandbox={};vm.runInNewContext(`${compiled};this.configPathForGame=configPathForGame;`,sandbox);
 const resolve=sandbox.configPathForGame;

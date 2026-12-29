@@ -634,27 +634,27 @@ export default function BabyFootHome({ store, go }: Props) {
 
   const newsPool = useMemo(() => {
     const base = [
-      t("babyfoot.news.tip.angles", "Astuce : varie tes angles de frappe pour surprendre le gardien."),
-      t("babyfoot.news.tip.bank", "Astuce : joue le rebond sur la bande pour casser le timing adverse."),
-      t("babyfoot.news.tip.keeper", "Astuce : micro-mouvements du gardien plutôt que rester figé."),
-      t("babyfoot.news.new.stats", "Nouveauté : tes stats Babyfoot s’affichent désormais sur la Home."),
-      t("babyfoot.news.event.tournament", "Événement : organise un mini-tournoi local (poules + KO) en 2 minutes."),
-      t("babyfoot.news.event.league", "Événement : lance une ligue entre amis et comparez vos performances."),
-      t("babyfoot.news.fun.modes", "Fun : essaye 2v1 / 2v2 — active golden goal pour des fins explosives."),
+      {id:"bf-news-tip-angles",text:t("babyfoot.news.tip.angles", "Astuce : varie tes angles de frappe pour surprendre le gardien.")},
+      {id:"bf-news-tip-bank",text:t("babyfoot.news.tip.bank", "Astuce : joue le rebond sur la bande pour casser le timing adverse.")},
+      {id:"bf-news-tip-keeper",text:t("babyfoot.news.tip.keeper", "Astuce : micro-mouvements du gardien plutôt que rester figé.")},
+      {id:"bf-news-stats",text:t("babyfoot.news.new.stats", "Nouveauté : tes stats Babyfoot s’affichent désormais sur la Home.")},
+      {id:"bf-news-tournament",text:t("babyfoot.news.event.tournament", "Événement : organise un mini-tournoi local (poules + KO) en 2 minutes.")},
+      {id:"bf-news-league",text:t("babyfoot.news.event.league", "Événement : lance une ligue entre amis et comparez vos performances.")},
+      {id:"bf-news-fun",text:t("babyfoot.news.fun.modes", "Fun : essaye 2v1 / 2v2 — active golden goal pour des fins explosives.")},
     ];
 
-    const live: string[] = [];
+    const live: Array<{id:string;text:string}> = [];
     const a = Number(st?.scoreA ?? 0) || 0;
     const b = Number(st?.scoreB ?? 0) || 0;
     const target = Number(st?.target ?? 10) || 10;
     const finished = !!st?.finished;
 
-    if (finished) live.push(t("babyfoot.news.live.finished", "Match terminé : pense à consulter l’historique."));
-    else if (a > 0 || b > 0) live.push(t("babyfoot.news.live.match", pickLegacyLocalizedText(lang, `Match en cours : ${a} — ${b} (objectif ${target}).`, `Match in progress: ${a} — ${b} (target ${target}).`, `Partido en curso: ${a} — ${b} (objetivo ${target}).`)));
+    if (finished) live.push({id:"bf-news-finished",text:t("babyfoot.news.live.finished", "Match terminé : pense à consulter l’historique.")});
+    else if (a > 0 || b > 0) live.push({id:"bf-news-match",text:t("babyfoot.news.live.match", pickLegacyLocalizedText(lang, `Match en cours : ${a} — ${b} (objectif ${target}).`, `Match in progress: ${a} — ${b} (target ${target}).`, `Partido en curso: ${a} — ${b} (objetivo ${target}).`))});
 
     if (babyfootGlobalStats.sessions) {
       live.push(
-        t(
+        {id:"bf-news-winrate",text:t(
           "babyfoot.news.live.winrate",
           pickLegacyLocalizedText(lang, `Bilan profil : ${babyfootGlobalStats.wins}/${babyfootGlobalStats.sessions} victoires (win ${Math.round(
             babyfootGlobalStats.winRate * 100
@@ -663,9 +663,9 @@ export default function BabyFootHome({ store, go }: Props) {
           )}%).`, `Balance del perfil: ${babyfootGlobalStats.wins}/${babyfootGlobalStats.sessions} victorias (${Math.round(
             babyfootGlobalStats.winRate * 100
           )}%).`)
-        )
+        )}
       );
-      live.push(t("babyfoot.news.live.diff", pickLegacyLocalizedText(lang, `Différence moyenne : ${babyfootGlobalStats.avgDiff.toFixed(1)} but(s)/match.`, `Average difference: ${babyfootGlobalStats.avgDiff.toFixed(1)} goal(s)/match.`, `Diferencia media: ${babyfootGlobalStats.avgDiff.toFixed(1)} gol(es)/partida.`)));
+      live.push({id:"bf-news-diff",text:t("babyfoot.news.live.diff", pickLegacyLocalizedText(lang, `Différence moyenne : ${babyfootGlobalStats.avgDiff.toFixed(1)} but(s)/match.`, `Average difference: ${babyfootGlobalStats.avgDiff.toFixed(1)} goal(s)/match.`, `Diferencia media: ${babyfootGlobalStats.avgDiff.toFixed(1)} gol(es)/partida.`))});
     }
 
     return shuffleWithSeed([...live, ...base], `${seed}::newsPool`);
@@ -702,15 +702,15 @@ export default function BabyFootHome({ store, go }: Props) {
 
   const marqueeText = useMemo(() => {
     if (!newsPool.length) return "";
-    const a = newsPool[newsIdx] ?? "";
-    const b = newsPool[(newsIdx + 1) % Math.max(1, newsPool.length)] ?? "";
-    const c = newsPool[(newsIdx + 2) % Math.max(1, newsPool.length)] ?? "";
+    const a = newsPool[newsIdx]?.text ?? "";
+    const b = newsPool[(newsIdx + 1) % Math.max(1, newsPool.length)]?.text ?? "";
+    const c = newsPool[(newsIdx + 2) % Math.max(1, newsPool.length)]?.text ?? "";
     return [a, "•", b, "•", c, "•", a].filter(Boolean).join(" ");
   }, [newsPool, newsIdx]);
 
   const resultsText = resultsPool[resultsIdx] ?? "";
   const leagueText = leaguePool[leagueIdx] ?? "";
-  const newsFocus = newsPool[newsIdx] ?? "";
+  const newsFocus = newsPool[newsIdx]?.text ?? "";
 
   const resultsBadge = babyfootGlobalStats.sessions ? `win ${Math.round(babyfootGlobalStats.winRate * 100)}%` : "";
   const leagueBadge = babyfootGlobalStats.sessions ? `ratio ${formatBabyFootRatio(babyfootGlobalStats.ratio)}` : "";
@@ -748,11 +748,11 @@ export default function BabyFootHome({ store, go }: Props) {
 
   const newsTickerItems: ArcadeTickerItem[] = useMemo(() => {
     const bgs = shuffleWithSeed(HOME_TICKER_IMAGES.news, `${seed}::newsBgs`);
-    const lines = newsPool.length ? newsPool : [t("babyfoot.home.news.empty", "Ajoute des news/astuces pour enrichir ce ticker.")];
+    const lines = newsPool;
     return lines.map((line, i) => ({
-      id: `bf-home-news-${i}`,
+      id: line.id,
       title: t("babyfoot.home.ticker.news.title", "News"),
-      text: line,
+      text: line.text,
       detail: "LIVE",
       backgroundImage: bgs[i % Math.max(1, bgs.length)],
       accentColor: primary,

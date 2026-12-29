@@ -1,3 +1,6 @@
+import {CompactHomeCard,HomeCompactVariant} from "../components/home/CompactHomeCard";
+import {HomeInfoAction} from "../components/home/HomeInfoAction";
+import {isPatchNote} from "../components/home/homeActions";
 import SportHomeWelcomeHeader from "../components/home/SportHomeWelcomeHeader";
 import PremiumHome from "../components/home/PremiumHome";
 // =============================================================
@@ -1723,13 +1726,6 @@ type HomeFeedItem = {
   weight?: number;
 };
 
-type ChangelogEntry = {
-  id: string;
-  date?: string; // YYYY-MM-DD
-  title: string;
-  bullets?: string[];
-};
-
 function safeParseDateStr(d?: string): number | null {
   if (!d || typeof d !== "string") return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d.trim());
@@ -1819,47 +1815,6 @@ function buildFeedSlides(feedItems: HomeFeedItem[]): LiveTipSlide[] {
   );
 
   return filtered;
-}
-
-function buildChangelogSlides(
-  t: (k: string, d?: string) => string,
-  entries: ChangelogEntry[]
-): LiveTipSlide[] {
-  const list = Array.isArray(entries) ? entries : [];
-  if (!list.length) return [];
-
-  const sorted = [...list].sort((a, b) => {
-    const ta = safeParseDateStr(a.date ?? "") ?? 0;
-    const tb = safeParseDateStr(b.date ?? "") ?? 0;
-    return tb - ta;
-  });
-
-  return sorted.slice(0, 3).map((e, idx) => {
-    const bullets = Array.isArray(e.bullets) ? e.bullets.filter(Boolean) : [];
-    const text =
-      bullets.length > 0
-        ? bullets.slice(0, 4).map((x) => `• ${x}`).join("\n")
-        : t("home.changelog.empty", "Améliorations et correctifs divers.");
-
-    const dateStr = String(e.date ?? "").trim();
-    const title = dateStr
-      ? `${t("home.changelog.title", "Patch notes")} — ${dateStr}`
-      : t("home.changelog.title", "Patch notes");
-
-    return {
-      id: `changelog-${e.id ?? idx}`,
-      kind: "news",
-      title,
-      text: `${String(e.title ?? "").trim()}\n${text}`.trim(),
-      imageKey: "tipNews",
-      weight: 9 - idx,
-
-      // ✅ TEST IMMÉDIAT : badge visible
-      hot: true,
-      forceNew: true,
-      version: 1,
-    } as LiveTipSlide;
-  });
 }
 
 function buildContextualSlides(
@@ -1977,9 +1932,8 @@ function buildLiveTipSlides(args: {
   profile: Profile | null;
   stats: ActiveProfileStats;
   feedItems: HomeFeedItem[];
-  changelogEntries: ChangelogEntry[];
 }): LiveTipSlide[] {
-  const { t, lang, profile, stats, feedItems, changelogEntries } = args;
+  const { t, lang, profile, stats, feedItems } = args;
 
   // base fallback = tes slides actuels (on les conserve)
   const fallback: LiveTipSlide[] = buildTipSlides(t).map((x) => ({
@@ -1997,19 +1951,16 @@ function buildLiveTipSlides(args: {
   }));
 
   const ctx = buildContextualSlides(t, lang, profile, stats);
-  const ch = buildChangelogSlides(t, changelogEntries);
   const feed = buildFeedSlides(feedItems);
 
   const picked: LiveTipSlide[] = [];
   const seen = new Set<string>();
   const pushUnique = (s: LiveTipSlide) => {
-    if (!s?.id || seen.has(s.id)) return;
+    if (!s?.id || s.kind === "ad" || isPatchNote(s) || seen.has(s.id)) return;
     seen.add(s.id);
     picked.push(s);
   };
 
-  // 1) changelog (max 2)
-  for (const s of ch.slice(0, 2)) pushUnique(s);
 
   // 2) feed (max 4)
   for (const s of feed.slice(0, 4)) pushUnique(s);
@@ -2547,10 +2498,9 @@ export default function Home({ store, go, activeSport }: Props) {
   const [tipTouchStartX, setTipTouchStartX] = useState<number | null>(null);
 
     // ------------------------------------------------------------
-  // ✅ LIVE CONTENT : feed + changelog depuis /public/content/*.json
+  // Home feed: no patch notes or ads in the rotation.
   // ------------------------------------------------------------
   const [homeFeedItems, setHomeFeedItems] = useState<HomeFeedItem[]>([]);
-  const [changelogEntries, setChangelogEntries] = useState<ChangelogEntry[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -2562,14 +2512,9 @@ export default function Home({ store, go, activeSport }: Props) {
       const feed = await safeFetchJson<{ version?: number; items?: HomeFeedItem[] }>(
         `/content/home_feed.json?${bust}`
       );
-      const ch = await safeFetchJson<{ version?: number; entries?: ChangelogEntry[] }>(
-        `/content/changelog.json?${bust}`
-      );
-
       if (cancelled) return;
 
       setHomeFeedItems(Array.isArray(feed?.items) ? feed!.items! : []);
-      setChangelogEntries(Array.isArray(ch?.entries) ? ch!.entries! : []);
 
     })();
 
@@ -2730,9 +2675,8 @@ export default function Home({ store, go, activeSport }: Props) {
       profile: activeProfile,
       stats,
       feedItems: homeFeedItems,
-      changelogEntries,
     }).filter(slide => slide.kind !== "ad");
-  }, [isFootSport, footStats, t, lang, activeProfile?.id, stats, homeFeedItems, changelogEntries]);
+  }, [isFootSport, footStats, t, lang, activeProfile?.id, stats, homeFeedItems]);
 
   useEffect(() => {
     if (!tipSlides.length) {
@@ -2861,6 +2805,7 @@ React.useEffect(() => {
                 "radial-gradient(circle at top, rgba(255,255,255,0.06), rgba(3,4,10,1))",
             }}
           >
+            <HomeCompactVariant compact={<CompactHomeCard id={currentTicker.id} title={statsTitle} text={statsText} rows={hasDetailStats?detailRows:undefined} profileId={activeProfile?.id} image={statsBackgroundImage}/>}>
             <div style={{ display: "flex", gap: 8 }}>
               {/* --------- Card gauche : STATS du slide --------- */}
               <div
@@ -2940,14 +2885,17 @@ React.useEffect(() => {
                       ))}
                     </div>
                   )}
+                  <HomeInfoAction id={currentTicker.id} profileId={activeProfile?.id} image={statsBackgroundImage}/>
                 </div>
               </div>
   
             </div>
+            </HomeCompactVariant>
           </div>
         )}
         {currentTip && (
           <div className="mss-home-tip-slide">
+            <HomeCompactVariant compact={<CompactHomeCard id={currentTip.id} title={currentTip.title||t("home.detail.tip.title","Astuce")} text={currentTip.text} profileId={activeProfile?.id} image={currentTipBackgroundImage}/>}>
               {/* --------- Card droite : ASTUCE / PUB / NOUVEAUTÉ (mini-carousel) --------- */}
               <div
                 style={{
@@ -3042,8 +2990,10 @@ React.useEffect(() => {
                         )}
                     </div>
                   </div>
+                  <HomeInfoAction id={currentTip.id} profileId={activeProfile?.id} image={currentTipBackgroundImage}/>
                 </div>
               </div>
+              </HomeCompactVariant>
           </div>
         )}
     </PremiumHome>

@@ -256,3 +256,131 @@ html:has(.mss-premium-home) .mss-premium-welcome .mss-seasonal-doodle--title.mss
 html:has(.mss-premium-home) .mss-premium-welcome .mss-seasonal-doodle--title.mss-seasonal-doodle--winter .mss-seasonal-corner--right {
   translate: 18% -8%;
 }
+
+/* P8: portrait event slide shares its stage with the existing game ticker. */
+.mss-home-portrait-event-modes{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0, 2fr) minmax(0, 3fr);min-width:0;min-height:0;gap:0;overflow:hidden}
+.mss-home-portrait-event-modes[hidden]{display:none!important}
+.mss-home-portrait-events,.mss-home-portrait-modes{position:relative;min-width:0;min-height:0;overflow:hidden}
+.mss-home-portrait-events .arcade-ticker{border-radius:9px;box-shadow:none!important}
+.mss-home-portrait-events .arcade-ticker>div:last-child{padding:5px 8px!important;gap:3px!important}
+.mss-home-portrait-modes{border-top:1px solid #ffffff20;background:#10131c}
+.mss-home-portrait-modes>button{width:100%;height:100%;display:grid;place-items:center;padding:0;border:0;background:transparent;color:var(--home-accent);cursor:pointer}
+.mss-home-portrait-modes img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+
+/* P9 interactive information, scoped to Home. Images remain intact; FitPanel
+   measures the real card including the action. No change to grid/ad geometry. */
+.mss-premium-home .mss-p9-action {
+  flex:0 0 auto; display:grid; grid-template-columns:minmax(0, 5.2em) minmax(0,1fr) auto;
+  align-items:center; gap:6px; width:100%; min-width:0; max-width:100%;
+  box-sizing:border-box; padding:3px 6px; border:1px solid var(--home-accent);
+  border-radius:8px; background:linear-gradient(105deg,#171c28,#090d15);
+  color:var(--home-accent); font:inherit; font-size:clamp(10px,2.4cqh,15px);
+  font-weight:850; text-align:left; cursor:pointer; line-height:1.15;
+  overflow-wrap:anywhere; position:relative; margin-top:3px;
+}
+.mss-premium-home .mss-p9-action img{display:block;width:100%;height:2em;object-fit:contain;min-width:0}
+.mss-premium-home .mss-p9-action span:last-child{font-size:1.5em}
+.mss-premium-home :is(.mss-p9-action,.mss-p9-mode):focus-visible{outline:2px solid white;outline-offset:-3px}
+.mss-premium-home .mss-p9-ticker>div:last-child{gap:4px;box-sizing:border-box}
+.mss-premium-home .mss-p9-ticker .arcade-ticker-header>div:first-child{min-width:0;overflow-wrap:anywhere}
+.mss-premium-home .mss-p9-ticker>div:last-child>div:nth-child(2){font-weight:550;overflow-wrap:anywhere}
+.mss-premium-home .mss-p9-ticker>div:last-child>div:last-child{display:none}
+.mss-premium-home .mss-home-tip-slide>div>div:last-child{padding:10px!important;gap:7px;box-sizing:border-box}
+.mss-premium-home .mss-home-tip-slide>div>div:last-child>div:first-child{padding-right:36px}
+.mss-premium-home .mss-p9-mode{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
+.mss-premium-home .mss-p9-mode img{position:relative;inset:auto;width:100%;height:100%;min-height:0;object-fit:contain;grid-row:1}
+.mss-premium-home .mss-p9-mode>span{box-sizing:border-box;width:100%;min-width:0;background:#111720;color:var(--home-accent);font-size:clamp(9px,1.8dvh,15px);font-weight:850;line-height:1.1;text-align:center;padding:2px 6px;overflow-wrap:anywhere;grid-row:2}
+.mss-premium-home .mss-p9-mode>span b{margin-left:5px}
+.mss-home-p4-events .mss-p9-action,.mss-home-portrait-events .mss-p9-action{font-size:10px;padding:2px 5px}
+
+.mss-premium-home .mss-p9-modes-slide{display:flex;flex:1 0 auto;min-height:100%;min-width:0}
+.mss-premium-home .mss-p9-modes-slide .mss-p9-mode{flex:1;min-width:0;width:100%;padding:0;border:0;background:#10131c;cursor:pointer}
+
+/* P10 — dedicated short touch-landscape layout. The desktop/TV and portrait
+   grids above remain unchanged. Preserve real native advert surface height. */
+html:has(.mss-premium-home.mss-home-p10-compact) {
+  --home-rail:48px; --home-medal:36px; --home-medal-gap:5px; --home-edge:6px;
+}
+html:has(.mss-premium-home.mss-home-p10-compact) .dc-themed-route[data-msc-route="home"] {
+  --mss-home-top:var(--home-header-top); padding-bottom:env(safe-area-inset-bottom,0px)!important;
+}
+html:has(.mss-premium-home.mss-home-p10-compact) .bottom-nav:not(.mss-bottom-collapsed) {
+  width:var(--home-rail)!important; max-width:var(--home-rail)!important;
+  padding:2px!important; gap:2px!important; overflow-y:auto!important;scroll-snap-type:y proximity!important;
+}
+html[data-msc-orientation="landscape"][data-msc-device]:has(.mss-premium-home.mss-home-p10-compact) .bottom-nav .tab.pill {
+  flex:0 0 42px!important; width:100%!important; height:42px!important; min-height:42px!important;
+}
+html:has(.mss-premium-home.mss-home-p10-compact) .bottom-nav .pill .tab-label {display:none!important}
+html[data-msc-orientation="landscape"][data-msc-device]:has(.mss-premium-home.mss-home-p10-compact) .bottom-nav .pill .pill-inner {padding:2px!important;gap:0!important}
+html:has(.mss-premium-home.mss-home-p10-compact) .bottom-nav .pill .tab-icon svg {width:27px!important;height:27px!important}
+.mss-premium-home.mss-home-p10-compact {
+  grid-template-columns:minmax(0, 42fr) minmax(0,58fr);
+  grid-template-areas:"welcome welcome" "profile carousel" "news news" "top top";
+  grid-template-rows:auto minmax(0,1fr) auto auto;
+}
+html:has(.mss-premium-home.mss-home-p10-compact) .mss-premium-welcome {height:clamp(48px,15dvh,75px)!important}
+html:has(.mss-premium-home.mss-home-p10-compact) .mss-premium-welcome .msc-sport-home-welcome-card {height:100%!important;min-height:0!important;padding-block:0!important}
+html[data-mss-topnav=collapsed]:has(.mss-premium-home.mss-home-p10-compact) .mss-premium-welcome .msc-sport-home-welcome-card {padding-inline:90px!important}
+html:has(.mss-premium-home.mss-home-p10-compact) .mss-premium-welcome .mss-seasonal-toggle {right:4px!important;bottom:2px!important;z-index:25!important}
+html:has(.mss-premium-home.mss-home-p10-compact) .mss-premium-welcome .mss-seasonal-doodle--title .mss-seasonal-corner {height:94%!important;width:auto!important;object-fit:contain!important}
+.mss-home-p10-compact .mss-p10-profile {grid-area:profile;position:relative;min-width:0;min-height:0;border:1px solid #ffffff24;border-radius:9px;overflow:hidden;background:linear-gradient(140deg,#171c28,#070910)}
+.mss-home-p10-compact .mss-premium-carousel {grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "left-controls";grid-template-rows:minmax(0,1fr) 25px}
+.mss-home-p10-compact .mss-premium-stage {background:none}
+.mss-home-p10-compact .mss-premium-panel--left {right:0}
+.mss-home-p10-compact .mss-p10-controls {grid-area:left-controls;justify-content:space-between;font-size:11px;color:#cbd2df}
+.mss-home-p10-compact .mss-p10-controls button {height:24px;min-width:48px;font-size:22px}
+.mss-home-p10-compact .mss-premium-news .mss-home-news-card {grid-template-columns:42px minmax(0,1fr) 14px!important;min-height:30px!important;padding:2px 6px!important;gap:5px!important;height:auto!important}
+.mss-home-p10-compact .mss-premium-news .mss-home-news-card img {height:26px!important}
+.mss-home-p10-compact .mss-premium-news .mss-home-news-card>span:first-of-type {display:flex!important;align-items:center;gap:6px!important;flex-wrap:wrap}
+.mss-home-p10-compact .mss-premium-news .mss-home-news-card strong {font-size:9px!important;flex:none}
+.mss-home-p10-compact .mss-premium-news .mss-home-news-card span span {font-size:11px!important;line-height:1.15!important;flex:1 1 190px}
+html:has(.mss-premium-home.mss-home-p10-compact) .mss-premium-ad-top>* {min-height:58px!important;padding-block:0!important;margin:0!important}
+.mss-home-p10-compact .mss-premium-ad-top:empty {display:none}
+.mss-home-p10-compact .mss-p10-profile-card,.mss-home-p10-compact .mss-p10-info-card {box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:4px 7px;min-width:0;min-height:0;width:100%;flex:1 0 auto;background:linear-gradient(140deg,#171d28,#080b12);color:#fff;font-size:12px;line-height:1.2}
+.mss-home-p10-compact .mss-p10-player {display:flex;align-items:center;gap:6px;min-width:0}
+.mss-home-p10-compact .mss-p10-player>strong {font-size:14px;overflow-wrap:anywhere;line-height:1.1}
+.mss-home-p10-compact .mss-p10-status {width:7px;height:7px;border-radius:50%;flex:none}
+.mss-home-p10-compact .mss-p10-kpis {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;flex:1;align-content:center}
+.mss-home-p10-compact .mss-p10-kpi {display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;background:#ffffff08;border:1px solid #ffffff16;border-radius:6px;padding:2px;line-height:1.12;text-align:center;overflow-wrap:anywhere}
+.mss-home-p10-compact .mss-p10-kpi strong {color:var(--home-accent);font-size:clamp(15px,4.2dvh,22px);font-variant-numeric:tabular-nums}
+.mss-home-p10-compact .mss-p10-kpi span {color:#cbd2df;font-size:11px}
+.mss-home-p10-compact .mss-p10-info-card>strong {color:var(--home-accent);font-size:14px;overflow-wrap:anywhere}
+.mss-home-p10-compact .mss-p10-info-text {font-size:12px;line-height:1.23;overflow-wrap:anywhere}
+.mss-home-p10-compact .mss-p10-info-text small {display:block;font-size:11px;color:#cbd2df;margin-top:3px}
+.mss-premium-home.mss-home-p10-compact .mss-p9-action {font-size:11px;grid-template-columns:44px minmax(0,1fr) 10px;padding:2px 4px;gap:4px;margin-top:0;min-height:25px}
+.mss-home-p10-compact .mss-p9-action img {height:20px!important}
+.mss-home-p10-compact .mss-p9-mode>span {font-size:12px!important;padding:4px}
+.mss-home-p10-compact .mss-home-kpi-slide:has(.mss-p10-info-card),.mss-home-p10-compact .mss-home-tip-slide:has(.mss-p10-info-card) {padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
+.mss-home-p10-compact .mss-fit-home-panel .fit-home-tabs {display:none!important}
+.mss-home-p10-compact .esports-hero-card {padding:4px!important;gap:3px!important;min-height:0!important}
+.mss-home-p10-compact .esports-hero-logo {width:34px!important;height:34px!important;object-fit:contain}
+.mss-home-p10-compact .esports-hero-kpis {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px!important}
+.mss-home-p10-compact .esports-hero-kpi {padding:3px!important}
+.mss-home-p10-compact .esports-subtitle {font-size:11px!important;white-space:normal!important}
+.mss-home-p10-compact .running-home-selector-wrap {margin:0!important}
+html:has(.mss-premium-home.mss-home-p10-compact) [data-mss-home-awena] .mss-home-awena-anchor {position:relative!important;inset:auto!important;overflow:visible!important}
+html:has(.mss-premium-home.mss-home-p10-compact) [data-mss-home-awena] [data-mss-awena-mic="1"] {position:absolute!important;inset:auto 0 0 auto!important;right:0!important;bottom:0!important;left:auto!important;top:auto!important;width:18px!important;height:18px!important;margin:0!important;transform:none!important;translate:none!important;z-index:4!important}
+html:has(.mss-premium-home.mss-home-p10-compact) [data-mss-home-awena] [data-mss-awena-mic="1"] svg {width:11px!important;height:11px!important}
+@media (max-height:360px) {
+  .mss-home-p10-compact .mss-p10-profile-card,.mss-home-p10-compact .mss-p10-info-card {gap:2px;padding:3px 5px}
+  .mss-home-p10-compact .mss-p10-kpis {gap:2px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mss-home-p10-compact .mss-p10-player>strong {font-size:12px}
+  .mss-home-p10-compact .mss-p10-kpi strong {font-size:15px}
+  .mss-home-p10-compact .mss-p10-kpi span {font-size:10px}
+}
+.mss-home-p10-compact .mss-p10-profile .msc-home-profile-slot {padding:0!important}
+.mss-home-p10-compact .mss-p10-profile .running-home-profile-card {margin:0!important;padding:0!important}
+.mss-home-p10-compact .mss-premium-panel-content .mss-p10-info-card {flex:1 0 auto}
+.mss-home-p10-compact .mss-premium-panel-content .msc-sport-home-right-card:has(.mss-p10-info-card) {padding:0!important;box-shadow:none!important;border:0!important}
+.mss-home-p10-compact .mss-p10-action-row {display:flex;align-items:stretch;gap:3px;min-width:0}
+.mss-home-p10-compact .mss-p10-action-row .mss-p9-action {flex:1;min-width:0;width:auto}
+.mss-p10-read {flex:none;min-width:28px;min-height:25px;border:1px solid #ffffff50;border-radius:6px;color:#fff;background:#1a2131;font:inherit;font-weight:800;cursor:pointer}
+.mss-p10-detail-backdrop {position:fixed;inset:0;z-index:30100;background:#000a;display:grid;place-items:center;padding:12px}
+.mss-p10-detail {width:min(600px,100%);max-height:calc(100dvh - 24px);overflow:auto;background:#111720;color:#fff;border:1px solid #ffffff40;border-radius:12px;padding:12px 16px;font:14px/1.35 system-ui}
+.mss-p10-detail h2 {font-size:18px;margin:6px 0;color:#f6c256}
+.mss-p10-detail p {white-space:pre-wrap;overflow-wrap:anywhere}
+.mss-p10-detail>.mss-p10-read {float:right}
+.mss-home-p10-compact .mss-premium-panel:has(.mss-p9-modes-slide) .mss-premium-panel-content {height:100%;min-height:0!important;width:100%!important;transform:none!important}
+.mss-home-p10-compact .mss-p9-modes-slide {height:100%;min-height:0!important}
+.mss-home-p10-compact .mss-p9-mode {height:100%;min-height:0}

@@ -1,3 +1,5 @@
+import {CompactHomeCard,HomeCompactVariant} from "../../components/home/CompactHomeCard";
+import {HomeInfoAction} from "../../components/home/HomeInfoAction";
 import PremiumHome from "../../components/home/PremiumHome";
 // =============================================================
 // src/pages/petanque/PetanqueHome.tsx
@@ -707,15 +709,9 @@ const [kpis, setKpis] = useState<{
       : t("petanque.home.ticker.results.empty", "Aucun résultat récent — lance une partie pour commencer.");
 
     // ✅ Contenu “éditorial” : tu pourras brancher ça plus tard (Supabase/news feed)
-    const actuText = t(
-      "petanque.home.ticker.news.text",
-      "Infos du moment : nouvelles variantes, correctifs UI, et améliorations du mode Local."
-    );
+    const actuText = pickLegacyLocalizedText(lang,"Choisis ton format : tête-à-tête, doublette, triplette ou quadrette.","Choose your format: singles, doubles, triples or quadruples.","Elige tu formato: individual, parejas, tríos o cuartetos.");
 
-    const newText = t(
-      "petanque.home.ticker.new.text",
-      "Nouveautés : tickers dédiés (Actu / Nouveauté / Résultats / Événements) + visuels importés en assets."
-    );
+    const newText = pickLegacyLocalizedText(lang,"Entraîne-toi à pointer et à tirer avant ton prochain match.","Practise pointing and shooting before your next match.","Practica el arrime y el tiro antes de tu próximo partido.");
 
     const eventsText = t(
       "petanque.home.ticker.events.text",
@@ -732,7 +728,7 @@ const [kpis, setKpis] = useState<{
         id: "petanque-news",
         title: t("petanque.home.ticker.news.title", "Actualité"),
         text: actuText,
-        detail: t("petanque.home.ticker.news.detail", "Actu · Patch · Infos"),
+        detail: pickLegacyLocalizedText(lang,"Formats de jeu","Game formats","Formatos de juego"),
         backgroundImage: pickTickerImage("news", `${seed}::petanque-news`),
         accentColor: "#00E5A8",
       },
@@ -740,7 +736,7 @@ const [kpis, setKpis] = useState<{
         id: "petanque-new",
         title: t("petanque.home.ticker.new.title", "Nouveauté"),
         text: newText,
-        detail: t("petanque.home.ticker.new.detail", "UI · Assets · Cohérence"),
+        detail: pickLegacyLocalizedText(lang,"Précision · Régularité","Precision · Consistency","Precisión · Regularidad"),
         backgroundImage: pickTickerImage("new", `${seed}::petanque-new`),
         accentColor: theme.primary ?? "#F6C256",
       },
@@ -818,7 +814,7 @@ const secondaryTicker = tickerItems.length
   ]);
 
   return (
-    <PremiumHome sport="petanque" go={go} header={<SportHomeWelcomeHeader
+    <PremiumHome sport="petanque" go={go} compactExtra={secondaryTicker&&<CompactHomeCard key="p10-petanque-tip" id={secondaryTicker.id} title={rightTitle} text={[rightText,rightDetail].filter(Boolean).join(" · ")} image={rightBgImage}/>} header={<SportHomeWelcomeHeader
           sport="petanque"
           title="PETANQUE SCORING"
           welcome={t("home.welcome", "Bienvenue")}
@@ -886,7 +882,7 @@ const secondaryTicker = tickerItems.length
 
       {/* ✅ Détails ticker — WRAP dans sectionWrap pour aligner les extérieurs */}
       {currentTicker && (
-        <div className="msc-sport-home-right-card" style={{ ...sectionWrap, marginTop: 10, marginBottom: 10 }}>
+        <div className="msc-sport-home-right-card" style={{ ...sectionWrap, marginTop: 10, marginBottom: 10 }}><HomeCompactVariant compact={<CompactHomeCard id={currentTicker.id} title={leftTitle} text={leftText} rows={[{label:t("petanque.home.kpi.ends","Mènes"),value:String(kpis.ends)},{label:t("petanque.home.kpi.score","Score"),value:`${kpis.scoreA}—${kpis.scoreB}`}]} image={statsBackgroundImage}/>}>
           <div
             style={{
               width: "100%",
@@ -967,6 +963,7 @@ const secondaryTicker = tickerItems.length
                       theme={theme}
                     />
                   </div>
+                  <HomeInfoAction id={currentTicker.id} image={statsBackgroundImage}/>
                 </div>
               </div>
 
@@ -1023,10 +1020,11 @@ const secondaryTicker = tickerItems.length
                       {rightDetail}
                     </div>
                   ) : null}
+                  {secondaryTicker && <HomeInfoAction id={secondaryTicker.id} image={rightBgImage}/>}
                 </div>
               </div>
             </div>
-          </div>
+          </div></HomeCompactVariant>
         </div>
       )}
 

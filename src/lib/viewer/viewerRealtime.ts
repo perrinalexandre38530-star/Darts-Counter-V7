@@ -60,6 +60,10 @@ export function createViewerRealtimeConnection(options: Options): ViewerRealtime
         return true;
       } catch {}
     }
+    // Score/control commands must never be replayed after reconnect: they could
+    // validate a dart in the wrong leg or on an unrelated screen.
+    if (payload?.kind === "command" &&
+        ["tv_remote_action", "tv_mirror_action", "x01_tv_score"].includes(String(payload?.data?.type || ""))) return false;
     if (queue.length < 24) queue.push(text);
     else {
       queue.shift();

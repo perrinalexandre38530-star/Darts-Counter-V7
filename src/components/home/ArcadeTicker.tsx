@@ -9,6 +9,9 @@
 // =============================================================
 
 import * as React from "react";
+import {HomeInfoAction, HomeNavigation} from "./HomeInfoAction";
+import {CompactHomeCard} from "./CompactHomeCard";
+import type {HomeAction} from "./homeActions";
 
 export type ArcadeTickerItem = {
   id: string;
@@ -18,6 +21,7 @@ export type ArcadeTickerItem = {
   backgroundImage?: string;
   accentColor?: string;
   monetizedAd?: boolean;
+  action?: HomeAction;
 };
 
 type Props = {
@@ -41,6 +45,7 @@ export default function ArcadeTicker({
   onIndexChange,
   onActiveIndexChange,
 }: Props) {
+  const homeNav=React.useContext(HomeNavigation);
   const safeItems = Array.isArray(items) ? items.filter(Boolean) : [];
   const len = safeItems.length;
 
@@ -150,9 +155,14 @@ export default function ArcadeTicker({
   };
 
   if (!current) return null;
+  if(homeNav?.compact){
+    const item=current.monetizedAd ? safeItems.find(item=>!item.monetizedAd) : current;
+    if(!item)return null;
+    return <CompactHomeCard id={item.id} title={item.title} text={[item.text,item.detail].filter(Boolean).join(" · ")} image={item.backgroundImage} destination={item.action}/>;
+  }
 
   const tickerCard = (
-    <div className="arcade-ticker"
+    <div className={`arcade-ticker${homeNav?" mss-p9-ticker":""}`}
       style={{
         marginTop: current.monetizedAd ? 0 : 12,
         borderRadius: 22,
@@ -282,6 +292,7 @@ export default function ArcadeTicker({
           </div>
         ) : null}
 
+        {homeNav && !current.monetizedAd && <HomeInfoAction id={current.id} destination={current.action} image={bg}/>}
         {/* little accent bar */}
         <div
           style={{

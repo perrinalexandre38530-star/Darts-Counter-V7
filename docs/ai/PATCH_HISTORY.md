@@ -60,3 +60,12 @@ Base unique Darts-Counter-V7(23).zip SHA-256 e111434329e4c0a266c3844f1251771404a
 - 2026-12-29 — MSS_HOME_PREMIUM_P1_GLOBAL_RESPONSIVE ; base V7(5), patch différentiel, aucune suppression. Voir HANDOVER.md pour limites et validation.
 
 - 2026-12-29 — MSS_HOME_PREMIUM_P2_LAYOUT_FIX ; base exclusive V7(4), patch différentiel, aucune suppression. Voir HANDOVER.md pour tests et limites. 
+
+2026-12-29 — MSS_HOME_PREMIUM_P9_INTERACTIVE_CARDS.zip : différentiel V8 + P8, actions sémantiques illustrées, retrait changelog Home, partage routeur Games/Darts, modes autres sports et préservation P8. Aucune suppression, aucun déploiement. Preuves/limites : HANDOVER.
+
+
+### 2026-12-29 — Samsung Viewer V245 rebasé sur V10 (hook crash)
+- **Référence exacte :** `Darts-Counter-V7(10).zip` ; correction précédente V245 réintégrée dans `src/App.tsx` **sans écraser** l'ajout V10 `winnerTeamRaw` / `winnerTeamIndex` (statistiques Baby-Foot).
+- **Correction limitée :** `useViewerInteractiveBridge` déplacé dans `src/lib/viewer/ViewerInteractiveBridgeHost.tsx`, monté pendant le splash et dans le rendu normal ; `// @refresh reset` pour éviter la reprise du mauvais ordre de hooks après HMR.
+- **Contrôle :** `tools/test-samsung-v245-boot-hooks.mjs` étendu pour préserver le correctif Baby-Foot. Tests statiques / compilation partielle seulement ; démarrage StackBlitz et synchronisation TV/téléphone réels toujours à vérifier après intégration.
+- **Inchangés :** moteurs de jeux, historique, profils, NAS, modules de synchronisation V244, CSS TV, Android. Aucun déploiement exécuté.

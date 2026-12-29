@@ -135,7 +135,7 @@ export default function DiceHome({ store, update, go }: Props) {
         title: "Stats",
         subtitle: "(à venir) Historique & classements",
         img: D_TICKER_HERO,
-        onClick: () => go("dice_menu"),
+        onClick: () => go("statsHub", { tab: "stats", mode: "active" }),
       },
     ],
     [go]

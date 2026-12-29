@@ -1,3 +1,4 @@
+import {HomeInfoAction} from "../../components/home/HomeInfoAction";
 import PremiumHome from "../../components/home/PremiumHome";
 import React from "react";
 import { useTheme } from "../../contexts/ThemeContext";
@@ -136,6 +137,7 @@ export default function EsportsHub({ store, go, section = "overview" }: Props) {
             <div className="esports-hero-kpi"><strong>{counts.rooms}</strong><span>{tr("Salons", "Rooms", "Salas")}</span></div>
             <div className="esports-hero-kpi"><strong>{counts.tournaments}</strong><span>{tr("Tournois", "Tournaments", "Torneos")}</span></div>
           </div>
+          <HomeInfoAction id="global" image={logoEsports}/>
         </section><nav className="esports-section-nav" aria-label="E-SPORTS">
           {[
             ["overview", "⌂", tr("Vue", "Home", "Vista")],

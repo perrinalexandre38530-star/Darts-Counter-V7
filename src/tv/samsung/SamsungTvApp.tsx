@@ -3,6 +3,7 @@ import { fetchViewerSnapshot, normalizeViewerCode } from "../../lib/viewer/viewe
 import { playViewerTvAudio } from "../../lib/viewer/viewerAudioBridge";
 import { getTicker } from "../../lib/tickers";
 import type { ViewerLiveSnapshot } from "../../lib/viewer/types";
+import type { ViewerUiAction } from "../../lib/viewer/viewerUiActionBridge";
 import { createViewerRealtimeConnection, type ViewerRealtimeConnection } from "../../lib/viewer/viewerRealtime";
 import {
   VIEWER_TV_MENU,
@@ -1637,6 +1638,7 @@ export default function SamsungTvApp() {
   const selectedSportRef = React.useRef<TvSportId>("darts");
   const phoneNavigationRef = React.useRef<PhoneNavigation | null>(null);
   const snapshotRef = React.useRef<ViewerLiveSnapshot | null>(null);
+  const snapshotOrderRef = React.useRef({ rev: 0, updatedAt: 0 });
   const sharedAppBootRef = React.useRef<SamsungTvNativeAppBoot | null>(null);
   // Une mise à jour du score ne doit jamais réinitialiser AppRoot et sa partie.
   const lastMirroredRouteRef = React.useRef("");
@@ -1718,6 +1720,8 @@ export default function SamsungTvApp() {
     saveLastCode(clean);
     setSessionId(clean);
     setSnapshot(null);
+    snapshotRef.current = null;
+    snapshotOrderRef.current = { rev: 0, updatedAt: 0 };
     setPhoneNavigation(null);
     phoneNavigationRef.current = null;
     setScreen("hub");
@@ -1753,6 +1757,8 @@ export default function SamsungTvApp() {
   React.useEffect(() => {
     realtimeRef.current?.close();
     realtimeRef.current = null;
+    snapshotOrderRef.current = { rev: 0, updatedAt: 0 };
+    snapshotRef.current = null;
     if (!sessionId) return;
 
     let alive = true;
@@ -1760,6 +1766,17 @@ export default function SamsungTvApp() {
 
     const applySnapshot = (next: ViewerLiveSnapshot | null) => {
       if (!alive || !next) return;
+      const order = snapshotOrderRef.current;
+      const rev = Number(next.rev || 0);
+      const at = Number(next.updatedAt || 0);
+      // WebSocket and HTTP poll race: never overwrite the new score with a
+      // stale cached revision (including after a fast series of darts).
+      // updatedAt remains monotonic across a phone restart; the phone-side
+      // revision counter can legitimately reset on that restart.
+      if (at && order.updatedAt && at < order.updatedAt) return;
+      if (at === order.updatedAt && rev > 0 && order.rev > 0 && rev <= order.rev) return;
+      if (!at && rev > 0 && order.rev > 0 && rev <= order.rev) return;
+      snapshotOrderRef.current = { rev, updatedAt: Math.max(at, order.updatedAt) };
       snapshotRef.current = next;
       setSnapshot(next);
       const hasGame = Array.isArray(next.players) && next.players.length > 0 && next.phase !== "lobby";
@@ -1840,6 +1857,14 @@ export default function SamsungTvApp() {
       onCommand: (data) => {
         if (!alive || !data || typeof data !== "object") return;
 
+        if (data.type === "tv_mirror_action") {
+          window.dispatchEvent(new CustomEvent("mss:samsung-tv:mirror-ui-action", { detail: data }));
+          return;
+        }
+        if (data.type === "tv_action_result") {
+          window.dispatchEvent(new CustomEvent("mss:samsung-tv:action-result", { detail: data }));
+          return;
+        }
         if (data.type === "tv_audio_play") {
           if (!tvAudioGestureRef.current || document.hidden) return;
           void playViewerTvAudio(data.path, data.volume).then((ok) => {
@@ -2509,6 +2534,10 @@ export default function SamsungTvApp() {
           key={`${sharedAppBoot.storeMode || "mirror"}:${sharedAppBoot.sessionId || "local"}`}
           boot={sharedAppBoot}
           snapshot={snapshot}
+          onRemoteAction={(action: ViewerUiAction) => {
+            if (!sessionId || !realtimeRef.current?.isOpen()) return false;
+            return realtimeRef.current.sendCommand({ type: "tv_remote_action", action, at: Date.now() });
+          }}
           onNavigate={(tab, params) => {
             if (sessionId) sendNavigate(tab, params);
           }}

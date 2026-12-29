@@ -8,6 +8,7 @@
 // - Stats affichées en blocs KPI centrés avec halo léger
 // =============================================================
 
+import {HomeInfoAction,HomeNavigation} from "./HomeInfoAction";
 import React, { useEffect, useMemo, useState } from "react";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLang } from "../../contexts/LangContext";
@@ -284,6 +285,7 @@ function ActiveProfileCard({
   const { theme } = useTheme();
   const { t } = useLang();
   const [index, setIndex] = useState(0);
+  const compactHome=React.useContext(HomeNavigation)?.compact;
 
   useInjectStatsNameCss();
 
@@ -533,10 +535,10 @@ function ActiveProfileCard({
   }, [slides.length]);
 
   useEffect(() => {
-    if (fixedHome || slides.length <= 1) return;
+    if (compactHome || fixedHome || slides.length <= 1) return;
     const id = window.setInterval(() => setIndex((i) => (i + 1) % slides.length), 7000);
     return () => window.clearInterval(id);
-  }, [slides.length,fixedHome]);
+  }, [slides.length,fixedHome,compactHome]);
 
   const slide = slides[fixedHome?0:index] ?? slides[0];
 
@@ -600,17 +602,17 @@ function ActiveProfileCard({
   const handleNextSlide = React.useCallback(() => {
     if (fixedHome || !slides.length || slides.length <= 1) return;
     setIndex((i) => (i + 1) % slides.length);
-  }, [slides.length,fixedHome]);
+  }, [slides.length,fixedHome,compactHome]);
 
   const handlePreviousSlide = React.useCallback(() => {
     if (fixedHome || !slides.length || slides.length <= 1) return;
     setIndex((i) => (i - 1 + slides.length) % slides.length);
-  }, [slides.length,fixedHome]);
+  }, [slides.length,fixedHome,compactHome]);
 
   const swipeStartRef = React.useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const swipeMovedRef = React.useRef(false);
   const onSlidePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (fixedHome || slides.length <= 1) return;
+    if (compactHome || fixedHome || slides.length <= 1) return;
     swipeStartRef.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
     swipeMovedRef.current = false;
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
@@ -652,6 +654,12 @@ function ActiveProfileCard({
   // Un early-return avant useMemo/useEffect provoquait React invariant #300
   // (nombre de hooks différent entre deux rendus).
   if (!profile) return null;
+  if(compactHome) return <div className="mss-p10-profile-card">
+    <div className="mss-p10-player"><ProfileAvatar size={34} profile={profile as any} ringColor={primary} showStars={false} preferProfileAvatarUrl/>
+      <strong>{profileName}</strong>{!hideStatus&&<span className="mss-p10-status" style={{background:statusColor}}/>}</div>
+    <div className="mss-p10-kpis">{slides[0]?.rows.slice(0,4).map((row,i)=><div className="mss-p10-kpi" key={i}><strong>{row.value}</strong><span>{row.label}</span></div>)}</div>
+    <HomeInfoAction id="global" profileId={profile.id}/>
+  </div>;
 
   return (
     <>
@@ -848,6 +856,7 @@ function ActiveProfileCard({
                   />
                 ))}
               </div>
+              <HomeInfoAction id={slide.id} profileId={profile?.id}/>
             </div>
           )}
         </div>

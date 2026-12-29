@@ -1,7 +1,7 @@
 # MULTISPORTS SCORING — Google Play test
 
-Version de référence : **1.0.0-rc20**  
-Code Google Play : **21**
+Version de référence : **1.0.0-rc22**  
+Code Google Play : **23**
 
 ## Source unique de version
 

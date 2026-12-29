@@ -1,3 +1,4 @@
+import {useCompactHome} from "./home/useCompactHome";
 import StadiumIcon from "./StadiumIcon";
 import {getStadiumControl,subscribeStadiumControl,toggleStadiumControl} from "../lib/x01StadiumControl";
 import * as React from "react";
@@ -47,7 +48,10 @@ export default function GlobalTopNav({route,gameplayActive,go,organizationMode,o
   const moreRef=React.useRef<HTMLButtonElement>(null);
   const wasOpen=React.useRef(false);
   const home=route==="home"||route==="organization_home";
-  const hidden=gameplayActive ? !playOverride : collapsed;
+  const compactHome=useCompactHome(route==="home");
+  const [compactHidden,setCompactHidden]=React.useState(true);
+  React.useLayoutEffect(()=>{setCompactHidden(true);},[compactHome]);
+  const hidden=gameplayActive ? !playOverride : compactHome ? compactHidden : collapsed;
   React.useEffect(()=>subscribeAudioPreferences(setPrefs),[]);
   React.useEffect(()=>{setLanguages(false);setPlayOverride(false);setQuickVolumeOpen(false);},[route,gameplayActive]);
   React.useEffect(()=>{if(open||languages||hidden)setQuickVolumeOpen(false);},[open,languages,hidden]);
@@ -65,7 +69,7 @@ export default function GlobalTopNav({route,gameplayActive,go,organizationMode,o
   React.useLayoutEffect(()=>{const root=document.documentElement;root.dataset.mssTopnav=hidden?"collapsed":"visible";window.dispatchEvent(new Event("dc:floating-controls-refresh"));return()=>{delete root.dataset.mssTopnav;};},[hidden,route]);
   React.useEffect(()=>{if(open){wasOpen.current=true;panelRef.current?.focus();}else if(wasOpen.current){wasOpen.current=false;moreRef.current?.focus();}},[open]);
   React.useEffect(()=>{if(!open&&!languages)return;const fn=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.stopPropagation();if(languages)setLanguages(false);else onClose();}};window.addEventListener("keydown",fn);return()=>window.removeEventListener("keydown",fn);},[open,languages,onClose]);
-  const changeHidden=(next:boolean)=>{if(gameplayActive)setPlayOverride(!next);else{setCollapsed(next);try{localStorage.setItem(KEY,next?"1":"0");}catch{}}if(next){setLanguages(false);onClose();}};
+  const changeHidden=(next:boolean)=>{if(gameplayActive)setPlayOverride(!next);else if(compactHome)setCompactHidden(next);else{setCollapsed(next);try{localStorage.setItem(KEY,next?"1":"0");}catch{}}if(next){setLanguages(false);onClose();}};
   const confirmLeave=()=>!gameplayActive||window.confirm(L("Une partie est en cours. Quitter cet écran ?","A game is in progress. Leave this screen?","Hay una partida en curso. ¿Salir?"));
   const navigate=(tab:string,params?:any)=>{if(!confirmLeave())return;onClose();go(tab,params??(organizationMode?{organizationId,workspaceMode:true}:undefined));};
   const orgGo=(tab:any,params?:any)=>{onClose();go(tab,params);};

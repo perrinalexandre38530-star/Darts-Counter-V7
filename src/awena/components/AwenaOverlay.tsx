@@ -454,6 +454,7 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
           <button
             type="button"
             data-mss-protected-control="true"
+            data-mss-awena-avatar="1"
             aria-label={ui.openAwena}
             onClick={togglePanel}
             style={{
@@ -478,6 +479,7 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
 
           <button
             type="button"
+            data-mss-awena-mic="1"
             aria-label={settings.voiceCommandsEnabled ? "Désactiver les commandes vocales Awena" : "Activer les commandes vocales Awena"}
             title={settings.voiceCommandsEnabled ? "Awena écoute son nom" : "Activer « Awena… »"}
             onClick={() => {
