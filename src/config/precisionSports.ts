@@ -9,5 +9,5 @@ export function precisionGamesSection(value: unknown): PrecisionSection {
 }
 export const PRECISION_SPORTS = {
   bowling: { title: "BOWLING", accent: "#48D9FF", modes: ["Ten-pin", "No Tap 9", "No Tap 8", "Baker", "Handicap"] },
-  axethrowing: { title: "AXE THROWING", accent: "#FFAA57", modes: ["Classic"] },
+  axethrowing: { title: "AXE THROWING", accent: "#FFAA57", modes: ["Classic","WATL","IATF"] },
 } as const;

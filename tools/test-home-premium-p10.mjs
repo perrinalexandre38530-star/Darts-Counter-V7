@@ -6,8 +6,8 @@ const shell=read("src/components/home/PremiumHome.tsx");
 const compact=shell.slice(shell.indexOf('return <HomeNavigation.Provider value={{sport,go,compact:true}}>'));
 assert.equal((compact.match(/<InlineAdBanner /g)||[]).length,1);
 assert.ok(!/HomeHousePromo|home_secondary|bottomAd/.test(compact));
-assert.equal((compact.match(/<section className="mss-premium-carousel"/g)||[]).length,1);
-assert.ok(shell.includes('...slides.filter((_,i)=>i!==profileIndex)'));
+assert.equal((compact.match(/<section className="mss-premium-carousel(?: mss-p11-carousel)?"/g)||[]).length,1);
+assert.ok(shell.includes('...slides.filter((_,i)=>i!==profileIndex)') || shell.includes('if(i===profileIndex)return'));
 assert.ok(shell.includes('HOME_ROTATION_MS'));
 assert.ok(read("src/components/GlobalTopNav.tsx").includes('compactHome ? compactHidden : collapsed'));
 assert.ok(read("src/components/GlobalTopNav.tsx").includes('else if(compactHome)setCompactHidden(next)'));
@@ -15,6 +15,14 @@ assert.ok(read("src/awena/components/AwenaOverlay.tsx").includes('data-mss-awena
 assert.ok(read("src/components/BottomNav.tsx").includes('aria-label={t.label}'));
 for(const [w,h] of [[568,320],[640,360],[844,390],[915,412],[1024,500]]) assert.equal(isCompactHomeViewport(w,h,"phone",true),true);
 for(const [w,h,d,t] of [[390,844,"phone",true],[1366,768,"desktop",false],[1920,1080,"tv",true],[844,390,"tv",true],[844,390,"desktop",false],[1024,768,"tablet",true]]) assert.equal(isCompactHomeViewport(w,h,d,t),false);
+// P11 retains P10's selection/navigation/ad contract, but replaces its
+// two-cell geometry. Run the new fixture rather than testing obsolete markup.
+if(shell.includes("mss-home-p11-harmony")){
+ if(process.env.P10_PLAYWRIGHT&&!process.env.P11_PLAYWRIGHT)process.env.P11_PLAYWRIGHT=process.env.P10_PLAYWRIGHT;
+ if(process.env.P10_CHROMIUM&&!process.env.P11_CHROMIUM)process.env.P11_CHROMIUM=process.env.P10_CHROMIUM;
+ await import("./test-home-premium-p11.mjs");
+ process.exit(0);
+}
 // Conservative space-budget model with both bars in all four combinations.
 let budgets=0;
 for(const [w,h] of [[568,320],[640,360],[844,390],[915,412],[1024,500]]){

@@ -384,3 +384,213 @@ html:has(.mss-premium-home.mss-home-p10-compact) [data-mss-home-awena] [data-mss
 .mss-home-p10-compact .mss-premium-panel:has(.mss-p9-modes-slide) .mss-premium-panel-content {height:100%;min-height:0!important;width:100%!important;transform:none!important}
 .mss-home-p10-compact .mss-p9-modes-slide {height:100%;min-height:0!important}
 .mss-home-p10-compact .mss-p9-mode {height:100%;min-height:0}
+
+/* P11 — one size system, exclusively the short touch-landscape Home.
+   The grid's content box is the available height AFTER safe areas and bars.
+   No FitPanel scaling on mobile, no scaling of the native ad surface. */
+html:has(.mss-home-p10-compact.mss-home-p11-harmony) {
+  --home-rail:clamp(34px,10dvh,46px);
+  --home-medal:clamp(30px,8.5dvh,43px);
+  --home-medal-gap:4px;
+  --home-edge:6px;
+}
+html[data-mss-bottomnav=visible]:has(.mss-home-p10-compact.mss-home-p11-harmony) {--home-rail-reserved:calc(var(--home-rail) + 10px)}
+html[data-mss-bottomnav=collapsed]:has(.mss-home-p10-compact.mss-home-p11-harmony) {--home-rail-reserved:10px}
+html:has(.mss-home-p10-compact.mss-home-p11-harmony) .dc-themed-route[data-msc-route="home"] {
+  padding-top:var(--home-header-top)!important;
+  padding-left:calc(var(--home-rail-reserved) + env(safe-area-inset-left,0px))!important;
+  padding-right:calc(4px + env(safe-area-inset-right,0px))!important;
+  padding-bottom:calc(4px + env(safe-area-inset-bottom,0px))!important;
+}
+html[data-msc-orientation="landscape"][data-msc-device]:has(.mss-home-p10-compact.mss-home-p11-harmony) .bottom-nav:not(.mss-bottom-collapsed) {
+  padding:2px!important;gap:2px!important;
+}
+html[data-msc-orientation="landscape"][data-msc-device]:has(.mss-home-p10-compact.mss-home-p11-harmony) .bottom-nav .tab.pill {
+  flex:0 0 clamp(32px,9dvh,42px)!important;
+  height:clamp(32px,9dvh,42px)!important;min-height:clamp(32px,9dvh,42px)!important;
+  width:100%!important;min-width:0!important;
+}
+html[data-msc-orientation="landscape"][data-msc-device]:has(.mss-home-p10-compact.mss-home-p11-harmony) .bottom-nav .pill .tab-icon,
+html[data-msc-orientation="landscape"][data-msc-device]:has(.mss-home-p10-compact.mss-home-p11-harmony) .bottom-nav .pill .tab-icon svg {
+  width:clamp(20px,6dvh,26px)!important;height:clamp(20px,6dvh,26px)!important;
+}
+html[data-mss-bottomnav]:has(.mss-home-p10-compact.mss-home-p11-harmony) .mss-bottom-handle {
+  left:calc(var(--home-rail-reserved) - 10px + env(safe-area-inset-left,0px))!important;width:10px;
+}
+.mss-premium-home.mss-home-p10-compact.mss-home-p11-harmony {
+  container: mss-home-p11 / size;
+  --p11-gap:clamp(3px,1.1dvh,6px);
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-areas:"welcome welcome" "profile modes" "carousel carousel" "footer footer";
+  grid-template-rows:auto minmax(0,1fr) minmax(0,1fr) auto;
+  gap:var(--p11-gap);
+}
+html:has(.mss-home-p10-compact.mss-home-p11-harmony) .mss-home-p10-compact.mss-home-p11-harmony .mss-premium-welcome {
+  height:clamp(52px,23cqh,112px)!important;
+}
+html:has(.mss-home-p10-compact.mss-home-p11-harmony) .mss-home-p10-compact.mss-home-p11-harmony .msc-sport-home-welcome-card {
+  height:100%!important;padding-block:2px!important;
+  padding-inline:calc(var(--home-medal)*2 + 14px)!important;
+}
+html[data-mss-topnav=visible]:has(.mss-home-p10-compact.mss-home-p11-harmony) .mss-home-p10-compact.mss-home-p11-harmony .msc-sport-home-welcome-card {
+  padding-inline:clamp(22px,6cqw,65px)!important;
+}
+html:has(.mss-home-p10-compact.mss-home-p11-harmony) .mss-home-p10-compact.mss-home-p11-harmony .msc-sport-home-welcome-pill {
+  min-width:0!important;padding:1px 9px!important;margin-bottom:2px!important;
+}
+html:has(.mss-home-p10-compact.mss-home-p11-harmony) .mss-home-p10-compact.mss-home-p11-harmony .msc-sport-home-welcome-pill span {
+  font-size:clamp(9px,2.7cqh,13px)!important;line-height:1.15!important;
+}
+html:has(.mss-home-p10-compact.mss-home-p11-harmony) .mss-home-p10-compact.mss-home-p11-harmony .msc-sport-home-title {
+  font-size:clamp(15px,min(6cqh,3.2cqw),32px)!important;
+  letter-spacing:clamp(.6px,.22cqw,2px)!important;line-height:1.1!important;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .msc-sport-home-welcome-card > img {
+  width:auto!important;height:100%!important;max-width:34%;object-fit:contain!important;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-cell {
+  position:relative;min-width:0;min-height:0;overflow:hidden;
+  border:1px solid color-mix(in srgb,var(--home-accent) 27%,#202631);
+  border-radius:8px;
+  background:linear-gradient(140deg,#171c28,#090d15);
+  box-sizing:border-box;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-modes {grid-area:modes;display:grid;min-width:0}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-carousel {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-rows:minmax(0,1fr);grid-template-areas:none;
+  grid-area:carousel;gap:var(--p11-gap);background:none;border:0;border-radius:0;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-information {display:flex}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-information-stage {position:relative;flex:1;min-width:0;min-height:0}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-controls {
+  flex:0 0 29px;display:grid;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);
+  justify-content:stretch;align-items:stretch;gap:0;padding:0;
+  border-top:0;border-left:1px solid #ffffff15;text-align:center;font-size:9px;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-controls button {height:auto;min-width:0;width:100%;font-size:20px;line-height:1}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-panel {
+  position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;
+  scrollbar-width:thin;container: mss-home-card / size;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-panel[hidden] {display:none!important}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-panel-content {
+  display:flex;flex-direction:column;min-height:100%;min-width:0;
+  padding:0;box-sizing:border-box;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-panel-content>* {
+  flex:1 0 auto;min-width:0;max-width:100%!important;margin:0!important;box-sizing:border-box;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-panel-content :is(.msc-home-profile-slot,.msc-sport-home-right-card,.mss-home-ticker-slide,.mss-home-kpi-slide,.mss-home-tip-slide,.mss-fit-home-panel,.fit-home-ticker-wrap) {
+  display:flex;flex-direction:column;justify-content:center;min-height:100%;height:auto!important;min-width:0;
+  width:100%!important;padding:0!important;margin:0!important;box-shadow:none!important;border:0!important;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-panel-content .running-home-profile-card {padding:0!important;margin:0!important}
+.mss-home-p10-compact.mss-home-p11-harmony :is(.mss-p10-profile-card,.mss-p10-info-card) {
+  padding:3px 6px;gap:3px;flex:1 0 auto;
+  font-size:clamp(11px,3cqh,13px);line-height:1.15;
+  background:none;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-profile-card {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  grid-template-areas:"player action" "kpis kpis";grid-template-rows:auto minmax(min-content,1fr);
+  align-items:center;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-player {grid-area:player;min-width:0;gap:4px}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-player>strong {font-size:clamp(12px,3.5cqh,16px);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-player>.avatar {flex:none;width:clamp(24px,26cqh,34px)!important;height:clamp(24px,26cqh,34px)!important}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-profile-card>.mss-p9-action {grid-area:action}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-kpis {
+  grid-area:kpis;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;flex:0 0 auto;align-content:stretch;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-kpi {padding:2px 1px;min-width:0}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-kpi strong {font-size:clamp(12px,17cqh,19px);line-height:1.05;max-width:100%;overflow-wrap:anywhere}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-kpi span {font-size:clamp(9px,10cqh,11px);line-height:1.1;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-info-card {justify-content:center}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-info-card>strong {font-size:clamp(11px,14cqh,15px);line-height:1.13;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-info-text {
+  font-size:clamp(10px,12cqh,13px);line-height:1.15;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p9-action {
+  font-size:clamp(10px,11cqh,12px);min-height:24px;
+  grid-template-columns:clamp(22px,12cqw,40px) minmax(0,1fr) 8px;gap:3px;padding:2px 4px;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p9-action img {height:17px!important;object-fit:contain}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p9-action>span:nth-child(2) {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-read {min-width:25px;min-height:24px}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-action-row {flex:0 0 auto}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-mode-list {
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;
+  min-height:0;min-width:0;padding:4px;box-sizing:border-box;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-mode-list .mss-p9-mode {
+  min-height:0;min-width:0;height:100%;width:100%;padding:2px;cursor:pointer;
+  background:#101923;border:1px solid #ffffff25;border-radius:6px;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-mode-list .mss-p9-mode img {min-height:0;width:100%;height:100%;object-fit:contain}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-mode-list .mss-p9-mode>span {
+  font-size:clamp(10px,3.1cqh,12px)!important;padding:2px!important;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-footer {
+  grid-area:footer;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--p11-gap);min-width:0;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-footer>* {grid-area:auto;min-width:0;min-height:0}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-footer .mss-premium-ad-top:empty {display:none}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-premium-news .mss-home-news-card {
+  height:26px!important;min-height:26px!important;grid-template-columns:30px minmax(0,1fr) 12px!important;
+  padding:1px 5px!important;gap:4px!important;overflow:hidden;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-premium-news .mss-home-news-card img {height:22px!important}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-premium-news .mss-home-news-card>span:first-of-type {flex-wrap:nowrap;gap:5px!important;min-width:0;overflow:hidden}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-premium-news .mss-home-news-card strong {font-size:9px!important;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:45%}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-premium-news .mss-home-news-card span span {font-size:10px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 0;line-height:1.1!important}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-premium-ad-top {min-width:0}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-premium-ad-top [data-dc-paid-inline-ad] {min-height:58px!important}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-premium-ad-top [data-dc-ad-placement]>div {padding:4px 8px!important}
+/* Only at genuinely short available height use one footer row. Keep the
+   paid slot at >=300×58 CSS pixels, never resize/transform the advertisement. */
+@container mss-home-p11 (max-height:335px) and (min-width:445px) {
+  .mss-home-p10-compact.mss-home-p11-harmony .mss-p11-footer:has(.mss-premium-ad-top:not(:empty)) {
+    grid-template-columns:minmax(0,1fr) minmax(300px,60%);align-items:stretch;
+  }
+  .mss-home-p10-compact.mss-home-p11-harmony .mss-p11-footer:has(.mss-premium-ad-top:not(:empty)) .mss-home-news-card {
+    height:100%!important;grid-template-columns:22px minmax(0,1fr) 10px!important;
+  }
+  .mss-home-p10-compact.mss-home-p11-harmony .mss-p11-footer:has(.mss-premium-ad-top:not(:empty)) .mss-home-news-card>span:first-of-type {display:grid!important;gap:3px!important}
+  .mss-home-p10-compact.mss-home-p11-harmony .mss-p11-footer:has(.mss-premium-ad-top:not(:empty)) .mss-home-news-card strong {max-width:100%}
+  .mss-home-p10-compact.mss-home-p11-harmony .mss-p11-footer:has(.mss-premium-ad-top:not(:empty)) .mss-home-news-card span span {white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+}
+@container mss-home-card (max-height:92px) {
+  .mss-home-p10-compact.mss-home-p11-harmony .mss-p10-info-text {-webkit-line-clamp:1}
+  .mss-home-p10-compact.mss-home-p11-harmony .mss-p10-info-card:has(.mss-p10-kpis) {gap:2px;padding:2px 4px}
+  .mss-home-p10-compact.mss-home-p11-harmony .mss-p10-info-card:has(.mss-p10-kpis) .mss-p10-kpis {gap:2px}
+  .mss-home-p10-compact.mss-home-p11-harmony .mss-p10-info-card:has(.mss-p10-kpis) .mss-p10-kpi span {font-size:9px}
+}
+
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p10-profile>.mss-premium-fallback {width:100%;height:100%;font-size:13px;color:var(--home-accent)}
+.mss-home-p10-compact.mss-home-p11-harmony .esports-hero-kpis {grid-template-columns:repeat(4,minmax(0,1fr))!important}
+.mss-home-p10-compact.mss-home-p11-harmony .esports-hero-kpi {min-width:0;overflow-wrap:anywhere}
+.mss-home-p10-compact.mss-home-p11-harmony .esports-hero-main {min-width:0;gap:4px!important}
+.mss-home-p10-compact.mss-home-p11-harmony .esports-hero-main>div {min-width:0}
+.mss-home-p10-compact.mss-home-p11-harmony .esports-hero-kpi strong {font-size:clamp(12px,17cqh,19px)!important}
+.mss-home-p10-compact.mss-home-p11-harmony .esports-hero-kpi span {font-size:10px!important}
+/* Avoid a third vertical line for KPI cards when the actual cell is short. */
+@container mss-home-card (max-height:92px) {
+  .mss-home-p10-compact.mss-home-p11-harmony .mss-p10-info-card:has(.mss-p10-kpis) {
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:"heading action" "kpis kpis";
+    grid-template-rows:auto minmax(min-content,1fr);align-items:center;
+  }
+  .mss-home-p10-compact.mss-home-p11-harmony .mss-p10-info-card:has(.mss-p10-kpis)>strong {grid-area:heading}
+  .mss-home-p10-compact.mss-home-p11-harmony .mss-p10-info-card:has(.mss-p10-kpis)>.mss-p10-action-row {grid-area:action}
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-panel {overflow-x:hidden}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-panel-content {overflow-wrap:anywhere}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-panel-content img {max-width:100%}
+/* Existing image-based Games hub cards used by precision sports. */
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-panel-content>div>button[aria-label]:has(>img[aria-hidden]) {
+  height:100cqh!important;max-height:100cqh;aspect-ratio:auto!important;border-radius:7px!important;box-shadow:none!important;
+}
+.mss-home-p10-compact.mss-home-p11-harmony .mss-p11-panel-content>div>button[aria-label]>img[aria-hidden] {object-fit:contain!important}

@@ -23,7 +23,7 @@ function write(sport:CompetitionSport,scope:string|null,items:PrecisionCompetiti
 function replace(sport:CompetitionSport,scope:string|null,c:PrecisionCompetition){const items=read(sport,scope),next=[c,...items.filter(x=>x.id!==c.id)];write(sport,scope,next);return next;}
 function fixtureScores(c:PrecisionCompetition,f:Fixture,row:any){
  if(row.status!=="finished")return null;
- const stats=c.sport==="bowling"?(()=>{const g=restoreTenpinRecord(row);if((g.session.match.rules?.variant??"classic")!==c.variant)throw Error("WRONG_VARIANT");return tenpinStats(g.session).map(p=>({id:p.id,score:p.finalScore}));})():((g)=>{if(g.rounds!==10||g.bonus||g.teams.length)throw Error("WRONG_RULES");return axeView(g).players;})(restoreAxe(row));
+ const stats=c.sport==="bowling"?(()=>{const g=restoreTenpinRecord(row);if((g.session.match.rules?.variant??"classic")!==c.variant)throw Error("WRONG_VARIANT");return tenpinStats(g.session).map(p=>({id:p.id,score:p.finalScore}));})():((g)=>{if(g.variant||g.rounds!==10||g.bonus||g.teams.length)throw Error("WRONG_RULES");return axeView(g).players;})(restoreAxe(row));
  if(stats.length!==2||!stats.some(p=>p.id===f.a)||!stats.some(p=>p.id===f.b))throw Error("WRONG_PLAYERS");
  return [stats.find(p=>p.id===f.a)!.score!,stats.find(p=>p.id===f.b)!.score!] as const;
 }

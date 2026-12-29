@@ -28,7 +28,7 @@ export function HomeInfoAction({id,profileId,destination,image}:{id:string;profi
   const target=destination??homeInfoAction(nav.sport,id,profileId);
   const label=pickLegacyLocalizedText(lang,...(labels[target.label]??["Voir les jeux","View games","Ver juegos"] as [string,string,string]));
   const src=getTicker(target.image,lang)||image||statsImage;
-  return <button type="button" className="mss-p9-action" onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();nav.go(target.tab,target.params);}}>
+  return <button type="button" className="mss-p9-action" title={label} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();nav.go(target.tab,target.params);}}>
     <img src={src} alt="" draggable={false}/><span>{label}</span><span aria-hidden="true">›</span>
   </button>;
 }

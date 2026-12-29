@@ -24,7 +24,7 @@ const sportModes: Record<string,string[]> = {
  running:["running_free","running_easy","running_intervals","running_long","running_pacer"],fit:["fit_free","fit_push","fit_pull","fit_legs","fit_full"]
 };
 type Entry={id:string;label:string;asset:string;target:HomeAction};
-export default function HomeModesTicker({sport,go}:{sport:string;go:(route:any,params?:any)=>void}){
+export default function HomeModesTicker({sport,go,compact=false}:{sport:string;go:(route:any,params?:any)=>void;compact?:boolean}){
  const {lang}=useLang();
  const pool=React.useMemo(()=>{
   const lookup=(id:string)=>{for(const key of [id+"_"+(lang==="fr"?"fr":lang==="es"?"es":"en"),id+"_en",id,id+"_fr"]){const path=Object.keys(images).find(p=>["ticker_"+key,key].includes(p.split("/").pop()!.replace(/\.[^.]+$/,"")));if(path)return images[path];}return undefined;};
@@ -46,11 +46,18 @@ export default function HomeModesTicker({sport,go}:{sport:string;go:(route:any,p
   return entries.map(g=>({...g,src:(sport==="esports"?g.asset:sport==="fit"?contentPackAssetUrl("fit-awena",`tickers/${g.id.slice(4)}-awena.webp`):lookup(g.asset))||(sport==="foot"?getTicker(g.asset,lang):undefined)||logo})).filter(g=>g.src);
  },[sport,lang]);
  const [index,setIndex]=React.useState(0);
- React.useEffect(()=>{setIndex(0);if(pool.length<2)return;const id=window.setInterval(()=>{if(!document.hidden)setIndex(i=>(i+1+Math.floor(Math.random()*(pool.length-1)))%pool.length);},2600);return()=>window.clearInterval(id);},[pool]);
+ const [held,setHeld]=React.useState(false);
+ React.useEffect(()=>{setIndex(0);},[pool,compact]);
+ React.useEffect(()=>{if(pool.length<2 || (compact&&held))return;const id=window.setInterval(()=>{if(!document.hidden)setIndex(i=>compact?(i+1)%pool.length:(i+1+Math.floor(Math.random()*(pool.length-1)))%pool.length);},2600);return()=>window.clearInterval(id);},[pool,compact,held]);
  const current=pool[index%pool.length];
- const label=current?.label||pickLegacyLocalizedText(lang,"Voir les jeux","View games","Ver juegos");
- return <button type="button" className="mss-p9-mode" aria-label={label} onClick={()=>{if(!current){go("games");return;}if(sport==="esports")selectEsportsGame(current.id);go(current.target.tab,current.target.params);}}>
-   <img key={current?.id||sport} onError={e=>{const fallback=logos[`../../assets/games/logo-${sportLogo[sport]}.webp`]||gamesImage;if(e.currentTarget.getAttribute("src")!==fallback)e.currentTarget.src=fallback;}} src={current?.src||logos[`../../assets/games/logo-${sportLogo[sport]}.webp`]||gamesImage} alt="" draggable={false}/>
-   <span>{label} <b aria-hidden="true">›</b></span>
- </button>;
+ const renderMode=(current:(typeof pool)[number]|undefined,key:string)=>{
+  const label=current?.label||pickLegacyLocalizedText(lang,"Voir les jeux","View games","Ver juegos");
+  return <button key={key} type="button" className="mss-p9-mode" aria-label={label} title={label} onClick={()=>{if(!current){go("games");return;}if(sport==="esports")selectEsportsGame(current.id);go(current.target.tab,current.target.params);}}>
+    <img key={current?.id||sport} onError={e=>{const fallback=logos[`../../assets/games/logo-${sportLogo[sport]}.webp`]||gamesImage;if(e.currentTarget.getAttribute("src")!==fallback)e.currentTarget.src=fallback;}} src={current?.src||logos[`../../assets/games/logo-${sportLogo[sport]}.webp`]||gamesImage} alt="" draggable={false}/>
+    <span>{label} <b aria-hidden="true">›</b></span>
+  </button>;
+ };
+ if(!compact)return renderMode(current,"mode");
+ const entries=pool.length?Array.from({length:Math.min(3,pool.length)},(_,i)=>pool[(index+i)%pool.length]):[undefined];
+ return <div className="mss-p11-mode-list" onPointerDown={()=>setHeld(true)} onPointerUp={()=>setHeld(false)} onPointerCancel={()=>setHeld(false)} onPointerLeave={()=>setHeld(false)} onFocusCapture={()=>setHeld(true)} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setHeld(false);}} aria-label={pickLegacyLocalizedText(lang,"Modes de jeu","Game modes","Modos de juego")}>{entries.map((entry,i)=>renderMode(entry,entry?.id||String(i)))}</div>;
 }

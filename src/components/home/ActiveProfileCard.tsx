@@ -655,9 +655,9 @@ function ActiveProfileCard({
   // (nombre de hooks différent entre deux rendus).
   if (!profile) return null;
   if(compactHome) return <div className="mss-p10-profile-card">
-    <div className="mss-p10-player"><ProfileAvatar size={34} profile={profile as any} ringColor={primary} showStars={false} preferProfileAvatarUrl/>
-      <strong>{profileName}</strong>{!hideStatus&&<span className="mss-p10-status" style={{background:statusColor}}/>}</div>
-    <div className="mss-p10-kpis">{slides[0]?.rows.slice(0,4).map((row,i)=><div className="mss-p10-kpi" key={i}><strong>{row.value}</strong><span>{row.label}</span></div>)}</div>
+    <div className="mss-p10-player"><ProfileAvatar size={28} profile={profile as any} ringColor={primary} showStars={false} preferProfileAvatarUrl/>
+      <strong title={profileName}>{profileName}</strong>{!hideStatus&&<span className="mss-p10-status" style={{background:statusColor}}/>}</div>
+    <div className="mss-p10-kpis">{slides[0]?.rows.slice(0,4).map((row,i)=><div className="mss-p10-kpi" key={i}><strong>{row.value}</strong><span title={row.label}>{row.label}</span></div>)}</div>
     <HomeInfoAction id="global" profileId={profile.id}/>
   </div>;
 

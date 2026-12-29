@@ -21,7 +21,7 @@ export function CompactHomeCard({id,title,text,rows,image,profileId,destination}
   const trigger=React.useRef<HTMLButtonElement>(null);
   const shortened=summary(text||"",110);
   const shortTitle=summary(title,55);
-  const hasMore=shortened!==(text||"").replace(/\s+/g," ").trim()||shortTitle!==title||Boolean(rows&&(rows.length>4||text));
+  const hasMore=Boolean(title||text||rows?.length);
   const label=pickLegacyLocalizedText(lang,"Lire l’information complète","Read full information","Leer información completa");
   React.useEffect(()=>{
     if(!open)return;
@@ -30,8 +30,8 @@ export function CompactHomeCard({id,title,text,rows,image,profileId,destination}
     return()=>{document.removeEventListener("keydown",onKey);trigger.current?.focus();};
   },[open]);
   return <article className="mss-p10-info-card">
-    <strong>{shortTitle}</strong>
-    {rows?.length ? <div className="mss-p10-kpis">{rows.slice(0,4).map((row,i)=><div className="mss-p10-kpi" key={i}><strong>{row.value}</strong><span>{row.label}</span></div>)}</div> : <div className="mss-p10-info-text">{shortened}</div>}
+    <strong title={title}>{shortTitle}</strong>
+    {rows?.length ? <div className="mss-p10-kpis">{rows.slice(0,4).map((row,i)=><div className="mss-p10-kpi" key={i}><strong>{row.value}</strong><span title={row.label}>{row.label}</span></div>)}</div> : <div className="mss-p10-info-text">{shortened}</div>}
     <div className="mss-p10-action-row"><HomeInfoAction id={id} profileId={profileId} image={image} destination={destination}/>
       {hasMore&&<button ref={trigger} className="mss-p10-read" type="button" aria-label={label} title={label} onClick={()=>setOpen({title,text,rows})}>…</button>}
     </div>

@@ -154,7 +154,10 @@ function measureInlineRect(node: HTMLElement): InlineAdRect {
   const rect = node.getBoundingClientRect();
   const viewportHeight = Math.max(0, window.innerHeight || document.documentElement.clientHeight || 0);
   const viewportWidth = Math.max(0, window.innerWidth || document.documentElement.clientWidth || 0);
-  const bottomNavSafeArea = 82;
+  // P11 Home uses a reserved LEFT rail, not a bottom bar. The slot is
+  // already inside the safe-area-aware grid; the old 82px exclusion made
+  // the bottom inline banner permanently unmeasurable in this layout.
+  const bottomNavSafeArea = node.closest(".mss-home-p11-harmony") ? 0 : 82;
   const usableBottom = Math.max(0, viewportHeight - bottomNavSafeArea);
 
   // Ne pas exiger que le DIV soit contenu au pixel près dans le viewport :

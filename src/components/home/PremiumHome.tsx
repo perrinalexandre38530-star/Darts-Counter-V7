@@ -7,7 +7,7 @@ import LiveSportsHomeCard from "./LiveSportsHomeCard";
 import "./premiumHome.css";
 
 import ArcadeTicker from "./ArcadeTicker";
-import { HomeNavigation } from "./HomeInfoAction";
+import { HomeNavigation, HomeInfoAction } from "./HomeInfoAction";
 import HomeModesTicker from "./HomeModesTicker";
 import {useCompactHome} from "./useCompactHome";
 import HomeHousePromo from "./HomeHousePromo";
@@ -61,6 +61,12 @@ function FitPanel({ children, lane }: { children: React.ReactNode; lane: "left" 
   </div>;
 }
 
+/** Compact cards use their native font size. Dense legacy cards remain
+ * independently scrollable rather than being scaled down or clipped. */
+function CompactPanel({children,shown=true}: {children:React.ReactNode;shown?:boolean}) {
+  return <div className="mss-p11-panel" hidden={!shown}><div className="mss-p11-panel-content">{children}</div></div>;
+}
+
 export default function PremiumHome({sport, go, header, topAd, bottomAd, compactExtra, children}: {
   sport: string; go: (route: any, params?: any) => void; header: React.ReactNode;
   topAd?: React.ReactNode; bottomAd?: React.ReactNode; compactExtra?: React.ReactNode; children: React.ReactNode;
@@ -81,9 +87,32 @@ export default function PremiumHome({sport, go, header, topAd, bottomAd, compact
   const eventIndex = slides.findIndex((node,i) => i !== profileIndex && (hasTicker(node) || hasClass(node,/mss-home-ticker-slide|fit-home-ticker-wrap/)));
   // Sports without an event ticker still expose the existing game-mode rotation in portrait.
   if(!landscape && eventIndex<0) slides.push(<div key="p9-modes" className="mss-p9-modes-slide"><HomeModesTicker sport={sport} go={go}/></div>);
-  const rotating = compact ? [<div key="p10-modes" className="mss-p9-modes-slide"><HomeModesTicker sport={sport} go={go}/></div>, ...slides.filter((_,i)=>i!==profileIndex), ...panels(compactExtra)] : landscape ? slides.filter((_,i)=>i!==profileIndex && i!==eventIndex) : slides;
+  const rotating = landscape ? slides.filter((_,i)=>i!==profileIndex && i!==eventIndex) : slides;
   if (!rotating.length) rotating.push(<button type="button" onClick={()=>go("games")}>{tr("Jeux","Games","Juegos")}</button>);
-  const count = rotating.length;
+  // Keep the existing slides mounted exactly once. Statistics and other
+  // information have separate visual cells, driven by one carousel cursor.
+  const statistics: React.ReactNode[] = [];
+  const information: React.ReactNode[] = [];
+  if (compact) {
+    const statsIndex=slides.findIndex((slide,i)=>i!==profileIndex && (
+      hasClass(slide,/mss-home-kpi-slide/) ||
+      (React.isValidElement<{tickerSrc?:string}>(slide) && typeof slide.props.tickerSrc==="string" && /statistics_center/i.test(slide.props.tickerSrc))
+    ));
+    const preferredStats=statsIndex>=0?statsIndex:eventIndex;
+    slides.forEach((slide,i)=>{
+      if(i===profileIndex)return;
+      if(i===preferredStats) statistics.unshift(slide);
+      else if(hasClass(slide,/mss-home-tip-slide/)) information.unshift(slide);
+      else if(i===eventIndex || hasTicker(slide)) information.push(slide);
+      else statistics.push(slide);
+    });
+    information.unshift(...panels(compactExtra));
+    if(statistics.length===0 && information.length>1) statistics.push(information.shift());
+    if(information.length===0 && statistics.length>1) information.push(statistics.pop());
+    if(!statistics.length) statistics.push(<div key="p11-stats" className="mss-p10-info-card"><strong>{tr("Statistiques","Statistics","Estadísticas")}</strong><HomeInfoAction id="global"/></div>);
+    if(!information.length) information.push(<div key="p11-games" className="mss-p10-info-card"><strong>{tr("Modes et entraînement","Modes and training","Modos y entrenamiento")}</strong><HomeInfoAction id="p11-games" destination={{tab:"games",label:"games",image:"menu_games"}}/></div>);
+  }
+  const count = compact ? Math.max(statistics.length,information.length) : rotating.length;
   const [index, setIndex] = React.useState(0);
   const [focused,setFocused] = React.useState(false);
   const [visible,setVisible] = React.useState(() => !document.hidden);
@@ -140,29 +169,38 @@ export default function PremiumHome({sport, go, header, topAd, bottomAd, compact
     {landscape && <div className="mss-premium-ad mss-premium-ad-right-bottom"><HomeHousePromo offset={3} index={active}/></div>}
   </div></HomeNavigation.Provider>;
   return <HomeNavigation.Provider value={{sport,go,compact:true}}>
-    <div className="mss-premium-home mss-home-p10-compact" style={{"--home-accent":theme.primary || "#F6C256"} as React.CSSProperties}>
+    <div className="mss-premium-home mss-home-p10-compact mss-home-p11-harmony" style={{"--home-accent":theme.primary || "#F6C256"} as React.CSSProperties}>
       <div className="mss-premium-welcome">{header}</div>
-      <div className="mss-p10-profile">
-        {profileIndex>=0 ? <FitPanel lane="left">{slides[profileIndex]}</FitPanel> :
+      <div className="mss-p10-profile mss-p11-cell">
+        {profileIndex>=0 ? <CompactPanel>{slides[profileIndex]}</CompactPanel> :
           <button type="button" className="mss-premium-fallback" onClick={()=>go("profiles")}>{tr("Choisir un profil","Choose a profile","Elegir perfil")}</button>}
       </div>
-      <section className="mss-premium-carousel" aria-label={tr("Informations accueil","Home information","Información de inicio")}
+      <div className="mss-p11-modes mss-p11-cell">
+        <HomeModesTicker sport={sport} go={go} compact/>
+      </div>
+      <section className="mss-premium-carousel mss-p11-carousel" aria-label={tr("Informations accueil","Home information","Información de inicio")}
         onFocusCapture={e=>{if(e.target instanceof HTMLElement && e.target.matches(":focus-visible"))setFocused(true);}} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setFocused(false);}}
         onTouchStart={e=>{const p=e.touches[0];if(p)touch.current={x:p.clientX,y:p.clientY,interactive:!!(e.target as HTMLElement).closest("button,a,input,select,[role=button]")};}}
         onTouchEnd={e=>{const p=e.changedTouches[0],start=touch.current;touch.current=null;if(!p||!start)return;const dx=p.clientX-start.x,dy=p.clientY-start.y;if(!start.interactive&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy))select(active+(dx<0?1:-1));else setRevision(v=>v+1);}}
         onTouchCancel={()=>{touch.current=null;}}>
-        <div className="mss-premium-stage">
-          {rotating.map((slide,i)=><FitPanel key={React.isValidElement(slide)?slide.key??i:i} lane={i===active?"left":"hidden"}>{slide}</FitPanel>)}
+        <div className="mss-p11-cell mss-p11-statistics">
+          {statistics.map((slide,i)=><CompactPanel key={React.isValidElement(slide)?slide.key??i:i} shown={i===active%statistics.length}>{slide}</CompactPanel>)}
         </div>
-        <div className="mss-premium-controls mss-p10-controls">
-          <button type="button" aria-label={tr("Précédent","Previous","Anterior")} onClick={()=>select(active-1)}>‹</button>
-          <span aria-live="off">{active+1} / {count}</span>
-          <button type="button" aria-label={tr("Suivant","Next","Siguiente")} onClick={()=>select(active+1)}>›</button>
+        <div className="mss-p11-cell mss-p11-information">
+          <div className="mss-p11-information-stage">
+            {information.map((slide,i)=><CompactPanel key={React.isValidElement(slide)?slide.key??i:i} shown={i===active%information.length}>{slide}</CompactPanel>)}
+          </div>
+          {count>1&&<div className="mss-premium-controls mss-p10-controls">
+            <button type="button" aria-label={tr("Précédent","Previous","Anterior")} onClick={()=>select(active-1)}>‹</button>
+            <span aria-live="off">{active+1}/{count}</span>
+            <button type="button" aria-label={tr("Suivant","Next","Siguiente")} onClick={()=>select(active+1)}>›</button>
+          </div>}
         </div>
       </section>
-      <div className="mss-premium-news"><LiveSportsHomeCard sport={sport} onClick={()=>go("live")}/></div>
-      <div className="mss-premium-ad mss-premium-ad-top">{topAd ?? <InlineAdBanner placement="home" slotKey={`page-home-${sport}-under-header`} compact/>}</div>
+      <div className="mss-p11-footer">
+        <div className="mss-premium-news"><LiveSportsHomeCard sport={sport} onClick={()=>go("live")}/></div>
+        <div className="mss-premium-ad mss-premium-ad-top">{topAd ?? <InlineAdBanner placement="home" slotKey={`page-home-${sport}-under-header`} compact/>}</div>
+      </div>
     </div>
   </HomeNavigation.Provider>;
-
 }
