@@ -100,7 +100,12 @@ assert.ok(prefs.includes("next.adsEnabled = true") && prefs.includes("next.banne
 assert.ok(prefs.includes("arePaidAdsLockedForFreeAccount"), "Helper de verrou publicitaire FREE absent.");
 assert.ok(manager.includes("canRequestPaidAds(prefs)"), "L'interstitiel peut encore être contourné par une préférence locale.");
 assert.ok(adSlot.includes("canRequestBannerAds(prefs)"), "Les bannières peuvent encore être contournées par une préférence locale.");
-assert.ok(homePage.includes("canRequestBannerAds(adPrefs)"), "Le ticker Home peut encore être contourné par une préférence locale.");
+// P2: no ad in the ticker; paid placements remain gated by AdSlot above.
+assert.ok(homePage.includes(".filter(item => !item.monetizedAd)"));
+assert.ok(homePage.includes('slotKey="home-top"') && homePage.includes('slotKey="home-player"'));
+const homePromo = read("src/components/home/HomeHousePromo.tsx");
+assert.ok(homePromo.includes("!prefs.houseAdsEnabled || adFree") && homePromo.includes("getVerifiedAdFreeState().active"));
+assert.ok(!homePromo.includes("InlineAdBanner") && !homePromo.includes("showInlineGoogleAd"));
 
 console.log("✅ MONETIZATION RC REGRESSION OK");
 console.log(`   Product IDs contrôlés : ${new Set(productIds).size}`);

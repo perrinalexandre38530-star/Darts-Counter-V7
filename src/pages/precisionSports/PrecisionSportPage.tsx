@@ -1,3 +1,4 @@
+import PremiumHome from "../../components/home/PremiumHome";
 import {readAxeRows} from "../axe/axePersistence";
 import PrecisionCompetitions from "./PrecisionCompetitions";
 import { AxeConfig } from "../axe/AxeLocal";
@@ -131,16 +132,12 @@ export default function PrecisionSportPage({sport,section,returnSection,variant:
   if(section==="entry"&&!ready)return <GameModeEntryChoice title={t("CLASSIQUE","CLASSIC")} modeTickerSrc={modeTicker} hideDifficulty onQuick={()=>nav("quick")} onArcade={()=>nav("arcade")} onBack={()=>nav(origin)}/>;
   if(section==="entry"&&ready)return <GameModeEntryChoice title={bowlingVariantName(variant).toUpperCase()} modeTickerSrc={modeTicker} hideDifficulty onQuick={()=>nav("quick")} onArcade={()=>nav("arcade")} onBack={()=>nav(origin)}/>;
   if(section==="home"){
-    content=<div className="msc-home-page" style={{background:theme.pageBackground||theme.bg,color:theme.text,padding:"16px 12px 84px",boxSizing:"border-box"}}>
-      <div className="msc-landscape-page-shell msc-home-layout">
-        <div className="msc-landscape-header msc-home-header"><SportHomeWelcomeHeader sport={sport} title={title+" SCORING"} welcome={t("Bienvenue","Welcome","Bienvenido")} accent={accent} borderSoft={theme.borderSoft}/></div>
-        <section className="msc-landscape-primary msc-home-primary"><div className="msc-home-ad msc-home-ad--top"><InlineAdBanner placement="home" slotKey={`home-${sport}-top`} compact offset={0}/></div>
-          {activeProfile&&<div className="msc-home-profile-slot"><ActiveProfileCard profile={activeProfile} hideStarRing hideStatus suppressDefaultStatsSlides stats={{}} globalTitle={labels.stats} globalKpis={sport==="bowling"?[{label:t("Parties","Games"),value:homeKpis?.games??"—"},{label:t("Victoires","Wins"),value:homeKpis?.wins??"—"},{label:t("Record classique","Classic high"),value:homeKpis?.high??"—"},{label:t("Moy. classique","Classic avg"),value:homeKpis?.average?.toFixed(1)??"—"}]:[{label:t("Parties","Games"),value:axeKpis?.games??"—"},{label:t("Victoires","Wins"),value:axeKpis?.wins??"—"},{label:t("Record 10 lancers","10-throw best"),value:axeKpis?.high??"—"},{label:t("Moy. 10 lancers","10-throw avg"),value:axeKpis?.avg?.toFixed(1)??"—"}]}/></div>}
-          {activeProfile&&<div className="msc-home-ad msc-home-ad--secondary"><InlineAdBanner placement="home_secondary" slotKey={`home-${sport}-player`} compact offset={2}/></div>}
-        </section>
-        <aside className="msc-landscape-secondary msc-home-secondary mss-precision-reference-stack">{hubCard(labels.games,ticker("games"),TINT_CHALLENGE,t("Choisis un jeu.","Choose a game."),()=>nav("games"))}{training()}{hubCard(labels.stats,menuAssets["../../assets/tickers/ticker_statistics_center_universal.webp"],TINT_CLASSIC,t("Tes performances et ton historique.","Your performance and history."),()=>nav("stats"))}</aside>
-      </div>
-    </div>;
+    content=<PremiumHome sport={sport} go={go}
+      header={<SportHomeWelcomeHeader sport={sport} title={title+" SCORING"} welcome={t("Bienvenue","Welcome","Bienvenido")} accent={accent} borderSoft={theme.borderSoft}/>}
+      topAd={<InlineAdBanner placement="home" slotKey={`home-${sport}-top`} compact offset={0}/>}
+      bottomAd={<InlineAdBanner placement="home_secondary" slotKey={`home-${sport}-player`} compact offset={2}/>}>
+      {activeProfile&&<div className="msc-home-profile-slot"><ActiveProfileCard profile={activeProfile} hideStarRing hideStatus suppressDefaultStatsSlides stats={{}} globalTitle={labels.stats} globalKpis={sport==="bowling"?[{label:t("Parties","Games"),value:homeKpis?.games??"—"},{label:t("Victoires","Wins"),value:homeKpis?.wins??"—"},{label:t("Record classique","Classic high"),value:homeKpis?.high??"—"},{label:t("Moy. classique","Classic avg"),value:homeKpis?.average?.toFixed(1)??"—"}]:[{label:t("Parties","Games"),value:axeKpis?.games??"—"},{label:t("Victoires","Wins"),value:axeKpis?.wins??"—"},{label:t("Record 10 lancers","10-throw best"),value:axeKpis?.high??"—"},{label:t("Moy. 10 lancers","10-throw avg"),value:axeKpis?.avg?.toFixed(1)??"—"}]}/></div>}{hubCard(labels.games,ticker("games"),TINT_CHALLENGE,t("Choisis un jeu.","Choose a game."),()=>nav("games"))}{training()}{hubCard(labels.stats,menuAssets["../../assets/tickers/ticker_statistics_center_universal.webp"],TINT_CLASSIC,t("Tes performances et ton historique.","Your performance and history."),()=>nav("stats"))}
+    </PremiumHome>;
   } else if(section==="games"){
     content=<div className="msc-landscape-page-shell msc-games-layout mss-games-hub-p26 mss-precision-reference" style={{background:theme.pageBackground||theme.bg,color:theme.text}}>
       {heading(labels.games,ticker("games"),()=>nav("home"))}

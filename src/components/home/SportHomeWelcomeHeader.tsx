@@ -24,7 +24,7 @@ export default function SportHomeWelcomeHeader({
 }) {
   const wrapRef = React.useRef<HTMLDivElement | null>(null);
   const textRef = React.useRef<HTMLDivElement | null>(null);
-  const [scale, setScale] = React.useState(1);
+  const [fontSize, setFontSize] = React.useState(32);
   const [safeTitleWidth, setSafeTitleWidth] = React.useState(360);
 
   React.useLayoutEffect(() => {
@@ -32,20 +32,26 @@ export default function SportHomeWelcomeHeader({
       const wrap = wrapRef.current;
       const text = textRef.current;
       if (!wrap || !text) return;
-      text.style.transform = "scale(1)";
-      void text.offsetHeight;
-      const wrapWidth = wrap.getBoundingClientRect().width;
-      const textWidth = text.getBoundingClientRect().width;
-      const next = wrapWidth > 0 && textWidth > wrapWidth
-        ? Math.max(0.72, Math.min(1, wrapWidth / textWidth))
-        : 1;
-      setScale(next);
-      setSafeTitleWidth(Math.round(textWidth * next + 34));
+      const card=wrap.closest<HTMLElement>(".msc-sport-home-welcome-card");
+      const nominal=card?.closest(".mss-premium-welcome") ? Math.min(32,Math.max(12,(card.clientHeight||86)*.38)) : 32;
+      text.style.fontSize = `${nominal}px`;
+      text.style.transform = "none";
+      const available = wrap.clientWidth;
+      let next=nominal;
+      // Measure real glyphs and letter spacing, including translated titles.
+      while(available>0 && text.scrollWidth>available && next>8){
+        next=Math.max(8,next-1);
+        text.style.fontSize=`${next}px`;
+      }
+      setFontSize(next);
+      setSafeTitleWidth(Math.round(text.scrollWidth + 34));
     };
 
     measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    if(wrapRef.current) {observer?.observe(wrapRef.current); const card=wrapRef.current.closest(".msc-sport-home-welcome-card");if(card)observer?.observe(card);}
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
   }, [title]);
 
   return (
@@ -113,14 +119,14 @@ export default function SportHomeWelcomeHeader({
           style={{
             width: "fit-content",
             marginInline: "auto",
-            fontSize: 32,
+            fontSize,
             fontWeight: 900,
             letterSpacing: 3,
             textAlign: "center",
             textTransform: "uppercase",
             whiteSpace: "nowrap",
             animation: "dcTitlePulse 3.6s ease-in-out infinite, dcTitleShimmer 7s linear infinite",
-            transform: `scale(${scale})`,
+            transform: "none",
             transformOrigin: "center",
           }}
         >

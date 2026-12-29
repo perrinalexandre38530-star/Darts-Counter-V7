@@ -1,3 +1,4 @@
+import PremiumHome from "../../components/home/PremiumHome";
 // =============================================================
 // src/pages/babyfoot/BabyFootHome.tsx
 // HOME Baby-Foot — même structure visuelle que Pétanque / Darts
@@ -15,7 +16,6 @@ import { useLang } from "../../contexts/LangContext";
 import type { Store, Profile } from "../../lib/types";
 import ActiveProfileCard from "../../components/home/ActiveProfileCard";
 import ArcadeTicker, { type ArcadeTickerItem } from "../../components/home/ArcadeTicker";
-import LiveSportsHomeCard from "../../components/home/LiveSportsHomeCard";
 import { PageAdBanner } from "../../monetization/AdSlot";
 import SportHomeWelcomeHeader from "../../components/home/SportHomeWelcomeHeader";
 
@@ -760,47 +760,17 @@ export default function BabyFootHome({ store, go }: Props) {
   }, [newsPool, seed, t, primary]);
 
   return (
-    <div
-      className="msc-home-page msc-sport-home-page babyfoot-home container"
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        paddingTop: 16,
-        paddingBottom: 0,
-        alignItems: "center",
-        background: theme.bg,
-        color: theme.text,
-      }}
-    >
-      <style>{`
-        @keyframes dcTitlePulse { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.18); } }
-        @keyframes dcTitleShimmer { 0% { background-position: 0% 0%; } 100% { background-position: 200% 0%; } }
-        @keyframes bfMarquee { 0% { transform: translateX(0%); } 100% { transform: translateX(-50%); } }
-      `}</style>
-
-      <div className="msc-landscape-page-shell msc-home-layout msc-sport-home-layout">
-        {/* ===== HEADER — référence DARTS SCORING ===== */}
-        <div className="msc-landscape-header msc-sport-home-header">
-          <div className="msc-sport-home-header-inner" style={{ ...sectionWrap, boxSizing: "border-box" }}>
-            <SportHomeWelcomeHeader
+    <PremiumHome sport="babyfoot" go={go} header={<SportHomeWelcomeHeader
               sport="babyfoot"
               title="BABYFOOT SCORING"
               welcome={t("home.welcome", "Bienvenue")}
               accent={primary}
               borderSoft={theme.borderSoft ?? "rgba(255,255,255,0.10)"}
-            />
-          </div>
-        </div>
+            />} topAd={<PageAdBanner placement="home" slotKey="page-home-babyfoot-under-header" />}>
 
-        <section className="msc-landscape-primary msc-home-primary msc-sport-home-primary">
-          <div className="msc-home-ad msc-home-ad--top" style={{ ...sectionWrap, marginBottom: 0 }}>
-            <PageAdBanner placement="home" slotKey="page-home-babyfoot-under-header" />
-          </div>
+          
 
-          <div style={sectionWrap}>
-            <LiveSportsHomeCard sport="babyfoot" onClick={() => go("live")} />
-          </div>
+          
 
           {activeProfile && (
             <div className="msc-home-profile-slot msc-sport-home-profile" style={{ ...sectionWrap }}>
@@ -831,40 +801,10 @@ export default function BabyFootHome({ store, go }: Props) {
               />
             </div>
           )}
-        </section>
-
-        <aside className="msc-landscape-secondary msc-home-secondary msc-sport-home-secondary">
-          <div className="msc-sport-home-right-stack" style={{ ...sectionWrap, marginTop: 10, marginBottom: 10 }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <ArcadeTicker items={resultsTickerItems} intervalMs={4200} />
-              <ArcadeTicker items={leagueTickerItems} intervalMs={5200} />
-              <ArcadeTicker items={newsTickerItems} intervalMs={4200} />
-            </div>
-          </div>
-
-          {false && (
-            <>
-              <div className="msc-sport-home-actions" style={{ ...sectionWrap, marginTop: 8, marginBottom: 14 }}>
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <button style={{ flex: "1 1 180px" }} onClick={() => go("babyfoot_config", { mode: "match_1v1" })}>
-                    {t("babyfoot.home.cta.new", "Nouvelle partie")}
-                  </button>
-                  <button style={{ flex: "1 1 180px" }} onClick={() => go("games")}>
-                    {t("babyfoot.home.cta.menu", "Menu Local")}
-                  </button>
-                  <button style={{ flex: "1 1 180px" }} onClick={() => go("tournaments", { forceMode: "babyfoot" })}>
-                    {t("babyfoot.home.cta.tournaments", "Tournois")}
-                  </button>
-                  <button style={{ flex: "1 1 180px" }} onClick={() => go("stats")}>
-                    {t("babyfoot.home.cta.stats", "Stats")}
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </aside>
-      </div>
-    </div>
+        <ArcadeTicker items={resultsTickerItems} intervalMs={4200} />
+<ArcadeTicker items={leagueTickerItems} intervalMs={5200} />
+<ArcadeTicker items={newsTickerItems} intervalMs={4200} />
+    </PremiumHome>
   );
 }
 

@@ -1,3 +1,4 @@
+import { useHomeTopNavSlot } from "../../components/home/useHomeTopNavSlot";
 import React from "react";
 import {Capacitor} from "@capacitor/core";
 import {isMusicVoiceProtected,subscribeMusicVoiceActivity,shouldListenForAwena,isAndroidAudioRuntime} from "../../lib/musicVoiceActivity";
@@ -410,6 +411,8 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [x01EndDock]);
+  const homeTopNavSlot = useHomeTopNavSlot(route,"awena");
+  const homeLauncher = route==="home";
   if (!settings.enabled || settings.interventionMode === "off") return null;
 
   const awenaLauncherBottom = !inGame && isGameSelectRoute
@@ -447,23 +450,7 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
     }
   }
 
-  const launcher = (
-        <div
-          data-mss-floating-control={x01EndDock ? undefined : "awena-launcher"}
-          data-mss-x01-end-awena={x01EndDock ? "1" : undefined}
-          data-mss-header-docked={!x01EndDock && landscapeHeaderDocked ? "1" : undefined}
-          style={x01EndDock ? {position: "relative", width: 52, height: 52, pointerEvents: "none"} : {
-            position: "fixed",
-            right: tournamentViewDock && competitionDock ? competitionDock.right : cricketPlayDock && cricketDock ? cricketDock.right : 16,
-            bottom: tournamentViewDock || cricketPlayDock ? "auto" : awenaLauncherBottom,
-            top: tournamentViewDock && competitionDock ? competitionDock.top : cricketPlayDock && cricketDock ? cricketDock.top : undefined,
-            visibility: (cricketPlayDock && !cricketDock) || (tournamentViewDock && !competitionDock) ? "hidden" : "visible",
-            width: 74,
-            height: 74,
-            zIndex: 30040,
-            pointerEvents: "none",
-          }}
-        >
+  const launcherButtons = (<>
           <button
             type="button"
             data-mss-protected-control="true"
@@ -545,12 +532,33 @@ function AwenaOverlayInner({ route, sport, sportMode, go, inGame = false, landsc
               }}
             />
           )}
+  </>);
+  const launcher = (
+        <div
+          data-mss-floating-control={x01EndDock || homeTopNavSlot ? undefined : "awena-launcher"}
+          data-mss-home-awena={homeLauncher ? (homeTopNavSlot ? "embedded" : "floating") : undefined}
+          data-mss-x01-end-awena={x01EndDock ? "1" : undefined}
+          data-mss-header-docked={!x01EndDock && !homeTopNavSlot && landscapeHeaderDocked ? "1" : undefined}
+          style={homeTopNavSlot ? {position:"relative",width:36,height:32,pointerEvents:"none"} : x01EndDock ? {position: "relative", width: 52, height: 52, pointerEvents: "none"} : {
+            position: "fixed",
+            right: tournamentViewDock && competitionDock ? competitionDock.right : cricketPlayDock && cricketDock ? cricketDock.right : 16,
+            bottom: tournamentViewDock || cricketPlayDock ? "auto" : awenaLauncherBottom,
+            top: tournamentViewDock && competitionDock ? competitionDock.top : cricketPlayDock && cricketDock ? cricketDock.top : undefined,
+            visibility: (cricketPlayDock && !cricketDock) || (tournamentViewDock && !competitionDock) ? "hidden" : "visible",
+            width: 74,
+            height: 74,
+            zIndex: 30040,
+            pointerEvents: "none",
+          }}
+        >
+          {homeLauncher ? <div className="mss-home-awena-anchor">{launcherButtons}</div> : launcherButtons}
         </div>
   );
   return (
     <>
       {x01EndDock
         ? (x01EndSlot?.isConnected ? createPortal(launcher, x01EndSlot) : null)
+        : homeLauncher ? (homeTopNavSlot ? createPortal(launcher,homeTopNavSlot) : launcher)
         : !hideFloatingLauncher && (!inGame || cricketPlayDock || tournamentViewDock) && launcher}
 
       {open && (

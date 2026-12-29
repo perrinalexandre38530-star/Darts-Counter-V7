@@ -19,6 +19,7 @@ export const SPORT_LIVE_META: Record<SportLiveSportId, SportLiveMeta> = {
   padel: { id: "padel", icon: "🎾", label: "Padel", shortLabel: "Padel", accent: "#d7ff75" },
   badminton: { id: "badminton", icon: "🏸", label: "Badminton", shortLabel: "Badminton", accent: "#d3a4ff" },
   cornhole: { id: "cornhole", icon: "🟫", label: "Cornhole", shortLabel: "Cornhole", accent: "#ff9b74" },
+  axethrowing: { id: "axethrowing", icon: "🪓", label: "Lancer de haches", shortLabel: "Haches", accent: "#ffaa57" },
   bowling: { id: "bowling", icon: "🎳", label: "Bowling", shortLabel: "Bowling", accent: "#ff84c0" },
   archery: { id: "archery", icon: "🏹", label: "Tir à l’arc", shortLabel: "Tir à l’arc", accent: "#ff9b6b" },
   pickleball: { id: "pickleball", icon: "🏓", label: "Pickleball", shortLabel: "Pickleball", accent: "#7ee7ff" },

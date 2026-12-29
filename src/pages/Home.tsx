@@ -1,3 +1,5 @@
+import SportHomeWelcomeHeader from "../components/home/SportHomeWelcomeHeader";
+import PremiumHome from "../components/home/PremiumHome";
 // =============================================================
 // src/pages/Home.tsx — Home v2 (dashboard futuriste)
 // =============================================================
@@ -18,13 +20,9 @@ import ArcadeTicker, {
   type ArcadeTickerItem,
 } from "../components/home/ArcadeTicker";
 import { InlineAdBanner } from "../monetization/AdSlot";
-import { STORE_PACKS } from "../monetization/catalog";
-import { monetizationUiText } from "../i18n/monetizationUiLiteralRegistry";
 import SportWelcomeWatermark from "../components/home/SportWelcomeWatermark";
 import { getSeasonHeaderBackground, getAppSeason } from "../lib/seasonalThemes";
 import SeasonalDoodle from "../components/SeasonalDoodle";
-import LiveSportsHomeCard from "../components/home/LiveSportsHomeCard";
-import { canRequestBannerAds, getVerifiedAdFreeState, loadMonetizationPrefs, subscribeMonetizationPrefs, subscribeVerifiedEntitlements } from "../monetization/prefs";
 import footHomeCover01 from "../assets/tickers/foot-01.webp";
 import footHomeCover02 from "../assets/tickers/foot-02.webp";
 import footHomeCover03 from "../assets/tickers/foot-03.webp";
@@ -60,7 +58,7 @@ type Props = {
 };
 
 const PAGE_MAX_WIDTH = 520;
-const DETAIL_INTERVAL_MS = 7000;
+const DETAIL_INTERVAL_MS = 8000;
 const TIP_SWIPE_THRESHOLD = 25;
 
 // ------------------------------------------------------------
@@ -2334,47 +2332,6 @@ function buildArcadeItems(
   return items;
 }
 
-function buildTickerAdItems(
-  feedItems: HomeFeedItem[],
-  seed: string
-): ArcadeTickerItem[] {
-  return buildFeedSlides(feedItems)
-    .filter((slide) => slide.kind === "ad")
-    .slice(0, 4)
-    .map((slide, index) => ({
-      id: `promo-${slide.id}`,
-      title: `PUB · ${slide.title}`,
-      text: slide.text,
-      detail: "Contenu additionnel MULTISPORTS SCORING",
-      backgroundImage: pickTickerImage(
-        slide.imageKey || "tipAds",
-        `${seed}::promo::${slide.id}::${index}`
-      ),
-      accentColor: "#FFD15A",
-      monetizedAd: true,
-    }));
-}
-
-function interleaveTickerAds(
-  statsItems: ArcadeTickerItem[],
-  adItems: ArcadeTickerItem[]
-): ArcadeTickerItem[] {
-  if (!adItems.length) return statsItems;
-  const out: ArcadeTickerItem[] = [];
-  let adIndex = 0;
-
-  statsItems.forEach((item, index) => {
-    out.push(item);
-    // Une page PUB après deux pages de stats/informations.
-    if ((index + 1) % 2 === 0 && adIndex < adItems.length) {
-      out.push(adItems[adIndex]);
-      adIndex += 1;
-    }
-  });
-
-  return out;
-}
-
 function ensureKillerTickerItemFirst(
   list: ArcadeTickerItem[],
   t: (k: string, d?: string) => string,
@@ -2528,13 +2485,7 @@ function buildFootTipSlides(fs: FootHomeStats): LiveTipSlide[] {
 ============================================================ */
 
 export default function Home({ store, go, activeSport }: Props) {
-  const [monetizationRevision, setMonetizationRevision] = useState(0);
-  useEffect(() => {
-    const refresh = () => setMonetizationRevision((value) => value + 1);
-    const offPrefs = subscribeMonetizationPrefs(refresh);
-    const offEntitlements = subscribeVerifiedEntitlements(refresh);
-    return () => { offPrefs(); offEntitlements(); };
-  }, []);
+
   const { theme } = useTheme();
   const { t, lang } = useLang();
   const auth = useAuthOnline();
@@ -2725,24 +2676,10 @@ export default function Home({ store, go, activeSport }: Props) {
     [isFootSport, footStats, store, activeProfile, stats, t, lang, theme.primary]
   );
 
-  // ✅ IMPORTANT: stats/informations + pages PUB intégrées dans LA MÊME rotation.
-  // Une pub est insérée après deux slides de stats ; aucun banner natif flottant.
-  const tickerItems = useMemo(() => {
-    const baseItems = isFootSport
-      ? tickerItemsRaw
-      : ensureKillerTickerItemFirst(tickerItemsRaw, t, theme.primary);
-    const adPrefs = loadMonetizationPrefs();
-    const adsAllowed =
-      canRequestBannerAds(adPrefs) &&
-      !getVerifiedAdFreeState().active;
-    if (!adsAllowed) return baseItems;
-
-    const promoItems = buildTickerAdItems(
-      homeFeedItems,
-      `${String(activeProfile?.id ?? "anon")}::${String(sport)}`
-    );
-    return interleaveTickerAds(baseItems, promoItems);
-  }, [isFootSport, tickerItemsRaw, t, theme.primary, homeFeedItems, activeProfile?.id, sport, monetizationRevision]);
+  // HOME P2: promotions belong only to the fixed advertising bands.
+  const tickerItems = useMemo(() => (isFootSport ? tickerItemsRaw
+      : ensureKillerTickerItemFirst(tickerItemsRaw, t, theme.primary))
+      .filter(item => !item.monetizedAd), [isFootSport,tickerItemsRaw,t,theme.primary]);
 
   // ✅ Signature stable => permet de détecter les VRAIS changements
   const tickerSignature = useMemo(() => {
@@ -2764,34 +2701,11 @@ export default function Home({ store, go, activeSport }: Props) {
     setTickerIndex((i) => (i >= tickerItems.length ? 0 : i));
   }, [tickerSignature, tickerItems.length]);
 
-  // ✅ Auto-rotation (ne redémarre QUE si la taille change)
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (!tickerItems.length) return;
-
-    const id = window.setInterval(() => {
-      setTickerIndex((prev) =>
-        tickerItems.length ? (prev + 1) % tickerItems.length : 0
-      );
-    }, DETAIL_INTERVAL_MS);
-
-    return () => window.clearInterval(id);
-  }, [tickerItems.length]);
-
   // ✅ Slide courant basé sur la liste UTILISÉE
   const currentTicker: ArcadeTickerItem | null =
     tickerItems.length > 0
       ? tickerItems[Math.min(tickerIndex, tickerItems.length - 1)]
       : null;
-
-  // Publicité interne : distincte des 2 seuls emplacements AdMob autorisés sur HOME.
-  const rightHousePromo = STORE_PACKS.length
-    ? STORE_PACKS[(tickerIndex + 3) % STORE_PACKS.length]
-    : null;
-  const rightHousePromoEnabled =
-    !!rightHousePromo && loadMonetizationPrefs().houseAdsEnabled &&
-    !getVerifiedAdFreeState().active;
-  void monetizationRevision;
 
   const detailRows: DetailRow[] = useMemo(() => {
     if (!currentTicker) return [];
@@ -2800,31 +2714,13 @@ export default function Home({ store, go, activeSport }: Props) {
   }, [currentTicker?.id, stats, t, isFootSport, footStats]);
 
   const hasDetailStats = detailRows.length > 0;
-  const currentTickerIsAd = String(currentTicker?.id || "").startsWith("promo-");
   const detailAccent = currentTicker?.accentColor ?? theme.primary ?? "#F6C256";
-
-  const statsTitle = currentTickerIsAd
-    ? currentTicker?.title ?? "PUBLICITÉ"
-    : hasDetailStats
-      ? currentTicker?.title ?? ""
-      : t("home.detail.stats.title", "Stats du profil");
-  const statsText = currentTickerIsAd
-    ? currentTicker?.text ?? ""
-    : hasDetailStats
-      ? currentTicker?.text ?? ""
-      : t(
-          "home.detail.stats.text",
-          "Tes stats détaillées apparaîtront ici dès que tu auras joué quelques matchs ou trainings."
-        );
-
+  const statsTitle = hasDetailStats ? currentTicker?.title ?? "" : t("home.detail.stats.title","Stats du profil");
+  const statsText = hasDetailStats ? currentTicker?.text ?? "" : t("home.detail.stats.text","Tes stats détaillées apparaîtront ici dès que tu auras joué quelques matchs ou trainings.");
   const statsSeed = String(activeProfile?.id ?? "anon");
-  const statsBackgroundImage = currentTicker
-    ? currentTickerIsAd
-      ? currentTicker.backgroundImage || ""
-      : (isFootSport
-          ? pickFootHomeImage(`${statsSeed}::${currentTicker.id}::stats-card`)
-          : pickStatsBackgroundForTicker(currentTicker.id, `${statsSeed}::stats-card`))
-    : "";
+  const statsBackgroundImage = currentTicker ? (isFootSport
+    ? pickFootHomeImage(`${statsSeed}::${currentTicker.id}::stats-card`)
+    : pickStatsBackgroundForTicker(currentTicker.id,`${statsSeed}::stats-card`)) : "";
 
   const tipSlides = useMemo(() => {
     if (isFootSport) return buildFootTipSlides(footStats);
@@ -2835,7 +2731,7 @@ export default function Home({ store, go, activeSport }: Props) {
       stats,
       feedItems: homeFeedItems,
       changelogEntries,
-    });
+    }).filter(slide => slide.kind !== "ad");
   }, [isFootSport, footStats, t, lang, activeProfile?.id, stats, homeFeedItems, changelogEntries]);
 
   useEffect(() => {
@@ -2918,104 +2814,11 @@ React.useEffect(() => {
   ], [footStats]);
 
   return (
-    <div
-      className="msc-home-page"
-      style={{
-        minHeight: "100%",
-        background: theme.pageBackground || theme.bg || "#05060C",
-        color: "#FFFFFF",
-        display: "flex",
-        justifyContent: "center",
-        padding: "16px 12px 84px",
-        boxSizing: "border-box",
-      }}
-    >
-      <div className="msc-landscape-page-shell msc-home-layout" style={{ width: "100%", maxWidth: PAGE_MAX_WIDTH }}>
-        <style dangerouslySetInnerHTML={{ __html: homeHeaderCss }} />
-  
-        {/* Haut de page */}
-        <div
-          className="msc-landscape-header msc-home-header"
-          style={{
-            borderRadius: 28,
-            padding: 18,
-            marginBottom: 16,
-            background: getSeasonHeaderBackground(),
-            border: `1px solid ${theme.borderSoft ?? "rgba(255,255,255,0.10)"}`,
-            boxShadow: "0 20px 40px rgba(0,0,0,0.7)",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            position: "relative",
-            overflow: "hidden",
-            isolation: "isolate",
-            ["--mss-safe-title-width" as any]: "360px",
-          ["--mss-theme-accent" as any]: primary,
-
-          }}
-        >
-          <SportWelcomeWatermark sport={String(sport)} opacity={0.12} size={205} />
-          <SeasonalDoodle season={getAppSeason()} />
-          <div
-            className={`msc-home-welcome-pill mss-doodle-welcome mss-seasonal-doodle--${getAppSeason()}`}
-            style={{
-              position: "relative", zIndex: 2,
-              display: "inline-flex",
-              padding: "5px 18px",
-              borderRadius: 999,
-              border: `1px solid ${primary}`,
-              background:
-                "linear-gradient(135deg, rgba(0,0,0,0.9), rgba(255,255,255,0.06))",
-              marginBottom: 10,
-            }}
-          >
-            <span
-              style={{
-                fontSize: 13,
-                fontWeight: 700,
-                letterSpacing: 1.1,
-                textTransform: "uppercase",
-                color: primary,
-              }}
-            >
-              {t("home.welcome", "Bienvenue")}
-            </span>
-          </div>
-  
-          <div
-            className={`msc-home-sport-title mss-seasonal-title mss-seasonal-title--${getAppSeason()}`}
-            style={{
-              position: "relative",
-              zIndex: 2,
-              fontSize: 32,
-              fontWeight: 900,
-              letterSpacing: 3,
-              textAlign: "center",
-              textTransform: "uppercase",
-              animation:
-                "dcTitlePulse 3.6s ease-in-out infinite, dcTitleShimmer 7s linear infinite",
-            }}
-          >
-            {sportTitle}
-          </div>
-        </div>
-
-        <section className="msc-landscape-primary msc-home-primary">
-          {/* PUB intégrée 1 : juste sous le bloc BIENVENUE / titre du sport */}
-          <div className="msc-home-ad msc-home-ad--top">
-            <InlineAdBanner
-              placement="home"
-              slotKey="home-top"
-              offset={0}
-              compact
-              style={{ marginBottom: 16 }}
-            />
-          </div>
-
-          <LiveSportsHomeCard sport={sport} onClick={() => go("live")} />
-  
-        {/* Carte joueur actif */}
-          {activeProfile && (
+    <PremiumHome sport={sport} go={go}
+      header={<SportHomeWelcomeHeader sport={sport} title={sportTitle} welcome={t("home.welcome","Bienvenue")} accent={primary} borderSoft={theme.borderSoft}/>}
+      topAd={<InlineAdBanner placement="home" slotKey="home-top" offset={0} compact />}
+      bottomAd={<InlineAdBanner placement="home_secondary" slotKey="home-player" offset={2} compact />}>
+      {activeProfile && (
             <div className="msc-home-profile-slot">
               <ActiveProfileCard
                 profile={activeProfile}
@@ -3027,36 +2830,7 @@ React.useEffect(() => {
               />
             </div>
           )}
-
-        {/* PUB intégrée 2 : sous le bloc JOUEUR ACTIF / stats principales */}
-          {activeProfile && (
-            <div className="msc-home-ad msc-home-ad--secondary">
-              <InlineAdBanner
-                placement="home_secondary"
-                slotKey="home-player"
-                offset={2}
-                compact
-                style={{ marginTop: 12, marginBottom: 14 }}
-              />
-            </div>
-          )}
-        </section>
-
-        <aside className="msc-landscape-secondary msc-home-secondary">
-          {/* Bandeau promotionnel interne supplémentaire, haut de colonne droite.
-              Ce n'est pas un troisième emplacement AdMob. */}
-          {rightHousePromoEnabled && rightHousePromo && (
-            <aside className="msc-home-right-house-promo msc-home-right-house-promo--top" aria-label={t("home.promo.internal", "Promotion MULTISPORTS SCORING")}>
-              <div className="msc-home-right-house-promo__content">
-                <div className="msc-home-right-house-promo__eyebrow">MULTISPORTS SCORING · {t("home.promo.label", "PUB")}</div>
-                <div className="msc-home-right-house-promo__title">{monetizationUiText(lang, STORE_PACKS[(tickerIndex + 5) % STORE_PACKS.length]?.title ?? rightHousePromo.title)}</div>
-                <div className="msc-home-right-house-promo__subtitle">{monetizationUiText(lang, STORE_PACKS[(tickerIndex + 5) % STORE_PACKS.length]?.subtitle ?? rightHousePromo.subtitle)}</div>
-              </div>
-              <span className="msc-home-right-house-promo__tag">{t("home.promo.soon", "BIENTÔT")}</span>
-            </aside>
-          )}
-          {/* Petit bandeau arcade : stats + pages PUB dans une seule rotation */}
-        <ArcadeTicker
+        <div className="mss-home-ticker-slide"><ArcadeTicker
           items={tickerItems} // ✅ IMPORTANT
           activeIndex={tickerIndex}
           intervalMs={DETAIL_INTERVAL_MS}
@@ -3070,12 +2844,12 @@ React.useEffect(() => {
             const safe = Math.min(Math.max(index, 0), tickerItems.length - 1);
             setTickerIndex(safe);
           }}
-        />
+        /></div>
   
-        {/* Bloc détail du ticker : 2 mini-cards côte à côte */}
+        {/* Bloc KPI existant, désormais une étape autonome */}
         {currentTicker && (
           <div
-            className="msc-home-ticker-detail"
+            className="msc-home-ticker-detail mss-home-kpi-slide"
             style={{
               marginTop: 10,
               marginBottom: 10,
@@ -3147,7 +2921,7 @@ React.useEffect(() => {
                   </div>
   
                   {hasDetailStats && (
-                    <div
+                    <div className="mss-home-detail-grid"
                       style={{
                         marginTop: 4,
                         display: "grid",
@@ -3169,6 +2943,11 @@ React.useEffect(() => {
                 </div>
               </div>
   
+            </div>
+          </div>
+        )}
+        {currentTip && (
+          <div className="mss-home-tip-slide">
               {/* --------- Card droite : ASTUCE / PUB / NOUVEAUTÉ (mini-carousel) --------- */}
               <div
                 style={{
@@ -3237,17 +3016,13 @@ React.useEffect(() => {
                         color: theme.accent1 ?? "#FFD980",
                         lineHeight: 1.2,
   
-                        // ✅ 2 lignes max + ellipsis
-                        display: "-webkit-box",
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: "vertical",
-                        overflow: "hidden",
+                        overflowWrap: "anywhere",
                       }}
                     >
                       {currentTip?.title ??
                         t(
                           "home.detail.tip.title",
-                          "Astuce, pub & nouveautés du moment"
+                          "Astuce & nouveautés du moment"
                         )}
                     </div>
   
@@ -3263,29 +3038,15 @@ React.useEffect(() => {
                       {currentTip?.text ??
                         t(
                           "home.detail.tip.text",
-                          "Découvre les nouveautés, astuces ou pubs liées à cette section."
+                          "Découvre les nouveautés et astuces liées à cette section."
                         )}
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
           </div>
         )}
-        {/* Promotion interne compacte : sous les deux cartes d'information, sur écrans hauts seulement. */}
-        {rightHousePromoEnabled && rightHousePromo && (
-          <aside className="msc-home-right-house-promo" aria-label={t("home.promo.internal", "Promotion MULTISPORTS SCORING")}>
-            <div className="msc-home-right-house-promo__content">
-              <div className="msc-home-right-house-promo__eyebrow">MULTISPORTS SCORING · {t("home.promo.label", "PUB")}</div>
-              <div className="msc-home-right-house-promo__title">{monetizationUiText(lang, rightHousePromo.title)}</div>
-              <div className="msc-home-right-house-promo__subtitle">{monetizationUiText(lang, rightHousePromo.subtitle)}</div>
-            </div>
-            <span className="msc-home-right-house-promo__tag">{t("home.promo.soon", "BIENTÔT")}</span>
-          </aside>
-        )}
-        </aside>
-      </div>
-    </div>
+    </PremiumHome>
   );    
 }
 

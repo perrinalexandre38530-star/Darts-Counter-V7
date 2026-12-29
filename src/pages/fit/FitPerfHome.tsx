@@ -1,3 +1,5 @@
+import SportHomeWelcomeHeader from "../../components/home/SportHomeWelcomeHeader";
+import PremiumHome from "../../components/home/PremiumHome";
 import React from "react";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLang } from "../../contexts/LangContext";
@@ -309,17 +311,7 @@ export default function FitPerfHome({ store, go }: Props) {
     tab === "goals" ? t("OBJECTIFS", "GOALS", "OBJETIVOS") :
     t("PROFIL JOUEUR", "PLAYER PROFILE", "PERFIL DEL JUGADOR");
 
-  return (
-    <div
-      style={{
-        height: "calc(100dvh - 88px)",
-        minHeight: 0,
-        overflow: "hidden",
-        background: (theme as any)?.pageBackground || (theme as any)?.bg || "#05060c",
-        color: "#fff",
-        boxSizing: "border-box",
-      }}
-    >
+  return (<>
       <style>{fitUiCss}</style>
       <style>{`
         .fit-home-shell{height:100%;width:100%;max-width:520px;margin:0 auto;padding:12px 12px 8px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;overflow:hidden}
@@ -363,55 +355,12 @@ export default function FitPerfHome({ store, go }: Props) {
         }
       `}</style>
 
-      <div className="fit-home-shell">
-        {/* Même en-tête que la HOME DARTS SCORING : BIENVENUE + titre, sans logo. */}
-        <div className="fit-home-header">
-          <img className="fit-home-logo-watermark" src={fitPerfLogo} alt="" aria-hidden="true" />
-          <div
-            style={{
-              display: "inline-flex",
-              padding: "5px 18px",
-              borderRadius: 999,
-              border: `1px solid ${accent}`,
-              background: "linear-gradient(135deg,rgba(0,0,0,.9),rgba(255,255,255,.06))",
-              marginBottom: 10,
-            }}
-          >
-            <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 1.1, textTransform: "uppercase", color: accent }}>
-              {t("Bienvenue", "Welcome", "Bienvenido")}
-            </span>
-          </div>
-          <div
-            style={{
-              fontSize: 32,
-              fontWeight: 900,
-              letterSpacing: 3,
-              textAlign: "center",
-              textTransform: "uppercase",
-              backgroundImage: `linear-gradient(120deg,${accent},#fff,${accent})`,
-              backgroundSize: "200% 100%",
-              WebkitBackgroundClip: "text",
-              color: "transparent",
-              animation: "fitTitlePulse 3.6s ease-in-out infinite,fitTitleShimmer 7s linear infinite",
-            }}
-          >
-            FIT PERF
-          </div>
-        </div>
-
-        <div className="fit-home-layout">
-          <div className="fit-home-primary">
-            {/* PUB 1 — même placement que la HOME DARTS SCORING. */}
-            <InlineAdBanner
-              placement="home"
-              slotKey="fit-home-top"
-              offset={0}
-              compact
-              style={{ margin: 0 }}
-            />
-
-            {/* Bloc central volontairement plus bas : le contenu change avec l'onglet. */}
-            <section className="fit-home-panel" aria-live="polite">
+      
+      <PremiumHome sport="fit" go={go}
+        header={<SportHomeWelcomeHeader sport="fit" title="FIT PERF" welcome={t("Bienvenue","Welcome","Bienvenido")} accent={accent}/>}
+        topAd={<InlineAdBanner placement="home" slotKey="fit-home-top" offset={0} compact/>}
+        bottomAd={<InlineAdBanner placement="home_secondary" slotKey="fit-home-player" offset={2} compact/>}>
+        <div className="mss-fit-home-panel"><section className="fit-home-panel" aria-live="polite">
               <div className="fit-home-panel-title">FIT PERF · {panelTitle}</div>
               <div className="fit-home-snapshot">
                 <div style={{ width: 40, height: 40, display: "grid", placeItems: "center" }}>
@@ -587,21 +536,8 @@ export default function FitPerfHome({ store, go }: Props) {
                   </button>
                 );
               })}
-            </nav>
-          </div>
-
-          <div className="fit-home-secondary">
-            {/* PUB 2 — sous les onglets, comme le second bandeau de DARTS SCORING. */}
-            <InlineAdBanner
-              placement="home_secondary"
-              slotKey="fit-home-player"
-              offset={2}
-              compact
-              style={{ margin: 0 }}
-            />
-
-            {/* Ticker FIT PERF : rotation automatique + swipe, même mécanique que HOME DARTS SCORING. */}
-            <div className="fit-home-ticker-wrap">
+            </nav></div>
+        <div className="fit-home-ticker-wrap">
               <ArcadeTicker
                 items={tickerItems}
                 activeIndex={tickerIndex}
@@ -610,9 +546,7 @@ export default function FitPerfHome({ store, go }: Props) {
                 onActiveIndexChange={(index) => setTickerIndex(index)}
               />
             </div>
-          </div>
-        </div>
-      </div>
-    </div>
+      </PremiumHome>
+    </>
   );
 }

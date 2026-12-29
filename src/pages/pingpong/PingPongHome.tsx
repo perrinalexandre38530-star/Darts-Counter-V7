@@ -1,3 +1,4 @@
+import PremiumHome from "../../components/home/PremiumHome";
 // =============================================================
 // src/pages/pingpong/PingPongHome.tsx
 // HOME Ping-Pong (LOCAL ONLY)
@@ -17,7 +18,6 @@ import { useLang } from "../../contexts/LangContext";
 import type { Store, Profile } from "../../lib/types";
 import ActiveProfileCard, { type ActiveProfileStats } from "../../components/home/ActiveProfileCard";
 import ArcadeTicker, { type ArcadeTickerItem } from "../../components/home/ArcadeTicker";
-import LiveSportsHomeCard from "../../components/home/LiveSportsHomeCard";
 import { PageAdBanner } from "../../monetization/AdSlot";
 
 import { loadPingPongState, newPingPongState, savePingPongState } from "../../lib/pingpongStore";
@@ -510,46 +510,17 @@ export default function PingPongHome({ store, go }: Props) {
   ]);
 
   return (
-    <div
-      className="msc-home-page msc-sport-home-page pingpong-home container"
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        paddingTop: 16,
-        paddingBottom: 90,
-        alignItems: "center",
-        background: theme.bg,
-        color: theme.text,
-      }}
-    >
-      <style>{`
-        @keyframes dcTitlePulse { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.18); } }
-        @keyframes dcTitleShimmer { 0% { background-position: 0% 0%; } 100% { background-position: 200% 0%; } }
-      `}</style>
-
-      <div className="msc-landscape-page-shell msc-home-layout msc-sport-home-layout">
-        {/* ===== HEADER — référence DARTS SCORING ===== */}
-        <div className="msc-landscape-header msc-sport-home-header">
-          <div className="msc-sport-home-header-inner" style={{ ...sectionWrap, boxSizing: "border-box" }}>
-            <SportHomeWelcomeHeader
+    <PremiumHome sport="pingpong" go={go} header={<SportHomeWelcomeHeader
               sport="pingpong"
               title={t("pingpong.title", "Ping-Pong")}
               welcome={t("home.welcome", "Bienvenue")}
               accent={theme.primary ?? "#F6C256"}
               borderSoft={theme.borderSoft ?? "rgba(255,255,255,0.10)"}
-            />
-          </div>
-        </div>
+            />} topAd={<PageAdBanner placement="home" slotKey="page-home-pingpong-under-header" />}>
 
-        <section className="msc-landscape-primary msc-home-primary msc-sport-home-primary">
-          <div className="msc-home-ad msc-home-ad--top" style={{ ...sectionWrap, marginBottom: 0 }}>
-            <PageAdBanner placement="home" slotKey="page-home-pingpong-under-header" />
-          </div>
+          
 
-          <div style={sectionWrap}>
-            <LiveSportsHomeCard sport="pingpong" onClick={() => go("live")} />
-          </div>
+          
 
           <div className="msc-home-profile-slot msc-sport-home-profile" style={{ ...sectionWrap }}>
             <ActiveProfileCard
@@ -574,15 +545,13 @@ export default function PingPongHome({ store, go }: Props) {
               ]}
             />
           </div>
-        </section>
-
-        <aside className="msc-landscape-secondary msc-home-secondary msc-sport-home-secondary">
+        
           <div className="msc-sport-home-right-card" style={{ ...sectionWrap, marginBottom: 12 }}>
-            <ArcadeTicker items={tickerItems} activeIndex={tickerIndex} onChangeIndex={setTickerIndex} />
+            <ArcadeTicker items={tickerItems} activeIndex={tickerIndex} onIndexChange={setTickerIndex} />
           </div>
 
           <div className="msc-sport-home-right-card" style={{ ...sectionWrap, marginBottom: 12 }}>
-            <ArcadeTicker items={infoItems} activeIndex={infoIndex} onChangeIndex={setInfoIndex} />
+            <ArcadeTicker items={infoItems} activeIndex={infoIndex} onIndexChange={setInfoIndex} />
           </div>
 
           {canResume && (
@@ -629,8 +598,7 @@ export default function PingPongHome({ store, go }: Props) {
               </button>
             </div>
           )}
-        </aside>
-      </div>
-    </div>
+        
+    </PremiumHome>
   );
 }

@@ -1,4 +1,6 @@
 import React from "react";
+import { createPortal } from "react-dom";
+import { useHomeTopNavSlot } from "./home/useHomeTopNavSlot";
 import { useSport, type SportId } from "../contexts/SportContext";
 import { filterSportsForCurrentRuntime } from "../config/androidStoreV1";
 import { useFloatingCornerAvoidance } from "./useFloatingCornerAvoidance";
@@ -63,7 +65,9 @@ function readStoredSport(): QuickSportId {
   }
 }
 
-export default function SportQuickSwitch({ onAfterSwitch, collisionKey, landscapeHeaderDocked = false, embeddedSize, beforeSwitch }: { embeddedSize?: number; beforeSwitch?: () => boolean; onAfterSwitch?: () => void; collisionKey?: string | number | null; landscapeHeaderDocked?: boolean }) {
+export default function SportQuickSwitch({ onAfterSwitch, collisionKey, landscapeHeaderDocked = false, embeddedSize: requestedSize, beforeSwitch }: { embeddedSize?: number; beforeSwitch?: () => boolean; onAfterSwitch?: () => void; collisionKey?: string | number | null; landscapeHeaderDocked?: boolean }) {
+  const homeSlot = useHomeTopNavSlot(collisionKey === "home" ? "home" : undefined,"sport",!requestedSize);
+  const embeddedSize = requestedSize || (homeSlot ? 30 : undefined);
   const sportApi = useSport() as any;
   const availableSports = React.useMemo(() => filterSportsForCurrentRuntime(SPORTS), []);
   const currentSport = normalizeSport(sportApi?.sport ?? readStoredSport());
@@ -99,7 +103,7 @@ export default function SportQuickSwitch({ onAfterSwitch, collisionKey, landscap
     onAfterSwitch?.();
   }, [next.id, onAfterSwitch, sportApi, beforeSwitch]);
 
-  return (
+  const launcher = (
     <button
       ref={floating.ref as any}
       data-mss-floating-control={embeddedSize ? undefined : "sport-switch"}
@@ -143,4 +147,5 @@ export default function SportQuickSwitch({ onAfterSwitch, collisionKey, landscap
       />
     </button>
   );
+  return homeSlot ? createPortal(launcher,homeSlot) : launcher;
 }

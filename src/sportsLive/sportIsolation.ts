@@ -10,7 +10,7 @@ const terms:Record<string,RegExp>={
  esports:/\b(e[- ]?sports?|dota ?2|opendota|counter[- ]strike|valorant|liquipedia|league of legends)\b/,
  running:/\b(running|marathon|course a pied|athletics|athletisme|trail running|parkrun)\b/,
  fit:/\b(fitness|crossfit|hyrox|bodybuilding|powerlifting)\b/,
- tossit:/\btossit\b/, dicegame:/\b(dice game|jeux? de des|yahtzee)\b/,
+ bowling:/\b(bowling|tenpin|ten-pin|pba|ffbsq|etbf|usbc)\b/, axethrowing:/\b(axe throwing|axe-throwing|axethrowing|lancer de haches?|watl|iatf)\b/, tossit:/\btossit\b/, dicegame:/\b(dice game|jeux? de des|yahtzee)\b/,
 };
 const aliases:Record<string,string>={soccer:'foot',football:'foot','table tennis':'pingpong','table football':'babyfoot','table soccer':'babyfoot',foosball:'babyfoot',fitness:'fit',athletics:'running',dice:'dicegame','dice game':'dicegame','ping pong':'pingpong','ping-pong':'pingpong','tennis de table':'pingpong','baby-foot':'babyfoot','e-sport':'esports','e-sports':'esports','flechettes':'darts','course a pied':'running'};
 function signals(v:string){const s=normalize(v);const out=Object.keys(terms).filter(k=>terms[k].test(s));

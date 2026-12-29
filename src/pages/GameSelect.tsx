@@ -1,6 +1,3 @@
-import showcaseBowlingIcon from "../assets/agenda/icons/agenda-icon-bowling.webp";
-import showcaseAxeThrowingIcon from "../assets/agenda/icons/agenda-icon-axethrowing.webp";
-import showcaseTossitIcon from "../assets/agenda/icons/agenda-icon-tossit.webp";
 // ============================================
 // src/pages/GameSelect.tsx
 // Hub de sélection de jeu (sans BottomNav)
@@ -179,8 +176,8 @@ function SportShowcaseIcon({ id }: { id: ShowcaseSportId }) {
   );
 
   switch (id) {
-    case "bowling": return <ShowcaseMaskedIcon src={showcaseBowlingIcon}/>;
-    case "axethrowing": return <ShowcaseMaskedIcon src={showcaseAxeThrowingIcon}/>;
+    case "bowling": return <img src={logoBowling} alt="" style={{width:"100%",height:"100%",objectFit:"contain"}}/>;
+    case "axethrowing": return <img src={logoAxeThrowing} alt="" style={{width:"100%",height:"100%",objectFit:"contain"}}/>;
     case "babyfoot":
       return <ShowcaseMaskedIcon src={showcaseBabyFootIcon} />;
     case "badminton":
@@ -224,7 +221,7 @@ function SportShowcaseIcon({ id }: { id: ShowcaseSportId }) {
     case "tennis":
       return <ShowcaseMaskedIcon src={showcaseTennisIcon} />;
     case "tossit":
-      return <ShowcaseMaskedIcon src={showcaseTossitIcon}/>;
+      return <img src={logoTossit} alt="" style={{width:"100%",height:"100%",objectFit:"contain"}}/>;
     case "archery":
       return <ShowcaseMaskedIcon src={showcaseArcheryIcon} />;
     case "volley":

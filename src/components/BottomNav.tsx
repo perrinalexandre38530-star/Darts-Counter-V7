@@ -1,3 +1,4 @@
+import "./home/premiumHome.css";
 import React from "react";
 import { useTheme } from "../contexts/ThemeContext";
 import { useSport } from "../contexts/SportContext";
@@ -333,6 +334,15 @@ export default function BottomNav({
 }) {
   const { theme } = useTheme();
   const { t, lang } = useLang();
+  const [collapsed,setCollapsed] = React.useState(() => { try { return localStorage.getItem("mss_global_bottomnav_collapsed_v1")==="1"; } catch { return false; } });
+  const gesture = React.useRef<{x:number;y:number}|null>(null);
+  const suppressClick = React.useRef(false);
+  const changeCollapsed = (next:boolean) => { setCollapsed(next); try { localStorage.setItem("mss_global_bottomnav_collapsed_v1",next?"1":"0"); } catch {} };
+  React.useLayoutEffect(() => {
+    document.documentElement.dataset.mssBottomnav=collapsed?"collapsed":"visible";
+    window.dispatchEvent(new Event("dc:floating-controls-refresh"));
+    return () => { delete document.documentElement.dataset.mssBottomnav; };
+  },[collapsed]);
   const sportCtx = useSport() as any;
 
   const tr = React.useCallback(
@@ -572,8 +582,15 @@ export default function BottomNav({
         </div>
         );
       })() : null}
-      <nav
-      className="bottom-nav"
+      <button type="button" className="mss-bottom-handle" aria-expanded={!collapsed} aria-controls="mss-bottom-navigation"
+        aria-label={collapsed?tr("Afficher la navigation","Show navigation","Mostrar navegación"):tr("Masquer la navigation","Hide navigation","Ocultar navegación")}
+        style={{color:accent}} onClick={()=>changeCollapsed(!collapsed)}><span/></button>
+      {!collapsed && <nav id="mss-bottom-navigation"
+      className={`bottom-nav ${collapsed?"mss-bottom-collapsed":""}`}
+      hidden={collapsed}
+      onTouchStart={e=>{const p=e.touches[0];if(p)gesture.current={x:p.clientX,y:p.clientY};suppressClick.current=false;}}
+      onTouchEnd={e=>{const p=e.changedTouches[0],start=gesture.current;gesture.current=null;if(!p||!start)return;const dy=p.clientY-start.y;if(!window.matchMedia("(orientation:landscape)").matches&&dy>18&&dy>Math.abs(p.clientX-start.x)){suppressClick.current=true;changeCollapsed(true);}}}
+      onClickCapture={e=>{if(suppressClick.current){suppressClick.current=false;e.preventDefault();e.stopPropagation();}}}
       role="navigation"
       aria-label="Navigation principale"
       style={{
@@ -662,7 +679,7 @@ export default function BottomNav({
         );
       })}
       <div className="bn-safe" />
-      </nav>
+      </nav>}
     </>
   );
 }

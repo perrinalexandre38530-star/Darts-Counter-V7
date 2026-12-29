@@ -1,3 +1,4 @@
+import { useHomeTopNavSlot } from "./home/useHomeTopNavSlot";
 import { createPortal } from "react-dom";
 import React from "react";
 import { useAuthOnline } from "../hooks/useAuthOnline";
@@ -76,13 +77,15 @@ function OrganizationWorkspaceAvatar({
 export default function OrganizationWorkspaceSwitcher({
   go,
   currentTab,
-  embeddedSize, beforeSwitch,
+  embeddedSize: requestedSize, beforeSwitch,
 }: {
   embeddedSize?: number;
   beforeSwitch?: () => boolean;
   go?: (tab: any, params?: any) => void;
   currentTab?: string;
 }) {
+  const homeTopNavSlot = useHomeTopNavSlot(currentTab,"organizations",!requestedSize);
+  const embeddedSize = requestedSize || (homeTopNavSlot ? 30 : undefined);
   const auth = useAuthOnline() as any;
   const { store } = useStore();
   const { theme } = useTheme();
@@ -179,8 +182,7 @@ export default function OrganizationWorkspaceSwitcher({
     </span>
   );
 
-  return (
-    <>
+  const launcher = (
       <button
         ref={floating.ref as any}
         data-mss-floating-control={embeddedSize ? undefined : "workspace-switch"}
@@ -249,7 +251,9 @@ export default function OrganizationWorkspaceSwitcher({
           <OrganizationTypeIcon kind={activeBadgeKind} size={11.5} color={active ? "#061014" : theme.text} strokeWidth={2.05} />
         </span>
       </button>
-
+  );
+  return (<>
+      {homeTopNavSlot ? createPortal(launcher,homeTopNavSlot) : launcher}
       {open && createPortal(<>
       {open ? <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: embeddedSize ? 30110 : 2010, background: "rgba(0,0,0,.38)", backdropFilter: "blur(2px)" }} /> : null}
       {open ? (

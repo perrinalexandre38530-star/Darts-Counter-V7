@@ -14,7 +14,12 @@ assert.ok(prefs.includes("next.bannersEnabled = true"));
 assert.ok(prefs.includes("if (getVerifiedAdFreeState().active) return false"));
 assert.ok(manager.includes("canRequestPaidAds(prefs)"));
 assert.ok(slot.includes("canRequestBannerAds(prefs)"));
-assert.ok(home.includes("canRequestBannerAds(adPrefs)"));
+// P2: no ad in the ticker; paid placements remain gated by AdSlot above.
+assert.ok(home.includes(".filter(item => !item.monetizedAd)"));
+assert.ok(home.includes('slotKey="home-top"') && home.includes('slotKey="home-player"'));
+const homePromo = read("src/components/home/HomeHousePromo.tsx");
+assert.ok(homePromo.includes("!prefs.houseAdsEnabled || adFree") && homePromo.includes("getVerifiedAdFreeState().active"));
+assert.ok(!homePromo.includes("InlineAdBanner") && !homePromo.includes("showInlineGoogleAd"));
 assert.ok(panel.includes("disabled={productionAdsLocked}"));
 assert.ok(panel.includes("1 PUB / 1 PARTIE"));
 assert.ok(panel.includes("TECHNIQUE PRÊTE · ID À CRÉER"));

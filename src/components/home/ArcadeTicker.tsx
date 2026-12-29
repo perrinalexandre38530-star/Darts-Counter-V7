@@ -76,18 +76,21 @@ export default function ArcadeTicker({
     [len, isControlled, onIndexChange, onActiveIndexChange]
   );
 
-  // auto-rotation
+  // Keep the clock independent of parent renders and callback identities.
+  const rotationRef = React.useRef({ index, setIndexSafe });
+  React.useLayoutEffect(() => {
+    rotationRef.current = { index, setIndexSafe };
+  }, [index, setIndexSafe]);
+
   React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (!len) return;
+    if (typeof window === "undefined" || len < 2) return;
     if (!intervalMs || intervalMs <= 0) return;
-
     const id = window.setInterval(() => {
-      setIndexSafe((index + 1) % len);
+      const latest = rotationRef.current;
+      latest.setIndexSafe((latest.index + 1) % len);
     }, intervalMs);
-
     return () => window.clearInterval(id);
-  }, [len, intervalMs, index, setIndexSafe]);
+  }, [len, intervalMs]);
 
   const current = len ? safeItems[Math.min(index, len - 1)] : null;
 
@@ -149,7 +152,7 @@ export default function ArcadeTicker({
   if (!current) return null;
 
   const tickerCard = (
-    <div
+    <div className="arcade-ticker"
       style={{
         marginTop: current.monetizedAd ? 0 : 12,
         borderRadius: 22,
@@ -193,7 +196,7 @@ export default function ArcadeTicker({
         }}
       >
         {/* Header */}
-        <div
+        <div className="arcade-ticker-header"
           style={{
             display: "flex",
             alignItems: "center",
@@ -226,7 +229,7 @@ export default function ArcadeTicker({
           </div>
 
           {/* Dots */}
-          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <div className="arcade-ticker-dots" style={{ display: "flex", gap: 6, alignItems: "center" }}>
             {safeItems.map((it, i) => {
               const active = i === Math.min(index, len - 1);
               return (

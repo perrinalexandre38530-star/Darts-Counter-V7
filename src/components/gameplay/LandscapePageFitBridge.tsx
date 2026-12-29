@@ -70,6 +70,7 @@ function annotatePanelDistribution(route: HTMLElement, roomy: boolean) {
 }
 
 function annotate(route: HTMLElement) {
+  if(route.querySelector(".mss-premium-home")) { route.removeAttribute("data-mss-landscape-fit"); route.removeAttribute("data-mss-landscape-spacious"); return; }
   // Clear stale landscape marks on rotation to portrait; the previous bridge
   // only ever annotated, which could preserve landscape sizing after rotation.
   if (!isLandscapeRuntime()) {

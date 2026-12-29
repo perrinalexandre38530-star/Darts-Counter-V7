@@ -1,3 +1,4 @@
+import PremiumHome from "../../components/home/PremiumHome";
 // @ts-nocheck
 // =============================================================
 // src/pages/dice/DiceHome.tsx
@@ -141,37 +142,15 @@ export default function DiceHome({ store, update, go }: Props) {
   );
 
   return (
-    <div
-      className="msc-home-page msc-sport-home-page dice-home"
-      style={{
-        minHeight: "100vh",
-        paddingTop: 18,
-        paddingBottom: 96,
-        background: theme.bg,
-        color: theme.text,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 14,
-      }}
-    >
-      <div className="msc-landscape-page-shell msc-home-layout msc-sport-home-layout">
-        <div className="msc-landscape-header msc-sport-home-header">
-          <div className="msc-sport-home-header-inner" style={{ ...sectionWrap, boxSizing: "border-box" }}>
-            <SportHomeWelcomeHeader
+    <PremiumHome sport="dicegame" go={go} header={<SportHomeWelcomeHeader
               sport="dicegame"
               title="DICE SCORING"
               welcome={t?.("home.welcome", "Bienvenue")}
               accent={theme.primary ?? "#8b5cf6"}
               borderSoft={theme.borderSoft ?? "rgba(255,255,255,0.10)"}
-            />
-          </div>
-        </div>
+            />} topAd={<PageAdBanner placement="home" slotKey="page-home-dice-under-header" />}>
 
-        <section className="msc-landscape-primary msc-home-primary msc-sport-home-primary">
-          <div className="msc-home-ad msc-home-ad--top" style={{ ...sectionWrap, marginBottom: 0 }}>
-            <PageAdBanner placement="home" slotKey="page-home-dice-under-header" />
-          </div>
+          
 
           <div className="msc-home-profile-slot msc-sport-home-profile" style={sectionWrap}>
             <ActiveProfileCard
@@ -181,11 +160,9 @@ export default function DiceHome({ store, update, go }: Props) {
               onPick={() => go("profiles", { view: "locals" })}
             />
           </div>
-        </section>
-
-        <aside className="msc-landscape-secondary msc-home-secondary msc-sport-home-secondary">
+        
           <div className="msc-sport-home-right-card" style={sectionWrap}>
-            <ArcadeTicker items={items} theme={theme} />
+            <ArcadeTicker items={items} />
           </div>
 
           <div className="msc-sport-home-actions" style={sectionWrap}>
@@ -207,8 +184,7 @@ export default function DiceHome({ store, update, go }: Props) {
               Aller aux jeux
             </button>
           </div>
-        </aside>
-      </div>
-    </div>
+        
+    </PremiumHome>
   );
 }

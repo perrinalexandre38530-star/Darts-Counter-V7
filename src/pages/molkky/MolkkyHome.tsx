@@ -1,3 +1,4 @@
+import PremiumHome from "../../components/home/PremiumHome";
 // =============================================================
 // src/pages/molkky/MolkkyHome.tsx
 // HOME Mölkky — même structure visuelle que PingPongHome / PetanqueHome
@@ -13,7 +14,6 @@ import { useLang } from "../../contexts/LangContext";
 import type { Store, Profile } from "../../lib/types";
 import ActiveProfileCard from "../../components/home/ActiveProfileCard";
 import ArcadeTicker, { type ArcadeTickerItem } from "../../components/home/ArcadeTicker";
-import LiveSportsHomeCard from "../../components/home/LiveSportsHomeCard";
 import { PageAdBanner } from "../../monetization/AdSlot";
 
 import { useHistory } from "../../hooks/useHistory";
@@ -247,32 +247,17 @@ export default function MolkkyHome({ store, go }: Props) {
   }, [tickerItems.length]);
 
   return (
-    <div
-      className="msc-home-page msc-sport-home-page molkky-home"
-      style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center" }}
-    >
-      <div className="msc-landscape-page-shell msc-home-layout msc-sport-home-layout">
-        {/* ===== HEADER — référence DARTS SCORING ===== */}
-        <div className="msc-landscape-header msc-sport-home-header">
-          <div className="msc-sport-home-header-inner" style={{ ...sectionWrap, boxSizing: "border-box" }}>
-            <SportHomeWelcomeHeader
+    <PremiumHome sport="molkky" go={go} header={<SportHomeWelcomeHeader
               sport="molkky"
               title={t("molkky.title", "Mölkky")}
               welcome={t("home.welcome", "Bienvenue")}
               accent={theme.primary ?? "#F6C256"}
               borderSoft={theme.borderSoft ?? "rgba(255,255,255,0.10)"}
-            />
-          </div>
-        </div>
+            />} topAd={<PageAdBanner placement="home" slotKey="page-home-molkky-under-header" />}>
 
-        <section className="msc-landscape-primary msc-home-primary msc-sport-home-primary">
-          <div className="msc-home-ad msc-home-ad--top" style={{ ...sectionWrap, marginBottom: 0 }}>
-            <PageAdBanner placement="home" slotKey="page-home-molkky-under-header" />
-          </div>
+          
 
-          <div style={sectionWrap}>
-            <LiveSportsHomeCard sport="molkky" onClick={() => go("live")} />
-          </div>
+          
 
           <div className="msc-home-profile-slot msc-sport-home-profile" style={{ ...sectionWrap }}>
             <ActiveProfileCard
@@ -288,11 +273,9 @@ export default function MolkkyHome({ store, go }: Props) {
               ]}
             />
           </div>
-        </section>
-
-        <aside className="msc-landscape-secondary msc-home-secondary msc-sport-home-secondary">
+        
           <div className="msc-sport-home-right-card" style={{ ...sectionWrap, marginBottom: 12 }}>
-            <ArcadeTicker items={tickerItems} activeIndex={tickerIndex} onChangeIndex={setTickerIndex} />
+            <ArcadeTicker items={tickerItems} activeIndex={tickerIndex} onIndexChange={setTickerIndex} />
           </div>
 
           <div
@@ -330,8 +313,7 @@ export default function MolkkyHome({ store, go }: Props) {
               {t("molkky.cta.menu", "Menu Mölkky")}
             </button>
           </div>
-        </aside>
-      </div>
-    </div>
+        
+    </PremiumHome>
   );
 }

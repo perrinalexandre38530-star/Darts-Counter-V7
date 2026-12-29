@@ -1,3 +1,4 @@
+import PremiumHome from "../../components/home/PremiumHome";
 import React from "react";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLang } from "../../contexts/LangContext";
@@ -115,6 +116,42 @@ export default function EsportsHub({ store, go, section = "overview" }: Props) {
   const winRate = counts.matches ? Math.round((totalWins / counts.matches) * 100) : 0;
   const activeRank = state.gamer.rankByGame?.[selectedGame.id] || tr("Non classé", "Unranked", "Sin rango");
 
+  if(section==="overview") return <PremiumHome sport="esports" go={go}
+    header={<SportHomeWelcomeHeader sport="esports" title="E-SPORTS SCORING" welcome={tr("Bienvenue","Welcome","Bienvenido")} accent={accent}/>}>
+    <section
+          className="esports-hero-card"
+          style={{ ["--es-game-accent-soft" as any]: `${selectedGame.accent}33` } as React.CSSProperties}
+        >
+          <div className="esports-hero-main">
+            <img className="esports-hero-logo" src={logoEsports} alt="E-SPORTS SCORING" />
+            <div>
+              <div style={{ color: accent, fontSize: 9, fontWeight: 1000, letterSpacing: 1.3 }}>{tr("JOUEUR ACTIF", "ACTIVE GAMER", "GAMER ACTIVO")}</div>
+              <div className="esports-gamer-name">{state.gamer.displayName}</div>
+              <div className="esports-subtitle">{selectedGame.icon} {selectedGame.name} · {activeRank} · {state.gamer.lookingForGroup ? tr("Recherche un groupe", "Looking for group", "Busca grupo") : tr("Prêt à jouer", "Ready to play", "Listo para jugar")}</div>
+            </div>
+          </div>
+          <div className="esports-hero-kpis">
+            <div className="esports-hero-kpi"><strong>{counts.matches}</strong><span>{tr("Matchs", "Matches", "Partidos")}</span></div>
+            <div className="esports-hero-kpi"><strong>{winRate}%</strong><span>Win rate</span></div>
+            <div className="esports-hero-kpi"><strong>{counts.rooms}</strong><span>{tr("Salons", "Rooms", "Salas")}</span></div>
+            <div className="esports-hero-kpi"><strong>{counts.tournaments}</strong><span>{tr("Tournois", "Tournaments", "Torneos")}</span></div>
+          </div>
+        </section><nav className="esports-section-nav" aria-label="E-SPORTS">
+          {[
+            ["overview", "⌂", tr("Vue", "Home", "Vista")],
+            ["games", "🎮", tr("Jeux", "Games", "Juegos")],
+            ["rooms", "◉", tr("Salons", "Rooms", "Salas")],
+            ["matches", "VS", tr("Matchs", "Matches", "Partidos")],
+            ["tournaments", "🏆", tr("Tournois", "Tournaments", "Torneos")],
+            ["profile", "👤", tr("Communauté", "Community", "Comunidad")],
+            ["stats", "▥", "Stats"],
+          ].map(([key, icon, label]) => (
+            <button key={key} type="button" className={section === key ? "is-active" : ""} onClick={() => navigateSection(key as EsportsSection)}>
+              <span>{icon}</span><span>{label}</span>
+            </button>
+          ))}
+        </nav>{Overview({state,selectedGame,counts,panelStyle,buttonStyle,textSoft,accent,navigateSection,tr})}
+  </PremiumHome>;
   return (
     <div className="esports-root" style={{ ...shellStyle, ["--es-accent" as any]: accent } as React.CSSProperties}>
       <div className="esports-page">
@@ -162,7 +199,7 @@ export default function EsportsHub({ store, go, section = "overview" }: Props) {
           ))}
         </nav>
 
-        {section === "overview" ? <Overview state={state} selectedGame={selectedGame} counts={counts} panelStyle={panelStyle} buttonStyle={buttonStyle} textSoft={textSoft} accent={accent} navigateSection={navigateSection} tr={tr} /> : null}
+        
         {section === "games" ? <GamesSection state={state} refresh={refresh} panelStyle={panelStyle} buttonStyle={buttonStyle} textSoft={textSoft} inputStyle={inputStyle} navigateSection={navigateSection} tr={tr} /> : null}
         {section === "rooms" ? <RoomsSection state={state} refresh={refresh} panelStyle={panelStyle} buttonStyle={buttonStyle} inputStyle={inputStyle} textSoft={textSoft} accent={accent} setToast={setToast} tr={tr} /> : null}
         {section === "matches" ? <MatchesSection state={state} refresh={refresh} panelStyle={panelStyle} buttonStyle={buttonStyle} inputStyle={inputStyle} textSoft={textSoft} accent={accent} setToast={setToast} tr={tr} /> : null}

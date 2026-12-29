@@ -1,3 +1,4 @@
+import PremiumHome from "../../components/home/PremiumHome";
 // HOME TOSSIT SCORING — sport-specific homepage consistent with other MSS sports.
 // History V4 remains the authoritative source for finished results.
 import React from "react";
@@ -69,18 +70,10 @@ export default function TossitHome({ store, go }: Props) {
   const cardStyle: React.CSSProperties = { border: `1px solid ${theme.borderSoft ?? "rgba(255,255,255,.15)"}`, borderRadius: 18, overflow: "hidden", background: "rgba(10,18,27,.88)", marginBottom: 12 };
   const modes = TOSSIT_MODES.length;
 
-  return <div className="msc-home-page msc-sport-home-page tossit-home" style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center" }}>
-    <div className="msc-landscape-page-shell msc-home-layout msc-sport-home-layout">
-      <div className="msc-landscape-header msc-sport-home-header">
-        <div className="msc-sport-home-header-inner" style={PAD}>
-          <SportHomeWelcomeHeader sport="tossit" title="TOSSIT SCORING" welcome={tr("Bienvenue", "Welcome")} accent={ACCENT} borderSoft={theme.borderSoft}/>
-        </div>
-      </div>
+  return (
+    <PremiumHome sport="tossit" go={go} header={<SportHomeWelcomeHeader sport="tossit" title="TOSSIT SCORING" welcome={tr("Bienvenue", "Welcome")} accent={ACCENT} borderSoft={theme.borderSoft}/>} topAd={<PageAdBanner placement="home" slotKey="page-home-tossit-under-header"/>}>
 
-      <section className="msc-landscape-primary msc-home-primary msc-sport-home-primary">
-        <div className="msc-home-ad msc-home-ad--top" style={{ ...PAD, marginBottom: 0 }}>
-          <PageAdBanner placement="home" slotKey="page-home-tossit-under-header"/>
-        </div>
+        
         <div className="msc-home-profile-slot msc-sport-home-profile" style={PAD}>
           <ActiveProfileCard hideStatus suppressDefaultStatsSlides profile={profile} stats={{} as any}
             globalTitle={tr("Mes résultats TOSSIT", "My TOSSIT results")}
@@ -100,9 +93,7 @@ export default function TossitHome({ store, go }: Props) {
             </div>
           </div>
         </div>
-      </section>
-
-      <aside className="msc-landscape-secondary msc-home-secondary msc-sport-home-secondary">
+      
         <div className="msc-sport-home-right-card" style={{ ...PAD, marginBottom: 12 }}>
           <ArcadeTicker items={tickerItems} intervalMs={7000}/>
         </div>
@@ -124,7 +115,6 @@ export default function TossitHome({ store, go }: Props) {
           </div>
           <img src={tickerGames} alt="" aria-hidden="true" style={{ display: "block", width: "100%", borderRadius: 16, maxHeight: 125, objectFit: "cover" }}/>
         </div>
-      </aside>
-    </div>
-  </div>;
+      
+    </PremiumHome>);
 }

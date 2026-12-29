@@ -1781,6 +1781,11 @@ const INTELLIGENCE_SPECS: Record<string, { label: string; query: string; domains
     query: "cornhole ACL ACO results scores tournament",
     domains: ["iplayacl.com", "americancornhole.com", "ofch.fr"],
   },
+  axethrowing: { label:"axe throwing / lancer de haches", query:"axe throwing sport WATL IATF championship", domains:["worldaxethrowingleague.com","internationalaxethrowingfederation.com"] },
+  running: { label:"running / athlétisme", query:"running marathon athletics trail running", domains:["worldathletics.org","athle.fr"] },
+  fit: { label:"fitness / fitness fonctionnel", query:"fitness crossfit hyrox competition", domains:["if3.fit","hyrox.com"] },
+  tossit: { label:"TOSSIT", query:"TOSSIT game tournament compétition", domains:["tossit.game"] },
+  dicegame: { label:"dice games / jeux de dés", query:"dice game tournament Yahtzee jeux de dés", domains:[] },
   bowling: {
     label: "bowling",
     query: "bowling IBF PBA results scores tournament",
@@ -5125,11 +5130,21 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const fallbackPath = new URL(context.request.url).pathname.split("/").filter(Boolean).slice(2);
   const path = Array.isArray(raw) && raw.length ? raw : typeof raw==="string" && raw ? raw.split("/").filter(Boolean) : fallbackPath;
   const sport = str(path[0] || "").toLowerCase();
-  if (!["darts","petanque","pingpong","babyfoot","molkky","foot","esports","tossit","dicegame","running","fit"].includes(sport)) return json({error:"unsupported_sport"},400,0);
+  if (!["darts","petanque","pingpong","babyfoot","molkky","foot","esports","tossit","dicegame","running","fit","bowling","axethrowing"].includes(sport)) return json({error:"unsupported_sport"},400,0);
   const action = str(path[1] || "overview").toLowerCase();
   const requestUrl = new URL(context.request.url);
   const lang = str(requestUrl.searchParams.get("lang") || "fr").toLowerCase();
   const phase = str(requestUrl.searchParams.get("phase") || "fast").toLowerCase();
+  if (action === "home-news") {
+    return cachedResponse(context, async () => {
+      const feed = await Promise.allSettled([googleNewsIntelligence(sport,lang,"core"),bingNewsIntelligence(sport,lang,"core")]);
+      const rows = uniqNews(feed.flatMap(item=>item.status==="fulfilled"?item.value:[]))
+        .filter(row=>belongsToSport(row,sport,true) && !!row.sourceUrl && !!row.publishedAt)
+        .sort((a,b)=>String(b.publishedAt).localeCompare(String(a.publishedAt))).slice(0,8);
+      const news = await enrichNewsImages(rows);
+      return {status:200,ttl:900,payload:{sport,news}};
+    });
+  }
   if (action === "health") {
     const env=context.env;
     const configured={

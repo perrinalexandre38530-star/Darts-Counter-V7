@@ -13,7 +13,7 @@ import logoFit from "../../assets/games/logo-fit-performance.webp";
 import logoEsports from "../../assets/games/logo-esports.webp";
 import logoTossit from "../../assets/games/logo-tossit.webp";
 
-const LOGOS: Record<string, string> = {
+export const SPORT_HOME_LOGOS: Record<string, string> = {
   bowling: logoBowling,
   axethrowing: logoAxeThrowing,
   darts: logoDarts,
@@ -41,7 +41,7 @@ export default function SportWelcomeWatermark({
   side?: "left" | "right";
   size?: number;
 }) {
-  const src = LOGOS[String(sport || "").toLowerCase()];
+  const src = SPORT_HOME_LOGOS[String(sport || "").toLowerCase()];
   if (!src) return null;
   return (
     <img

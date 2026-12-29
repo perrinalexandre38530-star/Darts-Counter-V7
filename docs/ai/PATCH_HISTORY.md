@@ -56,3 +56,7 @@ Base unique Darts-Counter-V7(23).zip SHA-256 e111434329e4c0a266c3844f1251771404a
 2026-12-28 — MSS_BOWLING_P11_PREMIUM_STATS_CENTER — référence exclusive Darts-Counter-V7(29)(1).zip. Ajouts BowlingStatsCenter.tsx, bowlingStatsCenter.css, bowlingStatsCenterData.ts, bowlingStatsRead.ts, test ciblé ; raccord BowlingTenpinStats.tsx et PrecisionSportPage.tsx, docs de relais. Aucun fichier supprimé ; aucun changement moteur, P8/P10, codec, Darts, ads ou Agenda. 11 suites Bowling et monétisation PASS ; P1/P2 et navigation FR en échec avant patch, TypeScript/Vite indisponibles, H/V statique uniquement. Aucun déploiement.
 
 2026-12-29 — MSS_BOWLING_P12_AXE_P3_COMPETITIONS : base Darts-Counter-V7(2)(4).zip. Ligues et tournois individuels locaux pour Bowling et Axe, résultats réconciliés depuis History V4, mode Axe classique jouable, reprise, analytics et isolation. 11 suites Bowling + P1/P2 + P12 + test monétisation PASS ; build et H/V réel non vérifiés (dépendances absentes). Détails et limites : docs/MSS_BOWLING_P12_AXE_P3_COMPETITIONS.md. Aucun déploiement.
+
+- 2026-12-29 — MSS_HOME_PREMIUM_P1_GLOBAL_RESPONSIVE ; base V7(5), patch différentiel, aucune suppression. Voir HANDOVER.md pour limites et validation.
+
+- 2026-12-29 — MSS_HOME_PREMIUM_P2_LAYOUT_FIX ; base exclusive V7(4), patch différentiel, aucune suppression. Voir HANDOVER.md pour tests et limites. 

@@ -521,6 +521,9 @@ function ActiveProfileCard({
     return out;
   }, [stats, t, globalTitle, globalKpis, customSlides, suppressDefaultStatsSlides]);
 
+  const [fixedHome,setFixedHome] = useState(false);
+  const cardRef = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(()=>{setFixedHome(!!cardRef.current?.closest(".mss-home-p4-profile"));});
   useEffect(() => {
     if (!slides.length) {
       setIndex(0);
@@ -530,12 +533,12 @@ function ActiveProfileCard({
   }, [slides.length]);
 
   useEffect(() => {
-    if (slides.length <= 1) return;
+    if (fixedHome || slides.length <= 1) return;
     const id = window.setInterval(() => setIndex((i) => (i + 1) % slides.length), 7000);
     return () => window.clearInterval(id);
-  }, [slides.length]);
+  }, [slides.length,fixedHome]);
 
-  const slide = slides[index] ?? slides[0];
+  const slide = slides[fixedHome?0:index] ?? slides[0];
 
   const status: "online" | "away" | "offline" =
     statusProp ??
@@ -595,19 +598,19 @@ function ActiveProfileCard({
   ]);
 
   const handleNextSlide = React.useCallback(() => {
-    if (!slides.length || slides.length <= 1) return;
+    if (fixedHome || !slides.length || slides.length <= 1) return;
     setIndex((i) => (i + 1) % slides.length);
-  }, [slides.length]);
+  }, [slides.length,fixedHome]);
 
   const handlePreviousSlide = React.useCallback(() => {
-    if (!slides.length || slides.length <= 1) return;
+    if (fixedHome || !slides.length || slides.length <= 1) return;
     setIndex((i) => (i - 1 + slides.length) % slides.length);
-  }, [slides.length]);
+  }, [slides.length,fixedHome]);
 
   const swipeStartRef = React.useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const swipeMovedRef = React.useRef(false);
   const onSlidePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (slides.length <= 1) return;
+    if (fixedHome || slides.length <= 1) return;
     swipeStartRef.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
     swipeMovedRef.current = false;
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
@@ -654,7 +657,7 @@ function ActiveProfileCard({
     <>
       <style dangerouslySetInnerHTML={{ __html: shimmerCss }} />
       <div
-        className="active-profile-card"
+        ref={cardRef} className="active-profile-card"
         style={{
           borderRadius: 24,
           padding: 16,

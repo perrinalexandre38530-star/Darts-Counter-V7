@@ -60,3 +60,7 @@ Base unique Darts-Counter-V7(23).zip SHA-256 e111434329e4c0a266c3844f1251771404a
 2026-12-28 — Bowling P11 V29(1) : centre stats premium à 7 onglets paginés (X01), données History V4 par profil/variante/période, scores bruts/compensés, Baker équipier/équipe, dossiers de records, comparaison, classement, historique P8 et KPI Home. 11 suites Bowling et monétisation PASS. P1/P2 et navigation FR : assertions préexistantes obsolètes/en échec. Typecheck/Vite absents ; H/V seulement statique. Intégration utilisateur non vérifiée.
 
 2026-12-29 — MSS_BOWLING_P12_AXE_P3_COMPETITIONS : base Darts-Counter-V7(2)(4).zip. Ligues et tournois individuels locaux pour Bowling et Axe, résultats réconciliés depuis History V4, mode Axe classique jouable, reprise, analytics et isolation. 11 suites Bowling + P1/P2 + P12 + test monétisation PASS ; build et H/V réel non vérifiés (dépendances absentes). Détails et limites : docs/MSS_BOWLING_P12_AXE_P3_COMPETITIONS.md. Aucun déploiement.
+
+- 2026-12-29 — HOME PREMIUM P1 : code intégré sur V7(5) isolée ; tests ciblés PASS ; compilation/rendu H/V et flux réel restent à valider. Aucun déploiement.
+
+- 2026-12-29 — HOME PREMIUM P2 : gabarit commun H/V, 2/4 bandes publicitaires existantes, rotation synchronisée, commandes rétractables et saisons adaptatives implémentés sur V7(4). Cinq suites ciblées PASS; build gardes OK mais TypeScript/Vite, installation et rendu navigateur bloqués. QA appareil encore requise. Aucun déploiement.

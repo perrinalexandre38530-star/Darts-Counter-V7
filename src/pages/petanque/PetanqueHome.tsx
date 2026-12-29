@@ -1,3 +1,4 @@
+import PremiumHome from "../../components/home/PremiumHome";
 // =============================================================
 // src/pages/petanque/PetanqueHome.tsx
 // HOME Pétanque — même structure visuelle que src/pages/Home.tsx
@@ -12,7 +13,6 @@ import { useLang } from "../../contexts/LangContext";
 import type { Store, Profile } from "../../lib/types";
 import ActiveProfileCard from "../../components/home/ActiveProfileCard";
 import ArcadeTicker, { type ArcadeTickerItem } from "../../components/home/ArcadeTicker";
-import LiveSportsHomeCard from "../../components/home/LiveSportsHomeCard";
 import { PageAdBanner } from "../../monetization/AdSlot";
 
 import { loadPetanqueState } from "../../lib/petanqueStore";
@@ -818,46 +818,17 @@ const secondaryTicker = tickerItems.length
   ]);
 
   return (
-    <div
-      className="msc-home-page msc-sport-home-page petanque-home container"
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        paddingTop: 16,
-        paddingBottom: 0,
-        alignItems: "center",
-        background: theme.bg,
-        color: theme.text,
-      }}
-    >
-      <style>{`
-        @keyframes dcTitlePulse { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.18); } }
-        @keyframes dcTitleShimmer { 0% { background-position: 0% 0%; } 100% { background-position: 200% 0%; } }
-      `}</style>
-
-      <div className="msc-landscape-page-shell msc-home-layout msc-sport-home-layout">
-      {/* ===== HEADER — référence DARTS SCORING ===== */}
-      <div className="msc-landscape-header msc-sport-home-header">
-        <div className="msc-sport-home-header-inner" style={{ ...sectionWrap, boxSizing: "border-box" }}>
-        <SportHomeWelcomeHeader
+    <PremiumHome sport="petanque" go={go} header={<SportHomeWelcomeHeader
           sport="petanque"
           title="PETANQUE SCORING"
           welcome={t("home.welcome", "Bienvenue")}
           accent={primary}
           borderSoft={theme.borderSoft ?? "rgba(255,255,255,0.10)"}
-        />
-        </div>
-      </div>
+        />} topAd={<PageAdBanner placement="home" slotKey="page-home-petanque-under-header" />}>
 
-      <section className="msc-landscape-primary msc-home-primary msc-sport-home-primary">
-      <div className="msc-home-ad msc-home-ad--top" style={{ ...sectionWrap, marginBottom: 0 }}>
-        <PageAdBanner placement="home" slotKey="page-home-petanque-under-header" />
-      </div>
+      
 
-      <div style={sectionWrap}>
-        <LiveSportsHomeCard sport="petanque" onClick={() => go("live")} />
-      </div>
+      
 
       {/* ✅ Carte joueur actif (mêmes extérieurs) */}
       {activeProfile && (
@@ -894,9 +865,6 @@ const secondaryTicker = tickerItems.length
           />
         </div>
       )}
-      </section>
-
-      <aside className="msc-landscape-secondary msc-home-secondary msc-sport-home-secondary">
       {/* ✅ Ticker arcade — mêmes extérieurs */}
       <div className="msc-sport-home-right-card" style={sectionWrap}>
         <ArcadeTicker
@@ -1062,10 +1030,9 @@ const secondaryTicker = tickerItems.length
         </div>
       )}
 
-      <div style={{ height: 26 }} />
-      </aside>
-      </div>
-    </div>
+      
+
+    </PremiumHome>
   );
 }
 

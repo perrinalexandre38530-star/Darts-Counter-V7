@@ -183,14 +183,15 @@ const HeatWave = ({ x, y, width = 110, delay = 0 }: { x: number; y: number; widt
   );
 };
 
-const Garland = ({ cover }: { cover: boolean }) => {
+const Garland = ({ cover, width = 1000 }: { cover: boolean; width?: number }) => {
   const y = cover ? 50 : 40;
   const bulbs = [90, 170, 250, 330, 410, 500, 590, 670, 750, 830, 910];
   const colors = ['#ff6b6b', '#ffe16b', '#72f0ff', '#98ff7a', '#ff8be5'];
   return (
     <g>
-      <path d={`M40 ${y}Q140 ${y+22} 240 ${y}T440 ${y}T640 ${y}T840 ${y}T960 ${y+2}`} fill="none" stroke="#2f4e65" strokeWidth="4" opacity=".75"/>
-      {bulbs.map((x, i) => {
+      <path transform={`scale(${width/1000} 1)`} d={`M40 ${y}Q140 ${y+22} 240 ${y}T440 ${y}T640 ${y}T840 ${y}T960 ${y+2}`} fill="none" stroke="#2f4e65" strokeWidth="4" opacity=".75"/>
+      {bulbs.map((baseX, i) => {
+        const x=baseX*width/1000;
         const yy = y + 8 + Math.sin(i / 1.4) * 9;
         return (
           <g key={x} className="mss-doodle-garland-light" style={{ animationDelay: `${i * 0.45}s` }}>
@@ -205,7 +206,8 @@ const Garland = ({ cover }: { cover: boolean }) => {
   );
 };
 
-const AutumnDetails = ({ cover, compact }: { cover: boolean; compact: boolean }) => {
+const AutumnDetails = ({ cover, compact, width = 1000 }: { cover: boolean; compact: boolean; width?: number }) => {
+  const px=(x:number)=>x*width/1000;
   const ground = cover ? 402 : 338;
   const pile: Array<[number,number,number,number]> = [
     [10,ground-12,.68,-39],[48,ground-3,.82,38],[83,ground-23,.65,-14],
@@ -229,30 +231,31 @@ const AutumnDetails = ({ cover, compact }: { cover: boolean; compact: boolean })
     [961,109,.35,-19,7.4,-29,ground-109,10.1],
   ];
   return <>
-    {falling.filter((_,i) => !compact || i % 2 === 0).map(([x,y,z,r,delay,drift,drop,duration],i)=><FallingLeaf key={`fall-${i}`} x={x} y={y} s={z} r={r} delay={delay} drift={drift} drop={drop} duration={duration}/>)}
-    <path d={`M-30 ${ground+9}Q35 ${ground-20} 112 ${ground-3}Q207 ${ground-23} 315 ${ground+14}L315 470H-30Z`}
+    {falling.filter((_,i) => !compact || i % 2 === 0).map(([x,y,z,r,delay,drift,drop,duration],i)=><FallingLeaf key={`fall-${i}`} x={px(x)} y={y} s={z} r={r} delay={delay} drift={drift} drop={drop} duration={duration}/>)}
+    <path transform={`scale(${width/1000} 1)`} d={`M-30 ${ground+9}Q35 ${ground-20} 112 ${ground-3}Q207 ${ground-23} 315 ${ground+14}L315 470H-30Z`}
       fill="url(#mss-leaf-bed)" opacity=".73"/>
-    <path d={`M1030 ${ground+9}Q965 ${ground-20} 888 ${ground-3}Q793 ${ground-23} 685 ${ground+14}L685 470H1030Z`}
+    <path transform={`scale(${width/1000} 1)`} d={`M1030 ${ground+9}Q965 ${ground-20} 888 ${ground-3}Q793 ${ground-23} 685 ${ground+14}L685 470H1030Z`}
       fill="url(#mss-leaf-bed)" opacity=".73"/>
-    {pile.filter((_,i) => !compact || i % 2 === 0).map(([x,y,z,r],i)=><MapleLeaf key={`pile-${i}`} x={x} y={y} s={z} r={r} shade={[-14,0,10,18,-7][i%5]}/>)}
+    {pile.filter((_,i) => !compact || i % 2 === 0).map(([x,y,z,r],i)=><MapleLeaf key={`pile-${i}`} x={px(x)} y={y} s={z} r={r} shade={[-14,0,10,18,-7][i%5]}/>)}
     {/* Le sol reste fixe, les feuilles mobiles s'effacent juste avant de le toucher. */}
   </>;
 };
 
-const WinterDetails = ({ cover, compact }: { cover: boolean; compact: boolean }) => {
+const WinterDetails = ({ cover, compact, width = 1000 }: { cover: boolean; compact: boolean; width?: number }) => {
+  const px=(x:number)=>x*width/1000;
   const snowY = cover ? 415 : 306;
   const drop = cover ? 360 : 250;
   return (
     <>
-      <Garland cover={cover} />
+      <Garland cover={cover} width={width} />
 
-      {[ [85,24,.38,0,20,drop,10],[168,54,.28,1.2,-16,drop,11],[248,12,.34,2.4,18,drop,9.5],[330,44,.26,3.5,-22,drop,11.5],[432,26,.31,4.2,16,drop,10.2],[520,10,.36,1.6,-14,drop,12],[612,46,.24,2.8,20,drop,10.6],[708,18,.32,3.2,-18,drop,11.2],[810,36,.3,0.7,12,drop,9.8],[902,16,.34,2.2,-15,drop,10.8] ].filter((_,i) => !compact || i % 2 === 0).map(([x,y,s,d,drift,dropV,dur],i)=><FallingFlake key={`ws-${i}`} x={x as number} y={y as number} s={s as number} delay={d as number} drift={drift as number} drop={dropV as number} duration={dur as number} />)}
+      {[ [85,24,.38,0,20,drop,10],[168,54,.28,1.2,-16,drop,11],[248,12,.34,2.4,18,drop,9.5],[330,44,.26,3.5,-22,drop,11.5],[432,26,.31,4.2,16,drop,10.2],[520,10,.36,1.6,-14,drop,12],[612,46,.24,2.8,20,drop,10.6],[708,18,.32,3.2,-18,drop,11.2],[810,36,.3,0.7,12,drop,9.8],[902,16,.34,2.2,-15,drop,10.8] ].filter((_,i) => !compact || i % 2 === 0).map(([x,y,s,d,drift,dropV,dur],i)=><FallingFlake key={`ws-${i}`} x={px(x as number)} y={y as number} s={s as number} delay={d as number} drift={drift as number} drop={dropV as number} duration={dur as number} />)}
 
-      <path d={`M0 ${snowY}Q95 ${snowY-27} 205 ${snowY-7}T405 ${snowY-6}T600 ${snowY-10}T795 ${snowY-7}T1000 ${snowY-9}V500H0Z`} fill="url(#mss-snow-fill)" stroke="#91dfff" strokeWidth="3"/>
+      <path transform={`scale(${width/1000} 1)`} d={`M0 ${snowY}Q95 ${snowY-27} 205 ${snowY-7}T405 ${snowY-6}T600 ${snowY-10}T795 ${snowY-7}T1000 ${snowY-9}V500H0Z`} fill="url(#mss-snow-fill)" stroke="#91dfff" strokeWidth="3"/>
       <Fir x={cover ? 78 : 64} y={cover ? 410 : 302} s={cover ? 1.06 : .7} />
       <Fir x={cover ? 150 : 128} y={cover ? 420 : 308} s={cover ? .63 : .45} />
-      <Fir x={cover ? 922 : 938} y={cover ? 410 : 302} s={cover ? 1.06 : .7} />
-      <Fir x={cover ? 850 : 872} y={cover ? 420 : 308} s={cover ? .63 : .45} />
+      <Fir x={width-(cover ? 78 : 62)} y={cover ? 410 : 302} s={cover ? 1.06 : .7} />
+      <Fir x={width-(cover ? 150 : 128)} y={cover ? 420 : 308} s={cover ? .63 : .45} />
       {/* Aucun flocon statique dans le ciel d'hiver : tous les flocons visibles sont animés. */}
       {[
         [96,90,1.0,1,14,96,7.6,90],
@@ -266,7 +269,7 @@ const WinterDetails = ({ cover, compact }: { cover: boolean; compact: boolean })
       ].filter((_,i) => !compact || i % 2 === 0).map(([x,y,s,d,drift,dropV,duration,spin],i)=>(
         <BranchFlurryFlake
           key={`mid-flurry-${i}`}
-          x={x as number}
+          x={px(x as number)}
           y={y as number}
           s={s as number}
           delay={d as number}
@@ -282,7 +285,7 @@ const WinterDetails = ({ cover, compact }: { cover: boolean; compact: boolean })
       ].map(([x,y,s,d,drift,dropV,duration,spin],i)=>(
         <BranchFlurryFlake
           key={`branch-flurry-${i}`}
-          x={x as number}
+          x={px(x as number)}
           y={y as number}
           s={s as number}
           delay={d as number}
@@ -296,22 +299,24 @@ const WinterDetails = ({ cover, compact }: { cover: boolean; compact: boolean })
   );
 };
 
-const SpringDetails = ({ cover, compact }: { cover: boolean; compact: boolean }) => {
+const SpringDetails = ({ cover, compact, width = 1000 }: { cover: boolean; compact: boolean; width?: number }) => {
+  const px=(x:number)=>x*width/1000;
   const groundY = cover ? 420 : 314;
   return (
     <>
-      {[ [205,95,.82,0,0,44],[788,90,.82,1.3,0,40],[140,132,.7,2.4,0,28],[856,136,.7,3.1,0,28] ].filter((_,i) => !compact || i % 2 === 0).map(([x,y,s,d,_,range],i)=><Bee key={i} x={x as number} y={y as number} s={s as number} delay={d as number} range={range as number} />)}
-      <path d={`M0 ${groundY+6}Q110 ${groundY-24} 220 ${groundY}T440 ${groundY-2}T680 ${groundY+2}T1000 ${groundY-3}`} stroke="#a5df9c" strokeWidth="5" fill="none" opacity=".9"/>
+      {[ [205,95,.82,0,0,44],[788,90,.82,1.3,0,40],[140,132,.7,2.4,0,28],[856,136,.7,3.1,0,28] ].filter((_,i) => !compact || i % 2 === 0).map(([x,y,s,d,_,range],i)=><Bee key={i} x={px(x as number)} y={y as number} s={s as number} delay={d as number} range={range as number} />)}
+      <path transform={`scale(${width/1000} 1)`} d={`M0 ${groundY+6}Q110 ${groundY-24} 220 ${groundY}T440 ${groundY-2}T680 ${groundY+2}T1000 ${groundY-3}`} stroke="#a5df9c" strokeWidth="5" fill="none" opacity=".9"/>
       <g opacity=".72">
-        {[[86, groundY-12],[144, groundY-20],[864, groundY-12],[918, groundY-20],[210,groundY-2],[792,groundY-2]].map(([x,y],i)=><circle key={i} cx={x as number} cy={y as number} r="4.5" fill="#ffd9ec"/>)}
-        {[[98, groundY-18],[156, groundY-10],[852, groundY-18],[906, groundY-10],[226,groundY+3],[774,groundY+3]].map(([x,y],i)=><circle key={`y-${i}`} cx={x as number} cy={y as number} r="3.8" fill="#ffe56f"/>)}
+        {[[86, groundY-12],[144, groundY-20],[864, groundY-12],[918, groundY-20],[210,groundY-2],[792,groundY-2]].map(([x,y],i)=><circle key={i} cx={px(x as number)} cy={y as number} r="4.5" fill="#ffd9ec"/>)}
+        {[[98, groundY-18],[156, groundY-10],[852, groundY-18],[906, groundY-10],[226,groundY+3],[774,groundY+3]].map(([x,y],i)=><circle key={`y-${i}`} cx={px(x as number)} cy={y as number} r="3.8" fill="#ffe56f"/>)}
       </g>
     </>
   );
 };
 
-const SummerDetails = ({ cover, compact }: { cover: boolean; compact: boolean }) => {
-  const sunX = cover ? 858 : 872;
+const SummerDetails = ({ cover, compact, width = 1000 }: { cover: boolean; compact: boolean; width?: number }) => {
+  const px=(x:number)=>x*width/1000;
+  const sunX = width-(cover ? 142 : 128);
   const sunY = cover ? 76 : 66;
   const shoreY = cover ? 420 : 316;
   return (
@@ -321,23 +326,23 @@ const SummerDetails = ({ cover, compact }: { cover: boolean; compact: boolean })
         <circle cx={sunX} cy={sunY} r={cover ? 25 : 21} fill="url(#mss-sun-fill)" stroke="#fff0a9" strokeWidth="3"/>
         {Array.from({ length: 12 }, (_, i) => <path key={i} transform={`rotate(${i * 30} ${sunX} ${sunY})`} d={`M${sunX} ${cover ? 42 : 35}v-15`} stroke="#ffdb83" strokeWidth="4" strokeLinecap="round"/>) }
       </g>
-      <HeatWave x={260} y={cover ? 136 : 122} width={128} delay={0} />
-      {!compact && <HeatWave x={438} y={cover ? 122 : 109} width={142} delay={1.6} />}
-      <HeatWave x={605} y={cover ? 144 : 130} width={128} delay={.8} />
-      <path className="mss-summer-wave" d={`M0 ${shoreY}Q85 ${shoreY-14} 170 ${shoreY}T340 ${shoreY}T510 ${shoreY}T680 ${shoreY}T850 ${shoreY}T1000 ${shoreY}`} stroke="#81d8d0" strokeWidth="6" fill="none" opacity=".85"/>
-      <path className="mss-summer-wave" style={{ animationDelay: '-1.2s' }} d={`M0 ${shoreY+14}Q105 ${shoreY+2} 210 ${shoreY+14}T420 ${shoreY+14}T630 ${shoreY+14}T840 ${shoreY+14}T1000 ${shoreY+14}`} stroke="#f4f2ba" strokeWidth="5" fill="none" opacity=".75"/>
+      <HeatWave x={px(260)} y={cover ? 136 : 122} width={128} delay={0} />
+      {!compact && <HeatWave x={px(438)} y={cover ? 122 : 109} width={142} delay={1.6} />}
+      <HeatWave x={px(605)} y={cover ? 144 : 130} width={128} delay={.8} />
+      <g transform={`scale(${width/1000} 1)`}><path className="mss-summer-wave" d={`M0 ${shoreY}Q85 ${shoreY-14} 170 ${shoreY}T340 ${shoreY}T510 ${shoreY}T680 ${shoreY}T850 ${shoreY}T1000 ${shoreY}`} stroke="#81d8d0" strokeWidth="6" fill="none" opacity=".85"/>
+      <path className="mss-summer-wave" style={{ animationDelay: '-1.2s' }} d={`M0 ${shoreY+14}Q105 ${shoreY+2} 210 ${shoreY+14}T420 ${shoreY+14}T630 ${shoreY+14}T840 ${shoreY+14}T1000 ${shoreY+14}`} stroke="#f4f2ba" strokeWidth="5" fill="none" opacity=".75"/></g>
       <g opacity=".72">
-        {[[112, shoreY-24],[188, shoreY-18],[828, shoreY-22],[902, shoreY-16]].map(([x,y],i)=><circle key={i} cx={x as number} cy={y as number} r="4.8" fill="#ffe5a1"/>) }
+        {[[112, shoreY-24],[188, shoreY-18],[828, shoreY-22],[902, shoreY-16]].map(([x,y],i)=><circle key={i} cx={px(x as number)} cy={y as number} r="4.8" fill="#ffe5a1"/>) }
       </g>
     </>
   );
 };
 
-const Details = ({ season, cover, compact }: { season: AppSeason; cover: boolean; compact: boolean }) => {
-  if (season === 'autumn') return <AutumnDetails cover={cover} compact={compact} />;
-  if (season === 'winter') return <WinterDetails cover={cover} compact={compact} />;
-  if (season === 'spring') return <SpringDetails cover={cover} compact={compact} />;
-  return <SummerDetails cover={cover} compact={compact} />;
+const Details = ({ season, cover, compact, width }: { season: AppSeason; cover: boolean; compact: boolean; width?:number }) => {
+  if (season === 'autumn') return <AutumnDetails cover={cover} compact={compact} width={width} />;
+  if (season === 'winter') return <WinterDetails cover={cover} compact={compact} width={width} />;
+  if (season === 'spring') return <SpringDetails cover={cover} compact={compact} width={width} />;
+  return <SummerDetails cover={cover} compact={compact} width={width} />;
 };
 
 export default function SeasonalDoodle({ season = getAppSeason(), variant = 'title', className = '' }: Props) {
@@ -346,6 +351,17 @@ export default function SeasonalDoodle({ season = getAppSeason(), variant = 'tit
   const [compact, setCompact] = React.useState(false);
   const [visible, setVisible] = React.useState(true);
   const rootRef = React.useRef<HTMLDivElement>(null);
+  const [sceneWidth,setSceneWidth] = React.useState(1000);
+  React.useLayoutEffect(()=>{
+    const root=rootRef.current;
+    if(!root || !root.closest(".mss-premium-welcome")) return;
+    const update=()=>{if(root.clientHeight>0) setSceneWidth(Math.max(330,330*root.clientWidth/root.clientHeight));};
+    update();
+    const observer=typeof ResizeObserver!=="undefined"?new ResizeObserver(update):null;
+    observer?.observe(root);
+    window.addEventListener("resize",update);
+    return()=>{observer?.disconnect();window.removeEventListener("resize",update);};
+  },[]);
   React.useEffect(() => subscribeSeasonalDecorations(setEnabled), []);
   React.useEffect(() => {
     const media = window.matchMedia('(pointer: coarse)');
@@ -370,7 +386,7 @@ export default function SeasonalDoodle({ season = getAppSeason(), variant = 'tit
           <img src={branch} alt="" draggable={false} className="mss-seasonal-corner mss-seasonal-corner--right" />
         </>;
       })() : null}
-      {enabled && visible && <svg viewBox={cover ? '0 0 1000 450' : '0 0 1000 330'} preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+      {enabled && visible && <svg viewBox={cover ? '0 0 1000 450' : `0 0 ${sceneWidth} 330`} preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
         <defs>
           <linearGradient id="mss-bark" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#4a2818"/><stop offset=".48" stopColor="#9c5932"/><stop offset="1" stopColor="#321b12"/></linearGradient>
           <linearGradient id="mss-leaf-bed" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#ffae39" stopOpacity=".6"/><stop offset="1" stopColor="#6c270d" stopOpacity=".15"/></linearGradient>
@@ -384,7 +400,7 @@ export default function SeasonalDoodle({ season = getAppSeason(), variant = 'tit
           <radialGradient id="mss-sun-halo"><stop stopColor="#ffdc7a" stopOpacity=".42"/><stop offset="1" stopColor="#ffc85a" stopOpacity="0"/></radialGradient>
           <radialGradient id="mss-sun-fill"><stop stopColor="#fff7c0"/><stop offset="1" stopColor="#ffb64a"/></radialGradient>
         </defs>
-        <Details season={season} cover={cover} compact={compact} />
+        <Details season={season} cover={cover} compact={compact} width={cover?1000:sceneWidth} />
       </svg>}
       {variant === 'title' && (
         <button

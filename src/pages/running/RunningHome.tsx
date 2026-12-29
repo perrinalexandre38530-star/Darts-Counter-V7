@@ -1,3 +1,5 @@
+import SportHomeWelcomeHeader from "../../components/home/SportHomeWelcomeHeader";
+import PremiumHome from "../../components/home/PremiumHome";
 import { localeForLang, pickLegacyBilingualText, pickLegacyLocalizedText, pickLegacyLocalizedValue } from "../../i18n/legacyLocalizedText";
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTheme } from "../../contexts/ThemeContext";
@@ -439,91 +441,13 @@ export default function RunningHome({ store, go }: Props) {
         recordBestCOX01: 0,
     };
     const currentTicker = tickers.length ? tickers[Math.min(Math.max(tickerIndex, 0), tickers.length - 1)] : null;
-    return <div className="running-page running-home-v2" style={{ minHeight: "100dvh", background: (theme as any).pageBackground || (theme as any).bg || "#05060C", color: "#FFFFFF", display: "flex", justifyContent: "center", padding: "10px 8px max(82px,calc(70px + env(safe-area-inset-bottom)))", boxSizing: "border-box", overflowX: "hidden" }}>
-      <div style={{ width: "100%", maxWidth: PAGE_MAX_WIDTH, minWidth: 0 }}>
-        <style>{`@keyframes dcTitlePulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.18)}}@keyframes dcTitleShimmer{0%{background-position:0% 0%}100%{background-position:200% 0%}}
-.running-home-layout{display:flex;flex-direction:column;gap:12px}.running-home-primary,.running-home-secondary{display:flex;flex-direction:column;gap:12px;min-width:0}
-html[data-msc-orientation="landscape"] .running-home-layout{display:grid;grid-template-columns:minmax(320px,.92fr) minmax(360px,1.08fr);gap:14px;align-items:start}
-html[data-msc-orientation="landscape"] .running-home-primary{position:sticky;top:0;align-self:start}
-html[data-msc-orientation="landscape"] .running-home-secondary{min-height:0}
-html[data-msc-orientation="landscape"] .running-home-selector-wrap{display:flex;justify-content:center;margin-bottom:0!important}
-html[data-msc-orientation="landscape"] .running-home-top-ad,html[data-msc-orientation="landscape"] .running-home-secondary-ad{margin:0!important}
-html[data-msc-short-landscape="1"] .running-home-layout{gap:10px}`}</style>
-
-        <div
-          className="running-home-header"
-          style={{
-            borderRadius: 24,
-            padding: 18,
-            marginBottom: 10,
-            background: "linear-gradient(135deg, rgba(8,10,20,0.98), rgba(14,18,34,0.98))",
-            border: `1px solid ${(theme as any).borderSoft ?? `${accent}22`}`,
-            boxShadow: "0 20px 40px rgba(0,0,0,0.7)",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            position: "relative",
-            overflow: "hidden",
-            isolation: "isolate",
-          }}
-        >
-          <SportWelcomeWatermark sport="running" opacity={0.12} size={205} />
-          <div
-            style={{
-              position: "relative",
-              zIndex: 2,
-              display: "inline-flex",
-              padding: "5px 18px",
-              borderRadius: 999,
-              border: `1px solid ${accent}`,
-              background: "linear-gradient(135deg, rgba(0,0,0,0.9), rgba(255,255,255,0.06))",
-              marginBottom: 10,
-            }}
-          >
-            <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 1.1, textTransform: "uppercase", color: accent }}>
-              {copy.welcome}
-            </span>
-          </div>
-          <div
-            ref={wrapRef}
-            style={{ position: "relative", zIndex: 2, width: "100%", overflow: "hidden", textAlign: "center" }}
-          >
-            <div
-              ref={textRef}
-              style={{
-                width: "fit-content",
-                maxWidth: "100%",
-                margin: "0 auto",
-                fontSize: 32,
-                fontWeight: 900,
-                letterSpacing: 3,
-                textAlign: "center",
-                textTransform: "uppercase",
-                backgroundImage: `linear-gradient(120deg, ${accent}, #ffffff, ${accent})`,
-                backgroundSize: "200% 100%",
-                WebkitBackgroundClip: "text",
-                color: "transparent",
-                animation: "dcTitlePulse 3.6s ease-in-out infinite, dcTitleShimmer 7s linear infinite",
-                transform: `scale(${scale})`,
-                transformOrigin: "center center",
-              }}
-            >
-              {copy.title}
-            </div>
-          </div>
-        </div>
-
-        <div className="running-home-layout">
-          <div className="running-home-primary">
-            <div className="running-home-selector-wrap" style={{ display: "flex", justifyContent: "center", marginBottom: 12 }}>
+    return <PremiumHome sport="running" go={go}
+      header={<SportHomeWelcomeHeader sport="running" title={copy.title} welcome={copy.welcome} accent={accent}/>}
+      topAd={<InlineAdBanner placement="home" slotKey="home-top" offset={0} compact/>}
+      bottomAd={<InlineAdBanner placement="home_secondary" slotKey="home-player" offset={2} compact/>}>
+      <div><div className="running-home-selector-wrap" style={{ display: "flex", justifyContent: "center", marginBottom: 12 }}>
               <OutdoorActivitySelector value={activitySport} onChange={setActivitySport} lang={lang} accent={accent} />
-            </div>
-
-            <div className="running-home-top-ad">
-              <InlineAdBanner placement="home" slotKey="home-top" offset={0} compact style={{ marginBottom: 12 }} />
-            </div>
-
-            {activeProfile && (
+            </div>{activeProfile && (
               <div className="running-home-profile-card">
                 <ActiveProfileCard
                   profile={activeProfile as any}
@@ -543,13 +467,7 @@ html[data-msc-short-landscape="1"] .running-home-layout{gap:10px}`}</style>
               </div>
             )}
           </div>
-
-          <div className="running-home-secondary">
-            <div className="running-home-secondary-ad">
-              <InlineAdBanner placement="home_secondary" slotKey="home-player" offset={2} compact style={{ marginTop: 12, marginBottom: 14 }} />
-            </div>
-
-            <ArcadeTicker items={tickers} activeIndex={tickerIndex} intervalMs={7000} onIndexChange={setTickerIndex} onActiveIndexChange={setTickerIndex} />
+      <div className="mss-home-ticker-slide"><ArcadeTicker items={tickers} activeIndex={tickerIndex} intervalMs={7000} onIndexChange={setTickerIndex} onActiveIndexChange={setTickerIndex} /></div>
 
             {currentTicker ? <div style={{ marginTop: 10, marginBottom: 12, borderRadius: 22, border: `1px solid ${(theme as any).borderSoft ?? "rgba(255,255,255,0.12)"}`, boxShadow: "0 18px 40px rgba(0,0,0,0.85)", padding: 8, background: "radial-gradient(circle at top, rgba(255,255,255,0.06), rgba(3,4,10,1))" }}>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -583,10 +501,8 @@ html[data-msc-short-landscape="1"] .running-home-layout{gap:10px}`}</style>
               <RunningActionTile accent={accent} onClick={() => go("online", { tab: "nearby" })} icon={<RunningGlyph name="gps" size={20} />} title={pickLegacyLocalizedText(lang, "AMIS", "FRIENDS", "AMIGOS")} subtitle={pickLegacyLocalizedText(lang, "Liste d'amis · partenaires de sortie", "Friends list · activity partners", "Lista de amigos · compañeros de salida")} />
               <RunningActionTile accent={accent} onClick={() => go("running_plan")} icon={<RunningGlyph name="spark" size={20} />} title={pickLegacyLocalizedText(lang, "COACH", "COACH", "COACH")} subtitle={pickLegacyLocalizedText(lang, "Plans & objectifs", "Plans & goals", "Planes y objetivos")} />
             </div>
-          </div>
-        </div>
-      </div>
-    </div>;
+    </PremiumHome>;
+
 
 }
 

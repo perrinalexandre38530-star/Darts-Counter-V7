@@ -1,0 +1,258 @@
+/* Only the personal home route owns the viewport. Other screens retain their layouts. */
+html:has(.mss-premium-home) body,html:has(.mss-premium-home) #root{height:100%;overflow:hidden!important}
+html:has(.mss-premium-home) .dc-themed-route[data-msc-route="home"]{
+ width:100%!important;max-width:none!important;margin:0!important;box-sizing:border-box!important;
+ height:100dvh!important;min-height:0!important;overflow:hidden!important;
+ padding:var(--mss-home-top,calc(12px + env(safe-area-inset-top,0px))) env(safe-area-inset-right,0px) var(--mss-home-bottom,env(safe-area-inset-bottom,0px)) env(safe-area-inset-left,0px)!important;
+}
+html[data-mss-topnav=visible]:has(.mss-premium-home) .dc-themed-route[data-msc-route="home"]{--mss-home-top:calc(50px + env(safe-area-inset-top,0px))}
+html[data-mss-bottomnav=visible]:has(.mss-premium-home) .dc-themed-route[data-msc-route="home"]{--mss-home-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+html[data-mss-bottomnav=collapsed]:has(.mss-premium-home) .dc-themed-route[data-msc-route="home"]{--mss-home-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+.mss-premium-home{display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);height:100%;width:100%;min-height:0;min-width:0;gap:0;overflow:hidden;box-sizing:border-box;color:inherit}
+.mss-premium-home>*{min-width:0;min-height:0;margin:0!important}
+.mss-premium-welcome .msc-sport-home-welcome-card{min-height:0!important;height:clamp(72px,15dvh,154px);padding:4px 32px!important;margin:0!important;border-radius:12px!important;justify-content:center;box-shadow:none!important}
+.mss-premium-welcome .msc-sport-home-welcome-pill{margin-bottom:3px!important;padding:2px 12px!important;min-width:0!important}
+.mss-premium-welcome .msc-sport-home-welcome-pill span{font-size:clamp(9px,1.8dvh,13px)!important}
+.mss-premium-welcome .mss-seasonal-doodle--title svg{width:100%!important;height:100%!important;inset:0!important;aspect-ratio:auto!important}
+.mss-premium-welcome .mss-seasonal-doodle--title .mss-seasonal-corner{height:100%!important;width:auto!important;max-width:44%!important;object-fit:contain;top:0!important;mask-image:none!important;-webkit-mask-image:none!important}
+.mss-premium-ad{width:100%;min-height:0}
+.mss-premium-ad>*{margin:0!important;width:100%!important;max-width:none!important}
+.mss-premium-news button{margin:0!important;border-radius:9px!important}
+.mss-premium-carousel{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;width:100%;background:radial-gradient(ellipse at 50% 20%,color-mix(in srgb,var(--home-accent) 9%,#111),#070910);border:1px solid color-mix(in srgb,var(--home-accent) 30%,transparent);border-radius:11px;overflow:hidden;box-sizing:border-box}
+.mss-premium-stage{position:relative;min-height:0;min-width:0;overflow:hidden}
+.mss-premium-panel{position:absolute;inset:0;overflow:hidden}
+.mss-premium-panel[hidden]{display:none!important}
+.mss-premium-panel-content{width:100%;min-width:0;min-height:100%;display:flex;flex-direction:column;position:absolute;top:0;left:0;transform-origin:top left;transform:translate(var(--home-fit-x,0px),var(--home-fit-y,0px)) scale(var(--home-fit,1));box-sizing:border-box}
+.mss-premium-panel-content>*{flex:1 0 auto;max-width:100%!important;margin:0!important;box-sizing:border-box}
+.mss-premium-panel-content :is(.msc-home-profile-slot,.msc-sport-home-right-card,.msc-sport-home-right-stack,.msc-sport-home-actions){padding:0!important;margin:0!important;max-width:none!important;width:100%!important}
+.mss-premium-panel-content .active-profile-card{margin:0!important;width:100%!important;max-width:none!important}
+.mss-premium-controls{display:flex;align-items:center;justify-content:center;gap:2px;min-width:0;background:#080b12;padding:0 3px;border-top:1px solid #ffffff15}
+.mss-premium-controls button{border:0;background:transparent;color:var(--home-accent);height:30px;min-width:28px;padding:0;display:grid;place-items:center;cursor:pointer;font-size:18px}
+.mss-premium-dots{display:flex;flex:0 1 auto;min-width:0;justify-content:center}
+.mss-premium-dots button{min-width:0;width:clamp(12px,4vw,25px)}
+.mss-premium-dots button span{width:6px;height:6px;border-radius:50%;background:#69717e}
+.mss-premium-dots button[aria-current=true] span{background:var(--home-accent);box-shadow:0 0 7px var(--home-accent)}
+.mss-premium-controls button:focus-visible{outline:2px solid var(--home-accent);outline-offset:-2px}
+/* The collapsible handle is independent of route navigation; hidden nav has no focusable tabs. */
+.mss-bottom-handle{position:fixed;z-index:30059;bottom:calc(78px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);height:12px;width:72px;display:grid;place-items:center;background:transparent;border:0;padding:0;cursor:pointer;touch-action:none}
+.mss-bottom-handle span{height:3px;width:34px;background:currentColor;border-radius:8px;box-shadow:0 0 6px currentColor;opacity:.85}
+html[data-mss-bottomnav=collapsed] .mss-bottom-handle{bottom:env(safe-area-inset-bottom,0px)}
+.bottom-nav.mss-bottom-collapsed{display:none!important}
+html:has(.mss-premium-home) .mss-bottom-handle{bottom:calc(60px + env(safe-area-inset-bottom,0px))}
+html[data-mss-bottomnav=collapsed]:has(.mss-premium-home) .mss-bottom-handle{bottom:env(safe-area-inset-bottom,0px)}
+html:has(.mss-premium-home) .bottom-nav:not(.mss-bottom-collapsed){
+ top:auto!important;bottom:0!important;left:0!important;right:0!important;position:fixed!important;width:100%!important;max-width:none!important;height:calc(60px + env(safe-area-inset-bottom,0px))!important;
+ display:flex!important;flex-direction:row!important;align-items:stretch!important;justify-content:safe center!important;gap:4px!important;
+ padding:4px env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)!important;
+ overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none;scroll-snap-type:x proximity!important;touch-action:pan-x;border:0!important;box-sizing:border-box!important
+}
+html:has(.mss-premium-home) .bottom-nav::after{display:none!important}
+html:has(.mss-premium-home) .bottom-nav .tab.pill{flex:0 0 64px!important;min-width:64px!important;max-width:84px!important;width:64px!important;margin:0!important;padding:0!important}
+html:has(.mss-premium-home) .bottom-nav .pill .pill-inner{width:100%!important;height:100%!important;min-height:0!important;min-width:0!important;max-width:none!important;box-sizing:border-box!important;padding:5px 2px 3px!important;gap:3px!important;justify-content:center!important;align-items:center!important;border-radius:8px!important;display:flex!important;flex-direction:column!important}
+html:has(.mss-premium-home) .bottom-nav .pill .tab-icon svg{width:26px!important;height:26px!important}
+html:has(.mss-premium-home) .bottom-nav .pill .tab-label{font-size:10px!important;line-height:1!important;white-space:normal!important;text-align:center;overflow-wrap:anywhere;max-width:100%;overflow:visible!important;text-overflow:clip!important}
+html:has(.mss-premium-home) .mss-fit-home-panel .fit-home-panel{height:auto!important;min-height:0!important;overflow:visible!important}
+html:has(.mss-premium-home) .mss-fit-home-panel .fit-home-panel-body{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
+html:has(.mss-premium-home) .mss-fit-home-panel .fit-home-tabs{flex-wrap:wrap!important;overflow:visible!important}
+.mss-premium-panel-content .running-home-command-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.mss-premium-welcome .msc-sport-home-title{line-height:1.13!important;letter-spacing:clamp(.3px,.3vw,2px)!important;max-width:none!important}
+.mss-premium-welcome .msc-sport-home-title-wrap{overflow:visible!important}
+.mss-premium-news .mss-home-news-card{height:100%;min-height:48px}
+@media(orientation:landscape) and (max-height:360px){
+ .mss-premium-welcome .msc-sport-home-welcome-card{height:48px;padding-block:0!important}
+ .mss-premium-welcome .msc-sport-home-welcome-pill{padding:0 10px!important;margin-bottom:0!important}
+ .mss-premium-news .mss-home-news-card{min-height:40px;padding-block:1px!important}
+ .mss-premium-news .mss-home-news-card img{height:32px!important}
+}
+html[data-mss-bottomnav=collapsed] .dc-themed-route[data-mss-bottom-nav-visible="1"]:not([data-msc-route="home"]){padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))!important}
+html[data-mss-bottomnav=collapsed][data-msc-orientation=landscape] .dc-themed-route[data-mss-bottom-nav-visible="1"]:not([data-msc-route="home"]){width:100%!important;margin-left:0!important}
+@media(orientation:landscape){
+ html:not(:has(.mss-premium-home))[data-mss-bottomnav=visible] .mss-bottom-handle{left:var(--msc-landscape-rail-width,80px);bottom:50%;width:12px;height:72px;transform:none}
+ html:not(:has(.mss-premium-home))[data-mss-bottomnav=visible] .mss-bottom-handle span{height:34px;width:3px}
+}
+
+/* P2: two symmetric columns, four existing bands; no ad belongs to the stage. */
+.mss-premium-home{grid-template-areas:"welcome" "top" "news" "carousel" "bottom"}
+.mss-premium-welcome{grid-area:welcome}
+.mss-premium-ad-top{grid-area:top}
+.mss-premium-ad-bottom{grid-area:bottom}
+.mss-premium-news{grid-area:news}
+.mss-premium-carousel{grid-area:carousel;grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "left-controls"}
+.mss-premium-stage{grid-area:stage}
+.mss-premium-controls--left{grid-area:left-controls}
+.mss-premium-controls--right{grid-area:right-controls}
+.mss-premium-ad-right-top,.mss-premium-ad-right-bottom,.mss-premium-controls--right,.mss-premium-panel--right{display:none}
+.mss-premium-ad{display:flex;align-items:stretch}
+.mss-premium-ad>.msc-home-right-house-promo{padding:3px 6px;gap:5px;min-height:58px;border-radius:9px;overflow-wrap:anywhere;box-shadow:none}
+.mss-premium-ad .msc-home-right-house-promo__eyebrow{font-size:8px;line-height:1.05;letter-spacing:.3px}
+.mss-premium-ad .msc-home-right-house-promo__title{font-size:11px;line-height:1.05}
+.mss-premium-ad .msc-home-right-house-promo__subtitle{font-size:10px;line-height:1.1}
+.mss-premium-ad .msc-home-right-house-promo__tag{padding:3px;font-size:8px}
+.mss-premium-welcome .mss-seasonal-doodle--title .mss-seasonal-corner--left{left:2%!important}
+.mss-premium-welcome .mss-seasonal-doodle--title .mss-seasonal-corner--right{right:2%!important;object-position:top left;transform:scaleX(-1)}
+.mss-premium-panel{container-type:size}
+.mss-premium-panel-content :is(.msc-home-profile-slot,.msc-sport-home-right-card,.msc-sport-home-right-stack,.msc-sport-home-actions,.mss-home-ticker-slide,.mss-home-kpi-slide,.mss-home-tip-slide){display:flex;flex-direction:column;justify-content:center;min-height:100%;flex:1 0 auto}
+.mss-premium-panel-content :is(.active-profile-card,.mss-home-kpi-slide>div,.mss-home-kpi-slide>div>div,.mss-home-tip-slide>div,.mss-home-ticker-slide>div,.msc-sport-home-right-card>div){flex:1 0 auto;min-height:0;box-sizing:border-box}
+.mss-premium-panel-content .active-profile-card__stats{display:flex;flex-direction:column;justify-content:center;min-width:0}
+.mss-premium-panel-content .active-profile-card__stats>div:not([aria-hidden]){flex:1;justify-content:center}
+.mss-premium-panel-content .active-profile-card__kpi-grid{flex:1;grid-auto-rows:minmax(min-content,1fr)}
+.mss-premium-panel-content .mss-home-kpi-slide>div>div>div:last-child{min-height:100%;justify-content:center}
+.mss-premium-panel-content .mss-home-tip-slide>div>div:last-child{justify-content:center!important}
+.mss-premium-panel-content .mss-home-tip-slide>div>div:last-child>div>div:first-child{font-size:clamp(12px,4cqh,24px)!important}
+.mss-premium-panel-content .mss-home-tip-slide>div>div:last-child>div>div:last-child{font-size:clamp(11px,3.8cqh,20px)!important}
+.mss-premium-fallback{color:inherit;background:transparent;border:0;font:inherit;cursor:pointer}
+html:has(.mss-premium-home) .bottom-nav::-webkit-scrollbar{display:none}
+html:has(.mss-premium-home) .bottom-nav .tab-icon{width:28px;height:28px;display:grid;place-items:center}
+html:has(.mss-premium-home) .bottom-nav .tab.pill{flex-shrink:0!important}
+@media(orientation:landscape){
+ .mss-premium-home{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"welcome welcome" "top right-top" "news news" "carousel carousel" "bottom right-bottom"}
+ .mss-premium-ad-right-top{grid-area:right-top;display:flex}
+ .mss-premium-ad-right-bottom{grid-area:right-bottom;display:flex}
+ .mss-premium-carousel{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"stage stage" "left-controls right-controls"}
+ .mss-premium-stage{background:linear-gradient(90deg,transparent 49.9%,color-mix(in srgb,var(--home-accent) 30%,transparent) 50%,transparent 50.1%)}
+ .mss-premium-panel--left{right:50%}
+ .mss-premium-panel--right{left:50%;display:block;border-left:1px solid color-mix(in srgb,var(--home-accent) 30%,transparent)}
+ .mss-premium-controls--right{display:flex;border-left:1px solid color-mix(in srgb,var(--home-accent) 30%,transparent)}
+ .mss-premium-welcome .msc-sport-home-welcome-card{height:clamp(50px,13dvh,154px)}
+}
+@media(orientation:landscape) and (max-height:420px){
+ .mss-premium-home .mss-premium-controls button{height:22px;font-size:15px;min-width:22px}
+ .mss-premium-home .mss-premium-dots button{min-width:0}
+ .mss-premium-welcome .msc-sport-home-welcome-card{height:48px;padding-block:0!important}
+ .mss-premium-news .mss-home-news-card{min-height:36px!important;padding-block:1px!important}
+ .mss-premium-news .mss-home-news-card img{height:29px!important}
+ .mss-premium-news .mss-home-news-card span span{font-size:11px!important}
+}
+/* Real controls are portaled when the home-only slots exist. */
+.mss-topnav-row--home{grid-template-columns:auto minmax(0,1fr) auto!important}
+.mss-home-topnav-slot{display:flex;align-items:center;justify-content:center;flex:none;min-width:30px}
+.mss-home-topnav-slot:empty{display:none}
+[data-mss-home-awena="embedded"]> .mss-home-awena-anchor >button:first-of-type{width:30px!important;height:30px!important;right:4px!important;bottom:1px!important;padding:2px!important}
+[data-mss-home-awena="embedded"]> .mss-home-awena-anchor >button:nth-of-type(2){width:15px!important;height:15px!important;right:0!important;bottom:0!important}
+[data-mss-home-awena="embedded"]> .mss-home-awena-anchor >button:nth-of-type(2) svg{width:10px;height:10px}
+[data-mss-home-awena="embedded"]> .mss-home-awena-anchor >span{width:5px!important;height:5px!important;right:0!important;bottom:17px!important}
+html:has(.mss-premium-home) [data-mss-home-awena="floating"]{top:calc(12px + env(safe-area-inset-top,0px))!important;right:calc(8px + env(safe-area-inset-right,0px))!important;bottom:auto!important;transform:none!important;width:54px!important;height:54px!important}
+html:has(.mss-premium-home) [data-mss-home-awena="floating"]> .mss-home-awena-anchor >button:first-of-type{width:48px!important;height:48px!important}
+html:has(.mss-premium-home) [data-mss-home-awena="floating"]> .mss-home-awena-anchor >button:nth-of-type(2){width:22px!important;height:22px!important}
+html:has(.mss-premium-home) [data-mss-floating-control="workspace-switch"]{top:calc(12px + env(safe-area-inset-top,0px))!important;left:calc(8px + env(safe-area-inset-left,0px))!important;transform:none!important}
+html[data-mss-topnav=collapsed]:has(.mss-premium-home) .mss-premium-welcome .msc-sport-home-welcome-card{padding-inline:66px!important}
+@media(max-width:360px){.mss-topnav-row--home{--mss-top-icon-size:26px;gap:1px}.mss-topnav-row--home .mss-top-pill{width:25px;height:25px}.mss-topnav-row--home .mss-top-side{gap:1px}}
+
+.mss-premium-panel-content .mss-home-kpi-slide{padding:0!important}
+.mss-premium-panel-content .mss-home-kpi-slide>div>div>div:last-child{height:100%;box-sizing:border-box}
+.mss-premium-panel-content .mss-home-kpi-slide .mss-home-detail-grid{flex:1;grid-auto-rows:minmax(min-content,1fr)}
+.mss-premium-panel-content .mss-home-detail-grid>div{justify-content:center}
+.mss-premium-panel-content .mss-home-detail-grid>div>div:last-child{font-size:clamp(16px,7cqh,42px)!important;overflow-wrap:anywhere}
+.mss-premium-panel-content .mss-home-detail-grid>div>div:first-child{font-size:clamp(9px,3cqh,17px)!important;overflow-wrap:anywhere}
+.mss-premium-panel-content .arcade-ticker{display:flex;flex-direction:column;justify-content:center;margin:0!important}
+.mss-premium-panel-content .arcade-ticker>div:last-child{flex:1;justify-content:center}
+.mss-premium-panel-content .arcade-ticker .arcade-ticker-header{flex-wrap:wrap}
+.mss-premium-panel-content .arcade-ticker .arcade-ticker-dots{flex-wrap:wrap;gap:3px!important}
+@media (orientation:landscape) and (max-height:360px){
+ .mss-premium-home .mss-premium-welcome .msc-sport-home-welcome-card{height:43px}
+ .mss-premium-home .mss-premium-news .mss-home-news-card{min-height:30px!important}
+ .mss-premium-home .mss-premium-news .mss-home-news-card img{height:23px!important}
+ .mss-premium-home .mss-premium-controls button{height:18px}
+ html[data-mss-topnav=visible]:has(.mss-premium-home) .dc-themed-route[data-msc-route="home"]{--mss-home-top:calc(45px + env(safe-area-inset-top,0px))}
+ html[data-mss-bottomnav=visible]:has(.mss-premium-home) .dc-themed-route[data-msc-route="home"]{--mss-home-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+ html:has(.mss-premium-home) .bottom-nav:not(.mss-bottom-collapsed){height:calc(52px + env(safe-area-inset-bottom,0px))!important}
+ html[data-mss-bottomnav=visible]:has(.mss-premium-home) .mss-bottom-handle{bottom:calc(52px + env(safe-area-inset-bottom,0px))}
+ html:has(.mss-premium-home) .bottom-nav .pill .tab-icon svg{width:24px!important;height:24px!important}
+ html:has(.mss-premium-home) [data-mss-floating-control="workspace-switch"]{width:40px!important;height:40px!important}
+ html:has(.mss-premium-home) [data-mss-floating-control="workspace-switch"]>span:first-child{width:34px!important;height:34px!important}
+ html:has(.mss-premium-home) [data-mss-home-awena="floating"]{width:40px!important;height:40px!important}
+ html:has(.mss-premium-home) [data-mss-home-awena="floating"]> .mss-home-awena-anchor >button:first-of-type{width:38px!important;height:38px!important}
+}
+html[data-mss-topnav=collapsed]:has(.mss-premium-home) .mss-premium-welcome .mss-seasonal-toggle{right:64px}
+.mss-premium-panel-content .mss-fit-home-panel,.mss-premium-panel-content .fit-home-ticker-wrap{display:flex;flex-direction:column;justify-content:center}
+.mss-premium-panel-content .mss-fit-home-panel .fit-home-panel{flex:1 0 auto!important;justify-content:center}
+.mss-premium-panel-content .mss-fit-home-panel :is(.fit-home-kpi-label,.fit-home-kpi-value){white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere}
+.mss-premium-panel-content .running-home-command-grid{grid-auto-rows:minmax(min-content,1fr)}
+.mss-premium-panel-content .esports-hero-card{display:flex;flex-direction:column;justify-content:space-evenly}
+/* Outrank the legacy landscape rail and its TopNav padding, including tablets and TV. */
+html[data-msc-orientation="landscape"][data-mss-topnav=visible]:has(.mss-premium-home) .bottom-nav:not(.mss-bottom-collapsed){padding-top:4px!important}
+html[data-msc-orientation="landscape"]:has(.mss-premium-home) .bottom-nav:not(.mss-bottom-collapsed){border-right:0!important;flex-wrap:nowrap!important;max-height:none!important}
+html[data-msc-orientation="landscape"][data-msc-device]:has(.mss-premium-home) .bottom-nav .pill .pill-inner{min-height:0!important;padding:5px 2px 3px!important}
+html[data-msc-orientation="landscape"][data-msc-device]:has(.mss-premium-home) .bottom-nav .pill .tab-label{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+
+/* P3: reserve rail space inside the viewport, never overlay Home. */
+html:has(.mss-premium-home){--home-rail:clamp(64px,9vw,100px);--home-rail-reserved:0px;--home-medal:clamp(34px,6dvh,54px);--home-medal-gap:6px;--home-edge:8px;--home-header-top:calc(12px + env(safe-area-inset-top,0px))}
+html:has(.mss-premium-home) .dc-themed-route[data-msc-route="home"]{width:100%!important;max-width:100%!important;margin-inline:0!important;min-width:0!important;max-height:100dvh!important}
+@media(orientation:landscape){
+ html[data-mss-bottomnav=visible]:has(.mss-premium-home){--home-rail-reserved:calc(var(--home-rail) + 12px)}
+ html[data-mss-bottomnav=collapsed]:has(.mss-premium-home){--home-rail-reserved:12px}
+ html[data-mss-topnav=visible]:has(.mss-premium-home){--home-header-top:calc(50px + env(safe-area-inset-top,0px))}
+ html:has(.mss-premium-home) .dc-themed-route[data-msc-route="home"]{padding-left:calc(var(--home-rail-reserved) + env(safe-area-inset-left,0px))!important;padding-bottom:env(safe-area-inset-bottom,0px)!important}
+ html[data-msc-orientation="landscape"]:has(.mss-premium-home) .bottom-nav:not(.mss-bottom-collapsed),html:has(.mss-premium-home) .bottom-nav:not(.mss-bottom-collapsed){inset:var(--home-header-top) auto env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)!important;width:var(--home-rail)!important;height:auto!important;max-width:var(--home-rail)!important;flex-direction:column!important;justify-content:flex-start!important;align-items:stretch!important;overflow-y:auto!important;overflow-x:hidden!important;scroll-snap-type:y proximity!important;touch-action:pan-y!important;padding:4px!important;gap:4px!important;transform:none!important}
+ html[data-msc-orientation="landscape"][data-mss-topnav=visible]:has(.mss-premium-home) .bottom-nav:not(.mss-bottom-collapsed){padding-top:4px!important}
+ html:has(.mss-premium-home) .bottom-nav .tab.pill{flex:0 0 64px!important;width:100%!important;min-width:0!important;max-width:none!important;min-height:64px!important;height:64px!important}
+ html[data-mss-bottomnav]:has(.mss-premium-home) .mss-bottom-handle{left:calc(var(--home-rail-reserved) - 12px + env(safe-area-inset-left,0px))!important;bottom:50%!important;width:12px;height:72px;transform:translateY(50%)!important}
+ html:has(.mss-premium-home) .mss-bottom-handle span{height:34px;width:3px}
+ html:has(.mss-premium-home) .mss-premium-welcome .msc-sport-home-welcome-card{height:clamp(68px,21dvh,190px)!important;min-height:0!important;padding-block:4px!important}
+}
+/* Home only: identical medal boxes on a single axis, clear theme control. */
+html:has(.mss-premium-home) [data-mss-floating-control="workspace-switch"],html:has(.mss-premium-home) [data-mss-floating-control="sport-switch"],html:has(.mss-premium-home) [data-mss-home-awena="floating"]{top:calc(var(--home-header-top) + 5px)!important;bottom:auto!important;width:var(--home-medal)!important;height:var(--home-medal)!important;transform:none!important}
+html:has(.mss-premium-home) [data-mss-floating-control="workspace-switch"]{left:calc(var(--home-rail-reserved) + var(--home-edge) + env(safe-area-inset-left,0px))!important}
+html:has(.mss-premium-home) [data-mss-floating-control="sport-switch"]{right:calc(var(--home-edge) + env(safe-area-inset-right,0px))!important;left:auto!important}
+html:has(.mss-premium-home) [data-mss-home-awena="floating"]{right:calc(var(--home-edge) + var(--home-medal) + var(--home-medal-gap) + env(safe-area-inset-right,0px))!important}
+html:has(.mss-premium-home) [data-mss-floating-control="workspace-switch"]>span:first-child,html:has(.mss-premium-home) [data-mss-floating-control="sport-switch"]>img,html:has(.mss-premium-home) [data-mss-home-awena="floating"]> .mss-home-awena-anchor >button:first-of-type{width:calc(var(--home-medal) - 4px)!important;height:calc(var(--home-medal) - 4px)!important}
+html:has(.mss-premium-home) [data-mss-home-awena="floating"]> .mss-home-awena-anchor >button:first-of-type{top:2px!important;left:2px!important;right:auto!important;bottom:auto!important}
+html[data-mss-topnav=collapsed]:has(.mss-premium-home) .mss-premium-welcome .msc-sport-home-welcome-card{padding-inline:calc(var(--home-medal) * 2 + 20px)!important}
+html:has(.mss-premium-home) .mss-premium-welcome .mss-seasonal-toggle{right:6px!important;bottom:5px!important;opacity:1!important;z-index:20!important;pointer-events:auto!important}
+html:has(.mss-premium-home) .mss-premium-welcome .mss-seasonal-doodle--title .mss-seasonal-corner{height:92%!important;max-width:40%!important;object-position:top left!important}
+html:has(.mss-premium-home) .mss-premium-welcome .mss-seasonal-corner--left{left:2%!important}
+html:has(.mss-premium-home) .mss-premium-welcome .mss-seasonal-corner--right{right:2%!important}
+/* Equal side tracks center the music icon in the entire TopNav. On narrow
+   screens keep all commands accessible through their own horizontal lanes. */
+.mss-topnav-row--home{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;gap:3px!important}
+.mss-topnav-row--home .mss-top-track-text{display:none!important}
+.mss-topnav-row--home .mss-top-side{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;min-width:0;justify-content:safe flex-start}
+.mss-topnav-row--home .mss-top-right{justify-content:safe flex-end}
+.mss-topnav-row--home .mss-top-side>*{flex-shrink:0}
+@media(max-width:420px){.mss-topnav-row--home .mss-home-topnav-slot{min-width:26px}.mss-topnav-row--home .mss-home-topnav-slot>button{width:26px!important;height:26px!important}.mss-topnav-row--home .mss-home-topnav-slot>button>img{width:24px!important;height:24px!important}.mss-topnav-row--home .mss-top-pill{width:26px;height:26px}}
+@media(orientation:landscape){
+ html:has(.mss-premium-home) .mss-premium-welcome{height:clamp(68px,21dvh,190px);min-height:0}
+ html:has(.mss-premium-home) .mss-premium-welcome :is(.msc-sport-home-header,.msc-sport-home-header-inner){height:100%!important;min-height:0!important}
+}
+@media(max-width:480px){html[data-mss-topnav=collapsed]:has(.mss-premium-home) .mss-premium-welcome .msc-sport-home-welcome-card{padding-inline:8px!important;padding-top:calc(var(--home-medal) + 6px)!important;height:clamp(120px,20dvh,170px)!important}}
+html[data-msc-orientation="landscape"]:has(.mss-premium-home) [data-mss-header-docked="1"][data-mss-floating-control="workspace-switch"]{left:calc(var(--home-rail-reserved) + var(--home-edge) + env(safe-area-inset-left,0px))!important;top:calc(var(--home-header-top) + 5px)!important}
+html[data-msc-orientation="landscape"]:has(.mss-premium-home) [data-mss-header-docked="1"][data-mss-floating-control="sport-switch"]{right:calc(var(--home-edge) + env(safe-area-inset-right,0px))!important;top:calc(var(--home-header-top) + 5px)!important}
+html[data-msc-orientation="landscape"]:has(.mss-premium-home) [data-mss-header-docked="1"][data-mss-home-awena="floating"]{right:calc(var(--home-edge) + var(--home-medal) + var(--home-medal-gap) + env(safe-area-inset-right,0px))!important;top:calc(var(--home-header-top) + 5px)!important}
+@media(orientation:landscape) and (max-height:420px){html:has(.mss-premium-home) .mss-premium-ad>*{min-height:0!important;padding-block:2px!important}html:has(.mss-premium-home) .mss-premium-ad .msc-home-right-house-promo__subtitle{display:none}}
+
+/* P4: landscape dashboard, one rotating lane, fixed profile and events. */
+html:has(.mss-premium-home) [data-mss-home-awena="floating"]> .mss-home-awena-anchor >button:nth-of-type(2){position:absolute!important;top:auto!important;left:auto!important;right:0!important;bottom:0!important;width:clamp(16px,calc(var(--home-medal)*.43),24px)!important;height:clamp(16px,calc(var(--home-medal)*.43),24px)!important;transform:none!important}
+@media(orientation:landscape){
+ .mss-home-p4-landscape{grid-template-areas:"welcome welcome" "modes top" "modes events" "profile carousel" "news news" "bottom right-bottom";grid-template-rows:auto auto clamp(48px,10dvh,100px) minmax(0,1fr) auto auto}
+ .mss-home-p4-modes{grid-area:modes;position:relative;overflow:hidden;border:1px solid #ffffff20;border-radius:10px}
+ .mss-home-p4-modes button{width:100%;height:100%;display:grid;place-items:center;background:#10131c;border:0;color:var(--home-accent);padding:0;cursor:pointer}
+ .mss-home-p4-modes img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+ .mss-home-p4-events{grid-area:events;position:relative;overflow:hidden;border:1px solid #ffffff20;border-radius:10px}
+ .mss-home-p4-profile{grid-area:profile;position:relative;overflow:hidden;border:1px solid #ffffff20;border-radius:10px}
+ .mss-home-p4-events>button,.mss-home-p4-profile>button{width:100%;height:100%;background:#151922;color:var(--home-accent);border:0;cursor:pointer}
+ .mss-home-p4-landscape .mss-premium-carousel{grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "left-controls"}
+ .mss-home-p4-landscape .mss-premium-stage{background:none}
+ .mss-home-p4-landscape .mss-premium-panel--left{right:0}
+ .mss-home-p4-events .arcade-ticker{border-radius:8px;box-shadow:none!important}
+ .mss-home-p4-events .arcade-ticker>div:last-child{padding:3px 6px!important;gap:2px!important}
+ .mss-home-p4-profile .active-profile-card__stats{cursor:default!important}
+}
+@media(orientation:landscape) and (max-height:420px){.mss-home-p4-landscape{grid-template-rows:auto auto 38px minmax(0,1fr) auto auto}.mss-home-p4-landscape .mss-premium-welcome{height:clamp(48px,16dvh,68px)!important}.mss-home-p4-landscape .mss-premium-welcome .msc-sport-home-welcome-card{height:100%!important}}
+
+/* P5: the Home voice controls share a single local positioning context. */
+[data-mss-home-awena] > .mss-home-awena-anchor{position:relative!important;width:100%!important;height:100%!important;inset:auto!important;transform:none!important;pointer-events:none;display:block!important}
+html:has(.mss-premium-home) [data-mss-home-awena="floating"] > .mss-home-awena-anchor >button:nth-of-type(2){position:absolute!important;inset:auto 0 0 auto!important;transform:none!important;margin:0!important}
+[data-mss-home-awena="embedded"] > .mss-home-awena-anchor >button:nth-of-type(2){position:absolute!important;inset:auto 0 0 auto!important;transform:none!important;margin:0!important}
+@media(orientation:landscape){
+ html[data-mss-bottomnav=collapsed]:has(.mss-premium-home) .dc-themed-route[data-msc-route="home"]{margin-left:0!important;left:auto!important;transform:none!important;width:100%!important;max-width:100%!important}
+ html[data-mss-bottomnav=collapsed]:has(.mss-premium-home) .mss-bottom-handle{left:env(safe-area-inset-left,0px)!important;right:auto!important}
+}
+
+/* P6: Home winter branches only. Translate by their own rendered dimensions
+   so the offset scales with the header, without resizing the artwork. */
+html:has(.mss-premium-home) .mss-premium-welcome .mss-seasonal-doodle--title.mss-seasonal-doodle--winter .mss-seasonal-corner--left {
+  translate: -18% -8%;
+}
+html:has(.mss-premium-home) .mss-premium-welcome .mss-seasonal-doodle--title.mss-seasonal-doodle--winter .mss-seasonal-corner--right {
+  translate: 18% -8%;
+}

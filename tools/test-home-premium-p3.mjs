@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(p,'utf8');
+const css=read('src/components/home/premiumHome.css');
+const top=read('src/components/GlobalTopNav.tsx');
+const shell=read('src/components/home/PremiumHome.tsx');
+const sport=read('src/components/SportQuickSwitch.tsx');
+assert.match(top,/mss-home-topnav-organizations.*mss-home-topnav-sport.*mss-home-topnav-awena/);
+assert.match(sport,/homeSlot \? createPortal\(launcher,homeSlot\) : launcher/);
+assert.match(sport,/collisionKey === "home"/);
+assert.match(css,/grid-template-columns:minmax\(0,1fr\) auto minmax\(0,1fr\)!important/);
+assert.match(css,/padding-left:calc\(var\(--home-rail-reserved\)/);
+assert.match(css,/flex-direction:column!important;justify-content:flex-start!important;align-items:stretch!important;overflow-y:auto!important/);
+assert.match(css,/height:clamp\(68px,21dvh,190px\)/);
+assert.match(css,/mss-seasonal-toggle\{right:6px!important;bottom:5px!important/);
+assert.ok(!shell.includes('setPaused')&&!shell.includes('Ⅱ'));
+assert.match(shell,/HOME_ROTATION_MS/);
+console.log('PASS P3: source contracts (not browser rendering)');
