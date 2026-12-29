@@ -13,6 +13,7 @@ const inlineTs = read("src/monetization/inlineAdMob.ts");
 const slot = read("src/monetization/AdSlot.tsx");
 const home = read("src/pages/Home.tsx");
 const ticker = read("src/components/home/ArcadeTicker.tsx");
+const premiumHome = read("src/components/home/PremiumHome.tsx");
 const mainActivity = read("android/app/src/main/java/com/multisportsscoring/app/MainActivity.java");
 const inlineJava = read("android/app/src/main/java/com/multisportsscoring/app/InlineAdMobPlugin.java");
 const appGradle = read("android/app/build.gradle");
@@ -38,7 +39,11 @@ check("React inline slots use paid Google bridge", slot.includes("showInlineGoog
 check("Home top has stable paid slot", home.includes('slotKey="home-top"'));
 check("Home player has stable paid slot", home.includes('slotKey="home-player"'));
 check("Darts Home title is DARTS SCORING", home.includes('return "DARTS SCORING"'));
-check("Ticker inserts monetized ad slides", home.includes("monetizedAd: true"));
+check("Home excludes promotional slides from the game ticker", /\.filter\(item\s*=>\s*!item\.monetizedAd\)/.test(home));
+const compactHome = premiumHome.slice(premiumHome.indexOf('return <HomeNavigation.Provider value={{sport,go,compact:true}}>'));
+check("Compact Home has one paid advertising slot", compactHome.startsWith("return <HomeNavigation.Provider") &&
+  (compactHome.match(/<InlineAdBanner\b/g) || []).length === 1 &&
+  compactHome.includes("topAd ??") && !/bottomAd|home_secondary/.test(compactHome));
 
 check(
   "Ticker avoids a third paid Google surface",
