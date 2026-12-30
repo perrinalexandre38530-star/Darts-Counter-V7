@@ -581,7 +581,7 @@ export default function X01End({ go, params, store }: Props) {
       const verified = tvStats.players[p.id];
       const m = metrics[p.id];
       if (!m) continue;
-      if (verified?.core) applyVerifiedX01Core(m, verified.core, false);
+      if (verified?.core) { applyVerifiedX01Core(m, verified.core, false); m.first9=verified.first9Average; }
       if (verified?.wonLegs != null) m.legsWon = verified.wonLegs;
       else m.legsWon = archivedMatchLegTotal(rec, p.id, players.map(x=>x.id), x01EndRawTeams(rec));
       if (verified?.wonSets != null) m.setsWon = verified.wonSets;
@@ -825,8 +825,8 @@ export default function X01End({ go, params, store }: Props) {
   };
 
   const rankedPlayers = [...players].sort((a, b) => {
-    if(winnerId&&a.id===winnerId&&b.id!==winnerId)return -1;
-    if(winnerId&&b.id===winnerId&&a.id!==winnerId)return 1;
+    if(!tvStats.teams&&winnerId&&a.id===winnerId&&b.id!==winnerId)return -1;
+    if(!tvStats.teams&&winnerId&&b.id===winnerId&&a.id!==winnerId)return 1;
     const ta = getFinalRankTuple(a);
     const tb = getFinalRankTuple(b);
     for (let i = 0; i < ta.length; i++) {

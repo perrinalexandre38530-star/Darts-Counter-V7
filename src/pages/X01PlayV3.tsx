@@ -62,8 +62,9 @@ import { loadAwenaSettings } from "../awena/AwenaSettings";
 
 import EndOfLegOverlay from "../components/EndOfLegOverlay";
 import X01FloatingStats, { X01GameTools, X01DraftDoubleTools, type X01InfoPanel } from "../components/X01FloatingStats";
+import { projectX01SharedVisits } from "../lib/x01TeamReplay";
 import { hasX01EntryGate, previewX01Darts } from "../lib/x01v3/x01LogicV3";
-import { buildFloatingStats, getDraftDoubleCandidates, buildArchivedDoubleStats, supportsX01ProEntry, isSyntheticX01Dart } from "../lib/x01FloatingStats";
+import { buildFloatingStats, getDraftDoubleCandidates, buildArchivedDoubleStats, supportsX01ProEntry, isSyntheticX01Dart, summarizeOpeningNine } from "../lib/x01FloatingStats";
 import { canQualifyOnlineX01Draft, normalizeOnlineX01Replay, isX01OnlineRecord } from "../lib/x01OnlinePro";
 import { buildArchivedX01ProMatchReport } from "../lib/x01ProMatchReport";
 import type { LegStats } from "../lib/stats";
@@ -452,30 +453,8 @@ function padManualX01VisitWithMisses(darts: UIDart[] | undefined | null): UIDart
 function getManualX01VisitPreview(dartsInput: UIDart[] | undefined | null, scoreBeforeInput: number, outModeInput: any, config?: X01ConfigV3) {
   const darts = normalizeManualX01VisitDarts(dartsInput);
   const scoreBefore = Number(scoreBeforeInput || 0);
-  if (hasX01EntryGate(config)) {
-    const p = previewX01Darts(config, scoreBefore, outModeInput, darts.map(d => ({segment:d.v, multiplier:d.mult})));
-    return {...p, darts: darts.slice(0,p.count), terminal: p.bust || p.isFinish || darts.length >= 3};
-  }
-  const visitScore = darts.reduce((sum, d: any) => sum + dartValue(d as UIDart), 0);
-  const remaining = scoreBefore - visitScore;
-  const out = String(outModeInput || "double").toLowerCase();
-  const bust = remaining < 0 || ((out === "double" || out === "master") && remaining === 1);
-  const last = darts[darts.length - 1] as any;
-  const lastMult = Number(last?.mult || 1);
-  const lastV = Number(last?.v || 0);
-  const lastIsDouble = !!last && (lastMult === 2 || (lastV === 25 && lastMult === 2));
-  const lastIsTriple = !!last && lastMult === 3;
-  const lastIsFinisher = out === "double" ? lastIsDouble : out === "master" ? (lastIsDouble || lastIsTriple) : true;
-  const isFinish = !bust && remaining === 0 && lastIsFinisher;
-
-  return {
-    darts,
-    visitScore,
-    remaining,
-    bust,
-    isFinish,
-    terminal: bust || isFinish || darts.length >= 3,
-  };
+  const p = previewX01Darts(config, scoreBefore, outModeInput, darts.map(d => ({segment:d.v, multiplier:d.mult})));
+  return {...p, darts: darts.slice(0,p.count), terminal: p.bust || p.isFinish || darts.length >= 3};
 }
 
 function shouldAskForMissingDarts(dartsInput: UIDart[] | undefined | null, scoreBeforeInput: number, outModeInput: any, config?: X01ConfigV3): boolean {
@@ -1094,19 +1073,11 @@ function computeBotVisit(
 
     const hit = applyScatter(ideal, mode);
 
-    darts.push(hit);
-
-    if (hasX01EntryGate(config)) {
-      const p = previewX01Darts(config, remaining, outMode, [{segment:hit.v,multiplier:hit.mult}]);
-      remaining = p.remaining;
-      if (p.bust || p.isFinish) break;
-      continue;
-    }
-    const scored = dartScore(hit);
-
-    // On ne simule pas les busts ultra précisément ici,
-    // on s'aligne juste sur un plan cohérent
-    remaining = Math.max(remaining - scored, 0);
+    const finishingTarget = remaining===50 ? 25 : remaining>=2&&remaining<=40&&remaining%2===0 ? remaining/2 : null;
+    darts.push({...hit, ...(finishingTarget!==null && !singleOut ? {x01DoubleIntent:ideal.mult===2&&ideal.v===finishingTarget}: {})} as UIDart);
+    const p = previewX01Darts(config, remaining, outMode, [{segment:hit.v,multiplier:hit.mult}]);
+    remaining = p.remaining;
+    if (p.bust || p.isFinish) break;
   }
 
   return darts;
@@ -3787,7 +3758,7 @@ const bustSoundTimeoutRef = React.useRef<number | null>(null);
   if (status !== "running" && status !== "playing") return null;
 
   // remaining après la saisie en cours (preview)
-  const remaining = entryGate ? getManualX01VisitPreview(currentThrow, currentScore, outMode, config).remaining : currentScore - sumThrow(currentThrow);
+  const remaining = getManualX01VisitPreview(currentThrow, currentScore, outMode, config).remaining;
   const dartsLeft = Math.max(0, 3 - (currentThrow?.length || 0));
 
   // aucun checkout possible si <= 1 (impossible de finir) ou plus de darts
@@ -3881,7 +3852,7 @@ function pushDart(value: number, multOverride?: 1 | 2 | 3) {
   currentThrowFromEngineRef.current = false;
 
   if (!activePlayerId) return;
-  if (currentThrow.length >= 3) return;
+  if (currentThrow.length >= 3 || (currentThrow.length > 0 && getManualX01VisitPreview(currentThrow, currentScore, outMode, config).terminal)) return;
 
   const forcedMult = multOverride ?? multiplier;
   const safeMult: 1 | 2 | 3 =
@@ -3943,14 +3914,7 @@ function pushDart(value: number, multOverride?: 1 | 2 | 3) {
   try {
     const scoreBefore = currentScore;
 
-    const visitScore = nextThrow.reduce(
-      (s, d) => s + (d.v === 25 && d.mult === 2 ? 50 : d.v * d.mult),
-      0
-    );
-
-    const remainingAfter = scoreBefore - visitScore;
-    const willBustNow = entryGate ? getManualX01VisitPreview(nextThrow, scoreBefore, outMode, config).bust :
-      remainingAfter < 0 || ((outMode === "double" || outMode === "master") && remainingAfter === 1);
+    const willBustNow = getManualX01VisitPreview(nextThrow, scoreBefore, outMode, config).bust;
 
     if (willBustNow) {
       // ✅ afficher la volée bust en rouge (liste joueurs)
@@ -3998,9 +3962,7 @@ const currentThrowVisitScore = React.useMemo(() => {
 const currentThrowIsBust = React.useMemo(() => {
   if (!activePlayerId) return false;
   if (!Array.isArray(currentThrow) || currentThrow.length <= 0) return false;
-  if (entryGate) return getManualX01VisitPreview(currentThrow, currentScore, outMode, config).bust;
-  const remainingAfter = Number(currentScore || 0) - currentThrowVisitScore;
-  return remainingAfter < 0 || ((outMode === "double" || outMode === "master") && remainingAfter === 1);
+  return getManualX01VisitPreview(currentThrow, currentScore, outMode, config).bust;
 }, [activePlayerId, currentScore, currentThrow, currentThrowVisitScore, outMode, config, entryGate]);
 
 // IMPORTANT : le BUST affiché dans la liste joueurs ne doit PAS verrouiller le tour suivant.
@@ -4038,7 +4000,7 @@ const handleDirectDart = (d: UIDart) => {
 const handleSetVisitDarts = (darts: UIDart[]) => {
   if (isBustLocked || !onlineCanScore) return;
   if (!activePlayerId) return;
-  const nextThrow = (Array.isArray(darts) ? darts : [])
+  let nextThrow = (Array.isArray(darts) ? darts : [])
     .slice(0, 3)
     .map((d: any) => {
       const rawV = Number(d?.v ?? 0);
@@ -4051,6 +4013,7 @@ const handleSetVisitDarts = (darts: UIDart[]) => {
       return { ...(d as any), v, mult } as UIDart;
     });
   if (!nextThrow.length) return;
+  nextThrow = getManualX01VisitPreview(nextThrow,currentScore,outMode,config).darts;
 
   ensureAudioUnlockedNow();
   currentThrowFromEngineRef.current = false;
@@ -4059,9 +4022,7 @@ const handleSetVisitDarts = (darts: UIDart[]) => {
 
   try {
     const scoreBefore = currentScore;
-    const visitScore = nextThrow.reduce((s, d: any) => s + (d.v === 25 && d.mult === 2 ? 50 : Number(d.v || 0) * Number(d.mult || 0)), 0);
-    const remainingAfter = scoreBefore - visitScore;
-    const willBustNow = entryGate ? getManualX01VisitPreview(nextThrow, scoreBefore, outMode, config).bust : remainingAfter < 0 || ((outMode === "double" || outMode === "master") && remainingAfter === 1);
+    const willBustNow = getManualX01VisitPreview(nextThrow, scoreBefore, outMode, config).bust;
     setLastVisitsByPlayer((m) => ({ ...m, [activePlayerId]: nextThrow }));
     setLastVisitIsBustByPlayer((m) => ({ ...m, [activePlayerId]: !!willBustNow }));
     if (!willBustNow) bustPreviewPlayedRef.current = false;
@@ -4370,21 +4331,12 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
     toSend = padManualX01VisitWithMisses(toSend);
   }
 
-  let visitScore = toSend.reduce(
-    (s, d) => s + (d.v === 25 && d.mult === 2 ? 50 : d.v * d.mult),
-    0
-  );
-  let visitWasBust =
-    visitScoreBefore - visitScore < 0 || ((outMode === "double" || outMode === "master") && visitScoreBefore - visitScore === 1);
-  let visitRemainingAfter = visitScoreBefore - visitScore;
-  let visitWasCheckout = false;
-  if (entryGate) {
-    const preview = getManualX01VisitPreview(toSend, visitScoreBefore, outMode, config);
-    toSend = preview.darts;
-    visitScore = preview.visitScore;
-    visitWasBust = preview.bust;
-    visitRemainingAfter = preview.remaining;
-  }
+  const preview = getManualX01VisitPreview(toSend, visitScoreBefore, outMode, config);
+  toSend = preview.darts;
+  const visitScore = preview.visitScore;
+  const visitWasBust = preview.bust;
+  const visitRemainingAfter = preview.remaining;
+  let visitWasCheckout = preview.isFinish;
 
   try {
     const playerName = visitPlayerName;
@@ -4571,8 +4523,9 @@ const requestValidateThrow = () => {
   // En local, on ne confirme que les fins de leg/partie : ça laisse une chance
   // de corriger une fausse victoire avec ANNULER avant que le moteur clôture la manche.
   // En online, on garde la confirmation de toute volée pour éviter l'envoi accidentel.
-  if (!effectiveOnline && !isFinish) {
-    validateThrow();
+  const needsDoubleQualification = supportsX01ProEntry(config.inMode, config.entryRulesVersion) && !isBotTurn && getDraftDoubleCandidates(preview.darts, scoreBefore, outMode, config).some(d=>!d.success && d.intent===undefined);
+  if (!effectiveOnline && !isFinish && !needsDoubleQualification) {
+    validateThrow(preview.darts);
     return;
   }
 
@@ -4581,8 +4534,8 @@ const requestValidateThrow = () => {
   setPendingOnlineVisitConfirm({
     playerId: pid,
     playerName: playerForVisit?.name || activePlayer?.name || "Joueur",
-    darts,
-    dartsLabel: buildVisitLabelForConfirm(darts),
+    darts: preview.darts,
+    dartsLabel: buildVisitLabelForConfirm(preview.darts),
     scoreBefore,
     visitScore,
     remaining,
@@ -4591,7 +4544,7 @@ const requestValidateThrow = () => {
     localFinishConfirm: !effectiveOnline && isFinish,
     isVisitScoreMode: isVisitScoreConfirm,
     title: isFinish ? "Confirmer la fin" : isVisitScoreConfirm ? "Confirmer le score" : "Confirmer la volée",
-    helper: isFinish
+    helper: needsDoubleQualification && !isFinish ? (String(lang).startsWith("fr")?"Indique les doubles visés avant de valider.":"Confirm the intended finishing doubles.") : isFinish
       ? (isVisitScoreConfirm ? "Vérifie le score de victoire avant de clôturer la leg ou la partie." : "Vérifie la volée de victoire avant de clôturer la leg ou la partie.")
       : (isVisitScoreConfirm ? "Vérifie le score saisi avant d'envoyer aux autres joueurs." : "Vérifie avant d'envoyer aux autres joueurs."),
   });
@@ -4996,7 +4949,7 @@ React.useEffect(() => {
       if (!canUseRemoteInput(detail)) return;
       let darts = normalizeExternalVisit(detail);
       if (!darts.length) return;
-      if (entryGate) {
+      {
         const fresh = getCurrentEngineState();
         const p = previewX01Darts(config, fresh?.scores?.[activePlayerId] ?? scores[activePlayerId] ?? config.startScore, outMode, darts);
         darts = darts.slice(0,p.count);
@@ -5021,7 +4974,7 @@ React.useEffect(() => {
         const playerName = activePlayer?.name || profileById?.[pid as any]?.name || "Joueur";
         const scoreBefore = getCurrentEngineState()?.scores?.[pid] ?? scores[pid] ?? config.startScore;
 
-        const entryPreview = entryGate ? previewX01Darts(config, scoreBefore, outMode, darts) : null;
+        const entryPreview = previewX01Darts(config, scoreBefore, outMode, darts);
         const visitScore = entryPreview?.visitScore ?? darts.reduce((s: number, d: any) => {
           if (d.segment === 25 && d.multiplier === 2) return s + 50;
           return s + (d.segment || 0) * (d.multiplier || 1);
@@ -5030,7 +4983,7 @@ React.useEffect(() => {
         const isBustNow = entryPreview?.bust ?? (
           scoreBefore - visitScore < 0 || ((outMode === "double" || outMode === "master") && scoreBefore - visitScore === 1));
 
-        const remainingAfter = scoreBefore - visitScore;
+        const remainingAfter = entryPreview.remaining;
         const lastD = ui[ui.length - 1];
         const lastIsDouble = !!lastD && (lastD.mult === 2 || (lastD.v === 25 && lastD.mult === 2));
         const lastIsTriple = !!lastD && lastD.mult === 3;
@@ -5613,6 +5566,7 @@ React.useEffect(() => {
         liveStatsByPlayer,
         historyId: fallbackId,
         x01Diagnostics: x01Diagnostics(),
+        avatarByPlayer: profileById,
         darts: Array.isArray(replayDartsRef.current) ? replayDartsRef.current.slice() : [],
       });
       hasSavedMatchRef.current = true;
@@ -5628,7 +5582,7 @@ React.useEffect(() => {
     } catch {}
 
     return fallbackId;
-  }, [effectiveRuntimeConfig, state, scores, liveStatsByPlayer, x01Diagnostics]);
+  }, [effectiveRuntimeConfig, state, scores, liveStatsByPlayer, x01Diagnostics, profileById]);
 
   // =====================================================
   // Quitter / Rejouer / Résumé / Continuer
@@ -5884,6 +5838,7 @@ try {
       liveStatsByPlayer,
       historyId: historyIdRef.current,
       x01Diagnostics: x01Diagnostics(),
+      avatarByPlayer: profileById,
       darts: Array.isArray(replayDartsRef.current) ? replayDartsRef.current.slice() : [],
     });
   } catch (err) {
@@ -6005,11 +5960,12 @@ try {
       const inputs: X01DartInputV3[] = visit.map((d) => {
         if (d.v <= 0) {
           // MISS
-          return { segment: 0, multiplier: 1 };
+          return { segment: 0, multiplier: 1, x01DoubleIntent:(d as any).x01DoubleIntent };
         }
         return {
           segment: d.v === 25 ? 25 : d.v,
           multiplier: d.mult as 1 | 2 | 3,
+          x01DoubleIntent:(d as any).x01DoubleIntent,
         };
       });
 
@@ -6786,6 +6742,7 @@ try {
           <div
             style={{
               width: "min(440px, 100%)",
+              maxHeight: "calc(100dvh - 32px)", overflowY: "auto",
               borderRadius: 22,
               border: "1px solid rgba(255,207,87,.34)",
               background: "linear-gradient(180deg, rgba(25,27,34,.98), rgba(7,8,12,.98))",
@@ -6808,6 +6765,23 @@ try {
                   : `${pendingOnlineVisitConfirm.visitScore} points — reste ${Math.max(0, pendingOnlineVisitConfirm.remaining)}`}
               </div>
             </div>
+            {supportsX01ProEntry(config.inMode, config.entryRulesVersion) && !isBotTurn && (() => {
+              const pending = pendingOnlineVisitConfirm;
+              const candidates = getDraftDoubleCandidates(pending.darts, pending.scoreBefore, outMode, config).filter(d=>!d.success);
+              if (!candidates.length) return null;
+              const fr = String(lang).toLowerCase().startsWith("fr");
+              return <div style={{display:"grid",gap:6,marginBottom:12}}>
+                <strong>{fr?"Tentatives au double":"Double attempts"}</strong>
+                {candidates.map(d=><div key={d.index} style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+                  <span style={{flex:1}}>#{d.index+1} · {d.target===25?"BULL50":`D${d.target}`}</span>
+                  {([true,false,undefined] as const).map((intent,i)=><button type="button" key={i} aria-pressed={d.intent===intent}
+                    style={{padding:"7px 10px",borderRadius:9,border:"1px solid #ffffff30",color:"#fff",background:d.intent===intent?"#17616e":"#252933"}}
+                    onClick={()=>setPendingOnlineVisitConfirm((prev:any)=>prev?{...prev,darts:prev.darts.map((dart:any,j:number)=>j===d.index?{...dart,x01DoubleIntent:intent}:dart)}:prev)}
+                  >{i===0?(fr?"Visé":"Aimed"):i===1?(fr?"Non":"No"):"?"}</button>)}
+                </div>)}
+                <small>{fr?"? = intention inconnue, non comptée comme échec.":"? = unknown intent, not counted as a miss."}</small>
+              </div>;
+            })()}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               <button
                 type="button"
@@ -6939,7 +6913,7 @@ try {
         onContinueMulti={players.length >= 3 ? handleContinueMulti : undefined}
       />
 
-      {floatingPanel && <X01FloatingStats key={`${state.matchId}:${floatingPanel}`} panel={floatingPanel} liveRanking={liveRanking} config={effectiveRuntimeConfig} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} accent={quickLandscapeAccent} lang={lang} onDoubleIntent={supportsX01ProEntry(config.inMode, config.entryRulesVersion) && !effectiveOnline && state.status !== "match_end" ? (rawIndex, intent) => {
+      {floatingPanel && <X01FloatingStats key={`${state.matchId}:${floatingPanel}`} panel={floatingPanel} liveRanking={liveRanking} avatars={profileById} config={effectiveRuntimeConfig} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} accent={quickLandscapeAccent} lang={lang} onDoubleIntent={supportsX01ProEntry(config.inMode, config.entryRulesVersion) && !effectiveOnline && state.status !== "match_end" ? (rawIndex, intent) => {
         const replay = replayDartsRef.current;
         const dart = replay[rawIndex];
         if (!dart || !Number.isInteger(rawIndex) || rawIndex < 0 || isSyntheticX01Dart(dart) || (dart as any).source === "visit_score" || (dart as any).scoreInputMode === "visit_score") return;
@@ -8616,6 +8590,7 @@ type X01V3HistoryPayload = {
   /** V3 FIX: replay complet X01, indispensable à la reprise et aux stats détaillées. */
   darts?: any[];
   x01Diagnostics?: any;
+  avatarByPlayer?: Record<string,{avatarDataUrl:string|null}>;
 };
 
 /* -------------------------------------------------------------
@@ -9138,15 +9113,8 @@ function buildReplayVisitsForX01History(
   entryConfig?: X01ConfigV3,
   entryState?: X01MatchStateV3
 ) {
-  if (entryConfig && entryState && hasX01EntryGate(entryConfig)) {
-    const model = buildFloatingStats(entryConfig, entryState, Array.isArray(allDarts) ? allDarts : [], parseReplayDartParts);
-    return model.legs.flatMap((leg, legIndex) => leg.visits.map(v => ({
-      idx:v.id, legNo:legIndex+1, legIndex:legIndex+1, matchLegNo:legIndex+1, setNo:leg.set, setIndex:leg.set, legInSet:leg.leg,
-      playerId:v.playerId, pid:v.playerId, scoreBefore:v.before, before:v.before, scoreAfter:v.after, after:v.after,
-      bust:v.bust, isBust:v.bust, finish:v.finish, isFinish:v.finish, score:v.score,
-      scoreInputMode:v.scoreOnly ? "visit_score" : undefined, visitScoreInput:v.enteredScore,
-      darts:v.darts.map((d,i) => ({...allDarts[v.rawIndices?.[i] ?? -1], v:d.segment, segment:d.segment, value:d.segment, mult:d.multiplier, multiplier:d.multiplier, label:buildReplayDartLabel(d.segment,d.multiplier), creditedPoints:v.creditedPoints?.[i]}))
-    })));
+  if (entryConfig && entryState && (entryConfig.gameMode === "teams" || hasX01EntryGate(entryConfig))) {
+    return projectX01SharedVisits(entryConfig, entryState, Array.isArray(allDarts) ? allDarts : [], parseReplayDartParts).visits;
   }
   const arr = Array.isArray(allDarts) ? allDarts : [];
   const order = (Array.isArray(playerOrder) ? playerOrder : []).map(String).filter(Boolean);
@@ -9563,6 +9531,7 @@ function deriveX01MetricsFromReplayVisits(visits: any[], playerOrder: string[] =
     const isBustVisit = !!(v?.bust || v?.isBust);
     for (let dartIdx = 0; dartIdx < darts.length; dartIdx += 1) {
       const d = darts[dartIdx];
+      if (isSyntheticX01Dart(d) || v.scoreInputMode === "visit_score") continue;
       const parsed = parseReplayDartParts(d);
       const seg = parsed.segment;
       const mult = parsed.multiplier;
@@ -9725,8 +9694,9 @@ function buildFinalStateForX01HistorySave(args: {
     scores: finalScores,
     finalScores,
     remainingScores: finalScores,
-    legsWon: state?.timerResult ? {...state.legsWon} : Object.fromEntries((config?.players || []).map((p: any) => [String(p?.id || ""), String(p?.id || "") === String(winnerId || "") ? 1 : 0]).filter(([id]: any) => !!id)),
-    setsWon: state?.timerResult ? {...state.setsWon} : Object.fromEntries((config?.players || []).map((p: any) => [String(p?.id || ""), String(p?.id || "") === String(winnerId || "") ? 1 : 0]).filter(([id]: any) => !!id)),
+    legsWon: state?.timerResult || config?.gameMode === "teams" ? {...state.legsWon} : Object.fromEntries((config?.players || []).map((p: any) => [String(p?.id || ""), String(p?.id || "") === String(winnerId || "") ? 1 : 0]).filter(([id]: any) => !!id)),
+    setsWon: state?.timerResult || config?.gameMode === "teams" ? {...state.setsWon} : Object.fromEntries((config?.players || []).map((p: any) => [String(p?.id || ""), String(p?.id || "") === String(winnerId || "") ? 1 : 0]).filter(([id]: any) => !!id)),
+    ...(config?.gameMode === "teams" ? {teamLegsWon:state.teamLegsWon,teamSetsWon:state.teamSetsWon}:{}),
     ...(state?.timerResult?{timerResult:state.timerResult,timerEvent:state.timerEvent,teamLegsWon:state.teamLegsWon,teamSetsWon:state.teamSetsWon}:{}),
     status: "match_end",
     finishOrder,
@@ -9748,6 +9718,7 @@ function buildFinalStateForX01HistorySave(args: {
   };
 }
 
+const committedTeamQuickStats = new Set<string>();
 function saveX01V3MatchToHistory({
   config,
   state,
@@ -9756,6 +9727,7 @@ function saveX01V3MatchToHistory({
   historyId,
   darts: replayDarts,
   x01Diagnostics,
+  avatarByPlayer,
 }: X01V3HistoryPayload) {
   const players = Array.isArray((config as any)?.players) ? (config as any).players : [];
   const isOnlineMatch = isX01OnlineRecord(config);
@@ -9767,6 +9739,7 @@ function saveX01V3MatchToHistory({
     config.startScore ?? 501,
     (config as any).outMode ?? (config as any).checkoutMode ?? (config as any).doubleOutMode ?? "double", config, state
   );
+  const openingModel = config.gameMode==="teams" ? buildFloatingStats(config,state,replayDarts||[],parseReplayDartParts) : null;
   const replayMetricsByPlayer = deriveX01MetricsFromReplayVisits(replayVisits, playerOrderForReplay, (config as any).outMode ?? (config as any).checkoutMode ?? (config as any).doubleOutMode ?? "double");
   const replayLegs = buildX01LegsFromReplayVisits(replayVisits, players as any[], {
     startScore: config.startScore ?? 501,
@@ -9826,7 +9799,7 @@ function saveX01V3MatchToHistory({
     if (Number.isFinite(after)) finalRemainingFromReplay[pid] = Math.max(0, after);
   }
 
-  if(state?.timerResult) Object.assign(finalRemainingFromReplay,state.scores);
+  if(state?.timerResult || x01HasTeamsForHistory) Object.assign(finalRemainingFromReplay,state.scores);
 
   const matchId =
     historyId ||
@@ -9925,6 +9898,7 @@ function saveX01V3MatchToHistory({
       : mergeDetailedStats(liveDetail, replayDetail);
     detailedByPlayer[pid] = {
       ...detail,
+      ...(openingModel && !openingModel.incomplete ? {first9Avg:summarizeOpeningNine(openingModel.legs,v=>v.playerId===pid).avg}:{}),
       remaining: scoreNow,
       finalScore: scoreNow,
       scoreRemaining: scoreNow,
@@ -10102,6 +10076,7 @@ function saveX01V3MatchToHistory({
   }
 
   if(timedResult) winnerId=timedResult.winnerPlayerId;
+  if (x01HasTeamsForHistory && !timedResult) winnerId = replayVisits.filter(v=>v.finish).at(-1)?.playerId ?? winnerId;
   const engineGame = engineSummary.game || {};
 
   const winnerName =
@@ -10283,11 +10258,12 @@ function saveX01V3MatchToHistory({
   }
 
   const teamsForHistory = Array.isArray((config as any)?.teams) ? ((config as any).teams as any[]) : [];
-  const isTeamsHistoryMode = teamsForHistory.length >= 2;
+  const isTeamsHistoryMode = config.gameMode === "teams" && teamsForHistory.length >= 2;
   const teamSummaries = isTeamsHistoryMode
     ? teamsForHistory.map((team: any) => {
-        const ids: string[] = Array.isArray(team?.players) ? team.players.map(String) : [];
-        const legScore = Number((state as any)?.teamLegsWon?.[String(team?.id || team?.name || "")] ?? 0) || 0;
+        const ids: string[] = (team?.players || team?.playerIds || []).map(String);
+        const replayWins = replayLegs.filter(l=>ids.includes(String(l.winnerId))).length;
+        const legScore = timedResult ? Number(state?.teamLegsWon?.[String(team.id)] ?? 0) : replayWins;
         const setScore = Number((state as any)?.teamSetsWon?.[String(team?.id || team?.name || "")] ?? 0) || 0;
         const score = setScore > 0 ? setScore : legScore;
         const points = ids.reduce((sum: number, pid: string) => sum + Number(legacyPoints?.[pid] || 0), 0);
@@ -10310,9 +10286,20 @@ function saveX01V3MatchToHistory({
         };
       })
     : [];
+  if (isTeamsHistoryMode) {
+    const playedLegs = replayLegs.filter(l=>l.winnerId).length;
+    const playedSets = teamSummaries.reduce((n:number,t:any)=>n+t.setsWon,0);
+    for(const team of teamSummaries) for(const pid of team.playerIds) {
+      legsByPlayer[pid]=team.legsWon;
+      setsByPlayer[pid]=team.setsWon;
+      legsPlayedByPlayer[pid]=playedLegs;
+      setsPlayedByPlayer[pid]=playedSets;
+      Object.assign(detailedByPlayer[pid],{legsWonTotal:team.legsWon,setsWonTotal:team.setsWon,legsPlayedTotal:playedLegs,setsPlayedTotal:playedSets});
+    }
+  }
   const maxTeamScore = teamSummaries.length ? Math.max(0, ...teamSummaries.map((t: any) => Number(t.score) || 0)) : 0;
   for (const t of teamSummaries as any[]) {
-    if (!timedResult && !t.isWinner && maxTeamScore > 0 && Number(t.score || 0) === maxTeamScore) t.isWinner = true;
+    if (!timedResult && !winnerId && maxTeamScore > 0 && Number(t.score || 0) === maxTeamScore && teamSummaries.filter((x:any)=>Number(x.score)===maxTeamScore).length===1) t.isWinner = true;
   }
   const winningTeamSummary = teamSummaries.find((t: any) => !!t.isWinner) || null;
   const teamWinnerName = winningTeamSummary?.name || null;
@@ -10526,7 +10513,7 @@ function saveX01V3MatchToHistory({
   try {
     // PARTIE RAPIDE : les stats existent dans la partie mais ne sont rattachées
     // à aucun profil avant l'association + transfert explicites dans Historique.
-    if (!((config as any)?.quickParty === true || String((config as any)?.partyMode || "") === "quick")) StatsBridge
+    if (!isTeamsHistoryMode && !((config as any)?.quickParty === true || String((config as any)?.partyMode || "") === "quick")) StatsBridge
       .commitLegAndAccumulate({ perPlayer }, legacy)
       .catch((err) => {
         console.warn(
@@ -10551,7 +10538,10 @@ function saveX01V3MatchToHistory({
     profileId: p.profileId ?? null,
     isBot: !!p.isBot,
     botLevel: p.botLevel ?? null,
-    avatarDataUrl: p.avatarDataUrl ?? null,
+    avatarDataUrl: p.avatarDataUrl ?? (avatarByPlayer?.[p.id]?.avatarDataUrl?.length && avatarByPlayer[p.id].avatarDataUrl!.length <= 120000 ? avatarByPlayer[p.id].avatarDataUrl : null),
+    avatarUrl: p.avatarUrl ?? null,
+    avatarAssetId: p.avatarAssetId ?? null,
+    avatarThumbAssetId: p.avatarThumbAssetId ?? null,
   
     // ✅ IMPORTANT : set de fléchettes associé
     dartSetId: p.dartSetId ?? null, // ex: "myset-123"
@@ -10715,6 +10705,10 @@ function saveX01V3MatchToHistory({
       temporaryPlayerId: (p as any).temporaryPlayerId ?? ((config as any)?.quickParty ? p.id : null),
       isTemporary: !!(p as any).isTemporary || !!(config as any)?.quickParty,
       avatarDataUrl: p.avatarDataUrl,
+      avatarUrl: p.avatarUrl,
+      avatarAssetId: p.avatarAssetId,
+      avatarThumbAssetId: p.avatarThumbAssetId,
+      isBot: p.isBot,
       dartSetId: p.dartSetId ?? null,
       dartPresetId: p.dartPresetId ?? null,
     })),
@@ -10766,6 +10760,7 @@ function saveX01V3MatchToHistory({
     const quickLegacy: any = {
       order: (players as any[]).map((p) => p.id as string),
       winnerId,
+      ...(isTeamsHistoryMode?{winnerIds:winningTeamSummary?.playerIds||[]}:{}),
 
       remaining: legacyRemaining,
       darts: legacyDarts,
@@ -10797,7 +10792,10 @@ function saveX01V3MatchToHistory({
 
     // 🔥 met à jour dc-quick-stats (games, darts, avg3, bestVisit, bestCheckout, wins)
     if (!((config as any)?.quickParty === true || String((config as any)?.partyMode || "") === "quick")) {
-      StatsBridge.commitLegAndAccumulate?.(null, quickLegacy);
+      if(!isTeamsHistoryMode || !committedTeamQuickStats.has(matchId)) {
+        if(isTeamsHistoryMode) committedTeamQuickStats.add(matchId);
+        StatsBridge.commitLegAndAccumulate?.(null, quickLegacy);
+      }
     }
 
     // 2) Projection canonique X01 légère : source unique des écrans Stats/Home/Profils.

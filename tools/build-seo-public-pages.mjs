@@ -513,4 +513,4 @@ async function main() {
   console.log(`SEO pages generated: ${Object.keys(locale).length} languages, ${catalog.sports.length} sports, ${Object.keys(dartsGuides).length} Darts guides + ${DARTS_LANGS.length} discovery hubs.`);
 }
 
-main().catch((error)=>{console.error(error);process.exit(1);});
+main().then(()=>import("./build-public-website-p9.mjs")).catch((error)=>{console.error(error);process.exit(1);});

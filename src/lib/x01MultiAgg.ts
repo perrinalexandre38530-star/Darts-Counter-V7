@@ -1,3 +1,5 @@
+import { recoverSharedTeamVisits } from "./x01TeamReplay";
+import { summarizeFloatingVisits } from "./x01FloatingStats";
 // ============================================================
 // x01MultiAgg.ts — Agrégation complète X01 Multi
 // Source fiable : historique X01 + replay de fléchettes/volées
@@ -444,7 +446,10 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
     const matchedIds = Array.from(new Set([...x01PlayerIds(matched), ...acceptedIds].filter(Boolean)));
     const canonicalMatchedId = String(matched.id || matched.playerId || matched.profileId || matchedIds[0] || "");
     const order = players.map((p: any) => String(p?.id || p?.playerId || p?.profileId || "")).filter(Boolean);
-    const visits = extractVisits(rec, canonicalMatchedId, order);
+    const repaired = recoverSharedTeamVisits(rec);
+    const teamVisits = repaired?.model.legs.flatMap(l=>l.visits).filter(v=>v.playerId===canonicalMatchedId);
+    const verifiedTeam = repaired && teamVisits?.length ? summarizeFloatingVisits(teamVisits,repaired.config.outMode) : undefined;
+    const visits = verifiedTeam && teamVisits ? teamVisits.map(v=>({bust:v.bust,finish:v.finish,score:v.score,segments:v.darts.map((d,i)=>({value:d.segment,mult:d.multiplier,unknown:v.scoreOnly||v.syntheticDartIndices?.includes(i)}))})) : extractVisits(rec, canonicalMatchedId, order);
 
     out.sessions++;
     let darts = 0;
@@ -472,6 +477,7 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
       }
       for (const s of v.segments) {
         flatScores.push(v.bust ? 0 : dartScore(s));
+        if (verifiedTeam && (s as any).unknown) continue;
         if (s.value === 25 && s.mult === 1) out.hitsBull++;
         else if (s.value === 25 && s.mult === 2) out.hitsDBull++;
         else if (s.value === 0 || s.mult === 0) out.miss++;
@@ -484,8 +490,8 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
       }
     }
 
-    if (flatScores.length >= 9) {
-      const first9 = flatScores.slice(0, 9).reduce((a, b) => a + (Number(b) || 0), 0);
+    const openingScores = repaired ? repaired.model.legs.map(l => { const playerVisits = l.visits.filter(v => v.playerId === canonicalMatchedId); const opening = playerVisits.flatMap(v => v.darts.map((d,i) => v.bust ? 0 : (v.creditedPoints?.[i] ?? dartScore({value:d.segment,mult:d.multiplier})))); return opening.length >= 9 ? opening.slice(0,9).reduce((a,b)=>a+b,0) : null; }).filter((v): v is number => v !== null) : flatScores.length >= 9 ? [flatScores.slice(0,9).reduce((a,b)=>a+(Number(b)||0),0)] : [];
+    for (const first9 of openingScores) {
       out.best9Score = Math.max(out.best9Score, first9);
       if (first9 >= 100) out.first9_100 += 1;
       if (first9 >= 120) out.first9_120 += 1;
@@ -508,10 +514,12 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
     const rankHit = x01FindPlayerRow(summary, matchedIds, matched?.name ?? playerName);
     const legsFromSummary = pickMapValue(summary?.legsWonByPlayer, summary?.legsWinByPlayer, summary?.legsByPlayer, summary?.legsWon, summary?.legsScore, payload?.summary?.legsWonByPlayer) || x01ReadNum(rankHit?.legsWon, rankHit?.lw);
     const setsFromSummary = pickMapValue(summary?.setsWonByPlayer, summary?.setsWinByPlayer, summary?.setsByPlayer, summary?.setsWon, summary?.setsScore, payload?.summary?.setsWonByPlayer) || x01ReadNum(rankHit?.setsWon, rankHit?.sw);
-    out.legsWin += legsFromSummary;
-    out.setsWin += setsFromSummary;
+    const side=repaired?.model.sides.find(s=>s.members.includes(canonicalMatchedId));
+    const teamWonLegs=side?repaired!.model.legs.filter(l=>l.visits.some(v=>v.finish&&v.sideId===side.id)).length:undefined;
+    out.legsWin += teamWonLegs??legsFromSummary;
+    out.setsWin += side?Number(repaired?.state.teamSetsWon?.[side.id.slice(5)]??setsFromSummary):setsFromSummary;
     const winnerId = String(anyRec?.winnerId ?? summary?.winnerId ?? payload?.winnerId ?? payload?.summary?.winnerId ?? "");
-    if (legsFromSummary <= 0 && matchedIds.some((id) => x01IdMatches(winnerId, id))) out.legsWin += 1;
+    if (!verifiedTeam && legsFromSummary <= 0 && matchedIds.some((id) => x01IdMatches(winnerId, id))) out.legsWin += 1;
 
     const detailed = x01FindMapValue(summary?.detailedByPlayer, matchedIds) || x01FindMapValue(summary?.detailedbyplayer, matchedIds) || null;
     const perPlayerArr = Array.isArray(summary?.perPlayer) ? summary.perPlayer : [];
@@ -534,10 +542,11 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
       const attemptsFromStats = x01ReadNum(statSource?.checkoutAttempts, statSource?.checkoutattempts, statSource?.co, statSource?.checkouts, liveStatsHit?.checkoutAttempts, liveStatsHit?.checkoutattempts);
       const hitsFromStats = x01ReadNum(statSource?.checkoutHits, statSource?.checkoutSuccess, statSource?.checkoutsuccess, statSource?.coHits, statSource?.cohits, liveStatsHit?.checkoutHits, liveStatsHit?.checkouthits, liveStatsHit?.coHits);
       const dartsCoFromStats = x01ReadNum(statSource?.dartsCo, statSource?.dartsCheckout, statSource?.checkoutDarts, statSource?.checkoutdarts, liveStatsHit?.dartsCo, liveStatsHit?.dartsCheckout, liveStatsHit?.checkoutDarts, liveStatsHit?.checkoutdarts);
-      out.checkoutAttempts += attemptsFromStats || (bestCO > 0 ? 1 : 0);
-      out.checkoutHits += hitsFromStats || (bestCO > 0 ? 1 : 0);
-      out.dartsCo += dartsCoFromStats || (bestCO > 0 ? Math.max(1, visits.find((v:any)=>v.finish)?.segments?.length || 1) : 0);
-      const metrics = x01ResolveScoringMetrics(statSource, {
+      out.checkoutAttempts += verifiedTeam?.opportunities ?? (attemptsFromStats || (bestCO > 0 ? 1 : 0));
+      // Finishes have already been counted by the visit loop.
+      if(!verifiedTeam) out.checkoutHits += hitsFromStats || (bestCO > 0 ? 1 : 0);
+      if(!verifiedTeam) out.dartsCo += dartsCoFromStats || (bestCO > 0 ? Math.max(1, visits.find((v:any)=>v.finish)?.segments?.length || 1) : 0);
+      const metrics = x01ResolveScoringMetrics(verifiedTeam?null:statSource, {
         pointsScored: scored,
         dartsThrown: darts,
         avg3: darts > 0 ? (scored / darts) * 3 : 0,
@@ -549,8 +558,8 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
       const avg3 = metrics.avg3;
       out.sumAvg3D += avg3;
       out.bestAvg3D = Math.max(out.bestAvg3D, avg3);
-      out.bestVisit = Math.max(out.bestVisit, bestVisit, x01ReadNum(statSource?.bestVisit, statSource?.bv));
-      out.bestCheckout = Math.max(out.bestCheckout, bestCO, x01ReadNum(statSource?.bestCheckout, statSource?.bc));
+      out.bestVisit = Math.max(out.bestVisit, bestVisit, verifiedTeam?0:x01ReadNum(statSource?.bestVisit, statSource?.bv));
+      out.bestCheckout = Math.max(out.bestCheckout, bestCO, verifiedTeam?0:x01ReadNum(statSource?.bestCheckout, statSource?.bc));
       out.progression.push({
         avg3D: avg3,
         ts: (rec as any).updatedAt ?? (rec as any).createdAt ?? Date.now(),

@@ -823,7 +823,7 @@ function ActiveProfileCard({
           />
 
           {slide && (
-            <div key={slide.id} style={{ position: "relative", display: "flex", flexDirection: "column", gap: 8 }}>
+            <div key={slide.id} className="mss-home-footer-body" style={{ position: "relative", display: "flex", flexDirection: "column", gap: 8 }}>
               <div style={{ display: "flex", justifyContent: "center", alignItems: "center", marginBottom: 4 }}>
                 <div
                   style={{

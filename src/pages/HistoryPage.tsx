@@ -1,3 +1,4 @@
+import { recoverSharedTeamVisits } from "../lib/x01TeamReplay";
 import {isAxeRecord} from "../engine/axe/axeEngine";
 import { bowlingVariantName } from "../engine/bowling/bowlingEngine";
 import { isTenpinRecord, BOWLING_TENPIN, tenpinVariantOfRecord } from "../engine/bowling/bowlingHistory";
@@ -7307,7 +7308,7 @@ function buildX01HistoryVisits(e: any): HistoryVisitRow[] {
     players.map((p: any) => String(p?.id || p?.playerId || p?.pid || "")).filter(Boolean));
   if (!order.length) return [];
 
-  const explicitVisits: any[] =
+  const legacyExplicitVisits: any[] =
     Array.isArray(e?.payload?.__legStats?.visits) ? e.payload.__legStats.visits :
     Array.isArray(e?.__legStats?.visits) ? e.__legStats.visits :
     Array.isArray(e?.payload?.summary?.visitsHistory) ? e.payload.summary.visitsHistory :
@@ -7316,6 +7317,7 @@ function buildX01HistoryVisits(e: any): HistoryVisitRow[] {
     Array.isArray(e?.resume?.visitsHistory) ? e.resume.visitsHistory :
     Array.isArray(e?.resume?.__legStats?.visits) ? e.resume.__legStats.visits : [];
 
+  const explicitVisits = recoverSharedTeamVisits(e,legacyExplicitVisits)?.visits ?? legacyExplicitVisits;
   if (explicitVisits.length) {
     return explicitVisits.map((v: any, idx: number) => ({
       idx: idx + 1,

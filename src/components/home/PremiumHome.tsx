@@ -9,6 +9,7 @@ import "./premiumHome.css";
 import ArcadeTicker from "./ArcadeTicker";
 import { HomeNavigation, HomeInfoAction } from "./HomeInfoAction";
 import HomeModesTicker from "./HomeModesTicker";
+import {isDesktopHomeFooter} from "./homeDesktopFooter";
 import {useCompactHome} from "./useCompactHome";
 import HomeHousePromo from "./HomeHousePromo";
 import { HOME_ROTATION_MS } from "./homeCarousel";
@@ -81,6 +82,11 @@ export default function PremiumHome({sport, go, header, topAd, bottomAd, compact
 
   const [landscape,setLandscape] = React.useState(()=>window.matchMedia("(orientation:landscape)").matches);
   React.useEffect(()=>{const m=window.matchMedia("(orientation:landscape)"); const update=()=>setLandscape(m.matches);update();m.addEventListener("change",update);return()=>m.removeEventListener("change",update);},[]);
+  const desktopFooter = isDesktopHomeFooter({
+    landscape, compact, userAgent:navigator.userAgent, platform:navigator.platform,
+    touchPoints:navigator.maxTouchPoints || 0, device:document.documentElement.dataset.mscDevice || "",
+    finePointer:window.matchMedia("(pointer:fine)").matches,
+  });
   const hasClass = (node: React.ReactNode, pattern: RegExp): boolean => React.isValidElement<{className?: string; children?: React.ReactNode}>(node) && (pattern.test(node.props.className || "") || React.Children.toArray(node.props.children).some(child => hasClass(child, pattern)));
   const hasTicker = (node: React.ReactNode): boolean => React.isValidElement<{children?: React.ReactNode}>(node) && (node.type === ArcadeTicker || React.Children.toArray(node.props.children).some(hasTicker));
   const profileIndex = slides.findIndex(node => hasClass(node, /msc-home-profile-slot|running-home-profile-card|esports-hero-card|mss-fit-home-panel/));
@@ -136,7 +142,7 @@ export default function PremiumHome({sport, go, header, topAd, bottomAd, compact
       <div className="mss-premium-dots">{Array.from({length:count},(_,i)=><button type="button" key={i} aria-label={`${i+1} / ${count}`} aria-current={i===current?"true":undefined} onClick={()=>select(i)}><span/></button>)}</div>
       <button type="button" onClick={()=>select(active+1)} aria-label={tr("Suivant","Next","Siguiente")}>›</button>
     </div>;
-  if(!compact) return <HomeNavigation.Provider value={{sport,go}}><div className={`mss-premium-home${landscape?" mss-home-p4-landscape":""}`} style={{"--home-accent":theme.primary || "#F6C256"} as React.CSSProperties}>
+  if(!compact) return <HomeNavigation.Provider value={{sport,go,desktopFooter}}><div className={`mss-premium-home${landscape?" mss-home-p4-landscape":""}${desktopFooter?" mss-home-p13-pc":""}`} style={{"--home-accent":theme.primary || "#F6C256"} as React.CSSProperties}>
     <div className="mss-premium-welcome">{header}</div>
     <div className="mss-premium-ad mss-premium-ad-top">{topAd ?? <InlineAdBanner placement="home" slotKey={`page-home-${sport}-under-header`} compact />}</div>
     {landscape && <>

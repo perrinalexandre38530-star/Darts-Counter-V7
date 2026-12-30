@@ -1,4 +1,7 @@
 // @ts-nocheck
+import { recoverSharedTeamVisits } from "./x01TeamReplay";
+import { readX01HistoryTvStats } from "./x01HistoryTvStats";
+import { isX01Finishable } from "./x01FloatingStats";
 import { History } from "./history";
 import { loadStore } from "./storage";
 import { isOnlineStatsExcluded } from "./onlineStatsExclusions";
@@ -494,7 +497,8 @@ export function sampleFromRec(rec: any, profile: any): X01PlayerSample | null {
   // alors que `players` ne contient que l'identité et l'avatar. Fusion indispensable.
   const merged: any = { ...(ranked?.row || {}), ...s };
   const h = hitsObj(merged);
-  const scores = (merged.scorePerVisit || merged.scorepervisit || merged.visitsScores || merged.visits || []).map((x: any) => num(x));
+  const rawScores = merged.scorePerVisit || merged.scorepervisit || merged.visitsScores || merged.visits;
+  const scores = (Array.isArray(rawScores)?rawScores:[]).map((x:any)=>num(x));
   const thresholds = countVisitsFromScores(scores);
   const rank = ranked?.rank ?? findPlayerRank(rec, playerId, playerName);
   const won = (rank === 1) || (winnerId && idLooseMatch(winnerId, playerId)) || (winnerName && normText(winnerName) === normText(playerName));
@@ -512,6 +516,12 @@ export function sampleFromRec(rec: any, profile: any): X01PlayerSample | null {
   const coAttempts = num(merged.coAttempts, num(merged.checkoutAttempts, num(merged.checkoutattempts, num(h.coAttempts, num(h.checkoutAttempts)))));
   const coSuccess = num(merged.coSuccess, num(merged.coHits, num(merged.checkoutHits, num(merged.checkoutSuccess, num(h.coSuccess)))));
   const x01Ctx = getX01StatsContext(rec);
+  const repaired = recoverSharedTeamVisits(rec);
+  const verified = repaired ? readX01HistoryTvStats(rec,repaired.config.players.map(p=>p.id),repaired.config.teams||[],score=>isX01Finishable(score,repaired.config.outMode)).players[playerId] : undefined;
+  const core=verified?.core;
+  const actualScores=repaired?.visits.filter(v=>v.playerId===playerId).map(v=>v.score);
+  const team=repaired?.model.sides.find(side=>side.members.includes(playerId));
+  const winnerSide=repaired?.model.legs.at(-1)?.visits.find(v=>v.finish)?.sideId;
   return {
     id: String(rec?.id ?? rec?.matchId ?? rec?.payload?.id ?? `${playerId}-${rec?.createdAt ?? Date.now()}`),
     matchId: String(rec?.matchId ?? rec?.id ?? rec?.payload?.matchId ?? rec?.payload?.id ?? ""),
@@ -564,6 +574,16 @@ export function sampleFromRec(rec: any, profile: any): X01PlayerSample | null {
     x01OutMode: x01Ctx.outMode,
     matchFormat: x01Ctx.matchFormat,
     isTeam: x01Ctx.variant === "team",
+    ...(core && actualScores?.length ? {
+      darts:core.darts??darts,totalScore:core.points,avg3:core.avg3??avg3,
+      bestVisit:core.bestVisit,bestCheckout:core.bestCO,best9Score:verified.bestFirst9??0,
+      scorePerVisit:actualScores,...countVisitsFromScores(actualScores),
+      miss:core.misses??miss,singleHits:core.singles??single,doubleHits:core.doubles??dbl,tripleHits:core.triples??tri,
+      bull25:core.bulls??bull25,bull50:core.dbulls??bull50,bust:core.busts,
+      coAttempts:core.coAtt??coAttempts,coSuccess:core.coHits,legsWon:verified.wonLegs??0,
+      setsWon:verified.wonSets??num(repaired.state.teamSetsWon?.[team?.id.slice(5)]),
+      matchesWon:team?.id===winnerSide?1:0,
+    }:{}),
   };
 }
 

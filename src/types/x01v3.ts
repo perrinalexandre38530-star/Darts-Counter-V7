@@ -257,6 +257,12 @@ export interface X01VisitStateV3 {
    Un lancer de fléchette (état moteur)
 ----------------------------------------------- */
 export interface X01DartV3 {
+  x01DoubleIntent?: boolean;
+  creditedPoints?: number;
+  source?: string;
+  autoFilled?: boolean;
+  missingAsMiss?: boolean;
+  scoreInputMode?: string;
   segment: number | 25; // 1-20 ou 25 pour bull
   multiplier: 0 | 1 | 2 | 3; // 0=miss, 1=S, 2=D, 3=T
   score: number; // segment * multiplier

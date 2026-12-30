@@ -883,7 +883,7 @@ const secondaryTicker = tickerItems.length
       {/* ✅ Détails ticker — WRAP dans sectionWrap pour aligner les extérieurs */}
       {currentTicker && (
         <div className="msc-sport-home-right-card" style={{ ...sectionWrap, marginTop: 10, marginBottom: 10 }}><HomeCompactVariant compact={<CompactHomeCard id={currentTicker.id} title={leftTitle} text={leftText} rows={[{label:t("petanque.home.kpi.ends","Mènes"),value:String(kpis.ends)},{label:t("petanque.home.kpi.score","Score"),value:`${kpis.scoreA}—${kpis.scoreB}`}]} image={statsBackgroundImage}/>}>
-          <div
+          <div className="mss-home-footer-stack"
             style={{
               width: "100%",
               borderRadius: 22,
@@ -893,9 +893,9 @@ const secondaryTicker = tickerItems.length
               background: "radial-gradient(circle at top, rgba(255,255,255,0.06), rgba(3,4,10,1))",
             }}
           >
-            <div style={{ display: "flex", gap: 8 }}>
+            <div className="mss-home-footer-row" style={{ display: "flex", gap: 8 }}>
               {/* gauche */}
-              <div
+              <div className="mss-home-footer-shell"
                 style={{
                   flex: 1,
                   borderRadius: 18,
@@ -917,7 +917,7 @@ const secondaryTicker = tickerItems.length
                     pointerEvents: "none",
                   }}
                 />
-                <div
+                <div className="mss-home-footer-body"
                   style={{
                     position: "relative",
                     padding: "10px 10px 10px",
@@ -968,7 +968,7 @@ const secondaryTicker = tickerItems.length
               </div>
 
               {/* droite */}
-              <div
+              <div className="mss-home-footer-shell"
                 style={{
                   flex: 1,
                   borderRadius: 18,
@@ -990,7 +990,7 @@ const secondaryTicker = tickerItems.length
                     pointerEvents: "none",
                   }}
                 />
-                <div
+                <div className="mss-home-footer-body"
                   style={{
                     position: "relative",
                     padding: "10px 10px 10px",

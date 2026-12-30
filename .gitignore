@@ -1,70 +1,20 @@
-# Logs
-logs
+
+# MSS - Protection Git
+node_modules/
+dist/
+.gradle/
+**/build/
+.mss-content-packs-build/
+.mss-samsung-package-stage/
+.vscode/
+var/
+*.wgt
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-node_modules
-dist
-dist-ssr
-*.local
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-# Environment / secrets
 .env
 .env.*
 !.env.example
-!env.example
-
-# Android — artefacts générés et releases locales
-*.aab
-*.apk
-releases/
-android/app/build/
-android/.gradle/
-android/local.properties
-
-# Android — secrets de signature (ne jamais pousser)
-android/key.properties
-android/upload-keystore.jks
-*.jks
-*.keystore
-
-# FIT PERF AWENA batch working files (generated locally)
-var/fit-awena/
-
-# Theme texture recovery cache (restored from Git history, never commit)
-.mss-theme-restore/
-
-# Temporary Cloudflare content-pack publish build (never commit)
-.mss-content-packs-build/
-
-# Samsung TV / Tizen generated build outputs
-MULTISPORTSSCORINGTV/assets/
-MULTISPORTSSCORINGTV/Debug/
-MULTISPORTSSCORINGTV/Release/
-MULTISPORTSSCORINGTV/.tizen-rds
-MULTISPORTSSCORINGTV/index.html
-
-# Archives lourdes conservées hors dépôt Git
-MSS_RECOVERY/*.tar
-avatars/*.rar
-# Packages Samsung Tizen fabriqués localement : non versionnés
-*.wgt
-
-# Rapports locaux Android
-/android-local-media-report.json
-/mss_darts_test.xml

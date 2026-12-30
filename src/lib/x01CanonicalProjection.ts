@@ -124,7 +124,7 @@ export function listCanonicalX01Sessions(profileId?: string | null, profileName?
           bestVisit: part.bestVisit ?? 0, bestCheckout: part.bestCheckout ?? 0,
           hitsS: part.hitsS ?? 0, hitsD: part.hitsD ?? 0, hitsT: part.hitsT ?? 0,
           miss: part.misses ?? 0, bull25: part.bull25 ?? 0, bull50: part.bull50 ?? 0,
-          bust: 0, coAttempts: 0, coSuccess: (part.bestCheckout ?? 0) > 0 ? 1 : 0,
+          bust: part.busts ?? 0, coAttempts: part.checkoutAttempts ?? 0, coSuccess: part.checkoutHits ?? ((part.bestCheckout ?? 0) > 0 ? 1 : 0),
           isWin: part.win === true, legsWon: part.legsWon ?? 0, setsWon: part.setsWon ?? 0,
         });
       }

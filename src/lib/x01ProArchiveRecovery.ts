@@ -1,3 +1,4 @@
+import { recoverSharedTeamVisits } from "./x01TeamReplay";
 import type { X01ConfigV3, X01MatchStateV3 } from '../types/x01v3';
 import { buildFloatingStats, buildArchivedDoubleStats, supportsX01ProEntry, isSyntheticX01Dart, type StatsDart } from './x01FloatingStats';
 import { buildX01ProMatchReport } from './x01ProMatchReport';
@@ -29,6 +30,8 @@ const dateOf=(r:any)=>[r?.finishedAt,r?.createdAt,r?.summary?.finishedAt].map(v=
  * A present but corrupt authoritative replay is never replaced by a weaker source. */
 export function recoverX01Archive(r:any):RecoveryResult {
   if(r?.kind!=='x01'||r?.status!=='finished'||r.deleted||r.tombstone)return fail('incompatible');
+  const repaired = recoverSharedTeamVisits(r);
+  if(repaired && dateOf(r)) return {reason:'ok',data:{config:repaired.config,state:repaired.state,raw:repaired.raw,model:repaired.model,source:'replay',date:dateOf(r)}};
   const p=r.payload;
   const root=p?.config||p?.state?p:r?.config||r?.state?r:r?.resume;
   const c=root?.config as X01ConfigV3|undefined, state=root?.state as X01MatchStateV3|undefined;

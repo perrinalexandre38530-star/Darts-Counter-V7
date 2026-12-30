@@ -470,11 +470,11 @@ export default function RunningHome({ store, go }: Props) {
           </div>
       <div className="mss-home-ticker-slide"><ArcadeTicker items={tickers} activeIndex={tickerIndex} intervalMs={7000} onIndexChange={setTickerIndex} onActiveIndexChange={setTickerIndex} /></div>
 
-            {currentTicker ? <div style={{ marginTop: 10, marginBottom: 12, borderRadius: 22, border: `1px solid ${(theme as any).borderSoft ?? "rgba(255,255,255,0.12)"}`, boxShadow: "0 18px 40px rgba(0,0,0,0.85)", padding: 8, background: "radial-gradient(circle at top, rgba(255,255,255,0.06), rgba(3,4,10,1))" }}>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <div style={{ flex: 1, minWidth: 0, borderRadius: 18, overflow: "hidden", position: "relative", minHeight: 112, backgroundColor: "#05060C", backgroundImage: currentTicker.backgroundImage ? `url("${currentTicker.backgroundImage}")` : undefined, backgroundSize: "cover", backgroundPosition: "center" }}>
+            {currentTicker ? <div className="mss-home-footer-stack" style={{ marginTop: 10, marginBottom: 12, borderRadius: 22, border: `1px solid ${(theme as any).borderSoft ?? "rgba(255,255,255,0.12)"}`, boxShadow: "0 18px 40px rgba(0,0,0,0.85)", padding: 8, background: "radial-gradient(circle at top, rgba(255,255,255,0.06), rgba(3,4,10,1))" }}>
+              <div className="mss-home-footer-row" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <div className="mss-home-footer-shell" style={{ flex: 1, minWidth: 0, borderRadius: 18, overflow: "hidden", position: "relative", minHeight: 112, backgroundColor: "#05060C", backgroundImage: currentTicker.backgroundImage ? `url("${currentTicker.backgroundImage}")` : undefined, backgroundSize: "cover", backgroundPosition: "center" }}>
                   <div aria-hidden style={{ position: "absolute", inset: 0, background: "linear-gradient(130deg, rgba(0,0,0,0.85), rgba(0,0,0,0.45))", pointerEvents: "none" }} />
-                  <div style={{ position: "relative", padding: "9px 10px 10px", display: "flex", flexDirection: "column", gap: 7 }}>
+                  <div className="mss-home-footer-body" style={{ position: "relative", padding: "9px 10px 10px", display: "flex", flexDirection: "column", gap: 7 }}>
                     <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: 0.8, textTransform: "uppercase", color: currentTicker.accentColor || accent }}>{currentTicker.title}</div>
                     <div style={{ fontSize: 11, lineHeight: 1.35, color: (theme as any).textSoft ?? "rgba(255,255,255,0.9)" }}>{currentTicker.text}</div>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 6 }}>

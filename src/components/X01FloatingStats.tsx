@@ -320,6 +320,7 @@ function ProgressionChart({values,label}:{values:number[];label:string}) {
 
 type Props = {
   config: X01ConfigV3;
+  avatars?: Record<string, { avatarDataUrl?: string | null }>;
   state: X01MatchStateV3;
   raw: any[];
   parse: (d: any) => StatsDart;
@@ -333,6 +334,7 @@ type Props = {
 
 export default function X01FloatingStats({
   config,
+  avatars,
   state,
   raw,
   parse,
@@ -452,7 +454,7 @@ export default function X01FloatingStats({
     setDetail(null);
   };
 
-  const playerAvatar = (player?: X01PlayerV3 | null) => player?.avatar || player?.avatarDataUrl || null;
+  const playerAvatar = (player?: X01PlayerV3 | null) => (player?.id ? avatars?.[player.id]?.avatarDataUrl : null) || player?.avatar || player?.avatarDataUrl || null;
   const sideAvatar = (sideId: string) => {
     const side = sides.find((s) => s.id === sideId);
     if (!side?.members?.length) return playerAvatar(playerMap[sideId.replace(/^player:/,'')]);

@@ -136,8 +136,12 @@ export function applyVisitToLiveStatsV3(
   stats.scorePerVisit.push(visitScore);
 
   // First 9 darts average (average of first 3 visits)
-  if (stats.scorePerVisit.length >= 3 && (stats as any).first9Avg === 0) {
-    (stats as any).first9Avg = (stats.scorePerVisit[0] + stats.scorePerVisit[1] + stats.scorePerVisit[2]) / 3;
+  const openingCount = Math.min(9,stats.dartsThrown);
+  if(openingCount<9) {
+    const n=Math.min(9-openingCount,visit.darts.length);
+    const credited=wasBust?0:n===visit.darts.length?visitScore:visit.darts.slice(0,n).reduce((sum,d)=>sum+(d.creditedPoints??d.score),0);
+    (stats as any).first9Points=((stats as any).first9Points||0)+credited;
+    if(openingCount+n===9) (stats as any).first9Avg=(stats as any).first9Points/3;
   }
 
   // Tranches EXCLUSIVES : 60-99 / 100-139 / 140-179 / 180 exact.
@@ -160,9 +164,23 @@ export function applyVisitToLiveStatsV3(
     (stats as any).dartsCheckout = (stats as any).checkoutDarts;
     (stats as any).checkoutDartsTotal = (stats as any).checkoutDarts;
 
-    // doubles attempts: number of double darts thrown during checkout visits
-    const dAtt = visit.darts.reduce((acc, d) => acc + (d?.multiplier === 2 && (Number(d?.score) || 0) > 0 ? 1 : 0), 0);
-    (stats as any).doublesAttempts = ((stats as any).doublesAttempts || 0) + dAtt;
+
+  }
+
+  // Distinguish an intended finishing double from a double hit during scoring.
+  if(outMode==="double"||outMode==="master") {
+    let remaining=visit.startingScore;
+    for(const [i,d] of visit.darts.entries()) {
+      const target=remaining===50?25:remaining>=2&&remaining<=40&&remaining%2===0?remaining/2:null;
+      const success=isCheckout&&i===visit.darts.length-1&&d.multiplier===2&&d.segment===target;
+      if(target!==null&&!d.autoFilled&&!d.missingAsMiss&&d.source!=="missing_dart_miss"&&d.source!=="visit_score"&&d.scoreInputMode!=="visit_score") {
+        const intent=success?true:d.x01DoubleIntent;
+        if(intent===true)(stats as any).doublesAttempts=((stats as any).doublesAttempts||0)+1;
+        if(success)(stats as any).doublesSuccesses=((stats as any).doublesSuccesses||0)+1;
+        if(intent===undefined)(stats as any).doublesUnknown=((stats as any).doublesUnknown||0)+1;
+      }
+      remaining-=d.creditedPoints??d.score;
+    }
   }
 
   stats.totalScore += visitScore;
@@ -195,6 +213,8 @@ export function applyVisitToLiveStatsV3(
     });
     stats.dartsThrown += 1;
 
+    // The denominator retains accounting darts; synthetic impacts are not hits.
+    if (dart.autoFilled || dart.missingAsMiss || dart.source === "missing_dart_miss" || dart.source === "visit_score" || dart.scoreInputMode === "visit_score") continue;
     // MISS = score 0
     if (dart.score <= 0) {
       stats.miss += 1;
@@ -207,7 +227,7 @@ export function applyVisitToLiveStatsV3(
 
     // Gestion Bull / DBull robuste : certains flux stockent score=25/50
     // sans segment=25. On classe donc d'abord par score quand nécessaire.
-    if (seg === 25 || score === 25 || score === 50) {
+    if (seg === 25) {
       ensureSegmentBucket(stats, 25);
       if (score === 50 || mult === 2) {
         stats.hits.DBull += 1;

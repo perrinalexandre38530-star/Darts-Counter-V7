@@ -1,3 +1,5 @@
+import { recoverSharedTeamVisits } from "./x01TeamReplay";
+import { summarizeFloatingVisits } from "./x01FloatingStats";
 import { readX01Achievements, type X01AchievementCounts, type X01AchievementMap } from "./x01v3/x01Achievements";
 import { getX01StatsContext, type X01InModeKey, type X01OutModeKey, type X01StartScoreKey, type X01VariantKey } from "./x01StatsContext.ts";
 import { historicalParticipantId, resolveX01CanonicalIdentity, type X01IdentityResolverOptions, type X01ResolvedIdentity } from "./x01IdentityResolver.ts";
@@ -20,6 +22,9 @@ export type NormalizedX01Participant = X01ResolvedIdentity & {
   misses: number | null;
   bestVisit: number | null;
   bestCheckout: number | null;
+  busts?: number;
+  checkoutAttempts?: number;
+  checkoutHits?: number;
   // Données historiques détaillées récupérables sans toucher au match.
   bySegmentS: Record<string, number> | null;
   bySegmentD: Record<string, number> | null;
@@ -264,6 +269,31 @@ export function normalizeX01HistoryRecord(
   const participants = uniqueHistoricalParticipants(participantsSource(record)).map((participant) =>
     normalizeParticipant(record, participant, options,achievementMap)
   );
+  const repaired = recoverSharedTeamVisits(record);
+  if (repaired) for (const part of participants) {
+    const side = repaired.model.sides.find(s => s.members.includes(part.historicalPlayerId));
+    if (!side) continue;
+    const visits = repaired.model.legs.flatMap(l => l.visits).filter(v => v.playerId === part.historicalPlayerId);
+    const m = summarizeFloatingVisits(visits, repaired.config.outMode);
+    const segment = (i: number) => Object.fromEntries(m.segments.map((row, n) => [String(n + 1), row[i]]));
+    const lastLeg = repaired.model.legs.at(-1);
+    const winningSide = lastLeg?.visits.find(v => v.finish)?.sideId;
+    Object.assign(part, {
+      teamId: side.id.replace(/^team:/, ''), darts: m.darts, points: m.points, avg3d: m.avg,
+      hitsS: m.knownDarts === m.darts ? m.hits[1] : null,
+      hitsD: m.knownDarts === m.darts ? m.hits[2] : null,
+      hitsT: m.knownDarts === m.darts ? m.hits[3] : null,
+      bull25: m.knownDarts === m.darts ? m.hits[4] : null,
+      bull50: m.knownDarts === m.darts ? m.hits[5] : null,
+      misses: m.knownDarts === m.darts ? m.hits[0] : null,
+      bySegmentS: segment(0), bySegmentD: segment(1), bySegmentT: segment(2),
+      bestVisit: m.best, bestCheckout: m.bestFinish, busts: m.busts,
+      checkoutAttempts: m.opportunities, checkoutHits: m.finishes,
+      legsWon: repaired.model.legs.filter(l => l.visits.some(v => v.finish && v.sideId === side.id)).length,
+      setsWon: repaired.state.teamSetsWon?.[side.id.replace(/^team:/, '')] ?? null,
+      rank: null, win: winningSide ? winningSide === side.id : null,
+    });
+  }
   return {
     matchId: text(record?.matchId ?? record?.id),
     ...(record?.meta?.matchConnect?.method==='bridge-archive'&&typeof record.meta.matchConnect.bridgeReport?.archiveId==='string'?{bridgeArchiveId:record.meta.matchConnect.bridgeReport.archiveId}:{}),

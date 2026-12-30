@@ -221,6 +221,12 @@ export function applyDartToCurrentPlayerV3(
     segment: input.segment,
     multiplier: input.multiplier,
     score: scoreDartV3(input),
+    creditedPoints: creditedX01Dart(config,scoreBefore,input),
+    x01DoubleIntent: typeof input.x01DoubleIntent === "boolean" ? input.x01DoubleIntent : undefined,
+    source: (input as any).source,
+    autoFilled: (input as any).autoFilled,
+    missingAsMiss: (input as any).missingAsMiss,
+    scoreInputMode: (input as any).scoreInputMode,
   };
 
   // Nouveau score temporaire

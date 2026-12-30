@@ -1,3 +1,4 @@
+import { recoverSharedTeamVisits } from "./x01TeamReplay";
 /** Read-only TV statistics. Use recorded visits, never the synthetic scorePerVisit replay. */
 export type X01VerifiedCore = {
   visits:number; points:number; bestVisit:number; bestCO:number; highestNonCO?:number;
@@ -40,8 +41,9 @@ export function readX01RecordedVisits(rec:any):any[]{
   const p=rec?.payload||{};
   const roots=[p.summary,rec?.summary,p,rec,rec?.resume?.summary,rec?.resume].filter(Boolean);
   const legs=array(...roots.flatMap(r=>[r.legDetails,r.legSummaries,r.legs,r.__legStats?.legs]));
-  return array(...roots.flatMap(r=>[r.visitHistory,r.visitsHistory,r.__legStats?.visits,r.legacy?.visitHistory,r.legacy?.visitsHistory]),
+  const original = array(...roots.flatMap(r=>[r.visitHistory,r.visitsHistory,r.__legStats?.visits,r.legacy?.visitHistory,r.legacy?.visitsHistory]),
     legs.filter(l=>Array.isArray(l?.visits)&&l.visits.length).flatMap(l=>l.visits.map((v:any)=>({...v,matchLegNo:v.matchLegNo??l.matchLegNo??l.legNo,setNo:v.setNo??l.setNo,legInSet:v.legInSet??l.legInSet}))));
+  try { return recoverSharedTeamVisits(rec,original)?.visits ?? original; } catch { return original; }
 }
 
 export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[] = [], finishable?: (score:number)=>boolean): X01TvStats {
@@ -77,7 +79,8 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
   // State legsWon is reset at every set. Do not treat it as a match length
   // when a played-count or full leg archive is available.
   const archivedCount=legRows.length===archivedLegs.length?positive(legRows.length):undefined;
-  const strongExpected=positive(played?.[ids[0]!])??archivedCount;
+  const recovered = result.teams ? recoverSharedTeamVisits(rec,raw) : null;
+  const strongExpected=recovered?.model.legs.length??positive(played?.[ids[0]!])??archivedCount;
   const expected=strongExpected??positive(wonCount);
   result.expected=expected;
   if(!raw.length)return result;

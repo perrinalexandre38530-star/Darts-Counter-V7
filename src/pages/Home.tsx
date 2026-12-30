@@ -2808,7 +2808,7 @@ React.useEffect(() => {
             <HomeCompactVariant compact={<CompactHomeCard id={currentTicker.id} title={statsTitle} text={statsText} rows={hasDetailStats?detailRows:undefined} profileId={activeProfile?.id} image={statsBackgroundImage}/>}>
             <div style={{ display: "flex", gap: 8 }}>
               {/* --------- Card gauche : STATS du slide --------- */}
-              <div
+              <div className="mss-home-footer-shell"
                 style={{
                   flex: 1,
                   borderRadius: 18,
@@ -2834,7 +2834,7 @@ React.useEffect(() => {
                   }}
                 />
   
-                <div
+                <div className="mss-home-footer-body"
                   style={{
                     position: "relative",
                     padding: "8px 9px 9px",
@@ -2897,7 +2897,7 @@ React.useEffect(() => {
           <div className="mss-home-tip-slide">
             <HomeCompactVariant compact={<CompactHomeCard id={currentTip.id} title={currentTip.title||t("home.detail.tip.title","Astuce")} text={currentTip.text} profileId={activeProfile?.id} image={currentTipBackgroundImage}/>}>
               {/* --------- Card droite : ASTUCE / PUB / NOUVEAUTÉ (mini-carousel) --------- */}
-              <div
+              <div className="mss-home-footer-shell"
                 style={{
                   flex: 1,
                   borderRadius: 18,
@@ -2942,7 +2942,7 @@ React.useEffect(() => {
                   }}
                 />
   
-                <div
+                <div className="mss-home-footer-body"
                   style={{
                     position: "relative",
                     padding: "8px 9px 9px",

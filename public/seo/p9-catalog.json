@@ -1,0 +1,249 @@
+{
+  "version": "P9",
+  "enabled": [
+    {
+      "id": "darts",
+      "name": {
+        "fr": "Fléchettes",
+        "en": "Darts"
+      },
+      "routes": {
+        "fr": "https://multisports-scoring.pages.dev/fr/flechettes/",
+        "en": "https://multisports-scoring.pages.dev/en/darts/"
+      },
+      "webCatalog": true,
+      "androidStoreV1Allowed": true,
+      "development": false
+    },
+    {
+      "id": "babyfoot",
+      "name": {
+        "fr": "Baby-foot",
+        "en": "Foosball"
+      },
+      "routes": {
+        "fr": "https://multisports-scoring.pages.dev/fr/baby-foot/",
+        "en": "https://multisports-scoring.pages.dev/en/foosball/"
+      },
+      "webCatalog": true,
+      "androidStoreV1Allowed": true,
+      "development": false
+    },
+    {
+      "id": "petanque",
+      "name": {
+        "fr": "Pétanque",
+        "en": "Pétanque"
+      },
+      "routes": {
+        "fr": "https://multisports-scoring.pages.dev/fr/petanque/",
+        "en": "https://multisports-scoring.pages.dev/en/petanque/"
+      },
+      "webCatalog": true,
+      "androidStoreV1Allowed": true,
+      "development": false
+    },
+    {
+      "id": "pingpong",
+      "name": {
+        "fr": "Ping-pong",
+        "en": "Table tennis"
+      },
+      "routes": {
+        "fr": "https://multisports-scoring.pages.dev/fr/ping-pong/",
+        "en": "https://multisports-scoring.pages.dev/en/table-tennis/"
+      },
+      "webCatalog": true,
+      "androidStoreV1Allowed": false,
+      "development": false
+    },
+    {
+      "id": "bowling",
+      "name": {
+        "fr": "Bowling",
+        "en": "Bowling"
+      },
+      "routes": {
+        "fr": "https://multisports-scoring.pages.dev/fr/bowling/",
+        "en": "https://multisports-scoring.pages.dev/en/bowling/"
+      },
+      "webCatalog": true,
+      "androidStoreV1Allowed": false,
+      "development": false
+    },
+    {
+      "id": "axethrowing",
+      "name": {
+        "fr": "Lancer de hache",
+        "en": "Axe throwing"
+      },
+      "routes": {
+        "fr": "https://multisports-scoring.pages.dev/fr/lancer-de-hache/",
+        "en": "https://multisports-scoring.pages.dev/en/axe-throwing/"
+      },
+      "webCatalog": true,
+      "androidStoreV1Allowed": false,
+      "development": false
+    },
+    {
+      "id": "tossit",
+      "name": {
+        "fr": "TOSSIT",
+        "en": "TOSSIT"
+      },
+      "routes": {
+        "fr": "https://multisports-scoring.pages.dev/fr/tossit/",
+        "en": "https://multisports-scoring.pages.dev/en/tossit/"
+      },
+      "webCatalog": true,
+      "androidStoreV1Allowed": true,
+      "development": false
+    },
+    {
+      "id": "molkky",
+      "name": {
+        "fr": "Mölkky",
+        "en": "Mölkky"
+      },
+      "routes": {
+        "fr": "https://multisports-scoring.pages.dev/fr/molkky/",
+        "en": "https://multisports-scoring.pages.dev/en/molkky/"
+      },
+      "webCatalog": true,
+      "androidStoreV1Allowed": false,
+      "development": false
+    },
+    {
+      "id": "dicegame",
+      "name": {
+        "fr": "Jeux de dés",
+        "en": "Dice games"
+      },
+      "routes": {
+        "fr": "https://multisports-scoring.pages.dev/fr/dice-game/",
+        "en": "https://multisports-scoring.pages.dev/en/dice-game/"
+      },
+      "webCatalog": true,
+      "androidStoreV1Allowed": false,
+      "development": false
+    },
+    {
+      "id": "foot",
+      "name": {
+        "fr": "Football",
+        "en": "Football"
+      },
+      "routes": {
+        "fr": "https://multisports-scoring.pages.dev/fr/football/",
+        "en": "https://multisports-scoring.pages.dev/en/football/"
+      },
+      "webCatalog": true,
+      "androidStoreV1Allowed": false,
+      "development": false
+    },
+    {
+      "id": "fit",
+      "name": {
+        "fr": "FIT PERF",
+        "en": "FIT PERF"
+      },
+      "routes": {
+        "fr": "https://multisports-scoring.pages.dev/fr/fit-perf/",
+        "en": "https://multisports-scoring.pages.dev/en/fit-perf/"
+      },
+      "webCatalog": true,
+      "androidStoreV1Allowed": true,
+      "development": false
+    },
+    {
+      "id": "running",
+      "name": {
+        "fr": "RUNNING PERF",
+        "en": "RUNNING PERF"
+      },
+      "routes": {
+        "fr": "https://multisports-scoring.pages.dev/fr/running/",
+        "en": "https://multisports-scoring.pages.dev/en/running/"
+      },
+      "webCatalog": true,
+      "androidStoreV1Allowed": true,
+      "development": false
+    },
+    {
+      "id": "esports",
+      "name": {
+        "fr": "E-sports",
+        "en": "E-sports"
+      },
+      "routes": {
+        "fr": "https://multisports-scoring.pages.dev/fr/esports/",
+        "en": "https://multisports-scoring.pages.dev/en/esports/"
+      },
+      "webCatalog": true,
+      "androidStoreV1Allowed": false,
+      "development": true
+    }
+  ],
+  "disabled": [
+    {
+      "id": "archery",
+      "label": "TIR À L'ARC",
+      "enabled": false
+    },
+    {
+      "id": "badminton",
+      "label": "BADMINTON",
+      "enabled": false
+    },
+    {
+      "id": "basket",
+      "label": "BASKET",
+      "enabled": false
+    },
+    {
+      "id": "billard",
+      "label": "BILLARD",
+      "enabled": false
+    },
+    {
+      "id": "chess",
+      "label": "ÉCHECS",
+      "enabled": false
+    },
+    {
+      "id": "cornhole",
+      "label": "CORNHOLE",
+      "enabled": false
+    },
+    {
+      "id": "frisbee",
+      "label": "FRISBEE",
+      "enabled": false
+    },
+    {
+      "id": "padel",
+      "label": "PADEL",
+      "enabled": false
+    },
+    {
+      "id": "pickleball",
+      "label": "PICKLEBALL",
+      "enabled": false
+    },
+    {
+      "id": "rugby",
+      "label": "RUGBY",
+      "enabled": false
+    },
+    {
+      "id": "tennis",
+      "label": "TENNIS",
+      "enabled": false
+    },
+    {
+      "id": "volley",
+      "label": "VOLLEY-BALL",
+      "enabled": false
+    }
+  ]
+}

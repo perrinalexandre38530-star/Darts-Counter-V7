@@ -120,7 +120,7 @@ export default function EsportsHub({ store, go, section = "overview" }: Props) {
   if(section==="overview") return <PremiumHome sport="esports" go={go}
     header={<SportHomeWelcomeHeader sport="esports" title="E-SPORTS SCORING" welcome={tr("Bienvenue","Welcome","Bienvenido")} accent={accent}/>}>
     <section
-          className="esports-hero-card"
+          className="esports-hero-card mss-home-footer-body"
           style={{ ["--es-game-accent-soft" as any]: `${selectedGame.accent}33` } as React.CSSProperties}
         >
           <div className="esports-hero-main">

@@ -2253,7 +2253,7 @@ export const StatsBridge = {
         s.bestVisit = Math.max(N(s.bestVisit, 0), N(legacy.bestVisit[pid], 0));
         s.bestCheckout = Math.max(N(s.bestCheckout, 0), N(legacy.bestCheckout[pid], 0));
 
-        if (winnerId && winnerId === pid) s.wins += 1;
+        if (Array.isArray((legacy as any).winnerIds) ? (legacy as any).winnerIds.includes(pid) : winnerId && winnerId === pid) s.wins += 1;
 
         bag[pid] = s;
       }

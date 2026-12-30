@@ -17,7 +17,7 @@ export function historyMedallionProfile(entry: any, player: any, store: any, lin
     e?.payload?.summary?.rankings, e?.payload?.state?.players, e?.decoded?.players,
     e?.decoded?.config?.players, e?.decoded?.summary?.rankings, e?.resume?.config?.players]);
   const initialIds = [...new Set([linkedId, ...playerIds].filter(Boolean) as string[])];
-  const snapshots = [player, ...pools.flatMap(arr).filter(p => idsOf(p).some(id => initialIds.includes(id)))];
+  const snapshots = [player, ...pools.flatMap(pool=>Array.isArray(pool)?pool:pool&&typeof pool==="object"?Object.values(pool):[]).filter(p => idsOf(p).some(id => initialIds.includes(id)))];
   // A detailed reload may strip profileId; recover an explicit reference from
   // the same participant in the route snapshot, never by display name.
   const snapshotProfileId = snapshots.map(p => p?.profileId || p?.profile?.id).find(Boolean);

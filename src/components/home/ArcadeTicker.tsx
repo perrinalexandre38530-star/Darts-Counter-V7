@@ -196,7 +196,7 @@ export default function ArcadeTicker({
         }}
       />
 
-      <div
+      <div className={homeNav && !current.monetizedAd ? "mss-home-footer-body" : undefined}
         style={{
           position: "relative",
           padding: "12px 12px 10px",

@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useState } from "react";
 import DartsSpecialZonesRulesVisual from "../components/DartsSpecialZonesRulesVisual";
 import "./PublicLandingPage.css";
-import logo from "../assets/LOGO.webp";
+import publicP9Fr from "./publicWebsiteP9/fr.html?raw";
+import publicP9En from "./publicWebsiteP9/en.html?raw";
 import awena from "../assets/running/home_actions/running_discipline_awena.webp";
 import darts from "../assets/games/logo-darts.webp";
 import petanque from "../assets/games/logo-petanque.webp";
@@ -13,62 +14,114 @@ import molkky from "../assets/games/logo-molkky.webp";
 import running from "../assets/games/logo-running-performance.webp";
 import fit from "../assets/games/logo-fit-performance.webp";
 import esports from "../assets/games/logo-esports.webp";
-import chess from "../assets/games/logo-chess.webp";
-import billard from "../assets/games/logo-billard.webp";
-import archery from "../assets/games/logo-archery.webp";
-import tennis from "../assets/games/logo-tennis.webp";
 import dice from "../assets/games/logo-dicegame.webp";
-import frisbee from "../assets/games/logo-frisbee.webp";
-import pickleball from "../assets/games/logo-pickleball.webp";
-import volley from "../assets/games/logo-volley.webp";
-import cornhole from "../assets/games/logo-cornhole.webp";
-import basket from "../assets/games/logo-basket.webp";
 import football from "../assets/games/logo-foot.webp";
-import rugby from "../assets/games/logo-rugby.webp";
-import badminton from "../assets/games/logo-badminton.webp";
-import padel from "../assets/games/logo-padel.webp";
-import kael from "../assets/avatars/firefighter-bots/kael.webp";
-import zeno from "../assets/avatars/killer-bots/zeno.webp";
 import gegeDeglingue from "../assets/avatars/crados-bots/deglingos_gege_deglingue.webp";
-import eliaz from "../assets/avatars/attrape-moi/eliaz.png";
 import greenMachine from "../assets/avatars/bots-pro/green-machine.png";
-import lucky from "../assets/avatars/loterie-bots/lucky.webp";
-import screenSports from "../assets/public-landing/screen-sports.webp";
-import screenX01 from "../assets/public-landing/screen-x01.webp";
-import screenStats from "../assets/public-landing/screen-stats.webp";
-import languages22Fr from "../assets/public-landing/languages-22-fr.webp";
-import languages22En from "../assets/public-landing/languages-22-en.webp";
-import petanqueExplainPortrait from "../assets/petanque_explain/petanque_explain_vertical.webp";
-import petanqueExplainLandscape from "../assets/petanque_explain/petanque_explain_horizontal.webp";
 import trainingTickerFr from "../assets/tickers/ticker_training_center_fr.webp";
 import trainingTickerEn from "../assets/tickers/ticker_training_center_en.webp";
 import { DARTS_GAMES as BASE_DARTS_GAMES, type DartsGameDef } from "../games/dartsGameRegistry";
 import { DARTS_PUBLIC_RULE_AUDIT } from "../games/dartsPublicRulesAudit";
 import { useLang, type Lang } from "../contexts/LangContext";
-import ptit1ExampleVisual from "../assets/ptit1/ptit1_config_classique.webp";
-import ptit1RulesRecapPortrait from "../assets/ptit1/ptit1_rules_recap_vertical.webp";
-import ptit1RulesRecapLandscape from "../assets/ptit1/ptit1_rules_recap_horizontal.webp";
-import ptit1RulesRecapPortraitEn from "../assets/ptit1/ptit1_rules_recap_vertical_en.webp";
-import ptit1RulesRecapLandscapeEn from "../assets/ptit1/ptit1_rules_recap_horizontal_en.webp";
-import smallSingleZoneVisual from "../assets/rules/darts-single-zones/zone_petit_simple.webp";
-import bigSingleZoneVisual from "../assets/rules/darts-single-zones/zone_gros_simple.webp";
-import smallSingleZoneVisualEn from "../assets/rules/darts-single-zones/zone_petit_simple_en.webp";
-import bigSingleZoneVisualEn from "../assets/rules/darts-single-zones/zone_gros_simple_en.webp";
-import zoneOuterRing from "../assets/gros6-zones/zone_outer_ring.webp";
-import zoneClosed4 from "../assets/gros6-zones/zone_closed_4.webp";
-import zoneClosed6 from "../assets/gros6-zones/zone_closed_6.webp";
-import zoneClosed8Top from "../assets/gros6-zones/zone_closed_8_top.webp";
-import zoneClosed8Bottom from "../assets/gros6-zones/zone_closed_8_bottom.webp";
-import zoneClosed9 from "../assets/gros6-zones/zone_closed_9.webp";
-import zoneClosed10 from "../assets/gros6-zones/zone_closed_10.webp";
-import zoneClosed14 from "../assets/gros6-zones/zone_closed_14.webp";
-import zoneClosed16 from "../assets/gros6-zones/zone_closed_16.webp";
-import zoneClosed18Top from "../assets/gros6-zones/zone_closed_18_top.webp";
-import zoneClosed18Bottom from "../assets/gros6-zones/zone_closed_18_bottom.webp";
-import zoneClosed19 from "../assets/gros6-zones/zone_closed_19.webp";
-import zoneClosed20 from "../assets/gros6-zones/zone_closed_20.webp";
 import { ptit1RulesCopy } from "../games/ptit1/ptit1LocalizedRules";
 
+
+// Some legacy rule illustrations are absent from this reference ZIP. Optional
+// imports retain the original artwork when present in the full repository.
+const legacyMedia = import.meta.glob([
+  "../assets/LOGO.webp",
+  "../assets/games/logo-chess.webp",
+  "../assets/games/logo-billard.webp",
+  "../assets/games/logo-archery.webp",
+  "../assets/games/logo-tennis.webp",
+  "../assets/games/logo-frisbee.webp",
+  "../assets/games/logo-pickleball.webp",
+  "../assets/games/logo-volley.webp",
+  "../assets/games/logo-cornhole.webp",
+  "../assets/games/logo-basket.webp",
+  "../assets/games/logo-rugby.webp",
+  "../assets/games/logo-badminton.webp",
+  "../assets/games/logo-padel.webp",
+  "../assets/avatars/firefighter-bots/kael.webp",
+  "../assets/avatars/killer-bots/zeno.webp",
+  "../assets/avatars/attrape-moi/eliaz.png",
+  "../assets/avatars/loterie-bots/lucky.webp",
+  "../assets/public-landing/screen-sports.webp",
+  "../assets/public-landing/screen-x01.webp",
+  "../assets/public-landing/screen-stats.webp",
+  "../assets/public-landing/languages-22-fr.webp",
+  "../assets/public-landing/languages-22-en.webp",
+  "../assets/petanque_explain/petanque_explain_vertical.webp",
+  "../assets/petanque_explain/petanque_explain_horizontal.webp",
+  "../assets/ptit1/ptit1_config_classique.webp",
+  "../assets/ptit1/ptit1_rules_recap_vertical.webp",
+  "../assets/ptit1/ptit1_rules_recap_horizontal.webp",
+  "../assets/ptit1/ptit1_rules_recap_vertical_en.webp",
+  "../assets/ptit1/ptit1_rules_recap_horizontal_en.webp",
+  "../assets/rules/darts-single-zones/zone_petit_simple.webp",
+  "../assets/rules/darts-single-zones/zone_gros_simple.webp",
+  "../assets/rules/darts-single-zones/zone_petit_simple_en.webp",
+  "../assets/rules/darts-single-zones/zone_gros_simple_en.webp",
+  "../assets/gros6-zones/zone_outer_ring.webp",
+  "../assets/gros6-zones/zone_closed_4.webp",
+  "../assets/gros6-zones/zone_closed_6.webp",
+  "../assets/gros6-zones/zone_closed_8_top.webp",
+  "../assets/gros6-zones/zone_closed_8_bottom.webp",
+  "../assets/gros6-zones/zone_closed_9.webp",
+  "../assets/gros6-zones/zone_closed_10.webp",
+  "../assets/gros6-zones/zone_closed_14.webp",
+  "../assets/gros6-zones/zone_closed_16.webp",
+  "../assets/gros6-zones/zone_closed_18_top.webp",
+  "../assets/gros6-zones/zone_closed_18_bottom.webp",
+  "../assets/gros6-zones/zone_closed_19.webp",
+  "../assets/gros6-zones/zone_closed_20.webp",
+], { eager: true, import: "default" }) as Record<string, string>;
+const logo = legacyMedia["../assets/LOGO.webp"] || "/seo/p9/mss.webp";
+const chess = legacyMedia["../assets/games/logo-chess.webp"];
+const billard = legacyMedia["../assets/games/logo-billard.webp"];
+const archery = legacyMedia["../assets/games/logo-archery.webp"];
+const tennis = legacyMedia["../assets/games/logo-tennis.webp"];
+const frisbee = legacyMedia["../assets/games/logo-frisbee.webp"];
+const pickleball = legacyMedia["../assets/games/logo-pickleball.webp"];
+const volley = legacyMedia["../assets/games/logo-volley.webp"];
+const cornhole = legacyMedia["../assets/games/logo-cornhole.webp"];
+const basket = legacyMedia["../assets/games/logo-basket.webp"];
+const rugby = legacyMedia["../assets/games/logo-rugby.webp"];
+const badminton = legacyMedia["../assets/games/logo-badminton.webp"];
+const padel = legacyMedia["../assets/games/logo-padel.webp"];
+const kael = legacyMedia["../assets/avatars/firefighter-bots/kael.webp"];
+const zeno = legacyMedia["../assets/avatars/killer-bots/zeno.webp"];
+const eliaz = legacyMedia["../assets/avatars/attrape-moi/eliaz.png"];
+const lucky = legacyMedia["../assets/avatars/loterie-bots/lucky.webp"];
+const screenSports = legacyMedia["../assets/public-landing/screen-sports.webp"];
+const screenX01 = legacyMedia["../assets/public-landing/screen-x01.webp"];
+const screenStats = legacyMedia["../assets/public-landing/screen-stats.webp"];
+const languages22Fr = legacyMedia["../assets/public-landing/languages-22-fr.webp"];
+const languages22En = legacyMedia["../assets/public-landing/languages-22-en.webp"];
+const petanqueExplainPortrait = legacyMedia["../assets/petanque_explain/petanque_explain_vertical.webp"];
+const petanqueExplainLandscape = legacyMedia["../assets/petanque_explain/petanque_explain_horizontal.webp"];
+const ptit1ExampleVisual = legacyMedia["../assets/ptit1/ptit1_config_classique.webp"];
+const ptit1RulesRecapPortrait = legacyMedia["../assets/ptit1/ptit1_rules_recap_vertical.webp"];
+const ptit1RulesRecapLandscape = legacyMedia["../assets/ptit1/ptit1_rules_recap_horizontal.webp"];
+const ptit1RulesRecapPortraitEn = legacyMedia["../assets/ptit1/ptit1_rules_recap_vertical_en.webp"];
+const ptit1RulesRecapLandscapeEn = legacyMedia["../assets/ptit1/ptit1_rules_recap_horizontal_en.webp"];
+const smallSingleZoneVisual = legacyMedia["../assets/rules/darts-single-zones/zone_petit_simple.webp"];
+const bigSingleZoneVisual = legacyMedia["../assets/rules/darts-single-zones/zone_gros_simple.webp"];
+const smallSingleZoneVisualEn = legacyMedia["../assets/rules/darts-single-zones/zone_petit_simple_en.webp"];
+const bigSingleZoneVisualEn = legacyMedia["../assets/rules/darts-single-zones/zone_gros_simple_en.webp"];
+const zoneOuterRing = legacyMedia["../assets/gros6-zones/zone_outer_ring.webp"];
+const zoneClosed4 = legacyMedia["../assets/gros6-zones/zone_closed_4.webp"];
+const zoneClosed6 = legacyMedia["../assets/gros6-zones/zone_closed_6.webp"];
+const zoneClosed8Top = legacyMedia["../assets/gros6-zones/zone_closed_8_top.webp"];
+const zoneClosed8Bottom = legacyMedia["../assets/gros6-zones/zone_closed_8_bottom.webp"];
+const zoneClosed9 = legacyMedia["../assets/gros6-zones/zone_closed_9.webp"];
+const zoneClosed10 = legacyMedia["../assets/gros6-zones/zone_closed_10.webp"];
+const zoneClosed14 = legacyMedia["../assets/gros6-zones/zone_closed_14.webp"];
+const zoneClosed16 = legacyMedia["../assets/gros6-zones/zone_closed_16.webp"];
+const zoneClosed18Top = legacyMedia["../assets/gros6-zones/zone_closed_18_top.webp"];
+const zoneClosed18Bottom = legacyMedia["../assets/gros6-zones/zone_closed_18_bottom.webp"];
+const zoneClosed19 = legacyMedia["../assets/gros6-zones/zone_closed_19.webp"];
+const zoneClosed20 = legacyMedia["../assets/gros6-zones/zone_closed_20.webp"];
 
 const landingTickerAssets = import.meta.glob("../assets/tickers/*.{png,webp}", {
   eager: true,
@@ -602,8 +655,8 @@ export default function PublicLandingPage({ onOpenApp }: { onOpenApp: () => void
     const id = decodeURIComponent(ruleMatch[1]);
     const game = allDartsGames.find((g) => g.id === id);
     if (game) return <DartsRulePage game={game} onOpenApp={onOpenApp} lang={lang} setLang={setLang} t={t} onBack={() => {
-      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/welcome`);
-      setRouteHash("#/welcome");
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/welcome?catalog=1`);
+      setRouteHash("#/welcome?catalog=1");
       window.setTimeout(() => document.getElementById("darts-modes")?.scrollIntoView({ block: "start", behavior: "auto" }), 0);
     }} />;
   }
@@ -646,10 +699,17 @@ export default function PublicLandingPage({ onOpenApp }: { onOpenApp: () => void
     ["development","EN DÉVELOPPEMENT","Les prochains modes déjà référencés dans MSS, clairement séparés des jeux actuellement jouables."],
   ] as const;
 
-  return <main key={lang} className="mssLanding" id="top">
+  // Keep the historical searchable rule catalogue accessible via its existing hash.
+  // P9 is static HTML generated from the same source as the crawlable FR/EN pages.
+  if ((lang === "fr" || lang === "en") && !routeHash.startsWith("#/welcome?catalog=1")) {
+    return <div className="mssP9AppShell" onClick={(event) => { const target = event.target as HTMLElement; const link = target.closest("a"); if (link?.getAttribute("href") === "/#/gameSelect" && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenApp(); } }}><link rel="stylesheet" href="/seo/p9.css" /><div dangerouslySetInnerHTML={{ __html: lang === "fr" ? publicP9Fr : publicP9En }} /></div>;
+  }
+
+  const legacyCatalogueOnly = routeHash.startsWith("#/welcome?catalog=1");
+  return <main key={lang} className={`mssLanding${legacyCatalogueOnly ? " mssP9LegacyCatalogue" : ""}`} id="top">
     <header className="mssNav">
       <button className="mssBrand" onClick={() => window.scrollTo({top:0,behavior:"smooth"})} aria-label="MULTISPORTS SCORING accueil"><img src={logo} alt=""/><span translate="no" data-i18n-skip="true">MULTISPORTS <b>SCORING</b></span></button>
-      <nav><a href="#darts-modes">{tr("nav.darts", "Fléchettes")}</a><a href="#tossit-modes">TOSSIT</a><a href="#disciplines">{tr("nav.disciplines", "Disciplines")}</a><a href="#features">{tr("nav.features", "Fonctionnalités")}</a><a href="#languages">{tr("nav.languages", "Langues")}</a><a href="#awena">Awena</a><a href="#download">{tr("nav.download", "Télécharger")}</a></nav>
+      <nav>{legacyCatalogueOnly && <a href={lang === "fr" ? "/fr/" : "/en/"}>{lang === "fr" ? "Site public" : "Public website"}</a>}<a href="#darts-modes" onClick={legacyCatalogueOnly ? (event) => { event.preventDefault(); document.getElementById("darts-modes")?.scrollIntoView(); } : undefined}>{tr("nav.darts", "Fléchettes")}</a><a href="#tossit-modes" onClick={legacyCatalogueOnly ? (event) => { event.preventDefault(); document.getElementById("tossit-modes")?.scrollIntoView(); } : undefined}>TOSSIT</a><a href="#disciplines">{tr("nav.disciplines", "Disciplines")}</a><a href="#features">{tr("nav.features", "Fonctionnalités")}</a><a href="#languages">{tr("nav.languages", "Langues")}</a><a href="#awena">Awena</a><a href="#download">{tr("nav.download", "Télécharger")}</a></nav>
       <label className="mssLanguageSelect" title="Choisir la langue">
         <span aria-hidden="true">{currentPublicLanguage.flag}</span>
         <select value={lang} onChange={(event) => setLang(event.target.value as Lang)} aria-label="Choisir la langue de la page">
