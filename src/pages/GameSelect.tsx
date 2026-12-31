@@ -48,6 +48,9 @@ import logoChess from "../assets/games/logo-chess.webp";
 
 // Icônes monochromes dédiées aux bandes du GameSelect.
 // Elles sont utilisées comme masques CSS : la couleur vient donc du thème/currentColor.
+import showcaseBowlingIcon from "../assets/game-select-icons/bowling.ico";
+import showcaseAxeThrowingIcon from "../assets/game-select-icons/axethrowing.ico";
+import showcaseTossitIcon from "../assets/game-select-icons/tossit.ico";
 import showcaseBabyFootIcon from "../assets/game-select-icons/babyfoot.ico";
 import showcaseBadmintonIcon from "../assets/game-select-icons/badminton.ico";
 import showcaseBasketIcon from "../assets/game-select-icons/basket.ico";
@@ -176,8 +179,8 @@ function SportShowcaseIcon({ id }: { id: ShowcaseSportId }) {
   );
 
   switch (id) {
-    case "bowling": return <img src={logoBowling} alt="" style={{width:"100%",height:"100%",objectFit:"contain"}}/>;
-    case "axethrowing": return <img src={logoAxeThrowing} alt="" style={{width:"100%",height:"100%",objectFit:"contain"}}/>;
+    case "bowling": return <ShowcaseMaskedIcon src={showcaseBowlingIcon} />;
+    case "axethrowing": return <ShowcaseMaskedIcon src={showcaseAxeThrowingIcon} />;
     case "babyfoot":
       return <ShowcaseMaskedIcon src={showcaseBabyFootIcon} />;
     case "badminton":
@@ -221,7 +224,7 @@ function SportShowcaseIcon({ id }: { id: ShowcaseSportId }) {
     case "tennis":
       return <ShowcaseMaskedIcon src={showcaseTennisIcon} />;
     case "tossit":
-      return <img src={logoTossit} alt="" style={{width:"100%",height:"100%",objectFit:"contain"}}/>;
+      return <ShowcaseMaskedIcon src={showcaseTossitIcon} />;
     case "archery":
       return <ShowcaseMaskedIcon src={showcaseArcheryIcon} />;
     case "volley":
