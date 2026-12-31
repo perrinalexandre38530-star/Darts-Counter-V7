@@ -13,7 +13,7 @@ import competitionsImage from "../../assets/tickers/ticker_competitions.png";
 import gamesImage from "../../assets/tickers/ticker_menu_games_fr.png";
 import {homeInfoAction, type HomeAction} from "./homeActions";
 
-export const HomeNavigation = React.createContext<{sport:string;compact?:boolean;desktopFooter?:boolean;go:(tab:any,params?:any)=>void}|null>(null);
+export const HomeNavigation = React.createContext<{sport:string;compact?:boolean;desktopFooter?:boolean;portrait?:boolean;go:(tab:any,params?:any)=>void}|null>(null);
 const labels:Record<string,[string,string,string]> = {
   stats:["Voir les statistiques","View statistics","Ver estadísticas"],
   history:["Voir l’historique","View history","Ver historial"],
@@ -53,6 +53,11 @@ export function HomeInfoAction({id,profileId,destination,image}:{id:string;profi
   } as Record<string,string>)[target.label] || src;
   // Render exactly one visible image on desktop; never depend on CSS to hide labels.
   if(nav.desktopFooter) return <button type="button" className="mss-p13-footer-ticker" aria-label={label}
+    onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}
+    onClick={e=>{e.stopPropagation();nav.go(target.tab,target.params);}}>
+    <img src={desktopTicker} alt="" draggable={false}/>
+  </button>;
+  if(nav.portrait && !nav.compact) return <button type="button" className="mss-p17-portrait-ticker" aria-label={label} title={label}
     onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}
     onClick={e=>{e.stopPropagation();nav.go(target.tab,target.params);}}>
     <img src={desktopTicker} alt="" draggable={false}/>

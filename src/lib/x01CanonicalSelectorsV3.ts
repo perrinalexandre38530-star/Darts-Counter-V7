@@ -1,14 +1,16 @@
+import {aggregateX01Aims} from "./x01AimAggregate";
 /**
  * V123: read-only selectors over the canonical X01 projection.
  * IMPORTANT: no History, IndexedDB, React, name-based matching, or implicit zeros.
  */
-import type { CanonicalX01IndexV2 } from './x01CanonicalIndexV2.ts';
+import {canonicalX01ParticipantRows,type CanonicalX01IndexV2} from './x01CanonicalIndexV2.ts';
 import type { NormalizedX01Match, NormalizedX01Participant } from './normalizeX01HistoryRecord.ts';
 
 export type X01ExitGroup = 'simple' | 'double' | 'master' | 'unknown';
 export type X01Metric = { value: number | null; eligible: number; excluded: number; points: number; darts: number };
 export type X01ProfileView = {
   profileId: string;
+  aimed: ReturnType<typeof aggregateX01Aims>;
   totalMatches: number;
   lifetimeAllX01: X01Metric;
   reference501DO: number;
@@ -46,28 +48,14 @@ function exitMode(rows: Observation[]) {
 }
 
 export function selectCanonicalX01ProfileV3(index: CanonicalX01IndexV2, profileId: string): X01ProfileView {
-  const observations: Observation[] = [];
-  for (const match of index.matches) {
-    if (match.status !== 'finished' && match.status !== 'completed' && match.status !== 'done' && match.status !== 'ended') continue;
-    // An individual match should never contribute the same profile twice.
-    const perMatch = match.participants.filter((p) => p.canonicalProfileId === profileId);
-    if (!perMatch.length) continue;
-    // Keep the historical match once. Multiple technical slots can resolve to
-    // one logical profile; choose the best documented observation, do NOT sum them.
-    const quality = (p: NormalizedX01Participant) =>
-      Number(p.darts !== null && p.darts > 0 && p.points !== null) * 10 +
-      Number(p.hitsS !== null) + Number(p.hitsD !== null) + Number(p.hitsT !== null) +
-      Number(p.bestVisit !== null);
-    const player = perMatch.slice().sort((a,b) => quality(b) - quality(a))[0];
-    observations.push({ match, player });
-  }
+  const observations=canonicalX01ParticipantRows(index.matches,profileId);
   const reference = observations.filter(({ match }) => match.startScore === 501 && match.outMode === 'double');
   const current = reference.slice().sort((a,b) => (b.match.date - a.match.date) || b.match.matchId.localeCompare(a.match.matchId)).slice(0, 10);
   const exitModes = {} as X01ProfileView['exitModes'];
   for (const mode of ['simple', 'double', 'master', 'unknown'] as const) {
     exitModes[mode] = exitMode(observations.filter(({ match }) => match.outMode === mode));
   }
-  return { profileId, totalMatches: observations.length, lifetimeAllX01: avg3d(observations), reference501DO: reference.length,
+  return { profileId, aimed:aggregateX01Aims(observations.map(({player})=>({aimed:player.aimed,incomplete:player.aimedIncomplete}))), totalMatches: observations.length, lifetimeAllX01: avg3d(observations), reference501DO: reference.length,
     referenceCurrentMatches: current.length, referenceLifetime: avg3d(reference),
     referenceCurrent: avg3d(current), exitModes };
 }

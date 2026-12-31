@@ -706,9 +706,7 @@ function computeX01LeaderboardRowsFromDashboardAgg(
     const checkoutAttemptsUnknown = Number(agg?.checkoutAttemptsUnknown || 0) || 0;
     // Quand l'export compact prouve un CO réussi (vainqueur à 0) mais a perdu le détail
     // des tentatives, on conserve le succès sans inventer un faux 1/1 ou 100%.
-    const checkoutHits = checkoutAttempts > 0
-      ? Math.min(checkoutHitsRaw, checkoutAttempts)
-      : checkoutHitsRaw;
+    const checkoutHits = checkoutHitsRaw;
 
     rows.push({
       id: c.id,
@@ -750,7 +748,7 @@ function computeX01LeaderboardRowsFromDashboardAgg(
       dbullPct: attempts > 0 ? (dbullHits / attempts) * 100 : 0,
       checkouts: checkoutAttempts,
       checkoutHits,
-      checkoutRate: checkoutAttempts > 0 ? (checkoutHits / checkoutAttempts) * 100 : 0,
+      checkoutRate: checkoutAttempts > 0 && !checkoutAttemptsUnknown ? (checkoutHits / checkoutAttempts) * 100 : 0,
       checkoutAttemptsUnknown,
       dartsCo: Number(agg?.dartsCo || agg?.checkoutDarts || 0) || 0,
       bestFirst9,
@@ -2689,7 +2687,7 @@ export default function StatsLeaderboardsPage({ store, go, sportOverride }: Prop
                   metricSub = `${numOr0(row.setsWin)}/${rMatches} sets`;
                   break;
                 case "checkouts": {
-                  const unknownCO = numOr0(row.checkoutAttemptsUnknown) > 0 && numOr0(row.checkouts) <= 0;
+                  const unknownCO = numOr0(row.checkoutAttemptsUnknown) > 0;
                   metricValue = unknownCO ? "—" : `${numOr0(row.checkouts)}`;
                   metricSub = unknownCO
                     ? `${numOr0(row.checkoutHits)} CO réussi(s) · tentatives ?`
@@ -2697,7 +2695,7 @@ export default function StatsLeaderboardsPage({ store, go, sportOverride }: Prop
                   break;
                 }
                 case "checkoutHits": {
-                  const unknownCO = numOr0(row.checkoutAttemptsUnknown) > 0 && numOr0(row.checkouts) <= 0;
+                  const unknownCO = numOr0(row.checkoutAttemptsUnknown) > 0;
                   metricValue = `${numOr0(row.checkoutHits)}`;
                   metricSub = unknownCO
                     ? `${numOr0(row.checkoutHits)} CO réussi(s) · tentatives ?`
@@ -2705,7 +2703,7 @@ export default function StatsLeaderboardsPage({ store, go, sportOverride }: Prop
                   break;
                 }
                 case "checkoutRate": {
-                  const unknownCO = numOr0(row.checkoutAttemptsUnknown) > 0 && numOr0(row.checkouts) <= 0;
+                  const unknownCO = numOr0(row.checkoutAttemptsUnknown) > 0;
                   metricValue = unknownCO ? "—" : `${Math.min(100, Math.max(0, numOr0(row.checkoutRate))).toFixed(1)}%`;
                   metricSub = unknownCO
                     ? `${numOr0(row.checkoutHits)} CO réussi(s) · tentatives ?`

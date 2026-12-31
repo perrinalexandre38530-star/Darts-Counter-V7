@@ -59,7 +59,7 @@ export function EndSectionNav({
 }
 
 const colors = ["#ffc452", "#38deef", "#f078c9", "#8de6a0", "#a69bff", "#ff9369", "#65a8ff", "#c2da6d"];
-export type AvgSeries = { id: string; name: string; values: readonly (number | undefined | null)[] };
+export type AvgSeries = { id: string; name: string; color?:string; values: readonly (number | undefined | null)[] };
 
 export function chartRows(series: AvgSeries[], count: number) {
   return Array.from({ length: count }, (_, i) =>
@@ -99,7 +99,7 @@ export function AvgLegChart({ series, count }: { series: AvgSeries[]; count: num
               dataKey={`p${i}`}
               name={s.name}
               type="monotone"
-              stroke={colors[i % colors.length]}
+              stroke={s.color||colors[i % colors.length]}
               strokeWidth={2.5}
               dot={{ r: count > 45 ? 1 : 3, strokeWidth: 0 }}
               activeDot={{ r: 5 }}
@@ -114,7 +114,7 @@ export function AvgLegChart({ series, count }: { series: AvgSeries[]; count: num
 }
 
 export type DoubleTarget = { target: number; attempts: number; successes: number; unknown: number; rate: number | null };
-export type DoubleStats = { attempts: number; successes: number; unknown: number; scoreOnly: number; rate: number | null; targets: DoubleTarget[] };
+export type DoubleStats = { aimed?:import("../lib/x01FloatingStats").X01AllDoubleStats; attempts: number; successes: number; unknown: number; scoreOnly: number; rate: number | null; targets: DoubleTarget[] };
 export function doubleSlices(stats: DoubleStats) {
   return [
     { label: "Réussis", value: stats.successes, color: "#31dba0" },
@@ -123,10 +123,10 @@ export function doubleSlices(stats: DoubleStats) {
   ];
 }
 
-export function DoubleDonuts({ players }: { players: { id: string; name: string; stats?: DoubleStats }[] }) {
+export function DoubleDonuts({ players }: { players: { id: string; name: string; color?:string; stats?: DoubleStats }[] }) {
   return (
     <div className="x01-end-donut-grid">
-      {players.map(({ id, name, stats }) => {
+      {players.map(({ id, name, color, stats }) => {
         const slices = stats ? doubleSlices(stats) : [];
         const total = slices.reduce((n, s) => n + s.value, 0);
         let offset = 0;
@@ -140,7 +140,7 @@ export function DoubleDonuts({ players }: { players: { id: string; name: string;
         const gradient = total ? `conic-gradient(${segments.join(",")})` : "#28313d";
         return (
           <article className="x01-end-donut-card" key={id}>
-            <b>{name}</b>
+            <b style={{color}}>{name}</b>
             {stats ? (
               <>
                 <div className="x01-end-donut-body">
@@ -158,9 +158,10 @@ export function DoubleDonuts({ players }: { players: { id: string; name: string;
                     {stats.scoreOnly > 0 && <small>Volées score total : {stats.scoreOnly}</small>}
                   </div>
                 </div>
+                {stats.aimed && (stats.aimed.preparation.attempts>0 || !stats.targets.length && stats.aimed.attempts>0) && <div className="x01-end-targets"><small style={{color}}>Tous les doubles visés · préparation incluse</small><table style={{color}}><thead><tr><th>Double</th><th>Tent.</th><th>OK</th><th>%</th></tr></thead><tbody>{stats.aimed.targets.filter(t=>t.attempts).map(t=><tr key={t.target}><th>{t.target===25?"BULL50":`D${t.target}`}</th><td>{t.attempts}</td><td>{t.successes}</td><td>{t.rate==null?"—":`${t.rate.toFixed(1)} %`}</td></tr>)}</tbody></table><small>Non qualifiées : {stats.aimed.unknown}</small></div>}
                 {stats.targets.length > 0 && (
                   <div className="x01-end-targets">
-                    <table>
+                    <table style={{color}}>
                       <thead><tr><th>Double</th><th>Tent.</th><th>OK</th><th>?</th><th>%</th></tr></thead>
                       <tbody>
                         {stats.targets.map((t) => (

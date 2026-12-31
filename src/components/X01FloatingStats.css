@@ -120,3 +120,28 @@
 /* R9: one contextual control; portal avoids clipping in landscape. */
 .xfs-draft-trigger{display:flex;align-items:center;gap:5px;padding:4px 7px;min-height:27px;width:100%;border:1px solid color-mix(in srgb,var(--xfs-accent) 36%,transparent);border-radius:9px;background:#11151c;color:var(--xfs-accent);font-size:10px;font-weight:800;cursor:pointer;text-align:left}.xfs-draft-trigger>svg{width:15px;height:15px;flex-shrink:0}.xfs-draft-trigger>span{margin-left:auto;color:#aeb3be;font-weight:600}
 .xfs-draft-dialog{width:min(100%,360px);max-height:90dvh;overflow:auto;background:#10141d;color:#eef0f4;border:1px solid var(--xfs-accent);border-radius:16px;box-shadow:0 10px 26px #000b;padding:12px;box-sizing:border-box}.xfs-draft-dialog header{display:flex;justify-content:space-between;align-items:center;color:var(--xfs-accent);font-size:13px;font-weight:900;gap:8px}.xfs-draft-dialog header button{display:grid;place-items:center;border-radius:50%;width:32px;height:32px;border:1px solid #ffffff25;color:var(--xfs-accent);background:#181d26;cursor:pointer}.xfs-draft-content>small{display:block;font-size:11px;color:#aeb3be;text-align:center;margin:8px 0}.xfs-draft-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;padding:7px 0;border-top:1px solid #ffffff14}.xfs-draft-row>span{font-size:12px;font-weight:800;display:flex;align-items:center;gap:4px}.xfs-draft-row .xfs-hit{font-size:10px;padding:4px 5px}.xfs-draft-choices{display:flex;gap:4px}.xfs-draft-choices button{font:inherit;font-size:12px;font-weight:800;color:#bfc4ce;background:#181d26;border:1px solid #ffffff25;border-radius:7px;min-height:34px;padding:4px 9px;cursor:pointer}.xfs-draft-choices button[aria-pressed=true]{color:var(--xfs-accent);border-color:var(--xfs-accent);background:color-mix(in srgb,var(--xfs-accent) 12%,#181d26)}.xfs-draft-done{width:100%;margin-top:8px;min-height:36px;border:none;border-radius:9px;background:var(--xfs-accent);color:#15110a;font-weight:900;cursor:pointer}.xfs-draft-dialog button:focus-visible,.xfs-draft-trigger:focus-visible{outline:2px solid var(--xfs-accent);outline-offset:2px}
+
+/* Archived rounds only — preserve the compact live scoring table. */
+.xfs-archive-visit.power,.xfs-archive-visit.finish{color:inherit}
+.xfs-archive-visit.round-best{color:var(--xfs-side,var(--xfs-accent));text-shadow:0 0 12px color-mix(in srgb,var(--xfs-side,var(--xfs-accent)) 40%,transparent);border-bottom-color:var(--xfs-side,var(--xfs-accent))}
+.xfs-archive-visit strong{display:flex;align-items:center;justify-content:center;max-width:100%}
+/* Art includes decorative/transparent space around its numerals. Scale against
+   the actual score font, not the row height; keep its intrinsic proportions. */
+.xfs-archive-visit strong{width:100%;min-width:0}
+.xfs-round-art{display:block;width:auto;height:2.4em;max-width:100%;object-fit:contain;filter:drop-shadow(0 1px 3px #0008)}
+.xfs-round-art-low{height:1.95em}
+.xfs-round-special{height:clamp(42px,10.5vw,68px);max-width:100%;object-fit:contain}
+/* Remaining after each visit: a narrow fixed rail on the outside of each
+   duel column. It never overlaps the score/art, including on narrow screens. */
+.xfs-archive-round-cell{--xfs-rest-rail:clamp(27px,6.6vw,43px);display:grid;grid-template-columns:minmax(0,1fr) var(--xfs-rest-rail);align-items:center;gap:2px;min-width:0}
+.xfs-archive-round-cell.left{grid-template-columns:var(--xfs-rest-rail) minmax(0,1fr)}
+.xfs-archive-round-cell.right .xfs-archive-remaining{grid-column:2;grid-row:1;text-align:right}
+.xfs-archive-round-cell.right .xfs-visit,.xfs-archive-round-cell.right .xfs-round-absent{grid-column:1;grid-row:1}
+.xfs-archive-round-cell.left .xfs-archive-remaining{text-align:left}
+.xfs-archive-remaining{font-size:clamp(10px,2.2vw,14px);line-height:1.1;font-weight:850;font-variant-numeric:tabular-nums;color:var(--xfs-side,#b8bdc8);opacity:.85;white-space:nowrap}
+.xfs-archive-round-cell .xfs-visit{min-width:0;padding-inline:0}
+.xfs-archive-round-cell .xfs-round-absent{color:inherit;text-align:center}
+.xfs-archive-visit.round-big-finish{box-shadow:inset 0 0 12px #ffcd5b33;border-color:#ffc65b66}
+.xfs-archive-visit.round-big-finish strong,.xfs-archive-visit.round-big-finish .xfs-round-special{animation:xfs-archive-finish-glow 2.8s ease-in-out infinite alternate}
+@keyframes xfs-archive-finish-glow{from{filter:drop-shadow(0 0 2px #ffc65b66)}to{filter:drop-shadow(0 0 7px #ffdf8a)}}
+@media(prefers-reduced-motion:reduce){.xfs-archive-visit.round-big-finish strong,.xfs-archive-visit.round-big-finish .xfs-round-special{animation:none;filter:drop-shadow(0 0 4px #ffc65b)}}

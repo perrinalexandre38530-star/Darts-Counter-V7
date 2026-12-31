@@ -6,6 +6,7 @@ import { useLang } from "../../contexts/LangContext";
 import { pickLegacyLocalizedText } from "../../i18n/legacyLocalizedText";
 import {getTicker} from "../../lib/tickers";
 import {modeAction,type HomeAction} from "./homeActions";
+import {HomeNavigation} from "./HomeInfoAction";
 import {ESPORTS_GAMES} from "../../esports/catalog";
 import {getEsportsCoverCandidates} from "../../esports/coverArt";
 import {selectEsportsGame} from "../../esports/store";
@@ -26,6 +27,11 @@ const sportModes: Record<string,string[]> = {
 type Entry={id:string;label:string;asset:string;target:HomeAction};
 export default function HomeModesTicker({sport,go,compact=false}:{sport:string;go:(route:any,params?:any)=>void;compact?:boolean}){
  const {lang}=useLang();
+ const homeNav=React.useContext(HomeNavigation);
+ const desktopImageOnly=homeNav?.desktopFooter===true&&!compact;
+ const portraitImageOnly=homeNav?.portrait===true&&!compact;
+ const artworkOnly=desktopImageOnly||portraitImageOnly;
+ const [failedArtwork,setFailedArtwork]=React.useState<ReadonlySet<string>>(()=>new Set());
  const pool=React.useMemo(()=>{
   const lookup=(id:string)=>{for(const key of [id+"_"+(lang==="fr"?"fr":lang==="es"?"es":"en"),id+"_en",id,id+"_fr"]){const path=Object.keys(images).find(p=>["ticker_"+key,key].includes(p.split("/").pop()!.replace(/\.[^.]+$/,"")));if(path)return images[path];}return undefined;};
   let entries:Entry[];
@@ -43,7 +49,10 @@ export default function HomeModesTicker({sport,go,compact=false}:{sport:string;g
    });
   }
   const logo=logos[`../../assets/games/logo-${sportLogo[sport]}.webp`];
-  return entries.map(g=>({...g,src:(sport==="esports"?g.asset:sport==="fit"?contentPackAssetUrl("fit-awena",`tickers/${g.id.slice(4)}-awena.webp`):lookup(g.asset))||(sport==="foot"?getTicker(g.asset,lang):undefined)||logo})).filter(g=>g.src);
+  return entries.map(g=>{
+   const artwork=(sport==="esports"?g.asset:sport==="fit"?contentPackAssetUrl("fit-awena",`tickers/${g.id.slice(4)}-awena.webp`):lookup(g.asset))||(sport==="foot"?getTicker(g.asset,lang):undefined);
+   return {...g,src:artwork||logo,hasModeArtwork:!!artwork};
+  }).filter(g=>g.src);
  },[sport,lang]);
  const [index,setIndex]=React.useState(0);
  const [held,setHeld]=React.useState(false);
@@ -52,9 +61,16 @@ export default function HomeModesTicker({sport,go,compact=false}:{sport:string;g
  const current=pool[index%pool.length];
  const renderMode=(current:(typeof pool)[number]|undefined,key:string)=>{
   const label=current?.label||pickLegacyLocalizedText(lang,"Voir les jeux","View games","Ver juegos");
-  return <button key={key} type="button" className="mss-p9-mode" aria-label={label} title={label} onClick={()=>{if(!current){go("games");return;}if(sport==="esports")selectEsportsGame(current.id);go(current.target.tab,current.target.params);}}>
-    <img key={current?.id||sport} onError={e=>{const fallback=logos[`../../assets/games/logo-${sportLogo[sport]}.webp`]||gamesImage;if(e.currentTarget.getAttribute("src")!==fallback)e.currentTarget.src=fallback;}} src={current?.src||logos[`../../assets/games/logo-${sportLogo[sport]}.webp`]||gamesImage} alt="" draggable={false}/>
-    <span>{label} <b aria-hidden="true">›</b></span>
+  const fallback=logos[`../../assets/games/logo-${sportLogo[sport]}.webp`]||gamesImage;
+  const source=current?.src;
+  const failed=!!source&&failedArtwork.has(source);
+  const imageOnly=artworkOnly&&!!current?.hasModeArtwork&&!failed;
+  return <button key={key} type="button" className={`mss-p9-mode${imageOnly?" mss-p15-mode-image-only":""}`} aria-label={label} title={label} onClick={()=>{if(!current){go("games");return;}if(sport==="esports")selectEsportsGame(current.id);go(current.target.tab,current.target.params);}}>
+    <img key={current?.id||sport} onError={e=>{
+      if(artworkOnly&&source&&!failed)setFailedArtwork(previous=>new Set([...previous,source]));
+      if(e.currentTarget.getAttribute("src")!==fallback)e.currentTarget.src=fallback;
+    }} src={artworkOnly&&failed?fallback:source||fallback} alt="" draggable={false}/>
+    {!imageOnly&&<span>{label} <b aria-hidden="true">›</b></span>}
   </button>;
  };
  if(!compact)return renderMode(current,"mode");

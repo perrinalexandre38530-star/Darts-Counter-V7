@@ -113,6 +113,10 @@ type Props = {
   teams?: TeamMini[] | null;
   embedded?: boolean;
   summaryScope?: "match" | "leg";
+  decisiveContent?: React.ReactNode;
+  matchColors?:Record<string,string>;
+  recordsContent?:React.ReactNode;
+  matchScoreboard?:React.ReactNode;
 };
 
 // ---------- Utils ----------
@@ -803,6 +807,7 @@ export default function EndOfLegOverlay({
   teams = null,
   embedded = false,
   summaryScope = "leg",
+  decisiveContent, matchColors, recordsContent, matchScoreboard,
 }: Props) {
   if (!open || !result) return null;
 
@@ -831,6 +836,8 @@ export default function EndOfLegOverlay({
       teams={teams}
       embedded={embedded}
       summaryScope={summaryScope}
+      decisiveContent={decisiveContent}
+      matchColors={matchColors} recordsContent={recordsContent} matchScoreboard={matchScoreboard}
     />
   );
 }
@@ -845,6 +852,7 @@ function Inner({
   teams,
   embedded,
   summaryScope,
+  decisiveContent, matchColors, recordsContent, matchScoreboard,
 }: {
   result: LegacyLegResult | LegStats;
   playersById: Record<string, PlayerMini>;
@@ -855,6 +863,10 @@ function Inner({
   teams?: TeamMini[] | null;
   embedded: boolean;
   summaryScope: "match" | "leg";
+  decisiveContent?: React.ReactNode;
+  matchColors?:Record<string,string>;
+  recordsContent?:React.ReactNode;
+  matchScoreboard?:React.ReactNode;
 }) {
   const nameOf = React.useCallback(
     (id?: string | null) => playersById[id || ""]?.name ?? (id || "—"),
@@ -988,9 +1000,9 @@ function Inner({
         avg3: Number(f2(r.avg3)),
         avatar: avatarOf(r.pid),
         medallionProfile: playersById[r.pid]?.medallionProfile,
-        color: barColors[idx % barColors.length],
+        color: matchColors?.[r.pid]||barColors[idx % barColors.length],
       })),
-    [rows, avatarOf, playersById]
+    [rows, avatarOf, playersById, matchColors]
   );
 
   // Label halo lumineux au-dessus des barres
@@ -1321,7 +1333,7 @@ function Inner({
         {/* Corps */}
         <div style={{ padding: 10, paddingTop: 8 }}>
           {/* Classement : équipes en X01 TEAMS, joueurs détaillés sous chaque équipe */}
-          {isTeamsSummary ? (
+          {matchScoreboard ? matchScoreboard : isTeamsSummary ? (
             <div style={{ borderRadius: 10, border: "1px solid rgba(255,255,255,.07)", background: "linear-gradient(180deg, rgba(28,28,32,.65), rgba(18,18,20,.65))", marginBottom: 10, overflow: "hidden" }}>
               {teamRows.map((team: any, idx: number) => {
                 const teamLogo = team.logoDataUrl || team.avatarUrl || team.avatar || team.logo || team.imageUrl || (() => { const k = String(team.id || team.name || "").toLowerCase(); if (k.includes("pink") || k.includes("rose")) return getTeamAvatarUrl("pink"); if (k.includes("gold") || k.includes("or")) return getTeamAvatarUrl("gold"); if (k.includes("blue") || k.includes("bleu")) return getTeamAvatarUrl("blue"); if (k.includes("green") || k.includes("vert")) return getTeamAvatarUrl("green"); return null; })();
@@ -1341,7 +1353,7 @@ function Inner({
                     </div>
                     <div style={{ padding: "0 8px 8px 76px", display: "grid", gap: 4 }}>
                       {team.members.map((r: any, mIdx: number) => {
-                        const memberColor = color;
+                        const memberColor = matchColors?.[r.pid]||color;
                         const playerPoints = Number(r.points || 0);
                         return (
                           <div key={r.pid} style={{ display: "grid", gridTemplateColumns: "24px 1fr auto", alignItems: "center", gap: 7, padding: "4px 6px", borderRadius: 8, background: "rgba(255,255,255,.035)" }}>
@@ -1349,7 +1361,7 @@ function Inner({
                               {(playersById[r.pid]?.medallionProfile || playersById[r.pid]?.avatarDataUrl) ? <OverlayPlayerAvatar player={playersById[r.pid]} size={24} /> : null}
                             </div>
                             <div style={{ fontWeight: 900, color: memberColor }}>{r.name}</div>
-                            <div style={{ fontSize: 11, fontWeight: 900, color: "rgba(255,255,255,.78)" }}>+{playerPoints} pts</div>
+                            <div style={{ fontSize: 11, fontWeight: 900, color: memberColor }}>+{playerPoints} pts</div>
                           </div>
                         );
                       })}
@@ -1370,17 +1382,18 @@ function Inner({
 >
   {rows.map((r, idx) => {
     const isWinner = r.pid === winnerId;
+    const playerColor=matchColors?.[r.pid]||(isWinner?"#7fe2a9":"var(--dc-accent, #ffcf57)");
     const remainingRaw = typeof (r as any).remainingRaw === "number" && isFinite((r as any).remainingRaw) ? (r as any).remainingRaw : null;
     const remainingComputed = typeof r.remaining === "number" && isFinite(r.remaining) ? r.remaining : 0;
     const remainingForDisplay = remainingRaw !== null ? remainingRaw : remainingComputed;
-    const displayScore = embedded && summaryScope === "match" ? (remainingRaw === null ? "—" : Math.max(0, Math.round(remainingRaw))) : isWinner ? 0 : Math.max(0, Math.round(remainingForDisplay));
+    const displayScore = summaryScope === "match" ? "—" : isWinner ? 0 : Math.max(0, Math.round(remainingForDisplay));
 
     return (
-      <div key={r.pid} style={{ padding: "6px 8px", display: "grid", gridTemplateColumns: "26px 36px 1fr auto", alignItems: "center", gap: 8, borderBottom: "1px solid rgba(255,255,255,.06)", background: isWinner ? "radial-gradient(circle at 0% 0%, rgba(127,226,169,.28), transparent 55%)" : "transparent", boxShadow: isWinner ? "0 0 22px rgba(127,226,169,.35)" : "0 0 0 rgba(0,0,0,0)", transition: "background .18s, box-shadow .18s" }}>
+      <div key={r.pid} style={{ padding: "6px 8px", display: "grid", gridTemplateColumns: "26px 36px 1fr auto", alignItems: "center", gap: 8, borderBottom: "1px solid rgba(255,255,255,.06)", background: isWinner ? `radial-gradient(circle at 0% 0%, color-mix(in srgb,${playerColor} 28%,transparent), transparent 55%)` : "transparent", boxShadow: isWinner ? `0 0 22px color-mix(in srgb,${playerColor} 35%,transparent)` : "0 0 0 rgba(0,0,0,0)", transition: "background .18s, box-shadow .18s" }}>
         <div style={{ width: 22, height: 22, borderRadius: 6, background: "rgba(255,255,255,.06)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, color: "var(--dc-accent, #ffcf57)", fontSize: 12 }}>{idx + 1}</div>
         <div style={{ width: 36, height: 36, borderRadius: "50%", overflow: "hidden", background: "rgba(255,255,255,.08)" }}><OverlayPlayerAvatar player={playersById[r.pid]} size={36} /></div>
-        <div style={{ fontWeight: 800, color: isWinner ? "#7fe2a9" : "var(--dc-accent, #ffcf57)", fontSize: 13 }}>{r.name}</div>
-        <div style={{ fontWeight: 900, color: isWinner ? "#7fe2a9" : "var(--dc-accent, #ffcf57)" }}>{displayScore}</div>
+        <div style={{ fontWeight: 800, color: playerColor, fontSize: 13 }}>{r.name}</div>
+        <div style={{ fontWeight: 900, color: playerColor }}>{displayScore}</div>
       </div>
     );
   })}
@@ -1398,10 +1411,16 @@ function Inner({
               bestPTPRow={bestPTPRow}
               bestBullRow={bestBullRow}
               fmt2={f2}
+              matchColors={matchColors}
+              avatarFor={summaryScope==="match" || embedded ? (pid:string)=>playersById[pid] : undefined}
+              winnerAvatar={summaryScope==="match" || embedded ? (isTeamsSummary ? (()=>{const t=teamRows.find((t:any)=>t.isWinnerTeam);return t?{id:String(t.id),name:t.name,avatarDataUrl:t.logoDataUrl||t.avatarUrl||t.avatar||t.logo}:undefined;})() : playersById[winnerId||""]) : undefined}
+              winnerColor={isTeamsSummary?teamRows.find((t:any)=>t.isWinnerTeam)?.color:matchColors?.[winnerId||""]}
             />
+            {recordsContent}
           </Accordion>
 
           {/* Stats rapides */}
+          {decisiveContent}
           <Accordion title="Stats rapides">
             <div style={{ overflowX: "auto" }}>
               <table style={tableBase}>
@@ -1421,8 +1440,8 @@ function Inner({
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={`fast-${r.pid}`} style={rowLine}>
-                      <TDStrong>{r.name}</TDStrong>
+                    <tr key={`fast-${r.pid}`} style={{...rowLine,color:matchColors?.[r.pid]}}>
+                      <TDStrong color={matchColors?.[r.pid]}>{r.name}</TDStrong>
                       <TD>{r.visits}</TD>
                       <TD>{r.darts}</TD>
                       <TD>{f2(r.avg3)}</TD>
@@ -1459,8 +1478,8 @@ function Inner({
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={`darts-${r.pid}`} style={rowLine}>
-                      <TDStrong>{r.name}</TDStrong>
+                    <tr key={`darts-${r.pid}`} style={{...rowLine,color:matchColors?.[r.pid]}}>
+                      <TDStrong color={matchColors?.[r.pid]}>{r.name}</TDStrong>
                       <TD>{r.coCount}</TD>
                       <TD>{f2(r.coDartsTotal ?? r.coDartsAvg)}</TD>
                       <TD>{r.singles ?? 0}</TD>
@@ -1504,9 +1523,9 @@ function Inner({
                 </thead>
                 <tbody>
                   {rows.map((r, i) => (
-                    <tr key={`global-${r.pid}`} style={rowLine}>
+                    <tr key={`global-${r.pid}`} style={{...rowLine,color:matchColors?.[r.pid]}}>
                       <TD>{i + 1}</TD>
-                      <TDStrong>{r.name}</TDStrong>
+                      <TDStrong color={matchColors?.[r.pid]}>{r.name}</TDStrong>
                       <TD>{f2(r.avg3)}</TD>
                       <TD>{r.best}</TD>
                       <TD>{r.darts}</TD>
@@ -1556,7 +1575,7 @@ function Inner({
                     <button
                       key={`pill-${r.pid}`}
                       onClick={() => setRadarFilter(r.pid)}
-                      style={pillBtn(radarFilter === r.pid)}
+                      style={{...pillBtn(radarFilter === r.pid),...(matchColors?.[r.pid]?{color:matchColors[r.pid],borderColor:matchColors[r.pid]}:{})}}
                     >
                       {r.name}
                     </button>
@@ -1588,7 +1607,7 @@ function Inner({
                             "#c3a3ff",
                             "#7de3ff",
                           ];
-                          const c = colors[idx % colors.length];
+                          const c = matchColors?.[r.pid]||colors[idx % colors.length];
                           return (
                             <Radar
                               key={`radar-${r.pid}`}
@@ -1679,7 +1698,7 @@ function Inner({
                   >
                     Historique des volées
                   </div>
-                  <OverlayVisitsList visits={safeVisitHistory} playersById={playersById} />
+                  <OverlayVisitsList visits={safeVisitHistory} playersById={playersById} matchColors={matchColors} />
                 </ChartCard>
               ) : null}
             </div>
@@ -1735,7 +1754,7 @@ function SummaryRows({
   bestPDBRow,
   bestPTPRow,
   bestBullRow,
-  fmt2,
+  fmt2, matchColors, winnerColor, avatarFor, winnerAvatar,
 }: any) {
   return (
     <div
@@ -1747,15 +1766,15 @@ function SummaryRows({
     >
       <KPIBlock
         label="Vainqueur"
-        color="gold"
-        playerName={winnerName || "—"}
+        color={winnerColor||"gold"}
+        playerName={winnerName || "—"} avatar={winnerAvatar}
         stat=""
       />
 
       <KPIBlock
         label="Min darts"
-        color="green"
-        playerName={minDartsRow?.name || "—"}
+        color={matchColors?.[minDartsRow?.pid]||"green"}
+        playerName={minDartsRow?.name || "—"} avatar={avatarFor?.(minDartsRow?.pid)}
         stat={
           minDartsRow?.darts != null ? String(minDartsRow.darts) : "—"
         }
@@ -1763,15 +1782,15 @@ function SummaryRows({
 
       <KPIBlock
         label="Best AVG3D"
-        color="blue"
-        playerName={bestAvgRow?.name || "—"}
+        color={matchColors?.[bestAvgRow?.pid]||"blue"}
+        playerName={bestAvgRow?.name || "—"} avatar={avatarFor?.(bestAvgRow?.pid)}
         stat={bestAvgRow ? fmt2(bestAvgRow.avg3) : "—"}
       />
 
       <KPIBlock
         label="Best volée"
-        color="pink"
-        playerName={bestVolRow?.name || "—"}
+        color={matchColors?.[bestVolRow?.pid]||"pink"}
+        playerName={bestVolRow?.name || "—"} avatar={avatarFor?.(bestVolRow?.pid)}
         stat={
           bestVolRow?.best != null ? String(bestVolRow.best) : "—"
         }
@@ -1779,22 +1798,22 @@ function SummaryRows({
 
       <KPIBlock
         label="Best %DB"
-        color="purple"
-        playerName={bestPDBRow?.name || "—"}
+        color={matchColors?.[bestPDBRow?.pid]||"purple"}
+        playerName={bestPDBRow?.name || "—"} avatar={avatarFor?.(bestPDBRow?.pid)}
         stat={bestPDBRow?.pDB || "—"}
       />
 
       <KPIBlock
         label="Best %TP"
-        color="orange"
-        playerName={bestPTPRow?.name || "—"}
+        color={matchColors?.[bestPTPRow?.pid]||"orange"}
+        playerName={bestPTPRow?.name || "—"} avatar={avatarFor?.(bestPTPRow?.pid)}
         stat={bestPTPRow?.pTP || "—"}
       />
 
       <KPIBlock
         label="Best Bull"
-        color="cyan"
-        playerName={bestBullRow?.name || "—"}
+        color={matchColors?.[bestBullRow?.pid]||"cyan"}
+        playerName={bestBullRow?.name || "—"} avatar={avatarFor?.(bestBullRow?.pid)}
         stat={
           bestBullRow?.bulls != null
             ? String(bestBullRow.bulls)
@@ -1910,10 +1929,11 @@ function overlayDartValue(d: any) {
 
 function OverlayVisitsList({
   visits,
-  playersById,
+  playersById, matchColors,
 }: {
   visits: OverlayVisitRow[];
   playersById: Record<string, PlayerMini>;
+  matchColors?:Record<string,string>;
 }) {
   return (
     <div style={{ maxHeight: 280, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
@@ -1942,7 +1962,7 @@ function OverlayVisitsList({
             <div style={{ color: "var(--dc-accent, #ffcf57)", fontWeight: 900, fontSize: 11 }}>#{v.idx || i + 1}</div>
             <div style={{ minWidth: 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 5 }}>
-                <span style={{ fontWeight: 900, color: "#f4f4f6" }}>{name}</span>
+                <span style={{ fontWeight: 900, color: matchColors?.[v.playerId]||"#f4f4f6" }}>{name}</span>
                 {isFinish && !isBust ? <span style={overlayVisitTag("finish")}>FINISH</span> : null}
                 {isBust ? <span style={overlayVisitTag("bust")}>BUST</span> : null}
               </div>
@@ -1956,7 +1976,7 @@ function OverlayVisitsList({
             <div style={{ display: "flex", alignItems: "center", gap: 5, justifyContent: "flex-end", minWidth: 86 }}>
               <span style={overlayScoreBadge}>{before || "—"}</span>
               <span style={{ color: "#8f8f99", fontWeight: 900 }}>→</span>
-              <span style={{ ...overlayScoreBadge, color: "#7fe2a9", borderColor: "rgba(127,226,169,.26)" }}>{after || 0}</span>
+              <span style={{ ...overlayScoreBadge, color: matchColors?.[v.playerId]||"#7fe2a9", borderColor: matchColors?.[v.playerId]||"rgba(127,226,169,.26)" }}>{after || 0}</span>
             </div>
           </div>
         );
@@ -2075,14 +2095,14 @@ function TD({ children }: { children: React.ReactNode }) {
     </td>
   );
 }
-function TDStrong({ children }: { children: React.ReactNode }) {
+function TDStrong({ children,color }: { children: React.ReactNode;color?:string }) {
   return (
     <td
       style={{
         padding: "6px 8px",
         fontSize: 12,
         fontWeight: 800,
-        color: "var(--dc-accent, #ffcf57)",
+        color: color||"var(--dc-accent, #ffcf57)",
         whiteSpace: "nowrap",
       }}
     >
@@ -2097,9 +2117,10 @@ function KPIBlock({
   playerName,
   stat,
   color,
-  extra,
+  extra, avatar,
 }: {
   label: string;
+  avatar?: PlayerMini;
   playerName: string;
   stat: string;
   extra?: string;
@@ -2182,12 +2203,14 @@ function KPIBlock({
     },
   };
 
-  const c = palette[color] || palette.gold;
+  const hasAvatar=!!(avatar?.medallionProfile||avatar?.avatarDataUrl);
+  const c = palette[color] || (color.startsWith("#")||color.startsWith("var(")?{border:`color-mix(in srgb,${color} 70%,transparent)`,glow:`color-mix(in srgb,${color} 26%,transparent)`,gradFrom:"#1c1e25",gradTo:"#111217",text:color}:palette.gold);
 
   return (
-    <div
+    <div title={playerName} aria-label={label+" · "+playerName+(stat?" · "+stat:"")}
       style={{
         position: "relative",
+        minHeight:hasAvatar?66:undefined,
         borderRadius: 10,
         border: `1px solid ${c.border}`,
         padding: "7px 9px",
@@ -2197,8 +2220,10 @@ function KPIBlock({
         fontSize: 12,
       }}
     >
+      {hasAvatar && <div aria-hidden="true" style={{position:"absolute",left:stat?"4%":"50%",top:"50%",transform:stat?"translateY(-50%)":"translate(-50%,-50%)",opacity:.42,width:86,height:86,pointerEvents:"none",maskImage:"linear-gradient(90deg,black 55%,transparent 100%)"}}><OverlayPlayerAvatar player={avatar} size={86}/></div>}
       <div
         style={{
+          position:"relative",
           opacity: 0.85,
           letterSpacing: 0.4,
           textTransform: "uppercase",
@@ -2210,6 +2235,7 @@ function KPIBlock({
       <div
         style={{
           marginTop: 4,
+          position:"relative",
           display: "flex",
           alignItems: "center",
           gap: 6,
@@ -2227,7 +2253,7 @@ function KPIBlock({
             whiteSpace: "nowrap",
           }}
         >
-          {playerName || "—"}
+          {hasAvatar ? "" : playerName || "—"}
         </div>
         {stat && (
           <div
@@ -2251,6 +2277,7 @@ function KPIBlock({
         <div
           style={{
             marginTop: 2,
+            position:"relative",
             fontSize: 10,
             opacity: 0.75,
           }}

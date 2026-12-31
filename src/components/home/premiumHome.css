@@ -632,3 +632,173 @@ html:has(.mss-home-p10-compact.mss-home-p11-harmony) .mss-home-p10-compact.mss-h
 .mss-home-p13-pc .mss-home-footer-row {
   flex:1 0 auto;align-items:stretch;min-width:0;
 }
+
+/* P15 — PC landscape right-hand lanes only. Match ActiveProfileCard's
+   primary-tinted dark surfaces, 18px corners, neutral KPI tiles and small
+   accent divider. The left profile, ads, TV and P11 are not targeted. */
+.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) {
+  --p15-surface:linear-gradient(135deg,color-mix(in srgb,var(--home-accent) 9%,#111218),#050710);
+  --p15-tile:radial-gradient(circle at 0% 0%,rgba(255,255,255,.06),rgba(5,7,16,.96));
+  --p15-border:color-mix(in srgb,var(--home-accent) 55%,#30313a);
+  --p15-muted-border:color-mix(in srgb,var(--home-accent) 17%,#25262c);
+  --p15-strip-height:clamp(26px,5.8dvh,64px);
+  background:var(--p15-surface);
+  border:1px solid var(--p15-border);
+  border-radius:18px;
+}
+.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) :is(.mss-home-footer-shell,.mss-p15-event-card,.mss-p15-hub-button,.esports-panel) {
+  min-width:0;
+  background:var(--p15-surface)!important;
+  border:1px solid var(--p15-border)!important;
+  border-radius:18px!important;
+  box-shadow:inset 0 0 0 1px #0005!important;
+  box-sizing:border-box;
+}
+/* Only decorative legacy backgrounds; no interactive elements or images
+   used as actions are hidden. The image remains in its real ticker button. */
+.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) :is(.mss-home-footer-shell,.mss-p15-event-card,.mss-p15-hub-button)>div[aria-hidden] {
+  display:none;
+}
+.mss-home-p13-pc .mss-premium-carousel :is(.mss-home-kpi-slide,.mss-home-footer-stack) {
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  padding:0!important;min-width:0;
+}
+.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) .mss-home-footer-body {
+  padding:clamp(8px,2.4cqh,12px)!important;
+  gap:clamp(5px,1.7cqh,9px)!important;
+  min-width:0;box-sizing:border-box;
+}
+.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) .mss-p15-title {
+  color:var(--home-accent)!important;
+  font-size:clamp(12px,4.2cqh,20px)!important;
+  font-weight:900!important;letter-spacing:.65px;text-transform:uppercase;
+  line-height:1.15!important;text-align:center;text-shadow:none!important;
+  overflow-wrap:anywhere;min-width:0;max-width:100%;
+}
+.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) .mss-p15-copy {
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  padding:8px 10px;box-sizing:border-box;
+  background:var(--p15-tile);border:1px solid var(--p15-muted-border);
+  border-radius:12px;color:rgba(255,255,255,.88)!important;
+  text-align:center;font-size:clamp(11px,3.3cqh,16px)!important;
+  line-height:1.35!important;overflow-wrap:anywhere;min-width:0;
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-tip-content {
+  display:flex;flex-direction:column;flex:1;gap:8px;
+  padding:0!important;min-height:0;min-width:0;
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-tip-content>.mss-p15-title {
+  padding-inline:36px;box-sizing:border-box;
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-tip-content>.mss-p15-copy {
+  flex:1;margin:0!important;
+}
+.mss-home-p13-pc .mss-premium-carousel :is(.mss-home-detail-grid,.mss-p15-kpi-grid) {
+  flex:1 0 auto;grid-auto-rows:minmax(min-content,1fr);gap:8px!important;
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-kpi {
+  min-width:0;display:flex;flex-direction:column;justify-content:center;
+  align-items:center;text-align:center;padding:8px!important;
+  background:var(--p15-tile)!important;border:1px solid var(--p15-muted-border)!important;
+  border-radius:14px!important;box-shadow:0 6px 16px #0005!important;
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-kpi>div:first-child {
+  color:rgba(255,255,255,.9)!important;font-size:clamp(10px,3cqh,15px)!important;
+  font-weight:650!important;opacity:1!important;white-space:normal!important;
+  overflow-wrap:anywhere;text-transform:lowercase;max-width:100%;
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-kpi>div:last-child {
+  color:var(--home-accent)!important;font-size:clamp(16px,6cqh,32px)!important;
+  font-weight:900!important;white-space:normal!important;overflow-wrap:anywhere;
+  max-width:100%;line-height:1.1!important;
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-kpi>div:nth-child(2):not(:last-child) {
+  background:linear-gradient(90deg,transparent,var(--home-accent),transparent)!important;
+  box-shadow:none!important;
+}
+/* Keep the small event lane compact: its dots and real text remain available. */
+.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) .mss-p15-event-heading {
+  justify-content:center;flex:1 1 0;
+}
+.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) .mss-p15-event-dot {display:none}
+.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) .arcade-ticker-dots {
+  justify-content:center;
+}
+.mss-home-p13-pc .mss-home-p4-events .mss-p15-event-card>.mss-home-footer-body {
+  padding:4px 6px!important;gap:3px!important;
+}
+.mss-home-p13-pc .mss-home-p4-events .mss-p15-title {
+  font-size:clamp(10px,14cqh,14px)!important;
+}
+.mss-home-p13-pc .mss-home-p4-events .mss-p15-copy {
+  padding:2px 5px;font-size:clamp(10px,13cqh,13px)!important;
+  line-height:1.2!important;border-radius:7px;
+}
+.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) .mss-p13-footer-ticker {
+  margin-top:auto!important;width:100%;border:1px solid var(--p15-border);
+  overflow:hidden;box-sizing:border-box;border-radius:6px;
+}
+.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) .mss-p13-footer-ticker img {
+  width:100%;height:var(--p15-strip-height);object-fit:fill;
+}
+.mss-home-p13-pc .mss-home-p4-events .mss-p13-footer-ticker img {
+  height:min(var(--p15-strip-height),max(22px,40cqh));
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-premium-controls {
+  background:#080a10;border-top-color:var(--p15-muted-border);
+}
+.mss-home-p13-pc .mss-premium-carousel :is(.msc-sport-home-actions,.running-home-command-grid,.esports-section-nav) {
+  gap:8px!important;padding:8px!important;box-sizing:border-box;
+}
+.mss-home-p13-pc .mss-premium-carousel :is(.msc-sport-home-actions,.running-home-command-grid,.esports-section-nav)>button {
+  background:var(--p15-tile)!important;border:1px solid var(--p15-muted-border)!important;
+  color:var(--home-accent)!important;border-radius:14px!important;box-shadow:none!important;
+  text-align:center;
+}
+.mss-home-p13-pc .mss-premium-carousel .esports-panel {color:inherit}
+/* Precision sports' existing hub images and InfoDot actions stay functional. */
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-hub {align-items:stretch}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-hub-button {
+  display:flex;flex-direction:column;aspect-ratio:auto!important;max-width:none!important;
+  padding:12px!important;gap:8px;align-items:stretch;min-height:0;
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-hub-copy {
+  display:flex!important;flex-direction:column;gap:8px;flex:1;min-width:0;
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-hub-copy>.mss-p15-title {padding-inline:40px}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-hub-copy>.mss-p15-copy {flex:1}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-hub-ticker {
+  position:relative!important;inset:auto!important;margin-top:auto;
+  width:100%!important;height:var(--p15-strip-height)!important;
+  object-fit:fill!important;border-radius:6px;
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-hub-fallback {display:none!important}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-hub-info {top:8px!important;transform:none!important}
+/* Restore the missing P14 image-only mode presentation without touching P11. */
+.mss-home-p13-pc .mss-home-p4-modes .mss-p15-mode-image-only {
+  grid-template-rows:minmax(0,1fr);width:100%;height:100%;min-height:0;
+}
+.mss-home-p13-pc .mss-home-p4-modes .mss-p15-mode-image-only img {
+  width:100%;height:100%;min-height:0;object-fit:contain;
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-home-tip-slide .mss-p15-tip-content>.mss-p15-title {
+  font-size:clamp(12px,4.2cqh,20px)!important;
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-home-tip-slide .mss-p15-tip-content>.mss-p15-copy {
+  font-size:clamp(11px,3.3cqh,16px)!important;
+}
+.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) .mss-p15-event-card .arcade-ticker-dots button[aria-current=true] {
+  background:var(--home-accent)!important;box-shadow:0 0 6px var(--home-accent)!important;
+}
+.mss-home-p13-pc .mss-premium-carousel :is(.mss-p15-esports-kpi,.mss-p15-esports-result) {
+  background:var(--p15-tile)!important;border:1px solid var(--p15-muted-border)!important;
+  border-radius:14px!important;box-shadow:none!important;text-align:center!important;
+}
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-esports-kpi>div:nth-child(2) {
+  color:var(--home-accent)!important;
+}
+.mss-home-p13-pc .mss-home-p4-events>button,
+.mss-home-p13-pc .mss-premium-carousel .mss-premium-fallback {
+  background:var(--p15-surface)!important;color:var(--home-accent)!important;
+  text-align:center;
+}

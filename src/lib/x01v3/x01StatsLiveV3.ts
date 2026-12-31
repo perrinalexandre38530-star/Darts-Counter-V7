@@ -1,3 +1,4 @@
+import { finishingDoubleIntent } from '../x01AimedDouble';
 // =======================================================
 // src/lib/x01v3/x01StatsLiveV3.ts
 // Stats LIVE X01 V3 (par joueur, par leg)
@@ -174,7 +175,7 @@ export function applyVisitToLiveStatsV3(
       const target=remaining===50?25:remaining>=2&&remaining<=40&&remaining%2===0?remaining/2:null;
       const success=isCheckout&&i===visit.darts.length-1&&d.multiplier===2&&d.segment===target;
       if(target!==null&&!d.autoFilled&&!d.missingAsMiss&&d.source!=="missing_dart_miss"&&d.source!=="visit_score"&&d.scoreInputMode!=="visit_score") {
-        const intent=success?true:d.x01DoubleIntent;
+        const intent=finishingDoubleIntent(d,target,success);
         if(intent===true)(stats as any).doublesAttempts=((stats as any).doublesAttempts||0)+1;
         if(success)(stats as any).doublesSuccesses=((stats as any).doublesSuccesses||0)+1;
         if(intent===undefined)(stats as any).doublesUnknown=((stats as any).doublesUnknown||0)+1;

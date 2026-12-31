@@ -1,7 +1,10 @@
+import { x01ReportFormat } from "./x01ReportComparison";
+import { achievementsFromLegs, countAchievementEvents } from './x01v3/x01Achievements';
+import { buildX01FinishPressure, type FinishCounts } from "./x01FinishPressure";
 import type { X01ConfigV3, X01MatchStateV3 } from '../types/x01v3';
 import { isX01OnlineRecord } from './x01OnlinePro';
 import type { ChallengeExportReport, ChallengeExportSection, ChallengeExportPlayer } from './challengeResultsExport';
-import { supportsX01ProEntry, isEstimatedX01Visit, buildFloatingStats, summarizeFloatingVisits, summarizeOpeningNine, summarizeDoubleAttempts, summarizeHoldBreak, summarizeProPerformance, type StatsDart, type StatsLeg, type StatsVisit } from './x01FloatingStats';
+import { supportsX01ProEntry, isEstimatedX01Visit, buildFloatingStats, summarizeFloatingVisits, summarizeOpeningNine, summarizeDoubleAttempts, summarizeAimedDoubles, summarizeHoldBreak, summarizeProPerformance, type StatsDart, type StatsLeg, type StatsVisit } from './x01FloatingStats';
 
 type Model = ReturnType<typeof buildFloatingStats>;
 export type X01ProMatchReportV1 = { version: 1; incomplete: boolean; estimated: boolean; report: ChallengeExportReport };
@@ -46,7 +49,7 @@ export function buildX01ProMatchReport(config: X01ConfigV3, state: X01MatchState
     return [fmt(s.points),estimate(s,s.darts),estimate(s,s.avg,true),fmt(f9.avg,true)+(f9.avg!=null&&f9.estimated?'*':''),fmt(s.finishes),s.finishes?fmt(s.bestFinish):'—'];
   };
   const details: ChallengeExportSection[] = [];
-  const summaryRows: string[][] = [], phaseRows:string[][]=[], finishRows:string[][]=[], doubleRows:string[][]=[], hitRows:string[][]=[], distributionRows:string[][]=[];
+  const summaryRows: string[][] = [], phaseRows:string[][]=[], finishRows:string[][]=[], doubleRows:string[][]=[], hitRows:string[][]=[], distributionRows:string[][]=[],aimedRows:string[][]=[];
   for (const subject of subjects) {
     const own=visits.filter(subject.accept);
     const s=summarizeFloatingVisits(own,config.outMode), pro=summarizeProPerformance(own,config.outMode);
@@ -57,6 +60,10 @@ export function buildX01ProMatchReport(config: X01ConfigV3, state: X01MatchState
     finishRows.push([name,fmt(s.finishes),s.finishes?fmt(s.bestFinish):'—',fmt(s.avgFinish,true),fmt(s.finish100),fmt(s.opportunities),pct(incomplete||!s.opportunities?null:100*s.finishes/s.opportunities)]);
     distributionRows.push([name,...s.buckets.map(String),fmt(s.busts)]);
     hitRows.push([name,`${s.knownDarts}/${estimate(s,s.darts)}`,...s.hits.map(h=>known(s,h))]);
+    const aimed=summarizeAimedDoubles(own,config.outMode);
+    const ratio=(r:{successes:number;attempts:number;unknown:number})=>`${r.successes}/${r.attempts}${r.unknown||aimed.scoreOnly||aimed.syntheticDarts||incomplete?'+':''}`;
+    aimedRows.push([name,ratio(aimed),pct(incomplete?null:aimed.rate),ratio(aimed.preparation),pct(incomplete?null:aimed.preparation.rate),ratio(aimed.finishing),pct(incomplete?null:aimed.finishing.rate),String(aimed.unknown)]);
+    if(aimed.targets.some(t=>t.attempts))details.push({title:`DOUBLES VISÉS · ${name}`,columns:['DOUBLE','TENT.','RÉUSSIS','TAUX'],rows:aimed.targets.filter(t=>t.attempts).map(t=>[t.target===25?'BULL50':`D${t.target}`,fmt(t.attempts),fmt(t.successes),pct(incomplete?null:t.rate)])});
     if (config.outMode==='double'||config.outMode==='master') {
       doubleRows.push([name,fmt(doubles.attempts),fmt(doubles.successes),fmt(doubles.unknown),fmt(doubles.scoreOnly),pct(incomplete?null:doubles.rate)]);
       const targets=doubles.targets.filter(t=>t.attempts||t.unknown);
@@ -71,6 +78,13 @@ export function buildX01ProMatchReport(config: X01ConfigV3, state: X01MatchState
     {title:'DISTRIBUTION DES VOLÉES',columns:['PARTICIPANT','0–59','60–99','100–139','140–179','180','BUST'],rows:distributionRows},
     {title:'RÉPARTITION DES IMPACTS',columns:['PARTICIPANT','COUVERTURE','MISS','S','D','T','B25','B50'],rows:hitRows});
   if(doubleRows.length) details.splice(3,0,{title:'DOUBLES DE FINITION CONFIRMÉS',columns:['PARTICIPANT','TENT.','RÉUSSIS','INCONNUS','SCORE TOTAL','TAUX'],rows:doubleRows,note:'Taux indisponible si tentatives inconnues ou volées en score total.'});
+  details.splice(3,0,{title:'DOUBLES VISÉS — TOUS',columns:['PARTICIPANT','R/T','TAUX','PRÉP. R/T','PRÉP. %','FIN. R/T','FIN. %','INCONNUS'],rows:aimedRows,note:'+ = minimum confirmé ; aucune intention historique inventée.'});
+  const pressure=buildX01FinishPressure(config,state,model);
+  const pressureCells=(c:FinishCounts)=>pressure.complete?[`${c.attempts}${c.unknown||c.unobservedVisits?'+':''}`,String(c.successes),String(c.unknown),String(c.unobservedVisits),pct(c.rate)]:['—','—','—','—','—'];
+  const decisionRows=pressure.rows.flatMap(r=>(['leg','set','match'] as const).map(k=>[r.name,k.toUpperCase(),...pressureCells(r.level[k])]));
+  details.push({title:'FLÉCHETTES DÉCISIVES',columns:['PARTICIPANT','ENJEU','TENT.','RÉUSSIS','INCONNUS','VOLÉES NON OBSERVÉES','TAUX'],rows:decisionRows,note:'+ = minimum confirmé ; catégories imbriquées ; taux absent en cas de données inconnues.'});
+  details.push({title:'FINITION SOUS PRESSION',columns:['PARTICIPANT','TENT.','RÉUSSIS','INCONNUS','VOLÉES NON OBSERVÉES','TAUX','MAX FIN.'],rows:pressure.rows.map(r=>[r.name,...pressureCells(r.pressure),pressure.complete?fmt(r.maxPressureCheckout):'—']),note:'Pression : un adversaire peut finir en une fléchette.'});
+  details.push({title:'PRÉCISION DE FINITION',columns:['PARTICIPANT','1RE FL. %','ADVERSAIRE SUR FINISH %','FIN. 1 FL.','FIN. 2 FL.','FIN. 3 FL.','BUST FIN.'],rows:pressure.rows.map(r=>[r.name,pressure.complete?pct(r.firstDart.rate):'—',pressure.complete?pct(r.againstCheckout.rate):'—',...(pressure.complete?r.finishLengths.map(String):['—','—','—']),pressure.complete?String(r.checkoutBusts):'—'])});
   const recordRows=sides.map(side=>{
     const r=exactWinningLegRecords(legs,side.id,incomplete,uncertain);
     const h=summarizeHoldBreak(legs,side.id,sides.length,incomplete);
@@ -84,18 +98,27 @@ export function buildX01ProMatchReport(config: X01ConfigV3, state: X01MatchState
   details.push({title:'COMPARATIF PAR MANCHE',columns:['SET / LEG','PARTICIPANT','POINTS','FLÉCHETTES','AVG3','FIRST 9','SORTIES','BEST FINISH'],rows:usedLegs.flatMap(l=>subjects.map(s=>[`${l.set}/${l.leg}`,teams?`${s.side?'ÉQ.':'J.'} ${s.name}`:s.name,...scopeRow([l],s.accept)]))});
   details.push({title:'RÉSULTATS DES MANCHES',columns:['SET / LEG','1ER LANCEUR','1ER FINISH','ÉTAT'],rows:usedLegs.map(l=>[`${l.set}/${l.leg}`,incomplete?'—':sideNames.get(l.visits[0]?.sideId)||'—',incomplete?'—':sideNames.get(l.visits.find(v=>v.finish)?.sideId||'')||'—',l.visits.some(v=>v.finish)?'Finish enregistré':l.current?'En cours':'Sans finish enregistré'])});
   details.push({title:'HISTORIQUE DES CHECKOUTS',columns:['SET / LEG','JOUEUR','SORTIE','FLÉCHETTES'],rows:usedLegs.flatMap(l=>l.visits.filter(v=>v.finish).map(v=>[`${l.set}/${l.leg}`,names.get(v.playerId)||v.playerId,fmt(v.score),v.scoreOnly?'Score total':v.darts.map(hitLabel).join(' · ')]))});
+  const achievementCounts=countAchievementEvents(achievementsFromLegs(legs,config));
   const players:ChallengeExportPlayer[]=sides.map(side=>{
     const list=visits.filter(v=>v.sideId===side.id), s=summarizeFloatingVisits(list,config.outMode), f9=summarizeOpeningNine(legs,v=>v.sideId===side.id);
     const id=side.id.slice(side.id.indexOf(':')+1);
     const setsWon=incomplete?undefined:(teams?state.teamSetsWon:state.setsWon)?.[id];
     const wins=incomplete?null:usedLegs.filter(l=>l.visits.find(v=>v.finish)?.sideId===side.id).length;
     const metrics=[metric('SETS REMPORTÉS',fmt(setsWon)),metric('LEGS REMPORTÉS',fmt(wins)),metric('AVG3',estimate(s,s.avg,true)),metric('FIRST 9',fmt(f9.avg,true)+(f9.avg!=null&&f9.estimated?'*':'')),metric('PTS MARQUÉS',fmt(s.points)),metric('BEST VOLÉE',s.visits?fmt(s.best):'—'),metric('CHECKOUT',s.finishes?fmt(s.bestFinish):'—'),metric('FLÉCHETTES',estimate(s,s.darts)),metric('180',fmt(s.buckets[4])),metric('140+',fmt(s.buckets[3]+s.buckets[4]))];
+    const bigFish=list.filter(v=>v.finish&&!v.bust&&v.before===170&&v.after===0).length;
+    const nine=side.members.reduce((n,pid)=>n+(achievementCounts[pid]?.nine??0),0);
+    const missed=side.members.reduce((n,pid)=>n+(achievementCounts[pid]?.nineMiss??0),0);
+    const nineEligible=!teams&&config.startScore===501&&config.outMode==='double';
+    const value=(n:number,known:boolean)=>known?String(n):n?`${n}+`:'—';
+    metrics.push(metric('BIG FISH · 170',value(bigFish,!incomplete)));
+    if(nineEligible)metrics.push(metric('9-DARTER',value(nine,!incomplete&&!list.some(uncertain))),metric('9-DARTER manqués',value(missed,!incomplete&&!list.some(uncertain))));
     return {name:side.name,participantId:id,score:setsWon??Number.NaN,scoreDisplay:`${fmt(setsWon)} SETS · ${fmt(wins)} LEGS`,accuracy:null,darts:s.estimated?null:s.darts,bestStreak:null,avgVisit:s.avg,metrics,headlineMetrics:metrics.slice(2,6),visits:[]};
   });
-  const configSummary=[metric('SOURCE',isX01OnlineRecord(config)?'ONLINE':'LOCAL'),metric('DÉPART',String(config.startScore)),metric('ENTRÉE',String(config.inMode).toUpperCase()),metric('SORTIE',String(config.outMode).toUpperCase()),metric('FORMAT',`${config.legFormat?.target??config.legsPerSet} legs / ${config.setFormat?.target??config.setsToWin} sets`),metric('STATUT',incomplete?'Replay incomplet':state.status==='match_end'?'Match terminé':'Instantané en cours')];
+  const configSummary=[metric('SOURCE',isX01OnlineRecord(config)?'ONLINE':'LOCAL'),metric('DÉPART',String(config.startScore)),metric('ENTRÉE',String(config.inMode).toUpperCase()),metric('SORTIE',String(config.outMode).toUpperCase()),metric('FORMAT',`${x01ReportFormat(config,"legs")} legs / ${x01ReportFormat(config,"sets")} sets`),metric('STATUT',incomplete?'Replay incomplet':state.status==='match_end'?'Match terminé':'Instantané en cours')];
   if(estimated) configSummary.push(metric('QUALITÉ','* Score total / fléchettes complétées automatiquement : précision limitée'));
   details.unshift({title:'PÉRIMÈTRE ET QUALITÉ DES DONNÉES',columns:['PARAMÈTRE','VALEUR'],rows:configSummary.map(m=>[m.label,m.value])});
-  return {version:1,incomplete,estimated,report:{title:`X01 ${config.startScore} · RAPPORT PRO`,date:new Date(date).toLocaleString('fr-FR'),rounds:usedLegs.length,unit:'manches enregistrées',highlight:players.slice(0,3).map(p=>metric(p.name,p.scoreDisplay||'—')),players,configSummary,details,headerAccent:'#f6c256',sportLabel:'DARTS',matchType:'x01'}};
+  const matchBreakdown=incomplete?undefined:{headers:['SET',...sides.map(s=>s.name)],rows:sets.map(set=>[String(set),...sides.map(s=>String(usedLegs.filter(l=>l.set===set&&(l.visits.find(v=>v.finish)?.sideId??l.timedWinnerSideId)===s.id).length))])};
+  return {version:1,incomplete,estimated,report:{matchBreakdown,title:`X01 ${config.startScore} · RAPPORT PRO`,date:new Date(date).toLocaleString('fr-FR'),rounds:usedLegs.length,unit:'manches enregistrées',highlight:players.slice(0,3).map(p=>metric(p.name,p.scoreDisplay||'—')),players,configSummary,details,headerAccent:'#f6c256',sportLabel:'DARTS',matchType:'x01'}};
 }
 
 export function buildArchivedX01ProMatchReport(config:X01ConfigV3,state:X01MatchStateV3,raw:any[],parse:(d:any)=>StatsDart,date?:string) {
@@ -111,5 +134,7 @@ export function readX01ProMatchReport(value: unknown): X01ProMatchReportV1 | und
   if(v?.version!==1||typeof v.incomplete!=='boolean'||typeof v.estimated!=='boolean'||!r||typeof r.title!=='string'||typeof r.date!=='string'||typeof r.unit!=='string'||!Number.isSafeInteger(r.rounds)||r.rounds<0||!metrics(r.highlight)||!Array.isArray(r.players)||!r.players.length||!Array.isArray(r.details)||(r.configSummary!==undefined&&!metrics(r.configSummary)))return undefined;
   if(!r.players.every(p=>p&&typeof p.name==='string'&&metrics(p.metrics)&&(p.headlineMetrics===undefined||metrics(p.headlineMetrics))&&Array.isArray(p.visits)&&p.visits.every(n=>typeof n==='number'&&Number.isFinite(n))))return undefined;
   if(!r.details.every(d=>d&&typeof d.title==='string'&&strings(d.columns)&&d.columns.length>0&&Array.isArray(d.rows)&&d.rows.every(row=>strings(row)&&row.length===d.columns.length)&&(d.note===undefined||typeof d.note==='string')))return undefined;
+  if(r.matchBreakdown!==undefined&&(!strings(r.matchBreakdown.headers)||!Array.isArray(r.matchBreakdown.rows)||!r.matchBreakdown.rows.every(row=>strings(row)&&row.length>=r.players.length+1)))return undefined;
+  if(r.charts!==undefined&&(!Array.isArray(r.charts)||!r.charts.every(c=>c&&typeof c.title==="string"&&strings(c.labels)&&Array.isArray(c.series)&&c.series.every(s=>s&&typeof s.id==="string"&&typeof s.name==="string"&&Array.isArray(s.values)&&s.values.length===c.labels.length&&s.values.every(v=>v===null||(typeof v==="number"&&Number.isFinite(v)))))))return undefined;
   return v;
 }

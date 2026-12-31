@@ -1,3 +1,5 @@
+import X01DoubleAimPicker from "./X01DoubleAimPicker";
+import { buildX01FinishPressure, type FinishCounts } from "../lib/x01FinishPressure";
 import React from 'react';
 import { X01RoundTable } from './X01RoundTable';
 import X01PagedContent, { chunks } from './X01PagedContent';
@@ -13,8 +15,8 @@ import {
   buildFloatingRanking,
   filterFloatingLog,
   summarizeLegPerformance,
-  getDoubleCandidates,
-  summarizeDoubleAttempts,
+
+  summarizeDoubleAttempts, summarizeAimedDoubles, getDraftAimedDoubles,
   summarizeHoldBreak,
   summarizeProPerformance,
   type LiveRankInput,
@@ -327,7 +329,7 @@ type Props = {
   accent: string;
   lang: string;
   onClose: () => void;
-  onDoubleIntent?: (rawIndex: number, intent: boolean | undefined) => void;
+  onDoubleIntent?: (rawIndex: number, aim:number|null|undefined) => void;
   panel: X01InfoPanel;
   liveRanking: LiveRankInput[];
 };
@@ -374,7 +376,7 @@ export default function X01FloatingStats({
   const [legTab, setLegTab] = React.useState<'scores' | 'darts'>('scores');
   const [legKey, setLegKey] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<number | null>(null);
-  const [scope, setScope] = React.useState<'match' | 'leg'>('match');
+  const [scope, setScope] = React.useState<'match' | 'set' | 'leg'>('match');
   const [person, setPerson] = React.useState<string | null>(null);
   const [proPerson, setProPerson] = React.useState<string | null>(null);
 
@@ -424,7 +426,7 @@ export default function X01FloatingStats({
   const index = legs.indexOf(leg);
   const all = React.useMemo(() => legs.flatMap((l) => l.visits), [legs]);
   const selected = leg?.visits || [];
-  const scoped = scope === 'leg' ? selected : all;
+  const scoped = scope === 'leg' ? selected : scope === 'set' ? legs.filter(l=>l.set===leg?.set).flatMap(l=>l.visits) : all;
   const names = Object.fromEntries(config.players.map((p) => [p.id, p.name]));
   const playerMap = React.useMemo(() => Object.fromEntries(config.players.map((p) => [p.id, p])), [config.players]);
   const perSide = sides.map((s) => selected.filter((v) => v.sideId === s.id));
@@ -436,12 +438,15 @@ export default function X01FloatingStats({
   const chosen = statsPeople.find((p) => p.id === person) || statsPeople[0];
   const summaryFor = (v: StatsVisit[]) => summarizeFloatingVisits(v, config.outMode);
   const matchStats = sides.map((s) => summaryFor(all.filter((v) => v.sideId === s.id)));
+  const pressure = React.useMemo(()=>buildX01FinishPressure(config,state,model),[config,state,model]);
+  const scopedPressure = React.useMemo(()=>scope!=='match'&&leg?buildX01FinishPressure(config,state,model,{set:leg.set,...(scope==='leg'?{leg:leg.leg}:{})}):pressure,[scope,leg,config,state,model,pressure]);
   const finishStats = statsPeople.map((p) => summaryFor(scoped.filter((v) => v.playerId === p.id)));
   const activeStats = summarizeFloatingVisits(scoped.filter((v) => v.playerId === chosen?.id), config.outMode);
   const proPlayer = statsPeople.find(p=>p.id===proPerson)||statsPeople[0];
   const proVisits = scoped.filter(v=>v.playerId===proPlayer?.id);
   const doubleStats = summarizeDoubleAttempts(proVisits, config.outMode);
-  const doubleCandidates = getDoubleCandidates(proVisits, config.outMode);
+  const aimedStats = summarizeAimedDoubles(proVisits, config.outMode);
+
   const activePro = summarizeProPerformance(all.filter(v=>v.playerId===proPlayer?.id),config.outMode);
   const sidePro = sides.map(s=>summarizeProPerformance(all.filter(v=>v.sideId===s.id),config.outMode));
   const holds = sides.map(s=>summarizeHoldBreak(legs,s.id,sides.length,model.incomplete));
@@ -560,6 +565,30 @@ export default function X01FloatingStats({
     return chunks(rows,statRowSize).flatMap(group=>chunks(data.map((_,i)=>i),3).map(indices=>
       rowStats(indices.map(i=>data[i]!),group.map(r=>({...r,get:(v,i)=>r.get(v,indices[i]!)})),indices.map(i=>labels[i]!),indices.map(i=>ids[i]!))));
   };
+  const pressurePages=(projection:typeof pressure)=>{
+    const rows:StatRow[]=[];
+    const read=(i:number)=>projection.rows[i];
+    const value=(c:FinishCounts|undefined,field:'attempts'|'successes'|'rate'|'unknown'|'unobservedVisits')=>!projection.complete||!c?'—':field==='rate'?(c.rate==null?'—':`${c.rate.toFixed(1)} %`):String(c[field])+(field==='attempts'&&(c.unknown||c.unobservedVisits)?'+':'');
+    for(const [key,frLabel,enLabel] of [['leg','Leg','Leg'],['set','Set','Set'],['match','Match','Match']] as const){
+      rows.push({label:tr(`Fl. ${frLabel} tentées`,`${enLabel} darts attempted`),comparison:'none',get:(_,i)=>value(read(i)?.level[key],'attempts')},
+        {label:tr(`Fl. ${frLabel} réussies`,`${enLabel} darts hit`),get:(_,i)=>value(read(i)?.level[key],'successes')},
+        {label:tr(`Réussite ${frLabel} %`,`${enLabel} darts %`),get:(_,i)=>value(read(i)?.level[key],'rate')},
+        {label:tr(`Fl. ${frLabel} inconnues`,`${enLabel} darts unknown`),comparison:'none',get:(_,i)=>value(read(i)?.level[key],'unknown')});
+    }
+    rows.push({label:tr('Volées non observées','Unobserved visits'),comparison:'none',get:(_,i)=>value(read(i)?.level.leg,'unobservedVisits')},
+      {label:tr('Pression · tentées','Pressure · attempts'),comparison:'none',get:(_,i)=>value(read(i)?.pressure,'attempts')},
+      {label:tr('Pression · réussies','Pressure · hits'),get:(_,i)=>value(read(i)?.pressure,'successes')},
+      {label:tr('Pression · réussite %','Pressure · accuracy %'),get:(_,i)=>value(read(i)?.pressure,'rate')},
+      {label:tr('Pression · inconnues','Pressure · unknown'),comparison:'none',get:(_,i)=>value(read(i)?.pressure,'unknown')},
+      {label:tr('Adversaire sur finish %','Opponent on checkout %'),get:(_,i)=>value(read(i)?.againstCheckout,'rate')},
+      {label:tr('1re fl. de volée %','First dart accuracy %'),get:(_,i)=>value(read(i)?.firstDart,'rate')},
+      ...([1,2,3] as const).map(n=>({label:tr(`Finish en ${n} fl.`,`Checkout in ${n} darts`),get:(_:Summary,i:number)=>projection.complete?String(read(i)?.finishLengths[n-1]??0):'—'})),
+      {label:tr('BUST avec finish possible','Bust on checkout'),comparison:'low',get:(_,i)=>projection.complete?String(read(i)?.checkoutBusts??0):'—'},
+      {label:tr('Max finish sous pression','Best pressure checkout'),get:(_,i)=>projection.complete?fmt(read(i)?.maxPressureCheckout??null):'—'});
+    // Existing paginated comparative tables: teams and individual participants.
+    const data=projection.rows.map(()=>summaryFor([]));
+    return [...matrixPages(data,rows,projection.rows.map(r=>r.name),projection.rows.map(r=>r.id)),<p className="xfs-note">{tr('Fléchettes de leg, set et match imbriquées. + = minimum confirmé ; % indisponible si intention inconnue ou score total. Pression : adversaire pouvant finir en une fléchette.','Leg, set and match darts overlap. + = confirmed minimum; % unavailable with unknown intent or total score. Pressure: opponent can finish in one dart.')}</p>];
+  };
   const pager=(pages:React.ReactNode[],key:string,labels?:string[]) => <X01PagedContent key={key} pages={pages} labels={labels} fr={fr} adaptive={panel==='stats'} onCapacity={onCapacity}/>;
   const glossary=(rows:StatRow[])=>chunks(rows.filter(r=>shortLabel(r.label)!==r.label),rowSize).map(group=><section className="xfs-pro-section xfs-glossary"><h3>{tr('LÉGENDE','LEGEND')}</h3>{group.map(r=><div key={r.label}><b>{shortLabel(r.label)}</b><span>{r.label}</span></div>)}</section>);
   const scopeBar = (
@@ -568,6 +597,7 @@ export default function X01FloatingStats({
       <button type="button" aria-pressed={scope === 'match'} onClick={() => setScope('match')}>
         {w.whole}
       </button>
+      <button type="button" aria-pressed={scope === 'set'} onClick={()=>setScope('set')}>{tr('Set','Set')}</button>
       <button type="button" aria-pressed={scope === 'leg'} onClick={() => setScope('leg')}>
         {w.selected}
       </button>
@@ -723,11 +753,12 @@ export default function X01FloatingStats({
 
           {panel==='stats'&&tab==='match'&&<>
             <div className={reportExpanded?'xfs-report-expanded':'xfs-report-actions'}>
-              <X01ProReportPanel snapshot={proMatchReport} accent={accent} lang={lang} live onExpandedChange={setReportExpanded}
+              <X01ProReportPanel snapshot={proMatchReport} reportParticipants={sides.map(s=>({id:s.id.slice(s.id.indexOf(":")+1),name:s.name,color:sideColor(s.id),avatarUrl:sideAvatar(s.id),profileId:s.members.length===1?s.members[0]:undefined}))} accent={accent} lang={lang} live onExpandedChange={setReportExpanded}
                 unavailableReason={model.unsupportedEntry?tr('Ancienne partie Double In / Master In sans règle d’entrée certifiée.','Legacy Double In / Master In match without certified entry rules.'):undefined}/>
             </div>
             {!reportExpanded&&pager([
               ...matrixPages(matchStats,matchRows,sides.map(s=>s.name),sides.map(s=>s.id)),
+              ...pressurePages(pressure),
               ...(sides.some(s=>s.members.length>1)?matrixPages(statsPeople.map(p=>summaryFor(all.filter(v=>v.playerId===p.id))),[
                 {label:w.average,get:s=>fmt(s.avg,true)+(s.estimated?'*':'')},{label:w.points,get:s=>s.points},{label:w.best,get:s=>s.best},{label:w.darts,get:s=>s.darts,comparison:'none'}
               ],statsPeople.map(p=>p.name),statsPeople.map(p=>'player:'+p.id)):[]),
@@ -745,9 +776,10 @@ export default function X01FloatingStats({
             ];
             const finishes=scoped.filter(v=>v.finish);
             const targets=doubleStats.targets.filter(d=>d.attempts||d.unknown);
-            const candidates=doubleCandidates.filter(d=>!d.success).slice().reverse();
+
             const pages=[
               ...matrixPages(finishStats,finishRows,statsPeople.map(p=>p.name),statsPeople.map(p=>'player:'+p.id)),
+              ...pressurePages(scopedPressure),
               ...chunks(finishes,Math.min(statRowSize,6)).map(group=><section className="xfs-pro-section"><h3>{tr('SORTIES RÉUSSIES','CHECKOUTS')}</h3>{group.length?group.map(v=><article key={v.id} className="xfs-finish-card" style={colorStyle('player:'+v.playerId)}><strong>{names[v.playerId]}</strong><b>{v.score}</b><div className="xfs-hits">{v.scoreOnly?w.scoreOnly:v.darts.map((d,i)=><Hit dart={d} key={i}/>)}</div></article>):<p className="xfs-empty">{tr('Aucune sortie réussie.','No checkouts yet.')}</p>}</section>),
               ...((config.outMode==='double'||config.outMode==='master')?[
                 <section className="xfs-pro-section xfs-finish-premium" style={colorStyle('player:'+proPlayer?.id)}><h3>{tr('DOUBLES DE FINITION','FINISHING DOUBLES')}</h3>{proSelector}
@@ -755,17 +787,22 @@ export default function X01FloatingStats({
                   <div className="xfs-pro-kpis"><div><strong>{doubleStats.attempts}</strong><small>{tr('Tentatives','Attempts')}</small></div><div><strong>{doubleStats.successes}</strong><small>{tr('Réussis','Hits')}</small></div><div><strong>{doubleStats.unknown}</strong><small>{tr('À qualifier','Unknown')}</small></div></div>
                   <p className="xfs-note">{tr('Score total','Total score')}: {doubleStats.scoreOnly} · {tr('Fl. auto','Auto darts')}: {doubleStats.syntheticDarts}</p>
                 </section>,
+                <section className="xfs-pro-section"><h3>{tr('TOUS LES DOUBLES VISÉS','ALL AIMED DOUBLES')}</h3>{proSelector}<table className="xfs-table"><thead><tr><th></th><th>{tr('Réussis / tent.','Hits / att.')}</th><th>%</th></tr></thead><tbody>{[[tr('Tous','All'),aimedStats],[tr('Préparation','Setup'),aimedStats.preparation],[tr('Finish','Finish'),aimedStats.finishing]].map(([label,row]:any)=><tr key={label}><th>{label}</th><td>{row.successes}/{row.attempts}{row.unknown||aimedStats.scoreOnly||aimedStats.syntheticDarts?'+':''}</td><td>{model.incomplete?'—':pct(row.rate)}</td></tr>)}</tbody></table><p className="xfs-note">{tr('Fléchettes non qualifiées','Unqualified darts')}: {aimedStats.unknown}</p></section>,
+                ...chunks(aimedStats.targets.filter(t=>t.attempts),statRowSize).filter(g=>g.length).map(group=><section className="xfs-pro-section"><h3>{tr('SECTEURS VISÉS · TOUS','AIMED SECTORS · ALL')}</h3>{proSelector}<table className="xfs-table"><thead><tr><th>Double</th><th>{tr('Tent.','Att.')}</th><th>{tr('Réussis','Hits')}</th><th>%</th></tr></thead><tbody>{group.map(d=><tr key={d.target}><th>{d.target===25?'BULL':`D${d.target}`}</th><td>{d.attempts}</td><td>{d.successes}</td><td>{model.incomplete?'—':pct(d.rate)}</td></tr>)}</tbody></table></section>),
                 ...chunks(targets,statRowSize).map(group=><section className="xfs-pro-section"><h3>{tr('DÉTAIL DES DOUBLES','DOUBLE DETAILS')}</h3>{proSelector}<table className="xfs-table"><thead><tr><th>Double</th><th>{tr('Tent.','Att.')}</th><th>{tr('Réussis','Hit')}</th><th>?</th><th>%</th></tr></thead><tbody>{group.map(d=><tr key={d.target}><th>{d.target===25?'BULL':`D${d.target}`}</th><td>{d.attempts}</td><td>{d.successes}</td><td>{d.unknown}</td><td>{model.incomplete||doubleStats.scoreOnly||doubleStats.syntheticDarts?'—':pct(d.rate)}</td></tr>)}</tbody></table>{!group.length&&<p className="xfs-note">—</p>}</section>),
-                ...(onDoubleIntent&&!model.incomplete&&candidates.length?chunks(candidates,compact?3:5).map(group=><section className="xfs-pro-section"><h3>{tr('QUALIFIER LES TENTATIVES','CONFIRM ATTEMPTS')}</h3>{proSelector}{group.map(d=><div className="xfs-intent-row" key={`${d.visitId}:${d.index}`}><span>#{d.visitId} · {tr('Fl.','Dart')} {d.index+1} · {d.target===25?'BULL':`D${d.target}`} <Hit dart={d.hit}/></span><div>{([true,false,undefined] as const).map((intent,i)=><button type="button" key={i} aria-pressed={d.intent===intent} disabled={d.rawIndex==null} onClick={()=>d.rawIndex!=null&&onDoubleIntent(d.rawIndex,intent)}>{i===0?tr('Visé','Aimed'):i===1?tr('Non','No'):'?'}</button>)}</div></div>)}</section>):[]),
+                ...(onDoubleIntent&&!model.incomplete?proVisits.filter(v=>!v.scoreOnly&&v.rawIndices?.length).slice().reverse().flatMap(v=>{
+                  const rows=getDraftAimedDoubles(v.darts.map((d,i)=>({...d,x01AimedDouble:v.aimedDouble?.[i],x01DoubleIntent:v.doubleIntent?.[i],autoFilled:v.syntheticDartIndices?.includes(i)})),v.before,config.outMode,config);
+                  return rows.length?[<section className="xfs-pro-section" key={v.id}><h3>{tr('CORRIGER LA VOLÉE','EDIT VISIT')} #{v.id}</h3>{proSelector}<X01DoubleAimPicker rows={rows} color={accent} lang={lang} onChange={(i,aim)=>{const index=v.rawIndices?.[i];if(index!=null)onDoubleIntent(index,aim);}}/></section>]:[];
+                }):[]),
                 <p className="xfs-note">{tr('Une sortie sur double confirme automatiquement la tentative. Le taux reste indisponible avec les lancers non qualifiés, score total, fléchettes ajoutées ou replay incomplet.','A double checkout confirms the attempt automatically. Accuracy is unavailable with unclassified darts, total-score visits, padded darts or incomplete replay.')}</p>
               ]:[]),
               ...glossary(finishRows),<p className="xfs-note">{w.finishNote}</p>
             ];
-            return <>{scopeBar}{scope==='leg'&&legNav}{pager(pages,`finish-${scope}-${leg?.key}`)}</>;
+            return <>{scopeBar}{scope!=='match'&&legNav}{pager(pages,`finish-${scope}-${leg?.key}`)}</>;
           })()}
 
           {panel==='stats'&&tab==='hits'&&<>
-            {scopeBar}{scope==='leg'&&legNav}
+            {scopeBar}{scope!=='match'&&legNav}
             <select className="xfs-player-select" aria-label={w.player} value={chosen?.id||''} onChange={e=>setPerson(e.target.value)}>{statsPeople.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
             <p className="xfs-note xfs-data-count">{w.known}: {activeStats.knownDarts} / {activeStats.darts}{activeStats.estimated?'*':''}</p>
             {activeStats.knownDarts>0?pager([

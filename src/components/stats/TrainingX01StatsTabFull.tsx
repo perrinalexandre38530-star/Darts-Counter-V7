@@ -332,7 +332,7 @@ export default function TrainingX01StatsTabFull() {
       setMetric((prev) => {
         const idx = metricKeys.indexOf(prev);
         const nextIdx = idx === -1 ? 0 : (idx + 1) % metricKeys.length;
-        return metricKeys[nextIdx];
+        return metricKeys[nextIdx] ?? prev;
       });
     }, 4000);
 

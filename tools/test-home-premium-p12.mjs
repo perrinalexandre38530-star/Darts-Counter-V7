@@ -31,12 +31,12 @@ assert.doesNotMatch(source,/import .*ticker_agenda_fr/); // absent from referenc
 assert.match(source,/stats: statsImage/);
 assert.match(source,/history: lang === "fr" \? historyFr : historyEn/);
 assert.match(source,/competitions: competitionsImage/);
-const desktop=source.slice(source.indexOf("if(nav.desktopFooter)"),source.indexOf('  return <button type="button" className="mss-p9-action"'));
+const desktop=source.slice(source.indexOf("if(nav.desktopFooter)"),source.indexOf("if(nav.portrait && !nav.compact)"));
 assert.match(desktop,/aria-label=\{label\}/);
 assert.match(desktop,/nav.go\(target.tab,target.params\)/);
 assert.equal((desktop.match(/<img /g)||[]).length,1);
 assert.doesNotMatch(desktop,/<span|\{label\}<|›/);
-assert.match(shell,/value=\{\{sport,go,desktopFooter\}\}/);
+assert.match(shell,/value=\{\{sport,go,desktopFooter,portrait:!landscape\}\}/);
 assert.match(shell,/desktopFooter\?" mss-home-p13-pc":""/);
 assert.match(shell,/value=\{\{sport,go,compact:true\}\}/);
 assert.match(css,/\.mss-home-p13-pc \.mss-home-footer-body/);

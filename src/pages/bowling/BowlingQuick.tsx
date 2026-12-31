@@ -63,7 +63,7 @@ export default function BowlingQuick({store,french,onBack,arcade=false,variant="
   const all=useMemo(()=>[...profiles,...guests],[profiles,guests]);
   const byId=useMemo(()=>new Map(all.map(p=>[String(p.id),p])),[all]);
   const [format,setFormat]=useState<BowlingFormat>(baker?"teams":"solo");
-  const [selected,setSelected]=useState<string[]>(()=>profiles.length?[String(profiles.find(p=>p.id===store?.activeProfileId)?.id??profiles[0].id)]:[]);
+  const [selected,setSelected]=useState<string[]>(()=>{const profile=profiles.find(p=>p.id===store?.activeProfileId)??profiles[0];return profile?[String(profile.id)]:[];});
   const [teams,setTeams]=useState<BowlingTeam[]>(()=>emptyTeams(french));
   const [size,setSize]=useState(baker?5:2);
   const [reference,setReference]=useState("200"),[percent,setPercent]=useState("90"),[averages,setAverages]=useState<Record<string,string>>({});

@@ -210,6 +210,13 @@ export default function StatsShell({ store, go, sportOverride }: Props) {
 
 
         <div className="mss-stats-extra-ad"><PageAdBanner placement="stats" slotKey="page-stats-top-right" style={{margin:0}} /></div>
+        {effectiveSport === "darts" && <StatsShellCard
+          title={L("EXPLOITS & RECORDS","HIGHLIGHTS & RECORDS","LOGROS Y RÉCORDS")}
+          subtitle={L("Records X01, 180, Big Fish et 9-darters par profil.","X01 records, 180s, Big Fish and nine-darters by profile.","Récords X01, 180, Big Fish y nueve dardos por perfil.")}
+          theme={theme}
+          onClick={()=>go("x01_records",{profileId:active?.id})}
+          onInfo={()=>go("x01_records",{profileId:active?.id})}
+        />}
         {effectiveSport === "darts" && (
           <StatsShellCard
             title="PERFECT SEGMENTS"

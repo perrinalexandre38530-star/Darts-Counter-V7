@@ -1,37 +1,15 @@
+import { canonicalX01ParticipantRows } from "../lib/x01CanonicalIndexV2";
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { X01_ACHIEVEMENTS, mergeAchievementCounts, type AchievementEvent, type X01AchievementCounts, type X01AchievementMap } from '../lib/x01v3/x01Achievements';
 import { readCanonicalX01IndexV2, ensureCanonicalX01IndexV2, resolveCanonicalX01ProfileId } from '../lib/x01CanonicalIndexStoreV2';
 import { useLang } from '../contexts/LangContext';
-import nineArt from '../assets/x01-achievements/nine.webp';
-import bigFishArt from '../assets/x01-achievements/bigFish.webp';
-import max180Art from '../assets/x01-achievements/max180.webp';
-import score177Art from '../assets/x01-achievements/score177.webp';
-import score174Art from '../assets/x01-achievements/score174.webp';
-import score171Art from '../assets/x01-achievements/score171.webp';
-import score170Art from '../assets/x01-achievements/score170.webp';
-import score162Art from '../assets/x01-achievements/score162.webp';
-import tripleBullArt from '../assets/x01-achievements/tripleBull.webp';
-import highCheckoutArt from '../assets/x01-achievements/highCheckout.webp';
-import score150Art from '../assets/x01-achievements/score150.webp';
-import score151Art from '../assets/x01-achievements/score151.webp';
-import score152Art from '../assets/x01-achievements/score152.webp';
-import score153Art from '../assets/x01-achievements/score153.webp';
-import score154Art from '../assets/x01-achievements/score154.webp';
-import score155Art from '../assets/x01-achievements/score155.webp';
-import score156Art from '../assets/x01-achievements/score156.webp';
-import score157Art from '../assets/x01-achievements/score157.webp';
-import score158Art from '../assets/x01-achievements/score158.webp';
-import score159Art from '../assets/x01-achievements/score159.webp';
-import score160Art from '../assets/x01-achievements/score160.webp';
-import score161Art from '../assets/x01-achievements/score161.webp';
-import score164Art from '../assets/x01-achievements/score164.webp';
-import score165Art from '../assets/x01-achievements/score165.webp';
-import score167Art from '../assets/x01-achievements/score167.webp';
-import score168Art from '../assets/x01-achievements/score168.webp';
+import ProfileAvatar from './ProfileAvatar';
+import { x01MatchRecordKpis, type X01RecordKpi } from '../lib/x01MatchRecordKpis';
+import { achievementArt } from './x01AchievementArt';
 import './X01AchievementCards.css';
 
-const achievementArt = {nine:nineArt,bigFish:bigFishArt,max180:max180Art,score177:score177Art,score174:score174Art,score171:score171Art,score170:score170Art,score162:score162Art,tripleBull:tripleBullArt,highCheckout:highCheckoutArt,nineMiss:nineArt,score150:score150Art,score151:score151Art,score152:score152Art,score153:score153Art,score154:score154Art,score155:score155Art,score156:score156Art,score157:score157Art,score158:score158Art,score159:score159Art,score160:score160Art,score161:score161Art,score164:score164Art,score165:score165Art,score167:score167Art,score168:score168Art};
+
 
 export function X01AchievementOverlay({events,playerName}:{events:AchievementEvent[];playerName:string}) {
   const success=events.filter(e=>e.id!=='nineMiss');
@@ -69,10 +47,23 @@ export function X01AchievementPanel({counts,covered,compact=false}:{counts:X01Ac
     {!compact&&<small className="x01-achievement-note">{fr?'Parties documentées uniquement. Un 9-darter = tentative réelle au début de la 3e volée.':'Documented matches only. A 9-darter attempt requires a possible checkout at the start of visit three.'}</small>}
   </section>;
 }
-export function X01MatchAchievementPanel({map,players}:{map:X01AchievementMap|undefined;players?:readonly {id:string;name?:string}[]}) {
-  if(!map)return null;
-  return <>{<X01AchievementPanel counts={mergeAchievementCounts(Object.values(map))} covered compact/>}
-    {players&&players.length>1&&players.map(p=>map[p.id]&&Object.keys(map[p.id]).length>0?<div key={p.id} className="x01-achievement-player"><b>{p.name??p.id}</b><X01AchievementPanel counts={map[p.id]} covered compact/></div>:null)}</>;
+export function X01MatchAchievementPanel({map,players,records,compact=false}:{map?:X01AchievementMap;players?:readonly {id:string;name?:string;matchColor?:string;medallionProfile?:any;avatarDataUrl?:string|null;avatarUrl?:string|null}[];records?:readonly X01RecordKpi[];compact?:boolean}) {
+  const {lang}=useLang();const fr=lang.toLowerCase().startsWith('fr');
+  if(!players?.length)return null;
+  const items=records??x01MatchRecordKpis(players.map(p=>p.id),map);
+  if(!items.length)return null;
+  return <section className={`x01-match-records ${compact?'compact':''}`} aria-label={fr?'Exploits et records du match':'Match highlights and records'}>
+    <h4>{fr?'Exploits & records':'Highlights & records'}</h4>
+    <div className="x01-match-records-grid">{items.map(item=>{
+      const player=players.find(p=>p.id===item.playerId);
+      if(!player)return null;
+      const color=player.matchColor||'var(--dc-accent,#f6c256)';
+      return <div key={item.playerId+':'+item.id} className="x01-match-record" style={{'--record-player':color} as React.CSSProperties} title={`${player.name??player.id} · ${fr?item.fr:item.en}`} aria-label={`${player.name??player.id} · ${fr?item.fr:item.en} : ${item.value}`}>
+        <div className="x01-match-record-main"><ProfileAvatar profile={player.medallionProfile||player} size={compact?25:32} noFrame showStars={false} loading="eager"/><strong>{item.value}</strong></div>
+        <span className="x01-match-record-label">{fr?item.fr:item.en}</span>
+      </div>;
+    })}</div>
+  </section>;
 }
 export function X01ProfileAchievementPanel({profileId}:{profileId?:string|null}) {
   const {lang}=useLang();
@@ -86,18 +77,12 @@ export function X01ProfileAchievementPanel({profileId}:{profileId?:string|null})
   },[]);
   const result=React.useMemo(()=>{
     const pid=resolveCanonicalX01ProfileId(profileId);
-    if(!pid)return {covered:false,counts:{}};
-    const rows:X01AchievementCounts[]=[];
-    const seen=new Set<string>();
-    for(const match of readCanonicalX01IndexV2()?.index.matches??[]){
-      if(!['finished','completed','done','ended'].includes(match.status)||seen.has(match.matchId))continue;
-      const player=match.participants.find(p=>p.canonicalProfileId===pid&&p.achievements!==undefined);
-      if(!player?.achievements)continue;
-      rows.push(player.achievements);seen.add(match.matchId);
-    }
-    return {covered:rows.length>0,counts:mergeAchievementCounts(rows)};
+    if(!pid)return {covered:false,counts:{},documented:0,total:0};
+    const observations=canonicalX01ParticipantRows(readCanonicalX01IndexV2()?.index.matches??[],pid);
+    const rows=observations.flatMap(({player})=>player.achievements?[player.achievements]:[]);
+    return {covered:rows.length>0,counts:mergeAchievementCounts(rows),documented:rows.length,total:observations.length};
   },[profileId,revision]);
   if(!profileId)return null;
   if(!result.covered)return <div className="x01-achievement-panel x01-achievement-note">{lang==='fr'?'Exploits X01 : aucune statistique détaillée disponible.':'X01 highlights: no documented statistics available.'}</div>;
-  return <X01AchievementPanel {...result}/>;
+  return <><X01AchievementPanel {...result}/><small className="x01-achievement-note">{result.documented}/{result.total} {lang==='fr'?'parties documentées':'documented matches'}</small></>;
 }

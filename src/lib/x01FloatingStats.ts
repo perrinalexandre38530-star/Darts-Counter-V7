@@ -1,8 +1,9 @@
+import { readX01AimedDouble, finishingDoubleTarget, finishingDoubleIntent, resolveX01DoubleAim, type X01AimedDouble } from './x01AimedDouble';
 import type { X01ConfigV3, X01MatchStateV3 } from '../types/x01v3';
-import { scoreDartV3, isFinishingDartValidV3, creditedX01Dart, hasX01EntryGate, isMultiContinueMode } from './x01v3/x01LogicV3';
+import { scoreDartV3, isFinishingDartValidV3, creditedX01Dart, hasX01EntryGate, isMultiContinueMode, previewX01Darts } from './x01v3/x01LogicV3';
 
 export type StatsDart = { segment: number; multiplier: 0|1|2|3 };
-export type StatsVisit = { id: number; playerId: string; sideId: string; before: number; after: number; score: number; bust: boolean; finish: boolean; darts: StatsDart[]; scoreOnly: boolean; enteredScore?: number | "BUST"; timestamp?: number; rawIndices?: number[]; doubleIntent?: (boolean | undefined)[]; syntheticDartIndices?: number[]; creditedPoints?: number[] };
+export type StatsVisit = { id: number; playerId: string; sideId: string; before: number; after: number; score: number; bust: boolean; finish: boolean; darts: StatsDart[]; scoreOnly: boolean; enteredScore?: number | "BUST"; timestamp?: number; rawIndices?: number[]; doubleIntent?: (boolean | undefined)[]; aimedDouble?: (X01AimedDouble | undefined)[]; finishIntent?: (boolean | undefined)[]; syntheticDartIndices?: number[]; creditedPoints?: number[] };
 export type StatsLeg = { key: string; set: number; leg: number; visits: StatsVisit[]; remaining: Record<string, number>; current: boolean; timedWinnerSideId?: string };
 export type StatsSide = { id: string; name: string; members: string[] };
 /** Older restricted-entry matches cannot be certified retroactively. */
@@ -29,7 +30,7 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
   };
   const unsupportedEntry = !supportsX01ProEntry(config.inMode, config.entryRulesVersion);
   let incomplete = unsupportedEntry;
-  let pending: {leg:StatsLeg;pid:string;darts:StatsDart[];scoreOnly:boolean;before:number;after:number;stamp:string;batch:boolean;enteredScore?:number|"BUST";timestamp?:number; rawIndices:number[]; doubleIntent:(boolean|undefined)[]; syntheticDartIndices:number[];creditedPoints:number[]} | null=null;
+  let pending: {leg:StatsLeg;pid:string;darts:StatsDart[];scoreOnly:boolean;before:number;after:number;stamp:string;batch:boolean;enteredScore?:number|"BUST";timestamp?:number; rawIndices:number[]; doubleIntent:(boolean|undefined)[]; aimedDouble:(X01AimedDouble|undefined)[]; finishIntent:(boolean|undefined)[]; syntheticDartIndices:number[];creditedPoints:number[]} | null=null;
   let seq=0;
   let skipBatch: string|null=null;
   let lastSet=1, lastLeg=1;
@@ -39,7 +40,7 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     if (!pending) return;
     const p=pending, sideId=byPlayer[p.pid], after=bust?p.before:p.after;
     p.leg.remaining[sideId]=after;
-    p.leg.visits.push({id:++seq,playerId:p.pid,sideId,before:p.before,after,score:Math.max(0,p.before-after),bust,finish,darts:p.darts,scoreOnly:p.scoreOnly,enteredScore:p.enteredScore,timestamp:p.timestamp,rawIndices:p.rawIndices,doubleIntent:p.doubleIntent,syntheticDartIndices:p.syntheticDartIndices,creditedPoints:p.creditedPoints});
+    p.leg.visits.push({id:++seq,playerId:p.pid,sideId,before:p.before,after,score:Math.max(0,p.before-after),bust,finish,darts:p.darts,scoreOnly:p.scoreOnly,enteredScore:p.enteredScore,timestamp:p.timestamp,rawIndices:p.rawIndices,doubleIntent:p.doubleIntent,aimedDouble:p.aimedDouble,finishIntent:p.finishIntent,syntheticDartIndices:p.syntheticDartIndices,creditedPoints:p.creditedPoints});
     if (finish) finishedLegs.add(p.leg.key);
     if ((bust||finish)&&p.batch&&p.stamp) skipBatch=p.stamp;
     pending=null;
@@ -61,7 +62,7 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     if (skipBatch!==stamp) skipBatch=null;
     if (!continuesRanking && finishedLegs.has(group.key)) {incomplete=true;continue;}
     if (pending && (pending.pid!==pid||pending.leg.key!==group.key||(pending.stamp&&stamp&&pending.stamp!==stamp))) {incomplete=true;pending=null;}
-    if (!pending) {const before: number=group.remaining[byPlayer[pid]];if(before===0){incomplete=true;continue;}pending={leg:group,pid,darts:[],scoreOnly:false,before,after:before,stamp,batch,timestamp:typeof d?.ts==='number'?d.ts:undefined,rawIndices:[],doubleIntent:[],syntheticDartIndices:[],creditedPoints:[]};}
+    if (!pending) {const before: number=group.remaining[byPlayer[pid]];if(before===0){incomplete=true;continue;}pending={leg:group,pid,darts:[],scoreOnly:false,before,after:before,stamp,batch,timestamp:typeof d?.ts==='number'?d.ts:undefined,rawIndices:[],doubleIntent:[],aimedDouble:[],finishIntent:[],syntheticDartIndices:[],creditedPoints:[]};}
     const hit={...parse(d)};
     if (!Number.isInteger(hit.segment)||!Number.isInteger(hit.multiplier)||hit.multiplier<0||hit.multiplier>3||hit.segment<0||(hit.segment>20&&hit.segment!==25)||(hit.segment===25&&hit.multiplier===3)) {incomplete=true;pending=null;continue;}
     if (Number(d?.multiplier??d?.mult??d?.m)===0) hit.multiplier=0;
@@ -71,7 +72,7 @@ export function buildFloatingStats(config: X01ConfigV3, state: X01MatchStateV3, 
     if (hasX01EntryGate(config) && pending.scoreOnly) incomplete=true;
     pending.creditedPoints.push(points);
     if (isSyntheticX01Dart(d)) pending.syntheticDartIndices.push(pending.darts.length);
-    pending.darts.push(hit);pending.rawIndices.push(rawIndex);pending.doubleIntent.push(typeof d?.x01DoubleIntent==='boolean'?d.x01DoubleIntent:undefined);pending.after-=points;
+    pending.darts.push(hit);pending.rawIndices.push(rawIndex);pending.doubleIntent.push(typeof d?.x01DoubleIntent==='boolean'?d.x01DoubleIntent:undefined);pending.aimedDouble.push(readX01AimedDouble(d?.x01AimedDouble));pending.finishIntent.push(typeof d?.x01FinishIntent==='boolean'?d.x01FinishIntent:undefined);pending.after-=points;
     const out=String(config.outMode);
     const finish=pending.after===0&&isFinishingDartValidV3(config.outMode,{...hit,score:points});
     const bust=pending.after<0||(pending.after===0&&!finish)||(pending.after===1&&out!=='single'&&out!=='simple');
@@ -201,7 +202,7 @@ export function getDoubleCandidates(visits: StatsVisit[], outMode: X01ConfigV3['
       const target = before === 50 ? 25 : before >= 2 && before <= 40 && before % 2 === 0 ? before / 2 : null;
       if (target === null || v.syntheticDartIndices?.includes(i)) return [];
       const success = v.finish && i === v.darts.length - 1 && d.multiplier === 2 && d.segment === target;
-      const intent = success ? true : v.doubleIntent?.[i];
+      const intent = finishingDoubleIntent({x01AimedDouble:v.aimedDouble?.[i],x01DoubleIntent:v.doubleIntent?.[i]},target,success);
       return [{visitId:v.id,playerId:v.playerId,index:i,rawIndex:v.rawIndices?.[i],before,target,success,intent,hit:d}];
     });
   });
@@ -259,7 +260,7 @@ export function getDraftDoubleCandidates(darts: readonly any[], before: number, 
     const finish = remaining === 0 && isFinishingDartValidV3(outMode,{...hit,score:scoreDartV3(hit)});
     if (target !== null && !raw?.autoFilled && !raw?.missingAsMiss && raw?.source !== 'missing_dart_miss') {
       const success = finish && hit.multiplier === 2 && hit.segment === target;
-      const intent = success ? true : typeof raw?.x01DoubleIntent === 'boolean' ? raw.x01DoubleIntent : undefined;
+      const intent = finishingDoubleIntent(raw,target,success);
       result.push({index:i,target,success,intent,hit});
     }
     if (remaining <= 1) break;
@@ -267,10 +268,63 @@ export function getDraftDoubleCandidates(darts: readonly any[], before: number, 
   return result;
 }
 
+/** After-visit editor: all physically entered darts, including preparation,
+ * stopping exactly at terminal BUST/FINISH. No score-only or synthetic intent. */
+export function getDraftAimedDoubles(darts:readonly any[],before:number,outMode:string,config?:X01ConfigV3){
+  if (!Number.isFinite(before)||before<=0||darts.some(d=>d?.source==='visit_score'||d?.scoreInputMode==='visit_score'||d?.visitScoreInput!=null))return [];
+  const result:{index:number;before:number;target:number|null;aim:X01AimedDouble|undefined;success:boolean;hit:StatsDart}[]=[];
+  let remaining=before;
+  for(const [index,raw] of darts.slice(0,3).entries()){
+    const hit:StatsDart={segment:Number(raw?.v??raw?.segment??0),multiplier:Number(raw?.mult??raw?.multiplier??0) as StatsDart['multiplier']};
+    const p=previewX01Darts(config,remaining,outMode as X01ConfigV3['outMode'],[hit]);
+    const target=finishingDoubleTarget(remaining);
+    const success=p.isFinish&&hit.multiplier===2&&hit.segment===target;
+    if(!isSyntheticX01Dart(raw))result.push({index,before:remaining,target,aim:resolveX01DoubleAim(raw,remaining,success,hit,outMode),success,hit});
+    remaining=p.remaining;
+    if(p.bust||p.isFinish)break;
+  }
+  return result;
+}
+type AimCount={attempts:number;successes:number;unknown:number;rate:number|null};
+export type X01AllDoubleStats=AimCount & {preparation:AimCount;finishing:AimCount;scoreOnly:number;syntheticDarts:number;targets:(AimCount&{target:number})[]};
+export function summarizeAimedDoubles(visits:StatsVisit[],outMode:X01ConfigV3['outMode']):X01AllDoubleStats {
+  const blank=():AimCount=>({attempts:0,successes:0,unknown:0,rate:null});
+  const all=blank(),preparation=blank(),finishing=blank();
+  const targets=[...Array.from({length:20},(_,i)=>i+1),25].map(target=>({target,...blank()}));
+  let scoreOnly=0,syntheticDarts=0;
+  const add=(c:AimCount,success:boolean)=>{c.attempts++;if(success)c.successes++;};
+  for(const v of visits){
+    if(v.scoreOnly){scoreOnly++;continue;}
+    let remaining=v.before;
+    for(const [i,d] of v.darts.entries()){
+      const target=finishingDoubleTarget(remaining);
+      const checkout=v.finish&&i===v.darts.length-1&&target!==null&&d.segment===target&&d.multiplier===2;
+      if(v.syntheticDartIndices?.includes(i))syntheticDarts++;
+      else{
+        const aim=resolveX01DoubleAim({x01AimedDouble:v.aimedDouble?.[i],x01DoubleIntent:v.doubleIntent?.[i]},remaining,checkout,d,outMode);
+        if(aim===undefined){
+          all.unknown++;preparation.unknown++;
+          if(target!==null&&v.doubleIntent?.[i]!==false)finishing.unknown++;
+        }else if(aim!==null){
+          const isFinish=target===aim;
+          const hit=d.segment===aim&&d.multiplier===2;
+          add(all,hit);add(targets.find(t=>t.target===aim)!,hit);
+          add(isFinish?finishing:preparation,isFinish?checkout:hit);
+        }
+      }
+      remaining-=v.creditedPoints?.[i]??scoreDartV3(d);
+    }
+  }
+  // An unknown target cannot be attributed to any sector; omit sector percentage
+  // whenever some physical darts remain unqualified. Confirmed counts still shown.
+  for(const c of [all,preparation,finishing,...targets])c.rate=!scoreOnly&&!syntheticDarts&&!c.unknown&&c.attempts&&(!targets.includes(c as any)||!all.unknown)?100*c.successes/c.attempts:null;
+  return {...all,preparation,finishing,scoreOnly,syntheticDarts,targets};
+}
+
 /** Derived archive projection; original tagged replay remains the source. */
 export function buildArchivedDoubleStats(config: X01ConfigV3, state: X01MatchStateV3, raw: any[], parse: (d:any)=>StatsDart) {
   if (!supportsX01ProEntry(config.inMode, config.entryRulesVersion)) return undefined;
-  if ((config.outMode !== 'double' && config.outMode !== 'master') || !Array.isArray(raw) || !raw.length) return undefined;
+  if (!Array.isArray(raw) || !raw.length) return undefined;
   const model = buildFloatingStats(config,state,raw,parse);
   const visits = model.legs.flatMap(l=>l.visits);
   if (!visits.length) return undefined;
@@ -279,7 +333,9 @@ export function buildArchivedDoubleStats(config: X01ConfigV3, state: X01MatchSta
     incomplete: model.incomplete,
     players: config.players.map(p => {
       const stats = summarizeDoubleAttempts(visits.filter(v=>v.playerId===p.id), config.outMode);
-      return {id:p.id, ...stats, rate:model.incomplete ? null : stats.rate,
+      const aimed=summarizeAimedDoubles(visits.filter(v=>v.playerId===p.id),config.outMode);
+      if(model.incomplete){aimed.rate=null;aimed.preparation.rate=null;aimed.finishing.rate=null;aimed.targets.forEach(t=>t.rate=null);}
+      return {id:p.id, ...stats, aimed, rate:model.incomplete ? null : stats.rate,
         targets:stats.targets.filter(t=>t.attempts||t.unknown).map(t=>({...t,rate:model.incomplete||stats.scoreOnly?null:t.rate}))};
     }),
   };
@@ -296,6 +352,10 @@ export function readArchivedDoubleStats(value: unknown): ReturnType<typeof build
   const ids=new Set<string>();
   for(const p of v.players){
     if(!p||typeof p.id!=='string'||!p.id||ids.has(p.id)||!validCounts(p)||!count(p.scoreOnly)||(p.syntheticDarts!=null&&!count(p.syntheticDarts))||!validRate(p,v.incomplete||!!p.scoreOnly||!!p.syntheticDarts)||!Array.isArray(p.targets))return undefined;
+    if(p.aimed!==undefined){
+      const a=p.aimed; if(!a||typeof a!=='object')return undefined; const blocked=v.incomplete||!!a.scoreOnly||!!a.syntheticDarts;
+      if(!validCounts(a)||!count(a.scoreOnly)||!count(a.syntheticDarts)||!validRate(a,blocked)||!validCounts(a.preparation)||!validCounts(a.finishing)||!validRate(a.preparation,blocked)||!validRate(a.finishing,blocked)||!Array.isArray(a.targets)||a.targets.length!==21||new Set(a.targets.map(t=>t?.target)).size!==21||a.targets.some(t=>!validCounts(t)||!((t.target>=1&&t.target<=20&&Number.isInteger(t.target))||t.target===25)||!validRate(t,blocked||!!a.unknown))||a.targets.reduce((n,t)=>n+t.attempts,0)!==a.attempts||a.targets.reduce((n,t)=>n+t.successes,0)!==a.successes||a.preparation.attempts+a.finishing.attempts!==a.attempts||a.preparation.successes+a.finishing.successes!==a.successes)return undefined;
+    }
     ids.add(p.id);const targets=new Set<number>();
     for(const t of p.targets){
       if(!t||!count(t.target)||!((t.target>=1&&t.target<=20)||t.target===25)||targets.has(t.target)||!validCounts(t)||!validRate(t,v.incomplete||!!p.scoreOnly||!!p.syntheticDarts))return undefined;

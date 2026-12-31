@@ -1,5 +1,6 @@
+import { uniqueX01Rows, x01ArchiveKeys, x01ArchiveQuality } from "./x01StatsDedup";
 import { recoverSharedTeamVisits } from "./x01TeamReplay";
-import { summarizeFloatingVisits } from "./x01FloatingStats";
+import { summarizeFloatingVisits, isX01Finishable } from "./x01FloatingStats";
 // ============================================================
 // x01MultiAgg.ts — Agrégation complète X01 Multi
 // Source fiable : historique X01 + replay de fléchettes/volées
@@ -231,6 +232,11 @@ function x01FindMapValue(map: any, ids: string[]): any {
   return undefined;
 }
 
+function knownCount(...values:any[]):number|undefined{
+  for(const v of values)if(v!==null&&v!==undefined&&v!==''&&typeof v!=='boolean'&&Number.isSafeInteger(Number(v))&&Number(v)>=0)return Number(v);
+  return undefined;
+}
+
 function x01ReadNum(...vals: any[]): number {
   for (const v of vals) {
     const n = Number(v);
@@ -413,10 +419,12 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
   };
 
   const seen = new Set<string>();
-  for (const rec of records) {
+  const unique=uniqueX01Rows(records.filter(isX01Match).filter((r:any)=>!r.status||["finished","completed","done","ended","match_end"].includes(String(r.status).toLowerCase())),
+    x01ArchiveKeys,x01ArchiveQuality);
+  for (const rec of unique) {
     if (!isX01Match(rec)) continue;
     const rawStatus = String((rec as any).status || "").toLowerCase();
-    if (rawStatus && !["finished", "done", "ended", "match_end"].includes(rawStatus)) continue;
+    if (rawStatus && !["finished", "completed", "done", "ended", "match_end"].includes(rawStatus)) continue;
     if ((rec as any).id && seen.has((rec as any).id)) continue;
     if ((rec as any).id) seen.add((rec as any).id);
 
@@ -456,6 +464,7 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
     let scored = 0;
     let bestVisit = 0;
     let bestCO = 0;
+    let observedFinishes=0, observedFinishDarts=0;
     const flatScores: number[] = [];
 
     for (const v of visits) {
@@ -471,7 +480,7 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
         if (v.score >= 120) out.visitBuckets["120+"] += 1;
         if (v.score >= 140) out.visitBuckets["140+"] += 1;
         if (v.score >= 180) out.visitBuckets["180"] += 1;
-        if (v.finish) { bestCO = Math.max(bestCO, v.score); out.checkoutHits += 1; out.dartsCo += Math.max(1, v.segments.length); }
+        if (v.finish) { bestCO = Math.max(bestCO, v.score); observedFinishes++; observedFinishDarts += v.segments.length; }
       } else {
         out.bust += 1;
       }
@@ -539,13 +548,15 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
       x01FindMapValue(summary?.liveStatsByPlayer, matchedIds) ||
       null;
     if (visits.length) {
-      const attemptsFromStats = x01ReadNum(statSource?.checkoutAttempts, statSource?.checkoutattempts, statSource?.co, statSource?.checkouts, liveStatsHit?.checkoutAttempts, liveStatsHit?.checkoutattempts);
-      const hitsFromStats = x01ReadNum(statSource?.checkoutHits, statSource?.checkoutSuccess, statSource?.checkoutsuccess, statSource?.coHits, statSource?.cohits, liveStatsHit?.checkoutHits, liveStatsHit?.checkouthits, liveStatsHit?.coHits);
-      const dartsCoFromStats = x01ReadNum(statSource?.dartsCo, statSource?.dartsCheckout, statSource?.checkoutDarts, statSource?.checkoutdarts, liveStatsHit?.dartsCo, liveStatsHit?.dartsCheckout, liveStatsHit?.checkoutDarts, liveStatsHit?.checkoutdarts);
-      out.checkoutAttempts += verifiedTeam?.opportunities ?? (attemptsFromStats || (bestCO > 0 ? 1 : 0));
-      // Finishes have already been counted by the visit loop.
-      if(!verifiedTeam) out.checkoutHits += hitsFromStats || (bestCO > 0 ? 1 : 0);
-      if(!verifiedTeam) out.dartsCo += dartsCoFromStats || (bestCO > 0 ? Math.max(1, visits.find((v:any)=>v.finish)?.segments?.length || 1) : 0);
+      const attemptsFromStats = knownCount(statSource?.checkoutAttempts, statSource?.checkoutattempts, statSource?.co, statSource?.checkouts, liveStatsHit?.checkoutAttempts, liveStatsHit?.checkoutattempts);
+      const hitsFromStats = knownCount(statSource?.checkoutHits, statSource?.checkoutSuccess, statSource?.checkoutsuccess, statSource?.coHits, statSource?.cohits, liveStatsHit?.checkoutHits, liveStatsHit?.checkouthits, liveStatsHit?.coHits);
+      const dartsCoFromStats = knownCount(statSource?.dartsCo, statSource?.dartsCheckout, statSource?.checkoutDarts, statSource?.checkoutdarts, liveStatsHit?.dartsCo, liveStatsHit?.dartsCheckout, liveStatsHit?.checkoutDarts, liveStatsHit?.checkoutdarts);
+      const hits=verifiedTeam?.finishes??Math.max(observedFinishes,hitsFromStats??0);
+      const attempts=verifiedTeam?.opportunities??attemptsFromStats;
+      out.checkoutHits+=hits;
+      out.dartsCo+=verifiedTeam&&teamVisits&&repaired?teamVisits.filter(v=>v.finish||isX01Finishable(v.before,repaired.config.outMode)).reduce((n,v)=>n+v.darts.length,0):Math.max(observedFinishDarts,dartsCoFromStats??0);
+      if(attempts!==undefined&&attempts>=hits)out.checkoutAttempts+=attempts;
+      else out.checkoutAttemptsUnknown++;
       const metrics = x01ResolveScoringMetrics(verifiedTeam?null:statSource, {
         pointsScored: scored,
         dartsThrown: darts,
@@ -594,11 +605,11 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
         if (sc >= 140) out.visitBuckets["140+"] += 1;
         if (sc >= 180) out.visitBuckets["180"] += 1;
       }
-      const coAttempts = x01ReadNum(detailed.checkoutAttempts, detailed.checkoutattempts, detailed.co, detailed.checkouts);
+      const coAttempts = knownCount(detailed.checkoutAttempts, detailed.checkoutattempts, detailed.co, detailed.checkouts);
       const coHits = x01ReadNum(detailed.checkoutHits, detailed.checkoutSuccess, detailed.checkoutsuccess, detailed.coHits, detailed.cohits) || (x01ReadNum(detailed.bestCheckout, detailed.bc) > 0 ? 1 : 0);
-      out.checkoutAttempts += coAttempts || (coHits > 0 ? 1 : 0);
+      if(coAttempts!==undefined&&coAttempts>=coHits)out.checkoutAttempts+=coAttempts;else out.checkoutAttemptsUnknown++;
       out.checkoutHits += coHits;
-      out.dartsCo += x01ReadNum(detailed.dartsCo, detailed.checkoutDarts, detailed.checkoutdarts) || (coHits > 0 ? 1 : 0);
+      out.dartsCo += x01ReadNum(detailed.dartsCo, detailed.checkoutDarts, detailed.checkoutdarts);
 
       const dd = Array.isArray(detailed.dartsDetail) ? detailed.dartsDetail : Array.isArray(detailed.dartsdetail) ? detailed.dartsdetail : [];
       if (dd.length >= 9) {
@@ -690,27 +701,12 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
       out.hitsBull += x01ReadNum(statSource?.bull, statSource?.hits?.Bull, statSource?.hits?.bull);
       out.hitsDBull += x01ReadNum(statSource?.dBull, statSource?.dbull, statSource?.hits?.DBull, statSource?.hits?.dbull);
 
-      const coAttempts = x01ReadNum(statSource?.checkoutAttempts, statSource?.checkoutattempts, statSource?.coAttempts, statSource?.checkouts);
+      const coAttempts = knownCount(statSource?.checkoutAttempts, statSource?.checkoutattempts, statSource?.coAttempts, statSource?.checkouts);
       const coHits = x01ReadNum(statSource?.checkoutHits, statSource?.checkoutSuccess, statSource?.checkoutsuccess, statSource?.coHits, statSource?.cohits);
-      if (coAttempts > 0 || coHits > 0) {
-        out.checkoutAttempts += coAttempts;
-        out.checkoutHits += Math.min(coHits || (out.bestCheckout > 0 ? 1 : 0), coAttempts || coHits || 1);
-      } else {
-        const winnerIdCompact = String(summary?.winnerId ?? payload?.winnerId ?? payload?.summary?.winnerId ?? "");
-        const winnerNameCompact = x01NormName(summary?.winnerName ?? payload?.winnerName ?? payload?.summary?.winnerName);
-        const isWinnerCompact =
-          statSource?.isWinner === true ||
-          statSource?.result === "WIN" ||
-          x01ReadNum(statSource?.rank, statSource?.place, statSource?.position) === 1 ||
-          matchedIds.some((id) => x01IdMatches(winnerIdCompact, id)) ||
-          (!!winnerNameCompact && playerNames.some((name) => x01NormName(name) === winnerNameCompact));
-        if (isWinnerCompact) {
-          // Un gagnant arrivé à 0 a forcément réussi au moins un checkout. Le nombre
-          // total de tentatives n'est en revanche pas reconstructible : on le marque inconnu.
-          out.checkoutHits += 1;
-          out.checkoutAttemptsUnknown += 1;
-        }
-      }
+      const confirmedHits=Math.max(coHits,x01ReadNum(statSource?.bestCheckout,statSource?.bestCO,statSource?.bestCo,statSource?.bc)>0?1:0);
+      out.checkoutHits+=confirmedHits;
+      if(coAttempts!==undefined&&coAttempts>=confirmedHits)out.checkoutAttempts+=coAttempts;
+      else out.checkoutAttemptsUnknown++;
 
       // V129: garder UNE entrée chronologique par match, même si l'AVG3D est absente.
       // Le niveau actuel doit sélectionner les 10 derniers MATCHS X01 d'abord,

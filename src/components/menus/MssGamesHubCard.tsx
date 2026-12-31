@@ -14,10 +14,11 @@ export function MssGamesHubCard(opts: {
     const tickerSrc = opts.tickerSrc;
 
     return (
-      <div style={{ display: "flex", justifyContent: "center" }}>
+      <div className="mss-p15-hub" style={{ display: "flex", justifyContent: "center" }}>
         <button
           type="button"
           onClick={opts.onClick}
+          className="mss-p15-hub-button"
           aria-label={opts.title}
           style={{
             position: "relative",
@@ -46,8 +47,14 @@ export function MssGamesHubCard(opts: {
           }}
         />
 
+        <div className="mss-p15-hub-copy" style={{display:"none"}}>
+          <strong className="mss-p15-title">{opts.title}</strong>
+          <span className="mss-p15-copy">{opts.infoBody}</span>
+        </div>
+
         {tickerSrc ? (
           <img
+            className="mss-p15-hub-ticker"
             src={tickerSrc}
             alt=""
             loading="lazy"
@@ -67,7 +74,7 @@ export function MssGamesHubCard(opts: {
             }}
           />
         ) : (
-          <div
+          <div className="mss-p15-hub-fallback"
             style={{
               position: "absolute",
               inset: 0,
@@ -94,7 +101,7 @@ export function MssGamesHubCard(opts: {
           }}
         />
 
-        <div
+        <div className="mss-p15-hub-info"
           style={{
             position: "absolute",
             right: 12,

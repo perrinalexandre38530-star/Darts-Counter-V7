@@ -82,9 +82,3 @@ tools/mss-social-x/runtime/
 .dev.vars.*
 !.dev.vars.example
 
-/audit-app-rc22.txt
-/audit-nouveaux-rc22.txt
-/typecheck-B15C1.txt
-/typecheck-B15C2.txt
-/wave61-audit-complet.txt
-/wave61-tests.txt

@@ -1,3 +1,4 @@
+import {canonicalX01ParticipantRows} from "./x01CanonicalIndexV2";
 // Canonical lightweight X01 stats projection.
 // History remains the authority, but UI surfaces consume this projection only.
 // It is updated synchronously when an X01 match is completed and survives reloads.
@@ -169,13 +170,8 @@ export function computeCanonicalX01ProfileStats(profileId?: string | null, profi
         avgFinish: x.avgFinish ?? 0,
       };
     };
-    const ref = stored.index.matches.flatMap((match) => {
-      if (match.startScore !== 501 || match.outMode !== 'double') return [];
-      const p = match.participants.filter((part) => part.canonicalProfileId === profileKey);
-      if (!p.length) return [];
-      const quality = (part: typeof p[number]) => Number(part.darts !== null && part.darts > 0 && part.points !== null) * 10 + Number(part.bestVisit !== null);
-      return [p.slice().sort((a,b) => quality(b) - quality(a))[0]];
-    });
+    const ref=canonicalX01ParticipantRows(stored.index.matches,profileKey)
+      .filter(({match})=>match.startScore===501&&match.outMode==='double').map(r=>r.player);
     return {
       profileId: profileKey,
       totalX01Matches: view.totalMatches,

@@ -9,6 +9,7 @@ const outMode=(m:HistoryMatch)=>m.out==='Straight Out'?'simple':m.out==='Double 
 /** The bridge records local wall time, not UTC. No fabricated time zone. */
 export function bridgeDateLocal(date:string){
  const [d,m,y,h,min]=date.split(/[. :]/).map(Number);
+ if(d===undefined||m===undefined||y===undefined||h===undefined||min===undefined)return NaN;
  return new Date(y,m-1,d,h,min).getTime();
 }
 export type BridgeX01Filter={range?:'all'|'day'|'week'|'month'|'year';score?:number|'all';out?:string;variant?:string;now?:number};

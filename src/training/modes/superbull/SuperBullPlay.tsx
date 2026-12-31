@@ -164,6 +164,7 @@ export default function SuperBullPlay({ config, onExit }: { config: any; onExit:
     }
     if (!visits.length) return;
     const last = visits[visits.length - 1];
+    if (!last) return;
     setVisits((prev) => prev.slice(0, -1));
     setPending(last.slice(0, Math.max(0, last.length - 1)));
   }, [pending.length, result, visits]);

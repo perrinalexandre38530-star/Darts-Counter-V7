@@ -1,0 +1,154 @@
+/* P17 — same restrained card design as the active profile in portrait.
+   All selectors are scoped to the explicit portrait-only Home root. */
+.mss-home-p17-portrait .mss-premium-carousel {
+  --p17-surface:linear-gradient(135deg,color-mix(in srgb,var(--home-accent) 9%,#111218),#050710);
+  --p17-tile:radial-gradient(circle at 0% 0%,rgba(255,255,255,.07),rgba(5,7,16,.96));
+  --p17-border:color-mix(in srgb,var(--home-accent) 55%,#30313a);
+  --p17-muted:color-mix(in srgb,var(--home-accent) 18%,#25262c);
+  border:1px solid var(--p17-border);
+  border-radius:16px;
+  background:var(--p17-surface);
+}
+.mss-home-p17-portrait .mss-premium-stage {
+  min-width:0;background:transparent;
+}
+.mss-home-p17-portrait .mss-premium-carousel :is(.mss-home-footer-shell,.mss-p15-hub-button,.mss-p15-esports-result,.esports-panel) {
+  min-width:0;box-sizing:border-box;
+  background:var(--p17-surface)!important;
+  border:1px solid var(--p17-border)!important;
+  border-radius:16px!important;
+  box-shadow:inset 0 0 0 1px #0005!important;
+}
+.mss-home-p17-portrait .mss-premium-carousel :is(.mss-home-footer-shell,.mss-p15-hub-button)>div[aria-hidden] {
+  display:none;
+}
+.mss-home-p17-portrait .mss-premium-carousel :is(.mss-home-kpi-slide,.mss-home-footer-stack) {
+  border:0!important;box-shadow:none!important;background:transparent!important;
+  padding:0!important;margin:0!important;min-width:0;
+}
+.mss-home-p17-portrait .mss-premium-carousel :is(.mss-home-footer-stack,.mss-home-footer-shell) {
+  display:flex;flex-direction:column;align-items:stretch;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-home-footer-row {
+  flex:1 0 auto;min-width:0;align-items:stretch;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-home-footer-shell>.mss-home-footer-body {
+  display:flex!important;flex-direction:column!important;flex:1 0 auto;
+  min-width:0;min-height:0;height:auto!important;box-sizing:border-box;
+  justify-content:flex-start!important;
+  padding:clamp(7px,3cqh,14px)!important;
+  gap:clamp(6px,2.4cqh,12px)!important;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-title {
+  color:var(--home-accent)!important;font-size:clamp(13px,5.4cqh,22px)!important;
+  font-weight:900!important;letter-spacing:.55px;text-transform:uppercase;
+  line-height:1.15!important;text-align:center;text-shadow:none!important;
+  min-width:0;max-width:100%;overflow-wrap:anywhere;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-copy {
+  display:flex;align-items:center;justify-content:center;min-width:0;
+  padding:clamp(6px,2.5cqh,14px);border:1px solid var(--p17-muted);border-radius:12px;
+  background:var(--p17-tile);color:#e8eaf0!important;
+  font-size:clamp(12px,4cqh,18px)!important;line-height:1.4!important;
+  font-weight:550;text-align:center;overflow-wrap:anywhere;box-sizing:border-box;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-tip-content {
+  display:flex;flex-direction:column;flex:1 0 auto;min-width:0;min-height:0;
+  gap:clamp(6px,2.5cqh,12px);padding:0!important;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-home-tip-slide .mss-p15-tip-content>.mss-p15-title {
+  padding-inline:34px;box-sizing:border-box;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-tip-content>.mss-p15-copy {
+  flex:1 0 auto;margin:0!important;
+}
+.mss-home-p17-portrait .mss-premium-carousel :is(.mss-home-detail-grid,.mss-p15-kpi-grid) {
+  flex:1 0 auto;min-width:0;gap:7px!important;grid-auto-rows:minmax(min-content,1fr);
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-home-detail-grid {
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+}
+@container (min-width:420px) {
+  .mss-home-p17-portrait .mss-premium-carousel .mss-home-detail-grid:has(> :nth-child(5)) {
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  }
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-kpi {
+  min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:clamp(5px,2cqh,10px)!important;
+  border:1px solid var(--p17-muted)!important;border-radius:12px!important;
+  background:var(--p17-tile)!important;box-shadow:0 4px 12px #0005!important;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-kpi>div:first-child {
+  color:#e4e6ed!important;font-size:clamp(10px,3.8cqh,15px)!important;
+  font-weight:650!important;opacity:1!important;line-height:1.15;
+  white-space:normal!important;overflow-wrap:anywhere;max-width:100%;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-kpi>div:last-child {
+  color:var(--home-accent)!important;font-size:clamp(17px,7cqh,32px)!important;
+  font-weight:900!important;font-variant-numeric:tabular-nums;line-height:1.1!important;
+  white-space:normal!important;overflow-wrap:anywhere;max-width:100%;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-kpi>div:nth-child(2):not(:last-child) {
+  background:linear-gradient(90deg,transparent,var(--home-accent),transparent)!important;
+  box-shadow:none!important;
+}
+/* Real action artwork only, never stretched. Button fills width, image fits
+   the available height; the accessible label is kept on the button. */
+.mss-home-p17-portrait .mss-p17-portrait-ticker {
+  display:flex;align-items:center;justify-content:center;
+  flex:0 0 auto;align-self:stretch;width:100%;min-width:0;
+  margin-top:auto!important;padding:0;overflow:hidden;
+  border:1px solid var(--p17-muted,#ffffff25);border-radius:7px;
+  background:#080a10;cursor:pointer;line-height:1;
+}
+.mss-home-p17-portrait .mss-p17-portrait-ticker img {
+  display:block;width:100%;height:clamp(30px,23cqh,76px);min-width:0;
+  object-fit:contain;object-position:center bottom;
+}
+.mss-home-p17-portrait .mss-home-portrait-events .mss-p17-portrait-ticker img {
+  height:clamp(22px,25cqh,46px);
+}
+.mss-home-p17-portrait .mss-p17-portrait-ticker:focus-visible {
+  outline:2px solid var(--home-accent);outline-offset:-2px;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-premium-controls {
+  background:#080a10;border-top-color:var(--p17-muted);
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-hub {
+  align-items:stretch;min-width:0;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-hub-button {
+  display:flex;flex-direction:column;align-items:stretch;padding:9px!important;
+  aspect-ratio:auto!important;max-width:none!important;gap:7px;min-height:0;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-hub-copy {
+  display:flex!important;flex-direction:column;gap:6px;flex:1 0 auto;min-width:0;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-hub-copy>.mss-p15-title {
+  padding-inline:28px;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-hub-copy>.mss-p15-copy {
+  flex:1;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-hub-ticker {
+  position:relative!important;inset:auto!important;margin-top:auto;
+  width:100%!important;height:clamp(30px,22cqh,76px)!important;
+  object-fit:contain!important;border-radius:6px;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-hub-fallback {
+  display:none!important;
+}
+.mss-home-p17-portrait .mss-premium-carousel .mss-p15-hub-info {
+  top:7px!important;transform:none!important;
+}
+.mss-home-p17-portrait .mss-premium-carousel :is(.msc-sport-home-actions,.running-home-command-grid,.esports-section-nav)>button {
+  background:var(--p17-tile)!important;border:1px solid var(--p17-muted)!important;
+  color:var(--home-accent)!important;border-radius:12px!important;box-shadow:none!important;
+}
+.mss-home-p17-portrait :is(.mss-home-portrait-modes,.mss-p9-modes-slide) .mss-p15-mode-image-only {
+  grid-template-rows:minmax(0,1fr);height:100%;width:100%;min-height:0;
+}
+.mss-home-p17-portrait :is(.mss-home-portrait-modes,.mss-p9-modes-slide) .mss-p15-mode-image-only img {
+  position:relative;inset:auto;height:100%;width:100%;min-height:0;object-fit:contain;
+}

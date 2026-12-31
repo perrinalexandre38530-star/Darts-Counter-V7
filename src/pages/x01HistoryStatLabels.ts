@@ -80,11 +80,41 @@ const labels: Record<string, StatLabelEntry> = {
   "BULL %": ["BULL50 %", "BULL50 %", "Part des fléchettes dans le bull intérieur.", "Share of darts hitting the inner bull."],
 };
 
+// All decisive metrics use the same compact labels and glossary as existing rows.
+for (const level of ["leg", "set", "match"]) {
+  for (const [prefix, fr, en] of [["Fl.", "Fl.", "Darts"], ["Doubles", "D.", "Doubles"]]) {
+    const subject = prefix === "Fl." ? "fléchettes de finition" : "doubles de finition";
+    const subjectEn = prefix === "Fl." ? "finishing darts" : "finishing doubles";
+    labels[`${prefix} ${level} tentées`] = [`${fr} ${level} tent.`, `${en} ${level} att.`, `Tentatives confirmées de ${subject} pour gagner le ${level}. + indique un minimum confirmé ; la couleur compare uniquement ces minima, pas les totaux réels. Une tentative peut compter à plusieurs niveaux.`, `Confirmed ${subjectEn} attempts to win the ${level}. + is a verified minimum; highlighting compares only these minimums, not actual totals. Levels may overlap.`];
+    labels[`${prefix} ${level} réussies`] = [`${fr} ${level} réuss.`, `${en} ${level} hit`, `Nombre de ${subject} réussis pour gagner le ${level}.`, `Successful ${subjectEn} to win the ${level}.`];
+    labels[`${prefix} ${level} %`] = [`${fr} ${level} %`, `${en} ${level} %`, "Réussites / tentatives confirmées. — si les données ne permettent pas un taux exact.", "Successes / attempts. — when an exact rate cannot be established."];
+  }
+  labels[`Série doubles ${level} max`] = [`Série D. ${level}`, `D streak ${level}`, "Meilleure série de doubles décisifs réussis. Une tentative ratée interrompt la série ; + indique un minimum confirmé ; la couleur compare uniquement les minima.", "Longest successful finishing-double streak. A failed attempt breaks it; + is a verified minimum; highlighting compares only minimums."];
+}
+labels["Série doubles actuelle"] = ["Série D. actuelle", "Current D streak", "Série actuelle de doubles de finition réussis sans échec.", "Current finishing-double streak without a failed attempt."];
+labels["Série de legs actuelle · équipe"] = ["Série équipe actuelle", "Current team streak", "Legs gagnés consécutivement par l’équipe, indépendamment du finisseur.", "Consecutive team leg wins regardless of the finishing player."];
+labels["Série de legs actuelle"] = ["Série legs actuelle", "Current leg streak", "Nombre de legs remportés consécutivement en fin de périmètre.", "Consecutive legs won at the end of the scope."];
+for (const [key, fr, en, detail, detailEn] of [
+  ["Fl. sous pression", "Fl. pression", "Pressure darts", "Fléchettes décisives sous pression.", "Decisive darts under pressure."],
+  ["Adversaire sur finish", "Adv. sur finish", "Opponent on out", "Fléchettes de finition lorsque l’adversaire peut sortir.", "Finishing darts while an opponent is on a checkout."],
+  ["Première fl. de finish", "1re fl. finish", "First finish dart", "Tentative décisive à la première fléchette de la volée.", "Decisive attempt at the first dart of a visit."],
+]) {
+  labels[key+" (R/T)"]=[fr+" R/T",en+" H/A",detail+" Réussies/tentées ; + = minimum confirmé.",detailEn+" Hits/attempts; + = verified minimum."];
+  labels[key+" %"]=[fr+" %",en+" %",detail+" Taux exact uniquement.",detailEn+" Exact rate only."];
+}
+for (const n of [1,2,3]) labels[`Finish en ${n} fl.`]=[`Finish ${n} fl.`,`Finish ${n} d.`,`Sorties réussies en ${n} fléchette(s) dans la volée.`,`Checkouts completed in ${n} dart(s) in the visit.`];
+labels["Bust sur finish possible"]=["Bust en finish","Checkout bust","Volées BUST alors qu'une sortie était possible.","Bust visits when a checkout was possible."];
+labels["Max checkout sous pression"]=["Max CO pression","Max pressure CO","Plus haute sortie réussie sous pression.","Highest successful checkout under pressure."];
+
+labels["BIG FISH · 170"]=["Big Fish · 170","Big Fish · 170","Finish 170 confirmé ; + = minimum observé.","Confirmed 170 checkout; + = observed minimum."];
+labels["9-DARTER"]=["9-darter","9-darter","501 Double Out gagné en neuf fléchettes réelles.","501 Double Out won in nine physical darts."];
+labels["9-DARTER manqués"]=["9D manqués","9D missed","Tentatives réelles de 9-darter manquées.","Actual failed nine-darter attempts."];
 export function x01HistoryStatLabel(key: string, lang: string = "fr") {
   const fr = lang.toLowerCase().startsWith("fr");
   const i = fr ? 0 : 1;
   const entry = Object.prototype.hasOwnProperty.call(labels, key) ? labels[key] : undefined;
   if (entry) return { short: entry[i], title: entry[i], detail: entry[i + 2], known: true };
+  if(key.startsWith("Fl. · "))return {short:key,title:key,detail:fr?"Fléchettes jouées par le vainqueur de ce leg.":"Darts thrown by the winner of this leg.",known:true};
   const threshold = /^Legs gagnés ≤ (\d+) fl\.$/.exec(key);
   if (threshold) {
     const n = threshold[1];

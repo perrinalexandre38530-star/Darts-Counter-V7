@@ -742,6 +742,8 @@ const [kpis, setKpis] = useState<{
       },
       {
         id: "petanque-results",
+        metrics: ends > 0 ? [{label:"Score",value:`${a} — ${b}`},{label:pickLegacyLocalizedText(lang,"Mènes","Ends","Manos"),value:ends},{label:pickLegacyLocalizedText(lang,"Objectif","Target","Objetivo"),value:target}] : [],
+        metricNote: finished ? t("petanque.home.ticker.results.finished", "Partie terminée — consulte le résumé ou relance une partie.") : undefined,
         title: t("petanque.home.ticker.results.title", "Résultats"),
         text: resume,
         detail: ends > 0 ? `${ends} mènes · ${a}—${b} · obj ${target}` : "",
@@ -765,7 +767,7 @@ const [kpis, setKpis] = useState<{
         accentColor: "#FFFFFF",
       },
     ];
-  }, [seed, theme.primary, t, kpis.ends, kpis.scoreA, kpis.scoreB, kpis.target, kpis.finished]);
+  }, [seed, theme.primary, t, lang, kpis.ends, kpis.scoreA, kpis.scoreB, kpis.target, kpis.finished]);
 
   const [tickerIndex, setTickerIndex] = useState(0);
 
@@ -926,7 +928,7 @@ const secondaryTicker = tickerItems.length
                     gap: 8,
                   }}
                 >
-                  <div
+                  <div className="mss-p15-title"
                     style={{
                       fontSize: 10,
                       fontWeight: 800,
@@ -938,11 +940,11 @@ const secondaryTicker = tickerItems.length
                     {leftTitle}
                   </div>
 
-                  <div style={{ fontSize: 11, lineHeight: 1.35, color: theme.textSoft ?? "rgba(255,255,255,0.9)" }}>
+                  <div className="mss-p15-copy" style={{ fontSize: 11, lineHeight: 1.35, color: theme.textSoft ?? "rgba(255,255,255,0.9)" }}>
                     {leftText}
                   </div>
 
-                  <div
+                  <div className="mss-p15-kpi-grid"
                     style={{
                       marginTop: 2,
                       display: "grid",
@@ -999,7 +1001,7 @@ const secondaryTicker = tickerItems.length
                     gap: 8,
                   }}
                 >
-                  <div
+                  <div className="mss-p15-title"
                     style={{
                       fontSize: 10,
                       fontWeight: 800,
@@ -1011,12 +1013,12 @@ const secondaryTicker = tickerItems.length
                     {rightTitle}
                   </div>
 
-                  <div style={{ fontSize: 11, lineHeight: 1.35, color: theme.textSoft ?? "rgba(255,255,255,0.9)" }}>
+                  <div className="mss-p15-copy" style={{ fontSize: 11, lineHeight: 1.35, color: theme.textSoft ?? "rgba(255,255,255,0.9)" }}>
                     {rightText}
                   </div>
 
                   {rightDetail ? (
-                    <div style={{ marginTop: 2, fontSize: 10, fontWeight: 800, opacity: 0.9, color: "#FFFFFF" }}>
+                    <div className="mss-p15-copy" style={{ marginTop: 2, fontSize: 10, fontWeight: 800, opacity: 0.9, color: "#FFFFFF" }}>
                       {rightDetail}
                     </div>
                   ) : null}
@@ -1036,7 +1038,7 @@ const secondaryTicker = tickerItems.length
 
 function MiniKpi({ label, value, primary, theme }: any) {
   return (
-    <div
+    <div className="mss-p15-kpi"
       style={{
         borderRadius: 14,
         border: `1px solid ${theme.borderSoft ?? "rgba(255,255,255,0.12)"}`,

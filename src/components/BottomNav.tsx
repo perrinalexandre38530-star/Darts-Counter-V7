@@ -45,6 +45,7 @@ type TabKey =
   | "messages"
   | "stats"
   | "statsHub"
+  | "x01_records"
   | "perfect_segments"
   | "settings"
   | "organization_home"
@@ -75,6 +76,7 @@ type NavItem = {
   k: Exclude<
     TabKey,
     | "statsHub"
+    | "x01_records"
     | "perfect_segments"
     | "tournament_create"
     | "tournament_list"
@@ -217,6 +219,7 @@ export function BottomNavIcon({ name, size = 22 }: { name: TabKey; size?: number
     case "stats":
     case "organization_stats":
     case "statsHub":
+    case "x01_records":
     case "perfect_segments":
     case "esports_stats":
       return (
@@ -599,7 +602,7 @@ export default function BottomNav({
       }}
     >
       {tabs.map((t) => {
-        const activeStats = t.k === "stats" && (value === "statsHub" || value === "perfect_segments");
+        const activeStats = t.k === "stats" && (value === "statsHub" || value === "perfect_segments" || value === "x01_records");
         const activeTournaments = t.k === "tournaments" && isTournamentRoute;
         const activeScreens = t.k === "cast_host" && (value === "viewer_host" || value === "cast_room");
         const activeOnline = t.k === "online" && (value === "online" || value === "friends");

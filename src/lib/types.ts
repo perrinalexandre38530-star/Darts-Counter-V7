@@ -5,7 +5,7 @@
 export type ID = string;
 
 /* ===== Darts / Jeux ===== */
-export type Dart = { v: number; mult: 1 | 2 | 3; label?: string }; // 0..20 ou 25/50
+export type Dart = { x01AimedDouble?: number | null; v: number; mult: 1 | 2 | 3; label?: string }; // 0..20 ou 25/50
 export type Throw = Dart[];
 export type GameMode = "X01" | "Cricket" | "Killer" | "Shanghai";
 

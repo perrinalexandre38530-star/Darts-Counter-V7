@@ -45,7 +45,7 @@ for(const u of pages){
   links++;
  }
 }
-assert.equal(count,44);
+assert.equal(count,48);
 const alias=await read('public/landing/index.html');
 assert.ok(alias.includes("location.hash.startsWith('#/')"));
 assert.ok(alias.includes('rel="canonical" href="'+base+'/fr/"'));

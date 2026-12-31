@@ -1,5 +1,5 @@
 import { recoverSharedTeamVisits } from "./x01TeamReplay";
-import { summarizeFloatingVisits } from "./x01FloatingStats";
+import { summarizeFloatingVisits, summarizeAimedDoubles, readArchivedDoubleStats, type X01AllDoubleStats } from "./x01FloatingStats";
 import { readX01Achievements, type X01AchievementCounts, type X01AchievementMap } from "./x01v3/x01Achievements";
 import { getX01StatsContext, type X01InModeKey, type X01OutModeKey, type X01StartScoreKey, type X01VariantKey } from "./x01StatsContext.ts";
 import { historicalParticipantId, resolveX01CanonicalIdentity, type X01IdentityResolverOptions, type X01ResolvedIdentity } from "./x01IdentityResolver.ts";
@@ -10,6 +10,8 @@ export type X01TelemetryQuality = "exact" | "partial" | "summary_only" | "unknow
 export type NormalizedX01Participant = X01ResolvedIdentity & {
   name: string;
   achievements?: X01AchievementCounts;
+  aimed?: X01AllDoubleStats;
+  aimedIncomplete?: boolean;
   teamId?: string | null;
   darts: number | null;
   points: number | null;
@@ -240,6 +242,7 @@ function normalizeParticipant(record: any, participant: any, options: X01Identit
     misses: finite(hits?.MISS ?? hits?.M ?? stats?.miss ?? stats?.misses),
     bestVisit: finite(stats?.bestVisit ?? stats?.bestVisitScore),
     bestCheckout: bestCheckoutFor(record, ids, stats),
+    ...(finite(stats.checkoutAttempts)!==null&&finite(stats.checkoutHits)!==null&&Number(stats.checkoutAttempts)>=Number(stats.checkoutHits)&&Number(stats.checkoutHits)>=0?{checkoutAttempts:Number(stats.checkoutAttempts),checkoutHits:Number(stats.checkoutHits)}:{}),
     bySegmentS: segmentMap(stats?.bySegmentS ?? segmentStats?.S ?? buckets?.S),
     bySegmentD: segmentMap(stats?.bySegmentD ?? segmentStats?.D ?? buckets?.D),
     bySegmentT: segmentMap(stats?.bySegmentT ?? segmentStats?.T ?? buckets?.T),
@@ -269,6 +272,11 @@ export function normalizeX01HistoryRecord(
   const participants = uniqueHistoricalParticipants(participantsSource(record)).map((participant) =>
     normalizeParticipant(record, participant, options,achievementMap)
   );
+  const storedAims=[record?.payload?.summary?.proDoubleStatsV1,record?.summary?.proDoubleStatsV1,record?.decoded?.summary?.proDoubleStatsV1,record?.compact?.d?.xd].map(readArchivedDoubleStats).find(x=>x?.players.some(p=>p.aimed));
+  for(const part of participants){
+    const archived=storedAims?.players.find(p=>p.id===part.historicalPlayerId);
+    if(archived?.aimed){part.aimed=archived.aimed;part.aimedIncomplete=storedAims?.incomplete;}
+  }
   const repaired = recoverSharedTeamVisits(record);
   if (repaired) for (const part of participants) {
     const side = repaired.model.sides.find(s => s.members.includes(part.historicalPlayerId));
@@ -288,7 +296,7 @@ export function normalizeX01HistoryRecord(
       misses: m.knownDarts === m.darts ? m.hits[0] : null,
       bySegmentS: segment(0), bySegmentD: segment(1), bySegmentT: segment(2),
       bestVisit: m.best, bestCheckout: m.bestFinish, busts: m.busts,
-      checkoutAttempts: m.opportunities, checkoutHits: m.finishes,
+      checkoutAttempts: m.opportunities, checkoutHits: m.finishes, aimed:summarizeAimedDoubles(visits,repaired.config.outMode),aimedIncomplete:false,
       legsWon: repaired.model.legs.filter(l => l.visits.some(v => v.finish && v.sideId === side.id)).length,
       setsWon: repaired.state.teamSetsWon?.[side.id.replace(/^team:/, '')] ?? null,
       rank: null, win: winningSide ? winningSide === side.id : null,

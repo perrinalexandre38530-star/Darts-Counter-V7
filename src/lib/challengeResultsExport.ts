@@ -1,3 +1,6 @@
+import { compareX01ReportSections } from "./x01ReportComparison";
+import { x01RecordPlayerColors } from "./x01v3/x01PlayerColors";
+import { x01DetailColor, type X01ReportColorOwner } from "./x01ReportColors";
 import { enrichChallengeReport } from './challengeFullReport';
 import { applyHistoricalSportResult } from './historySportReport';
 import { enrichHistoricalDartsModeReport } from './historyDartsModeReport';
@@ -67,11 +70,12 @@ import tickerShovePenny from '../assets/tickers/ticker_shove_a_penny.webp';
  */
 export type ChallengeExportMetric = { label: string; value: string };
 export type ChallengeExportSection = {
- title:string; columns:string[]; rows:string[][]; note?:string;
+ title:string; columns:string[]; rows:string[][]; note?:string; comparison?:boolean; columnIds?:string[]; columnColors?:string[];
 };
 export type ChallengeExportPlayer = {
   name: string;
   participantId?: string;
+  color?: string;
   score: number;
   accuracy: number | null;
   darts: number | null;
@@ -100,6 +104,8 @@ export type ChallengeExportReport = {
   footerBrand?: string;
   sportLabel?: string;
   matchType?: 'x01' | 'generic';
+  participantColors?: X01ReportColorOwner[];
+  charts?: {title:string;kind?:'radar';labels:string[];series:{id:string;name:string;values:(number|null)[]}[]}[];
   matchBreakdown?: { headers: string[]; rows: string[][]; note?: string };
 };
 
@@ -396,7 +402,7 @@ function x01DuelRows(report: ChallengeExportReport): X01DuelRow[] {
   const ordered: Array<[string, string[], X01DuelRow['tone']]> = [
     ['SETS GAGNÉS', ['SETS REMPORTÉS','SETS GAGNÉS','SETS'], 'higher'],
     ['LEGS GAGNÉS', ['LEGS REMPORTÉS','LEGS GAGNÉS','LEGS'], 'higher'],
-    ['POINTS MARQUÉS', ['PTS MARQUÉS','POINTS MARQUÉS','TOTAL SCORE'], 'neutral'],
+    ['POINTS MARQUÉS', ['PTS MARQUÉS','POINTS MARQUÉS','TOTAL SCORE','POINTS SCORED'], 'higher'],
     ['AVG3', ['AVG3','AVG3D','MOYENNE 3 FLÉCHETTES'], 'higher'],
     ['MEILLEURE VOLÉE', ['BEST VOLÉE','MEILLEURE VOLÉE','BEST VISIT'], 'higher'],
     ['CHECKOUT MAX', ['CHECKOUT','BEST CHECKOUT','HIGHEST CHECKOUT'], 'higher'],
@@ -404,6 +410,10 @@ function x01DuelRows(report: ChallengeExportReport): X01DuelRow[] {
     ['TENTATIVES CHECKOUT', ['TENTATIVES CHECKOUT','CHECKOUT ATTEMPTS'], 'neutral'],
     ['TAUX CHECKOUT', ['TAUX CHECKOUT','CHECKOUT RATE'], 'higher'],
     ['180', ['180','H180'], 'higher'],
+    ['FIRST 9', ['FIRST 9'], 'higher'],
+    ['BIG FISH · 170', ['BIG FISH · 170','BIG FISH'], 'higher'],
+    ['9-DARTER', ['9-DARTER'], 'higher'],
+    ['9-DARTER MANQUÉS', ['9-DARTER MANQUÉS','9-DARTER MISSED'], 'lower'],
     ['140+', ['140+','H140'], 'higher'],
     ['100+', ['100+','H100'], 'higher'],
     ['60+', ['60+','H60'], 'higher'],
@@ -440,25 +450,25 @@ function drawDuelStatRows(ctx:CanvasRenderingContext2D, y:number,
       rowIndex%2 ? '#0d1b2a' : '#122033', BORDER, 8);
     const toNumber = (s:string):number => {
       if (s === '—') return NaN;
-      const match = s.replace(',','.').match(/^-?\d+(?:\.\d+)?/);
-      return match ? Number(match[0]) : NaN;
+      const match = s.trim().replace(',','.').match(/^-?\d+(?:\.\d+)?(?:\s*%|\*)?$/);
+      return match ? Number(match[0].replace(/[%*]/g,'').trim()) : NaN;
     };
     const lv = toNumber(row.left), rv = toNumber(row.right);
     const unique = row.tone !== 'neutral' && Number.isFinite(lv) && Number.isFinite(rv) && lv !== rv;
     const leftBest = unique && (row.tone === 'higher' ? lv > rv : lv < rv);
     const rightBest = unique && !leftBest;
     // Two symmetrical value zones; central column carries only the stat label.
-    const leftColor = leftBest ? '#ffcb70' : '#eaf2ff';
-    const rightColor = rightBest ? '#ffcb70' : '#eaf2ff';
+    const leftColor = leftBest ? report.players[0]?.color||'#ffcb70' : '#eaf2ff';
+    const rightColor = rightBest ? report.players[1]?.color||'#ffcb70' : '#eaf2ff';
     txt(ctx, label(row.left,25), colLeft, top+25, 29, leftColor, 950, 'center', CONTENT*.37);
     txt(ctx, label(row.label,26), center, top+25, 17, '#b8cee4', 900, 'center', CONTENT*.29);
     txt(ctx, label(row.right,25), colRight, top+25, 29, rightColor, 950, 'center', CONTENT*.37);
     const leftLine=ctx.createLinearGradient(MARGIN+12,top,center-165,top);
-    leftLine.addColorStop(0,leftBest?'rgba(255,187,80,.9)':'rgba(96,167,212,.65)');
+    leftLine.addColorStop(0,leftBest?leftColor:'rgba(96,167,212,.65)');
     leftLine.addColorStop(1,'rgba(255,255,255,0)');
     const rightLine=ctx.createLinearGradient(center+165,top,MARGIN+CONTENT-12,top);
     rightLine.addColorStop(0,'rgba(255,255,255,0)');
-    rightLine.addColorStop(1,rightBest?'rgba(255,187,80,.9)':'rgba(96,167,212,.65)');
+    rightLine.addColorStop(1,rightBest?rightColor:'rgba(96,167,212,.65)');
     ctx.fillStyle=leftLine;ctx.fillRect(MARGIN+12,top+rowH-12,CONTENT*.32,2);
     ctx.fillStyle=rightLine;ctx.fillRect(MARGIN+CONTENT*.68,top+rowH-12,CONTENT*.32-12,2);
   }
@@ -494,24 +504,24 @@ function buildX01DuelPages(report:ChallengeExportReport, assets:PreparedAssets=E
     // Keep both players visible on every page, including continuation pages.
     const heroHeight=continuation?142:233;
     rectangle(ctx,MARGIN,y,CONTENT,heroHeight,'#101d2e','#42566d',19);
-    ctx.fillStyle='#58c8f0';ctx.fillRect(MARGIN+5,y+14,4,heroHeight-28);
-    ctx.fillStyle='#fa6076';ctx.fillRect(MARGIN+CONTENT-9,y+14,4,heroHeight-28);
+    ctx.fillStyle=(left.color||'#58c8f0');ctx.fillRect(MARGIN+5,y+14,4,heroHeight-28);
+    ctx.fillStyle=(right.color||'#fa6076');ctx.fillRect(MARGIN+CONTENT-9,y+14,4,heroHeight-28);
     if(!continuation){
-      drawCircularAvatar(ctx,leftCenter-55,y+15,110,left,resolveAvatarImage(left,assets),'#58c8f0');
-      drawCircularAvatar(ctx,rightCenter-55,y+15,110,right,resolveAvatarImage(right,assets),'#fa6076');
+      drawCircularAvatar(ctx,leftCenter-55,y+15,110,left,resolveAvatarImage(left,assets),(left.color||'#58c8f0'));
+      drawCircularAvatar(ctx,rightCenter-55,y+15,110,right,resolveAvatarImage(right,assets),(right.color||'#fa6076'));
     }else{
-      drawCircularAvatar(ctx,leftCenter-41,y+11,82,left,resolveAvatarImage(left,assets),'#58c8f0');
-      drawCircularAvatar(ctx,rightCenter-41,y+11,82,right,resolveAvatarImage(right,assets),'#fa6076');
+      drawCircularAvatar(ctx,leftCenter-41,y+11,82,left,resolveAvatarImage(left,assets),(left.color||'#58c8f0'));
+      drawCircularAvatar(ctx,rightCenter-41,y+11,82,right,resolveAvatarImage(right,assets),(right.color||'#fa6076'));
     }
     const nY=y+(continuation?112:157);
-    txt(ctx,label(left.name.toUpperCase(),24),leftCenter,nY,continuation?24:28,TEXT,950,'center',CONTENT*.4);
-    txt(ctx,label(right.name.toUpperCase(),24),rightCenter,nY,continuation?24:28,TEXT,950,'center',CONTENT*.4);
+    txt(ctx,label(left.name.toUpperCase(),24),leftCenter,nY,continuation?24:28,left.color||TEXT,950,'center',CONTENT*.4);
+    txt(ctx,label(right.name.toUpperCase(),24),rightCenter,nY,continuation?24:28,right.color||TEXT,950,'center',CONTENT*.4);
     rectangle(ctx,middle-133,y+(continuation?24:35),266,continuation?87:145,'#241b2a','#855268',17);
     txt(ctx,'SCORE DU MATCH',middle,y+(continuation?47:60),15,'#ffb4bf',950,'center');
-    const setLeft=metric(left,'SETS REMPORTÉS'),setRight=metric(right,'SETS REMPORTÉS');
-    const legLeft=metric(left,'LEGS REMPORTÉS'),legRight=metric(right,'LEGS REMPORTÉS');
+    const setLeft=metric(left,'SETS REMPORTÉS')==='—'?metric(left,'SETS WON'):metric(left,'SETS REMPORTÉS'),setRight=metric(right,'SETS REMPORTÉS')==='—'?metric(right,'SETS WON'):metric(right,'SETS REMPORTÉS');
+    const legLeft=metric(left,'LEGS REMPORTÉS')==='—'?metric(left,'LEGS WON'):metric(left,'LEGS REMPORTÉS'),legRight=metric(right,'LEGS REMPORTÉS')==='—'?metric(right,'LEGS WON'):metric(right,'LEGS REMPORTÉS');
     txt(ctx,`${setLeft}  :  ${setRight}`,middle,y+(continuation?73:101),continuation?31:40,'#ffe2ae',1000,'center');
-    txt(ctx,`SETS · LEGS ${legLeft} – ${legRight}`,middle,y+(continuation?98:143),continuation?13:17,'#f0d4de',850,'center');
+    txt(ctx,report.matchBreakdown?.rows.length?'SETS · détail par set':`SETS · LEGS ${legLeft} – ${legRight}`,middle,y+(continuation?98:143),continuation?13:17,'#f0d4de',850,'center');
     if(!continuation){
       txt(ctx,'STATISTIQUES CUMULÉES SUR LE MATCH',middle,y+202,18,'#a7c9de',800,'center');
     }
@@ -539,20 +549,6 @@ function buildX01DuelPages(report:ChallengeExportReport, assets:PreparedAssets=E
       y+=93;
     }
   }
-  heading('COMPARATIF DES STATISTIQUES');
-  const duelRows=x01DuelRows(report);
-  if(!duelRows.length){
-    txt(ctx,'Statistiques individuelles non conservées dans cette archive',middle,y+24,19,MUTED,700,'center');
-    y+=65;
-  }
-  let cursor=0;
-  while(cursor<duelRows.length){
-    const canFit=Math.floor((maxY-y)/59);
-    if(canFit<=0){addPage(true);heading('COMPARATIF · SUITE');continue;}
-    const chunk=duelRows.slice(cursor,cursor+canFit);
-    y=drawDuelStatRows(ctx,y,chunk,report);
-    cursor+=chunk.length;
-  }
   if(report.matchBreakdown?.rows.length){
     const breakdown=report.matchBreakdown;
     const rows=breakdown.rows;
@@ -568,6 +564,20 @@ function buildX01DuelPages(report:ChallengeExportReport, assets:PreparedAssets=E
         index++;
       }
     }
+  }
+  heading('COMPARATIF DES STATISTIQUES');
+  const duelRows=x01DuelRows(report);
+  if(!duelRows.length){
+    txt(ctx,'Statistiques individuelles non conservées dans cette archive',middle,y+24,19,MUTED,700,'center');
+    y+=65;
+  }
+  let cursor=0;
+  while(cursor<duelRows.length){
+    const canFit=Math.floor((maxY-y)/59);
+    if(canFit<=0){addPage(true);heading('COMPARATIF · SUITE');continue;}
+    const chunk=duelRows.slice(cursor,cursor+canFit);
+    y=drawDuelStatRows(ctx,y,chunk,report);
+    cursor+=chunk.length;
   }
   return pages;
 }
@@ -696,10 +706,10 @@ function buildSummaryPages(report: ChallengeExportReport, assets: PreparedAssets
       i === 0 ? '#9e3e51' : BORDER, 11);
     txt(ctx, `${i + 1}.`, MARGIN + 16, y + 36, 28, i === 0 ? RED : TEXT, 900);
     drawCircularAvatar(ctx, MARGIN + 54, y + 10, 50, player,
-      resolveAvatarImage(player, assets), i === 0 ? RED : '#62beff');
-    txt(ctx, label(player.name.toUpperCase(), 30), MARGIN + 117, y + 36, 24, TEXT, 850, 'left', 540);
+      resolveAvatarImage(player, assets), report.matchType==='x01'&&player.color?player.color:i === 0 ? RED : '#62beff');
+    txt(ctx, label(player.name.toUpperCase(), 30), MARGIN + 117, y + 36, 24, (report.matchType==='x01'&&player.color)||TEXT, 850, 'left', 540);
     txt(ctx, player.scoreDisplay || (Number.isFinite(player.score) ? `${player.score} PTS` : 'RÉSULTAT —'),
-      MARGIN + CONTENT - 21, y + 36, report.matchType === 'x01' ? 21 : 28, i === 0 ? RED : '#e6efff', 950, 'right', 400);
+      MARGIN + CONTENT - 21, y + 36, report.matchType === 'x01' ? 21 : 28, (report.matchType==='x01'&&player.color)||(i === 0 ? RED : '#e6efff'), 950, 'right', 400);
     y += 79;
   }
   y += 12;
@@ -736,14 +746,14 @@ function buildSummaryPages(report: ChallengeExportReport, assets: PreparedAssets
       panelGradient.addColorStop(.55, '#0b1727');
       panelGradient.addColorStop(1, '#080f1c');
       rectangle(ctx, MARGIN, y, CONTENT, panelHeight, panelGradient, BORDER, 17);
-      ctx.fillStyle = '#4cc7f1';
+      ctx.fillStyle = (report.matchType==='x01'&&player.color)||'#4cc7f1';
       ctx.fillRect(MARGIN + 8, y + 20, 4, panelHeight - 40);
       drawCircularAvatar(ctx, MARGIN + 20, y + 18, 68, player,
-        resolveAvatarImage(player, assets), '#62beff');
+        resolveAvatarImage(player, assets), (report.matchType==='x01'&&player.color)||'#62beff');
       txt(ctx, label(player.name.toUpperCase(), 33), MARGIN + 104, y + 35,
-        27, TEXT, 950, 'left', 630);
+        27, (report.matchType==='x01'&&player.color)||TEXT, 950, 'left', 630);
       txt(ctx, player.scoreDisplay || (Number.isFinite(player.score) ? `${player.score} PTS` : 'RÉSULTAT —'),
-        MARGIN + CONTENT - 23, y + 35, report.matchType === 'x01' ? 23 : 31, RED, 950, 'right', 370);
+        MARGIN + CONTENT - 23, y + 35, report.matchType === 'x01' ? 23 : 31, (report.matchType==='x01'&&player.color)||RED, 950, 'right', 370);
       if (featured.length) {
         const gap = 13;
         const cols = Math.min(4, featured.length);
@@ -796,7 +806,7 @@ function buildSummaryPages(report: ChallengeExportReport, assets: PreparedAssets
 
 async function loadImageMaybe(src: string | null | undefined): Promise<HTMLImageElement | null> {
   const value = String(src || '').trim();
-  if (!value || !/^(?:https?:\/\/|data:image\/|blob:|\/)/i.test(value)) return null;
+  if (!value || !/^(?:https?:\/\/|data:image\/|blob:|\/|\.\.?\/)/i.test(value)) return null;
   return new Promise((resolve) => {
     const img = new Image();
     let settled = false;
@@ -835,7 +845,7 @@ const DETAIL_ROW_HEIGHT=44;
 
 function detailedPages(report:ChallengeExportReport, assets: PreparedAssets = EMPTY_ASSETS,
  previousPageCount = 0):HTMLCanvasElement[]{
- const sections=report.details||[];
+ const sections=report.matchType==='x01'?compareX01ReportSections(report):report.details||[];
  if(!sections.some(section => Array.isArray(section.rows) && section.rows.length)) return [];
  const pages:HTMLCanvasElement[]=[];
  let page:HTMLCanvasElement;
@@ -859,7 +869,15 @@ function detailedPages(report:ChallengeExportReport, assets: PreparedAssets = EM
   if(y+h>PAGE_BOTTOM)startPage();
  };
  startPage();
- for(const section of sections){
+ for(const original of sections){
+  const mirrored=original.comparison&&original.columns.length===3;
+  const order=mirrored?[1,0,2]:original.columns.map((_,i)=>i);
+  const section=mirrored?{...original,columns:order.map(i=>original.columns[i]),rows:original.rows.map(r=>order.map(i=>r[i]))}:original;
+  const columnColor=(col:number)=>{
+    const originalCol=order[col];if(!original.comparison||originalCol===0)return undefined;
+    const id=original.columnIds?.[originalCol-1];
+    return (id?report.participantColors?.find(p=>p.id===id)?.color||report.players.find(p=>p.participantId===id)?.color:undefined)||original.columnColors?.[originalCol-1]||undefined;
+  };
   const rows=Array.isArray(section.rows)?section.rows:[];
   if(!rows.length)continue;
   let index=0;
@@ -867,14 +885,15 @@ function detailedPages(report:ChallengeExportReport, assets: PreparedAssets = EM
   const title=label(section.title,70);
   while(index<rows.length){
    const titleHeight=section.note?104:76;
-   const pendingHeight = titleHeight + 52 + (rows.length - index) * DETAIL_ROW_HEIGHT + 22;
+   const headerHeight=original.comparison?78:45;
+   const pendingHeight = titleHeight + headerHeight + 7 + (rows.length - index) * DETAIL_ROW_HEIGHT + 22;
    const availableOnFreshPage = PAGE_BOTTOM - 195;
    // A table that can fit on one page is atomic: move all of it forward.
    // Only genuinely longer tables are split, always between complete rows.
    if (pendingHeight <= availableOnFreshPage && y + pendingHeight > PAGE_BOTTOM) {
      startPage();
    } else {
-     newPageIf(titleHeight+DETAIL_ROW_HEIGHT+DETAIL_ROW_HEIGHT);
+     newPageIf(titleHeight+headerHeight+DETAIL_ROW_HEIGHT+7);
    }
    rectangle(ctx,MARGIN,y,CONTENT,49,'#211522','#7d3549',9);
    txt(ctx,title+(index?' · SUITE':''),MARGIN+16,y+25,22,'#ff8892',950,'left',CONTENT-32);
@@ -884,7 +903,7 @@ function detailedPages(report:ChallengeExportReport, assets: PreparedAssets = EM
     y+=42;
    }
    const headerY=y;
-   rectangle(ctx,MARGIN,headerY,CONTENT,45,'#172b3b','#344b60',7);
+   rectangle(ctx,MARGIN,headerY,CONTENT,headerHeight,'#172b3b','#344b60',7);
    const weighted=section.columns.map(name=>
     /FLÉCHETTE|SAISIE|OBJECTIF/i.test(name)?2.4:
     /STATISTIQUE|INDICATEUR|PARAMÈTRE|CIBLE/i.test(name)?1.7:1);
@@ -894,9 +913,11 @@ function detailedPages(report:ChallengeExportReport, assets: PreparedAssets = EM
    weighted.forEach(w=>{positions.push(current);current+=CONTENT*w/totalWeight;});
    for(let col=0;col<totalCols;col++){
     const width=CONTENT*weighted[col]/totalWeight;
-    txt(ctx,label(section.columns[col]||'',25),positions[col]+9,headerY+23,15,'#c5d9eb',850,'left',Math.max(18,width-15));
+    const owner=original.comparison&&order[col]!==0?report.players.filter(p=>original.columnIds?.[order[col]-1]?p.participantId===original.columnIds[order[col]-1]:p.name===section.columns[col].replace(/^(?:ÉQ\.|J\.)\s+/,'')):[];
+    if(owner.length===1&&resolveAvatarImage(owner[0],assets))drawCircularAvatar(ctx,positions[col]+width/2-19,headerY+5,38,owner[0],resolveAvatarImage(owner[0],assets),columnColor(col)||TEXT);
+    txt(ctx,label(section.columns[col]||'',25),original.comparison?positions[col]+width/2:positions[col]+9,headerY+(original.comparison?59:23),15,columnColor(col)||'#c5d9eb',850,original.comparison?'center':'left',Math.max(18,width-15));
    }
-   y+=52;
+   y+=headerHeight+7;
    while(index<rows.length&&y+DETAIL_ROW_HEIGHT<PAGE_BOTTOM){
     const values=rows[index]||[];
     rectangle(ctx,MARGIN,y,CONTENT,DETAIL_ROW_HEIGHT-4,
@@ -904,8 +925,8 @@ function detailedPages(report:ChallengeExportReport, assets: PreparedAssets = EM
     for(let col=0;col<totalCols;col++){
      const width=CONTENT*weighted[col]/totalWeight;
      const value=String(values[col]??'—');
-     txt(ctx,label(value,160),positions[col]+9,y+21,col===3&&totalCols>=6?15:17,
-      col===0?'#ffb5c0':TEXT,col===0?900:700,'left',Math.max(22,width-15));
+     txt(ctx,label(value,160),original.comparison?positions[col]+width/2:positions[col]+9,y+21,col===3&&totalCols>=6?15:17,
+      columnColor(col)||(report.matchType==='x01'&&x01DetailColor(report.participantColors??report.players,section.columns,values,section.title))||(order[col]===0?'#ffb5c0':TEXT),order[col]===0?900:700,original.comparison?'center':'left',Math.max(22,width-15));
     }
     index++;y+=DETAIL_ROW_HEIGHT;
    }
@@ -916,13 +937,57 @@ function detailedPages(report:ChallengeExportReport, assets: PreparedAssets = EM
  return pages;
 }
 
+function x01ChartPages(report:ChallengeExportReport,assets:PreparedAssets,previous:number):HTMLCanvasElement[]{
+ const pages:HTMLCanvasElement[]=[];
+ for(const chart of report.charts||[]){
+  const chunk=chart.kind==='radar'?chart.labels.length:18;
+  if(!chunk)continue;
+  for(let offset=0;offset<chart.labels.length;offset+=chunk){
+   const labels=chart.labels.slice(offset,offset+chunk);
+   for(let group=0;group<chart.series.length;group+=6){
+    const series=chart.series.slice(group,group+6);
+    if(!series.some(s=>s.values.slice(offset,offset+chunk).some(v=>v!=null)))continue;
+    const c=document.createElement('canvas');c.width=WIDTH;c.height=PDF_SLICE_HEIGHT;
+    const ctx=c.getContext('2d');if(!ctx)throw Error('Canvas indisponible');
+    ctx.fillStyle='#091422';ctx.fillRect(0,0,WIDTH,PDF_SLICE_HEIGHT);
+    drawHeader(ctx,report,assets,chart.title,report.date,'PAGE '+(previous+pages.length+1));drawArcadeFooter(ctx,PDF_SLICE_HEIGHT,report);
+    const x=MARGIN+64,y=325,w=CONTENT-96,h=720;
+    rectangle(ctx,MARGIN,205,CONTENT,950,'#101d2e',BORDER,18);
+    const color=(id:string)=>report.participantColors?.find(p=>p.id===id)?.color||report.players.find(p=>p.participantId===id)?.color||'#e9c16e';
+    if(chart.kind==='radar'){
+      const cx=WIDTH/2,cy=690,radius=330;
+      const max=Math.max(1,...chart.series.flatMap(s=>s.values.filter((v):v is number=>v!=null)));
+      const xy=(i:number,ratio:number)=>[cx+Math.sin(2*Math.PI*i/labels.length)*radius*ratio,cy-Math.cos(2*Math.PI*i/labels.length)*radius*ratio] as const;
+      for(let ring=1;ring<=4;ring++){ctx.strokeStyle='#31465d';ctx.beginPath();labels.forEach((_,i)=>{const [a,b]=xy(i,ring/4);if(i===0)ctx.moveTo(a,b);else ctx.lineTo(a,b);});ctx.closePath();ctx.stroke();}
+      labels.forEach((v,i)=>{const [a,b]=xy(i,1.12);txt(ctx,v,a,b,19,MUTED,800,'center');});
+      for(const s of series){if(s.values.some(v=>v==null))continue;ctx.strokeStyle=color(s.id);ctx.lineWidth=4;ctx.beginPath();s.values.forEach((v,i)=>{const [a,b]=xy(i,(v??0)/max);if(i===0)ctx.moveTo(a,b);else ctx.lineTo(a,b);});ctx.closePath();ctx.stroke();}
+    }else{
+    for(let i=0;i<=6;i++){const py=y+h-i*h/6;ctx.strokeStyle='#31465d';ctx.beginPath();ctx.moveTo(x,py);ctx.lineTo(x+w,py);ctx.stroke();txt(ctx,String(i*30),x-12,py,16,MUTED,700,'right');}
+    const px=(i:number)=>x+(labels.length===1?w/2:i*w/(labels.length-1));
+    labels.forEach((v,i)=>txt(ctx,v,px(i),y+h+29,15,MUTED,800,'center',Math.max(30,w/labels.length)));
+    for(const s of series){
+     ctx.strokeStyle=color(s.id);ctx.fillStyle=color(s.id);ctx.lineWidth=4;let prev=false;
+     s.values.slice(offset,offset+18).forEach((v,i)=>{if(v==null||!Number.isFinite(v)){prev=false;return;}const py=y+h-v*h/180;
+       if(prev){ctx.lineTo(px(i),py);ctx.stroke();}ctx.beginPath();ctx.arc(px(i),py,5,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(px(i),py);prev=true;});
+    }
+    }
+    series.forEach((s,i)=>txt(ctx,s.name,MARGIN+24+(i%3)*CONTENT/3,245+Math.floor(i/3)*36,20,color(s.id),900,'left',CONTENT/3-24));
+    txt(ctx,'— : données non confirmées / unverified',MARGIN+20,1125,17,MUTED,700,'left');
+    pages.push(c);
+   }
+  }
+ }
+ return pages;
+}
+
 function reportCanvasPages(report:ChallengeExportReport):HTMLCanvasElement[]{
  const summary = report.matchType === 'x01' && report.players.length === 2
   ? buildX01DuelPages(report) : buildSummaryPages(report);
  const detailed = report.matchType === 'x01' && report.players.length === 2
   ? {...report, details:(report.details||[]).filter(section=>!/(?:STATISTIQUES ENREGISTRÉES|BILAN COMPLET DES JOUEURS|RÉSULTATS SET PAR SET|PARAMÈTRES DE LA PARTIE)/i.test(section.title))}
   : report;
- return [...summary, ...detailedPages(detailed, EMPTY_ASSETS, summary.length)];
+ const detail=detailedPages(detailed, EMPTY_ASSETS, summary.length);
+ return [...summary,...detail,...x01ChartPages(report,EMPTY_ASSETS,summary.length+detail.length)];
 }
 
 async function reportCanvasPagesPrepared(report:ChallengeExportReport):Promise<HTMLCanvasElement[]>{
@@ -932,7 +997,8 @@ async function reportCanvasPagesPrepared(report:ChallengeExportReport):Promise<H
  const detailed = report.matchType === 'x01' && report.players.length === 2
   ? {...report, details:(report.details||[]).filter(section=>!/(?:STATISTIQUES ENREGISTRÉES|BILAN COMPLET DES JOUEURS|RÉSULTATS SET PAR SET|PARAMÈTRES DE LA PARTIE)/i.test(section.title))}
   : report;
- return [...summary, ...detailedPages(detailed, assets, summary.length)];
+ const detail=detailedPages(detailed, assets, summary.length);
+ return [...summary,...detail,...x01ChartPages(report,assets,summary.length+detail.length)];
 }
 
 /** Rasterize each printed page separately (1200 x 1698 pixels, A4 aspect).
@@ -987,7 +1053,7 @@ function pngFromCanvas(canvas: HTMLCanvasElement): Blob {
  return new Blob([pngBytesFromCanvas(canvas)],{type:'image/png'});
 }
 
-function pdfBytesFromCanvases(canvases: HTMLCanvasElement[]): Uint8Array {
+function pdfBytesFromCanvases(canvases: HTMLCanvasElement[], x01Borderless=false): Uint8Array {
   // PDF 1.4: each A4 page embeds one JPEG slice, preserving the visual report.
   // Binary streams are length-delimited so international names render as pixels.
   const enc = new TextEncoder();
@@ -1004,7 +1070,7 @@ function pdfBytesFromCanvases(canvases: HTMLCanvasElement[]): Uint8Array {
     append(String(id) + ' 0 obj\n');
   };
   const end = () => append('\nendobj\n');
-  const pageWidth = 595, pageHeight = 842, margin = 22;
+  const pageWidth = 595, pageHeight = 842, margin = x01Borderless ? 0 : 22;
   const contentWidth = pageWidth - margin * 2;
   const contentHeight = pageHeight - margin * 2;
   const sliceHeight = PDF_SLICE_HEIGHT;
@@ -1035,9 +1101,13 @@ function pdfBytesFromCanvases(canvases: HTMLCanvasElement[]): Uint8Array {
     const bytes = new Uint8Array(jpeg.length);
     for (let j = 0; j < jpeg.length; j++) bytes[j] = jpeg.charCodeAt(j);
     const pageId = pages[i], streamId = pageId + 1, imageId = pageId + 2;
-    const drawHeight = contentWidth * h / canvas.width;
+    const scale=x01Borderless?Math.min(contentWidth/canvas.width,contentHeight/sliceHeight):contentWidth/canvas.width;
+    const drawWidth=canvas.width*scale, drawHeight=h*scale;
     const drawY = pageHeight - margin - drawHeight;
-    const stream = 'q ' + contentWidth + ' 0 0 ' + drawHeight + ' ' + margin +
+    const drawX=(pageWidth-drawWidth)/2;
+    // Fill the complete A4 sheet, including the aspect-ratio remainder, in the
+    // existing report background. Uniform scale preserves faces and images.
+    const stream = (x01Borderless?'q 0.02 0.035 0.06 rg 0 0 595 842 re f Q\n':'')+'q ' + drawWidth + ' 0 0 ' + drawHeight + ' ' + drawX +
       ' ' + drawY + ' cm /Im0 Do Q\n';
     begin(pageId);
     append('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources ' +
@@ -1178,7 +1248,7 @@ export async function prepareChallengeShare(report: ChallengeExportReport): Prom
   const stem = 'MSS_' + slug + '_' + new Date().toISOString().slice(0, 10);
   const pages = await reportCanvasPagesPrepared(report);
   if (!pages.length) throw new Error('Aucune page à partager.');
-  const pdf = new File([pdfBytesFromCanvases(pages)], stem + '.pdf', {type:'application/pdf'});
+  const pdf = new File([pdfBytesFromCanvases(pages, report.matchType==='x01')], stem + '.pdf', {type:'application/pdf'});
   const pngPages = pngPageFiles(pages, stem).map(page =>
     new File([page.bytes], page.name, {type:'image/png'}));
   return {title:report.title, pdf, pngPages};
@@ -1224,7 +1294,7 @@ export async function exportChallengeResults(report:ChallengeExportReport,format
  const picturePages=actualFormat==='png'?pngPageFiles(pages,stem):[];
  const files=actualFormat==='png'
   ?picturePages.map(page=>new File([page.bytes],page.name,{type:'image/png'}))
-  :[new File([pdfBytesFromCanvases(pages)],stem+'.pdf',{type:'application/pdf'})];
+  :[new File([pdfBytesFromCanvases(pages, report.matchType==='x01')],stem+'.pdf',{type:'application/pdf'})];
  // PDF stays a real multipage PDF. PNG pages download as a ZIP of actual PNG files.
  const downloadFormat=actualFormat==='png'?'zip':'pdf';
  const fileName=stem+(downloadFormat==='zip'?'_images_A4.zip':'.pdf');
@@ -1242,7 +1312,7 @@ export async function exportChallengeResults(report:ChallengeExportReport,format
    return {status:'share-unavailable',fileName};
   }
  }
- const bytes=downloadFormat==='pdf'?pdfBytesFromCanvases(pages):pngZipFromPages(picturePages);
+ const bytes=downloadFormat==='pdf'?pdfBytesFromCanvases(pages, report.matchType==='x01'):pngZipFromPages(picturePages);
  const mime=downloadFormat==='pdf'?'application/pdf':'application/zip';
  if(!isEmbeddedAndroid()){
   const picker=await useSavePicker(bytes,fileName,downloadFormat);
@@ -1260,7 +1330,7 @@ export function downloadChallengeFile(report:ChallengeExportReport,format:'pdf'|
   .toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'_'+new Date().toISOString().slice(0,10);
  const pages=reportCanvasPages(report);
  if(format==='pdf'){
-  saveFile(new Blob([pdfBytesFromCanvases(pages)],{type:'application/pdf'}),stem+'.pdf');
+  saveFile(new Blob([pdfBytesFromCanvases(pages, report.matchType==='x01')],{type:'application/pdf'}),stem+'.pdf');
  }else{
   const entries=pngPageFiles(pages,stem);
   saveFile(new Blob([pngZipFromPages(entries)],{type:'application/zip'}),stem+'_images_A4.zip');
@@ -1729,6 +1799,16 @@ function applyX01Report(
  report:ChallengeExportReport,entry:any,payload:any,summary:any,result:any,source:any[]
 ):ChallengeExportReport {
  const summaries=[summary,payload?.summary,entry?.summary,payload?.resume?.summary,entry?.resume?.summary,result].filter(Boolean);
+ const roster=Array.isArray(entry?.players)&&entry.players.length?entry.players:Array.isArray(payload?.players)?payload.players:source;
+ const palette=x01RecordPlayerColors(entry,roster.map(p=>personId(p)).filter(Boolean));
+ const teams=entry?.teams??payload?.config?.teams??[];
+ report.players=report.players.map(p=>{
+   const id=p.participantId||'';
+   const team=Array.isArray(teams)?teams.find(t=>personId(t)===id):undefined;
+   return {...p,color:team?.color||palette[id]};
+ });
+ report.participantColors=report.players.map(p=>({id:p.participantId,name:p.name,color:p.color}));
+
  const rankRows=[...source,...summaries.flatMap(root=>Array.isArray(root?.rankings)?root.rankings:[])];
  const config={...payload?.config,...entry?.game,...summary?.game,...summary?.config};
  const matchesUniqueX01Name=(name:string,id:string):boolean=>

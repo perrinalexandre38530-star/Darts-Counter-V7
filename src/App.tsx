@@ -251,6 +251,7 @@ const OrganizationPublicShopPage = React.lazy(() => import("./pages/Organization
 const OrganizationVenueLandingPage = React.lazy(() => import("./pages/OrganizationVenueLandingPage"));
 const OrganizationVenueBoardPage = React.lazy(() => import("./pages/OrganizationVenueBoardPage"));
 const OrganizationWorkspaceSwitcher = React.lazy(() => import("./components/OrganizationWorkspaceSwitcher"));
+const X01RecordsPage = React.lazy(() => import("./pages/X01RecordsPage"));
 const StatsShell = React.lazy(() => import("./pages/StatsShell"));
 const PerfectSegmentsChallengePage = React.lazy(() => import("./pages/PerfectSegmentsChallengePage"));
 const PerfectSegmentsTrainingPage = React.lazy(() => import("./pages/PerfectSegmentsTrainingPage"));
@@ -1364,6 +1365,7 @@ type Tab =
   | "cricket_stats"
   | "cricket_match_detail"
   | "statsDetail"
+  | "x01_records"
   | "stats_leaderboards"
   | "x01setup"
   | "x01_online_setup"
@@ -3328,7 +3330,7 @@ useEffect(() => {
       trackRoute(h || "#/");
       crashGuardTrackRoute(h || "#/");
 
-      if (h === "#/welcome" || h.startsWith("#/welcome?")) {
+      if (h === "#/welcome" || h.startsWith("#/welcome?") || h.startsWith("#/welcome/darts/")) {
         setShowSplash(false);
         setRouteParams(null);
         setTab("public_landing");
@@ -6524,6 +6526,10 @@ case "babyfoot_team_edit":
         page = <StatsDetailRoute store={store} go={go} params={routeParams} />;
         break;
 
+      case "x01_records":
+        page = <X01RecordsPage store={store} go={go} profileId={routeParams?.profileId}/>;
+        break;
+
       case "stats_leaderboards":
         page = <StatsLeaderboardsPage store={store} go={go} />;
         break;
@@ -8392,6 +8398,7 @@ case "babyfoot_team_edit":
     "statsHub",
     "statsDetail",
     "stats_leaderboards",
+    "x01_records",
   ] as any);
 
   const gameRouteName = String(tab || "");
@@ -9249,8 +9256,8 @@ function X01PlayV3Route({
           go("x01_play_v3", { ...(routeParams || {}), resumeId: undefined, fresh: Date.now(), replaySame: true });
         }}
         onReplayNewConfig={() => go(isOnline ? "x01setup" : "x01_config_v3", (cfgToStart as any)?.quickParty ? { launchMode: "quick" } : { launchMode: "arcade" })}
-        onShowSummary={(matchId: string) =>
-          go("statsDetail", { matchId, showEnd: true, online: isOnline, lobbyCode: routeLobbyCode || routeParams?.lobbyCode })
+        onShowSummary={(matchId: string, _state, rec) =>
+          go("x01_end", { matchId, rec, showEnd: true, online: isOnline, lobbyCode: routeLobbyCode || routeParams?.lobbyCode })
         }
       />
     );
@@ -9305,8 +9312,8 @@ function X01PlayV3Route({
         go("x01_play_v3", { fresh: Date.now(), replaySame: true });
       }}
       onReplayNewConfig={() => go("x01_config_v3", (cfgToUse as any)?.quickParty ? { launchMode: "quick" } : { launchMode: "arcade" })}
-      onShowSummary={(matchId: string) =>
-        go("statsDetail", { matchId, showEnd: true })
+      onShowSummary={(matchId: string, _state, rec) =>
+        go("x01_end", { matchId, rec, showEnd: true })
       }
     />
   );

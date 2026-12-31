@@ -367,7 +367,8 @@ function tossitObjectiveForPublic(modeId: string, target: number, lang: Lang) {
 }
 
 function publicDartsUrl(id: string) {
-  return `#/welcome/darts/${encodeURIComponent(id)}`;
+  const locale = new URLSearchParams(window.location.hash.split("?")[1] || "").get("lang");
+  return `#/welcome/darts/${encodeURIComponent(id)}${locale === "fr" || locale === "en" ? "?lang=" + locale : ""}`;
 }
 
 function forcePublicPageTop() {
@@ -623,6 +624,18 @@ export default function PublicLandingPage({ onOpenApp }: { onOpenApp: () => void
   const currentPublicLanguage = PUBLIC_LANGUAGES.find((item) => item.code === lang) || PUBLIC_LANGUAGES[0];
   const ptit1LandingCopy = ptit1RulesCopy(lang);
   const [routeHash, setRouteHash] = useState(() => window.location.hash);
+  const publicParams = new URLSearchParams(routeHash.split("?")[1] || "");
+  const legacySection = publicParams.get("legacy") === "1" ? publicParams.get("section") : null;
+  const catalogSport = publicParams.get("sport");
+  const changePublicLanguage = (next: Lang) => {
+    setLang(next);
+    if (publicParams.has("lang")) {
+      const params = new URLSearchParams(window.location.hash.split("?")[1] || "");
+      params.set("lang", next);
+      window.history.replaceState(null, "", window.location.hash.split("?")[0] + "?" + params.toString());
+      setRouteHash(window.location.hash);
+    }
+  };
   const [dartsFilter, setDartsFilter] = useState<"classic"|"exclusive"|"fun"|"challenge"|"variant"|"training"|"development">("classic");
   const [dartsSearch, setDartsSearch] = useState("");
 
@@ -631,6 +644,11 @@ export default function PublicLandingPage({ onOpenApp }: { onOpenApp: () => void
     window.addEventListener("hashchange", syncHash);
     return () => window.removeEventListener("hashchange", syncHash);
   }, []);
+
+  useEffect(() => {
+    const locale = new URLSearchParams(routeHash.split("?")[1] || "").get("lang");
+    if (locale === "fr" || locale === "en") setLang(locale);
+  }, [routeHash, setLang]);
 
   useEffect(() => {
     if (!/^#\/welcome\/darts\//.test(routeHash)) return;
@@ -654,7 +672,8 @@ export default function PublicLandingPage({ onOpenApp }: { onOpenApp: () => void
   if (ruleMatch) {
     const id = decodeURIComponent(ruleMatch[1]);
     const game = allDartsGames.find((g) => g.id === id);
-    if (game) return <DartsRulePage game={game} onOpenApp={onOpenApp} lang={lang} setLang={setLang} t={t} onBack={() => {
+    if (game) return <DartsRulePage game={game} onOpenApp={onOpenApp} lang={lang} setLang={changePublicLanguage} t={t} onBack={() => {
+      if (publicParams.has("lang")) { window.location.assign(lang === "en" ? "/en/darts/modes/" : "/fr/flechettes/modes/"); return; }
       window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/welcome?catalog=1`);
       setRouteHash("#/welcome?catalog=1");
       window.setTimeout(() => document.getElementById("darts-modes")?.scrollIntoView({ block: "start", behavior: "auto" }), 0);
@@ -701,18 +720,19 @@ export default function PublicLandingPage({ onOpenApp }: { onOpenApp: () => void
 
   // Keep the historical searchable rule catalogue accessible via its existing hash.
   // P9 is static HTML generated from the same source as the crawlable FR/EN pages.
-  if ((lang === "fr" || lang === "en") && !routeHash.startsWith("#/welcome?catalog=1")) {
+  if ((lang === "fr" || lang === "en") && !routeHash.startsWith("#/welcome?catalog=1") && publicParams.get("legacy") !== "1") {
     return <div className="mssP9AppShell" onClick={(event) => { const target = event.target as HTMLElement; const link = target.closest("a"); if (link?.getAttribute("href") === "/#/gameSelect" && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpenApp(); } }}><link rel="stylesheet" href="/seo/p9.css" /><div dangerouslySetInnerHTML={{ __html: lang === "fr" ? publicP9Fr : publicP9En }} /></div>;
   }
 
   const legacyCatalogueOnly = routeHash.startsWith("#/welcome?catalog=1");
-  return <main key={lang} className={`mssLanding${legacyCatalogueOnly ? " mssP9LegacyCatalogue" : ""}`} id="top">
+  const legacyScope = legacySection && ["languages","preview","centre-entrainement","stats","organisations","online","awena","community"].includes(legacySection) ? legacySection : "";
+  return <main key={lang} className={`mssLanding${legacyCatalogueOnly ? " mssP9LegacyCatalogue" : ""}`} id="top" data-public-section={legacyScope || undefined} data-catalog-sport={catalogSport === "darts" || catalogSport === "tossit" ? catalogSport : undefined}>
     <header className="mssNav">
       <button className="mssBrand" onClick={() => window.scrollTo({top:0,behavior:"smooth"})} aria-label="MULTISPORTS SCORING accueil"><img src={logo} alt=""/><span translate="no" data-i18n-skip="true">MULTISPORTS <b>SCORING</b></span></button>
-      <nav>{legacyCatalogueOnly && <a href={lang === "fr" ? "/fr/" : "/en/"}>{lang === "fr" ? "Site public" : "Public website"}</a>}<a href="#darts-modes" onClick={legacyCatalogueOnly ? (event) => { event.preventDefault(); document.getElementById("darts-modes")?.scrollIntoView(); } : undefined}>{tr("nav.darts", "Fléchettes")}</a><a href="#tossit-modes" onClick={legacyCatalogueOnly ? (event) => { event.preventDefault(); document.getElementById("tossit-modes")?.scrollIntoView(); } : undefined}>TOSSIT</a><a href="#disciplines">{tr("nav.disciplines", "Disciplines")}</a><a href="#features">{tr("nav.features", "Fonctionnalités")}</a><a href="#languages">{tr("nav.languages", "Langues")}</a><a href="#awena">Awena</a><a href="#download">{tr("nav.download", "Télécharger")}</a></nav>
+      <nav>{(legacyCatalogueOnly || legacyScope) && <a href={lang === "fr" ? "/fr/" : "/en/"}>{lang === "fr" ? "Site public" : "Public website"}</a>}{(legacyCatalogueOnly || legacyScope) && <a href={catalogSport === "tossit" ? `/${lang === "en" ? "en" : "fr"}/tossit/modes/` : lang === "en" ? "/en/darts/" : "/fr/flechettes/"}>{catalogSport === "tossit" ? "TOSSIT" : lang === "en" ? "Darts" : "Fléchettes"}</a>}<a href="#darts-modes" onClick={legacyCatalogueOnly ? (event) => { event.preventDefault(); document.getElementById("darts-modes")?.scrollIntoView(); } : undefined}>{tr("nav.darts", "Fléchettes")}</a><a href="#tossit-modes" onClick={legacyCatalogueOnly ? (event) => { event.preventDefault(); document.getElementById("tossit-modes")?.scrollIntoView(); } : undefined}>TOSSIT</a><a href="#disciplines">{tr("nav.disciplines", "Disciplines")}</a><a href="#features">{tr("nav.features", "Fonctionnalités")}</a><a href="#languages">{tr("nav.languages", "Langues")}</a><a href="#awena">Awena</a><a href="#download">{tr("nav.download", "Télécharger")}</a></nav>
       <label className="mssLanguageSelect" title="Choisir la langue">
         <span aria-hidden="true">{currentPublicLanguage.flag}</span>
-        <select value={lang} onChange={(event) => setLang(event.target.value as Lang)} aria-label="Choisir la langue de la page">
+        <select value={lang} onChange={(event) => changePublicLanguage(event.target.value as Lang)} aria-label="Choisir la langue de la page">
           {PUBLIC_LANGUAGES.map((item) => <option key={item.code} value={item.code}>{item.flag} {item.label}</option>)}
         </select>
       </label>
@@ -740,7 +760,7 @@ export default function PublicLandingPage({ onOpenApp }: { onOpenApp: () => void
     <section className="mssStrip" id="features">{features.map(([big,small])=><article key={big}><strong>{big}</strong><span>{small}</span></article>)}</section>
 
     <section className="mssLanguagesBanner" id="languages">
-      <img src={lang === "fr" ? languages22Fr : languages22En} alt={tr("languages.imageAlt", "MULTISPORTS SCORING est disponible en 22 langues")} loading="lazy" decoding="async"/>
+      {(lang === "fr" ? languages22Fr : languages22En) && <img src={lang === "fr" ? languages22Fr : languages22En} alt={tr("languages.imageAlt", "MULTISPORTS SCORING est disponible en 22 langues")} loading="lazy" decoding="async"/>}
       <div className="mssLanguagesBannerOverlay">
         <div>
           <div className="mssEyebrow">{tr("languages.eyebrow", "MULTILINGUE • 22 LANGUES DISPONIBLES")}</div>
@@ -749,19 +769,20 @@ export default function PublicLandingPage({ onOpenApp }: { onOpenApp: () => void
         </div>
         <label className="mssLanguageHeroSelect">
           <span aria-hidden="true">{currentPublicLanguage.flag}</span>
-          <select value={lang} onChange={(event) => setLang(event.target.value as Lang)} aria-label={tr("languages.select", "Choisir la langue")}>
+          <select value={lang} onChange={(event) => changePublicLanguage(event.target.value as Lang)} aria-label={tr("languages.select", "Choisir la langue")}>
             {PUBLIC_LANGUAGES.map((item) => <option key={item.code} value={item.code}>{item.flag} {item.label}</option>)}
           </select>
         </label>
       </div>
     </section>
 
-    <section className="mssAppPreview" aria-label="Aperçu de MULTISPORTS SCORING">
+    <section id="preview" className="mssAppPreview" aria-label="Aperçu de MULTISPORTS SCORING">
       <div className="mssPreviewHead"><div className="mssEyebrow">{tr("preview.eyebrow", "L’APPLICATION EN ACTION")}</div><h2>{tr("preview.title", "Un seul univers. Des écrans pensés pour chaque usage.")}</h2><p>{tr("preview.body", "Choisissez une discipline, jouez immédiatement puis retrouvez vos performances dans le même environnement.")}</p></div>
+      {!screenSports && !screenX01 && !screenStats && <p>{lang === "en" ? "The original screenshots are not included in this version. Explore the application to view its screens." : "Les captures d’origine ne figurent pas dans cette version. Ouvrez l’application pour consulter les écrans."}</p>}
       <div className="mssDevices">
-        <article className="mssDevice mssDeviceLeft"><div className="mssPhone mssPhoneReal"><img src={screenSports} alt="Écran réel Choix du sport de MULTISPORTS SCORING"/></div><strong>{tr("preview.sport", "CHOIX DU SPORT")}</strong><span>Votre véritable écran de sélection MULTISPORTS SCORING.</span></article>
-        <article className="mssDevice mssDeviceMain"><div className="mssPhone mssPhoneReal"><img src={screenX01} alt="Écran réel de scoring X01 501 de MULTISPORTS SCORING"/></div><strong>{tr("preview.x01", "SCORING X01 EN DIRECT")}</strong><span>Le véritable moteur de saisie et de suivi d’une partie 501.</span></article>
-        <article className="mssDevice mssDeviceRight"><div className="mssPhone mssPhoneReal"><img src={screenStats} alt="Écran réel Statistiques X01 de MULTISPORTS SCORING"/></div><strong>{tr("preview.stats", "STATS & PROGRESSION")}</strong><span>Les véritables graphiques de performance de l’application.</span></article>
+        {screenSports && <article className="mssDevice mssDeviceLeft"><div className="mssPhone mssPhoneReal"><img src={screenSports} alt="Écran réel Choix du sport de MULTISPORTS SCORING"/></div><strong>{tr("preview.sport", "CHOIX DU SPORT")}</strong><span>Votre véritable écran de sélection MULTISPORTS SCORING.</span></article>}
+        {screenX01 && <article className="mssDevice mssDeviceMain"><div className="mssPhone mssPhoneReal"><img src={screenX01} alt="Écran réel de scoring X01 501 de MULTISPORTS SCORING"/></div><strong>{tr("preview.x01", "SCORING X01 EN DIRECT")}</strong><span>Le véritable moteur de saisie et de suivi d’une partie 501.</span></article>}
+        {screenStats && <article className="mssDevice mssDeviceRight"><div className="mssPhone mssPhoneReal"><img src={screenStats} alt="Écran réel Statistiques X01 de MULTISPORTS SCORING"/></div><strong>{tr("preview.stats", "STATS & PROGRESSION")}</strong><span>Les véritables graphiques de performance de l’application.</span></article>}
       </div>
     </section>
 
@@ -850,21 +871,21 @@ export default function PublicLandingPage({ onOpenApp }: { onOpenApp: () => void
 
     <section className="mssSection mssDarkCards"><div className="mssEyebrow">BIEN PLUS QU’UN COMPTEUR DE SCORE</div><h2>Jouez. Analysez. Progressez.</h2><div className="mssCards"><article><b>◎</b><h3>Jeu libre & multijoueur</h3><p>Solo, duo, équipes, local ou online : choisissez votre façon de jouer et retrouvez vos parties dans votre historique.</p></article><article><b>◈</b><h3>Bots & adversaires IA</h3><p>Affrontez des adversaires de niveaux différents et personnalisez vos propres bots dans les modes compatibles.</p></article><article><b>↗</b><h3>Statistiques détaillées</h3><p>Performances, records, tendances, classements et progression : vos résultats deviennent enfin exploitables.</p></article><article><b>⌂</b><h3>Clubs & organisations</h3><p>Membres, équipes, calendrier, compétitions, classements et vie collective dans un espace dédié.</p></article></div></section>
 
-    <section className="mssShowcase">
-      <div className="mssShowcaseCopy"><div className="mssEyebrow">VOS PERFORMANCES DEVIENNENT LISIBLES</div><h2>Des statistiques qui racontent vraiment votre progression.</h2><p>Centralisez parties, entraînements, records et tendances dans un même profil. Comparez vos résultats et retrouvez votre historique sans changer d’écosystème.</p><div className="mssMiniTags"><span>Historique</span><span>Records</span><span>Progression</span><span>Classements</span></div></div>
-      <div className="mssDash"><div className="mssDashTop"><span>TABLEAU DE BORD</span><b>STATISTIQUES</b></div><div className="mssKpis"><article><small>PARTIES</small><strong>128</strong><i>+12 ce mois</i></article><article><small>VICTOIRES</small><strong>74%</strong><i>meilleure série 8</i></article><article><small>FORME</small><strong>↗ 9.4</strong><i>progression récente</i></article></div><div className="mssChart"><span style={{height:'38%'}}/><span style={{height:'52%'}}/><span style={{height:'47%'}}/><span style={{height:'68%'}}/><span style={{height:'61%'}}/><span style={{height:'79%'}}/><span style={{height:'91%'}}/></div><div className="mssDashLegend"><span>7 derniers résultats</span><b>PROGRESSION +18%</b></div></div>
+    <section className="mssShowcase" id="stats">
+      <div className="mssShowcaseCopy"><div className="mssEyebrow">{lang === "en" ? "MAKE YOUR PERFORMANCE CLEAR" : "VOS PERFORMANCES DEVIENNENT LISIBLES"}</div><h2>{lang === "en" ? "Statistics that show your progress." : "Des statistiques qui racontent vraiment votre progression."}</h2><p>{lang === "en" ? "Keep matches, training, records and trends in one profile. Compare results and revisit your history without leaving MSS." : "Centralisez parties, entraînements, records et tendances dans un même profil. Comparez vos résultats et retrouvez votre historique sans changer d’écosystème."}</p><div className="mssMiniTags"><span>Historique</span><span>Records</span><span>Progression</span><span>Classements</span></div></div>
+      <div className="mssDash"><small>{lang === "en" ? "Illustrative example — not player data" : "Exemple illustratif — pas des données joueur"}</small><div className="mssDashTop"><span>TABLEAU DE BORD</span><b>STATISTIQUES</b></div><div className="mssKpis"><article><small>PARTIES</small><strong>128</strong><i>+12 ce mois</i></article><article><small>VICTOIRES</small><strong>74%</strong><i>meilleure série 8</i></article><article><small>FORME</small><strong>↗ 9.4</strong><i>progression récente</i></article></div><div className="mssChart"><span style={{height:'38%'}}/><span style={{height:'52%'}}/><span style={{height:'47%'}}/><span style={{height:'68%'}}/><span style={{height:'61%'}}/><span style={{height:'79%'}}/><span style={{height:'91%'}}/></div><div className="mssDashLegend"><span>7 derniers résultats</span><b>PROGRESSION +18%</b></div></div>
     </section>
 
-    <section className="mssOrg"><div className="mssOrgPanel"><div className="mssEyebrow">CLUBS • ÉQUIPES • ASSOCIATIONS • ENTREPRISES</div><h2>Votre organisation sportive, directement dans l’application.</h2><p>Gérez membres, équipes, calendrier, compétitions et classements dans un espace collectif connecté aux résultats de vos joueurs.</p><div className="mssOrgGrid"><span>👥 <b>Membres</b></span><span>▦ <b>Calendrier</b></span><span>🏆 <b>Compétitions</b></span><span>↗ <b>Classements</b></span></div></div><div className="mssOrgMock"><header><b>MULTISPORTS CLUB</b><span>SAISON 2026</span></header><div className="mssOrgScore"><small>PROCHAIN ÉVÉNEMENT</small><strong>Tournoi interclubs</strong><span>12 OCT. • 18:30</span></div><div className="mssOrgRows"><span><i>01</i> Équipe Alpha <b>42 pts</b></span><span><i>02</i> Les Challengers <b>38 pts</b></span><span><i>03</i> Team Horizon <b>31 pts</b></span></div></div></section>
+    <section className="mssOrg" id="organisations"><div className="mssOrgPanel"><div className="mssEyebrow">{lang === "en" ? "CLUBS • TEAMS • ASSOCIATIONS • BUSINESSES" : "CLUBS • ÉQUIPES • ASSOCIATIONS • ENTREPRISES"}</div><h2>{lang === "en" ? "Your sports organisation, right in the app." : "Votre organisation sportive, directement dans l’application."}</h2><p>{lang === "en" ? "Manage members, teams, schedules, competitions and rankings in a shared space connected to player results." : "Gérez membres, équipes, calendrier, compétitions et classements dans un espace collectif connecté aux résultats de vos joueurs."}</p><div className="mssOrgGrid"><span>👥 <b>Membres</b></span><span>▦ <b>Calendrier</b></span><span>🏆 <b>Compétitions</b></span><span>↗ <b>Classements</b></span></div></div><div className="mssOrgMock"><header><b>MULTISPORTS CLUB</b><span>SAISON 2026</span></header><div className="mssOrgScore"><small>PROCHAIN ÉVÉNEMENT</small><strong>Tournoi interclubs</strong><span>12 OCT. • 18:30</span></div><div className="mssOrgRows"><span><i>01</i> Équipe Alpha <b>42 pts</b></span><span><i>02</i> Les Challengers <b>38 pts</b></span><span><i>03</i> Team Horizon <b>31 pts</b></span></div></div></section>
 
     <section className="mssOnlineShowcase" id="online">
-      <div className="mssOnlineCopy"><div className="mssEyebrow">ONLINE • BOTS • ADVERSAIRES IA</div><h2>Il y a toujours quelqu’un à affronter.</h2><p>Retrouvez vos amis et la communauté en ligne, ou lancez immédiatement une partie contre les adversaires IA disponibles dans les modes compatibles. Chaque personnage possède son identité et son niveau.</p><div className="mssOnlineFacts"><span><b>LOCAL + ONLINE</b><small>Jouez selon vos envies</small></span><span><b>NIVEAUX VARIÉS</b><small>Des adversaires pour progresser</small></span><span><b>UNIVERS UNIQUES</b><small>Des personnages propres aux modes</small></span></div></div>
+      <div className="mssOnlineCopy"><div className="mssEyebrow">{lang === "en" ? "ONLINE • BOTS • AI OPPONENTS" : "ONLINE • BOTS • ADVERSAIRES IA"}</div><h2>{lang === "en" ? "There is always someone to play." : "Il y a toujours quelqu’un à affronter."}</h2><p>Retrouvez vos amis et la communauté en ligne, ou lancez immédiatement une partie contre les adversaires IA disponibles dans les modes compatibles. Chaque personnage possède son identité et son niveau.</p><div className="mssOnlineFacts"><span><b>LOCAL + ONLINE</b><small>Jouez selon vos envies</small></span><span><b>NIVEAUX VARIÉS</b><small>Des adversaires pour progresser</small></span><span><b>UNIVERS UNIQUES</b><small>Des personnages propres aux modes</small></span></div></div>
       <div className="mssBotStage" aria-label="Exemples d’adversaires IA MULTISPORTS SCORING"><div className="mssBotHalo"/><article className="mssBotCard mssBotCard1"><img loading="lazy" decoding="async" src={kael} alt="Kaël"/><strong>KAËL</strong><span>DARTS FIREFIGHTER</span><i>IA</i></article><article className="mssBotCard mssBotCard2"><img loading="lazy" decoding="async" src={greenMachine} alt="Green Machine"/><strong>GREEN MACHINE</strong><span>BOT IA PRO</span><i>PRO</i></article><article className="mssBotCard mssBotCard3"><img loading="lazy" decoding="async" src={gegeDeglingue} alt="Gégé Déglingué"/><strong>GÉGÉ DÉGLINGUÉ</strong><span>CRADOS</span><i>IA</i></article><article className="mssBotCard mssBotCard4"><img loading="lazy" decoding="async" src={eliaz} alt="Eliaz"/><strong>ELIAZ</strong><span>ATTRAPE-MOI SI TU PEUX</span><i>IA</i></article><article className="mssBotCard mssBotCard5"><img loading="lazy" decoding="async" src={zeno} alt="Zeno"/><strong>ZENO</strong><span>KILLER</span><i>IA</i></article><article className="mssBotCard mssBotCard6"><img loading="lazy" decoding="async" src={lucky} alt="Lucky"/><strong>LUCKY</strong><span>LOTERIE</span><i>IA</i></article><div className="mssOnlineCenter"><b>ONLINE</b><strong>+</strong><b>BOTS IA</b><span>Plusieurs univers</span></div></div>
     </section>
 
     <section className="mssAwenaSection" id="awena">
       <div className="mssAwenaVisual"><div className="mssAwenaGlow"/><img src={awena} alt="Awena, assistante MULTISPORTS SCORING"/><span className="mssAwenaBubble mssAwenaBubbleA">« Je vous explique la règle. »</span><span className="mssAwenaBubble mssAwenaBubbleB">« À vous de jouer ! »</span></div>
-      <div><div className="mssEyebrow">L’ASSISTANTE INTÉGRÉE À VOTRE EXPÉRIENCE</div><h2>AWENA vous accompagne, sans interrompre le jeu.</h2><p>Règles, configuration, conseils et guidage : Awena intervient directement dans MULTISPORTS SCORING lorsque vous en avez besoin.</p><div className="mssAwenaSkills"><span><b>01</b> Explique les règles</span><span><b>02</b> Guide votre partie</span><span><b>03</b> Aide à configurer</span><span><b>04</b> Accompagne l’entraînement</span></div><button onClick={onOpenApp}>DÉCOUVRIR AWENA DANS L’APPLICATION</button></div>
+      <div><div className="mssEyebrow">{lang === "en" ? "YOUR INTEGRATED ASSISTANT" : "L’ASSISTANTE INTÉGRÉE À VOTRE EXPÉRIENCE"}</div><h2>{lang === "en" ? "AWENA helps you without interrupting play." : "AWENA vous accompagne, sans interrompre le jeu."}</h2><p>{lang === "en" ? "Rules, configuration, advice and guidance: Awena helps directly in MULTISPORTS SCORING when you need her." : "Règles, configuration, conseils et guidage : Awena intervient directement dans MULTISPORTS SCORING lorsque vous en avez besoin."}</p><div className="mssAwenaSkills"><span><b>01</b> Explique les règles</span><span><b>02</b> Guide votre partie</span><span><b>03</b> Aide à configurer</span><span><b>04</b> Accompagne l’entraînement</span></div><button onClick={onOpenApp}>DÉCOUVRIR AWENA DANS L’APPLICATION</button></div>
     </section>
 
     <section className="mssDownload" id="download">
@@ -872,7 +893,7 @@ export default function PublicLandingPage({ onOpenApp }: { onOpenApp: () => void
       <div className="mssDownloadMark"><div className="mssDownloadRing"><img src={logo} alt="MULTISPORTS SCORING"/><strong>MULTISPORTS</strong><b>SCORING</b><span>JOUEZ • SCOREZ • PROGRESSEZ</span></div></div>
     </section>
 
-    <section className="mssCommunity" id="community"><div><div className="mssEyebrow">UN SEUL PROFIL • TOUT VOTRE SPORT</div><h2>Vos performances vous suivent partout.</h2><p>Retrouvez vos disciplines, vos équipes, vos parties, vos entraînements et votre progression dans le même écosystème.</p></div><div className="mssCommunityBtns"><button onClick={onOpenApp}>{tr("actions.startFree", "COMMENCER GRATUITEMENT")}</button><span>Web • Android • MULTISPORTS SCORING</span></div></section>
+    <section className="mssCommunity" id="community"><div><div className="mssEyebrow">{lang === "en" ? "ONE PROFILE • ALL YOUR SPORTS" : "UN SEUL PROFIL • TOUT VOTRE SPORT"}</div><h2>{lang === "en" ? "Your performance follows you everywhere." : "Vos performances vous suivent partout."}</h2><p>{lang === "en" ? "Find your sports, teams, matches, training and progress in the same ecosystem." : "Retrouvez vos disciplines, vos équipes, vos parties, vos entraînements et votre progression dans le même écosystème."}</p></div><div className="mssCommunityBtns"><button onClick={onOpenApp}>{tr("actions.startFree", "COMMENCER GRATUITEMENT")}</button><span>Web • Android • MULTISPORTS SCORING</span></div></section>
 
     <footer className="mssFooter">
       <div className="mssFooterBrand"><img src={logo} alt=""/><div><strong translate="no" data-i18n-skip="true">MULTISPORTS <b>SCORING</b></strong><span>22 disciplines • 22 langues • Une seule application</span></div></div>

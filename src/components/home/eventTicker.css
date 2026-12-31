@@ -1,0 +1,88 @@
+/* P16: data-first ArcadeTicker, enabled by HomeNavigation for portrait and
+   non-compact desktop only. No rules on the profile, ads, TV or P11. */
+.mss-premium-home .arcade-ticker.mss-p16-event-card {
+  --p16-accent:var(--home-accent,#F6C256);
+  --p16-border:color-mix(in srgb,var(--p16-accent) 42%,#35363c);
+  --p16-tile:radial-gradient(ellipse at 18% 0%,#ffffff0d,#050710ec);
+  border:1px solid var(--p16-border)!important;
+  border-radius:14px!important;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--p16-accent) 8%,#111218),#080a12)!important;
+  box-shadow:inset 0 0 0 1px #0005!important;
+  min-width:0;
+}
+.mss-premium-home .arcade-ticker.mss-p16-event-card>div[aria-hidden] {display:none}
+.mss-premium-home .arcade-ticker.mss-p16-event-card>.mss-home-footer-body {
+  padding:6px 9px!important;gap:4px!important;justify-content:flex-start!important;
+  flex:1 0 auto;min-width:0;box-sizing:border-box;
+}
+.mss-premium-home .mss-p16-event-card .arcade-ticker-header {
+  gap:4px!important;flex-wrap:wrap!important;align-items:center;
+}
+.mss-premium-home .mss-p16-event-card .mss-p15-event-heading {
+  min-width:0;flex:1 1 11em;justify-content:center;gap:0!important;
+}
+.mss-premium-home .mss-p16-event-card .mss-p15-event-dot {display:none}
+.mss-premium-home .mss-p16-event-card .mss-p15-title {
+  color:var(--p16-accent)!important;font-size:clamp(12px,3.8cqh,17px)!important;
+  font-weight:850!important;line-height:1.15!important;letter-spacing:.5px;
+  text-shadow:none!important;text-align:center;overflow-wrap:anywhere;
+}
+.mss-premium-home .mss-p16-event-card .arcade-ticker-dots {flex-wrap:nowrap!important;gap:3px!important;margin-inline:auto}
+.mss-premium-home .mss-p16-event-card .arcade-ticker-dots button {
+  position:relative;flex:none;width:7px!important;height:7px!important;
+}
+.mss-premium-home .mss-p16-event-card .arcade-ticker-dots button[aria-current=true] {
+  width:16px!important;background:var(--p16-accent)!important;box-shadow:0 0 6px var(--p16-accent)!important;
+}
+.mss-premium-home .mss-p16-event-card .arcade-ticker-dots button:focus-visible {outline:2px solid white;outline-offset:2px}
+.mss-premium-home .mss-p16-event-card .mss-p16-event-content {
+  display:flex;flex-direction:column;justify-content:center;flex:1 0 auto;gap:3px;min-width:0;
+}
+.mss-premium-home .mss-p16-event-card .mss-p16-event-kpis {
+  flex:1;display:grid;min-width:0;gap:5px;align-items:stretch;
+}
+.mss-premium-home .mss-p16-event-card .mss-p16-event-kpi {
+  min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;gap:3px;padding:4px 3px;border-radius:9px;
+  border:1px solid color-mix(in srgb,var(--p16-accent) 18%,#25262c);
+  background:var(--p16-tile);box-shadow:0 2px 6px #0004;
+}
+.mss-premium-home .mss-p16-event-card .mss-p16-event-kpi>span:first-child {
+  color:#e4e6ed;font-size:clamp(10px,3.2cqh,13px);line-height:1.1;
+  font-weight:650;overflow-wrap:anywhere;max-width:100%;
+}
+.mss-premium-home .mss-p16-event-card .mss-p16-event-value {
+  display:block;color:var(--p16-accent);font-size:clamp(17px,7cqh,25px);
+  font-weight:900;line-height:1.07;font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;max-width:100%;
+}
+.mss-premium-home .mss-p16-event-card .mss-p16-event-value::before {
+  content:"";display:block;width:24px;height:2px;margin:0 auto 3px;
+  background:linear-gradient(90deg,transparent,var(--p16-accent),transparent);
+}
+.mss-premium-home .mss-p16-event-card .mss-p16-event-message {
+  display:flex;flex:1;flex-direction:column;justify-content:center;align-items:center;
+  gap:4px;padding:5px 8px;text-align:center;min-width:0;
+  background:var(--p16-tile);border:1px solid color-mix(in srgb,var(--p16-accent) 18%,#25262c);
+  border-radius:9px;color:#e8eaf0;font-size:clamp(12px,3.6cqh,15px);line-height:1.3;
+  font-weight:600;overflow-wrap:anywhere;
+}
+.mss-premium-home .mss-p16-event-card :is(.mss-p16-event-note,.mss-p16-event-detail) {
+  color:#c6cbd5;font-size:clamp(10px,3cqh,12px);line-height:1.2;font-weight:550;
+  text-align:center;overflow-wrap:anywhere;
+}
+.mss-premium-home .mss-p16-event-card :is(.mss-p9-action,.mss-p13-footer-ticker) {
+  margin-top:auto!important;flex:0 0 auto;min-width:0;
+}
+.mss-premium-home.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) .mss-p16-event-card .mss-p13-footer-ticker img {
+  width:100%;height:clamp(22px,22cqh,42px);object-fit:contain;object-position:center;
+}
+.mss-premium-home.mss-home-p13-pc .mss-home-p4-events .mss-p16-event-card>.mss-home-footer-body {
+  padding:4px 7px!important;gap:3px!important;
+}
+.mss-premium-home:not(.mss-home-p4-landscape) .mss-home-portrait-events .mss-p16-event-card>.mss-home-footer-body {
+  padding:6px 8px!important;gap:4px!important;
+}
+.mss-premium-home:not(.mss-home-p4-landscape) .mss-p16-event-card .mss-p9-action {
+  font-size:clamp(11px,3.5cqh,14px);padding:3px 6px;
+}

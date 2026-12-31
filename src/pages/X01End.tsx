@@ -1,5 +1,8 @@
-import { x01PlayerColors } from "../lib/x01v3/x01PlayerColors";
-import { readX01Achievements } from "../lib/x01v3/x01Achievements";
+import {readX01AimedDouble} from "../lib/x01AimedDouble";
+import { projectX01HistoryHighlights, historyHighlightValue, type X01HistoryHighlight } from "../lib/x01HistoryHighlights";
+import { readX01RecordFinishPressure, buildX01FinishPressure, type X01FinishPressureV1, type FinishCounts, type FinishLevel, type FinishStreak } from "../lib/x01FinishPressure";
+import { x01RecordPlayerColors } from "../lib/x01v3/x01PlayerColors";
+import { x01MatchRecordKpis } from "../lib/x01MatchRecordKpis";
 import { X01MatchAchievementPanel } from "../components/X01AchievementCards";
 import { mssHitStyle } from "../components/MssDartHit";
 
@@ -32,8 +35,8 @@ import {
 import { exportSharedMatchPack } from "../lib/backup/sharedMatch";
 import { shareOrDownload } from "../lib/backup/fileExport";
 import { getTeamAvatarUrl } from "../assets/teamAvatars";
-import { readArchivedDoubleStats, isX01Finishable, summarizeDoubleAttempts, type buildArchivedDoubleStats } from "../lib/x01FloatingStats";
-import { readX01RecordedVisits, readX01HistoryTvStats, type X01TvPlayer, type X01VerifiedCore } from "../lib/x01HistoryTvStats";
+import { readArchivedDoubleStats, isX01Finishable, summarizeDoubleAttempts, summarizeAimedDoubles, type buildArchivedDoubleStats } from "../lib/x01FloatingStats";
+import { readX01RecordedVisits, readX01HistoryTvStats, readX01RecordedImpacts, parseRecordedX01Impact, type X01TvPlayer, type X01VerifiedCore } from "../lib/x01HistoryTvStats";
 import { readX01ProMatchReport } from "../lib/x01ProMatchReport";
 import { recoverX01ProReports, recoverX01Archive } from "../lib/x01ProArchiveRecovery";
 import X01ProReportPanel from "../components/X01ProReportPanel";
@@ -53,7 +56,7 @@ import { EndSectionNav, AvgLegChart, DoubleDonuts, type EndSection, type AvgSeri
 /* ================================
    Types basiques
 ================================ */
-type PlayerLite = { id: string; name?: string; avatarDataUrl?: string | null; avatarUrl?: string | null; photoUrl?: string | null; imageUrl?: string | null; medallionProfile?: ReturnType<typeof historyMedallionProfile> };
+type PlayerLite = { id: string; matchColor?: string; name?: string; avatarDataUrl?: string | null; avatarUrl?: string | null; photoUrl?: string | null; imageUrl?: string | null; medallionProfile?: ReturnType<typeof historyMedallionProfile> };
 
 type Props = {
   store?: Store;
@@ -64,6 +67,7 @@ type Props = {
     rec?: any;
     showEnd?: boolean;
     from?: string;
+    section?: "decisive" | "checkout";
   };
 };
 function hydrateX01HistoryRecord(input: any): any {
@@ -87,7 +91,8 @@ function hydrateX01HistoryRecord(input: any): any {
   // visitHistory. Le payload détaillé, lui, est la source complète. Il doit donc
   // écraser le header, pas l'inverse. Sinon "Voir stats" affiche 0 alors que le
   // résumé de fin de partie live est correct.
-  const summary = { ...ownSummary, ...decodedSummary, ...payloadSummary };
+  const pressure = readX01RecordFinishPressure(input);
+  const summary = { ...ownSummary, ...decodedSummary, ...payloadSummary, ...(pressure?{proFinishPressureV1:pressure}:{}) };
 
   const players =
     Array.isArray(input.players) && input.players.length
@@ -132,7 +137,7 @@ function hydrateX01HistoryRecord(input: any): any {
         playerId:v.playerId,setNo:leg.set,legInSet:leg.leg,matchLegNo:i+1,
         scoreBefore:v.before,scoreAfter:v.after,score:v.score,bust:v.bust,finish:v.finish,
         scoreInputMode:v.scoreOnly?"visit_score":undefined,
-        darts:v.darts.map((d,j)=>({...d,source:v.scoreOnly?"visit_score":"recovered_replay",autoFilled:v.syntheticDartIndices?.includes(j),creditedPoints:v.creditedPoints?.[j],x01DoubleIntent:v.doubleIntent?.[j]})),
+        darts:v.darts.map((d,j)=>({...d,source:v.scoreOnly?"visit_score":"recovered_replay",autoFilled:v.syntheticDartIndices?.includes(j),creditedPoints:v.creditedPoints?.[j],x01DoubleIntent:v.doubleIntent?.[j],x01AimedDouble:v.aimedDouble?.[j],x01FinishIntent:v.finishIntent?.[j]})),
       })));
     } catch { /* An incomplete archive remains unchanged. */ }
   }
@@ -190,7 +195,7 @@ type VisitRow = {
   setNo?: number;
   legInSet?: number;
   playerId: string;
-  darts: { v: number; mult: 0 | 1 | 2 | 3; source?: string; scoreInputMode?: string; visitScoreInput?: number | string; visitScoreSource?: string; x01DoubleIntent?: boolean; autoFilled?: boolean; missingAsMiss?: boolean; creditedPoints?: number }[];
+  darts: { v: number; mult: 0 | 1 | 2 | 3; source?: string; scoreInputMode?: string; visitScoreInput?: number | string; visitScoreSource?: string; x01DoubleIntent?: boolean; x01AimedDouble?:number|null; autoFilled?: boolean; missingAsMiss?: boolean; creditedPoints?: number }[];
   scoreBefore: number;
   scoreAfter: number;
   bust: boolean;
@@ -370,7 +375,7 @@ export default function X01End({ go, params, store }: Props) {
   // cible: ne pas dépendre de rec au moment de l'initialisation
   const [chartPid, setChartPid] = React.useState<string>("");
   const [summaryTab, setSummaryTab] = React.useState<"summary" | "details">("summary");
-  const [summarySection, setSummarySection] = React.useState<EndSection>(params?.from === "history" ? "resume" : "score");
+  const [summarySection, setSummarySection] = React.useState<EndSection>((params?.section === "decisive" || params?.section === "checkout") ? "checkout" : params?.from === "history" ? "resume" : "score");
 
   // NEW: overlay “à la demande”
   const [overlayOpen, setOverlayOpen] = React.useState<boolean>(
@@ -390,6 +395,7 @@ export default function X01End({ go, params, store }: Props) {
       try {
         if (params?.rec) {
           const lightweight = hydrateX01HistoryRecord(params.rec);
+          if (mounted) setRec(lightweight);
           const wantedFromRec =
             lightweight?.id || lightweight?.matchId || lightweight?.resumeId || params?.matchId || params?.resumeId;
 
@@ -401,7 +407,7 @@ export default function X01End({ go, params, store }: Props) {
           if (wantedFromRec && typeof (History as any)?.get === "function") {
             try {
               const detail = await (History as any).get(wantedFromRec);
-              if (detail && mounted) {
+              if (detail && mounted && !(lightweight?.status === "finished" && detail?.status !== "finished")) {
                 setRec(
                   hydrateX01HistoryRecord({
                     ...lightweight,
@@ -414,6 +420,7 @@ export default function X01End({ go, params, store }: Props) {
                       ...(lightweight?.summary && typeof lightweight.summary === "object" ? lightweight.summary : {}),
                       ...(detail?.summary && typeof detail.summary === "object" ? detail.summary : {}),
                       ...(detail?.payload?.summary && typeof detail.payload.summary === "object" ? detail.payload.summary : {}),
+                      ...(readX01RecordFinishPressure(lightweight)?{proFinishPressureV1:readX01RecordFinishPressure(lightweight)}:{}),
                     },
                   })
                 );
@@ -449,7 +456,7 @@ export default function X01End({ go, params, store }: Props) {
           const lastFin = mem.find(
             (r) => String(r?.status).toLowerCase() === "finished"
           );
-          if (mounted && lastFin) {
+          if (mounted && lastFin && !wantedId) {
             setRec(hydrateX01HistoryRecord(lastFin));
             return;
           }
@@ -497,7 +504,9 @@ export default function X01End({ go, params, store }: Props) {
     if (!rec) return [];
     const arr = rec.players?.length ? rec.players : rec.payload?.players || [];
     const links = { ...quickPartyProfileLinks(params?.rec), ...quickPartyProfileLinks(rec) };
-    return arr.map((p: any) => historyReportPlayer(rec, p, store, links, params?.rec));
+    const resolved:PlayerLite[]=arr.map((p:any)=>historyReportPlayer(rec,p,store,links,params?.rec));
+    const colors=x01RecordPlayerColors(rec,resolved.map(p=>p.id));
+    return resolved.map(p=>({...p,matchColor:colors[p.id]}));
   }, [rec, store, params?.rec]);
 
   // tenir playersById synchro (évite setState dans useMemo)
@@ -574,6 +583,7 @@ export default function X01End({ go, params, store }: Props) {
     const mode = getX01OutMode(rec);
     return readX01HistoryTvStats(rec, players.map(p => p.id), x01EndRawTeams(rec), knownOut ? score => isX01Finishable(score, mode === "simple" ? "single" : mode) : undefined);
   }, [rec, players]);
+  const recordedImpacts=React.useMemo(()=>readX01RecordedImpacts(rec),[rec]);
   const M = React.useMemo(() => {
     if (!rec) return {};
     const metrics = buildPerPlayerMetrics(rec, matchSummary || legSummary, players, legStats || undefined);
@@ -582,15 +592,16 @@ export default function X01End({ go, params, store }: Props) {
       const m = metrics[p.id];
       if (!m) continue;
       if (verified?.core) { applyVerifiedX01Core(m, verified.core, false); m.first9=verified.first9Average; }
+      if(recordedImpacts[p.id])applyRecordedImpacts(m,recordedImpacts[p.id]);
       if (verified?.wonLegs != null) m.legsWon = verified.wonLegs;
       else m.legsWon = archivedMatchLegTotal(rec, p.id, players.map(x=>x.id), x01EndRawTeams(rec));
       if (verified?.wonSets != null) m.setsWon = verified.wonSets;
       else m.setsWon = archivedMatchSets(rec,p.id,x01EndRawTeams(rec));
     }
     return metrics;
-  }, [rec, matchSummary, legSummary, players, legStats, tvStats]);
+  }, [rec, matchSummary, legSummary, players, legStats, tvStats, recordedImpacts]);
   const has = detectAvailability(M);
-  const hideDetailedHitStats = isVisitScoreInputRecord(rec);
+  const hideDetailedHitStats = isVisitScoreInputRecord(rec) && !Object.values(recordedImpacts).some(v=>(v.observedImpacts??0)>0);
 
   const teamsForOverlay = React.useMemo(() => {
     const rawTeams = x01EndRawTeams(rec);
@@ -789,13 +800,15 @@ export default function X01End({ go, params, store }: Props) {
 
   // Recover missing PRO reports in memory only, from the hydrated archive.
   const savedProReport = readX01ProMatchReport(rec?.payload?.summary?.proMatchReportV1 ?? rec?.summary?.proMatchReportV1);
-  const savedDoubles = readArchivedDoubleStats(rec?.payload?.summary?.proDoubleStatsV1 ?? rec?.summary?.proDoubleStatsV1);
+  const savedDoubles = readArchivedDoubleStats(rec?.payload?.summary?.proDoubleStatsV1 ?? rec?.summary?.proDoubleStatsV1 ?? rec?.decoded?.summary?.proDoubleStatsV1 ?? rec?.compact?.d?.xd);
+  const savedPressure = readX01RecordFinishPressure(rec);
   const recoveredPro = React.useMemo(() => {
-    if (!rec || (savedProReport && savedDoubles)) return undefined;
-    try { return recoverX01ProReports(rec); }
+    if (!rec) return undefined;
+    try { return recoverX01ProReports(rec,summarySection==="report"); }
     catch (error) { console.warn('[X01] historical PRO recovery', error); return undefined; }
-  }, [rec, savedProReport, savedDoubles]);
+  }, [rec,summarySection==="report"]);
 
+  const highlights=React.useMemo(()=>projectX01HistoryHighlights(rec),[rec]);
   // --- Rendus (aucun hook après ceci) ---
   if (err)
     return (
@@ -910,6 +923,7 @@ export default function X01End({ go, params, store }: Props) {
   const matchTvRows: RowDef[] = [
     { label: tvStats.teams ? "Legs gagnés · équipe %" : "Legs gagnés %", get: m => tv(m).winRate == null ? "—" : `${tvValue(tv(m).winRate, 1)} %` },
     { label: "Meilleure série de legs gagnés", get: m => tvValue(tv(m).longestWinStreak) },
+    {label:tvStats.teams?"Série de legs actuelle · équipe":"Série de legs actuelle",get:(m:PlayerMetrics)=>{const team=teamsForOverlay?.find(t=>t.playerIds.includes(m.id));return streakValue(pressureRow(finishPressure,team?`team:${team.id}`:m.id)?.streaks?.legs,"current");},comparison:"confirmedHigh"},
     ...(!tvStats.teams && players.length === 2 ? [
       { label: "Hold · départ gagné", get: (m: PlayerMetrics) => tvValue(tv(m).holds) },
       { label: "Hold %", get: (m: PlayerMetrics) => tv(m).holdRate == null ? "—" : `${tvValue(tv(m).holdRate, 1)} %` },
@@ -918,9 +932,8 @@ export default function X01End({ go, params, store }: Props) {
     ] : []),
   ];
   const volumeTvRows: RowDef[] = [
-    { label: "First 9 · AVG3D", get: m => tv(m).first9Average == null ? "—" : tvValue(tv(m).first9Average, 2) + (tv(m).estimatedOpening ? "*" : "") },
+    { label: "First 9 · AVG3D", get: m => tv(m).first9Average == null ? (m.first9==null?"—":tvValue(m.first9,2)+"*") : tvValue(tv(m).first9Average, 2) + (tv(m).estimatedOpening ? "*" : "") },
     { label: "Best First 9 · points", get: m => tv(m).bestFirst9 == null ? "—" : tvValue(tv(m).bestFirst9) + (tv(m).estimatedOpening ? "*" : "") },
-    ...(has.first9 || players.some(p => M[p.id]?.first9 != null) ? [{ label: "First 9 archivé · 3 volées", comparison: "none" as const, get: (m: PlayerMetrics) => tvValue(m.first9, 2) }] : []),
     { label: "Legs avec First 9", comparison: "none", get: m => tvValue(tv(m).openingLegs) },
     { label: "Meilleur AVG3D · leg confirmé", get: m => tvValue(tv(m).bestLegAverage, 2) },
     { label: "AVG3D · legs perdus", get: m => tvValue(tv(m).lostLegAverage, 2) },
@@ -934,9 +947,13 @@ export default function X01End({ go, params, store }: Props) {
   ];
   const setNumbers = [...new Set(Object.values(tvStats.players as Record<string, X01TvPlayer>).flatMap(p => Object.keys(p.first9BySet || {}).map(Number)))].sort((a,b)=>a-b);
   const legNumbers = Array.from({length:tvStats.complete ? tvStats.legs : 0}, (_,i)=>i);
-  const proMatchReport = savedProReport ?? recoveredPro?.report;
+  const proMatchReport = recoveredPro?.report?.report.charts?.length ? recoveredPro.report : savedProReport?.report.details?.some(d=>d.title==='DOUBLES VISÉS — TOUS') ? savedProReport : recoveredPro?.report ?? savedProReport;
+  const finishPressure = recoveredPro?.pressure?.complete && (!savedPressure?.complete || !savedPressure.rows.every(r=>!!r.streaks&&!!r.doubleFinishes)) ? recoveredPro.pressure : savedPressure ?? recoveredPro?.pressure;
+  const showDecisive = String(rec?.kind ?? rec?.mode ?? "x01").toLowerCase() === "x01";
+  const checkoutProRows=showDecisive?finishRows(finishPressure,"checkout"):[];
+  const doubleProRows=showDecisive?finishRows(finishPressure,"doubles"):[];
   const archiveDoubleStats: ReturnType<typeof buildArchivedDoubleStats> =
-    savedDoubles ?? recoveredPro?.doubles;
+    savedDoubles?.players.every(p=>p.aimed) ? savedDoubles : recoveredPro?.doubles ?? savedDoubles;
   const archivedDoubles = archiveDoubleStats?.version === 1 && Array.isArray(archiveDoubleStats.players)
     ? archiveDoubleStats.players.filter(row=>row && typeof row.id === "string") : [];
   const archivedDoubleById = new Map(archivedDoubles.map(row=>[row.id,row]));
@@ -945,12 +962,30 @@ export default function X01End({ go, params, store }: Props) {
     return typeof value !== "number" || !Number.isFinite(value) ? '—' : key==='rate' ? `${value.toFixed(1)} %` : String(value);
   };
 
-  const avgSeries: AvgSeries[] = cols.map(c=>({id:c.key,name:c.title,values:tvStats.players[c.key]?.legAverages||[]}));
+  const teamAimRows = collectiveAimRows(teamsForOverlay, id=>archivedDoubleById.get(id)?.aimed, !!archiveDoubleStats?.incomplete);
+  const avgSeries: AvgSeries[] = cols.map(c=>({id:c.key,name:c.title,color:c.player?.matchColor,values:tvStats.players[c.key]?.legAverages||[]}));
   const summarySections: EndSection[] = ["resume","score","volumes","power","impacts","doubles","checkout","evolution"];
   if (!hideDetailedHitStats && chartMetrics) summarySections.push("radar");
   if (proMatchReport || (rec?.kind === "x01" && rec?.status === "finished")) summarySections.push("report");
   if (visits.length) { summarySections.push("visits"); summarySections.push("rounds"); }
   const visibleSection = summarySections.includes(summarySection) ? summarySection : "score";
+  // Match scoreboard: teams have one shared result, never a sum of member scores.
+  const boardSides = teamsForOverlay?.length ? teamsForOverlay.map(t=>({id:String(t.id),name:t.name,color:t.color||THEME_ACCENT,ids:t.playerIds as string[],avatar:{id:String(t.id),name:t.name,avatarDataUrl:x01EndTeamLogo(t),matchColor:t.color} as PlayerLite,sets:t.setsWon,legs:t.legsWon})) : rankedPlayers.map(p=>({id:p.id,name:p.name||"—",color:p.matchColor||THEME_ACCENT,ids:[p.id],avatar:p,sets:M[p.id]?.setsWon,legs:M[p.id]?.legsWon}));
+  const knownSets = tvStats.complete && tvStats.legSnapshots.every(l=>l.set!=null) ? [...new Set(tvStats.legSnapshots.map(l=>l.set!))].sort((a,b)=>a-b) : [];
+  const boardRows = [
+    {label:"SETS",color:"#f6c256",value:(side:typeof boardSides[number])=>tvValue(side.sets)},
+    {label:"LEGS",color:"#65ddec",value:(side:typeof boardSides[number])=>tvValue(side.legs)},
+    {label:"Reste moyen",color:"#c8ccd5",value:(side:typeof boardSides[number])=>tvValue(tvStats.players[side.ids[0]||""]?.remainingAverage,2)},
+    ...knownSets.map(set=>({label:"Set "+set,color:"#b9bdc7",value:(side:typeof boardSides[number])=>String(tvStats.legSnapshots.filter(l=>l.set===set&&side.ids.includes(l.winnerId)).length)})),
+  ];
+  const matchScoreboard = <div style={{marginBottom:10,borderRadius:10,overflow:"auto",border:"1px solid rgba(255,255,255,.07)",background:"linear-gradient(180deg,rgba(28,28,32,.65),rgba(18,18,20,.65))"}}>
+    <table aria-label="Scoreboard du match" style={{width:"100%",borderCollapse:"collapse",tableLayout:"fixed",minWidth:Math.max(230,90+boardSides.length*68)}}>
+      <thead><tr><th style={{width:84}}/><>{boardSides.map(side=><th key={side.id} style={{padding:"9px 3px",color:side.color,fontSize:12}}><div style={{display:"grid",justifyItems:"center",gap:4}}><AvatarBubble player={side.avatar} crowned={side.ids.includes(winnerId||"")} size={36}/><span style={{maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{side.name}</span></div></th>)}</></tr></thead>
+      <tbody>{boardRows.map((row,i)=><tr key={row.label} style={{borderTop:i===3?"2px solid rgba(255,255,255,.14)":"1px solid rgba(255,255,255,.07)",background:i%2?"rgba(255,255,255,.025)":undefined}}><th scope="row" style={{padding:"7px 5px",fontSize:11,color:row.color,textAlign:"left"}}>{row.label}</th>{boardSides.map(side=><td key={side.id} style={{textAlign:"center",color:side.color,fontWeight:900,fontVariantNumeric:"tabular-nums",fontSize:i<2?19:13,padding:"6px 2px"}}>{row.value(side)}</td>)}</tr>)}</tbody>
+    </table>
+    {!knownSets.length&&<div style={{fontSize:11,opacity:.65,padding:"5px 8px"}}>Détail des sets indisponible.</div>}
+  </div>;
+  const recordsContent = visibleSection === "resume" ? <X01MatchAchievementPanel players={players} records={x01MatchRecordKpis(players.map(p=>p.id),highlights.saved,highlights,tvStats)}/> : null;
 
   const tableStyle: React.CSSProperties = {
     width: "100%",
@@ -992,11 +1027,11 @@ export default function X01End({ go, params, store }: Props) {
           <EndSectionNav active={visibleSection} available={summarySections} onChange={setSummarySection} />
           <section className="x01-end-section-content" key={visibleSection} aria-label="Statistiques du match">
       {visibleSection === "resume" && <>
-      <X01MatchAchievementPanel map={readX01Achievements(rec)?.byPlayer} players={players}/>
-      {overlayResult ? <EndOfLegOverlay open embedded summaryScope="match" result={overlayResult} playersById={playersById as any} teams={teamsForOverlay as any} visitHistory={visits} onClose={() => {}} /> : <InfoCard>Résumé indisponible.</InfoCard>}
+      {overlayResult ? <EndOfLegOverlay open embedded summaryScope="match" matchColors={Object.fromEntries(players.map(p=>[p.id,p.matchColor||THEME_ACCENT]))} recordsContent={recordsContent} matchScoreboard={matchScoreboard} result={overlayResult} playersById={playersById as any} teams={teamsForOverlay as any} visitHistory={visits} onClose={() => {}} /> : <><InfoCard>Résumé indisponible.</InfoCard>{recordsContent}</>}
       </>}
       {visibleSection === "score" && <>
-      <X01MatchAchievementPanel map={readX01Achievements(rec)?.byPlayer} players={players}/>
+      
+
       {teamsForOverlay && teamsForOverlay.length >= 2 ? (
         <Panel title="Score collectif équipes — legs gagnés">
           <div style={{ display: "grid", gap: 8 }}>
@@ -1016,7 +1051,7 @@ export default function X01End({ go, params, store }: Props) {
                     {(t.players || []).map((m: any) => {
                       const mm = (M as any)?.[m.id] || {};
                       const pts = Number(mm.points || 0);
-                      return <span key={m.id} style={{ fontSize: 11, fontWeight: 900, color: "rgba(255,255,255,.86)" }}>{m.name} <span style={{ color }}>+{Math.round(pts)} pts</span></span>;
+                      return <span key={m.id} style={{ fontSize: 11, fontWeight: 900, color: players.find(p=>p.id===m.id)?.matchColor||color }}>{m.name} <span style={{ color:players.find(p=>p.id===m.id)?.matchColor||color }}>+{Math.round(pts)} pts</span></span>;
                     })}
                   </div>
                 </div>
@@ -1043,7 +1078,7 @@ export default function X01End({ go, params, store }: Props) {
       </>}
       {visibleSection === "volumes" && <>
       {/* ===== 1) VOLUMES (lignes) ===== */}
-      {!tvStats.teams && <CardTable title="Fléchettes par leg gagné"><div style={{display:"grid",gridTemplateColumns:`repeat(${Math.min(2,Math.max(1,players.length))},minmax(0,1fr))`,gap:12,alignItems:"start"}}>{players.map(p=>{const color=x01PlayerColors(String(rec?.id??rec?.matchId??""),players.map(x=>x.id))[p.id];return <div key={p.id} style={{color}}><strong>{p.name}</strong>{(tvStats.players[p.id]?.winningLegDetails??[]).map((l,i)=><div key={i} style={{display:"flex",justifyContent:"space-between",padding:"8px 0",borderBottom:"1px solid currentColor"}}><span>{l.set&&l.within?`S${l.set} / L${l.within}`:`L${l.global??i+1}`}</span><b>{l.darts??"?"}</b></div>)}</div>})}</div></CardTable>}
+
       <CardTable title="Volumes">
         <TableColMajor
           columns={cols}
@@ -1087,6 +1122,7 @@ export default function X01End({ go, params, store }: Props) {
                       },
                     ]
                   : []),
+                ...(!tvStats.teams ? winningLegRows(tvStats.players) : []),
               ],
             },
           ]}
@@ -1111,6 +1147,8 @@ export default function X01End({ go, params, store }: Props) {
                 { label: "100–139 · Tons", get: (m) => f0(m.t100) },
                 { label: "140–179", get: (m) => f0(m.t140) },
                 { label: "180", get: (m) => f0(m.t180) },
+                ...highlightRows(highlights,m=>tvStats.complete,m=>M[m.id]?.impactsComplete===true).filter(r=>r.label!=="BIG FISH · 170"),
+
                 {
                   label: "Total 100+ (inclusif)",
                   get: m => tvValue(tv(m).total100),
@@ -1146,17 +1184,17 @@ export default function X01End({ go, params, store }: Props) {
                   ]
                 : [
                     { label: "Darts", get: (m) => f0(m.darts) },
-                    { label: "Miss hits", get: (m) => f0(m.misses) },
-                    { label: "Miss %", get: (m) => pct(m.darts > 0 && m.misses != null ? (m.misses / m.darts) * 100 : undefined) },
-                    { label: "Singles hits", get: (m) => f0(m.singles) },
+                    { label: "Miss hits", get: (m) => hitCount(m,m.misses) },
+                    { label: "Miss %", get: (m) => pct(m.impactsComplete!==false && m.darts > 0 && m.misses != null ? (m.misses / m.darts) * 100 : undefined) },
+                    { label: "Singles hits", get: (m) => hitCount(m,m.singles) },
                     { label: "Singles %", get: (m) => pct(m.darts > 0 && m.singles != null ? (m.singles / m.darts) * 100 : undefined) },
-                    { label: "Double hits", get: (m) => f0(m.doubles) },
+                    { label: "Double hits", get: (m) => hitCount(m,m.doubles) },
                     { label: "Dbl %", get: (m) => pct(m.doublePct) },
-                    { label: "Triples hits", get: (m) => f0(m.triples) },
+                    { label: "Triples hits", get: (m) => hitCount(m,m.triples) },
                     { label: "Trpl %", get: (m) => pct(m.triplePct) },
-                    { label: "Bull 25 hits", get: (m) => f0(m.bulls) },
+                    { label: "Bull 25 hits", get: (m) => hitCount(m,m.bulls) },
                     { label: "Bull 25 %", get: (m) => pct(m.bullPct) },
-                    { label: "DBull 50 hits", get: (m) => f0(m.dbulls) },
+                    { label: "DBull 50 hits", get: (m) => hitCount(m,m.dbulls) },
                     { label: "DBull 50 %", get: (m) => pct(m.dbullPct) },
                     { label: "Bust", get: (m) => f0(m.busts) },
                     { label: "Bust %", get: (m) => pct(m.visits > 0 && m.busts != null ? (m.busts / m.visits) * 100 : undefined) },
@@ -1171,21 +1209,26 @@ export default function X01End({ go, params, store }: Props) {
       </>}
       {visibleSection === "doubles" && <>
       {/* PRO: separate from legacy checkout-opportunity aggregates. */}
-      {archivedDoubles.length>0 ? <CardTable title="Doubles de finition — PRO">
+      {archivedDoubles.length>0 || doubleProRows.length>0 ? <CardTable title="Doubles de finition — PRO">
         <TableColMajor columns={cols} dataMap={M} tableStyle={tableStyle} rowGroups={[{rows:[
-          {label:"Tentatives doubles",comparison:"none",get:m=>archivedDoubleValue(m.id,'attempts')},
+          {label:"Tentatives doubles",comparison:"high",get:m=>archivedDoubleValue(m.id,'attempts')},
           {label:"Doubles réussis",get:m=>archivedDoubleValue(m.id,'successes')},
           {label:"Tentatives non qualifiées",comparison:"none",get:m=>archivedDoubleValue(m.id,'unknown')},
           {label:"Volées score total / saisie",comparison:"none",get:m=>archivedDoubleValue(m.id,'scoreOnly')},
           {label:"Réussite doubles",comparison:archivedDoubles.length===cols.length && archivedDoubles.every(row=>typeof row.rate==="number" && Number.isFinite(row.rate))?"high":"none",get:m=>archivedDoubleValue(m.id,'rate')},
+          ...playerAimRows(id=>archivedDoubleById.get(id)?.aimed),
+          ...doubleProRows,
         ]}]} />
         <button type="button" style={{...btn(),marginBottom:5}} onClick={()=>{void shareOrDownload({version:1,kind:'x01_pro_doubles',matchId:rec?.id??rec?.matchId,complete:!archiveDoubleStats?.incomplete,players:archivedDoubles.map(row=>({...row,name:cols.find(c=>c.key===row.id)?.title??row.id}))},'MSS_X01_Doubles_PRO.json','X01 — Doubles PRO').catch(err=>{console.warn('[X01] Export doubles PRO',err);window.alert('Export indisponible.');});}}>Exporter les doubles · JSON</button>
-        <DoubleDonuts players={cols.map(c=>({id:c.key,name:c.title,stats:archivedDoubleById.get(c.key)}))} />
+        <DoubleDonuts players={cols.map(c=>({id:c.key,name:c.title,color:c.player?.matchColor,stats:archivedDoubleById.get(c.key)}))} />
       </CardTable> : <InfoCard>Données de finition PRO indisponibles pour cette partie.</InfoCard>}
+      {showDecisive&&<TeamFinishTable pressure={finishPressure} teams={teamsForOverlay} rows={[...doubleProRows,...teamAimRows]} title="Doubles · équipes" tableStyle={tableStyle}/>} 
 
       </>}
       {visibleSection === "checkout" && <>
       {/* ===== 3) CHECKOUT ===== */}
+      
+
       <CardTable title="Checkout">
         <TableColMajor
           columns={cols}
@@ -1213,6 +1256,8 @@ export default function X01End({ go, params, store }: Props) {
                     return f0(m.checkoutDartsTotal);
                   },
                 },
+                ...highlightRows(highlights,m=>tvStats.complete,m=>M[m.id]?.impactsComplete===true).filter(r=>r.label==="BIG FISH · 170"),
+                ...checkoutProRows,
               ],
             },
           ]}
@@ -1220,8 +1265,10 @@ export default function X01End({ go, params, store }: Props) {
           tableStyle={tableStyle}
         />
       </CardTable>
+      {showDecisive&&<TeamFinishTable pressure={finishPressure} teams={teamsForOverlay} rows={checkoutProRows} title="Checkout · équipes" tableStyle={tableStyle}/>}
 
       </>}
+
       {visibleSection === "evolution" && <>
       <CardTable title="Évolution AVG3D par leg">
         <AvgLegChart series={avgSeries} count={legNumbers.length} />
@@ -1260,14 +1307,14 @@ export default function X01End({ go, params, store }: Props) {
                     borderRadius: 999,
                     border:
                       p.id === chartPid
-                        ? "1px solid rgba(255,200,60,.6)"
+                        ? `1px solid ${p.matchColor||THEME_ACCENT}`
                         : "1px solid rgba(255,255,255,.18)",
                     background:
                       p.id === chartPid
-                        ? "linear-gradient(180deg,#ffc63a,#ffaf00)"
+                        ? p.matchColor||THEME_ACCENT
                         : "transparent",
                     color:
-                      p.id === chartPid ? "#141417" : "#e8e8ec",
+                      p.id === chartPid ? "#141417" : p.matchColor||"#e8e8ec",
                     fontWeight: 800,
                     cursor: "pointer",
                     fontSize: 11.5,
@@ -1277,7 +1324,8 @@ export default function X01End({ go, params, store }: Props) {
                 </button>
               ))}
             </div>
-            <HitsRadar m={chartMetrics} />
+            {chartMetrics.byNumber?<HitsRadar m={chartMetrics} color={chartPlayer?.matchColor}/>:<InfoCard>Impacts non conservés pour ce joueur.</InfoCard>}
+            {chartMetrics.impactsComplete===false&&chartMetrics.byNumber&&<small>Impacts confirmés uniquement (+ = minimum ; taux non certifié).</small>}
             <div
               style={{
                 marginTop: 8,
@@ -1304,7 +1352,7 @@ export default function X01End({ go, params, store }: Props) {
             >
               Hits par segments
             </h3>
-            <HitsBySegmentBlock m={chartMetrics} />
+            {chartMetrics.byNumber?<HitsBySegmentBlock m={chartMetrics}/>:null}
           </Panel>
         </>
       ) : null}
@@ -1312,7 +1360,7 @@ export default function X01End({ go, params, store }: Props) {
       </>}
       {visibleSection === "report" && <>
       {(proMatchReport || (rec?.kind === "x01" && rec?.status === "finished")) && <CardTable title="Rapport de match — PRO">
-        <X01ProReportPanel snapshot={proMatchReport} accent={THEME_ACCENT} lang={lang} reconstructed={!savedProReport && !!recoveredPro?.report} unavailableReason={lang === "fr" ? "Archive sans replay complet et compatible : les statistiques historiques disponibles sont conservées." : "No complete compatible replay: existing historical statistics are preserved."} />
+        <X01ProReportPanel snapshot={proMatchReport} reportParticipants={[...players.map(p=>({id:p.id,name:p.name,color:p.matchColor,avatarUrl:getAvatarSrc(p),profileId:p.medallionProfile?.id,revision:p.medallionProfile?.avatarUpdatedAt,metrics:highlightRows(highlights,m=>tvStats.complete,m=>M[m.id]?.impactsComplete===true).map(r=>({label:r.label,value:String(r.get(M[p.id]||emptyMetrics(p)))}))})),...(teamsForOverlay??[]).map(t=>({id:String(t.id),name:t.name,color:t.color,avatarUrl:x01EndTeamLogo(t)}))]} accent={THEME_ACCENT} lang={lang} reconstructed={proMatchReport===recoveredPro?.report && !!recoveredPro?.report} unavailableReason={lang === "fr" ? "Archive sans replay complet et compatible : les statistiques historiques disponibles sont conservées." : "No complete compatible replay: existing historical statistics are preserved."} />
       </CardTable>}
 
       </>}
@@ -1338,7 +1386,7 @@ export default function X01End({ go, params, store }: Props) {
       {visibleSection === "rounds" && <>
       <Panel className="x-card">
         <h3 style={{ margin: "0 0 6px", fontSize: D.fsHead + 1, letterSpacing: 0.2, color: THEME_ACCENT }}>Scores par round</h3>
-        <RoundScoresPanel breakdown={legBreakdown} players={players} teams={teamsForOverlay} />
+        <RoundScoresPanel breakdown={legBreakdown} players={players} teams={teamsForOverlay} record={rec} highlights={highlights} />
       </Panel>
       </>}
           </section>
@@ -1347,6 +1395,7 @@ export default function X01End({ go, params, store }: Props) {
         <MatchLegDetails
           breakdown={legBreakdown}
           record={rec}
+          lang={lang}
           avgSeries={avgSeries}
           avgLegCount={legNumbers.length}
           players={players}
@@ -1362,6 +1411,10 @@ export default function X01End({ go, params, store }: Props) {
           <EndOfLegOverlay
             open={overlayOpen}
             result={overlayResult}
+            summaryScope="match"
+            matchScoreboard={matchScoreboard}
+            matchColors={Object.fromEntries(players.map(p=>[p.id,p.matchColor||THEME_ACCENT]))}
+           
             playersById={playersById}
             teams={teamsForOverlay as any}
             visitHistory={visits}
@@ -1627,6 +1680,7 @@ type PlayerMetrics = {
   segTriple?: number;
   segMiss?: number;
   byNumber?: ByNumber;
+  impactsComplete?:boolean; observedImpacts?:number;
 };
 
 function getX01OutMode(rec: any): "simple" | "double" | "master" {
@@ -3094,6 +3148,15 @@ function archivedMatchLegTotal(rec:any, pid:string, ids:string[], teams:any[]):n
   return undefined;
 }
 
+function applyRecordedImpacts(m:PlayerMetrics, core:Pick<X01VerifiedCore,"singles"|"doubles"|"triples"|"bulls"|"dbulls"|"misses"|"byNumber"|"impactsComplete"|"observedImpacts">) {
+  m.impactsComplete=core.impactsComplete===true && !(Number.isFinite(m.darts)&&m.darts>0&&m.darts!==core.observedImpacts);m.observedImpacts=core.observedImpacts;
+  m.byNumber=core.byNumber;
+  m.singles=core.singles;m.misses=core.misses;m.doubles=core.doubles??NaN;m.triples=core.triples??NaN;m.bulls=core.bulls??NaN;m.dbulls=core.dbulls??NaN;
+  m.segInner=core.singles;m.segOuter=core.singles==null?undefined:0;m.segDouble=core.doubles;m.segTriple=core.triples;m.segMiss=core.misses;
+  const rate=(v:number|undefined)=>m.impactsComplete&&core.observedImpacts&&v!=null?100*v/core.observedImpacts:undefined;
+  m.singleRate=rate(core.singles);m.doublePct=rate(core.doubles);m.triplePct=rate(core.triples);m.bullPct=rate(core.bulls);m.dbullPct=rate(core.dbulls);
+}
+function hitCount(m:PlayerMetrics,value:number|undefined){return value!=null&&Number.isFinite(value)?`${value}${m.impactsComplete===false?"+":""}`:"—";}
 function applyVerifiedX01Core(m:PlayerMetrics, core:X01VerifiedCore, isolated:boolean) {
   // Copy only values established by the actual chronological replay. A leg
   // never inherits the match's averages, counters, or final score.
@@ -3115,7 +3178,7 @@ function applyVerifiedX01Core(m:PlayerMetrics, core:X01VerifiedCore, isolated:bo
   }else{
     m.segInner=core.singles;m.segOuter=0;m.segDouble=core.doubles;m.segTriple=core.triples;m.segMiss=core.misses;
   }
-  const rate=(hits:number|undefined)=>impactsKnown&&core.darts&&hits!=null?100*hits/core.darts:undefined;
+  const rate=(hits:number|undefined)=>impactsKnown&&core.impactsComplete!==false&&core.darts&&hits!=null?100*hits/core.darts:undefined;
   m.singleRate=rate(core.singles);m.doublePct=rate(core.doubles);m.triplePct=rate(core.triples);m.bullPct=rate(core.bulls);m.dbullPct=rate(core.dbulls);
   m.bustRate=core.visits?100*core.busts/core.visits:undefined;
 }
@@ -3157,6 +3220,7 @@ function buildLegBreakdown(
         setNo:1,legInSet:1,matchLegNo:1,legNo:1}));
       const recorded=rows.every(v=>v.recordedScore===true&&!v.reconstructedRound);
       const verified=recorded ? readX01HistoryTvStats({kind:"x01",status:"finished",summary:{game:{startScore:getX01StartScore(rec),outMode:mode,legsPerSet:1,setsToWin:1},visitHistory:legRows}},players.map(p=>p.id),x01EndRawTeams(rec),knownOut?score=>isX01Finishable(score,mode==="simple"?"single":mode):undefined) : null;
+      const observed=readX01RecordedImpacts(rec,rows.flatMap(v=>originalVisits[v.idx-1]?[originalVisits[v.idx-1]]:[]));
       const metrics=Object.fromEntries(players.map(p=>{
         const m=emptyMetrics(p), tv=verified?.players[p.id];
         if(tv?.core){applyVerifiedX01Core(m,tv.core,true);m.first9=tv.first9Average;}
@@ -3165,6 +3229,7 @@ function buildLegBreakdown(
           // invent zeros from legacy scorePerVisit reconstruction.
           Object.assign(m,{darts:NaN,visits:NaN,points:NaN,avg1:NaN,avg3:NaN,bestVisit:NaN,bestCO:NaN,t60:NaN,t100:NaN,t140:NaN,t180:NaN,coAtt:NaN,coHits:NaN,coPct:NaN,doubles:NaN,triples:NaN,bulls:NaN,dbulls:NaN});
         }
+        if(observed[p.id])applyRecordedImpacts(m,observed[p.id]);
         m.remaining=verified?.legSnapshots[0]?.remaining[p.id];
         return [p.id,m];
       }));
@@ -3431,6 +3496,7 @@ type LegBreakdown = {
 function MatchLegDetails({
   breakdown,
   record,
+  lang = "fr",
   players,
   avgSeries,
   avgLegCount,
@@ -3440,6 +3506,7 @@ function MatchLegDetails({
 }: {
   breakdown: LegBreakdown[];
   record: any;
+  lang?: string;
   players: PlayerLite[];
   avgSeries: AvgSeries[];
   avgLegCount: number;
@@ -3448,6 +3515,7 @@ function MatchLegDetails({
   teamsForOverlay?: any[] | null;
 }) {
   const cols = players.map((p) => ({ key: p.id, title: p.name || "—", player: p }));
+  const highlights=React.useMemo(()=>projectX01HistoryHighlights(record),[record]);
 
   const sets = React.useMemo(() => {
     const map = new Map<number, LegBreakdown[]>();
@@ -3485,15 +3553,16 @@ function MatchLegDetails({
   // Use only the independently validated replay, never cumulative double totals
   // or inferred intents from the display-only visit reconstruction.
   const legProReplay = React.useMemo(() => {
-    if (legSection !== "doubles") return null;
+    if (legSection !== "doubles" && legSection !== "checkout") return null;
     try { return recoverX01Archive(record).data; }
     catch { return null; }
   }, [record, legSection]);
   const legPro = legProReplay && selectedLeg
     ? legProReplay.model.legs.find((l: import('../lib/x01FloatingStats').StatsLeg)=>l.set===selectedLeg.setNo && l.leg===selectedLeg.legInSet)
     : undefined;
-  const legDoublePlayers = legPro && legProReplay && ["double","master"].includes(legProReplay.config.outMode)
-    ? players.map(p=>({id:p.id,name:p.name||"—",stats:summarizeDoubleAttempts(legPro.visits.filter((v: import('../lib/x01FloatingStats').StatsVisit)=>v.playerId===p.id),legProReplay.config.outMode)}))
+  const scopedPressure = legPro && legProReplay && selectedLeg ? buildX01FinishPressure(legProReplay.config,legProReplay.state,legProReplay.model,{set:selectedLeg.setNo,leg:selectedLeg.legInSet}):undefined;
+  const legDoublePlayers = legPro && legProReplay
+    ? players.map(p=>({id:p.id,name:p.name||"—",stats:{...summarizeDoubleAttempts(legPro.visits.filter((v: import('../lib/x01FloatingStats').StatsVisit)=>v.playerId===p.id),legProReplay.config.outMode),aimed:summarizeAimedDoubles(legPro.visits.filter(v=>v.playerId===p.id),legProReplay.config.outMode)}}))
     : null;
 
   if (!breakdown.length) {
@@ -3508,6 +3577,30 @@ function MatchLegDetails({
     selectedLeg?.winnerId && players.find((p) => p.id === selectedLeg.winnerId)?.name
       ? players.find((p) => p.id === selectedLeg.winnerId)?.name
       : null;
+
+  // Historical leg summary: same KPI presentation as the cumulative view,
+  // but never reuse match-wide achievement totals.
+  const legRecords = selectedLeg && legSection === "resume" ? x01MatchRecordKpis(
+    players.map(p=>p.id), undefined,
+    {...highlights, saved:undefined, events:highlights.events.filter(e=>e.set===selectedLeg.setNo && e.leg===selectedLeg.legInSet)}
+  ) : [];
+  if (selectedLeg && legSection === "resume" && selectedLeg.winnerId) {
+    const pid=selectedLeg.winnerId;
+    const verified=selectedLeg.tv[pid];
+    const add=(id:string,fr:string,en:string,value:number|undefined)=>{
+      if(value!=null&&Number.isFinite(value)&&value>0)legRecords.push({id,playerId:pid,fr,en,value:String(value)});
+    };
+    add("legFinish","Finish","Checkout",verified?.core?.bestCO);
+    if(!teamsForOverlay?.length)add("legDarts","Fléchettes du leg","Leg darts",verified?.bestWinningDarts);
+  }
+  const legSummarySides = players.map(p=>({id:p.id,name:p.name||"—",color:p.matchColor||THEME_ACCENT,ids:[p.id],avatar:p}));
+  const legScoreboard = selectedLeg && legSection === "resume" && !teamsForOverlay?.length ? <div style={{marginBottom:10,borderRadius:10,overflow:"auto",border:"1px solid rgba(255,255,255,.07)",background:"linear-gradient(180deg,rgba(28,28,32,.65),rgba(18,18,20,.65))"}}>
+    <table aria-label="Scoreboard de la manche" style={{width:"100%",borderCollapse:"collapse",tableLayout:"fixed",minWidth:Math.max(230,90+legSummarySides.length*68)}}>
+      <thead><tr><th style={{width:84}}/>{legSummarySides.map(side=><th key={side.id} style={{padding:"9px 3px",color:side.color,fontSize:12}}><div style={{display:"grid",justifyItems:"center",gap:4}}><AvatarBubble player={side.avatar} crowned={side.ids.includes(selectedLeg.winnerId||"")} size={36}/><span style={{maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{side.name}</span></div></th>)}</tr></thead>
+      <tbody><tr style={{borderTop:"1px solid rgba(255,255,255,.07)"}}><th scope="row" style={{padding:"7px 5px",fontSize:11,color:"#65ddec",textAlign:"left"}}>LEGS</th>{legSummarySides.map(side=><td key={side.id} style={{textAlign:"center",color:side.color,fontWeight:900,fontSize:19,padding:"6px 2px"}}>{side.ids.includes(selectedLeg.winnerId||"")?1:0}</td>)}</tr>
+      <tr style={{borderTop:"1px solid rgba(255,255,255,.07)"}}><th scope="row" style={{padding:"7px 5px",fontSize:11,color:"#c8ccd5",textAlign:"left"}}>Reste</th>{legSummarySides.map(side=>{const values=side.ids.map(id=>selectedLeg.metrics[id]?.remaining);const remaining=values[0];return <td key={side.id} style={{textAlign:"center",color:side.color,fontWeight:900,fontSize:16,padding:"6px 2px"}}>{remaining!=null&&Number.isFinite(remaining)&&values.every(v=>v===remaining)?remaining:"—"}</td>})}</tr></tbody>
+    </table>
+  </div> : null;
 
   const legTV=(m:PlayerMetrics):X01TvPlayer=>selectedLeg?.tv[m.id]||{};
   const legVal=(value:number|undefined,decimals=0)=>value==null||!Number.isFinite(value)?"—":value.toFixed(decimals);
@@ -3543,6 +3636,8 @@ function MatchLegDetails({
                   { label: "100–139 · Tons", get: (m) => f0(m.t100) },
                   { label: "140–179", get: (m) => f0(m.t140) },
                   { label: "180", get: (m) => f0(m.t180) },
+                  ...highlightRows(highlights,m=>!!selectedLeg?.winnerId&&!!selectedLeg?.tv[m.id]?.core,m=>selectedLeg?.metrics[m.id]?.impactsComplete===true,selectedLeg?{set:selectedLeg.setNo,leg:selectedLeg.legInSet}:undefined).filter(r=>r.label!=="BIG FISH · 170"),
+
                   { label: "Total 100+ (inclusif)",get:m=>legVal(legTV(m).total100) },
                   { label: "Régularité · écart-type (3 fl. confirmées)",comparison:"low",get:m=>legVal(legTV(m).visitDeviation,2) },
                 ] : legSection === "checkout" ? [
@@ -3554,22 +3649,24 @@ function MatchLegDetails({
                   { label: "CO %", get: (m) => pct(m.coPct) },
                   { label: "Darts→CO", get: (m) => m.dartsToFinish != null ? f0(m.dartsToFinish) : "—" },
                   { label: "Darts CO", get: (m) => { return f0(m.checkoutDartsTotal); } },
-                ] : legSection === "impacts" ? [
+                  ...highlightRows(highlights,m=>!!selectedLeg?.winnerId&&!!selectedLeg?.tv[m.id]?.core,m=>selectedLeg?.metrics[m.id]?.impactsComplete===true,selectedLeg?{set:selectedLeg.setNo,leg:selectedLeg.legInSet}:undefined).filter(r=>r.label==="BIG FISH · 170"),
+                  ...finishRows(scopedPressure,"checkout"),
+                ] : legSection === "doubles" ? [...finishRows(scopedPressure,"doubles"),...playerAimRows(id=>legDoublePlayers?.find(p=>p.id===id)?.stats.aimed)] : legSection === "impacts" ? [
                   {label:"Darts",get:m=>f0(m.darts)},
                   {label:"Bust",get:m=>f0(m.busts)},
                   {label:"Bust %",get:(m:PlayerMetrics)=>pct(m.visits > 0 && m.busts != null ? (m.busts / m.visits) * 100 : undefined)},
                   ...(!hideDartDetails ? [
-                    {label:"Miss",get:(m:PlayerMetrics)=>m.misses==null?"—":f0(m.misses)},
-                    {label:"Miss %",get:(m:PlayerMetrics)=>pct(m.darts > 0 && m.misses != null ? (m.misses / m.darts) * 100 : undefined)},
-                    {label:"Singles",get:(m:PlayerMetrics)=>m.singles==null?"—":f0(m.singles)},
+                    {label:"Miss",get:(m:PlayerMetrics)=>m.misses==null?"—":hitCount(m,m.misses)},
+                    {label:"Miss %",get:(m:PlayerMetrics)=>pct(m.impactsComplete!==false && m.darts > 0 && m.misses != null ? (m.misses / m.darts) * 100 : undefined)},
+                    {label:"Singles",get:(m:PlayerMetrics)=>m.singles==null?"—":hitCount(m,m.singles)},
                     {label:"Singles %",get:(m:PlayerMetrics)=>pct(m.singleRate)},
-                    {label:"Doubles",get:(m:PlayerMetrics)=>f0(m.doubles)},
+                    {label:"Doubles",get:(m:PlayerMetrics)=>hitCount(m,m.doubles)},
                     {label:"Dbl %",get:(m:PlayerMetrics)=>pct(m.doublePct)},
-                    {label:"Triples",get:(m:PlayerMetrics)=>f0(m.triples)},
+                    {label:"Triples",get:(m:PlayerMetrics)=>hitCount(m,m.triples)},
                     {label:"Trpl %",get:(m:PlayerMetrics)=>pct(m.triplePct)},
-                    {label:"1/2 BULL",get:(m:PlayerMetrics)=>f0(m.bulls)},
+                    {label:"1/2 BULL",get:(m:PlayerMetrics)=>hitCount(m,m.bulls)},
                     {label:"1/2 BULL %",get:(m:PlayerMetrics)=>pct(m.bullPct)},
-                    {label:"BULL",get:(m:PlayerMetrics)=>f0(m.dbulls)},
+                    {label:"BULL",get:(m:PlayerMetrics)=>hitCount(m,m.dbulls)},
                     {label:"BULL %",get:(m:PlayerMetrics)=>pct(m.dbullPct)},
                   ]:[]),
                 ] : [];
@@ -3596,7 +3693,7 @@ function MatchLegDetails({
                   <div>
                     <div style={{ fontWeight: 1000, color }}>{t.name}</div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", fontSize: 11, fontWeight: 900 }}>
-                      {(t.players || []).map((m:any) => <span key={m.id} style={{ color }}>{m.name}</span>)}
+                      {(t.players || []).map((m:any) => <span key={m.id} style={{ color:players.find(p=>p.id===m.id)?.matchColor||color }}>{m.name}</span>)}
                     </div>
                   </div>
                   <div style={{ fontWeight: 1000, color, fontSize: 18 }}>{selectedLeg?.winnerId ? (t.playerIds?.includes(selectedLeg.winnerId) ? 1 : 0) : "—"}</div>
@@ -3633,7 +3730,7 @@ function MatchLegDetails({
             ) : null}
           </div>
 
-          {selectedLeg.winnerId && legSection === "resume" && <EndOfLegOverlay open embedded result={legRecapResult(selectedLeg, players, record)} playersById={Object.fromEntries(players.map(p=>[p.id,p])) as any} teams={teamsForOverlay?.map(t=>({...t,score:t.playerIds?.includes(selectedLeg.winnerId)?1:0,matchScore:t.playerIds?.includes(selectedLeg.winnerId)?1:0,legsWon:t.playerIds?.includes(selectedLeg.winnerId)?1:0})) as any} visitHistory={selectedLeg.visits} onClose={() => {}} />}{legSection === "resume" && !selectedLeg.winnerId && <InfoCard>Résumé de cette manche non vérifiable.</InfoCard>}
+          {selectedLeg.winnerId && legSection === "resume" && <EndOfLegOverlay open embedded matchScoreboard={legScoreboard} recordsContent={<X01MatchAchievementPanel players={players} records={legRecords} compact/>} matchColors={Object.fromEntries(players.map(p=>[p.id,p.matchColor||THEME_ACCENT]))} result={legRecapResult(selectedLeg, players, record)} playersById={Object.fromEntries(players.map(p=>[p.id,p])) as any} teams={teamsForOverlay?.map(t=>({...t,score:t.playerIds?.includes(selectedLeg.winnerId)?1:0,matchScore:t.playerIds?.includes(selectedLeg.winnerId)?1:0,legsWon:t.playerIds?.includes(selectedLeg.winnerId)?1:0})) as any} visitHistory={selectedLeg.visits} onClose={() => {}} />}{legSection === "resume" && !selectedLeg.winnerId && <InfoCard>Résumé de cette manche non vérifiable.</InfoCard>}
           {legRows.length>0 && <TableColMajor
             columns={cols}
             rowGroups={[
@@ -3647,9 +3744,11 @@ function MatchLegDetails({
             dataMap={selectedLeg.metrics}
             tableStyle={tableStyle}
           />}
-          {legSection === "doubles" && (legDoublePlayers ? <DoubleDonuts players={legDoublePlayers.map(p=>({...p,stats:{...p.stats,targets:p.stats.targets.filter(t=>t.attempts||t.unknown)}}))}/> : <InfoCard>Doubles de finition non vérifiables pour ce leg.</InfoCard>)}
+
+          {(legSection === "doubles"||legSection === "checkout")&&<TeamFinishTable pressure={scopedPressure} teams={teamsForOverlay} rows={[...finishRows(scopedPressure,legSection),...(legSection==="doubles"?collectiveAimRows(teamsForOverlay,id=>legDoublePlayers?.find(p=>p.id===id)?.stats.aimed,false):[])]} title={legSection==="doubles"?"Doubles · équipes":"Checkout · équipes"} tableStyle={tableStyle}/>}
+          {legSection === "doubles" && (legDoublePlayers ? <DoubleDonuts players={legDoublePlayers.map(p=>({...p,color:players.find(player=>player.id===p.id)?.matchColor,stats:{...p.stats,targets:p.stats.targets.filter(t=>t.attempts||t.unknown)}}))}/> : <InfoCard>Doubles de finition non vérifiables pour ce leg.</InfoCard>)}
           {legSection === "evolution" && <><h3>Évolution AVG3D — ensemble du match</h3><AvgLegChart series={avgSeries} count={avgLegCount}/></>}
-          {legSection === "radar" && (hideDartDetails ? <InfoCard>Impacts indisponibles en saisie score total.</InfoCard> : <div className="x01-end-donut-grid">{players.map(p=>{const m=selectedLeg.metrics[p.id];return m?.byNumber ? <div key={p.id}><b>{p.name}</b><HitsRadar m={m}/><HitsBySegmentBlock m={m}/></div> : <div key={p.id}>{p.name} · Impacts indisponibles</div>;})}</div>)}
+          {legSection === "radar" && (hideDartDetails ? <InfoCard>Impacts indisponibles en saisie score total.</InfoCard> : <div className="x01-end-donut-grid">{players.map(p=>{const m=selectedLeg.metrics[p.id];return m?.byNumber ? <div key={p.id}><b style={{color:p.matchColor}}>{p.name}</b>{m.impactsComplete===false&&<small style={{display:"block"}}>Impacts confirmés uniquement</small>}<HitsRadar m={m} color={p.matchColor}/><HitsBySegmentBlock m={m}/></div> : <div key={p.id}>{p.name} · Impacts indisponibles</div>;})}</div>)}
           {legSection === "visits" && <div style={{ marginTop: 8 }}>
             <VisitsList
               visits={selectedLeg.visits.map((v, idx) => ({ ...v, idx: idx + 1 }))}
@@ -3657,7 +3756,7 @@ function MatchLegDetails({
               hideDartDetails={hideDartDetails}
             />
           </div>}
-          {legSection === "rounds" && <RoundScoresPanel breakdown={[selectedLeg]} players={players} teams={teamsForOverlay} />}
+          {legSection === "rounds" && <RoundScoresPanel breakdown={[selectedLeg]} players={players} teams={teamsForOverlay} record={record} highlights={highlights} />}
         </Panel>
       ) : null}
     </>
@@ -3728,7 +3827,7 @@ function AvatarBubble({
         width: size,
         height: size,
         borderRadius: 999,
-        border: crowned
+        border: player.matchColor ? `2px solid ${player.matchColor}` : crowned
           ? "2px solid color-mix(in srgb, var(--dc-accent, #f6c256) 88%, transparent)"
           : "2px solid rgba(255,255,255,.18)",
         boxShadow: crowned
@@ -3816,12 +3915,23 @@ function legRecapResult(leg: LegBreakdown, players: PlayerLite[], record: any): 
     coAtt:map("coAtt"),coHits:map("coHits"),doubles:map("doubles"),triples:map("triples"),bulls:map("bulls"),dbull:map("dbulls"),miss:map("misses"),bust:map("busts")};
 }
 
-function RoundScoresPanel({ breakdown, players, teams }: { breakdown: LegBreakdown[]; players: PlayerLite[]; teams?: any[] | null }) {
+// Show the remaining score only when the archived before/after pair is reliable.
+function archivedRoundRemaining(v: Pick<VisitRow,"recordedScore"|"reconstructedRound"|"scoreBefore"|"scoreAfter"|"score"|"bust"|"finish">): number | null {
+  if(v.recordedScore!==true||v.reconstructedRound) return null;
+  const before=v.scoreBefore, after=v.scoreAfter;
+  if(!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||before<0||after<0||after>before) return null;
+  if(v.bust) return !v.finish&&after===before?after:null;
+  if(before-after>180||(v.score!=null&&v.score!==before-after)||(v.finish&&after!==0)||(!v.finish&&after===0)) return null;
+  return after;
+}
+
+function RoundScoresPanel({ breakdown, players, teams, record, highlights }: { breakdown: LegBreakdown[]; players: PlayerLite[]; teams?: any[] | null; record:any; highlights:ReturnType<typeof projectX01HistoryHighlights> }) {
   const [legKey,setLegKey] = React.useState("");
   const [page,setPage] = React.useState(0);
   const leg = breakdown.find(l=>l.key===legKey) || breakdown[0];
   if (!leg) return <div className="x01-end-empty">Aucune manche archivée pour cette partie.</div>;
   const byId = Object.fromEntries(players.map(p=>[p.id,p]));
+  const colors=x01RecordPlayerColors(record,players.map(p=>p.id));
   const grouped = new Set<string>();
   const groups = (teams || []).flatMap(t=>{
     const members: string[] = (t.playerIds || []).filter((id:string)=>byId[id]&&!grouped.has(id));
@@ -3836,10 +3946,10 @@ function RoundScoresPanel({ breakdown, players, teams }: { breakdown: LegBreakdo
     const darts = known.reduce((n,m)=>n+m.darts,0);
     const points = known.reduce((n,m)=>n+m.points,0);
     const avg = g.members.length===1 ? known[0]?.avg3 : darts>0 ? points/darts*3 : null;
-    return {...g,remaining:known[0]?.remaining ?? null,average:typeof avg==='number'&&Number.isFinite(avg)&&darts>0?avg.toFixed(2):"—"};
+    return {...g,color:colors[g.members[0]],remaining:known[0]?.remaining ?? null,average:typeof avg==='number'&&Number.isFinite(avg)&&darts>0?avg.toFixed(2):"—"};
   });
   const perSide: X01RoundVisit[][] = groups.map(g=>leg.visits.filter(v=>g.members.includes(v.playerId)).map((v,i)=>({
-    id:i,playerName:byId[v.playerId]?.name || "—",score:v.bust?0:typeof v.score==="number"&&Number.isFinite(v.score)?v.score:Number.isFinite(v.scoreBefore)&&Number.isFinite(v.scoreAfter)?Math.max(0,v.scoreBefore-v.scoreAfter):null,bust:v.bust,finish:v.finish,
+    id:i,playerName:byId[v.playerId]?.name || "—",color:colors[v.playerId],verified:v.recordedScore===true&&!v.reconstructedRound,nine:highlights.events.some(e=>e.visitId===v.idx&&e.playerId===v.playerId&&e.id==="nine"),bigFish:highlights.events.some(e=>e.visitId===v.idx&&e.playerId===v.playerId&&e.id==="bigFish"),score:v.bust?0:typeof v.score==="number"&&Number.isFinite(v.score)?v.score:Number.isFinite(v.scoreBefore)&&Number.isFinite(v.scoreAfter)?Math.max(0,v.scoreBefore-v.scoreAfter):null,bust:v.bust,finish:v.finish,after:archivedRoundRemaining(v),
   })));
   const count = Math.max(0,...perSide.map(v=>v.length));
   const pageSize=8, pages=Math.max(1,Math.ceil(count/pageSize)), current=Math.min(page,pages-1);
@@ -3868,7 +3978,86 @@ type Col = {
   rank?: number;
   remaining?: number | null;
 };
-type RowDef = { label: string; get: (m: PlayerMetrics) => string | number; comparison?: "none" | "high" | "low" };
+type RowDef = { label: string; get: (m: PlayerMetrics) => string | number; comparison?: "none" | "high" | "low" | "confirmedHigh" };
+
+function winningLegRows(players:Record<string,X01TvPlayer>):RowDef[]{
+  const entries=Object.values(players).flatMap(p=>p.winningLegDetails??[]);
+  const key=(l:typeof entries[number])=>l.set&&l.within?`S${l.set} / L${l.within}`:`L${l.global??"?"}`;
+  const keys=[...new Set(entries.map(key))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  return keys.map((k):RowDef=>({label:`Fl. · ${k}`,comparison:"none",get:m=>players[m.id]?.winningLegDetails?.find(l=>key(l)===k)?.darts??"—"}));
+}
+function highlightRows(projection:ReturnType<typeof projectX01HistoryHighlights>,scoresKnown:(m:PlayerMetrics)=>boolean,dartsKnown:(m:PlayerMetrics)=>boolean,scope?:{set:number;leg:number}):RowDef[]{
+  const labels:[string,X01HistoryHighlight][]=[["BIG FISH · 170","bigFish"],["9-DARTER","nine"],["9-DARTER manqués","nineMiss"]];
+  return labels.filter(([,id])=>id==="bigFish"||(Number(projection.rules.startScore)===501&&projection.rules.outMode==="double"&&!["team","teams"].includes(String(projection.rules.gameMode))&&!(Array.isArray(projection.rules.teams)&&projection.rules.teams.length))).map(([label,id]):RowDef=>({label,comparison:id==="nineMiss"?"low":"confirmedHigh",get:m=>historyHighlightValue(projection,m.id,id,scoresKnown(m)&&(id==="bigFish"||dartsKnown(m)),scope)}));
+}
+
+function pressureRow(pressure:X01FinishPressureV1|undefined,id:string){
+  return pressure?.complete?pressure.rows.find(r=>r.id===id||r.id===`player:${id}`):undefined;
+}
+function streakValue(s:FinishStreak|undefined,key:"best"|"current"){
+  return s?`${s[key]}${s.uncertain?"+":""}`:"—";
+}
+function finishRows(pressure:X01FinishPressureV1|undefined,section:"checkout"|"doubles"):RowDef[]{
+  if(!pressure?.complete)return [];
+  const rows:RowDef[]=[];
+  const row=(m:PlayerMetrics)=>pressureRow(pressure,m.id);
+  const number=(v:number|null|undefined)=>v==null?"—":String(v);
+  const percent=(c:FinishCounts|undefined)=>c?.rate==null?"—":`${c.rate.toFixed(1)} %`;
+  const levels:FinishLevel[]=["leg","set","match"];
+  for(const k of levels){
+    const c=(m:PlayerMetrics)=>section==="doubles"?row(m)?.doubleFinishes?.[k]:row(m)?.level[k];
+    const label=section==="doubles"?`Doubles ${k}`:`Fl. ${k}`;
+    rows.push({label:`${label} tentées`,comparison:"confirmedHigh",get:m=>{const x=c(m);return x?`${x.attempts}${x.unknown||x.unobservedVisits?"+":""}`:"—";}},
+      {label:`${label} réussies`,comparison:"high",get:m=>number(c(m)?.successes)},
+      {label:`${label} %`,get:m=>percent(c(m))});
+    if(section==="doubles")rows.push({label:`Série doubles ${k} max`,comparison:"confirmedHigh",get:m=>streakValue(row(m)?.streaks?.doubles[k],"best")});
+  }
+  if(section==="doubles")rows.push({label:"Série doubles actuelle",comparison:"confirmedHigh",get:m=>streakValue(row(m)?.streaks?.doubles.leg,"current")});
+  else {
+    for(const [label,key] of [["Fl. sous pression","pressure"],["Adversaire sur finish","againstCheckout"],["Première fl. de finish","firstDart"]] as const){
+      rows.push({label:`${label} (R/T)`,comparison:"none",get:m=>{const c=row(m)?.[key];return c?`${c.successes}/${c.attempts}${c.unknown||c.unobservedVisits?"+":""}`:"—";}},
+        {label:`${label} %`,get:m=>percent(row(m)?.[key])});
+    }
+    for(const k of [1,2,3])rows.push({label:`Finish en ${k} fl.`,get:m=>number(row(m)?.finishLengths[k-1])});
+    rows.push({label:"Bust sur finish possible",comparison:"low",get:m=>number(row(m)?.checkoutBusts)},
+      {label:"Max checkout sous pression",get:m=>number(row(m)?.maxPressureCheckout)});
+  }
+  return rows;
+}
+function playerAimRows(read:(id:string)=>import("../lib/x01FloatingStats").X01AllDoubleStats|undefined):RowDef[]{
+  const ratio=(id:string,key:"all"|"preparation"|"finishing")=>{const a=read(id);if(!a)return "—";const r=key==="all"?a:a[key];return `${r.successes}/${r.attempts}${r.unknown||a.scoreOnly||a.syntheticDarts?"+":""}`;};
+  return [
+    {label:"Tous doubles visés · R/T",comparison:"none",get:m=>ratio(m.id,"all")},
+    {label:"Précision doubles",get:m=>pct(read(m.id)?.rate??undefined)},
+    {label:"Préparation · R/T",comparison:"none",get:m=>ratio(m.id,"preparation")},
+    {label:"Préparation %",get:m=>pct(read(m.id)?.preparation.rate??undefined)},
+    {label:"Fl. non qualifiées",comparison:"none",get:m=>read(m.id)?.unknown??"—"},
+  ];
+}
+function collectiveAimRows(teams:any[]|null|undefined,read:(id:string)=>import("../lib/x01FloatingStats").X01AllDoubleStats|undefined,incomplete:boolean):RowDef[]{
+  if(!teams?.length)return [];
+  const sum=(m:PlayerMetrics,key:"all"|"preparation"|"finishing")=>{
+    const t=teams.find(t=>`team:${t.id}`===m.id);if(!t)return null;
+    const items=(t.playerIds as string[]).map(read);if(items.some(a=>!a))return null;
+    const values=items.map(a=>key==="all"?a!:a![key]);
+    const attempts=values.reduce((n,a)=>n+a.attempts,0),successes=values.reduce((n,a)=>n+a.successes,0);
+    const partial=incomplete||items.some(a=>!!(a!.scoreOnly||a!.syntheticDarts))||values.some(a=>a.unknown>0);
+    return {ratio:`${successes}/${attempts}${partial?"+":""}`,rate:!partial&&attempts?100*successes/attempts:undefined};
+  };
+  return (["all","preparation","finishing"] as const).flatMap((key,i)=>[
+    {label:["Tous doubles · R/T","Préparation · R/T","Doubles finish · R/T"][i],get:(m:PlayerMetrics)=>sum(m,key)?.ratio??"—",comparison:"none" as const},
+    {label:["Précision doubles","Préparation %","Doubles finish %"][i],get:(m:PlayerMetrics)=>pct(sum(m,key)?.rate)}
+  ]);
+}
+function TeamFinishTable({pressure,teams,rows,title,tableStyle}:{pressure?:X01FinishPressureV1;teams?:any[]|null;rows:RowDef[];title:string;tableStyle:React.CSSProperties}){
+  if(!pressure?.complete||!teams||teams.length<2||!rows.length)return null;
+  const columns:Col[]=teams.flatMap(t=>{
+    const id=`team:${t.id}`;
+    if(!pressureRow(pressure,id))return [];
+    return [{key:id,title:t.name,player:{id,name:t.name,avatarUrl:x01EndTeamLogo(t),matchColor:t.color}}];
+  });
+  return columns.length>=2?<CardTable title={title}><TableColMajor columns={columns} dataMap={Object.fromEntries(columns.map(c=>[c.key,emptyMetrics({id:c.key,name:c.title})]))} rowGroups={[{rows}]} tableStyle={tableStyle}/></CardTable>:null;
+}
 
 type CellTone = "best" | "neutral";
 
@@ -3926,7 +4115,7 @@ function TableColMajor({
   const rankForRow = (row: RowDef): Record<string, CellTone> => {
     if (row.comparison === "none" || ["Darts","Visits","Scores saisis","CO","Darts CO"].includes(row.label)) return {};
     const vals = columns
-      .map((c) => ({ key: c.key, value: parseStatNumber(row.get(dataMap[c.key] || emptyMetrics({ id: c.key }))) }))
+      .map((c) => ({ key: c.key, value: parseStatNumber(row.get(dataMap[c.key] || emptyMetrics({ id: c.key })),row.comparison==="confirmedHigh") }))
       .filter((x) => Number.isFinite(x.value));
     if (vals.length < 2 || vals.length !== columns.length) return {};
     const sorted = [...vals].sort((a, b) =>
@@ -3985,6 +4174,8 @@ function TableColMajor({
               rightValue={r.get(rightM)}
               leftBest={leftBest}
               rightBest={rightBest}
+              leftColor={left.player?.matchColor}
+              rightColor={right.player?.matchColor}
             />
           );
         })}
@@ -4016,7 +4207,7 @@ function TableColMajor({
                 {columns.map((c) => {
                   const m = dataMap[c.key] || emptyMetrics({ id: c.key });
                   return (
-                    <td key={c.key} className="x-td" style={{ ...tdStyle(false), ...valueToneStyle(tones[c.key]) }}>
+                    <td key={c.key} className="x-td" style={{ ...tdStyle(false), ...valueToneStyle(tones[c.key],c.player?.matchColor) }}>
                       {r.get(m)}
                     </td>
                   );
@@ -4038,6 +4229,8 @@ function DuelStatRow({
   rightValue,
   leftBest,
   rightBest,
+  leftColor=THEME_ACCENT,
+  rightColor=THEME_ACCENT,
 }: {
   label: string;
   lang: string;
@@ -4045,18 +4238,20 @@ function DuelStatRow({
   rightValue: string | number;
   leftBest: boolean;
   rightBest: boolean;
+  leftColor?:string;
+  rightColor?:string;
 }) {
-  const accentStrong = "color-mix(in srgb, var(--dc-accent, #f6c256) 96%, transparent)";
-  const accentSoft = "color-mix(in srgb, var(--dc-accent, #f6c256) 44%, transparent)";
+  const strong=(color:string)=>`color-mix(in srgb, ${color} 96%, transparent)`;
+  const soft=(color:string)=>`color-mix(in srgb, ${color} 44%, transparent)`;
   const whiteStrong = "rgba(255,255,255,.72)";
   const whiteSoft = "rgba(255,255,255,.18)";
 
   // V32 : le fondu part des valeurs et se termine vers le libellé central.
   const leftLine = leftBest
-    ? `linear-gradient(270deg, rgba(255,255,255,0) 0%, ${accentSoft} 54%, ${accentStrong} 100%)`
+    ? `linear-gradient(270deg, rgba(255,255,255,0) 0%, ${soft(leftColor)} 54%, ${strong(leftColor)} 100%)`
     : `linear-gradient(270deg, rgba(255,255,255,0) 0%, ${whiteSoft} 54%, ${whiteStrong} 100%)`;
   const rightLine = rightBest
-    ? `linear-gradient(270deg, ${accentStrong} 0%, ${accentSoft} 46%, rgba(255,255,255,0) 100%)`
+    ? `linear-gradient(270deg, ${strong(rightColor)} 0%, ${soft(rightColor)} 46%, rgba(255,255,255,0) 100%)`
     : `linear-gradient(270deg, ${whiteStrong} 0%, ${whiteSoft} 46%, rgba(255,255,255,0) 100%)`;
 
   const valueBase: React.CSSProperties = {
@@ -4092,14 +4287,14 @@ function DuelStatRow({
         alignItems: "stretch",
       }}
     >
-      <div className="x01-end-duel-value" style={{ ...valueBase, textAlign: "left", ...valueToneStyle(leftBest ? "best" : "neutral") }}>
+      <div className="x01-end-duel-value" style={{ ...valueBase, textAlign: "left", ...valueToneStyle(leftBest ? "best" : "neutral",leftColor) }}>
         {leftValue}
         <span
           aria-hidden="true"
           style={{
             ...lineBase,
             background: leftLine,
-            boxShadow: leftBest ? "0 0 9px color-mix(in srgb, var(--dc-accent, #f6c256) 48%, transparent)" : "none",
+            boxShadow: leftBest ? `0 0 9px color-mix(in srgb, ${leftColor} 48%, transparent)` : "none",
           }}
         />
       </div>
@@ -4117,14 +4312,14 @@ function DuelStatRow({
       >
         <HistoryStatLabel label={label} lang={lang} />
       </div>
-      <div className="x01-end-duel-value" style={{ ...valueBase, textAlign: "right", ...valueToneStyle(rightBest ? "best" : "neutral") }}>
+      <div className="x01-end-duel-value" style={{ ...valueBase, textAlign: "right", ...valueToneStyle(rightBest ? "best" : "neutral",rightColor) }}>
         {rightValue}
         <span
           aria-hidden="true"
           style={{
             ...lineBase,
             background: rightLine,
-            boxShadow: rightBest ? "0 0 9px color-mix(in srgb, var(--dc-accent, #f6c256) 48%, transparent)" : "none",
+            boxShadow: rightBest ? `0 0 9px color-mix(in srgb, ${rightColor} 48%, transparent)` : "none",
           }}
         />
       </div>
@@ -4142,8 +4337,8 @@ function tableWrapStyle(): React.CSSProperties {
 }
 
 function DuelPlayerHeader({ col, align }: { col: Col; align: "left" | "right" }) {
-  const player = col.player || { id: col.key, name: col.title };
-  const remainingTone = col.rank === 1 ? THEME_ACCENT : "rgba(255,255,255,.70)";
+  const player: PlayerLite = col.player || { id: col.key, name: col.title };
+  const remainingTone = player.matchColor||THEME_ACCENT;
   const avatarNode = (
     <div style={{ position: "relative", display: "inline-flex", flex: "0 0 auto" }}>
       <AvatarBubble player={player} crowned={col.rank === 1} size={30} />
@@ -4152,7 +4347,7 @@ function DuelPlayerHeader({ col, align }: { col: Col; align: "left" | "right" })
   );
   const textNode = (
     <div style={{ display: "grid", gap: 2, minWidth: 0, justifyItems: align === "left" ? "start" : "end" }}>
-      <span className="x01-end-duel-name">{col.title}</span>
+      <span className="x01-end-duel-name" style={{color:remainingTone}}>{col.title}</span>
       {col.remaining != null ? (
         <span
           style={{
@@ -4160,7 +4355,7 @@ function DuelPlayerHeader({ col, align }: { col: Col; align: "left" | "right" })
             lineHeight: 1,
             fontWeight: 1000,
             color: remainingTone,
-            textShadow: col.rank === 1 ? "0 0 10px color-mix(in srgb, var(--dc-accent, #f6c256) 28%, transparent)" : "none",
+            textShadow: col.rank === 1 ? `0 0 10px color-mix(in srgb, ${player.matchColor||THEME_ACCENT} 28%, transparent)` : "none",
           }}
         >
           {f0(col.remaining)}
@@ -4181,7 +4376,7 @@ function DuelPlayerHeader({ col, align }: { col: Col; align: "left" | "right" })
 }
 
 function PlayerColHeader({ col, align = "center" }: { col: Col; align?: "left" | "center" | "right" }) {
-  const player = col.player || { id: col.key, name: col.title };
+  const player: PlayerLite = col.player || { id: col.key, name: col.title };
   return (
     <div
       style={{
@@ -4198,14 +4393,15 @@ function PlayerColHeader({ col, align = "center" }: { col: Col; align?: "left" |
         <AvatarBubble player={player} crowned={col.rank === 1} size={30} />
         {col.rank ? <RankBadge rank={col.rank} /> : null}
       </div>
+      <span style={{color:player.matchColor||THEME_ACCENT,fontWeight:850}}>{col.title}</span>
       {col.remaining != null ? (
         <span
           style={{
             fontSize: 10,
             lineHeight: 1,
             fontWeight: 1000,
-            color: col.rank === 1 ? THEME_ACCENT : "rgba(255,255,255,.70)",
-            textShadow: col.rank === 1 ? "0 0 10px color-mix(in srgb, var(--dc-accent, #f6c256) 28%, transparent)" : "none",
+            color: player.matchColor||THEME_ACCENT,
+            textShadow: col.rank === 1 ? `0 0 10px color-mix(in srgb, ${player.matchColor||THEME_ACCENT} 28%, transparent)` : "none",
           }}
         >
           {f0(col.remaining)}
@@ -4241,8 +4437,9 @@ function RankBadge({ rank }: { rank: number }) {
   );
 }
 
-function parseStatNumber(value: string | number): number {
+function parseStatNumber(value: string | number,confirmed=false): number {
   if (typeof value === "number") return value;
+  if(String(value).includes("/")||(!confirmed&&String(value).includes("+")))return Number.NaN;
   const cleaned = String(value ?? "")
     .replace(/%/g, "")
     .replace(/,/g, ".")
@@ -4264,12 +4461,12 @@ function isLowBetterRow(label: string): boolean {
   );
 }
 
-function valueToneStyle(tone?: CellTone): React.CSSProperties {
+function valueToneStyle(tone?: CellTone,color=THEME_ACCENT): React.CSSProperties {
   if (tone === "best") {
     return {
-      color: THEME_ACCENT,
+      color,
       fontWeight: 1000,
-      textShadow: "0 0 10px color-mix(in srgb, var(--dc-accent, #f6c256) 34%, transparent)",
+      textShadow: `0 0 10px color-mix(in srgb, ${color} 34%, transparent)`,
     };
   }
   return { fontWeight: 760 };
@@ -4305,7 +4502,7 @@ function tdStyle(isRowHeader: boolean): React.CSSProperties {
    - score(num) = 1×Singles + 2×Doubles + 3×Triples
    - Bulls / Miss sortent dans BullMissBars (bloc séparé)
 ================================ */
-function HitsRadar({ m }: { m: PlayerMetrics }) {
+function HitsRadar({ m,color=THEME_ACCENT }: { m: PlayerMetrics;color?:string }) {
   const BY = (m.byNumber || {}) as ByNumber | any;
 
   const numbers = [
@@ -4466,8 +4663,8 @@ function HitsRadar({ m }: { m: PlayerMetrics }) {
           <>
             <polyline
               points={polyPoints}
-              fill="color-mix(in srgb, var(--dc-accent, #f6c256) 18%, transparent)"
-              stroke="#ffcf57"
+              fill={`color-mix(in srgb, ${color} 18%, transparent)`}
+              stroke={color}
               strokeWidth={2}
               strokeLinejoin="round"
             />
@@ -4479,7 +4676,7 @@ function HitsRadar({ m }: { m: PlayerMetrics }) {
                   cx={x}
                   cy={y}
                   r={3}
-                  fill="#ffcf57"
+                  fill={color}
                 />
               );
             })}
@@ -4493,7 +4690,7 @@ function HitsRadar({ m }: { m: PlayerMetrics }) {
           textAnchor="middle"
           alignmentBaseline="middle"
           fontSize={13}
-          fill="#ffcf57"
+          fill={color}
           style={{ fontWeight: 900 }}
         >
           {m.name}
@@ -4815,6 +5012,8 @@ function dartToString(v: number, mult: 0 | 1 | 2 | 3) {
 
 
 function parseHistoryDart(r: any): { v: number; mult: 0 | 1 | 2 | 3 } {
+  const explicit=parseRecordedX01Impact(r);
+  if(explicit)return {v:explicit.seg,mult:explicit.mult as 0|1|2|3};
   const rawLabel = String(r?.label ?? r?.segmentLabel ?? r?.dart ?? r?.hit ?? r?.code ?? r?.text ?? r?.name ?? "")
     .trim()
     .toUpperCase()
@@ -5038,6 +5237,7 @@ function buildVisitHistory(
         visitScoreInput: d?.visitScoreInput,
         visitScoreSource: d?.visitScoreSource,
         x01DoubleIntent: typeof d?.x01DoubleIntent === "boolean" ? d.x01DoubleIntent : undefined,
+        x01AimedDouble:readX01AimedDouble(d?.x01AimedDouble),
         autoFilled: d?.autoFilled, missingAsMiss: d?.missingAsMiss, creditedPoints: d?.creditedPoints,
       }));
       const visitScoreMode =
@@ -5358,6 +5558,7 @@ function VisitsList({
       {visits.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map((v) => {
         const p = playersById[v.playerId];
         const name = p?.name || "—";
+        const color=p?.matchColor||THEME_ACCENT;
         const visitTotal = v.bust ? 0 : Math.max(0, Number(v.scoreBefore || 0) - Number(v.scoreAfter || 0));
         const visitScoreMode = hideDartDetails || v.scoreInputMode === "visit_score" || (v.darts || []).some((d: any) => d?.source === "visit_score" || d?.scoreInputMode === "visit_score");
 
@@ -5380,17 +5581,17 @@ function VisitsList({
                 <span style={{ fontSize: 11, fontWeight: 900, color: THEME_ACCENT }}>#{v.idx}</span>
                 {p ? <AvatarBubble player={p} size={28} /> : null}
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 12, fontWeight: 900, color: "#f3f3f7" }}>{name}</div>
+                  <div style={{ fontSize: 12, fontWeight: 900, color }}>{name}</div>
                   <div style={{ fontSize: 10, color: "#9aa3af", fontWeight: 700 }}>Leg {v.legNo}</div>
                 </div>
-                <div style={{ color: "#a9b2bd", fontSize: 12, fontWeight: 900 }}>+{visitTotal}</div>
+                <div style={{ color, fontSize: 12, fontWeight: 900 }}>+{visitTotal}</div>
                 {v.finish && !v.bust ? <span style={{ padding: "2px 8px", borderRadius: 999, fontSize: 10, fontWeight: 900, color: "#0f1411", background: "linear-gradient(180deg,#86efac,#22c55e)", boxShadow: "0 0 12px rgba(34,197,94,.35)" }}>FINISH</span> : null}
                 {v.bust ? <span style={{ padding: "2px 8px", borderRadius: 999, fontSize: 10, fontWeight: 900, color: "#190f10", background: "linear-gradient(180deg,#fca5a5,#ef4444)", boxShadow: "0 0 12px rgba(239,68,68,.35)" }}>BUST</span> : null}
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end", minWidth: 112 }}>
                 <div style={scoreBoxStyle(false)}>{v.scoreBefore}</div>
                 <div style={{ color: "#8f8f99", fontWeight: 900, fontSize: 12 }}>→</div>
-                <div style={scoreBoxStyle(true)}>{v.scoreAfter}</div>
+                <div style={scoreBoxStyle(true,color)}>{v.scoreAfter}</div>
               </div>
             </div>
 
@@ -5420,7 +5621,7 @@ function dartBadgeStyle(v: number, mult: 0 | 1 | 2 | 3): React.CSSProperties {
   return {display:"inline-flex",alignItems:"center",justifyContent:"center",padding:"7px 10px",minWidth:52,borderRadius:12,fontSize:11,fontWeight:900,...mssHitStyle({v,mult})};
 }
 
-function scoreBoxStyle(isAfter: boolean): React.CSSProperties {
+function scoreBoxStyle(isAfter: boolean,color=THEME_ACCENT): React.CSSProperties {
   return {
     minWidth: 42,
     textAlign: "center",
@@ -5432,7 +5633,7 @@ function scoreBoxStyle(isAfter: boolean): React.CSSProperties {
     background: isAfter
       ? "linear-gradient(180deg, color-mix(in srgb, var(--dc-accent, #f6c256) 16%, transparent), color-mix(in srgb, var(--dc-accent, #f6c256) 6%, transparent))"
       : "linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.03))",
-    color: isAfter ? "#ffcf57" : "#f3f3f7",
+    color: isAfter ? color : "#f3f3f7",
     fontWeight: 900,
     fontSize: 12,
     boxShadow: isAfter

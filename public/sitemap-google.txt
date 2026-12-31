@@ -311,3 +311,7 @@ https://multisports-scoring.pages.dev/en/univers/competitions/
 https://multisports-scoring.pages.dev/en/univers/download/
 https://multisports-scoring.pages.dev/en/univers/news/
 https://multisports-scoring.pages.dev/en/univers/support/
+https://multisports-scoring.pages.dev/fr/flechettes/modes/
+https://multisports-scoring.pages.dev/fr/tossit/modes/
+https://multisports-scoring.pages.dev/en/darts/modes/
+https://multisports-scoring.pages.dev/en/tossit/modes/

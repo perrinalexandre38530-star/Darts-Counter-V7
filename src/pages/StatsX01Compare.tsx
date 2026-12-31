@@ -122,6 +122,7 @@ type AggregatedStats = {
   bust: number;
 
   coAttempts: number;
+  coAttemptsUnknown?: number;
   coSuccess: number;
 
   matchDuo: number;
@@ -589,11 +590,9 @@ function applyX01MultiAggToAggregatedStats(x01Agg: any, fallback: AggregatedStat
     ...fallback,
     count: sessions,
     matchesPlayed: sessions,
-    avg3: sumAvg3D > 0
-      ? sumAvg3D / sessions
-      : darts > 0 && scoreTotal > 0
-        ? (scoreTotal / darts) * 3
-        : fallback.avg3,
+    avg3: darts > 0
+      ? (scoreTotal / darts) * 3
+      : sumAvg3D > 0 ? sumAvg3D / sessions : fallback.avg3,
     bestVisit: Number(x01Agg?.bestVisit || 0) || fallback.bestVisit,
     bestCheckout: Number(x01Agg?.bestCheckout || 0) || fallback.bestCheckout,
     best9Score: Number(x01Agg?.best9Score || 0) || fallback.best9Score,
@@ -619,8 +618,9 @@ function applyX01MultiAggToAggregatedStats(x01Agg: any, fallback: AggregatedStat
     hits120: Number(x01Agg?.visitBuckets?.["120+"] || 0) || fallback.hits120,
     hits140: Number(x01Agg?.visitBuckets?.["140+"] || 0) || fallback.hits140,
     hits180: Number(x01Agg?.visitBuckets?.["180"] || 0) || fallback.hits180,
-    coAttempts: Number(x01Agg?.checkoutAttempts || 0) || fallback.coAttempts,
-    coSuccess: Number(x01Agg?.checkoutHits || 0) || fallback.coSuccess,
+    coAttempts: Number(x01Agg?.checkoutAttempts ?? 0),
+    coAttemptsUnknown: Number(x01Agg?.checkoutAttemptsUnknown ?? 0),
+    coSuccess: Number(x01Agg?.checkoutHits ?? 0),
   };
 }
 
@@ -1308,7 +1308,7 @@ const ROWS: RowDef[] = [
     label: "Best CO %",
     kind: "pct",
     get: (s) => {
-      if (!s.coAttempts) return null;
+      if (!s.coAttempts || s.coAttemptsUnknown) return null;
       return (s.coSuccess / s.coAttempts) * 100;
     },
   },
@@ -1401,14 +1401,14 @@ const ROWS: RowDef[] = [
       return (s.bust / s.hitsTotal) * 100;
     },
   },
-  { section: "HITS", label: "CO tentés", kind: "int", get: (s) => s.coAttempts },
+  { section: "HITS", label: "CO tentés", kind: "int", get: (s) => s.coAttemptsUnknown ? null : s.coAttempts },
   { section: "HITS", label: "CO réussis", kind: "int", get: (s) => s.coSuccess },
   {
     section: "HITS",
     label: "CO %",
     kind: "pct",
     get: (s) => {
-      if (!s.coAttempts) return null;
+      if (!s.coAttempts || s.coAttemptsUnknown) return null;
       return (s.coSuccess / s.coAttempts) * 100;
     },
   },

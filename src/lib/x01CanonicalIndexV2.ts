@@ -1,3 +1,4 @@
+import { uniqueX01Rows } from "./x01StatsDedup.ts";
 import type { X01IdentityResolverOptions } from "./x01IdentityResolver.ts";
 import { normalizeX01HistoryRecord, type NormalizedX01Match, type NormalizedX01Participant } from "./normalizeX01HistoryRecord.ts";
 
@@ -41,24 +42,21 @@ const weightedAvg = (rows: Array<{ darts: number | null; points: number | null; 
   return darts > 0 ? (points / darts) * 3 : 0;
 };
 
-/** At most one observation per match/profile, even if legacy players contain duplicate IDs. */
-function participantRows(matches: NormalizedX01Match[], profileId: string): Array<{ match: NormalizedX01Match; player: NormalizedX01Participant }> {
-  const out: Array<{ match: NormalizedX01Match; player: NormalizedX01Participant }> = [];
-  const scoreEvidence = (p: NormalizedX01Participant) =>
-    Number(p.darts !== null && p.darts > 0 && p.points !== null) * 10 +
-    Number(p.hitsS !== null) + Number(p.hitsD !== null) + Number(p.hitsT !== null) +
-    Number(p.bestVisit !== null);
-  for (const match of matches) {
-    const candidates = match.participants.filter((p) => p.canonicalProfileId === profileId);
-    if (!candidates.length) continue;
-    const player = candidates.slice().sort((a, b) => scoreEvidence(b) - scoreEvidence(a))[0];
-    out.push({ match, player });
+/** Common read-only profile selector shared by index, profiles and records. */
+export function canonicalX01ParticipantRows(matches: readonly NormalizedX01Match[],profileId:string):Array<{match:NormalizedX01Match;player:NormalizedX01Participant}>{
+  const out:Array<{match:NormalizedX01Match;player:NormalizedX01Participant}>=[];
+  const quality=(p:NormalizedX01Participant)=>Number(p.darts!==null&&p.darts>0&&p.points!==null)*10+
+    Number(p.hitsS!==null)+Number(p.hitsD!==null)+Number(p.hitsT!==null)+Number(p.bestVisit!==null)+Number(p.achievements!==undefined);
+  for(const match of matches){
+    if(!['finished','completed','done','ended'].includes(match.status))continue;
+    const player=match.participants.filter(p=>p.canonicalProfileId===profileId).sort((a,b)=>quality(b)-quality(a))[0];
+    if(player)out.push({match,player});
   }
   return out;
 }
 
 function aggregateProfile(matches: NormalizedX01Match[], profileId: string): CanonicalX01ProfileAggregate {
-  const rows = participantRows(matches, profileId);
+  const rows = canonicalX01ParticipantRows(matches, profileId);
   const reference = rows.filter(({ match }) => match.startScore === 501 && match.outMode === "double");
   const current = reference.slice().sort((a, b) => a.match.date - b.match.date).slice(-10);
   const empty = () => ({ matches: 0, darts: 0, points: 0, avg3D: 0, finishes: 0, finishTotal: 0, avgFinish: 0 });
@@ -98,7 +96,12 @@ export function buildCanonicalX01IndexFromNormalizedMatchesV2(
   normalizedMatches: NormalizedX01Match[],
   sourceHistoryCount: number
 ): CanonicalX01IndexV2 {
-  const matches = normalizedMatches.slice().sort((a, b) => a.date - b.date);
+  const matches = uniqueX01Rows(normalizedMatches,
+    m=>[m.matchId ? "match:"+m.matchId:undefined,m.bridgeArchiveId?"bridge:"+m.bridgeArchiveId:undefined],
+    m=>Number(["finished","completed","done","ended"].includes(m.status))*10000+
+      ({exact:300,partial:200,summary_only:100,unknown:0}[m.telemetryQuality]??0)+
+      m.participants.reduce((n,p)=>n+Number(p.points!=null&&p.darts!=null)*2+Number(p.achievements!=null),0)
+  ).sort((a, b) => a.date - b.date);
   const profileIds = new Set<string>();
   for (const match of matches) {
     for (const player of match.participants) if (player.canonicalProfileId) profileIds.add(player.canonicalProfileId);

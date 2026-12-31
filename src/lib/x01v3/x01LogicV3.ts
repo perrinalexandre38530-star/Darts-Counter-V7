@@ -1,3 +1,4 @@
+import { readX01AimedDouble } from '../x01AimedDouble';
 // =======================================================
 // src/lib/x01v3/x01LogicV3.ts
 // Logique de base X01 V3 : score, bust, visits, dartsLeft
@@ -72,6 +73,10 @@ function setScoreForActiveV3(config: X01ConfigV3, state: X01MatchStateV3, newSco
    Type d'entrée depuis le Keypad
 ------------------------------------------------------- */
 export interface X01DartInputV3 {
+  /** Explicit double attempt intent, absent when not recorded. */
+  x01AimedDouble?: number | null;
+  x01DoubleIntent?: boolean;
+  x01FinishIntent?: boolean;
   segment: number | 25; // 1-20, 25 pour bull
   multiplier: 0 | 1 | 2 | 3; // 0=miss, 1=S, 2=D, 3=T
 }
@@ -222,6 +227,8 @@ export function applyDartToCurrentPlayerV3(
     multiplier: input.multiplier,
     score: scoreDartV3(input),
     creditedPoints: creditedX01Dart(config,scoreBefore,input),
+    x01FinishIntent: typeof input.x01FinishIntent === "boolean" ? input.x01FinishIntent : undefined,
+    x01AimedDouble: readX01AimedDouble(input.x01AimedDouble),
     x01DoubleIntent: typeof input.x01DoubleIntent === "boolean" ? input.x01DoubleIntent : undefined,
     source: (input as any).source,
     autoFilled: (input as any).autoFilled,

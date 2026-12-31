@@ -7,6 +7,7 @@ export type X01VerifiedCore = {
   coAtt?:number;coPct?:number;remaining:number;
   singles?:number;doubles?:number;triples?:number;bulls?:number;dbulls?:number;misses?:number;
   byNumber?:Record<string,any>;
+  impactsComplete?:boolean; observedImpacts?:number;
 };
 export type X01TvPlayer = {
   core?: X01VerifiedCore;
@@ -30,7 +31,7 @@ const array = (...values: any[]): any[] => values.find(v=>Array.isArray(v)&&v.le
 const mean = (v: number[]) => v.length ? v.reduce((a,b)=>a+b,0)/v.length : undefined;
 const sum = (v: number[]) => v.reduce((a,b)=>a+b,0);
 const idOf = (p:any) => String(typeof p==='string'?p:p?.id??p?.playerId??p?.profileId??p?.pid??'');
-const scoreOnly = (v:any) => v?.source==='visit_score'||v?.scoreInputMode==='visit_score'||v?.visitScoreInput!=null;
+const scoreOnly = (v:any) => v?.scoreOnly===true||v?.source==='visit_score'||v?.scoreInputMode==='visit_score'||v?.visitScoreInput!=null;
 const synthetic = (d:any) => !!(d?.autoFilled||d?.missingAsMiss||d?.source==='missing_dart_miss');
 
 type Visit = {pressure?:boolean; pid:string; side:string; before:number; after:number; points:number; bust:boolean; finish:boolean; count?:number; exact:boolean; openingEstimated:boolean; prefix?:number[]; thrown?:number; impacts?:{seg:number;mult:number}[]};
@@ -39,11 +40,61 @@ type Leg = {set?:number; within?:number; global?:number; rows:Visit[]};
 // A single source-selection policy for both the cumulative and per-leg views.
 export function readX01RecordedVisits(rec:any):any[]{
   const p=rec?.payload||{};
-  const roots=[p.summary,rec?.summary,p,rec,rec?.resume?.summary,rec?.resume].filter(Boolean);
+  const roots=[p.summary,rec?.summary,p,rec,rec?.resume?.summary,rec?.resume,p.payload?.summary,p.payload].filter(Boolean);
   const legs=array(...roots.flatMap(r=>[r.legDetails,r.legSummaries,r.legs,r.__legStats?.legs]));
   const original = array(...roots.flatMap(r=>[r.visitHistory,r.visitsHistory,r.__legStats?.visits,r.legacy?.visitHistory,r.legacy?.visitsHistory]),
     legs.filter(l=>Array.isArray(l?.visits)&&l.visits.length).flatMap(l=>l.visits.map((v:any)=>({...v,matchLegNo:v.matchLegNo??l.matchLegNo??l.legNo,setNo:v.setNo??l.setNo,legInSet:v.legInSet??l.legInSet}))));
   try { return recoverSharedTeamVisits(rec,original)?.visits ?? original; } catch { return original; }
+}
+
+
+/** Explicit physical impacts only. Numeric coordinates beat legacy labels.
+ * A score total is never decomposed into invented darts. */
+export function parseRecordedX01Impact(d:any):{seg:number;mult:number}|undefined {
+  const seg=integer(d?.segment??d?.v??d?.num??d?.number??d?.target??d?.n);
+  const mult=integer(d?.multiplier??d?.mult??d?.m??d?.multi??d?.coef??d?.factor);
+  if(seg!==undefined&&mult!==undefined){
+    if(seg===0&&mult<=1)return {seg:0,mult:0};
+    if(((seg>=1&&seg<=20&&mult>=1&&mult<=3)||(seg===25&&mult>=1&&mult<=2)))return {seg,mult};
+    return undefined;
+  }
+  const label=String(typeof d==='string'?d:d?.label??d?.segmentLabel??d?.dart??d?.hit??d?.code??d?.text??d?.name??'').toUpperCase().replace(/\s+/g,'');
+  if(['MISS','M','0'].includes(label))return {seg:0,mult:0};
+  if(['BULL','SBULL','OB','1/2BULL','BULL25','S25'].includes(label))return {seg:25,mult:1};
+  if(['DBULL','D-BULL','DOUBLEBULL','IB','BULL50','D25'].includes(label))return {seg:25,mult:2};
+  const match=label.match(/^([SDT])([1-9]|1[0-9]|20)$/);
+  return match?{seg:Number(match[2]),mult:match[1]==='T'?3:match[1]==='D'?2:1}:undefined;
+}
+type ImpactProjection = Pick<X01VerifiedCore,'singles'|'doubles'|'triples'|'bulls'|'dbulls'|'misses'|'byNumber'|'impactsComplete'|'observedImpacts'>;
+const visitDarts=(v:any)=>array(v?.darts,v?.segments,v?.hits,v?.throws,v?.throw);
+const incompleteVisit=(v:any)=>!!(v?.reconstructedRound||v?.source==='estimated');
+const physical=(d:any)=>!synthetic(d)&&!scoreOnly(d)&&d?.source!=='estimated'?parseRecordedX01Impact(d):undefined;
+export function readX01RecordedImpacts(rec:any,raw=readX01RecordedVisits(rec)):Record<string,ImpactProjection>{
+  const roots=[rec,rec?.summary,rec?.payload,rec?.payload?.summary,rec?.resume,rec?.resume?.config,rec?.payload?.config,rec?.config].filter(Boolean);
+  const hasScoreOnly=(visits:any[])=>visits.some(v=>scoreOnly(v)||visitDarts(v).some(scoreOnly));
+  const globalOnly=roots.some(r=>r.isVisitScoreInput===true||r.statsDetailAvailable===false||r.hideSegmentStats===true||['visit_score','score_visit','visit-score'].includes(r.scoreInputMode??r.scoreInputMethod??r.scoreInputDefaultMethod))&&!hasScoreOnly(raw)&&!hasScoreOnly(readX01RecordedVisits(rec));
+  const result:Record<string,ImpactProjection>={};
+  for(const v of raw){
+    const pid=String(v?.playerId??v?.pid??v?.profileId??v?.p??'');
+    if(!pid)continue;
+    const c=result[pid]??(result[pid]={singles:0,doubles:0,triples:0,bulls:0,dbulls:0,misses:0,byNumber:{},impactsComplete:true,observedImpacts:0});
+    const ds=visitDarts(v);
+    const explicit=positive(v.dartsCount??v.dartsThrown??v.nbDarts??v.countDarts);
+    if(incompleteVisit(v)||globalOnly||scoreOnly(v)||ds.some(scoreOnly)||!ds.length||ds.length>3){c.impactsComplete=false;continue;}
+    if(explicit&&explicit!==ds.length)c.impactsComplete=false;
+    for(const [i,d] of ds.entries()){
+      const hit=Array.isArray(v.syntheticDartIndices)&&v.syntheticDartIndices.includes(i)?undefined:physical(d);
+      if(!hit){c.impactsComplete=false;continue;}
+      c.observedImpacts!++;
+      const {seg,mult}=hit;
+      if(seg===0){c.misses!++;c.byNumber!.miss=(c.byNumber!.miss??0)+1;}
+      else if(seg===25){const key=mult===2?'dbull':'bull';if(mult===2)c.dbulls!++;else c.bulls!++;c.byNumber![key]=(c.byNumber![key]??0)+1;}
+      else {const key=mult===3?'triple':mult===2?'double':'inner';if(mult===3)c.triples!++;else if(mult===2)c.doubles!++;else c.singles!++;const slot=c.byNumber![seg]??(c.byNumber![seg]={});slot[key]=(slot[key]??0)+1;}
+    }
+  }
+  // An entirely unobserved player is not a player with zero hits.
+  for(const [id,c] of Object.entries(result))if(!c.observedImpacts)result[id]={impactsComplete:false,observedImpacts:0};
+  return result;
 }
 
 export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[] = [], finishable?: (score:number)=>boolean): X01TvStats {
@@ -70,6 +121,7 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
   const legRows=archivedLegs.filter(l=>Array.isArray(l?.visits)&&l.visits.length);
   // Prefer authoritative visit history. A malformed present source is not repaired with guessed data.
   const raw=readX01RecordedVisits(rec);
+  const recordedImpacts=readX01RecordedImpacts(rec,raw);
   const state=payload.state||rec.resume?.state||rec.state||{};
   // Count of played legs is not the number of sets, nor the final leg index within a set.
   const played=roots.map(r=>r.legsPlayedByPlayer).find(m=>m&&ids.every(id=>positive(m[id]))&&new Set(ids.map(id=>Number(m[id]))).size===1);
@@ -105,12 +157,12 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
     let g=groups.get(key);if(!g){g={set,within,global:global??(single?1:undefined),rows:[]};groups.set(key,g);}
     const darts=array(v.darts,v.segments,v.hits,v.throws);
     const isScoreOnly=unknownScoreOnly||scoreOnly(v)||darts.some(scoreOnly);
-    const hasSynthetic=darts.some(synthetic);
+    const hasSynthetic=darts.some(synthetic)||!!v.syntheticDartIndices?.length;
     const explicit=positive(v.dartsCount??v.dartsThrown??v.nbDarts??v.countDarts);
     const count=explicit??(darts.length>=1&&darts.length<=3?darts.length:undefined);
     const validCount=count!==undefined&&count<=3&&(!explicit||!darts.length||explicit===darts.length);
     // Score-only regular three-dart visits can establish opening totals; a short/bust/finish visit cannot establish exact dart records.
-    const knownImpacts=darts.every(d=>{const seg=integer(d?.segment??d?.v),mult=integer(d?.multiplier??d?.mult??d?.m);return seg!==undefined&&mult!==undefined&&((seg<=20&&mult<=3)||(seg===25&&mult>=1&&mult<=2));});
+    const knownImpacts=darts.every(d=>!!parseRecordedX01Impact(d));
     const exact=!!(validCount&&!isScoreOnly&&!hasSynthetic&&darts.length===count&&knownImpacts&&!darts.some(d=>d?.source==='estimated'));
     const openingEstimated=!exact;
     const openingCount=validCount&&(exact||(!bust&&!finish&&count===3&&isScoreOnly&&!hasSynthetic))?count:undefined;
@@ -118,11 +170,11 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
     let prefix:number[]|undefined;
     if(exact&&darts.length===count){
       const credits=darts.map(d=>integer(d?.creditedPoints));
-      const impacts=darts.map(d=>{const seg=integer(d?.segment??d?.v),mult=integer(d?.multiplier??d?.mult??d?.m);return seg!==undefined&&mult!==undefined&&((seg<=20&&mult<=3)||(seg===25&&mult>=1&&mult<=2))?seg*mult:undefined;});
+      const impacts=darts.map(d=>{const hit=parseRecordedX01Impact(d);return hit?hit.seg*hit.mult:undefined;});
       const chosen=bust?darts.map(()=>0):credits.every(x=>x!==undefined)&&sum(credits as number[])===points?credits:impacts.every(x=>x!==undefined)&&sum(impacts as number[])===points?impacts:undefined;
       if(chosen)prefix=(chosen as number[]).map((_,i)=>sum((chosen as number[]).slice(0,i+1)));
     }
-    const impacts=exact&&darts.length===count?darts.map(d=>({seg:integer(d?.segment??d?.v)!,mult:integer(d?.multiplier??d?.mult??d?.m)!})):undefined;
+    const impacts=exact&&darts.length===count?darts.map(d=>parseRecordedX01Impact(d)!):undefined;
     // In score-only input, three darts are known for normal full visits only
     // if explicitly recorded; generated dart patterns do not prove impacts.
     const thrown=validCount&&(exact||!!explicit||(!isScoreOnly&&hasSynthetic&&!bust&&!finish&&count===3))?count:undefined;
@@ -244,15 +296,7 @@ export function readX01HistoryTvStats(rec:any, playerIds:string[], rawTeams:any[
       const attempts=own.filter(v=>v.finish||finishable(v.before));
       if(attempts.every(v=>v.thrown!==undefined))core.checkoutDartsTotal=sum(attempts.map(v=>v.thrown!));}
     if(!result.teams&&finishedLegs.length===1&&finishedLegs[0]?.winner.pid===pid&&dartTotal!==undefined)core.dartsToFinish=dartTotal;
-    if(own.every(v=>v.impacts!==undefined)){
-      core.singles=0;core.doubles=0;core.triples=0;core.bulls=0;core.dbulls=0;core.misses=0;core.byNumber={};
-      for(const d of own.flatMap(v=>v.impacts!)){
-        if(!d.seg||!d.mult){core.misses++;core.byNumber.miss=(core.byNumber.miss??0)+1;continue;}
-        if(d.seg===25){const k=d.mult===2?'dbull':'bull';if(d.mult===2)core.dbulls++;else core.bulls++;core.byNumber[k]=(core.byNumber[k]??0)+1;continue;}
-        const k=d.mult===3?'triple':d.mult===2?'double':'inner';if(d.mult===3)core.triples++;else if(d.mult===2)core.doubles++;else core.singles++;
-        const slot=core.byNumber[d.seg]??(core.byNumber[d.seg]={});slot[k]=(slot[k]??0)+1;
-      }
-    }
+    if(recordedImpacts[pid])Object.assign(core,recordedImpacts[pid]);
     // Multi-continue archives may contain real throws after the first winner.
     // The first-checkout snapshot is useful but not the full volume in that mode.
     if(legs.length===finishedLegs.length&&legs.every((l,i)=>l.rows.length===finishedLegs[i]?.rows.length))m.core=core;

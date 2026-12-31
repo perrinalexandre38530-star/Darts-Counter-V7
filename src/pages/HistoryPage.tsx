@@ -1,3 +1,6 @@
+import {readArchivedDoubleStats} from "../lib/x01FloatingStats";
+import { x01RecordPlayerColors } from "../lib/x01v3/x01PlayerColors";
+import { readX01RecordFinishPressure } from "../lib/x01FinishPressure";
 import { recoverSharedTeamVisits } from "../lib/x01TeamReplay";
 import {isAxeRecord} from "../engine/axe/axeEngine";
 import { bowlingVariantName } from "../engine/bowling/bowlingEngine";
@@ -246,7 +249,7 @@ function normalizeSavedEntry(v: any): SavedEntry {
 function getId(v: any): string {
   if (!v) return "";
   if (typeof v === "string") return v;
-  return String(v.id || v.playerId || v.profileId || v._id || "");
+  return String(v.id || v.playerId || v.profileId || v._id || v.pid || "");
 }
 function getName(v: any): string {
   if (!v) return "";
@@ -2281,6 +2284,8 @@ function HistoryResultSummary({ e, store, lang }: { e: SavedEntry; store: Store;
     const sides = isTeam ? teams : roster;
     if (sides.length < 2) return <span>{fr ? "Scoreboard non disponible" : "Scoreboard unavailable"}</span>;
     const labels = sides.map((p:any) => getName(p) || historyScoreName(e,p));
+    const palette=x01RecordPlayerColors(e,roster.map(p=>getId(p)));
+    const sideColor=(p:any)=>isTeam?p.color:palette[getId(p)];
     const avatar = (p:any, i:number) => (isTeam ? historyTeamLogo(p) || getAvatarUrl(store, p) : null) || makeAvatarPlaceholderDataUrl(labels[i], getId(p));
     const medallion = (p:any) => <ProfileAvatar profile={historyMedallionProfile(e, p, store, quickPartyProfileLinks(e))} size={24} noFrame showStars={false} loading="eager" />;
     const sets = sides.map(p=>historyWinCount(e,p,"sets",isTeam));
@@ -2295,7 +2300,7 @@ function HistoryResultSummary({ e, store, lang }: { e: SavedEntry; store: Store;
       return Array.from({length:last},(_,i)=>last-i).map(setNo=>rows.get(setNo) ?? {setNo,legs:sides.map(()=>"—" as const)});
     })() : undefined;
     return <div style={{display:"grid",gap:6,justifyItems:"center",padding:"8px 0"}}>
-      {sides.length===2 ? <><div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:12,width:"100%",fontWeight:900}}><span>{labels[0]}</span><DuelHeaderCompact leftAvatarUrl={avatar(sides[0],0)} rightAvatarUrl={avatar(sides[1],1)} leftAvatar={!isTeam ? medallion(sides[0]) : undefined} rightAvatar={!isTeam ? medallion(sides[1]) : undefined} leftSets={sets[0]} rightSets={sets[1]} leftLegs={legs[0]} rightLegs={legs[1]} setLegRows={setLegRows} /><span>{labels[1]}</span></div></> :
+      {sides.length===2 ? <><div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:12,width:"100%",fontWeight:900}}><span style={{color:sideColor(sides[0])}}>{labels[0]}</span><DuelHeaderCompact leftAvatarUrl={avatar(sides[0],0)} rightAvatarUrl={avatar(sides[1],1)} leftAvatar={!isTeam ? medallion(sides[0]) : undefined} rightAvatar={!isTeam ? medallion(sides[1]) : undefined} leftSets={sets[0]} rightSets={sets[1]} leftLegs={legs[0]} rightLegs={legs[1]} setLegRows={setLegRows} /><span style={{color:sideColor(sides[1])}}>{labels[1]}</span></div></> :
         <><TeamsHeaderCompact teams={sides.map((p:any,i:number)=>({...p,id:String(p.id),players:[{avatar:avatar(p,i),name:labels[i]}]}))} teamSetsWon={Object.fromEntries(sides.map((p:any,i:number)=>[String(p.id),sets[i]??"—" as const]))} teamLegsWon={Object.fromEntries(sides.map((p:any,i:number)=>[String(p.id),legs[i]??"—" as const]))} setLegRows={setLegRows}/><span>{labels.join(" · ")}</span></>}
       {([...sets,...legs].includes("—") || setLegRows?.some(row=>row.legs.includes("—"))) && <span style={{fontSize:10,opacity:.8}}>{fr ? "— : résultat non enregistré" : "— : result not recorded"}</span>}
     </div>;
@@ -4851,6 +4856,19 @@ ${backup.matchCount} partie(s) réunie(s) dans un seul fichier JSON.${locationLi
     try {
       const full = await hydrateSavedEntry(entry);
       const hydrated = buildHistoryVisualReport(full);
+      if (hydrated.matchType==="x01") {
+        try {
+          const {recoverX01ProReports}=await import("../lib/x01ProArchiveRecovery");
+          const pro=recoverX01ProReports(full,true).report?.report;
+          if(pro?.charts?.length) {
+            const players=pro.players.map(p=>{
+              const old=hydrated.players.find(a=>a.participantId===p.participantId);
+              return {...p,color:old?.color||p.color,avatarUrl:old?.avatarUrl||p.avatarUrl};
+            });
+            return {...pro,players,tickerSrc:hydrated.tickerSrc,appLogoSrc:hydrated.appLogoSrc,participantColors:hydrated.participantColors};
+          }
+        } catch(error) {console.warn("[history-report] PRO replay unavailable",error);}
+      }
       if (hydrated.players.length) return hydrated;
     } catch (error) {
       console.warn("[history-report] hydration History V4 impossible", error);
@@ -6067,7 +6085,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
     });
   }
 
-  async function goStats(e: SavedEntry) {
+  async function goStats(e: SavedEntry, section?: "decisive") {
     if(isAxeRecord(e)){go("axe_local_play",{precisionSport:"axethrowing",matchId:String(e.resumeId||matchLink(e)||e.id)});return;}
     if(isTenpinRecord(e)){go("bowling_tenpin_detail",{precisionSport:"bowling",matchId:String(e.resumeId||matchLink(e)||e.id)});return;}
     // PATCH hydrate history full record
@@ -6075,7 +6093,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
       const wantedId = String((e as any)?.id || (e as any)?.matchId || (e as any)?.resumeId || "");
       const wantedResume = String((e as any)?.resumeId || matchLink(e) || wantedId || "");
       const loaded = (wantedId && (await (History as any)?.get?.(wantedId))) || (wantedResume && wantedResume !== wantedId && (await (History as any)?.get?.(wantedResume))) || null;
-      if (loaded && typeof loaded === "object") {
+      if (loaded && typeof loaded === "object" && !(statusOf(e) === "finished" && statusOf(loaded) !== "finished")) {
         const ePayloadRaw = (e as any).payload;
         const loadedPayloadRaw = (loaded as any).payload;
         const ePayload = ePayloadRaw && typeof ePayloadRaw === "object" && !Array.isArray(ePayloadRaw) ? ePayloadRaw : {};
@@ -6087,7 +6105,9 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
 
         // CRITIQUE HISTORIQUE X01 : le header/list peut être léger et contenir
         // des compteurs à 0. Le payload détaillé doit gagner sur le header.
-        const summary = { ...headerSummary, ...loadedSummary, ...payloadSummary };
+        const pressure = readX01RecordFinishPressure({payload:loadedPayload,summary:loadedSummary,decoded:(loaded as any).decoded,compact:(loaded as any).compact,proFinishPressureV1:readX01RecordFinishPressure(e)});
+        const aimed=readArchivedDoubleStats(payloadSummary?.proDoubleStatsV1??loadedSummary?.proDoubleStatsV1??(loaded as any).decoded?.summary?.proDoubleStatsV1??(loaded as any).compact?.d?.xd??headerSummary?.proDoubleStatsV1);
+        const summary = { ...headerSummary, ...loadedSummary, ...payloadSummary, ...(pressure?{proFinishPressureV1:pressure}:{}), ...(aimed?{proDoubleStatsV1:aimed}:{}) };
         const players = Array.isArray((payload as any).players) && (payload as any).players.length ? (payload as any).players : Array.isArray((loaded as any).players) && (loaded as any).players.length ? (loaded as any).players : (e as any).players;
 
         // FIX HISTORIQUE X01 : on remonte explicitement les volées complètes au
@@ -6409,7 +6429,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
     }
 
     // ✅ FALLBACK X01
-    go("x01_end", { rec: e, resumeId, from: "history" });
+    go("x01_end", { rec: e, resumeId, from: "history", section });
   }
 
 
@@ -6894,7 +6914,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
 
                 <div style={{ marginTop: 8, fontSize: 11.5, lineHeight: 1.4, color: "rgba(255,255,255,0.9)", fontWeight: 800, whiteSpace: "normal", overflowWrap: "anywhere" }}>
                   <HistoryResultSummary e={e} store={store} lang={lang} />
-                  {!inProg&&canShowVisits&&<X01MatchAchievementPanel map={readX01Achievements(e)?.byPlayer} players={getAllEntryPlayers(e).map((p:any)=>({id:String(p.id??p.playerId??p.pid??""),name:p.name}))}/>}
+                  {!inProg&&canShowVisits&&<X01MatchAchievementPanel compact map={readX01Achievements(e)?.byPlayer} players={getAllEntryPlayers(e).map((p:any,_,roster)=>{const id=getId(p);return {id,name:getName(p),matchColor:x01RecordPlayerColors(e,roster.map(getId))[id],medallionProfile:historyMedallionProfile(e,p,store,quickPartyProfileLinks(e))};})}/>}
                 </div>
 
                 <div style={{ ...S.rowBetween, marginTop: 10, gap: 8, alignItems: "center" }}>
@@ -6957,6 +6977,7 @@ ${count} partie(s) seront supprimée(s). Cette action nettoie les parties jouée
                     <button type="button" onClick={() => void handleShare(e)}><Icon.Share /><span>{lang === "fr" ? "Partager" : "Share"}</span></button>
                     <button type="button" className="mss-history-delete-action" onClick={() => void handleDelete(row)}><Icon.Trash /><span>{lang === "fr" ? "Supprimer" : "Delete"}</span></button>
                   </div>
+
                   <button type="button" className="mss-history-more-action" aria-expanded={expandedHistoryTools} onClick={() => setExpandedHistoryTools(v => !v)}>{lang === "fr" ? "Autres actions" : "More actions"} {expandedHistoryTools ? "⌃" : "⌄"}</button>
                   {expandedHistoryTools ? <>
                   <div style={{ display: "grid", gridTemplateColumns: `repeat(${(canPreview ? 3 : 2) - (bowlingOnly ? 1 : 0)}, minmax(0,1fr))`, gap: 7, width: "100%", minWidth: 0 }}>
@@ -7247,7 +7268,7 @@ type HistoryVisitRow = {
   visitScoreInput?: number | string;
 };
 
-type HistoryPlayerLite = { id: string; name: string; avatarDataUrl?: string | null };
+type HistoryPlayerLite = { id: string; name: string; matchColor?:string; avatarDataUrl?: string | null };
 
 function isVisitScoreHistoryRecord(e: any): boolean {
   const roots = [
@@ -7287,10 +7308,11 @@ function buildHistoryPlayersById(e: any, store: any): Record<string, HistoryPlay
     ? e.payload.players
     : Array.isArray(e?.summary?.players) ? e.summary.players : [];
   const out: Record<string, HistoryPlayerLite> = {};
+  const colors=x01RecordPlayerColors(e,arr.map(getId).filter(Boolean));
   arr.forEach((p: any) => {
-    const id = String(p?.id || p?.playerId || p?.pid || "").trim();
+    const id = getId(p).trim();
     if (!id) return;
-    out[id] = { id, name: getName(p) || p?.name || "—", avatarDataUrl: getAvatarUrl(store, p) || p?.avatarDataUrl || p?.avatarUrl || null };
+    out[id] = { id, matchColor:colors[id], name: getName(p) || p?.name || "—", avatarDataUrl: getAvatarUrl(store, p) || p?.avatarDataUrl || p?.avatarUrl || null };
   });
   return out;
 }
@@ -7449,7 +7471,7 @@ function HistoryX01VisitsBlock({ visits, playersById, hideDartDetails = false }:
               <div style={{ color: "var(--dc-accent, #ffcf57)", fontSize: 11, fontWeight: 900 }}>#{v.idx}</div>
               <div style={{ minWidth: 0 }}>
                 <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 5 }}>
-                  <span style={{ fontWeight: 900, color: "rgba(255,255,255,.92)", fontSize: 11 }}>{p?.name || "—"}</span>
+                  <span style={{ fontWeight: 900, color: p?.matchColor||"rgba(255,255,255,.92)", fontSize: 11 }}>{p?.name || "—"}</span>
                   {isFinish && !isBust ? <span style={historyVisitTag("finish")}>FINISH</span> : null}
                   {isBust ? <span style={historyVisitTag("bust")}>BUST</span> : null}
                 </div>
@@ -7468,7 +7490,7 @@ function HistoryX01VisitsBlock({ visits, playersById, hideDartDetails = false }:
               <div style={{ display: "flex", alignItems: "center", gap: 5, justifyContent: "flex-end", minWidth: 86 }}>
                 <span style={historyScoreBadge}>{v.scoreBefore}</span>
                 <span style={{ color: "rgba(255,255,255,.48)", fontWeight: 900 }}>→</span>
-                <span style={{ ...historyScoreBadge, color: "#7fe2a9", borderColor: "rgba(127,226,169,.28)" }}>{v.scoreAfter}</span>
+                <span style={{ ...historyScoreBadge, color: p?.matchColor||"#7fe2a9", borderColor: p?.matchColor||"rgba(127,226,169,.28)" }}>{v.scoreAfter}</span>
               </div>
             </div>
           );

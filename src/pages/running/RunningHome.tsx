@@ -234,6 +234,8 @@ export default function RunningHome({ store, go }: Props) {
         const rows: ArcadeTickerItem[] = [
             {
                 id: "running-performance",
+                metricNote: `${copy.streak}: ${stats.activeWeekStreak} ${copy.weeks}`,
+                metrics: [{label:copy.weekGoal,value:`${weekKm} km`},{label:copy.sessions,value:stats.weekSessions},{label:"XP",value:`${levelXp}/1000`}],
                 title: `${sportName} Performance`,
                 text: `${weekKm} km · ${stats.weekSessions} ${copy.sessions.toLowerCase()} · ${levelXp}/1000 XP`,
                 detail: `${copy.streak}: ${stats.activeWeekStreak} ${copy.weeks}`,
@@ -250,6 +252,8 @@ export default function RunningHome({ store, go }: Props) {
             },
             {
                 id: "running-week-goal",
+                keepMetricDetail: true,
+                metrics: [{label:"km",value:`${weekKm} / ${weeklyGoalKm}`},{label:copy.weekGoal,value:`${goalProgress}%`}],
                 title: copy.weekGoal,
                 text: `${weekKm} / ${weeklyGoalKm} km · ${goalProgress}% ${pickLegacyLocalizedText(lang, "de l'objectif", "of target", "del objetivo")}`,
                 detail: goalProgress >= 100
@@ -260,6 +264,15 @@ export default function RunningHome({ store, go }: Props) {
             },
             {
                 id: "running-records",
+                metrics: speedPrimary ? [
+                    {label:pickLegacyLocalizedText(lang,"Vitesse moyenne max","Best average speed","Mejor velocidad media"),value:bestAverageSpeedKmh > 0 ? `${bestAverageSpeedKmh.toFixed(1)} km/h` : "—"},
+                    {label:copy.longest,value:formatDistance(stats.longestM)},
+                ] : [
+                    {label:"1K",value:stats.best1k ? formatDuration(stats.best1k.elapsedMs) : "—"},
+                    {label:"5K",value:stats.best5k ? formatDuration(stats.best5k.elapsedMs) : "—"},
+                    {label:"10K",value:stats.best10k ? formatDuration(stats.best10k.elapsedMs) : "—"},
+                ],
+                keepMetricDetail: true,
                 title: copy.records,
                 text: speedPrimary
                     ? `${pickLegacyLocalizedText(lang, "Vitesse moyenne max", "Best average speed", "Mejor velocidad media")}: ${bestAverageSpeedKmh > 0 ? `${bestAverageSpeedKmh.toFixed(1)} km/h` : "—"} · ${copy.longest}: ${formatDistance(stats.longestM)}`
@@ -270,6 +283,8 @@ export default function RunningHome({ store, go }: Props) {
             },
             {
                 id: "running-streak",
+                keepMetricDetail: true,
+                metrics: [{label:copy.weeks,value:stats.activeWeekStreak},{label:copy.days,value:stats.activeDayStreak}],
                 title: pickLegacyLocalizedText(lang, "RÉGULARITÉ", "CONSISTENCY", "REGULARIDAD"),
                 text: `${stats.activeWeekStreak} ${copy.weeks} · ${stats.activeDayStreak} ${copy.days} ${pickLegacyLocalizedText(lang, "de série active", "active streak", "de racha activa")}`,
                 detail: pickLegacyLocalizedText(lang, "La régularité compte davantage qu'une seule grosse séance.", "Consistency matters more than one huge workout.", "La regularidad importa más que una sola sesión enorme."),
@@ -278,6 +293,8 @@ export default function RunningHome({ store, go }: Props) {
             },
             {
                 id: "running-recovery",
+                keepMetricDetail: true,
+                metrics: [{label:copy.freshness,value:`${trainingStatus.freshnessScore}%`},{label:copy.load7,value:trainingStatus.acuteLoad7},{label:"Ratio",value:loadRatio}],
                 title: copy.trainingStatus,
                 text: `${copy.freshness}: ${trainingStatus.freshnessScore}% · ${copy.load7}: ${trainingStatus.acuteLoad7} · ratio ${loadRatio}`,
                 detail: trainingStatus.loadLabel === "high"
@@ -290,6 +307,8 @@ export default function RunningHome({ store, go }: Props) {
             },
             {
                 id: "running-plan",
+                keepMetricDetail: true,
+                metrics: activePlan ? [{label:pickLegacyLocalizedText(lang,"Semaine","Week","Semana"),value:`${currentPlanWeek}/${planDurationWeeks(activePlan)}`},{label:copy.program,value:`${planCompletion}%`}] : [],
                 title: copy.program,
                 text: activePlan
                     ? `${pickLegacyLocalizedText(lang, "Semaine", "Week", "Semana")} ${currentPlanWeek}/${planDurationWeeks(activePlan)} · ${planCompletion}% ${pickLegacyLocalizedText(lang, "terminé", "complete", "completado")}`
@@ -475,19 +494,19 @@ export default function RunningHome({ store, go }: Props) {
                 <div className="mss-home-footer-shell" style={{ flex: 1, minWidth: 0, borderRadius: 18, overflow: "hidden", position: "relative", minHeight: 112, backgroundColor: "#05060C", backgroundImage: currentTicker.backgroundImage ? `url("${currentTicker.backgroundImage}")` : undefined, backgroundSize: "cover", backgroundPosition: "center" }}>
                   <div aria-hidden style={{ position: "absolute", inset: 0, background: "linear-gradient(130deg, rgba(0,0,0,0.85), rgba(0,0,0,0.45))", pointerEvents: "none" }} />
                   <div className="mss-home-footer-body" style={{ position: "relative", padding: "9px 10px 10px", display: "flex", flexDirection: "column", gap: 7 }}>
-                    <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: 0.8, textTransform: "uppercase", color: currentTicker.accentColor || accent }}>{currentTicker.title}</div>
-                    <div style={{ fontSize: 11, lineHeight: 1.35, color: (theme as any).textSoft ?? "rgba(255,255,255,0.9)" }}>{currentTicker.text}</div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 6 }}>
+                    <div className="mss-p15-title" style={{ fontSize: 10, fontWeight: 800, letterSpacing: 0.8, textTransform: "uppercase", color: currentTicker.accentColor || accent }}>{currentTicker.title}</div>
+                    <div className="mss-p15-copy" style={{ fontSize: 11, lineHeight: 1.35, color: (theme as any).textSoft ?? "rgba(255,255,255,0.9)" }}>{currentTicker.text}</div>
+                    <div className="mss-p15-kpi-grid" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 6 }}>
                       <PulseKpi label={copy.weekGoal} value={weekLabel} accent={accent} />
                       <PulseKpi label={copy.streak} value={`${stats.activeWeekStreak} ${copy.weeks}`} accent={accent} />
                     </div>
                     <HomeInfoAction id={currentTicker.id} image={currentTicker.backgroundImage}/>
                   </div>
                 </div>
-                <div style={{ flex: 1, minWidth: 0, borderRadius: 18, overflow: "hidden", position: "relative", minHeight: 112, background: "linear-gradient(160deg, rgba(12,18,30,0.98), rgba(4,7,15,0.98))", border: `1px solid ${accent}1f` }}>
-                  <div style={{ position: "relative", padding: "9px 10px 10px", display: "flex", flexDirection: "column", gap: 7, height: "100%" }}>
-                    <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: 0.8, textTransform: "uppercase", color: accent }}>{pickLegacyLocalizedText(lang, "ACCÈS RAPIDES", "QUICK ACCESS", "ACCESOS RÁPIDOS")}</div>
-                    <div style={{ fontSize: 11, lineHeight: 1.35, color: textSoft }}>{mainActionSub}</div>
+                <div className="mss-home-footer-shell" style={{ flex: 1, minWidth: 0, borderRadius: 18, overflow: "hidden", position: "relative", minHeight: 112, background: "linear-gradient(160deg, rgba(12,18,30,0.98), rgba(4,7,15,0.98))", border: `1px solid ${accent}1f` }}>
+                  <div className="mss-home-footer-body" style={{ position: "relative", padding: "9px 10px 10px", display: "flex", flexDirection: "column", gap: 7, height: "100%" }}>
+                    <div className="mss-p15-title" style={{ fontSize: 10, fontWeight: 800, letterSpacing: 0.8, textTransform: "uppercase", color: accent }}>{pickLegacyLocalizedText(lang, "ACCÈS RAPIDES", "QUICK ACCESS", "ACCESOS RÁPIDOS")}</div>
+                    <div className="mss-p15-copy" style={{ fontSize: 11, lineHeight: 1.35, color: textSoft }}>{mainActionSub}</div>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 6, marginTop: "auto" }}>
                       <button className="btn" onClick={mainAction} style={{ minHeight: 34, fontSize: 7.6, color: accent, borderColor: `${accent}45` }}>{mainActionTitle}</button>
                       <button className="btn" onClick={() => go("games", { runningActivitySport: activitySport, runningOpenRoutes: true })} style={{ minHeight: 34, fontSize: 7.6 }}>{pickLegacyLocalizedText(lang, "PARCOURS", "ROUTES", "RUTAS")}</button>
@@ -548,5 +567,5 @@ function RecentRun({ activity, accent, textSoft, lang, onClick }: {
 }
 
 function PerformanceRing({ value, accent, label }: { value: number; accent: string; label: string }) { return <div style={{ width: 88, height: 88, borderRadius: 999, display: "grid", placeItems: "center", background: `conic-gradient(${accent} ${Math.max(0, Math.min(100, value))}%,rgba(255,255,255,.07) 0)`, boxShadow: `0 0 25px ${accent}20` }}><div style={{ width: 70, height: 70, borderRadius: 999, display: "grid", placeItems: "center", alignContent: "center", background: "rgba(5,7,12,.96)", border: "1px solid rgba(255,255,255,.07)", textAlign: "center" }}><b style={{ color: accent, fontSize: 21, lineHeight: 1 }}>{value}</b><span style={{ marginTop: 3, fontSize: 7, opacity: .55, fontWeight: 1000 }}>{label}</span></div></div>; }
-function PulseKpi({ label, value, accent }: { label: string; value: string; accent: string }) { return <div style={{ minWidth: 0, padding: "8px 7px", borderRadius: 11, background: "rgba(255,255,255,.025)", border: "1px solid rgba(255,255,255,.06)" }}><div style={{ fontSize: 7, opacity: .52, fontWeight: 1000, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</div><div style={{ marginTop: 3, fontSize: 12.5, fontWeight: 1000, color: accent, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div></div>; }
+function PulseKpi({ label, value, accent }: { label: string; value: string; accent: string }) { return <div className="mss-p15-kpi" style={{ minWidth: 0, padding: "8px 7px", borderRadius: 11, background: "rgba(255,255,255,.025)", border: "1px solid rgba(255,255,255,.06)" }}><div style={{ fontSize: 7, opacity: .52, fontWeight: 1000, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</div><div style={{ marginTop: 3, fontSize: 12.5, fontWeight: 1000, color: accent, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div></div>; }
 const goalBtn: React.CSSProperties = { width: 30, minWidth: 30, minHeight: 30, padding: 0, borderRadius: 9, fontWeight: 1000 };

@@ -7,7 +7,7 @@ import {
   subscribeMonetizationPrefs,
   subscribeVerifiedEntitlements,
 } from "./prefs";
-import { STORE_PACKS } from "./catalog";
+import { housePromoPacks, useHousePromoIndex } from "./housePromoRotation";
 import type { AdPlacement, MonetizationPrefs } from "./types";
 import { removeNativeBanner } from "./nativeAdMob";
 import { isCapacitorNativeRuntime } from "../lib/nativePlatform";
@@ -64,7 +64,7 @@ const PLACEMENT_FR: Record<AdPlacement, string> = {
 function InlineCard({ placement, prefs, packIndex, compact = false }: InlineCardProps) {
   const { lang } = useLang();
   const { sport } = useSport();
-  const packs = sport === "bowling" ? STORE_PACKS.filter(item => item.category !== "dartsets" && item.category !== "bundle" && item.category !== "bots") : STORE_PACKS;
+  const packs = housePromoPacks(sport);
   const pack = packs[packIndex % Math.max(1, packs.length)];
   const isPreview = prefs.testMode;
   const M = React.useCallback((fr: string) => monetizationUiText(lang, fr), [lang]);
@@ -415,7 +415,7 @@ export function InlineAdBanner({
   style,
 }: InlineAdBannerProps) {
   const [prefs, setPrefs] = React.useState<MonetizationPrefs>(() => loadMonetizationPrefs());
-  const [packIndex, setPackIndex] = React.useState(0);
+  const { sport } = useSport();
   const [adFreeActive, setAdFreeActive] = React.useState(() => getVerifiedAdFreeState().active);
 
   React.useEffect(() => subscribeMonetizationPrefs(setPrefs), []);
@@ -427,16 +427,8 @@ export function InlineAdBanner({
     void removeNativeBanner();
   }, [placement]);
 
-  React.useEffect(() => {
-    if (!prefs.houseAdsEnabled || STORE_PACKS.length <= 1) return;
-    const id = window.setInterval(
-      () => setPackIndex((v) => (v + 1) % STORE_PACKS.length),
-      12000
-    );
-    return () => window.clearInterval(id);
-  }, [prefs.houseAdsEnabled]);
-
   const eligible = canRequestBannerAds(prefs) && !adFreeActive;
+  const packIndex = useHousePromoIndex(eligible && (prefs.houseAdsEnabled || prefs.testMode), housePromoPacks(sport).length);
   if (!eligible) return null;
 
   const stableSlotKey = slotKey || `menu-${placement}`;

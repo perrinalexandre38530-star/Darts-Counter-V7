@@ -257,7 +257,9 @@ export interface X01VisitStateV3 {
    Un lancer de fléchette (état moteur)
 ----------------------------------------------- */
 export interface X01DartV3 {
+  x01AimedDouble?: number | null;
   x01DoubleIntent?: boolean;
+  x01FinishIntent?: boolean;
   creditedPoints?: number;
   source?: string;
   autoFilled?: boolean;
@@ -273,8 +275,10 @@ export interface X01DartV3 {
    (on laisse large pour compatibilité)
 ----------------------------------------------- */
 export interface X01DartInputV3 {
-  /** Optional confirmed intent for a finishing double; absent means unknown. */
+  /** Actual double sector (1–20 or 25); null explicitly none; absent unknown. */
+  x01AimedDouble?: number | null;
   x01DoubleIntent?: boolean;
+  x01FinishIntent?: boolean;
   segment?: number | 25;
   multiplier?: 0 | 1 | 2 | 3;
   score?: number;

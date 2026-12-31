@@ -103,7 +103,7 @@ function lookupControl(action: ViewerUiAction): HTMLElement | null {
   if (c.name) {
     const byName = elements.filter((el) =>
       (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) && el.name === c.name);
-    if (byName.length) return byName[Math.min(c.occurrence, byName.length - 1)];
+    if (byName.length) return byName[Math.min(c.occurrence, byName.length - 1)] ?? null;
   }
   const candidates = c.label !== undefined ? elements.filter((el) => label(el) === c.label) : elements;
   return candidates[c.occurrence] || null;

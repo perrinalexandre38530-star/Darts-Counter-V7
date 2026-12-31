@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { uniqueX01Rows,x01ArchiveKeys,x01ArchiveQuality } from "./x01StatsDedup";
 import { recoverSharedTeamVisits } from "./x01TeamReplay";
 import { readX01HistoryTvStats } from "./x01HistoryTvStats";
 import { isX01Finishable } from "./x01FloatingStats";
@@ -671,19 +672,10 @@ export async function loadAllHistoryRecords(): Promise<any[]> {
   __allHistoryRecordsPromise = (async () => {
   // SOURCE UNIQUE DE VÉRITÉ STATS : uniquement History. La modification ci-dessous
   // change seulement l'ordonnancement des lectures IndexedDB, jamais les données.
-  const byId = new Map<string, any>();
+  const loaded: any[] = [];
   const push = (rec: any, idx = 0) => {
     if (!rec || typeof rec !== "object") return;
-    const id = String(
-      rec?.matchId ??
-        rec?.id ??
-        rec?.payload?.matchId ??
-        rec?.payload?.id ??
-        deepFirst(rec, ["matchId", "id"]) ??
-        `rec-${idx}`
-    ).trim();
-    if (!id) return;
-    byId.set(id, { ...(byId.get(id) || {}), ...rec });
+    loaded.push(rec);
   };
 
   try {
@@ -709,7 +701,7 @@ export async function loadAllHistoryRecords(): Promise<any[]> {
     }
   } catch {}
 
-  const result = Array.from(byId.values());
+  const result = uniqueX01Rows(loaded,x01ArchiveKeys,x01ArchiveQuality);
   __allHistoryRecordsCache = { at: Date.now(), rows: result };
   return result;
   })();
@@ -723,7 +715,7 @@ export function buildX01SamplesForProfileFromRecords(
   opts?: { scope?: X01Scope | "all" } & X01StatsContextFilter
 ): X01PlayerSample[] {
   const out: X01PlayerSample[] = [];
-  for (const rec of records || []) {
+  for (const rec of uniqueX01Rows(records||[],x01ArchiveKeys,x01ArchiveQuality)) {
     const recIsOnline = isOnlineRecord(rec);
     if (recIsOnline && isOnlineStatsExcluded(rec)) continue;
     if (!isX01Record(rec) && !isTrainingRecord(rec)) continue;
@@ -769,13 +761,7 @@ export async function loadAllOnlineX01Samples(profiles: any[] = []): Promise<X01
       if (smp && smp.scope === "online") out.push(smp);
     }
   }
-  const seen = new Set<string>();
-  return out.filter((s) => {
-    const k = `${s.matchId}|${s.playerId}|${s.createdAt}`;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  }).sort((a, b) => a.createdAt - b.createdAt);
+  return uniqueX01Rows(out,s=>[s.matchId&&s.playerId?`${s.matchId}|${s.playerId}`:undefined],s=>Number(s.darts>0)*2+Number(s.totalScore>0)).sort((a,b)=>a.createdAt-b.createdAt);
 }
 
 export async function buildOnlineX01Leaderboard(profiles: any[] = []): Promise<any[]> {

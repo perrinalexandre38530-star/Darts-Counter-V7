@@ -21,7 +21,7 @@ export default function X01PagedContent({pages,fr,labels,adaptive=false,onCapaci
       const row=m.querySelector('.xfs-end-duel-row, .xfs-table tbody tr');
       const head=m.querySelector('.xfs-end-duel-head, .xfs-table thead');
       if(row&&head)onCapacity?.(Math.max(1,available-44),row.getBoundingClientRect().height,head.getBoundingClientRect().height);
-      const pack=(limit:number)=>{const result:number[][]=[];let used=0;heights.forEach((h,i)=>{if(!result.length||used+h+6>limit){result.push([]);used=0;}result[result.length-1].push(i);used+=h+6;});return result;};
+      const pack=(limit:number)=>{const result:number[][]=[];let used=0;heights.forEach((h,i)=>{if(!result.length||used+h+6>limit){result.push([]);used=0;}result[result.length-1]?.push(i);used+=h+6;});return result;};
       // Reserve navigation only when the full content cannot fit.
       const full=pack(available);
       const next=full.length<=1?full:pack(Math.max(1,available-44));
@@ -36,6 +36,8 @@ export default function X01PagedContent({pages,fr,labels,adaptive=false,onCapaci
   const valid=adaptive&&groups.flat().length===pages.length;
   const visible=valid?groups.map(group=><div className="xfs-adaptive-group">{group.map(i=><div className="xfs-adaptive-block" key={i}>{pages[i]}</div>)}</div>):pages;
   const last=Math.max(0,visible.length-1),index=Math.min(page,last);
+  const labelIndex=valid?groups[index]?.[0]:index;
+  const pageLabel=labelIndex===undefined?undefined:labels?.[labelIndex];
   const touch=React.useRef<{x:number;y:number}|null>(null);
   const go=(delta:number)=>setPage(Math.max(0,Math.min(last,index+delta)));
   return <section className="xfs-paged">
@@ -45,7 +47,7 @@ export default function X01PagedContent({pages,fr,labels,adaptive=false,onCapaci
     </div>
     {visible.length>1&&<nav className="xfs-page-nav" aria-label={fr?"Pages":"Pages"}>
       <button type="button" disabled={index===0} onClick={()=>go(-1)} aria-label={fr?"Page précédente":"Previous page"}>‹</button>
-      <span aria-live="polite">{labels?.[valid?groups[index]?.[0]:index]&&<strong>{labels[valid?groups[index]?.[0]:index]} · </strong>}{index+1} / {visible.length}</span>
+      <span aria-live="polite">{pageLabel&&<strong>{pageLabel} · </strong>}{index+1} / {visible.length}</span>
       <button type="button" disabled={index===last} onClick={()=>go(1)} aria-label={fr?"Page suivante":"Next page"}>›</button>
     </nav>}
   </section>;

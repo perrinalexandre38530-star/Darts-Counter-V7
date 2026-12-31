@@ -283,7 +283,7 @@ export default function StorageVaultPage({ go }: Props) {
       <div className="sv-filters">
         {[
           ["all", "Tout"], ["matches", "Parties"], ["profiles", "Profils"], ["stats", "Stats"], ["localStorage", "LocalStorage"], ["indexedDB", "IndexedDB"],
-        ].map(([id, label]) => (
+        ].map(([id, label]) => id === undefined ? null : (
           <button key={id} className={filter === id ? "on" : ""} onClick={() => setFilter(id)}>{label}</button>
         ))}
       </div>

@@ -184,6 +184,8 @@ export default function FitPerfHome({ store, go }: Props) {
     return [
       {
         id: "fit-score",
+        metrics: summary.sessions ? [{label:"FIT SCORE",value:`${summary.score}/99`},{label:t("Séances","Workouts","Sesiones"),value:summary.sessions},{label:"Records",value:summary.records}] : [],
+        metricNote: summary.sessions ? `${t("Volume","Volume","Volumen")} : ${formatVolume(summary.volumeKg)}` : undefined,
         title: "FIT SCORE",
         text: summary.sessions
           ? t(
@@ -205,6 +207,7 @@ export default function FitPerfHome({ store, go }: Props) {
       },
       {
         id: "fit-week",
+        metrics: [{label:t("Séances","Workouts","Sesiones"),value:`${summary.weekSessions}/${weeklyGoal}`},{label:t("Volume","Volume","Volumen"),value:formatVolume(summary.weekVolumeKg)},{label:t("Séries","Sets","Series"),value:weekSets}],
         title: t("CETTE SEMAINE", "THIS WEEK", "ESTA SEMANA"),
         text: t(
           `${summary.weekSessions}/${weeklyGoal} séances réalisées · ${formatVolume(summary.weekVolumeKg)} de volume.`,
@@ -220,6 +223,7 @@ export default function FitPerfHome({ store, go }: Props) {
       },
       {
         id: "fit-records",
+        metrics: records.length ? [{label:"Records",value:records.length},{label:"1RM",value:formatKg(summary.bestOneRm)}] : [],
         title: t("RECORDS", "RECORDS", "RÉCORDS"),
         text: records.length
           ? t(

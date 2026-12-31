@@ -285,3 +285,10 @@
 .mssP9LegacyCatalogue .mssNav nav>a:not(:nth-child(-n+3)){display:none}
 .mssP9LegacyCatalogue .mssFooterLinks>a[href^="#"]:not([href="#top"]){display:none}
 .mssLanding img:not([src]),.mssLanding img[src=""]{visibility:hidden}
+
+/* P10: discipline-linked original catalogues and original public sections. */
+.mssP9LegacyCatalogue[data-catalog-sport="darts"]>#tossit-modes,.mssP9LegacyCatalogue[data-catalog-sport="tossit"]>#darts-modes{display:none}
+.mssLanding[data-public-section]>section{display:none}
+.mssLanding[data-public-section="languages"]>#languages,.mssLanding[data-public-section="preview"]>#preview,.mssLanding[data-public-section="centre-entrainement"]>#centre-entrainement,.mssLanding[data-public-section="stats"]>#stats,.mssLanding[data-public-section="organisations"]>#organisations,.mssLanding[data-public-section="online"]>#online,.mssLanding[data-public-section="awena"]>#awena,.mssLanding[data-public-section="community"]>#community{display:grid;min-height: min(60vh,650px)}
+.mssLanding[data-public-section] .mssNav nav>a:not(:nth-child(-n+2)),.mssLanding[data-public-section] .mssFooterLinks>a[href^="#"]{display:none}
+.mssP9LegacyCatalogue .mssNav nav>a{display:inline-flex}

@@ -1,3 +1,4 @@
+import { readX01AimedDouble } from './x01AimedDouble';
 import type { X01DartInputV3 } from '../types/x01v3';
 
 /** A visit carries optional double intent with the existing replay, never a separate network write.
@@ -21,7 +22,7 @@ export function normalizeOnlineX01Replay(raw: unknown, count: unknown, playerIds
     const pid = String(dart.playerId ?? dart.pid ?? dart.profileId ?? dart.p ?? '');
     if (!valid || !ids.has(pid) || [dart.playerId,dart.pid,dart.profileId,dart.p].some(id => id != null && String(id) !== pid)) return null;
     const synthetic = dart.autoFilled || dart.missingAsMiss || dart.source === 'missing_dart_miss' || dart.source === 'visit_score' || dart.scoreInputMode === 'visit_score' || dart.visitScoreInput != null;
-    normalized.push({...dart, segment, multiplier, v:segment, mult:multiplier, m:multiplier, playerId:pid, pid, profileId:pid, p:pid, x01DoubleIntent:!synthetic && typeof dart.x01DoubleIntent === 'boolean' ? dart.x01DoubleIntent : undefined} as X01DartInputV3);
+    normalized.push({...dart, segment, multiplier, v:segment, mult:multiplier, m:multiplier, playerId:pid, pid, profileId:pid, p:pid, x01AimedDouble:synthetic?undefined:readX01AimedDouble(dart.x01AimedDouble), x01FinishIntent:!synthetic && typeof dart.x01FinishIntent === 'boolean' ? dart.x01FinishIntent : undefined, x01DoubleIntent:!synthetic && typeof dart.x01DoubleIntent === 'boolean' ? dart.x01DoubleIntent : undefined} as X01DartInputV3);
   }
   return normalized;
 }

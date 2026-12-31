@@ -349,7 +349,7 @@ function recalcStandings(state: ShooterState) {
   });
   state.standings = rows.map((row, index) => {
     const prev = rows[index - 1];
-    const tied = Boolean(prev) && standingsKey(row).every((v, i) => v === standingsKey(prev)[i]);
+    const tied = prev !== undefined && standingsKey(row).every((v, i) => v === standingsKey(prev)[i]);
     return { ...row, rank: index + 1, tied };
   });
   const best = rows[0];

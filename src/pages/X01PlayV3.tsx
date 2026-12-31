@@ -1,3 +1,6 @@
+import X01DoubleAimPicker from '../components/X01DoubleAimPicker';
+import { readX01AimedDouble } from '../lib/x01AimedDouble';
+import { buildX01FinishPressure, getDraftFinishCandidates, oneDartFinishTargets, finishTargetLabel } from "../lib/x01FinishPressure";
 import { getStadiumControl, subscribeStadiumControl, mountStadiumControl } from "../lib/x01StadiumControl";
 import { X01LivePreview } from "../components/X01LivePreview";
 import { x01PlayerColors } from "../lib/x01v3/x01PlayerColors";
@@ -64,7 +67,7 @@ import EndOfLegOverlay from "../components/EndOfLegOverlay";
 import X01FloatingStats, { X01GameTools, X01DraftDoubleTools, type X01InfoPanel } from "../components/X01FloatingStats";
 import { projectX01SharedVisits } from "../lib/x01TeamReplay";
 import { hasX01EntryGate, previewX01Darts } from "../lib/x01v3/x01LogicV3";
-import { buildFloatingStats, getDraftDoubleCandidates, buildArchivedDoubleStats, supportsX01ProEntry, isSyntheticX01Dart, summarizeOpeningNine } from "../lib/x01FloatingStats";
+import { buildFloatingStats, getDraftAimedDoubles, getDraftDoubleCandidates, buildArchivedDoubleStats, supportsX01ProEntry, isSyntheticX01Dart, summarizeOpeningNine } from "../lib/x01FloatingStats";
 import { canQualifyOnlineX01Draft, normalizeOnlineX01Replay, isX01OnlineRecord } from "../lib/x01OnlinePro";
 import { buildArchivedX01ProMatchReport } from "../lib/x01ProMatchReport";
 import type { LegStats } from "../lib/stats";
@@ -344,7 +347,7 @@ type Props = {
   onlineUserId?: string | null;
   onExit?: () => void; // QUITTER en cours de partie
   onFinishExit?: (historyMatchId?:string, finalState?:X01MatchStateV3) => void; // TERMINER LA PARTIE -> Historique
-  onShowSummary?: (matchId: string, finalState?:X01MatchStateV3) => void; // RÉSUMÉ -> page détail/résumé
+  onShowSummary?: (matchId: string, finalState?:X01MatchStateV3, record?:any) => void; // RÉSUMÉ -> page détail/résumé
   onReplaySameConfig?: () => void; // REJOUER -> même config + mêmes joueurs
   onReplayNewConfig?: () => void; // NOUVELLE PARTIE -> configurateur
   resume?: {
@@ -1074,7 +1077,7 @@ function computeBotVisit(
     const hit = applyScatter(ideal, mode);
 
     const finishingTarget = remaining===50 ? 25 : remaining>=2&&remaining<=40&&remaining%2===0 ? remaining/2 : null;
-    darts.push({...hit, ...(finishingTarget!==null && !singleOut ? {x01DoubleIntent:ideal.mult===2&&ideal.v===finishingTarget}: {})} as UIDart);
+    darts.push({...hit, x01AimedDouble:ideal.mult===2?ideal.v:null, ...(outMode!=="double"&&oneDartFinishTargets(remaining,outMode).length ? {x01FinishIntent:oneDartFinishTargets(remaining,outMode).some(t=>t.segment===ideal.v&&t.multiplier===ideal.mult)} : {}), ...(finishingTarget!==null && !singleOut ? {x01DoubleIntent:ideal.mult===2&&ideal.v===finishingTarget}: {})} as UIDart);
     const p = previewX01Darts(config, remaining, outMode, [{segment:hit.v,multiplier:hit.mult}]);
     remaining = p.remaining;
     if (p.bust || p.isFinish) break;
@@ -1665,6 +1668,7 @@ const themePrimary = (theme as any)?.colors?.primary ?? (theme as any)?.primary 
 
   // Pour éviter de sauvegarder le match plusieurs fois (History)
   const hasSavedMatchRef = React.useRef(false);
+  const finishedHistoryRecordRef = React.useRef<any>(null);
   // ID unique de la partie dans l'historique (même id pour "en cours" et "terminé")
   const historyIdRef = React.useRef<string | null>(null);
 
@@ -4384,6 +4388,8 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
   }));
 
   const verifiedDoubleIntents = canQualifyOnlineX01Draft(effectiveOnline, onlineCanScore, onlineActivePlayerId, String(pid)) && supportsX01ProEntry(config.inMode, config.entryRulesVersion) ? getDraftDoubleCandidates(toSend, visitScoreBefore, outMode, config) : [];
+  const verifiedAims = canQualifyOnlineX01Draft(effectiveOnline, onlineCanScore, onlineActivePlayerId, String(pid)) && supportsX01ProEntry(config.inMode, config.entryRulesVersion) ? getDraftAimedDoubles(toSend,visitScoreBefore,outMode,config) : [];
+  const verifiedFinishIntents = canQualifyOnlineX01Draft(effectiveOnline, onlineCanScore, onlineActivePlayerId, String(pid)) && supportsX01ProEntry(config.inMode, config.entryRulesVersion) ? getDraftFinishCandidates(toSend,visitScoreBefore,outMode,config) : [];
   const inputs: X01DartInputV3[] = toSend.map((d: any, index) => ({
     segment: d.v === 25 ? 25 : d.v,
     multiplier: d.mult as 1 | 2 | 3,
@@ -4396,6 +4402,8 @@ const validateThrow = async (forcedDarts?: UIDart[] | null, forcedPlayerId?: str
     visitScoreSource: d?.visitScoreSource,
     autoFilled: d?.autoFilled,
     missingAsMiss: d?.missingAsMiss,
+    x01FinishIntent: outMode!=="double" && verifiedFinishIntents.some(candidate=>candidate.index===index) && typeof d.x01FinishIntent==="boolean" ? d.x01FinishIntent : undefined,
+    x01AimedDouble: verifiedAims.find(candidate=>candidate.index===index)?.aim,
     x01DoubleIntent: verifiedDoubleIntents.find(candidate => candidate.index === index)?.intent,
   } as any));
 
@@ -4523,7 +4531,7 @@ const requestValidateThrow = () => {
   // En local, on ne confirme que les fins de leg/partie : ça laisse une chance
   // de corriger une fausse victoire avec ANNULER avant que le moteur clôture la manche.
   // En online, on garde la confirmation de toute volée pour éviter l'envoi accidentel.
-  const needsDoubleQualification = supportsX01ProEntry(config.inMode, config.entryRulesVersion) && !isBotTurn && getDraftDoubleCandidates(preview.darts, scoreBefore, outMode, config).some(d=>!d.success && d.intent===undefined);
+  const needsDoubleQualification = supportsX01ProEntry(config.inMode, config.entryRulesVersion) && !isBotTurn && (getDraftAimedDoubles(preview.darts,scoreBefore,outMode,config).some(d=>!d.success&&d.aim===undefined) || getDraftFinishCandidates(preview.darts,scoreBefore,outMode,config).some(d=>!d.success&&d.intent===undefined));
   if (!effectiveOnline && !isFinish && !needsDoubleQualification) {
     validateThrow(preview.darts);
     return;
@@ -4544,7 +4552,7 @@ const requestValidateThrow = () => {
     localFinishConfirm: !effectiveOnline && isFinish,
     isVisitScoreMode: isVisitScoreConfirm,
     title: isFinish ? "Confirmer la fin" : isVisitScoreConfirm ? "Confirmer le score" : "Confirmer la volée",
-    helper: needsDoubleQualification && !isFinish ? (String(lang).startsWith("fr")?"Indique les doubles visés avant de valider.":"Confirm the intended finishing doubles.") : isFinish
+    helper: needsDoubleQualification && !isFinish ? (String(lang).startsWith("fr")?"Indique les doubles réellement visés, ou valide sans préciser.":"Confirm the actual double targets, or validate without specifying.") : isFinish
       ? (isVisitScoreConfirm ? "Vérifie le score de victoire avant de clôturer la leg ou la partie." : "Vérifie la volée de victoire avant de clôturer la leg ou la partie.")
       : (isVisitScoreConfirm ? "Vérifie le score saisi avant d'envoyer aux autres joueurs." : "Vérifie avant d'envoyer aux autres joueurs."),
   });
@@ -4554,15 +4562,20 @@ voiceDirectDartRef.current = handleDirectDart;
 voiceSetVisitDartsRef.current = handleSetVisitDarts;
 voiceValidateVisitRef.current = requestValidateThrow;
 
-const confirmOnlineVisit = () => {
+const confirmOnlineVisit = (withoutOtherDoubles=false) => {
   if (effectiveOnline && !onlineCanScore) {
     setPendingOnlineVisitConfirm(null);
     return;
   }
   const pending = pendingOnlineVisitConfirm;
+  if(!pending)return;
+  // Never mark synthetic padding as an observed shot. Existing explicit targets
+  // and successful checkout remain intact.
+  const unqualified=withoutOtherDoubles?new Set(getDraftAimedDoubles(pending.darts,pending.scoreBefore,outMode,config).filter(d=>!d.success&&d.aim===undefined).map(d=>d.index)):new Set<number>();
+  const qualified=Array.isArray(pending.darts)?pending.darts.map((d:any,i:number)=>unqualified.has(i)?{...d,x01AimedDouble:null,x01DoubleIntent:false}:d):null;
   setPendingOnlineVisitConfirm(null);
   validateThrow(
-    Array.isArray(pending?.darts) ? pending.darts.map((d: any) => pending.missingDarts && d.source === "missing_dart_miss" ? {...d, source: "manual", autoFilled: false, missingAsMiss: false} : d) : null,
+    Array.isArray(qualified) ? qualified.map((d: any) => pending.missingDarts && d.source === "missing_dart_miss" ? {...d, source: "manual", autoFilled: false, missingAsMiss: false} : d) : null,
     pending?.playerId || null
   );
 };
@@ -5559,7 +5572,7 @@ React.useEffect(() => {
     historyIdRef.current = fallbackId;
 
     try {
-      saveX01V3MatchToHistory({
+      if (finishedHistoryRecordRef.current?.id !== fallbackId) finishedHistoryRecordRef.current = saveX01V3MatchToHistory({
         config: effectiveRuntimeConfig,
         state,
         scores,
@@ -5569,6 +5582,7 @@ React.useEffect(() => {
         avatarByPlayer: profileById,
         darts: Array.isArray(replayDartsRef.current) ? replayDartsRef.current.slice() : [],
       });
+      else void History.upsert(finishedHistoryRecordRef.current).then(()=>clearX01CriticalCheckpoint(fallbackId)).catch(err=>console.warn("[X01] finished history retry failed",err));
       hasSavedMatchRef.current = true;
     } catch (err) {
       console.warn("[X01PlayV3] forceSaveFinishedMatchToHistory failed", err);
@@ -5685,7 +5699,7 @@ React.useEffect(() => {
     const savedMatchId = status === "match_end" ? forceSaveFinishedMatchToHistory() : (_matchId || (state as any).matchId || "");
 
     if (status === "match_end" && onShowSummary) {
-      onShowSummary(savedMatchId,state);
+      onShowSummary(savedMatchId,state,finishedHistoryRecordRef.current);
       return;
     }
 
@@ -5716,7 +5730,7 @@ React.useEffect(() => {
       console.warn("[X01PlayV3] failed to build LegStats for summary", err);
       // fallback : si jamais ça casse, on garde l'ancien comportement
       if (onShowSummary) {
-        onShowSummary(savedMatchId,state);
+        onShowSummary(savedMatchId,state,finishedHistoryRecordRef.current);
       }
     }
   }
@@ -5744,7 +5758,7 @@ React.useEffect(() => {
 // =====================================================
 
 React.useEffect(() => {
-  if (status !== "match_end") return;
+  if (status !== "match_end") { finishedHistoryRecordRef.current = null; hasSavedMatchRef.current = false; return; }
   if (hasSavedMatchRef.current) return;
   hasSavedMatchRef.current = true;
 
@@ -5831,7 +5845,7 @@ try {
   // Sauvegarde Historique / Stats
   // =====================================================
   try {
-    saveX01V3MatchToHistory({
+    finishedHistoryRecordRef.current = saveX01V3MatchToHistory({
       config: effectiveRuntimeConfig,
       state,
       scores,
@@ -5960,12 +5974,12 @@ try {
       const inputs: X01DartInputV3[] = visit.map((d) => {
         if (d.v <= 0) {
           // MISS
-          return { segment: 0, multiplier: 1, x01DoubleIntent:(d as any).x01DoubleIntent };
+          return { segment: 0, multiplier: 1, x01AimedDouble:readX01AimedDouble(d.x01AimedDouble), x01FinishIntent:(d as any).x01FinishIntent, x01DoubleIntent:(d as any).x01DoubleIntent };
         }
         return {
           segment: d.v === 25 ? 25 : d.v,
           multiplier: d.mult as 1 | 2 | 3,
-          x01DoubleIntent:(d as any).x01DoubleIntent,
+          x01AimedDouble:readX01AimedDouble(d.x01AimedDouble), x01FinishIntent:(d as any).x01FinishIntent, x01DoubleIntent:(d as any).x01DoubleIntent,
         };
       });
 
@@ -6098,7 +6112,7 @@ try {
       setCurrentThrow(prev => {
         const candidate = getDraftDoubleCandidates(prev, currentScore, outMode, config).find(d => d.index === index && !d.success);
         if (!candidate) return prev;
-        return prev.map((dart, i) => i === index ? {...dart, x01DoubleIntent: intent} : dart);
+        return prev.map((dart, i) => i === index ? {...dart, x01AimedDouble:intent===true?candidate.target:undefined, x01DoubleIntent: intent,...(outMode==="double"?{x01FinishIntent:undefined}:{})} : dart);
       });
     }} />}
   </>;
@@ -6765,23 +6779,22 @@ try {
                   : `${pendingOnlineVisitConfirm.visitScore} points — reste ${Math.max(0, pendingOnlineVisitConfirm.remaining)}`}
               </div>
             </div>
-            {supportsX01ProEntry(config.inMode, config.entryRulesVersion) && !isBotTurn && (() => {
-              const pending = pendingOnlineVisitConfirm;
-              const candidates = getDraftDoubleCandidates(pending.darts, pending.scoreBefore, outMode, config).filter(d=>!d.success);
-              if (!candidates.length) return null;
-              const fr = String(lang).toLowerCase().startsWith("fr");
-              return <div style={{display:"grid",gap:6,marginBottom:12}}>
-                <strong>{fr?"Tentatives au double":"Double attempts"}</strong>
-                {candidates.map(d=><div key={d.index} style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
-                  <span style={{flex:1}}>#{d.index+1} · {d.target===25?"BULL50":`D${d.target}`}</span>
-                  {([true,false,undefined] as const).map((intent,i)=><button type="button" key={i} aria-pressed={d.intent===intent}
-                    style={{padding:"7px 10px",borderRadius:9,border:"1px solid #ffffff30",color:"#fff",background:d.intent===intent?"#17616e":"#252933"}}
-                    onClick={()=>setPendingOnlineVisitConfirm((prev:any)=>prev?{...prev,darts:prev.darts.map((dart:any,j:number)=>j===d.index?{...dart,x01DoubleIntent:intent}:dart)}:prev)}
-                  >{i===0?(fr?"Visé":"Aimed"):i===1?(fr?"Non":"No"):"?"}</button>)}
-                </div>)}
-                <small>{fr?"? = intention inconnue, non comptée comme échec.":"? = unknown intent, not counted as a miss."}</small>
-              </div>;
+            {supportsX01ProEntry(config.inMode,config.entryRulesVersion)&&!isBotTurn&&<X01DoubleAimPicker
+              rows={getDraftAimedDoubles(pendingOnlineVisitConfirm.darts,pendingOnlineVisitConfirm.scoreBefore,outMode,config)}
+              lang={lang} color={playerColors[pendingOnlineVisitConfirm.playerId]||quickLandscapeAccent}
+              onChange={(index,aim)=>setPendingOnlineVisitConfirm((prev:any)=>prev?{...prev,darts:prev.darts.map((dart:any,j:number)=>j===index?{...dart,x01AimedDouble:aim,x01DoubleIntent:undefined,x01FinishIntent:undefined}:dart)}:prev)}
+            />}
+            {outMode!=="double" && supportsX01ProEntry(config.inMode,config.entryRulesVersion) && !isBotTurn && (()=>{
+              const pending=pendingOnlineVisitConfirm;
+              const candidates=getDraftFinishCandidates(pending.darts,pending.scoreBefore,outMode,config).filter(d=>!d.success&&(outMode==="simple"||outMode==="single"||d.targets.some(t=>t.multiplier!==2))&&typeof pending.darts[d.index]?.x01AimedDouble!=="number");
+              if(!candidates.length)return null;
+              const fr=String(lang).toLowerCase().startsWith("fr");
+              return <div style={{display:"grid",gap:6,marginBottom:12}}><strong>{fr?"Fléchettes de finition":"Finishing darts"}</strong>
+                {candidates.map(d=><div key={d.index} style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}><span style={{flex:1}}>#{d.index+1} · {d.targets.map(finishTargetLabel).join(" / ")}</span>
+                  {([true,false,undefined] as const).map((intent,i)=><button type="button" key={i} aria-pressed={d.intent===intent} style={{padding:"7px 10px",borderRadius:9,border:"1px solid #ffffff30",color:"#fff",background:d.intent===intent?"#17616e":"#252933"}} onClick={()=>setPendingOnlineVisitConfirm((prev:any)=>prev?{...prev,darts:prev.darts.map((dart:any,j:number)=>j===d.index?{...dart,x01FinishIntent:intent,...(intent===false?{x01DoubleIntent:false}:{})}:dart)}:prev)}>{i===0?(fr?"Visée":"Aimed"):i===1?(fr?"Non":"No"):"?"}</button>)}</div>)}
+                <small>{fr?"? = intention inconnue. Une sortie réussie est confirmée automatiquement.":"? = unknown intent. Successful checkouts are confirmed automatically."}</small></div>;
             })()}
+            {supportsX01ProEntry(config.inMode,config.entryRulesVersion)&&!isBotTurn&&!pendingOnlineVisitConfirm.missingDarts&&getDraftAimedDoubles(pendingOnlineVisitConfirm.darts,pendingOnlineVisitConfirm.scoreBefore,outMode,config).some(d=>!d.success&&d.aim===undefined)&&<button type="button" onClick={()=>confirmOnlineVisit(true)} style={{width:"100%",minHeight:40,marginBottom:8,borderRadius:12,border:"1px solid #ffffff30",background:"#202630",color:"#fff",fontWeight:900}}>{String(lang).startsWith("fr")?"Aucun autre double · valider":"No other double · confirm"}</button>}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               <button
                 type="button"
@@ -6792,10 +6805,10 @@ try {
               </button>
               <button
                 type="button"
-                onClick={confirmOnlineVisit}
+                onClick={()=>confirmOnlineVisit()}
                 style={{ height: 48, borderRadius: 16, border: 0, background: "linear-gradient(180deg,#ffd65c,#ffb51e)", color: "#111", fontWeight: 950, boxShadow: "0 0 22px rgba(255,190,40,.28)" }}
               >
-                {pendingOnlineVisitConfirm.missingDarts ? "Compter MISS" : pendingOnlineVisitConfirm.isFinish ? "Valider la fin" : "Valider"}
+                {pendingOnlineVisitConfirm.missingDarts ? "Compter MISS" : getDraftAimedDoubles(pendingOnlineVisitConfirm.darts,pendingOnlineVisitConfirm.scoreBefore,outMode,config).some(d=>!d.success&&d.aim===undefined) ? (String(lang).startsWith("fr")?"Valider sans préciser":"Confirm as unknown") : pendingOnlineVisitConfirm.isFinish ? "Valider la fin" : "Valider"}
               </button>
             </div>
           </div>
@@ -6913,20 +6926,29 @@ try {
         onContinueMulti={players.length >= 3 ? handleContinueMulti : undefined}
       />
 
-      {floatingPanel && <X01FloatingStats key={`${state.matchId}:${floatingPanel}`} panel={floatingPanel} liveRanking={liveRanking} avatars={profileById} config={effectiveRuntimeConfig} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} accent={quickLandscapeAccent} lang={lang} onDoubleIntent={supportsX01ProEntry(config.inMode, config.entryRulesVersion) && !effectiveOnline && state.status !== "match_end" ? (rawIndex, intent) => {
+      {floatingPanel && <X01FloatingStats key={`${state.matchId}:${floatingPanel}`} panel={floatingPanel} liveRanking={liveRanking} avatars={profileById} config={effectiveRuntimeConfig} state={state} raw={replayDartsRef.current} parse={parseReplayDartParts} accent={quickLandscapeAccent} lang={lang} onDoubleIntent={supportsX01ProEntry(config.inMode, config.entryRulesVersion) && !effectiveOnline && state.status !== "match_end" ? (rawIndex, aim) => {
         const replay = replayDartsRef.current;
         const dart = replay[rawIndex];
         if (!dart || !Number.isInteger(rawIndex) || rawIndex < 0 || isSyntheticX01Dart(dart) || (dart as any).source === "visit_score" || (dart as any).scoreInputMode === "visit_score") return;
-        const next = {...dart, x01DoubleIntent: intent};
-        replayDartsRef.current = replay.map((d,i)=>i===rawIndex?next:d);
-        persistAutosave();
-        refreshFloatingStats();
+        const next = {...dart, x01AimedDouble:aim, x01DoubleIntent:undefined,...(outMode==="double"?{x01FinishIntent:undefined}:{})};
+        const corrected=replay.map((d,i)=>i===rawIndex?next:d);
+        // Intent-only correction: score/cursor must remain strictly identical.
+        try {
+          const target=getCurrentEngineState();
+          rebuildFromDarts(corrected,{target});
+          replayDartsRef.current=corrected;
+          persistAutosave();
+          refreshFloatingStats();
+        } catch(error) {
+          console.warn("[X01] Double aim correction rejected",error);
+        }
       } : undefined} onClose={() => setFloatingPanel(null)} />}
 
       {/* OVERLAY RÉSUMÉ — gros tableau + graphs */}
       <EndOfLegOverlay
         open={summaryOpen && !!summaryLegStats}
         result={summaryLegStats}
+        matchColors={playerColors}
         playersById={summaryPlayersById}
         teams={isTeamsMode ? (teamsView as any) : null}
         visitHistory={buildReplayVisitsForX01History(replayDartsRef.current, (Array.isArray(players) ? players : []).map((p: any) => String(p.id)), config.startScore ?? 501, (config as any).outMode ?? (config as any).checkoutMode ?? "double", config, state)}
@@ -8677,7 +8699,17 @@ function parseReplayDartParts(input: any): { segment: number; multiplier: 0 | 1 
   let segment = Number.NaN;
   let multiplier = Number(raw.multiplier ?? raw.mult ?? raw.m ?? raw.coef ?? raw.factor);
 
-  // Source la plus fiable : le label métier. IMPORTANT : ne jamais interpréter
+  // Coordinates from the keypad/replay are authoritative (including inner bull).
+  // Labels remain a fallback for legacy records, not an override of a real hit.
+  const directSegment = Number(raw.segment ?? raw.v ?? raw.target ?? raw.number ?? raw.n);
+  if (Number.isInteger(directSegment) && Number.isInteger(multiplier) &&
+      ((directSegment === 0 && (multiplier === 0 || multiplier === 1)) ||
+       (directSegment >= 1 && directSegment <= 20 && multiplier >= 1 && multiplier <= 3) ||
+       (directSegment === 25 && multiplier >= 1 && multiplier <= 2))) {
+    return { segment: directSegment, multiplier: (directSegment === 0 ? 0 : multiplier) as 0 | 1 | 2 | 3 };
+  }
+
+  // Label métier hérité. IMPORTANT : ne jamais interpréter
   // value/score=50 comme un segment 50, sinon DBULL devient MISS.
   if (labelRaw) {
     if (labelRaw === "MISS" || labelRaw === "M" || labelRaw === "0") { segment = 0; multiplier = 0; }
@@ -8748,6 +8780,8 @@ function replayDartToUiDart(d: any): UIDart {
     visitScoreSource: d?.visitScoreSource,
     autoFilled: d?.autoFilled,
     missingAsMiss: d?.missingAsMiss,
+    x01AimedDouble: readX01AimedDouble(d?.x01AimedDouble),
+    x01FinishIntent: typeof d?.x01FinishIntent === "boolean" ? d.x01FinishIntent : undefined,
     x01DoubleIntent: typeof d?.x01DoubleIntent === "boolean" ? d.x01DoubleIntent : undefined,
   } as any as UIDart;
 }
@@ -9240,6 +9274,8 @@ function buildReplayVisitsForX01History(
         visitScoreSource: raw?.visitScoreSource,
         autoFilled: raw?.autoFilled,
         missingAsMiss: raw?.missingAsMiss,
+        x01AimedDouble: readX01AimedDouble(raw?.x01AimedDouble),
+        x01FinishIntent: typeof raw?.x01FinishIntent === "boolean" ? raw.x01FinishIntent : undefined,
         x01DoubleIntent: typeof raw?.x01DoubleIntent === "boolean" ? raw.x01DoubleIntent : undefined,
       };
     });
@@ -10409,8 +10445,11 @@ function saveX01V3MatchToHistory({
     for(const l of model.legs)for(const v of l.visits)if(!byPlayer[v.playerId])byPlayer[v.playerId]={};
     if(Object.keys(byPlayer).length)x01AchievementsV1={version:1,byPlayer,scoreRange:1};
   } catch(error) {console.warn("[X01] achievement stats unavailable",error);}
+  let proFinishPressureV1: ReturnType<typeof buildX01FinishPressure>|undefined;
+  try { proFinishPressureV1=buildX01FinishPressure(config,state,buildFloatingStats(config,state,replayDarts||[],parseReplayDartParts)); } catch(error) {console.warn("[X01] finishing pressure unavailable",error);}
   const summary = {
     ...engineSummary,
+    proFinishPressureV1,
     x01AchievementsV1,
     ...(timedResult?{timerResult:timedResult,terminationReason:timedResult.reason}:{}),
     proDoubleStatsV1,
@@ -10818,6 +10857,7 @@ function saveX01V3MatchToHistory({
       err
     );
   }
+  return record;
 }
 
 // Reuse the active-player KPI icons in the compact floating player list.

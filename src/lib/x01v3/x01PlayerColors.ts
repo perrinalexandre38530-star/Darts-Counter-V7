@@ -31,3 +31,8 @@ export function x01PlayerColors(matchId: string, ids: readonly string[]): Record
   }
   return Object.fromEntries([...new Set(ids)].sort().map((id,i)=>[id,chosen[i%chosen.length]!]));
 }
+
+/** Same seed as the active engine, including records restored from history. */
+export function x01RecordPlayerColors(record:any,ids:readonly string[]):Record<string,string>{
+  return x01PlayerColors(String(record?.payload?.state?.matchId??record?.resume?.state?.matchId??record?.matchId??record?.id??""),ids);
+}

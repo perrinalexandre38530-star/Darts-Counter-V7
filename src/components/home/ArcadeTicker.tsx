@@ -18,6 +18,11 @@ export type ArcadeTickerItem = {
   title: string;
   text: string;
   detail?: string;
+  /** Structured real values; never inferred from translated prose. */
+  metrics?: readonly { label: string; value: string | number }[];
+  metricTitle?: string;
+  metricNote?: string;
+  keepMetricDetail?: boolean;
   backgroundImage?: string;
   accentColor?: string;
   monetizedAd?: boolean;
@@ -161,8 +166,11 @@ export default function ArcadeTicker({
     return <CompactHomeCard id={item.id} title={item.title} text={[item.text,item.detail].filter(Boolean).join(" · ")} image={item.backgroundImage} destination={item.action}/>;
   }
 
+  const premiumEvent = !!homeNav && !current.monetizedAd && (homeNav.desktopFooter || homeNav.portrait);
+  const metrics = current.metrics?.filter(row => row.value !== "" && (typeof row.value !== "number" || Number.isFinite(row.value))) ?? [];
+
   const tickerCard = (
-    <div className={`arcade-ticker${homeNav?" mss-p9-ticker":""}`}
+    <div className={`arcade-ticker${homeNav?" mss-p9-ticker":""}${homeNav && !current.monetizedAd?" mss-p15-event-card":""}${premiumEvent?" mss-p16-event-card":""}`}
       style={{
         marginTop: current.monetizedAd ? 0 : 12,
         borderRadius: 22,
@@ -214,8 +222,8 @@ export default function ArcadeTicker({
             justifyContent: "space-between",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div
+          <div className="mss-p15-event-heading" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div className="mss-p15-event-dot"
               style={{
                 width: 10,
                 height: 10,
@@ -224,7 +232,7 @@ export default function ArcadeTicker({
                 boxShadow: `0 0 10px ${accent}CC`,
               }}
             />
-            <div
+            <div className="mss-p15-title"
               style={{
                 fontSize: 12,
                 fontWeight: 900,
@@ -234,7 +242,7 @@ export default function ArcadeTicker({
                 textShadow: `0 0 10px ${accent}55`,
               }}
             >
-              {current.title}
+              {premiumEvent && metrics.length && current.metricTitle ? current.metricTitle : <>{current.title}</>}
             </div>
           </div>
 
@@ -247,7 +255,8 @@ export default function ArcadeTicker({
                   key={it.id || i}
                   type="button"
                   onClick={() => setIndexSafe(i)}
-                  aria-label={`ticker-${i}`}
+                  aria-label={it.title || `ticker-${i}`}
+                  aria-current={active?"true":undefined}
                   style={{
                     width: active ? 18 : 8,
                     height: 8,
@@ -266,8 +275,24 @@ export default function ArcadeTicker({
           </div>
         </div>
 
+        {premiumEvent ? (
+          <div className="mss-p16-event-content">
+            {metrics.length ? <>
+              <div className="mss-p16-event-kpis" style={{gridTemplateColumns:`repeat(${metrics.length}, minmax(0, 1fr))`}}>
+                {metrics.map((metric, i) => <div key={i} className="mss-p16-event-kpi">
+                  <span>{metric.label}</span>
+                  <span className="mss-p16-event-value">{metric.value}</span>
+                </div>)}
+              </div>
+              {(current.metricNote || (current.keepMetricDetail && current.detail)) && <div className="mss-p16-event-note">{current.metricNote || current.detail}</div>}
+            </> : <div className="mss-p16-event-message">
+              <div>{current.text}</div>
+              {current.detail && <div className="mss-p16-event-detail">{current.detail}</div>}
+            </div>}
+          </div>
+        ) : <>
         {/* Text */}
-        <div
+        <div className="mss-p15-copy"
           style={{
             fontSize: 12,
             lineHeight: 1.35,
@@ -279,7 +304,7 @@ export default function ArcadeTicker({
 
         {/* Detail line (optional) */}
         {current.detail ? (
-          <div
+          <div className="mss-p15-copy mss-p15-detail"
             style={{
               marginTop: 2,
               fontSize: 11,
@@ -291,6 +316,8 @@ export default function ArcadeTicker({
             {current.detail}
           </div>
         ) : null}
+
+        </>}
 
         {homeNav && !current.monetizedAd && <HomeInfoAction id={current.id} destination={current.action} image={bg}/>}
         {/* little accent bar */}

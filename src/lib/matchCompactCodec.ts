@@ -1,3 +1,5 @@
+import { readArchivedDoubleStats } from "./x01FloatingStats";
+import { readX01RecordFinishPressure, readX01FinishPressure } from "./x01FinishPressure";
 // src/lib/matchCompactCodec.ts
 // =========================================================
 // Compact match codec v1
@@ -1000,6 +1002,11 @@ export function encodeCompactMatch(input: any): CompactMatchV1 | null {
     const w = winnerId ? p.indexOf(winnerId) : -1;
     const createdAt = ts(rec.createdAt) ?? ts(payload.createdAt) ?? Date.now();
     const updatedAt = ts(rec.updatedAt) ?? ts(payload.updatedAt);
+    let detail = compactDetailForMode(mode, payload, p);
+    const pressure = mode === "x01" ? readX01RecordFinishPressure(rec) : undefined;
+    if (pressure) detail = {...detail, xp:pressure};
+    const aimed = mode==="x01"?readArchivedDoubleStats(rec?.payload?.summary?.proDoubleStatsV1??rec?.summary?.proDoubleStatsV1):undefined;
+    if(aimed)detail={...detail,xd:aimed};
     const compact: CompactMatchV1 = {
       __compact: "match.v1",
       v: 1,
@@ -1013,7 +1020,7 @@ export function encodeCompactMatch(input: any): CompactMatchV1 | null {
       ...(w >= 0 ? { w } : {}),
       ...(compactOptions(rec, payload) ? { o: compactOptions(rec, payload) } : {}),
       ps,
-      ...(compactDetailForMode(mode, payload, p) ? { d: compactDetailForMode(mode, payload, p) } : {}),
+      ...(detail ? { d: detail } : {}),
       cov: ["players", "summary", "payload", mode],
     };
     if (Object.keys(names).length) (compact as any).pn = names;
@@ -1393,7 +1400,11 @@ export function decodeCompactMatch(compact: any): DecodedCompactMatch | null {
       compact.m === "call_three" || compact.m === "steeplechase" || compact.m === "game_170" || compact.m === "happy_mille" || compact.m === "jdc"
     ) && compact.d?.pm && typeof compact.d.pm === "object" ? compact.d.pm : null;
     const tenpin = (compact.m==="bowling_tenpin"||compact.m==="axe_throwing_local")&&compact.d?.tp&&typeof compact.d.tp==="object"?compact.d.tp:null;
+    const pressure = compact.m === "x01" ? readX01FinishPressure(compact.d?.xp) : undefined;
+    const aimed = compact.m==="x01"?readArchivedDoubleStats(compact.d?.xd):undefined;
     const summary = {
+      ...(pressure ? {proFinishPressureV1:pressure} : {}),
+      ...(aimed?{proDoubleStatsV1:aimed}:{}),
       players: playersMap,
       perPlayer: players,
       detailedByPlayer,

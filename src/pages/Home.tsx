@@ -78,6 +78,8 @@ const IMG_BASE =
 // ⚠️ IMPORTANT : éviter "ad", "ads", "advice" dans les noms de fichiers (bloqueurs)
 // => si tu n'as pas renommé tes fichiers, garde tes noms actuels MAIS tu risques encore du blocage.
 // Ici je garde tes clés actuelles pour ne rien casser.
+// P17: same filenames can be supplied locally; absent overrides preserve the CDN.
+const LOCAL_ARCADE_BACKGROUNDS = import.meta.glob("../assets/home/arcade/*.{jpg,jpeg,png,webp}", { eager:true, import:"default", query:"?url" }) as Record<string,string>;
 const TICKER_IMAGES = {
   records: ["ticker-records.jpg", "ticker-records-2.jpg"],
   local: ["ticker-x01.jpg", "ticker-x01-2.jpg"],
@@ -109,7 +111,10 @@ function pickTickerImage<K extends keyof typeof TICKER_IMAGES>(
   const arr = TICKER_IMAGES[key];
   if (!arr || arr.length === 0) return "";
   const idx = hashStringToInt(`${key}::${seed}`) % arr.length;
-  return IMG_BASE + arr[idx];
+  const filename=arr[idx];
+  const stem=filename.replace(/\.[^.]+$/, "");
+  const local=LOCAL_ARCADE_BACKGROUNDS[`../assets/home/arcade/${filename}`] || ["webp","png","jpeg"].map(ext=>LOCAL_ARCADE_BACKGROUNDS[`../assets/home/arcade/${stem}.${ext}`]).find(Boolean);
+  return local || IMG_BASE + filename;
 }
 
 const FOOT_HOME_IMAGES = [
@@ -2001,7 +2006,7 @@ type DetailKpiProps = {
 
 function DetailKpi({ label, value, primary, theme }: DetailKpiProps) {
   return (
-    <div
+    <div className="mss-p15-kpi"
       style={{
         borderRadius: 14,
         padding: "6px 8px 8px",
@@ -2070,6 +2075,7 @@ function buildArcadeItems(
   lang: string
 ): ArcadeTickerItem[] {
   const items: ArcadeTickerItem[] = [];
+  const tr = (fr:string,en:string,es:string) => pickLegacyLocalizedText(lang,fr,en,es);
   const s: ActiveProfileStats = stats ?? emptyActiveProfileStats();
   const seed = String(profile?.id ?? "anon");
 
@@ -2110,6 +2116,12 @@ function buildArcadeItems(
 
   items.push({
     id: "last-records",
+    metrics: [
+      ...(recordSnap.bestVisit > 0 ? [{label:tr("Meilleure volée","Best visit","Mejor tirada"),value:recordSnap.bestVisit}] : []),
+      ...(recordSnap.bestCo > 0 ? [{label:tr("Meilleure finition","Best checkout","Mejor cierre"),value:recordSnap.bestCo}] : []),
+      ...(recordSnap.minDarts > 0 ? [{label:tr("Leg le plus court","Fewest darts","Menos dardos"),value:recordSnap.minDarts}] : []),
+      ...(!recordSnap.minDarts && recordSnap.bestAvg > 0 ? [{label:"Best AVG3D",value:fmtNumHome(recordSnap.bestAvg,2)}] : []),
+    ],
     title: t("home.ticker.records", "Derniers records"),
     text: hasRecordX01
       ? t(
@@ -2135,6 +2147,12 @@ function buildArcadeItems(
 
   items.push({
     id: "last-local-match",
+    metricTitle: tr("Bilan X01 local","Local X01 overview","Resumen X01 local"),
+    metrics: x01MultiSessions > 0 ? [
+      {label:tr("Matchs X01 multi","X01 multiplayer","Partidas X01 multi"),value:x01MultiSessions},
+      ...(s.x01MultiWinrate != null ? [{label:tr("Victoires","Win rate","Victorias"),value:fmtPctHome01(s.x01MultiWinrate)}] : []),
+      ...(s.x01MultiAvg3D != null && s.x01MultiAvg3D > 0 ? [{label:"AVG3D",value:fmtNumHome(s.x01MultiAvg3D,2)}] : []),
+    ] : [],
     title: t("home.ticker.localLast", "Dernier match local"),
     text:
       x01MultiSessions > 0
@@ -2153,6 +2171,11 @@ function buildArcadeItems(
 
   items.push({
     id: "last-online-match",
+    metricTitle: tr("Bilan en ligne","Online overview","Resumen en línea"),
+    metrics: onlineMatches > 0 ? [
+      {label:tr("Matchs","Matches","Partidas"),value:onlineMatches},
+      ...(onlineWinratePct != null ? [{label:tr("Victoires","Win rate","Victorias"),value:`${onlineWinratePct}%`}] : []),
+    ] : [],
     title: t("home.ticker.onlineLast", "Dernier match online"),
     text:
       onlineMatches > 0
@@ -2179,6 +2202,8 @@ function buildArcadeItems(
 
   items.push({
     id: "online-leader",
+    metricTitle: tr("Classement en ligne","Online ranking","Clasificación en línea"),
+    metrics: onlineBestRank != null ? [{label:tr("Meilleur rang","Best rank","Mejor puesto"),value:`#${onlineBestRank}`}] : [],
     title: t("home.ticker.onlineLeader", "Leader du classement"),
     text:
       onlineBestRank != null
@@ -2196,6 +2221,10 @@ function buildArcadeItems(
 
   items.push({
     id: "training-summary",
+    metrics: trainingHitsTotal > 0 ? [
+      {label:tr("Impacts","Hits","Impactos"),value:trainingHitsTotal},
+      ...(trainingGoalPct != null ? [{label:tr("Objectifs réussis","Goals completed","Objetivos logrados"),value:`${trainingGoalPct}%`}] : []),
+    ] : [],
     title: t("home.ticker.training", "Training du moment"),
     text:
       trainingHitsTotal > 0
@@ -2218,6 +2247,11 @@ function buildArcadeItems(
   // ✅ NEW: KILLER dans le ticker (toujours présent)
   items.push({
     id: "killer-summary",
+    metrics: killerSessions > 0 ? [
+      {label:tr("Parties","Games","Partidas"),value:killerSessions},
+      ...(killerWinratePct != null ? [{label:tr("Victoires","Win rate","Victorias"),value:`${killerWinratePct}%`}] : []),
+      ...(killerKills > 0 ? [{label:"Kills",value:killerKills}] : []),
+    ] : [],
     title: t("home.ticker.killer", "Killer du moment"),
     text:
       killerSessions > 0
@@ -2245,6 +2279,11 @@ function buildArcadeItems(
 
   items.push({
     id: "month-summary",
+    metrics: sessionsGlobal > 0 ? [
+      {label:tr("Sessions","Sessions","Sesiones"),value:sessionsGlobal},
+      ...(winrateGlobalPct != null ? [{label:tr("Victoires","Win rate","Victorias"),value:`${winrateGlobalPct}%`}] : []),
+      ...(clockTargets > 0 ? [{label:tr("Cibles Horloge","Clock targets","Objetivos reloj"),value:clockTargets}] : []),
+    ] : [],
     title: t("home.ticker.month", "Stats du profil"),
     text:
       sessionsGlobal > 0
@@ -2369,6 +2408,7 @@ function buildFootTickerItems(fs: FootHomeStats, primary: string): ArcadeTickerI
   return [
     {
       id: "foot-summary",
+      metrics: fs.matches > 0 ? [{label:"Matchs",value:fs.matches},{label:"Buts",value:fs.goalsFor},{label:"V / N / D",value:`${fs.wins} / ${fs.draws} / ${fs.losses}`}] : [],
       title: "FOOT DU MOMENT",
       text: fs.matches > 0 ? `${fs.matches} match${fs.matches > 1 ? "s" : ""} FOOT enregistré${fs.matches > 1 ? "s" : ""}. ${fs.goalsFor} but${fs.goalsFor > 1 ? "s" : ""} au total.` : "Aucun match FOOT enregistré pour l’instant. Lance un match rapide pour remplir la Home.",
       detail: `${fs.wins} V • ${fs.draws} N • ${fs.losses} D`,
@@ -2377,6 +2417,7 @@ function buildFootTickerItems(fs: FootHomeStats, primary: string): ArcadeTickerI
     },
     {
       id: "foot-discipline",
+      metrics: fs.matches > 0 ? [{label:"Jaunes",value:fs.yellowCards},{label:"Rouges",value:fs.redCards}] : [],
       title: "DISCIPLINE FOOT",
       text: `${fs.yellowCards} carton${fs.yellowCards > 1 ? "s" : ""} jaune${fs.yellowCards > 1 ? "s" : ""} • ${fs.redCards} rouge${fs.redCards > 1 ? "s" : ""}.`,
       detail: "Cartons enregistrés via les événements de match.",
@@ -2843,7 +2884,7 @@ React.useEffect(() => {
                     gap: 6,
                   }}
                 >
-                  <div
+                  <div className="mss-p15-title"
                     style={{
                       fontSize: 10,
                       fontWeight: 800,
@@ -2855,7 +2896,7 @@ React.useEffect(() => {
                     {statsTitle}
                   </div>
   
-                  <div
+                  <div className="mss-p15-copy"
                     style={{
                       fontSize: 11,
                       lineHeight: 1.35,
@@ -2954,8 +2995,8 @@ React.useEffect(() => {
                     paddingRight: 46,
                   }}
                 >
-                  <div>
-                    <div
+                  <div className="mss-p15-tip-content">
+                    <div className="mss-p15-title"
                       style={{
                         fontSize: 10,
                         fontWeight: 800,
@@ -2974,7 +3015,7 @@ React.useEffect(() => {
                         )}
                     </div>
   
-                    <div
+                    <div className="mss-p15-copy"
                       style={{
                         fontSize: 11,
                         lineHeight: 1.35,

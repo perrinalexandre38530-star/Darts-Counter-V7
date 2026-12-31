@@ -293,11 +293,13 @@ public class InlineAdMobPlugin extends Plugin {
                     public void onAdLoaded() {
                         SlotHolder current = slots.get(slotId);
                         if (current != holder) {
-                            call.reject("Emplacement publicitaire remplacé avant chargement");
+                            if (!holder.loaded) call.reject("Emplacement publicitaire remplacé avant chargement");
                             return;
                         }
+                        final boolean firstLoad = !holder.loaded;
                         holder.loaded = true;
-                        applyRect(holder, call);
+                        // SDK automatic refresh must keep the latest measured rectangle.
+                        if (firstLoad) applyRect(holder, call);
                         Log.i(LOG_TAG, "LOADED slot=" + slotId + " unit=" + adId);
                         JSObject data = new JSObject();
                         data.put("slotId", slotId);
@@ -306,7 +308,7 @@ public class InlineAdMobPlugin extends Plugin {
                         // La promesse JS ne devient vraie qu'une fois l'annonce
                         // réellement chargée. Cela permet au React de retenter si
                         // AdMob répond temporairement par une erreur/no-fill.
-                        call.resolve();
+                        if (firstLoad) call.resolve();
                     }
 
                     @Override
@@ -335,6 +337,9 @@ public class InlineAdMobPlugin extends Plugin {
                                 + " code=" + error.getCode()
                                 + " message=" + error.getMessage()
                                 + " response=" + String.valueOf(error.getResponseInfo()));
+                        // A refresh failure is not an initial-load failure. Keep the
+                        // SDK-owned AdView and let Google manage the next refresh.
+                        if (holder.loaded) return;
                         if (slots.get(slotId) == holder) destroySlot(slotId);
                         call.reject("Échec du chargement AdMob (" + error.getCode() + ") : " + error.getMessage());
                     }

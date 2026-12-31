@@ -3,13 +3,16 @@ import type { ChallengeExportReport, ChallengeExportMetric } from './challengeRe
 // Translate authored labels at presentation time, never participant names or persisted data.
 // Historic French snapshots remain readable; the same projection is used for preview and export.
 const EN: Record<string,string> = {
+  '9-DARTER manqués':'9-DARTER MISSED',
+  'FLÉCHETTES DÉCISIVES':'DECISIVE DARTS','ENJEU':'STAKE','VOLÉES NON OBSERVÉES':'UNOBSERVED VISITS','FINITION SOUS PRESSION':'FINISHING UNDER PRESSURE','PRÉCISION DE FINITION':'FINISHING ACCURACY','1RE FL. %':'FIRST DART %','ADVERSAIRE SUR FINISH %':'OPPONENT ON CHECKOUT %','FIN. 1 FL.':'1-DART FIN.','FIN. 2 FL.':'2-DART FIN.','FIN. 3 FL.':'3-DART FIN.','BUST FIN.':'CHECKOUT BUST','MAX FIN.':'BEST FIN.',
+  '+ = minimum confirmé ; catégories imbriquées ; taux absent en cas de données inconnues.':'+ = confirmed minimum; nested categories; no rate when data is unknown.','Pression : un adversaire peut finir en une fléchette.':'Pressure: an opponent can finish in one dart.',
   'ORIGINE':'ORIGIN','Volées historiques vérifiées':'Verified historical visits','Replay historique vérifié':'Verified historical replay',
   'PÉRIMÈTRE ET QUALITÉ DES DONNÉES':'SCOPE AND DATA QUALITY', 'PARAMÈTRE':'PARAMETER', 'VALEUR':'VALUE',
   'RECORDS DU MATCH · MANCHES GAGNÉES':'MATCH RECORDS · WON LEGS', 'CAMP':'SIDE', 'MIN. FL.':'MIN. DARTS', '9 FL.':'9 DARTS', '12 FL.':'12 DARTS', '15 FL.':'15 DARTS', '18 FL.':'18 DARTS', 'ESTIMÉES':'ESTIMATED',
   'BILAN PRO · MATCH':'PRO MATCH SUMMARY', 'PARTICIPANT':'PARTICIPANT', 'FLÉCHETTES':'DARTS', 'BEST VOLÉE':'BEST VISIT',
   'SCORING / FINITION / RÉGULARITÉ':'SCORING / FINISHING / CONSISTENCY', 'ÉCART-TYPE':'STD. DEV.', 'VOLÉES SCORING':'SCORING VISITS','VOLÉES FINISH':'FINISHING VISITS',
   'SORTIES':'CHECKOUTS','SORTIE':'OUT','MOY.':'AVG.','OCCASIONS':'OPPORTUNITIES','TAUX / VOLÉE':'RATE / VISIT',
-  'DOUBLES DE FINITION CONFIRMÉS':'CONFIRMED FINISHING DOUBLES','TENT.':'ATTEMPTS','RÉUSSIS':'HITS','INCONNUS':'UNKNOWN','SCORE TOTAL':'TOTAL SCORE','TAUX':'RATE',
+  'DOUBLES VISÉS — TOUS':'AIMED DOUBLES — ALL','PRÉP. R/T':'SETUP H/A','PRÉP. %':'SETUP %','FIN. R/T':'FINISH H/A','FIN. %':'FINISH %','R/T':'H/A','DOUBLES DE FINITION CONFIRMÉS':'CONFIRMED FINISHING DOUBLES','TENT.':'ATTEMPTS','RÉUSSIS':'HITS','INCONNUS':'UNKNOWN','SCORE TOTAL':'TOTAL SCORE','TAUX':'RATE',
   'DISTRIBUTION DES VOLÉES':'VISIT DISTRIBUTION','RÉPARTITION DES IMPACTS':'HIT DISTRIBUTION','COUVERTURE':'COVERAGE','SECTEUR':'SECTOR',
   'COMPARATIF PAR SET':'SET COMPARISON','COMPARATIF PAR MANCHE':'LEG COMPARISON','RÉSULTATS DES MANCHES':'LEG RESULTS','1ER LANCEUR':'FIRST THROWER','1ER FINISH':'FIRST FINISH','ÉTAT':'STATUS',
   'HISTORIQUE DES CHECKOUTS':'CHECKOUT HISTORY','JOUEUR':'PLAYER','SETS REMPORTÉS':'SETS WON','LEGS REMPORTÉS':'LEGS WON','PTS MARQUÉS':'POINTS SCORED',
@@ -23,7 +26,7 @@ const EN: Record<string,string> = {
   '* Score total / fléchettes complétées automatiquement : précision limitée':'* Total-score / automatically padded darts: limited accuracy',
 };
 const label=(v:string)=>Object.prototype.hasOwnProperty.call(EN,v)?EN[v]:v;
-function title(v:string){return v.startsWith('IMPACTS PAR SECTEUR · ')?'HITS BY SECTOR · '+v.slice('IMPACTS PAR SECTEUR · '.length):v.startsWith('DOUBLES · ')?'DOUBLES · '+v.slice('DOUBLES · '.length):label(v);}
+function title(v:string){return v.startsWith('DOUBLES VISÉS · ')?'AIMED DOUBLES · '+v.slice('DOUBLES VISÉS · '.length):v.startsWith('IMPACTS PAR SECTEUR · ')?'HITS BY SECTOR · '+v.slice('IMPACTS PAR SECTEUR · '.length):v.startsWith('DOUBLES · ')?'DOUBLES · '+v.slice('DOUBLES · '.length):label(v);}
 const decimal=(v:string)=>/^[-+]?\d+,\d+(?:\s*%|\*)?$/.test(v)?v.replace(',','.'):v;
 const configMetric=(m:ChallengeExportMetric)=>({...m,label:label(m.label),value:label(m.value)});
 export function presentX01ProReport(report:ChallengeExportReport,lang:string):ChallengeExportReport {

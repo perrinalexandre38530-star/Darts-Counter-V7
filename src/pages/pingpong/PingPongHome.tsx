@@ -407,6 +407,8 @@ export default function PingPongHome({ store, go }: Props) {
     return [
       {
         id: "pp-resume",
+        metrics: st && (st.setsA || st.setsB || st.pointsA || st.pointsB) ? [{label:"Sets",value:`${st.setsA}-${st.setsB}`},{label:"Points",value:`${st.pointsA}-${st.pointsB}`}] : [],
+        metricNote: st ? `${st.sideA ?? "A"} vs ${st.sideB ?? "B"}${finished ? ` · ${text}` : ""}` : undefined,
         title: t("pingpong.home.ticker.resume.title", "Ping-Pong — Match"),
         text,
         detail: `${st?.sideA ?? "A"} vs ${st?.sideB ?? "B"}`,
@@ -422,7 +424,7 @@ export default function PingPongHome({ store, go }: Props) {
         accentColor: "#FFFFFF",
       },
     ];
-  }, [resume, seed, t, theme.primary]);
+  }, [resume, seed, t, lang, theme.primary]);
 
   const [tickerIndex, setTickerIndex] = useState(0);
 

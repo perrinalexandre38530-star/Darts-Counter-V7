@@ -25,7 +25,7 @@ try{
  const xml=await fs.readFile(path.join(root,'sitemap.xml'),'utf8');
  const routes=[];
  for(const m of xml.matchAll(/<loc>https:\/\/multisports-scoring\.pages\.dev(\/(?:fr|en)\/.*?)<\/loc>/g)){
-  if((await fs.readFile(path.join(root,m[1],'index.html'),'utf8')).includes('class="mss-p9"'))routes.push(m[1]);
+  if((await fs.readFile(path.join(root,m[1],'index.html'),'utf8')).includes('class="mss-p9'))routes.push(m[1]);
  }
  routes.push('/landing/');
  let checks=0;
@@ -42,8 +42,8 @@ try{
    checks++;
   }
   await page.goto(base+'/fr/');
-  await page.locator('summary').first().click();
-  await page.locator('nav details a').first().click();
+  await page.locator('.p9-nav nav details').nth(1).locator('summary').click();
+  await page.locator('.p9-nav nav details').nth(1).locator('a').first().click();
   assert.ok(page.url().endsWith('/fr/univers/academy/'));
   await page.locator('.p9-lang').click();
   assert.ok(page.url().endsWith('/en/univers/academy/'));
