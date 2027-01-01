@@ -242,7 +242,7 @@ export default function ArcadeTicker({
                 textShadow: `0 0 10px ${accent}55`,
               }}
             >
-              {premiumEvent && metrics.length && current.metricTitle ? current.metricTitle : <>{current.title}</>}
+              {premiumEvent && metrics.length > 0 && current.metricTitle ? current.metricTitle : <>{current.title}</>}
             </div>
           </div>
 
@@ -278,7 +278,7 @@ export default function ArcadeTicker({
         {premiumEvent ? (
           <div className="mss-p16-event-content">
             {metrics.length ? <>
-              <div className="mss-p16-event-kpis" style={{gridTemplateColumns:`repeat(${metrics.length}, minmax(0, 1fr))`}}>
+              <div className="mss-p16-event-kpis" style={{gridTemplateColumns:`repeat(${Math.min(metrics.length, 3)}, minmax(0, 1fr))`}}>
                 {metrics.map((metric, i) => <div key={i} className="mss-p16-event-kpi">
                   <span>{metric.label}</span>
                   <span className="mss-p16-event-value">{metric.value}</span>
@@ -321,7 +321,7 @@ export default function ArcadeTicker({
 
         {homeNav && !current.monetizedAd && <HomeInfoAction id={current.id} destination={current.action} image={bg}/>}
         {/* little accent bar */}
-        <div
+        {!premiumEvent && <div
           style={{
             height: 2,
             borderRadius: 999,
@@ -329,7 +329,7 @@ export default function ArcadeTicker({
             boxShadow: `0 0 10px ${accent}55`,
             marginTop: 4,
           }}
-        />
+        />}
       </div>
     </div>
   );

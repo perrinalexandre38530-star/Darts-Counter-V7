@@ -68,29 +68,20 @@ const TIP_SWIPE_THRESHOLD = 25;
 // Tickers : images multiples par thème (choix stable, PAS de random en render)
 // ------------------------------------------------------------
 
-// ✅ Option A (recommandée) : servir en LOCAL (public/img)
-// const IMG_BASE = "/img/";
-
-// ✅ Option B : CDN jsDelivr (plus stable que raw.githubusercontent.com)
-const IMG_BASE =
-  "https://cdn.jsdelivr.net/gh/perrinalexandre38530-star/Darts-Counter-V5.3@main/public/img/";
-
-// ⚠️ IMPORTANT : éviter "ad", "ads", "advice" dans les noms de fichiers (bloqueurs)
-// => si tu n'as pas renommé tes fichiers, garde tes noms actuels MAIS tu risques encore du blocage.
-// Ici je garde tes clés actuelles pour ne rien casser.
-// P17: same filenames can be supplied locally; absent overrides preserve the CDN.
+// P19 : les vingt fonds Arcade originaux sont intégrés au build Vite.
+// Les variantes restent déterministes et peuvent être remplacées localement.
 const LOCAL_ARCADE_BACKGROUNDS = import.meta.glob("../assets/home/arcade/*.{jpg,jpeg,png,webp}", { eager:true, import:"default", query:"?url" }) as Record<string,string>;
 const TICKER_IMAGES = {
-  records: ["ticker-records.jpg", "ticker-records-2.jpg"],
-  local: ["ticker-x01.jpg", "ticker-x01-2.jpg"],
-  onlineLast: ["ticker-online.jpg", "ticker-online-2.jpg"],
-  leaderboard: ["ticker-leaderboard.jpg", "ticker-leaderboard-2.jpg"],
-  training: ["ticker-training.jpg", "ticker-training-2.jpg"],
-  global: ["ticker-global.jpg", "ticker-global-2.jpg"],
-  tip: ["ticker-tip.jpg", "ticker-tip-2.jpg"],
-  tipAdvice: ["ticker-tip-advice.jpg", "ticker-tip-advice-2.jpg"],
-  tipAds: ["ticker-tip-ads.jpg", "ticker-tip-ads-2.jpg"],
-  tipNews: ["ticker-tip-news.jpg", "ticker-tip-news-2.jpg"],
+  records: ["ticker-records.webp", "ticker-records-2.webp"],
+  local: ["ticker-x01.webp", "ticker-x01-2.webp"],
+  onlineLast: ["ticker-online.webp", "ticker-online-2.webp"],
+  leaderboard: ["ticker-leaderboard.webp", "ticker-leaderboard-2.webp"],
+  training: ["ticker-training.webp", "ticker-training-2.webp"],
+  global: ["ticker-global.webp", "ticker-global-2.webp"],
+  tip: ["ticker-tip.webp", "ticker-tip-2.webp"],
+  tipAdvice: ["ticker-tip-advice.webp", "ticker-tip-advice-2.webp"],
+  tipAds: ["ticker-tip-ads.webp", "ticker-tip-ads-2.webp"],
+  tipNews: ["ticker-tip-news.webp", "ticker-tip-news-2.webp"],
 } as const;
 
 function hashStringToInt(str: string): number {
@@ -113,8 +104,11 @@ function pickTickerImage<K extends keyof typeof TICKER_IMAGES>(
   const idx = hashStringToInt(`${key}::${seed}`) % arr.length;
   const filename=arr[idx];
   const stem=filename.replace(/\.[^.]+$/, "");
-  const local=LOCAL_ARCADE_BACKGROUNDS[`../assets/home/arcade/${filename}`] || ["webp","png","jpeg"].map(ext=>LOCAL_ARCADE_BACKGROUNDS[`../assets/home/arcade/${stem}.${ext}`]).find(Boolean);
-  return local || IMG_BASE + filename;
+  // Preserve P17's explicit JPEG override priority; P19 ships the WebP files.
+  const local = LOCAL_ARCADE_BACKGROUNDS[`../assets/home/arcade/${stem}.jpg`]
+    || LOCAL_ARCADE_BACKGROUNDS[`../assets/home/arcade/${filename}`]
+    || ["png", "jpeg"].map(ext => LOCAL_ARCADE_BACKGROUNDS[`../assets/home/arcade/${stem}.${ext}`]).find(Boolean);
+  return local || ""; // Sans réseau : le fond de carte reste utilisable même si un asset est retiré.
 }
 
 const FOOT_HOME_IMAGES = [

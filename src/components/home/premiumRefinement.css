@@ -1,0 +1,36 @@
+/* P18: scoped refinement, no changes to paid slots or compact mobile. */
+:is(.mss-home-p13-pc,.mss-home-p17-portrait) .mss-p16-event-card .mss-p16-event-kpi,
+:is(.mss-home-p13-pc,.mss-home-p17-portrait) .mss-premium-carousel .mss-p15-kpi {
+ background:linear-gradient(155deg,#ffffff09,#080a10)!important;
+ border:1px solid #ffffff19!important;box-shadow:none!important;border-radius:10px!important;
+}
+:is(.mss-home-p13-pc,.mss-home-p17-portrait) .mss-premium-carousel .mss-p15-copy,
+:is(.mss-home-p13-pc,.mss-home-p17-portrait) .mss-p16-event-card .mss-p16-event-message {
+ background:transparent!important;border:0!important;box-shadow:none!important;
+ color:#eef0f5!important;line-height:1.4!important;font-weight:500!important;
+}
+:is(.mss-home-p13-pc,.mss-home-p17-portrait) .mss-premium-carousel .mss-p15-title {
+ font-size:clamp(14px,4.8cqh,22px)!important;letter-spacing:.35px!important;
+}
+:is(.mss-home-p13-pc,.mss-home-p17-portrait) .mss-premium-carousel .mss-p15-kpi>div:first-child {
+ font-size:clamp(11px,3.8cqh,15px)!important;color:#e5e7ee!important;
+}
+:is(.mss-home-p13-pc,.mss-home-p17-portrait) .mss-premium-carousel .mss-p15-kpi>div:last-child {
+ font-size:clamp(18px,7cqh,32px)!important;font-variant-numeric:tabular-nums;
+}
+.mss-home-p13-pc :is(.mss-home-p4-events,.mss-premium-carousel) .mss-p13-footer-ticker img,
+.mss-home-p13-pc .mss-premium-carousel .mss-p15-hub-ticker {
+ object-fit:contain!important;object-position:center bottom!important;
+}
+:is(.mss-home-p13-pc,.mss-home-p17-portrait) :is(.mss-p13-footer-ticker,.mss-p17-portrait-ticker) {
+ border:0!important;background:transparent!important;box-shadow:none!important;
+}
+.mss-home-p17-portrait .mss-home-portrait-events .mss-p16-event-card .mss-p16-event-value {
+ font-size:clamp(17px,5vw,25px);
+}
+.mss-home-p17-portrait .mss-home-portrait-events .mss-p16-event-card .mss-p16-event-kpi>span:first-child {
+ font-size:clamp(10px,2.8vw,13px);
+}
+.mss-home-p13-pc .mss-home-p4-events .mss-p16-event-card .mss-p16-event-kpi {padding:2px 3px;gap:1px;}
+.mss-home-p13-pc .mss-home-p4-events .mss-p16-event-card .mss-p16-event-value::before {display:none;}
+.mss-home-p13-pc .mss-home-p4-events .mss-p16-event-card .mss-p16-event-value {font-size:clamp(15px,1.4vw,20px);}

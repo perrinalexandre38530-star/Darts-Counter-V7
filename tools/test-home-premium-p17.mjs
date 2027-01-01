@@ -28,17 +28,38 @@ assert.match(modes,/artworkOnly=desktopImageOnly\|\|portraitImageOnly/);
 assert.match(modes,/!imageOnly&&<span>/);
 const home=read("src/pages/Home.tsx");
 const snippet=home.slice(home.indexOf("const TICKER_IMAGES = {"),home.indexOf("const FOOT_HOME_IMAGES"));
-const build=new Function("LOCAL_ARCADE_BACKGROUNDS","IMG_BASE",stripTypeScriptTypes(snippet,{mode:"strip"})+"\nreturn pickTickerImage;");
-const base="https://example.invalid/";
-const remote=build({},base);
-const scene=remote("tipAdvice","test-profile");
-const basename=scene.slice(base.length);
-assert.ok(["ticker-tip-advice.jpg","ticker-tip-advice-2.jpg"].includes(basename));
-const local=build({["../assets/home/arcade/"+basename.replace(/\.jpg$/,".webp")]:"/local.webp"},base);
-assert.equal(local("tipAdvice","test-profile"),"/local.webp");
-assert.equal(local("records","test-profile"),remote("records","test-profile"));
-const jpg=build({["../assets/home/arcade/"+basename]:"/local.jpg",["../assets/home/arcade/"+basename.replace(/\.jpg$/,".webp")]:"/local.webp"},base);
+// P19 supersedes only the former remote fallback: all twenty variants ship locally.
+const build=new Function("LOCAL_ARCADE_BACKGROUNDS",stripTypeScriptTypes(snippet,{mode:"strip"})+"\nreturn {pickTickerImage,TICKER_IMAGES};");
+const empty=build({});
+assert.doesNotMatch(snippet,/https?:|IMG_BASE|cdn\.jsdelivr/);
+assert.equal(empty.pickTickerImage("tipAdvice","test-profile"),"");
+const files=Object.values(empty.TICKER_IMAGES).flat();
+assert.equal(files.length,20);
+assert.equal(new Set(files).size,20);
+const urls=Object.fromEntries(files.map(filename=>{
+ const path="src/assets/home/arcade/"+filename;
+ const bytes=readFileSync(path);
+ assert.equal(bytes.subarray(0,4).toString(),"RIFF");
+ assert.equal(bytes.subarray(8,12).toString(),"WEBP");
+ return ["../assets/home/arcade/"+filename,"/assets/"+filename];
+}));
+const local=build(urls).pickTickerImage;
+for(const [key,variants] of Object.entries(empty.TICKER_IMAGES)){
+ const seen=new Set();
+ for(let i=0;i<100;i++){
+  const seed="test-profile-"+i;
+  const url=local(key,seed);
+  assert.ok(variants.some(name=>url==="/assets/"+name));
+  assert.equal(local(key,seed),url);
+  seen.add(url);
+ }
+ assert.equal(seen.size,2,"both original variants reachable for "+key);
+}
+const chosen=local("tipAdvice","test-profile").split("/").pop();
+const jpg=build({...urls,["../assets/home/arcade/"+chosen.replace(/\.webp$/,".jpg")]:"/local.jpg"}).pickTickerImage;
 assert.equal(jpg("tipAdvice","test-profile"),"/local.jpg");
+const png=build({["../assets/home/arcade/"+chosen.replace(/\.webp$/,".png")]:"/local.png"}).pickTickerImage;
+assert.equal(png("tipAdvice","test-profile"),"/local.png");
 assert.ok(existsSync("src/assets/home/arcade/README.md"));
 const rotation=read("src/monetization/housePromoRotation.ts");
 const slots=read("src/monetization/AdSlot.tsx"), promo=read("src/components/home/HomeHousePromo.tsx");
