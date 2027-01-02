@@ -33,7 +33,9 @@ assert.equal(x01DetailColor(owners,['Score'],['Alice'],'Stats'),undefined);
 assert.equal(x01DetailColor(owners,[],[],'DOUBLES · Bob'),colors.b);
 assert.equal(x01DetailColor([...owners,{name:'Alice',color:'#ffffff'}],['Joueur'],['Alice'],'Stats'),undefined);
 const end=readFileSync(new URL('../src/pages/X01End.tsx',import.meta.url),'utf8');
-assert.equal((end.match(/<X01MatchAchievementPanel /g)||[]).length,1);
+assert.equal((end.match(/<X01MatchAchievementPanel /g)||[]).length,2); // P10: match and selected leg, never every tab
+assert.match(end,/visibleSection === "resume" \? <X01MatchAchievementPanel/);
+assert.match(end,/legSection === "resume" && <EndOfLegOverlay[^\n]+recordsContent=\{<X01MatchAchievementPanel/);
 assert.match(end,/recordsContent=\{recordsContent\}/);
 const overlay=readFileSync(new URL('../src/components/EndOfLegOverlay.tsx',import.meta.url),'utf8');
 assert.equal((overlay.match(/\{recordsContent\}/g)||[]).length,2); // prop forwarding and single render

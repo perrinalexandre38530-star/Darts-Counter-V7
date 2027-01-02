@@ -1,3 +1,4 @@
+import { readX01FinishTotalsV1 } from "./x01StatEvidence";
 import { readArchivedDoubleStats } from "./x01FloatingStats";
 import { readX01RecordFinishPressure, readX01FinishPressure } from "./x01FinishPressure";
 // src/lib/matchCompactCodec.ts
@@ -1007,6 +1008,8 @@ export function encodeCompactMatch(input: any): CompactMatchV1 | null {
     if (pressure) detail = {...detail, xp:pressure};
     const aimed = mode==="x01"?readArchivedDoubleStats(rec?.payload?.summary?.proDoubleStatsV1??rec?.summary?.proDoubleStatsV1):undefined;
     if(aimed)detail={...detail,xd:aimed};
+    const finishes=mode==="x01"?readX01FinishTotalsV1(rec?.payload?.summary?.x01FinishTotalsV1??rec?.summary?.x01FinishTotalsV1):undefined;
+    if(finishes)detail={...detail,xf:finishes};
     const compact: CompactMatchV1 = {
       __compact: "match.v1",
       v: 1,
@@ -1405,6 +1408,7 @@ export function decodeCompactMatch(compact: any): DecodedCompactMatch | null {
     const summary = {
       ...(pressure ? {proFinishPressureV1:pressure} : {}),
       ...(aimed?{proDoubleStatsV1:aimed}:{}),
+      ...(compact.m==="x01"&&readX01FinishTotalsV1(compact.d?.xf)?{x01FinishTotalsV1:readX01FinishTotalsV1(compact.d?.xf)}:{}),
       players: playersMap,
       perPlayer: players,
       detailedByPlayer,

@@ -1,3 +1,4 @@
+import {aggregateX01FinishValues,aggregateX01ScoringEvidence} from "./x01StatEvidence";
 import { uniqueX01Rows } from "./x01StatsDedup.ts";
 import type { X01IdentityResolverOptions } from "./x01IdentityResolver.ts";
 import { normalizeX01HistoryRecord, type NormalizedX01Match, type NormalizedX01Participant } from "./normalizeX01HistoryRecord.ts";
@@ -30,17 +31,8 @@ export type CanonicalX01IndexV2 = {
   profiles: Record<string, CanonicalX01ProfileAggregate>;
 };
 
-const weightedAvg = (rows: Array<{ darts: number | null; points: number | null; avg3d: number | null }>): number => {
-  let darts = 0;
-  let points = 0;
-  for (const row of rows) {
-    if (row.darts !== null && row.darts > 0 && row.points !== null && row.points >= 0) {
-      darts += row.darts;
-      points += row.points;
-    }
-  }
-  return darts > 0 ? (points / darts) * 3 : 0;
-};
+const weightedAvg=(rows:Array<{darts:number|null;points:number|null;avg3d:number|null;scoringEstimated?:boolean}>)=>
+  aggregateX01ScoringEvidence(rows.map(r=>({darts:r.darts,points:r.points,avg3:r.avg3d,estimated:!!r.scoringEstimated}))).value??0;
 
 /** Common read-only profile selector shared by index, profiles and records. */
 export function canonicalX01ParticipantRows(matches: readonly NormalizedX01Match[],profileId:string):Array<{match:NormalizedX01Match;player:NormalizedX01Participant}>{
@@ -65,18 +57,18 @@ function aggregateProfile(matches: NormalizedX01Match[], profileId: string): Can
   for (const mode of ["simple", "double", "master"] as const) {
     const scoped = rows.filter(({ match }) => match.outMode === mode);
     const values = scoped.map(({ player }) => player);
-    const finishes = values.map((p) => p.bestCheckout).filter((v): v is number => v !== null && v > 0);
+    const finishes = aggregateX01FinishValues(values);
     const darts = values.reduce((sum, p) => sum + (p.darts ?? 0), 0);
     const points = values.reduce((sum, p) => sum + (p.points ?? 0), 0);
-    const finishTotal = finishes.reduce((sum, value) => sum + value, 0);
+    const finishTotal = finishes.total;
     byOut[mode] = {
       matches: scoped.length,
       darts,
       points,
       avg3D: weightedAvg(values),
-      finishes: finishes.length,
+      finishes: finishes.count,
       finishTotal,
-      avgFinish: finishes.length ? finishTotal / finishes.length : 0,
+      avgFinish: finishes.average??0,
     };
   }
 
@@ -97,7 +89,7 @@ export function buildCanonicalX01IndexFromNormalizedMatchesV2(
   sourceHistoryCount: number
 ): CanonicalX01IndexV2 {
   const matches = uniqueX01Rows(normalizedMatches,
-    m=>[m.matchId ? "match:"+m.matchId:undefined,m.bridgeArchiveId?"bridge:"+m.bridgeArchiveId:undefined],
+    m=>[...(m.archiveKeys??[]),m.matchId ? "match:"+m.matchId:undefined,m.bridgeArchiveId?"bridge:"+m.bridgeArchiveId:undefined],
     m=>Number(["finished","completed","done","ended"].includes(m.status))*10000+
       ({exact:300,partial:200,summary_only:100,unknown:0}[m.telemetryQuality]??0)+
       m.participants.reduce((n,p)=>n+Number(p.points!=null&&p.darts!=null)*2+Number(p.achievements!=null),0)

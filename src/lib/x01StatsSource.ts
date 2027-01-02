@@ -1,4 +1,7 @@
 // @ts-nocheck
+import {knownX01Count,knownX01Number,x01ScoringEvidence,x01CheckoutEvidence,aggregateX01CheckoutEvidence} from "./x01StatEvidence";
+import {listIdentityIdsForCanonicalProfile} from "../data/identityAliases";
+import {getQuickProfileLinks} from "./x01IdentityResolver";
 import { uniqueX01Rows,x01ArchiveKeys,x01ArchiveQuality } from "./x01StatsDedup";
 import { recoverSharedTeamVisits } from "./x01TeamReplay";
 import { readX01HistoryTvStats } from "./x01HistoryTvStats";
@@ -54,6 +57,12 @@ export type X01PlayerSample = {
   bust: number;
   coAttempts: number;
   coSuccess: number;
+  coAttemptsKnown?: boolean;
+  coSuccessKnown?: boolean;
+  scoringEstimated?: boolean;
+  scoringPairKnown?: boolean;
+  checkoutRate?: number|null;
+  checkoutUnknown?: number;
 
   // Contexte X01 pour filtrer correctement les stats
   // 301/501/701/901/1001 + Solo/Duo/Multi/Team + BO/First To
@@ -93,6 +102,12 @@ export type X01Agg = {
   bust: number;
   coAttempts: number;
   coSuccess: number;
+  coAttemptsKnown?: boolean;
+  coSuccessKnown?: boolean;
+  scoringEstimated?: boolean;
+  scoringPairKnown?: boolean;
+  checkoutRate?: number|null;
+  checkoutUnknown?: number;
 
   // Contexte X01 pour filtrer correctement les stats
   // 301/501/701/901/1001 + Solo/Duo/Multi/Team + BO/First To
@@ -178,13 +193,13 @@ export function idLooseMatch(a: any, b: any): boolean {
 
 export function profileMatchesPlayer(profile: any, playerLike: any, key?: any): boolean {
   if (!profile) return false;
-  const ids = [profile.id, profile.profileId, profile.playerId, profile.uid, profile._id].filter(Boolean);
-  const pNames = [profile.name, profile.displayName, profile.nickname, profile.surname].map(normText).filter(Boolean);
-  const candidates = [key, playerLike?.id, playerLike?.profileId, playerLike?.playerId, playerLike?.pid, playerLike?.uid, playerLike?._id].filter(Boolean);
-  for (const a of ids) for (const b of candidates) if (idLooseMatch(a, b)) return true;
-  const n = normText(playerLike?.name ?? playerLike?.playerName ?? playerLike?.profileName ?? playerLike?.displayName ?? key);
-  if (n && pNames.includes(n)) return true;
-  return false;
+  const direct=[profile.id,profile.profileId,profile.playerId,profile.uid,profile._id].filter(Boolean).map(String);
+  const ids=new Set(direct.flatMap(id=>[id,...listIdentityIdsForCanonicalProfile(id)]).map(String));
+  const candidates=[playerLike?.id,playerLike?.profileId,playerLike?.playerId,playerLike?.pid,playerLike?.uid,playerLike?._id,key].filter(Boolean).map(String);
+  // No prefix or name inference for a persisted profile.
+  if(ids.size)return candidates.some(id=>ids.has(id));
+  const pNames=[profile.name,profile.displayName,profile.nickname,profile.surname].map(normText).filter(Boolean);
+  return !candidates.length&&pNames.includes(normText(playerLike?.name??playerLike?.playerName??playerLike?.displayName));
 }
 
 export function collectPlayers(rec: any): any[] {
@@ -226,7 +241,7 @@ function metricMapValueForPlayer(rec: any, mapKeys: string[], playerId: string, 
       }
       for (const [k, v] of Object.entries(map as any)) {
         const keyText = String(k);
-        if ((pid && idLooseMatch(keyText, pid)) || (pname && normText(keyText) === pname)) {
+        if ((pid && keyText === pid) || (!pid && pname && normText(keyText) === pname)) {
           const n = Number(v);
           if (Number.isFinite(n)) return n;
         }
@@ -348,18 +363,20 @@ function playerMetaForKey(rec: any, key: string): any {
 }
 
 export function findStatsForProfile(rec: any, profile: any): { key: string; stats: any; player: any } | null {
+  const linked=getQuickProfileLinks(rec);
+  const match=(row:any,key?:string)=>profileMatchesPlayer(profile,row,key)||[key,row?.id,row?.playerId,row?.temporaryPlayerId].some(k=>k&&linked[k]&&profileMatchesPlayer(profile,{id:linked[k]}));
   const maps = mapsFromRec(rec);
   for (const map of maps) {
     for (const [key, stats] of Object.entries(map)) {
       const meta = playerMetaForKey(rec, key) || stats;
-      if (profileMatchesPlayer(profile, { ...meta, ...(stats as any) }, key)) return { key, stats, player: meta };
+      if (match({ ...meta, ...(stats as any) }, key)) return { key, stats, player: meta };
     }
   }
   const players = collectPlayers(rec);
-  const p = players.find((pl) => profileMatchesPlayer(profile, pl));
+  const p = players.find((pl) => match(pl));
   if (p) {
     const fallbackStats = (rec?.stats && typeof rec.stats === "object") ? rec.stats : (rec?.payload?.stats && typeof rec.payload.stats === "object") ? rec.payload.stats : {};
-    return { key: String(p.id ?? p.profileId ?? p.playerId ?? p.name), stats: { ...fallbackStats, ...p }, player: p };
+    return { key: String(p.id ?? p.profileId ?? p.playerId ?? p.name), stats: { ...(players.length===1?fallbackStats:{}), ...p }, player: p };
   }
   return null;
 }
@@ -413,7 +430,7 @@ function findPlayerRank(rec: any, playerId: string, playerName: string): number 
   for (const r of pools) {
     const rid = r?.id ?? r?.profileId ?? r?.playerId ?? r?.pid ?? r?.uid;
     const rn = r?.name ?? r?.playerName ?? r?.displayName;
-    const ok = idLooseMatch(rid, playerId) || (playerName && normText(rn) === normText(playerName));
+    const ok = rid&&playerId ? String(rid)===playerId : !playerId&&!rid&&playerName&&normText(rn)===normText(playerName);
     if (!ok) continue;
     const rank = num(r?.rank, num(r?.place, num(r?.position)));
     if (rank > 0) return rank;
@@ -442,7 +459,8 @@ function rowMatches(row: any, playerId: string, playerName: string): boolean {
   const ids = [row?.id, row?.playerId, row?.profileId, row?.selectedPlayerId, row?.pid, row?.uid]
     .filter(Boolean)
     .map((v) => String(v));
-  if (ids.some((id) => idLooseMatch(id, playerId) || id === playerId)) return true;
+  if (ids.some((id) => id === playerId)) return true;
+  if(ids.length||playerId)return false;
   const rn = normText(row?.name ?? row?.playerName ?? row?.displayName ?? row?.label);
   return !!rn && !!playerName && rn === normText(playerName);
 }
@@ -453,7 +471,7 @@ function findRankingRow(rec: any, playerId: string, playerName: string): { row: 
     const r = rows[i];
     if (!rowMatches(r, playerId, playerName)) continue;
     const explicit = num(r?.rank, num(r?.finalRank, num(r?.place, num(r?.position, num(r?.standing)))));
-    return { row: r, rank: explicit > 0 ? explicit : i + 1 };
+    return { row: r, rank: explicit > 0 ? explicit : null };
   }
   return null;
 }
@@ -502,7 +520,7 @@ export function sampleFromRec(rec: any, profile: any): X01PlayerSample | null {
   const scores = (Array.isArray(rawScores)?rawScores:[]).map((x:any)=>num(x));
   const thresholds = countVisitsFromScores(scores);
   const rank = ranked?.rank ?? findPlayerRank(rec, playerId, playerName);
-  const won = (rank === 1) || (winnerId && idLooseMatch(winnerId, playerId)) || (winnerName && normText(winnerName) === normText(playerName));
+  const won = winnerId ? String(winnerId)===playerId : rank===1;
   const darts = num(merged.darts, num(merged.dartsThrown, num(merged.dt, num(merged.totalDarts))));
   const totalScore = num(merged.totalScore, num(merged.totalscore, num(merged.points, num(merged.scored, num(merged.score)))));
   const mappedAvg3 = metricMapValueForPlayer(rec, ["avg3d", "avg3", "avg3ByPlayer", "average3ByPlayer", "moy3ByPlayer"], playerId, playerName);
@@ -514,8 +532,13 @@ export function sampleFromRec(rec: any, profile: any): X01PlayerSample | null {
   const bull50 = num(h.DBull, num(h.dbull, num(merged.dBull, num(merged.bull50))));
   const miss = num(h.M, num(h.m, num(h.miss, num(merged.miss, num(merged.misses)))));
   const bust = num(h.bust, num(merged.bust, num(merged.busts)));
-  const coAttempts = num(merged.coAttempts, num(merged.checkoutAttempts, num(merged.checkoutattempts, num(h.coAttempts, num(h.checkoutAttempts)))));
-  const coSuccess = num(merged.coSuccess, num(merged.coHits, num(merged.checkoutHits, num(merged.checkoutSuccess, num(h.coSuccess)))));
+  const checkout=x01CheckoutEvidence(
+    knownX01Count(merged.coAttempts,merged.checkoutAttempts,merged.checkoutattempts,h.coAttempts,h.checkoutAttempts),
+    knownX01Count(merged.coSuccess,merged.coHits,merged.checkoutHits,merged.checkoutSuccess,merged.checkoutSuccesses,h.coSuccess));
+  const coAttempts=checkout.attempts??0,coSuccess=checkout.successes??0;
+  const scoring=x01ScoringEvidence(knownX01Count(merged.darts,merged.dartsThrown,merged.dt,merged.totalDarts),
+    knownX01Number(merged.totalScore,merged.totalscore,merged.points,merged.scored,merged.score),
+    knownX01Number(merged.avg3,merged.avg3D,merged.avg3d,merged.moy3,mappedAvg3||null));
   const x01Ctx = getX01StatsContext(rec);
   const repaired = recoverSharedTeamVisits(rec);
   const verified = repaired ? readX01HistoryTvStats(rec,repaired.config.players.map(p=>p.id),repaired.config.teams||[],score=>isX01Finishable(score,repaired.config.outMode)).players[playerId] : undefined;
@@ -545,9 +568,10 @@ export function sampleFromRec(rec: any, profile: any): X01PlayerSample | null {
       merged.setsWon,
       num(merged.sw, num(merged.sets_won, num(ranked?.row?.setsWon, num(ranked?.row?.sw, num(ranked?.row?.sets, mapValueLoose(scoreMapsFor(rec, "sets")[0], [playerId, found.key, player?.profileId, player?.playerId]))))))
     ),
-    darts,
-    totalScore,
-    avg3,
+    darts:scoring.darts??darts,
+    totalScore:scoring.points??totalScore,
+    avg3:scoring.avg3??avg3,
+    scoringEstimated:scoring.estimated,scoringPairKnown:scoring.darts!==null&&scoring.points!==null,
     bestVisit: num(merged.bestVisit, num(merged.bv, num(merged.best_visit))),
     bestCheckout: num(merged.bestCheckout, num(merged.bc, num(merged.bestCo, num(merged.best_co)))) || num((rec?.summary?.bestCheckoutByPlayer || rec?.payload?.summary?.bestCheckoutByPlayer || {})[found.key]),
     best9Score: num(merged.best9Score, num(merged.best9, best9FromScores(scores))),
@@ -568,6 +592,7 @@ export function sampleFromRec(rec: any, profile: any): X01PlayerSample | null {
     bust,
     coAttempts,
     coSuccess,
+    coAttemptsKnown:checkout.attempts!==null,coSuccessKnown:checkout.successes!==null,
     x01StartScore: x01Ctx.startScore,
     x01Variant: x01Ctx.variant,
     matchVictoryMode: x01Ctx.victoryMode,
@@ -581,7 +606,7 @@ export function sampleFromRec(rec: any, profile: any): X01PlayerSample | null {
       scorePerVisit:actualScores,...countVisitsFromScores(actualScores),
       miss:core.misses??miss,singleHits:core.singles??single,doubleHits:core.doubles??dbl,tripleHits:core.triples??tri,
       bull25:core.bulls??bull25,bull50:core.dbulls??bull50,bust:core.busts,
-      coAttempts:core.coAtt??coAttempts,coSuccess:core.coHits,legsWon:verified.wonLegs??0,
+      coAttempts:core.coAtt??coAttempts,coSuccess:core.coHits,coAttemptsKnown:core.coAtt!=null,coSuccessKnown:true,scoringPairKnown:core.darts!=null,legsWon:verified.wonLegs??0,
       setsWon:verified.wonSets??num(repaired.state.teamSetsWon?.[team?.id.slice(5)]),
       matchesWon:team?.id===winnerSide?1:0,
     }:{}),
@@ -594,7 +619,8 @@ export function aggregateX01Samples(samples: X01PlayerSample[]): X01Agg {
   let avgWeightDarts = 0;
   let directAvgSum = 0;
   let directAvgCount = 0;
-  for (const s of samples || []) {
+  const unique=uniqueX01Rows(samples||[],s=>[s.matchId&&s.playerId?s.matchId+"|"+s.playerId:undefined],s=>Number(!!s.scoringPairKnown)*4+Number(!!(s.coAttemptsKnown&&s.coSuccessKnown))*2+Number(s.darts>0));
+  for (const s of unique) {
     out.count++;
     out.matchesPlayed += num(s.matchesPlayed);
     out.matchesWon += num(s.matchesWon);
@@ -605,7 +631,7 @@ export function aggregateX01Samples(samples: X01PlayerSample[]): X01Agg {
     const sd = num(s.darts);
     const sp = num(s.totalScore);
     const sa = num(s.avg3);
-    if (sd > 0) {
+    if (sd > 0 && s.scoringPairKnown!==false) {
       avgWeightDarts += sd;
       avgWeightPoints += sp;
     } else if (sa > 0 && sp > 0) {
@@ -627,6 +653,8 @@ export function aggregateX01Samples(samples: X01PlayerSample[]): X01Agg {
     : directAvgCount > 0
       ? directAvgSum / directAvgCount
       : 0;
+  const coverage=aggregateX01CheckoutEvidence(unique.map(s=>({attempts:s.coAttemptsKnown===true?s.coAttempts:null,successes:s.coSuccessKnown===true?s.coSuccess:null})));
+  out.checkoutRate=coverage.rate;out.checkoutUnknown=coverage.unknown;
   return out;
 }
 

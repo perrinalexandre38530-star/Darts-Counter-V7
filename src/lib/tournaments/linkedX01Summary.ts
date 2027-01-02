@@ -24,12 +24,13 @@ export function x01LinkedSummary(record: any): any {
     const total = (key:string)=>exactRows.length && exactRows.every((p:any)=>typeof p?.[key]==='number'&&Number.isFinite(p[key])) ? exactRows.reduce((sum:number,p:any)=>sum+p[key],0) : undefined;
     const points=total('points') ?? total('pointsScored'); const darts=total('darts');
     const finishValues=visits.filter(v=>v?.finish===true||v?.isFinish===true||v?.checkout===true||v?.isCheckout===true).map(v=>Number(v?.score??v?.total)).filter(Number.isFinite);
-    const scoreValues=visits.map(v=>Number(v?.score??v?.total)).filter(Number.isFinite);
+    const scoreValues=visits.map(v=>typeof v==="number"?v:Number(v?.score??v?.total)).filter(Number.isFinite);
+    const confirmed=visits.length>0&&visits.every(v=>[v?.finish,v?.isFinish,v?.checkout,v?.isCheckout].some(f=>typeof f==="boolean"));
     const legBest = exactRows.map((p:any)=>p?.bestCheckout).filter((v:any)=>typeof v==='number'&&Number.isFinite(v));
     perPlayer[id]={...existing, ...(points!==undefined?{points,pointsScored:points}:{}), ...(darts!==undefined?{darts}:{}),
       ...(points!==undefined&&darts!==undefined&&darts>0?{avg3:points*3/darts}:{}),
       ...(visits.length?{visits:visits.length}:{}), ...(scoreValues.length?{bestVisit:Math.max(...scoreValues)}:{}),
-      ...(finishValues.length||legBest.length?{bestCheckout:Math.max(...finishValues,...legBest)}:{}), ...(visits.length?{checkoutSuccesses:finishValues.length}:{})};
+      ...(finishValues.length||legBest.length?{bestCheckout:Math.max(...finishValues,...legBest)}:{}), ...(confirmed?{checkoutSuccesses:finishValues.length}:finishValues.length?{checkoutSuccessesObserved:finishValues.length}:{})};
     visitsHistoryByPlayer[id]=visits.length?visits:source.visitsHistoryByPlayer?.[id]||[];
   }
   const statMap=(field:string)=>Object.fromEntries(ids.filter((id:string)=>typeof perPlayer[id]?.[field]==='number').map((id:string)=>[id,perPlayer[id][field]]));

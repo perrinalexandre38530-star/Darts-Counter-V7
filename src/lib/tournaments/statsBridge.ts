@@ -3,6 +3,7 @@
  * match snapshots used by the local / public tournament views.
  * Missing throws are deliberately kept missing, never inferred from scores.
  */
+import { x01CheckoutEvidence } from "../x01StatEvidence";
 import { History } from "../history";
 import { x01LinkedSummary } from "./linkedX01Summary";
 import { legacyLinkedOriginalId } from "./competitionHistoryPolicy";
@@ -90,6 +91,7 @@ export type TournamentPlayerMetrics = {
   visits180: number | null;
   checkoutAttempts: number | null;
   checkoutSuccesses: number | null;
+  checkoutRate:number|null;
   fastestLeg: number | null;
   bestThreeVisits: number | null;
   avgLeg: number | null;
@@ -99,25 +101,29 @@ export type TournamentPlayerMetrics = {
 export function getTournamentPlayerMetrics(summary: any, id: string): TournamentPlayerMetrics {
   const visits = getTournamentVisitsForPlayer(summary, id);
   const fallbackVisitMax = visits.length ? Math.max(...visits) : null;
-  const avg3 = readPlayerNumber(summary, id, ["avg3", "average3", "threeDartAvg"], ["avg3ByPlayer", "average3", "threeDartAvg", "avg3"]);
+  const storedAvg = readPlayerNumber(summary, id, ["avg3", "avg3D", "avg3d", "average3", "threeDartAvg"], ["avg3ByPlayer", "average3", "threeDartAvg", "avg3"]);
   const darts = readPlayerNumber(summary, id, ["darts", "dartsThrown", "totalDarts"], ["dartsByPlayer", "totalDarts", "dartsThrown", "darts"]);
   const sumVisits = visits.length ? visits.reduce((a, b) => a + b, 0) : null;
-  const points = readPlayerNumber(summary, id, ["pointsScored", "totalScored", "totalPoints"], ["pointsByPlayer", "totalScoredByPlayer", "pointsScoredByPlayer"]) ?? sumVisits;
+  const points = readPlayerNumber(summary, id, ["pointsScored", "points", "totalScore", "totalScored", "totalPoints"], ["pointsByPlayer", "totalScoredByPlayer", "pointsScoredByPlayer"]) ?? sumVisits;
+  const avg3=darts!==null&&darts>0&&points!==null&&points>=0?points*3/darts:storedAvg;
   const bestVisit = readPlayerNumber(summary, id, ["bestVisit", "bestScore", "highVisit"], ["bestVisitByPlayer", "bestVisit", "bestScore", "highVisit"]) ?? fallbackVisitMax;
   const bestCheckout = readPlayerNumber(summary, id, ["bestCheckout", "highCheckout"], ["bestCheckoutByPlayer", "bestCheckout", "highCheckout"]);
   const visitsCount = readPlayerNumber(summary, id, ["visits"], ["visitsByPlayer"]) ?? (visits.length ? visits.length : null);
   const visits100 = readPlayerNumber(summary, id, ["visits100", "scores100"], ["visits100", "scores100", "hits100"]) ?? (visits.length ? visits.filter((v) => v >= 100).length : null);
   const visits140 = readPlayerNumber(summary, id, ["visits140", "scores140"], ["visits140", "scores140", "hits140"]) ?? (visits.length ? visits.filter((v) => v >= 140).length : null);
   const visits180 = readPlayerNumber(summary, id, ["visits180", "scores180"], ["visits180", "scores180", "hits180"]) ?? (visits.length ? visits.filter((v) => v >= 180).length : null);
-  const checkoutAttempts = readPlayerNumber(summary, id, ["checkoutAttempts", "attemptsOnCheckout"], ["checkoutAttempts", "attemptsOnCheckout"]);
-  const checkoutSuccesses = readPlayerNumber(summary, id, ["checkoutSuccesses", "checkouts"], ["checkoutSuccesses", "checkouts"]);
+  const checkout=x01CheckoutEvidence(
+    readPlayerNumber(summary,id,["checkoutAttempts","coAttempts","attemptsOnCheckout"],["checkoutAttempts","attemptsOnCheckout"]),
+    readPlayerNumber(summary,id,["checkoutSuccesses","checkoutHits","coHits","coSuccess","checkouts"],["checkoutSuccesses","checkoutHits","checkouts"]));
+  const checkoutAttempts=checkout.attempts,checkoutSuccesses=checkout.successes;
+  const checkoutRate=checkoutAttempts!==null&&checkoutAttempts>0&&checkoutSuccesses!==null?100*checkoutSuccesses/checkoutAttempts:null;
   const legs = Array.isArray(summary?.legs) ? summary.legs : [];
   const legAvgs = legs.map((leg: any) => readPlayerNumber(leg?.summary || leg?.stats || leg, id, ["avg3", "average3"], ["avg3ByPlayer"])).filter((v: number | null): v is number => v !== null && v > 0);
   const descent = computeDescentStats(summary, id);
   const fastestLeg = descent.fastestLegDarts;
   const bestThreeVisits = descent.bestThreeVisits;
   const avgLeg = readPlayerNumber(summary, id, ["avgLeg", "averagePerLeg"], ["averagePerLeg", "avgPerLeg", "avgLeg"]) ?? (legAvgs.length ? Math.max(...legAvgs) : null);
-  return { avg3, darts, points, visits: visitsCount, bestVisit, bestCheckout, visits100, visits140, visits180, checkoutAttempts, checkoutSuccesses, fastestLeg, bestThreeVisits, avgLeg, recordedVisitScores: visits };
+  return { avg3, darts, points, visits: visitsCount, bestVisit, bestCheckout, visits100, visits140, visits180, checkoutAttempts, checkoutSuccesses, checkoutRate, fastestLeg, bestThreeVisits, avgLeg, recordedVisitScores: visits };
 }
 
 export async function getTournamentHistoryRecord(historyMatchId: string): Promise<any> {

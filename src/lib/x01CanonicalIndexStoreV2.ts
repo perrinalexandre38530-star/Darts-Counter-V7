@@ -10,7 +10,7 @@ import { buildCanonicalX01IndexFromNormalizedMatchesV2, type CanonicalX01IndexV2
 import { normalizeX01HistoryRecord, type NormalizedX01Match } from './normalizeX01HistoryRecord';
 import type { X01IdentityResolverOptions } from './x01IdentityResolver';
 
-const INDEX_VERSION = 6;
+const INDEX_VERSION = 7;
 // Approved profile aliases from the historical Ninja identity audit.
 // Never rewrite match participants, compact payloads, or score keys.
 // Runtime `usr_...` IDs are deliberately excluded: they require match-local links.
@@ -34,7 +34,7 @@ const key = () => PREFIX + historyV4DbName();
 const aliasKey = () => ALIAS_PREFIX + historyV4DbName();
 
 export type X01StoredIndexV2 = {
-  schemaVersion: 6;
+  schemaVersion: 7;
   accountScope: string;
   source: 'HistoryV4';
   historySignature: string;
@@ -179,7 +179,7 @@ export async function rebuildCanonicalX01IndexV2(options: X01IdentityResolverOpt
       throw new Error('X01 index rebuild superseded by account switch or history update');
     }
     const result: X01StoredIndexV2 = {
-      schemaVersion: 6, accountScope: scope, source: 'HistoryV4',
+      schemaVersion: 7, accountScope: scope, source: 'HistoryV4',
       historySignature: signature, index,
     };
     // Single atomic cache publication after the complete index is ready.

@@ -2214,6 +2214,7 @@ export default function StatsLeaderboardsPage({ store, go, sportOverride }: Prop
     const botsMap = loadBotsMap();
 
     const valueAny = (r: any): number => {
+      if(metric==="checkoutRate"&&(numOr0(r?.checkoutAttemptsUnknown)>0||numOr0(r?.checkouts)<=0))return -1;
       if (metric === "matches") return numOr0(r?.matches, r?.played);
       if (metric === "favNumberHits") return numOr0(r?.favNumberHits);
       if (metric === "favSegmentHits") return numOr0(r?.favSegmentHits);
@@ -2703,7 +2704,7 @@ export default function StatsLeaderboardsPage({ store, go, sportOverride }: Prop
                   break;
                 }
                 case "checkoutRate": {
-                  const unknownCO = numOr0(row.checkoutAttemptsUnknown) > 0;
+                  const unknownCO = numOr0(row.checkoutAttemptsUnknown) > 0 || numOr0(row.checkouts)<=0;
                   metricValue = unknownCO ? "—" : `${Math.min(100, Math.max(0, numOr0(row.checkoutRate))).toFixed(1)}%`;
                   metricSub = unknownCO
                     ? `${numOr0(row.checkoutHits)} CO réussi(s) · tentatives ?`

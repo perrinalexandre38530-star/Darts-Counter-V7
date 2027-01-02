@@ -834,7 +834,7 @@ function ShareDetailsModal({
         ["Joueur", payload?.playerName || owner],
         ["Matchs semaine", Number(payload?.weekMatchesCount || 0)],
         ["AVG3D", Number(payload?.avg3DWeek || 0) > 0 ? fmt1(Number(payload.avg3DWeek)) : "—"],
-        ["Checkout", Number(payload?.checkoutPctWeek || 0) > 0 ? `${fmt1(Number(payload.checkoutPctWeek))}%` : "—"],
+        ["Checkout", typeof payload?.checkoutPctWeek === "number" && Number.isFinite(payload.checkoutPctWeek) ? `${fmt1(Number(payload.checkoutPctWeek))}%` : "—"],
       ]
     : [
         ["Sport", item.sport || payload?.sport || "darts"],
@@ -3386,15 +3386,10 @@ const doLogout = React.useCallback(async () => {
   }, [onlineStatsMirror, onlineProfileSamples, onlineProfileAgg]);
 
   const checkoutPctWeek = React.useMemo(() => {
-    const now = Date.now();
-    const week = 7 * 24 * 60 * 60 * 1000;
-    const list = sortedMatches.filter((m: any) => now - toTs(m) <= week);
-    const vals = list
-      .map((m: any) => m?.stats?.checkoutPct ?? m?.payload?.stats?.checkoutPct ?? m?.payload?.checkoutPct)
-      .filter((v: any) => typeof v === "number" && Number.isFinite(v));
-    if (!vals.length) return 0;
-    return safePct(vals.reduce((a: number, b: number) => a + b, 0) / vals.length);
-  }, [sortedMatches]);
+    const since=Date.now()-7*24*60*60*1000;
+    const rows=(Array.isArray(onlineProfileSamples)?onlineProfileSamples:[]).filter(s=>s.createdAt>=since);
+    return aggregateX01Samples(rows as any).checkoutRate??null;
+  }, [onlineProfileSamples]);
 
   const streakLabel = React.useMemo(() => {
     const you = (activeProfile as any)?.name || displayName;
@@ -3449,7 +3444,7 @@ const doLogout = React.useCallback(async () => {
 
     items.push({ text: `Cette semaine : ${weekMatchesCount} match(s)`, tone: "green" });
     if (avg3DWeek > 0) items.push({ text: `AVG3D (semaine) : ${fmt1(avg3DWeek)}`, tone: "gold" });
-    if (checkoutPctWeek > 0) items.push({ text: `Checkout% (semaine) : ${fmt1(checkoutPctWeek)}%`, tone: "blue" });
+    if (checkoutPctWeek !== null) items.push({ text: `Checkout% (semaine) : ${fmt1(checkoutPctWeek)}%`, tone: "blue" });
 
     const count = Object.keys(presenceMap || {}).length;
     if (count > 0) items.push({ text: `Présence : ${count} joueur(s)`, tone: "green" });
@@ -4543,7 +4538,7 @@ const doLogout = React.useCallback(async () => {
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
               <div style={{ fontSize: 12, opacity: 0.85 }}>Checkout%</div>
               <div style={{ fontSize: 18, fontWeight: 1000, color: "#7fe2a9" }}>
-                {checkoutPctWeek > 0 ? `${fmt1(checkoutPctWeek)}%` : "—"}
+                {checkoutPctWeek !== null ? `${fmt1(checkoutPctWeek)}%` : "—"}
               </div>
             </div>
 

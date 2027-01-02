@@ -196,8 +196,8 @@ function normalizeLegacyTrainingSession(row: any, idx: number): TrainingX01Sessi
     bull: Number(row?.bull) || 0,
     dBull: Number(row?.dBull) || 0,
     bust: Number(row?.bust) || 0,
-    coAttempts: Number(row?.coAttempts) || 0,
-    coSuccess: Number(row?.coSuccess) || 0,
+    coAttempts: row?.coAttempts==null?undefined:Number(row.coAttempts),
+    coSuccess: row?.coSuccess==null?undefined:Number(row.coSuccess),
     bySegmentS: row?.bySegmentS && typeof row.bySegmentS === "object" ? row.bySegmentS : undefined,
     bySegmentD: row?.bySegmentD && typeof row.bySegmentD === "object" ? row.bySegmentD : undefined,
     bySegmentT: row?.bySegmentT && typeof row.bySegmentT === "object" ? row.bySegmentT : undefined,
@@ -411,6 +411,7 @@ function aggregateSamples(samples: X01Sample[]): AggregatedStats {
 
   let coAttempts = 0;
   let coSuccess = 0;
+  let coAttemptsUnknown=0;
 
   let matchDuo = 0;
   let winDuo = 0;
@@ -470,8 +471,9 @@ function aggregateSamples(samples: X01Sample[]): AggregatedStats {
     if (typeof s.bull50 === "number") bull50 += s.bull50;
     if (typeof s.bust === "number") bust += s.bust;
 
-    if (typeof s.coAttempts === "number") coAttempts += s.coAttempts;
-    if (typeof s.coSuccess === "number") coSuccess += s.coSuccess;
+    if(typeof s.coAttempts==="number"&&Number.isFinite(s.coAttempts)&&s.coAttempts>=0&&typeof s.coSuccess==="number"&&Number.isFinite(s.coSuccess)&&s.coSuccess>=0&&s.coSuccess<=s.coAttempts)coAttempts+=s.coAttempts;
+    else coAttemptsUnknown++;
+    if(typeof s.coSuccess==="number"&&Number.isFinite(s.coSuccess)&&s.coSuccess>=0)coSuccess+=s.coSuccess;
 
     if (typeof (s as any).matchDuo === "number") matchDuo += (s as any).matchDuo;
     if (typeof (s as any).winDuo === "number") winDuo += (s as any).winDuo;
@@ -516,6 +518,7 @@ function aggregateSamples(samples: X01Sample[]): AggregatedStats {
     bust,
 
     coAttempts,
+    coAttemptsUnknown,
     coSuccess,
 
     matchDuo,
@@ -1486,8 +1489,8 @@ const ROWS: RowDef[] = [
 
 // ----------------- Cache instantané comparateur -----------------
 
-const X01_COMPARE_SAMPLES_CACHE_PREFIX = "dc_stats_x01_compare_samples_v4:";
-const X01_COMPARE_SAMPLES_CACHE_VERSION = 4;
+const X01_COMPARE_SAMPLES_CACHE_PREFIX = "dc_stats_x01_compare_samples_v5:";
+const X01_COMPARE_SAMPLES_CACHE_VERSION = 5;
 const X01_COMPARE_SAMPLES_CACHE_MAX_CHARS = 300_000;
 
 function x01CompareSamplesCacheKey(profileId: string): string {
@@ -1535,10 +1538,9 @@ function readX01CompareSamplesCacheSync(profileId?: string | null): X01Sample[] 
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (String(parsed?.profileId || "") !== pid) return null;
-    if (Number(parsed?.version) === 4 && Array.isArray(parsed?.rows)) {
+    if (Number(parsed?.version) === X01_COMPARE_SAMPLES_CACHE_VERSION && Array.isArray(parsed?.rows)) {
       return parsed.rows.map((row: any[]) => decodeX01CompareSample(row, pid));
     }
-    if (Number(parsed?.version) === 2 && Array.isArray(parsed?.samples)) return parsed.samples as X01Sample[];
     return null;
   } catch {
     return null;
@@ -1602,8 +1604,8 @@ async function buildX01CompareSamplesForProfileInternal(targetProfile: Pick<Prof
       bull25: hs.bull25 || undefined,
       bull50: hs.bull50 || undefined,
       bust: hs.bust || undefined,
-      coAttempts: hs.coAttempts || undefined,
-      coSuccess: hs.coSuccess || undefined,
+      coAttempts: hs.coAttemptsKnown ? hs.coAttempts : undefined,
+      coSuccess: hs.coSuccessKnown ? hs.coSuccess : undefined,
     });
   }
 
@@ -1645,8 +1647,8 @@ async function buildX01CompareSamplesForProfileInternal(targetProfile: Pick<Prof
       bull25: Number(row.bull || 0) || undefined,
       bull50: Number(row.dBull || 0) || undefined,
       bust: Number(row.bust || 0) || undefined,
-      coAttempts: Number(row.coAttempts || 0) || undefined,
-      coSuccess: Number(row.coSuccess || 0) || undefined,
+      coAttempts: row.coAttempts==null?undefined:Number(row.coAttempts),
+      coSuccess: row.coSuccess==null?undefined:Number(row.coSuccess),
     });
   }
 
@@ -1682,18 +1684,7 @@ function directOnlineSamplesFromFullHistory(rows: any[], targetProfile: Pick<Pro
   for (const rec of rows || []) {
     if (!isX01CompareRecord(rec) || !isX01CompareOnlineRecord(rec)) continue;
     try {
-      let hs: any = sampleFromRec(rec, targetProfile as any);
-      // Sur un second appareil le profil restauré peut avoir un identifiant de lien
-      // différent alors que le nom public est identique. On retente avec l'identité
-      // réellement stockée dans la partie avant de déclarer ONLINE = 0.
-      if (!hs && targetProfile?.name) {
-        const wantedName = normX01CompareText(targetProfile.name);
-        const candidate = getX01ComparePlayers(rec).find((p: any) =>
-          normX01CompareText(p?.name ?? p?.playerName ?? p?.displayName) === wantedName
-        );
-        const candidateId = String(candidate?.id ?? candidate?.playerId ?? candidate?.profileId ?? "").trim();
-        if (candidateId) hs = sampleFromRec(rec, { id: candidateId, name: targetProfile.name } as any);
-      }
+      const hs: any = sampleFromRec(rec,targetProfile as any);
       if (!hs) continue;
       out.push({
         createdAt: Number(hs.createdAt || getX01CompareTimestamp(rec) || 0), mode: "x01_online", profileId: pid,
@@ -1709,7 +1700,7 @@ function directOnlineSamplesFromFullHistory(rows: any[], targetProfile: Pick<Pro
         hits120: Number(hs.h120 || 0) || undefined, hits140: Number(hs.h140 || 0) || undefined, hits180: Number(hs.h180 || 0) || undefined,
         miss: Number(hs.miss || 0) || undefined, singleHits: Number(hs.singleHits || 0) || undefined, doubleHits: Number(hs.doubleHits || 0) || undefined,
         tripleHits: Number(hs.tripleHits || 0) || undefined, bull25: Number(hs.bull25 || 0) || undefined, bull50: Number(hs.bull50 || 0) || undefined,
-        bust: Number(hs.bust || 0) || undefined, coAttempts: Number(hs.coAttempts || 0) || undefined, coSuccess: Number(hs.coSuccess || 0) || undefined,
+        bust: Number(hs.bust || 0) || undefined, coAttempts: hs.coAttemptsKnown ? hs.coAttempts : undefined, coSuccess: hs.coSuccessKnown ? hs.coSuccess : undefined,
       });
     } catch {}
   }

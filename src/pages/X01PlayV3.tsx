@@ -1,3 +1,4 @@
+import { buildX01FinishTotalsV1 } from "../lib/x01StatEvidence";
 import X01DoubleAimPicker from '../components/X01DoubleAimPicker';
 import { readX01AimedDouble } from '../lib/x01AimedDouble';
 import { buildX01FinishPressure, getDraftFinishCandidates, oneDartFinishTargets, finishTargetLabel } from "../lib/x01FinishPressure";
@@ -10438,9 +10439,11 @@ function saveX01V3MatchToHistory({
   let proMatchReportV1: ReturnType<typeof buildArchivedX01ProMatchReport>;
   try { proMatchReportV1 = buildArchivedX01ProMatchReport(config, state, replayDarts || [], parseReplayDartParts, new Date(createdAt).toISOString()); }
   catch (err) { console.warn('[X01] PRO match report unavailable', err); }
+  let x01FinishTotalsV1: ReturnType<typeof buildX01FinishTotalsV1>;
   let x01AchievementsV1: {version:1;byPlayer:ReturnType<typeof countAchievementEvents>;scoreRange:1}|undefined;
   try {
     const model=buildFloatingStats(config,state,replayDarts||[],parseReplayDartParts);
+    if (!model.incomplete && state.status==="match_end") x01FinishTotalsV1=buildX01FinishTotalsV1(model.legs.flatMap(l=>l.visits),playerOrderForReplay);
     const byPlayer=countAchievementEvents(achievementsFromLegs(model.legs,config));
     for(const l of model.legs)for(const v of l.visits)if(!byPlayer[v.playerId])byPlayer[v.playerId]={};
     if(Object.keys(byPlayer).length)x01AchievementsV1={version:1,byPlayer,scoreRange:1};
@@ -10451,6 +10454,7 @@ function saveX01V3MatchToHistory({
     ...engineSummary,
     proFinishPressureV1,
     x01AchievementsV1,
+    x01FinishTotalsV1,
     ...(timedResult?{timerResult:timedResult,terminationReason:timedResult.reason}:{}),
     proDoubleStatsV1,
     proMatchReportV1,

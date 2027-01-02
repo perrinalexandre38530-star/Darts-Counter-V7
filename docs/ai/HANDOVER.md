@@ -224,3 +224,8 @@ Tests Node P7 (4 séquences des captures, valeurs nulles/incohérentes, bust/fin
 
 ## P11 X01 PRO — V25
 Différentiel établi exclusivement sur V25. Index canonique : dédup stable, sélection profil, agrégation cibles réelles ; centre : carte Exploits & records dédiée ; extension comparative PDF en lecture avec scores par set, BO/FT et détails. Voir `docs/MSS_X01_PRO_P11_STATS_CENTRALIZATION_V25.md` pour l'audit, les tests ciblés réussis et les limitations. TypeScript / Vite non disponibles ; centralisation des branches anciennes et validation navigateur/PDF réelle encore nécessaires. Pas de migration destructive.
+
+## 2027-01-01 — X01 PRO P12, V29
+- 34/34 fichiers P11 vérifiés identiques à leur livraison V25 dans V29. Convergence des preuves statistiques, profils/archives, checkout et AVG FINISH réel, codec compact compatible, comparateur/compétitions/Online. Aucun rétablissement de fichiers anciens ni migration destructive.
+- 12 contrôles ciblés OK; quatre anciens contrôles échouent déjà dans V29 non modifiée. TypeScript, Vite et suite PRO avec dépendances indisponibles; aucun test visuel réel.
+- Détails et suite : `docs/MSS_X01_PRO_P12_STATS_CENTRALIZATION_V29.md`.

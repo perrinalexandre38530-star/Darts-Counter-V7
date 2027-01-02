@@ -1915,7 +1915,7 @@ function StandingsTable({
   const [sortColumn,setSortColumn]=React.useState('rank');
   const [sortAsc,setSortAsc]=React.useState(false);
   const dartMetrics=React.useMemo(()=>{
-    const result=new Map<string,{darts:number,points:number}>();
+    const result=new Map<string,{darts:number,points:number,pairedDarts:number,pairedPoints:number}>();
     const take=(id:any,match:any)=>{
       const pid=String(id||'');if(!pid||pid.startsWith('__'))return;
       const metrics=getTournamentPlayerMetrics(getTournamentSummary(match),pid);
@@ -1923,14 +1923,16 @@ function StandingsTable({
       // Les scores de manches n'impliquent pas un nombre de fléchettes.
       const darts=Math.max(0,Number(metrics.darts||0));
       const points=Math.max(0,Number(metrics.points||0));
-      const prev=result.get(pid)||{darts:0,points:0};result.set(pid,{darts:prev.darts+darts,points:prev.points+points});
+      const prev=result.get(pid)||{darts:0,points:0,pairedDarts:0,pairedPoints:0};
+      const paired=metrics.darts!==null&&metrics.darts>0&&metrics.points!==null&&metrics.points>=0;
+      result.set(pid,{darts:prev.darts+darts,points:prev.points+points,pairedDarts:prev.pairedDarts+(paired?darts:0),pairedPoints:prev.pairedPoints+(paired?points:0)});
     };
     for(const match of matches){if(match?.status!=='done')continue;take(match?.aPlayerId,match);take(match?.bPlayerId,match);}
     return result;
   },[matches]);
   const metricFor=(r:any,k:string)=>{
-    const d=dartMetrics.get(String(r.id))||{darts:0,points:0};
-    const val=k==='rank'?0:k==='darts'?d.darts:k==='ppr'?(d.darts?d.points*3/d.darts:0):k==='played'?getPlayedCount(r):k==='diff'?Number(r.scored||0)-Number(r.conceded||0):Number(r[k]??0);
+    const d=dartMetrics.get(String(r.id))||{darts:0,points:0,pairedDarts:0,pairedPoints:0};
+    const val=k==='rank'?0:k==='darts'?d.darts:k==='ppr'?(d.pairedDarts?d.pairedPoints*3/d.pairedDarts:0):k==='played'?getPlayedCount(r):k==='diff'?Number(r.scored||0)-Number(r.conceded||0):Number(r[k]??0);
     return Number.isFinite(val)?val:0;
   };
   const chooseSort=(key:string)=>{setSortColumn(old=>{if(old===key){setSortAsc(v=>!v);return key;}setSortAsc(false);return key;});};
@@ -2001,7 +2003,7 @@ function StandingsTable({
                   <span><b>{r.wins ?? 0}</b> V</span>
                   <span><b>{(r.scored ?? 0) - (r.conceded ?? 0)}</b> Δ</span>
                   {dartsMode ? <span><b>{darts || "—"}</b> F</span> : null}
-                  {dartsMode ? <span><b>{ppr ? ppr.toFixed(2) : "—"}</b> PPR</span> : null}
+                  {dartsMode ? <span><b>{dartMetrics.get(String(r.id))?.pairedDarts ? ppr.toFixed(2) : "—"}</b> PPR</span> : null}
                 </div>
               </div>;
             })}
@@ -2117,7 +2119,7 @@ function StandingsTable({
                 <td style={{ ...tdStyle, ...right, opacity: 0.9 }}>{r.losses ?? 0}</td>
                 {showDelta ? <td style={{ ...tdStyle, ...right, opacity: 0.9 }}>{diff}</td> : null}
                 {dartsMode ? <td style={{ ...tdStyle, ...right, fontWeight:900 }}>{dartMetrics.get(String(r.id))?.darts || '—'}</td> : null}
-                {dartsMode ? <td style={{ ...tdStyle, ...right, fontWeight:900, color:accent }}>{metricFor(r,'ppr')?metricFor(r,'ppr').toFixed(2):'—'}</td> : null}
+                {dartsMode ? <td style={{ ...tdStyle, ...right, fontWeight:900, color:accent }}>{dartMetrics.get(String(r.id))?.pairedDarts?metricFor(r,'ppr').toFixed(2):'—'}</td> : null}
               </tr>
             );
           })}

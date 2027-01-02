@@ -62,6 +62,10 @@ import {
   type CricketProfileStats,
 } from "./cricketStats";
 import { getOrRebuildStatsIndex, loadStatsQuickMirrorSync, type StatsIndex as CachedStatsIndex } from "./stats/rebuildStatsFromHistory";
+import { normalizeX01HistoryRecord } from "./normalizeX01HistoryRecord";
+import { uniqueX01Rows,x01ArchiveKeys,x01ArchiveQuality } from "./x01StatsDedup";
+import {getQuickProfileLinks} from "./x01IdentityResolver";
+import {aggregateX01ScoringEvidence,x01ScoringEvidence,aggregateX01CheckoutEvidence,type X01ScoringEvidence,type X01CheckoutEvidence} from "./x01StatEvidence";
 import { getX01StatsContext, x01ContextMatchesFilter, type X01StatsContextFilter } from "./x01StatsContext";
 import { writeDerivedStatsCacheRaw } from "./statsRenderCacheStorage";
 import { getCanonicalAccountProfileId } from "./canonicalAccountProfile";
@@ -118,6 +122,12 @@ export type X01ProfileStats = BasicProfileStats & {
   triples: number;
   bulls: number;
   dbull: number;
+  checkoutAttemptsKnown?: number;
+  checkoutSuccessesKnown?: number;
+  checkoutUnknownMatches?: number;
+  checkoutRate?: number|null;
+  scoringEligibleMatches?: number;
+  scoringEstimatedMatches?: number;
   bestFinish?: number; // alias bestCheckout si ton moteur renvoie un finish
 };
 
@@ -1368,10 +1378,17 @@ export async function getX01ProfileStats(profileId: string, range: RangeKey = "a
   if (!profileId) return empty;
 
   const idx = await buildStatsIndex(false);
-  const mine = idx.byProfile[String(profileId)] || [];
-  const rows = applyFilters(mine, range, source)
-    .filter((m) => m.kind === "x01" || m.mode === "x01")
-    .filter((m) => x01ContextMatchesFilter(getX01StatsContext((m as any).raw || m), contextFilter));
+  const pid=String(profileId);
+  const accepted=new Set([pid,...listIdentityIdsForCanonicalProfile(pid)].map(String));
+  const aliasMap=Object.fromEntries([...accepted].map(id=>[id,pid]));
+  // Include explicit quick-profile links that were not indexed under the permanent ID.
+  const relevant=idx.rows.filter(m=>(m.kind==="x01"||m.mode==="x01")&&m.status==="finished"&&
+    (m.players.some(p=>[p.id,(p as any).profileId,(p as any).playerId].some(id=>accepted.has(String(id))))||
+     Object.values(getQuickProfileLinks(m.raw)).some(id=>accepted.has(id))));
+  const rows=applyFilters(uniqueX01Rows(relevant,m=>x01ArchiveKeys(m.raw),m=>x01ArchiveQuality(m.raw)),range,source)
+    .filter(m=>x01ContextMatchesFilter(getX01StatsContext(m.raw||m),contextFilter));
+  const scoringRows:X01ScoringEvidence[]=[];
+  const checkoutRows:X01CheckoutEvidence[]=[];
 
   let games = 0;
   let wins = 0;
@@ -1389,31 +1406,37 @@ export async function getX01ProfileStats(profileId: string, range: RangeKey = "a
     // On compte "games" : match fini par défaut (sinon tu exploses les stats)
     if (m.status !== "finished") continue;
 
-    games += 1;
-    if (m.winnerId && String(m.winnerId) === String(profileId)) wins += 1;
-
-    const x = extractX01PlayerStatsFromMatch(m, profileId);
-
-    darts += N(x.darts, 0);
-    points += N(x.points, 0);
-
-    bestVisit = Math.max(bestVisit, N(x.bestVisit, 0));
-    bestCheckout = Math.max(bestCheckout, N(x.bestCheckout, 0));
+    const raw:any=m.raw||{};
+    const normalized=normalizeX01HistoryRecord({...raw,players:raw.players?.length?raw.players:m.players,summary:raw.summary??m.summary,decoded:m.payloadObj},{aliasMap,knownProfileIds:[pid]});
+    const p=normalized?.participants.find(p=>p.canonicalProfileId===pid);
+    if(!p)continue;
+    games+=1;
+    if(p.win===true)wins+=1;
+    const x=extractX01PlayerStatsFromMatch(m,p.historicalPlayerId);
+    const scoring=x01ScoringEvidence(p.darts,p.points,p.avg3d);
+    scoring.estimated ||= !!p.scoringEstimated;
+    scoringRows.push(scoring);
+    checkoutRows.push({attempts:p.checkoutAttempts??null,successes:p.checkoutHits??null});
+    darts+=p.darts??0;
+    points+=p.points??0;
+    bestVisit=Math.max(bestVisit,p.bestVisit??N(x.bestVisit,0));
+    bestCheckout=Math.max(bestCheckout,p.bestCheckout??N(x.bestCheckout,0));
 
     h60 += N(x.h60, 0);
     h100 += N(x.h100, 0);
     h140 += N(x.h140, 0);
     h180 += N(x.h180, 0);
 
-    bust += N(x.bust, 0);
-    miss += N(x.miss, 0);
-    doubles += N(x.doubles, 0);
-    triples += N(x.triples, 0);
-    bulls += N(x.bulls, 0);
-    dbull += N(x.dbull, 0);
+    bust+=p.busts??N(x.bust,0);
+    miss+=p.misses??N(x.miss,0);
+    doubles+=p.hitsD??N(x.doubles,0);
+    triples+=p.hitsT??N(x.triples,0);
+    bulls+=p.bull25??N(x.bulls,0);
+    dbull+=p.bull50??N(x.dbull,0);
   }
-
-  const avg3 = darts > 0 ? (points / darts) * 3 : 0;
+  const scoring=aggregateX01ScoringEvidence(scoringRows);
+  const checkout=aggregateX01CheckoutEvidence(checkoutRows);
+  const avg3=scoring.value??0;
   const winRate = games > 0 ? Math.round((wins / games) * 100) : 0;
 
   return {
@@ -1427,6 +1450,8 @@ export async function getX01ProfileStats(profileId: string, range: RangeKey = "a
     bestVisit,
     bestCheckout,
     bestFinish: bestCheckout,
+    checkoutAttemptsKnown:checkout.attempts,checkoutSuccessesKnown:checkout.successes,checkoutUnknownMatches:checkout.unknown,checkoutRate:checkout.rate,
+    scoringEligibleMatches:scoring.eligible,scoringEstimatedMatches:scoring.estimated,
     h60,
     h100,
     h140,

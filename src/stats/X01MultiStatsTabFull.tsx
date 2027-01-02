@@ -4667,13 +4667,13 @@ return (
             ["master", "MO · Master Out"],
           ] as const).map(([mode, label]) => {
             const official = officialProfile?.exitModes[mode];
-            const row = { avg3D: official?.avg3d.value ?? 0, avgFinish: official?.avgFinish ?? 0, matches: official?.matches ?? 0, finishes: official?.finishSamples ?? 0 };
+            const row = { avg3D: official?.avg3d.value ?? 0, avgFinish: official?.avgFinish ?? 0, matches: official?.matches ?? 0, finishes: official?.finishSamples ?? 0, covered:official?.finishCoveredMatches??0 };
             return (
               <div key={mode} style={{ border: "1px solid rgba(246,194,86,.22)", borderRadius: 12, padding: 9, background: "rgba(255,255,255,.025)" }}>
                 <div style={{ fontSize: 9, fontWeight: 900, color: T.gold }}>{label}</div>
                 <div style={{ marginTop: 5, fontSize: 15, fontWeight: 1000 }}>{row.avg3D > 0 ? row.avg3D.toFixed(2) : "—"} <span style={{ fontSize: 8, opacity: .65 }}>AVG3D</span></div>
                 <div style={{ marginTop: 3, fontSize: 11, fontWeight: 900, color: "#9ee7ff" }}>{row.avgFinish > 0 ? row.avgFinish.toFixed(1) : "—"} <span style={{ fontSize: 8, opacity: .65 }}>AVG FINISH</span></div>
-                <div style={{ marginTop: 3, fontSize: 8, opacity: .62 }}>{row.matches} matchs · {row.finishes} finishes</div>
+                <div style={{ marginTop: 3, fontSize: 8, opacity: .62 }}>{row.covered}/{row.matches} matchs documentés · {row.finishes} finishes</div>
               </div>
             );
           })}
