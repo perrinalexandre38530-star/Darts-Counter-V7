@@ -1,6 +1,9 @@
+import {normalizeX01HistoryRecord} from "../normalizeX01HistoryRecord";
+import {isTrainingX01EvidenceRecord} from "../x01StatEvidence";
 /** Read an actual X01 replay without manufacturing darts or dropping set IDs.
  * Use per-leg counters when complete; visit totals are not dart counts. */
 export function x01LinkedSummary(record: any): any {
+  if(isTrainingX01EvidenceRecord(record))return null;
   const candidates = [record?.payload?.summary, record?.summary, record?.payload];
   const source = candidates.find(s => Array.isArray(s?.legs) && s.legs.some((l:any) => Array.isArray(l?.visits) && l.visits.length)) || candidates.find(s => Array.isArray(s?.legs) && s.legs.length) || candidates.find(Boolean);
   if (!source) return null;
@@ -32,6 +35,21 @@ export function x01LinkedSummary(record: any): any {
       ...(visits.length?{visits:visits.length}:{}), ...(scoreValues.length?{bestVisit:Math.max(...scoreValues)}:{}),
       ...(finishValues.length||legBest.length?{bestCheckout:Math.max(...finishValues,...legBest)}:{}), ...(confirmed?{checkoutSuccesses:finishValues.length}:finishValues.length?{checkoutSuccessesObserved:finishValues.length}:{})};
     visitsHistoryByPlayer[id]=visits.length?visits:source.visitsHistoryByPlayer?.[id]||[];
+  }
+  // Same participant ID and evidence contract as Statistics Center / PDF.
+  // Do not infer the target from an impact or from a possible checkout.
+  const canonical=normalizeX01HistoryRecord(record);
+  for(const p of canonical?.participants??[]){
+    const id=p.historicalPlayerId;if(!Object.hasOwn(perPlayer,id))continue;
+    const dest=perPlayer[id];
+    if(p.points!==null)dest.points=dest.pointsScored=p.points;
+    if(p.darts!==null)dest.darts=p.darts;
+    if(p.avg3d!==null)dest.avg3=p.avg3d;
+    if(p.bestVisit!==null)dest.bestVisit=p.bestVisit;
+    if(p.bestCheckout!==null)dest.bestCheckout=p.bestCheckout;
+    if(p.checkoutAttempts!==undefined)dest.checkoutAttempts=p.checkoutAttempts;
+    if(p.checkoutHits!==undefined)dest.checkoutSuccesses=p.checkoutHits;
+    if(p.aimed){dest.x01AimedDoubles=p.aimed;dest.x01AimedIncomplete=!!p.aimedIncomplete;}
   }
   const statMap=(field:string)=>Object.fromEntries(ids.filter((id:string)=>typeof perPlayer[id]?.[field]==='number').map((id:string)=>[id,perPlayer[id][field]]));
   // Preserve all source fields in History; the tournament projection needs only one copy of the replay.

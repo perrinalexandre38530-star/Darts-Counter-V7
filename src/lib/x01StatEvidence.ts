@@ -76,3 +76,12 @@ export function readX01FinishTotalsV1(raw:any):X01FinishTotalsV1|undefined{
  });
  return entries.length?{version:1,byPlayer:Object.fromEntries(entries)}:undefined;
 }
+
+/** Explicit training category; do not infer from a player's name or arbitrary nested text. */
+export function isTrainingX01EvidenceRecord(record:any):boolean {
+ const p=record?.payload, q=p?.payload;
+ const nodes=[record,p,q,record?.summary,p?.summary,q?.summary,record?.game,p?.game,record?.config,p?.config,record?.decoded,record?.decoded?.summary].filter(Boolean);
+ const tags=nodes.flatMap(n=>[n.kind,n.mode,n.modeId,n.gameMode,typeof n.game==='string'?n.game:null,n.source]).filter(v=>typeof v==='string').map(v=>v.toLowerCase().replace(/[^a-z0-9]/g,''));
+ return tags.some(v=>v==='trainingx01'||v==='x01training') ||
+  (tags.some(v=>v.startsWith('x01'))&&nodes.some(n=>n.isTraining===true));
+}

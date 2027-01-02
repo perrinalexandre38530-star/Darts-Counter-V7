@@ -42,7 +42,7 @@ const fIndex=buildCanonicalX01IndexV2([finishRec,r2]);
 const f=selectCanonicalX01ProfileV3(fIndex,'a').exitModes.double;
 assert.equal(f.avgFinish,70);assert.equal(f.finishSamples,2);assert.equal(f.finishCoveredMatches,1);
 console.log('PASS canonical: weighted scores, alias dedup, training excluded, checkout unknown vs zero, real finish average / coverage');
-const common={...evidence,uniqueX01Rows,x01ArchiveKeys,x01ArchiveQuality,getQuickProfileLinks,getX01StatsContext,x01ContextMatchesFilter,listIdentityIdsForCanonicalProfile:id=>id==='a'?['old-a',id]:[id],recoverSharedTeamVisits:()=>null,readX01HistoryTvStats:()=>null,isX01Finishable:()=>false,isOnlineStatsExcluded:()=>false};
+const common={...evidence,normalizeX01HistoryRecord,uniqueX01Rows,x01ArchiveKeys,x01ArchiveQuality,getQuickProfileLinks,getX01StatsContext,x01ContextMatchesFilter,listIdentityIdsForCanonicalProfile:id=>id==='a'?['old-a',id]:[id],recoverSharedTeamVisits:()=>null,readX01HistoryTvStats:()=>null,isX01Finishable:()=>false,isOnlineStatsExcluded:()=>false};
 function evaluate(src,bindings,expr){
  return vm.runInNewContext(stripTypeScriptTypes(src.replace(/^export\s+/gm,''))+';'+expr,bindings);
 }

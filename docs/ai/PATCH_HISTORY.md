@@ -141,3 +141,12 @@ Différentiel établi exclusivement sur V25. Index canonique : dédup stable, s�
 - 34/34 fichiers P11 vérifiés identiques à leur livraison V25 dans V29. Convergence des preuves statistiques, profils/archives, checkout et AVG FINISH réel, codec compact compatible, comparateur/compétitions/Online. Aucun rétablissement de fichiers anciens ni migration destructive.
 - 12 contrôles ciblés OK; quatre anciens contrôles échouent déjà dans V29 non modifiée. TypeScript, Vite et suite PRO avec dépendances indisponibles; aucun test visuel réel.
 - Détails et suite : `docs/MSS_X01_PRO_P12_STATS_CENTRALIZATION_V29.md`.
+
+## 2027-01-02 — X01 PRO P13
+- Référence exclusive Darts-Counter-V7(1).zip ; 22/22 fichiers P12 intégrés à l'identique avant modifications. Training X01 : projection/rejeu communs avec comparateur et restauration History explicite, occasions de checkout par volée versionnées, inconnus préservés, identité et périmètre match/Training séparés.
+- P12 et P13 tests ciblés PASS ; quatre scripts anciens restent en échec (audit détaillé). TypeScript, Vite et P23 bloqués par dépendances absentes et cache npm incomplet. Pas de validation visuelle / PDF / compétition de bout en bout.
+- Voir `docs/MSS_X01_PRO_P13_STATS_UNIFICATION.md` pour définitions, résultats et limitations. Installer le différentiel à la racine de la base exacte ; aucune migration destructive.
+
+## 2027-01-02 — X01 PRO P14
+- Base exclusive Darts-Counter-V7(1)(1).zip ; P13 23/23 identiques. Qualification des doubles Training en fin de volée, conservation des intentions inconnues, récupération individuelle canonique et parité comparaison/compétition/PDF au niveau du modèle. Quatre tests historiques audités ; 17 scripts ciblés PASS.
+- TypeScript/Vite/suite PRO complète bloqués par dépendances absentes ; rendu réel non vérifié. Rapport : docs/MSS_X01_PRO_P14_END_TO_END_STATS_PARITY.md.

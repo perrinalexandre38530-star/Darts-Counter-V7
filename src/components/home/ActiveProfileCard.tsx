@@ -80,6 +80,7 @@ export type ActiveProfileStats = {
 
   // ---- Training X01 ----
   trainingAvg3D?: MaybeNum;
+  trainingSessions?: MaybeNum;
   trainingHitsS?: MaybeNum;
   trainingHitsD?: MaybeNum;
   trainingHitsT?: MaybeNum;
@@ -484,7 +485,7 @@ function ActiveProfileCard({
     out.push(...automaticModeSlides);
 
     // 7) Training X01
-    if ((s.trainingHitsS ?? 0) + (s.trainingHitsD ?? 0) + (s.trainingHitsT ?? 0) > 0 && !automaticModeIds.has("mode-training")) {
+    if (((s.trainingSessions ?? 0) > 0 || (s.trainingHitsS ?? 0) + (s.trainingHitsD ?? 0) + (s.trainingHitsT ?? 0) > 0) && !automaticModeIds.has("mode-training")) {
       out.push({
         id: "trainingx01",
         title: t("home.stats?.trainingX01", "training x01"),

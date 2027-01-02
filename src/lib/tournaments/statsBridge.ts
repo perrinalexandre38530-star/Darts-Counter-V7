@@ -1,9 +1,10 @@
+import {isTrainingX01EvidenceRecord} from "../x01StatEvidence";
 /**
  * MSS competitions — bridge between played X01 history, manual results and the
  * match snapshots used by the local / public tournament views.
  * Missing throws are deliberately kept missing, never inferred from scores.
  */
-import { x01CheckoutEvidence } from "../x01StatEvidence";
+import { x01CheckoutEvidence, knownX01Count } from "../x01StatEvidence";
 import { History } from "../history";
 import { x01LinkedSummary } from "./linkedX01Summary";
 import { legacyLinkedOriginalId } from "./competitionHistoryPolicy";
@@ -92,6 +93,9 @@ export type TournamentPlayerMetrics = {
   checkoutAttempts: number | null;
   checkoutSuccesses: number | null;
   checkoutRate:number|null;
+  aimedAttempts:number|null;
+  aimedSuccesses:number|null;
+  aimedRate:number|null;
   fastestLeg: number | null;
   bestThreeVisits: number | null;
   avgLeg: number | null;
@@ -117,13 +121,20 @@ export function getTournamentPlayerMetrics(summary: any, id: string): Tournament
     readPlayerNumber(summary,id,["checkoutSuccesses","checkoutHits","coHits","coSuccess","checkouts"],["checkoutSuccesses","checkoutHits","checkouts"]));
   const checkoutAttempts=checkout.attempts,checkoutSuccesses=checkout.successes;
   const checkoutRate=checkoutAttempts!==null&&checkoutAttempts>0&&checkoutSuccesses!==null?100*checkoutSuccesses/checkoutAttempts:null;
+  const person=playerEntry(summary,id);
+  const archived=summary?.proDoubleStatsV1;
+  const stored=archived?.version===1&&Array.isArray(archived.players)?archived.players.find((p:any)=>p.id===id)?.aimed:undefined;
+  const aimed=person.x01AimedDoubles??stored;
+  const aimedAttempts=knownX01Count(aimed?.attempts),aimedSuccesses=knownX01Count(aimed?.successes);
+  const covered=aimed&&knownX01Count(aimed.unknown)===0&&knownX01Count(aimed.scoreOnly)===0&&knownX01Count(aimed.syntheticDarts)===0&&(person.x01AimedDoubles?person.x01AimedIncomplete===false:archived?.incomplete===false);
+  const aimedRate=covered&&aimedAttempts!==null&&aimedAttempts>0&&aimedSuccesses!==null&&aimedSuccesses<=aimedAttempts?100*aimedSuccesses/aimedAttempts:null;
   const legs = Array.isArray(summary?.legs) ? summary.legs : [];
   const legAvgs = legs.map((leg: any) => readPlayerNumber(leg?.summary || leg?.stats || leg, id, ["avg3", "average3"], ["avg3ByPlayer"])).filter((v: number | null): v is number => v !== null && v > 0);
   const descent = computeDescentStats(summary, id);
   const fastestLeg = descent.fastestLegDarts;
   const bestThreeVisits = descent.bestThreeVisits;
   const avgLeg = readPlayerNumber(summary, id, ["avgLeg", "averagePerLeg"], ["averagePerLeg", "avgPerLeg", "avgLeg"]) ?? (legAvgs.length ? Math.max(...legAvgs) : null);
-  return { avg3, darts, points, visits: visitsCount, bestVisit, bestCheckout, visits100, visits140, visits180, checkoutAttempts, checkoutSuccesses, checkoutRate, fastestLeg, bestThreeVisits, avgLeg, recordedVisitScores: visits };
+  return { avg3, darts, points, visits: visitsCount, bestVisit, bestCheckout, visits100, visits140, visits180, checkoutAttempts, checkoutSuccesses, checkoutRate, aimedAttempts, aimedSuccesses, aimedRate, fastestLeg, bestThreeVisits, avgLeg, recordedVisitScores: visits };
 }
 
 export async function getTournamentHistoryRecord(historyMatchId: string): Promise<any> {
@@ -135,6 +146,7 @@ export async function getTournamentHistoryRecord(historyMatchId: string): Promis
   const work = (async () => {
     try {
       const record = await History.get(id);
+      if(isTrainingX01EvidenceRecord(record))return null;
       if (record) recordCache.set(id, record);
       return record || null;
     } catch (error) {

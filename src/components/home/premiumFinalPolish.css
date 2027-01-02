@@ -1,0 +1,117 @@
+/* P20 — scoped to Home. Legacy sport-specific layout, profile card, navigation
+   rails and all native / house-ad placement geometry remain untouched. */
+.mss-premium-home.mss-home-p20 {
+  --p20-line:color-mix(in srgb,var(--home-accent) 32%,#25262c);
+  --p20-tile:radial-gradient(ellipse at 18% 0%,#ffffff0d,#070910eb);
+  --p20-action-height:clamp(34px,17cqh,65px);
+}
+.mss-home-p20:not(.mss-home-p10-compact) :is(.mss-home-p4-events,.mss-premium-carousel) {
+  border-radius:15px;
+}
+.mss-home-p20 .mss-p20-decor-card {
+  position:relative;isolation:isolate;overflow:hidden;
+}
+.mss-home-p20 .mss-p20-decor-card::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background-image:var(--p20-art,none);background-size:cover;
+  background-position:center;background-repeat:no-repeat;opacity:.17;
+}
+.mss-home-p20:not(.mss-home-p10-compact) .mss-p20-decor-card {
+  display:flex;flex-direction:column;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--home-accent) 8%,#13151c),#080a12)!important;
+  border:1px solid var(--p20-line)!important;border-radius:14px!important;
+  box-shadow:none!important;min-width:0;
+}
+.mss-home-p20 .mss-p20-decor-card>div[aria-hidden] {display:none!important}
+.mss-home-p20:not(.mss-home-p10-compact) .mss-p20-decor-card>.mss-home-footer-body {
+  display:flex!important;flex-direction:column!important;flex:1 0 auto;
+  min-height:0!important;height:auto!important;min-width:0;
+  justify-content:flex-start!important;box-sizing:border-box;
+  padding:clamp(7px,2.4cqh,14px)!important;gap:clamp(4px,1.8cqh,9px)!important;
+}
+.mss-home-p20:not(.mss-home-p10-compact) .mss-home-kpi-slide>div {min-height:0!important;align-items:stretch}
+.mss-home-p20:not(.mss-home-p10-compact) .mss-p20-decor-card .mss-p15-title {
+  color:var(--home-accent)!important;text-transform:uppercase;
+  font-size:clamp(13px,5cqh,22px)!important;font-weight:850!important;
+  line-height:1.12!important;letter-spacing:.35px!important;text-align:center;
+}
+.mss-home-p20 .mss-p20-decor-card .mss-p15-copy {
+  background:none!important;border:0!important;box-shadow:none!important;
+  color:#edf0f6!important;text-align:center;line-height:1.35!important;
+}
+.mss-home-p20 .mss-p20-decor-card .mss-p20-metric-caption {
+  font-size:clamp(10px,3cqh,13px)!important;padding:0!important;
+}
+.mss-home-p20 .mss-p20-decor-card .mss-p20-empty-copy,
+.mss-home-p20 .mss-p20-decor-card .mss-p15-tip-content {
+  flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;
+}
+.mss-home-p20 .mss-p20-decor-card .mss-p15-tip-content>.mss-p15-copy {
+  flex:1;display:grid;place-items:center;
+}
+.mss-home-p20 .mss-p20-decor-card .mss-home-detail-grid {
+  flex:1 0 auto;min-width:0;gap:clamp(4px,2cqh,9px)!important;
+  grid-auto-rows:minmax(min-content,1fr);
+}
+/* Respect the explicit 1/2/3-column count from the Darts/Foot detail JSX. */
+.mss-home-p20 .mss-home-kpi-slide .mss-home-detail-grid:has(> :nth-child(5)) {
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+}
+.mss-home-p20 .mss-home-kpi-slide .mss-home-detail-grid:has(> :only-child) {
+  grid-template-columns:minmax(0,1fr)!important;
+}
+.mss-home-p20 .mss-p20-decor-card :is(.mss-p15-kpi,.mss-p16-event-kpi) {
+  background:var(--p20-tile)!important;border:1px solid #ffffff20!important;
+  box-shadow:none!important;border-radius:10px!important;
+}
+.mss-home-p20 .mss-p20-decor-card :is(.mss-p15-kpi>div:first-child,.mss-p16-event-kpi>span:first-child) {
+  color:#e7e9ef!important;font-weight:650!important;text-transform:none!important;
+}
+.mss-home-p20 .mss-p20-decor-card :is(.mss-p15-kpi>div:last-child,.mss-p16-event-value) {
+  color:var(--home-accent)!important;font-variant-numeric:tabular-nums;
+}
+.mss-home-p20 .mss-p20-decor-card .mss-p16-event-content {flex:1 0 auto;min-width:0}
+.mss-home-p20 .mss-p20-decor-card .mss-p16-event-message {background:none;border:0;box-shadow:none}
+.mss-home-p20:not(.mss-home-p10-compact) :is(.mss-home-p4-events,.mss-home-portrait-events) {
+  --p20-action-height:clamp(20px,24cqh,38px);
+}
+.mss-home-p20:not(.mss-home-p10-compact) :is(.mss-home-p4-events,.mss-home-portrait-events,.mss-premium-carousel) :is(.mss-p13-footer-ticker,.mss-p17-portrait-ticker,.mss-p20-landscape-ticker) {
+  display:flex;align-items:flex-end;justify-content:center;flex:0 0 auto;min-width:0;
+  align-self:stretch;width:100%;margin-top:auto!important;padding:0!important;
+  background:transparent!important;border:0!important;border-radius:6px;overflow:hidden;
+  cursor:pointer;box-shadow:none!important;
+}
+.mss-home-p20:not(.mss-home-p10-compact) :is(.mss-home-p4-events,.mss-home-portrait-events,.mss-premium-carousel) :is(.mss-p13-footer-ticker,.mss-p17-portrait-ticker,.mss-p20-landscape-ticker) img {
+  display:block;width:100%!important;height:var(--p20-action-height)!important;
+  object-fit:contain!important;object-position:center bottom!important;min-width:0;
+}
+.mss-home-p20 .mss-p20-landscape-ticker:focus-visible {outline:2px solid var(--home-accent);outline-offset:-2px}
+.mss-home-p20:not(.mss-home-p10-compact) :is(.mss-home-p4-events,.mss-home-portrait-events) .mss-p20-decor-card>.mss-home-footer-body {
+  padding:4px 7px!important;gap:3px!important;
+}
+.mss-home-p20:not(.mss-home-p10-compact) :is(.mss-home-p4-events,.mss-home-portrait-events) .mss-p20-decor-card .mss-p15-title {
+  font-size:clamp(10px,12cqh,14px)!important;
+}
+.mss-home-p20 .mss-p10-info-card.mss-p20-decor-card::before {opacity:.10}
+.mss-home-p20.mss-home-p11-harmony .mss-p10-info-card.mss-p20-decor-card .mss-p10-action-row {margin-top:auto}
+.mss-home-p20.mss-home-p11-harmony .mss-p10-info-card.mss-p20-decor-card .mss-p10-kpi {
+  border:1px solid #ffffff20;background:var(--p20-tile);
+  border-radius:7px;box-shadow:none;
+}
+/* Noncompact TV/tablet footer actions use the same contained images; no
+   shrinking of the profile or paid ad surface is introduced. */
+.mss-home-p20:not(.mss-home-p10-compact) .mss-premium-carousel .mss-home-kpi-slide:has(.mss-p20-decor-card) {
+  padding:0!important;margin:0!important;background:none!important;border:0!important;box-shadow:none!important;
+}
+.mss-home-p20:not(.mss-home-p10-compact) .mss-home-kpi-slide .mss-p20-decor-card .mss-p20-empty-copy {display:grid;place-items:center}
+.mss-home-p20 .mss-p20-decor-card .mss-p16-event-value::before {margin-bottom:2px}
+/* A TV/tablet may also use the shared action inside its active profile. */
+.mss-home-p20:not(.mss-home-p10-compact) .mss-p20-landscape-ticker {
+  display:flex;align-items:flex-end;justify-content:center;flex:0 0 auto;
+  width:100%;min-width:0;margin-top:auto;padding:0;border:0;
+  background:transparent;overflow:hidden;border-radius:6px;cursor:pointer;
+}
+.mss-home-p20:not(.mss-home-p10-compact) .mss-p20-landscape-ticker img {
+  display:block;width:100%;height:var(--p20-action-height);
+  min-width:0;object-fit:contain;object-position:center bottom;
+}

@@ -31,6 +31,7 @@ export type ArcadeTickerItem = {
 
 type Props = {
   items: ArcadeTickerItem[];
+  profileId?: string | null;
   intervalMs?: number;
 
   // contrôlé (optionnel)
@@ -45,6 +46,7 @@ const SWIPE_THRESHOLD = 25;
 
 export default function ArcadeTicker({
   items,
+  profileId,
   intervalMs = 7000,
   activeIndex,
   onIndexChange,
@@ -163,14 +165,14 @@ export default function ArcadeTicker({
   if(homeNav?.compact){
     const item=current.monetizedAd ? safeItems.find(item=>!item.monetizedAd) : current;
     if(!item)return null;
-    return <CompactHomeCard id={item.id} title={item.title} text={[item.text,item.detail].filter(Boolean).join(" · ")} image={item.backgroundImage} destination={item.action}/>;
+    return <CompactHomeCard id={item.id} title={item.metricTitle || item.title} text={[item.text,item.detail].filter(Boolean).join(" · ")} rows={item.metrics?.filter(row => row.value !== "" && (typeof row.value !== "number" || Number.isFinite(row.value))).map(metric=>({...metric}))} profileId={profileId} image={item.backgroundImage} destination={item.action}/>;
   }
 
-  const premiumEvent = !!homeNav && !current.monetizedAd && (homeNav.desktopFooter || homeNav.portrait);
+  const premiumEvent = !!homeNav && !current.monetizedAd; // compact returned above; includes TV and tablets
   const metrics = current.metrics?.filter(row => row.value !== "" && (typeof row.value !== "number" || Number.isFinite(row.value))) ?? [];
 
   const tickerCard = (
-    <div className={`arcade-ticker${homeNav?" mss-p9-ticker":""}${homeNav && !current.monetizedAd?" mss-p15-event-card":""}${premiumEvent?" mss-p16-event-card":""}`}
+    <div className={`arcade-ticker${homeNav?" mss-p9-ticker":""}${homeNav && !current.monetizedAd?" mss-p15-event-card":""}${premiumEvent?" mss-p16-event-card mss-p20-decor-card":""}`}
       style={{
         marginTop: current.monetizedAd ? 0 : 12,
         borderRadius: 22,
@@ -181,14 +183,15 @@ export default function ArcadeTicker({
         backgroundColor: "#05060C",
 
         // ✅ FIX GUÊRLANDE: no-repeat + cover
-        backgroundImage: bg && bgOk ? `url("${bg}")` : undefined,
+        backgroundImage: !premiumEvent && bg && bgOk ? `url("${bg}")` : undefined,
+        "--p20-art": bg && bgOk ? `url("${bg}")` : "none",
         backgroundSize: "cover",
         backgroundPosition: "center",
         backgroundRepeat: "no-repeat",
 
         // petit plus perf/visuel
         willChange: "background-image, transform",
-      }}
+      } as React.CSSProperties}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
@@ -319,7 +322,7 @@ export default function ArcadeTicker({
 
         </>}
 
-        {homeNav && !current.monetizedAd && <HomeInfoAction id={current.id} destination={current.action} image={bg}/>}
+        {homeNav && !current.monetizedAd && <HomeInfoAction id={current.id} destination={current.action} profileId={profileId} image={bg}/>}
         {/* little accent bar */}
         {!premiumEvent && <div
           style={{

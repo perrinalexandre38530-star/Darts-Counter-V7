@@ -29,7 +29,7 @@ export function CompactHomeCard({id,title,text,rows,image,profileId,destination}
     document.addEventListener("keydown",onKey);close.current?.focus();
     return()=>{document.removeEventListener("keydown",onKey);trigger.current?.focus();};
   },[open]);
-  return <article className="mss-p10-info-card">
+  return <article className="mss-p10-info-card mss-p20-decor-card" style={{"--p20-art":image ? `url("${image}")` : "none"} as React.CSSProperties}>
     <strong title={title}>{shortTitle}</strong>
     {rows?.length ? <div className="mss-p10-kpis">{rows.slice(0,4).map((row,i)=><div className="mss-p10-kpi" key={i}><strong>{row.value}</strong><span title={row.label}>{row.label}</span></div>)}</div> : <div className="mss-p10-info-text">{shortened}</div>}
     <div className="mss-p10-action-row"><HomeInfoAction id={id} profileId={profileId} image={image} destination={destination}/>

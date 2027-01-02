@@ -1,9 +1,12 @@
+import {TRAINING_X01_CHECKOUT_SEMANTICS, trainingX01Opportunity, replayTrainingX01, qualifyTrainingX01Visit, trainingX01AimedEvidence} from "../training/stats/trainingX01Evidence";
 // ============================================
 // src/pages/TrainingX01Play.tsx
 // X01 solo — Training compact + Radar + Sparkline overlay
 // ============================================
 
 import React from "react";
+import X01DoubleAimPicker from "../components/X01DoubleAimPicker";
+import {getDraftAimedDoubles} from "../lib/x01FloatingStats";
 import Keypad from "../components/Keypad";
 import cricketDartSvg from "../ui_assets/cricket-dart.svg";
 import { mssHitColor } from "../lib/mssVisualCharter";
@@ -69,8 +72,8 @@ function loadTrainingStatsFromStorage(): TrainingFinishStats[] {
       bull: Number(x.bull) || 0,
       dBull: Number(x.dBull) || 0,
       bust: Number(x.bust) || 0,
-      coAttempts: Number(x.coAttempts) || 0,
-      coSuccess: Number(x.coSuccess) || 0,
+      coAttempts: x.coAttempts==null?undefined:Number(x.coAttempts),
+      coSuccess: x.coSuccess==null?undefined:Number(x.coSuccess),
       // 🔥 NEW : heatmap radar agrégée par segment
       bySegment: x.bySegment ? x.bySegment : {},
       bySegmentS: x.bySegmentS ? x.bySegmentS : {},
@@ -177,6 +180,7 @@ export type TrainingFinishStats = {
   bull: number;
   dBull: number;
   bust: number;
+  checkoutAttemptSemantics?: typeof TRAINING_X01_CHECKOUT_SEMANTICS;
   coAttempts?: number;
   coSuccess?: number;
 
@@ -250,80 +254,6 @@ export function dartValue(d: UIDart) {
 
 export function throwTotal(throwDarts: UIDart[]) {
   return (throwDarts || []).reduce((acc, d) => acc + dartValue(d), 0);
-}
-
-const CHECKOUT_DARTS: UIDart[] = (() => {
-  const out: UIDart[] = [{ v: 0, mult: 1 }];
-  for (let v = 1; v <= 20; v++) {
-    out.push({ v, mult: 1 }, { v, mult: 2 }, { v, mult: 3 });
-  }
-  out.push({ v: 25, mult: 1 }, { v: 25, mult: 2 });
-  return out;
-})();
-
-const checkoutMemo = new Map<string, boolean>();
-
-function canCheckoutIn(score: number, dartsLeft: number, outMode: "simple" | "double" | "master"): boolean {
-  if (!Number.isFinite(score) || score <= 1 || dartsLeft <= 0) return false;
-  const key = `${score}|${dartsLeft}|${outMode}`;
-  const cached = checkoutMemo.get(key);
-  if (cached !== undefined) return cached;
-
-  let ok = false;
-  for (const dart of CHECKOUT_DARTS) {
-    const value = dartValue(dart);
-    const after = score - value;
-    const impossibleDoubleScore =
-      (outMode === "double" || outMode === "master") && after === 1;
-
-    if (after < 0 || impossibleDoubleScore) continue;
-
-    if (after === 0) {
-      if (isValidOut(dart, outMode)) {
-        ok = true;
-        break;
-      }
-      continue;
-    }
-
-    if (dartsLeft > 1 && canCheckoutIn(after, dartsLeft - 1, outMode)) {
-      ok = true;
-      break;
-    }
-  }
-
-  checkoutMemo.set(key, ok);
-  return ok;
-}
-
-function countCheckoutAttemptsForThrow(
-  remaining: number,
-  currentThrow: UIDart[],
-  outMode: "simple" | "double" | "master",
-): number {
-  let attempts = 0;
-  let rem = remaining;
-
-  for (let i = 0; i < currentThrow.length; i++) {
-    const dart = currentThrow[i];
-    const dartsLeft = 3 - i;
-
-    if (canCheckoutIn(rem, dartsLeft, outMode)) {
-      attempts += 1;
-    }
-
-    const value = dartValue(dart);
-    const after = rem - value;
-    const impossibleDoubleScore =
-      (outMode === "double" || outMode === "master") && after === 1;
-
-    if (after < 0 || impossibleDoubleScore) break;
-    if (after === 0) break;
-
-    rem = after;
-  }
-
-  return attempts;
 }
 
 // --------------------------------------------------
@@ -1194,6 +1124,7 @@ export default function TrainingX01Play({
   const [metricKey, setMetricKey] = React.useState<MetricKey>("darts");
   const [rangeKey, setRangeKey] = React.useState<RangeKey>("week");
 
+  const [showAimPicker,setShowAimPicker] = React.useState(false);
   const [showProgress, setShowProgress] = React.useState(false);
   const [checkoutAttempts, setCheckoutAttempts] = React.useState(0);
 
@@ -1249,6 +1180,8 @@ export default function TrainingX01Play({
     setBustCount(0);
 
     setHitMap({});
+    setHitMapS({}); setHitMapD({}); setHitMapT({});
+    setShowAimPicker(false);
     visitCountRef.current = 0;
     setStarted(false);
     setShowEndModal(false);
@@ -1296,6 +1229,7 @@ export default function TrainingX01Play({
   // HANDLERS
 
   function handleNumber(n: number) {
+    if(showAimPicker)return;
     // partie terminée ou bust verrouillé => on ignore
     if (remaining <= 0 || bustLocked || remaining - throwTotal(currentThrow) <= 0) return;
 
@@ -1309,7 +1243,7 @@ export default function TrainingX01Play({
     const impossibleDoubleScore =
       (outMode === "double" || outMode === "master") && after === 1;
 
-    if (after < 0 || impossibleDoubleScore) {
+    if (after < 0 || impossibleDoubleScore || (after===0&&!isValidOut(d,outMode))) {
       // bust automatique dès qu'on dépasse OU qu'on tombe sur 1 en double/master
       setBustLocked(true);
       playSound("bust");
@@ -1324,6 +1258,7 @@ export default function TrainingX01Play({
   }
 
   function handleBull(bull: 25 | 50) {
+    if(showAimPicker)return;
     // partie terminée ou bust verrouillé => on ignore
     if (remaining <= 0 || bustLocked || remaining - throwTotal(currentThrow) <= 0) return;
 
@@ -1337,7 +1272,7 @@ export default function TrainingX01Play({
     const impossibleDoubleScore =
       (outMode === "double" || outMode === "master") && after === 1;
 
-    if (after < 0 || impossibleDoubleScore) {
+    if (after < 0 || impossibleDoubleScore || (after===0&&!isValidOut(d,outMode))) {
       setBustLocked(true);
       playSound("bust");
       navigator.vibrate?.([120, 60, 140]);
@@ -1351,6 +1286,7 @@ export default function TrainingX01Play({
   }
 
   function handleBackspace() {
+    if(showAimPicker)return;
     if (!currentThrow.length) return;
 
     const next = currentThrow.slice(0, -1);
@@ -1363,6 +1299,7 @@ export default function TrainingX01Play({
   }
 
   function handleCancel() {
+    if(showAimPicker)return;
     if (currentThrow.length > 0) {
       setCurrentThrow([]);
       setMultiplier(1);
@@ -1373,12 +1310,18 @@ export default function TrainingX01Play({
   }
 
   function handleValidate() {
-    if (!currentThrow.length || remaining <= 0 || !sessionIdRef.current) return;
+    if(showAimPicker || !currentThrow.length || remaining<=0 || !sessionIdRef.current)return;
+    setShowAimPicker(true);
+  }
+
+  function commitTrainingVisit(darts:UIDart[]) {
+    setShowAimPicker(false);
+    if (!darts.length || remaining <= 0 || !sessionIdRef.current) return;
 
     // on empile toutes les fléchettes de la session
-    allDartsRef.current = [...allDartsRef.current, ...currentThrow];
+    allDartsRef.current = [...allDartsRef.current, ...darts];
 
-    const volleyTotal = throwTotal(currentThrow);
+    const volleyTotal = throwTotal(darts);
     const after = remaining - volleyTotal;
 
     let isBust = false;
@@ -1389,27 +1332,23 @@ export default function TrainingX01Play({
     if (after < 0 || impossibleDoubleScore) {
       isBust = true;
     } else if (after === 0) {
-      const last = currentThrow[currentThrow.length - 1];
+      const last = darts[darts.length - 1];
       if (!isValidOut(last, outMode)) {
         isBust = true;
       }
     }
 
     const didCheckout = !isBust && after === 0;
-    appendTrainingVisit(visitHistoryRef.current, currentThrow, {
+    appendTrainingVisit(visitHistoryRef.current, darts, {
       roundIndex: visitCountRef.current,
       bust: isBust,
       result: didCheckout ? "checkout" : isBust ? "bust" : "scored",
       meta: { remainingBefore: remaining, remainingAfter: isBust ? remaining : after },
     });
     visitCountRef.current += 1;
-    const checkoutAttemptsThisThrow = countCheckoutAttemptsForThrow(
-      remaining,
-      currentThrow,
-      outMode,
-    );
+    const checkoutAttemptsThisThrow = trainingX01Opportunity(remaining,outMode);
 
-    const hitsPayload = currentThrow.map((d) => ({
+    const hitsPayload = darts.map((d) => ({
       profileId: currentProfile?.id ?? null,
       value: dartValue(d),
       mult: d.mult,
@@ -1427,9 +1366,9 @@ export default function TrainingX01Play({
 
     // --- compteurs globaux ---
 
-    setTotalDarts((n) => n + currentThrow.length);
+    setTotalDarts((n) => n + darts.length);
 
-    const missCount = currentThrow.filter((d) => d.v === 0).length;
+    const missCount = darts.filter((d) => d.v === 0).length;
     setMissHits((n) => n + missCount);
     setCheckoutAttempts((n) => n + checkoutAttemptsThisThrow);
 
@@ -1438,7 +1377,7 @@ export default function TrainingX01Play({
       // score "remaining" ne bouge pas (on reste au début de la volée)
     }
     {
-      const validHits = currentThrow.filter((d) => d.v !== 0);
+      const validHits = darts.filter((d) => d.v !== 0);
       const addHits = validHits.length;
       let addS = 0;
       let addD = 0;
@@ -1500,7 +1439,7 @@ export default function TrainingX01Play({
       }
 
       if (didCheckout) {
-        const finalDarts = totalDarts + currentThrow.length;
+        const finalDarts = totalDarts + darts.length;
         const avgPerDartFinal =
           finalDarts > 0 ? startScore / finalDarts : 0;
 
@@ -1514,11 +1453,9 @@ export default function TrainingX01Play({
         const finalBull = bullHits + addB;
         const finalDBull = dBullHits + addDB;
         const finalBust = bustCount; // pas de bust sur la volée de checkout
-        const finalCheckoutAttempts = checkoutAttempts + checkoutAttemptsThisThrow;
-        const finalAllDarts = [...allDartsRef.current];
-        const best9Score = finalAllDarts
-          .slice(0, 9)
-          .reduce((sum, dart) => sum + dartValue(dart), 0);
+        const verifiedSession = replayTrainingX01(startScore,outMode,finalDarts,visitHistoryRef.current,true);
+        const finalCheckoutAttempts = verifiedSession?.opportunities ?? checkoutAttempts + checkoutAttemptsThisThrow;
+        const best9Score = verifiedSession?.first9 ?? undefined;
 
         // ✅ Stats "simples" pour l’overlay TrainingX01 (sparkline locale)
         const stat: TrainingFinishStats = {
@@ -1533,7 +1470,7 @@ export default function TrainingX01Play({
           bestVisit: Math.max(bestVisit, volleyTotal),
           checkout: remaining,
           checkoutScoreSemantics: "visit_remaining",
-          lastCheckoutDart: dartValue(currentThrow[currentThrow.length - 1]),
+          lastCheckoutDart: dartValue(darts[darts.length - 1]),
           startScore,
           outMode,
           best9Score,
@@ -1544,6 +1481,7 @@ export default function TrainingX01Play({
           bull: finalBull,
           dBull: finalDBull,
           bust: finalBust,
+          checkoutAttemptSemantics: TRAINING_X01_CHECKOUT_SEMANTICS,
           coAttempts: finalCheckoutAttempts,
           coSuccess: didCheckout ? 1 : 0,
           // 🔥 NEW : on sauve toute la heatmap de la session
@@ -1553,11 +1491,13 @@ export default function TrainingX01Play({
           bySegmentT: nextT,
         };
 
+        let detailedSession:TrainingDetailedSession|undefined;
         // 1) Enregistrement dans le centre Statistiques Training (avec variante 301/501/701/901 + OUT).
         try {
-          recordSoloTrainingResult({
+          detailedSession=recordSoloTrainingResult({
             modeId: "training_x01",
             historyId: sessionIdRef.current!,
+            skipHistory:true,
             config: {
               ...(incomingCfg || {}),
               startScore,
@@ -1584,9 +1524,10 @@ export default function TrainingX01Play({
               bestCheckout: stat.checkout || 0,
               checkoutScoreSemantics: "visit_remaining",
               lastCheckoutDart: stat.lastCheckoutDart,
-              best9Score: stat.best9Score || 0,
+              best9Score: stat.best9Score,
               startScore,
               outMode,
+              checkoutAttemptSemantics: TRAINING_X01_CHECKOUT_SEMANTICS,
               checkoutAttempts: stat.coAttempts || 0,
               checkoutSuccess: stat.coSuccess || 0,
             },
@@ -1624,7 +1565,7 @@ export default function TrainingX01Play({
             lastCheckoutDart: stat.lastCheckoutDart,
             startScore,
             outMode,
-            best9Score: stat.best9Score || 0,
+            best9Score: stat.best9Score,
             hitsS: stat.hitsS,
             hitsD: stat.hitsD,
             hitsT: stat.hitsT,
@@ -1632,6 +1573,7 @@ export default function TrainingX01Play({
             bull: stat.bull,
             dBull: stat.dBull,
             bust: stat.bust,
+            checkoutAttemptSemantics: TRAINING_X01_CHECKOUT_SEMANTICS,
             coAttempts: stat.coAttempts || 0,
             coSuccess: stat.coSuccess || 0,
             bySegment: stat.bySegment,
@@ -1639,6 +1581,7 @@ export default function TrainingX01Play({
             bySegmentD: stat.bySegmentD,
             bySegmentT: stat.bySegmentT,
             dartsDetail: allDartsRef.current,
+            visitHistory: visitHistoryRef.current,
           };
           TrainingStore.saveX01Session(x01Session);
         } catch (err) {
@@ -1647,12 +1590,13 @@ export default function TrainingX01Play({
 
         // 4) Historique local dédié Training X01
         try {
+          const recordedVisits=detailedSession?.visitHistory??visitHistoryRef.current;
           void History.upsert({
             id: sessionIdRef.current!,
             matchId: sessionIdRef.current!,
             kind: "training_x01",
             status: "finished",
-            createdAt: stat.date,
+            createdAt: sessionStartedAtRef.current,
             updatedAt: Date.now(),
             players: currentProfile
               ? [{
@@ -1665,10 +1609,12 @@ export default function TrainingX01Play({
               : [],
             winnerId: currentProfile?.id ?? null,
             sport: "darts",
-            visitHistory: visitHistoryRef.current,
-            visits: visitHistoryRef.current,
-            events: visitHistoryRef.current,
-            dartLog: visitHistoryRef.current,
+            telemetry:detailedSession?.telemetry,
+            telemetryCoverage:detailedSession?.telemetryCoverage,
+            visitHistory: recordedVisits,
+            visits: recordedVisits,
+            events: recordedVisits,
+            dartLog: recordedVisits,
             game: {
               mode: "training_x01",
               startScore,
@@ -1685,7 +1631,11 @@ export default function TrainingX01Play({
               darts: finalDarts,
               bestVisit: stat.bestVisit,
               bestCheckout: stat.checkout || null,
-              best9Score: stat.best9Score || 0,
+              checkoutScoreSemantics: "visit_remaining",
+              points: startScore,
+              success:true,
+              best9Score: stat.best9Score,
+              checkoutAttemptSemantics: TRAINING_X01_CHECKOUT_SEMANTICS,
               coAttempts: stat.coAttempts || 0,
               coSuccess: stat.coSuccess || 0,
               avg3ByPlayer: currentProfile?.id ? { [String(currentProfile.id)]: stat.avg3D } : {},
@@ -1698,7 +1648,10 @@ export default function TrainingX01Play({
                     darts: finalDarts,
                     bestVisit: stat.bestVisit,
                     bestCheckout: stat.checkout || null,
-                    best9Score: stat.best9Score || 0,
+                    checkoutScoreSemantics: "visit_remaining",
+                    points: startScore,
+                    success:true,
+                    best9Score: stat.best9Score,
                     totalHits: stat.hitsS + stat.hitsD + stat.hitsT + stat.bull + stat.dBull,
                     hitsTotal: stat.hitsS + stat.hitsD + stat.hitsT + stat.bull + stat.dBull,
                     miss: stat.miss,
@@ -1708,6 +1661,7 @@ export default function TrainingX01Play({
                     bull25: stat.bull,
                     bull50: stat.dBull,
                     bust: stat.bust,
+                    checkoutAttemptSemantics: TRAINING_X01_CHECKOUT_SEMANTICS,
                     coAttempts: stat.coAttempts || 0,
                     coSuccess: stat.coSuccess || 0,
                   }]
@@ -1723,13 +1677,16 @@ export default function TrainingX01Play({
                 activeParticipant: activeParticipant || null,
               },
               stats: stat,
+              metrics:detailedSession?.metrics,
+              telemetry:detailedSession?.telemetry,
+              telemetryCoverage:detailedSession?.telemetryCoverage,
               darts: allDartsRef.current,
-              visitHistory: visitHistoryRef.current,
-              visits: visitHistoryRef.current,
-              events: visitHistoryRef.current,
-              dartLog: visitHistoryRef.current,
+              visitHistory: recordedVisits,
+              visits: recordedVisits,
+              events: recordedVisits,
+              dartLog: recordedVisits,
             },
-          });
+          }).catch(err=>console.warn("TrainingX01Play history upsert failed",err));
         } catch (err) {
           console.warn("TrainingX01Play history upsert failed", err);
         }
@@ -1864,7 +1821,8 @@ export default function TrainingX01Play({
     finishCurrentTrainingStoreSession();
     groupSessionIdRef.current = makeX01GroupSessionId();
     groupStartedAtRef.current = Date.now();
-    setParticipantIndex(0);
+    if(participantIndex===0)startNewSession();
+    else setParticipantIndex(0);
     setGroupSummary(null);
     setShowEndModal(false);
   }
@@ -1880,6 +1838,7 @@ export default function TrainingX01Play({
     );
   }
 
+  const aims=trainingX01AimedEvidence(startScore,outMode,totalDarts,visitHistoryRef.current,remaining===0);
   const rules = <><p>Départ : {startScore}. Sortie : {outMode === "double" ? "Double Out (double ou Bull50)" : outMode === "master" ? "Master Out (double, triple ou Bull50)" : "Simple Out"}.</p><p>Chaque impact est enregistré. Un BUST annule les points de la volée.</p></>;
   const configPanel = <div className="mssTrainingActionList"><p>Départ : {startScore} · Sortie : {outMode}</p>{!started && !lockedCfg ? <><div className="mssTrainingChoiceRow">{START_CHOICES.map(sc=><button key={sc} type="button" aria-pressed={sc===startScore} onClick={()=>setStartScore(sc)}>{sc}</button>)}</div><div className="mssTrainingChoiceRow">{OUT_CHOICES.map(om=><button key={om} type="button" aria-pressed={om===outMode} onClick={()=>setOutMode(om)}>{om}</button>)}</div></> : <p>Paramètres verrouillés pour cette séance.</p>}</div>;
   return (<>
@@ -1889,11 +1848,21 @@ export default function TrainingX01Play({
       eyebrow="TRAINING X01" dartsPlayed={totalDarts} roundLabel={visitCountRef.current+1}
       targetHint={bustLocked ? "BUST · validez la volée" : undefined}
       progress={{value:scoredSoFar,max:startScore,label:"POINTS VALIDÉS"}}
-      config={configPanel} statsContent={<><TrainingStatsTable avg3D={avg3D} avg1D={avg1D} bestVisit={bestVisit} darts={totalDarts} hitRate={hitRate} pctS={pctS} pctD={pctD} pctT={pctT} miss={missHits} bull={bullHits} dbull={dBullHits} bust={bustCount}/><RadarHitChart hitMap={hitMap}/><button type="button" className="mssTrainingUtilityButton" onClick={()=>setShowProgress(true)}>PROGRESSION</button></>}
+      config={configPanel} statsContent={<><TrainingStatsTable avg3D={avg3D} avg1D={avg1D} bestVisit={bestVisit} darts={totalDarts} hitRate={hitRate} pctS={pctS} pctD={pctD} pctT={pctT} miss={missHits} bull={bullHits} dbull={dBullHits} bust={bustCount}/>{aims&&<div style={{fontSize:12,color:"#ffcf61"}}>Doubles visés : {aims.successes}/{aims.attempts}{aims.unknown?"+":""} · {aims.rate===null?"—":aims.rate.toFixed(1)+" %"} · Finish : {aims.finishing.successes}/{aims.finishing.attempts}{aims.finishing.unknown?"+":""}</div>}<RadarHitChart hitMap={hitMap}/><button type="button" className="mssTrainingUtilityButton" onClick={()=>setShowProgress(true)}>PROGRESSION</button></>}
     >
       <div className="mssTrainingFullPad"><ThrowPreviewBar darts={currentThrow} isBustLocked={bustLocked}/>
       <Keypad currentThrow={currentThrow} multiplier={multiplier} onSimple={()=>setMultiplier(1)} onDouble={()=>setMultiplier(m=>m===2?1:2)} onTriple={()=>setMultiplier(m=>m===3?1:3)} onNumber={handleNumber} onBull={()=>handleBull(multiplier===2?50:25)} onBullValue={m=>handleBull(m===2?50:25)} latchMultiplier onBackspace={handleBackspace} onCancel={handleCancel} onValidate={handleValidate} hidePreview={true}/></div>
     </TrainingPlayLayout>
+      {showAimPicker && <div role="dialog" aria-modal="true" aria-label="Qualification des doubles" style={{position:"fixed",inset:0,zIndex:710,background:"rgba(0,0,0,.85)",display:"grid",placeItems:"center",padding:12}}>
+        <div style={{width:"min(100%,520px)",maxHeight:"90dvh",overflowY:"auto",boxSizing:"border-box",background:"linear-gradient(180deg,#14141a,#050509)",border:"1px solid #ffffff2d",borderRadius:16,padding:14}}>
+          <X01DoubleAimPicker rows={getDraftAimedDoubles(currentThrow,remaining,outMode)} lang="fr" color="#ffcf61" onChange={(i,aim)=>setCurrentThrow(ds=>ds.map((d,j)=>j===i?{...d,x01AimedDouble:aim}:d))}/>
+          <div className="mssTrainingChoiceRow">
+            <button type="button" onClick={()=>setShowAimPicker(false)}>Retour</button>
+            <button type="button" onClick={()=>commitTrainingVisit(qualifyTrainingX01Visit(currentThrow,remaining,outMode,true))}>Aucun autre double</button>
+            <button type="button" onClick={()=>commitTrainingVisit(qualifyTrainingX01Visit(currentThrow,remaining,outMode))}>Confirmer</button>
+          </div>
+          <small>Confirmer conserve les intentions non précisées. Aucun autre double les qualifie comme non visées.</small>
+        </div></div>}
       {/* OVERLAY PROGRESSION (Sparkline plein écran) */}
       {showProgress && (
         <div

@@ -1,3 +1,4 @@
+import {isTrainingX01EvidenceRecord} from "./x01StatEvidence";
 import { uniqueX01Rows, x01ArchiveKeys, x01ArchiveQuality } from "./x01StatsDedup";
 import { recoverSharedTeamVisits } from "./x01TeamReplay";
 import { summarizeFloatingVisits, isX01Finishable } from "./x01FloatingStats";
@@ -14,6 +15,7 @@ const N = (x: any) => (Number.isFinite(Number(x)) ? Number(x) : 0);
 function lower(v: any) { return String(v ?? "").toLowerCase().trim(); }
 
 export function isX01Match(rec: SavedMatch): boolean {
+  if(isTrainingX01EvidenceRecord(rec))return false;
   const payload: any = (rec as any)?.payload ?? null;
   const nested: any = payload?.payload ?? null;
   const summary: any = (rec as any)?.summary ?? payload?.summary ?? nested?.summary ?? null;
@@ -211,8 +213,7 @@ function x01IdMatches(a: any, b: any): boolean {
   const aa = String(a ?? "").replace(/^online:/, "").trim();
   const bb = String(b ?? "").replace(/^online:/, "").trim();
   if (!aa || !bb) return false;
-  if (aa === bb) return true;
-  return aa.length >= 12 && bb.length >= 12 && (aa.startsWith(bb) || bb.startsWith(aa));
+  return aa === bb;
 }
 
 function x01PlayerIds(p: any): string[] {
@@ -429,7 +430,6 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
     if ((rec as any).id) seen.add((rec as any).id);
 
     const players = pickPlayers(rec);
-    const pname = x01NormName(playerName);
     const explicitIdentityIds = listIdentityIdsForCanonicalProfile(playerId)
       .map((id) => String(id || "").replace(/^online:/, "").trim())
       .filter(Boolean);
@@ -439,16 +439,7 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
       x01PlayerIds(p).some((id) => acceptedIds.some((wanted) => x01IdMatches(id, wanted)))
     );
 
-    // Un nom seul ne doit jamais fusionner deux profils portant le même nom.
-    // On ne garde le fallback legacy que pour une ligne historique qui ne
-    // contient AUCUN identifiant joueur exploitable.
-    if (!matched && pname) {
-      matched = players.find((p: any) => {
-        const ids = x01PlayerIds(p);
-        if (ids.length > 0) return false;
-        return x01NormName(p?.name || p?.displayName || p?.nickname) === pname;
-      });
-    }
+    // Les lignes anonymes restent dans History, non attribuées à un profil.
     if (!matched) continue;
 
     const matchedIds = Array.from(new Set([...x01PlayerIds(matched), ...acceptedIds].filter(Boolean)));
@@ -532,9 +523,9 @@ export function computeX01MultiAgg(records: SavedMatch[], playerId: string, play
 
     const detailed = x01FindMapValue(summary?.detailedByPlayer, matchedIds) || x01FindMapValue(summary?.detailedbyplayer, matchedIds) || null;
     const perPlayerArr = Array.isArray(summary?.perPlayer) ? summary.perPlayer : [];
-    const perPlayerHit = perPlayerArr.find((pp: any) => x01PlayerIds(pp).some((id) => matchedIds.some((a) => x01IdMatches(id, a))) || (pname && x01NormName(pp?.name ?? pp?.playerName) === pname));
+    const perPlayerHit = perPlayerArr.find((pp: any) => x01PlayerIds(pp).some((id) => matchedIds.some((a) => x01IdMatches(id, a))));
     const summaryPlayersHit = Array.isArray(summary?.players)
-      ? summary.players.find((pp: any) => x01PlayerIds(pp).some((id) => matchedIds.some((a) => x01IdMatches(id, a))) || (pname && x01NormName(pp?.name ?? pp?.playerName) === pname))
+      ? summary.players.find((pp: any) => x01PlayerIds(pp).some((id) => matchedIds.some((a) => x01IdMatches(id, a))))
       : x01FindMapValue(summary?.players, matchedIds);
     const statSource: any =
       (perPlayerHit && typeof perPlayerHit === "object" ? perPlayerHit : null) ||

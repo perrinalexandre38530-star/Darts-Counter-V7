@@ -2661,20 +2661,12 @@ function x01SessionBelongsToProfile(
   const normalizedId = effectiveProfileId == null ? "" : String(effectiveProfileId).trim();
   if (!normalizedId) return true;
 
-  if (
-    sameId(session?.selectedPlayerId, normalizedId) ||
-    sameId(session?.profileId, normalizedId) ||
-    sameId(session?.playerId, normalizedId)
-  ) return true;
-
-  // Anciennes/restaurées : certains X01 ont gardé un ancien UUID mais le bon nom.
-  // Le loader X01 est déjà scoped au profil demandé ; ce fallback empêche ces lignes
-  // d'être reperdues dans l'UI après avoir été correctement récupérées par History.
-  const wantedName = normalizedX01PlayerName(profileName);
-  const rowName = normalizedX01PlayerName(
-    session?.playerName ?? session?.name ?? session?.displayName ?? session?.nickname
-  );
-  return !!wantedName && !!rowName && wantedName === rowName;
+  const canonical=resolveCanonicalX01ProfileId(normalizedId)||normalizedId;
+  return [session?.selectedPlayerId,session?.profileId,session?.playerId].some(id=>{
+    if(id===null||id===undefined||!String(id).trim())return false;
+    const value=String(id).trim();
+    return (resolveCanonicalX01ProfileId(value)||value)===canonical;
+  });
 }
 
 function memoSelectedX01Sessions(
@@ -2864,15 +2856,15 @@ export default function X01MultiStatsTabFull({
   const effectiveProfileId = resolveCanonicalX01ProfileId(playerId ?? profileId ?? null) || null;
   const { lang } = useLang();
 
-  const periodLabels = React.useMemo(() => {
+  const periodLabels = (() => {
     if (lang === "fr") return { day: "J", week: "S", month: "M", year: "A", all: "All" } as const;
     return { day: "D", week: "W", month: "M", year: "Y", all: "All" } as const;
-  }, [lang]);
+  })();
 
-  const levelLabels = React.useMemo(() => {
+  const levelLabels = (() => {
     if (lang === "fr") return { global: "NIVEAU GLOBAL", current: "NIVEAU ACTUEL", matches: "matchs X01", latest: "derniers matchs" } as const;
     return { global: "GLOBAL LEVEL", current: "CURRENT LEVEL", matches: "X01 matches", latest: "latest matches" } as const;
-  }, [lang]);
+  })();
 
   const canonicalToMulti = React.useCallback((row: any): X01MultiSession => ({
     id: String(row.id || `${row.matchId}:${row.profileId}`),
@@ -3111,7 +3103,7 @@ export default function X01MultiStatsTabFull({
   // que l'analyse, les courbes et l'historique. La référence 501 DO reste un
   // indicateur de niveau séparé, et ne doit jamais remplacer l'AVG3D globale.
   const statsSessions = lifetimeProfileSessions;
-  const x01DartsAll: UIDart[] = buildX01DartsForStats(statsSessions);
+  const x01DartsAll: UIDart[] = memoX01DartsForStats(statsSessions);
   const x01DartsAnalysis: UIDart[] = buildX01DartsForStats(analysisSessions);
 
   // Classements multi = vue d'analyse, donc le filtre courant reste volontairement actif.
@@ -4656,6 +4648,8 @@ return (
           </div>
         </div>
       </div>
+
+      <div style={{fontSize:10,opacity:.72,margin:"4px 2px 8px"}}>Totaux et AVG3D globale : historique X01 complet. Niveau de référence : 501 Double Out, forme sur les 10 derniers matchs.</div>
 
       {/* V130 — les autres configurations ne contaminent jamais le niveau 501 DO. */}
       <div style={{ ...card, padding: 10 }}>

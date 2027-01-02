@@ -1,3 +1,6 @@
+import {normalizeX01HistoryRecord} from "./normalizeX01HistoryRecord";
+import type {X01AllDoubleStats} from "./x01FloatingStats";
+import {isTrainingX01EvidenceRecord} from "./x01StatEvidence";
 // @ts-nocheck
 import {knownX01Count,knownX01Number,x01ScoringEvidence,x01CheckoutEvidence,aggregateX01CheckoutEvidence} from "./x01StatEvidence";
 import {listIdentityIdsForCanonicalProfile} from "../data/identityAliases";
@@ -59,6 +62,8 @@ export type X01PlayerSample = {
   coSuccess: number;
   coAttemptsKnown?: boolean;
   coSuccessKnown?: boolean;
+  aimed?: X01AllDoubleStats;
+  aimedIncomplete?: boolean;
   scoringEstimated?: boolean;
   scoringPairKnown?: boolean;
   checkoutRate?: number|null;
@@ -265,6 +270,7 @@ export function isX01Record(rec: any): boolean {
 }
 
 export function isTrainingRecord(rec: any): boolean {
+  if(isTrainingX01EvidenceRecord(rec))return true;
   const bag = deepStringBag(rec);
   return bag.includes("training_x01") || bag.includes("training-x01") || bag.includes("trainingx01");
 }
@@ -546,6 +552,7 @@ export function sampleFromRec(rec: any, profile: any): X01PlayerSample | null {
   const actualScores=repaired?.visits.filter(v=>v.playerId===playerId).map(v=>v.score);
   const team=repaired?.model.sides.find(side=>side.members.includes(playerId));
   const winnerSide=repaired?.model.legs.at(-1)?.visits.find(v=>v.finish)?.sideId;
+  const canonical=normalizeX01HistoryRecord(rec)?.participants.find(p=>p.historicalPlayerId===playerId);
   return {
     id: String(rec?.id ?? rec?.matchId ?? rec?.payload?.id ?? `${playerId}-${rec?.createdAt ?? Date.now()}`),
     matchId: String(rec?.matchId ?? rec?.id ?? rec?.payload?.matchId ?? rec?.payload?.id ?? ""),
@@ -609,6 +616,14 @@ export function sampleFromRec(rec: any, profile: any): X01PlayerSample | null {
       coAttempts:core.coAtt??coAttempts,coSuccess:core.coHits,coAttemptsKnown:core.coAtt!=null,coSuccessKnown:true,scoringPairKnown:core.darts!=null,legsWon:verified.wonLegs??0,
       setsWon:verified.wonSets??num(repaired.state.teamSetsWon?.[team?.id.slice(5)]),
       matchesWon:team?.id===winnerSide?1:0,
+    }:{}),
+    ...(canonical?.aimed?{
+      aimed:canonical.aimed,aimedIncomplete:canonical.aimedIncomplete,
+      ...(canonical.darts!==null&&canonical.points!==null?{darts:canonical.darts,totalScore:canonical.points,avg3:canonical.avg3d??avg3,scoringPairKnown:true,scoringEstimated:canonical.scoringEstimated}:{}),
+      ...(canonical.checkoutAttempts!==undefined?{coAttempts:canonical.checkoutAttempts,coAttemptsKnown:true}:{}),
+      ...(canonical.checkoutHits!==undefined?{coSuccess:canonical.checkoutHits,coSuccessKnown:true}:{}),
+      ...(canonical.bestCheckout!==null?{bestCheckout:canonical.bestCheckout}:{}),
+      ...(canonical.bestVisit!==null?{bestVisit:canonical.bestVisit}:{}),
     }:{}),
   };
 }

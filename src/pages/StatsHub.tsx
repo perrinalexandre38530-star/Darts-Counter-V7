@@ -9957,32 +9957,10 @@ return (
                   >
                     {selectedPlayerVisual &&
                       (() => {
-                        const pid = selectedPlayerVisual.id;
-                        const q: any = quick as any;
-
                         // V127 — le médaillon représente le niveau ACTUEL (10 derniers X01).
                         // La moyenne lifetime reste visible dans les blocs statistiques mais
                         // ne doit jamais piloter la couronne d'étoiles.
-                        const dashAvg3Current = Number((dashboardToShowWithModes as any)?.avg3Current);
-
-                        const pickPositive = (...vals: any[]) => {
-                          for (const v of vals) {
-                            const n = Number(v);
-                            if (Number.isFinite(n) && n > 0) return n;
-                          }
-                          return 0;
-                        };
-
-                        const avg3d = pickPositive(
-                          dashAvg3Current,
-                          canonicalStarAvg3D,
-                          q?.byId?.[pid]?.avg3d,
-                          q?.byId?.[pid]?.avg3,
-                          q?.[pid]?.avg3d,
-                          q?.[pid]?.avg3,
-                          q?.avg3d,
-                          q?.avg3
-                        );
+                        const avg3d = canonicalStarAvg3D; // 10 derniers 501 Double Out, jamais lifetime.
 
                         // ✅ IMPORTANT : même rendu que sur HOME.
                         // Pas de fallback arbitraire : si avg3=0, on affiche 0 étoile.

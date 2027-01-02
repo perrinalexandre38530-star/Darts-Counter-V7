@@ -35,7 +35,7 @@ export function HomeInfoAction({id,profileId,destination,image}:{id:string;profi
   if(!nav)return null;
   const target=destination??homeInfoAction(nav.sport,id,profileId);
   const label=pickLegacyLocalizedText(lang,...(labels[target.label]??["Voir les jeux","View games","Ver juegos"] as [string,string,string]));
-  const src=getTicker(target.image,lang)||image||statsImage;
+  const src=getTicker(target.image,lang)|| (target.label === "mode" ? image : undefined)|| (target.label === "stats" || target.label === "onlineStats" ? statsImage : gamesImage);
   // Desktop Home uses the destination page's real ticker, not the
   // contextual mode artwork (e.g. X01 records still open Statistics Center).
   const desktopTicker = ({
@@ -62,6 +62,9 @@ export function HomeInfoAction({id,profileId,destination,image}:{id:string;profi
     onClick={e=>{e.stopPropagation();nav.go(target.tab,target.params);}}>
     <img src={desktopTicker} alt="" draggable={false}/>
   </button>;
+  if(!nav.compact) return <button type="button" className="mss-p20-landscape-ticker" aria-label={label} title={label}
+    onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}
+    onClick={e=>{e.stopPropagation();nav.go(target.tab,target.params);}}><img src={desktopTicker} alt="" draggable={false}/></button>;
   return <button type="button" className="mss-p9-action" aria-label={label} title={label} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();nav.go(target.tab,target.params);}}>
     <img className="mss-p9-action-image" src={src} alt="" draggable={false}/><span>{label}</span><span aria-hidden="true">›</span>
   </button>;

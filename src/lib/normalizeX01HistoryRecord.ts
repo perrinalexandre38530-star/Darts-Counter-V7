@@ -1,5 +1,6 @@
+import {recoverX01Archive} from "./x01ProArchiveRecovery";
 import {x01ArchiveKeys} from "./x01StatsDedup";
-import {knownX01Number,knownX01Count,x01CheckoutEvidence,x01ScoringEvidence,readX01FinishTotalsV1} from "./x01StatEvidence";
+import {isTrainingX01EvidenceRecord,knownX01Number,knownX01Count,x01CheckoutEvidence,x01ScoringEvidence,readX01FinishTotalsV1} from "./x01StatEvidence";
 import { recoverSharedTeamVisits } from "./x01TeamReplay";
 import { summarizeFloatingVisits, summarizeAimedDoubles, readArchivedDoubleStats, type X01AllDoubleStats } from "./x01FloatingStats";
 import { readX01Achievements, type X01AchievementCounts, type X01AchievementMap } from "./x01v3/x01Achievements";
@@ -77,7 +78,7 @@ export function isX01HistoryRecord(record: any): boolean {
     .map((v) => text(v).toLowerCase())
     .filter(Boolean);
   // Training sessions have their own engine and must not enter competitive level.
-  if(values.some(v=>/training[-_ ]?x01|x01[-_ ]?training/.test(v)))return false;
+  if(isTrainingX01EvidenceRecord(record)||values.some(v=>/training[-_ ]?x01|x01[-_ ]?training/.test(v)))return false;
   return values.some((v) => v.includes("x01"));
 }
 
@@ -318,6 +319,29 @@ export function normalizeX01HistoryRecord(
       setsWon: repaired.state.teamSetsWon?.[side.id.replace(/^team:/, '')] ?? null,
       rank: null, win: winningSide ? winningSide === side.id : null,
     });
+  }
+  // Individual archives predating the compact double projection can still
+  // contain a complete tagged replay. Use the same validated recovery as PDF.
+  // Never downgrade an existing complete intent projection on a weaker save.
+  if(!repaired && participants.some(p=>!p.aimed||p.aimedIncomplete)){
+    try {
+      const recovered=recoverX01Archive(record).data;
+      if(recovered && !recovered.model.incomplete){
+        for(const part of participants){
+          if(!recovered.config.players.some(p=>p.id===part.historicalPlayerId))continue;
+          const visits=recovered.model.legs.flatMap(l=>l.visits).filter(v=>v.playerId===part.historicalPlayerId);
+          const m=summarizeFloatingVisits(visits,recovered.config.outMode);
+          const aims=summarizeAimedDoubles(visits,recovered.config.outMode);
+          if(!part.aimed||part.aimedIncomplete){part.aimed=aims;part.aimedIncomplete=false;}
+          const segment=(i:number)=>Object.fromEntries(m.segments.map((row,n)=>[String(n+1),row[i]]));
+          Object.assign(part,{points:m.points,darts:m.darts,avg3d:m.darts?m.avg:null,scoringEstimated:m.estimated,
+            hitsS:m.knownDarts===m.darts?m.hits[1]:null,hitsD:m.knownDarts===m.darts?m.hits[2]:null,hitsT:m.knownDarts===m.darts?m.hits[3]:null,
+            bull25:m.knownDarts===m.darts?m.hits[4]:null,bull50:m.knownDarts===m.darts?m.hits[5]:null,misses:m.knownDarts===m.darts?m.hits[0]:null,
+            bySegmentS:segment(0),bySegmentD:segment(1),bySegmentT:segment(2),bestVisit:m.best,bestCheckout:m.bestFinish,busts:m.busts,
+            checkoutAttempts:m.opportunities,checkoutHits:m.finishes,finishCount:m.finishes,finishTotal:visits.filter(v=>v.finish).reduce((n,v)=>n+v.score,0)});
+        }
+      }
+    }catch{/* Leave the original summary untouched when replay is invalid. */}
   }
   const exactFinishes=[record?.summary?.x01FinishTotalsV1,record?.payload?.summary?.x01FinishTotalsV1,record?.decoded?.summary?.x01FinishTotalsV1,record?.compact?.d?.xf].map(readX01FinishTotalsV1);
   for(const part of participants){

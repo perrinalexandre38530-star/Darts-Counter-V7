@@ -19,7 +19,7 @@ assert.equal(byId({recordBestVisitX01:180},"es")["last-records"].metrics[0].labe
 items=byId({});
 for(const id of ["last-records","last-local-match","last-online-match","online-leader","training-summary","killer-summary","month-summary"]){assert.equal(items[id].metrics.length,0,id);assert.ok(items[id].text);}
 assert.equal(items["tip-of-day"].metrics,undefined);
-assert.match(ticker,/const premiumEvent = !!homeNav && !current.monetizedAd && \(homeNav.desktopFooter \|\| homeNav.portrait\)/);
+assert.match(ticker,/const premiumEvent = !!homeNav && !current.monetizedAd;/);
 assert.ok(ticker.indexOf("if(homeNav?.compact)")<ticker.indexOf("const premiumEvent"));
 assert.match(ticker,/\{metric.label\}/);assert.match(ticker,/\{metric.value\}/);
 assert.match(ticker,/\{current.text\}/);assert.match(ticker,/\{current.detail\}/);

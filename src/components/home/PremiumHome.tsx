@@ -8,6 +8,7 @@ import "./premiumHome.css";
 import "./eventTicker.css";
 import "./portraitHarmony.css";
 import "./premiumRefinement.css";
+import "./premiumFinalPolish.css";
 
 import ArcadeTicker from "./ArcadeTicker";
 import { HomeNavigation, HomeInfoAction } from "./HomeInfoAction";
@@ -145,7 +146,7 @@ export default function PremiumHome({sport, go, header, topAd, bottomAd, compact
       <div className="mss-premium-dots">{Array.from({length:count},(_,i)=><button type="button" key={i} aria-label={`${i+1} / ${count}`} aria-current={i===current?"true":undefined} onClick={()=>select(i)}><span/></button>)}</div>
       <button type="button" onClick={()=>select(active+1)} aria-label={tr("Suivant","Next","Siguiente")}>›</button>
     </div>;
-  if(!compact) return <HomeNavigation.Provider value={{sport,go,desktopFooter,portrait:!landscape}}><div className={`mss-premium-home${landscape?" mss-home-p4-landscape":" mss-home-p17-portrait"}${desktopFooter?" mss-home-p13-pc":""}`} style={{"--home-accent":theme.primary || "#F6C256"} as React.CSSProperties}>
+  if(!compact) return <HomeNavigation.Provider value={{sport,go,desktopFooter,portrait:!landscape}}><div className={`mss-premium-home${landscape?" mss-home-p4-landscape":" mss-home-p17-portrait"}${desktopFooter?" mss-home-p13-pc":""} mss-home-p20`} style={{"--home-accent":theme.primary || "#F6C256"} as React.CSSProperties}>
     <div className="mss-premium-welcome">{header}</div>
     <div className="mss-premium-ad mss-premium-ad-top">{topAd ?? <InlineAdBanner placement="home" slotKey={`page-home-${sport}-under-header`} compact />}</div>
     {landscape && <>
@@ -178,7 +179,7 @@ export default function PremiumHome({sport, go, header, topAd, bottomAd, compact
     {landscape && <div className="mss-premium-ad mss-premium-ad-right-bottom"><HomeHousePromo offset={3}/></div>}
   </div></HomeNavigation.Provider>;
   return <HomeNavigation.Provider value={{sport,go,compact:true}}>
-    <div className="mss-premium-home mss-home-p10-compact mss-home-p11-harmony" style={{"--home-accent":theme.primary || "#F6C256"} as React.CSSProperties}>
+    <div className="mss-premium-home mss-home-p10-compact mss-home-p11-harmony mss-home-p20" style={{"--home-accent":theme.primary || "#F6C256"} as React.CSSProperties}>
       <div className="mss-premium-welcome">{header}</div>
       <div className="mss-p10-profile mss-p11-cell">
         {profileIndex>=0 ? <CompactPanel>{slides[profileIndex]}</CompactPanel> :

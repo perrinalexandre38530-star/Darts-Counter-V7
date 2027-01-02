@@ -1,3 +1,5 @@
+import {listIdentityIdsForCanonicalProfile} from "../data/identityAliases";
+import {isTrainingX01EvidenceRecord} from "./x01StatEvidence";
 // =============================================================
 // src/lib/statsUnifiedAgg.ts
 // PHASE 2 — Agrégateurs unifiés (basés sur NormalizedMatch)
@@ -141,6 +143,7 @@ function firstFiniteStatsValue(...values: any[]): number {
 
 
 function normalizeDashboardMode(mode: any, raw?: any): string {
+  if(isTrainingX01EvidenceRecord(raw))return "training_x01";
   const tag = [
     mode,
     raw?.kind, raw?.game, raw?.mode, raw?.variant, raw?.sport,
@@ -154,6 +157,7 @@ function normalizeDashboardMode(mode: any, raw?: any): string {
     .join('|');
 
   if (!tag) return '';
+  if (/training[-_ ]?x01|x01[-_ ]?training/.test(tag)) return 'training_x01';
   if (tag.includes('x01') || tag.includes('301') || tag.includes('501') || tag.includes('701')) return 'x01';
   if (tag.includes('cricket')) return 'cricket';
   if (tag.includes('killer')) return 'killer';
@@ -180,7 +184,7 @@ function normalizeDashboardMode(mode: any, raw?: any): string {
 
 function isX01Mode(mode: string): boolean {
   const m = String(mode || '').toLowerCase();
-  return m === 'x01' || m.startsWith('x01') || m.includes('x01');
+  return !/training[-_ ]?x01|x01[-_ ]?training/.test(m) && m.includes('x01');
 }
 
 
@@ -229,11 +233,12 @@ function idMatches(a: any, b: any): boolean {
   return aa.length >= 16 && bb.length >= 16 && (aa.startsWith(bb) || bb.startsWith(aa));
 }
 
-function collectPlayerAliases(m: NormalizedMatch, playerId: string, playerName?: string): string[] {
+function collectPlayerAliases(m: NormalizedMatch, playerId: string, playerName?: string, strict=false): string[] {
   const out = new Set<string>();
   const pid = String(playerId || "").trim();
   const pname = normStatsName(playerName);
   if (pid) out.add(pid);
+  const confirmed=new Set([pid,...(strict?listIdentityIdsForCanonicalProfile(pid):[])].filter(Boolean).map(String));
 
   const pools: any[] = [
     ...((Array.isArray((m as any)?.players) ? (m as any).players : []) as any[]),
@@ -249,8 +254,8 @@ function collectPlayerAliases(m: NormalizedMatch, playerId: string, playerName?:
       .map((v) => String(v).trim())
       .filter(Boolean);
     const nm = normStatsName(p?.name ?? p?.displayName ?? p?.nickname ?? p?.surname);
-    const hitById = ids.some((x) => idMatches(x, pid));
-    const hitByName = !!pname && !!nm && nm === pname;
+    const hitById = ids.some((x) => strict?confirmed.has(x):idMatches(x, pid));
+    const hitByName = !strict && !!pname && !!nm && nm === pname;
     if (hitById || hitByName) ids.forEach((x) => out.add(x));
   }
   return Array.from(out);
@@ -542,26 +547,28 @@ let totalUnifiedMatchesWithAvg3 = 0;
   const evolution: Array<{ date: string; avg3: number }> = [];
 
   for (const m of matches || []) {
-    const aliases = collectPlayerAliases(m, playerId, playerName);
+    const dashboardMode = normalizeDashboardMode((m as any)?.mode, (m as any)?.raw);
+    const strictX01=isX01Mode(dashboardMode)||dashboardMode==="training_x01";
+    const aliases = collectPlayerAliases(m, playerId, playerName,strictX01);
     const playersIn = (m.players || []).some((p: any) => {
       const ids = [p?.playerId, p?.id, p?.profileId, p?.sourceId, p?.sourcePlayerId, p?.sourceProfileId, ...(Array.isArray(p?.aliases) ? p.aliases : [])];
       const nm = normStatsName(p?.name ?? p?.displayName ?? p?.nickname);
-      return ids.some((id) => aliases.some((a) => idMatches(id, a))) || (!!playerName && nm === normStatsName(playerName));
+      return ids.some((id) => aliases.some((a) => strictX01?String(id??"")===a:idMatches(id, a))) || (!strictX01&&!!playerName && nm === normStatsName(playerName));
     });
     if (!playersIn) continue;
 
-    matchesPlayed += 1;
-    const dashboardMode = normalizeDashboardMode((m as any)?.mode, (m as any)?.raw);
     if (dashboardMode) {
       sessionsByMode[dashboardMode] = (sessionsByMode[dashboardMode] || 0) + 1;
     }
 
-    if (playerWonMatch(m, aliases, playerName)) {
+    if(dashboardMode==="training_x01")continue;
+    matchesPlayed += 1;
+    if (playerWonMatch(m, aliases, strictX01?undefined:playerName)) {
       wins += 1;
     }
 
     // X01 : visits OU fallback summary
-    if (isX01Mode(m.mode)) {
+    if (isX01Mode(dashboardMode)) {
       const myVisits = (m.visits || []).filter((v: any) => aliases.some((a) => idMatches(v?.playerId, a)));
 
       if (myVisits.length) {

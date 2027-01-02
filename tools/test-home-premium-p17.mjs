@@ -18,7 +18,7 @@ assert.match(css,/mss-p15-tip-content>\.mss-p15-copy\s*\{[^}]*flex:1/);
 assert.match(css,/mss-p15-kpi>div:last-child\s*\{[^}]*color:var\(--home-accent\)/);
 assert.match(css,/mss-p17-portrait-ticker\s*\{[^}]*margin-top:auto!important/);
 assert.match(css,/mss-p17-portrait-ticker img\s*\{[^}]*object-fit:contain/);
-const portrait=action.slice(action.indexOf("if(nav.portrait && !nav.compact)"),action.indexOf('  return <button type="button" className="mss-p9-action"'));
+const portrait=action.slice(action.indexOf("if(nav.portrait && !nav.compact)"),action.indexOf('  if(!nav.compact) return <button'));
 assert.equal((portrait.match(/<img /g)||[]).length,1);
 assert.match(portrait,/src=\{desktopTicker\}/);
 assert.match(portrait,/aria-label=\{label\}/);

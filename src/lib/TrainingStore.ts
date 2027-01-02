@@ -107,7 +107,8 @@ export type TrainingX01Session = {
   dBull: number;
   bust: number;
 
-  // tentatives de checkout
+  // Volées avec checkout possible (version explicite ; ancien compteur non comparable)
+  checkoutAttemptSemantics?: "visit_opportunity_v1";
   coAttempts?: number;
   coSuccess?: number;
 
@@ -121,6 +122,7 @@ export type TrainingX01Session = {
 
   // détail fléchette par fléchette pour radar, barres, modal
   dartsDetail?: UIDart[];
+  visitHistory?: import("../training/stats/trainingSessionRecorder").TrainingVisitLogRow[];
 };
 
 // Liste complète (tu pourras optimiser avec de l'IDB si ça grossit)
@@ -187,7 +189,7 @@ function saveX01Sessions(list: TrainingX01Session[]) {
     const cutAt = Math.floor(cur.length * 0.2); // on conserve details sur les 20% + récentes
     const out = cur.map((s, idx) =>
       idx < cur.length - cutAt
-        ? ({ ...s, dartsDetail: undefined } as TrainingX01Session)
+        ? ({ ...s, dartsDetail: undefined, visitHistory: undefined } as TrainingX01Session)
         : s,
     );
 

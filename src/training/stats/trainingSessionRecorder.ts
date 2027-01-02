@@ -4,16 +4,8 @@ import {
   type TrainingDetailedSession,
 } from "./trainingStatsHub";
 import { History } from "../../lib/history";
-import { buildDartsTelemetry, normalizeDart } from "../../lib/dartsTelemetry";
-import { exactSegment } from "../../lib/perfectSegments";
-
-function normalizeRecordedTrainingDart(raw: any) {
-  const dart=normalizeDart(raw);
-  if(!dart)return null;
-  // Preserve the existing canonical stats representation, but do not turn
-  // aggregate, inferred or unlabelled input into proof of a perfect segment.
-  return exactSegment(raw)===null?{...dart,meta:{...dart.meta,perfectEvidenceUnknown:true}}:dart;
-}
+import { buildDartsTelemetry } from "../../lib/dartsTelemetry";
+import {normalizeTrainingDartEvidence as normalizeRecordedTrainingDart} from "./trainingX01Evidence";
 
 export type TrainingVisitLogRow = {
   id?: string;
@@ -124,6 +116,8 @@ export function recordSoloTrainingResult(input: {
   modeId: string;
   /** Reuse an existing global History id to avoid duplicate Training cards. */
   historyId?: string;
+  /** Caller owns a richer History record with this same identity. */
+  skipHistory?: boolean;
   config?: any;
   participantIds?: string[];
   startedAt: number;
@@ -206,6 +200,7 @@ export function recordSoloTrainingResult(input: {
   // exclusively in the Training store. A completed multi-exercise program has
   // its own consolidated card in trainingPlanTracker. Do not clutter match History.
   if (modeId === "training_lab") return saved;
+  if (input.skipHistory) return saved;
 
   // Other legacy Training modes keep their existing History contract.
   // Mirror Training into the canonical History store so future statistics can be

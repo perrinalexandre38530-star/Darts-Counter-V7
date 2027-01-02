@@ -13,7 +13,9 @@ import type { Store, Profile } from "../lib/types";
 import { useTheme } from "../contexts/ThemeContext";
 import { useLang } from "../contexts/LangContext";
 import { History } from "../lib/history";
-import { TrainingStore, type TrainingX01Session } from "../lib/TrainingStore";
+import { resolveCanonicalX01ProfileId } from "../lib/x01CanonicalIndexStoreV2";
+import { readTrainingX01Rows } from "../training/stats/trainingX01Sources";
+import {aggregateX01ScoringEvidence,x01ScoringEvidence,aggregateX01CheckoutEvidence,knownX01Number,isTrainingX01EvidenceRecord} from "../lib/x01StatEvidence";
 import { loadX01SamplesForProfile, sampleFromRec } from "../lib/x01StatsSource";
 import { getX01ProfileStats } from "../lib/statsBridge";
 import { computeX01MultiAgg } from "../lib/x01MultiAgg";
@@ -77,6 +79,9 @@ type X01Sample = {
 
   coAttempts?: number;
   coSuccess?: number;
+  aimedAttempts?:number;
+  aimedSuccesses?:number;
+  aimedQualified?:boolean;
 
   // Classement / type de match issus du bridge x01StatsSource.
   // Utilisé pour aligner X01Compare sur X01 Multi Stats.
@@ -93,6 +98,9 @@ type X01Sample = {
 
 type AggregatedStats = {
   count: number;
+  trainingOnly?: boolean;
+  trainingImpactUnknown?: boolean;
+  trainingVisitUnknown?: boolean;
   avg3: number | null;
   bestVisit: number | null;
   bestCheckout: number | null;
@@ -123,6 +131,8 @@ type AggregatedStats = {
 
   coAttempts: number;
   coAttemptsUnknown?: number;
+  aimedRate?:number|null;
+  aimedQualifiedMatches?:number;
   coSuccess: number;
 
   matchDuo: number;
@@ -143,129 +153,6 @@ type Props = {
   accountProfileId?: string | null;
 };
 
-// ---------- Training X01 (localStorage) ----------
-
-const TRAINING_X01_STATS_KEY = "dc_training_x01_stats_v1";
-
-type TrainingX01SessionLite = {
-  id: string;
-  date: number;
-  profileId?: string;
-  darts: number;
-  avg3D: number;
-  bestVisit: number;
-  bestCheckout: number | null;
-  best9Score?: number | null;
-  hitsS?: number;
-  hitsD?: number;
-  hitsT?: number;
-  miss?: number;
-  bull?: number;
-  dBull?: number;
-  bust?: number;
-  coAttempts?: number;
-  coSuccess?: number;
-  bySegmentS?: Record<string, number>;
-  bySegmentD?: Record<string, number>;
-  bySegmentT?: Record<string, number>;
-  dartsDetail?: any[];
-};
-
-function normalizeLegacyTrainingSession(row: any, idx: number): TrainingX01SessionLite {
-  return {
-    id: row?.id ?? `legacy-${Number(row?.date) || Date.now()}-${idx}`,
-    date: Number(row?.date) || Date.now(),
-    profileId:
-      row?.profileId !== undefined && row?.profileId !== null && String(row.profileId).trim() !== ""
-        ? String(row.profileId)
-        : undefined,
-    darts: Number(row?.darts) || 0,
-    avg3D: Number(row?.avg3D) || 0,
-    bestVisit: Number(row?.bestVisit) || 0,
-    bestCheckout:
-      row?.bestCheckout === null || row?.bestCheckout === undefined
-        ? row?.checkout === null || row?.checkout === undefined
-          ? null
-          : Number(row.checkout) || 0
-        : Number(row.bestCheckout) || 0,
-    best9Score: Number(row?.best9Score) || 0,
-    hitsS: Number(row?.hitsS) || 0,
-    hitsD: Number(row?.hitsD) || 0,
-    hitsT: Number(row?.hitsT) || 0,
-    miss: Number(row?.miss) || 0,
-    bull: Number(row?.bull) || 0,
-    dBull: Number(row?.dBull) || 0,
-    bust: Number(row?.bust) || 0,
-    coAttempts: row?.coAttempts==null?undefined:Number(row.coAttempts),
-    coSuccess: row?.coSuccess==null?undefined:Number(row.coSuccess),
-    bySegmentS: row?.bySegmentS && typeof row.bySegmentS === "object" ? row.bySegmentS : undefined,
-    bySegmentD: row?.bySegmentD && typeof row.bySegmentD === "object" ? row.bySegmentD : undefined,
-    bySegmentT: row?.bySegmentT && typeof row.bySegmentT === "object" ? row.bySegmentT : undefined,
-    dartsDetail: Array.isArray(row?.dartsDetail) ? row.dartsDetail : undefined,
-  };
-}
-
-function loadTrainingSessionsForProfile(
-  profileId: string | null
-): TrainingX01SessionLite[] {
-  if (typeof window === "undefined" || !profileId) return [];
-  try {
-    const exact: TrainingX01SessionLite[] = [];
-    const legacyFallback: TrainingX01SessionLite[] = [];
-
-    const fullSessions = (TrainingStore.getAllX01Sessions?.() || []) as TrainingX01Session[];
-    for (const row of fullSessions) {
-      const normalized = normalizeLegacyTrainingSession(row, exact.length);
-      if (normalized.profileId === profileId) exact.push(normalized);
-    }
-
-    const raw = window.localStorage.getItem(TRAINING_X01_STATS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(parsed)) {
-      parsed.forEach((row: any, idx: number) => {
-        const normalized = normalizeLegacyTrainingSession(row, idx);
-        const pid = normalized.profileId;
-        if (pid === profileId) exact.push(normalized);
-        else if (!pid || pid === "local" || pid === "unknown") legacyFallback.push(normalized);
-      });
-    }
-
-    const dedup = new Map<string, TrainingX01SessionLite>();
-    for (const item of exact) {
-      dedup.set(String(item.id || `${item.date}-${item.darts}`), item);
-    }
-
-    const base = dedup.size > 0 ? Array.from(dedup.values()) : legacyFallback;
-    return base.sort((a, b) => a.date - b.date);
-  } catch (e) {
-    console.warn("[StatsX01Compare] loadTrainingSessions failed", e);
-    return [];
-  }
-}
-
-function countThresholdHitsFromSession(
-  s: Pick<TrainingX01SessionLite, "dartsDetail" | "darts" | "bestVisit">,
-  threshold: number,
-): number {
-  if (Array.isArray(s.dartsDetail) && s.dartsDetail.length > 0) {
-    let count = 0;
-    for (let i = 0; i < s.dartsDetail.length; i += 3) {
-      const visit = s.dartsDetail.slice(i, i + 3);
-      const total = visit.reduce((sum, d: any) => {
-        const v = Number(d?.v) || 0;
-        const mult = Number(d?.mult) || 1;
-        if (v === 25 && mult === 2) return sum + 50;
-        if (v === 25) return sum + 25;
-        return sum + v * mult;
-      }, 0);
-      if (total >= threshold) count += 1;
-    }
-    return count;
-  }
-  if (threshold <= 0 && s.bestVisit) return 1;
-  if (threshold > 0 && Number(s.bestVisit || 0) >= threshold) return 1;
-  return 0;
-}
 // ----------------- Helpers génériques -----------------
 
 const N = (x: any, d = 0) =>
@@ -378,10 +265,10 @@ function aggregateSamples(samples: X01Sample[]): AggregatedStats {
     };
   }
 
-  let sumAvg3 = 0;
-  let countAvg3 = 0;
-  let totalScoreForAvg = 0;
-  let dartsForAvg = 0;
+  const aims=samples.filter(s=>s.aimedQualified===true);
+  const aimTotals=aggregateX01CheckoutEvidence(aims.map(s=>({attempts:s.aimedAttempts??null,successes:s.aimedSuccesses??null})));
+  const scoring=aggregateX01ScoringEvidence(samples.map(s=>x01ScoringEvidence(s.dartsThrown,s.totalScore,s.avg3)));
+  const checkout=aggregateX01CheckoutEvidence(samples.map(s=>({attempts:s.coAttempts??null,successes:s.coSuccess??null})));
   let bestVisit: number | null = null;
   let bestCheckout: number | null = null;
   let best9Score: number | null = null;
@@ -409,9 +296,6 @@ function aggregateSamples(samples: X01Sample[]): AggregatedStats {
   let bull50 = 0;
   let bust = 0;
 
-  let coAttempts = 0;
-  let coSuccess = 0;
-  let coAttemptsUnknown=0;
 
   let matchDuo = 0;
   let winDuo = 0;
@@ -423,16 +307,6 @@ function aggregateSamples(samples: X01Sample[]): AggregatedStats {
   let winTeam = 0;
 
   for (const s of samples) {
-    if (typeof s.avg3 === "number") {
-      sumAvg3 += s.avg3;
-      countAvg3++;
-    }
-    const sampleDarts = Number(s.dartsThrown || 0);
-    const sampleScore = Number((s as any).totalScore || 0);
-    if (sampleDarts > 0 && sampleScore > 0) {
-      dartsForAvg += sampleDarts;
-      totalScoreForAvg += sampleScore;
-    }
     if (typeof s.bestVisit === "number") {
       bestVisit =
         bestVisit == null ? s.bestVisit : Math.max(bestVisit, s.bestVisit);
@@ -471,10 +345,6 @@ function aggregateSamples(samples: X01Sample[]): AggregatedStats {
     if (typeof s.bull50 === "number") bull50 += s.bull50;
     if (typeof s.bust === "number") bust += s.bust;
 
-    if(typeof s.coAttempts==="number"&&Number.isFinite(s.coAttempts)&&s.coAttempts>=0&&typeof s.coSuccess==="number"&&Number.isFinite(s.coSuccess)&&s.coSuccess>=0&&s.coSuccess<=s.coAttempts)coAttempts+=s.coAttempts;
-    else coAttemptsUnknown++;
-    if(typeof s.coSuccess==="number"&&Number.isFinite(s.coSuccess)&&s.coSuccess>=0)coSuccess+=s.coSuccess;
-
     if (typeof (s as any).matchDuo === "number") matchDuo += (s as any).matchDuo;
     if (typeof (s as any).winDuo === "number") winDuo += (s as any).winDuo;
     if (typeof (s as any).matchMulti === "number") matchMulti += (s as any).matchMulti;
@@ -489,7 +359,10 @@ function aggregateSamples(samples: X01Sample[]): AggregatedStats {
 
   return {
     count: samples.length,
-    avg3: countAvg3 ? sumAvg3 / countAvg3 : (dartsForAvg > 0 ? (totalScoreForAvg / dartsForAvg) * 3 : null),
+    trainingOnly:samples.every(s=>s.mode==="training_x01"),
+    trainingImpactUnknown:samples.some(s=>s.mode==="training_x01"&&s.hitsTotal===undefined),
+    trainingVisitUnknown:samples.some(s=>s.mode==="training_x01"&&s.hits60===undefined),
+    avg3: scoring.value,
     bestVisit,
     bestCheckout,
     best9Score,
@@ -517,9 +390,10 @@ function aggregateSamples(samples: X01Sample[]): AggregatedStats {
     bull50,
     bust,
 
-    coAttempts,
-    coAttemptsUnknown,
-    coSuccess,
+    aimedRate:aimTotals.rate,aimedQualifiedMatches:aims.length,
+    coAttempts:checkout.attempts,
+    coAttemptsUnknown:checkout.unknown,
+    coSuccess:checkout.successes,
 
     matchDuo,
     winDuo,
@@ -554,18 +428,21 @@ function periodToBridgeRange(key: PeriodKey): "today" | "week" | "month" | "year
 function bridgeX01ToAggregatedStats(bridge: any, fallback: AggregatedStats): AggregatedStats {
   if (!bridge) return fallback;
 
-  const games = Number(bridge.games || 0);
-  const wins = Number(bridge.wins || 0);
-  const darts = Number(bridge.darts || 0);
-  const avg3 = Number(bridge.avg3 || 0);
+  const games = knownX01Number(bridge.games);
+  const wins = knownX01Number(bridge.wins);
+  const darts = knownX01Number(bridge.darts);
+  const avg3 = knownX01Number(bridge.avg3);
 
   return {
     ...fallback,
-    count: games || fallback.count,
-    matchesPlayed: games || fallback.matchesPlayed,
-    matchesWon: wins || fallback.matchesWon,
-    darts: darts || fallback.darts,
-    avg3: avg3 || fallback.avg3,
+    count: games ?? fallback.count,
+    matchesPlayed: games ?? fallback.matchesPlayed,
+    matchesWon: wins ?? fallback.matchesWon,
+    darts: darts ?? fallback.darts,
+    avg3: bridge.scoringEligibleMatches===0?fallback.avg3:avg3 ?? fallback.avg3,
+    coAttempts:bridge.checkoutAttemptsKnown??fallback.coAttempts,
+    coAttemptsUnknown:bridge.checkoutUnknownMatches??fallback.coAttemptsUnknown,
+    coSuccess:bridge.checkoutSuccessesKnown??fallback.coSuccess,
     bestVisit: Number(bridge.bestVisit || 0) || fallback.bestVisit,
     bestCheckout: Number(bridge.bestCheckout || bridge.bestFinish || 0) || fallback.bestCheckout,
     hits60: Number(bridge.h60 || 0) || fallback.hits60,
@@ -599,7 +476,7 @@ function applyX01MultiAggToAggregatedStats(x01Agg: any, fallback: AggregatedStat
     bestVisit: Number(x01Agg?.bestVisit || 0) || fallback.bestVisit,
     bestCheckout: Number(x01Agg?.bestCheckout || 0) || fallback.bestCheckout,
     best9Score: Number(x01Agg?.best9Score || 0) || fallback.best9Score,
-    darts: darts || fallback.darts,
+    darts: darts ?? fallback.darts,
     legsWon: Number(x01Agg?.legsWin || 0) || fallback.legsWon,
     singleHits: Number(x01Agg?.hitsSingle || 0) || fallback.singleHits,
     doubleHits: Number(x01Agg?.hitsDouble || 0) || fallback.doubleHits,
@@ -647,21 +524,6 @@ async function loadFullFinishedHistoryRowsForX01Compare(): Promise<any[]> {
     return [];
   }
 }
-
-function findX01CandidateIdByName(rows: any[], playerName?: string | null): string | null {
-  const target = String(playerName || "").toLowerCase().trim();
-  if (!target) return null;
-  for (const r of rows || []) {
-    const session = r?.payload?.session || r?.payload || r;
-    const players = session?.players || session?.session?.players || r?.players || r?.summary?.players || [];
-    const found = (Array.isArray(players) ? players : []).find((pl: any) =>
-      String(pl?.name ?? pl?.public_name ?? pl?.displayName ?? "").toLowerCase().trim() === target
-    );
-    if (found?.id || found?.playerId || found?.profileId) return String(found.id || found.playerId || found.profileId);
-  }
-  return null;
-}
-
 
 type X01CompareMatchBreakdown = Pick<AggregatedStats,
   "matchDuo" | "winDuo" | "matchMulti" | "winMulti" | "podiumMulti" | "finishMulti" | "matchTeam" | "winTeam"
@@ -719,10 +581,9 @@ function x01CompareRowMatches(row: any, profileId: string, playerName?: string |
     row?.id, row?.playerId, row?.profileId, row?.selectedPlayerId, row?.pid, row?.uid,
     row?.sourceId, row?.sourcePlayerId, row?.userId,
   ].filter((v) => v !== undefined && v !== null).map((v) => String(v));
-  if (ids.some((id) => sameX01CompareId(id, profileId) || id === profileId)) return true;
-  const n1 = normX01CompareText(row?.name ?? row?.playerName ?? row?.displayName ?? row?.nickname ?? "");
-  const n2 = normX01CompareText(playerName ?? "");
-  return !!n1 && !!n2 && n1 === n2;
+  const target=resolveCanonicalX01ProfileId(profileId);
+  return !!target&&ids.some(id=>resolveCanonicalX01ProfileId(id)===target);
+
 }
 
 function collectX01CompareRankingRows(rec: any): any[] {
@@ -816,6 +677,7 @@ function collectX01CompareRecordValues(rec: any): string[] {
 }
 
 function isX01CompareRecord(rec: any): boolean {
+  if(isTrainingX01EvidenceRecord(rec))return false;
   return collectX01CompareRecordValues(rec).some((v) => v === "x01" || v === "x01v3" || v.includes("x01"));
 }
 
@@ -930,10 +792,9 @@ function getX01ComparePlayerName(pl: any): string {
 }
 
 function x01ComparePlayerMatches(pl: any, profileId: string, playerName?: string | null): boolean {
-  const ids = getX01ComparePlayerIds(pl);
-  if (ids.some((id) => sameX01CompareId(id, profileId))) return true;
-  const pn = normX01CompareText(playerName);
-  return !!pn && getX01ComparePlayerName(pl) === pn;
+  const target=resolveCanonicalX01ProfileId(profileId);
+  return !!target&&getX01ComparePlayerIds(pl).some(id=>resolveCanonicalX01ProfileId(id)===target);
+
 }
 
 function getX01CompareWinnerIds(rec: any): string[] {
@@ -1266,13 +1127,13 @@ type RowDef = {
 const ROWS: RowDef[] = [
   // RECORDS
   { section: "RECORDS", label: "Sessions / Matchs", kind: "int", get: (s) => s.count },
-  { section: "RECORDS", label: "Victoires", kind: "int", get: (s) => s.matchesWon },
+  { section: "RECORDS", label: "Victoires", kind: "int", get: (s) => s.trainingOnly ? null : s.matchesWon },
   {
     section: "RECORDS",
     label: "Win %",
     kind: "pct",
     get: (s) => {
-      const den = s.matchesPlayed || s.count || 0;
+      const den = s.trainingOnly ? 0 : s.matchesPlayed || s.count || 0;
       if (!den) return null;
       return (s.matchesWon / den) * 100;
     },
@@ -1318,23 +1179,23 @@ const ROWS: RowDef[] = [
 
   // HITS
   { section: "HITS", label: "Total darts", kind: "int", get: (s) => s.darts },
-  { section: "HITS", label: "Hits totaux", kind: "int", get: (s) => s.hitsTotal },
+  { section: "HITS", label: "Hits totaux", kind: "int", get: (s) => s.trainingImpactUnknown ? null : s.hitsTotal },
   {
     section: "HITS",
     label: "Hits %",
     kind: "pct",
     get: (s) => {
       if (!s.darts) return null;
-      return (s.hitsTotal / s.darts) * 100;
+      return s.trainingImpactUnknown ? null : (s.hitsTotal / s.darts) * 100;
     },
   },
-  { section: "HITS", label: "60+", kind: "int", get: (s) => s.hits60 },
-  { section: "HITS", label: "80+", kind: "int", get: (s) => s.hits80 },
-  { section: "HITS", label: "100+", kind: "int", get: (s) => s.hits100 },
-  { section: "HITS", label: "120+", kind: "int", get: (s) => s.hits120 },
-  { section: "HITS", label: "140+", kind: "int", get: (s) => s.hits140 },
-  { section: "HITS", label: "180", kind: "int", get: (s) => s.hits180 },
-  { section: "HITS", label: "Miss", kind: "int", get: (s) => s.miss },
+  { section: "HITS", label: "60+", kind: "int", get: (s) => s.trainingVisitUnknown ? null : s.hits60 },
+  { section: "HITS", label: "80+", kind: "int", get: (s) => s.trainingVisitUnknown ? null : s.hits80 },
+  { section: "HITS", label: "100+", kind: "int", get: (s) => s.trainingVisitUnknown ? null : s.hits100 },
+  { section: "HITS", label: "120+", kind: "int", get: (s) => s.trainingVisitUnknown ? null : s.hits120 },
+  { section: "HITS", label: "140+", kind: "int", get: (s) => s.trainingVisitUnknown ? null : s.hits140 },
+  { section: "HITS", label: "180", kind: "int", get: (s) => s.trainingVisitUnknown ? null : s.hits180 },
+  { section: "HITS", label: "Miss", kind: "int", get: (s) => s.trainingImpactUnknown ? null : s.miss },
   {
     section: "HITS",
     label: "Miss %",
@@ -1344,53 +1205,53 @@ const ROWS: RowDef[] = [
       return (s.miss / s.darts) * 100;
     },
   },
-  { section: "HITS", label: "Simple", kind: "int", get: (s) => s.singleHits },
+  { section: "HITS", label: "Simple", kind: "int", get: (s) => s.trainingImpactUnknown ? null : s.singleHits },
   {
     section: "HITS",
     label: "Simple %",
     kind: "pct",
     get: (s) => {
-      if (!s.hitsTotal) return null;
+      if (s.trainingImpactUnknown || !s.hitsTotal) return null;
       return (s.singleHits / s.hitsTotal) * 100;
     },
   },
-  { section: "HITS", label: "Double", kind: "int", get: (s) => s.doubleHits },
+  { section: "HITS", label: "Double", kind: "int", get: (s) => s.trainingImpactUnknown ? null : s.doubleHits },
   {
     section: "HITS",
     label: "Double %",
     kind: "pct",
     get: (s) => {
-      if (!s.hitsTotal) return null;
+      if (s.trainingImpactUnknown || !s.hitsTotal) return null;
       return (s.doubleHits / s.hitsTotal) * 100;
     },
   },
-  { section: "HITS", label: "Triple", kind: "int", get: (s) => s.tripleHits },
+  { section: "HITS", label: "Triple", kind: "int", get: (s) => s.trainingImpactUnknown ? null : s.tripleHits },
   {
     section: "HITS",
     label: "Triple %",
     kind: "pct",
     get: (s) => {
-      if (!s.hitsTotal) return null;
+      if (s.trainingImpactUnknown || !s.hitsTotal) return null;
       return (s.tripleHits / s.hitsTotal) * 100;
     },
   },
-  { section: "HITS", label: "Bull (25)", kind: "int", get: (s) => s.bull25 },
+  { section: "HITS", label: "Bull (25)", kind: "int", get: (s) => s.trainingImpactUnknown ? null : s.bull25 },
   {
     section: "HITS",
     label: "Bull %",
     kind: "pct",
     get: (s) => {
-      if (!s.hitsTotal) return null;
+      if (s.trainingImpactUnknown || !s.hitsTotal) return null;
       return (s.bull25 / s.hitsTotal) * 100;
     },
   },
-  { section: "HITS", label: "DBull (50)", kind: "int", get: (s) => s.bull50 },
+  { section: "HITS", label: "DBull (50)", kind: "int", get: (s) => s.trainingImpactUnknown ? null : s.bull50 },
   {
     section: "HITS",
     label: "DBull %",
     kind: "pct",
     get: (s) => {
-      if (!s.hitsTotal) return null;
+      if (s.trainingImpactUnknown || !s.hitsTotal) return null;
       return (s.bull50 / s.hitsTotal) * 100;
     },
   },
@@ -1400,12 +1261,12 @@ const ROWS: RowDef[] = [
     label: "Bust %",
     kind: "pct",
     get: (s) => {
-      if (!s.hitsTotal) return null;
+      if (s.trainingImpactUnknown || !s.hitsTotal) return null;
       return (s.bust / s.hitsTotal) * 100;
     },
   },
-  { section: "HITS", label: "CO tentés", kind: "int", get: (s) => s.coAttemptsUnknown ? null : s.coAttempts },
-  { section: "HITS", label: "CO réussis", kind: "int", get: (s) => s.coSuccess },
+  { section: "HITS", label: "Volées avec sortie", kind: "int", get: (s) => s.coAttemptsUnknown ? null : s.coAttempts },
+  { section: "HITS", label: "Sorties réussies (connues)", kind: "int", get: (s) => s.coSuccess },
   {
     section: "HITS",
     label: "CO %",
@@ -1416,6 +1277,8 @@ const ROWS: RowDef[] = [
     },
   },
 
+  { section: "HITS", label: "Doubles visés % (qualifiés)", kind: "pct", get: (s) => s.aimedRate??null },
+  { section: "HITS", label: "Séances / matchs qualifiés D", kind: "int", get: (s) => s.aimedQualifiedMatches??null },
   // MATCHES (pour l’instant global, on met au moins 0 partout)
   {
     section: "MATCHES",
@@ -1489,8 +1352,8 @@ const ROWS: RowDef[] = [
 
 // ----------------- Cache instantané comparateur -----------------
 
-const X01_COMPARE_SAMPLES_CACHE_PREFIX = "dc_stats_x01_compare_samples_v5:";
-const X01_COMPARE_SAMPLES_CACHE_VERSION = 5;
+const X01_COMPARE_SAMPLES_CACHE_PREFIX = "dc_stats_x01_compare_samples_v7:";
+const X01_COMPARE_SAMPLES_CACHE_VERSION = 7;
 const X01_COMPARE_SAMPLES_CACHE_MAX_CHARS = 300_000;
 
 function x01CompareSamplesCacheKey(profileId: string): string {
@@ -1508,7 +1371,7 @@ function encodeX01CompareSample(sample: X01Sample): any[] {
     sample.hits60 ?? null, sample.hits80 ?? null, sample.hits100 ?? null, sample.hits120 ?? null,
     sample.hits140 ?? null, sample.hits180 ?? null, sample.miss ?? null, sample.singleHits ?? null,
     sample.doubleHits ?? null, sample.tripleHits ?? null, sample.bull25 ?? null, sample.bull50 ?? null,
-    sample.bust ?? null, sample.coAttempts ?? null, sample.coSuccess ?? null,
+    sample.bust ?? null, sample.coAttempts ?? null, sample.coSuccess ?? null, sample.aimedAttempts??null,sample.aimedSuccesses??null,sample.aimedQualified??null,
   ];
 }
 
@@ -1526,7 +1389,7 @@ function decodeX01CompareSample(row: any[], profileId: string): X01Sample {
     hits140: row?.[24] ?? undefined, hits180: row?.[25] ?? undefined, miss: row?.[26] ?? undefined,
     singleHits: row?.[27] ?? undefined, doubleHits: row?.[28] ?? undefined, tripleHits: row?.[29] ?? undefined,
     bull25: row?.[30] ?? undefined, bull50: row?.[31] ?? undefined, bust: row?.[32] ?? undefined,
-    coAttempts: row?.[33] ?? undefined, coSuccess: row?.[34] ?? undefined,
+    coAttempts: row?.[33] ?? undefined, coSuccess: row?.[34] ?? undefined, aimedAttempts:row?.[35]??undefined,aimedSuccesses:row?.[36]??undefined,aimedQualified:row?.[37]??undefined,
   };
 }
 
@@ -1580,12 +1443,12 @@ async function buildX01CompareSamplesForProfileInternal(targetProfile: Pick<Prof
       x01StartScore: (hs as any).x01StartScore ?? null,
       x01Variant: (hs as any).x01Variant ?? "unknown",
       matchVictoryMode: (hs as any).matchVictoryMode ?? "best_of",
-      avg3: hs.avg3 || undefined,
+      avg3: hs.avg3 ?? undefined,
       bestVisit: hs.bestVisit || undefined,
       bestCheckout: hs.bestCheckout || undefined,
       best9Score: hs.best9Score || undefined,
       dartsThrown: hs.darts || undefined,
-      totalScore: (hs as any).totalScore || undefined,
+      totalScore: (hs as any).totalScore ?? undefined,
       legsWon: hs.legsWon || undefined,
       legsLost: undefined,
       matchesPlayed: hs.matchesPlayed || 1,
@@ -1606,49 +1469,26 @@ async function buildX01CompareSamplesForProfileInternal(targetProfile: Pick<Prof
       bust: hs.bust || undefined,
       coAttempts: hs.coAttemptsKnown ? hs.coAttempts : undefined,
       coSuccess: hs.coSuccessKnown ? hs.coSuccess : undefined,
+      aimedAttempts:hs.aimed?.attempts,aimedSuccesses:hs.aimed?.successes,aimedQualified:!!hs.aimed&&!hs.aimedIncomplete&&!hs.scoringEstimated&&!hs.aimed.unknown&&!hs.aimed.scoreOnly&&!hs.aimed.syntheticDarts,
     });
   }
 
-  const trainingSessions = loadTrainingSessionsForProfile(pid);
+  const trainingSessions = await readTrainingX01Rows(pid);
   for (const row of trainingSessions) {
-    const hitsTotal = Number(row.hitsS || 0) + Number(row.hitsD || 0) + Number(row.hitsT || 0) + Number(row.bull || 0) + Number(row.dBull || 0);
+    const complete=row.known===row.darts;
+    const c=row.counts;
+    const threshold=(n:number)=>row.visitScores?.filter(v=>v>=n).length;
     result.push({
-      createdAt: row.date,
-      mode: "training_x01",
-      profileId: pid,
-      matchId: row.id || undefined,
-      rank: null,
-      playerCount: 1,
-      isTeam: false,
-      x01StartScore: null,
-      x01Variant: "training",
-      matchVictoryMode: "best_of",
-      avg3: row.avg3D || undefined,
-      bestVisit: row.bestVisit || undefined,
-      bestCheckout: row.bestCheckout ?? undefined,
-      best9Score: row.best9Score ?? undefined,
-      dartsThrown: row.darts || undefined,
-      totalScore: undefined,
-      legsWon: undefined,
-      legsLost: undefined,
-      matchesPlayed: 0,
-      matchesWon: 0,
-      hitsTotal: hitsTotal || undefined,
-      hits60: countThresholdHitsFromSession(row, 60) || undefined,
-      hits80: countThresholdHitsFromSession(row, 80) || undefined,
-      hits100: countThresholdHitsFromSession(row, 100) || undefined,
-      hits120: countThresholdHitsFromSession(row, 120) || undefined,
-      hits140: countThresholdHitsFromSession(row, 140) || undefined,
-      hits180: countThresholdHitsFromSession(row, 180) || undefined,
-      miss: Number(row.miss || 0) || undefined,
-      singleHits: (Number(row.hitsS || 0) + Number(row.bull || 0)) || undefined,
-      doubleHits: (Number(row.hitsD || 0) + Number(row.dBull || 0)) || undefined,
-      tripleHits: Number(row.hitsT || 0) || undefined,
-      bull25: Number(row.bull || 0) || undefined,
-      bull50: Number(row.dBull || 0) || undefined,
-      bust: Number(row.bust || 0) || undefined,
-      coAttempts: row.coAttempts==null?undefined:Number(row.coAttempts),
-      coSuccess: row.coSuccess==null?undefined:Number(row.coSuccess),
+      createdAt:row.date,mode:"training_x01",profileId:pid,matchId:row.id,
+      rank:null,playerCount:1,isTeam:false,x01StartScore:null,x01Variant:"training",matchVictoryMode:"best_of",
+      avg3:row.avg3??undefined,bestVisit:row.visit??undefined,bestCheckout:row.checkout??undefined,
+      best9Score:row.first9??undefined,dartsThrown:row.darts,totalScore:row.points??undefined,
+      matchesPlayed:0,matchesWon:0,hitsTotal:complete?row.hits??undefined:undefined,
+      hits60:threshold(60),hits80:threshold(80),hits100:threshold(100),hits120:threshold(120),hits140:threshold(140),hits180:threshold(180),
+      miss:complete?c.MISS:undefined,singleHits:complete?c.S+c.BULL:undefined,doubleHits:complete?c.D+c.DBULL:undefined,
+      tripleHits:complete?c.T:undefined,bull25:complete?c.BULL:undefined,bull50:complete?c.DBULL:undefined,
+      bust:row.busts??undefined,coAttempts:row.checkoutEvidence?.attempts??undefined,coSuccess:row.checkoutEvidence?.successes??undefined,
+      aimedAttempts:row.aimed?.attempts,aimedSuccesses:row.aimed?.successes,aimedQualified:!!row.aimed&&!row.aimed.unknown&&!row.aimed.scoreOnly&&!row.aimed.syntheticDarts,
     });
   }
 
@@ -1701,6 +1541,7 @@ function directOnlineSamplesFromFullHistory(rows: any[], targetProfile: Pick<Pro
         miss: Number(hs.miss || 0) || undefined, singleHits: Number(hs.singleHits || 0) || undefined, doubleHits: Number(hs.doubleHits || 0) || undefined,
         tripleHits: Number(hs.tripleHits || 0) || undefined, bull25: Number(hs.bull25 || 0) || undefined, bull50: Number(hs.bull50 || 0) || undefined,
         bust: Number(hs.bust || 0) || undefined, coAttempts: hs.coAttemptsKnown ? hs.coAttempts : undefined, coSuccess: hs.coSuccessKnown ? hs.coSuccess : undefined,
+      aimedAttempts:hs.aimed?.attempts,aimedSuccesses:hs.aimed?.successes,aimedQualified:!!hs.aimed&&!hs.aimedIncomplete&&!hs.scoringEstimated&&!hs.aimed.unknown&&!hs.aimed.scoreOnly&&!hs.aimed.syntheticDarts,
       });
     } catch {}
   }
@@ -1802,14 +1643,9 @@ const StatsX01Compare = ({ store, profileId, compact, go, accountProfileId }: Pr
         // reprendre computeX01MultiAgg : sessions 24, AVG3 39.3, best visit 114, best CO 81.
         let x01Agg: any = null;
         const rows = await loadFullFinishedHistoryRowsForX01Compare();
-        const candidateId = rows.length ? findX01CandidateIdByName(rows, targetProfile.name) : null;
-        const effectiveId = String(targetProfile.id || candidateId || "");
+        const effectiveId = String(targetProfile.id || "");
         if (!hasX01ContextFilters && range === "all" && rows.length) {
-          x01Agg = computeX01MultiAgg(rows as any, String(targetProfile.id), targetProfile.name);
-          if ((Number(x01Agg?.sessions || 0) || 0) === 0 && candidateId) {
-            const alt = computeX01MultiAgg(rows as any, candidateId, targetProfile.name);
-            if ((Number(alt?.sessions || 0) || 0) > 0) x01Agg = alt;
-          }
+          x01Agg = computeX01MultiAgg(rows as any, effectiveId, targetProfile.name);
         }
 
         const byPeriod = getPeriodRange(period);
@@ -1910,16 +1746,15 @@ const StatsX01Compare = ({ store, profileId, compact, go, accountProfileId }: Pr
   );
   const aggLocal = useMemo(
     () => mergeX01CompareMatchBreakdown(
-      applyX01MultiAggToAggregatedStats(
-        hasX01ContextFilters ? null : localX01MultiAgg,
-        bridgeX01ToAggregatedStats(localBridgeStats, aggLocalRaw)
-      ),
+      bridgeX01ToAggregatedStats(archivesOnly?null:localBridgeStats, applyX01MultiAggToAggregatedStats(
+        hasX01ContextFilters || from!==undefined || to!==undefined ? null : localX01MultiAgg, aggLocalRaw
+      )),
       // La section MATCHS doit suivre la même source que le tableau détaillé X01 Multi
       // (lignes hydratées History), pas les samples profil seuls qui ne contiennent pas
       // toujours le classement complet de tous les joueurs.
       !hasX01ContextFilters && hasX01CompareMatchBreakdownValues(matchBreakdown.local) ? matchBreakdown.local : localSampleMatchBreakdown
     ),
-    [hasX01ContextFilters, localX01MultiAgg, localBridgeStats, aggLocalRaw, localSampleMatchBreakdown, matchBreakdown.local]
+    [hasX01ContextFilters, archivesOnly, from, to, localX01MultiAgg, localBridgeStats, aggLocalRaw, localSampleMatchBreakdown, matchBreakdown.local]
   );
   const onlineSampleMatchBreakdown = useMemo(
     () => computeX01CompareMatchBreakdownFromSamples(filtered.online),
@@ -1927,7 +1762,7 @@ const StatsX01Compare = ({ store, profileId, compact, go, accountProfileId }: Pr
   );
 
   const aggOnline = useMemo(() => {
-    const bridgeBase = bridgeX01ToAggregatedStats(onlineBridgeStats, aggregateSamples(filtered.online));
+    const bridgeBase = bridgeX01ToAggregatedStats(archivesOnly?null:onlineBridgeStats, aggregateSamples(filtered.online));
     const base = Number(bridgeBase.count || bridgeBase.matchesPlayed || 0) > 0
       ? bridgeBase
       : (onlineHistoryFallback || bridgeBase);
@@ -1950,7 +1785,7 @@ const StatsX01Compare = ({ store, profileId, compact, go, accountProfileId }: Pr
         };
 
     return mergeX01CompareMatchBreakdown(base, onlineFallback);
-  }, [hasX01ContextFilters, onlineBridgeStats, onlineHistoryFallback, filtered.online, onlineSampleMatchBreakdown, matchBreakdown.online]);
+  }, [hasX01ContextFilters, archivesOnly, onlineBridgeStats, onlineHistoryFallback, filtered.online, onlineSampleMatchBreakdown, matchBreakdown.online]);
   const aggTraining = useMemo(
     () => aggregateSamples(filtered.training),
     [filtered.training]

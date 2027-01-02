@@ -27,12 +27,12 @@ check('lifetime match totals use unfiltered match groups',
 check('lifetime outcomes use unfiltered match groups',
   /const groupedByMatch:[\s\S]{0,180}for \(const s of lifetimeAllSessions\)/.test(x01));
 check('global AVG3D is canonical lifetime value',
-  x01.includes('const globalAvg3D = lifetimeLevelAvg3D > 0 ? lifetimeLevelAvg3D : sessionGlobalAvg3D;'));
+  x01.includes('officialProfile?.lifetimeAllX01') && x01.includes('allX01Metric.value') && x01.includes('fallbackWeightedPoints * 3 / fallbackWeightedDarts'));
 check('current AVG3D remains a separate last-10 indicator',
   x01.includes('const currentLevelSessions = levelProfileSessions.slice(-10);') &&
-  x01.includes('AVG3D actuel · calcul sur {currentLevelMatches}'));
+  x01.includes('AVG3D actuel 501 DO') && x01.includes('officialProfile?.referenceCurrent.value'));
 check('UI explicitly states totals stay lifetime',
-  x01.includes('Les totaux, victoires, records et l’AVG3D globale restent calculés sur tout l’historique X01.'));
+  x01.includes('Totaux et AVG3D globale : historique X01 complet.'));
 check('level helper selects 10 matches before validating AVG3D',
   agg.indexOf('const currentRows = progression.slice(-safeLimit);') < agg.indexOf('const validCurrentRows = currentRows.filter'));
 check('current AVG3D never falls back to lifetime',
@@ -40,8 +40,7 @@ check('current AVG3D never falls back to lifetime',
 check('compact X01 rows preserve a chronological level row even without AVG3D',
   agg.includes("garder UNE entrée chronologique par match"));
 check('StatsHub star has no lifetime avg fallback',
-  /const avg = Number\([\s\S]{0,220}stats\?\.last10Avg3D \?\?[\s\S]{0,80}0[\s\S]{0,20}\);/.test(hub) &&
-  !/stats\?\.last10Avg3D \?\?[\s\S]{0,120}stats\?\.avg3/.test(hub));
+  hub.includes('const canonicalStarAvg3D = canonicalStarLevel.currentAvg3D;') && hub.includes('const avg3d = canonicalStarAvg3D;'));
 check('sync star resolver is current-only for humans',
   stars.includes('const currentCandidates = [') &&
   stars.indexOf('if (!isBotProfile) return 0;') < stars.indexOf('const botAvgCandidates = ['));

@@ -31,6 +31,7 @@ type Row = {
   visitDetailCount: number;
   checkoutAttempts: number;
   checkoutSuccesses: number;
+  checkoutUnknown: number;
 };
 
 type MatchSheet = {
@@ -96,7 +97,7 @@ function buildStats(players: TournamentPlayer[], matches: TournamentMatch[]) {
         scored: 0, conceded: 0, winrate: 0, diff: 0, avg3: 0, darts: 0, visits: 0,
         bestVisit: 0, bestCheckout: 0, fastestLeg: 0, bestThreeVisits: 0, avgLeg: 0, scoreHistory: [], avgHistory: [],
         visits100: 0, visits140: 0, visits180: 0, visitDetailCount: 0,
-        checkoutAttempts: 0, checkoutSuccesses: 0,
+        checkoutAttempts: 0, checkoutSuccesses: 0, checkoutUnknown:0,
       });
     }
     return rows.get(id)!;
@@ -135,6 +136,7 @@ function buildStats(players: TournamentPlayer[], matches: TournamentMatch[]) {
       if (detail.bestThreeVisits !== null && detail.bestThreeVisits > 0)
         row.bestThreeVisits = Math.max(row.bestThreeVisits, detail.bestThreeVisits);
       if (detail.avgLeg !== null) row.avgLeg = Math.max(row.avgLeg, detail.avgLeg);
+      if(detail.checkoutAttempts===null||detail.checkoutSuccesses===null)row.checkoutUnknown++;
       if (detail.checkoutAttempts !== null) row.checkoutAttempts += detail.checkoutAttempts;
       if (detail.checkoutSuccesses !== null) row.checkoutSuccesses += detail.checkoutSuccesses;
       if (detail.visits100 !== null) row.visits100 += detail.visits100;
@@ -157,7 +159,7 @@ function buildStats(players: TournamentPlayer[], matches: TournamentMatch[]) {
       losses: 0, scored: 0, conceded: 0, winrate: 0, diff: 0, avg3: 0, darts: 0,
       visits: 0, bestVisit: 0, bestCheckout: 0, fastestLeg: 0, bestThreeVisits: 0, avgLeg: 0, scoreHistory: [], avgHistory: [],
       visits100: 0, visits140: 0, visits180: 0, visitDetailCount: 0, checkoutAttempts: 0,
-      checkoutSuccesses: 0,
+      checkoutSuccesses: 0, checkoutUnknown:0,
     });
   }
   return { rows: results, played };
@@ -272,7 +274,8 @@ function buildMatchSheets(players: TournamentPlayer[], matches: TournamentMatch[
       { key: "visits100", label: "Volées 100+", a: pretty(ma.visits100), b: pretty(mb.visits100), accent: "#79d6ff" },
       { key: "visits140", label: "Volées 140+", a: pretty(ma.visits140), b: pretty(mb.visits140), accent: "#ffc36e" },
       { key: "visits180", label: "Volées 180", a: pretty(ma.visits180), b: pretty(mb.visits180), accent: "#f39aff" },
-      { key: "checkoutRate", label: "Checkout %", a: ma.checkoutAttempts ? `${readable(pct(ma.checkoutSuccesses || 0, ma.checkoutAttempts), 1)}%` : "—", b: mb.checkoutAttempts ? `${readable(pct(mb.checkoutSuccesses || 0, mb.checkoutAttempts), 1)}%` : "—", accent: "#9fe7ad" },
+      { key: "checkoutRate", label: "Checkout / volée %", a: ma.checkoutRate===null?"—":`${readable(ma.checkoutRate,1)}%`, b: mb.checkoutRate===null?"—":`${readable(mb.checkoutRate,1)}%`, accent: "#9fe7ad" },
+      { key: "aimedRate", label: "Doubles visés %", a: ma.aimedRate===null?"—":`${readable(ma.aimedRate,1)}%`, b: mb.aimedRate===null?"—":`${readable(mb.aimedRate,1)}%`, accent: "#9fe7ad" },
     ];
     return {
       id: String(match.id || ""), phase: String(match.phase || "groups"), updatedAt: num(match.updatedAt || match.createdAt),
@@ -318,6 +321,7 @@ export default function TournamentAdvancedStats({ players, matches }: { players:
   const visits180 = rows.reduce((sum, row) => sum + row.visits180, 0);
   const visitsRecorded = rows.reduce((sum, row) => sum + row.visitDetailCount, 0);
   const officialAttempts = rows.reduce((sum, row) => sum + row.checkoutAttempts, 0);
+  const unknownCheckouts=rows.reduce((sum,row)=>sum+row.checkoutUnknown,0);
   const officialCheckouts = rows.reduce((sum, row) => sum + row.checkoutSuccesses, 0);
   const stageStats = [
     { label: 'Poules', value: scoped.filter((match) => match.phase === 'groups' && match.status === 'done').length, color: '#4fb4ff' },
@@ -350,7 +354,7 @@ export default function TournamentAdvancedStats({ players, matches }: { players:
         <StatKpi title="Volées 100+" value={visitsRecorded ? visits100 : '—'} color="#ffd076" />
         <StatKpi title="Volées 140+" value={visitsRecorded ? visits140 : '—'} color="#b89cff" />
         <StatKpi title="Volées 180" value={visitsRecorded ? visits180 : '—'} color="#65e6a2" />
-        <StatKpi title="Réussite checkout" value={officialAttempts ? `${readable(officialCheckouts / officialAttempts * 100, 1)}%` : '—'} color="#ff9e7d" sub={officialAttempts ? `${officialCheckouts} réussites / ${officialAttempts} tentatives` : 'Tentatives non enregistrées'} />
+        <StatKpi title="Checkout / volée" value={officialAttempts && !unknownCheckouts ? `${readable(officialCheckouts / officialAttempts * 100, 1)}%` : '—'} color="#ff9e7d" sub={unknownCheckouts ? "Couverture incomplète" : officialAttempts ? `${officialCheckouts} réussites / ${officialAttempts} volées` : 'Volées non enregistrées'} />
       </div>
       <div className="mss-stats-comparison-grid">
         <div style={panel}><strong style={{ color: '#ffd076' }}>Performances · {METRICS.find(([key]) => key === metric)?.[1]}</strong><div style={{ marginTop: 14 }}><BarChart rows={sorted} metric={metric} /></div></div>

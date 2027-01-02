@@ -279,15 +279,15 @@ function applyLinkedMiniStatsToHomeStats(base: ActiveProfileStats, miniInput: an
   };
 }
 
-async function loadIncomingLinkedMiniStatsForHome(currentUserId?: string | null): Promise<any | null> {
+async function loadIncomingLinkedMiniStatsForHome(currentUserId?: string | null, profileId?: string | null): Promise<any | null> {
   try {
-    if (!currentUserId) return null;
+    if (!currentUserId || !profileId) return null;
     const links = await listProfileFriendLinks();
     const acceptedIncoming = (Array.isArray(links) ? links : []).filter((link: ProfileFriendLink) => {
       const status = String((link as any)?.status || "").toLowerCase();
       const direction = String((link as any)?.direction || "").toLowerCase();
       const targetId = String((link as any)?.targetUser?.userId || (link as any)?.targetUser?.id || (link as any)?.friendUserId || "").trim();
-      return status === "accepted" && (direction === "incoming" || targetId === String(currentUserId));
+      return status === "accepted" && String(link.localProfileId || "") === String(profileId) && (direction === "incoming" || targetId === String(currentUserId));
     });
     let best: any = null;
     let bestScore = -1;
@@ -1201,11 +1201,11 @@ async function buildStatsForProfile(
       recordBestStreak: bestWinStreak > 0 ? bestWinStreak : null,
       recordBestCricketScore: cricketBestPoints || null,
 
-      onlineMatches: 0,
-      onlineWinrate: 0,
-      onlineAvg3D: 0,
-      onlineBestVisit: 0,
-      onlineBestCO: 0,
+      onlineMatches: null,
+      onlineWinrate: null,
+      onlineAvg3D: null,
+      onlineBestVisit: null,
+      onlineBestCO: null,
       onlineRank: null,
       onlineBestRank: null,
 
@@ -1230,7 +1230,8 @@ async function buildStatsForProfile(
       trainingHitsS: tAgg.hitsS || 0,
       trainingHitsD: tAgg.hitsD || 0,
       trainingHitsT: tAgg.hitsT || 0,
-      trainingGoalSuccessRate: 0,
+      trainingGoalSuccessRate: null,
+      trainingSessions: tAgg.sessions,
       trainingBestCO: tAgg.bestCheckout ?? 0,
 
       clockSessions: cAgg.runs,
@@ -1270,228 +1271,65 @@ async function buildStatsForProfile(
 type DetailRow = { label: string; value: string };
 
 function fmtNumHome(v?: number | null, decimals = 1): string {
-  if (v == null || Number.isNaN(v)) return "—";
+  if (v == null || !Number.isFinite(v)) return "—";
   const n = Number(v);
   return n % 1 === 0 ? String(n) : n.toFixed(decimals);
 }
 function fmtPctHome01(v?: number | null): string {
-  if (v == null || Number.isNaN(v)) return "—";
+  if (v == null || !Number.isFinite(v)) return "—";
   return `${(v * 100).toFixed(0)}%`;
 }
 
+function selectHomeDetailTicker(current: ArcadeTickerItem | null, items: ArcadeTickerItem[], isFoot: boolean): ArcadeTickerItem | null {
+  return !isFoot && current && !current.metrics?.length
+    ? items.find(item => item.id === "month-summary" && !!item.metrics?.length) ?? current
+    : current;
+}
+
 function buildTickerDetailRows(
-  tickerId: string,
+  ticker: Pick<ArcadeTickerItem, "id" | "metrics">,
   s: ActiveProfileStats,
   t: (k: string, d?: string) => string
 ): DetailRow[] {
-  const rows: DetailRow[] = [];
-
-  const trainingHitsTotal =
-    (s.trainingHitsS ?? 0) + (s.trainingHitsD ?? 0) + (s.trainingHitsT ?? 0);
-
-  const killerSessions = Number((s as any)?.killerSessions ?? 0) || 0;
-  const killerWinrate01 = Number((s as any)?.killerWinrate ?? 0) || 0;
-  const killerKills = Number((s as any)?.killerKills ?? 0) || 0;
-  const killerTotalHits = Number((s as any)?.killerTotalHits ?? 0) || 0;
-  const killerFavNumberHits = Number((s as any)?.killerFavNumberHits ?? 0) || 0;
-  const killerFavSegmentHits = Number((s as any)?.killerFavSegmentHits ?? 0) || 0;
-
-  switch (tickerId) {
-    case "last-records": {
-      const snap = getRecordSnapshotFromStats(s);
-
-      if (snap.bestVisit > 0) {
-        rows.push({
-          label: t("home.detail.bestVisit", "best visit x01"),
-          value: fmtNumHome(snap.bestVisit, 0),
-        });
-      }
-      if (snap.bestCo > 0) {
-        rows.push({
-          label: t("home.detail.bestCO", "best checkout"),
-          value: fmtNumHome(snap.bestCo, 0),
-        });
-      }
-      if (snap.bestAvg > 0) {
-        rows.push({
-          label: t("home.detail.bestAvg3d", "Best AVG3D"),
-          value: fmtNumHome(snap.bestAvg, 2),
-        });
-      }
-      if (snap.minDarts > 0) {
-        rows.push({
-          label: t("home.detail.bestMinDarts", "leg le plus court"),
-          value: fmtNumHome(snap.minDarts, 0),
-        });
-      }
-      break;
-    }
-
-    case "last-local-match": {
-      const sessions = s.x01MultiSessions ?? 0;
-      if (sessions > 0) {
-        rows.push(
-          {
-            label: t("home.detail.localSessions", "matchs X01 multi"),
-            value: fmtNumHome(sessions, 0),
-          },
-          {
-            label: t("home.detail.localWinrate", "win% local"),
-            value: fmtPctHome01(s.x01MultiWinrate ?? 0),
-          },
-          {
-            label: t("home.detail.localAvg3d", "AVG3D"),
-            value: fmtNumHome(s.x01MultiAvg3D, 2),
-          },
-          {
-            label: t("home.detail.localBestVisit", "best visit"),
-            value: fmtNumHome(s.x01MultiBestVisit, 0),
-          },
-          {
-            label: t("home.detail.localBestCO", "best co"),
-            value: fmtNumHome(s.x01MultiBestCO, 0),
-          }
-        );
-
-        const snap = getRecordSnapshotFromStats(s);
-        const minDarts =
-          s.x01MultiMinDartsLabel && Number(s.x01MultiMinDartsLabel) > 0
-            ? Number(s.x01MultiMinDartsLabel)
-            : snap.minDarts;
-
-        if (minDarts > 0) {
-          rows.push({
-            label: t("home.detail.localMinDarts", "min darts"),
-            value: fmtNumHome(minDarts, 0),
-          });
-        }
-      }
-      break;
-    }
-
-    case "training-summary": {
-      if (trainingHitsTotal > 0) {
-        rows.push(
-          {
-            label: t("home.detail.trainingHits", "hits total"),
-            value: fmtNumHome(trainingHitsTotal, 0),
-          },
-          {
-            label: t("home.detail.trainingAvg3d", "AVG3D"),
-            value: fmtNumHome(s.trainingAvg3D ?? 0, 2),
-          },
-          {
-            label: t("home.detail.trainingHitsS", "hits S"),
-            value: fmtNumHome(s.trainingHitsS ?? 0, 0),
-          },
-          {
-            label: t("home.detail.trainingHitsD", "hits D"),
-            value: fmtNumHome(s.trainingHitsD ?? 0, 0),
-          },
-          {
-            label: t("home.detail.trainingHitsT", "hits T"),
-            value: fmtNumHome(s.trainingHitsT ?? 0, 0),
-          },
-          {
-            label: t("home.detail.trainingBestCO", "best co"),
-            value: fmtNumHome(s.trainingBestCO ?? 0, 0),
-          }
-        );
-      }
-      break;
-    }
-
-    case "killer-summary": {
-      // ✅ IMPORTANT: on l’affiche même si 0 (comme ça tu le vois toujours)
-      rows.push(
-        {
-          label: t("home.detail.killerSessions", "sessions killer"),
-          value: fmtNumHome(killerSessions, 0),
-        },
-        {
-          label: t("home.detail.killerWinrate", "win% killer"),
-          value: fmtPctHome01(killerWinrate01),
-        },
-        {
-          label: t("home.detail.killerKills", "kills"),
-          value: fmtNumHome(killerKills, 0),
-        },
-        {
-          label: t("home.detail.killerHits", "hits total"),
-          value: fmtNumHome(killerTotalHits, 0),
-        },
-        {
-          label: t("home.detail.killerFavNumberHits", "hits n° favori"),
-          value: fmtNumHome(killerFavNumberHits, 0),
-        },
-        {
-          label: t("home.detail.killerFavSegmentHits", "hits segment favori"),
-          value: fmtNumHome(killerFavSegmentHits, 0),
-        }
-      );
-      break;
-    }
-
-    case "month-summary": {
-      const sessions = s.sessionsGlobal ?? 0;
-      if (sessions > 0) {
-        rows.push(
-          {
-            label: t("home.detail.globalSessions", "sessions totales"),
-            value: fmtNumHome(sessions, 0),
-          },
-          {
-            label: t("home.detail.globalWinrate", "win%"),
-            value: fmtPctHome01(s.winrateGlobal ?? 0),
-          },
-          {
-            label: t("home.detail.globalAvg3d", "AVG3D"),
-            value: fmtNumHome(s.avg3DGlobal ?? 0, 2),
-          },
-          {
-            label: t("home.detail.rating", "rating"),
-            value: fmtNumHome(s.ratingGlobal ?? 0, 1),
-          }
-        );
-      }
-      break;
-    }
-
-    case "last-online-match":
-    case "online-leader":
-    case "tip-of-day":
-    default:
-      break;
+  const rows = (ticker.metrics ?? []).filter(metric =>
+    metric.value !== "" && (typeof metric.value !== "number" || Number.isFinite(metric.value))
+  ).map(metric => ({ label: metric.label, value: String(metric.value) }));
+  if (ticker.id === "month-summary" && (s.sessionsGlobal ?? 0) > 0) {
+    // Same six source fields as the active profile, not another aggregation.
+    return [
+      {label:t("home.stats?.rating","rating"), value:fmtNumHome(s.ratingGlobal,1)},
+      {label:t("home.stats?.winrateGlobal","win%"), value:fmtPctHome01(s.winrateGlobal)},
+      {label:t("home.stats?.avg3dGlobal","AVG3D"), value:fmtNumHome(s.avg3DGlobal,2)},
+      {label:t("home.stats?.sessionsGlobal","sessions"), value:fmtNumHome(s.sessionsGlobal,0)},
+      {label:t("home.stats?.bestVisit","best visit"), value:fmtNumHome(s.recordBestVisitX01,0)},
+      {label:t("home.stats?.bestCO","best co"), value:fmtNumHome(s.recordBestCOX01,0)},
+    ];
   }
-
+  if (ticker.id === "last-records" && (s.recordMinDarts501 ?? 0) > 0 && (s.recordBestAvg3DX01 ?? 0) > 0)
+    rows.push({label:t("home.detail.bestAvg3d","Best AVG3D"),value:fmtNumHome(s.recordBestAvg3DX01,2)});
+  if (ticker.id === "last-local-match" && (s.x01MultiSessions ?? 0) > 0) {
+    if ((s.x01MultiBestVisit ?? 0) > 0) rows.push({label:t("home.detail.localBestVisit","best visit"),value:fmtNumHome(s.x01MultiBestVisit,0)});
+    if ((s.x01MultiBestCO ?? 0) > 0) rows.push({label:t("home.detail.localBestCO","best co"),value:fmtNumHome(s.x01MultiBestCO,0)});
+    const minDarts = Number.parseInt(s.x01MultiMinDartsLabel ?? "",10);
+    if (Number.isFinite(minDarts) && minDarts > 0) rows.push({label:t("home.detail.localMinDarts","min darts"),value:String(minDarts)});
+  }
+  if (ticker.id === "training-summary" && ((s.trainingSessions ?? 0) > 0 || rows.length > 0)) {
+    if (s.trainingAvg3D != null && s.trainingAvg3D > 0) rows.push({label:"AVG3D",value:fmtNumHome(s.trainingAvg3D,2)});
+    if ((s.trainingBestCO ?? 0) > 0) rows.push({label:t("home.detail.trainingBestCO","best co"),value:fmtNumHome(s.trainingBestCO,0)});
+    for (const [label, value] of [["S",s.trainingHitsS],["D",s.trainingHitsD],["T",s.trainingHitsT]] as const)
+      if (value != null) rows.push({label:`Hits ${label}`,value:fmtNumHome(value,0)});
+  }
+  if (ticker.id === "killer-summary" && (s.killerSessions ?? 0) > 0) {
+    if (s.killerTotalHits != null) rows.push({label:t("home.detail.killerHits","hits total"),value:fmtNumHome(s.killerTotalHits,0)});
+    if (s.killerFavNumberHits != null) rows.push({label:t("home.detail.killerFavNumberHits","hits n° favori"),value:fmtNumHome(s.killerFavNumberHits,0)});
+    if (s.killerFavSegmentHits != null) rows.push({label:t("home.detail.killerFavSegmentHits","hits segment favori"),value:fmtNumHome(s.killerFavSegmentHits,0)});
+  }
   return rows;
 }
 
 /* ============================================================
    Blocs visuels pour les 2 mini-cards
 ============================================================ */
-
-function pickStatsBackgroundForTicker(tickerId: string, seed: string): string {
-  switch (tickerId) {
-    case "last-records":
-      return pickTickerImage("leaderboard", seed);
-    case "last-local-match":
-      return pickTickerImage("training", seed);
-    case "last-online-match":
-      return pickTickerImage("leaderboard", seed);
-    case "online-leader":
-      return pickTickerImage("onlineLast", seed);
-    case "training-summary":
-      return pickTickerImage("global", seed);
-    case "killer-summary":
-      return pickTickerImage("local", seed);
-    case "month-summary":
-      return pickTickerImage("training", seed);
-    case "tip-of-day":
-    default:
-      return pickTickerImage("global", seed);
-  }
-}
 
 type TipSlide = {
   id: string;
@@ -1837,7 +1675,7 @@ function buildContextualSlides(
 
   const killerSessions = Number((s as any)?.killerSessions ?? 0) || 0;
 
-  if (sessionsGlobal <= 0 && x01MultiSessions <= 0 && trainingHitsTotal <= 0) {
+  if (sessionsGlobal <= 0 && x01MultiSessions <= 0 && trainingHitsTotal <= 0 && !(s.trainingSessions ?? 0) && !(s.killerSessions ?? 0) && !(s.clockSessions ?? 0) && !(s.cricketOpenings ?? 0)) {
     slides.push({
       id: `ctx-start-${pid}`,
       kind: "tip",
@@ -1851,7 +1689,7 @@ function buildContextualSlides(
     });
   }
 
-  if (trainingHitsTotal <= 0) {
+  if (trainingHitsTotal <= 0 && !(s.trainingSessions ?? 0)) {
     slides.push({
       id: `ctx-training-${pid}`,
       kind: "tip",
@@ -1884,10 +1722,7 @@ function buildContextualSlides(
       id: `ctx-online-${pid}`,
       kind: "news",
       title: t("home.ctx.online.title", "Défis online"),
-      text: t(
-        "home.ctx.online.text",
-        "Crée un salon et envoie le code à un ami : la Home suivra tes stats online."
-      ),
+      text: pickLegacyLocalizedText(lang,"Crée un salon et invite un ami. Consulte le centre en ligne pour les résultats.","Create a room and invite a friend. Open the online center for results.","Crea una sala e invita a un amigo. Consulta los resultados en el centro en línea."),
       imageKey: "tipNews",
       weight: 4,
     });
@@ -2056,7 +1891,7 @@ function getRecordSnapshotFromStats(s: ActiveProfileStats) {
   const bestAvg = s.recordBestAvg3DX01 || s.x01MultiAvg3D || 0;
   const minDarts =
     s.recordMinDarts501 ??
-    (s.x01MultiMinDartsLabel ? Number(s.x01MultiMinDartsLabel) : 0);
+    (s.x01MultiMinDartsLabel ? Number.parseInt(s.x01MultiMinDartsLabel,10) || 0 : 0);
 
   return { bestVisit, bestCo, bestAvg, minDarts };
 }
@@ -2082,7 +1917,8 @@ function buildArcadeItems(
   const onlineMatches = s.onlineMatches ?? 0;
   const onlineWinratePct =
     s.onlineWinrate != null ? Math.round(s.onlineWinrate * 100) : null;
-  const onlineBestRank = s.onlineBestRank ?? s.onlineRank ?? null;
+  const candidateRank = s.onlineBestRank ?? s.onlineRank ?? null;
+  const onlineBestRank = candidateRank != null && Number.isFinite(candidateRank) && candidateRank > 0 ? candidateRank : null;
 
   const trainingHitsTotal =
     (s.trainingHitsS ?? 0) + (s.trainingHitsD ?? 0) + (s.trainingHitsT ?? 0);
@@ -2092,6 +1928,8 @@ function buildArcadeItems(
       : null;
 
   const clockTargets = s.clockTargetsHit ?? 0;
+  const trainingSessions = s.trainingSessions ?? 0;
+  const hasTraining = trainingSessions > 0 || trainingHitsTotal > 0;
 
   const recordSnap = getRecordSnapshotFromStats(s);
 
@@ -2114,14 +1952,11 @@ function buildArcadeItems(
       ...(recordSnap.bestVisit > 0 ? [{label:tr("Meilleure volée","Best visit","Mejor tirada"),value:recordSnap.bestVisit}] : []),
       ...(recordSnap.bestCo > 0 ? [{label:tr("Meilleure finition","Best checkout","Mejor cierre"),value:recordSnap.bestCo}] : []),
       ...(recordSnap.minDarts > 0 ? [{label:tr("Leg le plus court","Fewest darts","Menos dardos"),value:recordSnap.minDarts}] : []),
-      ...(!recordSnap.minDarts && recordSnap.bestAvg > 0 ? [{label:"Best AVG3D",value:fmtNumHome(recordSnap.bestAvg,2)}] : []),
+      ...(!recordSnap.minDarts && recordSnap.bestAvg > 0 ? [{label:s.recordBestAvg3DX01 ? tr("Meilleure AVG3D","Best AVG3D","Mejor AVG3D") : "AVG3D",value:fmtNumHome(recordSnap.bestAvg,2)}] : []),
     ],
     title: t("home.ticker.records", "Derniers records"),
     text: hasRecordX01
-      ? t(
-          "home.ticker.records.text.dynamic",
-          "Plusieurs records X01 déjà enregistrés sur ce profil."
-        )
+      ? tr("Résultats X01 enregistrés sur ce profil.","X01 results recorded for this profile.","Resultados X01 registrados en este perfil.")
       : t(
           "home.ticker.records.text.empty",
           "Aucun record pour l’instant, lance un premier match pour en créer."
@@ -2141,24 +1976,17 @@ function buildArcadeItems(
 
   items.push({
     id: "last-local-match",
-    metricTitle: tr("Bilan X01 local","Local X01 overview","Resumen X01 local"),
+    metricTitle: tr("Bilan X01","X01 overview","Resumen X01"),
     metrics: x01MultiSessions > 0 ? [
-      {label:tr("Matchs X01 multi","X01 multiplayer","Partidas X01 multi"),value:x01MultiSessions},
+      {label:tr("Matchs X01","X01 matches","Partidas X01"),value:x01MultiSessions},
       ...(s.x01MultiWinrate != null ? [{label:tr("Victoires","Win rate","Victorias"),value:fmtPctHome01(s.x01MultiWinrate)}] : []),
       ...(s.x01MultiAvg3D != null && s.x01MultiAvg3D > 0 ? [{label:"AVG3D",value:fmtNumHome(s.x01MultiAvg3D,2)}] : []),
     ] : [],
-    title: t("home.ticker.localLast", "Dernier match local"),
-    text:
-      x01MultiSessions > 0
-        ? t(
-            "home.ticker.localLast.text.dynamic",
-            pickLegacyLocalizedText(lang, `Tu as déjà joué ${x01MultiSessions} matchs X01 multi en local.`, `You have already played ${x01MultiSessions} local X01 multiplayer matches.`, `Ya has jugado ${x01MultiSessions} partidas X01 multijugador en local.`)
-          )
-        : t(
-            "home.ticker.localLast.text.empty",
-            "Aucun match local pour l’instant, invite des amis et lance une partie."
-          ),
-    detail: x01MultiSessions > 0 ? (pickLegacyLocalizedText(lang, `${x01MultiSessions} matchs X01 multi`, `${x01MultiSessions} X01 multiplayer matches`, `${x01MultiSessions} partidas X01 multi`)) : "",
+    title: tr("Bilan X01","X01 overview","Resumen X01"),
+    text: x01MultiSessions > 0
+      ? tr(`${x01MultiSessions} matchs X01 enregistrés dans le bilan du profil.`, `${x01MultiSessions} X01 matches recorded in the profile overview.`, `${x01MultiSessions} partidas X01 registradas en el perfil.`)
+      : tr("Aucun résultat X01 disponible pour ce profil.", "No X01 results available for this profile.", "No hay resultados X01 disponibles para este perfil."),
+    detail: "",
     backgroundImage: pickTickerImage("local", `${seed}::last-local-match`),
     accentColor: "#52FFC4",
   });
@@ -2170,17 +1998,14 @@ function buildArcadeItems(
       {label:tr("Matchs","Matches","Partidas"),value:onlineMatches},
       ...(onlineWinratePct != null ? [{label:tr("Victoires","Win rate","Victorias"),value:`${onlineWinratePct}%`}] : []),
     ] : [],
-    title: t("home.ticker.onlineLast", "Dernier match online"),
+    title: tr("Bilan en ligne","Online overview","Resumen en línea"),
     text:
       onlineMatches > 0
         ? t(
             "home.ticker.onlineLast.text.dynamic",
             pickLegacyLocalizedText(lang, `Tu as joué ${onlineMatches} matchs online.`, `You have played ${onlineMatches} online matches.`, `Has jugado ${onlineMatches} partidas online.`)
           )
-        : t(
-            "home.ticker.onlineLast.text.empty",
-            "Aucun duel online pour l’instant, crée un salon pour affronter tes amis."
-          ),
+        : tr("Aucune statistique en ligne disponible pour ce profil. Consulte le centre en ligne.", "Online statistics are not available for this profile. Open the online center.", "No hay estadísticas en línea disponibles para este perfil. Abre el centro en línea."),
     detail:
       onlineMatches > 0
         ? [
@@ -2198,30 +2023,28 @@ function buildArcadeItems(
     id: "online-leader",
     metricTitle: tr("Classement en ligne","Online ranking","Clasificación en línea"),
     metrics: onlineBestRank != null ? [{label:tr("Meilleur rang","Best rank","Mejor puesto"),value:`#${onlineBestRank}`}] : [],
-    title: t("home.ticker.onlineLeader", "Leader du classement"),
+    title: tr("Classement en ligne","Online ranking","Clasificación en línea"),
     text:
       onlineBestRank != null
         ? t(
             "home.ticker.onlineLeader.text.dynamic",
             pickLegacyLocalizedText(lang, `Ton meilleur rang online est #${onlineBestRank}.`, `Your best online rank is #${onlineBestRank}.`, `Tu mejor puesto online es #${onlineBestRank}.`)
           )
-        : t(
-            "home.ticker.onlineLeader.text.empty",
-            "Monte dans le classement en enchaînant les victoires online."
-          ),
+        : tr("Rang non disponible pour ce profil.", "Rank unavailable for this profile.", "Puesto no disponible para este perfil."),
     backgroundImage: pickTickerImage("leaderboard", `${seed}::online-leader`),
     accentColor: "#FF5E9E",
   });
 
   items.push({
     id: "training-summary",
-    metrics: trainingHitsTotal > 0 ? [
+    metrics: hasTraining ? [
+      ...(trainingSessions > 0 ? [{label:tr("Sessions","Sessions","Sesiones"),value:trainingSessions}] : []),
       {label:tr("Impacts","Hits","Impactos"),value:trainingHitsTotal},
       ...(trainingGoalPct != null ? [{label:tr("Objectifs réussis","Goals completed","Objetivos logrados"),value:`${trainingGoalPct}%`}] : []),
     ] : [],
     title: t("home.ticker.training", "Training du moment"),
     text:
-      trainingHitsTotal > 0
+      hasTraining
         ? t(
             "home.ticker.training.text.dynamic",
             pickLegacyLocalizedText(lang, `Tu as déjà enregistré ${trainingHitsTotal} hits en Training X01.`, `You have already recorded ${trainingHitsTotal} hits in X01 Training.`, `Ya has registrado ${trainingHitsTotal} impactos en el Entrenamiento X01.`)
@@ -2276,15 +2099,12 @@ function buildArcadeItems(
     metrics: sessionsGlobal > 0 ? [
       {label:tr("Sessions","Sessions","Sesiones"),value:sessionsGlobal},
       ...(winrateGlobalPct != null ? [{label:tr("Victoires","Win rate","Victorias"),value:`${winrateGlobalPct}%`}] : []),
-      ...(clockTargets > 0 ? [{label:tr("Cibles Horloge","Clock targets","Objetivos reloj"),value:clockTargets}] : []),
+      ...(s.avg3DGlobal != null ? [{label:"AVG3D",value:fmtNumHome(s.avg3DGlobal,2)}] : []),
     ] : [],
     title: t("home.ticker.month", "Stats du profil"),
     text:
       sessionsGlobal > 0
-        ? t(
-            "home.ticker.month.text.dynamic",
-            pickLegacyLocalizedText(lang, `Ce profil a enregistré ${sessionsGlobal} sessions au total.`, `This profile has recorded ${sessionsGlobal} sessions in total.`, `Este perfil ha registrado ${sessionsGlobal} sesiones en total.`)
-          )
+        ? tr(`Ce profil compte ${sessionsGlobal} sessions dans son bilan X01.`, `This profile has ${sessionsGlobal} sessions in its X01 overview.`, `Este perfil tiene ${sessionsGlobal} sesiones en su resumen X01.`)
         : t(
             "home.ticker.month.text.empty",
             "Aucune session enregistrée, commence par un match X01 ou un training."
@@ -2520,9 +2340,10 @@ export default function Home({ store, go, activeSport }: Props) {
 
   const activeProfile = useMemo(() => getActiveProfile(store), [store]);
 
-  const [stats, setStats] = useState<ActiveProfileStats>(() =>
-    emptyActiveProfileStats()
-  );
+  const statsKey = JSON.stringify([sport, activeProfile?.id ?? null, (auth as any)?.userId || (auth as any)?.user?.id || null]);
+  const [statsSnapshot, setStatsSnapshot] = useState<{key:string; data:ActiveProfileStats} | null>(null);
+  const emptyStats = useMemo(emptyActiveProfileStats, []);
+  const stats = statsSnapshot?.key === statsKey ? statsSnapshot.data : emptyStats;
 
   const [footStats, setFootStats] = useState<FootHomeStats>(() => emptyFootHomeStats());
   const isFootSport = String(sport).toLowerCase() === "foot";
@@ -2573,7 +2394,7 @@ export default function Home({ store, go, activeSport }: Props) {
       refreshRunning = true;
       try {
         if (isFootSport || !activeProfile) {
-          if (!cancelled) setStats(emptyActiveProfileStats());
+          if (!cancelled) setStatsSnapshot({key:statsKey,data:emptyActiveProfileStats()});
           return;
         }
         // Start the canonical History V4 index independently of remote NAS/Drive.
@@ -2587,9 +2408,10 @@ export default function Home({ store, go, activeSport }: Props) {
           () => cancelled
         ).catch(() => emptyActiveProfileStats());
         if (cancelled) return;
-        const linkedMiniStats = await loadIncomingLinkedMiniStatsForHome((auth as any)?.userId || (auth as any)?.user?.id || activeProfile.id);
+        const hasCanonicalResults = (baseStats.sessionsGlobal ?? 0) > 0 || (baseStats.recordBestVisitX01 ?? 0) > 0 || (baseStats.recordBestCOX01 ?? 0) > 0;
+        const linkedMiniStats = hasCanonicalResults ? null : await loadIncomingLinkedMiniStatsForHome((auth as any)?.userId || (auth as any)?.user?.id || activeProfile.id, activeProfile.id);
         const s = linkedMiniStats ? applyLinkedMiniStatsToHomeStats(baseStats, linkedMiniStats) : baseStats;
-        if (!cancelled) setStats(s);
+        if (!cancelled) setStatsSnapshot({key:statsKey,data:s});
       } finally {
         refreshRunning = false;
         if (refreshQueued && !cancelled) {
@@ -2652,8 +2474,14 @@ export default function Home({ store, go, activeSport }: Props) {
   // ------------------------------------------------------------
 
   const tickerItemsRaw = useMemo(
-    () => isFootSport ? buildFootTickerItems(footStats, theme.primary ?? "#27E7FF") : buildArcadeItems(store, activeProfile, stats, t, lang),
-    [isFootSport, footStats, store, activeProfile, stats, t, lang, theme.primary]
+    () => {
+      if (isFootSport) return buildFootTickerItems(footStats, theme.primary ?? "#27E7FF");
+      const items = buildArcadeItems(store, activeProfile, stats, t, lang);
+      return activeProfile && statsSnapshot?.key !== statsKey ? items.map(item => item.id === "tip-of-day" ? item : {
+        ...item, metrics:[], detail:"", text:pickLegacyLocalizedText(lang,"Chargement des statistiques du profil…","Loading profile statistics…","Cargando estadísticas del perfil…")
+      }) : items;
+    },
+    [isFootSport, footStats, store, activeProfile, stats, t, lang, theme.primary, statsSnapshot?.key, statsKey]
   );
 
   // HOME P2: promotions belong only to the fixed advertising bands.
@@ -2687,20 +2515,21 @@ export default function Home({ store, go, activeSport }: Props) {
       ? tickerItems[Math.min(tickerIndex, tickerItems.length - 1)]
       : null;
 
+  // The upper event can be a tip or an unranked online slide. Keep the
+  // statistics lane useful by showing the actual global profile snapshot in
+  // that case; never label a populated profile as empty.
+  const detailTicker = selectHomeDetailTicker(currentTicker, tickerItems, isFootSport);
   const detailRows: DetailRow[] = useMemo(() => {
-    if (!currentTicker) return [];
-    if (isFootSport) return buildFootTickerDetailRows(currentTicker.id, footStats);
-    return buildTickerDetailRows(currentTicker.id, stats, t);
-  }, [currentTicker?.id, stats, t, isFootSport, footStats]);
+    if (!detailTicker) return [];
+    if (isFootSport) return buildFootTickerDetailRows(detailTicker.id, footStats);
+    return buildTickerDetailRows(detailTicker, stats, t);
+  }, [detailTicker, stats, t, isFootSport, footStats]);
 
   const hasDetailStats = detailRows.length > 0;
-  const detailAccent = currentTicker?.accentColor ?? theme.primary ?? "#F6C256";
-  const statsTitle = hasDetailStats ? currentTicker?.title ?? "" : t("home.detail.stats.title","Stats du profil");
-  const statsText = hasDetailStats ? currentTicker?.text ?? "" : t("home.detail.stats.text","Tes stats détaillées apparaîtront ici dès que tu auras joué quelques matchs ou trainings.");
-  const statsSeed = String(activeProfile?.id ?? "anon");
-  const statsBackgroundImage = currentTicker ? (isFootSport
-    ? pickFootHomeImage(`${statsSeed}::${currentTicker.id}::stats-card`)
-    : pickStatsBackgroundForTicker(currentTicker.id,`${statsSeed}::stats-card`)) : "";
+  const detailAccent = theme.primary ?? "#F6C256";
+  const statsTitle = detailTicker?.metricTitle || detailTicker?.title || "";
+  const statsText = detailTicker?.text ?? "";
+  const statsBackgroundImage = detailTicker?.backgroundImage ?? "";
 
   const tipSlides = useMemo(() => {
     if (isFootSport) return buildFootTipSlides(footStats);
@@ -2811,6 +2640,7 @@ React.useEffect(() => {
           )}
         <div className="mss-home-ticker-slide"><ArcadeTicker
           items={tickerItems} // ✅ IMPORTANT
+          profileId={activeProfile?.id}
           activeIndex={tickerIndex}
           intervalMs={DETAIL_INTERVAL_MS}
           onIndexChange={(index: number) => {
@@ -2826,7 +2656,7 @@ React.useEffect(() => {
         /></div>
   
         {/* Bloc KPI existant, désormais une étape autonome */}
-        {currentTicker && (
+        {detailTicker && (
           <div
             className="msc-home-ticker-detail mss-home-kpi-slide"
             style={{
@@ -2840,10 +2670,10 @@ React.useEffect(() => {
                 "radial-gradient(circle at top, rgba(255,255,255,0.06), rgba(3,4,10,1))",
             }}
           >
-            <HomeCompactVariant compact={<CompactHomeCard id={currentTicker.id} title={statsTitle} text={statsText} rows={hasDetailStats?detailRows:undefined} profileId={activeProfile?.id} image={statsBackgroundImage}/>}>
+            <HomeCompactVariant compact={<CompactHomeCard id={detailTicker.id} title={statsTitle} text={statsText} rows={hasDetailStats?detailRows:undefined} profileId={activeProfile?.id} image={statsBackgroundImage} destination={detailTicker.action}/>}>
             <div style={{ display: "flex", gap: 8 }}>
               {/* --------- Card gauche : STATS du slide --------- */}
-              <div className="mss-home-footer-shell"
+              <div className="mss-home-footer-shell mss-p20-decor-card"
                 style={{
                   flex: 1,
                   borderRadius: 18,
@@ -2851,12 +2681,10 @@ React.useEffect(() => {
                   position: "relative",
                   minHeight: 96,
                   backgroundColor: "#05060C",
-                  backgroundImage: statsBackgroundImage
-                    ? `url("${statsBackgroundImage}")`
-                    : undefined,
+                  "--p20-art": statsBackgroundImage ? `url("${statsBackgroundImage}")` : "none",
                   backgroundSize: "cover",
                   backgroundPosition: "center",
-                }}
+                } as React.CSSProperties}
               >
                 <div
                   aria-hidden
@@ -2890,7 +2718,7 @@ React.useEffect(() => {
                     {statsTitle}
                   </div>
   
-                  <div className="mss-p15-copy"
+                  <div className={`mss-p15-copy${hasDetailStats ? " mss-p20-metric-caption" : " mss-p20-empty-copy"}`}
                     style={{
                       fontSize: 11,
                       lineHeight: 1.35,
@@ -2905,7 +2733,7 @@ React.useEffect(() => {
                       style={{
                         marginTop: 4,
                         display: "grid",
-                        gridTemplateColumns: "repeat(2, minmax(0,1fr))",
+                        gridTemplateColumns: `repeat(${detailRows.length > 4 ? 3 : detailRows.length === 1 ? 1 : 2}, minmax(0,1fr))`,
                         gap: 6,
                       }}
                     >
@@ -2920,7 +2748,7 @@ React.useEffect(() => {
                       ))}
                     </div>
                   )}
-                  <HomeInfoAction id={currentTicker.id} profileId={activeProfile?.id} image={statsBackgroundImage}/>
+                  <HomeInfoAction id={detailTicker.id} profileId={activeProfile?.id} image={statsBackgroundImage} destination={detailTicker.action}/>
                 </div>
               </div>
   
@@ -2932,7 +2760,7 @@ React.useEffect(() => {
           <div className="mss-home-tip-slide">
             <HomeCompactVariant compact={<CompactHomeCard id={currentTip.id} title={currentTip.title||t("home.detail.tip.title","Astuce")} text={currentTip.text} profileId={activeProfile?.id} image={currentTipBackgroundImage}/>}>
               {/* --------- Card droite : ASTUCE / PUB / NOUVEAUTÉ (mini-carousel) --------- */}
-              <div className="mss-home-footer-shell"
+              <div className="mss-home-footer-shell mss-p20-decor-card"
                 style={{
                   flex: 1,
                   borderRadius: 18,
@@ -2940,12 +2768,10 @@ React.useEffect(() => {
                   position: "relative",
                   minHeight: 96,
                   backgroundColor: "#05060C",
-                  backgroundImage: currentTipBackgroundImage
-                    ? `url("${currentTipBackgroundImage}")`
-                    : undefined,
+                  "--p20-art": currentTipBackgroundImage ? `url("${currentTipBackgroundImage}")` : "none",
                   backgroundSize: "cover",
                   backgroundPosition: "center",
-                }}
+                } as React.CSSProperties}
                 onTouchStart={handleTipTouchStart}
                 onTouchEnd={handleTipTouchEnd}
               >
